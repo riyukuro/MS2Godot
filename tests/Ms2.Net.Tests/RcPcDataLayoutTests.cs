@@ -441,20 +441,33 @@ public class RcPcDataLayoutTests {
         Assert.That((pack.Record.MaritalStatus, pack.Record.Spouse1, pack.Record.Spouse2, pack.Record.ProposalTime), Is.EqualTo(((short) 0, "", "", 0L)), "the recorded character is not married");
     }
 
-    /// <summary>Upstream MarriageInfo.WriteTo ends the GMS2 record: i16 status, i64 time, the two names. The recorded character is
-    /// single, so its tail is 14 zero bytes; here it is a promised one's.</summary>
-    [Test] public void AGms2RecordOfAPromisedCharacterHasTheTimeBeforeTheNames() {
+    // The recorded character is single, so its record ends in 14 zero bytes; here they are replaced by a couple's tail.
+    static PcDataPack Gms2Couple(short state, long time, bool timeLast) {
         const int at = 9 + 3 * 8;   // the answer's head, the pack's three longs; then the record's length
         byte[] record = Gms2[(at + 4)..(at + 4 + BitConverter.ToInt32(Gms2, at))];
         Assert.That(record[^14..], Is.All.Zero);
         var tail = new MemoryStream();
         using (var w = new BinaryWriter(tail)) {
-            w.Write((short) 1); w.Write(1_700_000_000L);
+            w.Write(state);
+            if (!timeLast) w.Write(time);
             foreach (string name in new[] { "Fixture", "Partner" }) { w.Write((ushort) name.Length); w.Write(System.Text.Encoding.Unicode.GetBytes(name)); }
+            if (timeLast) w.Write(time);
         }
         var r = new ByteReader([.. record[..^14], .. tail.ToArray()]);
-        var d = PcData.Read(r, ProtocolProfile.Gms2);
-        Assert.That((d.MaritalStatus, d.ProposalTime, d.Spouse1, d.Spouse2), Is.EqualTo(((short) 1, 1_700_000_000L, "Fixture", "Partner")));
+        var pack = new PcDataPack { Record = PcData.Read(r, ProtocolProfile.Gms2) };
         Assert.That(r.Available, Is.Zero);
+        return pack;
+    }
+
+    /// <summary>The global client's CPCData::Read (@0x14041c850) ends in i16 status, the two names, i64 time; the time is the promise's or,
+    /// for a married couple, the marriage's (GetWeddingTooltip @0x140a4d930). The upstream server writes the time first.</summary>
+    [TestCase((short) 1, true)]
+    [TestCase((short) 2, true)]
+    [TestCase((short) 1, false)]
+    [TestCase((short) 2, false)]
+    public void AGms2RecordOfACoupleEndsInTheNamesAndOneTime(short state, bool timeLast) {
+        var i = Gms2Couple(state, 1_700_000_000L, timeLast).ToPcInfo();
+        Assert.That((i.Wedding, i.WeddingName1, i.WeddingName2), Is.EqualTo(((int) state, "Fixture", "Partner")));
+        Assert.That(state == 1 ? i.WeddingPromiseTime : i.WeddingMarriageTime, Is.EqualTo(1_700_000_000L));
     }
 }

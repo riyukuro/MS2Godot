@@ -293,7 +293,7 @@ public static class EffectAttach
     }
 
     /// <summary>The shared attachment of a bone (one per bone, named after it), placed at the bone at once when it is made
-    /// and when an idle one is taken again (<see cref="EffectBoneNode3D.Idle"/>: nothing poses a baked or stopped body's
+    /// and when an idle one is taken again (<see cref="EffectBoneNode3D.Idle"/>: nothing poses a posed or stopped body's
     /// skeleton for it while it is idle).</summary>
     static BoneAttachment3D BoneNode(Skeleton3D sk, int bone)
     {
@@ -310,7 +310,7 @@ public static class EffectAttach
         return made;
     }
 
-    /// <summary>The bone node at the pose drawn now: a baked body's skeleton holds no pose of its own until it is read, and a
+    /// <summary>The bone node at the pose drawn now: a posed body's skeleton holds no pose of its own until it is read, and a
     /// stopped player pays what it owes first. The skeleton's next update sets the same.</summary>
     static void Place(Skeleton3D sk, EffectBoneNode3D a)
     {
@@ -485,7 +485,7 @@ public partial class EffectDummyNode3D : Node3D
 /// <summary>
 /// The shared attachment of a bone (EffectAttach.BoneNode): the parts hung on the bone are its children, and a sound that
 /// follows the bone holds it each frame (<see cref="Hold"/>, a sound is no child). It is idle once neither holds it: then
-/// nothing needs the skeleton's pose for it, and an npc's baked body or stopped player is not posed for it each frame
+/// nothing needs the skeleton's pose for it, and an npc's posed body or stopped player is not posed for it each frame
 /// (NpcLayer.Hung). An idle node taken again is placed at once (EffectAttach.BoneNode).
 /// </summary>
 public partial class EffectBoneNode3D : BoneAttachment3D

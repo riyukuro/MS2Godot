@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>
-/// What the per-install cache form guards share (NpcBakeFormTests, AtlasFormTests, TableFormTests): a cache keyed by its data and a form
+/// What the per-install cache form guards share (AtlasFormTests, TableFormTests): a cache keyed by its data and a form
 /// version, not by the game build, is only as honest as the check that the code shaping its files has not changed without
 /// the version. These helpers read the source files, cut the regions a "&lt;tag&gt;: begin" .. "&lt;tag&gt;: end" comment pair
 /// marks, and hash the text.

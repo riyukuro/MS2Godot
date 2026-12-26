@@ -112,7 +112,8 @@ public sealed class PcDataPack {
             i.Wedding = d.WeddingState; i.WeddingName1 = d.WeddingName1; i.WeddingName2 = d.WeddingName2;
             i.WeddingPromiseTime = d.WeddingPromiseTime; i.WeddingMarriageTime = d.WeddingMarriageTime;
         } else if (d.MaritalStatus != 0) {
-            i.Wedding = d.MaritalStatus; i.WeddingName1 = d.Spouse1; i.WeddingName2 = d.Spouse2; i.WeddingPromiseTime = d.ProposalTime;
+            i.Wedding = d.MaritalStatus; i.WeddingName1 = d.Spouse1; i.WeddingName2 = d.Spouse2;
+            if (i.Wedding == 2) i.WeddingMarriageTime = d.ProposalTime; else i.WeddingPromiseTime = d.ProposalTime;   // one time, the state says whose
         }
         foreach (uint t in d.Titles) i.Titles.Add(t);
         Array.Copy(d.Stats0, i.Stats0, PcInfo.StatCount); Array.Copy(d.Stats1, i.Stats1, PcInfo.StatCount); Array.Copy(d.Stats2, i.Stats2, PcInfo.StatCount);
@@ -147,20 +148,39 @@ public sealed class PcData {
     public ushort WeddingState;                 // m_n418 (i16 as u16)
     public string WeddingName1 = "", WeddingName2 = "";   // m_str420, m_str428
     public long WeddingPromiseTime, WeddingMarriageTime;  // m_n430, m_n438
-    /// <summary>GMS2 only (upstream WriteClass of MarriageInfo, the record's tail): i16 marital status, one i64 time,
-    /// two spouse names. The time stands before the names, unlike in the KMS record's wedding tail (its CPCData::Read,
-    /// pcdata.cpp:101-153), and is the promise's. STILL-OPEN: the marriage's time is not in it, so a married pair's mark has no
-    /// day count here.</summary>
+    /// <summary>GMS2 only, the record's tail (the global client's CPCData::Read @0x14041c850): i16 marital status, the two names, one
+    /// i64 time. Its GetWeddingTooltip (@0x140a4d930) takes that time as the promise's in state 1 and as the marriage's in state 2.</summary>
     public short MaritalStatus; public string Spouse1 = "", Spouse2 = ""; public long ProposalTime;
 
     public static PcData Read(ByteReader r) => Read(r, ProtocolProfile.Kms2525);
+
+    /// <summary>The end of the GMS2 record. The upstream server writes the time before the names (MarriageInfo.WriteTo), which the global
+    /// client cannot read. Such a tail does not end with the record when read in the client's order, so it is told apart by that.</summary>
+    static void ReadGms2Marriage(ByteReader r, PcData d) {
+        byte[] tail = r.ReadBytes(r.Available);
+        var t = new ByteReader(tail);
+        d.MaritalStatus = t.ReadShort();
+        bool timeLast = TimeIsLast(tail);
+        if (!timeLast) d.ProposalTime = t.ReadLong();
+        d.Spouse1 = t.ReadUnicodeString(); d.Spouse2 = t.ReadUnicodeString();
+        if (timeLast) d.ProposalTime = t.ReadLong();
+    }
+
+    static bool TimeIsLast(ReadOnlySpan<byte> tail) {
+        int at = 2;   // the status
+        for (int i = 0; i < 2; i++) {
+            if (at + 2 > tail.Length) return false;
+            at += 2 + 2 * System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(tail[at..]);
+        }
+        return at + 8 == tail.Length;
+    }
 
     /// <summary>
     /// GMS2 (upstream PlayerInfoPacket.WriteDetailsBuffer, 3,513 recorded bytes): after the three stat blocks come 35 + 180 + 180
     /// floats (1,580 bytes, no pairs table, so <see cref="Special"/> stays empty); the home is a name and three ints; then the
     /// titles, the achievement total (m_n3f8), the gear score (m_n3fc) and the login time (m_n400); two ints the writer leaves 0
     /// (the KMS record's home commend points are not sent); the 8-byte skin colour; and a marriage tail with one
-    /// time instead of two, before the names. STILL-OPEN: the two zero ints are not named by the client.
+    /// time instead of two (<see cref="ReadGms2Marriage"/>). STILL-OPEN: the two zero ints are not named by the client.
     /// </summary>
     public static PcData Read(ByteReader r, ProtocolProfile profile) {
         bool gms2 = profile.IsGms2;
@@ -185,7 +205,7 @@ public sealed class PcData {
         else { d.HomeCommendPoint = r.ReadInt(); d.HomeCommendMonthly = r.ReadInt(); }
         d.SkinColor0 = r.ReadInt(); d.SkinColor1 = r.ReadInt();
         if (gms2) {
-            d.MaritalStatus = r.ReadShort(); d.ProposalTime = r.ReadLong(); d.Spouse1 = r.ReadUnicodeString(); d.Spouse2 = r.ReadUnicodeString();
+            ReadGms2Marriage(r, d);
             return d;
         }
         d.WeddingState = (ushort) r.ReadShort(); d.WeddingName1 = r.ReadUnicodeString(); d.WeddingName2 = r.ReadUnicodeString();

@@ -70,7 +70,7 @@ public sealed partial class OptionForm
                 sheet.rows.Add(label);
                 return label;
             }
-            string tip = string.IsNullOrEmpty(row.Tip) ? null : OptionTooltips.Localize(row.Tip);
+            string tip = string.IsNullOrEmpty(row.Tip) ? null : row.Tip;
             switch (row.Kind)
             {
                 case OwnRowKind.Line:

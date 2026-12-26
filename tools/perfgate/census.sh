@@ -133,7 +133,7 @@ for c in $cases; do
   rc=$?
   ts_re='(\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\] )?'
   if ! grep -q -E "^${ts_re}census-summary $c " "$L.log" 2>/dev/null; then echo "census: $c FAILED rc $rc ($L.log)"; failed=$((failed + 1))
-  # the baked remotes' check (MS2_CENSUS_BAKE_CHECK=1) failed: its line says why
+  # the posed players' check (MS2_CENSUS_BAKE_CHECK=1) failed: its line says why
   elif grep -q -E "^${ts_re}census-bake-check $c .* FAIL " "$L.log"; then echo "census: $c bake check FAILED: $(grep -E "^${ts_re}census-bake-check $c " "$L.log" | grep -o "FAIL .*")"; failed=$((failed + 1))
   else echo "census: $c done ($((SECONDS - t0)) s)"; fi
 done

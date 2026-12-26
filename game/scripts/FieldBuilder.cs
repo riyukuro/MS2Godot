@@ -634,7 +634,7 @@ public sealed partial class FieldBuilder
         public EffectScene Particles;    // the model's emitting particle systems (ModelAsset.Particles); null: none
         public Vector3 SphereCenter;     // the model's NiBound in model space (ModelSphere)
         public float SphereRadius;
-        public (Vector3 Head, float Size, float[] Sight, LampHead Light)? LampHead;   // a lamp model's head, light size and sight in its own space (LampCentre), once read; Light: its source while the sight is not read yet
+        public ModelAsset Asset;         // the shared read behind it (NifCache), which keeps a lamp's head (LampCentre)
     }
 
     /// <summary>
@@ -725,7 +725,7 @@ public sealed partial class FieldBuilder
                 if (me.Data != null) NightGlow.Mark(archive, entry, me.Data, true, GlowBrightness);
                 // the lit parts' emission and surface: the path tracer's light, and the raster's lamp light (LampGrid)
                 var lit = LampLit;
-                var (local0, size, localSight) = LampCentre(me, (archive + "/" + entry).ToLowerInvariant(), lit, traced);
+                var (local0, size, localSight) = LampCentre(me, archive, entry);
                 var w = xf * local0;
                 var at = new Vec3(w.X, w.Y, w.Z);
                 var lampLit = new List<ModelMesh>();
@@ -768,36 +768,33 @@ public sealed partial class FieldBuilder
     /// space), looked out from <see cref="SourcePoints"/> places across what it emits (LampHead.Points), each way from those
     /// on its side, and how much going down its floor plate and post shut (LampGrid.PlateCut, from LampGrid.PlatePoints places:
     /// the ground close round the post and the post under the head stand in the head's shadow); the two as one sight of
-    /// eight (the floor's four after the canopy's), the canopy's alone when nothing shuts the light going down. Taken from the setup's per-install read
-    /// (LampHeads, <paramref name="key"/>: the model's archive and entry in lower case) when it holds the model, else read here,
-    /// once per model and field (<see cref="ModelEntry.LampHead"/>; the sight on the first raster read); each placement turns
-    /// the sight (LampGrid.Turned); a model without lit bounds keeps its sphere's centre.</summary>
-    (Vector3 Head, float Size, float[] Sight) LampCentre(ModelEntry me, string key, Func<ModelMesh, bool> lit, bool traced)
+    /// eight (the floor's four after the canopy's), the canopy's alone when nothing shuts the light going down. All of it is part
+    /// of the model's read (<see cref="ReadAsset"/>, on a prep worker) and stays with the model while the process keeps it
+    /// (<see cref="ModelAsset.LampHead"/>). A model kept from a field without the cycle has none yet: the prep's workers read the
+    /// model again for it (<see cref="StartPrep"/>), and only without them it is read here. Each placement turns the sight
+    /// (LampGrid.Turned); a model without lit bounds keeps its sphere's centre.</summary>
+    (Vector3 Head, float Size, float[] Sight) LampCentre(ModelEntry me, string archive, string entry)
     {
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        // the setup's read of every lamp model (LampHeads, per install): the same head, size and sight, read once
-        bool took = false;
-        if (me.LampHead is not { } && LampHeads.Find(packs, builder.Spec, key) is { } stored)
+        if (me.Asset.LampHead is { } known) return known;
+        if (TakePrepped((archive + "/" + entry).ToLowerInvariant())?.Asset?.LampHead is { } read) NightLampHeadsPrepped++;
+        else
         {
-            me.LampHead = (stored.At, stored.Size, stored.Sight, null);
-            NightLampHeadsStored++;
-            took = true;
-        }
-        bool read = me.LampHead is not { } || (!traced && me.LampHead.Value.Light != null);
-        if (me.LampHead is not { } known)
-        {
-            var (head, size, light) = ReadLampHead(me.Meshes, me.SphereCenter, lit, EmissionMap);
-            known = (head, size, null, light);
-        }
-        if (!traced && known.Light is { } source)
-            known = (known.Head, known.Size, ReadLampSight(me.Meshes, known.Head, source, lit), null);
-        me.LampHead = known;
-        if (read) NightLampHeadReads++;
-        if (read || took)
-        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            read = ReadLamp(packs, me.Meshes);
+            NightLampHeadReads++;
             NightLampHeadMs += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         }
-        return (known.Head, known.Size, known.Sight);
+        me.Asset.LampHead = read;
+        return read;
+    }
+
+    /// <summary>What <see cref="LampCentre"/> gives for a lamp model's <paramref name="meshes"/> (marked for the night,
+    /// NightGlow.Mark); no engine call.</summary>
+    static (Vector3 Head, float Size, float[] Sight) ReadLamp(PackSet packs, List<(ModelMesh mesh, Transform3D local)> meshes)
+    {
+        var (head, size, light) = ReadLampHead(meshes, ModelSphere(meshes).center, LampLit,
+            (f, alpha, strength, low, high) => Emission(packs, FieldTextureArchives, f, alpha, strength, low, high));
+        return (head, size, light is { } source ? ReadLampSight(meshes, head, source, LampLit) : null);
     }
 
     /// <summary>A lamp model's head and light size (<see cref="LampCentre"/>), and its light (<see cref="LampHead.Of"/>) for
@@ -841,27 +838,10 @@ public sealed partial class FieldBuilder
     /// as a field sets it).</summary>
     internal static readonly string[] FieldTextureArchives = { MapArchive, ModelBuilder.TextureArchive, "Resource/Model/Effect" };
 
-    /// <summary>A lamp model's head, light size and raster sight in its own space as <see cref="LampCentre"/> reads them in a
-    /// field with the day/night cycle, read from the packs with no engine call (the setup's per-install read, LampHeads);
-    /// null when the model does not read.</summary>
-    internal static (Vector3 Head, float Size, float[] Sight)? ReadLampModel(NifSpec spec, PackSet packs, string archive, string entry)
-    {
-        var pa = ReadAsset(spec, packs, archive, entry, true, f => Brightness(packs, FieldTextureArchives, f));
-        if (pa.Asset is not { } asset) return null;
-        var (head, size, light) = ReadLampHead(asset.Meshes, ModelSphere(asset.Meshes).center, LampLit,
-            (f, alpha, strength, low, high) => Emission(packs, FieldTextureArchives, f, alpha, strength, low, high));
-        return (head, size, light is { } source ? ReadLampSight(asset.Meshes, head, source, LampLit) : null);
-    }
-
-    /// <summary>The lamp models whose head and sight <see cref="LampCentre"/> read live in this field (the model entries are the
-    /// field's own, so each field reads its lamps again unless the setup's file holds them, <see cref="NightLampHeadsStored"/>)
-    /// and the time <see cref="LampCentre"/> took for those and the stored ones, the file's first read with it (ms, part of
-    /// <see cref="NightLampMs"/>).</summary>
-    internal int NightLampHeadReads;
+    /// <summary>The lamp heads (<see cref="LampCentre"/>) this field took from the prep's workers, and those the main thread read
+    /// itself with their time (ms). The other lamp models had theirs from an earlier field.</summary>
+    internal int NightLampHeadsPrepped, NightLampHeadReads;
     internal double NightLampHeadMs;
-
-    /// <summary>The lamp models whose head and sight came from the setup's per-install read (LampHeads) in this field.</summary>
-    internal int NightLampHeadsStored;
 
     /// <summary>How many places across a lamp's light its sight looks out from (<see cref="LampCentre"/>).</summary>
     const int SourcePoints = 8;
@@ -873,11 +853,7 @@ public sealed partial class FieldBuilder
         b.Column2.X, b.Column2.Y, b.Column2.Z, 0,
         0, 0, 0, 1);
 
-    // a texture's emission map (GlowTexels.Map) for a lamp's head; read only once per lamp model (ModelEntry.LampHead)
-    (float[] Map, int W, int H)? EmissionMap(string fileName, bool alpha, float strength, float low, float high) =>
-        Emission(packs, builder.TextureArchives, fileName, alpha, strength, low, high);
-
-    // the same for a texture in archives (no engine call)
+    // a texture's emission map (GlowTexels.Map) for a lamp's head, from archives (no engine call)
     static (float[] Map, int W, int H)? Emission(PackSet packs, string[] archives, string fileName, bool alpha, float strength, float low, float high)
     {
         var (archive, entry) = ModelBuilder.FindTexture(packs, archives, fileName);
@@ -1214,7 +1190,7 @@ public sealed partial class FieldBuilder
             if (asset != null)
             {
                 if (asset.ControllersError != null) GD.PushWarning($"controllers {llid}: {asset.ControllersError}");
-                me = new ModelEntry { Key = llid, Data = asset.Data, Meshes = asset.Meshes, Lines = asset.Lines, Bounds = asset.Bounds, Collision = asset.Collision,
+                me = new ModelEntry { Key = llid, Asset = asset, Data = asset.Data, Meshes = asset.Meshes, Lines = asset.Lines, Bounds = asset.Bounds, Collision = asset.Collision,
                                       Overlap = asset.Overlap, Elsewhere = DrawsInstance?.Invoke(llid, asset.Data, asset.Controllers) == true,
                                       AnimatesMaterial = asset.Data.Meshes.Any(m => m.AnimatesMaterial), Particles = asset.Particles };
                 (me.SphereCenter, me.SphereRadius) = ModelSphere(asset.Meshes);
@@ -1293,7 +1269,7 @@ public sealed partial class FieldBuilder
 
     /// <summary>A field model as the field build uses it: its data, meshes at the file's pose, bounds, collision and
     /// its own controllers' animation (FieldProps). Shared by every field that uses the model (NifCache); read only.</summary>
-    sealed class ModelAsset
+    internal sealed class ModelAsset
     {
         public ModelData Data;
         public readonly List<(ModelMesh mesh, Transform3D local)> Meshes = new();
@@ -1304,6 +1280,9 @@ public sealed partial class FieldBuilder
         public KfAnimation Controllers;     // null: none
         public string ControllersError;
         public EffectScene Particles;       // null: no emitting particle system (ParticlesOf)
+        /// <summary>A lamp model's head, light size and raster sight in its own space (<see cref="LampCentre"/>); null: no lamp, or
+        /// read for a field without the day and night cycle.</summary>
+        public (Vector3 Head, float Size, float[] Sight)? LampHead;
     }
 
     /// <summary>
@@ -1377,6 +1356,7 @@ public sealed partial class FieldBuilder
                     else me.Bounds = me.Bounds.Expand(p);
                 }
             }
+            if (dayNight && NightGlow.LampModel(archive, entry)) me.LampHead = ReadLamp(packs, me.Meshes);
             pa.Asset = me;
         }
         catch (Exception ex)
@@ -1391,7 +1371,13 @@ public sealed partial class FieldBuilder
     ModelAsset LoadAsset(string archive, string entry)
     {
         var pa = TakePrepped((archive + "/" + entry).ToLowerInvariant());
-        if (pa == null) { pa = ReadAsset(builder.Spec, packs, archive, entry, DayNight, GlowBrightness); prepMainReads++; }
+        if (pa?.Asset?.LampHead != null) NightLampHeadsPrepped++;
+        if (pa == null)
+        {
+            pa = ReadAsset(builder.Spec, packs, archive, entry, DayNight, GlowBrightness);
+            prepMainReads++;
+            if (pa.Asset?.LampHead != null) NightLampHeadReads++;
+        }
         foreach (var w in pa.Warnings) GD.PushWarning(w);
         var me = pa.Asset;
         if (me == null) return null;

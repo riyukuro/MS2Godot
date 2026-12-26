@@ -349,6 +349,10 @@ public sealed class UiHost
 
     static bool IsNumericTooltipId(object v) => v is int or uint or double or float or long;
 
+    /// <summary>Whether a text this movie hands to its tooltip is plain. The tooltip reads html (TooltipLabel.fillData), but the one
+    /// over a row whose text is cut gets the row's own text (Common.registerDropDownMenuTooltip), as a player typed it.</summary>
+    public Func<string, bool> IsPlainTooltip;
+
     void ForwardTooltip(ITooltipMovie target, object[] args)
     {
         string method = Rt.ToString(args[0]);
@@ -364,6 +368,9 @@ public sealed class UiHost
             var forwarded = new object[n];
             forwarded[0] = globalId;
             for (int i = 1; i < n; i++) forwarded[i] = FromAs(args[i + 1]);
+            if (IsPlainTooltip is { } plain && n > 1 && forwarded[1] is Dictionary<string, object> data
+                && data.TryGetValue("text", out object t) && t is string text && plain(text))
+                data["text"] = PlayerText.Escape(text);
             if (TooltipPlace is { } place && n > 2 && forwarded[2] is Dictionary<string, object> owner) PlaceOwner(place, owner);
             target.Call(method, forwarded);
             return;

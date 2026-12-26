@@ -112,8 +112,8 @@ instance uniform float seq_alpha = -1.0;
 // animation tracks of ModelBuilder.BuildAnimation): the layer of flip_base_tex / flip_glow_tex, the controller's sources in
 // order, set as NiFlipController::UpdateValue sets the map's texture; it stays after the sequence ends. Below 0, the
 // default, no sequence has set it and the nif's stored map draws.
-// Only in the INSTANCE_PARAMS form and not in the BAKED_SKIN one: its bake_a/b/t take the last of the 16 instance uniforms a
-// shader may declare (MAX_INSTANCE_UNIFORM_INDICES), and no baked npc mesh has a flip a sequence drives (KfTextureFlipSweepTests);
+// Only in the INSTANCE_PARAMS form and not in the BAKED_SKIN one: no mesh of a body the engine poses has a flip a
+// sequence drives (KfTextureFlipSweepTests), and a shader may declare 16 instance uniforms (MAX_INSTANCE_UNIFORM_INDICES);
 // keeping flip_base_tex / flip_glow_tex / flip_maps inside this guard also avoids extra sampler bindings on default and BAKED_SKIN forms.
 // the traced form binds no array textures (bindless 2D only, engine fork bug 5: one blacks out the traced frame): it keeps the stored maps
 #if !defined(BAKED_SKIN) && !defined(RT)
@@ -249,7 +249,7 @@ varying vec3 world_binormal;
 
 void vertex() {
 #ifdef BAKED_SKIN
-	// a baked model (AnimBake): the pose comes from its texture, not from a skeleton
+	// a posed model (AnimBake): the pose comes from its texture, not from a skeleton
 	vec3 sv = VERTEX, sn = NORMAL, st = TANGENT, sb = BINORMAL;
 	bake_skin(sv, sn, st, sb, BONE_INDICES, BONE_WEIGHTS);
 	VERTEX = sv; NORMAL = sn; TANGENT = st; BINORMAL = sb;

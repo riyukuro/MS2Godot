@@ -23,6 +23,9 @@ public interface IBagWindow : IItemSearchField
     bool CoversStage => false;
     /// <summary>It has no window of its own: another one shows it among its parts.</summary>
     bool Inside => false;
+    /// <summary>The back key's step inside the window: what lies over it goes first, then an open search. False when only the
+    /// window itself is left to close.</summary>
+    bool StepBack() => false;
 
     void SetTabs(IReadOnlyList<BagTab> tabs);
     /// <summary>The bag opened on the tab button (initData).</summary>

@@ -177,6 +177,33 @@ public class MarketBillDialogTests
         Assert.That(r.Rt.Errors, Is.Empty);
     }
 
+    /// <summary>1920x1080 at 150 %: the gift page is higher than the page the window was centred with.</summary>
+    [GameData]
+    [Test]
+    public void TheGiftPageStandsWhollyOnALowStage([Values(2, 3)] int currencies)
+    {
+        // sums in several currencies, as goods that give something back have them; with three the page is higher than the stage
+        var r = new Rig(currencies, p =>
+        {
+            (p.Type, p.DialogId, p.Gift, p.HasUgc) = (1, MeratMarketDialogController.UiId, true, true);
+            for (int i = 0; i < currencies; i++) (p.Rows[i].EnableGift, p.Rows[i].PayType, p.Rows[i].PaybackType, p.Rows[i].Payback) = (true, 3 + i, 3 + i, 10);
+        });
+        r.P.Translate = k => k.StartsWith("$s_marketbill_notice") ? string.Concat(Enumerable.Repeat("A gift cannot be given back. ", 9)) : k.TrimStart('$');
+        r.Settle();
+        var e = (Ms2.Avm2.Flash.AsDisplayObject)r.Host.Entity;
+        double Top() => e.LocalToGlobal(0, 0).Item2;
+        double Height() => Ms2.Avm2.Rt.ToNumber(r.Host.Get(e, "height"));
+        double from = Top(), low = Height();
+        r.Host.Invoke(e, "onClickGift", (object)null);
+        for (int i = 0; i < 10; i++) r.P.Tick();
+        var ok = (Ms2.Avm2.Flash.AsDisplayObject)r.Host.Child("m_btnGiftOk");
+        double end = ok.LocalToGlobal(0, Ms2.Avm2.Rt.ToNumber(r.Host.Get(ok, "height"))).Item2;
+        TestContext.Out.WriteLine($"top {from} -> {Top()}, height {low} -> {Height()}, the button ends at {end}");
+        Assert.That(Height(), Is.GreaterThan(low));
+        Assert.That((Top() >= 0, end <= 720), Is.EqualTo((true, true)), $"top {Top()}, the button ends at {end}");
+        Assert.That(r.Rt.Errors, Is.Empty);
+    }
+
     // FUN_140eab330 (uimarketbilldialog.cpp:1078): the merat market's gift asks first; no sends nothing, yes gifts once
     [GameData]
     [Test]

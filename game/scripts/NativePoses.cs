@@ -10,7 +10,7 @@ namespace Ms2Godot;
 /// <summary>
 /// The engine's own player of the client's keyframe files (its ms2_pose module, class MS2PoseServer): it keeps a kf's keys as
 /// they are in the file, evaluates every visible body's pose once a frame on the engine's worker threads and hands the poses to
-/// the renderer as one texture, the one the baked skinning shader (ms2_bake_skin) reads. Nothing is sampled, baked or kept
+/// the renderer as one texture, the one the skinning shader (ms2_bake_skin) reads. Nothing is sampled, baked or kept
 /// between starts. The bodies' states (<see cref="State"/>) are plain memory both sides see, so a playing body costs no engine call.
 /// Only an engine built with the module has it; <see cref="On"/> is false without, and the other routes draw.
 /// </summary>
@@ -35,6 +35,8 @@ public static unsafe class NativePoses
         public fixed float Centre[3];
         public float Radius;
         public int Active, Column, Row, Reserved;
+        /// <summary>The engine's (<see cref="Slot.Hold"/>): what the clips before left, under the playing one's keys.</summary>
+        public nint Held;
     }
     /// <summary>A bone: rotation, position, uniform scale.</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -58,6 +60,7 @@ public static unsafe class NativePoses
         public delegate* unmanaged<nint, nint, double, Pose*, byte*, void> ClipLocals;
         public delegate* unmanaged<nint, nint, float*, int, int, float*, void> ClipBounds;
         public delegate* unmanaged<State*, double, float*, void> Palette;
+        public delegate* unmanaged<State*, double, double, Pose*, void> Leave;
     }
     [StructLayout(LayoutKind.Sequential)]
     internal struct Server
@@ -69,11 +72,20 @@ public static unsafe class NativePoses
         public delegate* unmanaged<nint, nint, float*, int*, int> SlotAdd;
         public delegate* unmanaged<nint, int, void> SlotFree;
         public delegate* unmanaged<nint, nint, void> ModelFree;
+        public delegate* unmanaged<nint, int, Pose*, void> SlotHold;
     }
 
-    const int CoreVersion = 1;
-    static readonly StringName ClassName = "MS2PoseServer", GetApi = "get_api", GetTexture = "get_texture", SetCamera = "set_camera", GetStats = "get_stats";
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct BodyServer
+    {
+        public int Version, Block, Rows;
+        public delegate* unmanaged<nint, nint, EntryDesc*, int, float*, int> SlotAdd;
+    }
+
+    const int CoreVersion = 2, BodyVersion = 1;
+    static readonly StringName ClassName = "MS2PoseServer", GetApi = "get_api", GetBodyApi = "get_body_api", GetTexture = "get_texture", SetCamera = "set_camera", GetStats = "get_stats";
     static Server* server;
+    static BodyServer* bodies;
     static bool looked;
 
     /// <summary>The route is asked for (<see cref="Settings.NativeNpcPoses"/>) and this engine has the module. First read on the
@@ -95,8 +107,25 @@ public static unsafe class NativePoses
         }
         Texture = ClassDB.ClassCallStatic(ClassName, GetTexture);
         server = s;
+        if (ClassDB.ClassHasMethod(ClassName, GetBodyApi)) bodies = (BodyServer*)(nint)ClassDB.ClassCallStatic(ClassName, GetBodyApi).AsInt64();
+        if (bodies != null && bodies->Version != BodyVersion) bodies = null;
+        if (bodies == null) GD.Print("player animation: this engine build has no poses for bodies with worn parts; the other players move by skeletons");
         return true;
     }
+
+    /// <summary>The engine poses bodies whose worn parts bring their own bones and binds (<see cref="Slot.Of(Model, ReadOnlySpan{EntryDesc})"/>).
+    /// First read on the main thread, as <see cref="On"/>.</summary>
+    public static bool Bodies => Load() && bodies != null;
+
+    /// <summary>The rows a block of a model's own table (the shader's bake_block_rows): as high as the texture gets.</summary>
+    internal const int RowsABlock = 16384;
+
+    /// <summary>The shader's row width and rows a block for such a body (its bake_width and bake_block_rows).</summary>
+    internal static int BodyBlock => bodies->Block;
+    internal static int BodyRows => bodies->Rows;
+
+    /// <summary>Where a table can start in such a body's row, at or after entry <paramref name="entry"/>.</summary>
+    internal static int TableEnd(int entry) { int step = bodies->Block / 2; return (entry + step - 1) / step * step; }
 
     /// <summary>The texture every body's pose is in.</summary>
     internal static Variant Texture { get; private set; }
@@ -136,7 +165,7 @@ public static unsafe class NativePoses
     }
 
     /// <summary>A model in the engine and how many bodies play it; freed once nobody holds it and no body is left.</summary>
-    internal sealed class Owned { public nint Pointer; public int Users; public bool Dropped; }
+    internal sealed class Owned { public nint Pointer; public int Bones, Users; public bool Dropped; }
 
     /// <summary>A body's place in the pose texture and its state. It goes back to the engine when nothing holds it any more.</summary>
     internal sealed class Slot
@@ -149,6 +178,53 @@ public static unsafe class NativePoses
 
         Slot(Held h, float code) { held = h; Code = code; At = server->States + h.Index; }
         ~Slot() => slots.Enqueue(held);
+
+        /// <summary>Gives the place back at the next clock instead of when the collector runs; the caller lets go of this slot and
+        /// never writes <see cref="At"/> again: another body may have it.</summary>
+        public void Return()
+        {
+            At->Active = 0;
+            GC.SuppressFinalize(this);
+            slots.Enqueue(held);
+        }
+
+        /// <summary>
+        /// Another clip takes over at <paramref name="now"/> while the playing one goes on for <paramref name="seconds"/> of its own
+        /// time (its fade): a part (a bone's turn, place or size) the new one has no keys for stays where these clips leave it, as
+        /// the client writes only what a sequence keys (NiMultiTargetPoseHandler::Update, NiMultiTargetPoseHandler.cpp:184-300).
+        /// Before the state is given the new clip.
+        /// </summary>
+        public void Hold(double now, double seconds) => Hold(Left(now, seconds, ref leaving));
+        static Pose[] leaving;
+
+        /// <summary>The parts no clip keys from here on stand as in <paramref name="poses"/> (<see cref="Left"/>).</summary>
+        public void Hold(Pose[] poses)
+        {
+            fixed (Pose* p = poses) server->SlotHold(server->Self, held.Index, p);
+        }
+
+        /// <summary>Every bone in its parent as the state leaves it at <paramref name="now"/> (<see cref="Hold(double, double)"/>).</summary>
+        public Pose[] Left(double now, double seconds, ref Pose[] into)
+        {
+            if (into == null || into.Length < held.Model.Bones) into = new Pose[held.Model.Bones];
+            fixed (Pose* p = into) server->Core->Leave(At, now, seconds, p);
+            return into;
+        }
+
+        /// <summary>The value of a mesh whose table starts at entry <paramref name="entry"/> of the body's (<see cref="TableEnd"/>).</summary>
+        public float CodeAt(int entry) => Code + entry / (bodies->Block / 2) * bodies->Rows * 4;
+
+        /// <summary>A place for a body of <paramref name="m"/> with the tables <paramref name="entries"/> of what it wears, one after
+        /// another, in place of the model's own (main thread); null when the engine has none left.</summary>
+        public static Slot Of(Model m, ReadOnlySpan<EntryDesc> entries)
+        {
+            float code; int at;
+            fixed (EntryDesc* e = entries) at = bodies->SlotAdd(server->Self, m.Own.Pointer, e, entries.Length, &code);
+            if (at < 0) return null;
+            m.Own.Users++;
+            GC.KeepAlive(m);
+            return new Slot(new Held(at, m.Own), code);
+        }
 
         /// <summary>A place for a body of <paramref name="m"/> (main thread); null when the engine has none left.</summary>
         public static Slot Of(Model m)
@@ -169,11 +245,10 @@ public static unsafe class NativePoses
     internal sealed class Model
     {
         public readonly Owned Own = new();
-        readonly int bones;
 
         public Model(BoneDesc[] desc, byte[] names, EntryDesc[] entries)
         {
-            bones = desc.Length;
+            Own.Bones = desc.Length;
             fixed (BoneDesc* b = desc) fixed (byte* n = names) fixed (EntryDesc* e = entries)
                 Own.Pointer = server->Core->ModelCreate(b, desc.Length, n, e, entries.Length);
         }
@@ -192,7 +267,7 @@ public static unsafe class NativePoses
             return c;
         }
 
-        /// <summary>The clip's bones hold what the playing clip has no keys for, where no clip filled in before did.</summary>
+        /// <summary>A body none of whose clips so far has keys for a part has it as the first frame of this clip.</summary>
         public void Fill(nint clip) { server->Core->ClipFill(Own.Pointer, clip); GC.KeepAlive(this); }
 
         /// <summary>The clip of the nif's own controllers from <paramref name="frames"/> poses of every bone.</summary>

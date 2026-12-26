@@ -400,15 +400,32 @@ public partial class BlackMarketWindowTests
     }
 
     [Test, GameData]
-    public void GoodsThatAreSoldOutSaySoAndSendNothing([Values] bool boughtUpHere)
+    public void GoodsThatAreSoldOutSaySoAndKeepTheirPrice([Values("bought", "found so", "refused", "over")] string how)
     {
         var r = new Rig();
-        r.Search(r.Product(1, boughtUpHere ? 1 : 0));
-        if (boughtUpHere) r.Book.OnBlackMarket(new BlackMarketMessage.Bought(1, 1) { Mode = 5 });
+        r.Search(r.Product(1, how == "found so" ? 0 : 1));
+        if (how == "bought") r.Book.OnBlackMarket(new BlackMarketMessage.Bought(1, 1) { Mode = 5 });
+        else if (how != "found so") r.Book.OnBlackMarket(new BlackMarketMessage.Error(5, how == "refused" ? 0x17 : 0x1b, 1, 0, 0));
         r.Shown.Clear();
-        Assert.That((r.W.GoodsAt(0)!.State, r.W.RowEnabled(0)), Is.EqualTo((4, true)), "the original's button stays");
+        var (state, button) = how == "over" ? (3, "$s_blackmarket_btn_buy_expired") : (4, "$s_shop_soldout");
+        Assert.That((r.W.GoodsAt(0).State, r.W.RowEnabled(0), r.W.ButtonOf(0)), Is.EqualTo((state, false, button)));
+        Assert.That(r.W.GoodsAt(0).Price, Is.EqualTo("1,000"));
         r.W.PickButton(0);
-        Assert.That((r.Shown.Count, r.Boxes.Count, r.Sent.Count, r.W.Waiting), Is.EqualTo((1, 0, 0, false)));
+        ((IBlackMarketActions)r.C).Buy(1, 2);
+        Assert.That((r.Boxes.Count, r.Sent.Count, r.W.Waiting), Is.EqualTo((0, 0, false)), "a press that was under way asks for nothing either");
+        Assert.That(r.Shown, Has.Count.EqualTo(1));
+    }
+
+    [Test, GameData]
+    public void GoodsThatAreGoneWhileTheQuestionStandsAreNotAskedFor([Values(0x17, 0x1b)] int why)
+    {
+        var r = new Rig();
+        r.Search(r.Product(1));
+        r.W.PickButton(0);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        r.Book.OnBlackMarket(new BlackMarketMessage.Error(5, why, 1, 0, 0));
+        r.Say(0);
+        Assert.That((r.Sent.Count, r.W.Waiting), Is.EqualTo((0, false)));
     }
 
     [Test, GameData]

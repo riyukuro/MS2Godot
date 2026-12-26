@@ -109,11 +109,7 @@ DATA_DIR = {"linux": "data_MS2Godot_linuxbsd_x86_64", "windows": "data_MS2Godot_
 # the .NET folder: the runtime (framework assemblies and native libraries), our assemblies and their packages
 OURS = ["MS2Godot.dll", "MS2Godot.deps.json", "MS2Godot.runtimeconfig.json", "GodotSharp.dll",
         "Ms2.Formats.dll", "Ms2.Swf.dll", "Ms2.Net.dll", "Ms2.Audio.dll", "Ms2.Video.dll", "Ms2.Navigation.dll",
-        "Ms2.Quest.dll", "Ms2.Avm2.dll", "Ms2.Ui.dll", "Ms2.UiGen.dll", "MS2Godot.r2r.dll"]
-# the machine code of MS2Godot.dll, GodotSharp.dll and the Ms2 libraries in one image (game/MS2Godot.csproj): made after
-# the deps file, and the runtime opens it beside those assemblies, which name it, so it is the one .NET file
-# MS2Godot.deps.json leaves out
-COMPOSITE = "MS2Godot.r2r.dll"
+        "Ms2.Quest.dll", "Ms2.Avm2.dll", "Ms2.Ui.dll", "Ms2.UiGen.dll"]
 # named in MS2Godot.deps.json and left out by the publish: the debugger's second copy of mscordaccore.dll, whose name
 # carries the build of the runtime
 DEPS_NOT_SHIPPED = {"linux": [], "windows": ["mscordaccore_amd64_amd64_*.dll"]}
@@ -449,7 +445,7 @@ def check(path, platform, package, tracked, expected=None):
             bad.append(f"{deps.path}: no targets with the files of the publish")
         else:
             bad += [f"{p}: not named in MS2Godot.deps.json (not made by the publish)" for p in dotnet
-                    if p[len(data_dir) + 1:] not in named and p[len(data_dir) + 1:] != COMPOSITE]
+                    if p[len(data_dir) + 1:] not in named]
             need_named = [f"{data_dir}/{n}" for n in sorted(named) if not match(n, DEPS_NOT_SHIPPED[platform])]
     need = [exe, "MS2Godot.pck", *[f"{data_dir}/{n}" for n in OURS],
             *[f"{data_dir}/crossgen2/{n}" for n in CROSSGEN2_NEED[platform]]]

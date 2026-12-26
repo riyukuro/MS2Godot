@@ -1,0 +1,3953 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="$s_wedding_affinity_title" xml:space="preserve">
+    <value>Zuneigung</value>
+  </data>
+  <data name="$s_wedding_affinity_info_tab" xml:space="preserve">
+    <value>Zuneigung steigern</value>
+  </data>
+  <data name="$s_wedding_affinity_info_title" xml:space="preserve">
+    <value>Zuneigung steigern</value>
+  </data>
+  <data name="$s_wedding_affinity_info_history" xml:space="preserve">
+    <value>Zuneigungsverlauf</value>
+  </data>
+  <data name="$s_wedding_affinity_info_desc1" xml:space="preserve">
+    <value>Die Zuneigung wächst jeden Tag ein wenig.
+Das bringt noch mehr:</value>
+  </data>
+  <data name="$s_wedding_affinity_info_desc2" xml:space="preserve">
+    <value>Gemeinsame Tage
+Jeder Tag eurer Ehe bringt etwas.
+
+Beide online
+Bringt etwas, wenn ihr euch beide einloggt.
+
+Nachricht an den Partner
+Bringt etwas, wenn einer von euch
+eine neue Nachricht schreibt.</value>
+  </data>
+  <data name="$s_wedding_affinity_info_desc3" xml:space="preserve">
+    <value>* An Tagen, an denen sich einer von euch nicht einloggt,
+sinkt die Zuneigung.</value>
+  </data>
+  <data name="$s_wedding_billboard_title" xml:space="preserve">
+    <value>Hochzeitstafel</value>
+  </data>
+  <data name="$s_wedding_billboard_sub_desc" xml:space="preserve">
+    <value>Sieh nach, welche Hochzeiten Gäste empfangen, und nimm teil.</value>
+  </data>
+  <data name="$s_wedding_billboard_couple" xml:space="preserve">
+    <value>Brautpaar</value>
+  </data>
+  <data name="$s_wedding_billboard_date" xml:space="preserve">
+    <value>Wann</value>
+  </data>
+  <data name="$s_wedding_billboard_hall" xml:space="preserve">
+    <value>Wo</value>
+  </data>
+  <data name="$s_wedding_billboard_attend" xml:space="preserve">
+    <value>Teilnehmen</value>
+  </data>
+  <data name="$s_wedding_billboard_refresh" xml:space="preserve">
+    <value>Aktualisieren</value>
+  </data>
+  <data name="$s_wedding_billboard_empty" xml:space="preserve">
+    <value>Zurzeit empfängt keine Hochzeit Gäste.</value>
+  </data>
+  <data name="$s_wedding_dialog_title" xml:space="preserve">
+    <value>Ehe</value>
+  </data>
+  <data name="$s_wedding_dialog_info_tooltip" xml:space="preserve">
+    <value>Klicke, um zu sehen, woher eure Zuneigung kommt.</value>
+  </data>
+  <data name="$s_wedding_dialog_my_message" xml:space="preserve">
+    <value>Von mir</value>
+  </data>
+  <data name="$s_wedding_dialog_partner_message" xml:space="preserve">
+    <value>Von meinem Partner</value>
+  </data>
+  <data name="$s_wedding_dialog_default_message" xml:space="preserve">
+    <value>Schreib hier etwas</value>
+  </data>
+  <data name="$s_wedding_dialog_message_save" xml:space="preserve">
+    <value>Sichern</value>
+  </data>
+  <data name="$s_wedding_dialog_message_cancel" xml:space="preserve">
+    <value>Zurück</value>
+  </data>
+  <data name="$s_wedding_dialog_picture_change" xml:space="preserve">
+    <value>Neues Foto</value>
+  </data>
+  <data name="$s_wedding_dialog_skill_receive" xml:space="preserve">
+    <value>Annehmen</value>
+  </data>
+  <data name="$s_wedding_dialog_divorce" xml:space="preserve">
+    <value>Scheidung</value>
+  </data>
+  <data name="$s_wedding_dialog_divorce_request_" xml:space="preserve">
+    <value>Die Scheidung wurde beantragt.</value>
+  </data>
+  <data name="$s_wedding_guest_title" xml:space="preserve">
+    <value>Gäste hinzufügen</value>
+  </data>
+  <data name="$s_wedding_guest_add" xml:space="preserve">
+    <value>Hinzufügen</value>
+  </data>
+  <data name="$s_wedding_guest_tab_select_all" xml:space="preserve">
+    <value>Alle wählen</value>
+  </data>
+  <data name="$s_wedding_guest_tab_stranger" xml:space="preserve">
+    <value>Gib den Namen des Charakters ein.</value>
+  </data>
+  <data name="$s_wedding_guest_tab_stranger_find" xml:space="preserve">
+    <value>Suchen</value>
+  </data>
+  <data name="$s_wedding_invitation_title" xml:space="preserve">
+    <value>Hochzeitseinladungen</value>
+  </data>
+  <data name="$s_wedding_invitation_date" xml:space="preserve">
+    <value>Wann</value>
+  </data>
+  <data name="$s_wedding_invitation_hall" xml:space="preserve">
+    <value>Wo</value>
+  </data>
+  <data name="$s_wedding_invitation_add" xml:space="preserve">
+    <value>Hinzufügen</value>
+  </data>
+  <data name="$s_wedding_invitation_send" xml:space="preserve">
+    <value>Schicken</value>
+  </data>
+  <data name="$s_wedding_hall_list_title" xml:space="preserve">
+    <value>Hochzeiten</value>
+  </data>
+  <data name="$s_wedding_hall_list_desc" xml:space="preserve">
+    <value>Wähle die Hochzeit, die du besuchen möchtest.</value>
+  </data>
+  <data name="$s_wedding_hall_list_open" xml:space="preserve">
+    <value>Beginnt bald</value>
+  </data>
+  <data name="$s_wedding_hall_list_progress" xml:space="preserve">
+    <value>Läuft gerade</value>
+  </data>
+  <data name="$s_wedding_hall_list_enter" xml:space="preserve">
+    <value>Betreten</value>
+  </data>
+  <data name="$s_weddinghall_enter_message_type1" xml:space="preserve">
+    <value>Deine Hochzeit beginnt gleich. Betritt den Saal.</value>
+  </data>
+  <data name="$s_weddinghall_enter_button_type1" xml:space="preserve">
+    <value>Betreten</value>
+  </data>
+  <data name="$s_weddinghall_enter_message_type2" xml:space="preserve">
+    <value>Gleich beginnt eine Hochzeit, die du besuchen kannst. Öffne die Liste und wähle sie aus.</value>
+  </data>
+  <data name="$s_weddinghall_enter_button_type2" xml:space="preserve">
+    <value>Liste zeigen</value>
+  </data>
+  <data name="$s_weddinghall_reservation_title" xml:space="preserve">
+    <value>Hochzeitssaal buchen</value>
+  </data>
+  <data name="$s_weddinghall_grade_1" xml:space="preserve">
+    <value>Gemütlich</value>
+  </data>
+  <data name="$s_weddinghall_grade_2" xml:space="preserve">
+    <value>Festlich</value>
+  </data>
+  <data name="$s_weddinghall_grade_3" xml:space="preserve">
+    <value>Prunkvoll</value>
+  </data>
+  <data name="$s_weddinghall_reservation_item" xml:space="preserve">
+    <value>Geschenke</value>
+  </data>
+  <data name="$s_weddinghall_reservation_price" xml:space="preserve">
+    <value>Kosten</value>
+  </data>
+  <data name="$s_weddinghall_reservation_publicable" xml:space="preserve">
+    <value>Wer darf kommen</value>
+  </data>
+  <data name="$s_weddinghall_reservation_public" xml:space="preserve">
+    <value>Alle: Die Hochzeit steht
+auf der Hochzeitstafel</value>
+  </data>
+  <data name="$s_weddinghall_reservation_private" xml:space="preserve">
+    <value>Nur eingeladene Gäste</value>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_am" xml:space="preserve">
+    <value>Vormittag</value>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_pm" xml:space="preserve">
+    <value>Nachmittag</value>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_tooltip" xml:space="preserve">
+    <value>Ein Saal kann nur in den ersten Tagen nach der Verlobung gebucht werden.</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_hall" xml:space="preserve">
+    <value>Saal</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_date" xml:space="preserve">
+    <value>Termin</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_price" xml:space="preserve">
+    <value>Kosten</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_publicable" xml:space="preserve">
+    <value>Zutritt</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_public" xml:space="preserve">
+    <value>Öffentlich</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_private" xml:space="preserve">
+    <value>Nur eingeladene Gäste</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_tooltip" xml:space="preserve">
+    <value>* Nur wer den Saal gebucht hat, kann die Buchung ändern oder absagen, und nicht mehr in den letzten Stunden vor der Hochzeit.
+* Eine Absage braucht die Zustimmung deines Partners.</value>
+  </data>
+  <data name="$s_ugc_image_title_wedding_profile" xml:space="preserve">
+    <value>Paarfoto</value>
+  </data>
+  <data name="$s_tooltip_ugcupload_wedding_profile_apply" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;Foto verwenden&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+Zeigt das gewählte Foto in eurem Ehefenster.</value>
+  </data>
+  <data name="$s_mentoring_title" xml:space="preserve">
+    <value>Mentorendienst</value>
+  </data>
+  <data name="$s_mentoring_shop" xml:space="preserve">
+    <value>Laden</value>
+  </data>
+  <data name="$s_mentoring_online" xml:space="preserve">
+    <value>Online</value>
+  </data>
+  <data name="$s_mentoring_offline" xml:space="preserve">
+    <value>Offline</value>
+  </data>
+  <data name="$s_mentoring_party_request" xml:space="preserve">
+    <value>Zur Gruppe</value>
+  </data>
+  <data name="$s_mentoring_find_mentee_notify" xml:space="preserve">
+    <value>Such dir einen Schützling!</value>
+  </data>
+  <data name="$s_mentoring_mentee_mymentor" xml:space="preserve">
+    <value>Dein Mentor</value>
+  </data>
+  <data name="$s_mentoring_mentee_search_mentor" xml:space="preserve">
+    <value>Auswählen</value>
+  </data>
+  <data name="$s_mentoring_mentee_recommend_mentor" xml:space="preserve">
+    <value>Zieh mit einem Mentor durch die Maple-Welt!</value>
+  </data>
+  <data name="$s_mentoring_mentee_coin_desc" xml:space="preserve">
+    <value>Schützlingspunkte heute</value>
+  </data>
+  <data name="$s_mentoring_mentee_party_reward" xml:space="preserve">
+    <value>* Logge dich jeden Tag ein, um Schützlingspunkte zu erhalten.
+* Schließe Dungeons und Raubzüge für weitere Punkte ab. Schwierigere geben mehr.</value>
+  </data>
+  <data name="$s_mentoring_mentor_mymentor" xml:space="preserve">
+    <value>Deine Schützlinge</value>
+  </data>
+  <data name="$s_mentoring_mentor_search_mentor" xml:space="preserve">
+    <value>Suchen</value>
+  </data>
+  <data name="$s_mentoring_mentor_coin_desc" xml:space="preserve">
+    <value>Mentorenpunkte heute</value>
+  </data>
+  <data name="$s_mentoring_mentor_party_reward" xml:space="preserve">
+    <value>* Schließe Dungeons und Raubzüge mit deinem Schützling ab, um Mentorenpunkte zu erhalten.
+* Andere Rückkehrer in deiner Gruppe bringen einen kleinen Teil davon.</value>
+  </data>
+  <data name="$s_mentoring_register_button" xml:space="preserve">
+    <value>Anmelden</value>
+  </data>
+  <data name="$s_mentoring_register_mentee_user" xml:space="preserve">
+    <value>Pro Konto kann ein zurückgekehrter Charakter angemeldet werden.
+Diesen anmelden?</value>
+  </data>
+  <data name="$s_mentoring_register_mentor_user" xml:space="preserve">
+    <value>Pro Konto kann ein Mentor angemeldet werden.
+Diesen Charakter anmelden?</value>
+  </data>
+  <data name="$s_mentoring_buff_name" xml:space="preserve">
+    <value>Willkommen zurück</value>
+  </data>
+  <data name="$s_mentoring_buff_desc" xml:space="preserve">
+    <value>Der Buff wirkt, solange ein zurückgekehrter Charakter in deiner Gruppe, auf deinem Kanal und auf deiner Karte ist.</value>
+  </data>
+  <data name="$s_mentoring_reward_title" xml:space="preserve">
+    <value>Belohnungen</value>
+  </data>
+  <data name="$s_mentoring_reward_coin" xml:space="preserve">
+    <value>Punkte</value>
+  </data>
+  <data name="$s_mentoring_reward_button" xml:space="preserve">
+    <value>Abholen</value>
+  </data>
+  <data name="$s_mentoring_mission_reset" xml:space="preserve">
+    <value>Sieben Tage lang gibt es um Mitternacht eine neue Schützlingsmission.</value>
+  </data>
+  <data name="$s_mentoring_mission_day1" xml:space="preserve">
+    <value>Tag 1</value>
+  </data>
+  <data name="$s_mentoring_mission_day2" xml:space="preserve">
+    <value>Tag 2</value>
+  </data>
+  <data name="$s_mentoring_mission_day3" xml:space="preserve">
+    <value>Tag 3</value>
+  </data>
+  <data name="$s_mentoring_mission_day4" xml:space="preserve">
+    <value>Tag 4</value>
+  </data>
+  <data name="$s_mentoring_mission_day5" xml:space="preserve">
+    <value>Tag 5</value>
+  </data>
+  <data name="$s_mentoring_mission_day6" xml:space="preserve">
+    <value>Tag 6</value>
+  </data>
+  <data name="$s_mentoring_mission_day7" xml:space="preserve">
+    <value>Tag 7</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_page_title" xml:space="preserve">
+    <value>Einladungen</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_desc" xml:space="preserve">
+    <value>Hier stehen Mentoren, die dich als Schützling möchten.</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_candidate_mento" xml:space="preserve">
+    <value>Mentoren, die dich eingeladen haben</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_renderer_accept" xml:space="preserve">
+    <value>Annehmen</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_renderer_reject" xml:space="preserve">
+    <value>Ablehnen</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_page_title" xml:space="preserve">
+    <value>Schützling suchen</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_recommend_mentee" xml:space="preserve">
+    <value>Empfohlene Schützlinge</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_invite_custom" xml:space="preserve">
+    <value>Nach Namen einladen</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_invite_button" xml:space="preserve">
+    <value>Einladen</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_renderer_invite" xml:space="preserve">
+    <value>Einladen</value>
+  </data>
+  <data name="$s_mentoring_invite_renderer_whisper" xml:space="preserve">
+    <value>Flüstern</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_title" xml:space="preserve">
+    <value>Abzeichen verbessern</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_desc1" xml:space="preserve">
+    <value>* Sammle alle Kerne, um die Belohnung abzuholen.</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_desc2" xml:space="preserve">
+    <value>* Die Kerne behältst du dabei.</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_guide" xml:space="preserve">
+    <value>Kerne gibt es von Monstern, beim Angeln und Musizieren. Sie erhöhen die Bonuswerte deines Abzeichens.</value>
+  </data>
+  <data name="$s_inventory_unlimited_enchant" xml:space="preserve">
+    <value>Limitbruch</value>
+  </data>
+  <data name="$s_inventory_unlimited_enchant_tooltip" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;Limitbruch&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+Verzaubere Ausrüstung über ihre Grenze hinaus.
+Ruft den NSC, der den Limitbruch durchführt.</value>
+  </data>
+  <data name="$s_inventory_unlimited_enchant_disable_tooltip" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;Limitbruch&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_title" xml:space="preserve">
+    <value>Ausrüstung für den Limitbruch</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_notice" xml:space="preserve">
+    <value>Wähle ein Ausrüstungsteil</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_desc" xml:space="preserve">
+    <value>Verzaubere Ausrüstung über ihre Grenze hinaus.
+&lt;font color='#ec686e'&gt;Wähle die Ausrüstung für den Limitbruch.&lt;/font&gt;</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_enchant" xml:space="preserve">
+    <value>Limitbruch</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_retry" xml:space="preserve">
+    <value>Erneut versuchen</value>
+  </data>
+  <data name="$s_ms2godot_community_more" xml:space="preserve">
+    <value>Mehr</value>
+  </data>
+  <data name="$s_ms2godot_community_choose" xml:space="preserve">
+    <value>Wähle jemanden aus der Liste</value>
+  </data>
+  <data name="$s_ms2godot_pad_ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="$s_ms2godot_pad_restock" xml:space="preserve">
+    <value>Jetzt neue Waren holen?</value>
+  </data>
+  <data name="$s_ms2godot_pad_no" xml:space="preserve">
+    <value>Nein</value>
+  </data>
+  <data name="$s_ms2godot_pad_close" xml:space="preserve">
+    <value>Schließen</value>
+  </data>
+  <data name="$s_ms2godot_pad_back" xml:space="preserve">
+    <value>Zurück</value>
+  </data>
+  <data name="$s_ms2godot_pad_take" xml:space="preserve">
+    <value>Herausnehmen</value>
+  </data>
+  <data name="$s_ms2godot_pad_track" xml:space="preserve">
+    <value>Verfolgen</value>
+  </data>
+  <data name="$s_ms2godot_pad_untrack" xml:space="preserve">
+    <value>Nicht mehr verfolgen</value>
+  </data>
+  <data name="$s_ms2godot_pad_boss" xml:space="preserve">
+    <value>Bossbeute</value>
+  </data>
+  <data name="$s_ms2godot_pad_portal" xml:space="preserve">
+    <value>Durch das Portal gehen</value>
+  </data>
+  <data name="$s_ms2godot_pad_type" xml:space="preserve">
+    <value>Schreiben</value>
+  </data>
+  <data name="$s_ms2godot_pad_change" xml:space="preserve">
+    <value>Ändern</value>
+  </data>
+  <data name="$s_ms2godot_pad_choose" xml:space="preserve">
+    <value>Wählen</value>
+  </data>
+  <data name="$s_ms2godot_pad_more" xml:space="preserve">
+    <value>Mehr</value>
+  </data>
+  <data name="$s_ms2godot_pad_move" xml:space="preserve">
+    <value>Aufnehmen</value>
+  </data>
+  <data name="$s_ms2godot_pad_put" xml:space="preserve">
+    <value>Hier ablegen</value>
+  </data>
+  <data name="$s_ms2godot_pad_tabs" xml:space="preserve">
+    <value>Reiter</value>
+  </data>
+  <data name="$s_ms2godot_pad_categories" xml:space="preserve">
+    <value>Kategorien</value>
+  </data>
+  <data name="$s_ms2godot_pad_window" xml:space="preserve">
+    <value>Nächstes Fenster</value>
+  </data>
+  <data name="$s_ms2godot_pad_mark" xml:space="preserve">
+    <value>Markieren</value>
+  </data>
+  <data name="$s_ms2godot_pad_unmark" xml:space="preserve">
+    <value>Markierung aufheben</value>
+  </data>
+  <data name="$s_ms2godot_guide_tap_menu" xml:space="preserve">
+    <value>Tippe auf das Menü</value>
+  </data>
+  <data name="$s_ms2godot_touch_main" xml:space="preserve">
+    <value>Hauptaktion</value>
+  </data>
+  <data name="$s_ms2godot_touch_other" xml:space="preserve">
+    <value>Andere Aktion</value>
+  </data>
+  <data name="$s_ms2godot_option_in_game" xml:space="preserve">
+    <value>Verfügbar, sobald du im Spiel bist</value>
+  </data>
+  <data name="$s_ms2godot_option_go_there" xml:space="preserve">
+    <value>Barrierefreiheit</value>
+  </data>
+  <data name="$s_ms2godot_option_keep" xml:space="preserve">
+    <value>Abbrechen</value>
+  </data>
+  <data name="$s_ms2godot_option_reset_row" xml:space="preserve">
+    <value>Diese Option auf den Standard zurücksetzen?</value>
+  </data>
+  <data name="$s_ms2godot_option_results" xml:space="preserve">
+    <value>Suchergebnisse</value>
+  </data>
+  <data name="$s_ms2godot_option_no_match" xml:space="preserve">
+    <value>Keine Treffer</value>
+  </data>
+  <data name="$s_ms2godot_option_one_match" xml:space="preserve">
+    <value>1 Treffer</value>
+  </data>
+  <data name="$s_ms2godot_option_matches" xml:space="preserve">
+    <value>{0} Treffer</value>
+  </data>
+  <data name="$s_ms2godot_option_first_match" xml:space="preserve">
+    <value>Zum ersten Treffer</value>
+  </data>
+  <data name="$s_ms2godot_option_filter_keys" xml:space="preserve">
+    <value>Tasten filtern...</value>
+  </data>
+  <data name="$s_ms2godot_option_filter_clear" xml:space="preserve">
+    <value>Filter leeren</value>
+  </data>
+  <data name="$s_ms2godot_option_unbind" xml:space="preserve">
+    <value>Taste entfernen</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_page" xml:space="preserve">
+    <value>Wische über die Fähigkeiten, um umzublättern.</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_potion" xml:space="preserve">
+    <value>Halte den Trankknopf für den zweiten Gegenstand.</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_menu" xml:space="preserve">
+    <value>Tippe für alles andere auf das Menüsymbol.</value>
+  </data>
+  <data name="$s_ms2godot_scale_set" xml:space="preserve">
+    <value>Oberfläche für deinen Bildschirm auf {0} % eingestellt ({1} -&gt; {2}).</value>
+  </data>
+  <data name="$s_ms2godot_scale_keep" xml:space="preserve">
+    <value>Behalten</value>
+  </data>
+  <data name="$s_ms2godot_scale_classic" xml:space="preserve">
+    <value>100 % verwenden</value>
+  </data>
+  <data name="$s_ms2godot_quest_track" xml:space="preserve">
+    <value>Verfolgen</value>
+  </data>
+  <data name="$s_ms2godot_quest_tracked" xml:space="preserve">
+    <value>Wird verfolgt</value>
+  </data>
+  <data name="$s_ms2godot_quest_always_tracked" xml:space="preserve">
+    <value>Diese Quest wird immer verfolgt</value>
+  </data>
+  <data name="$s_ms2godot_quest_tracked_quests" xml:space="preserve">
+    <value>Verfolgte Quests</value>
+  </data>
+  <data name="$s_ms2godot_quest_of" xml:space="preserve">
+    <value>{0} von {1}</value>
+  </data>
+  <data name="$s_ms2godot_quest_chapter" xml:space="preserve">
+    <value>{0} von {1} Quests</value>
+  </data>
+  <data name="$s_ms2godot_quest_ready" xml:space="preserve">
+    <value>Bereit zur Abgabe</value>
+  </data>
+  <data name="$s_ms2godot_guild_choose" xml:space="preserve">
+    <value>Wähle etwas aus der Liste.</value>
+  </data>
+  <data name="$s_ms2godot_guild_none" xml:space="preserve">
+    <value>Hier ist noch nichts.</value>
+  </data>
+  <data name="$s_ms2godot_guild_no_right" xml:space="preserve">
+    <value>Dein Gildenrang erlaubt das nicht.</value>
+  </data>
+  <data name="$s_ms2godot_guild_memo" xml:space="preserve">
+    <value>Meine Notiz</value>
+  </data>
+  <data name="$s_ms2godot_mail_wait" xml:space="preserve">
+    <value>Einen Moment, die letzte Anfrage ist noch nicht beantwortet.</value>
+  </data>
+  <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
+    <value>Hake zuerst Briefe an.</value>
+  </data>
+  <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
+    <value>Hier kann kein Brief angehakt werden.</value>
+  </data>
+  <data name="$s_ms2godot_mail_first_page" xml:space="preserve">
+    <value>Das ist die erste Seite.</value>
+  </data>
+  <data name="$s_ms2godot_mail_last_page" xml:space="preserve">
+    <value>Das ist die letzte Seite.</value>
+  </data>
+  <data name="$s_ms2godot_mail_no_answer" xml:space="preserve">
+    <value>Auf diesen Brief kann man nicht antworten.</value>
+  </data>
+  <data name="$s_ms2godot_mail_nothing_inside" xml:space="preserve">
+    <value>Es gibt nichts abzuholen.</value>
+  </data>
+  <data name="$s_ms2godot_mail_offer_runs" xml:space="preserve">
+    <value>Ein Angebot kann gelöscht werden, wenn es gekauft oder abgelaufen ist.</value>
+  </data>
+  <data name="$s_ms2godot_map_show" xml:space="preserve">
+    <value>Zeigen: {0}</value>
+  </data>
+  <data name="$s_ms2godot_map_locate" xml:space="preserve">
+    <value>Mein Standort</value>
+  </data>
+  <data name="$s_ms2godot_map_finds" xml:space="preserve">
+    <value>Suchergebnisse</value>
+  </data>
+  <data name="$s_ms2godot_map_taxi" xml:space="preserve">
+    <value>Taxi nehmen</value>
+  </data>
+  <data name="$s_ms2godot_map_air_taxi" xml:space="preserve">
+    <value>Air-Taxi ({0})</value>
+  </data>
+  <data name="$s_ms2godot_map_boss" xml:space="preserve">
+    <value>Bossbeute</value>
+  </data>
+  <data name="$s_ms2godot_map_portal" xml:space="preserve">
+    <value>Portal betreten</value>
+  </data>
+  <data name="$s_ms2godot_language_next_scene" xml:space="preserve">
+    <value>Die neue Sprache gilt, sobald du das nächste Mal zur Charakterwahl gehst.</value>
+  </data>
+  <data name="$s_ms2godot_setup_checking" xml:space="preserve">
+    <value>UI-Code wird geprüft</value>
+  </data>
+  <data name="$s_ms2godot_setup_ui" xml:space="preserve">
+    <value>Die Oberfläche wird aus deinen Spieldateien erstellt (erster Start mit diesen Dateien)...</value>
+  </data>
+  <data name="$s_ms2godot_setup_movies" xml:space="preserve">
+    <value>UI-Filme werden gelesen</value>
+  </data>
+  <data name="$s_ms2godot_setup_translating" xml:space="preserve">
+    <value>UI-Code wird übersetzt</value>
+  </data>
+  <data name="$s_ms2godot_setup_compiling" xml:space="preserve">
+    <value>UI-Code wird kompiliert</value>
+  </data>
+  <data name="$s_ms2godot_setup_machine" xml:space="preserve">
+    <value>UI-Code wird für dieses Gerät kompiliert</value>
+  </data>
+  <data name="$s_ms2godot_setup_layouts" xml:space="preserve">
+    <value>UI-Layouts werden gelesen</value>
+  </data>
+  <data name="$s_ms2godot_setup_images" xml:space="preserve">
+    <value>UI-Bilder werden gelesen</value>
+  </data>
+  <data name="$s_ms2godot_setup_done" xml:space="preserve">
+    <value>Fertig</value>
+  </data>
+  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
+    <value>Die Grafik wird für dieses Gerät vorbereitet (einmalig)...</value>
+  </data>
+  <data name="$s_ms2godot_setup_opening" xml:space="preserve">
+    <value>Die Fenster des Spiels werden geöffnet</value>
+  </data>
+  <data name="$s_ms2godot_setup_field" xml:space="preserve">
+    <value>Das Gebiet wird geladen</value>
+  </data>
+  <data name="$s_ms2godot_setup_frames" xml:space="preserve">
+    <value>Die Grafik des Gebiets wird kompiliert: bisher {0} Bilder</value>
+  </data>
+  <data name="$s_ms2godot_language_preparing" xml:space="preserve">
+    <value>Die neue Sprache wird vorbereitet. Sie gilt, sobald sie fertig ist.</value>
+  </data>
+  <data name="$s_ms2godot_options_next_map" xml:space="preserve">
+    <value>Einige Änderungen wirken erst auf der nächsten Karte.</value>
+  </data>
+  <data name="$s_ms2godot_options_not_saved" xml:space="preserve">
+    <value>Die Einstellungen konnten nicht gespeichert werden. Sie gehen verloren, wenn du das Spiel schließt.</value>
+  </data>
+  <data name="$s_ms2godot_settings_not_ours" xml:space="preserve">
+    <value>Das ist kein Einstellungsarchiv dieses Clients. Importieren kannst du nur Archive oder Ordner, die mit „Einstellungen exportieren“ erstellt wurden.</value>
+  </data>
+  <data name="$s_ms2godot_bag_trade" xml:space="preserve">
+    <value>Handeln</value>
+  </data>
+  <data name="$s_ms2godot_bag_sell" xml:space="preserve">
+    <value>Verkaufen</value>
+  </data>
+  <data name="$s_ms2godot_bag_equip" xml:space="preserve">
+    <value>Ausrüsten</value>
+  </data>
+  <data name="$s_ms2godot_bag_use" xml:space="preserve">
+    <value>Verwenden</value>
+  </data>
+  <data name="$s_ms2godot_bag_store" xml:space="preserve">
+    <value>Einlagern</value>
+  </data>
+  <data name="$s_ms2godot_bag_dress" xml:space="preserve">
+    <value>Anziehen</value>
+  </data>
+  <data name="$s_ms2godot_bag_add" xml:space="preserve">
+    <value>Hinzufügen</value>
+  </data>
+  <data name="$s_ms2godot_bag_register" xml:space="preserve">
+    <value>Eintragen</value>
+  </data>
+  <data name="$s_ms2godot_bag_name" xml:space="preserve">
+    <value>Benennen</value>
+  </data>
+  <data name="$s_ms2godot_bag_open" xml:space="preserve">
+    <value>Öffnen</value>
+  </data>
+  <data name="$s_ms2godot_bag_read" xml:space="preserve">
+    <value>Lesen</value>
+  </data>
+  <data name="$s_ms2godot_bag_learn" xml:space="preserve">
+    <value>Lernen</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
+    <value>Diesen Gegenstand kannst du nicht handeln.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_sell" xml:space="preserve">
+    <value>Diesen Gegenstand kannst du nicht verkaufen.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_store" xml:space="preserve">
+    <value>Diesen Gegenstand kannst du nicht einlagern.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
+    <value>Die Puppe kann diesen Gegenstand nicht tragen.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_donate" xml:space="preserve">
+    <value>Dieser Gegenstand kann nicht gespendet werden.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_dismantle" xml:space="preserve">
+    <value>Dieser Gegenstand kann nicht zerlegt werden.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_lock" xml:space="preserve">
+    <value>Diesen Gegenstand kannst du nicht sperren.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_register" xml:space="preserve">
+    <value>Dieser Gegenstand kann nicht eingetragen werden.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_play" xml:space="preserve">
+    <value>Dieser Gegenstand kann hier nicht gespielt werden.</value>
+  </data>
+  <data name="$s_ms2godot_bag_merets" xml:space="preserve">
+    <value>Pilzmark</value>
+  </data>
+  <data name="$s_ms2godot_bag_more" xml:space="preserve">
+    <value>Mehr</value>
+  </data>
+  <data name="$s_ms2godot_bag_character" xml:space="preserve">
+    <value>Charakter</value>
+  </data>
+  <data name="$s_ms2godot_bag_wardrobe" xml:space="preserve">
+    <value>Garderobe</value>
+  </data>
+  <data name="$s_ms2godot_bag_choose" xml:space="preserve">
+    <value>Wähle einen Gegenstand</value>
+  </data>
+  <data name="$s_ms2godot_bag_this_one" xml:space="preserve">
+    <value>Dieser hier</value>
+  </data>
+  <data name="$s_ms2godot_bag_equipped" xml:space="preserve">
+    <value>Angelegt</value>
+  </data>
+  <data name="$s_ms2godot_bag_take_off" xml:space="preserve">
+    <value>Ablegen</value>
+  </data>
+  <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
+    <value>Nur beim angelegten</value>
+  </data>
+  <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
+    <value>Fixplatz</value>
+  </data>
+  <data name="$s_ms2godot_bag_preview" xml:space="preserve">
+    <value>Vorschau</value>
+  </data>
+  <data name="$s_ms2godot_bag_link" xml:space="preserve">
+    <value>Im Chat zeigen</value>
+  </data>
+  <data name="$s_ms2godot_bag_move" xml:space="preserve">
+    <value>Verschieben</value>
+  </data>
+  <data name="$s_ms2godot_bag_drop" xml:space="preserve">
+    <value>Wegwerfen</value>
+  </data>
+  <data name="$s_ms2godot_bag_keep" xml:space="preserve">
+    <value>Behalten</value>
+  </data>
+  <data name="$s_ms2godot_bag_place" xml:space="preserve">
+    <value>Tippe auf einen Platz</value>
+  </data>
+  <data name="$s_ms2godot_bag_not_now" xml:space="preserve">
+    <value>Im Moment nicht möglich</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_points" xml:space="preserve">
+    <value>Keine Attributpunkte mehr übrig</value>
+  </data>
+  <data name="$s_ms2godot_bag_reset" xml:space="preserve">
+    <value>Zurücksetzen</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_reset" xml:space="preserve">
+    <value>Keine verteilten Attributpunkte</value>
+  </data>
+  <data name="$s_ms2godot_bag_title" xml:space="preserve">
+    <value>Titel</value>
+  </data>
+  <data name="$s_ms2godot_bag_motto" xml:space="preserve">
+    <value>Motto</value>
+  </data>
+  <data name="$s_ms2godot_bag_insignia" xml:space="preserve">
+    <value>Insignie</value>
+  </data>
+  <data name="$s_ms2godot_bag_news" xml:space="preserve">
+    <value>Neuigkeiten</value>
+  </data>
+  <data name="$s_ms2godot_bag_wedding" xml:space="preserve">
+    <value>Hochzeit</value>
+  </data>
+  <data name="$s_ms2godot_bag_guide" xml:space="preserve">
+    <value>Hilfe</value>
+  </data>
+  <data name="$s_ms2godot_skill_put" xml:space="preserve">
+    <value>Auf Fixplatz legen</value>
+  </data>
+  <data name="$s_ms2godot_skill_move" xml:space="preserve">
+    <value>Auf anderen Fixplatz</value>
+  </data>
+  <data name="$s_ms2godot_skill_take_out" xml:space="preserve">
+    <value>Vom Fixplatz nehmen</value>
+  </data>
+  <data name="$s_ms2godot_skill_tap_place" xml:space="preserve">
+    <value>Tippe auf einen Fixplatz</value>
+  </data>
+  <data name="$s_ms2godot_skill_swap" xml:space="preserve">
+    <value>Tippe zum Tauschen auf einen anderen Fixplatz</value>
+  </data>
+  <data name="$s_ms2godot_skill_page" xml:space="preserve">
+    <value>Seite {0}</value>
+  </data>
+  <data name="$s_ms2godot_skill_same_places" xml:space="preserve">
+    <value>Größe und Anordnung wie im Spiel.</value>
+  </data>
+  <data name="$s_ms2godot_skill_empty_place" xml:space="preserve">
+    <value>Dieser Fixplatz ist leer. Wähle eine Fähigkeit und dann „Auf Fixplatz legen“.</value>
+  </data>
+  <data name="$s_ms2godot_skill_fixed_place" xml:space="preserve">
+    <value>Dieser Fixplatz kann gerade nicht geändert werden.</value>
+  </data>
+  <data name="$s_ms2godot_skill_passive" xml:space="preserve">
+    <value>Passive Fähigkeiten wirken immer. Sie brauchen keinen Fixplatz.</value>
+  </data>
+  <data name="$s_ms2godot_skill_learn_first" xml:space="preserve">
+    <value>Erlerne zuerst diese Fähigkeit.</value>
+  </data>
+  <data name="$s_ms2godot_skill_save_first" xml:space="preserve">
+    <value>Speichere zuerst die Fähigkeiten.</value>
+  </data>
+  <data name="$s_ms2godot_skill_not_now" xml:space="preserve">
+    <value>Im Moment nicht möglich.</value>
+  </data>
+  <data name="$s_ms2godot_skill_not_learnt" xml:space="preserve">
+    <value>Noch nicht erlernt</value>
+  </data>
+  <data name="$s_ms2godot_skill_level" xml:space="preserve">
+    <value>Fähigkeitsstufe</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_lower" xml:space="preserve">
+    <value>Diese Stufe kann nicht zurückgenommen werden.</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_raise" xml:space="preserve">
+    <value>Das ist die höchste Stufe.</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_points" xml:space="preserve">
+    <value>Keine Fähigkeitspunkte mehr übrig.</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_reset" xml:space="preserve">
+    <value>Keine Fähigkeitspunkte zum Zurücknehmen.</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_save" xml:space="preserve">
+    <value>Nichts zu speichern.</value>
+  </data>
+  <data name="$s_ms2godot_skill_add_build" xml:space="preserve">
+    <value>Neues Register</value>
+  </data>
+  <data name="$s_ms2godot_skill_choose" xml:space="preserve">
+    <value>Wähle eine Fähigkeit</value>
+  </data>
+  <data name="$s_ms2godot_trade_open" xml:space="preserve">
+    <value>Noch nicht abgeschlossen</value>
+  </data>
+  <data name="$s_ms2godot_trade_changed" xml:space="preserve">
+    <value>Geändert. Sieh nach</value>
+  </data>
+  <data name="$s_ms2godot_trade_they_changed" xml:space="preserve">
+    <value>Das andere Angebot hat sich geändert. Bitte sieh noch einmal nach.</value>
+  </data>
+  <data name="$s_ms2godot_trade_mine_locked" xml:space="preserve">
+    <value>Dein Angebot ist abgeschlossen.</value>
+  </data>
+  <data name="$s_ms2godot_trade_both_first" xml:space="preserve">
+    <value>Erst müssen beide Seiten ihr Angebot abschließen.</value>
+  </data>
+  <data name="$s_ms2godot_trade_mesos" xml:space="preserve">
+    <value>Wie viele Taler?</value>
+  </data>
+  <data name="$s_ms2godot_trade_put_in" xml:space="preserve">
+    <value>Hineinlegen</value>
+  </data>
+  <data name="$s_ms2godot_trade_take_back" xml:space="preserve">
+    <value>Zurücknehmen</value>
+  </data>
+  <data name="$s_ms2godot_trade_is_in" xml:space="preserve">
+    <value>Dieser Gegenstand liegt schon im Handel.</value>
+  </data>
+  <data name="$s_ms2godot_trade_open_bag" xml:space="preserve">
+    <value>Inventar öffnen</value>
+  </data>
+  <data name="$s_ms2godot_party_listed" xml:space="preserve">
+    <value>Entferne zuerst deinen Eintrag, um ihn zu ändern.</value>
+  </data>
+  <data name="$s_ms2godot_house_tools" xml:space="preserve">
+    <value>Werkzeuge</value>
+  </data>
+  <data name="$s_ms2godot_house_home" xml:space="preserve">
+    <value>Haus</value>
+  </data>
+  <data name="$s_ms2godot_house_points" xml:space="preserve">
+    <value>Punkte</value>
+  </data>
+  <data name="$s_ms2godot_house_piece" xml:space="preserve">
+    <value>Einrichtung einstellen</value>
+  </data>
+  <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
+    <value>Im Moment nicht möglich.</value>
+  </data>
+  <data name="$s_ms2godot_shop_locked" xml:space="preserve">
+    <value>Du hast diesen Gegenstand gesperrt.</value>
+  </data>
+  <data name="$s_ms2godot_shop_wait" xml:space="preserve">
+    <value>Einen Moment bitte.</value>
+  </data>
+  <data name="$s_ms2godot_shop_price_changed" xml:space="preserve">
+    <value>Der Preis hat sich geändert. Bitte sieh noch einmal nach.</value>
+  </data>
+  <data name="$s_ms2godot_shop_price" xml:space="preserve">
+    <value>Preis</value>
+  </data>
+  <data name="$s_ms2godot_shop_total" xml:space="preserve">
+    <value>Summe</value>
+  </data>
+  <data name="$s_ms2godot_shop_you_get" xml:space="preserve">
+    <value>Du erhältst</value>
+  </data>
+  <data name="$s_ms2godot_shop_your_money" xml:space="preserve">
+    <value>Du hast</value>
+  </data>
+  <data name="$s_ms2godot_shop_take" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="$s_ms2godot_shop_try_on" xml:space="preserve">
+    <value>Anprobieren</value>
+  </data>
+  <data name="$s_ms2godot_shop_recipe" xml:space="preserve">
+    <value>Rezept</value>
+  </data>
+  <data name="$s_ms2godot_shop_empty" xml:space="preserve">
+    <value>Hier ist nichts.</value>
+  </data>
+  <data name="$s_ms2godot_shop_none_found" xml:space="preserve">
+    <value>Nichts gefunden.</value>
+  </data>
+  <data name="$s_ms2godot_shop_restocks" xml:space="preserve">
+    <value>Bald neue Waren</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_days" xml:space="preserve">
+    <value>Neue Waren: {0} T {1} Std</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_hours" xml:space="preserve">
+    <value>Neue Waren: {0} Std {1} Min</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_minutes" xml:space="preserve">
+    <value>Neue Waren: {0} Min</value>
+  </data>
+  <data name="$s_ms2godot_market_own" xml:space="preserve">
+    <value>Meine Angebote</value>
+  </data>
+  <data name="$s_ms2godot_market_not_taken" xml:space="preserve">
+    <value>Dieser Gegenstand kann nicht auf dem Schwarzmarkt verkauft werden.</value>
+  </data>
+  <data name="$s_ms2godot_enchant_transfer" xml:space="preserve">
+    <value>Zaubertransfer</value>
+  </data>
+  <data name="$s_ms2godot_server_connect" xml:space="preserve">
+    <value>Verbinden</value>
+  </data>
+  <data name="$s_ms2godot_server_single" xml:space="preserve">
+    <value>Einzelspieler</value>
+  </data>
+  <data name="$s_ms2godot_server_add" xml:space="preserve">
+    <value>Hinzufügen</value>
+  </data>
+  <data name="$s_ms2godot_server_add_title" xml:space="preserve">
+    <value>Server hinzufügen</value>
+  </data>
+  <data name="$s_ms2godot_server_edit_title" xml:space="preserve">
+    <value>Server bearbeiten</value>
+  </data>
+  <data name="$s_ms2godot_server_address" xml:space="preserve">
+    <value>Adresse</value>
+  </data>
+  <data name="$s_ms2godot_server_address_hint" xml:space="preserve">
+    <value>Host:Port</value>
+  </data>
+  <data name="$s_ms2godot_server_game" xml:space="preserve">
+    <value>Version</value>
+  </data>
+  <data name="$s_ms2godot_server_signal" xml:space="preserve">
+    <value>Signal</value>
+  </data>
+  <data name="$s_ms2godot_server_korean" xml:space="preserve">
+    <value>Koreanisch</value>
+  </data>
+  <data name="$s_ms2godot_server_global" xml:space="preserve">
+    <value>Global</value>
+  </data>
+  <data name="$s_ms2godot_server_chinese" xml:space="preserve">
+    <value>Chinesisch (CMS2)</value>
+  </data>
+  <data name="$s_ms2godot_server_checking" xml:space="preserve">
+    <value>Wird geprüft</value>
+  </data>
+  <data name="$s_ms2godot_server_up" xml:space="preserve">
+    <value>Online</value>
+  </data>
+  <data name="$s_ms2godot_server_down" xml:space="preserve">
+    <value>Keine Antwort</value>
+  </data>
+  <data name="$s_ms2godot_server_ms" xml:space="preserve">
+    <value>{0} ms</value>
+  </data>
+  <data name="$s_ms2godot_server_last" xml:space="preserve">
+    <value>Zuletzt gespielt</value>
+  </data>
+  <data name="$s_ms2godot_server_empty" xml:space="preserve">
+    <value>Noch keine Server</value>
+  </data>
+  <data name="$s_ms2godot_server_empty_hint" xml:space="preserve">
+    <value>Füge einen Server mit Namen und Adresse hinzu oder spiele allein.</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_remove" xml:space="preserve">
+    <value>„{0}“ aus der Liste entfernen?</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_quit" xml:space="preserve">
+    <value>Möchtest du das Spiel beenden?</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_down" xml:space="preserve">
+    <value>„{0}“ antwortet nicht.
+Trotzdem verbinden?</value>
+  </data>
+  <data name="$s_ms2godot_server_streamer" xml:space="preserve">
+    <value>Schalte in den Optionen „Streamer-Modus“ aus, um einen Server zu bearbeiten.</value>
+  </data>
+  <data name="$s_ms2godot_server_no_name" xml:space="preserve">
+    <value>Gib einen Namen ein.</value>
+  </data>
+  <data name="$s_ms2godot_server_no_address" xml:space="preserve">
+    <value>Gib die Adresse als Host:Port ein.</value>
+  </data>
+  <data name="$s_ms2godot_server_one_colon" xml:space="preserve">
+    <value>Schreibe die Adresse als Host:Port, mit nur einem Doppelpunkt.</value>
+  </data>
+  <data name="$s_ms2godot_server_no_host" xml:space="preserve">
+    <value>Vor dem Doppelpunkt fehlt der Host.</value>
+  </data>
+  <data name="$s_ms2godot_server_host_spaces" xml:space="preserve">
+    <value>Der Host darf keine Leerzeichen enthalten.</value>
+  </data>
+  <data name="$s_ms2godot_server_bad_port" xml:space="preserve">
+    <value>Der Port muss eine Zahl von 1 bis 65535 sein.</value>
+  </data>
+  <data name="$s_ms2godot_server_gone" xml:space="preserve">
+    <value>Dieser Server ist nicht mehr in der Liste.</value>
+  </data>
+  <data name="$s_ms2godot_server_not_saved" xml:space="preserve">
+    <value>Die Serverliste konnte nicht gespeichert werden.</value>
+  </data>
+  <data name="$s_ms2godot_server_not_read" xml:space="preserve">
+    <value>Nicht gespeichert: Die vorhandene Liste ist nicht lesbar und würde sonst überschrieben.</value>
+  </data>
+  <data name="$s_ms2godot_server_choose" xml:space="preserve">
+    <value>Wähle zuerst einen Server.</value>
+  </data>
+  <data name="$s_ms2godot_server_files" xml:space="preserve">
+    <value>Spieldateien</value>
+  </data>
+  <data name="$s_ms2godot_server_files_default" xml:space="preserve">
+    <value>Standard</value>
+  </data>
+  <data name="$s_ms2godot_server_files_pick" xml:space="preserve">
+    <value>Wählen</value>
+  </data>
+  <data name="$s_ms2godot_server_files_own" xml:space="preserve">
+    <value>Eigene Dateien</value>
+  </data>
+  <data name="$s_ms2godot_server_files_hint" xml:space="preserve">
+    <value>Beim ersten Start mit anderen Spieldateien werden sie einmal vorbereitet (etwa 1 GB).</value>
+  </data>
+  <data name="$s_ms2godot_server_files_chinese" xml:space="preserve">
+    <value>Chinesische Dateien funktionieren nur mit Servern der koreanischen Version, nicht mit chinesischen.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_checking" xml:space="preserve">
+    <value>Spieldateien werden geprüft...</value>
+  </data>
+  <data name="$s_ms2godot_server_files_of" xml:space="preserve">
+    <value>Spieldateien: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_files_none" xml:space="preserve">
+    <value>Kein Ordner gewählt.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_gone" xml:space="preserve">
+    <value>Der Ordner existiert nicht.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_no_xml" xml:space="preserve">
+    <value>In diesem Ordner fehlt Xml.m2d. Wähle den Ordner „Data“ des Clients.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_no_model" xml:space="preserve">
+    <value>In Resource/Model sind keine .m2d-Dateien.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_part" xml:space="preserve">
+    <value>Ein Teil dieser Spieldateien fehlt. Kopiere den ganzen Ordner noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_unread" xml:space="preserve">
+    <value>Die Dateien in diesem Ordner können nicht gelesen werden.</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_global" xml:space="preserve">
+    <value>„{0}“ ist ein globaler Server, seine Spieldateien hier sind aber koreanisch.
+Andere Dateien wählen oder trotzdem verbinden?</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_korean" xml:space="preserve">
+    <value>„{0}“ ist ein koreanischer Server, seine Spieldateien hier sind aber global.
+Andere Dateien wählen oder trotzdem verbinden?</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_chinese" xml:space="preserve">
+    <value>„{0}“ ist ein globaler Server, die chinesischen Spieldateien funktionieren aber nur mit koreanischen Servern.
+Andere Dateien wählen oder trotzdem verbinden?</value>
+  </data>
+  <data name="$s_ms2godot_server_restarting" xml:space="preserve">
+    <value>Das Spiel startet neu, mit den Spieldateien von „{0}“...</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_close" xml:space="preserve">
+    <value>Das Spiel kann sich hier nicht selbst neu starten.
+Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
+  </data>
+  <data name="$s_ms2godot_server_not_started" xml:space="preserve">
+    <value>Das Spiel konnte sich nicht selbst neu starten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_camera" xml:space="preserve">
+    <value>Kamera</value>
+  </data>
+  <data name="$s_ms2godot_opt_quick_see_through_props" xml:space="preserve">
+    <value>Objekte schneller durchsichtig</value>
+  </data>
+  <data name="$s_ms2godot_opt_trees_and_props_between_you_and_the" xml:space="preserve">
+    <value>Bäume und Objekte zwischen dir und der Kamera werden früher durchsichtig.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_fade" xml:space="preserve">
+    <value>Standard: An. Aus = so spät wie im Original.</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_scene_camera_switches" xml:space="preserve">
+    <value>Weiche Wechsel der Szenenkamera</value>
+  </data>
+  <data name="$s_ms2godot_opt_removes_the_edge_flicker_when_a_scene" xml:space="preserve">
+    <value>Kein Flackern am Bildrand, wenn eine Szenenkamera beginnt, und ein weicher Übergang zur Boss-Ansicht.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_hard_cut" xml:space="preserve">
+    <value>Standard: An. Aus = der harte Schnitt des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ease_out_of_scene_cameras" xml:space="preserve">
+    <value>Sanft aus Szenenkameras zurück</value>
+  </data>
+  <data name="$s_ms2godot_opt_after_a_scene_camera_ends_the_camera" xml:space="preserve">
+    <value>Nach einer Szene gleitet die Kamera in 0,3 s zurück hinter dich.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_instant" xml:space="preserve">
+    <value>Standard: Aus. Aus = der sofortige Sprung zurück wie im Original.</value>
+  </data>
+  <data name="$s_ms2godot_opt_mount_and_glide_framing" xml:space="preserve">
+    <value>Ansicht beim Reiten und Gleiten</value>
+  </data>
+  <data name="$s_ms2godot_opt_pulls_the_camera_back_on_tall_mounts" xml:space="preserve">
+    <value>Zieht die Kamera auf hohen Reittieren und beim Gleiten zurück, damit du mehr siehst.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_framing" xml:space="preserve">
+    <value>Standard: Aus. Aus = die Ansicht des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_void_fall_fade" xml:space="preserve">
+    <value>Abblenden beim Sturz ins Leere</value>
+  </data>
+  <data name="$s_ms2godot_opt_fades_the_screen_out_when_you_fall" xml:space="preserve">
+    <value>Blendet das Bild ab, wenn du von der Karte fällst.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_no_fade" xml:space="preserve">
+    <value>Standard: Aus. Aus = wie im Original, ohne Abblenden.</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_wall_collision" xml:space="preserve">
+    <value>Weiche Kamera an Wänden</value>
+  </data>
+  <data name="$s_ms2godot_opt_at_walls_the_camera_slides_in_and" xml:space="preserve">
+    <value>An Wänden gleitet die Kamera heran und wieder zurück und behält deine Zoomstufe.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_snap_in" xml:space="preserve">
+    <value>Standard: Aus. Aus = das ruckartige Heranspringen des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_follow" xml:space="preserve">
+    <value>Weiches Folgen</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_camera_follows_at_an_even_pace" xml:space="preserve">
+    <value>Die Kamera folgt dir gleichmäßig, ohne kleine Sprünge.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_follow" xml:space="preserve">
+    <value>Standard: Aus. Aus = das Folgen des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_zoom_out_in_one_go" xml:space="preserve">
+    <value>In einem Zug herauszoomen</value>
+  </data>
+  <data name="$s_ms2godot_opt_zooms_out_to_the_far_limit_in_one_go" xml:space="preserve">
+    <value>Zoomt in einem Zug bis ganz nach außen, ohne den Halt vor der letzten Stufe.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_stop" xml:space="preserve">
+    <value>Standard: Aus. Aus = mit dem Halt des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_invert_mouse_y" xml:space="preserve">
+    <value>Maus-Y umkehren</value>
+  </data>
+  <data name="$s_ms2godot_opt_swaps_up_and_down_for_mouse_look_in" xml:space="preserve">
+    <value>Vertauscht oben und unten beim Umsehen mit der Maus in der freien und der Fotokamera.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off" xml:space="preserve">
+    <value>Standard: Aus.</value>
+  </data>
+  <data name="$s_ms2godot_opt_field_of_view" xml:space="preserve">
+    <value>Sichtfeld</value>
+  </data>
+  <data name="$s_ms2godot_opt_widens_or_narrows_the_field_cameras" xml:space="preserve">
+    <value>Macht den Blickwinkel der Spielkamera weiter oder enger.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_0_the_originals_angle_range" xml:space="preserve">
+    <value>Standard: 0 (der Winkel des Originals). Bereich -15 bis +45.</value>
+  </data>
+  <data name="$s_ms2godot_opt_max_zoom_out" xml:space="preserve">
+    <value>Maximale Zoomweite</value>
+  </data>
+  <data name="$s_ms2godot_opt_lets_the_follow_camera_zoom_out" xml:space="preserve">
+    <value>Lässt die Kamera weiter herauszoomen als im Original.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_the_originals_range" xml:space="preserve">
+    <value>Standard: 100% (die Weite des Originals).</value>
+  </data>
+  <data name="$s_ms2godot_opt_mouse_camera_speed" xml:space="preserve">
+    <value>Kameratempo mit der Maus</value>
+  </data>
+  <data name="$s_ms2godot_opt_speed_of_mouse_wheel_zoom_and_free" xml:space="preserve">
+    <value>Tempo des Mausrad-Zooms und des freien Umsehens.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_the_originals_speed" xml:space="preserve">
+    <value>Standard: 100% (das Tempo des Originals).</value>
+  </data>
+  <data name="$s_ms2godot_opt_display" xml:space="preserve">
+    <value>Anzeige</value>
+  </data>
+  <data name="$s_ms2godot_opt_sharp_ui_at_screen_resolution" xml:space="preserve">
+    <value>Scharfe Oberfläche in Bildschirmauflösung</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_the_interface_at_your_screens" xml:space="preserve">
+    <value>Zeichnet die Oberfläche in der Auflösung deines Bildschirms, damit Texte und Symbole auch in einem großen Fenster scharf sind.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_original_drawn_at" xml:space="preserve">
+    <value>Standard: An. Aus = wie im Original, in 1280x720 gezeichnet und gestreckt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic_system_banners" xml:space="preserve">
+    <value>Klassische Systembanner</value>
+  </data>
+  <data name="$s_ms2godot_opt_system_banners_use_the_originals" xml:space="preserve">
+    <value>Systembanner erscheinen so lange und so oft wie im Original.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_shorter_banners" xml:space="preserve">
+    <value>Standard: Aus. Aus = kürzere Banner ohne Wiederholung.</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_button_labels" xml:space="preserve">
+    <value>Namen der Menüknöpfe zeigen</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_caption_under_each_menu" xml:space="preserve">
+    <value>Zeigt unter jedem Menüknopf seinen Namen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_had_no" xml:space="preserve">
+    <value>Standard: An. Das Original hatte keine Namen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_original_reward_toasts" xml:space="preserve">
+    <value>Belohnungsmeldungen wie im Original</value>
+  </data>
+  <data name="$s_ms2godot_opt_reward_pop_ups_show_for_their_full" xml:space="preserve">
+    <value>Belohnungsmeldungen bleiben ihre volle Zeit stehen, eine pro Belohnung.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_on_the_original_off" xml:space="preserve">
+    <value>Standard: Aus. An = das Original. Aus = Wiederholungen werden in einer Meldung gezählt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_original_windows" xml:space="preserve">
+    <value>Originale Fenster</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_the_bag_the_character_window" xml:space="preserve">
+    <value>Zeigt Inventar, Charakterfenster, Fähigkeiten, Shop, Lager, Questtagebuch, NSC-Gespräch, Chat, Tooltips, Minikarte, eigene Buffs und Zielleiste als die Fenster des Originals. Das dauert länger.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_on_the_original_chat" xml:space="preserve">
+    <value>Standard: Aus. An = das Original. Chat, Minikarte, Buffs und Zielleiste wechseln sofort, der Rest beim nächsten Öffnen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_system_cursor" xml:space="preserve">
+    <value>Systemmauszeiger</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_system_draws_the_game_cursor_so" xml:space="preserve">
+    <value>Dein System zeichnet den Mauszeiger des Spiels, damit er nie hinter der Maus zurückbleibt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_game_draws_it_as" xml:space="preserve">
+    <value>Standard: Aus. Aus = das Spiel zeichnet ihn, wie im Original.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hud_aspect_limit" xml:space="preserve">
+    <value>HUD-Seitenverhältnis begrenzen</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_ultrawide_screens_keeps_the_hud_in" xml:space="preserve">
+    <value>Hält das HUD auf sehr breiten Bildschirmen in einem mittigen Bereich von 21:9 oder 16:9.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_the_hud_uses_the_whole" xml:space="preserve">
+    <value>Standard: Voll (das HUD nutzt die ganze Breite).</value>
+  </data>
+  <data name="$s_ms2godot_opt_full_default" xml:space="preserve">
+    <value>Voll (Standard)</value>
+  </data>
+  <data name="$s_ms2godot_opt_cursor_size" xml:space="preserve">
+    <value>Größe des Mauszeigers</value>
+  </data>
+  <data name="$s_ms2godot_opt_size_of_the_game_and_system_cursor" xml:space="preserve">
+    <value>Größe des Mauszeigers, vom Spiel und vom System.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_1x" xml:space="preserve">
+    <value>Standard: 1x.</value>
+  </data>
+  <data name="$s_ms2godot_opt_1x_default" xml:space="preserve">
+    <value>1x (Standard)</value>
+  </data>
+  <data name="$s_ms2godot_opt_ui_scale" xml:space="preserve">
+    <value>Größe der Oberfläche</value>
+  </data>
+  <data name="$s_ms2godot_opt_scales_the_whole_interface_the_ui_is" xml:space="preserve">
+    <value>Vergrößert die ganze Oberfläche. Sie besteht aus Vektorgrafik und bleibt daher scharf.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_range_100_to_200" xml:space="preserve">
+    <value>Standard: 100%. Bereich 100 bis 200%.</value>
+  </data>
+  <data name="$s_ms2godot_opt_damage_text" xml:space="preserve">
+    <value>Schadenstext</value>
+  </data>
+  <data name="$s_ms2godot_opt_spread_rapid_damage_numbers" xml:space="preserve">
+    <value>Schnelle Schadenszahlen verteilen</value>
+  </data>
+  <data name="$s_ms2godot_opt_fast_hits_alternate_left_and_right_so" xml:space="preserve">
+    <value>Schnelle Treffer wechseln zwischen links und rechts, damit sich die Schadenszahlen nicht stapeln.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original" xml:space="preserve">
+    <value>Standard: Aus. Aus = das Original.</value>
+  </data>
+  <data name="$s_ms2godot_opt_add_up_meso_pickups" xml:space="preserve">
+    <value>Aufgehobene Taler zusammenzählen</value>
+  </data>
+  <data name="$s_ms2godot_opt_mesos_picked_up_close_together_show" xml:space="preserve">
+    <value>Kurz nacheinander aufgehobene Taler erscheinen als eine Summe.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_one" xml:space="preserve">
+    <value>Standard: Aus. Aus = das Original, eine Zahl pro Fund.</value>
+  </data>
+  <data name="$s_ms2godot_opt_damage_number_format" xml:space="preserve">
+    <value>Format der Schadenszahlen</value>
+  </data>
+  <data name="$s_ms2godot_opt_groups_the_digits_of_damage_numbers" xml:space="preserve">
+    <value>Gliedert die Ziffern der Schadenszahlen oder kürzt sie mit K, M und B ab.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_original" xml:space="preserve">
+    <value>Standard: Original.</value>
+  </data>
+  <data name="$s_ms2godot_opt_original" xml:space="preserve">
+    <value>Original</value>
+  </data>
+  <data name="$s_ms2godot_opt_grouped_spaced" xml:space="preserve">
+    <value>Gegliedert (mit Abstand)</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_k_m_b" xml:space="preserve">
+    <value>Kurz (K/M/B)</value>
+  </data>
+  <data name="$s_ms2godot_opt_damage_text_size" xml:space="preserve">
+    <value>Größe des Schadenstexts</value>
+  </data>
+  <data name="$s_ms2godot_opt_size_of_damage_numbers_up_to_200" xml:space="preserve">
+    <value>Größe der Schadenszahlen, bis zu 200%.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_follows_damage_size_on_the" xml:space="preserve">
+    <value>Standard: wie „Größe der Schadensanzeige“ auf der Seite Benutzeroberfläche.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_interface" xml:space="preserve">
+    <value>Standard (Oberfläche)</value>
+  </data>
+  <data name="$s_ms2godot_opt_trade" xml:space="preserve">
+    <value>Handel</value>
+  </data>
+  <data name="$s_ms2godot_opt_trade_summary_before_confirm" xml:space="preserve">
+    <value>Handelsübersicht vor der Bestätigung</value>
+  </data>
+  <data name="$s_ms2godot_opt_before_you_confirm_a_trade_shows_what" xml:space="preserve">
+    <value>Zeigt vor der Bestätigung, was du gibst und was du bekommst.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_had_no_2" xml:space="preserve">
+    <value>Standard: An. Das Original hatte keine Übersicht.</value>
+  </data>
+  <data name="$s_ms2godot_opt_frame_rate" xml:space="preserve">
+    <value>Bildrate</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_packet_loss_on_the_frame_rate" xml:space="preserve">
+    <value>Paketverlust in der FPS-Anzeige</value>
+  </data>
+  <data name="$s_ms2godot_opt_adds_packet_loss_to_the_frame_rate" xml:space="preserve">
+    <value>Zeigt in der FPS-Anzeige auch den Paketverlust: den Anteil der Daten, die erneut gesendet werden mussten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_needs_display_fps" xml:space="preserve">
+    <value>Standard: An. Benötigt „Bilder pro Sekunde anzeigen“.</value>
+  </data>
+  <data name="$s_ms2godot_opt_display_monitor" xml:space="preserve">
+    <value>Bildschirm</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_monitor_the_game_uses_in_full" xml:space="preserve">
+    <value>Der Bildschirm, den das Spiel im Vollbild und im Fenster nutzt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_your_main_monitor" xml:space="preserve">
+    <value>Standard: dein Hauptbildschirm.</value>
+  </data>
+  <data name="$s_ms2godot_opt_export_settings" xml:space="preserve">
+    <value>Einstellungen exportieren...</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_your_key_binds_window_layout" xml:space="preserve">
+    <value>Speichert Tastenbelegung, Fensteranordnung und Optionen in einer Sicherungsdatei.</value>
+  </data>
+  <data name="$s_ms2godot_opt_import_settings" xml:space="preserve">
+    <value>Einstellungen importieren...</value>
+  </data>
+  <data name="$s_ms2godot_opt_loads_a_backup_file_your_current" xml:space="preserve">
+    <value>Lädt eine Sicherungsdatei. Deine jetzigen Dateien werden vorher beiseite kopiert.</value>
+  </data>
+  <data name="$s_ms2godot_opt_settings_profiles" xml:space="preserve">
+    <value>Einstellungsprofile...</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_loads_and_removes_named_sets_of" xml:space="preserve">
+    <value>Speichert, lädt und entfernt benannte Einstellungen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_keys_are_part_of_a_set_only_if_you" xml:space="preserve">
+    <value>Tasten gehören nur dazu, wenn du sie ankreuzt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_copy_info_for_a_bug_report" xml:space="preserve">
+    <value>Fehlerinfos kopieren</value>
+  </data>
+  <data name="$s_ms2godot_opt_copies_the_client_version_system_and" xml:space="preserve">
+    <value>Kopiert Version, System- und Bildschirmdaten für einen Fehlerbericht.</value>
+  </data>
+  <data name="$s_ms2godot_opt_holds_no_names_or_folder_paths" xml:space="preserve">
+    <value>Enthält keine Namen und keine Ordnerpfade.</value>
+  </data>
+  <data name="$s_ms2godot_opt_open_screenshot_folder" xml:space="preserve">
+    <value>Screenshot-Ordner öffnen</value>
+  </data>
+  <data name="$s_ms2godot_opt_opens_the_folder_your_screenshots_are" xml:space="preserve">
+    <value>Öffnet den Ordner, in dem deine Screenshots liegen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_open_log_folder" xml:space="preserve">
+    <value>Protokollordner öffnen</value>
+  </data>
+  <data name="$s_ms2godot_opt_opens_the_folder_with_the_games_log" xml:space="preserve">
+    <value>Öffnet den Ordner mit den Protokolldateien des Spiels.</value>
+  </data>
+  <data name="$s_ms2godot_opt_quick_setup" xml:space="preserve">
+    <value>Schnelleinrichtung</value>
+  </data>
+  <data name="$s_ms2godot_opt_three_short_pages_display_controls" xml:space="preserve">
+    <value>Drei kurze Seiten: Anzeige, Steuerung und Textgröße.</value>
+  </data>
+  <data name="$s_ms2godot_opt_whats_new" xml:space="preserve">
+    <value>Neuigkeiten</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_notes_of_the_last_versions" xml:space="preserve">
+    <value>Die Hinweise zu den letzten Versionen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_after_an_update_they_open_once_by" xml:space="preserve">
+    <value>Nach einem Update öffnen sie sich einmal von selbst.</value>
+  </data>
+  <data name="$s_ms2godot_opt_background_audio" xml:space="preserve">
+    <value>Ton im Hintergrund</value>
+  </data>
+  <data name="$s_ms2godot_opt_background_volume" xml:space="preserve">
+    <value>Lautstärke im Hintergrund</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_while_the_game_is_in_the" xml:space="preserve">
+    <value>Lautstärke, während das Spiel im Hintergrund läuft.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_needs_play_sounds_in" xml:space="preserve">
+    <value>Standard: 100%. Benötigt „Töne im Hintergrund abspielen“.</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_mix" xml:space="preserve">
+    <value>Klangmischung</value>
+  </data>
+  <data name="$s_ms2godot_opt_night_mode" xml:space="preserve">
+    <value>Nachtmodus</value>
+  </data>
+  <data name="$s_ms2godot_opt_softens_loud_hits_so_voices_stay" xml:space="preserve">
+    <value>Dämpft laute Treffer, damit Stimmen auch leise gut zu hören sind.</value>
+  </data>
+  <data name="$s_ms2godot_opt_loud_sound_limiter" xml:space="preserve">
+    <value>Laute Spitzen begrenzen</value>
+  </data>
+  <data name="$s_ms2godot_opt_softer_low_volume_steps" xml:space="preserve">
+    <value>Leisere untere Lautstärkestufen</value>
+  </data>
+  <data name="$s_ms2godot_opt_combat_volume" xml:space="preserve">
+    <value>Kampflautstärke</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_of_skills_hits_and_monsters" xml:space="preserve">
+    <value>Lautstärke von Fähigkeiten, Treffern und Monstern.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100" xml:space="preserve">
+    <value>Standard: 100%.</value>
+  </data>
+  <data name="$s_ms2godot_opt_other_players_volume" xml:space="preserve">
+    <value>Lautstärke anderer Spieler</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_of_other_players_skills_hits" xml:space="preserve">
+    <value>Lautstärke von Fähigkeiten, Treffern, Stimmen und Instrumenten anderer Spieler.</value>
+  </data>
+  <data name="$s_ms2godot_opt_music" xml:space="preserve">
+    <value>Musik</value>
+  </data>
+  <data name="$s_ms2godot_opt_shorter_pause_between_songs" xml:space="preserve">
+    <value>Kürzere Pause zwischen den Liedern</value>
+  </data>
+  <data name="$s_ms2godot_opt_starts_a_maps_song_again_after_a_few" xml:space="preserve">
+    <value>Startet das Lied einer Karte nach wenigen Sekunden neu statt nach etwa 35.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_pause" xml:space="preserve">
+    <value>Standard: Aus. Aus = die Pause des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_gamepad" xml:space="preserve">
+    <value>Gamepad</value>
+  </data>
+  <data name="$s_ms2godot_opt_invert_pad_y" xml:space="preserve">
+    <value>Gamepad-Y umkehren</value>
+  </data>
+  <data name="$s_ms2godot_opt_swaps_up_and_down_on_the_right_stick" xml:space="preserve">
+    <value>Vertauscht oben und unten am rechten Stick.</value>
+  </data>
+  <data name="$s_ms2godot_opt_per_axis_stick_dead_zone" xml:space="preserve">
+    <value>Toter Bereich je Stick-Achse</value>
+  </data>
+  <data name="$s_ms2godot_opt_uses_the_original_square_dead_zone" xml:space="preserve">
+    <value>Nutzt den eckigen toten Bereich des Originals, pro Achse geprüft, statt eines runden.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_on_the_original" xml:space="preserve">
+    <value>Standard: Aus. An = das Original.</value>
+  </data>
+  <data name="$s_ms2godot_opt_pad_radial_menu" xml:space="preserve">
+    <value>Auswahlrad am Gamepad</value>
+  </data>
+  <data name="$s_ms2godot_opt_hold_the_left_stick_button_for_a" xml:space="preserve">
+    <value>Halte den linken Stick gedrückt für ein Rad mit Fixplätzen, Emotes und Begleitern.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_had_no_wheel" xml:space="preserve">
+    <value>Standard: An. Das Original hatte kein Rad.</value>
+  </data>
+  <data name="$s_ms2godot_opt_game_pad_button_prompts" xml:space="preserve">
+    <value>Tastensymbole des Gamepads</value>
+  </data>
+  <data name="$s_ms2godot_opt_which_button_art_the_game_pad_prompts" xml:space="preserve">
+    <value>Welche Tastensymbole die Gamepad-Hinweise zeigen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_original_the_games_own_art" xml:space="preserve">
+    <value>Standard: Original (die Symbole des Spiels für dein Gamepad).</value>
+  </data>
+  <data name="$s_ms2godot_opt_auto_your_pad" xml:space="preserve">
+    <value>Automatisch (dein Gamepad)</value>
+  </data>
+  <data name="$s_ms2godot_opt_generic" xml:space="preserve">
+    <value>Allgemein</value>
+  </data>
+  <data name="$s_ms2godot_opt_pad_camera_speed" xml:space="preserve">
+    <value>Kameratempo mit dem Gamepad</value>
+  </data>
+  <data name="$s_ms2godot_opt_speed_of_right_stick_camera_zoom" xml:space="preserve">
+    <value>Tempo des Kamera-Zooms mit dem rechten Stick.</value>
+  </data>
+  <data name="$s_ms2godot_opt_stick_dead_zone" xml:space="preserve">
+    <value>Toter Bereich der Sticks</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_far_the_stick_must_move_before" xml:space="preserve">
+    <value>Wie weit du den Stick bewegen musst, bis das Spiel reagiert.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_20_raise_it_if_your_character" xml:space="preserve">
+    <value>Standard: 20%. Erhöhe den Wert, wenn deine Figur von selbst läuft.</value>
+  </data>
+  <data name="$s_ms2godot_opt_rumble_strength" xml:space="preserve">
+    <value>Vibrationsstärke</value>
+  </data>
+  <data name="$s_ms2godot_opt_game_pad_vibration_strength_0_turns" xml:space="preserve">
+    <value>Stärke der Gamepad-Vibration. 0% schaltet sie aus.</value>
+  </data>
+  <data name="$s_ms2godot_opt_pad_buttons" xml:space="preserve">
+    <value>Gamepad-Tasten...</value>
+  </data>
+  <data name="$s_ms2godot_opt_opens_the_game_pad_button_settings" xml:space="preserve">
+    <value>Öffnet die Tastenbelegung des Gamepads.</value>
+  </data>
+  <data name="$s_ms2godot_opt_text" xml:space="preserve">
+    <value>Text</value>
+  </data>
+  <data name="$s_ms2godot_opt_readable_ui_font" xml:space="preserve">
+    <value>Gut lesbare Schrift</value>
+  </data>
+  <data name="$s_ms2godot_opt_uses_a_plain_easy_to_read_font_for" xml:space="preserve">
+    <value>Nutzt für die Oberfläche eine schlichte, gut lesbare Schrift.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_font" xml:space="preserve">
+    <value>Standard: Aus. Aus = die Schrift des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ui_text_size" xml:space="preserve">
+    <value>Textgröße</value>
+  </data>
+  <data name="$s_ms2godot_opt_scales_reading_text_in_windows_the" xml:space="preserve">
+    <value>Vergrößert Lesetexte in Fenstern. Das feste HUD behält seine Größe.</value>
+  </data>
+  <data name="$s_ms2godot_opt_text_to_speech" xml:space="preserve">
+    <value>Vorlesen</value>
+  </data>
+  <data name="$s_ms2godot_opt_text_to_speech_2" xml:space="preserve">
+    <value>Vorlesen</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_npc_talk_pages_aloud" xml:space="preserve">
+    <value>Liest NSC-Gespräche laut vor.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_uses_your_systems_speech" xml:space="preserve">
+    <value>Standard: Aus. Nutzt die Sprachausgabe deines Systems.</value>
+  </data>
+  <data name="$s_ms2godot_opt_read_system_notices" xml:space="preserve">
+    <value>Systemmeldungen vorlesen</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_system_notices_aloud" xml:space="preserve">
+    <value>Liest Systemmeldungen laut vor.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_text_to_speech" xml:space="preserve">
+    <value>Standard: Aus. Benötigt „Vorlesen“.</value>
+  </data>
+  <data name="$s_ms2godot_opt_read_whispers_and_party_chat" xml:space="preserve">
+    <value>Flüstern und Gruppenchat vorlesen</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_whispers_and_party_chat_aloud" xml:space="preserve">
+    <value>Liest Flüsternachrichten und Gruppenchat laut vor.</value>
+  </data>
+  <data name="$s_ms2godot_opt_screen_reader" xml:space="preserve">
+    <value>Bildschirmleser</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_menus_aloud_as_tab_moves_the" xml:space="preserve">
+    <value>Liest Menüs vor, während du mit Tab durch sie gehst.</value>
+  </data>
+  <data name="$s_ms2godot_opt_speech_voice" xml:space="preserve">
+    <value>Stimme</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_voice_for_text_to_speech" xml:space="preserve">
+    <value>Die Stimme zum Vorlesen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_your_systems_voice" xml:space="preserve">
+    <value>Standard: die Stimme deines Systems.</value>
+  </data>
+  <data name="$s_ms2godot_opt_speech_rate" xml:space="preserve">
+    <value>Sprechtempo</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_fast_text_to_speech_talks" xml:space="preserve">
+    <value>Wie schnell vorgelesen wird.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_1_0" xml:space="preserve">
+    <value>Standard: 1.0.</value>
+  </data>
+  <data name="$s_ms2godot_opt_vision_and_motion" xml:space="preserve">
+    <value>Sehen und Bewegung</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduce_flashing" xml:space="preserve">
+    <value>Blitze abschwächen</value>
+  </data>
+  <data name="$s_ms2godot_opt_caps_bright_full_screen_flashes" xml:space="preserve">
+    <value>Begrenzt helle Blitze, die den ganzen Bildschirm füllen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduce_ui_motion" xml:space="preserve">
+    <value>Weniger Bewegung in der Oberfläche</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows_and_pop_ups_skip_their_slides" xml:space="preserve">
+    <value>Fenster und Meldungen erscheinen ohne Gleiten und Blenden.</value>
+  </data>
+  <data name="$s_ms2godot_opt_colour_blind_mode" xml:space="preserve">
+    <value>Modus für Farbenblinde</value>
+  </data>
+  <data name="$s_ms2godot_opt_changes_the_colours_of_damage_numbers" xml:space="preserve">
+    <value>Ändert die Farben der Schadenszahlen und der Warnflächen von Gegnern.</value>
+  </data>
+  <data name="$s_ms2godot_opt_off" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="$s_ms2godot_opt_protanopia" xml:space="preserve">
+    <value>Protanopie</value>
+  </data>
+  <data name="$s_ms2godot_opt_deuteranopia" xml:space="preserve">
+    <value>Deuteranopie</value>
+  </data>
+  <data name="$s_ms2godot_opt_tritanopia" xml:space="preserve">
+    <value>Tritanopie</value>
+  </data>
+  <data name="$s_ms2godot_opt_high_contrast" xml:space="preserve">
+    <value>Hoher Kontrast</value>
+  </data>
+  <data name="$s_ms2godot_opt_output" xml:space="preserve">
+    <value>Ausgabe</value>
+  </data>
+  <data name="$s_ms2godot_opt_mono_audio" xml:space="preserve">
+    <value>Mono-Ton</value>
+  </data>
+  <data name="$s_ms2godot_opt_plays_both_stereo_channels_in_each" xml:space="preserve">
+    <value>Gibt beide Stereokanäle auf jedem Ohr wieder.</value>
+  </data>
+  <data name="$s_ms2godot_opt_output_device" xml:space="preserve">
+    <value>Ausgabegerät</value>
+  </data>
+  <data name="$s_ms2godot_opt_speakers_or_headphones_the_game_plays" xml:space="preserve">
+    <value>Lautsprecher oder Kopfhörer, über die das Spiel klingt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_your_systems_output" xml:space="preserve">
+    <value>Standard: die Ausgabe deines Systems.</value>
+  </data>
+  <data name="$s_ms2godot_opt_headphones" xml:space="preserve">
+    <value>Kopfhörer</value>
+  </data>
+  <data name="$s_ms2godot_opt_headphone_spatial_audio" xml:space="preserve">
+    <value>Raumklang für Kopfhörer</value>
+  </data>
+  <data name="$s_ms2godot_opt_3d_sound_for_headphones_you_hear" xml:space="preserve">
+    <value>3D-Klang für Kopfhörer: Du hörst, woher Geräusche kommen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_use_it_with_headphones" xml:space="preserve">
+    <value>Standard: Aus. Nur mit Kopfhörern verwenden.</value>
+  </data>
+  <data name="$s_ms2godot_opt_movement" xml:space="preserve">
+    <value>Bewegung</value>
+  </data>
+  <data name="$s_ms2godot_opt_stick_to_stairs_and_slopes" xml:space="preserve">
+    <value>An Treppen und Hängen haften</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_feet_stay_on_stairs_and_slopes" xml:space="preserve">
+    <value>Deine Füße bleiben auf Treppen und Hängen, wenn du hinunterläufst, statt zu hüpfen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_hops" xml:space="preserve">
+    <value>Standard: An. Aus = das Hüpfen des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_bounce_off_low_ceilings" xml:space="preserve">
+    <value>An niedrigen Decken abprallen</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_jump_that_hits_a_low_ceiling_starts" xml:space="preserve">
+    <value>Ein Sprung gegen eine niedrige Decke geht sofort in den Fall über.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_which" xml:space="preserve">
+    <value>Standard: Aus. Aus = das Original, das an der Decke entlanggleitet.</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_stair_steps" xml:space="preserve">
+    <value>Weiche Treppenstufen</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_character_and_the_camera_glide" xml:space="preserve">
+    <value>Deine Figur und die Kamera gleiten über Stufen, statt hochzuspringen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_step" xml:space="preserve">
+    <value>Standard: An. Aus = die ruckartigen Stufen des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_opposite_keys_last_pressed_wins" xml:space="preserve">
+    <value>Gegentasten: die letzte gilt</value>
+  </data>
+  <data name="$s_ms2godot_opt_when_you_hold_left_and_right_or_up" xml:space="preserve">
+    <value>Hältst du links und rechts (oder oben und unten) zugleich, bewegt dich die zuletzt gedrückte Taste.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_where" xml:space="preserve">
+    <value>Standard: Aus. Aus = das Original, in dem sich die Tasten aufheben.</value>
+  </data>
+  <data name="$s_ms2godot_opt_crisp_diagonal_release" xml:space="preserve">
+    <value>Diagonale sofort loslassen</value>
+  </data>
+  <data name="$s_ms2godot_opt_skips_the_short_diagonal_hold_when" xml:space="preserve">
+    <value>Überspringt das kurze Halten der Diagonale, wenn du zwei Richtungstasten loslässt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_50_ms" xml:space="preserve">
+    <value>Standard: Aus. Aus = das Halten des Originals für 50 ms.</value>
+  </data>
+  <data name="$s_ms2godot_opt_responsive_rope" xml:space="preserve">
+    <value>Flinkes Klettern an Seilen</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_ropes_and_ladders_you_turn_at_once" xml:space="preserve">
+    <value>An Seilen und Leitern drehst du dich sofort, und wer Oben hält, greift nach dem Seil.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_rope" xml:space="preserve">
+    <value>Standard: Aus. Aus = das Verhalten des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_combat" xml:space="preserve">
+    <value>Kampf</value>
+  </data>
+  <data name="$s_ms2godot_opt_original_enemy_hit_shake" xml:space="preserve">
+    <value>Trefferzittern der Gegner wie im Original</value>
+  </data>
+  <data name="$s_ms2godot_opt_enemies_shake_every_frame_when_hit_as" xml:space="preserve">
+    <value>Getroffene Gegner zittern in jedem Bild, wie im Original.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_a_smoother_shake" xml:space="preserve">
+    <value>Standard: Aus. Aus = ein weicheres Zittern.</value>
+  </data>
+  <data name="$s_ms2godot_opt_instant_hit_feedback" xml:space="preserve">
+    <value>Sofortige Trefferanzeige</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_hit_spark_and_flash_at_once" xml:space="preserve">
+    <value>Zeigt Funken und Blitz eines Treffers sofort, noch vor der Antwort des Servers.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_looks_only_damage_still" xml:space="preserve">
+    <value>Standard: Aus. Nur die Optik; der Schaden kommt weiter vom Server.</value>
+  </data>
+  <data name="$s_ms2godot_opt_expiring_buff_debuff_pulse" xml:space="preserve">
+    <value>Ablaufende Buffs pulsieren</value>
+  </data>
+  <data name="$s_ms2godot_opt_buff_and_debuff_icons_pulse_gently_in" xml:space="preserve">
+    <value>Buff- und Debuff-Symbole pulsieren sanft in ihren letzten 3 Sekunden.</value>
+  </data>
+  <data name="$s_ms2godot_opt_projected_enemy_aoe_telegraphs" xml:space="preserve">
+    <value>Warnflächen folgen dem Boden</value>
+  </data>
+  <data name="$s_ms2godot_opt_enemy_area_warnings_are_drawn_onto" xml:space="preserve">
+    <value>Warnflächen von Gegnern folgen der Form des Bodens, auch auf Hängen und Treppen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_flat" xml:space="preserve">
+    <value>Standard: Aus. Aus = die flachen Flächen des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_distinct_unusable_quickslot_cues" xml:space="preserve">
+    <value>Grund gesperrter Fixplätze zeigen</value>
+  </data>
+  <data name="$s_ms2godot_opt_quick_slots_you_cannot_use_are_tinted" xml:space="preserve">
+    <value>Fixplätze, die du nicht nutzen kannst, sind je nach Grund gefärbt: zu wenig MP, zu weit weg und so weiter.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_one" xml:space="preserve">
+    <value>Standard: Aus. Aus = das einheitliche Grau des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_off_bar_cooldown_tracker" xml:space="preserve">
+    <value>Abklingzeiten anderer Seiten</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_cooldowns_of_skills_on_the" xml:space="preserve">
+    <value>Zeigt die Abklingzeiten der Fähigkeiten auf den anderen Fixplatz-Seiten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_low_hp_urgency" xml:space="preserve">
+    <value>Warnung bei wenig LP</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_red_screen_pulse_that_grows_below" xml:space="preserve">
+    <value>Der Bildschirm pulsiert rot, immer stärker, je weiter die LP unter 15% fallen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_pulse" xml:space="preserve">
+    <value>Pulsieren</value>
+  </data>
+  <data name="$s_ms2godot_opt_pulse_audio" xml:space="preserve">
+    <value>Pulsieren + Ton</value>
+  </data>
+  <data name="$s_ms2godot_opt_boss_debuff_filter" xml:space="preserve">
+    <value>Debuffs in der Bossleiste</value>
+  </data>
+  <data name="$s_ms2godot_opt_which_debuffs_show_on_a_bosss_hp_bar" xml:space="preserve">
+    <value>Welche Debuffs in der Lebensleiste eines Bosses erscheinen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_same_as_status_text" xml:space="preserve">
+    <value>Standard: wie auf der Seite Statustext.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_status" xml:space="preserve">
+    <value>Standard (Statustext)</value>
+  </data>
+  <data name="$s_ms2godot_opt_all" xml:space="preserve">
+    <value>Alle</value>
+  </data>
+  <data name="$s_ms2godot_opt_mine_only" xml:space="preserve">
+    <value>Nur meine</value>
+  </data>
+  <data name="$s_ms2godot_opt_mine_raid" xml:space="preserve">
+    <value>Meine + Raubzug</value>
+  </data>
+  <data name="$s_ms2godot_opt_boss_hp_format" xml:space="preserve">
+    <value>Format der Boss-LP</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_the_boss_hp_bar_shows_numbers" xml:space="preserve">
+    <value>Wie die Bossleiste Zahlen zeigt: gekürzt, in Prozent oder voll.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_compact_raw_the_original" xml:space="preserve">
+    <value>Standard: Kurz + %. Voll = das Original.</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact" xml:space="preserve">
+    <value>Kurz + %</value>
+  </data>
+  <data name="$s_ms2godot_opt_commas" xml:space="preserve">
+    <value>Tausenderpunkte + %</value>
+  </data>
+  <data name="$s_ms2godot_opt_raw_original" xml:space="preserve">
+    <value>Voll (Original)</value>
+  </data>
+  <data name="$s_ms2godot_opt_cooldown_ready_alert" xml:space="preserve">
+    <value>Signal bei bereiter Fähigkeit</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_chime_and_an_icon_flash_when_a" xml:space="preserve">
+    <value>Ein Ton und ein Aufblitzen des Symbols, wenn eine Fähigkeit wieder bereit ist.</value>
+  </data>
+  <data name="$s_ms2godot_opt_5s" xml:space="preserve">
+    <value>ab 5 s</value>
+  </data>
+  <data name="$s_ms2godot_opt_8s" xml:space="preserve">
+    <value>ab 8 s</value>
+  </data>
+  <data name="$s_ms2godot_opt_15s" xml:space="preserve">
+    <value>ab 15 s</value>
+  </data>
+  <data name="$s_ms2godot_opt_30s" xml:space="preserve">
+    <value>ab 30 s</value>
+  </data>
+  <data name="$s_ms2godot_opt_skill_effects" xml:space="preserve">
+    <value>Fähigkeitseffekte</value>
+  </data>
+  <data name="$s_ms2godot_opt_party_effect_opacity" xml:space="preserve">
+    <value>Deckkraft der Gruppeneffekte</value>
+  </data>
+  <data name="$s_ms2godot_opt_dims_your_partys_skill_effects_0" xml:space="preserve">
+    <value>Dämpft die Fähigkeitseffekte deiner Gruppe. 0% blendet sie aus.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_lower_values_also_save" xml:space="preserve">
+    <value>Standard: 100%. Niedrigere Werte entlasten in großen Kämpfen auch die Grafikkarte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_100_default" xml:space="preserve">
+    <value>100% (Standard)</value>
+  </data>
+  <data name="$s_ms2godot_opt_0_hide" xml:space="preserve">
+    <value>0% (Ausblenden)</value>
+  </data>
+  <data name="$s_ms2godot_opt_other_player_effect_opacity" xml:space="preserve">
+    <value>Deckkraft der Effekte anderer Spieler</value>
+  </data>
+  <data name="$s_ms2godot_opt_dims_skill_effects_of_players_outside" xml:space="preserve">
+    <value>Dämpft die Effekte von Spielern außerhalb deiner Gruppe. 0% blendet sie aus.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_lower_values_also_save_2" xml:space="preserve">
+    <value>Standard: 100%. Niedrigere Werte entlasten in Städten auch die Grafikkarte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_party_heal_buff_zones" xml:space="preserve">
+    <value>Heil- und Buffzonen der Gruppe</value>
+  </data>
+  <data name="$s_ms2godot_opt_keeps_party_heal_and_buff_zones" xml:space="preserve">
+    <value>Hält Heil- und Buffzonen der Gruppe hell, auch wenn die Gruppeneffekte gedämpft sind.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_opacity" xml:space="preserve">
+    <value>Standard: volle Deckkraft.</value>
+  </data>
+  <data name="$s_ms2godot_opt_full_opacity_default" xml:space="preserve">
+    <value>Volle Deckkraft (Standard)</value>
+  </data>
+  <data name="$s_ms2godot_opt_match_party_opacity" xml:space="preserve">
+    <value>Wie die Gruppeneffekte</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows" xml:space="preserve">
+    <value>Fenster</value>
+  </data>
+  <data name="$s_ms2godot_opt_remember_utility_panel_state" xml:space="preserve">
+    <value>Zustand der Hilfsfenster merken</value>
+  </data>
+  <data name="$s_ms2godot_opt_keeps_the_dps_meter_quest_guide_and" xml:space="preserve">
+    <value>Lässt Leistungsanzeige, Questhilfe und Minikarte so offen oder zu, wie du sie verlassen hast.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_which_2" xml:space="preserve">
+    <value>Standard: Aus. Aus = das Original, das sie zurücksetzt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_toggle_large_minimap_with_tab" xml:space="preserve">
+    <value>Große Minikarte mit Tab</value>
+  </data>
+  <data name="$s_ms2godot_opt_tab_opens_and_closes_the_large" xml:space="preserve">
+    <value>Tab öffnet und schließt die große Minikarte. Auch Esc schließt sie.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_key" xml:space="preserve">
+    <value>Standard: Aus. Aus = die Taste des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_mouse_wheel_zooms_minimap" xml:space="preserve">
+    <value>Mausrad zoomt die Minikarte</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_mouse_wheel_zooms_the_minimap" xml:space="preserve">
+    <value>Das Mausrad zoomt die Minikarte. Shift+Rad ändert ihre Größe.</value>
+  </data>
+  <data name="$s_ms2godot_opt_window_edge_snapping" xml:space="preserve">
+    <value>Fenster am Rand einrasten</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows_snap_to_screen_edges_and_to" xml:space="preserve">
+    <value>Fenster rasten an den Bildschirmrändern und aneinander ein. Halte Alt, um sie frei zu ziehen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_world_map_zoom_animation" xml:space="preserve">
+    <value>Gleitender Zoom der Weltkarte</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_world_map_glides_between_zoom" xml:space="preserve">
+    <value>Die Weltkarte gleitet zwischen den Zoomstufen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_jump" xml:space="preserve">
+    <value>Standard: An. Aus = der Sprung des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_box_close_fade" xml:space="preserve">
+    <value>Meldungsfenster ausblenden</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_boxes_fade_out_when_they" xml:space="preserve">
+    <value>Meldungsfenster verblassen beim Schließen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_original_which" xml:space="preserve">
+    <value>Standard: An. Aus = das Original, das sofort schließt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_box_key_hints" xml:space="preserve">
+    <value>Tasten in Meldungsfenstern zeigen</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_box_buttons_show_their_key" xml:space="preserve">
+    <value>Die Knöpfe in Meldungsfenstern zeigen ihre Taste, etwa [Enter] oder [Esc].</value>
+  </data>
+  <data name="$s_ms2godot_opt_tooltip_delay" xml:space="preserve">
+    <value>Verzögerung der Tooltips</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_long_a_tooltip_waits_before_it" xml:space="preserve">
+    <value>Wie lange es dauert, bis ein Tooltip erscheint.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_classic_the_originals_delay" xml:space="preserve">
+    <value>Standard: Klassisch (die Verzögerung des Originals).</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic" xml:space="preserve">
+    <value>Klassisch</value>
+  </data>
+  <data name="$s_ms2godot_opt_instant" xml:space="preserve">
+    <value>Sofort</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth" xml:space="preserve">
+    <value>Weich</value>
+  </data>
+  <data name="$s_ms2godot_opt_window_animation" xml:space="preserve">
+    <value>Fensteranimation</value>
+  </data>
+  <data name="$s_ms2godot_opt_speed_of_the_open_and_close_motion_of" xml:space="preserve">
+    <value>Tempo, mit dem Fenster auf- und zugehen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_classic_240_ms_the_original" xml:space="preserve">
+    <value>Standard: Klassisch (240 ms, das Original).</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic_240_ms" xml:space="preserve">
+    <value>Klassisch (240 ms)</value>
+  </data>
+  <data name="$s_ms2godot_opt_snappy_120_ms" xml:space="preserve">
+    <value>Flott (120 ms)</value>
+  </data>
+  <data name="$s_ms2godot_opt_instant_0_ms" xml:space="preserve">
+    <value>Sofort (0 ms)</value>
+  </data>
+  <data name="$s_ms2godot_opt_ui_scroll_speed" xml:space="preserve">
+    <value>Scrolltempo</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_far_lists_and_text_move_per_mouse" xml:space="preserve">
+    <value>Wie weit Listen und Texte sich pro Raste des Mausrads bewegen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_classic_1_line_the_original" xml:space="preserve">
+    <value>Standard: Klassisch (1 Zeile, das Original).</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic_1_line" xml:space="preserve">
+    <value>Klassisch (1 Zeile)</value>
+  </data>
+  <data name="$s_ms2godot_opt_n0_lines" xml:space="preserve">
+    <value>{0} Zeilen</value>
+  </data>
+  <data name="$s_ms2godot_opt_map_pins" xml:space="preserve">
+    <value>Kartenmarken...</value>
+  </data>
+  <data name="$s_ms2godot_opt_sets_names_and_removes_your_own_marks" xml:space="preserve">
+    <value>Setzt, benennt und entfernt eigene Marken auf der Minikarte dieser Karte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_shift_click_on_the_minimap_sets_one" xml:space="preserve">
+    <value>Shift+Klick auf die Minikarte setzt dort eine Marke.</value>
+  </data>
+  <data name="$s_ms2godot_opt_npc_talk" xml:space="preserve">
+    <value>NSC-Gespräch</value>
+  </data>
+  <data name="$s_ms2godot_opt_single_click_talk_choices" xml:space="preserve">
+    <value>Antwort mit einem Klick</value>
+  </data>
+  <data name="$s_ms2godot_opt_one_click_picks_an_npc_talk_choice" xml:space="preserve">
+    <value>Ein Klick wählt eine Antwort im NSC-Gespräch.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_select" xml:space="preserve">
+    <value>Standard: Aus. Aus = das Original: erst wählen, dann bestätigen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_fast_npc_talk" xml:space="preserve">
+    <value>Schnelle NSC-Gespräche</value>
+  </data>
+  <data name="$s_ms2godot_opt_npc_talk_text_shows_faster_hold_the" xml:space="preserve">
+    <value>Der Gesprächstext erscheint schneller. Halte die Taste, um durch die Seiten zu gehen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat" xml:space="preserve">
+    <value>Chat</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat_timestamps" xml:space="preserve">
+    <value>Uhrzeit im Chat</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_your_local_time_hh_mm_in_front" xml:space="preserve">
+    <value>Zeigt vor jeder Chatzeile deine Uhrzeit [HH:MM].</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat_timestamps_with_seconds" xml:space="preserve">
+    <value>Uhrzeit im Chat mit Sekunden</value>
+  </data>
+  <data name="$s_ms2godot_opt_adds_seconds_to_chat_timestamps" xml:space="preserve">
+    <value>Zeigt bei der Uhrzeit im Chat auch die Sekunden.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_chat_timestamps" xml:space="preserve">
+    <value>Standard: Aus. Benötigt „Uhrzeit im Chat“.</value>
+  </data>
+  <data name="$s_ms2godot_opt_copy_chat_lines" xml:space="preserve">
+    <value>Chatzeilen kopieren</value>
+  </data>
+  <data name="$s_ms2godot_opt_right_click_a_chat_line_or_a_name_to" xml:space="preserve">
+    <value>Rechtsklick auf eine Chatzeile oder einen Namen kopiert den Text.</value>
+  </data>
+  <data name="$s_ms2godot_opt_save_chat_log_to_file" xml:space="preserve">
+    <value>Chat in Datei speichern</value>
+  </data>
+  <data name="$s_ms2godot_opt_writes_your_chat_to_a_text_file_on" xml:space="preserve">
+    <value>Schreibt deinen Chat in eine Textdatei auf der Festplatte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_clickable_web_links" xml:space="preserve">
+    <value>Anklickbare Links</value>
+  </data>
+  <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
+    <value>Webadressen im Chat lassen sich anklicken. Ein Fenster zeigt die Adresse und fragt nach, bevor dein Browser sich öffnet.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
+    <value>Standard: An.</value>
+  </data>
+  <data name="$s_ms2godot_opt_own_name_in_chat" xml:space="preserve">
+    <value>Eigener Name im Chat</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_your_name_or_the_whole_line_in" xml:space="preserve">
+    <value>Zeigt deinen Namen oder die ganze Zeile in Orange, wenn ein anderer Spieler dich im Chat nennt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_name_the_original_had_no_mark" xml:space="preserve">
+    <value>Standard: Name. Das Original hob nichts hervor.</value>
+  </data>
+  <data name="$s_ms2godot_opt_name" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="$s_ms2godot_opt_whole_line" xml:space="preserve">
+    <value>Ganze Zeile</value>
+  </data>
+  <data name="$s_ms2godot_opt_notifications" xml:space="preserve">
+    <value>Benachrichtigungen</value>
+  </data>
+  <data name="$s_ms2godot_opt_flash_taskbar_when_tabbed_out" xml:space="preserve">
+    <value>Taskleiste blinkt im Hintergrund</value>
+  </data>
+  <data name="$s_ms2godot_opt_flashes_the_taskbar_when_something" xml:space="preserve">
+    <value>Lässt die Taskleiste blinken, wenn dich das Spiel im Hintergrund braucht.</value>
+  </data>
+  <data name="$s_ms2godot_opt_desktop_notification_when_tabbed_out" xml:space="preserve">
+    <value>Desktop-Benachrichtigung</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_desktop_notification_when" xml:space="preserve">
+    <value>Zeigt eine Benachrichtigung auf dem Desktop, wenn dich das Spiel im Hintergrund braucht.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on" xml:space="preserve">
+    <value>Benachrichtigen bei</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_whisper" xml:space="preserve">
+    <value>Flüsternachricht</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_whispers" xml:space="preserve">
+    <value>Meldet Flüsternachrichten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_needs_a_taskbar_or_desktop" xml:space="preserve">
+    <value>Standard: An. Benötigt eine der beiden Benachrichtigungen oben.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_party_invite" xml:space="preserve">
+    <value>Gruppeneinladung</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_party_invites" xml:space="preserve">
+    <value>Meldet Einladungen in eine Gruppe.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_trade_request" xml:space="preserve">
+    <value>Handelsanfrage</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_trade_requests" xml:space="preserve">
+    <value>Meldet Handelsanfragen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_ready_check" xml:space="preserve">
+    <value>Bereitschaftsprüfung</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_party_and_dungeon_ready" xml:space="preserve">
+    <value>Meldet Bereitschaftsprüfungen von Gruppe und Dungeon.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_guild_invite" xml:space="preserve">
+    <value>Gildeneinladung</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_guild_invites" xml:space="preserve">
+    <value>Meldet Einladungen in eine Gilde.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_own_death" xml:space="preserve">
+    <value>Eigener Tod</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_when_your_character_dies" xml:space="preserve">
+    <value>Meldet, wenn deine Figur stirbt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_own_name_in_chat" xml:space="preserve">
+    <value>Dein Name im Chat</value>
+  </data>
+  <data name="$s_ms2godot_opt_flashes_the_taskbar_when_another" xml:space="preserve">
+    <value>Lässt die Taskleiste blinken, wenn ein Spieler im Chat deinen Namen schreibt, während das Spiel im Hintergrund läuft.</value>
+  </data>
+  <data name="$s_ms2godot_opt_privacy" xml:space="preserve">
+    <value>Privatsphäre</value>
+  </data>
+  <data name="$s_ms2godot_opt_streamer_mode" xml:space="preserve">
+    <value>Streamer-Modus</value>
+  </data>
+  <data name="$s_ms2godot_opt_hides_names_whispers_your_guild_and" xml:space="preserve">
+    <value>Verbirgt Namen, Flüsternachrichten, deine Gilde und den Servernamen auf dem Bildschirm.</value>
+  </data>
+  <data name="$s_ms2godot_opt_discord_rich_presence" xml:space="preserve">
+    <value>Status in Discord</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_your_status_level_and_job_in" xml:space="preserve">
+    <value>Zeigt deinen Status, dein Level und deine Klasse in Discord.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_the_discord_app" xml:space="preserve">
+    <value>Standard: Aus. Die Discord-App muss laufen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hide_map_name_in_discord" xml:space="preserve">
+    <value>Kartennamen in Discord verbergen</value>
+  </data>
+  <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
+    <value>Zeigt in Discord keine Karten- und Dungeonnamen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
+    <value>Screenshots</value>
+  </data>
+  <data name="$s_ms2godot_opt_lossless_png_screenshots" xml:space="preserve">
+    <value>Verlustfreie PNG-Screenshots</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_screenshots_as_lossless_png" xml:space="preserve">
+    <value>Speichert Screenshots verlustfrei als PNG statt als JPEG.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_png_files_are_larger" xml:space="preserve">
+    <value>Standard: Aus. PNG-Dateien sind größer.</value>
+  </data>
+  <data name="$s_ms2godot_opt_map_and_channel_in_screenshots" xml:space="preserve">
+    <value>Karte und Kanal im Screenshot</value>
+  </data>
+  <data name="$s_ms2godot_opt_writes_the_map_channel_and_time_into" xml:space="preserve">
+    <value>Schreibt Karte, Kanal und Uhrzeit in die Screenshot-Datei.</value>
+  </data>
+  <data name="$s_ms2godot_opt_map_name_in_screenshot_file_names" xml:space="preserve">
+    <value>Kartenname im Dateinamen</value>
+  </data>
+  <data name="$s_ms2godot_opt_adds_the_map_name_to_screenshot_file" xml:space="preserve">
+    <value>Fügt dem Dateinamen des Screenshots den Kartennamen hinzu.</value>
+  </data>
+  <data name="$s_ms2godot_opt_shift_screenshot_key_hides_ui" xml:space="preserve">
+    <value>Shift+Screenshot ohne Oberfläche</value>
+  </data>
+  <data name="$s_ms2godot_opt_shift_with_the_screenshot_key_takes" xml:space="preserve">
+    <value>Mit Shift und der Screenshot-Taste entsteht das Bild ohne Oberfläche.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_with_path_tracing_on_these" xml:space="preserve">
+    <value>Standard: An. Mit Path Tracing rauschen diese Bilder stärker.</value>
+  </data>
+  <data name="$s_ms2godot_opt_housing" xml:space="preserve">
+    <value>Haus</value>
+  </data>
+  <data name="$s_ms2godot_opt_export_house_layout" xml:space="preserve">
+    <value>Hausplan exportieren...</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_the_cubes_of_the_house_you_are" xml:space="preserve">
+    <value>Speichert die Würfel des Hauses, in dem du bist, in einer Datei.</value>
+  </data>
+  <data name="$s_ms2godot_opt_only_inside_a_house" xml:space="preserve">
+    <value>Nur in einem Haus.</value>
+  </data>
+  <data name="$s_ms2godot_opt_import_house_layout" xml:space="preserve">
+    <value>Hausplan importieren...</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_saved_layout_as_a_plan_of" xml:space="preserve">
+    <value>Zeigt einen gespeicherten Plan als Hilfswürfel in deinem Haus.</value>
+  </data>
+  <data name="$s_ms2godot_opt_only_inside_your_house_nothing_is" xml:space="preserve">
+    <value>Nur in deinem Haus. Es wird nichts für dich platziert.</value>
+  </data>
+  <data name="$s_ms2godot_opt_clear_house_layout_plan" xml:space="preserve">
+    <value>Hausplan ausblenden</value>
+  </data>
+  <data name="$s_ms2godot_opt_removes_the_plans_guide_cubes" xml:space="preserve">
+    <value>Entfernt die Hilfswürfel des Plans.</value>
+  </data>
+  <data name="$s_ms2godot_opt_backup_support" xml:space="preserve">
+    <value>Sicherung &amp; Hilfe</value>
+  </data>
+  <data name="$s_ms2godot_opt_check_for_client_updates" xml:space="preserve">
+    <value>Nach Updates suchen</value>
+  </data>
+  <data name="$s_ms2godot_opt_checks_once_a_day_whether_a_new" xml:space="preserve">
+    <value>Prüft einmal am Tag, ob es eine neue Version gibt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_takes_effect_after_a" xml:space="preserve">
+    <value>Standard: Aus. Gilt nach einem Neustart.</value>
+  </data>
+  <data name="$s_ms2godot_opt_handheld_preset" xml:space="preserve">
+    <value>Handheld-Voreinstellung</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_battery_on_a_handheld_30_fps_15" xml:space="preserve">
+    <value>Schont den Akku eines Handhelds: 30 FPS, 15 im Hintergrund, FSR, keine Lampenschatten, kein Raytracing, keine Kantenglättung, normale Sichtweite. Beim Ausschalten kommen deine eigenen Werte zurück.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_lamp_shadows_and_ray" xml:space="preserve">
+    <value>Standard: Aus. Lampenschatten und Raytracing ändern sich mit der nächsten Karte, Path Tracing beim nächsten Start.</value>
+  </data>
+  <data name="$s_ms2godot_opt_limit_frame_rate_in_background" xml:space="preserve">
+    <value>Bildrate im Hintergrund begrenzen</value>
+  </data>
+  <data name="$s_ms2godot_opt_caps_the_frame_rate_while_the_game_is" xml:space="preserve">
+    <value>Begrenzt die Bildrate, solange das Spiel im Hintergrund oder minimiert ist.</value>
+  </data>
+  <data name="$s_ms2godot_opt_frame_limit" xml:space="preserve">
+    <value>Bildrate begrenzen</value>
+  </data>
+  <data name="$s_ms2godot_opt_caps_the_frame_rate_while_the_game_is_2" xml:space="preserve">
+    <value>Begrenzt die Bildrate, solange das Spiel im Vordergrund ist. Eigener Wert: 10 bis 1000.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_a_cap_saves_power_and" xml:space="preserve">
+    <value>Standard: Aus. Eine Grenze spart Strom und Wärme.</value>
+  </data>
+  <data name="$s_ms2godot_opt_custom" xml:space="preserve">
+    <value>Eigener Wert</value>
+  </data>
+  <data name="$s_ms2godot_opt_background_limit" xml:space="preserve">
+    <value>Grenze im Hintergrund</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_frame_rate_cap_in_the_background" xml:space="preserve">
+    <value>Die Grenze der Bildrate im Hintergrund.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_30_fps" xml:space="preserve">
+    <value>Standard: 30 FPS.</value>
+  </data>
+  <data name="$s_ms2godot_opt_limit_when_idle" xml:space="preserve">
+    <value>Grenze bei Untätigkeit</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_15_frames_a_second_after_this" xml:space="preserve">
+    <value>Zeichnet 15 Bilder pro Sekunde, wenn du so lange nichts gedrückt hast. Die nächste Eingabe bringt die volle Bildrate zurück. Nie im Kampf, im Dungeon, beim Handeln, beim Angeln oder beim Musizieren.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_5_minutes_with_the" xml:space="preserve">
+    <value>Standard: Aus. 5 Minuten mit der Handheld-Voreinstellung.</value>
+  </data>
+  <data name="$s_ms2godot_opt_n0_minutes" xml:space="preserve">
+    <value>{0} Minuten</value>
+  </data>
+  <data name="$s_ms2godot_opt_quality" xml:space="preserve">
+    <value>Qualität</value>
+  </data>
+  <data name="$s_ms2godot_opt_3d_world_resolution_fsr_1" xml:space="preserve">
+    <value>Auflösung der 3D-Welt (FSR 1)</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_the_3d_world_at_a_lower" xml:space="preserve">
+    <value>Zeichnet die 3D-Welt in niedrigerer Auflösung und skaliert sie mit FSR 1 hoch. Die Oberfläche bleibt scharf.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
+    <value>Standard: Aus. Hebt die Bildrate auf langsamen Grafikkarten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
+    <value>Anisotrope Filterung</value>
+  </data>
+  <data name="$s_ms2godot_opt_keeps_ground_textures_sharp_at" xml:space="preserve">
+    <value>Hält Bodentexturen auch aus flachem Winkel scharf.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
+    <value>Standard: 4x. Mehr kostet etwas Grafikleistung.</value>
+  </data>
+  <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
+    <value>Kantenglättung</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooths_jagged_edges_of_the_3d_view" xml:space="preserve">
+    <value>Glättet gezackte Kanten in der 3D-Welt. SMAA ist schärfer, FXAA ist schneller.</value>
+  </data>
+  <data name="$s_ms2godot_opt_view_distance" xml:space="preserve">
+    <value>Sichtweite</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_far_away_effects_name_tags_and" xml:space="preserve">
+    <value>Bis zu welcher Entfernung Effekte, Namen und Schatten zu sehen sind.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_the_originals_distance" xml:space="preserve">
+    <value>Standard: 100% (die Weite des Originals). Mehr kostet Grafikleistung.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_2" xml:space="preserve">
+    <value>Standard (100%)</value>
+  </data>
+  <data name="$s_ms2godot_opt_max_unlimited" xml:space="preserve">
+    <value>Maximal (unbegrenzt)</value>
+  </data>
+  <data name="$s_ms2godot_opt_fsr_1_sharpness" xml:space="preserve">
+    <value>Schärfe von FSR 1</value>
+  </data>
+  <data name="$s_ms2godot_opt_sharpening_for_fsr_1_0_0_is_sharpest" xml:space="preserve">
+    <value>Nachschärfen bei FSR 1: 0.0 ist am schärfsten, 2.0 am weichsten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_0_2" xml:space="preserve">
+    <value>Standard: 0.2.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_monitor" xml:space="preserve">
+    <value>HDR-Bildschirm</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_monitor_output" xml:space="preserve">
+    <value>HDR-Ausgabe</value>
+  </data>
+  <data name="$s_ms2godot_opt_sends_hdr_to_an_hdr_monitor" xml:space="preserve">
+    <value>Gibt das Bild auf einem HDR-Bildschirm in HDR aus.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_an_hdr_display_on" xml:space="preserve">
+    <value>Standard: Aus. Benötigt einen HDR-Bildschirm unter Windows oder Wayland.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_peak_brightness" xml:space="preserve">
+    <value>HDR-Spitzenhelligkeit</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_brightest_highlight_your_monitor" xml:space="preserve">
+    <value>Die hellste Stelle, die dein Bildschirm zeigen kann.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_1000_nits_set_it_to_your" xml:space="preserve">
+    <value>Standard: 1000 Nits. Stell den Höchstwert deines Bildschirms ein.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_paper_white" xml:space="preserve">
+    <value>HDR-Weißwert</value>
+  </data>
+  <data name="$s_ms2godot_opt_brightness_of_the_interface_and_of" xml:space="preserve">
+    <value>Helligkeit der Oberfläche und weißer Flächen in normalen Szenen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_200_nits" xml:space="preserve">
+    <value>Standard: 200 Nits.</value>
+  </data>
+  <data name="$s_ms2godot_opt_lighting" xml:space="preserve">
+    <value>Beleuchtung</value>
+  </data>
+  <data name="$s_ms2godot_opt_day_and_night_cycle" xml:space="preserve">
+    <value>Tag und Nacht</value>
+  </data>
+  <data name="$s_ms2godot_opt_towns_and_fields_change_with_the_time" xml:space="preserve">
+    <value>Städte und Felder ändern sich mit der Tageszeit.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_takes_effect_on_the_next" xml:space="preserve">
+    <value>Standard: Aus. Gilt ab der nächsten Karte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_traced_shadows" xml:space="preserve">
+    <value>Raytracing-Schatten</value>
+  </data>
+  <data name="$s_ms2godot_opt_sun_shadows_are_ray_traced" xml:space="preserve">
+    <value>Schatten der Sonne werden mit Raytracing berechnet.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_a_ray_tracing_gpu" xml:space="preserve">
+    <value>Standard: Aus. Benötigt eine Raytracing-Grafikkarte. Gilt ab der nächsten Karte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_traced_ambient_occlusion" xml:space="preserve">
+    <value>Raytracing-Umgebungsverdeckung</value>
+  </data>
+  <data name="$s_ms2godot_opt_corners_and_contact_points_get_ray" xml:space="preserve">
+    <value>Ecken und Berührungspunkte bekommen Schatten per Raytracing.</value>
+  </data>
+  <data name="$s_ms2godot_opt_path_tracing" xml:space="preserve">
+    <value>Path Tracing</value>
+  </data>
+  <data name="$s_ms2godot_opt_path_tracing_2" xml:space="preserve">
+    <value>Path Tracing</value>
+  </data>
+  <data name="$s_ms2godot_opt_light_shadows_and_light_bounces_are" xml:space="preserve">
+    <value>Licht, Schatten und Lichtreflexe werden vollständig berechnet.</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_needs_an" xml:space="preserve">
+    <value>Experimentell. Standard: Aus. Benötigt mindestens eine NVIDIA RTX 3060. Gilt nach einem Neustart. Kostet sehr viel Grafikleistung.</value>
+  </data>
+  <data name="$s_ms2godot_opt_dlss_ray_reconstruction" xml:space="preserve">
+    <value>DLSS Ray Reconstruction</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_dlss_ray_reconstruction_plugin" xml:space="preserve">
+    <value>Dein DLSS-Ray-Reconstruction-Plugin entfernt das Rauschen des Path Tracings.</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_needs_the" xml:space="preserve">
+    <value>Experimentell. Standard: Aus. Benötigt das Plugin, das du selbst baust. Gilt ab der nächsten Karte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_reconstruction_upscaling" xml:space="preserve">
+    <value>Hochskalieren mit Ray Reconstruction</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_reconstruction_also_upscales_the" xml:space="preserve">
+    <value>Ray Reconstruction skaliert auch das Bild hoch.</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_needs_ray" xml:space="preserve">
+    <value>Experimentell. Standard: Aus. Benötigt Ray Reconstruction. Gilt ab der nächsten Karte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_effect_glow_lights" xml:space="preserve">
+    <value>Leuchtende Effekte als Licht</value>
+  </data>
+  <data name="$s_ms2godot_opt_glowing_skill_effects_light_up_the" xml:space="preserve">
+    <value>Leuchtende Fähigkeitseffekte erhellen die Umgebung.</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_takes_effect" xml:space="preserve">
+    <value>Experimentell. Standard: Aus. Gilt ab der nächsten Karte. Kostet Grafikleistung.</value>
+  </data>
+  <data name="$s_ms2godot_opt_touch" xml:space="preserve">
+    <value>Touch</value>
+  </data>
+  <data name="$s_ms2godot_opt_left_handed_layout" xml:space="preserve">
+    <value>Linkshänder-Anordnung</value>
+  </data>
+  <data name="$s_ms2godot_opt_swaps_the_sides_the_skill_buttons_on" xml:space="preserve">
+    <value>Tauscht die Seiten: links die Fähigkeiten, rechts der Stick.</value>
+  </data>
+  <data name="$s_ms2godot_opt_stay_on_the_skill_page" xml:space="preserve">
+    <value>Auf der Fähigkeitsseite bleiben</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_skill_buttons_stay_on_the_page" xml:space="preserve">
+    <value>Die Fähigkeiten bleiben auf der Seite, zu der du geblättert hast.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_back_to_the_first" xml:space="preserve">
+    <value>Standard: Aus. Aus = nach einem Einsatz oder 3 Sekunden zurück zur ersten Seite.</value>
+  </data>
+  <data name="$s_ms2godot_opt_fade_skills_after_a_fight" xml:space="preserve">
+    <value>Fähigkeiten nach dem Kampf verblassen</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_skill_buttons_of_the_compact" xml:space="preserve">
+    <value>Bei der kompakten Steuerung verblassen die Fähigkeiten 3 Sekunden nach einem Kampf. Ein Tippen wirkt trotzdem sofort.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_always_shown" xml:space="preserve">
+    <value>Standard: An. Aus = immer sichtbar.</value>
+  </data>
+  <data name="$s_ms2godot_opt_return_to_page_1" xml:space="preserve">
+    <value>Zurück zur Seite 1</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_compact_controls_go_back_to_the" xml:space="preserve">
+    <value>Die kompakte Steuerung springt 5 Sekunden nach der letzten Fähigkeit zur ersten Seite zurück.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_page_you_turned" xml:space="preserve">
+    <value>Standard: Aus. Aus = die gewählte Seite bleibt.</value>
+  </data>
+  <data name="$s_ms2godot_opt_drag_turns_the_camera" xml:space="preserve">
+    <value>Wischen dreht die Kamera</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_drag_on_a_free_place_turns_the" xml:space="preserve">
+    <value>Wischen auf einer freien Stelle dreht die Kamera um dich. Zwei Finger zoomen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_has_a_fixed" xml:space="preserve">
+    <value>Standard: An. Im Original ist die Richtung auf jeder Karte fest; Aus behält das bei.</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_screen_controls" xml:space="preserve">
+    <value>Bildschirmsteuerung</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_stick_skill_buttons_and" xml:space="preserve">
+    <value>Zeigt Stick, Fähigkeiten und Aktionen auf dem Bildschirm. Eine Taste oder ein Gamepad blendet sie bis zur nächsten Berührung aus.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_on_for_a_touch_device_on" xml:space="preserve">
+    <value>Standard: Automatisch (an bei Touchgeräten). An zeigt sie auch am PC, wo die Maus ein Finger ist.</value>
+  </data>
+  <data name="$s_ms2godot_opt_auto" xml:space="preserve">
+    <value>Automatisch</value>
+  </data>
+  <data name="$s_ms2godot_opt_on" xml:space="preserve">
+    <value>An</value>
+  </data>
+  <data name="$s_ms2godot_opt_phone_windows" xml:space="preserve">
+    <value>Handy-Fenster</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_windows_large_enough_for_a" xml:space="preserve">
+    <value>Zeigt Fenster groß genug für den Finger, Inventar und NSC-Gespräch in eigener Anordnung. Ein offenes Fenster behält seine Form.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_large_on_a_phone" xml:space="preserve">
+    <value>Standard: Automatisch (groß am Handy, etwas größer am Tablet, aus am PC). An nutzt die Handy-Fenster auch am PC.</value>
+  </data>
+  <data name="$s_ms2godot_opt_menu_icons" xml:space="preserve">
+    <value>Menüsymbole</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_corner_of_the_game_menus_icons" xml:space="preserve">
+    <value>Die Ecke für die Menüsymbole: beim Stick, dann ist die andere frei für die Fähigkeiten, oder unter den Fähigkeiten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_beside_the_stick" xml:space="preserve">
+    <value>Standard: Neben dem Stick.</value>
+  </data>
+  <data name="$s_ms2godot_opt_beside_the_stick" xml:space="preserve">
+    <value>Neben dem Stick</value>
+  </data>
+  <data name="$s_ms2godot_opt_below_the_skills" xml:space="preserve">
+    <value>Unter den Fähigkeiten</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_quests_and_party" xml:space="preserve">
+    <value>Quests und Gruppe kompakt</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quest_tracker_folds_to_the_traced" xml:space="preserve">
+    <value>Zeigt unter der Gruppe nur die verfolgte Quest und ihr Ziel. Ein Tippen öffnet die ganze Liste, ein Tippen daneben schließt sie. „Originale Fenster“ muss aus sein.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_on_for_a_phone_off_for_a" xml:space="preserve">
+    <value>Standard: Automatisch (an am Handy, aus am Tablet). Aus = Platz und Größe des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_controls" xml:space="preserve">
+    <value>Kompakte Steuerung</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_less_on_the_screen_one_menu" xml:space="preserve">
+    <value>Zeigt weniger auf dem Bildschirm: ein Menüsymbol, eine kleine Karte, sechs Fähigkeiten auf vier Seiten um eine große Angriffstaste und höchstens fünf Buffs. Tippe auf Menü, Karte oder Lebenskugel für den Rest.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_phones_tablets_have_the" xml:space="preserve">
+    <value>Standard: Am Handy. Tablets haben die volle Ansicht.</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_phones" xml:space="preserve">
+    <value>Am Handy</value>
+  </data>
+  <data name="$s_ms2godot_opt_always" xml:space="preserve">
+    <value>Immer</value>
+  </data>
+  <data name="$s_ms2godot_opt_never" xml:space="preserve">
+    <value>Nie</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_chat" xml:space="preserve">
+    <value>Kompakter Chat</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_chat_is_one_line_and_a_button" xml:space="preserve">
+    <value>Der Chat ist eine Zeile mit Knopf, bis du ihn antippst. Gruppenchats sind Register darin.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_on_for_a_phone_off_for_a_2" xml:space="preserve">
+    <value>Standard: Automatisch (an am Handy, aus am Tablet). Aus = die Chatfenster des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_item_button_1" xml:space="preserve">
+    <value>Gegenstandstaste 1</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_of_the_first_small" xml:space="preserve">
+    <value>Der Fixplatz der ersten kleinen Taste über den Fähigkeiten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_next_item_the_first_quick" xml:space="preserve">
+    <value>Standard: Nächster Gegenstand (der erste Fixplatz mit einem Gegenstand).</value>
+  </data>
+  <data name="$s_ms2godot_opt_next_item" xml:space="preserve">
+    <value>Nächster Gegenstand</value>
+  </data>
+  <data name="$s_ms2godot_opt_slot_n0" xml:space="preserve">
+    <value>Platz {0}</value>
+  </data>
+  <data name="$s_ms2godot_opt_item_button_2" xml:space="preserve">
+    <value>Gegenstandstaste 2</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_of_the_second_small" xml:space="preserve">
+    <value>Der Fixplatz der zweiten kleinen Taste über den Fähigkeiten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_next_item_the_second_quick" xml:space="preserve">
+    <value>Standard: Nächster Gegenstand (der zweite Fixplatz mit einem Gegenstand).</value>
+  </data>
+  <data name="$s_ms2godot_opt_button_size" xml:space="preserve">
+    <value>Tastengröße</value>
+  </data>
+  <data name="$s_ms2godot_opt_size_of_the_on_screen_stick_and" xml:space="preserve">
+    <value>Größe von Stick und Tasten auf dem Bildschirm.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_range_90_to_150" xml:space="preserve">
+    <value>Standard: 100%. Bereich 90 bis 150%.</value>
+  </data>
+  <data name="$s_ms2godot_opt_button_opacity" xml:space="preserve">
+    <value>Deckkraft der Tasten</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_solid_the_on_screen_controls_are" xml:space="preserve">
+    <value>Wie deutlich die Bildschirmsteuerung zu sehen ist.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_80_range_30_to_100" xml:space="preserve">
+    <value>Standard: 80%. Bereich 30 bis 100%.</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_button" xml:space="preserve">
+    <value>Kettentaste</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_button_2" xml:space="preserve">
+    <value>Kettentaste</value>
+  </data>
+  <data name="$s_ms2godot_opt_turns_one_skill_button_into_a_chain" xml:space="preserve">
+    <value>Macht eine Fähigkeitstaste zur Kettentaste: Jeder Druck nutzt den ersten ihrer Plätze, der bereit ist. Ein Druck ist ein Einsatz.</value>
+  </data>
+  <data name="$s_ms2godot_opt_large_button" xml:space="preserve">
+    <value>Große Taste</value>
+  </data>
+  <data name="$s_ms2godot_opt_button_n0" xml:space="preserve">
+    <value>Taste {0}</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_first" xml:space="preserve">
+    <value>Kette: erster</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries" xml:space="preserve">
+    <value>Der Fixplatz, den die Kettentaste zuerst versucht.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_none" xml:space="preserve">
+    <value>Standard: Keiner.</value>
+  </data>
+  <data name="$s_ms2godot_opt_none" xml:space="preserve">
+    <value>Keiner</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_second" xml:space="preserve">
+    <value>Kette: zweiter</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries_2" xml:space="preserve">
+    <value>Der Fixplatz, den die Kettentaste als zweiten versucht.</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_third" xml:space="preserve">
+    <value>Kette: dritter</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries_3" xml:space="preserve">
+    <value>Der Fixplatz, den die Kettentaste als dritten versucht.</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_fourth" xml:space="preserve">
+    <value>Kette: vierter</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries_4" xml:space="preserve">
+    <value>Der Fixplatz, den die Kettentaste zuletzt versucht.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ground_stairs_ropes_and_movement_keys" xml:space="preserve">
+    <value>Boden, Treppen, Seile und Bewegungstasten.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hit_feedback_combat_cues_and_skill" xml:space="preserve">
+    <value>Trefferanzeige, Kampfhinweise und Fähigkeitseffekte.</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows_the_minimap_message_boxes_and" xml:space="preserve">
+    <value>Fenster, Minikarte, Meldungsfenster und NSC-Gespräche.</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat_timestamps_copying_and_the_chat" xml:space="preserve">
+    <value>Uhrzeit im Chat, Kopieren und Chatdatei.</value>
+  </data>
+  <data name="$s_ms2godot_opt_taskbar_and_desktop_alerts_and_what" xml:space="preserve">
+    <value>Benachrichtigungen und was sie auslöst.</value>
+  </data>
+  <data name="$s_ms2godot_opt_streamer_mode_and_the_discord_status" xml:space="preserve">
+    <value>Streamer-Modus und Status in Discord.</value>
+  </data>
+  <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
+    <value>Format, Angaben und Ordner der Screenshots.</value>
+  </data>
+  <data name="$s_ms2godot_opt_save_load_and_clear_your_house_layout" xml:space="preserve">
+    <value>Hausplan speichern, laden und ausblenden.</value>
+  </data>
+  <data name="$s_ms2godot_opt_settings_backup_bug_reports_logs_and" xml:space="preserve">
+    <value>Sicherung der Einstellungen, Fehlerberichte, Protokolle und Einrichtung.</value>
+  </data>
+  <data name="$s_ms2godot_opt_performance" xml:space="preserve">
+    <value>Leistung</value>
+  </data>
+  <data name="$s_ms2godot_opt_frame_rate_limits_and_render_quality" xml:space="preserve">
+    <value>Bildrate und Bildqualität.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_output_and_its_brightness" xml:space="preserve">
+    <value>HDR-Ausgabe und ihre Helligkeit.</value>
+  </data>
+  <data name="$s_ms2godot_opt_day_and_night_ray_traced_shadows_and" xml:space="preserve">
+    <value>Tag und Nacht, Raytracing-Schatten und Path Tracing.</value>
+  </data>
+  <data name="$s_ms2godot_opt_gamepad_settings" xml:space="preserve">
+    <value>Gamepad-Einstellungen</value>
+  </data>
+  <data name="$s_ms2godot_opt_sticks_camera_rumble_and_button" xml:space="preserve">
+    <value>Sticks, Kamera, Vibration und Tastensymbole des Gamepads.</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_screen_stick_skill_buttons_and" xml:space="preserve">
+    <value>Stick, Fähigkeiten und Kamera für den Touchscreen.</value>
+  </data>
+  <data name="$s_ms2godot_opt_turns_down_only_the_loudest_peaks_when" xml:space="preserve">
+    <value>Senkt nur die lautesten Spitzen sanft ab, wenn sich viele Klänge addieren, damit nichts übersteuert. Leisere Klänge bleiben unverändert.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_raw_mix" xml:space="preserve">
+    <value>Standard: An. Aus = die ungefilterte Mischung des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_opt_makes_the_low_volume_steps_quieter_so" xml:space="preserve">
+    <value>Macht die unteren Lautstärkestufen leiser, sodass sich jede Stufe gleichmäßiger anhört. Stufe 0 bleibt stumm, Stufe 10 ist so laut wie zuvor. Deine gespeicherten Stufen ändern sich nicht.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
+    <value>Standard: Aus. Aus = die gerade Kurve des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
+    <value>Prüf den Handel, bevor du bestätigst.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_give" xml:space="preserve">
+    <value>Du gibst</value>
+  </data>
+  <data name="$s_ms2godot_say_you_get" xml:space="preserve">
+    <value>Du bekommst</value>
+  </data>
+  <data name="$s_ms2godot_say_nothing" xml:space="preserve">
+    <value>Nichts</value>
+  </data>
+  <data name="$s_ms2godot_say_the_other_side_changed_its_offer" xml:space="preserve">
+    <value>Die andere Seite hat ihr Angebot geändert, seit du deins abgeschlossen hast.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_get_nothing_in_this_trade" xml:space="preserve">
+    <value>Du bekommst bei diesem Handel nichts.</value>
+  </data>
+  <data name="$s_ms2godot_say_your_bag_is_too_full_for_all_of_this" xml:space="preserve">
+    <value>Dein Inventar hat nicht genug Platz. Was nicht hineinpasst, kann verloren gehen.</value>
+  </data>
+  <data name="$s_ms2godot_say_new" xml:space="preserve">
+    <value>(neu)</value>
+  </data>
+  <data name="$s_ms2godot_say_no_longer_offered" xml:space="preserve">
+    <value>Nicht mehr dabei:</value>
+  </data>
+  <data name="$s_ms2godot_say_and_n0_more" xml:space="preserve">
+    <value>und {0} weitere</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_item" xml:space="preserve">
+    <value>{0} Gegenstand</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_items" xml:space="preserve">
+    <value>{0} Gegenstände</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_mesos" xml:space="preserve">
+    <value>{0} Taler</value>
+  </data>
+  <data name="$s_ms2godot_say_fee_n0" xml:space="preserve">
+    <value>(Gebühr {0})</value>
+  </data>
+  <data name="$s_ms2godot_say_was_n0" xml:space="preserve">
+    <value>(vorher {0})</value>
+  </data>
+  <data name="$s_ms2godot_say_limit_break_n0" xml:space="preserve">
+    <value>Grenzdurchbruch {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_item_n0" xml:space="preserve">
+    <value>Gegenstand {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_the_server_closed_the_session_return" xml:space="preserve">
+    <value>Der Server hat die Sitzung beendet. Melde dich neu an.</value>
+  </data>
+  <data name="$s_ms2godot_say_could_not_reconnect_after_multiple" xml:space="preserve">
+    <value>Mehrere Versuche, die Verbindung wiederherzustellen, sind gescheitert. Prüf deine Verbindung oder melde dich neu an.</value>
+  </data>
+  <data name="$s_ms2godot_say_network_is_unreachable_check_your" xml:space="preserve">
+    <value>Kein Netzwerk erreichbar. Prüf deine Internetverbindung.</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_dropped_due_to_a_network" xml:space="preserve">
+    <value>Die Verbindung ist durch einen Netzwerkfehler abgebrochen. Versuch es noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_was_aborted_by_your" xml:space="preserve">
+    <value>Dein Netzwerk oder deine Firewall hat die Verbindung getrennt. Versuch es noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_was_reset_by_the_server" xml:space="preserve">
+    <value>Der Server hat die Verbindung getrennt. Prüf deine Verbindung oder den Serverstatus und versuch es noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_timed_out_check_your" xml:space="preserve">
+    <value>Zeitüberschreitung bei der Verbindung. Prüf deine Internetverbindung oder den Serverstatus.</value>
+  </data>
+  <data name="$s_ms2godot_say_server_refused_the_connection_the" xml:space="preserve">
+    <value>Der Server hat die Verbindung abgelehnt. Vielleicht ist er offline oder startet gerade neu.</value>
+  </data>
+  <data name="$s_ms2godot_say_server_host_is_down_check_server" xml:space="preserve">
+    <value>Der Server ist nicht in Betrieb. Prüf den Serverstatus und versuch es später noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_server_host_is_unreachable_check_your" xml:space="preserve">
+    <value>Der Server ist nicht erreichbar. Prüf deine Internetverbindung oder deine Firewall.</value>
+  </data>
+  <data name="$s_ms2godot_say_server_address_could_not_be_resolved" xml:space="preserve">
+    <value>Die Serveradresse wurde nicht gefunden. Prüf den Servernamen oder deinen DNS.</value>
+  </data>
+  <data name="$s_ms2godot_say_temporary_dns_lookup_failure_wait_a" xml:space="preserve">
+    <value>Die Serveradresse ist gerade nicht abrufbar. Warte kurz und versuch es noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_check_your_internet_connection_or" xml:space="preserve">
+    <value>Prüf deine Internetverbindung oder den Serverstatus und versuch es noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_disconnected_error_n0" xml:space="preserve">
+    <value>Verbindung getrennt (Fehler {0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_error_n0" xml:space="preserve">
+    <value>(Fehler {0})</value>
+  </data>
+  <data name="$s_ms2godot_say_map_transfer_failed_error_n0_please" xml:space="preserve">
+    <value>Der Kartenwechsel ist fehlgeschlagen (Fehler {0}). Versuch es gleich noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_login_failed_error_n0_please_try" xml:space="preserve">
+    <value>Anmeldung fehlgeschlagen (Fehler {0}). Versuch es noch einmal oder prüf den Serverstatus.</value>
+  </data>
+  <data name="$s_ms2godot_say_unexpected_login_error_code_n0_error" xml:space="preserve">
+    <value>Unerwarteter Fehler bei der Anmeldung (Code {0}, Fehler {1}). Versuch es noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_unexpected_login_error_code_n0_please" xml:space="preserve">
+    <value>Unerwarteter Fehler bei der Anmeldung (Code {0}). Versuch es noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_disabled_in_pvp_arena" xml:space="preserve">
+    <value>Der Fotomodus ist in PvP-, Arena- und Überlebensgebieten gesperrt.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_disabled_in_minigame" xml:space="preserve">
+    <value>Der Fotomodus ist bei Minispielen und Events gesperrt.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_disabled_in_maze_and" xml:space="preserve">
+    <value>Der Fotomodus ist in Labyrinthen und auf Geheimpfaden gesperrt.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_cannot_be_used_while_in" xml:space="preserve">
+    <value>Der Fotomodus kann nicht im Kampf benutzt werden.</value>
+  </data>
+  <data name="$s_ms2godot_say_stand_still_on_the_ground_to_use" xml:space="preserve">
+    <value>Bleib auf dem Boden stehen, um den Fotomodus zu benutzen.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_cannot_be_used_during" xml:space="preserve">
+    <value>Der Fotomodus ist während Videosequenzen nicht verfügbar.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_cannot_be_used_while" xml:space="preserve">
+    <value>Der Fotomodus kann nicht benutzt werden, solange du besiegt bist.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_not_available_right_now" xml:space="preserve">
+    <value>Der Fotomodus ist gerade nicht verfügbar.</value>
+  </data>
+  <data name="$s_ms2godot_say_enter_a_house_to_save_its_layout" xml:space="preserve">
+    <value>Betritt ein Haus, um seinen Plan zu speichern.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_house_has_no_placed_cubes_to" xml:space="preserve">
+    <value>In diesem Haus stehen keine Würfel, die gespeichert werden können.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_house_layout_plan_was_cleared" xml:space="preserve">
+    <value>Der Hausplan wurde ausgeblendet.</value>
+  </data>
+  <data name="$s_ms2godot_say_there_is_no_house_layout_plan_to" xml:space="preserve">
+    <value>Es ist kein Hausplan eingeblendet.</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_saved_n0_cube" xml:space="preserve">
+    <value>Hausplan gespeichert: {0} Würfel.</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_saved_n0_cubes" xml:space="preserve">
+    <value>Hausplan gespeichert: {0} Würfel.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cube_outside_the_area_was_left_out" xml:space="preserve">
+    <value>{0} Würfel außerhalb des Baugebiets wurde ausgelassen.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_outside_the_area_were_left" xml:space="preserve">
+    <value>{0} Würfel außerhalb des Baugebiets wurden ausgelassen.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_house_layout_could_not_be_saved" xml:space="preserve">
+    <value>Der Hausplan konnte nicht gespeichert werden.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_file_is_not_a_house_layout_that" xml:space="preserve">
+    <value>Diese Datei ist kein Hausplan, der geladen werden kann.</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_loaded" xml:space="preserve">
+    <value>Hausplan geladen</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cube_n1" xml:space="preserve">
+    <value>{0} Würfel: {1}.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_n1" xml:space="preserve">
+    <value>{0} Würfel: {1}.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_built" xml:space="preserve">
+    <value>{0} gebaut</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_to_place" xml:space="preserve">
+    <value>{0} fehlen noch</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_to_turn" xml:space="preserve">
+    <value>{0} zu drehen</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_where_other_items_stand" xml:space="preserve">
+    <value>{0} durch anderes belegt</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_outside_this_house" xml:space="preserve">
+    <value>{0} außerhalb dieses Hauses</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cube_the_plan_shows_in_your_own" xml:space="preserve">
+    <value>{0} Würfel. Der Plan erscheint in deinem eigenen Haus.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_the_plan_shows_in_your_own" xml:space="preserve">
+    <value>{0} Würfel. Der Plan erscheint in deinem eigenen Haus.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_entry_of_the_file_was_left_out" xml:space="preserve">
+    <value>{0} Eintrag der Datei wurde ausgelassen.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_entries_of_the_file_were_left_out" xml:space="preserve">
+    <value>{0} Einträge der Datei wurden ausgelassen.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_attached_cube_hangs_on_a_cube_the" xml:space="preserve">
+    <value>{0} angebrachter Würfel hängt an einem Würfel, der nicht in der Datei steht (vielleicht gehört er zum Haus).</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_attached_cubes_hang_on_a_cube_the" xml:space="preserve">
+    <value>{0} angebrachte Würfel hängen an Würfeln, die nicht in der Datei stehen (vielleicht gehören sie zum Haus).</value>
+  </data>
+  <data name="$s_ms2godot_say_your_furnishing_storage_holds_every" xml:space="preserve">
+    <value>Dein Einrichtungsinventar enthält alles, was noch fehlt.</value>
+  </data>
+  <data name="$s_ms2godot_say_missing_items" xml:space="preserve">
+    <value>Fehlende Gegenstände:</value>
+  </data>
+  <data name="$s_ms2godot_say_and_n0_more_see_the_chat_log" xml:space="preserve">
+    <value>und {0} weitere (siehe Chat)</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_items_missing_from_your" xml:space="preserve">
+    <value>Hausplan: In deinem Einrichtungsinventar fehlen</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_n0_stored_n1" xml:space="preserve">
+    <value>(benötigt {0}, im Lager {1})</value>
+  </data>
+  <data name="$s_ms2godot_say_whisper" xml:space="preserve">
+    <value>Flüstern</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_whisper" xml:space="preserve">
+    <value>Du hast eine Flüsternachricht erhalten.</value>
+  </data>
+  <data name="$s_ms2godot_say_party_invite" xml:space="preserve">
+    <value>Gruppeneinladung</value>
+  </data>
+  <data name="$s_ms2godot_say_party_invite_from_n0" xml:space="preserve">
+    <value>{0} lädt dich in eine Gruppe ein.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_party_invite" xml:space="preserve">
+    <value>Du wurdest in eine Gruppe eingeladen.</value>
+  </data>
+  <data name="$s_ms2godot_say_trade_request" xml:space="preserve">
+    <value>Handelsanfrage</value>
+  </data>
+  <data name="$s_ms2godot_say_trade_request_from_n0" xml:space="preserve">
+    <value>{0} möchte mit dir handeln.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_trade_request" xml:space="preserve">
+    <value>Du hast eine Handelsanfrage erhalten.</value>
+  </data>
+  <data name="$s_ms2godot_say_ready_check" xml:space="preserve">
+    <value>Bereitschaftsprüfung</value>
+  </data>
+  <data name="$s_ms2godot_say_a_party_or_dungeon_ready_check" xml:space="preserve">
+    <value>Eine Bereitschaftsprüfung für Gruppe oder Dungeon hat begonnen.</value>
+  </data>
+  <data name="$s_ms2godot_say_guild_invite" xml:space="preserve">
+    <value>Gildeneinladung</value>
+  </data>
+  <data name="$s_ms2godot_say_guild_invite_to_n0" xml:space="preserve">
+    <value>Du wurdest in die Gilde {0} eingeladen.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_guild_invite" xml:space="preserve">
+    <value>Du wurdest in eine Gilde eingeladen.</value>
+  </data>
+  <data name="$s_ms2godot_say_character_died" xml:space="preserve">
+    <value>Figur gestorben</value>
+  </data>
+  <data name="$s_ms2godot_say_your_character_has_died" xml:space="preserve">
+    <value>Deine Figur ist gestorben.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_wrote_your_name_in_chat" xml:space="preserve">
+    <value>{0} hat deinen Namen im Chat geschrieben.</value>
+  </data>
+  <data name="$s_ms2godot_say_your_name_was_written_in_chat" xml:space="preserve">
+    <value>Dein Name wurde im Chat geschrieben.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_map_has_all_its_12_pins" xml:space="preserve">
+    <value>Diese Karte hat schon alle 12 Marken.</value>
+  </data>
+  <data name="$s_ms2godot_say_enter_a_name_first" xml:space="preserve">
+    <value>Gib zuerst einen Namen ein.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_pin_is_gone" xml:space="preserve">
+    <value>Diese Marke gibt es nicht mehr.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_pin_could_not_be_saved" xml:space="preserve">
+    <value>Die Marke konnte nicht gespeichert werden.</value>
+  </data>
+  <data name="$s_ms2godot_say_pins_are_kept_for_characters_in_the" xml:space="preserve">
+    <value>Marken gibt es nur für Figuren im Spiel.</value>
+  </data>
+  <data name="$s_ms2godot_say_pin_n0" xml:space="preserve">
+    <value>Marke {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_map_pins_2" xml:space="preserve">
+    <value>Kartenmarken</value>
+  </data>
+  <data name="$s_ms2godot_say_no_pins_on_this_map_yet" xml:space="preserve">
+    <value>Auf dieser Karte ist noch keine Marke.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_pin_first" xml:space="preserve">
+    <value>Wähle zuerst eine Marke.</value>
+  </data>
+  <data name="$s_ms2godot_say_shift_click_on_the_minimap_sets_a_pin" xml:space="preserve">
+    <value>Shift+Klick auf die Minikarte setzt dort eine Marke.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_pin_to_rename_or_remove_it" xml:space="preserve">
+    <value>Wähle eine Marke, um sie umzubenennen oder zu entfernen.</value>
+  </data>
+  <data name="$s_ms2godot_say_pin_my_place_sets_a_pin_where_you" xml:space="preserve">
+    <value>„Hier markieren“ setzt eine Marke, wo du stehst.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_pin_is_set" xml:space="preserve">
+    <value>Die Marke ist gesetzt.</value>
+  </data>
+  <data name="$s_ms2godot_say_renamed" xml:space="preserve">
+    <value>Umbenannt.</value>
+  </data>
+  <data name="$s_ms2godot_say_removed" xml:space="preserve">
+    <value>Entfernt.</value>
+  </data>
+  <data name="$s_ms2godot_say_rename" xml:space="preserve">
+    <value>Umbenennen</value>
+  </data>
+  <data name="$s_ms2godot_say_pin_my_place" xml:space="preserve">
+    <value>Hier markieren</value>
+  </data>
+  <data name="$s_ms2godot_say_remove" xml:space="preserve">
+    <value>Entfernen</value>
+  </data>
+  <data name="$s_ms2godot_say_remove_n0" xml:space="preserve">
+    <value>„{0}“ entfernen?</value>
+  </data>
+  <data name="$s_ms2godot_say_this_map_has_no_minimap" xml:space="preserve">
+    <value>Diese Karte hat keine Minikarte.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_original_minimap_has_no_pins" xml:space="preserve">
+    <value>Die originale Minikarte hat keine Marken.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_left_this_map" xml:space="preserve">
+    <value>Du hast diese Karte verlassen.</value>
+  </data>
+  <data name="$s_ms2godot_say_your_place_is_not_on_the_minimap" xml:space="preserve">
+    <value>Dein Standort liegt nicht auf der Minikarte.</value>
+  </data>
+  <data name="$s_ms2godot_say_settings_profiles_2" xml:space="preserve">
+    <value>Einstellungsprofile</value>
+  </data>
+  <data name="$s_ms2godot_say_no_profiles_yet_enter_a_name_and_save" xml:space="preserve">
+    <value>Noch keine Profile. Gib einen Namen ein und speichere.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_profile_first" xml:space="preserve">
+    <value>Wähle zuerst ein Profil.</value>
+  </data>
+  <data name="$s_ms2godot_say_keys_can_be_saved_in_the_game_only" xml:space="preserve">
+    <value>Tasten lassen sich nur im Spiel speichern.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_display_was_put_back" xml:space="preserve">
+    <value>Die Anzeige wurde zurückgesetzt.</value>
+  </data>
+  <data name="$s_ms2godot_say_a_profile_holds_all_your_options" xml:space="preserve">
+    <value>Ein Profil enthält alle deine Optionen.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_profile_to_load_or_remove_it" xml:space="preserve">
+    <value>Wähle ein Profil, um es zu laden oder zu entfernen.</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_replaces_your_current" xml:space="preserve">
+    <value>Beim Laden werden deine jetzigen Einstellungen ersetzt.</value>
+  </data>
+  <data name="$s_ms2godot_say_profile_n0" xml:space="preserve">
+    <value>Profil {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_save" xml:space="preserve">
+    <value>Speichern</value>
+  </data>
+  <data name="$s_ms2godot_say_load" xml:space="preserve">
+    <value>Laden</value>
+  </data>
+  <data name="$s_ms2godot_say_with_keys" xml:space="preserve">
+    <value>Mit Tasten</value>
+  </data>
+  <data name="$s_ms2godot_say_replace_n0" xml:space="preserve">
+    <value>„{0}“ ersetzen?</value>
+  </data>
+  <data name="$s_ms2godot_say_replace" xml:space="preserve">
+    <value>Ersetzen</value>
+  </data>
+  <data name="$s_ms2godot_say_not_saved_n0" xml:space="preserve">
+    <value>Nicht gespeichert: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_saved" xml:space="preserve">
+    <value>Gespeichert.</value>
+  </data>
+  <data name="$s_ms2godot_say_not_removed_n0" xml:space="preserve">
+    <value>Nicht entfernt: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_not_loaded_n0" xml:space="preserve">
+    <value>Nicht geladen: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_loaded" xml:space="preserve">
+    <value>Geladen.</value>
+  </data>
+  <data name="$s_ms2godot_say_keep" xml:space="preserve">
+    <value>Behalten</value>
+  </data>
+  <data name="$s_ms2godot_say_revert" xml:space="preserve">
+    <value>Zurücksetzen</value>
+  </data>
+  <data name="$s_ms2godot_say_remove_a_profile_first" xml:space="preserve">
+    <value>Entferne zuerst ein Profil.</value>
+  </data>
+  <data name="$s_ms2godot_say_some_display_settings_apply_on_the" xml:space="preserve">
+    <value>Einige Anzeigeeinstellungen gelten ab der nächsten Karte.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_language_changes_at_the_next" xml:space="preserve">
+    <value>Die Sprache wechselt bei der nächsten Anmeldung oder Charakterauswahl.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_keys_apply_when_the_character" xml:space="preserve">
+    <value>Die Tasten gelten, sobald die Figur das Spiel betritt.</value>
+  </data>
+  <data name="$s_ms2godot_say_restart_the_game_to_use_all_imported" xml:space="preserve">
+    <value>Starte das Spiel neu, damit alle importierten Einstellungen gelten.</value>
+  </data>
+  <data name="$s_ms2godot_say_keep_these_display_settings" xml:space="preserve">
+    <value>Diese Anzeigeeinstellungen behalten?</value>
+  </data>
+  <data name="$s_ms2godot_say_camera_shake_strength_n0" xml:space="preserve">
+    <value>Stärke des Bildschirmwackelns: {0}%</value>
+  </data>
+  <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
+    <value>Stärke des Bildschirmwackelns: {0}% (gesperrt)</value>
+  </data>
+  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
+    <value>Zum ersten Treffer</value>
+  </data>
+  <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
+    <value>In local.cfg festgelegt.</value>
+  </data>
+  <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
+    <value>Durch die Umgebung festgelegt ({0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_set_by_the_launch_option_n0" xml:space="preserve">
+    <value>Durch die Startoption festgelegt ({0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
+    <value>Durch die Handheld-Voreinstellung festgelegt.</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
+    <value>Benötigt eine NVIDIA-Grafikkarte mit Raytracing.</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_a_gpu_with_ray_queries" xml:space="preserve">
+    <value>Benötigt eine Raytracing-Grafikkarte.</value>
+  </data>
+  <data name="$s_ms2godot_say_off_while_path_tracing_runs" xml:space="preserve">
+    <value>Aus, solange Path Tracing läuft.</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_discord_app_id_in_settings_cfg" xml:space="preserve">
+    <value>Benötigt [discord] app_id in settings.cfg.</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_the_games_own_engine_build" xml:space="preserve">
+    <value>Benötigt die Engine-Version des Spiels.</value>
+  </data>
+  <data name="$s_ms2godot_say_not_available_on_this_system" xml:space="preserve">
+    <value>Auf diesem System nicht verfügbar.</value>
+  </data>
+  <data name="$s_ms2godot_say_works_with_stereo_output_headphones" xml:space="preserve">
+    <value>Funktioniert nur mit Stereo-Ausgabe (Kopfhörer).</value>
+  </data>
+  <data name="$s_ms2godot_say_no_system_text_to_speech_voices_found" xml:space="preserve">
+    <value>Dein System hat keine Stimmen zum Vorlesen.</value>
+  </data>
+  <data name="$s_ms2godot_say_primary_default" xml:space="preserve">
+    <value>Hauptbildschirm (Standard)</value>
+  </data>
+  <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve">
+    <value>Bildschirm {0} (getrennt)</value>
+  </data>
+  <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve">
+    <value>Bildschirm {0} ({1})</value>
+  </data>
+  <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve">
+    <value>Bildschirm {0} ({1}, Hauptbildschirm)</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve">
+    <value>{0} (nicht installiert)</value>
+  </data>
+  <data name="$s_ms2godot_say_auto_match_language" xml:space="preserve">
+    <value>Automatisch (Spielsprache)</value>
+  </data>
+  <data name="$s_ms2godot_say_text_size_speech_and_vision_aids" xml:space="preserve">
+    <value>Textgröße, Vorlesen und Sehhilfen</value>
+  </data>
+  <data name="$s_ms2godot_say_accessibility" xml:space="preserve">
+    <value>Barrierefreiheit</value>
+  </data>
+  <data name="$s_ms2godot_say_design_lab" xml:space="preserve">
+    <value>Designlabor</value>
+  </data>
+  <data name="$s_ms2godot_say_start" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="$s_ms2godot_say_stop" xml:space="preserve">
+    <value>Stopp</value>
+  </data>
+  <data name="$s_ms2godot_say_delete" xml:space="preserve">
+    <value>Löschen</value>
+  </data>
+  <data name="$s_ms2godot_say_type_a_project_name_in_the_box_first" xml:space="preserve">
+    <value>Gib zuerst einen Projektnamen in das Feld ein.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_project_is_still_loading_try" xml:space="preserve">
+    <value>Das Projekt lädt noch. Versuch es gleich noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_projects_saved_yet" xml:space="preserve">
+    <value>Noch keine Projekte gespeichert.</value>
+  </data>
+  <data name="$s_ms2godot_say_start_puts_the_saved_project_back_and" xml:space="preserve">
+    <value>Beim Start wird das gespeicherte Projekt geladen, und seit dem letzten Speichern platzierte Würfel verschwinden. Trotzdem starten?</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_replaces_the_cubes_in_this" xml:space="preserve">
+    <value>Beim Laden werden die Würfel in diesem Raum ersetzt; seit dem letzten Speichern platzierte gehen verloren. Trotzdem laden?</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_this_project_again_puts_its" xml:space="preserve">
+    <value>Beim erneuten Laden kommt das gespeicherte Skript zurück, und dein nicht gespeicherter Skripttext geht verloren. Trotzdem laden?</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_replaces_the_cubes_in_this_2" xml:space="preserve">
+    <value>Beim Laden werden die Würfel in diesem Raum und das Skript ersetzt. Nicht gespeicherte Würfel und Skripttexte gehen verloren. Trotzdem laden?</value>
+  </data>
+  <data name="$s_ms2godot_say_delete_this_project_this_cannot_be" xml:space="preserve">
+    <value>Dieses Projekt löschen? Das lässt sich nicht rückgängig machen.</value>
+  </data>
+  <data name="$s_ms2godot_say_that_project_name_cannot_be_used_use" xml:space="preserve">
+    <value>Dieser Projektname geht nicht. Nimm 1 bis 30 Buchstaben oder Zahlen.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_is_too_long_to_keep_in_a" xml:space="preserve">
+    <value>Das Skript ist zu lang für ein Projekt.</value>
+  </data>
+  <data name="$s_ms2godot_say_too_many_cubes_for_one_project" xml:space="preserve">
+    <value>Zu viele Würfel für ein Projekt.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_already_have_the_most_projects" xml:space="preserve">
+    <value>Du hast schon die Höchstzahl an Projekten. Lösche zuerst eines.</value>
+  </data>
+  <data name="$s_ms2godot_say_that_project_no_longer_exists" xml:space="preserve">
+    <value>Dieses Projekt gibt es nicht mehr.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_project_could_not_be_stored_try" xml:space="preserve">
+    <value>Das Projekt konnte nicht gespeichert werden. Versuch es noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_projects_work_only_inside_your_own" xml:space="preserve">
+    <value>Projekte funktionieren nur in deinem eigenen Designlabor.</value>
+  </data>
+  <data name="$s_ms2godot_say_save_or_load_a_project_first" xml:space="preserve">
+    <value>Speichere oder lade zuerst ein Projekt.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_projects_script_did_not_start" xml:space="preserve">
+    <value>Das Skript des Projekts ist nicht gestartet.</value>
+  </data>
+  <data name="$s_ms2godot_say_wait_a_moment_then_try_again" xml:space="preserve">
+    <value>Warte kurz und versuch es dann noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_can_publish_once_every_10_minutes" xml:space="preserve">
+    <value>Du kannst alle 10 Minuten einmal veröffentlichen.</value>
+  </data>
+  <data name="$s_ms2godot_say_clear_this_version_of_the_project" xml:space="preserve">
+    <value>Schaffe zuerst diese Version des Projekts selbst.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_already_rated_this_version" xml:space="preserve">
+    <value>Du hast diese Version schon bewertet.</value>
+  </data>
+  <data name="$s_ms2godot_say_a_rating_is_1_5" xml:space="preserve">
+    <value>Eine Bewertung geht von 1 bis 5.</value>
+  </data>
+  <data name="$s_ms2godot_say_that_is_your_own_project" xml:space="preserve">
+    <value>Das ist dein eigenes Projekt.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_already_reported_this_project" xml:space="preserve">
+    <value>Du hast dieses Projekt schon gemeldet.</value>
+  </data>
+  <data name="$s_ms2godot_say_give_a_report_reason_of_1_5" xml:space="preserve">
+    <value>Nenne einen Meldegrund von 1 bis 5.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_published_project_is_hidden" xml:space="preserve">
+    <value>Dieses veröffentlichte Projekt ist verborgen.</value>
+  </data>
+  <data name="$s_ms2godot_say_only_a_gm_may_hide_or_unhide_a" xml:space="preserve">
+    <value>Nur ein GM darf veröffentlichte Projekte verbergen oder wieder zeigen.</value>
+  </data>
+  <data name="$s_ms2godot_say_a_published_project_is_played_not" xml:space="preserve">
+    <value>Ein veröffentlichtes Projekt wird gespielt, nicht gespeichert. Lade zuerst eines deiner eigenen.</value>
+  </data>
+  <data name="$s_ms2godot_say_publish" xml:space="preserve">
+    <value>Teilen</value>
+  </data>
+  <data name="$s_ms2godot_say_browse" xml:space="preserve">
+    <value>Suchen</value>
+  </data>
+  <data name="$s_ms2godot_say_script" xml:space="preserve">
+    <value>Skript</value>
+  </data>
+  <data name="$s_ms2godot_say_play" xml:space="preserve">
+    <value>Spielen</value>
+  </data>
+  <data name="$s_ms2godot_say_rate" xml:space="preserve">
+    <value>Bewerten</value>
+  </data>
+  <data name="$s_ms2godot_say_report" xml:space="preserve">
+    <value>Melden</value>
+  </data>
+  <data name="$s_ms2godot_say_withdraw" xml:space="preserve">
+    <value>Zurückziehen</value>
+  </data>
+  <data name="$s_ms2godot_say_hide" xml:space="preserve">
+    <value>Verbergen</value>
+  </data>
+  <data name="$s_ms2godot_say_unhide" xml:space="preserve">
+    <value>Zeigen</value>
+  </data>
+  <data name="$s_ms2godot_say_search" xml:space="preserve">
+    <value>Suchen</value>
+  </data>
+  <data name="$s_ms2godot_say_clear" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="$s_ms2godot_say_cancel" xml:space="preserve">
+    <value>Abbrechen</value>
+  </data>
+  <data name="$s_ms2godot_say_a_description_is_at_most_200" xml:space="preserve">
+    <value>Eine Beschreibung ist eine Zeile mit höchstens 200 Zeichen.</value>
+  </data>
+  <data name="$s_ms2godot_say_a_search_is_at_most_30_characters" xml:space="preserve">
+    <value>Eine Suche hat höchstens 30 Zeichen.</value>
+  </data>
+  <data name="$s_ms2godot_say_description_of_n0_one_line_up_to_200" xml:space="preserve">
+    <value>Beschreibung von {0} (eine Zeile, bis 200 Zeichen):</value>
+  </data>
+  <data name="$s_ms2godot_say_published_projects" xml:space="preserve">
+    <value>Veröffentlichte Projekte</value>
+  </data>
+  <data name="$s_ms2godot_say_author" xml:space="preserve">
+    <value>Autor</value>
+  </data>
+  <data name="$s_ms2godot_say_project" xml:space="preserve">
+    <value>Projekt</value>
+  </data>
+  <data name="$s_ms2godot_say_rating" xml:space="preserve">
+    <value>Bewertung</value>
+  </data>
+  <data name="$s_ms2godot_say_newest" xml:space="preserve">
+    <value>Neueste</value>
+  </data>
+  <data name="$s_ms2godot_say_top_rated" xml:space="preserve">
+    <value>Beste</value>
+  </data>
+  <data name="$s_ms2godot_say_friends" xml:space="preserve">
+    <value>Freunde</value>
+  </data>
+  <data name="$s_ms2godot_say_mine" xml:space="preserve">
+    <value>Meine</value>
+  </data>
+  <data name="$s_ms2godot_say_offensive" xml:space="preserve">
+    <value>Anstößig</value>
+  </data>
+  <data name="$s_ms2godot_say_copied" xml:space="preserve">
+    <value>Kopiert</value>
+  </data>
+  <data name="$s_ms2godot_say_broken" xml:space="preserve">
+    <value>Defekt</value>
+  </data>
+  <data name="$s_ms2godot_say_spam" xml:space="preserve">
+    <value>Spam</value>
+  </data>
+  <data name="$s_ms2godot_say_other" xml:space="preserve">
+    <value>Sonstiges</value>
+  </data>
+  <data name="$s_ms2godot_say_select_a_published_project_to_see_it" xml:space="preserve">
+    <value>Wähle ein veröffentlichtes Projekt, um es hier zu sehen.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_published_projects_here" xml:space="preserve">
+    <value>Hier sind keine veröffentlichten Projekte.</value>
+  </data>
+  <data name="$s_ms2godot_say_your_rating_for_this_version" xml:space="preserve">
+    <value>Deine Bewertung für diese Version:</value>
+  </data>
+  <data name="$s_ms2godot_say_why_do_you_report_this_project" xml:space="preserve">
+    <value>Warum meldest du dieses Projekt?</value>
+  </data>
+  <data name="$s_ms2godot_say_hidden_only_you_and_gms_can_see_or" xml:space="preserve">
+    <value>Verborgen: Nur du und GMs können es sehen und spielen.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_description" xml:space="preserve">
+    <value>(keine Beschreibung)</value>
+  </data>
+  <data name="$s_ms2godot_say_version_n0_n1_cubes_script_n2_b" xml:space="preserve">
+    <value>Version {0}, {1} Würfel, Skript {2} B</value>
+  </data>
+  <data name="$s_ms2godot_say_not_rated_yet" xml:space="preserve">
+    <value>Noch nicht bewertet</value>
+  </data>
+  <data name="$s_ms2godot_say_rating_n0" xml:space="preserve">
+    <value>Bewertung {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_cleared_once" xml:space="preserve">
+    <value>1-mal geschafft</value>
+  </data>
+  <data name="$s_ms2godot_say_cleared_n0_times" xml:space="preserve">
+    <value>{0}-mal geschafft</value>
+  </data>
+  <data name="$s_ms2godot_say_you_cleared_this_version_and_rated_it" xml:space="preserve">
+    <value>Du hast diese Version geschafft und mit {0} bewertet.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_cleared_this_version_you_can_rate" xml:space="preserve">
+    <value>Du hast diese Version geschafft und kannst sie bewerten.</value>
+  </data>
+  <data name="$s_ms2godot_say_clear_this_version_to_rate_it" xml:space="preserve">
+    <value>Schaffe diese Version, um sie zu bewerten.</value>
+  </data>
+  <data name="$s_ms2godot_say_script_n0" xml:space="preserve">
+    <value>Skript: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_is_over_n0_bytes_shorten" xml:space="preserve">
+    <value>Das Skript hat mehr als {0} Bytes. Kürze es vor dem Speichern.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_script_errors" xml:space="preserve">
+    <value>Keine Skriptfehler.</value>
+  </data>
+  <data name="$s_ms2godot_say_script_errors" xml:space="preserve">
+    <value>Skriptfehler:</value>
+  </data>
+  <data name="$s_ms2godot_say_save_or_load_a_project_in_the_console" xml:space="preserve">
+    <value>Speichere oder lade zuerst ein Projekt in der Konsole und öffne dann das Skript.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_console_is_closed_so_nothing_was" xml:space="preserve">
+    <value>Die Konsole ist geschlossen, deshalb wurde nichts gesendet. Betritt dein Designlabor erneut, um sie zu öffnen.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_has_no_changes_to_save" xml:space="preserve">
+    <value>Das Skript hat keine Änderungen zum Speichern.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_saved_script_of_this_project_is" xml:space="preserve">
+    <value>Das gespeicherte Skript dieses Projekts ist hier nicht geladen, deshalb ist das Feld leer.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_saved_script_of_this_project_n0" xml:space="preserve">
+    <value>Das gespeicherte Skript dieses Projekts ({0} Bytes) ist hier nicht geladen, deshalb ist das Feld leer.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_projects_saved_script_is_not_the" xml:space="preserve">
+    <value>Das gespeicherte Skript des Projekts ist nicht der Text im Feld.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_project_already_has_a_saved" xml:space="preserve">
+    <value>Dieses Projekt hat schon ein gespeichertes Skript, das hier nicht zu sehen ist. Durch den Text im Feld ersetzen?</value>
+  </data>
+  <data name="$s_ms2godot_say_this_project_already_has_a_saved_2" xml:space="preserve">
+    <value>Dieses Projekt hat schon ein gespeichertes Skript ({0} Bytes), das hier nicht zu sehen ist. Durch den Text im Feld ersetzen?</value>
+  </data>
+  <data name="$s_ms2godot_say_the_projects_saved_script_changed" xml:space="preserve">
+    <value>Das gespeicherte Skript hat sich geändert, während du geschrieben hast. Durch den Text im Feld ersetzen?</value>
+  </data>
+  <data name="$s_ms2godot_say_the_new_script_is_empty_remove_the" xml:space="preserve">
+    <value>Das neue Skript ist leer. Das gespeicherte Skript des Projekts entfernen?</value>
+  </data>
+  <data name="$s_ms2godot_say_open_file" xml:space="preserve">
+    <value>Datei öffnen</value>
+  </data>
+  <data name="$s_ms2godot_say_run" xml:space="preserve">
+    <value>Starten</value>
+  </data>
+  <data name="$s_ms2godot_say_prev" xml:space="preserve">
+    <value>Zurück</value>
+  </data>
+  <data name="$s_ms2godot_say_next" xml:space="preserve">
+    <value>Weiter</value>
+  </data>
+  <data name="$s_ms2godot_say_page_n0_of_n1" xml:space="preserve">
+    <value>Seite {0} von {1}</value>
+  </data>
+  <data name="$s_ms2godot_say_the_design_lab_answered_with_an" xml:space="preserve">
+    <value>Das Designlabor hat ein unbekanntes Ergebnis gemeldet ({0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_the_design_lab_sent_an_answer_this" xml:space="preserve">
+    <value>Das Designlabor hat eine Antwort geschickt, die dieser Client nicht lesen kann.</value>
+  </data>
+  <data name="$s_ms2godot_say_script_started" xml:space="preserve">
+    <value>Skript gestartet.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_n1_b" xml:space="preserve">
+    <value>({0} Würfel, {1} B)</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_is_longer_than_65535_bytes" xml:space="preserve">
+    <value>Das Skript ist länger als 65535 Bytes und wurde nicht gesendet.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_file_could_not_be_read" xml:space="preserve">
+    <value>Die Skriptdatei konnte nicht gelesen werden.</value>
+  </data>
+  <data name="$s_ms2godot_say_controls" xml:space="preserve">
+    <value>Steuerung</value>
+  </data>
+  <data name="$s_ms2godot_say_text_size" xml:space="preserve">
+    <value>Textgröße</value>
+  </data>
+  <data name="$s_ms2godot_say_quick_setup_everything_here_can_be" xml:space="preserve">
+    <value>Schnelleinrichtung. Alles hier lässt sich später in den Optionen ändern. Links und rechts wechseln die Auswahl.</value>
+  </data>
+  <data name="$s_ms2godot_say_skip" xml:space="preserve">
+    <value>Überspringen</value>
+  </data>
+  <data name="$s_ms2godot_say_back" xml:space="preserve">
+    <value>Zurück</value>
+  </data>
+  <data name="$s_ms2godot_say_done" xml:space="preserve">
+    <value>Fertig</value>
+  </data>
+  <data name="$s_ms2godot_say_screen_mode" xml:space="preserve">
+    <value>Bildschirmmodus</value>
+  </data>
+  <data name="$s_ms2godot_say_resolution" xml:space="preserve">
+    <value>Auflösung</value>
+  </data>
+  <data name="$s_ms2godot_say_a_larger_ui_scale_helps_on_1440p_and" xml:space="preserve">
+    <value>Eine größere Oberfläche hilft auf Bildschirmen mit 1440p und 4K.</value>
+  </data>
+  <data name="$s_ms2godot_say_play_with" xml:space="preserve">
+    <value>Spielen mit</value>
+  </data>
+  <data name="$s_ms2godot_say_button_prompts" xml:space="preserve">
+    <value>Tastensymbole</value>
+  </data>
+  <data name="$s_ms2godot_say_steam_deck_found_the_pad_and_its" xml:space="preserve">
+    <value>Steam Deck erkannt: Gamepad und Tastensymbole sind ausgewählt.</value>
+  </data>
+  <data name="$s_ms2godot_say_key_and_pad_bindings_are_in_the" xml:space="preserve">
+    <value>Die Belegung von Tasten und Gamepad findest du in den Optionen bei der Steuerung.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_quick_brown_fox_jumps_over_the" xml:space="preserve">
+    <value>Franz jagt im komplett verwahrlosten Taxi quer durch Bayern.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_display_mode_cannot_be_used_here" xml:space="preserve">
+    <value>Dieser Anzeigemodus kann hier nicht benutzt werden.</value>
+  </data>
+  <data name="$s_ms2godot_say_keep_this_display_it_goes_back_in_n0" xml:space="preserve">
+    <value>Diese Anzeige behalten? In {0} s wird sie zurückgesetzt.</value>
+  </data>
+  <data name="$s_ms2godot_say_window" xml:space="preserve">
+    <value>Fenstermodus</value>
+  </data>
+  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
+    <value>Vollbild-Fenstermodus</value>
+  </data>
+  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
+    <value>Vollbildmodus</value>
+  </data>
+  <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
+    <value>Tastatur und Maus</value>
+  </data>
+  <data name="$s_ms2godot_say_game_pad" xml:space="preserve">
+    <value>Gamepad</value>
+  </data>
+  <data name="$s_ms2godot_say_export_settings_2" xml:space="preserve">
+    <value>Einstellungen exportieren</value>
+  </data>
+  <data name="$s_ms2godot_say_import_settings_2" xml:space="preserve">
+    <value>Einstellungen importieren</value>
+  </data>
+  <data name="$s_ms2godot_say_includes_keybinds_keyboard_and_pad_ui" xml:space="preserve">
+    <value>Enthält Tastenbelegung (Tastatur und Gamepad), Fenster und Chatregister, GameOption.xml und settings.cfg.</value>
+  </data>
+  <data name="$s_ms2godot_say_restores_settings_keybinds_and_per" xml:space="preserve">
+    <value>Stellt Einstellungen, Tastenbelegung und Fensteranordnung je Figur wieder her. Vorher werden deine jetzigen Einstellungen gesichert.</value>
+  </data>
+  <data name="$s_ms2godot_say_format" xml:space="preserve">
+    <value>Format:</value>
+  </data>
+  <data name="$s_ms2godot_say_single_zip_archive_recommended" xml:space="preserve">
+    <value>Eine .zip-Datei (empfohlen)</value>
+  </data>
+  <data name="$s_ms2godot_say_folder" xml:space="preserve">
+    <value>Ordner</value>
+  </data>
+  <data name="$s_ms2godot_say_character_files" xml:space="preserve">
+    <value>Figur:</value>
+  </data>
+  <data name="$s_ms2godot_say_restore_character_to" xml:space="preserve">
+    <value>Übertragen auf Figur:</value>
+  </data>
+  <data name="$s_ms2godot_say_target_accountid_characterid_e_g_1001" xml:space="preserve">
+    <value>Ziel als Konto-ID/Figur-ID (z. B. 1001/2002)</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_destination" xml:space="preserve">
+    <value>Ziel wählen...</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_archive" xml:space="preserve">
+    <value>Datei wählen...</value>
+  </data>
+  <data name="$s_ms2godot_say_close" xml:space="preserve">
+    <value>Schließen</value>
+  </data>
+  <data name="$s_ms2godot_say_confirm_settings_import" xml:space="preserve">
+    <value>Import bestätigen</value>
+  </data>
+  <data name="$s_ms2godot_say_backup_import" xml:space="preserve">
+    <value>Sichern und importieren</value>
+  </data>
+  <data name="$s_ms2godot_say_current_character_n0" xml:space="preserve">
+    <value>Jetzige Figur ({0})</value>
+  </data>
+  <data name="$s_ms2godot_say_character_n0_n1_files" xml:space="preserve">
+    <value>Figur {0} ({1} Dateien)</value>
+  </data>
+  <data name="$s_ms2godot_say_keep_archives_original_character" xml:space="preserve">
+    <value>Figur aus der Datei beibehalten</value>
+  </data>
+  <data name="$s_ms2godot_say_other_character_enter_accountid" xml:space="preserve">
+    <value>Andere Figur (IDs eingeben)...</value>
+  </data>
+  <data name="$s_ms2godot_say_none_global_settings_and_keybinds" xml:space="preserve">
+    <value>Keine (nur allgemeine Einstellungen und Tasten)</value>
+  </data>
+  <data name="$s_ms2godot_say_enter_target_character_as_accountid" xml:space="preserve">
+    <value>Gib die Figur als Konto-ID/Figur-ID ein (nur Zahlen).</value>
+  </data>
+  <data name="$s_ms2godot_say_export_settings_archive" xml:space="preserve">
+    <value>Einstellungen als Datei exportieren</value>
+  </data>
+  <data name="$s_ms2godot_say_export_settings_to_folder" xml:space="preserve">
+    <value>Einstellungen in Ordner exportieren</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_settings_archive_zip" xml:space="preserve">
+    <value>Einstellungsdatei wählen (.zip)</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_settings_backup_folder" xml:space="preserve">
+    <value>Ordner mit der Sicherung wählen</value>
+  </data>
+  <data name="$s_ms2godot_say_exported_n0_items_n1_keybinds_n2" xml:space="preserve">
+    <value>{0} Einträge exportiert ({1} Tastenbelegungen, {2} Dateien von Figuren) nach:</value>
+  </data>
+  <data name="$s_ms2godot_say_left_out_damaged_n0" xml:space="preserve">
+    <value>Ausgelassen, beschädigt: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_export_failed_n0" xml:space="preserve">
+    <value>Export fehlgeschlagen: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_cannot_import_n0" xml:space="preserve">
+    <value>Import nicht möglich: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_none_global_only" xml:space="preserve">
+    <value>keine (nur allgemein)</value>
+  </data>
+  <data name="$s_ms2godot_say_global_only" xml:space="preserve">
+    <value>nur allgemein</value>
+  </data>
+  <data name="$s_ms2godot_say_import_settings_from" xml:space="preserve">
+    <value>Einstellungen importieren aus:</value>
+  </data>
+  <data name="$s_ms2godot_say_yes" xml:space="preserve">
+    <value>ja</value>
+  </data>
+  <data name="$s_ms2godot_say_no" xml:space="preserve">
+    <value>nein</value>
+  </data>
+  <data name="$s_ms2godot_say_keybinds_keyboard_pad_n0" xml:space="preserve">
+    <value>Tastenbelegungen (Tastatur + Gamepad): {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_character_ui_chat_files_n0_source_n1" xml:space="preserve">
+    <value>Fenster- und Chatdateien: {0} (von: {1} -&gt; nach: {2})</value>
+  </data>
+  <data name="$s_ms2godot_say_your_current_settings_will_be_backed" xml:space="preserve">
+    <value>Deine jetzigen Einstellungen werden vorher in user://backups/ gesichert.</value>
+  </data>
+  <data name="$s_ms2godot_say_imported_settings_n0_keybinds_n1" xml:space="preserve">
+    <value>Einstellungen importiert ({0} Tastenbelegungen, {1} Dateien von Figuren).</value>
+  </data>
+  <data name="$s_ms2godot_say_backup_saved_to" xml:space="preserve">
+    <value>Sicherung gespeichert in:</value>
+  </data>
+  <data name="$s_ms2godot_say_import_failed_n0" xml:space="preserve">
+    <value>Import fehlgeschlagen: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_settings_imported_the_display_was_put" xml:space="preserve">
+    <value>Einstellungen importiert. Die Anzeige wurde zurückgesetzt.</value>
+  </data>
+  <data name="$s_ms2godot_say_quick_slots" xml:space="preserve">
+    <value>Fixplätze</value>
+  </data>
+  <data name="$s_ms2godot_say_emotes" xml:space="preserve">
+    <value>Emotes</value>
+  </data>
+  <data name="$s_ms2godot_say_mount_and_pet_calls" xml:space="preserve">
+    <value>Reittier und Begleiter rufen</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_page_n1_of_n2" xml:space="preserve">
+    <value>{0}, Seite {1} von {2}</value>
+  </data>
+  <data name="$s_ms2godot_say_could_not_create_the_character_error" xml:space="preserve">
+    <value>Die Figur konnte nicht erstellt werden (Fehler {0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_cannot_enter_dungeon_error_n0" xml:space="preserve">
+    <value>Der Dungeon kann nicht betreten werden (Fehler {0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_changing_the_channel" xml:space="preserve">
+    <value>Kanal wird gewechselt...</value>
+  </data>
+  <data name="$s_ms2godot_say_update_available_n0" xml:space="preserve">
+    <value>Neue Version: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_open_release" xml:space="preserve">
+    <value>Seite öffnen</value>
+  </data>
+  <data name="$s_ms2godot_say_dismiss" xml:space="preserve">
+    <value>Ausblenden</value>
+  </data>
+  <data name="$s_ms2godot_say_music_scores_cannot_be_purchased_with" xml:space="preserve">
+    <value>Notenblätter können nicht mit Event-Pilzmark gekauft werden.</value>
+  </data>
+  <data name="$s_ms2godot_say_ctrl_wheel_up" xml:space="preserve">
+    <value>Strg+Mausrad hoch</value>
+  </data>
+  <data name="$s_ms2godot_say_ctrl_wheel_down" xml:space="preserve">
+    <value>Strg+Mausrad runter</value>
+  </data>
+  <data name="$s_ms2godot_say_shift_wheel_up" xml:space="preserve">
+    <value>Shift+Mausrad hoch</value>
+  </data>
+  <data name="$s_ms2godot_say_shift_wheel_down" xml:space="preserve">
+    <value>Shift+Mausrad runter</value>
+  </data>
+  <data name="$s_ms2godot_say_alt_wheel_up" xml:space="preserve">
+    <value>Alt+Mausrad hoch</value>
+  </data>
+  <data name="$s_ms2godot_say_alt_wheel_down" xml:space="preserve">
+    <value>Alt+Mausrad runter</value>
+  </data>
+  <data name="$s_ms2godot_say_hidden_n0" xml:space="preserve">
+    <value>[Verborgen] {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_back_in_n0_s" xml:space="preserve">
+    <value>Zurück in {0} s.</value>
+  </data>
+  <data name="$s_ms2godot_say_party" xml:space="preserve">
+    <value>Gruppe</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_default" xml:space="preserve">
+    <value>{0} (Standard)</value>
+  </data>
+  <data name="$s_ms2godot_say_where_and_how_the_games_sound_plays" xml:space="preserve">
+    <value>Wo und wie der Ton des Spiels abgespielt wird.</value>
+  </data>
+  <data name="$s_ms2godot_say_to_login" xml:space="preserve">
+    <value>Zum Login</value>
+  </data>
+  <data name="$s_ms2godot_say_exit_game" xml:space="preserve">
+    <value>Spiel beenden</value>
+  </data>
+  <data name="$s_ms2godot_say_instruments" xml:space="preserve">
+    <value>Instrumente</value>
+  </data>
+  <data name="$s_ms2godot_say_music_scores" xml:space="preserve">
+    <value>Notenblätter</value>
+  </data>
+  <data name="$s_ms2godot_say_copy" xml:space="preserve">
+    <value>Kopieren</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode" xml:space="preserve">
+    <value>Fotomodus</value>
+  </data>
+  <data name="$s_ms2godot_say_quiet" xml:space="preserve">
+    <value>Leer</value>
+  </data>
+  <data name="$s_ms2godot_say_normal" xml:space="preserve">
+    <value>Normal</value>
+  </data>
+  <data name="$s_ms2godot_say_busy" xml:space="preserve">
+    <value>Voll</value>
+  </data>
+  <data name="$s_ms2godot_say_revives_n0_n1" xml:space="preserve">
+    <value>Wiederbelebungen {0}/{1}</value>
+  </data>
+  <data name="$s_ms2godot_say_cannot_connect_error_n0" xml:space="preserve">
+    <value>Keine Verbindung möglich (Fehler {0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_export_house_layout_2" xml:space="preserve">
+    <value>Hausplan exportieren</value>
+  </data>
+  <data name="$s_ms2godot_say_import_house_layout_2" xml:space="preserve">
+    <value>Hausplan importieren</value>
+  </data>
+  <data name="$s_ms2godot_say_debug_info_copied_to_the_clipboard" xml:space="preserve">
+    <value>Debug-Infos kopiert. Füge sie in den Fehlerbericht ein.</value>
+  </data>
+  <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
+    <value>Debug-Infos konnten nicht gesammelt werden</value>
+  </data>
+  <data name="$s_ms2godot_say_open_this_address_in_your_web_browser" xml:space="preserve">
+    <value>Diese Adresse im Browser öffnen?</value>
+  </data>
+  <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
+    <value>Website: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
+    <value>Hausplan</value>
+  </data>
+  <data name="$s_ms2godot_say_ms2godot_settings_archive" xml:space="preserve">
+    <value>MS2Godot-Einstellungsdatei</value>
+  </data>
+  <data name="$s_ms2godot_say_foraging_boost" xml:space="preserve">
+    <value>Sammel-Bonus</value>
+  </data>
+  <data name="$s_ms2godot_say_mining_boost" xml:space="preserve">
+    <value>Bergbau-Bonus</value>
+  </data>
+  <data name="$s_ms2godot_say_ranching_boost" xml:space="preserve">
+    <value>Viehhaltungs-Bonus</value>
+  </data>
+  <data name="$s_ms2godot_say_farming_boost" xml:space="preserve">
+    <value>Pflanzenbau-Bonus</value>
+  </data>
+  <data name="$s_ms2godot_say_there_is_no_item_for_a_n0_in" xml:space="preserve">
+    <value>In deinem Inventar ist kein Gegenstand für: {0}.</value>
+  </data>
+  <data name="$s_ms2godot_say_use_n0_now" xml:space="preserve">
+    <value>{0} jetzt benutzen?</value>
+  </data>
+  <data name="$s_ms2godot_say_1_item" xml:space="preserve">
+    <value>1 Gegenstand</value>
+  </data>
+  <data name="$s_ms2godot_say_default" xml:space="preserve">
+    <value>Standard</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_n1" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_deg" xml:space="preserve">
+    <value>{0}°</value>
+  </data>
+  <data name="$s_ms2godot_say_system_default" xml:space="preserve">
+    <value>Systemstandard</value>
+  </data>
+  <data name="$s_ms2godot_say_1_0x_normal" xml:space="preserve">
+    <value>1.0x (Normal)</value>
+  </data>
+  <data name="$s_ms2godot_say_custom_n0" xml:space="preserve">
+    <value>Eigener Wert ({0}%)</value>
+  </data>
+  <data name="$s_ms2godot_say_balanced" xml:space="preserve">
+    <value>Ausgewogen</value>
+  </data>
+  <data name="$s_ms2godot_say_ultra_performance" xml:space="preserve">
+    <value>Höchste Leistung</value>
+  </data>
+  <data name="$s_ms2godot_say_select_server" xml:space="preserve">
+    <value>Server auswählen</value>
+  </data>
+  <data name="$s_ms2godot_say_options" xml:space="preserve">
+    <value>Optionen</value>
+  </data>
+  <data name="$s_ms2godot_say_quit" xml:space="preserve">
+    <value>Beenden</value>
+  </data>
+  <data name="$s_ms2godot_say_edit" xml:space="preserve">
+    <value>Bearbeiten</value>
+  </data>
+  <data name="$s_ms2godot_say_refresh" xml:space="preserve">
+    <value>Aktualisieren</value>
+  </data>
+  <data name="$s_ms2godot_say_ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="$s_ms2godot_say_yes_2" xml:space="preserve">
+    <value>Ja</value>
+  </data>
+  <data name="$s_ms2godot_say_no_2" xml:space="preserve">
+    <value>Nein</value>
+  </data>
+  <data name="s_word_item_unlimited_enchant" xml:space="preserve">
+    <value>*{0} {1}</value>
+  </data>
+  <data name="s_unlimited_enchant_fee" xml:space="preserve">
+    <value>Kosten {0}&lt;Img Src='export_common_icon_meso' vspace='-4'&gt;&lt;/Img&gt;</value>
+  </data>
+  <data name="s_unlimited_enchant_err_invalid_item" xml:space="preserve">
+    <value>Dieser Gegenstand kann sein Limit nicht überschreiten.</value>
+  </data>
+  <data name="s_unlimited_enchant_err_lack_ingredient" xml:space="preserve">
+    <value>Du hast nicht genug Materialien.</value>
+  </data>
+  <data name="s_unlimited_enchant_err_lack_meso" xml:space="preserve">
+    <value>Dir fehlen Taler.</value>
+  </data>
+  <data name="s_unlimited_enchant_err_max_unlimited_grade" xml:space="preserve">
+    <value>Dieser Gegenstand hat die höchste Stufe schon erreicht.</value>
+  </data>
+  <data name="s_unlimited_enchant_err_system" xml:space="preserve">
+    <value>Systemfehler {0}</value>
+  </data>
+</root>

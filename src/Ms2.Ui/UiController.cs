@@ -159,14 +159,15 @@ public abstract class UiController
         if (nx != x || ny != y) SetPosition(nx, ny);
     }
 
-    /// <summary>Moves a window that fits the stage wholly onto it.</summary>
-    protected void KeepWholeOnStage(double stageW, double stageH)
+    /// <summary>Moves a window that fits the stage wholly onto it; with <paramref name="highToTop"/> one that is higher than the stage
+    /// goes to its top.</summary>
+    protected void KeepWholeOnStage(double stageW, double stageH, bool highToTop = false)
     {
         if (Host?.Entity == null || !HasDragBar || Opening) return;
         var (x, y) = Position();
         var (ox, oy) = WindowDragOrigin();
         float w = WindowClampWidth(), h = WindowClampHeight();
-        float nx = w <= stageW ? Math.Clamp(x + ox, 0, (float)stageW - w) - ox : x, ny = h <= stageH ? Math.Clamp(y + oy, 0, (float)stageH - h) - oy : y;
+        float nx = w <= stageW ? Math.Clamp(x + ox, 0, (float)stageW - w) - ox : x, ny = h <= stageH ? Math.Clamp(y + oy, 0, (float)stageH - h) - oy : highToTop ? -oy : y;
         if (nx == x && ny == y) return;
         SetPosition(nx, ny);
         if (hasOpenPos) openPos = (nx, ny);

@@ -30,7 +30,7 @@ namespace Ms2Godot;
 /// A marked mesh's glow twin (<see cref="Glow"/>, linked from the mesh by <see cref="LinkGlow"/>) fades with it: the glow
 /// pass reads the same NiMaterialProperty (MS2GlowMaterial::GeneratePixelShadeTree, ms2glowmaterial.cpp:30-108) and the glow
 /// swap keeps the NiAlphaProperty whose blending SetNodeAlpha turned on, so while the factor is below 1 the twin draws a
-/// blended copy of its glow material (ModelBuilder.GlowFadeForm of the shader it draws when the fade starts: a baked body's
+/// blended copy of its glow material (ModelBuilder.GlowFadeForm of the shader it draws when the fade starts: a posed body's
 /// and a KF texture transform's forms are kept) with the factor as its node_alpha. The twin is the mesh's draw in the glow
 /// pass, so it is set when its mesh is (a hidden mesh's twin is skipped with it). A writer of the twin's material outside the
 /// fade goes through <see cref="GlowBase"/>, <see cref="SetGlowBase"/> and <see cref="GlowParam"/>.
@@ -70,7 +70,7 @@ public static class NodeFade
     static readonly StringName Fading = "node_fade_on";
 
     /// <summary>A fade is on <paramref name="mi"/> (its instance form or its blended override): a body moving between the
-    /// skeleton and the baked route takes it off first and puts it on again after (RemoteBakes).</summary>
+    /// skeleton and the posed route takes it off first and puts it on again after (RemotePoses).</summary>
     public static bool Active(MeshInstance3D mi) => mi.HasMeta(Fading) || mi.HasMeta(Override) || mi.HasMeta(CastTaken)
         || mi.HasMeta(GlowCopy) || TwinOf(mi) is { } t && t.HasMeta(GlowCopy);
 
@@ -146,7 +146,7 @@ public static class NodeFade
         mi.HasMeta(Override) ? mi.GetSurfaceOverrideMaterial(surface) ?? mi.Mesh?.SurfaceGetMaterial(surface) : mi.GetActiveMaterial(surface);
 
     /// <summary>The material the fade's blended copy of an opaque mesh is made from: what the surface drew before the fade,
-    /// its override when that draws with a character shader (a dye's copy, a makeup or UGC decal, a face frame, a baked
+    /// its override when that draws with a character shader (a dye's copy, a makeup or UGC decal, a face frame, a posed
     /// body's own reference), else <paramref name="own"/>. SetNodeAlpha only scales the material alpha: the client keeps
     /// the textures, the dye colours and the decal maps of every material it fades.</summary>
     static ShaderMaterial Source(MeshInstance3D mi, ShaderMaterial own) =>
@@ -325,7 +325,7 @@ public static class NodeFade
     /// fade form of that material's shader, each value sets that copy's node_alpha (as its mesh's), the restore puts its
     /// material back (unless something else replaced the copy meanwhile). A twin no fade copy was made for is left as it is
     /// by the restore (no node_alpha set); one that had a copy gets node_alpha 1, which its own material reads when it is in
-    /// an instance form (a baked body's BAKED_SKIN copy is one).</summary>
+    /// an instance form (a posed body's BAKED_SKIN copy is one).</summary>
     static void ApplyGlow(MeshInstance3D g, float alpha, bool restore)
     {
         if (restore)
@@ -349,7 +349,7 @@ public static class NodeFade
     }
 
     /// <summary>The fade's blended copy of a glow twin's material <paramref name="own"/>: ModelBuilder.GlowFadeForm of its
-    /// shader, so a baked body's BAKED_SKIN and a KF texture transform's SEQ_UV stay on; null for no glow shader.</summary>
+    /// shader, so a posed body's BAKED_SKIN and a KF texture transform's SEQ_UV stay on; null for no glow shader.</summary>
     static ShaderMaterial FadeCopy(MeshInstance3D g, ShaderMaterial own)
     {
         if (own == null || ModelBuilder.GlowFadeForm(own.Shader, g.HasMeta(Glow) && g.GetMeta(Glow).AsBool()) is not { } form) return null;

@@ -1169,8 +1169,6 @@ public partial class InteractDrawsCheck : Node
         var bakedShader = ModelBuilder.BakedForm(charBaseMat.Shader);
         var bakedMat = new ShaderMaterial { Shader = bakedShader };
         bakedMat.SetShaderParameter(ShaderParam.BakeTex, dummyTex);
-        bakedMat.SetShaderParameter(ShaderParam.BakeLo, new Vector4(-10f, -10f, -10f, 0f));
-        bakedMat.SetShaderParameter(ShaderParam.BakeSpan, new Vector4(20f, 20f, 20f, 1f));
         bakedMat.SetShaderParameter(ShaderParam.BakeWidth, 64);
         bakedMat.SetShaderParameter(ShaderParam.BakeBlockRows, 16);
 
@@ -1226,7 +1224,7 @@ public partial class InteractDrawsCheck : Node
         var bakedAabb = new Aabb(new Vector3(-5f, -2f, -3f), new Vector3(10f, 12f, 8f));
         var bakedMi = new MeshInstance3D { Name = "BakedSkinMesh", Mesh = bakedBox, CustomAabb = bakedAabb };
         root.AddChild(bakedMi);
-        var bakedPlayer = new BakedPlayer(null, new[] { bakedMi.GetInstance() });
+        var bakedPlayer = new BakedPlayer(new[] { bakedMi.GetInstance() });
         BakedPlayer.Owners.AddOrUpdate(bakedMi, bakedPlayer);
 
         var cubeParent = new Node3D { Name = "OutlineMaskCubeParent" };

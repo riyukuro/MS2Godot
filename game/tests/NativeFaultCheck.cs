@@ -14,7 +14,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// The engine's own readers and poses where something is missing or wrong (res://tests/native_fault_check.tscn): keyframe files with
 /// values out of any range, a model file whose texture coordinates are fewer than its vertices, a body whose model has no clip it
-/// can play (with a display only: a headless run draws no frame), and models nobody holds any more while no frame is drawn (a run
+/// can play, places in the pose texture (<see cref="Places"/>) (with a display only: a headless run draws no frame), and models nobody holds any more while no frame is drawn (a run
 /// without a display, on Linux only: it reads the process' memory). Exit code 0 when all hold.
 /// </summary>
 public partial class NativeFaultCheck : Node
@@ -46,11 +46,47 @@ public partial class NativeFaultCheck : Node
             .Where(s => packs.Exists(Archive, s.Entry)).Select(s => (s.Id, s.Name, Raw: packs.Read(Archive, s.Entry))).ToList();
 
         Keys(mb, Data(), kfm.Root, kfs[0]);
+        Places(Data(), kfm.Root);
         // most models have one stream for all of a vertex; the first npcs with one for the texture coordinates alone
         if (!packs.List(Archive).Where(e => e.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).Take(400).Any(e => ShortUv(mb, packs.Read(Archive, e))))
             fails.Add("no mesh with a stream of its own for its texture coordinates");
         if (DisplayServer.GetName() == "headless") Freed(Data(), kfm.Root, kfs);
         else await NoClip(mb, Data(), kfm);
+    }
+
+    /// <summary>Places for bodies with tables of their own: what no body can have is refused, the texture starts with room for other
+    /// tables beside it, and a body that leaves gives its place back though nothing is collected.</summary>
+    void Places(ModelData md, string root)
+    {
+        if (!NativePoses.Bodies) { fails.Add("this engine has no poses for bodies with worn parts"); return; }
+        var b = AnimBake.MakeLive(md, root, meshes: false);
+        int bones = md.Bones.Count, most = NativePoses.RowsABlock / 2;
+        NativePoses.EntryDesc[] Table(int n, int bone)
+        {
+            var t = new NativePoses.EntryDesc[n];
+            for (int i = 0; i < n; i++) AnimBake.EntryOf(i == n - 1 ? bone : 0, Transform3D.Identity, out t[i]);
+            return t;
+        }
+        foreach (var (table, what) in new[] { (Table(4, bones), "a bone past the model's last"), (Table(4, int.MaxValue), "a bone past every number"), (Table(4, -2), "a bone below none"),
+                     (Array.Empty<NativePoses.EntryDesc>(), "no entry"), (Table(most + 1, 0), "more entries than a row has") })
+            Expect(NativePoses.Slot.Of(b.Live, table) == null, $"a body with {what} gets no place");
+        BakedPlayer Body() => new(b, Array.Empty<Rid>(), NativePoses.Slot.Of(b.Live, Table(4, bones - 1)), Array.Empty<BakedPlayer.Part>());
+        var held = new List<BakedPlayer> { Body() };
+        var first = NativePoses.Stats();
+        Expect(first[5] >= 32, $"the pose texture starts {first[5]} rows high");
+        for (int k = 0; k < 400; k++)
+        {
+            held[^1].Leave();
+            NativePoses.Clock(AnimClock.Now);
+            held.Add(Body());   // the ones that left stay referenced: only what they gave back can be free
+        }
+        var last = NativePoses.Stats();
+        Expect(last[1] == first[1] && last[5] == first[5], $"400 changes of one body's route: {last[1]} places taken, the texture {last[5]} rows high (before {first[1]}, {first[5]})");
+        Expect(!held[0].Live && !held[0].CanPoseBone(0) && held[0].BoneGlobal(0, 0) == Transform3D.Identity, "a body that left reads no bone");
+        held[^1].Leave();
+        NativePoses.Clock(AnimClock.Now);
+        GC.KeepAlive(held);
+        GC.KeepAlive(b);
     }
 
     static void Put(byte[] b, int at, float v) => BinaryPrimitives.WriteSingleLittleEndian(b.AsSpan(at), v);
@@ -67,7 +103,7 @@ public partial class NativeFaultCheck : Node
         bool Finite(byte[] raw, string what)
         {
             var b = AnimBake.MakeLive(md, root);
-            b.AddClip(kf.Id, raw, kf.Name, true);
+            b.AddClip(kf.Id, raw, kf.Name);
             if (!b.TryClip(kf.Id, out var c)) { Expect(true, what + ": refused"); return true; }
             var pal = new float[b.Entries.Count * 8];
             var s = new NativePoses.State { Model = b.Live.Own.Pointer, Active = 1 };
@@ -155,7 +191,7 @@ public partial class NativeFaultCheck : Node
         void One()
         {
             var b = AnimBake.MakeLive(md, root);
-            foreach (var (id, name, raw) in kfs) b.AddClip(id, raw, name, false);
+            foreach (var (id, name, raw) in kfs) b.AddClip(id, raw, name);
             made += b.LiveBytes;
         }
         Some(4);
@@ -171,16 +207,16 @@ public partial class NativeFaultCheck : Node
         if (!b.FinishLive(mb)) { fails.Add("no live form: " + b.Refused); return; }
         var body = mb.Build(md, "body", b.StandIns);
         AddChild(body);
-        var player = b.Apply(body, false, NativePoses.Slot.Of(b.Live));
+        var player = b.Apply(body, NativePoses.Slot.Of(b.Live));
         for (int k = 0; k < 4; k++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var stats = NativePoses.Stats();
         Expect(stats.Length > 0 && stats[0] == 1, $"a body with no clip is posed (posed {(stats.Length > 0 ? stats[0] : -1)} of {(stats.Length > 1 ? stats[1] : -1)})");
         int bone = Enumerable.Range(0, md.Bones.Count).First(x => md.Bones[x].Parent > 0 && md.Bones[x].World.S != 0 && ModelBuilder.ToGodot(md.Bones[x].World).Origin.Length() > 1f);
         var want = ModelBuilder.ToGodot(md.Bones[bone].World);
         Expect(player.CanPoseBone(bone) && player.BoneGlobal(bone, AnimClock.Now).Origin.DistanceTo(want.Origin) < 0.05f, $"its bone {md.Bones[bone].Name} is where the model has it at rest");
-        player.Rest();
+        player.Leave();
         for (int k = 0; k < 2; k++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        Expect(NativePoses.Stats()[0] == 0, "and no more once it rests");
+        Expect(NativePoses.Stats()[0] == 0, "and no more once it left");
         GC.KeepAlive(b);
     }
 }

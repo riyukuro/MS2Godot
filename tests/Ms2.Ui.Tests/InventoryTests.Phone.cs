@@ -112,6 +112,25 @@ public partial class InventoryTests
     }
 
     [Test, GameData]
+    public void TheBackKeyClosesWhatLiesOverThePhonesBagFirst()
+    {
+        Packs();
+        var p = LoadPhone();
+        p.Tap(p.W.Grid, "slot 0");
+        p.Tap(p.W.Details, "more");
+        Assert.That(p.W.Popup.Hidden, Is.False);
+        bool Closing() => p.C.IsClosed || p.C.CloseRuns;
+        Assert.That((p.C.EscapeKey(), Closing(), p.W.Popup.Hidden), Is.EqualTo((true, false, true)), "the popup only");
+        Assert.That(p.W.ChosenSlot, Is.Zero, "the item stays chosen");
+        var (x, y) = p.Middle(p.W.Grid, "slot 0");
+        p.W.MouseDown(x, y);
+        p.Now += 1; p.W.Advance(1);
+        p.W.MouseUp(x, y, false);
+        Assert.That((p.C.EscapeKey(), Closing(), p.W.IsPlacing), Is.EqualTo((true, false, false)), "the held item only");
+        Assert.That((p.C.EscapeKey(), Closing()), Is.EqualTo((true, true)), "then the bag");
+    }
+
+    [Test, GameData]
     public void AWornItemOfThePhonesBagIsChosenByATapToo()
     {
         Packs();

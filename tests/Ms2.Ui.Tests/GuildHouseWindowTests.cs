@@ -258,6 +258,8 @@ public partial class GuildHouseWindowTests
         b.Phone.Back();
         Assert.That((b.Phone.Large, closed, b.Part(b.Phone.List, "house 1") != null), Is.EqualTo((false, 0, true)));
         b.Tap(b.Phone.Detail, "wide picture");
+        Assert.That((b.C.EscapeKey(), b.Phone.Large, b.C.IsClosed), Is.EqualTo((true, false, false)), "the back key leaves it too");
+        b.Tap(b.Phone.Detail, "wide picture");
         b.Level(3);
         Assert.That(b.Phone.Large, Is.False);
         b.Phone.Back();

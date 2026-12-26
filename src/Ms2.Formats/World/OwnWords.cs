@@ -5,31 +5,28 @@ namespace Ms2.Formats.World;
 
 /// <summary>
 /// Our own texts that stand in the code in English (the option pages, notices and questions of ours), in the language of the game: each is a
-/// row of <see cref="OwnWordsText"/> with a key, and what the player reads is the row of the language's table for that key, so a
-/// translation file (ms2godot.xml) can replace it like every other text of ours.
+/// text of the English file (<see cref="OwnTexts"/>), word for word, under a key that starts with <see cref="Sentence"/> or
+/// <see cref="Option"/>. What the player reads is the row of the language's table for that key, so a translation file (ms2godot.xml) can
+/// replace it like every other text of ours.
 /// </summary>
 public static class OwnWords
 {
     /// <summary>The text of a key in the language of the game, as the host's tables have it; null: English.</summary>
     public static Func<string, string> Tables;
 
+    /// <summary>What the key of a sentence in the code starts with: one of the option pages, or any other.</summary>
+    public const string Option = "$s_ms2godot_opt_", Sentence = "$s_ms2godot_say_";
+
     static readonly Dictionary<string, string> keyOf = Keys();
 
     static Dictionary<string, string> Keys()
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (key, english) in OwnWordsText.Rows) map[english] = key;
-        foreach (var (key, english) in GameStrings.OwnFlashText) map.TryAdd(english, key); // texts that had a key before
+        // a key of the sentence's own before the same words elsewhere
+        foreach (bool own in new[] { true, false })
+            foreach (var (key, english) in OwnTexts.English)
+                if ((key.StartsWith(Option, StringComparison.Ordinal) || key.StartsWith(Sentence, StringComparison.Ordinal)) == own) map.TryAdd(english, key);
         return map;
-    }
-
-    /// <summary>One table of the parts of a large one, in their order.</summary>
-    internal static Dictionary<string, string> Joined(params Dictionary<string, string>[] parts)
-    {
-        var all = new Dictionary<string, string>(parts.Sum(p => p.Count));
-        foreach (var part in parts)
-            foreach (var (key, text) in part) all[key] = text;
-        return all;
     }
 
     /// <summary>Whether the text is one of ours with a row (for the tests).</summary>

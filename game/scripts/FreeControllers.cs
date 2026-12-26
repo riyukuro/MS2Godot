@@ -10,8 +10,8 @@ namespace Ms2Godot;
 /// <summary>
 /// A kfm model's own transform controllers beside its sequences (<see cref="KfAnimation.FreeControllers"/>): a node no sequence
 /// of the kfm moves keeps the controller its nif gives it, and that one runs whatever sequence plays. The skeleton route plays
-/// them with a second player on the same bones (<see cref="Play"/>), the baked route as a clip of the bake
-/// (<see cref="AnimBake.FreeSeq"/>).
+/// them with a second player on the same bones (<see cref="Play"/>), the posed route as a clip of the engine
+/// (<see cref="AnimBake.SetFree"/>).
 /// </summary>
 public static class FreeControllers
 {
