@@ -556,15 +556,19 @@ public sealed partial class GameTables
         r.ItemNames = new(s.Shared("itemname"));   // the shared rows, so the plural names below read them warm
         if (s.Languages.FirstOrDefault()?.ToLowerInvariant() is not ("kr" or "jp" or "cn")) r.ItemNamesPlural = s.Table("itemnameplural", "name");
         // the item option tables read the same two string tables (only looked up, as CommonTexts does)
-        r.StatValueNames = s.Table("stringstatname", "name");
-        r.SpecialValueNames = s.Table("stringspecialabilityname", "name");
+        // The two are named by the rows of the table beside them only. The global data have neither table and their client's string
+        // table list (table/string.xml) does not name the two files: a Korean copy a set still carries is read by nothing there
+        // (GMS2_64 @0x1404789b0 and @0x140470190 take the texts from the common strings), so it is not here either.
         var statTable = TablePath.Resolve(packs, "statstringtable.xml");   // GetXmlPath: the locale folder first
+        bool specialTable = packs.Exists("Xml", "table/specialabilitystringtable.xml");
+        r.StatValueNames = statTable == null ? new() : s.Table("stringstatname", "name");
+        r.SpecialValueNames = specialTable ? s.Table("stringspecialabilityname", "name") : new();
         r.StatNames = CommonTexts(packs, statTable ?? "table/statstringtable.xml", r.StatValueNames);
         r.StatOptions = Options(packs, statTable ?? "table/statstringtable.xml");
         r.SpecialNames = CommonTexts(packs, "table/specialabilitystringtable.xml", r.SpecialValueNames);
         // no special ability table (the GMS2 data has none): the names its common strings have (Gms2SpecialAbilities.LegacyNameKeys)
         // and the value texts (the _r / _v ones by the stand-in row's kind) the item option tables read under its valueStringID
-        if (!packs.Exists("Xml", "table/specialabilitystringtable.xml"))
+        if (!specialTable)
         {
             r.SpecialNames = Ms2.Ui.Skills.Gms2SpecialAbilities.LegacyNames(r.CommonStrings);
             Ms2.Ui.Skills.Gms2SpecialAbilities.LegacyValueTexts(r.CommonStrings, r.SpecialValueNames);
