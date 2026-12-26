@@ -273,7 +273,9 @@ public partial class RevivalWindowDriver : RevivalDriver
         double empty = Field<UiAssets>("assets").Str(Win.Dark ? RevivalState.DarkTitleKey : RevivalState.TitleKey).Trim().EndsWith('\u3002') ? 18 / 4.0 : 0;       // a full stop of a whole letter's width is ink in its left half only
         Same("title, middle", title.GetCenter().X + empty, RevivalWindow.Width / 2, near + 1.5);
         var text = ink("message", RevivalWindow.TextX, RevivalWindow.MessageY, 337, Win.MessageHeight, 60);
-        Same("message, middle", text.GetCenter().X, RevivalWindow.Width / 2, near + 2);
+        // a line that ends in such a stop or comma stands up to a quarter of a letter further left than its ink says
+        double shift = Win.Message.AsSpan().IndexOfAny('\u3001', '\u3002') >= 0 ? 18 * Settings.TextSize / 100.0 / 4 : 0, off = RevivalWindow.Width / 2 - text.GetCenter().X;
+        Same("message, middle", text.GetCenter().X + Math.Clamp(off, 0, shift), RevivalWindow.Width / 2, near + 2);
         Check(text.End.Y <= RevivalWindow.MessageY + Win.MessageHeight + 0.5, "the message ends over the coupon's line");
         GD.Print($"   align: {Fails - before} faults");
     }
