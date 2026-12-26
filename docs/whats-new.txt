@@ -1,7 +1,11 @@
 # What the players read in the "What's new" window after an update. The window shows the versions the player has not seen yet;
 # the options (Backup & Support) open it with all of them. How to add one: docs/client-builds.md, "The What's new window".
 #
-# Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
+# Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-26]
+en: The Esc menu is drawn by the engine: it opens faster. On phones it is a full page with big buttons, and one tap changes the channel.
+ko: Esc \uBA54\uB274\uB97C \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB824 \uB354 \uBE68\uB9AC \uC5F4\uB9BD\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD070 \uBC84\uD2BC\uC774 \uC788\uB294 \uC804\uCCB4 \uD654\uBA74\uC73C\uB85C \uB098\uC624\uACE0, \uD55C \uBC88 \uB20C\uB7EC \uCC44\uB110\uC744 \uBC14\uAFC9\uB2C8\uB2E4.
+
+[2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
 [2026-12-25.8]

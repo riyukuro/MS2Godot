@@ -226,7 +226,7 @@ public partial class PadWindowsDriver : Node
         FillBag();
         // the parts stand alone, so some of them may run beside each other
         var parts = new Func<Task>[] { async () => { await Bag(); await Shop(); }, async () => { await Character(); await Box(); await Mouse(); await Skills(); },
-            async () => { await Quests(); await Map(); await Options(); }, async () => { await Bank(); await Mail(); await Friends(); }, Trade, Market, Guild, Enchant, Party };
+            async () => { await Quests(); await Map(); await Options(); }, async () => { await Bank(); await Mail(); await Friends(); }, Trade, Market, Guild, Enchant, Party, Menu };
         int only = int.Parse(PadWindowsCheck.Arg("--part") ?? "0");
         if (only > 1)
         {

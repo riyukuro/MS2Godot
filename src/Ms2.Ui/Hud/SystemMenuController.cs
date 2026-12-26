@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Net;
 using Ms2.Net.Wire;
 using Ms2.Net.Packets;
@@ -21,6 +22,24 @@ public sealed class SystemMenuController : UiController, IMessageBoxListener, IM
     /// <summary>The ctor sets flag 1 (uisystemmenudialog.cpp:137): Esc reaches the field's toggle, never the dialog's own close.</summary>
     public override bool NotClosable => true;
     protected override string EntityMethod => "arrangeConrols";
+
+    /// <summary>The menu drawn by the engine; null when the movie shows it.</summary>
+    public ISystemMenuWindow Native { get; set; }
+    public override bool CoversStage => Native is { CoversStage: true };
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+
+    /// <summary>Esc in the menu: what is open inside it closes first. False: nothing was, the menu itself is next.</summary>
+    public bool StepBack() => !IsClosed && Native?.StepBack() == true;
+
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null) return base.AlignEntity(stageW, stageH);
+        if (CoversStage) return true;
+        var (w, h) = Native.CentredSize;
+        Host.Set(Host.Entity, "x", (stageW - w) / 2);
+        Host.Set(Host.Entity, "y", (stageH - h) / 2);
+        return true;
+    }
 
     /// <summary>The field's CFieldDataCli::m_nMapType; null when the field has no field data.</summary>
     public int? MapType;
@@ -201,27 +220,32 @@ public sealed class SystemMenuController : UiController, IMessageBoxListener, IM
         OnLoadInit();
         base.OnLoadComplete();
         open = true;
-        Host.Invoke("setTopMostEnable", true);   // FUN_141923680(1): ASWindow::SetTopMostEnable
+        if (Native == null) Host.Invoke("setTopMostEnable", true);   // FUN_141923680(1): ASWindow::SetTopMostEnable
         Notify();
     }
 
     void OnLoadInit()
     {
-        var exitRoom = Host.Child("m_exitRoom");
+        string leave = null;
         if (MapType is int t && HasLeaveEntry(t, Global) && (t == 3 || !InOwnHouse))
         {
-            if (LeaveText != null && exitRoom != null)
-            {
-                Func<object[], object> click = _ => { if (t == 3) LeaveHome?.Invoke(); else OnLeaveFieldClick(); return null; };
-                Host.Invoke(exitRoom, "addEventListener", "buttonClick", click, false, 0, false);   // ASButton::AddClickHandler
-                Host.Set(exitRoom, "label", LeaveText);                                              // FUN_1422cdfb0
-                Host.SetVisible(exitRoom, true);                                                     // vfunc_3(1)
-            }
-            else Host.RT.NoteMissing($"system menu: the leave entry's text for map type {t}");
+            leave = LeaveText;
+            if (leave == null) Host.RT.NoteMissing($"system menu: the leave entry's text for map type {t}");
+        }
+        if (Native != null) { Native.Show(leave, RedCircle); return; }
+        if (leave != null && Host.Child("m_exitRoom") is { } exitRoom)
+        {
+            Func<object[], object> click = _ => { Leave(); return null; };
+            Host.Invoke(exitRoom, "addEventListener", "buttonClick", click, false, 0, false);   // ASButton::AddClickHandler
+            Host.Set(exitRoom, "label", leave);                                                  // FUN_1422cdfb0
+            Host.SetVisible(exitRoom, true);                                                     // vfunc_3(1)
         }
         Host.Invoke("arrangeConrols");
         if (Host.Has(Host.Entity, "setSystemOptionNotifyRedCircle")) Host.Invoke("setSystemOptionNotifyRedCircle", RedCircle);
     }
+
+    /// <summary>The leave entry's click: home from a house (map type 3), out of the field otherwise.</summary>
+    public void Leave() { if (MapType == 3) LeaveHome?.Invoke(); else OnLeaveFieldClick(); }
 
     /// <summary>
     /// Notify @0x141b13640: m_180 = the current channel; the rows {id, label, labelDropdown = "{0} {1}" of s_word_ch and the
@@ -233,18 +257,22 @@ public sealed class SystemMenuController : UiController, IMessageBoxListener, IM
         if (Host?.Entity == null) return;
         int selected = 0, i = 0;
         var rows = new List<object>();
+        var native = Native == null ? null : new List<SystemMenuChannel>(Channels.Count);
         bool sm = IsStreamerMode;
         foreach (var c in Channels)
         {
             string label = Ms2.Formats.Options.StreamerMode.ChannelLabel(
                 ChannelWord + " " + c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), sm);
-            rows.Add(new Dictionary<string, object> { ["id"] = c.Id, ["label"] = label, ["labelDropdown"] = ChannelLoadLabel.Decorate(label, ChannelLoad(c.Id)) });
+            string loaded = ChannelLoadLabel.Decorate(label, ChannelLoad(c.Id));
+            if (native != null) native.Add(new(c.Id, label, loaded));
+            else rows.Add(new Dictionary<string, object> { ["id"] = c.Id, ["label"] = label, ["labelDropdown"] = loaded });
             if (c.Id == CurrentChannel) selected = i;
             i++;
         }
         string name = CountryIs2 ? "" : Ms2.Formats.Options.StreamerMode.ChannelGroup(ChannelGroupName, sm);
         string prefix = name.Length == 0 ? "" : name + " ";
-        Host.Invoke("buildChannelList", rows, selected, prefix);
+        if (Native != null) Native.SetChannels(native, selected, prefix);
+        else Host.Invoke("buildChannelList", rows, selected, prefix);
     }
 
     public override void OnStreamerModeChanged() => Notify();
@@ -252,7 +280,8 @@ public sealed class SystemMenuController : UiController, IMessageBoxListener, IM
     /// <summary>SelectCurrentChannel @0x141b14630.</summary>
     public void SelectCurrentChannel()
     {
-        if (Host?.Entity != null) Host.Invoke("setSelectedChannel", CurrentChannel);
+        if (Native != null) Native.SetChannel(CurrentChannel);
+        else if (Host?.Entity != null) Host.Invoke("setSelectedChannel", CurrentChannel);
     }
 
     /// <summary>vfunc_67 (UIDialog's close; UISystemMenuDialog's also sets m_180 = 0).</summary>
@@ -269,7 +298,7 @@ public sealed class SystemMenuController : UiController, IMessageBoxListener, IM
         if (Is(name, "OnGameExit")) { GameExit?.Invoke(); return true; }
         if (Is(name, "OnGameOption")) { OpenGameOption?.Invoke(0); return true; }
         if (Is(name, "OnGameOptionDialog")) { OpenGameOptionDialog(1); return true; }
-        if (Is(name, "OnSelectCharacter")) { SelectCharacter?.Invoke(); return true; }
+        if (Is(name, "OnSelectCharacter")) { AskCharacters(); return true; }
         if (Is(name, "onGraphic")) { OpenGameOptionDialog(6); return true; }
         if (Is(name, "OnChangeChannel"))
         {
@@ -277,6 +306,18 @@ public sealed class SystemMenuController : UiController, IMessageBoxListener, IM
             return true;
         }
         return false;
+    }
+
+    /// <summary>The way to the characters is asked for once: the second half of a double click sends nothing more.</summary>
+    public const uint CharacterGraceMs = 1000;
+    public Func<uint> Now = static () => (uint)Environment.TickCount;
+    uint? charactersAt;
+    void AskCharacters()
+    {
+        uint now = Now();
+        if (charactersAt is { } at && now - at < CharacterGraceMs) return;
+        charactersAt = now;
+        SelectCharacter?.Invoke();
     }
 
     void OpenGameOptionDialog(int page)

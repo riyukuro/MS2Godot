@@ -91,6 +91,7 @@ public partial class HudScene
         ShowMailWindows();
         ShowGuildWindow();
         ShowGuildHouseWindow();
+        ShowSystemMenuWindow();
         ShowTradeWindow();
         ShowPartySearchWindows();
         ShowWorldMap();
