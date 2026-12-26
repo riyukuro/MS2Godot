@@ -297,7 +297,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
     {
         await Frames(6);
         sent--;
-        var row = exchange.Row;
+        if (exchange?.Row is not { } row) return;              // closed before the answer
         var needs = row.Require.Count > 0 ? row.Require : [new(30000576, 3, 0), new(40100001, 200, 0)];
         exchange.OnPacket(new ItemExchangePacket(0) { ScrollUid = scroll, TargetUid = uid, Ingredients = [.. needs.Select(static i => new ExchangeIngredient(i.ItemId, i.Tag, i.Count))] });
     }
