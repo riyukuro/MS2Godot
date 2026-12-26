@@ -451,6 +451,20 @@ public class ProgressWindowTests
         Assert.That((c.Native.AnyLearned, c.Native.Cooling, r.Claims.Any), Is.EqualTo((false, true, false)), "it is done");
     }
 
+    /// <summary>More abilities learned than there are points: none are left, and a press says so.</summary>
+    [GameData]
+    [Test]
+    public void MoreAbilitiesThanPointsLeaveNone([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Ability, phone);
+        var c = (CharacterAbilityController)r.C;
+        c.Data.Apply(new CharacterAbilityMessage.Loaded([.. c.Table.Abilities.Select(a => a.Id).Skip(1)], 0, 0), _ => true);
+        c.OnLoaded();
+        Assert.That(c.Native.Points, Does.Not.Contain("42949").And.Contain("0"));
+        c.OnCallback("onAddButton", [(double)c.Table.Abilities[0].Id]);
+        Assert.That((r.Boxes.Count, r.Sent.Count), Is.EqualTo((1, 0)));
+    }
+
     /// <summary>A window that is kept and opens for a character without the abilities shows none of the last one's.</summary>
     [GameData]
     [Test]
