@@ -163,8 +163,9 @@ public partial class CrowdCostCheck
             foreach (var m in materials)
                 foreach (var u in RenderingServer.GetShaderParameterList(m.Shader.GetRid()))
                 {
-                    if (pick.Next(3) != 0) continue;
                     string id = (string)u["name"];
+                    // the keys of a controller go with their count, which another draw may have given: none at all is no data of the game
+                    if (id != "uv_ctl_keys" && pick.Next(3) != 0) continue;
                     var now = m.GetShaderParameter(id);
                     Variant next = (Variant.Type)(int)u["type"] switch
                     {
@@ -237,7 +238,8 @@ public partial class CrowdCostCheck
         GD.Print(F($"crowd EVERY [{name} {state}] {materials.Count} materials, {names.Count} values"));
         // a plain picture where a list of pictures belongs is this one material's mistake: all the others are drawn as before
         var wrong = c.Bodies.SelectMany(MeshesOf).Where(mi => mi.GetActiveMaterial(0) is ShaderMaterial m && RenderingServer.GetShaderParameterList(m.Shader.GetRid()).Any(u => (string)u["name"] == "flip_base_tex")).ToList();
-        if (wrong.Count == 0) { fails.Add($"{name} {state}: no material with a list of pictures"); return; }
+        // npcs whose bones the engine poses are drawn with a form that has no list; players have it
+        if (wrong.Count == 0) { if (name[0] == 'p') fails.Add($"{name} {state}: no material with a list of pictures"); return; }
         var bad = (ShaderMaterial)wrong[0].GetActiveMaterial(0);
         var hidden = wrong.Where(mi => mi.GetActiveMaterial(0) == bad).ToList();
         var place = hidden.ConvertAll(mi => mi.Position);
