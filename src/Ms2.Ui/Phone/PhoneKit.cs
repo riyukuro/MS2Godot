@@ -32,7 +32,7 @@ public sealed class PhoneKit
             if (s > smallest) continue;
             string one = label.Replace('\n', ' ');
             // two lines keep more of the words than one
-            return (most > 1 && Font.Cap(s) + LinePitch(s) <= height && (Halves(one, s) ?? LetterHalves(one, s)) is { } cut
+            return (most > 1 && Font.Cap(s) + LinePitch(s) <= height && (Halves(one, s) ?? LetterHalves(one, s, width)) is { } cut
                 ? new[] { Cut(cut[0], s, width), Cut(cut[1], s, width) } : new[] { Cut(one, s, width) }, s);
         }
     }
@@ -68,19 +68,21 @@ public sealed class PhoneKit
     }
 
     /// <summary>Two lines of a label without spaces, as Chinese and Japanese ones are: between two kinds of letters or behind a sign where a
-    /// break leaves both lines short enough to be as even as that allows, and never before a letter that cannot begin a line.</summary>
-    string[] LetterHalves(string label, int size)
+    /// break leaves both lines short enough to be as even as that allows, and never before a letter that cannot begin a line. A line of one
+    /// letter is only for what fits in no other way.</summary>
+    string[] LetterHalves(string label, int size, double width)
     {
         string[] best = null;
         double least = double.MaxValue;
-        for (int i = 2; i < label.Length - 1; i++)
+        for (int i = 1; i < label.Length; i++)
         {
             var (before, after) = (KindOf(label[i - 1]), KindOf(label[i]));
             if (before == 0 && after == 0 || NoStart.Contains(label[i])) continue;
             string a = label[..i], b = label[i..];
             // words of a Japanese label mostly begin with a Chinese letter or in katakana, behind another kind
             bool word = label[i - 1] == '/' || before != after && (after is 1 or 3);
-            double w = Math.Max(Width(a, size), Width(b, size)) * (word ? 1 : 1.5);
+            double w = Math.Max(Width(a, size), Width(b, size));
+            w *= (word ? 1 : 1.5) * (a.Length == 1 || b.Length == 1 ? 10 : 1) * (w > width ? 100 : 1);
             if (w < least) (least, best) = (w, new[] { a, b });
         }
         return best;

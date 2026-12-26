@@ -956,5 +956,10 @@ public class PhonePartsTests
         Assert.That(kit.Fit(Word, least, four, kit.Font.Cap(least) + 1).Lines, Has.Length.EqualTo(1), "no room for a second line");
         Assert.That(kit.Fit(Small, least, kit.Width(Small[..3], least) + 1, 200).Lines[1], Does.Not.StartWith("\u30C3"));
         Assert.That(kit.Fit(Latin, least, kit.Width(Latin[..4], least) + 1, 200).Lines, Has.Length.EqualTo(1));
+        // five Chinese letters behind three in kana: a break at the word would leave a line too long for the button
+        const string Uneven = "\u30B3\u30B3\u30B3\u5BA4\u5185\u5C5E\u6027\u8A2D";
+        double half = kit.Width(Uneven[3..7], least) + 1;
+        Assert.That(kit.Fit(Uneven, least, kit.Width(Uneven[3..], least) + 1, 200).Lines, Is.EqualTo(new[] { Uneven[..3], Uneven[3..] }), "at the word");
+        Assert.That(kit.Fit(Uneven, least, half, 200).Lines, Is.EqualTo(new[] { Uneven[..4], Uneven[4..] }), "where both lines fit");
     }
 }
