@@ -204,6 +204,17 @@ public class OwnTranslationTests
         Assert.That(map.Keys, Is.EquivalentTo(new[] { "$ok" }), "a row with no text lets the next fill's text show instead of the key");
     }
 
+    // a value the client does not have would stop it where the text is filled in
+    [Test]
+    public void ARowWithOtherValuesThanTheEnglishIsLeftOut()
+    {
+        const string Matches = "$s_ms2godot_option_matches";
+        Assert.That(GameStrings.OwnFlashText[Matches], Is.EqualTo("{0} matches"));
+        foreach (string text in new[] { "{0 Treffer", "{0} von {1} Treffern", "Treffer" })
+            Assert.That(GameStrings.OwnTranslationRows(Xml($"<key id=\"{Matches}\" value=\"{text}\"/>"), ""), Is.Empty, text);
+        Assert.That(GameStrings.OwnTranslationRows(Xml($"<key id=\"{Matches}\" value=\"Treffer: {{0}}\"/>"), ""), Has.Count.EqualTo(1));
+    }
+
     [Test]
     public void ALocaleRowIsReadOnlyForItsLocale()
     {

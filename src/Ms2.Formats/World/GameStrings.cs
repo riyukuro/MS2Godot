@@ -682,7 +682,7 @@ public sealed class GameStrings
     public static Action<string> Warning = line => Console.Error.WriteLine(line);
 
     /// <summary>The rows of one translation file (<see cref="OwnTranslation"/>): korflash.xml's reading, and a row without text
-    /// (no value, an empty one, or the key itself) left out, so the next fill's text shows instead of the key. Throws
+    /// (no value, an empty one, or the key itself), or with other values ({0}) than our English, left out, so the next fill's text shows. Throws
     /// <see cref="InvalidDataException"/> for a file over <see cref="OwnTranslationMaxBytes"/> and
     /// <see cref="System.Xml.XmlException"/> for one that is not well-formed or carries a DOCTYPE (no DTD is read, no
     /// entity resolved).</summary>
@@ -690,7 +690,7 @@ public sealed class GameStrings
     {
         if (xml.Length > OwnTranslationMaxBytes) throw new InvalidDataException($"{xml.Length} bytes, over {OwnTranslationMaxBytes}");
         var map = FlashKeys(xml, locale, "value", new(), UntrustedXml);
-        foreach (var key in map.Where(kv => string.IsNullOrEmpty(kv.Value) || kv.Value == kv.Key).Select(kv => kv.Key).ToList())
+        foreach (var key in map.Where(kv => string.IsNullOrEmpty(kv.Value) || kv.Value == kv.Key || OwnFlashText.TryGetValue(kv.Key, out string english) && !OwnTexts.AsksForTheSame(english, kv.Value)).Select(kv => kv.Key).ToList())
             map.Remove(key);
         return map;
     }
