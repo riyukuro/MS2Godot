@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using Godot;
 using Ms2Godot.Movement;
@@ -17,7 +18,7 @@ namespace Ms2Godot.Tests;
 /// start, frames per second), "speed" (units a second, rate, jump rate, air scale), "key" (from, to, x, y, jump), "end"
 /// (seconds) and "expect" (frame, x, y, z): the original's place after that frame. The original moves in the frame after the
 /// one whose keys it read, this client in the same one, so its place a frame earlier is compared; "within" (units) widens a
-/// course's tolerance. The places come from the controller library the original is linked with, driven by its state rules
+/// course's tolerance, a second number is the one at 60 frames a second. The places come from the controller library the original is linked with, driven by its state rules
 /// (StateIdle, StateWalk, StateJump, StateFall, StateLand; PCBase::vfunc_68; GameObjectController::Move) in these courses.
 /// With <see cref="States"/> (res://tests/movement_states.tscn, needs MS2_DATA and MS2_NIFXML or local.cfg) the body has its sequences
 /// and the courses are those of the other states: "ladder" (place, yaw, extrude), "cube" (a grid cell), "gliderow" and "marker"
@@ -25,8 +26,8 @@ namespace Ms2Godot.Tests;
 /// (seconds, then dash, glide, held, edge: the climb skill, or hit with its push) in a course; see MovementReferenceStates.cs. Such a course is walked at each of
 /// its "rates" (frames per second) and held to the original at 60, by the time: "expect" counts frames of 1/60 second, and the keys
 /// come that much later, so a moving block or a hit meets both bodies at the same time. "stall" (at, seconds) puts one long frame into it.
-/// Env: MS2_MOVE_COURSES (another course file), MS2_MOVE_OUT (writes one line per frame: course, frame, state, x, y, z, on the ground)
-/// and MS2_MOVE_COST=1 (time and allocations of a frame per state).
+/// Env: MS2_MOVE_COURSES (another course file), MS2_MOVE_OUT (writes one line per frame: course, frame, state, x, y, z, on the ground),
+/// MS2_MOVE_OFF (a file: each run's greatest distance) and MS2_MOVE_COST=1 (time and allocations of a frame per state).
 /// </summary>
 public partial class MovementReferenceCheck : Node3D
 {
@@ -160,6 +161,7 @@ public partial class MovementReferenceCheck : Node3D
         catch (Exception e) { fails.Add(e.ToString()); }
         SetPhysicsProcess(false);
         output?.Dispose();
+        if (offs != null) File.WriteAllLines(Env("MS2_MOVE_OFF"), offs.Select(o => FormattableString.Invariant($"{o.Key}\t{o.Value:0.###}")));
         if (cost != null)
             foreach (var (s, c) in cost)
                 GD.Print($"step cost {s}: {c.Frames} frames, {c.Ticks * 1e6 / System.Diagnostics.Stopwatch.Frequency / c.Frames:0.00} us, {(double)c.Bytes / c.Frames:0.0} bytes a frame, state changes {c.Entries} bytes");
@@ -186,8 +188,8 @@ public partial class MovementReferenceCheck : Node3D
         }
     }
 
-    /// <summary>Units a place may be off: less than a frame's walk (5.8), so a lost or an extra frame of the walk shows.</summary>
-    const float Within = 3f;
+    /// <summary>Units a place may be off: a tenth of a frame's walk (5.8), so a lost or an extra frame shows at once.</summary>
+    const float Within = 0.6f;
     int courses;
     string failed;
 
@@ -219,6 +221,12 @@ public partial class MovementReferenceCheck : Node3D
         return best;
     }
 
+    /// <summary>A fall counts whole milliseconds of the frame clock, so the clock begins with the course as the original's did. There the
+    /// body moves one frame after ours in the courses of one rate (<paramref name="ahead"/>, ms), and with ours in the states.</summary>
+    void StartClock(double ahead) => frameClock.SetValue(pc, ahead);
+
+    static readonly FieldInfo frameClock = typeof(Player).GetField("frameClock", BindingFlags.Instance | BindingFlags.NonPublic);
+
     /// <summary>Walks the course at each of its rates and keeps the ways.</summary>
     void WalkRates(string name, Vector3 start, double seconds, List<Key> keys, double[] rates, double stallAt, double stall)
     {
@@ -226,6 +234,7 @@ public partial class MovementReferenceCheck : Node3D
         foreach (double fps in rates)
         {
             Place(start);
+            StartClock(0);
             PlaceStates();
             var way = new List<(double, Vector3)> { (0, start) };
             bool stalled = stall <= 0;
@@ -276,6 +285,8 @@ public partial class MovementReferenceCheck : Node3D
     }
 
     readonly HashSet<string> failedRuns = new();
+    readonly Dictionary<string, float> offs = Env("MS2_MOVE_OFF") is { Length: > 0 } ? new() : null;
+    void Off(string run, float away) { if (offs != null) offs[run] = Math.Max(away, offs.GetValueOrDefault(run)); }
     // MS2_MOVE_COST=1: what Player.Step costs per state (a frame that changes the state counted on its own)
     readonly Dictionary<Player.MoveState, (int Frames, long Ticks, long Bytes, long Entries)> cost =
         System.Environment.GetEnvironmentVariable("MS2_MOVE_COST") == "1" ? new() : null;
@@ -287,7 +298,7 @@ public partial class MovementReferenceCheck : Node3D
         string name = "";
         var start = Vector3.Zero;
         double fps = 60;
-        float within = Within;
+        float within = Within, within60 = Within;
         double[] rates = null;
         double stallAt = 0, stall = 0;
         var keys = new List<Key>();
@@ -302,7 +313,7 @@ public partial class MovementReferenceCheck : Node3D
                     fps = F(t[5]);
                     keys.Clear();
                     Rate(1, 1);
-                    within = Within;
+                    within = within60 = Within;
                     rates = null;
                     stall = 0;
                     courses++;
@@ -310,7 +321,7 @@ public partial class MovementReferenceCheck : Node3D
                     pc.CheckClimb = pc.WalkMode = false;
                     face = 0;
                     break;
-                case "rates": rates = Array.ConvertAll(t[1..], v => (double)F(v)); within = StatesWithin; break;
+                case "rates": rates = Array.ConvertAll(t[1..], v => (double)F(v)); within = within60 = StatesWithin; break;
                 case "stall": stallAt = F(t[1]); stall = F(t[2]); break;
                 case "climbs": pc.CheckClimb = true; break;
                 case "slow": pc.WalkMode = true; break;
@@ -318,7 +329,7 @@ public partial class MovementReferenceCheck : Node3D
                 case "at": acts.Add((F(t[1]), t)); break;
                 case "speed": Rate(F(t[2]), F(t[3])); break;
                 case "key": keys.Add(new Key(F(t[1]), F(t[2]), new Vector2(F(t[3]), F(t[4])), t[5] != "0")); break;
-                case "within": within = F(t[1]); break;
+                case "within": within = F(t[1]); within60 = t.Length > 2 ? F(t[2]) : within; break;
                 case "expect":
                     int at0 = int.Parse(t[1]);
                     var want = Up(F(t[2]), F(t[3]), F(t[4]));
@@ -330,7 +341,8 @@ public partial class MovementReferenceCheck : Node3D
                             if (stall > 0 && time > stallAt - slack && time < stallAt + stall + slack) continue;   // the long frame is one straight step
                             float away = OffAt(walked, time, slack, stall > 0 && time > stallAt ? stall : 0, want);
                             string run = $"{name}@{rate}";
-                            if (away <= RateWithin(within, rate) || failedRuns.Contains(run)) continue;
+                            Off(run, away);
+                            if (away <= (Math.Abs(rate - 60) < 1 ? within60 : RateWithin(within, rate)) || failedRuns.Contains(run)) continue;
                             failedRuns.Add(run);
                             fails.Add($"{run}: {away:0.#} off the original's place at {time:0.###} s ({t[2]}, {t[3]}, {t[4]})");
                         }
@@ -338,6 +350,7 @@ public partial class MovementReferenceCheck : Node3D
                     }
                     // a fall without a key has no frame between the key and the move: its height is the same frame's
                     float off = Math.Min(way[Math.Max(at0 - 1, 0)].DistanceTo(want), way[Math.Max(at0 - 1, 0)].DistanceTo(want with { Y = want.Y + way[Math.Max(at0 - 1, 0)].Y - way[at0].Y }));
+                    Off(name, off);
                     if (off > within && failed != name)
                     {
                         failed = name;
@@ -348,6 +361,7 @@ public partial class MovementReferenceCheck : Node3D
                 case "end":
                     if (rates != null) { WalkRates(name, start, F(t[1]), keys, rates, stallAt, stall); break; }
                     Place(start);
+                    StartClock(1000 / fps);
                     way.Clear();
                     double dt = 1 / fps;
                     int frames = (int)(F(t[1]) * fps + 0.5);
