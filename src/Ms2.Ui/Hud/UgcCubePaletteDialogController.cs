@@ -168,11 +168,17 @@ public sealed class UgcCubePaletteDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        if (!HasPc || ActiveCraft == null || Building() || Craft is not { InCubeMode: true }) return;
+        Begin();
+    }
+
+    bool Begin()
+    {
+        if (!HasPc || ActiveCraft == null || Building() || Craft is not { InCubeMode: true }) return false;
         Craft.CurrentItemSelected -= OnCraftItemSelected;
         Craft.CurrentItemSelected += OnCraftItemSelected;
         FillControls();
         Refresh(1);
+        return true;
     }
 
     /// <summary>Unk_PCCubeCraft::SetCurrentItem (@0x1410aa5c0, cubecraft_2.cpp:720-722): when the local pc's craft
@@ -206,6 +212,7 @@ public sealed class UgcCubePaletteDialogController : UiController
         focusActive = false;
         timerArmed = false;
         searchEdited = false;
+        waiting = null;
         (ShownRow, Preview, MainCategory) = (-1, null, 0);
         Filter = new CubePaletteFilter();
     }
@@ -330,6 +337,7 @@ public sealed class UgcCubePaletteDialogController : UiController
     public void Tick()
     {
         if (!Loaded) return;
+        if (waiting is { } kept && Begin()) Choose(kept);
         if (searchEdited)
         {
             searchEdited = false;
@@ -501,11 +509,15 @@ public sealed class UgcCubePaletteDialogController : UiController
 
     /// <summary>What was chosen in a palette, for the one that takes its place when the screen changed.</summary>
     public readonly record struct Choice(int Type, int Box, int Main, int Sub, int Sort, bool Usable, bool Owned, string Text, int ItemId);
-    public Choice Chosen => new(Filter.Category, Filter.Box, MainCategory, Filter.Tag, Filter.SortType, Filter.UsableOnly, Filter.OwnedOnly, Filter.Text ?? "", Holder?.SelectedItemId ?? 0);
+    public Choice Chosen => waiting ?? new(Filter.Category, Filter.Box, MainCategory, Filter.Tag, Filter.SortType, Filter.UsableOnly, Filter.OwnedOnly, Filter.Text ?? "", Holder?.SelectedItemId ?? 0);
 
-    /// <summary>Chooses it again as the clicks would, with the same cube in the hand.</summary>
+    Choice? waiting;
+
+    /// <summary>Chooses it again as the clicks would, with the same cube in the hand. A palette made while its player lies dead has
+    /// nothing in it yet: it is filled, and this chosen, when the player can build again.</summary>
     public void Choose(in Choice c)
     {
+        waiting = CanAct || IsClosed ? null : c;
         if (!CanAct) return;
         OnCallback("onCubeTypeChange", new object[] { (uint)c.Type, (uint)c.Box });
         if (subs.Count > 0)

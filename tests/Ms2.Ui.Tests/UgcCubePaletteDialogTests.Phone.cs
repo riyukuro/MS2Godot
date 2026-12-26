@@ -379,6 +379,12 @@ public partial class UgcCubePaletteDialogTests
         r.W.SearchFocusChanged(false);
         Assert.That((r.W.StepsBack(), r.W.Open, r.W.StepsBack()), Is.EqualTo((true, false, false)));
         Assert.That(r.C.Filter.Text, Is.EqualTo(word), "the list stays as it was for the next time");
+        r.W.OpenList(true);
+        r.W.SearchFocusChanged(true);
+        r.W.SearchTyped(word[..1]);
+        r.W.OpenList(false);
+        r.W.SearchFocusChanged(false);
+        Assert.That(r.C.Chosen.Text, Is.EqualTo(word[..1]), "closed at once after a letter");
     }
 
     /// <summary>The shown piece stays when the list becomes another one, whose rows are other pieces or none.</summary>
@@ -424,6 +430,33 @@ public partial class UgcCubePaletteDialogTests
         again.Answer();
         Assert.That(again.C.Chosen, Is.EqualTo(was));
         Assert.That((was.Sort, was.Usable, was.ItemId), Is.EqualTo((2, true, again.C.Holder.Selected.ItemId)));
+    }
+
+    /// <summary>The screen changed while the player lies dead: the palette made then is empty until the player can build again.</summary>
+    [Test, GameData]
+    public void OnAPhoneThePaletteMadeAnewForADeadPlayerIsFilledLater()
+    {
+        var r = new PhoneRig();
+        r.C.OnCallback("onSubCategoryChange", [(uint)r.C.SubCategories[2].Id]);
+        r.Answer();
+        r.W.OpenList(true);
+        r.Tap(r.W.Goods, "piece 4");
+        r.Answer();
+        var was = r.C.Chosen;
+        bool dead = true;
+        var again = new PhoneRig(FurnitureScreens[1], before: x => x.C.Dead = () => dead);
+        again.C.Choose(was);
+        again.Wait();
+        Assert.That(again.C.Types, Is.Empty);
+        Assert.That(again.C.Chosen, Is.EqualTo(was), "for the next change of the screen");
+        dead = false;
+        again.Wait();
+        again.Answer();
+        Assert.That((again.C.Types.Count, again.C.Chosen), Is.EqualTo((r.C.Types.Count, was)));
+        Assert.That(again.C.Holder.Selected.ItemId, Is.EqualTo(was.ItemId));
+        again.C.OnCallback("onSubCategoryChange", [(uint)again.C.SubCategories[1].Id]);
+        again.Wait();
+        Assert.That(again.C.Chosen.Sub, Is.EqualTo(again.C.SubCategories[1].Id), "it is chosen only once");
     }
 
     /// <summary>The housing guide's arrow asks where the search field is: over the strip that is its button for the list, in the open

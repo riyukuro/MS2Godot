@@ -120,6 +120,7 @@ public partial class HudScene
     {
         if (cubePaletteLive is not { } live) return;
         bool list = PhoneFurniture is { Open: true };
+        PhoneFurniture?.OpenList(false);      // what is still being written in the search field counts
         var chosen = cubePalette.Chosen;
         OpenCubePalette(live);
         cubePalette.Choose(chosen);
