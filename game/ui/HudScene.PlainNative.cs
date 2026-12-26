@@ -86,8 +86,49 @@ public partial class HudScene
         }
     }
 
+    /// <summary>A part of the display that only shows something, drawn by the engine or by its movie. A phone shows the same part, larger
+    /// and in a place of its own.</summary>
+    sealed class PartView<C, TPart> : PlainView where C : UiController where TPart : NativeShownPart
+    {
+        public HudScene Hud;
+        public MailPictures Art;
+        public Func<C, NativePartHost> Host;
+        public Func<C, TPart> Part;
+        public Func<TPart, Native.NativeWindowArt, Func<string, Texture2D>, Action<string>, Native.NativeWindowCanvas> Draws;
+        public Func<UiModel> Model;
+        public Func<(C Controller, MovieDialog Movie)> Open;
+        public Action<MovieDialog> Keep;
+        /// <summary>Between the part's frame and its drawing.</summary>
+        public Action Ticked;
+
+        public override PhonePlainWindow Phone => null;
+        public override void Relayout(PhoneScreen? now) { }
+        public override void Prepare() => Art.Prepare(Hud.assets);
+
+        public MovieDialog New(C c)
+        {
+            var art = Art.Finish(Hud.assets);
+            var m = new MovieDialog(Hud.assets, c, Model(), ScreenMode.PixelSize(Hud.GetWindow()), native: art == null ? null : Host(c)) { PlacedByOwner = art != null };
+            if (m.View == null) return m;
+            m.View.Ticked = Ticked;
+            if (art != null && Part(c) is { } part)
+                m.View.AddNative(part.Root, () => Draws(part, art, m.View.ResolveImage, what =>
+                {
+                    Art.Refuse(what);
+                    if (Hud.IsInsideTree()) Show();
+                }));
+            return m;
+        }
+
+        public override void Show()
+        {
+            var (c, m) = Open();
+            if (c != null && m != null && (Art.Finish(Hud.assets) != null) != (c.PartHost != null)) Keep(m.ReplacedBy(() => New(c)));
+        }
+    }
+
     PlainView[] plainViews;
-    PlainView[] PlainViews => plainViews ??= new PlainView[] { BossRewardView };
+    PlainView[] PlainViews => plainViews ??= new PlainView[] { BossRewardView, LobbyView };
 
     void PreparePlainArts() { foreach (var v in PlainViews) v.Prepare(); }
     void ShowPlainWindows() { foreach (var v in PlainViews) v.Show(); }
@@ -108,5 +149,14 @@ public partial class HudScene
         Desktop = static c => new BossRewardWindowHost(c), Page = static kit => new PhoneBossRewardWindow(kit),
         Draws = (host, art, image, missing) => new Native.BossRewardCanvas((BossRewardWindowHost)host, assets, art, image, missing),
         Open = () => (bossRewardPreview, bossRewardPreviewMovie), Keep = m => bossRewardPreviewMovie = m,
+    };
+
+    PartView<DungeonLobbyController, NativeLobbyTitle> lobbyView;
+    PartView<DungeonLobbyController, NativeLobbyTitle> LobbyView => lobbyView ??= new()
+    {
+        Hud = this, Model = () => dungeonModel, Art = new(Native.DungeonLobbyCanvas.Movie, Native.DungeonLobbyCanvas.Ask),
+        Host = NativeLobbyTitle.NewHost, Part = static c => c.Title, Ticked = TickPhoneLobby,
+        Draws = (part, art, image, missing) => new Native.DungeonLobbyCanvas(part, assets, art, image, missing),
+        Open = () => (dungeonLobby, dungeonLobbyMovie), Keep = m => dungeonLobbyMovie = m,
     };
 }
