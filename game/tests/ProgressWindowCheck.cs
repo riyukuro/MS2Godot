@@ -101,6 +101,7 @@ public partial class ProgressDriver : Node
 
     public MovieDialog Movie => Field<MovieDialog>(it.MovieField);
     public UiController Controller => Field<UiController>(it.ControllerField);
+    public Node Canvas => Movie?.View?.Native as Node;
     public PlacedWindow Window => (Movie?.View?.Native as PlacedCanvas)?.Drawn;
     public PhoneWindow Page => (Movie?.View?.Native as PhonePageCanvas)?.Page;
     bool Original => Movie?.View != null && Movie.View.Native == null;
