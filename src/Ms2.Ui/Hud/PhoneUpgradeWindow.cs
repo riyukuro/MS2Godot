@@ -151,10 +151,12 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     }
 
     /// <summary>The bag's items, in as many whole rows as the area has room for.</summary>
-    protected void Bag(IReadOnlyList<string> bindings, Action<long> tap, Func<long, bool> chosen)
+    protected void Bag(IReadOnlyList<string> bindings, Action<long> tap, Func<long, bool> chosen) => Bag(Whole(items), bindings, tap, chosen);
+
+    /// <summary>The same in a part of the area.</summary>
+    protected void Bag(PhoneRect room, IReadOnlyList<string> bindings, Action<long> tap, Func<long, bool> chosen)
     {
         if (bindings.Count == 0) { NoList(items); return; }
-        var room = Whole(items);
         int g = M.Gap, rows = Math.Max(1, (int)Math.Floor((room.H + g) / (double)(M.S(188) + g) + 0.02)), cell = (room.H - (rows - 1) * g) / rows;
         Grid(items, room, cell, bindings, tap, chosen);
     }
@@ -189,10 +191,11 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     int MaterialCell(int places) => Math.Min(M.S(176), (ContentOf(materials).W - (places - 1) * M.Gap) / places);
 
     /// <summary>What the work takes, each in its place of <paramref name="places"/>, with how much of it the player has; the counts in
-    /// letters of one size. What has a place beyond the last goes on in the next row.</summary>
-    protected void MaterialRow(int places, IReadOnlyList<(string Name, int Place, EnchantSlotLine Line)> taken)
+    /// letters of one size. What has a place beyond the last goes on in the next row. <paramref name="down"/>: how far below the area's top.</summary>
+    protected void MaterialRow(int places, IReadOnlyList<(string Name, int Place, EnchantSlotLine Line)> taken, int down = 0)
     {
         var room = ContentOf(materials);
+        room = room with { Y = room.Y + down };
         int cell = MaterialCell(places), most = M.Text(34), pitch = PhoneKit.LinePitch(most), letters = most;
         var (first, step, wider) = Shares(places, cell);
         // the count keeps its colours, which tell what is missing
@@ -237,11 +240,14 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     /// <summary>From one row of materials to the next.</summary>
     int RowStep(int places) => MaterialCell(places) + PhoneKit.LinePitch(M.Text(34)) + M.Gap;
 
+    /// <summary>How high a row of materials and the price under it are.</summary>
+    protected int CostHeight(int places) => RowStep(places) - M.Gap + M.Text(56);
+
     /// <summary>The price under the <paramref name="rows"/> of materials; where the room below it begins.</summary>
-    protected int Fee(string fee, int places, int rows = 1)
+    protected int Fee(string fee, int places, int rows = 1, int down = 0)
     {
         var room = ContentOf(materials);
-        int y = room.Y + rows * RowStep(places) - M.Gap;
+        int y = room.Y + down + rows * RowStep(places) - M.Gap;
         materials.Parts.Add(Price(fee, room.X + room.W / 2, y + M.Text(56) / 2, room.W - 2 * M.Gap));
         return y + M.Text(56);
     }

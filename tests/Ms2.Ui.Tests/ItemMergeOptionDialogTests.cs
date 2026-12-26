@@ -14,7 +14,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>The item merge window (uiitemmergeoptiondialog, UI 0x4e68; needs MS2_DATA): phases, picks, CheckMerge's refusals,
 /// the warn box, the sends, the close refusal in phases 4 and 5, the bag order and the option order.</summary>
 [DataFixture]
-public class ItemMergeOptionDialogTests
+public partial class ItemMergeOptionDialogTests
 {
     static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
     static readonly PerDataSet<PackSet> packsBySet = new();
@@ -436,6 +436,10 @@ public class ItemMergeOptionDialogTests
         r.C.ClickMerge(); r.C.ClickMerge();
         Assert.That(Merges(), Is.EqualTo(1), "after the result");
         r.C.ResetDialog();
+        r.C.SelectItem(1);
+        Assert.That(r.Sent, Is.Empty, "the merge has no answer yet");
+        r.C.ShowMergeResult(item);
+        r.C.ResetDialog();
         r.Picked(1, 2);
         r.C.ClickMerge(); r.C.ClickMerge();
         Assert.That(Merges(), Is.EqualTo(1), "after a new pick");
@@ -496,7 +500,10 @@ public class ItemMergeOptionDialogTests
         var box = r.Boxes.Single();
         Assert.That(box.Type, Is.EqualTo(ItemMergeOptionDialogController.WarnBoxType));
         box.Callback(1, box);
-        Assert.That(r.Sent, Is.Empty);
+        box.Callback(0, box);
+        Assert.That(r.Sent, Is.Empty, "a box is answered once");
+        r.C.ClickMerge();
+        box = r.Boxes.Last();
         box.Callback(0, box);
         Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo(Hex(ItemMergeRequest.Merge(1, 2))));
         Assert.That(r.C.Phase, Is.EqualTo(5));
@@ -625,7 +632,7 @@ public class ItemMergeOptionDialogTests
         Assert.That(r.C.Phase, Is.EqualTo(4));
         r.C.OnCallback("onMergeSelectOption", new object[] { true });
         r.C.OnCallback("onMergeSelectOption", new object[] { false });
-        Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { Hex(ItemMergeRequest.ChoiceOf(1)), Hex(ItemMergeRequest.ChoiceOf(0)) }));
+        Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[] { Hex(ItemMergeRequest.ChoiceOf(1)) }), "one choice until its answer");
     }
 
     [GameData]

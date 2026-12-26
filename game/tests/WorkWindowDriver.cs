@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Godot;
+using Ms2.Avm2.Flash;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using Ms2Godot.Ui;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>What the checks of a drawn window have in common: a HudScene without a session, the mouse and the finger, shots, the cost at
+/// rest and steps by name. Arguments: --size WxH, --phone, --text N, --scale N, --shot-dir DIR, --steps FILE.</summary>
+public abstract partial class WorkWindowDriver : Node
+{
+    protected const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+    protected static bool OnPhone => EnchantWindowCheck.Has("--phone");
+
+    protected readonly List<string> Asked = new();
+    readonly List<string> fails = new();
+    protected HudScene Hud { get; private set; }
+    protected string ShotDir { get; private set; }
+    Vector2 mouse;
+
+    protected abstract string What { get; }
+    /// <summary>What the shots' names begin with.</summary>
+    protected virtual string ShotName => "";
+    protected abstract string[] Steps { get; }
+    /// <summary>The open window's view.</summary>
+    protected abstract MovieDialog Movie { get; }
+    protected virtual double Fit => 1;
+    protected virtual PhoneUpgradeWindow Page => null;
+    private protected virtual PhoneSet PageSet => null;
+    /// <summary>What a check does before its first step.</summary>
+    protected virtual Task Begin() => Task.CompletedTask;
+    /// <summary>The steps from this word on are not for the data that is loaded.</summary>
+    protected virtual bool Ends(string step) => false;
+    /// <summary>One step by its name and words; false for a name it does not know.</summary>
+    protected abstract Task<bool> Step(string name, string[] words);
+
+    /// <summary>Starts the game's screen for a check, with the arguments' size and options, and the check beside it.</summary>
+    public static void Start(Node from, WorkWindowDriver driver)
+    {
+        var size = new Vector2I(1600, 900);
+        if (EnchantWindowCheck.Arg("--size")?.Split('x') is [var w, var h]) size = new Vector2I(int.Parse(w), int.Parse(h));
+        if (OnPhone) (Settings.OriginalInventory, Settings.TouchWindows) = (false, Ms2.Formats.Options.TouchOptions.Mode.On);
+        if (EnchantWindowCheck.Arg("--text") is { } text) Settings.TextSize = int.Parse(text);
+        if (EnchantWindowCheck.Arg("--scale") is { } scale) Settings.UiScale = int.Parse(scale);
+        ScreenMode.ApplyRequest(new Ms2.Formats.Options.WindowRequest(false, false, size.X, size.Y));
+        driver.Name = driver.GetType().Name;
+        from.GetTree().Root.CallDeferred(Node.MethodName.AddChild, driver);
+        from.GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
+    }
+
+    protected void Check(bool ok, string what)
+    {
+        if (ok) return;
+        fails.Add(what);
+        GD.Print($"{What} FAIL: {what}");
+    }
+
+    protected async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+    protected async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+    protected T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private)!.GetValue(Hud) as T;
+    protected object Call(string name, params object[] args) => typeof(HudScene).GetMethod(name, Private)!.Invoke(Hud, args);
+    protected Ms2.Ui.GameTables Tables => Field<Ms2.Ui.UiModel>("hudModel").Tables;
+
+    public override async void _Ready()
+    {
+        ShotDir = EnchantWindowCheck.Arg("--shot-dir");
+        try
+        {
+            for (int i = 0; i < 2000 && Hud == null; i++) { await Frames(1); Hud = GetTree().CurrentScene as HudScene; }
+            await Seconds(1.5);
+            if (OnPhone)
+            {
+                // the game does this some frames after the field is in
+                PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
+                await Seconds(3);
+            }
+            await Begin();
+            await RunSteps(EnchantWindowCheck.Arg("--steps") is { } file ? File.ReadAllLines(file) : Steps);
+        }
+        catch (Exception e) { Check(false, e.ToString()); }
+        GD.Print(fails.Count == 0 ? What + ": OK" : $"{What}: FAIL ({fails.Count})");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    static double Num(string[] a, int i, double none = 1) => a.Length > i ? double.Parse(a[i], CultureInfo.InvariantCulture) : none;
+    protected static int Int(string[] a, int i, int none = 1) => (int)Num(a, i, none);
+
+    async Task RunSteps(string[] lines)
+    {
+        foreach (var line in lines.SelectMany(l => l.Split(',')).Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#'))
+        {
+            var a = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            Asked.Clear();
+            if (Ends(a[0])) return;
+            switch (a[0])
+            {
+                case "wait": await Seconds(Num(a, 1)); break;
+                case "shot": await Shot(a[1]); break;
+                case "series": await Series(a[1], Int(a, 2), Int(a, 3)); break;
+                case "away": Away(); break;
+                case "click": await Click(Num(a, 1), Num(a, 2)); break;
+                case "point": Move(At(Num(a, 1), Num(a, 2))); break;
+                case "tap" or "taptwice":
+                    await Tap(a[1] switch { "item" => Page.Item, "items" => Page.Items, "popup" => Page.Popup, _ => Page.Materials }, string.Join(' ', a[2..]), a[0] == "tap" ? 1 : 2);
+                    break;
+                case "measure": await Measured(); break;
+                case "cost": await Cost(a[1]); break;
+                default: Check(await Step(a[0], a[1..]), "unknown step " + line); break;
+            }
+            if (a[0] is not ("wait" or "shot" or "series")) await Frames(4);
+            GD.Print("STEP " + line + (Asked.Count > 0 ? "   " + string.Join("; ", Asked) : ""));
+        }
+    }
+
+    // ---- pictures
+
+    async Task Shot(string name)
+    {
+        await Frames(3);
+        if (ShotDir == null) return;
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        image?.SavePng(Path.Combine(ShotDir, ShotName + name + ".png"));
+    }
+
+    /// <summary>Shots of a film, one every so many frames, saved when all are taken.</summary>
+    async Task Series(string name, int count, int every)
+    {
+        var shots = new List<(Image Picture, long At)>();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < count; i++)
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            shots.Add((GetViewport().GetTexture().GetImage(), watch.ElapsedMilliseconds));
+            await Frames(every);
+        }
+        GD.Print($"   {name}: ms " + string.Join(", ", shots.Select(s => s.At)));
+        for (int i = 0; i < count; i++)
+        {
+            if (ShotDir != null) shots[i].Picture.SavePng(Path.Combine(ShotDir, $"{ShotName}{name}{i:00}.png"));
+            shots[i].Picture.Dispose();
+        }
+    }
+
+    // ---- the mouse
+
+    protected Vector2 At(double x, double y)
+    {
+        var e = (AsDisplayObject)Movie.Host.Entity;
+        double scale = Movie.View.Native != null ? Fit : e.scaleX;
+        return Movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + x * scale), (float)(e.y + y * scale));
+    }
+
+    protected void Move(Vector2 p)
+    {
+        GetViewport().WarpMouse(p);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = p, GlobalPosition = p, Relative = p - mouse });
+        mouse = p;
+    }
+
+    protected void Button(MouseButton b, bool down) => Input.ParseInputEvent(new InputEventMouseButton
+    {
+        Position = mouse, GlobalPosition = mouse, ButtonIndex = b, Pressed = down, ButtonMask = down && b == MouseButton.Left ? MouseButtonMask.Left : 0,
+    });
+
+    protected async Task Click(double x, double y, int times = 1, MouseButton with = MouseButton.Left)
+    {
+        Move(At(x, y)); await Frames(3);
+        for (int i = 0; i < times; i++) { Button(with, true); await Frames(2); Button(with, false); await Frames(2); }
+    }
+
+    protected void Away() => Move(OnPhone ? new Vector2(3, GetViewport().GetVisibleRect().Size.Y - 2) : new Vector2(3, 3));
+
+    // ---- the finger
+
+    protected async Task Tap(PhoneArea area, string name, int times = 1)
+    {
+        Page.Settle();
+        if (area.Find(name) is not { } p) { Check(false, name + " is not there"); return; }
+        bool still = area.Parts.Contains(p);
+        if (!still) { area.List.Show(p); Page.Mark(area); await Frames(2); }
+        var b = still ? p.Box : p.Box.Moved(area.List.View.X, area.List.View.Y - area.List.Scroll.Offset);
+        Move(GetWindow().GetFinalTransform().AffineInverse() * new Vector2(b.X + b.W / 2f, b.Y + b.H / 2f)); await Frames(3);
+        for (int i = 0; i < times; i++) { Button(MouseButton.Left, true); await Frames(1); Button(MouseButton.Left, false); await Frames(2); }
+    }
+
+    async Task Measured()
+    {
+        for (int i = 0; i < 300 && Page.Counting && Page.Note.Hidden; i++) await Frames(1);
+        await Frames(2);
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        var c = PhoneMeasure.Of(Page, PageSet.Ink, PageSet.Art, image);
+        GD.Print($"   {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
+        foreach (var fault in c.Faults) Check(false, fault);
+    }
+
+    // ---- the cost at rest
+
+    async Task Cost(string name)
+    {
+        Away();
+        for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); await Seconds(0.3); }
+        var canvas = Movie.View.Native as Node;
+        int ran = 0;
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 240; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (canvas?.IsProcessing() == true) ran++;
+        }
+        GD.Print($"   cost {name}: {(canvas == null ? "the original window" : $"ran in {ran} of 240 frames")}, {(GC.GetAllocatedBytesForCurrentThread() - start) / 240} B a frame");
+        if (canvas != null) Check(ran == 0, $"the resting window ran in {ran} of 240 frames");
+    }
+}

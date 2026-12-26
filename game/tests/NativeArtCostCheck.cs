@@ -52,6 +52,8 @@ public partial class NativeArtCostCheck : Node
         ("lapenshards", LapenshardCanvas.MovieName, LapenshardCanvas.Ask, 2100),
         ("dismantle", BreakCanvas.DismantleMovie, BreakCanvas.AskDismantle, 1800),
         ("donation", BreakCanvas.DonationMovie, BreakCanvas.AskDonation, 800),
+        ("item merge", MergeCanvas.Movie, MergeCanvas.Ask, 2100),
+        ("merge take-back", ScrollPlan.TakeBack.Movie, static p => ScrollCanvas.Ask(p, ScrollPlan.TakeBack), 600),
         ("black market", BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, 4900),
         ("quest journal", QuestCanvas.Movie, QuestCanvas.Ask, 1350),
         ("options", OptionCanvas.Movie, OptionCanvas.Ask, 1120),
