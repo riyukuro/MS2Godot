@@ -102,6 +102,28 @@ public partial class ItemScrollWindowTests
 
     static Rolling Rolls(BoardLook look, bool pet = false, int keepers = 1) => (Rolling)new Rolling { Pet = pet, Keepers = keepers }.Start(look);
 
+    /// <summary>On a phone a row has an open lock until it is tapped; then its lock is closed and the row stands out.</summary>
+    [GameData]
+    [Test]
+    public void ARowShowsWhetherItIsLocked([Values(false, true)] bool pet)
+    {
+        var r = Rolls(BoardLook.Phone, pet);
+        r.Pick(1);
+        if (pet) r.Pick(Rolling.Keeper);
+        r.Hand.Run(0.5);
+        (string, uint, PhoneLook) Row(int row)
+        {
+            var p = r.Hand.Page.Window.Item.List.Parts.Single(p => p.Name == "lock " + row);
+            return (p.Icons.Single().Name, p.Icons.Single().Color, p.Look);
+        }
+        var open = ("unlocked", PhoneKit.Quiet, PhoneLook.Card);
+        Assert.That(new[] { Row(0), Row(1), Row(2) }, Is.All.EqualTo(open));
+        r.Lock(1);
+        Assert.That(new[] { Row(0), Row(1), Row(2) }, Is.EqualTo(new[] { open, ("locked", PhoneKit.Gold, PhoneLook.CardOn), open }));
+        r.Lock(1);
+        Assert.That(Row(1), Is.EqualTo(open));
+    }
+
     [GameData]
     [Test]
     public void ARollAndItsChoiceAreEachAskedForOnce([ValueSource(nameof(Drawn))] BoardLook look)

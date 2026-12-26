@@ -193,10 +193,12 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
 
     // ---- the attributes of an item
 
-    /// <summary>The attributes as rows to tap: the one with the golden lock stays as it is in the change.</summary>
+    /// <summary>The attributes as rows to tap: the one with the golden closed lock stays as it is in the change, the others show an open one.</summary>
     protected void LockRows(PhoneRect room, List<PhoneLine> lines, int first, List<PhoneLine> sale, Func<int, bool> kept, Action<int> tap)
     {
-        int g = M.Gap, sign = M.S(52), signWide = (int)Math.Round(sign * Kit.Font.Shape("lock")), text = room.W - 5 * g - signWide;
+        // the open lock is the wider one, as its shackle stands aside
+        int g = M.Gap, sign = M.S(60), text = room.W - 5 * g - Math.Max(Wide("unlocked"), Wide("locked"));
+        int Wide(string icon) => (int)Math.Round(sign * Kit.Font.Shape(icon));
         int size = M.Text(40), least = Math.Min(size, M.S(36));
         var rows = new List<List<PhoneRun[]>>();
         int Pitch() => PhoneKit.LinePitch(size);
@@ -234,7 +236,8 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
                 Tap = () => tap(n),
             };
             Lines(p, rows[i], size, 2 * g, y + (high - rows[i].Count * Pitch()) / 2);
-            p.Icons.Add(new PhoneIcon("lock", new PhoneRect(room.W - 2 * g - signWide, y + (high - sign) / 2, signWide, sign), on ? PhoneKit.Gold : PhoneKit.Quiet));
+            string icon = on ? "locked" : "unlocked";
+            p.Icons.Add(new PhoneIcon(icon, new PhoneRect(room.W - 2 * g - Wide(icon), y + (high - sign) / 2, Wide(icon), sign), on ? PhoneKit.Gold : PhoneKit.Quiet));
             list.Parts.Add(p);
             y += high + g;
         }
