@@ -10,7 +10,7 @@ public partial class HudScene
 {
     ConstructHelpDialogController constructHelp;
     MovieDialog constructHelpMovie;
-    bool constructHelpWanted, constructHelpCompact;
+    bool constructHelpWanted, constructHelpCompact, constructHelpConsole;
 
     bool ConstructHelpOpen => constructHelpMovie != null && constructHelp?.IsClosed == false;
 
@@ -19,6 +19,11 @@ public partial class HudScene
     void TickConstructHelp()
     {
         bool want = Ms2Godot.Net.LiveSession.Instance?.CubeCraft.ConstructHelpShown == true, compact = want && PhoneHelps;
+        if (constructHelpConsole != GameMakerOpen)
+        {
+            constructHelpConsole = !constructHelpConsole;
+            if (ConstructHelpOpen && constructHelpMovie is { Fitted: null, Host: { } host }) constructHelp.Layout(host.Player.StageW, host.Player.StageH);      // beside the project window, or back
+        }
         if (want == constructHelpWanted && compact == constructHelpCompact) return;
         (constructHelpWanted, constructHelpCompact) = (want, compact);
         SetConstructHelp(want && !compact);
@@ -46,6 +51,7 @@ public partial class HudScene
             ServiceReady = () => live != null,
             OwnHomeWithoutVisitors = () => live != null && live.FieldId is int id && HomeOptionHost.FieldIsHome(assets.Packs, id)
                 && live.OwnsHome && live.CubeMap.Helpers.Count == 0,
+            TakenRight = () => GameMakerOpen ? gameMaker.TakenRight : 0,
         };
         c.GameExit += () => ShowGameExitBox(commonStrings);
         c.GameOption += () => OpenGameOption(0);
