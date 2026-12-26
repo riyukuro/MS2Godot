@@ -8288,7 +8288,7 @@ public partial class LiveSession
                     {
                         int shard = int.Parse(a[1]), made = int.Parse(a[2]);
                         long u = await Give(shard, " --amount 12");
-                        foreach (int crystal in new[] { 40100001, 40100002, 40100003, 40100021 }) await Give(crystal, " --amount 2000");
+                        foreach (int crystal in new[] { 40100001, 40100002, 40100003, 40100021, 40100024 }) await Give(crystal, " --amount 2000");
                         Check("fusion: the window opened", hud.OpenLapenshardScripted());
                         Check("fusion: its page is shown", hud.LapenshardWindowScripted("page", 1)); await frames(60);
                         hud.LapenshardWindowScripted("source", u);
@@ -8302,12 +8302,12 @@ public partial class LiveSession
                         Check("fusion: all it takes is there", hud.LapenshardFusableScripted()); await frames(40);
                         GD.Print("live: combat fusion board: " + hud.LapenshardBoardScripted());
                         Shot("enh_fuse_ready.png");
-                        (long m0, long s0, long n0, long c0) = (hud.WalletMeso, Count(shard), Count(made), Count(40100001) + Count(40100002) + Count(40100003) + Count(40100021));
+                        (long m0, long s0, long n0, long c0) = (hud.WalletMeso, Count(shard), Count(made), Count(40100001) + Count(40100002) + Count(40100003) + Count(40100021) + Count(40100024));
                         hud.LapenshardWindowScripted("press"); hud.LapenshardWindowScripted("press");
                         await until(() => Count(made) > n0, 60 * 8); await frames(30); Shot("enh_fuse_film.png");
                         await frames(240);
                         long paid = m0 - hud.WalletMeso;
-                        GD.Print($"live: combat fusion result: {hud.LapenshardBoardScripted()}; shards {s0} -> {Count(shard)}, made {n0} -> {Count(made)}, meso paid {paid}, crystals {c0} -> {Count(40100001) + Count(40100002) + Count(40100003) + Count(40100021)}");
+                        GD.Print($"live: combat fusion result: {hud.LapenshardBoardScripted()}; shards {s0} -> {Count(shard)}, made {n0} -> {Count(made)}, meso paid {paid}, crystals {c0} -> {Count(40100001) + Count(40100002) + Count(40100003) + Count(40100021) + Count(40100024)}");
                         Check($"fusion: one {made} made and paid for once ({paid})", Count(made) == n0 + 1 && paid > 0 && hud.LapenshardBoardScripted().StartsWith("Success"));
                         Shot("enh_fuse_done.png");
                         long s1 = Count(shard);
