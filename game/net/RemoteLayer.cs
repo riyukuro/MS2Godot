@@ -2469,6 +2469,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         }
         if (pathTraceOn && LivePathTrace.On) TracePaths();
         TickOptimizer(dt);   // COptimizer::Update (optimizer.cpp:158), the world tick's
+        if (DrawTables.Mode == Ms2.Formats.Options.DrawTablesChoice.Mode.Crowds) TickTables(dt);
         TickBuffEffects(dt);
         TickRemoteMagics(now);
         LiveSession.Instance?.Vibrates.Update(tick);   // the world tick's vibrators (worldservice_1.cpp:9243-9250)

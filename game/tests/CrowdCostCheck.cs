@@ -97,6 +97,7 @@ public partial class CrowdCostCheck : Node
         foreach (var what in Env("MS2_CROWD_CASES", "p15,p30,p60").Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
             Crowd c = what[0] == 'p' ? new Players(this, int.Parse(what[1..], CultureInfo.InvariantCulture)) : new Npcs(this, what[0] == 'b', int.Parse(what[1..], CultureInfo.InvariantCulture));
+            CrowdTables.Counts = Env("MS2_CROWD_SWITCH", "0") == "0";
             await c.Enter();
             if (Num("MS2_CROWD_SIGHT", 0) > 0 && c is Players sight) await FirstSight(what, sight, (int)Num("MS2_CROWD_SIGHT", 0));
             foreach (var state in Env("MS2_CROWD_STATES", "stand,move,fight").Split(',', StringSplitOptions.RemoveEmptyEntries)) await Measure(what, state, c);
@@ -191,6 +192,7 @@ public partial class CrowdCostCheck : Node
         }
         if (Num("MS2_CROWD_FRAMES", 0) is > 0 and var windowed) await FrameTimes(name, state, c, windowed);
         if (Env("MS2_CROWD_SAME", "0") != "0") await SamePictures(name, state, c);
+        if (Env("MS2_CROWD_SWITCH", "0") != "0") await Switch(name, state, c);
         double hold = Num("MS2_CROWD_HOLD", 0);
         if (hold <= 0) return;
         GD.Print(F($"crowd HOLD {name}-{state} {System.Environment.ProcessId} {Clock.RenderTid} {hold}"));

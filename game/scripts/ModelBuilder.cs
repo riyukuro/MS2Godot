@@ -2497,6 +2497,9 @@ public sealed class ModelBuilder
     internal static IEnumerable<Shader> CharacterAndGlowShaders() =>
         characterShaders.Values.Concat(glowShaders.Values).Append(characterShader).Where(s => s != null).Distinct();
 
+    /// <summary>Whether <paramref name="s"/> is a form of the character or glow shader.</summary>
+    internal static bool IsCharacterOrGlowShader(Shader s) => s != null && (s == characterShader || characterForms.ContainsKey(s) || glowDefines.ContainsKey(s));
+
     /// <summary>Whether <paramref name="s"/> is the character shader or one of its blended forms.</summary>
     internal static bool IsCharacterShader(Shader s) => s != null && (s == characterShader || characterShaders.ContainsValue(s));
 

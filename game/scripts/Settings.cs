@@ -182,12 +182,14 @@ public static class Settings
     static bool? bakedRemote;
 
     /// <summary>
-    /// Characters are drawn from shared tables, many pieces in one call (<see cref="DrawTables"/>), where the engine and the
-    /// device can. Off by default (measured, not yet decided); MS2_DRAW_TABLES=1, or [render] character_draw_tables=true in
-    /// res://local.cfg or user://settings.cfg, turns it on. Read once.
+    /// Characters are drawn from shared tables, many pieces in one call, while a crowd is in view (<see cref="DrawTables"/>), where
+    /// the engine and the device can. [render] character_draw_tables=false in res://local.cfg or user://settings.cfg, or
+    /// MS2_DRAW_TABLES=0, turns it off; 1 draws them so always (the checks), 2 as by default. Read once.
     /// </summary>
-    public static bool CharacterDrawTables => drawTables ??= Flag("MS2_DRAW_TABLES", "render", "character_draw_tables", false);
-    static bool? drawTables;
+    public static Ms2.Formats.Options.DrawTablesChoice.Mode CharacterDrawTables => drawTables ??=
+        Ms2.Formats.Options.DrawTablesChoice.FromText(System.Environment.GetEnvironmentVariable("MS2_DRAW_TABLES"))
+        ?? (Flag("MS2_DRAW_TABLES", "render", "character_draw_tables", true) ? Ms2.Formats.Options.DrawTablesChoice.Mode.Crowds : Ms2.Formats.Options.DrawTablesChoice.Mode.Off);
+    static Ms2.Formats.Options.DrawTablesChoice.Mode? drawTables;
 
     /// <summary>
     /// The ray traced sun shadow (<see cref="RtSunShadow"/>) for the field's static casters, on a device with ray queries; the
