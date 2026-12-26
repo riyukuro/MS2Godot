@@ -363,9 +363,12 @@ public partial class PhoneNoticeDriver : Node
             ("money", () => c.ShowMoney(12345678, 5)),
             ("long", () => c.ShowAchieve(text[..Math.Min(text.Length, 60)], "", 0)),
             ("level", c.ShowSkillLevelUp),
+            ("row", c.ShowSkillLevelUp),        // with the notice buttons over the health globe
         ];
+        var buttons = Field<HighlightGameMenuController>("highlightMenu")?.Native;
         foreach (var (name, show) in cases)
         {
+            if (name == "row") buttons?.ShowKinds(63);
             for (int i = 0; i < 40 && part.Shown != null; i++) part.Complete();
             show();
             for (int i = 0; i < 20 && part.Shown == null; i++) await Seconds(.1);
@@ -394,7 +397,11 @@ public partial class PhoneNoticeDriver : Node
                 var its = Place(other);
                 if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
             }
+            var row = Call<RectD>("HighlightRow");
+            Check(name != "row" || row.W > 0, $"{at}: the notice buttons are not up");
+            if (row.W > 0) Check(!new Rect2((float)row.X, (float)row.Y, (float)row.W, (float)row.H).Grow(-1).Intersects(box), $"{at}: over the notice buttons {row}");
         }
+        buttons?.ShowKinds(0);
         part.Complete();
         await Seconds(.3);
     }

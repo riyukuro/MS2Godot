@@ -133,10 +133,22 @@ public partial class HudScene
         if (rewardNotifyMovie is not { Released: false } m) return;
         if (PhoneWindows.Form != WindowForm.Phone) { part.Reach = 0; m.FitTo(null); return; }
         if (part.Shown == null || m.Host?.Entity is not AsDisplayObject at) return;
-        ReadOnlySpan<RectD> below = [TickerBeside(TouchHudPart.StatBar), TickerBeside(TouchHudPart.CastBar), TickerBeside(TouchHudPart.Buffs), TickerBeside(TouchHudPart.Debuffs)];
+        ReadOnlySpan<RectD> below = [TickerBeside(TouchHudPart.StatBar), TickerBeside(TouchHudPart.CastBar), TickerBeside(TouchHudPart.Buffs), TickerBeside(TouchHudPart.Debuffs), HighlightRow()];
         var place = RewardPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, part.TitleWidth, TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.Buttons), below, part.HasButton);
         part.Reach = place.Reach;
         m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
+    }
+
+    /// <summary>The notice buttons over the health globe, in pixels; none while there are none: a toast stands above them.</summary>
+    RectD HighlightRow()
+    {
+        if (!touchPlaced || PhoneWindows.Covers || highlightMenu?.Native is not HighlightBarHost { Bar: { Count: > 0 } row }) return default;
+        if (highlightMenuMovie is not { Released: false, Visible: true, View: { } view } m || m.Host?.Entity is not AsDisplayObject at) return default;
+        var (panel, toScreen) = (row.Panel, view.GetGlobalTransformWithCanvas());
+        var (x, y) = at.LocalToGlobal(panel.X, panel.Y);
+        var (right, foot) = at.LocalToGlobal(panel.X + panel.W, panel.Y + panel.H);
+        Vector2 from = toScreen * new Vector2((float)x, (float)y), to = toScreen * new Vector2((float)right, (float)foot);
+        return new(from.X, from.Y, to.X - from.X, to.Y - from.Y);
     }
 
     RectD TickerBeside(TouchHudPart part)
