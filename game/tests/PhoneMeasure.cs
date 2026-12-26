@@ -224,6 +224,7 @@ public sealed class PhoneMeasure
         void Other(double l, double t, double r, double b, bool text = false)
         {
             if (text && r + 1 <= left - 1) r++;      // the soft edge of a letter, or the ground would be taken from it
+            if (text && l - 1 >= right + 1) l--;      // and of the letter after it
             if (text && b + 1 <= top - 1) b++;      // and of the line above or below
             if (text && t - 1 >= bottom + 1) t--;
             // on the side it is farthest away: a tail that hangs a pixel into this line at the row's other end cuts nothing above it
