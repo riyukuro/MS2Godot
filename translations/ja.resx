@@ -935,6 +935,9 @@
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
     <value>このアイテムはロックされています。</value>
   </data>
+  <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
+    <value>受け取れる報酬はまだありません。</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>少々お待ちください。</value>
   </data>

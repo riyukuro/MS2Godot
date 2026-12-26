@@ -88,5 +88,6 @@ public class AchieveDialogTests
         {
             (300L, 21100001, 2), (300L, 22200002, 1), (200L, 22200002, 2), (100L, 21100001, 1),
         }));
+        for (int most = 0; most <= 5; most++) Assert.That(AchieveController.ClearRecords(book, most), Is.EqualTo(AchieveController.ClearRecords(book).Take(most)), $"the first {most}");
     }
 }

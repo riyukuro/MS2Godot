@@ -936,6 +936,9 @@ Leve um equipamento além do limite de encantamento.</value>
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
     <value>Você bloqueou este item.</value>
   </data>
+  <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
+    <value>Ainda não há recompensa para receber.</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Um momento, por favor.</value>
   </data>
