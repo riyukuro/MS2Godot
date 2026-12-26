@@ -33,6 +33,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
     public Action<bool> OriginalRewardToastsChanged;
     /// <summary>Invoked when the player toggles <c>original_inventory</c>, for the parts of the main display that are always shown.</summary>
     public Action OriginalWindowsChanged;
+    /// <summary>Invoked when the player toggles <c>screen_reader</c>: the open windows it reads change to the movies it can read, or back.</summary>
+    public Action ScreenReaderChanged;
     /// <summary>Invoked when the player toggles <c>world_map_zoom_glide</c> so an open world map follows at once.</summary>
     public Action<bool> WorldMapZoomGlideChanged;
     /// <summary>What the loaded data set shows under the game menu's buttons (feature MainMenuText), the value
@@ -348,7 +350,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
             case "readable_font": Settings.ReadableFont = on; break;
             case "reduce_flashing": Settings.ReduceFlashing = on; break;
             case "reduce_ui_motion": Settings.ReduceUiMotion = on; break;
-            case "screen_reader": Settings.ScreenReader = on; ScreenReaderLayer.Sync(); MessageBoxLayer.DrawingChanged(); break;
+            case "screen_reader": Settings.ScreenReader = on; ScreenReaderLayer.Sync(); MessageBoxLayer.DrawingChanged(); ScreenReaderChanged?.Invoke(); break;
             case "chat_timestamps": Settings.ChatTimestampsEnabled = on; break;
             case "chat_timestamp_seconds": Settings.ChatTimestampSeconds = on; break;
             case "chat_copy": Settings.ChatCopy = on; break;

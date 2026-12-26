@@ -174,6 +174,14 @@ public partial class OptionNativeDriver
         View.DrawingChanged();
         await Seconds(1);
         Check(Page != null, "and gives it back");
+        Settings.ScreenReader = true;
+        View.DrawingChanged();
+        await Seconds(1);
+        Check(Page == null && View.Movie != null, "the screen reader has the window it can read");
+        Settings.ScreenReader = false;
+        View.DrawingChanged();
+        await Seconds(1);
+        Check(Page != null, "and the page is back without it");
         Host.Movie.Close();
         Check(await Until(() => View.Movie == null, 200), "the dialog closes");
     }

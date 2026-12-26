@@ -1334,6 +1334,7 @@ public partial class HudScene : Node, IUiStageHost
             RememberUtilityPanelsChanged = ApplyRememberUtilityPanels,
             OriginalRewardToastsChanged = on => { if (rewardNotify != null) rewardNotify.OriginalToasts = on; },
             OriginalWindowsChanged = () => { ShowNativeParts(); ReplaceShopView(); },
+            ScreenReaderChanged = () => { ShowSystemMenuWindow(); optionView?.DrawingChanged(); },
             WorldMapZoomGlideChanged = _ => ApplyWorldMapZoomGlide(),
             MenuButtonLabelsDefault = MenuButtonLabelsDataDefault,
             CloseOptions = () => { optionDialog?.DropAllChanges(); optionDialog?.Close(); },
