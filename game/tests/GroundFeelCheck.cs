@@ -172,10 +172,11 @@ public partial class GroundFeelCheck : Node3D
         {
             wedgeX = LaneX();
             var b = new StaticBody3D { Position = new Vector3(wedgeX, 0, 0) };
-            var pts = new List<Vector3>();
-            foreach (float z in new[] { -200f, 200f })
-                pts.AddRange(new[] { new Vector3(-400, 0, z), new Vector3(-400, 30, z), new Vector3(0, 30, z), new Vector3(WedgeLean * 30, 0, z) });
-            b.AddChild(new CollisionShape3D { Shape = new ConvexPolygonShape3D { Points = pts.ToArray(), Margin = 0.001f } });
+            // the tread and the riser, front sides out (Godot winds a front face clockwise)
+            Vector3 foot0 = new(WedgeLean * 30, 0, -200), foot1 = new(WedgeLean * 30, 0, 200), top0 = new(0, 30, -200), top1 = new(0, 30, 200),
+                back0 = new(-400, 30, -200), back1 = new(-400, 30, 200);
+            var faces = new[] { back0, top0, top1, back0, top1, back1, top0, foot0, foot1, top0, foot1, top1 };
+            b.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = faces } });
             AddChild(b);
         }
     }
@@ -336,6 +337,7 @@ public partial class GroundFeelCheck : Node3D
         pc.EnterIdleOrFall(true);
         pc.GlobalPosition = c.Start + new Vector3(0, 2, 0);
         pc.ResetMotion();
+        MovementReferenceCheck.StartClock(pc);      // the walks compared count the same milliseconds of a fall
         if (c.Mounted && rideId != 0) pc.RideOn(Mount.Load(packs, builder, rideId));
         for (float t = 0; t < 0.4f; t += dt) { step(dt); pc.Anim.Advance(dt); }
         if (c.Pushed)

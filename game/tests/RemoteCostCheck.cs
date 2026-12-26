@@ -13,7 +13,7 @@ namespace Ms2Godot.Tests;
 /// square on a stone floor from sync records (a new direction every 60 frames, a jump every 150), then stand (an idle record),
 /// fixed 60 fps. After 300 warm-up
 /// frames it measures 300 frames of the remote ticks only: main-thread bytes per frame, µs per remote tick (median and worst
-/// frame) and the engine object count change. Then the same frames for the previous model (a body gliding
+/// frame) and the engine object count change, and the thread's own CPU time with what the slowest frame did. Then the same frames for the previous model (a body gliding
 /// to the record's position with an idle/walk/run pick by speed). Prints one line per model; quits 0 when the replay allocates
 /// under 64 bytes per frame standing (a walking PC's controller sweeps every frame: NxController's cost) and 0 remotes fell
 /// below the floor.
@@ -26,6 +26,7 @@ public partial class RemoteCostCheck : Node3D
     int n, frame;
     const float Dt = 1f / 60f;
     readonly List<double> frameUs = new();
+    readonly List<(double Us, double Cpu, int Frame, long Sweeps, long Shapes, double Jit, int Gcs)> slow = new();   // the frames as they came, for the slowest one
     long bytes; ulong objects0;
 
     public override void _Ready()
@@ -114,8 +115,12 @@ public partial class RemoteCostCheck : Node3D
         if (phase == 0 && local % 150 == 75) foreach (var pc in pcs) pc.States.Push(Rec(6, 0x21, pc.Position, default));
         if (!replayPhase && local % 60 != 0)
             for (int i = 0; i < n; i++) { glide.TryGetValue(i, out var g); g.target += 350f / 60f * (g.target - glides[i].root.Position).Normalized(); glide[i] = g; }
-        if (local == 300) { GC.Collect(); GC.WaitForPendingFinalizers(); frameUs.Clear(); bytes = 0; objects0 = (ulong)Performance.GetMonitor(Performance.Monitor.ObjectCount); }
+        if (local == 300) { GC.Collect(); GC.WaitForPendingFinalizers(); frameUs.Clear(); slow.Clear(); bytes = 0; objects0 = (ulong)Performance.GetMonitor(Performance.Monitor.ObjectCount); }
         long b0 = GC.GetAllocatedBytesForCurrentThread();
+        var c0 = CapsuleSweep.Count;
+        var j0 = System.Runtime.JitInfo.GetCompilationTime(true);
+        int g0 = GC.CollectionCount(0);
+        long n0 = NpcCapsuleCheck.CpuNs();
         long t0 = Stopwatch.GetTimestamp();
         for (int i = 0; i < n; i++)
         {
@@ -123,8 +128,12 @@ public partial class RemoteCostCheck : Node3D
             pcs[i].Tick(Dt);
         }
         double us = (Stopwatch.GetTimestamp() - t0) * 1e6 / Stopwatch.Frequency;
+        double cpu = (NpcCapsuleCheck.CpuNs() - n0) / 1e3;
+        double jit = (System.Runtime.JitInfo.GetCompilationTime(true) - j0).TotalMicroseconds;
+        int gcs = GC.CollectionCount(0) - g0;
+        var c1 = CapsuleSweep.Count;
         long db = GC.GetAllocatedBytesForCurrentThread() - b0;
-        if (local >= 300) { frameUs.Add(us); bytes += db; }
+        if (local >= 300) { frameUs.Add(us); slow.Add((us, cpu, local - 300, (long)(c1.Sweeps - c0.Sweeps), (long)(c1.Shapes - c0.Shapes), jit, gcs)); bytes += db; }
         if (local == 599)
         {
             frameUs.Sort();
@@ -134,6 +143,12 @@ public partial class RemoteCostCheck : Node3D
             if (fallen > maxFallen) maxFallen = fallen;
             string model = phase == 0 ? "replay walking" : phase == 1 ? "replay standing" : "glide";
             GD.Print($"remote cost [{model}] {n} remotes: {perFrame:0.0} B/frame, {frameUs[150] / n:0.0} us per remote median, {frameUs[^1] / n:0.0} us worst frame per remote, objects {objs:+0;-0;0}, {fallen} below the floor");
+            // the slowest frame by the clock is often one the machine took away: the thread's own CPU time tells
+            var byCpu = slow.MaxBy(f => f.Cpu);
+            var byClock = slow.MaxBy(f => f.Us);
+            var most = slow.MaxBy(f => f.Sweeps);
+            GD.Print($"  own CPU time a remote: {slow.Select(f => f.Cpu).Order().ElementAt(150) / n:0.0} us median, {byCpu.Cpu / n:0.0} us most (frame {byCpu.Frame}: {(double)byCpu.Sweeps / n:0.0} sweeps, {(double)byCpu.Shapes / n:0.0} shapes a remote, {byCpu.Jit / n:0.0} us of it .NET's compiler, {byCpu.Gcs} collections); "
+                + $"slowest by the clock is frame {byClock.Frame}: {byClock.Us / n:0.0} us, {byClock.Cpu / n:0.0} of them its own; most sweeps in frame {most.Frame}: {(double)most.Sweeps / n:0.0}, {most.Cpu / n:0.0} us");
             if (phase == 1) replayBytes = perFrame;
             if (phase == 2)
             {

@@ -19,11 +19,12 @@ namespace Ms2Godot.Tests;
 ///   occlusion) and pick (groups 0x201 down at a slant, as the click move); each hit's position, normal, entity group, shape tag
 ///   (ColliderTags) and body layer go into a hash, so two builds that answer alike print the same hash, with the cost per ray;
 /// - after the field is freed: no field body left (FieldBodies.Live 0, every body RID freed with it), and the first field,
-///   built and freed twice, leaves the same ObjectCount both times (and the same static memory, headless);
+///   built and freed three times, leaves the same ObjectCount after the second and the third (and the same static memory,
+///   headless). The first time does not count: it leaves what loads once and stays, some of it on threads that may still be at it;
 /// - leaving the tree and the free together take at most MS2_COLLIDER_FREE_CAP_MS (default 40): the field's physics bodies are
 ///   freed then, and a body's shapes freed from the first one cost O(n squared) (PhysicsBodies.Free).
 /// Fields: MS2_COLLIDER_FIELDS (comma separated xblocks or field ids) or Tria, Kerning City and the Temple of Immortals dungeon
-/// room; the first is built twice. MS2_COLLIDER_DUMP: a directory for the per-ray answers. Needs MS2_DATA and MS2_NIFXML (or
+/// room; the first is built three times. MS2_COLLIDER_DUMP: a directory for the per-ray answers. Needs MS2_DATA and MS2_NIFXML (or
 /// local.cfg). Quits with 0 when every check holds, else 1.
 /// </summary>
 public partial class FieldCollidersCheck : Node3D
@@ -44,8 +45,8 @@ public partial class FieldCollidersCheck : Node3D
     Node3D world;
     FieldMap map;
     string dump;
-    double firstObjects = -1;
-    ulong firstMemory;
+    double secondObjects = -1;
+    ulong secondMemory;
     int nodeCap = 16;
     // the field's removal from the tree and its free, together (MS2_COLLIDER_FREE_CAP_MS): its physics bodies go with them
     double freeCapMs = 40;
@@ -60,7 +61,7 @@ public partial class FieldCollidersCheck : Node3D
         fields = new List<string>();
         foreach (var f in list)
             fields.Add(int.TryParse(f, out int id) ? FieldData.FindById(packs, id)?.XBlock ?? f : f);
-        fields.Insert(1, fields[0]);
+        fields.InsertRange(1, new[] { fields[0], fields[0] });
         dump = System.Environment.GetEnvironmentVariable("MS2_COLLIDER_DUMP");
         if (int.TryParse(System.Environment.GetEnvironmentVariable("MS2_COLLIDER_NODE_CAP"), out int cap)) nodeCap = cap;
         if (double.TryParse(System.Environment.GetEnvironmentVariable("MS2_COLLIDER_FREE_CAP_MS"), System.Globalization.CultureInfo.InvariantCulture, out double freeCap)) freeCapMs = freeCap;
@@ -218,13 +219,13 @@ public partial class FieldCollidersCheck : Node3D
         int wrappers = Wrappers(out _);
         GD.Print($"field colliders {name}: freed, objects {objects:F0}, wrappers {wrappers}, static memory {memory / 1024} KB, field bodies {FieldBodies.Live}");
         if (FieldBodies.Live != 0) fails.Add($"{name}: {FieldBodies.Live} field bodies left after the field was freed");
-        if (index == 0) { firstObjects = objects; firstMemory = memory; }
-        else if (index == 1)
+        if (index == 1) { secondObjects = objects; secondMemory = memory; }
+        else if (index == 2)
         {
-            if (objects > firstObjects + ObjectTolerance) fails.Add($"{name}: objects {objects:F0} after the second free, {firstObjects:F0} after the first");
+            if (objects > secondObjects + ObjectTolerance) fails.Add($"{name}: objects {objects:F0} after the third free, {secondObjects:F0} after the second");
             // with a display the renderer fills its own caches on later draws (about 1.2 MB more on the second free of Tria),
             // so static memory is compared only on the headless display server
-            if (DisplayServer.GetName() == "headless" && (long)memory > (long)firstMemory + MemoryTolerance) fails.Add($"{name}: static memory {memory / 1024} KB after the second free, {firstMemory / 1024} KB after the first");
+            if (DisplayServer.GetName() == "headless" && (long)memory > (long)secondMemory + MemoryTolerance) fails.Add($"{name}: static memory {memory / 1024} KB after the third free, {secondMemory / 1024} KB after the second");
         }
     }
 

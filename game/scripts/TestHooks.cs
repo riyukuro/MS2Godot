@@ -43,6 +43,7 @@ public static class Hook
     public const string ALERT_LOG = "MS2_ALERT_LOG";
     public const string ALERT_SIM_UNFOCUSED = "MS2_ALERT_SIM_UNFOCUSED";
     public const string BREAKABLE_STATE = "MS2_BREAKABLE_STATE";
+    public const string CAPSULE_SWEEP = "MS2_CAPSULE_SWEEP";
     public const string CHATGM_TEXT = "MS2_CHATGM_TEXT";
     public const string CHECK_SCENE = "MS2_CHECK_SCENE";
     public const string DAY_NIGHT_TIME = "MS2_DAY_NIGHT_TIME";
@@ -210,6 +211,7 @@ public static class Hook
     public const string ALERT_LOG = null;
     public const string ALERT_SIM_UNFOCUSED = null;
     public const string BREAKABLE_STATE = null;
+    public const string CAPSULE_SWEEP = null;
     public const string CHATGM_TEXT = null;
     public const string CHECK_SCENE = null;
     public const string DAY_NIGHT_TIME = null;

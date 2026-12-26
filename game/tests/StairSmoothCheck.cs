@@ -250,6 +250,7 @@ public partial class StairSmoothCheck : Node3D
         pc.EnterIdleOrFall(true);
         pc.GlobalPosition = c.Start + new Vector3(0, 2, 0);
         pc.ResetMotion();
+        MovementReferenceCheck.StartClock(pc);      // the walks compared count the same milliseconds of a fall
         for (float t = 0; t < 0.4f; t += dt) { step(dt); pc.Anim.Advance(dt); }
         pc.Input2 = new Vector2(0, 1);
         int frames = (int)MathF.Ceiling(c.Secs / dt), hold = Math.Max(1, (int)MathF.Round(0.05f / dt));

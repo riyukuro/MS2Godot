@@ -9,6 +9,12 @@ en: The moves of your character, its gear and animated things on the map follow 
 ko: \uB0B4 \uCE90\uB9AD\uD130\uC640 \uC7A5\uBE44, \uB9F5\uC5D0\uC11C \uC6C0\uC9C1\uC774\uB294 \uBB3C\uAC74\uC758 \uB3D9\uC791\uC774 \uAC8C\uC784 \uD30C\uC77C\uACFC \uB611\uAC19\uC774 \uC7AC\uC0DD\uB418\uACE0, \uBD88\uB7EC\uC624\uB294 \uC2DC\uAC04\uB3C4 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
 en: With a swim tube badge on, your own character swims in the badge's style too, as others already saw it.
 ko: \uC218\uC601 \uD29C\uBE0C \uBC30\uC9C0\uB97C \uB2EC\uBA74 \uB0B4 \uCE90\uB9AD\uD130\uB3C4 \uB0A8\uB4E4\uC774 \uBCF4\uB294 \uAC83\uACFC \uAC19\uC740 \uC218\uC601 \uB3D9\uC791\uC744 \uD569\uB2C8\uB2E4.
+en: Walking past blocks set at an angle, along corners and against leaning walls no longer stops or shifts the character by a few steps.
+ko: \uBE44\uC2A4\uB4EC\uD788 \uB193\uC778 \uBE14\uB85D \uC606, \uBAA8\uC11C\uB9AC, \uAE30\uC6B8\uC5B4\uC9C4 \uBCBD\uC744 \uC9C0\uB098\uAC08 \uB54C \uCE90\uB9AD\uD130\uAC00 \uBA48\uCD94\uAC70\uB098 \uC870\uAE08\uC529 \uBC00\uB824\uB098\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: Running up steps, jumping at walls and landing are worked out more exactly, for your character and for everyone around you.
+ko: \uACC4\uB2E8 \uC624\uB974\uAE30, \uBCBD\uC744 \uD5A5\uD55C \uC810\uD504, \uCC29\uC9C0\uB97C \uB354 \uC815\uD655\uD558\uAC8C \uACC4\uC0B0\uD569\uB2C8\uB2E4. \uB0B4 \uCE90\uB9AD\uD130\uC640 \uC8FC\uBCC0\uC758 \uBAA8\uB4E0 \uCE90\uB9AD\uD130\uC5D0 \uC801\uC6A9\uB429\uB2C8\uB2E4.
+en: Many players or monsters walking at once cost the game much less work.
+ko: \uB9CE\uC740 \uD50C\uB808\uC774\uC5B4\uB098 \uBAAC\uC2A4\uD130\uAC00 \uD55C\uAEBC\uBC88\uC5D0 \uAC78\uC5B4\uB3C4 \uAC8C\uC784\uC758 \uBD80\uB2F4\uC774 \uD6E8\uC52C \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
 
 [2026-12-26]
 en: On phones and with a gamepad, the bag's main button uses a mount. On phones an item's text says to tap it and names the button to press.
