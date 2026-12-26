@@ -7,6 +7,13 @@ namespace Ms2.Ui.Hud;
 /// beside the stick and the buttons of the other thumb.</summary>
 public static class PhoneHouseRoom
 {
+    /// <summary>From <paramref name="top"/> down to the experience bars, or to the safe area's end where that is higher.</summary>
+    public static PhoneRect Whole(TouchLayout touch, PhoneMetrics m, int top)
+    {
+        int foot = touch.Height > 0f ? Math.Min(m.SafeBottom, (int)Math.Floor(touch.BarsY)) : m.SafeBottom;
+        return new PhoneRect(m.SafeLeft, top, m.SafeRight - m.SafeLeft, foot - m.Gap - top);
+    }
+
     /// <summary>The highest place of a box in the middle of a room, clear of what is taken: from the room's top down, at each height
     /// between the taken boxes left and right of the middle. No height has the width it needs: empty.</summary>
     /// <param name="least">The narrowest box that is of use, <paramref name="most"/> the widest one wanted.</param>

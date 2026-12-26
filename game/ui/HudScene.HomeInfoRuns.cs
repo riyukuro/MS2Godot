@@ -54,6 +54,9 @@ public partial class HudScene
 
     /// <summary>The house's page on a phone; null while the original windows show.</summary>
     internal PhoneHouseWindow PhoneHouseScripted => phoneHouse;
+    internal PhoneFurnitureWindow PhoneFurnitureScripted => PhoneFurniture;
+    internal UgcCubePaletteDialogController CubePaletteScripted => cubePalette;
+    internal long MesosScripted => hudModel.Player.Mesos;
 
     /// <summary>The windows that show now, by their movies' names, the house's own and the ones of the screen itself with them.</summary>
     internal HashSet<string> ShownWindowsScripted()

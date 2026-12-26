@@ -83,6 +83,7 @@ public partial class HudScene
             if (touchOpen != TouchOpen.None) SetTouchOpen(TouchOpen.None);      // one of them is open at a time
             if (compactOn) compactPanel.OpenList(false);
             ClosePhoneHousePage();
+            ClosePhoneFurniture();
         };
         return chat;
     }

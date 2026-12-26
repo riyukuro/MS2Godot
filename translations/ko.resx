@@ -913,6 +913,15 @@
   <data name="$s_ms2godot_house_piece" xml:space="preserve">
     <value>가구 설정</value>
   </data>
+  <data name="$s_ms2godot_furniture_use" xml:space="preserve">
+    <value>이 가구 사용</value>
+  </data>
+  <data name="$s_ms2godot_furniture_counts" xml:space="preserve">
+    <value>설치 / 보유</value>
+  </data>
+  <data name="$s_ms2godot_furniture_design" xml:space="preserve">
+    <value>디자인 만들기</value>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>지금은 할 수 없습니다.</value>
   </data>

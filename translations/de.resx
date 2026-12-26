@@ -915,6 +915,15 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_house_piece" xml:space="preserve">
     <value>Einrichtung einstellen</value>
   </data>
+  <data name="$s_ms2godot_furniture_use" xml:space="preserve">
+    <value>Dieses Möbel nehmen</value>
+  </data>
+  <data name="$s_ms2godot_furniture_counts" xml:space="preserve">
+    <value>Platziert / im Besitz</value>
+  </data>
+  <data name="$s_ms2godot_furniture_design" xml:space="preserve">
+    <value>Design erstellen</value>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>Im Moment nicht möglich.</value>
   </data>

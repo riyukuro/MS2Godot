@@ -915,6 +915,15 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_house_piece" xml:space="preserve">
     <value>Régler le meuble</value>
   </data>
+  <data name="$s_ms2godot_furniture_use" xml:space="preserve">
+    <value>Prendre ce meuble</value>
+  </data>
+  <data name="$s_ms2godot_furniture_counts" xml:space="preserve">
+    <value>Placés / possédés</value>
+  </data>
+  <data name="$s_ms2godot_furniture_design" xml:space="preserve">
+    <value>Créer le design</value>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>Impossible pour le moment.</value>
   </data>
