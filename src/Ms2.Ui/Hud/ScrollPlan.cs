@@ -77,6 +77,8 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
     public const string CountName = "m_inputCount", CountButtons = "m_btnCounts", CountButton = "m_min";
     /// <summary>What is added to the count by the buttons between the first, which sets the least, and the last, which sets the most.</summary>
     public static readonly int[] CountSteps = [0, 1, 10, 100, 0];
+    /// <summary>The words on these buttons, as the movie labels them.</summary>
+    public static readonly string[] StepWords = ["$s_msgbox_min", "$s_msgbox_addsome1", "$s_msgbox_addsome2", "$s_msgbox_addsome3", "$s_msgbox_max"];
 
     /// <summary>What the window draws at places of its own, or only where it is asked for.</summary>
     static readonly HashSet<string> Placed = ["m_require1", "m_require2", "m_require3", "m_require4", "m_require5", CountName, CountButtons, "m_debugAddMax", "m_debugAdd10"];

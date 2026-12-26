@@ -11,7 +11,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
 
     const string Exit = "export_btn_exit", PriceField = "textField", Ground = "export_tooltip_mergeoption_bg_2line", HolderName = "m_name", HolderLevel = "m_level";
     const string CountGround = "UIItemExchangeScrollDialog_input_cnt", CountStep = "UIItemExchangeScrollDialog_bnt_cnt";
-    static readonly string[] CountStates = ["default", "over", "focused", "disabled"], StepWords = ["Min", "+1", "+10", "+100", "Max"];
+    static readonly string[] CountStates = ["default", "over", "focused", "disabled"];
 
     const int MostLocks = 8;
 
@@ -491,7 +491,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
             {
                 var pic = pics.Get(p.Symbol, p.Frame);
                 DrawPicture(p.Layer, pic, Vector2.Zero);
-                foreach (var f in pic.Texts) DrawRich(p.Layer, f, StepWords[which], Vector2.Zero, shrinks: true);
+                foreach (var f in pic.Texts) DrawRich(p.Layer, f, Says(ScrollPlan.StepWords[which]), Vector2.Zero, shrinks: true);
             });
             var box = plan.CountStepAt(i);
             Put(steps[i].Layer, At(box.X, box.Y));

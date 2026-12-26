@@ -19,7 +19,7 @@ public sealed class PhoneScrollHost : PhoneWindowHost
         window.State.Opening = host =>
         {
             var e = Build(host);
-            window.MarkAll();
+            window.Start();
             return e;
         };
         ScrollWindowHost.Wire(window.State, controller);

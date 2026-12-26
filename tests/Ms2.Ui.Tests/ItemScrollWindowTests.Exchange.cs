@@ -143,6 +143,23 @@ public partial class ItemScrollWindowTests
         Assert.That(r.Hand.State.Board.Slots[2].Name, Does.Contain("2").And.Contain("3"));
     }
 
+    /// <summary>The buttons beside the count say what the game's own text table says for them.</summary>
+    [GameData]
+    [Test]
+    public void TheCountButtonsSpeakThePlayersLanguage()
+    {
+        var r = new Making();
+        r.Start(BoardLook.Phone);
+        Assert.That(r.Hand.Finger.Part(r.Hand.Page.Window.Materials, "most").Label, Is.EqualTo("s_msgbox_max"));
+        var packs = TestData.Packs(DataSets.Dir());
+        foreach (string folder in new[] { "kr", "en", "de", "fr", "es", "pt", "jp", "cn" }.Where(l => packs.Exists("Xml", $"string/{l}/korflash.xml")))
+        {
+            var keys = Ms2.Formats.World.GameStrings.Parse(packs.Read("Xml", $"string/{folder}/korflash.xml")).Root.Elements("key").Select(static k => (string)k.Attribute("id")).ToHashSet();
+            Assert.That(ScrollPlan.StepWords.Where(w => !keys.Contains(w)), Is.Empty, folder);
+        }
+        Assert.That(ScrollPlan.StepWords, Has.Length.EqualTo(ScrollPlan.CountSteps.Length));
+    }
+
     /// <summary>What is typed counts at once and is cut to what can be made; an empty field is not a number.</summary>
     [GameData]
     [Test]

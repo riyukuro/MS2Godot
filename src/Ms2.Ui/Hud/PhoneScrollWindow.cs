@@ -29,6 +29,13 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
 
     public PhoneScrollWindow(PhoneKit kit, ScrollPlan plan) : base(kit) => (table, this.plan) = (new Table(this), plan);
 
+    /// <summary>The words that wait for the translator.</summary>
+    public void Start()
+    {
+        MostLabel = T(ScrollPlan.StepWords[^1]);
+        MarkAll();
+    }
+
     public override bool ShowsFilm => false;
 
     void Take(ScrollDirty what)
