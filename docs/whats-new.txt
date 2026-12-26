@@ -4,6 +4,10 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-26]
+en: On phones and with a gamepad, the bag's main button uses a mount. On phones an item's text says to tap it and names the button to press.
+ko: \uD734\uB300\uD3F0\uACFC \uAC8C\uC784\uD328\uB4DC\uC5D0\uC11C \uAC00\uBC29\uC758 \uAE30\uBCF8 \uBC84\uD2BC\uC73C\uB85C \uD0C8\uAC83\uC744 \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uC544\uC774\uD15C \uC124\uBA85\uC774 \uC544\uC774\uD15C\uC744 \uB204\uB978 \uB2E4\uC74C \uC5B4\uB5A4 \uBC84\uD2BC\uC744 \uB20C\uB7EC\uC57C \uD558\uB294\uC9C0 \uC54C\uB824 \uC90D\uB2C8\uB2E4.
+
 [2026-12-25.8]
 en: Global servers: the wedding mark in another player's character window tells how many days the couple has been married.
 ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4\uC758 \uCE90\uB9AD\uD130 \uCC3D\uC5D0\uC11C \uACB0\uD63C \uD45C\uC2DC\uC5D0 \uACB0\uD63C\uD55C \uC9C0 \uBA70\uCE60\uC9F8\uC778\uC9C0 \uB098\uC635\uB2C8\uB2E4.

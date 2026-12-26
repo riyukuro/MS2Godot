@@ -962,6 +962,10 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Learn</value>
     <comment>Bag on a phone: the main button of a chosen item.</comment>
   </data>
+  <data name="$s_ms2godot_bag_how" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>In your bag: tap it, then {0}.</value>
+    <comment>Phone: last line in the description of an item. The player taps the item in the bag, then the button beside it. {0} is the name on that button: Use, Open, Read, Learn or Equip.</comment>
+  </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
     <value>You can't trade this item.</value>
     <comment>Bag on a phone: why the item is grey while a trade is open.</comment>
