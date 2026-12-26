@@ -69,7 +69,12 @@ public sealed class QuestNavigationController : UiController
         internal object DistanceField;
         internal bool DistanceLookedUp;
         internal string DistanceText;
+        internal INavigationSign Sign;
     }
+
+    /// <summary>Makes what a marker of a class ("pc", "target", "portal") is drawn with; null while the movie draws them.</summary>
+    public Func<string, INavigationSign> Make;
+    bool Drawable => Make != null || Host?.Entity != null;
 
     /// <summary>WorldService::GetFieldId.</summary>
     public Func<int> FieldId = () => 0;
@@ -185,6 +190,8 @@ public sealed class QuestNavigationController : UiController
             marker.Next = m.Next;
             if (prev == null) bins[i] = marker; else prev.Next = marker;
             m.Next = null;
+            m.Sign?.Free();      // the movie keeps the clip of the marker before it, which nothing moves any more
+            m.Sign = null;
             return;
         }
         marker.Next = bins[i];
@@ -222,10 +229,12 @@ public sealed class QuestNavigationController : UiController
     /// </summary>
     public void RemoveNpc(int objectId)
     {
-        if (Host?.Entity == null) return;
+        if (!Drawable) return;
         string key = "npc_" + objectId;
         if (Find(key) is not { } m) return;
         RemoveChild(m);
+        m.Sign?.Free();
+        m.Sign = null;
         RemoveKey(key);
     }
 
@@ -281,6 +290,7 @@ public sealed class QuestNavigationController : UiController
     /// </summary>
     bool Create(Marker m)
     {
+        if (Make != null) return (m.Sign = Make(m.Class)) != null;
         if (Host?.Entity == null) return false;
         var v = Host.Invoke(Host.Entity, "create", m.Class, Host.Obj(("id", m.Key)));
         if (Ms2.Avm2.Rt.IsNullish(v)) return false;  // undefined (null here: no movie)
@@ -297,13 +307,31 @@ public sealed class QuestNavigationController : UiController
                 if (m.Clip == null) Create(m);
     }
 
+    /// <summary>Every marker in the way <see cref="Make"/> names now, off until the next frame.</summary>
+    public void Redraw()
+    {
+        foreach (var head in bins)
+            for (var m = head; m != null; m = m.Next)
+            {
+                m.Sign?.Free();
+                m.Sign = null;
+                m.Clip = null;
+                m.Shown = m.Placed = false;
+                m.Alpha = 100f;
+                m.Visible = null;
+                m.DistanceText = null;
+                Create(m);
+            }
+    }
+
     /// <summary>vfunc_43 is UISwfEntity's, which does nothing.</summary>
     public override void Layout(double stageW, double stageH) { }
 
     /// <summary>vfunc_3 (@0x140e7aac0), the unload: removeAll on the root and the map cleared (back to 17 bins).</summary>
     public void Unload()
     {
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "removeAll");
+        foreach (var m in Markers) m.Sign?.Free();
+        if (Make == null && Host?.Entity != null) Host.Invoke(Host.Entity, "removeAll");
         bins = new Marker[PickSize(0)];
         count = 0;
     }
@@ -311,6 +339,7 @@ public sealed class QuestNavigationController : UiController
     /// <summary>AddChild (@0x140e7b890): 0 without the movie or a clip; already added = 1; else addChild(clip).</summary>
     bool AddChild(Marker m)
     {
+        if (m.Sign != null) { if (!m.Shown) m.Sign.SetShown(true); return true; }
         if (Host?.Entity == null || m.Clip == null) return false;
         if (m.Shown) return true;
         Host.Invoke(Host.Entity, "addChild", m.Clip);
@@ -320,6 +349,7 @@ public sealed class QuestNavigationController : UiController
     /// <summary>RemoveChild (@0x140e7ba00): 0 without the movie or a clip; not added = 1; else removeChild(clip).</summary>
     bool RemoveChild(Marker m)
     {
+        if (m.Sign != null) { if (m.Shown) m.Sign.SetShown(false); return true; }
         if (Host?.Entity == null || m.Clip == null) return false;
         if (!m.Shown) return true;
         Host.Invoke(Host.Entity, "removeChild", m.Clip);
@@ -336,7 +366,7 @@ public sealed class QuestNavigationController : UiController
     /// </summary>
     public void Tick(TraceResult result, TraceContext context)
     {
-        if (Host?.Entity == null) return;
+        if (!Drawable) return;
         int field = FieldId();
         foreach (var head in bins)
             for (var m = head; m != null; m = m.Next)
@@ -351,10 +381,11 @@ public sealed class QuestNavigationController : UiController
                     if (on) { if (AddChild(m)) m.Shown = true; }
                     else if (RemoveChild(m)) m.Shown = false;
                 }
-                if (alpha != m.Alpha && on && m.Clip != null)
+                if (alpha != m.Alpha && on && (m.Sign != null || m.Clip != null))
                 {
                     // ASDisplayObject::SetAlpha: DisplayInfo alpha in percent, the AS alpha 0 to 1
-                    Host.Set(m.Clip, "alpha", alpha / 100.0);
+                    if (m.Sign != null) m.Sign.SetAlpha(alpha / 100f);
+                    else Host.Set(m.Clip, "alpha", alpha / 100.0);
                     m.Alpha = alpha;
                 }
                 Place(m, result);
@@ -450,7 +481,7 @@ public sealed class QuestNavigationController : UiController
     /// </summary>
     void Place(Marker m, TraceResult r)
     {
-        if (m.Clip != null && m.Shown)
+        if ((m.Sign != null || m.Clip != null) && m.Shown)
         {
             if (Project(Anchor(m)) is { } pt)
             {
@@ -458,14 +489,26 @@ public sealed class QuestNavigationController : UiController
                 if (!m.Placed || x != m.X || y != m.Y)
                 {
                     m.X = x; m.Y = y; m.Placed = true;
-                    Host.Set(m.Clip, "x", (double)x);
-                    Host.Set(m.Clip, "y", (double)y);
+                    if (m.Sign != null) m.Sign.Place(x, y);
+                    else
+                    {
+                        Host.Set(m.Clip, "x", (double)x);
+                        Host.Set(m.Clip, "y", (double)y);
+                    }
                 }
                 SetVisible(m, true);
             }
             else SetVisible(m, false);
         }
-        if (m.Kind != Kind.Pc || r == null || m.Clip == null) return;
+        if (m.Kind != Kind.Pc || r == null) return;
+        if (m.Sign != null)
+        {
+            if (string.Equals(m.DistanceText, r.DistanceText, StringComparison.Ordinal)) return;
+            m.DistanceText = r.DistanceText;
+            m.Sign.SetDistance(r.DistanceText ?? "");
+            return;
+        }
+        if (m.Clip == null) return;
         // the client asks the clip for m_distance every frame (uiquestnavigation.cpp:218); the clip does not change, so once
         if (!m.DistanceLookedUp) { m.DistanceField = Host.Child("m_distance", m.Clip); m.DistanceLookedUp = true; }
         if (m.DistanceField == null || string.Equals(m.DistanceText, r.DistanceText, StringComparison.Ordinal)) return;
@@ -478,6 +521,7 @@ public sealed class QuestNavigationController : UiController
     {
         if (m.Visible == visible) return;
         m.Visible = visible;
-        Host.SetVisible(m.Clip, visible);
+        if (m.Sign != null) m.Sign.SetVisible(visible);
+        else Host.SetVisible(m.Clip, visible);
     }
 }

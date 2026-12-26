@@ -123,8 +123,9 @@ public partial class TargetBarLookDriver : Node
         return part;
     }
 
-    /// <summary>A line one pixel wide counts apart: a picture's edge at a part of a pixel.</summary>
-    internal static (int Apart, int Lines, Image Picture) Compare(Image a, Image b)
+    /// <summary>A line one pixel wide counts apart: a picture's edge at a part of a pixel. With <paramref name="rows"/> a level one
+    /// does too, not only an upright one.</summary>
+    internal static (int Apart, int Lines, Image Picture) Compare(Image a, Image b, bool rows = false)
     {
         var size = a.GetSize();
         byte[] p = a.GetData(), q = b.GetData(), d = new byte[p.Length];
@@ -141,8 +142,9 @@ public partial class TargetBarLookDriver : Node
             }
             far[i / 3] = m > 16;
         }
+        bool Far(int i) => i >= 0 && i < far.Length && far[i];
         for (int i = 0; i < far.Length - 1; i++)
-            if (far[i]) if (i > 0 && far[i - 1] || far[i + 1]) apart++; else lines++;
+            if (far[i]) if ((Far(i - 1) || Far(i + 1)) && (!rows || Far(i - size.X) || Far(i + size.X))) apart++; else lines++;
         using var diff = Image.CreateFromData(size.X, size.Y, false, Image.Format.Rgb8, d);
         var sheet = Image.CreateEmpty(size.X, size.Y * 3 + 8, false, Image.Format.Rgb8);
         sheet.Fill(Colors.Magenta);

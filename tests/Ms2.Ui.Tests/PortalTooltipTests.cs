@@ -306,4 +306,34 @@ public class PortalTooltipTests
         double dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
         return Math.Sqrt(dx * dx + dy * dy + dz * dz);
     }
+
+    sealed class Sign : ILabelSign
+    {
+        public readonly List<string> Did = new();
+        public void Show(string name, string guild, int color) => Did.Add($"text {name}|{guild}|{color}");
+        public void SetVisible(bool visible) => Did.Add("visible " + visible);
+        public void Place(float x, float y) => Did.Add($"at {x} {y}");
+        public void Free() => Did.Add("free");
+    }
+
+    [Test]
+    public void ATextOverAPortalWithoutItsMovieIsToldTheSame()
+    {
+        var portals = MakePortals();
+        portals.Apply(Spawned(100208689, 6, endTick: 400_000, startTick: 0));
+        var c = new PortalTooltipController(new PortalTooltip(portals.ById(100208689)));
+        CubeUgcHeadProject project = (Vector3 _, out float sx, out float sy) => { sx = 200f; sy = 150f; return true; };
+        Assert.DoesNotThrow(() => c.SyncFrame(100_000, project, 1f), "no movie yet: nothing to draw in");
+        var first = new Sign();
+        c.Draw(first);
+        c.SyncFrame(100_000, project, 1f);
+        string[] all = { $"text 05:00||{PortalTooltip.FontColor}", "visible True", "at 200 150" };
+        Assert.That(first.Did, Is.EquivalentTo(all));
+        c.SyncFrame(100_000, project, 1f);
+        Assert.That(first.Did, Has.Count.EqualTo(3), "nothing changed, nothing is said again");
+        var second = new Sign();
+        c.Draw(second);
+        c.SyncFrame(100_000, project, 1f);
+        Assert.That(second.Did, Is.EquivalentTo(all), "the other way is told all of it");
+    }
 }

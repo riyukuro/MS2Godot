@@ -79,6 +79,8 @@ public sealed class MasteryObjectMarkController : UiController
         public Node Node;
         public Cube Cube;
         public object Clip;
+        /// <summary>What stands for the clip while the marks are drawn without the movie (<see cref="Make"/>).</summary>
+        public IMarkSign Sign;
         public int Shown, Enabled;
         public string Prop = "", ObjName = "", Type = "", Status = "";
         public bool Visible;
@@ -90,6 +92,10 @@ public sealed class MasteryObjectMarkController : UiController
     /// (FUN_1412762d0); null when it is not in front of the camera.</summary>
     public readonly record struct Screen(float X, float Y, float Shift);
 
+    /// <summary>Makes the drawing of a mark, hidden; null while the movie's clips show the marks.</summary>
+    public Func<IMarkSign> Make;
+    /// <summary>The texts and the player's state, for when no movie brings them.</summary>
+    public UiModel Own;
     public MasteryRecipeTable Table = MasteryRecipeTable.Empty;
     public MasteryData Data = new();
     /// <summary>The local player's position, null without a local player (GetLocalPlayer()).</summary>
@@ -145,12 +151,14 @@ public sealed class MasteryObjectMarkController : UiController
     /// <summary>The clips <c>create</c> made.</summary>
     public int Created { get; private set; }
 
-    string Common(string key) => Model.Tables.Common(key) ?? "";
+    UiModel Read => Own ?? Model;
+    string Common(string key) => Read.Tables.Common(key) ?? "";
 
     /// <summary>AddNodeMark (@0x140e59bb0): with the movie up, create(name, x, y); a defined result is the clip, hidden at once.
     /// Without it the entry is empty until OnLoadComplete.</summary>
     public void AddNodeMark(Node n)
     {
+        if (Make != null) { nodes[n.Name] = new Mark { Node = n, Sign = Make() }; return; }
         if (Host?.Entity == null) { nodes[n.Name] = new Mark { Node = n }; return; }
         var v = Host.Invoke(Host.Entity, "create", n.Name, (double)n.X, (double)n.Y);
         if (Rt.IsNullish(v)) return;
@@ -163,6 +171,7 @@ public sealed class MasteryObjectMarkController : UiController
     /// or queues an empty entry until OnLoadComplete when the movie is not yet loaded.</summary>
     public void AddCubeMark(Cube c)
     {
+        if (Make != null) { cubes[c.Id] = new Mark { Cube = c, Sign = Make() }; return; }
         if (Host?.Entity == null) { cubes[c.Id] = new Mark { Cube = c }; return; }
         var v = Host.Invoke(Host.Entity, "create", c.Id, (double)c.X, (double)c.Y);
         if (Rt.IsNullish(v)) return;
@@ -190,27 +199,45 @@ public sealed class MasteryObjectMarkController : UiController
     }
 
     /// <summary>The unload (vfunc_3 @0x140e5a1c0): all node and cube marks are dropped.</summary>
-    public void Clear() { nodes.Clear(); cubes.Clear(); }
+    public void Clear()
+    {
+        foreach (var m in nodes.Values) m.Sign?.Free();
+        foreach (var m in cubes.Values) m.Sign?.Free();
+        nodes.Clear();
+        cubes.Clear();
+    }
+
+    /// <summary>The marks made anew in the way <see cref="Make"/> names now; the next frame gives them all they show.</summary>
+    public void Redraw()
+    {
+        var (ofNodes, ofCubes) = (nodes.Values.ToArray(), cubes.Values.ToArray());
+        Clear();
+        foreach (var m in ofNodes) AddNodeMark(m.Node);
+        foreach (var m in ofCubes) AddCubeMark(m.Cube);
+    }
 
     public override void Layout(double stageW, double stageH) { }
 
     /// <summary>RemoveMark (@0x140e5b450): with the movie up, remove(name) on the root and the entry dropped.</summary>
     public void RemoveMark(string name)
     {
-        if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "remove", name);
-        nodes.Remove(name);
-        cubes.Remove(name);
+        if (Make == null)
+        {
+            if (Host?.Entity == null) return;
+            Host.Invoke(Host.Entity, "remove", name);
+        }
+        if (nodes.Remove(name, out var node)) node.Sign?.Free();
+        if (cubes.Remove(name, out var cube)) cube.Sign?.Free();
     }
 
     /// <summary>vfunc_15 (@0x140e5a560): runs FUN_140e5a600 (nodes) and UpdateCubeMarks (@0x140e5ac30) once per frame.</summary>
     public void Process()
     {
-        if (Host?.Entity == null || PlayerPosition() is not { } player) return;
+        if (Make == null && Host?.Entity == null || PlayerPosition() is not { } player) return;
         gone.Clear();
         foreach (var (name, m) in nodes)
         {
-            if (m.Clip == null) continue;
+            if (m.Clip == null && m.Sign == null) continue;
             if (FindNode(name) is not { } n) { gone.Add(name); continue; }
             m.Node = n;
             float dx = player.X - n.X, dy = player.Y - n.Y, dz = player.Z - n.Z;
@@ -221,18 +248,10 @@ public sealed class MasteryObjectMarkController : UiController
                 continue;
             }
             double x = s.X + OffsetX, y = s.Y + s.Shift + OffsetY;
-            if (x != m.X || y != m.Y)
-            {
-                Host.Invoke(m.Clip, "setPosition", x, y);
-                m.X = x; m.Y = y;
-            }
+            Place(m, x, y);
             int show = dist < TooltipDistance && Usable(n) ? 1 : 0;
             if (!SameLevel(n)) show = 0;
-            if (m.Shown != show)
-            {
-                Host.Invoke(m.Clip, "showTooltip", show != 0);
-                m.Shown = show;
-            }
+            ShowTooltip(m, show);
             if (UpdateNodeMarkTexts(n, m)) SendMarkData(m);
             SetVisible(m, show != 0 || m.Enabled != 0);
         }
@@ -250,7 +269,7 @@ public sealed class MasteryObjectMarkController : UiController
         gone.Clear();
         foreach (var (id, m) in cubes)
         {
-            if (m.Clip == null) continue;
+            if (m.Clip == null && m.Sign == null) continue;
             if (FindCube(id) is not { } c) { gone.Add(id); continue; }
             if (c.ForbidExceptOwner == 1 && c.OwnerAccountId != myAccount) { gone.Add(id); continue; }
             m.Cube = c;
@@ -259,26 +278,14 @@ public sealed class MasteryObjectMarkController : UiController
             if (ProjectCube(c) is not { } s || dist > HideDistance || inBuild)
             {
                 SetVisible(m, false);
-                if (m.Shown != 0)
-                {
-                    Host.Invoke(m.Clip, "showTooltip", false);
-                    m.Shown = 0;
-                }
+                ShowTooltip(m, 0);
                 continue;
             }
             double x = s.X + CubeOffsetX, y = s.Y + s.Shift + CubeOffsetY;
-            if (x != m.X || y != m.Y)
-            {
-                Host.Invoke(m.Clip, "setPosition", x, y);
-                m.X = x; m.Y = y;
-            }
+            Place(m, x, y);
             bool usable = CubeUsable != null ? CubeUsable(c) : c.State != 1;
             int show = dist < TooltipDistance && usable && IsSameLevel(player.Z, c.Z) ? 1 : 0;
-            if (m.Shown != show)
-            {
-                Host.Invoke(m.Clip, "showTooltip", show != 0);
-                m.Shown = show;
-            }
+            ShowTooltip(m, show);
             if (UpdateCubeMarkTexts(c, m)) SendMarkData(m);
             SetVisible(m, show != 0 || m.Enabled != 0);
         }
@@ -298,8 +305,25 @@ public sealed class MasteryObjectMarkController : UiController
     void SetVisible(Mark m, bool visible)
     {
         if (m.Visible == visible) return;
-        Host.SetVisible(m.Clip, visible);
+        if (m.Sign != null) m.Sign.SetVisible(visible);
+        else Host.SetVisible(m.Clip, visible);
         m.Visible = visible;
+    }
+
+    void Place(Mark m, double x, double y)
+    {
+        if (x == m.X && y == m.Y) return;
+        if (m.Sign != null) m.Sign.Place((float)x, (float)y);
+        else Host.Invoke(m.Clip, "setPosition", x, y);
+        m.X = x; m.Y = y;
+    }
+
+    void ShowTooltip(Mark m, int show)
+    {
+        if (m.Shown == show) return;
+        if (m.Sign != null) m.Sign.ShowTooltip(show != 0);
+        else Host.Invoke(m.Clip, "showTooltip", show != 0);
+        m.Shown = show;
     }
 
     /// <summary>UpdateNodeMarkTexts (@0x140e5b520): the recipe's texts, then the object's name.</summary>
@@ -335,7 +359,7 @@ public sealed class MasteryObjectMarkController : UiController
             };
             type = TypeClass(r.Type);
             // uimasteryobjectmark.cpp:454-463: WorldService::GetLocalPlayer() != 0 (PlayerPosition() is non-null in live fields)
-            if (Model.HasLocalPlayer || PlayerPosition() != null)
+            if (Read.HasLocalPlayer || PlayerPosition() != null)
             {
                 uint level = Data.Get(r.Type);
                 int factor = Table.Factor(recipeId, level);
@@ -359,6 +383,9 @@ public sealed class MasteryObjectMarkController : UiController
     }
 
     /// <summary>SendMarkData (@0x140e5bd80): setData({objName, prop, status, type}).</summary>
-    void SendMarkData(Mark m) =>
-        Host.Invoke(m.Clip, "setData", Host.Obj(("objName", m.ObjName), ("prop", m.Prop), ("status", m.Status), ("type", m.Type)));
+    void SendMarkData(Mark m)
+    {
+        if (m.Sign != null) m.Sign.SetData(m.ObjName, m.Prop, m.Status, m.Type);
+        else Host.Invoke(m.Clip, "setData", Host.Obj(("objName", m.ObjName), ("prop", m.Prop), ("status", m.Status), ("type", m.Type)));
+    }
 }

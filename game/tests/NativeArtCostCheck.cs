@@ -92,6 +92,20 @@ public partial class NativeArtCostCheck : Node
         ("phone chat button", PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, 20),
         ("server list", ServerCanvas.Movie, ServerCanvas.Ask, 920),
         ("server list boxes", ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, 30),
+        ("name signs", NameSignArt.Movie, NameSignArt.Ask, 100),
+        ("health bars", HpBarArt.Movie, HpBarArt.Ask, 100),
+        ("chat balloons", BalloonSignArt.Movie, BalloonSignArt.Ask, 100),
+        ("texts over places", LabelSignArt.Movie, LabelSignArt.Ask, 100),
+        ("boxes over furniture", BootySignArt.Movie, BootySignArt.Ask, 100),
+        ("marks of gathering nodes", MarkSignArt.Movie, MarkSignArt.Ask, 100),
+        ("marks of the quest guide", QuestArrowSignArt.Movie, QuestArrowSignArt.Ask, 1300),
+        ("animations of the damage numbers", DamageSignArt.Movie, DamageSignArt.Ask, 600),
+        ("words of the damage numbers", DamageWordArt.Movie, DamageWordArt.Ask, 60),
+        ("a damage font", "uidamagefont_70400001", DamageFontArt.Ask, 80),
+        ("profile pictures", ProfileSignArt.Movie, ProfileSignArt.Ask, 100),
+        ("effect balloons", EffectBalloonArt.Movie, EffectBalloonArt.Ask, 100),
+        ("shield gauges", ShieldSignArt.Movie, ShieldSignArt.Ask, 100),
+        ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
     ];
 
     public override void _Ready()
@@ -104,9 +118,9 @@ public partial class NativeArtCostCheck : Node
             {
                 Make(assets, art.Movie, art.Ask);
                 Collect();
-                var (line, first, again, pictures) = Make(assets, art.Movie, art.Ask);
+                var (line, first, again, anything) = Make(assets, art.Movie, art.Ask);
                 GD.Print($"native art cost: {art.Name}: {line}");
-                if (pictures == 0) fails.Add($"{art.Name}: no pictures");
+                if (!anything) fails.Add($"{art.Name}: no pictures");
                 if (first > art.CapKb) fails.Add($"{art.Name}: {first:0} KB for its pictures, cap {art.CapKb:0}");
                 if (again > 0) fails.Add($"{art.Name}: {again} pictures made again for the same ones asked for");
             }
@@ -116,7 +130,7 @@ public partial class NativeArtCostCheck : Node
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
-    static (string Line, double First, int Again, int Pictures) Make(UiAssets assets, string movie, Action<NativePictures> ask)
+    static (string Line, double First, int Again, bool Anything) Make(UiAssets assets, string movie, Action<NativePictures> ask)
     {
         var layouts = new NativeArt(assets);
         var pics = new NativePictures(layouts, movie);
@@ -127,7 +141,7 @@ public partial class NativeArtCostCheck : Node
         int remade = pics.Flattened - flattened;
         var made = pics.Made.ToArray();
         return ($"layouts {read.Kb:0} KB {read.Ms:0.0} ms, pictures {first.Kb:0} KB {first.Ms:0.0} ms, again {again.Kb:0} KB and {remade} made again; "
-            + $"{made.Length} pictures, {made.Sum(p => p.Picture.Quads.Count)} pieces, {pics.AtlasFiles().Count} atlases", first.Kb, remade, made.Length);
+            + $"{made.Length} pictures, {made.Sum(p => p.Picture.Quads.Count)} pieces, {pics.AtlasFiles().Count} atlases", first.Kb, remade, made.Length > 0 || pics.AtlasFiles().Count > 0);
     }
 
     static void Collect()

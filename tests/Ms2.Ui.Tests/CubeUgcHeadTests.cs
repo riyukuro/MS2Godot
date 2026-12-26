@@ -140,4 +140,34 @@ public class CubeUgcHeadTests
         ctrl.SyncFrame(triggerEditorOpen: false, debugUi: false, project, 1f);
         Assert.That(disp.visible, Is.False);
     }
+
+    sealed class Sign : ILabelSign
+    {
+        public readonly List<string> Did = new();
+        public void Show(string name, string guild, int color) => Did.Add($"text {name}|{guild}|{color}");
+        public void SetVisible(bool visible) => Did.Add("visible " + visible);
+        public void Place(float x, float y) => Did.Add($"at {x} {y}");
+        public void Free() => Did.Add("free");
+    }
+
+    [Test]
+    public void AHeadWithoutItsMovieIsToldTheSame()
+    {
+        var head = new CubeUgcHead(0x010203, new Vector3(150f, 300f, 150f), "TriggerCube", 100, isTriggerTool: true, isTriggerControl: false);
+        head.Show(0x010203);
+        var c = new CubeUgcHeadController(head);
+        CubeUgcHeadProject project = (Vector3 _, out float sx, out float sy) => { sx = 200f; sy = 150f; return true; };
+        Assert.DoesNotThrow(() => c.SyncFrame(triggerEditorOpen: true, debugUi: false, project, 1f), "no movie yet: nothing to draw in");
+        var first = new Sign();
+        c.Draw(first);
+        c.SyncFrame(triggerEditorOpen: true, debugUi: false, project, 1f);
+        string[] all = { $"text {head.CubeName}|{head.IdText}|{head.FontColor}", "visible True", "at 200 150" };
+        Assert.That(first.Did, Is.EquivalentTo(all));
+        c.SyncFrame(triggerEditorOpen: true, debugUi: false, project, 1f);
+        Assert.That(first.Did, Has.Count.EqualTo(3), "nothing changed, nothing is said again");
+        var second = new Sign();
+        c.Draw(second);
+        c.SyncFrame(triggerEditorOpen: true, debugUi: false, project, 1f);
+        Assert.That(second.Did, Is.EquivalentTo(all), "the other way is told all of it");
+    }
 }

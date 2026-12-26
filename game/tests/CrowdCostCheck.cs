@@ -470,7 +470,7 @@ public partial class CrowdCostCheck : Node
 
     /// <summary>The CPU time of the main thread, the render thread and all others over a run of frames, from the scheduler's
     /// counters (Linux: /proc/self/task/N/schedstat, nanoseconds on a core): a wait or a frame cap is not in it.</summary>
-    sealed class Clock
+    internal sealed class Clock
     {
         public static int RenderTid;
         [DllImport("libc")] static extern int gettid();

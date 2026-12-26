@@ -20,8 +20,16 @@ namespace Ms2Godot.Tests;
 /// </summary>
 public partial class NameTagGuildCheck : Node3D
 {
+    static string LineText(MovieClipNode line)
+    {
+        foreach (var c in line?.AllClips() ?? [])
+            foreach (var f in c.TextFields) return f.Text ?? "";
+        return "";
+    }
+
     public override void _Ready()
     {
+        Settings.OriginalInventory = true;   // the clip of the original signs is what this check reads
         var packs = PackSet.Shared(Settings.DataDir);
         var tags = new LiveNameTags(packs);
         AddChild(tags);
@@ -52,9 +60,9 @@ public partial class NameTagGuildCheck : Node3D
         var nodes = new System.Collections.Generic.List<MovieClipNode>();
         float SymbolY(MovieClipNode n) => n?.FindClip("m_symbol")?.Position.Y ?? float.NaN;
         var a = Add("A", "Guild", 1);
-        nodes.Add(tags.GetChild<MovieClipNode>(tags.GetChildCount() - 1));
+        nodes.Add(tags.TagNode(a));
         var b = Add("B", "", 2);
-        nodes.Add(tags.GetChild<MovieClipNode>(tags.GetChildCount() - 1));
+        nodes.Add(tags.TagNode(b));
         Check(tags.ShownGuild(a) == "<Guild>", $"a player added in a guild shows '{tags.ShownGuild(a)}'");
         Check(tags.ShownGuild(b) == "", $"a player added outside a guild shows '{tags.ShownGuild(b)}'");
         Check(SymbolY(nodes[0]) == -88 && SymbolY(nodes[1]) == -66, $"symbol lines at {SymbolY(nodes[0])} / {SymbolY(nodes[1])}, want -88 / -66");
@@ -88,8 +96,8 @@ public partial class NameTagGuildCheck : Node3D
         // the own tag (the MyPC's UINameTag entity)
         var own = new PlayerNameTag(new UiAssets(packs), Ms2.Ui.FeatureElements.Constants(packs), "Me", new Vector2(1280, 720));
         AddChild(own);
-        var ownNode = own.GetChild<MovieClipNode>(0);
-        string OwnLine() => LiveNameTags.LineText(ownNode.FindClip("m_guild"));
+        var ownNode = own.TagNode;
+        string OwnLine() => LineText(ownNode.FindClip("m_guild"));
         own.SetSymbol(symbol, true, 50, 10);
         Check(OwnLine() == "" && SymbolY(ownNode) == -66, $"the own tag before a guild: '{OwnLine()}' symbol at {SymbolY(ownNode)}");
         own.SetGuild("Guild");

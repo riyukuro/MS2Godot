@@ -16,13 +16,24 @@ public sealed partial class BootyPopupLayer : CanvasLayer
     readonly UiAssets assets;
     readonly ClientConstants constants;
     readonly GameTables tables;
-    readonly Dictionary<BootyPopup, (BootyPopupController Controller, MovieDialog Movie)> movies = new();
+    readonly Dictionary<BootyPopup, Entry> boxes = new();
+    readonly BootySigns signs;
     BootyPopups popups;
     FunctionCubes cubes;
     Camera3D camera;
     Viewport sizeSource;
     Vector2 size = new(1280, 720);
     float u = 1;
+
+    /// <summary>A box with what draws it: its movie or a sign.</summary>
+    sealed class Entry
+    {
+        public BootyPopupController Controller;
+        public MovieDialog Movie;
+        public BootySign Sign;
+        public void Free() { Movie?.QueueFree(); Sign?.Free(); }
+    }
+
     readonly Func<long> tickMs = HudScene.GateTickMs ?? (() => System.Environment.TickCount64);
 
     /// <summary>The local player (the pc FUN_1410c8a90 measures from).</summary>
@@ -35,6 +46,8 @@ public sealed partial class BootyPopupLayer : CanvasLayer
         Name = "BootyPopups";
         Layer = MovieLayerHost.WorldCanvasLayer(CommonDepth.ChatBalloon);
         MovieLayerHost.Bind(this, CommonDepth.ChatBalloon);   // UIBootyPopup ctor (uibootypopup.cpp:58): LoadSwf(7, 0, 0)
+        Offset = UiScale.MovieOrigin;
+        signs = new BootySigns(this, assets, Draw);
     }
     public BootyPopupLayer() { }
 
@@ -57,30 +70,45 @@ public sealed partial class BootyPopupLayer : CanvasLayer
     {
         if (popups == null) return;
         popups.Dispose();
-        foreach (var kv in movies) kv.Value.Movie.QueueFree();
-        movies.Clear();
+        foreach (var e in boxes.Values) e.Free();
+        boxes.Clear();
         popups = null;
         cubes = null;
     }
 
     void Open(BootyPopup p)
     {
-        if (movies.ContainsKey(p)) return;
+        if (boxes.ContainsKey(p)) return;
+        var e = boxes[p] = new Entry { Controller = new BootyPopupController(p) };
+        // the first gives all of them what draws them
+        if (signs.Started) Dress(e, signs.Drawn);
+        else signs.Start();
+    }
+
+    /// <summary>Gives every box what draws it: a sign, or its movie.</summary>
+    void Draw(bool native)
+    {
+        foreach (var e in boxes.Values) Dress(e, native);
+    }
+
+    void Dress(Entry e, bool native)
+    {
+        e.Free();
+        (e.Movie, e.Sign) = (null, native ? signs.New() : null);
+        e.Controller.Draw(e.Sign);
+        if (native) return;
         try
         {
-            var c = new BootyPopupController(p);
-            var m = new MovieDialog(assets, c, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720)) { Visible = false };
-            AddChild(m);
-            m.Relayout(size);
-            movies[p] = (c, m);
+            e.Movie = new MovieDialog(assets, e.Controller, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720)) { Visible = false };
+            AddChild(e.Movie);
+            e.Movie.Relayout(size);
         }
-        catch (Exception e) { GD.PushWarning("booty popup movie: " + e.Message); }
+        catch (Exception x) { GD.PushWarning("booty popup movie: " + x.Message); }
     }
 
     void Drop(BootyPopup p)
     {
-        if (!movies.Remove(p, out var x)) return;
-        x.Movie.QueueFree();
+        if (boxes.Remove(p, out var e)) e.Free();
     }
 
     public override void _EnterTree()
@@ -102,7 +130,8 @@ public sealed partial class BootyPopupLayer : CanvasLayer
     {
         size = GetViewport().GetVisibleRect().Size;
         u = UiScale.For(size);
-        foreach (var x in movies.Values) x.Movie.Relayout(size);
+        signs?.Rescale(u);
+        foreach (var e in boxes.Values) e.Movie?.Relayout(size);
     }
 
     public override void _Process(double delta)
@@ -110,17 +139,19 @@ public sealed partial class BootyPopupLayer : CanvasLayer
         var grid = Viewer != null && IsInstanceValid(Viewer) ? Viewer.Cubes?.Cells.Functions : null;
         if (grid != cubes) { if (grid == null) Unbind(); else Bind(grid); }
         if (popups == null) return;
+        signs.Advance(delta);
         camera ??= GetViewport().GetCamera3D();
         bool hasPc = Viewer != null && IsInstanceValid(Viewer);
         System.Numerics.Vector3? pc = null;
         if (hasPc) { var g = Viewer.GlobalPosition; pc = new System.Numerics.Vector3(g.X, -g.Z, g.Y); }
         popups.Tick(pc, unchecked((uint)tickMs()));
-        if (movies.Count == 0) return;
-        foreach (var (p, x) in movies)
+        if (boxes.Count == 0) return;
+        foreach (var (p, x) in boxes)
         {
             var (w, h) = x.Controller.Size();
             p.Frame(hasPc, Project, 1f / u, w, h);
-            x.Movie.Visible = p.Visible;
+            if (x.Movie != null) x.Movie.Visible = p.Visible;
+            x.Controller.SetVisible(p.Visible);
             if (p.Visible) x.Controller.Place(p.Position.X, p.Position.Y);
         }
     }

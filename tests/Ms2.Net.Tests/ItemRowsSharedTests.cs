@@ -24,6 +24,7 @@ public class ItemRowsSharedTests {
         var kinds = new Ms2Godot.Net.ItemKinds(packs, table);
         int items = 0, empty = 0;
         var off = new List<string>();
+        bool Drawn(string path) => packs.Exists("Resource/Image", Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ResourceImageEntry(path));
         foreach (var entry in packs.List("Xml").Where(n => n.StartsWith("itemdata/", StringComparison.OrdinalIgnoreCase)).ToList()) {
             foreach (var e in PackXml.Parse(packs.Read("Xml", entry)).Root.Elements("item")) {
                 if (!int.TryParse((string) e.Attribute("id"), out int id)) continue;
@@ -43,8 +44,11 @@ public class ItemRowsSharedTests {
                 bool ucc = !string.IsNullOrEmpty((string) env.Element("ucc")?.Attribute("mesh"));
                 string icon = (string) prop?.Attribute("slotIcon") ?? "";
                 var d = table.Get(id);
-                string got = d == null ? "null" : $"{kinds.TypeOf(id)} {d.SkinType != 0} {(kinds.ExtraOf(id) & ItemExtra.Ugc) != 0} {kinds.SlotMax(id)} {kinds.IconPath(id)} {d.ItemPreset} {d.Type == 1 && d.Subtype == 0xd}";
-                string want = $"{type} {skin != 0} {ucc || type == 0x16} {slotMax} {Ms2.Net.Packets.ItemIcon.Path(id, icon)} {preset} {type == 1 && sub == 0xd}";
+                // a row whose own picture no archive holds shows another one (ItemPictures), which has to be there
+                string shown = kinds.IconPath(id), picture = Ms2.Net.Packets.ItemIcon.Path(id, icon);
+                if (shown != picture && !Drawn(picture) && Drawn(shown)) picture = shown;
+                string got = d == null ? "null" : $"{kinds.TypeOf(id)} {d.SkinType != 0} {(kinds.ExtraOf(id) & ItemExtra.Ugc) != 0} {kinds.SlotMax(id)} {shown} {d.ItemPreset} {d.Type == 1 && d.Subtype == 0xd}";
+                string want = $"{type} {skin != 0} {ucc || type == 0x16} {slotMax} {picture} {preset} {type == 1 && sub == 0xd}";
                 if (got != want && off.Count < 20) off.Add($"{id}: {got}, the file {want}");
             }
         }
