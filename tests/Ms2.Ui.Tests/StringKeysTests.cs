@@ -109,7 +109,7 @@ public class StringKeysTests
     /// plain "s_" literal is a GetStringByKey / GetStringCommonByKey key of the common table (stringcommon.xml). A key that only the
     /// other table has is looked up in the wrong one (it shows as the raw key or as nothing). Keys in neither table are the data's
     /// (the client shows the same) and are not checked; neither are generated files and the list of rows with touch words. A Flash row that is only our own text
-    /// (<see cref="GameStrings.OwnFlashText"/>, <see cref="OwnPhoneText"/>) does not make a common lookup of the same key a wrong one.
+    /// (<see cref="GameStrings.OwnFlashText"/>, <see cref="OwnTexts"/>) does not make a common lookup of the same key a wrong one.
     /// </summary>
     [Test]
     [GameData]
@@ -130,7 +130,7 @@ public class StringKeysTests
             {
                 bool inFlash = flash.TryGetValue("$" + key, out var text), inCommon = common.ContainsKey(key);
                 bool ours = inFlash && GameStrings.OwnFlashText.TryGetValue("$" + key, out var own)
-                    && (own == text || OwnPhoneText.Languages.GetValueOrDefault(l)?.GetValueOrDefault("$" + key) == text);
+                    && (own == text || OwnTexts.Of(l)?.GetValueOrDefault("$" + key) == text);
                 if (isFlash ? !inFlash && inCommon : inFlash && !ours && !inCommon)
                     wrong.Add($"{l}: {(isFlash ? "$" : "")}{key} ({(isFlash ? "Flash lookup, common row" : "common lookup, Flash row")}) {string.Join(" ", where.Take(3))}");
             }
@@ -253,7 +253,7 @@ public class StringKeysTests
             // our own words in the folder's language come before any other language's: Korean where the kr folder is mostly in Korean
             // (the kr folder of a translated data set can be in another language), the phone windows' texts in the others; a row left as
             // the localisation marker is no text, so ours stands there too
-            var ours = l == "kr" && expect.Values.Count(GameStrings.IsKorean) * 2 > expect.Count ? OwnKoreanText.Rows : OwnPhoneText.Languages.GetValueOrDefault(l);
+            var ours = l == "kr" && expect.Values.Count(GameStrings.IsKorean) * 2 > expect.Count ? OwnTexts.Of("kr") : l is "kr" or "en" ? null : OwnTexts.Of(l);
             if (ours != null)
             {
                 GameStrings.FillUntranslated(expect, ours);

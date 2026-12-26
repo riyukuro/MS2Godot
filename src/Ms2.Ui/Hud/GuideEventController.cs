@@ -1,5 +1,6 @@
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
+using Ms2.Ui.Accessibility;
 using Ms2.Ui.Guide;
 
 namespace Ms2.Ui.Hud;
@@ -337,11 +338,31 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         if (tipsHeld || TipsWait() || IsTextTipShowing) tipQueue.Enqueue((entityId, textId));
         else
         {
-            Host.Invoke(Host.Entity, "showTextTip", TipText(GetGuideText((uint)textId)));
+            ShowTip(TipText(GetGuideText((uint)textId)));
             (tip, tipText) = (entityId, textId);
             SystemSound?.Invoke(TextTipSound);
         }
     }
+
+    /// <summary>The size of the texts in percent (the option "Text size"), read at each tip.</summary>
+    public Func<int> TextPercent = () => TextSizePolicy.DefaultPercent;
+    double tipSize;                                 // the size the movie gives a tip's words
+
+    /// <summary>The words go to the movie in the size the player chose: it makes the tip's panel as high as the words it measures
+    /// (GuideTextTip.init), and words enlarged only where they are drawn end below the panel.</summary>
+    void ShowTip(string words)
+    {
+        int percent = TextPercent();
+        if (percent > TextSizePolicy.DefaultPercent && tipSize == 0)
+        {
+            Host.Invoke(Host.Entity, "showTextTip", words);
+            tipSize = TipField()?.FontSize ?? 0;
+        }
+        Host.Invoke(Host.Entity, "showTextTip", TextSizePolicy.Enlarge(words, percent, tipSize));
+        if (TipField() is { } field) field.HasChosenSize = percent > TextSizePolicy.DefaultPercent;
+    }
+
+    AsTextField TipField() => Host.Get(Host.Entity, "guideTextTip") is AsDisplayObject t ? Host.FindNamed("textField", t) as AsTextField : null;
 
     /// <summary>A tip is one plain field: the client hands it a key's tag as it is and the player reads "[[keyAction:totalAction]]"
     /// (text 2900 of the newest global data). Here the key's name stands in brackets, like the other keys of that text.</summary>

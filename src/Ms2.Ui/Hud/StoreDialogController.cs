@@ -830,7 +830,8 @@ public class StoreDialogController : UiController, IStoreSlotOwner
 
     readonly ItemNameForms nameForms = new();
 
-    string NameOf(EquipItem e) => InventoryController.ToItem(e, Model.Tables.Items) is { } item ? ItemTooltip.FormatName(Model.Tables, item) : null;
+    /// <summary>The name as its player typed it: the field and the list under it read no markup.</summary>
+    string NameOf(EquipItem e) => InventoryController.ToItem(e, Model.Tables.Items) is { } item ? ItemTooltip.PlainName(Model.Tables, item) : null;
 
     /// <summary>
     /// vfunc_13 (@0x141b10290, uistatuseventlistener.cpp:774-808), Enter (DIK 0x1c) while this dialog is the top one: with the
@@ -925,7 +926,7 @@ public class StoreDialogController : UiController, IStoreSlotOwner
         if (e == null || Model == null) return false;
         var item = InventoryController.ToItem(e, Model.Tables.Items);
         if (!ItemSlot.Build(slot, item, Model.HasLocalPlayer, SlotFlags, Model, Model.ItemSlotSources)) return false;
-        slot.Add(("updateIconSearchOn", searchText.Length > 0 && nameForms.Matches(ItemTooltip.FormatName(Model.Tables, item), searchText)));
+        slot.Add(("updateIconSearchOn", searchText.Length > 0 && nameForms.Matches(ItemTooltip.PlainName(Model.Tables, item), searchText)));
         return true;
     }
 

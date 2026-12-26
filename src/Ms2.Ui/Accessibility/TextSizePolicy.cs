@@ -65,6 +65,10 @@ public static class TextSizePolicy
     /// market's row text is the sales period on the home page's banners, and a tall text of several lines on the special tab.</summary>
     static readonly HashSet<(string Movie, string Field)> OneLineFields = new() { ("uimeratmarketdialog", "m_desc") };
 
+    /// <summary>Fields (movie, field) of a row whose next part stands at a fixed place, so a larger text runs into it: the hint beside
+    /// the basket's title (which keeps its size too), before the check box for all goods.</summary>
+    static readonly HashSet<(string Movie, string Field)> RowFields = new() { ("uimeratmarketdialog", "m_notice") };
+
     /// <summary>Parses a stored text-size percentage string (e.g. "125" or "125%"), snapped to the nearest supported step
     /// in 100..150 (100 when invalid).</summary>
     public static int ParsePercent(string text)
@@ -97,6 +101,7 @@ public static class TextSizePolicy
     {
         if (!string.IsNullOrEmpty(movieName) && ExcludedMovies.Contains(movieName)) return true;
         if (!string.IsNullOrEmpty(fieldName) && ExcludedFields.Contains(fieldName)) return true;
+        if (RowFields.Contains((movieName, fieldName))) return true;
         return false;
     }
 

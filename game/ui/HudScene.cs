@@ -1732,6 +1732,7 @@ public partial class HudScene : Node, IUiStageHost
             SceneBusy = () => MovieLayerHost.Layers.InCutScene,
             // the summary's keyAction tags name the pad's binding with the pad option on (uiguideeventarrow.cpp:483-500)
             GamepadState = static () => KeyTable.GamepadInUse ? 1 : 0,
+            TextPercent = static () => Settings.TextSize,
             Strings = Ms2.Ui.Guide.GuideStrings.Shared(assets.Packs, assets.Language),
             Log = s => GD.Print(s),
             // PlaySystemSound (table/systemsound.xml through the audio bank); the print is the no-bank fallback

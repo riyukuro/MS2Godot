@@ -243,7 +243,7 @@ public class PhoneOptionWindowTests
         {
             foreach (string folder in new[] { null, "de", "fr", "jp", "cn" })
             {
-                Ms2.Formats.World.OwnWords.Tables = folder == null ? null : key => Ms2.Formats.World.OwnPhoneText.Languages[folder].GetValueOrDefault(key);
+                Ms2.Formats.World.OwnWords.Tables = folder == null ? null : key => Ms2.Formats.World.OwnTexts.Of(folder).GetValueOrDefault(key);
                 var c = new Win();
                 c.Page("m_touchSize");
                 Assert.That(c.W.Form.Bubble(c.Row("m_touchSize")), Is.EqualTo("100%"), folder);

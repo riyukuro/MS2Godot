@@ -19,6 +19,8 @@ public sealed partial class PhoneBagWindow : PhoneWindow, IBagWindow
     public const string TitlePicture = Menu + "10", Plus = "uimyinfodialog#myinfo_button_statpoint_plus:dark",
         MesoPicture = "component_v1#export_icon_meso", MeratPicture = "component_v1#export_icon_merat";
 
+    bool IBagWindow.StepBack() => StepBack();
+
     /// <summary>The picture of an empty slot of the equipment.</summary>
     public static string KindPicture(string kind) => KindMark + kind;
     /// <summary>The picture of a place that takes nothing in this version of the game.</summary>
