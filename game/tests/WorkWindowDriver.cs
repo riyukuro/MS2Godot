@@ -71,7 +71,7 @@ public abstract partial class WorkWindowDriver : Node
     protected async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
     protected async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
 
-    double longest;
+    protected double longest;
     /// <summary>The time the frames took since it was last set to 0: on a busy machine more than the steps waited.</summary>
     protected double Passed;
     public override void _Process(double delta) => (longest, Passed) = (Math.Max(longest, delta), Passed + delta);
@@ -130,13 +130,15 @@ public abstract partial class WorkWindowDriver : Node
                 case "measure" when Page == null: break;
                 case "measure": await Measured(); break;
                 case "cost": await Cost(a[1]); break;
+                case "frames": await FrameCost(a[1]); break;
+                case "hide" or "unhide": Movie.Visible = a[0] == "unhide"; break;
                 case "twenty": await Twenty(a[1..]); break;
                 case "icons": Away(); await Frames(3); if (!OnPhone && !Settings.OriginalInventory) await IconsAgain.Check(Movie, Field<UiAssets>("assets"), a[1], Int(a, 2), Frames, Check); break;
                 case "leak": await WindowLeak.Run(GetTree().Root, Seconds, () => Step("open", a[1..]), () => _ = Step("close", []), () => [Shown, Movie, Movie?.View?.Native], Check); break;
                 default: Check(await Step(a[0], a[1..]), "unknown step " + line); break;
             }
             if (a[0] is not ("wait" or "shot" or "series")) await Frames(4);
-            GD.Print("STEP " + line + (Asked.Count > 0 ? "   " + string.Join("; ", Asked) : "") + (longest > 0.15 ? $"   (a frame of {longest * 1000:0} ms)" : ""));
+            GD.Print("STEP " + line + (Asked.Count > 0 ? "   " + string.Join("; ", Asked) : "") + (longest > 0.05 ? $"   (a frame of {longest * 1000:0} ms)" : ""));
             longest = 0;
         }
     }
@@ -292,6 +294,33 @@ public abstract partial class WorkWindowDriver : Node
     }
 
     // ---- the cost at rest
+
+    /// <summary>What a whole frame takes with no limit on them, the drawing on the processor and on the graphics card with it.</summary>
+    async Task FrameCost(string name)
+    {
+        Away();
+        var root = GetViewport().GetViewportRid();
+        var (vsync, most) = (DisplayServer.WindowGetVsyncMode(), Engine.MaxFps);
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        Engine.MaxFps = 0;
+        RenderingServer.ViewportSetMeasureRenderTime(root, true);
+        await Seconds(0.5);
+        var (frame, cpu, gpu) = (new double[600], new double[600], new double[600]);
+        long last = System.Diagnostics.Stopwatch.GetTimestamp();
+        for (int i = 0; i < frame.Length; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            (frame[i], last) = ((now - last) * 1000.0 / System.Diagnostics.Stopwatch.Frequency, now);
+            (cpu[i], gpu[i]) = (RenderingServer.ViewportGetMeasuredRenderTimeCpu(root), RenderingServer.ViewportGetMeasuredRenderTimeGpu(root));
+        }
+        double calls = Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame);
+        RenderingServer.ViewportSetMeasureRenderTime(root, false);
+        DisplayServer.WindowSetVsyncMode(vsync);
+        Engine.MaxFps = most;
+        foreach (var times in new[] { frame, cpu, gpu }) Array.Sort(times);
+        GD.Print(FormattableString.Invariant($"   frames {name}: {frame[300]:0.00} ms in the middle, {frame[570]:0.00} at 95 %, {frame[599]:0.0} the longest; drawing {cpu[300]:0.00} ms on the processor, {gpu[300]:0.00} on the card; {calls} draw calls"));
+    }
 
     async Task Cost(string name)
     {

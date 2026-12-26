@@ -55,24 +55,128 @@ public partial class RewardWindowDriver : WorkWindowDriver
         "open preview other", "wait 1", "away", "measure", "shot preview0", "skin 1", "pose 1", "wait 0.8", "away", "shot preview1", "turn 120", "near 1", "wait 0.6", "away", "shot preview2", "cost preview",
         "windows other", "wait 1", "away", "shot previewother", "windows own", "wait 1", "away", "shot preview3", "close", "wait 0.4",
         "open preview cube", "wait 1", "away", "measure", "shot previewcube", "open preview pet", "wait 1", "away", "shot previewpet", "close",
-        .. new[] { "capsule", "lullu", "simple", "pet" }.Where(kind => kind != "simple" || Tables.Items.Ids().Any(i => Tables.Items.Get(i)?.FunctionName == "OpenItemBoxLulluSimple")).SelectMany(static kind => new[]
-        {
-            $"open {kind}", "wait 0.6", "away", "measure", $"shot {kind}0", $"cost {kind}", "windows other", "wait 0.6", "away", $"shot {kind}0other", "windows own", "wait 0.6",
+        .. new[] { "capsule", "lullu", "simple", "pet" }.Where(kind => kind != "simple" || Tables.Items.Ids().Any(i => Tables.Items.Get(i)?.FunctionName == "OpenItemBoxLulluSimple")).SelectMany(static IEnumerable<string> (kind) =>
+        [
+            $"open {kind}", "wait 0.6", "away", "measure", $"shot {kind}0", .. (string[])(kind == "capsule" ? ["steady", "alike 240 231 280 140", "beside 232 716 240 26", "beside 64 866 160 30"] : ["beside 42 480 300 24", "beside 42 503 400 24", "beside 173 433 240 26"]), $"cost {kind}", "windows other", "wait 0.6", "away", $"shot {kind}0other", "windows own", "wait 0.6",
             "press one", "wait 0.5", $"shot {kind}1", "sent 0 0.7", "wait 1.4", "sent 1", "result 1", "wait 0.35", $"shot {kind}2", "wait 2.5", "away", "measure", $"shot {kind}3",
             "windows other", "wait 0.6", "away", $"shot {kind}3other", "windows own", "wait 0.6", "sent 1", "cards",
             "skip", "press ten", "wait 0.3", "sent 2", "result 10", "wait 0.4", $"shot {kind}4", "wait 2.5", "away", "measure", $"shot {kind}5", $"cost {kind}5", "cards", "wait 0.3", $"shot {kind}6", "skip", "close", "wait 0.4",
-        }),
+        ]),
+        .. new[] { 2, 3, 4 }.SelectMany(static look => new[] { $"open capsule {look}", "wait 0.6", "steady", "alike 240 231 280 140", $"shot capsulelook{look}", "close", "wait 0.4" }),
         "twenty select 1", "twenty multi", "twenty preview other", "twenty capsule", "twenty lullu", "twenty pet",
     ];
 
+    // what the window costs, without the search for an item that shows it; --item ID opens one without a search, as the game does
+    long bytes;
+    readonly Stopwatch watch = new();
+    void Begins(int item)
+    {
+        GD.Print($"   item {item}");
+        (bytes, longest) = (GC.GetAllocatedBytesForCurrentThread(), 0);
+        watch.Restart();
+    }
+
+    static readonly int Given = int.TryParse(EnchantWindowCheck.Arg("--item"), out int id) ? id : 0;
+
+    /// <summary>The machine's base has the colours of its look, and no others from time to time.</summary>
+    async Task Steady()
+    {
+        var at = (Vector2I)At(155, 558).Round();
+        Color least = Colors.White, most = Colors.Black;
+        for (int i = 0; i < 12; i++)
+        {
+            await Seconds(0.1);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var image = GetViewport().GetTexture().GetImage();
+            var c = image.GetPixelv(at);
+            least = new Color(Math.Min(least.R, c.R), Math.Min(least.G, c.G), Math.Min(least.B, c.B));
+            most = new Color(Math.Max(most.R, c.R), Math.Max(most.G, c.G), Math.Max(most.B, c.B));
+        }
+        var apart = most - least;
+        Check(Math.Max(apart.R, Math.Max(apart.G, apart.B)) < 0.08f, $"the machine's base keeps its colour at {at}: {least.ToHtml(false)} to {most.ToHtml(false)}");
+    }
+
+    async Task Look(bool original)
+    {
+        if (Settings.OriginalInventory == original) return;
+        Settings.OriginalInventory = original;
+        Call("ShowNativeParts");
+        await Seconds(0.6);
+    }
+
+    /// <summary>A part of the window has the colours it has in the movie, taken over two seconds of its film.</summary>
+    async Task Alike(double x, double y, double w, double h)
+    {
+        bool was = Settings.OriginalInventory;
+        var means = new Vector3[2];
+        for (int original = 0; original < 2; original++)
+        {
+            await Look(original == 1);
+            var from = (Vector2I)At(x, y).Round();
+            var size = (Vector2I)At(x + w, y + h).Round() - from;
+            for (int i = 0; i < 16; i++)
+            {
+                await Seconds(0.12);
+                using var part = await Part(new Rect2I(from, size));
+                var sum = Vector3.Zero;
+                for (int j = 0; j < size.Y; j++) for (int k = 0; k < size.X; k++) { var c = part.GetPixel(k, j); sum += new Vector3(c.R, c.G, c.B); }
+                means[original] += sum / (16 * size.X * size.Y);
+            }
+        }
+        await Look(was);
+        var apart = (means[0] - means[1]).Abs();
+        Check(Math.Max(apart.X, Math.Max(apart.Y, apart.Z)) < 0.06f, $"the colours at {x},{y} are the movie's: {means[0]} for {means[1]}");
+    }
+
+    /// <summary>A text begins where it does in the movie.</summary>
+    async Task Beside(double x, double y, double w, double h)
+    {
+        bool was = Settings.OriginalInventory;
+        var rows = new float[2][,];
+        var size = (Vector2I)(At(x + w, y + h) - At(x, y)).Round();
+        for (int original = 0; original < 2; original++)
+        {
+            await Look(original == 1);
+            using var part = await Part(new Rect2I((Vector2I)At(x, y).Round(), size));
+            rows[original] = new float[part.GetHeight(), part.GetWidth()];
+            for (int j = 0; j < part.GetHeight(); j++) for (int i = 0; i < part.GetWidth(); i++) rows[original][j, i] = part.GetPixel(i, j).Luminance;
+        }
+        await Look(was);
+        var (ours, movie) = (rows[0], rows[1]);
+        int high = ours.GetLength(0), wide = ours.GetLength(1);
+        (double Error, double Move) best = (double.MaxValue, 0);
+        for (int step = -40; step <= 40; step++)
+        {
+            double move = step * 0.1, error = 0;
+            for (int j = 0; j < high; j++)
+                for (int i = 6; i < wide - 6; i++)
+                {
+                    double at = i - move;
+                    int left = (int)Math.Floor(at);
+                    double d = Mathf.Lerp(ours[j, left], ours[j, left + 1], at - left) - movie[j, i];
+                    error += d * d;
+                }
+            if (error < best.Error) best = (error, move);
+        }
+        Check(Math.Abs(best.Move) <= 0.8, $"the text at {x},{y} stands {-best.Move:0.0} px beside the movie's");
+    }
+
+    async Task<Image> Part(Rect2I of)
+    {
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        return image.GetRegion(of);
+    }
+
     void OpenSelect(int picks)
     {
-        var item = Tables.Items.Ids().Select(Tables.Items.Get).Where(static d => d?.FunctionName == "SelectItemBox" && d.SelectItemBoxDropBoxId != 0)
+        var item = Given != 0 ? Tables.Items.Get(Given) : Tables.Items.Ids().Select(Tables.Items.Get).Where(static d => d?.FunctionName == "SelectItemBox" && d.SelectItemBoxDropBoxId != 0)
             .Select(d => (Data: d, Rewards: SelectItemBoxController.BoxRewards(Tables, d.SelectItemBoxDropBoxId, 1, 0).Count)).First(b => b.Rewards is >= 20 and < 60 || picks == 1 && b.Rewards == 9).Data;
         // no box of the data lets more than one be taken
         if (picks != 1) (item.FunctionArgs[0], item.FunctionArgs[1]) = (picks.ToString(), item.FunctionArgs[1]);
         var box = Item.Create(Tables.Items, item.Id, 1);
         box.Uid = 1;
+        Begins(item.Id);
         typeof(HudScene).GetMethod("OpenSelectItemBox", Private)!.Invoke(Hud, [box]);
         open = select = Field<SelectItemBoxController>("selectItemBox");
         select.OpenContents = (_, indices) => { sent++; Asked.Add("open " + indices); };
@@ -81,22 +185,25 @@ public partial class RewardWindowDriver : WorkWindowDriver
     void OpenPreview(string kind)
     {
         int own = Field<Ms2.Ui.UiModel>("hudModel").Player.Gender;
-        var data = Tables.Items.Ids().Select(Tables.Items.Get).First(d => d is { DoNotPreview: 0 } && (kind switch
+        var data = Given != 0 ? Tables.Items.Get(Given) : Tables.Items.Ids().Select(Tables.Items.Get).First(d => d is { DoNotPreview: 0 } && (kind switch
         {
             "cube" => d.IsInstallItem && string.IsNullOrEmpty(d.InstallPreset), "pet" => d.IsPetItem,
             _ => d.IsEquip && d.IsGenderAllowed(1 - own) && !d.IsGenderAllowed(own) && Tables.ItemModels.ForItem(d) is { Palette: not 0 } m && m.DefaultColor(0) == -1,
         }));
-        typeof(HudScene).GetMethod("OpenItemPreview", Private)!.Invoke(Hud, [Item.Create(Tables.Items, data.Id, 1), 1]);
+        var shown = Item.Create(Tables.Items, data.Id, 1);
+        Begins(data.Id);
+        typeof(HudScene).GetMethod("OpenItemPreview", Private)!.Invoke(Hud, [shown, 1]);
         open = preview = Field<ItemPreviewController>("itemPreview");
         // without a session there is no player whose skin could be the last to choose
-        if (preview != null) GD.Print($"   item {data.Id}, {preview.SkinColors.Count} skin colours, {preview.Avatar}");
+        if (preview != null) GD.Print($"   {preview.SkinColors.Count} skin colours, {preview.Avatar}");
     }
 
     void OpenMulti()
     {
-        var data = Tables.Items.Ids().Select(Tables.Items.Get).First(d => d?.FunctionName == "OpenItemBox" && !string.IsNullOrEmpty(Tables.ItemName(d.Id)));
+        var data = Given != 0 ? Tables.Items.Get(Given) : Tables.Items.Ids().Select(Tables.Items.Get).First(d => d?.FunctionName == "OpenItemBox" && !string.IsNullOrEmpty(Tables.ItemName(d.Id)));
         var box = Item.Create(Tables.Items, data.Id, 1);
         box.Uid = 2;
+        Begins(data.Id);
         ahead = 0;
         var c = new ItemMultiOpenBoxController(3) { NowMs = () => ahead, FindItemById = id => id == data.Id ? box : null, Send = r => { sent++; Asked.Add("request " + r); } };
         c.State.Open(data.Id, 1, "", 1234);
@@ -116,7 +223,7 @@ public partial class RewardWindowDriver : WorkWindowDriver
     {
         string function = kind == "capsule" ? "OpenGachaBox" : kind == "simple" ? "OpenItemBoxLulluSimple" : "OpenItemBoxLullu";
         int Key(ItemData d) => Tables.Items.TagItemId(ItemTags.ByName(d.FunctionXmlString(d == petBox ? "itemTag" : "keyItemTag")));
-        var all = Tables.Items.Ids().Select(Tables.Items.Get).Where(d => d?.FunctionName == function && (kind == "capsule" ? ItemGachaBoxDialogController.Drops(Tables, d.FunctionArgInt(0, 0), 10, 0).Count > 0
+        var all = Given != 0 ? [Tables.Items.Get(Given)] : Tables.Items.Ids().Select(Tables.Items.Get).Where(d => d?.FunctionName == function && (kind == "capsule" ? ItemGachaBoxDialogController.Drops(Tables, d.FunctionArgInt(0, 0), 10, 0).Count > 0
             : Key(d) != 0 && (kind != "lullu" || ItemTags.ByName(d.FunctionXmlString("boxItemTag")) != 0) && (look == null || ItemLulluBoxDialogController.ThemeOf(d) == look))).ToList();
         if (kind == "capsule" && look != null) all = [.. all.Where(d => Tables.GachaBoxes.Ui(d.FunctionArgInt(0, 0)) == int.Parse(look))];
         var data = kind == "pet" ? petBox ?? all[^1] : all[0];
@@ -125,6 +232,7 @@ public partial class RewardWindowDriver : WorkWindowDriver
         // no data set has a pet box: an item for a Lullu box takes the shape of one
         if (kind == "pet" && data.FunctionName == function) (data.FunctionParameter, data.FunctionName) = ($"<v itemTag=\"{data.FunctionXmlString("keyItemTag")}\" unCommonBoxId=\"{data.FunctionXmlString("unCommonBoxId")}\"/>", ItemPetBoxDialogController.Function);
         if (kind == "pet") petBox = data;
+        Begins(data.Id);
         bool Use(Item item, string mode) { sent++; Asked.Add("use " + mode); return true; }
         // the bag of a hud without a session is empty: the dialogs get their items from here
         void Shows(string name, Ms2.Ui.UiController c)
@@ -193,13 +301,13 @@ public partial class RewardWindowDriver : WorkWindowDriver
             case "open":
                 if (open is { IsClosed: false } && Movie != null) { open.Close(); await Seconds(0.4); }
                 sent = 0;
-                var (bytes, watch) = (GC.GetAllocatedBytesForCurrentThread(), Stopwatch.StartNew());
                 if (a[0] == "select") OpenSelect(Int(a, 1)); else if (a[0] == "multi") OpenMulti(); else if (a[0] == "preview") OpenPreview(a[1]); else OpenBox(a[0], a.Length > 1 ? a[1] : null);
                 double ms = watch.Elapsed.TotalMilliseconds;
                 await Frames(2);
                 Check(Drawn == null == Settings.OriginalInventory, $"opened {(Drawn == null ? "as the movie" : "natively")}");
                 GD.Print(FormattableString.Invariant($"   opened in {ms:0.0} ms, {(GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024} KB, {1 + Movie.View.NodeCount()} nodes"));
                 await Seconds(0.4);
+                GD.Print(FormattableString.Invariant($"   the longest frame of its first 0.4 s: {longest * 1000:0} ms"));
                 var e = (AsDisplayObject)Movie.Host.Entity;
                 GD.Print(FormattableString.Invariant($"   stands at {e.x:0.0} {e.y:0.0}, {e.width:0.0} x {e.height:0.0}"));
                 break;
@@ -231,6 +339,9 @@ public partial class RewardWindowDriver : WorkWindowDriver
             case "answer": multi.OnItemBox(new ItemBoxResult(multi.State.BoxId, Int(a, 0), ItemBoxResult.ResultOpened)); break;
             case "press": Passed = 0; await Press(a[0] == "ten" ? OpenBoxWindow.Ten : OpenBoxWindow.One); break;
             case "skip": await Press(OpenBoxWindow.Skip); break;
+            case "steady": if (!OnPhone) await Steady(); break;
+            case "alike": if (!OnPhone) await Alike(Num(a, 0), Num(a, 1), Num(a, 2), Num(a, 3)); break;
+            case "beside": if (!OnPhone) await Beside(Num(a, 0), Num(a, 1), Num(a, 2), Num(a, 3)); break;
             case "result": Result(Int(a, 0)); break;
             case "cards":
                 if (box.Kind != OpenBoxKind.Pet) break;
