@@ -69,6 +69,9 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, BreakCanvas.DismantleMovie, BreakCanvas.AskDismantle, typeof(BreakCanvas), typeof(BreakFilm), typeof(NativeWindowCanvas));
         Walk(set, assets, BreakCanvas.DonationMovie, BreakCanvas.AskDonation, typeof(BreakCanvas), typeof(BreakFilm), typeof(NativeWindowCanvas));
         Walk(set, assets, MergeCanvas.Movie, MergeCanvas.Ask, typeof(MergeCanvas), typeof(MergeFilm), typeof(NativeWindowCanvas));
+        Walk(set, assets, SelectBoxCanvas.Movie, SelectBoxCanvas.Ask, typeof(SelectBoxCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, MultiOpenCanvas.Movie, MultiOpenCanvas.Ask, typeof(MultiOpenCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, PreviewCanvas.Movie, PreviewCanvas.Ask, typeof(PreviewCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
         foreach (var plan in ScrollPlan.All) Walk(set, assets, plan.Movie, p => ScrollCanvas.Ask(p, plan), typeof(ScrollCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, typeof(BlackMarketCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, QuestCanvas.Movie, QuestCanvas.Ask, typeof(QuestCanvas), typeof(NativeWindowCanvas));

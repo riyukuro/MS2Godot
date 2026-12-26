@@ -13,7 +13,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     public const int LayoutWidth = ItemWidth + ItemsLeast + MaterialsWidth + 2 * 16;
     const int ItemWidth = 904, ItemsLeast = 800, MaterialsWidth = 760;
     /// <summary>The numbers of the materials' slots, after every number a slot of a list can have.</summary>
-    const int MaterialSlot = 10000;
+    protected const int MaterialSlot = 10000;
     /// <summary>All pictures of the client the window shows, to be made before it opens.</summary>
     public static readonly string[] Pictures = Array.Empty<string>();
 

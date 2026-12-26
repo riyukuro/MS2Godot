@@ -35,7 +35,8 @@ public abstract partial class WorkWindowDriver : Node
     /// <summary>The controller of the open window.</summary>
     protected virtual object Shown => null;
     protected virtual double Fit => 1;
-    protected virtual PhoneUpgradeWindow Page => null;
+    protected virtual PhoneWindow Page => null;
+    PhoneArea AreaOf(string name) => Page is not PhoneUpgradeWindow page || name == "popup" ? Page.Popup : name switch { "item" => page.Item, "items" => page.Items, _ => page.Materials };
     private protected virtual PhoneSet PageSet => null;
     /// <summary>What a check does before its first step.</summary>
     protected virtual Task Begin() => Task.CompletedTask;
@@ -116,7 +117,7 @@ public abstract partial class WorkWindowDriver : Node
                 case "click": await Click(Num(a, 1), Num(a, 2)); break;
                 case "point": Move(At(Num(a, 1), Num(a, 2))); break;
                 case "tap" or "taptwice":
-                    await Tap(a[1] switch { "item" => Page.Item, "items" => Page.Items, "popup" => Page.Popup, _ => Page.Materials }, string.Join(' ', a[2..]), a[0] == "tap" ? 1 : 2);
+                    await Tap(AreaOf(a[1]), string.Join(' ', a[2..]), a[0] == "tap" ? 1 : 2);
                     break;
                 case "look": await Look(a[1..]); break;
                 case "measure" when Page == null: break;
@@ -291,13 +292,17 @@ public abstract partial class WorkWindowDriver : Node
         var view = Movie?.View;
         var canvas = view?.Native as Node;
         int ran = 0;
-        long start = GC.GetAllocatedBytesForCurrentThread();
+        var frames = new long[240];   // each by itself: a picture that arrives in one of them is not what the window costs
+        long start = GC.GetAllocatedBytesForCurrentThread(), last = start;
         for (int i = 0; i < 240; i++)
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (canvas?.IsProcessing() == true) ran++;
+            long now = GC.GetAllocatedBytesForCurrentThread();
+            (frames[i], last) = (now - last, now);
         }
-        GD.Print($"   cost {name}: {(view == null ? "no window" : canvas == null ? "the original window" : $"ran in {ran} of 240 frames")}, {(GC.GetAllocatedBytesForCurrentThread() - start) / 240} B a frame");
+        Array.Sort(frames);
+        GD.Print($"   cost {name}: {(view == null ? "no window" : canvas == null ? "the original window" : $"ran in {ran} of 240 frames")}, {(GC.GetAllocatedBytesForCurrentThread() - start) / 240} B a frame, {frames[120]} B in the middle one, {frames[239]} B in the largest");
         if (canvas != null) Check(ran == 0, $"the resting window ran in {ran} of 240 frames");
     }
 }

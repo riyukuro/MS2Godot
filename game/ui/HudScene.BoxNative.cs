@@ -1,0 +1,111 @@
+using System.Linq;
+using Godot;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>The own drawing of the windows of the reward boxes and when their movies open instead: with the option "Original windows", or
+/// when the player's UI packs lack a part. An open window changes its view and keeps its controller (<see cref="MovieDialog.ReplacedBy"/>).</summary>
+public partial class HudScene
+{
+    readonly DrawnLook selectBoxLook = new(Native.SelectBoxCanvas.Movie, Native.SelectBoxCanvas.Ask),
+        multiOpenLook = new(Native.MultiOpenCanvas.Movie, Native.MultiOpenCanvas.Ask), previewLook = new(Native.PreviewCanvas.Movie, Native.PreviewCanvas.Ask);
+
+    DrawnLook[] BoxLooks => boxLooks ??= [selectBoxLook, multiOpenLook, previewLook];
+    DrawnLook[] boxLooks;
+
+    /// <summary>A view of one of these windows: for fingers, drawn as on the desktop, or its movie. A part that turns out to be missing while
+    /// it is drawn gives the window the next of them (<paramref name="again"/>).</summary>
+    MovieDialog NewBoxView<TPhone, TNative>(UiController c, DrawnLook look, Func<PhoneKit, TPhone> phoneHost, Func<TNative> nativeHost,
+        Func<TPhone, MovieDialog, PhoneSet, Action<string>, INativeContent> phoneCanvas, Func<TNative, MovieDialog, Native.NativeWindowArt, Action<string>, INativeContent> nativeCanvas, Action again)
+        where TPhone : PhoneWindowHost where TNative : NativeWindowHost
+    {
+        var art = BoardArt(look);
+        var set = art != null && !look.PhoneBroken ? PhoneEnchantSet() : null;
+        var phone = set == null ? null : phoneHost(set.Kit());
+        var native = art == null || phone != null ? null : nativeHost();
+        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()), native: (INativeWindowHost)phone ?? native);
+        if (phone != null)
+            m.View.ShowNative(phoneCanvas(phone, m, set, what =>
+            {
+                GD.PushWarning($"{look.Movie}: the desktop's window opens, the UI packs lack a part of the phone's ({what})");
+                look.PhoneBroken = true;
+                if (IsInsideTree()) again();
+            }));
+        else if (native != null)
+            m.View.ShowNative(nativeCanvas(native, m, art, what =>
+            {
+                RefuseBoardArt(look, what);
+                if (IsInsideTree()) again();
+            }));
+        return m;
+    }
+
+    MovieDialog NewSelectBoxView(SelectItemBoxController c)
+    {
+        c.Native = null;
+        return NewBoxView(c, selectBoxLook, kit => new PhoneSelectBoxHost(c, new PhoneSelectBoxWindow(kit)), () => new SelectBoxWindowHost(c),
+            (host, m, set, missing) => new Native.PhoneSelectBoxCanvas(host, assets, set, m.View.ResolveImage, missing),
+            (host, m, art, missing) => new Native.SelectBoxCanvas(host, assets, art, m.View.ResolveImage, missing), ReplaceSelectBox);
+    }
+
+    MovieDialog NewMultiOpenView(ItemMultiOpenBoxController c)
+    {
+        c.Native = null;
+        return NewBoxView(c, multiOpenLook, kit => new PhoneMultiOpenHost(c, new PhoneMultiOpenWindow(kit)), () => new MultiOpenWindowHost(c),
+            (host, m, set, missing) => new Native.PhoneMultiOpenCanvas(host, assets, set, m.View.ResolveImage, missing),
+            (host, m, art, missing) => new Native.MultiOpenCanvas(host, assets, art, m.View.ResolveImage, missing), ReplaceMultiOpen);
+    }
+
+    MovieDialog NewPreviewView(ItemPreviewController c)
+    {
+        c.Native = null;
+        var m = NewBoxView(c, previewLook, kit => new PhonePreviewHost(c, new PhonePreviewWindow(kit, (name, args) => c.OnCallback(name, args))), () => new PreviewWindowHost(c),
+            (host, m, set, missing) => new Native.PhonePreviewCanvas(host, m.Host.Id, assets, set, m.View.ResolveImage, missing),
+            (host, m, art, missing) => new Native.PreviewCanvas(host, m.Host.Id, assets, art, m.View.ResolveImage, missing), ReplacePreview);
+        HookItemPreviewAvatar(m, c);
+        return m;
+    }
+
+    void ReplaceSelectBox()
+    {
+        if (!SelectItemBoxOpen || selectItemBoxMovie == null) return;
+        selectItemBox.KeepPicks();
+        selectItemBoxMovie = selectItemBoxMovie.ReplacedBy(() => NewSelectBoxView(selectItemBox));
+    }
+    void ReplaceMultiOpen() { if (ItemMultiOpenOpen && itemMultiOpenMovie != null) itemMultiOpenMovie = itemMultiOpenMovie.ReplacedBy(() => NewMultiOpenView(itemMultiOpen)); }
+    void ReplacePreview()
+    {
+        if (!ItemPreviewOpen || itemPreviewMovie == null) return;
+        FreeItemPreviewView();      // the next view asks for a picture of its own size
+        itemPreviewMovie = itemPreviewMovie.ReplacedBy(() => NewPreviewView(itemPreview));
+    }
+
+    /// <summary>The page of a box for fingers while it is open.</summary>
+    PhoneWindow PhoneBox => PhonePreview ?? PhoneSelectBox ?? PhoneMultiOpen;
+    PhoneWindow PhoneSelectBox => SelectItemBoxOpen && selectItemBoxMovie?.View?.Native is Native.PhoneSelectBoxCanvas c ? c.Window : null;
+    PhoneWindow PhoneMultiOpen => ItemMultiOpenOpen && itemMultiOpenMovie?.View?.Native is Native.PhoneMultiOpenCanvas c ? c.Window : null;
+
+    PhoneWindow PhonePreview => ItemPreviewOpen && itemPreviewMovie?.View?.Native is Native.PhonePreviewCanvas c ? c.Window : null;
+
+    void RelayoutPhoneBoxes()
+    {
+        if (PhonePreview != null) ReplacePreview();
+        if (PhoneSelectBox != null) ReplaceSelectBox();
+        if (PhoneMultiOpen != null) ReplaceMultiOpen();
+    }
+
+    /// <summary>What the client says under the screen's top stands in the page, which covers that place.</summary>
+    bool SayInPhoneBox(string text) =>
+        PhonePreview is { } preview && SayInPhone(itemPreviewMovie, preview, text) || PhoneSelectBox is { } picks && SayInPhone(selectItemBoxMovie, picks, text) || PhoneMultiOpen is { } opens && SayInPhone(itemMultiOpenMovie, opens, text);
+
+    /// <summary>"Original windows" was switched: an open window changes at once.</summary>
+    void ShowBoxWindows()
+    {
+        if (ItemPreviewOpen && (itemPreview.Native != null) == Settings.OriginalInventory) ReplacePreview();
+        if (SelectItemBoxOpen && (selectItemBox.Native != null) == Settings.OriginalInventory) ReplaceSelectBox();
+        if (ItemMultiOpenOpen && (itemMultiOpen.Native != null) == Settings.OriginalInventory) ReplaceMultiOpen();
+    }
+}

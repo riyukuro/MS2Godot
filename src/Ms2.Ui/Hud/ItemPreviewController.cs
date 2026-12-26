@@ -84,6 +84,8 @@ public sealed class ItemPreviewController : UiController
     public Func<long> Now = () => 0;
     /// <summary>Rotation limit from Client::Constants (AvatarRotateLimit.FromConstants).</summary>
     public AvatarRotateLimit RotateLimit;
+    /// <summary>The player's own two skin colours as 0xAARRGGBB (FUN_141659220 0 and 1); null without a player.</summary>
+    public Func<(uint Color0, uint Color1)?> PlayerSkinColor = () => null;
     /// <summary>The market's weapon filter, which the preview of both clients asks (FUN_140d3e450 -> WeaponType::FUN_140ebb780, global
     /// @0x140713b00); without a category the item's job recommendation and gender decide.</summary>
     public Shop.MeratWeaponFilter WeaponFilter;
@@ -139,6 +141,62 @@ public sealed class ItemPreviewController : UiController
     public string Message { get; private set; } = "";
     /// <summary>The equipment slot's object (the slot FUN_1409c3860 built), null before the movie shows it.</summary>
     public IReadOnlyList<(string, object)> EquipSlot { get; private set; }
+
+    /// <summary>The window drawn by the engine; null while the movie shows it.</summary>
+    public IRewardWindow<PreviewBoard> Native { get; set; }
+    public override bool CoversStage => Native is { CoversStage: true };
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
+
+    /// <summary>A drawn window has no alignment() of its own: it stands in the middle as its movie does.</summary>
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null || CoversStage) return base.AlignEntity(stageW, stageH);
+        SetPositionInt((int)(stageW - PreviewWindow.Wide) / 2, (int)(stageH - PreviewWindow.High) / 2);
+        return true;
+    }
+
+    /// <summary>What a drawn window has picked: the pose the figure plays and the skin it wears.</summary>
+    public int Pose { get; private set; }
+    public int Skin { get; private set; }
+
+    /// <summary>The figure plays another pose, which also turns it back to where it stood.</summary>
+    internal void PickPose(int pose)
+    {
+        if (IsClosed || pose == Pose || pose < 0 || pose >= PreviewBoard.PoseCount || !PosesShown) return;
+        Pose = pose;
+        ShowBoard();
+        OnCallback("OnAvatarClickPose", [pose]);
+    }
+
+    internal void PickSkin(int skin)
+    {
+        if (IsClosed || skin == Skin || skin < 0 || skin >= skins.Count) return;
+        Skin = skin;
+        ShowBoard();
+        OnCallback("OnAvatarSkinColor", [skins[skin].Color0, skins[skin].Color1]);
+    }
+
+    /// <summary>The figure was made anew for a picture of another size: it goes on with the pose and the skin that are picked.</summary>
+    public void Dressed()
+    {
+        var (color0, color1, _) = Skin > 0 && Skin < skins.Count ? skins[Skin] : default;
+        if (Pose > 0 || Skin > 0) AvatarControl?.Repeat(Pose, color0, color1);
+    }
+
+    bool PosesShown => Avatar == AvatarKind.Pc && Data != null && ShowsActionList(Data);
+
+    void ShowBoard()
+    {
+        if (Host?.Entity == null || Native == null || Source == null) return;
+        Native.Show(new PreviewBoard
+        {
+            Slot = TypeName, Name = new ItemTooltip(Model, 0).Name(Source), Message = Message, Figure = Avatar != AvatarKind.None,
+            Poses = PosesShown, Pose = Pose, Skins = skins, Skin = Skin,
+        });
+    }
+
+    public override IDictionary<string, object> GetSlotTooltip(string name) => name == TypeName && Native != null ? GetItemTooltip() : base.GetSlotTooltip(name);
 
     readonly List<ItemData> packageItems = new();
     ItemData resolvedData;
@@ -391,6 +449,15 @@ public sealed class ItemPreviewController : UiController
     {
         base.OnLoadComplete();
         if (Source == null) { Close(); return; }       // m_30 == 0: vfunc_67 (the preview cleared)
+        if (Native != null)
+        {
+            Model.ItemSlots[TypeName] = new ItemInfoSlot(TypeName, Source, EquipSlotIndex, EquipSlotFlags, 0);
+            Message = MessageText();
+            ReadSkinColors();
+            ShowBoard();
+            return;
+        }
+        Pose = 0;       // the movie begins with the first
         LoadRenderTarget();
         ShowItem();
         InitData();
@@ -404,11 +471,16 @@ public sealed class ItemPreviewController : UiController
     /// </summary>
     void ShowItem()
     {
-        bool noSlot = Shown != null && Arg != 0 && model.Tables.ItemModels.ForItem(Shown.Data) is { Palette: not 0 } m && m.DefaultColor(0) == -1;
-        Message = model.Tables.Common(noSlot ? NoSlotText : PlainText) ?? "";
+        Message = MessageText();
         if (Host?.Child("m_message") is not { } text) return;
         Host.Set(text, "text", Message);
         ShowEquipSlot(Source);
+    }
+
+    string MessageText()
+    {
+        bool noSlot = Shown != null && Arg != 0 && model.Tables.ItemModels.ForItem(Shown.Data) is { Palette: not 0 } m && m.DefaultColor(0) == -1;
+        return model.Tables.Common(noSlot ? NoSlotText : PlainText) ?? "";
     }
 
     /// <summary>
@@ -444,17 +516,45 @@ public sealed class ItemPreviewController : UiController
     }
 
     /// <summary>vfunc_o178_1 (:175), the avatar's "loaded" event: the render target again, then initData; for an AvatarPC its
-    /// showActionList (FUN_141b487f0 of the shown data, true without one). No avatar, no event: nothing is sent.</summary>
+    /// showActionList (FUN_141b487f0 of the shown data, true without one) and, for the figure that is no copy of the player
+    /// (CreatePreviewAvatar @0x1409f3650 alone gives it type 1), the skin colours. No avatar, no event: nothing is sent.</summary>
     void InitData()
     {
+        ReadSkinColors();
         if (Host?.Entity == null || Avatar == AvatarKind.None) return;
-        var data = Avatar == AvatarKind.Pc && Data != null ? Host.Obj(("showActionList", ShowsActionList(Data))) : Host.Obj();
+        var data = Avatar == AvatarKind.Pc && Data != null ? Host.Obj(("showActionList", PosesShown)) : Host.Obj();
+        if (skins.Count > 0)
+        {
+            var colors = new object[skins.Count];
+            for (int i = 0; i < colors.Length; i++)
+                colors[i] = Host.Obj(("color0", skins[i].Color0), ("color1", skins[i].Color1), ("realColor", skins[i].Shown), ("visibleColor", skins[i].Shown));
+            Host.Set(data, "skinColors", Host.ToAs(colors));
+            Host.Set(data, "skinColorSelectedIndex", Skin);
+        }
         Host.Invoke(Host.Entity, "initData", data);
     }
 
+    /// <summary>A skin colour to try on: the two colours of the skin and the one the list shows.</summary>
+    public readonly record struct SkinChoice(uint Color0, uint Color1, uint Shown);
+    /// <summary>The colours of the figure that is no copy of the player; empty for any other.</summary>
+    public IReadOnlyList<SkinChoice> SkinColors => skins;
+    readonly List<SkinChoice> skins = new();
+
+    /// <summary>FUN_1418bee30 (@0x1418bee30, uiavatarbase.cpp:2093) with palette 10000: its colours, then the player's own.</summary>
+    void ReadSkinColors()
+    {
+        skins.Clear();
+        if (Avatar != AvatarKind.Pc || !UseDefaultAvatar) return;
+        if (model.Tables.ColorPalettes.Rows(SkinPalette) is { } rows)
+            for (int i = 0; i < rows.Count; i++) skins.Add(new(rows[i].Ch0, rows[i].Ch2, rows[i].Visible));
+        if (PlayerSkinColor() is { } own) skins.Add(new(own.Color0, own.Color1, own.Color0));
+    }
+
+    const int SkinPalette = 10000;
+
     /// <summary>LoadRenderTarget / UnloadRenderTarget (@0x1412d6270, @0x1412d62d0).</summary>
-    void LoadRenderTarget() { if (Host?.Entity != null) Host.Invoke(Host.Entity, "loadRenderTarget"); }
-    void UnloadRenderTarget() { if (Host?.Entity != null) Host.Invoke(Host.Entity, "unloadRenderTarget"); }
+    void LoadRenderTarget() { if (Host?.Entity != null && Native == null) Host.Invoke(Host.Entity, "loadRenderTarget"); }
+    void UnloadRenderTarget() { if (Host?.Entity != null && Native == null) Host.Invoke(Host.Entity, "unloadRenderTarget"); }
 
     /// <summary>vfunc_28 (@0x1412d5c40): UIDialog::vfunc_28 first (onclosedialog), then the movie's avatar events go to the preview's
     /// avatar (ItemPreviewMgr::HandleAvatarEvent @0x140d409e0 -> ItemPreview::OnAvatarEvent @0x140d3d580 -> UIAvatarBase::vfunc_27
@@ -486,6 +586,7 @@ public sealed class ItemPreviewController : UiController
         if (closing) return;
         closing = true;
         UnloadRenderTarget();
+        if (Native != null) model?.UnregisterItemSlot(TypeName);
         Source = Shown = null;
         resolvedData = null;
         PackageActionData = null;

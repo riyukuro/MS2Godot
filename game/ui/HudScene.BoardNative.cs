@@ -36,6 +36,7 @@ public partial class HudScene
         Prepare(donationLook);
         Prepare(mergeLook);
         foreach (var look in scrollLooks) Prepare(look);
+        foreach (var look in BoxLooks) Prepare(look);
         void Prepare(DrawnLook look)
         {
             if (!look.Broken && look.Art == null && look.Started == null) look.Started = Native.NativeWindowArt.Start(assets, look.Movie, look.Ask);
@@ -102,6 +103,7 @@ public partial class HudScene
         if (PhoneBreak != null) reopenItemBreak?.Invoke();
         if (PhoneMerge != null) reopenItemMerge?.Invoke();
         RelayoutPhoneScrolls();
+        RelayoutPhoneBoxes();
     }
 
     /// <summary>"Original windows" was switched: an open window changes at once.</summary>
@@ -114,5 +116,6 @@ public partial class HudScene
         ShowBreakWindow();
         ShowMergeWindow();
         ShowScrollWindows();
+        ShowBoxWindows();
     }
 }

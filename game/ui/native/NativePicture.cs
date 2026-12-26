@@ -146,7 +146,7 @@ public sealed partial class NativePictures
 {
     readonly NativeArt art;
     readonly string movie;
-    readonly Dictionary<(string Symbol, int Frame, Transform2D Place, int Nested, string Part, string Within, int Outer), NativePicture> cache = new();
+    readonly Dictionary<(string Symbol, int Frame, Transform2D Place, int Nested, string Part, string Within, int Outer), NativePicture> cache = new(), whole = new();
     readonly List<PictureQuad> pieces = new();      // the ones of the picture being flattened
 
     public NativePictures(NativeArt art, string movie) { this.art = art; this.movie = movie; }
@@ -171,9 +171,10 @@ public sealed partial class NativePictures
         var key = (symbol, frame, place, nested, part, within, outer);
         if (!cache.TryGetValue(key, out var p))
         {
+            if (preparing && whole.TryGetValue(key, out p)) return p;
             p = Flatten(symbol, frame, place, nested, keep, within, from, to, null, outer);
             if (!preparing) Late.Add(symbol);
-            else if (p.NeedsTexture) return p;      // the main thread flattens it when it is first drawn
+            else if (p.NeedsTexture) return whole[key] = p;      // the main thread flattens it when it is first drawn
             cache[key] = p;
         }
         if (!p.Ready && !preparing) p.TakeTextures(Page);

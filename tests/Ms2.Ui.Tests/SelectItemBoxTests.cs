@@ -13,7 +13,7 @@ namespace Ms2.Ui.Tests;
 /// fills from the item's drop box, the picks the OK handler turns into the indices OpenItemBoxContents gets, and the
 /// refused cases opening nothing. No language's strings are compared.</summary>
 [DataFixture]
-public class SelectItemBoxTests
+public partial class SelectItemBoxTests
 {
     static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
     static readonly PerDataSet<PackSet> packsBySet = new();
@@ -50,7 +50,7 @@ public class SelectItemBoxTests
         return 0;
     }
 
-    sealed class Rig : IDisposable
+    sealed partial class Rig : IDisposable
     {
         public SelectItemBoxController C = new() { ItemUid = 77 };
         public UiModel Model;
@@ -67,7 +67,7 @@ public class SelectItemBoxTests
 
         /// <summary>The box item with the arguments "selectCount,boxId", or with <paramref name="xml"/> as its parameter.</summary>
         /// <paramref name="movieSelection"/>: the picks are the movie list's selected rows, not <see cref="Picks"/>.
-        public Rig(int selectCount, int boxId, bool player = true, string xml = null, bool movieSelection = false)
+        public Rig(int selectCount, int boxId, bool player = true, string xml = null, bool movieSelection = false, BoardLook look = BoardLook.Movie)
         {
             Packs();
             Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = player };
@@ -96,11 +96,16 @@ public class SelectItemBoxTests
             C.NoticeKey += Notices.Add;
             if (!movieSelection) C.SelectedOverride = () => Picks;
             C.Closing += () => Closes++;
-            var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
+            Load(look);
+        }
+
+        void Load(BoardLook look)
+        {
+            var p = Drawn(look) ?? src.Open(C.Movie, r => r.Budget = 20_000_000).Player;
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
             Host = new UiHost(p, C, Model);
-            Assert.That(Host.Load(), Is.True, "load: " + string.Join("; ", rt.Errors));
+            Assert.That(Host.Load(), Is.True, "load");
             for (int i = 0; i < 10; i++) p.Tick();
         }
 

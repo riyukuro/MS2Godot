@@ -257,6 +257,7 @@ public partial class HudScene
     public bool SelectItemBoxPickScripted(int row)
     {
         if (!SelectItemBoxOpen || selectItemBoxMovie?.Host is not { } host) return false;
+        if (selectItemBox.Native != null) { selectItemBox.Pick(row); return true; }
         var renderer = host.Invoke(host.Child("m_selectItemList"), "getRendererAt", row);
         if (Ms2.Avm2.Rt.IsNullish(renderer)) return false;
         host.Set(renderer, "selected", true);

@@ -161,3 +161,15 @@ and its button are; everything else is taken from the movie's layout by the name
   look that comes next. A controller sends nothing without them.
 - Texts under each other (`ScrollPlan.Flow`) push the button down; `ScrollWindow.Taller` says by how much.
 - A new kind needs a plan in `ScrollPlan.All`, a `ScrollStage` in the hud, a rig in `ItemScrollWindowTests` and a step in `scroll_window`.
+
+## The windows of reward boxes
+
+`RewardWindow` is the desktop window under all of them: title bar, close button, slots, tiles, buttons, at most one list and at most one
+character to turn. A window says where its parts are and what a click does. `RewardCanvas` draws the shared parts.
+
+- A controller tells its window one board (`Show`), made anew after every change. The window sends nothing itself.
+- An opening is asked for once. The button stays off until the answer or a refusal is there, and closing is possible all the time.
+- `FigureGrip` turns and zooms a character for the mouse and for a finger; the shop uses it too. The figure's picture comes from the same
+  `AvatarControl` as the movie's, so the pose, the skin colour and the angle stay when the look is changed.
+- Phone pages derive from `PhoneUpgradeWindow` like those of the scrolls.
+- `reward_window` and `phone_reward` walk through every window; a new one needs its steps there.

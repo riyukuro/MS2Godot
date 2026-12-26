@@ -53,6 +53,7 @@ public partial class NativeArtCostCheck : Node
         ("dismantle", BreakCanvas.DismantleMovie, BreakCanvas.AskDismantle, 1800),
         ("donation", BreakCanvas.DonationMovie, BreakCanvas.AskDonation, 800),
         ("item merge", MergeCanvas.Movie, MergeCanvas.Ask, 2100),
+        ("select box", SelectBoxCanvas.Movie, SelectBoxCanvas.Ask, 500), ("box stack", MultiOpenCanvas.Movie, MultiOpenCanvas.Ask, 300), ("item preview", PreviewCanvas.Movie, PreviewCanvas.Ask, 580),
         .. ScrollPlan.All.Select(static plan => ("scroll " + plan.Kind + (plan == ScrollPlan.Alone ? " alone" : ""), plan.Movie, (Action<NativePictures>)(p => ScrollCanvas.Ask(p, plan)), 700)),
         ("black market", BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, 4900),
         ("quest journal", QuestCanvas.Movie, QuestCanvas.Ask, 1350),

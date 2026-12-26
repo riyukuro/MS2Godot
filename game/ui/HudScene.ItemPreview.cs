@@ -64,6 +64,8 @@ public partial class HudScene
         c.PreviewItem = item => OpenItemPreview(item, 0);
     }
 
+    static uint Argb(Ms2.Net.Packets.Rgba c) => 0xFF000000u | (uint)c.R << 16 | (uint)c.G << 8 | c.B;
+
     void FreeItemPreviewView()
     {
         if (itemPreviewView != null) { itemPreviewView.QueueFree(); itemPreviewView = null; }
@@ -83,19 +85,19 @@ public partial class HudScene
             Notice = SystemNoticeText,
             RotateLimit = avatarLimit ??= Ms2.Ui.Hud.AvatarRotateLimit.FromConstants(assets.Packs),
             WeaponFilter = MarketWeaponFilter(live),
+            PlayerSkinColor = () => live?.Me.User is { Skin: var skin } ? (Argb(skin.Primary), Argb(skin.Secondary)) : null,
         };
         if (live?.GameSession is { } gs) c.Now = () => gs.ServerTime;
         if (!c.Open(hudModel, item, arg)) return;
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            if (itemPreview == c) { FreeItemPreviewView(); itemPreview = null; }
-            m.Host.Unload(); m.QueueFree();
-            if (itemPreviewMovie == m) itemPreviewMovie = null;
+            if (itemPreview != c) return;
+            FreeItemPreviewView();
+            itemPreview = null;
+            itemPreviewMovie?.Host.Unload(); itemPreviewMovie?.QueueFree(); itemPreviewMovie = null;
         };
         itemPreview = c;
-        itemPreviewMovie = m;
-        HookItemPreviewAvatar(m, c);
+        var m = itemPreviewMovie = NewPreviewView(c);
         double openMs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         long openBytes = System.GC.GetAllocatedBytesForCurrentThread() - alloc0;
         GD.Print($"item preview: load={m.Loaded} avatar={c.Avatar} openMs={openMs:F2} allocBytes={openBytes}");
@@ -168,6 +170,7 @@ public partial class HudScene
         if (built is AvatarView instrumentView && c.InstrumentRow is { } instrumentRow) instrumentView.PlayInstrument(c.InstrumentItemId, instrumentRow, hudModel.Tables.CommonResource);   // FUN_1418bcfc0
         if (built is AvatarView gemView && c.GemKind != 0) gemView.PlayGem(c.GemKind, c.GemItemId, c.GemDataId);   // FUN_1418bc110
         if (built is AvatarView glideView && c.IsGlideItem) glideView.PreviewSkinGlide((slotGlides ??= Ms2.Ui.Skills.GlideDataTable.Shared(assets.Packs)).Find(c.GlideItemId));   // FUN_1418bced0
+        c.Dressed();
         double viewMs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         long viewBytes = System.GC.GetAllocatedBytesForCurrentThread() - alloc0;
         GD.Print($"item preview view: kind={c.Avatar} node={built?.GetType().Name ?? "none"} size={size.X}x{size.Y} buildMs={viewMs:F2} allocBytes={viewBytes}");
