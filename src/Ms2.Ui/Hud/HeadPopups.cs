@@ -1,0 +1,132 @@
+namespace Ms2.Ui.Hud;
+
+/// <summary>What comes up over a head, stands there and goes: a chat balloon or a profile picture, drawn without the movie. What each
+/// member does to the picture is what the movie's clip shows after the same call.</summary>
+public interface IPopupSign
+{
+    void SetVisible(bool visible);
+    /// <summary>Moves it over the other actors' (the local player's), or back among them.</summary>
+    void SetUpper(bool upper);
+    void Close();
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void Free();
+}
+
+/// <summary>A chat balloon as <see cref="ChatBalloonController"/> works it.</summary>
+public interface IBalloonSign : IPopupSign
+{
+    /// <summary>open({text, imgPath, bNpc, skin}): it comes up anew with the text and the picture; the skin is a balloon gem's id,
+    /// "dead", or empty for the plain one.</summary>
+    void Open(string text, string image, string skin);
+}
+
+/// <summary>A profile picture as <see cref="PopupProfileImageController"/> works it.</summary>
+public interface IProfileSign : IPopupSign
+{
+    /// <summary>open({imgPath, dead}): it comes up anew, <paramref name="scale"/> times as large as the movie has it.</summary>
+    void Open(string image, bool dead, double scale);
+}
+
+/// <summary>The icon of an effect as <see cref="BuffBalloonController"/> works it. The movie's clip has no way to go: it is hidden.</summary>
+public interface IEffectBalloonSign : IPopupSign
+{
+    /// <summary>open({imgPath}).</summary>
+    void Open(string image);
+}
+
+/// <summary>A text over a place (a portal's countdown, the name of a placed cube), drawn without the uicubeugchead movie.</summary>
+public interface ILabelSign
+{
+    /// <summary>setData(name, guild) and setFontColor: the large line and the small one over it. Both are html, and break where the text does.</summary>
+    void Show(string name, string guild, int color);
+    void SetVisible(bool visible);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void Free();
+}
+
+/// <summary>What lies in a piece of furniture, as <see cref="BootyPopupController"/> works it.</summary>
+public interface IBootySign
+{
+    void SetText(string name, string description);
+    /// <summary>setShow: it comes from its first frame, or goes.</summary>
+    void SetShow(bool show);
+    void SetVisible(bool visible);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void Free();
+}
+
+/// <summary>The mark over something to gather, as <see cref="MasteryObjectMarkController"/> works it.</summary>
+public interface IMarkSign
+{
+    void SetVisible(bool visible);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void ShowTooltip(bool show);
+    /// <summary>The status and the kind are labels of the movie; one it does not have leaves the picture as it was.</summary>
+    void SetData(string name, string chance, string status, string kind);
+    void Free();
+}
+
+/// <summary>
+/// What a balloon or a profile picture shows from frame to frame when no movie runs it: it comes, stands, goes, and is not seen after
+/// that. Frames count from 0 and are those of the movie's symbol, which the picture is drawn from.
+/// </summary>
+/// <param name="open">The first frame of the coming.</param>
+/// <param name="stand">The frame it stands at.</param>
+/// <param name="close">The first frame of the going.</param>
+/// <param name="last">The one that shows nothing any more.</param>
+public sealed class PopupSteps(int open, int stand, int close, int last, bool closesAgain = false, bool closesAnyTime = false)
+{
+    public static PopupSteps Balloon() => new(1, 14, 15, 25);
+    public static PopupSteps Profile() => new(10, 21, 22, 31, closesAgain: true);
+    public static PopupSteps Booty() => new(0, 17, 28, 43, closesAnyTime: true);
+    /// <summary>There at once.</summary>
+    public static PopupSteps Effect() => new(0, 1, 1, 2);
+
+    public int First => open;
+    public int Going => close;
+    public int Last => last;
+
+    public int Frame { get; private set; }
+    public bool Visible { get; private set; }
+    /// <summary>Whether another step changes anything.</summary>
+    public bool Running { get; private set; }
+
+    /// <summary>It comes, from the start again when it is there already.</summary>
+    public void Open() => (Frame, Visible, Running) = (open, true, true);
+
+    /// <summary>It goes; nothing happens before it ever came and when it is gone. One that is going goes on, or begins to go
+    /// again (<c>closesAgain</c>, the profile pictures). <c>closesAnyTime</c>: the going begins at every call.</summary>
+    public void Close()
+    {
+        if (!closesAnyTime && (Frame < open || Frame >= close && !(closesAgain && Visible))) return;
+        (Frame, Running) = (close, true);
+    }
+
+    /// <summary>One frame of the movie's time.</summary>
+    public void Step()
+    {
+        if (!Running) return;
+        Frame++;
+        if (Frame == stand) Running = false;
+        else if (Frame == last) Visible = Running = false;
+    }
+}
+
+/// <summary>A mark of the quest guide (the arrow over a target, the one over a portal, the distance over the player), as
+/// <see cref="QuestNavigationController"/> works it.</summary>
+public interface INavigationSign
+{
+    /// <summary>addChild and removeChild: the one shown last stands over the others.</summary>
+    void SetShown(bool shown);
+    void SetVisible(bool visible);
+    /// <summary>0 to 1.</summary>
+    void SetAlpha(float alpha);
+    void SetDistance(string text);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void Free();
+}

@@ -16,7 +16,8 @@ namespace Ms2Godot.Net;
 /// The live run's homephone:furnish: the build mode's list on a phone, each step with a finger on the screen. As a guest with the
 /// owner's leave: homephone:furnish:guest (no question, the house's budget pays) and homephone:furnish:refused (the budget is too
 /// small: nothing is placed or paid). homephone:furnish:blueprint goes to the blueprint designer first, where a piece costs nothing.
-/// homephone:lab: the same list in a room that is no house (the Design Lab's).
+/// homephone:lab: a room that is no house (the Design Lab's), with its own buttons: the building begun, a piece placed, turned and
+/// taken up, the building ended.
 /// </summary>
 public partial class LiveSession
 {
@@ -87,28 +88,54 @@ public partial class LiveSession
             }
             if (lab)
             {
-                Say($"map {FieldId}, plot mode {CubeMap?.PlotMode}, the house's window {house() != null}; the building asked for: {SendCraftModeEnter()}");
+                Say($"map {FieldId}, plot mode {CubeMap?.PlotMode}, the house's window {house() != null}");
+                shot("furnish_room.png");
+                if (house() is not { Card.Hidden: false }) { check($"{step}: the room has the button that begins the building", false); return; }
+                await Tap(house(), house().Card, "card");
                 await until(() => Win() != null && CubeCraft.Current?.RequestPending == false, 60 * 10);
                 await frames(60);
                 Say($"building {CubeCraft.InCubeMode}, the strip {Win() is { Strip.Hidden: false }}, the place buttons {house() is { BuildRow.Hidden: false }}");
                 shot("furnish_strip.png");
-                if (Win() is not { } inLab) { check($"{step}: the building begins with the strip", false); return; }
-                await Tap(inLab, inLab.Strip, "list");
-                await until(() => Win() is { Open: true } && !palette().FocusActive, 60 * 5);
-                await frames(40);
-                Say($"the list {Win().Open}, {palette().Holder.Cubes.Count} pieces");
-                shot("furnish_list.png");
-                check($"{step}: the list has pieces", Win().Open && palette().Holder.Cubes.Count > 0);
-                await Tap(Win(), Win().Goods, "piece " + Math.Min(1, palette().Holder.Cubes.Count - 1));
-                await frames(30);
-                if (Win().Open) await Tap(Win(), Win().Details, "use");
+                // a tablet has the original's list, with its first piece in the hand
+                if (Win() is { } inLab)
+                {
+                    await Tap(inLab, inLab.Strip, "list");
+                    await until(() => Win() is { Open: true } && !palette().FocusActive, 60 * 5);
+                    await frames(40);
+                    Say($"the list {Win().Open}, {palette().Holder.Cubes.Count} pieces");
+                    shot("furnish_list.png");
+                    check($"{step}: the list has pieces", Win().Open && palette().Holder.Cubes.Count > 0);
+                    await Tap(Win(), Win().Goods, "piece " + Math.Min(1, palette().Holder.Cubes.Count - 1));
+                    await frames(30);
+                    if (Win().Open) await Tap(Win(), Win().Details, "use");
+                    await frames(60);
+                    Say($"the hand {palette().Holder.SelectedItemId}, the list {Win()?.Open}");
+                    shot("furnish_hand.png");
+                    check($"{step}: the list is closed again", !Win().Open);
+                }
+                check($"{step}: a piece is in the hand", palette().Holder.SelectedItemId > 0);
+                await Tool("place");
+                if (hud.ShownBoxScripted() != null) { hud.MessageBoxClickScripted(0, null); await frames(60); }
+                await until(() => Count<CubePlaceRequest>() > 0, 60 * 5);
                 await frames(60);
-                Say($"the hand {palette().Holder.SelectedItemId}, the list {Win()?.Open}");
-                shot("furnish_hand.png");
-                check($"{step}: a piece is in the hand", !Win().Open && palette().Holder.SelectedItemId > 0);
-                await Back();
+                check($"{step}: the place button places it", Count<CubePlaceRequest>() == 1);
+                Say("placed");
+                shot("furnish_placed.png");
+                await Tool("rotate");
+                await frames(60);
+                check($"{step}: the turn button turns it", Count<CubeRotateRequest>() == 1);
+                Say("turned");
+                shot("furnish_turned.png");
+                await Tool("remove");
+                await frames(60);
+                check($"{step}: the button to take it up does", Count<CubeRemoveRequest>() == 1);
+                Say("taken up");
+                shot("furnish_taken.png");
+                await Tap(house(), house().BuildRow, "craft");
                 await until(() => Win() == null, 60 * 5);
-                check($"{step}: the back key ends the building", Win() == null && !CubeCraft.InCubeMode);
+                await frames(60);
+                check($"{step}: the row's first button ends the building", Win() == null && !CubeCraft.InCubeMode && house() is { Card.Hidden: false });
+                shot("furnish_end.png");
                 return;
             }
             house().OpenPage(true);

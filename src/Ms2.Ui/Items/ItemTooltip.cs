@@ -187,6 +187,7 @@ public sealed partial class ItemTooltip
         }
         if (d.OpenGachaBoxParam0 != 0 || tables.GachaBoxes.IsCoinItem(d.Id)) return name;
         if (d.IsGemItem && GemName(tables, item) is { Length: > 0 } gem) return name + gem;
+        name = ItemTitle.Name(tables, d.TitleMaxCount, rec?.TitleCount ?? 0, name);
         if (item.UnlimitedEnchantLevel > 0) return Format(tables.Common("s_word_item_unlimited_enchant") ?? "", item.UnlimitedEnchantLevel, name);
         if (item.EnchantLevel > 0) return "+" + item.EnchantLevel.ToString(CultureInfo.InvariantCulture) + " " + name;
         return name;

@@ -43,6 +43,7 @@ public partial class HudScene
     // the trace's portals: live the server's registered portals with their CPortal shown flag, offline the field's own
     readonly QuestNavigationPortals questNavigationPortals = new();
     MovieDialog questNavigationMovie;
+    QuestArrowSigns questArrowSigns;
     // CQuestNavigator::m_10 (questnavigator.cpp:268): Eff_Quest_Navigation.nif attached to the field, culled until BeamShown
     Net.EffectInstance questNavigationBeam;
     Func<string, bool> questNavigationPropActive;
@@ -54,8 +55,28 @@ public partial class HudScene
     // cut scene, beauty shop, mini games).
     const int QuestNavigationLayer = Ms2.Ui.CommonDepth.ActionGuide;   // = QuestNavigationController.LoadLayer
 
-    void QuestNavigationSlot(Control ui) =>
+    void QuestNavigationSlot(Control ui)
+    {
         ui.AddChild(questNavigationSlot = new DepthSlot { Name = "uiquestnavigation", Layer = QuestNavigationLayer, MouseFilter = Control.MouseFilterEnum.Ignore });
+        questArrowSigns = new QuestArrowSigns(questNavigationSlot, assets, DrawQuestNavigation);
+        questArrowSigns.Rescale(u);
+    }
+
+    void DrawQuestNavigation(bool native)
+    {
+        if (questNavigation is not { } c) return;
+        questNavigationMovie?.Host.Unload();
+        FreeQuestNavigationMovie();
+        c.Make = native ? questArrowSigns.New : null;
+        c.Redraw();
+        if (!native) questNavigationSlot.AddChild(questNavigationMovie = new MovieDialog(assets, c, NewModel(), ScreenMode.PixelSize(GetWindow())));
+    }
+
+    void FreeQuestNavigationMovie()
+    {
+        if (questNavigationMovie != null && IsInstanceValid(questNavigationMovie)) questNavigationMovie.QueueFree();
+        questNavigationMovie = null;
+    }
 
     // the navigator while the field's contents are not up yet (QuestNavigatorEvents.WatchUntilFieldIsUp)
     QuestNavigator questNavigatorWaiting;
@@ -180,8 +201,7 @@ public partial class HudScene
         c.CompleteMyPc();
         nav.OnCompleteMyPc();
 
-        questNavigationMovie = new MovieDialog(assets, c, NewModel(), ScreenMode.PixelSize(GetWindow()));
-        questNavigationSlot.AddChild(questNavigationMovie);
+        questArrowSigns.Start();
 
         if (live != null)
         {
@@ -269,8 +289,8 @@ public partial class HudScene
         questNavigator = null;
         questNavigation = null;
         questNavigationPropActive = null;
-        if (questNavigationMovie != null && IsInstanceValid(questNavigationMovie)) questNavigationMovie.QueueFree();
-        questNavigationMovie = null;
+        questArrowSigns?.Stop();
+        FreeQuestNavigationMovie();
     }
 
     /// <summary>
@@ -286,14 +306,15 @@ public partial class HudScene
         questNavigationOpened = false;
     }
 
-    /// <summary>For the field move check: open, the movie, the portal entries and the npc entries whose node is freed.</summary>
-    internal (bool Opened, MovieDialog Movie, int Portals, int FreedNpcs) QuestNavigationState
+    /// <summary>For the field move check: open, the controller, the marks the engine draws or the movie, the portal entries and the npc
+    /// entries whose node is freed.</summary>
+    internal (bool Opened, QuestNavigationController Controller, int Signs, MovieDialog Movie, int Portals, int FreedNpcs) QuestNavigationState
     {
         get
         {
             int freed = 0;
             foreach (var n in questNavigationNpcs.Values) if (n.Root == null || !IsInstanceValid(n.Root) || n.Root.IsQueuedForDeletion()) freed++;
-            return (questNavigationOpened, questNavigationMovie, questNavigationPortals.Count, freed);
+            return (questNavigationOpened, questNavigation, questArrowSigns?.Signs ?? 0, questNavigationMovie, questNavigationPortals.Count, freed);
         }
     }
 

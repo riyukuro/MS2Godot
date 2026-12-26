@@ -18,7 +18,9 @@ namespace Ms2Godot.Net;
 public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
 {
     readonly MasteryObjectMarkController controller;
-    readonly MovieDialog movie;
+    readonly MarkSigns signs;
+    MovieDialog movie;
+    Vector2 window = new(1280, 720);
     readonly UiModel markModel;
     readonly MasteryNodeMarks nodes = new();
     readonly Dictionary<string, MasteryObjectMarkController.Cube> cubes = new();
@@ -75,11 +77,31 @@ public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
             };
             if (live != null) c.Data = live.Mastery;
             markModel = StreamerView.Model(new UiModel(tables) { HasLocalPlayer = live?.HasLocalPlayer == true });
-            movie = new MovieDialog(FieldContents.Ui(packs), c, markModel, new Vector2(1280, 720));
-            AddChild(movie);
+            c.Own = markModel;
+            var assets = FieldContents.Ui(packs);
             controller = c;
+            signs = new MarkSigns(this, assets, native => Draw(assets, c, native));
+            // the movie comes with the field as before; the pictures wait for the first mark
+            if (Settings.OriginalInventory) signs.Start();
         }
-        catch (Exception e) { GD.PushWarning("mastery object mark movie: " + e.Message); movie = null; }
+        catch (Exception e) { GD.PushWarning("mastery object marks: " + e.Message); }
+    }
+
+    /// <summary>The marks are drawn by the engine or by the movie from now on.</summary>
+    void Draw(UiAssets assets, MasteryObjectMarkController c, bool native)
+    {
+        if (movie != null)
+        {
+            movie.Host.Unload();
+            RemoveChild(movie);
+            movie.QueueFree();
+            movie = null;
+        }
+        c.Make = native ? signs.New : null;
+        if (!native)
+            try { AddChild(movie = new MovieDialog(assets, c, markModel, window)); }
+            catch (Exception e) { GD.PushWarning("mastery object mark movie: " + e.Message); movie = null; }
+        c.Redraw();
     }
 
     public LiveMasteryMarks() { }
@@ -98,10 +120,12 @@ public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
         if (Live == this) Live = null;
     }
 
-    /// <summary><see cref="IMovieLayer"/>: the movie laid out for the new window.</summary>
+    /// <summary><see cref="IMovieLayer"/>: the marks laid out for the new window.</summary>
     public void Resize(Vector2 window)
     {
+        this.window = window;
         u = UiScale.For(window);
+        signs?.Rescale(u);
         movie?.Relayout(window);
     }
 
@@ -208,6 +232,8 @@ public sealed partial class LiveMasteryMarks : CanvasLayer, IMovieLayer
         if (controller == null) return;
         Sync();
         if (controller.Nodes.Count == 0 && controller.Cubes.Count == 0) return;
+        signs.Start();
+        signs.Advance(delta);
         camera ??= GetViewport().GetCamera3D();
         if (camera == null) return;
         field ??= GetTree().GetFirstNodeInGroup(Field.Group) as Field;

@@ -40,8 +40,13 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
         public Action<PcHudState> Take;
     }
 
-    readonly ShieldBarController controller;
-    readonly MovieDialog movie;
+    readonly ShieldBarController made;
+    readonly ShieldSigns signs;
+    readonly UiAssets assets;
+    readonly Ms2.Formats.Pack.PackSet packs;
+    ShieldBarController controller;
+    MovieDialog movie;
+    Vector2 window = new(1280, 720);
     readonly Dictionary<int, Tracked> actors = new();
     readonly Dictionary<ShieldBarController.Actor, Tracked> byActor = new();
     readonly List<int> gone = new();
@@ -64,8 +69,10 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
 
     /// <summary>The live field's layer, while it is in the tree.</summary>
     public static LiveShieldBars Live { get; private set; }
-    /// <summary>The controller (null when the movie did not load).</summary>
+    /// <summary>The controller (null when neither the engine nor the movie can draw the gauges).</summary>
     public ShieldBarController Controller => controller;
+    /// <summary>The gauges drawn by the engine, while the option asks for them.</summary>
+    public ShieldSigns Signs => signs;
 
     public LiveShieldBars(Ms2.Formats.Pack.PackSet packs)
     {
@@ -82,14 +89,35 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
             IsUpperTarget = id => id != 0 && id == SelfObjectId(),
         };
         c.Gate = a => byActor.TryGetValue(a, out var t) && Allowed(t);
-        try
+        this.packs = packs;
+        assets = FieldContents.Ui(packs);
+        controller = made = c;
+        signs = new ShieldSigns(this, assets, Draw);
+        // the movie is loaded with the field, as it always was; the engine's pictures are read on a worker till the first gauge asks for them
+        if (Settings.OriginalInventory) signs.Start();
+    }
+
+    /// <summary>The gauges drawn by the engine, or by the movie; those that show go on in the new way.</summary>
+    void Draw(bool native)
+    {
+        if (movie != null)
         {
-            var tables = GameTables.Shared(packs, GameOptions.StringLanguage);
-            movie = new MovieDialog(FieldContents.Ui(packs), c, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720));
-            AddChild(movie);
-            controller = c;
+            movie.Host.Unload();
+            RemoveChild(movie);
+            movie.QueueFree();
+            movie = null;
         }
-        catch (Exception e) { GD.PushWarning("shield bar movie: " + e.Message); movie = null; }
+        controller = made;
+        made.Make = native ? signs.New : null;
+        if (!native)
+            try
+            {
+                var tables = GameTables.Shared(packs, GameOptions.StringLanguage);
+                movie = new MovieDialog(assets, made, StreamerView.Model(new UiModel(tables)), window);
+                AddChild(movie);
+            }
+            catch (Exception e) { GD.PushWarning("shield bar movie: " + e.Message); movie = null; controller = null; }
+        made.Redraw();
     }
 
     public LiveShieldBars() { }
@@ -109,7 +137,9 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
     /// <summary><see cref="IMovieLayer"/>: the movie laid out for the new window.</summary>
     public void Resize(Vector2 window)
     {
+        this.window = window;
         u = UiScale.For(window);
+        signs?.Rescale(u);
         movie?.Relayout(window);
     }
 
@@ -130,6 +160,8 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
     public IShieldBar Of(int objectId)
     {
         if (controller == null || objectId == 0) return null;
+        signs.Start();
+        if (controller == null) return null;
         var t = Track(objectId);
         return t == null ? null : controller.BarOf(t.Actor, Allowed(t));
     }
@@ -158,7 +190,7 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
     {
         if (!actors.Remove(objectId, out var t)) return;
         byActor.Remove(t.Actor);
-        controller.Remove(t.Actor);
+        made.Remove(t.Actor);
         if (t.Take != null) Feed?.Invoke()?.DetachPart(objectId, t.Take);
     }
 
@@ -177,6 +209,7 @@ public sealed partial class LiveShieldBars : CanvasLayer, IMovieLayer
 
     public override void _Process(double delta)
     {
+        signs?.Advance(delta);
         if (controller == null || actors.Count == 0) return;
         // PCBase::vfunc_16 (pcbase.cpp:890): a gone actor's bar goes back to the pool in the frame it goes, camera or not
         foreach (var (id, t) in actors)

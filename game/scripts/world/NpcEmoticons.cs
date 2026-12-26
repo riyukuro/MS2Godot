@@ -144,9 +144,11 @@ public sealed partial class NpcEmoticons : CanvasLayer
     EmoticonController controller;
     MovieDialog movie;
     ChatBalloonController balloons;
-    MovieDialog balloonMovie;
+    MovieDialog balloonMovie;           // the original way only
+    BalloonSigns balloonSigns;
     PopupProfileImageController profiles;
-    MovieDialog profileMovie;
+    MovieDialog profileMovie;           // the original way only
+    ProfileSigns profileSigns;
     NpcMonologue monologue;
     /// <summary>The pets' voice line (CPet::FUN_140b114e0 / UpdateIdleTime) on the monologue's balloons and scripts.</summary>
     Ms2.Ui.Items.PetVoice petVoice;
@@ -262,13 +264,9 @@ public sealed partial class NpcEmoticons : CanvasLayer
             // uichatballoon.cpp:200: shown in the field scene (0x620001d) and the cut scene sub scenes (FUN_1422b9ea0)
             SceneShowsBalloons = () => !MovieLayerHost.Layers.InTalk,
         };
-        try
-        {
-            balloonMovie = new MovieDialog(assets, balloons, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720));
-            AddChild(balloonMovie);
-        }
-        catch (Exception e) { GD.PushWarning("chat balloon movie: " + e.Message); balloons = null; balloonMovie = null; }
-        if (balloons == null) return;
+        balloonSigns = new BalloonSigns(this, assets, DrawBalloons);
+        balloonSigns.Start();
+        if (!balloonSigns.Drawn && balloonMovie == null) { balloons = null; return; }
         if (HudScene.GateTickMs != null) balloons.TickMs = HudScene.GateTickMs;
         if (live) BuildProfiles(tables);
         speakers = new ChatSpeakerBalloon(balloons)
@@ -725,12 +723,43 @@ public sealed partial class NpcEmoticons : CanvasLayer
         };
         profiles.ApplyConstants(constants);
         if (HudScene.GateTickMs != null) profiles.TickMs = HudScene.GateTickMs;
+        profileSigns = new ProfileSigns(this, assets, DrawProfiles);
+        profileSigns.Start();
+        if (!profileSigns.Drawn && profileMovie == null) profiles = null;
+    }
+
+    void DrawBalloons(bool native)
+    {
+        balloonMovie = MovieOf(native, balloonMovie, balloons, balloonSigns, "chat balloon movie: ");
+        balloons.Make = native ? balloonSigns.New : null;
+        balloons.Redraw();
+    }
+
+    void DrawProfiles(bool native)
+    {
+        profileMovie = MovieOf(native, profileMovie, profiles, profileSigns, "profile image movie: ");
+        profiles.Make = native ? profileSigns.New : null;
+        profiles.Redraw();
+    }
+
+    /// <summary>The movie of a controller whose signs are not drawn by the engine, at the signs' place in the layer; null else.</summary>
+    MovieDialog MovieOf(bool native, MovieDialog old, UiController of, GaugeSigns signs, string name)
+    {
+        if (old != null)
+        {
+            old.Host.Unload();
+            RemoveChild(old);
+            old.QueueFree();
+        }
+        if (native) return null;
         try
         {
-            profileMovie = new MovieDialog(assets, profiles, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720));
-            AddChild(profileMovie);
+            var size = IsInsideTree() ? GetViewport().GetVisibleRect().Size : new Vector2(1280, 720);
+            var made = new MovieDialog(assets, of, StreamerView.Model(new UiModel(tables)), size);
+            signs.Host.AddSibling(made);
+            return made;
         }
-        catch (Exception e) { GD.PushWarning("profile image movie: " + e.Message); profiles = null; profileMovie = null; }
+        catch (Exception e) { GD.PushWarning(name + e.Message); return null; }
     }
 
     /// <summary>Scripted runs: the profile pictures shown, for the log.</summary>
@@ -896,6 +925,8 @@ public sealed partial class NpcEmoticons : CanvasLayer
         movie?.Relayout(size);
         balloonMovie?.Relayout(size);
         profileMovie?.Relayout(size);
+        balloonSigns?.Rescale(u);
+        profileSigns?.Rescale(u);
     }
 
     static readonly StringName FieldGroup = Field.Group;    // asked each frame until the field is in: no string conversion
@@ -951,9 +982,11 @@ public sealed partial class NpcEmoticons : CanvasLayer
         layer = MovieLayerHost.Layers.IsVisible(CommonDepth.Emoticon);
         controller.Process(project ??= Project);
         balloonLayer = MovieLayerHost.Layers.IsVisible(CommonDepth.ChatBalloon);
+        balloonSigns?.Advance(delta);
         balloons?.Process(projectBalloon ??= ProjectBalloon);
         if (profiles != null)
         {
+            profileSigns.Advance(delta);
             profiles.Manager.RemoveExpired();          // worldservice_1.cpp:9829, every world frame
             profiles.Process(projectProfile ??= ProjectProfile);
         }

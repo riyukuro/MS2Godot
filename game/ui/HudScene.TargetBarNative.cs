@@ -109,5 +109,6 @@ public partial class HudScene
         optionView?.DrawingChanged();
         ShowEnchantWindow();
         ShowMarketWindow();
+        HeadSigns.ShowAsChosen();
     }
 }

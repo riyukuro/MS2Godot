@@ -194,9 +194,18 @@ public sealed class PortalTooltipController : UiController
     AsDisplayObject cachedDisplay;
     float placedX = float.NaN, placedY = float.NaN;
     bool? placedVisible;
-    bool initialized;
+    bool initialized, again;
+    ILabelSign sign;
 
     public PortalTooltipController(PortalTooltip tooltip) => Tooltip = tooltip;
+
+    /// <summary>It is drawn in <paramref name="sign"/> from now on, or by the movie when that is null: all it showed is said again.</summary>
+    public void Draw(ILabelSign sign)
+    {
+        this.sign = sign;
+        (placedX, placedY, placedVisible) = (float.NaN, float.NaN, null);
+        (initialized, again) = (false, true);
+    }
 
     public override void OnLoadComplete()
     {
@@ -207,7 +216,15 @@ public sealed class PortalTooltipController : UiController
     /// <summary>UIDebugTooltip::vfunc_52 (@0x14191ada0, uidebugtooltip.cpp:146-166): alpha, setData, setAdditional, setFontSize, setFontColor.</summary>
     public void ApplyData()
     {
+        if (sign != null)
+        {
+            sign.Show(Tooltip.Text, "", PortalTooltip.FontColor);
+            again = false;
+            Tooltip.MarkClean();
+            return;
+        }
         if (Host?.Entity == null) return;
+        again = false;
         bool init = !initialized;
         if (init)
         {
@@ -228,9 +245,9 @@ public sealed class PortalTooltipController : UiController
     /// <summary>Per-frame update with zero heap allocation on steady frames.</summary>
     public void SyncFrame(uint serverTick, CubeUgcHeadProject project, float movieScale)
     {
-        if (Host?.Entity == null) return;
+        if (sign == null && Host?.Entity == null) return;
         Tooltip.Frame(serverTick, project, movieScale);
-        if (Tooltip.Dirty) ApplyData();
+        if (Tooltip.Dirty || again) ApplyData();
         ApplyEntityVisible(Tooltip.Visible);
         if (Tooltip.Visible) Place(Tooltip.ScreenX, Tooltip.ScreenY);
     }
@@ -239,7 +256,8 @@ public sealed class PortalTooltipController : UiController
     {
         if (placedVisible == visible) return;
         placedVisible = visible;
-        if (cachedDisplay != null) cachedDisplay.visible = visible;
+        if (sign != null) sign.SetVisible(visible);
+        else if (cachedDisplay != null) cachedDisplay.visible = visible;
         else Host.Set(Host.Entity, "visible", visible);
     }
 
@@ -248,7 +266,8 @@ public sealed class PortalTooltipController : UiController
         if (x == placedX && y == placedY) return;
         placedX = x;
         placedY = y;
-        if (cachedDisplay != null)
+        if (sign != null) sign.Place(x, y);
+        else if (cachedDisplay != null)
         {
             cachedDisplay.x = x;
             cachedDisplay.y = y;

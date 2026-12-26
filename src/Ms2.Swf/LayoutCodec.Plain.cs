@@ -25,6 +25,7 @@ public static partial class LayoutCodec
                     case "class": s.Class = Text(ref p); break;
                     case "bounds": s.Bounds = Box(ref p); break;
                     case "scale9": s.Scale9 = Box(ref p); break;
+                    case "frameScripts": s.Stops = true; Skip(ref p); break;
                     case "timeline": Timeline(ref p, s); break;
                     case "paths": s.Paths = Items(ref p, static (Reader r, ref int at) => r.Path(ref at)); break;
                     case "bitmaps": s.Fills = Items(ref p, static (Reader r, ref int at) => r.Fill(ref at)); break;

@@ -28,7 +28,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
 {
     sealed class Tag
     {
-        public Node3D Root; public Func<Vector3> Anchor; public MovieClipNode Node; public float Offset;
+        public Node3D Root; public Func<Vector3> Anchor; public NameSign Sign; public float Offset;
         public float Extra;                           // a pc's m_f170 (the emotion states' offsetNameTag)
         public NpcRow Row; public bool Dead;          // npcs
         public long MaidUid; public bool TitleDirty;  // npcs with a maid: CNpc m_nE48 and the entity's dirty flag (m_48) until its next drawn frame
@@ -39,7 +39,6 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         public bool BuffHidden;                       // its buff list's IsHidden (FUN_141674bc0)
         public long CharacterId; public bool Self;    // players
         public bool Foe;                              // players: the local player's vfunc_122 on it this frame (colour and DisplayEnemyName)
-        public bool NameOn = true;                    // players: visibleName (m_78) last applied to m_name, m_guild and m_bgSkin
         public int ObjectId;                          // players: the FieldAddUser object id
         public Color Color;
         public byte Gender;                           // players: PC::GetGender (the title's form)
@@ -48,21 +47,18 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         public ushort Insignia; public bool InsigniaShown;   // players: PC m_n10f8 / m_n10fc (FUN_141661e00 / FUN_141661e20)
         public int Level, PrestigeLevel; public bool GuildLine;
         public byte Team, PvpMode; public int PvpPoint;      // players: m_unk_af8 and the PvP info (FieldAddUser)
-        public readonly NameTagSymbolLine Symbol = new();   // players: m_symbol
-        public readonly NameTagSkin SkinLine = new(); public string Skin = "";   // players: m_bgSkin and the name tag gem's skin id
-        public bool On; public float Alpha = float.NaN; public Vector2 At = new(float.NaN, float.NaN);   // what the node has: written only when it changes
+        public bool On; public float Alpha = float.NaN; public Func<Vector3?> Tomb; public Func<bool> TombGauge; public Vector2 At = new(float.NaN, float.NaN);   // what the node has: written only when it changes
         public (int Level, int Rarity)? BestEnchant;   // players: best qualifying shown game-layer item (the enchant symbol)
     }
 
     readonly Dictionary<Node3D, Tag> tags = new();
     readonly ClientConstants constants;
     readonly PackSet packs;
-    readonly UiMovie movie;
+    readonly NameSigns signs;
     readonly GameTables tables;
-    readonly float npcOffset, pcOffset;
+    readonly float npcOffset, pcOffset, tombOffset;
     readonly Color pcColor, myColor, partyColor, hostileColor;
     float u = 1;
-    float tagScale = 1;
     int fontRev = Settings.UiFontRevision;
     Field field;
     Camera3D camera;
@@ -76,6 +72,10 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     /// <see cref="Ms2.Ui.Hud.PcNameTagRules.Hidden"/> of the player's state, death and culling takes it away. One lookup per tag
     /// per frame; without it the buff flag alone hides the tag.</summary>
     public Func<int, bool, bool> PcHidden;
+    /// <summary>An actor's AdditionalCliList::ComputeAlphaBlending by its object id, and whether it is an npc: a tag shows nothing at 0.</summary>
+    public Func<int, bool, float> BuffAlpha;
+    /// <summary>CFieldData m_nGlobalNameTag: no fading with the distance.</summary>
+    public bool GlobalTags;
     /// <summary>The field's <see cref="Ms2.Ui.Skills.SurvivalFieldRules.Kind"/>, read once per frame; none when null.</summary>
     public Func<int> SurvivalKind;
     /// <summary>Another player's action state and whether the sight band hides it (hide reason 7), by object id.</summary>
@@ -103,6 +103,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         constants = FieldContents.Constants(packs);
         npcOffset = constants.Float("OffsetNpcNametag", 5);
         pcOffset = constants.Float("OffsetPcNametag", 30);
+        tombOffset = constants.Float("fOffsetOnTombstoneNameTag", -16);
         pcColor = Rgb("NameTagColorPC", (1f, 1f, 1f));
         myColor = Rgb("NameTagColorMyPC", (1f, 0.812f, 0.106f));
         partyColor = Rgb("NameTagColorParty", (0.549f, 0.686f, 1f));
@@ -111,11 +112,10 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         tables = GameTables.Shared(packs, GameOptions.StringLanguage);
         MaidTitle = (uid, function) => LiveSession.Instance is { } s ? Ms2.Ui.MaidBook.NpcTitle(s.Maids.Find(uid), tables.MaidDesc, function) : function;
         MaidName = (uid, name) => LiveSession.Instance is { } s ? Ms2.Ui.MaidReservedWords.NpcName(s.Maids.Find(uid), name) : name;
-        try { movie = new UiMovie(FieldContents.Ui(packs), "uinametag"); }
-        catch (Exception e) { GD.PushWarning("live name tags: " + e.Message); }
+        signs = new NameSigns(this, FieldContents.Ui(packs));
     }
 
-    public LiveNameTags() { }
+    public LiveNameTags() { signs = new NameSigns(this, null); }
 
     Color Rgb(string key, (float, float, float) def) { var (r, g, b) = constants.Color(key, def); return new Color(r, g, b); }
 
@@ -123,25 +123,14 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     public override void _EnterTree()
     {
         u = UiScale.For(GetViewport().GetVisibleRect().Size);
-        tagScale = NpcPresence.TagScale(u);
+        signs.Rescale(NpcPresence.TagScale(u));
         fontRev = Settings.UiFontRevision;
-        if (movie != null) kept ??= NpcPresence.BuildTag(movie, u, " ", " ", pcColor);
         AddToGroup(IMovieLayer.Group);
         AddToGroup(Group);
         Settings.StreamerModeChanged += OnStreamerModeChanged;
     }
 
-    public override void _ExitTree()
-    {
-        Settings.StreamerModeChanged -= OnStreamerModeChanged;
-        kept?.Free();
-        kept = null;
-    }
-
-    /// <summary>A tag of no actor, never drawn: the movie's pictures are let go with the last tag that uses them, so without it
-    /// the first player or npc in view after the last one left reads them again. Made with the layer, behind the loading
-    /// screen.</summary>
-    MovieClipNode kept;
+    public override void _ExitTree() => Settings.StreamerModeChanged -= OnStreamerModeChanged;
 
     void OnStreamerModeChanged(bool _)
     {
@@ -158,29 +147,19 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
 
     /// <summary>
     /// <see cref="IMovieLayer"/>: the new viewport scale for the built tags and the ones to come; the built tags' glyphs are
-    /// drawn again at it (<see cref="TextNode.RescaleTree"/>).
+    /// drawn again at it.
     /// </summary>
     public void Resize(Vector2 window)
     {
         u = UiScale.For(window);
-        float next = NpcPresence.TagScale(u);
-        float factor = tagScale > 0f ? next / tagScale : 1f;
-        tagScale = next;
-        foreach (var t in tags.Values) { TextNode.RescaleTree(t.Node, factor); t.Node.Scale = new Vector2(tagScale, tagScale); }
+        signs.Rescale(NpcPresence.TagScale(u));
     }
 
     void RefreshTagFonts()
     {
         fontRev = Settings.UiFontRevision;
-        float next = NpcPresence.TagScale(u);
-        float factor = tagScale > 0f ? next / tagScale : 1f;
-        tagScale = next;
-        bool scaled = MathF.Abs(factor - 1f) > 1e-4f;
-        foreach (var t in tags.Values)
-        {
-            TextNode.RefreshFontTree(t.Node);
-            if (scaled) { TextNode.RescaleTree(t.Node, factor); t.Node.Scale = new Vector2(tagScale, tagScale); }
-        }
+        signs.RefreshFonts();
+        signs.Rescale(NpcPresence.TagScale(u));
     }
 
     /// <summary>CNpc::GetTitle of an npc with a maid uid (<see cref="Ms2.Ui.MaidBook.NpcTitle"/>), given the function name it falls
@@ -197,19 +176,19 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         long maidUid = 0)
     {
         Remove(root);
-        if (movie == null || row == null) return;
+        if (row == null) return;
         string tableName = pet != null ? tables.StringTableText(Ms2.Ui.Items.PetActor.PetNameTable, pet.NpcId) : null;
         if (Ms2.Ui.Items.PetActor.TagName(row.Name, row.Nametag, pet != null, pet?.Name, tableName, pet?.OwnerId ?? 0, tamingPointMax,
                 tables.Common) is not { } name) return;
         if (maidUid > 0 && MaidName != null) name = MaidName(maidUid, name);   // CNpc::vfunc_77
         var color = NpcPresence.TagColor(constants, row, false, pet != null);
         string guild = maidUid > 0 && MaidTitle != null ? MaidTitle(maidUid, row.NameTagGuild) : row.NameTagGuild;   // CNpc::GetTitle
-        var node = NpcPresence.BuildTag(movie, u, name, guild, color);
-        if (node == null) return;
+        var sign = signs.Add(name, guild, color);
+        if (sign == null) return;
         var model = visual?.GetNodeOrNull<Node3D>("Model");
         Add(new Tag
         {
-            Root = root, Node = node, Offset = npcOffset, Row = row, Color = color, Model = model, Dummy = UiDummy,
+            Root = root, Sign = sign, Offset = npcOffset, Row = row, Color = color, Model = model, Dummy = UiDummy,
             MaidUid = maidUid, TitleDirty = maidUid > 0,
             Pet = pet != null, PetId = pet?.NpcId ?? 0, PetOwner = pet?.OwnerId ?? 0,
             Anchor = () => DummyAnchor.Point(row.EffectDummies, UiDummy, model, "Scene Root") ?? root.GlobalPosition,
@@ -230,10 +209,8 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         t.TitleDirty = false;
         if (t.Row == null || t.MaidUid <= 0 || MaidTitle == null) return;
         TitleReads++;
-        string guild = MaidTitle(t.MaidUid, t.Row.NameTagGuild);
-        if (guild != LineText(t.Node.FindClip("m_guild"))) NpcPresence.SetLabel(t.Node.FindClip("m_guild"), guild ?? "", null, t.Color);
-        if (MaidName?.Invoke(t.MaidUid, t.Row.Name) is { Length: > 0 } name && name != LineText(t.Node.FindClip("m_name")))
-            NpcPresence.SetLabel(t.Node.FindClip("m_name"), name, null, t.Color);
+        t.Sign.SetGuild(MaidTitle(t.MaidUid, t.Row.NameTagGuild));
+        if (MaidName?.Invoke(t.MaidUid, t.Row.Name) is { Length: > 0 } name) t.Sign.SetName(name);
     }
 
     /// <summary>A drawn frame of the tag: coming back into range or view marks the entity dirty (FUN_140f48e80(0),
@@ -305,14 +282,13 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
             t.Anchor = () => DummyAnchor.Point(row.EffectDummies, BodyDummy, model, "Scene Root") ?? root.GlobalPosition;
         }
         t.Color = NpcPresence.TagColor(constants, t.Row, true, t.Pet);
-        NpcPresence.Recolor(t.Node, t.Color);
+        t.Sign.SetColor(t.Color);
     }
 
     /// <summary>A player's tag (FieldAddUser), hung from the Eff_UI dummy of the pc table's row for its gender.</summary>
     public void AddPc(Node3D root, Node3D model, string rootName, Ms2.Net.Packets.FieldAddUser add, bool self)
     {
         Remove(root);
-        if (movie == null) return;
         var user = add.User;
         string name = user.Name ?? "", prefix = TitlePrefix(add.Title, user.Gender);
         string rawGuild = user.GuildName ?? "";
@@ -320,12 +296,12 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         string displayName = Ms2.Formats.Options.StreamerMode.NameTagTitlePrefix(prefix, sm) + Ms2.Formats.Options.StreamerMode.NameTagPlayer(name, self, sm);
         string guild = GuildText(Ms2.Formats.Options.StreamerMode.NameTagGuild(rawGuild, sm));
         var color = self ? myColor : pcColor;
-        var node = NpcPresence.BuildTag(movie, u, displayName, guild, color);
-        if (node == null) return;
+        var sign = signs.Add(displayName, guild, color);
+        if (sign == null) return;
         var dummies = EffectDummyTable.Load(packs).Pc(user.Gender);
         var t = new Tag
         {
-            Root = root, Node = node, Offset = pcOffset, CharacterId = user.CharacterId, ObjectId = add.ObjectId, Self = self, Color = color,
+            Root = root, Sign = sign, Offset = pcOffset, CharacterId = user.CharacterId, ObjectId = add.ObjectId, Self = self, Color = color,
             Title = prefix, Gender = user.Gender, Name = name, GuildName = rawGuild,
             Insignia = (ushort)add.Insignia, InsigniaShown = add.InsigniaShown, Level = user.Level, PrestigeLevel = user.PrestigeLevel,
             GuildLine = guild.Length > 0,
@@ -395,7 +371,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     void GuildLineText(Tag t)
     {
         string guild = GuildText(Ms2.Formats.Options.StreamerMode.NameTagGuild(t.GuildName, Settings.StreamerMode));
-        NpcPresence.SetLabel(t.Node.FindClip("m_guild"), guild, null, t.Color);
+        t.Sign.SetGuild(guild);
         t.GuildLine = guild.Length > 0;
         Symbol(t);
     }
@@ -405,15 +381,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
 
     /// <summary>The text of a tag's guild line (the test's view), null without a tag.</summary>
     public string ShownGuild(Node3D root) =>
-        root != null && tags.TryGetValue(root, out var t) ? LineText(t.Node.FindClip("m_guild")) : null;
-
-    /// <summary>The first text field's text under a tag line, "" with none.</summary>
-    internal static string LineText(MovieClipNode line)
-    {
-        foreach (var c in line?.AllClips() ?? [])
-            foreach (var f in c.TextFields) return f.Text ?? "";
-        return "";
-    }
+        root != null && tags.TryGetValue(root, out var t) ? t.Sign.Guild : null;
 
     /// <summary>The field's property 5 symbols (team 1, team 2), null without one: the field properties' view.</summary>
     public Func<(string Team1, string Team2)?> FieldSymbol = () => null;
@@ -426,53 +394,32 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     }
 
     /// <summary>The mark class a player's symbol line shows (the test's view), null for none.</summary>
-    public string ShownMark(Node3D root) => root != null && tags.TryGetValue(root, out var t) ? t.Symbol.ShownMark(t.Node) : null;
+    public string ShownMark(Node3D root) => root != null && tags.TryGetValue(root, out var t) ? t.Sign.Symbol.ShownMark : null;
 
     /// <summary>The players' symbol lines set again when the Display Player Symbol option changed since they were set.</summary>
     public void RefreshSymbols()
     {
         foreach (var t in tags.Values)
-            if (t.Row == null && t.Symbol.OptionChanged) t.Symbol.Refresh(t.Node, movie, u, tables.NametagSymbols);
+            if (t.Row == null) t.Sign.RefreshSymbol(tables.NametagSymbols);
     }
 
     /// <summary>The levels a player's symbol line was last set with; (-1, -1) without a tag. The test's view.</summary>
     public (int Level, int AdventureLevel) SymbolLevels(Node3D root) =>
-        root != null && tags.TryGetValue(root, out var t) ? t.Symbol.SetLevels : (-1, -1);
+        root != null && tags.TryGetValue(root, out var t) ? t.Sign.Symbol.SetLevels : (-1, -1);
 
     /// <summary>The symbol the player's tag shows (the test's view); 0 when none or no tag.</summary>
-    public ushort ShownSymbol(Node3D root) => root != null && tags.TryGetValue(root, out var t) ? t.Symbol.Shown(t.Node) : (ushort)0;
+    public ushort ShownSymbol(Node3D root) => root != null && tags.TryGetValue(root, out var t) ? t.Sign.Symbol.Shown : (ushort)0;
 
-    /// <summary>The marks under the tag's m_symbol.m_mark (the test's view; setSymbol keeps one at most).</summary>
+    /// <summary>The marks under the original tag's m_symbol.m_mark (the test's view; setSymbol keeps one at most).</summary>
     public int MarkCount(Node3D root) =>
-        root != null && tags.TryGetValue(root, out var t) && t.Node.FindClip("m_symbol")?.FindClip("m_mark") is { } mark ? mark.GetChildCount() : -1;
-
-    /// <summary>The tag's symbol line (<see cref="NameTagSymbolLine"/>).</summary>
-    void Symbol(Tag t)
-    {
-        SymbolLine(t);
-        SetSkinLine(t);
-    }
-
-    /// <summary>setSkin (uinametag.gfx): the skin built, then m_bgSkin.visible = visibleName (<see cref="Tag.NameOn"/>).</summary>
-    void SetSkinLine(Tag t)
-    {
-        t.SkinLine.Set(t.Node, movie, u, t.Skin);
-        if (!t.NameOn) t.Node.SetNamedVisible("m_bgSkin", false);
-    }
+        root != null && tags.TryGetValue(root, out var t) && t.Sign.Node?.FindClip("m_symbol")?.FindClip("m_mark") is { } mark ? mark.GetChildCount() : -1;
 
     /// <summary>
     /// NameTag.setData's visibleName (uinametag.gfx): m_name and m_guild follow it, and setSkin sets m_bgSkin by it (the skin's
     /// m_bg stays hidden without a skin). FUN_141a60b90 (uinametag.cpp:594-603) marks the entity dirty only when the flag
-    /// changes, so the clips are set on a change alone.
+    /// changes, so the sign is set on a change alone.
     /// </summary>
-    static void ApplyName(Tag t, bool on)
-    {
-        if (t.NameOn == on) return;
-        t.NameOn = on;
-        t.Node.SetNamedVisible("m_name", on);
-        t.Node.SetNamedVisible("m_guild", on);
-        t.Node.SetNamedVisible("m_bgSkin", on && t.Skin.Length > 0);
-    }
+    static void ApplyName(Tag t, bool on) => t.Sign.SetNameOn(on);
 
     /// <summary>
     /// The name tag gem's skin (CGemNametag -> UINameTag::Entity::FUN_141a5f040, uinametag.cpp:374): the gem id as text, empty when
@@ -481,25 +428,26 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     public bool SetSkin(Node3D root, string skin)
     {
         if (root == null || !tags.TryGetValue(root, out var t) || t.Row != null) return false;
-        t.Skin = skin ?? "";
-        SetSkinLine(t);
+        t.Sign.SetSkin(skin);
         return true;
     }
 
-    /// <summary>A tag's clip (the test's view), null without a tag.</summary>
-    public MovieClipNode TagNode(Node3D root) => root != null && tags.TryGetValue(root, out var t) ? t.Node : null;
+    /// <summary>A tag's clip (the test's view), null without a tag and where the sign is drawn without the movie.</summary>
+    public MovieClipNode TagNode(Node3D root) => root != null && tags.TryGetValue(root, out var t) ? t.Sign.Node : null;
+
+    /// <summary>A tag's sign (the test's view), null without a tag.</summary>
+    public NameSign SignOf(Node3D root) => root != null && tags.TryGetValue(root, out var t) ? t.Sign : null;
 
     /// <summary>The skin id a player's tag shows (the test's view), null without a tag.</summary>
-    public string SkinOf(Node3D root) => root != null && tags.TryGetValue(root, out var t) ? t.Skin : null;
+    public string SkinOf(Node3D root) => root != null && tags.TryGetValue(root, out var t) ? t.Sign.Skin : null;
 
-    void SymbolLine(Tag t) =>
-        t.Symbol.Set(t.Node, movie, u, tables.NametagSymbols, t.Insignia, t.InsigniaShown, t.Level, t.PrestigeLevel, t.GuildLine,
+    /// <summary>The tag's symbol line (<see cref="NameTagSymbolLine"/>).</summary>
+    void Symbol(Tag t) =>
+        t.Sign.SetSymbol(tables.NametagSymbols, t.Insignia, t.InsigniaShown, t.Level, t.PrestigeLevel, t.GuildLine,
                      NameTagSymbolLine.FieldOrTeam(FieldSymbol(), t.Team, t.PvpPoint, t.PvpMode), ProxyTrophy?.Invoke(t.ObjectId), t.BestEnchant);
 
     void Add(Tag t)
     {
-        t.Node.Visible = false;
-        AddChild(t.Node);
         tags[t.Root] = t;
     }
 
@@ -526,8 +474,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
             ? tables.StringTableText(0x31, ride.Id)
             : Ms2.Formats.Options.StreamerMode.NameTagPlayer(t.Name, t.Self, sm);
         string prefix = Ms2.Formats.Options.StreamerMode.NameTagTitlePrefix(t.Title, sm);
-        if (t.Node.FindClip("m_name") is { } clip) NpcPresence.SetLabel(clip, prefix + name, null, t.Color);
-        if (t.Skin.Length > 0) SetSkinLine(t);      // setData ends with setSkin: the width follows the name
+        t.Sign.SetName(prefix + name);
     }
 
     /// <summary>
@@ -538,6 +485,15 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     public void SetAnchor(Node3D root, Func<Vector3> anchor)
     {
         if (root != null && anchor != null && tags.TryGetValue(root, out var t) && t.Row == null) t.Anchor = anchor;
+    }
+
+    /// <summary>
+    /// A dead player's tomb: while it stands the tag hangs over the tomb's x and y at the anchor's height (UINameTag::Entity::vfunc_10
+    /// @0x141a5edb0), and while its gauge shows the offset is fOffsetOnTombstoneNameTag alone (vfunc_9 @0x141a5eea0).
+    /// </summary>
+    public void SetTomb(Node3D root, Func<Vector3?> stands, Func<bool> gauge)
+    {
+        if (root != null && tags.TryGetValue(root, out var t) && t.Row == null) { t.Tomb = stands; t.TombGauge = gauge; }
     }
 
     /// <summary>setData's title (UINameTag::Entity::FUN_141a5ff60): StringFormat("{0} {1}", FUN_141b720b0(title, pc), name) when
@@ -559,7 +515,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
 
     /// <summary>The text of a tag's name line (the test's view), null without a tag.</summary>
     public string ShownName(Node3D root) =>
-        root != null && tags.TryGetValue(root, out var t) ? LineText(t.Node.FindClip("m_name")) : null;
+        root != null && tags.TryGetValue(root, out var t) ? t.Sign.Name : null;
 
     /// <summary>PCBase m_f170 (FUN_141670330) of a player's tag: added to OffsetPcNametag (PCBase::vfunc_89).</summary>
     public void SetExtraOffset(Node3D root, float offset)
@@ -569,7 +525,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
 
     /// <summary>A scripted live run's line: the tag's emotion offset (m_f170) and its last screen point.</summary>
     public string WatchLine(Node3D root) =>
-        root != null && tags.TryGetValue(root, out var t) ? $"extra {t.Extra} at {t.Node?.Position.ToString() ?? "-"} shown {t.Node?.Visible}" : "none";
+        root != null && tags.TryGetValue(root, out var t) ? $"extra {t.Extra} at {t.Sign.Position} shown {t.Sign.Visible}" : "none";
 
     /// <summary>An npc tag's offset and the dummy it hangs from; null when the actor has no tag (for the checks).</summary>
     public (float Offset, string Dummy)? NpcPlaceOf(Node3D root) =>
@@ -578,7 +534,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
     /// <summary>The actor left the field: its tag goes with it.</summary>
     public void Remove(Node3D root)
     {
-        if (root != null && tags.Remove(root, out var t)) t.Node.QueueFree();
+        if (root != null && tags.Remove(root, out var t)) signs.Remove(t.Sign);
     }
 
     /// <summary>UINameTag::Entity::FUN_141a60920: the game option that shows the tag (all on without the option store). A player's
@@ -643,7 +599,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
                     Ms2.Ui.Hud.PcTagColor.Party => partyColor,
                     _ => pcColor,
                 };
-                if (c != t.Color) { t.Color = c; NpcPresence.Recolor(t.Node, c); }
+                if (c != t.Color) { t.Color = c; t.Sign.SetColor(c); }
             }
             else if (t.PetOwner != 0 && PetItemGrade?.Invoke(t.PetOwner) is var grade && grade != t.PetGrade)
             {
@@ -652,26 +608,31 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
                 t.PetGrade = grade;
                 t.Color = grade is { } g ? Color.Color8((byte)(tables.Items.TextColor(g) >> 16), (byte)(tables.Items.TextColor(g) >> 8), (byte)tables.Items.TextColor(g))
                     : NpcPresence.TagColor(constants, t.Row, false, true);
-                NpcPresence.Recolor(t.Node, t.Color);
+                t.Sign.SetColor(t.Color);
             }
             // where the actor is, is asked only while its tag can show
             float d = 0;
             Vector3 head = default;
             bool on = layer && (survival != 0 ? SurvivalShown(t, survival, inParty)
                 : !t.Hidden && Shown(t) && t.Ride is not { NameTagHide: true } && NpcPresence.InRange(d = eye.DistanceTo(t.Root.GlobalPosition)) && !StateHidden(t));
-            if (on) on = !view.Behind(head = t.Anchor());
+            if (on)
+            {
+                head = t.Anchor();
+                if (t.Tomb?.Invoke() is { } tomb) head = new Vector3(tomb.X, head.Y, tomb.Z);
+                on = !view.Behind(head);
+            }
             bool wasOn = t.On;
-            if (on != wasOn) { t.Node.Visible = t.On = on; Writes++; }
+            if (on != wasOn) { t.Sign.SetVisible(t.On = on); Writes++; }
             if (!on) continue;
             OnDrawn(t, wasOn);
             if (survival != 0) d = eye.DistanceTo(t.Root.GlobalPosition);
-            float alpha = NpcPresence.TagAlpha(d);
-            if (alpha != t.Alpha) { t.Alpha = alpha; Writes++; t.Node.Modulate = new Color(1, 1, 1, alpha); }
+            float alpha = BuffAlpha != null && Mathf.Abs(BuffAlpha(t.ObjectId, t.Row != null)) < 1e-6f ? 0 : GlobalTags ? 1 : NpcPresence.TagAlpha(d);
+            if (alpha != t.Alpha) { t.Alpha = alpha; Writes++; t.Sign.SetAlpha(alpha); }
             var p = view.Point(head);
-            p.Y += (t.Offset + t.Extra + (t.PetId != 0 ? PetRowOffset(t) : 0) + (t.Ride?.NameTagOffsetY ?? 0) + (field == null ? 0 : PlayerNameTag.PitchShift(field, head))) * u;
+            p.Y += ((t.TombGauge?.Invoke() == true ? tombOffset : t.Offset + t.Extra + (t.PetId != 0 ? PetRowOffset(t) : 0) + (t.Ride?.NameTagOffsetY ?? 0)) + (field == null ? 0 : PlayerNameTag.PitchShift(field, head))) * u;
             p = UiScale.StagePoint(p, u);
-            if (p != t.At) { t.At = p; Writes++; t.Node.Position = p; }
+            if (p != t.At) { t.At = p; Writes++; t.Sign.SetPosition(p); }
         }
-        if (gone != null) foreach (var r in gone) if (tags.Remove(r, out var t)) t.Node.QueueFree();
+        if (gone != null) foreach (var r in gone) if (tags.Remove(r, out var t)) signs.Remove(t.Sign);
     }
 }

@@ -688,6 +688,19 @@ public sealed class UiAssets
         return false;
     }
 
+    /// <summary>Whether an atlas is made and still held, or known to be missing (null): <see cref="Atlas"/> would not load it.</summary>
+    internal bool AtlasThere(string file, out Texture2D tex)
+    {
+        var shared = SharedAtlases;
+        lock (shared) return Known(shared, file, out tex);
+    }
+
+    /// <summary>Whether an atlas is being read ahead, for whomever.</summary>
+    internal bool AtlasOnItsWay(string file)
+    {
+        lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) && pending.ContainsKey(file);
+    }
+
     // an imported project texture by path (null = no such file): the file system is asked once per glyph, not per text layout
     static readonly Dictionary<string, Texture2D> projectTextures = new();
 
@@ -754,6 +767,8 @@ public sealed class UiAssets
         /// readers' lock: the owner waits for no frame before that.</summary>
         internal Action OnTaken;
         internal AtlasReads(PackSet packs, string name) { Packs = packs; Name = name; }
+
+        internal bool Holds(string file) => Files.Exists(r => r.File == file);
 
         /// <summary>Every one of them taken or let go: none is held or left to read.</summary>
         internal bool AllGone
@@ -904,6 +919,13 @@ public sealed class UiAssets
                 System.Threading.Monitor.PulseAll(readGate);
             }
         }
+    }
+
+    /// <summary>Waits, on a worker, until the readers have read what they may of <paramref name="reads"/> before a frame takes it.</summary>
+    internal static void WaitRead(AtlasReads reads)
+    {
+        lock (readGate)
+            while (!reads.Dropped && (reads.Reading > 0 || Readable(reads))) System.Threading.Monitor.Wait(readGate);
     }
 
     // under readGate

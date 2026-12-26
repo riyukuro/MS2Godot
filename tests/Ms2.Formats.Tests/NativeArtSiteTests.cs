@@ -31,11 +31,25 @@ public class NativeArtSiteTests
         ["QuestGuideCanvas.Ask"] = "the tracker is made with the HUD and shows the character's quests",
         ["PartyCanvas.Ask"] = "a player who is in a party already has its frames open (else it is started as a window)",
         ["PhoneChatCanvas.Ask"] = "the phone's chat, always shown in place of the chat windows",
+        ["NameSignArt.Ask"] = "always shown: the names over the heads of the player, the others and the npcs",
+        ["HpBarArt.Ask"] = "always shown: the health bars over the heads of the player, the others and the npcs",
+        ["BalloonSignArt.Ask"] = "always shown: the chat balloons over the heads",
+        ["ProfileSignArt.Ask"] = "always shown: the profile pictures over the heads",
+        ["LabelSignArt.Ask"] = "always shown: the texts over portals and placed cubes",
+        ["BootySignArt.Ask"] = "always shown: the boxes over furniture that holds an item",
+        ["MarkSignArt.Ask"] = "always shown: the marks over gathering nodes",
+        ["QuestArrowSignArt.Ask"] = "always shown: the marks of the quest guide",
+        ["DamageSignArt.Ask"] = "always shown: the animations of the damage numbers",
+        ["DamageWordArt.Ask"] = "always shown: the words and digits of the damage numbers",
+        ["DamageFontArt.Ask"] = "in play: a gem's damage font, when somebody comes who wears it",
+        ["EffectBalloonArt.Ask"] = "always shown: the icons of effects over the heads",
+        ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
+        ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
     };
 
     /// <summary>The files that may flatten pictures: each makes them on a worker and counts them.</summary>
-    static readonly string[] Makers = { "ui/native/NativeWindowArt.cs", "ui/native/PhoneArt.cs" };
+    static readonly string[] Makers = { "ui/native/NativeWindowArt.cs", "ui/native/PhoneArt.cs", "ui/native/NativePictures.Later.cs" };
 
     /// <summary>An Ask that is no window's or part's own: it is called by another one, or a check scene's only.</summary>
     static readonly string[] Shared = { "RewardPainter.Ask", "TalkScenery.Ask", "MainInfoCanvas.Ask", "SlotRow.Ask", "MainBarCanvas.Ask", "PadCanvas.Ask", "MapPainter.Ask",
@@ -48,10 +62,10 @@ public class NativeArtSiteTests
     {
         var found = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (file, text) in Sources())
-            foreach (Match m in Regex.Matches(text, @"\bStartPart\((?!UiAssets )([^;]*)\)"))
+            foreach (Match m in Regex.Matches(text, @"\bStartPart\((?!UiAssets )([^;{]*)\)"))
             {
                 if (file == "ui/native/NativeWindowArt.cs") continue;       // Start's own call
-                var ask = Regex.Match(m.Groups[1].Value, @"(\w+)\.(Ask\w*)\s*$");
+                var ask = Regex.Match(m.Groups[1].Value, @"(\w+)\.(Ask\w*)[\s)]*$");
                 found.TryAdd(ask.Success ? $"{ask.Groups[1].Value}.{ask.Groups[2].Value}" : m.Value, file);
             }
         Assert.That(found.Keys.Except(Parts.Keys).Select(k => $"game/{found[k]}: {k}"), Is.Empty,
@@ -70,6 +84,9 @@ public class NativeArtSiteTests
         Assert.That(bad, Is.Empty, "pictures flattened where the perf gate does not count them: use NativeWindowArt.Start");
         var phone = Sources().Single(f => f.File == "ui/native/PhoneArt.cs").Text;
         Assert.That(phone, Does.Contain("NativeWindowArt.Start(").And.Contain("NativeWindowArt.CountWindow()"), "a phone window's pictures are counted with and without slots");
+        var later = Sources().Single(f => f.File == "ui/native/NativePictures.Later.cs").Text;
+        Assert.That(Regex.Matches(later, @"\bnew NativePictures\(").Count, Is.EqualTo(1));
+        Assert.That(later, Does.Contain("NativeWindowArt.CountWork("), "what is flattened for a sign that asks for it is counted");
     }
 
     /// <summary>Every window's and part's pictures have a cap in the cost check and are looked through by the census.</summary>

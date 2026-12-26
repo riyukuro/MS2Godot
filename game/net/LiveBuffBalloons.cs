@@ -37,8 +37,13 @@ public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
         public Action<PcHudState> Take;
     }
 
-    readonly BuffBalloonController controller;
-    readonly MovieDialog movie;
+    readonly BuffBalloonController made;
+    readonly Ms2.Formats.Pack.PackSet packs;
+    readonly UiAssets assets;
+    readonly EffectBalloonSigns signs;
+    BuffBalloonController controller;
+    MovieDialog movie;                  // the original way only
+    Vector2 window = new(1280, 720);
     readonly float pcOffset, npcOffset;
     readonly Dictionary<int, Tracked> actors = new();
     readonly Dictionary<BuffBalloonController.Actor, Tracked> byActor = new();
@@ -62,6 +67,7 @@ public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
     public static LiveBuffBalloons Live { get; private set; }
     /// <summary>The controller (null when the movie did not load).</summary>
     public BuffBalloonController Controller => controller;
+    public EffectBalloonSigns Signs => signs;
 
     public LiveBuffBalloons(Ms2.Formats.Pack.PackSet packs)
     {
@@ -79,14 +85,35 @@ public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
             IsUpperTarget = id => id != 0 && id == SelfObjectId(),
         };
         if (HudScene.GateTickMs != null) c.TickMs = HudScene.GateTickMs;
-        try
+        this.packs = packs;
+        assets = FieldContents.Ui(packs);
+        controller = made = c;
+        signs = new EffectBalloonSigns(this, assets, Draw);
+        // the movie is loaded with the field, as it always was; the engine's pictures are read on a worker till the first balloon asks for them
+        if (Settings.OriginalInventory) signs.Start();
+    }
+
+    /// <summary>The balloons drawn by the engine, or by the movie; those that show go on in the new way.</summary>
+    void Draw(bool native)
+    {
+        if (movie != null)
         {
-            var tables = GameTables.Shared(packs, GameOptions.StringLanguage);
-            movie = new MovieDialog(FieldContents.Ui(packs), c, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720));
-            AddChild(movie);
-            controller = c;
+            movie.Host.Unload();
+            RemoveChild(movie);
+            movie.QueueFree();
+            movie = null;
         }
-        catch (Exception e) { GD.PushWarning("buff balloon movie: " + e.Message); movie = null; }
+        controller = made;
+        made.Make = native ? signs.New : null;
+        if (!native)
+            try
+            {
+                var tables = GameTables.Shared(packs, GameOptions.StringLanguage);
+                movie = new MovieDialog(assets, made, StreamerView.Model(new UiModel(tables)), window);
+                AddChild(movie);
+            }
+            catch (Exception e) { GD.PushWarning("buff balloon movie: " + e.Message); movie = null; controller = null; }
+        made.Redraw();
     }
 
     public LiveBuffBalloons() { }
@@ -106,7 +133,9 @@ public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
     /// <summary><see cref="IMovieLayer"/>: the movie laid out for the new window.</summary>
     public void Resize(Vector2 window)
     {
+        this.window = window;
         u = UiScale.For(window);
+        signs?.Rescale(u);
         movie?.Relayout(window);
     }
 
@@ -115,7 +144,8 @@ public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
     {
         if (controller == null || objectId == 0) return null;
         var t = Track(objectId);
-        return t == null ? null : controller.BalloonOf(t.Actor);
+        if (t != null) signs.Start();
+        return t == null || controller == null ? null : controller.BalloonOf(t.Actor);
     }
 
     Tracked Track(int objectId)
@@ -160,6 +190,7 @@ public sealed partial class LiveBuffBalloons : CanvasLayer, IMovieLayer
 
     public override void _Process(double delta)
     {
+        signs?.Advance(delta);
         if (controller == null || actors.Count == 0) return;
         camera ??= GetViewport().GetCamera3D();
         if (camera == null) return;

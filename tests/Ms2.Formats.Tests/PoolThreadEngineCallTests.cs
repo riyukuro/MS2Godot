@@ -355,6 +355,14 @@ public class PoolThreadEngineCallTests
         new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask)", null,
             "the same for a window that opens at once, which gives the names of its atlases to the readers' queue as well " +
             "(ReadAtlases: pack lookups under its locks)"),
+        new("ui/native/NativePictures.Later.cs", "new NativePictures(new NativeArt(art.Assets), movie)", null,
+            "the symbols and backgrounds of players' names laid out when a sign first asks for them, one task after the other with a maker " +
+            "of their own (NativePictures.Alone: no texture is asked for): reads the layouts as NativeWindowArt does and fills lists of " +
+            "rectangles, no engine call; the bytes it took are counted in a concurrent queue, the main thread takes the pictures from the " +
+            "task and gives them their textures"),
+        new("ui/native/NativePictures.Later.cs", "UiAssets.WaitRead(r)", null,
+            "waits for the atlases of those pictures, which the shared readers read (a wait on their gate), no engine call; the textures are " +
+            "made on the main thread"),
         new("ui/native/PhoneArt.cs", "Task.Run(() => new PhoneArt(assets, m, names)", null,
             "the phone windows' frames and icons made larger before the first open: reads the layouts as NativeWindowArt does and the atlas " +
             "pages from the pack set, scales them in its own byte arrays; each Image it makes for that is built, used and disposed under " +

@@ -17,6 +17,8 @@ public sealed class ItemData
     public int Type, Subtype, IconCode, ItemGroup, SkinType, Rank, Param1, Param2;
     /// <summary>GMS2 data only: a gem's &lt;gem system property&gt; (see <see cref="GemSubtype"/> and <see cref="GemParam"/>).</summary>
     public int GemSystem, GemProperty;
+    /// <summary>GMS2 &lt;title maxCount&gt; (ItemTitle::Load): the count a title item has to reach; 0 for an item without one. See <see cref="ItemTitle"/>.</summary>
+    public int TitleMaxCount;
     // ItemProperty::Load (itemdatastruct.cpp:1122)
     /// <summary>ItemProperty doNotPreview: non-zero keeps the item out of the preview (IsPreviewable).</summary>
     public int DoNotPreview;
@@ -279,7 +281,7 @@ public sealed class ItemData
     /// <summary>The slotMax cap: a stand-in's amount is shown as the server sent it.</summary>
     public const uint StandInSlotMax = 99999;
 
-    /// <summary>The icon of a stand-in without an icon file of its own: the plain white hexagon all sets of files hold.</summary>
+    /// <summary>The icon of an item without an icon file of its own: the plain white hexagon all sets of files hold.</summary>
     public const string StandInIcon = "default_market";
 
     /// <summary>What the windows show for an item without data: its icon file when the pack holds one, else a neutral one; every other
@@ -307,6 +309,7 @@ public sealed class ItemData
         if (env.Element("maid") is { Exists: true } maid) Int(maid, "maidID", ref d.MaidElementId);
         if (env.Element("Shop") is { Exists: true } shop) Int(shop, "systemShopID", ref d.SystemShopId);   // GMS2 data only
         if (env.Element("gem") is { Exists: true } gem) { Int(gem, "system", ref d.GemSystem); Int(gem, "property", ref d.GemProperty); }   // GMS2 data only
+        if (env.Element("title") is { Exists: true } title) Int(title, "maxCount", ref d.TitleMaxCount);   // GMS2 ItemTitle::Load; no row of the known data has one
         if (env.Element("property") is { Exists: true } p)
         {
             Int(p, "type", ref d.Type);
@@ -932,15 +935,34 @@ public sealed class ItemData
     /// <summary>
     /// GetIconPath (:2070): without a slot icon "./Data/Resource/Image/item/icon/{id}.png"; a slot icon not starting with
     /// '.' is put into that pattern in place of the id; one starting with '.' is the path.
+    /// <para>Ours: the client opens that one file and draws nothing when its data lacks it (GFxImageLoader::LoadProtocolImage
+    /// @0x1422ed950: no file, no image, no other try), so the slot looks empty although it holds an item (the mount 50600208).
+    /// A row whose file is not there takes the picture <see cref="ItemPictures"/> finds for it.</para>
     /// </summary>
-    public string IconPath => Ms2.Net.Packets.ItemIcon.Path(Id, EffectiveSlotIcon);
+    public string IconPath => Shown(EffectiveSlotIcon, ref shownIcon);
+
+    sealed record ShownIcon(string Of, string Path);
+    ShownIcon shownIcon, shownCustomIcon;     // one reference each, so a second thread sees the pair whole or not at all
+
+    /// <summary>The pictures of the files the row is from; null for a row made without them, which keeps the client's path.</summary>
+    internal ItemPictures Pictures;
+
+    /// <summary>The path of the row's icon <paramref name="of"/>, looked up once.</summary>
+    string Shown(string of, ref ShownIcon kept)
+    {
+        if (kept is { } known && ReferenceEquals(known.Of, of)) return known.Path;
+        string path = Ms2.Net.Packets.ItemIcon.Path(Id, of);
+        path = Pictures?.PathFor(Id, path) ?? path;
+        kept = new ShownIcon(of, path);
+        return path;
+    }
 
     /// <summary>
     /// Icon path for customize/beauty lists (WriteItemInfo): GMS2 (@0x1408415e0, @0x1408416b3) reads property@slotIconCustom
     /// (+0x338) directly for both hair/face/makeup and starter outfits (CL/PA/SH/RH), on GMS2 data only; KMS (@0x140f324f0,
     /// unit_140f32290_charactercustomizepayloadwriters.cpp:136) calls CItemData::GetIconPath().
     /// </summary>
-    public string CustomIconPath => gms2File != null && HasCustomIcon(SlotIconCustom) ? Ms2.Net.Packets.ItemIcon.Path(Id, SlotIconCustom) : IconPath;
+    public string CustomIconPath => gms2File != null && HasCustomIcon(SlotIconCustom) ? Shown(SlotIconCustom, ref shownCustomIcon) : IconPath;
 
     // TiXmlElement::QueryIntAttribute (sscanf "%d"): a missing or unreadable attribute leaves the value
     internal static void Int(XElement e, string name, ref int v)
@@ -1072,9 +1094,12 @@ public sealed class ItemDataTable
 
     public static readonly ItemDataTable Empty = new(null);
 
+    readonly ItemPictures pictures;
+
     public ItemDataTable(PackSet packs)
     {
         this.packs = packs;
+        if (packs != null) pictures = new ItemPictures(packs);
         musicScores = new(LoadMusicScores, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
         perItemIndex = new(() => PerItemIndex(packs.List("Xml")), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
     }
@@ -1145,6 +1170,7 @@ public sealed class ItemDataTable
     ItemData Row(int id, TableXml.Node environment)
     {
         var row = ItemData.Load(id, environment, GlobalTransferType());
+        row.Pictures = pictures;
         if (musicScores.Value.TryGetValue(id, out var ms)) row.LoadMusicScore(ms);
         return row;
     }
@@ -1192,6 +1218,7 @@ public sealed class ItemDataTable
         if (!perItemIndex.Value.TryGetValue(id, out var entry)) return null;
         if (perItemRows.TryGetValue(id, out var d)) return d;
         d = ReadPerItem(id, entry);
+        if (d != null) d.Pictures = pictures;
         d?.FillGms2File();
         d?.FillEquipSubtype();
         d?.FillBoxType();
