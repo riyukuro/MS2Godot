@@ -336,18 +336,22 @@ public partial class Player
         // m_timerHang is started at the state's entry (state.cpp:1037) and runs through every phase: a Hang reached after a
         // TakeUp or TakeDown longer than 100 ms checks the wall on its first frame (:1480)
         climbHangT += dt;
+        if (ClimbByClick(v, h, dt)) return;
         switch (csub)
         {
             case ClimbSub.Up: ClimbUp(v, dt); break;
-            case ClimbSub.Down: ClimbMove(Vector3.Down * v * dt); break;
+            case ClimbSub.Down: ClimbMove(Vector3.Down * v * dt, dt); break;
             case ClimbSub.Left: ClimbSideways(true, h, dt); break;
             case ClimbSub.Right: ClimbSideways(false, h, dt); break;
             case ClimbSub.UpLeft: ClimbUp(v, dt); ClimbSideways(true, h, dt); break;
             case ClimbSub.UpRight: ClimbUp(v, dt); ClimbSideways(false, h, dt); break;
-            case ClimbSub.DownLeft: ClimbMove(Vector3.Down * v * dt); ClimbSideways(true, h, dt); break;
-            case ClimbSub.DownRight: ClimbMove(Vector3.Down * v * dt); ClimbSideways(false, h, dt); break;
-            case ClimbSub.OverTop: ClimbMove((Vector3.Up * MoveConfig.ClimbOverUp + Forward * MoveConfig.ClimbOverFwd) * dt); break;
-            case ClimbSub.TakeDown: ClimbMove(Vector3.Down * MoveConfig.ClimbOverUp * Mathf.Clamp(climbDownTime - climbHangT + dt, 0, dt)); break;
+            case ClimbSub.DownLeft: ClimbMove(Vector3.Down * v * dt, dt); ClimbSideways(true, h, dt); break;
+            case ClimbSub.DownRight: ClimbMove(Vector3.Down * v * dt, dt); ClimbSideways(false, h, dt); break;
+            case ClimbSub.OverTop: ClimbMove((Vector3.Up * MoveConfig.ClimbOverUp + Forward * MoveConfig.ClimbOverFwd) * dt, dt); break;
+            case ClimbSub.TakeDown:
+                float down = Mathf.Clamp(climbDownTime - climbHangT + dt, 0, dt);
+                ClimbMove(Vector3.Down * MoveConfig.ClimbOverUp * down, down);
+                break;
             case ClimbSub.Hang:
                 if (climbHangT >= MoveConfig.ClimbHangCheck)
                 {
@@ -358,9 +362,24 @@ public partial class Player
         }
     }
 
+    /// <summary>
+    /// StateClimb::FUN_1417be990 (@0x1417be990, state.cpp:1541-1567), MoveByPhase's first test: while a click moves the pc (HasMove,
+    /// <see cref="MouseMove"/>; a key ends that move) every climbing phase (0x57-0x5e) is one move along the click's direction, up at
+    /// climbSpeedV and to the side at climbSpeedH, with no wall or cube test; true then, and the phase's own moves are left out.
+    /// Its side input is the one the phases take, turned around on a wall looked at along -Y or -X (UpdatePhaseFromInput,
+    /// :1403-1407): the client leaves that out here and climbs away from the click there.
+    /// </summary>
+    bool ClimbByClick(float v, float h, float dt)
+    {
+        if (csub is < ClimbSub.Up or > ClimbSub.Right || Input2 != Vector2.Zero || MouseInput == Vector2.Zero) return false;
+        float side = FacingNegYOrNegX() ? -climbInput.X : climbInput.X;
+        ClimbMove((Right3 * (side * h) + Vector3.Up * (climbInput.Y * v)) * dt, dt);
+        return true;
+    }
+
     void ClimbUp(float v, float dt)
     {
-        if (IsWallInFront()) ClimbMove(Vector3.Up * v * dt);
+        if (IsWallInFront()) ClimbMove(Vector3.Up * v * dt, dt);
     }
 
     /// <summary>MoveLeft / MoveRight: only along a cube found 30 to that side.</summary>
@@ -368,13 +387,23 @@ public partial class Player
     {
         var side = left ? -Right3 : Right3;
         if (!Probe.SideCube(GlobalPosition, Forward, side)) return;
-        ClimbMove(side * h * dt);
+        ClimbMove(side * h * dt, dt);
     }
 
-    /// <summary>vfunc_68 with no gravity (the last argument 1): the controller's move, sliding along what it hits.</summary>
-    void ClimbMove(Vector3 delta)
+    /// <summary>
+    /// vfunc_68 with no gravity (the last argument 1): the force zone's push joins the move (pcbase.cpp:1771-1775, :1793), then the
+    /// controller moves the body, sliding along what it hits: of a push at the wall only the part along it is left, and one off the
+    /// wall ends the climb at the next check (<see cref="ClimbCheck"/>). One push a call, so a diagonal, which is two calls
+    /// (state.cpp:1470-1492), takes it twice; hanging and the take-up make no call and take none. A pushed move forces a sync record
+    /// (vfunc_110, :1820-1823). A rising zone's bNoVelocity adds nothing here: it is set already.
+    /// </summary>
+    /// <param name="dt">The call's time; the controller gets none, so the fall time stands.</param>
+    void ClimbMove(Vector3 delta, float dt)
     {
-        if (delta != Vector3.Zero) MoveStep(delta);
+        delta += ForcePush(dt, out _, out bool pushed);
+        if (delta == Vector3.Zero) return;
+        MoveStep(delta);
+        if (pushed) syncPushed = true;
     }
 
     bool IsWallInFront() => Probe.WallInFront(GlobalPosition, Forward);
@@ -412,7 +441,7 @@ public partial class Player
         if (csub == ClimbSub.OverTop && !climbUpLanded && CurrentAnim == Anims?.Name(Act.ClimbUpLand))
         {
             float k = Anims.TextKey(CurrentAnim, "upLanding");
-            if (k >= 0 && Anim.CurrentAnimationPosition >= k) { climbUpLanded = true; ClimbMove(Forward * 2f); }
+            if (k >= 0 && Anim.CurrentAnimationPosition >= k) { climbUpLanded = true; ClimbMove(Forward * 2f, dt); }
         }
         if (Anims == null || Anim.IsPlaying()) { endedT = 0; return; }
         string cur = CurrentAnim;
