@@ -39,8 +39,11 @@ public sealed class PhoneInk(UiAssets assets, Func<string, double> shape) : IPho
         if (lines.TryGetValue((s, size), out var l)) return l;
         l = new Line();
         using var line = new TextLine();
-        line.AddString(s, assets.FontFor(Face, false, 0, UiAssets.HalfSubpixel(size)), size);
+        var font = assets.FontFor(Face, false, 0, UiAssets.HalfSubpixel(size));
+        line.AddString(s, font, size);
         l.Glyphs = ShapedGlyphs.Read(TextServerManager.GetPrimaryInterface(), line.GetRid()).ToArray();
+        var own = LetterLine.Of(font, size);
+        foreach (ref var g in l.Glyphs.AsSpan()) g.Offset.Y += own.Shift(g.FontRid, g.Index, size);
         double pen = 0;
         bool any = false;
         foreach (var g in l.Glyphs)

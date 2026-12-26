@@ -14,7 +14,8 @@ namespace Ms2Godot.Tests;
 /// interface's fonts, plain, with a drop shadow and with an outline, at a window's size of 100, 150 and 200 percent, at the larger
 /// text size and shrunk again to a narrow field. Every pair stands at the same part of a pixel, so the two have to be the same
 /// picture. <c>-- --out DIR</c> gets a picture per page. Quits with 1 when a line stands on another height, more than a pixel aside, or
-/// when more than a twentieth of its box differs clearly.
+/// when more than a twentieth of its box differs clearly. A line with letters the font lacks has to be as wide and as high only: a movie's
+/// stands lower. <c>--part letters</c>: only the letters another font gives (<see cref="Letters"/>).
 /// </summary>
 public partial class NativeTextLineCheck : Node2D
 {
@@ -92,6 +93,8 @@ public partial class NativeTextLineCheck : Node2D
         var layout = new JsonObject { ["movie"] = "t", ["stage"] = new JsonObject { ["width"] = 800, ["height"] = 600 }, ["symbols"] = new JsonObject(), ["root"] = new JsonObject() };
         var scope = new UiScope(layout, assets);
         new Ms2.Avm2.Flash.Player(rt, layout).Start();
+        if (Arg("--part") is null or "letters") await Letters(assets);
+        if (Arg("--part") == "letters") return;
         foreach (int text in new[] { 100, 150 })
             foreach (float zoom in new[] { 1f, 1.5f, 2f })
                 foreach (string font in new[] { "$Font_SD_Neo_1", "$Font_SD_Neo_3" })
@@ -110,14 +113,151 @@ public partial class NativeTextLineCheck : Node2D
                     }
     }
 
+    sealed partial class Block : Node2D
+    {
+        public TextPainter Painter;
+        public PaintStyle Style;
+        public string Text;
+        public PhoneInk Phone;
+        DrawLayer layer;
+        public override void _Ready()
+        {
+            layer = new DrawLayer(GetCanvasItem(), 0);
+            Painter.Follow(this);
+            if (Phone != null)
+            {
+                // a phone's texts are never scaled: a larger one has a larger size
+                float zoom = GetParent<Node2D>().Scale.X;
+                Scale = Vector2.One / zoom;
+                Phone.Draw(layer.Id, new Ms2.Ui.Phone.PhoneText(Text, (int)MathF.Round(Style.Size * zoom), 0xffe0a0, (int)(2 * zoom), (int)(15 * zoom)), Vector2.Zero, 1);
+                return;
+            }
+            var block = Painter.Rich(Style, Text, W, null);
+            Painter.Draw(layer.Id, Style, block, new Rect2(0, 0, W, H), Vector2.Zero, Style.Color, layer.Pages);
+            TextPainter.End();
+        }
+        public override void _ExitTree() => layer.Free();
+    }
+
+    /// <summary>
+    /// The letters of each language that the interface's fonts lack come from the system's font. A line with one of them stands where the
+    /// same line without it stands, and an accented letter stands on the line of its plain one: every such Latin letter and up to eight
+    /// others of each language, as a line, as a block and as a phone's text, at 100, 150 and 200 percent.
+    /// </summary>
+    async Task Letters(UiAssets assets)
+    {
+        var ts = TextServerManager.GetPrimaryInterface();
+        var seen = new SortedSet<int>();
+        var fonts = new[] { "$Font_SD_Neo_1", "$Font_SD_Neo_3" };
+        var packs = assets.Packs;
+        var xml = packs.List("Xml").ToArray();
+        for (int lang = 0; lang < 8; lang++)
+        {
+            string dir = Ms2.Formats.Options.GameOptionLocale.StringDirectory(lang);
+            var used = new Dictionary<int, int>();
+            foreach (var e in xml.Where(e => e.StartsWith($"string/{dir}/", StringComparison.OrdinalIgnoreCase))) Count(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", e)));
+            string own = "../translations/" + dir switch { "jp" => "ja", "cn" => "zh_Hans", "kr" => "ko", "pt" => "pt_BR", _ => dir } + ".resx";
+            if (System.IO.File.Exists(own)) Count(System.IO.File.ReadAllText(own));
+            foreach (string f in fonts)
+            {
+                var main = assets.FontFor(f).GetRids()[0];
+                var none = used.Where(u => u.Key > 32 && !ts.FontHasChar(main, u.Key)).OrderByDescending(u => u.Value).Select(u => u.Key).ToArray();
+                GD.Print($"native text line: {dir} {f}: {used.Count} signs, {none.Length} not in the font: {string.Join(" ", none.Take(40).Select(n => "U+" + n.ToString("X4")))}");
+                int other = 0;
+                foreach (int n in none) if (Plain(n) != 0 || other++ < 8) seen.Add(n);
+            }
+
+            void Count(string text) { foreach (var r in text.EnumerateRunes()) used[r.Value] = used.GetValueOrDefault(r.Value) + 1; }
+        }
+        foreach (string f in fonts)
+            foreach (var rid in assets.FontFor(f).GetRids().Take(2))
+                GD.Print($"native text line: {f}: {ts.FontGetName(rid)} letters end at " + string.Join(" ", "HxuEz".Select(c => $"{c} {Foot(ts, rid, c):0.0000}")));
+        int most = 0, lines = 0;
+        foreach (float zoom in new[] { 1f, 1.5f, 2f })
+            foreach (string f in fonts)
+                foreach (string kind in new[] { "line", "block", "phone" })
+                {
+                    if (kind == "phone" && f != fonts[0]) continue;     // the phone's texts have one font
+                    var hold = new Node2D { Scale = new Vector2(zoom, zoom) };
+                    AddChild(hold);
+                    var (painter, ink) = (new TextPainter(assets), new PhoneInk(assets, _ => 1));
+                    var cells = new List<(int Letter, int Size, Vector2I At, int First, int Second)>();
+                    var cell = new Vector2I((int)(130 * zoom), (int)((H + 10) * zoom));        // an accent can stand over its field
+                    int columns = 1920 / cell.X, i = 0;
+                    foreach (int size in new[] { 12, 14, 18 })
+                        foreach (int n in seen.Prepend('n'))
+                        {
+                            if ((i / columns + 1) * cell.Y > 1080) await Judge();
+                            var at = new Vector2I(i % columns * cell.X, i / columns * cell.Y);
+                            i++;
+                            var style = new PaintStyle(new JsonObject { ["fontClass"] = f, ["size"] = (double)size, ["color"] = "#ffe0a0ff" }, null);
+                            // a flat letter tells where the line is; the accented letter is held against its plain one
+                            string plain = $"H   {(Plain(n) is not 0 and var p ? (char)p : 'n')}   ", text = plain + char.ConvertFromUtf32(n);
+                            painter.Follow(hold);
+                            hold.AddChild(kind == "line" ? new Painted { Painter = painter, Style = style, Text = text, Field = new Rect2(0, 0, W, H), Position = (Vector2)at / zoom + new Vector2(0, 10) }
+                                : new Block { Painter = painter, Style = style, Text = text, Phone = kind == "phone" ? ink : null, Position = (Vector2)at / zoom + new Vector2(0, 10) });
+                            cells.Add((n, size, at, (int)(painter.Width(style, "H ") * zoom) + (int)(2 * zoom), (int)(painter.Width(style, plain[..^1]) * zoom) + (int)(2 * zoom)));
+                        }
+                    await Judge();
+                    RemoveChild(hold);
+                    hold.QueueFree();
+
+                    async Task Judge()
+                    {
+                        await Frames(3);
+                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        using var all = GetViewport().GetTexture().GetImage();
+                        all.Convert(Image.Format.Rgb8);
+                        if (Arg("--out") is { } dir) all.SavePng($"{dir}/letters-{kind}-{zoom * 100:0}-{f[^1]}.png");
+                        var feet = new Dictionary<int, int>();
+                        foreach (var (n, size, at, first, second) in cells)
+                        {
+                            lines++;
+                            string name = $"U+{n:X4} as a {kind}, {f} {size}, window {zoom * 100:0} %";
+                            Rect2I flat = InkOf(0, first), before = InkOf(first, second), after = InkOf(second, cell.X);
+                            if (flat.Size.X == 0 || before.Size.X == 0) { fails.Add($"{name}: nothing is written"); continue; }
+                            if (n == 'n') feet[size] = flat.End.Y;
+                            else if (feet.TryGetValue(size, out int foot) && flat.End.Y != foot) fails.Add($"{name}: the line stands {flat.End.Y - foot} pixels lower than one without the letter");
+                            if (Plain(n) == 0 || after.Size.X == 0) continue;
+                            most = Math.Max(most, Math.Abs(after.End.Y - before.End.Y));
+                            if (Math.Abs(after.End.Y - before.End.Y) > 1) fails.Add($"{name}: the letter ends {after.End.Y - before.End.Y} pixels under its plain one");
+
+                            Rect2I InkOf(int from, int to)
+                            {
+                                using var part = all.GetRegion(new Rect2I(at + new Vector2I(from, 0), new Vector2I(to - from, cell.Y)));
+                                return Ink(part.GetData(), part.GetSize());
+                            }
+                        }
+                        cells.Clear();
+                        i = 0;
+                        foreach (var c in hold.GetChildren()) { hold.RemoveChild(c); c.QueueFree(); }
+                    }
+                }
+        GD.Print($"native text line: {seen.Count} letters of another font in {lines} lines, a letter ends at most {most} pixels from its plain one");
+    }
+
+    /// <summary>The plain Latin letter of an accented one that has nothing under the line; 0 for any other sign.</summary>
+    static int Plain(int n)
+    {
+        string d = char.ConvertFromUtf32(n).Normalize(System.Text.NormalizationForm.FormD);
+        return d.Length == 2 && char.IsAsciiLetter(d[0]) && d[0] is not ('g' or 'j' or 'p' or 'q' or 'y' or 'Q') && d[1] is >= '\u0300' and <= '\u030C' ? d[0] : 0;
+    }
+
+    static float Foot(TextServer ts, Rid font, char c)
+    {
+        using var d = ts.FontGetGlyphContours(font, 1000, ts.FontGetGlyphIndex(font, 1000, c, 0));
+        return d.TryGetValue("points", out var p) && p.AsVector3Array() is { Length: > 0 } pts ? pts.Max(v => v.Y) / 1000 : float.NaN;
+    }
+
     async Task Page(Runtime rt, UiScope scope, UiAssets assets, int text, float zoom, string font, string way, JsonArray filters, float width)
     {
         Settings.TextSize = text;
         var hold = new Node2D { Scale = new Vector2(zoom, zoom) };
         AddChild(hold);
         var painter = new TextPainter(assets);
-        var rows = new List<(string Name, Rect2I Movie, Rect2I Ours)>();
-        int col = 0, row = 0;
+        var rows = new List<(string Name, bool Mixed, Rect2I Movie, Rect2I Ours)>();
+        var main = assets.FontFor(font).GetRids()[0];
+        int col = 0, row = 0, page = 0;
         var rooms = new List<Node>();
         foreach (float size in new[] { 11f, 12f, 14f, 18f })
             foreach (var (name, line) in Lines)
@@ -145,7 +285,8 @@ public partial class NativeTextLineCheck : Node2D
                 hold.AddChild(ours);
                 rooms.Add(movie); rooms.Add(ours);
                 Vector2I up = new(0, (int)(8 * zoom)), room = new((int)((width + 6) * zoom), cell.Y);
-                rows.Add(($"{name}, {font} {size}, {way}, window {zoom * 100:0} %, raster {GetViewport().GetOversampling()}, text {text} %, field {width:0}", new Rect2I(at - up, room),
+                rows.Add(($"{name}, {font} {size}, {way}, window {zoom * 100:0} %, raster {GetViewport().GetOversampling()}, text {text} %, field {width:0}",
+                    line.EnumerateRunes().Any(r => r.Value > 32 && !TextServerManager.GetPrimaryInterface().FontHasChar(main, r.Value)), new Rect2I(at - up, room),
                     new Rect2I(at - up + new Vector2I((int)((W + 10) * zoom), 0), room)));
                 row++;
             }
@@ -159,8 +300,8 @@ public partial class NativeTextLineCheck : Node2D
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             using var all = GetViewport().GetTexture().GetImage();
             all.Convert(Image.Format.Rgb8);
-            if (Arg("--out") is { } dir) all.SavePng($"{dir}/{text}-{zoom * 100:0}-{GetViewport().GetOversampling() * 100:0}-{font[^1]}-{way}-{width:0}.png");
-            foreach (var (name, a, b) in rows)
+            if (Arg("--out") is { } dir) all.SavePng($"{dir}/{text}-{zoom * 100:0}-{GetViewport().GetOversampling() * 100:0}-{font[^1]}-{way}-{width:0}-{page++}.png");
+            foreach (var (name, mixed, a, b) in rows)
             {
                 using var p = all.GetRegion(a);
                 using var q = all.GetRegion(b);
@@ -169,9 +310,17 @@ public partial class NativeTextLineCheck : Node2D
                 int apart = 0;
                 for (int i = 0; i + 2 < u.Length; i += 3)
                     if (Math.Max(Math.Abs(u[i] - v[i]), Math.Max(Math.Abs(u[i + 1] - v[i + 1]), Math.Abs(u[i + 2] - v[i + 2]))) > 24) apart++;
-                worst = Math.Max(worst, apart);
                 Rect2I m = Ink(u, a.Size), n = Ink(v, b.Size);
                 if (m.Size.X == 0 || n.Size.X == 0) { fails.Add($"{name}: nothing is written, {m} and {n}"); continue; }
+                if (mixed)
+                {
+                    // the engine puts a movie's line with a letter of another font lower, a window's stays on its line (Letters): as wide, as high (not
+                    // where the top of the field cuts both), never lower
+                    if (Math.Abs(m.Position.X - n.Position.X) > 1 || Math.Abs(m.End.X - n.End.X) > 1 || Math.Abs(m.Size.Y - n.Size.Y) > 2 * zoom && m.Position.Y != n.Position.Y || n.End.Y > m.End.Y + 1)
+                        fails.Add($"{name}: the movie's text covers {m}, ours {n}");
+                    continue;
+                }
+                worst = Math.Max(worst, apart);
                 bool same = m.Position.Y == n.Position.Y && m.End.Y == n.End.Y && Math.Abs(m.Position.X - n.Position.X) <= 1 && Math.Abs(m.End.X - n.End.X) <= 1;
                 if (!same) off++;
                 // a centred line of a larger window may stand half a pixel aside, which changes the edges of its letters only

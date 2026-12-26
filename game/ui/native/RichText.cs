@@ -52,7 +52,7 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
         return uneven || Formatted && (!hardShadow || Sized) || !leftAligned && Lines.Length > 1 && !hardShadow;
     }
 
-    /// <summary>How much lower than its field's font alone the first line is drawn: letters of another font (accents the first one lacks) push it down.</summary>
+    /// <summary>How much lower than a plain line the first line is drawn: a field that draws its lines itself keeps the half pixel a label rounds away.</summary>
     internal float Lower(PaintStyle style) =>
         Lines.Length > 0 && ByLine(style.Shadow && style.ShadowColor.A > 0 && style.Blur <= 0, style.Align == HorizontalAlignment.Left, false) ? Lines[0].Drop : 0;
 
@@ -275,7 +275,8 @@ public sealed partial class TextPainter
         var units = new List<int>();
         int[] chars = System.Array.Empty<int>();
         float[] advances = System.Array.Empty<float>(), widths = advances;
-        float fontHeight = font.GetHeight(ramp), engineBaseline = TextNode.GodotBaseline(font, ramp);
+        float fontHeight = font.GetHeight(ramp);
+        var own = LetterLine.Of(font, ramp);
         bool sized = false, formatted = false;
         for (int i = 0; i < text.Length && i < formats.Length; i++)
         {
@@ -283,18 +284,9 @@ public sealed partial class TextPainter
             sized |= f.Image != null || SizeAt(i) != style.Size;
             formatted |= f.Image != null || f.Size != null || f.Color != null || f.Bold || f.Italic || f.Underline;
         }
-        // how far under the engine's first baseline the line's own is: the room the font's height leaves over the glyphs is
-        // halved exactly, the engine halves it to a whole pixel (TextNode.Layout). Every run counts at the field's size.
-        float Drop(Rid line, int from, int to)
-        {
-            TextLine plain = null;
-            if (sized) (plain = new TextLine()).AddString(text.Substring(from, Math.Max(0, to - from)), font, ramp);
-            var rid = plain?.GetRid() ?? line;
-            var (tall, deep) = TextNode.LineHeights(ts, rid);
-            float asc = (float)tall, desc = (float)deep;
-            plain?.Dispose();
-            return (asc + Math.Max(0, fontHeight - asc - desc) / 2 - engineBaseline) * k;
-        }
+        // how far under the engine's first baseline the lines' own are: the room the font's height leaves over the glyphs is
+        // halved exactly, the engine halves it to a whole pixel (TextNode.Layout)
+        float drop = own.Half * k;
         // adds the text from start to end to a shaped paragraph, each run at its raster size or all at one size
         void Shape(Rid rid, int start, int end, Godot.Collections.Array<Rid> faces, int all)
         {
@@ -402,17 +394,17 @@ public sealed partial class TextPainter
                     int raster = size == style.Size ? ramp : (int)MathF.Max(1, MathF.Round(TextNode.CachedSize(size * Scale, false)));
                     var (face, shift) = FauxStyle.Font(font, g.FontRid, f.Bold, f.Italic, raster, (ratios.Height - ascRatio) * raster);
                     Linked(f.Url, pen, pen + g.Advance * g.Repeat * shaped);
+                    float under = g.Offset.Y * shaped + own.Shift(g.FontRid, g.Index, raster) * size / raster;
                     for (int r = 0; r < g.Repeat; r++, pen += g.Advance * shaped)
                         if (g.Index != 0 || f.Underline)
                             Put(new RichText.Glyph
                             {
                                 Font = face, Index = g.Index, Raster = raster, Size = size, K = size / raster, X = pen, OffsetX = g.Offset.X * shaped,
-                                OffsetY = g.Offset.Y * shaped, Advance = g.Advance * shaped, Faux = shift, Underline = f.Underline, At = at,
+                                OffsetY = under, Advance = g.Advance * shaped, Faux = shift, Underline = f.Underline, At = at,
                                 Color = f.Color is uint c ? Color.Color8((byte)(c >> 16), (byte)(c >> 8), (byte)c) : null,
                             });
                     if (text[at] != ' ') shown = pen;
                 }
-                float drop = Drop(line, from, to);
                 ts.FreeRid(line);
                 lines.Add(new RichText.Line { Glyphs = TakeGlyphs(), Width = pen, Shown = shown, Drop = drop, Baseline = top + asc / 20 - fieldAscent,
                     Top = top, Height = height / 20, Bottom = top + height / 20, From = from, To = to });
