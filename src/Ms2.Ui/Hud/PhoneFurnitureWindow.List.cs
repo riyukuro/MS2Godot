@@ -58,6 +58,18 @@ public sealed partial class PhoneFurnitureWindow
 
     void BuildFilters()
     {
+        // all texts of the row are as small as the one that needs it most
+        for (int size = M.S(42), least = size; ; size = least)
+        {
+            Filters.Parts.Clear();
+            BuildFilters(size);
+            foreach (var p in Filters.Parts) if (p.LabelSize > 0) least = Math.Min(least, p.LabelSize);
+            if (least == size) return;
+        }
+    }
+
+    void BuildFilters(int size)
+    {
         var b = Filters.Box;
         int g = M.Gap;
         bool some = controller.SubCategories.Count > 0;
@@ -68,7 +80,7 @@ public sealed partial class PhoneFurnitureWindow
             // one alone is no choice, but it says what the ones below it are
             int at = -1;
             for (int i = 0; i < mains.Count; i++) if (mains[i].Id == controller.MainCategory) at = i;
-            Drop("main category", box, at < 0 ? "" : mains[at].Label, mains, at, "onMainCategoryChange");
+            Drop("main category", box, at < 0 ? "" : mains[at].Label, mains, at, "onMainCategoryChange", size);
             b = b with { W = box.X - g - b.X };
         }
         int n = (controller.Sorts.Count > 0 ? 1 : 0) + 1 + (controller.OwnedCanBeChosen ? 1 : 0), taken = 0;
@@ -79,17 +91,17 @@ public sealed partial class PhoneFurnitureWindow
         {
             int at = 0;
             for (int i = 0; i < controller.Sorts.Count; i++) if (controller.Sorts[i].Id == controller.Filter.SortType) at = i;
-            Drop("order", Take(), controller.Sorts[at].Label, controller.Sorts, at, "onSortCategoryChange");
+            Drop("order", Take(), controller.Sorts[at].Label, controller.Sorts, at, "onSortCategoryChange", size);
         }
         Switch("usable", "$s_ugc_cube_palette_dialog_useable", controller.Filter.UsableOnly, "onUseableCube");
         if (controller.OwnedCanBeChosen) Switch("owned", "$s_ugc_cube_palette_dialog_ownership", controller.Filter.OwnedOnly, "onOwnershipCube");
 
         void Switch(string name, string key, bool on, string call) =>
-            Filters.Parts.Add(Kit.Button(name, Take(), PhoneMarkup.Text(T(key)), () => { LeaveSearch(); Report(call, !on); }, on ? PhoneLook.CellOn : PhoneLook.Grey, size: M.S(42), row: "filters"));
+            Filters.Parts.Add(Kit.Button(name, Take(), PhoneMarkup.Text(T(key)), () => { LeaveSearch(); Report(call, !on); }, on ? PhoneLook.CellOn : PhoneLook.Grey, size: size, row: "filters"));
     }
 
     /// <summary>A button that shows what is chosen of several, and opens them below it.</summary>
-    void Drop(string name, PhoneRect box, string label, IReadOnlyList<CubeChoice> of, int now, string call)
+    void Drop(string name, PhoneRect box, string label, IReadOnlyList<CubeChoice> of, int now, string call, int size)
     {
         int arrow = M.S(36), g = M.Gap, wide = (int)Math.Round(arrow * (Kit.Font.Shape(PhoneKit.Next) is > 0 and var shape ? shape : 1));
         bool one = of.Count < 2;
@@ -105,7 +117,7 @@ public sealed partial class PhoneFurnitureWindow
             }
             ShowMenu(name, Goods, cells, Math.Max(box.W, M.S(560)), under: box);
         }, PhoneLook.Cell, row: "filters");
-        Kit.Face(p, label, M.S(42), PhoneKit.OnCell, within: one ? null : box with { W = box.W - wide - g });
+        Kit.Face(p, label, size, PhoneKit.OnCell, within: one ? null : box with { W = box.W - wide - g });
         if (!one) p.Icons.Add(new PhoneIcon(PhoneKit.Next, new PhoneRect(box.Right - g - wide, box.Y + (box.H - arrow) / 2, wide, arrow), PhoneKit.InField));
         Filters.Parts.Add(p);
     }

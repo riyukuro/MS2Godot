@@ -610,6 +610,7 @@ public partial class UgcCubePaletteDialogTests
                     }
                     foreach (var p in a.List?.Parts ?? new()) Assert.That(p.Box.X >= 0 && p.Box.Right <= a.List.View.W, $"{where}, {a.Name}: {p.Name} {p.Box} in {a.List.View}");
                 }
+                Assert.That(w.Filters.Parts.Where(p => p.LabelSize > 0).Select(p => p.LabelSize).Distinct().Count(), Is.LessThanOrEqualTo(1), $"{where}: the row's texts are of one size");
                 foreach (var p in w.Goods.List?.Parts.Where(p => p.Slot >= 0 && !w.Goods.Hidden) ?? []) Assert.That(p.Box.W * mm, Is.GreaterThanOrEqualTo(8.99), p.Name);
             });
         }
