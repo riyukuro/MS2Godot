@@ -1046,7 +1046,7 @@ void fragment() {
         var look = clip.Look;
         if (signs.Engine)
         {
-            if ((clip.Sign ??= signs.Take(look.Ani.Class, look.Container)) == null) return false;
+            if ((clip.Sign ??= signs.Take(look.Ani.Class, look.Container)) == null) return false;    // perf-ok: the signs' own pool, not LINQ
             if (!Paint(clip)) { signs.Give(clip.Sign); clip.Sign = null; return false; }
             clip.Epoch = epoch;
             clip.Remove = look.Ani.Remove;

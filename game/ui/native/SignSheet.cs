@@ -159,11 +159,13 @@ public static class SignSheet
         GlyphShadow.Flush();      // shadows are copied from their pages
         var ts = TextServerManager.GetPrimaryInterface();
         var material = Texels.GetRid();
+        using var to = new Godot.Collections.Array<Rid> { default };        // one pair for all copies of the frame
+        using var source = new Godot.Collections.Array<Rid> { default };
         foreach (var c in copies)
         {
             var from = c.From.Grow(1);
-            var to = new Godot.Collections.Array<Rid> { c.Page.GetRid() };
-            var source = new Godot.Collections.Array<Rid> { c.Font.IsValid ? ts.FontGetGlyphTextureRid(c.Font, new Vector2I(c.Ramp, 0), c.Index) : c.Texture.GetRid() };
+            to[0] = c.Page.GetRid();
+            source[0] = c.Font.IsValid ? ts.FontGetGlyphTextureRid(c.Font, new Vector2I(c.Ramp, 0), c.Index) : c.Texture.GetRid();
             RenderingServer.TextureDrawableBlitRect(to, new Rect2I(c.To - Vector2I.One, from.Size), material,
                 new Color(from.Position.X, from.Position.Y, from.Size.X, from.Size.Y), source);
         }
