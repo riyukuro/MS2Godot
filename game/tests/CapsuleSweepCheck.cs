@@ -10,6 +10,8 @@ namespace Ms2Godot.Tests;
 /// the C# one for an engine without it (<see cref="ManagedCapsuleSweep"/>). Needs no game data.
 /// - touches worked out by hand: sides, edges and corners of boxes, triangles from the front and from behind, the fold between
 ///   two triangles, another capsule, a start that touches or lies a little inside, layers, the ignored body;
+/// - what is rare: a touch at the very end of the way, no way at all, a place that is no number, a very long way, needle triangles,
+///   scaled, disabled, just moved and just freed shapes, a body left out by an exception, thousands of shapes at one place;
 /// - both sweeps give the same answer for random ways among turned boxes, capsules and meshes; only the border of an open
 ///   one-sided mesh may be missing in the C# one, for at most <see cref="MayMiss"/> of the touches;
 /// - the engine's allocates nothing.
@@ -34,6 +36,7 @@ public partial class CapsuleSweepCheck : Node3D
         AddChild(walker);
         managed = new ManagedCapsuleSweep(walker.GetRid(), shape, new NxController.FaceGrids());
         Hand();
+        Rare();
         Random();
         Allocations();
         foreach (var f in fails.Count > 20 ? fails.GetRange(0, 20) : fails) GD.PrintErr("capsule sweep: " + f);
@@ -62,13 +65,14 @@ public partial class CapsuleSweepCheck : Node3D
     /// <summary>One sweep against what it must answer; a distance under 0 means no touch.</summary>
     void Is(string what, Vector3 from, Vector3 dir, float length, float distance, Vector3 normal = default, bool? flat = null, Vector3? face = null, Rid ignore = default)
     {
-        for (int way = CapsuleSweep.There ? 0 : 1; way < 2; way++)
+        // the C# sweep first: the engine's takes up waiting shapes, which must not help the other
+        for (int way = 1; way >= (CapsuleSweep.There ? 0 : 1); way--)
         {
             hand++;
             bool hit = way == 0 ? Engine(from, dir, length, out var t, ignore) : Managed(from, dir, length, out t, ignore);
             bool ok = hit == distance >= 0;
             if (ok && hit)
-                ok = Mathf.Abs(t.Distance - distance) < 2e-3f && t.Normal.DistanceTo(normal) < 1e-3f && (flat == null || flat == t.Flat)
+                ok = Math.Abs(t.Distance - distance) < 2e-3 && t.Normal.DistanceTo(normal) < 1e-3f && (flat == null || flat == t.Flat)
                      && (face == null || t.FaceNormal.DistanceTo(face.Value) < 1e-3f);
             if (!ok) fails.Add($"{what} ({(way == 0 ? "engine" : "C#")}): {(hit ? $"{t.Distance} normal {t.Normal} flat {t.Flat} face {t.FaceNormal}" : "no touch")}, expected {distance} {normal} {flat} {face}");
         }
@@ -129,6 +133,78 @@ public partial class CapsuleSweepCheck : Node3D
         Is("capsule, on its round top", at + new Vector3(33, 150, 0), down, 80, 150 + 25 - 90 - 44, new Vector3(.6f, .8f, 0), false);
     }
 
+    // ---- what is rare ----
+
+    void Rare()
+    {
+        var x = Vector3.Right; var down = Vector3.Down; var up = Vector3.Up;
+        var at = new Vector3(7000, 0, 0);
+        var cube = Body(new BoxShape3D { Size = Vector3.One * 100 }, at);
+        Is("the touch is the end of the way", at + up * 90, down, 40, -1);
+        Is("the touch is just before the end", at + up * 90, down, 40.01f, 40, up, true);
+        Is("no way, touching", at + new Vector3(-75, -50, 0), x, 0, -1);
+        Is("no way, a hair inside", at + new Vector3(-74.995f, -50, 0), x, 0, 0, -x);
+        Is("no direction", at + up * 90, Vector3.Zero, 40, -1);
+        Is("no number for a place", new Vector3(float.NaN, 90, 0), down, 100, -1);
+        Is("no number for a direction", at + up * 90, new Vector3(0, float.NaN, 0), 100, -1);
+        Is("no number for a length", at + up * 90, down, float.NaN, -1);
+        Is("a very long way", at + up * 100000, down, 200000, 99950, up, true);
+        Is("a way without end", at + up * 90, down, float.PositiveInfinity, -1);
+
+        var shapeOf = cube.GetChild<CollisionShape3D>(0);
+        shapeOf.Disabled = true;
+        Is("disabled in this step", at + up * 90, down, 100, -1);
+        shapeOf.Disabled = false;
+        Is("enabled again in this step", at + up * 90, down, 100, 40, up, true);
+        cube.Position = at + up * 10;
+        cube.ForceUpdateTransform();
+        Is("moved in this step", at + up * 90, down, 100, 30, up, true);
+        shapeOf.Scale = new Vector3(2, .5f, 1);
+        shapeOf.ForceUpdateTransform();
+        Is("scaled, its side", at + new Vector3(-200, -40, 0), x, 100, 75, -x, true);
+        Is("scaled, its top", at + new Vector3(90, 90, 0), down, 100, 55, up, true);
+        if (CapsuleSweep.There)
+        {
+            walker.AddCollisionExceptionWith(cube);
+            if (Engine(at + up * 90, down, 100, out _)) fails.Add("a body with an exception is met");
+            walker.RemoveCollisionExceptionWith(cube);
+        }
+        cube.Free();
+        Is("freed in this step", at + up * 90, down, 100, -1);
+
+        // a needle a thousandth wide lying across the way, and three corners on one line, which are no triangle
+        at = new Vector3(8000, 0, 0);
+        Body(Tris(true, new(-100, 0, 0), new(100, 0, 0), new(100, 0, .001f)), at);
+        Is("needle", at + up * 30, down, 50, 30, up);
+        at = new Vector3(9000, 0, 0);
+        Body(Tris(true, new(-100, 0, 0), new(100, 0, 0), new(0, 0, 0)), at);
+        Is("three corners on a line", at + up * 30, down, 50, -1);
+
+        // 5,929 small boxes under the capsule, one of them higher than the rest: none may be left out
+        at = new Vector3(10000, 0, 0);
+        var crowd = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0, Position = at };
+        var small = new BoxShape3D { Size = Vector3.One * .5f };
+        for (int i = 0; i < 77 * 77; i++) crowd.AddChild(new CollisionShape3D { Shape = small, Position = new Vector3((i % 77 - 38) * .6f, 0, (i / 77 - 38) * .6f) });
+        AddChild(crowd);
+        for (int i = 0; i < 10; i++)
+        {
+            var one = crowd.GetChild<CollisionShape3D>(38 * 77 + 38 + (i - 5) * 77 * 7);     // on the line x = 0, 4.2 apart
+            var place = one.Position;
+            one.Position = place + up * 20;
+            one.ForceUpdateTransform();
+            float z = Mathf.Max(Mathf.Abs(place.Z) - .25f, 0), drop = 60 + 25 - Mathf.Sqrt(R * R - z * z) - 20.25f;
+            for (int way = 1; way >= (CapsuleSweep.There ? 0 : 1); way--)
+            {
+                hand++;
+                bool hit = way == 0 ? Engine(at + up * 60, down, 100, out var t) : Managed(at + up * 60, down, 100, out t);
+                if (!hit || Math.Abs(t.Distance - drop) > 2e-3) fails.Add($"one of 5,929 boxes ({(way == 0 ? "engine" : "C#")}, {i}): {(hit ? t.Distance : -1)}, expected {drop}");
+            }
+            one.Position = place;
+            one.ForceUpdateTransform();
+        }
+        crowd.Free();
+    }
+
     // ---- both against each other ----
 
     void Random()
@@ -173,7 +249,7 @@ public partial class CapsuleSweepCheck : Node3D
             if (one == two && (!one || Mathf.Abs(s.Distance - t.Distance) < 1e-3f && s.Normal.DistanceTo(t.Normal) < 1e-3f && s.Flat == t.Flat && s.Mesh == t.Mesh))
             {
                 if (!one) continue;
-                far = Mathf.Max(far, Mathf.Abs(s.Distance - t.Distance));
+                far = Mathf.Max(far, (float)Math.Abs(s.Distance - t.Distance));
                 tilt = Mathf.Max(tilt, s.Normal.DistanceTo(t.Normal));
                 if (s.FaceNormal.DistanceTo(t.FaceNormal) > 1e-3f) { faces++; fails.Add($"way {i} from {from - zero} dir {dir}: face {s.FaceNormal} in the engine, {t.FaceNormal} in C#"); }
                 continue;

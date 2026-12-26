@@ -16,14 +16,17 @@ touch lies flat on a side or on an edge.
 get_api returns a struct of plain functions, so C# calls it without a Variant or an allocation. Nothing in the engine uses
 the class by itself.
 
+Only the main thread may ask. A touch exactly at the end of the way is none, a place or way that is no number touches nothing,
+and there is no limit to the shapes at one place. The place and the distance are doubles.
+
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- .../godot_physics_server_3d.h                 |   1 +
- modules/godot_physics_3d/ms2_capsule_cast.h   | 439 ++++++++++++++++++
- .../godot_physics_3d/ms2_capsule_sweep.cpp    | 253 ++++++++++
- modules/godot_physics_3d/ms2_capsule_sweep.h  |  87 ++++
- modules/godot_physics_3d/register_types.cpp   |   2 +
- 5 files changed, 782 insertions(+)
+ modules/godot_physics_3d/godot_physics_server_3d.h |   1 +
+ modules/godot_physics_3d/ms2_capsule_cast.h        | 447 +++++++++++++++++++++++++++++++++++++++++
+ modules/godot_physics_3d/ms2_capsule_sweep.cpp     | 262 ++++++++++++++++++++++++
+ modules/godot_physics_3d/ms2_capsule_sweep.h       |  87 ++++++++
+ modules/godot_physics_3d/register_types.cpp        |   2 +
+ 5 files changed, 799 insertions(+)
  create mode 100644 modules/godot_physics_3d/ms2_capsule_cast.h
  create mode 100644 modules/godot_physics_3d/ms2_capsule_sweep.cpp
  create mode 100644 modules/godot_physics_3d/ms2_capsule_sweep.h
@@ -42,10 +45,10 @@ index ff0bdaf..8c979bf 100644
  	int island_count = 0;
 diff --git a/modules/godot_physics_3d/ms2_capsule_cast.h b/modules/godot_physics_3d/ms2_capsule_cast.h
 new file mode 100644
-index 0000000..2ad0704
+index 0000000..50c9f0c
 --- /dev/null
 +++ b/modules/godot_physics_3d/ms2_capsule_cast.h
-@@ -0,0 +1,439 @@
+@@ -0,0 +1,447 @@
 +/**************************************************************************/
 +/*  ms2_capsule_cast.h                                                    */
 +/**************************************************************************/
@@ -81,12 +84,19 @@ index 0000000..2ad0704
 +	double len2() const { return dot(*this); }
 +};
 +
++// The width of the end of a way (Cast::end).
++constexpr double AT_END = 1e-4;
++
 +// The moving capsule: its segment runs from -half to +half round the origin; dir has length 1.
 +struct Cast {
 +	V half;
 +	double radius = 0;
 +	V dir;
 +	double length = 0;
++
++	// A touch at the very end of the way is none, as in the controllers this serves: a body whose fall ends exactly at the floor's
++	// skin has not landed yet. A little earlier, for the rounding of the world's floats.
++	double end() const { return length - AT_END; }
 +};
 +
 +// The nearest touch so far. normal points from the shape to the capsule.
@@ -114,7 +124,7 @@ index 0000000..2ad0704
 +	Touch &best;
 +
 +	void take(double p_t, const V &p_normal) {
-+		if (p_t >= 0 && p_t <= c.length && (!best.hit || p_t < best.t)) {
++		if (p_t >= 0 && p_t <= c.end() && (!best.hit || p_t < best.t)) {
 +			best.t = p_t;
 +			best.normal = p_normal;
 +			best.hit = true;
@@ -143,7 +153,7 @@ index 0000000..2ad0704
 +		for (int i = 0; i < (along ? 2 : 1); i++) {
 +			V e = (along ? i == 0 : hn > 0) ? -c.half : c.half;
 +			double t = (r - p_n.dot(e - p_a)) / rate;
-+			if (t < 0 || t > c.length) {
++			if (t < 0 || t > c.end()) {
 +				continue;
 +			}
 +			V q = e + c.dir * t - p_n * r - p_a;
@@ -171,7 +181,7 @@ index 0000000..2ad0704
 +			}
 +			if (rate < -1e-12) {
 +				double t = (r + m.dot(p_a)) / rate;
-+				if (t >= 0 && t <= c.length && !(best.hit && t >= best.t)) {
++				if (t >= 0 && t <= c.end() && !(best.hit && t >= best.t)) {
 +					// dir * t + half * k - m * r = a + u * s
 +					V q = c.dir * t - m * r - p_a;
 +					double uh = p_u.dot(c.half), qu = q.dot(p_u), qh = q.dot(c.half);
@@ -212,7 +222,7 @@ index 0000000..2ad0704
 +			return;
 +		}
 +		double t = (-b - sqrt(disc)) / a;
-+		if (t < 0 || t > c.length || (best.hit && t >= best.t)) {
++		if (t < 0 || t > c.end() || (best.hit && t >= best.t)) {
 +			return;
 +		}
 +		double k = ou + du * t;
@@ -245,6 +255,7 @@ index 0000000..2ad0704
 +};
 +
 +// The way from a shape to the capsule's segment at the start of the cast, the shortest found so far.
++// (the names near and far are macros of the Windows headers)
 +struct Near {
 +	V way;
 +	double d2 = INFINITY;
@@ -318,16 +329,16 @@ index 0000000..2ad0704
 +	V s0 = -c.half, sd = c.half * 2, u = b - a, v = d - a;
 +	V n = u.cross(v);
 +	double h0 = (s0 - a).dot(n), h1 = (c.half - a).dot(n);
-+	Near near;
-+	if ((h0 < 0) != (h1 < 0) && near.face(s0 + sd * (h0 / (h0 - h1)), a, u, v, true)) {
++	Near nearest;
++	if ((h0 < 0) != (h1 < 0) && nearest.face(s0 + sd * (h0 / (h0 - h1)), a, u, v, true)) {
 +		return INSIDE; // the segment runs through the triangle
 +	}
-+	near.face(s0, a, u, v, true);
-+	near.face(c.half, a, u, v, true);
-+	near.segments(s0, sd, a, u);
-+	near.segments(s0, sd, b, d - b);
-+	near.segments(s0, sd, d, a - d);
-+	return start_of(c, c.radius, near, r_best);
++	nearest.face(s0, a, u, v, true);
++	nearest.face(c.half, a, u, v, true);
++	nearest.segments(s0, sd, a, u);
++	nearest.segments(s0, sd, b, d - b);
++	nearest.segments(s0, sd, d, a - d);
++	return start_of(c, c.radius, nearest, r_best);
 +}
 +
 +// The capsule against one triangle; p_n is its front's unit normal. A one-sided triangle is passed from behind. A triangle the
@@ -385,26 +396,26 @@ index 0000000..2ad0704
 +	if (lo <= hi) {
 +		return INSIDE; // the segment runs through the box
 +	}
-+	Near near;
++	Near nearest;
 +	for (int i = 0; i < 3; i++) {
 +		int j = (i + 1) % 3, l = (i + 2) % 3;
 +		for (int s = -1; s <= 1; s += 2) {
 +			V o = p_m + p_ax[i] * s - p_ax[j] - p_ax[l];
-+			near.face(s0, o, p_ax[j] * 2, p_ax[l] * 2, false);
-+			near.face(c.half, o, p_ax[j] * 2, p_ax[l] * 2, false);
++			nearest.face(s0, o, p_ax[j] * 2, p_ax[l] * 2, false);
++			nearest.face(c.half, o, p_ax[j] * 2, p_ax[l] * 2, false);
 +		}
 +		for (int q = 0; q < 4; q++) {
-+			near.segments(s0, sd, p_m + p_ax[j] * (q & 1 ? 1 : -1) + p_ax[l] * (q & 2 ? 1 : -1) - p_ax[i], p_ax[i] * 2);
++			nearest.segments(s0, sd, p_m + p_ax[j] * (q & 1 ? 1 : -1) + p_ax[l] * (q & 2 ? 1 : -1) - p_ax[i], p_ax[i] * 2);
 +		}
 +	}
-+	return start_of(c, c.radius, near, r_best);
++	return start_of(c, c.radius, nearest, r_best);
 +}
 +
 +// The capsule against a box: p_m its middle, p_ax its three half axes.
 +inline bool cast_box(const Cast &c, const V &p_m, const V p_ax[3], Touch &r_best) {
 +	V n[3];
 +	double rate[3];
-+	const double far = r_best.hit ? r_best.t : c.length;
++	const double nearest_t = r_best.hit ? r_best.t : c.length;
 +	bool close = true; // may touch the box at the start
 +	for (int i = 0; i < 3; i++) {
 +		V w = p_ax[(i + 1) % 3].cross(p_ax[(i + 2) % 3]);
@@ -416,7 +427,7 @@ index 0000000..2ad0704
 +		rate[i] = c.dir.dot(n[i]);
 +		// the middle's way along this axis against the grown box: no overlap in the whole cast, no touch
 +		double reach = fabs(p_ax[i].dot(n[i])) + fabs(c.half.dot(n[i])) + c.radius;
-+		double s = -p_m.dot(n[i]), e = s + rate[i] * far;
++		double s = -p_m.dot(n[i]), e = s + rate[i] * nearest_t;
 +		close = close && fabs(s) < reach;
 +		if ((s > reach && e > reach) || (s < -reach && e < -reach)) {
 +			return false;
@@ -466,9 +477,9 @@ index 0000000..2ad0704
 +
 +// The capsule against another capsule (p_m its middle, p_half its half segment, p_radius).
 +inline bool cast_capsule(const Cast &c, const V &p_m, const V &p_half, double p_radius, Touch &r_best) {
-+	Near near;
-+	near.segments(-c.half, c.half * 2, p_m - p_half, p_half * 2);
-+	Start start = start_of(c, c.radius + p_radius, near, r_best);
++	Near nearest;
++	nearest.segments(-c.half, c.half * 2, p_m - p_half, p_half * 2);
++	Start start = start_of(c, c.radius + p_radius, nearest, r_best);
 +	if (start != FREE) {
 +		return start == PRESSED;
 +	}
@@ -487,10 +498,10 @@ index 0000000..2ad0704
 +} // namespace ms2cast
 diff --git a/modules/godot_physics_3d/ms2_capsule_sweep.cpp b/modules/godot_physics_3d/ms2_capsule_sweep.cpp
 new file mode 100644
-index 0000000..3909aae
+index 0000000..bf5310c
 --- /dev/null
 +++ b/modules/godot_physics_3d/ms2_capsule_sweep.cpp
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,262 @@
 +/**************************************************************************/
 +/*  ms2_capsule_sweep.cpp                                                 */
 +/**************************************************************************/
@@ -529,16 +540,19 @@ index 0000000..3909aae
 +#include "godot_space_3d.h"
 +#include "ms2_capsule_cast.h"
 +
++#include "core/os/thread.h"
++#include "core/templates/local_vector.h"
++
 +namespace {
 +
 +using ms2cast::V;
 +
 +// touches closer together than this along the sweep count as one: neighbour triangles that share the edge that is met
 +constexpr double SAME = 1e-3;
-+constexpr int MAX_FOUND = 2048;
 +
-+GodotCollisionObject3D *found[MAX_FOUND];
-+int found_shape[MAX_FOUND];
++// the shapes near the sweep; grown when a query fills them, so none is left out
++LocalVector<GodotCollisionObject3D *> found;
++LocalVector<int> found_shape;
 +MS2CapsuleSweep::Counters counters;
 +
 +// A shape's transform, from the capsule's centre at the start of the sweep.
@@ -643,15 +657,14 @@ index 0000000..3909aae
 +	static bool present() { return GodotPhysicsServer3D::godot_singleton != nullptr; }
 +};
 +
-+static int32_t _sweep(uint64_t p_body, uint64_t p_ignore, const float *p_from, const float *p_dir, float p_length, MS2CapsuleSweep::Touch *r_touch) {
++static int32_t _sweep(uint64_t p_body, uint64_t p_ignore, const double *p_from, const double *p_dir, double p_length, MS2CapsuleSweep::Touch *r_touch) {
++	ERR_FAIL_COND_V(!Thread::is_main_thread(), -1); // the lists above are shared
 +	GodotBody3D *body = MS2CapsuleSweepAccess::body(p_body);
 +	ERR_FAIL_NULL_V(body, -1);
 +	GodotSpace3D *space = body->get_space();
 +	ERR_FAIL_NULL_V(space, -1);
 +	ERR_FAIL_COND_V(space->is_locked(), -1);
-+	if (body->get_shape_count() < 1 || body->get_shape(0)->get_type() != PS3DE::SHAPE_CAPSULE) {
-+		return -1;
-+	}
++	ERR_FAIL_COND_V_MSG(body->get_shape_count() < 1 || body->get_shape(0)->get_type() != PS3DE::SHAPE_CAPSULE, -1, "The body's first shape is no capsule.");
 +	counters.sweeps++;
 +
 +	const GodotCapsuleShape3D *capsule = static_cast<const GodotCapsuleShape3D *>(body->get_shape(0));
@@ -664,8 +677,8 @@ index 0000000..3909aae
 +	s.cast.radius = capsule->get_radius();
 +	s.cast.dir = { p_dir[0], p_dir[1], p_dir[2] };
 +	double l2 = s.cast.dir.len2();
-+	if (!(l2 > 0) || !(p_length >= 0)) {
-+		return 0;
++	if (!(l2 > 0) || !(p_length >= 0) || !Math::is_finite(l2 + p_length + from.len2())) {
++		return 0; // no way, or a place that is no number
 +	}
 +	s.cast.dir = s.cast.dir * (1 / Math::sqrt(l2));
 +	s.cast.length = p_length;
@@ -677,7 +690,15 @@ index 0000000..3909aae
 +	AABB box(start - reach, reach * 2);
 +	box.merge_with(AABB(start + Vector3(way.x, way.y, way.z) - reach, reach * 2));
 +
-+	const int amount = space->get_broadphase()->cull_aabb(box, found, MAX_FOUND, found_shape);
++	if (found.is_empty()) {
++		found.resize(512);
++		found_shape.resize(512);
++	}
++	int amount = 0;
++	while ((amount = space->get_broadphase()->cull_aabb(box, found.ptr(), found.size(), found_shape.ptr())) >= int(found.size())) {
++		found.resize(found.size() * 2);
++		found_shape.resize(found.size());
++	}
 +	for (int i = 0; i < amount; i++) {
 +		if (found[i] == body || found[i]->get_type() != GodotCollisionObject3D::TYPE_BODY) {
 +			continue;
@@ -724,7 +745,7 @@ index 0000000..3909aae
 +		return 0;
 +	}
 +	r_touch->collider = uint64_t(found[s.found_at]->get_instance_id());
-+	r_touch->distance = float(s.best.t);
++	r_touch->distance = s.best.t;
 +	put(r_touch->normal, s.best.normal);
 +	put(r_touch->face_normal, s.face);
 +	r_touch->shape = found_shape[s.found_at];
@@ -732,7 +753,6 @@ index 0000000..3909aae
 +	if ((s.flags & MS2CapsuleSweep::TOUCH_MESH) && s.flat_on(s.face)) {
 +		r_touch->flags |= MS2CapsuleSweep::TOUCH_FLAT;
 +	}
-+	r_touch->reserved = 0;
 +	return 1;
 +}
 +
@@ -746,7 +766,7 @@ index 0000000..3909aae
 +}
 diff --git a/modules/godot_physics_3d/ms2_capsule_sweep.h b/modules/godot_physics_3d/ms2_capsule_sweep.h
 new file mode 100644
-index 0000000..aaa1730
+index 0000000..9457d6f
 --- /dev/null
 +++ b/modules/godot_physics_3d/ms2_capsule_sweep.h
 @@ -0,0 +1,87 @@
@@ -808,12 +828,11 @@ index 0000000..aaa1730
 +
 +	struct Touch {
 +		uint64_t collider; // the ObjectID of the body's node
-+		float distance; // along the sweep
++		double distance; // along the sweep
 +		float normal[3]; // from the surface to the capsule
 +		float face_normal[3]; // of the triangles that share the touch the one that faces the sweep most; a box's or capsule's: normal
 +		int32_t shape; // the shape's index on its body
 +		int32_t flags;
-+		int32_t reserved;
 +	};
 +
 +	struct Counters { // since the start, never reset
@@ -825,8 +844,9 @@ index 0000000..aaa1730
 +	struct Api {
 +		int32_t version;
 +		int32_t touch_size;
-+		// 1: a touch, 0: none, -1: no such body, or its first shape is no capsule. ignore: a body left out (0: none).
-+		int32_t (*sweep)(uint64_t body, uint64_t ignore, const float *from, const float *dir, float length, Touch *r_touch);
++		// 1: a touch, 0: none, -1: an error, printed (no such body, its first shape is no capsule, not on the main thread).
++		// from: the body's place, three doubles, as dir; ignore: a body left out (0: none).
++		int32_t (*sweep)(uint64_t body, uint64_t ignore, const double *from, const double *dir, double length, Touch *r_touch);
 +		const Counters *counters;
 +	};
 +

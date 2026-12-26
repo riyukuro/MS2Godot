@@ -22,10 +22,21 @@ static class CapsuleCast
         public double Dot(in V o) => X * o.X + Y * o.Y + Z * o.Z;
         public V Cross(in V o) => new(Y * o.Z - Z * o.Y, Z * o.X - X * o.Z, X * o.Y - Y * o.X);
         public double Len2 => Dot(this);
+        public V Normalized() => Len2 is > 0 and var l ? this * (1 / Math.Sqrt(l)) : default;
     }
 
     /// <summary>The moving capsule: its segment runs from -Half to +Half round the origin; Dir has length 1.</summary>
-    internal struct Cast { public V Half, Dir; public double Radius, Length; }
+    internal struct Cast
+    {
+        public V Half, Dir;
+        public double Radius, Length;
+        /// <summary>A touch at the very end of the way is none: the original leaves a body whose fall ends exactly a skin over the
+        /// floor in the air for one more frame.</summary>
+        public readonly double End => Length - AtEnd;
+    }
+
+    /// <summary>The rounding of the world's floats at the end of a way.</summary>
+    const double AtEnd = 1e-4;
 
     /// <summary>The nearest touch so far; the normal points from the shape to the capsule.</summary>
     internal struct Touch { public double T; public V Normal; public bool Hit; }
@@ -46,7 +57,7 @@ static class CapsuleCast
 
         void Take(double t, in V normal)
         {
-            if (!(t >= 0 && t <= c.Length && (!best.Hit || t < best.T))) return;
+            if (!(t >= 0 && t <= c.End && (!best.Hit || t < best.T))) return;
             best.T = t;
             best.Normal = normal;
             best.Hit = true;
@@ -65,7 +76,7 @@ static class CapsuleCast
             {
                 V e = (along ? i == 0 : hn > 0) ? -c.Half : c.Half;
                 double t = (r - n.Dot(e - a)) / rate;
-                if (t < 0 || t > c.Length) continue;
+                if (t < 0 || t > c.End) continue;
                 V q = e + c.Dir * t - n * r - a;
                 double qu = q.Dot(u), qv = q.Dot(v), s = (qu * vv - qv * uv) / det, w = (qv * uu - qu * uv) / det;
                 if (s >= 0 && w >= 0 && (triangle ? s + w <= 1 : s <= 1 && w <= 1)) { Take(t, n); return true; }
@@ -86,7 +97,7 @@ static class CapsuleCast
                 if (rate < -1e-12)
                 {
                     double t = (r + m.Dot(a)) / rate;
-                    if (t >= 0 && t <= c.Length && !(best.Hit && t >= best.T))
+                    if (t >= 0 && t <= c.End && !(best.Hit && t >= best.T))
                     {
                         // dir * t + half * k - m * r = a + u * s
                         V q = c.Dir * t - m * r - a;
@@ -119,7 +130,7 @@ static class CapsuleCast
             double disc = b * b - a * (o.Len2 - r * r);
             if (disc < 0) return;
             double t = (-b - Math.Sqrt(disc)) / a;
-            if (t < 0 || t > c.Length || (best.Hit && t >= best.T)) return;
+            if (t < 0 || t > c.End || (best.Hit && t >= best.T)) return;
             double k = ou + du * t;
             V n = (o + d * t) * (1 / r);
             if (n.Dot(c.Dir) <= -Graze && k >= lo && k <= hi) Take(t, n);

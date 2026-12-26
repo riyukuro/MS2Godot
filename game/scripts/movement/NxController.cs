@@ -1,4 +1,5 @@
 using Godot;
+using V = Ms2Godot.Movement.CapsuleCast.V;
 
 namespace Ms2Godot.Movement;
 
@@ -83,8 +84,11 @@ public sealed class NxController
     public bool UpHitController { get; private set; }
 
     // the body's position through a move: read once, written once at its end. The sweeps take their start from here,
-    // not from the body, and no hit handler reads the body's position
-    Vector3 position;
+    // not from the body, and no hit handler reads the body's position. In doubles, and kept from move to move while nobody else
+    // moves the body, as the original's controller holds its own (NxExtendedVec3): a sum of floats runs 0.02 units a second
+    // away far from the origin, enough to rest on an edge that the original just passes
+    V position;
+    Vector3 written;                            // the body's place after the last move, as the node has it
 
     // SweepTest state
     bool validateCallback, walkExperiment, normalizeResponse, hitNonWalkable, validTri;
@@ -106,7 +110,9 @@ public sealed class NxController
     public Hit Move(Vector3 disp, uint exclude = 0)
     {
         ApplyGroups(IgnoreGroups | exclude);
-        var backup = position = body.GlobalPosition;
+        var place = body.GlobalPosition;
+        if (place != written) position = place;
+        var backup = position;
         HitController = false;
         UpHitController = false;
         walkExperiment = false;
@@ -119,7 +125,8 @@ public sealed class NxController
             flags = MoveCharacter(disp);
             walkExperiment = false;
         }
-        if (disp != Vector3.Zero) body.GlobalPosition = position;               // no pass runs for a zero move
+        if (disp != Vector3.Zero) body.GlobalPosition = (Vector3)position;      // no pass runs for a zero move
+        written = body.GlobalPosition;
         return flags;
     }
 
@@ -129,7 +136,7 @@ public sealed class NxController
         hitNonWalkable = false;
         var flags = Hit.None;
         float stepOffset = MoveConfig.StepOffset;
-        float originalHeight = position.Y;
+        double originalHeight = position.Y;
         if (direction.Y > 0) stepOffset = 0;                                    // :985-986
 
         var up = Vector3.Zero;
@@ -145,7 +152,7 @@ public sealed class NxController
         {
             flags |= Hit.Up;
             // clamp the step offset so the down pass doesn't undo more than was done
-            float delta = position.Y - originalHeight;
+            float delta = (float)(position.Y - originalHeight);
             if (delta < stepOffset) stepOffset = delta;
         }
 
@@ -164,8 +171,8 @@ public sealed class NxController
             hitNonWalkable = true;
             if (!walkExperiment) return flags;                                  // :1145, run again by Controller::move
             normalizeResponse = true;
-            float pos = position.Y;
-            float recover = (pos > originalHeight ? pos - originalHeight : 0) + Mathf.Abs(direction.Y);
+            double pos = position.Y;
+            float recover = (float)(pos > originalHeight ? pos - originalHeight : 0) + Mathf.Abs(direction.Y);
             float md = recover < MinDist ? recover / MaxIter : MinDist;
             DoSweepTest(new Vector3(0, -recover, 0), MaxIter, out _, false, md);
             normalizeResponse = false;
@@ -185,9 +192,9 @@ public sealed class NxController
         while (maxIter-- > 0)
         {
             var dir = target - current;
-            float length = dir.Length();
+            double length = Math.Sqrt(dir.Len2);
             if (length < minDist) break;
-            dir /= length;
+            dir *= 1 / length;
             // From Quake2: "if velocity is against the original velocity, stop dead to avoid tiny oscillations in sloping corners"
             if (dir.Dot(direction) <= 0) break;
             hasMoved = true;
@@ -220,8 +227,7 @@ public sealed class NxController
             if (walkExperiment)
             {
                 // make sure the auto-step doesn't bypass this
-                normal.Y = 0;
-                normal = normal.Normalized();
+                normal = new V(normal.X, 0, normal.Z).Normalized();
             }
             CollisionResponse(ref target, current, dir, normal);
         }
@@ -251,28 +257,28 @@ public sealed class NxController
         var from = body.GlobalPosition;
         float reach = maxDrop + skin;
         if (Sweep(from, Vector3.Down, reach) is not { } c || IsController(c.Collider)) return false;
-        float dist = c.Distance;
+        float dist = (float)c.Distance;
         bool side = false;
         var away = Vector3.Zero;
         if (c.Normal.Y <= SideContact)
         {
             // the round bottom grazing the riser of the step just left, a skin off its side: the floor is under that edge,
             // so the sweep goes on from the graze one skin off the riser
-            away = new Vector3(c.Normal.X, 0, c.Normal.Z);
+            away = new Vector3((float)c.Normal.X, 0, (float)c.Normal.Z);
             if (away.LengthSquared() < 1e-6f) return false;
             away = away.Normalized() * skin;
             float d0 = Mathf.Max(dist - skin, 0);
             if (Sweep(from + Vector3.Down * d0 + away, Vector3.Down, reach - d0) is not { } next
                 || IsController(next.Collider) || next.Normal.Y <= SideContact) return false;
             c = next;
-            dist = d0 + next.Distance;
+            dist = d0 + (float)next.Distance;
             side = true;
         }
         // a face contact on a triangle steeper than the slope limit is no floor; an edge contact (the round bottom on a step's
         // nose, whose triangle may be the riser) is, as the down pass stands on it
         if (c.Mesh && c.FaceNormal.Y < slopeLimit && c.Normal.Dot(c.FaceNormal) > FaceContact) return false;
         float drop = Mathf.Max(dist - skin, 0);
-        float touchY = from.Y - drop + MoveConfig.Radius * (1 - c.Normal.Y);   // the round bottom's touched point
+        float touchY = from.Y - drop + MoveConfig.Radius * (1 - (float)c.Normal.Y);   // the round bottom's touched point
         if (floorY < touchY - maxDrop - LedgeSlack) return false;
         if (drop > 0) body.GlobalPosition = from + Vector3.Down * drop;
         // the body stays where the graze was, touching the riser it left; one skin off it must be clear (a real wall stays),
@@ -302,11 +308,11 @@ public sealed class NxController
     const float FaceContact = 0.999f;
 
     /// <summary>CollisionResponse (:28-53) with bump 0 and friction 1: what is left of the move, along the hit plane.</summary>
-    void CollisionResponse(ref Vector3 target, Vector3 current, Vector3 dir, Vector3 normal)
+    void CollisionResponse(ref V target, in V current, in V dir, in V normal)
     {
-        var reflect = (dir - 2 * dir.Dot(normal) * normal).Normalized();
-        var tangent = reflect - reflect.Dot(normal) * normal;
-        float amplitude = target.DistanceTo(current);
+        var reflect = (dir - normal * (2 * dir.Dot(normal))).Normalized();
+        var tangent = reflect - normal * reflect.Dot(normal);
+        double amplitude = Math.Sqrt((target - current).Len2);
         if (normalizeResponse) tangent = tangent.Normalized();
         target = current + tangent * amplitude;
     }
@@ -352,18 +358,19 @@ public sealed class NxController
 
     readonly struct Contact
     {
-        public readonly float Distance;
-        public readonly Vector3 Normal, FaceNormal;
+        public readonly double Distance;
+        public readonly V Normal;
+        public readonly Vector3 FaceNormal;
         public readonly GodotObject Collider;
         public readonly bool Mesh;
         public readonly int Shape;
-        public Contact(float d, Vector3 n, GodotObject c, bool mesh, Vector3 face, int shape) { Distance = d; Normal = n; Collider = c; Mesh = mesh; FaceNormal = face; Shape = shape; }
+        public Contact(double d, V n, GodotObject c, bool mesh, Vector3 face, int shape) { Distance = d; Normal = n; Collider = c; Mesh = mesh; FaceNormal = face; Shape = shape; }
     }
 
     /// <summary>The closest contact of the body's capsule along <paramref name="dir"/>, within <paramref name="length"/>: the
     /// exact sweep of <see cref="CapsuleSweep"/>, or <see cref="ManagedCapsuleSweep"/> on an engine without it. A shape the sweep
     /// starts in is passed.</summary>
-    Contact? Sweep(Vector3 from, Vector3 dir, float length)
+    Contact? Sweep(V from, V dir, double length)
     {
         CapsuleSweep.Touch t;
         if (CapsuleSweep.There) { if (!CapsuleSweep.Run(bodyRid, IgnoreBody, from, dir, length, out t)) return null; }
@@ -379,8 +386,11 @@ public sealed class NxController
     /// edge or a corner. So a slide along a wall loses up to 4 % of its way and an edge turns the body a little less. Measured
     /// from the original at seventeen angles each for a box's side, a triangle and an edge (exact to 0.001 of the skin); another
     /// controller's touch has the plain normal there.</summary>
-    Vector3 TouchedNormal(in CapsuleSweep.Touch t, Vector3 dir) =>
-        (MoveConfig.Radius * t.Normal - (t.Flat ? skin * -dir.Dot(t.Normal) : skin) * dir).Normalized();
+    V TouchedNormal(in CapsuleSweep.Touch t, in V dir)
+    {
+        V n = t.Normal;
+        return (n * MoveConfig.Radius - dir * (t.Flat ? skin * -dir.Dot(n) : skin)).Normalized();
+    }
 
     /// <summary>
     /// A mesh shape's triangles in the shape's own space with a uniform grid over them: each cell lists, in the shape's order, the

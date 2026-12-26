@@ -81,16 +81,16 @@ sealed class ManagedCapsuleSweep(Rid body, CollisionShape3D shapeNode, NxControl
     }
 
     /// <summary>As <see cref="CapsuleSweep.Run"/>, against the groups in <paramref name="mask"/>.</summary>
-    internal bool Run(uint mask, Rid ignore, Vector3 from, Vector3 dir, float length, out CapsuleSweep.Touch touch)
+    internal bool Run(uint mask, Rid ignore, V from, V dir, double length, out CapsuleSweep.Touch touch)
     {
         touch = default;
         var capsule = (CapsuleShape3D)shapeNode.Shape;
         var local = shapeNode.Transform;
         var half = local.Basis.Y * (capsule.Height * 0.5f - capsule.Radius);
-        V start = (V)from + local.Origin;
+        V start = from + local.Origin;
         cast = new() { Half = half, Radius = capsule.Radius, Dir = dir, Length = length };
         double l2 = cast.Dir.Len2;
-        if (!(l2 > 0) || !(length >= 0)) return false;
+        if (!(l2 > 0) || !(length >= 0) || !double.IsFinite(l2 + length + start.Len2)) return false;   // no way, or a place that is no number
         cast.Dir *= 1 / Math.Sqrt(l2);
         best = default;
         flags = 0;
@@ -114,6 +114,9 @@ sealed class ManagedCapsuleSweep(Rid body, CollisionShape3D shapeNode, NxControl
         // still miss a mesh whose border it juts over: the capsule itself asks again, every radius of the way up to where it would
         // stop. What stays unseen is the border of an open mesh touched from behind its face
         reachBox.Size = (reach + way.Abs()) * 2;
+        // shapes enabled, moved or scaled since the last step wait for their place in the space, and a query does not ask for them. An
+        // impulse does (GodotPhysicsServer3D::body_apply_central_impulse); one of nothing leaves the body as it is
+        PhysicsServer3D.BodyApplyCentralImpulse(body, Vector3.Zero);
         query.Shape = reachBox;
         query.Margin = 0;
         query.Transform = new Transform3D(Basis.Identity, centre);
@@ -129,7 +132,7 @@ sealed class ManagedCapsuleSweep(Rid body, CollisionShape3D shapeNode, NxControl
 
         if (!best.Hit) return false;
         touch.Collider = foundId;
-        touch.Distance = (float)best.T;
+        touch.Distance = best.T;
         touch.Normal = (Vector3)best.Normal;
         touch.FaceNormal = (Vector3)face;
         touch.Shape = foundShape;
