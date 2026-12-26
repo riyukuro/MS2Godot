@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Ui.Phone;
 
@@ -17,6 +18,8 @@ public sealed partial class PhoneBagWindow : PhoneWindow, IBagWindow
     const string Menu = "component_v1#export_common_mainmanu@", KindMark = "uimyinfodialog#UIMyInfoDialog_slotbg_";
     public const string TitlePicture = Menu + "10", Plus = "uimyinfodialog#myinfo_button_statpoint_plus:dark",
         MesoPicture = "component_v1#export_icon_meso", MeratPicture = "component_v1#export_icon_merat";
+
+    bool IBagWindow.StepBack() => StepBack();
 
     /// <summary>The picture of an empty slot of the equipment.</summary>
     public static string KindPicture(string kind) => KindMark + kind;
@@ -107,7 +110,7 @@ public sealed partial class PhoneBagWindow : PhoneWindow, IBagWindow
     public void Start()
     {
         SetTitle(Tr("$s_inventory_title"), TitlePicture);
-        SearchHint = Own("search");
+        SearchHint = Tr("$s_common_input_search_default");
         if (bag.Model?.Tables.Common("s_common_max_size") is { Length: > 0 } most) MostLabel = most;
         Money();
     }
@@ -337,7 +340,7 @@ public sealed partial class PhoneBagWindow : PhoneWindow, IBagWindow
         a.Parts.Add(Kit.Text("gear score", Worn.GearScore, big, PhoneKit.White, name.Box.Right + M.Gap, y));
     }
 
-    string Word(string key, string own) => bag.Model?.Tables.Common(key) is { Length: > 0 } s ? s : Own(own);
+    string Word(string key, string own) => OwnWords.GameWord(bag.Model?.Tables.Common(key), InventoryController.OfferKey + own, Own(own));
 
     void OnWorn(PhoneWorn.Part part, int i)
     {

@@ -193,7 +193,7 @@ public class FlashKeysTests
             Assert.That(fill.Where(k => GameStrings.HasHangul(table[k])).ToList(), Is.Empty, $"{lang}: added keys in Hangul");
             // the kr row, or our own English where the kr row is Hangul (the later GMS2 build's kr table carries the UnlimitedEnchant keys in
             // Korean, which another language does not take, so GameStrings.OwnFlashText fills them), or our own text in this language
-            var ownWords = OwnPhoneText.Languages.GetValueOrDefault(lang);
+            var ownWords = lang is "kr" or "en" ? null : OwnTexts.Of(lang);
             Assert.That(fill.Where(k => table[k] != kr[k] && ownWords?.GetValueOrDefault(k) != table[k] && !(GameStrings.OwnFlashText.TryGetValue(k, out var ours) && table[k] == ours && GameStrings.HasHangul(kr[k]))).ToList(),
                 Is.Empty, $"{lang}: added keys whose text is not the kr row");
             var unfilled = kr.Where(kv => !own.ContainsKey(kv.Key) && !GameStrings.IsUntranslated(kv.Value) && !GameStrings.HasHangul(kv.Value)

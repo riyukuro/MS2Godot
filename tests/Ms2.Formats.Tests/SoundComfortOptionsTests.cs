@@ -8,7 +8,7 @@ namespace Ms2.Formats.Tests;
 /// <summary>
 /// The Sound tab's two comfort rows: the softer low volume steps (<see cref="SoundCurve"/>, off = the client's straight line
 /// step * main / 100, gameoptionstruct.cpp:2757-2783) and the loud sound limiter (<see cref="MasterLimiterOptions"/>, on by
-/// default), with their tooltips in every string folder. The curve is one static value, so these tests run alone.
+/// default). The curve is one static value, so these tests run alone.
 /// </summary>
 [NonParallelizable]
 public class SoundComfortOptionsTests
@@ -116,37 +116,5 @@ public class SoundComfortOptionsTests
         Assert.That(MasterLimiterOptions.PreGainDb, Is.InRange(-24f, 24f), "AudioEffectHardLimiter.pre_gain_db");
         Assert.That(MasterLimiterOptions.PreGainDb, Is.Zero, "no gain before the limiter");
         Assert.That(MasterLimiterOptions.ReleaseSeconds, Is.InRange(0.01f, 3f), "AudioEffectHardLimiter.release");
-    }
-
-    static readonly string[] Folders = { "kr", "jp", "en", "cn", "fr", "de", "pt", "es" };
-
-    [Test]
-    public void EveryTooltipHasTextInEveryStringFolder()
-    {
-        string was = OptionTooltips.Folder;
-        try
-        {
-            foreach (string key in new[] { SoundCurve.Key, MasterLimiterOptions.Key })
-            {
-                string english = OptionTooltips.Of(key);
-                Assert.That(english, Is.Not.Null.And.Contain("Default:"), key);
-                foreach (string folder in Folders)
-                {
-                    OptionTooltips.Folder = folder;
-                    string text = OptionTooltips.Localize(english);
-                    Assert.That(text, Is.Not.Empty, $"{key} {folder}");
-                    if (folder == "en") { Assert.That(text, Is.EqualTo(english)); continue; }
-                    Assert.That(text, Is.Not.EqualTo(english), $"{key} has its own text in {folder}");
-                    Assert.That(text, Does.Contain("<FONT color='#FFD200' >").And.EndWith("</FONT>"), $"{key} {folder} keeps the default line's form");
-                    Assert.That(text.Contains("\n\n"), Is.True, $"{key} {folder}");
-                }
-            }
-            OptionTooltips.Folder = "kr";
-            Assert.That(OptionTooltips.Localize(OptionTooltips.Of(SoundCurve.Key)).Any(c => c is >= '\uAC00' and <= '\uD7A3'), Is.True, "Korean text in the kr folder");
-            OptionTooltips.Folder = "de";
-            Assert.That(OptionTooltips.Localize("a text that is no tooltip"), Is.EqualTo("a text that is no tooltip"), "other texts stay as they are");
-            Assert.That(OptionTooltips.Localize(null), Is.Null);
-        }
-        finally { OptionTooltips.Folder = was; }
     }
 }

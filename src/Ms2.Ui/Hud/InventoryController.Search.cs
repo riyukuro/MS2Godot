@@ -54,7 +54,8 @@ public sealed partial class InventoryController
 
     readonly ItemNameForms nameForms = new();
 
-    string NameOf(Item item) => ItemTooltip.FormatName(Model.Tables, item);
+    /// <summary>The name as its player typed it: the field and the list under it read no markup.</summary>
+    string NameOf(Item item) => ItemTooltip.PlainName(Model.Tables, item);
 
     IEnumerable<string> HeldNames()
     {

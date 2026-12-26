@@ -85,6 +85,19 @@ public partial class InventoryTests
         return p;
     }
 
+    [Test, GameData, NonParallelizable]   // the language is one for the program
+    public void ThePhonesBagLooksNoWordsUpWhileItOnlyStandsThere()
+    {
+        try
+        {
+            Packs();
+            var p = LoadPhone();
+            p.Tap(p.W.Grid, "slot 0");
+            OwnWordsFrames.Idle("bag on a phone", () => { p.Now += .016; p.W.Settle(); });
+        }
+        finally { Ms2.Formats.World.OwnWords.Tables = null; }
+    }
+
     [Test, GameData]
     public void ATapOnThePhonesBagOnlyChoosesTheItem()
     {
@@ -96,6 +109,25 @@ public partial class InventoryTests
         Assert.That(p.Moves, Is.Empty);
         p.Tap(p.W.Details, "main");
         Assert.That(p.Equips, Is.EqualTo(new long[] { 1 }), "the panel's button equips");
+    }
+
+    [Test, GameData]
+    public void TheBackKeyClosesWhatLiesOverThePhonesBagFirst()
+    {
+        Packs();
+        var p = LoadPhone();
+        p.Tap(p.W.Grid, "slot 0");
+        p.Tap(p.W.Details, "more");
+        Assert.That(p.W.Popup.Hidden, Is.False);
+        bool Closing() => p.C.IsClosed || p.C.CloseRuns;
+        Assert.That((p.C.EscapeKey(), Closing(), p.W.Popup.Hidden), Is.EqualTo((true, false, true)), "the popup only");
+        Assert.That(p.W.ChosenSlot, Is.Zero, "the item stays chosen");
+        var (x, y) = p.Middle(p.W.Grid, "slot 0");
+        p.W.MouseDown(x, y);
+        p.Now += 1; p.W.Advance(1);
+        p.W.MouseUp(x, y, false);
+        Assert.That((p.C.EscapeKey(), Closing(), p.W.IsPlacing), Is.EqualTo((true, false, false)), "the held item only");
+        Assert.That((p.C.EscapeKey(), Closing()), Is.EqualTo((true, true)), "then the bag");
     }
 
     [Test, GameData]
@@ -729,5 +761,15 @@ public partial class InventoryTests
         Assert.That((f.y + f.height / 2) * scale, Is.EqualTo(box.Y + box.H / 2.0).Within(p.W.SearchTextSize * 0.2), "about halfway down");
         Assert.That(f.height * scale, Is.GreaterThan(p.W.SearchTextSize * 1.2), "as high as a line");
         Assert.That(f.HasChosenSize, Is.True);
+    }
+
+    /// <summary>The game's sentence in the empty search field is too long in some languages: one whole word is there then, no cut sentence.</summary>
+    [TestCase("seek", "seek"), TestCase("write the words that you are looking for here", "Search"), GameData]
+    public void ThePhonesSearchFieldNeverSaysHalfASentence(string hint, string shown)
+    {
+        Packs();
+        var p = LoadPhone(text: 1.5, words: k => k == "$s_common_input_search_default" ? hint : k.TrimStart('$'));
+        p.W.Settle();
+        Assert.That(p.W.Bar.Find("search").Label, Is.EqualTo(shown));
     }
 }

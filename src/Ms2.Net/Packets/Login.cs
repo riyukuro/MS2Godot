@@ -8,7 +8,8 @@ namespace Ms2.Net.Packets;
 
 /// <summary>
 /// Outbound 0x01: u32 version, u16 feature level, u16 region (CNetworkService::SendResponseVersion; region KR 0, JP 1, NA 2, CN 3).
-/// GMS2 (upstream ResponseVersionHandler.cs:11-13): u32 version, i16 47, and the locale as one byte, NA 2.
+/// GMS2 has the same eight bytes: 12, 47 and region 2 (writer @0x1401fa630, call @0x140b5e590; recorded 0C000000 2F00 0200). The upstream server
+/// reads the low byte of the region and leaves the other, which is 0.
 /// <see cref="Request"/>, when set, is appended as an extension block (docs/server-extensions.md): only to a hello that offered
 /// extensions, so a stock server gets the retail bytes.
 /// </summary>
@@ -19,16 +20,10 @@ public sealed record ResponseVersion(uint Version = 2525, ushort FeatureLevel = 
     /// <summary>The extensions asked of a server that offered some; empty writes nothing after the retail fields.</summary>
     public ExtensionSet Request { get; init; }
     public void Write(ByteWriter w) { w.WriteInt((int) Version); w.WriteShort((short) FeatureLevel); w.WriteShort((short) Region); WriteRequest(w); }
-    public void Write(ByteWriter w, ProtocolProfile profile) {
-        if (!profile.IsGms2) { Write(w); return; }
-        w.WriteInt((int) Version); w.WriteShort((short) FeatureLevel); w.WriteByte((byte) Region); WriteRequest(w);
-    }
+    public void Write(ByteWriter w, ProtocolProfile profile) => Write(w);
     void WriteRequest(ByteWriter w) { if (!Request.IsEmpty) ExtensionBlock.Write(w, Request); }
     public static ResponseVersion Read(ByteReader r) => ReadRequest(r, new ResponseVersion(r.ReadUInt(), r.ReadUShort(), r.ReadUShort()));
-    public static ResponseVersion Read(ByteReader r, ProtocolProfile profile) {
-        if (!profile.IsGms2) return Read(r);
-        return ReadRequest(r, new ResponseVersion(r.ReadUInt(), r.ReadUShort(), r.ReadByte()));
-    }
+    public static ResponseVersion Read(ByteReader r, ProtocolProfile profile) => Read(r);
     static ResponseVersion ReadRequest(ByteReader r, ResponseVersion p) {
         if (r.Available > 0) {
             byte[] rest = r.ReadBytes(r.Available);

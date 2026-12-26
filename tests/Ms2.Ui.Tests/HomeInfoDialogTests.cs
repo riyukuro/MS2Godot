@@ -67,13 +67,13 @@ public class HomeInfoDialogTests
         public void Notice(int id) => Notices.Add(id);
     }
 
-    sealed class Dlg(IHomeInfoHost h) : HomeInfoDialogController(h)
+    internal sealed class Dlg(IHomeInfoHost h) : HomeInfoDialogController(h)
     {
         public int Closed;
         public override void Close() => Closed++;
     }
 
-    static CubeMapInfo House(long owner, string message = "Welcome", byte plotMode = 0)
+    internal static CubeMapInfo House(long owner, string message = "Welcome", byte plotMode = 0)
     {
         var info = new CubeMapInfo();
         info.Apply(new LoadUgcMap(2, 1, new UgcMapHome(owner, "Home", message, 0, 4, 12, 0, 0, plotMode, 10, 5, 0, 0, 0,
@@ -83,7 +83,7 @@ public class HomeInfoDialogTests
 
     static string Common(int id) => id == 0x25 ? "{0}/{1}" : "c" + id.ToString("x");
 
-    static (Dlg c, Env e, List<MessageBoxData> boxes) Open(Env e = null)
+    internal static (Dlg c, Env e, List<MessageBoxData> boxes) Open(Env e = null)
     {
         Setup();
         e ??= new Env { CubeMap = House(Own) };

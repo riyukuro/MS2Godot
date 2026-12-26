@@ -1,6 +1,7 @@
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 
 namespace Ms2.Ui.Hud;
 
@@ -661,7 +662,7 @@ public sealed class GameOptionController : UiController, IOptionTab
     void SetRowTip(AsObject control, string tip)
     {
         if (string.IsNullOrEmpty(tip)) return;
-        Host.Set(control, "tooltipData", Host.Obj(("className", "export_common_tooltip_tooltipText"), ("id", OptionTooltips.Localize(tip)),
+        Host.Set(control, "tooltipData", Host.Obj(("className", "export_common_tooltip_tooltipText"), ("id", tip),
             ("align", "topLeft"), ("onDelay", 300.0), ("offDelay", 5000.0)));
     }
 
@@ -1448,7 +1449,7 @@ public sealed class GameOptionController : UiController, IOptionTab
         Host.Set(go, "focusable", false);
         Host.Set(go, "label", "");
         Host.Set(go, "tooltipData", Host.Obj(
-            ("className", "export_common_tooltip_tooltipText"), ("id", "Go to the first match"), ("align", "topLeft"), ("onDelay", 300.0), ("offDelay", 5000.0)));
+            ("className", "export_common_tooltip_tooltipText"), ("id", OwnWords.Of("Go to the first match")), ("align", "topLeft"), ("onDelay", 300.0), ("offDelay", 5000.0)));
         Host.Invoke(dialog, "addChild", go);
         Host.Invoke(go, "validateNow");
         Host.Invoke(go, "addEventListener", "click", searchGo ??= OnSearchGo, false, 0, false);
@@ -1553,9 +1554,9 @@ public sealed class GameOptionController : UiController, IOptionTab
         var dp = Host.Get(searchHits, "dataProvider");
         if (Rt.IsNullish(dp)) return;
         Host.Invoke(dp, "cleanUp");
-        string head = searchQuery.Length == 0 ? "Search results"
-            : searchResults.Count == 0 ? "No matches"
-            : searchResults.Count == 1 ? "1 match" : searchResults.Count + " matches";
+        string head = searchQuery.Length == 0 ? Ms2.Formats.World.OwnWords.Of("Search results")
+            : searchResults.Count == 0 ? Ms2.Formats.World.OwnWords.Of("No matches")
+            : searchResults.Count == 1 ? Ms2.Formats.World.OwnWords.Of("1 match") : Ms2.Formats.World.OwnWords.Of("{0} matches", searchResults.Count);
         Host.Invoke(dp, "push", new Dictionary<string, object> { ["label"] = head, ["index"] = 0 });
         for (int i = 0; i < searchResults.Count; i++)
             Host.Invoke(dp, "push", new Dictionary<string, object>
@@ -2335,7 +2336,7 @@ public sealed class GameOptionController : UiController, IOptionTab
             Host.Set(clearBtn, "focusable", false);
             Host.Set(clearBtn, "label", "X");
             Host.Set(clearBtn, "tooltipData", Host.Obj(
-                ("className", "export_common_tooltip_tooltipText"), ("id", "Clear filter"), ("align", "topLeft"), ("onDelay", 300.0), ("offDelay", 5000.0)));
+                ("className", "export_common_tooltip_tooltipText"), ("id", Ms2.Formats.World.OwnWords.Of("Clear filter")), ("align", "topLeft"), ("onDelay", 300.0), ("offDelay", 5000.0)));
             Host.Invoke(tab, "addChild", clearBtn);
             Host.Invoke(clearBtn, "validateNow");
             Func<object[], object> onClearFilter = _ =>
@@ -2437,7 +2438,7 @@ public sealed class GameOptionController : UiController, IOptionTab
         Host.Set(btn, "focusable", false);
         Host.Set(btn, "label", "X");
         Host.Set(btn, "tooltipData", Host.Obj(
-            ("className", "export_common_tooltip_tooltipText"), ("id", "Unbind"), ("align", "topLeft"), ("onDelay", 300.0), ("offDelay", 5000.0)));
+            ("className", "export_common_tooltip_tooltipText"), ("id", Ms2.Formats.World.OwnWords.Of("Unbind")), ("align", "topLeft"), ("onDelay", 300.0), ("offDelay", 5000.0)));
         Host.Invoke(renderer, "addChild", btn);
         Host.Invoke(btn, "validateNow");
         var row = renderer;

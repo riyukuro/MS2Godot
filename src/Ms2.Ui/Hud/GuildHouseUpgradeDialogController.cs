@@ -49,6 +49,8 @@ public sealed class GuildHouseUpgradeDialogController : UiController
 
     public override AsObject FindEntity() => Native != null ? Native.Opening(Host) : base.FindEntity();
     public override bool CoversStage => Native is { CoversStage: true };
+    /// <summary>The window for fingers takes the key first, for the large picture that lies in the list's place.</summary>
+    public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
 
     protected override bool AlignEntity(double stageW, double stageH)
     {

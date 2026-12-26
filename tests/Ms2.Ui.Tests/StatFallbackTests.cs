@@ -1,3 +1,4 @@
+using Ms2.Formats.Tests;
 using Ms2.Ui.Items;
 using NUnit.Framework;
 
@@ -50,6 +51,57 @@ public class StatFallbackTests
         Assert.That(ItemOptionTables.FallbackStatNameKey("wapmin"), Is.EqualTo("s_word_stat_wap"));
         Assert.That(ItemOptionTables.FallbackStatNameKey("wapmax"), Is.EqualTo("s_word_stat_wap"));
         Assert.That(ItemOptionTables.FallbackStatNameKey("str"), Is.EqualTo("s_word_stat_str"));
+    }
+}
+
+/// <summary>
+/// A global data set can still carry the two Korean files the stat and the special ability table name their value texts by
+/// (stringStatName.xml, stringSpecialAbilityName.xml), in the kr folder only and without either table: every language is shown
+/// its own common strings then, not the Korean rows.
+/// </summary>
+public class StatTextLanguageTests
+{
+    static string Rows(string attribute, params (string Key, string Text)[] rows) =>
+        "<ms2>" + string.Concat(rows.Select(r => $"<key id=\"{r.Key}\" {attribute}=\"{r.Text}\" />")) + "</ms2>";
+
+    static (string, string)[] Pack(bool tables)
+    {
+        var files = new List<(string, string)>
+        {
+            ("string/kr/stringstatname.xml", Rows("name", ("1002", "left over {0}"), ("1000", "left over {0}"))),
+            ("string/kr/stringspecialabilityname.xml", Rows("name", ("1001", "left over {0}"))),
+            ("string/kr/stringcommon.xml", Rows("value", ("s_word_stat_int_v", "own {0}"))),
+        };
+        foreach (string l in new[] { "en", "de" })
+            files.Add(($"string/{l}/stringcommon.xml", Rows("value", ("s_word_stat_int", l + " name"), ("s_word_stat_int_v", l + " value {0}"),
+                ("s_word_stat_int_r", l + " rate {0}"), ("s_item_opt_sa_" + Stem + "_v", l + " special {0}"), ("s_item_opt_sa_" + Stem + "_r", l + " special {0}"))));
+        if (tables)
+        {
+            files.Add(("table/statstringtable.xml", "<ms2><key id=\"2\" option=\"int\" valueType=\"1\" valueStringID=\"1002\" /></ms2>"));
+            files.Add(("table/specialabilitystringtable.xml", "<ms2><key id=\"1\" option=\"x\" valueType=\"1\" valueStringID=\"1001\" /></ms2>"));
+        }
+        return files.ToArray();
+    }
+
+    static string Stem => Ms2.Ui.Skills.Gms2SpecialAbilities.LegacyNameKeys.First(k => k.Item1 == 1).Item2;
+
+    [TestCase("en")]
+    [TestCase("de")]
+    public void WithoutTheTablesTheTextsAreThePlayersLanguage(string language)
+    {
+        using var small = new SmallPack(Pack(tables: false));
+        var o = new GameTables(small.Open(), language).ItemOptions;
+        Assert.That((o.StatValueText(2), o.StatRateText(2), o.SpecialValueText(1)),
+            Is.EqualTo((language + " value {0}", language + " rate {0}", language + " special {0}")));
+        Assert.That(o.StatValueText(0), Is.Empty, "a text the language does not have is not taken from the unread file either");
+    }
+
+    [Test]
+    public void WithTheTablesTheirOwnRowsStay()
+    {
+        using var small = new SmallPack(Pack(tables: true));
+        var o = new GameTables(small.Open(), "en").ItemOptions;
+        Assert.That((o.StatValueText(2), o.SpecialValueText(1)), Is.EqualTo(("left over {0}", "left over {0}")));
     }
 }
 

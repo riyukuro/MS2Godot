@@ -136,7 +136,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
     public override bool CoversStage => Native is { CoversStage: true };
     /// <summary>The bag is a part of another window (<see cref="IBagWindow.Inside"/>): that one is in front and takes the Escape key.</summary>
     protected override bool ListedLast => Native is { Inside: true };
-    public override bool EscapeKey() => Native is not { Inside: true } && base.EscapeKey();
+    public override bool EscapeKey() => Native is not { Inside: true } && (!IsClosed && Native?.StepBack() == true || base.EscapeKey());
 
     protected override bool AlignEntity(double stageW, double stageH)
     {
@@ -349,7 +349,8 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
 
     public IReadOnlyList<(string Name, int Tab)> Tabs => tabs;
 
-    const string PlainInstrumentLabel = "Instruments", PlainScoreLabel = "Music Scores";
+    static string PlainInstrumentLabel => Ms2.Formats.World.OwnWords.Of("Instruments");
+    static string PlainScoreLabel => Ms2.Formats.World.OwnWords.Of("Music Scores");
 
     /// <summary>FUN_14199ca90: m_tab's dataProvider, per tab {label "$s_inventory_tab_&lt;name&gt;", tooltipData {className
     /// export_common_tooltip_tooltipText, id "$s_tooltip_inven_&lt;name&gt;", align topLeft}, tabIndex}, and its

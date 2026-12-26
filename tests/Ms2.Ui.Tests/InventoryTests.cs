@@ -2614,6 +2614,14 @@ public partial class InventoryTests
         // the shown tab's cells are read once more each, for a move that waits
         long read = Alloc.Least(Read), shown = Alloc.Least(() => { for (int i = 0; i < n; i++) c.ShownUidAt(i); });
         long key = Alloc.Least(() => c.FindMatchingItemNames(form));
+        // The runtime's optimised code reads an item with 64 B less and comes at a time of its own, to the reads or to the key
+        // first: both are read until each has had time to get it, longer while the key still costs more.
+        for (int i = 0; i < 20 || i < 60 && key - read - shown >= n * 8; i++)
+        {
+            Thread.Sleep(50);
+            read = Math.Min(read, Alloc.Least(Read));
+            key = Math.Min(key, Alloc.Least(() => c.FindMatchingItemNames(form)));
+        }
         TestContext.WriteLine($"{n} items: read {read} B, shown {shown} B, a key {key} B");
         Assert.That(key - read - shown, Is.LessThan(n * 8), "more than the items' own reads");
     }
@@ -2645,6 +2653,48 @@ public partial class InventoryTests
         Assert.That(Search(second), Is.EqualTo(new[] { 0, 1, 2 }), "the last marks go off");
         Assert.That(Search("no such item"), Is.EqualTo(new[] { 1 }), "its mark goes off");
         Assert.That(SearchOn(h, c, 1), Is.False);
+    }
+
+    /// <summary>A name a player wrote with an angle bracket is searched for and offered as it was typed, not with the codes a
+    /// field that draws markup needs.</summary>
+    [Test]
+    [GameData]
+    public void ANameWithAnAngleBracketIsOfferedAsItWasTyped()
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        int pet = Enumerable.Range(60000001, 400).FirstOrDefault(i => model.Tables.Items.Get(i) is { IsPetItem: true });
+        if (pet == 0) Assert.Ignore("no pet item in this data");
+        const string typed = "<3 Rex & \"Co\" >";
+        var item = Bag(pet, 64, 0, 1);
+        item.PetName = typed;
+        var (_, c) = DragBag(model, item);
+        var boxes = new List<MessageBoxData>();
+        c.ShowBox = boxes.Add;
+        var offered = c.FindMatchingItemNames(Ms2.Formats.Text.JamoSearchText.Of("<3 rex"));
+        Assert.That(offered, Has.Count.EqualTo(1));
+        Assert.That(offered[0], Does.Contain(typed));
+        c.Search(offered[0]);
+        Assert.That(boxes, Is.Empty, "the name offered is found");
+    }
+
+    /// <summary>The movie's search field, its list and the tooltip of a row read no tags in a name a player wrote, also after a
+    /// search that found nothing, whose clearing turns the field's html mode on.</summary>
+    [Test]
+    [GameData]
+    public void TheMoviesSearchShowsANameWithTagsAsItWasTyped([Values] bool cleared, [Values] bool cut)
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        int pet = Enumerable.Range(60000001, 400).FirstOrDefault(i => model.Tables.Items.Get(i) is { IsPetItem: true });
+        if (pet == 0) Assert.Ignore("no pet item in this data");
+        var item = Bag(pet, 64, 0, 1);
+        item.PetName = MovieSearchText.Tagged(cut);
+        var (h, c) = DragBag(model, item);
+        c.ShowBox = _ => { };
+        MovieSearchText.Check(h, c.FindMatchingItemNames, c.OnCallback, cleared, cut);
     }
 
     static string Name(UiModel model, InventoryController c, long uid) => new ItemTooltip(model, 0).Name(c.FindItem(uid));

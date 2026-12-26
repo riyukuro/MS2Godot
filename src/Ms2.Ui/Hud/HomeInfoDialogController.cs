@@ -205,6 +205,7 @@ public class HomeInfoDialogController : UiController
         UpdateHelpers();
         SetItemInfo("", "");
         if (Owns) UpdateCooldowns();
+        Changed?.Invoke();
         return true;
     }
 
@@ -339,6 +340,7 @@ public class HomeInfoDialogController : UiController
         if (ClosedNow || PanelChild(name) is not { } button) return;
         // float seconds, as the client's FUN_140e5bf20 call
         Host.Invoke(button, "onCooldownStart", (double)(remainMs * 0.001f), (double)((uint)cooltimeMs * 0.001f));
+        Changed?.Invoke();
     }
 
     /// <summary>UpdateNoticeText (@0x1412c5c30): m_notice gets the home's message, or common 0x574 when it has none
@@ -347,6 +349,7 @@ public class HomeInfoDialogController : UiController
     {
         if (ClosedNow) return;
         if (PanelChild("m_notice") is { } t) Host.Set(t, "text", NoticeText());
+        Changed?.Invoke();
     }
 
     /// <summary>FUN_1412c7090 (@0x1412c7090): the home's message, or common 0x574 when it has none (also the edit dialog's notice).</summary>
@@ -361,6 +364,7 @@ public class HomeInfoDialogController : UiController
     {
         if (ClosedNow) return;
         if (PanelChild("m_recommend") is { } b) Host.Set(b, "enabled", !host.VoteDoneToday);
+        Changed?.Invoke();
     }
 
     /// <summary>UpdateAddressText (@0x1412c5f00): m_address gets GetAddressText (@0x1412c7140), nothing in streamer mode: it has the home's
@@ -368,7 +372,8 @@ public class HomeInfoDialogController : UiController
     public void UpdateAddressText()
     {
         if (ClosedNow) return;
-        if (PanelChild("m_address") is { } t) Host.Set(t, "text", ShownAddress(host.AddressText));
+        if (PanelChild("m_address") is { } t) Host.Set(t, "text", AddressLine);
+        Changed?.Invoke();
     }
 
     /// <summary>FUN_1412c6070 (@0x1412c6070): the vote button, then m_constructScore of common 0x25 with the current and the full
@@ -378,8 +383,7 @@ public class HomeInfoDialogController : UiController
         if (ClosedNow) return;
         UpdateRecommendButton();
         if (PanelChild("m_constructScore") is not { } t) return;
-        var m = host.CubeMap;
-        Host.Set(t, "text", ClientFormat.Format(Common(0x25), m?.CurrentArchitectScore ?? 0, m?.ArchitectScore ?? 0));
+        Host.Set(t, "text", ScoreLine);
     }
 
     /// <summary>UpdateBalance (@0x1412c6220): with the service, the convenient panel's merat icon by feature 0x61, m_balance enabled
@@ -399,6 +403,7 @@ public class HomeInfoDialogController : UiController
         }
         if (Host.Child("m_balanceMeso", conv) is { } meso) Host.Set(meso, "htmlText", AchieveTexts.Group(m.BalanceMeso));
         if (Host.Child("m_balanceMerat", conv) is { } merat) Host.Set(merat, "htmlText", AchieveTexts.Group(m.BalanceMerat));
+        Changed?.Invoke();
     }
 
     /// <summary>
@@ -425,6 +430,7 @@ public class HomeInfoDialogController : UiController
         }
         Host.Invoke(list, "invalidate");
         Host.Invoke(list, "validateNow");
+        Changed?.Invoke();
     }
 
     /// <summary>The rows <see cref="UpdateHelpers"/> adds: the helpers present in the field, in id order.</summary>
@@ -461,5 +467,41 @@ public class HomeInfoDialogController : UiController
         if (PanelChild("m_creator") is { } c) Host.Set(c, "text", ShownName(creator));
         if (PanelChild("m_extensionArea") is { } a) Host.Set(a, "text", ClientFormat.Format(Str("s_home_info_title_area"), m.Area));
         if (PanelChild("m_extensionHeight") is { } h) Host.Set(h, "text", ClientFormat.Format(Str("s_home_info_title_height"), m.Height));
+        Changed?.Invoke();
     }
+
+    // ---- what the panel shows, for another form of it
+
+    /// <summary>Something the panel shows is new.</summary>
+    public Action Changed;
+
+    /// <summary>The panel's frames, by what <see cref="Fill"/> gives setMyHome: a blueprint's preview, the build mode's and the decor
+    /// planner's, the own house, another's.</summary>
+    public enum Form { Self, Other, Construct, Preview }
+
+    public Form Shown => host.CubeMap?.PlotMode == 2 ? Form.Preview : host.InCubeMode || host.CubeMap?.PlotMode == 1 ? Form.Construct : Owns ? Form.Self : Form.Other;
+    public bool Building => host.InCubeMode;
+
+    /// <summary>The panel is loaded and in a house.</summary>
+    public bool Live => !ClosedNow && host.HasLocalPlayer && host.InHomeField;
+    public string AddressLine => ShownAddress(host.AddressText);
+    public string ScoreLine => ClientFormat.Format(Common(0x25), host.CubeMap?.CurrentArchitectScore ?? 0, host.CubeMap?.ArchitectScore ?? 0);
+    /// <summary>The visitors' book has its button.</summary>
+    public bool BookShown => host.Feature(0x3e);
+    /// <summary>The vote's button is on.</summary>
+    public bool VoteOn => !host.VoteDoneToday;
+    /// <summary>The time left until the bank or the doctor can be called again; none for somebody else's house.</summary>
+    public (uint BankMs, uint DoctorMs) CallsWait =>
+        Owns && host.HasLocalPlayer ? (host.Cooldowns.BankRemainingMs(host.ServerTime), host.Cooldowns.DoctorRemainingMs(host.ServerTime)) : default;
+    /// <summary>The part with the money for building and the helpers shows (<see cref="UpdateHelpers"/>).</summary>
+    public bool BuildPartShown => host.CubeMap is { } m && (m.Helpers.Count > 0 || host.InOwnersHouse);
+    public (string Meso, string Merat) BalanceLines => (AchieveTexts.Group(host.CubeMap?.BalanceMeso ?? 0), AchieveTexts.Group(host.CubeMap?.BalanceMerat ?? 0));
+    /// <summary>The merat amount has the red merat's picture.</summary>
+    public bool RedMerat => host.FeatureFlag(0x61);
+    /// <summary>The own house: the balance has its button, and each helper one that takes the helper away.</summary>
+    public bool OwnHouse => Owns;
+    public IEnumerable<string> HelperNames => HelperRows().Select(ShownName);
+    /// <summary>The previewed blueprint: its name, its maker, and the size of the house.</summary>
+    public (string Name, string Creator, string Area, string Height) PreviewLines => (shownItem.Name ?? "", ShownName(shownItem.Creator),
+        ClientFormat.Format(Str("s_home_info_title_area"), host.CubeMap?.Area ?? 0), ClientFormat.Format(Str("s_home_info_title_height"), host.CubeMap?.Height ?? 0));
 }

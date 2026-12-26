@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 namespace Ms2.Formats.Options;
 
 /// <summary>
@@ -43,7 +44,7 @@ public static class WheelKeys
     };
 
     /// <summary>The key's name in the key list and the key edits; null for an id that is no wheel key.</summary>
-    public static string Name(int id) => IsWheelKey(id) ? names[id - FirstId] : null;
+    public static string Name(int id) => IsWheelKey(id) ? OwnWords.Of(names[id - FirstId]) : null;
 
     static readonly string[] slotLabels = { "C+WhUp", "C+WhDn", "S+WhUp", "S+WhDn", "A+WhUp", "A+WhDn" };
 

@@ -1475,7 +1475,7 @@ public sealed class MessengerController : UiController
         var box = Browser.WebLinkBox = MessageBoxQueue.Create(1, ChatWebLinks.ConfirmText(target), null, "");
         box.SetButtonPreset(2);
         // without a second label the movie gives Escape to the first button, which opens the page
-        if (box.Btn0.Length == 0 || box.Btn1.Length == 0) box.SetButtonLabels("OK", "Cancel", "");
+        if (box.Btn0.Length == 0 || box.Btn1.Length == 0) box.SetButtonLabels(Ms2.Formats.World.OwnWords.Of("OK"), Ms2.Formats.World.OwnWords.Of("Cancel"), "");
         box.EnterAllowed = false;
         box.Callback = (button, _) =>
         {

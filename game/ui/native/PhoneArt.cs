@@ -27,10 +27,10 @@ public sealed class PhoneArt
     };
 
     /// <summary>How an icon's shape is found: its dark or light strokes on a ground, or what is not transparent.</summary>
-    enum Cut { Own, Dark, Light, Alpha }
+    enum Cut { Own, Dark, Light, Alpha, Key }
 
     /// <summary>The icons the windows' shared parts use. Any other name is a sprite's (<see cref="Sprite"/>), with ":dark", ":light" or ":alpha" when
-    /// only its shape is wanted, or ":all" when it is made of several that lie on each other (a box and its tick), ":still" for those without the
+    /// only its shape is wanted, ":key" for the sign on a key, or ":all" when it is made of several that lie on each other (a box and its tick), ":still" for those without the
     /// lights that shine over them, and "/down" after
     /// it for a shape that points right and has to point down.</summary>
     static readonly Dictionary<string, string> Names = new()
@@ -392,7 +392,7 @@ public sealed class PhoneArt
         if (turned) s = s[..^5];
         int colon = s.IndexOf(':');
         string how = colon < 0 ? "" : s[(colon + 1)..];
-        var cut = how switch { "" or "all" or "still" => Cut.Own, "dark" => Cut.Dark, "light" => Cut.Light, _ => Cut.Alpha };
+        var cut = how switch { "" or "all" or "still" => Cut.Own, "dark" => Cut.Dark, "light" => Cut.Light, "key" => Cut.Key, _ => Cut.Alpha };
         p = Sprite(colon < 0 ? s : s[..colon], how is "all" or "still", how == "still");
         if (p != null) p = cut == Cut.Own ? p.Trim(64) : Shaped(p, cut).Trim(64);
         if (turned) p = p?.Turned();
@@ -406,7 +406,18 @@ public sealed class PhoneArt
 
     static Pixels Shaped(Pixels s, Cut cut)
     {
-        if (cut != Cut.Alpha)
+        if (cut == Cut.Key)
+        {
+            // what differs from the key in its row: a key is of two shades, one over the other
+            s = s.Trim(128);
+            int edge = Math.Max(1, (int)Math.Round(s.H * 0.06));
+            s = s.Crop(edge, edge, s.W - 2 * edge, s.H - 2 * edge);
+            var off = new double[s.W * s.H];
+            double most = 1;
+            for (int i = 0; i < off.Length; i++) most = Math.Max(most, off[i] = Math.Abs(s.Light(4 * i) - s.Light(4 * (i - i % s.W))));
+            for (int i = 0; i < off.Length; i++) s.D[4 * i + 3] = (byte)(255 * off[i] / most);
+        }
+        else if (cut != Cut.Alpha)
         {
             s = s.Trim(128);
             int edge = (int)Math.Round(s.W * 0.16);

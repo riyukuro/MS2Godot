@@ -383,7 +383,7 @@ public partial class OwnWindowCheck : Node
         await Opened(MapPinsWindow.Open());
         await Measure("no minimap");
         await Click("add");
-        Check(open.View is PinsView { Note: MapPinsWindow.NoMinimap }, "the button does not say why it is off");
+        Check(open.View is PinsView { Note: { } said } && said == MapPinsWindow.NoMinimap, "the button does not say why it is off");
         await Press(Key.Escape);
         await Closed("Escape");
         await Opened(MapPinsWindow.Open());

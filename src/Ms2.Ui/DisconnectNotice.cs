@@ -13,8 +13,8 @@ public static class DisconnectNotice
 {
     public const int DisconnectFormatId = 0x20f;
     public const int BypassDisconnectFormatId = 0xc69;
-    public const string ReturnToLoginLabel = "To Login";
-    public const string ExitGameLabel = "Exit Game";
+    public static string ReturnToLoginLabel => Ms2.Formats.World.OwnWords.Of("To Login");
+    public static string ExitGameLabel => Ms2.Formats.World.OwnWords.Of("Exit Game");
 
     /// <summary>The client's socket error to common-string-id switch (windowservice.cpp:486-531); 0 when unmapped.</summary>
     public static int ReasonStringId(int code) => code switch

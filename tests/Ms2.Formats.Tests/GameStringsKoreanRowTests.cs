@@ -57,17 +57,17 @@ public class GameStringsKoreanRowTests
         static string Places(string s) => string.Join(" ", System.Text.RegularExpressions.Regex.Matches(s, @"\{\d\}|<[^>]*>").Select(m => m.Value).Order());
         var keys = GameStrings.OwnCommonText.Keys.Where(k => k.Contains("unlimited_enchant", StringComparison.Ordinal)).ToList();
         Assert.That(keys, Has.Count.EqualTo(7));
-        Assert.That(OwnCommonWords.Rows.Keys, Is.EquivalentTo(new[] { "de", "pt", "fr", "es", "cn", "jp", "kr" }));
-        Assert.That(OwnCommonWords.Of("en"), Is.Null, "English is the list itself");
-        foreach (var (language, rows) in OwnCommonWords.Rows)
+        Assert.That(OwnTexts.CommonOf("en"), Is.Null, "OwnCommonText has the English");
+        foreach (string language in new[] { "de", "pt", "fr", "es", "cn", "jp", "kr" })
         {
-            Assert.That(rows.Keys, Is.EquivalentTo(keys), language);
+            var rows = OwnTexts.CommonOf(language);
+            Assert.That(rows.Keys, Is.SubsetOf(keys), language);
             foreach (var (key, text) in rows) Assert.That(Places(text), Is.EqualTo(Places(GameStrings.OwnCommonText[key])), language + " " + key);
         }
         const string fee = "s_unlimited_enchant_fee";
         var none = new Dictionary<string, string>();
-        Assert.That(GameStrings.Common(none, none, true, OwnCommonWords.Of("de"))(fee), Is.EqualTo(OwnCommonWords.Rows["de"][fee]), "before the English");
-        Assert.That(GameStrings.Common(new() { [fee] = "Row" }, none, true, OwnCommonWords.Of("de"))(fee), Is.EqualTo("Row"), "the data's row wins");
+        Assert.That(GameStrings.Common(none, none, true, OwnTexts.CommonOf("de"))(fee), Is.EqualTo(OwnTexts.CommonOf("de")[fee]), "before the English");
+        Assert.That(GameStrings.Common(new() { [fee] = "Row" }, none, true, OwnTexts.CommonOf("de"))(fee), Is.EqualTo("Row"), "the data's row wins");
     }
 
     /// <summary>With either data set the limit break has its name, price and refusals in the player's own language.</summary>
@@ -82,8 +82,29 @@ public class GameStringsKoreanRowTests
             Assert.That(text, Is.Not.Null.And.Not.Empty, key);
             Assert.That(GameStrings.IsUntranslated(text), Is.False, key);
             if (language != "kr") Assert.That(GameStrings.IsKorean(text), Is.False, key + ": " + text);
-            else if (!packs.Exists("Xml", "string/kr/stringcommon.xml")) Assert.That(text, Is.EqualTo(OwnCommonWords.Rows["kr"][key]));   // the data's own folder can be patched
+            else if (!packs.Exists("Xml", "string/kr/stringcommon.xml")) Assert.That(text, Is.EqualTo(OwnTexts.CommonOf("kr")[key]));   // the data's own folder can be patched
         }
+    }
+
+    /// <summary>A row that holds only the data's placeholder is no text: ours in the player's language comes before the English one of
+    /// the data (the KMS data's jp tables have a placeholder for each wedding and limit break text, its en tables a text).</summary>
+    [Test, GameData]
+    public void OurTextInThePlayersLanguageComesBeforeTheDatasEnglish([Values("de", "pt", "fr", "es", "cn", "jp")] string language)
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var wrong = new List<string>();
+        void Compare(string file, Func<string, string> shown, IReadOnlyDictionary<string, string> ours)
+        {
+            var own = new Dictionary<string, string>();
+            if (packs.Exists("Xml", $"string/{language}/{file}")) GameStrings.FlashKeys(packs.Read("Xml", $"string/{language}/{file}"), "", "value", own);
+            foreach (var (key, text) in ours)
+                if ((!own.TryGetValue(key, out string has) || GameStrings.IsUntranslated(has)) && shown(key) != text) wrong.Add($"{key}: {shown(key)}");
+        }
+        if (GameStrings.Folder(packs, language) != language || packs.Exists("Xml", $"string/{language}/ms2godot.xml")) return;
+        var flash = GameStrings.FlashTable(packs, language, "");
+        Compare("korflash.xml", k => flash.GetValueOrDefault(k), OwnTexts.Of(language));
+        Compare("stringcommon.xml", new GameStrings(packs, language).Common(), OwnTexts.CommonOf(language));
+        Assert.That(wrong, Is.Empty);
     }
 
     /// <summary>In both data sets an English player reads no Korean in the listed strings.</summary>

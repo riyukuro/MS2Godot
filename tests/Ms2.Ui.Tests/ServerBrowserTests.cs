@@ -403,6 +403,19 @@ public class ServerBrowserTests
         }
     }
 
+    [Test]
+    public void AWordOfTheClientThatIsMissingOrEnglishInALanguageIsOurs([Values("de", "pt", "fr", "es", "jp", "cn")] string folder)
+    {
+        var ours = OwnTexts.Of(folder);
+        foreach (string key in LaunchText.ClientKeys)
+        {
+            string english = LaunchText.Of(key), own = OwnWords.Key(english);
+            Assert.That(own, Is.Not.Null, english);
+            Assert.That(LaunchText.Of(key, k => ours.GetValueOrDefault(k, k)), Is.EqualTo(ours[own]), "no row for " + english);
+            Assert.That(LaunchText.Of(key, k => k == key ? english : ours.GetValueOrDefault(k, k)), Is.EqualTo(ours[own]), "an English row for " + english);
+        }
+    }
+
     // ---- the desktop's window
 
     sealed class Win
@@ -584,6 +597,19 @@ public class ServerBrowserTests
                     if (a.Name != b.Name) Assert.That(a.Box.X < b.Box.Right && b.Box.X < a.Box.Right && a.Box.Y < b.Box.Bottom && b.Box.Y < a.Box.Bottom, Is.False, a.Name + " and " + b.Name);
             }
         }
+    }
+
+    [Test, NonParallelizable]   // the language is one for the program
+    public void AnOpenBrowserLooksNoWordsUpWhileNothingHappens()
+    {
+        try
+        {
+            var w = Window(12);
+            OwnWordsFrames.Idle("server browser", () => { w.Now += .016; w.W.Advance(.016); });
+            var (_, phone) = Phone(12);
+            OwnWordsFrames.Idle("server browser on a phone", () => phone.Settle());
+        }
+        finally { OwnWords.Tables = null; }
     }
 
     // ---- the page for fingers

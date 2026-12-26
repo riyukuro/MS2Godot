@@ -163,6 +163,8 @@ src/Ms2.Ui/Hud/GroupMessengerController.cs	ChatStickerRequest.SendInGroup(id, Na
 src/Ms2.Ui/Hud/GroupMessengerController.cs	Name ?? ""	1	not drawn: the chat's own name in the request and the lookup
 src/Ms2.Ui/Hud/GroupMessengerController.cs	log.Name	2	masked where it is drawn: the message line puts ShownName on it
 src/Ms2.Ui/Hud/GroupMessengerController.cs	name	6	masked where it is drawn: the message line puts ShownName on it
+src/Ms2.Ui/Hud/GuideEventController.cs	Host.Get(Host.Get(target, "m_text"), "container")	-	game data
+src/Ms2.Ui/Hud/GuideEventController.cs	Rt.ToNumber(Host.Get(target, "m_offsetX")) + Math.Ceiling(more)	-	game data
 src/Ms2.Ui/Hud/GuideEventController.cs	KeyOfTag(name, value, summary, gamepad)	-	game data
 src/Ms2.Ui/Hud/GuideEventController.cs	KeyOfTag(name, value, summary: false, gamepad: false)	-	game data
 src/Ms2.Ui/Hud/GuideEventController.cs	dialog.DialogName	-	game data
@@ -344,6 +346,11 @@ src/Ms2.Ui/Hud/PhoneGuildPages.cs	name	2	masked before: the controller gives the
 src/Ms2.Ui/Hud/PhoneGuildWindow.Pages.cs	name + " name"	1	not a name of a player: the name of a drawn part
 src/Ms2.Ui/Hud/PhoneGuildWindow.Popups.cs	Guild.GiftTo?.Name ?? T("$s_guild_stroage_gift_popup_select_member")	2	masked before: the controller gives the window the shown name and finds the real one for the request
 src/Ms2.Ui/Hud/PhoneGuildWindow.cs	name	1	masked before: the controller gives the window the shown name and finds the real one for the request
+src/Ms2.Ui/Hud/PhoneHouseWindow.cs	"bonus " + name	-	game data
+src/Ms2.Ui/Hud/PhoneHouseWindow.cs	"count " + name	-	game data
+src/Ms2.Ui/Hud/PhoneHouseWindow.cs	"helper " + name	1	masked before: the controller gives the window the shown name and finds the real one for the request
+src/Ms2.Ui/Hud/PhoneHouseWindow.cs	"name " + name	-	game data
+src/Ms2.Ui/Hud/PhoneHouseWindow.cs	name	4	masked before: a helper's name is the shown one, the controller finds the real one for the request; the other places are names of drawn parts and of a blueprint
 src/Ms2.Ui/Hud/PhoneMailSendWindow.cs	name + " label"	1	not a name: the label of a field
 src/Ms2.Ui/Hud/PhoneMailWindow.cs	card.Groom + " & " + card.Bride	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhoneMailWindow.cs	open.Sender	1	masked where it is made: the value is the shown name

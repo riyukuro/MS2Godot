@@ -18,13 +18,13 @@ namespace Ms2Godot.Ui;
 public static class HouseLayoutFiles
 {
     const string DialogName = "HouseLayoutFileDialog";
-    const string Filter = "*." + HouseBlueprint.Extension + " ; House layout";
+    const string Filter = "*." + HouseBlueprint.Extension;
 
     public static void OpenExport()
     {
         if (CurrentHouse() == null) { Notice(HouseBlueprintText.NoHouse); return; }
         string name = CurrentHouseName();
-        var dlg = NewDialog(FileDialog.FileModeEnum.SaveFile, "Export House Layout");
+        var dlg = NewDialog(FileDialog.FileModeEnum.SaveFile, Ms2.Formats.World.OwnWords.Of("Export House Layout"));
         if (dlg == null) return;
         dlg.CurrentFile = FileNameOf(name) + "." + HouseBlueprint.Extension;
         dlg.FileSelected += path => ExportTo(path);
@@ -33,7 +33,7 @@ public static class HouseLayoutFiles
 
     public static void OpenImport()
     {
-        var dlg = NewDialog(FileDialog.FileModeEnum.OpenFile, "Import House Layout");
+        var dlg = NewDialog(FileDialog.FileModeEnum.OpenFile, Ms2.Formats.World.OwnWords.Of("Import House Layout"));
         if (dlg == null) return;
         dlg.FileSelected += path => ImportFrom(path);
         dlg.PopupCentered(new Vector2I(720, 480));
@@ -149,7 +149,7 @@ public static class HouseLayoutFiles
             FileMode = mode,
             Title = title,
         };
-        dlg.AddFilter(Filter);
+        dlg.AddFilter(Filter, Ms2.Formats.World.OwnWords.Of("House layout"));
         dlg.FileSelected += _ => dlg.QueueFree();
         dlg.Canceled += dlg.QueueFree;
         tree.Root.AddChild(dlg);
