@@ -670,7 +670,7 @@ public sealed partial class GameTables
 
     DungeonCategoryTable dungeonCategories;
     /// <summary>The sub tabs of the dungeon finder (UIDungeonCategoryTable, Table/dungeonCategory.xml), read on the first use; empty without data.</summary>
-    public DungeonCategoryTable DungeonCategories => dungeonCategories ??= DungeonCategoryTable.Load(packs);
+    public DungeonCategoryTable DungeonCategories => Once(ref dungeonCategories, () => DungeonCategoryTable.Load(packs));
     BalanceView<VipTable> vip;
     /// <summary>CVIPTable (commonfiles/vipgoods.cpp): VIP goods, benefit items, benefit effects and goods names; empty without data.</summary>
     public VipTable Vip => packs == null ? VipTable.Empty : (vip ??= VipInUse(VipTable.Load(packs, strings?.Languages))).Value;
@@ -714,9 +714,7 @@ public sealed partial class GameTables
 
     DungeonMissionTable dungeonMissions;
     /// <summary>The dungeon mission table (DungeonMissionDataTable, Table/DungeonMission.xml), read on the first use; empty without data.</summary>
-    public DungeonMissionTable DungeonMissions => dungeonMissions ??= packs == null
-        ? new DungeonMissionTable(null, null)
-        : new DungeonMissionTable(packs);
+    public DungeonMissionTable DungeonMissions => Once(ref dungeonMissions, () => packs == null ? new(null, null) : new(packs));
 
     /// <summary>The name of a dungeon mission (string table 0x3c, dungeonMissionName.xml, by the mission id), "" when unknown.</summary>
     public string DungeonMissionName(uint id) => StringTableText(DungeonMissionData.NameTable, id);
@@ -858,7 +856,7 @@ public sealed partial class GameTables
     public readonly Items.IndividualDropTable IndividualDrops = Ms2.Ui.Items.IndividualDropTable.Empty;
 
     Ms2.Ui.Items.RewardPreviewTable rewardPreviews;
-    /// <summary>CRewardPreviewTable's dungeon rows (table/RewardPreview_dungeon.xml), read on the first use; empty without data.</summary>
+    /// <summary>CRewardPreviewTable's rows of the dungeons and the bosses, each file read on its first use; empty without data.</summary>
     public Ms2.Ui.Items.RewardPreviewTable RewardPreviews => rewardPreviews ??= packs == null ? Ms2.Ui.Items.RewardPreviewTable.Empty : new Ms2.Ui.Items.RewardPreviewTable(packs);
     /// <summary>The stat and special ability definitions, CItemOptionTable's random and variation rows and
     /// CItemEnchantLimitTable; empty without data.</summary>
@@ -2257,6 +2255,8 @@ public sealed partial class GameTables
         read("npc titles", () => NpcTitle(0));
         read("name tag symbols", () => NametagSymbolTitle(0));
         read("skill presets", () => Ms2.Ui.Skills.AutoDistributeTable.Load(packs));
+        read("dungeon missions", () => _ = DungeonMissions);
+        read("dungeon categories", () => _ = DungeonCategories);
         read("number format", () => NumberLanguageFor(0));   // 0 (KR) groups by 4 digits: the case that reads the English table
     }
     /// <summary>CNametagSymbolTable (Table/nametagSymbol.xml), read on first use.</summary>

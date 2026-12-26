@@ -1,4 +1,5 @@
 using Ms2.Formats.Pack;
+using Ms2.Ui.Items;
 using Ms2.Ui.Shop;
 using Ms2.Ui.Skills;
 using NUnit.Framework;
@@ -27,8 +28,32 @@ public class WindowTablesReadAheadTests
         ("NpcTitle", () => t.NpcTitle(1)),
         ("NametagSymbolTitle", () => t.NametagSymbolTitle(1)),
         ("AutoDistributeTable", () => AutoDistributeTable.Load(packs)),
+        ("DungeonMissions", () => _ = t.DungeonMissions),
+        ("DungeonCategories", () => _ = t.DungeonCategories),
         ("NumberLanguageFor", () => t.NumberLanguageFor(0)),
     };
+
+    /// <summary>The rewards of one boss or one room: neither the other file nor the items of the other rows are made for it.</summary>
+    [Test]
+    [GameData]
+    public void OnePreviewIsReadWithoutTheOthers()
+    {
+        var packs = new PackSet(DataSets.Dir());
+        var all = new RewardPreviewTable(packs);
+        foreach (var (what, ids, get) in new (string, IEnumerable<int>, Func<RewardPreviewTable, int, object>)[]
+                 { ("boss", all.BossIds, static (t, id) => t.GetBoss(id)), ("room", all.DungeonIds, static (t, id) => t.GetDungeon(id)) })
+        {
+            if (!ids.Any()) continue;    // the global data has no bosses
+            int id = ids.First();
+            var one = new RewardPreviewTable(packs);
+            long at = GC.GetAllocatedBytesForCurrentThread();
+            Assert.That(get(one, id), Is.Not.Null);
+            long took = GC.GetAllocatedBytesForCurrentThread() - at;
+            TestContext.Out.WriteLine($"{what}: {took / 1024} KB");
+            Assert.That(took, Is.LessThan(2 * 1024 * 1024), what);
+            Assert.That(get(one, id), Is.SameAs(get(one, id)), "made once");
+        }
+    }
 
     [Test]
     [GameData]

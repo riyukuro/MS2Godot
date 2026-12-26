@@ -18,10 +18,11 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// godot --path game res://tests/dungeon_windows.tscn -- [--phone] [--size 1920x1080] [--text 100|150|200] [--only finder,room,...] [--shot-dir dir]:
+/// godot --path game res://tests/dungeon_windows.tscn -- [--phone] [--size 1920x1080] [--scale 50..200] [--text 100|150|200] [--quick] [--only finder,room,...] [--shot-dir dir]:
 /// the dungeon windows of a HudScene without a session, one after the other. On the PC each stands where its movie stands, rests without
 /// drawing, survives a close and an open in one frame and a turn of "Original windows" both ways, and closes with the Escape key. With
-/// --phone each fills the screen and is measured (<see cref="PhoneMeasure"/>). Quits with 0 when every state holds.
+/// --phone each fills the screen and is measured (<see cref="PhoneMeasure"/>). --scale is the interface size of the options; --quick only opens
+/// each once and scrolls it. Quits with 0 when every state holds.
 /// </summary>
 public partial class DungeonWindowsCheck : Node
 {
@@ -34,6 +35,7 @@ public partial class DungeonWindowsCheck : Node
         var size = phone ? new Vector2I(3120, 1440) : new Vector2I(1920, 1080);
         if (Arg("--size")?.Split('x') is [var w, var h]) size = new Vector2I(int.Parse(w), int.Parse(h));
         Settings.TextSize = int.Parse(Arg("--text") ?? "100");
+        UiScale.SetExtraScale(int.Parse(Arg("--scale") ?? "100"));
         ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new DungeonWindowsDriver { Name = "DungeonWindowsDriver", Wanted = size, Phone = phone });
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
@@ -98,7 +100,7 @@ public partial class DungeonWindowsDriver : Node
     static Vector2 At(MovieDialog m, double x, double y)
     {
         var e = (AsDisplayObject)m.Host.Entity;
-        return m.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + x), (float)(e.y + y));
+        return m.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + x * e.scaleX), (float)(e.y + y * e.scaleY));
     }
 
     async Task<Image> Picture(string name)
@@ -162,6 +164,14 @@ public partial class DungeonWindowsDriver : Node
                 for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
                 Check(!PhoneUi.Working, "a worker is still preparing the phone windows");
             }
+            // a field's loading reads these; the room's rewards also need the drop table, whose time is told apart
+            var packs = Field<UiAssets>("assets").Packs;
+            WindowTables.Prefetch(packs, GameOptions.StringLanguage);
+            await Seconds(2.5);
+            var tables = Field<UiModel>("hudModel").Tables;
+            var drops = Stopwatch.StartNew();
+            tables.IndividualDrops.Has(1);
+            GD.Print($"dungeon windows: the drop table takes {drops.Elapsed.TotalMilliseconds:0.0} ms");
             string[] only = DungeonWindowsCheck.Arg("--only")?.Split(',');
             foreach (var c in Cases().Where(c => only == null || only.Contains(c.Name)))
             {
@@ -178,10 +188,12 @@ public partial class DungeonWindowsDriver : Node
 
     async Task OnPc(Case c)
     {
+        double idle = await LongestFrame(Stopwatch.StartNew());   // what the machine needs for a frame without the window
         var watch = Stopwatch.StartNew();
         long before = GC.GetAllocatedBytesForCurrentThread();
         c.Open();
         GD.Print($"dungeon windows {c.Name}: first open {watch.Elapsed.TotalMilliseconds:0.0} ms, {(GC.GetAllocatedBytesForCurrentThread() - before) / 1024} KB");
+        GD.Print($"dungeon windows {c.Name}: longest frame of the first open {await LongestFrame(watch):0.0} ms, before it {idle:0.0} ms");
         await Seconds(1.2);
         if (Of(c) is not { } m) { Check(false, $"{c.Name} does not open"); return; }
         Check(Drawn(m) != null, $"{c.Name} is not drawn by the engine");
@@ -190,10 +202,12 @@ public partial class DungeonWindowsDriver : Node
         await Seconds(0.8);
         using (await Picture($"{c.Name}-native")) { }
         var place = Place(m, c.Name + " native");
-        bool ran = false;
+        Whole(m, c.Name);
+        bool ran = false, smaller = ((AsDisplayObject)m.Host.Entity).scaleX < 1;   // drawn to fit a small stage: not where the movie stands
         for (int i = 0; i < 60; i++) { ran |= Drawn(Of(c)).IsProcessing(); await Frames(1); }
         Check(!ran, $"{c.Name} works while it rests");
         await Lists(c);
+        if (DungeonWindowsCheck.Has("--quick")) { c.Shut(); await Frames(3); return; }
 
         // "Original windows" while it is open, both ways
         Settings.OriginalInventory = true;
@@ -207,7 +221,7 @@ public partial class DungeonWindowsDriver : Node
             var its = Place(movie, c.Name + " movie");
             // the room's movie counts what its panel scrolls away as part of its height, so on a stage with room for all of it it stands too high
             var off = (place - its - new Vector2((float)c.Dx, (float)c.Dy)).Abs();
-            Check(off.X < 1.5f && (off.Y < 1.5f || c.Name == "room" && place.Y > its.Y), $"{c.Name} stands at {place}, its movie at {its}");
+            Check(smaller || off.X < 1.5f && (off.Y < 1.5f || c.Name == "room" && place.Y > its.Y), $"{c.Name} stands at {place}, its movie at {its}");
         }
         Settings.OriginalInventory = false;
         Call("ShowNativeParts");
@@ -240,6 +254,28 @@ public partial class DungeonWindowsDriver : Node
             c.Shut();
         }
         GD.Print($"dungeon windows {c.Name}: opened again {string.Join(", ", times)}");
+    }
+
+    /// <summary>The work of the frame that opens a window and of the ten after it, up to the frame's drawing: the wait for the screen is
+    /// not in it.</summary>
+    async Task<double> LongestFrame(Stopwatch sinceOpen)
+    {
+        double most = 0;
+        for (int i = 0; i < 11; i++)
+        {
+            if (i > 0) { await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); sinceOpen.Restart(); }
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            most = Math.Max(most, sinceOpen.Elapsed.TotalMilliseconds);
+        }
+        return most;
+    }
+
+    /// <summary>No part of the window lies beside the screen.</summary>
+    void Whole(MovieDialog m, string what)
+    {
+        if (m.PadWindow is not NativeWindowHost) return;
+        var (a, b) = (At(m, 0, 0), At(m, ((AsDisplayObject)m.Host.Entity).width / ((AsDisplayObject)m.Host.Entity).scaleX, ((AsDisplayObject)m.Host.Entity).height / ((AsDisplayObject)m.Host.Entity).scaleY));
+        Check(a.X >= -1 && a.Y >= -1 && b.X <= Wanted.X + 1 && b.Y <= Wanted.Y + 1, $"{what} is drawn from {a} to {b}");
     }
 
     static Vector2 Place(MovieDialog m, string what)
