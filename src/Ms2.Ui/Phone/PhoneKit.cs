@@ -394,7 +394,10 @@ public sealed class PhoneKit
         {
             var last = line[^1];
             if (last.Icon != null) return default;
-            int cut = last.Text.TrimEnd().LastIndexOf(' ') + 1;
+            // a number has no space before it in a text without spaces
+            string text = last.Text.TrimEnd();
+            int cut = Math.Max(0, text.Length - 1);
+            while (cut > 0 && text[cut - 1] != ' ' && KindOf(text[cut]) == 0 && KindOf(text[cut - 1]) == 0) cut--;
             string word = last.Text[cut..];
             if (cut == 0 && line.Count == 1 || word.Trim().Length == 0 || Advance(word, size) + sign > width) return default;
             if (cut == 0) line.RemoveAt(line.Count - 1); else line[^1] = new PhoneRun(last.Text[..cut], last.Color);

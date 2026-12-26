@@ -472,6 +472,34 @@ public class RevivalWindowTests
         Assert.That(Lines(true, 345), Is.EqualTo(new[] { "Revive", "60,000 $ (3", "left)" }));
         Assert.That(Lines(true, 160)[1], Is.EqualTo("60,000"), "no line holds both");
         Assert.That(Lines(true, 1000), Is.EqualTo(new[] { "Revive 60,000 $ (3 left)" }));
+        // a text without spaces: the number goes along, or the letter before the sign
+        runs = [new("\u305d\u306e\u5834\u3067\u5fa9\u6d3b20 ", 1), new(null, 1, "coin")];
+        Assert.That(Lines(false, 200), Is.EqualTo(new[] { "\u305d\u306e\u5834\u3067\u5fa9\u6d3b20", "$" }));
+        Assert.That(Lines(true, 200), Is.EqualTo(new[] { "\u305d\u306e\u5834\u3067\u5fa9\u6d3b", "20 $" }));
+        runs = [new("\u305d\u306e\u5834\u3067\u5fa9\u6d3b", 1), new(null, 1, "coin")];
+        Assert.That(Lines(true, 160), Is.EqualTo(new[] { "\u305d\u306e\u5834\u3067\u5fa9", "\u6d3b$" }));
+    }
+
+    /// <summary>The words of a way back stand in the middle of its button on every screen, one line or two.</summary>
+    [Test, GameData]
+    public void TheWordsOfAWayBackStandInTheMiddle()
+    {
+        var off = new List<string>();
+        var counts = new HashSet<int>();
+        foreach (int dpi in Enumerable.Range(0, 24).Select(i => 240 + 9 * i))
+        {
+            var b = new Bench(Form.Phone, coupon: false, screen: new PhoneScreen(2560, 1600, dpi));
+            foreach (string label in new[] { "Revive", "Revive in a safe place", "Revive in a place that is safe for you" })
+            {
+                b.C.Native.SetLabel(1, label);
+                var part = b.Part("free");
+                counts.Add(part.Texts.Count);
+                double at = part.Texts.Average(t => t.Y) - part.Box.Y - part.Box.H / 2.0;
+                if (Math.Abs(at) > 0.5) off.Add($"{dpi} dpi, {part.Texts.Count} lines: {at:+0.0;-0.0}");
+            }
+        }
+        Assert.That(counts, Is.SupersetOf(new[] { 1, 2 }));
+        Assert.That(off, Is.Empty);
     }
 
     /// <summary>However long the words before it are, a price's sign on a way back never begins a line of its own.</summary>
