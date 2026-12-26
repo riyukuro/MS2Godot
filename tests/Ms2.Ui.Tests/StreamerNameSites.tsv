@@ -512,6 +512,7 @@ src/Ms2.Ui/Shop/MeratPacks.cs	row.Name	-	game data
 src/Ms2.Ui/Shop/MeratMarketRows.cs	m.Name ?? ""	-	game data
 src/Ms2.Ui/Shop/MeratMarketRows.cs	model.Tables.ItemName(m.ItemId) ?? (m.Name ?? "")	-	game data
 src/Ms2.Ui/Shop/MeratPurchaseQueue.cs	b.Name	-	game data
+src/Ms2.Ui/Shop/PhoneShopBag.cs	name	-	game data
 src/Ms2.Ui/Shop/PhoneShopWindow.Goods.cs	T(l.Name)	-	game data
 src/Ms2.Ui/Shop/PhoneShopWindow.Sheet.cs	data.TryGetValue("tooltip", out object name) ? name : null	-	game data
 src/Ms2.Ui/Shop/PhoneShopWindow.Sheet.cs	sheet.Name	-	game data
