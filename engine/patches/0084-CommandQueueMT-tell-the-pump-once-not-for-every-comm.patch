@@ -1,0 +1,490 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 17:57:48 -0600
+Subject: [PATCH] CommandQueueMT: tell the pump once, not for every command
+
+Every call into the rendering server from another thread put its command into the queue and then told the pump task, which
+takes the lock of the whole worker thread pool. With some thousand calls a frame that is some thousand locks more, on a lock
+that all worker threads share, and one wake-up of the render thread is enough: once it flushes, it goes on until no command
+is left, and it checks that under the lock of the queue.
+
+Now only the command that finds the queue empty tells the pump. Commands that came before the pump was known are told when it
+is set; nobody told it of those before, so they waited for the next one.
+
+One wake-up must then not get lost, and the worker pool could lose it: "the yield is over" was kept per thread. While the
+pump yields, its thread runs other tasks, and one of them that yields itself (a resource load that waits for another one)
+used up what was meant for the pump. The next command repaired that, if there was one. It is now kept per task.
+
+A pump may also wake up and leave the commands, as those of the physics servers on their own thread do between sync() and
+end_sync(). The next command would find the queue not empty and tell nobody: after a call from another thread in that time the
+physics stood still, and the main loop with it at the next sync(). end_sync() now tells the pump again.
+
+The new tests cover the commands before the pump, bursts, several threads, the task that yields on the pump's thread and
+the call from another thread while the physics is in sync.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/object/worker_thread_pool.cpp            |  18 +--
+ core/object/worker_thread_pool.h              |   6 +-
+ core/templates/command_queue_mt.h             |  20 ++-
+ .../physics_2d/physics_server_2d_wrap_mt.cpp  |   1 +
+ .../physics_3d/physics_server_3d_wrap_mt.cpp  |   1 +
+ tests/core/templates/test_command_queue.cpp   | 149 ++++++++++++++++++
+ tests/servers/test_physics_server_wrap_mt.cpp | 131 +++++++++++++++
+ 7 files changed, 310 insertions(+), 16 deletions(-)
+ create mode 100644 tests/servers/test_physics_server_wrap_mt.cpp
+
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index a2afef8..7636140 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -79,9 +79,6 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ 		prev_task = curr_thread.current_task;
+ 		curr_thread.current_task = p_task;
+ 		curr_thread.has_pump_task = p_task->is_pump_task;
+-		if (p_task->pending_notify_yield_over) {
+-			curr_thread.yield_is_over = true;
+-		}
+ 		task_mutex.unlock();
+ 	}
+ #endif
+@@ -504,8 +501,8 @@ void WorkerThreadPool::_wait_collaboratively(ThreadData *p_caller_pool_thread, T
+ 
+ 			bool wait_is_over = false;
+ 			if (unlikely(p_task == ThreadData::YIELDING)) {
+-				if (p_caller_pool_thread->yield_is_over) {
+-					p_caller_pool_thread->yield_is_over = false;
++				if (p_caller_pool_thread->current_task->yield_is_over) {
++					p_caller_pool_thread->current_task->yield_is_over = false;
+ 					wait_is_over = true;
+ 				}
+ 			} else {
+@@ -647,16 +644,15 @@ void WorkerThreadPool::notify_yield_over(TaskID p_task_id) {
+ 		ERR_FAIL_MSG("Invalid Task ID.");
+ 	}
+ 	Task *task = *taskp;
+-	if (task->pool_thread_index == -1) { // Completed or not started yet.
+-		if (!task->completed) {
+-			// This avoids a race condition where a task is created and yield-over called before it's processed.
+-			task->pending_notify_yield_over = true;
+-		}
++	if (task->completed) {
++		return;
++	}
++	task->yield_is_over = true;
++	if (task->pool_thread_index == -1) { // Not started yet; its first yield will be over at once.
+ 		return;
+ 	}
+ 
+ 	ThreadData &td = threads[task->pool_thread_index];
+-	td.yield_is_over = true;
+ 	td.signaled = true;
+ 	td.cond_var.notify_one();
+ }
+diff --git a/core/object/worker_thread_pool.h b/core/object/worker_thread_pool.h
+index 008d3b4..c3a7b44 100644
+--- a/core/object/worker_thread_pool.h
++++ b/core/object/worker_thread_pool.h
+@@ -80,7 +80,7 @@ private:
+ 		String description;
+ 		Semaphore done_semaphore; // For user threads awaiting.
+ 		bool completed : 1;
+-		bool pending_notify_yield_over : 1;
++		bool yield_is_over : 1; // Per task: one that runs while another on the same thread yields must not use up the other's.
+ 		bool is_pump_task : 1;
+ 		Group *group = nullptr;
+ 		SelfList<Task> task_elem;
+@@ -93,7 +93,7 @@ private:
+ 		void free_template_userdata();
+ 		Task() :
+ 				completed(false),
+-				pending_notify_yield_over(false),
++				yield_is_over(false),
+ 				is_pump_task(false),
+ 				task_elem(this) {}
+ 	};
+@@ -115,7 +115,6 @@ private:
+ 		uint32_t index = 0;
+ 		Thread thread;
+ 		bool signaled : 1;
+-		bool yield_is_over : 1;
+ 		bool pre_exited_languages : 1;
+ 		bool exited_languages : 1;
+ 		bool has_pump_task : 1; // Threads can only have one pump task.
+@@ -126,7 +125,6 @@ private:
+ 
+ 		ThreadData() :
+ 				signaled(false),
+-				yield_is_over(false),
+ 				pre_exited_languages(false),
+ 				exited_languages(false),
+ 				has_pump_task(false) {}
+diff --git a/core/templates/command_queue_mt.h b/core/templates/command_queue_mt.h
+index 4135855..2b6ccf0 100644
+--- a/core/templates/command_queue_mt.h
++++ b/core/templates/command_queue_mt.h
+@@ -134,9 +134,12 @@ class CommandQueueMT {
+ 
+ 	template <typename T, bool NeedsSync, typename... Args>
+ 	_FORCE_INLINE_ void _push_internal(MutexLock<BinaryMutex> &p_lock, Args &&...p_args) {
++		// The pump was told when the first waiting command came, and _flush() only ends (under this lock) when none is
++		// left. Telling it again for each further command costs a second lock per call, shared with all worker threads.
++		const bool told = !command_mem.is_empty();
+ 		create_command<T>(std::forward<Args>(p_args)...);
+ 
+-		if (pump_task_id != WorkerThreadPool::INVALID_TASK_ID) {
++		if (!told && pump_task_id != WorkerThreadPool::INVALID_TASK_ID) {
+ 			WorkerThreadPool::get_singleton()->notify_yield_over(pump_task_id);
+ 		}
+ 
+@@ -229,6 +232,13 @@ class CommandQueueMT {
+ 
+ 	void _no_op() {}
+ 
++	// Under the lock.
++	void _tell_of_waiting() {
++		if (pump_task_id != WorkerThreadPool::INVALID_TASK_ID && !command_mem.is_empty()) {
++			WorkerThreadPool::get_singleton()->notify_yield_over(pump_task_id);
++		}
++	}
++
+ public:
+ 	template <typename T, typename M, typename... Args>
+ 	void push(T *p_instance, M p_method, Args &&...p_args) {
+@@ -281,6 +291,14 @@ public:
+ 	void set_pump_task_id(WorkerThreadPool::TaskID p_task_id) {
+ 		MutexLock lock(mutex);
+ 		pump_task_id = p_task_id;
++		_tell_of_waiting(); // Nobody was told of these.
++	}
++
++	// For a pump that may wake up and not flush (the physics servers while they are in sync): the commands it left are not
++	// announced again by the next one, so whoever lets it flush again must call this after.
++	void tell_pump_again() {
++		MutexLock lock(mutex);
++		_tell_of_waiting();
+ 	}
+ 
+ 	CommandQueueMT() {
+diff --git a/servers/physics_2d/physics_server_2d_wrap_mt.cpp b/servers/physics_2d/physics_server_2d_wrap_mt.cpp
+index 33cbbc6..9dcaec6 100644
+--- a/servers/physics_2d/physics_server_2d_wrap_mt.cpp
++++ b/servers/physics_2d/physics_server_2d_wrap_mt.cpp
+@@ -83,6 +83,7 @@ void PhysicsServer2DWrapMT::end_sync() {
+ 
+ 	if (create_thread) {
+ 		doing_sync.clear();
++		command_queue.tell_pump_again(); // It woke up for what came during the sync, and left it.
+ 	}
+ }
+ 
+diff --git a/servers/physics_3d/physics_server_3d_wrap_mt.cpp b/servers/physics_3d/physics_server_3d_wrap_mt.cpp
+index 376ab69..affbaf0 100644
+--- a/servers/physics_3d/physics_server_3d_wrap_mt.cpp
++++ b/servers/physics_3d/physics_server_3d_wrap_mt.cpp
+@@ -83,6 +83,7 @@ void PhysicsServer3DWrapMT::end_sync() {
+ 
+ 	if (create_thread) {
+ 		doing_sync.clear();
++		command_queue.tell_pump_again(); // It woke up for what came during the sync, and left it.
+ 	}
+ }
+ 
+diff --git a/tests/core/templates/test_command_queue.cpp b/tests/core/templates/test_command_queue.cpp
+index f1206ff..39beeb9 100644
+--- a/tests/core/templates/test_command_queue.cpp
++++ b/tests/core/templates/test_command_queue.cpp
+@@ -519,4 +519,153 @@ TEST_CASE("[CommandQueue] Test Parameter Passing Semantics") {
+ 	sts.destroy_threads();
+ }
+ 
++class PumpWork {
++public:
++	CommandQueueMT queue;
++	SafeNumeric<uint32_t> done;
++	bool exit = false; // Only the pump reads and writes it.
++	Thread::ID pump_thread = Thread::UNASSIGNED_ID;
++
++	void add(uint32_t p_count) { done.add(p_count); }
++	void stop() { exit = true; }
++	void pump() {
++		pump_thread = Thread::get_caller_id();
++		while (!exit) {
++			WorkerThreadPool::get_singleton()->yield();
++			queue.flush_all();
++		}
++	}
++
++	bool reaches(uint32_t p_count) {
++		for (int i = 0; i < 5000 && done.get() != p_count; i++) {
++			OS::get_singleton()->delay_usec(1000);
++		}
++		return done.get() == p_count;
++	}
++
++	static void run_pump(void *p_self) { static_cast<PumpWork *>(p_self)->pump(); }
++
++	static void push_many(void *p_self) {
++		PumpWork *self = static_cast<PumpWork *>(p_self);
++		for (int i = 0; i < 20000; i++) {
++			if (i % 1000 == 999) {
++				self->queue.push_and_sync(self, &PumpWork::add, 1);
++			} else {
++				self->queue.push(self, &PumpWork::add, 1);
++			}
++		}
++	}
++};
++
++TEST_CASE("[CommandQueue] A pump on the worker pool runs every command without a sync") {
++	PumpWork work;
++	work.queue.push(&work, &PumpWork::add, 1); // Before there is a pump.
++	WorkerThreadPool::TaskID tid = WorkerThreadPool::get_singleton()->add_native_task(&PumpWork::run_pump, &work, true);
++	work.queue.set_pump_task_id(tid);
++	CHECK_MESSAGE(work.reaches(1), "The pump runs what was pushed before it was known.");
++
++	uint32_t expected = 1;
++	bool all = true;
++	for (int i = 0; i < 500 && all; i++) { // The pump goes to sleep and is woken again.
++		const int count = 1 + i % 3;
++		for (int j = 0; j < count; j++) {
++			work.queue.push(&work, &PumpWork::add, 1);
++		}
++		expected += count;
++		all = work.reaches(expected);
++	}
++	CHECK_MESSAGE(all, "Every burst is run without another call.");
++
++	Thread threads[4];
++	for (Thread &thread : threads) {
++		thread.start(&PumpWork::push_many, &work);
++	}
++	for (Thread &thread : threads) {
++		thread.wait_to_finish();
++	}
++	CHECK_MESSAGE(work.reaches(expected + 4 * 20000), "Commands of several threads are all run.");
++
++	work.queue.push(&work, &PumpWork::stop);
++	WorkerThreadPool::get_singleton()->wait_for_task_completion(tid);
++}
++
++class OtherTaskOnPumpThread {
++public:
++	PumpWork work;
++	SafeNumeric<uint32_t> blocked;
++	SafeFlag started;
++	SafeFlag go;
++	Semaphore release;
++	bool on_pump_thread = false;
++
++	// Keeps one worker busy, but not the one of the pump.
++	static void block(void *p_self) {
++		OtherTaskOnPumpThread *self = static_cast<OtherTaskOnPumpThread *>(p_self);
++		if (Thread::get_caller_id() == self->work.pump_thread) {
++			self->add_blocker();
++			OS::get_singleton()->delay_usec(1000);
++			return;
++		}
++		self->blocked.increment();
++		self->release.wait();
++	}
++	void add_blocker() {
++		WorkerThreadPool::TaskID id = WorkerThreadPool::get_singleton()->add_native_task(&OtherTaskOnPumpThread::block, this, true);
++		MutexLock lock(mutex);
++		tasks.push_back(id);
++	}
++
++	static void yielding(void *p_self) {
++		OtherTaskOnPumpThread *self = static_cast<OtherTaskOnPumpThread *>(p_self);
++		self->on_pump_thread = Thread::get_caller_id() == self->work.pump_thread;
++		self->started.set();
++		while (!self->go.is_set()) {
++			OS::get_singleton()->delay_usec(100);
++		}
++		WorkerThreadPool::get_singleton()->yield();
++	}
++
++	Mutex mutex;
++	LocalVector<WorkerThreadPool::TaskID> tasks;
++};
++
++TEST_CASE("[CommandQueue] A task that yields on the thread of the pump does not use up its wake-up") {
++	OtherTaskOnPumpThread other;
++	PumpWork &work = other.work;
++	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
++	WorkerThreadPool::TaskID tid = pool->add_native_task(&PumpWork::run_pump, &work, true);
++	work.queue.set_pump_task_id(tid);
++	work.queue.push(&work, &PumpWork::add, 1);
++	REQUIRE(work.reaches(1));
++
++	const uint32_t others = pool->get_thread_count() - 1;
++	for (uint32_t i = 0; i < others; i++) {
++		other.add_blocker();
++	}
++	for (int i = 0; i < 5000 && other.blocked.get() != others; i++) {
++		OS::get_singleton()->delay_usec(1000);
++	}
++	REQUIRE(other.blocked.get() == others);
++
++	WorkerThreadPool::TaskID yielding = pool->add_native_task(&OtherTaskOnPumpThread::yielding, &other, true);
++	for (int i = 0; i < 5000 && !other.started.is_set(); i++) {
++		OS::get_singleton()->delay_usec(1000);
++	}
++	CHECK(other.on_pump_thread);
++
++	work.queue.push(&work, &PumpWork::add, 1);
++	pool->notify_yield_over(yielding);
++	other.go.set();
++	CHECK_MESSAGE(work.reaches(2), "The pump still knows that a command waits.");
++
++	work.queue.push(&work, &PumpWork::stop);
++	pool->notify_yield_over(tid); // So that the test ends when the check above fails.
++	other.release.post(others);
++	pool->wait_for_task_completion(yielding);
++	pool->wait_for_task_completion(tid);
++	for (uint32_t i = 0; i < other.tasks.size(); i++) {
++		pool->wait_for_task_completion(other.tasks[i]);
++	}
++}
++
+ } // namespace TestCommandQueue
+diff --git a/tests/servers/test_physics_server_wrap_mt.cpp b/tests/servers/test_physics_server_wrap_mt.cpp
+new file mode 100644
+index 0000000..69bc44f
+--- /dev/null
++++ b/tests/servers/test_physics_server_wrap_mt.cpp
+@@ -0,0 +1,131 @@
++/**************************************************************************/
++/*  test_skeleton_3d.cpp                                                  */
++/*  test_physics_server_wrap_mt.cpp                                       */
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#include "tests/test_macros.h"
++
++TEST_FORCE_LINK(test_physics_server_wrap_mt)
++
++#include "core/config/engine.h"
++#include "core/object/worker_thread_pool.h"
++#include "core/os/os.h"
++#include "core/os/thread.h"
++#include "core/templates/safe_refcount.h"
++
++#ifndef PHYSICS_2D_DISABLED
++#include "servers/physics_2d/physics_server_2d_dummy.h"
++#include "servers/physics_2d/physics_server_2d_wrap_mt.h"
++#endif // PHYSICS_2D_DISABLED
++
++#ifndef PHYSICS_3D_DISABLED
++#include "servers/physics_3d/physics_server_3d_dummy.h"
++#include "servers/physics_3d/physics_server_3d_wrap_mt.h"
++#endif // PHYSICS_3D_DISABLED
++
++namespace TestPhysicsServerWrapMT {
++
++static void nothing(void *) {}
++
++template <typename Wrap>
++static void call_from_outside(void *p_wrap) {
++	static_cast<Wrap *>(p_wrap)->set_active(true);
++}
++
++// One physics frame after the other as the main loop runs them. While the server is in sync the main thread's calls run at
++// once, but those of another thread wait: the pump wakes up for them and may not run them yet. The step that follows must
++// still come, and with it all of them.
++template <typename Counting, typename Wrap>
++void steps_after_calls_in_sync() {
++	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
++	WorkerThreadPool::TaskID before = pool->add_native_task(&nothing, nullptr);
++	pool->wait_for_task_completion(before);
++
++	Counting *server = memnew(Counting);
++	Wrap *wrap = memnew(Wrap(server, true));
++	wrap->init(); // The pump task, the next one after `before`.
++
++	int late = 0;
++	for (int i = 1; i <= 30 && !late; i++) {
++		wrap->sync();
++		wrap->flush_queries();
++		OS::get_singleton()->delay_usec(2000); // As the scripts' part of the frame takes: the pump has gone to sleep.
++		Thread other;
++		other.start(&call_from_outside<Wrap>, wrap);
++		other.wait_to_finish();
++		OS::get_singleton()->delay_usec(2000); // It wakes up, and must leave the call.
++		wrap->end_sync();
++		wrap->step(1);
++		for (int ms = 0; ms < 2000 && server->steps.get() < i; ms++) {
++			OS::get_singleton()->delay_usec(1000);
++		}
++		if (server->steps.get() < i) {
++			late = i;
++			pool->notify_yield_over(before + 1); // So that the test ends.
++		}
++	}
++	CHECK_MESSAGE(late == 0, "The step of a frame with such a call never ran.");
++	wrap->end_sync();
++	wrap->finish();
++	CHECK(server->active_calls.get() == server->steps.get());
++	memdelete(wrap); // With the server.
++}
++
++#ifndef PHYSICS_3D_DISABLED
++class CountingServer3D : public PhysicsServer3DDummy {
++	GDSOFTCLASS(CountingServer3D, PhysicsServer3DDummy);
++
++public:
++	SafeNumeric<int> steps;
++	SafeNumeric<int> active_calls;
++	virtual void set_active(bool p_active) override { active_calls.increment(); }
++	virtual void step(real_t p_step) override { steps.increment(); }
++};
++
++TEST_CASE("[PhysicsServer3D] On its own thread, a call from another one while it is in sync does not stop it") {
++	steps_after_calls_in_sync<CountingServer3D, PhysicsServer3DWrapMT>();
++}
++#endif // PHYSICS_3D_DISABLED
++
++#ifndef PHYSICS_2D_DISABLED
++class CountingServer2D : public PhysicsServer2DDummy {
++	GDSOFTCLASS(CountingServer2D, PhysicsServer2DDummy);
++
++public:
++	SafeNumeric<int> steps;
++	SafeNumeric<int> active_calls;
++	virtual void set_active(bool p_active) override { active_calls.increment(); }
++	virtual void step(real_t p_step) override { steps.increment(); }
++};
++
++TEST_CASE("[PhysicsServer2D] On its own thread, a call from another one while it is in sync does not stop it") {
++	steps_after_calls_in_sync<CountingServer2D, PhysicsServer2DWrapMT>();
++}
++#endif // PHYSICS_2D_DISABLED
++
++} // namespace TestPhysicsServerWrapMT
+-- 
+2.56.1
+

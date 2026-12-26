@@ -376,8 +376,10 @@ public sealed partial class RemoteLayer
     public static void TickRide(RemotePc rider, Node3D riderVisual, RemotePc ridee, float dt)
     {
         ridee.Tick(dt);
-        rider.Body.Position = ridee.Body.Position;
-        rider.RotationZ = ridee.RotationZ;
+        // one that stands is not placed again: every write marks the rider's whole body and gear as moved
+        var at = ridee.Body.Position;
+        if (rider.Body.Position != at) rider.Body.Position = at;
+        if (rider.RotationZ != ridee.RotationZ) rider.RotationZ = ridee.RotationZ;
         riderVisual.GlobalTransform = ridee.Mount.Seat().ScaledLocal(riderVisual.Scale);   // translation and rotation only (rideeinterpolator.cpp:94-95)
         var st = ridee.States;
         rider.PlaySequence(StateRideAnim.For(st.Cur, st.Sub, ridee.Mount.Data.Rider), ridee.AnimSpeed);

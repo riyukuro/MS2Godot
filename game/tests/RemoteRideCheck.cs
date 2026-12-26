@@ -88,6 +88,16 @@ public partial class RemoteRideCheck : Node3D
         return SyncRecord.From(s);
     }
 
+    /// <summary>Counts how often something above it was moved or placed again.</summary>
+    sealed partial class MoveCount : Node3D
+    {
+        public int Moves;
+        public override void _Ready() => SetNotifyTransform(true);
+        public override void _Notification(int what) { if (what == NotificationTransformChanged) Moves++; }
+    }
+
+    MoveCount still;
+
     string RiderKey(string seq) => rider.Anims.Sequence(seq);
 
     public override void _PhysicsProcess(double delta)
@@ -113,7 +123,11 @@ public partial class RemoteRideCheck : Node3D
         var d = ridee?.Mount.Data;
         switch (frame)
         {
+            case 45: rider.Body.AddChild(still = new MoveCount()); break;
             case 60:
+                // both stand by now: the rider's body is not written each frame, which would mark everything under it as moved
+                if (still.Moves > 1) fails.Add($"rider on a standing ridee was placed {still.Moves} times in 15 frames");
+                still.QueueFree();
                 var at0 = ridee.Body.GlobalPosition;
                 if (ridee.States.Cur != RemotePcStates.StateIdle) fails.Add($"ridee landing: state {ridee.States.Cur}");
                 if (rider.States.Cur != RemotePcStates.StateRide) fails.Add($"rider state {rider.States.Cur}");
