@@ -55,7 +55,7 @@ public sealed class NativeDuelBar : NativeHudPart
     public BuffStrip Strip { get; }
     public Marks Marked { get; private set; } = Marks.All;
 
-    protected override int TooltipId => -23;
+    protected override int TooltipId => -33;
 
     public static NativePartHost NewHost(NpcDuelHpBarController c)
     {
@@ -68,7 +68,7 @@ public sealed class NativeDuelBar : NativeHudPart
     {
         for (int i = 0; i < Digits; i++) digits[i] = new Digit();
         Right.Set(1);
-        Strip = new BuffStrip(host, host.Entity, -24);
+        Strip = new BuffStrip(host, host.Entity, -34);
         HitsChanged();
     }
 

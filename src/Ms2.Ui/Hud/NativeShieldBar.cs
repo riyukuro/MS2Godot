@@ -44,7 +44,7 @@ public sealed class NativeShieldBar : NativeHudPart
     /// <summary>The broken bar has gone.</summary>
     public Action Gone;
 
-    protected override int TooltipId => -25;
+    protected override int TooltipId => -35;
 
     public static NativePartHost NewHost(LapenshardShieldBarController c)
     {

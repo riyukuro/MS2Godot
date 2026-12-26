@@ -167,7 +167,7 @@ public sealed class NativeDamageMeter : NativeDockPart
         HitsChanged();
     }
 
-    protected override int TooltipId => Single ? -21 : -20;
+    protected override int TooltipId => Single ? -31 : -30;
 
     /// <summary>The meter without its movie: an empty clip where the movie has its own.</summary>
     public static NativePartHost NewHost(UiController c, bool single)

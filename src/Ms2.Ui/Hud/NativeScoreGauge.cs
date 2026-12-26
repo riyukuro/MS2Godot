@@ -24,7 +24,7 @@ public sealed class NativeScoreGauge : NativeHudPart
     public SteadyFill Fill { get; } = new();
     public Marks Marked { get; private set; } = Marks.All;
 
-    protected override int TooltipId => -22;
+    protected override int TooltipId => -32;
 
     public static NativePartHost NewHost(UiController c)
     {
