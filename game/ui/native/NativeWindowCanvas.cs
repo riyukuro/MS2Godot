@@ -514,6 +514,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     protected internal void DrawRich(DrawLayer l, PictureText t, string html, Vector2 at, Color? color = null, bool middle = false, bool shrinks = false, bool freely = false, bool bottom = false)
     {
         if (string.IsNullOrEmpty(html)) return;
+        var (block, size) = LaidOut(t, html, shrinks, freely);
+        DrawBlock(l, t, StyleOf(t), block, size, at, color, middle ? null : bottom ? Math.Max(0, t.Rect.Size.Y / t.Scale.Y - 4 - block.Height * size) : 0);
+    }
+
+    /// <summary>A text with markup as <see cref="DrawRich"/> draws it: its lines in the field's own units, and how much smaller they are drawn.</summary>
+    protected (RichText Block, float Size) LaidOut(PictureText t, string html, bool shrinks, bool freely)
+    {
         var style = StyleOf(t);
         // the block is laid out in the field's own units
         var own = t.Rect.Size / t.Scale;
@@ -526,7 +533,14 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             if (larger > size) (block, size) = (fewer, larger);
             if (fewer.Count == 1) break;
         }
-        DrawBlock(l, t, style, block, size, at, color, middle ? null : bottom ? Math.Max(0, own.Y - 4 - block.Height * size) : 0);
+        return (block, size);
+    }
+
+    /// <summary>Whether a field drawing this text as the movie does would leave out rows it has no height for.</summary>
+    protected bool LosesRows(PictureText t, string html)
+    {
+        var (block, size) = LaidOut(t, html, false, false);
+        return block.WholeLines((t.Rect.Size.Y / t.Scale.Y - 4) / size) < block.Count;
     }
 
     /// <summary>A text that comes and goes with the frames of the clip it is in. The renderer plays them: nothing is drawn again.</summary>
