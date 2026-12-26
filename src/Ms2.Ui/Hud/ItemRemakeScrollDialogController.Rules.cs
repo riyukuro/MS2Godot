@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
@@ -216,7 +217,11 @@ public sealed partial class ItemRemakeScrollDialogController
 
     /// <summary>Where the window stood: the state, the new roll and which one is marked, what is kept, and what is out.</summary>
     sealed record Left(int State, Item Option, int Chosen, long Ingredient, int[] Locks, bool Rolling);
-    protected override object More => State == 0 ? null : new Left(State, Option, Chosen, IngredientUid, State == 2 ? [.. LockedOptionIndexes()] : [], rolling);
+    protected override object More => State == 0 ? null : new Left(State, Option, State == 3 ? Marked : 0, IngredientUid, State == 2 ? [.. LockedOptionIndexes()] : [], rolling);
+
+    /// <summary>The roll marked where the player looks: the movie has a mark of its own, in the group of its two rows.</summary>
+    int Marked => Native != null ? Chosen
+        : Host?.Child("__id1_") is { } row && Host.Get(row, "group") is { } group && Rt.ToInt32(Host.Get(group, "selectedIndex")) == 1 ? 1 : 0;
 
     void GoOn()
     {
@@ -231,9 +236,8 @@ public sealed partial class ItemRemakeScrollDialogController
             rolling = left.Rolling;
             if (left.State == 3 && left.Option != null)
             {
-                (Option, State) = (left.Option, 3);
+                (Option, State, Chosen) = (left.Option, 3, left.Chosen);
                 ShowSelectOption();
-                Chosen = left.Chosen;
             }
             else if (left.State == 4) { State = 4; ShowComplete(held); }
             Refresh();

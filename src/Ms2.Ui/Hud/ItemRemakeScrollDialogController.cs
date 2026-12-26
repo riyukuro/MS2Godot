@@ -622,7 +622,7 @@ public sealed partial class ItemRemakeScrollDialogController : ItemScrollControl
         SetInputEnabled(true);
         if (Target == null || State != 3) return;
         var (old, rolled) = Rolls();
-        Film("selectOption", (object)old, rolled, 0);
+        Film("selectOption", (object)old, rolled, Chosen);                                // 0 in the client: a new roll has the old one marked
         Refresh();
     }
 

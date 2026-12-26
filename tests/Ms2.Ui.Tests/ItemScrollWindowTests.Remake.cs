@@ -100,11 +100,28 @@ public partial class ItemScrollWindowTests
             if (Hand.Pc != null) Hand.Click(ItemScrollPart.Set, set); else Hand.Finger.Tap(Hand.Page.Window.Items, "set " + set);
             Hand.Run(0.5);
         }
+        /// <summary>The marked one of the two, where the player sees it.</summary>
+        internal int Marked => Hand != null ? Hand.State.Board.Choice.Chosen : Enumerable.Range(0, 2).Single(i =>
+            C.Host.Child("__id" + (i + 1) + "_") is { } row && C.Host.Get(row, "selected") is true);
         /// <summary>To the choice between the old attributes and the new ones.</summary>
         internal Rolling ToChoice() { Pick(1); Press(); Done(1); Hand.Run(0.5); return this; }
     }
 
     static Rolling Rolls(BoardLook look, bool pet = false, int keepers = 1) => (Rolling)new Rolling { Pet = pet, Keepers = keepers }.Start(look);
+
+    /// <summary>Which of the two is marked is the player's word: a change of the look keeps it, the movie's own mark too.</summary>
+    [GameData]
+    [Test]
+    public void AnotherLookKeepsTheMarkedAttributes([ValueSource(nameof(Drawn))] BoardLook look, [Values] BoardLook to, [Values(0, 1)] int set)
+    {
+        var r = Rolls(look).ToChoice();
+        Assert.That(r.Marked, Is.Zero, "the old ones, unless told otherwise");
+        if (set == 1) r.Mark(1);
+        r.Switch(to);
+        Assert.That(r.Marked, Is.EqualTo(set));
+        r.Switch(look);
+        Assert.That(r.Marked, Is.EqualTo(set));
+    }
 
     /// <summary>On a phone a row has an open lock until it is tapped; then its lock is closed and the row stands out.</summary>
     [GameData]
