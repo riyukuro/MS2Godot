@@ -76,6 +76,8 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     /// <summary>Draws one of the shown slots, and what it shows (<see cref="DrawSlotLook"/>).</summary>
     protected virtual void DrawSlot(int shown) { }
     protected virtual BagSlotLook ShownLook(int shown) => null;
+    /// <summary>Slots were drawn: asks for the icons of the rows beside the page (<see cref="Near"/>), which a scroll shows next.</summary>
+    protected virtual void AskNear() { }
     /// <summary>The light over the slot under the mouse.</summary>
     protected virtual string SlotLight => SlotOver;
     /// <summary>What an object of the host's display tree shows beside the window and the dragged item.</summary>
@@ -207,10 +209,11 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             Flush();
             Animate(delta);
             LookForLatePictures(delta);
+            LookForReadIcons();
             TellMissing();
         }
         // a hidden window's animations wait: being shown wakes it
-        if (!Hosted && (!IsVisibleInTree() || late == 0 && running.Count == 0 && glowFrame < 0 && !Moves)) SetProcess(false);
+        if (!Hosted && (!IsVisibleInTree() || (late | soon) == 0 && running.Count == 0 && glowFrame < 0 && !Moves)) SetProcess(false);
     }
 
     bool Hosted => shell != null && shell.Running;
@@ -219,8 +222,10 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         if (!drawn.Dirty) return;
         shell?.DrawnAnew();
+        slotsDrawn = false;
         try { Fill(); }
         finally { TextPainter.End(); }
+        if (slotsDrawn) AskNear();
     }
 
     // ---- canvas items
@@ -687,9 +692,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (under != l) under.Clear();
         if (over != l) over.Clear();
         late &= ~(1UL << shown);
+        soon &= ~(1UL << shown);
+        slotsDrawn = true;
         if (look.Empty) return;
         foreach (var layer in look.Under) DrawSlotLayer(under, layer);
-        var icon = image(look.Icon);
+        bool ready = assets.ImageReady(As3View.PackImage(look.Icon));
+        var icon = ready ? image(look.Icon) : null;
+        if (!ready) { soon |= 1UL << shown; Wake(); }
         if (icon == null && IsDownload(look.Icon)) late |= 1UL << shown;
         if (icon != null)
         {
@@ -712,6 +721,41 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         for (int i = 0; i < 64; i++)
             if ((late & 1UL << i) != 0 && image(ShownLook(i)?.Icon) != null) DrawSlot(i);
         TextPainter.End();
+    }
+
+    // slots whose icon the readers have not finished: they show their ground and marks, never the icon of what lay there before
+    ulong soon;
+    int iconsSeen;
+    bool slotsDrawn;
+
+    /// <summary>The shown slots all have their icons (checks).</summary>
+    internal bool IconsShown => soon == 0;
+
+    void LookForReadIcons()
+    {
+        if (soon == 0 || iconsSeen == assets.ImagesRead) return;
+        iconsSeen = assets.ImagesRead;      // before the slots ask: one that finishes meanwhile is seen in the next frame
+        for (int i = 0; i < 64; i++)
+        {
+            if ((soon & 1UL << i) == 0) continue;
+            if (ShownLook(i) is not { Empty: false } look) soon &= ~(1UL << i);         // it was emptied without being drawn
+            else if (assets.ImageReady(As3View.PackImage(look.Icon))) DrawSlot(i);
+        }
+        TextPainter.End();
+    }
+
+    /// <summary>An icon a scroll is about to show.</summary>
+    protected void Near(string icon) => assets.ImageNear(As3View.PackImage(icon));
+
+    /// <summary>The icons of the row before a page of slots and of the row after it.</summary>
+    protected void NearRows(int first, int shown, int count, int columns, Func<int, string> icon)
+    {
+        if (icon == null) return;
+        for (int i = 0; i < columns; i++)
+        {
+            if (first - columns + i is >= 0 and var before) Near(icon(before));
+            if (first + shown + i is var after && after < count) Near(icon(after));
+        }
     }
 
     void DrawSlotLayer(DrawLayer l, in BagSlotLayer layer)

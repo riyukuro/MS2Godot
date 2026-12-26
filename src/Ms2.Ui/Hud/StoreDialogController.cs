@@ -929,6 +929,10 @@ public class StoreDialogController : UiController, IStoreSlotOwner
         return true;
     }
 
+    /// <summary>The icon <see cref="BuildSlotMembers"/> gives slot <paramref name="i"/>, null for no item.</summary>
+    public string IconOf(int i) =>
+        Model != null && Book?.Slot(i) is { } e ? InventoryController.ToItem(e, Model.Tables.Items)?.GetIconPath(Model.Tables) : null;
+
     /// <summary>StoreSlot::vfunc_0 @0x14180a970: ASTooltip(the local player, 0x80, 2); enablePuton Common 0x754; the preview.</summary>
     public override IDictionary<string, object> GetSlotTooltip(string name)
     {

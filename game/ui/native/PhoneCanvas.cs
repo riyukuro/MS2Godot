@@ -16,6 +16,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         public DrawLayer Pictures, Texts;
         public PhonePart Part;
         public bool Drawn, Late;
+        public string Waits;         // the icon the readers have not finished
     }
 
     /// <summary>The parts of an area that move together.</summary>
@@ -232,7 +233,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
             slot.Pictures.Clear();
             slot.Texts.Clear();
         }
-        for (int i = s.Used; i < s.Slots.Count; i++) { s.Slots[i].Pictures.Clear(); s.Slots[i].Texts.Clear(); s.Slots[i].Late = false; }
+        for (int i = s.Used; i < s.Slots.Count; i++) { s.Slots[i].Pictures.Clear(); s.Slots[i].Texts.Clear(); (s.Slots[i].Late, s.Slots[i].Waits) = (false, null); }
         DrawRings(s, parts);
     }
 
@@ -253,7 +254,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
             var slot = s.Slots[i];
             if (slot.Drawn || slot.Part.Box.Bottom <= from || slot.Part.Box.Y >= to) continue;
             slot.Drawn = true;
-            DrawSlot(a, slot);
+            DrawSlot(a, slot, false);
         }
     }
 
@@ -323,16 +324,19 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
     /// <summary>The part of the slot its item's icon takes.</summary>
     const double IconShare = 0.78;
 
-    void DrawSlot(PhoneArea a, SlotView v)
+    void DrawSlot(PhoneArea a, SlotView v, bool near)
     {
         v.Pictures.Clear();
         v.Texts.Clear();
-        v.Late = false;
+        (v.Late, v.Waits) = (false, null);
         var p = v.Part;
         var look = LookOf(a, p);
         if (look == null || look.Empty) { DrawInside(v.Texts, p, new Vector2(-p.Box.X, -p.Box.Y)); return; }     // the mark of what goes here
         foreach (var layer in look.Under) DrawMark(v.Pictures, layer);
-        var icon = image(look.Icon);
+        string entry = As3View.PackImage(look.Icon);
+        bool ready = assets.ImageReady(entry, near);
+        var icon = ready ? image(look.Icon) : null;
+        if (!ready) { v.Waits = entry; soon = true; Wake(); }
         if (icon != null)
         {
             // the icon stands on whole pixels in the slot's middle
@@ -393,7 +397,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
     const int AheadStep = 4;
 
     /// <summary>Every slot has its picture, so a swipe only moves what is there.</summary>
-    internal bool AllDrawn => !ahead;
+    internal bool AllDrawn => !ahead && !soon;
 
     /// <summary>After a change the slots out of sight are drawn a row per frame, so that no swipe has to draw one.</summary>
     void DrawAhead()
@@ -409,7 +413,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
                 if (slot.Drawn) continue;
                 if (left-- == 0) return;
                 slot.Drawn = true;
-                DrawSlot(v.Area, slot);
+                DrawSlot(v.Area, slot, true);
             }
         }
         ahead = false;
@@ -422,11 +426,37 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
     double lateTime;
     const double LateStep = 0.5;
 
-    protected override bool Moves => late || ahead;
+    // slots whose icon the readers have not finished
+    bool soon;
+    int iconsSeen;
+
+    void LookForReadIcons()
+    {
+        if (!soon || iconsSeen == assets.ImagesRead) return;
+        iconsSeen = assets.ImagesRead;      // before the slots ask: one that finishes meanwhile is seen in the next frame
+        soon = false;
+        foreach (var v in views)
+        {
+            AskAgain(v.Area, v.Still);
+            if (v.Moving != null) AskAgain(v.Area, v.Moving);
+        }
+    }
+
+    void AskAgain(PhoneArea a, Sheet s)
+    {
+        for (int i = 0; i < s.Used; i++)
+        {
+            if (s.Slots[i].Waits is not { } entry) continue;
+            if (assets.ImageReady(entry, true)) DrawSlot(a, s.Slots[i], true); else soon = true;
+        }
+    }
+
+    protected override bool Moves => late || ahead || soon;
 
     protected override void Move(double delta)
     {
         if (ahead) DrawAhead();
+        LookForReadIcons();
         if (!late || (lateTime += delta) < LateStep) return;
         lateTime = 0;
         bool came = false;
@@ -449,6 +479,6 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
 
     void Again(PhoneArea a, Sheet s)
     {
-        for (int i = 0; i < s.Used; i++) if (s.Slots[i].Late) DrawSlot(a, s.Slots[i]);
+        for (int i = 0; i < s.Used; i++) if (s.Slots[i].Late) DrawSlot(a, s.Slots[i], false);
     }
 }

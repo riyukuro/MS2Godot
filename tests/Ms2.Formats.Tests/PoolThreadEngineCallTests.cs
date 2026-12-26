@@ -127,6 +127,11 @@ public class PoolThreadEngineCallTests
             "decode and the CallDeferred back to the main thread under EngineCalls.Gate while EngineCalls.Closed is unset; the " +
             "region and language are taken on the main thread first, the texture is made there (Arrive), a load let go meanwhile " +
             "disposes its Image under the load's lock, and the warnings go through EngineCalls"),
+        new("ui/UiAssets.cs", "Task.Run(ReadIcons)", null,
+            "ReadIcons, one of the IconReaders readers of the item icons (ImageReady): the queue and the states under iconGate, the archive lookup and " +
+            "read (PackSet, no engine) outside the gate, then the Image decode under EngineCalls.Gate while EngineCalls.Closed is unset; the " +
+            "region and language are taken on the main thread first, the texture is made there (TakeIcon), an icon let go meanwhile disposes its " +
+            "Image under iconGate, and the warnings go through EngineCalls"),
         new("ui/UiAssets.cs", "Task.Run(RunReads)", null,
             "RunReads, one of the AtlasReaders shared readers of the dialogs' read-ahead queue (ReadAtlases): AtlasCache.ReadPixels " +
             "(PackSet and the DdsPixels swizzle, or the CacheStore read and the ImageBlob LZ4 decode, into ImageCache.Buffers, no engine; the " +

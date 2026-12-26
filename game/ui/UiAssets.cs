@@ -982,6 +982,7 @@ public sealed class UiAssets
             if (known != null) Use(entry, known, t);
             return t;
         }
+        if (TakeIcon(entry, out t)) return t;
         Texture2D tex = Decode(entry, out long bytes);
         var r = tex == null ? null : new ImageRef(tex, bytes);
         images[entry] = r;
@@ -1032,6 +1033,163 @@ public sealed class UiAssets
     /// <summary>The locale folder of the data (g_strLocaleDir, <see cref="TablePath.Region"/>): "kr" or "na".</summary>
     string ImageRegion => imageRegion ??= TablePath.Region(e => Packs.Exists("Xml", e));
     string imageRegion;
+
+    // ---- the item icons of the slots, read and decoded by readers of their own
+
+    /// <summary>One icon the readers have been asked for, until the main thread takes it.</summary>
+    sealed class IconRead
+    {
+        public string Entry, Region, Language;
+        public bool Near;           // for a row beside the page, not asked for by a slot yet
+        public bool Done;           // the four below: under iconGate
+        public bool Reading, Left;
+        public Image Decoded;       // null once taken, and for a file that is absent or broken
+    }
+
+    /// <summary>How many icons are read at the same time.</summary>
+    internal const int IconReaders = 4;
+    /// <summary>The most icons waiting before one for a row beside the page is refused, and the most decoded ones nobody took that are kept.</summary>
+    internal const int IconsWaiting = 128, IconsKept = 64;
+
+    readonly Dictionary<string, IconRead> icons = new(StringComparer.OrdinalIgnoreCase);     // asked for and not taken; main thread
+    readonly object iconGate = new();
+    readonly LinkedList<IconRead> iconsShown = new(), iconsNear = new();                     // waiting for a reader, the shown ones first
+    readonly Queue<IconRead> iconsDone = new();
+    int iconReaders, imagesRead;
+
+    /// <summary>Goes up with each icon the readers finish: a slot that waits for one asks again when it has changed.</summary>
+    public int ImagesRead => System.Threading.Volatile.Read(ref imagesRead);
+    /// <summary>The icons asked for that nobody has taken yet (checks).</summary>
+    internal int IconsPending => icons.Count;
+
+    /// <summary>
+    /// Whether <see cref="ImageFile"/> gives the entry without reading or decoding it: it is loaded, known to be absent, or a reader
+    /// has just finished it, and then its texture is made here. Else a reader is asked for it and the caller asks again once
+    /// <see cref="ImagesRead"/> has changed. <paramref name="near"/>: it is not in sight yet, so the ones in sight are read first and
+    /// it is refused while many wait. Main thread.
+    /// </summary>
+    public bool ImageReady(string entry, bool near = false)
+    {
+        if (string.IsNullOrEmpty(entry)) return true;
+        if (KnownImage(entry, out var tex, out var known))
+        {
+            if (known != null) Use(entry, known, tex);
+            if (icons.Count > 0 && icons.Remove(entry, out var late)) Leave(late);       // something else loaded it meanwhile
+            return true;
+        }
+        if (TakeIcon(entry, out _)) return true;
+        AskIcon(entry, near);
+        return false;
+    }
+
+    /// <summary>Has the readers fetch an icon that is about to be shown, a row beside the page. Its texture is made when a slot asks for it.</summary>
+    public void ImageNear(string entry)
+    {
+        if (!string.IsNullOrEmpty(entry) && !icons.ContainsKey(entry) && !KnownImage(entry, out _, out _)) AskIcon(entry, true);
+    }
+
+    // a finished icon becomes a texture and one of the recent images
+    bool TakeIcon(string entry, out Texture2D tex)
+    {
+        tex = null;
+        if (icons.Count == 0 || !icons.TryGetValue(entry, out var r)) return false;
+        Image img;
+        lock (iconGate)
+        {
+            if (!r.Done) return false;
+            (img, r.Decoded) = (r.Decoded, null);
+        }
+        icons.Remove(entry);
+        var made = img == null ? null : new ImageRef(tex = ImageTexture.CreateFromImage(img), img.GetDataSize());
+        images[entry] = made;
+        if (made != null) Use(entry, made, tex);
+        img?.Dispose();         // the texture copied the pixels
+        return true;
+    }
+
+    void AskIcon(string entry, bool near)
+    {
+        if (icons.TryGetValue(entry, out var r))
+        {
+            if (near || !r.Near) return;
+            r.Near = false;
+            lock (iconGate) if (!r.Reading) { iconsNear.Remove(r); iconsShown.AddLast(r); }
+            return;
+        }
+        bool start;
+        lock (iconGate)
+        {
+            if (near && iconsShown.Count + iconsNear.Count >= IconsWaiting) return;
+            icons[entry] = r = new IconRead { Entry = entry, Region = ImageRegion, Language = Language, Near = near };
+            (near ? iconsNear : iconsShown).AddLast(r);
+            while (iconsDone.Count > IconsKept)
+            {
+                var old = iconsDone.Dequeue();
+                if (old.Decoded == null) continue;      // taken, or there was nothing to take
+                old.Decoded.Dispose();
+                old.Decoded = null;
+                icons.Remove(old.Entry);
+            }
+            if (start = iconReaders < IconReaders) iconReaders++;
+        }
+        if (start) System.Threading.Tasks.Task.Run(ReadIcons);
+    }
+
+    // nobody needs it any more: a waiting one is not read, a decoded one is freed
+    void Leave(IconRead r)
+    {
+        lock (iconGate)
+        {
+            r.Left = true;
+            if (!r.Reading) (r.Near ? iconsNear : iconsShown).Remove(r);
+            r.Decoded?.Dispose();
+            r.Decoded = null;
+        }
+    }
+
+    // one of the readers: until nothing waits
+    void ReadIcons()
+    {
+        while (true)
+        {
+            IconRead r;
+            lock (iconGate)
+            {
+                var from = iconsShown.Count > 0 ? iconsShown : iconsNear;
+                if (from.First is not { } first || EngineCalls.Closed) { iconReaders--; return; }
+                from.RemoveFirst();
+                (r = first.Value).Reading = true;
+            }
+            ReadIcon(r);
+            System.Threading.Interlocked.Increment(ref imagesRead);
+        }
+    }
+
+    // the read outside the gate, the decode inside it
+    void ReadIcon(IconRead r)
+    {
+        string name = null;
+        byte[] file = null;
+        Image img = null;
+        try
+        {
+            name = ImageName(r.Entry, r.Region, r.Language);
+            if (name != null) file = Packs.Read("Resource/Image", name);
+        }
+        catch (Exception e) { EngineCalls.Warn($"image {r.Entry}: {e.Message}"); }
+        lock (EngineCalls.Gate)
+        {
+            if (EngineCalls.Closed) return;
+            try { if (file != null) img = ImageOf(name, file); }
+            catch (Exception e) { EngineCalls.Warn($"image {r.Entry}: {e.Message}"); }
+            lock (iconGate)
+            {
+                r.Done = true;
+                if (r.Left) img?.Dispose();
+                else { r.Decoded = img; iconsDone.Enqueue(r); }
+            }
+        }
+    }
 
     /// <summary>One image a worker reads and decodes for <see cref="ImageSoon"/>, until it arrives or its owner lets it go
     /// (<see cref="DropImage"/>).</summary>
