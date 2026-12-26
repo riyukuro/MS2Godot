@@ -193,8 +193,9 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
         PickFirst();
     }
 
-    /// <summary>The tab where an item's sockets are: its gemstones, or the unlocking while none is open.</summary>
-    int TabFor(long uid) => FindItem(uid)?.Record?.Socket is { } s && s.Gems.Count == 0 ? 2 : 1;
+    /// <summary>The tab for an item: the upgrade for a gemstone, else where its sockets are: its gemstones, or the unlocking while
+    /// none is open.</summary>
+    int TabFor(long uid) => FindItem(uid) is not { } item ? 1 : item.Data.IsGemstone ? 0 : item.Record?.Socket is { } s && s.Gems.Count == 0 ? 2 : 1;
 
     void PickFirst()
     {
@@ -202,7 +203,8 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
         var item = FindItem(FirstItem);
         FirstItem = 0;
         if (item == null) return;
-        if (page is GemStoneManagePage manage) manage.SelectEquipment(item);
+        if (page is GemStoneUpgradePage upgrade) upgrade.StageGem(item);
+        else if (page is GemStoneManagePage manage) manage.SelectEquipment(item);
         else if (page is SocketUnlockPage unlock) unlock.SelectSourceItem(item);
     }
 

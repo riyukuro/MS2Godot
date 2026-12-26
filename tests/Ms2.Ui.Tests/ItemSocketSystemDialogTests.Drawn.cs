@@ -737,4 +737,21 @@ public partial class ItemSocketSystemDialogTests
         }
         Assert.That(Left(BoardLook.Desktop), Is.EqualTo(Left(BoardLook.Movie)).Within(1.0));
     }
+
+    /// <summary>The bag offers the window for a gemstone as well, and the window then has it on the upgrade page.</summary>
+    [GameData]
+    [Test]
+    public void AGemstoneOpensItsUpgrade([Values] BoardLook look)
+    {
+        var r = Drawn(Equips, look);
+        var offers = new List<BagChange>();
+        new InventoryController { BoundModel = r.Model }.Changes(r.Items[42], offers);
+        Assert.That(offers, Is.EqualTo(new[] { BagChange.Sockets }));
+
+        r.C.Pick(42);
+        Assert.That((r.C.Tab, Hexes(r.Sent)), Is.EqualTo((Upgrade, Hexes(new[] { new ItemSocketGemUpgradeRequest(true, 0, 0xff, 42) }))));
+        r.Sent.Clear();
+        r.C.Pick(41);
+        Assert.That((r.C.Tab, r.Sent.Count), Is.EqualTo((Equips, 0)), "an item shows its own gemstones");
+    }
 }

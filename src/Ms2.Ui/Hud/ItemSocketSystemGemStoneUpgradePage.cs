@@ -222,7 +222,7 @@ public sealed class GemStoneUpgradePage : ItemSocketSystemPage
     /// <summary>FUN_140f764b0: the gem's owner (its equipment, or the gem in the bag); a last-tier gem only shows its max notice,
     /// else ItemSocketSystem mode 6 stages it (the equipment's uid and slot for a socketed gem, 0 and 0xff for a bag gem), the
     /// input off until the answer.</summary>
-    void StageGem(Item item)
+    public void StageGem(Item item)
     {
         if (item == null) return;
         long uid = item.Uid;
