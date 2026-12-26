@@ -1588,6 +1588,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             body.lib = anim.GetAnimationLibrary("");
             bodies[gender] = body;
             poses?.Register(gender, md, body.lib, dir);
+            poses?.Expect(gender, FirstActs.Select(a => body.anims.Listed(a)).ToList(), "");   // the engine reads them too, before the first landing asks
         }
         else
         {
