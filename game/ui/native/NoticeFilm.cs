@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -30,6 +31,8 @@ sealed class NoticeFilm
         public string[] Without = [];
         /// <summary>Looks: a clip that has one of these labels stands at it.</summary>
         public string[] Looks = [];
+        /// <summary>The clips of the movie that have a look in them, as far as they were asked for: the layout does not change.</summary>
+        internal readonly ConcurrentDictionary<string, bool> Stands = new();
         /// <summary>The clip's own masks cut what lies behind them, where they are rectangles.</summary>
         public bool Cuts;
         /// <summary>Clips that stand in one of their labelled states: <see cref="Pose"/> says in which. One without a name goes by the
@@ -261,6 +264,14 @@ sealed class NoticeFilm
         return -1;
     }
 
+    /// <summary>A clip has a look, or one further down in it does.</summary>
+    static bool Stands(NativePictures pics, string path, Rules rules)
+    {
+        if (rules.Looks.Length == 0 || pics.IsShape(path) || pics.IsText(path)) return false;
+        if (rules.Stands.TryGetValue(path, out bool stands)) return stands;
+        return rules.Stands[path] = LookOf(pics, path, rules) >= 0 || Children(pics, path).Any(part => Stands(pics, PathOf(path, part), rules));
+    }
+
     static bool Within(NativeSweep.Part part, int look) => look < 0 || part.First <= look && look < part.Frames.Length && part.Frames[look].Mul.A > 0;
 
     /// <summary>Asks for all the clip shows, before it is made.</summary>
@@ -303,6 +314,8 @@ sealed class NoticeFilm
         if (part.Name != null && Array.IndexOf(rules.Holes, name) >= 0) return Kind.Hole;
         if (Array.IndexOf(rules.States, name) >= 0 && pics.Timeline(path).Labels.Count > 0) return Kind.State;
         if (pics.HasGrid(path)) return Kind.Grid;
+        // what stands at a look does so whatever the clips around it do, which then are not one picture
+        if (Stands(pics, path, rules)) return Kind.Clip;
         if (part.Pictures != null && (!Below(name, rules) || One(pics, path))) return Kind.Still;
         if (pics.IsText(path)) return Kind.Words;
         if (rules.Free && (part.First == 0 || look >= 0) && Turns(rules, name, part, name) && pics.Timeline(path).Frames > 1 && (pics.IsBook(path) || Flat(pics, path))) return Kind.Spin;
