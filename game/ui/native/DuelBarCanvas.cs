@@ -24,7 +24,7 @@ public sealed partial class DuelBarCanvas : NativeWindowCanvas
     /// <summary>A digit's plate: where the turning number's upper half ends is measured from its box, which is so high.</summary>
     const float PlateHigh = 42, PlateX = -3, PlateWide = 35, PlateY = 2;
     /// <summary>A picture of the fight stands between the bar's middle and the fill.</summary>
-    const float PictureSize = 72;
+    const float PictureSize = 70;
 
     sealed class DigitLook
     {
@@ -37,9 +37,10 @@ public sealed partial class DuelBarCanvas : NativeWindowCanvas
     readonly DigitLook[] digits = new DigitLook[NativeDuelBar.Digits];
     readonly float[] cuts = new float[NativeDuelBar.TurnFrames + 1];
     CutFill leftTrail, left, rightTrail, right;
-    DrawLayer leftFace, rightFace, below, texts, marks, bars, clock, clockFront;
+    DrawLayer leftFace, rightFace, below, texts, marks, bars, mark, clock, clockFront;
     PictureText leftName, rightName, level, barCount;
-    LiveField number;
+    PictureText number, numberShown;
+    float numberScale = 1;
     bool? busy;
 
     public DuelBarCanvas(NativeDuelBar bar, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
@@ -135,6 +136,7 @@ public sealed partial class DuelBarCanvas : NativeWindowCanvas
         DrawPicture(NewLayer(), Unnamed(pics, Root, 1), Vector2.Zero);
         bars = NewLayer();
         DrawPicture(NewLayer(), Unnamed(pics, Root, 2), Vector2.Zero);
+        mark = NewLayer();
         var fields = Texts(pics);
         (leftName, rightName, level, barCount) = (Field(fields, "m_leftName"), Field(fields, "m_rightName"), Field(fields, "m_rightLevel"), Field(fields, BarCount));
         if (barCount?.Turned is { } slant)
@@ -144,7 +146,7 @@ public sealed partial class DuelBarCanvas : NativeWindowCanvas
         }
 
         clock = NewLayer();
-        if (Number(pics).Texts is { Count: > 0 } numbers) number = new(numbers[0]);
+        if (Number(pics).Texts is { Count: > 0 } numbers) number = numbers[0];
         else pics.Fail("no number in the time");
         for (int f = 0; f < cuts.Length; f++) cuts[f] = (pics.PlaceAt(Digit, null, f)?.At.Origin.Y ?? PlateY - PlateHigh) + PlateHigh;
         for (int i = 0; i < digits.Length; i++) digits[i] = NewDigit(ClockAt(pics) * (pics.TransformOf(Timer, Turning[i]) ?? Transform2D.Identity));
@@ -164,6 +166,7 @@ public sealed partial class DuelBarCanvas : NativeWindowCanvas
         var d = new DigitLook { Upper = NewLayer(root), Lower = NewLayer(root) };
         foreach (var half in new[] { d.Upper, d.Lower }) RenderingServer.CanvasItemSetClip(half.Id, true);
         (d.UpperText, d.LowerText) = (NewLayer(d.Upper), NewLayer(d.Lower));
+        numberScale = at.X.X;       // the time stands larger than its clip: its letters are made as large as they show
         foreach (var part in pics.Tracks(Digit).Parts)
         {
             if (part.Name != null || part.Pictures == null || part.First == 0) continue;
@@ -227,18 +230,24 @@ public sealed partial class DuelBarCanvas : NativeWindowCanvas
         if (bar.Bar < 1) return;
         right.Paint(Step(pics, Root + "/m_rightHp", Colours, NativeDuelBar.StepOf(bar.Bar)));
         if (bar.Bar > 1) DrawPicture(below, Step(pics, Root, Below, NativeDuelBar.StepOf(bar.Bar - 1)), Vector2.Zero);
-        DrawTextWithin(bars, barCount, bar.BarText, Vector2.Zero, barCount.Rect.Size.X - 4, middle: true);
+        DrawTextWithin(bars, barCount, bar.BarText, Vector2.Zero, barCount.Rect.Size.X - 4);
     }
 
     void DrawTexts()
     {
         texts.Clear();
         marks.Clear();
-        DrawTextWithin(texts, leftName, bar.LeftName, Vector2.Zero, leftName.Rect.Size.X - 4, middle: true);
-        DrawRich(texts, rightName, bar.RightName, Vector2.Zero, middle: true, shrinks: true);
+        mark.Clear();
+        DrawTextWithin(texts, leftName, bar.LeftName, Vector2.Zero, leftName.Rect.Size.X - 4);
+        DrawRich(texts, rightName, bar.RightName, Vector2.Zero, shrinks: true);
         string path = Root + "/" + JobIcon;
         if (pics.Timeline(path).Labels.TryGetValue("_" + bar.Job.ToString(CultureInfo.InvariantCulture), out int job)) DrawPicture(marks, pics.Get(path, job), PlaceOf(JobIcon));
-        if (bar.Level > 0) DrawTextWithin(marks, level, bar.Level.ToString(CultureInfo.InvariantCulture), Vector2.Zero, level.Rect.Size.X - 4, middle: true);
+        if (bar.Level > 0) DrawTextWithin(mark, level, bar.Level.ToString(CultureInfo.InvariantCulture), Vector2.Zero, level.Rect.Size.X - 4);
+    }
+
+    void DrawDigit(DrawLayer l, ReadOnlySpan<char> digit)
+    {
+        DrawLive(l, numberShown ??= number with { Rect = new(number.Rect.Position * numberScale, number.Rect.Size * numberScale), Scale = number.Scale * numberScale }, digit, scale: 1 / numberScale);
     }
 
     void DrawTime(bool again)
@@ -259,8 +268,8 @@ public sealed partial class DuelBarCanvas : NativeWindowCanvas
             var (look, d) = (digits[i], bar.Time[i]);
             bool turns = d.Frame > 0;
             char down = turns ? d.Was : d.Now, up = turns ? d.Now : '\0';
-            if (down != look.Down || again) { one[0] = look.Down = down; DrawLive(look.LowerText, number, one); }
-            if (up != look.Up || again) { one[0] = look.Up = up; DrawLive(look.UpperText, number, turns ? one : default); }
+            if (down != look.Down || again) { one[0] = look.Down = down; DrawDigit(look.LowerText, one); }
+            if (up != look.Up || again) { one[0] = look.Up = up; DrawDigit(look.UpperText, turns ? one : default); }
             float cut = turns ? cuts[d.Frame] : PlateY;
             RenderingServer.CanvasItemSetVisible(look.Upper.Id, turns);
             if (turns) RenderingServer.CanvasItemSetCustomRect(look.Upper.Id, true, new Rect2(PlateX, cut - PlateHigh, PlateWide, PlateHigh));

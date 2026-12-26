@@ -15,24 +15,14 @@ public abstract partial class NativeWindowCanvas
         return all;
     }
 
-    /// <summary>What a live line needs of its field: the field at the text size of now.</summary>
-    protected sealed class LiveField
-    {
-        public readonly PictureText Field;
-        internal PaintStyle Style;
-        internal PictureText At;
-        public LiveField(PictureText field) => Field = field;
-    }
-
-    /// <summary>Draws a line of plain letters and digits halfway down its field, on a layer of its own, which it clears and places. A line
-    /// too wide for the field is made smaller. <paramref name="after"/>: what is kept free at the field's left.</summary>
-    protected void DrawLive(DrawLayer own, LiveField field, ReadOnlySpan<char> line, Vector2 at = default, float after = 0)
+    /// <summary>Draws a line of plain letters and digits in its field, where the movie's stands, on a layer of its own, which it clears and places. A line
+    /// too wide for the field is made smaller. <paramref name="after"/>: what is kept free at the field's left.
+    /// <paramref name="scale"/>: the whole drawing's, under a layer that is enlarged.</summary>
+    protected void DrawLive(DrawLayer own, PictureText t, ReadOnlySpan<char> line, Vector2 at = default, float after = 0, float scale = 1)
     {
         own.Clear();
         if (line.IsEmpty) return;
-        var style = StyleOf(field.Field);
-        if (!ReferenceEquals(style, field.Style)) (field.Style, field.At) = (style, Middle(field.Field));
-        var t = field.At;
+        var style = StyleOf(t);
         float wide = 0;
         foreach (char c in line) wide += text.Width(style, signs[c & 127], t.Scale.Y);
         var room = TextPainter.TextRect(t.Rect, t.Scale);
@@ -44,7 +34,7 @@ public abstract partial class NativeWindowCanvas
             HorizontalAlignment.Center => room.GetCenter().X - wide * size / 2,
             _ => room.Position.X,
         };
-        RenderingServer.CanvasItemSetTransform(own.Id, new Transform2D(new Vector2(size, 0), new Vector2(0, size), at + new Vector2(x, middle * (1 - size))));
+        RenderingServer.CanvasItemSetTransform(own.Id, new Transform2D(new Vector2(size * scale, 0), new Vector2(0, size * scale), at + scale * new Vector2(x, middle * (1 - size))));
         float pen = 0, gutter = 2 * t.Scale.X;
         foreach (char c in line)
         {

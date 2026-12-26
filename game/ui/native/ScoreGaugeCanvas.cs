@@ -56,8 +56,8 @@ public sealed partial class ScoreGaugeCanvas : NativeWindowCanvas
         if ((what & Marks.Texts) != 0)
         {
             texts.Clear();
-            if (gauge.Titled) DrawTextWithin(texts, title, gauge.Title, Vector2.Zero, title.Rect.Size.X - 4, middle: true);
-            DrawTextWithin(texts, percent, gauge.Percent, Vector2.Zero, percent.Rect.Size.X - 4, middle: true);
+            if (gauge.Titled) DrawTextWithin(texts, title, gauge.Title, Vector2.Zero, title.Rect.Size.X - 4);
+            DrawTextWithin(texts, percent, gauge.Percent, Vector2.Zero, percent.Rect.Size.X - 4);
         }
         gauge.Drawn();
     }

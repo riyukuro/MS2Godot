@@ -21,7 +21,7 @@ public sealed partial class ShieldBarCanvas : NativeWindowCanvas
     readonly NativeShieldBar bar;
     DrawLayer body, shield, time, hp, slot, clock, glow;
     NoticeFilm film, light;
-    LiveField timeField, hpField;
+    PictureText timeField, hpField;
     Vector2 stands, textsAt;
     Transform2D glowAt;
 
@@ -59,7 +59,7 @@ public sealed partial class ShieldBarCanvas : NativeWindowCanvas
         else pics.Fail("no shield in the bar");
         if (film.Hole(Slot) is { } box) (slot, clock) = (NewLayer(box), NewLayer(box));
         else pics.Fail("no slot in the bar");
-        foreach (var t in Texts(pics).Texts) if (t.Name == "m_hp") hpField = new(t); else timeField = new(t);
+        foreach (var t in Texts(pics).Texts) if (t.Name == "m_hp") hpField = t; else timeField = t;
         if (hpField == null || timeField == null) pics.Fail("no text field in the bar");
         glow = NewLayer();
         light = new NoticeFilm(this, pics, glow, Glow);

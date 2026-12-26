@@ -16,12 +16,14 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
     public const string PartyMovie = "uipartydpsdialog", ChaosMovie = "uichaosdpsdialog", OwnMovie = "uiindividualdpsdialog";
 
     const string JobIcon = "export_job_icon_dps_meter";
+    /// <summary>A bar's fill among the pictures without a name of its clip: over its mask, in the own row over the plate too.</summary>
+    const int Fills = 1, OwnFill = 2;
     /// <summary>The buttons' size on a phone; a finger takes the whole field round one.</summary>
     const float FingerScale = 2;
     /// <summary>The room for hh:mm:ss at the right end of the title.</summary>
     const float ClockWide = 66;
     static readonly string[] States = { "up", "over", "down" };
-    static readonly NoticeFilm.Rules TopLight = new() { Without = new[] { "m_next", "m_current" } };
+    static readonly NoticeFilm.Rules TopLight = new() { Without = new[] { "@1", "m_next", "m_current" } };
 
     /// <summary>The symbols of a movie: all begin with the movie's own name.</summary>
     sealed class Names
@@ -64,8 +66,7 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
     FaceLook mine;
     DrawLayer plate, line, head, words, clock;
     NoticeFilm light;
-    LiveField value, ownValue, time;
-    PictureText rank, level, name, title, timeLabel, hint;
+    PictureText value, ownValue, time, rank, level, name, title, timeLabel, hint;
     int lit = -1;
 
     public DamageMeterCanvas(NativeDamageMeter meter, string movie, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
@@ -84,20 +85,21 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         Only(pics, n.Body, "m_bg");
         pics.Get(n.Mine, 0);
         Bar(pics, n.Mine, 0);
-        if (movie != OwnMovie) Bar(pics, n.Mine, 1);
+        if (movie != OwnMovie) Bar(pics, n.Mine, OwnFill);
         foreach (string button in n.Buttons) Rests(pics, button);
         pics.Get(n.Timer, 0);
         if (movie == OwnMovie) return;
         pics.Get(n.Title, 0);
         Only(pics, n.Body, "m_MyRankLine");
-        Bar(pics, n.Gauge, 0);
+        Bar(pics, n.Gauge, Fills);
         Bar(pics, n.Member, 0);
         pics.Get(n.Gauge, 0);
         NoticeFilm.Ask(pics, n.Top, TopLight);
+        pics.Get(JobIcon, 0);
         foreach (int frame in pics.Timeline(JobIcon).Labels.Values) pics.Get(JobIcon, frame);
     }
 
-    /// <summary>A picture without a name, by its place in the clip; the bars' masks are not among them.</summary>
+    /// <summary>A picture without a name, by its place in the clip. A bar's mask counts as one but draws nothing: the bar comes whole.</summary>
     static NativePicture Bar(NativePictures pics, string symbol, int index)
     {
         int n = 0;
@@ -124,8 +126,8 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         if (!meter.Single)
         {
             var member = pics.Get(names.Gauge, 0);
-            (rank, level, name, value) = (Field(member, "m_rankText"), Field(member, "m_levelText"), Field(member, "m_nameText"), new(Field(member, "m_dpsText")));
-            ownValue = new(Field(own, "m_dpsText"));
+            (rank, level, name, value) = (Field(member, "m_rankText"), Field(member, "m_levelText"), Field(member, "m_nameText"), Field(member, "m_dpsText"));
+            ownValue = Field(own, "m_dpsText");
             for (int f = 0; f < slide.Length; f++)
                 slide[f] = (pics.TransformAt(names.Member, "m_next", f)?.Origin.Y ?? 0, pics.TransformAt(names.Member, "m_current", f)?.Origin.Y ?? 0);
             for (int i = 0; i < rows.Length; i++)
@@ -136,23 +138,23 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
                 var cut = NewLayer(root);
                 RenderingServer.CanvasItemSetCustomRect(cut.Id, true, new Rect2(0, 0, (float)NativeDamageMeter.RowWidth, (float)NativeDamageMeter.RowHigh));
                 RenderingServer.CanvasItemSetClip(cut.Id, true);
-                rows[i] = new RowLook { Root = root, Next = NewFace(cut, names.Gauge, 0), Now = NewFace(cut, names.Gauge, 0) };
+                rows[i] = new RowLook { Root = root, Next = NewFace(cut, names.Gauge, Fills), Now = NewFace(cut, names.Gauge, Fills) };
                 if (i == 0) light = new NoticeFilm(this, pics, root, names.Top, TopLight);
             }
             var clockPicture = pics.Get(names.Timer, 0);
-            (time, timeLabel, hint) = (new(Field(clockPicture, "m_timerText")), Field(clockPicture, null), Field(clockPicture, null, 1));
+            (time, timeLabel, hint) = (Field(clockPicture, "m_timerText"), Field(clockPicture, null), Field(clockPicture, null, 1));
             title = Field(pics.Get(names.Title, 0), "m_titleText");
         }
         else
         {
-            ownValue = new(Field(own, "m_meterText"));
+            ownValue = Field(own, "m_meterText");
             var clockPicture = pics.Get(names.Timer, 0);
-            (time, timeLabel) = (new(Field(clockPicture, "m_timerText")), Field(clockPicture, null));
+            (time, timeLabel) = (Field(clockPicture, "m_timerText"), Field(clockPicture, null));
             title = Field(pics.Get(names.Body, 0), "m_titleText");
         }
         var mineRoot = NewLayer();
         DrawPicture(NewLayer(mineRoot), Bar(pics, names.Mine, 0), Vector2.Zero);
-        mine = NewFace(mineRoot, names.Mine, meter.Single ? -1 : 1);
+        mine = NewFace(mineRoot, names.Mine, meter.Single ? -1 : OwnFill);
         mine.Root = mineRoot;
         head = NewLayer();
         words = NewLayer();
@@ -227,7 +229,7 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         if (meter.OwnShown) Fill(mine, meter.Own, ownValue);
     }
 
-    void Fill(FaceLook look, NativeDamageMeter.Face face, LiveField field)
+    void Fill(FaceLook look, NativeDamageMeter.Face face, PictureText field)
     {
         var what = face.TakeMarks();
         if (!ReferenceEquals(look.Shows, face)) (look.Shows, what) = (face, FaceMarks.All);
@@ -237,13 +239,23 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         if ((what & FaceMarks.Who) == 0 || meter.Single) return;
         var l = look.Who;
         l.Clear();
-        DrawTextWithin(l, rank, Number(face.Rank), Vector2.Zero, rank.Rect.Size.X - 4, middle: true);
-        if (pics.Timeline(JobIcon).Labels.TryGetValue("_" + Number(face.Job), out int job)) DrawPicture(l, pics.Get(JobIcon, job), pics.PlaceOf(names.Gauge, "m_jobIcon") ?? Vector2.Zero);
-        DrawTextWithin(l, level, Number(face.Level), Vector2.Zero, level.Rect.Size.X - 4, middle: true);
-        DrawTextWithin(l, name, face.Name, Vector2.Zero, name.Rect.Size.X - 4, middle: true);
+        DrawTextWithin(l, rank, Number(face.Rank), Vector2.Zero, rank.Rect.Size.X - 4);
+        // a job without an icon has the first one, as in the movie
+        if (!jobs.TryGetValue(face.Job, out int job)) jobs[face.Job] = job = pics.Timeline(JobIcon).Labels.GetValueOrDefault("_" + Number(face.Job));
+        DrawPicture(l, pics.Get(JobIcon, job), pics.PlaceOf(names.Gauge, "m_jobIcon") ?? Vector2.Zero);
+        DrawTextWithin(l, level, Number(face.Level), Vector2.Zero, level.Rect.Size.X - 4);
+        DrawTextWithin(l, name, face.Name, Vector2.Zero, name.Rect.Size.X - 4);
     }
 
-    static string Number(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    readonly Dictionary<int, int> jobs = new();
+    static readonly Dictionary<int, string> numbers = new();
+
+    /// <summary>A rank or a level: a ranking that changes all the time makes no string of it twice.</summary>
+    static string Number(int n)
+    {
+        if (!numbers.TryGetValue(n, out string s)) numbers[n] = s = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return s;
+    }
 
     void DrawTitle()
     {
@@ -259,14 +271,14 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         var at = meter.Single ? At(NativeDamageMeter.RowX, meter.OwnY) + (pics.PlaceOf(names.Mine, "m_timer") ?? Vector2.Zero) : At(NativeDamageMeter.RowX, meter.TimeY);
         // an opened phone's ranking has the buttons under it: the digits stand at the title, where the buttons are on a PC
         bool alone = meter.Touch && !meter.Single;
-        if (alone) at.X += (float)NativeDamageMeter.RowWidth - ClockWide - time.Field.Rect.Position.X;
+        if (alone) at.X += (float)NativeDamageMeter.RowWidth - ClockWide - time.Rect.Position.X;
         if (label && !alone)
         {
-            DrawText(words, timeLabel, assets.Str(timeLabel.Initial), at, middle: true);
+            DrawText(words, timeLabel, assets.Str(timeLabel.Initial), at);
             if (hint != null) DrawText(words, hint, assets.Str(hint.Initial), at);
         }
         // a long word for the time pushes the digits on
-        float behind = timeLabel.Rect.Position.X + TextWidth(timeLabel, assets.Str(timeLabel.Initial)) + 6 - time.Field.Rect.Position.X;
+        float behind = timeLabel.Rect.Position.X + TextWidth(timeLabel, assets.Str(timeLabel.Initial)) + 6 - time.Rect.Position.X;
         DrawLive(clock, time, meter.Time.Text, at, alone ? 0 : Math.Max(0, behind));
     }
 
