@@ -29,6 +29,7 @@ public partial class HudScene
 
     readonly PhoneHelp buildKeys = new(), cameraKeys = new();
     readonly List<FitBox> helpTaken = new(), helpTakenWas = new();
+    int helpRooms;                      // counts the changes of helpTaken
     int helpNeeded, helpWanted;         // of helpTaken: the first ones are always kept clear, the next ones before the bars
 
     ((int, int, int, int, int), int) helpScreen;
@@ -90,6 +91,7 @@ public partial class HudScene
         if (same) return false;
         helpTakenWas.Clear();
         helpTakenWas.AddRange(helpTaken);
+        helpRooms++;
         return true;
 
         void Take(Rect2 box) { if (box.Size.X > 0f && box.Size.Y > 0f) helpTaken.Add(new FitBox(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y)); }

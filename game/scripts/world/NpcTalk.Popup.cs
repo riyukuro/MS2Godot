@@ -38,6 +38,8 @@ public sealed partial class NpcTalk
     static Dictionary<int, List<int>> fieldQuests;     // QuestDataTable m_240
 
     public PopupNpcTalkController Popup => popup;
+    /// <summary>The open small talk's dialog, null for none.</summary>
+    internal MovieDialog PopupDialogShown => PopupOpen && popupMovie is { Released: false } ? popupMovie : null;
     public bool PopupOpen => popup != null && popup.Loaded && !popup.IsClosed;
 
     int CurrentField => live?.FieldId ?? FieldId;
@@ -136,8 +138,7 @@ public sealed partial class NpcTalk
         ui ??= new UiAssets(packs);
         if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the npc talk popup runs interpreted");
         if (popupLayer == null) AddChild(popupLayer = new CanvasLayer { Layer = Ms2Godot.Ui.UiCanvasOrder.Hud, Name = "PopupNpcTalk" });
-        popupMovie = new MovieDialog(ui, popup, PopupModel(), ScreenMode.PixelSize(GetWindow()));
-        popupLayer.AddChild(popupMovie);
+        popupLayer.AddChild(popupMovie = NewPopupDialog());
         GD.Print($"npc talk popup: quest {popup.Quest}");
     }
 

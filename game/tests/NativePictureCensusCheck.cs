@@ -90,6 +90,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, QuestGuideCanvas.Movie, QuestGuideCanvas.Ask, typeof(QuestGuideCanvas));
         Walk(set, assets, "CommonTooltip", ItemTooltipCanvas.Ask, typeof(ItemTooltipCanvas), typeof(ItemTooltipLayout));
         Walk(set, assets, TalkCanvas.Movie, TalkCanvas.Ask, typeof(TalkCanvas));
+        Walk(set, assets, PopupTalkCanvas.Movie, PopupTalkCanvas.Ask, typeof(PopupTalkCanvas));
         Walk(set, assets, MinimapCanvas.Movie, MinimapCanvas.Ask, typeof(MinimapCanvas));
         Walk(set, assets, BuffStripCanvas.Movie, BuffStripCanvas.Ask, typeof(BuffStripCanvas));
         Walk(set, assets, MainInfoCanvas.Movie, MainBarCanvas.AskBar, typeof(MainInfoCanvas), typeof(SlotRow), typeof(MainBarCanvas), typeof(PadCanvas), typeof(BagSlotLook));

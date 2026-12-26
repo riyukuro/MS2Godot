@@ -115,6 +115,9 @@ public abstract partial class NativeWindowHost : INativeWindowHost
     protected virtual (double Open, double Close)? FadeOnly => null;
     /// <summary>The window is seen in full until it is gone; what it draws may fade by itself.</summary>
     protected virtual bool FadesItself => false;
+    /// <summary>The window comes from this far below its place and stops there, and leaves the same way; null: the way of most windows,
+    /// which come from close by and go a little too far.</summary>
+    protected virtual double? SlidesFrom => null;
     /// <summary>The item in a slot, 0 for none.</summary>
     protected virtual long ItemIn(string binding) => 0;
     /// <summary>The slot whose item is being dragged changed (null: no drag).</summary>
@@ -443,6 +446,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost
         startOffset = StartOffset * (snappy ? WindowMotionOptions.SnappyStartOffsetScale : 1);
         topOffset = TopOffset * (snappy ? WindowMotionOptions.SnappyTopOffsetScale : 1);
         (openTime, settleTime, closeTime) = (OpenTime, SettleTime, CloseTime);
+        if (SlidesFrom is { } far) (startOffset, topOffset, settleTime) = (far * startOffset / StartOffset, 0, 0);
         if (FadeOnly is { } fade) (startOffset, topOffset, openTime, settleTime, closeTime) = (0, 0, fade.Open, 0, fade.Close);
         motion = open ? Motion.Open : Motion.Close;
         motionTime = 0;

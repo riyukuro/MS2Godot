@@ -89,6 +89,16 @@ public sealed class NativeSweep
         }
     }
 
+    /// <summary>A picture on its box, only where <paramref name="mask"/> lets it through (<see cref="NativePictures.MaskOver"/>).</summary>
+    public static void DrawThrough(DrawLayer layer, Vector2[][] mask, Rect2 box, Texture2D picture)
+    {
+        layer.Pages.Add(picture);
+        var corners = new[] { box.Position, new Vector2(box.End.X, box.Position.Y), box.End, new Vector2(box.Position.X, box.End.Y) };
+        foreach (var shape in mask) foreach (var piece in Geometry2D.IntersectPolygons(corners, shape))
+            if (piece.Length >= 3)
+                RenderingServer.CanvasItemAddPolygon(layer.Id, piece, new[] { Colors.White }, Array.ConvertAll(piece, p => (p - box.Position) / box.Size), picture.GetRid());
+    }
+
     /// <summary>Issues every frame into <paramref name="layer"/>, moved by <paramref name="at"/>; with <paramref name="add"/> only the
     /// parts of that blend mode, with <paramref name="child"/> only the child of that name, with <paramref name="only"/> that part.</summary>
     public void Draw(DrawLayer layer, Vector2 at = default, bool? add = null, string child = null, Part only = null)
@@ -192,6 +202,16 @@ public sealed partial class NativePictures
             if (plus != none) (adds ??= new Color[frames.Length])[i] = plus;
         }
         return (frames, adds);
+    }
+
+    /// <summary>The shape a child of the symbol shows through (<see cref="Outline"/>), for what the canvas puts into it.</summary>
+    public Vector2[][] MaskOver(string symbol, string child)
+    {
+        if (Found(symbol) is { } f && f.Scope.Read(f.Id) is { } sym && Array.Find(sym.Children, c => c.Name == child) is { } over)
+            foreach (var c in sym.Children)
+                if (c.Clip >= over.Depth && c.Depth < over.Depth && f.Scope.Read(c.Id) is { } shape) return Outline(shape, NativeArt.Matrix(c.Place));
+        Fail($"{symbol}: no mask over {child}");
+        return [];
     }
 
     readonly Dictionary<string, NativeSweep> tracks = new();

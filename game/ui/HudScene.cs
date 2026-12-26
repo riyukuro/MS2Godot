@@ -7107,6 +7107,7 @@ public partial class HudScene : Node, IUiStageHost
         PreparePartyWindowArt();
         PrepareCommunityArt();
         World.NpcTalk.PrepareArt(assets);
+        World.NpcTalk.PreparePopupArt(assets);
         MessageBoxLayer.Instance?.PrepareArt();
         if (phoneArtIn > 0 && --phoneArtIn == 0) PhoneUi.Prepare(assets, GetWindow());
         if (!tooltipArtAsked) { tooltipArtAsked = true; TooltipLayer.Instance?.PrepareItems(); }
@@ -8325,6 +8326,7 @@ public partial class HudScene : Node, IUiStageHost
         TickPhoneChat(delta);
         TickPhoneHouse(delta);
         TickPhoneHelps();
+        TickPhoneTalk();
         if (ChatEmoticonOpen) chatEmoticon.Process();          // UIChatEmoticonDialog::vfunc_15
         if (FittingDollOpen) fittingDoll.Update();             // UIFittingDollDialog::vfunc_15 (@0x141933a90)
         if (ItemMultiOpenOpen) itemMultiOpen.Tick();                          // UIItemMultiOpenBoxDialog::vfunc_15

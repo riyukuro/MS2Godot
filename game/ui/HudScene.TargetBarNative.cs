@@ -97,5 +97,6 @@ public partial class HudScene
         optionView?.DrawingChanged();
         ShowEnchantWindow();
         ShowMarketWindow();
+        World.NpcTalk.Current?.ShowPopupAnew();
     }
 }
