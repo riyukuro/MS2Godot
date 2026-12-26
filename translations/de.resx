@@ -930,6 +930,9 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
     <value>Du hast diesen Gegenstand gesperrt.</value>
   </data>
+  <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
+    <value>Hier wartet noch keine Belohnung.</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Einen Moment bitte.</value>
   </data>

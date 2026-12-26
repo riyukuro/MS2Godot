@@ -17,7 +17,7 @@ namespace Ms2.Ui.Hud;
 /// STILL-OPEN: OnAbilityLearned passes LearnAbility the effect id, which the movie compares with the renderers' ability
 /// ids, so the learn animation plays only where both ids are the same; it is ported as the client does it.
 /// </remarks>
-public sealed class CharacterAbilityController : UiController, IMessageBoxListener
+public sealed partial class CharacterAbilityController : UiController, IMessageBoxListener
 {
     public override string TypeName => "CharacterAbilityDialog";     // GetTypeName (@0x140f2a330)
     public override string Movie => "uicharacterabilitydialog";
@@ -81,6 +81,7 @@ public sealed class CharacterAbilityController : UiController, IMessageBoxListen
     public void Process(ulong nowMs)
     {
         lastTick ??= nowMs;
+        learning.Expire();
         if (IsClosed || Host?.Entity == null || !built) return;
         if (nowMs - lastTick.Value < 1000) return;
         lastTick = nowMs;
@@ -95,7 +96,7 @@ public sealed class CharacterAbilityController : UiController, IMessageBoxListen
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        BindCloseButton("m_close");
+        if (Native == null) BindCloseButton("m_close");
         built = false;
         UpdateDisabledText();
         if (!Model.HasLocalPlayer) return;
@@ -140,6 +141,7 @@ public sealed class CharacterAbilityController : UiController, IMessageBoxListen
                 if (Data.IsLearned(id)) return true;
                 var a = Table.GetAbility(id);
                 if (a == null || a.RequireLevel > (ushort)Pc.Level) return true;
+                if (!learning.Begin(id)) return true;
                 SendLearn?.Invoke(id);
             }
         }
@@ -200,7 +202,7 @@ public sealed class CharacterAbilityController : UiController, IMessageBoxListen
                 SystemNotice?.Invoke(NoMesoKey);
                 return true;
             }
-            SendReset?.Invoke();
+            if (learning.Begin(ResetOut)) SendReset?.Invoke();
         }
         NextBox();
         return true;
@@ -232,7 +234,9 @@ public sealed class CharacterAbilityController : UiController, IMessageBoxListen
     /// <summary>OnAbilityLearned (@0x140f2b110): the movie's LearnAbility(category, effect id), then the point text.</summary>
     public void OnAbilityLearned(CharacterAbilityTable.Ability a)
     {
-        if (Host?.Entity != null) Host.Invoke("LearnAbility", a.CategoryId, a.AdditionalEffectId);
+        learning.End(a.Id);
+        if (Native != null) { Native.SetLearned(a.Id); UpdateCoolButton(); }
+        else if (Host?.Entity != null) Host.Invoke("LearnAbility", a.CategoryId, a.AdditionalEffectId);
         UpdatePointText();
     }
 
@@ -247,19 +251,16 @@ public sealed class CharacterAbilityController : UiController, IMessageBoxListen
     {
         if (Host?.Entity == null) return;
         if (Table.Categories.Count == 0) return;
-        foreach (var cat in Table.Categories)
+        if (Native != null) FillNative();
+        else foreach (var cat in Table.Categories)
         {
             Host.Invoke("buildCategory", cat.Id, cat.Name ?? "");
             if (cat.Abilities.Count == 0) continue;
-            var byLevel = new SortedDictionary<ushort, CharacterAbilityTable.Ability>();
-            foreach (var a in cat.Abilities) byLevel[a.RequireLevel] = a;
             var arr = new List<object>();
-            foreach (var a in byLevel.Values)
+            foreach (var (a, icon) in Rows(cat))
             {
-                var skill = Model.Tables.Additional.GetLevel((uint)a.AdditionalEffectId, a.AdditionalEffectLevel);
-                if (skill == null) continue;
                 arr.Add(Host.Obj(
-                    ("id", (uint)a.Id), ("iconPath", skill.Icon ?? ""), ("requireLevel", a.RequireLevel),
+                    ("id", (uint)a.Id), ("iconPath", icon), ("requireLevel", a.RequireLevel),
                     ("disableAbility", IsDisabled(a.Id) ? 1 : 0), ("learnAbility", Data.IsLearned(a.Id) ? 1 : 0),
                     ("newAbility", false)));
             }
@@ -268,6 +269,15 @@ public sealed class CharacterAbilityController : UiController, IMessageBoxListen
         UpdatePointText();
         UpdateCoolButton();
         built = true;
+    }
+
+    /// <summary>A category's abilities by their level, and the icon of the effect each has.</summary>
+    IEnumerable<(CharacterAbilityTable.Ability Ability, string Icon)> Rows(CharacterAbilityTable.Category cat)
+    {
+        var byLevel = new SortedDictionary<ushort, CharacterAbilityTable.Ability>();
+        foreach (var a in cat.Abilities) byLevel[a.RequireLevel] = a;
+        foreach (var a in byLevel.Values)
+            if (Model.Tables.Additional.GetLevel((uint)a.AdditionalEffectId, a.AdditionalEffectLevel) is { } skill) yield return (a, skill.Icon ?? "");
     }
 
     /// <summary>FUN_140f2a100: locked: no table row, no local player, or a required level above the player's.</summary>
@@ -284,7 +294,8 @@ public sealed class CharacterAbilityController : UiController, IMessageBoxListen
         if (Host?.Entity == null) return;
         uint total = Data.Total(Level, DefaultPoint);
         uint remain = (uint)Data.Remain(Level, DefaultPoint);
-        Host.Invoke("SetPointInfoText", (object)ClientFormat.Format(Model.Tables.Common(PointInfoId), remain, total));
+        string text = ClientFormat.Format(Model.Tables.Common(PointInfoId), remain, total);
+        if (Native != null) Native.SetPoints(text); else Host.Invoke("SetPointInfoText", (object)text);
     }
 
     /// <summary>
@@ -303,7 +314,7 @@ public sealed class CharacterAbilityController : UiController, IMessageBoxListen
             long days = remain / 86400, hours = remain / 3600 % 24;
             text = BuffTooltip.FormatTimeSpan(Model.Tables, remain, true, true, days == 0, hours == 0);
         }
-        Host.Invoke("SetRemainCoolButton", cooling, text, Data.Any);
+        if (Native != null) Native.SetReset(cooling, text, Data.Any); else Host.Invoke("SetRemainCoolButton", cooling, text, Data.Any);
     }
 
     /// <summary>
@@ -334,6 +345,6 @@ public sealed class CharacterAbilityController : UiController, IMessageBoxListen
         }
         string text = ClientFormat.Format(Model.Tables.Common(DisabledQuestId), QuestName(id) ?? "", (ushort)quest.Require.Level,
             unlock, ChapterName(quest.Chapter) ?? "");
-        Host.Invoke("SetDisabledText", (object)text);
+        if (Native != null) Native.SetShut(text); else Host.Invoke("SetDisabledText", (object)text);
     }
 }
