@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
-Date: Fri, 25 Dec 2026 12:07:04 -0600
+Date: Fri, 25 Dec 2026 17:57:48 -0600
 Subject: [PATCH] Skeleton3D: no bone simulator without physical bones
 
 Every skeleton made itself a PhysicalBoneSimulator3D when it entered the tree, for scenes from before that node existed. The
@@ -13,13 +13,22 @@ under it, and when the first one is added to a skeleton in the tree. A skeleton 
 frame of its own either; adding one turns that on. What a modifier, a bone attachment and the skeleton's signals see, and
 when, stays the same.
 
+The asking for frames ends again when the last modifier leaves. Starting the simulation by name makes the simulator when there
+is none yet, so physical bones that come after it take part as before. A script that looks for the simulator's own node among
+the children finds it only on a skeleton with physical bones.
+
+The new tests: a skeleton without a modifier has no child and asks for no frame, a modifier turns that on and off, and physical
+bones get their simulator in whatever order they, the skeleton and the start of the simulation come.
+
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- scene/3d/skeleton_3d.cpp | 25 +++++++++++++++++++++++--
- 1 file changed, 23 insertions(+), 2 deletions(-)
+ scene/3d/skeleton_3d.cpp         |  30 +++++++-
+ scene/3d/skeleton_3d.h           |   2 +-
+ tests/scene/test_skeleton_3d.cpp | 125 +++++++++++++++++++++++++++++++
+ 3 files changed, 152 insertions(+), 5 deletions(-)
 
 diff --git a/scene/3d/skeleton_3d.cpp b/scene/3d/skeleton_3d.cpp
-index 4f87d01..1b2eba6 100644
+index 4f87d01..6382f89 100644
 --- a/scene/3d/skeleton_3d.cpp
 +++ b/scene/3d/skeleton_3d.cpp
 @@ -35,6 +35,7 @@
@@ -47,15 +56,17 @@ index 4f87d01..1b2eba6 100644
  #endif // _DISABLE_DEPRECATED && PHYSICS_3D_DISABLED
  		} break;
  		case NOTIFICATION_POST_ENTER_TREE: {
-@@ -490,7 +499,15 @@ Skeleton3D::ModifierCallbackModeProcess Skeleton3D::get_modifier_callback_mode_p
+@@ -489,8 +498,16 @@ Skeleton3D::ModifierCallbackModeProcess Skeleton3D::get_modifier_callback_mode_p
+ 	return modifier_callback_mode_process;
  }
  
- void Skeleton3D::_process_changed() {
+-void Skeleton3D::_process_changed() {
 -	if (modifier_callback_mode_process == MODIFIER_CALLBACK_MODE_PROCESS_IDLE) {
++void Skeleton3D::_process_changed(const Node *p_leaving) {
 +	// advance() is for the modifiers only: a skeleton without one asks for no frame (add_child_notify() comes back here).
 +	bool modified = false;
 +	for (int i = 0; i < get_child_count() && !modified; i++) {
-+		modified = Object::cast_to<SkeletonModifier3D>(get_child(i)) != nullptr;
++		modified = get_child(i) != p_leaving && Object::cast_to<SkeletonModifier3D>(get_child(i)) != nullptr;
 +	}
 +	if (!modified) {
 +		set_process_internal(false);
@@ -72,7 +83,15 @@ index 4f87d01..1b2eba6 100644
  	}
  }
  
-@@ -1439,6 +1457,9 @@ Transform3D Skeleton3D::get_bone_global_pose_no_override(int p_bone) const {
+@@ -1291,6 +1309,7 @@ void Skeleton3D::move_child_notify(Node *p_child) {
+ void Skeleton3D::remove_child_notify(Node *p_child) {
+ 	if (Object::cast_to<SkeletonModifier3D>(p_child)) {
+ 		_make_modifiers_dirty();
++		_process_changed(p_child); // It is still among the children.
+ 	}
+ }
+ 
+@@ -1439,6 +1458,9 @@ Transform3D Skeleton3D::get_bone_global_pose_no_override(int p_bone) const {
  
  #ifndef PHYSICS_3D_DISABLED
  Node *Skeleton3D::get_simulator() {
@@ -82,6 +101,171 @@ index 4f87d01..1b2eba6 100644
  	return simulator;
  }
  
+@@ -1465,7 +1487,7 @@ void Skeleton3D::physical_bones_stop_simulation() {
+ }
+ 
+ void Skeleton3D::physical_bones_start_simulation_on(const TypedArray<StringName> &p_bones) {
+-	PhysicalBoneSimulator3D *sim = cast_to<PhysicalBoneSimulator3D>(simulator);
++	PhysicalBoneSimulator3D *sim = cast_to<PhysicalBoneSimulator3D>(get_simulator()); // Physical bones may come later.
+ 	if (!sim) {
+ 		return;
+ 	}
+diff --git a/scene/3d/skeleton_3d.h b/scene/3d/skeleton_3d.h
+index 4fab715..4127b0e 100644
+--- a/scene/3d/skeleton_3d.h
++++ b/scene/3d/skeleton_3d.h
+@@ -197,7 +197,7 @@ private:
+ 	bool modifiers_dirty = false;
+ 	void _find_modifiers();
+ 	void _process_modifiers();
+-	void _process_changed();
++	void _process_changed(const Node *p_leaving = nullptr);
+ 	void _make_modifiers_dirty();
+ 	bool modifier_updating = false; // Is modifier updating now?
+ 
+diff --git a/tests/scene/test_skeleton_3d.cpp b/tests/scene/test_skeleton_3d.cpp
+index 7f7c366..3ca476a 100644
+--- a/tests/scene/test_skeleton_3d.cpp
++++ b/tests/scene/test_skeleton_3d.cpp
+@@ -35,6 +35,14 @@ TEST_FORCE_LINK(test_skeleton_3d)
+ #ifndef _3D_DISABLED
+ 
+ #include "scene/3d/skeleton_3d.h"
++#include "scene/3d/skeleton_modifier_3d.h"
++#include "scene/main/scene_tree.h"
++#include "scene/main/window.h"
++
++#if !defined(DISABLE_DEPRECATED) && !defined(PHYSICS_3D_DISABLED)
++#include "scene/3d/physics/physical_bone_3d.h"
++#include "scene/3d/physics/physical_bone_simulator_3d.h"
++#endif // !DISABLE_DEPRECATED && !PHYSICS_3D_DISABLED
+ 
+ namespace TestSkeleton3D {
+ 
+@@ -75,6 +83,123 @@ TEST_CASE("[Skeleton3D] Test per-bone meta") {
+ 	memdelete(skeleton);
+ }
+ 
++static Skeleton3D *make_skeleton() {
++	Skeleton3D *skeleton = memnew(Skeleton3D);
++	skeleton->add_bone("root");
++	skeleton->add_bone("arm");
++	skeleton->set_bone_parent(1, 0);
++	return skeleton;
++}
++
++TEST_CASE("[SceneTree][Skeleton3D] Only a skeleton with a modifier asks for frames") {
++	Skeleton3D *skeleton = make_skeleton();
++	SceneTree::get_singleton()->get_root()->add_child(skeleton);
++	CHECK(skeleton->get_child_count(true) == 0);
++	CHECK_FALSE(skeleton->is_processing_internal());
++	CHECK_FALSE(skeleton->is_physics_processing_internal());
++
++	SkeletonModifier3D *first = memnew(SkeletonModifier3D);
++	SkeletonModifier3D *second = memnew(SkeletonModifier3D);
++	skeleton->add_child(first);
++	skeleton->add_child(second);
++	CHECK(skeleton->is_processing_internal());
++	skeleton->set_modifier_callback_mode_process(Skeleton3D::MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS);
++	CHECK_FALSE(skeleton->is_processing_internal());
++	CHECK(skeleton->is_physics_processing_internal());
++
++	skeleton->remove_child(first);
++	CHECK(skeleton->is_physics_processing_internal());
++	skeleton->remove_child(second);
++	CHECK_FALSE(skeleton->is_physics_processing_internal());
++
++	memdelete(first);
++	memdelete(second);
++	memdelete(skeleton);
++}
++
++#if !defined(DISABLE_DEPRECATED) && !defined(PHYSICS_3D_DISABLED)
++static PhysicalBone3D *add_physical_bone(Skeleton3D *p_skeleton, const String &p_bone) {
++	PhysicalBone3D *bone = memnew(PhysicalBone3D);
++	bone->set_bone_name(p_bone);
++	p_skeleton->add_child(bone);
++	return bone;
++}
++
++static PhysicalBoneSimulator3D *simulator_of(Skeleton3D *p_skeleton) {
++	PhysicalBoneSimulator3D *found = nullptr;
++	for (int i = 0; i < p_skeleton->get_child_count(true); i++) {
++		PhysicalBoneSimulator3D *sim = Object::cast_to<PhysicalBoneSimulator3D>(p_skeleton->get_child(i, true));
++		if (sim) {
++			CHECK_MESSAGE(!found, "More than one simulator.");
++			found = sim;
++		}
++	}
++	return found;
++}
++
++TEST_CASE("[SceneTree][Skeleton3D] Physical bones get their simulator whenever they come") {
++	Window *root = SceneTree::get_singleton()->get_root();
++	Skeleton3D *skeleton = make_skeleton();
++	TypedArray<StringName> all;
++
++	SUBCASE("Before the skeleton enters the tree") {
++		PhysicalBone3D *bone = add_physical_bone(skeleton, "arm");
++		root->add_child(skeleton);
++		REQUIRE(simulator_of(skeleton));
++		CHECK(simulator_of(skeleton)->get_physical_bone(1) == bone);
++		skeleton->physical_bones_start_simulation_on(all);
++		CHECK(bone->is_simulating_physics());
++		skeleton->physical_bones_stop_simulation();
++		CHECK_FALSE(bone->is_simulating_physics());
++
++		// Out of the tree and back.
++		root->remove_child(skeleton);
++		root->add_child(skeleton);
++		REQUIRE(simulator_of(skeleton));
++		CHECK(simulator_of(skeleton)->get_physical_bone(1) == bone);
++	}
++
++	SUBCASE("In the tree") {
++		root->add_child(skeleton);
++		CHECK_FALSE(simulator_of(skeleton));
++		skeleton->set_animate_physical_bones(false); // Kept for the simulator that comes.
++		PhysicalBone3D *arm = add_physical_bone(skeleton, "arm");
++		PhysicalBone3D *base = add_physical_bone(skeleton, "root");
++		REQUIRE(simulator_of(skeleton));
++		CHECK_FALSE(simulator_of(skeleton)->is_active());
++		CHECK(simulator_of(skeleton)->get_physical_bone(0) == base);
++		CHECK(simulator_of(skeleton)->get_physical_bone(1) == arm);
++		CHECK(skeleton->is_processing_internal());
++		skeleton->physical_bones_start_simulation_on(all);
++		CHECK(arm->is_simulating_physics());
++		CHECK(base->is_simulating_physics());
++	}
++
++	SUBCASE("After the simulation was started") {
++		root->add_child(skeleton);
++		skeleton->physical_bones_start_simulation_on(all);
++		REQUIRE(simulator_of(skeleton));
++		CHECK(simulator_of(skeleton)->is_simulating_physics());
++		PhysicalBone3D *bone = add_physical_bone(skeleton, "arm");
++		CHECK(simulator_of(skeleton)->get_physical_bone(1) == bone);
++	}
++
++	SUBCASE("In a copy") {
++		add_physical_bone(skeleton, "arm")->set_owner(skeleton);
++		root->add_child(skeleton);
++		Skeleton3D *copy = Object::cast_to<Skeleton3D>(skeleton->duplicate());
++		REQUIRE(copy);
++		root->add_child(copy);
++		REQUIRE(simulator_of(copy));
++		CHECK(simulator_of(copy) != simulator_of(skeleton));
++		CHECK(simulator_of(copy)->get_physical_bone(1));
++		memdelete(copy);
++	}
++
++	memdelete(skeleton);
++}
++#endif // !DISABLE_DEPRECATED && !PHYSICS_3D_DISABLED
++
+ } // namespace TestSkeleton3D
+ 
+ #endif // _3D_DISABLED
 -- 
 2.56.1
 
