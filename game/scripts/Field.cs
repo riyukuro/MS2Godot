@@ -1548,7 +1548,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         FieldShadows.Character(player, visual, Ms2.Formats.Options.GraphicOptionTable.MyPC, 100f, 3f);
         player.Anims = Movement.ActionAnims.Load(packs, builder, md, anim, bodyDir);
         // the idle bore's sequences, read on the worker (ActionAnims.PrefetchAct): its first play builds the clip
-        // from the samples instead of reading its kf in that frame of play
+        // from the keys read here instead of reading its kf in that frame of play
         player.Anims.PrefetchAct(Movement.ActionAnims.Act.Bore);
         // and their text keys (the emo_ key of Bore_A plays an emotion effect with a voice), read on the worker after the
         // prefetch: the load lists their effects for the own preload before the own sounds are queued (ListOwnBoreEffects)
