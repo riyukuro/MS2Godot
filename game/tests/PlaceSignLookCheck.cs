@@ -15,10 +15,11 @@ using Ms2Godot.World;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// The texts over places and the boxes over furniture drawn by the engine beside their movies (<see cref="LabelSigns"/>,
-/// <see cref="BootySigns"/>), worked by the same controllers with the same calls.
+/// The texts over places, the boxes over furniture, the marks over gathering nodes and the arrows of the quest guide drawn by the
+/// engine beside their movies (<see cref="LabelSigns"/>, <see cref="BootySigns"/>), worked by the same controllers with the same calls.
 /// Arguments: --out &lt;dir&gt; saves movie, engine and difference (four times as strong) one above the other;
 /// --sizes=1280x720,1920x1080; --allow &lt;pixels&gt; per picture (default 60).
+/// --hdr: under the linear 2D of an HDR display.
 /// </summary>
 public sealed partial class PlaceSignLookCheck : Node
 {
@@ -58,6 +59,7 @@ public sealed partial class PlaceSignLookCheck : Node
         {
             var n = s.Split('x').Select(int.Parse).ToArray();
             GetWindow().ContentScaleMode = Window.ContentScaleModeEnum.Disabled;   // the window's own pixels, as in the game
+            if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--hdr") >= 0) ScreenShot.Linear(this);
             GetWindow().Size = new Vector2I(n[0], n[1]);
             await Frames(3);
             var window = GetViewport().GetVisibleRect().Size;
@@ -338,8 +340,6 @@ public sealed partial class PlaceSignLookCheck : Node
     {
         await Frames(2);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        var all = GetViewport().GetTexture().GetImage();
-        all.Convert(Image.Format.Rgb8);
-        return all;
+        return ScreenShot.Of(GetViewport());
     }
 }

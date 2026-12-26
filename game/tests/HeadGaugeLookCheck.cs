@@ -18,6 +18,7 @@ namespace Ms2Godot.Tests;
 /// are worked by the same controllers with the same calls.
 /// Arguments: --out &lt;dir&gt; saves movie, engine and difference (four times as strong) one above the other;
 /// --sizes=1280x720,1920x1080; --allow &lt;pixels&gt; per picture (default 60).
+/// --hdr: under the linear 2D of an HDR display.
 /// </summary>
 public sealed partial class HeadGaugeLookCheck : Node
 {
@@ -58,6 +59,7 @@ public sealed partial class HeadGaugeLookCheck : Node
         {
             var n = s.Split('x').Select(int.Parse).ToArray();
             GetWindow().ContentScaleMode = Window.ContentScaleModeEnum.Disabled;   // the window's own pixels, as in the game
+            if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--hdr") >= 0) ScreenShot.Linear(this);
             GetWindow().Size = new Vector2I(n[0], n[1]);
             await Frames(3);
             var window = GetViewport().GetVisibleRect().Size;
@@ -180,8 +182,6 @@ public sealed partial class HeadGaugeLookCheck : Node
     {
         await Frames(2);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        var all = GetViewport().GetTexture().GetImage();
-        all.Convert(Image.Format.Rgb8);
-        return all;
+        return ScreenShot.Of(GetViewport());
     }
 }

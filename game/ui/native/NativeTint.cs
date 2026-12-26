@@ -10,13 +10,21 @@ namespace Ms2Godot.Ui.Native;
 static class NativeTint
 {
     const string Code = """
+        global uniform float ms2_hdr_2d;
         varying flat vec3 plus;
+
+        vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+        vec3 to_srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+
+        // 2D in linear light: the engine made the packed value linear, and what is added counts in the movie's own colours
         void vertex() {
-            vec3 steps = floor(COLOR.rgb * 0.5);
+            vec3 both = ms2_hdr_2d > 0.5 ? to_srgb(COLOR.rgb) : COLOR.rgb;
+            vec3 steps = floor(both * 0.5 + 0.001);
             plus = steps / 255.0;
-            COLOR.rgb -= steps * 2.0;
+            vec3 factor = max(both - steps * 2.0, 0.0);
+            COLOR.rgb = ms2_hdr_2d > 0.5 ? to_linear(factor) : factor;
         }
-        void fragment() { COLOR.rgb += plus; }
+        void fragment() { COLOR.rgb = ms2_hdr_2d > 0.5 ? to_linear(to_srgb(COLOR.rgb) + plus) : COLOR.rgb + plus; }
         """;
     static ShaderMaterial normal, light;
 
