@@ -65,7 +65,7 @@ public sealed partial class DailyMissionController
             if (q.Conditions.Count == 0 || State?.Get(q.Id) is not { } rec || rec.State == 3) continue;
             var slot = RewardOf(q, TypeName);
             guides.Add(new(q.Id, rec.Complete ? PathState.Ready : rec.IsRewarded ? PathState.Taken : PathState.Locked, Goal(q),
-                ClientFormat.Format(Model.Tables.Common("s_daily_mission_mission_point") ?? "", Goal(q)), slot, slot == null ? "" : Model.Tables.ItemName(slot.Item.Data.Id)));
+                ClientFormat.Format(Model.Tables.Common("s_daily_mission_mission_point") ?? "", Goal(q)), slot));
         }
         Native.SetPath(guides);
         Native.SetPoints(MissionPoints(Table, Walk), MaxMissionPoint(Table, Walk));

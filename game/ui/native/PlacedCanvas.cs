@@ -44,7 +44,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         /// <summary>Where the picture stands from the place's corner.</summary>
         public Vector2 Off { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Off == o.Off && Part == o.Part && State == o.State && Middle == o.Middle && Fades == o.Fades;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -87,7 +87,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         public int Version = -1;
         public Part Up, Down, Thumb;
         public string Bar;
-        public double BarHeight = -1;
+        public double BarHeight = -1, ThumbY, ThumbHeight;
     }
 
     readonly PlacedWindow win;
@@ -148,9 +148,11 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         p.Get("export_label_title");
         Rests(p, Exit);
         if (bar == null) return;
-        Rests(p, bar + "/upArrow"); Rests(p, bar + "/downArrow"); Rests(p, bar + "/thumb");
+        Rests(p, bar + "/upArrow"); Rests(p, bar + "/downArrow"); Rests(p, bar + "/thumb"); p.Get(bar + "/track", OffOf(p, bar));
         foreach (double h in heights) p.Fitted(bar, "track", 0, At(width, h));
     }
+    /// <summary>The frame of a bar's groove when there is nothing to scroll.</summary>
+    static int OffOf(NativePictures p, string bar) => p.State(bar + "/track", "disabled").End;
     /// <summary>The states of a symbol at the size a place gives it, and at its own for its text.</summary>
     protected static void AskStretched(NativePictures p, string symbol, double by, double byHeight = 1, Func<string, string, bool> part = null)
     {
@@ -406,15 +408,28 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     {
         var bar = v.List.Bar;
         bool shows = bar.Track > 0 && !v.List.Hidden && (bar.Last > 0 || BarStays(v.Up.Index));
-        if (content || v.BarHeight != (shows ? bar.Track : 0))
+        // with nothing to scroll the groove shows its switched off frame, which some bars leave empty
+        double height = !shows ? 0 : bar.Last > 0 ? bar.Track : -bar.Track;
+        if (content || v.BarHeight != height)
         {
-            v.BarHeight = shows ? bar.Track : 0;
+            v.BarHeight = height;
             v.Track.Clear();
-            if (shows) DrawPicture(v.Track, pics.Fitted(v.Bar, "track", 0, At(bar.Width, bar.Track)), At(bar.X, bar.Y + bar.Arrow));
+            if (shows && bar.Last > 0) DrawPicture(v.Track, pics.Fitted(v.Bar, "track", 0, At(bar.Width, bar.Track)), At(bar.X, bar.Y + bar.Arrow));
+            else if (shows)
+            {
+                string track = v.Bar + "/track";
+                var size = pics.Get(track).Bounds.Size;
+                DrawPicture(v.Track, pics.Get(track, OffOf(pics, v.Bar), Scaled(bar.Width / size.X, bar.Track / size.Y)), At(bar.X, bar.Y + bar.Arrow));
+            }
         }
         if (!shows) { Hide(v.Up); Hide(v.Down); Hide(v.Thumb); return; }
         ShowBar(v.Up, WindowPart.Up); ShowBar(v.Down, WindowPart.Down);
-        if (bar.Last > 0) Show(v.Thumb, BarState(WindowPart.Thumb, v.Up.Index)); else Hide(v.Thumb);
+        if (bar.Last <= 0) Hide(v.Thumb);
+        else if (BarState(WindowPart.Thumb, v.Up.Index) is var held && (content || v.Thumb.State != held || v.ThumbY != bar.ThumbY || v.ThumbHeight != bar.ThumbHeight))
+        {
+            (v.ThumbY, v.ThumbHeight) = (bar.ThumbY, bar.ThumbHeight);
+            Show(v.Thumb, held);
+        }
         void ShowBar(Part p, int part) { if (BarState(part, p.Index) is var state && (content || p.State != state)) Show(p, state); }
     }
 

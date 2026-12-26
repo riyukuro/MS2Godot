@@ -17,6 +17,7 @@ public sealed partial class DailyMissionCanvas : PlacedCanvas
 
     readonly DailyMissionWindow win;
     readonly DailyMissionView view;
+    DrawLayer light;
 
     public DailyMissionCanvas(DailyMissionWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(Movie, host, host.Window, assets, art, image, missing)
@@ -27,6 +28,8 @@ public sealed partial class DailyMissionCanvas : PlacedCanvas
     }
 
     static string Sign(NativePictures p) => p.ClassOf(Dialog, "m_missionPoint") ?? "";
+    /// <summary>The light that runs over the points' sign, its number too.</summary>
+    static NativeSweep LightOf(NativePictures p) => p.Sweep(Sign(p) + "/" + NativeArt.Standing + "9," + Lit, added: true);
     static string Kind(NativePictures p) => p.ClassOf(Row, "m_icon") ?? "";
     static string Star(NativePictures p) => p.ClassOf(Tab, "m_mission0") ?? "";
     static string Take(NativePictures p) => p.ClassOf(Row, "m_receive") ?? "";
@@ -41,7 +44,7 @@ public sealed partial class DailyMissionCanvas : PlacedCanvas
     {
         AskCommon(p, Bar, DailyMissionWindow.BarWide, DailyMissionWindow.BarTrack);
         Frame(p, Dialog);
-        p.Get(Sign(p), Lit); Note(p); White(p);
+        p.Get(Sign(p), Lit); LightOf(p); Note(p); White(p);
         foreach (int f in new[] { 0, Dungeon, Boss }) p.Get(Kind(p), f);
         p.Get(Star(p), 0, StarSize); p.Get(Star(p), StarOff, StarSize);
         for (int i = 0; i < 4; i++) p.Get(Bubble, 10 * i);
@@ -66,6 +69,7 @@ public sealed partial class DailyMissionCanvas : PlacedCanvas
         var sign = pics.Get(Sign(pics), Lit);
         DrawPicture(front, sign, at);
         DrawText(front, Named(sign, TextField), view.Path.Reached.ToString(CultureInfo.InvariantCulture) + " / " + view.MostPoints.ToString(CultureInfo.InvariantCulture), at);
+        if (light == null) LightOf(pics).Draw(light = NewLayer(true, front), at);      // the renderer plays it, and nothing in it changes
         DrawWrapped(back, Named(Note(pics), TextField), assets.Str("$s_levelup_guide_reset_desc"), Vector2.Zero);
         for (int i = 0; i < view.Groups.Count; i++) DrawSigns(Over, view.Groups[i], At(DailyMissionWindow.TabX + i * DailyMissionWindow.TabStep, DailyMissionWindow.TabY));
     }

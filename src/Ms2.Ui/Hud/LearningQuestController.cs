@@ -19,7 +19,7 @@ namespace Ms2.Ui.Hud;
 /// STILL-OPEN: what calls the entity's slot 12 (vfunc_12) and which status events reach vfunc_oa0_9 are not traced; the HUD
 /// calls <see cref="MarkDirty"/> on a level change and a completed quest (<see cref="ListenToQuests"/>).
 /// </remarks>
-public sealed class LearningQuestController : UiController
+public sealed partial class LearningQuestController : UiController
 {
     protected override bool TweenEnabled => true;   // UILearningQuestDialog ctor: SetTweenEnabled(1) (uilearningquestdialog.cpp:117)
     /// <summary>CLearningQuestData (learningquesttable.cpp), one &lt;learning&gt; row. <see cref="QuestKind"/> is the
@@ -208,6 +208,7 @@ public sealed class LearningQuestController : UiController
     /// <summary>vfunc_72 (@0x140ea1580), each frame: after a <see cref="MarkDirty"/>, <see cref="PickFirst"/>(1).</summary>
     public void Update()
     {
+        claims.Expire();
         if (!dirty) return;
         PickFirst(true);
         dirty = false;
@@ -237,7 +238,13 @@ public sealed class LearningQuestController : UiController
         {
             if (!HasLocalPlayer() || !Rows.TryGetValue(learningId, out var lq)) return false;
             if (HasNoHome() && lq.GotoField == 62000000) OpenModelHouse?.Invoke();
-            else SendStart?.Invoke(learningId);
+            else
+            {
+                claims.Expire();
+                if (!claims.Begin(learningId)) return false;       // asked for already: once until the answer
+                SendStart?.Invoke(learningId);
+                Native?.Again();
+            }
             return false;
         }
         if (name.Equals("onSelectQuest", StringComparison.OrdinalIgnoreCase))
@@ -307,6 +314,7 @@ public sealed class LearningQuestController : UiController
     void SetQuestData(bool pick)
     {
         binder ??= new ItemSlotBinder(Model, TypeName);
+        if (Native != null) { SetNativeData(pick); return; }
         var data = new List<(string, object)>();
         if (Table?.Quest(questId) is { } quest)
         {
@@ -334,11 +342,15 @@ public sealed class LearningQuestController : UiController
     /// <summary>The title of <see cref="SetQuestData"/>: s_learning_quest_name with the category's name.</summary>
     void SetTitle()
     {
-        if (Host.Child("m_name") is not { } nameField) return;
+        if (Native != null) { Native.SetTitle(TitleText()); return; }
+        if (Host.Child("m_name") is { } nameField) Host.Set(nameField, "text", TitleText());      // SetTextW
+    }
+
+    string TitleText()
+    {
         string categoryName = Model.Tables.Common($"s_learning_quest_category_{category}") ?? "";
         string text = ClientFormat.Format(Model.Tables.Common("s_learning_quest_name") ?? "", categoryName);
-        text = Model.Tables.ReservedWords.ReplaceValueWords(text, Model.ShownSelfName);
-        Host.Set(nameField, "text", text);                             // SetTextW
+        return Model.Tables.ReservedWords.ReplaceValueWords(text, Model.ShownSelfName);
     }
 
     /// <summary>
@@ -349,6 +361,30 @@ public sealed class LearningQuestController : UiController
     /// </summary>
     void BuildQuestTree(List<(string, object)> data)
     {
+        var nodes = new List<object>();
+        int node = 0, selected = -1;
+        foreach (var (first, name, open, fresh, quests) in Chapters())
+        {
+            var children = new List<object>();
+            node++;
+            foreach (int id in quests)
+            {
+                children.Add(Host.Obj(("id", (uint)id), ("guide", first), ("label", Table.QuestName(id)),
+                                      ("rendererClassName", "UILearningQuestDialog_renderer_contents")));
+                if (id == questId) selected = node;
+                if (open) node++;
+            }
+            nodes.Add(Host.Obj(("label", name), ("type", open ? 1 : 2),
+                               ("rendererClassName", "UILearningQuestDialog_renderer_category"), ("nodes", children), ("isNew", fresh ? 1 : 0)));
+        }
+        data.Add(("list", Host.Obj(("type", 1), ("nodes", nodes))));
+        data.Add(("selectedIndex", selected));
+    }
+
+    /// <summary>The chapters of <see cref="BuildQuestTree"/> in its order, each with the first learning quest that names it, whether it holds
+    /// the chosen quest, its new mark, which is cleared by this, and its quests not yet rewarded.</summary>
+    List<(int First, string Name, bool Open, bool Fresh, List<int> Quests)> Chapters()
+    {
         var chapters = new List<int>();
         var firstOfChapter = new Dictionary<int, int>();
         foreach (var r in Rows.Values)
@@ -358,8 +394,7 @@ public sealed class LearningQuestController : UiController
             if (!chapters.Contains(q.Chapter)) { chapters.Add(q.Chapter); firstOfChapter[q.Chapter] = r.Id; }
         }
         CrtQsort.Sort(chapters, CompareChapters);
-        var nodes = new List<object>();
-        int node = 0, selected = -1;
+        var shown = new List<(int, string, bool, bool, List<int>)>();
         foreach (int chapter in chapters)
         {
             var quests = Table.QuestIdsByChapter(chapter);
@@ -367,24 +402,12 @@ public sealed class LearningQuestController : UiController
             if (AreGroupQuestsComplete(chapter)) continue;
             if (!HasQuestInGroup(chapter) && !CanBeginChapter(chapter)) continue;
             int first = firstOfChapter.TryGetValue(chapter, out int f) ? f : 0;
-            int type = quests.Contains((uint)questId) ? 1 : 2;
-            int fresh = NewMarks.TryGetValue(first, out int n) ? n : 1;
+            bool fresh = !NewMarks.TryGetValue(first, out int n) || n != 0;
             NewMarks[first] = 0;
-            var children = new List<object>();
-            node++;
-            foreach (uint id in quests)
-            {
-                if (State.Get((int)id) is { IsRewarded: true }) continue;
-                children.Add(Host.Obj(("id", id), ("guide", first), ("label", Table.QuestName((int)id)),
-                                      ("rendererClassName", "UILearningQuestDialog_renderer_contents")));
-                if ((int)id == questId) selected = node;
-                if (type == 1) node++;
-            }
-            nodes.Add(Host.Obj(("label", Table.ChapterText(chapter)?.Name ?? ""), ("type", type),      // GetChapterName
-                               ("rendererClassName", "UILearningQuestDialog_renderer_category"), ("nodes", children), ("isNew", fresh)));
+            shown.Add((first, Table.ChapterText(chapter)?.Name ?? "", quests.Contains((uint)questId), fresh,      // GetChapterName
+                [.. quests.Where(id => State.Get((int)id) is not { IsRewarded: true }).Select(id => (int)id)]));
         }
-        data.Add(("list", Host.Obj(("type", 1), ("nodes", nodes))));
-        data.Add(("selectedIndex", selected));
+        return shown;
     }
 
     /// <summary>FUN_140ea3980 (@0x140ea3980): by GetQuestLevel of each chapter's first quest, 1 when greater else -1 (so
@@ -406,18 +429,22 @@ public sealed class LearningQuestController : UiController
     List<(string, object)> CompleteReward(CompleteReward reward)
     {
         var o = new List<(string, object)>();
-        if (reward.Exp != 0)
-            o.Add(("exp", ClientFormat.Format(Model.Tables.Common("s_learning_quest_exp") ?? "",
-                                              NumberText.Group(reward.Exp.ToString(CultureInfo.InvariantCulture)))));
-        if (reward.Money != 0)
-            o.Add(("meso", ClientFormat.Format(Model.Tables.Common("s_learning_quest_meso") ?? "",
-                                               NumberText.Group(reward.Money.ToString(CultureInfo.InvariantCulture)))));
+        var (exp, meso) = MoneyOf(reward);
+        if (exp != null) o.Add(("exp", exp));
+        if (meso != null) o.Add(("meso", meso));
         for (int i = 0; i < (reward.ForEveryone ?? reward.ChoiceRewards.Count); i++)
         {
             var r = reward.ChoiceRewards[i];
             o.Add(("reward" + i, binder.BindNewItem(r.ItemId, r.Rank, r.Count)));
         }
         return o;
+    }
+
+    /// <summary>The exp and the mesos of <see cref="CompleteReward"/>, null for none.</summary>
+    (string Exp, string Meso) MoneyOf(CompleteReward reward)
+    {
+        string Text(string key, long n) => n == 0 ? null : ClientFormat.Format(Model.Tables.Common(key) ?? "", NumberText.Group(n.ToString(CultureInfo.InvariantCulture)));
+        return (Text("s_learning_quest_exp", reward.Exp), Text("s_learning_quest_meso", reward.Money));
     }
 
     // ---- the seen files ---------------------------------------------------------------------------------------------

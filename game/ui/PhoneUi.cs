@@ -44,6 +44,9 @@ static class PhoneUi
         (PhoneAchieveWindow.LayoutWidth, PhoneAchieveWindow.Pictures),
         (PhoneDailyMissionWindow.LayoutWidth, PhoneDailyMissionWindow.Pictures), (PhoneAdventureLevelWindow.LayoutWidth, PhoneAdventureLevelWindow.Pictures),
         (PhoneCharacterAbilityWindow.LayoutWidth, PhoneCharacterAbilityWindow.Pictures), (PhoneMasteryWindow.LayoutWidth, PhoneMasteryWindow.Pictures),
+        (PhoneLevelUpPackageWindow.LayoutWidth, PhoneLevelUpPackageWindow.Pictures),
+        (PhoneLevelUpGuideWindow.LayoutWidth, PhoneLevelUpGuideWindow.Pictures),
+        (PhoneLearningQuestWindow.LayoutWidth, PhoneLearningQuestWindow.Pictures), (PhoneGameDictionaryWindow.LayoutWidth, PhoneGameDictionaryWindow.Pictures), (PhoneFishingBookWindow.LayoutWidth, PhoneFishingBookWindow.Pictures),
     };
 
     static readonly Dictionary<double, Task<PhoneArt>> started = new();

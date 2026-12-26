@@ -40,6 +40,21 @@ public class AchieveDataTests
     static AchieveProgress P(byte state, int cur, int start, long count, IReadOnlyDictionary<int, long> values = null) =>
         new(state, 0, cur, start, false, count, values ?? new Dictionary<int, long>());
 
+    /// <summary>The read replaces the words of no description; the first look at one replaces its own, once.</summary>
+    [Test, GameData]
+    public void AnAchieveTextGetsItsWordsWhenItIsAskedFor()
+    {
+        Model();
+        int bold = 0, objects = 0;
+        var languages = new GameStrings(packs, "en").Languages;
+        var texts = AchieveTexts.Load(packs, languages, s => { objects++; return "<" + s; }, s => { bold++; return ">" + s; });
+        int specials = objects, id = AchieveData.LoadAll(packs, []).Keys.First(i => texts.FindDesc(i) != null);
+        Assert.That((bold, objects - specials), Is.EqualTo((2, 2)));
+        var raw = AchieveTexts.Load(packs, languages, s => s, s => s).FindDesc(id);
+        Assert.That(texts.FindDesc(id), Is.EqualTo(new AchieveTexts.Desc(id, ">" + raw.Text, "<" + raw.Complete, ">" + raw.ManualDesc, "<" + raw.ManualComplete)));
+        Assert.That((bold, objects - specials), Is.EqualTo((2, 2)), "once");
+    }
+
     /// <summary>
     /// The data's every trophy in the book: a third in progress at the lowest grade (half its goal), a third done at the
     /// last grade with every reward waiting (each grade cleared at its own time), a third not started.

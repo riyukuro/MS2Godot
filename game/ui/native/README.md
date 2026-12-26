@@ -162,29 +162,6 @@ and its button are; everything else is taken from the movie's layout by the name
 - Texts under each other (`ScrollPlan.Flow`) push the button down; `ScrollWindow.Taller` says by how much.
 - A new kind needs a plan in `ScrollPlan.All`, a `ScrollStage` in the hud, a rig in `ItemScrollWindowTests` and a step in `scroll_window`.
 
-## Signs over heads and places
-
-Names, health bars, shields, stamina, balloons, profile pictures, effect icons, texts over portals, gathering marks, quest arrows and damage
-numbers. The rule classes are the same for both ways; only what draws is swapped.
-
-- **`HeadSigns`** is the drawing side of one kind: it picks the way at the start and when "Original windows" changes, drops every sign of
-  the old way and raises it in the new one. `HeadSignArt` holds the pictures, read once on a worker for all layers of the kind.
-- **One layer for all**: a sign is a `DrawLayer` (a canvas item, no node) below the layer's one host node. At rest nothing is issued; moving
-  a sign is one transform. `LayerTree` and `LayerTrack` play the parts of a clip (`NativePictures.Tracks`): the pictures are issued once, a
-  frame changes places and colours.
-- **`SignSheet`**: the pieces and glyphs the signs use are copied into shared pages when they are first drawn, so signs of many actors are one
-  draw as long as the page, the material and the blend stay the same. Who draws the quads of a picture on its own reads `NativePicture.Drawn`,
-  not `Quads`, which may still name the atlas. A clip (`DrawLayer.Cut`) breaks the draw.
-- **Damage numbers** put plain and added light into one material: the colour goes out multiplied, a red below zero is light, a green below zero
-  goes through the colour matrix of the critical numbers.
-
-What the movies do and the signs follow:
-
-- A hidden clip holds its frame (`noInvisibleAdvance`); it goes on where it was when it shows again.
-- Turned bitmaps inside a nine-part grid are drawn through the grid; turned and masked pieces are flattened on the worker.
-- A layout's box can be empty for an image placed by its class only (`exp.png` of the global damage font): the box of the picture counts.
-- A blend can change along the frames of a clip (`Part.Lights`); a picture's page sizes come from the layout, not from the loaded texture.
-
 ## Windows that are only places
 
 The windows of the player's progress have no film and no frames to count: a list, buttons, a page. They share one form, in
@@ -212,3 +189,31 @@ The windows of the player's progress have no film and no frames to count: a list
 | Adventure level | `AdventureLevelView` | the older window, without weekly missions, stays a movie |
 | Abilities | `CharacterAbilityView` | Korean version only; the reset asks first |
 | Masteries | `MasteryView` | rewards, lists and pages of gathering, crafting, housing and runes |
+| Level-up guide | `LevelUpGuideView` | the ways of a level as pictures; a press opens the window or the map; a level's reward is asked for once |
+| Story quests | `LearningQuestView` | chapters that open and close, the quest's film (`WindowFilm`), one start or reward per press |
+| Level-up rewards | `LevelUpPackageView` | the rewards by level (`RewardPath`) and what is in the chosen box |
+| Dictionary | `GameDictionaryView` | only the rows on screen are made; places and persons in a text can be pressed |
+| Fishing book | `FishingBookView` | the fish of a habitat, unknown ones as a shadow |
+
+## Signs over heads and places
+
+Names, health bars, shields, stamina, balloons, profile pictures, effect icons, texts over portals, gathering marks, quest arrows and damage
+numbers. The rule classes are the same for both ways; only what draws is swapped.
+
+- **`HeadSigns`** is the drawing side of one kind: it picks the way at the start and when "Original windows" changes, drops every sign of
+  the old way and raises it in the new one. `HeadSignArt` holds the pictures, read once on a worker for all layers of the kind.
+- **One layer for all**: a sign is a `DrawLayer` (a canvas item, no node) below the layer's one host node. At rest nothing is issued; moving
+  a sign is one transform. `LayerTree` and `LayerTrack` play the parts of a clip (`NativePictures.Tracks`): the pictures are issued once, a
+  frame changes places and colours.
+- **`SignSheet`**: the pieces and glyphs the signs use are copied into shared pages when they are first drawn, so signs of many actors are one
+  draw as long as the page, the material and the blend stay the same. Who draws the quads of a picture on its own reads `NativePicture.Drawn`,
+  not `Quads`, which may still name the atlas. A clip (`DrawLayer.Cut`) breaks the draw.
+- **Damage numbers** put plain and added light into one material: the colour goes out multiplied, a red below zero is light, a green below zero
+  goes through the colour matrix of the critical numbers.
+
+What the movies do and the signs follow:
+
+- A hidden clip holds its frame (`noInvisibleAdvance`); it goes on where it was when it shows again.
+- Turned bitmaps inside a nine-part grid are drawn through the grid; turned and masked pieces are flattened on the worker.
+- A layout's box can be empty for an image placed by its class only (`exp.png` of the global damage font): the box of the picture counts.
+- A blend can change along the frames of a clip (`Part.Lights`); a picture's page sizes come from the layout, not from the loaded texture.

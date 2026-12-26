@@ -149,6 +149,7 @@ src/Ms2.Ui/Hud/DungeonRoomInfoPanel.cs	name	2	masked where it is drawn: SetMembe
 src/Ms2.Ui/Hud/DungeonRoomInfoPanel.cs	target	-	game data
 src/Ms2.Ui/Hud/DungeonSearchController.cs	target	-	game data
 src/Ms2.Ui/Hud/DynamicActionDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/FishingBookController.cs	d.Name	-	game data
 src/Ms2.Ui/Hud/FittingDollDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/FittingDollDialogController.cs	owner ? 1 : 0	1	not drawn: the owner mark
 src/Ms2.Ui/Hud/GambleDialogController.cs	name	-	game data
@@ -251,6 +252,7 @@ src/Ms2.Ui/Hud/KeySettingSelectController.cs	target	-	game data
 src/Ms2.Ui/Hud/LapenshardSystemController.cs	tabs[i].Name	-	game data
 src/Ms2.Ui/Hud/LapenshardUpgradePanels.cs	name	-	game data
 src/Ms2.Ui/Hud/LearningQuestController.cs	Table.ChapterText(chapter)?.Name ?? ""	-	game data
+src/Ms2.Ui/Hud/LearningQuestController.cs	name	-	game data
 src/Ms2.Ui/Hud/LoginNoticeController.cs	target	-	game data
 src/Ms2.Ui/Hud/MainBarView.cs	name	2	masked where it is drawn: the value is the shown name; the other place is the job's name
 src/Ms2.Ui/Hud/MainBarView.cs	s.Name	1	masked where it is drawn: the value is the shown name
@@ -352,6 +354,9 @@ src/Ms2.Ui/Hud/PhoneChatPage.cs	name	1	not drawn: the name of a callback of the 
 src/Ms2.Ui/Hud/PhoneCommunityQueryWindow.cs	isName	1	not a name: which of the two fields was tapped
 src/Ms2.Ui/Hud/PhoneCommunityWindow.cs	row.Name	2	masked before: the row holds what ShownName gave
 src/Ms2.Ui/Hud/PhoneEnchantWindow.cs	o.Name ?? ""	-	game data
+src/Ms2.Ui/Hud/PhoneFishingBookWindow.cs	d.Name	-	game data
+src/Ms2.Ui/Hud/PhoneGameDictionaryWindow.cs	d.Entry.Name	-	game data
+src/Ms2.Ui/Hud/PhoneGameDictionaryWindow.cs	e.Name	-	game data
 src/Ms2.Ui/Hud/PhoneGuildHost.cs	Rt.ToString(name)	-	game data
 src/Ms2.Ui/Hud/PhoneGuildPages.cs	name	2	masked before: the controller gives the window the shown name and finds the real one for the request
 src/Ms2.Ui/Hud/PhoneGuildWindow.Pages.cs	name + " name"	1	not a name of a player: the name of a drawn part
@@ -362,6 +367,8 @@ src/Ms2.Ui/Hud/PhoneHouseWindow.cs	"count " + name	-	game data
 src/Ms2.Ui/Hud/PhoneHouseWindow.cs	"helper " + name	1	masked before: the controller gives the window the shown name and finds the real one for the request
 src/Ms2.Ui/Hud/PhoneHouseWindow.cs	"name " + name	-	game data
 src/Ms2.Ui/Hud/PhoneHouseWindow.cs	name	4	masked before: a helper's name is the shown one, the controller finds the real one for the request; the other places are names of drawn parts and of a blueprint
+src/Ms2.Ui/Hud/PhoneLearningQuestWindow.cs	"title " + name	-	game data
+src/Ms2.Ui/Hud/PhoneLevelUpGuideWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneMailSendWindow.cs	name + " label"	1	not a name: the label of a field
 src/Ms2.Ui/Hud/PhoneMailWindow.cs	card.Groom + " & " + card.Bride	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhoneMailWindow.cs	open.Sender	1	masked where it is made: the value is the shown name

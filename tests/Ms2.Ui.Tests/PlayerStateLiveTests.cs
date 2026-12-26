@@ -35,6 +35,20 @@ public class PlayerStateLiveTests
         Assert.That(p.Apply(me), Is.EqualTo(new[] { StatusEvent.Level }));
     }
     [Test]
+    public void TheFishingSkillIsTheOwnBlocks()
+    {
+        var p = new PlayerState();
+        var me = new MyCharacter();
+        p.Apply(me, new UserBlock { Name = "a", Mastery = new int[12] });
+        me.User = new UserBlock { Name = "a", Mastery = [0, 2990, 5] };
+        p.Apply(me);
+        Assert.That(p.FishingMastery, Is.EqualTo(2990));
+        me.User.Mastery[1] = 3000;
+        Assert.That(p.Apply(me), Is.Empty);
+        Assert.That(p.FishingMastery, Is.EqualTo(3000));
+    }
+
+    [Test]
     public void AHealthAboveTwoToThe31StaysWhole()
     {
         var me = new MyCharacter { User = new UserBlock { Name = "Gdcap", Level = 3, JobCode = 40, Job = 400, HpMax = 5_000_000_000L, HpCurrent = 4_000_000_000L } };

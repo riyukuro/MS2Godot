@@ -11,7 +11,7 @@ namespace Ms2.Ui.Hud;
 /// are listed by level with a state and the quest's first reward item; the selected level's reward item opens a drop box
 /// (the item's last function argument) whose rows fill the reward slots.
 /// </summary>
-public sealed class LevelUpPackageController : UiController
+public sealed partial class LevelUpPackageController : UiController
 {
     public override string TypeName => "LevelUpPackageDialog";      // GetTypeName (@0x140ea4660)
     public override string Movie => "uileveluppackagedialog";
@@ -51,7 +51,8 @@ public sealed class LevelUpPackageController : UiController
         base.OnLoadComplete();
         if (!Model.HasLocalPlayer) return;
         FillRows();
-        SetRewardSlot(BestLevel());
+        SetRewardSlot(kept ?? BestLevel());
+        kept = null;
     }
 
     /// <summary>vfunc_28 (@0x140ea4890), after UIDialog's: onReceiveItem (PopUInt, SendQuest) and onLevelSelect (PopInt cut to a ushort).</summary>
@@ -81,6 +82,7 @@ public sealed class LevelUpPackageController : UiController
     public override void OnStatus(StatusEvent e)
     {
         if (e != StatusEvent.Level || Host?.Entity == null || !Model.HasLocalPlayer) return;
+        if (Native != null) { FillNativeRows(); return; }
         Host.Invoke("setPC", (uint)(ushort)Pc.Level);
         FillRows();
     }
@@ -92,6 +94,7 @@ public sealed class LevelUpPackageController : UiController
     /// </summary>
     public void OnQuestUpdated(int id)
     {
+        claims.End(id);
         if (IsClosed || Host?.Entity == null) return;
         if (Table?.Quest(id) is not { Type: 5, EventMission: 1 }) return;
         FillRows();
@@ -137,6 +140,8 @@ public sealed class LevelUpPackageController : UiController
         if (State?.Get(quest) is not { Complete: true }) return;
         if (Table?.Quest(quest) == null) return;
         if (!Model.HasLocalPlayer) return;
+        claims.Expire();
+        if (!claims.Begin(quest)) return;       // the answer to the last press is still out
         SendQuest?.Invoke(quest);
     }
 
@@ -150,6 +155,7 @@ public sealed class LevelUpPackageController : UiController
     void FillRows()
     {
         if (Host?.Entity == null || Rule == null) return;
+        if (Native != null) { FillNativeRows(); return; }
         foreach (uint id in Rule.Ids)
         {
             if (Table?.Quest((int)id) is not { } q) continue;
@@ -168,16 +174,17 @@ public sealed class LevelUpPackageController : UiController
     bool Row(List<(string, object)> obj, QuestData q)
     {
         if (q.Conditions.Count == 0) return false;
-        var rec = State?.Get(q.Id);
-        string state = rec is { Complete: true } ? "active" : rec is { IsRewarded: true } ? "inactive" : "lock";
         ushort level = QuestLevel(q);
         obj.Add(("id", (uint)q.Id));
-        obj.Add(("state", state));
+        obj.Add(("state", RowState(q.Id)));
         obj.Add(("level", (int)(short)level));
-        obj.Add(("levelStr", ClientFormat.Format(Model.Tables.Common("s_recommend_contents_level") ?? "", level)));
+        obj.Add(("levelStr", LevelText(level)));
         BindReward(obj, q);
         return true;
     }
+
+    string RowState(int quest) => State?.Get(quest) switch { { Complete: true } => "active", { IsRewarded: true } => "inactive", _ => "lock" };
+    string LevelText(ushort level) => ClientFormat.Format(Model.Tables.Common("s_recommend_contents_level") ?? "", level);
 
     /// <summary>
     /// FUN_140ea57d0 (@0x140ea57d0): the quest's first choice reward with an item, made as a new item (rank as the rarity) with
@@ -186,18 +193,22 @@ public sealed class LevelUpPackageController : UiController
     /// </summary>
     void BindReward(List<(string, object)> obj, QuestData q)
     {
-        if (!Model.HasLocalPlayer) return;
+        string bind = string.Create(CultureInfo.InvariantCulture, $"{TypeName}.{rowSlots.Count + 1}");
+        if (RewardOf(q, bind) is not { } slot) return;
+        Model.ItemSlots[bind] = slot;
+        obj.Add(("binding", bind));
+        rowSlots.Add(bind);
+    }
+
+    ItemInfoSlot RewardOf(QuestData q, string name)
+    {
+        if (!Model.HasLocalPlayer) return null;
         QuestRewardItem reward = null;
         foreach (var item in q.Complete.ChoiceRewards)
             if (item.ItemId != 0) { reward = item; break; }
-        if (reward == null) return;
-        var made = Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank);
-        if (made == null) return;
+        if (reward == null || Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank) is not { } made) return null;
         made.SetCountClamped(reward.Count);
-        string bind = string.Create(CultureInfo.InvariantCulture, $"{TypeName}.{rowSlots.Count + 1}");
-        Model.ItemSlots[bind] = new ItemInfoSlot(bind, made, 0, 0x415, 0x800);
-        obj.Add(("binding", bind));
-        rowSlots.Add(bind);
+        return new ItemInfoSlot(name, made, 0, 0x415, 0x800);
     }
 
     /// <summary>GetRewardItemId (@0x140ea5b50): the first choice reward item of the package quest whose level is <paramref name="level"/>.</summary>
@@ -238,12 +249,13 @@ public sealed class LevelUpPackageController : UiController
     void SetRewardSlot(ushort level)
     {
         if (Host?.Entity == null) return;
+        Native?.Choose(level);
         Binder.Clear();
         int itemId = RewardItemId(level);
         var data = itemId == 0 ? null : Model.Tables.Items.Get(itemId);
         if (data == null)
         {
-            Host.Invoke("setRewardSlot", Host.Obj(("count", 0), ("text", "")));
+            if (Native != null) Native.SetBox("", []); else Host.Invoke("setRewardSlot", Host.Obj(("count", 0), ("text", "")));
             return;
         }
         int args = data.FunctionArgs.Count;
@@ -251,13 +263,11 @@ public sealed class LevelUpPackageController : UiController
         int boxId = data.FunctionArgInt(args - 1, 0);
         var drops = new List<(ItemDropEntry Entry, bool Show)>();
         Model.Tables.IndividualDrops.GetBoxItems(boxId, drops);
-        var obj = new List<(string, object)>
-        {
-            ("count", drops.Count),
-            ("text", ClientFormat.Format(Model.Tables.Common("s_quest_scroll_package_title") ?? "", level)),
-        };
-        for (int i = 0; i < drops.Count; i++)
-            obj.Add(($"slot{i}", Binder.BindNewItem(drops[i].Entry.ItemId, drops[i].Entry.Rank, drops[i].Entry.Count)));
+        string title = ClientFormat.Format(Model.Tables.Common("s_quest_scroll_package_title") ?? "", level);
+        var bound = drops.Select(d => Binder.BindNewItem(d.Entry.ItemId, d.Entry.Rank, d.Entry.Count)).ToList();
+        if (Native != null) { FillNativeBox(title, bound); return; }
+        var obj = new List<(string, object)> { ("count", drops.Count), ("text", title) };
+        for (int i = 0; i < bound.Count; i++) obj.Add(($"slot{i}", bound[i]));
         Host.Invoke("setRewardSlot", Host.Obj(obj.ToArray()));
     }
 }
