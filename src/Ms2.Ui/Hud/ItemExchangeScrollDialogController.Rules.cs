@@ -20,12 +20,14 @@ public sealed partial class ItemExchangeScrollDialogController
 
     public Func<long> ServerTime = static () => 0;
 
-    sealed record Kept(int Made, long Target, IReadOnlyList<MasteryRecipeTable.Ingredient> Ingredients, long Wanted, int Puts, int Owed);
-    protected override object More => new Kept(Native == null && Row?.Type != ItemExchangeScroll.TypeUpgrade ? MakeCount() : made, TargetUid, Ingredients, wanted, puts, Owed);
+    sealed record Kept(int Made, long Target, IReadOnlyList<MasteryRecipeTable.Ingredient> Ingredients, long Wanted, int Puts, int Owed, ItemExchangeScrollData Row);
+    protected override object More => new Kept(Native == null && Row?.Type != ItemExchangeScroll.TypeUpgrade ? MakeCount() : made, TargetUid, Ingredients, wanted, puts, Owed, Row);
 
     void GoOn()
     {
-        if (TakeOver?.More is Kept k) (made, TargetUid, Ingredients, wanted, puts, Owed) = (k.Made, k.Target, k.Ingredients, k.Wanted, k.Puts, k.Owed);
+        if (TakeOver?.More is not Kept k) return;
+        Row ??= k.Row;                                         // the scroll may be gone already
+        (made, TargetUid, Ingredients, wanted, puts, Owed) = (k.Made, k.Target, k.Ingredients, k.Wanted, k.Puts, k.Owed);
     }
 
     void LeaveOwed()
@@ -69,9 +71,9 @@ public sealed partial class ItemExchangeScrollDialogController
 
     bool Upgrades => Row?.Type == ItemExchangeScroll.TypeUpgrade;
     /// <summary>An exchange can be asked for.</summary>
-    bool Ready => Row != null && !Holding && wanted == 0 && puts == 0 && (!Upgrades || Inside is { } target && Fits(target));
+    bool Ready => Row != null && !Holding && puts == 0 && (!Upgrades || Inside is { } target && Fits(target));
 
-    public override ScrollPlan Plan => FindRow() switch { { Type: ItemExchangeScroll.TypeUpgrade } => ScrollPlan.Upgrade, { Require.Count: 0 } => ScrollPlan.Alone, _ => ScrollPlan.Exchange };
+    public override ScrollPlan Plan => (Row ?? FindRow() ?? (TakeOver?.More as Kept)?.Row) switch { { Type: ItemExchangeScroll.TypeUpgrade } => ScrollPlan.Upgrade, { Require.Count: 0 } => ScrollPlan.Alone, _ => ScrollPlan.Exchange };
     protected override long Used => ScrollUid;
     protected override Item Inside => TargetUid == 0 ? null : FindItem(TargetUid);
     protected override Item InBag(long uid) => FindItem(uid);
@@ -85,7 +87,6 @@ public sealed partial class ItemExchangeScrollDialogController
     protected override void Offer(long uid)
     {
         if (Holding || Row == null || FindItem(uid) == null) return;
-        var before = (wanted, puts);
         (wanted, puts) = (uid, puts + 1);
         Send(new ItemExchangeTargetRequest(ScrollUid, uid));
         Refresh();

@@ -37,7 +37,4 @@ public sealed partial class ItemRepackingScrollDialogController
             Label = "$s_item_repacking_scroll_ok", On = SlotItem != null, Waiting = Holding,
         };
     }
-
-    /// <summary>What was shown while the scroll was there: the server takes it before the answer comes.</summary>
-    ScrollBoard last;
 }

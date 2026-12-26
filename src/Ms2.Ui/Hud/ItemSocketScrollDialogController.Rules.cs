@@ -38,7 +38,4 @@ public sealed partial class ItemSocketScrollDialogController
             Label = "$s_itemsocket_scroll_btn_action", On = !empty, Waiting = Holding,
         };
     }
-
-    /// <summary>What was shown while the scroll was there: the server takes it before the answer comes.</summary>
-    ScrollBoard last;
 }

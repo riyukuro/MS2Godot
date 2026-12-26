@@ -107,9 +107,6 @@ public sealed partial class EnchantScrollDialogController
         if (Begins(uid)) Book.Enchant(uid);
     }
 
-    /// <summary>What was shown while the scroll was there: the server takes it before the answer comes.</summary>
-    ScrollBoard last;
-
     protected override ScrollBoard Board()
     {
         if (Book.Find(Book.ScrollUid) is not { } scroll) return Finished || InFlight ? last : null;

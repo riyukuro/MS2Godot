@@ -12,13 +12,16 @@ public abstract class ItemScrollController : ScrollDialogController
     /// <param name="Asked">The item the scroll is used on, sent and not answered; 0 for none.</param>
     /// <param name="Done">The box that says it is done, while it is on the screen.</param>
     /// <param name="More">What only this kind of window has.</param>
-    public sealed record Held(long Scroll, long Item = 0, long Asked = 0, MessageBoxData Done = null, object More = null);
+    /// <param name="Shown">What the window says while the scroll is being used: the server may have taken it already.</param>
+    public sealed record Held(long Scroll, long Item = 0, long Asked = 0, MessageBoxData Done = null, object More = null, ScrollBoard Shown = null);
 
-    public Held Unanswered => new(Used, Inside?.Uid ?? 0, asked, done, More);
+    public Held Unanswered => new(Used, Inside?.Uid ?? 0, asked, done, More, InFlight || Finished ? last : null);
     public Held TakeOver { get; init; }
 
     long asked;
     MessageBoxData done;
+    /// <summary>What was shown while the scroll was there: the server takes it before the answer comes.</summary>
+    protected ScrollBoard last;
     /// <summary>The window is on its way out.</summary>
     protected bool closing;
     /// <summary>What was asked for has no answer yet. No time gives the button back: the answer does, or the window's end.</summary>
@@ -78,7 +81,7 @@ public abstract class ItemScrollController : ScrollDialogController
         if (TakeOver is { } held)
         {
             if (held.Item != 0 && InBag(held.Item) is { } item && (held.Asked != 0 || held.Done != null || Fits(item))) PutIn(item);
-            asked = held.Asked;
+            (asked, last) = (held.Asked, held.Shown);
             if (held.Done is { } box && BoxShown(box)) (done, box.Callback) = (box, Over);
         }
         Refresh();
@@ -89,6 +92,7 @@ public abstract class ItemScrollController : ScrollDialogController
     {
         if (Holding || uid == 0) return false;
         asked = uid;
+        if (Native == null) Board();                           // the movie says it itself; the drawn look after it needs it
         Refresh();
         return true;
     }
