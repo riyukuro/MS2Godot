@@ -163,7 +163,7 @@ public sealed class PhoneKit
         for (int i = 0; i < lines.Length; i++) p.Texts.Add(new PhoneText(lines[i], size, color, x, Round(middle + i * LinePitch(size)), align));
     }
 
-    static uint InkOn(PhoneLook look) => look switch
+    public static uint InkOn(PhoneLook look) => look switch
     {
         PhoneLook.Cell => OnCell, PhoneLook.Field => InField, PhoneLook.Off => OffInk, _ => Ink,
     };
@@ -366,7 +366,8 @@ public sealed class PhoneKit
     }
 
     /// <summary>Lines of a wrapped text: at its spaces, and inside a word that is wider than the room (or has no spaces, as Chinese).</summary>
-    public List<PhoneRun[]> Wrap(IReadOnlyList<PhoneRun> runs, int size, double width)
+    /// <param name="signsHold">A sign takes the word before it along to the next line: a price stays beside its sign.</param>
+    public List<PhoneRun[]> Wrap(IReadOnlyList<PhoneRun> runs, int size, double width, bool signsHold = false)
     {
         var lines = new List<PhoneRun[]>();
         var line = new List<PhoneRun>();
@@ -387,6 +388,20 @@ public sealed class PhoneKit
         {
             used += Advance(s, size);
             if (line.Count > 0 && line[^1].Color == color && line[^1].Icon == null) line[^1] = new PhoneRun(line[^1].Text + s, color); else line.Add(new PhoneRun(s, color));
+        }
+        // takes the line's last word off it, unless it is all the line has or does not fit beside the sign
+        PhoneRun LastWord(double sign)
+        {
+            var last = line[^1];
+            if (last.Icon != null) return default;
+            // a number has no space before it in a text without spaces
+            string text = last.Text.TrimEnd();
+            int cut = Math.Max(0, text.Length - 1);
+            while (cut > 0 && text[cut - 1] != ' ' && KindOf(text[cut]) == 0 && KindOf(text[cut - 1]) == 0) cut--;
+            string word = last.Text[cut..];
+            if (cut == 0 && line.Count == 1 || word.Trim().Length == 0 || Advance(word, size) + sign > width) return default;
+            if (cut == 0) line.RemoveAt(line.Count - 1); else line[^1] = new PhoneRun(last.Text[..cut], last.Color);
+            return new PhoneRun(word, last.Color);
         }
         // a mark that closes what stands before it does not begin a line: the last letter or word goes with it
         (int From, double Room) Taken(string next)
@@ -413,7 +428,12 @@ public sealed class PhoneKit
             if (run.Icon != null)
             {
                 double wide = SignWidth(run.Icon, size) + SignGap(size);
-                if (line.Count > 0 && used + wide > width) End();
+                if (line.Count > 0 && used + wide > width)
+                {
+                    var word = signsHold ? LastWord(wide) : default;
+                    End();
+                    if (word.Text != null) Add(word.Text, word.Color);
+                }
                 line.Add(run);
                 used += wide;
                 continue;

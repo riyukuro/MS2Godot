@@ -14,7 +14,7 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/house_wall_jump.tscn): the own pc jumping at a Tria house wall. Tria's property house
 /// (the one with the yellow house sign, tr_fi_struc_property_A01_ at (1800, -2400, 3450)) has one concave collision mesh. The pc
 /// runs and jumps at its side from the porch slab and must never end inside the house's volume. The mesh is one-sided and its
-/// walls lean by about 2 degrees: a move that grazes a wall stopped one skin short along the move (CharacterController.cpp:925-928),
+/// walls lean by about 2 degrees: a move that grazes a wall stopped one skin short along the move (NxController.DoSweepTest),
 /// which leaves skin x cos(angle) off the wall plane, too close for our sweeps, and the next sweep then began inside
 /// the wall's front and passed it. 17 azimuths (every 22 degrees) at two frame rates, 6 jumps each.
 /// Quits with 0 when the capsule centre never gets inside and enough sequences reached the house (MinReached), else 1.

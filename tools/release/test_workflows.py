@@ -70,8 +70,8 @@ def evaluate(text, context):
 class EngineWorkflow(unittest.TestCase):
     PUSH = {"github.event_name": "push", "github.ref": "refs/heads/main", "github.ref_type": "branch"}
     BY_HAND = {**PUSH, "github.event_name": "workflow_dispatch"}
-    RELEASE = {**BY_HAND, "inputs.release_tag": "engine-4.8-stable-ms10"}
-    TAG = {"github.event_name": "push", "github.ref": "refs/tags/engine-4.8-stable-ms10", "github.ref_type": "tag"}
+    RELEASE = {**BY_HAND, "inputs.release_tag": "engine-4.8-stable-ms11"}
+    TAG = {"github.event_name": "push", "github.ref": "refs/tags/engine-4.8-stable-ms11", "github.ref_type": "tag"}
 
     def stops(self, new, running):
         """Whether the start of one run stops the other."""

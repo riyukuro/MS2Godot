@@ -16,7 +16,7 @@ namespace Ms2Godot.Tests;
 ///   ignoreCollisionGroups 20 (groups 2 and 4, heavy gunner JetBoots 10600081; StateSkill::FUN_1417edc20,
 ///   stateskill.cpp:2862-2874) passes it, and so does a plain move once the npc is dead.
 /// - A live npc pressing the standing player (each move starts inside its capsule): the moves pass through it, as with no
-///   npc there (SweepCapsuleBox d == 0, CharacterController.cpp:366-374), and allocate nothing.
+///   npc there (a shape a sweep starts in is no hit, NxController.IgnoreBody), and allocate nothing.
 /// - Click to move passes a live npc: the click ray picks the floor under it (FUN_140ad3740 picks block models only) and
 ///   the forward probe (groups 0x201, FUN_140ad2830) does not hit it.
 /// - A blob shadow over a live npc lies on the floor under it: the shadow's ground ray takes groups 0x389 (PCBase::vfunc_93).
@@ -115,7 +115,7 @@ public partial class NpcCapsuleCheck : Node3D
 
     // A live npc pressing the runner, as a mob walking into a standing player in melee: npc 4's capsule 20 behind the
     // runner each step, so every step starts inside it, and the runner stepping 2 along +x. The sweeps pass through a
-    // controller they start inside (SweepCapsuleBox d == 0, CharacterController.cpp:366-374), so the runner ends where it
+    // controller they start inside (as NxController.IgnoreBody says), so the runner ends where it
     // does with no npc there, and the start inside the npc's capsule allocates nothing.
     void Pressed()
     {

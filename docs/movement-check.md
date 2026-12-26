@@ -9,6 +9,8 @@ Two scenes hold our character to the original's paths, frame by frame:
   (109 courses, each at 30, 60, 144 and 240 frames a second, some with one long frame). Needs `MS2_DATA`.
 
 The expected places come from the controller library the original is linked with (PhysX 2.8.4), driven by the original's state rules.
+They are measurements only: the controller's code (`game/scripts/movement/NxController.cs`) follows the later form of it that NVIDIA published
+with PhysX 4.1 (BSD 3-clause), and where these courses show the original moving differently, its comments say so.
 The original moves in the frame after the one whose keys it read and we move in the same one, so the right answer is its path one frame
 earlier.
 
