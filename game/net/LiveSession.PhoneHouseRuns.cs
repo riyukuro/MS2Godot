@@ -180,6 +180,7 @@ public partial class LiveSession
         if (a[1] != "read") return;
         check($"{step}: the page opens", await Page(PhoneHouseWindow.Tab.House));
         shot("phone_read_page.png");
+        House()?.OpenPage(false);
     }
 }
 #endif
