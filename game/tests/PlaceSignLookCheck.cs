@@ -257,6 +257,7 @@ public sealed partial class PlaceSignLookCheck : Node
         int columns = (int)(stage.X / 150);
         const int Marks = 40;
         bool behind = false;
+        int tick = 0;
         var table = tables.MasteryRecipes;
         var ids = Enumerable.Range(3, 4).SelectMany(t => table.Recipes(t).Select(static r => r.Id).Take(5)).ToArray();
         var data = new Ms2.Ui.MasteryData();
@@ -267,7 +268,8 @@ public sealed partial class PlaceSignLookCheck : Node
             Table = table, Data = data,
             PlayerPosition = static () => (0, 0, 0),
             FindNode = n => nodes.GetValueOrDefault(n),
-            Project = n => behind ? null : new MasteryObjectMarkController.Screen(80 + n.RowId % columns * 145.35f, 130 + n.RowId / columns * 131.15f, 0),
+            // every fifth is out of sight for a while in its coming, and goes on from there
+            Project = n => behind || n.RowId % 5 == 1 && tick - (Marks - 1 - n.RowId) is > 3 and < 15 ? null : new MasteryObjectMarkController.Screen(80 + n.RowId % columns * 145.35f, 130 + n.RowId / columns * 131.15f, 0),
             Insufficient = id => id == ids[2] || id == ids[8],
             Gathered = () => ids.Where((_, i) => i % 4 != 0).ToDictionary(static id => id, id => (int)(table.Find(id).HighPropLimit + (Array.IndexOf(ids, id) % 4 - 1) * table.Find(id).NormalPropLimit)),
             // every fourth a letter longer than the one before it, about the width the box is made for
@@ -289,7 +291,7 @@ public sealed partial class PlaceSignLookCheck : Node
             layer.AddChild(movie);
             while (c.Host?.Entity == null) yield return 1;
         }
-        for (int tick = 0; tick < 62; tick++)
+        for (; tick < 62; tick++)
         {
             if (tick == 45) signs?.Rescale(u);
             if (tick < Marks) c.AddNodeMark(nodes["node" + (Marks - 1 - tick)]);
@@ -317,7 +319,7 @@ public sealed partial class PlaceSignLookCheck : Node
             CanShowBeam = static () => true,
             PlayerPosition = static () => new(400, 400, 0),
             NpcDead = id => id == late,
-            NpcAnchor = static id => new(60 + id % 12 * 31.35f, 120 + id / 12 * 70.15f, 0),
+            NpcAnchor = static id => new(60 + id % 12 * 31.35f + (id == 5 ? 15 : 0), 120 + id / 12 * 70.15f, 0),
             PortalPosition = static _ => new(560, 300, 200),
             PortalShown = static _ => true,
             Project = static p => (p.X, p.Y, 0),

@@ -23,7 +23,7 @@ namespace Ms2Godot.Tests;
 public sealed partial class HeadGaugeLookCheck : Node
 {
     const int Shields = 72, Hexagons = 12;
-    const int Over = 28;   // the local player's: over the one that came later and stands over its lower half
+    const int Over = 28;   // the local player's: above the later ones
     readonly List<string> fails = new();
     PackSet packs;
     UiAssets assets;
@@ -115,10 +115,10 @@ public sealed partial class HeadGaugeLookCheck : Node
         }
         int columns = (int)(stage.X / 140);
         int tick = 0;
-        // some stand over their neighbours; some are out of sight for a while in their coming, their flash and their going
+        // the local player's stands over the lower half of the bar that came later; some are out of sight for a while in their coming, their flash and their going
         (float, float, float)? At(ShieldBarController.Actor a) =>
             a.ObjectId % 6 == 2 && (tick - a.ObjectId + 1) is > 3 and < 11 or > 52 and < 57 or > 77 and < 83 ? null
-            : (80 + (a.ObjectId - 1) % columns * 140.35f, 60 + (a.ObjectId - 1) / columns * 45.15f + (a.ObjectId % 9 == 1 ? 38 : 0), 0);
+            : (80 + (a.ObjectId - 1) % columns * 140.35f, 60 + (a.ObjectId - 1) / columns * 45.15f + (a.ObjectId == Over ? 38 : 0), 0);
         var bars = new ShieldBarController.Entity[Shields];
         for (; tick < 100; tick++)
         {
