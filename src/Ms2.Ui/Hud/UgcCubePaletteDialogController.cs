@@ -554,7 +554,7 @@ public sealed class UgcCubePaletteDialogController : UiController
         {
             if (t.Box != CubePalette.RecentBox) continue;
             Filter.Text = "";
-            if (Filter.Box != t.Box) OnCallback("onCubeTypeChange", new object[] { (uint)t.Id, (uint)t.Box });
+            OnCallback("onCubeTypeChange", new object[] { (uint)t.Id, (uint)t.Box });
             Focus(0, itemId);
             return;
         }
