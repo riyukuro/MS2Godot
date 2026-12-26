@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using System.Globalization;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
@@ -207,7 +208,7 @@ public abstract class PhoneTradeWindow : PhoneWindow, IPhoneBagPage
         sheet.Tab = sheetTab;
         if (sheetTab == 1 && (worn = beside(item)) != null) sheet.Binding = EquippedKey;
         sheet.Tabs.Add(new("this one", Bags("this_one"), () => ShowTab(0)));
-        sheet.Tabs.Add(new("equipped", Word("s_word_equiped", Bags("equipped")), () => ShowTab(1)));
+        sheet.Tabs.Add(new("equipped", OwnWords.GameWord(Data?.Tables.Common("s_word_equiped"), InventoryController.OfferKey + "equipped", Bags("equipped")), () => ShowTab(1)));
     }
 
     void ShowTab(int i)

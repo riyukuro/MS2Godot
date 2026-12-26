@@ -492,6 +492,7 @@ public static class GameOptions
     static void LoadLocked()
     {
         System.Threading.Interlocked.Increment(ref Loads);
+        Ms2.Formats.World.OwnWords.Tables ??= Ui.UiAssets.OwnText;   // our own sentences follow the language this file names
         XDocument doc = null;
         var path = FilePath;
         var user = GameOption.ReadFile(path, out bool unread);

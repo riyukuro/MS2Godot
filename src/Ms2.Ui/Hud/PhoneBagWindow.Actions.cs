@@ -74,7 +74,7 @@ public sealed partial class PhoneBagWindow
         bag.Changes(item, changes);
         for (int i = 0; i < changes.Count && i < 3; i++) s.Row.Add(ChangeCell(changes[i], at, item.Uid));
         if (OffersQuick(item)) s.Small.Add(new PhoneKit.Cell("quick slot", Own("quick_slot"), () => QuickMenu(at, item.Uid), Key: "of " + item.Uid));
-        if (bag.OffersLock(item)) s.Small.Add(new PhoneKit.Cell("lock", Tr("$s_inventory_item_lock"), () => ForItem(at, item.Uid, () => Press("m_itemLock")), Icon: "lock",
+        if (bag.OffersLock(item)) s.Small.Add(new PhoneKit.Cell("lock", Tr("$s_itemlock_tab_lock"), () => ForItem(at, item.Uid, () => Press("m_itemLock")), Icon: "lock",
             Look: bag.IsLocked(item) ? PhoneLook.CellOn : PhoneLook.Grey, Key: "of " + item.Uid));
     }
 
@@ -267,7 +267,7 @@ public sealed partial class PhoneBagWindow
         if (Worn.Defense.Value.Length > 0) Row(PhoneMarkup.Text(Tr(Worn.Defense.Label ?? "")), Worn.Defense.Value, PhoneKit.OnCell, box.W - g);
         if (Worn.Points.Count > 0)
         {
-            Head(Own("points"), Worn.Left is { } left ? left.ToString() : null);
+            Head(Tr("$s_achieve_reward_filter_statpoint"), Worn.Left is { } left ? left.ToString() : null);
             for (int i = 0; i < Worn.Points.Count; i++)
             {
                 int row = i;
@@ -298,7 +298,7 @@ public sealed partial class PhoneBagWindow
         {
             new("reset points", Word("s_gameoption_input_reset_title", "reset"), Worn.ResetPoints, Worn.CanReset ? null : Own("no_reset")),
         };
-        if (Worn.Has(CharacterPart.Screenshot)) cells.Add(new("take picture", Own("picture"), () => Worn.Tell("onScreenshot")));
+        if (Worn.Has(CharacterPart.Screenshot)) cells.Add(new("take picture", Tr("$s_myInfo_menu_take_photo"), () => Worn.Tell("onScreenshot")));
         cells.Add(new("character more", Own("more"), PageMenu));
         Kit.ButtonRow(a.Parts, "character foot", FootOf(a), cells, M.Small);
     }
@@ -308,7 +308,7 @@ public sealed partial class PhoneBagWindow
         var cells = new List<PhoneKit.Cell>();
         if (Worn.TitlesOn && Worn.Titles.Count > 0) cells.Add(new("titles", Word("s_maid_label_title", "title"), TitleMenu));
         if (Worn.OwnMotto) cells.Add(new("motto", Own("motto"), () => Worn.Tell("onChangeTodayMemo")));
-        if (Worn.OwnPicture) cells.Add(new("portrait", Own("portrait"), () => Worn.Tell("onChangeProfile")));
+        if (Worn.OwnPicture) cells.Add(new("portrait", Tr("$s_myInfo_menu_select_profile_disable"), () => Worn.Tell("onChangeProfile")));
         if (Worn.Has(CharacterPart.Symbol)) cells.Add(new("insignia", Own("insignia"), () => Worn.Tell("onSymbolClick")));
         if (Worn.Has(CharacterPart.News)) cells.Add(new("news", Own("news"), () => Worn.Tell("OnClickMyNews")));
         if (Worn.Has(CharacterPart.Wedding)) cells.Add(new("wedding", Own("wedding"), () => Worn.Tell("onWedding")));

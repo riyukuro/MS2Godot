@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Ms2.Formats.World;
 using Ms2.Ui.Items;
 
 namespace Ms2.Ui;
@@ -9,7 +10,7 @@ namespace Ms2.Ui;
 /// player sees what they give and get, the items with their counts, enchant and limit break levels and the mesos, with a
 /// line when the other side changed its offer since the player first locked, and one when the player gets nothing. Built
 /// from the trade window's own state only (the slots the server filled and the side mesos of mode 10), so it works on any
-/// server. The texts are this port's own English.
+/// server. The texts are this port's own (<see cref="OwnWords"/>).
 /// </summary>
 public static class TradeSummary
 {
@@ -31,15 +32,15 @@ public static class TradeSummary
             new(slots.Where(i => i != null).Select(Entry.Of).ToArray(), meso);
     }
 
-    public const string Title = "Check the trade before you confirm.";
-    public const string GiveHeader = "You give";
-    public const string GetHeader = "You get";
-    public const string NothingLine = "Nothing";
-    public const string ChangedWarning = "The other side changed its offer since you first locked.";
-    public const string GetNothingWarning = "You get nothing in this trade.";
-    public const string NoRoomWarning = "Your bag is too full for all of this. What does not fit may be lost.";
-    public const string NewTag = "(new)";
-    public const string RemovedHeader = "No longer offered:";
+    public static string Title => OwnWords.Of("Check the trade before you confirm.");
+    public static string GiveHeader => OwnWords.Of("You give");
+    public static string GetHeader => OwnWords.Of("You get");
+    public static string NothingLine => OwnWords.Of("Nothing");
+    public static string ChangedWarning => OwnWords.Of("The other side changed its offer since you first locked.");
+    public static string GetNothingWarning => OwnWords.Of("You get nothing in this trade.");
+    public static string NoRoomWarning => OwnWords.Of("Your bag is too full for all of this. What does not fit may be lost.");
+    public static string NewTag => OwnWords.Of("(new)");
+    public static string RemovedHeader => OwnWords.Of("No longer offered:");
 
     const string HeaderColor = "#ffd200";
     const string WarnColor = "#ff6464";
@@ -135,9 +136,9 @@ public static class TradeSummary
     }
 
     /// <summary>"and N more": the rows left out.</summary>
-    public static string More(int n) => "and " + n.ToString(CultureInfo.InvariantCulture) + " more";
+    public static string More(int n) => OwnWords.Of("and {0} more", n);
 
-    /// <summary>The lines <paramref name="html"/> is counted at: its text (tags left out, an entity one character) at
+    /// <summary>The lines <paramref name="html"/> is counted at: its text (tags left out, an entity one character, a wide one two) at
     /// <see cref="CharsPerLine"/> a line, at least 1; 0 for null.</summary>
     public static int Lines(string html)
     {
@@ -148,7 +149,7 @@ public static class TradeSummary
             char ch = html[i];
             if (ch == '<' && html.IndexOf('>', i) is int close and >= 0) { i = close; continue; }
             if (ch == '&' && html.IndexOf(';', i) is int semi and >= 0 && semi - i <= 8) i = semi;
-            n++;
+            n += ch >= '\u1100' ? 2 : 1;    // a Korean, Japanese or Chinese character is as wide as two
         }
         return Math.Max(1, (n + CharsPerLine - 1) / CharsPerLine);
     }
@@ -181,7 +182,7 @@ public static class TradeSummary
             string line = RemovedHeader + " " + string.Join(", ", names.Take(k)) + (k < names.Count ? " " + More(names.Count - k) : "");
             if (Lines(line) <= RemovedLines) return Color(line, WarnColor);
         }
-        return Color(RemovedHeader + " " + rows.Count.ToString(CultureInfo.InvariantCulture) + (rows.Count == 1 ? " item" : " items"), WarnColor);
+        return Color(RemovedHeader + " " + (rows.Count == 1 ? OwnWords.Of("1 item") : OwnWords.Of("{0} items", rows.Count)), WarnColor);
     }
 
     /// <summary>Identical entries (item, levels, rarity and the new tag) as one row with their counts summed, in first-seen
@@ -218,8 +219,8 @@ public static class TradeSummary
     {
         if (meso == 0 && was == null) return null;
         string line = Mesos(meso);
-        if (fee > 0) line += " (fee " + Group(fee) + ")" + (string.IsNullOrEmpty(feeNote) ? "" : " " + feeNote);
-        if (was is long w) line += " " + Color("(was " + Group(w) + ")", WarnColor);
+        if (fee > 0) line += " " + OwnWords.Of("(fee {0})", Group(fee)) + (string.IsNullOrEmpty(feeNote) ? "" : " " + feeNote);
+        if (was is long w) line += " " + Color(OwnWords.Of("(was {0})", Group(w)), WarnColor);
         return line;
     }
 
@@ -227,16 +228,16 @@ public static class TradeSummary
     public static string ItemLine(Entry e, Func<Entry, string> name, Func<int, uint> rarityColor)
     {
         string n = PlayerText.Escape(name?.Invoke(e) ?? "");
-        if (n.Length == 0) n = "Item " + e.ItemId.ToString(CultureInfo.InvariantCulture);
+        if (n.Length == 0) n = OwnWords.Of("Item {0}", e.ItemId);
         if (rarityColor != null) n = Color(n, "#" + (rarityColor(e.Rarity) & 0xffffff).ToString("x6", CultureInfo.InvariantCulture));
         var sb = new StringBuilder(n);
         sb.Append(" x").Append(e.Count.ToString(CultureInfo.InvariantCulture));
         if (e.Enchant > 0) sb.Append(" +").Append(e.Enchant.ToString(CultureInfo.InvariantCulture));
-        if (e.LimitBreak > 0) sb.Append(e.Enchant > 0 ? ", " : " ").Append("limit break ").Append(e.LimitBreak.ToString(CultureInfo.InvariantCulture));
+        if (e.LimitBreak > 0) sb.Append(e.Enchant > 0 ? ", " : " ").Append(OwnWords.Of("limit break {0}", e.LimitBreak));
         return sb.ToString();
     }
 
-    public static string Mesos(long meso) => Group(meso) + " mesos";
+    public static string Mesos(long meso) => OwnWords.Of("{0} mesos", Group(meso));
 
     static string Group(long n) => NumberText.Group(n.ToString(CultureInfo.InvariantCulture));
 

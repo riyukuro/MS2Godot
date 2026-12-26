@@ -1,4 +1,5 @@
 using System.Text;
+using Ms2.Formats.World;
 
 namespace Ms2.Formats.Options;
 
@@ -33,8 +34,8 @@ public sealed class SettingsProfiles(string folder)
     public const int MaxProfiles = 8;
     const string FilePrefix = "profile-", FileSuffix = ".zip";
 
-    public const string NoName = "Enter a name first.";
-    public const string Full = "Remove a profile first.";
+    public static string NoName => OwnWords.Of("Enter a name first.");
+    public static string Full => OwnWords.Of("Remove a profile first.");
 
     /// <summary>The name as it is kept: control characters out, white space at the ends off, cut to the length; empty when nothing
     /// is left. A cut never splits a character of two code units.</summary>

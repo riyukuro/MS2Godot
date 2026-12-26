@@ -263,7 +263,7 @@ public sealed class PhonePlayerTradeWindow : PhoneWindow, IPhoneBagPage
     int shownSlot;
     long shownItem;
 
-    long Held(string binding) => binding == null ? 0 : binding == BagKey ? Bag?.Controller.FindItem(shownItem)?.Uid ?? 0 : controller.TradeSlotItem(binding)?.Uid ?? 0;
+    long Held(string binding) => binding == null ? 0 : binding == BagKey ? Bag?.Controller.View?.FindByUid(shownItem)?.Uid ?? 0 : controller.TradeSlotItem(binding)?.Uid ?? 0;
 
     void ShowItem(string binding, int slot)
     {

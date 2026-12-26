@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Ms2.Formats.World;
 using Ms2.Ui.Accessibility;
 using Ms2.Ui.Hud;
 
@@ -14,7 +15,7 @@ namespace Ms2Godot;
 /// </summary>
 public static class GameTts
 {
-    public const string UnavailableReason = "No system text-to-speech voices found.";
+    public static string UnavailableReason => OwnWords.Of("No system text-to-speech voices found.");
 
     static TtsSpeaker speaker;
     static ITtsBackend backend;

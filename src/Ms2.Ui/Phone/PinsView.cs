@@ -1,4 +1,5 @@
 using Ms2.Formats.Model;
+using Ms2.Formats.World;
 using Ms2.Ui.Hud;
 
 namespace Ms2.Ui.Phone;
@@ -36,10 +37,15 @@ public sealed class PinsView : SmallWindow
         if (refused != null) note = (refused, PhoneKit.Gold);
     }
 
-    public const string Heading = "Map pins", Empty = "No pins on this map yet.", NoChoice = "Choose a pin first.",
-        HintMouse = "Shift+click on the minimap sets a pin there.", HintTouch = "Choose a pin to rename or remove it.",
-        HintPlace = "\"Pin my place\" sets a pin where you stand.",
-        Added = "The pin is set.", Renamed = "Renamed.", Removed = "Removed.";
+    public static string Heading => OwnWords.Of("Map pins");
+    public static string Empty => OwnWords.Of("No pins on this map yet.");
+    public static string NoChoice => OwnWords.Of("Choose a pin first.");
+    public static string HintMouse => OwnWords.Of("Shift+click on the minimap sets a pin there.");
+    public static string HintTouch => OwnWords.Of("Choose a pin to rename or remove it.");
+    public static string HintPlace => OwnWords.Of("\"Pin my place\" sets a pin where you stand.");
+    public static string Added => OwnWords.Of("The pin is set.");
+    public static string Renamed => OwnWords.Of("Renamed.");
+    public static string Removed => OwnWords.Of("Removed.");
     const int Columns = 3, Rows = MapPins.MaxPerMap / Columns, Gap = 16, NoteHeight = 140;
     const int GridHeight = Rows * Cell + (Rows + 1) * Gap;
 
@@ -107,20 +113,20 @@ public sealed class PinsView : SmallWindow
         string none = host.Refusal ?? (chosen == null ? NoChoice : null);
         Field = new PhoneRect(row.X, row.Y, row.W - rename - M.Gap, row.H);
         Parts.Add(new PhonePart { Name = "name", Kind = PhoneKind.Field, Look = PhoneLook.Field, Box = Field, Row = "name", Tap = () => WantsField?.Invoke() });
-        Kit.ButtonRow(Parts, "name", new PhoneRect(row.Right - rename, row.Y, rename, row.H), new PhoneKit.Cell[] { new("rename", "Rename", Rename, none) }, size);
+        Kit.ButtonRow(Parts, "name", new PhoneRect(row.Right - rename, row.Y, rename, row.H), new PhoneKit.Cell[] { new("rename", OwnWords.Of("Rename"), Rename, none) }, size);
         Kit.ButtonRow(Parts, "buttons", buttons, new PhoneKit.Cell[]
         {
-            new("add", "Pin my place", Add, host.Refusal, Look: PhoneLook.Yellow), new("remove", "Remove", () => { Asking = true; Say(""); }, none),
+            new("add", OwnWords.Of("Pin my place"), Add, host.Refusal, Look: PhoneLook.Yellow), new("remove", OwnWords.Of("Remove"), () => { Asking = true; Say(""); }, none),
         }, size);
     }
 
     void BuildQuestion(PhoneRect row, PhoneRect buttons)
     {
         var p = new PhonePart { Name = "question", Kind = PhoneKind.Text, Look = PhoneLook.None, Box = row };
-        Parts.Add(Kit.Face(p, $"Remove \"{chosen.Name}\"?", M.Text(LabelSize), PhoneKit.White));
+        Parts.Add(Kit.Face(p, OwnWords.Of("Remove \"{0}\"?", chosen.Name), M.Text(LabelSize), PhoneKit.White));
         Kit.ButtonRow(Parts, "buttons", buttons, new PhoneKit.Cell[]
         {
-            new("yes", "Remove", () => Answer(true), Look: PhoneLook.Yellow), new("no", "Cancel", () => Answer(false)),
+            new("yes", OwnWords.Of("Remove"), () => Answer(true), Look: PhoneLook.Yellow), new("no", OwnWords.Of("Cancel"), () => Answer(false)),
         }, M.Text(LabelSize));
     }
 

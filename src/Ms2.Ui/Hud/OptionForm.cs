@@ -670,7 +670,9 @@ public sealed partial class OptionForm : IOptionTab
         {
             string label = Read(sheetLabel(c));
             int at = label.LastIndexOf(": ", StringComparison.Ordinal);
-            return at < 0 ? null : label[(at + 2)..];
+            if (at >= 0) return label[(at + 2)..];
+            at = label.LastIndexOf('\uFF1A');   // the colon of Japanese and Chinese
+            return at < 0 ? null : label[(at + 1)..];
         }
         if (c.Name is "m_quality" or "m_effectStep") return null;
         if (c.Name == CameraOptionPage.VibrateStrengthControl) return (int)Math.Round(c.Value) + "%";

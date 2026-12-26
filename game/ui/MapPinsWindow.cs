@@ -1,5 +1,6 @@
 using Ms2.Formats.Model;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
@@ -11,8 +12,10 @@ namespace Ms2Godot.Ui;
 sealed class MapPinsWindow : IPinsHost
 {
     public const string NodeName = "MapPinsLayer";
-    public const string NoMinimap = "This map has no minimap.", OldMinimap = "The original minimap has no pins.", LeftMap = "You left this map.",
-        NotHere = "Your place is not on the minimap.";
+    public static string NoMinimap => OwnWords.Of("This map has no minimap.");
+    public static string OldMinimap => OwnWords.Of("The original minimap has no pins.");
+    public static string LeftMap => OwnWords.Of("You left this map.");
+    public static string NotHere => OwnWords.Of("Your place is not on the minimap.");
 
     /// <summary>The pins of the map the player is on, null without a minimap.</summary>
     public static MapPinsWindow Here;

@@ -181,7 +181,7 @@ public static class ChatWebLinks
     /// <summary>The message the confirm box shows for an address <see cref="Check"/> gave: our question, the site (the host
     /// and a port other than the scheme's own) and the full address (html: both as entities).</summary>
     public static string ConfirmText(string target) =>
-        "Open this address in your web browser?\n\nSite: " + WebUtility.HtmlEncode(new Uri(target).Authority) + "\n\n" + WebUtility.HtmlEncode(target);
+        Ms2.Formats.World.OwnWords.Of("Open this address in your web browser?") + "\n\n" + Ms2.Formats.World.OwnWords.Of("Site: {0}", WebUtility.HtmlEncode(new Uri(target).Authority)) + "\n\n" + WebUtility.HtmlEncode(target);
 
     // "http://" or "https://" at i (any case): its length, else 0
     static int SchemeLength(string s, int i)

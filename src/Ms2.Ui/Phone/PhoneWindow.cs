@@ -257,7 +257,7 @@ public abstract partial class PhoneWindow : IDrawnWindow
         // a text being written is drawn by its field
         if (!searchFocused)
         {
-            string text = searchText.Length > 0 ? searchText : searchHint;
+            string text = searchText.Length > 0 ? searchText : Ms2.Ui.SearchHint.Whole(searchHint, Kit.Width(searchHint, M.S(42)), t.W);
             field.Label = Kit.Cut(text, M.S(42), t.W);
             field.LabelSize = M.S(42);
             field.Texts.Add(new PhoneText(field.Label, field.LabelSize, searchText.Length > 0 ? PhoneKit.White : PhoneKit.InField, t.X, middle));
