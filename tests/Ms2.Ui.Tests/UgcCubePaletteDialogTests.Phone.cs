@@ -581,12 +581,12 @@ public partial class UgcCubePaletteDialogTests
         Assert.That(bytes, Is.Zero);
     }
 
-    /// <summary>What someone else places or takes away in a planned house changes the amounts of the piece in the hand.</summary>
+    /// <summary>What someone else places or takes away in a planned house or a blueprint changes the amounts of the piece in the hand.</summary>
     [Test, GameData]
-    public void OnAPhoneTheAmountsFollowWhatOthersPlace()
+    public void OnAPhoneTheAmountsFollowWhatOthersPlace([Values(1, 3)] int plot)
     {
         int placed = 0;
-        var r = new PhoneRig(before: x => { x.Ctx.PlotMode = () => 1; x.Ctx.PlacedById = _ => placed; x.Ctx.PlacedRevision = () => placed; });
+        var r = new PhoneRig(before: x => { x.Ctx.PlotMode = () => plot; x.Ctx.PlacedById = _ => placed; x.Ctx.PlacedRevision = () => placed; });
         r.W.OpenList(true);
         Assert.That(string.Concat(r.Find(r.W.Details, "counts").Texts.Select(t => t.Text)), Does.Contain("0 / 0"));
         placed = 3;
