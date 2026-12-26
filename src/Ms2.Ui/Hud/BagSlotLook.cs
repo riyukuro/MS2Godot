@@ -30,6 +30,8 @@ public sealed class BagSlotLook
     }
 
     static readonly string[] Grades = { null, null, "export_slot_rank_02", "export_slot_rank_03", "export_slot_rank_04", "export_slot_rank_05", "export_slot_rank_06" };
+    /// <summary>The frame behind the icon of an item of a grade, null for the lowest.</summary>
+    public static string GradeSymbol(int grade) => (uint)grade < (uint)Grades.Length ? Grades[grade] : null;
     static readonly string[] PetGrades = { null, "export_slot_pet_rank_normal", "export_slot_pet_rank_rare", "export_slot_pet_rank_elite",
         "export_slot_pet_rank_excellent", "export_slot_pet_rank_legendary", "export_slot_pet_rank_epic" };
 
