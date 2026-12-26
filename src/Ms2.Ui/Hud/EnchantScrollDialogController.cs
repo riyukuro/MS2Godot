@@ -17,7 +17,7 @@ namespace Ms2.Ui.Hud;
 /// GMS2 client's GetEnchantRatio is not decompiled, so here a GMS2 ratio is the rate plus value / 1000 (the KMS rule when
 /// the rate is 0).</para>
 /// </summary>
-public sealed class EnchantScrollDialogController : UiController, IItemScrollSlotOwner
+public sealed partial class EnchantScrollDialogController : ItemScrollController, IItemScrollSlotOwner
 {
     public override string Movie => "uienchantscrolldialog";
     protected override bool TweenEnabled => true;   // UIEnchantScrollDialog ctor: SetTweenEnabled(1) (uienchantscrolldialog.cpp:117)
@@ -47,7 +47,7 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
     /// <summary>CReservedWordTable::ReplaceValueWords on the scroll description.</summary>
     public Func<string, string> ReplaceValueWords = t => t;
 
-    bool closing, bookClosed;
+    bool bookClosed;
 
     string T(int id) => Model?.Tables.Common(id) ?? "";
     string T(string key) => Model?.Tables.Common(key) ?? "";
@@ -60,12 +60,16 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
         base.OnLoadComplete();
         if (Book == null) return;
         Book.IsOpen = true;
+        Book.Expects = Expected;
         Book.ScrollInfoChanged += ShowScrollInfo;
         Book.Previewed += ShowPreview;
         Book.Cleared += OnCleared;
         Book.CloseRequested += OnBookClosed;
         Book.SlotChanged += OnSlotChanged;
-        Book.UpdateScrollInfo();
+        Book.Refused += OnRefused;
+        if (TakeOver?.More is Kept kept) GoOn(kept);
+        else Book.UpdateScrollInfo();
+        Resume();
     }
 
     /// <summary>vfunc_67 (@0x140f3b5b0, :136): FUN_140f3d210, the slot unregistered, UIDialog's close.</summary>
@@ -73,6 +77,7 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
     {
         if (closing) return;
         closing = true;
+        DropBox();
         if (Book != null)
         {
             Book.ScrollInfoChanged -= ShowScrollInfo;
@@ -80,8 +85,10 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
             Book.Cleared -= OnCleared;
             Book.CloseRequested -= OnBookClosed;
             Book.SlotChanged -= OnSlotChanged;
+            Book.Refused -= OnRefused;
+            Book.Expects = null;
             Book.IsOpen = false;
-            if (!bookClosed) Book.Close();
+            if (!bookClosed && !Redrawn) Book.Close();
         }
         base.Close();
         Closed?.Invoke();
@@ -90,11 +97,29 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
     /// <summary>The book's own close (the result box's OK, code 1): its reset and unregister already ran.</summary>
     void OnBookClosed() { bookClosed = true; Close(); }
 
-    void OnCleared() { if (Host?.Entity != null && !closing) Host.Invoke("clear"); }
+    void OnCleared()
+    {
+        StartOver();
+        if (Host?.Entity != null && !closing && Native == null) Host.Invoke("clear");
+    }
     void OnSlotChanged() { if (Host?.Entity != null && !closing) Host.Push(Slot); }
 
-    void ShowScrollInfo() { if (Host?.Entity != null && !closing && ScrollInfoData() is { } d) Host.Invoke("setData", Host.Obj(d.ToArray())); }
-    void ShowPreview(EnchantScrollMessage.Preview p) { if (Host?.Entity != null && !closing && PreviewData(p) is { } d) Host.Invoke("setData", Host.Obj(d.ToArray())); }
+    void ShowScrollInfo()
+    {
+        Nothing();
+        if (Native == null) WriteScrollInfo();
+        Refresh();
+    }
+
+    void ShowPreview(EnchantScrollMessage.Preview p)
+    {
+        Heard(p);
+        if (Native == null) WritePreview(p);
+        Refresh();
+    }
+
+    void WriteScrollInfo() { if (Host?.Entity != null && !closing && ScrollInfoData() is { } d) Host.Invoke("setData", Host.Obj(d.ToArray())); }
+    void WritePreview(EnchantScrollMessage.Preview p) { if (Host?.Entity != null && !closing && PreviewData(p) is { } d) Host.Invoke("setData", Host.Obj(d.ToArray())); }
 
     // ---- the setData objects ----------------------------------------------------------------------------------------
 
@@ -105,11 +130,6 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
     public List<(string, object)> ScrollInfoData()
     {
         if (Book == null || Model == null || Book.Find(Book.ScrollUid) is not { } scroll) return null;
-        string level = Book.LevelMin == Book.LevelMax
-            ? ClientFormat.Format("{0}", Book.LevelMin)
-            : ClientFormat.Format("{0}~{1}", Book.LevelMin, Book.LevelMax);
-        string ranks = string.Join(", ", Book.Ranks.Select(r => ColoredRank((uint)r))).TrimEnd(',', ' ');
-        string types = string.Join(", ", Book.EquipTypes.Select(t => Model.Tables.SlotName(t))).TrimEnd(',', ' ');
         return new List<(string, object)>
         {
             ("itemGUID", "0"),
@@ -117,9 +137,20 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
             ("bindID", Slot),
             ("ready", 0),
             ("desc", ScrollDescription(scroll)),
-            ("limit", ClientFormat.Format(T(0xb6d), level, ranks, types)),
+            ("limit", LimitText()),
             ("failDesc", FailDescription()),
         };
+    }
+
+    /// <summary>The level, ranks and slots the scroll is for.</summary>
+    string LimitText()
+    {
+        string level = Book.LevelMin == Book.LevelMax
+            ? ClientFormat.Format("{0}", Book.LevelMin)
+            : ClientFormat.Format("{0}~{1}", Book.LevelMin, Book.LevelMax);
+        string ranks = string.Join(", ", Book.Ranks.Select(r => ColoredRank((uint)r))).TrimEnd(',', ' ');
+        string types = string.Join(", ", Book.EquipTypes.Select(t => Model.Tables.SlotName(t))).TrimEnd(',', ' ');
+        return ClientFormat.Format(T(0xb6d), level, ranks, types);
     }
 
     /// <summary>
@@ -146,7 +177,7 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
             case 2:
                 m.Add(("prop", ClientFormat.Format(T(0xb70), Book.FailRate, 100u - Book.FailRate)));
                 m.Add(("resultItemName", NameAtLevel(Book.TargetLevel, item, false, false)));
-                if (p.RowsRead) m.Add(("options", LevelRows(item, p.Rows)));
+                if (p.RowsRead) m.Add(("options", AsRows(ChangesOf(item, p))));
                 break;
             case 5:
                 m.Add(("prop", ClientFormat.Format(T(0xb70), Book.FailRate, 100u - Book.FailRate)));
@@ -154,7 +185,7 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
                 break;
             case 3:
                 m.Add(("resultItemName", ClientFormat.Format(T(0xb6e), TextColorString(item.Rarity), LevelText(), Model.Tables.ItemName(item.Id))));
-                m.Add(("options", RandomRows(item, p.Rows, p.High)));
+                m.Add(("options", AsRows(ChangesOf(item, p))));
                 break;
         }
         return m;
@@ -224,9 +255,13 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
             from == 0 && to == 0 ? T("s_word_item_stat_zero") : high == null ? Num(from) : ClientFormat.Format("{0}~{1}", from, to));
     }
 
-    List<object> LevelRows(EquipItem item, IReadOnlyList<EnchantScrollRow> rows) => AsRows(LevelRowValues(item, rows));
-    List<object> RandomRows(EquipItem item, IReadOnlyList<EnchantScrollRow> low, IReadOnlyList<EnchantScrollRow> high) =>
-        AsRows(RandomRowValues(item, low, high));
+    /// <summary>The rows of a preview, by its type.</summary>
+    List<OptionRow> ChangesOf(EquipItem item, EnchantScrollMessage.Preview p) => p.Type switch
+    {
+        1 or 2 when p.RowsRead => LevelRowValues(item, p.Rows),
+        3 => RandomRowValues(item, p.Rows, p.High),
+        _ => [],
+    };
 
     List<object> AsRows(List<OptionRow> rows)
     {
@@ -347,8 +382,7 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
             case "onenchant":
                 if (args.Length == 0) return false;           // SetArgsIfAny: no args, not handled
                 if (ulong.TryParse(Rt.ToString(args[0]), NumberStyles.None, CultureInfo.InvariantCulture, out ulong uid))
-                    Book.Enchant((long)uid);
-                else Book.Enchant(0);
+                    Enchant((long)uid);
                 // The client's vfunc_28 returns 0 after the send (uienchantscrolldialog.cpp:175); nothing reads the value for
                 // this movie, and true here only keeps the name off UiHost's Unhandled list.
                 return true;
@@ -368,7 +402,7 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
         if (args.Length < 1 || args[0] as string != Slot) return false;
         int button = args.Length > 1 ? InventoryController.ArgInt(args[1]) : 0;
         if (button == 0) { if (!ShiftHeld()) Host.Push(Slot); }
-        else if (button == 1) Book.RemoveSlotItem();
+        else if (button == 1 && !Holding) Empty();
         return true;
     }
 
@@ -376,8 +410,14 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
     /// nothing; the source slot is pushed either way.</summary>
     public EnchantScrollPut Drop(long uid)
     {
+        if (Holding) return EnchantScrollPut.None;
+        DropBox();
+        var before = (wanted, puts);
+        (wanted, puts) = (uid, puts + 1);                      // before it is sent: the answer may be there at once
         var r = Book?.Put(uid) ?? EnchantScrollPut.None;
-        if (r == EnchantScrollPut.AskRefund && Model != null) ShowData(RefundBox(Model, uid, Book.ConfirmRefund));
+        if (r != EnchantScrollPut.Sent) (wanted, puts) = before;
+        if (r == EnchantScrollPut.AskRefund && Model != null) Ask(RefundBox(Model, uid, Book.ConfirmRefund), ShowData);
+        Refresh();
         return r;
     }
 
@@ -411,7 +451,7 @@ public sealed class EnchantScrollDialogController : UiController, IItemScrollSlo
     public bool ScrollSlotDroppedOnBag(string source)
     {
         if (source != Slot) return false;
-        Book?.RemoveSlotItem();
+        if (Book != null && !Holding) Empty();
         return true;
     }
 

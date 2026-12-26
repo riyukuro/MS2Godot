@@ -2048,6 +2048,40 @@ public class RuntimeTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
+    /// <summary>
+    /// A button that goes to "off": the ground is replaced, the old word goes, and the new word comes with an outline. The ground's
+    /// old neighbour is gone too, so its anchor walks on to the icon that stays, or to the end: the new ground still goes below the
+    /// words the same frame has put in already, and not over them.
+    /// </summary>
+    [TestCase(true, "ground1,outline,word1,icon")]
+    [TestCase(false, "ground1,outline,word1")]
+    public void AReplacedGroundStaysBelowTheWordsOfItsFrame(bool icon, string order)
+    {
+        static JsonObject Pl(int depth, int first, string name, int? last = null)
+        {
+            var pl = new JsonObject { ["id"] = 2, ["depth"] = depth, ["first"] = first, ["name"] = name };
+            if (last is int l) pl["last"] = l;
+            return pl;
+        }
+        var ground = Pl(1, 1, "ground1");
+        ground["replace"] = true;
+        var children = new JsonArray(Pl(1, 0, "ground", 0), Pl(5, 0, "word", 0), Pl(4, 1, "outline"), Pl(6, 1, "word1"), ground);
+        if (icon) children.Insert(2, Pl(9, 0, "icon"));
+        var layout = new JsonObject
+        {
+            ["movie"] = "t", ["stage"] = new JsonObject { ["width"] = 800, ["height"] = 600 },
+            ["symbols"] = new JsonObject { ["2"] = new JsonObject { ["kind"] = "sprite", ["timeline"] = new JsonObject { ["frames"] = 1 } } },
+            ["root"] = new JsonObject { ["frames"] = 2, ["children"] = children },
+        };
+        var rt = new Runtime();
+        var p = new Player(rt, layout);
+        Assert.That(p.Start(), Is.True);
+        var root = (AsMovieClip)p.Root;
+        p.GotoFrame(root, 1);
+        Assert.That(string.Join(",", root.Children.Select(k => k.InstanceName)), Is.EqualTo(order));
+        Assert.That(rt.Errors, Is.Empty);
+    }
+
     [Test]
     public void AHostCallNestedInAHostCallReturnsItsOwnResult()
     {

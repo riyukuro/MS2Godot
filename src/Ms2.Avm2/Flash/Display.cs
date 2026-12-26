@@ -158,6 +158,8 @@ public class AsDisplayObject : AsEventDispatcher
     public void ClearMarks() => marks = 0;
     /// <summary>Set to <see cref="Player"/>'s current advance epoch when this object or a descendant is a playing multi-frame clip.</summary>
     internal uint AdvanceEpoch;
+    /// <summary>The frame build that placed it (Player.BuildFrame), 0 for an object no timeline placed.</summary>
+    internal int PlacedIn;
     /// <summary>
     /// Set when the object may have reached a script: a container getter handed it out (getChildAt, removeChildAt,
     /// getChildByName, getObjectsUnderPoint) or an event was dispatched with it as the target. A timeline shape without the

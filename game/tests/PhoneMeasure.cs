@@ -124,6 +124,8 @@ public sealed class PhoneMeasure
 
     static int Differ((int R, int G, int B) a, (int R, int G, int B) b) => Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
 
+    static double Bright((int R, int G, int B) c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+
     /// <summary>The box of what stands out from its ground around a place: of each row, more than half of the way from the colour at
     /// the row's left to <paramref name="color"/>, or without a colour more than <see cref="Far"/> from it. <paramref name="faint"/>: half
     /// of that is enough, for what never gets its full colour (the dots of a small text) or has nearly the ground's (a dark edge).
@@ -132,10 +134,16 @@ public sealed class PhoneMeasure
     {
         int x0 = Math.Max(within.X, (int)Math.Floor(left) - Room), x1 = Math.Min(within.Right, (int)Math.Ceiling(right) + Room);
         int y0 = Math.Max(within.Y, (int)Math.Floor(top) - Room), y1 = Math.Min(within.Bottom, (int)Math.Ceiling(bottom) + Room);
+        var inked = ((int)((color ?? 0) >> 16 & 255), (int)((color ?? 0) >> 8 & 255), (int)((color ?? 0) & 255));
         int minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1;
         for (int y = y0; y < y1; y++)
         {
             var ground = At(from ?? Math.Min(x0, (int)Math.Floor(left) - 2), y);     // a part may begin at the very edge of its list
+            // where a text follows another one without a space, as in Japanese, a letter may stand there, also one of another colour: the
+            // ground is what is farthest from the text in brightness (white differs more from yellow than black does, but not in that)
+            if (color != null && from == null)
+                foreach (int x in new[] { (int)Math.Floor(left) - 1, (int)Math.Ceiling(right) + 1, (int)Math.Ceiling(right) + 2 })
+                    if (x >= x0 && x < x1 && At(x, y) is var other && Math.Abs(Bright(other) - Bright(inked)) > Math.Abs(Bright(ground) - Bright(inked))) ground = other;
             for (int x = x0; x < x1; x++)
             {
                 var p = At(x, y);
@@ -221,7 +229,7 @@ public sealed class PhoneMeasure
         void Other(double l, double t, double r, double b, bool text = false)
         {
             if (text && r + 1 <= left - 1) r++;      // the soft edge of a letter, or the ground would be taken from it
-            if (text && l - 1 >= right + 1) l--;
+            if (text && l - 1 >= right + 1) l--;      // and of the letter after it
             if (text && b + 1 <= top - 1) b++;      // and of the line above or below
             if (text && t - 1 >= bottom + 1) t--;
             // on the side it is farthest away: a tail that hangs a pixel into this line at the row's other end cuts nothing above it

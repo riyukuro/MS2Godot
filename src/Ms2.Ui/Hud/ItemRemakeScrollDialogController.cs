@@ -12,14 +12,15 @@ namespace Ms2.Ui.Hud;
 /// "ItemRemakeScrollDialog", movie uiitemremakescrolldialog). The server's ChangeAttributesScroll type 0 names the scroll and
 /// opens it; an item dropped on the slot that the scroll's row (itemRemakeScroll.xml) accepts is shown with its options; the
 /// confirm sends kind 1 (with the rows to lock), type 2 shows the old and the new roll, a pick of the new one sends kind 3 and
-/// type 3 shows the applied item; a pick of the old one ends at once. Type 4 is the error notice.
+/// type 3 shows the applied item; a pick of the old one ends at once. Type 4 is the error notice. What is ours of it, and the window drawn by
+/// the engine, is in the other half.
 /// <para>STILL-OPEN: the client dereferences a missing scroll row in OnLoadComplete and a missing target in SendRemakeRequest
 /// and the type 2 reader (crashes there; nothing happens here); the high-roll box's callback reads its argument 2, which is
 /// never set (so it always sends 0); a lock row past the option rows (a crash in GetLockedOptionText; skipped here); the pet
 /// group 2 option names (no rows in the data); a drag source that is not an inventory slot (the client casts any MS2DragSlot
 /// to InvenSlot; only inventory slots count here).</para>
 /// </summary>
-public sealed class ItemRemakeScrollDialogController : UiController, IItemScrollSlotOwner
+public sealed partial class ItemRemakeScrollDialogController : ItemScrollController, IItemScrollSlotOwner
 {
     public override string Movie => "uiitemremakescrolldialog";
     protected override bool TweenEnabled => true;   // UIItemRemakeScrollDialog ctor: SetTweenEnabled(1) (uiitemremakescrolldialog.cpp:232)
@@ -78,7 +79,7 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     public event Action<string> NoticeText;
     public event Action Closed;
 
-    bool slotsRegistered, closing;
+    bool slotsRegistered;
 
     string T(string key) => Model?.Tables.Common(key) ?? "";
     string Fmt(string key, params object[] a) => ClientFormat.Format(T(key), a);
@@ -112,15 +113,18 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
             Pet = row.PetKind;
             LockOption = row.LockOption != 0;
         }
-        Host.Invoke("initData", Host.Obj(("bindSlotId", Slot), ("bindIngredientSlotId", IngredientSlot), ("notice", notice),
+        Film("initData", Host.Obj(("bindSlotId", Slot), ("bindIngredientSlotId", IngredientSlot), ("notice", notice),
             ("desc", desc), ("onlyPet", Pet), ("enableOptionLock", Model.IsFeatureEnabled(0x86))));
+        (limit, does) = (notice, desc);
+        GoOn();
     }
 
     /// <summary>vfunc_67 (@0x140f58f40, :322): the uids, the state, the slots and every field reset.</summary>
     public override void Close()
     {
-        if (closing) return;
+        if (closing) { base.Close(); return; }                                    // a close while the window goes unloads it now
         closing = true;
+        DropBox();
         ScrollUid = IngredientUid = 0;
         State = 0;
         slotsRegistered = false;                                                  // FUN_140d42630 twice
@@ -129,6 +133,7 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
         Final = LockOption = hasMainRow = false;
         OptionCount = 0;
         Pet = 0;
+        Forget();
         base.Close();
         Closed?.Invoke();
     }
@@ -154,8 +159,9 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     bool CloseGuard()
     {
         if (State != 3) return false;
+        if (Asking) return true;
         string ask = T(Pet != 0 ? "s_itemremake_scroll_ask_close_pet" : "s_itemremake_scroll_ask_close");
-        ShowData(MessageBoxQueue.CreateWithCallback(ask, 1, (b, _) => { if (b == 0) Close(); return true; }));
+        Ask(MessageBoxQueue.CreateWithCallback(ask, 1, (b, _) => { if (b == 0 && State == 3) Close(); return true; }), ShowData);
         return true;
     }
 
@@ -163,7 +169,7 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     {
         InputEnabled = enable;
         var root = Host?.Entity;
-        if (root == null) return;
+        if (root == null || Native != null) return;
         Host.Set(root, "mouseChildren", enable);
         Host.Set(root, "mouseEnabled", enable);
     }
@@ -177,10 +183,10 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
         switch (name.ToLowerInvariant())
         {
             case "onclickconfirm":
-                if (args.Length > 0) OnClickConfirm(args);
+                if (args.Length > 0) OnClickConfirm(args[0] is AsObject o ? Rt.ToInt32(Host.Get(o, "selectedOptionIndex")) : 0);
                 return true;
             case "getenablelockoption":
-                if (args.Length > 0) GetEnableLockOption(args);
+                if (args.Length > 0) SayWhyNoLock((uint)Rt.ToInt32(args[0]), args.Length > 1 ? (uint)Rt.ToInt32(args[1]) : 0);
                 return true;
             case "notifyslotuse": return SlotUse(args);
             case "notifyslotshiftclick":
@@ -204,17 +210,19 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
 
     public void RemoveFromSlot(string slot)
     {
-        if (slot == Slot) { TargetSlotItem = null; OnTargetRemoved(); }
-        else if (slot == IngredientSlot) { IngredientSlotItem = null; OnIngredientRemoved(); }
-        else return;
+        if (slot != Slot && slot != IngredientSlot) return;
+        if (Fixed) { }                                                               // ours: what was asked for is about these items
+        else if (slot == Slot) { TargetSlotItem = null; OnTargetRemoved(); }
+        else { IngredientSlotItem = null; OnIngredientRemoved(); }
         Host?.Push(slot);
+        Refresh();
     }
 
     /// <summary>OnClickConfirm (@0x140f5acf0, :582): by state, put an item on (1), remake (2), apply the pick (3), and at the end
     /// again with the scroll still held (Restart) or close (4).</summary>
-    void OnClickConfirm(object[] args)
+    void OnClickConfirm(int selected)
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || Holding || Asking) return;
         switch (State)
         {
             case 1:                                                                  // FUN_140f5adb0 (:607)
@@ -222,7 +230,7 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
                 else SetStateAndShow(2);
                 break;
             case 2: AskRemake(); break;
-            case 3: ApplySelectedOption(args); break;
+            case 3: ApplySelectedOption(selected); break;
             case 4:
                 if (Final) Restart();
                 else Close();                                                        // CloseDialog (@0x140f5bb20)
@@ -240,7 +248,10 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     {
         if (Target == null || State != 2) return;
         if (FindItem(ScrollUid) == null) { PlainBox(T("s_itemremake_scroll_error_have_not_scroll")); return; }
-        var locked = LockedOptionIndexes();
+        if (FindItem(Target.Uid) == null) Notice("s_itemremake_scroll_error_invalid_target");
+        BagChanged();                                                                 // ours: what the bag has now is what is asked about
+        if (Target == null || State != 2) return;
+        var locked = wanted = LockedOptionIndexes();
         long uid = Target.Uid;
         if (locked.Count == 0) { StartRemake(uid, 0); return; }
         string ask;
@@ -265,7 +276,7 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
             return true;
         });
         box.Append(uid);
-        ShowData(box);
+        Ask(box, ShowData);
     }
 
     /// <summary>
@@ -294,7 +305,7 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
             box.SetButtonLabelIds(0x475, 0x476, 0);
             box.Append(uid);
             box.Append(unk);
-            ShowData(box);
+            Ask(box, ShowData);
             return;
         }
         SendRemakeRequest(uid, unk);
@@ -310,7 +321,7 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
         if (button != 0) return true;
         if (findItem?.Invoke(itemUid) == null) return false;
         if (dialog == null) return true;
-        if (dialog.IsClosed) return false;
+        if (dialog.IsClosed || dialog.closing) return false;
         dialog.SendRemakeRequest(arg, 1);
         return true;
     }
@@ -326,6 +337,7 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     /// </summary>
     public void SendRemakeRequest(long uid, int unk)
     {
+        if (Holding || State != 2 || Target?.Uid != uid) return;                      // ours: the yes is for what the question was about
         if (FindItem(ScrollUid) is not { } scroll) { PlainBox(T("s_itemremake_scroll_error_have_not_scroll")); return; }
         if (FindItem(uid) is not { } item) { Notice("s_itemremake_scroll_error_invalid_target"); return; }
         if (Model == null || !Model.HasLocalPlayer) return;
@@ -334,11 +346,10 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
         {
             var bind = InventoryEquip.BindBox(Model, item, "s_msg_transfer_bind_pet_remakeoption", BindPetTag);
             bind.Append(uid);
-            ShowData(bind);
+            Ask(bind, ShowData);
             return;
         }
-        if (Target == null) return;                                                   // STILL-OPEN: the client dereferences it
-        var locked = LockedOptionIndexes();
+        var locked = wanted ?? LockedOptionIndexes();
         bool locks = false;
         var rows = new List<RemakeLock>();
         if (locked.Count > 0)
@@ -362,49 +373,53 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
                 else locks = true;
             }
         }
-        Send(ChangeAttributesScrollRequest.Remake(ScrollUid, Target.Uid, IngredientUid, locks, rows.ToArray()));
+        rolling = true;
+        if (!Begins(uid)) return;
         SetInputEnabled(false);
+        Send(ChangeAttributesScrollRequest.Remake(ScrollUid, uid, IngredientUid, locks, rows.ToArray()));
     }
 
     /// <summary>
-    /// ApplySelectedOption (@0x140f5b670, :675): with a new roll shown, the target held and a pick (-1: the notice), input off and
-    /// the picked item stored (FUN_140f5d020, before the answer, as the client does); the new roll sends kind 3, the old one
-    /// ends at once (state 4, ShowComplete).
+    /// ApplySelectedOption (@0x140f5b670, :675): with a new roll shown, the target held and a pick (-1: the notice), input off; the new
+    /// roll sends kind 3, the old one ends at once (state 4, ShowComplete). The client stores the pick in the inventory before the answer
+    /// (FUN_140f5d020); ours has it from the answer, so a refusal leaves the item as the server has it.
     /// </summary>
-    void ApplySelectedOption(object[] args)
+    void ApplySelectedOption(int selected)
     {
         if (State != 3 || Target == null || Option == null) return;
-        if (FindItem(Target.Uid) == null) { PlainBox(T("s_itemremake_scroll_error_have_not_item")); return; }
-        int selected = args[0] is AsObject o ? Rt.ToInt32(Host.Get(o, "selectedOptionIndex")) : 0;
+        if (FindItem(Target.Uid) is not { } held) { Lost(); return; }
         if (selected == -1)
         {
             Notice(Pet != 0 ? "s_itemremake_scroll_error_invalid_selected_option_pet" : "s_itemremake_scroll_error_invalid_selected_option");
             return;
         }
-        SetInputEnabled(false);
-        var chosen = selected == 0 ? Target : Option;
-        Store(chosen);
-        if (chosen == Option) Send(ChangeAttributesScrollRequest.Apply(chosen.Uid));
-        else
+        if (selected != 0)
         {
-            State = 4;
-            ShowComplete(chosen);
+            rolling = false;
+            if (!Begins(held.Uid)) return;
+            SetInputEnabled(false);
+            Send(ChangeAttributesScrollRequest.Apply(held.Uid));
+            return;
         }
+        State = 4;
+        ShowComplete(held);
     }
 
     /// <summary>Restart (@0x140f5bb60, :721).</summary>
-    void Restart() => SetStateAndShow(Target != null ? 2 : 1);
+    void Restart()
+    {
+        if (Target != null && FindItem(Target.Uid) is { } held && Accepts(held)) PutIn(held);
+        else Empty();
+    }
 
     /// <summary>
     /// GetEnableLockOption (@0x140f5bbb0, :730): the movie asks why a row can not be locked (the rows it has, the most it may
     /// lock). One row or none: the count notice; a pet row: no lock at all (s_pet_remake_notice_disable_lock_item_option), or at
     /// the limit the ingredient's limit (s_pet_remake_notice_lock_item_option_limit) or the max count; else no lock item held.
     /// </summary>
-    void GetEnableLockOption(object[] args)
+    void SayWhyNoLock(uint have, uint need)
     {
         if (Host?.Entity == null || Target == null) return;
-        uint have = (uint)Rt.ToInt32(args[0]);
-        uint need = args.Length > 1 ? (uint)Rt.ToInt32(args[1]) : 0;
         if (OptionCount <= 1) NoticeBox(T("s_itemremake_notice_disable_lock_item_option_error_count"));
         else if (Pet != 0)
         {
@@ -431,6 +446,7 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     /// <summary>GetLockedOptionIndexes (@0x140f5f310, :1251): the movie's getLockOptionIndex array.</summary>
     List<int> LockedOptionIndexes()
     {
+        if (Native != null) return [.. locks];
         var list = new List<int>();
         if (Host?.Invoke("getLockOptionIndex") is AsArray a)
             foreach (var v in a.Items) list.Add(Rt.ToInt32(v));
@@ -452,41 +468,43 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     // ---- the answers ------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// FUN_140f59230 (@0x140f59230, :357), the open window's part: input on, then type 2 (FUN_140f5a7e0) and 3 (FUN_140f5a9c0)
-    /// while open, and type 4 (OnRemakeError). Type 0 is the open (<see cref="ScrollUid"/>, then the open, by the caller).
-    /// <paramref name="readBody"/> reads the item body over a copy of the record.
+    /// FUN_140f59230 (@0x140f59230, :357), the open window's part: type 2 (FUN_140f5a7e0), 3 (FUN_140f5a9c0) and 4 (OnRemakeError), each
+    /// with the input on again. Type 0 is the open (<see cref="ScrollUid"/>, then the open, by the caller). Ours takes only the answer to
+    /// what is out, for the item it is about. <paramref name="readBody"/> reads the item body over a copy of the record.
     /// </summary>
     public void OnPacket(ChangeAttributesScrollPacket p, Func<EquipItem, EquipItem> readBody)
     {
-        SetInputEnabled(true);
+        if (closing) return;
         switch (p.Type)
         {
-            case 2: if (!IsClosed) OnNewRoll(p, readBody); break;
-            case 3: if (!IsClosed) OnApplied(p, readBody); break;
-            case 4: OnRemakeError(p); break;
+            case 2: if (rolling && Answered(p.Uid)) OnNewRoll(p, readBody); break;
+            case 3: if (!rolling && Answered(p.Uid)) OnApplied(readBody); break;
+            case 4: OnRemakeError(p); TurnedDown(); break;
         }
     }
 
-    /// <summary>FUN_140f5a7e0 (:524): the new roll is read over a copy of the target; the item gone: the box (the roll stays);
-    /// else state 3 and both rolls shown. STILL-OPEN: without a target the client crashes; nothing here.</summary>
+    /// <summary>FUN_140f5a7e0 (:524): the new roll is read over a copy of the target; the item gone: the box; else state 3 and both rolls
+    /// shown.</summary>
     void OnNewRoll(ChangeAttributesScrollPacket p, Func<EquipItem, EquipItem> readBody)
     {
-        if (Target == null) return;
-        Option = Remade(Target, readBody);
-        if (FindItem(p.Uid) == null) { PlainBox(T("s_itemremake_scroll_error_have_not_item")); return; }
+        SetInputEnabled(true);
+        if (FindItem(p.Uid) is not { } held) { Lost(); return; }
+        Take(held);
+        Option = Remade(held, readBody);
         State = 3;
+        Chosen = 0;
         ShowSelectOption();
     }
 
-    /// <summary>FUN_140f5a9c0 (:542): the applied item read over the new roll; another uid: nothing; else stored, state 4 and
-    /// the end shown.</summary>
-    void OnApplied(ChangeAttributesScrollPacket p, Func<EquipItem, EquipItem> readBody)
+    /// <summary>FUN_140f5a9c0 (:542): the applied item read over the new roll, stored, state 4 and the end shown.</summary>
+    void OnApplied(Func<EquipItem, EquipItem> readBody)
     {
+        SetInputEnabled(true);
         if (Option == null) return;
+        DropBox();                                                                    // the question whether to leave without a choice
         Option = Remade(Option, readBody);
-        if (p.Uid != Option.Uid) return;
-        Store(Option);
         State = 4;
+        Store(Option);
         ShowComplete(Option);
     }
 
@@ -562,10 +580,11 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     void ShowEmpty()
     {
         if (State != 1) return;
-        Host?.Invoke("restart");
+        Film("restart");
         Target = Option = null;
         hasMainRow = false;
         OptionCount = 0;
+        ClearLocks();
     }
 
     /// <summary>FUN_140f5c340 (:791): the target's rows (Unk_RemakeStat(2, target, true)) in s_itemremake_scroll_cur_option
@@ -578,9 +597,11 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
         string rows = main + Tip.RemakeOptionText(Target, 2, true, out int count);
         if (hasMainRow) count++;
         OptionCount = count;
+        shown = rows;
+        ClearLocks();
         string text = Fmt(Pet != 0 ? "s_itemremake_scroll_pet_cur_option" : "s_itemremake_scroll_cur_option", rows);
-        bool canLock = ItemRemakeOptionDialogController.CanLockOptions(Target, Model.Tables.ItemModels, Model.IsFeatureEnabled);
-        Host?.Invoke("showOption", (object)text, (uint)count, canLock);
+        canLock = ItemRemakeOptionDialogController.CanLockOptions(Target, Model.Tables.ItemModels, Model.IsFeatureEnabled);
+        Film("showOption", (object)text, (uint)count, canLock);
     }
 
     /// <summary>m_bHasLocked: the rows shown start with <see cref="MainRow"/>.</summary>
@@ -600,11 +621,14 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     {
         SetInputEnabled(true);
         if (Target == null || State != 3) return;
-        string cur = Pet != 0 ? "s_itemremake_scroll_pet_cur_option" : "s_itemremake_scroll_cur_option";
-        string @new = Pet != 0 ? "s_itemremake_scroll_pet_new_option" : "s_itemremake_scroll_new_option";
-        Host?.Invoke("selectOption", (object)Fmt(cur, MainRow(Target) + Tip.RemakeOptionText(Target, 2, true, out _)),
-            Fmt(@new, MainRow(Option) + Tip.RemakeOptionText(Option, 2, true, out _)), 0);
+        var (old, rolled) = Rolls();
+        Film("selectOption", (object)old, rolled, Chosen);                                // 0 in the client: a new roll has the old one marked
+        Refresh();
     }
+
+    (string Old, string New) Rolls() =>
+        (Fmt(Pet != 0 ? "s_itemremake_scroll_pet_cur_option" : "s_itemremake_scroll_cur_option", MainRow(Target) + Tip.RemakeOptionText(Target, 2, true, out _)),
+         Fmt(Pet != 0 ? "s_itemremake_scroll_pet_new_option" : "s_itemremake_scroll_new_option", MainRow(Option) + Tip.RemakeOptionText(Option, 2, true, out _)));
 
     /// <summary>ShowComplete (@0x140f5cba0, :846): input on; at state 4 Final is whether the scroll is still held, the item's
     /// rows in s_itemremake_scroll_final_option (_pet_), the item on the slot, the ingredient slot emptied when it is used up;
@@ -614,13 +638,12 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
         SetInputEnabled(true);
         if (State != 4) return;
         Final = FindItem(ScrollUid) != null;
-        string text = Fmt(Pet != 0 ? "s_itemremake_scroll_pet_final_option" : "s_itemremake_scroll_final_option",
-            MainRow(item) + Tip.RemakeOptionText(item, 2, true, out _));
-        Host?.Invoke("complete", (object)text, Final);
+        Film("complete", (object)FinalText(item), Final);
         SetTargetSlot(item);                                                          // FUN_140f5d140
-        if (FindItem(IngredientUid) == null) SetIngredientSlot(null);
+        if (FindItem(IngredientUid) == null) { SetIngredientSlot(null); Ingredient = null; IngredientUid = 0; }     // ours: "again" does not send it
         Target = Option = null;
         if (Final) Target = item;
+        Refresh();
     }
 
     /// <summary>FUN_140f5d140 (:901): the slot's item set and pushed, while it is registered.</summary>
@@ -645,7 +668,7 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
         {
             Ingredient = null;
             IngredientUid = 0;
-            Host?.Invoke("selectItemIngredient");
+            Film("selectItemIngredient");
         }
     }
 
@@ -722,7 +745,6 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
         return $"<FONT color='#{Model.Tables.Items.TextColor((int)rank):x}'>{name}</FONT>";
     }
 
-    string Colored(string name, int rank) => $"<FONT color='#{Model.Tables.Items.TextColor(rank):x}'>{name}</FONT>";
     /// <summary>CItem::FUN_140528160: the item's name in its rarity's colour.</summary>
     string ColoredName(Item item) => Colored(Tip.Name(item), item.Rarity);
     int LockId(Item item) => ItemRemakeOptionDialogController.LockItemId(item, Model.Tables.ItemModels);
@@ -743,7 +765,8 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     void OnTargetRemoved()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke("selectItem");
+        DropBox();
+        Film("selectItem");
         SetStateAndShow(1);
     }
 
@@ -751,9 +774,11 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     void OnIngredientRemoved()
     {
         if (Host?.Entity == null) return;
+        DropBox();
+        ClearLocks();
         Ingredient = null;
         IngredientUid = 0;
-        Host.Invoke("selectItemIngredient");
+        Film("selectItemIngredient");
     }
 
     /// <summary>
@@ -763,25 +788,14 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     /// </summary>
     public void DropTarget(long uid)
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || Fixed) return;
         if (ScrollUid == 0) { PlainBox(T("s_itemremake_scroll_error_have_not_scroll")); return; }
         if (FindItem(uid) is not { } item) { PlainBox(T("s_itemremake_scroll_error_have_not_item")); return; }
         var scroll = FindItem(ScrollUid);
         if (scroll?.Data == null) { PlainBox(T("s_itemremake_scroll_error_have_not_scroll")); return; }
         int err = ItemRemakeScroll.Check(item, Row(scroll), Model.Tables.ItemOptions);
         if (err != ItemRemakeScroll.Ok) { ErrorNotice(err); return; }
-        TargetSlotItem = item;
-        Host.Push(Slot);
-        Target = item;
-        int lockCount = 0;
-        if (Pet == 0)
-        {
-            int lockId = LockId(Target);
-            if (lockId != 0) lockCount = CountByTag(lockId, LockLevel(Target)) != 0 ? 1 : 0;
-        }
-        else if (Ingredient != null) lockCount = Ingredient.Data?.FunctionArgInt(0, 0) ?? 0;
-        Host.Invoke("selectItem", Host.Obj(("itemName", ColoredName(item)), ("maxOptionLockCount", lockCount != 0 ? 1 : 0)));
-        SetStateAndShow(2);
+        PutIn(item);
     }
 
     /// <summary>
@@ -791,19 +805,13 @@ public sealed class ItemRemakeScrollDialogController : UiController, IItemScroll
     /// </summary>
     public void DropIngredient(long uid)
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || Fixed) return;
         if (ScrollUid == 0) { PlainBox(T("s_itemremake_scroll_error_have_not_scroll")); return; }
         if (FindItem(uid) is not { } item) { PlainBox(T("s_itemremake_scroll_error_have_not_item")); return; }
         var d = item.Data;
         if (d == null) return;
         if (d.FunctionName != LockPetFunction) { ErrorNotice(1); return; }
-        IngredientSlotItem = item;
-        Host.Push(IngredientSlot);
-        int limit = Math.Min(OptionCount - 1, d.FunctionArgInt(0, 0));
-        Ingredient = item;
-        IngredientUid = item.Uid;
-        Host.Invoke("selectItemIngredient", Host.Obj(("maxOptionLockCount", limit)));
-        SetStateAndShow(2);
+        PutBeside(item);
     }
 
     Item SlotItem(string name) => !slotsRegistered ? null : name == Slot ? TargetSlotItem : name == IngredientSlot ? IngredientSlotItem : null;

@@ -16,7 +16,7 @@ namespace Ms2.Ui.Hud;
 /// inventory slots count here). The inventory's seal of items without tries (ASItemSlot mode 4, asitemslot.cpp:1208) is
 /// handled by <see cref="InventoryController.Sealed"/>.</para>
 /// </summary>
-public sealed class ItemExtractionScrollDialogController : UiController, IDragSlotOwner
+public sealed partial class ItemExtractionScrollDialogController : ItemScrollController, IDragSlotOwner
 {
     public override string Movie => "uiitemextractionscrolldialog";
     protected override bool TweenEnabled => true;   // UIItemExtractionScrollDialog ctor: SetTweenEnabled(1) (uiitemextractionscrolldialog.cpp:216)
@@ -58,7 +58,6 @@ public sealed class ItemExtractionScrollDialogController : UiController, IDragSl
     public event Action<string, bool> NoticeText;
 
     readonly List<string> slots = new();
-    bool closing;
 
     string T(string key) => Model?.Tables.Common(key) ?? "";
     string Fmt(string key, params object[] a) => ClientFormat.Format(T(key), a);
@@ -80,8 +79,8 @@ public sealed class ItemExtractionScrollDialogController : UiController, IDragSl
         base.OnLoadComplete();
         InventoryRefresh?.Invoke();
         if (Host?.Entity == null) return;
-        SetBag(null, null);
-        Host.Invoke("setData", Host.Obj(("array", new object[] { Host.Obj(("binding", Bag)), Host.Obj(("binding", Bag)) })));
+        ShowNone();
+        Resume();
     }
 
     /// <summary>vfunc_67 (@0x140e49fc0): UIDialog's close, the bag unregistered, no target.</summary>
@@ -91,6 +90,7 @@ public sealed class ItemExtractionScrollDialogController : UiController, IDragSl
         // inventory gets its break and lock buttons back
         if (closing) { base.Close(); return; }
         closing = true;
+        DropBox();
         ClearBag();
         TargetUid = 0;
         base.Close();
@@ -123,14 +123,15 @@ public sealed class ItemExtractionScrollDialogController : UiController, IDragSl
     /// </summary>
     void OnOk()
     {
-        if (FindItem(TargetUid) is not { } item) return;
+        if (Holding || Asking || FindItem(TargetUid) is not { } item) return;
+        if (!Fits(item)) { NoticeText?.Invoke(T("s_itemextraction_cannot"), true); BagChanged(); return; }
         if (Model?.Tables.Extraction.ScrollCount(item.ItemId) is not { } count) return;
         var box = MessageBoxQueue.CreateWithCallback(Fmt("s_itemextraction_conform", count), ConfirmBoxType, (b, _) =>
         {
-            if (b == 0) Send(new ItemExtractionScrollRequest(ScrollUid, TargetUid));
+            if (b == 0 && TargetUid == item.Uid && Begins(item.Uid)) Send(new ItemExtractionScrollRequest(ScrollUid, item.Uid));
             return true;
         });
-        ShowData(box);
+        Ask(box, ShowData);
     }
 
     // ---- the drop -----------------------------------------------------------------------------------------------------
@@ -144,18 +145,25 @@ public sealed class ItemExtractionScrollDialogController : UiController, IDragSl
     /// </summary>
     public void Drop(long uid)
     {
-        if (IsClosed || Model == null) return;
+        if (Holding || Model == null) return;
         if (FindItem(uid) is not { } item) return;
-        if (Tries(item) < 1) { NoticeText?.Invoke(T("s_itemextraction_cannot"), true); return; }
+        if (!Fits(item)) { NoticeText?.Invoke(T("s_itemextraction_cannot"), true); return; }
+        if (uid != TargetUid) DropBox();
+        PutIn(item);
+    }
+
+    protected override void PutIn(Item item)
+    {
         var table = Model.Tables.Extraction;
-        if (table.ScrollCount(item.ItemId) is not { } count) { NoticeText?.Invoke(T("s_itemextraction_cannot"), true); return; }
+        uint count = table.ScrollCount(item.ItemId) ?? 0;
         int resultId = table.ResultItemId(item.ItemId);
         var made = Item.Create(Model.Tables.Items, resultId, ItemTooltip.ItemRank(Model.Tables.Items, resultId));
         if (made?.Data == null) return;
         made.Record = MadeRecord(item, resultId, made.Rarity);
-        TargetUid = uid;
+        TargetUid = item.Uid;
         if (Host?.Entity == null) return;
         SetBag(item, made);
+        if (Native != null) { Refresh(); return; }
         Host.Invoke("setData", Host.Obj(("array", new object[]
         {
             Host.Obj(("binding", Bag), ("name", Colored(Tip.Name(item), item.Rarity)), ("consume", Fmt("s_itemextraction_consume", count))),
@@ -182,8 +190,6 @@ public sealed class ItemExtractionScrollDialogController : UiController, IDragSl
         return r;
     }
 
-    string Colored(string name, int rank) => $"<FONT color='#{Model.Tables.Items.TextColor(rank):x}'>{name}</FONT>";
-
     // ---- the answer ---------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -197,8 +203,8 @@ public sealed class ItemExtractionScrollDialogController : UiController, IDragSl
         if (Model == null || !Model.IsFeatureEnabled(FeatureId)) return;
         if (p.Result == ItemExtractionPacket.Ok)
         {
-            if (FindItem(p.ItemUid) is not { } item) return;
-            if (FindItem(p.ResultUid) is not { } made || made.Record == null) return;
+            bool mine = InFlight ? Answered(p.ItemUid) : TargetUid == p.ItemUid;
+            if (FindItem(p.ItemUid) is not { } item || FindItem(p.ResultUid) is not { } made || made.Record == null) { if (mine) { BagChanged(); Refresh(); } return; }
             var madeCopy = made.Clone();
             madeCopy.Record = made.Record.Clone();
             madeCopy.Record.Color = p.Color;
@@ -212,9 +218,11 @@ public sealed class ItemExtractionScrollDialogController : UiController, IDragSl
                 Store(itemCopy);
             }
             NoticeText?.Invoke(Fmt("s_itemextraction_success", Tip.Name(madeCopy)), false);   // uiitemextractionscrolldialog.cpp:263: bLog 0
+            if (!mine) return;                                                   // of a window before this one
         }
         else if (p.Result == ItemExtractionPacket.InventoryFull) NoticeText?.Invoke(T("s_itemextraction_inventoryfull"), true);
         else if (p.Result == ItemExtractionPacket.LackScroll) NoticeText?.Invoke(T("s_itemextraction_lack_scroll"), true);
+        if (p.Result != ItemExtractionPacket.Ok && !InFlight) return;            // as well
         Close();
     }
 

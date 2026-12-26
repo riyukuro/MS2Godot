@@ -137,6 +137,8 @@ public partial class HudScene
             int body = r.Position;
             if (PetSystemOpen && petSystem.Current is PetRemakeOptionPage remake)
                 remake.OnPacket(p, held => ItemReader.ReadBodyCopy(new Maple2.PacketLib.Tools.ByteReader(r.Buffer, body), held, live.GameProfile));
+            // the global server refuses a scroll's remake with this answer as well
+            if (p.Kind == (p.IsGms2 ? 4 : 5) && !(ItemRemakeOpen && itemRemake.InputLocked) && itemRemakeScroll?.RemakeFailed() == true) return;
             if (!ItemRemakeOpen) return;
             itemRemake.OnPacket(p, held => ItemReader.ReadBodyCopy(new Maple2.PacketLib.Tools.ByteReader(r.Buffer, body), held, live.GameProfile));
         }

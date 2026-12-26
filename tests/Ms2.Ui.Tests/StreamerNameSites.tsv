@@ -216,8 +216,10 @@ src/Ms2.Ui/Hud/ItemEventOpenBoxController.cs	name	-	game data
 src/Ms2.Ui/Hud/ItemRemakeScrollDialogController.cs	LockItemText(lockId, LockLevel(Target))	-	game data
 src/Ms2.Ui/Hud/ItemRemakeScrollDialogController.cs	MainRow(Target) + Tip.RemakeOptionText(Target, 2, true, out _)	-	game data
 src/Ms2.Ui/Hud/ItemRemakeScrollDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/ItemRepackingScrollDialogController.Rules.cs	name	-	game data
 src/Ms2.Ui/Hud/ItemRepackingScrollDialogController.cs	Colored(Tip.Name(target), target.Rarity)	-	game data
 src/Ms2.Ui/Hud/ItemRepackingScrollDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/ItemSocketScrollDialogController.Rules.cs	name	-	game data
 src/Ms2.Ui/Hud/ItemSocketScrollDialogController.cs	ColoredName(target)	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemDialogController.cs	Idx(name, i)	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemGemStoneManagePage.cs	SelectedName	-	game data
@@ -369,7 +371,12 @@ src/Ms2.Ui/Hud/PhonePartyRegisterWindow.cs	name	1	not a name: the label of a lin
 src/Ms2.Ui/Hud/PhonePartySearchWindow.cs	r.Leader	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhonePlayerTradeWindow.cs	tip.TryGetValue("tooltip", out object name) ? name : null	-	game data
 src/Ms2.Ui/Hud/PhoneQuestWindow.cs	name	-	game data
-src/Ms2.Ui/Hud/PhoneRemakeWindow.cs	p.Name	-	game data
+src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	p.Name	-	game data
+src/Ms2.Ui/Hud/PhoneScrollWindow.cs	change.Name	-	game data
+src/Ms2.Ui/Hud/PhoneScrollWindow.cs	Head(made.Name, made.Binding)	-	game data
+src/Ms2.Ui/Hud/PhoneScrollWindow.cs	n.Name	-	game data
+src/Ms2.Ui/Hud/PhoneScrollWindow.cs	name + " count"	2	a part's name
+src/Ms2.Ui/Hud/PhoneScrollWindow.cs	name + " name " + l	1	a part's name
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	name ?? ""	-	game data
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	name + " count"	-	game data
 src/Ms2.Ui/Hud/PhotoStudioMenuDialogController.cs	name	-	game data
@@ -394,6 +401,7 @@ src/Ms2.Ui/Hud/RewardDashboardDialogController.cs	Name	-	game data
 src/Ms2.Ui/Hud/RewardNotifyController.cs	CountedName(name, n)	-	game data
 src/Ms2.Ui/Hud/RewardNotifyController.cs	name	-	game data
 src/Ms2.Ui/Hud/RoomStageDungeonCli.cs	name	-	game data
+src/Ms2.Ui/Hud/ScrollWindowHost.cs	ScrollPlan.CountName	1	a part's name
 src/Ms2.Ui/Hud/SidePopupTalkController.cs	p.Name ?? ""	-	game data
 src/Ms2.Ui/Hud/SidePopupTalkController.cs	t.Bride	1	masked where it is drawn: the popup puts ShownName on both when it draws them
 src/Ms2.Ui/Hud/SidePopupTalkController.cs	t.Groom	1	masked where it is drawn: the popup puts ShownName on both when it draws them

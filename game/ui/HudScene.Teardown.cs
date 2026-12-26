@@ -66,6 +66,7 @@ public partial class HudScene
         unwatchAllianceQuest = null;
         unwatchEnchantScroll?.Invoke();
         unwatchEnchantScroll = null;
+        CloseScrollWindows();
         unwatchAttend?.Invoke();
         unwatchAttend = null;
         unwatchMyInfo?.Invoke();

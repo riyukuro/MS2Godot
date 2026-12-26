@@ -16,7 +16,7 @@ namespace Ms2.Ui.Hud;
 /// <para>STILL-OPEN: a drag source that is not an inventory slot (the client casts any MS2DragSlot to InvenSlot; only
 /// inventory slots count here).</para>
 /// </summary>
-public sealed class ItemRepackingScrollDialogController : UiController, IItemScrollSlotOwner
+public sealed partial class ItemRepackingScrollDialogController : ItemScrollController, IItemScrollSlotOwner
 {
     public override string Movie => "uiitemrepackingscrolldialog";
     protected override bool TweenEnabled => true;   // UIItemRePackingScrollDialog ctor: SetTweenEnabled(1) (uiitemrepackingscrolldialog.cpp:181)
@@ -70,7 +70,7 @@ public sealed class ItemRepackingScrollDialogController : UiController, IItemScr
     public event Action<string, int> ChatLine;
     public event Action Closed;
 
-    bool slotRegistered, closing;
+    bool slotRegistered;
 
     string T(string key) => Model?.Tables.Common(key) ?? "";
     string Fmt(string key, params object[] a) => ClientFormat.Format(T(key), a);
@@ -88,11 +88,11 @@ public sealed class ItemRepackingScrollDialogController : UiController, IItemScr
         if (Host?.Entity == null) return;
         slotRegistered = true;                                                    // FUN_140d42540
         var scroll = FindItem(ScrollUid);
-        if (scroll?.Data == null) return;
+        if (Native != null || scroll?.Data == null) { Resume(); return; }
         if (Host.Child("m_title") is { } title) Host.Set(title, "text", Tip.Name(scroll));   // SetTextW of FUN_140527b10
         var row = Row(scroll);
-        if (row == null) return;
-        Host.Invoke("setData", Host.Obj(("itemGUID", "0"), ("bindID", Slot), ("scrollDesc", Description(row))));
+        if (row != null) Host.Invoke("setData", Host.Obj(("itemGUID", "0"), ("bindID", Slot), ("scrollDesc", Description(row))));
+        Resume();
     }
 
     /// <summary>vfunc_67 (@0x140f61ea0): the scroll uid reset, the slot unregistered, no item.</summary>
@@ -100,6 +100,7 @@ public sealed class ItemRepackingScrollDialogController : UiController, IItemScr
     {
         if (closing) return;
         closing = true;
+        DropBox();
         ScrollUid = 0;
         slotRegistered = false;                                                   // FUN_140d42630
         SlotItem = null;
@@ -151,7 +152,7 @@ public sealed class ItemRepackingScrollDialogController : UiController, IItemScr
 
     public void RemoveFromSlot(string slot)
     {
-        if (slot != Slot) return;
+        if (slot != Slot || Holding) return;
         SlotItem = null;
         OnRemoved();
         Host?.Push(slot);
@@ -165,14 +166,21 @@ public sealed class ItemRepackingScrollDialogController : UiController, IItemScr
     void OnRePacking(object[] args)
     {
         if (args.Length < 1) return;                                             // SetArgsIfAny
-        long uid = ParseUid(args[0]);
+        Repack(ParseUid(args[0]));
+    }
+
+    void Repack(long uid)
+    {
+        if (Holding) return;
         var target = FindItem(uid);
         if (target == null) { ShowError(ItemRepackingScroll.InvalidTarget); return; }
         var scroll = FindItem(ScrollUid);
         if (scroll?.Data == null) { ShowError(ItemRepackingScroll.InvalidScroll); return; }
         int need = target.Data?.RePackingItemConsumeCount ?? 0;
         if (CountItem(scroll.Data.Id) < need) { ShowError(NotValidStackCount); return; }
-        Send(new ItemRepackRequest(ScrollUid, uid));
+        // it can have been locked or worn out since it was put in
+        if (ItemRepackingScroll.Check(target, Row(scroll), Model.IsFeatureEnabled, ServerTime()) is not ItemRepackingScroll.Ok and var why) { ShowError(why); BagChanged(); return; }
+        if (Begins(uid)) Send(new ItemRepackRequest(ScrollUid, uid));
     }
 
     /// <summary>ParseUInt64W: the digits of the string as an unsigned 64-bit number (0 when none).</summary>
@@ -201,6 +209,7 @@ public sealed class ItemRepackingScrollDialogController : UiController, IItemScr
         SetInputEnabled(true);
         if (p.Type == 2) OnRepacked(r, readBody);
         else if (p.Type == 3 && Model != null && ErrorText(Model.Tables, p.Flag, p.Code) is { } text) NoticeText?.Invoke(text);
+        if (p.Type == 3) Refused();
     }
 
     /// <summary>
@@ -214,26 +223,22 @@ public sealed class ItemRepackingScrollDialogController : UiController, IItemScr
     {
         if (r == null) return;
         var (result, uid) = ItemRepackPacket.ReadRepackedHead(r);
-        if (result != 0) return;
-        if (FindItem(uid) is not { } held) return;
+        bool mine = InFlight ? Answered(uid) : !Finished && Target?.Uid == uid;
+        if (result != 0 || FindItem(uid) is not { } held) { if (mine) { BagChanged(); Refresh(); } return; }
         var item = held.Clone();
         if (readBody != null && held.Record != null) item.Record = readBody(held.Record);
         Store(item);
         if (Target?.Uid == uid) Target = item;
         if (SlotItem?.Uid == uid) SlotItem = item;
         string name = Tip.Name(item);
+        ChatLine?.Invoke(Fmt("s_item_repacking_scroll_success_system", name), ChatKind);
+        if (!mine) return;                                                       // of a window before this one
         var box = MessageBoxQueue.Create(DoneBoxType, Model.Tables.Common(DoneText) ?? "", null, DoneTag);
         box.ItemUid = uid;
         box.EnterAllowed = false;                                                // FUN_141a024a0(0)
         box.SetItemEntry(item, name, 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
         box.SetButtonLabelIds(DoneButton, 0, 0);
-        box.Callback = (button, _) =>
-        {
-            if (button == 0) Close();                                             // vfunc_67
-            return true;
-        };
-        ShowData(box);
-        ChatLine?.Invoke(Fmt("s_item_repacking_scroll_success_system", name), ChatKind);
+        Finish(box, ShowData);                                                   // its button 0: vfunc_67
     }
 
     /// <summary>
@@ -319,8 +324,6 @@ public sealed class ItemRepackingScrollDialogController : UiController, IItemScr
         return Colored(name, (int)rank);
     }
 
-    string Colored(string name, int rank) => $"<FONT color='#{Model.Tables.Items.TextColor(rank):x}'>{name}</FONT>";
-
     /// <summary>
     /// The slot's desc: FUN_140f63810, Common 0x966 formatted with the scroll's item id (unsigned) and the count it takes, then
     /// CReservedWordTable::ReplaceObjectAndValueWords (reservedwordtable.cpp:253: the object words, then the value words).
@@ -338,7 +341,7 @@ public sealed class ItemRepackingScrollDialogController : UiController, IItemScr
     void OnRemoved()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke("selectItem");
+        if (Native != null) Refresh(); else Host.Invoke("selectItem");
     }
 
     /// <summary>
@@ -348,7 +351,7 @@ public sealed class ItemRepackingScrollDialogController : UiController, IItemScr
     /// </summary>
     public void Drop(long uid)
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || Holding) return;
         if (ScrollUid == 0) return;
         if (FindItem(uid) is not { } target) return;
         var scroll = FindItem(ScrollUid);
@@ -356,10 +359,18 @@ public sealed class ItemRepackingScrollDialogController : UiController, IItemScr
         var row = Row(scroll);
         int err = ItemRepackingScroll.Check(target, row, Model.IsFeatureEnabled, ServerTime());
         if (err != ItemRepackingScroll.Ok) { ShowError(err); return; }
+        PutIn(target);
+    }
+
+    protected override void PutIn(Item target)
+    {
+        if (Host?.Entity == null || FindItem(ScrollUid) is not { Data: not null } scroll) return;
         SlotItem = target;
         Host.Push(Slot);                                                          // SetItem, vfunc_10
         string desc = SlotDescription(scroll, target);
         Target = target;
+        said = desc;
+        if (Native != null) { Refresh(); return; }
         Host.Invoke("selectItem", Host.Obj(("itemName", Colored(Tip.Name(target), target.Rarity)),
             ("itemGUID", target.Uid.ToString(CultureInfo.InvariantCulture)), ("desc", desc)));
     }

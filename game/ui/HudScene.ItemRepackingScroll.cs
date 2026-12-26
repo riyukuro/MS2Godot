@@ -13,7 +13,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     ItemRepackingScrollDialogController itemRepackingScroll;   // from open until the close
-    MovieDialog itemRepackingScrollMovie;                      // the movie, from open until the unload
+    readonly ScrollStage itemRepackingScrollStage = new();     // its view, from open until the unload
     Action unwatchItemRepackingScroll;
 
     bool ItemRepackingScrollOpen => itemRepackingScroll != null && !itemRepackingScroll.IsClosed;
@@ -33,7 +33,7 @@ public partial class HudScene
                 itemRepackingScroll.OnPacket(p, r, held => ItemReader.ReadBodyCopy(r, held, live.GameProfile));
                 return;
             }
-            if (p.Type == 0 && ScrollItem(live, p.ScrollUid) != null) OpenItemRepackingScroll(live, p.ScrollUid);
+            if (p.Type == 0 && ScrollItem(live, p.ScrollUid) != null) OpenItemRepackingScroll(live, new(p.ScrollUid));
         }
         live.ItemRepackReceived += On;
         unwatchItemRepackingScroll = () =>
@@ -41,17 +41,18 @@ public partial class HudScene
             live.ItemRepackReceived -= On;
             if (ItemRepackingScrollOpen) itemRepackingScroll.Close();
             itemRepackingScroll = null;
-            if (itemRepackingScrollMovie != null) { itemRepackingScrollMovie.Host.Unload(); itemRepackingScrollMovie.QueueFree(); itemRepackingScrollMovie = null; }
+            itemRepackingScrollStage.Drop?.Invoke();
         };
     }
 
     /// <summary>CUIService::OpenDialog(0x4f11): the movie loads, and its OnLoadComplete reads the scroll's row.</summary>
-    void OpenItemRepackingScroll(Ms2Godot.Net.LiveSession live, long scrollUid)
+    void OpenItemRepackingScroll(Ms2Godot.Net.LiveSession live, ItemScrollController.Held held)
     {
-        if (itemRepackingScrollMovie != null) { itemRepackingScrollMovie.Host.Unload(); itemRepackingScrollMovie.QueueFree(); itemRepackingScrollMovie = null; }
         var c = new ItemRepackingScrollDialogController
         {
-            ScrollUid = scrollUid,
+            TakeOver = held,
+            ScrollUid = held.Scroll,
+            BagItems = () => BagOf(live, GearOrPet),
             Send = live.SendItemRepack,
             FindItem = uid => ScrollItem(live, uid),
             CountItem = BagCountOf,
@@ -63,21 +64,16 @@ public partial class HudScene
         };
         c.NoticeText += SystemNoticeText;
         c.ChatLine += (text, kind) => ChatLog.AddSystemLine(text, kind);
-        c.Unloaded += () =>
-        {
-            itemRepackingScrollMovie?.Host.Unload(); itemRepackingScrollMovie?.QueueFree(); itemRepackingScrollMovie = null;
-        };
-        itemRepackingScroll = c;
-        BindBoxAnswers();
-        itemRepackingScrollMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"item repacking scroll: load={itemRepackingScrollMovie.Loaded}");
-        uiRoot.AddChild(itemRepackingScrollMovie);
+        ShowItemRepackingScroll(c, now => OpenItemRepackingScroll(live, now));
     }
+
+    void ShowItemRepackingScroll(ItemRepackingScrollDialogController c, Action<ItemScrollController.Held> again) =>
+        ShowItemScroll(itemRepackingScrollStage, itemRepackingScroll = c, again);
 
     // ---- the scripted live run's hooks ----------------------------------------------------------------------------------
 
     /// <summary>The window is open with its movie loaded.</summary>
-    public bool ItemRepackingScrollOpenScripted() => ItemRepackingScrollOpen && itemRepackingScrollMovie?.Loaded == true;
+    public bool ItemRepackingScrollOpenScripted() => ItemRepackingScrollOpen && itemRepackingScrollStage.Movie?.Loaded == true;
 
     /// <summary>The bag item <paramref name="uid"/> dropped on the window's slot (FUN_140f62be0).</summary>
     public bool ItemRepackingScrollDropScripted(long uid)
@@ -90,9 +86,7 @@ public partial class HudScene
     /// <summary>A movie command as the movie raises it (onRePacking, notifyslotuse).</summary>
     public bool ItemRepackingScrollCallScripted(params object[] call)
     {
-        if (!ItemRepackingScrollOpenScripted()) return false;
-        itemRepackingScrollMovie.Player.External?.Invoke(itemRepackingScrollMovie.Host.Id, call);
-        return true;
+        return ItemRepackingScrollOpenScripted() && CallScroll(itemRepackingScrollStage, itemRepackingScroll, call);
     }
 
     /// <summary>The window's state for the run's log: open and the item.</summary>
