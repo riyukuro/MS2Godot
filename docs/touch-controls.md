@@ -306,6 +306,8 @@ original's.
 
 `game/tests/phone_menu.tscn` opens it from places all over the screen and measures it, with the words of every language of the data.
 
+The note of a first start about the interface size has the sizes for fingers on a phone too (`res://tests/phone_first_start.tscn`).
+
 ## Trying it at a desktop
 
 Set "On-screen controls" to On. The mouse then is one finger. A key press or a game pad hides the controls, and the
