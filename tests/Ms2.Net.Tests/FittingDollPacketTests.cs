@@ -65,6 +65,19 @@ public class FittingDollPacketTests
             Is.EqualTo(Bytes(w => { w.WriteByte(2); w.WriteLong(9001); w.WriteLong(777); Slot(w, true, 5); })));
     }
 
+    // FittingDollSlot::DestroyDollItem, the global client's @0x1409a02e0
+    [TestCase(true)]
+    [TestCase(false)]
+    public void TheTakeOffRequestNamesTheSlotForTheGlobalServerOnly(bool gms2)
+    {
+        var sent = new ByteWriter();
+        ProtocolProfile profile = gms2 ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525;
+        Ms2.Net.Wire.IOutPacket p = new FittingDollUnequipRequest(9001, 4);
+        if (p is Ms2.Net.Wire.IProfileOutPacket by) by.Write(sent, profile);
+        else p.Write(sent);
+        Assert.That(sent.Buffer.AsSpan(0, sent.Length).ToArray(), Is.EqualTo(Bytes(w => { w.WriteByte(7); w.WriteLong(9001); Slot(w, gms2, 4); })));
+    }
+
     [Test]
     public void OpcodesMatchTheClientAndUpstreamTables()
     {
