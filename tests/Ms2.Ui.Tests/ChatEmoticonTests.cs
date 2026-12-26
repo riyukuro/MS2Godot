@@ -326,6 +326,27 @@ public class ChatEmoticonTests
         Assert.That(errors, Is.Empty);
     }
 
+    /// <summary>The global client fills the tabs, each tab's emoticons and the favorites from the front (GMS2 @0x1406353d0): the same
+    /// packs in the reverse order, the favorites tab still first.</summary>
+    [Test]
+    [GameData]
+    public void TheGlobalDialogShowsTheNewestEntriesFirst()
+    {
+        var t = Table();
+        var s = State();
+        var groups = t.Emoticons.Select(e => e.GroupId).Distinct().OrderBy(g => g).Select(g => new ChatEmoticonGroup(g, 5000)).ToArray();
+        var favs = t.GetEmoticonsByGroup(BigGroup(t)).Take(3).Select(e => e.Id).ToArray();
+        s.Apply(new ChatStampMessage.List(favs, groups));
+        var kms = new ChatEmoticonDialogController(s);
+        var gms = new ChatEmoticonDialogController(s) { NewestFirst = true };
+        kms.Rebuild(); gms.Rebuild();
+        Assert.That(kms.Tabs, Is.EqualTo(t.Emoticons.GroupBy(e => e.GroupId).OrderBy(g => g.Key).SelectMany(g => t.GetEmoticonsByGroup(g.Key)).Select(e => (int)e.CategoryId).Distinct()));
+        Assert.That(gms.Tabs, Is.EqualTo(kms.Tabs.Reverse()));
+        foreach (int tab in kms.Tabs.Append(ChatEmoticonDialogController.FavoritesTab))
+            Assert.That(gms.TabEmoticons(tab), Is.EqualTo(kms.TabEmoticons(tab).Reverse()), $"tab {tab}");
+        Assert.That(gms.TabEmoticons(ChatEmoticonDialogController.FavoritesTab).Select(e => e.Id), Is.EqualTo(favs.Reverse()));
+    }
+
     [Test]
     [GameData]
     public void ANewPackMarksItsTabAndItemsUntilCleared()

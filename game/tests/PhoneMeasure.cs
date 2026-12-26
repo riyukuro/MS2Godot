@@ -126,15 +126,16 @@ public sealed class PhoneMeasure
 
     /// <summary>The box of what stands out from its ground around a place: of each row, more than half of the way from the colour at
     /// the row's left to <paramref name="color"/>, or without a colour more than <see cref="Far"/> from it. <paramref name="faint"/>: half
-    /// of that is enough, for what never gets its full colour (the dots of a small text) or has nearly the ground's (a dark edge).</summary>
-    (double X, double Y, double Right, double Bottom)? Drawn(double left, double top, double right, double bottom, PhoneRect within, uint? color, bool faint = false)
+    /// of that is enough, for what never gets its full colour (the dots of a small text) or has nearly the ground's (a dark edge).
+    /// <paramref name="from"/>: the column the ground is taken from, when it is not the first one.</summary>
+    (double X, double Y, double Right, double Bottom)? Drawn(double left, double top, double right, double bottom, PhoneRect within, uint? color, bool faint = false, int? from = null)
     {
         int x0 = Math.Max(within.X, (int)Math.Floor(left) - Room), x1 = Math.Min(within.Right, (int)Math.Ceiling(right) + Room);
         int y0 = Math.Max(within.Y, (int)Math.Floor(top) - Room), y1 = Math.Min(within.Bottom, (int)Math.Ceiling(bottom) + Room);
         int minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1;
         for (int y = y0; y < y1; y++)
         {
-            var ground = At(Math.Min(x0, (int)Math.Floor(left) - 2), y);     // a part may begin at the very edge of its list
+            var ground = At(from ?? Math.Min(x0, (int)Math.Floor(left) - 2), y);     // a part may begin at the very edge of its list
             for (int x = x0; x < x1; x++)
             {
                 var p = At(x, y);
@@ -195,7 +196,8 @@ public sealed class PhoneMeasure
                     var box = p.Box.Moved(dx, dy);
                     if (p.Kind != PhoneKind.Text || p.Box.Empty || cut.View.Has(box)) continue;      // tall letters are seen of a line whose box begins under the view
                     foreach (var t in p.Texts)
-                        if (!string.IsNullOrWhiteSpace(t.Text)) free.Add((p, ink.Where(t with { X = t.X + dx, Y = t.Y + dy }).Box));
+                        if (!string.IsNullOrWhiteSpace(t.Text) && ink.Where(t with { X = t.X + dx, Y = t.Y + dy }).Box.Intersection(new Rect2(cut.View.X, cut.View.Y, cut.View.W, cut.View.H)) is { Size.Y: > 0 } seen)
+                            free.Add((p, seen));      // what is scrolled out of the view stands beside nothing
                 }
             lined.Clear();
             foreach (var s in parts) Measure(s);
@@ -219,6 +221,7 @@ public sealed class PhoneMeasure
         void Other(double l, double t, double r, double b, bool text = false)
         {
             if (text && r + 1 <= left - 1) r++;      // the soft edge of a letter, or the ground would be taken from it
+            if (text && l - 1 >= right + 1) l--;
             if (text && b + 1 <= top - 1) b++;      // and of the line above or below
             if (text && t - 1 >= bottom + 1) t--;
             // on the side it is farthest away: a tail that hangs a pixel into this line at the row's other end cuts nothing above it
@@ -301,11 +304,18 @@ public sealed class PhoneMeasure
             if (!PhoneArt.Owns(i.Name) || (i.Name == PhoneIcon.Fill && i != p.Icons[0])) continue;
             Pictures++;
             var clear = Between(s, room, at.X, at.Y, at.Right, at.Bottom);
-            var seen = Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null);
-            if (seen is not { } d) { Fault(a, NameOf(p), $"its picture {i.Name} is not drawn"); continue; }
             // a dark edge is not seen on a dark ground: what is seen of the same picture on the same ground
-            int from = Math.Min(Math.Max(clear.X, at.X - Room), at.X - 2);
+            int start = Math.Max(clear.X, at.X - Room), from = Math.Min(start, at.X - 2);
             Rect2I? Expected(int far) => art.Seen(i.Name, at.W, at.H, PhoneArt.Rgb(i.Color), y => { var g = At(from, at.Y + y); return Color.Color8((byte)g.R, (byte)g.G, (byte)g.B); }, far);
+            // a letter stands close before it: two pixels to the left is the letter and not the ground, which the picture's own clear edge shows
+            if (start > from && i.Name != PhoneIcon.Fill)
+            {
+                int before = from;
+                from = start;
+                if (Expected(Far / 2) is not { } own || at.X + own.Position.X <= start) from = before;
+            }
+            var seen = Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null, from: from);
+            if (seen is not { } d) { Fault(a, NameOf(p), $"its picture {i.Name} is not drawn"); continue; }
             // a picture in a slot's frame is seen to its own faint edge: it stands in the middle and is as good as whole
             static bool Fills((double X, double Y, double Right, double Bottom) d, PhoneRect at) => Math.Abs(d.X + d.Right - at.X - at.Right) <= 2 * Off
                 && Math.Abs(d.Y + d.Bottom - at.Y - at.Bottom) <= 2 * Off && Math.Min(d.Right - d.X, d.Bottom - d.Y) >= .8 * Math.Min(at.W, at.H);
@@ -318,7 +328,7 @@ public sealed class PhoneMeasure
             }
             else if (Expected(Far) is not { } e)
                 Fault(a, NameOf(p), $"nothing is seen of its picture {i.Name} on this ground");
-            else if (Beside(d, e) && !(p.Look == PhoneLook.Slot && Fills(d, at)) && !(Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null, faint: true) is { } fd
+            else if (Beside(d, e) && !(p.Look == PhoneLook.Slot && Fills(d, at)) && !(Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null, faint: true, from: from) is { } fd
                 && Expected(Far / 2) is { } fe && !Beside(fd, fe)))
                 Fault(a, NameOf(p), $"its picture {i.Name} is drawn at {d}, not at ({at.X + e.Position.X}, {at.Y + e.Position.Y}, {at.X + e.End.X}, {at.Y + e.End.Y})");
             Hold(at.X, at.Y, at.Right, at.Bottom, d.X, d.Right);
@@ -353,7 +363,19 @@ public sealed class PhoneMeasure
                 Fault(a, NameOf(p), $"\"{t.Text}\" is {Math.Min(e.Position.X - ab.X, ab.Right - e.End.X):0.0} from its area's edge, not {2 * m.Gap}");
         }
         if (!button || left > right) return;
-        if (p.Lined) lined.Add((s, left - box.X, box.Right - right));
+        // a choice's arrow stands at its end, and what is chosen in the middle of the rest
+        if (p.Texts.Count > 0 && p.Icons is [{ Name: PhoneKit.Next } arrow] && box.Right - arrow.Box.Right - s.Dx == m.Gap)
+        {
+            (left, right) = (double.MaxValue, double.MinValue);
+            foreach (var t in p.Texts)
+            {
+                var word = ink.Where(t with { X = t.X + s.Dx }).Box;
+                (left, right) = (Math.Min(left, word.Position.X), Math.Max(right, word.End.X));
+            }
+            double end = arrow.Box.X + s.Dx;
+            if (Math.Abs(left - box.X - (end - right)) > 2 * Off) Fault(a, NameOf(p), $"not in the middle beside its arrow: {left - box.X:0.0} left, {end - right:0.0} right");
+        }
+        else if (p.Lined) lined.Add((s, left - box.X, box.Right - right));
         else if (Math.Abs(left - box.X - (box.Right - right)) > 2 * Off) Fault(a, NameOf(p), $"not in the middle across: {left - box.X:0.0} left, {box.Right - right:0.0} right");
         else if (Math.Abs(drawnLeft - box.X - (box.Right - drawnRight)) > 2 * Off + 2) Fault(a, NameOf(p), $"not drawn in the middle across: {drawnLeft - box.X:0.0} left, {box.Right - drawnRight:0.0} right");
         bool column = p.Icons.Count > 0 && p.Texts.Count > 0 && p.Icons[0].Box.Bottom <= p.Texts[0].Y - cap / 2 + 1;
@@ -589,7 +611,7 @@ public sealed class PhoneMeasure
         int left = solid.Min(s => s.Box.X) - a.Box.X, right = a.Box.Right - solid.Max(s => s.Box.Right);
         var first = solid.MinBy(s => s.Box.X).Part;
         // a row of slots that is not full ends where its last slot does
-        bool open = solid.All(s => s.Part.Kind == PhoneKind.Slot) && left <= m.Gap + 1;
+        bool open = solid.All(s => s.Part.Kind == PhoneKind.Slot) && (left <= m.Gap + 1 || a.List != null);
         bool middle = Math.Abs(left - (a.Box.Right - first.Box.Right)) <= 1;     // one button in the middle of the window
         // the buttons at the end of a heading
         if (right == m.Gap && solid.All(s => s.Box.Y == solid[0].Box.Y) && parts.Any(s => s.Part.Kind == PhoneKind.Text && s.Box.X < solid.Min(b => b.Box.X)
@@ -600,6 +622,9 @@ public sealed class PhoneMeasure
             && s.Box.Y < solid[0].Box.Bottom && s.Box.Bottom > solid[0].Box.Y)) return;
         // words left of the buttons at the foot: they end the line there
         if (right == m.Gap && left > right && parts.Any(s => s.Part.Kind == PhoneKind.Text && s.Box.Right <= a.Box.X + left && s.Box.Y < solid[0].Box.Bottom && s.Box.Bottom > solid[0].Box.Y)) return;
+        // a card stands in the row before its slots, or after them for the left hand
+        if (Math.Min(left, right) == m.Gap && parts.Any(s => s.Part.Kind == PhoneKind.Field && s.Part.Row != null && solid.Any(b => b.Part.Row == s.Part.Row && b.Box.Y == s.Box.Y && b.Box.H == s.Box.H)
+            && (left > right ? s.Box.X - a.Box.X : a.Box.Right - s.Box.Right) == m.Gap)) return;
         if (open ? right < left - 1 : Math.Abs(left - right) > 1 && !middle) Fault(a, NameOf(first), $"margins of {left} left and {right} right");
         int top = solid.Min(s => s.Box.Y) - a.Box.Y, bottom = a.Box.Bottom - solid.Max(s => s.Box.Bottom);
         if (left < 0 || top < 0 || bottom < 0) Fault(a, NameOf(first), "leaves its area");
@@ -649,10 +674,29 @@ public sealed class PhoneMeasure
         return columns;
     }
 
+    /// <summary>An area over several side by side, from the first one's left edge to the last one's right edge, counts with them as one.</summary>
+    List<PhoneArea> Spans(List<PhoneArea> areas)
+    {
+        foreach (var over in areas)
+        {
+            var below = areas.Where(a => a.Box.Y > over.Box.Bottom && a.Box.X >= over.Box.X && a.Box.Right <= over.Box.Right).OrderBy(a => a.Box.X).ToList();
+            if (below.Count < 2 || below[0].Box.X != over.Box.X || below[^1].Box.Right != over.Box.Right) continue;
+            for (int i = 0; i < below.Count; i++)
+            {
+                if (below[i].Box.Y - over.Box.Bottom != m.Gap) Fault(below[i], "area", $"{below[i].Box.Y - over.Box.Bottom} below {over.Name}, not {m.Gap}");
+                if (below[i].Box.Bottom != below[0].Box.Bottom) Fault(below[i], "area", $"does not end where {below[0].Name} does");
+                if (i > 0 && below[i].Box.X - below[i - 1].Box.Right != m.Gap) Fault(below[i], "area", $"{below[i].Box.X - below[i - 1].Box.Right} from {below[i - 1].Name}, not {m.Gap}");
+            }
+            var one = new PhoneArea(over.Name + " and " + string.Join(", ", below.Select(a => a.Name))) { Box = over.Box with { H = below[0].Box.Bottom - over.Box.Y } };
+            return [.. areas.Where(a => a != over && !below.Contains(a)), one];
+        }
+        return areas;
+    }
+
     void Areas(List<PhoneArea> areas)
     {
         if (Stacked(areas)) { Under(areas); return; }
-        areas = Columns(areas);
+        areas = Columns(Spans(areas));
         for (int i = 1; i < areas.Count; i++)
         {
             var (a, b) = (areas[i - 1], areas[i]);

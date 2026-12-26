@@ -52,6 +52,10 @@ public static class OwnWords
     public static string GameWord(string game, string ownKey, string own) =>
         string.IsNullOrEmpty(game) || GameStrings.OwnFlashText.TryGetValue(ownKey, out string english) && game == english ? own : game;
 
+    /// <summary>The row of a key of ours in the language of the game, the English one where that has none.</summary>
+    public static string Row(string ownKey) =>
+        Tables?.Invoke(ownKey) is { Length: > 0 } text && text != ownKey ? text : OwnTexts.English.GetValueOrDefault(ownKey, "");
+
     /// <summary>The same with values in it: {0}, {1} and so on. A text of a player's translation file that asks for others gives way to the
     /// English.</summary>
     public static string Of(string english, params object[] values)

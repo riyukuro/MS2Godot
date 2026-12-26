@@ -15,7 +15,7 @@ public sealed class PhoneKit
 
     public PhoneKit(PhoneMetrics metrics, IPhoneInk font) => (M, Font) = (metrics, font);
 
-    static int Round(double v) => (int)Math.Floor(v + 0.5);
+    internal static int Round(double v) => (int)Math.Floor(v + 0.5);
     public double Width(string s, int size) { var (l, r) = Font.Ink(s, size); return r - l; }
 
     // ---- labels
@@ -412,28 +412,34 @@ public sealed class PhoneKit
         return lines;
     }
 
-    /// <summary>A picture inside a text: as high as its letters with their tails, and the room after it.</summary>
+    /// <summary>A picture inside a text: as high as its letters with their tails, and the room after it: small letters too have a clear pixel on both sides of it, also a "/" that leans over to it.</summary>
     public static int SignHeight(int size) => size;
     public int SignWidth(string icon, int size) => (int)Math.Round(SignHeight(size) * Shape(icon));
-    public static int SignGap(int size) => size / 5;
+    public static int SignGap(int size) => Math.Max(4, size / 5);
 
     /// <summary>One wrapped line of a text, its first letter at <paramref name="x"/>, in a row of <paramref name="pitch"/> from <paramref name="y"/>.</summary>
     public PhonePart Line(string name, PhoneRun[] runs, int size, int x, int y, int pitch)
     {
         var p = new PhonePart { Name = name, Kind = PhoneKind.Text, Look = PhoneLook.None, LabelSize = size };
         double at = x, first = 0;       // where the pen is, and how far the line's first letter is from it
+        double? drawn = null;           // where the last letter ends
         foreach (var run in runs)
         {
             if (run.Icon != null)
             {
                 int high = SignHeight(size), wide = SignWidth(run.Icon, size);
-                p.Icons.Add(new PhoneIcon(run.Icon, new PhoneRect((int)Math.Round(at), y + (pitch - high) / 2, wide, high)));
+                int left = (int)Math.Round(at);
+                // clear of the letter before it, whose edge and its own are soft; the room after it gives what that takes and keeps two pixels
+                if (drawn is { } end) left = Math.Clamp((int)Math.Ceiling(end) + 1 + Math.Max(1, size / 20), left, (int)Math.Round(at + wide + SignGap(size)) - wide - 2);
+                p.Icons.Add(new PhoneIcon(run.Icon, new PhoneRect(left, y + (pitch - high) / 2, wide, high)));
+                drawn = null;
                 at += wide + SignGap(size);
                 continue;
             }
             if (run.Text.Length == 0) continue;
-            double ink = Font.Ink(run.Text, size).Left;
+            var (ink, last) = Font.Ink(run.Text, size);
             if (p.Label == null && p.Icons.Count == 0) first = ink;
+            drawn = (int)Math.Round(at + ink - first) + last - ink;
             p.Texts.Add(new PhoneText(run.Text, size, run.Color, (int)Math.Round(at + ink - first), y + pitch / 2));
             p.Label += run.Text;
             at += Advance(run.Text, size);

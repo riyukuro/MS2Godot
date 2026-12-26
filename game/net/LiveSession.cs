@@ -4597,6 +4597,7 @@ public partial class LiveSession : Node
         {
             var idp = ItemDismantlePacket.Read(p.Reader());   // CItemBreakManager::OnItemDismantlePacket (itembreakmanager.cpp:373)
             GD.Print($"live: item dismantle mode {idp.Mode}");
+            BreakManager.OnPacket(idp);                      // also without a window: it knows which answer is nobody's
             ItemDismantleReceived?.Invoke(idp);
         }
         else if (game.Is(p, Inbound.SystemShop))

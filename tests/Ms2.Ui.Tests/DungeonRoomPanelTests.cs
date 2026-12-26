@@ -375,8 +375,7 @@ public class DungeonRoomPanelTests
     {
         // RankPanel Refresh (:353-355): GetRoomScore68 as a short, FUN_140719b50 ("{0}") into seasonScore when it is not negative
         var room = Room(r => r.GroupType > 0 && r.HasMissions, "missions");
-        long timed = 123 | (2_000_000L << 16);   // m_68: the score in the low 16 bits, its expiry above with m_70 as the top 16 (DungeonRecordBook.Raw68 / Expire68)
-        var e = Make(room, before: x => { x.Model.Features.Add(0x71); AddRecord(x, Rec(room.Id) with { Cooldown = timed, CurrentRecord = 0 }); });
+        var e = Make(room, before: x => { x.Model.Features.Add(0x71); AddRecord(x, Rec(room.Id) with { Cooldown = 2_000_000, CurrentRecord = 123 }); });
         var summary = e.Host.Child("m_summaryScore", Sub(e, "m_subPanel3"));
         Assert.That(Text(e, e.Host.Child("seasonScore", summary)), Is.EqualTo("123"));
     }

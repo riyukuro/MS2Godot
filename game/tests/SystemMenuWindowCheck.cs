@@ -158,6 +158,14 @@ public partial class SystemMenuDriver : WindowDriver
             await Seconds(0.5);
             Check(Menu != null && Menu.Native == null == reader, "the screen reader reads the movie");
         }
+        // the next menu opens while the one that got another drawing still goes
+        var going = Movie;
+        Menu.Close();
+        Call("OpenSystemMenu");
+        Check(Movie != going, "the menu opens again at once");
+        await Seconds(1);
+        Check(!IsInstanceValid(going) && Movie.GetParent().GetChildCount() == 1, "the menu that went left its drawing");
+        Fill(Menu, asked, 4);
     }
 
     async Task Align()

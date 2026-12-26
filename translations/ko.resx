@@ -694,6 +694,9 @@
   <data name="$s_ms2godot_bag_learn" xml:space="preserve">
     <value>배우기</value>
   </data>
+  <data name="$s_ms2godot_bag_how" xml:space="preserve">
+    <value>가방에서는 아이템을 누른 다음 [{0}]을(를) 누르세요.</value>
+  </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
     <value>이 아이템은 거래에 내놓을 수 없습니다.</value>
   </data>
@@ -909,6 +912,15 @@
   </data>
   <data name="$s_ms2godot_house_piece" xml:space="preserve">
     <value>가구 설정</value>
+  </data>
+  <data name="$s_ms2godot_furniture_use" xml:space="preserve">
+    <value>이 가구 사용</value>
+  </data>
+  <data name="$s_ms2godot_furniture_counts" xml:space="preserve">
+    <value>설치 / 보유</value>
+  </data>
+  <data name="$s_ms2godot_furniture_design" xml:space="preserve">
+    <value>디자인 만들기</value>
   </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>지금은 할 수 없습니다.</value>

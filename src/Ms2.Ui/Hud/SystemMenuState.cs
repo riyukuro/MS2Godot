@@ -32,6 +32,9 @@ public abstract class SystemMenuState : ISystemMenuWindow
 
     /// <summary>The list of channels lies over the lines below it: a second tap on a channel is not a press on the line under it.</summary>
     public const uint PickGraceMs = 450;
+    /// <summary>One change of channel at a time: the next pick waits for the answer to this one, a refusal
+    /// (<see cref="SetChannel"/>) or the field that unloads, and no longer than this when none comes.</summary>
+    public const uint ChannelWaitMs = 3000;
 
     public Func<UiHost, AsObject> Opening = static _ => null;
     AsObject ISystemMenuWindow.Open(UiHost host) => Opening(host);
@@ -71,6 +74,7 @@ public abstract class SystemMenuState : ISystemMenuWindow
 
     public void SetChannel(int id)
     {
+        askedAt = null;
         for (int i = 0; i < Channels.Count; i++)
             if (Channels[i].Id == id) { Choose(i); return; }
     }
@@ -82,7 +86,7 @@ public abstract class SystemMenuState : ISystemMenuWindow
         Mark(Dirty.Channel | Dirty.List);
     }
 
-    uint? pickedAt;
+    uint? pickedAt, askedAt;
     /// <summary>A channel was picked a moment ago: presses are the rest of a double tap.</summary>
     public bool Waits => pickedAt is { } at && Now() - at < PickGraceMs;
 
@@ -97,9 +101,10 @@ public abstract class SystemMenuState : ISystemMenuWindow
     /// <summary>A channel pressed: asked for once, and not at all when the player is on it.</summary>
     protected void PickChannel(int row)
     {
-        if (Waits || (uint)row >= (uint)Channels.Count) return;
+        if (Waits || (uint)row >= (uint)Channels.Count || askedAt is { } at && Now() - at < ChannelWaitMs) return;
         pickedAt = Now();
         if (row == Chosen) return;
+        askedAt = pickedAt;
         Choose(row);
         ChannelAsked(Channels[row].Id);
     }

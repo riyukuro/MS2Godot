@@ -144,6 +144,25 @@ public class RcRoomDungeonTests {
         Assert.That(seen, Is.GreaterThan(0));
     }
 
+    /// <summary>The season score of every recorded record of both clients: with the order of its own client a score's end is a time of the
+    /// recordings' years or 0, never the bytes of the score mixed into it.</summary>
+    [TestCase("gms2")]
+    [TestCase("kms2")]
+    public void EveryRecordedSeasonScoreHasAnEndThatIsATime(string set) {
+        var profile = set == "gms2" ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525;
+        int records = 0, timed = 0;
+        foreach (var (file, data) in Gms2Sniffs.Inbound(set, profile.Number(Inbound.RoomDungeon))) {
+            var m = RoomDungeonReply.Read(new ByteReader(data), profile);
+            foreach (var rec in m.Record != null ? new[] { m.Record } : m.Records) {
+                records++;
+                if (rec.Cooldown != 0) { timed++; Assert.That(rec.CurrentRecord, Is.InRange(-1, 10000), file); }
+                Assert.That(rec.Cooldown, Is.Zero.Or.InRange(1_400_000_000L, 1_900_000_000L), $"{file}: room {rec.RoomId}, score {rec.CurrentRecord}");
+            }
+        }
+        TestContext.Out.WriteLine($"{set}: {records} recorded records, {timed} with a season score's end");
+        Assert.That(records, Is.GreaterThan(0));
+    }
+
     [Test] public void NumberOnBothProfiles() {
         Assert.That(ProtocolProfile.Kms2525.Number(Inbound.RoomDungeon), Is.EqualTo((ushort) 0x1A));
         Assert.That(ProtocolProfile.Gms2.Number(Inbound.RoomDungeon), Is.EqualTo((ushort) 0x1A));

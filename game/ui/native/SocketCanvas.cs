@@ -249,9 +249,26 @@ sealed partial class SocketCanvas : NativeWindowCanvas
         var layer = board ? film.Slot(slot - FirstBoardSlot) : slots[slot];
         if (layer == null) return;
         if (!board && !InView(slot)) { layer.Clear(); return; }
-        string binding = board ? win.BindingOf(BoardHit(slot - FirstBoardSlot)) : ListBinding(slot);
+        string binding = BindingAt(slot);
         if (binding != null) win.Read(binding, look); else look.Clear();
         DrawSlotLook(layer, slot, look, false);
+    }
+
+    /// <summary>What stands in a slot, of the lists or of the page; null for an empty one and one the page does not show.</summary>
+    string BindingAt(int slot) => slot >= FirstBoardSlot ? win.BindingOf(BoardHit(slot - FirstBoardSlot)) : ListBinding(slot);
+    protected override BagSlotLook ShownLook(int slot) => BindingAt(slot) is { } binding ? win.Read(binding, look) : null;
+
+    protected override void AskNear()
+    {
+        for (int list = 0; list < Lists; list++)
+        {
+            if (!win.ListShown(list)) continue;
+            for (int i = 0; i < SocketWindow.Columns; i++) { NearSlot(list, i - SocketWindow.Columns); NearSlot(list, i + win.ShownSlots); }
+        }
+    }
+    void NearSlot(int list, int shown)
+    {
+        if (SocketWindowState.BindingOf(win.List(list), win.IndexOf(list, shown)) is { } binding) Near(win.Read(binding, look).Icon);
     }
 
     Vector2 SlotAt(int slot)

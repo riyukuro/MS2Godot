@@ -29,6 +29,16 @@ public sealed class HighlightBarHost : NativeWindowHost, IHighlightView
     AsObject IHighlightView.Open(UiHost host) => Build(host);
 
     void IHighlightView.ShowKinds(int mask) => Bar.Show(mask);
+    double IHighlightView.Raise => Bar.Raise;
+
+    /// <summary>Buttons <paramref name="finger"/> wide in stage units, 0 for the movie's size, and the row that much higher: what stands over
+    /// it moves with it.</summary>
+    public void SizeFor(double finger, double lift = 0)
+    {
+        double before = Bar.Raise;
+        Bar.SetSize(HighlightBar.ScaleFor(finger), lift);
+        if (Bar.Raise != before) controller.AlignManager?.Restack();
+    }
 
     public override void Release()
     {

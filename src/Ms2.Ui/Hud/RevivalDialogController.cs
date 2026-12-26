@@ -93,8 +93,10 @@ public sealed class RevivalEnvironment
     public Action NextBox = MessageBoxQueue.Next;
     /// <summary>FUN_140d73c60(box).</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
-    /// <summary>A box's tag change on the shown box (ShowOrReplaceByTag).</summary>
-    public Action<MessageBoxData> ReplaceBox = MessageBoxQueue.Show;
+    /// <summary>The open question has a new text (ShowOrReplaceByTag).</summary>
+    public Action<MessageBoxData> ReplaceBox = MessageBoxQueue.Renew;
+    /// <summary>Takes one box back unanswered (the client leaves it on the screen).</summary>
+    public Action<MessageBoxData> CloseBox = MessageBoxQueue.Withdraw;
 
     // ---- HUD layout coordination (client improvement over uirevivaldialog.cpp:250-254) ----
     /// <summary>True while a boss UIUpperHpBar is visible; false keeps the original alignment.</summary>
@@ -155,6 +157,28 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         sentAt = Now();
         Env.Send(revive);
         ShowWaiting();
+    }
+
+    // ---- the dialog's own question (the client leaves it on the screen when the dialog closes)
+    //
+    // A player another one revives while it is open is asked nothing any more: its answer would send a living player to the
+    // return point, and the leave question's countdown would take them out of the dungeon.
+
+    MessageBoxData question;
+
+    void ShowQuestion(MessageBoxData box)
+    {
+        CloseQuestion();
+        question = box;
+        Env.ShowBox(box);
+    }
+
+    void CloseQuestion()
+    {
+        if (question is not { } box) return;
+        question = null;
+        if (ConfirmBox == box) ConfirmBox = null;       // a new price would show it again
+        Env.CloseBox(box);
     }
 
     void ShowWaiting() => Native?.SetWaiting(Waits(1), Waits(2));
@@ -284,6 +308,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     {
         base.Close();
         ConfirmBox = null;
+        CloseQuestion();
         MeratCost = -1;
         MesoCost = 0;
     }
@@ -313,10 +338,20 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         {
             case 1: FreeRevive(); break;
             case 2:
+                if (CouponIsGone()) break;
                 if (PaidMode == 2) MesoRevive();
                 else if (PaidMode == 1) MeratRevive();
                 break;
         }
+    }
+
+    /// <summary>The ticked coupon was used up or ran out since the last second's look at the bag: the tick goes and this press asks
+    /// for nothing (the client sends the request, the server refuses it, and the button would wait for the answer).</summary>
+    bool CouponIsGone()
+    {
+        if (!CouponChecked() || Env.HasCoupon()) return false;
+        UpdateCoupon();
+        return true;
     }
 
     // ---- the message box answers ----
@@ -339,7 +374,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     {
         if (result == 0)
         {
-            if (!Waits(1)) Ask(new RevivalRequest(0));
+            if (Env.IsDead() && !Waits(1)) Ask(new RevivalRequest(0));
             Env.NextBox();
         }
         return true;
@@ -348,7 +383,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     /// <summary>SendRevivalMode1 (@0x141abaa30): the answer 0 of the merat / meso box sends [1, coupon] while dead, else notice 0x284.</summary>
     bool SendMode1(int result, MessageBoxData box)
     {
-        bool coupon = CouponChecked();
+        bool coupon = CouponChecked() && Env.HasCoupon();
         if (result == 0)
         {
             if (!Env.HasPlayer()) return false;
@@ -374,7 +409,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
             var box = MessageBoxQueue.Create(0, ClientFormat.Format(Key("s_room_exit_msg_default_revival_limit_dungeon"), Env.DungeonName()), this, "leaveInField");
             box.SetButtonLabelIds(0x476, 0, 0);
             box.SetTimer(Env.LeaveBoxSeconds(), 1, Id(0x2b8));
-            Env.ShowBox(box);
+            ShowQuestion(box);
             return;
         }
         var field = Env.Field();
@@ -385,7 +420,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         {
             var box = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Id(0x287), ReturnFieldName(to)), 1, SendMode0);
             box.SetButtonPreset(2);
-            Env.ShowBox(box);
+            ShowQuestion(box);
         }
         else Ask(new RevivalRequest(0));
     }
@@ -407,10 +442,12 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         if (coupon) { Ask(new RevivalRequest(1, true)); return; }
         ConfirmBox = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Id(0x283), FormatCost(MeratCost)), 1, SendMode1);
         ConfirmBox.Extra = "revival_merat";             // FUN_141a01540 (the box tag)
-        Env.ShowBox(ConfirmBox);
+        ShowQuestion(ConfirmBox);
     }
 
-    /// <summary>FUN_141abc080 (@0x141abc080): the meso button.</summary>
+    /// <summary>FUN_141abc080 (@0x141abc080): the meso button. With too few mesos it asks for a merat revive instead; the client
+    /// names the price without the revives already paid for (overlap 0) and asks though the debuff stops one, here the question has the
+    /// price the server takes and does not come for a revive it refuses.</summary>
     void MesoRevive()
     {
         if (!Env.HasPlayer() || !Env.PaidRevivalWired()) return;
@@ -421,12 +458,13 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         bool hasCoupon = coupon && Env.HasCoupon();
         if (!hasCoupon && Env.Meso() < MesoCost)
         {
-            long cost = ScaleValue(CalcMerat(Env.Level(), 0, Env.Locale()), 1f - Math.Min(Env.MeratRateCap(), Env.MeratAbilityRate()));
+            long cost = ScaleValue(CalcMerat(Env.Level(), Env.RevivalOverlapCount(), Env.Locale()), 1f - Math.Min(Env.MeratRateCap(), Env.MeratAbilityRate()));
             if (cost < 0) cost = 0;
             if (!MeratRevivalAllowed() || !Env.CanPayMerat(cost)) { Env.NoticeById(0x34); return; }
+            if (!field.InfiniteMeratRevival && Env.PaidReviveStopped()) { Env.NoticeById(0x281); return; }
             ConfirmBox = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Key("s_msg_revival_meso_cannot_merat_msg_box"), FormatCost(cost)), 1, SendMode1);
             ConfirmBox.Extra = "revival_merat";             // FUN_141a01540 (the box tag)
-            Env.ShowBox(ConfirmBox);
+            ShowQuestion(ConfirmBox);
             return;
         }
         if (!field.InfiniteMeratRevival && Env.PaidReviveStopped()) { Env.NoticeById(0x281); return; }

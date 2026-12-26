@@ -35,6 +35,7 @@ public sealed partial class StoreWindowHost : NativeWindowHost
         Window.Report = (name, args) => Send(name, args);
         Window.SlotName = controller.SlotOf;
         Window.SlotMembers = controller.BuildSlotMembers;
+        Window.IconOf = controller.IconOf;
         Window.ItemAt = slot => ItemIn(controller.SlotOf(slot));
         Window.Hovered = OnHover;
         Window.Filled = CheckDragged;

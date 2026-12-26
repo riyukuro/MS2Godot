@@ -58,7 +58,7 @@ public partial class LauncherScene : Control, ILanguageScene
         try
         {
             var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
-            AtlasCache.ReadsCache(assets.Packs);        // opens the cache here, before the workers read in it
+            AtlasCache.ReadsAhead(assets.Packs);        // opens the cache here, before the workers read in it
             string movie = Flow.GameFlow.SelectedLoginBgDay is { Length: > 0 } url ? LoginBackground.MovieName(url) : null;
             var backdrop = movie == null ? null : Task.Run(() => { var m = new UiMovie(assets, movie); return new Backdrop(m, assets.ReadAtlases(m.AtlasFiles(), movie)); });
             var window = ((SceneTree)Engine.GetMainLoop()).Root;

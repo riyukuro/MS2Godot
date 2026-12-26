@@ -348,12 +348,12 @@ public partial class BoardWindowDriver : Node
     static readonly string[] Survey =
     {
         "l open limit 22, away, wait 0.6, shot empty, align, cost empty",
-        "l item 2, paid 0, wait 0.2, shot asked, price 4, away, wait 1, shot chosen, align, cost chosen",
+        "l item 2, paid 0, wait 0.2, shot asked, price 4, away, wait 1, shot chosen, align, cost chosen, icons limit 20",
         "l press 2, paid 1, wait 0.3, shot paid, item 3, paid 1, result, wait 0.3, away, shot film-a, wait 0.3, shot film-b, wait 1.5, away, wait 0.4, shot done, signs, align, cost done",
         "l press 2, paid 1, price 2, wait 1, away, wait 0.4, shot again, align, press, paid 2, refuse, wait 0.5, press, paid 3, result, wait 2",
         "l item 1, price 4, wait 1, press, looks, paid 4, wait 0.3, result, wait 2, shot taken-over, twice, over",
         "t open transfer 22, away, wait 0.6, shot empty, align, cost empty",
-        "t item 2, wait 0.2, shot asked, away, wait 1, shot chosen, band, align, cost chosen",
+        "t item 2, wait 0.2, shot asked, away, wait 1, shot chosen, band, align, cost chosen, icons transfer 20",
         "t press 2, paid 1, wait 0.3, shot paid, item 3, paid 1, done, wait 0.3, away, shot film-a, wait 0.3, shot film-b, wait 1.5, away, wait 0.4, shot done, signs, align, cost done",
         "t press 2, wait 0.5, paid 1, item 1, wait 1, press, looks, paid 2, wait 0.3, done, wait 2, shot taken-over, twice",
         "t open transfer 60, wait 0.5, wheel 2, away, wait 0.4, shot scrolled, item 1, over",
@@ -397,6 +397,7 @@ public partial class BoardWindowDriver : Node
                     Check(!IsInstanceValid(old) || old.Released, "the closed one is gone");
                     Check(Movie.IsVisibleInTree(), "the new one is there");
                     break;
+                case "icons": Away(); await Frames(3); if (!OnPhone && Window.Native != null) await IconsAgain.Check(Movie, Field<UiAssets>("assets"), a[1], (int)Num(2), Frames, Check); break;
                 case "over": Window.Close(); await Seconds(0.5); Check(Movie == null, "the closed window is gone"); break;
                 case "away": Away(); break;
                 case "click": await Click(Num(1), Num(2)); break;

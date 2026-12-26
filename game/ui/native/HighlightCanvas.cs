@@ -75,7 +75,9 @@ public sealed partial class HighlightCanvas : NativeWindowCanvas
             bool lit = bar.Shows(i);
             if (lit != look.Lit) Light(look, lit);
             if (!lit) continue;
-            Put(look.Root, new Transform2D(0, new Vector2((float)bar.PlaceOf(i), 0)));
+            // it grows from its foot
+            float scale = (float)bar.Scale;
+            Put(look.Root, new Transform2D(0, Vector2.One * scale, 0, new Vector2((float)bar.PlaceOf(i), (float)(HighlightBar.Foot * (1 - scale) - bar.Lift))));
             Show(look.Button, bar.StateOf(i));
         }
     }

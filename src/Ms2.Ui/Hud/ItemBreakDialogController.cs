@@ -23,7 +23,7 @@ public interface IItemBreakSlotOwner
 /// <para>The reward rows' "toggle" is the movie's own: the client only sends it false in every row (vfunc_84 and the preview,
 /// uiinventorydialog.cpp:2739, :2885) and takes no toggle call back (vfunc_28, :2751-2830).</para>
 /// </summary>
-public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, IItemBreakSlotOwner
+public sealed partial class ItemBreakDialogController : UiController, IDragSlotOwner, IItemBreakSlotOwner
 {
     readonly bool donation;
     public ItemBreakDialogController(bool donation = false)
@@ -43,8 +43,10 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     /// </summary>
     public override void Layout(double stageW, double stageH)
     {
-        if (Host?.Entity != null && OpenInventory() is { } inv) { PlaceLeftOf(inv); return; }
-        base.Layout(stageW, stageH);
+        Native?.FitTo(stageW, stageH);
+        if (Host?.Entity != null && !CoversStage && OpenInventory() is { } inv) PlaceLeftOf(inv);
+        else base.Layout(stageW, stageH);
+        if (Native != null && !CoversStage) KeepWholeOnStage(stageW, stageH);
     }
 
     /// <summary>UIItemBreakBase::vfunc_66 (@0x1419a1a80): UIDialog's (the place it opened at), then, only with the inventory
@@ -138,7 +140,7 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     bool ParseSlot(object name, out int index)
     {
         index = -1;
-        return name is string n && n.StartsWith(Bag + ".", StringComparison.Ordinal)
+        return name is string n && n.Length > Bag.Length && n[Bag.Length] == '.' && n.StartsWith(Bag, StringComparison.Ordinal)
             && int.TryParse(n.AsSpan(Bag.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out index)
             && index >= 0 && index < ItemBreakManager.Slots;
     }
@@ -157,6 +159,7 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
         base.OnLoadComplete();
         if (Mgr == null) return;
         Mgr.DialogOpen = true;
+        Mgr.Idle = Idle;
         Mgr.SlotChanged += OnSlotChanged;
         Mgr.InventoryRefresh += OnInventoryRefresh;
         Mgr.ResultForwarded += OnResult;
@@ -165,11 +168,13 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
         Mgr.RefreshDialog += RefreshDialog;
         Mgr.ResetBreak += ResetBreak;
         BindItemBag();
-        RefreshActive();
+        if (TakeOver == null) RefreshActive();
         if (donation) FillDonationTip();
         else { FillDropdowns(); FillTexts(); }
-        Mgr.SendMode0((byte)(donation ? 2 : 1));
+        // in another look the list is still the server's: the same type once more would empty it
+        if (TakeOver == null) Mgr.SendMode0((byte)(donation ? 2 : 1));
         UpdateCanSend();
+        if (TakeOver != null) { RefreshActive(); Resume(TakeOver); }
         InventoryButtons?.Invoke();
     }
 
@@ -192,8 +197,10 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
             Mgr.DialogOpen = false;
             Mgr.BreakInProgress = false;
             Mgr.CanSendOptions = false;
-            Mgr.ResetBreakMode();
+            Mgr.Idle = null;
+            if (!Redrawn) Mgr.ResetBreakMode();
         }
+        DropBox();
         base.Close();
         bagChild = null;
         Closed?.Invoke();
@@ -202,7 +209,8 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     /// <summary>UIItemBreakBase::OnBagSlotChanged (@0x1419a1d20): the slot pushed, then vfunc_85(false, index).</summary>
     void OnSlotChanged(int i)
     {
-        if (!closing) Host.Push(SlotName(i));
+        if (!closing && Native != null) Native.SlotChanged(SlotName(i));
+        else if (!closing) Host.Push(SlotName(i));
         ScrollBag(false, i);
     }
     void OnInventoryRefresh(long uid) => InventorySlotRefresh?.Invoke(uid);
@@ -210,7 +218,8 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     /// <summary>vfunc_86 (@0x1419a2dd0, @0x1419a4fd0): no break runs and the bag is shown (IsItemBagVisible @0x1419a1660). The
     /// dismantle movie hides its bag for the result and shows it again on its own reset, so this is read when it is needed.</summary>
     void UpdateCanSend() => Mgr.CanSendOptions = Mgr.DialogOpen && !InProgress && !closing && BagShown;
-    bool BagShown => Host?.Entity != null && Host.Child("m_itemBag") is { } bag && Rt.ToBoolean(Host.Get(bag, "visible"));
+    bool Idle() { UpdateCanSend(); return Mgr.CanSendOptions; }
+    bool BagShown => Native != null ? Host?.Entity != null && Native.BagShown : Host?.Entity != null && Host.Child("m_itemBag") is { } bag && Rt.ToBoolean(Host.Get(bag, "visible"));
 
     /// <summary>BindItemBag (FUN_1419a1430, uiinventorydialog.cpp:2307): "bagId" is the type name, set on the slot list the m_itemBag
     /// wrapper clip holds as its child "instance" (a setter on that list asks GameDataModel.getBagSlotBindings for the slot names);
@@ -218,6 +227,7 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     void BindItemBag()
     {
         if (Host?.Entity == null || closing) return;
+        if (Native != null) { Native.SlotChanged(null); return; }
         bagChild ??= Host.Child("instance", Host.Child("m_itemBag"));
         if (bagChild != null) Host.Set(bagChild, "bagId", Bag);
         for (int i = 0; i < ItemBreakManager.Slots; i++) Host.Push(SlotName(i));
@@ -241,6 +251,12 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     {
         // UIItemBreakDonationDialog::vfunc_85 (@0x1419a5030) is empty: the donation dialog neither scrolls its bag nor sets m_break
         if (Host?.Entity == null || closing || Mgr == null || donation) return;
+        if (Native != null)
+        {
+            Native.SetReady(Mgr.HasBreakItems);
+            Native.ScrollTo(ScrollTarget(reset, index, Mgr.LastItemIndex, Native.TopRow));
+            return;
+        }
         if (Host.Child("m_break") is { } b) Host.Set(b, "enabled", Mgr.HasBreakItems);
         if (Host.Child("m_itemBag") is not { } bag || Host.Get(bag, "instance") is not { } list || Rt.IsNullish(list)) return;
         int top = Rt.ToInt32(Host.Get(list, "scrollPosition"));      // ASTileList::GetScrollPosition (astilelist.cpp:100)
@@ -262,6 +278,7 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
 
     void FillDropdowns()
     {
+        if (Native != null) { Native.SetChoices(Types(), BundleType, Ranks(), BundleRank); return; }
         typeIndex.Clear();
         if (Host.Child("m_bundleTypeDropdown") is { } type)
         {
@@ -270,15 +287,11 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
             {
                 Host.Invoke(dp, "cleanUp");
                 int n = 0;
-                void Row(int t, string name)
+                foreach (var (t, label) in Types())
                 {
-                    Host.Invoke(dp, "push", new Dictionary<string, object> { ["type"] = t, ["label"] = Loc("s_inventory_tab_" + name) });
+                    Host.Invoke(dp, "push", new Dictionary<string, object> { ["type"] = t, ["label"] = label });
                     typeIndex[t] = n++;
                 }
-                Row(TabEquip, "equip");
-                if (Model.IsFeatureEnabled(0x3a)) Row(TabSkin, "skin");
-                if (Model.IsFeatureEnabled(0x2e)) Row(TabGem, "gem");
-                Row(TabPet, "pet");
                 Host.Set(type, "menuRowCount", (uint)Math.Max(n, 1));
                 Host.Set(type, "selectedIndex", typeIndex.TryGetValue(BundleType, out int sel) ? sel : 0);
                 Host.Invoke(type, "invalidate");
@@ -291,9 +304,7 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
             if (!Rt.IsNullish(dp))
             {
                 Host.Invoke(dp, "cleanUp");
-                string below = Common("s_itembreak_rank_or_below");     // GetStringByKey (uiinventorydialog.cpp:2609)
-                for (int r = 1; r < 7; r++)
-                    Host.Invoke(dp, "push", new Dictionary<string, object> { ["rank"] = r, ["label"] = RankName(r) + " " + below });
+                foreach (var (r, label) in Ranks()) Host.Invoke(dp, "push", new Dictionary<string, object> { ["rank"] = r, ["label"] = label });
                 Host.Set(rank, "menuRowCount", 6u);
                 Host.Set(rank, "selectedIndex", BundleRank - 1);
                 Host.Invoke(rank, "invalidate");
@@ -302,31 +313,44 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
         }
     }
 
+    List<BreakChoice> Types()
+    {
+        List<BreakChoice> all = [new(TabEquip, Loc("s_inventory_tab_equip"))];
+        if (Model.IsFeatureEnabled(0x3a)) all.Add(new(TabSkin, Loc("s_inventory_tab_skin")));
+        if (Model.IsFeatureEnabled(0x2e)) all.Add(new(TabGem, Loc("s_inventory_tab_gem")));
+        all.Add(new(TabPet, Loc("s_inventory_tab_pet")));
+        return all;
+    }
+
+    /// <summary>GetStringByKey gives the "or below" (uiinventorydialog.cpp:2609).</summary>
+    List<BreakChoice> Ranks() =>
+        [.. Enumerable.Range(1, 6).Select(r => new BreakChoice(r, RankName(r) + " " + Common("s_itembreak_rank_or_below")))];
+
     string RankName(int rank) => Model.Tables.Common("s_word_rank_" + rank.ToString("00", CultureInfo.InvariantCulture));
 
     void FillTexts()
     {
         bool skin = Model.IsFeatureEnabled(0x3a), socket = Model.IsFeatureEnabled(0x2e);
-        if (Host.Child("m_desc") is { } desc)
+        string Described(string text)
         {
-            string text = Rt.IsNullish(Host.Get(desc, "text")) ? "" : Rt.ToString(Host.Get(desc, "text"));
             if (skin) text = text + ", " + Loc("s_itembreak_desc_skin");
             if (socket) text = text + ", " + Loc("s_itembreak_desc_socket");
-            Host.Set(desc, "text", text);
+            return text;
         }
-        if (Host.Child("m_info") is { } info)
-        {
-            string tip = Loc("s_itembreak_tooltip_desc");
-            if (skin) tip += "\n" + Loc("s_itembreak_tooltip_skin");
-            if (socket) tip += "\n" + Loc("s_itembreak_tooltip_socket");
-            Host.Set(info, "tooltipText", tip);
-        }
+        string tip = Loc("s_itembreak_tooltip_desc");
+        if (skin) tip += "\n" + Loc("s_itembreak_tooltip_skin");
+        if (socket) tip += "\n" + Loc("s_itembreak_tooltip_socket");
+        if (Native != null) { Native.SetTexts(Described(Loc("s_itembreak_desc")), tip); return; }
+        if (Host.Child("m_desc") is { } desc) Host.Set(desc, "text", Described(Rt.IsNullish(Host.Get(desc, "text")) ? "" : Rt.ToString(Host.Get(desc, "text"))));
+        if (Host.Child("m_info") is { } info) Host.Set(info, "tooltipText", tip);
     }
 
     /// <summary>UIItemBreakDonationDialog::vfunc_46 (@0x1419a5050): only m_info's tooltip, the donation text.</summary>
     void FillDonationTip()
     {
-        if (Host.Child("m_info") is { } info) Host.Set(info, "tooltipText", Loc("s_itembreak_donation_tooltip_desc"));
+        string tip = Loc("s_itembreak_donation_tooltip_desc");
+        if (Native != null) { Native.SetTexts(Loc("s_itembreak_donation_desc"), tip); return; }
+        if (Host.Child("m_info") is { } info) Host.Set(info, "tooltipText", tip);
     }
 
     // ---- progress ----------------------------------------------------------------------------------------------------
@@ -337,7 +361,9 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
         InProgress = true;
         Mgr.BreakInProgress = true;
         UpdateCanSend();
-        if (Host.Entity != null) Host.Invoke(Host.Entity, "startBreak");
+        lastResult = null;
+        if (Native != null) Native.StartBreak(false);
+        else if (Host.Entity != null) Host.Invoke(Host.Entity, "startBreak");
         Sound?.Invoke("Extract_Progress");                     // s_strExtractProgress (uiinventorydialog.cpp:476, :2514)
     }
 
@@ -346,8 +372,9 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     {
         InProgress = false;
         Mgr.BreakInProgress = false;
+        if (Native != null) Native.EndBreak();
+        else if (Host.Entity != null) Host.Invoke(Host.Entity, "endBreak");
         UpdateCanSend();
-        if (Host.Entity != null) Host.Invoke(Host.Entity, "endBreak");
         Sound?.Invoke("Extract_End");                          // s_strExtractEnd (:475, :2526)
     }
 
@@ -358,7 +385,8 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
         InProgress = false;
         Mgr.BreakInProgress = false;
         if (Host.Entity == null) return;
-        if (donation)
+        if (Native != null) Native.ResetBreak();
+        else if (donation)
         {
             if (Host.Child("m_breakMovie") is { } anim) Host.Invoke(anim, "gotoAndStop", 1);
             // what the movie's private setEnableUiCmponent(true) sets
@@ -405,37 +433,46 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     void OnResult(ItemDismantlePacket p)
     {
         if (Host?.Entity == null || closing) return;
+        ShowResult(p);
+        EndBreak();
+    }
+
+    void ShowResult(ItemDismantlePacket p)
+    {
+        lastResult = p;
         ReleaseRewardBindings();
-        if (donation) { EndBreak(); return; }
-        var rows = new List<object>();
+        if (donation) return;
+        var rows = new List<BreakRow>();
         foreach (var r in p.Rewards ?? Array.Empty<DismantleReward>())
         {
             if (r.Amount == 0) continue;
             string text = RowText(r.ItemId, (uint)r.Amount, (uint)r.Amount);
-            string bind = BindReward(rewardBinds, "", r.ItemId, (uint)r.Amount);
-            rows.Add(Host.Obj(("slotBinding", bind), ("toggle", false), ("text", text)));
+            rows.Add(new(BindReward(rewardBinds, "", r.ItemId, (uint)r.Amount), text));
         }
-        Host.Invoke(Host.Entity, "setResult", Host.Obj(("dp", DataProvider(rows))));
-        EndBreak();
+        if (Native != null) Native.SetResult(rows);
+        else Host.Invoke(Host.Entity, "setResult", Host.Obj(("dp", DataProvider(RowObjects(rows)))));
     }
+
+    IEnumerable<object> RowObjects(IEnumerable<BreakRow> rows) => rows.Select(r => (object)Host.Obj(("slotBinding", r.Binding), ("toggle", false), ("text", r.Text)));
 
     /// <summary>vfunc_(mode 5 preview): by item id (the last duplicate wins), nothing for a 0..0 range, a fixed text when low
     /// equals high, else the random one; "setPreview" {dp}.</summary>
     void OnPreview(ItemDismantlePacket p)
     {
         if (Host?.Entity == null || closing || donation) return;
+        lastPreview = p;
         ReleasePreviewBindings();
         var byId = new SortedDictionary<int, DismantlePreview>();
         foreach (var v in p.Previews ?? Array.Empty<DismantlePreview>()) byId[v.ItemId] = v;
-        var rows = new List<object>();
+        var rows = new List<BreakRow>();
         foreach (var (id, v) in byId)
         {
             if (v.Low == 0 && v.High == 0) continue;
             string text = RowText(id, (uint)v.Low, (uint)v.High);
-            string bind = BindReward(previewBinds, "preview_", id, null);
-            rows.Add(Host.Obj(("slotBinding", bind), ("toggle", false), ("text", text)));
+            rows.Add(new(BindReward(previewBinds, "preview_", id, null), text));
         }
-        Host.Invoke(Host.Entity, "setPreview", Host.Obj(("dp", DataProvider(rows))));
+        if (Native != null) Native.SetPreview(rows);
+        else Host.Invoke(Host.Entity, "setPreview", Host.Obj(("dp", DataProvider(RowObjects(rows)))));
     }
 
     /// <summary>A result or preview row's text: FUN_14028dfa0 of "s_itembreak_preview_static" (the item's name, the amount) when
@@ -469,10 +506,10 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
         if (donation) return false;
         switch (name.ToLowerInvariant())
         {
-            case "onresetbreak": InventoryReset?.Invoke(); return true;
+            case "onresetbreak": lastResult = lastPreview = null; InventoryReset?.Invoke(); return true;
             case "onbundletype": BundleType = args.Length > 0 ? Rt.ToInt32(args[0]) : 0; return true;
             case "onbundlerank": BundleRank = args.Length > 0 ? Rt.ToInt32(args[0]) : 1; return true;
-            case "onbundleregister": UpdateCanSend(); Mgr.SendMode6((byte)BundleType, (byte)BundleRank); return true;
+            case "onbundleregister": ListMany(); return true;
         }
         return false;
     }
@@ -481,6 +518,8 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     /// plain yes/no (0x8f9, donation 0x8fa), otherwise the break starts. Yes (result 0) starts it.</summary>
     public void ClickBreak()
     {
+        if (closing || InProgress || Asking) return;
+        if (Mgr.RemoveChangedItems()) return;                  // the list is another one in a moment
         if (!Mgr.HasBreakItems)
         {
             ChatLine(Model.Tables.Common(NoItemsNotice), NoItemsLineKind);
@@ -498,13 +537,13 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
             box.EnterAllowed = false;
             box.SetCheckbox0(Model.Tables.Common(key + "_checkbox"), false);
             box.Callback = Confirm;
-            ShowData(box);
+            Ask(box);
         }
         else if (rarity == 4)
         {
             var box = MessageBoxQueue.Create(CommonBoxType, Model.Tables.Common(donation ? 0x8fa : 0x8f9), null, "");
             box.Callback = Confirm;
-            ShowData(box);
+            Ask(box);
         }
         else { askedRarity = rarity; StartBreak(); }
     }
@@ -518,10 +557,11 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     /// (the server's answer came late) that needs a stronger one asks again; the original starts the break in both cases.</summary>
     bool ConfirmStart(int result, int rarity)
     {
+        asking = null;
         if (result != 0 || closing || InProgress) return true;
         askedRarity = rarity;
-        if (AskedForAll) StartBreak();
-        else ClickBreak();
+        if (AskedForAll && Mgr.HasBreakItems) StartBreak();
+        else ClickBreak();                                     // which also says that nothing is listed any more
         return true;
     }
 
@@ -530,8 +570,9 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     /// break is taken back and the question comes. The original sends in every case.</summary>
     void SendBreak()
     {
-        if (closing || !InProgress) return;
-        if (AskedForAll) { Mgr.SendMode3(); return; }
+        if (closing || !InProgress || Mgr.StartSent) return;
+        bool changed = Mgr.RemoveChangedItems();
+        if (!changed && AskedForAll && Mgr.HasBreakItems) { Mgr.SendMode3(); return; }
         ResetBreak();
         RefreshActive();
         ClickBreak();
@@ -612,6 +653,11 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
 
     public long? BreakSlotUid(string name) => ParseSlot(name, out int i) && Mgr != null ? Mgr.Uid(i) : null;
     public bool IsBreakSlot(string name) => ParseSlot(name, out _);
+    /// <summary>The number of a slot of the list, -1 for another name.</summary>
+    public int SlotIndex(string name) => ParseSlot(name, out int i) ? i : -1;
+
+    /// <summary>A window that asks itself how many pieces of a stack go in (<see cref="ItemBreakManager.CountAsked"/>), while it is shown.</summary>
+    public Func<Item, Action<int>, bool> CountAsked { set { if (Mgr != null) Mgr.CountAsked = value; } }
 
     // ---- IDragSlotOwner ----------------------------------------------------------------------------------------------
 
@@ -624,7 +670,7 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     /// index); the source slot is refreshed either way.</summary>
     public void SlotDroppedOn(string name, string source, IDragSlotOwner sourceOwner)
     {
-        if (ParseSlot(name, out int index) && Mgr != null && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid
+        if (ParseSlot(name, out int index) && Mgr != null && Idle() && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid
             && inv.FindItem(uid) is { } item)
             Mgr.TryAddItem(item, index);
         sourceOwner?.RefreshSlot(source);
@@ -633,16 +679,14 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     /// <summary>ItemBreakSlot::vfunc_14 (right-click): RequestRemoveItem for the slot's item.</summary>
     public void RemoveFromSlot(int slot)
     {
-        if (Mgr != null && ItemOf(slot) is { } item) Mgr.RequestRemoveItem(item);
+        if (Mgr != null && Idle() && ItemOf(slot) is { } item) Mgr.RequestRemoveItem(item);
     }
 
     /// <summary>InvenSlot's use mode 8/9 (invenslot.cpp:1000): FUN_140532ab0 (the dialog open, idle and its bag shown, so not over
     /// a result), then TryAddItem(item, -1).</summary>
     public void AddFromInventory(Item item)
     {
-        if (Mgr == null || item == null) return;
-        UpdateCanSend();
-        if (Mgr.CanSendOptions) Mgr.TryAddItem(item, -1);
+        if (Mgr != null && item != null && Idle()) Mgr.TryAddItem(item, -1);
     }
 
     /// <summary>InvenSlot::vfunc_18's ItemBreakSlot branch (invenslot.cpp:1241-1246): a listed item dragged onto an inventory
@@ -650,7 +694,7 @@ public sealed class ItemBreakDialogController : UiController, IDragSlotOwner, II
     /// listed item is removed.</summary>
     public void DroppedOnInventory(long oldUid, Item mine)
     {
-        if (Mgr == null || Mgr.Find(oldUid) is not { } old || !Mgr.CanBreakItem(old)) return;
+        if (Mgr == null || !Idle() || Mgr.Find(oldUid) is not { } old || !Mgr.CanBreakItem(old)) return;
         if (mine != null && Mgr.CanBreakItem(mine)) Mgr.TryAddItem(mine, old.Slot);
         else Mgr.RequestRemoveItem(old);
     }

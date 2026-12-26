@@ -480,6 +480,7 @@ public sealed class QuestDialogController : UiController
             EndTime = Detail.EndTime,
             ItemMatchesJob = Detail.ItemMatchesJob ?? ((itemId, job) => items.Reward(itemId) is { } d && d.IsJobRecommended(job)),
             ItemRank = Detail.ItemRank ?? (itemId => items.Get(itemId)?.Rank ?? 0),
+            UnrankedConditionIsRank1 = Detail.UnrankedConditionIsRank1 || Model.Tables.Locale == "NA",
             BindRewardIcon = Detail.BindRewardIcon ?? RewardIconName,
         };
     }

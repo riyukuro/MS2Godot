@@ -49,6 +49,7 @@ public partial class HudScene
                 SetTouchOpen(TouchOpen.None);
                 phoneChat?.Close();
                 ClosePhoneHousePage();
+                ClosePhoneFurniture();
             };
         }
         if (!compactOn)

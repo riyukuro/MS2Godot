@@ -63,8 +63,10 @@ public partial class HudScene
     /// first row's name; null with the palette shut.</summary>
     public (bool Focused, string Box, string Search, int Listed, string First)? CubePaletteSearchScripted()
     {
-        if (!CubePaletteOpen || cubePalette.Host?.Child("m_cubeSearch") is not { } edit) return null;
+        if (!CubePaletteOpen) return null;
         var cubes = cubePalette.Holder?.Cubes;
+        if (PhoneFurniture is { } phone) return (phone.Searching, phone.SearchText, cubePalette.Filter.Text, cubes?.Count ?? 0, cubes is { Count: > 0 } ? cubes[0].Name : null);
+        if (cubePalette.Host?.Child("m_cubeSearch") is not { } edit) return null;
         return (Ms2.Avm2.Rt.ToNumber(cubePalette.Host.Get(edit, "focused")) != 0, Ms2.Avm2.Rt.ToString(cubePalette.Host.Get(edit, "text")),
             cubePalette.Filter.Text, cubes?.Count ?? 0, cubes is { Count: > 0 } ? cubes[0].Name : null);
     }
@@ -77,7 +79,8 @@ public partial class HudScene
     /// <summary>Scripted runs: the search box's text set as typing would leave it (for a run where the typed keys miss the box).</summary>
     public void CubePaletteSearchTextScripted(string text)
     {
-        if (CubePaletteOpen && cubePalette.Host?.Child("m_cubeSearch") is { } edit) cubePalette.Host.Set(edit, "text", text);
+        if (PhoneFurniture is { } phone) phone.SearchTyped(text);
+        else if (CubePaletteOpen && cubePalette.Host?.Child("m_cubeSearch") is { } edit) cubePalette.Host.Set(edit, "text", text);
     }
     /// <summary>Scripted runs: the main chat window's input focused without raising the window (as its whisper key does);
     /// false without one.</summary>
@@ -144,13 +147,14 @@ public partial class HudScene
     }
 
     /// <summary>Per frame: FUN_140ef4330's test, then the open palette's vfunc_15.</summary>
-    void TickCubePalette()
+    void TickCubePalette(double delta)
     {
         var live = Net.LiveSession.Instance;
         bool want = live != null && hudModel.HasLocalPlayer && live.CubeCraft.InCubeMode && live.CubeCraft.Current is not { HoldsLift: true };
         if (want && !CubePaletteOpen) OpenCubePalette(live);
         else if (!want && cubePaletteMovie != null) CloseCubePalette();
         cubePalette?.Tick();
+        TickPhoneFurniture(delta);
     }
 
     void OpenCubePalette(Net.LiveSession live)
@@ -170,12 +174,15 @@ public partial class HudScene
             PlacedById = id => player?.Cubes?.Cells?.CountCubesByItemId(id) ?? 0,
             PlacedByIdAndOwner = (id, look) => player?.Cubes?.Cells?.CountCubesByItemIdAndOwner(id, look) ?? 0,
             PlacedByUid = uid => player?.Cubes?.Cells?.HasInstance(uid) ?? 0,
+            PlacedRevision = () => player?.Cubes?.Cells?.Revision ?? 0,
             Field = () => live.FieldId is int f ? FieldData.FindById(assets.Packs, f) : null,
             GradeCleared = (id, grade) => live.Achieves.IsGradeCleared(id, grade),
             AchieveLocks = id => live.Achieves.Find(id) is { Data.Locking: not 0 },
             CraftMode = () => live.CubeCraft.Current?.Mode ?? 0,
             BagItemByUid = uid => live.Inventory?.FindByUid(uid) is { } e ? InventoryController.ToItem(e, tables.Items) : null,
             InOwnersHouse = () => live.Housing.InOwnersHouse,
+            BuildBudget = () => live.CubeMap is { } home ? (home.BalanceMeso, home.BalanceMerat) : default,
+            HasSecondOwner = () => live.Housing.HasKnownSecondOwner,
             SalePrice = row => live.SaleHousings.SalePrice(row.Filter, row.MoneyType, row.Price),
         };
         var holder = new CubeHolder(ctx);
@@ -224,7 +231,7 @@ public partial class HudScene
         live.PaletteSelectUid = c.SelectCubeByUid;
         live.PaletteHotKey = c.HotKey;
         live.PalettePlace = c.PlaceOrBuySelected;
-        var m = cubePaletteMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        var m = cubePaletteMovie = NewCubePaletteView(c);
         c.Unloaded += () =>
         {
             if (cubePaletteMovie == m) CloseCubePalette();

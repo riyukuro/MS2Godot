@@ -167,6 +167,49 @@ public class SystemMenuWindowTests
         Assert.That((b.Take(), b.State.Chosen, b.State.ChannelText), Is.EqualTo((new[] { "channel 5" }, 1, "Ch. 2")));
     }
 
+    /// <summary>Another channel picked while the first change is on its way would be a second change from the channel left: it waits for
+    /// the answer, a refusal or none at all.</summary>
+    [Test, GameData]
+    public void OneChangeOfChannelAtATime([Values] bool phone)
+    {
+        var b = new Bench(phone ? Form.Phone : Form.Window);
+        void Pick(int id) { if (phone) b.Tap(b.Ph.Channels, "channel " + id); else { b.OpenList(); b.ClickAt(b.RowPlace(id - 1)); } }
+        Pick(5);
+        b.Later(SystemMenuState.PickGraceMs);
+        Pick(6);
+        Assert.That(b.Take(), Is.EqualTo(new[] { "channel 5" }));
+        Assert.That(b.State.ChannelText, Is.EqualTo("Ch. 5"));
+        b.C.SelectCurrentChannel();     // refused
+        b.Later(SystemMenuState.PickGraceMs);
+        Pick(6);
+        Assert.That(b.Take(), Is.EqualTo(new[] { "channel 6" }));
+        b.Later(SystemMenuState.ChannelWaitMs);
+        Pick(7);
+        Assert.That(b.Take(), Is.EqualTo(new[] { "channel 7" }), "no answer came");
+    }
+
+    [Test, GameData]
+    public void ThePhonesListShowsThePlayersChannel()
+    {
+        var b = new Bench(Form.Phone, channels: 60, current: 57);
+        var list = b.Ph.Channels.List;
+        void InSight(string name)
+        {
+            var box = b.Part(b.Ph.Channels, name).Box;
+            Assert.That((box.Y >= list.Scroll.Offset, box.Bottom <= list.Scroll.Offset + list.View.H), Is.EqualTo((true, true)), name);
+        }
+        InSight("channel 57");
+        Assert.That(list.Bar.W > 0 && !list.Bar.Meets(list.View) && b.Ph.Channels.Box.Has(list.Bar), "a bar shows that there are more");
+        Assert.That(new Bench(Form.Phone).Ph.Channels.List.Bar.W, Is.Zero, "all in sight");
+        list.Scroll.Jump(0);
+        b.C.Notify();       // how full the channels are, told again
+        b.Ph.Settle();
+        Assert.That(list.Scroll.Offset, Is.Zero, "the finger's place stays");
+        b.C.CurrentChannel = 58;
+        b.C.Notify();
+        InSight("channel 58");
+    }
+
     [Test, GameData]
     public void TheCharactersAreAskedForOnce([Values] bool phone)
     {

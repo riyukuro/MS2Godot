@@ -32,6 +32,7 @@ public sealed partial class BagWindowHost : NativeWindowHost
         Window.Report = (name, args) => Send(name, args);
         Window.TabSelected = controller.SelectTabButton;
         Window.SlotMembers = (slot, list) => controller.BuildSlotMembers(slot, true, list);
+        Window.IconOf = controller.IconOf;
         Window.ItemAt = controller.ShownUidAt;
         Window.Hovered = OnHover;
         Window.Filled = CheckDragged;

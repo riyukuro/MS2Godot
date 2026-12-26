@@ -26,7 +26,7 @@ public class RevivalDialogTests
     {
         public readonly List<string> Sent = new();
         public readonly List<string> Notices = new();
-        public readonly List<MessageBoxData> Boxes = new();
+        public readonly List<MessageBoxData> Boxes = new(), Closed = new();
         public int Nexts;
         public uint Time = 5000;
         public readonly RevivalDialogController C = new();
@@ -44,6 +44,7 @@ public class RevivalDialogTests
             e.ShowBox = Boxes.Add;
             e.NextBox = () => Nexts++;
             e.ReplaceBox = _ => { };
+            e.CloseBox = Closed.Add;
             e.Level = () => 30;
             e.MeratAbilityRate = () => 0f;
             e.MeratRateCap = () => 1f;
@@ -133,6 +134,89 @@ public class RevivalDialogTests
         r.C.OnRevival(first);
         r.C.OnRevival(3 - first);
         Assert.That(r.Sent, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>One question at a time: the other button's takes the place of the first, which no new price brings back.</summary>
+    [Test]
+    public void TheOtherButtonsQuestionReplacesTheFirst()
+    {
+        var r = new Rig(new RevivalField(200, 1, false, false));
+        var renewed = new List<MessageBoxData>();
+        int overlap = 0;
+        r.C.Env.RevivalOverlapCount = () => overlap;
+        r.C.Env.ReplaceBox = renewed.Add;
+        r.C.Refresh();
+        r.C.OnRevival(2);
+        overlap = 1;
+        r.C.Update(5000);
+        Assert.That(renewed, Is.EqualTo(r.Boxes), "the open question has the new price");
+        Assert.That(r.Boxes[0].Msg, Does.Contain("30").Or.EqualTo("#283"));
+        r.C.OnRevival(1);
+        Assert.That(r.Closed, Is.EqualTo(new[] { r.Boxes[0] }));
+        overlap = 2;
+        r.C.Update(10000);
+        Assert.That(renewed, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void ALivingPlayerIsNotSentToTheReturnPoint()
+    {
+        var r = new Rig(new RevivalField(200, 1, false, false));
+        r.C.Refresh();
+        r.C.OnRevival(1);
+        r.C.Env.IsDead = () => false;
+        r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That(r.Sent, Is.Empty);
+        Assert.That(r.Nexts, Is.EqualTo(1));
+    }
+
+    /// <summary>The coupon was ticked and is gone before the next look at the bag: nothing is asked for, the button does not wait,
+    /// and the next press pays.</summary>
+    [Test]
+    public void ACouponUsedUpInBetweenAsksForNothing([Values] bool meso)
+    {
+        var r = new Rig();
+        bool coupon = true;
+        r.C.Env.HasCoupon = () => coupon;
+        r.C.Env.MesoRevivalRemaining = () => meso ? 2 : 0;
+        r.C.Refresh();
+        Assert.That(r.C.CouponSelected, Is.True);
+        coupon = false;
+        r.C.OnRevival(2);
+        Assert.That((r.Sent.Count, r.Boxes.Count, r.C.CouponSelected, r.C.Waits(2)), Is.EqualTo((0, 0, false, false)));
+        r.C.OnRevival(2);
+        if (!meso) r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That(r.Sent, Is.EqualTo(new[] { meso ? "Revival:0200" : "Revival:0100" }));
+    }
+
+    /// <summary>With too few mesos the merat price in the question is the one the server takes: the revives already paid for count.
+    /// While the debuff stops a paid revive there is no question, only the notice.</summary>
+    [Test]
+    public void TheMeratOfferForTooFewMesosHasTheRealPrice()
+    {
+        var r = new Rig();
+        long asked = 0;
+        r.C.Env.MesoRevivalRemaining = () => 2;
+        r.C.Env.Meso = () => 5;
+        r.C.Env.RevivalOverlapCount = () => 3;
+        r.C.Env.CanPayMerat = cost => { asked = cost; return true; };
+        r.C.Refresh();
+        r.C.OnRevival(2);
+        Assert.That(asked, Is.EqualTo(50), "10 * 3 + 20");
+        Assert.That(r.Boxes[0].Msg, Does.EndWith("|50"));
+
+        bool free = false;
+        var stopped = new Rig(new RevivalField(0, 1, false, false));
+        stopped.C.Env.MesoRevivalRemaining = () => 2;
+        stopped.C.Env.Meso = () => 5;
+        stopped.C.Env.PaidReviveStopped = () => true;
+        stopped.C.Env.Field = () => new RevivalField(0, 1, false, free);
+        stopped.C.Refresh();
+        stopped.C.OnRevival(2);
+        Assert.That((stopped.Boxes.Count, string.Join(",", stopped.Notices)), Is.EqualTo((0, "id 281")));
+        free = true;
+        stopped.C.OnRevival(2);
+        Assert.That(stopped.Boxes, Has.Count.EqualTo(1), "a field without that limit asks");
     }
 
     [Test]

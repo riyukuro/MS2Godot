@@ -38,9 +38,9 @@ static class PhoneUi
         (PhoneCommunityWindow.LayoutWidth, PhoneCommunityWindow.Pictures), (PhoneGuildPages.LayoutWidth, [.. PhoneGuildWindow.Pictures, .. PhoneGuildHouseWindow.Pictures]),
         (PhoneMenuWindow.LayoutWidth, Array.Empty<string>()), (PhoneSystemMenuWindow.LayoutWidth, Array.Empty<string>()), (PhoneOptionWindow.LayoutWidth, PhoneOptionWindow.Pictures),
         (PhoneMailWindow.LayoutWidth, PhoneMailWindow.Pictures), (PhoneMailSendWindow.LayoutWidth, PhoneMailSendWindow.Pictures),
-        (PhonePlayerTradeWindow.LayoutWidth, PhonePlayerTradeWindow.Pictures),
+        (PhonePlayerTradeWindow.LayoutWidth, PhonePlayerTradeWindow.Pictures), (PhoneWorkWindow.LayoutWidth, PhoneWorkWindow.Pictures),
         (PhonePartySearchWindow.LayoutWidth, PhonePartySearchWindow.Pictures), (PhonePartyRegisterWindow.LayoutWidth, PhonePartyRegisterWindow.Pictures),
-        (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures), (PhoneRevivalWindow.LayoutWidth, PhoneRevivalWindow.Pictures),
+        (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures), (PhoneRevivalWindow.LayoutWidth, PhoneRevivalWindow.Pictures), (PhoneFurnitureWindow.LayoutWidth, PhoneFurnitureWindow.Pictures),
     };
 
     static readonly Dictionary<double, Task<PhoneArt>> started = new();
@@ -82,14 +82,18 @@ static class PhoneUi
         code ??= Task.Run(CompileShop);
     }
 
-    static (Vector2I Size, int Text, TouchOptions.Mode Windows, bool Original) made, asked;
+    static (Vector2I Size, Vector4 Edges, TouchOptions.Mode Windows, bool Original) made, asked;
 
-    /// <summary>Twice a second, once the first pictures were due: the text size, the screen or the windows' options are others than
+    /// <summary>Whether every window's pictures for the screen as it is now are made or being made. For the check.</summary>
+    internal static bool Ahead(Window window) => ScreenOf(window).Layout == screen.Layout
+        && Windows.All(w => MetricsFor(window, w.Width).K is var k && (ready.ContainsKey(k) || started.ContainsKey(k)));
+
+    /// <summary>Twice a second, once the first pictures were due: the screen, its safe edges or the windows' options are others than
     /// those the pictures were made for, and stay so until the next look. Without it the next window opened waits for all of them,
-    /// a second and more on a busy processor.</summary>
+    /// a second and more on a busy processor. The text size changes none of the pictures.</summary>
     public static void Follow(UiAssets assets, Window window)
     {
-        var now = (ScreenMode.PixelSize(window), Settings.TextSize, Settings.TouchWindows, Settings.OriginalInventory);
+        var now = (ScreenMode.PixelSize(window), TouchDisplay.SafeEdges(), Settings.TouchWindows, Settings.OriginalInventory);
         bool stays = now == asked;
         asked = now;
         if (!stays || now == made) return;
@@ -100,7 +104,8 @@ static class PhoneUi
     // the shop is the largest of these windows; its code and that of the shared parts was a third of its first open
     static Task code;
     static void CompileShop() => CodeAhead.Compile(typeof(PhoneTradeWindow), typeof(PhoneMarketWindow), typeof(PhoneMarketState), typeof(BlackMarketWindowState), typeof(PhoneMarketHost), typeof(PhoneMarketCanvas),
-        typeof(PhoneShopWindow), typeof(PhoneShopHost), typeof(PhoneShopBag), typeof(PhoneShopBagHost), typeof(PhoneShopCanvas), typeof(ShopController),
+        typeof(PhoneShopWindow), typeof(PhoneShopHost), typeof(PhoneShopBag), typeof(PhoneShopBagHost), typeof(PhoneShopCanvas), typeof(PhoneFurnitureWindow), typeof(PhoneFurnitureHost), typeof(PhoneFurnitureCanvas), typeof(UgcCubePaletteDialogController), typeof(CubePalette), typeof(CubeHolder),
+        typeof(ShopController),
         typeof(ShopWindow), typeof(PhoneWindow), typeof(PhoneWindowHost), typeof(PhoneKit), typeof(PhoneSheet), typeof(PhoneArea), typeof(PhonePart), typeof(PhoneList), typeof(PhoneScroll), typeof(PhoneMarkup),
         typeof(PhoneMetrics), typeof(PhoneArt), typeof(PhoneInk), typeof(PhonePainter), typeof(PhoneCanvas), typeof(NativeWindowCanvas), typeof(NativePictures), typeof(NativePicture),
         typeof(DrawLayer), typeof(TextPainter), typeof(TextNode), typeof(ShapedGlyphs), typeof(GlyphShadow), typeof(PaintStyle),

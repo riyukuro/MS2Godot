@@ -120,6 +120,9 @@ public sealed class HousingTable
         }
     }
 
+    /// <summary>The price table sells the item (<see cref="Row.HasPrice"/> of its row), without reading the row.</summary>
+    public bool IsSold(int itemId) => prices.TryGetValue((uint)itemId, out var p) && p.Buy;
+
     /// <summary>CItemDataTable::GetHousing: the item's row, null when it has none.</summary>
     public Row Get(int itemId)
     {

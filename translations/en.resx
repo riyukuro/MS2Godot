@@ -962,6 +962,10 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Learn</value>
     <comment>Bag on a phone: the main button of a chosen item.</comment>
   </data>
+  <data name="$s_ms2godot_bag_how" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>In your bag: tap it, then {0}.</value>
+    <comment>Phone: last line in the description of an item. The player taps the item in the bag, then the button beside it. {0} is the name on that button: Use, Open, Read, Learn or Equip.</comment>
+  </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
     <value>You can't trade this item.</value>
     <comment>Bag on a phone: why the item is grey while a trade is open.</comment>
@@ -1249,6 +1253,18 @@ Push a piece of equipment past its enchant cap.</value>
   <data name="$s_ms2godot_house_piece" xml:space="preserve">
     <value>Settings of the furnishing</value>
     <comment>Building in the player's house on a phone: name of a button. It opens the settings of the piece of furniture in front of the character.</comment>
+  </data>
+  <data name="$s_ms2godot_furniture_use" xml:space="preserve">
+    <value>Use this piece</value>
+    <comment>Building in the player's house on a phone, the list of furniture: the yellow button of the chosen piece. It goes back to the house with that piece in the hand.</comment>
+  </data>
+  <data name="$s_ms2godot_furniture_counts" xml:space="preserve">
+    <value>Placed / owned</value>
+    <comment>The same list: stands left of two amounts such as "3 / 5", how many of the chosen piece stand in the house and how many the player has.</comment>
+  </data>
+  <data name="$s_ms2godot_furniture_design" xml:space="preserve">
+    <value>Make the design</value>
+    <comment>The same list: a button of a piece that players paint themselves. It opens the design editor.</comment>
   </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>Not possible now.</value>

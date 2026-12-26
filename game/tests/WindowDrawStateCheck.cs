@@ -63,7 +63,7 @@ public partial class WindowDrawStateCheck : Node
         await Compare(60, "opened");
         double still = await WritesPerFrame(120);
         GD.Print($"window draw state: {still:0.00} writes of the main thread a frame");
-        if (still > 1) fails.Add($"{still:0.00} writes of the main thread a frame before a still window");
+        if (still > 1) fails.Add($"{still:0.00} writes of the main thread a frame before a still window: the engine asks the X server for the state every frame (is patch 0087 in this build?)");
         await To(Window.ModeEnum.Minimized, "minimised");
         await To(Window.ModeEnum.Windowed, "restored");
         await To(Window.ModeEnum.Maximized, "maximised");

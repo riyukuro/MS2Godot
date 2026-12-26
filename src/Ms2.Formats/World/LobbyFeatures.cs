@@ -124,6 +124,11 @@ public static class LobbyFeatures
     /// GMS2 data 2.</summary>
     public static int RegionOf(PackSet packs) => Ms2.Formats.Options.GameOptionLocale.RegionId(LocaleOf(packs));
 
+    /// <summary>The lobby's server line (FUN_141900750, uicommon.cpp:1493-1529): the server's name and, outside the global client
+    /// (GMS2 @0x140d2a340), the channel, at least 1.</summary>
+    public static string ServerLine(string name, int channel, int region) =>
+        region == 2 ? name : name + $" <font size='15'>| CH.{(channel > 1 ? channel : 1)}</font>";
+
     /// <summary>The one line to log at login when the data and the server are not the same client's (GMS2 data is locale NA, KMS data KR), else null (null too when the data is unknown: <paramref name="dataLocale"/> null or empty). A warning only: the login goes on.</summary>
     public static string MismatchWarning(bool serverIsGms2, string dataLocale)
     {

@@ -39,6 +39,22 @@ public sealed class AutoReviveCountDownController : UiController
         remainSec = (uint)durationMs / 1000 + 1;
     }
 
+    /// <summary>The drawing that takes the place of another while the time runs shows the second it stands at.</summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        if (told) Tell();
+    }
+
+    bool told;
+
+    void Tell()
+    {
+        told = true;
+        if (Native != null) Native.ShowSeconds(remainSec);
+        else Host.Invoke(Host.Entity, "setTime", remainSec);
+    }
+
     /// <summary>vfunc_43 (@0x141284c50): UIDialog's, then the entity at align (0, 0, 0x118).</summary>
     public override void Layout(double stageW, double stageH)
     {
@@ -66,8 +82,6 @@ public sealed class AutoReviveCountDownController : UiController
         if (Host?.Entity == null || IsClosed) return;
         long step = Step(nowMs);
         if (step < 0) Close();
-        else if (step == 0) return;
-        else if (Native != null) Native.ShowSeconds((uint)step);
-        else Host.Invoke(Host.Entity, "setTime", (uint)step);
+        else if (step > 0) Tell();
     }
 }

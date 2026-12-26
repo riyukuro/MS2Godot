@@ -54,6 +54,16 @@ public abstract class LapenshardTabPage
     /// <summary>The skill a dragged slot puts on a quick slot (SkillSlot::vfunc_18's lapenshard branch, skillslot.cpp:612-640); 0 for
     /// none.</summary>
     public virtual int QuickSlotSkillOf(string name) => 0;
+
+    // ---- for a drawn window ----
+    /// <summary>The drawn window, null while the movie shows the page.</summary>
+    protected ILapenshardWindow Drawn => Owner?.Native;
+    internal virtual LapenList List(int list) => default;
+    internal virtual Item ItemAt(string binding) => null;
+    /// <summary>What a slot shows; <see cref="GetBinding"/> hands the movie the same.</summary>
+    internal virtual bool SlotMembers(string name, List<(string, object)> members) => false;
+    /// <summary>Something in the bag changed; <paramref name="shard"/>: a lapenshard, else a material.</summary>
+    internal virtual void BagChanged(bool shard) { }
 }
 
 /// <summary>
@@ -65,7 +75,7 @@ public abstract class LapenshardTabPage
 /// <para>The pages are LapenshardEquipTabPage and LapenshardUpgradeTabPage; the item events listener is <see cref="OnItemEvent"/>.
 /// STILL-OPEN: the tab menu (OnTabMenu) has no client handler.</para>
 /// </summary>
-public sealed class LapenshardSystemController : ModalDialogController, ILapenshardSlotOwner
+public sealed partial class LapenshardSystemController : ModalDialogController, ILapenshardSlotOwner
 {
     public override string Movie => "uilapenshardsystemdialog";
     protected override bool TweenEnabled => true;   // UILapenshardSystemDialog ctor: SetTweenEnabled(1) (uilapenshardsystemdialog.cpp:694)
@@ -81,7 +91,7 @@ public sealed class LapenshardSystemController : ModalDialogController, ILapensh
     /// <summary>vfunc_75 (@0x140c62390): the feature that gates the window.</summary>
     public const int FeatureId = 0xd3;
 
-    readonly List<LapenshardTabPage> tabs = new();
+    List<LapenshardTabPage> tabs = new();
     LapenshardTabPage page;
 
     /// <summary>The common string of a key (GetStringCommonByKey).</summary>
@@ -185,7 +195,15 @@ public sealed class LapenshardSystemController : ModalDialogController, ILapensh
     public bool SendLapenshard(int slot, long uid)
     {
         if (!CanUse()) return false;
-        return Send?.Invoke(new LapenshardEquip(slot, uid)) == true;
+        return Ask(new LapenshardEquip(slot, uid));
+    }
+
+    /// <summary>Sends an equip or unequip request; not while one is out or a fusion is paid for, which may be of the same lapenshard.</summary>
+    internal bool Ask(IOutPacket packet)
+    {
+        if (Waits != BoardWait.None || Send?.Invoke(packet) != true) return false;
+        equipAt = Clock();
+        return true;
     }
 
     // ---- IDragSlotOwner: the page's slots ----
@@ -213,7 +231,14 @@ public sealed class LapenshardSystemController : ModalDialogController, ILapensh
     }
 
     /// <summary>vfunc_79: an inbound lapenshard packet goes to the current page.</summary>
-    public void OnPacket(LapenshardMessage m) { if (!IsClosed) page?.OnPacket(m); }
+    /// <remarks>The client loses the answer to a fusion when the other page is shown by then; ours goes to the page that asked.</remarks>
+    public void OnPacket(LapenshardMessage m)
+    {
+        if (IsClosed) return;
+        if (m is LapenshardMessage.Worn or LapenshardMessage.Equipped or LapenshardMessage.Unequipped) EquipAnswered();
+        if (m is LapenshardMessage.UpgradeResult && Fusion is { } f && f != page) f.OnPacket(m);
+        else page?.OnPacket(m);
+    }
 
     public override IEnumerable<string> GetBagSlotBindings(string bag) => page?.GetBagSlotBindings(bag) ?? base.GetBagSlotBindings(bag);
     public override object GetBinding(string name) => page?.GetBinding(name) ?? base.GetBinding(name);
@@ -228,6 +253,7 @@ public sealed class LapenshardSystemController : ModalDialogController, ILapensh
     public override void Close()
     {
         OnLeaveTab();
+        DropQuestion();
         foreach (var t in tabs) t?.Destroy();
         tabs.Clear();
         page = null;
@@ -238,6 +264,7 @@ public sealed class LapenshardSystemController : ModalDialogController, ILapensh
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null) { ShowTabPage((uint)firstTab, Host.Entity); return; }
         if (Host.Child("m_buttonBar") is { } bar)
         {
             for (int i = 0; i < tabs.Count; i++)
@@ -247,7 +274,7 @@ public sealed class LapenshardSystemController : ModalDialogController, ILapensh
             }
             Host.Invoke(bar, "invalidate");                   // vfunc_24(true)
             Host.Invoke(bar, "validateNow");
-            Host.Set(bar, "selectedIndex", 0);
+            Host.Set(bar, "selectedIndex", firstTab);         // 0, or the page of the window this one took over from
         }
         BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0)
     }
@@ -278,8 +305,10 @@ public sealed class LapenshardSystemController : ModalDialogController, ILapensh
         if (tab >= tabs.Count) return;
         var t = tabs[(int)tab];
         if (t == null) return;
+        if (page != null && page != t) DropQuestion();        // the first page of a window that took over keeps its question
         page = t;
         page.Show(Host, root);
+        Native?.ShowPage((int)tab);
     }
 
     /// <summary>vfunc_3 (@0x140c61f60, uilapenshardsystemdialog.cpp:803), the item events listener the window holds while it is open
@@ -288,6 +317,7 @@ public sealed class LapenshardSystemController : ModalDialogController, ILapensh
     /// (:660, :1809).</summary>
     public void OnItemEvent(int itemId, bool moved)
     {
+        if (Native != null) { OnBagChanged(itemId); return; }
         if (Model?.Tables.Items.Get(itemId) is not { IsLapenshard: true }) return;
         NotifyPage(2);
     }

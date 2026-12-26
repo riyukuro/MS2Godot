@@ -133,6 +133,44 @@ public partial class InventoryTests
         Assert.That(sent, Is.EqualTo(new[] { new ShopSellRequest(60, 1) }));
     }
 
+    /// <summary>The main button offers a mount's use, and the use goes to the item skill's cast. KMS's mounts name no skill of their own
+    /// (the double click casts the shared one), GMS2's each name one; a glider may have none either. An item of another kind without a
+    /// use has none.</summary>
+    [Test, GameData]
+    public void AMountIsUsedFromTheMainButton()
+    {
+        Packs();
+        int Find(UiModel m, int from, int to, Func<Ms2.Ui.Items.ItemData, bool> which)
+        {
+            for (int i = from; i < to; i++)
+                if (m.Tables.Items.Get(i) is { HasFunction: false, ShopId: 0, LevelLimit: <= 1, GenderLimit: 2, JobLimit.Count: 0 } d && which(d)) return i;
+            return 0;
+        }
+        var (n, c, m, _) = NativeDragBag(48, m =>
+        {
+            int ride = Find(m, 50600000, 50700000, d => d.IsRideItem);
+            Assert.That(ride, Is.Not.Zero, "a mount");
+            return new[] { Bag(ride, 60, 0, 1) };
+        });
+        var used = new List<long>();
+        c.UseItemSkill = i => used.Add(i.Uid);
+        c.View.ServerTime = () => 1_000;
+        c.Wearer = () => new PcInfo { Level = 50, JobGroup = 10, Equips = Array.Empty<EquipItem>() };
+        var item = c.FindItem(60);
+        var offer = c.MainOffer(item);
+        Assert.That((offer.Act, offer.Why), Is.EqualTo((BagMain.Use, (string)null)));
+        c.SelectTabButton(c.Tabs.Select((t, i) => (t.Tab, i)).First(x => x.Tab == c.View.TabOfItem(item.Data.Id)).i);
+        n.Player.Tick();
+        var f = PadOn(n);
+        Assert.That(((IPadWindow)n).WordFor(f.At), Is.EqualTo(offer.Label).And.Not.Empty);
+        f.Act(PadAct.Confirm);
+        Assert.That(used, Is.EqualTo(new[] { 60L }), "one use");
+
+        BagMain Of(int type, int skill) => c.MainOffer(Ms2.Ui.Items.Item.Create(new Ms2.Ui.Items.ItemData { Id = 1, Type = type, SkillId = skill }, 1)).Act;
+        Assert.That((Of(5, 0), Of(5, 7), Of(2, 7)), Is.EqualTo((BagMain.Use, BagMain.Use, BagMain.Use)));
+        Assert.That((Of(2, 0), Of(4, 0), Of(4, 7)), Is.EqualTo((BagMain.None, BagMain.None, BagMain.None)));
+    }
+
     [Test, GameData]
     public void ADropFromTheListIsAskedFirst()
     {

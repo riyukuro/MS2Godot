@@ -72,6 +72,8 @@ public sealed class PhoneSystemMenuWindow : PhoneWindow
         }
     }
 
+    (int Chosen, int Count) shown = (-1, 0);
+
     void BuildChannels()
     {
         var c = ContentOf(channels);
@@ -100,6 +102,13 @@ public sealed class PhoneSystemMenuWindow : PhoneWindow
         }
         list.Row = pitch;
         list.Content = Math.Max(0, (rows.Count + columns - 1) / columns * pitch - M.Gap);
+        list.Bar = list.Content > list.View.H ? new PhoneRect(channels.Box.Right - M.S(11), list.View.Y, M.S(6), list.View.H) : default;
         list.Sized();
+        // the channel the player is on is in sight; a list that only got other numbers stays where the finger left it
+        if (shown != (form.Chosen, rows.Count) && list.Find("channel " + (form.Chosen < rows.Count ? rows[form.Chosen].Id.ToString(CultureInfo.InvariantCulture) : "")) is { } on)
+        {
+            list.Show(on);
+            shown = (form.Chosen, rows.Count);
+        }
     }
 }

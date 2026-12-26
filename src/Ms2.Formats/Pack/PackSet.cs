@@ -333,6 +333,39 @@ public sealed class PackSet : IDisposable
         return b;
     }
 
+    /// <summary>The bytes <see cref="Read(string, string)"/> gives for an entry, from the archive's index alone.</summary>
+    public long SizeOf(string archive, string entry) => (long)Find(archive, entry, out _).FileSize;
+
+    /// <summary>The entry's bytes as <see cref="Read(string, string)"/> gives them, in the caller's own array: the first bytes of
+    /// <paramref name="buffer"/>, which is made larger (another array) when they do not fit. Their count.</summary>
+    public int Read(string archive, string entry, ref byte[] buffer)
+    {
+        var e = Find(archive, entry, out var a);
+        if (((uint)e.BufferFlag & XorFlag) != XorFlag && ((uint)e.BufferFlag & ZlibFlag) == ZlibFlag && e.FileSize is > 0 and <= int.MaxValue)
+        {
+            int size = (int)e.FileSize;
+            byte[] plain = null;
+            bool pooled = false;
+            try
+            {
+                plain = Decrypted(a, e, out int length, out pooled);
+                if (plain != null)
+                {
+                    if (buffer == null || buffer.Length < size) buffer = GC.AllocateUninitializedArray<byte>(size);
+                    using var z = new ZLibStream(new MemoryStream(plain, 0, length, false), CompressionMode.Decompress);
+                    z.ReadExactly(buffer.AsSpan(0, size));
+                    Span<byte> more = stackalloc byte[1];
+                    if (z.Read(more) == 0) return size;
+                }
+            }
+            catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException) { }    // as Read: the package's reader has the last word
+            finally { if (pooled && plain != null) Buffers.Return(plain); }
+        }
+        var b = Read(archive, entry);
+        buffer = b;
+        return b.Length;
+    }
+
     /// <summary>Hands back an array <see cref="ReadRented"/> gave with its rented flag set.</summary>
     public static void Return(byte[] rented) => Buffers.Return(rented);
 
