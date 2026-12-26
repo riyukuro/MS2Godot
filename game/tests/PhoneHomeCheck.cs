@@ -690,6 +690,15 @@ public partial class PhoneHomeDriver : Node
             Free(hand + "lab building", House.BuildRow.Box, false);
             Apart(hand + "lab building");
             await Look(hand + "lab-build");
+            // notice buttons over the health globe: the help goes to another place
+            var notices = Field<HighlightGameMenuController>("highlightMenu").Native;
+            notices.ShowKinds(0b1110);
+            await Frames(10);
+            Check(Boxed("NoticeButtonsBox").Size.X > 0f, hand + "lab: the notice buttons do not show");
+            Check(Field<Rect2>("touchHelpBox").Size.X > 0f == Field<TouchLayout>("touchLayout").IsCompact, hand + "lab: no first-use help beside the notice buttons");
+            Check(!Boxed("NoticeButtonsBox").Intersects(Field<Rect2>("touchHelpBox")), $"{hand}lab: the notice buttons {Boxed("NoticeButtonsBox")} lie on the first-use help {Field<Rect2>("touchHelpBox")}");
+            await Look(hand + "lab-notices");
+            notices.ShowKinds(0);
             var given = new List<int>();
             var keys = House.BuildTapped;
             House.BuildTapped = given.Add;

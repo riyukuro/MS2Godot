@@ -305,11 +305,12 @@ public partial class HudScene
             return r;
         }
         // no place is free: rather over a part of the HUD than under the buttons of a house, the strip of its pieces or the Design Lab's
-        // window. Where every place is, it comes when they are gone
-        for (int i = 0; i < 4; i++)
+        // window, and under notice buttons only where nothing else is left. Where every place is, it comes when they are gone
+        for (int n = 0; n < 8; n++)
         {
+            int i = n & 3;
             var r = At(i);
-            if (TouchHelpUnder(r)) continue;
+            if (TouchHelpUnder(r) || n < 4 && UnderNotices(r)) continue;
             touchHelpAt = i;
             return r;
         }
@@ -332,9 +333,11 @@ public partial class HudScene
     bool TouchHelpUnder(Rect2 r) => PhoneCardBox is { Size.X: > 0f } card && card.Intersects(r)
         || PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r) || LabConsoleBox is { Size.X: > 0f } console && console.Intersects(r);
 
+    bool UnderNotices(Rect2 r) => NoticeButtonsBox is { Size.X: > 0f } notices && notices.Intersects(r);
+
     bool TouchHelpFree(Rect2 r)
     {
-        if (TouchHelpUnder(r)) return false;
+        if (TouchHelpUnder(r) || UnderNotices(r)) return false;
         for (var part = TouchHudPart.StatBar; (int)part < TouchParts; part++)
         {
             // a cast is short, the kill combo is a fight's, and an entrance is measured before it shows: their places are kept while they show nothing
