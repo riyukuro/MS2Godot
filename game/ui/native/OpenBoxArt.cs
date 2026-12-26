@@ -171,7 +171,7 @@ sealed class OpenBoxArt : IUpgradeFilm
     {
         var b = board();
         int since = film.Since, count = since < 0 ? 0 : b.Result.Count;
-        body.Show(film.Frame, film.Ran);
+        body.ShowRan(film.Frame, film.Ran);
         for (int row = 0; row < RowCount && rows[row] != null; row++)
         {
             double? at = OpenBoxWindow.RowAt(row, film.RowsFrame);
@@ -194,7 +194,7 @@ sealed class OpenBoxArt : IUpgradeFilm
         // a machine's rockets go on; the others burn down once
         if (lit == int.MinValue || since < OpenBoxFilm.Settled) lit = film.Ran - since;
         int ran = film.Ran - lit;
-        if (kind == OpenBoxKind.Capsule) fires.Show(ran % fires.Frames, ran);
+        if (kind == OpenBoxKind.Capsule) fires.ShowRan(ran % fires.Frames, ran);
         else fires.Show(Math.Min(since, fires.Frames - 1));
     }
 

@@ -18,7 +18,7 @@ sealed class NoticeFilm
     /// a name do not count).</summary>
     public sealed class Rules
     {
-        /// <summary>Clips that go round; an empty name is a clip without one.</summary>
+        /// <summary>Clips that go round; an empty name is every clip without one, <c>@19</c> the one at that depth.</summary>
         public string[] Loops = [];
         /// <summary>The clips that go round do so on the renderer's own clock, which costs nothing from frame to frame but starts at any of their frames.</summary>
         public bool Free;
@@ -32,10 +32,13 @@ sealed class NoticeFilm
         public string[] Looks = [];
         /// <summary>The clip's own masks cut what lies behind them, where they are rectangles.</summary>
         public bool Cuts;
+        /// <summary>Clips that stand in one of their labelled states: <see cref="Pose"/> says in which. One without a name goes by the
+        /// name of the clip it is in.</summary>
+        public string[] States = [];
         public static readonly Rules None = new();
     }
 
-    enum Kind { Still, Grid, Words, Lights, Clip, Hole, Spin, Book }
+    enum Kind { Still, Grid, Words, Lights, Clip, Hole, Spin, Book, State }
 
     /// <summary>A text of the clip.</summary>
     public sealed class Words
@@ -95,11 +98,20 @@ sealed class NoticeFilm
         public (Vector2 X, Vector2 Y) Stretched;
     }
 
+    /// <summary>A clip that stands in a state.</summary>
+    sealed class Posed
+    {
+        public string Name, Path, State;
+        public DrawLayer Layer, Light;
+        public bool Adds;
+    }
+
     readonly NativeWindowCanvas canvas;
     readonly NativePictures pics;
     readonly List<Child> children = new();
     readonly List<Words> words;
     readonly Dictionary<string, DrawLayer> holes;
+    readonly List<Posed> posed;
     readonly int frames;
     readonly bool runs;
     readonly int look;
@@ -114,11 +126,11 @@ sealed class NoticeFilm
     public IReadOnlyList<Words> Texts => words;
 
     public NoticeFilm(NativeWindowCanvas canvas, NativePictures pics, DrawLayer under, string symbol, Rules rules = null, bool add = false)
-        : this(canvas, pics, under, symbol, rules ?? Rules.None, add, "", new(), new()) { }
+        : this(canvas, pics, under, symbol, rules ?? Rules.None, add, "", new(), new(), new()) { }
 
-    NoticeFilm(NativeWindowCanvas canvas, NativePictures pics, DrawLayer under, string symbol, Rules rules, bool add, string way, List<Words> words, Dictionary<string, DrawLayer> holes)
+    NoticeFilm(NativeWindowCanvas canvas, NativePictures pics, DrawLayer under, string symbol, Rules rules, bool add, string way, List<Words> words, Dictionary<string, DrawLayer> holes, List<Posed> posed)
     {
-        (this.canvas, this.pics, this.words, this.holes) = (canvas, pics, words, holes);
+        (this.canvas, this.pics, this.words, this.holes, this.posed) = (canvas, pics, words, holes, posed);
         frames = Math.Max(1, pics.Timeline(symbol).Frames);
         runs = frames > 1;
         look = LookOf(pics, symbol, rules);
@@ -132,7 +144,7 @@ sealed class NoticeFilm
             if (part.Name != null && Array.IndexOf(rules.Moved, name) >= 0) holes[name] = around = canvas.NewLayer(under);
             var moves = part;
             if (rules.Cuts && way.Length == 0 && part.Behind is { } mask) (around, moves) = Covered(mask, part, around);
-            var child = new Child { Part = moves, Layer = canvas.NewLayer(around, added), Adds = added, Loops = Array.IndexOf(rules.Loops, name) >= 0 };
+            var child = new Child { Part = moves, Layer = canvas.NewLayer(around, added), Adds = added, Loops = Turns(rules, way, part, name) };
             if (Material(part, added) is { } tint) RenderingServer.CanvasItemSetMaterial(child.Layer.Id, tint.GetRid());
             var kind = KindOf(pics, part, path, name, rules, look);
             if (kind != Kind.Grid) child.Track = new LayerTrack(child.Layer, moves);
@@ -151,7 +163,7 @@ sealed class NoticeFilm
                     runs |= child.Lights.Frames > 1;
                     break;
                 case Kind.Clip:
-                    child.Film = new NoticeFilm(canvas, pics, child.Layer, path, rules, added, name, words, holes);
+                    child.Film = new NoticeFilm(canvas, pics, child.Layer, path, rules, added, name, words, holes, posed);
                     runs |= child.Film.runs;
                     break;
                 case Kind.Grid: child.Grid = path; break;
@@ -159,6 +171,7 @@ sealed class NoticeFilm
                 case Kind.Spin: Spin(child.Layer, pics.Sweep(path, stencils: true), added); break;
                 case Kind.Book: child.Book = path; runs = true; break;
                 case Kind.Hole: holes[name] = child.Layer; break;
+                case Kind.State: posed.Add(new Posed { Name = name, Path = path, Layer = child.Layer, Adds = added }); break;
             }
             children.Add(child);
         }
@@ -270,6 +283,9 @@ sealed class NoticeFilm
                 case Kind.Spin when !pics.IsBook(path): pics.Sweep(path, stencils: true); break;
                 case Kind.Book or Kind.Spin: for (int f = pics.Timeline(path).Frames - 1; f >= 0; f--) pics.Get(path, f); break;
                 case Kind.Clip: Ask(pics, path, rules, name); break;
+                case Kind.State:
+                    foreach (string label in pics.Timeline(path).Labels.Keys) pics.Get(path, pics.State(path, label).First);
+                    break;
                 case Kind.Grid:
                     foreach (var (xf, mul) in part.Frames) if (mul.A > 0) pics.Get(path, 0, xf.Basis());
                     break;
@@ -286,10 +302,11 @@ sealed class NoticeFilm
     static Kind KindOf(NativePictures pics, NativeSweep.Part part, string path, string name, Rules rules, int look)
     {
         if (part.Name != null && Array.IndexOf(rules.Holes, name) >= 0) return Kind.Hole;
+        if (Array.IndexOf(rules.States, name) >= 0 && pics.Timeline(path).Labels.Count > 0) return Kind.State;
         if (pics.HasGrid(path)) return Kind.Grid;
         if (part.Pictures != null && (!Below(name, rules) || One(pics, path))) return Kind.Still;
         if (pics.IsText(path)) return Kind.Words;
-        if (rules.Free && (part.First == 0 || look >= 0) && Array.IndexOf(rules.Loops, name) >= 0 && pics.Timeline(path).Frames > 1 && (pics.IsBook(path) || Flat(pics, path))) return Kind.Spin;
+        if (rules.Free && (part.First == 0 || look >= 0) && Turns(rules, name, part, name) && pics.Timeline(path).Frames > 1 && (pics.IsBook(path) || Flat(pics, path))) return Kind.Spin;
         if (pics.IsBook(path)) return Kind.Book;
         // the shared lights are clips of their own movie; a mask cuts what the sweep shows
         if (pics.MovieOf(path) != pics.Movie || pics.HasMask(path)) return Kind.Lights;
@@ -315,7 +332,7 @@ sealed class NoticeFilm
     /// <summary>The canvas has a say about a child further down: the clip cannot be one picture.</summary>
     static bool Below(string name, Rules rules)
     {
-        foreach (var some in (string[][])[rules.Holes, rules.Moved, rules.Without])
+        foreach (var some in (string[][])[rules.Holes, rules.Moved, rules.Without, rules.States])
             foreach (string s in some)
                 if (name.Length == 0 || s.Length > name.Length && s[name.Length] == '/' && s.StartsWith(name, StringComparison.Ordinal)) return true;
         return false;
@@ -323,6 +340,32 @@ sealed class NoticeFilm
 
     /// <summary>The layer of a child the canvas draws; null when the clip has none.</summary>
     public DrawLayer Hole(string name) => holes.GetValueOrDefault(name);
+
+    static bool Turns(Rules rules, string way, NativeSweep.Part part, string name) => Array.IndexOf(rules.Loops, name) >= 0
+        || part.Name == null && Array.IndexOf(rules.Loops, Join(way, "@" + part.Depth)) >= 0;
+
+    /// <summary>Puts the clips of a name in a state; one they do not have, or null, shows nothing.</summary>
+    public void Pose(string name, string state)
+    {
+        foreach (var p in posed)
+        {
+            if (p.Name != name || p.State == state) continue;
+            p.State = state;
+            p.Layer.Clear();
+            p.Light?.Clear();
+            if (state == null || !pics.Timeline(p.Path).Labels.ContainsKey(state)) continue;
+            var picture = pics.Get(p.Path, pics.State(p.Path, state).First);
+            DrawWhole(p.Layer, picture, p.Adds);
+            if (!p.Adds && picture.HasAdd) NativeWindowCanvas.DrawPicture(p.Light ??= canvas.NewLayer(p.Layer, true), picture, Vector2.Zero, true);
+        }
+    }
+
+    /// <summary>Whether the clips of a name have a state.</summary>
+    public bool Has(string name, string state)
+    {
+        foreach (var p in posed) if (p.Name == name) return pics.Timeline(p.Path).Labels.ContainsKey(state);
+        return false;
+    }
 
     /// <summary>A text of the clip by its name; null when it has none.</summary>
     public Words Text(string name)
@@ -357,7 +400,10 @@ sealed class NoticeFilm
 
     /// <summary>The same for a clip whose frames jump or begin again: what is in it from its first frame on has played for
     /// <paramref name="ran"/> frames, the others play from the frame they come in on.</summary>
-    public void Show(int frame, int ran) => Show(frame, frame, ran, 1);
+    public void ShowRan(int frame, int ran) => Show(frame, frame, ran, 1);
+
+    /// <summary>Shows a frame the clip stands on while the clips in it go on: they are <paramref name="clock"/> frames old.</summary>
+    public void Show(int frame, int clock) => Show(frame, clock, clock, 1);
 
     void Show(int frame, int clock, int ran, float size)
     {

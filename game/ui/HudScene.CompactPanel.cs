@@ -78,9 +78,11 @@ public partial class HudScene
         touchPlaceLayout = -1;
     }
 
-    /// <summary>Asks the places for the panel's; it may open down to what is below it there, or as far as its greatest height.</summary>
+    /// <summary>Asks the places for the panel's; it may open down to what is below it there, or as far as its greatest height.
+    /// A left-handed player has the buttons right under it: with the menu open its place goes to the notices' handle.</summary>
     void SetCompactPlace()
     {
+        if (Settings.TouchLeftHanded && touchOpen == TouchOpen.Menu && NativeNotice != null) return;
         float mm = touchLayout.PxPerMm;
         touchPlaces.SetNew(TouchHudPart.QuestStrip, (float)CompactPanel.Width * CompactUnit, CompactHighMm * mm, CompactLeastMm * mm);
     }

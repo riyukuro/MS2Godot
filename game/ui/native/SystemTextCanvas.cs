@@ -180,15 +180,6 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas, INoticeLetter
 
     protected override bool GrowsByWrapping(PictureText t) => t.Style.Wrap;
 
-    /// <summary>A field with the room its lines need at a larger text size.</summary>
-    PictureText Roomy(PictureText t)
-    {
-        if (!LargeText || !t.Style.Wrap || !t.Style.Multiline) return t;
-        var style = StyleOf(t);
-        float high = TextSizePolicy.WrappedHeight(t.Rect.Size.X, t.Rect.Size.Y, t.Style.Size, style.Size / t.Style.Size, assets.LineRatios(style.FontClass).Height);
-        return Taller(t, high - t.Rect.Size.Y);
-    }
-
     void Write(int type, NoticeFilm.Words w)
     {
         if (FittedOf(type, w) is { } fitted)

@@ -56,6 +56,21 @@ public class WhisperPlaceTests
         Assert.That((under.X, under.Y > kills.Y + kills.H), Is.EqualTo((place.X, true)), "or under it");
     }
 
+    /// <summary>A left-handed player's stick is under the chat line, the buttons are at the other side: the notes end above the stick.</summary>
+    [Test]
+    public void EndsAboveALeftHandedPlayersStick()
+    {
+        RectD stick = new(2420, 636, 443, 443), far = new(158, 608, 1055, 761), ticker = new(2512, 339, 605, 125);
+        var place = WhisperPlace.Of(Large, 1, 1, Chat, default, default, far, default, stick);
+        Assert.That((place.X, place.Y + place.High < stick.Y), Is.EqualTo((3117f, true)));
+        var under = WhisperPlace.Of(Large, 1, 1, Chat, ticker, default, far, default, stick);
+        Assert.That((under.X, under.Y > ticker.Y + ticker.H, under.Y + under.High < stick.Y), Is.EqualTo((3117f, true, true)));
+        var small = new PhoneScreen(1280, 720, 210, 145, 0, 0, 0);
+        RectD line = new(1030, 120, 248, 62), its = new(1030, 193, 248, 58), rest = new(908, 379, 182, 182);
+        var beside = WhisperPlace.Of(small, .7f, 1.5, line, its, default, new(151, 376, 433, 312), default, rest);
+        Assert.That(beside.Y + beside.High, Is.LessThan(rest.Y));
+    }
+
     /// <summary>A mirrored layout has the chat line at the left: the notes begin where it does.</summary>
     [Test]
     public void FollowsAMirroredChatLineAndStandsAtTheEdgeWithoutOne()
