@@ -485,12 +485,36 @@ public partial class PhoneShopDriver : Node
         GD.Print($"phone shop: {ids.Count} category lists");
     }
 
-    /// <summary>An open window that nobody touches marks nothing to be drawn.</summary>
+    /// <summary>An open window that nobody touches marks nothing to be drawn while the time to the restock, written to the minute,
+    /// stays the same, and is drawn once when it is another.</summary>
     async Task Drawn()
     {
         await Seconds(8.5);     // longer than a sale waits for its answer: the button comes back once
+        var shop = Win.Shop;
+        var clock = shop.Clock;
+        try
+        {
+            // The clock goes on, but from the start of a minute, so that none ends among the frames looked at however slow they are.
+            long ahead = (long)(shop.SecondsLeft * 1000) % 60000 - 59000;
+            shop.Clock = () => clock() + ahead;
+            await Seconds(1);
+            double from = shop.SecondsLeft;
+            Check(from > 60, $"{from:F0} s to the restock: too few to look at");
+            int marked = await Marked(60);
+            Check(Math.Ceiling(shop.SecondsLeft / 60) == Math.Ceiling(from / 60), "a minute ended among the frames looked at");
+            Check(marked == 0, $"{marked} of 60 frames draw though nothing changes");
+            shop.Clock = () => clock() + ahead + 60000;
+            marked = await Marked(60);
+            Check(marked == 1, $"{marked} of 60 frames draw for one minute less");
+            GD.Print($"phone shop: at rest from {from:F1} to {shop.SecondsLeft + 60:F1} s before the restock");
+        }
+        finally { shop.Clock = clock; }
+    }
+
+    async Task<int> Marked(int frames)
+    {
         int marked = 0;
-        for (int i = 0; i < 60; i++) { await Frames(1); if (Win.Dirty || Win.Counting) marked++; }
-        Check(marked == 0, $"{marked} of 60 frames draw though nothing changes");
+        for (int i = 0; i < frames; i++) { await Frames(1); if (Win.Dirty || Win.Counting) marked++; }
+        return marked;
     }
 }
