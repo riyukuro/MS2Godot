@@ -412,8 +412,8 @@ public sealed class PhoneKit
             {
                 int high = SignHeight(size), wide = SignWidth(run.Icon, size);
                 int left = (int)Math.Round(at);
-                // clear of the letter before it; the room after it gives what that takes
-                if (drawn is { } end) left = Math.Clamp((int)Math.Ceiling(end) + 1 + size / 20, left, left + SignGap(size) - 1);
+                // clear of the letter before it, whose edge and its own are soft; the room after it gives what that takes and keeps two pixels
+                if (drawn is { } end) left = Math.Clamp((int)Math.Ceiling(end) + 1 + Math.Max(1, size / 20), left, (int)Math.Round(at + wide + SignGap(size)) - wide - 2);
                 p.Icons.Add(new PhoneIcon(run.Icon, new PhoneRect(left, y + (pitch - high) / 2, wide, high)));
                 drawn = null;
                 at += wide + SignGap(size);

@@ -961,7 +961,7 @@ public class PhonePartsTests
             string amount = new('8', digits);
             var p = kit.Line("line", [new(amount, 1), new("", 1, "coin"), new("/30", 1)], size, 10, 0, 30);
             double ends = p.Texts[0].X + kit.Width(amount, size);
-            Assert.That(p.Icons[0].Box.X - ends, Is.GreaterThanOrEqualTo(1), $"{digits} digits");
+            Assert.That(p.Icons[0].Box.X - ends, Is.GreaterThanOrEqualTo(1.5), $"{digits} digits: their soft edges do not meet");
             Assert.That(p.Texts[1].X - p.Icons[0].Box.Right, Is.GreaterThanOrEqualTo(2), $"{digits} digits: what follows");
             Assert.That(p.Texts[1].X, Is.EqualTo(10 + kit.Advance(amount, size) + kit.SignWidth("coin", size) + PhoneKit.SignGap(size)).Within(1));
         }
