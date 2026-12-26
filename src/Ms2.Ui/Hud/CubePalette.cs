@@ -311,6 +311,8 @@ public sealed class CubePaletteContext
     public Func<long, Item> BagItemByUid;
     /// <summary>HousingState::FUN_140930c50: the player is in a house and it has an owner.</summary>
     public Func<bool> InOwnersHouse;
+    /// <summary>HousingState::FUN_140930ce0: the server named a second owner (cube answer 0x3c).</summary>
+    public Func<bool> HasSecondOwner;
 
     public ItemData Data(int itemId) => itemId == 0 ? null : Tables?.Items?.Get(itemId);
     public HousingTable.Row Housing(int itemId) => Tables?.Housing?.Get(itemId);

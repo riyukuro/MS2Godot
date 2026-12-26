@@ -296,6 +296,24 @@ public partial class UgcCubePaletteDialogTests
         Assert.That(tip.Data["itemSellPrice"]?.ToString(), Does.StartWith(price));
     }
 
+    /// <summary>A second owner's helper places what is not in the stock without a question (FUN_140930ce0).</summary>
+    [Test, GameData]
+    public void ASecondOwnerPlacesWithoutAQuestion([Values] bool named)
+    {
+        var housing = new HousingState();
+        housing.Apply(new ResponseCubeSecondOwner(42, named ? 77 : 0), 42);
+        var r = new PhoneRig(before: g => g.Ctx.HasSecondOwner = () => housing.HasKnownSecondOwner);
+        int placed = 0;
+        (r.C.ConfirmPlacement, r.C.ServerTime) = (() => placed++, () => 1_765_000_000);
+        var cube = r.C.Holder.Cubes.Skip(1).First(x => x.Buyable && !x.IsLocked && x.SalePrice > 0 && x.OwnedCount <= x.StockAndPlacedCount);
+        r.C.OnCallback("onItemChange", new object[] { cube.Index - 1 });
+        r.Answer();
+        Assert.That(r.C.PlaceOrBuySelected(), Is.True);
+        Assert.That((placed, r.R.Boxes.Count), Is.EqualTo(named ? (1, 0) : (0, 1)));
+        housing.ServerEnter();
+        Assert.That(housing.HasKnownSecondOwner, Is.False);
+    }
+
     [Test, GameData]
     public void OnAPhoneTheListIsSearchedWhenNoLetterComesForAMoment()
     {

@@ -1050,13 +1050,12 @@ public sealed class UgcCubePaletteDialogController : UiController
     /// FUN_140ef2fb0 (@0x140ef2fb0, uiugccubepalettedialog.cpp:2219-2300), the Space key (0x39): nothing without an active craft,
     /// while its cube request is pending (GetPending, :2227) or with no cube selected; a locked cube shows notice 0xcac. The
     /// cube is placed (<see cref="Install"/>, FUN_140ef37d0) in plot mode 1 or 3, when more are owned than stocked and placed,
-    /// with the construction unlocked (FUN_1410d55d0 / FUN_1408a07b0, <see cref="CubeCraftState.ConstructionUnlocked"/>) or in
-    /// the owner's house (FUN_140930c50). A buyable cube is placed when "don't ask" was checked less than a day ago (0x15180 s)
+    /// with the construction unlocked (FUN_1410d55d0 / FUN_1408a07b0, <see cref="CubeCraftState.ConstructionUnlocked"/>), in the
+    /// owner's house (FUN_140930c50) or with a second owner (FUN_140930ce0). A buyable cube is placed when "don't ask" was checked less than a day ago (0x15180 s)
     /// or it costs nothing; else, with no box up (FUN_14151f6e0), box 0x1a asks (<see cref="BuyCubeConfirmText"/>) with the
     /// cube as its item, yes/no, the "don't ask" check (Common 0x29f, disabled for JP) and the origin price struck when on
     /// sale; yes places it (FUN_140eec410). Any other cube shows notice 0xcad. The client checks no balance here: the server's
     /// build notice 0x22 opens the lack-merat box.
-    /// STILL-OPEN: FUN_140930ce0, the last of the place tests.
     /// </summary>
     public bool PlaceOrBuySelected()
     {
@@ -1069,7 +1068,8 @@ public sealed class UgcCubePaletteDialogController : UiController
             return false;
         }
         int plotMode = Ctx?.PlotMode?.Invoke() ?? 0;
-        if (plotMode is 1 or 3 || cube.OwnedCount > cube.StockAndPlacedCount || Craft?.ConstructionUnlocked == true || InOwnersHouse)
+        if (plotMode is 1 or 3 || cube.OwnedCount > cube.StockAndPlacedCount || Craft?.ConstructionUnlocked == true || InOwnersHouse
+            || Ctx?.HasSecondOwner?.Invoke() == true)
         {
             Install();
             return true;
