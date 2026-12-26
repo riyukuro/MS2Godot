@@ -486,6 +486,8 @@ public class TouchHudPlacesTests
             float dx = l.StickX - Math.Clamp(l.StickX, p.X(part), p.X(part) + p.Width(part)), dy = l.StickY - Math.Clamp(l.StickY, p.Y(part), p.Y(part) + p.Height(part));
             Assert.That(dx * dx + dy * dy, Is.GreaterThanOrEqualTo(l.StickRadius * l.StickRadius), $"{part} lies on the stick");
             foreach (var o in new[] { P.BossBar, P.StatBar, P.Buffs, P.Debuffs, P.CastBar, P.Meter, P.OwnMeter }) if (o != part) Assert.That(Overlap(p, part, o), Is.False, $"{part} lies on {o}");
+            // what a finger opens something with
+            foreach (var o in new[] { P.MenuRow, P.MenuIcons, P.Navigator, P.QuestStrip, P.ChatLine, P.SidePopup, P.Notice, P.EventEntrance }) Assert.That(Overlap(p, part, o), Is.False, $"{part} lies on {o}");
         }
         TestContext.Out.WriteLine("ON " + string.Join(", ", on));
     }

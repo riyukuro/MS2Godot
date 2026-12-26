@@ -567,10 +567,10 @@ public sealed class TouchHudPlaces
         if (part is TouchHudPart.Meter or TouchHudPart.OwnMeter)
         {
             bool took = false;
-            for (int turn = 0; turn < 4 && !took; turn++)
+            for (int turn = 0; turn < 5 && !took; turn++)
             {
-                (high, over, read) = (turn == 0, turn >= 2, turn == 2);
-                for (int percent = 100; percent >= (high ? MeterLeastHigh : turn == 3 ? MeterLeastOver : MeterLeast) && !took; percent -= 5)
+                (high, over, read) = (turn == 0, turn >= 2, turn is 2 or 3);
+                for (int percent = 100; percent >= (high ? MeterLeastHigh : turn >= 3 ? MeterLeastOver : MeterLeast) && !took; percent -= 5)
                     took = TakeFirst(part, phone, false, percent * .01f);
             }
             high = over = read = false;
@@ -584,16 +584,18 @@ public sealed class TouchHudPlaces
     /// <summary>The smallest the chat is made, in percent. It is for a large interface: its text is then about the usual size.</summary>
     const int ChatLeast = 75;
     /// <summary>The same for a fight meter.</summary>
-    const int MeterLeast = 75, MeterLeastOver = 50, MeterLeastHigh = 80;
+    const int MeterLeast = 75, MeterLeastOver = 40, MeterLeastHigh = 80;
     /// <summary>A fight meter looks for a place away from the stick first, a little smaller if it must: closed and opened it is in the
     /// same place then, and a tap does not send it across the screen.</summary>
     bool high;
-    /// <summary>A fight meter without a free place may lie on what it leaves readable again when it is closed: the map, the chat, the
-    /// quests, what comes and goes. It never lies on the health, the effects, a boss's bar or the other meter.</summary>
+    /// <summary>A fight meter without a free place may lie on what it leaves readable again when it is closed: the map, the chat's last
+    /// lines, what comes and goes. It never lies on the health, the effects, a boss's bar or the other meter.</summary>
     bool over;
-    /// <summary>But rather not on the lines of words: their letters stand on the meter's.</summary>
+    /// <summary>But not on what a finger opens something with, whose words would stand on the meter's too: only where even the smallest
+    /// meter has no other place.</summary>
     bool read;
-    bool UnderMeter(TouchHudPart part) => !(read && part is TouchHudPart.ChatLine or TouchHudPart.QuestStrip) && part is not (TouchHudPart.BossBar or TouchHudPart.StatBar or TouchHudPart.FightBars or TouchHudPart.Buffs or TouchHudPart.Debuffs
+    bool UnderMeter(TouchHudPart part) => !(read && part is TouchHudPart.ChatLine or TouchHudPart.QuestStrip or TouchHudPart.Navigator or TouchHudPart.MenuRow or TouchHudPart.MenuIcons
+        or TouchHudPart.SidePopup or TouchHudPart.Notice or TouchHudPart.EventEntrance) && part is not (TouchHudPart.BossBar or TouchHudPart.StatBar or TouchHudPart.FightBars or TouchHudPart.Buffs or TouchHudPart.Debuffs
         or TouchHudPart.CastBar or TouchHudPart.Meter or TouchHudPart.OwnMeter);
 
     /// <summary>With all the buttons on the screen the chat window is made smaller only where no place has room for it, a large
