@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using Godot;
+using Ms2.Formats.Options;
 using Ms2.Net.Packets;
 using Ms2.Net.Replay;
 using Ms2Godot.Net;
@@ -38,6 +39,18 @@ public partial class RemoteEntryCostCheck
             // until every player is on the poses; at most 1500 frames (a player whose gear is refused never settles)
             for (int i = 0; i < 1500 && layer.Poses is { Settled: false }; i++) { Walk(g, i); await Frame(); }
             for (int i = 0; i < 60; i++) { Walk(g, i); await Frame(); }
+            // and, where a crowd is drawn from the tables, until its materials are in them: the change is not what is measured
+            if (DrawTables.Mode == DrawTablesChoice.Mode.Crowds && g.Count >= CrowdSwitch.From)
+            {
+                int moved = -1;
+                ulong since = Time.GetTicksMsec(), begun = since;
+                for (int i = 0; Time.GetTicksMsec() - since < 2500 && Time.GetTicksMsec() - begun < 30000; i++)
+                {
+                    if (CrowdTables.Moved != moved || CrowdTables.Waiting > 0) { moved = CrowdTables.Moved; since = Time.GetTicksMsec(); }
+                    Walk(g, i);
+                    await Frame();
+                }
+            }
             var c = new ThreadCost();
             c.Begin();
             double draws = 0, own = RemotePoses.ProcessMs; long ownFrames = RemotePoses.ProcessFrames;
