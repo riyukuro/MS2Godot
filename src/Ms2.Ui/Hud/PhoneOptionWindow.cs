@@ -27,7 +27,7 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
     // ---- the window's own words
 
     string Own(string name) => Form.Read(OptionForm.OwnKey + name);
-    public const string TitleText = "$s_gameoption_title", InitText = "$s_gameoption_button_init", ApplyText = "$s_gameoption_button_apply", OkText = "$s_gameoption_button_ok", MostText = "$s_common_max_size";
+    public const string TitleText = "$s_gameoption_title", InitText = "$s_gameoption_button_init", ApplyText = "$s_gameoption_button_apply", OkText = "$s_gameoption_button_ok", MostText = "$s_msgbox_max";
 
     /// <summary>What needs a mouse, a keyboard, a window or a desktop around the game.</summary>
     internal static readonly HashSet<string> Away = new(StringComparer.Ordinal)
