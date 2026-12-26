@@ -293,6 +293,7 @@ static class Gms2Opcodes {
         [Inbound.PotentialAbility] = 0xC0,  // upstream SendOp PotentialAbility
         [Inbound.PlayInstrument] = 0xC9,    // upstream SendOp PlayInstrument
         [Inbound.UgcItemTitle] = 0xFF,      // opcodes-kms2.tsv (inferred, by-model, shift 2; no upstream name)
+        [Inbound.MsgBox] = 0x124,           // the GMS2 client's CNetworkService::OnPacket (networkservice.cpp:778)
         [Inbound.SetPcBang] = 0xB7,         // upstream SendOp SetPcBang
         [Inbound.SteamCashShop] = 0xEF,     // upstream SendOp SteamCashShop
         [Inbound.PcBangBonus] = 0xA7,       // upstream SendOp PcBangBonus
@@ -434,6 +435,7 @@ static class Gms2Opcodes {
         [Outbound.RequestHomeBank] = 0x4E,
         [Outbound.RequestHomeDoctor] = 0x4F,
         [Outbound.Buddy] = 0x30,
+        [Outbound.MsgBox] = 0xB5,           // the GMS2 client's gift answers (networkservice.cpp:1385, :1394)
         [Outbound.EventReward] = 0x98,
         [Outbound.RequestUserEnv] = 0x6A,
         [Outbound.Prestige] = 0xAE,

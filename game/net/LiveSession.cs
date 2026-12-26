@@ -5314,6 +5314,7 @@ public partial class LiveSession : Node
         else if (game.Is(p, Inbound.WeddingBillboard))
             OnWeddingBillboard(p);   // UIWeddingBillboardDialog's raw handler (uiweddingbillboarddialog.cpp, FUN_140fc3300)
         else if (game.Is(p, Inbound.UgcItemTitle)) OnUgcItemTitle(p);
+        else if (game.Profile.IsGms2 && game.Is(p, Inbound.MsgBox)) OnGiftAsk(GiftAsk.Read(p.Reader()));
         else if (game.Is(p, Inbound.PlayInstrument)) OnPlayInstrument(p);
         else if (game.Is(p, Inbound.Survival))
             OnSurvival(p);   // CMapleSurvivalManager::OnPacket (the restored client's maplesurvival.cpp:520)

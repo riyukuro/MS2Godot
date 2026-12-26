@@ -1327,6 +1327,32 @@ public partial class MessageBoxTests
         Assert.That(couple.Args, Does.Contain("Asker"), "the answer's argument stays the name");
     }
 
+    /// <summary>The global client's gift question (networkservice.cpp:1358): the pack's name, for an item its name too; yes takes the
+    /// gift, no does not.</summary>
+    [Test]
+    [GameData]
+    public void TheGiftQuestionIsAnsweredWithItsIds()
+    {
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        var (h, c) = Load();
+        var box = GiftBox.Show(new Ms2.Net.Packets.GiftAsk.Merets(77, "Big Pack"), _ => "", sent.Add);
+        h.Player.Tick();
+        Assert.That(c.CurrentBox, Is.SameAs(box));
+        Assert.That((box.Type, box.EnterAllowed, box.Args.Count), Is.EqualTo((1, false, 1)));
+        // the KMS client has neither the question nor its texts
+        bool texts = DataSets.Name == "gms2";
+        if (texts) Assert.That(box.Msg, Does.Contain("Big Pack").And.Not.Contain("{"));
+        Click(h, "m_button0");
+        Assert.That(sent, Is.EqualTo(new Ms2.Net.Wire.IOutPacket[] { new Ms2.Net.Packets.MeretGiftAnswer(77, true) }));
+        box = GiftBox.Show(new Ms2.Net.Packets.GiftAsk.Item(78, 9, 20000001, "Big Pack"), id => id == 20000001 ? "Red Hat" : "", sent.Add);
+        h.Player.Tick();
+        if (texts) Assert.That(box.Msg, Does.Contain("Big Pack").And.Contain("Red Hat").And.Not.Contain("{"));
+        Click(h, "m_button1");
+        Assert.That(sent[^1], Is.EqualTo(new Ms2.Net.Packets.ItemGiftAnswer(78, 9, false)), "no is sent too");
+        Assert.That((sent.Count, c.IsIdle), Is.EqualTo((2, true)));
+        Assert.That(GiftBox.Show(null, _ => "", sent.Add), Is.Null);
+    }
+
     [Test]
     [GameData]
     public void TheStickerPackItemBoxYesUsesItsItem()
