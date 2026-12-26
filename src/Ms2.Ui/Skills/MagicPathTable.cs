@@ -70,15 +70,15 @@ public sealed class MagicPathTable
         foreach (var t in (doc?.Root ?? default).Elements("type"))
             types[Xml.Int(t, "id")] = t.Elements("move").ToList()
                 .Select(m => new MagicPathMove(Xml.Float(m, "delayTime"), Xml.Float(m, "spawnTime"), Xml.Float(m, "lifeTime"), Xml.Float(m, "destroyTime"),
-                    m["fireNode"] ?? "", Point3(m["fireFixedPosition"]),
-                    Point3(m["fireOffsetPosition"]),
+                    m["fireNode"] ?? "", Point3(m, "fireFixedPosition"),
+                    Point3(m, "fireOffsetPosition"),
                     m.Has("rotation") ? Xml.Int(m, "rotation") : 1, Xml.Float(m, "dirRotZDegree"),
                     Xml.GetBool(m, "ignoreCancelAtSpawnTime", false))
                 {
                     Velocity = Xml.Float(m, "vel"), Distance = Xml.Float(m, "distance"),
-                    Direction = SkillHit.Unitize(string.IsNullOrEmpty(m["direction"]) ? Vector3.UnitY : Point3(m["direction"])),
-                    Control0 = Point3(m["controlValue0"]), Control1 = Point3(m["controlValue1"]),
-                    ControlEnd = Point3(m["controlEndOffsetValue"]),
+                    Direction = SkillHit.Unitize(!m.TryGet("direction", out var dir) || dir.Length == 0 ? Vector3.UnitY : Point3(m, "direction")),
+                    Control0 = Point3(m, "controlValue0"), Control1 = Point3(m, "controlValue1"),
+                    ControlEnd = Point3(m, "controlEndOffsetValue"),
                     ControlRate = Xml.Float(m, "controlRate"), CatmullRom = Xml.Int(m, "catmullrom"),
                     NonTargetMoveDistance = Xml.Float(m, "nonTargetMoveDistance"), MoveEndHoldDuration = Xml.Int(m, "moveEndHoldDuration"),
                     IgnorePhysxTestInitPosition = Xml.GetBool(m, "ignorePhysxTestInitPosition", false),
@@ -99,6 +99,24 @@ public sealed class MagicPathTable
     {
         if (!types.TryGetValue((int)magicId, out var list) || list.Length == 0) return null;
         return list[(int)((ulong)(long)index % (ulong)list.Length)];
+    }
+
+    // Point3 of an attribute, from its bytes
+    static Vector3 Point3(TableXml.Node m, string name)
+    {
+        Span<float> v = stackalloc float[3];
+        if (!m.TryGet(name, out var s)) return Vector3.Zero;
+        int n = 0;
+        while (s.Length > 0)
+        {
+            int comma = s.IndexOf((byte)',');
+            var part = comma < 0 ? s : s[..comma];
+            s = comma < 0 ? default : s[(comma + 1)..];
+            if (part.Length == 0) continue;
+            if (n == 3) return Vector3.Zero;
+            v[n++] = float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : 0f;
+        }
+        return n == 3 ? new Vector3(v[0], v[1], v[2]) : Vector3.Zero;
     }
 
     /// <summary>FUN_14028f060 (commonutil.cpp:1172): "x,y,z" split at ","; exactly three floats, else zero.</summary>
