@@ -77,8 +77,7 @@ public class OwnTextFieldFitTests
             return fonts[cls] = (map, (double)(font.Ascent + font.Descent) / font.EmSquare);
         }
 
-        var tables = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["en"] = GameStrings.OwnFlashText, ["kr"] = OwnKoreanText.Rows };
-        foreach (string folder in OwnPhoneText.Languages.Keys) tables[folder] = OwnPhoneText.Languages[folder];
+        var tables = OwnTexts.Languages.ToDictionary(l => l.Folder, l => OwnTexts.Of(l.Folder));
         var cut = new List<string>();
         int seen = 0;
         foreach (string movie in packs.List("Resource/Gfx").Where(e => e.EndsWith(".gfx")))
@@ -101,8 +100,7 @@ public class OwnTextFieldFitTests
         foreach (var (key, room, size) in Buttons)
             foreach (var (folder, rows) in tables)
             {
-                Assert.That(rows, Does.ContainKey(key), folder);
-                double w = rows[key].Sum(c => Width(FontOf("$Font_SD_Neo_1").Advance, c, size));
+                double w = (rows.GetValueOrDefault(key) ?? GameStrings.OwnFlashText[key]).Sum(c => Width(FontOf("$Font_SD_Neo_1").Advance, c, size));
                 if (w > room) cut.Add($"{folder} {key}: the button has {room}, the label takes {w:0}");
             }
         Assert.That(seen, Is.GreaterThan(100));

@@ -150,7 +150,7 @@ public sealed class GameStrings
         }
         if (files.Count(f => f.Length > 0) > 1) Parallel.For(0, files.Length, ReadLanguage);
         else for (int i = 0; i < files.Length; i++) ReadLanguage(i);
-        var ours = valueAttr == "value" && string.Equals(name, "stringcommon", StringComparison.OrdinalIgnoreCase) ? OwnCommonWords.Of(Languages[0]) : null;
+        var ours = valueAttr == "value" && string.Equals(name, "stringcommon", StringComparison.OrdinalIgnoreCase) ? OwnTexts.CommonOf(Languages[0]) : null;
         foreach (var (own, empty) in read)
         {
             foreach (var (id, value) in own)
@@ -499,7 +499,7 @@ public sealed class GameStrings
     public Func<string, string> Common()
     {
         var (common, keys) = CommonTables();
-        return Common(common, keys, KoreanGivesWay, OwnCommonWords.Of(Languages[0]));
+        return Common(common, keys, KoreanGivesWay, OwnTexts.CommonOf(Languages[0]));
     }
 
     /// <summary>The tables <see cref="Common()"/> reads: stringcommon.xml (value) and keyname.xml (name).</summary>
@@ -510,11 +510,13 @@ public sealed class GameStrings
     /// Our own English for common strings the client asks for that a data set's tables lack or hold in Korean only: the auto
     /// gathering buff pushes' boxes (smartpush.cpp:1375-1455) and the limit break's item name, price and refusals (item.cpp:2301,
     /// uiunlimitedenchantdialog.cpp:279-309) have rows in the KMS kr folder alone, and the GMS2 data has none, though its limit break
-    /// is on and takes the price. Written here, not copied from a data set, and read in the language of the game: the limit break's
-    /// from <see cref="OwnCommonWords"/>, the others from <see cref="OwnWords"/>. A row of the data wins
+    /// is on and takes the price. Written by us, not copied from a data set, and read in the language of the game: the limit break's
+    /// by their keys (<see cref="OwnTexts.CommonOf"/>), the others by their sentences (<see cref="OwnWords"/>). A row of the data wins
     /// (<see cref="Common(Dictionary{string, string}, Dictionary{string, string}, bool, IReadOnlyDictionary{string, string})"/>).
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, string> OwnCommonText = new Dictionary<string, string>
+    public static IReadOnlyDictionary<string, string> OwnCommonText => ownCommonText.Value;
+
+    static readonly Lazy<IReadOnlyDictionary<string, string>> ownCommonText = new(() => new Dictionary<string, string>(OwnTexts.EnglishCommon)
     {
         ["s_mastery_autogatheringbuff_button"] = "foraging boost",
         ["s_mastery_autominingbuff_button"] = "mining boost",
@@ -522,14 +524,7 @@ public sealed class GameStrings
         ["s_mastery_autofarmingbuff_button"] = "farming boost",
         ["s_mastery_autointeraction_lack_buff_item"] = "There is no item for a {0} in your bag.",
         ["s_mastery_autointeraction_buff_use"] = "Use {0} now?",
-        ["s_word_item_unlimited_enchant"] = "*{0} {1}",
-        ["s_unlimited_enchant_fee"] = "Cost {0}<Img Src='export_common_icon_meso' vspace='-4'></Img>",
-        ["s_unlimited_enchant_err_invalid_item"] = "This item cannot go past its cap.",
-        ["s_unlimited_enchant_err_lack_ingredient"] = "You don't have enough materials.",
-        ["s_unlimited_enchant_err_lack_meso"] = "You don't have enough mesos.",
-        ["s_unlimited_enchant_err_max_unlimited_grade"] = "This item is already at its highest Limit Break.",
-        ["s_unlimited_enchant_err_system"] = "System error {0}",
-    };
+    });
 
     /// <summary><see cref="Common()"/> over its tables. <see cref="OwnCommonText"/> stands in for a row the tables lack, and with
     /// <paramref name="koreanGivesWay"/> (<see cref="KoreanGivesWay"/>) for a Korean one; <paramref name="ours"/> are the same strings in
@@ -590,7 +585,7 @@ public sealed class GameStrings
             var map = FolderFlashTable(packs, folder, locale);
             // the kr folder of a translated data set can be in another language
             return FillFlashTable(map, OwnTranslation(packs, folder, locale), later, en, korean: folder == "kr" && MostlyKorean(map),
-                ours: OwnPhoneText.Languages.GetValueOrDefault(folder));
+                ours: folder is "kr" or "en" ? null : OwnTexts.Of(folder));
         }
     }
 
@@ -605,7 +600,7 @@ public sealed class GameStrings
     /// <summary>Our own text of a key in the language of a string folder whose table <paramref name="map"/> is (the kr folder of a
     /// translated data set can be in another language); null: English.</summary>
     internal static string OwnRow(Dictionary<string, string> map, string folder, string key) =>
-        (folder == "kr" ? MostlyKorean(map) ? OwnKoreanText.Rows : null : OwnPhoneText.Languages.GetValueOrDefault(folder))?.GetValueOrDefault(key);
+        folder == "en" || folder == "kr" && !MostlyKorean(map) ? null : OwnTexts.Of(folder)?.GetValueOrDefault(key);
 
     /// <summary>The fills of <see cref="FlashTable"/> over the tables it read, in its order (docs/translations.md, "Which text
     /// wins"): the folder's own tables (<paramref name="map"/>, filled in place) keep every key they have a text for, not a placeholder
@@ -613,14 +608,14 @@ public sealed class GameStrings
     /// file (<paramref name="own"/>, <see cref="OwnTranslation"/>); then the en folder's tables (<paramref name="en"/>); then the kr
     /// folder's map (<paramref name="kr"/>, a language other than kr: its untranslated rows and its rows not in Hangul); then the
     /// built-in English (<see cref="OwnFlashText"/>). Null tables are skipped. <paramref name="korean"/>: the
-    /// folder is in Korean, so our own Korean rows (<see cref="OwnKoreanText"/>) come before any English;
-    /// <paramref name="ours"/>: the same for another language (<see cref="OwnPhoneText"/>).</summary>
+    /// folder is in Korean, so our own Korean rows (<see cref="OwnTexts"/>) come before any English;
+    /// <paramref name="ours"/>: the same for another language.</summary>
     public static Dictionary<string, string> FillFlashTable(Dictionary<string, string> map, IReadOnlyDictionary<string, string> own,
         IReadOnlyDictionary<string, string> kr, IReadOnlyDictionary<string, string> en, bool korean = false,
         IReadOnlyDictionary<string, string> ours = null)
     {
         if (own != null) Fill(own);
-        if (korean) Fill(OwnKoreanText.Rows);
+        if (korean) Fill(OwnTexts.Of("kr"));
         if (ours != null) Fill(ours);
         if (en != null) Fill(en);
         if (kr != null)
@@ -644,278 +639,12 @@ public sealed class GameStrings
     /// translator would show the raw key: the GMS2 data enables UnlimitedEnchant (NA level 1, Live row 47) and its bag button
     /// and dialog ask for these keys, yet no GMS2 table has a row for them (the KMS tables do). Written here, not copied from
     /// either data set; it fills only keys no table of the data has (<see cref="FillMissing"/>), so a data set that carries the
-    /// text keeps its own. The wedding, mentoring and collection event rows are in <see cref="OwnDialogText"/>. It also holds the
+    /// text keeps its own. It also holds the wedding, mentoring and collection event rows and the
     /// text of our own features (keys starting $s_ms2godot_), which no data set has. A
     /// string folder's translation file (<see cref="OwnTranslation"/>, docs/translations.md) translates every key here and wins
     /// over this English. The client reads no such list (ours).
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, string> OwnFlashText = new Dictionary<string, string>(OwnDialogText.Rows.Concat(OwnWordsText.Rows))
-    {
-        ["$s_inventory_unlimited_enchant"] = "Limit Break",
-        ["$s_inventory_unlimited_enchant_tooltip"] = "<FONT color='#FFD200' size='15' >Limit Break</FONT>\n<FONT size='3'> </FONT>\nPush a piece of equipment past its enchant cap.\nCalls the NPC who performs limit breaks.",
-        ["$s_inventory_unlimited_enchant_disable_tooltip"] = "<FONT color='#FFD200' size='15' >Limit Break</FONT>\n<FONT size='3'> </FONT>\nPush a piece of equipment past its enchant cap.",
-        ["$s_unlimited_enchant_dialog_title"] = "Gear to take past its cap",
-        ["$s_unlimited_enchant_dialog_notice"] = "Pick the piece to push further",
-        ["$s_unlimited_enchant_dialog_desc"] = "Push equipment past its enchant cap.\n<font color='#ec686e'>Pick the gear you want to take past its cap.</font>",
-        ["$s_unlimited_enchant_dialog_enchant"] = "Limit Break",
-        ["$s_unlimited_enchant_dialog_retry"] = "Retry",
-        // the friends window for touch
-        ["$s_ms2godot_community_more"] = "More",
-        ["$s_ms2godot_community_choose"] = "Choose a player from the list",
-        // the quest journal for touch
-        // the windows used with a gamepad
-        ["$s_ms2godot_pad_ok"] = "OK",
-        ["$s_ms2godot_pad_restock"] = "Get new products now?",
-        ["$s_ms2godot_pad_no"] = "No",
-        ["$s_ms2godot_pad_close"] = "Close",
-        ["$s_ms2godot_pad_back"] = "Back",
-        ["$s_ms2godot_pad_take"] = "Take out",
-        ["$s_ms2godot_pad_track"] = "Track",
-        ["$s_ms2godot_pad_untrack"] = "Stop tracking",
-        ["$s_ms2godot_pad_boss"] = "Boss rewards",
-        ["$s_ms2godot_pad_portal"] = "Go through the portal",
-        ["$s_ms2godot_pad_type"] = "Type",
-        ["$s_ms2godot_pad_change"] = "Change",
-        ["$s_ms2godot_pad_choose"] = "Choose",
-        ["$s_ms2godot_pad_more"] = "More",
-        ["$s_ms2godot_pad_move"] = "Pick up",
-        ["$s_ms2godot_pad_put"] = "Put here",
-        ["$s_ms2godot_pad_tabs"] = "Tabs",
-        ["$s_ms2godot_pad_categories"] = "Categories",
-        ["$s_ms2godot_pad_window"] = "Next window",
-        ["$s_ms2godot_pad_mark"] = "Mark",
-        ["$s_ms2godot_pad_unmark"] = "Remove the mark",
-        ["$s_ms2godot_guide_tap_menu"] = "Tap menu",
-        ["$s_ms2godot_touch_main"] = "Main action",
-        ["$s_ms2godot_touch_other"] = "Other action",
-        ["$s_ms2godot_option_in_game"] = "Available after you enter the game",
-        ["$s_ms2godot_option_go_there"] = "Accessibility",
-        ["$s_ms2godot_option_keep"] = "Cancel",
-        ["$s_ms2godot_option_reset_row"] = "Set this option back to its default?",
-        // the search and the key list of the options window
-        ["$s_ms2godot_option_results"] = "Search results",
-        ["$s_ms2godot_option_no_match"] = "No matches",
-        ["$s_ms2godot_option_one_match"] = "1 match",
-        ["$s_ms2godot_option_matches"] = "{0} matches",
-        ["$s_ms2godot_option_first_match"] = "Go to the first match",
-        ["$s_ms2godot_option_filter_keys"] = "Filter keys...",
-        ["$s_ms2godot_option_filter_clear"] = "Clear filter",
-        ["$s_ms2godot_option_unbind"] = "Unbind",
-        // the help shown once with the controls of a phone, a line each
-        ["$s_ms2godot_touch_help_page"] = "Flick along the skills to turn the page.",
-        ["$s_ms2godot_touch_help_potion"] = "Hold the potion button for the second item.",
-        ["$s_ms2godot_touch_help_menu"] = "Tap the menu icon for everything else.",
-        // the line on the first start on a large screen: {1} and {2} are the client's own names of the options and of their page
-        ["$s_ms2godot_scale_set"] = "UI scale set to {0}% for your display ({1} -> {2}).",
-        ["$s_ms2godot_scale_keep"] = "Keep",
-        ["$s_ms2godot_scale_classic"] = "Use 100%",
-        ["$s_ms2godot_quest_track"] = "Track",
-        ["$s_ms2godot_quest_tracked"] = "Tracked",
-        ["$s_ms2godot_quest_always_tracked"] = "This quest is always tracked",
-        ["$s_ms2godot_quest_tracked_quests"] = "Tracked quests",
-        ["$s_ms2godot_quest_of"] = "{0} of {1}",
-        ["$s_ms2godot_quest_chapter"] = "{0} of {1} quests",
-        ["$s_ms2godot_quest_ready"] = "Ready to hand in",
-        ["$s_ms2godot_guild_choose"] = "Choose something in the list.",
-        ["$s_ms2godot_guild_none"] = "There is nothing here yet.",
-        ["$s_ms2godot_guild_no_right"] = "Your rank in the guild does not allow this.",
-        ["$s_ms2godot_guild_memo"] = "My Note",
-        ["$s_ms2godot_mail_wait"] = "One moment, the last request is not answered yet.",
-        ["$s_ms2godot_mail_tick_first"] = "Tick letters first.",
-        ["$s_ms2godot_mail_no_ticks"] = "No letter here can be ticked.",
-        ["$s_ms2godot_mail_first_page"] = "This is the first page.",
-        ["$s_ms2godot_mail_last_page"] = "This is the last page.",
-        ["$s_ms2godot_mail_no_answer"] = "This letter takes no answer.",
-        ["$s_ms2godot_mail_nothing_inside"] = "There is nothing to collect.",
-        ["$s_ms2godot_mail_offer_runs"] = "An offer can be deleted when it is bought or over.",
-        // the world map for touch
-        ["$s_ms2godot_map_show"] = "Show: {0}",
-        ["$s_ms2godot_map_locate"] = "My location",
-        ["$s_ms2godot_map_finds"] = "Search results",
-        ["$s_ms2godot_map_taxi"] = "Take the taxi",
-        ["$s_ms2godot_map_air_taxi"] = "Air taxi ({0})",
-        ["$s_ms2godot_map_boss"] = "Boss rewards",
-        ["$s_ms2godot_map_portal"] = "Enter portal",
-        // the Language tab in the field: the HUD is built once per session, so the language waits for character select
-        ["$s_ms2godot_language_next_scene"] = "The new language is used from the next time you go to character select.",
-        // login and character select, while the chosen language's tables are written (the first time only)
-        // the setup's and the start's status lines (SetupTexts: the code names its step by these English lines)
-        ["$s_ms2godot_setup_checking"] = "Checking the UI code",
-        ["$s_ms2godot_setup_ui"] = "Building the UI from your client's movies (first launch with this client)...",
-        ["$s_ms2godot_setup_movies"] = "Reading the UI movies",
-        ["$s_ms2godot_setup_translating"] = "Translating the UI code",
-        ["$s_ms2godot_setup_compiling"] = "Compiling the UI code",
-        ["$s_ms2godot_setup_machine"] = "Compiling the UI code for this device",
-        ["$s_ms2godot_setup_layouts"] = "Reading the client's UI layouts",
-        ["$s_ms2godot_setup_images"] = "Reading the client's UI images",
-        ["$s_ms2godot_setup_players"] = "Baking the player animations",
-        ["$s_ms2godot_setup_lamps"] = "Reading the lamps",
-        ["$s_ms2godot_setup_done"] = "Done",
-        ["$s_ms2godot_setup_graphics"] = "Preparing the graphics for this device (once)...",
-        ["$s_ms2godot_setup_opening"] = "Opening the game's windows",
-        ["$s_ms2godot_setup_field"] = "Loading the field",
-        ["$s_ms2godot_setup_frames"] = "Compiling the field's graphics: {0} frames so far",
-        ["$s_ms2godot_language_preparing"] = "Preparing the new language. It is used as soon as it is ready.",
-        ["$s_ms2godot_options_next_map"] = "Some changes take effect on the next map.",
-        ["$s_ms2godot_options_not_saved"] = "The settings could not be written to the disk. They are lost when you close the game.",
-        ["$s_ms2godot_settings_not_ours"] = "This is not a settings archive of this client. Only an archive or folder made with Export settings can be imported.",
-        // the phone bag: short words for its buttons, and why one of them cannot be used
-        ["$s_ms2godot_bag_trade"] = "Trade",
-        ["$s_ms2godot_bag_sell"] = "Sell",
-        ["$s_ms2godot_bag_equip"] = "Equip",
-        ["$s_ms2godot_bag_use"] = "Use",
-        ["$s_ms2godot_bag_store"] = "Store",
-        ["$s_ms2godot_bag_dress"] = "Put on",
-        ["$s_ms2godot_bag_add"] = "Add",
-        ["$s_ms2godot_bag_register"] = "Register",
-        ["$s_ms2godot_bag_name"] = "Name it",
-        ["$s_ms2godot_bag_open"] = "Open",
-        ["$s_ms2godot_bag_read"] = "Read",
-        ["$s_ms2godot_bag_learn"] = "Learn",
-        ["$s_ms2godot_bag_no_trade"] = "This item cannot be traded.",
-        ["$s_ms2godot_bag_no_sell"] = "This item cannot be sold.",
-        ["$s_ms2godot_bag_no_store"] = "This item cannot be stored.",
-        ["$s_ms2godot_bag_no_dress"] = "The mannequin cannot wear this item.",
-        ["$s_ms2godot_bag_no_donate"] = "This item cannot be donated.",
-        ["$s_ms2godot_bag_no_dismantle"] = "This item cannot be dismantled.",
-        ["$s_ms2godot_bag_no_lock"] = "This item cannot be locked.",
-        ["$s_ms2godot_bag_no_register"] = "This item cannot be registered.",
-        ["$s_ms2godot_bag_no_play"] = "This item cannot be played here.",
-        ["$s_ms2godot_bag_merets"] = "Merets",
-        ["$s_ms2godot_bag_more"] = "More",
-        ["$s_ms2godot_bag_character"] = "Character",
-        ["$s_ms2godot_bag_wardrobe"] = "Wardrobe",
-        ["$s_ms2godot_bag_choose"] = "Choose an item",
-        ["$s_ms2godot_bag_this_one"] = "This one",
-        ["$s_ms2godot_bag_equipped"] = "Equipped",
-        ["$s_ms2godot_bag_take_off"] = "Take off",
-        ["$s_ms2godot_bag_only_equipped"] = "Only on the equipped one",
-        ["$s_ms2godot_bag_quick_slot"] = "Quick slot",
-        ["$s_ms2godot_bag_preview"] = "Preview",
-        ["$s_ms2godot_bag_link"] = "Link in chat",
-        ["$s_ms2godot_bag_move"] = "Move",
-        ["$s_ms2godot_bag_drop"] = "Drop",
-        ["$s_ms2godot_bag_keep"] = "Keep",
-        ["$s_ms2godot_bag_place"] = "Tap a place",
-        ["$s_ms2godot_bag_not_now"] = "Not possible now",
-        ["$s_ms2godot_bag_no_points"] = "No attribute points left",
-        ["$s_ms2godot_bag_reset"] = "Reset",
-        ["$s_ms2godot_bag_no_reset"] = "No attribute points to reset",
-        ["$s_ms2godot_bag_title"] = "Title",
-        ["$s_ms2godot_bag_motto"] = "Motto",
-        ["$s_ms2godot_bag_insignia"] = "Insignia",
-        ["$s_ms2godot_bag_news"] = "News",
-        ["$s_ms2godot_bag_wedding"] = "Wedding",
-        ["$s_ms2godot_bag_guide"] = "Guide",
-        ["$s_ms2godot_skill_put"] = "Put in a slot",
-        ["$s_ms2godot_skill_move"] = "Move to another slot",
-        ["$s_ms2godot_skill_take_out"] = "Remove from slot",
-        ["$s_ms2godot_skill_tap_place"] = "Tap a slot",
-        ["$s_ms2godot_skill_swap"] = "Tap another slot to swap",
-        ["$s_ms2godot_skill_page"] = "Page {0}",
-        ["$s_ms2godot_skill_same_places"] = "Sizes and arrangement as in play.",
-        ["$s_ms2godot_skill_empty_place"] = "This slot is empty. Choose a skill, then \"Put in a slot\".",
-        ["$s_ms2godot_skill_fixed_place"] = "This slot cannot be changed now.",
-        ["$s_ms2godot_skill_passive"] = "A passive skill always works. It needs no slot.",
-        ["$s_ms2godot_skill_learn_first"] = "Learn this skill first.",
-        ["$s_ms2godot_skill_save_first"] = "Save the skills first.",
-        ["$s_ms2godot_skill_not_now"] = "Not possible now.",
-        ["$s_ms2godot_skill_not_learnt"] = "Not learned yet",
-        ["$s_ms2godot_skill_level"] = "Skill level",
-        ["$s_ms2godot_skill_no_lower"] = "This level cannot be taken back.",
-        ["$s_ms2godot_skill_no_raise"] = "This is the highest level.",
-        ["$s_ms2godot_skill_no_points"] = "No skill points left.",
-        ["$s_ms2godot_skill_no_reset"] = "No skill points to take back.",
-        ["$s_ms2godot_skill_no_save"] = "Nothing to save.",
-        ["$s_ms2godot_skill_add_build"] = "Add a build",
-        ["$s_ms2godot_skill_choose"] = "Choose a skill",
-        // the trade for touch
-        ["$s_ms2godot_trade_open"] = "Not locked yet",
-        ["$s_ms2godot_trade_changed"] = "Changed. Look again",
-        ["$s_ms2godot_trade_they_changed"] = "Their offer has changed. Please look again before you trade.",
-        ["$s_ms2godot_trade_mine_locked"] = "Your offer is locked.",
-        ["$s_ms2godot_trade_both_first"] = "Both sides must lock their offer first.",
-        ["$s_ms2godot_trade_mesos"] = "How many mesos?",
-        ["$s_ms2godot_trade_put_in"] = "Put in",
-        ["$s_ms2godot_trade_take_back"] = "Take back",
-        ["$s_ms2godot_trade_is_in"] = "This item is in the trade already.",
-        ["$s_ms2godot_trade_open_bag"] = "Open the bag",
-        ["$s_ms2godot_party_listed"] = "Remove your listing first to change it.",
-        ["$s_ms2godot_shop_not_now"] = "Not possible now.",
-        ["$s_ms2godot_shop_locked"] = "This item is locked.",
-        ["$s_ms2godot_shop_wait"] = "One moment, please.",
-        ["$s_ms2godot_shop_price_changed"] = "The price has changed. Please look again.",
-        ["$s_ms2godot_shop_price"] = "Price",
-        ["$s_ms2godot_shop_total"] = "Total",
-        ["$s_ms2godot_shop_you_get"] = "You get",
-        ["$s_ms2godot_shop_your_money"] = "You have",
-        ["$s_ms2godot_shop_take"] = "OK",
-        ["$s_ms2godot_shop_try_on"] = "Try on",
-        ["$s_ms2godot_shop_recipe"] = "Recipe",
-        ["$s_ms2godot_shop_empty"] = "Nothing here.",
-        ["$s_ms2godot_shop_none_found"] = "Nothing found.",
-        ["$s_ms2godot_shop_restocks"] = "New goods soon",
-        ["$s_ms2godot_shop_time_days"] = "New goods: {0} d {1} h",
-        ["$s_ms2godot_shop_time_hours"] = "New goods: {0} h {1} min",
-        ["$s_ms2godot_shop_time_minutes"] = "New goods: {0} min",
-        ["$s_ms2godot_market_own"] = "My listings",
-        ["$s_ms2godot_market_not_taken"] = "This item cannot be sold on the Black Market.",
-        ["$s_ms2godot_enchant_transfer"] = "Enchant Transfer",
-        // the page before the login: the saved servers
-        ["$s_ms2godot_server_connect"] = "Connect",
-        ["$s_ms2godot_server_single"] = "Single Player",
-        ["$s_ms2godot_server_add"] = "Add",
-        ["$s_ms2godot_server_add_title"] = "Add Server",
-        ["$s_ms2godot_server_edit_title"] = "Edit Server",
-        ["$s_ms2godot_server_address"] = "Address",
-        ["$s_ms2godot_server_address_hint"] = "host:port",
-        ["$s_ms2godot_server_game"] = "Version",
-        ["$s_ms2godot_server_signal"] = "Signal",
-        ["$s_ms2godot_server_korean"] = "Korean",
-        ["$s_ms2godot_server_global"] = "Global",
-        ["$s_ms2godot_server_chinese"] = "Chinese (CMS2)",
-        ["$s_ms2godot_server_checking"] = "Checking",
-        ["$s_ms2godot_server_up"] = "Online",
-        ["$s_ms2godot_server_down"] = "No answer",
-        ["$s_ms2godot_server_ms"] = "{0} ms",
-        ["$s_ms2godot_server_last"] = "Last played",
-        ["$s_ms2godot_server_empty"] = "No servers yet",
-        ["$s_ms2godot_server_empty_hint"] = "Add a server with its name and address, or play alone.",
-        ["$s_ms2godot_server_ask_remove"] = "Remove \"{0}\" from the list?",
-        ["$s_ms2godot_server_ask_quit"] = "Do you want to quit?",
-        ["$s_ms2godot_server_ask_down"] = "\"{0}\" does not answer.\nTry to connect all the same?",
-        ["$s_ms2godot_server_streamer"] = "Turn off Streamer Mode in Options to edit a server.",
-        ["$s_ms2godot_server_no_name"] = "Enter a name.",
-        ["$s_ms2godot_server_no_address"] = "Enter the address as host:port.",
-        ["$s_ms2godot_server_one_colon"] = "Write the address as host:port, with one colon.",
-        ["$s_ms2godot_server_no_host"] = "There is no host before the colon.",
-        ["$s_ms2godot_server_host_spaces"] = "The host cannot contain spaces.",
-        ["$s_ms2godot_server_bad_port"] = "The port must be a number from 1 to 65535.",
-        ["$s_ms2godot_server_gone"] = "That server is no longer in the list.",
-        ["$s_ms2godot_server_not_saved"] = "The server list could not be saved.",
-        ["$s_ms2godot_server_not_read"] = "Not saved: the saved list could not be read, and saving would replace it.",
-        ["$s_ms2godot_server_choose"] = "Choose a server first.",
-        ["$s_ms2godot_server_files"] = "Game Files",
-        ["$s_ms2godot_server_files_default"] = "Default",
-        ["$s_ms2godot_server_files_pick"] = "Choose",
-        ["$s_ms2godot_server_files_own"] = "Own files",
-        ["$s_ms2godot_server_files_hint"] = "The first start with other game files prepares them once (about 1 GB).",
-        ["$s_ms2godot_server_files_chinese"] = "Chinese files work with servers of the Korean version only, not with Chinese servers.",
-        ["$s_ms2godot_server_files_checking"] = "Checking the game files...",
-        ["$s_ms2godot_server_files_of"] = "Game files: {0}",
-        ["$s_ms2godot_server_files_none"] = "No folder chosen.",
-        ["$s_ms2godot_server_files_gone"] = "The folder does not exist.",
-        ["$s_ms2godot_server_files_no_xml"] = "Xml.m2d is not in this folder. Choose the client's Data folder.",
-        ["$s_ms2godot_server_files_no_model"] = "Resource/Model has no .m2d packs.",
-        ["$s_ms2godot_server_files_part"] = "A part of these game files is missing. Copy the whole folder again.",
-        ["$s_ms2godot_server_files_unread"] = "The files in this folder cannot be read.",
-        ["$s_ms2godot_server_ask_global"] = "\"{0}\" is a global server, and its game files here are Korean.\nChoose other files, or connect all the same?",
-        ["$s_ms2godot_server_ask_korean"] = "\"{0}\" is a Korean server, and its game files here are global.\nChoose other files, or connect all the same?",
-        ["$s_ms2godot_server_ask_chinese"] = "\"{0}\" is a global server, and the Chinese game files here only work with Korean servers.\nChoose other files, or connect all the same?",
-        ["$s_ms2godot_server_restarting"] = "Starting again with the game files of \"{0}\"...",
-        ["$s_ms2godot_server_ask_close"] = "The game cannot start itself again here.\nClose it and start it again: it then goes on to \"{0}\".",
-        ["$s_ms2godot_server_not_started"] = "The game could not start itself again.",
-    };
+    public static IReadOnlyDictionary<string, string> OwnFlashText => OwnTexts.English;
 
     /// <summary>
     /// Our translation file of one string folder: Xml/string/&lt;folder&gt;/<see cref="OwnTranslationFile"/>, the korflash.xml
@@ -953,7 +682,7 @@ public sealed class GameStrings
     public static Action<string> Warning = line => Console.Error.WriteLine(line);
 
     /// <summary>The rows of one translation file (<see cref="OwnTranslation"/>): korflash.xml's reading, and a row without text
-    /// (no value, an empty one, or the key itself) left out, so the next fill's text shows instead of the key. Throws
+    /// (no value, an empty one, or the key itself), or with other values ({0}) than our English, left out, so the next fill's text shows. Throws
     /// <see cref="InvalidDataException"/> for a file over <see cref="OwnTranslationMaxBytes"/> and
     /// <see cref="System.Xml.XmlException"/> for one that is not well-formed or carries a DOCTYPE (no DTD is read, no
     /// entity resolved).</summary>
@@ -961,7 +690,7 @@ public sealed class GameStrings
     {
         if (xml.Length > OwnTranslationMaxBytes) throw new InvalidDataException($"{xml.Length} bytes, over {OwnTranslationMaxBytes}");
         var map = FlashKeys(xml, locale, "value", new(), UntrustedXml);
-        foreach (var key in map.Where(kv => string.IsNullOrEmpty(kv.Value) || kv.Value == kv.Key).Select(kv => kv.Key).ToList())
+        foreach (var key in map.Where(kv => string.IsNullOrEmpty(kv.Value) || kv.Value == kv.Key || OwnFlashText.TryGetValue(kv.Key, out string english) && !OwnTexts.AsksForTheSame(english, kv.Value)).Select(kv => kv.Key).ToList())
             map.Remove(key);
         return map;
     }

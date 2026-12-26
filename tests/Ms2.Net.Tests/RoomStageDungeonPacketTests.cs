@@ -17,18 +17,48 @@ public class RoomStageDungeonPacketTests {
 
     [Test]
     public void KindZeroCreatesTheStageWithRoomStageAndFlag() {
-        var p = RoomStageDungeonPacket.Read(R(w => { w.WriteByte(0); w.WriteInt(21001001); w.WriteByte(3); w.WriteBool(true); w.WriteByte(9); }));
+        var p = RoomStageDungeonPacket.Read(R(w => { w.WriteByte(0); w.WriteInt(21001001); w.WriteByte(3); w.WriteBool(true); w.WriteByte(9); }), ProtocolProfile.Kms2525);
         Assert.That(p, Is.EqualTo(new RoomStageDungeonPacket(true, 21001001, 3, true)), "bytes left in the body are not looked at");
     }
 
     [Test]
     public void KindOneClearsTheStageWithoutReadingMore() {
-        var p = RoomStageDungeonPacket.Read(R(w => w.WriteByte(1)));
+        var p = RoomStageDungeonPacket.Read(R(w => w.WriteByte(1)), ProtocolProfile.Kms2525);
         Assert.That(p, Is.EqualTo(new RoomStageDungeonPacket(false, 0, 0, false)));
     }
 
     [Test]
     public void AnotherKindDoesNothing() {
-        Assert.That(RoomStageDungeonPacket.Read(R(w => { w.WriteByte(2); w.WriteInt(5); })), Is.Null);
+        Assert.That(RoomStageDungeonPacket.Read(R(w => { w.WriteByte(2); w.WriteInt(5); }), ProtocolProfile.Kms2525), Is.Null);
+    }
+
+    // GMS2 bodies as they were recorded: an i32 follows both kinds.
+    [TestCase("0035A56F01000000000000", true, 24094005)]
+    [TestCase("0100000000", false, 0)]
+    public void TheGlobalPacketIsReadToItsEnd(string hex, bool create, int room) {
+        var r = new ByteReader(Convert.FromHexString(hex));
+        Assert.That(RoomStageDungeonPacket.Read(r, ProtocolProfile.Gms2), Is.EqualTo(new RoomStageDungeonPacket(create, room, 0, false)));
+        Assert.That(r.Available, Is.Zero);
+    }
+
+    // The KMS client reads no such i32, and a global server that leaves it out is understood.
+    [Test]
+    public void TheLastIntIsTheGlobalClientsOnly() {
+        var kms = R(w => { w.WriteByte(1); w.WriteInt(0); });
+        RoomStageDungeonPacket.Read(kms, ProtocolProfile.Kms2525);
+        Assert.That(kms.Available, Is.EqualTo(4));
+        Assert.That(RoomStageDungeonPacket.Read(R(w => w.WriteByte(1)), ProtocolProfile.Gms2), Is.EqualTo(new RoomStageDungeonPacket(false, 0, 0, false)));
+    }
+
+    [Test]
+    public void EveryRecordedGlobalPacketIsReadToItsEnd() {
+        var packets = Gms2Sniffs.Inbound("gms2", ProtocolProfile.Gms2.Number(Inbound.RoomStageDungeon));
+        Assert.That(packets, Is.Not.Empty);
+        foreach (var (file, data) in packets) {
+            var r = new ByteReader(data);
+            Assert.That(RoomStageDungeonPacket.Read(r, ProtocolProfile.Gms2), Is.Not.Null, file);
+            Assert.That(r.Available, Is.Zero, file);
+            Assert.That(data[^4..], Is.All.Zero, file);
+        }
     }
 }

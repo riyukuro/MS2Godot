@@ -40,6 +40,7 @@ static class PhoneUi
         (PhoneMailWindow.LayoutWidth, PhoneMailWindow.Pictures), (PhoneMailSendWindow.LayoutWidth, PhoneMailSendWindow.Pictures),
         (PhonePlayerTradeWindow.LayoutWidth, PhonePlayerTradeWindow.Pictures),
         (PhonePartySearchWindow.LayoutWidth, PhonePartySearchWindow.Pictures), (PhonePartyRegisterWindow.LayoutWidth, PhonePartyRegisterWindow.Pictures),
+        (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures),
     };
 
     static readonly Dictionary<double, Task<PhoneArt>> started = new();

@@ -20,12 +20,21 @@ namespace Ms2Godot.Tests;
 ///    release page URL (never auto-opened before click).
 /// 2. Opens LoginScene, verifies the banner appears there too (using the cached daily result) and captures
 ///    c_update_notice_login.png.
+/// With <c>--size WxH</c> both are a phone's screens: the notice has letters and buttons for one, whole on the screen.
 /// </summary>
 public partial class UpdateCheckScene : Node
 {
     public override void _Ready()
     {
-        GetTree().Root.Size = new Vector2I(1280, 720);
+        var size = new Vector2I(1280, 720);
+        if (MailWindowCheck.Arg("--size")?.Split('x') is [var w, var h])
+        {
+            size = new Vector2I(int.Parse(w), int.Parse(h));
+            Settings.TouchMode = TouchOptions.Mode.On;
+            TouchDisplay.TestDevice = true;
+            Settings.TextSize = int.Parse(MailWindowCheck.Arg("--text") ?? "100");
+        }
+        GetTree().Root.Size = size;
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new UpdateCheckDriver());
     }
 }
@@ -54,7 +63,7 @@ public partial class UpdateCheckDriver : Node
     {
         var args = OS.GetCmdlineUserArgs();
         for (int i = 0; i + 1 < args.Length; i++)
-            if (args[i] == "--out") shotDir = args[i + 1];
+            if (args[i] is "--out" or "--shot-dir") shotDir = args[i + 1];
 
         string shellLog = TestHooks.Env(Hook.SHELL_OPEN_LOG);
         if (string.IsNullOrEmpty(shellLog)) { Done("MS2_SHELL_OPEN_LOG not set"); return; }
@@ -95,6 +104,7 @@ public partial class UpdateCheckDriver : Node
             Fail("update notice did not appear on Launcher");
         await Frames(15);
 
+        Phone(banner, "launcher");
         // Browser must NOT open before user clicks
         if (File.Exists(shellLog) && File.ReadAllText(shellLog).Trim().Length > 0)
             Fail("browser opened before click");
@@ -127,11 +137,29 @@ public partial class UpdateCheckDriver : Node
         if (loginBanner == null || !await Until(() => loginBanner.ShownNotice != null && login.DialogOpen, 1200))
             Fail($"LoginScene: update notice {(loginBanner?.ShownNotice != null ? "shown" : "missing")}, login dialog {(login.DialogOpen ? "open" : "not open")}");
         await Frames(20);
+        Phone(loginBanner, "login");
         Shot("c_update_notice_login.png");
 
         login.QueueFree();
         await Frames(5);
         Done(null);
+    }
+
+    /// <summary>On a phone: letters of 1.6 mm, buttons a finger hits, and all of it on the screen.</summary>
+    void Phone(UpdateNoticeBanner banner, string where)
+    {
+        if (banner?.ShownNotice == null || !PhoneUi.Chosen(GetWindow())) return;
+        var m = PhoneUi.MetricsFor(GetWindow(), Ms2.Ui.Hud.PhonePartySearchWindow.LayoutWidth);
+        var safe = new Rect2(m.SafeLeft, m.SafeTop, m.SafeRight - m.SafeLeft, m.SafeBottom - m.SafeTop);
+        var parts = banner.Parts;
+        GD.Print($"update-check-scene: {where} {string.Join(", ", parts)}");
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var (box, size) = parts[i];
+            if (!safe.Encloses(box)) Fail($"{where}: {box} leaves {safe}");
+            if (i > 0 && size < m.Least) Fail($"{where}: letters of {size}, not {m.Least}");
+            if (i > 1 && (box.Size.X < m.Tap || box.Size.Y < m.Tap)) Fail($"{where}: a button of {box.Size}, a finger needs {m.Tap}");
+        }
     }
 
     void Done(string fail)

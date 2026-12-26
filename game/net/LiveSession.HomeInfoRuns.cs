@@ -35,6 +35,7 @@ public partial class LiveSession
         Action<string> shot, Action<string, bool> check)
     {
         if (!step.StartsWith("home")) return false;
+        if (step.StartsWith("homephone:")) { await PhoneHouseStep(step, hud, frames, until, shot, check); return true; }
         var sent = new List<IOutPacket>();
         // the movement syncs go out every few frames whatever the dialog does; the counts leave them out
         void Tap(IOutPacket p) { if (p is UserSyncOut) return; sent.Add(p); GD.Print($"live: home sends {p}"); }

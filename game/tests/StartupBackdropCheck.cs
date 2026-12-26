@@ -144,20 +144,18 @@ public partial class StartupBackdropCheck : Control
         ApplyNextSizeAndMode();
     }
 
-    /// <summary>The status lines of the first start, as each language has them: the font has every letter, and a line takes at
-    /// most two rows of a small phone's width.</summary>
+    /// <summary>The status lines of the first start, as each language has them (English where one is not translated yet): the font
+    /// has every letter, and a line takes at most two rows of a small phone's width.</summary>
     void SetupLinesInEveryLanguage(Label label)
     {
         Font font = label.GetThemeFont("font");
         int size = label.GetThemeFontSize("font_size");
-        var languages = new System.Collections.Generic.List<(string Folder, System.Collections.Generic.IReadOnlyDictionary<string, string> Rows)>
-            { ("en", Ms2.Formats.World.GameStrings.OwnFlashText), ("kr", Ms2.Formats.World.OwnKoreanText.Rows) };
-        foreach (var (folder, rows) in Ms2.Formats.World.OwnPhoneText.Languages) languages.Add((folder, rows));
         int lines = 0;
-        foreach (var (folder, rows) in languages)
-            foreach (var (key, text) in rows)
+        foreach (var (_, folder) in Ms2.Formats.World.OwnTexts.Languages)
+            foreach (var (key, english) in Ms2.Formats.World.OwnTexts.English)
             {
                 if (!key.StartsWith(Ms2.Formats.World.SetupTexts.Prefix, StringComparison.Ordinal)) continue;
+                string text = Ms2.Formats.World.OwnTexts.Of(folder).TryGetValue(key, out string own) ? own : english;
                 lines++;
                 string shown = text.Replace("{0}", "1234") + " 123 s", missing = "";
                 foreach (var rune in shown.EnumerateRunes()) if (!font.HasChar(rune.Value)) missing += rune;

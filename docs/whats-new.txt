@@ -4,6 +4,16 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-25.8]
+en: Global servers: the wedding mark in another player's character window tells how many days the couple has been married.
+ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4\uC758 \uCE90\uB9AD\uD130 \uCC3D\uC5D0\uC11C \uACB0\uD63C \uD45C\uC2DC\uC5D0 \uACB0\uD63C\uD55C \uC9C0 \uBA70\uCE60\uC9F8\uC778\uC9C0 \uB098\uC635\uB2C8\uB2E4.
+en: Global servers: item tooltips name every stat in your language. The item search shows names with < and > as they are written.
+ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uC544\uC774\uD15C \uD234\uD301\uC758 \uB2A5\uB825\uCE58 \uC774\uB984\uC774 \uC120\uD0DD\uD55C \uC5B8\uC5B4\uB85C \uB098\uC635\uB2C8\uB2E4. \uC544\uC774\uD15C \uAC80\uC0C9\uC5D0\uC11C < \uC640 > \uAC00 \uB4E4\uC5B4\uAC04 \uC774\uB984\uB3C4 \uADF8\uB300\uB85C \uBCF4\uC785\uB2C8\uB2E4.
+en: On phones the back key closes what lies over the bag or the guild house first. The Black Market says at once when goods are sold out.
+ko: \uD734\uB300\uD3F0\uC758 \uB4A4\uB85C \uBC84\uD2BC\uC740 \uAC00\uBC29\uC774\uB098 \uAE38\uB4DC \uD558\uC6B0\uC2A4 \uC704\uC5D0 \uC5F4\uB9B0 \uAC83\uBD80\uD130 \uB2EB\uC2B5\uB2C8\uB2E4. \uBE14\uB799\uB9C8\uCF13\uC5D0\uC11C \uB2E4 \uD314\uB9B0 \uBB3C\uAC74\uC740 \uBC14\uB85C \uD488\uC808\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: With large texts the tip balloon holds all its lines, and the Meret Market's basket and gift page fit the screen.
+ko: \uAE00\uC790\uB97C \uD06C\uAC8C \uD574\uB3C4 \uB3C4\uC6C0\uB9D0 \uD48D\uC120\uC5D0 \uBAA8\uB4E0 \uC904\uC774 \uB4E4\uC5B4\uAC00\uACE0, \uBA54\uB7FF \uB9C8\uCF13\uC758 \uC7A5\uBC14\uAD6C\uB2C8\uC640 \uC120\uBB3C \uD654\uBA74\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+
 [2026-12-25.7]
 en: The windows for limit breaks and for transferring an enchant are drawn anew too, with a page of their own on phones. A double click pays only once.
 ko: \uD55C\uACC4 \uB3CC\uD30C \uCC3D\uACFC \uC778\uCC48\uD2B8 \uC804\uC774 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74\uC744 \uCC44\uC6C1\uB2C8\uB2E4. \uB354\uBE14 \uD074\uB9AD\uD574\uB3C4 \uBE44\uC6A9\uC740 \uD55C \uBC88\uB9CC \uB098\uAC11\uB2C8\uB2E4.
@@ -19,14 +29,14 @@ en: Most map changes are a little quicker: the memory clean-up behind the loadin
 ko: \uB9F5\uC744 \uC62E\uAE38 \uB54C \uB85C\uB529 \uD654\uBA74\uC774 \uB300\uBD80\uBD84 \uC870\uAE08 \uB354 \uBE68\uB9AC \uB05D\uB0A9\uB2C8\uB2E4. \uBA54\uBAA8\uB9AC \uC815\uB9AC\uB294 \uD544\uC694\uD560 \uB54C\uB9CC \uD569\uB2C8\uB2E4.
 en: With click to move on, a click while you climb a wall now makes you climb towards that place.
 ko: \uB9C8\uC6B0\uC2A4 \uD074\uB9AD \uC774\uB3D9\uC744 \uCF1C\uBA74 \uBCBD\uC744 \uD0C0\uB294 \uC911\uC5D0\uB3C4 \uD074\uB9AD\uD55C \uACF3\uC744 \uD5A5\uD574 \uC6C0\uC9C1\uC785\uB2C8\uB2E4.
+en: On phones a house has its own page with large buttons for its tools, the points and the owner's message. Guests see the message at once.
+ko: \uD734\uB300\uD3F0\uC5D0\uC11C \uC9D1\uC758 \uB3C4\uAD6C, \uD3EC\uC778\uD2B8, \uC778\uC0AC\uB9D0\uC744 \uC190\uAC00\uB77D\uC5D0 \uB9DE\uB294 \uD070 \uD654\uBA74\uC73C\uB85C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC190\uB2D8\uC5D0\uAC8C\uB294 \uC9D1\uC8FC\uC778\uC758 \uC778\uC0AC\uB9D0\uC774 \uBC14\uB85C \uBCF4\uC785\uB2C8\uB2E4.
+en: On phones the build mode has buttons to pick up, rotate and raise furniture, and the first start's note about the interface size is large enough to read.
+ko: \uD734\uB300\uD3F0\uC758 \uAFB8\uBBF8\uAE30 \uBAA8\uB4DC\uC5D0 \uAC00\uAD6C \uD68C\uC218, \uD68C\uC804, \uB192\uC774 \uBC84\uD2BC\uC774 \uC0DD\uACBC\uACE0, \uCCAB \uC2E4\uD589 \uB54C\uC758 \uC778\uD130\uD398\uC774\uC2A4 \uD06C\uAE30 \uC548\uB0B4\uB3C4 \uC77D\uAE30 \uC27D\uAC8C \uCEE4\uC84C\uC2B5\uB2C8\uB2E4.
+en: On phones a guest who may build can start furnishing from the house page. The lists of keys for furnishing and the free camera are readable; a tap closes them.
+ko: \uD734\uB300\uD3F0\uC5D0\uC11C \uAD8C\uD55C\uC744 \uBC1B\uC740 \uC190\uB2D8\uB3C4 \uC9D1 \uD654\uBA74\uC5D0\uC11C \uAFB8\uBBF8\uAE30\uB97C \uC2DC\uC791\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uAFB8\uBBF8\uAE30\uC640 \uC790\uC720 \uCE74\uBA54\uB77C\uC758 \uC870\uC791 \uC548\uB0B4\uB294 \uC77D\uAE30 \uC26C\uC6B4 \uD06C\uAE30\uB85C \uB098\uC624\uACE0, \uB204\uB974\uBA74 \uB2EB\uD799\uB2C8\uB2E4.
 en: All the windows, options, notices and guide lines added since the original now speak German, French, Spanish, Portuguese, Japanese, Chinese and Korean.
 ko: \uC6D0\uC791\uC5D0 \uC5C6\uB358 \uCC3D, \uC635\uC158, \uC54C\uB9BC, \uC548\uB0B4 \uBB38\uAD6C\uAC00 \uBAA8\uB450 \uD55C\uAD6D\uC5B4, \uC77C\uBCF8\uC5B4, \uC911\uAD6D\uC5B4, \uB3C5\uC77C\uC5B4, \uD504\uB791\uC2A4\uC5B4, \uC2A4\uD398\uC778\uC5B4, \uD3EC\uB974\uD22C\uAC08\uC5B4\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
-en: Global servers: item tooltips name every stat in your language. The item search shows names with < and > as they are written.
-ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uC544\uC774\uD15C \uD234\uD301\uC758 \uB2A5\uB825\uCE58 \uC774\uB984\uC774 \uC120\uD0DD\uD55C \uC5B8\uC5B4\uB85C \uB098\uC635\uB2C8\uB2E4. \uC544\uC774\uD15C \uAC80\uC0C9\uC5D0\uC11C < \uC640 > \uAC00 \uB4E4\uC5B4\uAC04 \uC774\uB984\uB3C4 \uADF8\uB300\uB85C \uBCF4\uC785\uB2C8\uB2E4.
-en: On phones the back key closes what lies over the bag or the guild house first. The Black Market says at once when goods are sold out.
-ko: \uD734\uB300\uD3F0\uC758 \uB4A4\uB85C \uBC84\uD2BC\uC740 \uAC00\uBC29\uC774\uB098 \uAE38\uB4DC \uD558\uC6B0\uC2A4 \uC704\uC5D0 \uC5F4\uB9B0 \uAC83\uBD80\uD130 \uB2EB\uC2B5\uB2C8\uB2E4. \uBE14\uB799\uB9C8\uCF13\uC5D0\uC11C \uB2E4 \uD314\uB9B0 \uBB3C\uAC74\uC740 \uBC14\uB85C \uD488\uC808\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
-en: With large texts the tip balloon holds all its lines, and the Meret Market's basket and gift page fit the screen.
-ko: \uAE00\uC790\uB97C \uD06C\uAC8C \uD574\uB3C4 \uB3C4\uC6C0\uB9D0 \uD48D\uC120\uC5D0 \uBAA8\uB4E0 \uC904\uC774 \uB4E4\uC5B4\uAC00\uACE0, \uBA54\uB7FF \uB9C8\uCF13\uC758 \uC7A5\uBC14\uAD6C\uB2C8\uC640 \uC120\uBB3C \uD654\uBA74\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2026-12-25.6]
 en: The window with what is new follows the game's language, and it takes taps and clicks also when the note about an unexpected end comes with it.

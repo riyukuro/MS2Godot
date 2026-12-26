@@ -32,7 +32,7 @@ public sealed class PhoneKit
             if (s > smallest) continue;
             string one = label.Replace('\n', ' ');
             // two lines keep more of the words than one
-            return (most > 1 && Font.Cap(s) + LinePitch(s) <= height && (Halves(one, s) ?? Broken(one, s)) is { } cut
+            return (most > 1 && Font.Cap(s) + LinePitch(s) <= height && (Halves(one, s) ?? LetterHalves(one, s, width)) is { } cut
                 ? new[] { Cut(cut[0], s, width), Cut(cut[1], s, width) } : new[] { Cut(one, s, width) }, s);
         }
     }
@@ -67,23 +67,29 @@ public sealed class PhoneKit
         return best;
     }
 
-    /// <summary>Two lines of a word in kana or Chinese characters, which may break between any two of them; null for other words. A line
-    /// does not begin with a small kana, a long mark or a closing sign.</summary>
-    string[] Broken(string word, int size)
+    /// <summary>Two lines of a label without spaces, as Chinese and Japanese ones are: between two kinds of letters or behind a sign where a
+    /// break leaves both lines short enough to be as even as that allows, and never before a letter that cannot begin a line. A line of one
+    /// letter is only for what fits in no other way.</summary>
+    string[] LetterHalves(string label, int size, double width)
     {
         string[] best = null;
-        double widest = double.MaxValue;
-        for (int i = 1; i < word.Length; i++)
+        double least = double.MaxValue;
+        for (int i = 1; i < label.Length; i++)
         {
-            if (!Breaks(word[i - 1]) || !Breaks(word[i]) || NeverFirst.Contains(word[i])) continue;
-            double w = Math.Max(Width(word[..i], size), Width(word[i..], size));
-            if (w < widest) (widest, best) = (w, new[] { word[..i], word[i..] });
+            var (before, after) = (KindOf(label[i - 1]), KindOf(label[i]));
+            if (before == 0 && after == 0 || NoStart.Contains(label[i])) continue;
+            string a = label[..i], b = label[i..];
+            // words of a Japanese label mostly begin with a Chinese letter or in katakana, behind another kind
+            bool word = label[i - 1] == '/' || before != after && (after is 1 or 3);
+            double w = Math.Max(Width(a, size), Width(b, size));
+            w *= (word ? 1 : 1.5) * (a.Length == 1 || b.Length == 1 ? 10 : 1) * (w > width ? 100 : 1);
+            if (w < least) (least, best) = (w, new[] { a, b });
         }
         return best;
     }
 
-    static bool Breaks(char c) => c is >= '\u3040' and <= '\u30FF' or >= '\u3400' and <= '\u9FFF';
-    const string NeverFirst = "\u30FB\u30FC\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u308E\u30A1\u30A3\u30A5\u30A7\u30A9\u30C3\u30E3\u30E5\u30E7\u30EE\u30F5\u30F6";
+    const string NoStart = "\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u308e\u30a1\u30a3\u30a5\u30a7\u30a9\u30c3\u30e3\u30e5\u30e7\u30ee\u30f5\u30f6\u30fc\u3001\u3002\uff0c\uff0e\u30fb\uff1a\uff1b\uff1f\uff01\uff09\u300d\u300f\u3011\u3009\u300b\u3015\u2026\uff0f/)";
+    static int KindOf(char c) => c is >= '\u3400' and <= '\u9fff' ? 1 : c is >= '\u3040' and <= '\u309f' ? 2 : c is >= '\u30a0' and <= '\u30ff' ? 3 : 0;
 
     /// <summary>A text as much of which is left as the room allows.</summary>
     /// <param name="tail">What stands behind the text and is never cut.</param>

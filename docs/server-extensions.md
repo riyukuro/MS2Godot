@@ -15,7 +15,7 @@ know. Every feature is off until both sides have said they have it.
 | Original client, server hello (CGameSocket::ProcessPacket, gamesocket.cpp:319; OnRequestVersion @0x14153ad10) | frames by the header length, reads its 17 bytes, ignores the rest | DispatchPacket @0x1415397d0 has no default case: a packet it does not know is dropped, but it is still a risk |
 | MS2Godot hello (Handshake.TryParse) | any length from 19 to 1024, reads 19 bytes; true since the first build | ignored by every handler |
 | Fork ResponseVersionHandler | reads version, feature level, region; no end check | PacketRouter logs and drops it |
-| Upstream ResponseVersionHandler | reads version, short, locale byte; no end check | `handler?.Handle`: ignored silently |
+| Upstream ResponseVersionHandler | reads version, short, locale byte (the low byte of the region both clients write as a short); no end check | `handler?.Handle`: ignored silently |
 | Other servers | unknown | unknown: so our client never sends them anything new unless they asked first |
 
 ## The handshake

@@ -12,7 +12,7 @@ public class SearchHintTests
     [Test]
     public void ASentenceTooSmallToReadGivesWayToOneWord()
     {
-        OwnWords.Tables = OwnPhoneText.Languages["es"].GetValueOrDefault;
+        OwnWords.Tables = OwnTexts.Of("es").GetValueOrDefault;
         Assert.That(SearchHint.For("a sentence", 60, 60), Is.EqualTo("a sentence"));
         Assert.That(SearchHint.For("a sentence", 80, 60), Is.EqualTo("a sentence"), "a little smaller");
         Assert.That(SearchHint.For("a sentence", 120, 60), Is.EqualTo("Buscar"));

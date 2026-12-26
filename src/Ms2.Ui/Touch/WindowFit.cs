@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Ms2.Formats.Options;
 
 namespace Ms2.Ui.Touch;
@@ -167,6 +168,42 @@ public static class WindowFit
         float s = MathF.Min(max, MathF.Min((area.W - gap) / MathF.Max(1f, left.W + right.W), area.H / tall));
         float x = area.X + (area.W - gap - (left.W + right.W) * s) * 0.5f, y = area.Y + (area.H - tall * s) * 0.5f + over * s;
         return (At(leftFrame, s, x + (leftFrame.X - left.X) * s, y), At(rightFrame, s, x + left.W * s + gap + (rightFrame.X - right.X) * s, y));
+    }
+
+    /// <summary>The largest place of a box in the area that is clear of <paramref name="taken"/>; of places as large the one nearest to the
+    /// area's right side, then to its top. Null where nothing is left.</summary>
+    public static FitPlace? Clear(FitBox box, FitBox area, IReadOnlyList<FitBox> taken, float gap, float max)
+    {
+        // a free box can be pushed to a side until it meets something: the largest one has a corner at the edges of others
+        FitPlace? best = null;
+        FitBox at = default;
+        float w = MathF.Max(1f, box.W), h = MathF.Max(1f, box.H);
+        for (int i = -1; i < 2 * taken.Count + 1; i++)
+            for (int j = -1; j < 2 * taken.Count + 1; j++)
+            {
+                var (x, right) = Edge(i, true);
+                var (y, foot) = Edge(j, false);
+                float s = MathF.Min(max, MathF.Min((right ? x - area.X : area.Right - x) / w, (foot ? y - area.Y : area.Bottom - y) / h));
+                for (int k = 0; k < taken.Count && s > 0f; k++)
+                    s = MathF.Min(s, MathF.Max(Room(x, right, taken[k].X - gap, taken[k].Right + gap) / w, Room(y, foot, taken[k].Y - gap, taken[k].Bottom + gap) / h));
+                if (!(s > 0f)) continue;
+                var here = new FitBox(right ? x - w * s : x, foot ? y - h * s : y, w * s, h * s);
+                if (best is { } b && (s < b.Scale * .995f || s <= b.Scale * 1.005f && (here.Right < at.Right - 1f || here.Right <= at.Right + 1f && here.Y >= at.Y))) continue;
+                (best, at) = (At(box, s, here.X, here.Y), here);
+            }
+        return best;
+
+        // the area's two edges, then both sides of each taken box; true: the box ends there
+        (float, bool) Edge(int i, bool wide)
+        {
+            if (i < 1) return i < 0 ? (wide ? area.X : area.Y, false) : (wide ? area.Right : area.Bottom, true);
+            var t = taken[(i - 1) / 2];
+            return (i - 1) % 2 == 0 ? (wide ? t.Right + gap : t.Bottom + gap, false) : (wide ? t.X - gap : t.Y - gap, true);
+        }
+
+        // how far the box may reach from its fixed edge before it meets one from a to b
+        static float Room(float at, bool back, float a, float b) =>
+            back ? at <= a ? float.MaxValue : at - b : at >= b ? float.MaxValue : a - at;
     }
 
     /// <summary>A tablet's window: larger than on a PC where that fits, at the place it has there (the same share of the free space

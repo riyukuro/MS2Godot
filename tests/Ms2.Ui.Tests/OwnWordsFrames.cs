@@ -10,7 +10,7 @@ static class OwnWordsFrames
     public static void Idle(string what, Action frame)
     {
         int asked = 0;
-        OwnWords.Tables = key => { asked++; return OwnPhoneText.Languages["de"].GetValueOrDefault(key); };   // parallel-ok: every caller is a [NonParallelizable] test and clears it
+        OwnWords.Tables = key => { asked++; return OwnTexts.Of("de").GetValueOrDefault(key); };   // parallel-ok: every caller is a [NonParallelizable] test and clears it
         for (int i = 0; i < 60; i++) frame();
         asked = 0;
         long least = Alloc.Least(() => { for (int i = 0; i < 60; i++) frame(); });
