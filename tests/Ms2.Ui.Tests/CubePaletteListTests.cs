@@ -52,11 +52,10 @@ public class CubePaletteListTests
     {
         var tables = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
         int listed = new CubePalette(Context(tables)).Load(Furnishings(5)).Count;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        var again = new CubePalette(Context(tables)).Load(Furnishings(5));
-        long took = GC.GetAllocatedBytesForCurrentThread() - before;
-        TestContext.Out.WriteLine($"{again.Count} rows, {took / 1024} KB");
-        Assert.That(again, Has.Count.EqualTo(listed));
+        int again = 0;
+        long took = Alloc.Least(() => again = new CubePalette(Context(tables)).Load(Furnishings(5)).Count);
+        TestContext.Out.WriteLine($"{again} rows, {took / 1024} KB");
+        Assert.That(again, Is.EqualTo(listed));
         Assert.That(took, Is.LessThan(2_500_000));
     }
 }

@@ -454,9 +454,8 @@ public partial class UgcCubePaletteDialogTests
         var r = new PhoneRig();
         r.W.OpenList(open);
         for (int i = 0; i < 200; i++) r.Frame();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 600; i++) { r.W.Tick(0.016); r.W.Advance(0.016); r.W.Settle(); }
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(600));
+        long bytes = Alloc.Least(() => { for (int i = 0; i < 600; i++) { r.W.Tick(0.016); r.W.Advance(0.016); r.W.Settle(); } });
+        Assert.That(bytes, Is.Zero);
     }
 
     /// <summary>What someone else places or takes away in a planned house changes the amounts of the piece in the hand.</summary>

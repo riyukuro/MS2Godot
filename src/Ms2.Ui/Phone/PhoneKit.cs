@@ -15,7 +15,7 @@ public sealed class PhoneKit
 
     public PhoneKit(PhoneMetrics metrics, IPhoneInk font) => (M, Font) = (metrics, font);
 
-    static int Round(double v) => (int)Math.Floor(v + 0.5);
+    internal static int Round(double v) => (int)Math.Floor(v + 0.5);
     public double Width(string s, int size) { var (l, r) = Font.Ink(s, size); return r - l; }
 
     // ---- labels

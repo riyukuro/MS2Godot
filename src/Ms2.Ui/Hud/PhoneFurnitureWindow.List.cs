@@ -39,7 +39,7 @@ public sealed partial class PhoneFurnitureWindow
             bool here = now == cells.Count;
             cells.Add(new("type " + t.Id, t.Label, () => { LeaveSearch(); if (!here) Report("onCubeTypeChange", (uint)t.Id, (uint)t.Box); }, Key: t.Box.ToString(CultureInfo.InvariantCulture)));
         }
-        Kit.Column(Types, "types", Types.Box.Less(M.CellGap), Math.Max(M.S(190), M.Button), cells, now);
+        Kit.Column(Types, "types", Types.Box.Less(M.CellGap), Math.Max(M.S(190), M.Button + M.RowGap), cells, now);
     }
 
     void BuildCategories()
@@ -52,7 +52,7 @@ public sealed partial class PhoneFurnitureWindow
             if (here && now < 0) now = cells.Count;
             cells.Add(new("category " + c.Id, c.Label, () => { LeaveSearch(); if (!here) Report("onSubCategoryChange", (uint)c.Id); }));
         }
-        Kit.Column(Categories, "categories", Categories.Box.Less(M.CellGap), M.Button, cells, now);
+        Kit.Column(Categories, "categories", Categories.Box.Less(M.CellGap), M.Button + M.RowGap, cells, now);
         if (Categories.List.Parts.Find(p => p.Look == PhoneLook.CellOn) is { } on) Categories.List.Show(on);
     }
 
@@ -71,8 +71,10 @@ public sealed partial class PhoneFurnitureWindow
             Drop("main category", box, at < 0 ? "" : mains[at].Label, mains, at, "onMainCategoryChange");
             b = b with { W = box.X - g - b.X };
         }
-        int n = (controller.Sorts.Count > 0 ? 1 : 0) + 1 + (controller.OwnedCanBeChosen ? 1 : 0), wide = (b.W + g) / n - g, x = b.X;
-        PhoneRect Take() { var r = new PhoneRect(x, b.Y, wide, b.H); x += wide + g; return r; }
+        int n = (controller.Sorts.Count > 0 ? 1 : 0) + 1 + (controller.OwnedCanBeChosen ? 1 : 0), taken = 0;
+        // the last one ends where the row does, whatever the division leaves
+        int From(int i) => b.X + PhoneKit.Round(i * (double)(b.W + g) / n);
+        PhoneRect Take() { int x = From(taken++); return new PhoneRect(x, b.Y, From(taken) - g - x, b.H); }
         if (controller.Sorts.Count > 0)
         {
             int at = 0;
