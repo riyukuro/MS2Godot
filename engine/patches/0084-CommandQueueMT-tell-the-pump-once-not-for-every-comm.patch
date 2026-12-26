@@ -1,6 +1,6 @@
-From 81814cd370ab52ca88060506a93abd0adfa00dc1 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
-Date: Fri, 25 Dec 2026 12:36:58 -0600
+Date: Fri, 25 Dec 2026 17:57:48 -0600
 Subject: [PATCH] CommandQueueMT: tell the pump once, not for every command
 
 Every call into the rendering server from another thread put its command into the queue and then told the pump task, which
@@ -15,18 +15,27 @@ One wake-up must then not get lost, and the worker pool could lose it: "the yiel
 pump yields, its thread runs other tasks, and one of them that yields itself (a resource load that waits for another one)
 used up what was meant for the pump. The next command repaired that, if there was one. It is now kept per task.
 
-The new tests cover the commands before the pump, bursts, several threads and the task that yields on the pump's thread.
+A pump may also wake up and leave the commands, as those of the physics servers on their own thread do between sync() and
+end_sync(). The next command would find the queue not empty and tell nobody: after a call from another thread in that time the
+physics stood still, and the main loop with it at the next sync(). end_sync() now tells the pump again.
+
+The new tests cover the commands before the pump, bursts, several threads, the task that yields on the pump's thread and
+the call from another thread while the physics is in sync.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- core/object/worker_thread_pool.cpp          |  18 +--
- core/object/worker_thread_pool.h            |   6 +-
- core/templates/command_queue_mt.h           |   8 +-
- tests/core/templates/test_command_queue.cpp | 149 ++++++++++++++++++++
- 4 files changed, 165 insertions(+), 16 deletions(-)
+ core/object/worker_thread_pool.cpp            |  18 +--
+ core/object/worker_thread_pool.h              |   6 +-
+ core/templates/command_queue_mt.h             |  20 ++-
+ .../physics_2d/physics_server_2d_wrap_mt.cpp  |   1 +
+ .../physics_3d/physics_server_3d_wrap_mt.cpp  |   1 +
+ tests/core/templates/test_command_queue.cpp   | 149 ++++++++++++++++++
+ tests/servers/test_physics_server_wrap_mt.cpp | 131 +++++++++++++++
+ 7 files changed, 310 insertions(+), 16 deletions(-)
+ create mode 100644 tests/servers/test_physics_server_wrap_mt.cpp
 
 diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
-index 9633831..24e2864 100644
+index a2afef8..7636140 100644
 --- a/core/object/worker_thread_pool.cpp
 +++ b/core/object/worker_thread_pool.cpp
 @@ -79,9 +79,6 @@ void WorkerThreadPool::_process_task(Task *p_task) {
@@ -73,7 +82,7 @@ index 9633831..24e2864 100644
  	td.cond_var.notify_one();
  }
 diff --git a/core/object/worker_thread_pool.h b/core/object/worker_thread_pool.h
-index 7bd9546..14a0285 100644
+index 008d3b4..c3a7b44 100644
 --- a/core/object/worker_thread_pool.h
 +++ b/core/object/worker_thread_pool.h
 @@ -80,7 +80,7 @@ private:
@@ -111,7 +120,7 @@ index 7bd9546..14a0285 100644
  				exited_languages(false),
  				has_pump_task(false) {}
 diff --git a/core/templates/command_queue_mt.h b/core/templates/command_queue_mt.h
-index 4135855..df2a64c 100644
+index 4135855..2b6ccf0 100644
 --- a/core/templates/command_queue_mt.h
 +++ b/core/templates/command_queue_mt.h
 @@ -134,9 +134,12 @@ class CommandQueueMT {
@@ -128,16 +137,59 @@ index 4135855..df2a64c 100644
  			WorkerThreadPool::get_singleton()->notify_yield_over(pump_task_id);
  		}
  
-@@ -281,6 +284,9 @@ public:
+@@ -229,6 +232,13 @@ class CommandQueueMT {
+ 
+ 	void _no_op() {}
+ 
++	// Under the lock.
++	void _tell_of_waiting() {
++		if (pump_task_id != WorkerThreadPool::INVALID_TASK_ID && !command_mem.is_empty()) {
++			WorkerThreadPool::get_singleton()->notify_yield_over(pump_task_id);
++		}
++	}
++
+ public:
+ 	template <typename T, typename M, typename... Args>
+ 	void push(T *p_instance, M p_method, Args &&...p_args) {
+@@ -281,6 +291,14 @@ public:
  	void set_pump_task_id(WorkerThreadPool::TaskID p_task_id) {
  		MutexLock lock(mutex);
  		pump_task_id = p_task_id;
-+		if (p_task_id != WorkerThreadPool::INVALID_TASK_ID && !command_mem.is_empty()) {
-+			WorkerThreadPool::get_singleton()->notify_yield_over(p_task_id); // Nobody was told of these.
-+		}
++		_tell_of_waiting(); // Nobody was told of these.
++	}
++
++	// For a pump that may wake up and not flush (the physics servers while they are in sync): the commands it left are not
++	// announced again by the next one, so whoever lets it flush again must call this after.
++	void tell_pump_again() {
++		MutexLock lock(mutex);
++		_tell_of_waiting();
  	}
  
  	CommandQueueMT() {
+diff --git a/servers/physics_2d/physics_server_2d_wrap_mt.cpp b/servers/physics_2d/physics_server_2d_wrap_mt.cpp
+index 33cbbc6..9dcaec6 100644
+--- a/servers/physics_2d/physics_server_2d_wrap_mt.cpp
++++ b/servers/physics_2d/physics_server_2d_wrap_mt.cpp
+@@ -83,6 +83,7 @@ void PhysicsServer2DWrapMT::end_sync() {
+ 
+ 	if (create_thread) {
+ 		doing_sync.clear();
++		command_queue.tell_pump_again(); // It woke up for what came during the sync, and left it.
+ 	}
+ }
+ 
+diff --git a/servers/physics_3d/physics_server_3d_wrap_mt.cpp b/servers/physics_3d/physics_server_3d_wrap_mt.cpp
+index 376ab69..affbaf0 100644
+--- a/servers/physics_3d/physics_server_3d_wrap_mt.cpp
++++ b/servers/physics_3d/physics_server_3d_wrap_mt.cpp
+@@ -83,6 +83,7 @@ void PhysicsServer3DWrapMT::end_sync() {
+ 
+ 	if (create_thread) {
+ 		doing_sync.clear();
++		command_queue.tell_pump_again(); // It woke up for what came during the sync, and left it.
+ 	}
+ }
+ 
 diff --git a/tests/core/templates/test_command_queue.cpp b/tests/core/templates/test_command_queue.cpp
 index f1206ff..39beeb9 100644
 --- a/tests/core/templates/test_command_queue.cpp
@@ -296,6 +348,143 @@ index f1206ff..39beeb9 100644
 +}
 +
  } // namespace TestCommandQueue
+diff --git a/tests/servers/test_physics_server_wrap_mt.cpp b/tests/servers/test_physics_server_wrap_mt.cpp
+new file mode 100644
+index 0000000..69bc44f
+--- /dev/null
++++ b/tests/servers/test_physics_server_wrap_mt.cpp
+@@ -0,0 +1,131 @@
++/**************************************************************************/
++/*  test_skeleton_3d.cpp                                                  */
++/*  test_physics_server_wrap_mt.cpp                                       */
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#include "tests/test_macros.h"
++
++TEST_FORCE_LINK(test_physics_server_wrap_mt)
++
++#include "core/config/engine.h"
++#include "core/object/worker_thread_pool.h"
++#include "core/os/os.h"
++#include "core/os/thread.h"
++#include "core/templates/safe_refcount.h"
++
++#ifndef PHYSICS_2D_DISABLED
++#include "servers/physics_2d/physics_server_2d_dummy.h"
++#include "servers/physics_2d/physics_server_2d_wrap_mt.h"
++#endif // PHYSICS_2D_DISABLED
++
++#ifndef PHYSICS_3D_DISABLED
++#include "servers/physics_3d/physics_server_3d_dummy.h"
++#include "servers/physics_3d/physics_server_3d_wrap_mt.h"
++#endif // PHYSICS_3D_DISABLED
++
++namespace TestPhysicsServerWrapMT {
++
++static void nothing(void *) {}
++
++template <typename Wrap>
++static void call_from_outside(void *p_wrap) {
++	static_cast<Wrap *>(p_wrap)->set_active(true);
++}
++
++// One physics frame after the other as the main loop runs them. While the server is in sync the main thread's calls run at
++// once, but those of another thread wait: the pump wakes up for them and may not run them yet. The step that follows must
++// still come, and with it all of them.
++template <typename Counting, typename Wrap>
++void steps_after_calls_in_sync() {
++	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
++	WorkerThreadPool::TaskID before = pool->add_native_task(&nothing, nullptr);
++	pool->wait_for_task_completion(before);
++
++	Counting *server = memnew(Counting);
++	Wrap *wrap = memnew(Wrap(server, true));
++	wrap->init(); // The pump task, the next one after `before`.
++
++	int late = 0;
++	for (int i = 1; i <= 30 && !late; i++) {
++		wrap->sync();
++		wrap->flush_queries();
++		OS::get_singleton()->delay_usec(2000); // As the scripts' part of the frame takes: the pump has gone to sleep.
++		Thread other;
++		other.start(&call_from_outside<Wrap>, wrap);
++		other.wait_to_finish();
++		OS::get_singleton()->delay_usec(2000); // It wakes up, and must leave the call.
++		wrap->end_sync();
++		wrap->step(1);
++		for (int ms = 0; ms < 2000 && server->steps.get() < i; ms++) {
++			OS::get_singleton()->delay_usec(1000);
++		}
++		if (server->steps.get() < i) {
++			late = i;
++			pool->notify_yield_over(before + 1); // So that the test ends.
++		}
++	}
++	CHECK_MESSAGE(late == 0, "The step of a frame with such a call never ran.");
++	wrap->end_sync();
++	wrap->finish();
++	CHECK(server->active_calls.get() == server->steps.get());
++	memdelete(wrap); // With the server.
++}
++
++#ifndef PHYSICS_3D_DISABLED
++class CountingServer3D : public PhysicsServer3DDummy {
++	GDSOFTCLASS(CountingServer3D, PhysicsServer3DDummy);
++
++public:
++	SafeNumeric<int> steps;
++	SafeNumeric<int> active_calls;
++	virtual void set_active(bool p_active) override { active_calls.increment(); }
++	virtual void step(real_t p_step) override { steps.increment(); }
++};
++
++TEST_CASE("[PhysicsServer3D] On its own thread, a call from another one while it is in sync does not stop it") {
++	steps_after_calls_in_sync<CountingServer3D, PhysicsServer3DWrapMT>();
++}
++#endif // PHYSICS_3D_DISABLED
++
++#ifndef PHYSICS_2D_DISABLED
++class CountingServer2D : public PhysicsServer2DDummy {
++	GDSOFTCLASS(CountingServer2D, PhysicsServer2DDummy);
++
++public:
++	SafeNumeric<int> steps;
++	SafeNumeric<int> active_calls;
++	virtual void set_active(bool p_active) override { active_calls.increment(); }
++	virtual void step(real_t p_step) override { steps.increment(); }
++};
++
++TEST_CASE("[PhysicsServer2D] On its own thread, a call from another one while it is in sync does not stop it") {
++	steps_after_calls_in_sync<CountingServer2D, PhysicsServer2DWrapMT>();
++}
++#endif // PHYSICS_2D_DISABLED
++
++} // namespace TestPhysicsServerWrapMT
 -- 
 2.56.1
 
