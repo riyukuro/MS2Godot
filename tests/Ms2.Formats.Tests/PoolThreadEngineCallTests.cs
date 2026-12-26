@@ -152,42 +152,25 @@ public class PoolThreadEngineCallTests
             "loaded on a worker by the window tables too) and BalanceSet.Compared (Ms2.Formats, no engine); the lines go through EngineCalls"),
         new("net/LiveSession.cs", "ContinueWith(_ => active.Dispose()", null,
             "closes the socket (Ms2.Net, no engine)"),
-        new("scripts/LampHeads.cs", "Parallel.For(0, models.Count,", null,
-            "the setup's lamp head reads (LampHeads.BuildAll): FieldBuilder.ReadLampModel reads the model as the field's prep " +
-            "workers do (FieldBuilder.ReadAsset, its texture brightness through ModelBuilder.FindTexture's PackSet lookups, no " +
-            "warning) and its head and sight (LampHead, GlowTexels, LampGrid: Ms2.Formats, arrays and Godot structs only); the " +
-            "results go to the worker's own array slot, the failures are counted and their lines go through EngineCalls; the progress " +
-            "callback sets the setup screen's phase and share fields (read in _Process)"),
-        new("net/RemoteBakes.cs", "Cached(b.Gender, g, md) ?? BakeNow(", "EngineCalls.Gate",
-            "an other player's body bake, one per body at a time: the cache read (CacheStore, AnimBake.Deserialize: no engine) or " +
-            "the bake (PackSet reads, NifFile, KfAnimation, AnimBake.Compute and Serialize: structs and arrays, no engine objects; " +
-            "the cache write, CacheStore); the generation's key table and bake time are read by the main thread only once the task " +
-            "completed; AnimBake.Prepare builds the texture's Image and the meshes' arrays under EngineCalls.Gate while the quit has " +
-            "not closed it, and the texture and meshes are made on the main thread (AnimBake.FinishStep); the lines go through EngineCalls"),
-        new("net/RemoteBakes.cs", "BaseOfDir(gender, gender == 0", null,
-            "an other player's body keys at the field's load, one thread per body: the action table's names (ActionAnims.TableKeys, " +
-            "the table built under its PackSet's lock), the weapon actions and skill motions (PackSet reads and Exists, SkillTable), " +
-            "the seen keys (CacheStore read); the main thread reads the set only through the task's Result"),
-        new("net/RemoteBakes.cs", "Task.Run(PrepareCode", null,
-            "the bake's methods compiled ahead of the first spawn (RuntimeHelpers.PrepareMethod only, no call of them; the type's " +
+        new("net/RemotePoses.cs", "made = AnimBake.MakeLive(md, null, meshes: false)", null,
+            "an other player's body in the engine's pose player, one per body: AnimBake.MakeLive (the module's own functions, structs and " +
+            "arrays) and the first clips' kfs (PackSet reads, AddClip: the module's own functions under the model's lock); the main " +
+            "thread takes the model only once the task completed, and the clips' numbers are given out on the main thread before"),
+        new("net/RemotePoses.cs", "made.Result is { Refused: null } bake) foreach", null,
+            "Expect, a player's cast sequences read once its body's model is made: PackSet reads and AddClip (the module's own functions " +
+            "under the model's lock, no engine object); the warning goes through EngineCalls"),
+        new("net/RemotePoses.cs", "Task.Run(PrepareCode", null,
+            "the route's methods compiled ahead of the first spawn (RuntimeHelpers.PrepareMethod only, no call of them; the type's " +
             "static constructor already ran on the main thread)"),
-        new("net/RemoteBakes.Setup.cs", "Parallel.For(0, 2, gender =>", null,
-            "the setup's other player body bakes, one per body: PackSet reads, NifFile, ModelData, KfAnimation, AnimBake.Compute and " +
-            "Serialize (structs and arrays, no engine objects) and the cache write (CacheStore); the lines go through EngineCalls"),
-        new("net/RemoteBakes.cs", "ConvertArrays(m, entry, corr)", "EngineCalls.Gate",
-            "an other player's item mesh moved onto the body bake's bones: ModelBuilder.MeshArrays builds the mesh's Godot arrays and " +
-            "the loop rewrites them (structs and packed arrays), all under EngineCalls.Gate while the quit has not closed it; the " +
-            "mesh is made on the main thread once the task completed; a failure's line goes through EngineCalls"),
-        new("net/RemoteBakes.cs", "t.Result?.Arrays is { } a", "EngineCalls.Gate",
-            "ReleaseGen, an item mesh conversion still on its worker when its generation is let go: once it ends, its Godot arrays " +
-            "are disposed under EngineCalls.Gate while the quit has not closed it; nothing else"),
-        new("net/RemoteBakes.cs", "t.Result is { } r) lock (EngineCalls.Gate)", "EngineCalls.Gate",
-            "the field's exit with a body bake still being made: once its work ends, the bake it hands back (never finished, so " +
-            "only its Image and mesh arrays are held) is released (AnimBake.Release) under EngineCalls.Gate while the quit has " +
-            "not closed it"),
-        new("net/RemoteBakes.cs", "to.Write(piece, key, bytes, onlyConfig: true)", null,
-            "WriteSeen, a body's seen clip keys stored after the writes before it: the cache write (CacheStore, file IO, no " +
-            "engine), a thread id compare (EngineCalls.OnMainThread) and an Interlocked count; the warning goes through EngineCalls"),
+        new("net/RemotePoses.cs", "Task.Run(() => MakeMesh(m))", null,
+            "a worn mesh in the posed form: its ArrayMesh made of the model's arrays (NativeMeshes.Make, or ModelBuilder.MeshArrays and " +
+            "AddSurfaceFromArrays) under EngineCalls.Enter; the main thread gives it its material and shows it once the task completed"),
+        new("net/RemotePoses.cs", "t.Result is { } m) lock (EngineCalls.Gate)", "EngineCalls.Gate",
+            "Drop, a worn mesh still being made when nobody needs it any more: once its work ends, the mesh is let go under " +
+            "EngineCalls.Gate while the quit has not closed it; nothing else"),
+        new("net/RemotePoses.cs", "t.Result is { } r) lock (EngineCalls.Gate)", "EngineCalls.Gate",
+            "the field's exit: the body's model is let go (AnimBake.Release) once its work ended, under EngineCalls.Gate while the quit " +
+            "has not closed it"),
         new("scripts/CrashReport.cs", "Task.Run(() => CrashDetails.AddTo(kept, input, written.Set))", null,
             "AddDetails, a crashed run's kept log with what the system knows of its end: CrashDetails, CrashLogText and RuntimeStderr " +
             "are Ms2.Ui (files, the system's tools as child processes with a time limit, no engine), written.Set is a .NET event; the engine's values are read " +
@@ -213,7 +196,8 @@ public class PoolThreadEngineCallTests
             "an effect file's parts ahead of its preload steps: EffectTable.Get (Ms2.Formats under its own lock, no engine)"),
         new("net/EffectPreload.cs", "Task.Run(() => ParseScenes(f))", null,
             "an effect file's new scenes ahead of its preload steps: CombatLayer.ParseScene (PackSet, NifFile, EffectScene: no " +
-            "engine; its warning goes through EngineCalls) and ModelBuilder.FindQuiet (PackSet lookups, no warning)"),
+            "engine; its warning goes through EngineCalls) and ModelBuilder.FindQuiet (PackSet lookups, no warning); the shaders " +
+            "(EffectInstance.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
         new("net/EffectPreload.cs", "Task.Run(() => DecodeTextures(f))", null,
             "an effect file's texture pixels ahead of its preload steps: ModelBuilder.DecodeOffThread reads the entry, then builds " +
             "and loads the Image under EngineCalls.Gate while the quit has not closed it (its warning goes through EngineCalls); a " +
@@ -265,7 +249,12 @@ public class PoolThreadEngineCallTests
             "ModelData from PackSet reads (ModelBuilder.ReadModelOff, Ms2.Formats, no engine; the load warnings are kept in the " +
             "model and pushed by the main thread in its first Take) and ModelBuilder.FindQuiet (PackSet lookups, no warning), the " +
             "worn items' effect files and nifs (EffectTable, EffectNif.ReadOff) and the ridden mount's files (Mount.ReadOff), read " +
-            "the same way; the main thread only reads a model after the task ends"),
+            "the same way; the main thread only reads a model after the task ends; the engine meshes (NativeMeshes.Ahead) and shaders " +
+            "(ModelBuilder.ReadyShaders, EffectInstance.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
+        new("net/EquipApplier.Prep.cs", "Task.Run(() => MakeMorphs(make))", null,
+            "a worn hair's and cap's meshes at the player's own weights: ModelMesh.WithPositions and CapPlacementMath (Ms2.Formats, " +
+            "arrays), then ModelBuilder.MeshAhead (its ArrayMesh made of the arrays under EngineCalls.Enter); the count is Interlocked, a " +
+            "failure's line goes through EngineCalls, and the main thread takes the finished copy (MorphMesh)"),
         new("net/EquipApplier.Prep.cs", "Task.Run(read)", null,
             "the item table files of entering players' gear ahead of the models' list, each file once for every prep that needs it: " +
             "PackSet lookups, and the itemdata and itemmodel files parsed into a result of the read's own (ReadItems, ReadItem, " +
@@ -279,11 +268,18 @@ public class PoolThreadEngineCallTests
         new("net/NpcLayer.Prep.cs", "Task.Run(() => ReadModel(p))", null,
             "a field npc's model ahead of its prep step or spawn: KfmFile, NifFile and ModelData from PackSet reads (Ms2.Formats, " +
             "no engine; the load warnings are pushed by the main thread when it takes the model) and ModelBuilder.FindQuiet (PackSet " +
-            "lookups, no warning); the layer's kfm index is only read after its constructor"),
+            "lookups, no warning); the layer's kfm index is only read after its constructor; the engine meshes (NativeMeshes.Ahead) and " +
+            "shaders (ModelBuilder.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
         new("net/NpcLayer.Prep.cs", "Task.Run(() => DecodeTextures(p))", null,
             "a field npc model's texture pixels ahead of its prep step or spawn: ModelBuilder.DecodeOffThread reads the entry, then " +
             "builds and loads the Image under EngineCalls.Gate while the quit has not closed it; a layer whose field left has the " +
             "worker dispose its images under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
+        new("scripts/ModelBuilder.cs", "ReadyDraws(ReadyShaders(md, plain, baked, late: true))", null,
+            "the shaders and pipelines a model may draw with later (a fade, a sequence's texture transform), after the ones it draws " +
+            "first: ShaderStore makes them between EngineCalls.Enter and Leave, which the quit waits for; nothing waits for the task"),
+        new("net/RemoteLayer.GearPrep.cs", "EmotionGroup(face, gender); Ms2.Formats.World.EffectDummyTable.Load(packs);", null,
+            "the tables an entering player's spawn asks: the worn face's emotions (FaceTexture.ItemGroup, a table behind its lock) and " +
+            "the body's effect points (Ms2.Formats; PackSet reads, no engine)"),
         new("scripts/ModelBuilder.cs", "Task.Run(() => DecodeOffThread(archive, entry, true))", null,
             "a texture entry an actor waits for (an npc face's emotion frames, TextureEntryLoaded): ModelBuilder.DecodeOffThread " +
             "reads the entry, then builds and loads the Image under EngineCalls.Gate while the quit has not closed it; the main " +
@@ -295,7 +291,8 @@ public class PoolThreadEngineCallTests
         new("scripts/FieldBuilder.Prep.cs", "Task.Run(() => PrepLoop(decoded))", null,
             "the field build's model prep, two workers a bounded window ahead of the build: FieldBuilder.ReadAsset (NifFile, " +
             "ModelData, KfAnimation, EffectScene, PhysXCollision from PackSet reads, Ms2.Formats, and Godot structs only: the " +
-            "collision shapes are made by the main thread, which also pushes the read's warnings) and ModelBuilder.FindQuiet " +
+            "collision shapes are made by the main thread, which also pushes the read's warnings; a lamp's head and sight with them, " +
+            "LampHead, GlowTexels, LampGrid: Ms2.Formats, arrays) and ModelBuilder.FindQuiet " +
             "(PackSet lookups, no warning); ModelBuilder.DecodeOffThread reads the entry, then builds and loads the Image under " +
             "EngineCalls.Gate while the quit has not closed it, and the worker hands it over or, once the prep ended " +
             "(EndPrep sets prepDropped under the same gate), disposes it there; the textures are made on the main thread " +
@@ -355,6 +352,9 @@ public class PoolThreadEngineCallTests
             "pages from the pack set, scales them in its own byte arrays; each Image it makes for that is built, used and disposed under " +
             "EngineCalls.Gate while the quit has not closed it (Gated; the work ends there otherwise); the textures are made on the main " +
             "thread when a frame or an icon is first drawn (Stretched.Texture, Icon)"),
+        new("tests/LampHeadCheck.cs", "() => new FlatLibrary(packs), (x, _, lib) =>", null,
+            "a check's search for the maps with the most lamps: FieldMap, AssetIndex and NightGlow.LampModel (Ms2.Formats, PackSet reads, a " +
+            "library per worker), the finds in a concurrent bag; no engine, nothing printed"),
         new("tests/ShaderCompileCheck.cs", "Thread.Sleep((int)((LimitSeconds + 60) * 1000))", null,
             "the shader compile check scene's watchdog: sleeps past the scene's own time limit, then ends the process if the scene has not finished; no engine call"),
         new("tests/ShaderCompileCheck.cs", "Thread.Sleep(20000)", null,

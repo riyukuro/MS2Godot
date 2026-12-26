@@ -31,7 +31,7 @@
 //   MS2_CENSUS_MSAA=2|4|8         the root viewport's multisampling (with MS2_SCREEN_AA the screen aa pass too): the FSR interaction shots
 //   MS2_CENSUS_PASSES=outline,glow  boxes in front of the PC drawn through the field's outline mask and glow target (a same-camera
 //                                 look at those passes under the FSR 3D scale: the effect widths stay the same in window pixels)
-//   MS2_CENSUS_BAKE_CHECK=1       the baked remotes' bones against their clips sampled at the AnimationPlayer's time (census-bake-check; FAIL and exit 1 on too few frames, a frame over the tolerance or a swap over 8 ms)
+//   MS2_CENSUS_BAKE_CHECK=1       the posed players' bones against their clips sampled at the AnimationPlayer's time (census-bake-check; FAIL and exit 1 on too few frames, a frame over the tolerance or a swap over 8 ms)
 //   MS2_CENSUS_HITS=n             n hits a frame by the PC on the npcs in turn, through the hud's damage text
 //   MS2_CENSUS_HIT_GRADE=g        their grade (default 1, critical; 0 normal)
 //                                 (DamageText.OnNpc, as a skill damage record shows them); the summary adds the hits' own
@@ -151,7 +151,7 @@ public sealed partial class GpuCensus : Node
         frames = EnvI("MS2_CENSUS_FRAMES", 1200);
         hits = EnvI("MS2_CENSUS_HITS", 0);
         hitGrade = EnvI("MS2_CENSUS_HIT_GRADE", 1);
-        RemoteBakes.Check = Env("MS2_CENSUS_BAKE_CHECK") == "1";
+        RemotePoses.Check = Env("MS2_CENSUS_BAKE_CHECK") == "1";
         foreach (var f in Env("MS2_CENSUS_SHOTS").Split(',', StringSplitOptions.RemoveEmptyEntries)) shots.Add(int.Parse(f));
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = 0;
@@ -466,9 +466,9 @@ public sealed partial class GpuCensus : Node
             t0 = ThreadTimes.Read();
             glue = new GlueProbe();
             chainRuns = Look.ChainSwing.Runs; chainTicks = Look.ChainSwing.Ticks; chainBytes = Look.ChainSwing.Bytes;
-            // the bake's own frame time over the measured frames only (its swaps ran in the warm-up)
-            RemoteBakes.ProcessMs = RemoteBakes.MaxProcessMs = 0; RemoteBakes.ProcessFrames = 0;
-            RemoteBakes.ResetCheck();
+            // the engine's own frame time over the measured frames only (its swaps ran in the warm-up)
+            RemotePoses.ProcessMs = RemotePoses.MaxProcessMs = 0; RemotePoses.ProcessFrames = 0;
+            RemotePoses.ResetCheck();
             if (remotes != null)
             {
                 remoteAnims = Under<AnimationPlayer>(remotes).ToArray();
@@ -548,9 +548,9 @@ public sealed partial class GpuCensus : Node
         GD.Print($"census-anim {name} mode {animMode} players {remoteAnims.Length} frame_p50 {Pct(frameList, 0.5)} frame_p99 {Pct(frameList, 0.99)} frame_worst {Pct(frameList, 1)} " +
                  $"anim_ms {Mean(animList)} anim_p99 {Pct(animList, 0.99)} anim_worst {Pct(animList, 1)} flush_ms {Mean(flushList)} flush_p99 {Pct(flushList, 0.99)} flush_worst {Pct(flushList, 1)} " +
                  $"gc0 {GC.CollectionCount(0) - gc0} gc1 {GC.CollectionCount(1) - gc1} gc2 {GC.CollectionCount(2) - gc2} alloc_kb_per_frame {(GC.GetTotalAllocatedBytes() - gcBytes) / 1024.0 / Math.Max(1, n):F1}");
-        if (remotes?.Bakes is { } bakes) GD.Print($"census-bake {name} {bakes.Line()}");
-        string bakeFail = RemoteBakes.Check ? RemoteBakes.CheckFailure() : null;
-        if (RemoteBakes.Check) GD.Print($"census-bake-check {name} {RemoteBakes.CheckLine()} {(bakeFail == null ? "ok" : "FAIL " + bakeFail)}");
+        if (remotes?.Poses is { } bakes) GD.Print($"census-bake {name} {bakes.Line()}");
+        string bakeFail = RemotePoses.Check ? RemotePoses.CheckFailure() : null;
+        if (RemotePoses.Check) GD.Print($"census-bake-check {name} {RemotePoses.CheckLine()} {(bakeFail == null ? "ok" : "FAIL " + bakeFail)}");
         if (System.Environment.GetEnvironmentVariable("MS2_CENSUS_SITES") == "1") GD.Print($"census-glue-sites {name} {GlueProbe.Sites(n, 40)}");
         var size = DisplayServer.WindowGetSize();
         GD.Print($"census-device {name} display {DisplayServer.GetName()} window {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");

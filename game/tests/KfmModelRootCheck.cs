@@ -14,7 +14,7 @@ namespace Ms2Godot.Tests;
 /// Field check (res://tests/kfm_model_root.tscn): the ghost stump boss (npc 24000409) in his own dungeon, field 02000290, at the
 /// place and height the server sends him. His kfm's model root is Point01, so his sequences leave its parent at the height the
 /// nif gives it, 73.94 (KfAnimation.On), and his bats fly by the nif's own controllers beside them (FreeControllers).
-/// On both routes (the skeleton's and the bake's): the parent of his root is 73.94 above his feet times his scale while
+/// On both routes (the skeleton's and the engine's): the parent of his root is 73.94 above his feet times his scale while
 /// he plays, his ten bats all move, and go on doing so when he plays another sequence. Args after `--`: --field
 /// 02000290_bf, --dir SHOTDIR for one picture a route from the same camera. Quits with 0 when all hold, else 1; 2 when the
 /// field does not load in time.

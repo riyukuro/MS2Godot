@@ -83,8 +83,7 @@ def export(root, platform="linux", extra=None, pck_files=None, package=False):
                       f"{d}/crossgen2/clrjit_win_x64_x64.dll": PE})
     files[f"{d}/cs/Microsoft.CodeAnalysis.resources.dll"] = PE
     files[f"{d}/MS2Godot.deps.json"] = deps(
-        [p[len(d) + 1:] for p in files if p.startswith(d + "/") and "/crossgen2/" not in p and not p.endswith(".json")
-         and not p.endswith("/" + pc.COMPOSITE)])
+        [p[len(d) + 1:] for p in files if p.startswith(d + "/") and "/crossgen2/" not in p and not p.endswith(".json")])
     if package:
         files.update({n: b"text\n" for n in pc.LICENCES})
         files["THIRD-PARTY-NOTICES.txt"] = NIFXML_NOTICE_BYTES
@@ -272,11 +271,11 @@ class PackageCheckTest(unittest.TestCase):
         bad = self.run_check(export(self.root, "windows", extra={f"{d}/coreclr.dll": ELF}), "windows")
         self.assert_fails(bad, "coreclr.dll: not a PE image")
 
-    def test_composite_image_outside_deps_passes(self):
+    def test_old_composite_image_fails(self):
         d = pc.DATA_DIR["linux"]
         self.assertEqual([], self.run_check(export(self.root)))
-        bad = self.run_check(export(os.path.join(self.root, "b"), extra={f"{d}/MS2Godot.r2r.dll": b"text\n"}))
-        self.assert_fails(bad, "MS2Godot.r2r.dll: not a PE image")
+        bad = self.run_check(export(os.path.join(self.root, "b"), extra={f"{d}/MS2Godot.r2r.dll": PE}))
+        self.assert_fails(bad, "MS2Godot.r2r.dll: not on the allow-list")
 
     def test_framework_name_not_in_deps_fails(self):
         d = pc.DATA_DIR["linux"]

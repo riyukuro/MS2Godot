@@ -64,6 +64,8 @@ public partial class NativePoseCheck : Node
         GD.Print(string.Create(CultureInfo.InvariantCulture, $"native poses: of it by the bones themselves {worstBone:G4} units at {worstBoneAt}"));
         GD.Print(string.Create(CultureInfo.InvariantCulture, $"native poses: a model made in {Ms(buildTicks) / Math.Max(1, models):F3} ms, a clip added in {Ms(addTicks) / Math.Max(1, clips):F3} ms (its bound too), {bytes / 1048576.0:F0} MB of clips"));
         Fades(packs, spec);
+        Stays(packs, spec, "23000088_b_pinkbean", "Attack_02_C", "Attack_03_D", "Yoyo_Move_Point06");
+        Stays(packs, spec, "23000041_b_bullarmorred", "Attack_03_A", "Jump_A", "Weapon_01");
     }
 
     static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
@@ -97,10 +99,9 @@ public partial class NativePoseCheck : Node
         if (b.PosesSkeleton) Interlocked.Increment(ref skeletonParts);
         var list = Read(packs, spec, e, kfm, md);
         t0 = Stopwatch.GetTimestamp();
-        foreach (var (seq, name, raw, _) in list) b.AddClip(seq, raw, name, false);
+        foreach (var (seq, name, raw, _) in list) b.AddClip(seq, raw, name);
         Interlocked.Add(ref addTicks, Stopwatch.GetTimestamp() - t0);
         int idle = kfm.ByName("Idle_A")?.Id ?? -1;
-        b.FillFrom(idle, list.Select(c => c.Seq));
         Interlocked.Add(ref bytes, b.LiveBytes);
         foreach (var c in list) if (!b.TryClip(c.Seq, out _)) fails.Add($"{e} {c.Name}: the engine does not read it");
         Compare(b, md, list, idle, e);
@@ -119,7 +120,7 @@ public partial class NativePoseCheck : Node
         }
         var have = new bool[nb * 3];
         var bad = new bool[64];
-        foreach (var c in list.OrderBy(c => c.Seq == idle ? 0 : 1))
+        foreach (var c in list.Where(c => c.Seq == idle))
             foreach (var (node, ch) in c.Kf.Channels)
             {
                 int bone = md.BoneIndex(node);
@@ -130,7 +131,7 @@ public partial class NativePoseCheck : Node
                 if (t.Scale != null && !have[bone * 3 + 2]) { have[bone * 3 + 2] = true; fill[bone].S = t.Scale[0].X; }
             }
         float size = 1f;
-        for (int k = 0; k < b.PaletteCount; k++) if (b.EntryUsed[k]) size = Math.Max(size, (b.EntryMax[k] - b.EntryMin[k]).Length());
+        for (int k = 0; k < ne; k++) if (b.EntryUsed[k]) size = Math.Max(size, (b.EntryMax[k] - b.EntryMin[k]).Length());
         var global = new Transform3D[nb];
         var done = new bool[nb];
         var pal = new float[ne * 8];
@@ -164,8 +165,8 @@ public partial class NativePoseCheck : Node
                 }
                 NativePoses.Bones(&s, 0, bones);
                 // the bones alone, each with the whole bind of its parts: what is left of an error is the bones', the rest
-                // is a bind the palette cannot hold exactly (turned, moved and scaled evenly is all it has, as the bake's)
-                for (int k = 0; k < b.PaletteCount; k++)
+                // is a bind the palette cannot hold exactly (turned, moved and scaled evenly is all it has, as the engine's)
+                for (int k = 0; k < ne; k++)
                 {
                     if (!b.EntryUsed[k]) continue;
                     var bone = bones[b.Entries[k].Bone];
@@ -174,7 +175,7 @@ public partial class NativePoseCheck : Node
                     double err = Math.Max((by * b.EntryMin[k]).DistanceTo(to * b.EntryMin[k]), (by * b.EntryMax[k]).DistanceTo(to * b.EntryMax[k]));
                     if (!(err <= bone0)) { bone0 = err; boneAt0 = $"{at} {c.Name} {md.Bones[b.Entries[k].Bone].Name} t {time:F3}"; }
                 }
-                for (int k = 0; k < b.PaletteCount; k++)
+                for (int k = 0; k < ne; k++)
                 {
                     if (!b.EntryUsed[k]) continue;
                     var want = Global(b.Entries[k].Bone) * b.Entries[k].Bind;
@@ -196,6 +197,59 @@ public partial class NativePoseCheck : Node
         }
     }
 
+    /// <summary>A bone <paramref name="first"/> moves and <paramref name="then"/> has no keys for: through the fade it goes on with
+    /// the first sequence, and after it stands where that left it, whatever plays next without it.</summary>
+    unsafe void Stays(PackSet packs, NifSpec spec, string model, string first, string then, string node)
+    {
+        string e = packs.List(Archive).FirstOrDefault(x => x.EndsWith("/" + model + ".kfm", StringComparison.OrdinalIgnoreCase));
+        if (e == null) { GD.Print($"SKIPPED {model}: this data has none"); return; }
+        var kfm = KfmFile.Load(packs, Archive, e);
+        var md = ModelData.Load(NifFile.Load(spec, packs.Read(Archive, KfmFile.Resolve(e, kfm.Nif))));
+        var list = Read(packs, spec, e, kfm, md);
+        (int Seq, string Name, byte[] Raw, KfAnimation Kf) Of(string name) => list.First(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+        var a = Of(first); var z = Of(then); var idle = Of("Idle_A");
+        int bone = md.BoneIndex(node), up = md.Bones[bone].Parent;
+        if (a.Kf.Channels[node].T == null || z.Kf.Channels.TryGetValue(node, out var zc) && zc.T != null) { fails.Add($"{model}: {node} is not left out by {then}"); return; }
+        var b = AnimBake.MakeLive(md, kfm.Root, meshes: false);
+        // the order the files are read in must not show: the sequence after is read first
+        foreach (var c in new[] { z, a, idle }) b.AddClip(c.Seq, c.Raw, c.Name);
+        var one = new NativePoses.EntryDesc[1];
+        AnimBake.EntryOf(bone, Transform3D.Identity, out one[0]);
+        BakedPlayer Body() => new(b, Array.Empty<Rid>(), NativePoses.Slot.Of(b.Live, one), Array.Empty<BakedPlayer.Part>());
+        var p = Body(); var still = Body();
+        Vector3 Local(BakedPlayer of, double now) => up < 0 ? of.BoneGlobal(bone, now).Origin : of.BoneGlobal(up, now).AffineInverse() * of.BoneGlobal(bone, now).Origin;
+        Vector3 At(double t) { still.Mirror(a.Seq, t, 0, false, 0, 0, AnimBake.LoopHold); return Local(still, 0); }
+        double left = a.Kf.Duration * 0.5;
+        p.Mirror(a.Seq, 0, 1, true, 10, 0, AnimBake.LoopHold);
+        double now = 10 + left;
+        p.Mirror(z.Seq, 0, 1, true, now, 0.2f, AnimBake.LoopHold);
+        void Is(string what, double at, Vector3 want)
+        {
+            var got = Local(p, at);
+            if (!(got.DistanceTo(want) < 0.05f)) fails.Add($"{model} {first} -> {then}, {what}: {node} at {got}, not {want}");
+        }
+        Is("fade start", now, At(left));
+        Is("in the fade", now + 0.1, At(left + 0.1));
+        Is("after it", now + 0.5, At(left + 0.2));
+        var stood = At(left + 0.2);
+        p.Mirror(z.Seq, 0, 1, true, now + 1, 0.1f, AnimBake.LoopHold);
+        Is("the same again", now + 1.5, stood);
+        var next = Body();
+        next.Stand(p.Left(now + 2));
+        next.Mirror(z.Seq, 0, 1, true, now + 2, 0, AnimBake.LoopHold);
+        p.Leave();
+        p = next;
+        Is("on the body's next place", now + 2.1, stood);
+        // 300 changes of clip: what the engine keeps goes again
+        for (int k = 0; k < 300; k++) p.Mirror(k % 2 == 0 ? idle.Seq : z.Seq, 0, 1, true, now + 3 + k * 0.05, 0.02f, AnimBake.LoopHold);
+        var rest = md.Bones[bone].Rest;
+        GD.Print($"native poses: {model} {node} after {first} stays at {stood} (the model has it at {ModelBuilder.ToGodot(rest).Origin})");
+        if (stood.DistanceTo(ModelBuilder.ToGodot(rest).Origin) < 1f) fails.Add($"{model}: {node} does not leave its rest, the check shows nothing");
+        p.Leave(); still.Leave();
+        NativePoses.Clock(AnimClock.Now);
+        GC.KeepAlive(b);
+    }
+
     /// <summary>Loop, hold, ping-pong, speed and the fade between two clips, on the Black Bean's idle and first attack.</summary>
     unsafe void Fades(PackSet packs, NifSpec spec)
     {
@@ -204,9 +258,8 @@ public partial class NativePoseCheck : Node
         var md = ModelData.Load(NifFile.Load(spec, packs.Read(Archive, KfmFile.Resolve(e, kfm.Nif))));
         var b = AnimBake.MakeLive(md, kfm.Root);
         var list = Read(packs, spec, e, kfm, md);
-        foreach (var c in list) b.AddClip(c.Seq, c.Raw, c.Name, false);
+        foreach (var c in list) b.AddClip(c.Seq, c.Raw, c.Name);
         int idleSeq = list.First(c => c.Name.StartsWith("Idle", StringComparison.OrdinalIgnoreCase)).Seq;
-        b.FillFrom(idleSeq, list.Select(c => c.Seq));
         if (!b.TryClip(idleSeq, out var idle) || !b.TryClip(list.First(c => c.Name.StartsWith("Attack", StringComparison.OrdinalIgnoreCase)).Seq, out var attack)) { fails.Add("no idle or attack clip"); return; }
         int nb = md.Bones.Count;
         NativePoses.Pose[] At(NativePoses.State s, double now) { var o = new NativePoses.Pose[nb]; NativePoses.Bones(&s, now, o); return o; }
@@ -228,16 +281,44 @@ public partial class NativePoseCheck : Node
         var fade = Of(attack, 0, 10, 1, AnimBake.LoopHold);
         fade.Prev = new() { Clip = idle.Native, Phase = 0.3, Start = 10, Rate = 1, Loop = AnimBake.LoopRepeat };
         fade.FadeStart = 10; fade.FadeLength = 0.2;
-        Same("fade start", At(fade, 10), still(idle, 0.3));
+        // what only the attack moves is the attack's from the start
+        var old = still(idle, 0.3); var young = still(attack, 0); var at10 = At(fade, 10);
+        var idleKf = list.First(c => c.Seq == idleSeq).Kf; var attackKf = list.First(c => c.Seq == attack.SeqId).Kf;
+        KfChannel Ch(KfAnimation kf, int i) => kf.Channels.TryGetValue(md.Bones[i].Name, out var ch) ? ch : null;
+        for (int i = 0; i < nb; i++)
+            if (md.Bones[i].Parent < 0 && at10[i].T.DistanceTo(Ch(attackKf, i)?.T != null && Ch(idleKf, i)?.T == null ? young[i].T : old[i].T) > 0.01f)
+                fails.Add($"fade start: {md.Bones[i].Name} at {at10[i].T}");
         Same("fade end", At(fade, 10.2), still(attack, 0.2));
         // halfway: a root bone's own pose is the middle of the two
         var mid = At(fade, 10.1); var from = still(idle, 0.4); var to = still(attack, 0.1);
         for (int i = 0; i < nb; i++)
             if (md.Bones[i].Parent < 0 && mid[i].T.DistanceTo((from[i].T + to[i].T) * 0.5f) > 0.01f) fails.Add($"fade middle: {md.Bones[i].Name} at {mid[i].T}");
-        for (int i = 0; i < nb; i += 7)
+        // one bone read alone (the bones above it only) is the bone of the whole body, in a fade and in one clip
+        var alone = Of(attack, 0, 10, 1, AnimBake.LoopHold); var clip = At(alone, 10.1);
+        for (int i = 0; i < nb; i++)
         {
-            var one = NativePoses.Bone(&fade, 10.1, i);
-            if (one.T.DistanceTo(mid[i].T) > 1e-3f) fails.Add($"one bone {md.Bones[i].Name}: {one.T}, all {mid[i].T}");
+            foreach (var (got, all) in new[] { (NativePoses.Bone(&fade, 10.1, i), mid[i]), (NativePoses.Bone(&alone, 10.1, i), clip[i]) })
+                if (!(got.T.DistanceTo(all.T) < 1e-3f && Math.Abs(got.Q.Dot(all.Q)) > 0.99999f && Math.Abs(got.S - all.S) < 1e-4f)) fails.Add($"one bone {md.Bones[i].Name}: {got.T} {got.Q} {got.S}, all {all.T} {all.Q} {all.S}");
+        }
+        Costs();
+        void Costs()
+        {
+            var into = new NativePoses.Pose[nb];
+            int deep = 0, most = 0;
+            for (int i = 0; i < nb; i++) { int n = 0; for (int p = i; p >= 0; p = md.Bones[p].Parent) n++; if (n > most) (most, deep) = (n, i); }
+            var one = Of(attack, 0, 10, 1, AnimBake.LoopHold);
+            const int times = 4000;
+            double single = double.MaxValue, whole = double.MaxValue;
+            for (int round = 0; round < 5; round++)   // the best of five: another program's share of the core is not the module's cost
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                for (int k = 0; k < times; k++) NativePoses.Bone(&one, 10 + k * 1e-4, deep);
+                long t1 = Stopwatch.GetTimestamp();
+                for (int k = 0; k < times; k++) NativePoses.Bones(&one, 10 + k * 1e-4, into);
+                single = Math.Min(single, Ms(t1 - t0) * 1000 / times); whole = Math.Min(whole, Ms(Stopwatch.GetTimestamp() - t1) * 1000 / times);
+            }
+            GD.Print(string.Create(CultureInfo.InvariantCulture, $"native poses: one bone under {most - 1} others read in {single:F2} us, all {nb} in {whole:F2} us"));
+            if (!(single < whole * 0.6)) fails.Add(string.Create(CultureInfo.InvariantCulture, $"one bone of {nb} costs {single:F2} us, all of them {whole:F2} us"));
         }
         GD.Print($"native poses: loops, hold, speed and fades checked on {nb} bones");
         GC.KeepAlive(b);

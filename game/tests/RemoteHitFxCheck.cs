@@ -43,6 +43,7 @@ public partial class RemoteHitFxCheck : Node3D
     readonly Dictionary<int, Recorder> recorders = new();
     RemoteLayer layer;
     int frame;
+    bool acted;
 
     public override void _Ready()
     {
@@ -60,7 +61,7 @@ public partial class RemoteHitFxCheck : Node3D
     }
 
     /// <summary>Gives each player's record an AdditionalCliList of one buff with an invoke effect of event 1, just before the
-    /// records are read (a first run bakes the pc animations meanwhile).</summary>
+    /// records are read (workers read the players' sequences meanwhile).</summary>
     void InstallLists()
     {
         var users = (IDictionary)typeof(RemoteLayer).GetField("users", Private).GetValue(layer);
@@ -77,8 +78,12 @@ public partial class RemoteHitFxCheck : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
-        if (++frame < 3) { layer._Process(1f / 60f); return; }
-        if (frame > 3) return;
+        if (acted) return;
+        // the players come in once the workers have read their tables; ten seconds at most
+        bool here = System.Array.TrueForAll(Players, layer.HasUser);
+        if (++frame < 3 || (!here && frame < 600)) { layer._Process(1f / 60f); return; }
+        acted = true;
+        if (!here) { GD.PrintErr("FAIL remote hit fx: not all players came in"); GetTree().Quit(1); return; }
         var packs = PackSet.Shared(Settings.DataDir);
         var table = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).SkillDamage;
         // a cast attack with no damage (HasDamage false) whose invoke effects are not disabled, and a splash attack (motion 0,

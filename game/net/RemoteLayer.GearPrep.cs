@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Net.Replay;
@@ -153,6 +155,18 @@ public sealed partial class RemoteLayer
         return Ms2.Ui.Hud.PcItemUse.WornRule.Of(LiveSession.ItemDataOf, () => pc);
     }
 
+    readonly Dictionary<(int Face, byte Gender), Task> faceTables = new();
+
+    /// <summary>The worker's read of what <see cref="Spawn"/> asks the tables beside the models: the worn face's emotions and the
+    /// body's effect points. One per face and gender.</summary>
+    Task TablesOf(List<EquipItem> worn, byte gender)
+    {
+        int face = worn.FindLast(i => i.Slot == EquipSlot.FA)?.Id ?? 0;
+        if (!faceTables.TryGetValue((face, gender), out var t))
+            faceTables[(face, gender)] = t = Task.Run(() => { EmotionGroup(face, gender); Ms2.Formats.World.EffectDummyTable.Load(packs); });
+        return t;
+    }
+
     /// <summary>The items the add's dress wears (<see cref="Spawn"/>'s look).</summary>
     IEnumerable<EquipItem> WornOf(FieldAddUser u) => WornEquips.Look(u.Equips, u.Outfit2, OutfitShown(u.SkinTabStart, u.SkinTabEnd));
 
@@ -160,8 +174,14 @@ public sealed partial class RemoteLayer
     {
         if (GearPrepOff || e.User.User.CharacterId == selfCharacter || gearPreps.ContainsKey(e) || !IsInsideTree()) return;
         SpawnCost.Enter(SpawnCost.Part.Prep);
-        gearPreps[e] = equip.Prepare(WornOf(e.User), e.User.User.Gender, RuleOf(e.User, out _), e.User.InBattle,
-            e.User.Ride?.RideId ?? 0);
+        byte gender = e.User.User.Gender;
+        var worn = WornOf(e.User).ToList();   // perf-ok: once per player who comes into view, and the prep keeps it
+        // a player who wears nothing waits for no read: its body, when it is the first, is read by the spawn
+        bool dressed = worn.Exists(i => i.Slot != EquipSlot.SK);
+        var also = dressed ? TablesOf(worn, gender) : null;
+        if (e.User.Ride != null && ReadRider(gender, e.User.Ride.RideId) is { } rider) also = also == null ? rider : System.Threading.Tasks.Task.WhenAll(also, rider);
+        gearPreps[e] = equip.Prepare(worn, gender, RuleOf(e.User, out _), e.User.InBattle, e.User.Ride?.RideId ?? 0,
+            !dressed || bodies.ContainsKey(gender) ? default : (BodyDir(gender), BodyNif(gender), FirstActs), also);
         SpawnCost.Leave();
     }
 
@@ -202,18 +222,21 @@ public sealed partial class RemoteLayer
         {
             case UserAddedEvent add:
                 if (heldUsers.Remove(add.User.ObjectId, out var replaced)) DropHeld(replaced);
+                DropRide(add.User.ObjectId);
                 if (add.User.User.CharacterId == selfCharacter || GearReady(add) && !DressLater()) return false;
                 heldUsers[add.User.ObjectId] = new HeldUser(add, ++holds);
                 return true;
             case UserRemovedEvent rem:
                 if (heldUsers.Remove(rem.ObjectId, out var gone)) DropHeld(gone);
+                DropRide(rem.ObjectId);
                 return false;
         }
-        if (heldUsers.Count == 0) return false;
+        if (heldUsers.Count == 0 && heldRides.Count == 0 && heldGear.Count == 0) return false;
         if (ev is SkillDamageEvent dmg) { TakeHeldIn(dmg.Damage); return false; }
-        if (!heldUsers.TryGetValue(HeldPcOf(ev), out var h)) return false;
-        h.Pending.Enqueue(ev);
-        return true;
+        int about = HeldPcOf(ev);
+        var waits = heldUsers.TryGetValue(about, out var h) ? h.Pending : heldRides.TryGetValue(about, out var on) ? on.Pending : GearWaits(about, ev);
+        waits?.Enqueue(ev);
+        return waits != null;
     }
 
     /// <summary>The one player an event is about (0 for an event about none, or about several: a damage record).</summary>
@@ -257,15 +280,18 @@ public sealed partial class RemoteLayer
     /// <summary>The object id of the held player whose add rides the ridee of this object id, -1 for none (read only).</summary>
     int HeldRiderOf(int rideeId)
     {
-        if (heldUsers.Count == 0 || rideeId == 0) return -1;
+        if (rideeId == 0) return -1;
         foreach (var h in heldUsers.Values)
             if (h.Add.User.Ride is { } ride && ride.ObjectId == rideeId) return h.Add.User.ObjectId;
+        foreach (var h in heldRides.Values) if (h.Action.ObjectId == rideeId) return h.User.ObjectId;
         return -1;
     }
 
     void TakeHeldId(int objectId)
     {
         if (heldUsers.Count > 0 && heldUsers.TryGetValue(objectId, out var h)) TakeHeld(h);
+        TakeHeldRideOf(objectId);
+        TakeGearChangeOf(objectId);
     }
 
     /// <summary>Dresses the held players whose prep is done, as they came, as far as the frame's time goes (each frame before
@@ -303,6 +329,7 @@ public sealed partial class RemoteLayer
 
     void DropGearPreps()
     {
+        DropRides();
         heldUsers.Clear();
         foreach (var p in gearPreps.Values) equip.Drop(p);
         gearPreps.Clear();

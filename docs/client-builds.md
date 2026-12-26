@@ -116,7 +116,7 @@ One build runs at a time. A newer push replaces an older one that is still waiti
    Each platform exports on its own system. The export ships the ReadyToRun compiler of the machine that exports
    (`crossgen2/`), and the game uses it to compile the per-install UI code. A Windows build exported on Linux would
    ship the Linux compiler and could not run that step. The machine code of `MS2Godot.dll`, `GodotSharp.dll` and
-   the `Ms2.*` libraries is one composite image, `MS2Godot.r2r.dll` (`Ms2AppComposite` in `game/MS2Godot.csproj`):
+   the `Ms2.*` libraries is compiled as one version bubble, an image each (`Ms2AppBubble` in `game/MS2Godot.csproj`):
    compiled apart, the game's methods that read fields of its large node classes are rejected at load and compiled
    by the JIT, and the framework generics the libraries use (such as `Dictionary<int, long>`) are compiled by the
    JIT at their first call.
@@ -157,8 +157,8 @@ It reads the file list of `MS2Godot.pck` too. With `--repo .`, every entry outsi
 in `game/`. Script entries must not be generated code. Programs and libraries must have the right format for the
 platform (PE or ELF). With `--package`, the licence files must be there.
 
-A file that is missing fails the check too (`<file>: missing`): the program, the pack, our assemblies and their
-composite image, the per-install UI code compiler with the two libraries it loads, and every file that
+A file that is missing fails the check too (`<file>: missing`): the program, the pack, our assemblies, the
+per-install UI code compiler with the two libraries it loads, and every file that
 `MS2Godot.deps.json` names. With `--repo .`, the pack must hold every entry that the predicted pack (below) has. The
 commit checked out must be the one the build was made from.
 

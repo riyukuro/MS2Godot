@@ -48,6 +48,8 @@ public static class DrawTables
     /// <summary>The code without the table line (the picture checks draw one frame both ways).</summary>
     internal static string PlainCode(string code) => code.Replace(TableMode, "");
 
-    /// <summary><paramref name="shader"/> itself, or its table form when the tables are always on.</summary>
-    internal static Shader Form(Shader shader) => Mode == DrawTablesChoice.Mode.Always ? new Shader { Code = Code(shader.Code) } : shader;
+    /// <summary><paramref name="shader"/> itself, or its table form, the same one for every thread, when the tables are always on.</summary>
+    internal static Shader Form(Shader shader) => Mode == DrawTablesChoice.Mode.Always
+        ? forms.Of(shader.ResourcePath, shader, static s => new Shader { Code = Code(s.Code) }) : shader;
+    static readonly ShaderStore forms = new();
 }

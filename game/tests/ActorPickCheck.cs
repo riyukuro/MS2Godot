@@ -21,9 +21,9 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/actor_pick.tscn, game data) of the hit effect's point on the hit actor's drawn model
 /// (GameObject::vfunc_38 through FUN_14145e1a0, <see cref="ActorPick"/>), through RemoteLayer's own object find and trace as
 /// a damage record (mode 1) runs them, one case per kind:
-/// - the own player's skill on an npc: Black Bean (23000101) and Blue Rook (23000400), baked;
+/// - the own player's skill on an npc: Black Bean (23000101) and Blue Rook (23000400), posed by the engine;
 /// - an npc's skill on the own player;
-/// - the own player's skill on another player (worn starter items, baked body), and on a pet (61000001);
+/// - the own player's skill on another player (worn starter items, posed body), and on a pet (61000001);
 /// - the own player's skill on a mounted player: the rider's model is picked, never its mount's (a separate object).
 /// Each case runs the record twice: without the trace (the code before it: the point stays at the target's position plus
 /// the extent height, inside the body) and with it. The point must move back along the record's direction onto the
@@ -44,7 +44,6 @@ public partial class ActorPickCheck : Node3D
     PackSet packs;
     ModelBuilder builder;
     Player pc;
-    string dir;
     DamageHitFind find;
     DamageHitTrace trace;
     Action fill;
@@ -69,15 +68,12 @@ public partial class ActorPickCheck : Node3D
 
     void SetUp()
     {
-        dir = Path.Combine(OS.GetUserDataDir(), "checks", $"actor-pick-{System.Environment.ProcessId}");
-        Directory.CreateDirectory(dir);
-        RemoteBakes.StoreDir = dir;
         // the checks compare full picks: no budget, no shared picks (SharedSame, BudgetBox and FrameBench set them)
         ActorPick.FrameBudgetMs = double.PositiveInfinity;
         ActorPick.Share = false;
         ActorPick.Plans = true;
         Settings.NativeNpcPoses = true;
-        Settings.BakedRemoteAnimation = true;
+        Settings.NativePlayerPoses = true;
         packs = PackSet.Shared(Settings.DataDir);
         builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
@@ -277,7 +273,7 @@ public partial class ActorPickCheck : Node3D
         }
         Check(rideId != 0, "no riding row loads");
 
-        // the bodies' bakes (other players' on workers) and a played clip
+        // the bodies' models (other players' on workers) and a played clip
         var watch = Stopwatch.StartNew();
         while (watch.Elapsed.TotalSeconds < 240 && !(Baked(BlackBean) && Baked(Remote) && Baked(CrowdBase))) await Frame();
         if (rideId != 0)
@@ -341,7 +337,7 @@ public partial class ActorPickCheck : Node3D
         GD.Print(sb.ToString());
     }
 
-    /// <summary>The cull (a baked skeleton's bounds the ray cannot reach over the clip are not posed) changes no pick: over 40
+    /// <summary>The cull (a posed body's bounds the ray cannot reach over the clip are not posed) changes no pick: over 40
     /// frames of the actors' clips, rays at heights 0..600 and across -150..150 from 8 sides give the same point and record
     /// count with the cull and without.</summary>
     async System.Threading.Tasks.Task CullSame()
@@ -521,7 +517,7 @@ public partial class ActorPickCheck : Node3D
                     $"plan: a weapon drawn and put away (bones {bones0} -> {bones1}): made {weapon / 10}/{weapon % 10}, {back / 10}/{back % 10}, fine grid {fineDiffer} differ");
             }
 
-            // the bake undone and made again (RemoteBakes swaps the nodes' meshes): the plan reads each node's mesh again
+            // the engine undone and made again (RemotePoses swaps the nodes' meshes): the plan reads each node's mesh again
             var slot = layer.PcOf(Remote)?.Baked;
             Check(slot != null && slot.Baked, "plan: the other player is not baked");
             if (slot != null && slot.Baked)
@@ -966,7 +962,7 @@ public partial class ActorPickCheck : Node3D
         Check(!planned || made == 0, $"crowd cold: {made} plans made by picks after the first");
         GD.Print($"actor pick bench: crowd ({(planned ? "plan" : "node walk")}, {made} plans made), each of {picks.Count} actors once a frame: {us[n / 2]:F1} µs a pick (median), p95 {us[n * 95 / 100]:F1} µs, "
             + $"{ActorPick.NodesVisited / (double)n:F1} nodes visited, {ActorPick.Decodes / (double)n:F1} bone poses made, {ActorPick.BoundsTested / (double)n:F1} bounds tested, "
-            + $"{ActorPick.BoundsCulled / (double)n:F1} culled ({ActorPick.RowCulled / (double)n:F1} at the rows drawn, {ActorPick.RigidCulled / (double)n:F1} rigid meshes past their box), {records / (double)n:F2} records a pick, {bytes} B");
+            + $"{ActorPick.BoundsCulled / (double)n:F1} culled ({ActorPick.RigidCulled / (double)n:F1} rigid meshes past their box), {records / (double)n:F2} records a pick, {bytes} B");
     }
 
     /// <summary>Frames between the bursts of <see cref="FrameBench"/>.</summary>
@@ -1065,7 +1061,6 @@ public partial class ActorPickCheck : Node3D
         GD.Print($"actor pick: {head}");
         GD.Print(fails.Count == 0 ? "actor pick: ok" : $"actor pick: {fails.Count} FAILED");
         foreach (var f in fails) GD.Print("  " + f);
-        RemoteBakes.StoreDir = null;
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 }

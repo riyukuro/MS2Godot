@@ -463,8 +463,8 @@ public sealed partial class EffectInstance : Node3D
         Transform = t;
     }
 
-    static readonly Dictionary<string, Shader> partShaders = new();
-    static readonly Dictionary<string, Shader> meshShaders = new();
+    static readonly ShaderStore partShaders = new();
+    static readonly ShaderStore meshShaders = new();
     // An effect mesh's built ArrayMesh, one per EffectMesh (the scenes are cached per file): every instance of the effect
     // draws the same vertices with its own material (MaterialOverride), and nothing here changes a built mesh, so a
     // footstep or cast effect replayed by each player shares it instead of building the arrays (and a surface material) again.
@@ -893,15 +893,15 @@ void fragment() {
     if (fx_oa < 0.999) ALPHA = fx_oa;
 #endif
 }";
-    static readonly Dictionary<string, Shader> hoShaders = new();
+    static readonly ShaderStore hoShaders = new();
 
     /// <summary>The shader of an _HO technique (HoCode) for a mesh (render modes as RenderModes) or a particle system
     /// (<paramref name="particle"/>: the quads' modes, as PartCode's), with the block's blend: none (opaque), additive or mix.</summary>
     static Shader HoShader(HoTechnique h, string state, bool particle, bool blendOn, bool add, bool unweighted, int morphTargets = 0)
     {
         string key = h.Name + " " + state + (particle ? " particle" : "") + (!blendOn ? " opaque" : unweighted ? " one" : add ? " add" : " mix") + (morphTargets > 0 ? " morph" + morphTargets : "");
-        if (hoShaders.TryGetValue(key, out var sh)) return sh;
-        return hoShaders[key] = new Shader { Code = HoFormCode(h, state, particle, blendOn, add, unweighted, morphTargets), ResourceName = h.Name };   // the name: the technique (tests)
+        return hoShaders.Of(key, (h, state, particle, blendOn, add, unweighted, morphTargets), static f =>
+            new Shader { Code = HoFormCode(f.h, f.state, f.particle, f.blendOn, f.add, f.unweighted, f.morphTargets), ResourceName = f.h.Name });   // the name: the technique (tests)
     }
 
     /// <summary>The code of an _HO technique's shader form (<see cref="HoShader"/>).</summary>
@@ -1179,9 +1179,7 @@ LAMPSCHAR
         bool one = Unweighted(d.AlphaFlags);
         var form = !shimmer && d.Material.CharacterMaterial ? QuadForm.Pixel : !shimmer && SoftParticles && d.Material.SoftParticles ? QuadForm.Soft : QuadForm.Plain;
         string key = cull + (one ? " one" : d.Additive ? " add" : " mix") + (shimmer ? " shimmer" : "") + (form == QuadForm.Plain ? "" : " " + form);
-        if (!partShaders.TryGetValue(key, out var sh))
-            partShaders[key] = sh = new Shader { Code = PartFormCode(cull, shimmer, d.Additive, one, form) };
-        return sh;
+        return partShaders.Of(key, (cull, shimmer, add: d.Additive, one, form), static f => new Shader { Code = PartFormCode(f.cull, f.shimmer, f.add, f.one, f.form) });
     }
 
     /// <summary>The standard quad shader's forms: plain, the character materials' (their light per pixel) and
@@ -1260,17 +1258,11 @@ LAMPSCHAR
             // the haze writes no depth (ms2_shimmer.gdshaderinc leaves it out behind the scene in fastshimmer mode 0)
             string sstate = CullMode(m.Cull.UnderWorld(mirrored)) + ", depth_draw_never, fog_disabled";
             string skey = sstate + " shimmer" + (surface ? " surface" : "") + (morphTargets > 0 ? " morph" + morphTargets : "");
-            if (!meshShaders.TryGetValue(skey, out var ssh))
-                meshShaders[skey] = ssh = new Shader { Code = MeshShimmerFormCode(sstate, morphTargets, surface) };
-            return ssh;
+            return meshShaders.Of(skey, (sstate, morphTargets, surface), static f => new Shader { Code = MeshShimmerFormCode(f.sstate, f.morphTargets, f.surface) });
         }
         bool one = Unweighted(m.AlphaFlags);
         string state = RenderModes(m, mirrored), key = state + (one ? " one" : add ? " add" : " mix") + (surface ? " surface" : "") + (morphTargets > 0 ? " morph" + morphTargets : "");
-        if (!meshShaders.TryGetValue(key, out var sh))
-        {
-            meshShaders[key] = sh = new Shader { Code = MeshFormCode(state, add, one, morphTargets, surface) };
-        }
-        return sh;
+        return meshShaders.Of(key, (state, add, one, morphTargets, surface), static f => new Shader { Code = MeshFormCode(f.state, f.add, f.one, f.morphTargets, f.surface) });
     }
 
     /// <summary>The shader with a form's define (null: none). FX_SURFACE is the mesh shader of the blocks with a lit surface
@@ -1325,6 +1317,47 @@ LAMPSCHAR
         : MeshShader(em.Mesh, add, mirrored, morphTargets, em.Surface);
 
     static bool BlendOn(int alphaFlags) => alphaFlags >= 0 && (alphaFlags & 1) != 0;
+
+    // a mesh that blends over ONE, and the offset targets its morph moves in the vertex shader (0: none, or more than it can take)
+    static bool Adds(ModelMesh m) => BlendOn(m.AlphaFlags) && DestOne(m.AlphaFlags);
+    static int MorphTargetsOf(EffectMesh em) => em.Morph is { } mo && mo.Anim.Deltas.Length <= ModelBuilder.EffectMorphTargets ? mo.Anim.Deltas.Length : 0;
+
+    /// <summary>On the worker that read <paramref name="scene"/>: the shaders an instance of it draws with
+    /// (<see cref="ShaderOf"/>, <see cref="MaskShader"/>, <see cref="PartShader"/>), translated
+    /// (<see cref="ShaderStore.Ready"/>), so that the main thread's materials take them at no cost. A mirrored placement's are left to it.</summary>
+    internal static void ReadyShaders(EffectScene scene)
+    {
+        if (scene == null || !EngineCalls.Enter()) return;
+        var draws = new List<(Shader, ulong)>();
+        try
+        {
+            void Ready(Shader s, ulong format)
+            {
+                ShaderStore.Ready(s);
+                if (!draws.Contains((s, format))) draws.Add((s, format));
+            }
+            void Mesh(EffectMesh em)
+            {
+                if (em?.Mesh == null) return;
+                int morphs = MorphTargetsOf(em);
+                ulong format = ModelBuilder.FormOf(em.Mesh, uv2: true, vertexColor: em.Ho?.VertexColor ?? em.VertexColors.Any, effectMorphs: morphs);
+                Ready(ShaderOf(em, Adds(em.Mesh), false, morphs), format);
+                if (GlowPass.Wanted && em.GlowMask) Ready(MaskShader(em.Mesh, false, morphs), format);
+            }
+            foreach (var em in scene.Meshes) Mesh(em);
+            foreach (var d in scene.Systems)
+            {
+                // a mesh particle system's masters are among the meshes
+                if (d.Emitters.Count > 0 && !d.MeshParticles) Ready(PartShader(d, false), QuadFormat);
+            }
+        }
+        finally { EngineCalls.Leave(); }
+        ModelBuilder.ReadyDraws(draws);
+    }
+
+    // a QuadMesh's vertex format (every PrimitiveMesh's)
+    const ulong QuadFormat = (ulong)RenderingServer.ArrayFormat.FlagFormatCurrentVersion | (ulong)(Mesh.ArrayFormat.FormatVertex | Mesh.ArrayFormat.FormatNormal
+        | Mesh.ArrayFormat.FormatTangent | Mesh.ArrayFormat.FormatTexUV | Mesh.ArrayFormat.FormatIndex);
 
     // The blend of an effect block's NiAlphaProperty as the renderer hands its factors to D3D (NiDX9RenderState::ApplyAlpha,
     // NiDX9RenderState.cpp:450-464; ModelMesh.Blend): a source over ONE adds src * a (blend_add); ONE / ONE (Unweighted,
@@ -1418,16 +1451,14 @@ void fragment() {
     ALBEDO = mix(vec3(g), ms2_hfog_color, hf);
     MASKALPHA
 }";
-    static readonly Dictionary<string, Shader> maskShaders = new();
+    static readonly ShaderStore maskShaders = new();
 
     // the mask shader for a mesh's render modes: blend_mix with the opacity for a SRCALPHA / INVSRCALPHA mesh, no blend for an opaque one
     static Shader MaskShader(ModelMesh m, bool mirrored, int morphTargets)
     {
         bool blend = BlendOn(m.AlphaFlags);
         string state = RenderModes(m, mirrored), key = state + (blend ? " mix" : " opaque") + (morphTargets > 0 ? " morph" + morphTargets : "");
-        if (!maskShaders.TryGetValue(key, out var sh))
-            maskShaders[key] = sh = new Shader { Code = MaskFormCode(state, blend, morphTargets) };
-        return sh;
+        return maskShaders.Of(key, (state, blend, morphTargets), static f => new Shader { Code = MaskFormCode(f.state, f.blend, f.morphTargets) });
     }
 
     /// <summary>The code of an effect mesh's glow mask shader form (<see cref="MaskShader"/>).</summary>
@@ -1829,7 +1860,7 @@ void fragment() {
         var ms = new MeshState { Def = em };
         if (em.SkinFrame is { } sf) { ms.HasSkinFrame = true; ms.SkinFrame = ModelBuilder.ToGodot(sf); }
         var m = em.Mesh;
-        bool add = m.AlphaFlags >= 0 && (m.AlphaFlags & 1) != 0 && ((m.AlphaFlags >> 5) & 15) == 0;
+        bool add = Adds(m);
         if (shared != null)
         {
             // a clone of a master mesh nothing animates draws through the material its first clone made (SharedMat)
@@ -1839,7 +1870,7 @@ void fragment() {
             return ms;
         }
         // a morph with more offset targets than custom arrays keeps the positions with its fixed weights baked
-        if (em.Morph is { } mo && mo.Anim.Deltas.Length <= ModelBuilder.EffectMorphTargets) { ms.Morph = mo; ms.MorphTargets = mo.Anim.Deltas.Length; }
+        if ((ms.MorphTargets = MorphTargetsOf(em)) > 0) ms.Morph = em.Morph;
         ms.Ho = em.Ho;
         var mat = Own(new ShaderMaterial { Shader = ShaderOf(em, add, mirrored, ms.MorphTargets) });
         if (danger) mat.SetShaderParameter(FxParam.CbDanger, true);

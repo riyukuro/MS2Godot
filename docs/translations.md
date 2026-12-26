@@ -74,8 +74,6 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_ms2godot_setup_machine` | Start screen, status line: it is compiled for this processor |
 | `$s_ms2godot_setup_layouts` | Start screen, status line: the UI layouts are read |
 | `$s_ms2godot_setup_images` | Start screen, status line: the UI images are read |
-| `$s_ms2godot_setup_players` | Start screen, status line: the character animations are prepared |
-| `$s_ms2godot_setup_lamps` | Start screen, status line: the street lamps' lights are read |
 | `$s_ms2godot_setup_done` | Start screen, status line: the UI code is ready |
 | `$s_ms2godot_setup_graphics` | Cover over the first field after an install, first line: the graphics are prepared (the seconds so far follow it) |
 | `$s_ms2godot_setup_opening` | The same cover, second line at first: the game's windows are opened |

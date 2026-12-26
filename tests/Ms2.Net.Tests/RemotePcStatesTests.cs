@@ -590,6 +590,30 @@ public class RemotePcStatesTests {
         Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateStun));
     }
 
+    [TestCase(false, 250f)] [TestCase(true, 174f)] public void AFallsRecordAboveAStandingPcTakesItsGround(bool playout, float up) {
+        // a revival at a spawn point above the ground (without a playout only one more than 200 off puts the PC there): dead
+        // there, then the fall's record up here, the landing's (never applied) and the idle's back on the ground
+        var b = new Body();
+        var sm = new RemotePcStates(b);
+        if (playout) sm.Playout = new PlayoutClock();
+        sm.Spawn(); Run(sm, 0.1f);
+        void Read(int state, float z) { var r = Rec(state, 0, new Vector3(0, 0, z), Vector2.Zero, 0.03f); if (playout) sm.Receive(r); else sm.Push(r); Run(sm, 0.05f); }
+        Read(12, 0);
+        Assert.That((sm.Cur, b.OnGround), Is.EqualTo((12, true)));
+        int clears = b.Clears;
+        Read(5, up);
+        Assert.That(b.Clears, Is.EqualTo(clears + 1));
+        Assert.That(sm.Cur, Is.EqualTo(RemotePcStates.StateFall), "still in the air");
+        Assert.That(b.Position.Z, Is.InRange(up / 2, up));
+        Run(sm, 1f);
+        Read(4, 0); Read(1, 0);
+        Assert.That(b.Position.Z, Is.EqualTo(0).Within(0.01));
+        // a fall's record at a standing PC's own height leaves its ground alone
+        clears = b.Clears;
+        Read(5, 5);
+        Assert.That(b.Clears, Is.EqualTo(clears));
+    }
+
     [Test] public void APushedPcIsNotCorrected() {
         // FUN_1417dc4c0 (statemanager.cpp:600-608): a running push (m_pos18 not zero) skips the correction, the rotation and
         // the target yaw; the record's state is still applied

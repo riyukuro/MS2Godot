@@ -57,6 +57,7 @@ public partial class SurvivalHeadsCheck : Node3D
         int shadows = GameOptions.Current.GraphicOption.ShadowLevel;
         var (friendly, enemy, symbol, party, monster) = (status.DisplayFriendlyName, status.DisplayEnemyName, status.DisplayPlayerSymbol,
             status.DisplayPartyHpGauge, status.DisplayMonsterHpGauge);
+        RemoteLayer.GearPrepOff = true;   // a mount is there with its packet (the wait for its model: remote_ride_on)
         try { await Run(); }
         catch (Exception e) { fails.Add("threw " + e); }
         status = GameOptions.Current.StatusOption;

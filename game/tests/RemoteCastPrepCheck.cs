@@ -52,7 +52,7 @@ public partial class RemoteCastPrepCheck : Node3D
 
     void SetUp()
     {
-        Settings.BakedRemoteAnimation = false;
+        Settings.NativePlayerPoses = false;
         packs = PackSet.Shared(Settings.DataDir);
         mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         field = new FieldStub(packs);

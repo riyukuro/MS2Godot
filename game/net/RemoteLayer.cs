@@ -30,9 +30,9 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         public readonly Ms2.Ui.Skills.SurvivalSkins Skins = new();
         /// <summary>Which of its SkillUse packets insert a no-sequence cast-start effect (one per cast on a server that sends each twice).</summary>
         public Ms2.Ui.Skills.CastStartEchoGate CastStartEcho;
-        /// <summary>The body on the baked pose route (<see cref="RemoteBakes"/>) and the face texture it takes off and puts
+        /// <summary>The body on the posed route (<see cref="RemotePoses"/>) and the face texture it takes off and puts
         /// back around a move between the routes.</summary>
-        public RemoteBakes.Slot Baked;
+        public RemotePoses.Slot Baked;
         public Look.FaceTexture FaceTex;
         /// <summary>The buff list's body (its tails).</summary>
         public PcBuffBody Body;
@@ -194,9 +194,9 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     readonly Dictionary<byte, (ModelData md, ActionAnims anims, AnimationLibrary lib)> bodies = new();
     /// <summary>The bodies' meshes, one set per gender whatever the number of players.</summary>
     readonly Dictionary<byte, BuilderMeshes> bodyMeshes = new();
-    /// <summary>The other players' baked pose route (null with it off).</summary>
-    readonly RemoteBakes bakes;
-    public RemoteBakes Bakes => bakes;
+    /// <summary>The other players' posed route (null with it off).</summary>
+    readonly RemotePoses poses;
+    public RemotePoses Poses => poses;
 #if MS2_TESTHOOKS
     /// <summary>For checks: the dresser of the other players and the body it dressed for a player (null when not shown).</summary>
     internal EquipApplier EquipForChecks => equip;
@@ -512,7 +512,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         }
         if (upTo > 0) Drain(upTo);
         // its add held for the gear prep (RemoteLayer.GearPrep) is dressed now
-        if (!npc && heldUsers.TryGetValue(objectId, out var held)) TakeHeld(held);
+        if (!npc) TakeHeldId(objectId);
     }
 
     /// <summary>An npc for the own pc's StateTriggerFollowNpc (<see cref="NpcLayer.FollowPoseOf"/>); null when it is not here.</summary>
@@ -711,18 +711,24 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     /// weapon rebuilds the hands (PC::vfunc_127 / vfunc_128, pc.cpp:1400-1415, through CEquipment's RefreshModel and
     /// PC::UpdateWeaponAction, pc.cpp:2838-2874), as the own body does (PlayerLook.Redress).
     /// </summary>
-    void Redress(Remote r, EquipSlot? force = null)
+    void Redress(Remote r, EquipSlot? force = null) { if (!HoldGear(r, force)) RedressNow(r, force); }
+
+    /// <summary>What the player's model is dressed in now, and on layer 5 the instrument or fishing state's held item while active, else
+    /// the held object's weapon.</summary>
+    (System.Collections.Generic.IEnumerable<Ms2.Net.Packets.EquipItem> Items, Ms2.Net.Packets.EquipItem Held) DressOf(Remote r) =>
+        (Ms2.Ui.CraftGear.With(Ms2.Ui.Skills.CostumeManager.With(LookOf(r), r.Costume.Items), r.Gear),
+         r.Pc.InstrumentModels.Held ?? r.Pc.FishingModels.Held ?? r.Held.WornEquip(LiveSession.WornLayer));
+
+    void RedressNow(Remote r, EquipSlot? force)
     {
         r.Baked?.Unbake();
         int faceBefore = equip.FaceItem(r.Visual);
-        // layer 5: the instrument or fishing state's held item while active, else the held object's weapon
-        equip.Reapply(r.Visual, Ms2.Ui.CraftGear.With(Ms2.Ui.Skills.CostumeManager.With(LookOf(r), r.Costume.Items), r.Gear), force,
-            r.Pc.InstrumentModels.Held ?? r.Pc.FishingModels.Held ?? r.Held.WornEquip(LiveSession.WornLayer));
+        var (items, held) = DressOf(r);
+        equip.Reapply(r.Visual, items, force, held);
         r.Weapons = EquipApplier.RigOf(r.Visual);
         r.Pc.DyeCycles = EquipApplier.DyeCyclesOf(r.Visual);
         UpdateSetName(r);
         RefreshWeapons(r);
-        ExpectStance(r);
         if (equip.FaceItem(r.Visual) != faceBefore) SetRemoteFace(r);   // a new face item: its group (PC::vfunc_69)
         r.Buffs?.ApplyAlphaBlending();   // PC::vfunc_127 / vfunc_128's FUN_141656710 (pc.cpp:1410, :1425): the new models take the buff alpha
         tags?.SetGear(r.Root, r.Equips);   // FUN_141656710 -> FUN_141a60f00 (pc.cpp:1458): refresh the enchant insignia on PutOn/PutOff/ItemUpdated
@@ -734,7 +740,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     {
         r.Baked?.Unbake();
         r.FaceTex = new Look.FaceTexture(r.Visual, builder);
-        RemoteBakes.SetFace(r.Baked, r.FaceTex);
+        RemotePoses.SetFace(r.Baked, r.FaceTex);
         r.Pc.SetFace(new Ms2.Ui.FaceEmotion(r.FaceTex, own: false), EmotionGroup(equip.FaceItem(r.Visual), r.Gender));
     }
 
@@ -916,7 +922,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         Gms2Data = Ms2.Ui.LobbyFeatures.RegionOf(packs) == 2;
         equip = new EquipApplier(packs, mb) { Palettes = new Look.ColorPalettes(packs), EnchantGlow = true, OwnerKind = Ms2.Audio.SoundMusicEffectState.CasterOtherPc };
         HookGearPrep();
-        if (Settings.BakedRemoteAnimation) AddChild(bakes = new RemoteBakes(packs, mb));
+        if (RemotePoses.On) { AddChild(poses = new RemotePoses(packs)); equip.Posed = true; }
         var table = Ms2Godot.World.FieldContents.Npcs(packs);   // the string language, as every npc table user asks (NpcTable.For)
         Tracker.NpcLayoutOf = id => { var r = table.Find(id); return r == null ? default : new NpcLayout(r.IsBoss, r.HasDamagedHpBarTag); };
         npcs = new NpcLayer(packs, mb, table, this)
@@ -1462,16 +1468,17 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     }
 
     static string BodyDir(byte gender) => gender == 0 ? "male" : "female";
+    static string BodyNif(byte gender) => gender == 0 ? "m_body.nif" : "f_body.nif";
 
-    Ms2.Formats.World.EmotionTable emotionTable;
     /// <summary>StateEffectMgr's table (Table/StateEffectPC.xml), read at the first state that asks for it.</summary>
     Ms2.Ui.StateEffectPcTable stateEffects;
     /// <summary>StateEffectMgr's one table, shared by the other PCs' states and the own PC's.</summary>
     public Ms2.Ui.StateEffectPcTable StateEffects => packs == null ? null : stateEffects ??= Ms2.Ui.StateEffectPcTable.Load(packs);
-    readonly int[] defaultFace = { -1, -1 };
+    readonly int[] defaultFace = { -1, -1 };   // a worker may read one first (StartGearPrep)
 
     /// <summary>PC::vfunc_69 (pc.cpp:3094-3108) and CEmotionManager::GetGroup: the worn face item when its model has parts,
-    /// else the gender's base face item; its emotion group, null without one.</summary>
+    /// else the gender's base face item; its emotion group, null without one. Any thread: the arrival's worker asks first, so that
+    /// the files are read there.</summary>
     Ms2.Formats.World.EmotionGroup EmotionGroup(int wornFace, byte gender)
     {
         int g = gender == 0 ? 0 : 1;
@@ -1482,8 +1489,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             id = defaultFace[g];
         }
         if (id <= 0) return null;
-        emotionTable ??= new Ms2.Formats.World.EmotionTable(packs, Ms2.Formats.World.EmotionTable.Item);
-        return emotionTable.Group((uint)id);
+        return Look.FaceTexture.ItemGroup(packs, id);
     }
 
     /// <summary>SkillDataTableCli::GetSkillData for StateEmotion / StateEmotionIdle: main type, paramStr, offsetNameTag.</summary>
@@ -1496,15 +1502,6 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
 
     /// <summary>The AnimationPlayer's default library's name (one wrapper, not one per spawn).</summary>
     static readonly StringName DefaultLib = new("");
-
-    /// <summary>The stance prefixes the player may play with (the weapon's and the set's), into the pose bake before it plays
-    /// them (RemoteBakes.ExpectPrefix).</summary>
-    void ExpectStance(Remote r)
-    {
-        if (bakes == null) return;
-        bakes.ExpectPrefix(r.Gender, r.Weapons?.Prefix);
-        bakes.ExpectPrefix(r.Gender, r.SetNames.Name);
-    }
 
     /// <summary>PCBase::SetEmotion (pcbase.cpp:1268-1273) and PC::vfunc_66 (pc.cpp:1236-1260): on a change, the battle
     /// stance (vfunc_65, m_unk_160, PlayEffects' run test), the weapons in the hands and the hp bar.</summary>
@@ -1526,7 +1523,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     {
         var st = r.Pc.States;
         // vfunc_15 allows the hands, vfunc_16 forces them (StateHold unless it holds a PC on its ridee, m_bRiding)
-        // a change moves the weapons to other bones: a baked body sets its attachments from the bones it read at the swap
+        // a change moves the weapons to other bones: a posed body sets its attachments from the bones it read at the swap
         bool riding = st.Cur == RemotePcStates.StateHold && st.HoldRiding;
         if (r.Weapons?.SetState(r.InBattle, Ms2.Ui.Items.WeaponStance.StateHoldsWeapons(st.Cur, st.Sub, st.WalkRun, riding),
             stateForces: Ms2.Ui.Items.WeaponStance.StateForces(st.Cur, riding), inCubeMode: r.Cube.InCubeMode) == true)
@@ -1560,14 +1557,18 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         if (setNameClock < 0.5f) return;
         setNameClock = 0;
         foreach (var r in users.Values)
-            if (UpdateSetName(r)) { RefreshWeapons(r); ExpectStance(r); }
+            if (UpdateSetName(r)) RefreshWeapons(r);
     }
+
+    static readonly ActionAnims.Act[] FirstActs = { ActionAnims.Act.Idle, ActionAnims.Act.Run, ActionAnims.Act.Walk, ActionAnims.Act.JumpUp, ActionAnims.Act.JumpDown, ActionAnims.Act.JumpLand };
+
     Remote Spawn(FieldAddUser u)
     {
         byte gender = u.User.Gender;
         string dir = BodyDir(gender);
         bodies.TryGetValue(gender, out var body);
-        var md = body.md ??= builder.LoadModel($"{dir}/{(gender == 0 ? "m_body.nif" : "f_body.nif")}");
+        List<(string Key, ModelBuilder.ClipSamples Samples)> clips = null;
+        var md = body.md ??= equip.BodyOf(dir, BodyNif(gender), out clips) ?? builder.LoadModel($"{dir}/{BodyNif(gender)}");
         if (!bodyMeshes.TryGetValue(gender, out var meshes)) bodyMeshes[gender] = meshes = new BuilderMeshes();
         var visual = builder.Build(md, gender == 0 ? "Male" : "Female", meshes.For(builder));
         var rule = RuleOf(u, out var itemUse);
@@ -1579,11 +1580,14 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         var anim = visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
         if (body.anims == null)
         {
-            // the action sequences of table/pcactiondata.xml (PCBase::vfunc_123), loaded once per body
-            body.anims = ActionAnims.Load(packs, builder, md, anim, dir);
+            // the action sequences of table/pcactiondata.xml (PCBase::vfunc_123), each made once per body at its first play; what a
+            // body in view plays within moments was read with its model, or is read by a worker from here
+            body.anims = ActionAnims.Load(packs, builder, md, anim, dir, onPlay: true);
+            body.anims.Adopt(clips);
+            body.anims.Prefetch(FirstActs.Select(a => body.anims.Listed(a)));   // perf-ok: once per body
             body.lib = anim.GetAnimationLibrary("");
             bodies[gender] = body;
-            bakes?.Register(gender, md, body.anims, body.lib, dir);
+            poses?.Register(gender, md, body.lib, dir);
         }
         else
         {
@@ -1704,7 +1708,6 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         UpdateSetName(r);   // the new PC's CEquipment: its worn models load and mark the set (equipmodel.cpp:729)
         EquipApplier.SetBattleStance(visual, r.InBattle);   // the models' stance effects (FUN_141202bd0 reads vfunc_65)
         RefreshWeapons(r);
-        ExpectStance(r);
         // FUN_14165f1f0's vfunc_127 / vfunc_128 (pc.cpp:3443, :3453): the held item's model on layer 5 and its weapon action
         r.Held.Changed += () => Redress(r);
         if (r.Held.Held) Redress(r);
@@ -1785,8 +1788,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         }, StopKeptEffect, () => KeptEffectScope);
         pc.FaceEffects = faceFx.Host;
         SetRemoteFace(r);
-        // the baked pose route (RemoteBakes): the body moves onto it at its first quiet moment
-        r.Baked = pc.Baked = bakes?.Add(pc, visual, gender, r.FaceTex);
+        // the posed route (RemotePoses): the body moves onto it at its first quiet moment
+        r.Baked = pc.Baked = poses?.Add(pc, visual, gender, r.FaceTex);
         pc.NameTagOffset = v => tags.SetExtraOffset(root, v);
         pc.HpBarOffset = v => bars.SetExtraOffset(root, v);
         pc.States.StateChanged = s =>
@@ -1987,6 +1990,9 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     void Drain(int budget = 200, double limitMs = 0)
     {
         if (heldUsers.Count > 0) TakeReadyHeld();
+        if (heldRides.Count > 0) TakeReadyRides();
+        if (heldGear.Count > 0) TakeReadyGear();
+        if (ownRide != null) AdvanceOwnRide();
         long end = limitMs > 0 ? System.Diagnostics.Stopwatch.GetTimestamp() + (long)(limitMs * System.Diagnostics.Stopwatch.Frequency / 1000) : 0;
         // an add whose gear prep is not done is held with its player's events (HoldFor); the rest runs in order
         while (budget-- > 0 && Tracker.Events.TryDequeue(out var ev))
@@ -2026,7 +2032,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 if (add.User.User.CharacterId == selfCharacter) break;
                 // a replaced or leaving PC: PCBase::vfunc_15 (pcbase.cpp:873) clears buffs while the PC is still in the map (worldservice_1.cpp:3216-3220);
                 // ~PC drops its m_spRandomTarget12c8 (pc.cpp:738), and the new PC's starts at 1 (randomtargeteffect.cpp:149)
-                if (users.TryGetValue(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); ReleaseSetEffects(old); users.Remove(add.User.ObjectId); playerHide?.RemovePlayer(old.ObjectId); Hud?.Remove(old.ObjectId); ClearRemoteFurniture(old.ObjectId); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); LiveSession.Instance?.RandomTargetPcGone(old.ObjectId); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); bakes?.Remove(old.Baked); old.Pc.Free(); }
+                if (users.TryGetValue(add.User.ObjectId, out var old)) { old.Buffs?.ClearAll(); ReleaseSetEffects(old); users.Remove(add.User.ObjectId); playerHide?.RemovePlayer(old.ObjectId); Hud?.Remove(old.ObjectId); ClearRemoteFurniture(old.ObjectId); old.Body?.Tails?.Set.Clear(); remoteMagics.Remove(old.ObjectId); hitEffects.Remove(old.ObjectId); old.Invincible.End(null, RegionFx); LiveSession.Instance?.RandomTargetPcGone(old.ObjectId); tags.Remove(old.Root); bars.Remove(old.Root); banners?.Remove(old.ObjectId); old.Death.Free(); FreeRidee(old); poses?.Remove(old.Baked); old.Pc.Free(); }
                 if (old != null) { DropMagicGuide(old); TargetBar()?.Untrack(old.ObjectId); PcLeft?.Invoke(old.ObjectId); PcDestroyed?.Invoke(old.Name ?? ""); }
                 long dressAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 bool parts = LiveSession.LiveCheck && !SpawnCost.On;
@@ -2037,19 +2043,23 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                     var gear = TakeGear(add);
                     Remote added;
                     SpawnCost.Enter(SpawnCost.Part.Hooks);
-                    try { added = users[add.User.ObjectId] = Spawn(add.User); }
+                    // the worker's pixels wait until the mount is built too: its textures are in the same prep
+                    try
+                    {
+                        added = users[add.User.ObjectId] = Spawn(add.User);
+                        UsersSpawned++; ArmCodi();
+                        OptimizerAdded(add.User.ObjectId, added);   // PC::vfunc_10's ApplyModeToPlayer (pc.cpp:862)
+                        added.PetObjectId = add.User.PetObjectId; added.PetItem = add.User.HasPet ? add.User.Pet : null;
+                        TargetBar()?.Track(added.ObjectId);
+                        SyncTargetBar(added);
+                        // FieldAddUser's ride (PCBase::SetRideOnAction) and its passengers, ridden at the PC's creation
+                        // (PCBase::vfunc_10 -> vfunc_120(GetRideOnAction()), pcbase.cpp:921)
+                        if (add.User.Ride != null) Ms2.Ui.RidePassengers.Load(add.User.Passengers, added.Passengers);
+                        SpawnCost.Enter(SpawnCost.Part.Mount);
+                        RideOn(added, add.User.Ride);
+                        SpawnCost.Leave();
+                    }
                     finally { if (gear != null) equip.Release(gear); }
-                    UsersSpawned++; ArmCodi();
-                    OptimizerAdded(add.User.ObjectId, added);   // PC::vfunc_10's ApplyModeToPlayer (pc.cpp:862)
-                    added.PetObjectId = add.User.PetObjectId; added.PetItem = add.User.HasPet ? add.User.Pet : null;
-                    TargetBar()?.Track(added.ObjectId);
-                    SyncTargetBar(added);
-                    // FieldAddUser's ride (PCBase::SetRideOnAction) and its passengers, ridden at the PC's creation
-                    // (PCBase::vfunc_10 -> vfunc_120(GetRideOnAction()), pcbase.cpp:921)
-                    if (add.User.Ride != null) Ms2.Ui.RidePassengers.Load(add.User.Passengers, added.Passengers);
-                    SpawnCost.Enter(SpawnCost.Part.Mount);
-                    RideOn(added, add.User.Ride);
-                    SpawnCost.Leave();
                     SpawnCost.Enter(SpawnCost.Part.Buffs);
                     AddUserBuffs(added, add.User);
                     SpawnCost.Leave();
@@ -2077,7 +2087,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                     damageCarry?.FlushBoxOnly();             // the records read before the removal run first (PickCarry)
                     users.Remove(rem.ObjectId);
                     playerHide?.RemovePlayer(rem.ObjectId);   // PC::vfunc_14's RemoveSelectedPlayer
-                    bakes?.Remove(gone.Baked);
+                    poses?.Remove(gone.Baked);
                     ClearRemoteFurniture(rem.ObjectId);
                     gone.Invincible.End(null, RegionFx);   // ~PC, pc.cpp:764-768
                     LiveSession.Instance?.RandomTargetPcGone(rem.ObjectId);   // ~PC: m_spRandomTarget12c8 (pc.cpp:738) and its factor go

@@ -287,7 +287,7 @@ public partial class CrowdCostCheck : Node
         public override Node Layer => layer;
         public override IReadOnlyList<Node3D> Bodies => ids.Select(id => layer.NodeOf(id)).Where(b => b != null).ToList();
         public int Count => n;
-        public override string Note() => $"{layer.Bakes?.BakedNow ?? 0} of {n} on the bake, {layer.Bakes?.Line().Split("refusals ")[^1].Split(' ')[0]}";
+        public override string Note() => $"{layer.Poses?.PosedNow ?? 0} of {n} posed by the engine, {layer.Poses?.Line().Split("refusals ")[^1].Split(' ')[0]}";
 
         static int Across(int n) => Math.Max(5, (int)Math.Ceiling(Math.Sqrt(n * 1.8)));
         V3 Place(int i) => new(i % Across(n) * 130, i / Across(n) * 170, 0);
@@ -312,7 +312,7 @@ public partial class CrowdCostCheck : Node
                 for (int k = 0; t.oneWay && k < 600 && (layer.UserCount <= i || layer.HeldUsers > 0); k++) await t.Frame();
             }
             for (int i = 0; i < 1500 && (layer.UserCount < n || layer.HeldUsers > 0); i++) await t.Frame();
-            for (int i = 0; i < 900 && layer.Bakes is { Settled: false }; i++) await t.Frame();
+            for (int i = 0; i < 900 && layer.Poses is { Settled: false }; i++) await t.Frame();
             if (layer.UserCount < n) t.fails.Add($"{layer.UserCount} of {n} players came in");
         }
 

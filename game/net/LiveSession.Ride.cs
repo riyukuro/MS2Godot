@@ -192,6 +192,7 @@ public partial class LiveSession
         if (!RideItemUse.SkillUsable(player.OnWater, row.EnableSwim, row.Type, MountEventBuff(3))) return;
         GD.Print($"live: ride {rideeId} comes back");
         RideReturnsSent++;
+        remote?.ReadOwnRide(rideeId, Me?.User?.Gender ?? 1);
         Send(new RideOnItemRequest(rideeId, item.Uid, GameOptions.Current.CommunityOption.DisableSingleRiding));
     }
 
@@ -416,7 +417,9 @@ public partial class LiveSession
         if (fieldBuilder == null || player == null || !IsInstanceValid(player)) { ClearOwnRideLook(); OwnRideAction = a; return; }
         Mount m;
         // Ridee::FUN_1417043a0 (ridee.cpp:411) returns 0 for an unknown riding id: no ridee, no state change
-        try { m = Mount.Load(PackSet.Shared(Settings.DataDir), fieldBuilder, a.RideId, Me?.User?.Gender ?? 1); }
+        int gender = Me?.User?.Gender ?? 1;
+        Mount Load() => Mount.Load(PackSet.Shared(Settings.DataDir), fieldBuilder, a.RideId, gender);
+        try { m = remote != null ? remote.LoadOwnRide(a.RideId, gender, Load) : Load(); }
         catch (Exception ex) { GD.PushWarning($"live: ride {a.RideId}: {ex.Message}"); return; }
         autoInteraction?.Cancel();   // PCBase::vfunc_120 enters StateRide (state change runs StateAutoInteraction::vfunc_5)
         InteractKey.LeaveForRide(InteractObjects, InteractNpcs, reactState, summonCast, recallCast);

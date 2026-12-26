@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Net.Replay;
+using Ms2Godot.Net;
 using V3 = System.Numerics.Vector3;
 
 namespace Ms2Godot.Tests;
@@ -14,8 +15,8 @@ public partial class RemoteEntryCostCheck
     /// <summary>
     /// The frame cost of a crowd of other players on their pose route (res://tests/pose_cost_players.tscn, drawn into a
     /// 1920x1080 viewport): MS2_POSE_PLAYERS (default 10,30,60) players in mixed gear without mounts and pets, a third
-    /// standing and the others walking in small circles. The route is the setting's: MS2_REMOTE_BAKE=0 the skeletons. Prints
-    /// <see cref="ThreadCost"/> over MS2_POSE_SECONDS (default 4), the draw calls and the players on the bake.
+    /// standing and the others walking in small circles. The route is the setting's: MS2_NATIVE_PLAYER_POSES=0 the skeletons. Prints
+    /// <see cref="ThreadCost"/> over MS2_POSE_SECONDS (default 4), the draw calls and the players on the poses.
     /// </summary>
     async Task Crowds()
     {
@@ -32,13 +33,14 @@ public partial class RemoteEntryCostCheck
         foreach (var count in counts.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
             var g = Group(int.Parse(count, ci));
-            await Pass("crowd", g, () => g.ForEach(Send), false, true);
-            // until every player is on the bake; at most 1500 frames (a player whose gear is refused never settles)
-            for (int i = 0; i < 1500 && layer.Bakes is { Settled: false }; i++) { Walk(g, i); await Frame(); }
+            await Pass("crowd", g, () => g.ForEach(Send), true, true);
+            GD.Print($"pose cost: {ShaderStore.DrawCount} forms compiled ahead when the {count} players were shown");
+            // until every player is on the poses; at most 1500 frames (a player whose gear is refused never settles)
+            for (int i = 0; i < 1500 && layer.Poses is { Settled: false }; i++) { Walk(g, i); await Frame(); }
             for (int i = 0; i < 60; i++) { Walk(g, i); await Frame(); }
             var c = new ThreadCost();
             c.Begin();
-            double draws = 0;
+            double draws = 0, own = RemotePoses.ProcessMs; long ownFrames = RemotePoses.ProcessFrames;
             for (int f = 0; c.Elapsed < seconds; f++)
             {
                 Walk(g, f);
@@ -47,9 +49,9 @@ public partial class RemoteEntryCostCheck
                 draws += Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame);
             }
             c.End();
-            int on = layer.Bakes?.BakedNow ?? 0;
-            GD.Print(string.Create(ci, $"pose cost [{count} players {(layer.Bakes == null ? "skeleton" : "baked")}] {c}, {draws / c.Frames:F0} draws, {on} of {g.Count} on the bake"));
-            Check(layer.Bakes == null || on > 0, $"{count} players: none on the bake");
+            int on = layer.Poses?.PosedNow ?? 0;
+            GD.Print(string.Create(ci, $"pose cost [{count} players {(layer.Poses == null ? "skeleton" : "native")}] {c}, {draws / c.Frames:F0} draws, {on} of {g.Count} on the poses, their own step on the main thread {(RemotePoses.ProcessMs - own) / Math.Max(1, RemotePoses.ProcessFrames - ownFrames):F3} ms/frame"));
+            Check(layer.Poses == null || on > 0, $"{count} players: none on the poses");
             await Leave(g, false, "gone");
         }
     }

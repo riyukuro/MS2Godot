@@ -37,6 +37,7 @@ public sealed partial class ModelMesh
     // what a question alone needs, with no array copied
     public bool HasTangents => Geometry?.Has(MeshArray.Tangent) ?? tangents != null;
     public bool HasNormals => Geometry?.Has(MeshArray.Normal) ?? normals != null;
+    public bool HasUvs => Geometry?.Has(MeshArray.Uv0) ?? uvs != null;
     public bool HasUvs1 => Geometry?.Has(MeshArray.Uv1) ?? uvs1 != null;
     public bool HasColors => Geometry?.Has(MeshArray.Color) ?? colors != null;
     public int VertexCount => Geometry?.Vertices ?? (positions?.Length ?? 0) / 3;

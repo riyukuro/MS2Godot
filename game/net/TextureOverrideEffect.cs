@@ -64,7 +64,7 @@ public sealed partial class TextureOverrideEffect : Node3D
     /// <summary>The surfaces swapped now (for the checks).</summary>
     public int Swapped => swaps.Count;
 
-    /// <summary>A running override has swapped a material of <paramref name="mi"/> (RemoteBakes keeps it on the skeleton).</summary>
+    /// <summary>A running override has swapped a material of <paramref name="mi"/> (RemotePoses keeps it on the skeleton).</summary>
     internal static bool Touches(MeshInstance3D mi)
     {
         for (int i = 0; i < Active.Count; i++)
@@ -163,7 +163,7 @@ public sealed partial class TextureOverrideEffect : Node3D
         if (started) return;
         started = true;
         // a null texture still makes the layers (the client's layer takes a null base texture): the mesh shows no texture
-        if (owner != null && IsInstanceValid(owner)) { RemoteBakes.Leave(owner); Walk(owner); }
+        if (owner != null && IsInstanceValid(owner)) { RemotePoses.Leave(owner); Walk(owner); }
         if (swaps.Count > 0) { Active.Add(this); ReportSwaps(); }   // a running colour boost writes our copies now
     }
 

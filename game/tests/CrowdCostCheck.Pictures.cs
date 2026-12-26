@@ -370,7 +370,7 @@ public partial class CrowdCostCheck
     /// <summary>The body on its skeleton, at one moment of its standing clip, with its own face: the same in every run.</summary>
     static void OnePose(Node3D body)
     {
-        foreach (var n in body.FindChildren("*", nameof(Node3D), true, false)) RemoteBakes.Leave(n);
+        foreach (var n in body.FindChildren("*", nameof(Node3D), true, false)) RemotePoses.Leave(n);
         foreach (var n in body.FindChildren("*", nameof(Node3D), true, false).OfType<Node3D>().Append(body).Where(n => n is not (BoneAttachment3D or VisualInstance3D)))
             n.Position = n.Position.Snapped(0.01f);
         // hair and capes on chains swing by their own time
