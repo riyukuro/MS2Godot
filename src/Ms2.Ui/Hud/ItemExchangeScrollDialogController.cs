@@ -560,7 +560,7 @@ public sealed partial class ItemExchangeScrollDialogController : ItemScrollContr
     /// (FUN_140f52c80), the slot pushed.</summary>
     public void ClearSlot(string slot)
     {
-        if (Holding || !dragKeys.TryGetValue(slot, out var s)) return;
+        if (Holding || !IsDragSlot(slot)) return;
         Empty();
         Host?.Push(slot);
     }
@@ -585,7 +585,7 @@ public sealed partial class ItemExchangeScrollDialogController : ItemScrollContr
         return tip.Fill(s.Item) ? tip.Data : new AsTooltip();
     }
 
-    public bool IsDragSlot(string name) => name != null && dragKeys.ContainsKey(name);
+    public bool IsDragSlot(string name) => name != null && (Native != null ? name == TargetSlot && Upgrades : dragKeys.ContainsKey(name));
     public void RefreshSlot(string name) { if (IsDragSlot(name)) Host?.Push(name); }
     public void SlotDragStarted(string name) { }
     public bool ScrollSlotDroppedOnBag(string source)
@@ -601,7 +601,7 @@ public sealed partial class ItemExchangeScrollDialogController : ItemScrollContr
     /// slot's scroll and the item; the source pushed.</summary>
     public void SlotDroppedOn(string name, string source, IDragSlotOwner sourceOwner)
     {
-        if (dragKeys.ContainsKey(name) && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid
+        if (IsDragSlot(name) && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid
             && FindItem(uid) is { } item)
             Offer(item.Uid);
         sourceOwner?.RefreshSlot(source);
