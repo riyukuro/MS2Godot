@@ -173,6 +173,7 @@ public class HousingPointDialogController : HomeResizeDialogController
         var m = InfoMembers();
         Host.Invoke(e, "buildInteriorInfo", Host.Obj(m.ToArray()));
         if (CanReceiveReward()) GuideTrigger(GuideTriggerType, 1);
+        Changed?.Invoke();
     }
 
     /// <summary>The bonus rows (RefreshList @0x140fae5d0) in the CAtlMap's walk order: name (string table 0x32), count
@@ -196,6 +197,7 @@ public class HousingPointDialogController : HomeResizeDialogController
         if (!HasPlayer() || Host?.Entity is not { } e) return;
         var list = ListRows().Select(r => (object)Host.Obj(("name", r.Name), ("count", r.Count), ("point", r.Point), ("active", r.Active))).ToList();
         Host.Invoke(e, "buildInteriorList", Host.Obj(("interiorList", list)));
+        Changed?.Invoke();
     }
 
     /// <summary>
@@ -246,5 +248,6 @@ public class HousingPointDialogController : HomeResizeDialogController
             ("extensionHeight", K("s_home_info_height", Height())),
             ("shrinkEnable", ShrinkEnabled),
             ("extensionEnable", true)));
+        Changed?.Invoke();
     }
 }

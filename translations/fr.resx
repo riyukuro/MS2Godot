@@ -906,6 +906,18 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_party_listed" xml:space="preserve">
     <value>Retire d'abord ton annonce pour la modifier.</value>
   </data>
+  <data name="$s_ms2godot_house_tools" xml:space="preserve">
+    <value>Outils</value>
+  </data>
+  <data name="$s_ms2godot_house_home" xml:space="preserve">
+    <value>Maison</value>
+  </data>
+  <data name="$s_ms2godot_house_points" xml:space="preserve">
+    <value>Points</value>
+  </data>
+  <data name="$s_ms2godot_house_piece" xml:space="preserve">
+    <value>Régler le meuble</value>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>Impossible pour le moment.</value>
   </data>

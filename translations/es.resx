@@ -906,6 +906,18 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   <data name="$s_ms2godot_party_listed" xml:space="preserve">
     <value>Retira primero tu anuncio para cambiarlo.</value>
   </data>
+  <data name="$s_ms2godot_house_tools" xml:space="preserve">
+    <value>Herramientas</value>
+  </data>
+  <data name="$s_ms2godot_house_home" xml:space="preserve">
+    <value>Casa</value>
+  </data>
+  <data name="$s_ms2godot_house_points" xml:space="preserve">
+    <value>Puntos</value>
+  </data>
+  <data name="$s_ms2godot_house_piece" xml:space="preserve">
+    <value>Ajustar el mueble</value>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>Ahora no es posible.</value>
   </data>

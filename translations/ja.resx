@@ -905,6 +905,18 @@
   <data name="$s_ms2godot_party_listed" xml:space="preserve">
     <value>変更するには、先に登録を削除してください。</value>
   </data>
+  <data name="$s_ms2godot_house_tools" xml:space="preserve">
+    <value>ツール</value>
+  </data>
+  <data name="$s_ms2godot_house_home" xml:space="preserve">
+    <value>ハウス</value>
+  </data>
+  <data name="$s_ms2godot_house_points" xml:space="preserve">
+    <value>ポイント</value>
+  </data>
+  <data name="$s_ms2godot_house_piece" xml:space="preserve">
+    <value>家具の設定</value>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>今はできません。</value>
   </data>

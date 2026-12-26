@@ -73,7 +73,9 @@ public abstract partial class PhoneWindow : IDrawnWindow
     public PhoneRect Window { get; }
     /// <summary>The part of the screen whose taps are the window's: all of it while the screen is dimmed or a popup is open (a tap
     /// beside the popup closes it).</summary>
-    public PhoneRect Touched => Dims || !Popup.Hidden ? new PhoneRect(0, 0, M.Screen.Width, M.Screen.Height) : Framed ? Window : default;
+    public PhoneRect Touched => Dims || !Popup.Hidden ? new PhoneRect(0, 0, M.Screen.Width, M.Screen.Height) : Covers;
+    /// <summary>What a window that leaves the screen as it is lies on. One without the frame says where its own parts are.</summary>
+    protected virtual PhoneRect Covers => Framed ? Window : default;
     /// <summary><see cref="Touched"/> changed.</summary>
     public Action TouchedChanged { get; set; }
     public PhoneRect TitleBar { get; }

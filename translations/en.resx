@@ -1242,6 +1242,22 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Remove your listing first to change it.</value>
     <comment>Phone party search: why the listing that stands cannot be changed.</comment>
   </data>
+  <data name="$s_ms2godot_house_tools" xml:space="preserve">
+    <value>Tools</value>
+    <comment>Page of the player's house on a phone: name of the tab with the tools of the house: building, plans of the house (blueprints) and the camera.</comment>
+  </data>
+  <data name="$s_ms2godot_house_home" xml:space="preserve">
+    <value>House</value>
+    <comment>Page of the player's house on a phone: name of the tab with the owner's message to guests, the bank and the doctor. It is also the title of the small card at the edge of the screen when the owner wrote no message.</comment>
+  </data>
+  <data name="$s_ms2godot_house_points" xml:space="preserve">
+    <value>Points</value>
+    <comment>Page of the player's house on a phone: name of the tab with the housing points (points a player collects for the house) and the size of the house.</comment>
+  </data>
+  <data name="$s_ms2godot_house_piece" xml:space="preserve">
+    <value>Settings of the furnishing</value>
+    <comment>Building in the player's house on a phone: name of a button. It opens the settings of the piece of furniture in front of the character.</comment>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>Not possible now.</value>
     <comment>Shop on a phone: why a button is grey when the game gives no reason of its own.</comment>

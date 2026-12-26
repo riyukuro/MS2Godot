@@ -904,6 +904,18 @@
   <data name="$s_ms2godot_party_listed" xml:space="preserve">
     <value>请先删除登记再修改。</value>
   </data>
+  <data name="$s_ms2godot_house_tools" xml:space="preserve">
+    <value>工具</value>
+  </data>
+  <data name="$s_ms2godot_house_home" xml:space="preserve">
+    <value>房屋</value>
+  </data>
+  <data name="$s_ms2godot_house_points" xml:space="preserve">
+    <value>点数</value>
+  </data>
+  <data name="$s_ms2godot_house_piece" xml:space="preserve">
+    <value>家具设置</value>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>现在无法进行。</value>
   </data>

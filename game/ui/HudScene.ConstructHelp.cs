@@ -10,17 +10,18 @@ public partial class HudScene
 {
     ConstructHelpDialogController constructHelp;
     MovieDialog constructHelpMovie;
-    bool constructHelpWanted;
+    bool constructHelpWanted, constructHelpCompact;
 
     bool ConstructHelpOpen => constructHelpMovie != null && constructHelp?.IsClosed == false;
 
-    /// <summary>Opens or closes the dialog when the pc's cube mode change asked for it.</summary>
+    /// <summary>Opens or closes the dialog when the pc's cube mode change asked for it. It lists a keyboard's keys over the height of a
+    /// phone's screen: with the compact controls it opens at the build palette's "?" only.</summary>
     void TickConstructHelp()
     {
-        bool want = Ms2Godot.Net.LiveSession.Instance?.CubeCraft.ConstructHelpShown == true;
-        if (want == constructHelpWanted) return;
-        constructHelpWanted = want;
-        SetConstructHelp(want);
+        bool want = Ms2Godot.Net.LiveSession.Instance?.CubeCraft.ConstructHelpShown == true, compact = want && PhoneHelps;
+        if (want == constructHelpWanted && compact == constructHelpCompact) return;
+        (constructHelpWanted, constructHelpCompact) = (want, compact);
+        SetConstructHelp(want && !compact);
     }
 
     /// <summary>OpenDialog(0x4e85) or CloseDialog(0x4e85).</summary>

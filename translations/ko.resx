@@ -904,6 +904,18 @@
   <data name="$s_ms2godot_party_listed" xml:space="preserve">
     <value>바꾸려면 먼저 등록을 삭제하세요.</value>
   </data>
+  <data name="$s_ms2godot_house_tools" xml:space="preserve">
+    <value>도구</value>
+  </data>
+  <data name="$s_ms2godot_house_home" xml:space="preserve">
+    <value>집</value>
+  </data>
+  <data name="$s_ms2godot_house_points" xml:space="preserve">
+    <value>포인트</value>
+  </data>
+  <data name="$s_ms2godot_house_piece" xml:space="preserve">
+    <value>가구 설정</value>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>지금은 할 수 없습니다.</value>
   </data>

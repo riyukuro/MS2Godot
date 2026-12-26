@@ -906,6 +906,18 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_party_listed" xml:space="preserve">
     <value>Entferne zuerst deinen Eintrag, um ihn zu ändern.</value>
   </data>
+  <data name="$s_ms2godot_house_tools" xml:space="preserve">
+    <value>Werkzeuge</value>
+  </data>
+  <data name="$s_ms2godot_house_home" xml:space="preserve">
+    <value>Haus</value>
+  </data>
+  <data name="$s_ms2godot_house_points" xml:space="preserve">
+    <value>Punkte</value>
+  </data>
+  <data name="$s_ms2godot_house_piece" xml:space="preserve">
+    <value>Einrichtung einstellen</value>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>Im Moment nicht möglich.</value>
   </data>
