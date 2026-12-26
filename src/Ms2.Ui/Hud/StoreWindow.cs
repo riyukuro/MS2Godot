@@ -75,6 +75,8 @@ public sealed partial class StoreWindow : IStoreWindow, IDrawnWindow
     public Func<int, string> SlotName = static i => StoreDialogController.SlotName(i);
     /// <summary>A slot's members from the controller; false = no item.</summary>
     public Func<int, List<(string, object)>, bool> SlotMembers;
+    /// <summary>The icon of a slot's item, null without one: a canvas asks for the rows beside the page.</summary>
+    public Func<int, string> IconOf;
     /// <summary>Which item a slot holds now (its uid, 0 = none). A press and a drag are for the item they began on: the store can
     /// change in between, and another item in that slot is not to be moved or taken out for it.</summary>
     public Func<int, long> ItemAt = static _ => 0;
