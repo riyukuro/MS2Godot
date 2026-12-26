@@ -392,6 +392,11 @@ public sealed partial class NativePictures
 
     // the pages the pictures lie in; a picture keeps its page's texture as long as this one does
     readonly Dictionary<string, Texture2D> pages = new();
+    /// <summary>The sizes of the pages, from the layouts: a worker has no texture to ask.</summary>
+    internal IReadOnlyDictionary<string, Vector2> PageSizes => sizes;
+    readonly Dictionary<string, Vector2> sizes = new();
+    Vector2 SizeOf(Texture2D tex, string file) => tex?.GetSize() ?? (sizes.TryGetValue(file, out var size) ? size : default);
+
     Texture2D Page(string file)
     {
         if (pages.TryGetValue(file, out var t)) return t;
@@ -1018,7 +1023,11 @@ public sealed partial class NativePictures
                 Texture2D tex = null;
                 string file = null;
                 Rect2 region;
-                if (scope.AtlasPiece(id) is { } piece) (file, region) = piece;
+                if (scope.AtlasPiece(id) is { } piece)
+                {
+                    (file, region) = piece;
+                    if (!Owner.sizes.ContainsKey(file)) Owner.sizes[file] = scope.AtlasSize(id);
+                }
                 else if (Owner.preparing) { To.NeedsTexture = true; continue; }
                 else if (scope.Bitmap(id) is { } whole)
                 {
@@ -1082,9 +1091,7 @@ public sealed partial class NativePictures
                 Put(tex, file, region, new Rect2(Vector2.Zero, size), new Transform2D((At(corners[1]) - o) / size.X, (At(corners[3]) - o) / size.Y, o), mul, add, clip);
                 return;
             }
-            if (Owner.preparing) { To.NeedsTexture = true; return; }        // the page's size tells where the points lie in it
-            if ((tex ??= Owner.Page(file)) == null) { To.Left.Add("no bitmap"); return; }
-            var page = tex.GetSize();
+            if (Owner.SizeOf(tex, file) is not { X: > 0, Y: > 0 } page) { To.Left.Add("no bitmap"); return; }       // it tells where the points lie in the page
             var back = inGrid.AffineInverse();
             float[] xs = { Math.Min(box.Position.X, g.Position.X) - 1, g.Position.X, g.End.X, Math.Max(box.End.X, g.End.X) + 1 };
             float[] ys = { Math.Min(box.Position.Y, g.Position.Y) - 1, g.Position.Y, g.End.Y, Math.Max(box.End.Y, g.End.Y) + 1 };
@@ -1134,9 +1141,7 @@ public sealed partial class NativePictures
         void CutOut(Texture2D tex, string file, Rect2 src, Rect2 local, Transform2D xf, Color mul, bool add, Rect2 room)
         {
             if (!(xf * local).Intersects(room)) return;
-            if (Owner.preparing) { To.NeedsTexture = true; return; }        // the page's size tells where the points lie in it
-            if ((tex ??= Owner.Page(file)) == null) { To.Left.Add("no bitmap"); return; }
-            var page = tex.GetSize();
+            if (Owner.SizeOf(tex, file) is not { X: > 0, Y: > 0 } page) { To.Left.Add("no bitmap"); return; }       // it tells where the points lie in the page
             var back = xf.AffineInverse();
             var scale = src.Size / local.Size;
             var corners = new[] { xf * local.Position, xf * new Vector2(local.End.X, local.Position.Y), xf * local.End, xf * new Vector2(local.Position.X, local.End.Y) };
