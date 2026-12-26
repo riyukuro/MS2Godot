@@ -197,17 +197,20 @@ public sealed partial class PhoneFurnitureWindow
             return;
         }
         var cube = preview.Cube;
+        var (item, tip) = controller.SheetOf(cube);
+        if (item == null) { sheet.Nothing = true; sheet.Empty = Title0; BuildSheet(Details, sheet); return; }
         int row = preview.Row;
         var shown = controller.PreviewOf(cube, row);       // the amounts of now
         (sheet.Slot, sheet.Binding) = (row, ChosenKey);
-        FillSheet(controller.GetUserData("getTooltipFromItemID", new object[] { row }) as IReadOnlyDictionary<string, object>, controller.ItemOf(cube), _ => null);
+        FillSheet(tip as IReadOnlyDictionary<string, object>, item, _ => null);
         sheet.Name = cube.Name;
         int top = LayHead(), bottom = FootTop - M.Gap;
         if (Details.Find("details picture") is { } picture) picture.Shows = PictureOf(cube, false);
-        // the buttons that only some pieces have
+        // the buttons that only some pieces have; they name the row, which is another piece's when the list is a new one
+        bool listed = controller.Holder.FindByIndex(row + 1) is { } there && there.ItemId == cube.ItemId && there.InstanceId == cube.InstanceId;
         var more = new List<PhoneKit.Cell>();
-        if (controller.PreviewHudOn()) more.Add(new("preview", T("$s_skillpreview_title"), () => Report("onClickPreview", (uint)row)));
-        if (UgcCubePaletteDialogController.IsDesign(cube)) more.Add(new("design", Own("design"), () => { Report("onDoubleClickCube", (uint)row); if (controller.EditDialogOpen()) OpenList(false); }));
+        if (listed && controller.PreviewHudOn()) more.Add(new("preview", T("$s_skillpreview_title"), () => Report("onClickPreview", (uint)row)));
+        if (listed && UgcCubePaletteDialogController.IsDesign(cube)) more.Add(new("design", Own("design"), () => { Report("onDoubleClickCube", (uint)row); if (controller.EditDialogOpen()) OpenList(false); }));
         if (shown.Destroy) more.Add(new("destroy", T("$s_mail_remove"), () => { if (controller.Holder?.SelectedInfo?.InstanceId == cube.InstanceId) Report("onDestroyCubeItem"); }));
         string key = FormattableString.Invariant($"{cube.ItemId} {cube.InstanceId}");
         if (more.Count > 0)

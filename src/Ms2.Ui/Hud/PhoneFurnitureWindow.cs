@@ -193,7 +193,7 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
     public void Tick(double dt)
     {
         if (searchWait > 0 && (searchWait -= dt) <= 0) Search();
-        if (controller.Holder?.Selected is var now && !ReferenceEquals(now, hand)) { hand = now; recentOld = true; Mark(Strip); }
+        if (controller.Holder?.Selected is var now && !ReferenceEquals(now, hand)) { hand = now; recentOld = true; countWait = 0; Mark(Strip); }
         if ((countWait -= dt) <= 0)
         {
             countWait = CountSeconds;
@@ -234,6 +234,9 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
     /// <summary>The strip's width with the piece in the hand, <paramref name="words"/> beside it and so many others.</summary>
     int StripWidth(int words, int others) => M.Gap + 2 * (Piece + M.Gap) + (words > 0 ? words + M.Gap : 0) + others * (Piece + M.Gap);
 
+    /// <summary>The strip has another place or is gone.</summary>
+    public Action StripBuilt { get; set; }
+
     readonly List<PhoneRect> taken = new();
     PhoneRect room;
     bool mirrored;
@@ -246,10 +249,11 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         this.room = room;
         this.taken.Clear();
         this.taken.AddRange(taken);
-        PlaceStrip();
+        if (PlaceStrip()) Mark(Strip);
     }
 
-    void PlaceStrip()
+    /// <summary>True when it has another place. It marks nothing: a mark while the strip is built would wait for a frame that never comes.</summary>
+    bool PlaceStrip()
     {
         ReadRecent();
         var box = StripRoom(room, taken, StripHeight, StripWidth(0, 0), StripWidth(LeastWords, Math.Min(3, recent.Count)), StripWidth(WordsWide, recent.Count), M.Gap);
@@ -260,11 +264,11 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
             int w = StripWidth(words, others);
             box = new PhoneRect(Math.Clamp(room.X + room.W / 2 - w / 2, box.X, box.Right - w), box.Y, w, box.H);
         }
-        if (box == Strip.Box) return;
+        if (box == Strip.Box) return false;
         Strip.Box = box;
         Reveal();
-        Mark(Strip);
         if (!Open) TouchedChanged?.Invoke();
+        return true;
     }
 
     /// <summary>What of the strip's width the words and how many other pieces have.</summary>
@@ -389,9 +393,13 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
     protected override void Build(PhoneArea area)
     {
         area.List?.Clear();
-        if (area.Hidden) return;
-        if (area == Strip) BuildStrip();
-        else if (area == Details) BuildDetails();
+        if (area == Strip)
+        {
+            if (!area.Hidden) BuildStrip();
+            StripBuilt?.Invoke();
+        }
+        if (area.Hidden || area == Strip) return;
+        if (area == Details) BuildDetails();
         else if (area == Filters) BuildFilters();
         else if (area == Goods) BuildGoods();
         else if (area == Categories) BuildCategories();

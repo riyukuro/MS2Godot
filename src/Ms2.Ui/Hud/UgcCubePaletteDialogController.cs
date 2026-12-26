@@ -475,7 +475,12 @@ public sealed class UgcCubePaletteDialogController : UiController
     {
         if (!string.Equals(name, "getTooltipFromItemID", StringComparison.OrdinalIgnoreCase)) return base.GetUserData(name, args);
         if (!HasPc || args is not { Length: > 0 }) return null;
-        if (ItemOfRow((int)Rt.ToUint32(args[0]) + 1) is not { } item) return null;
+        return TipOf(ItemOfRow((int)Rt.ToUint32(args[0]) + 1));
+    }
+
+    IDictionary<string, object> TipOf(Item item)
+    {
+        if (item == null) return null;
         var tip = new ItemTooltip(Host.Model, 8);
         if (!tip.Fill(item)) return null;
         tip.Data.SetTooltipAlign(7);
@@ -483,8 +488,13 @@ public sealed class UgcCubePaletteDialogController : UiController
         return tip.Data;
     }
 
-    /// <summary>The item of a cube of the list, for the head of its details.</summary>
-    public Item ItemOf(UgcCube cube) => cube == null ? null : ItemOfRow(cube.Index);
+    /// <summary>The item of the cube that the native window shows, with its tooltip. The preview stays when the list is another one
+    /// (<see cref="UpdateCubePreview"/>), so its row can be another cube's or none.</summary>
+    public (Item Item, IDictionary<string, object> Tip) SheetOf(UgcCube cube)
+    {
+        var item = HasPc ? ItemOf(cube) : null;
+        return (item, TipOf(item));
+    }
 
     /// <summary>What was chosen in a palette, for the one that takes its place when the screen changed.</summary>
     public readonly record struct Choice(int Type, int Box, int Main, int Sub, int Sort, bool Usable, bool Owned, string Text, int ItemId);
@@ -536,9 +546,10 @@ public sealed class UgcCubePaletteDialogController : UiController
     }
 
     /// <summary>The item of a row (1-based) as vfunc_45 / OnClickPreview build it: id, rank, uid, count and look.</summary>
-    Item ItemOfRow(int index)
+    Item ItemOfRow(int index) => ItemOf(Holder?.FindByIndex(index));
+
+    Item ItemOf(UgcCube cube)
     {
-        var cube = Holder?.FindByIndex(index);
         if (cube?.Info == null || Ctx?.Tables?.Items is not { } items) return null;
         var item = Item.CreatePlain(items, cube.ItemId, ItemTooltip.ItemRank(items, cube.ItemId));
         if (item == null) return null;

@@ -1,5 +1,6 @@
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
+using Ms2.Ui.Guide;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using NUnit.Framework;
@@ -18,6 +19,7 @@ public partial class UgcCubePaletteDialogTests
     {
         public Rig R;
         public PhoneFurnitureWindow W;
+        public PhoneFurnitureHost Shown;
         public UgcCubePaletteDialogController C => R.C;
         double clock;
 
@@ -31,6 +33,7 @@ public partial class UgcCubePaletteDialogTests
             before?.Invoke(R);
             W = new PhoneFurnitureWindow(new PhoneKit(new PhoneMetrics(s, PhoneFurnitureWindow.LayoutWidth, text), new PhonePartsTests.Letters()), C) { Clock = () => clock };
             var host = new PhoneFurnitureHost(C, W, 1280, 720);
+            Shown = host;
             R.P = host.Player;
             R.Host = new UiHost(host.Player, C, new UiModel(tables) { HasLocalPlayer = true });
             Assert.That(R.Host.Load(), Is.True);
@@ -293,6 +296,78 @@ public partial class UgcCubePaletteDialogTests
         r.W.SearchFocusChanged(false);
         Assert.That((r.W.StepsBack(), r.W.Open, r.W.StepsBack()), Is.EqualTo((true, false, false)));
         Assert.That(r.C.Filter.Text, Is.EqualTo(word), "the list stays as it was for the next time");
+    }
+
+    /// <summary>The shown piece stays when the list becomes another one, whose rows are other pieces or none.</summary>
+    [Test, GameData]
+    public void OnAPhoneTheShownPieceIsDrawnWhenItIsNoLongerInTheList()
+    {
+        var r = new PhoneRig();
+        r.W.OpenList(true);
+        r.Tap(r.W.Goods, "piece 5");
+        r.Answer();
+        var shown = r.C.Preview.Value.Cube;
+        Assert.That(r.C.Holder.Cubes[5].ItemId, Is.EqualTo(shown.ItemId));
+        string word = r.C.Holder.Cubes.First(c => r.C.Holder.Cubes.Count(o => o.Name.Contains(c.Name, StringComparison.OrdinalIgnoreCase)) == 1 && !shown.Name.Contains(c.Name, StringComparison.OrdinalIgnoreCase)).Name;
+        r.C.SetSearchText(word);
+        for (int i = 0; i < 12; i++) r.Frame(0.05);       // before the server's answer
+        Assert.That(r.C.Holder.Cubes, Has.Count.EqualTo(1));
+        var (item, tip) = r.C.SheetOf(shown);
+        Assert.That((item?.ItemId, tip != null), Is.EqualTo(((int?)shown.ItemId, true)), "a row the list does not have");
+        r.W.PreviewChanged();
+        r.W.Settle();
+        r.Answer();
+        Assert.That(r.C.Preview.Value.Cube.ItemId, Is.EqualTo(r.C.Holder.Cubes[0].ItemId));
+    }
+
+    /// <summary>Another text size or another screen makes the palette anew: what was chosen in it stays.</summary>
+    [Test, GameData]
+    public void OnAPhoneThePaletteMadeAnewHasWhatWasChosen()
+    {
+        var r = new PhoneRig();
+        r.C.OnCallback("onSubCategoryChange", [(uint)r.C.SubCategories[2].Id]);
+        r.C.OnCallback("onUseableCube", [true]);
+        r.Answer();
+        r.C.OnCallback("onSortCategoryChange", [2u]);
+        r.Answer();
+        r.W.OpenList(true);
+        r.Tap(r.W.Goods, "piece 4");
+        r.Answer();
+        var was = r.C.Chosen;
+        var again = new PhoneRig(FurnitureScreens[1]);
+        Assert.That(again.C.Chosen, Is.Not.EqualTo(was));
+        again.C.Choose(was);
+        again.Wait();
+        again.Answer();
+        Assert.That(again.C.Chosen, Is.EqualTo(was));
+        Assert.That((was.Sort, was.Usable, was.ItemId), Is.EqualTo((2, true, again.C.Holder.Selected.ItemId)));
+    }
+
+    /// <summary>The housing guide's arrow asks where the search field is: over the strip that is its button for the list, in the open
+    /// list there is none.</summary>
+    [Test, GameData]
+    public void OnAPhoneTheGuidesArrowFindsTheListsButton()
+    {
+        var r = new PhoneRig();
+        r.Shown.Place(100, 50, 2);
+        Compare();
+        r.W.Mirrored = true;
+        r.W.Settle();
+        Compare();
+        r.W.OpenList(true);
+        r.W.Settle();
+        Assert.That(Asked().Visible, Is.False);
+        r.W.OpenList(false);
+        r.W.Settle();
+        Compare();
+
+        GuideNode Asked() => new GuideObjectNode(r.R.Host, r.R.Host.Entity).Child("m_cubeSearch");
+        void Compare()
+        {
+            var b = r.Find(r.W.Strip, "list").Box;
+            var at = Asked();
+            Assert.That((at.Visible, at.Position.X, at.Position.Y, at.WidthCeil), Is.EqualTo((true, (b.X + b.W / 2.0 - 100) / 2, (b.Y - 50) / 2.0, 0.0)));
+        }
     }
 
     /// <summary>The key of the build mode's end steps back in the open list, then does what it does in the movie.</summary>

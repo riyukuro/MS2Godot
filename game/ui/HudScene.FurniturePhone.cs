@@ -63,7 +63,7 @@ public partial class HudScene
     {
         if (PhoneFurniture is not { } furniture) return;
         furniture.Mirrored = touchPlaced && touchLayout.Mirrored;
-        furniture.Away = !furniture.Open && (touchOpen is TouchOpen.Menu or TouchOpen.Map || phoneChatOpen || PhoneWindows.HasScreen);
+        furniture.Away = !furniture.Open && (touchOpen is TouchOpen.Menu or TouchOpen.Map || phoneChatOpen || phoneHouse is { Open: true } || PhoneWindows.HasScreen);
         PlacePhoneFurniture(furniture);
         furniture.Tick(delta);
     }
