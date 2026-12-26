@@ -307,7 +307,7 @@ public class ProgressWindowTests
         r.Press();
         if (r.No != null)
         {
-            r.No();
+            r.Hand.Redraws("refused", r.No);
             r.Later();
             Assert.That(r.Lit(), Is.True, "refused");
             r.Press(); r.Press();
@@ -316,7 +316,7 @@ public class ProgressWindowTests
         int before = r.Sent.Count;
         r.Wait(OnceEach.Waits - 0.1);
         Assert.That(r.Lit(), Is.False);
-        r.Wait(0.2);
+        r.Hand.Redraws("no answer came", () => r.Wait(0.2));
         Assert.That(r.Lit(), Is.True, "no answer came");
         r.Press(); r.Press();
         Assert.That(r.Sent, Has.Count.EqualTo(before + 1));

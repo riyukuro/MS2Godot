@@ -125,6 +125,14 @@ sealed class ProgressHand
     }
     public bool Lit(Enum spot, int index = 0) => Pc.PlaceOf(new(Convert.ToInt32(spot), index)) is { Off: false };
 
+    /// <summary>What <paramref name="what"/> changes is drawn again: a window that was drawn has to be told. A page says it by its parts.</summary>
+    public void Redraws(string when, Action what)
+    {
+        Pc?.TakeMarks();
+        what();
+        if (Pc != null) Assert.That(Pc.Dirty, Is.True, when + ": the window is drawn again");
+    }
+
     public IEnumerable<PhonePart> Parts(PhoneArea a) => a.Hidden ? [] : a.Parts.Concat(a.List?.Parts ?? []);
 
     /// <summary>The part of a name, wherever it stands on the page.</summary>
