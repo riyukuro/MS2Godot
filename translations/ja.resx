@@ -1,0 +1,3958 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="$s_wedding_affinity_title" xml:space="preserve">
+    <value>親密度</value>
+  </data>
+  <data name="$s_wedding_affinity_info_tab" xml:space="preserve">
+    <value>親密度の上げ方</value>
+  </data>
+  <data name="$s_wedding_affinity_info_title" xml:space="preserve">
+    <value>親密度を上げる方法</value>
+  </data>
+  <data name="$s_wedding_affinity_info_history" xml:space="preserve">
+    <value>親密度の記録</value>
+  </data>
+  <data name="$s_wedding_affinity_info_desc1" xml:space="preserve">
+    <value>親密度は毎日少しずつ上がります。
+次のことでも上がります。</value>
+  </data>
+  <data name="$s_wedding_affinity_info_desc2" xml:space="preserve">
+    <value>一緒に過ごした日数
+結婚してから1日ごとに上がります。
+
+二人ともログイン
+二人がログインすると上がります。
+
+夫婦のメッセージ
+どちらかが新しいメッセージを
+書くと上がります。</value>
+  </data>
+  <data name="$s_wedding_affinity_info_desc3" xml:space="preserve">
+    <value>* どちらかがログインしなかった日は親密度が下がります。</value>
+  </data>
+  <data name="$s_wedding_billboard_title" xml:space="preserve">
+    <value>結婚式掲示板</value>
+  </data>
+  <data name="$s_wedding_billboard_sub_desc" xml:space="preserve">
+    <value>ゲストを迎えている結婚式を確認して、出席できます。</value>
+  </data>
+  <data name="$s_wedding_billboard_couple" xml:space="preserve">
+    <value>新郎新婦</value>
+  </data>
+  <data name="$s_wedding_billboard_date" xml:space="preserve">
+    <value>日時</value>
+  </data>
+  <data name="$s_wedding_billboard_hall" xml:space="preserve">
+    <value>会場</value>
+  </data>
+  <data name="$s_wedding_billboard_attend" xml:space="preserve">
+    <value>出席</value>
+  </data>
+  <data name="$s_wedding_billboard_refresh" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="$s_wedding_billboard_empty" xml:space="preserve">
+    <value>今ゲストを迎えている結婚式はありません。</value>
+  </data>
+  <data name="$s_wedding_dialog_title" xml:space="preserve">
+    <value>結婚</value>
+  </data>
+  <data name="$s_wedding_dialog_info_tooltip" xml:space="preserve">
+    <value>クリックすると親密度の内訳を確認できます。</value>
+  </data>
+  <data name="$s_wedding_dialog_my_message" xml:space="preserve">
+    <value>自分から</value>
+  </data>
+  <data name="$s_wedding_dialog_partner_message" xml:space="preserve">
+    <value>相手から</value>
+  </data>
+  <data name="$s_wedding_dialog_default_message" xml:space="preserve">
+    <value>ここに書いてください</value>
+  </data>
+  <data name="$s_wedding_dialog_message_save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="$s_wedding_dialog_message_cancel" xml:space="preserve">
+    <value>やめる</value>
+  </data>
+  <data name="$s_wedding_dialog_picture_change" xml:space="preserve">
+    <value>写真を変更</value>
+  </data>
+  <data name="$s_wedding_dialog_skill_receive" xml:space="preserve">
+    <value>受け取る</value>
+  </data>
+  <data name="$s_wedding_dialog_divorce" xml:space="preserve">
+    <value>離婚</value>
+  </data>
+  <data name="$s_wedding_dialog_divorce_request_" xml:space="preserve">
+    <value>離婚が申請されました。</value>
+  </data>
+  <data name="$s_wedding_guest_title" xml:space="preserve">
+    <value>ゲストを追加</value>
+  </data>
+  <data name="$s_wedding_guest_add" xml:space="preserve">
+    <value>追加</value>
+  </data>
+  <data name="$s_wedding_guest_tab_select_all" xml:space="preserve">
+    <value>全体選択</value>
+  </data>
+  <data name="$s_wedding_guest_tab_stranger" xml:space="preserve">
+    <value>招待するキャラクターの名前を入力</value>
+  </data>
+  <data name="$s_wedding_guest_tab_stranger_find" xml:space="preserve">
+    <value>検索</value>
+  </data>
+  <data name="$s_wedding_invitation_title" xml:space="preserve">
+    <value>結婚式の招待状</value>
+  </data>
+  <data name="$s_wedding_invitation_date" xml:space="preserve">
+    <value>日時</value>
+  </data>
+  <data name="$s_wedding_invitation_hall" xml:space="preserve">
+    <value>会場</value>
+  </data>
+  <data name="$s_wedding_invitation_add" xml:space="preserve">
+    <value>追加</value>
+  </data>
+  <data name="$s_wedding_invitation_send" xml:space="preserve">
+    <value>送信</value>
+  </data>
+  <data name="$s_wedding_hall_list_title" xml:space="preserve">
+    <value>結婚式一覧</value>
+  </data>
+  <data name="$s_wedding_hall_list_desc" xml:space="preserve">
+    <value>参加する結婚式を選んでください。</value>
+  </data>
+  <data name="$s_wedding_hall_list_open" xml:space="preserve">
+    <value>まもなく開始</value>
+  </data>
+  <data name="$s_wedding_hall_list_progress" xml:space="preserve">
+    <value>進行中</value>
+  </data>
+  <data name="$s_wedding_hall_list_enter" xml:space="preserve">
+    <value>入場</value>
+  </data>
+  <data name="$s_weddinghall_enter_message_type1" xml:space="preserve">
+    <value>もうすぐあなたの結婚式が始まります。会場に入ってください。</value>
+  </data>
+  <data name="$s_weddinghall_enter_button_type1" xml:space="preserve">
+    <value>入場する</value>
+  </data>
+  <data name="$s_weddinghall_enter_message_type2" xml:space="preserve">
+    <value>もうすぐ参加できる結婚式が始まります。リストから選んでください。</value>
+  </data>
+  <data name="$s_weddinghall_enter_button_type2" xml:space="preserve">
+    <value>リストを見る</value>
+  </data>
+  <data name="$s_weddinghall_reservation_title" xml:space="preserve">
+    <value>結婚式場の予約</value>
+  </data>
+  <data name="$s_weddinghall_grade_1" xml:space="preserve">
+    <value>家庭的</value>
+  </data>
+  <data name="$s_weddinghall_grade_2" xml:space="preserve">
+    <value>にぎやか</value>
+  </data>
+  <data name="$s_weddinghall_grade_3" xml:space="preserve">
+    <value>豪華</value>
+  </data>
+  <data name="$s_weddinghall_reservation_item" xml:space="preserve">
+    <value>付属の贈り物</value>
+  </data>
+  <data name="$s_weddinghall_reservation_price" xml:space="preserve">
+    <value>費用</value>
+  </data>
+  <data name="$s_weddinghall_reservation_publicable" xml:space="preserve">
+    <value>参加できる人</value>
+  </data>
+  <data name="$s_weddinghall_reservation_public" xml:space="preserve">
+    <value>誰でも
+（結婚式掲示板に載ります）</value>
+  </data>
+  <data name="$s_weddinghall_reservation_private" xml:space="preserve">
+    <value>招待したゲストのみ</value>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_am" xml:space="preserve">
+    <value>午前</value>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_pm" xml:space="preserve">
+    <value>午後</value>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_tooltip" xml:space="preserve">
+    <value>会場を予約できるのは、婚約してから数日の間だけです。</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_hall" xml:space="preserve">
+    <value>会場</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_date" xml:space="preserve">
+    <value>日時</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_price" xml:space="preserve">
+    <value>費用</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_publicable" xml:space="preserve">
+    <value>参加できる人</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_public" xml:space="preserve">
+    <value>公開</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_private" xml:space="preserve">
+    <value>招待したゲストのみ</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_tooltip" xml:space="preserve">
+    <value>* 予約の変更や取り消しは予約した本人だけができます。結婚式の数時間前からはできません。
+* 取り消すには相手の同意が必要です。</value>
+  </data>
+  <data name="$s_ugc_image_title_wedding_profile" xml:space="preserve">
+    <value>夫婦の写真</value>
+  </data>
+  <data name="$s_tooltip_ugcupload_wedding_profile_apply" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;写真を使う&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+選んだ写真を結婚ウィンドウに表示します。</value>
+  </data>
+  <data name="$s_mentoring_title" xml:space="preserve">
+    <value>メイプル冒険者学校</value>
+  </data>
+  <data name="$s_mentoring_shop" xml:space="preserve">
+    <value>商店</value>
+  </data>
+  <data name="$s_mentoring_online" xml:space="preserve">
+    <value>オンライン</value>
+  </data>
+  <data name="$s_mentoring_offline" xml:space="preserve">
+    <value>オフライン</value>
+  </data>
+  <data name="$s_mentoring_party_request" xml:space="preserve">
+    <value>パーティ招待</value>
+  </data>
+  <data name="$s_mentoring_find_mentee_notify" xml:space="preserve">
+    <value>教え子を探しましょう！</value>
+  </data>
+  <data name="$s_mentoring_mentee_mymentor" xml:space="preserve">
+    <value>あなたの先生</value>
+  </data>
+  <data name="$s_mentoring_mentee_search_mentor" xml:space="preserve">
+    <value>先生を選ぶ</value>
+  </data>
+  <data name="$s_mentoring_mentee_recommend_mentor" xml:space="preserve">
+    <value>先生と一緒にメイプルワールドを巡りましょう！</value>
+  </data>
+  <data name="$s_mentoring_mentee_coin_desc" xml:space="preserve">
+    <value>今日の教え子ポイント</value>
+  </data>
+  <data name="$s_mentoring_mentee_party_reward" xml:space="preserve">
+    <value>* 毎日ログインすると教え子ポイントがもらえます。
+* ダンジョンやレイドをクリアするとさらにもらえます。難しいほど多くなります。</value>
+  </data>
+  <data name="$s_mentoring_mentor_mymentor" xml:space="preserve">
+    <value>あなたの教え子</value>
+  </data>
+  <data name="$s_mentoring_mentor_search_mentor" xml:space="preserve">
+    <value>教え子探し</value>
+  </data>
+  <data name="$s_mentoring_mentor_coin_desc" xml:space="preserve">
+    <value>今日の先生ポイント</value>
+  </data>
+  <data name="$s_mentoring_mentor_party_reward" xml:space="preserve">
+    <value>* 教え子と一緒にダンジョンやレイドをクリアすると先生ポイントがもらえます。
+* パーティにいるほかの復帰プレイヤーからも少しもらえます。</value>
+  </data>
+  <data name="$s_mentoring_register_button" xml:space="preserve">
+    <value>登録する</value>
+  </data>
+  <data name="$s_mentoring_register_mentee_user" xml:space="preserve">
+    <value>復帰キャラクターは1アカウントにつき1体だけ登録できます。
+このキャラクターを登録しますか？</value>
+  </data>
+  <data name="$s_mentoring_register_mentor_user" xml:space="preserve">
+    <value>先生は1アカウントにつき1体だけ登録できます。
+このキャラクターを登録しますか？</value>
+  </data>
+  <data name="$s_mentoring_buff_name" xml:space="preserve">
+    <value>おかえりなさい</value>
+  </data>
+  <data name="$s_mentoring_buff_desc" xml:space="preserve">
+    <value>復帰キャラクターが同じパーティ、同じチャンネル、同じマップにいる間、効果が続きます。</value>
+  </data>
+  <data name="$s_mentoring_reward_title" xml:space="preserve">
+    <value>報酬</value>
+  </data>
+  <data name="$s_mentoring_reward_coin" xml:space="preserve">
+    <value>ポイント</value>
+  </data>
+  <data name="$s_mentoring_reward_button" xml:space="preserve">
+    <value>受け取る</value>
+  </data>
+  <data name="$s_mentoring_mission_reset" xml:space="preserve">
+    <value>7日間、毎日0時に新しい教え子ミッションが始まります。</value>
+  </data>
+  <data name="$s_mentoring_mission_day1" xml:space="preserve">
+    <value>1日目</value>
+  </data>
+  <data name="$s_mentoring_mission_day2" xml:space="preserve">
+    <value>2日目</value>
+  </data>
+  <data name="$s_mentoring_mission_day3" xml:space="preserve">
+    <value>3日目</value>
+  </data>
+  <data name="$s_mentoring_mission_day4" xml:space="preserve">
+    <value>4日目</value>
+  </data>
+  <data name="$s_mentoring_mission_day5" xml:space="preserve">
+    <value>5日目</value>
+  </data>
+  <data name="$s_mentoring_mission_day6" xml:space="preserve">
+    <value>6日目</value>
+  </data>
+  <data name="$s_mentoring_mission_day7" xml:space="preserve">
+    <value>7日目</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_page_title" xml:space="preserve">
+    <value>招待</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_desc" xml:space="preserve">
+    <value>あなたを教え子にしたい先生がここに表示されます。</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_candidate_mento" xml:space="preserve">
+    <value>招待してくれた先生</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_renderer_accept" xml:space="preserve">
+    <value>受諾</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_renderer_reject" xml:space="preserve">
+    <value>拒否</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_page_title" xml:space="preserve">
+    <value>教え子を探す</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_recommend_mentee" xml:space="preserve">
+    <value>おすすめの教え子</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_invite_custom" xml:space="preserve">
+    <value>名前で招待する</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_invite_button" xml:space="preserve">
+    <value>招待する</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_renderer_invite" xml:space="preserve">
+    <value>招待する</value>
+  </data>
+  <data name="$s_mentoring_invite_renderer_whisper" xml:space="preserve">
+    <value>ささやき</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_title" xml:space="preserve">
+    <value>バッジアップグレード</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_desc1" xml:space="preserve">
+    <value>* コアをすべて集めると報酬を受け取れます。</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_desc2" xml:space="preserve">
+    <value>* 報酬を受け取ってもコアはなくなりません。</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_guide" xml:space="preserve">
+    <value>コアはモンスターのほか、釣りや演奏でも手に入ります。バッジに使うと追加ステータスが上がります。</value>
+  </data>
+  <data name="$s_inventory_unlimited_enchant" xml:space="preserve">
+    <value>限界突破</value>
+  </data>
+  <data name="$s_inventory_unlimited_enchant_tooltip" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;限界突破&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+装備をエンチャントの上限を超えて強化します。
+限界突破を担当するNPCを呼び出します。</value>
+  </data>
+  <data name="$s_inventory_unlimited_enchant_disable_tooltip" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;限界突破&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+装備をエンチャントの上限を超えて強化します。</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_title" xml:space="preserve">
+    <value>限界突破する装備</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_notice" xml:space="preserve">
+    <value>装備を選んでください</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_desc" xml:space="preserve">
+    <value>装備をエンチャントの上限を超えて強化します。
+&lt;font color='#ec686e'&gt;限界突破する装備を選んでください。&lt;/font&gt;</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_enchant" xml:space="preserve">
+    <value>限界突破</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_retry" xml:space="preserve">
+    <value>もう一度</value>
+  </data>
+  <data name="$s_ms2godot_community_more" xml:space="preserve">
+    <value>その他</value>
+  </data>
+  <data name="$s_ms2godot_community_choose" xml:space="preserve">
+    <value>リストからプレイヤーを選んでください</value>
+  </data>
+  <data name="$s_ms2godot_pad_ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="$s_ms2godot_pad_restock" xml:space="preserve">
+    <value>今すぐ商品を入れ替えますか？</value>
+  </data>
+  <data name="$s_ms2godot_pad_no" xml:space="preserve">
+    <value>いいえ</value>
+  </data>
+  <data name="$s_ms2godot_pad_close" xml:space="preserve">
+    <value>閉じる</value>
+  </data>
+  <data name="$s_ms2godot_pad_back" xml:space="preserve">
+    <value>戻る</value>
+  </data>
+  <data name="$s_ms2godot_pad_take" xml:space="preserve">
+    <value>取り出す</value>
+  </data>
+  <data name="$s_ms2godot_pad_track" xml:space="preserve">
+    <value>追跡</value>
+  </data>
+  <data name="$s_ms2godot_pad_untrack" xml:space="preserve">
+    <value>追跡をやめる</value>
+  </data>
+  <data name="$s_ms2godot_pad_boss" xml:space="preserve">
+    <value>ボスの報酬</value>
+  </data>
+  <data name="$s_ms2godot_pad_portal" xml:space="preserve">
+    <value>ポータルを通る</value>
+  </data>
+  <data name="$s_ms2godot_pad_type" xml:space="preserve">
+    <value>入力</value>
+  </data>
+  <data name="$s_ms2godot_pad_change" xml:space="preserve">
+    <value>変更</value>
+  </data>
+  <data name="$s_ms2godot_pad_choose" xml:space="preserve">
+    <value>選択</value>
+  </data>
+  <data name="$s_ms2godot_pad_more" xml:space="preserve">
+    <value>その他</value>
+  </data>
+  <data name="$s_ms2godot_pad_move" xml:space="preserve">
+    <value>持つ</value>
+  </data>
+  <data name="$s_ms2godot_pad_put" xml:space="preserve">
+    <value>ここに置く</value>
+  </data>
+  <data name="$s_ms2godot_pad_tabs" xml:space="preserve">
+    <value>タブ</value>
+  </data>
+  <data name="$s_ms2godot_pad_categories" xml:space="preserve">
+    <value>分類</value>
+  </data>
+  <data name="$s_ms2godot_pad_window" xml:space="preserve">
+    <value>次のウィンドウ</value>
+  </data>
+  <data name="$s_ms2godot_pad_mark" xml:space="preserve">
+    <value>チェック</value>
+  </data>
+  <data name="$s_ms2godot_pad_unmark" xml:space="preserve">
+    <value>チェックを外す</value>
+  </data>
+  <data name="$s_ms2godot_guide_tap_menu" xml:space="preserve">
+    <value>メニューをタップ</value>
+  </data>
+  <data name="$s_ms2godot_touch_main" xml:space="preserve">
+    <value>メイン操作</value>
+  </data>
+  <data name="$s_ms2godot_touch_other" xml:space="preserve">
+    <value>その他の操作</value>
+  </data>
+  <data name="$s_ms2godot_option_in_game" xml:space="preserve">
+    <value>ゲームに入ると使えます</value>
+  </data>
+  <data name="$s_ms2godot_option_go_there" xml:space="preserve">
+    <value>アクセシビリティ</value>
+  </data>
+  <data name="$s_ms2godot_option_keep" xml:space="preserve">
+    <value>キャンセル</value>
+  </data>
+  <data name="$s_ms2godot_option_reset_row" xml:space="preserve">
+    <value>この設定を初期値に戻しますか？</value>
+  </data>
+  <data name="$s_ms2godot_option_results" xml:space="preserve">
+    <value>検索結果</value>
+  </data>
+  <data name="$s_ms2godot_option_no_match" xml:space="preserve">
+    <value>見つかりませんでした</value>
+  </data>
+  <data name="$s_ms2godot_option_one_match" xml:space="preserve">
+    <value>1件</value>
+  </data>
+  <data name="$s_ms2godot_option_matches" xml:space="preserve">
+    <value>{0}件</value>
+  </data>
+  <data name="$s_ms2godot_option_first_match" xml:space="preserve">
+    <value>最初の結果へ移動</value>
+  </data>
+  <data name="$s_ms2godot_option_filter_keys" xml:space="preserve">
+    <value>キーを絞り込む...</value>
+  </data>
+  <data name="$s_ms2godot_option_filter_clear" xml:space="preserve">
+    <value>絞り込みを解除</value>
+  </data>
+  <data name="$s_ms2godot_option_unbind" xml:space="preserve">
+    <value>割り当てを解除</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_page" xml:space="preserve">
+    <value>スキルの上をフリックするとページが変わります。</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_potion" xml:space="preserve">
+    <value>ポーションボタンを長押しすると2つ目のアイテムを使えます。</value>
+  </data>
+  <data name="$s_ms2godot_touch_help_menu" xml:space="preserve">
+    <value>その他の機能はメニューアイコンをタップしてください。</value>
+  </data>
+  <data name="$s_ms2godot_scale_set" xml:space="preserve">
+    <value>画面に合わせてUIの大きさを{0}%にしました（{1} -&gt; {2}）。</value>
+  </data>
+  <data name="$s_ms2godot_scale_keep" xml:space="preserve">
+    <value>このまま</value>
+  </data>
+  <data name="$s_ms2godot_scale_classic" xml:space="preserve">
+    <value>100%にする</value>
+  </data>
+  <data name="$s_ms2godot_quest_track" xml:space="preserve">
+    <value>追跡</value>
+  </data>
+  <data name="$s_ms2godot_quest_tracked" xml:space="preserve">
+    <value>追跡中</value>
+  </data>
+  <data name="$s_ms2godot_quest_always_tracked" xml:space="preserve">
+    <value>常に追跡されるクエストです</value>
+  </data>
+  <data name="$s_ms2godot_quest_tracked_quests" xml:space="preserve">
+    <value>追跡中のクエスト</value>
+  </data>
+  <data name="$s_ms2godot_quest_of" xml:space="preserve">
+    <value>{0}/{1}</value>
+  </data>
+  <data name="$s_ms2godot_quest_chapter" xml:space="preserve">
+    <value>クエスト {0}/{1}</value>
+  </data>
+  <data name="$s_ms2godot_quest_ready" xml:space="preserve">
+    <value>完了可能</value>
+  </data>
+  <data name="$s_ms2godot_guild_choose" xml:space="preserve">
+    <value>リストから選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_guild_none" xml:space="preserve">
+    <value>まだ何もありません。</value>
+  </data>
+  <data name="$s_ms2godot_guild_no_right" xml:space="preserve">
+    <value>ギルドでの階級ではできません。</value>
+  </data>
+  <data name="$s_ms2godot_guild_memo" xml:space="preserve">
+    <value>自分のメモ</value>
+  </data>
+  <data name="$s_ms2godot_mail_wait" xml:space="preserve">
+    <value>少々お待ちください。前の要求の返事がまだです。</value>
+  </data>
+  <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
+    <value>先に手紙をチェックしてください。</value>
+  </data>
+  <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
+    <value>ここにはチェックできる手紙がありません。</value>
+  </data>
+  <data name="$s_ms2godot_mail_first_page" xml:space="preserve">
+    <value>最初のページです。</value>
+  </data>
+  <data name="$s_ms2godot_mail_last_page" xml:space="preserve">
+    <value>最後のページです。</value>
+  </data>
+  <data name="$s_ms2godot_mail_no_answer" xml:space="preserve">
+    <value>この手紙には返信できません。</value>
+  </data>
+  <data name="$s_ms2godot_mail_nothing_inside" xml:space="preserve">
+    <value>受け取るものがありません。</value>
+  </data>
+  <data name="$s_ms2godot_mail_offer_runs" xml:space="preserve">
+    <value>広告は購入後か期限切れ後に削除できます。</value>
+  </data>
+  <data name="$s_ms2godot_map_show" xml:space="preserve">
+    <value>表示：{0}</value>
+  </data>
+  <data name="$s_ms2godot_map_locate" xml:space="preserve">
+    <value>現在地</value>
+  </data>
+  <data name="$s_ms2godot_map_finds" xml:space="preserve">
+    <value>検索結果</value>
+  </data>
+  <data name="$s_ms2godot_map_taxi" xml:space="preserve">
+    <value>タクシーに乗る</value>
+  </data>
+  <data name="$s_ms2godot_map_air_taxi" xml:space="preserve">
+    <value>エアタクシー（{0}）</value>
+  </data>
+  <data name="$s_ms2godot_map_boss" xml:space="preserve">
+    <value>ボスの報酬</value>
+  </data>
+  <data name="$s_ms2godot_map_portal" xml:space="preserve">
+    <value>ポータルに入る</value>
+  </data>
+  <data name="$s_ms2godot_language_next_scene" xml:space="preserve">
+    <value>新しい言語は、次にキャラクター選択画面へ移動したときから使われます。</value>
+  </data>
+  <data name="$s_ms2godot_setup_checking" xml:space="preserve">
+    <value>UIコードを確認中</value>
+  </data>
+  <data name="$s_ms2godot_setup_ui" xml:space="preserve">
+    <value>ゲームファイルからUIを作成中（このファイルでの初回起動）...</value>
+  </data>
+  <data name="$s_ms2godot_setup_movies" xml:space="preserve">
+    <value>UIムービーを読み込み中</value>
+  </data>
+  <data name="$s_ms2godot_setup_translating" xml:space="preserve">
+    <value>UIコードを変換中</value>
+  </data>
+  <data name="$s_ms2godot_setup_compiling" xml:space="preserve">
+    <value>UIコードをコンパイル中</value>
+  </data>
+  <data name="$s_ms2godot_setup_machine" xml:space="preserve">
+    <value>この端末用にUIコードをコンパイル中</value>
+  </data>
+  <data name="$s_ms2godot_setup_layouts" xml:space="preserve">
+    <value>UIレイアウトを読み込み中</value>
+  </data>
+  <data name="$s_ms2godot_setup_images" xml:space="preserve">
+    <value>UI画像を読み込み中</value>
+  </data>
+  <data name="$s_ms2godot_setup_players" xml:space="preserve">
+    <value>キャラクターの動きを準備中</value>
+  </data>
+  <data name="$s_ms2godot_setup_lamps" xml:space="preserve">
+    <value>街灯を読み込み中</value>
+  </data>
+  <data name="$s_ms2godot_setup_done" xml:space="preserve">
+    <value>完了</value>
+  </data>
+  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
+    <value>この端末用にグラフィックを準備中（初回のみ）...</value>
+  </data>
+  <data name="$s_ms2godot_setup_opening" xml:space="preserve">
+    <value>ゲームのウィンドウを開いています</value>
+  </data>
+  <data name="$s_ms2godot_setup_field" xml:space="preserve">
+    <value>マップを読み込み中</value>
+  </data>
+  <data name="$s_ms2godot_setup_frames" xml:space="preserve">
+    <value>マップのグラフィックをコンパイル中：現在{0}フレーム</value>
+  </data>
+  <data name="$s_ms2godot_language_preparing" xml:space="preserve">
+    <value>新しい言語を準備しています。準備ができしだい使われます。</value>
+  </data>
+  <data name="$s_ms2godot_options_next_map" xml:space="preserve">
+    <value>一部の変更は次のマップから適用されます。</value>
+  </data>
+  <data name="$s_ms2godot_options_not_saved" xml:space="preserve">
+    <value>設定を保存できませんでした。ゲームを終了すると失われます。</value>
+  </data>
+  <data name="$s_ms2godot_settings_not_ours" xml:space="preserve">
+    <value>このクライアントの設定ファイルではありません。「設定を書き出す」で作成したファイルまたはフォルダのみ読み込めます。</value>
+  </data>
+  <data name="$s_ms2godot_bag_trade" xml:space="preserve">
+    <value>取引</value>
+  </data>
+  <data name="$s_ms2godot_bag_sell" xml:space="preserve">
+    <value>販売</value>
+  </data>
+  <data name="$s_ms2godot_bag_equip" xml:space="preserve">
+    <value>装着</value>
+  </data>
+  <data name="$s_ms2godot_bag_use" xml:space="preserve">
+    <value>使用</value>
+  </data>
+  <data name="$s_ms2godot_bag_store" xml:space="preserve">
+    <value>保管</value>
+  </data>
+  <data name="$s_ms2godot_bag_dress" xml:space="preserve">
+    <value>着せる</value>
+  </data>
+  <data name="$s_ms2godot_bag_add" xml:space="preserve">
+    <value>追加</value>
+  </data>
+  <data name="$s_ms2godot_bag_register" xml:space="preserve">
+    <value>登録</value>
+  </data>
+  <data name="$s_ms2godot_bag_name" xml:space="preserve">
+    <value>名前を付ける</value>
+  </data>
+  <data name="$s_ms2godot_bag_open" xml:space="preserve">
+    <value>開く</value>
+  </data>
+  <data name="$s_ms2godot_bag_read" xml:space="preserve">
+    <value>読む</value>
+  </data>
+  <data name="$s_ms2godot_bag_learn" xml:space="preserve">
+    <value>習得</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
+    <value>このアイテムは取引に出せません。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_sell" xml:space="preserve">
+    <value>このアイテムはお店で売れません。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_store" xml:space="preserve">
+    <value>このアイテムは倉庫に入れられません。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
+    <value>マネキンに着せられないアイテムです。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_donate" xml:space="preserve">
+    <value>このアイテムは寄付できません。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_dismantle" xml:space="preserve">
+    <value>このアイテムは分解できません。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_lock" xml:space="preserve">
+    <value>ロックできないアイテムです。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_register" xml:space="preserve">
+    <value>このアイテムは登録できません。</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_play" xml:space="preserve">
+    <value>ここでは演奏できないアイテムです。</value>
+  </data>
+  <data name="$s_ms2godot_bag_merets" xml:space="preserve">
+    <value>メロット</value>
+  </data>
+  <data name="$s_ms2godot_bag_more" xml:space="preserve">
+    <value>その他</value>
+  </data>
+  <data name="$s_ms2godot_bag_character" xml:space="preserve">
+    <value>キャラクター</value>
+  </data>
+  <data name="$s_ms2godot_bag_wardrobe" xml:space="preserve">
+    <value>装備セット</value>
+  </data>
+  <data name="$s_ms2godot_bag_choose" xml:space="preserve">
+    <value>アイテムを選んでください</value>
+  </data>
+  <data name="$s_ms2godot_bag_this_one" xml:space="preserve">
+    <value>このアイテム</value>
+  </data>
+  <data name="$s_ms2godot_bag_equipped" xml:space="preserve">
+    <value>装備中</value>
+  </data>
+  <data name="$s_ms2godot_bag_take_off" xml:space="preserve">
+    <value>外す</value>
+  </data>
+  <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
+    <value>装備中のものだけ</value>
+  </data>
+  <data name="$s_ms2godot_bag_quick_slot" xml:space="preserve">
+    <value>クイックスロット</value>
+  </data>
+  <data name="$s_ms2godot_bag_preview" xml:space="preserve">
+    <value>プレビュー</value>
+  </data>
+  <data name="$s_ms2godot_bag_link" xml:space="preserve">
+    <value>チャットに表示</value>
+  </data>
+  <data name="$s_ms2godot_bag_move" xml:space="preserve">
+    <value>移動</value>
+  </data>
+  <data name="$s_ms2godot_bag_drop" xml:space="preserve">
+    <value>捨てる</value>
+  </data>
+  <data name="$s_ms2godot_bag_keep" xml:space="preserve">
+    <value>捨てない</value>
+  </data>
+  <data name="$s_ms2godot_bag_place" xml:space="preserve">
+    <value>置く場所をタップ</value>
+  </data>
+  <data name="$s_ms2godot_bag_not_now" xml:space="preserve">
+    <value>今はできません</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_points" xml:space="preserve">
+    <value>ステータスポイントが残っていません</value>
+  </data>
+  <data name="$s_ms2godot_bag_reset" xml:space="preserve">
+    <value>初期化</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_reset" xml:space="preserve">
+    <value>初期化するステータスポイントがありません</value>
+  </data>
+  <data name="$s_ms2godot_bag_title" xml:space="preserve">
+    <value>称号</value>
+  </data>
+  <data name="$s_ms2godot_bag_motto" xml:space="preserve">
+    <value>今日の一言</value>
+  </data>
+  <data name="$s_ms2godot_bag_insignia" xml:space="preserve">
+    <value>マーク</value>
+  </data>
+  <data name="$s_ms2godot_bag_news" xml:space="preserve">
+    <value>お知らせ</value>
+  </data>
+  <data name="$s_ms2godot_bag_wedding" xml:space="preserve">
+    <value>結婚</value>
+  </data>
+  <data name="$s_ms2godot_bag_guide" xml:space="preserve">
+    <value>ガイド</value>
+  </data>
+  <data name="$s_ms2godot_skill_put" xml:space="preserve">
+    <value>スロットに登録</value>
+  </data>
+  <data name="$s_ms2godot_skill_move" xml:space="preserve">
+    <value>別のスロットへ移動</value>
+  </data>
+  <data name="$s_ms2godot_skill_take_out" xml:space="preserve">
+    <value>スロットから外す</value>
+  </data>
+  <data name="$s_ms2godot_skill_tap_place" xml:space="preserve">
+    <value>スロットをタップしてください</value>
+  </data>
+  <data name="$s_ms2godot_skill_swap" xml:space="preserve">
+    <value>入れ替えるスロットをタップしてください</value>
+  </data>
+  <data name="$s_ms2godot_skill_page" xml:space="preserve">
+    <value>{0}ページ</value>
+  </data>
+  <data name="$s_ms2godot_skill_same_places" xml:space="preserve">
+    <value>大きさと配置はゲーム画面と同じです。</value>
+  </data>
+  <data name="$s_ms2godot_skill_empty_place" xml:space="preserve">
+    <value>空のスロットです。スキルを選んで「スロットに登録」をタップしてください。</value>
+  </data>
+  <data name="$s_ms2godot_skill_fixed_place" xml:space="preserve">
+    <value>今はこのスロットを変更できません。</value>
+  </data>
+  <data name="$s_ms2godot_skill_passive" xml:space="preserve">
+    <value>パッシブスキルは常に発動しています。スロットに登録する必要はありません。</value>
+  </data>
+  <data name="$s_ms2godot_skill_learn_first" xml:space="preserve">
+    <value>先にこのスキルを習得してください。</value>
+  </data>
+  <data name="$s_ms2godot_skill_save_first" xml:space="preserve">
+    <value>先にスキルを保存してください。</value>
+  </data>
+  <data name="$s_ms2godot_skill_not_now" xml:space="preserve">
+    <value>今はできません。</value>
+  </data>
+  <data name="$s_ms2godot_skill_not_learnt" xml:space="preserve">
+    <value>未習得</value>
+  </data>
+  <data name="$s_ms2godot_skill_level" xml:space="preserve">
+    <value>スキルレベル</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_lower" xml:space="preserve">
+    <value>このレベルは下げられません。</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_raise" xml:space="preserve">
+    <value>最高レベルです。</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_points" xml:space="preserve">
+    <value>スキルポイントが残っていません。</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_reset" xml:space="preserve">
+    <value>初期化するスキルポイントがありません。</value>
+  </data>
+  <data name="$s_ms2godot_skill_no_save" xml:space="preserve">
+    <value>保存する変更がありません。</value>
+  </data>
+  <data name="$s_ms2godot_skill_add_build" xml:space="preserve">
+    <value>スキルタブを追加</value>
+  </data>
+  <data name="$s_ms2godot_skill_choose" xml:space="preserve">
+    <value>スキルを選んでください</value>
+  </data>
+  <data name="$s_ms2godot_trade_open" xml:space="preserve">
+    <value>まだロックしていません</value>
+  </data>
+  <data name="$s_ms2godot_trade_changed" xml:space="preserve">
+    <value>変更あり。再確認してください</value>
+  </data>
+  <data name="$s_ms2godot_trade_they_changed" xml:space="preserve">
+    <value>相手の内容が変わりました。もう一度ご確認ください。</value>
+  </data>
+  <data name="$s_ms2godot_trade_mine_locked" xml:space="preserve">
+    <value>自分の内容はロック中です。</value>
+  </data>
+  <data name="$s_ms2godot_trade_both_first" xml:space="preserve">
+    <value>先に両方がロックする必要があります。</value>
+  </data>
+  <data name="$s_ms2godot_trade_mesos" xml:space="preserve">
+    <value>メルをいくら入れますか？</value>
+  </data>
+  <data name="$s_ms2godot_trade_put_in" xml:space="preserve">
+    <value>入れる</value>
+  </data>
+  <data name="$s_ms2godot_trade_take_back" xml:space="preserve">
+    <value>戻す</value>
+  </data>
+  <data name="$s_ms2godot_trade_is_in" xml:space="preserve">
+    <value>このアイテムはすでに取引に入っています。</value>
+  </data>
+  <data name="$s_ms2godot_trade_open_bag" xml:space="preserve">
+    <value>インベントリを開く</value>
+  </data>
+  <data name="$s_ms2godot_party_listed" xml:space="preserve">
+    <value>変更するには、先に登録を削除してください。</value>
+  </data>
+  <data name="$s_ms2godot_house_tools" xml:space="preserve">
+    <value>ツール</value>
+  </data>
+  <data name="$s_ms2godot_house_home" xml:space="preserve">
+    <value>ハウス</value>
+  </data>
+  <data name="$s_ms2godot_house_points" xml:space="preserve">
+    <value>ポイント</value>
+  </data>
+  <data name="$s_ms2godot_house_piece" xml:space="preserve">
+    <value>家具の設定</value>
+  </data>
+  <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
+    <value>今はできません。</value>
+  </data>
+  <data name="$s_ms2godot_shop_locked" xml:space="preserve">
+    <value>このアイテムはロックされています。</value>
+  </data>
+  <data name="$s_ms2godot_shop_wait" xml:space="preserve">
+    <value>少々お待ちください。</value>
+  </data>
+  <data name="$s_ms2godot_shop_price_changed" xml:space="preserve">
+    <value>価格が変わりました。もう一度ご確認ください。</value>
+  </data>
+  <data name="$s_ms2godot_shop_price" xml:space="preserve">
+    <value>価格</value>
+  </data>
+  <data name="$s_ms2godot_shop_total" xml:space="preserve">
+    <value>合計</value>
+  </data>
+  <data name="$s_ms2godot_shop_you_get" xml:space="preserve">
+    <value>受け取る金額</value>
+  </data>
+  <data name="$s_ms2godot_shop_your_money" xml:space="preserve">
+    <value>所持金</value>
+  </data>
+  <data name="$s_ms2godot_shop_take" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="$s_ms2godot_shop_try_on" xml:space="preserve">
+    <value>試着</value>
+  </data>
+  <data name="$s_ms2godot_shop_recipe" xml:space="preserve">
+    <value>レシピ</value>
+  </data>
+  <data name="$s_ms2godot_shop_empty" xml:space="preserve">
+    <value>何もありません。</value>
+  </data>
+  <data name="$s_ms2godot_shop_none_found" xml:space="preserve">
+    <value>見つかりませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_shop_restocks" xml:space="preserve">
+    <value>まもなく新商品入荷</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_days" xml:space="preserve">
+    <value>新商品：{0}日{1}時間後</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_hours" xml:space="preserve">
+    <value>新商品：{0}時間{1}分後</value>
+  </data>
+  <data name="$s_ms2godot_shop_time_minutes" xml:space="preserve">
+    <value>新商品：{0}分後</value>
+  </data>
+  <data name="$s_ms2godot_market_own" xml:space="preserve">
+    <value>出品中</value>
+  </data>
+  <data name="$s_ms2godot_market_not_taken" xml:space="preserve">
+    <value>このアイテムはブラックマーケットに出品できません。</value>
+  </data>
+  <data name="$s_ms2godot_enchant_transfer" xml:space="preserve">
+    <value>エンチャント移転</value>
+  </data>
+  <data name="$s_ms2godot_server_connect" xml:space="preserve">
+    <value>接続</value>
+  </data>
+  <data name="$s_ms2godot_server_single" xml:space="preserve">
+    <value>一人でプレイ</value>
+  </data>
+  <data name="$s_ms2godot_server_add" xml:space="preserve">
+    <value>追加</value>
+  </data>
+  <data name="$s_ms2godot_server_add_title" xml:space="preserve">
+    <value>サーバーを追加</value>
+  </data>
+  <data name="$s_ms2godot_server_edit_title" xml:space="preserve">
+    <value>サーバーを編集</value>
+  </data>
+  <data name="$s_ms2godot_server_address" xml:space="preserve">
+    <value>アドレス</value>
+  </data>
+  <data name="$s_ms2godot_server_address_hint" xml:space="preserve">
+    <value>ホスト:ポート</value>
+  </data>
+  <data name="$s_ms2godot_server_game" xml:space="preserve">
+    <value>バージョン</value>
+  </data>
+  <data name="$s_ms2godot_server_signal" xml:space="preserve">
+    <value>通信</value>
+  </data>
+  <data name="$s_ms2godot_server_korean" xml:space="preserve">
+    <value>韓国版</value>
+  </data>
+  <data name="$s_ms2godot_server_global" xml:space="preserve">
+    <value>グローバル版</value>
+  </data>
+  <data name="$s_ms2godot_server_chinese" xml:space="preserve">
+    <value>中国版 (CMS2)</value>
+  </data>
+  <data name="$s_ms2godot_server_checking" xml:space="preserve">
+    <value>確認中</value>
+  </data>
+  <data name="$s_ms2godot_server_up" xml:space="preserve">
+    <value>オンライン</value>
+  </data>
+  <data name="$s_ms2godot_server_down" xml:space="preserve">
+    <value>応答なし</value>
+  </data>
+  <data name="$s_ms2godot_server_ms" xml:space="preserve">
+    <value>{0} ms</value>
+  </data>
+  <data name="$s_ms2godot_server_last" xml:space="preserve">
+    <value>前回プレイ</value>
+  </data>
+  <data name="$s_ms2godot_server_empty" xml:space="preserve">
+    <value>サーバーがまだありません</value>
+  </data>
+  <data name="$s_ms2godot_server_empty_hint" xml:space="preserve">
+    <value>名前とアドレスを入力してサーバーを追加するか、一人でプレイしてください。</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_remove" xml:space="preserve">
+    <value>「{0}」をリストから削除しますか？</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_quit" xml:space="preserve">
+    <value>ゲームを終了しますか？</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_down" xml:space="preserve">
+    <value>「{0}」が応答しません。
+それでも接続しますか？</value>
+  </data>
+  <data name="$s_ms2godot_server_streamer" xml:space="preserve">
+    <value>サーバーを編集するには、環境設定で「配信者モード」をオフにしてください。</value>
+  </data>
+  <data name="$s_ms2godot_server_no_name" xml:space="preserve">
+    <value>名前を入れてください。</value>
+  </data>
+  <data name="$s_ms2godot_server_no_address" xml:space="preserve">
+    <value>アドレスを「ホスト:ポート」の形で入力してください。</value>
+  </data>
+  <data name="$s_ms2godot_server_one_colon" xml:space="preserve">
+    <value>アドレスは「ホスト:ポート」の形で、コロンは1つだけにしてください。</value>
+  </data>
+  <data name="$s_ms2godot_server_no_host" xml:space="preserve">
+    <value>コロンの前にホストがありません。</value>
+  </data>
+  <data name="$s_ms2godot_server_host_spaces" xml:space="preserve">
+    <value>ホストに空白は使えません。</value>
+  </data>
+  <data name="$s_ms2godot_server_bad_port" xml:space="preserve">
+    <value>ポートは1から65535までの数字にしてください。</value>
+  </data>
+  <data name="$s_ms2godot_server_gone" xml:space="preserve">
+    <value>そのサーバーはもうリストにありません。</value>
+  </data>
+  <data name="$s_ms2godot_server_not_saved" xml:space="preserve">
+    <value>サーバーリストを保存できませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_server_not_read" xml:space="preserve">
+    <value>保存していません。保存済みのリストを読み込めず、上書きされてしまうためです。</value>
+  </data>
+  <data name="$s_ms2godot_server_choose" xml:space="preserve">
+    <value>先にサーバーを選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_server_files" xml:space="preserve">
+    <value>ゲームファイル</value>
+  </data>
+  <data name="$s_ms2godot_server_files_default" xml:space="preserve">
+    <value>標準</value>
+  </data>
+  <data name="$s_ms2godot_server_files_pick" xml:space="preserve">
+    <value>選択</value>
+  </data>
+  <data name="$s_ms2godot_server_files_own" xml:space="preserve">
+    <value>専用ファイル</value>
+  </data>
+  <data name="$s_ms2godot_server_files_hint" xml:space="preserve">
+    <value>別のゲームファイルで初めて起動するときは、1回だけ準備が行われます（約1GB）。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_chinese" xml:space="preserve">
+    <value>中国版のファイルは韓国版のサーバーでのみ使えます。中国版のサーバーでは使えません。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_checking" xml:space="preserve">
+    <value>ゲームファイルを確認中...</value>
+  </data>
+  <data name="$s_ms2godot_server_files_of" xml:space="preserve">
+    <value>ゲームファイル：{0}</value>
+  </data>
+  <data name="$s_ms2godot_server_files_none" xml:space="preserve">
+    <value>フォルダが選択されていません。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_gone" xml:space="preserve">
+    <value>フォルダが存在しません。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_no_xml" xml:space="preserve">
+    <value>このフォルダにXml.m2dがありません。クライアントのDataフォルダを選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_no_model" xml:space="preserve">
+    <value>Resource/Modelに.m2dファイルがありません。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_part" xml:space="preserve">
+    <value>ゲームファイルの一部が足りません。フォルダ全体をもう一度コピーしてください。</value>
+  </data>
+  <data name="$s_ms2godot_server_files_unread" xml:space="preserve">
+    <value>このフォルダのファイルを読み込めません。</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_global" xml:space="preserve">
+    <value>「{0}」はグローバル版のサーバーですが、設定されたゲームファイルは韓国版です。
+別のファイルを選びますか？それともこのまま接続しますか？</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_korean" xml:space="preserve">
+    <value>「{0}」は韓国版のサーバーですが、設定されたゲームファイルはグローバル版です。
+別のファイルを選びますか？それともこのまま接続しますか？</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_chinese" xml:space="preserve">
+    <value>「{0}」はグローバル版のサーバーですが、中国版のゲームファイルは韓国版のサーバーでのみ使えます。
+別のファイルを選びますか？それともこのまま接続しますか？</value>
+  </data>
+  <data name="$s_ms2godot_server_restarting" xml:space="preserve">
+    <value>「{0}」のゲームファイルで再起動しています...</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_close" xml:space="preserve">
+    <value>ここではゲームを自動で再起動できません。
+一度終了してからもう一度起動すると、「{0}」に進みます。</value>
+  </data>
+  <data name="$s_ms2godot_server_not_started" xml:space="preserve">
+    <value>ゲームを再起動できませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_opt_camera" xml:space="preserve">
+    <value>カメラ</value>
+  </data>
+  <data name="$s_ms2godot_opt_quick_see_through_props" xml:space="preserve">
+    <value>障害物をすばやく透過</value>
+  </data>
+  <data name="$s_ms2godot_opt_trees_and_props_between_you_and_the" xml:space="preserve">
+    <value>自分とカメラの間にある木や物が、早めに透けるようになります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_fade" xml:space="preserve">
+    <value>初期値：オン。オフ＝原作と同じ速さ。</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_scene_camera_switches" xml:space="preserve">
+    <value>シーンカメラの切り替えをなめらかに</value>
+  </data>
+  <data name="$s_ms2godot_opt_removes_the_edge_flicker_when_a_scene" xml:space="preserve">
+    <value>シーンカメラが始まるときの画面端のちらつきをなくし、ボスの構図へなめらかにつなぎます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_hard_cut" xml:space="preserve">
+    <value>初期値：オン。オフ＝原作の瞬間切り替え。</value>
+  </data>
+  <data name="$s_ms2godot_opt_ease_out_of_scene_cameras" xml:space="preserve">
+    <value>シーン後にカメラをなめらかに戻す</value>
+  </data>
+  <data name="$s_ms2godot_opt_after_a_scene_camera_ends_the_camera" xml:space="preserve">
+    <value>シーンが終わると、カメラが0.3秒かけて自分の後ろに戻ります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_instant" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作どおり一瞬で戻ります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_mount_and_glide_framing" xml:space="preserve">
+    <value>乗り物と滑空時の視野</value>
+  </data>
+  <data name="$s_ms2godot_opt_pulls_the_camera_back_on_tall_mounts" xml:space="preserve">
+    <value>背の高い乗り物や滑空中にカメラを引いて、広く見えるようにします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_framing" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作の視野。</value>
+  </data>
+  <data name="$s_ms2godot_opt_void_fall_fade" xml:space="preserve">
+    <value>落下時の暗転</value>
+  </data>
+  <data name="$s_ms2godot_opt_fades_the_screen_out_when_you_fall" xml:space="preserve">
+    <value>マップから落ちたとき、画面が暗くなります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_no_fade" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作どおり暗転なし。</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_wall_collision" xml:space="preserve">
+    <value>壁際のカメラをなめらかに</value>
+  </data>
+  <data name="$s_ms2godot_opt_at_walls_the_camera_slides_in_and" xml:space="preserve">
+    <value>壁の近くでカメラがなめらかに寄って戻り、ズームの段階もそのままです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_snap_in" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作どおり壁で急に寄ります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_follow" xml:space="preserve">
+    <value>なめらかな追従</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_camera_follows_at_an_even_pace" xml:space="preserve">
+    <value>カメラが小さく跳ねずに、一定の速さでついてきます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_follow" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作の追従。</value>
+  </data>
+  <data name="$s_ms2godot_opt_zoom_out_in_one_go" xml:space="preserve">
+    <value>一気にズームアウト</value>
+  </data>
+  <data name="$s_ms2godot_opt_zooms_out_to_the_far_limit_in_one_go" xml:space="preserve">
+    <value>最後の一段の手前で止まらず、一気に一番遠くまでズームアウトします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_stop" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作どおり途中で止まります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_invert_mouse_y" xml:space="preserve">
+    <value>マウスの上下を反転</value>
+  </data>
+  <data name="$s_ms2godot_opt_swaps_up_and_down_for_mouse_look_in" xml:space="preserve">
+    <value>フリーカメラと撮影カメラで、マウスの上下の動きを逆にします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off" xml:space="preserve">
+    <value>初期値：オフ。</value>
+  </data>
+  <data name="$s_ms2godot_opt_field_of_view" xml:space="preserve">
+    <value>視野角</value>
+  </data>
+  <data name="$s_ms2godot_opt_widens_or_narrows_the_field_cameras" xml:space="preserve">
+    <value>フィールドカメラの視野角を広げたり狭めたりします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_0_the_originals_angle_range" xml:space="preserve">
+    <value>初期値：0（原作の視野角）。範囲は-15～+45。</value>
+  </data>
+  <data name="$s_ms2godot_opt_max_zoom_out" xml:space="preserve">
+    <value>最大ズームアウト</value>
+  </data>
+  <data name="$s_ms2godot_opt_lets_the_follow_camera_zoom_out" xml:space="preserve">
+    <value>原作の限界より遠くまでズームアウトできます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_the_originals_range" xml:space="preserve">
+    <value>初期値：100%（原作の範囲）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_mouse_camera_speed" xml:space="preserve">
+    <value>マウスのカメラ速度</value>
+  </data>
+  <data name="$s_ms2godot_opt_speed_of_mouse_wheel_zoom_and_free" xml:space="preserve">
+    <value>ホイールのズームとフリーカメラの速さです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_the_originals_speed" xml:space="preserve">
+    <value>初期値：100%（原作の速さ）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_display" xml:space="preserve">
+    <value>画面表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_sharp_ui_at_screen_resolution" xml:space="preserve">
+    <value>画面の解像度でUIをくっきり表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_the_interface_at_your_screens" xml:space="preserve">
+    <value>UIを画面の解像度で描くので、大きなウィンドウでも文字とアイコンがくっきりします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_original_drawn_at" xml:space="preserve">
+    <value>初期値：オン。オフ＝原作どおり1280x720で描いて引き伸ばします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic_system_banners" xml:space="preserve">
+    <value>昔ながらのシステムバナー</value>
+  </data>
+  <data name="$s_ms2godot_opt_system_banners_use_the_originals" xml:space="preserve">
+    <value>システムバナーの表示時間と繰り返しが原作どおりになります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_shorter_banners" xml:space="preserve">
+    <value>初期値：オフ。オフ＝短く、繰り返しません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_button_labels" xml:space="preserve">
+    <value>ボタンの名前を表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_caption_under_each_menu" xml:space="preserve">
+    <value>メニューボタンの下に名前を表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_had_no" xml:space="preserve">
+    <value>初期値：オン。原作には名前がありませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_opt_original_reward_toasts" xml:space="preserve">
+    <value>原作の報酬表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_reward_pop_ups_show_for_their_full" xml:space="preserve">
+    <value>報酬の表示が一つずつ、最後まで出ます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_on_the_original_off" xml:space="preserve">
+    <value>初期値：オフ。オン＝原作。オフ＝同じ報酬は一つにまとめて数えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_original_windows" xml:space="preserve">
+    <value>原作のウィンドウ</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_the_bag_the_character_window" xml:space="preserve">
+    <value>カバン、キャラクター情報、スキル、ショップ、倉庫、クエスト、NPCとの会話、チャット、アイテム情報、ミニマップ、自分のバフ、ターゲットバーを原作のウィンドウで表示します。表示には時間がかかります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_on_the_original_chat" xml:space="preserve">
+    <value>初期値：オフ。オン＝原作。チャット、ミニマップ、バフ、ターゲットバーはすぐに、ほかは次に開いたときに変わります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_system_cursor" xml:space="preserve">
+    <value>システムカーソル</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_system_draws_the_game_cursor_so" xml:space="preserve">
+    <value>ゲームのカーソルをシステムが描くので、マウスの動きに遅れません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_game_draws_it_as" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作どおりゲームが描きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_hud_aspect_limit" xml:space="preserve">
+    <value>HUDの横幅の制限</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_ultrawide_screens_keeps_the_hud_in" xml:space="preserve">
+    <value>とても横長の画面で、HUDを中央の21:9か16:9の範囲に収めます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_the_hud_uses_the_whole" xml:space="preserve">
+    <value>初期値：全体（HUDが横幅いっぱいに広がります）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_full_default" xml:space="preserve">
+    <value>全体（初期値）</value>
+  </data>
+  <data name="$s_ms2godot_opt_cursor_size" xml:space="preserve">
+    <value>カーソルの大きさ</value>
+  </data>
+  <data name="$s_ms2godot_opt_size_of_the_game_and_system_cursor" xml:space="preserve">
+    <value>ゲームとシステムのカーソルの大きさです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_1x" xml:space="preserve">
+    <value>初期値：1x。</value>
+  </data>
+  <data name="$s_ms2godot_opt_1x_default" xml:space="preserve">
+    <value>1x（初期値）</value>
+  </data>
+  <data name="$s_ms2godot_opt_ui_scale" xml:space="preserve">
+    <value>UIの拡大率</value>
+  </data>
+  <data name="$s_ms2godot_opt_scales_the_whole_interface_the_ui_is" xml:space="preserve">
+    <value>UI全体を拡大します。ベクター画像なので、くっきりしたままです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_range_100_to_200" xml:space="preserve">
+    <value>初期値：100%。範囲は100～200%。</value>
+  </data>
+  <data name="$s_ms2godot_opt_damage_text" xml:space="preserve">
+    <value>ダメージ表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_spread_rapid_damage_numbers" xml:space="preserve">
+    <value>連続ダメージの数字をずらす</value>
+  </data>
+  <data name="$s_ms2godot_opt_fast_hits_alternate_left_and_right_so" xml:space="preserve">
+    <value>すばやい攻撃の数字を左右交互に出して、重ならないようにします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作。</value>
+  </data>
+  <data name="$s_ms2godot_opt_add_up_meso_pickups" xml:space="preserve">
+    <value>拾ったメルをまとめて表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_mesos_picked_up_close_together_show" xml:space="preserve">
+    <value>続けて拾ったメルを合計で表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_one" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作どおり拾うたびに表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_damage_number_format" xml:space="preserve">
+    <value>ダメージの数字の形式</value>
+  </data>
+  <data name="$s_ms2godot_opt_groups_the_digits_of_damage_numbers" xml:space="preserve">
+    <value>ダメージの数字を桁で区切るか、K・M・Bで短くします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_original" xml:space="preserve">
+    <value>初期値：原作。</value>
+  </data>
+  <data name="$s_ms2godot_opt_original" xml:space="preserve">
+    <value>原作</value>
+  </data>
+  <data name="$s_ms2godot_opt_grouped_spaced" xml:space="preserve">
+    <value>桁区切り（空白）</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_k_m_b" xml:space="preserve">
+    <value>短縮（K/M/B）</value>
+  </data>
+  <data name="$s_ms2godot_opt_damage_text_size" xml:space="preserve">
+    <value>ダメージ表示の大きさ</value>
+  </data>
+  <data name="$s_ms2godot_opt_size_of_damage_numbers_up_to_200" xml:space="preserve">
+    <value>ダメージの数字の大きさです。最大200%。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_follows_damage_size_on_the" xml:space="preserve">
+    <value>初期値：インタフェースのページの「ダメージサイズ」に合わせます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_interface" xml:space="preserve">
+    <value>初期値（インタフェース）</value>
+  </data>
+  <data name="$s_ms2godot_opt_trade" xml:space="preserve">
+    <value>取引</value>
+  </data>
+  <data name="$s_ms2godot_opt_trade_summary_before_confirm" xml:space="preserve">
+    <value>取引の確定前に内容を表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_before_you_confirm_a_trade_shows_what" xml:space="preserve">
+    <value>取引を確定する前に、渡すものと受け取るものを表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_had_no_2" xml:space="preserve">
+    <value>初期値：オン。原作にはありませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_opt_frame_rate" xml:space="preserve">
+    <value>フレームレート</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_packet_loss_on_the_frame_rate" xml:space="preserve">
+    <value>FPS表示にパケットロスを追加</value>
+  </data>
+  <data name="$s_ms2godot_opt_adds_packet_loss_to_the_frame_rate" xml:space="preserve">
+    <value>FPS表示にパケットロス（送り直したデータの割合）を加えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_needs_display_fps" xml:space="preserve">
+    <value>初期値：オン。「FPS表示」が必要です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_display_monitor" xml:space="preserve">
+    <value>使用するモニター</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_monitor_the_game_uses_in_full" xml:space="preserve">
+    <value>全画面とウィンドウで使うモニターです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_your_main_monitor" xml:space="preserve">
+    <value>初期値：メインモニター。</value>
+  </data>
+  <data name="$s_ms2godot_opt_export_settings" xml:space="preserve">
+    <value>設定を書き出す...</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_your_key_binds_window_layout" xml:space="preserve">
+    <value>キー設定、ウィンドウの配置、オプションを一つのバックアップファイルに保存します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_import_settings" xml:space="preserve">
+    <value>設定を読み込む...</value>
+  </data>
+  <data name="$s_ms2godot_opt_loads_a_backup_file_your_current" xml:space="preserve">
+    <value>バックアップファイルを読み込みます。今のファイルは先に別の場所へコピーします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_settings_profiles" xml:space="preserve">
+    <value>設定プロファイル...</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_loads_and_removes_named_sets_of" xml:space="preserve">
+    <value>名前を付けた設定を保存、読み込み、削除します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_keys_are_part_of_a_set_only_if_you" xml:space="preserve">
+    <value>キー設定は、チェックを入れたときだけ含まれます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_copy_info_for_a_bug_report" xml:space="preserve">
+    <value>不具合の情報をコピー</value>
+  </data>
+  <data name="$s_ms2godot_opt_copies_the_client_version_system_and" xml:space="preserve">
+    <value>不具合報告用に、クライアントのバージョン、システム、画面の情報をコピーします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_holds_no_names_or_folder_paths" xml:space="preserve">
+    <value>名前やフォルダのパスは含みません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_open_screenshot_folder" xml:space="preserve">
+    <value>画像フォルダを開く</value>
+  </data>
+  <data name="$s_ms2godot_opt_opens_the_folder_your_screenshots_are" xml:space="preserve">
+    <value>スクリーンショットの保存先フォルダを開きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_open_log_folder" xml:space="preserve">
+    <value>ログのフォルダを開く</value>
+  </data>
+  <data name="$s_ms2godot_opt_opens_the_folder_with_the_games_log" xml:space="preserve">
+    <value>ゲームのログファイルがあるフォルダを開きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_quick_setup" xml:space="preserve">
+    <value>かんたん設定</value>
+  </data>
+  <data name="$s_ms2godot_opt_three_short_pages_display_controls" xml:space="preserve">
+    <value>画面、操作、文字の大きさの3ページです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_whats_new" xml:space="preserve">
+    <value>新着情報</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_notes_of_the_last_versions" xml:space="preserve">
+    <value>最近のバージョンのお知らせです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_after_an_update_they_open_once_by" xml:space="preserve">
+    <value>アップデート後に一度だけ自動で開きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_background_audio" xml:space="preserve">
+    <value>バックグラウンドの音</value>
+  </data>
+  <data name="$s_ms2godot_opt_background_volume" xml:space="preserve">
+    <value>バックグラウンドの音量</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_while_the_game_is_in_the" xml:space="preserve">
+    <value>ゲームがバックグラウンドにあるときの音量です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_needs_play_sounds_in" xml:space="preserve">
+    <value>初期値：100%。「常にサウンドを出力する」が必要です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_mix" xml:space="preserve">
+    <value>音量バランス</value>
+  </data>
+  <data name="$s_ms2godot_opt_night_mode" xml:space="preserve">
+    <value>ナイトモード</value>
+  </data>
+  <data name="$s_ms2godot_opt_softens_loud_hits_so_voices_stay" xml:space="preserve">
+    <value>大きな打撃音を抑えて、小さい音量でも声を聞きとりやすくします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_loud_sound_limiter" xml:space="preserve">
+    <value>大きな音のリミッター</value>
+  </data>
+  <data name="$s_ms2godot_opt_softer_low_volume_steps" xml:space="preserve">
+    <value>低い音量の段階を小さめに</value>
+  </data>
+  <data name="$s_ms2godot_opt_combat_volume" xml:space="preserve">
+    <value>戦闘の音量</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_of_skills_hits_and_monsters" xml:space="preserve">
+    <value>スキル、打撃、モンスターの音量です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100" xml:space="preserve">
+    <value>初期値：100%。</value>
+  </data>
+  <data name="$s_ms2godot_opt_other_players_volume" xml:space="preserve">
+    <value>他のプレイヤーの音量</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_of_other_players_skills_hits" xml:space="preserve">
+    <value>他のプレイヤーのスキル、打撃、ボイス、楽器の音量です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_music" xml:space="preserve">
+    <value>BGM</value>
+  </data>
+  <data name="$s_ms2godot_opt_shorter_pause_between_songs" xml:space="preserve">
+    <value>曲の間を短くする</value>
+  </data>
+  <data name="$s_ms2godot_opt_starts_a_maps_song_again_after_a_few" xml:space="preserve">
+    <value>マップの曲を、約35秒ではなく数秒後にもう一度流します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_pause" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作の間隔。</value>
+  </data>
+  <data name="$s_ms2godot_opt_gamepad" xml:space="preserve">
+    <value>ゲームパッド</value>
+  </data>
+  <data name="$s_ms2godot_opt_invert_pad_y" xml:space="preserve">
+    <value>パッドの上下を反転</value>
+  </data>
+  <data name="$s_ms2godot_opt_swaps_up_and_down_on_the_right_stick" xml:space="preserve">
+    <value>右スティックの上下を逆にします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_per_axis_stick_dead_zone" xml:space="preserve">
+    <value>軸ごとのデッドゾーン</value>
+  </data>
+  <data name="$s_ms2godot_opt_uses_the_original_square_dead_zone" xml:space="preserve">
+    <value>丸いデッドゾーンの代わりに、軸ごとに調べる原作の四角いデッドゾーンを使います。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_on_the_original" xml:space="preserve">
+    <value>初期値：オフ。オン＝原作。</value>
+  </data>
+  <data name="$s_ms2godot_opt_pad_radial_menu" xml:space="preserve">
+    <value>パッドの円形メニュー</value>
+  </data>
+  <data name="$s_ms2godot_opt_hold_the_left_stick_button_for_a" xml:space="preserve">
+    <value>左スティックを押し続けると、クイックスロット、ダイナミックアクション、呼び出しのホイールが開きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_had_no_wheel" xml:space="preserve">
+    <value>初期値：オン。原作にはありませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_opt_game_pad_button_prompts" xml:space="preserve">
+    <value>パッドのボタン表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_which_button_art_the_game_pad_prompts" xml:space="preserve">
+    <value>パッドの操作案内に使うボタンの絵です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_original_the_games_own_art" xml:space="preserve">
+    <value>初期値：原作（お使いのパッドに合うゲーム内の絵）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_auto_your_pad" xml:space="preserve">
+    <value>自動（お使いのパッド）</value>
+  </data>
+  <data name="$s_ms2godot_opt_generic" xml:space="preserve">
+    <value>共通</value>
+  </data>
+  <data name="$s_ms2godot_opt_pad_camera_speed" xml:space="preserve">
+    <value>パッドのカメラ速度</value>
+  </data>
+  <data name="$s_ms2godot_opt_speed_of_right_stick_camera_zoom" xml:space="preserve">
+    <value>右スティックでズームする速さです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_stick_dead_zone" xml:space="preserve">
+    <value>スティックのデッドゾーン</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_far_the_stick_must_move_before" xml:space="preserve">
+    <value>スティックをどこまで倒すとゲームが反応するかを決めます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_20_raise_it_if_your_character" xml:space="preserve">
+    <value>初期値：20%。キャラクターが勝手に動くときは上げてください。</value>
+  </data>
+  <data name="$s_ms2godot_opt_rumble_strength" xml:space="preserve">
+    <value>振動の強さ</value>
+  </data>
+  <data name="$s_ms2godot_opt_game_pad_vibration_strength_0_turns" xml:space="preserve">
+    <value>パッドの振動の強さです。0%で振動しなくなります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_pad_buttons" xml:space="preserve">
+    <value>パッドのボタン...</value>
+  </data>
+  <data name="$s_ms2godot_opt_opens_the_game_pad_button_settings" xml:space="preserve">
+    <value>パッドのボタン設定を開きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_text" xml:space="preserve">
+    <value>文字</value>
+  </data>
+  <data name="$s_ms2godot_opt_readable_ui_font" xml:space="preserve">
+    <value>読みやすいフォント</value>
+  </data>
+  <data name="$s_ms2godot_opt_uses_a_plain_easy_to_read_font_for" xml:space="preserve">
+    <value>UIの文字を、シンプルで読みやすいフォントにします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_font" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作のフォント。</value>
+  </data>
+  <data name="$s_ms2godot_opt_ui_text_size" xml:space="preserve">
+    <value>文字の大きさ</value>
+  </data>
+  <data name="$s_ms2godot_opt_scales_reading_text_in_windows_the" xml:space="preserve">
+    <value>ウィンドウの中の文章を大きくします。固定のHUDは変わりません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_text_to_speech" xml:space="preserve">
+    <value>読み上げ</value>
+  </data>
+  <data name="$s_ms2godot_opt_text_to_speech_2" xml:space="preserve">
+    <value>読み上げ</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_npc_talk_pages_aloud" xml:space="preserve">
+    <value>NPCの会話を声で読み上げます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_uses_your_systems_speech" xml:space="preserve">
+    <value>初期値：オフ。システムの音声を使います。</value>
+  </data>
+  <data name="$s_ms2godot_opt_read_system_notices" xml:space="preserve">
+    <value>システムメッセージを読み上げる</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_system_notices_aloud" xml:space="preserve">
+    <value>システムメッセージを声で読み上げます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_text_to_speech" xml:space="preserve">
+    <value>初期値：オフ。「読み上げ」が必要です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_read_whispers_and_party_chat" xml:space="preserve">
+    <value>ささやきとパーティチャットを読み上げる</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_whispers_and_party_chat_aloud" xml:space="preserve">
+    <value>ささやきとパーティチャットを声で読み上げます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_screen_reader" xml:space="preserve">
+    <value>スクリーンリーダー</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_menus_aloud_as_tab_moves_the" xml:space="preserve">
+    <value>Tabキーで選択を動かすと、メニューを読み上げます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_speech_voice" xml:space="preserve">
+    <value>読み上げの声</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_voice_for_text_to_speech" xml:space="preserve">
+    <value>読み上げに使う声です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_your_systems_voice" xml:space="preserve">
+    <value>初期値：システムの声。</value>
+  </data>
+  <data name="$s_ms2godot_opt_speech_rate" xml:space="preserve">
+    <value>読み上げの速さ</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_fast_text_to_speech_talks" xml:space="preserve">
+    <value>読み上げの速さです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_1_0" xml:space="preserve">
+    <value>初期値：1.0。</value>
+  </data>
+  <data name="$s_ms2godot_opt_vision_and_motion" xml:space="preserve">
+    <value>見やすさと動き</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduce_flashing" xml:space="preserve">
+    <value>画面の点滅を抑える</value>
+  </data>
+  <data name="$s_ms2godot_opt_caps_bright_full_screen_flashes" xml:space="preserve">
+    <value>画面全体の強い光を抑えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduce_ui_motion" xml:space="preserve">
+    <value>UIの動きを減らす</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows_and_pop_ups_skip_their_slides" xml:space="preserve">
+    <value>ウィンドウやポップアップが、すべる動きやフェードなしで表示されます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_colour_blind_mode" xml:space="preserve">
+    <value>色覚サポート</value>
+  </data>
+  <data name="$s_ms2godot_opt_changes_the_colours_of_damage_numbers" xml:space="preserve">
+    <value>ダメージの数字と敵の範囲攻撃の警告の色を変えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_off" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="$s_ms2godot_opt_protanopia" xml:space="preserve">
+    <value>1型（赤）</value>
+  </data>
+  <data name="$s_ms2godot_opt_deuteranopia" xml:space="preserve">
+    <value>2型（緑）</value>
+  </data>
+  <data name="$s_ms2godot_opt_tritanopia" xml:space="preserve">
+    <value>3型（青）</value>
+  </data>
+  <data name="$s_ms2godot_opt_high_contrast" xml:space="preserve">
+    <value>高コントラスト</value>
+  </data>
+  <data name="$s_ms2godot_opt_output" xml:space="preserve">
+    <value>出力</value>
+  </data>
+  <data name="$s_ms2godot_opt_mono_audio" xml:space="preserve">
+    <value>モノラル音声</value>
+  </data>
+  <data name="$s_ms2godot_opt_plays_both_stereo_channels_in_each" xml:space="preserve">
+    <value>ステレオの左右の音を、両方の耳で再生します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_output_device" xml:space="preserve">
+    <value>出力デバイス</value>
+  </data>
+  <data name="$s_ms2godot_opt_speakers_or_headphones_the_game_plays" xml:space="preserve">
+    <value>ゲームの音を出すスピーカーやヘッドホンです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_your_systems_output" xml:space="preserve">
+    <value>初期値：システムの出力。</value>
+  </data>
+  <data name="$s_ms2godot_opt_headphones" xml:space="preserve">
+    <value>ヘッドホン</value>
+  </data>
+  <data name="$s_ms2godot_opt_headphone_spatial_audio" xml:space="preserve">
+    <value>ヘッドホンの立体音響</value>
+  </data>
+  <data name="$s_ms2godot_opt_3d_sound_for_headphones_you_hear" xml:space="preserve">
+    <value>ヘッドホン用の3Dサウンドです。音のする方向がわかります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_use_it_with_headphones" xml:space="preserve">
+    <value>初期値：オフ。ヘッドホンでのみ使ってください。</value>
+  </data>
+  <data name="$s_ms2godot_opt_movement" xml:space="preserve">
+    <value>移動</value>
+  </data>
+  <data name="$s_ms2godot_opt_stick_to_stairs_and_slopes" xml:space="preserve">
+    <value>階段や坂に足をつける</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_feet_stay_on_stairs_and_slopes" xml:space="preserve">
+    <value>階段や坂を駆け下りるとき、跳ねずに足が地面についたままになります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_hops" xml:space="preserve">
+    <value>初期値：オン。オフ＝原作どおり跳ねます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_bounce_off_low_ceilings" xml:space="preserve">
+    <value>低い天井で跳ね返る</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_jump_that_hits_a_low_ceiling_starts" xml:space="preserve">
+    <value>低い天井にぶつかると、すぐに落ち始めます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_which" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作どおり天井に沿ってすべります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_stair_steps" xml:space="preserve">
+    <value>階段の段差をなめらかに</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_character_and_the_camera_glide" xml:space="preserve">
+    <value>キャラクターとカメラが、段差でカクッと上がらずなめらかに動きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_step" xml:space="preserve">
+    <value>初期値：オン。オフ＝原作の段差の動き。</value>
+  </data>
+  <data name="$s_ms2godot_opt_opposite_keys_last_pressed_wins" xml:space="preserve">
+    <value>反対方向のキーは後押し優先</value>
+  </data>
+  <data name="$s_ms2godot_opt_when_you_hold_left_and_right_or_up" xml:space="preserve">
+    <value>左右（または上下）を同時に押すと、後から押したキーの方向に動きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_where" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作どおり打ち消し合います。</value>
+  </data>
+  <data name="$s_ms2godot_opt_crisp_diagonal_release" xml:space="preserve">
+    <value>斜め移動をすぐに止める</value>
+  </data>
+  <data name="$s_ms2godot_opt_skips_the_short_diagonal_hold_when" xml:space="preserve">
+    <value>方向キーを二つ離したときに、斜め向きが少し残るのをなくします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_50_ms" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作の50ミリ秒の保持。</value>
+  </data>
+  <data name="$s_ms2godot_opt_responsive_rope" xml:space="preserve">
+    <value>ロープの反応を良くする</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_ropes_and_ladders_you_turn_at_once" xml:space="preserve">
+    <value>ロープやはしごですぐに向きを変え、上を押し続けるとロープをつかみます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_rope" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作の動き。</value>
+  </data>
+  <data name="$s_ms2godot_opt_combat" xml:space="preserve">
+    <value>戦闘</value>
+  </data>
+  <data name="$s_ms2godot_opt_original_enemy_hit_shake" xml:space="preserve">
+    <value>原作の敵の被弾の揺れ</value>
+  </data>
+  <data name="$s_ms2godot_opt_enemies_shake_every_frame_when_hit_as" xml:space="preserve">
+    <value>攻撃が当たった敵が、原作どおり毎フレーム揺れます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_a_smoother_shake" xml:space="preserve">
+    <value>初期値：オフ。オフ＝なめらかな揺れ。</value>
+  </data>
+  <data name="$s_ms2godot_opt_instant_hit_feedback" xml:space="preserve">
+    <value>攻撃の手ごたえをすぐに表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_hit_spark_and_flash_at_once" xml:space="preserve">
+    <value>サーバーの返事を待たずに、当たったときの火花と光をすぐに出します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_looks_only_damage_still" xml:space="preserve">
+    <value>初期値：オフ。見た目だけで、ダメージはサーバーが決めます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_expiring_buff_debuff_pulse" xml:space="preserve">
+    <value>切れそうな効果を点滅</value>
+  </data>
+  <data name="$s_ms2godot_opt_buff_and_debuff_icons_pulse_gently_in" xml:space="preserve">
+    <value>バフとデバフのアイコンが、残り3秒でゆっくり点滅します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_projected_enemy_aoe_telegraphs" xml:space="preserve">
+    <value>範囲攻撃の警告を地形に合わせる</value>
+  </data>
+  <data name="$s_ms2godot_opt_enemy_area_warnings_are_drawn_onto" xml:space="preserve">
+    <value>敵の範囲攻撃の警告を、坂や階段でも地面の形に沿って描きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_flat" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作の平らな表示。</value>
+  </data>
+  <data name="$s_ms2godot_opt_distinct_unusable_quickslot_cues" xml:space="preserve">
+    <value>使えない理由を色で表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_quick_slots_you_cannot_use_are_tinted" xml:space="preserve">
+    <value>使えないクイックスロットを、SP不足や射程外などの理由ごとに色分けします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_one" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作の一色の灰色。</value>
+  </data>
+  <data name="$s_ms2godot_opt_off_bar_cooldown_tracker" xml:space="preserve">
+    <value>他ページのクールタイム</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_cooldowns_of_skills_on_the" xml:space="preserve">
+    <value>クイックスロットのほかのページにあるスキルのクールタイムを表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_low_hp_urgency" xml:space="preserve">
+    <value>HP低下の警告</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_red_screen_pulse_that_grows_below" xml:space="preserve">
+    <value>HPが15%を下回ると画面が赤く脈打ち、減るほど強くなります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_pulse" xml:space="preserve">
+    <value>点滅</value>
+  </data>
+  <data name="$s_ms2godot_opt_pulse_audio" xml:space="preserve">
+    <value>点滅＋音</value>
+  </data>
+  <data name="$s_ms2godot_opt_boss_debuff_filter" xml:space="preserve">
+    <value>ボスのデバフ表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_which_debuffs_show_on_a_bosss_hp_bar" xml:space="preserve">
+    <value>ボスのHPバーに出すデバフを選びます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_same_as_status_text" xml:space="preserve">
+    <value>初期値：「状態情報」と同じ。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_status" xml:space="preserve">
+    <value>初期値（状態情報）</value>
+  </data>
+  <data name="$s_ms2godot_opt_all" xml:space="preserve">
+    <value>すべて</value>
+  </data>
+  <data name="$s_ms2godot_opt_mine_only" xml:space="preserve">
+    <value>自分のみ</value>
+  </data>
+  <data name="$s_ms2godot_opt_mine_raid" xml:space="preserve">
+    <value>自分＋レイド</value>
+  </data>
+  <data name="$s_ms2godot_opt_boss_hp_format" xml:space="preserve">
+    <value>ボスのHPの形式</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_the_boss_hp_bar_shows_numbers" xml:space="preserve">
+    <value>ボスのHPバーの数字の出し方です。短縮、パーセント、そのままの値から選べます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_compact_raw_the_original" xml:space="preserve">
+    <value>初期値：短縮＋%。そのまま＝原作。</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact" xml:space="preserve">
+    <value>短縮＋%</value>
+  </data>
+  <data name="$s_ms2godot_opt_commas" xml:space="preserve">
+    <value>桁区切り＋%</value>
+  </data>
+  <data name="$s_ms2godot_opt_raw_original" xml:space="preserve">
+    <value>そのまま（原作）</value>
+  </data>
+  <data name="$s_ms2godot_opt_cooldown_ready_alert" xml:space="preserve">
+    <value>クールタイム終了の合図</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_chime_and_an_icon_flash_when_a" xml:space="preserve">
+    <value>スキルがまた使えるようになると、音が鳴りアイコンが光ります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_5s" xml:space="preserve">
+    <value>5秒以上</value>
+  </data>
+  <data name="$s_ms2godot_opt_8s" xml:space="preserve">
+    <value>8秒以上</value>
+  </data>
+  <data name="$s_ms2godot_opt_15s" xml:space="preserve">
+    <value>15秒以上</value>
+  </data>
+  <data name="$s_ms2godot_opt_30s" xml:space="preserve">
+    <value>30秒以上</value>
+  </data>
+  <data name="$s_ms2godot_opt_skill_effects" xml:space="preserve">
+    <value>スキルエフェクト</value>
+  </data>
+  <data name="$s_ms2godot_opt_party_effect_opacity" xml:space="preserve">
+    <value>パーティのエフェクトの濃さ</value>
+  </data>
+  <data name="$s_ms2godot_opt_dims_your_partys_skill_effects_0" xml:space="preserve">
+    <value>パーティメンバーのスキルエフェクトを薄くします。0%で非表示になります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_lower_values_also_save" xml:space="preserve">
+    <value>初期値：100%。下げると、大人数の戦闘でGPUの負担も減ります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_100_default" xml:space="preserve">
+    <value>100%（初期値）</value>
+  </data>
+  <data name="$s_ms2godot_opt_0_hide" xml:space="preserve">
+    <value>0%（非表示）</value>
+  </data>
+  <data name="$s_ms2godot_opt_other_player_effect_opacity" xml:space="preserve">
+    <value>他プレイヤーのエフェクトの濃さ</value>
+  </data>
+  <data name="$s_ms2godot_opt_dims_skill_effects_of_players_outside" xml:space="preserve">
+    <value>パーティ以外のプレイヤーのスキルエフェクトを薄くします。0%で非表示になります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_lower_values_also_save_2" xml:space="preserve">
+    <value>初期値：100%。下げると、町でGPUの負担も減ります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_party_heal_buff_zones" xml:space="preserve">
+    <value>パーティの回復・バフ範囲</value>
+  </data>
+  <data name="$s_ms2godot_opt_keeps_party_heal_and_buff_zones" xml:space="preserve">
+    <value>パーティのエフェクトを薄くしても、回復とバフの範囲ははっきり表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_opacity" xml:space="preserve">
+    <value>初期値：はっきり表示。</value>
+  </data>
+  <data name="$s_ms2godot_opt_full_opacity_default" xml:space="preserve">
+    <value>はっきり表示（初期値）</value>
+  </data>
+  <data name="$s_ms2godot_opt_match_party_opacity" xml:space="preserve">
+    <value>パーティの濃さに合わせる</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows" xml:space="preserve">
+    <value>ウィンドウ</value>
+  </data>
+  <data name="$s_ms2godot_opt_remember_utility_panel_state" xml:space="preserve">
+    <value>補助パネルの状態を記憶</value>
+  </data>
+  <data name="$s_ms2godot_opt_keeps_the_dps_meter_quest_guide_and" xml:space="preserve">
+    <value>メーター、クエストガイド、ミニマップの開閉を、前回のまま保ちます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_which_2" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作どおり毎回元に戻ります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_toggle_large_minimap_with_tab" xml:space="preserve">
+    <value>Tabキーで大きなミニマップ</value>
+  </data>
+  <data name="$s_ms2godot_opt_tab_opens_and_closes_the_large" xml:space="preserve">
+    <value>Tabキーで大きなミニマップを開閉します。Escキーでも閉じます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_key" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作のキー。</value>
+  </data>
+  <data name="$s_ms2godot_opt_mouse_wheel_zooms_minimap" xml:space="preserve">
+    <value>ホイールでミニマップを拡大縮小</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_mouse_wheel_zooms_the_minimap" xml:space="preserve">
+    <value>マウスホイールでミニマップを拡大縮小します。Shift+ホイールで大きさが変わります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_window_edge_snapping" xml:space="preserve">
+    <value>ウィンドウを端に吸着</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows_snap_to_screen_edges_and_to" xml:space="preserve">
+    <value>ウィンドウが画面の端や他のウィンドウに吸着します。Altキーを押すと自由に動かせます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_world_map_zoom_animation" xml:space="preserve">
+    <value>ワールドマップのズーム演出</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_world_map_glides_between_zoom" xml:space="preserve">
+    <value>ワールドマップの拡大縮小がなめらかに動きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_jump" xml:space="preserve">
+    <value>初期値：オン。オフ＝原作どおり一瞬で切り替わります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_box_close_fade" xml:space="preserve">
+    <value>メッセージボックスのフェード</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_boxes_fade_out_when_they" xml:space="preserve">
+    <value>メッセージボックスが閉じるとき、ゆっくり消えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_original_which" xml:space="preserve">
+    <value>初期値：オン。オフ＝原作どおりすぐに閉じます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_box_key_hints" xml:space="preserve">
+    <value>メッセージボックスのキー表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_box_buttons_show_their_key" xml:space="preserve">
+    <value>メッセージボックスのボタンに、[Enter]や[Esc]などのキーを表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_tooltip_delay" xml:space="preserve">
+    <value>ツールチップの表示時間</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_long_a_tooltip_waits_before_it" xml:space="preserve">
+    <value>ツールチップが出るまでの時間です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_classic_the_originals_delay" xml:space="preserve">
+    <value>初期値：クラシック（原作の時間）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic" xml:space="preserve">
+    <value>クラシック</value>
+  </data>
+  <data name="$s_ms2godot_opt_instant" xml:space="preserve">
+    <value>すぐに</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth" xml:space="preserve">
+    <value>なめらか</value>
+  </data>
+  <data name="$s_ms2godot_opt_window_animation" xml:space="preserve">
+    <value>ウィンドウの動き</value>
+  </data>
+  <data name="$s_ms2godot_opt_speed_of_the_open_and_close_motion_of" xml:space="preserve">
+    <value>ウィンドウが開閉する速さです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_classic_240_ms_the_original" xml:space="preserve">
+    <value>初期値：クラシック（240ミリ秒、原作）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic_240_ms" xml:space="preserve">
+    <value>クラシック（240ms）</value>
+  </data>
+  <data name="$s_ms2godot_opt_snappy_120_ms" xml:space="preserve">
+    <value>速い（120ms）</value>
+  </data>
+  <data name="$s_ms2godot_opt_instant_0_ms" xml:space="preserve">
+    <value>すぐに（0ms）</value>
+  </data>
+  <data name="$s_ms2godot_opt_ui_scroll_speed" xml:space="preserve">
+    <value>スクロールの速さ</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_far_lists_and_text_move_per_mouse" xml:space="preserve">
+    <value>ホイール一段でリストや文章が動く量です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_classic_1_line_the_original" xml:space="preserve">
+    <value>初期値：クラシック（1行、原作）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic_1_line" xml:space="preserve">
+    <value>クラシック（1行）</value>
+  </data>
+  <data name="$s_ms2godot_opt_n0_lines" xml:space="preserve">
+    <value>{0}行</value>
+  </data>
+  <data name="$s_ms2godot_opt_map_pins" xml:space="preserve">
+    <value>マップのピン...</value>
+  </data>
+  <data name="$s_ms2godot_opt_sets_names_and_removes_your_own_marks" xml:space="preserve">
+    <value>このマップのミニマップに、自分の印を付けたり、名前を変えたり、消したりします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_shift_click_on_the_minimap_sets_one" xml:space="preserve">
+    <value>ミニマップをShift+クリックすると、そこにピンが付きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_npc_talk" xml:space="preserve">
+    <value>NPCとの会話</value>
+  </data>
+  <data name="$s_ms2godot_opt_single_click_talk_choices" xml:space="preserve">
+    <value>ワンクリックで返事を選ぶ</value>
+  </data>
+  <data name="$s_ms2godot_opt_one_click_picks_an_npc_talk_choice" xml:space="preserve">
+    <value>NPCとの会話で、一回のクリックで返事を選びます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_select" xml:space="preserve">
+    <value>初期値：オフ。オフ＝原作どおり、選んでから決定します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_fast_npc_talk" xml:space="preserve">
+    <value>NPCの会話を速く</value>
+  </data>
+  <data name="$s_ms2godot_opt_npc_talk_text_shows_faster_hold_the" xml:space="preserve">
+    <value>会話の文字が速く出ます。キーを押し続けるとページが進みます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat" xml:space="preserve">
+    <value>チャット</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat_timestamps" xml:space="preserve">
+    <value>チャットの時刻</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_your_local_time_hh_mm_in_front" xml:space="preserve">
+    <value>チャットの各行の前に、現在の時刻 [HH:MM] を表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat_timestamps_with_seconds" xml:space="preserve">
+    <value>チャットの時刻に秒を表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_adds_seconds_to_chat_timestamps" xml:space="preserve">
+    <value>チャットの時刻に秒も表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_chat_timestamps" xml:space="preserve">
+    <value>初期値：オフ。「チャットの時刻」が必要です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_copy_chat_lines" xml:space="preserve">
+    <value>チャットの行をコピー</value>
+  </data>
+  <data name="$s_ms2godot_opt_right_click_a_chat_line_or_a_name_to" xml:space="preserve">
+    <value>チャットの行や名前を右クリックするとコピーできます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_save_chat_log_to_file" xml:space="preserve">
+    <value>チャットをファイルに保存</value>
+  </data>
+  <data name="$s_ms2godot_opt_writes_your_chat_to_a_text_file_on" xml:space="preserve">
+    <value>チャットの内容をテキストファイルに書き出します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_clickable_web_links" xml:space="preserve">
+    <value>リンクをクリックできるようにする</value>
+  </data>
+  <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
+    <value>チャットのURLをクリックできます。ブラウザを開く前に、アドレスを表示して確認します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
+    <value>初期値：オン。</value>
+  </data>
+  <data name="$s_ms2godot_opt_own_name_in_chat" xml:space="preserve">
+    <value>チャットの自分の名前</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_your_name_or_the_whole_line_in" xml:space="preserve">
+    <value>他のプレイヤーがチャットで自分の名前を書くと、名前か行全体をオレンジ色で表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_name_the_original_had_no_mark" xml:space="preserve">
+    <value>初期値：名前。原作では色が変わりませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_opt_name" xml:space="preserve">
+    <value>名前</value>
+  </data>
+  <data name="$s_ms2godot_opt_whole_line" xml:space="preserve">
+    <value>行全体</value>
+  </data>
+  <data name="$s_ms2godot_opt_notifications" xml:space="preserve">
+    <value>通知</value>
+  </data>
+  <data name="$s_ms2godot_opt_flash_taskbar_when_tabbed_out" xml:space="preserve">
+    <value>タスクバーを点滅</value>
+  </data>
+  <data name="$s_ms2godot_opt_flashes_the_taskbar_when_something" xml:space="preserve">
+    <value>ゲームがバックグラウンドのとき、用事があるとタスクバーが点滅します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_desktop_notification_when_tabbed_out" xml:space="preserve">
+    <value>デスクトップ通知</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_desktop_notification_when" xml:space="preserve">
+    <value>ゲームがバックグラウンドのとき、用事があるとデスクトップに通知します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on" xml:space="preserve">
+    <value>通知する内容</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_whisper" xml:space="preserve">
+    <value>ささやき</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_whispers" xml:space="preserve">
+    <value>ささやきが届くと知らせます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_needs_a_taskbar_or_desktop" xml:space="preserve">
+    <value>初期値：オン。タスクバーの点滅かデスクトップ通知が必要です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_party_invite" xml:space="preserve">
+    <value>パーティの招待</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_party_invites" xml:space="preserve">
+    <value>パーティに招待されると知らせます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_trade_request" xml:space="preserve">
+    <value>取引の申請</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_trade_requests" xml:space="preserve">
+    <value>取引を申し込まれると知らせます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_ready_check" xml:space="preserve">
+    <value>準備確認</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_party_and_dungeon_ready" xml:space="preserve">
+    <value>パーティやダンジョンの準備確認が始まると知らせます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_guild_invite" xml:space="preserve">
+    <value>ギルドの招待</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_guild_invites" xml:space="preserve">
+    <value>ギルドに招待されると知らせます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_own_death" xml:space="preserve">
+    <value>自分の戦闘不能</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_when_your_character_dies" xml:space="preserve">
+    <value>自分のキャラクターが倒れると知らせます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_own_name_in_chat" xml:space="preserve">
+    <value>チャットで名前を呼ばれたとき</value>
+  </data>
+  <data name="$s_ms2godot_opt_flashes_the_taskbar_when_another" xml:space="preserve">
+    <value>ゲームがバックグラウンドのとき、他のプレイヤーがチャットで自分の名前を書くとタスクバーが点滅します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_privacy" xml:space="preserve">
+    <value>プライバシー</value>
+  </data>
+  <data name="$s_ms2godot_opt_streamer_mode" xml:space="preserve">
+    <value>配信者モード</value>
+  </data>
+  <data name="$s_ms2godot_opt_hides_names_whispers_your_guild_and" xml:space="preserve">
+    <value>名前、ささやき、所属ギルド、サーバー名を画面に出しません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_discord_rich_presence" xml:space="preserve">
+    <value>Discordのステータス</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_your_status_level_and_job_in" xml:space="preserve">
+    <value>Discordに自分の状態、レベル、職業を表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_the_discord_app" xml:space="preserve">
+    <value>初期値：オフ。Discordアプリの起動が必要です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_hide_map_name_in_discord" xml:space="preserve">
+    <value>Discordでマップ名を隠す</value>
+  </data>
+  <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
+    <value>Discordにマップやダンジョンの名前を出しません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
+    <value>スクリーンショット</value>
+  </data>
+  <data name="$s_ms2godot_opt_lossless_png_screenshots" xml:space="preserve">
+    <value>劣化しないPNGで保存</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_screenshots_as_lossless_png" xml:space="preserve">
+    <value>スクリーンショットを、JPEGではなく劣化のないPNGで保存します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_png_files_are_larger" xml:space="preserve">
+    <value>初期値：オフ。PNGはファイルが大きくなります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_map_and_channel_in_screenshots" xml:space="preserve">
+    <value>画像にマップとチャンネルを記録</value>
+  </data>
+  <data name="$s_ms2godot_opt_writes_the_map_channel_and_time_into" xml:space="preserve">
+    <value>スクリーンショットのファイルに、マップ、チャンネル、時刻を書き込みます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_map_name_in_screenshot_file_names" xml:space="preserve">
+    <value>ファイル名にマップ名を入れる</value>
+  </data>
+  <data name="$s_ms2godot_opt_adds_the_map_name_to_screenshot_file" xml:space="preserve">
+    <value>スクリーンショットのファイル名にマップ名を加えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_shift_screenshot_key_hides_ui" xml:space="preserve">
+    <value>Shift+撮影でUIを隠す</value>
+  </data>
+  <data name="$s_ms2godot_opt_shift_with_the_screenshot_key_takes" xml:space="preserve">
+    <value>Shiftと撮影キーで、UIなしのスクリーンショットを撮ります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_with_path_tracing_on_these" xml:space="preserve">
+    <value>初期値：オン。パストレーシング中はノイズが増えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_housing" xml:space="preserve">
+    <value>ハウジング</value>
+  </data>
+  <data name="$s_ms2godot_opt_export_house_layout" xml:space="preserve">
+    <value>家の配置を書き出す...</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_the_cubes_of_the_house_you_are" xml:space="preserve">
+    <value>今いる家のキューブをファイルに保存します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_only_inside_a_house" xml:space="preserve">
+    <value>家の中でのみ使えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_import_house_layout" xml:space="preserve">
+    <value>家の配置を読み込む...</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_saved_layout_as_a_plan_of" xml:space="preserve">
+    <value>保存した配置を、自分の家に目印のキューブで表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_only_inside_your_house_nothing_is" xml:space="preserve">
+    <value>自分の家でのみ使えます。自動では置かれません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_clear_house_layout_plan" xml:space="preserve">
+    <value>家の配置の目印を消す</value>
+  </data>
+  <data name="$s_ms2godot_opt_removes_the_plans_guide_cubes" xml:space="preserve">
+    <value>目印のキューブを消します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_backup_support" xml:space="preserve">
+    <value>保存とサポート</value>
+  </data>
+  <data name="$s_ms2godot_opt_check_for_client_updates" xml:space="preserve">
+    <value>アップデートを確認</value>
+  </data>
+  <data name="$s_ms2godot_opt_checks_once_a_day_whether_a_new" xml:space="preserve">
+    <value>新しいバージョンが出ているか、1日に1回確認します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_takes_effect_after_a" xml:space="preserve">
+    <value>初期値：オフ。再起動後に有効になります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_handheld_preset" xml:space="preserve">
+    <value>携帯ゲーム機向け設定</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_battery_on_a_handheld_30_fps_15" xml:space="preserve">
+    <value>携帯ゲーム機の電池を節約します。30FPS、バックグラウンドは15、FSR、ランプの影・レイトレーシング・アンチエイリアスなし、描画距離は標準。オフにすると元の設定に戻ります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_lamp_shadows_and_ray" xml:space="preserve">
+    <value>初期値：オフ。ランプの影とレイトレーシングは次のマップから、パストレーシングは次の起動から変わります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_limit_frame_rate_in_background" xml:space="preserve">
+    <value>バックグラウンドでFPSを制限</value>
+  </data>
+  <data name="$s_ms2godot_opt_caps_the_frame_rate_while_the_game_is" xml:space="preserve">
+    <value>ゲームがバックグラウンドか最小化のとき、フレームレートを制限します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_frame_limit" xml:space="preserve">
+    <value>フレームレートの上限</value>
+  </data>
+  <data name="$s_ms2godot_opt_caps_the_frame_rate_while_the_game_is_2" xml:space="preserve">
+    <value>ゲームを操作しているときのフレームレートを制限します。カスタムは10～1000です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_a_cap_saves_power_and" xml:space="preserve">
+    <value>初期値：オフ。制限すると電力と発熱を抑えられます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_custom" xml:space="preserve">
+    <value>カスタム</value>
+  </data>
+  <data name="$s_ms2godot_opt_background_limit" xml:space="preserve">
+    <value>バックグラウンドの上限</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_frame_rate_cap_in_the_background" xml:space="preserve">
+    <value>バックグラウンドのときのフレームレートの上限です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_30_fps" xml:space="preserve">
+    <value>初期値：30 FPS。</value>
+  </data>
+  <data name="$s_ms2godot_opt_limit_when_idle" xml:space="preserve">
+    <value>操作がないときに制限</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_15_frames_a_second_after_this" xml:space="preserve">
+    <value>この時間なにも操作しないと、15FPSに下げます。次の操作で元に戻ります。戦闘、ダンジョン、取引、釣り、演奏の間は下げません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_5_minutes_with_the" xml:space="preserve">
+    <value>初期値：オフ。携帯ゲーム機向け設定では5分。</value>
+  </data>
+  <data name="$s_ms2godot_opt_n0_minutes" xml:space="preserve">
+    <value>{0}分</value>
+  </data>
+  <data name="$s_ms2godot_opt_quality" xml:space="preserve">
+    <value>画質</value>
+  </data>
+  <data name="$s_ms2godot_opt_3d_world_resolution_fsr_1" xml:space="preserve">
+    <value>3D世界の解像度（FSR 1）</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_the_3d_world_at_a_lower" xml:space="preserve">
+    <value>3D世界を低い解像度で描き、FSR 1で拡大します。UIはくっきりしたままです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
+    <value>初期値：オフ。遅いGPUでフレームレートが上がります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
+    <value>異方性フィルタリング</value>
+  </data>
+  <data name="$s_ms2godot_opt_keeps_ground_textures_sharp_at" xml:space="preserve">
+    <value>斜めから見た地面の模様をくっきり表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
+    <value>初期値：4x。上げるとGPUの負担が少し増えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
+    <value>アンチエイリアス</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooths_jagged_edges_of_the_3d_view" xml:space="preserve">
+    <value>3D画面のギザギザをなめらかにします。SMAAはくっきり、FXAAは軽めです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_view_distance" xml:space="preserve">
+    <value>描画距離</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_far_away_effects_name_tags_and" xml:space="preserve">
+    <value>エフェクト、名前、影を表示する距離です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_the_originals_distance" xml:space="preserve">
+    <value>初期値：100%（原作の距離）。遠くするとGPUの負担が増えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_2" xml:space="preserve">
+    <value>初期値（100%）</value>
+  </data>
+  <data name="$s_ms2godot_opt_max_unlimited" xml:space="preserve">
+    <value>最大（無制限）</value>
+  </data>
+  <data name="$s_ms2godot_opt_fsr_1_sharpness" xml:space="preserve">
+    <value>FSR 1の鮮明さ</value>
+  </data>
+  <data name="$s_ms2godot_opt_sharpening_for_fsr_1_0_0_is_sharpest" xml:space="preserve">
+    <value>FSR 1のシャープさです。0.0が最もくっきり、2.0が最もやわらかです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_0_2" xml:space="preserve">
+    <value>初期値：0.2。</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_monitor" xml:space="preserve">
+    <value>HDRモニター</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_monitor_output" xml:space="preserve">
+    <value>HDR出力</value>
+  </data>
+  <data name="$s_ms2godot_opt_sends_hdr_to_an_hdr_monitor" xml:space="preserve">
+    <value>HDRモニターにHDRで表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_an_hdr_display_on" xml:space="preserve">
+    <value>初期値：オフ。WindowsかWaylandのHDR画面が必要です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_peak_brightness" xml:space="preserve">
+    <value>HDRの最大の明るさ</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_brightest_highlight_your_monitor" xml:space="preserve">
+    <value>モニターが出せる一番明るい光です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_1000_nits_set_it_to_your" xml:space="preserve">
+    <value>初期値：1000ニト。モニターの最大値に合わせてください。</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_paper_white" xml:space="preserve">
+    <value>HDRの白の明るさ</value>
+  </data>
+  <data name="$s_ms2godot_opt_brightness_of_the_interface_and_of" xml:space="preserve">
+    <value>UIと、普通の場面の白の明るさです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_200_nits" xml:space="preserve">
+    <value>初期値：200ニト。</value>
+  </data>
+  <data name="$s_ms2godot_opt_lighting" xml:space="preserve">
+    <value>ライティング</value>
+  </data>
+  <data name="$s_ms2godot_opt_day_and_night_cycle" xml:space="preserve">
+    <value>昼と夜の移り変わり</value>
+  </data>
+  <data name="$s_ms2godot_opt_towns_and_fields_change_with_the_time" xml:space="preserve">
+    <value>町やフィールドが時間帯で変わります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_takes_effect_on_the_next" xml:space="preserve">
+    <value>初期値：オフ。次のマップから有効になります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_traced_shadows" xml:space="preserve">
+    <value>レイトレーシングの影</value>
+  </data>
+  <data name="$s_ms2godot_opt_sun_shadows_are_ray_traced" xml:space="preserve">
+    <value>太陽の影をレイトレーシングで描きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_a_ray_tracing_gpu" xml:space="preserve">
+    <value>初期値：オフ。レイトレーシング対応のGPUが必要です。次のマップから有効になります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_traced_ambient_occlusion" xml:space="preserve">
+    <value>レイトレーシングの環境遮蔽</value>
+  </data>
+  <data name="$s_ms2godot_opt_corners_and_contact_points_get_ray" xml:space="preserve">
+    <value>角や物が接する部分に、レイトレーシングの陰をつけます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_path_tracing" xml:space="preserve">
+    <value>パストレーシング</value>
+  </data>
+  <data name="$s_ms2godot_opt_path_tracing_2" xml:space="preserve">
+    <value>パストレーシング</value>
+  </data>
+  <data name="$s_ms2godot_opt_light_shadows_and_light_bounces_are" xml:space="preserve">
+    <value>光、影、光の跳ね返りをすべて計算して描きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_needs_an" xml:space="preserve">
+    <value>実験的。初期値：オフ。NVIDIA RTX 3060以上が必要です。再起動後に有効になります。GPUの負担がとても大きいです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_dlss_ray_reconstruction" xml:space="preserve">
+    <value>DLSS Ray Reconstruction</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_dlss_ray_reconstruction_plugin" xml:space="preserve">
+    <value>DLSS Ray Reconstructionのプラグインが、パストレーシングのノイズを取り除きます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_needs_the" xml:space="preserve">
+    <value>実験的。初期値：オフ。自分でビルドしたプラグインが必要です。次のマップから有効になります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_reconstruction_upscaling" xml:space="preserve">
+    <value>Ray Reconstructionで拡大</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_reconstruction_also_upscales_the" xml:space="preserve">
+    <value>Ray Reconstructionで画面の拡大も行います。</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_needs_ray" xml:space="preserve">
+    <value>実験的。初期値：オフ。Ray Reconstructionが必要です。次のマップから有効になります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_effect_glow_lights" xml:space="preserve">
+    <value>エフェクトの光で照らす</value>
+  </data>
+  <data name="$s_ms2godot_opt_glowing_skill_effects_light_up_the" xml:space="preserve">
+    <value>光るスキルエフェクトが周りを照らします。</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_takes_effect" xml:space="preserve">
+    <value>実験的。初期値：オフ。次のマップから有効になります。GPUの負担が増えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_touch" xml:space="preserve">
+    <value>タッチ</value>
+  </data>
+  <data name="$s_ms2godot_opt_left_handed_layout" xml:space="preserve">
+    <value>左利き用の配置</value>
+  </data>
+  <data name="$s_ms2godot_opt_swaps_the_sides_the_skill_buttons_on" xml:space="preserve">
+    <value>左右を入れ替えます。スキルボタンが左、スティックが右になります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_stay_on_the_skill_page" xml:space="preserve">
+    <value>スキルページを固定</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_skill_buttons_stay_on_the_page" xml:space="preserve">
+    <value>スキルボタンが、開いたページのままになります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_back_to_the_first" xml:space="preserve">
+    <value>初期値：オフ。オフ＝使用後か3秒後に最初のページへ戻ります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_fade_skills_after_a_fight" xml:space="preserve">
+    <value>戦闘後にスキルを薄くする</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_skill_buttons_of_the_compact" xml:space="preserve">
+    <value>コンパクト操作のスキルボタンが、戦闘の3秒後に薄くなります。触ればすぐに使えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_always_shown" xml:space="preserve">
+    <value>初期値：オン。オフ＝いつも表示。</value>
+  </data>
+  <data name="$s_ms2godot_opt_return_to_page_1" xml:space="preserve">
+    <value>1ページ目に戻る</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_compact_controls_go_back_to_the" xml:space="preserve">
+    <value>コンパクト操作が、最後のスキルから5秒後に最初のページへ戻ります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_page_you_turned" xml:space="preserve">
+    <value>初期値：オフ。オフ＝開いたページのまま。</value>
+  </data>
+  <data name="$s_ms2godot_opt_drag_turns_the_camera" xml:space="preserve">
+    <value>ドラッグでカメラを回す</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_drag_on_a_free_place_turns_the" xml:space="preserve">
+    <value>何もない場所をドラッグすると、カメラが自分の周りを回ります。二本指で拡大縮小します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_has_a_fixed" xml:space="preserve">
+    <value>初期値：オン。原作はマップごとに向きが固定です。オフにするとその向きのままです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_screen_controls" xml:space="preserve">
+    <value>画面上の操作ボタン</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_stick_skill_buttons_and" xml:space="preserve">
+    <value>画面にスティック、スキル、アクションのボタンを出します。キーやパッドを使うと、次に触るまで消えます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_on_for_a_touch_device_on" xml:space="preserve">
+    <value>初期値：自動（タッチ機器ではオン）。オンにするとPCでも表示し、マウスが指の代わりになります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_auto" xml:space="preserve">
+    <value>自動</value>
+  </data>
+  <data name="$s_ms2godot_opt_on" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="$s_ms2godot_opt_phone_windows" xml:space="preserve">
+    <value>スマホ用ウィンドウ</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_windows_large_enough_for_a" xml:space="preserve">
+    <value>指で押しやすい大きさのウィンドウにします。インベントリとNPCの会話は専用の配置です。開いているウィンドウはそのままです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_large_on_a_phone" xml:space="preserve">
+    <value>初期値：自動（スマホでは大きく、タブレットでは少し大きく、PCではオフ）。オンにするとPCでもスマホ用になります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_menu_icons" xml:space="preserve">
+    <value>メニューアイコン</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_corner_of_the_game_menus_icons" xml:space="preserve">
+    <value>メニューアイコンを置く角です。スティック側にするともう一方をスキルが使えます。スキルの下にも置けます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_beside_the_stick" xml:space="preserve">
+    <value>初期値：スティックの横。</value>
+  </data>
+  <data name="$s_ms2godot_opt_beside_the_stick" xml:space="preserve">
+    <value>スティックの横</value>
+  </data>
+  <data name="$s_ms2godot_opt_below_the_skills" xml:space="preserve">
+    <value>スキルの下</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_quests_and_party" xml:space="preserve">
+    <value>クエストとパーティを簡潔に</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quest_tracker_folds_to_the_traced" xml:space="preserve">
+    <value>パーティの下に、追跡中のクエストと目標だけを表示します。タップで一覧が開き、外側をタップすると閉じます。「原作のウィンドウ」をオフにする必要があります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_on_for_a_phone_off_for_a" xml:space="preserve">
+    <value>初期値：自動（スマホではオン、タブレットではオフ）。オフ＝原作の位置と大きさ。</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_controls" xml:space="preserve">
+    <value>コンパクト操作</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_less_on_the_screen_one_menu" xml:space="preserve">
+    <value>画面の表示を減らします。メニューアイコン一つ、小さな地図、大きな攻撃ボタンの周りに6個×4ページのスキル、バフは5個まで。残りはメニュー、地図、HPの玉をタップすると見られます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_phones_tablets_have_the" xml:space="preserve">
+    <value>初期値：スマホのみ。タブレットは通常の表示です。</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_phones" xml:space="preserve">
+    <value>スマホのみ</value>
+  </data>
+  <data name="$s_ms2godot_opt_always" xml:space="preserve">
+    <value>常に</value>
+  </data>
+  <data name="$s_ms2godot_opt_never" xml:space="preserve">
+    <value>使わない</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_chat" xml:space="preserve">
+    <value>コンパクトチャット</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_chat_is_one_line_and_a_button" xml:space="preserve">
+    <value>タップするまで、チャットは一行とボタンだけになります。グループチャットはその中のタブです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_on_for_a_phone_off_for_a_2" xml:space="preserve">
+    <value>初期値：自動（スマホではオン、タブレットではオフ）。オフ＝原作のチャットウィンドウ。</value>
+  </data>
+  <data name="$s_ms2godot_opt_item_button_1" xml:space="preserve">
+    <value>アイテムボタン1</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_of_the_first_small" xml:space="preserve">
+    <value>スキルの上にある一つ目の小さなボタンのクイックスロットです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_next_item_the_first_quick" xml:space="preserve">
+    <value>初期値：次のアイテム（アイテムが入った最初のクイックスロット）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_next_item" xml:space="preserve">
+    <value>次のアイテム</value>
+  </data>
+  <data name="$s_ms2godot_opt_slot_n0" xml:space="preserve">
+    <value>スロット{0}</value>
+  </data>
+  <data name="$s_ms2godot_opt_item_button_2" xml:space="preserve">
+    <value>アイテムボタン2</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_of_the_second_small" xml:space="preserve">
+    <value>スキルの上にある二つ目の小さなボタンのクイックスロットです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_next_item_the_second_quick" xml:space="preserve">
+    <value>初期値：次のアイテム（アイテムが入った二番目のクイックスロット）。</value>
+  </data>
+  <data name="$s_ms2godot_opt_button_size" xml:space="preserve">
+    <value>ボタンの大きさ</value>
+  </data>
+  <data name="$s_ms2godot_opt_size_of_the_on_screen_stick_and" xml:space="preserve">
+    <value>画面上のスティックとボタンの大きさです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_range_90_to_150" xml:space="preserve">
+    <value>初期値：100%。範囲は90～150%。</value>
+  </data>
+  <data name="$s_ms2godot_opt_button_opacity" xml:space="preserve">
+    <value>ボタンの濃さ</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_solid_the_on_screen_controls_are" xml:space="preserve">
+    <value>画面上の操作ボタンの濃さです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_80_range_30_to_100" xml:space="preserve">
+    <value>初期値：80%。範囲は30～100%。</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_button" xml:space="preserve">
+    <value>連続ボタン</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_button_2" xml:space="preserve">
+    <value>連続ボタン</value>
+  </data>
+  <data name="$s_ms2godot_opt_turns_one_skill_button_into_a_chain" xml:space="preserve">
+    <value>スキルボタン一つを連続ボタンにします。押すたびに、決めたスロットの中で最初に使えるものを使います。一回押すと一回使います。</value>
+  </data>
+  <data name="$s_ms2godot_opt_large_button" xml:space="preserve">
+    <value>大きいボタン</value>
+  </data>
+  <data name="$s_ms2godot_opt_button_n0" xml:space="preserve">
+    <value>ボタン{0}</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_first" xml:space="preserve">
+    <value>連続：1番目</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries" xml:space="preserve">
+    <value>連続ボタンが最初に試すクイックスロットです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_none" xml:space="preserve">
+    <value>初期値：なし。</value>
+  </data>
+  <data name="$s_ms2godot_opt_none" xml:space="preserve">
+    <value>なし</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_second" xml:space="preserve">
+    <value>連続：2番目</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries_2" xml:space="preserve">
+    <value>連続ボタンが2番目に試すクイックスロットです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_third" xml:space="preserve">
+    <value>連続：3番目</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries_3" xml:space="preserve">
+    <value>連続ボタンが3番目に試すクイックスロットです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_fourth" xml:space="preserve">
+    <value>連続：4番目</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries_4" xml:space="preserve">
+    <value>連続ボタンが最後に試すクイックスロットです。</value>
+  </data>
+  <data name="$s_ms2godot_opt_ground_stairs_ropes_and_movement_keys" xml:space="preserve">
+    <value>地面、階段、ロープ、移動キー。</value>
+  </data>
+  <data name="$s_ms2godot_opt_hit_feedback_combat_cues_and_skill" xml:space="preserve">
+    <value>攻撃の手ごたえ、戦闘の合図、スキルエフェクト。</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows_the_minimap_message_boxes_and" xml:space="preserve">
+    <value>ウィンドウ、ミニマップ、メッセージボックス、NPCとの会話。</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat_timestamps_copying_and_the_chat" xml:space="preserve">
+    <value>チャットの時刻、コピー、保存。</value>
+  </data>
+  <data name="$s_ms2godot_opt_taskbar_and_desktop_alerts_and_what" xml:space="preserve">
+    <value>タスクバーとデスクトップの通知、その内容。</value>
+  </data>
+  <data name="$s_ms2godot_opt_streamer_mode_and_the_discord_status" xml:space="preserve">
+    <value>配信者モードとDiscordのステータス。</value>
+  </data>
+  <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
+    <value>スクリーンショットの形式、情報、フォルダ。</value>
+  </data>
+  <data name="$s_ms2godot_opt_save_load_and_clear_your_house_layout" xml:space="preserve">
+    <value>家の配置の保存、読み込み、目印の消去。</value>
+  </data>
+  <data name="$s_ms2godot_opt_settings_backup_bug_reports_logs_and" xml:space="preserve">
+    <value>設定のバックアップ、不具合報告、ログ、かんたん設定。</value>
+  </data>
+  <data name="$s_ms2godot_opt_performance" xml:space="preserve">
+    <value>パフォーマンス</value>
+  </data>
+  <data name="$s_ms2godot_opt_frame_rate_limits_and_render_quality" xml:space="preserve">
+    <value>フレームレートの上限と画質。</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_output_and_its_brightness" xml:space="preserve">
+    <value>HDR出力と明るさ。</value>
+  </data>
+  <data name="$s_ms2godot_opt_day_and_night_ray_traced_shadows_and" xml:space="preserve">
+    <value>昼と夜、レイトレーシングの影、パストレーシング。</value>
+  </data>
+  <data name="$s_ms2godot_opt_gamepad_settings" xml:space="preserve">
+    <value>ゲームパッド設定</value>
+  </data>
+  <data name="$s_ms2godot_opt_sticks_camera_rumble_and_button" xml:space="preserve">
+    <value>パッドのスティック、カメラ、振動、ボタン表示。</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_screen_stick_skill_buttons_and" xml:space="preserve">
+    <value>タッチ画面用のスティック、スキルボタン、カメラ。</value>
+  </data>
+  <data name="$s_ms2godot_opt_turns_down_only_the_loudest_peaks_when" xml:space="preserve">
+    <value>音が重なったときの一番大きい部分だけをなめらかに下げて、音割れを防ぎます。小さい音は変わりません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_raw_mix" xml:space="preserve">
+    <value>初期値：オン。オフにすると原作どおりの音になります。</value>
+  </data>
+  <data name="$s_ms2godot_opt_makes_the_low_volume_steps_quieter_so" xml:space="preserve">
+    <value>低い音量の段階をより小さくして、段階ごとの音の大きさの変化を均等にします。0段階は無音のまま、10段階は今までと同じ大きさです。保存された段階は変わりません。</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
+    <value>初期値：オフ。オフにすると原作の直線的な音量です。</value>
+  </data>
+  <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
+    <value>確定する前に取引の内容を確認してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_you_give" xml:space="preserve">
+    <value>渡すもの</value>
+  </data>
+  <data name="$s_ms2godot_say_you_get" xml:space="preserve">
+    <value>受け取るもの</value>
+  </data>
+  <data name="$s_ms2godot_say_nothing" xml:space="preserve">
+    <value>なし</value>
+  </data>
+  <data name="$s_ms2godot_say_the_other_side_changed_its_offer" xml:space="preserve">
+    <value>ロックした後に、相手が内容を変更しました。</value>
+  </data>
+  <data name="$s_ms2godot_say_you_get_nothing_in_this_trade" xml:space="preserve">
+    <value>この取引で受け取るものはありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_your_bag_is_too_full_for_all_of_this" xml:space="preserve">
+    <value>インベントリの空きが足りません。入らないものは失われることがあります。</value>
+  </data>
+  <data name="$s_ms2godot_say_new" xml:space="preserve">
+    <value>（新）</value>
+  </data>
+  <data name="$s_ms2godot_say_no_longer_offered" xml:space="preserve">
+    <value>取り下げられたもの：</value>
+  </data>
+  <data name="$s_ms2godot_say_and_n0_more" xml:space="preserve">
+    <value>ほか{0}件</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_item" xml:space="preserve">
+    <value>{0}個</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_items" xml:space="preserve">
+    <value>{0}個</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_mesos" xml:space="preserve">
+    <value>{0}メル</value>
+  </data>
+  <data name="$s_ms2godot_say_fee_n0" xml:space="preserve">
+    <value>（手数料{0}）</value>
+  </data>
+  <data name="$s_ms2godot_say_was_n0" xml:space="preserve">
+    <value>（変更前{0}）</value>
+  </data>
+  <data name="$s_ms2godot_say_limit_break_n0" xml:space="preserve">
+    <value>限界突破{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_item_n0" xml:space="preserve">
+    <value>アイテム{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_the_server_closed_the_session_return" xml:space="preserve">
+    <value>サーバーが接続を終了しました。ログイン画面に戻って接続し直してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_could_not_reconnect_after_multiple" xml:space="preserve">
+    <value>何度か試しましたが、再接続できませんでした。接続を確認するか、ログイン画面に戻ってください。</value>
+  </data>
+  <data name="$s_ms2godot_say_network_is_unreachable_check_your" xml:space="preserve">
+    <value>ネットワークにつながりません。インターネット接続を確認してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_dropped_due_to_a_network" xml:space="preserve">
+    <value>ネットワークのエラーで接続が切れました。もう一度接続してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_was_aborted_by_your" xml:space="preserve">
+    <value>お使いのネットワークかファイアウォールが接続を切りました。もう一度接続してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_was_reset_by_the_server" xml:space="preserve">
+    <value>サーバーが接続を切りました。インターネットかサーバーの状態を確認して、もう一度接続してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_timed_out_check_your" xml:space="preserve">
+    <value>接続が時間切れになりました。インターネット接続かサーバーの状態を確認してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_server_refused_the_connection_the" xml:space="preserve">
+    <value>サーバーに接続を断られました。停止中か再起動中かもしれません。</value>
+  </data>
+  <data name="$s_ms2godot_say_server_host_is_down_check_server" xml:space="preserve">
+    <value>サーバーが停止しています。サーバーの状態を確認して、後でもう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_say_server_host_is_unreachable_check_your" xml:space="preserve">
+    <value>サーバーにつながりません。インターネット接続かファイアウォールを確認してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_server_address_could_not_be_resolved" xml:space="preserve">
+    <value>サーバーのアドレスが見つかりません。サーバー名かDNSを確認してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_temporary_dns_lookup_failure_wait_a" xml:space="preserve">
+    <value>DNSの一時的なエラーです。少し待ってからもう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_say_check_your_internet_connection_or" xml:space="preserve">
+    <value>インターネット接続かサーバーの状態を確認して、もう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_say_disconnected_error_n0" xml:space="preserve">
+    <value>接続が切れました（エラー{0}）。</value>
+  </data>
+  <data name="$s_ms2godot_say_error_n0" xml:space="preserve">
+    <value>（エラー{0}）</value>
+  </data>
+  <data name="$s_ms2godot_say_map_transfer_failed_error_n0_please" xml:space="preserve">
+    <value>マップを移動できませんでした（エラー{0}）。少ししてからもう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_say_login_failed_error_n0_please_try" xml:space="preserve">
+    <value>ログインできませんでした（エラー{0}）。もう一度試すか、サーバーの状態を確認してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_unexpected_login_error_code_n0_error" xml:space="preserve">
+    <value>ログイン中に予期しないエラーが起きました（コード{0}、エラー{1}）。もう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_say_unexpected_login_error_code_n0_please" xml:space="preserve">
+    <value>ログイン中に予期しないエラーが起きました（コード{0}）。もう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_disabled_in_pvp_arena" xml:space="preserve">
+    <value>PvP、アリーナ、サバイバルのエリアでは撮影モードを使えません。</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_disabled_in_minigame" xml:space="preserve">
+    <value>ミニゲームやイベントのマップでは撮影モードを使えません。</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_disabled_in_maze_and" xml:space="preserve">
+    <value>迷路や隠し通路のエリアでは撮影モードを使えません。</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_cannot_be_used_while_in" xml:space="preserve">
+    <value>戦闘中は撮影モードを使えません。</value>
+  </data>
+  <data name="$s_ms2godot_say_stand_still_on_the_ground_to_use" xml:space="preserve">
+    <value>撮影モードは、地面に立ち止まってから使ってください。</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_cannot_be_used_during" xml:space="preserve">
+    <value>カットシーンの間は撮影モードを使えません。</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_cannot_be_used_while" xml:space="preserve">
+    <value>戦闘不能の間は撮影モードを使えません。</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_not_available_right_now" xml:space="preserve">
+    <value>今は撮影モードを使えません。</value>
+  </data>
+  <data name="$s_ms2godot_say_enter_a_house_to_save_its_layout" xml:space="preserve">
+    <value>配置を保存するには家に入ってください。</value>
+  </data>
+  <data name="$s_ms2godot_say_this_house_has_no_placed_cubes_to" xml:space="preserve">
+    <value>この家には保存できるキューブがありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_house_layout_plan_was_cleared" xml:space="preserve">
+    <value>家の配置の目印を消しました。</value>
+  </data>
+  <data name="$s_ms2godot_say_there_is_no_house_layout_plan_to" xml:space="preserve">
+    <value>消す目印がありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_saved_n0_cube" xml:space="preserve">
+    <value>家の配置を保存しました：キューブ{0}個。</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_saved_n0_cubes" xml:space="preserve">
+    <value>家の配置を保存しました：キューブ{0}個。</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cube_outside_the_area_was_left_out" xml:space="preserve">
+    <value>範囲外のキューブ{0}個は含めていません。</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_outside_the_area_were_left" xml:space="preserve">
+    <value>範囲外のキューブ{0}個は含めていません。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_house_layout_could_not_be_saved" xml:space="preserve">
+    <value>家の配置を保存できませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_say_this_file_is_not_a_house_layout_that" xml:space="preserve">
+    <value>このファイルは読み込める家の配置ではありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_loaded" xml:space="preserve">
+    <value>家の配置を読み込みました</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cube_n1" xml:space="preserve">
+    <value>キューブ{0}個：{1}。</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_n1" xml:space="preserve">
+    <value>キューブ{0}個：{1}。</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_built" xml:space="preserve">
+    <value>設置済み{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_to_place" xml:space="preserve">
+    <value>未設置{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_to_turn" xml:space="preserve">
+    <value>向き違い{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_where_other_items_stand" xml:space="preserve">
+    <value>他のアイテムあり{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_outside_this_house" xml:space="preserve">
+    <value>この家の範囲外{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cube_the_plan_shows_in_your_own" xml:space="preserve">
+    <value>キューブ{0}個。目印は自分の家で表示されます。</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_the_plan_shows_in_your_own" xml:space="preserve">
+    <value>キューブ{0}個。目印は自分の家で表示されます。</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_entry_of_the_file_was_left_out" xml:space="preserve">
+    <value>ファイルの項目{0}件を飛ばしました。</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_entries_of_the_file_were_left_out" xml:space="preserve">
+    <value>ファイルの項目{0}件を飛ばしました。</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_attached_cube_hangs_on_a_cube_the" xml:space="preserve">
+    <value>取り付けるキューブ{0}個は、ファイルにないキューブに付いています（家に元からあるものかもしれません）。</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_attached_cubes_hang_on_a_cube_the" xml:space="preserve">
+    <value>取り付けるキューブ{0}個は、ファイルにないキューブに付いています（家に元からあるものかもしれません）。</value>
+  </data>
+  <data name="$s_ms2godot_say_your_furnishing_storage_holds_every" xml:space="preserve">
+    <value>まだ必要なアイテムは、すべて建設保管箱にあります。</value>
+  </data>
+  <data name="$s_ms2godot_say_missing_items" xml:space="preserve">
+    <value>足りないアイテム：</value>
+  </data>
+  <data name="$s_ms2godot_say_and_n0_more_see_the_chat_log" xml:space="preserve">
+    <value>ほか{0}件（チャットを参照）</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_items_missing_from_your" xml:space="preserve">
+    <value>家の配置：建設保管箱に足りないアイテム</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_n0_stored_n1" xml:space="preserve">
+    <value>（必要{0}、保管{1}）</value>
+  </data>
+  <data name="$s_ms2godot_say_whisper" xml:space="preserve">
+    <value>ささやき</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_whisper" xml:space="preserve">
+    <value>ささやきが届きました。</value>
+  </data>
+  <data name="$s_ms2godot_say_party_invite" xml:space="preserve">
+    <value>パーティの招待</value>
+  </data>
+  <data name="$s_ms2godot_say_party_invite_from_n0" xml:space="preserve">
+    <value>{0}さんからパーティに招待されました。</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_party_invite" xml:space="preserve">
+    <value>パーティに招待されました。</value>
+  </data>
+  <data name="$s_ms2godot_say_trade_request" xml:space="preserve">
+    <value>取引の申請</value>
+  </data>
+  <data name="$s_ms2godot_say_trade_request_from_n0" xml:space="preserve">
+    <value>{0}さんから取引を申し込まれました。</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_trade_request" xml:space="preserve">
+    <value>取引を申し込まれました。</value>
+  </data>
+  <data name="$s_ms2godot_say_ready_check" xml:space="preserve">
+    <value>準備確認</value>
+  </data>
+  <data name="$s_ms2godot_say_a_party_or_dungeon_ready_check" xml:space="preserve">
+    <value>パーティかダンジョンの準備確認が始まりました。</value>
+  </data>
+  <data name="$s_ms2godot_say_guild_invite" xml:space="preserve">
+    <value>ギルドの招待</value>
+  </data>
+  <data name="$s_ms2godot_say_guild_invite_to_n0" xml:space="preserve">
+    <value>ギルド「{0}」に招待されました。</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_guild_invite" xml:space="preserve">
+    <value>ギルドに招待されました。</value>
+  </data>
+  <data name="$s_ms2godot_say_character_died" xml:space="preserve">
+    <value>キャラクターが倒れました</value>
+  </data>
+  <data name="$s_ms2godot_say_your_character_has_died" xml:space="preserve">
+    <value>キャラクターが倒れました。</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_wrote_your_name_in_chat" xml:space="preserve">
+    <value>{0}さんがチャットで名前を書きました。</value>
+  </data>
+  <data name="$s_ms2godot_say_your_name_was_written_in_chat" xml:space="preserve">
+    <value>チャットで名前が書かれました。</value>
+  </data>
+  <data name="$s_ms2godot_say_this_map_has_all_its_12_pins" xml:space="preserve">
+    <value>このマップのピンは12個すべて使っています。</value>
+  </data>
+  <data name="$s_ms2godot_say_enter_a_name_first" xml:space="preserve">
+    <value>先に名前を入力してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_this_pin_is_gone" xml:space="preserve">
+    <value>このピンはもうありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_pin_could_not_be_saved" xml:space="preserve">
+    <value>ピンを保存できませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_say_pins_are_kept_for_characters_in_the" xml:space="preserve">
+    <value>ピンはゲーム中のキャラクターでのみ使えます。</value>
+  </data>
+  <data name="$s_ms2godot_say_pin_n0" xml:space="preserve">
+    <value>ピン{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_map_pins_2" xml:space="preserve">
+    <value>マップのピン</value>
+  </data>
+  <data name="$s_ms2godot_say_no_pins_on_this_map_yet" xml:space="preserve">
+    <value>このマップにはまだピンがありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_pin_first" xml:space="preserve">
+    <value>先にピンを選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_say_shift_click_on_the_minimap_sets_a_pin" xml:space="preserve">
+    <value>ミニマップをShift+クリックすると、そこにピンが付きます。</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_pin_to_rename_or_remove_it" xml:space="preserve">
+    <value>ピンを選ぶと、名前の変更や削除ができます。</value>
+  </data>
+  <data name="$s_ms2godot_say_pin_my_place_sets_a_pin_where_you" xml:space="preserve">
+    <value>「今の場所にピン」で、立っている場所にピンが付きます。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_pin_is_set" xml:space="preserve">
+    <value>ピンを付けました。</value>
+  </data>
+  <data name="$s_ms2godot_say_renamed" xml:space="preserve">
+    <value>名前を変えました。</value>
+  </data>
+  <data name="$s_ms2godot_say_removed" xml:space="preserve">
+    <value>削除しました。</value>
+  </data>
+  <data name="$s_ms2godot_say_rename" xml:space="preserve">
+    <value>名前変更</value>
+  </data>
+  <data name="$s_ms2godot_say_pin_my_place" xml:space="preserve">
+    <value>今の場所にピン</value>
+  </data>
+  <data name="$s_ms2godot_say_remove" xml:space="preserve">
+    <value>削除</value>
+  </data>
+  <data name="$s_ms2godot_say_remove_n0" xml:space="preserve">
+    <value>「{0}」を削除しますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_this_map_has_no_minimap" xml:space="preserve">
+    <value>このマップにはミニマップがありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_original_minimap_has_no_pins" xml:space="preserve">
+    <value>原作のミニマップにはピンがありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_you_left_this_map" xml:space="preserve">
+    <value>このマップから移動しました。</value>
+  </data>
+  <data name="$s_ms2godot_say_your_place_is_not_on_the_minimap" xml:space="preserve">
+    <value>今いる場所はミニマップの外です。</value>
+  </data>
+  <data name="$s_ms2godot_say_settings_profiles_2" xml:space="preserve">
+    <value>設定プロファイル</value>
+  </data>
+  <data name="$s_ms2godot_say_no_profiles_yet_enter_a_name_and_save" xml:space="preserve">
+    <value>まだプロファイルがありません。名前を入力して保存してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_profile_first" xml:space="preserve">
+    <value>先にプロファイルを選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_say_keys_can_be_saved_in_the_game_only" xml:space="preserve">
+    <value>キー設定はゲーム中にのみ保存できます。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_display_was_put_back" xml:space="preserve">
+    <value>画面設定を元に戻しました。</value>
+  </data>
+  <data name="$s_ms2godot_say_a_profile_holds_all_your_options" xml:space="preserve">
+    <value>プロファイルにはすべてのオプションが入ります。</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_profile_to_load_or_remove_it" xml:space="preserve">
+    <value>プロファイルを選ぶと、読み込みや削除ができます。</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_replaces_your_current" xml:space="preserve">
+    <value>読み込むと今の設定が置き換わります。</value>
+  </data>
+  <data name="$s_ms2godot_say_profile_n0" xml:space="preserve">
+    <value>プロファイル{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="$s_ms2godot_say_load" xml:space="preserve">
+    <value>読み込む</value>
+  </data>
+  <data name="$s_ms2godot_say_with_keys" xml:space="preserve">
+    <value>キー設定も含む</value>
+  </data>
+  <data name="$s_ms2godot_say_replace_n0" xml:space="preserve">
+    <value>「{0}」を置き換えますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_replace" xml:space="preserve">
+    <value>置き換える</value>
+  </data>
+  <data name="$s_ms2godot_say_not_saved_n0" xml:space="preserve">
+    <value>保存できませんでした：{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_saved" xml:space="preserve">
+    <value>保存しました。</value>
+  </data>
+  <data name="$s_ms2godot_say_not_removed_n0" xml:space="preserve">
+    <value>削除できませんでした：{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_not_loaded_n0" xml:space="preserve">
+    <value>読み込めませんでした：{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_loaded" xml:space="preserve">
+    <value>読み込みました。</value>
+  </data>
+  <data name="$s_ms2godot_say_keep" xml:space="preserve">
+    <value>このまま使う</value>
+  </data>
+  <data name="$s_ms2godot_say_revert" xml:space="preserve">
+    <value>元に戻す</value>
+  </data>
+  <data name="$s_ms2godot_say_remove_a_profile_first" xml:space="preserve">
+    <value>先にプロファイルを一つ削除してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_some_display_settings_apply_on_the" xml:space="preserve">
+    <value>一部の画面設定は次のマップから有効になります。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_language_changes_at_the_next" xml:space="preserve">
+    <value>言語は次のログインかキャラクター選択で変わります。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_keys_apply_when_the_character" xml:space="preserve">
+    <value>キー設定はキャラクターがゲームに入ると有効になります。</value>
+  </data>
+  <data name="$s_ms2godot_say_restart_the_game_to_use_all_imported" xml:space="preserve">
+    <value>読み込んだ設定をすべて使うには、ゲームを再起動してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_keep_these_display_settings" xml:space="preserve">
+    <value>この画面設定のままにしますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_camera_shake_strength_n0" xml:space="preserve">
+    <value>画面の揺れの強さ：{0}%</value>
+  </data>
+  <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
+    <value>画面の揺れの強さ：{0}%（固定）</value>
+  </data>
+  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
+    <value>最初の検索結果へ</value>
+  </data>
+  <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
+    <value>local.cfgで設定されています。</value>
+  </data>
+  <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
+    <value>環境変数で設定されています（{0}）。</value>
+  </data>
+  <data name="$s_ms2godot_say_set_by_the_launch_option_n0" xml:space="preserve">
+    <value>起動オプションで設定されています（{0}）。</value>
+  </data>
+  <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
+    <value>携帯ゲーム機向け設定で決まっています。</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
+    <value>レイトレーシング対応のNVIDIA GPUが必要です。</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_a_gpu_with_ray_queries" xml:space="preserve">
+    <value>レイトレーシング対応のGPUが必要です。</value>
+  </data>
+  <data name="$s_ms2godot_say_off_while_path_tracing_runs" xml:space="preserve">
+    <value>パストレーシング中はオフになります。</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_discord_app_id_in_settings_cfg" xml:space="preserve">
+    <value>settings.cfgに[discord] app_idが必要です。</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_the_games_own_engine_build" xml:space="preserve">
+    <value>ゲーム専用のエンジンが必要です。</value>
+  </data>
+  <data name="$s_ms2godot_say_not_available_on_this_system" xml:space="preserve">
+    <value>このシステムでは使えません。</value>
+  </data>
+  <data name="$s_ms2godot_say_works_with_stereo_output_headphones" xml:space="preserve">
+    <value>ステレオ出力（ヘッドホン）で使えます。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_system_text_to_speech_voices_found" xml:space="preserve">
+    <value>システムに読み上げ用の声がありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_primary_default" xml:space="preserve">
+    <value>メイン（初期値）</value>
+  </data>
+  <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve">
+    <value>モニター{0}（未接続）</value>
+  </data>
+  <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve">
+    <value>モニター{0}（{1}）</value>
+  </data>
+  <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve">
+    <value>モニター{0}（{1}、メイン）</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve">
+    <value>{0}（未インストール）</value>
+  </data>
+  <data name="$s_ms2godot_say_auto_match_language" xml:space="preserve">
+    <value>自動（ゲームの言語）</value>
+  </data>
+  <data name="$s_ms2godot_say_text_size_speech_and_vision_aids" xml:space="preserve">
+    <value>文字の大きさ、読み上げ、見やすさ</value>
+  </data>
+  <data name="$s_ms2godot_say_accessibility" xml:space="preserve">
+    <value>アクセシビリティ</value>
+  </data>
+  <data name="$s_ms2godot_say_design_lab" xml:space="preserve">
+    <value>デザインラボ</value>
+  </data>
+  <data name="$s_ms2godot_say_start" xml:space="preserve">
+    <value>開始</value>
+  </data>
+  <data name="$s_ms2godot_say_stop" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="$s_ms2godot_say_delete" xml:space="preserve">
+    <value>削除</value>
+  </data>
+  <data name="$s_ms2godot_say_type_a_project_name_in_the_box_first" xml:space="preserve">
+    <value>先に入力欄へプロジェクト名を入れてください。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_project_is_still_loading_try" xml:space="preserve">
+    <value>プロジェクトを読み込み中です。少し待ってからもう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_projects_saved_yet" xml:space="preserve">
+    <value>保存したプロジェクトはまだありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_start_puts_the_saved_project_back_and" xml:space="preserve">
+    <value>開始すると保存したプロジェクトに戻り、最後の保存のあとに置いたキューブは消えます。開始しますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_replaces_the_cubes_in_this" xml:space="preserve">
+    <value>読み込むとこの部屋のキューブが置き換わり、最後の保存のあとに置いたものは失われます。読み込みますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_this_project_again_puts_its" xml:space="preserve">
+    <value>このプロジェクトを読み込み直すと保存したスクリプトに戻り、保存していない内容は失われます。読み込みますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_replaces_the_cubes_in_this_2" xml:space="preserve">
+    <value>読み込むと、この部屋のキューブとスクリプトが保存したものに置き換わります。保存していないものは失われます。読み込みますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_delete_this_project_this_cannot_be" xml:space="preserve">
+    <value>このプロジェクトを削除しますか？元には戻せません。</value>
+  </data>
+  <data name="$s_ms2godot_say_that_project_name_cannot_be_used_use" xml:space="preserve">
+    <value>そのプロジェクト名は使えません。1～30文字の文字か数字にしてください。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_is_too_long_to_keep_in_a" xml:space="preserve">
+    <value>スクリプトが長すぎてプロジェクトに保存できません。</value>
+  </data>
+  <data name="$s_ms2godot_say_too_many_cubes_for_one_project" xml:space="preserve">
+    <value>一つのプロジェクトにはキューブが多すぎます。</value>
+  </data>
+  <data name="$s_ms2godot_say_you_already_have_the_most_projects" xml:space="preserve">
+    <value>プロジェクトの数が上限です。先に一つ削除してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_that_project_no_longer_exists" xml:space="preserve">
+    <value>そのプロジェクトはもうありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_project_could_not_be_stored_try" xml:space="preserve">
+    <value>プロジェクトを保存できませんでした。もう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_say_projects_work_only_inside_your_own" xml:space="preserve">
+    <value>プロジェクトは自分のデザインラボの中でのみ使えます。</value>
+  </data>
+  <data name="$s_ms2godot_say_save_or_load_a_project_first" xml:space="preserve">
+    <value>先にプロジェクトを保存するか読み込んでください。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_projects_script_did_not_start" xml:space="preserve">
+    <value>プロジェクトのスクリプトが始まりませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_say_wait_a_moment_then_try_again" xml:space="preserve">
+    <value>少し待ってからもう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_say_you_can_publish_once_every_10_minutes" xml:space="preserve">
+    <value>公開できるのは10分に1回です。</value>
+  </data>
+  <data name="$s_ms2godot_say_clear_this_version_of_the_project" xml:space="preserve">
+    <value>先にこのバージョンをクリアしてください。</value>
+  </data>
+  <data name="$s_ms2godot_say_you_already_rated_this_version" xml:space="preserve">
+    <value>このバージョンはもう評価しました。</value>
+  </data>
+  <data name="$s_ms2godot_say_a_rating_is_1_5" xml:space="preserve">
+    <value>評価は1～5です。</value>
+  </data>
+  <data name="$s_ms2godot_say_that_is_your_own_project" xml:space="preserve">
+    <value>それは自分のプロジェクトです。</value>
+  </data>
+  <data name="$s_ms2godot_say_you_already_reported_this_project" xml:space="preserve">
+    <value>このプロジェクトはもう通報しました。</value>
+  </data>
+  <data name="$s_ms2godot_say_give_a_report_reason_of_1_5" xml:space="preserve">
+    <value>通報の理由を1～5で選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_say_this_published_project_is_hidden" xml:space="preserve">
+    <value>この公開プロジェクトは非表示です。</value>
+  </data>
+  <data name="$s_ms2godot_say_only_a_gm_may_hide_or_unhide_a" xml:space="preserve">
+    <value>公開プロジェクトの表示と非表示を切り替えられるのはGMだけです。</value>
+  </data>
+  <data name="$s_ms2godot_say_a_published_project_is_played_not" xml:space="preserve">
+    <value>公開プロジェクトは遊ぶためのもので、保存はできません。先に自分のプロジェクトを読み込んでください。</value>
+  </data>
+  <data name="$s_ms2godot_say_publish" xml:space="preserve">
+    <value>公開</value>
+  </data>
+  <data name="$s_ms2godot_say_browse" xml:space="preserve">
+    <value>探す</value>
+  </data>
+  <data name="$s_ms2godot_say_script" xml:space="preserve">
+    <value>スクリプト</value>
+  </data>
+  <data name="$s_ms2godot_say_play" xml:space="preserve">
+    <value>プレイ</value>
+  </data>
+  <data name="$s_ms2godot_say_rate" xml:space="preserve">
+    <value>評価</value>
+  </data>
+  <data name="$s_ms2godot_say_report" xml:space="preserve">
+    <value>通報</value>
+  </data>
+  <data name="$s_ms2godot_say_withdraw" xml:space="preserve">
+    <value>公開中止</value>
+  </data>
+  <data name="$s_ms2godot_say_hide" xml:space="preserve">
+    <value>非表示</value>
+  </data>
+  <data name="$s_ms2godot_say_unhide" xml:space="preserve">
+    <value>再表示</value>
+  </data>
+  <data name="$s_ms2godot_say_search" xml:space="preserve">
+    <value>検索</value>
+  </data>
+  <data name="$s_ms2godot_say_clear" xml:space="preserve">
+    <value>クリア</value>
+  </data>
+  <data name="$s_ms2godot_say_cancel" xml:space="preserve">
+    <value>キャンセル</value>
+  </data>
+  <data name="$s_ms2godot_say_a_description_is_at_most_200" xml:space="preserve">
+    <value>説明は1行、200文字までです。</value>
+  </data>
+  <data name="$s_ms2godot_say_a_search_is_at_most_30_characters" xml:space="preserve">
+    <value>検索は30文字までです。</value>
+  </data>
+  <data name="$s_ms2godot_say_description_of_n0_one_line_up_to_200" xml:space="preserve">
+    <value>{0}の説明（1行、200文字まで）：</value>
+  </data>
+  <data name="$s_ms2godot_say_published_projects" xml:space="preserve">
+    <value>公開プロジェクト</value>
+  </data>
+  <data name="$s_ms2godot_say_author" xml:space="preserve">
+    <value>作者</value>
+  </data>
+  <data name="$s_ms2godot_say_project" xml:space="preserve">
+    <value>プロジェクト</value>
+  </data>
+  <data name="$s_ms2godot_say_rating" xml:space="preserve">
+    <value>評価</value>
+  </data>
+  <data name="$s_ms2godot_say_newest" xml:space="preserve">
+    <value>新着</value>
+  </data>
+  <data name="$s_ms2godot_say_top_rated" xml:space="preserve">
+    <value>高評価</value>
+  </data>
+  <data name="$s_ms2godot_say_friends" xml:space="preserve">
+    <value>フレンド</value>
+  </data>
+  <data name="$s_ms2godot_say_mine" xml:space="preserve">
+    <value>自分</value>
+  </data>
+  <data name="$s_ms2godot_say_offensive" xml:space="preserve">
+    <value>不適切</value>
+  </data>
+  <data name="$s_ms2godot_say_copied" xml:space="preserve">
+    <value>盗用</value>
+  </data>
+  <data name="$s_ms2godot_say_broken" xml:space="preserve">
+    <value>動かない</value>
+  </data>
+  <data name="$s_ms2godot_say_spam" xml:space="preserve">
+    <value>スパム</value>
+  </data>
+  <data name="$s_ms2godot_say_other" xml:space="preserve">
+    <value>その他</value>
+  </data>
+  <data name="$s_ms2godot_say_select_a_published_project_to_see_it" xml:space="preserve">
+    <value>公開プロジェクトを選ぶとここに表示されます。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_published_projects_here" xml:space="preserve">
+    <value>公開プロジェクトはありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_your_rating_for_this_version" xml:space="preserve">
+    <value>このバージョンの評価：</value>
+  </data>
+  <data name="$s_ms2godot_say_why_do_you_report_this_project" xml:space="preserve">
+    <value>このプロジェクトを通報する理由は？</value>
+  </data>
+  <data name="$s_ms2godot_say_hidden_only_you_and_gms_can_see_or" xml:space="preserve">
+    <value>非表示：自分とGMだけが見たり遊んだりできます。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_description" xml:space="preserve">
+    <value>（説明なし）</value>
+  </data>
+  <data name="$s_ms2godot_say_version_n0_n1_cubes_script_n2_b" xml:space="preserve">
+    <value>バージョン{0}、キューブ{1}個、スクリプト{2}B</value>
+  </data>
+  <data name="$s_ms2godot_say_not_rated_yet" xml:space="preserve">
+    <value>まだ評価がありません</value>
+  </data>
+  <data name="$s_ms2godot_say_rating_n0" xml:space="preserve">
+    <value>評価{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_cleared_once" xml:space="preserve">
+    <value>クリア1回</value>
+  </data>
+  <data name="$s_ms2godot_say_cleared_n0_times" xml:space="preserve">
+    <value>クリア{0}回</value>
+  </data>
+  <data name="$s_ms2godot_say_you_cleared_this_version_and_rated_it" xml:space="preserve">
+    <value>このバージョンをクリアし、{0}と評価しました。</value>
+  </data>
+  <data name="$s_ms2godot_say_you_cleared_this_version_you_can_rate" xml:space="preserve">
+    <value>このバージョンをクリアしました。評価できます。</value>
+  </data>
+  <data name="$s_ms2godot_say_clear_this_version_to_rate_it" xml:space="preserve">
+    <value>クリアすると評価できます。</value>
+  </data>
+  <data name="$s_ms2godot_say_script_n0" xml:space="preserve">
+    <value>スクリプト：{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_is_over_n0_bytes_shorten" xml:space="preserve">
+    <value>スクリプトが{0}バイトを超えています。保存する前に短くしてください。</value>
+  </data>
+  <data name="$s_ms2godot_say_no_script_errors" xml:space="preserve">
+    <value>スクリプトのエラーはありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_script_errors" xml:space="preserve">
+    <value>スクリプトのエラー：</value>
+  </data>
+  <data name="$s_ms2godot_say_save_or_load_a_project_in_the_console" xml:space="preserve">
+    <value>先にコンソールでプロジェクトを保存するか読み込んでから、スクリプトを開いてください。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_console_is_closed_so_nothing_was" xml:space="preserve">
+    <value>コンソールが閉じているため、送信されませんでした。デザインラボに入り直すと開きます。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_has_no_changes_to_save" xml:space="preserve">
+    <value>スクリプトに保存する変更はありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_saved_script_of_this_project_is" xml:space="preserve">
+    <value>このプロジェクトの保存済みスクリプトはここに読み込まれていないため、入力欄は空です。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_saved_script_of_this_project_n0" xml:space="preserve">
+    <value>このプロジェクトの保存済みスクリプト（{0}バイト）はここに読み込まれていないため、入力欄は空です。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_projects_saved_script_is_not_the" xml:space="preserve">
+    <value>保存済みのスクリプトは、入力欄の内容と違います。</value>
+  </data>
+  <data name="$s_ms2godot_say_this_project_already_has_a_saved" xml:space="preserve">
+    <value>このプロジェクトには、ここに表示されていない保存済みスクリプトがあります。入力欄の内容に置き換えますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_this_project_already_has_a_saved_2" xml:space="preserve">
+    <value>このプロジェクトには、ここに表示されていない保存済みスクリプト（{0}バイト）があります。入力欄の内容に置き換えますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_the_projects_saved_script_changed" xml:space="preserve">
+    <value>入力を始めた後に、保存済みスクリプトが変わりました。入力欄の内容に置き換えますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_the_new_script_is_empty_remove_the" xml:space="preserve">
+    <value>新しいスクリプトは空です。保存済みのスクリプトを削除しますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_open_file" xml:space="preserve">
+    <value>ファイルを開く</value>
+  </data>
+  <data name="$s_ms2godot_say_run" xml:space="preserve">
+    <value>実行</value>
+  </data>
+  <data name="$s_ms2godot_say_prev" xml:space="preserve">
+    <value>前へ</value>
+  </data>
+  <data name="$s_ms2godot_say_next" xml:space="preserve">
+    <value>次へ</value>
+  </data>
+  <data name="$s_ms2godot_say_page_n0_of_n1" xml:space="preserve">
+    <value>{0}/{1}ページ</value>
+  </data>
+  <data name="$s_ms2godot_say_the_design_lab_answered_with_an" xml:space="preserve">
+    <value>デザインラボから不明な結果が返りました（{0}）。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_design_lab_sent_an_answer_this" xml:space="preserve">
+    <value>デザインラボの返事を、このクライアントでは読み取れません。</value>
+  </data>
+  <data name="$s_ms2godot_say_script_started" xml:space="preserve">
+    <value>スクリプトを開始しました。</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_n1_b" xml:space="preserve">
+    <value>（キューブ{0}個、{1}B）</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_is_longer_than_65535_bytes" xml:space="preserve">
+    <value>スクリプトが65535バイトを超えているため、送信しませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_file_could_not_be_read" xml:space="preserve">
+    <value>スクリプトのファイルを読み込めませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_say_controls" xml:space="preserve">
+    <value>操作設定</value>
+  </data>
+  <data name="$s_ms2godot_say_text_size" xml:space="preserve">
+    <value>文字の大きさ</value>
+  </data>
+  <data name="$s_ms2godot_say_quick_setup_everything_here_can_be" xml:space="preserve">
+    <value>かんたん設定です。ここの内容はあとから環境設定で変えられます。左右で選択を切り替えます。</value>
+  </data>
+  <data name="$s_ms2godot_say_skip" xml:space="preserve">
+    <value>スキップ</value>
+  </data>
+  <data name="$s_ms2godot_say_back" xml:space="preserve">
+    <value>戻る</value>
+  </data>
+  <data name="$s_ms2godot_say_done" xml:space="preserve">
+    <value>完了</value>
+  </data>
+  <data name="$s_ms2godot_say_screen_mode" xml:space="preserve">
+    <value>画面モード</value>
+  </data>
+  <data name="$s_ms2godot_say_resolution" xml:space="preserve">
+    <value>解像度</value>
+  </data>
+  <data name="$s_ms2godot_say_a_larger_ui_scale_helps_on_1440p_and" xml:space="preserve">
+    <value>1440pや4Kの画面では、拡大率を上げると見やすくなります。</value>
+  </data>
+  <data name="$s_ms2godot_say_play_with" xml:space="preserve">
+    <value>操作に使うもの</value>
+  </data>
+  <data name="$s_ms2godot_say_button_prompts" xml:space="preserve">
+    <value>ボタン表示</value>
+  </data>
+  <data name="$s_ms2godot_say_steam_deck_found_the_pad_and_its" xml:space="preserve">
+    <value>Steam Deckを検出しました。パッドとそのボタン表示を選んであります。</value>
+  </data>
+  <data name="$s_ms2godot_say_key_and_pad_bindings_are_in_the" xml:space="preserve">
+    <value>キーとパッドの割り当ては、環境設定の操作設定にあります。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_quick_brown_fox_jumps_over_the" xml:space="preserve">
+    <value>いろはにほへと ちりぬるを わかよたれそ つねならむ</value>
+  </data>
+  <data name="$s_ms2godot_say_this_display_mode_cannot_be_used_here" xml:space="preserve">
+    <value>この画面モードはここでは使えません。</value>
+  </data>
+  <data name="$s_ms2godot_say_keep_this_display_it_goes_back_in_n0" xml:space="preserve">
+    <value>この画面のままにしますか？{0}秒後に元に戻ります。</value>
+  </data>
+  <data name="$s_ms2godot_say_window" xml:space="preserve">
+    <value>ウィンドウモード</value>
+  </data>
+  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
+    <value>全体ウィンドウモード</value>
+  </data>
+  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
+    <value>全画面モード</value>
+  </data>
+  <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
+    <value>キーボードとマウス</value>
+  </data>
+  <data name="$s_ms2godot_say_game_pad" xml:space="preserve">
+    <value>ゲームパッド</value>
+  </data>
+  <data name="$s_ms2godot_say_export_settings_2" xml:space="preserve">
+    <value>設定を書き出す</value>
+  </data>
+  <data name="$s_ms2godot_say_import_settings_2" xml:space="preserve">
+    <value>設定を読み込む</value>
+  </data>
+  <data name="$s_ms2godot_say_includes_keybinds_keyboard_and_pad_ui" xml:space="preserve">
+    <value>キー設定（キーボードとパッド）、ウィンドウの位置、チャットのタブ、GameOption.xml、settings.cfgを含みます。</value>
+  </data>
+  <data name="$s_ms2godot_say_restores_settings_keybinds_and_per" xml:space="preserve">
+    <value>設定、キー設定、キャラクターごとのウィンドウ配置を元に戻します。今の設定は先に自動でバックアップします。</value>
+  </data>
+  <data name="$s_ms2godot_say_format" xml:space="preserve">
+    <value>形式：</value>
+  </data>
+  <data name="$s_ms2godot_say_single_zip_archive_recommended" xml:space="preserve">
+    <value>一つの.zipファイル（おすすめ）</value>
+  </data>
+  <data name="$s_ms2godot_say_folder" xml:space="preserve">
+    <value>フォルダ</value>
+  </data>
+  <data name="$s_ms2godot_say_character_files" xml:space="preserve">
+    <value>キャラクター：</value>
+  </data>
+  <data name="$s_ms2godot_say_restore_character_to" xml:space="preserve">
+    <value>戻す先：</value>
+  </data>
+  <data name="$s_ms2godot_say_target_accountid_characterid_e_g_1001" xml:space="preserve">
+    <value>アカウントID/キャラクターID（例：1001/2002）</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_destination" xml:space="preserve">
+    <value>保存先を選ぶ...</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_archive" xml:space="preserve">
+    <value>ファイルを選ぶ...</value>
+  </data>
+  <data name="$s_ms2godot_say_close" xml:space="preserve">
+    <value>閉じる</value>
+  </data>
+  <data name="$s_ms2godot_say_confirm_settings_import" xml:space="preserve">
+    <value>読み込みの確認</value>
+  </data>
+  <data name="$s_ms2godot_say_backup_import" xml:space="preserve">
+    <value>バックアップして読み込む</value>
+  </data>
+  <data name="$s_ms2godot_say_current_character_n0" xml:space="preserve">
+    <value>今のキャラクター（{0}）</value>
+  </data>
+  <data name="$s_ms2godot_say_character_n0_n1_files" xml:space="preserve">
+    <value>キャラクター{0}（{1}ファイル）</value>
+  </data>
+  <data name="$s_ms2godot_say_keep_archives_original_character" xml:space="preserve">
+    <value>ファイルのキャラクターのまま</value>
+  </data>
+  <data name="$s_ms2godot_say_other_character_enter_accountid" xml:space="preserve">
+    <value>他のキャラクター（IDを入力）...</value>
+  </data>
+  <data name="$s_ms2godot_say_none_global_settings_and_keybinds" xml:space="preserve">
+    <value>なし（全体の設定とキーのみ）</value>
+  </data>
+  <data name="$s_ms2godot_say_enter_target_character_as_accountid" xml:space="preserve">
+    <value>アカウントID/キャラクターIDを数字で入力してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_export_settings_archive" xml:space="preserve">
+    <value>設定をファイルに書き出す</value>
+  </data>
+  <data name="$s_ms2godot_say_export_settings_to_folder" xml:space="preserve">
+    <value>設定をフォルダに書き出す</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_settings_archive_zip" xml:space="preserve">
+    <value>設定ファイルを選ぶ（.zip）</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_settings_backup_folder" xml:space="preserve">
+    <value>バックアップのフォルダを選ぶ</value>
+  </data>
+  <data name="$s_ms2godot_say_exported_n0_items_n1_keybinds_n2" xml:space="preserve">
+    <value>{0}件を書き出しました（キー設定{1}、キャラクターのファイル{2}）：</value>
+  </data>
+  <data name="$s_ms2godot_say_left_out_damaged_n0" xml:space="preserve">
+    <value>壊れているため省いたもの：{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_export_failed_n0" xml:space="preserve">
+    <value>書き出せませんでした：{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_cannot_import_n0" xml:space="preserve">
+    <value>読み込めません：{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_none_global_only" xml:space="preserve">
+    <value>なし（全体のみ）</value>
+  </data>
+  <data name="$s_ms2godot_say_global_only" xml:space="preserve">
+    <value>全体のみ</value>
+  </data>
+  <data name="$s_ms2godot_say_import_settings_from" xml:space="preserve">
+    <value>読み込む設定：</value>
+  </data>
+  <data name="$s_ms2godot_say_yes" xml:space="preserve">
+    <value>あり</value>
+  </data>
+  <data name="$s_ms2godot_say_no" xml:space="preserve">
+    <value>なし</value>
+  </data>
+  <data name="$s_ms2godot_say_keybinds_keyboard_pad_n0" xml:space="preserve">
+    <value>キー設定（キーボード＋パッド）：{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_character_ui_chat_files_n0_source_n1" xml:space="preserve">
+    <value>ウィンドウとチャットのファイル：{0}（元：{1} -&gt; 先：{2}）</value>
+  </data>
+  <data name="$s_ms2godot_say_your_current_settings_will_be_backed" xml:space="preserve">
+    <value>今の設定は、先にuser://backups/へバックアップします。</value>
+  </data>
+  <data name="$s_ms2godot_say_imported_settings_n0_keybinds_n1" xml:space="preserve">
+    <value>設定を読み込みました（キー設定{0}、キャラクターのファイル{1}）。</value>
+  </data>
+  <data name="$s_ms2godot_say_backup_saved_to" xml:space="preserve">
+    <value>バックアップの保存先：</value>
+  </data>
+  <data name="$s_ms2godot_say_import_failed_n0" xml:space="preserve">
+    <value>読み込めませんでした：{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_settings_imported_the_display_was_put" xml:space="preserve">
+    <value>設定を読み込みました。画面設定は元に戻しました。</value>
+  </data>
+  <data name="$s_ms2godot_say_quick_slots" xml:space="preserve">
+    <value>クイックスロット</value>
+  </data>
+  <data name="$s_ms2godot_say_emotes" xml:space="preserve">
+    <value>ダイナミックアクション</value>
+  </data>
+  <data name="$s_ms2godot_say_mount_and_pet_calls" xml:space="preserve">
+    <value>乗り物とペットの呼び出し</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_page_n1_of_n2" xml:space="preserve">
+    <value>{0}、{2}ページ中{1}ページ</value>
+  </data>
+  <data name="$s_ms2godot_say_could_not_create_the_character_error" xml:space="preserve">
+    <value>キャラクターを作成できませんでした（エラー{0}）。</value>
+  </data>
+  <data name="$s_ms2godot_say_cannot_enter_dungeon_error_n0" xml:space="preserve">
+    <value>ダンジョンに入場できません（エラー{0}）。</value>
+  </data>
+  <data name="$s_ms2godot_say_changing_the_channel" xml:space="preserve">
+    <value>チャンネルを移動しています...</value>
+  </data>
+  <data name="$s_ms2godot_say_update_available_n0" xml:space="preserve">
+    <value>新しいバージョン：{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_open_release" xml:space="preserve">
+    <value>ページを開く</value>
+  </data>
+  <data name="$s_ms2godot_say_dismiss" xml:space="preserve">
+    <value>閉じる</value>
+  </data>
+  <data name="$s_ms2godot_say_music_scores_cannot_be_purchased_with" xml:space="preserve">
+    <value>楽譜はイベントブルーメロットでは購入できません。</value>
+  </data>
+  <data name="$s_ms2godot_say_ctrl_wheel_up" xml:space="preserve">
+    <value>Ctrl+ホイール上</value>
+  </data>
+  <data name="$s_ms2godot_say_ctrl_wheel_down" xml:space="preserve">
+    <value>Ctrl+ホイール下</value>
+  </data>
+  <data name="$s_ms2godot_say_shift_wheel_up" xml:space="preserve">
+    <value>Shift+ホイール上</value>
+  </data>
+  <data name="$s_ms2godot_say_shift_wheel_down" xml:space="preserve">
+    <value>Shift+ホイール下</value>
+  </data>
+  <data name="$s_ms2godot_say_alt_wheel_up" xml:space="preserve">
+    <value>Alt+ホイール上</value>
+  </data>
+  <data name="$s_ms2godot_say_alt_wheel_down" xml:space="preserve">
+    <value>Alt+ホイール下</value>
+  </data>
+  <data name="$s_ms2godot_say_hidden_n0" xml:space="preserve">
+    <value>[非公開] {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_back_in_n0_s" xml:space="preserve">
+    <value>あと{0}秒で元に戻ります。</value>
+  </data>
+  <data name="$s_ms2godot_say_party" xml:space="preserve">
+    <value>パーティ</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_default" xml:space="preserve">
+    <value>{0}（初期値）</value>
+  </data>
+  <data name="$s_ms2godot_say_where_and_how_the_games_sound_plays" xml:space="preserve">
+    <value>ゲームの音をどこから、どのように出すかを決めます。</value>
+  </data>
+  <data name="$s_ms2godot_say_to_login" xml:space="preserve">
+    <value>ログイン画面へ</value>
+  </data>
+  <data name="$s_ms2godot_say_exit_game" xml:space="preserve">
+    <value>ゲーム終了</value>
+  </data>
+  <data name="$s_ms2godot_say_instruments" xml:space="preserve">
+    <value>楽器</value>
+  </data>
+  <data name="$s_ms2godot_say_music_scores" xml:space="preserve">
+    <value>楽譜</value>
+  </data>
+  <data name="$s_ms2godot_say_copy" xml:space="preserve">
+    <value>コピー</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode" xml:space="preserve">
+    <value>撮影モード</value>
+  </data>
+  <data name="$s_ms2godot_say_quiet" xml:space="preserve">
+    <value>空き</value>
+  </data>
+  <data name="$s_ms2godot_say_normal" xml:space="preserve">
+    <value>普通</value>
+  </data>
+  <data name="$s_ms2godot_say_busy" xml:space="preserve">
+    <value>混雑</value>
+  </data>
+  <data name="$s_ms2godot_say_revives_n0_n1" xml:space="preserve">
+    <value>復活 {0}/{1}</value>
+  </data>
+  <data name="$s_ms2godot_say_cannot_connect_error_n0" xml:space="preserve">
+    <value>接続できません（エラー{0}）。</value>
+  </data>
+  <data name="$s_ms2godot_say_export_house_layout_2" xml:space="preserve">
+    <value>家の配置を書き出す</value>
+  </data>
+  <data name="$s_ms2godot_say_import_house_layout_2" xml:space="preserve">
+    <value>家の配置を読み込む</value>
+  </data>
+  <data name="$s_ms2godot_say_debug_info_copied_to_the_clipboard" xml:space="preserve">
+    <value>デバッグ情報をコピーしました。不具合の報告に貼り付けてください。</value>
+  </data>
+  <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
+    <value>デバッグ情報を集められませんでした</value>
+  </data>
+  <data name="$s_ms2godot_say_open_this_address_in_your_web_browser" xml:space="preserve">
+    <value>このアドレスをブラウザで開きますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
+    <value>サイト：{0}</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
+    <value>家の配置</value>
+  </data>
+  <data name="$s_ms2godot_say_ms2godot_settings_archive" xml:space="preserve">
+    <value>MS2Godotの設定ファイル</value>
+  </data>
+  <data name="$s_ms2godot_say_foraging_boost" xml:space="preserve">
+    <value>採集ブースト</value>
+  </data>
+  <data name="$s_ms2godot_say_mining_boost" xml:space="preserve">
+    <value>採鉱ブースト</value>
+  </data>
+  <data name="$s_ms2godot_say_ranching_boost" xml:space="preserve">
+    <value>畜産ブースト</value>
+  </data>
+  <data name="$s_ms2godot_say_farming_boost" xml:space="preserve">
+    <value>栽培ブースト</value>
+  </data>
+  <data name="$s_ms2godot_say_there_is_no_item_for_a_n0_in" xml:space="preserve">
+    <value>インベントリに{0}用のアイテムがありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_use_n0_now" xml:space="preserve">
+    <value>{0}を使いますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_1_item" xml:space="preserve">
+    <value>1個</value>
+  </data>
+  <data name="$s_ms2godot_say_default" xml:space="preserve">
+    <value>標準</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_n1" xml:space="preserve">
+    <value>{0}：{1}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_deg" xml:space="preserve">
+    <value>{0}°</value>
+  </data>
+  <data name="$s_ms2godot_say_system_default" xml:space="preserve">
+    <value>システムの既定</value>
+  </data>
+  <data name="$s_ms2godot_say_1_0x_normal" xml:space="preserve">
+    <value>1.0x（標準）</value>
+  </data>
+  <data name="$s_ms2godot_say_custom_n0" xml:space="preserve">
+    <value>カスタム（{0}%）</value>
+  </data>
+  <data name="$s_ms2godot_say_balanced" xml:space="preserve">
+    <value>バランス</value>
+  </data>
+  <data name="$s_ms2godot_say_ultra_performance" xml:space="preserve">
+    <value>最高パフォーマンス</value>
+  </data>
+  <data name="$s_ms2godot_say_select_server" xml:space="preserve">
+    <value>サーバー選択</value>
+  </data>
+  <data name="$s_ms2godot_say_options" xml:space="preserve">
+    <value>環境設定</value>
+  </data>
+  <data name="$s_ms2godot_say_quit" xml:space="preserve">
+    <value>終了</value>
+  </data>
+  <data name="$s_ms2godot_say_edit" xml:space="preserve">
+    <value>編集</value>
+  </data>
+  <data name="$s_ms2godot_say_refresh" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="$s_ms2godot_say_ok" xml:space="preserve">
+    <value>確認</value>
+  </data>
+  <data name="$s_ms2godot_say_yes_2" xml:space="preserve">
+    <value>はい</value>
+  </data>
+  <data name="$s_ms2godot_say_no_2" xml:space="preserve">
+    <value>いいえ</value>
+  </data>
+  <data name="s_word_item_unlimited_enchant" xml:space="preserve">
+    <value>*{0} {1}</value>
+  </data>
+  <data name="s_unlimited_enchant_fee" xml:space="preserve">
+    <value>費用 {0}&lt;Img Src='export_common_icon_meso' vspace='-4'&gt;&lt;/Img&gt;</value>
+  </data>
+  <data name="s_unlimited_enchant_err_invalid_item" xml:space="preserve">
+    <value>このアイテムは限界を超えられません。</value>
+  </data>
+  <data name="s_unlimited_enchant_err_lack_ingredient" xml:space="preserve">
+    <value>素材が足りません。</value>
+  </data>
+  <data name="s_unlimited_enchant_err_lack_meso" xml:space="preserve">
+    <value>メルが足りません。</value>
+  </data>
+  <data name="s_unlimited_enchant_err_max_unlimited_grade" xml:space="preserve">
+    <value>このアイテムはすでに最高段階です。</value>
+  </data>
+  <data name="s_unlimited_enchant_err_system" xml:space="preserve">
+    <value>システムエラー {0}</value>
+  </data>
+</root>

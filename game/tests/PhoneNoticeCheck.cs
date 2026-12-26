@@ -118,7 +118,7 @@ public partial class PhoneNoticeDriver : Node
         int most = Language is "KR" or "CN" or "JP" ? 62 : 125;
         var texts = new Ms2.Formats.World.GameStrings(Field<UiAssets>("assets").Packs, Language.ToLowerInvariant()).CommonTables().Common.Values;
         // a data set whose Korean table holds another language: the client's own Korean texts
-        return Longest((Language == "KR" ? texts.Concat(Ms2.Formats.World.OwnKoreanText.Rows.Values).Where(Korean) : texts)
+        return Longest((Language == "KR" ? texts.Concat(Ms2.Formats.World.OwnTexts.Of("kr").Values).Where(Korean) : texts)
             .Where(t => t.Length <= most && t.IndexOfAny(['<', '{', '$', '\\', '\n', '&']) < 0)).Take(2).ToArray();
     }
 
@@ -126,7 +126,7 @@ public partial class PhoneNoticeDriver : Node
     {
         var names = new Ms2.Formats.World.GameStrings(Field<UiAssets>("assets").Packs, Language.ToLowerInvariant()).Shared("mapname");
         return Longest(names.Values.Where(t => !t.Contains('#') && (Language != "KR" || Korean(t)))).FirstOrDefault()
-            ?? Longest(Ms2.Formats.World.OwnKoreanText.Rows.Values.Where(t => t.Length <= 14 && Korean(t))).First();
+            ?? Longest(Ms2.Formats.World.OwnTexts.Of("kr").Values.Where(t => t.Length <= 14 && Korean(t))).First();
     }
 
     static IEnumerable<string> Longest(IEnumerable<string> of) => of.Distinct().OrderByDescending(t => t.Length).ThenBy(t => t, StringComparer.Ordinal);

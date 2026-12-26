@@ -406,7 +406,7 @@ public class ServerBrowserTests
     [Test]
     public void AWordOfTheClientThatIsMissingOrEnglishInALanguageIsOurs([Values("de", "pt", "fr", "es", "jp", "cn")] string folder)
     {
-        var ours = OwnPhoneText.Languages[folder];
+        var ours = OwnTexts.Of(folder);
         foreach (string key in LaunchText.ClientKeys)
         {
             string english = LaunchText.Of(key), own = OwnWords.Key(english);

@@ -17,16 +17,16 @@ public class OwnWordsTests
     [TearDown]
     public void English() => OwnWords.Tables = null;
 
-    static Dictionary<string, string> Rows(string folder) => new(folder == "kr" ? OwnKoreanText.Rows : OwnPhoneText.Languages[folder]);
+    static Dictionary<string, string> Rows(string folder) => new(OwnTexts.Of(folder));
 
     [Test]
     public void ASentenceIsReadByItsKeyInTheLanguageOfTheGame()
     {
         Assert.That(OwnWords.Of("Accessibility"), Is.EqualTo("Accessibility"), "no tables: English");
         OwnWords.Tables = Rows("de").GetValueOrDefault;
-        Assert.That(OwnWords.Of("Accessibility"), Is.EqualTo("Barrierefreiheit"));
-        Assert.That(OwnWords.Of("and {0} more", 3), Is.EqualTo("und 3 weitere"));
-        Assert.That(OwnWords.Of("40 lines"), Is.EqualTo("40 Zeilen"), "a number in the text is the value of the row");
+        Assert.That(OwnWords.Of("Accessibility"), Is.EqualTo(Rows("de")["$s_ms2godot_say_accessibility"]).And.Not.EqualTo("Accessibility"));
+        Assert.That(OwnWords.Of("and {0} more", 3), Is.EqualTo(Rows("de")["$s_ms2godot_say_and_n0_more"].Replace("{0}", "3")).And.Not.EqualTo("and 3 more"));
+        Assert.That(OwnWords.Of("40 lines"), Is.EqualTo(Rows("de")[OwnWords.Key("{0} lines")].Replace("{0}", "40")).And.Not.EqualTo("40 lines"), "a number in the text is the value of the row");
         Assert.That(OwnWords.Of("1920 x 1080"), Is.EqualTo("1920 x 1080"), "no text of ours stays as it is");
         Assert.That(OwnWords.Of(null), Is.Null);
         OwnWords.Tables = _ => null;
@@ -41,6 +41,19 @@ public class OwnWordsTests
         string german = OwnWords.Tip(english);
         Assert.That(german, Is.Not.EqualTo(english).And.Contain(OwnWords.TipBreak).And.EndWith(OwnWords.TipEnd));
         Assert.That(german, Does.Contain("Standard:").And.Not.Contain("Default:"));
+    }
+
+    [Test]
+    public void TheTooltipsOfAPageAreInTheLanguageOfTheGame([Values("kr", "jp", "cn", "fr", "de", "pt", "es")] string folder)
+    {
+        OwnWords.Tables = Rows(folder).GetValueOrDefault;
+        var tips = new OwnOptionSlice(OwnOptionTab.Sound, new Store()).Rows.Select(r => r.Tip).ToList();
+        foreach (string english in new[] { SoundCurve.Key, MasterLimiterOptions.Key }.Select(OptionTooltips.Of))
+        {
+            string text = OwnWords.Tip(english);
+            Assert.That(text, Is.Not.EqualTo(english).And.EndWith(OwnWords.TipEnd).And.Not.Contain("Default:"), english);
+            Assert.That(tips, Does.Contain(text));
+        }
     }
 
     [Test]
@@ -79,8 +92,6 @@ public class OwnWordsTests
         void Tip(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
-            // the two sound tooltips with their own table (OptionTooltips.Localize)
-            if (new[] { SoundCurve.Key, MasterLimiterOptions.Key }.Any(k => OptionTooltips.Of(k) == text)) return;
             int at = text.IndexOf(OwnWords.TipBreak, StringComparison.Ordinal);
             if (at < 0) { Read(text); return; }
             Read(text[..at]);
@@ -103,7 +114,7 @@ public class OwnWordsTests
         // the choices the host lists when the page opens
         Read(AudioOutputOptions.DefaultLabel);
         foreach (var (_, label) in FsrScaling.ChoiceRows(0.77f)) Read(label);
-        Assert.That(missing, Is.Empty, "each needs a row in OwnWordsText and in every Own<Language>Text");
+        Assert.That(missing, Is.Empty, "each needs a text in translations/en.resx, under a key that starts with $s_ms2godot_opt_ or $s_ms2godot_say_");
     }
 
     /// <summary>A slider's title carries its value, so it is put together while the page is open: both parts in the language of the game.</summary>
@@ -139,7 +150,16 @@ public class OwnWordsTests
                 }
             }
         Assert.That(found, Is.GreaterThan(200), "the sentences are found");
-        Assert.That(missing, Is.Empty, "each needs a row in OwnWordsText and in every Own<Language>Text");
+        Assert.That(missing, Is.Empty, "each needs a text in translations/en.resx, under a key that starts with $s_ms2godot_opt_ or $s_ms2godot_say_");
+    }
+
+    /// <summary>The code finds a sentence by its English, so each stands in the English file once.</summary>
+    [Test]
+    public void EverySentenceFindsItsOwnKey()
+    {
+        var sentences = OwnTexts.English.Where(r => r.Key.StartsWith(OwnWords.Option, StringComparison.Ordinal) || r.Key.StartsWith(OwnWords.Sentence, StringComparison.Ordinal)).ToList();
+        Assert.That(sentences, Has.Count.GreaterThan(900));
+        Assert.That(sentences.Where(r => OwnWords.Key(r.Value) != r.Key).Select(r => $"en: {r.Key} has the same words as {OwnWords.Key(r.Value)}"), Is.Empty);
     }
 
     /// <summary>What reaches the lookup from a list and not as a sentence in the call.</summary>
@@ -147,8 +167,8 @@ public class OwnWordsTests
     public void EveryNameOfAKeyAndAPadStyleHasARow()
     {
         var names = PadPromptOptions.Labels.Concat(Enumerable.Range(WheelKeys.FirstId, WheelKeys.Count).Select(WheelKeys.Name))
-            .Concat(GameStrings.OwnCommonText.Where(r => !OwnCommonWords.Rows["de"].ContainsKey(r.Key)).Select(r => r.Value)).ToList();
-        Assert.That(names.Where(n => !Known(n)), Is.Empty, "each needs a row in OwnWordsText and in every Own<Language>Text");
+            .Concat(GameStrings.OwnCommonText.Where(r => !OwnTexts.EnglishCommon.ContainsKey(r.Key)).Select(r => r.Value)).ToList();
+        Assert.That(names.Where(n => !Known(n)), Is.Empty, "each needs a text in translations/en.resx, under a key that starts with $s_ms2godot_opt_ or $s_ms2godot_say_");
     }
 
     /// <summary>Our stand-ins for rows of the game's string table are in the language of the game too.</summary>
@@ -156,11 +176,12 @@ public class OwnWordsTests
     public void ALineThatStandsInForAMissingOneOfTheGameIsTranslated(string folder)
     {
         OwnWords.Tables = Rows(folder).GetValueOrDefault;
-        var common = GameStrings.Common(new(), new(), ours: OwnCommonWords.Of(folder));
+        var common = GameStrings.Common(new(), new(), ours: OwnTexts.CommonOf(folder));
         foreach (var (key, english) in GameStrings.OwnCommonText)
         {
             // the name of a limit break item is its places alone, the same in every language
-            if (english.Replace("{0}", "").Any(char.IsLetter)) Assert.That(common(key), Is.Not.EqualTo(english).And.Not.Empty, key);
+            bool there = OwnTexts.CommonOf(folder).ContainsKey(key) || OwnWords.Key(english) is { } sentence && OwnTexts.Of(folder).ContainsKey(sentence);
+            if (there && english.Replace("{0}", "").Any(char.IsLetter)) Assert.That(common(key), Is.Not.EqualTo(english).And.Not.Empty, key);
             Assert.That(common(key).Contains("{0}", StringComparison.Ordinal), Is.EqualTo(english.Contains("{0}", StringComparison.Ordinal)), key);
         }
     }
@@ -170,7 +191,7 @@ public class OwnWordsTests
     [TestCase("de", @"\bmesos?\b"), TestCase("jp", "\u30E1\u30BD"), TestCase("fr", @"\b(?:vous (?:n'avez|avez|n'êtes|êtes|devez|pouvez)|veuillez)\b")]
     public void OurTextsUseTheWordsOfTheGame(string folder, string not)
     {
-        var wrong = OwnPhoneText.Languages[folder].Concat(OwnCommonWords.Of(folder))
+        var wrong = OwnTexts.Of(folder).Concat(OwnTexts.CommonOf(folder))
             .Where(r => Regex.IsMatch(r.Value, not, RegexOptions.IgnoreCase)).Select(r => r.Key + ": " + r.Value).ToList();
         Assert.That(wrong, Is.Empty);
     }
@@ -193,22 +214,6 @@ public class OwnWordsTests
         public void Save(IReadOnlyList<KeyValuePair<string, bool>> values) { }
         public IReadOnlyList<(string Label, int Index)> Choices(string key) => new[] { ("1", 0) };
         public IReadOnlyList<(string Value, string Label)> ChoicesOf(string key) => new[] { ("a", "1") };
-    }
-
-    /// <summary>A player reads one language: the others' texts are not even made.</summary>
-    [Test]
-    public void OnlyTheLanguageThatIsAskedForIsMade()
-    {
-        var made = new List<string>();
-        Lazy<IReadOnlyDictionary<string, string>> One(string folder) => new(() => { made.Add(folder); return new Dictionary<string, string> { ["key"] = folder }; });
-        var languages = new OwnPhoneText.OnFirstUse(new() { ["de"] = One("de"), ["fr"] = One("fr"), ["jp"] = One("jp") });
-        Assert.That(languages.GetValueOrDefault("en"), Is.Null);
-        Assert.That(languages.Count, Is.EqualTo(3));
-        Assert.That(made, Is.Empty);
-        for (int i = 0; i < 2; i++) Assert.That(languages.GetValueOrDefault("fr")["key"], Is.EqualTo("fr"));
-        Assert.That(made, Is.EqualTo(new[] { "fr" }));
-        Assert.That(languages.Select(l => l.Value["key"]), Is.EquivalentTo(new[] { "de", "fr", "jp" }));
-        Assert.That(OwnPhoneText.Languages, Is.TypeOf<OwnPhoneText.OnFirstUse>());
     }
 
     /// <summary>A translation file is a player's own: a text of it with a value that is not there leaves the English, not an error.</summary>

@@ -20,7 +20,7 @@ public static class GameMakerText
     /// <summary>The name box is empty where a name is needed (a first save, a rename): nothing is sent.</summary>
     public static string NameNeeded => OwnWords.Of("Type a project name in the box first.");
     /// <summary>Save between a Load and its answer: nothing is sent.</summary>
-    public static string StillLoading => OwnWords.Of("The project is still loading. Try again in a moment.");
+    public static string StillLoading => OwnWords.Of("The project is still loading. Wait a moment, then try again.");
     /// <summary>The list line when the account holds no project.</summary>
     public static string NoProjects => OwnWords.Of("No projects saved yet.");
     /// <summary>The Start question when cubes were placed or removed since the last save or load.</summary>
@@ -31,7 +31,7 @@ public static class GameMakerText
     public static string LoadDropsText => OwnWords.Of("Loading this project again puts its saved script back, and the script text you did not save is lost. Load anyway?");
     public static string LoadDropsBoth => OwnWords.Of("Loading replaces the cubes in this room and puts the saved script back. The cubes and the script text you did not save are lost. Load anyway?");
     /// <summary>The question before a project is deleted.</summary>
-    public static string DeleteAsk => OwnWords.Of("Delete this project? This cannot be undone.");
+    public static string DeleteAsk => OwnWords.Of("Delete this project? It will be gone for good.");
 
     /// <summary>The result codes the server's reply carries, with their notice. Ok is not here: its notice depends on the request.</summary>
     static string Refused(UgdCode code) => code switch
