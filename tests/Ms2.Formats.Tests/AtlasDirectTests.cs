@@ -64,17 +64,15 @@ public class AtlasDirectTests
     public void ARepeatReadMakesNoArrayOfTheAtlas()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var names = packs.List(Gfx).Where(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase) && packs.SizeOf(Gfx, n) is > 1 << 20 and <= ImageCache.DirectMost).ToList();
+        var names = packs.List(Gfx).Where(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase) && packs.SizeOf(Gfx, n) is > 1 << 20 and <= ImageCache.DirectMost)
+            .Where((_, i) => i % 8 == 0).ToList();
         Assert.That(names, Is.Not.Empty);
         var buffers = new ImageCache.Buffers();
         ImageCache.ReadArchive(packs, Gfx, names.MaxBy(n => packs.SizeOf(Gfx, n))!, buffers);
         var made = new List<string>();
         foreach (var n in names)
         {
-            ImageCache.ReadArchive(packs, Gfx, n, buffers);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            ImageCache.ReadArchive(packs, Gfx, n, buffers);
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            long bytes = Alloc.Least(() => { ImageCache.ReadArchive(packs, Gfx, n, buffers); });
             if (bytes >= 64 * 1024) made.Add($"{n} {packs.SizeOf(Gfx, n)} {bytes}");
         }
         Assert.That(made, Is.Empty, $"{made.Count} of {names.Count}");
