@@ -128,7 +128,7 @@ public partial class HudScene
     }
 
     PlainView[] plainViews;
-    PlainView[] PlainViews => plainViews ??= new PlainView[] { BossRewardView, LobbyView, PopupRewardView, FinderView };
+    PlainView[] PlainViews => plainViews ??= new PlainView[] { BossRewardView, LobbyView, PopupRewardView, FinderView, RoomView };
 
     void PreparePlainArts() { foreach (var v in PlainViews) v.Prepare(); }
     void ShowPlainWindows() { foreach (var v in PlainViews) v.Show(); }
@@ -149,6 +149,15 @@ public partial class HudScene
         Desktop = static (c, art) => new PopupRewardWindowHost(c, Native.PopupRewardCanvas.PlacesOf(art.Pictures)), Page = static kit => new PhonePopupRewardWindow(kit),
         Draws = (host, art, image, missing) => new Native.PopupRewardCanvas((PopupRewardWindowHost)host, assets, art, image, missing),
         Open = () => (dungeonPopupReward, dungeonPopupRewardMovie), Keep = m => dungeonPopupRewardMovie = m,
+    };
+
+    PlainView<DungeonRoomDialogController, RoomModel> roomView;
+    PlainView<DungeonRoomDialogController, RoomModel> RoomView => roomView ??= new()
+    {
+        Hud = this, Model = () => dungeonModel ??= NewModel(hudModel), Art = new(Native.RoomCanvas.Movie, Native.RoomCanvas.Ask),
+        Desktop = static (c, _) => new RoomWindowHost(c), Page = static kit => new PhoneRoomWindow(kit),
+        Draws = (host, art, image, missing) => new Native.RoomCanvas((RoomWindowHost)host, assets, art, image, missing),
+        Open = () => (dungeonRoom, dungeonRoomMovie), Keep = m => dungeonRoomMovie = m,
     };
 
     PlainView<DungeonControlCenterController, FinderModel> finderView;

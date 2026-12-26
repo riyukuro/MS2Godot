@@ -48,6 +48,7 @@ game/ui/native/MapPainter.cs	f.Name	-	game data
 game/ui/native/NGameMenu.cs	name	-	game data
 game/ui/native/NMenuButton.cs	(Big ? "export_common_menu_big_" : "export_common_menu_") + name	-	game data
 game/ui/native/PhoneChatCanvas.cs	target	1	not drawn: the layer the chosen target's label is drawn on
+game/ui/native/RoomCanvas.cs	b.Missions[i].Name ?? ""	-	game data
 game/ui/native/ServerCanvas.cs	part == ServerSpot.Name ? LaunchText.Name : LaunchText.Address	1	not a name: the label of a field
 src/Ms2.Ui/Accessibility/UiReader.cs	Get(it.Target, LabelName)	-	game data
 src/Ms2.Ui/AchieveNotices.cs	name	-	game data
@@ -137,6 +138,7 @@ src/Ms2.Ui/Hud/DungeonControlCenterController.cs	g.Name	-	game data
 src/Ms2.Ui/Hud/DungeonLobbyController.cs	name	-	game data
 src/Ms2.Ui/Hud/DungeonRewardDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/DungeonRoomDialogController.cs	target	-	game data
+src/Ms2.Ui/Hud/DungeonRoomInfoPanel.cs	b.Missions[i].Name	-	game data
 src/Ms2.Ui/Hud/DungeonRoomInfoPanel.cs	c.Name	-	game data
 src/Ms2.Ui/Hud/DungeonRoomInfoPanel.cs	m.Name	-	game data
 src/Ms2.Ui/Hud/DungeonRoomInfoPanel.cs	name	2	masked where it is drawn: SetMember puts ShownName on it
@@ -374,6 +376,8 @@ src/Ms2.Ui/Hud/PhonePartyRegisterWindow.cs	name	1	not a name: the label of a lin
 src/Ms2.Ui/Hud/PhonePartySearchWindow.cs	r.Leader	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhonePlayerTradeWindow.cs	tip.TryGetValue("tooltip", out object name) ? name : null	-	game data
 src/Ms2.Ui/Hud/PhoneQuestWindow.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneRoomWindow.cs	name + " name"	1	names of the page's parts
+src/Ms2.Ui/Hud/PhoneRoomWindow.cs	name	2	names of the page's parts
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	p.Name	-	game data
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	change.Name	-	game data
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	Head(made.Name, made.Binding)	-	game data

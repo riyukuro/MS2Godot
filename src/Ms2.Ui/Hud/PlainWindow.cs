@@ -91,6 +91,9 @@ public abstract class PlainWindow : IDrawnWindow
 
     /// <summary>The window's list, null when it has none.</summary>
     public readonly ListScroll Scroll;
+    /// <summary>A second list beside it. Its bar has the same parts with the index 1.</summary>
+    public readonly ListScroll Second;
+    ListScroll turning;
     public Action CloseAsked, WindowDrag, WindowDrop;
     /// <summary>The mouse came from one part to another, or what is under it changed.</summary>
     public Action<PlainHit, PlainHit> Hovered;
@@ -99,11 +102,15 @@ public abstract class PlainWindow : IDrawnWindow
     bool barTaken;
     object pressedFor;
 
-    protected PlainWindow(ListScroll scroll = null)
+    protected PlainWindow(ListScroll scroll = null, ListScroll second = null)
     {
-        Scroll = scroll;
-        if (scroll != null) scroll.Moved = () => { ScrollMoved(); Mark(PlainDirty.Rows); };
+        (Scroll, Second) = (scroll, second);
+        foreach (var s in new[] { scroll, second })
+            if (s != null) s.Moved = () => { ScrollMoved(); Mark(PlainDirty.Rows); };
     }
+
+    /// <summary>The list a part of a scroll bar belongs to.</summary>
+    public ListScroll ScrollOf(PlainHit hit) => hit.Index == 1 ? Second : Scroll;
 
     /// <summary>The model without its own type.</summary>
     public abstract PlainModel Shown { get; }
@@ -123,7 +130,9 @@ public abstract class PlainWindow : IDrawnWindow
     {
         None or Panel => false,
         Bar or Close => true,
-        >= ScrollUp and <= ScrollTrack => Scroll is { Last: > 0 },
+        ScrollUp => ScrollOf(hit) is { First: > 0 },
+        ScrollDown => ScrollOf(hit) is { } s && s.First < s.Last,
+        ScrollThumb or ScrollTrack => ScrollOf(hit) is { Last: > 0 },
         _ => TakesOwn(hit),
     };
 
@@ -148,8 +157,8 @@ public abstract class PlainWindow : IDrawnWindow
     // ---- the mouse
 
     public bool Pressing => Pressed.Part != None;
-    public bool Counting => Scroll is { Repeating: true };
-    public virtual void Advance(double dt) => Scroll?.Advance(dt, Hover == Pressed);
+    public bool Counting => turning is { Repeating: true };
+    public virtual void Advance(double dt) => turning?.Advance(dt, Hover == Pressed);
 
     protected void Look(PlainHit hover, PlainHit pressed)
     {
@@ -165,16 +174,17 @@ public abstract class PlainWindow : IDrawnWindow
 
     public void MouseMove(double x, double y)
     {
-        if (Scroll is { Dragging: true }) { Scroll.Drag(y); return; }
+        if (turning is { Dragging: true }) { turning.Drag(y); return; }
         Look(HitTest(x, y), Pressed);
     }
 
     public void MouseGone() { LetGo(); Look(default, default); }
-    public void PressedOutside() => LetGo();
+    public virtual void PressedOutside() => LetGo();
 
     void LetGo()
     {
-        Scroll?.Release();
+        turning?.Release();
+        turning = null;
         if (barTaken) { barTaken = false; WindowDrop?.Invoke(); }
         Look(Hover, default);
     }
@@ -186,7 +196,7 @@ public abstract class PlainWindow : IDrawnWindow
         Look(Hover, Hover);
         pressedFor = For(Hover);
         if (Hover.Part == Bar) { barTaken = true; WindowDrag?.Invoke(); }
-        else if (PartOfBar(Hover.Part) is { } part) Scroll.Press(part, y);
+        else if (PartOfBar(Hover.Part) is { } part) (turning = ScrollOf(Hover)).Press(part, y);
     }
 
     static ScrollPart? PartOfBar(int part) => part switch
@@ -218,18 +228,21 @@ public abstract class PlainWindow : IDrawnWindow
     protected virtual bool OnRows(double x, double y) => false;
     /// <summary>The height of a row of the list.</summary>
     protected virtual double RowStep => 0;
-    public double WheelRow(double x, double y) => Scroll is { Last: > 0 } && OnRows(x, y) ? RowStep : 0;
+    /// <summary>The list a wheel turns at a place and the height of its row.</summary>
+    protected virtual (ListScroll Scroll, double Row) RowsAt(double x, double y) => OnRows(x, y) ? (Scroll, RowStep) : default;
+    public double WheelRow(double x, double y) => RowsAt(x, y) is ({ Last: > 0 }, var row) ? row : 0;
 
     public bool Wheel(double x, double y, int steps)
     {
-        if (Scroll == null || !OnRows(x, y)) return false;
-        Scroll.Wheel(steps);
+        if (RowsAt(x, y).Scroll is not { } list) return false;
+        list.Wheel(steps);
         MouseMove(x, y);
         return true;
     }
 
     /// <summary>The part of the list's scroll bar at a place.</summary>
-    protected int BarPartAt(double x, double y) => Scroll?.PartAt(x, y) switch
+    protected int BarPartAt(double x, double y) => BarPartAt(Scroll, x, y);
+    protected static int BarPartAt(ListScroll scroll, double x, double y) => scroll?.PartAt(x, y) switch
     {
         ScrollPart.Up => ScrollUp, ScrollPart.Down => ScrollDown, ScrollPart.Thumb => ScrollThumb, ScrollPart.Track => ScrollTrack, _ => None,
     };
@@ -256,7 +269,7 @@ public abstract class PlainWindow<TModel> : PlainWindow where TModel : PlainMode
 {
     public readonly TModel Model;
 
-    protected PlainWindow(TModel model = null, ListScroll scroll = null) : base(scroll)
+    protected PlainWindow(TModel model = null, ListScroll scroll = null, ListScroll second = null) : base(scroll, second)
     {
         Model = model ?? new();
         Model.Changed = what => { Refreshed(what); Mark(what); };

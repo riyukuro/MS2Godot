@@ -21,7 +21,8 @@ public abstract class PlainWindowHost<TWindow, TModel> : NativeWindowHost where 
         plain.WindowDrag = StartWindowDrag;
         plain.WindowDrop = StopWindowDrag;
         plain.Hovered = OnHover;
-        if (window.Scroll != null) window.Scroll.ScrollSpeed = () => controller.Host?.Model.EffectiveUiScrollSpeed ?? UiScrollOptions.DefaultStep;
+        foreach (var s in new[] { window.Scroll, window.Second })
+            if (s != null) s.ScrollSpeed = () => controller.Host?.Model.EffectiveUiScrollSpeed ?? UiScrollOptions.DefaultStep;
         controller.Native = window.Model;
     }
 
@@ -54,6 +55,8 @@ public abstract class PlainWindowHost<TWindow, TModel> : NativeWindowHost where 
 
     // ---- the tooltips
 
+    /// <summary>A tooltip of the controller's own making for a part and the box it stands beside; null for none.</summary>
+    protected virtual (IDictionary<string, object> Data, ChatRect Box)? TipDataOf(PlainHit hit) => null;
     /// <summary>The words a part's tooltip says and the box it stands beside; null for none.</summary>
     protected virtual (string Text, ChatRect Box, int Align)? TipOf(PlainHit hit) => null;
     /// <summary>The box of a part with an item in it.</summary>
@@ -69,6 +72,7 @@ public abstract class PlainWindowHost<TWindow, TModel> : NativeWindowHost where 
             var box = SlotBox(to);
             Tooltip(Host.ToAs(tip), box.X, box.Y, box.W, box.H);
         }
+        else if (TipDataOf(to) is { Data.Count: > 0 } d) Tooltip(Host.ToAs(d.Data), d.Box.X, d.Box.Y, d.Box.W, d.Box.H);
         else if (TipOf(to) is { Text.Length: > 0 } t) TextTooltip(t.Text, t.Box.X, t.Box.Y, t.Box.W, t.Box.H, t.Align);
     }
 

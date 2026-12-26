@@ -2,6 +2,10 @@ using System.Collections.Generic;
 
 namespace Ms2.Ui.Hud;
 
+/// <summary>What the drawn window can have asked of the server; the same is not asked again before the answer.</summary>
+[System.Flags]
+public enum RoomAsk { None, Enter = 1, Search = 2, Favourite = 4, Help = 8, Expert = 16, Extra = 32 }
+
 /// <summary>One line under the entry conditions: its text (the client's own markup), its colour and its tooltip.</summary>
 public readonly record struct RoomLimit(string Text, int Color, string Tip);
 
@@ -33,7 +37,7 @@ public sealed class RoomBoard
 
     /// <summary>The number of clears of a room with one round, else null.</summary>
     public string ClearCount;
-    public string HelpStatus = "", HelpCoins = "", FindHelperTip = "", FindMemberTip = "";
+    public string HelpStatus = "", HelpCoins = "", FindHelperLabel, FindHelperTip = "", FindMemberTip = "";
     public bool FindHelper, FindMember, HelpCoin, HelpEvent, ChangeExpert;
 
     public string EnterStatus = "";
@@ -57,14 +61,15 @@ public sealed class RoomBoard
     public readonly List<RoomMission> Missions = new();
     /// <summary>The line of a room whose missions are not set, else null.</summary>
     public string NoMissions;
-    public string RankFrame = "rank_unknown", Best = "0", Season = "0";
+    /// <summary>The rank as the movie's frame and as a word (null: none reached yet).</summary>
+    public string RankFrame = "rank_unknown", RankName;
+    public string Best = "0", Season = "0";
 
     public readonly List<RoomSeasonReward> SeasonRewards = new();
 
     /// <summary>The season's sum of points over the window's list (the global version only).</summary>
     public bool Summary;
     public int SummaryValue, SummaryMost;
-    public string SummaryTip = "";
 
     static string[] Filled(int count)
     {

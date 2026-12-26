@@ -14,6 +14,8 @@ public class NativeWindowSoundTests
         [nameof(BossRewardWindow)] = new[] { "None", "Panel", "Bar", "ScrollUp", "ScrollDown", "ScrollThumb", "ScrollTrack", "Slot" },
         [nameof(PopupRewardWindow)] = new[] { "None", "Panel", "Bar", "ScrollUp", "ScrollDown", "ScrollThumb", "ScrollTrack", "Slot" },
         [nameof(FinderWindow)] = new[] { "None", "Panel", "Bar", "ScrollUp", "ScrollDown", "ScrollThumb", "ScrollTrack", "Slot" },
+        [nameof(RoomWindow)] = new[] { "None", "Panel", "Bar", "ScrollUp", "ScrollDown", "ScrollThumb", "ScrollTrack", "Away", "Cooldown", "Summary", "Marks",
+            "Reward1", "Reward2", "Label", "Preview", "Season" },
         [nameof(BagWindow)] = new[] { "None", "Body", "DragBar", "Slot", "Track", "CandidateTrack", "Count", "Search" },
         [nameof(CharacterWindow)] = new[] { "None", "Body", "DragBar", "News", "Wedding", "Slot", "Avatar", "TitleTrack", "StatTrack",
             "StatPoint", "PointsLeft", "StatLine", "ItemLevel", "Attack", "Defense", "Job", "Level", "Trophies" },

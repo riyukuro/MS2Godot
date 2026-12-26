@@ -12,6 +12,8 @@ public abstract partial class PlainCanvas : GuildCanvasBase
     readonly PlainWindow win;
     Part close;
     Part[] bar;
+    /// <summary>The bar belongs to the window's second list.</summary>
+    bool second;
     DrawLayer[] slots = Array.Empty<DrawLayer>();
     BagSlotLook[] looks = Array.Empty<BagSlotLook>();
     string[] bound = Array.Empty<string>();
@@ -37,25 +39,30 @@ public abstract partial class PlainCanvas : GuildCanvasBase
     // ---- the close button and the bar
 
     protected void MakeClose(double x, double y) => close = NewPart(Exit, 0, p => DrawPicture(p.Layer, pics.Get(Exit, p.Frame), At(x, y)));
-    protected void MakeBar() => bar = new[]
+    protected void MakeBar(bool ofSecond = false)
     {
-        NewPart(Scroller.Track, PlainWindow.ScrollTrack, DrawBar), NewPart(Scroller.Up, PlainWindow.ScrollUp, DrawBar),
-        NewPart(Scroller.Down, PlainWindow.ScrollDown, DrawBar), NewPart(Scroller.Thumb, PlainWindow.ScrollThumb, DrawBar),
-    };
+        second = ofSecond;
+        bar = new[]
+        {
+            NewPart(Scroller.Track, PlainWindow.ScrollTrack, DrawBar), NewPart(Scroller.Up, PlainWindow.ScrollUp, DrawBar),
+            NewPart(Scroller.Down, PlainWindow.ScrollDown, DrawBar), NewPart(Scroller.Thumb, PlainWindow.ScrollThumb, DrawBar),
+        };
+    }
+    PlainHit BarHit(Part p) => new(p.Index, second ? 1 : 0);
 
     protected void ShowClose() => Show(close, win.StateOf(new(PlainWindow.Close)));
     protected void ShowBar(bool rowsDirty)
     {
         foreach (var p in bar)
-            if (p.Index == PlainWindow.ScrollThumb && win.Scroll.Last == 0) Hide(p);
-            else ShowAgain(p, win.StateOf(new(p.Index)), rowsDirty);
+            if (p.Index == PlainWindow.ScrollThumb && win.ScrollOf(BarHit(p)).Last == 0) Hide(p);
+            else ShowAgain(p, win.StateOf(BarHit(p)), rowsDirty);
     }
     /// <summary>A part in its state, drawn again also in the same state when what it shows changed.</summary>
     protected void ShowAgain(Part p, string state, bool again) { if (again || p.State != state) Show(p, state); }
 
     void DrawBar(Part p)
     {
-        var s = win.Scroll;
+        var s = win.ScrollOf(BarHit(p));
         double y = p.Index switch { PlainWindow.ScrollUp => s.Y, PlainWindow.ScrollDown => s.Y + s.Arrow + s.Track, PlainWindow.ScrollThumb => s.ThumbY, _ => s.Y + s.Arrow };
         double tall = p.Index switch { PlainWindow.ScrollThumb => s.ThumbHeight, PlainWindow.ScrollTrack => s.Track, _ => s.Arrow };
         DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, Scaled(1, tall / s.Arrow)), At(s.X, y));
@@ -71,7 +78,7 @@ public abstract partial class PlainCanvas : GuildCanvasBase
     protected void MakeSlots(int count, DrawLayer inside = null)
     {
         (slots, looks, bound) = (new DrawLayer[count], new BagSlotLook[count], new string[count]);
-        for (int i = 0; i < count; i++) (slots[i], looks[i]) = (NewLayer(inside), new BagSlotLook());
+        for (int i = 0; i < count; i++) (slots[i], looks[i]) = (NewLayer(false, inside), new BagSlotLook());
         MakeGlow(inside);
     }
 

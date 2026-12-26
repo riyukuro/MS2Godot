@@ -187,16 +187,19 @@ public partial class HudScene
             };
         }
         if (prime != null && !prime(c)) return;
-        var m = new MovieDialog(assets, c, dungeonModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
-        {
-            m.Host.Unload();
-            m.QueueFree();
-            if (dungeonRoomMovie == m) dungeonRoomMovie = null;
-        };
-        dungeonRoom = c; dungeonRoomMovie = m;
-        GD.Print($"dungeon room: load={m.Loaded}");
-        uiRoot.AddChild(m);
+        c.Unloaded += CloseDungeonRoomMovie;
+        dungeonRoom = c;
+        dungeonRoomMovie = RoomView.New(c);
+        GD.Print($"dungeon room: load={dungeonRoomMovie.Loaded}");
+        uiRoot.AddChild(dungeonRoomMovie);
+    }
+
+    void CloseDungeonRoomMovie()
+    {
+        if (dungeonRoomMovie is not { } m) return;
+        dungeonRoomMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
     }
 
     // ---- scripted live runs (MS2_LIVE_PARTY "dungeonroom") ----
@@ -250,8 +253,14 @@ public partial class HudScene
     /// helper reward's coin, x change the expert.</summary>
     public string DungeonRoomHelperWidgets()
     {
-        if (!DungeonRoomOpen || dungeonRoomMovie?.Host is not { } h || h.Child("m_dungeonInfo") is not { } info) return "closed";
+        if (!DungeonRoomOpen) return "closed";
         string shown = "";
+        if (dungeonRoom.Native is { } native)
+        {
+            var b = native.Board;
+            return (b.FindHelper ? "h" : "") + (b.FindMember ? "m" : "") + (b.HelpCoin ? "c" : "") + (b.ChangeExpert ? "x" : "");
+        }
+        if (dungeonRoomMovie?.Host is not { } h || h.Child("m_dungeonInfo") is not { } info) return "closed";
         foreach (var (letter, name) in new[] { ("h", "m_findHelperButton"), ("m", "m_findMemberButton"), ("c", "m_helpCoinInfo"), ("x", "m_changeExpertButton") })
             if (h.Child(name, info) is { } w && Ms2.Avm2.Rt.ToBoolean(h.Get(w, "visible"))) shown += letter;
         return shown;
@@ -261,10 +270,12 @@ public partial class HudScene
     /// listIndexChange is a row click's), as a player picks rooms of one group in the same window; false when the room is not listed.</summary>
     public bool DungeonRoomPick(uint room)
     {
-        if (!DungeonRoomOpen || dungeonRoomMovie?.Host is not { } h || h.Child("m_dungeonList") is not { } list) return false;
+        if (!DungeonRoomOpen) return false;
         int i = -1;
         for (int k = 0; k < dungeonRoom.Rooms.Count; k++) if (dungeonRoom.Rooms[k].Id == room) { i = k; break; }
         if (i < 0) return false;
+        if (dungeonRoom.Native is { } native) { native.AskRoom(i); return true; }
+        if (dungeonRoomMovie?.Host is not { } h || h.Child("m_dungeonList") is not { } list) return false;
         h.Set(list, "selectedIndex", i);
         return true;
     }

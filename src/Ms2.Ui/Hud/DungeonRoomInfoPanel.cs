@@ -121,6 +121,74 @@ public sealed class DungeonRoomInfoPanel
     public Action<IOutPacket> Send = _ => { };
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
 
+    /// <summary>Whether a box still waits for its answer, and how it is taken away.</summary>
+    public Func<MessageBoxData, bool> BoxShown = MessageBoxQueue.Contains;
+    public Action<MessageBoxData> CloseBox = MessageBoxQueue.Withdraw;
+
+    // ---- one press, one request (the drawn window) ----
+
+    /// <summary>How long a request may stay without an answer before its button works again.</summary>
+    public const int AnswerTime = 5000;
+    /// <summary>Milliseconds that only go up.</summary>
+    public Func<long> Clock = () => Environment.TickCount64;
+    /// <summary>What was asked of the server and is not answered yet. The movie's buttons do not know of it.</summary>
+    public RoomAsk Asked { get; private set; }
+    /// <summary>Raised when <see cref="Asked"/> changed.</summary>
+    public Action AskedChanged = () => { };
+    readonly long[] askedAt = new long[6];
+    MessageBoxData question;
+
+    /// <summary>Sends a request unless the same is out already.</summary>
+    void SendOnce(RoomAsk kind, IOutPacket packet)
+    {
+        if (Native)
+        {
+            if ((Asked & kind) != 0) return;
+            askedAt[System.Numerics.BitOperations.TrailingZeroCount((int) kind)] = Clock();
+            Asked |= kind;
+            AskedChanged();
+        }
+        Send(packet);
+    }
+
+    /// <summary>The server answered.</summary>
+    public void Answered(RoomAsk kinds)
+    {
+        if ((Asked & kinds) == 0) return;
+        Asked &= ~kinds;
+        AskedChanged();
+    }
+
+    /// <summary>A request the server never answered is given up.</summary>
+    public void Tick()
+    {
+        if (Asked == 0) return;
+        long now = Clock();
+        var late = RoomAsk.None;
+        for (int i = 0; i < askedAt.Length; i++)
+            if (((int) Asked >> i & 1) != 0 && now - askedAt[i] >= AnswerTime) late |= (RoomAsk) (1 << i);
+        Answered(late);
+    }
+
+    /// <summary>Shows a question. The drawn window has one at a time: a second press while one is open does nothing.</summary>
+    void AskBox(MessageBoxData box)
+    {
+        if (Native)
+        {
+            if (question != null && BoxShown(question)) return;
+            question = box;
+        }
+        ShowBox(box);
+    }
+
+    /// <summary>The room is another one or the window closes: an open question about it goes away.</summary>
+    public void WithdrawQuestion()
+    {
+        if (question is not { } box) return;
+        question = null;
+        if (BoxShown(box)) CloseBox(box);
+    }
+
     UiHost Host => owner.Host;
     DungeonRoomHooks Hooks => owner.Hooks;
     DungeonRecordBook Records => owner.Records;
@@ -234,6 +302,9 @@ public sealed class DungeonRoomInfoPanel
 
     // ---- the text helpers (the client's SetText family) ----
 
+    /// <summary>The colours of what the room asks for, met or not.</summary>
+    internal const int Met = 0xffffff, NotMet = 0xff0000;
+
     /// <summary>The text field of a clip: the object itself when it is a text field, else its "textField" child.</summary>
     object Field(object o) => o == null ? null : Host.Has(o, "htmlText") ? o : Host.Child("textField", o);
     void SetText(object o, string text) { if (Field(o) is { } f) Host.Set(f, "text", text); }
@@ -244,6 +315,8 @@ public sealed class DungeonRoomInfoPanel
     void Show(object o, bool visible) { if (o != null) Host.SetVisible(o, visible); }
     void SetPos(object o, double x, double y) { if (o == null) return; Host.Set(o, "x", x); Host.Set(o, "y", y); }
     double Num(object o, string member) => o == null ? 0 : Rt.ToNumber(Host.Get(o, member));
+    /// <summary>The left place and the step of the weekly season rewards.</summary>
+    internal static (int Left, int Step) SeasonPlaces(int count) => SeasonRankReward.PlacesOf(count);
     /// <summary>FUN_14183e930: the text wrapped in a font colour.</summary>
     internal static string Colored(string text, int color) => $"<FONT color='#{color:x}'>{text}</FONT>";
     internal string F(string key, params object[] args) => ClientFormat.Format(Common(key), args);
@@ -258,7 +331,19 @@ public sealed class DungeonRoomInfoPanel
     // ---- room and refresh ----
 
     /// <summary>SetRoom: m_spRoom.</summary>
-    public void SetRoom(DungeonRoomData room) => Room = room;
+    public void SetRoom(DungeonRoomData room)
+    {
+        if (room?.Id != Room?.Id) WithdrawQuestion();
+        Room = room;
+    }
+
+    /// <summary>The drawn window's star turns when the server has answered.</summary>
+    public void RefreshFavourite()
+    {
+        if (Room == null) return;
+        Board.Favourite = Records.IsSeasonRoom(Room.Id);
+        owner.BoardChanged();
+    }
 
     /// <summary>
     /// Refresh (@0x1412adb40, :627): the banner (:629, <see cref="LoadBanner"/>), the title, the description (string table 0x15), the cooldown icon, the favourite mark, then
@@ -349,7 +434,6 @@ public sealed class DungeonRoomInfoPanel
         if (room == null || me == null || !Native && limitText == null) return;
         var sb = new StringBuilder();
         void Line(string text, int? color = null) => sb.Append(color is { } c ? Colored(text, c) : text).Append('\n');
-        const int Met = 0xffffff, NotMet = 0xff0000;
         if (room.LimitPlayerLevel > 0) Line(F("s_dungeonRoom_limit_Level", (int) room.LimitPlayerLevel), me.Value.Level >= room.LimitPlayerLevel ? Met : NotMet);
         if (room.GearScore > 0) Line(F("s_dungeonRoom_limit_GearScore", (int) room.GearScore), me.Value.GearScore >= room.GearScore ? Met : NotMet);
         if (room.LimitDayOfWeeks != 0)
@@ -494,6 +578,7 @@ public sealed class DungeonRoomInfoPanel
         var b = Board;
         b.FindHelper = b.FindMember = b.HelpEvent = b.HelpCoin = b.ChangeExpert = false;
         b.HelpStatus = "";
+        b.FindHelperLabel = Common("s_dungeonRoom_find_helper_button");
         int clears = Records.GetRoomValue5c(room.Id);
         b.ClearCount = room.IsSingleRound ? F("s_dungeonRoom_clear_count", clears) : null;
         if (!FeatureOn(0x93)) return;
@@ -902,7 +987,7 @@ public sealed class DungeonRoomInfoPanel
     void FillRank(DungeonRoomData room)
     {
         var b = Board;
-        (b.RankFrame, b.Best, b.Season, b.NoMissions) = ("rank_unknown", "0", "0", null);
+        (b.RankFrame, b.RankName, b.Best, b.Season, b.NoMissions) = ("rank_unknown", null, "0", "0", null);
         b.Missions.Clear();
         foreach (var id in room.Missions())
             b.Missions.Add(Hooks.Mission?.Invoke(id) is { } m ? new(m.Name, m.MaxScore.ToString()) : default);
@@ -910,7 +995,9 @@ public sealed class DungeonRoomInfoPanel
         short best = Records.GetRoomScore60(room.Id), season = Records.GetRoomScore68(room.Id);
         if (best >= 0)
         {
-            b.RankFrame = DungeonRewardDialogController.RankName(owner.Table.GetRank(room, best));   // GetRankName (@0x14031c9d0, dungeonroom.cpp:272)
+            int rank = owner.Table.GetRank(room, best);
+            b.RankName = RankName(rank);
+            b.RankFrame = DungeonRewardDialogController.RankName(rank);   // GetRankName (@0x14031c9d0, dungeonroom.cpp:272)
             b.Best = RankPanel.ScoreText(best);
         }
         if (season >= 0) b.Season = RankPanel.ScoreText(season);
@@ -920,10 +1007,10 @@ public sealed class DungeonRoomInfoPanel
 
     /// <summary>OnSubTab (@0x1412b4b40, :1389): the tab's selected state is flipped (SetSelected(!IsSelected())) and the panels are laid
     /// out again; a selected tab is a collapsed section.</summary>
-    void OnSubTab(int tab)
+    internal void OnSubTab(int tab)
     {
         if (tab < 0 || tab >= SubCount) return;
-        if (Native) { Board.Folded[tab] ^= true; return; }
+        if (Native) { Board.Folded[tab] ^= true; owner.BoardChanged(PlainDirty.Rows | PlainDirty.Content); return; }
         if (subTabs[tab] == null) return;
         Host.Set(subTabs[tab], "selected", Board.Folded[tab] = Host.Get(subTabs[tab], "selected") is not true);
         LayoutSubPanels();
@@ -967,7 +1054,7 @@ public sealed class DungeonRoomInfoPanel
     public void OnEnterParty()
     {
         if (owner.LocalPlayer() == null || Room == null) return;
-        if (Party != null && Party.Matchmaking && Party.DungeonId == (int) Room.Id) { Send(new RoomDungeonEnterRequest((int) Room.DungeonId)); return; }
+        if (Party != null && Party.Matchmaking && Party.DungeonId == (int) Room.Id) { SendOnce(RoomAsk.Enter, new RoomDungeonEnterRequest((int) Room.DungeonId)); return; }
         if (!IsLeader) return;
         if (AskExtraTicketEnter(true)) return;
         RequestEntry(true, false);
@@ -976,16 +1063,19 @@ public sealed class DungeonRoomInfoPanel
     /// <summary>OnPartySearch (@0x1412b4330): not selected starts the room's search, selected cancels the group's.</summary>
     public void OnPartySearch()
     {
-        if (Room == null || partySearch == null) return;
-        if (Host.Get(partySearch, "selected") is not true) Send(new PartyDungeonSearchStartRequest(Room.Id));
-        else Send(new PartyDungeonSearchCancelRequest((byte) QuestCommon.ClubBuffTypeOf(Room.GroupType)));
+        if (Room == null || !Native && partySearch == null) return;
+        bool on = Native ? Searching(Room) : Host.Get(partySearch, "selected") is true;
+        if (!on) SendOnce(RoomAsk.Search, new PartyDungeonSearchStartRequest(Room.Id));
+        else SendOnce(RoomAsk.Search, new PartyDungeonSearchCancelRequest((byte) QuestCommon.ClubBuffTypeOf(Room.GroupType)));
     }
 
     /// <summary>RequestEntry (:1702): RoomDungeon 2.</summary>
-    public void RequestEntry(bool party, bool useTicket)
+    public void RequestEntry(bool party, bool useTicket) => RequestEntry(Room, party, useTicket);
+
+    void RequestEntry(DungeonRoomData room, bool party, bool useTicket)
     {
-        if (owner.LocalPlayer() == null || Room == null) return;
-        Send(new RoomDungeonEntryRequest(Room.Id, party, (uint) owner.PortalId, useTicket));
+        if (owner.LocalPlayer() == null || room == null) return;
+        SendOnce(RoomAsk.Enter, new RoomDungeonEntryRequest(room.Id, party, (uint) owner.PortalId, useTicket));
     }
 
     /// <summary>AskExtraTicketEnter (:1675): for a room in cooldown with an extra reward ticket, a yes / no box offering to use the ticket.</summary>
@@ -998,11 +1088,12 @@ public sealed class DungeonRoomInfoPanel
         string text = F("s_dungeonRoom_use_extra_count_item_enter", item, (int) cost, Model.Tables.FieldEnteranceName((int) room.Id) ?? "");
         var box = MessageBoxQueue.CreateWithCallback(text, 1, (button, _) =>
         {
-            if (button == 0) RequestEntry(party, true);
+            // The room the question names, also when another one was chosen while it was open.
+            if (button == 0) RequestEntry(room, party, true);
             return true;
         });
         box.SetButtonPreset(1);
-        ShowBox(box);
+        AskBox(box);
         return true;
     }
 
@@ -1018,7 +1109,7 @@ public sealed class DungeonRoomInfoPanel
         if (rr == null) return;
         if (!rr.HasExtraRewardTicket)
         {
-            ShowBox(MessageBoxQueue.Create(0, Common("s_room_dungeon_reward_CantUseExtraReward"), null, ""));
+            AskBox(MessageBoxQueue.Create(0, Common("s_room_dungeon_reward_CantUseExtraReward"), null, ""));
             return;
         }
         (long Uid, string Name)? coupon = null;
@@ -1030,7 +1121,7 @@ public sealed class DungeonRoomInfoPanel
         string text = F(rr.CooldownType == 1 ? "s_dungeonRoom_use_extra_count_item_week" : "s_dungeonRoom_use_extra_count_item", item, (int) cost, name);
         var box = MessageBoxQueue.CreateWithCallback(text, coupon != null ? 0x19 : 1, (button, b) =>
         {
-            if (button == 0) Send(new RoomDungeonUseExtraRewardRequest(rr.Id, b.Check0Selected ? b.ArgLong(1, 0) : 0));
+            if (button == 0) SendOnce(RoomAsk.Extra, new RoomDungeonUseExtraRewardRequest(rr.Id, b.Check0Selected ? b.ArgLong(1, 0) : 0));
             return true;
         });
         box.SetButtonPreset(1);
@@ -1040,7 +1131,7 @@ public sealed class DungeonRoomInfoPanel
             box.Append(c.Uid);
             box.SetCheckbox0(F("s_dungeonRoom_use_extra_coupon", c.Name), true);
         }
-        ShowBox(box);
+        AskBox(box);
     }
 
     /// <summary>OnChangeExpert (@0x1412b4890): the confirm box, then RoomDungeon 0x11 with the room.</summary>
@@ -1051,16 +1142,16 @@ public sealed class DungeonRoomInfoPanel
         uint id = room.Id;
         var box = MessageBoxQueue.CreateWithCallback(Common("s_dungeonRoom_change_expert_message"), 1, (button, _) =>
         {
-            if (button == 0) Send(new RoomDungeonChangeExpertRequest(id));
+            if (button == 0) SendOnce(RoomAsk.Expert, new RoomDungeonChangeExpertRequest(id));
             return true;
         });
         box.Append(id);
-        ShowBox(box);
+        AskBox(box);
     }
 
     /// <summary>OnFindHelper / OnFindMember (@0x1412b4a60 / @0x1412b4b90): need the room and CanAskHelp; a party in another dungeon is asked first.</summary>
-    void OnFindHelper() => AskHelp(id => new RoomDungeonFindHelperRequest(id));
-    void OnFindMember() => AskHelp(id => new RoomDungeonFindMemberRequest(id));
+    internal void OnFindHelper() => AskHelp(id => new RoomDungeonFindHelperRequest(id));
+    internal void OnFindMember() => AskHelp(id => new RoomDungeonFindMemberRequest(id));
 
     void AskHelp(Func<uint, IOutPacket> request)
     {
@@ -1073,14 +1164,14 @@ public sealed class DungeonRoomInfoPanel
             string text = F("s_dungeonRoom_change_help_dungeon", Model.Tables.FieldEnteranceName(partyRoom) ?? "", Model.Tables.FieldEnteranceName((int) id) ?? "");
             var box = MessageBoxQueue.CreateWithCallback(text, 1, (button, _) =>
             {
-                if (button == 0) Send(request(id));
+                if (button == 0) SendOnce(RoomAsk.Help, request(id));
                 return true;
             });
             box.Append(id);
-            ShowBox(box);
+            AskBox(box);
             return;
         }
-        Send(request(room.Id));
+        SendOnce(RoomAsk.Help, request(room.Id));
     }
 
     /// <summary>CanAskHelp (:1641): the leader of a party with room left, not in a matchmade run, and a clear state under 10.</summary>
@@ -1093,9 +1184,9 @@ public sealed class DungeonRoomInfoPanel
             if (Party.Members.Count >= Room.MaxUserCount) { owner.Notice("s_dungeonRoom_cant_ask_help_full_members"); return false; }
             if (Party.Matchmaking)
             {
-                ShowBox(MessageBoxQueue.CreateWithCallback(Common("s_dungeonRoom_cant_ask_help_has_dungeon"), 1, (button, _) =>
+                AskBox(MessageBoxQueue.CreateWithCallback(Common("s_dungeonRoom_cant_ask_help_has_dungeon"), 1, (button, _) =>
                 {
-                    if (button == 0) Send(new RoomDungeonLeaveRequest());
+                    if (button == 0) SendOnce(RoomAsk.Help, new RoomDungeonLeaveRequest());
                     return true;
                 }));
                 return false;
@@ -1107,7 +1198,7 @@ public sealed class DungeonRoomInfoPanel
     }
 
     /// <summary>OnRequireCondition: the achievement dialog of the limit, else the VIP dialog.</summary>
-    void OnRequireCondition()
+    internal void OnRequireCondition()
     {
         if (Room == null) return;
         if (Room.LimitAchieveId != 0) Hooks.OpenAchievement?.Invoke(Room.LimitAchieveId);
@@ -1115,7 +1206,7 @@ public sealed class DungeonRoomInfoPanel
     }
 
     /// <summary>OnReset (@0x1412b5260): the leader asks to enter again (the extra ticket question first).</summary>
-    void OnReset()
+    internal void OnReset()
     {
         if (owner.LocalPlayer() == null || Room == null || !IsLeader) return;
         if (AskExtraTicketEnter(true)) return;
@@ -1123,10 +1214,12 @@ public sealed class DungeonRoomInfoPanel
     }
 
     /// <summary>OnFavoriteMark (@0x1412b5320): the favourite request with the mark's new state.</summary>
-    void OnFavoriteMark()
+    internal void OnFavoriteMark()
     {
-        if (Room == null || favorite == null) return;
-        Send(new RoomDungeonFavoriteRequest(Room.Id, Host.Get(favorite, "selected") is true));
+        if (Room == null || !Native && favorite == null) return;
+        // The movie's button has turned itself before it is asked; the drawn star turns with the answer.
+        bool on = Native ? !Records.IsSeasonRoom(Room.Id) : Host.Get(favorite, "selected") is true;
+        SendOnce(RoomAsk.Favourite, new RoomDungeonFavoriteRequest(Room.Id, on));
     }
 
     // ---- the rank panels ----
