@@ -218,6 +218,12 @@ public class HomeMenuDialogController : UiController
         _ => [],
     };
 
+    static readonly Tool[] HelpersTools = [Craft, Camera, Screenshot];
+
+    /// <summary>Port extension: the menu's buttons where there are no keys. A guest whom the owner lets build starts with the install key
+    /// (uiscenegame.cpp:1442), for which the guest's menu has no button; <see cref="ToggleCraftMode"/> lets this guest pass.</summary>
+    public IReadOnlyList<Tool> TouchTools => GetStateFrameName() is var frame && frame == "other" && host.InOwnersHouse && host.PlotMode != 2 ? HelpersTools : ToolsOf(frame);
+
     void Button(string name, bool? selected = null, bool? enabled = null)
     {
         if ((ChildButton != null ? ChildButton(name) : Host.Child(name)) is not { } b) return;

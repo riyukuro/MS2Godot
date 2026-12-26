@@ -179,6 +179,34 @@ public class PhoneHouseWindowTests
         }
     }
 
+    /// <summary>A guest whom the owner lets build has no key for it on a phone: the page has the button, from the moment the right comes.</summary>
+    [Test, GameData]
+    public void AGuestWhoMayBuildCanStartAndStopIt()
+    {
+        var (c, _, _) = HomeInfoDialogTests.Open(new HomeInfoDialogTests.Env { CubeMap = HomeInfoDialogTests.House(77), InOwnersHouse = false });
+        var host = HostOf("other");
+        var w = Window();
+        w.Follow(MenuOf(host), c, null);
+        w.OpenPage(true);
+        Assert.That(Tools(w), Is.EqualTo(new[] { "m_freeCamera", "m_screenshot" }));
+        host.InOwnersHouse = true;
+        c.UpdateBalance();      // the answer that brings the right
+        Assert.That(Tools(w), Is.EqualTo(new[] { "m_craftMode", "m_freeCamera", "m_screenshot" }));
+        Assert.That(w.Tabs, Has.Count.EqualTo(1), "still a guest's page");
+        host.Log.Clear();
+        Tap(w, w.Page, "m_craftMode");
+        Assert.That((w.Open, host.Log.Count), Is.EqualTo((false, 1)), string.Join(", ", host.Log));
+        host.InCubeMode = true;
+        w.Renew();
+        w.OpenPage(true);
+        Assert.That(Tools(w), Is.EqualTo(new[] { "m_craftMode", "m_screenshot" }));
+        Tap(w, w.Page, "m_craftMode");
+        Assert.That(host.Log, Has.Count.EqualTo(2), string.Join(", ", host.Log));
+        (host.InCubeMode, host.PlotMode) = (false, 2);
+        w.Renew();
+        Assert.That(Tools(w), Does.Not.Contain("m_craftMode"), "nobody builds in a blueprint that is looked at");
+    }
+
     [Test, GameData]
     public void TheOwnersPageHasTheOwnersButtonsAndTheHelpers()
     {

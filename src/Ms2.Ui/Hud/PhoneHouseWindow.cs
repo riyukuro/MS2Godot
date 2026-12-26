@@ -420,7 +420,7 @@ public sealed class PhoneHouseWindow : PhoneWindow
     {
         var cells = new List<PhoneKit.Cell>();
         if (menu is { } m)
-            foreach (var tool in HomeMenuDialogController.ToolsOf(m.GetStateFrameName()))
+            foreach (var tool in m.TouchTools)
             {
                 var (selected, enabled) = m.StateOf(tool.Button);
                 bool on = selected == true, off = enabled == false;
