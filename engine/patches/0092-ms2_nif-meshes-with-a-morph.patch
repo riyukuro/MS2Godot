@@ -13,12 +13,12 @@ Version 3 of the function table.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- modules/ms2_nif/ms2_nif_core.cpp | 119 ++++++++++++++++++++++++++-----
+ modules/ms2_nif/ms2_nif_core.cpp | 126 ++++++++++++++++++++++++++-----
  modules/ms2_nif/ms2_nif_core.h   |  13 +++-
- 2 files changed, 113 insertions(+), 19 deletions(-)
+ 2 files changed, 120 insertions(+), 19 deletions(-)
 
 diff --git a/modules/ms2_nif/ms2_nif_core.cpp b/modules/ms2_nif/ms2_nif_core.cpp
-index 896fe06..eae7791 100644
+index 896fe06..c28f045 100644
 --- a/modules/ms2_nif/ms2_nif_core.cpp
 +++ b/modules/ms2_nif/ms2_nif_core.cpp
 @@ -34,6 +34,7 @@
@@ -141,7 +141,7 @@ index 896fe06..eae7791 100644
  	read_directions(l, pick("NORMAL", "NORMAL_BP"), vertices, o.floats[PART_NORMAL]);
  	read_directions(l, pick("TANGENT", "TANGENT_BP"), vertices, o.floats[PART_TANGENT]);
  	read_directions(l, pick("BINORMAL", "BINORMAL_BP"), vertices, o.floats[PART_BINORMAL]);
-@@ -823,23 +887,44 @@ static Mesh *mesh_read(const File *file, const Request *request, Info *info, cha
+@@ -823,23 +887,51 @@ static Mesh *mesh_read(const File *file, const Request *request, Info *info, cha
  	}
  	info->counts[PART_JOINTS] = int32_t(o.joints.size());
  	info->counts[PART_INDEX] = int32_t(o.index.size());
@@ -178,11 +178,18 @@ index 896fe06..eae7791 100644
 +	const Parts &o = *mesh->parts;
 +	if (o.targets.empty()) {
 +		return nullptr;
- 	}
--	return part >= 0 && part <= PART_WEIGHTS ? mesh->floats[part].data() : nullptr;
++	}
 +	Mesh *made = new Mesh{ mesh->parts, {}, mesh->info };
 +	const std::vector<float> weights(o.target_weights.size(), weight);
 +	add_targets(o.targets, weights.data(), weights.size(), made->weighted);
++	// a target that is no number at a vertex: the vertex stays where the mesh has it, as its faces may be gone already
++	std::vector<float> &p = made->weighted;
++	for (size_t i = 0; i + 2 < p.size(); i += 3) {
++		if (!std::isfinite(p[i]) || !std::isfinite(p[i + 1]) || !std::isfinite(p[i + 2])) {
++			memcpy(&p[i], &o.floats[PART_POSITION][i], 12);
++		}
+ 	}
+-	return part >= 0 && part <= PART_WEIGHTS ? mesh->floats[part].data() : nullptr;
 +	*info = made->info;
 +	return made;
  }
@@ -195,7 +202,7 @@ index 896fe06..eae7791 100644
  	bool any = false;
  	for (size_t i = 0; i < j.size(); i++) {
  		if (w[i] != 0 && j[i] >= 0 && j[i] < count) {
-@@ -853,8 +938,8 @@ static void mesh_joints(const Mesh *mesh, uint8_t *used, int32_t count) {
+@@ -853,8 +945,8 @@ static void mesh_joints(const Mesh *mesh, uint8_t *used, int32_t count) {
  }
  
  static void mesh_boxes(const Mesh *mesh, const int32_t *map, int32_t map_count, float *boxes, uint8_t *any) {
@@ -206,7 +213,7 @@ index 896fe06..eae7791 100644
  	const auto grow = [&](int32_t entry, const float *v) {
  		float *b = boxes + size_t(entry) * 6;
  		if (!any[entry]) {
-@@ -884,7 +969,7 @@ static void mesh_boxes(const Mesh *mesh, const int32_t *map, int32_t map_count,
+@@ -884,7 +976,7 @@ static void mesh_boxes(const Mesh *mesh, const int32_t *map, int32_t map_count,
  
  const Api *api() {
  	static const Api a = {

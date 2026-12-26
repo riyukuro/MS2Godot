@@ -18,11 +18,11 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
  modules/ms2_pose/ms2_pose_clips.cpp  | 135 +++++++++
  modules/ms2_pose/ms2_pose_clips.h    |  81 ++++++
- modules/ms2_pose/ms2_pose_core.cpp   | 399 ++++++++++++++++++++++++++-
+ modules/ms2_pose/ms2_pose_core.cpp   | 404 ++++++++++++++++++++++++++-
  modules/ms2_pose/ms2_pose_core.h     |  27 ++
  modules/ms2_pose/ms2_pose_server.cpp |   7 +
  modules/ms2_pose/ms2_pose_server.h   |   1 +
- 6 files changed, 637 insertions(+), 13 deletions(-)
+ 6 files changed, 642 insertions(+), 13 deletions(-)
  create mode 100644 modules/ms2_pose/ms2_pose_clips.cpp
  create mode 100644 modules/ms2_pose/ms2_pose_clips.h
 
@@ -255,7 +255,7 @@ index 0000000..8d53d5a
 +	~MS2ClipKeys();
 +};
 diff --git a/modules/ms2_pose/ms2_pose_core.cpp b/modules/ms2_pose/ms2_pose_core.cpp
-index 3f8c257..1896810 100644
+index 3f8c257..a93bf43 100644
 --- a/modules/ms2_pose/ms2_pose_core.cpp
 +++ b/modules/ms2_pose/ms2_pose_core.cpp
 @@ -137,6 +137,7 @@ enum CurveKind : uint8_t {
@@ -266,7 +266,7 @@ index 3f8c257..1896810 100644
  };
  
  struct Curve {
-@@ -166,6 +167,42 @@ struct Channel {
+@@ -166,6 +167,47 @@ struct Channel {
  	int32_t bone;
  	bool broken = false; // a key is not a number
  	Curve t, r, s;
@@ -288,6 +288,12 @@ index 3f8c257..1896810 100644
 +	double offset, scale, begin, end, limit;
 +	int32_t loop;
 +
++	// what is left of x after whole rounds of `span`: exact, so that the end of a round is never taken for its start
++	static double round(double x, double span) {
++		const double left = std::fmod(x, span);
++		return left < 0 ? left + span : left;
++	}
++
 +	double at(double t) const {
 +		double x = offset + scale * (limit > 0 ? std::min(t, limit) : t), span = end - begin;
 +		if (loop < 0) {
@@ -300,16 +306,15 @@ index 3f8c257..1896810 100644
 +			return std::min(end, std::max(begin, x));
 +		}
 +		if (loop == LOOP_REPEAT) {
-+			x -= begin;
-+			return begin + (x - span * std::floor(x / span));
++			return begin + round(x - begin, span);
 +		}
-+		x -= 2 * span * std::floor(x / (2 * span));
++		x = round(x, 2 * span);
 +		return begin + (x < span ? x : 2 * span - x);
 +	}
  };
  
  struct Clip {
-@@ -176,13 +213,16 @@ struct Clip {
+@@ -176,13 +218,16 @@ struct Clip {
  	std::vector<Spline> splines;
  	std::vector<float> floats;
  	std::vector<int16_t> shorts;
@@ -327,7 +332,7 @@ index 3f8c257..1896810 100644
  	}
  };
  
-@@ -343,9 +383,109 @@ static void rotation_at(const Clip &c, const Curve &k, const Weights *w, double
+@@ -343,9 +388,109 @@ static void rotation_at(const Clip &c, const Curve &k, const Weights *w, double
  	}
  }
  
@@ -338,8 +343,7 @@ index 3f8c257..1896810 100644
 +	double x, y, z;
 +	double length() const { return std::sqrt(x * x + y * y + z * z); }
 +};
- 
--enum { PART_T = 1, PART_R = 2, PART_S = 4 };
++
 +// Between two points: their place (order 0) or its first derivative by u (order 1).
 +static V along(const Clip &c, const Curve &k, int i, double u, int order) {
 +	const float *a = &c.floats[k.value] + i * 3, *b = a + 3;
@@ -414,7 +418,8 @@ index 3f8c257..1896810 100644
 +		u = next > low && next < high ? next : (low + high) / 2;
 +	}
 +}
-+
+ 
+-enum { PART_T = 1, PART_R = 2, PART_S = 4 };
 +static void path_place(const Clip &c, const Path &p, double t, float *o) {
 +	int i;
 +	double u;
@@ -439,7 +444,7 @@ index 3f8c257..1896810 100644
  
  struct Fill {
  	std::vector<Pose> pose;
-@@ -866,6 +1006,8 @@ class ClipReader {
+@@ -866,6 +1011,8 @@ class ClipReader {
  	const Model *m;
  	int64_t taken = 0, most; // bytes of keys read so far: blocks can be shared, but a damaged file could name one for ever
  
@@ -448,7 +453,7 @@ index 3f8c257..1896810 100644
  	bool take(int64_t bytes) {
  		taken += bytes;
  		return taken <= most || r.fail("more keys than the file holds");
-@@ -1209,6 +1351,9 @@ class ClipReader {
+@@ -1209,6 +1356,9 @@ class ClipReader {
  		if (k.kind == CURVE_SPLINE_SHORT) {
  			return std::isfinite(k.offset + k.half);
  		}
@@ -458,7 +463,7 @@ index 3f8c257..1896810 100644
  		if (k.kind == CURVE_EULER) {
  			return finite(c.angles[k.extra]) && finite(c.angles[k.extra + 1]) && finite(c.angles[k.extra + 2]);
  		}
-@@ -1244,7 +1389,7 @@ class ClipReader {
+@@ -1244,7 +1394,7 @@ class ClipReader {
  			return !r.bad;
  		}
  		auto found = m->index.find(name);
@@ -467,7 +472,7 @@ index 3f8c257..1896810 100644
  			return true;
  		}
  		Channel ch;
-@@ -1253,6 +1398,12 @@ class ClipReader {
+@@ -1253,6 +1403,12 @@ class ClipReader {
  		if (!(keys ? keyed(r.get<int32_t>(p + 32), t_on, r_on, s_on, ch) : splined(p, shorts, t_on, r_on, s_on, ch))) {
  			return false;
  		}
@@ -480,7 +485,7 @@ index 3f8c257..1896810 100644
  		if (ch.t.kind > CURVE_CONSTANT || ch.r.kind > CURVE_CONSTANT || ch.s.kind > CURVE_CONSTANT) {
  			info.moving++;
  		}
-@@ -1272,18 +1423,95 @@ class ClipReader {
+@@ -1272,18 +1428,95 @@ class ClipReader {
  		if (s_on && ch.s.kind == CURVE_NONE && std::fabs(v[7]) < none) {
  			ch.s = constant(v + 7, 1);
  		}
@@ -579,7 +584,7 @@ index 3f8c257..1896810 100644
  	}
  
  	static bool same_ignoring_case(const std::string &a, const char *b) {
-@@ -1301,8 +1529,8 @@ class ClipReader {
+@@ -1301,8 +1534,8 @@ class ClipReader {
  	}
  
  public:
@@ -590,7 +595,7 @@ index 3f8c257..1896810 100644
  
  	const char *why() const { return r.why; }
  
-@@ -1353,10 +1581,46 @@ public:
+@@ -1353,10 +1586,46 @@ public:
  				return false;
  			}
  		}
@@ -641,7 +646,7 @@ index 3f8c257..1896810 100644
  		return !r.bad;
  	}
  };
-@@ -1402,6 +1666,115 @@ static const Clip *clip_sampled(Model *model, const Pose *poses, const uint8_t *
+@@ -1402,6 +1671,115 @@ static const Clip *clip_sampled(Model *model, const Pose *poses, const uint8_t *
  	return keep(model, std::move(c));
  }
  

@@ -16,10 +16,10 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
  2 files changed, 44 insertions(+), 51 deletions(-)
 
 diff --git a/modules/ms2_pose/ms2_pose_core.cpp b/modules/ms2_pose/ms2_pose_core.cpp
-index 1896810..1bc5faf 100644
+index a93bf43..20aa9c5 100644
 --- a/modules/ms2_pose/ms2_pose_core.cpp
 +++ b/modules/ms2_pose/ms2_pose_core.cpp
-@@ -215,14 +215,10 @@ struct Clip {
+@@ -220,14 +220,10 @@ struct Clip {
  	std::vector<int16_t> shorts;
  	std::vector<Path> paths;
  	std::vector<Clock> clocks;
@@ -36,7 +36,7 @@ index 1896810..1bc5faf 100644
  	}
  };
  
-@@ -543,31 +539,6 @@ static void model_free(Model *model) { delete model; }
+@@ -548,31 +544,6 @@ static void model_free(Model *model) { delete model; }
  
  // The bones a clip has keys for, at t, over `o`; what each has is or-ed into `mask`. With `only`, the bones marked there and no other.
  static void apply(const Model *m, const Clip &c, double t, Pose *o, uint8_t *mask, const uint8_t *only = nullptr) {
@@ -68,7 +68,7 @@ index 1896810..1bc5faf 100644
  	Weights few[8];
  	std::vector<Weights> many;
  	Weights *w = few;
-@@ -583,6 +554,23 @@ static void apply(const Model *m, const Clip &c, double t, Pose *o, uint8_t *mas
+@@ -588,6 +559,23 @@ static void apply(const Model *m, const Clip &c, double t, Pose *o, uint8_t *mas
  			continue;
  		}
  		Pose &p = o[ch.bone];
@@ -92,7 +92,7 @@ index 1896810..1bc5faf 100644
  		uint8_t part = 0;
  		if (ch.t.kind != CURVE_NONE) {
  			value_at(c, ch.t, w, t, p.t);
-@@ -1625,21 +1613,25 @@ public:
+@@ -1630,21 +1618,25 @@ public:
  	}
  };
  
@@ -124,7 +124,7 @@ index 1896810..1bc5faf 100644
  		if (error && error_size > 0) {
  			snprintf(error, size_t(error_size), "%s", r.why());
  		}
-@@ -1655,20 +1647,20 @@ static const Clip *clip_read(Model *model, const uint8_t *bytes, int64_t length,
+@@ -1660,20 +1652,20 @@ static const Clip *clip_read(Model *model, const uint8_t *bytes, int64_t length,
  	return keep(model, std::move(c));
  }
  
@@ -155,7 +155,7 @@ index 1896810..1bc5faf 100644
  	std::unique_ptr<Clip> c(clip);
  	ClipInfo i = {};
  	if (!read(i)) {
-@@ -1677,7 +1669,7 @@ static const Clip *load_alone(Clip *clip, ClipInfo *info, char *error, int32_t e
+@@ -1682,7 +1674,7 @@ static const Clip *load_alone(Clip *clip, ClipInfo *info, char *error, int32_t e
  		}
  		return nullptr;
  	}
@@ -164,7 +164,7 @@ index 1896810..1bc5faf 100644
  	i.duration = c->duration;
  	i.loop = c->loop;
  	i.channels = int32_t(c->channels.size());
-@@ -1776,7 +1768,7 @@ void clip_part(const Clip *clip, int channel, Part part, double time, float *out
+@@ -1781,7 +1773,7 @@ void clip_part(const Clip *clip, int channel, Part part, double time, float *out
  }
  
  const Api *api() {
