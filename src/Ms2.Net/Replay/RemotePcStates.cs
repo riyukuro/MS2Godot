@@ -2118,7 +2118,7 @@ public sealed class RemotePcStates
     /// </summary>
     void StunFrame(float dt)
     {
-        var step = Stun.Step(Stunned(), stunEnd, bodyTime - dt, bodyTime, StunAnimation);
+        var step = Stun.Step(Stunned(), stunEnd.Thrown(bodyTime - dt, bodyTime), StunAnimation);
         if (step == StunState.StepResult.Leaves) ChangeState(StateIdle);
         else if (step == StunState.StepResult.Plays) StunShow();   // a sequence started this frame runs from the next
     }

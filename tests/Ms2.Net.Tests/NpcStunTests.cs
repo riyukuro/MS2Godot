@@ -96,7 +96,7 @@ public class NpcStunTests
             double from = now; now += Dt;
             if (inStun)
             {
-                var step = s.Step(true, body, from, now, anim);
+                var step = s.Step(true, body.Thrown(from, now), anim);
                 if (step == StunState.StepResult.Leaves) { inStun = false; exits.Add(f * Dt); }
             }
             if (s.BuffEnter(inStun, stun, sub, anim)) inStun = true;

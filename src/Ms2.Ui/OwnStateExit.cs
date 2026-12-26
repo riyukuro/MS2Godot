@@ -697,7 +697,7 @@ public sealed class OwnStateExit
     {
         double from = stunTime;
         stunTime += dt;
-        var step = Stun.Step(stunned, stunEnd, from, stunTime, StunAnimation);
+        var step = Stun.Step(stunned, stunEnd.Thrown(from, stunTime), StunAnimation);
         if (step == StunState.StepResult.Leaves) { Clear(); return true; }
         if (step == StunState.StepResult.Plays) TakeStunPlay();   // a sequence started this frame runs from the next
         double next = stunEnd.Next(stunTime);

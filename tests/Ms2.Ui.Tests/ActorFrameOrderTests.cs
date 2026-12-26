@@ -22,7 +22,7 @@ public class ActorFrameOrderTests
     static BuffPacket Add(int key, uint id) => new(BuffPacket.Add, 5, key, 7, 0, new BuffState(0, 1000, id, 1, 1, 1), 0);
 
     /// <summary>An npc as the port runs it: its StateStun (NpcLayer.StunStep), its buff list (RemoteLayer.TickNpcBuffs) and the
-    /// "end" keys of the sequence playing on its body (NpcLayer.Inst.SeqEnd).</summary>
+    /// "end" keys of the sequence playing on its body (NpcLayer.Inst.Ended).</summary>
     sealed class Npc
     {
         public readonly StunState Stun = new() { Rand = () => 0 };
@@ -42,7 +42,7 @@ public class ActorFrameOrderTests
         {
             if (!n.InStun) return;
             double now = n.Frame * Dt;
-            if (n.Stun.Step(n.Buffs.IsStunned, n.Body, now - Dt, now, "") != StunState.StepResult.Leaves) return;
+            if (n.Stun.Step(n.Buffs.IsStunned, n.Body.Thrown(now - Dt, now), "") != StunState.StepResult.Leaves) return;
             n.InStun = false;
             n.Log.Add($"{n.Frame} leaves");
         }
