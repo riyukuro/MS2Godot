@@ -13,7 +13,11 @@ public sealed partial class KfAnimation
     /// generic <see cref="NifFile.Load"/> path for a file it does not take. The result is the same either way.
     /// </summary>
     public static KfAnimation Read(NifSpec spec, byte[] bytes, string sequenceName = null)
-        => ReadDirect(spec, bytes, sequenceName) ?? Load(NifFile.Load(spec, bytes), sequenceName);
+    {
+        var kf = ReadDirect(spec, bytes, sequenceName) ?? Load(NifFile.Load(spec, bytes), sequenceName);
+        kf.Source = new KfSource { File = bytes, Sequence = sequenceName };
+        return kf;
+    }
 
     /// <summary>
     /// The sequence <see cref="Load"/> builds from <c>NifFile.Load(spec, bytes)</c>, read straight from the bytes: the header,

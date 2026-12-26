@@ -172,6 +172,8 @@ public sealed class ModelBuilder
     public sealed class ClipSamples
     {
         public KfAnimation Kf;
+        /// <summary>The keys in the engine (<see cref="NativeClips"/>); null: sampled, in <see cref="Tracks"/>.</summary>
+        public NativeClips.Clip Keys;
         public readonly List<(string Path, Animation.TrackType Type, float[] Keys)> Tracks = new();
 
         /// <summary>The bytes the samples keep: the packed keys and the kf's estimate (<see cref="KfAnimation.EstimatedBytes"/>).</summary>
@@ -183,6 +185,12 @@ public sealed class ModelBuilder
     public static ClipSamples SampleBones(KfAnimation kf, ModelData md, double fps = 30.0)
     {
         var s = new ClipSamples { Kf = kf };
+        if (NativeClips.On && NativeClips.Read(kf, md) is { } keys)
+        {
+            s.Keys = keys;
+            s.Bytes = keys.Bytes + kf.EstimatedBytes();
+            return s;
+        }
         int nfr = FrameCount(kf, fps);
         var bad = new bool[nfr];
         // one set of frame arrays for the clip: Pack copies a channel's values out before the next channel overwrites them
@@ -225,6 +233,7 @@ public sealed class ModelBuilder
     {
         var kf = samples.Kf;
         var anim = NewClip(kf);
+        samples.Keys?.AddTo(anim);
         // the engine copies the path, the property name and the packed keys: each wrapper is let go here, not left to the
         // finalizer, and a bone's tracks (consecutive) share one path
         string last = null;
@@ -3175,6 +3184,11 @@ public sealed class ModelBuilder
     {
         var anim = NewClip(kf);
         int nfr = FrameCount(kf, fps);
+        if (bones && NativeClips.On && NativeClips.Read(kf, md) is { } file)
+        {
+            using (file) file.AddTo(anim);
+            bones = false;
+        }
         var bad = new bool[nfr];
         // one set of sample arrays for the clip, each channel's keys inserted before the next channel overwrites them
         var into = bones ? new ChannelKeys(new Vector3[nfr], new Quaternion[nfr], new Vector3[nfr]) : default;

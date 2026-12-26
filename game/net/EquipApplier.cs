@@ -2290,12 +2290,13 @@ public sealed partial class EquipApplier
         // self nodes are attached into the owner's scene graph (CNifModel::vfunc_12, nifmodel.cpp:232-257), and that graph's
         // update runs their controllers (NiNode::UpdateDownwardPass calls UpdateObjectControllers, NiNode.cpp:194-203), so a
         // self node keeps playing its controllers under the attach node. A rigid self mesh a controller moves gets a carrier node at its placement and draws at the
-        // carrier times its motion (MotionKeys), sampled into one clip per item. No worn rigid weapon has a controller (the census).
+        // carrier times its motion (MotionNodes), one clip per item. No worn rigid weapon has a controller (the census).
         // The empty nodes SelfNodes makes for effect parts keep their rest place: no item effect names a self node of a nif with
         // controllers (SelfNodeSweepTests.NoItemEffectNodeOfARigidItemIsMovedByAController).
         var controllers = weaponHooks == null ? ModelBuilder.ControllersOf(md) : null;
         Animation motionClip = null;
         Node motionHost = null;
+        List<NativeClips.Node> motionNodes = null;
         // only the objects FUN_141422110 collects are attached (CNifModel::vfunc_12 / vfunc_13, nifmodel.cpp:232-290); the
         // nif's root is in no scene, so the rest never draws (ModelData.SelfCollected): the PA meshes in a CL asset's file
         // (the PA asset of the same item draws them), the Biped Object helpers of gloves and shoes, the skinned MT mesh beside
@@ -2356,7 +2357,13 @@ public sealed partial class EquipApplier
                 var selfFallback = selfName != null ? parentWorld.AffineInverse() : Transform3D.Identity;
                 var baseLocal = rel is { } r ? r : (selfInv ?? selfFallback) * parentWorld * ModelBuilder.ToGodot(m.Local);
                 Node3D placed = mi;
-                if (root is { } rm && controllers != null && MotionKeys(controllers, md, m, rm.Key) is { } keys)
+                if (root is { } rn && controllers != null && NativeClips.On)
+                {
+                    placed = new Node3D { Name = mi.Name + "_motion" };
+                    if (MotionNodes(controllers, md, m, rn.Key, placed, mi, $"{att.Name}/{placed.Name}", motionNodes ??= new())) { att.AddChild(placed); motionHost ??= att; }
+                    else { placed.Free(); placed = mi; att.AddChild(mi); }
+                }
+                else if (root is { } rm && controllers != null && MotionKeys(controllers, md, m, rm.Key) is { } keys)
                 {
                     placed = new Node3D { Name = mi.Name + "_motion" };
                     att.AddChild(placed);
@@ -2415,6 +2422,11 @@ public sealed partial class EquipApplier
                 part.FxParent = skel; part.FxBone = bone; part.FxAttach = targetLocal * dummy;
                 part.FxModel = md; part.FxSelf = selfName;
             }
+        }
+        if (motionNodes is { Count: > 0 } && NativeClips.Read(controllers, null, motionNodes) is { } motion)
+        {
+            motionClip = ModelBuilder.NewClip(controllers);
+            using (motion) motion.AddTo(motionClip);
         }
         if (motionClip != null)
         {
@@ -2611,6 +2623,47 @@ public sealed partial class EquipApplier
         att.AddChild(carrier);
         hooks = new List<WeaponHook> { new WeaponHook(att, carrier, bone, Transform3D.Identity, Transform3D.Identity, null, target ?? "") };
         return (carrier, Transform3D.Identity);
+    }
+
+    /// <summary>
+    /// Hangs <paramref name="mesh"/> under <paramref name="carrier"/> as the nif has it under its self root
+    /// <paramref name="rootKey"/> (<see cref="SelfRootOf"/>): a node for each one from the root down to the mesh that a controller
+    /// of <paramref name="kf"/> moves, each added to <paramref name="moved"/>, the still ones between them as one place. With every
+    /// node at rest the mesh stands on the carrier. False, with nothing made: no controller moves the mesh.
+    /// </summary>
+    static bool MotionNodes(KfAnimation kf, ModelData md, ModelMesh m, string rootKey, Node3D carrier, Node3D mesh, string path, List<NativeClips.Node> moved)
+    {
+        var chain = new List<(string Name, Xform Local)>();
+        if (rootKey == "root" || rootKey.StartsWith("bone:", StringComparison.Ordinal))
+            for (int b = m.ParentBone; b >= 0; b = md.Bones[b].Parent)
+            {
+                chain.Insert(0, (md.Bones[b].Name, md.Bones[b].Rest));
+                if (rootKey.Length > 5 && md.Bones[b].Name == rootKey[5..]) break;
+            }
+        bool own = kf.MeshTargets.Contains(m.Name);
+        if (!(own && kf.Channels.ContainsKey(m.Name)) && !chain.Exists(n => kf.Channels.ContainsKey(n.Name))) return false;
+        var still = Transform3D.Identity;
+        foreach (var (_, rest) in chain) still *= ModelBuilder.ToGodot(rest);
+        still = (still * ModelBuilder.ToGodot(m.Local)).AffineInverse();
+        Node3D at = carrier;
+        void Hang(Node3D n, Transform3D place)
+        {
+            n.Transform = place;
+            at.AddChild(n);
+            path += "/" + n.Name;
+            at = n;
+        }
+        for (int i = 0; i <= chain.Count; i++)
+        {
+            var (name, rest) = i < chain.Count ? chain[i] : (m.Name, m.Local);
+            bool moves = (i < chain.Count || own) && kf.Channels.ContainsKey(name);
+            if (moves && !still.IsEqualApprox(Transform3D.Identity)) { Hang(new Node3D { Name = $"s{i}" }, still); still = Transform3D.Identity; }
+            if (i == chain.Count) Hang(mesh, still * ModelBuilder.ToGodot(rest));
+            else if (moves) Hang(new Node3D { Name = $"n{i}" }, ModelBuilder.ToGodot(rest));
+            else { still *= ModelBuilder.ToGodot(rest); continue; }
+            if (moves) moved.Add(new(name, path, rest));
+        }
+        return true;
     }
 
     /// <summary>

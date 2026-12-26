@@ -90,6 +90,8 @@ public sealed partial class KfAnimation
     public string Name;
     public double Duration;
     public Dictionary<string, KfChannel> Channels = new();
+    /// <summary>The file the channels' keys are in; null when they are not from one.</summary>
+    public KfSource Source;
     /// <summary>
     /// The NiMaterialProperty alpha that the sequence's NiAlphaController evaluators give, by the name of the object that
     /// holds the property. Playing the sequence binds each one to that object's NiAlphaController
@@ -1183,7 +1185,8 @@ public sealed partial class KfAnimation
         }
         if (ctrls.Count == 0) return null;
         double start = ctrls.Min(x => x.tc.Start), stop = ctrls.Max(x => x.tc.Stop), span = stop - start;
-        var anim = new KfAnimation { Name = "controllers" };
+        var timed = new Dictionary<string, KfController>(StringComparer.Ordinal);
+        var anim = new KfAnimation { Name = "controllers", Source = new KfSource { File = nif.Raw, Controllers = timed } };
         anim.AppInit = ctrls.Any(x => x.tc.AppInit);
         anim.Cycle = loopWhenAnyLoops && ctrls[0].tc.Cycle == 2 && ctrls.Any(x => x.tc.Cycle != 2) ? 0 : ctrls[0].tc.Cycle;
         bool Short(TimeCtl t) => t.Cycle != 2 && t.Stop - t.Start < span - 1e-4;
@@ -1214,6 +1217,9 @@ public sealed partial class KfAnimation
             }
             if (ch.T == null && ch.R == null && ch.S == null) continue;
             anim.Channels[target] = ch;
+            timed[target] = period > 0 ? new((int)c.Int("Interpolator"), phase, freq, tc.Start, tc.Stop, period - 1e-4, tc.Cycle is 0 or 1 ? tc.Cycle : 2)
+                : wrap ? new((int)c.Int("Interpolator"), freq * start + phase, freq * g, tc.Start, tc.Stop, 0, tc.Cycle is 0 or 1 ? tc.Cycle : 2)
+                : new((int)c.Int("Interpolator"), start * freq + phase, freq, 0, 0, 0, -1);
             if (mesh) anim.MeshTargets.Add(target);
         }
         return anim.Channels.Count == 0 ? null : anim;

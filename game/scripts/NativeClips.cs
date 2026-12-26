@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using Godot;
+using Ms2.Formats.Model;
+
+namespace Ms2Godot;
+
+/// <summary>
+/// Clips an AnimationPlayer plays from the keys of the client's file: the engine's ms2_pose module is the source of the clip's
+/// bone tracks (class MS2PoseServer, get_clip_api), and the mixer has each bone evaluated from the file's own keys at the very time
+/// it stands at. Nothing is sampled and no key is copied into the clip. Reading a file makes no engine object: a worker may do it.
+/// </summary>
+public static unsafe class NativeClips
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct Controller { public int Bone, Interpolator; public double Offset, Scale, Begin, End, Limit; public int Loop, Pad; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Api
+    {
+        public int Version, ControllerSize;
+        public delegate* unmanaged<NativePoses.BoneDesc*, int, byte*, byte*, nint> TargetsCreate;
+        public delegate* unmanaged<nint, void> TargetsFree;
+        public delegate* unmanaged<nint, byte*, byte*, long, byte*, NativePoses.ClipInfo*, byte*, int, nint> Load;
+        public delegate* unmanaged<nint, byte*, long, Controller*, int, NativePoses.ClipInfo*, byte*, int, nint> LoadControllers;
+        public delegate* unmanaged<nint, ulong, int> Add;
+        public delegate* unmanaged<nint, void> Free;
+    }
+
+    const int Version = 1;
+    static readonly Lazy<nint> api = new(Look);
+
+    static nint Look()
+    {
+        StringName cls = "MS2PoseServer", get = "get_clip_api";
+        if (!ClassDB.ClassExists(cls) || !ClassDB.ClassHasMethod(cls, get)) { EngineCalls.Print("animation: this engine build cannot play the client's keyframe files in an AnimationPlayer; the clips are sampled"); return 0; }
+        var a = (Api*)(nint)ClassDB.ClassCallStatic(cls, get).AsInt64();
+        if (a->Version == Version && a->ControllerSize == sizeof(Controller)) return (nint)a;
+        EngineCalls.Warn($"native clips: the engine's module is version {a->Version}, a controller {a->ControllerSize} bytes; the game's {Version}, {sizeof(Controller)}");
+        return 0;
+    }
+
+    /// <summary>The engine reads the clips' keys (MS2_FILE_KEYS=0: the game samples them).</summary>
+    public static bool On => !Off && api.Value != 0;
+    internal static bool Off = System.Environment.GetEnvironmentVariable("MS2_FILE_KEYS") == "0";
+
+    /// <summary>A scene node a model's own controllers move: a rigid mesh, or a node such a mesh hangs from. <paramref name="Name"/>:
+    /// the controllers' target; several nodes may follow one.</summary>
+    public readonly record struct Node(string Name, string Path, Xform Rest);
+
+    /// <summary>What the clips of one model can move, in the engine: its bones, then <see cref="Node"/>s.</summary>
+    sealed class Targets
+    {
+        readonly nint at;
+        readonly ModelData md;
+        readonly Dictionary<string, List<int>> more;
+        readonly int count;
+
+        public Targets(ModelData md, IReadOnlyList<Node> nodes)
+        {
+            this.md = md;
+            int nb = md?.Bones.Count ?? 0;
+            count = nb + (nodes?.Count ?? 0);
+            var bones = new NativePoses.BoneDesc[count];
+            var names = new MemoryStream();
+            var paths = new MemoryStream();
+            void Put(int i, int parent, string name, string path, Xform rest)
+            {
+                ref var b = ref bones[i];
+                b.Parent = parent;
+                b.Driven = 1;
+                var g = ModelBuilder.ToGodot(rest);
+                var q = g.Basis.Orthonormalized().GetRotationQuaternion();
+                for (int k = 0; k < 3; k++) b.P[k] = b.RestP[k] = g.Origin[k];
+                for (int k = 0; k < 4; k++) b.Q[k] = b.RestQ[k] = q[k];
+                b.S = (float)rest.S;
+                names.Write(Encoding.Latin1.GetBytes(name ?? "")); names.WriteByte(0);
+                paths.Write(Encoding.UTF8.GetBytes(path)); paths.WriteByte(0);
+            }
+            for (int i = 0; i < nb; i++)
+                Put(i, md.Bones[i].Parent, md.Bones[i].Name, $"{ModelBuilder.SkeletonName}:{md.Bones[i].SkeletonName}", md.Bones[i].Rest);
+            for (int i = nb; i < count; i++)
+            {
+                var n = nodes[i - nb];
+                Put(i, -1, n.Name, n.Path, n.Rest);
+                more ??= new(StringComparer.Ordinal);
+                if (!more.TryGetValue(n.Name, out var l)) more[n.Name] = l = new();
+                l.Add(i);
+            }
+            fixed (NativePoses.BoneDesc* b = bones) fixed (byte* n = names.ToArray()) fixed (byte* p = paths.ToArray())
+                at = ((Api*)api.Value)->TargetsCreate(b, count, n, p);
+        }
+        ~Targets() => ((Api*)api.Value)->TargetsFree(at);
+
+        public Clip Read(KfAnimation kf, out string why)
+        {
+            var a = (Api*)api.Value;
+            var src = kf.Source;
+            NativePoses.ClipInfo info;
+            var err = stackalloc byte[160];
+            err[0] = 0;
+            nint c;
+            fixed (byte* p = src.File)
+                if (src.Controllers == null)
+                {
+                    var wanted = new byte[count];
+                    foreach (var node in kf.Channels.Keys) if (md?.BoneIndex(node) is >= 0 and var i) wanted[i] = 1;
+                    fixed (byte* w = wanted) fixed (byte* n = Encoding.Latin1.GetBytes((src.Sequence ?? "") + "\0"))
+                        c = a->Load(at, w, p, src.File.Length, n, &info, err, 160);
+                }
+                else
+                {
+                    var list = new List<Controller>(src.Controllers.Count);
+                    foreach (var (node, k) in src.Controllers)
+                    {
+                        if (!kf.Channels.ContainsKey(node)) continue;
+                        var c1 = new Controller
+                        {
+                            Interpolator = k.Interpolator, Offset = k.Offset, Scale = k.Scale, Begin = k.Begin, End = k.End, Limit = k.Limit,
+                            Loop = k.Cycle < 0 ? -1 : ClipCache.LoopMode(k.Cycle) switch { Animation.LoopModeEnum.Linear => 0, Animation.LoopModeEnum.Pingpong => 2, _ => 1 },
+                        };
+                        if (md?.BoneIndex(node) is >= 0 and var i) list.Add(c1 with { Bone = i });
+                        else if (more != null && more.TryGetValue(node, out var l)) foreach (int n in l) list.Add(c1 with { Bone = n });
+                    }
+                    fixed (Controller* l = CollectionsMarshal.AsSpan(list)) c = a->LoadControllers(at, p, src.File.Length, l, list.Count, &info, err, 160);
+                }
+            GC.KeepAlive(this);   // collected during the call, the targets could be freed under it
+            why = c == 0 ? Marshal.PtrToStringUTF8((nint)err) : null;
+            return c == 0 ? null : new Clip(c, info.Bytes);
+        }
+    }
+
+    /// <summary>A sequence's keys as the engine holds them, for the clip of one Animation or of several.</summary>
+    public sealed class Clip : IDisposable
+    {
+        nint at;
+        public readonly long Bytes;
+        internal Clip(nint at, long bytes) { this.at = at; Bytes = bytes; }
+        ~Clip() => Free();
+        public void Dispose() { Free(); GC.SuppressFinalize(this); }
+        void Free() { if (at != 0) ((Api*)api.Value)->Free(at); at = 0; }
+
+        /// <summary>A track for every bone's part the file has keys for, on <paramref name="anim"/>, which keeps the keys (main thread).</summary>
+        public void AddTo(Animation anim)
+        {
+            if (((Api*)api.Value)->Add(at, anim.GetInstanceId()) < 0) GD.PushError("native clips: the animation has keys of another file");
+            GC.KeepAlive(this);
+        }
+    }
+
+    static readonly ConditionalWeakTable<ModelData, Targets> targets = new();
+
+    /// <summary>The bone tracks of <paramref name="kf"/> on <paramref name="md"/> from the file's keys; null, with a warning, when the
+    /// engine cannot read them, and for a clip that is from no file. Any thread. <paramref name="nodes"/>: the scene nodes a nif's own
+    /// controllers move beside the bones; <paramref name="md"/> null: they are all it moves.</summary>
+    public static Clip Read(KfAnimation kf, ModelData md, IReadOnlyList<Node> nodes = null)
+    {
+        if (kf.Source == null) return null;
+        var t = nodes is { Count: > 0 } ? new Targets(md, nodes) : targets.GetValue(md, m => new Targets(m, null));
+        var c = t.Read(kf, out string why);
+        if (c == null) EngineCalls.Warn($"native clips: {kf.Name}: {why}");
+        return c;
+    }
+}

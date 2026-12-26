@@ -1,0 +1,851 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 02:39:23 -0600
+Subject: [PATCH] ms2_pose: keyframe files play in an AnimationPlayer
+
+The pose module read a keyframe file for the bodies it draws itself. MS2ClipKeys gives the
+same reader and the same curves to an Animation: it is an AnimationKeySource whose channels
+are the sequences' and controllers' transforms, read at the exact time the player asks for.
+Nothing is sampled when a clip is loaded, and no key is copied.
+
+MS2PoseServer.get_clip_api() returns the table of functions the client calls: the targets of
+a model, a file or a list of controllers on them, and the tracks put on an Animation.
+
+A channel whose keys are not numbers rests at its place with no size, as the client's own
+reader has it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ modules/ms2_pose/ms2_pose_clips.cpp  | 135 +++++++++
+ modules/ms2_pose/ms2_pose_clips.h    |  81 ++++++
+ modules/ms2_pose/ms2_pose_core.cpp   | 399 ++++++++++++++++++++++++++-
+ modules/ms2_pose/ms2_pose_core.h     |  27 ++
+ modules/ms2_pose/ms2_pose_server.cpp |   7 +
+ modules/ms2_pose/ms2_pose_server.h   |   1 +
+ 6 files changed, 637 insertions(+), 13 deletions(-)
+ create mode 100644 modules/ms2_pose/ms2_pose_clips.cpp
+ create mode 100644 modules/ms2_pose/ms2_pose_clips.h
+
+diff --git a/modules/ms2_pose/ms2_pose_clips.cpp b/modules/ms2_pose/ms2_pose_clips.cpp
+new file mode 100644
+index 0000000..4a1fcbd
+--- /dev/null
++++ b/modules/ms2_pose/ms2_pose_clips.cpp
+@@ -0,0 +1,135 @@
++/**************************************************************************/
++/*  ms2_pose_clips.cpp                                                    */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#include "ms2_pose_clips.h"
++
++#include "core/object/object.h"
++
++using namespace ms2pose;
++
++MS2ClipKeys::~MS2ClipKeys() {
++	clip_delete(clip);
++}
++
++int MS2ClipKeys::get_channel_count() const {
++	return clip_channels(clip);
++}
++
++bool MS2ClipKeys::sample_vector(int p_channel, Part p_part, double p_time, Vector3 &r_value) const {
++	const ms2pose::Part part = p_part == PART_POSITION ? PART_T : PART_S;
++	if (p_part == PART_ROTATION || p_channel < 0 || p_channel >= clip_channels(clip) || !(clip_parts(clip, p_channel) & part)) {
++		return false;
++	}
++	float v[3];
++	clip_part(clip, p_channel, part, p_time, v);
++	r_value = part == PART_T ? Vector3(v[0], v[1], v[2]) : Vector3(v[0], v[0], v[0]);
++	return true;
++}
++
++bool MS2ClipKeys::sample_rotation(int p_channel, double p_time, Quaternion &r_value) const {
++	if (p_channel < 0 || p_channel >= clip_channels(clip) || !(clip_parts(clip, p_channel) & PART_R)) {
++		return false;
++	}
++	float q[4];
++	clip_part(clip, p_channel, PART_R, p_time, q);
++	r_value = Quaternion(q[0], q[1], q[2], q[3]);
++	return true;
++}
++
++static MS2ClipKeys::Targets *targets_create(const BoneDesc *p_bones, int32_t p_count, const char *p_names, const char *p_paths) {
++	MS2ClipKeys::Targets *t = memnew(MS2ClipKeys::Targets);
++	t->model = ms2pose::api()->model_create(p_bones, p_count, p_names, nullptr, 0);
++	t->paths.reserve(p_count);
++	for (int i = 0; i < p_count; i++) {
++		t->paths.push_back(NodePath(String::utf8(p_paths)));
++		p_paths += strlen(p_paths) + 1;
++	}
++	return t;
++}
++
++static void targets_free(MS2ClipKeys::Targets *p_targets) {
++	ms2pose::api()->model_free(p_targets->model);
++	memdelete(p_targets);
++}
++
++static MS2ClipKeys::Loaded *loaded(const MS2ClipKeys::Targets *p_targets, const Clip *p_clip) {
++	if (!p_clip) {
++		return nullptr;
++	}
++	MS2ClipKeys::Loaded *l = memnew(MS2ClipKeys::Loaded);
++	l->keys = Ref<MS2ClipKeys>(memnew(MS2ClipKeys(p_clip)));
++	const int channels = clip_channels(p_clip);
++	l->paths.reserve(channels);
++	for (int i = 0; i < channels; i++) {
++		l->paths.push_back(p_targets->paths[clip_bone(p_clip, i)]);
++	}
++	return l;
++}
++
++static MS2ClipKeys::Loaded *load(const MS2ClipKeys::Targets *p_targets, const uint8_t *p_wanted, const uint8_t *p_bytes, int64_t p_length, const char *p_sequence, ClipInfo *r_info, char *r_error, int32_t p_error_size) {
++	return loaded(p_targets, clip_load(p_targets->model, p_wanted, p_bytes, p_length, p_sequence, r_info, r_error, p_error_size));
++}
++
++static MS2ClipKeys::Loaded *load_controllers(const MS2ClipKeys::Targets *p_targets, const uint8_t *p_bytes, int64_t p_length, const Controller *p_controllers, int32_t p_count, ClipInfo *r_info, char *r_error, int32_t p_error_size) {
++	return loaded(p_targets, clip_controllers(p_targets->model, p_bytes, p_length, p_controllers, p_count, r_info, r_error, p_error_size));
++}
++
++static int32_t add(const MS2ClipKeys::Loaded *p_loaded, uint64_t p_animation) {
++	Animation *a = ObjectDB::get_instance<Animation>(ObjectID(p_animation));
++	ERR_FAIL_NULL_V(a, -1);
++	ERR_FAIL_COND_V(a->get_key_source().is_valid(), -1);
++	a->set_key_source(p_loaded->keys);
++	static const struct {
++		int part;
++		Animation::TrackType type;
++	} parts[3] = { { PART_T, Animation::TYPE_POSITION_3D }, { PART_R, Animation::TYPE_ROTATION_3D }, { PART_S, Animation::TYPE_SCALE_3D } };
++	int added = 0;
++	for (uint32_t i = 0; i < p_loaded->paths.size(); i++) {
++		const int has = p_loaded->keys->get_channel_parts(i);
++		for (const auto &p : parts) {
++			if (has & p.part) {
++				const int track = a->add_track(p.type);
++				a->track_set_path(track, p_loaded->paths[i]);
++				a->track_set_source_channel(track, i);
++				added++;
++			}
++		}
++	}
++	return added;
++}
++
++static void loaded_free(MS2ClipKeys::Loaded *p_loaded) {
++	memdelete(p_loaded);
++}
++
++const MS2ClipKeys::Api *MS2ClipKeys::api() {
++	static const Api table = { 1, sizeof(Controller), targets_create, targets_free, load, load_controllers, add, loaded_free };
++	return &table;
++}
+diff --git a/modules/ms2_pose/ms2_pose_clips.h b/modules/ms2_pose/ms2_pose_clips.h
+new file mode 100644
+index 0000000..8d53d5a
+--- /dev/null
++++ b/modules/ms2_pose/ms2_pose_clips.h
+@@ -0,0 +1,81 @@
++/**************************************************************************/
++/*  ms2_pose_clips.h                                                      */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#pragma once
++
++#include "ms2_pose_core.h"
++
++#include "core/string/node_path.h"
++#include "scene/resources/animation.h"
++
++// The keys of a sequence, or of a nif's own controllers, as the source of an Animation's tracks: what an AnimationMixer plays
++// is evaluated from the file's keys at the very time it asks for.
++class MS2ClipKeys : public AnimationKeySource {
++	GDSOFTCLASS(MS2ClipKeys, AnimationKeySource);
++
++	const ms2pose::Clip *clip = nullptr;
++
++public:
++	// The nodes and bones clips can move, each with the path of its tracks.
++	struct Targets {
++		ms2pose::Model *model = nullptr;
++		LocalVector<NodePath> paths;
++	};
++	// A clip that was read and is not in an Animation yet.
++	struct Loaded {
++		Ref<MS2ClipKeys> keys;
++		LocalVector<NodePath> paths; // one a channel
++	};
++	// For the language bindings. Everything but `add` may be called on any thread, also at once for the same targets.
++	struct Api {
++		int32_t version;
++		int32_t controller_size;
++		// `names` and `paths`: one of each a bone, each ended by a zero, UTF-8 the paths.
++		Targets *(*targets_create)(const ms2pose::BoneDesc *bones, int32_t count, const char *names, const char *paths);
++		void (*targets_free)(Targets *targets);
++		// See ms2pose::clip_load and clip_controllers; null with `error` set when the file cannot be read.
++		Loaded *(*load)(const Targets *targets, const uint8_t *wanted, const uint8_t *bytes, int64_t length, const char *sequence, ms2pose::ClipInfo *info, char *error, int32_t error_size);
++		Loaded *(*load_controllers)(const Targets *targets, const uint8_t *bytes, int64_t length, const ms2pose::Controller *controllers, int32_t count, ms2pose::ClipInfo *info, char *error, int32_t error_size);
++		// Adds a track for every part the clip has keys for to an Animation without a source, named by its instance id. Returns
++		// how many, -1 when it cannot.
++		int32_t (*add)(const Loaded *loaded, uint64_t animation);
++		void (*free)(Loaded *loaded);
++	};
++	static const Api *api();
++
++	int get_channel_parts(int p_channel) const { return ms2pose::clip_parts(clip, p_channel); } // of ms2pose::Part
++	virtual int get_channel_count() const override;
++	virtual bool sample_vector(int p_channel, Part p_part, double p_time, Vector3 &r_value) const override;
++	virtual bool sample_rotation(int p_channel, double p_time, Quaternion &r_value) const override;
++
++	explicit MS2ClipKeys(const ms2pose::Clip *p_clip) :
++			clip(p_clip) {}
++	~MS2ClipKeys();
++};
+diff --git a/modules/ms2_pose/ms2_pose_core.cpp b/modules/ms2_pose/ms2_pose_core.cpp
+index 3f8c257..1896810 100644
+--- a/modules/ms2_pose/ms2_pose_core.cpp
++++ b/modules/ms2_pose/ms2_pose_core.cpp
+@@ -137,6 +137,7 @@ enum CurveKind : uint8_t {
+ 	CURVE_EULER, // three angle curves, about x, then y, then z
+ 	CURVE_SPLINE, // control points
+ 	CURVE_SPLINE_SHORT, // control points as shorts, offset + half range * value / 32767
++	CURVE_PATH, // a way through points, extra: which of the clip's
+ };
+ 
+ struct Curve {
+@@ -166,6 +167,42 @@ struct Channel {
+ 	int32_t bone;
+ 	bool broken = false; // a key is not a number
+ 	Curve t, r, s;
++	int32_t rest = -1; // where a broken one's place at rest is in Clip::floats: position, rotation, scale
++	int32_t clock = -1; // which of the clip's clocks its keys go by, -1: the clip's time
++};
++
++// How far along a curve through points something is over time, and which way it faces there.
++struct Path {
++	Curve place; // the points
++	Curve share; // the part of the way done; without `even` the time at which `place` is read
++	bool even = false; // the same length of the way for the same share
++	bool facing = false;
++	Q turned = { 0, 0, 0, 1 }; // from the direction of travel to the axis that points along it
++	std::vector<double> reach; // the length of the way up to each point
++};
++
++struct Clock {
++	double offset, scale, begin, end, limit;
++	int32_t loop;
++
++	double at(double t) const {
++		double x = offset + scale * (limit > 0 ? std::min(t, limit) : t), span = end - begin;
++		if (loop < 0) {
++			return x;
++		}
++		if (span <= 1e-9) {
++			return begin;
++		}
++		if (loop == LOOP_HOLD) {
++			return std::min(end, std::max(begin, x));
++		}
++		if (loop == LOOP_REPEAT) {
++			x -= begin;
++			return begin + (x - span * std::floor(x / span));
++		}
++		x -= 2 * span * std::floor(x / (2 * span));
++		return begin + (x < span ? x : 2 * span - x);
++	}
+ };
+ 
+ struct Clip {
+@@ -176,13 +213,16 @@ struct Clip {
+ 	std::vector<Spline> splines;
+ 	std::vector<float> floats;
+ 	std::vector<int16_t> shorts;
++	std::vector<Path> paths;
++	std::vector<Clock> clocks;
++	uint64_t serial = 0; // of a clip asked channel by channel: no other ever has it
+ 	// a sampled clip instead of curves
+ 	int32_t frames = 0;
+ 	std::vector<Pose> samples;
+ 	std::vector<uint8_t> sample_mask;
+ 
+ 	int64_t bytes() const {
+-		return int64_t(sizeof(Clip) + channels.capacity() * sizeof(Channel) + angles.capacity() * sizeof(Curve) + splines.capacity() * sizeof(Spline) + floats.capacity() * 4 + shorts.capacity() * 2 + samples.capacity() * sizeof(Pose) + sample_mask.capacity());
++		return int64_t(sizeof(Clip) + channels.capacity() * sizeof(Channel) + angles.capacity() * sizeof(Curve) + splines.capacity() * sizeof(Spline) + floats.capacity() * 4 + shorts.capacity() * 2 + paths.capacity() * sizeof(Path) + clocks.capacity() * sizeof(Clock) + samples.capacity() * sizeof(Pose) + sample_mask.capacity());
+ 	}
+ };
+ 
+@@ -343,9 +383,109 @@ static void rotation_at(const Clip &c, const Curve &k, const Weights *w, double
+ 	}
+ }
+ 
+-// --------------------------------------------------------------------------------------------------------------- models
++// ---------------------------------------------------------------------------------------------------------------- paths
++
++struct V {
++	double x, y, z;
++	double length() const { return std::sqrt(x * x + y * y + z * z); }
++};
+ 
+-enum { PART_T = 1, PART_R = 2, PART_S = 4 };
++// Between two points: their place (order 0) or its first derivative by u (order 1).
++static V along(const Clip &c, const Curve &k, int i, double u, int order) {
++	const float *a = &c.floats[k.value] + i * 3, *b = a + 3;
++	double wa, wb, wo = 0, wi = 0;
++	if (k.kind != CURVE_HERMITE) {
++		wb = order ? 1 : u;
++		wa = order ? -1 : 1 - u;
++	} else if (order) {
++		wb = 6 * u * (1 - u);
++		wa = -wb;
++		wo = (3 * u - 4) * u + 1;
++		wi = (3 * u - 2) * u;
++	} else {
++		wb = u * u * (3 - 2 * u);
++		wa = 1 - wb;
++		wo = u * (1 - u) * (1 - u);
++		wi = u * u * (u - 1);
++	}
++	double v[3];
++	const float *out = k.kind == CURVE_HERMITE ? &c.floats[k.extra] + i * 6 : a, *in = out + 9;
++	for (int d = 0; d < 3; d++) {
++		v[d] = wa * a[d] + wb * b[d];
++		if (k.kind == CURVE_HERMITE) {
++			v[d] += wo * out[d] + wi * in[d];
++		}
++	}
++	return { v[0], v[1], v[2] };
++}
++
++// The length of the way from point i to u behind it, by Gauss' five point rule.
++static double way(const Clip &c, const Curve &k, int i, double u) {
++	static const double node[3] = { 0, 0.5384693101056831, 0.9061798459386640 };
++	static const double weight[3] = { 0.5688888888888889, 0.4786286704993665, 0.2369268850561891 };
++	double half = u / 2, all = weight[0] * along(c, k, i, half, 1).length();
++	for (int j = 1; j < 3; j++) {
++		all += weight[j] * (along(c, k, i, half * (1 - node[j]), 1).length() + along(c, k, i, half * (1 + node[j]), 1).length());
++	}
++	return all * half;
++}
++
++// Where on its way a path is at t: behind which point, and how far to the next.
++static void find(const Clip &c, const Path &p, double t, int &i, double &u) {
++	const int last = p.place.count - 2;
++	float value;
++	value_at(c, p.share, nullptr, t, &value);
++	double share = value;
++	if (!p.even) {
++		if (!key_pair(&c.floats[p.place.time], p.place.count, p.place.sorted, share, i, u)) {
++			u = i > 0 ? 1 : 0;
++			i = i > 0 ? last : 0;
++		}
++		return;
++	}
++	if (share < 0 || share > 1) {
++		// past an end it goes on from the other one
++		share -= std::floor(share);
++	}
++	double to = share * p.reach.back();
++	i = std::min(last, std::max(0, int(std::lower_bound(p.reach.begin(), p.reach.end(), to) - p.reach.begin()) - 1));
++	double span = p.reach[i + 1] - p.reach[i];
++	to -= p.reach[i];
++	u = span > 0 ? std::min(1.0, to / span) : 0;
++	// Newton's steps on the length, kept between the bounds found so far
++	double low = 0, high = 1;
++	for (int n = 0; n < 40 && span > 0; n++) {
++		double off = way(c, p.place, i, u) - to;
++		if (std::fabs(off) <= 1e-5) {
++			break;
++		}
++		(off > 0 ? high : low) = u;
++		double speed = along(c, p.place, i, u, 1).length(), next = speed > 0 ? u - off / speed : -1;
++		u = next > low && next < high ? next : (low + high) / 2;
++	}
++}
++
++static void path_place(const Clip &c, const Path &p, double t, float *o) {
++	int i;
++	double u;
++	find(c, p, t, i, u);
++	V v = along(c, p.place, i, u, 0);
++	o[0] = float(v.x);
++	o[1] = float(v.y);
++	o[2] = float(v.z);
++}
++
++// Facing the way it goes with its side level: turned about z, then tipped.
++static void path_facing(const Clip &c, const Path &p, double t, float *o) {
++	int i;
++	double u;
++	find(c, p, t, i, u);
++	V d = along(c, p.place, i, u, 1);
++	double yaw = std::atan2(d.y, d.x) / 2, tip = -std::atan2(d.z, std::hypot(d.x, d.y)) / 2;
++	store(unit(Q{ 0, 0, std::sin(yaw), std::cos(yaw) } * Q{ 0, std::sin(tip), 0, std::cos(tip) } * p.turned), o);
++}
++
++// --------------------------------------------------------------------------------------------------------------- models
+ 
+ struct Fill {
+ 	std::vector<Pose> pose;
+@@ -866,6 +1006,8 @@ class ClipReader {
+ 	const Model *m;
+ 	int64_t taken = 0, most; // bytes of keys read so far: blocks can be shared, but a damaged file could name one for ever
+ 
++	const uint8_t *wanted = nullptr;
++
+ 	bool take(int64_t bytes) {
+ 		taken += bytes;
+ 		return taken <= most || r.fail("more keys than the file holds");
+@@ -1209,6 +1351,9 @@ class ClipReader {
+ 		if (k.kind == CURVE_SPLINE_SHORT) {
+ 			return std::isfinite(k.offset + k.half);
+ 		}
++		if (k.kind == CURVE_PATH) {
++			return finite(c.paths[k.extra].place) && finite(c.paths[k.extra].share);
++		}
+ 		if (k.kind == CURVE_EULER) {
+ 			return finite(c.angles[k.extra]) && finite(c.angles[k.extra + 1]) && finite(c.angles[k.extra + 2]);
+ 		}
+@@ -1244,7 +1389,7 @@ class ClipReader {
+ 			return !r.bad;
+ 		}
+ 		auto found = m->index.find(name);
+-		if (found == m->index.end() || !m->bones[found->second].driven) {
++		if (found == m->index.end() || !(wanted ? wanted[found->second] != 0 : m->bones[found->second].driven != 0)) {
+ 			return true;
+ 		}
+ 		Channel ch;
+@@ -1253,6 +1398,12 @@ class ClipReader {
+ 		if (!(keys ? keyed(r.get<int32_t>(p + 32), t_on, r_on, s_on, ch) : splined(p, shorts, t_on, r_on, s_on, ch))) {
+ 			return false;
+ 		}
++		add(ch, value, t_on, r_on, s_on, info);
++		return !r.bad;
++	}
++
++	// A channel with the value its parts have without keys.
++	void add(Channel &ch, int64_t value, bool t_on, bool r_on, bool s_on, ClipInfo &info) {
+ 		if (ch.t.kind > CURVE_CONSTANT || ch.r.kind > CURVE_CONSTANT || ch.s.kind > CURVE_CONSTANT) {
+ 			info.moving++;
+ 		}
+@@ -1272,18 +1423,95 @@ class ClipReader {
+ 		if (s_on && ch.s.kind == CURVE_NONE && std::fabs(v[7]) < none) {
+ 			ch.s = constant(v + 7, 1);
+ 		}
++		put_channel(ch);
++	}
++
++	void put_channel(Channel &ch) {
+ 		if (ch.t.kind == CURVE_NONE && ch.r.kind == CURVE_NONE && ch.s.kind == CURVE_NONE) {
+-			return true;
++			return;
+ 		}
+ 		ch.broken = !finite(ch.t) || !finite(ch.r) || !finite(ch.s);
+ 		for (Channel &old : c.channels) {
+ 			if (old.bone == ch.bone) {
+ 				old = ch; // the last one of a node counts
+-				return true;
++				return;
+ 			}
+ 		}
+ 		c.channels.push_back(ch);
+-		return true;
++	}
++
++	// An NiPathInterpolator: flags, bank direction, largest bank angle, smoothing, the axis that follows, points, shares.
++	bool path(int block, Channel &ch) {
++		int64_t at = r.block(block);
++		if (r.size(block) != 24) {
++			return r.fail("a path of another size");
++		}
++		uint32_t flags = r.get<uint16_t>(at);
++		int axis = r.get<int16_t>(at + 14);
++		int32_t place = r.get<int32_t>(at + 16), share = r.get<int32_t>(at + 20);
++		const uint32_t flips = 0x4, banks = 0x8, even = 0x10, follows = 0x20, backwards = 0x40;
++		if (place < 0 || share < 0) {
++			return true;
++		}
++		if (place >= r.count() || r.type(place) != "NiPosData" || share >= r.count() || r.type(share) != "NiFloatData") {
++			return r.fail("a path without its points");
++		}
++		if ((flags & follows) && (flags & (flips | banks))) {
++			return r.fail("a path that banks");
++		}
++		Keys points, shares;
++		int64_t p = r.block(place), s = r.block(share), p_end = p + r.size(place), s_end = s + r.size(share);
++		if (!take(p_end - p + s_end - s) || !key_group(p, p_end, 3, points) || !key_group(s, s_end, 1, shares)) {
++			return false;
++		}
++		if (points.time.size() < 2 || points.kind == 5 || shares.time.empty()) {
++			return true;
++		}
++		Path o;
++		o.place = curve_of(points, 3);
++		o.share = curve_of(shares, 1);
++		o.even = (flags & even) != 0;
++		o.facing = (flags & follows) != 0;
++		o.reach.push_back(0);
++		for (int i = 0; i + 1 < o.place.count; i++) {
++			o.reach.push_back(o.reach.back() + way(c, o.place, i, 1));
++		}
++		// a quarter about z or y brings the second or third axis onto the first, a half about z turns it round
++		const double q = std::sqrt(0.5);
++		if (flags & backwards) {
++			o.turned = o.turned * Q{ 0, 0, 1, 0 };
++		}
++		if (axis == 1) {
++			o.turned = o.turned * Q{ 0, 0, -q, q };
++		} else if (axis == 2) {
++			o.turned = o.turned * Q{ 0, q, 0, q };
++		}
++		ch.t.kind = CURVE_PATH;
++		ch.t.dim = 3;
++		ch.t.extra = int32_t(c.paths.size());
++		if (o.facing) {
++			ch.r = ch.t;
++			ch.r.dim = 4;
++		}
++		c.paths.push_back(std::move(o));
++		return !r.bad;
++	}
++
++	void done() {
++		// a clip that is asked channel by channel has no model at hand
++		for (Channel &ch : c.channels) {
++			if (ch.broken) {
++				const BoneDesc &b = m->bones[ch.bone];
++				ch.rest = int32_t(c.floats.size());
++				c.floats.insert(c.floats.end(), b.rest_position, b.rest_position + 3);
++				c.floats.insert(c.floats.end(), b.rest_rotation, b.rest_rotation + 4);
++				c.floats.push_back(b.scale);
++			}
++		}
++		c.channels.shrink_to_fit();
++		c.floats.shrink_to_fit();
++		c.shorts.shrink_to_fit();
++		c.angles.shrink_to_fit();
+ 	}
+ 
+ 	static bool same_ignoring_case(const std::string &a, const char *b) {
+@@ -1301,8 +1529,8 @@ class ClipReader {
+ 	}
+ 
+ public:
+-	ClipReader(const uint8_t *bytes, int64_t length, const Model *p_model, Clip &p_clip) :
+-			r(bytes, length), c(p_clip), m(p_model), most(length * 16) {}
++	ClipReader(const uint8_t *bytes, int64_t length, const Model *p_model, Clip &p_clip, const uint8_t *p_wanted = nullptr) :
++			r(bytes, length), c(p_clip), m(p_model), most(length * 16), wanted(p_wanted) {}
+ 
+ 	const char *why() const { return r.why; }
+ 
+@@ -1353,10 +1581,46 @@ public:
+ 				return false;
+ 			}
+ 		}
+-		c.channels.shrink_to_fit();
+-		c.floats.shrink_to_fit();
+-		c.shorts.shrink_to_fit();
+-		c.angles.shrink_to_fit();
++		done();
++		return !r.bad;
++	}
++
++	bool controllers(const Controller *list, int count, ClipInfo &info) {
++		if (!r.header()) {
++			return false;
++		}
++		for (int i = 0; i < count; i++) {
++			const Controller &a = list[i];
++			if (a.bone < 0 || size_t(a.bone) >= m->bones.size() || a.interpolator < 0 || a.interpolator >= r.count()) {
++				return r.fail("a controller of nothing");
++			}
++			const std::string &type = r.type(a.interpolator);
++			int64_t at = r.block(a.interpolator);
++			Channel ch;
++			ch.bone = a.bone;
++			if (a.loop >= 0 || a.offset != 0 || a.scale != 1 || a.limit > 0) {
++				ch.clock = int32_t(c.clocks.size());
++				c.clocks.push_back({ a.offset, a.scale, a.begin, a.end, a.limit, a.loop });
++			}
++			if (type == "NiPathInterpolator") {
++				if (!path(a.interpolator, ch)) {
++					return false;
++				}
++				info.moving += ch.t.kind != CURVE_NONE;
++				put_channel(ch);
++			} else if (type == "NiTransformInterpolator") {
++				if (r.size(a.interpolator) != 36) {
++					return r.fail("an interpolator of another size");
++				}
++				if (!keyed(r.get<int32_t>(at + 32), true, true, true, ch)) {
++					return false;
++				}
++				add(ch, at, true, true, true, info);
++			} else {
++				return r.fail("an interpolator that is not known");
++			}
++		}
++		done();
+ 		return !r.bad;
+ 	}
+ };
+@@ -1402,6 +1666,115 @@ static const Clip *clip_sampled(Model *model, const Pose *poses, const uint8_t *
+ 	return keep(model, std::move(c));
+ }
+ 
++template <typename F>
++static const Clip *load_alone(Clip *clip, ClipInfo *info, char *error, int32_t error_size, ClipReader &r, F read) {
++	static std::atomic<uint64_t> serials{ 0 };
++	std::unique_ptr<Clip> c(clip);
++	ClipInfo i = {};
++	if (!read(i)) {
++		if (error && error_size > 0) {
++			snprintf(error, size_t(error_size), "%s", r.why());
++		}
++		return nullptr;
++	}
++	c->serial = ++serials;
++	i.duration = c->duration;
++	i.loop = c->loop;
++	i.channels = int32_t(c->channels.size());
++	i.bytes = c->bytes();
++	if (info) {
++		*info = i;
++	}
++	return c.release();
++}
++
++const Clip *clip_load(const Model *model, const uint8_t *wanted, const uint8_t *bytes, int64_t length, const char *sequence, ClipInfo *info, char *error, int32_t error_size) {
++	Clip *c = new Clip;
++	ClipReader r(bytes, length > INT32_MAX ? 0 : length, model, *c, wanted);
++	return load_alone(c, info, error, error_size, r, [&](ClipInfo &i) { return r.read(sequence, i); });
++}
++
++const Clip *clip_controllers(const Model *model, const uint8_t *bytes, int64_t length, const Controller *controllers, int32_t count, ClipInfo *info, char *error, int32_t error_size) {
++	Clip *c = new Clip;
++	ClipReader r(bytes, length > INT32_MAX ? 0 : length, model, *c);
++	return load_alone(c, info, error, error_size, r, [&](ClipInfo &i) { return r.controllers(controllers, count, i); });
++}
++
++void clip_delete(const Clip *clip) { delete clip; }
++int clip_channels(const Clip *clip) { return int(clip->channels.size()); }
++int clip_bone(const Clip *clip, int channel) { return clip->channels[channel].bone; }
++
++int clip_parts(const Clip *clip, int channel) {
++	const Channel &ch = clip->channels[channel];
++	return (ch.t.kind != CURVE_NONE ? PART_T : 0) | (ch.r.kind != CURVE_NONE ? PART_R : 0) | (ch.s.kind != CURVE_NONE || ch.broken ? PART_S : 0);
++}
++
++static void part_at(const Clip &c, const Curve &k, bool rotation, double t, float *o) {
++	if (k.kind == CURVE_PATH) {
++		(rotation ? path_facing : path_place)(c, c.paths[k.extra], t, o);
++		return;
++	}
++	const Weights *w = nullptr;
++	if (k.kind == CURVE_SPLINE || k.kind == CURVE_SPLINE_SHORT) {
++		// A body asks for all its channels at one time, one after another, and most of them share a spline.
++		thread_local struct {
++			uint64_t serial = 0;
++			double t = 0;
++			int spline = 0;
++			Weights w = {};
++		} last;
++		if (last.serial != c.serial || last.t != t || last.spline != k.spline) {
++			spline_weights(c.splines[k.spline], t, last.w);
++			last.serial = c.serial;
++			last.t = t;
++			last.spline = k.spline;
++		}
++		w = &last.w - k.spline;
++	}
++	if (rotation) {
++		rotation_at(c, k, w, t, o);
++	} else {
++		value_at(c, k, w, t, o);
++	}
++}
++
++void clip_part(const Clip *clip, int channel, Part part, double time, float *out) {
++	const Clip &c = *clip;
++	const Channel &ch = c.channels[channel];
++	double t = ch.clock >= 0 ? c.clocks[ch.clock].at(time) : time;
++	if (ch.broken) {
++		// as in apply()
++		float all[8] = {};
++		if (ch.t.kind != CURVE_NONE) {
++			part_at(c, ch.t, false, t, all);
++		}
++		if (ch.r.kind != CURVE_NONE) {
++			part_at(c, ch.r, true, t, all + 3);
++		}
++		if (ch.s.kind != CURVE_NONE) {
++			part_at(c, ch.s, false, t, all + 7);
++		}
++		float whole = 0;
++		for (float v : all) {
++			whole += v;
++		}
++		const float *rest = &c.floats[ch.rest];
++		if (!std::isfinite(whole)) {
++			if (part == PART_S) {
++				out[0] = 0;
++			} else {
++				memcpy(out, part == PART_T ? rest : rest + 3, sizeof(float) * (part == PART_T ? 3 : 4));
++			}
++			return;
++		}
++		if (part == PART_S && ch.s.kind == CURVE_NONE) {
++			out[0] = rest[7];
++			return;
++		}
++	}
++	part_at(c, part == PART_T ? ch.t : part == PART_R ? ch.r : ch.s, part == PART_R, t, out);
++}
++
+ const Api *api() {
+ 	static const Api a = { 2, int32_t(sizeof(State)), model_create, model_free, clip_read, clip_sampled, clip_fill, clip_free, pose_bones, pose_bone, clip_locals, clip_bounds, palette, leave };
+ 	return &a;
+diff --git a/modules/ms2_pose/ms2_pose_core.h b/modules/ms2_pose/ms2_pose_core.h
+index 3d31933..27ab604 100644
+--- a/modules/ms2_pose/ms2_pose_core.h
++++ b/modules/ms2_pose/ms2_pose_core.h
+@@ -110,6 +110,19 @@ struct State {
+ 	const Pose *held;
+ };
+ 
++// One of a nif's own transform controllers: the bone it moves, the block of its interpolator, and how its time runs. At `t`
++// seconds of the clip its keys are read at offset + scale * t, `t` no later than `limit` when that is above 0; with a loop that
++// time stays between begin and end.
++struct Controller {
++	int32_t bone;
++	int32_t interpolator;
++	double offset, scale;
++	double begin, end;
++	double limit;
++	int32_t loop; // Loop, or -1: the time as it is, the keys hold their first and last value
++	int32_t pad;
++};
++
+ struct Api {
+ 	int32_t version;
+ 	int32_t state_size;
+@@ -142,6 +155,20 @@ struct Api {
+ 
+ const Api *api();
+ 
++enum Part { PART_T = 1, PART_R = 2, PART_S = 4 };
++
++// A clip that belongs to whoever loads it and needs no model afterwards, so that its channels can be asked one by one from any
++// thread. clip_load reads a sequence as Api::clip_read does; `wanted`, a byte a bone, says which bones it may move (null: the
++// driven ones). clip_controllers reads the transform controllers of a nif.
++const Clip *clip_load(const Model *model, const uint8_t *wanted, const uint8_t *bytes, int64_t length, const char *sequence, ClipInfo *info, char *error, int32_t error_size);
++const Clip *clip_controllers(const Model *model, const uint8_t *bytes, int64_t length, const Controller *controllers, int32_t count, ClipInfo *info, char *error, int32_t error_size);
++void clip_delete(const Clip *clip);
++int clip_channels(const Clip *clip);
++int clip_bone(const Clip *clip, int channel);
++int clip_parts(const Clip *clip, int channel); // of Part
++// One part of a channel at `time`: 3 floats of position, 4 of rotation (x y z w) or 1 of scale.
++void clip_part(const Clip *clip, int channel, Part part, double time, float *out);
++
+ // How many entries the model's palette has.
+ int entry_count(const Model *model);
+ int bone_count(const Model *model);
+diff --git a/modules/ms2_pose/ms2_pose_server.cpp b/modules/ms2_pose/ms2_pose_server.cpp
+index 2c2aae4..5e56a12 100644
+--- a/modules/ms2_pose/ms2_pose_server.cpp
++++ b/modules/ms2_pose/ms2_pose_server.cpp
+@@ -30,6 +30,8 @@
+ 
+ #include "ms2_pose_server.h"
+ 
++#include "ms2_pose_clips.h"
++
+ #include "core/object/callable_mp.h"
+ #include "core/object/class_db.h"
+ #include "core/os/os.h"
+@@ -39,6 +41,7 @@
+ void MS2PoseServer::_bind_methods() {
+ 	ClassDB::bind_static_method(get_class_static(), D_METHOD("get_api"), &MS2PoseServer::get_api);
+ 	ClassDB::bind_static_method(get_class_static(), D_METHOD("get_body_api"), &MS2PoseServer::get_body_api);
++	ClassDB::bind_static_method(get_class_static(), D_METHOD("get_clip_api"), &MS2PoseServer::get_clip_api);
+ 	ClassDB::bind_static_method(get_class_static(), D_METHOD("get_texture"), &MS2PoseServer::get_texture);
+ 	ClassDB::bind_static_method(get_class_static(), D_METHOD("set_camera", "camera"), &MS2PoseServer::set_camera);
+ 	ClassDB::bind_static_method(get_class_static(), D_METHOD("get_stats"), &MS2PoseServer::get_stats);
+@@ -56,6 +59,10 @@ int64_t MS2PoseServer::get_body_api() {
+ 	return int64_t(uintptr_t(&singleton->body_api));
+ }
+ 
++int64_t MS2PoseServer::get_clip_api() {
++	return int64_t(uintptr_t(MS2ClipKeys::api()));
++}
++
+ Ref<Texture2D> MS2PoseServer::get_texture() {
+ 	ERR_FAIL_NULL_V(singleton, Ref<Texture2D>());
+ 	return singleton->texture;
+diff --git a/modules/ms2_pose/ms2_pose_server.h b/modules/ms2_pose/ms2_pose_server.h
+index 0dac453..2c6e13b 100644
+--- a/modules/ms2_pose/ms2_pose_server.h
++++ b/modules/ms2_pose/ms2_pose_server.h
+@@ -144,6 +144,7 @@ protected:
+ public:
+ 	static int64_t get_api();
+ 	static int64_t get_body_api();
++	static int64_t get_clip_api(); // ms2_pose_clips.h; makes no server
+ 	static Ref<Texture2D> get_texture();
+ 	static void set_camera(Camera3D *p_camera);
+ 	static PackedFloat64Array get_stats();
+-- 
+2.56.1
+
