@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Numerics;
-using System.Xml.Linq;
+using Ms2.Formats.Text;
 
 namespace Ms2.Ui.Skills;
 
@@ -65,20 +65,20 @@ public sealed class MagicPathTable
     public static readonly MagicPathTable Empty = new(null);
     readonly Dictionary<int, MagicPathMove[]> types = new();
 
-    public MagicPathTable(XDocument doc)
+    public MagicPathTable(TableXml doc)
     {
-        foreach (var t in doc?.Root?.Elements("type") ?? Enumerable.Empty<XElement>())
-            types[Xml.Int(t, "id")] = t.Elements("move")
+        foreach (var t in (doc?.Root ?? default).Elements("type"))
+            types[Xml.Int(t, "id")] = t.Elements("move").ToList()
                 .Select(m => new MagicPathMove(Xml.Float(m, "delayTime"), Xml.Float(m, "spawnTime"), Xml.Float(m, "lifeTime"), Xml.Float(m, "destroyTime"),
-                    (string)m.Attribute("fireNode") ?? "", Point3((string)m.Attribute("fireFixedPosition")),
-                    Point3((string)m.Attribute("fireOffsetPosition")),
-                    m.Attribute("rotation") != null ? Xml.Int(m, "rotation") : 1, Xml.Float(m, "dirRotZDegree"),
+                    m["fireNode"] ?? "", Point3(m["fireFixedPosition"]),
+                    Point3(m["fireOffsetPosition"]),
+                    m.Has("rotation") ? Xml.Int(m, "rotation") : 1, Xml.Float(m, "dirRotZDegree"),
                     Xml.GetBool(m, "ignoreCancelAtSpawnTime", false))
                 {
                     Velocity = Xml.Float(m, "vel"), Distance = Xml.Float(m, "distance"),
-                    Direction = SkillHit.Unitize(string.IsNullOrEmpty((string)m.Attribute("direction")) ? Vector3.UnitY : Point3((string)m.Attribute("direction"))),
-                    Control0 = Point3((string)m.Attribute("controlValue0")), Control1 = Point3((string)m.Attribute("controlValue1")),
-                    ControlEnd = Point3((string)m.Attribute("controlEndOffsetValue")),
+                    Direction = SkillHit.Unitize(string.IsNullOrEmpty(m["direction"]) ? Vector3.UnitY : Point3(m["direction"])),
+                    Control0 = Point3(m["controlValue0"]), Control1 = Point3(m["controlValue1"]),
+                    ControlEnd = Point3(m["controlEndOffsetValue"]),
                     ControlRate = Xml.Float(m, "controlRate"), CatmullRom = Xml.Int(m, "catmullrom"),
                     NonTargetMoveDistance = Xml.Float(m, "nonTargetMoveDistance"), MoveEndHoldDuration = Xml.Int(m, "moveEndHoldDuration"),
                     IgnorePhysxTestInitPosition = Xml.GetBool(m, "ignorePhysxTestInitPosition", false),

@@ -1,5 +1,5 @@
-using System.Xml.Linq;
 using Ms2.Formats.Pack;
+using Ms2.Formats.Text;
 using Ms2.Formats.World;
 using Ms2.Ui.Hud;
 
@@ -121,18 +121,20 @@ public sealed class ItemBreakIngredientTable
     {
         var items = new Dictionary<int, IReadOnlyList<(int, int)>>();
         string path = packs == null ? null : TablePath.Resolve(packs, "itembreakingredient.xml");   // GetXmlPath("Table", ...)
-        XDocument doc = path == null ? null : GameStrings.Parse(packs.Read("Xml", path));
-        if (doc?.Root is not { Name.LocalName: "ms2" } root) return items;
-        foreach (var e in root.Elements("item"))
+        using var doc = path == null ? null : TableXml.Read(packs, "Xml", path);
+        if (doc == null || !doc.Root.Is("ms2")) return items;
+        var names = new List<(string Item, string Count)>();                      // each attribute's name, made once
+        foreach (var e in doc.Root.Elements("item"))
         {
             if (!FeatureElements.IsAvailable(packs, e)) continue;
-            int id = ItemData.Atoi((string)e.Attribute("ItemID") ?? "0");
+            int id = ItemData.Atoi(e["ItemID"] ?? "0");
             if (id == 0) continue;
             var list = new List<(int, int)>();
             for (int n = 1; ; n++)
             {
-                int ing = ItemData.Atoi((string)e.Attribute("IngredientItemID" + n) ?? "0");
-                int count = ItemData.Atoi((string)e.Attribute("IngredientCount" + n) ?? "0");
+                if (names.Count < n) names.Add(("IngredientItemID" + n, "IngredientCount" + n));
+                int ing = ItemData.Atoi(e[names[n - 1].Item] ?? "0");
+                int count = ItemData.Atoi(e[names[n - 1].Count] ?? "0");
                 if (ing == 0 || count == 0) break;
                 list.Add((ing, count));                                          // CIngredientContainer::FUN_14026bbf0
             }
