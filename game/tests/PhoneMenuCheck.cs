@@ -134,6 +134,7 @@ public partial class PhoneMenuDriver : Node
     {
         await Frames(3);
         for (int i = 0; i < 1200 && (hud = GetTree().CurrentScene as HudScene) == null; i++) await Frames(1);
+        if (hud != null) typeof(HudScene).GetField("fieldNamePending", Private)!.SetValue(hud, false);      // the map's name would fade over the first menu
         for (int i = 0; i < 1200 && Field<UiModel>("hudModel")?.ItemSlotSources == null; i++) await Frames(1);
         await Seconds(1.5);
         var have = ScreenMode.PixelSize(GetWindow());
