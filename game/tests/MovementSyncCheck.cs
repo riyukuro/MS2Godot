@@ -985,8 +985,7 @@ public partial class MovementSyncCheck : Node3D
         GetTree().Quit(ok ? 0 : 1);
     }
 
-    // Synthetic checks for NxController start-overlap edge deflection (mesh & box, EndInside / TriangleContactNormal /
-    // BoxContactNormal) and CastMargin grazing safety (50 cm corridor, tiled box wall seams, two-sided mesh back-face,
+    // Synthetic checks for NxController: a start inside a wall and an edge over the head (mesh & box), and grazing (50 cm corridor, tiled box wall seams, two-sided mesh back-face,
     // and falling along stacked box seams without fake mid-air Hit.Down).
     bool StartOverlapAndGrazing()
     {
@@ -996,8 +995,9 @@ public partial class MovementSyncCheck : Node3D
 
         // 1. Start-overlap edge deflection: mesh and box, capsule 5 cm inside lower segment (-X face at x=20),
         // top hemisphere 4 cm under upper segment (y=150..300). Analytic single-step upward move (0, 7.5, 0):
-        // hits edge (20, 150) at d=4, stops at d-skin=3, normal (-0.8, -0.6), CollisionResponse unnormalized tangent
-        // (-0.48, 0.64) * 4.5 -> (-2.1600, +2.8800) -> total (-2.1600, +5.8800).
+        // hits edge (20, 150) at d=4, stops at d-skin=3, the way to it (-0.8, -0.6). The original measures its normal to the
+        // place a skin short: (25 * (-0.8, -0.6) - (0, 1)) normalised = (-0.7809, -0.6247). CollisionResponse's unnormalised
+        // tangent of that (-0.4878, 0.6098) * 4.5 -> (-2.1951, +2.7439) -> total (-2.1951, +5.7439).
         foreach (bool useMesh in new[] { true, false })
         {
             var at = new Vector3(0f, 500f, useMesh ? 14000f : 15000f);
@@ -1022,7 +1022,7 @@ public partial class MovementSyncCheck : Node3D
             b.GlobalPosition = at + new Vector3(0f, 51f, 0f);
             nx.Move(new Vector3(0f, 7.5f, 0f));
             var d = b.GlobalPosition - (at + new Vector3(0f, 51f, 0f));
-            bool okCase = Mathf.Abs(d.X + 2.16f) < 0.005f && Mathf.Abs(d.Y - 5.88f) < 0.005f;
+            bool okCase = Mathf.Abs(d.X + 2.1951f) < 0.005f && Mathf.Abs(d.Y - 5.7439f) < 0.005f;
             ok &= okCase;
             GD.Print($"movement sync check: start-overlap {(useMesh ? "mesh" : "box")} edge deflection d=({d.X:0.####}, {d.Y:0.####}): {(okCase ? "OK" : "FAIL")}");
             b.QueueFree();
