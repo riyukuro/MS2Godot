@@ -125,6 +125,8 @@ public partial class HudScene
         m?.Host.Unload();
         m?.QueueFree();
         DropItemRemakeMovie();
+        UnloadUnlimitedEnchant();
+        UnloadEnchantTransform();
     }
 
     /// <summary>The open window follows the inventory. The items of one packet come one by one: they are taken over together, behind it.</summary>

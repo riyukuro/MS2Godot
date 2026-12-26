@@ -28,6 +28,8 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
     long selectedUid, highlightUid;
     object sourceControl, ingredientControl, actionButton;
     Func<object[], object> sourceHandler, ingredientHandler, actionHandler;
+    /// <summary>The pieces put in, in the order they were taken. The movie's list keeps its own marks, which are read back into this.</summary>
+    readonly List<long> picks = new();
 
     /// <summary>m_state: 0 nothing selected, 1 an item staged, 2 the result shown.</summary>
     public int State { get; private set; }
@@ -48,13 +50,23 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
     /// </summary>
     protected override void Init(object dialogRoot)
     {
-        Root ??= Host.Child("m_socketUnlockPage", dialogRoot);
-        if (Root == null) return;
         base.Init(dialogRoot);
+        if (Root == null) return;
         BuildSourceItems();
         BuildIngredientEquips();
-        int multiCount = NeedCount;
-        bool multi = multiCount > 1;
+        CreateItemSlotBag(SourceName, sourceItems, 0x435, 0x20);
+        CreateItemSlotBag(EquipName, ingredientEquips, 0x415, 0x20);
+        CreateItemInfoSlot(SelectedName, selected, 0x405, 0x20);
+        State = 0;
+        Present();
+    }
+
+    protected override string RootName => "m_socketUnlockPage";
+
+    protected override void Present()
+    {
+        if (Drawn != null) return;
+        bool multi = NeedCount > 1;
         sourceControl = Host.Child("m_slots0", Root) is { } s0 ? Host.Child("m_itemBag", s0) : null;
         if (sourceControl != null)
             Host.Invoke(sourceControl, "addEventListener", "listIndexChange",
@@ -71,18 +83,98 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
                 actionHandler ??= _ => { Host.RT.Guard("socket unlock action", () => OnCallback(ClickActionCall, null)); return null; }, false, 0, false);
         foreach (var name in new[] { "m_debugBtnAction", "m_debugBtnFillIngredient" })
             if (Host.Child(name, Root) is { } b) Host.SetVisible(b, false);
-        CreateItemSlotBag(SourceName, sourceItems, 0x435, 0x20);
-        CreateItemSlotBag(EquipName, ingredientEquips, 0x415, 0x20);
-        CreateItemInfoSlot(SelectedName, selected, 0x405, 0x20);
         Invoke("initData", Host.Obj(("bagId0", SourceName), ("bagId1", EquipName), ("selectedSlotId", SelectedName),
-            ("bag1Data", Host.Obj(("maxSelectedCount", multi ? multiCount : 1), ("toggleRenderer", multi)))));
-        State = 0;
+            ("bag1Data", Host.Obj(("maxSelectedCount", NeedCount), ("toggleRenderer", multi)))));
         ClearListSelection(sourceControl);
         ClearListSelection(ingredientControl);
+        if (Board.Moment == SocketMoment.Start) return;
+        // The movie's list starts without marks: the pieces are put in again there.
+        picks.Clear();
+        if (Board.EquipNeed > 0) Board = Board with { EquipCount = PickedText() };
+        ToMovie(Board);
     }
 
+    protected override void ToMovie(SocketBoard b)
+    {
+        if (b.Moment == SocketMoment.Start) { Invoke("playStart"); return; }
+        var data = new List<(string, object)>();
+        if (b.Moment == SocketMoment.Chosen)
+        {
+            data.Add(("itemName", b.Name));
+            if (b.Notice.Length > 0) data.Add(("unlockAllNotice", b.Notice));
+            else
+            {
+                data.Add(("successProb", b.Chance));
+                data.Add(("noSelect", b.EquipNeed == 0));
+                data.Add(("ingredient", RowObjects(b.Lines)));
+                if (b.Fee.Length > 0) data.Add(("unlockFee", b.Fee));
+                data.Add(("ingredientEquipSlotId", b.EquipBinding));
+                data.Add(("showIngredientEquipSlotEffect", NeedCount <= 1));
+                data.Add(("needIngredientEquipCount", NeedCount));
+                data.Add(("ingredientEquipCountText", b.EquipCount));
+                data.Add(("saleDesc", b.Sale));
+            }
+        }
+        if (b.Holes.Count > 0) data.Add(("arrSocket", RowTexts(b.Holes)));
+        data.Add(("unlockSocketIndex", b.Opening));
+        Invoke(b.Moment switch { SocketMoment.Success => "playSuccess", SocketMoment.Fail => "playFail", _ => "playSelect" }, Host.Obj(data.ToArray()));
+    }
+
+    // ---- a drawn window ------------------------------------------------------------------------------------------------
+
+    internal override string ButtonLabel => Label("$s_itemsocketsystem_socketunlock_btn_unlock", "$s_itemsocketsystem_socketunlock_btn_restart");
+    internal override bool ButtonOn => State is 1 or 2;
+    internal override void PressButton() => OnCallback(ClickActionCall, null);
+    internal override int ListCount => 2;
+    internal override SocketList List(int list) => list == 0
+        ? new(SourceName, sourceItems.Count, State == 1 ? IndexOf(sourceItems, selectedUid) : -1, IndexOf(sourceItems, highlightUid), 1, Array.Empty<int>())
+        : new(EquipName, ingredientEquips.Count, -1, -1, NeedCount, PickedIndices());
+
+    /// <summary>A piece already put in is taken out again where the unlock uses up several.</summary>
+    internal override void ChooseItem(int list, long uid)
+    {
+        if (list == 0) { if (IndexOf(sourceItems, uid) is >= 0 and var i) SelectSourceItem(sourceItems[i]); return; }
+        if (IndexOf(ingredientEquips, uid) is not (>= 0 and var j)) return;
+        if (picks.Contains(uid))
+        {
+            if (NeedCount <= 1) return;
+            picks.Remove(uid);
+            PicksChanged();
+        }
+        else if (NeedCount <= 1 || picks.Count < NeedCount) SelectIngredientEquip(ingredientEquips[j]);
+    }
+
+    int[] PickedIndices() => picks.Select(u => IndexOf(ingredientEquips, u)).Where(i => i >= 0).ToArray();
+    string PickedText() => NeedCount > 1 ? GetIngredientCountText(picks.Count, NeedCount) : "";
+
+    /// <summary>The slot and the count of the pieces put in.</summary>
+    void PicksChanged()
+    {
+        if (Drawn == null) return;
+        if (NeedCount <= 1) SetInfoSlotItem(IngredientEquipName, picks.Count > 0 ? Owner.FindItem(picks[^1]) : null);
+        Board = Board with { EquipCount = PickedText() };
+        Shown?.Show(Board, false);
+    }
+
+    /// <summary>Without its item the page starts again; a piece that is gone is no longer put in.</summary>
+    protected override void DropGone()
+    {
+        if (selected != null && Owner.FindItem(selected.Uid) == null) { Clear(); return; }
+        if (picks.RemoveAll(u => Owner.FindItem(u) == null) > 0) { if (Drawn != null) PicksChanged(); else UpdateIngredientEquipCount(); }
+    }
+
+    protected override void Recount()
+    {
+        if (State != 1 || selected?.Data == null || ingredients.Count == 0) return;
+        long fee = UpdateIngredientCounts(IngredientsName, ingredients, selected, SocketUnlockSaleOf(selected));   // :938-948
+        Board = Board with { Fee = FeeText(fee) };
+        Shown?.Show(Board, false);
+    }
+
+    string FeeText(long fee) => fee != 0 ? ClientFormat.Format(Owner.T("s_itemenchant_fee"), AchieveTexts.Group(fee)) : "";
+
     /// <summary>vfunc_1 and vfunc_2: the base, then FUN_140f80f30 (the bags and slots dropped, the lists cleared, state 0).</summary>
-    public override void Hide() { base.Hide(); Reset(); }
+    public override void Hide() { base.Hide(); if (!Owner.PaysOn(this)) Reset(); }
     public override void Close() { base.Close(); Reset(); }
 
     void Reset()
@@ -100,10 +192,11 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         DestroyItemInfoSlot(SelectedName);
         DestroyItemInfoSlot(IngredientEquipName);
         selected = null;
-        ingredients.Clear(); sourceItems.Clear(); ingredientEquips.Clear();
+        ingredients.Clear(); sourceItems.Clear(); ingredientEquips.Clear(); picks.Clear();
         selectedUid = highlightUid = 0;
         sourceControl = ingredientControl = actionButton = null;
         State = 0;
+        Board = SocketBoard.Empty;
     }
 
     int EventIndex(object[] a)
@@ -144,11 +237,13 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         {
             foreach (int cat in new[] { 0, 1 })
                 foreach (var it in Owner.InventoryItems(cat))
-                    if (ItemSocketScroll.CanUseSocket(it, Owner.Feature) && Matches(selected, it)) ingredientEquips.Add(it);
+                    if (CanBePiece(it)) ingredientEquips.Add(it);
         }
         RefreshBag(EquipName);
         if (ingredientControl != null) Host.Invoke(ingredientControl, "update");
     }
+
+    bool CanBePiece(Item item) => ItemSocketScroll.CanUseSocket(item, Owner.Feature) && Matches(selected, item);
 
     /// <summary>CItemSocketSystemUtil::EnableSocketUnlockFunction::InitPair (itemsocketsystemutil.cpp): Init(source) then
     /// Matches(item): not the same uid; the same origin id and rarity; a socket with slots and the same open count; not expired
@@ -221,7 +316,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         switch (p.Op)
         {
             case ItemSocketSystemOp.UnlockResult: OnUnlockResult(p); break;
-            case ItemSocketSystemOp.StageUnlockResult: OnSelectItemResult(p); break;
+            case ItemSocketSystemOp.StageUnlockResult when Asked != null: OnSelectItemResult(p); break;
             case ItemSocketSystemOp.Refresh: OnRefresh(); break;
             case ItemSocketSystemOp.Error: OnError(p); break;
         }
@@ -237,7 +332,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         if (socket == null || socket.MaxSlot == 0) return;
         Owner.Sound(SelectSound);
         if (ItemSocketScroll.LockedSlotCount(socket) == 0) { SetSelectedItem(item); return; }
-        if (Owner.Send(new ItemSocketStageUnlockRequest(item.Uid))) SetInput(false);
+        if (Owner.Ask(this, new ItemSocketStageUnlockRequest(item.Uid), ItemSocketSystemOp.StageUnlock, item.Uid)) SetInput(false);
     }
 
     /// <summary>FUN_140f7f2e0: every slot open: the ingredients dropped, the item shown with the "unlock all" notice and its rows,
@@ -246,16 +341,18 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
     {
         ClearIngredients();
         selected = item;
-        SetInfoSlotItem(SelectedName, selected);
-        var data = new List<(string, object)>
-        {
-            ("itemName", ColoredName(selected)),
-            ("unlockAllNotice", "$s_itemsocketsystem_socketunlock_msg_unlock_all"),
-        };
-        FillSocketRows(data, -1);
-        Invoke("playSelect", Host.Obj(data.ToArray()));
         State = 1;
         selectedUid = selected.Uid;
+        SetInfoSlotItem(SelectedName, selected);
+        SetBoard(new SocketBoard
+        {
+            Moment = SocketMoment.Chosen, Uid = selected.Uid, Binding = SelectedName, Name = ColoredName(selected),
+            Notice = "$s_itemsocketsystem_socketunlock_msg_unlock_all", Holes = SocketRows(selected),
+        });
+        // Nothing is used up any more: the pieces of the item before leave the list.
+        ingredientEquips.Clear();
+        RefreshBag(EquipName);
+        if (ingredientControl != null) Host.Invoke(ingredientControl, "update");
     }
 
     /// <summary>SelectIngredientEquip (@0x140f7f6c0): with locked slots in state 1 or 2 (else the selection cleared); a piece
@@ -281,7 +378,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
             box.ItemUid = uid;
             box.SetItemEntry(item, tip.Name(item), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
             box.SetButtonLabelIds(0x475, 0x476, 0);
-            Owner.ShowBox(box);
+            Owner.Question(box);
             return;
         }
         ConfirmIngredientEquip(item);
@@ -299,15 +396,18 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         if (Owner.FindItem(item.Uid) == null) { Error("s_itemsocketsystem_error_invalid_target_ingredient"); return; }
         if (item.Record?.Socket is not { MaxSlot: > 0 }) return;
         if (!Matches(selected, item)) { Error("s_itemsocketsystem_error_invalid_target_ingredient"); return; }
+        if (NeedCount <= 1) picks.Clear();
+        if (!picks.Contains(item.Uid)) picks.Add(item.Uid);
         SetInfoSlotItem(IngredientEquipName, item);
         Invoke("selectIngredientEquip");
-        UpdateIngredientEquipCount();
+        if (Drawn != null) PicksChanged(); else UpdateIngredientEquipCount();
     }
 
     /// <summary>The multi-select list's picks: getSelectedList(array) fills the array with the rows' indices.</summary>
     List<uint> PickedRows()
     {
         if (SelectedOverride != null) return SelectedOverride();
+        if (Drawn != null) return PickedIndices().Select(i => (uint)i).ToList();
         var r = new List<uint>();
         if (ingredientControl == null) return r;
         var arr = new AsArray(Host.RT);
@@ -331,8 +431,8 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         var socket = selected.Record?.Socket;
         if (socket == null) return;
         if (ItemSocketScroll.LockedSlotCount(socket) == 0) { Error("s_itemsocketsystem_error_socket_unlock_all"); return; }
-        var picks = new List<Item>();
-        if (TakesEquipment(selected) && ingredientControl != null || TakesEquipment(selected) && SelectedOverride != null)
+        var used = new List<Item>();
+        if (TakesEquipment(selected) && (ingredientControl != null || SelectedOverride != null || Drawn != null))
         {
             int need = NeedCount;
             var rows = PickedRows();
@@ -342,7 +442,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
             {
                 var item = index < (uint)ingredientEquips.Count ? ingredientEquips[(int)index] : null;
                 if (item == null || Owner.FindItem(item.Uid) == null) { Error("s_itemsocketsystem_error_invalid_target_ingredient"); return; }
-                picks.Add(item);
+                used.Add(item);
             }
         }
         var sale = SocketUnlockSaleOf(selected);                                 // :650-657
@@ -356,39 +456,48 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         }
         if (TakesEquipment(selected))
         {
-            foreach (var item in picks)
+            foreach (var item in used)
             {
                 var s = item?.Record?.Socket;
                 if (s == null || s.Gems.Count != socket.Gems.Count) continue;
                 if (s.Gems.Any(g => (g?.GemId ?? 0) != 0))
                 {
-                    AskUnlock("s_itemsocketsystem_socketunlock_msg_ask_unlock_ingredient_in_gemstone", uid, picks);
+                    AskUnlock("s_itemsocketsystem_socketunlock_msg_ask_unlock_ingredient_in_gemstone", uid, used);
                     return;
                 }
             }
         }
         if (selected.Data.HasSkinType && selected.Record?.Transfer is not { HasBinding: true } && socket.Gems.Count == 0)
         {
-            AskUnlock("s_itemsocketsystem_socketunlock_msg_ask_unlock_skin_first", uid, picks);
+            AskUnlock("s_itemsocketsystem_socketunlock_msg_ask_unlock_skin_first", uid, used);
             return;
         }
-        Owner.Send(new ItemSocketUnlockRequest(uid, picks.Select(p => p.Uid).ToList()));
+        Unlock(uid, used.Select(p => p.Uid).ToList());
+    }
+
+    /// <summary>Mode 0. After a question the item and the pieces are still the ones it was asked about.</summary>
+    void Unlock(long uid, List<long> uids)
+    {
+        if (Owner.IsClosed || Root == null || State != 1 || selected?.Uid != uid) return;
+        if (Owner.FindItem(uid) == null) { Error("s_itemsocketsystem_error_invalid_target"); return; }
+        if (uids.Exists(u => Owner.FindItem(u) == null)) { Error("s_itemsocketsystem_error_invalid_target_ingredient"); return; }
+        if (Owner.Ask(this, new ItemSocketUnlockRequest(uid, uids), ItemSocketSystemOp.Unlock, uid, pays: true)) SetInput(false);
     }
 
     /// <summary>FUN_140f7ff50: a yes / no box (FUN_140d74090) of the common text with the uid, the count and the picks' uids;
     /// yes sends mode 0 (FUN_140f83440).</summary>
-    void AskUnlock(string key, long uid, List<Item> picks)
+    void AskUnlock(string key, long uid, List<Item> used)
     {
-        var uids = picks.Select(p => p?.Uid ?? 0).ToList();
+        var uids = used.Select(p => p?.Uid ?? 0).ToList();
         var box = MessageBoxQueue.CreateWithCallback(Owner.T(key), 1, (button, _) =>
         {
-            if (button == 0) Owner.Send(new ItemSocketUnlockRequest(uid, uids));
+            if (button == 0) Unlock(uid, uids);
             return true;
         });
         box.Args.Add(uid.ToString(CultureInfo.InvariantCulture));
         box.Args.Add(uids.Count.ToString(CultureInfo.InvariantCulture));
         foreach (long u in uids) box.Args.Add(u.ToString(CultureInfo.InvariantCulture));
-        Owner.ShowBox(box);
+        Owner.Question(box);
     }
 
     /// <summary>GetSocketUnlockCost(rarity, required level, skin type) (itemsocketsystemutil.cpp @0x140628390): a skin takes 690
@@ -413,14 +522,21 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
     {
         if (selectedUid != 0 && Owner.FindItem(selectedUid) is { Record.Socket: { } s } && ItemSocketScroll.LockedSlotCount(s) > 0)
         {
-            SyncSourceSelection();
+            if (Drawn != null) SelectSourceItem(Owner.FindItem(selectedUid)); else SyncSourceSelection();
             return;
         }
+        Clear();
+    }
+
+    void Clear()
+    {
+        ClearIngredients();
+        State = 0;
         selectedUid = 0;
         selected = null;
         SetInfoSlotItem(SelectedName, null);
         ClearListSelection(sourceControl);
-        Invoke("playStart");
+        SetBoard(SocketBoard.Empty);
     }
 
     /// <summary>FUN_140f832f0: the source list's selection on the selected item, cleared when it is gone.</summary>
@@ -432,7 +548,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         var cur = Host.Get(sourceControl, "selectedIndex");
         if (!Rt.IsNullish(cur) && Rt.ToInt32(cur) == index) return;
         Host.Set(sourceControl, "selectedIndex", index);
-        Host.Invoke(sourceControl, "invalidate");
+        Host.Invoke(sourceControl, "validateNow");
     }
 
     /// <summary>ClearIngredients (@0x140f810b0): the ingredient equipment slot and the ingredients bag dropped.</summary>
@@ -441,29 +557,26 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         DestroyItemInfoSlot(IngredientEquipName);
         DestroyItemSlotBag(IngredientsName);
         ingredients.Clear();
+        picks.Clear();
     }
 
     /// <summary>FUN_140f81100: the cost rows (BuildIngredientRows), the fee, the ingredient equipment slot (two pieces: a 0x415
     /// slot of the item's id, rarity and open count with flags 0x6800, no effect; one piece: an empty 0x405 slot with the
     /// effect), the needed count and its text, the sale text (:809-819).</summary>
-    void FillIngredients(List<(string, object)> data)
+    SocketBoard WithIngredients(SocketBoard board)
     {
         ClearIngredients();
-        if (selected?.Data == null || selected.Record?.Socket is not { } socket) return;
+        if (selected?.Data == null || selected.Record?.Socket is not { } socket) return board;
         var cost = UnlockCost(selected, Owner.Region);
         var ids = cost.Select(c => Model.Tables.Items.TagItemId(c.Tag)).ToList();
         var counts = cost.Select(c => c.Count).ToList();
         var sale = SocketUnlockSaleOf(selected);                                 // :774-781
         var rows = BuildIngredientRows(IngredientsName, ids, counts, ingredients, selected, out long fee, sale);
-        data.Add(("ingredient", rows));
-        if (fee != 0) data.Add(("unlockFee", ClientFormat.Format(Owner.T("s_itemenchant_fee"), AchieveTexts.Group(fee))));
         int need = NeedCount;
         Item equipItem = null;
         int icon = 0x405, flags = 0x20;
-        bool showEffect = true;
         if (need > 1)
         {
-            showEffect = false;
             icon = 0x415;
             flags = 0x6800;
             equipItem = Item.Create(Model.Tables.Items, selected.ItemId, selected.Rarity);
@@ -480,32 +593,11 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
             }
         }
         CreateItemInfoSlot(IngredientEquipName, equipItem, icon, flags);
-        data.Add(("ingredientEquipSlotId", IngredientEquipName));
-        data.Add(("showIngredientEquipSlotEffect", showEffect));
-        data.Add(("needIngredientEquipCount", need));
-        data.Add(("ingredientEquipCountText", need > 1 ? GetIngredientCountText(0, need) : ""));
-        data.Add(("saleDesc", SaleDesc(sale)));
-    }
-
-    /// <summary>FillSocketRows (@0x140f81a40): a row per open slot (socket_empty, or row_socket_stat of the gem's name, option
-    /// text and lock text), a socket_lock row per locked slot; arrSocket and unlockSocketIndex.</summary>
-    void FillSocketRows(List<(string, object)> data, int unlockIndex)
-    {
-        if (selected?.Record?.Socket is not { MaxSlot: > 0 } socket) return;
-        var rows = new List<object>();
-        var tip = new ItemTooltip(Model, 0x20);
-        long now = Now();
-        foreach (var info in socket.Gems)
+        return board with
         {
-            if (info == null || info.GemId == 0) { rows.Add(Owner.T("s_itemsocketsystem_socketunlock_row_socket_empty")); continue; }
-            var gd = Model.Tables.Items.Get(info.GemId);
-            rows.Add(ClientFormat.Format(Owner.T("s_itemsocketsystem_socketunlock_row_socket_stat"), Model.Tables.ItemName(info.GemId),
-                gd != null ? tip.GemOptionText(gd) : "", tip.GemLockText(info, now)));
-        }
-        int locked = ItemSocketScroll.LockedSlotCount(socket);
-        for (int i = 0; i < locked; i++) rows.Add(Owner.T("s_itemsocketsystem_socketunlock_row_socket_lock"));
-        data.Add(("arrSocket", rows));
-        data.Add(("unlockSocketIndex", unlockIndex));
+            Lines = rows, Fee = FeeText(fee), Sale = SaleDesc(sale),
+            EquipBinding = IngredientEquipName, EquipNeed = TakesEquipment(selected) ? need : 0, NoPieces = !TakesEquipment(selected), EquipCount = PickedText(),
+        };
     }
 
     /// <summary>OnSelectItemResult (@0x140f81f00, op 3): the staged item found again (else invalid_target), its slot, playSelect
@@ -514,19 +606,15 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
     void OnSelectItemResult(ItemSocketSystemPacket p)
     {
         selected = Owner.FindItem(p.ItemUid);
-        if (selected == null) { Error("s_itemsocketsystem_error_invalid_target"); return; }
+        if (selected == null) { Clear(); Error("s_itemsocketsystem_error_invalid_target"); return; }
         SetInfoSlotItem(SelectedName, selected);
-        var data = new List<(string, object)>
-        {
-            ("itemName", ColoredName(selected)),
-            ("successProb", ClientFormat.Format(Owner.T("s_itemsocketsystem_success_prob"), p.Rate)),
-            ("noSelect", !TakesEquipment(selected)),
-        };
-        FillIngredients(data);
-        FillSocketRows(data, -1);
-        Invoke("playSelect", Host.Obj(data.ToArray()));
         State = 1;
         selectedUid = selected.Uid;
+        SetBoard(WithIngredients(new SocketBoard
+        {
+            Moment = SocketMoment.Chosen, Uid = selected.Uid, Binding = SelectedName, Name = ColoredName(selected),
+            Chance = ClientFormat.Format(Owner.T("s_itemsocketsystem_success_prob"), p.Rate), Holes = SocketRows(selected),
+        }));
         BuildIngredientEquips();
         ClearListSelection(ingredientControl);
     }
@@ -536,27 +624,24 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
     /// both selections cleared, the item highlighted on success; a worn item marks the restore.</summary>
     void OnUnlockResult(ItemSocketSystemPacket p)
     {
-        if (selected?.Record?.Socket == null) return;
-        long highlight = selected.Uid;
-        if (p.Valid && p.Uid == selected.Uid)
+        var item = p.Uid == selected?.Uid ? selected : Owner.FindItem(p.Uid);
+        if (p.Valid && item?.Record != null)
         {
-            if (p.Socket != null) selected.Record.Socket = p.Socket;
-            if (p.Transfer != null) selected.Record.Transfer = p.Transfer;
+            if (p.Socket != null) item.Record.Socket = p.Socket;
+            if (p.Transfer != null) item.Record.Transfer = p.Transfer;
         }
+        // Of another item, or of a window closed since: only the item is brought up to date.
+        if (Asked == null || item == null || item != selected || item.Record?.Socket == null) return;
+        long highlight = p.Valid ? selected.Uid : 0;
         SetInfoSlotItem(SelectedName, selected);
-        var data = new List<(string, object)> { ("unlockSocketIndex", (int)p.Slot) };
-        FillSocketRows(data, p.Slot);
-        if (p.Valid)
-        {
-            Owner.Sound(SuccessSound);
-            Invoke("playSuccess", Host.Obj(data.ToArray()));
-        }
-        else
-        {
-            highlight = 0;
-            Invoke("playFail", Host.Obj(data.ToArray()));
-        }
         State = 2;
+        picks.Clear();
+        if (p.Valid) Owner.Sound(SuccessSound);
+        SetBoard(new SocketBoard
+        {
+            Moment = p.Valid ? SocketMoment.Success : SocketMoment.Fail, Uid = selected.Uid, Binding = SelectedName, Name = ColoredName(selected),
+            Holes = SocketRows(selected), Opening = p.Valid ? p.Slot : -1, NoPieces = !TakesEquipment(selected),
+        });
         ClearListSelection(ingredientControl);
         ClearSourceSelection();
         SetHighlightUid(highlight);
@@ -568,13 +653,16 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
     {
         if (selected?.Data == null || Owner.GmLevel() < 0x32 || State != 1) return;
         BuildIngredientEquips();
-        UpdateIngredientCounts(IngredientsName, ingredients, selected, SocketUnlockSaleOf(selected));   // :938-948
+        Recount();
     }
 
     /// <summary>UpdateIngredientEquipCount (@0x140f83170): two pieces: updateIngredientEquipCount(picked, need, text).</summary>
     void UpdateIngredientEquipCount()
     {
         if (ingredientControl == null && SelectedOverride == null) return;
+        // A piece no longer marked in the movie's list is no longer put in.
+        var rows = PickedRows();
+        picks.RemoveAll(u => !rows.Contains((uint)IndexOf(ingredientEquips, u)));
         int need = NeedCount;
         if (need <= 1) return;
         int count = SelectedOverride != null ? SelectedOverride().Count : (int)Rt.ToUint32(Host.Invoke(ingredientControl, "getSelectedCount"));
@@ -605,11 +693,27 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         highlightUid = uid;
     }
 
+    public override void ItemUpdated(Item item)
+    {
+        if (Root == null || item == null) return;
+        Renew(item, SourceName, sourceItems);
+        Renew(item, EquipName, ingredientEquips);
+    }
+
+    public override void ItemAdded(Item item)
+    {
+        if (Root == null || item == null) return;
+        if (item.Record?.Socket is { MaxSlot: > 0 } && ItemSocketScroll.CanUseSocket(item, Owner.Feature) && FindItemByUid(item.Uid, sourceItems, out _) == null)
+            AddItemToBag(item, SourceName, sourceItems, sourceControl);
+        if (State == 1 && Board.EquipNeed > 0 && CanBePiece(item) && FindItemByUid(item.Uid, ingredientEquips, out _) == null)
+            AddItemToBag(item, EquipName, ingredientEquips, ingredientControl);
+    }
+
     /// <summary>vfunc_3 of the item events (an item gone, not an update): it leaves the source and the ingredient lists.</summary>
     public override void ItemRemoved(Item item, bool updating)
     {
-        if (item == null || updating || Root == null || sourceItems.Count == 0) return;
-        if (FindItemByUid(item.Uid, sourceItems, out int i) != null) RemoveItemAt(i, SourceName, sourceItems, sourceControl);
-        if (FindItemByUid(item.Uid, ingredientEquips, out int j) != null) RemoveItemAt(j, EquipName, ingredientEquips, ingredientControl);
+        if (Root == null || item == null || updating) return;
+        if (Owner.FindItem(item.Uid) == null) Drop(item, SourceName, sourceItems, sourceControl);
+        if (!Owner.InInventory(item.Uid)) Drop(item, EquipName, ingredientEquips, ingredientControl);
     }
 }

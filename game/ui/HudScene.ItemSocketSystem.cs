@@ -16,7 +16,7 @@ public partial class HudScene
 {
     ItemSocketSystemDialogController itemSocketSystem;   // from open until the close
     MovieDialog itemSocketSystemMovie;                   // the movie, from open until the unload
-    Action unwatchItemSocketSystem;
+    Action unwatchItemSocketSystem, reopenItemSocketSystem;
     int itemSocketSystemTab;                             // SelectTab on a shut window: the tab of its next open
 
     bool ItemSocketSystemOpen => itemSocketSystem != null && !itemSocketSystem.IsClosed;
@@ -41,9 +41,13 @@ public partial class HudScene
 
     void OpenItemSocketSystem()
     {
-        if (ItemSocketSystemOpen) return;
+        if (!ItemSocketSystemOpen) OpenItemSocketSystemWith(null);
+    }
+
+    /// <summary>Opens the window; <paramref name="old"/> is the same window drawn another way, whose pages and requests it takes over.</summary>
+    void OpenItemSocketSystemWith(ItemSocketSystemDialogController old)
+    {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("item socket system: needs the live session"); return; }
-        if (itemSocketSystemMovie != null) { itemSocketSystemMovie.Host.Unload(); itemSocketSystemMovie.QueueFree(); itemSocketSystemMovie = null; }
         var table = hudModel.Tables.Items;
         var c = new ItemSocketSystemDialogController
         {
@@ -64,24 +68,50 @@ public partial class HudScene
             GemStoneUpgradeSaleRate = () => live.GameRuleSales.GemStoneUpgradeRate,   // CGameRule::GetSaleGemStoneUpgradeRate
             AbilityRate = type => live.OwnAbilityRate(type),                          // CEquipment::GetAbilityRate (0xac)
         };
-        c.SelectTab(itemSocketSystemTab);
-        itemSocketSystemTab = 0;
-        if (ChangeItem is not 0 and var uid) c.Pick(uid);
+        if (old != null) c.TakeOver(old);
+        else
+        {
+            c.SelectTab(itemSocketSystemTab);
+            itemSocketSystemTab = 0;
+            if (ChangeItem is not 0 and var uid) c.Pick(uid);
+        }
         c.NoticeText += SystemNoticeText;
         c.PlaySound += key => FieldAudio.Instance?.PlayUi(key);
         // NotifyGameEventChanged while the window is open (the gem page's vfunc_7 registers, its reset unregisters)
         Action<int, string, int> gameEventChanged = (_, name, _) => { if (itemSocketSystem == c) c.OnGameEventChanged(name); };
         live.EventStates.Changed += gameEventChanged;
-        c.Unloaded += () =>
-        {
-            live.EventStates.Changed -= gameEventChanged;
-            itemSocketSystemMovie?.Host.Unload(); itemSocketSystemMovie?.QueueFree(); itemSocketSystemMovie = null;
-        };
+        c.Gone += () => live.EventStates.Changed -= gameEventChanged;
+        ShowItemSocketSystem(c, OpenItemSocketSystemWith);
+    }
+
+    /// <summary>Shows the window of <paramref name="c"/>; <paramref name="again"/> opens it once more with what it leaves.</summary>
+    void ShowItemSocketSystem(ItemSocketSystemDialogController c, Action<ItemSocketSystemDialogController> again)
+    {
+        UnloadItemSocketSystem();
+        c.Unloaded += () => { if (itemSocketSystem == c) UnloadItemSocketSystem(); };
         itemSocketSystem = c;
         BindBoxAnswers();
-        itemSocketSystemMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        reopenItemSocketSystem = () =>
+        {
+            if (itemSocketSystem != c || c.IsClosed || itemSocketSystemMovie == null) return;
+            var view = itemSocketSystemMovie;
+            itemSocketSystemMovie = null;                    // it goes once its pages are the new window's
+            again(c);
+            c.Close();
+            view.Host.Unload();
+            view.QueueFree();
+        };
+        itemSocketSystemMovie = NewSocketView(c, () => { if (itemSocketSystem == c) reopenItemSocketSystem?.Invoke(); });
         GD.Print($"item socket system: load={itemSocketSystemMovie.Loaded}");
         uiRoot.AddChild(itemSocketSystemMovie);
+    }
+
+    void UnloadItemSocketSystem()
+    {
+        if (itemSocketSystemMovie is not { } m) return;
+        itemSocketSystemMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
     }
 
     /// <summary>The dialog's packet entry (0xde) and its item events (the pages' UIItemEventListener).</summary>
@@ -100,15 +130,18 @@ public partial class HudScene
         live.Items.Added += onAdded;
         live.Items.Removed += onRemoved;
         live.Items.Changed += onChanged;
+        Action<int, int, int> onError = (code, _, _) => { if (code == ItemInventoryAnswer.BagFull && ItemSocketSystemOpen) itemSocketSystem.BagFull(); };
+        live.Items.ErrorReceived += onError;
         unwatchItemSocketSystem = () =>
         {
             live.ItemSocketSystemReceived -= onPacket;
             live.Items.Added -= onAdded;
             live.Items.Removed -= onRemoved;
             live.Items.Changed -= onChanged;
+            live.Items.ErrorReceived -= onError;
             if (ItemSocketSystemOpen) itemSocketSystem.Close();
             itemSocketSystem = null;
-            if (itemSocketSystemMovie != null) { itemSocketSystemMovie.Host.Unload(); itemSocketSystemMovie.QueueFree(); itemSocketSystemMovie = null; }
+            UnloadItemSocketSystem();
         };
     }
 

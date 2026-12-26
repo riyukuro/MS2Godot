@@ -98,3 +98,24 @@ Both windows are pages of one movie, so they share its pictures (`HudScene.Encha
   for the desktop, `PhoneEnchantWindow` and `PhoneRemakeWindow` (both a `PhoneUpgradeWindow`) for the phone.
 - `PanelFilm` steps the clips of the result film from the movie's own layout; the desktop canvas and `PhoneUpgradeCanvas` draw the same one.
 - In `NativeArt.Find` a path part `*label` is the clip without a name that stands in the frame with that label.
+
+## Limit break and enchant transfer
+
+Two movies with the same bones: a list of items, the item put in, its materials, one button and a result film.
+
+- The rules and the frames stand in `BoardWindowState`, the desktop places in `BoardWindow`, the phone page in `PhoneBoardWindow`. The two
+  controllers fill them through `IBoardController`; what a window shows is one `BoardInfo`.
+- A payment is out until its own answer comes: no timeout and no other packet gives the button back. A mere choice ends after a second.
+- `Original windows`, or a phone page in place of the desktop window, takes over the item put in, the request still out and the question on
+  the screen (`TakeOver`).
+- `BoardFilm` walks the parts of the movie's own page, so the two data sets may have different holders.
+
+## Sockets and gemstones
+
+One movie with up to five pages: gem upgrade, gems in and out, unlocking, socket transfer and gem swap (global data has the first three).
+
+- The rules and the frames stand in `SocketWindowState`, the desktop places in `SocketWindow`, the phone page in `PhoneSocketWindow`. The
+  controller's pages fill one `SocketBoard` each; the call to the movie is built from the same record.
+- One request is out for the whole window, whichever page asked. Its answer goes to that page, also after the tab was changed.
+- `SocketFilm` places every part from the page's own frames. Bursts that the movie repeats go on after the film has ended.
+- `DrawPulsing` draws a text whose light goes up and down with a clip, `DrawAllLines(marked:, centred:)` a help text with its colours.

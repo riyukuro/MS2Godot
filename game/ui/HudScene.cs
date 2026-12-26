@@ -7073,6 +7073,7 @@ public partial class HudScene : Node, IUiStageHost
         if (skillArt == null && skillArtStarted == null) PrepareSkillArt();
         if (shopArt == null && shopArtStarted == null) PrepareShopArt();
         if (enchantArt == null && enchantArtStarted == null) PrepareEnchantArt();
+        PrepareBoardArts();
         PrepareStoreArt();
         OptionArt.Prepare(assets, PhoneUi.Chosen(GetWindow()));
         PrepareMailArt();

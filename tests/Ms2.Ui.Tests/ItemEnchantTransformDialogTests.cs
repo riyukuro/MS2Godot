@@ -17,7 +17,7 @@ namespace Ms2.Ui.Tests;
 /// (FUN_140c3d5a0), the pick (OnSelectTargetItem / SelectTargetItem), the send (OnSubmitTransform), the 0x104 answer
 /// (OnTransformResult), the retry and the close.</summary>
 [DataFixture]
-public class ItemEnchantTransformDialogTests
+public partial class ItemEnchantTransformDialogTests
 {
     static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
     static readonly PerDataSet<PackSet> packsBySet = new();
@@ -63,6 +63,11 @@ public class ItemEnchantTransformDialogTests
                 if (Row != null) break;
             }
             if (Row == null) Assert.Ignore("the data has no enchant transform row for a known item");
+            Wire();
+        }
+
+        public void Wire()
+        {
             C.Send = Sent.Add;
             C.GearItems = () => Gear;
             C.Now = () => Now;
@@ -71,9 +76,12 @@ public class ItemEnchantTransformDialogTests
             C.NoticeText += Notices.Add;
         }
 
-        public void Load()
+        public BoardHand Hand;
+        public void Load(BoardLook look = BoardLook.Movie, Phone.PhoneScreen? on = null, double text = 1)
         {
-            var (rt, p) = src.Open(C.Movie, r => r.Budget = 20_000_000);
+            if (look != BoardLook.Movie) Hand = new BoardHand(C, look, on, text);
+            var p = Hand?.Player ?? src.Open(C.Movie, r => r.Budget = 20_000_000).Item2;
+            var rt = p.RT;
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
             Player = p;
@@ -237,6 +245,76 @@ public class ItemEnchantTransformDialogTests
         Assert.That(c.Outputs, Is.Empty);
         Assert.That(c.SubmitLabel, Is.EqualTo(r.T("s_item_enchant_transform_submit")));
         Assert.That(c.SubmitEnabled, Is.False);
+    }
+
+    // ---- nothing is paid twice, and no answer about something else counts
+
+    [GameData]
+    [Test]
+    public void OneTransferIsOutUntilItsAnswer()
+    {
+        var r = new Rig { Money = long.MaxValue };
+        r.Add(1); r.Add(2);
+        r.Load();
+        var c = r.C;
+        c.OnTransformResult();
+        c.Choose(1);
+        c.OnTransformResult();
+        Assert.That(c.State, Is.EqualTo(1), "an answer to nothing");
+        c.OnSubmitTransform();
+        c.OnSubmitTransform();
+        c.Choose(2);
+        c.OnSubmitRetry();
+        r.Now += 100_000;
+        r.Gear.RemoveAt(0);
+        c.BagChanged();
+        c.OnSubmitTransform();
+        Assert.That((r.Sent.Count, c.Waits, c.Selected.Uid), Is.EqualTo((1, BoardWait.Pay, 1L)));
+        c.OnTransformResult();
+        Assert.That((c.State, c.Waits, c.Targets.Single().Uid), Is.EqualTo((2, BoardWait.None, 2L)));
+        c.OnTransformResult();
+        c.OnSubmitTransform();
+        Assert.That((r.Sent.Count, c.State), Is.EqualTo((1, 2)));
+    }
+
+    [GameData]
+    [Test]
+    public void AnItemThatIsGoneOrLockedLeavesTheBoard()
+    {
+        var r = new Rig { Money = long.MaxValue };
+        r.Add(1); r.Add(2); r.Add(3);
+        r.Load();
+        var c = r.C;
+        c.Choose(2);
+        r.Gear.RemoveAt(0);
+        c.BagChanged();
+        Assert.That((c.State, c.Selected?.Uid), Is.EqualTo((1, (long?)2)), "another item is gone");
+        r.Gear.RemoveAt(0);
+        c.BagChanged();
+        Assert.That((c.State, c.Selected, c.SubmitEnabled), Is.EqualTo((0, (Item)null, false)));
+        c.OnSubmitTransform();
+        Assert.That(r.Sent, Is.Empty);
+    }
+
+    [GameData]
+    [Test]
+    public void AnotherLookTakesTheTransferOver()
+    {
+        var r = new Rig { Money = long.MaxValue };
+        r.Add(1); r.Add(2);
+        r.Load();
+        r.C.Choose(2);
+        r.C.OnSubmitTransform();
+        var next = new Rig { C = new ItemEnchantTransformDialogController { TakeOver = r.C.Unanswered }, Money = long.MaxValue };
+        next.Wire();
+        next.Add(1); next.Add(2);
+        r.C.Close();
+        next.Load();
+        Assert.That((next.C.Selected?.Uid, next.C.Waits, next.C.SubmitEnabled), Is.EqualTo(((long?)2, BoardWait.Pay, false)));
+        next.C.OnSubmitTransform();
+        Assert.That(next.Sent, Is.Empty, "it is paid for already");
+        next.C.OnTransformResult();
+        Assert.That(next.C.State, Is.EqualTo(2));
     }
 
     [GameData]
