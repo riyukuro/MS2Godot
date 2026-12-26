@@ -87,6 +87,7 @@ public partial class HudScene
         ShowExpBars();
         ShowParty();
         ShowQuestGuide();
+        ShowHighlightMenu();
         ShowCommunityAsChosen();
         ShowMailWindows();
         ShowGuildWindow();

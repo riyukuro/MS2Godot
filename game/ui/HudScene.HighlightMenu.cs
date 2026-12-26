@@ -71,7 +71,7 @@ public partial class HudScene
             if (gameStart) c.GameStart();                                // NotifyGameStart (:415): FUN_140c24470
             bottomAlign.Menu = c;
             if (recallNotify != null) { bottomAlign.Recall = recallNotify; recallNotify.AlignManager = bottomAlign; }
-            highlightMenuMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+            highlightMenuMovie = NewHighlightView(c);
         }
         ui.AddChild(highlightMenuMovie);
         WatchHighlightMenu();

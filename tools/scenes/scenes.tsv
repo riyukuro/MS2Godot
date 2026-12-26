@@ -35,6 +35,7 @@ mail_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@
 trade_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 party_search_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 system_menu_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
+highlight_menu	-		--options-file @OPTS@ --window-ui=native	300
 talk_window	-		--size 1280x720		--fixed-fps 60
 front_end_options	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@
 music_route	-		--options-file @OPTS@

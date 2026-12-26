@@ -94,6 +94,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, ChatCanvas.Movie, ChatCanvas.Ask, typeof(ChatCanvas));
         Walk(set, assets, GroupChatCanvas.Movie, GroupChatCanvas.Ask, typeof(GroupChatCanvas));
         Walk(set, assets, GroupChatBarCanvas.Movie, GroupChatBarCanvas.Ask, typeof(GroupChatBarCanvas));
+        Walk(set, assets, HighlightCanvas.Movie, HighlightCanvas.Ask, typeof(HighlightCanvas));
         Walk(set, assets, ChatCanvas.Movie, PhoneChatCanvas.Ask, typeof(PhoneChatCanvas));
         Walk(set, assets, MessageBoxCanvas.Movie, MessageBoxCanvas.Ask, typeof(MessageBoxCanvas), typeof(MessageBoxLayout));
         Walk(set, assets, PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, typeof(PhoneChatCanvas));

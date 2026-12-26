@@ -1,0 +1,66 @@
+using Godot;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>The notice buttons drawn natively (<see cref="Native.HighlightCanvas"/>) in place of their movie, and when the movie is
+/// shown instead: with the option "Original windows", or when the player's UI packs lack a part.</summary>
+public partial class HudScene
+{
+    Native.NativeWindowArt highlightArt;
+    Task<Native.NativeWindowArt> highlightArtStarted;
+    bool highlightArtBroken;
+
+    /// <summary>A part of the display, on the screen with the first frame: its pictures are flattened on a worker while the rest is made.</summary>
+    void PrepareHighlightArt()
+    {
+        if (Settings.OriginalInventory || highlightArtBroken || highlightArt != null || assets == null) return;
+        highlightArtStarted ??= Native.NativeWindowArt.StartPart(assets, Native.HighlightCanvas.Movie, Native.HighlightCanvas.Ask);
+    }
+
+    bool HighlightArtReady()
+    {
+        if (Settings.OriginalInventory || highlightArtBroken) return false;
+        try { highlightArt ??= Native.NativeWindowArt.Finish(highlightArtStarted, assets, Native.HighlightCanvas.Movie, Native.HighlightCanvas.Ask); }
+        catch (Exception e) { RefuseHighlightArt(e.Message); }
+        highlightArtStarted = null;
+        if (highlightArt?.Pictures.Broken is { } what) RefuseHighlightArt(what);
+        return !highlightArtBroken;
+    }
+
+    void RefuseHighlightArt(string what)
+    {
+        GD.PushWarning($"notice buttons: the original ones are shown, the UI packs lack a part of the new ones ({what})");
+        highlightArt?.EndReads();
+        highlightArt = null;
+        highlightArtBroken = true;
+    }
+
+    void HighlightPartMissing(string what)
+    {
+        RefuseHighlightArt(what);
+        if (IsInsideTree()) ShowHighlightMenu();
+    }
+
+    MovieDialog NewHighlightView(HighlightGameMenuController c)
+    {
+        var window = ScreenMode.PixelSize(GetWindow());
+        if (!HighlightArtReady())
+        {
+            c.Native = null;
+            return new MovieDialog(assets, c, hudModel, window);
+        }
+        var native = new HighlightBarHost(c);
+        var m = new MovieDialog(assets, c, hudModel, window, native: native);
+        m.View.ShowNative(new Native.HighlightCanvas(native, assets, highlightArt, m.View.ResolveImage, HighlightPartMissing));
+        return m;
+    }
+
+    /// <summary>Gives the buttons to the canvas or back to the movie, by the option.</summary>
+    void ShowHighlightMenu()
+    {
+        if (highlightMenu == null || !IsInstanceValid(highlightMenuMovie) || HighlightArtReady() == (highlightMenu.Native != null)) return;
+        highlightMenuMovie = highlightMenuMovie.ReplacedBy(() => NewHighlightView(highlightMenu));
+    }
+}

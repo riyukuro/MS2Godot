@@ -190,6 +190,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareMainBarArt();
         PreparePartyArt();
         PrepareQuestGuideArt();
+        PrepareHighlightArt();
 
         xblock = World.FieldContents.PendingXBlock ?? ArgField() ?? Field.StartFieldOf(assets.Packs);   // as Field picks it; the field scene consumes the move
         xblockFieldId = XblockFieldId();
