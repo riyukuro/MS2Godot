@@ -552,6 +552,7 @@ public abstract class BlackMarketWindowState : IBlackMarketWindow
             { Own: true, State: 3 } => "$s_blackmarket_btn_cancel_sell_expired",
             { Own: true } => "$s_blackmarket_btn_cancel_sell",
             { State: 3 } => "$s_blackmarket_btn_buy_expired",
+            { State: 4 } => "$s_shop_soldout",
             _ => "$s_blackmarket_btn_buy",
         };
     }
@@ -566,8 +567,8 @@ public abstract class BlackMarketWindowState : IBlackMarketWindow
         var g => g.Period,
     };
 
-    /// <summary>A row's button takes a press. One of goods that are sold out does too: the press says so.</summary>
-    public bool RowEnabled(int row) => !Waiting && !Loading && (GoodsAt(row) is { } g ? g.Own || g.State is 2 or 4 : MesosAt(row) != null);
+    /// <summary>A row's button takes a press. Of goods that are sold out or whose sale is over it says that instead of offering them.</summary>
+    public bool RowEnabled(int row) => !Waiting && !Loading && (GoodsAt(row) is { } g ? g.Own || g.State == 2 : MesosAt(row) != null);
 
     /// <summary>A row's button: buys the goods, or takes the own ones back.</summary>
     public void PickButton(int row)

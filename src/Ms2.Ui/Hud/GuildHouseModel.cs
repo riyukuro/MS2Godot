@@ -21,6 +21,9 @@ public sealed class GuildHouseModel
     /// <summary>Something else is to be seen; true: another house.</summary>
     public Action<bool> Changed = static _ => { };
 
+    /// <summary>The back key's step inside the window; false when only the window itself is left to close.</summary>
+    public Func<bool> StepBack = static () => false;
+
     // ---- the controller's side
 
     /// <summary>Another level was chosen, another house, or the button was pressed.</summary>

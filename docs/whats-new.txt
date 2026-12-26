@@ -7,6 +7,12 @@
 [2026-12-25.8]
 en: Global servers: the wedding mark in another player's character window tells how many days the couple has been married.
 ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4\uC758 \uCE90\uB9AD\uD130 \uCC3D\uC5D0\uC11C \uACB0\uD63C \uD45C\uC2DC\uC5D0 \uACB0\uD63C\uD55C \uC9C0 \uBA70\uCE60\uC9F8\uC778\uC9C0 \uB098\uC635\uB2C8\uB2E4.
+en: Global servers: item tooltips name every stat in your language. The item search shows names with < and > as they are written.
+ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uC544\uC774\uD15C \uD234\uD301\uC758 \uB2A5\uB825\uCE58 \uC774\uB984\uC774 \uC120\uD0DD\uD55C \uC5B8\uC5B4\uB85C \uB098\uC635\uB2C8\uB2E4. \uC544\uC774\uD15C \uAC80\uC0C9\uC5D0\uC11C < \uC640 > \uAC00 \uB4E4\uC5B4\uAC04 \uC774\uB984\uB3C4 \uADF8\uB300\uB85C \uBCF4\uC785\uB2C8\uB2E4.
+en: On phones the back key closes what lies over the bag or the guild house first. The Black Market says at once when goods are sold out.
+ko: \uD734\uB300\uD3F0\uC758 \uB4A4\uB85C \uBC84\uD2BC\uC740 \uAC00\uBC29\uC774\uB098 \uAE38\uB4DC \uD558\uC6B0\uC2A4 \uC704\uC5D0 \uC5F4\uB9B0 \uAC83\uBD80\uD130 \uB2EB\uC2B5\uB2C8\uB2E4. \uBE14\uB799\uB9C8\uCF13\uC5D0\uC11C \uB2E4 \uD314\uB9B0 \uBB3C\uAC74\uC740 \uBC14\uB85C \uD488\uC808\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: With large texts the tip balloon holds all its lines, and the Meret Market's basket and gift page fit the screen.
+ko: \uAE00\uC790\uB97C \uD06C\uAC8C \uD574\uB3C4 \uB3C4\uC6C0\uB9D0 \uD48D\uC120\uC5D0 \uBAA8\uB4E0 \uC904\uC774 \uB4E4\uC5B4\uAC00\uACE0, \uBA54\uB7FF \uB9C8\uCF13\uC758 \uC7A5\uBC14\uAD6C\uB2C8\uC640 \uC120\uBB3C \uD654\uBA74\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2026-12-25.7]
 en: The windows for limit breaks and for transferring an enchant are drawn anew too, with a page of their own on phones. A double click pays only once.
