@@ -229,7 +229,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         return y + M.Text(56);
     }
 
-    /// <summary>A price with the coin its text ends in, both in the middle of their room.</summary>
+    /// <summary>A price with the coin of its text behind it, wherever the text has it, both in the middle of their room.</summary>
     protected PhonePart Price(string fee, int middle, int y, int width)
     {
         string words = PhoneMarkup.Text(fee ?? "").TrimEnd(), coin = null;
