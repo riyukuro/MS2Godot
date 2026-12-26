@@ -110,7 +110,7 @@ em que um de vocês não entra no jogo.</value>
     <value>Selecionar tudo</value>
   </data>
   <data name="$s_wedding_guest_tab_stranger" xml:space="preserve">
-    <value>Digite o nome do personagem.</value>
+    <value>Digite o nome de quem você quer convidar.</value>
   </data>
   <data name="$s_wedding_guest_tab_stranger_find" xml:space="preserve">
     <value>Pesquisar</value>
@@ -706,10 +706,10 @@ Leve um equipamento além do limite de encantamento.</value>
     <value>Este item não pode ser negociado.</value>
   </data>
   <data name="$s_ms2godot_bag_no_sell" xml:space="preserve">
-    <value>Este item não pode ser vendido.</value>
+    <value>Você não pode vender este item.</value>
   </data>
   <data name="$s_ms2godot_bag_no_store" xml:space="preserve">
-    <value>Este item não pode ser armazenado.</value>
+    <value>Você não pode armazenar este item.</value>
   </data>
   <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
     <value>O manequim não pode usar este item.</value>
@@ -718,7 +718,7 @@ Leve um equipamento além do limite de encantamento.</value>
     <value>Este item não pode ser doado.</value>
   </data>
   <data name="$s_ms2godot_bag_no_dismantle" xml:space="preserve">
-    <value>Este item não pode ser desmanchado.</value>
+    <value>Você não pode desmanchar este item.</value>
   </data>
   <data name="$s_ms2godot_bag_no_lock" xml:space="preserve">
     <value>Este item não pode ser bloqueado.</value>
@@ -910,7 +910,7 @@ Leve um equipamento além do limite de encantamento.</value>
     <value>Não é possível agora.</value>
   </data>
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
-    <value>Este item está bloqueado.</value>
+    <value>Você bloqueou este item.</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Um momento, por favor.</value>
@@ -1224,7 +1224,7 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
     <value>Padrão: 0 (o ângulo do original). De -15 a +45.</value>
   </data>
   <data name="$s_ms2godot_opt_max_zoom_out" xml:space="preserve">
-    <value>Distância máxima de zoom</value>
+    <value>Afastamento máximo</value>
   </data>
   <data name="$s_ms2godot_opt_lets_the_follow_camera_zoom_out" xml:space="preserve">
     <value>Deixa a câmera se afastar além do limite do original.</value>
@@ -2832,7 +2832,7 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
     <value>A conexão demorou demais. Verifique sua internet ou o status do servidor.</value>
   </data>
   <data name="$s_ms2godot_say_server_refused_the_connection_the" xml:space="preserve">
-    <value>O servidor recusou a conexão. Ele pode estar offline ou reiniciando.</value>
+    <value>O servidor não aceitou a conexão. Ele pode estar offline ou reiniciando.</value>
   </data>
   <data name="$s_ms2godot_say_server_host_is_down_check_server" xml:space="preserve">
     <value>O servidor está fora do ar. Verifique o status e tente mais tarde.</value>
@@ -2988,7 +2988,7 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
     <value>Convite de equipe</value>
   </data>
   <data name="$s_ms2godot_say_party_invite_from_n0" xml:space="preserve">
-    <value>{0} convidou você para uma equipe.</value>
+    <value>Você recebeu um convite de equipe de {0}.</value>
   </data>
   <data name="$s_ms2godot_say_you_received_a_party_invite" xml:space="preserve">
     <value>Você recebeu um convite de equipe.</value>
@@ -3597,7 +3597,7 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
     <value>Em janela</value>
   </data>
   <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
-    <value>Tela cheia em janela</value>
+    <value>Janela em tela cheia</value>
   </data>
   <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
     <value>Tela cheia</value>
@@ -3933,10 +3933,10 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
     <value>Este item não pode passar do limite.</value>
   </data>
   <data name="s_unlimited_enchant_err_lack_ingredient" xml:space="preserve">
-    <value>Você não tem materiais suficientes.</value>
+    <value>Faltam materiais.</value>
   </data>
   <data name="s_unlimited_enchant_err_lack_meso" xml:space="preserve">
-    <value>Você não tem mesos suficientes.</value>
+    <value>Faltam mesos.</value>
   </data>
   <data name="s_unlimited_enchant_err_max_unlimited_grade" xml:space="preserve">
     <value>Este item já está no nível máximo.</value>

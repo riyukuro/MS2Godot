@@ -237,7 +237,7 @@
     <value>组队邀请</value>
   </data>
   <data name="$s_mentoring_find_mentee_notify" xml:space="preserve">
-    <value>去寻找回归冒险家吧！</value>
+    <value>去找一位回归的冒险家吧！</value>
   </data>
   <data name="$s_mentoring_mentee_mymentor" xml:space="preserve">
     <value>我的资深冒险家</value>

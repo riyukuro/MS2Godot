@@ -702,28 +702,28 @@
     <value>習得</value>
   </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
-    <value>取引できないアイテムです。</value>
+    <value>このアイテムは取引に出せません。</value>
   </data>
   <data name="$s_ms2godot_bag_no_sell" xml:space="preserve">
-    <value>販売できないアイテムです。</value>
+    <value>このアイテムはお店で売れません。</value>
   </data>
   <data name="$s_ms2godot_bag_no_store" xml:space="preserve">
-    <value>保管できないアイテムです。</value>
+    <value>このアイテムは倉庫に入れられません。</value>
   </data>
   <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
     <value>マネキンに着せられないアイテムです。</value>
   </data>
   <data name="$s_ms2godot_bag_no_donate" xml:space="preserve">
-    <value>寄付できないアイテムです。</value>
+    <value>このアイテムは寄付できません。</value>
   </data>
   <data name="$s_ms2godot_bag_no_dismantle" xml:space="preserve">
-    <value>分解できないアイテムです。</value>
+    <value>このアイテムは分解できません。</value>
   </data>
   <data name="$s_ms2godot_bag_no_lock" xml:space="preserve">
     <value>ロックできないアイテムです。</value>
   </data>
   <data name="$s_ms2godot_bag_no_register" xml:space="preserve">
-    <value>登録できないアイテムです。</value>
+    <value>このアイテムは登録できません。</value>
   </data>
   <data name="$s_ms2godot_bag_no_play" xml:space="preserve">
     <value>ここでは演奏できないアイテムです。</value>
@@ -879,7 +879,7 @@
     <value>変更あり。再確認してください</value>
   </data>
   <data name="$s_ms2godot_trade_they_changed" xml:space="preserve">
-    <value>相手の内容が変わりました。もう一度確認してください。</value>
+    <value>相手の内容が変わりました。もう一度ご確認ください。</value>
   </data>
   <data name="$s_ms2godot_trade_mine_locked" xml:space="preserve">
     <value>自分の内容はロック中です。</value>
@@ -915,7 +915,7 @@
     <value>少々お待ちください。</value>
   </data>
   <data name="$s_ms2godot_shop_price_changed" xml:space="preserve">
-    <value>価格が変わりました。もう一度確認してください。</value>
+    <value>価格が変わりました。もう一度ご確認ください。</value>
   </data>
   <data name="$s_ms2godot_shop_price" xml:space="preserve">
     <value>価格</value>
@@ -1036,7 +1036,7 @@
     <value>サーバーを編集するには、環境設定で「配信者モード」をオフにしてください。</value>
   </data>
   <data name="$s_ms2godot_server_no_name" xml:space="preserve">
-    <value>名前を入力してください。</value>
+    <value>名前を入れてください。</value>
   </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>アドレスを「ホスト:ポート」の形で入力してください。</value>

@@ -607,7 +607,7 @@ Push a piece of equipment past its enchant cap.</value>
     <comment>Button help of the windows used with a gamepad: what the boss of a field on the world map leaves.</comment>
   </data>
   <data name="$s_ms2godot_pad_portal" xml:space="preserve" weblate-flags="max-length:22">
-    <value>Go through the portal</value>
+    <value>Use the portal</value>
     <comment>Button help of the windows used with a gamepad: the way through the portal of a field on the world map.</comment>
   </data>
   <data name="$s_ms2godot_pad_type" xml:space="preserve" weblate-flags="max-length:22">
@@ -971,15 +971,15 @@ Push a piece of equipment past its enchant cap.</value>
     <comment>Bag on a phone: the main button of a chosen item.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
-    <value>This item cannot be traded.</value>
+    <value>You can't trade this item.</value>
     <comment>Bag on a phone: why the item is grey while a trade is open.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_sell" xml:space="preserve">
-    <value>This item cannot be sold.</value>
+    <value>You can't sell this item.</value>
     <comment>Bag on a phone: why the item is grey while a shop is open.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_store" xml:space="preserve">
-    <value>This item cannot be stored.</value>
+    <value>You can't store this item.</value>
     <comment>Bag on a phone: why the item is grey while the storage is open.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
@@ -991,11 +991,11 @@ Push a piece of equipment past its enchant cap.</value>
     <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_dismantle" xml:space="preserve">
-    <value>This item cannot be dismantled.</value>
+    <value>You can't dismantle this item.</value>
     <comment>Bag on a phone: why the item is grey while items are taken apart.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_lock" xml:space="preserve">
-    <value>This item cannot be locked.</value>
+    <value>You can't lock this item.</value>
     <comment>Bag on a phone: why the item is grey while items are locked.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_register" xml:space="preserve">
@@ -1247,7 +1247,7 @@ Push a piece of equipment past its enchant cap.</value>
     <comment>Shop on a phone: why a button is grey when the game gives no reason of its own.</comment>
   </data>
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
-    <value>This item is locked.</value>
+    <value>You have locked this item.</value>
     <comment>Shop on a phone: why the item cannot be sold. The player locked it against mistakes.</comment>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
@@ -1403,7 +1403,7 @@ Push a piece of equipment past its enchant cap.</value>
     <comment>Server page: question before a server is removed. {0} is its name.</comment>
   </data>
   <data name="$s_ms2godot_server_ask_quit" xml:space="preserve">
-    <value>Do you want to quit?</value>
+    <value>Quit the game?</value>
     <comment>Server page: question before the program ends.</comment>
   </data>
   <data name="$s_ms2godot_server_ask_down" xml:space="preserve" weblate-flags="c-sharp-format">
@@ -3840,7 +3840,7 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>Put behind a message about the connection. {0} = an error number.</comment>
   </data>
   <data name="$s_ms2godot_say_map_transfer_failed_error_n0_please" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>Map transfer failed (error {0}). Please try again in a moment.</value>
+    <value>Map transfer failed (error {0}). Wait a moment, then try again.</value>
     <comment>Message: moving to another map failed. {0} = an error number.</comment>
   </data>
   <data name="$s_ms2godot_say_login_failed_error_n0_please_try" xml:space="preserve" weblate-flags="c-sharp-format">
@@ -4384,7 +4384,7 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>Design Lab (the player's own room for building games): message.</comment>
   </data>
   <data name="$s_ms2godot_say_the_project_is_still_loading_try" xml:space="preserve">
-    <value>The project is still loading. Try again in a moment.</value>
+    <value>The project is still loading. Wait a moment, then try again.</value>
     <comment>Design Lab (the player's own room for building games): message.</comment>
   </data>
   <data name="$s_ms2godot_say_no_projects_saved_yet" xml:space="preserve">
@@ -4408,7 +4408,7 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>Design Lab (the player's own room for building games): question before loading, when a script was changed too.</comment>
   </data>
   <data name="$s_ms2godot_say_delete_this_project_this_cannot_be" xml:space="preserve">
-    <value>Delete this project? This cannot be undone.</value>
+    <value>Delete this project? It will be gone for good.</value>
     <comment>Design Lab (the player's own room for building games): question.</comment>
   </data>
   <data name="$s_ms2godot_say_that_project_name_cannot_be_used_use" xml:space="preserve">
@@ -5276,11 +5276,11 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>Limit break window: refusal. The cap is the usual highest enchant level.</comment>
   </data>
   <data name="s_unlimited_enchant_err_lack_ingredient" xml:space="preserve">
-    <value>You don't have enough materials.</value>
+    <value>You are short of materials.</value>
     <comment>Limit break window: refusal.</comment>
   </data>
   <data name="s_unlimited_enchant_err_lack_meso" xml:space="preserve">
-    <value>You don't have enough mesos.</value>
+    <value>You are short of mesos.</value>
     <comment>Limit break window: refusal. Use the game's word for its money.</comment>
   </data>
   <data name="s_unlimited_enchant_err_max_unlimited_grade" xml:space="preserve">

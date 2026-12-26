@@ -703,13 +703,13 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
     <value>Lernen</value>
   </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
-    <value>Dieser Gegenstand kann nicht gehandelt werden.</value>
+    <value>Diesen Gegenstand kannst du nicht handeln.</value>
   </data>
   <data name="$s_ms2godot_bag_no_sell" xml:space="preserve">
-    <value>Dieser Gegenstand kann nicht verkauft werden.</value>
+    <value>Diesen Gegenstand kannst du nicht verkaufen.</value>
   </data>
   <data name="$s_ms2godot_bag_no_store" xml:space="preserve">
-    <value>Dieser Gegenstand kann nicht eingelagert werden.</value>
+    <value>Diesen Gegenstand kannst du nicht einlagern.</value>
   </data>
   <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
     <value>Die Puppe kann diesen Gegenstand nicht tragen.</value>
@@ -721,7 +721,7 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
     <value>Dieser Gegenstand kann nicht zerlegt werden.</value>
   </data>
   <data name="$s_ms2godot_bag_no_lock" xml:space="preserve">
-    <value>Dieser Gegenstand kann nicht gesperrt werden.</value>
+    <value>Diesen Gegenstand kannst du nicht sperren.</value>
   </data>
   <data name="$s_ms2godot_bag_no_register" xml:space="preserve">
     <value>Dieser Gegenstand kann nicht eingetragen werden.</value>
@@ -910,7 +910,7 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
     <value>Im Moment nicht möglich.</value>
   </data>
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
-    <value>Dieser Gegenstand ist gesperrt.</value>
+    <value>Du hast diesen Gegenstand gesperrt.</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Einen Moment bitte.</value>
@@ -3936,7 +3936,7 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
     <value>Du hast nicht genug Materialien.</value>
   </data>
   <data name="s_unlimited_enchant_err_lack_meso" xml:space="preserve">
-    <value>Du hast nicht genug Taler.</value>
+    <value>Dir fehlen Taler.</value>
   </data>
   <data name="s_unlimited_enchant_err_max_unlimited_grade" xml:space="preserve">
     <value>Dieser Gegenstand hat die höchste Stufe schon erreicht.</value>

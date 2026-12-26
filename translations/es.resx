@@ -1224,7 +1224,7 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
     <value>Predeterminado: 0 (el ángulo del original). De -15 a +45.</value>
   </data>
   <data name="$s_ms2godot_opt_max_zoom_out" xml:space="preserve">
-    <value>Distancia máxima de zoom</value>
+    <value>Alejamiento máximo</value>
   </data>
   <data name="$s_ms2godot_opt_lets_the_follow_camera_zoom_out" xml:space="preserve">
     <value>Permite alejar la cámara más que en el original.</value>
@@ -2856,7 +2856,7 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
     <value>(error {0})</value>
   </data>
   <data name="$s_ms2godot_say_map_transfer_failed_error_n0_please" xml:space="preserve">
-    <value>No se pudo cambiar de mapa (error {0}). Inténtalo de nuevo en un momento.</value>
+    <value>No se pudo cambiar de mapa (error {0}). Espera un momento y vuelve a intentarlo.</value>
   </data>
   <data name="$s_ms2godot_say_login_failed_error_n0_please_try" xml:space="preserve">
     <value>No se pudo iniciar sesión (error {0}). Inténtalo de nuevo o comprueba el estado del servidor.</value>
