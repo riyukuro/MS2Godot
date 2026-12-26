@@ -85,8 +85,8 @@ public partial class RemoteEntryCostCheck
     }
 
     /// <summary>The same of players on mounts (res://tests/remote_ride_picture.tscn): both on the engine's poses, then both on
-    /// their skeletons, held still standing and running at samples the skeleton's keys have (30 a second). The posed ones are drawn
-    /// at two times in the same pose: what differs between those runs by itself (an effect on the mount) and is left out.</summary>
+    /// their skeletons, held still standing and running at samples the skeleton's keys have (30 a second). Both are drawn
+    /// at two times in the same pose: what differs between those moves by itself (an effect that flies around) and is left out.</summary>
     async Task RidePictures()
     {
         string shot = System.Environment.GetEnvironmentVariable("MS2_ENTRY_SHOT");
@@ -97,13 +97,13 @@ public partial class RemoteEntryCostCheck
         var g = new List<Pc>();
         foreach (var p in Group(rows.Count)) { p.User.Ride = null; p.User.User.Gender = 1; g.Add(new Pc(p.User, null)); }
         await Pass("riders", g, () => g.ForEach(Send), false, true);
-        var pictures = new List<(byte[], byte[])>[] { new(), new(), new() };
+        var pictures = new List<(byte[], byte[])>[] { new(), new(), new(), new() };
         var acts = new[] { ("IDLE", 0.7), ("RUN", 0.2), ("RUN", 0.4) };
-        for (int pass = 0; pass < 3; pass++)
+        for (int pass = 0; pass < 4; pass++)
         {
-            int route = pass == 2 ? 1 : 0;
+            int route = pass >= 2 ? 1 : 0;
             Settings.NativeNpcPoses = route == 0;
-            for (int i = 0; pass != 1 && i < g.Count; i++) { layer.OnRide(Off(g[i].User.ObjectId)); layer.OnRide(On(g[i].User.ObjectId, rows[i])); }
+            for (int i = 0; pass % 2 == 0 && i < g.Count; i++) { layer.OnRide(Off(g[i].User.ObjectId)); layer.OnRide(On(g[i].User.ObjectId, rows[i])); }
             for (int i = 0; i < 1500 && (layer.HeldRides > 0 || layer.Poses is { Settled: false }); i++) await Frame();
             for (int i = 0; i < 90; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);   // landed
             var pcs = g.Select(p => layer.PcOf(p.User.ObjectId)).ToList();
@@ -127,12 +127,12 @@ public partial class RemoteEntryCostCheck
                     if (route == 0) { pc.Baked.MirrorDue = true; pc.Baked.MirrorFade = 0; }
                 }
                 if (route == 0) layer.Poses._Process(0);
-                pictures[pass].Add(await Two(shot == null ? null : $"{shot}-{pictures[pass].Count}-{(pass == 0 ? "posed" : pass == 1 ? "again" : "skeleton")}.png"));
+                pictures[pass].Add(await Two(shot == null ? null : $"{shot}-{pictures[pass].Count}-{(pass switch { 0 => "posed", 1 => "again", 2 => "skeleton", _ => "skeleton-again" })}.png"));
             }
             layer.ProcessMode = ProcessModeEnum.Inherit;
         }
         Settings.NativeNpcPoses = true;
-        for (int k = 0; k < acts.Length; k++) Alike($"{acts[k].Item1} at {acts[k].Item2} s", none, pictures[2][k].Item1, pictures[2][k].Item2, (pictures[0][k].Item1, pictures[1][k].Item1));
+        for (int k = 0; k < acts.Length; k++) Alike($"{acts[k].Item1} at {acts[k].Item2} s", none, pictures[2][k].Item1, pictures[3][k].Item1, (pictures[0][k].Item1, pictures[1][k].Item1));
     }
 
     const int PictureStep = 24;
