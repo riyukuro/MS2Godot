@@ -331,4 +331,20 @@ public class NativeDamageMeterTests
         Assert.That((m.TakeMarks() & NativeDamageMeter.Marks.Time) != 0, Is.EqualTo(m.Titled));
         if (kind == "own" || open) Assert.That(m.Titled);
     }
+
+    /// <summary>A closed meter's dialog is freed, its part is still there for the next one: the touch controls that go, and another meter
+    /// that opens, still speak to it. They did so into nothing, and the HUD that left the field stopped half way.</summary>
+    [Test]
+    [GameData]
+    public void AMeterThatIsGoneTakesWhatThePhoneTellsIt([Values("party", "own")] string kind, [Values] bool open)
+    {
+        var r = new Rig(kind, true);
+        var m = r.Meter;
+        m.Touch = true;
+        if (open) m.Press(new object());
+        Assert.That(m.Open, Is.EqualTo(open));
+        r.H.Unload();
+        r.H.Release();
+        Assert.DoesNotThrow(() => { m.Fold(); m.Touch = false; m.Touch = true; });
+    }
 }
