@@ -115,8 +115,12 @@ internal static unsafe class NativeSort
     /// <summary>Bounds given so far (checks).</summary>
     public static long Gives;
 
-    [System.Diagnostics.Conditional("MS2_TESTHOOKS")]
-    static void Count() => System.Threading.Interlocked.Increment(ref Gives);
+    static void Count()
+    {
+#if MS2_TESTHOOKS
+        System.Threading.Interlocked.Increment(ref Gives);
+#endif
+    }
 
     /// <summary>What <see cref="Read"/> gives of one instance.</summary>
     [StructLayout(LayoutKind.Sequential)]
