@@ -7,8 +7,8 @@ namespace Ms2Godot;
 /// A copy of a ShaderMaterial as <c>Duplicate()</c> makes it (same shader, render priority, next pass shared, the
 /// parameters the material has set), without asking the rendering server each time. <c>Resource.Duplicate</c> walks the
 /// material's property list: the shader's uniform list (<c>get_shader_parameter_list</c>) and each uniform's default
-/// (<c>shader_get_parameter_default</c>). Both return a value, so with a separate render thread each one waits for the
-/// render thread to finish the frame before: one npc model made 16 such waits per material, and the warp into a town of
+/// (<c>shader_get_parameter_default</c>). The defaults return a value, so with a separate render thread each one waits for the
+/// render thread to finish the frame before (the list too, in an engine without patch 0097): one npc model made 16 such waits per material, and the warp into a town of
 /// NPCs held one frame for 3 s. Here the uniform names are asked once per shader and kept; a copy sets the parameters
 /// the source holds (<see cref="ShaderMaterial.GetShaderParameter"/> reads the material's own cache, no server call).
 /// </summary>
@@ -42,7 +42,8 @@ public static class MaterialCopy
     }
 
     /// <summary>The material uniforms of <paramref name="shader"/> (the names Duplicate copies), asked once per shader and
-    /// kept (GetShaderUniformList waits on the render thread and builds a new array of dictionaries per call).</summary>
+    /// kept: GetShaderUniformList builds a new array of dictionaries per call (about 0.6 ms for a character's 65). It waits on the
+    /// render thread only for a shader whose code was set again (engine patch 0097), which the game does not do.</summary>
     public static StringName[] UniformNames(Shader shader)
     {
         lock (uniforms)

@@ -2274,8 +2274,8 @@ public sealed class ModelBuilder
         {
             if (!instanceMade.Add(bakedPending[i])) continue;
             instanceWarm.Add(new ShaderMaterial { Shader = bakedPending[i] });
-            // and its uniform names, which a copy of a posed material asks (the face layer's, FaceTexture.Show): the first
-            // ask waits on the renderer, 36 ms in the first other player's move onto the engine's poses with no warm
+            // and its uniform names, which a copy of a posed material asks (the face layer's, FaceTexture.Show): the first ask
+            // builds the list of them (65 for a character, about 0.6 ms), here instead of in the frame that shows the face
             MaterialCopy.UniformNames(bakedPending[i]);
             made++;
         }

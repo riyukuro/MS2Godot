@@ -417,6 +417,9 @@ public class PoolThreadEngineCallTests
         new("tests/CharacterAlphaSortCheck.cs", "CharacterAlphaSort.SpheresOf(m, skin)", null,
             "the check of two bodies built side by side: eight threads ask for one mesh's spheres, which read the bind poses of a skin " +
             "nothing else holds (Skin.GetBindPose, no scene tree); joined before the check goes on, so none is left at the quit"),
+        new("tests/RenderWaitsCheck.cs", "got = Names(s2)", null,
+            "the check of the waits on the render thread: a worker asks a new shader's uniform list on purpose, as ShaderStore's does, " +
+            "while the render thread is held; joined in the same statement"),
         new("tests/WrapperRaceCheck.cs", "body(n)", null,
             "the wrappers' race check: eight threads that make engine calls on purpose (a shader material's shader read back, one " +
             "shader file loaded), as the race between them is what it tests; Run joins every thread before the check goes on, so " +
