@@ -375,7 +375,7 @@ public partial class PhoneWindowsDriver : Node
         Check(BagNow() is { Native: PhoneBagWindow } && PhoneWindows.Covers, "the bag alone is not the phone's");
         Check(Of<InventoryController>() is { Fitted: null, Dimmed: false } && Of<MyInfoController>() is { Fitted: null, Dimmed: false }, "the phone's bag is enlarged or darkened");
         // a move's field name comes over every window: it waits until the screen is the field's again
-        bool NameSeen() => hud.SystemText.Host.Child("m_fieldMessage") is { } banner && hud.SystemText.Host.Get(banner, "visible") is true;
+        bool NameSeen() => hud.SystemText.Native is { } part ? !part.FieldNameHidden : hud.SystemText.Host.Child("m_fieldMessage") is { } banner && hud.SystemText.Host.Get(banner, "visible") is true;
         var namePending = typeof(HudScene).GetField("fieldNamePending", Private)!;
         namePending.SetValue(hud, true);
         yield return 5;

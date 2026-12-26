@@ -1,0 +1,72 @@
+using Ms2.Avm2.Flash;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>Where the whisper, gift and boss notes stand on a phone (<see cref="WhisperPlace"/>).</summary>
+public class WhisperPlaceTests
+{
+    static readonly PhoneScreen Large = new(3120, 1440, 512, 145, 0, 0, 0);
+    static readonly RectD Chat = new(2512, 182, 605, 141), Buttons = new(2100, 610, 1000, 800);
+
+    [Test]
+    public void HangsUnderTheChatLineAboveTheButtons()
+    {
+        var place = WhisperPlace.Of(Large, 1, 1, Chat, default, default, Buttons);
+        Assert.That((place.X, place.AtLeft), Is.EqualTo((3117f, false)));
+        Assert.That(place.Scale * NativeWhisperNotify.LetterSize, Is.GreaterThanOrEqualTo(33.99));
+        Assert.That(place.Y, Is.GreaterThan(Chat.Y + Chat.H));
+        Assert.That(place.Y + place.High, Is.LessThan(Buttons.Y));
+        Assert.That(place.High, Is.GreaterThan(2 * NativeWhisperNotify.LeastBalloon * place.Scale), "two notes at least");
+        Assert.That(place.X - place.Wide, Is.GreaterThan(Large.Width / 2 + 200), "clear of the character");
+        Assert.That(place.LeastScale, Is.EqualTo(place.Scale));
+        Assert.That(WhisperPlace.Of(Large, 1, 2, Chat, default, default, Buttons).LeastScale, Is.EqualTo(place.Scale / 2).Within(.001));
+    }
+
+    [Test]
+    public void GoesUnderTheTickerAndTheEntrance()
+    {
+        var ticker = new RectD(2512, 339, 605, 141);
+        var under = WhisperPlace.Of(Large, 1, 1, Chat, ticker, default, Buttons with { Y = 700 });
+        Assert.That(under.Y, Is.GreaterThan(ticker.Y + ticker.H));
+        var entrance = new RectD(2800, 330, 300, 110);
+        Assert.That(WhisperPlace.Of(Large, 1, 1, Chat, default, entrance, Buttons).Y, Is.GreaterThan(entrance.Y + entrance.H));
+        var lower = entrance with { Y = 500 };
+        var over = WhisperPlace.Of(Large, 1, 1, Chat, default, lower, Buttons);
+        Assert.That((over.Y < lower.Y, over.Y + over.High < lower.Y), Is.EqualTo((true, true)));
+    }
+
+    /// <summary>The ticker leaves no room above the buttons: the notes stand beside the chat line, clear of the character.</summary>
+    [Test]
+    public void StandsBesideTheChatLineWithNoRoomUnderTheTicker()
+    {
+        var screen = new PhoneScreen(2400, 1080, 405, 145, 0, 0, 0);
+        RectD chat = new(1919, 182, 478, 112), ticker = new(1919, 306, 478, 100), buttons = new(1410, 423, 835, 601);
+        var place = WhisperPlace.Of(screen, 1, 1.5, chat, ticker, default, buttons);
+        Assert.That((place.X < chat.X, place.Y, place.Y + place.High < buttons.Y), Is.EqualTo((true, (float)chat.Y, true)));
+        Assert.That(place.X - place.Widest, Is.GreaterThan(screen.Width / 2 + 150));
+        var alone = WhisperPlace.Of(screen, 1, 1.5, chat, default, default, buttons);
+        Assert.That((alone.X, alone.Y > chat.Y + chat.H, alone.Widest > alone.Wide), Is.EqualTo((2397f, true, true)));
+        RectD kills = new(1080, 145, 384, 114);
+        var clear = WhisperPlace.Of(screen, 1, 1.5, chat, ticker, default, buttons, kills);
+        Assert.That((clear.Y, clear.X - clear.Widest > kills.X + kills.W), Is.EqualTo((place.Y, true)), "narrower, before the kill count");
+        var under = WhisperPlace.Of(screen, 1, 1.5, chat, ticker, default, buttons, kills with { W = 600 });
+        Assert.That((under.X, under.Y > kills.Y + kills.H), Is.EqualTo((place.X, true)), "or under it");
+    }
+
+    /// <summary>A mirrored layout has the chat line at the left: the notes begin where it does.</summary>
+    [Test]
+    public void FollowsAMirroredChatLineAndStandsAtTheEdgeWithoutOne()
+    {
+        var left = WhisperPlace.Of(Large, 1, 1, Chat with { X = 150 }, default, default, Buttons with { X = 20 });
+        Assert.That((left.X, left.AtLeft), Is.EqualTo((150f, true)));
+        Assert.That(left.X + left.Wide, Is.LessThan(Large.Width / 2 - 200));
+        foreach (var screen in new[] { Large, new PhoneScreen(2400, 1080, 405, 0, 0, 110, 0), new PhoneScreen(1280, 720, 270, 0, 0, 0, 0) })
+        {
+            var place = WhisperPlace.Of(screen, .5f, 1, default, default, default, default);
+            Assert.That((place.X < screen.Width - screen.Right, place.X - place.Wide > screen.Width / 2, place.Y > 0, place.Y + place.High < screen.Height), Is.EqualTo((true, true, true, true)));
+        }
+    }
+}

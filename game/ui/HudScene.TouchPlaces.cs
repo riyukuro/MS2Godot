@@ -854,6 +854,8 @@ public partial class HudScene
     {
         if (PhoneChatAt(at) || PhoneHouseAt(at) || PhoneFurnitureAt(at)) return TouchPiece.Taps;
         if (questGuide is { } quests && IsInstanceValid(quests) && MovieDialog.IsViewShown(quests) && quests.View.HitsShapesAt(at)) return TouchPiece.Taps;
+        if (communityPopup is { } ticker && IsInstanceValid(ticker) && MovieDialog.IsViewShown(ticker) && ticker.View.HitsShapesAt(at)) return TouchPiece.Taps;
+        if (rewardNotifyMovie is { } toast && IsInstanceValid(toast) && MovieDialog.IsViewShown(toast) && toast.View.HitsShapesAt(at)) return TouchPiece.Taps;
         if (CompactPanelAt(at)) return TouchPiece.Taps;
         if (TouchBuffAt(at)) return TouchPiece.Taps;      // held, it shows its tooltip
         if (TouchChatAt(at) is not { } m) return TouchPiece.None;

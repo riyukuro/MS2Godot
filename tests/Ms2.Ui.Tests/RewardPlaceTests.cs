@@ -1,0 +1,88 @@
+using Ms2.Avm2.Flash;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>Where the reward toasts stand on a phone (<see cref="RewardPlace"/>).</summary>
+public class RewardPlaceTests
+{
+    static readonly PhoneScreen Large = new(3120, 1440, 512, 145, 0, 0, 0);
+    static readonly RectD Globe = new(1400, 1150, 320, 230), Buttons = new(1907, 608, 1055, 761), Stick = new(180, 800, 560, 560);
+
+    /// <summary>The part of the field the toast is seen in.</summary>
+    static RectD Box(RewardPlace p, double title)
+    {
+        double w = Math.Max(RewardPlace.Band, title);
+        return new(p.X + (NativeRewardNotify.Bounds.W - w) / 2 * p.Scale, p.Y, w * p.Scale, NativeRewardNotify.Bounds.H * p.Scale);
+    }
+
+    [Test]
+    public void StandsInTheMiddleOverTheGlobe()
+    {
+        var place = RewardPlace.Of(Large, 1, 1, 100, Stick, Buttons, [Globe, default]);
+        var box = Box(place, 100);
+        Assert.That(box.X + box.W / 2, Is.EqualTo(1560).Within(1));
+        Assert.That(box.Y + box.H, Is.LessThan(Globe.Y));
+        Assert.That(place.Scale * 16, Is.GreaterThanOrEqualTo(34));
+        Assert.That(place.Reach * place.Scale, Is.GreaterThanOrEqualTo(141));
+        Assert.That(NativeRewardNotify.Button.Y * place.Scale + place.Y + (NativeRewardNotify.Button.H + place.Reach) / 2 * place.Scale, Is.LessThan(Globe.Y), "the button's reach");
+    }
+
+    [Test]
+    public void ALongTitleGivesWayToTheButtonsAndKeepsOffTheStick()
+    {
+        foreach (bool mirrored in new[] { false, true })
+        {
+            RectD At(RectD b) => mirrored ? b with { X = Large.Width - b.X - b.W } : b;
+            var (stick, buttons) = (At(Stick), At(Buttons));
+            var box = Box(RewardPlace.Of(Large, 1, 1, 470, stick, buttons, [Globe]), 470);
+            var (first, second) = mirrored ? (buttons, stick) : (stick, buttons);
+            Assert.That(box.X, Is.GreaterThan(first.X + first.W));
+            Assert.That(box.X + box.W, Is.LessThan(second.X));
+        }
+    }
+
+    /// <summary>On a small phone with large text a title is wider than the room between the stick and the buttons.</summary>
+    [Test]
+    public void ATitleWiderThanTheRoomStandsOverBoth()
+    {
+        var small = new PhoneScreen(1280, 720, 210, 145, 0, 0, 0);
+        RectD stick = new(190, 379, 182, 182), buttons = new(697, 376, 433, 312), globe = new(592, 559, 98, 140);
+        foreach (double title in new[] { 468.0, 703 })
+        {
+            var box = Box(RewardPlace.Of(small, 1, 1, title, stick, buttons, [globe]), title);
+            Assert.That(box.Y + box.H, Is.LessThan(376), $"title {title}");
+            Assert.That(box.X, Is.GreaterThanOrEqualTo(145), $"title {title}");
+            Assert.That(box.X + box.W, Is.LessThanOrEqualTo(1280), $"title {title}");
+        }
+        var narrow = Box(RewardPlace.Of(small, 1, 1, 200, stick, buttons, [globe]), 200);
+        Assert.That(narrow.Y + narrow.H, Is.GreaterThan(376).And.LessThan(559), "a short one keeps its place");
+    }
+
+    /// <summary>Large text: a title that would not fit is drawn smaller, down to plain letters, and keeps its place over the globe.</summary>
+    [Test]
+    public void ALargeTitleIsDrawnSmallerBeforeItLeavesItsPlace()
+    {
+        var phone = new PhoneScreen(2400, 1080, 405, 145, 0, 0, 0);
+        RectD stick = new(232, 436, 351, 351), buttons = new(1410, 423, 836, 602), globe = new(1129, 850, 144, 200);
+        var place = RewardPlace.Of(phone, 1, 1.5, 703, stick, buttons, [globe]);
+        var box = Box(place, 703);
+        Assert.That(box.X, Is.GreaterThan(583));
+        Assert.That(box.X + box.W, Is.LessThan(1410));
+        Assert.That(box.Y, Is.GreaterThan(540));
+        Assert.That(place.Scale * 16 * 1.5, Is.GreaterThanOrEqualTo(34 * .75), "letters");
+        Assert.That(place.Scale, Is.LessThan(RewardPlace.Of(phone, 1, 1.5, 300, stick, buttons, [globe]).Scale));
+        Assert.That(place.Reach * place.Scale, Is.GreaterThanOrEqualTo(111), "a finger, whatever the scale");
+    }
+
+    /// <summary>A bar at the upper edge, or beside the toast, does not lift it.</summary>
+    [Test]
+    public void OnlyWhatIsUnderItLiftsIt()
+    {
+        float alone = RewardPlace.Of(Large, 1, 1, 100, default, default, []).Y;
+        Assert.That(RewardPlace.Of(Large, 1, 1, 100, default, default, [new(1400, 40, 300, 80), new(200, 1000, 300, 80)]).Y, Is.EqualTo(alone));
+        Assert.That(RewardPlace.Of(Large, 1, 1, 100, default, default, [new(1500, 1000, 300, 80)]).Y, Is.LessThan(alone));
+    }
+}

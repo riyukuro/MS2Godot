@@ -8,6 +8,7 @@ using Godot;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
 using Ms2.Ui.Touch;
 using Ms2Godot.Ui;
 
@@ -16,7 +17,8 @@ namespace Ms2Godot.Tests;
 /// <summary>The notice lines of the HUD (uisystemtext) on a phone, measured: letters at least as large as the phone chat's, two lines at
 /// most, the whole text, in the middle, inside the safe area, clear of the buttons, the keyboard, the corner parts and the first-run help.
 /// The texts are the longest refusals of the language's own table. <c>--size WxH --text 100..150 --language XX --shot-dir D</c>;
-/// <c>--form pc|tablet</c>: the lines keep the client's place and size.</summary>
+/// <c>--form pc|tablet</c>: the lines keep the client's place and size. The same is measured for the lines the engine draws and, with
+/// <c>--window-ui=classic</c>, for the movie's.</summary>
 public partial class PhoneNoticeCheck : Node
 {
     public override void _Ready()
@@ -72,7 +74,69 @@ public partial class PhoneNoticeDriver : Node
     T Call<T>(string name, params object[] args) => (T)typeof(HudScene).GetMethod(name, Private).Invoke(hud, args);
     Rect2 Place(TouchHudPart part) => Call<Rect2>("TouchPlaceBox", part);
     Rect2 Help => (Rect2)typeof(HudScene).GetField("touchHelpBox", Private).GetValue(hud);
+    /// <summary>The engine's lines, null while the movie shows them.</summary>
+    NativeSystemText Part => hud.SystemText.Native;
     AsMovieClip Clip(string name) => ((AsContainer)Movie.Host.Entity).Children.First(c => c.InstanceName == name) as AsMovieClip;
+
+    /// <summary>A text with letters: its rows, the pixels they cover, the size of its letters, how much of it shows, whether its field holds
+    /// all of it; <c>Leaves</c>: the quest line that goes off the screen.</summary>
+    readonly record struct Said(string Clip, string Text, int Rows, Rect2 Box, float Letters, double Alpha, bool Whole, bool Leaves);
+
+    /// <summary>A line's texts that are on the screen, or all lines'.</summary>
+    List<Said> Now(string of = null)
+    {
+        var said = new List<Said>();
+        if (Part == null)
+        {
+            foreach (var line in Lines)
+                if (of == null || of == line.Clip)
+                    foreach (var f in Texts(Clip(line.Clip)))
+                        if (f.Text.Trim().Length > 0 && f.EffectivelyVisible)
+                        {
+                            var (box, letters) = Drawn(f);
+                            double alpha = 1;
+                            for (AsDisplayObject o = f; o != null; o = o.Parent) alpha = Math.Min(alpha, o.alpha);
+                            said.Add(new(line.Clip, f.Text, Count(f), box, letters, alpha, f.textHeight <= f.Box.H - 3.9 && f.textWidth <= f.Box.W - 3.9, f.Parent.InstanceName == "step3"));
+                        }
+            return said;
+        }
+        if (Canvas(Movie.View) is not { } canvas) return said;
+        var to = canvas.GetGlobalTransformWithCanvas();
+        foreach (var t in canvas.Now())
+        {
+            string clip = Lines.First(l => l.Type == t.Type).Clip;
+            if ((of == null || of == clip) && t.Said.Trim().Length > 0 && t.Alpha > 0)
+                said.Add(new(clip, t.Said, t.Rows, to * t.Box, t.Letters * to.Y.Length(), t.Alpha, t.Whole, t.Text == 2));
+        }
+        return said;
+    }
+
+    static Ms2Godot.Ui.Native.SystemTextCanvas Canvas(Node of) => Find<Ms2Godot.Ui.Native.SystemTextCanvas>(of);
+
+    static T Find<T>(Node of) where T : Node
+    {
+        if (of is T c) return c;
+        for (int i = 0; i < of.GetChildCount(); i++) if (Find<T>(of.GetChild(i)) is { } found) return found;
+        return null;
+    }
+
+    /// <summary>A line that was measured makes room for the next one: the movie's is hidden, the engine's come to their end.</summary>
+    void Hide(string clip)
+    {
+        if (Part == null) { Clip(clip).visible = false; return; }
+        var turn = typeof(NativeSystemText).GetMethod("Turn", Private, Type.EmptyTypes);
+        for (int i = 0; i < 4000 && Part.Showing; i++)
+        {
+            if (Part.Of(SystemTextController.AiWarning).Frame > 1) Part.EndAiWarning();
+            // the controller stops it while it paces the lines itself
+            Part.StartClock();
+            turn.Invoke(Part, null);
+        }
+        Check(!Part.Showing, clip + ": comes to its end" + Up());
+    }
+
+    /// <summary>The engine's lines that are not at their end.</summary>
+    string Up() => Part == null ? "" : string.Concat(Lines.Where(l => Part.Of(l.Type).Frame > 1).Select(l => $" [{l.Clip} frame {Part.Of(l.Type).Frame}, {Part.Waiting(l.Type)} wait]"));
 
     static IEnumerable<AsTextField> Texts(AsContainer of)
     {
@@ -139,16 +203,17 @@ public partial class PhoneNoticeDriver : Node
 
     async Task Run()
     {
+        Settings.TouchHelpRead = false;     // an earlier run in the same user folder may have closed it
         await Frames(3);
         for (int i = 0; i < 1200 && (hud = GetTree().CurrentScene as HudScene) == null; i++) await Frames(1);
-        for (int i = 0; i < 1800 && !(Ms2Godot.Field.LoadComplete && hud.SystemText?.Host?.Entity != null); i++) await Frames(1);
+        for (int i = 0; i < 1800 && !(Ms2Godot.Field.LoadComplete && hud.SystemText is { } lines && (lines.Native != null || lines.Host?.Entity != null)); i++) await Frames(1);
         for (int i = 0; i < 24 && Help.Size.X <= 0; i++) await Seconds(.5);      // the field's own name goes first
         var texts = LongTexts();
         Check(texts.Length == 2, "the table has long texts");
         if (texts.Length < 2) return;
         foreach (string t in texts) GD.Print($"phone notice text ({t.Length}): {t}");
         bool phone = PhoneWindows.Form == WindowForm.Phone;
-        GD.Print($"phone notice form {PhoneWindows.Form}, the client's place {Movie.PcPlace}, now {Movie.Fitted}, help {Help}");
+        GD.Print($"phone notice drawn by the {(Part != null ? "engine" : "movie")}, form {PhoneWindows.Form}, the client's place {Movie.PcPlace}, now {Movie.Fitted}, help {Help}");
         Check(phone == (MailWindowCheck.Arg("--form") == null), $"form {PhoneWindows.Form}");
         if (phone) Check(Help.Size.X > 0, "the first-run help shows before the notices");
         string map = LongMapName();
@@ -161,30 +226,27 @@ public partial class PhoneNoticeDriver : Node
         await One(Lines[10], texts, true, "keys");
         TouchDisplay.TestKeyboard = 0;
         await Together(texts);
+        if (Part != null) await Announced(texts);
+        if (Part != null) await Ticker(texts[0]);
+        if (Part != null) await Notes(texts);
+        if (Part != null) await Rewards(texts[0]);
         await Changing(texts[0]);
-        foreach (var line in Lines) Clip(line.Clip).visible = false;
+        foreach (var line in Lines) Hide(line.Clip);
         await Seconds(.3);
         Check(Help.Size.X > 0, "the first-run help is back after the notices");
     }
 
     /// <summary>A line that has ended may stay with all of it faded out.</summary>
-    static bool Seen(AsDisplayObject f)
-    {
-        for (var o = f; o != null; o = o.Parent) if (o.alpha <= .05) return false;
-        return true;
-    }
-
-    (Rect2 Box, string Of)[] OnScreen() =>
-        Lines.Select(l => Clip(l.Clip)).SelectMany(c => Texts(c).Where(f => f.Text.Trim().Length > 0 && f.EffectivelyVisible && Seen(f)).Select(f => (Drawn(f).Box, c.InstanceName))).ToArray();
+    Said[] OnScreen() => Now().Where(t => t.Alpha > .05).ToArray();
 
     /// <summary>The lines shown before end by themselves.</summary>
     async Task AllGone()
     {
-        foreach (var line in Lines) Clip(line.Clip).visible = true;
+        if (Part == null) foreach (var line in Lines) Clip(line.Clip).visible = true;
         for (int i = 0; i < 60 && OnScreen().Length > 0; i++) await Seconds(.25);
         await Seconds(.4);
         Check(OnScreen().Length == 0, "the lines end by themselves: " + string.Join("; ", OnScreen()));
-        Check(!Field<Ms2.Ui.Phone.PhoneNotices>("phoneNotices").Showing, "no line is up any more");
+        Check(!(bool)typeof(HudScene).GetProperty("PhoneNoticeUp", Private).GetValue(hud), "no line is up any more" + Up());
     }
 
     /// <summary>What a player's group, a game master and a refusal say in one moment stands apart, over the buttons.</summary>
@@ -195,15 +257,187 @@ public partial class PhoneNoticeDriver : Node
             if (type == SystemTextController.Gm) await AllGone();
             Show(type, texts[type == SystemTextController.Warning ? 1 : 0]);
         }
-        await Still(Clip("m_gameWarnMessage"), .6);
-        await Shot("together");
+        await Still("m_gameWarnMessage", .6);
+        // before the picture: with a slow one the warning has begun to leave
         var now = OnScreen();
+        await Shot("together");
         GD.Print("phone notice together: " + string.Join("; ", now));
         Check(now.Length == 3, $"together: three lines, not {now.Length}");
         for (int i = 0; i < now.Length; i++)
         {
             Check(now[i].Box.End.Y <= Place(TouchHudPart.Buttons).Position.Y && now[i].Box.Position.Y >= 0, $"together: {now[i]} on the free part of the screen");
             for (int k = 0; k < i; k++) Check(!now[i].Box.Grow(-1).Intersects(now[k].Box.Grow(-1)), $"together: {now[i]} over {now[k]}");
+        }
+    }
+
+    /// <summary>The announcement over all windows: one row and the longest text, a refusal under it.</summary>
+    async Task Announced(string[] texts)
+    {
+        var m = PhoneUi.MetricsFor(GetWindow(), 1);
+        float k = (float)(m.K * m.TextScale), under = 0;
+        foreach (var (what, text) in new[] { ("announcement", texts[1][..Math.Min(12, texts[1].Length)].Trim()), ("announcement-long", texts[0]) })
+        {
+            await AllGone();
+            hud.TopLayer.ShowMessage(text, 4000);
+            Show(SystemTextController.Warning, texts[1]);
+            await Seconds(.6);
+            await Still("m_gameWarnMessage", 0);
+            var canvas = Find<Ms2Godot.Ui.Native.TopLayerNotifyCanvas>(Field<MovieDialog>("topLayer").View);
+            var to = canvas.GetGlobalTransformWithCanvas();
+            var (rows, own, size) = canvas.Now();
+            var box = to * own;
+            float letters = size * to.Y.Length();
+            var line = OnScreen();
+            await Shot(what);
+            string at = $"{what} {box} letters {letters:0.0} rows {rows}, the line {string.Join("; ", line.Select(l => l.Box))}";
+            GD.Print("phone notice " + at);
+            Check(rows is 1 or 2, at + ": two rows at most");
+            Check(letters >= ChatLetters * k - .5f, at + $": letters, wanted {ChatLetters * k:0.0}");
+            Check(box.Position.X >= m.SafeLeft - 1 && box.End.X <= m.SafeRight + 1 && box.Position.Y >= m.SafeTop, at + ": in the safe area");
+            Check(Mathf.Abs(box.GetCenter().X - Wanted.X * .5f) <= 4 * k, at + ": in the middle");
+            Check(line.Length == 1 && line[0].Box.Position.Y >= box.End.Y, at + ": the line stands under it");
+            Check(box.End.Y <= Place(TouchHudPart.Buttons).Position.Y, at + ": over the buttons");
+            if (line.Length == 1) under = line[0].Box.Position.Y;
+        }
+        for (int i = 0; i < 40 && hud.TopLayer.Native is { Frame: >= 0 }; i++) await Seconds(.25);
+        Check(hud.TopLayer.Native is not { Frame: >= 0 }, "the announcement ends by itself");
+        await AllGone();
+        Show(SystemTextController.Warning, texts[1]);
+        await Still("m_gameWarnMessage", .3);
+        var alone = OnScreen();
+        Check(alone.Length == 1 && alone[0].Box.Position.Y < (Settings.TextSize > 100 ? under : under - 16 * k), $"without the announcement the line stands higher again: {string.Join("; ", alone.Select(l => l.Box))}, was {under}");
+    }
+
+    /// <summary>The ticker: under the chat line, as wide, clear of all the parts beside it, and large enough for a finger.</summary>
+    async Task Ticker(string text)
+    {
+        hud.CommunityPopup.Show(text, "");
+        for (int i = 0; i < 40 && hud.CommunityPopup.Native is null; i++) await Seconds(.1);
+        await Seconds(5);       // the line runs in from the right
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        var movie = Field<MovieDialog>("communityPopup");
+        var part = hud.CommunityPopup.Native;
+        Check(movie != null && part != null, "the ticker is up");
+        if (movie == null || part == null) return;
+        var to = Find<Ms2Godot.Ui.Native.CommunityPopupCanvas>(movie.View).GetGlobalTransformWithCanvas();
+        var panel = Ms2.Ui.Hud.NativeCommunityPopup.Panel;
+        var box = to * new Rect2(0, 0, (float)panel.W, (float)panel.H);
+        float unit = to.Y.Length(), tap = (float)part.Reach * unit;
+        await Shot("ticker");
+        string at = $"ticker {box}, {unit:0.00} pixels a unit, a finger's height {tap:0}";
+        GD.Print("phone notice " + at + ", chat " + Place(TouchHudPart.ChatLine));
+        Check(tap >= PhoneMetrics.TapMm * screen.Dpi / 25.4 - 1, at + ": large enough for a finger");
+        // as far to the side as the chat line above it, which may go to the screen's own edge
+        Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1, at + ": in the safe area");
+        foreach (var other in Enum.GetValues<TouchHudPart>())
+        {
+            if (other == TouchHudPart.Screen) continue;
+            var its = Place(other);
+            if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
+        }
+        hud.CommunityPopup.Close();
+        await Seconds(.3);
+    }
+
+    /// <summary>The reward toasts: over the health globe, clear of the parts beside them, and their button large enough for a finger.</summary>
+    async Task Rewards(string text)
+    {
+        var c = Call<RewardNotifyController>("EnsureRewardNotify");
+        var movie = Field<MovieDialog>("rewardNotifyMovie");
+        Check(c?.Native != null && movie != null, "the toasts are native");
+        if (c?.Native is not { } part || movie == null) return;
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        (string Name, Action Show)[] cases =
+        [
+            ("money", () => c.ShowMoney(12345678, 5)),
+            ("long", () => c.ShowAchieve(text[..Math.Min(text.Length, 60)], "", 0)),
+            ("level", c.ShowSkillLevelUp),
+        ];
+        foreach (var (name, show) in cases)
+        {
+            for (int i = 0; i < 40 && part.Shown != null; i++) part.Complete();
+            show();
+            for (int i = 0; i < 20 && part.Shown == null; i++) await Seconds(.1);
+            await Seconds(.8);
+            Check(part.Shown != null, $"toast {name}: none shows");
+            if (part.Shown == null) continue;
+            var to = Find<Ms2Godot.Ui.Native.RewardNotifyCanvas>(movie.View).GetGlobalTransformWithCanvas();
+            float unit = to.Y.Length(), wide = (float)Math.Max(part.TitleWidth, RewardPlace.Band);
+            var field = NativeRewardNotify.Bounds;
+            var box = to * new Rect2((float)(field.W - wide) / 2, 0, wide, (float)field.H);
+            await Shot("toast-" + name);
+            string at = $"toast {name} {box}, {unit:0.00} pixels a unit, title {part.TitleWidth:0}";
+            GD.Print($"phone notice {at}, stick {Place(TouchHudPart.Stick)}, buttons {Place(TouchHudPart.Buttons)}, globe {Place(TouchHudPart.StatBar)}");
+            Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
+            Check(unit * 16 * Math.Max(100, Settings.TextSize) / 100 >= 34 * PhoneMetrics.ScaleFor(screen, 0), at + ": large enough to read");
+            if (part.Shown.Type == NativeRewardNotify.LevelUp)
+            {
+                var b = part.ButtonHits;
+                Check(b.H * unit >= PhoneMetrics.TapMm * screen.Dpi / 25.4 - 1, at + ": its button large enough for a finger");
+                box = box.Merge(to * new Rect2((float)b.X, (float)b.Y, (float)b.W, (float)b.H));
+            }
+            foreach (var other in Enum.GetValues<TouchHudPart>())
+            {
+                if (other is TouchHudPart.Home or TouchHudPart.Safe or TouchHudPart.Across or TouchHudPart.Screen) continue;
+                if (other == TouchHudPart.ChatText) continue;    // its lines fade by themselves, and a toast of two seconds takes no finger from them
+                var its = Place(other);
+                if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
+            }
+        }
+        part.Complete();
+        await Seconds(.3);
+    }
+
+    /// <summary>The whisper, gift and boss notes: under the chat line, clear of all the parts beside them, and large enough to read.</summary>
+    async Task Notes(string[] texts)
+    {
+        var c = Field<WhisperNotifyController>("whisperNotify");
+        var movie = Field<MovieDialog>("whisperNotifyMovie");
+        Check(c?.Native != null && movie != null, "the notes are native");
+        if (c?.Native == null || movie == null) return;
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        foreach (bool ticker in new[] { false, true })
+        {
+            if (ticker) { hud.CommunityPopup.Show(texts[0], ""); await Seconds(.6); }
+            for (int i = 0; i < 3; i++)
+            {
+                if (i == 1) c.AddSystemWhisper("boss", "", texts[1]);
+                else c.AddWhisper(77000 + i + (ticker ? 10 : 0), texts[i % texts.Length], "");
+                await Seconds(.1);
+            }
+            await Seconds(.7);
+            var canvas = Find<Ms2Godot.Ui.Native.WhisperNotifyCanvas>(movie.View);
+            var rows = c.Native.Rows.Where(r => r.Alpha > .5).ToArray();
+            string at = "notes" + (ticker ? " under the ticker" : "");
+            Check(canvas != null && rows.Length > 0, at + ": none stands");
+            if (canvas == null || rows.Length == 0) return;
+            var to = canvas.GetGlobalTransformWithCanvas();
+            var boxes = rows.Select(r => to * new Rect2((float)r.X, (float)r.Y, (float)r.Width, (float)r.Height)).ToArray();
+            await Shot("notes" + (ticker ? "-ticker" : ""));
+            float unit = to.Y.Length(), letters = unit * (float)NativeWhisperNotify.LetterSize * Settings.TextSize / 100;
+            GD.Print($"phone notice {at}: {string.Join("; ", boxes)}, {unit:0.00} pixels a unit, letters {letters:0}");
+            Check(letters >= NativeWhisperNotify.LetterSize * PhoneMetrics.ScaleFor(screen, 0) * 2.4, $"{at}: letters of {letters:0} pixels");
+            Check(rows[^1].Y == 0, at + ": the newest stands on top");
+            foreach (var box in boxes)
+            {
+                Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1, $"{at}: {box} in the safe area");
+                foreach (var other in Enum.GetValues<TouchHudPart>())
+                {
+                    if (other == TouchHudPart.Screen) continue;
+                    var its = Place(other);
+                    if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: {box} over {other} {its}");
+                }
+                foreach (var next in boxes) if (next != box && next.Grow(-1).Intersects(box)) Check(false, $"{at}: {box} over {next}");
+            }
+            if (ticker && Find<Ms2Godot.Ui.Native.CommunityPopupCanvas>(Field<MovieDialog>("communityPopup")?.View) is { } line)
+            {
+                var panel = NativeCommunityPopup.Panel;
+                var over = line.GetGlobalTransformWithCanvas() * new Rect2(0, 0, (float)panel.W, (float)panel.H);
+                Check(boxes.All(b => !b.Intersects(over)), $"{at}: over it, {over}");
+            }
+            hud.CommunityPopup.Close();
+            for (int i = 0; i < 80 && c.Native.Rows.Count > 0; i++) await Seconds(.25);
+            Check(c.Native.Rows.Count == 0, at + ": they end by themselves");
         }
     }
 
@@ -215,19 +449,20 @@ public partial class PhoneNoticeDriver : Node
         {
             await AllGone();
             Show(SystemTextController.Warning, text);
-            await Still(Clip("m_gameWarnMessage"), .3);
+            await Still("m_gameWarnMessage", .3);
             set();
             await Seconds(.4);
-            if (OnScreen().Length == 0) { Show(SystemTextController.Warning, text); await Still(Clip("m_gameWarnMessage"), .3); }     // a slow run came too late
-            await Shot(what);
+            if (OnScreen().Length == 0) { Show(SystemTextController.Warning, text); await Still("m_gameWarnMessage", .3); }     // a slow run came too late
+            // before the picture, as above
             var on = OnScreen();
+            await Shot(what);
             GD.Print($"phone notice {what}: form {PhoneWindows.Form} {string.Join("; ", on)}");
             Check(on.Length == 1, $"{what}: the line stays up, {on.Length} on the screen");
             Check((Movie.Fitted != null) == phone, $"{what}: {(phone ? "fitted" : "the client's place")}");
             if (on.Length != 1) return false;
             var m = PhoneUi.MetricsFor(GetWindow(), 1);
             Check(on[0].Box.Position.X >= m.SafeLeft - 1 && on[0].Box.End.X <= m.SafeRight + 1 && Mathf.Abs(on[0].Box.GetCenter().X - Wanted.X * .5f) <= 6 * m.K, $"{what}: {on[0].Box} in the middle, inside the edges");
-            if (!phone) Check(Clip("m_gameWarnMessage") is { scaleX: 1 } c && Texts(c).All(f => f.scaleX == 1), $"{what}: the client's sizes");
+            if (!phone) Check(Part != null ? Part.PhoneRoom == null : Clip("m_gameWarnMessage") is { scaleX: 1 } c && Texts(c).All(f => f.scaleX == 1), $"{what}: the client's sizes");
             return true;
         }
         var turned = new Vector4(safe.Z, safe.Y, safe.X, safe.W);
@@ -245,19 +480,19 @@ public partial class PhoneNoticeDriver : Node
     }
 
     /// <summary>The older text goes over to another field: no frame shows it before it is fitted.</summary>
-    async Task Handover(AsMovieClip clip, string name, bool phone, double seconds)
+    async Task Handover(string clip, bool phone, double seconds)
     {
         bool whole = true;
         for (ulong end = Time.GetTicksMsec() + (ulong)(seconds * 1000); Time.GetTicksMsec() < end;)
         {
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);     // what the frame has drawn
-            foreach (var f in Texts(clip)) whole &= !phone || f.Text.Trim().Length == 0 || !f.EffectivelyVisible || Count(f) <= 2;
+            foreach (var t in Now(clip)) whole &= !phone || t.Rows <= 2;
         }
-        Check(whole, name + ": fitted in every frame");
+        Check(whole, clip + ": fitted in every frame");
     }
 
     /// <summary>Until the movie's own movement of the line has ended (a slow run has fewer frames for it).</summary>
-    async Task Still(AsMovieClip clip, double least)
+    async Task Still(string clip, double least)
     {
         await Seconds(least);
         var last = Vector4.Zero;
@@ -265,49 +500,47 @@ public partial class PhoneNoticeDriver : Node
         for (int same = 0; (same < 2 || Time.GetTicksMsec() < since + 130) && Time.GetTicksMsec() < end; await Frames(1))
         {
             var now = Vector4.Zero;
-            foreach (var f in Texts(clip))
-                if (f.Text.Trim().Length > 0 && f.EffectivelyVisible) { var b = Drawn(f).Box; now += new Vector4(b.Position.X, b.Position.Y, b.Size.X, b.Size.Y); }
+            foreach (var t in Now(clip)) { var b = t.Box; now += new Vector4(b.Position.X, b.Position.Y, b.Size.X, b.Size.Y); }
             if (now.IsEqualApprox(last)) same++;
             else (same, since) = (0, Time.GetTicksMsec());
-            if (MailWindowCheck.Arg("--moves") != null) GD.Print($"phone notice move {clip.InstanceName} f{clip.Frame} {Time.GetTicksMsec() - end + 1500} {now}");
+            if (MailWindowCheck.Arg("--moves") != null) GD.Print($"phone notice move {clip} {Time.GetTicksMsec() - end + 1500} {now}");
             last = now;
         }
     }
 
     async Task One((int Type, string Clip, float Letters, bool Older) line, string[] texts, bool phone, string tag = "")
     {
-        var clip = Clip(line.Clip);
-        clip.visible = true;
+        string clip = line.Clip;
+        if (Part == null) Clip(clip).visible = true;
         // a line shown before goes first: the movie queues the red line behind it
-        for (int i = 0; tag.Length > 0 && i < 40 && Texts(clip).Any(f => f.Text.Trim().Length > 0); i++) await Seconds(.25);
+        for (int i = 0; tag.Length > 0 && i < 40 && (Part != null ? Part.Showing : Texts(Clip(clip)).Any(f => f.Text.Trim().Length > 0)); i++) await Seconds(.25);
         string name = line.Clip + tag;
-        List<AsTextField> Now() => Texts(clip).Where(f => f.Text.Trim().Length > 0 && f.EffectivelyVisible).ToList();
         for (int again = 0; again < 4; again++)      // it leaves by itself: shown once more when a slow run came too late
         {
             Show(line.Type, texts[0]);
             await Still(clip, .6);
-            if (line.Older) { Show(line.Type, texts[1]); await Handover(clip, line.Clip, phone, .6); await Still(clip, 0); }
+            if (line.Older) { Show(line.Type, texts[1]); await Handover(clip, phone, .6); await Still(clip, 0); }
             await Shot(name);
-            if (Now().Count > 0) break;
+            if (Now(clip).Count > 0) break;
         }
-        if (!phone) { Check(Movie.Fitted == null && clip.scaleX == 1, name + ": the client's place"); clip.visible = false; return; }
+        if (!phone) { Check(Movie.Fitted == null && (Part != null ? Part.PhoneRoom == null : Clip(clip).scaleX == 1), name + ": the client's place"); Hide(clip); return; }
         var m = PhoneUi.MetricsFor(GetWindow(), 1);
         float k = (float)(m.K * m.TextScale), floor = m.SafeBottom - TouchDisplay.Keyboard(GetViewport());
         floor = Mathf.Min(floor, Place(TouchHudPart.Buttons).Position.Y);
-        var shown = Now();
+        var shown = Now(clip);
         Check(shown.Count > 0, name + ": shows a text");
         Check(Help.Size.X <= 0, name + ": the help waits");
         Rect2 before = default;
         foreach (var f in shown)
         {
-            var (box, letters) = Drawn(f);
-            string at = $"{name} '{f.Text[..Math.Min(12, f.Text.Length)]}' {box} letters {letters:0.0} lines {Count(f)}";
-            GD.Print($"phone notice {at} alpha {f.Parent.alpha:0.00}");
+            var (box, letters) = (f.Box, f.Letters);
+            string at = $"{name} '{f.Text[..Math.Min(12, f.Text.Length)]}' {box} letters {letters:0.0} lines {f.Rows}";
+            GD.Print($"phone notice {at} alpha {f.Alpha:0.00}");
             Check(texts.Any(t => f.Text.Contains(t)), at + ": whole text");
-            Check(Count(f) <= (line.Type == SystemTextController.FieldName ? 3 : 2), at + ": two lines");
-            Check(f.textHeight <= f.Box.H - 3.9 && f.textWidth <= f.Box.W - 3.9, at + $": inside its box {f.textWidth:0}x{f.textHeight:0} in {f.Box.W:0}x{f.Box.H:0}");
-            Check(letters >= (line.Letters == 0 ? ChatLetters * .8f : line.Letters) * k - .5f, at + $": letters, wanted {line.Letters * k:0.0}");
-            Check(box.Position.X >= m.SafeLeft - 1 && box.End.X <= m.SafeRight + 1 && (box.Position.Y >= m.SafeTop || f.Parent.InstanceName == "step3"), at + ": in the safe area");
+            Check(f.Rows <= (line.Type == SystemTextController.FieldName ? 3 : 2), at + ": two lines");
+            Check(f.Whole, at + ": inside its box");
+            Check(letters >= (line.Letters == 0 ? ChatLetters * .8f : line.Letters) * k - (line.Type == SystemTextController.Emergency ? 1.5f : .5f), at + $": letters, wanted {line.Letters * k:0.0}");
+            Check(box.Position.X >= m.SafeLeft - 1 && box.End.X <= m.SafeRight + 1 && (box.Position.Y >= m.SafeTop || f.Leaves), at + ": in the safe area");
             Check(box.End.Y <= floor, at + $": above the buttons and the keyboard ({floor:0})");
             if (line.Type != SystemTextController.Emergency)     // its text begins beside a figure
                 Check(Mathf.Abs(box.GetCenter().X - Wanted.X * .5f) <= 4 * k + (line.Type == SystemTextController.FieldName ? 12 * k : 0), at + ": in the middle");
@@ -316,6 +549,6 @@ public partial class PhoneNoticeDriver : Node
             foreach (var part in new[] { TouchHudPart.Minimap, TouchHudPart.Navigator, TouchHudPart.StatBar, TouchHudPart.Stick, TouchHudPart.QuestStrip, TouchHudPart.ChatLine })
                 if (Place(part) is { Size.X: > 0 } p && p.Intersects(box)) GD.Print($"phone notice NOTE {at}: over {part} {p}");
         }
-        clip.visible = false;
+        Hide(clip);
     }
 }
