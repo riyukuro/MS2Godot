@@ -1,23 +1,60 @@
+// The move (Move, MoveCharacter, DoSweepTest, CollisionResponse) is a changed C# port of the character controller of
+// NVIDIA PhysX 4.1 (https://github.com/NVIDIAGameWorks/PhysX, commit a2c0428acab6,
+// physx/source/physxcharacterkinematic/src/CctCharacterController.cpp), whose licence follows. The changes are named at
+// their places below; the rest of the file is MS2Godot's own.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//  * Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+//  * Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//  * Neither the name of NVIDIA CORPORATION nor the names of its
+//    contributors may be used to endorse or promote products derived
+//    from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS ''AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (c) 2008-2021 NVIDIA Corporation. All rights reserved.
+// Copyright (c) 2004-2008 AGEIA Technologies, Inc. All rights reserved.
+// Copyright (c) 2001-2004 NovodeX AG. All rights reserved.
+
 using Godot;
 using V = Ms2Godot.Movement.CapsuleCast.V;
 
 namespace Ms2Godot.Movement;
 
 /// <summary>
-/// The client's character controller move: NxCharacter 2.8.4 (NxCharacter64.dll 2.8.4.6; CharacterController.cpp is the
-/// same in the 2.8.3 and 2.8.4 SDKs) as GameObjectController::CreateController sets it up (@0x14123f5b0: a capsule, skin
-/// 0.01 m, slopeLimit cos 50 deg, stepOffset 0.3 m, CLIMB_EASY) and GameObjectController::Move calls it (@0x14123ff80:
-/// minDist 1e-6 m, sharpness 1). Controller::move runs SweepTest::MoveCharacter, an up / side / down sweep of the body's
-/// own shape, and when the down pass lands on a triangle steeper than the slope limit it runs the move again from the start
-/// as the "walk experiment". The sweeps themselves are exact casts of the capsule (<see cref="CapsuleSweep"/>).
+/// The client's character controller move, as GameObjectController::CreateController sets it up (@0x14123f5b0: a capsule,
+/// skin 0.01 m, slopeLimit cos 50 deg, stepOffset 0.3 m, the easy climbing mode) and GameObjectController::Move calls it
+/// (@0x14123ff80: minDist 1e-6 m, sharpness 1). The client is linked with PhysX 2.8.4's controller library; the code here
+/// follows the later form of that controller which NVIDIA published, PhysX 4.1's. A bare ":n" below is a line of its
+/// CctCharacterController.cpp. Controller::move (:2218) runs SweepTest::moveCharacter (:1641), an up / side / down sweep of
+/// the body's own shape, and when the down pass lands on a triangle steeper than the slope limit it runs the move again from
+/// the start as the "walk experiment". The sweeps themselves are exact casts of the capsule (<see cref="CapsuleSweep"/>).
+/// Where the client moves differently from the published code, the place says so and names the check that shows it: the
+/// courses of res://tests/movement_reference.tscn, whose places were measured on the client's library, and the recorded
+/// walks (docs/movement-check.md).
 /// </summary>
 public sealed class NxController
 {
-    /// <summary>NxControllerFlag: the passes that touched something in the last move.</summary>
+    /// <summary>The passes that touched something in the last move (PxControllerCollisionFlag, PxController.h:103-105).</summary>
     [System.Flags]
     public enum Hit { None = 0, Sides = 1, Up = 2, Down = 4 }
 
-    const int MaxIter = 10;                     // MAX_ITER, mMaxIter (CharacterController.cpp:24, :645)
+    const int MaxIter = 10;                     // MAX_ITER (:57, :1662)
     const float MinDist = 1e-6f * 100f;         // GameObjectController::Move passes 1e-6 m
 
     readonly CharacterBody3D body;
@@ -28,7 +65,7 @@ public sealed class NxController
 
     /// <summary>
     /// Bodies this controller's sweeps pass through: the body's own kinematic box (a mount's), which starts inside its capsule.
-    /// SweepCapsuleBox reports no hit for an initial overlap (CharacterController.cpp:366-374, d == 0 returns false).
+    /// A shape a sweep starts in is no hit (:772, the initial overlap discarded).
     /// </summary>
     public Rid IgnoreBody;
 
@@ -76,7 +113,7 @@ public sealed class NxController
     }
 
     /// <summary>onControllerHit (0x140cfaec0) in the last move: the side or down pass touched another controller (the up
-    /// pass runs with the callbacks off, :1036).</summary>
+    /// pass runs with the callbacks off, :1766-1769; the published code has since turned them on, :1770-1774).</summary>
     public bool HitController { get; private set; }
 
     /// <summary>Ours: the last move's up pass touched another controller (its callbacks are off, so
@@ -85,8 +122,8 @@ public sealed class NxController
 
     // the body's position through a move: read once, written once at its end. The sweeps take their start from here,
     // not from the body, and no hit handler reads the body's position. In doubles, and kept from move to move while nobody else
-    // moves the body, as the original's controller holds its own (NxExtendedVec3): a sum of floats runs 0.02 units a second
-    // away far from the origin, enough to rest on an edge that the original just passes
+    // moves the body, as the original's controller holds its own (PxExtendedVec3, PxExtended.h:52-56): a sum of floats runs
+    // 0.02 units a second away far from the origin, enough to rest on an edge that the original just passes
     V position;
     Vector3 written;                            // the body's place after the last move, as the node has it
 
@@ -105,7 +142,7 @@ public sealed class NxController
         faceGrids = faces ?? new FaceGrids();
     }
 
-    /// <summary>Controller::move (CharacterController.cpp:1205-1336): the body is moved by <paramref name="disp"/>, the
+    /// <summary>Controller::move (:2218, the two runs :2474-2494): the body is moved by <paramref name="disp"/>, the
     /// groups in <see cref="IgnoreGroups"/> and <paramref name="exclude"/> (Move's nExcludeGroups, this move only) left out.</summary>
     public Hit Move(Vector3 disp, uint exclude = 0)
     {
@@ -119,7 +156,7 @@ public sealed class NxController
         var flags = MoveCharacter(disp);
         if (hitNonWalkable)
         {
-            // :1300-1312: "a bit slow, but everything else I tried was less convincing"
+            // :2477-2494: from the start again as the walk experiment, slower but the best its author found (:2479)
             walkExperiment = true;
             position = backup;
             flags = MoveCharacter(disp);
@@ -130,47 +167,54 @@ public sealed class NxController
         return flags;
     }
 
-    /// <summary>SweepTest::MoveCharacter (:956-1184); Y is the up direction.</summary>
+    /// <summary>SweepTest::moveCharacter (:1641-1960); Y is the up direction.</summary>
     Hit MoveCharacter(Vector3 direction)
     {
         hitNonWalkable = false;
         var flags = Hit.None;
         float stepOffset = MoveConfig.StepOffset;
         double originalHeight = position.Y;
-        if (direction.Y > 0) stepOffset = 0;                                    // :985-986
+        if (direction.Y > 0) stepOffset = 0;                                    // :1675-1691, no auto-step when rising
 
         var up = Vector3.Zero;
         var down = Vector3.Zero;
-        if (direction.Y < 0) down.Y = direction.Y; else up.Y = direction.Y;   // :998
+        if (direction.Y < 0) down.Y = direction.Y; else up.Y = direction.Y;   // :1697-1720
         var side = new Vector3(direction.X, 0, direction.Z);
-        if (side != Vector3.Zero) up.Y += stepOffset;                         // :1005-1006
+        if (side != Vector3.Zero) up.Y += stepOffset;                         // :1722-1734
 
-        // UP PASS (:1027-1062): no callbacks; skipped by the walk experiment
+        // UP PASS (:1750-1797): no callbacks; skipped by the walk experiment (:1776-1778). Always the full iterations: the
+        // published code gives a move with a side part only one (:1756-1760), but the client's body slides on along what it
+        // meets overhead then too (course ceiling_130_walk)
         validateCallback = false;
         int n;
         if (!walkExperiment && DoSweepTest(up, MaxIter, out n, false, MinDist, upPass: true) && n > 0)
         {
             flags |= Hit.Up;
-            // clamp the step offset so the down pass doesn't undo more than was done
+            // clamp the step offset so the down pass doesn't undo more than was done (:1787-1793)
             float delta = (float)(position.Y - originalHeight);
             if (delta < stepOffset) stepOffset = delta;
         }
 
-        // SIDE PASS (:1064-1081)
+        // SIDE PASS (:1799-1815)
         validateCallback = true;
         if (DoSweepTest(side, MaxIter, out n, false, MinDist) && n > 0) flags |= Hit.Sides;
 
-        // DOWN PASS (:1083-1179): one iteration, so no sliding
-        if (side != Vector3.Zero) down.Y -= stepOffset;                       // :1092-1093, undo the artificial up motion
+        // DOWN PASS (:1836-1887): one iteration, so no sliding (:1664-1665)
+        if (side != Vector3.Zero) down.Y -= stepOffset;                       // :1845-1848, undo the artificial up motion
         if (DoSweepTest(down, 1, out n, true, MinDist) && n > 0)
-            flags |= Hit.Down;                                                  // CLIMB_EASY: no constrainedClimbingMode test
+            flags |= Hit.Down;                                                  // the easy climbing mode: no test of :1872-1884
 
-        // the slope test on the touched triangle's own normal (USE_CONTACT_NORMAL_FOR_SLOPE_TEST is off)
+        // the slope test (:1891-1924, testSlope CctUtils.h:40-44) on the touched triangle's own normal
+        // (USE_CONTACT_NORMAL_FOR_SLOPE_TEST is off, CctCharacterController.h:33). The published code asks too that the
+        // triangle reaches higher than the step offset over the body's foot (:1907, :1919); the client turns a body back on a
+        // low steep triangle as well (courses leaning_*_jump and slope_mesh_*_jump, and the recorded walks), so there is no
+        // such condition here. Only a falling move is tested, the older form it keeps as a comment (:1895); its live line
+        // takes a level move too, and leaves out a triangle met after another controller (:1897). No check tells these apart
         if (validTri && direction.Y < 0 && touchedNormal.Y >= 0 && touchedNormal.Y < slopeLimit)
         {
             hitNonWalkable = true;
-            if (!walkExperiment) return flags;                                  // :1145, run again by Controller::move
-            normalizeResponse = true;
+            if (!walkExperiment) return flags;                                  // :1923-1924, run again by Controller::move
+            normalizeResponse = true;                                           // :1930-1954
             double pos = position.Y;
             float recover = (float)(pos > originalHeight ? pos - originalHeight : 0) + Mathf.Abs(direction.Y);
             float md = recover < MinDist ? recover / MaxIter : MinDist;
@@ -180,7 +224,7 @@ public sealed class NxController
         return flags;
     }
 
-    /// <summary>SweepTest::DoSweepTest (:822-952): true when the body moved at least once.</summary>
+    /// <summary>SweepTest::doSweepTest (:1348-1635): true when the body moved at least once.</summary>
     bool DoSweepTest(Vector3 direction, int maxIter, out int nbCollisions, bool downPass, float minDist, bool upPass = false)
     {
         nbCollisions = 0;
@@ -193,13 +237,13 @@ public sealed class NxController
         {
             var dir = target - current;
             double length = Math.Sqrt(dir.Len2);
-            if (length < minDist) break;
+            if (length <= minDist) break;                                       // :1396
             dir *= 1 / length;
-            // From Quake2: "if velocity is against the original velocity, stop dead to avoid tiny oscillations in sloping corners"
+            // Quake 2's rule (:1401-1403): a move turned against its first direction ends, or it would shake in sloping corners
             if (dir.Dot(direction) <= 0) break;
             hasMoved = true;
 
-            // the closest contact within the move plus one skin
+            // the closest contact within the move plus one skin (:1408-1417)
             var cc = Sweep(current, dir, length + skin);
             if (cc is not { } c)
             {
@@ -210,23 +254,25 @@ public sealed class NxController
             if (controller)
             {
                 // another character controller: UserHitCallback, which leaves the shape hit report alone; a first down hit
-                // on one gets more iterations so the body slides off it (:891-903)
+                // on one gets more iterations so the body slides off it (:1580-1591)
                 if (validateCallback) HitController = true;
                 else if (upPass) UpHitController = true;
                 if (downPass && nbCollisions == 0) maxIter += 9;
             }
             else
             {
+                // the triangle the slope test takes (:1518-1548). The published code takes one of a static body only
+                // (:1526), here one of any mesh counts: the field's bodies are static ones, so no check tells the two apart
                 if (c.Mesh) { validTri = true; touchedNormal = c.FaceNormal; }
                 if (validateCallback && c.Collider != null) ShapeHit?.Invoke(c.Collider, c.Shape);
             }
             nbCollisions++;
-            if (c.Distance > skin) current += dir * (c.Distance - skin);        // :925-928, stop one skin short along the move
+            if (c.Distance > skin) current += dir * (c.Distance - skin);        // :1597-1600, stop one skin short along the move
 
             var normal = c.Normal;
             if (walkExperiment)
             {
-                // make sure the auto-step doesn't bypass this
+                // no upward part, so the auto-step can't lift the body over it (:1609-1620)
                 normal = new V(normal.X, 0, normal.Z).Normalized();
             }
             CollisionResponse(ref target, current, dir, normal);
@@ -236,7 +282,7 @@ public sealed class NxController
     }
 
     /// <summary>
-    /// Ours, not NxCharacter's (the "stick to stairs and slopes" option): after a move whose down pass found nothing, one
+    /// Ours, not the controller's (the "stick to stairs and slopes" option): after a move whose down pass found nothing, one
     /// sweep straight down by up to <paramref name="maxDrop"/>. The down pass only takes back the step offset's lift and the
     /// frame's gravity, so a body walking down stairs or a slope leaves the ground on most frames. A floor within reach
     /// that the down pass itself would stand on takes the body down to it, one skin short, and is reported to
@@ -307,7 +353,8 @@ public sealed class NxController
 
     const float FaceContact = 0.999f;
 
-    /// <summary>CollisionResponse (:28-53) with bump 0 and friction 1: what is left of the move, along the hit plane.</summary>
+    /// <summary>collisionResponse (:132-164, called at :1622-1624) with bump 0 and friction 1: what is left of the move,
+    /// along the hit plane.</summary>
     void CollisionResponse(ref V target, in V current, in V dir, in V normal)
     {
         var reflect = (dir - normal * (2 * dir.Dot(normal))).Normalized();

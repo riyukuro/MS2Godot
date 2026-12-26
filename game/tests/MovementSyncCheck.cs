@@ -739,8 +739,8 @@ public partial class MovementSyncCheck : Node3D
 
     // One-sided walls crossed from behind on the 200 m floor box: 80 walls facing +X every 200 cm, eight bodies walking +X
     // at 4-8 per frame under gravity, started on a wall, between walls, and with jumps. The client's triangle sweeps cull back
-    // faces (the body walks through, inside the wall for a few moves) and its box sweep does not miss the floor
-    // (CharacterController.cpp:297-374), so no body falls through. Then a body standing 10 cm through a wall, gravity only.
+    // faces (the body walks through, inside the wall for a few moves) and its box sweep does not miss the floor,
+    // so no body falls through. Then a body standing 10 cm through a wall, gravity only.
     bool OneSidedWalls(StaticBody3D floor)
     {
         const float z0 = 6000, x0 = -8000;
@@ -854,7 +854,7 @@ public partial class MovementSyncCheck : Node3D
     // A body standing on the 02020140_bf spawn, falling by every length from 0.5 to 30 in 1/1024 steps (gravity's moves).
     // GodotPhysics3D's cast misses the mesh cube's top face for some lengths (its GJK distance on the triangle edge under the
     // tip reports the motion separate; 2.6133 in the field), so the move ended inside the cube and the next one fell through
-    // it, out of the world. The client's sweep does not miss a triangle under the capsule (CharacterController.cpp:297-374).
+    // it, out of the world. The client's sweep does not miss a triangle under the capsule.
     bool SpawnCubeStands()
     {
         var chunk = new StaticBody3D { CollisionLayer = 512 };
