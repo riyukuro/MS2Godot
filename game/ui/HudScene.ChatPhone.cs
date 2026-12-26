@@ -158,6 +158,8 @@ public partial class HudScene
         var place = view.GetGlobalTransformWithCanvas();
         double unit = Mathf.Abs(place.Scale.X);
         if (unit <= 0 || touchLayout.Width <= 0) return;
-        phoneChat.Place(PhoneChatTable.At(touchLayout, touchPlaced ? touchPlaces : null, unit, place.Origin.X, phoneChat.IsOpen ? TouchDisplay.Keyboard(GetViewport()) : 0));
+        var console = LabConsoleBox;
+        phoneChat.Place(PhoneChatTable.At(touchLayout, touchPlaced ? touchPlaces : null, unit, place.Origin.X, phoneChat.IsOpen ? TouchDisplay.Keyboard(GetViewport()) : 0,
+            new ChatRect(console.Position.X, console.Position.Y, console.Size.X, console.Size.Y)));
     }
 }

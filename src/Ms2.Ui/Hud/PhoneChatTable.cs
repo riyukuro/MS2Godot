@@ -32,8 +32,9 @@ public static class PhoneChatTable
     /// <summary>The places on the screen of <paramref name="layout"/>, in units of a stage that is drawn <paramref name="unit"/>
     /// pixels large per unit and starts <paramref name="left"/> pixels from the window's left edge. <paramref name="keyboard"/>
     /// is the height of the phone's keyboard in pixels, 0 without one. <paramref name="places"/> are the placed touch controls, null
-    /// while they are hidden; a part they have no room for has no size.</summary>
-    public static PhoneChatPlaces At(TouchLayout layout, TouchHudPlaces places, double unit, double left, double keyboard)
+    /// while they are hidden; a part they have no room for has no size. <paramref name="over"/> is a window the player can see through, in pixels: the
+    /// closed line does not show under it.</summary>
+    public static PhoneChatPlaces At(TouchLayout layout, TouchHudPlaces places, double unit, double left, double keyboard, ChatRect over = default)
     {
         double mm = layout.PxPerMm, px = mm * MmPerInch / DesignDpi;
         double from = layout.InsetLeft, to = layout.Width - layout.InsetRight;
@@ -45,7 +46,8 @@ public static class PhoneChatTable
         var open = TouchHudPlaces.OpenChat(layout, (float)unit);
         var room = new ChatRect(open.X, open.Y, open.W, open.H);
         return new(Units(line, unit, left), Units(feed, unit, left), Units(room, unit, left),
-            keyboard > 0 ? (layout.Height - keyboard) / unit : 0, rightHanded, line.X + line.W / 2 < layout.Width / 2, px / unit);
+            keyboard > 0 ? (layout.Height - keyboard) / unit : 0, rightHanded, line.X + line.W / 2 < layout.Width / 2, px / unit,
+            over.W > 0 && line.X < over.Right && over.X < line.Right && line.Y < over.Bottom && over.Y < line.Bottom);
     }
 
     static ChatRect Placed(TouchHudPlaces places, TouchHudPart part) =>
