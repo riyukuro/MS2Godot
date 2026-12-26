@@ -86,6 +86,7 @@ public partial class HudScene
         ShowTopLayer();
         ShowCommunityPopup();
         ShowWhisperNotify();
+        ShowRewardNotify();
         ShowChat();
         ShowMinimap();
         ShowExpBars();

@@ -340,12 +340,49 @@ public partial class NoticeLookDriver : Node
         }, 58, 88, 120);
     }
 
+    async Task Rewards(string how, bool all)
+    {
+        var c = (RewardNotifyController)hud.GetType().GetMethod("EnsureRewardNotify", Private).Invoke(hud, null);
+        c.TickMs = () => (uint)tick;
+        var slot = hud.GetType().GetField("rewardNotifyMovie", Private);
+        var make = hud.GetType().GetMethod("NewRewardNotify", Private, Type.EmptyTypes).CreateDelegate<Func<MovieDialog>>(hud);
+        var part = new Part("rewards", "rewardNotifyMovie", "ShowRewardNotify", () => c.PartHost != null, () => { c.Update(); c.Native?.Step(); },
+            () => slot.SetValue(hud, ((MovieDialog)slot.GetValue(hud)).ReplacedBy(make)));
+        var items = c.Model.Tables.Items;
+        string icon = items.Get(items.Ids().First(id => items.Get(id) is { IconPath.Length: > 0 })).IconPath, face = Face(hud);
+        int[] life = [2, 8, 14, 22, 32, 45, 60, 80, 99, 104, 110, 116], one = [60];
+        Task Toast(string name, Action what, int[] at) => Case(part, "toast-" + name + how, Once(what), at);
+        await Toast("item", () => c.ShowItem(20000001, 5, 0xffff00, "Blade", icon, true), all ? life : one);
+        await Toast("achieve", () => c.ShowAchieve("Won the first of many fights", icon, 1), all ? life : one);
+        await Toast("fish", () => c.ShowFishingSuccess(1, "Carp", icon, 33, 1, 2), all ? life : one);
+        await Toast("stamp", () => c.ShowStamp("The first stamp", 1, "pinkbean"), all ? life : one);
+        await Toast("level", c.ShowSkillLevelUp, all ? [2, 8, 14, 22, 32, 45, 60, 80, 120, 300, 588, 596] : one);
+        await Toast("item-long", () => c.ShowIconNotice(icon, Long, 1), one);
+        if (!all) return;
+        await Toast("exp", () => c.ShowExp(12345, 0), life);
+        await Toast("money", () => c.ShowMoney(100, 5), one);
+        foreach (int grade in new[] { 1, 2, 3, 4, 6 }) await Toast("grade" + grade, () => c.ShowItem(20000001, grade, 0xffffff, "Blade", icon, false), one);
+        await Toast("achieve-great", () => c.ShowAchieve("Won", face, 9), one);
+        await Toast("learn", () => c.ShowLearnSkill("Slash", false, icon), life);
+        await Toast("learn-passive", () => c.ShowLearnSkill("Slash", true, icon), life);
+        await Toast("message", () => c.AppendReward(c.Host.Obj(("type", NativeRewardNotify.SkillMessage), ("msg", Marked), ("skillType", 1000), ("skillIconPath", icon))), [2, 14, 32, 60, 90, 99, 110, 125, 200]);
+        await Toast("merat", () => c.ShowMeratNotice(5), life);
+        await Toast("merat-red", () => c.ShowMeratRedNotice(5), life);
+        await Toast("fish-big", () => c.ShowFishingSuccess(1, "Carp", icon, 133, 3, 3), life);
+        await Toast("fish-none", () => c.ShowFishingSuccess(1, "Carp", icon, 3, 1, 0), one);
+        await Toast("fish-fail", () => c.ShowFishingFail(1, "Carp", icon, 33, 1), life);
+        foreach (string tag in new[] { "", "halloween", "zakum", "rabbitmoon", "other" }) await Toast("stamp-" + tag, () => c.ShowStamp("A stamp", 0, tag), [30, 60]);
+        await Toast("box", () => c.ShowBoxOpen("Coupon", icon), [2, 10, 20, 40, 57, 75, 90, 120, 160, 172]);
+        await Case(part, "toast-two", f => { if (f == 0) { c.ShowMoney(100, 5); c.ShowStamp("A stamp", 0, ""); } }, 60, 118, 122, 150, 200);
+    }
+
     async Task All(string how, bool all)
     {
         await Lines(how, all);
         await Announcements(how, all);
         await Ticker(how, all);
         await Notes(how, all);
+        await Rewards(how, all);
     }
 
     async Task Run()

@@ -623,6 +623,8 @@ public sealed partial class NativePictures
         public void Symbol(UiScope scope, int id, int frame, Transform2D xf, Transform2D own, Color mul, bool add, Grid grid, Rect2? clip, int depth)
         {
             var sym = scope.Read(id);
+            // an image a clip has for a child, asked for by itself
+            if (sym == null && depth == 0 && scope.AtlasPiece(id) is { } image) Bitmap(null, image.File, image.Region, Transform2D.Identity, xf, mul, add, grid, clip);
             if (sym == null || depth > MaxDepth) return;
             if (NativeArt.Box(sym.Scale9) is var g && g.Size.X > 0 && g.Size.Y > 0)
             {

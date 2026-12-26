@@ -65,6 +65,8 @@ public partial class HudScene
             communityPopupArtStarted = Native.NativeWindowArt.Start(assets, Native.CommunityPopupCanvas.Movie, Native.CommunityPopupCanvas.Ask);
         if (whisperNotifyArt == null && whisperNotifyArtStarted == null && !whisperNotifyArtBroken)
             whisperNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.WhisperNotifyCanvas.Movie, Native.WhisperNotifyCanvas.Ask);
+        if (rewardNotifyArt == null && rewardNotifyArtStarted == null && !rewardNotifyArtBroken)
+            rewardNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask);
     }
 
     Native.NativeWindowArt TopLayerArt() =>
@@ -154,5 +156,36 @@ public partial class HudScene
         if (WhisperNotifyArt() != null == (whisperNotify.PartHost != null)) return;
         whisperNotify.KeepNotes();
         whisperNotifyMovie = whisperNotifyMovie.ReplacedBy(NewWhisperNotify);
+    }
+
+    Native.NativeWindowArt rewardNotifyArt;
+    Task<Native.NativeWindowArt> rewardNotifyArtStarted;
+    bool rewardNotifyArtBroken;
+
+    Native.NativeWindowArt RewardNotifyArt() =>
+        PartArt(ref rewardNotifyArt, ref rewardNotifyArtStarted, ref rewardNotifyArtBroken, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask, "reward toasts");
+
+    /// <summary>The dialog of the reward toasts: without a movie, or the movie.</summary>
+    MovieDialog NewRewardNotify()
+    {
+        var window = ScreenMode.PixelSize(GetWindow());
+        if (RewardNotifyArt() == null) return new MovieDialog(assets, rewardNotify, hudModel, window);
+        var dialog = new MovieDialog(assets, rewardNotify, hudModel, window, native: NativeRewardNotify.NewHost(rewardNotify)) { PlacedByOwner = true };
+        if (rewardNotify.Native is not { } part) return dialog;
+        dialog.View.AddNative(part.Root, () => new Native.RewardNotifyCanvas(part, assets, rewardNotifyArt, dialog.View.ResolveImage, what =>
+        {
+            RefusePart(ref rewardNotifyArt, ref rewardNotifyArtBroken, "reward toasts", what);
+            if (IsInsideTree()) ShowRewardNotify();
+        }));
+        return dialog;
+    }
+
+    /// <summary>Gives the reward toasts to the canvas or back to the movie, by the option.</summary>
+    void ShowRewardNotify()
+    {
+        if (rewardNotifyMovie == null || !IsInstanceValid(rewardNotifyMovie)) return;
+        if (RewardNotifyArt() != null == (rewardNotify.PartHost != null)) return;
+        rewardNotify.KeepRewards();
+        rewardNotifyMovie = rewardNotifyMovie.ReplacedBy(NewRewardNotify);
     }
 }

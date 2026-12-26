@@ -38,6 +38,7 @@ public partial class NativeArtCostCheck : Node
         ("announcement", TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, 30),
         ("ticker", CommunityPopupCanvas.Movie, CommunityPopupCanvas.Ask, 150),
         ("whisper notes", WhisperNotifyCanvas.Movie, WhisperNotifyCanvas.Ask, 100),
+        ("reward toasts", RewardNotifyCanvas.Movie, RewardNotifyCanvas.Ask, 6300),
         ("bag", "uiinventorydialog", BagCanvas.Ask, 1050),
         ("character", CharacterCanvas.Movie, CharacterCanvas.Ask, 2650),
         ("skill", SkillCanvas.Movie, SkillCanvas.Ask, 4400),

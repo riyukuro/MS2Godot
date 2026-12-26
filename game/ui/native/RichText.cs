@@ -28,6 +28,7 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
         public float Width, Baseline;      // the baseline under the first line's top
         public float Bottom;               // where it ends under the first line's top, without its leading
         public float Drop;                 // how much lower a field that draws its lines itself puts the baseline
+        public float LabelDrop;            // and a field whose label draws them
         public float Shown;                // the width a centred or right-aligned line is placed by: no spaces at its end
         public float Top, Height;          // its place in the block, without the room under it
         public int From, To;               // its chars in the block's text
@@ -54,7 +55,7 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
 
     /// <summary>How much lower than its field's font alone the first line is drawn: letters of another font (accents the first one lacks) push it down.</summary>
     internal float Lower(PaintStyle style) =>
-        Lines.Length > 0 && ByLine(style.Shadow && style.ShadowColor.A > 0 && style.Blur <= 0, style.Align == HorizontalAlignment.Left, false) ? Lines[0].Drop : 0;
+        Lines.Length == 0 ? 0 : ByLine(style.Shadow && style.ShadowColor.A > 0 && style.Blur <= 0, style.Align == HorizontalAlignment.Left, false) ? Lines[0].Drop : Lines[0].LabelDrop;
 
     public int Count => Lines.Length;
     int Ms2.Ui.Hud.ILaidText.LineCount => Lines.Length;
@@ -285,7 +286,8 @@ public sealed partial class TextPainter
         }
         // how far under the engine's first baseline the line's own is: the room the font's height leaves over the glyphs is
         // halved exactly, the engine halves it to a whole pixel (TextNode.Layout). Every run counts at the field's size.
-        float Drop(Rid line, int from, int to)
+        // The label's own lines are moved by the whole pixels.
+        (float Exact, float Label) Drop(Rid line, int from, int to)
         {
             TextLine plain = null;
             if (sized) (plain = new TextLine()).AddString(text.Substring(from, Math.Max(0, to - from)), font, ramp);
@@ -293,7 +295,8 @@ public sealed partial class TextPainter
             var (tall, deep) = TextNode.LineHeights(ts, rid);
             float asc = (float)tall, desc = (float)deep;
             plain?.Dispose();
-            return (asc + Math.Max(0, fontHeight - asc - desc) / 2 - engineBaseline) * k;
+            float room = Math.Max(0, fontHeight - asc - desc) / 2;
+            return ((asc + room - engineBaseline) * k, (asc + MathF.Floor(room) - engineBaseline) * k);
         }
         // adds the text from start to end to a shaped paragraph, each run at its raster size or all at one size
         void Shape(Rid rid, int start, int end, Godot.Collections.Array<Rid> faces, int all)
@@ -412,9 +415,9 @@ public sealed partial class TextPainter
                             });
                     if (text[at] != ' ') shown = pen;
                 }
-                float drop = Drop(line, from, to);
+                var (drop, labelDrop) = Drop(line, from, to);
                 ts.FreeRid(line);
-                lines.Add(new RichText.Line { Glyphs = TakeGlyphs(), Width = pen, Shown = shown, Drop = drop, Baseline = top + asc / 20 - fieldAscent,
+                lines.Add(new RichText.Line { Glyphs = TakeGlyphs(), Width = pen, Shown = shown, Drop = drop, LabelDrop = labelDrop, Baseline = top + asc / 20 - fieldAscent,
                     Top = top, Height = height / 20, Bottom = top + height / 20, From = from, To = to });
                 widest = Math.Max(widest, pen);
                 bottom = top + height / 20;
@@ -460,8 +463,8 @@ public sealed partial class TextPainter
         var own = stretch ?? Vector2.One;
         var at = new Placed(ci, field.Position + (room + (label - room) * shrink + new Vector2(0, lower)) * own, shrink * own, engine, byLine, top, pages);
         float inner = (field.Size.X / own.X - 2 * Gutter) / shrink;
-        // the movie moves the label of a single line as a whole (TextNode's lineShift): its glyphs keep their steps from each other
-        bool whole = block.Lines.Length == 1 && !byLine;
+        // the movie moves the label of a single line as a whole (TextNode's lineShift), also when it draws the glyphs itself: they keep their steps from each other
+        bool whole = block.Lines.Length == 1 && !partOfMore;
         if (whole) at = at with { At = at.At + new Vector2(Slack(block.Lines[0], to, inner, 0) * at.Size.X, 0) };
         float Start(RichText.Line line) => whole ? 0 : Slack(line, to, inner, exact ? 0 : k);
         var ts = TextServerManager.GetPrimaryInterface();
@@ -522,7 +525,7 @@ public sealed partial class TextPainter
     void Pass(TextServer ts, in Placed to, RichText block, RichText.Line line, PaintStyle style, float x, Color color, bool shadow)
     {
         var ci = to.Item;
-        float set = 0, y = to.Baseline + line.Baseline + (to.ByLine ? line.Drop : 0);                      // set: the scale the item's transform holds now
+        float set = 0, y = to.Baseline + line.Baseline + (to.ByLine ? line.Drop : line.LabelDrop);    // set: the scale the item's transform holds now
         Vector2 corner = to.At, size = to.Size;
         void Units(float units) => RenderingServer.CanvasItemAddSetTransform(ci, new Transform2D(new Vector2(units * size.X, 0), new Vector2(0, units * size.Y), corner));
         foreach (ref readonly var g in line.Glyphs.AsSpan())

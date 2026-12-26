@@ -18,7 +18,7 @@ sealed class NoticeFilm
     /// a name do not count).</summary>
     public sealed class Rules
     {
-        /// <summary>Clips that go round; an empty name is a clip without one.</summary>
+        /// <summary>Clips that go round; an empty name is every clip without one, <c>@19</c> the one at that depth.</summary>
         public string[] Loops = [];
         /// <summary>Children the canvas draws itself (<see cref="Hole"/>).</summary>
         public string[] Holes = [];
@@ -26,10 +26,13 @@ sealed class NoticeFilm
         public string[] Moved = [];
         /// <summary>Children that are not there.</summary>
         public string[] Without = [];
+        /// <summary>Clips that stand in one of their labelled states: <see cref="Pose"/> says in which. One without a name goes by the
+        /// name of the clip it is in.</summary>
+        public string[] States = [];
         public static readonly Rules None = new();
     }
 
-    enum Kind { Still, Grid, Words, Lights, Clip, Hole }
+    enum Kind { Still, Grid, Words, Lights, Clip, Hole, State }
 
     /// <summary>A text of the clip.</summary>
     public sealed class Words
@@ -88,11 +91,20 @@ sealed class NoticeFilm
         public (Vector2 X, Vector2 Y) Stretched;
     }
 
+    /// <summary>A clip that stands in a state.</summary>
+    sealed class Posed
+    {
+        public string Name, Path, State;
+        public DrawLayer Layer, Light;
+        public bool Adds;
+    }
+
     readonly NativeWindowCanvas canvas;
     readonly NativePictures pics;
     readonly List<Child> children = new();
     readonly List<Words> words;
     readonly Dictionary<string, DrawLayer> holes;
+    readonly List<Posed> posed;
     readonly int frames;
     readonly bool runs;
     int shown = -1, shownClock = -1;
@@ -103,11 +115,11 @@ sealed class NoticeFilm
     public IReadOnlyList<Words> Texts => words;
 
     public NoticeFilm(NativeWindowCanvas canvas, NativePictures pics, DrawLayer under, string symbol, Rules rules = null, bool add = false)
-        : this(canvas, pics, under, symbol, rules ?? Rules.None, add, "", new(), new()) { }
+        : this(canvas, pics, under, symbol, rules ?? Rules.None, add, "", new(), new(), new()) { }
 
-    NoticeFilm(NativeWindowCanvas canvas, NativePictures pics, DrawLayer under, string symbol, Rules rules, bool add, string way, List<Words> words, Dictionary<string, DrawLayer> holes)
+    NoticeFilm(NativeWindowCanvas canvas, NativePictures pics, DrawLayer under, string symbol, Rules rules, bool add, string way, List<Words> words, Dictionary<string, DrawLayer> holes, List<Posed> posed)
     {
-        (this.canvas, this.pics, this.words, this.holes) = (canvas, pics, words, holes);
+        (this.canvas, this.pics, this.words, this.holes, this.posed) = (canvas, pics, words, holes, posed);
         frames = Math.Max(1, pics.Timeline(symbol).Frames);
         runs = frames > 1;
         foreach (var part in Children(pics, symbol))
@@ -117,7 +129,7 @@ sealed class NoticeFilm
             bool added = add || part.Add;
             var around = under;
             if (part.Name != null && Array.IndexOf(rules.Moved, name) >= 0) holes[name] = around = canvas.NewLayer(under);
-            var child = new Child { Part = part, Layer = canvas.NewLayer(around, added), Adds = added, Loops = Array.IndexOf(rules.Loops, name) >= 0 };
+            var child = new Child { Part = part, Layer = canvas.NewLayer(around, added), Adds = added, Loops = Turns(rules, way, part, name) };
             var kind = KindOf(pics, part, path, name, rules);
             if (kind != Kind.Grid) child.Track = new LayerTrack(child.Layer, part);
             switch (kind)
@@ -135,11 +147,12 @@ sealed class NoticeFilm
                     runs |= child.Lights.Frames > 1;
                     break;
                 case Kind.Clip:
-                    child.Film = new NoticeFilm(canvas, pics, child.Layer, path, rules, added, name, words, holes);
+                    child.Film = new NoticeFilm(canvas, pics, child.Layer, path, rules, added, name, words, holes, posed);
                     runs |= child.Film.runs;
                     break;
                 case Kind.Grid: child.Grid = path; break;
                 case Kind.Hole: holes[name] = child.Layer; break;
+                case Kind.State: posed.Add(new Posed { Name = name, Path = path, Layer = child.Layer, Adds = added }); break;
             }
             children.Add(child);
         }
@@ -160,6 +173,9 @@ sealed class NoticeFilm
                 case Kind.Still when part.Pictures == null: pics.Get(path); break;
                 case Kind.Lights: pics.Sweep(path); break;
                 case Kind.Clip: Ask(pics, path, rules, name); break;
+                case Kind.State:
+                    foreach (string label in pics.Timeline(path).Labels.Keys) pics.Get(path, pics.State(path, label).First);
+                    break;
                 case Kind.Grid:
                     foreach (var (xf, mul) in part.Frames) if (mul.A > 0) pics.Get(path, 0, xf.Basis());
                     break;
@@ -176,6 +192,7 @@ sealed class NoticeFilm
     static Kind KindOf(NativePictures pics, NativeSweep.Part part, string path, string name, Rules rules)
     {
         if (part.Name != null && Array.IndexOf(rules.Holes, name) >= 0) return Kind.Hole;
+        if (Array.IndexOf(rules.States, name) >= 0 && pics.Timeline(path).Labels.Count > 0) return Kind.State;
         if (pics.HasGrid(path)) return Kind.Grid;
         if (part.Pictures != null && !Below(name, rules)) return Kind.Still;
         if (pics.IsText(path)) return Kind.Words;
@@ -187,7 +204,7 @@ sealed class NoticeFilm
     /// <summary>The canvas has a say about a child further down: the clip cannot be one picture.</summary>
     static bool Below(string name, Rules rules)
     {
-        foreach (var some in (string[][])[rules.Holes, rules.Moved, rules.Without])
+        foreach (var some in (string[][])[rules.Holes, rules.Moved, rules.Without, rules.States])
             foreach (string s in some)
                 if (name.Length == 0 || s.Length > name.Length && s[name.Length] == '/' && s.StartsWith(name, StringComparison.Ordinal)) return true;
         return false;
@@ -195,6 +212,32 @@ sealed class NoticeFilm
 
     /// <summary>The layer of a child the canvas draws; null when the clip has none.</summary>
     public DrawLayer Hole(string name) => holes.GetValueOrDefault(name);
+
+    static bool Turns(Rules rules, string way, NativeSweep.Part part, string name) => Array.IndexOf(rules.Loops, name) >= 0
+        || part.Name == null && Array.IndexOf(rules.Loops, Join(way, "@" + part.Depth)) >= 0;
+
+    /// <summary>Puts the clips of a name in a state; one they do not have, or null, shows nothing.</summary>
+    public void Pose(string name, string state)
+    {
+        foreach (var p in posed)
+        {
+            if (p.Name != name || p.State == state) continue;
+            p.State = state;
+            p.Layer.Clear();
+            p.Light?.Clear();
+            if (state == null || !pics.Timeline(p.Path).Labels.ContainsKey(state)) continue;
+            var picture = pics.Get(p.Path, pics.State(p.Path, state).First);
+            DrawWhole(p.Layer, picture, p.Adds);
+            if (!p.Adds && picture.HasAdd) NativeWindowCanvas.DrawPicture(p.Light ??= canvas.NewLayer(p.Layer, true), picture, Vector2.Zero, true);
+        }
+    }
+
+    /// <summary>Whether the clips of a name have a state.</summary>
+    public bool Has(string name, string state)
+    {
+        foreach (var p in posed) if (p.Name == name) return pics.Timeline(p.Path).Labels.ContainsKey(state);
+        return false;
+    }
 
     /// <summary>A text of the clip by its name; null when it has none.</summary>
     public Words Text(string name)
@@ -226,6 +269,9 @@ sealed class NoticeFilm
 
     /// <summary>Shows a frame of the clip, counted from 0.</summary>
     public void Show(int frame) => Show(frame, frame, 1);
+
+    /// <summary>Shows a frame the clip stands on while the clips in it go on: they are <paramref name="clock"/> frames old.</summary>
+    public void Show(int frame, int clock) => Show(frame, clock, 1);
 
     void Show(int frame, int clock, float size)
     {

@@ -652,6 +652,15 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         return grown[t.Style] = k > 1.001f ? s.Sized(s.Grown * k) : s;
     }
 
+    /// <summary>A field with the room its lines need at a larger text size.</summary>
+    protected PictureText Roomy(PictureText t)
+    {
+        if (!LargeText || !t.Style.Wrap || !t.Style.Multiline) return t;
+        var style = StyleOf(t);
+        float high = TextSizePolicy.WrappedHeight(t.Rect.Size.X, t.Rect.Size.Y, t.Style.Size, style.Size / t.Style.Size, assets.LineRatios(style.FontClass).Height);
+        return Taller(t, high - t.Rect.Size.Y);
+    }
+
     protected internal static NativePicture Only(NativePictures pics, string symbol, string child) => pics.Part(symbol, child, (n, _) => n == child, 0, Transform2D.Identity);
 
     /// <summary>Asks for the frame each state of a part rests at (<see cref="NativeWindowArt.Start"/>).</summary>

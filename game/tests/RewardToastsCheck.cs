@@ -104,6 +104,7 @@ public partial class RewardToastsDriver : Node
     /// <summary>The shown toast's title text (NotifyMovie.prepareNotify writes title.textField.htmlText), or "" when none is up.</summary>
     string Title()
     {
+        if (rn.Native != null) return rn.Native.Shown?.Text ?? "";
         var host = rn.Host;
         if (host?.Entity == null) return "";
         var clip = host.Get(host.Entity, "m_notify");
@@ -112,7 +113,7 @@ public partial class RewardToastsDriver : Node
         return Ms2.Avm2.Rt.IsNullish(tf) ? "" : Ms2.Avm2.Rt.ToString(host.Get(tf, "htmlText"));
     }
 
-    bool ToastUp() => rn.Host?.Entity != null && !Ms2.Avm2.Rt.IsNullish(rn.Host.Get(rn.Host.Entity, "m_notify"));
+    bool ToastUp() => rn.Native != null ? rn.Native.Shown != null : rn.Host?.Entity != null && !Ms2.Avm2.Rt.IsNullish(rn.Host.Get(rn.Host.Entity, "m_notify"));
 
     public override void _Process(double delta)
     {

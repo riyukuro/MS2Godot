@@ -125,6 +125,20 @@ public partial class HudScene
         m.FitTo(new FitPlace(notesPlaced.Scale, place.X - (float)at.x * notesPlaced.Scale, place.Y - (float)at.y * notesPlaced.Scale));
     }
 
+    /// <summary>The reward toasts drawn by the engine: a frame of theirs, and on a phone their place over the health globe.</summary>
+    void TickNativeRewards()
+    {
+        if (rewardNotify?.Native is not { } part) return;
+        part.Step();
+        if (rewardNotifyMovie is not { Released: false } m) return;
+        if (PhoneWindows.Form != WindowForm.Phone) { part.Reach = 0; m.FitTo(null); return; }
+        if (part.Shown == null || m.Host?.Entity is not AsDisplayObject at) return;
+        ReadOnlySpan<RectD> below = [TickerBeside(TouchHudPart.StatBar), TickerBeside(TouchHudPart.CastBar), TickerBeside(TouchHudPart.Buffs), TickerBeside(TouchHudPart.Debuffs)];
+        var place = RewardPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, part.TitleWidth, TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.Buttons), below);
+        part.Reach = place.Reach;
+        m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
+    }
+
     RectD TickerBeside(TouchHudPart part)
     {
         if (!touchPlaced || PhoneWindows.Covers) return default;

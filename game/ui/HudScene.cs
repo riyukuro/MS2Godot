@@ -8268,6 +8268,7 @@ public partial class HudScene : Node, IUiStageHost
         NpcDuelHpBarTick();                                   // UINpcDuelHPBarDialog::vfunc_72
         GameRankingTick();                                    // CGameRankingCli::Update + UIGameRankingDialog::vfunc_72
         rewardNotify?.Update();                               // UIRewardNotify::vfunc_15: the held toasts
+        TickNativeRewards();
         gameMenu?.Update();                                   // UIGameMenuDialog::vfunc_15: a dirty menu refreshed
         TickClickedKeys();                                    // WorldService::OnTick's FUN_141bcd960: the clicked keys injected
         TickWheelKey();                                       // a wheel key held through a frame and a physics step goes up (HudScene.MouseKeys)
