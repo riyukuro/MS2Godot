@@ -32,8 +32,18 @@ public partial class RemoteEntryCostCheck
         if (poses == null) return;
         GD.Print("pose picture: " + poses.Line());
         Check(poses.PosedNow == count, $"{poses.PosedNow} of {count} players are on the engine's poses");
-        layer.ProcessMode = ProcessModeEnum.Disabled;
+        // Until all stand: one still landing has the fall in its blend, which a paused player never finishes, and only the
+        // skeleton's picture would show it.
         var pcs = g.Select(p => layer.PcOf(p.User.ObjectId)).ToList();
+        ulong limit = Time.GetTicksMsec() + 20000, since = 0;
+        while (Time.GetTicksMsec() < limit && (since == 0 || Time.GetTicksMsec() - since < 1000))
+        {
+            await Frame();
+            if (!pcs.All(pc => pc.Anim.AssignedAnimation.ToString().StartsWith("idle", StringComparison.Ordinal))) since = 0;
+            else if (since == 0) since = Time.GetTicksMsec();
+        }
+        Check(since != 0, "not every player came to stand");
+        layer.ProcessMode = ProcessModeEnum.Disabled;
         foreach (var pc in pcs) pc.Anim.Pause();
         var posed = new List<(byte[], byte[])>();
         var at = new[] { 0.0, 0.5, 1.4 };
