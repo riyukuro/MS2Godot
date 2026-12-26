@@ -48,8 +48,9 @@ public partial class HudScene
         m.FitTo(NativePhoneNotices.Place(room, at.x, at.y));
     }
 
-    /// <summary>A notice line stands on a phone's screen.</summary>
-    bool PhoneNoticeUp => SystemText?.Native is { } part ? part.PhoneRoom != null && NativePhoneNotices.Showing(part) : phoneNotices.Showing;
+    /// <summary>A notice line or the announcement stands on a phone's screen.</summary>
+    bool PhoneNoticeUp => TopLayer?.Native is { Frame: >= 0, PhoneRoom: not null }
+        || (SystemText?.Native is { } part ? part.PhoneRoom != null && NativePhoneNotices.Showing(part) : phoneNotices.Showing);
 
     /// <summary>The announcement over all windows, the same way.</summary>
     void TickNativeAnnouncement()
