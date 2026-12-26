@@ -192,13 +192,12 @@ sealed class NoticeFilm
         return (covered, new NativeSweep.Part { Name = part.Name, Depth = part.Depth, First = part.First, Add = part.Add, Frames = inside });
     }
 
-    static readonly CanvasItemMaterial multiplies = new() { BlendMode = CanvasItemMaterial.BlendModeEnum.Mul };
     readonly List<ShaderMaterial> tints = new();
 
     /// <summary>What a child's layer needs besides its light: it darkens, or one colour is added to it all the time it shows.</summary>
     Material Material(NativeSweep.Part part, bool added)
     {
-        if (part.Adds == null) return part.Multiplies ? multiplies : null;
+        if (part.Adds == null) return part.Multiplies ? MultiplyBlend.Material : null;
         var plus = part.Adds[Math.Min(part.First, part.Adds.Length - 1)];
         var tint = new ShaderMaterial { Shader = ColorMap.ShaderOf(added ? 1 : part.Multiplies ? 2 : 0) };
         ColorMap.Set(tint, new ColorMap(new(1, 0, 0, 0), new(0, 1, 0, 0), new(0, 0, 1, 0), new(0, 0, 0, 1), new(plus.R, plus.G, plus.B, plus.A)));

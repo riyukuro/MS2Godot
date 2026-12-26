@@ -210,18 +210,18 @@ public partial class MovieClipNode : Node2D
         if (timeline?["labels"] is JsonArray ls) foreach (var l in ls) Labels.TryAdd((string)l["name"], (int)l["frame"]);
     }
 
-    static CanvasItemMaterial addMat, mulMat, subMat;
+    static CanvasItemMaterial addMat, subMat;
 
-    /// <summary>SWF blend modes on a placed child: add / screen / lighten draw additively, multiply and subtract as Godot's; the rest normally (null).</summary>
-    static CanvasItemMaterial BlendMaterial(int mode) => mode switch
+    /// <summary>SWF blend modes on a placed child: add / screen / lighten draw additively, multiply as <see cref="MultiplyBlend"/>, subtract as Godot's; the rest normally (null).</summary>
+    static Material BlendMaterial(int mode) => mode switch
     {
-        3 => mulMat ??= new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mul },
+        3 => MultiplyBlend.Material,
         4 or 5 or 8 => addMat ??= new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add },
         9 => subMat ??= new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Sub },
         _ => null,
     };
 
-    static bool IsBlendMaterial(Material m) => m != null && (m == addMat || m == mulMat || m == subMat);
+    static bool IsBlendMaterial(Material m) => m != null && (m == addMat || m == subMat || MultiplyBlend.Is(m));
 
     /// <summary>
     /// A child's blend mode covers what it holds, the content code adds later included (a damage number filled into its
