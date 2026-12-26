@@ -119,7 +119,6 @@ public partial class RecordedWalksCheck : Node3D
 
     // what the record cut off: the middle, or MS2_WALKS_CUT="0.1 0.9" to see how much of a way hangs on it
     static readonly Vector2 cut = Env("MS2_WALKS_CUT") is { Length: > 0 } c ? new(F(c.Split(' ')[0]), F(c.Split(' ')[1])) : new(0.5f, 0.5f);
-    static readonly FieldInfo frameClock = typeof(Player).GetField("frameClock", BindingFlags.Instance | BindingFlags.NonPublic);
     readonly List<(double T, Vector3 Pos, Player.MoveState State)> way = new();
 
     void Walk(int field, Run r)
@@ -152,7 +151,7 @@ public partial class RecordedWalksCheck : Node3D
                 pc.Input2 = rec.Keys;
                 pc.JumpHeld = jump && i < 3 && (i == 0 || pc.State != Player.MoveState.Jump);
                 // a fall counts whole milliseconds, and the record's times are such: a hair over, so none is lost to the sums
-                frameClock?.SetValue(pc, (rec.T + dt * i / n) * 1000 + 0.01);
+                MovementReferenceCheck.StartClock(pc, (rec.T + dt * i / n) * 1000 + 0.01);
                 step(dt / n);
                 now += dt / n;
                 way.Add((now, pc.GlobalPosition, pc.State));

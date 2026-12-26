@@ -223,7 +223,10 @@ public partial class MovementReferenceCheck : Node3D
 
     /// <summary>A fall counts whole milliseconds of the frame clock, so the clock begins with the course as the original's did. There the
     /// body moves one frame after ours in the courses of one rate (<paramref name="ahead"/>, ms), and with ours in the states.</summary>
-    void StartClock(double ahead) => frameClock.SetValue(pc, ahead);
+    void StartClock(double ahead) => StartClock(pc, ahead);
+
+    /// <summary>Sets the clock a fall counts its whole milliseconds on: two runs that shall be the same way start it alike.</summary>
+    internal static void StartClock(Player pc, double ahead = 0) => frameClock.SetValue(pc, ahead);
 
     static readonly FieldInfo frameClock = typeof(Player).GetField("frameClock", BindingFlags.Instance | BindingFlags.NonPublic);
 

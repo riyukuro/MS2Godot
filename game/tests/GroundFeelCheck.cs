@@ -337,6 +337,7 @@ public partial class GroundFeelCheck : Node3D
         pc.EnterIdleOrFall(true);
         pc.GlobalPosition = c.Start + new Vector3(0, 2, 0);
         pc.ResetMotion();
+        MovementReferenceCheck.StartClock(pc);      // the walks compared count the same milliseconds of a fall
         if (c.Mounted && rideId != 0) pc.RideOn(Mount.Load(packs, builder, rideId));
         for (float t = 0; t < 0.4f; t += dt) { step(dt); pc.Anim.Advance(dt); }
         if (c.Pushed)
