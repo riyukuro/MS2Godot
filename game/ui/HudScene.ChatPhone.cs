@@ -82,6 +82,7 @@ public partial class HudScene
             m.SwapDepthLayer(Ms2.Ui.CommonDepth.Dialog);
             if (touchOpen != TouchOpen.None) SetTouchOpen(TouchOpen.None);      // one of them is open at a time
             if (compactOn) compactPanel.OpenList(false);
+            ClosePhoneHousePage();
         };
         return chat;
     }

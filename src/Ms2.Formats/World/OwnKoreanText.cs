@@ -199,5 +199,9 @@ public static class OwnKoreanText
         ["$s_ms2godot_option_unbind"] = "\uD0A4 \uD574\uC81C",
         ["$s_ms2godot_options_next_map"] = "\uC77C\uBD80 \uBCC0\uACBD \uC0AC\uD56D\uC740 \uB2E4\uC74C \uB9F5\uBD80\uD130 \uC801\uC6A9\uB429\uB2C8\uB2E4.",
         ["$s_ms2godot_options_not_saved"] = "\uC124\uC815\uC744 \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uAC8C\uC784\uC744 \uC885\uB8CC\uD558\uBA74 \uC0AC\uB77C\uC9D1\uB2C8\uB2E4.",
+        ["$s_ms2godot_house_tools"] = "\uB3C4\uAD6C",
+        ["$s_ms2godot_house_home"] = "\uC9D1",
+        ["$s_ms2godot_house_points"] = "\uD3EC\uC778\uD2B8",
+        ["$s_ms2godot_house_piece"] = "\uAC00\uAD6C \uC124\uC815",
     };
 }

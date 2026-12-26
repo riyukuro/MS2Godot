@@ -306,6 +306,27 @@ original's.
 
 `game/tests/phone_menu.tscn` opens it from places all over the screen and measures it, with the words of every language of the data.
 
+## The house on a phone
+
+In a house the original's two windows, "Home Menu" and the house's own one with the owner's words, are far too small for a finger. With
+the compact controls a phone shows one thing of its own in their place; tablets, computers and the full controls keep the original's.
+
+| what | when |
+|---|---|
+| the card | a small one at the top with the first words of the owner's message, for the owner and for guests, without anything opened. A tap opens the page |
+| the page | "Tools" (the buttons of the home menu), "House" (the message, the address, the score, and the buttons of the house's window) and "Points" (the grade, the points of the day, the size of the house). A guest has one page with the message, vote, visitors' book, report, leave, free camera and screenshot |
+| the build row | in the build mode, in place of the card: the page, then place, pick up, rotate, up, down, next piece, the home action and the help, which were keys only. The furnishing window stays below it |
+
+- Which buttons there are, which are grey and what a tap does is asked of the client's own windows (`HomeMenuDialogController`,
+  `HomeInfoDialogController`, `HousingPointDialogController`, `HomeResizeDialogController`); a tap calls the method the original's
+  click calls, with the same questions. There is no second set of rules.
+- The page stands beside the stick, or above it where more buttons show at once, and never under the other thumb's buttons, for both
+  hands. The player walks on beside it. The cross, the back key, the menu and the large map close it.
+- While a blueprint is looked at the card shows its name, and the page its maker and size with the way out.
+- By touch still not there: turning the pages of the furnishing list by a key, and the key sets of F1 to F3.
+
+`res://tests/phone_home.tscn` plays all of it with a finger (`--part walk`) and measures every form in each language (`--part looks --langs en,de`).
+
 The note of a first start about the interface size has the sizes for fingers on a phone too (`res://tests/phone_first_start.tscn`).
 
 ## Trying it at a desktop
@@ -342,7 +363,7 @@ and edges in line, margins kept, nothing cut or too small for a finger.
 
 ## Not covered yet
 
-- Layouts made for a phone, but for the bag, the character window, the quest journal and the menu of a player. The other windows are the original's, only larger, so in the tallest ones some buttons stay smaller than a fingertip.
+- Layouts made for a phone, but for the bag, the character window, the quest journal, the house and the menu of a player. The other windows are the original's, only larger, so in the tallest ones some buttons stay smaller than a fingertip.
 - The damage meters open where the chat now is. They stay there because the player can drag them, and their place is saved.
 - An NPC's side talk at the bottom of the screen can lie over the jump and attack buttons for its few seconds. The buttons
   still take the finger. Where such a notice covers the stick's part of the screen, a drag there is still the stick and a tap is
@@ -363,6 +384,7 @@ and edges in line, margins kept, nothing cut or too small for a finger.
 - `game/ui/HudScene.CompactPanel.cs`: puts the panel there and takes it away.
 - `game/ui/HudScene.Touch.cs`: joins them to the HUD, the quick slots and the cast.
 - `game/ui/HudScene.TouchCompact.cs`: what the compact controls fold away and open; `game/ui/TouchCorner.cs` draws their menu icon and help.
+- `src/Ms2.Ui/Hud/PhoneHouse*.cs`: the house's card, page and build row, and where they stand; `game/ui/HudScene.HousePhone.cs` puts them into the HUD.
 - `game/ui/PhoneWindows*.cs`: the large windows: their place, the dark behind them, the fingers on them, the back key and the keyboard.
   `game/ui/MovieDialog.Fit.cs` puts one window in its place, `game/ui/FingerMenu.cs` is the menu after a hold,
   `game/ui/TouchDisplay.cs` the screen in mm.

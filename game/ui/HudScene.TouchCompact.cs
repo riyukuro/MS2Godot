@@ -63,7 +63,11 @@ public partial class HudScene
         if (open == touchOpen) return;
         touchRests |= open == TouchOpen.Menu;       // an icon that comes up under the last tap's mouse would open its list
         TouchMouseAway(GetViewport());      // an icon's list goes with the menu
-        if (open != TouchOpen.None) phoneChat?.Close();    // one of them is open at a time
+        if (open != TouchOpen.None)    // one of them is open at a time
+        {
+            phoneChat?.Close();
+            ClosePhoneHousePage();
+        }
         if (open == TouchOpen.Menu) gameMenu?.EntriesSeen();
         (touchOpen, touchMapLarge, touchPlaceLayout) = (open, null, -1);    // the parts are placed again
     }
@@ -71,7 +75,7 @@ public partial class HudScene
     /// <summary>What of the compact controls' own lies under a finger; buttons and windows were asked before.</summary>
     CompactSpot TouchSpotAt(Vector2 at)
     {
-        if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneChatAt(at)) return CompactSpot.None;
+        if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneChatAt(at) || PhoneHouseAt(at)) return CompactSpot.None;
         if (touchHelpBox.HasPoint(at)) return CompactSpot.Help;
         if (touchMenuBox.HasPoint(at)) return CompactSpot.Menu;
         if (minimapSide?.Native is { Forced: false } map && MovieDialog.IsViewShown(minimap))
@@ -110,18 +114,22 @@ public partial class HudScene
     {
         bool compact = touchPlaced && touchLayout.IsCompact;
         if (playerInfo != null) playerInfo.MessageLift = compact ? bottomAlign.Height : 0;     // a quest's progress over the icons at the health globe
-        if (!compact && !phoneChatOpen && !windowOver && !touchFolding) return;
+        bool page = phoneHouse != null;
+        if (!compact && !phoneChatOpen && !windowOver && !page && !touchFolding) return;
         if (!compact) touchAway = 0;
-        touchFolding = compact || phoneChatOpen || windowOver;
+        touchFolding = compact || phoneChatOpen || windowOver || page;
         bool menu = compact && touchOpen != TouchOpen.Menu, map = compact && touchOpen == TouchOpen.Map;
         FoldTouchMovie(gameMenuMovie, menu);
         FoldTouchMovie(upperHud, menu);
         FoldTouchMovie(notice, menu || TouchAway(TouchHudPart.Notice));
         if (eventWidgets != null) foreach (var m in eventWidgets) FoldTouchMovie(m, menu);
-        // at home: the owner's words, the house's tools and its points stand where a PC has room; here that is over the quests and the chat
-        FoldTouchMovie(homeInfoMovie, menu);
-        FoldTouchMovie(homeMenuMovie, menu);
-        FoldTouchMovie(housingPointMovie, menu);
+        // at home: the owner's words, the house's tools and its points stand where a PC has room; here that is over the quests and the chat.
+        // The page for fingers has all of it
+        bool house = menu || page;
+        FoldTouchMovie(homeInfoMovie, house);
+        FoldTouchMovie(homeMenuMovie, house);
+        FoldTouchMovie(housingPointMovie, house);
+        FoldTouchMovie(homeResizeMovie, house);
         // the large map has their room
         bool popupAway = map || phoneChatOpen || windowOver || compact && touchOpen == TouchOpen.Menu;    // it stands over the open chat's tabs
         FoldTouchMovie(sidePopupMovie, popupAway);
@@ -138,7 +146,7 @@ public partial class HudScene
 
     /// <summary>The phone's chat, a window over a phone's screen, the map's page or the player menu for fingers is open: the guide waits
     /// until it is closed (<see cref="GuideEventController.TipsWait"/>).</summary>
-    bool GuideWaits() => phoneChatOpen || PhoneWindows.HasScreen || PhoneMapPage != null || phoneMenuFor != null && popupMenu is { IsClosed: false };
+    bool GuideWaits() => phoneChatOpen || phoneHouse is { Open: true } || PhoneWindows.HasScreen || PhoneMapPage != null || phoneMenuFor != null && popupMenu is { IsClosed: false };
 
     /// <summary>A guide's tip and arrows lie over everything, and their places are a PC's: they are away while <see cref="GuideWaits"/>.
     /// So are the talking guide at the side and an event's entrance under a window.</summary>
@@ -298,7 +306,7 @@ public partial class HudScene
             float unit = touchFloor.Unit, gap = TouchHudPlaces.Gap * unit;
             float y = place switch
             {
-                0 => touchLayout.InsetTop + TouchHelpTop * unit,
+                0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneHouseBox is { Size.X: > 0f } house ? house.End.Y + gap : 0f),
                 1 => touchLayout.InsetTop + gap,
                 _ => (touchPlaces.Width(TouchHudPart.CastBar) > 0f ? touchPlaces.Y(TouchHudPart.CastBar) : touchLayout.Height * .75f) - gap - size.Y,
             };
@@ -308,6 +316,7 @@ public partial class HudScene
 
     bool TouchHelpFree(Rect2 r)
     {
+        if (PhoneHouseBox is { Size.X: > 0f } house && house.Intersects(r)) return false;
         for (var part = TouchHudPart.StatBar; (int)part < TouchParts; part++)
         {
             // a cast is short, the kill combo is a fight's, and an entrance is measured before it shows: their places are kept while they show nothing

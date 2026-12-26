@@ -433,6 +433,10 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_ms2godot_trade_is_in` | Phone trade page: why an item of the bag cannot be put in |
 | `$s_ms2godot_trade_open_bag` | Phone trade page: the button in the bag's place when the bag was closed |
 | `$s_ms2godot_party_listed` | Phone party search: why the listing that stands cannot be changed |
+| `$s_ms2godot_house_tools` | Phone page of the house: the tab with the building modes, the blueprints and the camera |
+| `$s_ms2godot_house_home` | Phone page of the house: the tab with the owner's words, the bank and the doctor; also the name of the closed card without words |
+| `$s_ms2godot_house_points` | Phone page of the house: the tab with the housing points and the house's size |
+| `$s_ms2godot_house_piece` | Phone, build mode: the name of the button that opens the settings of the furnishing in front (key C) |
 
 The full English text of each key is in `src/Ms2.Formats/World/GameStrings.cs` (`OwnFlashText`) and `OwnDialogText.cs` beside it. A test checks that every
 key there is listed in this table.
