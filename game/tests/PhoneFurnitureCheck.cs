@@ -21,8 +21,8 @@ namespace Ms2Godot.Tests;
 
 /// <summary>The build mode's palette on a phone (<see cref="PhoneFurnitureWindow"/>) in the player's own house: the strip that is clear of the
 /// controls, and the list, with real touches; its drawn parts measured (<see cref="PhoneMeasure"/>), its opens and a swipe timed.
-/// <c>--size WxH --text 100..150 --part walk|looks|pc --langs en,de --shot-dir D</c>; "looks" opens every form in each language, "pc" takes
-/// pictures of the movie, which a PC and a tablet keep (<c>--touch 0|1</c>).</summary>
+/// <c>--size WxH --text 100..150 --part walk|looks|pc|cost --langs en,de --shot-dir D</c>; "looks" opens every form in each language, "pc" takes
+/// pictures of the movie, which a PC and a tablet keep (<c>--touch 0|1</c>), "cost" swipes to the list's end and back and opens it many times.</summary>
 public partial class PhoneFurnitureCheck : Node
 {
     public override void _Ready()
@@ -97,7 +97,7 @@ public partial class PhoneFurnitureDriver : Node
                     if (await Enter()) await Looks();
                 }
             }
-            else if (await Enter()) await (part == "pc" ? Pc() : Walk());
+            else if (await Enter()) await (part switch { "pc" => Pc(), "cost" => Cost(), _ => Walk() });
         }
         catch (Exception e) { Check(false, e.ToString()); }
         Check(shots > 0, "nothing was looked at");
@@ -572,5 +572,86 @@ public partial class PhoneFurnitureDriver : Node
         Win.Changed = changed;
         Check(marks == 0, $"{when} at rest: drawn again {marks} times in 120 frames");
         GD.Print($"phone furniture {when} at rest: {bytes} bytes, {marks} draws");
+    }
+
+    // ---- what the whole list and many opens cost
+
+    /// <summary>What is alive: the engine's objects and nodes, those out of the tree, the handlers that hear the house, and the item pictures.</summary>
+    (long Objects, long Nodes, long Orphans, int Handlers, int Pictures) Alive()
+    {
+        for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+        static long Of(Performance.Monitor m) => (long)Performance.GetMonitor(m);
+        int handlers = 0;
+        foreach (var o in new object[] { session, session.CubeMap, session.CubeCraft, hud, Field<UiModel>("hudModel"), Field<UiModel>("hudModel").Player })
+            for (var t = o.GetType(); t != null && t.Namespace?.StartsWith("Ms2", StringComparison.Ordinal) == true; t = t.BaseType)
+                foreach (var f in t.GetFields(Private | BindingFlags.DeclaredOnly))
+                    if (f.GetValue(o) is Delegate d) handlers += d.GetInvocationList().Length;
+        return (Of(Performance.Monitor.ObjectCount), Of(Performance.Monitor.ObjectNodeCount), Of(Performance.Monitor.ObjectOrphanNodeCount), handlers, Field<UiAssets>("assets").LiveImageCount);
+    }
+
+    /// <summary>The list from its first piece to the last one and back by swipes: no picture is read by the frame's own thread, and the
+    /// pictures that went by are let go. Then it and the building open and end many times, which leaves nothing.</summary>
+    async Task Cost()
+    {
+        await Build(true);
+        await Tap(Win.Strip, "list");
+        await Expect("list", Shows.List);
+        await Seconds(1);
+        var assets = Field<UiAssets>("assets");
+        var list = Win.Goods.List;
+        double x = list.View.X + list.View.W / 2.0, low = list.View.Bottom - 20, high = list.View.Y + 20;
+        var start = Alive();
+        int decodes = assets.ImageDecodes, read = assets.ImagesRead, most = 0;
+        long held = 0;
+        async Task To(bool end)
+        {
+            var (from, to) = end ? (low, high) : (high, low);
+            for (int swipe = 0; swipe < 400 && list.Scroll.Offset != (end ? list.Scroll.Max : 0); swipe++)
+            {
+                Finger(0, x, from, true); await Frames(1);
+                for (int i = 1; i <= 4; i++) { Drag(x, from + (to - from) * i / 4, (to - from) / 4); await Frames(1); }
+                Finger(0, x, to, false);
+                for (int i = 0; i < 8; i++) { await Frames(1); most = Math.Max(most, list.Parts.Count); held = Math.Max(held, assets.RecentImageBytesHeld); }
+            }
+            Check(list.Scroll.Offset == (end ? list.Scroll.Max : 0), $"the swipes come to the list's {(end ? "end" : "begin")}: {list.Scroll.Offset} of {list.Scroll.Max}");
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (!Canvas.AllDrawn && wait.ElapsedMilliseconds < 10000) await Frames(1);
+            GD.Print($"phone furniture cost: at the {(end ? "end" : "begin")} every picture stands after {wait.ElapsedMilliseconds} ms");
+            Check(Canvas.AllDrawn, "the pictures arrive");
+            await Seconds(2);
+            await Look(end ? "end" : "begin");
+        }
+        await To(true);
+        await To(false);
+        var after = Alive();
+        GD.Print($"phone furniture cost: {Palette.Holder.Cubes.Count} pieces, {assets.ImageDecodes - decodes} pictures read in a frame, {assets.ImagesRead - read} by the readers, " +
+                 $"{most} parts at the most, {held >> 20} MB of pictures at the most; alive before {start}, after {after}");
+        Check(assets.ImageDecodes == decodes, $"{assets.ImageDecodes - decodes} pictures are read and decoded in a frame of a swipe");
+        Check(held <= UiAssets.RecentImageBytes, $"{held} bytes of pictures are held");
+        await Tap(Win.Bar, "close");
+        await Expect("closed", Shows.Strip);
+        // the shared store of recent pictures keeps them up to its budget; with a small one only the window could still hold them
+        assets.RecentBudget = 1 << 20;
+        Win.OpenList(true); await Seconds(1); Win.OpenList(false); await Seconds(1);
+        var small = Alive();
+        assets.RecentBudget = UiAssets.RecentImageBytes;
+        GD.Print($"phone furniture cost: with a small store {small}");
+        Check(small.Pictures < start.Pictures + 120, $"the window holds {small.Pictures} pictures after the swipes, {start.Pictures} before");
+
+        async Task Opens(string what, Func<Task> once)
+        {
+            for (int i = 0; i < 3; i++) await once();
+            await Seconds(1);
+            var before = Alive();
+            for (int i = 0; i < 20; i++) await once();
+            await Seconds(1);
+            var now = Alive();
+            GD.Print($"phone furniture cost: {what} 20 times: before {before}, after {now}");
+            Check(now.Nodes <= before.Nodes && now.Orphans <= before.Orphans && now.Handlers <= before.Handlers, $"{what} 20 times leaves nodes or handlers: {before} -> {now}");
+            Check(now.Objects - before.Objects < 20, $"{what} 20 times leaves {now.Objects - before.Objects} objects");
+        }
+        await Opens("the list opens and closes", async () => { Win.OpenList(true); await Frames(6); Win.OpenList(false); await Frames(4); });
+        await Opens("the building begins and ends", async () => { await Build(false); await Build(true); });
+        await Build(false);
     }
 }
