@@ -213,7 +213,8 @@ public partial class HudScene
         if (!Settings.Tts || !Settings.TtsNotices) return;
         var (index, of) = padRadial.PageInGroup();
         int g = padRadial.PageGroup;
-        string title = g >= 0 && g < PadRadialGroupTitles.Length ? PadRadialGroupTitles[g] : "";
+        var titles = PadRadialGroupTitles;
+        string title = g >= 0 && g < titles.Length ? titles[g] : "";
         GameTts.SpeakNotice(of > 1 ? OwnWords.Of("{0}, page {1} of {2}", title, index + 1, of) : title);
     }
 

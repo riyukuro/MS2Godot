@@ -34,30 +34,31 @@ public static class GameMakerText
     public static string DeleteAsk => OwnWords.Of("Delete this project? This cannot be undone.");
 
     /// <summary>The result codes the server's reply carries, with their notice. Ok is not here: its notice depends on the request.</summary>
-    static Dictionary<UgdCode, string> refusals => new()
+    static string Refused(UgdCode code) => code switch
     {
-        [UgdCode.Name] = OwnWords.Of("That project name cannot be used. Use 1 to 30 letters or numbers."),
-        [UgdCode.Script] = OwnWords.Of("The script is too long to keep in a project."),
-        [UgdCode.Cubes] = OwnWords.Of("Too many cubes for one project."),
-        [UgdCode.Full] = OwnWords.Of("You already have the most projects. Delete one first."),
-        [UgdCode.NotFound] = OwnWords.Of("That project no longer exists."),
-        [UgdCode.Failed] = OwnWords.Of("The project could not be stored. Try again."),
-        [UgdCode.NotYourLab] = OwnWords.Of("Projects work only inside your own Design Lab."),
-        [UgdCode.NoProject] = OwnWords.Of("Save or load a project first."),
-        [UgdCode.ScriptError] = OwnWords.Of("The project's script did not start."),
-        [UgdCode.TooSoon] = OwnWords.Of("Wait a moment, then try again."),
-        [UgdCode.TooOften] = OwnWords.Of("You can publish once every 10 minutes."),
-        [UgdCode.Description] = DescriptionRule,
-        [UgdCode.NotCleared] = OwnWords.Of("Clear this version of the project first."),
-        [UgdCode.AlreadyRated] = OwnWords.Of("You already rated this version."),
-        [UgdCode.Score] = OwnWords.Of("A rating is 1-5."),
-        [UgdCode.OwnEntry] = OwnWords.Of("That is your own project."),
-        [UgdCode.AlreadyReported] = OwnWords.Of("You already reported this project."),
-        [UgdCode.Reason] = OwnWords.Of("Give a report reason of 1-5."),
-        [UgdCode.Hidden] = OwnWords.Of("This published project is hidden."),
-        [UgdCode.NotGm] = OwnWords.Of("Only a GM may hide or unhide a published project."),
-        [UgdCode.PublishedHeld] = OwnWords.Of("A published project is played, not saved. Load one of your own projects first."),
-        [UgdCode.Search] = SearchRule,
+        UgdCode.Name => OwnWords.Of("That project name cannot be used. Use 1 to 30 letters or numbers."),
+        UgdCode.Script => OwnWords.Of("The script is too long to keep in a project."),
+        UgdCode.Cubes => OwnWords.Of("Too many cubes for one project."),
+        UgdCode.Full => OwnWords.Of("You already have the most projects. Delete one first."),
+        UgdCode.NotFound => OwnWords.Of("That project no longer exists."),
+        UgdCode.Failed => OwnWords.Of("The project could not be stored. Try again."),
+        UgdCode.NotYourLab => OwnWords.Of("Projects work only inside your own Design Lab."),
+        UgdCode.NoProject => OwnWords.Of("Save or load a project first."),
+        UgdCode.ScriptError => OwnWords.Of("The project's script did not start."),
+        UgdCode.TooSoon => OwnWords.Of("Wait a moment, then try again."),
+        UgdCode.TooOften => OwnWords.Of("You can publish once every 10 minutes."),
+        UgdCode.Description => DescriptionRule,
+        UgdCode.NotCleared => OwnWords.Of("Clear this version of the project first."),
+        UgdCode.AlreadyRated => OwnWords.Of("You already rated this version."),
+        UgdCode.Score => OwnWords.Of("A rating is 1-5."),
+        UgdCode.OwnEntry => OwnWords.Of("That is your own project."),
+        UgdCode.AlreadyReported => OwnWords.Of("You already reported this project."),
+        UgdCode.Reason => OwnWords.Of("Give a report reason of 1-5."),
+        UgdCode.Hidden => OwnWords.Of("This published project is hidden."),
+        UgdCode.NotGm => OwnWords.Of("Only a GM may hide or unhide a published project."),
+        UgdCode.PublishedHeld => OwnWords.Of("A published project is played, not saved. Load one of your own projects first."),
+        UgdCode.Search => SearchRule,
+        _ => null,
     };
 
     // ---- Published projects (publish from the console, the browse dialog, the script editor) ----
@@ -195,7 +196,7 @@ public static class GameMakerText
     {
         if (r.Malformed) return Unreadable;
         if (r.Ok) return r.Sub == UgdSub.Start ? OwnWords.Of("Script started.") : null;
-        return refusals.TryGetValue((UgdCode)r.Code, out var text) ? text : Unknown(r.Code);
+        return Refused((UgdCode)r.Code) ?? Unknown(r.Code);
     }
 
     /// <summary>The line of one project in the list: its name, cubes and the script size.</summary>
