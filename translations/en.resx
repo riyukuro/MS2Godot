@@ -1250,6 +1250,18 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Settings of the furnishing</value>
     <comment>Building in the player's house on a phone: name of a button. It opens the settings of the piece of furniture in front of the character.</comment>
   </data>
+  <data name="$s_ms2godot_furniture_use" xml:space="preserve">
+    <value>Use this piece</value>
+    <comment>Building in the player's house on a phone, the list of furniture: the yellow button of the chosen piece. It goes back to the house with that piece in the hand.</comment>
+  </data>
+  <data name="$s_ms2godot_furniture_counts" xml:space="preserve">
+    <value>Placed / owned</value>
+    <comment>The same list: stands left of two amounts such as "3 / 5", how many of the chosen piece stand in the house and how many the player has.</comment>
+  </data>
+  <data name="$s_ms2godot_furniture_design" xml:space="preserve">
+    <value>Make the design</value>
+    <comment>The same list: a button of a piece that players paint themselves. It opens the design editor.</comment>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>Not possible now.</value>
     <comment>Shop on a phone: why a button is grey when the game gives no reason of its own.</comment>

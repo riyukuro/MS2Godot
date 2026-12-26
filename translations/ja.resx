@@ -911,6 +911,15 @@
   <data name="$s_ms2godot_house_piece" xml:space="preserve">
     <value>家具の設定</value>
   </data>
+  <data name="$s_ms2godot_furniture_use" xml:space="preserve">
+    <value>この家具を使う</value>
+  </data>
+  <data name="$s_ms2godot_furniture_counts" xml:space="preserve">
+    <value>設置 / 所持</value>
+  </data>
+  <data name="$s_ms2godot_furniture_design" xml:space="preserve">
+    <value>デザインを作る</value>
+  </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>今はできません。</value>
   </data>
