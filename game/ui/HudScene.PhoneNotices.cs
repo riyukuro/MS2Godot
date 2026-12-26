@@ -28,7 +28,7 @@ public partial class HudScene
             return;
         }
         if (phoneNotices.Idle(entity)) return;
-        m.FitTo(phoneNotices.Place(entity, NoticeRoomNow(m, Settings.TextSize / 100.0, DungeonLobbyOpen ? phoneLobbyBottom : 0f)));
+        m.FitTo(phoneNotices.Place(entity, NoticeRoomNow(m, Settings.TextSize / 100.0, PhoneTopsAbove(PhoneTop.Notices))));
     }
 
     /// <param name="over">The lowest pixel of what the scene itself has at the middle of the upper edge.</param>

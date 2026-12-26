@@ -128,7 +128,7 @@ public partial class HudScene
     }
 
     PlainView[] plainViews;
-    PlainView[] PlainViews => plainViews ??= new PlainView[] { BossRewardView, LobbyView, PopupRewardView, FinderView, RoomView };
+    PlainView[] PlainViews => plainViews ??= new PlainView[] { BossRewardView, LobbyView, PopupRewardView, FinderView, RoomView, ClockView, TriggerClockView, GaugeView };
 
     void PreparePlainArts() { foreach (var v in PlainViews) v.Prepare(); }
     void ShowPlainWindows() { foreach (var v in PlainViews) v.Show(); }

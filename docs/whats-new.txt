@@ -33,6 +33,8 @@ en: On phones the dungeon finder and the room are full pages: pick a dungeon by 
 ko: \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uB358\uC804 \uCC3E\uAE30\uC640 \uB358\uC804 \uC785\uC7A5 \uBC29\uC774 \uD654\uBA74\uC744 \uCC44\uC6C1\uB2C8\uB2E4. \uADF8\uB9BC\uC744 \uBCF4\uACE0 \uB358\uC804\uC744 \uACE0\uB974\uACE0, \uD070 \uBC84\uD2BC \uD558\uB098\uB85C \uC785\uC7A5\uD569\uB2C8\uB2E4.
 en: Entering or searching for a dungeon, and using a ticket, goes out once however often you press. The window can always be closed.
 ko: \uB358\uC804 \uC785\uC7A5, \uD30C\uD2F0 \uCC3E\uAE30, \uC785\uC7A5\uAD8C \uC0AC\uC6A9\uC740 \uC5EC\uB7EC \uBC88 \uB20C\uB7EC\uB3C4 \uD55C \uBC88\uB9CC \uCC98\uB9AC\uB418\uACE0, \uCC3D\uC740 \uC5B8\uC81C\uB4E0 \uB2EB\uC744 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
+en: Dungeon clocks and the time bar are drawn sharp at every size. On phones they stand whole at the top, clear of the notices and the buffs.
+ko: \uB358\uC804\uC758 \uC2DC\uACC4\uC640 \uC2DC\uAC04 \uB9C9\uB300\uAC00 \uC5B4\uB5A4 \uD06C\uAE30\uC5D0\uC11C\uB3C4 \uC120\uBA85\uD558\uAC8C \uADF8\uB824\uC9D1\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74 \uC704\uCABD\uC5D0 \uC54C\uB9BC\uACFC \uBC84\uD504\uB97C \uAC00\uB9AC\uC9C0 \uC54A\uACE0 \uC804\uBD80 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-26.2]
 en: The moves of your character, its gear and animated things on the map follow the game's files exactly and take less time to load.

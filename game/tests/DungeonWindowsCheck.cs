@@ -139,6 +139,70 @@ public partial class DungeonWindowsDriver : Node
         yield return new("finder", "dungeonControlCenterMovie", () => Call("OpenDungeonControlCenter"), () => Call("CloseDungeonControlCenterMovie"));
         yield return new("room", "dungeonRoomMovie", () => Call("OpenDungeonRoom", (Func<DungeonRoomDialogController, bool>)null), () => Call("CloseDungeonRoomMovie"));
         yield return new("lobby", "dungeonLobbyMovie", () => Call("OnDungeonWaiting", new DungeonWaiting(LobbyRoom(), 4)), () => Call("CloseDungeonLobby"), Shown: true);
+        yield return new("clock", "timerDialogMovie", () => Room(RoomTimerMessage.TimerDialog, 754), () => Room(0, 0), Shown: true);
+        yield return new("gauge", "timerGaugeMovie", () => Room(RoomTimerMessage.TimerDialog + 1, 900), () => Room(0, 0), Shown: true);
+        yield return new("trigger", "triggerTimerMovie", () =>
+        {
+            fieldTimer.Set(0, 754_000, 0);
+            Call("OpenTriggerTimer", fieldTimer);
+            Field<TriggerTimerDialogController>("triggerTimer").ServerTick = () => tick;
+        }, () => Call("CloseTriggerTimer"), Shown: true);
+    }
+
+    readonly WorldTimer fieldTimer = new();
+    /// <summary>The server's clock, which stands: a timer at rest shows one time.</summary>
+    int tick = 1000;
+
+    /// <summary>The server's word on the room timer: its type and seconds, or its end.</summary>
+    void Room(int type, int seconds)
+    {
+        Call("RoomTimerPane");
+        Field<TimerDialogController>("timerDialog").ServerTick = () => tick;
+        Field<TimerGaugeDialogController>("timerGauge").ServerTick = () => tick;
+        Field<RoomTimerManager>("roomTimer").Dispatch(new RoomTimerMessage(type == 0 ? RoomTimerMessage.Stop : RoomTimerMessage.Start)
+            { Type = (byte)type, Duration = seconds * 1000 });
+    }
+
+    /// <summary>The clock turns, shines and beats; the bar fills and an icon shines.</summary>
+    async Task Timers(Case c, string way)
+    {
+        async Task At(string what, double wait)
+        {
+            await Seconds(wait);
+            using (await Picture($"{c.Name}-{what}-{way}")) { }
+        }
+        if (c.Name == "gauge")
+        {
+            var g = Field<TimerGaugeDialogController>("timerGauge");
+            g.SetLap(1, 300_000);
+            g.SetLap(2, 600_000);
+            g.SetTime(0, 900_000, 280);
+            await At("near", 1);
+            g.SetTime(0, 900_000, 0);
+            await Seconds(0.8);
+            return;
+        }
+        void Set(int seconds)
+        {
+            if (c.Name == "clock") Field<TimerDialogController>("timerDialog").SetTime(0, (uint)seconds * 1000, 0);
+            else fieldTimer.Set(0, seconds * 1000, 0);
+        }
+        if (c.Name == "clock")
+        {
+            Field<TimerDialogController>("timerDialog").ShowIncreaseEffect();
+            await At("more", 0.3);
+            Field<TimerDialogController>("timerDialog").ShowDecreaseEffect();
+            await At("less", 0.3);
+            await Seconds(1);
+        }
+        tick += 1000;
+        await At("turn", 0.25);
+        Set(12);
+        await Seconds(0.8);
+        for (int i = 0; i < 3; i++) { tick += 1000; await Seconds(1); }
+        await At("low", 0.3);
+        Set(754);
+        await Seconds(1.5);
     }
 
     int LobbyRoom() => (int)Field<UiModel>("hudModel").Tables.DungeonRooms.RoomList[0].Id;
@@ -194,6 +258,7 @@ public partial class DungeonWindowsDriver : Node
         for (int i = 0; i < 60; i++) { ran |= Drawn(Of(c)).IsProcessing(); await Frames(1); }
         Check(!ran, $"{c.Name} works while it rests");
         await Lists(c);
+        if (c.Shown && c.Name != "lobby") await Timers(c, "native");
 
         // "Original windows" while it is open, both ways
         Settings.OriginalInventory = true;
@@ -204,6 +269,7 @@ public partial class DungeonWindowsDriver : Node
         {
             if (c.Name == "finder") await Seconds(3);   // the original fades its tiles in as their pictures come
             using (await Picture($"{c.Name}-movie")) { }
+            if (c.Shown && c.Name != "lobby") await Timers(c, "movie");
             var its = Place(movie, c.Name + " movie");
             // the room's movie counts what its panel scrolls away as part of its height, so on a stage with room for all of it it stands too high
             var off = (place - its - new Vector2((float)c.Dx, (float)c.Dy)).Abs();

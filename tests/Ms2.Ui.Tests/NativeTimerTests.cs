@@ -1,0 +1,238 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The three timers as the engine draws them: what they show, when they move, and that they stand where their movies stand.</summary>
+[DataFixture]
+public class NativeTimerTests
+{
+    static MovieSource Source => TestData.Movies(TestData.Packs(DataSets.Dir()));
+
+    static UiModel Model => new(GameTables.Shared(TestData.Packs(DataSets.Dir()), "en"));
+
+    static UiHost Drawn(UiController c, NativePartHost part)
+    {
+        var h = new UiHost(part.Player, c, Model);
+        Assert.That(h.Load(), Is.True);
+        return h;
+    }
+
+    static UiHost Movie(UiController c)
+    {
+        var (rt, p) = Source.Open(c.Movie, r => r.Budget = 20_000_000);
+        (p.StageW, p.StageH) = (1920, 1080);
+        var h = new UiHost(p, c, Model);
+        Assert.That(h.Load(), Is.True, string.Join("; ", rt.Errors));
+        for (int i = 0; i < 40; i++) p.Tick();
+        return h;
+    }
+
+    static (NativeTimer Clock, TriggerTimerDialogController C) Clock(bool firstStands)
+    {
+        var c = new TriggerTimerDialogController();
+        var host = NativeTimer.NewHost(c, NativeTimer.TriggerFace);
+        Drawn(c, host);
+        return (new NativeTimer(c.Host, host.Entity, firstStands), c);
+    }
+
+    static void Run(NativeTimer t, int frames) { for (int i = 0; i < frames; i++) t.Advance(1 / 60.0); }
+
+    static void SamePlace(UiHost movie, UiHost drawn, string what)
+    {
+        foreach (var (w, h) in new[] { (1922, 1082), (1282, 722), (2562, 1442), (3842, 1602) })
+        {
+            foreach (var host in new[] { movie, drawn }) { (host.Player.StageW, host.Player.StageH) = (w, h); host.Controller.Layout(w, h); }
+            foreach (var (property, off) in new[] { ("x", 1), ("y", 1), ("scaleX", .001), ("scaleY", .001) })
+                Assert.That(Rt.ToNumber(drawn.Get(drawn.Entity, property)), Is.EqualTo(Rt.ToNumber(movie.Get(movie.Entity, property))).Within(off), $"{what}: {property} at {w}x{h}");
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void EachStandsWhereItsMovieStands()
+    {
+        var clock = new TimerDialogController();
+        SamePlace(Movie(new TimerDialogController()), Drawn(clock, NativeTimer.NewHost(clock, NativeTimer.RoomFace)), "clock");
+        var gauge = new TimerGaugeDialogController();
+        SamePlace(Movie(new TimerGaugeDialogController()), Drawn(gauge, NativeTimerGauge.NewHost(gauge)), "gauge");
+        foreach (int align in new[] { TriggerTimerDialogController.AlignCenter, TriggerTimerDialogController.AlignTopRight })
+            foreach (int down in new[] { 0, -40 })
+            {
+                TriggerTimerDialogController a = new(), b = new();
+                UiHost movie = Movie(a), drawn = Drawn(b, NativeTimer.NewHost(b, NativeTimer.TriggerFace));
+                foreach (var c in new[] { a, b }) { c.SetOffsetY(down); c.SetAlign(align); }
+                SamePlace(movie, drawn, $"trigger, align {align}, {down} down");
+            }
+    }
+
+    [Test]
+    [GameData]
+    public void OnlyTheDigitsThatChangeTurnAndThenNothingMoves()
+    {
+        var (t, _) = Clock(false);
+        t.Reset("1234");
+        Assert.That((t.Text, t.Moving), Is.EqualTo(("1234", false)), "the first time stands at once");
+        t.Set("1229");
+        Assert.That(new[] { t[0].Frame, t[1].Frame, t[2].Frame, t[3].Frame }, Is.EqualTo(new[] { 0, 0, 1, 1 }));
+        Assert.That((t[3].Old, t[3].New), Is.EqualTo(('4', '9')));
+        Run(t, NativeTimer.TurnFrames);
+        Assert.That((t.Text, t.Moving), Is.EqualTo(("1229", false)));
+    }
+
+    /// <summary>The movie forgets a second that comes while its digit turns.</summary>
+    [Test]
+    [GameData]
+    public void ASecondThatComesDuringATurnIsShownAfterIt()
+    {
+        var (t, _) = Clock(false);
+        t.Reset("0109");
+        t.Set("0108");
+        Run(t, 5);
+        t.Set("0107");
+        Assert.That(t[3].New, Is.EqualTo('8'));
+        Run(t, 2 * NativeTimer.TurnFrames);
+        Assert.That((t[3].New, t.Moving), Is.EqualTo(('7', false)));
+    }
+
+    [Test]
+    [GameData]
+    public void TheLastTenSecondsBeatInRedAndMoreTimeEndsThem()
+    {
+        var (t, _) = Clock(false);
+        t.Reset("0011");
+        Assert.That((t.Low, t.Moving), Is.EqualTo((false, false)));
+        t.Set("0008");                       // past the tenth second: the movie misses this
+        Assert.That(t.Low, Is.True);
+        var seen = new HashSet<int>();
+        for (int i = 0; i < 60; i++) { Run(t, 1); seen.Add(t.Frame); }
+        Assert.That((seen.Min(), seen.Max()), Is.EqualTo((NativeTimer.BeatFirst, NativeTimer.BeatLast)));
+        t.Set("0130");
+        Run(t, 40);
+        Assert.That((t.Low, t.Moving, t.Frame), Is.EqualTo((false, false, NativeTimer.RestFrame)));
+    }
+
+    [Test]
+    [GameData]
+    public void TheTriggersFirstTimeStandsAtOnce()
+    {
+        var (t, _) = Clock(true);
+        Assert.That(t.Moving, Is.True, "it comes in");
+        t.Set("0230");
+        Assert.That((t.Low, t[1].Frame), Is.EqualTo((false, 0)));
+        Run(t, NativeTimer.RestFrame + 1);
+        Assert.That((t.Moving, t.Frame), Is.EqualTo((false, NativeTimer.RestFrame)));
+        t.Set("0229");
+        Assert.That(t[3].Frame, Is.EqualTo(1));
+    }
+
+    [Test]
+    [GameData]
+    public void TheGroundIsRedWhenTheMoviesIs([Values] bool trigger)
+    {
+        var h = Movie(trigger ? new TriggerTimerDialogController() : new TimerDialogController());
+        var (t, _) = Clock(trigger);
+        foreach (string time in new[] { "0230", "0229", "0012", "0011", "0010", "0009", "0000" })
+        {
+            h.Invoke(h.Entity, "setTime", time);
+            t.Set(time);
+            for (int i = 0; i < 60; i++) h.Player.Tick();
+            Run(t, 60);
+            bool red = Rt.ToNumber(h.Get(h.Child("m_timer", h.Entity), "currentFrame")) > 10;
+            Assert.That(t.Low, Is.EqualTo(red), time);
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void OneLightReplacesTheOtherAndGoesOut()
+    {
+        var (t, _) = Clock(false);
+        t.Reset("0500");
+        t.Increase();
+        Run(t, 10);
+        Assert.That((t.Added, t.Effect), Is.EqualTo((true, 10)));
+        t.Decrease();
+        Assert.That((t.Added, t.Effect), Is.EqualTo((false, 0)));
+        Run(t, NativeTimer.EffectFrames);
+        Assert.That((t.Effect, t.Moving), Is.EqualTo((-1, false)));
+    }
+
+    [Test]
+    [GameData]
+    public void NoFrameAtRestOrInMotionAllocates()
+    {
+        var (t, _) = Clock(false);
+        t.Reset("0011");
+        t.Set("0009");
+        Run(t, 60);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Run(t, 600);
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(200));
+    }
+
+    /// <summary>The time call goes to the drawn clock, and a window loaded again (the option "Original windows") shows its time at once.</summary>
+    [Test]
+    [GameData]
+    public void TheRoomTimersClockShowsItsTimeAlsoAfterItIsLoadedAgain()
+    {
+        uint now = 1_000_000;
+        var c = new TimerDialogController { ServerTick = () => (int)now, NowMs = () => now };
+        c.SetTime(now, 300_000, 0);
+        var h = Drawn(c, NativeTimer.NewHost(c, NativeTimer.RoomFace));
+        c.Update();
+        Assert.That((c.ShownTime, c.Clock.Text), Is.EqualTo(("0500", "0500")));
+        c.ShowIncreaseEffect();
+        Assert.That((c.Clock.Added, c.Clock.Effect), Is.EqualTo((true, 0)));
+        h.Unload();
+        Drawn(c, NativeTimer.NewHost(c, NativeTimer.RoomFace));
+        now += 1000;
+        c.Update();
+        Assert.That(c.Clock.Text, Is.EqualTo(c.ShownTime).And.EqualTo("0459"));
+    }
+
+    [Test]
+    [GameData]
+    public void TheGaugeFillsAndItsIconsShineBeforeTheirTimeAndOutliveAnotherLoad()
+    {
+        uint now = 1_000_000;
+        var c = new TimerGaugeDialogController { ServerTick = () => (int)now, NowMs = () => now };
+        c.SetTime(now, 900_000, 0);
+        c.SetLap(1, 300_000);
+        var h = Drawn(c, NativeTimerGauge.NewHost(c));
+        c.SetLap(2, 600_000);
+        now += 280_000;
+        c.Update();
+        c.Update();
+        Assert.That(c.Bar.Share, Is.EqualTo(280 / 900.0).Within(1e-9));
+        Assert.That(c.Bar.Laps.Select(l => (l.X, l.Near)), Is.EqualTo(new[] { (226.0, true), (452.0, false) }));
+        h.Unload();
+        Drawn(c, NativeTimerGauge.NewHost(c));
+        Assert.That(c.Bar.Laps, Has.Count.EqualTo(2), "another load of the same window keeps the laps");
+        c.Bar.Drawn();
+        for (int i = 0; i < 30; i++) c.Bar.Advance(1 / 60.0);
+        Assert.That(c.Bar.Moving, Is.False);
+        c.Close();
+        Assert.That(c.Laps, Is.Empty, "a close ends them");
+    }
+
+    /// <summary>A phone draws a clock whole: as large as the notices, smaller where the room is narrow, and right below what is there.</summary>
+    [Test]
+    public void APhoneDrawsAWideBarSmallerRatherThanCut()
+    {
+        var room = NoticeRoom.Of(new PhoneScreen { Width = 3120, Height = 1440, Dpi = 512 }, 1, 1, 100, 1440, 1200, 1900);
+        foreach (var part in new[] { NativeTimer.RoomFace, NativeTimerGauge.Room })
+        {
+            var (at, bottom) = PhoneTopPart.Whole(room, part);
+            float left = at.X + (float)part.X * at.Scale, right = left + (float)part.W * at.Scale, top = at.Y + (float)part.Y * at.Scale;
+            Assert.That((left, right), Is.EqualTo((room.Middle * 2 - right, right)).Within(1.5f));
+            Assert.That(right - left, Is.LessThanOrEqualTo(2 * room.Half + 1));
+            Assert.That(top, Is.InRange(100, 140));
+            Assert.That(bottom, Is.EqualTo(top + (float)part.H * at.Scale).Within(1));
+        }
+    }
+}
