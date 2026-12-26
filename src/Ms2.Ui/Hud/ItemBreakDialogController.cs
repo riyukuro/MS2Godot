@@ -433,13 +433,13 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
     void OnResult(ItemDismantlePacket p)
     {
         if (Host?.Entity == null || closing) return;
-        lastResult = p;
         ShowResult(p);
         EndBreak();
     }
 
     void ShowResult(ItemDismantlePacket p)
     {
+        lastResult = p;
         ReleaseRewardBindings();
         if (donation) return;
         var rows = new List<BreakRow>();

@@ -227,6 +227,25 @@ public partial class ItemBreakDialogTests
 
     [GameData]
     [Test]
+    public void AResultOutlivesTheMovieBetweenTwoLooks([ValueSource(nameof(Looks))] BoardLook look, [Values(0, 1, 8, 60)] int ticks)
+    {
+        var r = new Drawn(look);
+        r.List(1, 2);
+        int goods = r.Inv[1].ItemId;
+        r.M.OnPacket(new ItemDismantlePacket(5) { Previews = new[] { new DismantlePreview(goods, 1, 1) } });
+        r.Hand.Press(); r.Hand.Run(3);
+        r.Result((goods, 1), (goods + 1, 1300));
+        r.Hand.Run(1);
+        int rows = r.Hand.State.Result.Count;
+        r.Switch(BoardLook.Movie);
+        for (int i = 0; i < ticks; i++) r.C.Host.Player.Tick();
+        r.Switch(look);
+        r.Hand.Run(1);
+        Assert.That((r.Hand.State.Phase, r.Hand.State.Result.Count, r.Hand.State.Preview.Count, r.Hand.Lit), Is.EqualTo((BreakPhase.Result, rows, 1, true)));
+    }
+
+    [GameData]
+    [Test]
     public void AnotherLookTakesOverTheListAndTheQuestion([ValueSource(nameof(Looks))] BoardLook from, [Values] BoardLook to)
     {
         var r = new Drawn(from);
