@@ -43,7 +43,7 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
         if (title != table.Board.Title) SetTitle(PhoneMarkup.Text(T(title = table.Board.Title)), null);
         if ((what & (ScrollDirty.Page | ScrollDirty.Texts | ScrollDirty.Slots | ScrollDirty.Values)) != 0) { Mark(item); Mark(materials); }
         if ((what & (ScrollDirty.Button | ScrollDirty.Count)) != 0) Mark(materials);
-        if ((what & ScrollDirty.Choices) != 0 || (what & (ScrollDirty.Page | ScrollDirty.Values)) != 0 && plan.ShowsValues || (Makes || plan.Beside) && (what & (ScrollDirty.Slots | ScrollDirty.Count)) != 0) Mark(items);
+        if ((what & ScrollDirty.Choices) != 0 || (what & (ScrollDirty.Page | ScrollDirty.Values)) != 0 && plan.ShowsValues || (Makes || plan.Beside) && (what & (ScrollDirty.Slots | ScrollDirty.Count)) != 0 || OthersAreIn()) Mark(items);
         Wake();
     }
 
@@ -180,6 +180,20 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
         if (Makes) BuildNeeds();
         else if (Board.Choice is { } choice) SetCards(choice.Before, choice.After, choice.Chosen, table.Choose);
         else Bag(Board.Choices, table.Pick, IsIn);
+    }
+
+    /// <summary>The items in the window when the list was drawn: one can come in later than it is chosen, when the server has answered.</summary>
+    readonly List<long> within = new();
+
+    bool OthersAreIn()
+    {
+        var slots = Board.Slots;
+        bool same = within.Count == slots.Count;
+        for (int i = 0; same && i < slots.Count; i++) same = within[i] == ItemAt(slots[i].Binding);
+        if (same) return false;
+        within.Clear();
+        foreach (var slot in slots) within.Add(ItemAt(slot.Binding));
+        return true;
     }
 
     bool IsIn(long uid)

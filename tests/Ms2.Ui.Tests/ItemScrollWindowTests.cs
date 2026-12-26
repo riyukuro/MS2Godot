@@ -573,6 +573,31 @@ public partial class ItemScrollWindowTests
         }
     }
 
+    /// <summary>The list marks what is in the window, also when it comes in only with the server's answer.</summary>
+    [GameData]
+    [Test]
+    public void ThePhonesListMarksWhatIsIn([ValueSource(nameof(Kinds))] ScrollKind kind, [Values] bool later)
+    {
+        var r = New(kind);
+        if (later) Hold(r);
+        r.Start(BoardLook.Phone);
+        bool[] Marked()
+        {
+            r.Hand.Run(1);
+            return [.. new[] { 1L, 2L }.Select(uid => r.Hand.Finger.Part(r.Hand.Page.Window.Items, "items " + Enumerable.Range(0, r.Hand.State.Board.Choices.Count).First(i => r.C.ItemAt(r.Hand.State.Board.Choices[i]) == uid)).Chosen)];
+        }
+        void Answer() { if (r is Enchanting { Given.Count: > 0 } e) e.Tell(); if (r is Upgrading { Given.Count: > 0 } u) u.Tell(); }
+        Assert.That(Marked(), Is.EqualTo(new[] { false, false }));
+        r.Pick(1);
+        Marked();                                            // drawn while the answer is out
+        Answer();
+        Assert.That(Marked(), Is.EqualTo(new[] { true, false }));
+        r.Pick(2);
+        Marked();
+        Answer();
+        Assert.That(Marked(), Is.EqualTo(new[] { false, true }));
+    }
+
     /// <summary>The bag's right click goes to a drawn window that can use the item, the one in front.</summary>
     [GameData]
     [Test]
