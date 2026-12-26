@@ -105,7 +105,12 @@ public class PartyDpsController : UiController
         int n;
         if (BattleRecordManager.IsRate(mode))
         {
-            ((float)ValueOf(records, group, characterId, mode)).TryFormat(to, out n, "0.00", CultureInfo.InvariantCulture);
+            // "%.2f": the hundredths of a float are exact in a double, and a half goes to the even one, where the format "0.00" rounds up
+            var (percent, part) = Math.DivRem((long)Math.Round((double)(float)ValueOf(records, group, characterId, mode) * 100, MidpointRounding.ToEven), 100);
+            percent.TryFormat(to, out n, provider: CultureInfo.InvariantCulture);
+            to[n++] = '.';
+            to[n++] = (char)('0' + part / 10);
+            to[n++] = (char)('0' + part % 10);
             to[n++] = '%';
             return n;
         }

@@ -144,6 +144,31 @@ public class NativeDamageMeterTests
         Assert.That(PartyDpsController.WriteMeterText(to, records, 0, 77, 0), Is.Zero, "nobody");
     }
 
+    /// <summary>Every rate of up to two hundred hits, also those that stand just between two texts.</summary>
+    [Test]
+    public void EveryRateReadsTheSameWithoutAString()
+    {
+        var to = new char[64];
+        var other = new List<string>();
+        for (int hits = 1; hits <= 200; hits++)
+        {
+            var records = new BattleRecordManager { Tick = () => 1000, CharacterIdOf = id => id, NpcClassOf = _ => 6 };
+            records.StartGroup(0);
+            records.AddRecord(0, Self);
+            for (int i = 0; i < hits; i++) records.RecordDamage((int)Self, 99, new[] { new Hit(2, 0) });
+            for (int i = 1; i <= hits; i++)
+            {
+                records.RecordDamage((int)Self, 99, new[] { new Hit((byte)(i % 2), -5) });
+                for (int mode = 4; mode <= 5; mode++)
+                {
+                    string ours = new(to, 0, PartyDpsController.WriteMeterText(to, records, 0, Self, mode)), movie = PartyDpsController.MeterText(records, 0, Self, mode);
+                    if (ours != movie) other.Add($"{ours} {movie}");
+                }
+            }
+        }
+        Assert.That(other, Is.Empty);
+    }
+
     [Test]
     [GameData]
     public void AFightMakesNoGarbage([Values("party", "chaos", "own")] string kind)
