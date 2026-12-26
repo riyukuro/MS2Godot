@@ -129,8 +129,8 @@ public class PoolThreadEngineCallTests
             "disposes its Image under the load's lock, and the warnings go through EngineCalls"),
         new("ui/UiAssets.cs", "Task.Run(RunReads)", null,
             "RunReads, one of the AtlasReaders shared readers of the dialogs' read-ahead queue (ReadAtlases): AtlasCache.ReadPixels " +
-            "(the CacheStore read and the ImageBlob LZ4 decode into ImageCache.Buffers, no engine; the store and its config are made " +
-            "on the main thread by ReadsCache first), the queue and states under readGate; the entries are found on the main thread, " +
+            "(PackSet and the DdsPixels swizzle, or the CacheStore read and the ImageBlob LZ4 decode, into ImageCache.Buffers, no engine; the " +
+            "store and its config are made on the main thread by ReadsAhead first), the queue and states under readGate; the entries are found on the main thread, " +
             "and the images and textures are made there (UiAssets.Atlas)"),
         new("video/VideoPlayerNode.cs", "Task.Run(() => Read(read, packs, archive, entry, inTurn))", null,
             "a movie's file read: the wait for its turn (a semaphore), the archive read and XOR (PackSet; a tooltip's film opens as a stream its decoder thread reads on) and the usm demux and decoder setup (Ms2.Video, no engine); " +
@@ -333,7 +333,7 @@ public class PoolThreadEngineCallTests
             "SwfMovie; no engine), published through Lazy entries; the engine's fonts are made of them on the main thread"),
         new("ui/LauncherScene.cs", "new UiMovie(assets, movie)", null,
             "the backdrop of the page before the login: the movie's layout (UiAssets.LoadLayout, a copy of its own; JSON, no engine) and the " +
-            "names of its atlases, given to the readers' queue (ReadAtlases: pack lookups under its locks; AtlasCache.ReadsCache was asked on " +
+            "names of its atlases, given to the readers' queue (ReadAtlases: pack lookups under its locks; AtlasCache.ReadsAhead was asked on " +
             "the main thread first); the nodes and textures are made on the main thread from the task's result"),
         new("ui/LauncherScene.cs", "Task.Run(CompileBackdrop)", null,
             "code compiled ahead of its first run (CodeAhead: RuntimeHelpers.PrepareMethod only, which calls none of it and runs no " +

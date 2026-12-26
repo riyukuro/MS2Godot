@@ -10,13 +10,13 @@ using Ms2Godot.Ui;
 namespace Ms2Godot;
 
 /// <summary>
-/// The UI's DDS atlases (Resource/Gfx.m2d), kept per install next to the layouts (user://uigen/KEY/): one file per atlas,
-/// its pixels as R, G, B, A bytes in one LZ4 block (<see cref="ImageBlob"/>), keyed by the hashes of Gfx.m2d and Gfx.m2h
-/// and the atlas format (<see cref="ImageCache.Version"/>), not by the game build (see <see cref="BuildPart"/>). The setup step writes every atlas's file; a session reads an atlas's file instead of
-/// the archive entry (decrypt, inflate and the pixel conversion), once per pack set. A missing, stale or damaged file
-/// reads the archive as before and is not written here (a damaged one is removed, so the next setup step rebuilds it);
-/// whatever goes wrong with a file (a read error, a reader's fault) reads the archive: the cache is never why an atlas fails.
-/// MS2_UICACHE=off reads the archive; =check reads both and logs the first difference.
+/// The UI's DDS atlases (Resource/Gfx.m2d). One of up to <see cref="ImageCache.DirectMost"/> bytes is read from the archive each time
+/// it is needed (decrypt, inflate, and two colour channels change places). The larger ones, the movies' full-screen pictures, are kept
+/// per install next to the layouts (user://uigen/KEY/): one file per atlas, its pixels as R, G, B, A bytes in one LZ4 block
+/// (<see cref="ImageBlob"/>), keyed by the hashes of Gfx.m2d and Gfx.m2h and the atlas format (<see cref="ImageCache.Version"/>), not by
+/// the game build (see <see cref="BuildPart"/>). The setup step writes those. A missing, stale or damaged one reads the archive too and
+/// is not written here (a damaged one is removed, so the next setup step rebuilds it): the cache is never why an atlas fails.
+/// MS2_UICACHE=off reads the archive on the thread that asks; =check does too, and logs the first difference to a kept file.
 /// </summary>
 public static class AtlasCache
 {
@@ -47,8 +47,6 @@ public static class AtlasCache
     // the archive's file names are found without case (PackSet.FindByFileName): one file per name
     internal static string Piece(string file) => "atlas-" + System.IO.Path.GetFileName(file).ToLowerInvariant();
 
-    /// <summary>The store and the config of <paramref name="packs"/>'s atlas files (the store is null when there is none).</summary>
-    internal static (CacheStore Store, string Config) StoreOf(PackSet packs) { var s = Of(packs); return (s.Store, s.Config); }
 
     static Set Of(PackSet packs)
     {
@@ -79,22 +77,21 @@ public static class AtlasCache
     static string GfxName(string entry) => "Resource/Gfx/" + entry;
 
     /// <summary>
-    /// An atlas's cache file read and decoded (<see cref="ReadPixels"/>): the pixels are the first bytes of the reused
-    /// buffers (<see cref="ImageCache.Buffers"/>), which go back at <see cref="Release"/> (the image is made from them, or
-    /// the read was let go).
+    /// An atlas read and decoded (<see cref="ReadPixels(PackSet, string)"/>): the pixels lie in the reused buffers
+    /// (<see cref="ImageCache.Buffers"/>), which go back at <see cref="Release"/> (the image is made from them, or the read was let go).
     /// </summary>
     public sealed class Pixels
     {
         public string Entry;
-        /// <summary>The file was read: <see cref="Kind"/>, the size and the bytes hold its pixels (or its DDS file).</summary>
-        public bool Found;
+        /// <summary>It came from the archive, not from its cache file.</summary>
+        public bool Direct;
         public ImageBlob.Kind Kind;
         public int W, H;
         public ArraySegment<byte> Bytes;
-        /// <summary>The body's length and the read's and the decode's times.</summary>
+        /// <summary>The length of the cache file's body (of the DDS file for one from the archive), and what the read and the decode took.</summary>
         public int Size;
         public double ReadMs, DecodeMs;
-        /// <summary>Why the file did not read (a damaged one is removed, so the next setup step builds it again), or null.</summary>
+        /// <summary>Why the cache file did not read (a damaged one is removed, so the next setup step builds it again), or null.</summary>
         public string Diff;
         internal ImageCache.Buffers Buffers;
         /// <summary>The buffers are the main thread's own set (<see cref="MainSet"/>): they stay with it, not back to the spares.</summary>
@@ -111,16 +108,17 @@ public static class AtlasCache
     }
 
     /// <summary>
-    /// Whether an atlas of <paramref name="packs"/> reads from its cache file (a store, MS2_UICACHE neither off nor check):
-    /// the reads <see cref="ReadPixels"/> may make. The main thread asks first (the pack set's store is made here).
+    /// Whether <see cref="ReadPixels(PackSet, string)"/> may read the atlases of <paramref name="packs"/> (MS2_UICACHE neither off nor
+    /// check). The main thread asks first: the pack set's store is made here.
     /// </summary>
-    public static bool ReadsCache(PackSet packs) => Of(packs).Store != null && CacheStore.Mode is not ("off" or "check");
+    public static bool ReadsAhead(PackSet packs) { Of(packs); return CacheStore.Mode is not ("off" or "check"); }
+
+    static bool FromArchive(PackSet packs, string entry) => packs.SizeOf("Resource/Gfx", entry) <= ImageCache.DirectMost;
 
     /// <summary>
-    /// The cache file of atlas <paramref name="entry"/> read and decoded into the reused buffers, on any thread: a file read
-    /// and the LZ4 decode (CacheStore, ImageBlob: no engine call). Null when the pack set's cache is not in use (see
-    /// <see cref="ReadsCache"/>, asked on the main thread before a worker reads). Not found: the buffers are back already
-    /// and <see cref="Pixels.Diff"/> says why (null: no file).
+    /// Atlas <paramref name="entry"/> read and decoded into the reused buffers, on any thread (no engine call): from the archive, or a
+    /// large one from its cache file when that is there and whole. Null when <see cref="ReadsAhead"/>, asked on the main thread
+    /// before a worker reads, says no. An archive that cannot be read throws.
     /// </summary>
     public static Pixels ReadPixels(PackSet packs, string entry) => ReadPixels(packs, entry, null);
 
@@ -135,82 +133,72 @@ public static class AtlasCache
 
     static Pixels ReadPixels(PackSet packs, string entry, ImageCache.Buffers own)
     {
-        if (!sets.TryGetValue(packs, out var s) || !s.Ready || s.Store == null || CacheStore.Mode is "off" or "check") return null;
+        if (!sets.TryGetValue(packs, out var s) || !s.Ready || CacheStore.Mode is "off" or "check") return null;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var px = new Pixels { Entry = entry, Buffers = own ?? ImageCache.Buffers.Take(), Owned = own != null };
-        (ImageBlob.Kind kind, int w, int h, ArraySegment<byte> bytes)? c;
-        // a damaged file's removal can throw past the read's own catch: the buffers still go back to the spares
-        try { c = ImageCache.Read(s.Store, Piece(entry), KeyOf(entry, s.Config), px.Buffers, out px.Size, out px.ReadMs, out px.Diff); }
-        catch { px.Release(); throw; }
+        try
+        {
+            (ImageBlob.Kind kind, int w, int h, ArraySegment<byte> bytes)? kept = null;
+            if (s.Store != null && !FromArchive(packs, entry))
+                kept = ImageCache.Read(s.Store, Piece(entry), KeyOf(entry, s.Config), px.Buffers, out px.Size, out px.ReadMs, out px.Diff);
+            if (kept == null)
+            {
+                px.Direct = true;
+                px.ReadMs = 0;
+                kept = ImageCache.ReadArchive(packs, "Resource/Gfx", entry, px.Buffers);
+                px.Size = kept.Value.bytes.Count;
+            }
+            (px.Kind, px.W, px.H, px.Bytes) = kept.Value;
+        }
+        catch { px.Release(); throw; }      // also a damaged file's removal that throws past the read's own catch
         px.DecodeMs = sw.Elapsed.TotalMilliseconds - px.ReadMs;
-        if (c is { } v) { px.Found = true; px.Kind = v.kind; px.W = v.w; px.H = v.h; px.Bytes = v.bytes; }
-        else px.Release();
         return px;
     }
 
     /// <summary>
-    /// The atlas <paramref name="entry"/> of Resource/Gfx as an image: from its cache file, else from the archive. Null when
-    /// the file is no image Godot reads. <paramref name="ahead"/> is the file already read by a worker
-    /// (<see cref="ReadPixels"/>, <see cref="Ui.UiAssets.ReadAtlases"/>): only the image is made here, and its buffers go back.
+    /// The atlas <paramref name="entry"/> of Resource/Gfx as an image; null when the file is no image Godot reads.
+    /// <paramref name="ahead"/> is what a worker already read (<see cref="ReadPixels(PackSet, string)"/>,
+    /// <see cref="Ui.UiAssets.ReadAtlases"/>): only the image is made here, and its buffers go back.
     /// </summary>
     public static Image Load(PackSet packs, string entry, Pixels ahead = null, double waitedMs = 0)
     {
         var s = Of(packs);
         var mode = CacheStore.Mode;
-        if (s.Store == null || mode == "off") { ahead?.Release(); return DdsLoader.Load(packs.Read("Resource/Gfx", entry), GfxName(entry)); }
-        (ImageBlob.Kind kind, int w, int h, byte[] bytes)? cached = null;
-        string diff;
-        if (mode != "check")
-        {
-            // the body and the pixels are read into the reused buffers (ImageCache.Buffers) and the image copies the pixels
-            // out of them: no array of the body or of the pixels per atlas
-            var px = ahead ?? ReadPixels(packs, entry, MainSet);
-            diff = px?.Diff;
-            if (px is { Found: true })
-            {
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                Image img = null;
-                try
-                {
-                    img = px.Kind == ImageBlob.Kind.Rgba ? Image.CreateFromData(px.W, px.H, false, Image.Format.Rgba8, px.Bytes.AsSpan())
-                        : DdsLoader.Load(px.Bytes.ToArray(), GfxName(entry));
-                }
-                catch (Exception e) { diff = "unreadable: " + e.GetType().Name + ": " + e.Message; }
-                finally { px.Release(); }
-                if (img != null)
-                {
-                    if (PerfLog.On) PerfLog.Print($"atlas {entry}: cache {px.Size / 1048576.0:F1} MB read {px.ReadMs:F1} decode {px.DecodeMs:F1} image {sw.Elapsed.TotalMilliseconds:F1} ms"
-                        + (ahead != null ? $", read on a worker (waited {waitedMs:F1} ms)" : ""));
-                    return img;
-                }
-            }
-        }
-        else
+        if (mode is "off" or "check")
         {
             ahead?.Release();
-            cached = ImageCache.Read(s.Store, Piece(entry), KeyOf(entry, s.Config), out _, out _, out diff);
+            var dds = packs.Read("Resource/Gfx", entry);
+            if (mode == "off" || s.Store == null || FromArchive(packs, entry)
+                || ImageCache.Read(s.Store, Piece(entry), KeyOf(entry, s.Config), out _, out _, out _) is not { } kept) return DdsLoader.Load(dds, GfxName(entry));
+            string differs;
+            try { differs = ImageCache.Compare(kept, dds); }
+            catch (Exception e) { differs = "the archive's file does not convert: " + e.GetType().Name + ": " + e.Message; }
+            EngineCalls.Print($"atlas cache: {entry}: check" + (differs != null ? " DIFF " + differs : ""));
+            return ToImage(kept, entry);
         }
-        var sw2 = System.Diagnostics.Stopwatch.StartNew();
-        var dds = packs.Read("Resource/Gfx", entry);
-        if (cached is { } k)
+        // the pixels are read into the reused buffers (ImageCache.Buffers) and the image copies them out of there: no array per atlas
+        var px = ahead ?? ReadPixels(packs, entry, MainSet);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Image img;
+        try
         {
-            try { diff = ImageCache.Compare(k, dds); }
-            catch (Exception e) { diff = "the archive's file does not convert: " + e.GetType().Name + ": " + e.Message; }
-            EngineCalls.Print($"atlas cache: {entry}: check" + (diff != null ? " DIFF " + diff : ""));
-            return ToImage(k, entry);
+            img = px.Kind == ImageBlob.Kind.Rgba ? Image.CreateFromData(px.W, px.H, false, Image.Format.Rgba8, px.Bytes.AsSpan())
+                : DdsLoader.Load(px.Bytes.ToArray(), GfxName(entry));
         }
-        var image = DdsLoader.Load(dds, GfxName(entry));
-        if (PerfLog.On || diff != null)
-            EngineCalls.Print($"atlas cache: {entry}: " + (diff ?? "miss") + $", archive read and decode {sw2.Elapsed.TotalMilliseconds:F1} ms");
-        return image;
+        finally { px.Release(); }
+        if (px.Diff != null) EngineCalls.Print($"atlas cache: {entry}: {px.Diff}, read from the archive");
+        if (PerfLog.On) PerfLog.Print($"atlas {entry}: {(px.Direct ? "archive" : "cache")} {px.Size / 1048576.0:F1} MB read {px.ReadMs:F1} decode {px.DecodeMs:F1} image {sw.Elapsed.TotalMilliseconds:F1} ms"
+            + (ahead != null ? $", read on a worker (waited {waitedMs:F1} ms)" : ""));
+        return img;
     }
 
     /// <summary>
-    /// The setup step and each launch (a worker thread): writes the file of every DDS file of Resource/Gfx that needs one
+    /// The setup step and each launch (a worker thread): writes the file of every DDS file of Resource/Gfx above <see cref="ImageCache.DirectMost"/> that needs one
     /// (<see cref="ImageCache.BuildAll"/>: at the setup step each body's checksum is checked, so a damaged body is built
     /// again there and never read at a dialog's open; at a launch only the headers are read); the count built. An atlas
     /// that fails is logged and left to the archive read; the others are built. The atlases a name finds are the archive's
-    /// first of that name (<see cref="PackSet.FindByFileName"/>), as a session asks.
+    /// first of that name (<see cref="PackSet.FindByFileName"/>), as a session asks. The files earlier versions wrote for the others go
+    /// (<see cref="ImageCache.RemoveCopies"/>).
     /// </summary>
     public static int BuildAll(PackSet packs, Action<double> progress)
     {
@@ -223,8 +211,12 @@ public static class AtlasCache
     internal static int BuildAll(PackSet packs, CacheStore store, string config, Action<double> progress)
     {
         store.RemoveLeftovers();
-        var names = packs.List("Resource/Gfx").Where(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
-            .Select(n => packs.FindByFileName("Resource/Gfx", n)).Where(n => n != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var all = packs.List("Resource/Gfx").Where(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
+            .Select(n => packs.FindByFileName("Resource/Gfx", n)).Where(n => n != null).Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToLookup(n => FromArchive(packs, n));
+        int gone = ImageCache.RemoveCopies(store, all[true].Select(n => (Piece(n), KeyOf(n, config))));
+        if (gone > 0) EngineCalls.Print($"atlas cache: {gone} files removed, their atlases are read from the archive now");
+        var names = all[false].ToList();
         var r = ImageCache.BuildAll(store, names, Piece, n => KeyOf(n, config), n => packs.Read("Resource/Gfx", n), progress,
             (n, e) => EngineCalls.Warn($"atlas cache: {n}: not built ({e.GetType().Name}: {e.Message}); read from the archive"));
         if (PerfLog.On || r.Done + r.Failed > 0)

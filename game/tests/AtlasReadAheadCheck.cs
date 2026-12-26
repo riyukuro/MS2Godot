@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Ms2.Formats.Cache;
 using Ms2.Formats.Pack;
 using Ms2Godot.Ui;
 
@@ -13,8 +12,8 @@ namespace Ms2Godot.Tests;
 /// which MovieDialog asks after the dialog's load with the atlases its first sync draws):
 /// <list type="bullet">
 /// <item>a reader reads and decodes the named atlases, at most <see cref="UiAssets.AtlasesWaiting"/> ahead of the
-/// main thread; the first <see cref="UiAssets.Atlas"/> of each read one reads no cache file on the main thread (the former
-/// shape read every atlas there) and makes the same pixels as a plain <see cref="AtlasCache.Load"/>;</item>
+/// main thread; the first <see cref="UiAssets.Atlas"/> of each read one reads nothing on the main thread (the former
+/// shape read every atlas there) and makes the pixels of the archive's file;</item>
 /// <item>an atlas made already is not read again, <see cref="UiAssets.DropAtlasReads"/> lets go of what no frame took (a later
 /// Atlas of a dropped file reads it on the main thread, the same pixels), and MS2_UICACHE=off reads nothing ahead;</item>
 /// <item>many opens at once read on <see cref="UiAssets.AtlasReaders"/> shared readers at most, not one each (the former
@@ -26,8 +25,7 @@ namespace Ms2Godot.Tests;
 /// shown and keeps it until then, the main thread reading none; a HUD entity shown at load that draws nothing yet (a buff
 /// balloon) reads nothing ahead.</item>
 /// </list>
-/// The movie's atlas files are written first if missing (the setup step's files: same key, same bytes). Needs MS2_DATA (or
-/// local.cfg). Quits with 0 when it holds, else 1.
+/// Needs MS2_DATA (or local.cfg). Quits with 0 when it holds, else 1.
 /// </summary>
 public partial class AtlasReadAheadCheck : Node
 {
@@ -40,8 +38,6 @@ public partial class AtlasReadAheadCheck : Node
         void Is(bool ok, string what) { if (!ok) fails.Add(what); }
         var packs = PackSet.Shared(Settings.DataDir);
         var assets = new UiAssets(packs);
-        var (store, config) = AtlasCache.StoreOf(packs);
-        Is(store != null, "the pack set has an atlas store");
 
         // two movies with three or more atlases each, none shared
         var picked = new List<(string Movie, System.Text.Json.Nodes.JsonObject Layout, List<string> Files)>();
@@ -59,15 +55,12 @@ public partial class AtlasReadAheadCheck : Node
             picked.Add((m, layout, files));
         }
         Is(picked.Count == 2, $"two movies with 3+ atlases ({picked.Count})");
-        if (store == null || picked.Count < 2) { Finish(fails); return; }
+        if (picked.Count < 2) { Finish(fails); return; }
 
-        // the setup step's files for these atlases, and each one's pixels read on the main thread
-        var entries = picked.SelectMany(p => p.Files).Select(f => packs.FindByFileName("Resource/Gfx", f)).ToList();
-        var built = ImageCache.BuildAll(store, entries, AtlasCache.Piece, n => AtlasCache.KeyOf(n, config), n => packs.Read("Resource/Gfx", n), null,
-            (n, e) => fails.Add($"{n}: not built ({e.Message})"));
+        // each one's pixels as the archive's file converts, with no reader and no reused buffer
         var plain = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in used)
-            using (var img = AtlasCache.Load(packs, packs.FindByFileName("Resource/Gfx", f))) plain[f] = img?.GetData();
+            plain[f] = Ms2.Formats.Pixels.DdsPixels.ToRgba(packs.Read("Resource/Gfx", packs.FindByFileName("Resource/Gfx", f)), out _, out _);
         Is(plain.Values.All(b => b != null), "every atlas loads");
 
         // the first movie: read ahead, at most AtlasesWaiting ahead of the main thread
@@ -85,7 +78,7 @@ public partial class AtlasReadAheadCheck : Node
             var f = reads.Files[i].File;
             var tex = assets.Atlas(f);
             Is(tex != null && tex.GetImage().GetData().AsSpan().SequenceEqual(plain[f]), $"{f}: the read-ahead atlas's pixels differ from the plain read");
-            Is(UiAssets.AtlasMainReads == mainBefore, $"{f}: the main thread read the cache file ({UiAssets.AtlasMainReads - mainBefore} reads)");
+            Is(UiAssets.AtlasMainReads == mainBefore, $"{f}: the main thread read the atlas ({UiAssets.AtlasMainReads - mainBefore} reads)");
             // the worker goes on with the next one once one is taken
             for (int k = 0; k < 600 && i + 1 < files1.Count && reads.Files[i + 1].State < 2; k++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
@@ -126,8 +119,6 @@ public partial class AtlasReadAheadCheck : Node
             }
             catch (Exception) { }
         }
-        ImageCache.BuildAll(store, burst.SelectMany(b => b.Files).Select(f => packs.FindByFileName("Resource/Gfx", f)).ToList(), AtlasCache.Piece,
-            n => AtlasCache.KeyOf(n, config), n => packs.Read("Resource/Gfx", n), null, (n, e) => fails.Add($"{n}: not built ({e.Message})"));
         Is(burst.Count > UiAssets.AtlasReaders, $"more opens with atlases than readers ({burst.Count})");
         UiAssets.AtlasReadsPeak = 0;
         var many = burst.Select(b => assets.ReadAtlases(b.Files, b.Movie)).Where(r => r != null).ToList();
@@ -142,8 +133,6 @@ public partial class AtlasReadAheadCheck : Node
         // real opens: the casting bar hidden at load, then the same movie shown
         var cast = new Ms2.Ui.Hud.CastingBarController();
         var castFiles = Files(assets.LoadLayout(cast.Movie)).Where(f => packs.FindByFileName("Resource/Gfx", f) != null).ToList();
-        ImageCache.BuildAll(store, castFiles.Select(f => packs.FindByFileName("Resource/Gfx", f)).ToList(), AtlasCache.Piece,
-            n => AtlasCache.KeyOf(n, config), n => packs.Read("Resource/Gfx", n), null, (n, e) => fails.Add($"{n}: not built ({e.Message})"));
         var tables = Ms2.Ui.GameTables.Shared(packs, assets.Language);
         // a dialog opened, and shown at frame showAt when its controller hid it at its load (as the skill book's tab packet does)
         async System.Threading.Tasks.Task<(int Named, int LetGo, int Main)> Open(Ms2.Ui.UiController c, int showAt = 0)
@@ -171,19 +160,15 @@ public partial class AtlasReadAheadCheck : Node
         var made = new HashSet<string>(picked.SelectMany(p => p.Files).Concat(castFiles), StringComparer.OrdinalIgnoreCase);
         var tree = new ShownMovie("uiskillbooktreedialog_jobchange01", "setRemainSkillPoint", true, hideAtLoad: true);
         var treeFiles = Files(assets.LoadLayout(tree.Movie)).Where(f => !made.Contains(f) && packs.FindByFileName("Resource/Gfx", f) != null).ToList();
-        ImageCache.BuildAll(store, treeFiles.Select(f => packs.FindByFileName("Resource/Gfx", f)).ToList(), AtlasCache.Piece,
-            n => AtlasCache.KeyOf(n, config), n => packs.Read("Resource/Gfx", n), null, (n, e) => fails.Add($"{n}: not built ({e.Message})"));
         var later = await Open(tree, showAt: 10);
         Is(later.Named > 1 && later.LetGo == 0 && later.Main == 0,
             $"{tree.Movie} shown after its load: {later.Named} atlases read ahead, {later.LetGo} let go, {later.Main} read on the main thread");
         // a HUD entity shown at its load that draws nothing yet (a buff balloon before any buff) names none and lets none go
         var balloon = new Ms2.Ui.Hud.BuffBalloonController();
-        ImageCache.BuildAll(store, Files(assets.LoadLayout(balloon.Movie)).Select(f => packs.FindByFileName("Resource/Gfx", f)).Where(e => e != null).ToList(),
-            AtlasCache.Piece, n => AtlasCache.KeyOf(n, config), n => packs.Read("Resource/Gfx", n), null, (n, e) => fails.Add($"{n}: not built ({e.Message})"));
         var empty = await Open(balloon);
         Is(empty.Named == 0 && empty.LetGo == 0, $"{balloon.Movie} drawing nothing: {empty.Named} atlases read ahead, {empty.LetGo} let go");
         GD.Print($"atlas read-ahead: {tree.Movie} shown later {later.Named} named {later.LetGo} let go {later.Main} main reads; {balloon.Movie} empty {empty.Named} named {empty.LetGo} let go");
-        GD.Print($"atlas read-ahead: {picked[0].Movie} {files1.Count} and {movie2} {files2.Count} atlases, {built.Done} files written");
+        GD.Print($"atlas read-ahead: {picked[0].Movie} {files1.Count} and {movie2} {files2.Count} atlases");
         Finish(fails);
     }
 

@@ -1,3 +1,4 @@
+using Ms2.Formats.Pack;
 using Ms2.Formats.Pixels;
 
 namespace Ms2.Formats.Cache;
@@ -172,6 +173,72 @@ public static class ImageCache
         if (rgba == null) { w = 0; h = 0; }
         if (kind != cached.kind || w != cached.w || h != cached.h) return $"{cached.kind} {cached.w}x{cached.h} cached, {kind} {w}x{h} read";
         return (rgba ?? dds).AsSpan().SequenceEqual(cached.bytes) ? null : "bytes differ";
+    }
+
+    /// <summary>
+    /// The largest DDS file that is read from the archive each time and has no cache file. A reader takes about 2 ms longer per MB
+    /// for it than for the cache file (nearly all of it the inflate), which several readers make up for. What a window draws lies
+    /// below it (5.6 MB at most in both clients' files); above it are full-screen pictures, up to 14.7 MB each.
+    /// </summary>
+    public const long DirectMost = 6_000_000;
+
+    /// <summary>
+    /// A DDS file straight from the archive into <paramref name="buffers"/>, as <see cref="Encode"/> would keep it: its pixels, or the
+    /// file itself when the pixel code does not take it. The bytes are valid until the buffers read again or go back.
+    /// </summary>
+    public static (ImageBlob.Kind kind, int w, int h, ArraySegment<byte> bytes) ReadArchive(PackSet packs, string archive, string entry, Buffers buffers)
+    {
+        int n = packs.Read(archive, entry, ref buffers.Bytes);
+        var d = buffers.Bytes.AsSpan(0, n);
+        // the header words of an A8R8G8B8 file: the format of every atlas of both clients
+        if (n >= 128 && d[..4].SequenceEqual("DDS "u8) && (Word(d, 80) & (4 | 1 | 0x20000)) == 1 && Word(d, 88) == 32
+            && Word(d, 92) == 0x00ff0000 && Word(d, 96) == 0x0000ff00 && Word(d, 100) == 0x000000ff && Word(d, 104) == 0xff000000)
+        {
+            int w = (int)Word(d, 16), h = (int)Word(d, 12);
+            if (w >= 0 && h >= 0 && 128 + (long)w * h * 4 <= n)
+            {
+                SwizzleInPlace(d.Slice(128, w * h * 4));
+                return (ImageBlob.Kind.Rgba, w, h, new ArraySegment<byte>(buffers.Bytes, 128, w * h * 4));
+            }
+        }
+        var file = d.ToArray();
+        return DdsPixels.ToRgba(file, out int rw, out int rh) is { } rgba ? (ImageBlob.Kind.Rgba, rw, rh, rgba) : (ImageBlob.Kind.File, 0, 0, file);
+    }
+
+    static uint Word(ReadOnlySpan<byte> d, int at) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(d[at..]);
+
+    // DdsPixels.SwizzleBgra over its own source: that reads and writes 16 bytes as one, but what is left over byte by byte
+    internal static void SwizzleInPlace(Span<byte> px)
+    {
+        int whole = System.Runtime.Intrinsics.Vector128.IsHardwareAccelerated ? px.Length & ~15 : 0;
+        DdsPixels.SwizzleBgra(px[..whole], px, true);
+        Span<byte> own = stackalloc byte[16];
+        for (var rest = px[whole..]; rest.Length >= 4; rest = rest[Math.Min(16, rest.Length)..])
+        {
+            var from = own[..(Math.Min(16, rest.Length) & ~3)];
+            rest[..from.Length].CopyTo(from);
+            DdsPixels.SwizzleBgra(from, rest, true);
+        }
+    }
+
+    /// <summary>
+    /// Removes the cache files earlier versions wrote for <paramref name="files"/> (piece and key), which are read from the archive
+    /// now: by their exact names, so nothing else in the folder goes. What a linked folder holds is somewhere else, and may be
+    /// another's: it stays. A file that cannot go now (another client has it open) is tried again at the next start. The files removed.
+    /// </summary>
+    public static int RemoveCopies(CacheStore store, IEnumerable<(string Piece, string Key)> files)
+    {
+        if (!Directory.Exists(store.Dir) || new DirectoryInfo(store.Dir).LinkTarget != null) return 0;
+        var there = Directory.GetFiles(store.Dir, "atlas-*").Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
+        if (there.Count == 0) return 0;
+        int gone = 0;
+        foreach (var (piece, key) in files)
+        {
+            var f = store.PathOf(piece, key);
+            if (!there.Contains(Path.GetFileName(f))) continue;
+            try { File.Delete(f); gone++; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return gone;
     }
 
     /// <summary>What <see cref="BuildAll"/> did.</summary>
