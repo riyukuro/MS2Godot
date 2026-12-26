@@ -67,6 +67,11 @@ public partial class PhoneSystemMenuDriver : WindowDriver
         }
         Check(Win?.Menu.Channels.Count == 60, "with all its channels");
         await Look("again", Win, Canvas.Set);
+        Settings.StreamerMode = true;
+        await Seconds(0.5);
+        await Look("streamer", Win, Canvas.Set);
+        Settings.StreamerMode = false;
+        await Seconds(0.5);
         await Tap(Win, Win.Lines, "Resume");
         Check(await Until(() => Menu == null), "back to the game closes it");
         Open(false, 3);

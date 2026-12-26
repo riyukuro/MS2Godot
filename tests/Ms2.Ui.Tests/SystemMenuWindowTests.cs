@@ -223,6 +223,32 @@ public class SystemMenuWindowTests
         Assert.That(b.Take(), Is.EqualTo(new[] { "channel 7" }), "no answer came");
     }
 
+    /// <summary>Streamer mode takes the channel's number and the field's name away in the open menu, and the rows still ask for their channel.</summary>
+    [Test, GameData]
+    public void StreamerModeHidesTheChannels([Values] bool phone)
+    {
+        var b = new Bench(phone ? Form.Phone : Form.Window, group: "Tria");
+        bool on = false;
+        b.Host.Model.StreamerMode = () => on;
+        void Shows(string box, string row)
+        {
+            Assert.That(b.State.ChannelText, Is.EqualTo(box));
+            Assert.That(b.State.Channels.Select(c => c.Loaded).Distinct().First(), Is.EqualTo(row));
+            if (phone) Assert.That(b.Part(b.Ph.Channels, "channel 1").Label, Is.EqualTo(row));
+        }
+        Shows("Tria Ch. 2", "Ch. 1");
+        on = true;
+        b.C.OnStreamerModeChanged();
+        const string hidden = Ms2.Formats.Options.StreamerMode.HiddenChannelLabel;
+        Shows(hidden, hidden);
+        Assert.That(b.State.Channels.All(c => c.Loaded == hidden && c.Label == hidden));
+        if (phone) b.Tap(b.Ph.Channels, "channel 5"); else { b.OpenList(); b.ClickAt(b.RowPlace(4)); }
+        Assert.That(b.Take(), Is.EqualTo(new[] { "channel 5" }));
+        on = false;
+        b.C.OnStreamerModeChanged();
+        Shows("Tria Ch. 2", "Ch. 1");
+    }
+
     [Test, GameData]
     public void ThePhonesListShowsThePlayersChannel()
     {

@@ -135,6 +135,11 @@ public partial class SystemMenuDriver : WindowDriver
         Check(Window.ListOpen && Window.RowsShown == 4 && !Window.HasBar, "four channels need no bar");
         await Seconds(0.4);
         await Shot("short-list");
+        Settings.StreamerMode = true;
+        await Seconds(0.4);
+        await Shot("streamer");
+        Settings.StreamerMode = false;
+        await Seconds(0.4);
         hud.Escape();
         Check(!Window.ListOpen && Window.BoxOpen, "Escape closes the list");
         hud.Escape();
