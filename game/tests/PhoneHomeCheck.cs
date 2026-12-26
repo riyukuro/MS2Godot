@@ -179,6 +179,7 @@ public partial class PhoneHomeDriver : Node
         h.Settle();
         var now = !h.Page.Hidden ? Shows.Page : !h.BuildRow.Hidden ? Shows.Row : !h.Card.Hidden ? Shows.Card : Shows.Nothing;
         Check(now == shows, $"{when}: {now} shows, not {shows}");
+        if (now != shows) GD.Print($"phone home: button {h.M.Button}, gap {h.M.Gap}, room {Field<PhoneRect>("phoneHouseCardRoom")}, taken {string.Join(" ", Field<List<PhoneRect>>("phoneHouseTaken"))}");
         Expect(when, false, Movies);
     }
 
@@ -196,8 +197,9 @@ public partial class PhoneHomeDriver : Node
         var stick = new Vector2(touch.StickX, touch.StickY);
         Check(stick.DistanceTo(stick.Clamp(box.Position, box.End)) >= touch.StickRadius, when + ": the stick lies under it");
         Check(new Rect2(Vector2.Zero, Wanted).Encloses(box), $"{when}: {box} is not whole on the screen");
+        bool narrow = Wanted.X < Wanted.Y * 1.4f;       // the row may lie over the quests there
         foreach (var part in Enum.GetValues<TouchHudPart>())
-            if (part >= TouchHudPlaces.FirstPlaced && part is not (TouchHudPart.KillCount or TouchHudPart.EventEntrance) && (!overParts || part is TouchHudPart.StatBar or TouchHudPart.CastBar)
+            if (!(narrow && part is (TouchHudPart.Quests or TouchHudPart.QuestStrip)) && part >= TouchHudPlaces.FirstPlaced && part is not (TouchHudPart.KillCount or TouchHudPart.EventEntrance) && (!overParts || part is TouchHudPart.StatBar or TouchHudPart.CastBar)
                 && Call("TouchPlaceBox", part) is Rect2 { Size.X: > 0f } p && MovieDialog.IsViewShown(Call("TouchPartMovie", part) as MovieDialog))
                 Check(!p.Intersects(box), $"{when}: {part} {p} lies under {box}");
     }

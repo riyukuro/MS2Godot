@@ -145,12 +145,16 @@ public sealed class PhoneHouseWindow : PhoneWindow
     // ---- where it stands
 
     readonly List<PhoneRect> taken = new();
+    int needed;
     PhoneRect cardRoom, pageRoom;
     bool unplaced = true;
 
     /// <summary>The screen's room for the card and the row with what stands in it, and the page's.</summary>
-    public void Place(PhoneRect cardRoom, IReadOnlyList<PhoneRect> taken, PhoneRect pageRoom)
+    /// <param name="needed">So many of <paramref name="taken"/> are never covered, all of them without it; the others are where nothing
+    /// else is free: without the row nothing can be placed or taken up.</param>
+    public void Place(PhoneRect cardRoom, IReadOnlyList<PhoneRect> taken, PhoneRect pageRoom, int needed = int.MaxValue)
     {
+        this.needed = needed;
         (this.cardRoom, this.pageRoom) = (cardRoom, pageRoom);
         this.taken.Clear();
         this.taken.AddRange(taken);
@@ -185,11 +189,15 @@ public sealed class PhoneHouseWindow : PhoneWindow
         {
             int b = M.Button, g = M.Gap, n = BuildKeys.Length + 1;
             // the row that ends nearest to the top: two short ones up there before a long one across the middle
-            for (int rows = 1; rows <= 3; rows++)
+            for (int keep = taken.Count; ; keep = needed)
             {
-                int wide = (n + rows - 1) / rows * (b + g) + g;
-                var box = PhoneHouseRoom.Free(cardRoom, taken, rows * (b + g) + g, wide, wide, g);
-                if (!box.Empty && (rowBox.Empty || box.Bottom < rowBox.Bottom)) rowBox = box;
+                for (int rows = 1; rows <= 3; rows++)
+                {
+                    int wide = (n + rows - 1) / rows * (b + g) + g;
+                    var box = PhoneHouseRoom.Free(cardRoom, Kept(keep), rows * (b + g) + g, wide, wide, g);
+                    if (!box.Empty && (rowBox.Empty || box.Bottom < rowBox.Bottom)) rowBox = box;
+                }
+                if (!rowBox.Empty || keep <= needed) break;
             }
         }
         else if (!Open && !Away)
@@ -197,7 +205,9 @@ public sealed class PhoneHouseWindow : PhoneWindow
             int letters = (int)Math.Ceiling(Kit.Width(CardWords, CardLetters));
             // two lines are as wide as half of the words and the longest word that may fall between them
             int most = Math.Min(CardMost, CardText + 2 * M.Gap + (letters <= M.S(480) ? letters + M.Gap : Math.Max(M.S(480), letters * 5 / 8)));
-            cardBox = PhoneHouseRoom.Free(cardRoom, taken, CardHeight, Math.Min(most, CardHeight + CardText), most, M.Gap);
+            int least = Math.Min(most, CardHeight + CardText);
+            cardBox = PhoneHouseRoom.Free(cardRoom, taken, CardHeight, least, most, M.Gap);
+            if (cardBox.Empty && needed < taken.Count) cardBox = PhoneHouseRoom.Free(cardRoom, Kept(needed), CardHeight, least, most, M.Gap);
             if (!cardBox.Empty)
             {
                 // no wider than its lines are
@@ -213,6 +223,8 @@ public sealed class PhoneHouseWindow : PhoneWindow
         Put(build, rowBox);
         Put(page, Open ? pageRoom : default);
         if (Touched != before) TouchedChanged?.Invoke();
+
+        IReadOnlyList<PhoneRect> Kept(int count) => count < taken.Count ? taken.GetRange(0, count) : taken;
 
         void Put(PhoneArea a, PhoneRect box)
         {

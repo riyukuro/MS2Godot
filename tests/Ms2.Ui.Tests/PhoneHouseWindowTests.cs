@@ -261,7 +261,7 @@ public class PhoneHouseWindowTests
     }
 
     static readonly PhoneScreen[] Screens =
-        [PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(2640, 1080, 420, Left: 120), new(1920, 1200, 420, Left: 60), new(960, 540, 220)];
+        [PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(2640, 1080, 420, Left: 120), new(1920, 1200, 420, Left: 60), new(960, 540, 220), new(1440, 1080, 400, Left: 110)];
 
     /// <summary>The page's room is clear of the stick and of every button, and a page of three columns of fingers fits in it.</summary>
     [Test]
@@ -272,7 +272,8 @@ public class PhoneHouseWindowTests
         for (int i = 0; i < TouchLayout.Buttons; i++) t.Show((TouchButton)i, true);
         var m = new PhoneMetrics(s, PhoneHouseWindow.LayoutWidth);
         var r = PhoneHouseRoom.Page(t, m, (int)(s.Height * .85));
-        Assert.That(r.W >= 4 * m.Button && r.H >= 4 * m.Button, Is.True, $"{r} holds the page");
+        Assert.That(r.W >= 4 * m.Button && r.H >= PhoneHouseRoom.HeadHeight(m) + PhoneHouseRoom.Edge(m) + 2 * m.Button + m.Gap, Is.True, $"{r} holds the page");
+        Assert.That(r.W, Is.GreaterThanOrEqualTo(PhoneHouseRoom.TabsLeast(m)), "three tabs and the cross side by side");
         Assert.That(r.X >= m.SafeLeft && r.Right <= m.SafeRight && r.Y >= m.SafeTop, Is.True, $"{r} is on the screen");
         bool Clear(float x, float y, float radius)
         {
@@ -282,6 +283,30 @@ public class PhoneHouseWindowTests
         Assert.That(Clear(t.StickX, t.StickY, t.StickRadius), Is.True, "the stick");
         for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
             if (t.Radius(b) is > 0f and var radius) Assert.That(Clear(t.X(b), t.Y(b), radius), Is.True, b.ToString());
+    }
+
+    /// <summary>A 4:3 phone with large texts: the quests leave no strip as wide as three keys. The row lies over them then, and over
+    /// nothing else; without it nobody could furnish.</summary>
+    [Test, GameData]
+    public void TheBuildRowIsThereWhereTheQuestsLeaveNoRoom()
+    {
+        PhoneRect[] needed = [new(965, 145, 473, 111), new(1140, 0, 72, 95), new(1226, 0, 214, 143), new(265, 799, 311, 29), new(188, 486, 312, 312),
+            new(962, 702, 142, 142), new(1110, 646, 142, 142), new(777, 687, 142, 142), new(878, 565, 142, 142), new(1021, 497, 142, 142),
+            new(1179, 495, 142, 142), new(1067, 817, 214, 214), new(896, 846, 142, 142), new(579, 835, 142, 142), new(738, 840, 142, 142),
+            new(694, 570, 120, 120), new(123, 806, 1194, 234)];
+        PhoneRect quests = new(112, 38, 489, 446);
+        var w = Window(1.5, new PhoneScreen(1440, 1080, 400, Left: 110));
+        var host = HostOf("default_craft");
+        var (c, _, _) = HomeInfoDialogTests.Open(new HomeInfoDialogTests.Env { CubeMap = HomeInfoDialogTests.House(42), InCubeMode = true });
+        w.Follow(MenuOf(host), c, null);
+        w.Place(new PhoneRect(110, 9, 1220, 1062), [.. needed, quests], default, needed.Length);
+        w.Settle();
+        Assert.That(w.BuildRow.Hidden, Is.False, "the row is there");
+        Assert.That(w.BuildRow.Parts.Count(p => p.Tap != null), Is.EqualTo(9));
+        foreach (var t in needed) Assert.That(w.BuildRow.Box.Meets(t), Is.False, $"{w.BuildRow.Box} lies on {t}");
+        w.Place(new PhoneRect(110, 9, 1220, 1062), [.. needed, new PhoneRect(112, 38, 200, 446)], default, needed.Length);
+        w.Settle();
+        Assert.That(w.BuildRow.Box.Meets(new PhoneRect(112, 38, 200, 446)), Is.False, "beside the quests where that has room");
     }
 
     [Test]

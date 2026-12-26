@@ -113,7 +113,7 @@ public partial class HudScene
         var m = house.M;
         var now = phoneHouseTakenNow;
         now.Clear();
-        foreach (var part in BesideNotices) Take(TouchPlaceBox(part));
+        foreach (var part in BesideNotices) if (!GivesWay(part)) Take(TouchPlaceBox(part));
         Take(TouchPlaceBox(TouchHudPart.BossBar));
         Take(TouchPlaceBox(TouchHudPart.StatBar));
         Take(TouchPlaceBox(TouchHudPart.CastBar));
@@ -127,6 +127,8 @@ public partial class HudScene
             var box = fit.Of(palette.Box);
             Take(new Rect2(box.X, box.Y, box.W, box.H));
         }
+        int needed = now.Count;         // the quests come last: where nothing else is free the build mode's row lies over them
+        foreach (var part in BesideNotices) if (GivesWay(part)) Take(TouchPlaceBox(part));
         float foot = touchLayout.Height;
         foreach (var under in LargeMapOver) if (touchPlaces.Width(under) > 0f) foot = Mathf.Min(foot, touchPlaces.Y(under));
         int top = Math.Max(m.SafeTop, Mathf.CeilToInt(Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom))) + m.Gap;
@@ -136,10 +138,11 @@ public partial class HudScene
         (phoneHouseCardRoom, phoneHousePageRoom) = (cardRoom, pageRoom);
         phoneHouseTaken.Clear();
         phoneHouseTaken.AddRange(now);
-        house.Place(cardRoom, phoneHouseTaken, pageRoom);
+        house.Place(cardRoom, phoneHouseTaken, pageRoom, needed);
         house.Arrange();
 
         void Take(Rect2 box) { if (box.Size.X > 0f && box.Size.Y > 0f) now.Add(Whole(box)); }
+        static bool GivesWay(TouchHudPart part) => part is TouchHudPart.QuestStrip or TouchHudPart.Quests;
     }
 
     static bool Same(List<PhoneRect> a, List<PhoneRect> b)
