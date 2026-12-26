@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Avm2.Flash;
+using Ms2.Ui;
 using Ms2.Ui.Accessibility;
 using Ms2.Ui.Hud;
 
@@ -385,6 +386,10 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (middle) t = Middle(t, size);
         text.Draw(item, style.Sized(style.Grown * size), s, new Rect2(t.Rect.Position + at, t.Rect.Size), t.Start, t.Scale, color ?? style.Color, l.Pages);
     }
+
+    /// <summary>The hint of an empty search field with <paramref name="room"/> for it (<see cref="SearchHint"/>).</summary>
+    protected string SearchHintIn(PaintStyle style, string sentence, float room, float scale = 1) =>
+        SearchHint.For(sentence, string.IsNullOrEmpty(sentence) ? 0 : text.WholeWidth(style, sentence, scale), room);
 
     /// <summary>How much smaller a line <paramref name="width"/> wide is drawn to fit <paramref name="room"/>, 1 when it does; a line is
     /// not made lower than six pixels (<see cref="AsTextField.TextAutoSizeScale"/>, "shrink").</summary>
