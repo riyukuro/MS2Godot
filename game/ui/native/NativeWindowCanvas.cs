@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Avm2.Flash;
+using Ms2.Ui;
 using Ms2.Ui.Accessibility;
 using Ms2.Ui.Hud;
 
@@ -218,6 +219,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     void Flush()
     {
         if (!drawn.Dirty) return;
+        shell?.DrawnAnew();
         try { Fill(); }
         finally { TextPainter.End(); }
     }
@@ -385,6 +387,10 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         text.Draw(item, style.Sized(style.Grown * size), s, new Rect2(t.Rect.Position + at, t.Rect.Size), t.Start, t.Scale, color ?? style.Color, l.Pages);
     }
 
+    /// <summary>The hint of an empty search field with <paramref name="room"/> for it (<see cref="SearchHint"/>).</summary>
+    protected string SearchHintIn(PaintStyle style, string sentence, float room, float scale = 1) =>
+        SearchHint.For(sentence, string.IsNullOrEmpty(sentence) ? 0 : text.WholeWidth(style, sentence, scale), room);
+
     /// <summary>How much smaller a line <paramref name="width"/> wide is drawn to fit <paramref name="room"/>, 1 when it does; a line is
     /// not made lower than six pixels (<see cref="AsTextField.TextAutoSizeScale"/>, "shrink").</summary>
     static float Smaller(PaintStyle style, float width, float room, float scale)
@@ -516,21 +522,38 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         DrawBlock(l, t, style, block, size, at, color, middle ? null : bottom ? Math.Max(0, own.Y - 4 - block.Height * size) : 0);
     }
 
+    /// <summary>A text that comes and goes with the frames of the clip it is in. The renderer plays them: nothing is drawn again.</summary>
+    protected internal void DrawPulsing(DrawLayer l, PictureText t, string html, NativeSweep clip)
+    {
+        const int Every = 4;          // a step lasts a fifteenth of a second
+        var frames = clip.Parts.Count > 0 ? clip.Parts[0].Frames : [];
+        if (string.IsNullOrEmpty(html)) return;
+        if (!System.Array.Exists(frames, static f => f.Mul.A < 1)) { DrawRich(l, t, html, Vector2.Zero, shrinks: true); return; }
+        double all = frames.Length / clip.Fps;
+        for (int f = 0; f < frames.Length; f += Every)
+        {
+            RenderingServer.CanvasItemAddAnimationSlice(l.Id, all, f / clip.Fps, Math.Min(all, (f + Every) / clip.Fps));
+            text.Fade = frames[Math.Min(f + Every / 2, frames.Length - 1)].Mul.A;
+            DrawRich(l, t, html, Vector2.Zero, shrinks: true);
+        }
+        text.Fade = 1;
+    }
+
     /// <summary>A field with <paramref name="by"/> more below, where a line at a larger text size keeps its descenders.</summary>
     protected static PictureText Taller(PictureText t, float by) => t with { Rect = t.Rect with { Size = t.Rect.Size + new Vector2(0, by) } };
 
     /// <summary>A text whose long lines go on in the next one, whatever the layout calls the field. At a larger text size it grows
     /// only as far as the field has the height for all its lines.</summary>
-    protected internal void DrawAllLines(DrawLayer l, PictureText t, string s, Vector2 at)
+    protected internal void DrawAllLines(DrawLayer l, PictureText t, string s, Vector2 at, bool marked = false, bool centred = false)
     {
         if (string.IsNullOrEmpty(s)) return;
         var style = StyleOf(t with { Style = t.Style.Wrapped() });
-        string html = Plain(s);
+        string html = marked ? s : Plain(s);
         var own = t.Rect.Size / t.Scale;
         var block = text.Rich(style, html, own.X, static _ => default);
         while (block.Height > own.Y - 3 && style.Grown > 1)
             block = text.Rich(style = style.Sized(MathF.Max(1, style.Grown - 0.05f)), html, own.X, static _ => default);
-        DrawBlock(l, t, style, block, 1, at, null, 0);
+        DrawBlock(l, t, style, block, 1, centred ? at + new Vector2(0, MathF.Max(0, own.Y - block.Height) / 2) * t.Scale : at, null, 0);
     }
 
     /// <summary>A break after the last line: it would count as one more.</summary>

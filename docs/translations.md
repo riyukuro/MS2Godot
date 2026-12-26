@@ -31,11 +31,14 @@ and the limits, and sends the translations as a pull request. A file can also be
 the `data` element of a key from `en.resx`, without its `comment` and `weblate-flags`, and change the `value`.
 
 - `{0}`, `{1}` stand for a number or a name. Keep every one; their order may change.
-- Keep the line breaks: as many as the English text has. They are real line breaks, not `\n`.
-- Keep `<font ...>` and `</font>` (written `&lt;font ...&gt;` in the file) around the same words. No other markup is read.
+- Keep the line breaks: as many as the English text has. They are real line breaks, not `\n`. A text with the flag
+  `ignore-newline-count` stands in a field that does not wrap: break it where your words need it.
+- Keep `<font ...>` and `</font>` (written `&lt;font ...&gt;` in the file) around the same words, and an `<img ...>` as it is.
+  No other markup is read.
 - `max-length` is the room a button or label has, in letters. A Korean, Japanese or Chinese letter counts as two.
 - Use the words the game itself has for a thing in that language.
-- A key that is missing or has no text shows the English.
+- A key that is missing or has no text shows the English. Leave a text you cannot translate empty; a copy of an English
+  sentence is told as a fault.
 - Many of the present translations are machine written: corrections are welcome.
 
 The tests check all of this and name the language and the key: `dotnet test tests/Ms2.Formats.Tests --filter OwnTextFilesTests`.
@@ -61,25 +64,38 @@ have that language's string folder. Without a build, a patch package can carry t
 That is all: the other languages show the English until someone translates it. When a key goes, take it out of every file.
 When an English text changes its meaning, change its key too, so the old translations do not stay.
 
-The status lines of the first start (`$s_ms2godot_setup_`) are found by their English text, so that text must be the line
-in the code.
+Three groups of texts are found by their English, not by their key, so the English in the file must be the words in the
+code, and each stands in the file once:
+
+- the option pages, `$s_ms2godot_opt_`, and other sentences, `$s_ms2godot_say_`: `OwnWords.Of("Pin {0}", 3)` in the code. A test
+  fails when the code has a sentence without a key;
+- the status lines of the first start, `$s_ms2godot_setup_`.
+
+To change such an English text, change it in the code and in `en.resx` together. On Weblate the English file is not edited.
+
+Keys without the `$` are common strings of the game (`stringcommon.xml`): the item name, price and refusals of the limit
+break. They are used where the data has no text for them in the player's language.
 
 ## Which text wins
 
 For each key the client takes the first of:
 
-1. the folder's own string tables (`korflash.xml`, `usmsubtitletext.xml`, `stringmovie.xml`) from the data;
+1. the folder's own string tables (`korflash.xml`, `usmsubtitletext.xml`, `stringmovie.xml`) from the data. A row that holds
+   only the data's placeholder counts as none;
 2. this folder's `ms2godot.xml`, when a patch package added one (below); then our own text in this language from
    `translations/`, for `kr` only when its tables are in Korean;
-3. the `kr` folder's tables (rows in Korean are skipped outside the `kr` folder), or for `kr` the `en` folder's;
-4. our own English text, `translations/en.resx`.
+3. the `en` folder's tables, so a text of the game a language lacks shows in English and never as its key;
+4. outside the `kr` folder, that folder's tables without their rows in Korean;
+5. our own English text, `translations/en.resx`.
 
-So the data's own text always wins: our files only fill keys the data lacks. A data set that carries a row for one of
+So the data's own text always wins: our files only fill keys the data lacks or has only a placeholder for. A sentence with
+values whose translation asks for others than the English shows in English. A data set that carries a row for one of
 these keys (the KMS data has the Limit Break rows, for example) keeps its own text.
 
 ## A translation in the game data
 
-A patch package can bring texts of its own, in the string tables' format. They win over the files above.
+A patch package can bring texts of its own, in the string tables' format. They win over the files above. They do not reach
+the common strings (the keys without `$`).
 
 One file per string folder: `Xml/string/<folder>/ms2godot.xml` in the data. The folders are those of the table above. The rows use the same format as the data's `korflash.xml`:
 

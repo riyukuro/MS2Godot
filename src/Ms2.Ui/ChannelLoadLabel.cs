@@ -8,9 +8,9 @@ namespace Ms2.Ui;
 /// </summary>
 public static class ChannelLoadLabel
 {
-    public const string Quiet = "Quiet";
-    public const string Normal = "Normal";
-    public const string Busy = "Busy";
+    public static string Quiet => Ms2.Formats.World.OwnWords.Of("Quiet");
+    public static string Normal => Ms2.Formats.World.OwnWords.Of("Normal");
+    public static string Busy => Ms2.Formats.World.OwnWords.Of("Busy");
 
     /// <summary>The word for a load percent: quiet below 34, normal below 67, busy from 67.</summary>
     public static string Word(int percent) => percent < 34 ? Quiet : percent < 67 ? Normal : Busy;

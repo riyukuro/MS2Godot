@@ -48,6 +48,34 @@ public class OwnTranslationTests
         Assert.That(map[Key], Is.EqualTo("en"), "the kr folder takes the en folder's row before the built-in English");
     }
 
+    /// <summary>What a language's own table lacks, or holds only as a marker, is the en folder's text, before anything of the kr folder.</summary>
+    [Test]
+    public void AnotherLanguageTakesTheEnglishRowBeforeTheKrFolders()
+    {
+        string Fill(string data, string en, string kr) => GameStrings.FillFlashTable(One(data), null, kr == null ? null : One(kr), One(en))[Key];
+        Assert.That(Fill(null, "en", "\uD55C\uAE00"), Is.EqualTo("en"));
+        Assert.That(Fill(null, "en", "kr"), Is.EqualTo("en"));
+        Assert.That(Fill("KORFLASH_X_VALUE", "en", null), Is.EqualTo("en"), "a marker, and no kr folder");
+        var ours = GameStrings.FillFlashTable(One("KORFLASH_X_VALUE"), null, null, One("en"), ours: One("ours"));
+        Assert.That(ours[Key], Is.EqualTo("ours"), "a marker is no text, and ours is in the language");
+        Assert.That(Fill("data", "en", "kr"), Is.EqualTo("data"));
+    }
+
+    /// <summary>In every language, also one the data has no folder of (French), each text the en folder has shows as words.</summary>
+    [Test, GameData]
+    public void NoLanguageShowsTheKeyOfATextTheEnglishTableHas()
+    {
+        var packs = PackSet.Shared(DataSets.Dir());
+        string locale = Ms2.Ui.LobbyFeatures.LocaleOf(packs);
+        var english = GameStrings.FlashTable(packs, "en", locale);
+        var words = english.Where(r => r.Value != r.Key && !GameStrings.IsUntranslated(r.Value) && !GameStrings.HasHangul(r.Value)).Select(r => r.Key).ToList();
+        foreach (string folder in Enumerable.Range(0, 8).Select(GameOptionLocale.StringDirectory))
+        {
+            var map = GameStrings.FlashTable(packs, folder, locale);
+            Assert.That(words.Where(k => !map.TryGetValue(k, out var text) || text == k), Is.Empty, folder);
+        }
+    }
+
     [Test]
     public void AKoreanFolderTakesOurKoreanTextsBeforeAnyEnglish()
     {
@@ -129,7 +157,7 @@ public class OwnTranslationTests
             Assert.That(found, Is.GreaterThan(0), files + ": no text found, so nothing is checked");
         }
         Assert.That(asked.Where(k => !GameStrings.OwnFlashText.ContainsKey(k)), Is.Empty);
-        Assert.That(asked, Does.Contain("$s_ms2godot_shop_wait"));
+        Assert.That(asked, Does.Contain("$s_ms2godot_shop_locked"));
     }
 
     static string ThisFile([System.Runtime.CompilerServices.CallerFilePath] string path = null) => path;
@@ -204,5 +232,30 @@ public class OwnTranslationTests
             }
         }
         Assert.That(folders, Is.GreaterThan(0), "the data has a string folder");
+    }
+
+    /// <summary>The trade's lock button has the game's word ("finalize" in German and Portuguese, not "lock"): our lines
+    /// beside it use the same word.</summary>
+    [Test]
+    [GameData]
+    public void OurTradeLinesSayWhatTheGamesButtonSays([Values("de", "pt")] string folder)
+    {
+        var map = GameStrings.FlashTable(PackSet.Shared(DataSets.Dir()), folder, "");
+        var stems = new[] { "$s_trade_unlock", "$s_trade_lock", "$s_trade_oppenet_lock" }.SelectMany(k => Words(map[k])).Select(w => w[..6]).ToHashSet();
+        foreach (var key in new[] { "trade_open", "trade_mine_locked", "trade_both_first", "say_the_other_side_changed_its_offer" })
+            Assert.That(Words(map["$s_ms2godot_" + key]).Any(w => stems.Contains(w[..6])), key + ": " + map["$s_ms2godot_" + key]);
+
+        // the words of a line without its picture; what the lines name (the offer) is no answer
+        static IEnumerable<string> Words(string line) => System.Text.RegularExpressions.Regex.Matches(System.Text.RegularExpressions.Regex.Replace(line, "<[^>]*>", ""), @"\w{7,}")
+            .Select(m => m.Value.ToLowerInvariant()).Where(w => w is not "angebot");
+    }
+
+    internal static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MS2Godot.sln")))
+            dir = dir.Parent;
+        Assert.That(dir, Is.Not.Null, "could not find MS2Godot.sln above test output");
+        return dir!.FullName;
     }
 }

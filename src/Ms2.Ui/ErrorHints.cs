@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ms2.Formats.World;
 
 namespace Ms2.Ui;
 
@@ -11,19 +12,19 @@ public static class ErrorHints
     /// <summary>Actionable English hint for a Winsock / reconnect error code.</summary>
     public static string SocketHint(int code) => code switch
     {
-        0 => "The server closed the session. Return to login to reconnect.",
-        7 => "Could not reconnect after multiple attempts. Check your connection or return to login.",
-        10051 => "Network is unreachable. Check your internet connection.",
-        10052 => "Connection dropped due to a network reset. Try reconnecting.",
-        10053 => "Connection was aborted by your network or firewall. Try reconnecting.",
-        10054 => "Connection was reset by the server. Check your internet or server status and reconnect.",
-        10060 => "Connection timed out. Check your internet connection or server status.",
-        10061 => "Server refused the connection. The server may be offline or restarting.",
-        10064 => "Server host is down. Check server status and try again later.",
-        10065 => "Server host is unreachable. Check your internet connection or firewall.",
-        11001 => "Server address could not be resolved. Check your DNS or server hostname.",
-        11002 => "Temporary DNS lookup failure. Wait a moment and try again.",
-        _ => "Check your internet connection or server status and try again.",
+        0 => OwnWords.Of("The server closed the session. Return to login to reconnect."),
+        7 => OwnWords.Of("Could not reconnect after multiple attempts. Check your connection or return to login."),
+        10051 => OwnWords.Of("Network is unreachable. Check your internet connection."),
+        10052 => OwnWords.Of("Connection dropped due to a network reset. Try reconnecting."),
+        10053 => OwnWords.Of("Connection was aborted by your network or firewall. Try reconnecting."),
+        10054 => OwnWords.Of("Connection was reset by the server. Check your internet or server status and reconnect."),
+        10060 => OwnWords.Of("Connection timed out. Check your internet connection or server status."),
+        10061 => OwnWords.Of("Server refused the connection. The server may be offline or restarting."),
+        10064 => OwnWords.Of("Server host is down. Check server status and try again later."),
+        10065 => OwnWords.Of("Server host is unreachable. Check your internet connection or firewall."),
+        11001 => OwnWords.Of("Server address could not be resolved. Check your DNS or server hostname."),
+        11002 => OwnWords.Of("Temporary DNS lookup failure. Wait a moment and try again."),
+        _ => OwnWords.Of("Check your internet connection or server status and try again."),
     };
 
     /// <summary>Appends <see cref="SocketHint"/> to <paramref name="baseText"/> while keeping the numeric code visible.</summary>
@@ -32,9 +33,9 @@ public static class ErrorHints
         string hint = SocketHint(code);
         string codeText = code.ToString(CultureInfo.InvariantCulture);
         if (string.IsNullOrEmpty(baseText))
-            return $"Disconnected (error {codeText}).\n{hint}";
+            return OwnWords.Of("Disconnected (error {0}).", codeText) + "\n" + hint;
         if (!baseText.Contains(codeText, System.StringComparison.Ordinal))
-            return $"{baseText} (error {codeText})\n{hint}";
+            return baseText + " " + OwnWords.Of("(error {0})", codeText) + "\n" + hint;
         return $"{baseText}\n{hint}";
     }
 
@@ -45,7 +46,7 @@ public static class ErrorHints
     /// </summary>
     public static string FieldMoveHint(int error) =>
         FieldMoveError.Key(error) == FieldMoveError.DefaultKey
-            ? $"Map transfer failed (error {error.ToString(CultureInfo.InvariantCulture)}). Please try again in a moment."
+            ? OwnWords.Of("Map transfer failed (error {0}). Please try again in a moment.", error)
             : null;
 
     /// <summary>Appends <see cref="FieldMoveHint"/> when <paramref name="error"/> has no specific client string.</summary>
@@ -64,13 +65,13 @@ public static class ErrorHints
     public static string LoginRefusalHint(int result, int error)
     {
         if (result == 16)
-            return $"Login failed (error {error.ToString(CultureInfo.InvariantCulture)}). Please try again or check server status.";
+            return OwnWords.Of("Login failed (error {0}). Please try again or check server status.", error);
         bool listed = result is 1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 10 or 11 or 12
             or 0xe or 0xf or 0x12 or 0x13 or 0x14 or 0x15 or 22 or 0x18 or 0x19 or 0x1a;
         if (!listed)
             return error != 0
-                ? $"Unexpected login error (code {result.ToString(CultureInfo.InvariantCulture)}, error {error.ToString(CultureInfo.InvariantCulture)}). Please try again."
-                : $"Unexpected login error (code {result.ToString(CultureInfo.InvariantCulture)}). Please try again.";
+                ? OwnWords.Of("Unexpected login error (code {0}, error {1}). Please try again.", result, error)
+                : OwnWords.Of("Unexpected login error (code {0}). Please try again.", result);
         return null;
     }
 

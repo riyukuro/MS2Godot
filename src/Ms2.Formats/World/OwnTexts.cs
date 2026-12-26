@@ -3,7 +3,7 @@ using System.Xml;
 namespace Ms2.Formats.World;
 
 /// <summary>
-/// The texts of our own features (keys starting $s_ms2godot_) and our English for Flash keys the GMS2 data asks for and has no
+/// The texts of our own features (keys starting $s_ms2godot_) and our words for keys of the game that a data set asks for and has no
 /// row for. They stand in the folder translations/ of the repository, one .resx file per language (docs/translations.md), and
 /// are built into this assembly. A file is read once, when its language is first asked for. The client reads no such list (ours).
 /// </summary>
@@ -18,20 +18,34 @@ public static class OwnTexts
     /// <summary>What the name of a file inside the assembly starts with; the file's own name follows.</summary>
     public const string ResourcePrefix = "translations/";
 
-    static readonly Dictionary<string, Lazy<IReadOnlyDictionary<string, string>>> byFolder =
-        Languages.ToDictionary(l => l.Folder, l => new Lazy<IReadOnlyDictionary<string, string>>(() => Load(l.File)), StringComparer.Ordinal);
+    static readonly Dictionary<string, Lazy<Texts>> byFolder =
+        Languages.ToDictionary(l => l.Folder, l => new Lazy<Texts>(() => Load(l.File)), StringComparer.OrdinalIgnoreCase);
+
+    sealed record Texts(IReadOnlyDictionary<string, string> Flash, IReadOnlyDictionary<string, string> Common);
 
     /// <summary>The English of every key: the source of all translations, and the last text a key falls back to.</summary>
-    public static IReadOnlyDictionary<string, string> English => byFolder["en"].Value;
+    public static IReadOnlyDictionary<string, string> English => byFolder["en"].Value.Flash;
 
     /// <summary>The texts of the language of a string folder; null when there is no file for it.</summary>
-    public static IReadOnlyDictionary<string, string> Of(string folder) =>
-        folder != null && byFolder.TryGetValue(folder, out var rows) ? rows.Value : null;
+    public static IReadOnlyDictionary<string, string> Of(string folder) => Read(folder)?.Flash;
 
-    static IReadOnlyDictionary<string, string> Load(string file)
+    /// <summary>Our English for common strings of the game (stringcommon.xml): the keys without the $ of the Flash table.</summary>
+    public static IReadOnlyDictionary<string, string> EnglishCommon => byFolder["en"].Value.Common;
+
+    /// <summary>The same in the language of a string folder; null for English (<see cref="GameStrings.OwnCommonText"/> has it) and
+    /// for a folder there is no file for.</summary>
+    public static IReadOnlyDictionary<string, string> CommonOf(string folder) => string.Equals(folder, "en", StringComparison.OrdinalIgnoreCase) ? null : Read(folder)?.Common;
+
+    static Texts Read(string folder) => folder != null && byFolder.TryGetValue(folder, out var texts) ? texts.Value : null;
+
+    static Texts Load(string file)
     {
         using var stream = typeof(OwnTexts).Assembly.GetManifestResourceStream(ResourcePrefix + file + ".resx");
-        return stream == null ? null : Read(stream);
+        if (stream == null) return null;
+        Dictionary<string, string> flash = Read(stream), common = new(StringComparer.Ordinal);
+        foreach (var (key, text) in flash) if (!key.StartsWith('$')) common[key] = text;
+        foreach (string key in common.Keys) flash.Remove(key);
+        return new(flash, common);
     }
 
     /// <summary>The rows of one file: the value of every data element. One without a text is left out, so that the next text in the

@@ -30,7 +30,6 @@ public sealed class GameOptionHost : IGameOptionDialogHost
     {
         this.packs = packs;
         this.common = common;
-        OptionTooltips.Folder = GameOptions.StringLanguage;   // the hover texts of our rows follow the game's language
         table = packs.Exists("Xml", "table/graphicoption.xml")
             ? GraphicOptionTable.Parse(PackXml.Parse(packs.Read("Xml", "table/graphicoption.xml")))
             : new GraphicOptionTable();
@@ -147,7 +146,6 @@ public sealed class GameOptionHost : IGameOptionDialogHost
         }
         // a notice this save raises (a voice waits for a restart) stays over the reload: the new language's text at once
         common = new GameStrings(packs, GameOptionLocale.StringDirectory(language)).Common();
-        OptionTooltips.Folder = GameOptionLocale.StringDirectory(language);
         SwitchWhenBuilt(language);
         return LanguageSwitch.Now;
     }
@@ -446,8 +444,8 @@ public sealed class GameOptionHost : IGameOptionDialogHost
 
     public string CameraShakeStrengthLock => Settings.SourceOfCameraShakeStrength() switch
     {
-        Settings.Source.Environment => "Set by the environment (MS2_CAMERA_SHAKE_STRENGTH).",
-        Settings.Source.LocalCfg => "Set in local.cfg.",
+        Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_CAMERA_SHAKE_STRENGTH"),
+        Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
         _ => null,
     };
 

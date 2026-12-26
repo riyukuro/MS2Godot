@@ -514,6 +514,9 @@ public sealed partial class TextPainter
         return Math.Abs(x - near) < 0.002f ? near : x;
     }
 
+    /// <summary>How much of a text's own opacity is drawn, whatever colours its markup names.</summary>
+    public float Fade = 1;
+
     void Pass(TextServer ts, in Placed to, RichText block, RichText.Line line, PaintStyle style, float x, Color color, bool shadow)
     {
         var ci = to.Item;
@@ -531,6 +534,7 @@ public sealed partial class TextPainter
                 continue;
             }
             var ink = shadow ? color : g.Color ?? color;
+            if (Fade != 1) ink.A *= Fade;
             if (g.Underline && !shadow)
             {
                 Units(1);

@@ -482,7 +482,7 @@ public sealed class PhoneMapWindow : PhoneWindow
     {
         var close = new PhoneRect(box.Right - M.Button, box.Y, M.Button, box.H);
         details.Parts.Add(Kit.Button("close details", close, null, CloseDetails, icon: "close", iconHeight: M.S(48)));
-        string title = Map.MissionMode ? T("$s_fieldmission_title") : Map.DetailField == 0 ? T("$s_meratmarket_search_category") : TitleRow is >= 0 and var row ? RowText(row) : "";
+        string title = Map.MissionMode ? T("$s_fieldmission_title") : Map.DetailField == 0 ? Own("finds") : TitleRow is >= 0 and var row ? RowText(row) : "";
         double width = close.X - 2 * M.Gap - box.X - M.Gap;
         var (lines, size) = Kit.Fit(title, M.Big, width, box.H);
         for (int i = 0; i < lines.Length; i++)

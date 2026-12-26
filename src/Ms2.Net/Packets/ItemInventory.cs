@@ -109,13 +109,15 @@ public enum ItemAnswerKind {
 public readonly record struct ItemInventoryAnswer(ItemAnswerKind Kind, int StringId, string Key = null, int ItemId = 0, int Number = 0, string Sound = null) {
     /// <summary>Mode 0xa: FUN_140d73bc0(0x2a2).</summary>
     public static readonly ItemInventoryAnswer ExpandDone = new(ItemAnswerKind.Box, 0x2a2);
+    /// <summary>The error code of a bag without room.</summary>
+    public const int BagFull = 0xd;
     /// <summary>s_strWarningBag (DAT_143ae7978).</summary>
     public const string WarningBagSound = "system_notice_error_warningBag";
 
     /// <summary>Mode 0xd: the answer of an error code, as the client's switch has it; any other code is BlockFormat(0xcd, code).</summary>
     public static ItemInventoryAnswer Error(int code, int itemId, int value) => code switch {
         0xc => new(ItemAnswerKind.Box, 0xeb),
-        0xd => new(ItemAnswerKind.Notice, 0x43, Sound: WarningBagSound),
+        BagFull => new(ItemAnswerKind.Notice, 0x43, Sound: WarningBagSound),
         0x1f => new(ItemAnswerKind.Box, 0x72),
         0x22 => new(ItemAnswerKind.Service, 0),
         0x23 => new(ItemAnswerKind.Box, 0xfd),

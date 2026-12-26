@@ -65,7 +65,11 @@ public sealed partial class EffectInstance : Node3D
         // (EffectMesh.BoundNodes) with Bones; its box centre (Godot's sort point, in the mesh's space), and at the last
         // placement its bound sphere and that sort point in this effect's space; the SortingOffset last written
         public bool Keyed, Bones; public Vector3 BoxMid, KeyC, SortAt; public float KeyR, Offset = float.NaN;
-        // the last value set on each per-frame shader parameter: a parameter is set again only when its value changes
+        // the last value set on each per-frame shader parameter: a parameter is set again only when its value changes. A mesh
+        // that is not drawn sets none (Idle): the time and form of its controllers now (At, AtStarted, HoScale), and which of
+        // its values wait for the step that draws it again (CatchUpValues)
+        public float At, HoScale = 1f; public bool AtStarted, Behind, AlphaBehind, HoBehind;
+        public bool Shared;                                       // a clone that draws through the material of all clones (SharedMat)
         public Vector4 LastTint = Vector4.One; public Vector3 LastAmb, LastDif, LastSpec; public float LastAlpha;
         public double[] Spec;                                     // a lit surface's specular colour (Specular), or null for none
         // base r0 r1, glow r0 r1, detail r0 r1, normal r0 r1, dark r0 r1, decal r0 r1, gloss r0 r1 (the shader defaults)
@@ -262,7 +266,12 @@ public sealed partial class EffectInstance : Node3D
     void PartAlpha(MeshState ms)
     {
         float scale = fade.Scale * externalAlpha;
-        if (ms.Ho != null) { HoShade(ms, t, false, true, scale); return; }
+        if (ms.Ho != null)
+        {
+            if (Idle(ms)) { ms.At = t; ms.HoScale = scale; ms.HoBehind = true; }
+            else HoShade(ms, t, false, true, scale);
+            return;
+        }
         float a = (float)ms.Def.Opacity(t, false) * scale;
         SetAlpha(ms, a);
     }
@@ -1782,10 +1791,18 @@ void fragment() {
     static void SetAlpha(MeshState ms, float a)
     {
         if (a == ms.LastAlpha) return;
-        ms.Mat.SetShaderParameter(FxParam.Alpha, ms.LastAlpha = a);
-        ms.Glow?.SetShaderParameter(FxParam.Alpha, a);
+        ms.LastAlpha = a;
+        ms.AlphaBehind = true;
         CastByAlpha(ms, a);
         Draw(ms);
+        if (ms.AlphaBehind && !Idle(ms)) WriteAlpha(ms);
+    }
+
+    static void WriteAlpha(MeshState ms)
+    {
+        ms.AlphaBehind = false;
+        ms.Mat.SetShaderParameter(FxParam.Alpha, ms.LastAlpha);
+        ms.Glow?.SetShaderParameter(FxParam.Alpha, ms.LastAlpha);
     }
 
     /// <summary>
@@ -2177,6 +2194,7 @@ void fragment() {
     /// technique) at effect time t (EffectMesh.HoColors, Opacity), each set only when it changed (always when force).</summary>
     static void HoShade(MeshState ms, double t, bool started, bool force, float alphaScale = 1f)
     {
+        ms.HoBehind = false;
         ms.Def.HoColors(t, started, ms.Lit, ms.Amb);
         var c = new Vector4((float)ms.Lit[0], (float)ms.Lit[1], (float)ms.Lit[2], (float)ms.Def.Opacity(t, started) * alphaScale);
         if (force || c != ms.LastTint) ms.Mat.SetShaderParameter(FxParam.HoEmi, ms.LastTint = c);
@@ -2748,12 +2766,34 @@ void fragment() {
         bool on = ms.Shown && !(ms.LastAlpha <= 0f && ms.ClearAtZero && ms.Glow == null && ms.Shadow == null && !ClearDrawn);
         if (on == ms.Drawn) return;
         ms.Drawn = on;
+        if (on) CatchUpValues(ms);
         ms.Node.Visible = on;
     }
+
+    /// <summary>Its material's values are not seen, so none is written: a mesh that is not drawn (a particle system's material,
+    /// which has no node here, goes with its particles; Advance). A shared one is written all the same: other clones draw with it.</summary>
+    static bool Idle(MeshState ms) => ms.Node != null && !ms.Drawn && !ms.Shared && !WriteIdle;
+
+    /// <summary>
+    /// The values a mesh did not write while it was not drawn, before it is drawn again: each is what its controllers give at a
+    /// time and nothing of the steps between, so those of its last step are all it needs. Steps that show it bring
+    /// <see cref="MeshState.At"/> up first.
+    /// </summary>
+    static void CatchUpValues(MeshState ms)
+    {
+        if (ms.AlphaBehind) WriteAlpha(ms);
+        if (ms.HoBehind) HoShade(ms, ms.At, ms.AtStarted, false, ms.HoScale);
+        if (ms.Behind) WriteValues(ms);
+    }
+#if !MS2_TESTHOOKS
+    const bool WriteIdle = false;
+#endif
 
 #if MS2_TESTHOOKS
     /// <summary>The checks: meshes at alpha 0 are drawn too, from their next <see cref="Draw"/> on (<see cref="RedrawClear"/>: at once).</summary>
     internal static bool ClearDrawn;
+    /// <summary>The checks: a mesh or system that is not drawn writes its material's values too.</summary>
+    internal static bool WriteIdle;
     internal void RedrawClear()
     {
         foreach (var ms in meshes) Draw(ms);
@@ -2942,6 +2982,7 @@ void fragment() {
 
         foreach (var ms in meshes)
         {
+            ms.At = t;
             bool hide = Hidden(ms.Def.Node);
             // a mesh on still bones hidden at its first placement posed nothing (PlaceBones: Repose) and is placed again
             if (!ms.Static || !ms.Placed || ms.Repose) { Place(ms, World(ms.Def.Node, t, camLocal), hide); ms.Placed = true; }
@@ -2952,21 +2993,6 @@ void fragment() {
         long q2 = ProbeOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         foreach (var ps in systems)
         {
-            var sm = ps.Shading;
-            if (sm == null) { }                                       // a mesh-particle system: its clones are shaded (DrawClones)
-            else
-            {
-                // a particle system takes no node factor (ExternalAlpha): SetNodeAlpha skips it (0x400)
-                if (sm.Ho != null) { if (sm.Def.Colors.Count > 0 || sm.Def.Alpha != null || fade.Active) HoShade(sm, t, false, false, fade.Scale); }
-                else
-                {
-                    if (sm.Def.Colors.Count > 0) Shade(sm, t, false, false);
-                    if (sm.Def.Alpha != null || fade.Active) { float a = (float)sm.Def.Opacity(t, false) * fade.Scale; if (a != sm.LastAlpha) sm.Mat.SetShaderParameter(FxParam.Alpha, sm.LastAlpha = a); }
-                }
-                if (sm.Def.Uv.Count > 0) AnimateUv(sm, t, false);
-                if (ps.SeqSystemUv is { Count: > 0 }) AnimateSeqSystemUv(ps);
-                if (sm.Flips != null) StepFlips(sm, t, false);
-            }
             // NiPSResetOnLoopCtlr::Update (NiPSResetOnLoopCtlr.cpp:29-50): when its scaled time goes back (the loop wrapped)
             // the system is reset before it updates: no particle is left (ResetParticleSystem, NiPSParticleSystem.cpp:
             // 217-234) and a mesh system's clones go back to the pool (NiPSMeshParticleSystem.cpp:174-201; here they stay in
@@ -2981,9 +3007,29 @@ void fragment() {
             bool hide = Hidden(ps.Def.Node);
             if (ps.Node != null) { bool on = !hide && !ps.Refused; if (on != ps.Shown) { ps.Shown = on; ps.Node.Visible = on; } }
             Step(ps, dt, hide, camLocal, camRight, camUp);
+            // the material's values once it is known whether anything is drawn with them; they go by the time alone, so a
+            // system that has particles again takes those of this step. A mesh-particle system's clones have their own (DrawClones)
+            if (ps.Shading != null && (ps.Count > 0 && ps.Shown || WriteIdle)) ShadeSystem(ps);
         }
         if (ProbeOn) { long q3 = System.Diagnostics.Stopwatch.GetTimestamp(); seg[0] += q1 - q0; seg[1] += q2 - q1; seg[2] += q3 - q2; }
     }
+
+    /// <summary>A quad system's material at this step: colours, alpha, uv transforms and flipbook frame.</summary>
+    void ShadeSystem(PSys ps)
+    {
+        var sm = ps.Shading;
+        // a particle system takes no node factor (ExternalAlpha): SetNodeAlpha skips it (0x400)
+        if (sm.Ho != null) { if (sm.Def.Colors.Count > 0 || sm.Def.Alpha != null || fade.Active) HoShade(sm, t, false, false, fade.Scale); }
+        else
+        {
+            if (sm.Def.Colors.Count > 0) Shade(sm, t, false, false);
+            if (sm.Def.Alpha != null || fade.Active) { float a = (float)sm.Def.Opacity(t, false) * fade.Scale; if (a != sm.LastAlpha) sm.Mat.SetShaderParameter(FxParam.Alpha, sm.LastAlpha = a); }
+        }
+        if (sm.Def.Uv.Count > 0) AnimateUv(sm, t, false);
+        if (ps.SeqSystemUv is { Count: > 0 }) AnimateSeqSystemUv(ps);
+        if (sm.Flips != null) StepFlips(sm, t, false);
+    }
+
     /// <summary>
     /// A world-space system's particles stay where they are in the world when the effect moves (an attach type 1 part on a
     /// moving actor): NiPSParticleSystem with "World Space" on (nif.xml NiPSParticleSystem, default true) keeps its particles
@@ -3038,17 +3084,32 @@ void fragment() {
     void Animate(MeshState ms, float t, bool started, float part = 1f)
     {
         var d = ms.Def;
+        ms.At = t; ms.AtStarted = started;
         bool alphaScaled = fade.Active || part != 1f;
         float alphaScale = d.Alpha == null ? fade.Scale * part : fade.Scale;
-        if (ms.Ho != null) { if (d.Colors.Count > 0 || d.Alpha != null || alphaScaled) HoShade(ms, t, started, false, alphaScale); }
-        else
+        if (ms.Ho != null)
         {
-            if (d.Colors.Count > 0) Shade(ms, t, started, false);
-            if (d.Alpha != null || alphaScaled) SetAlpha(ms, (float)d.Opacity(t, started) * alphaScale);
+            if (d.Colors.Count > 0 || d.Alpha != null || alphaScaled)
+            {
+                if (Idle(ms)) { ms.HoScale = alphaScale; ms.HoBehind = true; }
+                else HoShade(ms, t, started, false, alphaScale);
+            }
         }
-        if (d.Uv.Count > 0) AnimateUv(ms, t, started);
-        if (ms.Morph != null) SetMorphWeights(ms, t, false);
-        if (ms.Flips != null) StepFlips(ms, t, started);
+        else if (d.Alpha != null || alphaScaled) SetAlpha(ms, (float)d.Opacity(t, started) * alphaScale);
+        if (Idle(ms)) { ms.Behind = true; return; }
+        WriteValues(ms);
+    }
+
+    /// <summary>What the controllers of a drawn mesh give at its time (MeshState.At): the colours, the uv transforms, the morph
+    /// weights and the flipbook frame, each set only when it changed.</summary>
+    static void WriteValues(MeshState ms)
+    {
+        ms.Behind = false;
+        var d = ms.Def;
+        if (ms.Ho == null && d.Colors.Count > 0) Shade(ms, ms.At, ms.AtStarted, false);
+        if (d.Uv.Count > 0) AnimateUv(ms, ms.At, ms.AtStarted);
+        if (ms.Morph != null) SetMorphWeights(ms, ms.At, false);
+        if (ms.Flips != null) StepFlips(ms, ms.At, ms.AtStarted);
     }
 
     // the MS2_PERF_FX probe's segment counters (a measuring tool, printed by Probe; untouched when the probe is off):
@@ -3807,6 +3868,7 @@ void fragment() {
             var em = scene.Meshes[mi[j]];
             bool anim = MeshAnimated(em);
             var ms = BuildMeshState(em, anim ? null : shared[j]);
+            ms.Shared = !anim;
             KeyOf(ms, true);
             if (!anim && shared[j] == null) shared[j] = ms.Mat;
             var gm = GlowTwin(ms, anim ? null : sharedGlow[j]);
@@ -3902,6 +3964,7 @@ void fragment() {
                 {
                     var ms = cl.Meshes[j];
                     int at = slot[j] >= 0 ? slot[j] : 0;
+                    ms.At = age; ms.AtStarted = true;
                     Place(ms, wd[at], hide || CloneHidden(nodes, par, at, age));
                     Animate(ms, age, true);
                 }

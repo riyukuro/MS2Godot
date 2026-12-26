@@ -147,6 +147,20 @@ public partial class TradeWindowTests
         Assert.That(Drawn(), Does.Not.Contain("Partner"));
     }
 
+    [Test, GameData, NonParallelizable]   // the language is one for the program
+    public void AnOpenTradeLooksNoWordsUpWhileNothingHappens()
+    {
+        try
+        {
+            var p = new Phone();
+            p.Tap(p.W.Goods, "slot " + Phone.Gear);
+            OwnWordsFrames.Idle("trade on a phone", () => p.W.Settle());
+            var t = new Table();
+            OwnWordsFrames.Idle("trade", () => t.Pc.Advance(.016));
+        }
+        finally { Ms2.Formats.World.OwnWords.Tables = null; }
+    }
+
     static readonly PhoneScreen Small = new(2400, 1080, 400, Left: 100);
 
     /// <summary>The engine tells of a finger once a frame, so a slow one tells of a whole flick in one or two moves.</summary>

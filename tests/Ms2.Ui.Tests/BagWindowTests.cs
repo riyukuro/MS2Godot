@@ -447,11 +447,44 @@ public class BagWindowTests
         Assert.That((again.IconAt, again.IconSize), Is.EqualTo((0.0, 60.0)), "the slot's next item");
     }
 
+    /// <summary>A phone draws the step number in the upper left corner, so it has to know what the original puts there. The mark of a new
+    /// item is a dot on the right on phones and takes no room.</summary>
+    [Test]
+    public void ARibbonOverTheCornerIsKnown()
+    {
+        string Ribbon(params (string, object)[] m) => LookOf(m).Ribbon?.Symbol;
+        Assert.Multiple(() =>
+        {
+            Assert.That(Ribbon(("iconPath", "a.png"), ("enchant", 3)), Is.Null);
+            Assert.That(Ribbon(("itemEquip", true), ("enchant", 3)), Is.EqualTo("export_icon_equip"));
+            Assert.That(Ribbon(("itemEquip2", true)), Is.EqualTo("export_icon_equip2"));
+            Assert.That(Ribbon(("itemNew", true)), Is.Null);
+        });
+        var again = LookOf(("itemEquip", true));
+        again.Read(new() { ("iconPath", "b.png") });
+        Assert.That(again.Ribbon, Is.Null, "the slot's next item");
+    }
+
     [Test]
     public void OnlyThePetSkinFrameWaitsForTheIcon()
     {
         var look = LookOf(("iconPath", "a.png"), ("itemPetSkin", true), ("itemPetRank", 2), ("itemEquip", true), ("itemLock", true), ("itemCount", "7"), ("itemPet", true));
         Assert.That(look.Over.Where(l => l.NeedsIcon).Select(l => l.Symbol), Is.EqualTo(new[] { "export_slot_pet_skin_frame" }));
+    }
+
+    /// <summary>All covers share one place: the member set last decides, also when it empties the place. The hand of a worn item has a
+    /// second picture for windows that mark worn items among others.</summary>
+    [Test]
+    public void TheCoverSetLastIsTheOneThatShows()
+    {
+        string[] Covers(params (string, object)[] m) => LookOf(m).Over.Select(l => l.Symbol).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(Covers(("disable", true), ("itemSeal", true)), Is.EqualTo(new[] { "export_slot_seal" }));
+            Assert.That(Covers(("itemSeal", true), ("disable", true)), Is.EqualTo(new[] { "export_slot_disable" }));
+            Assert.That(Covers(("disable", true), ("itemSeal", false)), Is.Empty);
+            Assert.That(Covers(("itemEquip2", 1)), Is.EqualTo(new[] { "export_icon_equip2" }));
+        });
     }
 
     /// <summary>A window that prepares <see cref="BagSlotLook.Symbols"/> has every picture of every slot before it opens: one that is
@@ -468,7 +501,7 @@ public class BagWindowTests
             Read(("ugctag", i));
         }
         foreach (string flag in new[] { "itemPet", "itemCash", "itemSkin", "questProgress", "questBeginAble", "itemPcBang", "itemVIP", "itemWedding", "itemIconLock",
-            "itemIconUnLock", "itemPiece", "itemLock", "itemConditionLock", "disable", "itemSeal", "itemNew", "itemEquip", "itemSummon", "itemEvent", "updateIconSearchOn", "itemPetSkin" })
+            "itemIconUnLock", "itemPiece", "itemLock", "itemConditionLock", "disable", "itemSeal", "itemNew", "itemEquip", "itemEquip2", "itemSummon", "itemEvent", "updateIconSearchOn", "itemPetSkin" })
             Read((flag, true));
         Read(("unlimited", 3), ("enchant", 12), ("itemCount", "7"), ("itemSeason", "2"));
         Assert.That(shown, Is.EquivalentTo(BagSlotLook.Symbols));

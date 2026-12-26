@@ -4,8 +4,8 @@ using Ms2.Ui.Phone;
 
 namespace Ms2Godot.Ui.Native;
 
-/// <summary>Draws the phone windows for enchanting and for changing attributes (<see cref="PhoneUpgradeWindow"/>). The result's film is
-/// the desktop window's own (<see cref="PanelFilm"/>), larger, over the item's half.</summary>
+/// <summary>Draws the phone windows for enchanting, for changing attributes, for the limit break and for the transfer (<see cref="PhoneUpgradeWindow"/>). The result's film is
+/// the desktop window's own (<see cref="IUpgradeFilm"/>), larger, over the item's half.</summary>
 abstract partial class PhoneUpgradeCanvas : PhoneCanvas
 {
     protected const int ChosenSlot = 0, OutcomeSlot = 1;
@@ -15,14 +15,18 @@ abstract partial class PhoneUpgradeCanvas : PhoneCanvas
     public PhoneSet Set { get; }
     readonly BagSlotLook look = new();
     readonly List<(string Name, object Value)> members = new();
-    PanelFilm film;
+    IUpgradeFilm film;
     DrawLayer root;
     bool filmShown;
 
-    protected PhoneUpgradeCanvas(PhoneWindowHost host, PhoneUpgradeWindow window, UiAssets assets, PhoneSet set, Func<string, Texture2D> image, Action<string> missing)
-        : base(EnchantCanvas.Movie, host, assets, set.Art, set.Ink, image, missing) => (this.window, Set) = (window, set);
+    protected PhoneUpgradeCanvas(PhoneWindowHost host, PhoneUpgradeWindow window, UiAssets assets, PhoneSet set, Func<string, Texture2D> image, Action<string> missing,
+        string movie = EnchantCanvas.Movie) : base(movie, host, assets, set.Art, set.Ink, image, missing) => (this.window, Set) = (window, set);
 
-    protected abstract PanelFilm NewFilm();
+    protected abstract IUpgradeFilm NewFilm();
+    /// <summary>Where the clip begins, seen from the corner of what is shown of it.</summary>
+    protected virtual Vector2 FilmCorner => -PanelFilm.PanelHole.Position;
+    /// <summary>How many slots the film may have.</summary>
+    protected virtual int FilmSlots => 2;
     /// <summary>The slot of the item in the film: the one before the result, or the result's.</summary>
     protected abstract string BindingOf(int shown);
     protected abstract bool SlotMembers(string binding, List<(string Name, object Value)> members);
@@ -43,7 +47,7 @@ abstract partial class PhoneUpgradeCanvas : PhoneCanvas
     protected override BagSlotLook ShownLook(int shown) => Look(BindingOf(shown));
     protected override void DrawSlot(int shown)
     {
-        if (root != null) DrawSlotLook(shown == ChosenSlot ? film.Chosen : film.Outcome, shown, Look(BindingOf(shown)), false);
+        if (root != null && film.Slot(shown) is { } slot) DrawSlotLook(slot, shown, Look(BindingOf(shown)), false);
     }
 
     protected override void DrawPicture(PhoneArea area, DrawLayer layer)
@@ -57,7 +61,7 @@ abstract partial class PhoneUpgradeCanvas : PhoneCanvas
         root = NewLayer(false, inside);
         RenderingServer.CanvasItemSetTransform(root.Id, new Transform2D(0, new Vector2((float)scale, (float)scale), 0, new Vector2((float)x, (float)y)));
         film = NewFilm();
-        film.Make(root, -PanelFilm.PanelHole.Position);
+        film.Make(root, FilmCorner);
         filmShown = true;
     }
 
@@ -74,8 +78,7 @@ abstract partial class PhoneUpgradeCanvas : PhoneCanvas
         if (!filmShown || !moved && !shown) return;
         if (shown)
         {
-            DrawSlot(ChosenSlot);
-            DrawSlot(OutcomeSlot);
+            for (int i = 0; i < FilmSlots; i++) DrawSlot(i);
             film.DrawResult();
         }
         film.Step();

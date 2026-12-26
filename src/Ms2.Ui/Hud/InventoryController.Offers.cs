@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
@@ -43,21 +44,20 @@ public sealed partial class InventoryController
         // the hint of a refused item is 0 while the click still has a mode: the click only says no
         bool refused = click is >= 1 and <= 18 && UseMode(item, true) != click;
         string Why(string name) => refused ? Own(name) : null;
-        string Said(string key) => refused ? Model.Tables.Common(key) ?? "" : null;   // the game's own sentence
-        string Word(string key, string own) => Model.Tables.Common(key) is { Length: > 0 } s ? s : Own(own);
+        string Word(string key, string own) => OwnWords.GameWord(Model.Tables.Common(key), OfferKey + own, Own(own));
         switch (click)
         {
-            case 1: return new(BagMain.Trade, Word("s_word_trade", "trade"), refused ? TradeLimitNotice(item) ?? Said("s_trade_tradelimit") : null);
-            case 2: return new(BagMain.Sell, Word("s_word_sell", "sell"), Said("s_item_err_cant_sell"));
-            case 3: return new(BagMain.Store, Own("store"), Said("s_item_err_binditem"));
+            case 1: return new(BagMain.Trade, Word("s_word_trade", "trade"), refused ? TradeLimitNotice(item) ?? Own("no_trade") : null);
+            case 2: return new(BagMain.Sell, Word("s_word_sell", "sell"), Why("no_sell"));
+            case 3: return new(BagMain.Store, Own("store"), Why("no_store"));
             case 4: return new(BagMain.Dress, Own("dress"), Why("no_dress"));
             case 5: return new(BagMain.Outfit, Word("s_lapenshard_tabname_equip", "equip"), Unfit(item, true));
             case 6: return new(BagMain.Equip, Word("s_lapenshard_tabname_equip", "equip"), Unfit(item, true));
             case 8: case 9:
                 return HeadDialog() == ItemBreakDialogController.DonationUiId
                     ? new(BagMain.Donate, Own("add"), Why("no_donate"))
-                    : new(BagMain.Dismantle, Own("add"), Said("s_itembreak_invalid_item"));
-            case 10: return new(BagMain.Lock, Own("add"), Said("s_itemlock_invalid_item_lock"));
+                    : new(BagMain.Dismantle, Own("add"), Why("no_dismantle"));
+            case 10: return new(BagMain.Lock, Own("add"), Why("no_lock"));
             case 11: return new(BagMain.Register, Own("register"), Why("no_register"));
             case 12: return new(BagMain.Badge, Word("s_lapenshard_tabname_equip", "equip"), null);
             case 13: return new(BagMain.Play, Own("add"), Why("no_play"));
@@ -119,7 +119,7 @@ public sealed partial class InventoryController
         var d = item.Data;
         if (Model.Tables.ItemOptions.CanEnchant(item)) into.Add(BagChange.Enchant);
         if (ItemTooltip.CanRemakeOption(item, BonusAttributes)) into.Add(BagChange.Attributes);
-        if (Feature(0x2e) && ItemSocketScroll.CanUseSocket(item, Feature)) into.Add(BagChange.Sockets);
+        if (Feature(0x2e) && (d.IsGemstone || ItemSocketScroll.CanUseSocket(item, Feature))) into.Add(BagChange.Sockets);
         if (Feature(0x6f) && d.Fusionable != 0) into.Add(BagChange.Empower);
         if (Feature(0xa6) && Model.Tables.EnchantTransform.CanTransform(item, Now)) into.Add(BagChange.Transfer);
         if (Feature(0x10d) && d.UnlimitedEnchantMaxGrade != 0 && item.UnlimitedEnchantLevel != d.UnlimitedEnchantMaxGrade

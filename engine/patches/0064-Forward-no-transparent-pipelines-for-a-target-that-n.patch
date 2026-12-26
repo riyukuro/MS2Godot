@@ -1,0 +1,217 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 10:54:10 -0600
+Subject: [PATCH 64/65] Forward+: no transparent pipelines for a target that
+ nothing draws into
+
+With rendering/transparency/saturate_each_blend the transparent list is
+drawn into an 8-bit target of its own. Every transparent surface still got
+its pipelines for the scene's 16-bit format as well: at a first start about
+45 of 210 compiled pipelines and a quarter of their compile time, of which
+the glow target used two.
+
+Only a viewport that has the setting off (viewport_set_saturate_each_blend)
+draws transparent surfaces into its own format. The layers its camera sees
+are now collected each frame, also while the viewport is not drawn, and only
+surfaces on those layers get these pipelines. They are compiled with the
+others, so the first frame of such a viewport does not wait for them. When a
+layer is added later, the surfaces already there get theirs as they do for
+any other new requirement, and so does a surface whose instance moves to such
+a layer after it was made. A pipeline that is missing all the same is made at
+the draw, which waits for it. Without the project setting nothing changes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../render_forward_clustered.cpp              | 29 ++++++++++++++++---
+ .../render_forward_clustered.h                |  8 +++++
+ servers/rendering/renderer_scene_cull.cpp     |  7 +++++
+ servers/rendering/renderer_scene_cull.h       |  1 +
+ servers/rendering/renderer_scene_render.h     |  3 ++
+ servers/rendering/renderer_viewport.cpp       |  5 ++++
+ servers/rendering/rendering_method.h          |  1 +
+ 7 files changed, 50 insertions(+), 4 deletions(-)
+
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+index 7f89d7d..c38dba2 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+@@ -5166,10 +5166,13 @@ void RenderForwardClustered::_mesh_compile_pipelines_for_surface(const SurfacePi
+ 
+ 				// View count is assumed to be 2 as the configuration is dependent on the viewport. It's likely a safe assumption for stereo rendering.
+ 				uint32_t view_count = multiview ? 2 : 1;
+-				pipeline_key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(buffers_color_format, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), false, false, view_count);
+-				_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, true, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
++				const bool alpha_in_8_bit = alpha && !multiview && saturate_each_blend;
++				if (!alpha_in_8_bit || (p_surface.layers & unsaturated_alpha_layers_required) != 0) {
++					pipeline_key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(buffers_color_format, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), false, false, view_count);
++					_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, true, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
++				}
+ 
+-				if (alpha && !multiview && saturate_each_blend) {
++				if (alpha_in_8_bit) {
+ 					// The transparent list in the 8-bit target.
+ 					pipeline_key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(RD::DATA_FORMAT_R8G8B8A8_UNORM, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), false, false, view_count);
+ 					_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, true, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+@@ -5289,6 +5292,7 @@ void RenderForwardClustered::_mesh_generate_all_pipelines_for_surface_cache(Geom
+ 	surface.uses_transparent = uses_alpha_pass || uses_fade;
+ 	surface.uses_depth = (p_surface_cache->flags & (GeometryInstanceSurfaceDataCache::FLAG_PASS_DEPTH | GeometryInstanceSurfaceDataCache::FLAG_PASS_OPAQUE | GeometryInstanceSurfaceDataCache::FLAG_PASS_SHADOW)) != 0;
+ 	surface.can_use_lightmap = p_surface_cache->owner->lightmap_instance.is_valid() || p_surface_cache->owner->lightmap_sh;
++	surface.layers = p_surface_cache->owner->layer_mask;
+ 	_mesh_compile_pipelines_for_surface(surface, p_global, RSE::PIPELINE_SOURCE_SURFACE);
+ 	_mesh_generate_extra_pipelines_for_surface_cache(p_surface_cache);
+ }
+@@ -5302,7 +5306,7 @@ void RenderForwardClustered::_update_dirty_geometry_instances() {
+ }
+ 
+ void RenderForwardClustered::_update_dirty_geometry_pipelines() {
+-	if (global_pipeline_data_required.key != global_pipeline_data_compiled.key) {
++	if (global_pipeline_data_required.key != global_pipeline_data_compiled.key || unsaturated_alpha_layers_required != unsaturated_alpha_layers_compiled) {
+ 		// Go through the entire list of surfaces and compile pipelines for everything again.
+ 		for (GeometryInstanceSurfaceDataCache &surface_cache : geometry_surface_compilation_all_list) {
+ 			_mesh_generate_all_pipelines_for_surface_cache(&surface_cache, global_pipeline_data_required);
+@@ -5314,6 +5318,7 @@ void RenderForwardClustered::_update_dirty_geometry_pipelines() {
+ 		}
+ 
+ 		global_pipeline_data_compiled.key = global_pipeline_data_required.key;
++		unsaturated_alpha_layers_compiled = unsaturated_alpha_layers_required;
+ 	} else {
+ 		// Compile pipelines only for the dirty list.
+ 		if (!geometry_surface_compilation_dirty_list.first()) {
+@@ -5394,6 +5399,22 @@ void RenderForwardClustered::GeometryInstanceForwardClustered::set_transform(con
+ 	RenderGeometryInstanceBase::set_transform(p_transform, p_aabb, p_transformed_aabb);
+ }
+ 
++void RenderForwardClustered::GeometryInstanceForwardClustered::set_layer_mask(uint32_t p_layer_mask) {
++	RenderForwardClustered *renderer = RenderForwardClustered::get_singleton();
++	const uint32_t alpha_layers = renderer->saturate_each_blend ? renderer->unsaturated_alpha_layers_required : 0;
++	const bool compile = (p_layer_mask & alpha_layers) != 0 && (layer_mask & alpha_layers) == 0;
++	RenderGeometryInstanceBase::set_layer_mask(p_layer_mask);
++
++	if (compile) {
++		// Now seen by a viewport that draws transparent surfaces into its own format: they had no pipelines for it so far.
++		for (GeometryInstanceSurfaceDataCache *surf = surface_caches; surf; surf = surf->next) {
++			if (surf->compilation_all_element.in_list() && !surf->compilation_dirty_element.in_list()) {
++				renderer->geometry_surface_compilation_dirty_list.add(&surf->compilation_dirty_element);
++			}
++		}
++	}
++}
++
+ void RenderForwardClustered::GeometryInstanceForwardClustered::reset_motion_vectors() {
+ 	prev_transform = transform;
+ 	transform_status = TransformStatus::TELEPORTED;
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+index 9d238f5..cbe1ce7 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+@@ -701,6 +701,7 @@ protected:
+ 		virtual void _mark_dirty() override;
+ 
+ 		virtual void set_transform(const Transform3D &p_transform, const AABB &p_aabb, const AABB &p_transformed_aabb) override;
++		virtual void set_layer_mask(uint32_t p_layer_mask) override;
+ 		virtual void reset_motion_vectors() override;
+ 		virtual void set_use_lightmap(RID p_lightmap_instance, const Rect2 &p_lightmap_uv_scale, int p_lightmap_slice_index) override;
+ 		virtual void set_lightmap_capture(const Color *p_sh9) override;
+@@ -751,6 +752,7 @@ protected:
+ 		bool uses_transparent = false;
+ 		bool uses_depth = false;
+ 		bool can_use_lightmap = false;
++		uint32_t layers = 1;
+ 	};
+ 
+ 	struct GlobalPipelineData {
+@@ -778,6 +780,11 @@ protected:
+ 	GlobalPipelineData global_pipeline_data_compiled = {};
+ 	GlobalPipelineData global_pipeline_data_required = {};
+ 
++	// With saturate_each_blend: the layers seen by viewports that draw the transparent list in their own color format
++	// (viewport_set_saturate_each_blend off), drawn yet or not. Only surfaces on these get transparent pipelines for that format.
++	uint32_t unsaturated_alpha_layers_compiled = 0;
++	uint32_t unsaturated_alpha_layers_required = 0;
++
+ 	typedef Pair<SceneShaderForwardClustered::ShaderData *, SceneShaderForwardClustered::ShaderData::PipelineKey> ShaderPipelinePair;
+ 
+ 	void _update_global_pipeline_data_requirements_from_project();
+@@ -989,6 +996,7 @@ public:
+ 	/* PIPELINES */
+ 
+ 	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) override;
++	virtual void add_unsaturated_alpha_layers(uint32_t p_layers) override { unsaturated_alpha_layers_required |= p_layers; }
+ 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) override;
+ 
+ 	/* SHADER LIBRARY */
+diff --git a/servers/rendering/renderer_scene_cull.cpp b/servers/rendering/renderer_scene_cull.cpp
+index a5ae151..c62555f 100644
+--- a/servers/rendering/renderer_scene_cull.cpp
++++ b/servers/rendering/renderer_scene_cull.cpp
+@@ -206,6 +206,13 @@ void RendererSceneCull::camera_set_cull_mask(RID p_camera, uint32_t p_layers) {
+ 	camera->visible_layers = p_layers;
+ }
+ 
++void RendererSceneCull::camera_draws_unsaturated_alpha(RID p_camera) {
++	const Camera *camera = camera_owner.get_or_null(p_camera);
++	if (camera) {
++		scene_render->add_unsaturated_alpha_layers(camera->visible_layers);
++	}
++}
++
+ void RendererSceneCull::camera_set_environment(RID p_camera, RID p_env) {
+ 	Camera *camera = camera_owner.get_or_null(p_camera);
+ 	ERR_FAIL_NULL(camera);
+diff --git a/servers/rendering/renderer_scene_cull.h b/servers/rendering/renderer_scene_cull.h
+index 4ee0407..6a7505f 100644
+--- a/servers/rendering/renderer_scene_cull.h
++++ b/servers/rendering/renderer_scene_cull.h
+@@ -124,6 +124,7 @@ public:
+ 	virtual void camera_set_xr_projections(RID p_camera, TypedArray<Projection> p_projections, TypedArray<Transform3D> p_offsets = TypedArray<Transform3D>());
+ 	virtual void camera_set_transform(RID p_camera, const Transform3D &p_transform);
+ 	virtual void camera_set_cull_mask(RID p_camera, uint32_t p_layers);
++	virtual void camera_draws_unsaturated_alpha(RID p_camera);
+ 	virtual void camera_set_environment(RID p_camera, RID p_env);
+ 	virtual void camera_set_camera_attributes(RID p_camera, RID p_attributes);
+ 	virtual void camera_set_compositor(RID p_camera, RID p_compositor);
+diff --git a/servers/rendering/renderer_scene_render.h b/servers/rendering/renderer_scene_render.h
+index 9a7ce9c..063f4a1 100644
+--- a/servers/rendering/renderer_scene_render.h
++++ b/servers/rendering/renderer_scene_render.h
+@@ -347,6 +347,9 @@ public:
+ 
+ 	virtual void set_scene_pass(uint64_t p_pass) = 0;
+ 	virtual void set_time(double p_time, double p_step) = 0;
++	// Layers whose transparent surfaces are drawn by a viewport with viewport_set_saturate_each_blend off (only Forward+ reads it).
++	virtual void add_unsaturated_alpha_layers(uint32_t p_layers) {}
++
+ 	virtual void set_debug_draw_mode(RSE::ViewportDebugDraw p_debug_draw) = 0;
+ 
+ 	virtual Ref<RenderSceneBuffers> render_buffers_create() = 0;
+diff --git a/servers/rendering/renderer_viewport.cpp b/servers/rendering/renderer_viewport.cpp
+index 681a135..84acb59 100644
+--- a/servers/rendering/renderer_viewport.cpp
++++ b/servers/rendering/renderer_viewport.cpp
+@@ -836,6 +836,11 @@ void RendererViewport::draw_viewports(bool p_swap_buffers) {
+ 	for (int i = sorted_active_viewports.size() - 1; i >= 0; i--) { //to compute parent dependency, must go in reverse draw order
+ 		Viewport *vp = sorted_active_viewports[i];
+ 
++		if (!vp->saturate_each_blend && vp->camera.is_valid()) {
++			// Also while it is not drawn: the pipelines for its transparent surfaces are compiled with the others, not at its first frame.
++			RSG::scene->camera_draws_unsaturated_alpha(vp->camera);
++		}
++
+ 		if (vp->update_mode == RSE::VIEWPORT_UPDATE_DISABLED) {
+ 			continue;
+ 		}
+diff --git a/servers/rendering/rendering_method.h b/servers/rendering/rendering_method.h
+index 4d71108..44c48fe 100644
+--- a/servers/rendering/rendering_method.h
++++ b/servers/rendering/rendering_method.h
+@@ -57,6 +57,7 @@ public:
+ 	virtual void camera_set_xr_projections(RID p_camera, TypedArray<Projection> p_projections, TypedArray<Transform3D> p_offsets = TypedArray<Transform3D>()) = 0;
+ 	virtual void camera_set_transform(RID p_camera, const Transform3D &p_transform) = 0;
+ 	virtual void camera_set_cull_mask(RID p_camera, uint32_t p_layers) = 0;
++	virtual void camera_draws_unsaturated_alpha(RID p_camera) = 0;
+ 	virtual void camera_set_environment(RID p_camera, RID p_env) = 0;
+ 	virtual void camera_set_camera_attributes(RID p_camera, RID p_attributes) = 0;
+ 	virtual void camera_set_compositor(RID p_camera, RID p_compositor) = 0;
+-- 
+2.56.1
+

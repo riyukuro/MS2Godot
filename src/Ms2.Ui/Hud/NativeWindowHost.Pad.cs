@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using Ms2.Ui.Pad;
 
 namespace Ms2.Ui.Hud;
@@ -87,8 +88,8 @@ public abstract partial class NativeWindowHost : IPadWindow
 
     /// <summary>A word of the pad's own ($s_ms2godot_pad_&lt;name&gt;), which no data set has.</summary>
     protected string PadOwn(string name) => Localize(PadWords.KeyOf(name));
-    /// <summary>A word of the game, or the pad's own where the data set has none.</summary>
-    protected string Common(string key, string own) => Host?.Model?.Tables?.Common(key) is { Length: > 0 } s ? s : PadOwn(own);
+    /// <summary>A word of the game, or the pad's own where the data set has none in this language.</summary>
+    protected string Common(string key, string own) => OwnWords.GameWord(Host?.Model?.Tables?.Common(key), PadWords.KeyOf(own), PadOwn(own));
 
     /// <summary>A rectangle of the window on its player's stage.</summary>
     public (double X, double Y, double Width, double Height) OnStage(double x, double y, double width, double height)
@@ -122,6 +123,10 @@ public abstract partial class NativeWindowHost : IPadWindow
     }
     void IPadWindow.BringForward() { if (RaisedByPress) Send("OnTopMostLayer"); }
 
+    /// <summary>The canvas draws the window anew.</summary>
+    public void DrawnAnew() => drawings++;
+    int drawings;
+    int IPadWindow.Drawings => drawings;
     string IPadWindow.WordFor(in PadPart place) => PadWord(place);
     void IPadWindow.Confirm(in PadPart place, PadMenu menu) { PadSound(place); PadPress(place, menu); }
     void IPadWindow.FillMenu(in PadPart place, PadMenu menu) => PadLines(place, menu);

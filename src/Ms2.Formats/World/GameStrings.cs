@@ -150,6 +150,7 @@ public sealed class GameStrings
         }
         if (files.Count(f => f.Length > 0) > 1) Parallel.For(0, files.Length, ReadLanguage);
         else for (int i = 0; i < files.Length; i++) ReadLanguage(i);
+        var ours = valueAttr == "value" && string.Equals(name, "stringcommon", StringComparison.OrdinalIgnoreCase) ? OwnTexts.CommonOf(Languages[0]) : null;
         foreach (var (own, empty) in read)
         {
             foreach (var (id, value) in own)
@@ -162,6 +163,11 @@ public sealed class GameStrings
                 else if (Replaces(had, value, KoreanGivesWay)) d[id] = value;
             }
             if (empty != null) claimed.UnionWith(empty);
+            if (ours == null) continue;
+            // our own row in the player's language comes before another language's
+            foreach (var (id, text) in ours)
+                if ((only == null || only.Contains(id)) && (!d.TryGetValue(id, out string had) || Replaces(had, text, KoreanGivesWay))) d[id] = text;
+            ours = null;
         }
         // a placeholder key left from a language read before the language that has the empty row (the preferred language's own
         // table is the one with the placeholder): the id is "" there too
@@ -306,7 +312,7 @@ public sealed class GameStrings
             lock (set)
                 if (set.Rows.TryGetValue(key, out var had)) return had;   // read by the reader this one waited for
             var rows = Table(name, "name");
-            if (string.Equals(name, "mapname", StringComparison.OrdinalIgnoreCase)) rows = DesignLabField.WithMapName(rows);   // our own English for the Design Lab
+            if (string.Equals(name, "mapname", StringComparison.OrdinalIgnoreCase)) rows = DesignLabField.WithMapName(rows, Languages[0]);   // our own name of the Design Lab
             lock (set)
             {
                 if (set.Rows.TryGetValue(key, out var had)) return had;   // adopted meanwhile (Adopt takes no gate)
@@ -493,7 +499,7 @@ public sealed class GameStrings
     public Func<string, string> Common()
     {
         var (common, keys) = CommonTables();
-        return Common(common, keys, KoreanGivesWay);
+        return Common(common, keys, KoreanGivesWay, OwnTexts.CommonOf(Languages[0]));
     }
 
     /// <summary>The tables <see cref="Common()"/> reads: stringcommon.xml (value) and keyname.xml (name).</summary>
@@ -502,10 +508,15 @@ public sealed class GameStrings
 
     /// <summary>
     /// Our own English for common strings the client asks for that a data set's tables lack or hold in Korean only: the auto
-    /// gathering buff pushes' boxes (smartpush.cpp:1375-1455) have rows in the KMS kr folder alone, and the GMS2 data has none.
-    /// Written here, not copied from a data set. A row of the data wins (<see cref="Common(Dictionary{string, string}, Dictionary{string, string}, bool)"/>).
+    /// gathering buff pushes' boxes (smartpush.cpp:1375-1455) and the limit break's item name, price and refusals (item.cpp:2301,
+    /// uiunlimitedenchantdialog.cpp:279-309) have rows in the KMS kr folder alone, and the GMS2 data has none, though its limit break
+    /// is on and takes the price. Written by us, not copied from a data set, and read in the language of the game: the limit break's
+    /// by their keys (<see cref="OwnTexts.CommonOf"/>), the others by their sentences (<see cref="OwnWords"/>). A row of the data wins
+    /// (<see cref="Common(Dictionary{string, string}, Dictionary{string, string}, bool, IReadOnlyDictionary{string, string})"/>).
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, string> OwnCommonText = new Dictionary<string, string>
+    public static IReadOnlyDictionary<string, string> OwnCommonText => ownCommonText.Value;
+
+    static readonly Lazy<IReadOnlyDictionary<string, string>> ownCommonText = new(() => new Dictionary<string, string>(OwnTexts.EnglishCommon)
     {
         ["s_mastery_autogatheringbuff_button"] = "foraging boost",
         ["s_mastery_autominingbuff_button"] = "mining boost",
@@ -513,14 +524,20 @@ public sealed class GameStrings
         ["s_mastery_autofarmingbuff_button"] = "farming boost",
         ["s_mastery_autointeraction_lack_buff_item"] = "There is no item for a {0} in your bag.",
         ["s_mastery_autointeraction_buff_use"] = "Use {0} now?",
-    };
+    });
 
     /// <summary><see cref="Common()"/> over its tables. <see cref="OwnCommonText"/> stands in for a row the tables lack, and with
-    /// <paramref name="koreanGivesWay"/> (<see cref="KoreanGivesWay"/>) for a Korean one.</summary>
-    public static Func<string, string> Common(Dictionary<string, string> common, Dictionary<string, string> keys, bool koreanGivesWay = false) => id =>
+    /// <paramref name="koreanGivesWay"/> (<see cref="KoreanGivesWay"/>) for a Korean one; <paramref name="ours"/> are the same strings in
+    /// the player's language, before the English.</summary>
+    public static Func<string, string> Common(Dictionary<string, string> common, Dictionary<string, string> keys, bool koreanGivesWay = false,
+        IReadOnlyDictionary<string, string> ours = null) => id =>
     {
         bool has = common.TryGetValue(id, out var s) && s != null;
-        if ((!has || koreanGivesWay && IsKorean(s)) && OwnCommonText.TryGetValue(id, out var own)) return own;
+        if (!has || koreanGivesWay && IsKorean(s))
+        {
+            if (ours != null && ours.TryGetValue(id, out var own)) return own;
+            if (OwnCommonText.TryGetValue(id, out own)) return OwnWords.Of(own);
+        }
         if (!has) return null;
         return ReplaceKeys(TouchWords.Shown(id, s, null), keys).Replace("\\n", "\n");
     };
@@ -548,8 +565,9 @@ public sealed class GameStrings
     /// The kr folder's table also takes the en folder's rows for the keys it does not have (<see cref="FillMissing"/>): the KMS2
     /// data's kr korFlash.xml lacks 56 (restored data) or 57 (KMS2) keys the en one has (the daily mission dialog's title, points and tooltip, Mushking
     /// Royale, the meso market), so the client, which runs in the kr folder, shows "$s_dailymission_title" as it is. An
-    /// en text beats the key on screen. The other way round, another language's table takes the kr rows for the keys it does
-    /// not have: the restored data's en korFlash.xml lacks the merge option window's "$s_item_merge_select_option" (its
+    /// en text beats the key on screen. So do the tables of every other language (a global copy's de one lacks 279 keys its en one
+    /// has, 129 of them in Korean only in kr; a language no data set has, French, lacks all). After the en rows, another language's
+    /// table takes the kr rows for the keys it does not have: the restored data's en korFlash.xml lacks the merge option window's "$s_item_merge_select_option" (its
     /// button while the old and new options are up) and its two hints, which the kr one has, and the client reads kr. A kr
     /// row in Hangul is not taken there (<see cref="HasHangul"/>): the raw KMS2_DEV data's kr table holds 11 such keys the en
     /// one lacks (game option agreement rows, the blue marble trap tag) and the KMS2 data's 72, and an English window keeps
@@ -558,15 +576,17 @@ public sealed class GameStrings
     public static Dictionary<string, string> FlashTable(PackSet packs, string language, string locale)
     {
         language = Folder(packs, language);
-        var map = FolderFlashTable(packs, language, locale);
-        var own = OwnTranslation(packs, language, locale);
-        Dictionary<string, string> kr = null, en = null;
-        if (language != "kr" && FindXml(packs, "string/kr/korflash.xml") != null)
-            kr = FlashTable(packs, "kr", locale);                  // the kr folder's whole map (its en-filled keys too): the movie subtitles carry markers too
-        else if (language == "kr" && FindXml(packs, "string/en/korflash.xml") != null)
-            en = FolderFlashTable(packs, "en", locale);
-        // the kr folder of a translated data set can be in another language
-        return FillFlashTable(map, own, kr, en, korean: language == "kr" && MostlyKorean(map), ours: language is "kr" or "en" ? null : OwnTexts.Of(language));
+        var en = language != "en" && FindXml(packs, "string/en/korflash.xml") != null ? FolderFlashTable(packs, "en", locale) : null;
+        var kr = language != "kr" && FindXml(packs, "string/kr/korflash.xml") != null ? Filled("kr", null) : null;   // the kr folder's whole map: the movie subtitles carry markers too
+        return Filled(language, kr);
+
+        Dictionary<string, string> Filled(string folder, Dictionary<string, string> later)
+        {
+            var map = FolderFlashTable(packs, folder, locale);
+            // the kr folder of a translated data set can be in another language
+            return FillFlashTable(map, OwnTranslation(packs, folder, locale), later, en, korean: folder == "kr" && MostlyKorean(map),
+                ours: folder is "kr" or "en" ? null : OwnTexts.Of(folder));
+        }
     }
 
     /// <summary>More of the texts are in Hangul than not.</summary>
@@ -577,28 +597,41 @@ public sealed class GameStrings
         return korean * 2 > map.Count;
     }
 
+    /// <summary>Our own text of a key in the language of a string folder whose table <paramref name="map"/> is (the kr folder of a
+    /// translated data set can be in another language); null: English.</summary>
+    internal static string OwnRow(Dictionary<string, string> map, string folder, string key) =>
+        folder == "en" || folder == "kr" && !MostlyKorean(map) ? null : OwnTexts.Of(folder)?.GetValueOrDefault(key);
+
     /// <summary>The fills of <see cref="FlashTable"/> over the tables it read, in its order (docs/translations.md, "Which text
-    /// wins"): the folder's own tables (<paramref name="map"/>, filled in place) keep every key they have; then our translation
-    /// file (<paramref name="own"/>, <see cref="OwnTranslation"/>); then the kr folder's map (<paramref name="kr"/>, a
-    /// language other than kr: its untranslated rows and its rows not in Hangul) or the en folder's tables (<paramref name="en"/>,
-    /// the kr folder); then the built-in English (<see cref="OwnFlashText"/>). Null tables are skipped. <paramref name="korean"/>: the
-    /// folder is in Korean, so our own Korean texts come before any English;
-    /// <paramref name="ours"/>: our own texts of another language (<see cref="OwnTexts.Of"/>).</summary>
+    /// wins"): the folder's own tables (<paramref name="map"/>, filled in place) keep every key they have a text for, not a placeholder
+    /// (<see cref="IsUntranslated"/>: the KMS data's jp tables have one for each wedding and limit break text); then our translation
+    /// file (<paramref name="own"/>, <see cref="OwnTranslation"/>); then the en folder's tables (<paramref name="en"/>); then the kr
+    /// folder's map (<paramref name="kr"/>, a language other than kr: its untranslated rows and its rows not in Hangul); then the
+    /// built-in English (<see cref="OwnFlashText"/>). Null tables are skipped. <paramref name="korean"/>: the
+    /// folder is in Korean, so our own Korean rows (<see cref="OwnTexts"/>) come before any English;
+    /// <paramref name="ours"/>: the same for another language.</summary>
     public static Dictionary<string, string> FillFlashTable(Dictionary<string, string> map, IReadOnlyDictionary<string, string> own,
         IReadOnlyDictionary<string, string> kr, IReadOnlyDictionary<string, string> en, bool korean = false,
         IReadOnlyDictionary<string, string> ours = null)
     {
-        if (own != null) FillMissing(map, own);
-        if (korean) FillMissing(map, OwnTexts.Of("kr"));
-        if (ours != null) FillMissing(map, ours);
+        if (own != null) Fill(own);
+        if (korean) Fill(OwnTexts.Of("kr"));
+        if (ours != null) Fill(ours);
+        if (en != null) Fill(en);
         if (kr != null)
         {
             FillUntranslated(map, kr);
             FillMissing(map, kr, skipHangul: true);
         }
-        if (en != null) FillMissing(map, en);
-        FillMissing(map, OwnFlashText);
+        Fill(OwnFlashText);
         return map;
+
+        // a row that is only the data's placeholder is as good as none
+        void Fill(IReadOnlyDictionary<string, string> rows)
+        {
+            FillUntranslated(map, rows);
+            FillMissing(map, rows);
+        }
     }
 
     /// <summary>
@@ -606,15 +639,14 @@ public sealed class GameStrings
     /// translator would show the raw key: the GMS2 data enables UnlimitedEnchant (NA level 1, Live row 47) and its bag button
     /// and dialog ask for these keys, yet no GMS2 table has a row for them (the KMS tables do). Written here, not copied from
     /// either data set; it fills only keys no table of the data has (<see cref="FillMissing"/>), so a data set that carries the
-    /// text keeps its own. The wedding, mentoring and collection event windows have their rows here for the same reason. It also holds the
+    /// text keeps its own. The wedding, mentoring and collection event rows are in <see cref="OwnDialogText"/>. It also holds the
     /// text of our own features (keys starting $s_ms2godot_), which no data set has. A
     /// string folder's translation file (<see cref="OwnTranslation"/>, docs/translations.md) translates every key here and wins
     /// over this English. The client reads no such list (ours).
     /// </summary>
     public static IReadOnlyDictionary<string, string> OwnFlashText => OwnTexts.English;
 
-    // the list the English file was written from
-    static readonly Dictionary<string, string> OwnFlashTextList = new(OwnDialogText.Rows)
+    static readonly IReadOnlyDictionary<string, string> OwnFlashTextList = new Dictionary<string, string>(OwnDialogText.Rows.Concat(OwnWordsText.Rows))
     {
         ["$s_inventory_unlimited_enchant"] = "Limit Break",
         ["$s_inventory_unlimited_enchant_tooltip"] = "<FONT color='#FFD200' size='15' >Limit Break</FONT>\n<FONT size='3'> </FONT>\nPush a piece of equipment past its enchant cap.\nCalls the NPC who performs limit breaks.",
@@ -746,7 +778,6 @@ public sealed class GameStrings
         ["$s_ms2godot_bag_no_lock"] = "This item cannot be locked.",
         ["$s_ms2godot_bag_no_register"] = "This item cannot be registered.",
         ["$s_ms2godot_bag_no_play"] = "This item cannot be played here.",
-        ["$s_ms2godot_bag_search"] = "Enter search terms",
         ["$s_ms2godot_bag_merets"] = "Merets",
         ["$s_ms2godot_bag_more"] = "More",
         ["$s_ms2godot_bag_character"] = "Character",
@@ -764,14 +795,11 @@ public sealed class GameStrings
         ["$s_ms2godot_bag_keep"] = "Keep",
         ["$s_ms2godot_bag_place"] = "Tap a place",
         ["$s_ms2godot_bag_not_now"] = "Not possible now",
-        ["$s_ms2godot_bag_points"] = "Attribute points",
         ["$s_ms2godot_bag_no_points"] = "No attribute points left",
         ["$s_ms2godot_bag_reset"] = "Reset",
         ["$s_ms2godot_bag_no_reset"] = "No attribute points to reset",
-        ["$s_ms2godot_bag_picture"] = "Take picture",
         ["$s_ms2godot_bag_title"] = "Title",
         ["$s_ms2godot_bag_motto"] = "Motto",
-        ["$s_ms2godot_bag_portrait"] = "Portrait",
         ["$s_ms2godot_bag_insignia"] = "Insignia",
         ["$s_ms2godot_bag_news"] = "News",
         ["$s_ms2godot_bag_wedding"] = "Wedding",
@@ -829,6 +857,7 @@ public sealed class GameStrings
         ["$s_ms2godot_shop_time_minutes"] = "New goods: {0} min",
         ["$s_ms2godot_market_own"] = "My listings",
         ["$s_ms2godot_market_not_taken"] = "This item cannot be sold on the Black Market.",
+        ["$s_ms2godot_enchant_transfer"] = "Enchant Transfer",
         // the page before the login: the saved servers
         ["$s_ms2godot_server_connect"] = "Connect",
         ["$s_ms2godot_server_single"] = "Single Player",
@@ -882,7 +911,6 @@ public sealed class GameStrings
         ["$s_ms2godot_server_ask_chinese"] = "\"{0}\" is a global server, and the Chinese game files here only work with Korean servers.\nChoose other files, or connect all the same?",
         ["$s_ms2godot_server_restarting"] = "Starting again with the game files of \"{0}\"...",
         ["$s_ms2godot_server_ask_close"] = "The game cannot start itself again here.\nClose it and start it again: it then goes on to \"{0}\".",
-        ["$s_ms2godot_server_close"] = "Close",
         ["$s_ms2godot_server_not_started"] = "The game could not start itself again.",
     };
 

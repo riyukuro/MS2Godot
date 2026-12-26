@@ -12,6 +12,388 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="$s_wedding_affinity_title" xml:space="preserve">
+    <value>친밀도</value>
+  </data>
+  <data name="$s_wedding_affinity_info_tab" xml:space="preserve">
+    <value>친밀도 올리기</value>
+  </data>
+  <data name="$s_wedding_affinity_info_title" xml:space="preserve">
+    <value>친밀도를 올리는 방법</value>
+  </data>
+  <data name="$s_wedding_affinity_info_history" xml:space="preserve">
+    <value>친밀도 기록</value>
+  </data>
+  <data name="$s_wedding_affinity_info_desc1" xml:space="preserve">
+    <value>친밀도는 매일 조금씩 오릅니다. 다음 활동으로도 오릅니다.</value>
+  </data>
+  <data name="$s_wedding_affinity_info_desc2" xml:space="preserve">
+    <value>함께한 날
+결혼한 뒤 하루가 지날 때마다 오릅니다.
+
+둘 다 접속
+두 사람이 모두 접속하면 오릅니다.
+
+부부 메시지
+둘 중 한 사람이
+새 메시지를 쓰면 오릅니다.</value>
+  </data>
+  <data name="$s_wedding_affinity_info_desc3" xml:space="preserve">
+    <value>* 둘 중 한 사람이라도 접속하지 않은 날에는 친밀도가 내려갑니다.</value>
+  </data>
+  <data name="$s_wedding_billboard_title" xml:space="preserve">
+    <value>결혼식 게시판</value>
+  </data>
+  <data name="$s_wedding_billboard_sub_desc" xml:space="preserve">
+    <value>하객을 받는 결혼식을 확인하고 참석해 보세요.</value>
+  </data>
+  <data name="$s_wedding_billboard_couple" xml:space="preserve">
+    <value>신랑 신부</value>
+  </data>
+  <data name="$s_wedding_billboard_date" xml:space="preserve">
+    <value>시간</value>
+  </data>
+  <data name="$s_wedding_billboard_hall" xml:space="preserve">
+    <value>장소</value>
+  </data>
+  <data name="$s_wedding_billboard_attend" xml:space="preserve">
+    <value>참석</value>
+  </data>
+  <data name="$s_wedding_billboard_refresh" xml:space="preserve">
+    <value>새로고침</value>
+  </data>
+  <data name="$s_wedding_billboard_empty" xml:space="preserve">
+    <value>지금 하객을 받는 결혼식이 없습니다.</value>
+  </data>
+  <data name="$s_wedding_dialog_title" xml:space="preserve">
+    <value>결혼</value>
+  </data>
+  <data name="$s_wedding_dialog_info_tooltip" xml:space="preserve">
+    <value>클릭하면 친밀도를 어떻게 얻었는지 볼 수 있습니다.</value>
+  </data>
+  <data name="$s_wedding_dialog_my_message" xml:space="preserve">
+    <value>내가 쓴 말</value>
+  </data>
+  <data name="$s_wedding_dialog_partner_message" xml:space="preserve">
+    <value>배우자가 쓴 말</value>
+  </data>
+  <data name="$s_wedding_dialog_default_message" xml:space="preserve">
+    <value>여기에 써 보세요</value>
+  </data>
+  <data name="$s_wedding_dialog_message_save" xml:space="preserve">
+    <value>저장</value>
+  </data>
+  <data name="$s_wedding_dialog_message_cancel" xml:space="preserve">
+    <value>취소</value>
+  </data>
+  <data name="$s_wedding_dialog_picture_change" xml:space="preserve">
+    <value>사진 바꾸기</value>
+  </data>
+  <data name="$s_wedding_dialog_skill_receive" xml:space="preserve">
+    <value>받기</value>
+  </data>
+  <data name="$s_wedding_dialog_divorce" xml:space="preserve">
+    <value>이혼</value>
+  </data>
+  <data name="$s_wedding_dialog_divorce_request_" xml:space="preserve">
+    <value>이혼이 신청되었습니다.</value>
+  </data>
+  <data name="$s_wedding_guest_title" xml:space="preserve">
+    <value>하객 추가</value>
+  </data>
+  <data name="$s_wedding_guest_add" xml:space="preserve">
+    <value>추가</value>
+  </data>
+  <data name="$s_wedding_guest_tab_select_all" xml:space="preserve">
+    <value>전체 선택</value>
+  </data>
+  <data name="$s_wedding_guest_tab_stranger" xml:space="preserve">
+    <value>초대할 캐릭터의 이름을 입력하세요.</value>
+  </data>
+  <data name="$s_wedding_guest_tab_stranger_find" xml:space="preserve">
+    <value>검색</value>
+  </data>
+  <data name="$s_wedding_invitation_title" xml:space="preserve">
+    <value>청첩장</value>
+  </data>
+  <data name="$s_wedding_invitation_date" xml:space="preserve">
+    <value>시간</value>
+  </data>
+  <data name="$s_wedding_invitation_hall" xml:space="preserve">
+    <value>장소</value>
+  </data>
+  <data name="$s_wedding_invitation_add" xml:space="preserve">
+    <value>추가</value>
+  </data>
+  <data name="$s_wedding_invitation_send" xml:space="preserve">
+    <value>보내기</value>
+  </data>
+  <data name="$s_wedding_hall_list_title" xml:space="preserve">
+    <value>결혼식 목록</value>
+  </data>
+  <data name="$s_wedding_hall_list_desc" xml:space="preserve">
+    <value>가고 싶은 결혼식을 고르세요.</value>
+  </data>
+  <data name="$s_wedding_hall_list_open" xml:space="preserve">
+    <value>곧 시작</value>
+  </data>
+  <data name="$s_wedding_hall_list_progress" xml:space="preserve">
+    <value>진행 중</value>
+  </data>
+  <data name="$s_wedding_hall_list_enter" xml:space="preserve">
+    <value>입장</value>
+  </data>
+  <data name="$s_weddinghall_enter_message_type1" xml:space="preserve">
+    <value>곧 결혼식이 시작됩니다. 식장으로 입장하세요.</value>
+  </data>
+  <data name="$s_weddinghall_enter_button_type1" xml:space="preserve">
+    <value>입장하기</value>
+  </data>
+  <data name="$s_weddinghall_enter_message_type2" xml:space="preserve">
+    <value>참석할 수 있는 결혼식이 곧 시작됩니다. 목록을 열어 고르세요.</value>
+  </data>
+  <data name="$s_weddinghall_enter_button_type2" xml:space="preserve">
+    <value>목록 보기</value>
+  </data>
+  <data name="$s_weddinghall_reservation_title" xml:space="preserve">
+    <value>결혼식장 예약</value>
+  </data>
+  <data name="$s_weddinghall_grade_1" xml:space="preserve">
+    <value>아늑한 예식</value>
+  </data>
+  <data name="$s_weddinghall_grade_2" xml:space="preserve">
+    <value>흥겨운 예식</value>
+  </data>
+  <data name="$s_weddinghall_grade_3" xml:space="preserve">
+    <value>성대한 예식</value>
+  </data>
+  <data name="$s_weddinghall_reservation_item" xml:space="preserve">
+    <value>포함된 선물</value>
+  </data>
+  <data name="$s_weddinghall_reservation_price" xml:space="preserve">
+    <value>비용</value>
+  </data>
+  <data name="$s_weddinghall_reservation_publicable" xml:space="preserve">
+    <value>참석 대상</value>
+  </data>
+  <data name="$s_weddinghall_reservation_public" xml:space="preserve">
+    <value>누구나: 결혼식 게시판에 표시됩니다</value>
+  </data>
+  <data name="$s_weddinghall_reservation_private" xml:space="preserve">
+    <value>초대한 하객만</value>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_am" xml:space="preserve">
+    <value>오전</value>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_pm" xml:space="preserve">
+    <value>오후</value>
+  </data>
+  <data name="$s_weddinghall_reservation_schedule_tooltip" xml:space="preserve">
+    <value>식장은 약혼한 뒤 며칠 동안만 예약할 수 있습니다.</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_hall" xml:space="preserve">
+    <value>식장</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_date" xml:space="preserve">
+    <value>날짜와 시간</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_price" xml:space="preserve">
+    <value>비용</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_publicable" xml:space="preserve">
+    <value>참석 대상</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_public" xml:space="preserve">
+    <value>공개</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_private" xml:space="preserve">
+    <value>초대한 하객만</value>
+  </data>
+  <data name="$s_weddinghall_reservation_confirm_tooltip" xml:space="preserve">
+    <value>* 예약한 사람만 예약을 바꾸거나 취소할 수 있으며, 결혼식 직전 몇 시간 동안은 할 수 없습니다.
+* 취소하려면 배우자의 동의가 필요합니다.</value>
+  </data>
+  <data name="$s_ugc_image_title_wedding_profile" xml:space="preserve">
+    <value>부부 사진</value>
+  </data>
+  <data name="$s_tooltip_ugcupload_wedding_profile_apply" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;사진 사용&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+선택한 사진을 결혼 창에 표시합니다.</value>
+  </data>
+  <data name="$s_mentoring_title" xml:space="preserve">
+    <value>멘토링</value>
+  </data>
+  <data name="$s_mentoring_shop" xml:space="preserve">
+    <value>상점</value>
+  </data>
+  <data name="$s_mentoring_online" xml:space="preserve">
+    <value>온라인</value>
+  </data>
+  <data name="$s_mentoring_offline" xml:space="preserve">
+    <value>오프라인</value>
+  </data>
+  <data name="$s_mentoring_party_request" xml:space="preserve">
+    <value>파티 초대</value>
+  </data>
+  <data name="$s_mentoring_find_mentee_notify" xml:space="preserve">
+    <value>멘티를 찾아보세요!</value>
+  </data>
+  <data name="$s_mentoring_mentee_mymentor" xml:space="preserve">
+    <value>나의 멘토</value>
+  </data>
+  <data name="$s_mentoring_mentee_search_mentor" xml:space="preserve">
+    <value>멘토 선택</value>
+  </data>
+  <data name="$s_mentoring_mentee_recommend_mentor" xml:space="preserve">
+    <value>멘토와 함께 메이플 월드를 둘러보세요!</value>
+  </data>
+  <data name="$s_mentoring_mentee_coin_desc" xml:space="preserve">
+    <value>오늘의 멘티 포인트</value>
+  </data>
+  <data name="$s_mentoring_mentee_party_reward" xml:space="preserve">
+    <value>* 매일 접속하면 멘티 포인트를 얻습니다.
+* 던전과 레이드를 클리어하면 더 얻습니다. 어려울수록 많이 줍니다.</value>
+  </data>
+  <data name="$s_mentoring_mentor_mymentor" xml:space="preserve">
+    <value>나의 멘티</value>
+  </data>
+  <data name="$s_mentoring_mentor_search_mentor" xml:space="preserve">
+    <value>멘티 찾기</value>
+  </data>
+  <data name="$s_mentoring_mentor_coin_desc" xml:space="preserve">
+    <value>오늘의 멘토 포인트</value>
+  </data>
+  <data name="$s_mentoring_mentor_party_reward" xml:space="preserve">
+    <value>* 멘티와 함께 던전과 레이드를 클리어하면 멘토 포인트를 얻습니다.
+* 파티에 있는 다른 복귀 플레이어도 그 일부를 줍니다.</value>
+  </data>
+  <data name="$s_mentoring_register_button" xml:space="preserve">
+    <value>등록</value>
+  </data>
+  <data name="$s_mentoring_register_mentee_user" xml:space="preserve">
+    <value>계정마다 복귀 캐릭터를 하나만 등록할 수 있습니다.
+이 캐릭터를 등록하시겠습니까?</value>
+  </data>
+  <data name="$s_mentoring_register_mentor_user" xml:space="preserve">
+    <value>계정마다 멘토를 하나만 등록할 수 있습니다.
+이 캐릭터를 등록하시겠습니까?</value>
+  </data>
+  <data name="$s_mentoring_buff_name" xml:space="preserve">
+    <value>다시 만나 반가워요</value>
+  </data>
+  <data name="$s_mentoring_buff_desc" xml:space="preserve">
+    <value>다시 와 주셔서 반갑습니다!
+복귀 캐릭터가 같은 파티, 같은 채널, 같은 맵에 있는 동안 버프가 적용됩니다.</value>
+  </data>
+  <data name="$s_mentoring_reward_title" xml:space="preserve">
+    <value>보상</value>
+  </data>
+  <data name="$s_mentoring_reward_coin" xml:space="preserve">
+    <value>포인트</value>
+  </data>
+  <data name="$s_mentoring_reward_button" xml:space="preserve">
+    <value>받기</value>
+  </data>
+  <data name="$s_mentoring_mission_reset" xml:space="preserve">
+    <value>7일 동안 매일 0시에 새 멘티 미션이 열립니다.</value>
+  </data>
+  <data name="$s_mentoring_mission_day1" xml:space="preserve">
+    <value>1일차</value>
+  </data>
+  <data name="$s_mentoring_mission_day2" xml:space="preserve">
+    <value>2일차</value>
+  </data>
+  <data name="$s_mentoring_mission_day3" xml:space="preserve">
+    <value>3일차</value>
+  </data>
+  <data name="$s_mentoring_mission_day4" xml:space="preserve">
+    <value>4일차</value>
+  </data>
+  <data name="$s_mentoring_mission_day5" xml:space="preserve">
+    <value>5일차</value>
+  </data>
+  <data name="$s_mentoring_mission_day6" xml:space="preserve">
+    <value>6일차</value>
+  </data>
+  <data name="$s_mentoring_mission_day7" xml:space="preserve">
+    <value>7일차</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_page_title" xml:space="preserve">
+    <value>초대 목록</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_desc" xml:space="preserve">
+    <value>나를 멘티로 맞고 싶어 하는 멘토가 여기에 표시됩니다.</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_candidate_mento" xml:space="preserve">
+    <value>나를 초대한 멘토</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_renderer_accept" xml:space="preserve">
+    <value>수락</value>
+  </data>
+  <data name="$s_mentoring_invite_mentee_renderer_reject" xml:space="preserve">
+    <value>거절</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_page_title" xml:space="preserve">
+    <value>멘티 찾기</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_recommend_mentee" xml:space="preserve">
+    <value>추천 멘티</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_invite_custom" xml:space="preserve">
+    <value>이름으로 초대</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_invite_button" xml:space="preserve">
+    <value>초대</value>
+  </data>
+  <data name="$s_mentoring_invite_mentor_renderer_invite" xml:space="preserve">
+    <value>초대</value>
+  </data>
+  <data name="$s_mentoring_invite_renderer_whisper" xml:space="preserve">
+    <value>귓속말</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_title" xml:space="preserve">
+    <value>배지 업그레이드</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_desc1" xml:space="preserve">
+    <value>* 코어를 모두 모으면 보상을 받을 수 있습니다.</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_desc2" xml:space="preserve">
+    <value>* 보상을 받아도 코어는 사라지지 않습니다.</value>
+  </data>
+  <data name="$s_collect_item_group_event_dialog_guide" xml:space="preserve">
+    <value>코어는 몬스터에게서 나오며 낚시나 연주로도 얻을 수 있습니다. 배지에 사용하면 추가 능력치가 올라갑니다.</value>
+  </data>
+  <data name="$s_inventory_unlimited_enchant" xml:space="preserve">
+    <value>한계 돌파</value>
+  </data>
+  <data name="$s_inventory_unlimited_enchant_tooltip" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;한계 돌파&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+장비를 인챈트 한계 너머로 강화합니다.
+한계 돌파를 담당하는 NPC를 부릅니다.</value>
+  </data>
+  <data name="$s_inventory_unlimited_enchant_disable_tooltip" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200' size='15' &gt;한계 돌파&lt;/FONT&gt;
+&lt;FONT size='3'&gt; &lt;/FONT&gt;
+장비를 인챈트 한계 너머로 강화합니다.</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_title" xml:space="preserve">
+    <value>한계 돌파할 장비</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_notice" xml:space="preserve">
+    <value>장비를 선택하세요</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_desc" xml:space="preserve">
+    <value>장비를 인챈트 한계 너머로 강화합니다.
+&lt;font color='#ec686e'&gt;한계를 돌파할 장비를 선택하세요.&lt;/font&gt;</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_enchant" xml:space="preserve">
+    <value>한계 돌파</value>
+  </data>
+  <data name="$s_unlimited_enchant_dialog_retry" xml:space="preserve">
+    <value>다시 하기</value>
+  </data>
   <data name="$s_ms2godot_community_more" xml:space="preserve">
     <value>더 보기</value>
   </data>
@@ -93,11 +475,17 @@
   <data name="$s_ms2godot_option_in_game" xml:space="preserve">
     <value>게임에 접속한 후 사용할 수 있습니다</value>
   </data>
+  <data name="$s_ms2godot_option_go_there" xml:space="preserve">
+    <value>접근성</value>
+  </data>
   <data name="$s_ms2godot_option_keep" xml:space="preserve">
     <value>취소</value>
   </data>
   <data name="$s_ms2godot_option_reset_row" xml:space="preserve">
     <value>이 옵션을 기본값으로 되돌리시겠습니까?</value>
+  </data>
+  <data name="$s_ms2godot_option_results" xml:space="preserve">
+    <value>검색 결과</value>
   </data>
   <data name="$s_ms2godot_option_no_match" xml:space="preserve">
     <value>검색 결과가 없습니다</value>
@@ -201,6 +589,9 @@
   <data name="$s_ms2godot_map_locate" xml:space="preserve">
     <value>내 위치</value>
   </data>
+  <data name="$s_ms2godot_map_finds" xml:space="preserve">
+    <value>검색 결과</value>
+  </data>
   <data name="$s_ms2godot_map_taxi" xml:space="preserve">
     <value>택시 타기</value>
   </data>
@@ -212,6 +603,9 @@
   </data>
   <data name="$s_ms2godot_map_portal" xml:space="preserve">
     <value>포탈 입장</value>
+  </data>
+  <data name="$s_ms2godot_language_next_scene" xml:space="preserve">
+    <value>새 언어는 다음에 캐릭터 선택 화면으로 갈 때부터 적용됩니다.</value>
   </data>
   <data name="$s_ms2godot_setup_checking" xml:space="preserve">
     <value>UI 코드 확인 중</value>
@@ -258,11 +652,17 @@
   <data name="$s_ms2godot_setup_frames" xml:space="preserve">
     <value>필드 그래픽 컴파일 중: 지금까지 {0}프레임</value>
   </data>
+  <data name="$s_ms2godot_language_preparing" xml:space="preserve">
+    <value>새 언어를 준비하고 있습니다. 준비가 끝나면 바로 적용됩니다.</value>
+  </data>
   <data name="$s_ms2godot_options_next_map" xml:space="preserve">
     <value>일부 변경 사항은 다음 맵부터 적용됩니다.</value>
   </data>
   <data name="$s_ms2godot_options_not_saved" xml:space="preserve">
     <value>설정을 저장하지 못했습니다. 게임을 종료하면 사라집니다.</value>
+  </data>
+  <data name="$s_ms2godot_settings_not_ours" xml:space="preserve">
+    <value>이 클라이언트의 설정 파일이 아닙니다. "설정 내보내기"로 만든 파일이나 폴더만 가져올 수 있습니다.</value>
   </data>
   <data name="$s_ms2godot_bag_trade" xml:space="preserve">
     <value>거래</value>
@@ -300,11 +700,26 @@
   <data name="$s_ms2godot_bag_learn" xml:space="preserve">
     <value>배우기</value>
   </data>
+  <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
+    <value>거래할 수 없는 아이템입니다.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_sell" xml:space="preserve">
+    <value>판매할 수 없는 아이템입니다.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_store" xml:space="preserve">
+    <value>보관할 수 없는 아이템입니다.</value>
+  </data>
   <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
     <value>마네킹에 입힐 수 없는 아이템입니다.</value>
   </data>
   <data name="$s_ms2godot_bag_no_donate" xml:space="preserve">
     <value>기부할 수 없는 아이템입니다.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_dismantle" xml:space="preserve">
+    <value>분해할 수 없는 아이템입니다.</value>
+  </data>
+  <data name="$s_ms2godot_bag_no_lock" xml:space="preserve">
+    <value>잠글 수 없는 아이템입니다.</value>
   </data>
   <data name="$s_ms2godot_bag_no_register" xml:space="preserve">
     <value>등록할 수 없는 아이템입니다.</value>
@@ -377,9 +792,6 @@
   </data>
   <data name="$s_ms2godot_bag_motto" xml:space="preserve">
     <value>오늘의 한마디</value>
-  </data>
-  <data name="$s_ms2godot_bag_portrait" xml:space="preserve">
-    <value>프로필</value>
   </data>
   <data name="$s_ms2godot_bag_insignia" xml:space="preserve">
     <value>마크</value>
@@ -495,6 +907,9 @@
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>지금은 할 수 없습니다.</value>
   </data>
+  <data name="$s_ms2godot_shop_locked" xml:space="preserve">
+    <value>잠겨 있는 아이템입니다.</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>잠시만 기다려 주세요.</value>
   </data>
@@ -545,5 +960,2986 @@
   </data>
   <data name="$s_ms2godot_market_not_taken" xml:space="preserve">
     <value>이 아이템은 블랙마켓에 판매할 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_enchant_transfer" xml:space="preserve">
+    <value>인챈트 이전</value>
+  </data>
+  <data name="$s_ms2godot_server_connect" xml:space="preserve">
+    <value>접속</value>
+  </data>
+  <data name="$s_ms2godot_server_single" xml:space="preserve">
+    <value>혼자 하기</value>
+  </data>
+  <data name="$s_ms2godot_server_add" xml:space="preserve">
+    <value>추가</value>
+  </data>
+  <data name="$s_ms2godot_server_add_title" xml:space="preserve">
+    <value>서버 추가</value>
+  </data>
+  <data name="$s_ms2godot_server_edit_title" xml:space="preserve">
+    <value>서버 편집</value>
+  </data>
+  <data name="$s_ms2godot_server_address" xml:space="preserve">
+    <value>주소</value>
+  </data>
+  <data name="$s_ms2godot_server_address_hint" xml:space="preserve">
+    <value>호스트:포트</value>
+  </data>
+  <data name="$s_ms2godot_server_game" xml:space="preserve">
+    <value>버전</value>
+  </data>
+  <data name="$s_ms2godot_server_signal" xml:space="preserve">
+    <value>신호</value>
+  </data>
+  <data name="$s_ms2godot_server_korean" xml:space="preserve">
+    <value>한국</value>
+  </data>
+  <data name="$s_ms2godot_server_global" xml:space="preserve">
+    <value>글로벌</value>
+  </data>
+  <data name="$s_ms2godot_server_chinese" xml:space="preserve">
+    <value>중국 (CMS2)</value>
+  </data>
+  <data name="$s_ms2godot_server_checking" xml:space="preserve">
+    <value>확인 중</value>
+  </data>
+  <data name="$s_ms2godot_server_up" xml:space="preserve">
+    <value>온라인</value>
+  </data>
+  <data name="$s_ms2godot_server_down" xml:space="preserve">
+    <value>응답 없음</value>
+  </data>
+  <data name="$s_ms2godot_server_ms" xml:space="preserve">
+    <value>{0} ms</value>
+  </data>
+  <data name="$s_ms2godot_server_last" xml:space="preserve">
+    <value>최근 접속</value>
+  </data>
+  <data name="$s_ms2godot_server_empty" xml:space="preserve">
+    <value>아직 서버가 없습니다</value>
+  </data>
+  <data name="$s_ms2godot_server_empty_hint" xml:space="preserve">
+    <value>이름과 주소로 서버를 추가하거나 혼자 플레이하세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_remove" xml:space="preserve">
+    <value>"{0}" 서버를 목록에서 삭제하시겠습니까?</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_quit" xml:space="preserve">
+    <value>게임을 종료하시겠습니까?</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_down" xml:space="preserve">
+    <value>"{0}" 서버가 응답하지 않습니다.
+그래도 접속하시겠습니까?</value>
+  </data>
+  <data name="$s_ms2godot_server_streamer" xml:space="preserve">
+    <value>서버를 편집하려면 환경설정에서 "방송 모드"를 끄세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_no_name" xml:space="preserve">
+    <value>이름을 입력하세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_no_address" xml:space="preserve">
+    <value>주소를 호스트:포트 형식으로 입력하세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_one_colon" xml:space="preserve">
+    <value>주소는 호스트:포트 형식으로, 콜론은 하나만 쓰세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_no_host" xml:space="preserve">
+    <value>콜론 앞에 호스트가 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_host_spaces" xml:space="preserve">
+    <value>호스트에는 공백을 쓸 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_bad_port" xml:space="preserve">
+    <value>포트는 1에서 65535 사이의 숫자여야 합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_gone" xml:space="preserve">
+    <value>그 서버는 더 이상 목록에 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_not_saved" xml:space="preserve">
+    <value>서버 목록을 저장하지 못했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_not_read" xml:space="preserve">
+    <value>저장하지 않았습니다. 기존 목록을 읽을 수 없어, 저장하면 덮어쓰게 됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_choose" xml:space="preserve">
+    <value>먼저 서버를 선택하세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_files" xml:space="preserve">
+    <value>게임 파일</value>
+  </data>
+  <data name="$s_ms2godot_server_files_default" xml:space="preserve">
+    <value>기본</value>
+  </data>
+  <data name="$s_ms2godot_server_files_pick" xml:space="preserve">
+    <value>선택</value>
+  </data>
+  <data name="$s_ms2godot_server_files_own" xml:space="preserve">
+    <value>전용 파일</value>
+  </data>
+  <data name="$s_ms2godot_server_files_hint" xml:space="preserve">
+    <value>다른 게임 파일로 처음 시작하면 한 번만 준비 과정을 거칩니다(약 1GB).</value>
+  </data>
+  <data name="$s_ms2godot_server_files_chinese" xml:space="preserve">
+    <value>중국 파일은 한국 버전 서버에서만 쓸 수 있고, 중국 서버에서는 쓸 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_checking" xml:space="preserve">
+    <value>게임 파일 확인 중...</value>
+  </data>
+  <data name="$s_ms2godot_server_files_of" xml:space="preserve">
+    <value>게임 파일: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_files_none" xml:space="preserve">
+    <value>선택한 폴더가 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_gone" xml:space="preserve">
+    <value>폴더가 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_no_xml" xml:space="preserve">
+    <value>이 폴더에 Xml.m2d가 없습니다. 클라이언트의 Data 폴더를 선택하세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_no_model" xml:space="preserve">
+    <value>Resource/Model에 .m2d 파일이 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_part" xml:space="preserve">
+    <value>게임 파일 일부가 없습니다. 폴더 전체를 다시 복사하세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_files_unread" xml:space="preserve">
+    <value>이 폴더의 파일을 읽을 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_global" xml:space="preserve">
+    <value>"{0}"은(는) 글로벌 서버인데, 지정된 게임 파일은 한국 버전입니다.
+다른 파일을 선택하거나 그대로 접속하시겠습니까?</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_korean" xml:space="preserve">
+    <value>"{0}"은(는) 한국 서버인데, 지정된 게임 파일은 글로벌 버전입니다.
+다른 파일을 선택하거나 그대로 접속하시겠습니까?</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_chinese" xml:space="preserve">
+    <value>"{0}"은(는) 글로벌 서버인데, 중국 게임 파일은 한국 서버에서만 쓸 수 있습니다.
+다른 파일을 선택하거나 그대로 접속하시겠습니까?</value>
+  </data>
+  <data name="$s_ms2godot_server_restarting" xml:space="preserve">
+    <value>"{0}"의 게임 파일로 다시 시작하는 중...</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_close" xml:space="preserve">
+    <value>여기에서는 게임이 스스로 다시 시작할 수 없습니다.
+종료한 뒤 다시 실행하면 "{0}"(으)로 이어집니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_not_started" xml:space="preserve">
+    <value>게임을 다시 시작하지 못했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_camera" xml:space="preserve">
+    <value>카메라</value>
+  </data>
+  <data name="$s_ms2godot_opt_quick_see_through_props" xml:space="preserve">
+    <value>가리는 물체 빨리 투명하게</value>
+  </data>
+  <data name="$s_ms2godot_opt_trees_and_props_between_you_and_the" xml:space="preserve">
+    <value>나와 카메라 사이의 나무와 물체가 더 빨리 투명해집니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_fade" xml:space="preserve">
+    <value>기본값: 켜짐. 끄면 원작과 같은 속도입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_scene_camera_switches" xml:space="preserve">
+    <value>장면 카메라 부드럽게 전환</value>
+  </data>
+  <data name="$s_ms2godot_opt_removes_the_edge_flicker_when_a_scene" xml:space="preserve">
+    <value>장면 카메라가 시작될 때 화면 가장자리의 깜빡임을 없애고, 보스 구도로 부드럽게 이어집니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_hard_cut" xml:space="preserve">
+    <value>기본값: 켜짐. 끄면 원작처럼 바로 전환됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ease_out_of_scene_cameras" xml:space="preserve">
+    <value>장면 카메라 끝날 때 부드럽게</value>
+  </data>
+  <data name="$s_ms2godot_opt_after_a_scene_camera_ends_the_camera" xml:space="preserve">
+    <value>장면이 끝나면 카메라가 0.3초 동안 내 뒤로 부드럽게 돌아옵니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_instant" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 바로 돌아옵니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_mount_and_glide_framing" xml:space="preserve">
+    <value>탈것·활공 시야</value>
+  </data>
+  <data name="$s_ms2godot_opt_pulls_the_camera_back_on_tall_mounts" xml:space="preserve">
+    <value>키가 큰 탈것을 타거나 활공할 때 카메라를 뒤로 빼서 더 넓게 보여 줍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_framing" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작의 시야입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_void_fall_fade" xml:space="preserve">
+    <value>추락 시 화면 어두워짐</value>
+  </data>
+  <data name="$s_ms2godot_opt_fades_the_screen_out_when_you_fall" xml:space="preserve">
+    <value>맵 밖으로 떨어지면 화면이 서서히 어두워집니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_no_fade" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 어두워지지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_wall_collision" xml:space="preserve">
+    <value>벽에서 카메라 부드럽게</value>
+  </data>
+  <data name="$s_ms2godot_opt_at_walls_the_camera_slides_in_and" xml:space="preserve">
+    <value>벽 근처에서 카메라가 부드럽게 다가왔다가 돌아가며, 확대 단계가 유지됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_snap_in" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 벽에서 갑자기 다가옵니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_follow" xml:space="preserve">
+    <value>부드럽게 따라오기</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_camera_follows_at_an_even_pace" xml:space="preserve">
+    <value>카메라가 튀지 않고 일정한 속도로 따라옵니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_follow" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작의 방식입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_zoom_out_in_one_go" xml:space="preserve">
+    <value>한 번에 끝까지 축소</value>
+  </data>
+  <data name="$s_ms2godot_opt_zooms_out_to_the_far_limit_in_one_go" xml:space="preserve">
+    <value>마지막 단계 앞에서 멈추지 않고 한 번에 가장 멀리 축소합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_stop" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 중간에 멈춥니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_invert_mouse_y" xml:space="preserve">
+    <value>마우스 상하 반전</value>
+  </data>
+  <data name="$s_ms2godot_opt_swaps_up_and_down_for_mouse_look_in" xml:space="preserve">
+    <value>자유 카메라와 사진 카메라에서 마우스의 위아래를 바꿉니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off" xml:space="preserve">
+    <value>기본값: 꺼짐.</value>
+  </data>
+  <data name="$s_ms2godot_opt_field_of_view" xml:space="preserve">
+    <value>시야각</value>
+  </data>
+  <data name="$s_ms2godot_opt_widens_or_narrows_the_field_cameras" xml:space="preserve">
+    <value>필드 카메라의 시야각을 넓히거나 좁힙니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_0_the_originals_angle_range" xml:space="preserve">
+    <value>기본값: 0 (원작의 각도). 범위는 -15~+45입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_max_zoom_out" xml:space="preserve">
+    <value>최대 축소 거리</value>
+  </data>
+  <data name="$s_ms2godot_opt_lets_the_follow_camera_zoom_out" xml:space="preserve">
+    <value>원작의 한계보다 더 멀리 축소할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_the_originals_range" xml:space="preserve">
+    <value>기본값: 100% (원작의 범위).</value>
+  </data>
+  <data name="$s_ms2godot_opt_mouse_camera_speed" xml:space="preserve">
+    <value>마우스 카메라 속도</value>
+  </data>
+  <data name="$s_ms2godot_opt_speed_of_mouse_wheel_zoom_and_free" xml:space="preserve">
+    <value>마우스 휠 확대와 자유 시점의 속도입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_the_originals_speed" xml:space="preserve">
+    <value>기본값: 100% (원작의 속도).</value>
+  </data>
+  <data name="$s_ms2godot_opt_display" xml:space="preserve">
+    <value>화면 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_sharp_ui_at_screen_resolution" xml:space="preserve">
+    <value>화면 해상도로 선명한 UI</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_the_interface_at_your_screens" xml:space="preserve">
+    <value>UI를 화면 해상도로 그려서 큰 창에서도 글자와 아이콘이 선명합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_original_drawn_at" xml:space="preserve">
+    <value>기본값: 켜짐. 끄면 원작처럼 1280x720으로 그려서 늘립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic_system_banners" xml:space="preserve">
+    <value>원작 시스템 배너</value>
+  </data>
+  <data name="$s_ms2godot_opt_system_banners_use_the_originals" xml:space="preserve">
+    <value>시스템 배너의 표시 시간과 반복이 원작과 같습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_shorter_banners" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 더 짧고 반복하지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_button_labels" xml:space="preserve">
+    <value>버튼 이름 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_caption_under_each_menu" xml:space="preserve">
+    <value>메뉴 버튼 아래에 이름을 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_had_no" xml:space="preserve">
+    <value>기본값: 켜짐. 원작에는 이름이 없었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_original_reward_toasts" xml:space="preserve">
+    <value>원작 보상 알림</value>
+  </data>
+  <data name="$s_ms2godot_opt_reward_pop_ups_show_for_their_full" xml:space="preserve">
+    <value>보상 알림이 보상마다 하나씩, 끝까지 표시됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_on_the_original_off" xml:space="preserve">
+    <value>기본값: 꺼짐. 켜면 원작과 같습니다. 끄면 같은 보상을 한 알림에 모아 셉니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_original_windows" xml:space="preserve">
+    <value>원작 창</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_the_bag_the_character_window" xml:space="preserve">
+    <value>가방, 캐릭터 정보, 스킬, 상점, 창고, 퀘스트, NPC 대화, 채팅, 아이템 설명, 미니맵, 내 버프, 대상 체력 바를 원작의 창으로 표시합니다. 여는 데 더 오래 걸립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_on_the_original_chat" xml:space="preserve">
+    <value>기본값: 꺼짐. 켜면 원작과 같습니다. 채팅, 미니맵, 버프, 대상 체력 바는 바로, 나머지는 다음에 열 때 바뀝니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_system_cursor" xml:space="preserve">
+    <value>시스템 커서</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_system_draws_the_game_cursor_so" xml:space="preserve">
+    <value>게임 커서를 시스템이 그려서 마우스보다 늦게 움직이지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_game_draws_it_as" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 게임이 그립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hud_aspect_limit" xml:space="preserve">
+    <value>HUD 화면비 제한</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_ultrawide_screens_keeps_the_hud_in" xml:space="preserve">
+    <value>아주 넓은 화면에서 HUD를 가운데 21:9 또는 16:9 영역에 둡니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_the_hud_uses_the_whole" xml:space="preserve">
+    <value>기본값: 전체 (HUD가 화면 너비를 모두 씁니다).</value>
+  </data>
+  <data name="$s_ms2godot_opt_full_default" xml:space="preserve">
+    <value>전체 (기본)</value>
+  </data>
+  <data name="$s_ms2godot_opt_cursor_size" xml:space="preserve">
+    <value>커서 크기</value>
+  </data>
+  <data name="$s_ms2godot_opt_size_of_the_game_and_system_cursor" xml:space="preserve">
+    <value>게임 커서와 시스템 커서의 크기입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_1x" xml:space="preserve">
+    <value>기본값: 1x.</value>
+  </data>
+  <data name="$s_ms2godot_opt_1x_default" xml:space="preserve">
+    <value>1x (기본)</value>
+  </data>
+  <data name="$s_ms2godot_opt_ui_scale" xml:space="preserve">
+    <value>UI 크기</value>
+  </data>
+  <data name="$s_ms2godot_opt_scales_the_whole_interface_the_ui_is" xml:space="preserve">
+    <value>UI 전체를 키웁니다. 벡터 그림이라 선명하게 유지됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_range_100_to_200" xml:space="preserve">
+    <value>기본값: 100%. 범위는 100~200%입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_damage_text" xml:space="preserve">
+    <value>대미지 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_spread_rapid_damage_numbers" xml:space="preserve">
+    <value>연속 대미지 숫자 펼치기</value>
+  </data>
+  <data name="$s_ms2godot_opt_fast_hits_alternate_left_and_right_so" xml:space="preserve">
+    <value>빠른 공격의 숫자가 좌우로 번갈아 나와 겹치지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작과 같습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_add_up_meso_pickups" xml:space="preserve">
+    <value>주운 메소 합쳐 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_mesos_picked_up_close_together_show" xml:space="preserve">
+    <value>연달아 주운 메소를 합계 하나로 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_one" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 주울 때마다 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_damage_number_format" xml:space="preserve">
+    <value>대미지 숫자 형식</value>
+  </data>
+  <data name="$s_ms2godot_opt_groups_the_digits_of_damage_numbers" xml:space="preserve">
+    <value>대미지 숫자를 자릿수로 나누거나 K, M, B로 줄입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_original" xml:space="preserve">
+    <value>기본값: 원작.</value>
+  </data>
+  <data name="$s_ms2godot_opt_original" xml:space="preserve">
+    <value>원작</value>
+  </data>
+  <data name="$s_ms2godot_opt_grouped_spaced" xml:space="preserve">
+    <value>자릿수 구분 (공백)</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_k_m_b" xml:space="preserve">
+    <value>줄임 (K/M/B)</value>
+  </data>
+  <data name="$s_ms2godot_opt_damage_text_size" xml:space="preserve">
+    <value>대미지 표시 크기</value>
+  </data>
+  <data name="$s_ms2godot_opt_size_of_damage_numbers_up_to_200" xml:space="preserve">
+    <value>대미지 숫자의 크기입니다. 최대 200%.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_follows_damage_size_on_the" xml:space="preserve">
+    <value>기본값: 인터페이스 페이지의 대미지 크기를 따릅니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_interface" xml:space="preserve">
+    <value>기본 (인터페이스)</value>
+  </data>
+  <data name="$s_ms2godot_opt_trade" xml:space="preserve">
+    <value>거래</value>
+  </data>
+  <data name="$s_ms2godot_opt_trade_summary_before_confirm" xml:space="preserve">
+    <value>거래 확정 전 요약 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_before_you_confirm_a_trade_shows_what" xml:space="preserve">
+    <value>거래를 확정하기 전에 주는 것과 받는 것을 보여 줍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_had_no_2" xml:space="preserve">
+    <value>기본값: 켜짐. 원작에는 요약이 없었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_frame_rate" xml:space="preserve">
+    <value>프레임 속도</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_packet_loss_on_the_frame_rate" xml:space="preserve">
+    <value>FPS 표시에 패킷 손실 추가</value>
+  </data>
+  <data name="$s_ms2godot_opt_adds_packet_loss_to_the_frame_rate" xml:space="preserve">
+    <value>FPS 표시에 패킷 손실, 즉 다시 보낸 데이터의 비율을 추가합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_needs_display_fps" xml:space="preserve">
+    <value>기본값: 켜짐. FPS 표시가 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_display_monitor" xml:space="preserve">
+    <value>사용할 모니터</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_monitor_the_game_uses_in_full" xml:space="preserve">
+    <value>전체 화면과 창 모드에서 사용할 모니터입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_your_main_monitor" xml:space="preserve">
+    <value>기본값: 주 모니터.</value>
+  </data>
+  <data name="$s_ms2godot_opt_export_settings" xml:space="preserve">
+    <value>설정 내보내기...</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_your_key_binds_window_layout" xml:space="preserve">
+    <value>키 설정, 창 배치, 옵션을 백업 파일 하나에 저장합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_import_settings" xml:space="preserve">
+    <value>설정 가져오기...</value>
+  </data>
+  <data name="$s_ms2godot_opt_loads_a_backup_file_your_current" xml:space="preserve">
+    <value>백업 파일을 불러옵니다. 지금 파일은 먼저 따로 복사해 둡니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_settings_profiles" xml:space="preserve">
+    <value>설정 프로필...</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_loads_and_removes_named_sets_of" xml:space="preserve">
+    <value>이름을 붙인 설정 묶음을 저장하고 불러오고 제거합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_keys_are_part_of_a_set_only_if_you" xml:space="preserve">
+    <value>키 설정은 체크했을 때만 포함됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_copy_info_for_a_bug_report" xml:space="preserve">
+    <value>버그 신고용 정보 복사</value>
+  </data>
+  <data name="$s_ms2godot_opt_copies_the_client_version_system_and" xml:space="preserve">
+    <value>버그 신고에 쓸 클라이언트 버전과 시스템, 화면 정보를 복사합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_holds_no_names_or_folder_paths" xml:space="preserve">
+    <value>이름이나 폴더 경로는 들어 있지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_open_screenshot_folder" xml:space="preserve">
+    <value>스크린샷 폴더 열기</value>
+  </data>
+  <data name="$s_ms2godot_opt_opens_the_folder_your_screenshots_are" xml:space="preserve">
+    <value>스크린샷이 저장되는 폴더를 엽니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_open_log_folder" xml:space="preserve">
+    <value>로그 폴더 열기</value>
+  </data>
+  <data name="$s_ms2godot_opt_opens_the_folder_with_the_games_log" xml:space="preserve">
+    <value>게임 로그 파일이 있는 폴더를 엽니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_quick_setup" xml:space="preserve">
+    <value>빠른 설정</value>
+  </data>
+  <data name="$s_ms2godot_opt_three_short_pages_display_controls" xml:space="preserve">
+    <value>화면, 조작, 글자 크기의 짧은 세 페이지입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_whats_new" xml:space="preserve">
+    <value>새로운 소식</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_notes_of_the_last_versions" xml:space="preserve">
+    <value>최근 버전의 안내입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_after_an_update_they_open_once_by" xml:space="preserve">
+    <value>업데이트 후 한 번 자동으로 열립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_background_audio" xml:space="preserve">
+    <value>백그라운드 소리</value>
+  </data>
+  <data name="$s_ms2godot_opt_background_volume" xml:space="preserve">
+    <value>백그라운드 음량</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_while_the_game_is_in_the" xml:space="preserve">
+    <value>게임이 백그라운드에 있을 때의 음량입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_needs_play_sounds_in" xml:space="preserve">
+    <value>기본값: 100%. 항상 사운드 출력하기가 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_mix" xml:space="preserve">
+    <value>음량 조절</value>
+  </data>
+  <data name="$s_ms2godot_opt_night_mode" xml:space="preserve">
+    <value>야간 모드</value>
+  </data>
+  <data name="$s_ms2godot_opt_softens_loud_hits_so_voices_stay" xml:space="preserve">
+    <value>큰 타격음을 줄여서 작은 음량에서도 목소리가 잘 들립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_loud_sound_limiter" xml:space="preserve">
+    <value>큰 소리 제한</value>
+  </data>
+  <data name="$s_ms2godot_opt_softer_low_volume_steps" xml:space="preserve">
+    <value>낮은 음량 단계 더 작게</value>
+  </data>
+  <data name="$s_ms2godot_opt_combat_volume" xml:space="preserve">
+    <value>전투 음량</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_of_skills_hits_and_monsters" xml:space="preserve">
+    <value>스킬, 타격, 몬스터의 음량입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100" xml:space="preserve">
+    <value>기본값: 100%.</value>
+  </data>
+  <data name="$s_ms2godot_opt_other_players_volume" xml:space="preserve">
+    <value>다른 플레이어 음량</value>
+  </data>
+  <data name="$s_ms2godot_opt_volume_of_other_players_skills_hits" xml:space="preserve">
+    <value>다른 플레이어의 스킬, 타격, 음성, 악기의 음량입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_music" xml:space="preserve">
+    <value>배경 음악</value>
+  </data>
+  <data name="$s_ms2godot_opt_shorter_pause_between_songs" xml:space="preserve">
+    <value>곡 사이 간격 줄이기</value>
+  </data>
+  <data name="$s_ms2godot_opt_starts_a_maps_song_again_after_a_few" xml:space="preserve">
+    <value>맵의 음악이 약 35초가 아니라 몇 초 뒤에 다시 시작됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_pause" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작의 간격입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_gamepad" xml:space="preserve">
+    <value>게임 패드</value>
+  </data>
+  <data name="$s_ms2godot_opt_invert_pad_y" xml:space="preserve">
+    <value>패드 상하 반전</value>
+  </data>
+  <data name="$s_ms2godot_opt_swaps_up_and_down_on_the_right_stick" xml:space="preserve">
+    <value>오른쪽 스틱의 위아래를 바꿉니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_per_axis_stick_dead_zone" xml:space="preserve">
+    <value>축별 스틱 데드존</value>
+  </data>
+  <data name="$s_ms2godot_opt_uses_the_original_square_dead_zone" xml:space="preserve">
+    <value>둥근 데드존 대신, 축마다 확인하는 원작의 네모난 데드존을 씁니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_on_the_original" xml:space="preserve">
+    <value>기본값: 꺼짐. 켜면 원작과 같습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_pad_radial_menu" xml:space="preserve">
+    <value>패드 원형 메뉴</value>
+  </data>
+  <data name="$s_ms2godot_opt_hold_the_left_stick_button_for_a" xml:space="preserve">
+    <value>왼쪽 스틱을 누르고 있으면 퀵슬롯, 다이나믹 액션, 호출의 원형 메뉴가 열립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_had_no_wheel" xml:space="preserve">
+    <value>기본값: 켜짐. 원작에는 없었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_game_pad_button_prompts" xml:space="preserve">
+    <value>게임 패드 버튼 그림</value>
+  </data>
+  <data name="$s_ms2godot_opt_which_button_art_the_game_pad_prompts" xml:space="preserve">
+    <value>게임 패드 안내에 쓰는 버튼 그림입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_original_the_games_own_art" xml:space="preserve">
+    <value>기본값: 원작 (사용 중인 패드에 맞는 게임의 그림).</value>
+  </data>
+  <data name="$s_ms2godot_opt_auto_your_pad" xml:space="preserve">
+    <value>자동 (내 패드)</value>
+  </data>
+  <data name="$s_ms2godot_opt_generic" xml:space="preserve">
+    <value>일반</value>
+  </data>
+  <data name="$s_ms2godot_opt_pad_camera_speed" xml:space="preserve">
+    <value>패드 카메라 속도</value>
+  </data>
+  <data name="$s_ms2godot_opt_speed_of_right_stick_camera_zoom" xml:space="preserve">
+    <value>오른쪽 스틱으로 확대·축소하는 속도입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_stick_dead_zone" xml:space="preserve">
+    <value>스틱 데드존</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_far_the_stick_must_move_before" xml:space="preserve">
+    <value>스틱을 얼마나 움직여야 게임이 반응하는지 정합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_20_raise_it_if_your_character" xml:space="preserve">
+    <value>기본값: 20%. 캐릭터가 저절로 움직이면 올리세요.</value>
+  </data>
+  <data name="$s_ms2godot_opt_rumble_strength" xml:space="preserve">
+    <value>진동 세기</value>
+  </data>
+  <data name="$s_ms2godot_opt_game_pad_vibration_strength_0_turns" xml:space="preserve">
+    <value>게임 패드의 진동 세기입니다. 0%이면 진동하지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_pad_buttons" xml:space="preserve">
+    <value>패드 버튼...</value>
+  </data>
+  <data name="$s_ms2godot_opt_opens_the_game_pad_button_settings" xml:space="preserve">
+    <value>게임 패드의 버튼 설정을 엽니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_text" xml:space="preserve">
+    <value>글자</value>
+  </data>
+  <data name="$s_ms2godot_opt_readable_ui_font" xml:space="preserve">
+    <value>읽기 쉬운 글꼴</value>
+  </data>
+  <data name="$s_ms2godot_opt_uses_a_plain_easy_to_read_font_for" xml:space="preserve">
+    <value>UI 글자에 단순하고 읽기 쉬운 글꼴을 씁니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_font" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작의 글꼴입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ui_text_size" xml:space="preserve">
+    <value>글자 크기</value>
+  </data>
+  <data name="$s_ms2godot_opt_scales_reading_text_in_windows_the" xml:space="preserve">
+    <value>창 안의 글을 크게 합니다. 고정된 HUD의 크기는 그대로입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_text_to_speech" xml:space="preserve">
+    <value>음성으로 읽기</value>
+  </data>
+  <data name="$s_ms2godot_opt_text_to_speech_2" xml:space="preserve">
+    <value>음성으로 읽기</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_npc_talk_pages_aloud" xml:space="preserve">
+    <value>NPC의 대화를 소리 내어 읽어 줍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_uses_your_systems_speech" xml:space="preserve">
+    <value>기본값: 꺼짐. 시스템 음성을 사용합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_read_system_notices" xml:space="preserve">
+    <value>시스템 알림 읽기</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_system_notices_aloud" xml:space="preserve">
+    <value>시스템 알림을 소리 내어 읽어 줍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_text_to_speech" xml:space="preserve">
+    <value>기본값: 꺼짐. 음성으로 읽기가 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_read_whispers_and_party_chat" xml:space="preserve">
+    <value>귓속말과 파티 대화 읽기</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_whispers_and_party_chat_aloud" xml:space="preserve">
+    <value>귓속말과 파티 대화를 소리 내어 읽어 줍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_screen_reader" xml:space="preserve">
+    <value>화면 읽기</value>
+  </data>
+  <data name="$s_ms2godot_opt_reads_menus_aloud_as_tab_moves_the" xml:space="preserve">
+    <value>Tab으로 이동할 때 메뉴를 소리 내어 읽어 줍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_speech_voice" xml:space="preserve">
+    <value>읽는 목소리</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_voice_for_text_to_speech" xml:space="preserve">
+    <value>글을 읽어 주는 목소리입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_your_systems_voice" xml:space="preserve">
+    <value>기본값: 시스템의 목소리.</value>
+  </data>
+  <data name="$s_ms2godot_opt_speech_rate" xml:space="preserve">
+    <value>읽는 속도</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_fast_text_to_speech_talks" xml:space="preserve">
+    <value>글을 읽어 주는 빠르기입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_1_0" xml:space="preserve">
+    <value>기본값: 1.0.</value>
+  </data>
+  <data name="$s_ms2godot_opt_vision_and_motion" xml:space="preserve">
+    <value>시각과 움직임</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduce_flashing" xml:space="preserve">
+    <value>번쩍임 줄이기</value>
+  </data>
+  <data name="$s_ms2godot_opt_caps_bright_full_screen_flashes" xml:space="preserve">
+    <value>화면 전체가 밝게 번쩍이는 것을 줄입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_reduce_ui_motion" xml:space="preserve">
+    <value>UI 움직임 줄이기</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows_and_pop_ups_skip_their_slides" xml:space="preserve">
+    <value>창과 알림이 미끄러지거나 흐려지는 효과 없이 표시됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_colour_blind_mode" xml:space="preserve">
+    <value>색각 보정 모드</value>
+  </data>
+  <data name="$s_ms2godot_opt_changes_the_colours_of_damage_numbers" xml:space="preserve">
+    <value>대미지 숫자와 적의 범위 공격 경고 색을 바꿉니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_off" xml:space="preserve">
+    <value>꺼짐</value>
+  </data>
+  <data name="$s_ms2godot_opt_protanopia" xml:space="preserve">
+    <value>적색맹</value>
+  </data>
+  <data name="$s_ms2godot_opt_deuteranopia" xml:space="preserve">
+    <value>녹색맹</value>
+  </data>
+  <data name="$s_ms2godot_opt_tritanopia" xml:space="preserve">
+    <value>청색맹</value>
+  </data>
+  <data name="$s_ms2godot_opt_high_contrast" xml:space="preserve">
+    <value>고대비</value>
+  </data>
+  <data name="$s_ms2godot_opt_output" xml:space="preserve">
+    <value>출력</value>
+  </data>
+  <data name="$s_ms2godot_opt_mono_audio" xml:space="preserve">
+    <value>모노 소리</value>
+  </data>
+  <data name="$s_ms2godot_opt_plays_both_stereo_channels_in_each" xml:space="preserve">
+    <value>스테레오의 두 채널을 양쪽 귀에 모두 들려줍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_output_device" xml:space="preserve">
+    <value>출력 장치</value>
+  </data>
+  <data name="$s_ms2godot_opt_speakers_or_headphones_the_game_plays" xml:space="preserve">
+    <value>게임 소리가 나오는 스피커나 헤드폰입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_your_systems_output" xml:space="preserve">
+    <value>기본값: 시스템 출력.</value>
+  </data>
+  <data name="$s_ms2godot_opt_headphones" xml:space="preserve">
+    <value>헤드폰</value>
+  </data>
+  <data name="$s_ms2godot_opt_headphone_spatial_audio" xml:space="preserve">
+    <value>헤드폰 공간 음향</value>
+  </data>
+  <data name="$s_ms2godot_opt_3d_sound_for_headphones_you_hear" xml:space="preserve">
+    <value>헤드폰용 3D 소리입니다. 소리가 나는 방향을 알 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_use_it_with_headphones" xml:space="preserve">
+    <value>기본값: 꺼짐. 헤드폰으로만 사용하세요.</value>
+  </data>
+  <data name="$s_ms2godot_opt_movement" xml:space="preserve">
+    <value>이동</value>
+  </data>
+  <data name="$s_ms2godot_opt_stick_to_stairs_and_slopes" xml:space="preserve">
+    <value>계단·비탈에 붙어 이동</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_feet_stay_on_stairs_and_slopes" xml:space="preserve">
+    <value>계단이나 비탈을 뛰어 내려갈 때 통통 튀지 않고 발이 땅에 붙어 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_hops" xml:space="preserve">
+    <value>기본값: 켜짐. 끄면 원작처럼 통통 튑니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_bounce_off_low_ceilings" xml:space="preserve">
+    <value>낮은 천장에 부딪히면 낙하</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_jump_that_hits_a_low_ceiling_starts" xml:space="preserve">
+    <value>낮은 천장에 부딪히면 바로 떨어지기 시작합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_which" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 천장을 따라 미끄러집니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth_stair_steps" xml:space="preserve">
+    <value>부드러운 계단 이동</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_character_and_the_camera_glide" xml:space="preserve">
+    <value>캐릭터와 카메라가 계단에서 툭툭 튀지 않고 부드럽게 오릅니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_step" xml:space="preserve">
+    <value>기본값: 켜짐. 끄면 원작처럼 툭툭 튑니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_opposite_keys_last_pressed_wins" xml:space="preserve">
+    <value>반대 방향 키: 나중 키 우선</value>
+  </data>
+  <data name="$s_ms2godot_opt_when_you_hold_left_and_right_or_up" xml:space="preserve">
+    <value>좌우(또는 상하)를 함께 누르면 나중에 누른 키로 움직입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_where" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 서로 상쇄됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_crisp_diagonal_release" xml:space="preserve">
+    <value>대각선 이동 바로 멈춤</value>
+  </data>
+  <data name="$s_ms2godot_opt_skips_the_short_diagonal_hold_when" xml:space="preserve">
+    <value>방향키 두 개를 놓을 때 대각선이 잠깐 유지되는 것을 없앱니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_50_ms" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 50ms 동안 유지됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_responsive_rope" xml:space="preserve">
+    <value>빠른 줄타기 반응</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_ropes_and_ladders_you_turn_at_once" xml:space="preserve">
+    <value>줄과 사다리에서 바로 방향을 바꾸고, 위를 누르고 있으면 줄을 잡습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_rope" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작의 방식입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_combat" xml:space="preserve">
+    <value>전투</value>
+  </data>
+  <data name="$s_ms2godot_opt_original_enemy_hit_shake" xml:space="preserve">
+    <value>원작의 적 피격 흔들림</value>
+  </data>
+  <data name="$s_ms2godot_opt_enemies_shake_every_frame_when_hit_as" xml:space="preserve">
+    <value>맞은 적이 원작처럼 매 프레임 흔들립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_a_smoother_shake" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 더 부드럽게 흔들립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_instant_hit_feedback" xml:space="preserve">
+    <value>즉시 타격 효과</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_hit_spark_and_flash_at_once" xml:space="preserve">
+    <value>서버의 응답 전에 타격 불꽃과 번쩍임을 바로 보여 줍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_looks_only_damage_still" xml:space="preserve">
+    <value>기본값: 꺼짐. 보이는 것만 바뀌며 대미지는 서버가 정합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_expiring_buff_debuff_pulse" xml:space="preserve">
+    <value>곧 끝날 버프 깜빡임</value>
+  </data>
+  <data name="$s_ms2godot_opt_buff_and_debuff_icons_pulse_gently_in" xml:space="preserve">
+    <value>버프와 디버프 아이콘이 마지막 3초 동안 부드럽게 깜빡입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_projected_enemy_aoe_telegraphs" xml:space="preserve">
+    <value>지형에 맞춘 범위 경고</value>
+  </data>
+  <data name="$s_ms2godot_opt_enemy_area_warnings_are_drawn_onto" xml:space="preserve">
+    <value>적의 범위 공격 경고를 비탈과 계단에서도 땅 모양에 맞춰 그립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_flat" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작의 평평한 표시입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_distinct_unusable_quickslot_cues" xml:space="preserve">
+    <value>퀵슬롯 사용 불가 이유 색</value>
+  </data>
+  <data name="$s_ms2godot_opt_quick_slots_you_cannot_use_are_tinted" xml:space="preserve">
+    <value>쓸 수 없는 퀵슬롯을 SP 부족, 사거리 밖 등 이유에 따라 다른 색으로 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_one" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 모두 회색입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_off_bar_cooldown_tracker" xml:space="preserve">
+    <value>다른 페이지 재사용 시간</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_cooldowns_of_skills_on_the" xml:space="preserve">
+    <value>다른 퀵슬롯 페이지에 있는 스킬의 재사용 대기 시간을 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_low_hp_urgency" xml:space="preserve">
+    <value>낮은 HP 경고</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_red_screen_pulse_that_grows_below" xml:space="preserve">
+    <value>HP가 15% 아래로 내려가면 화면이 붉게 깜빡이고, 줄어들수록 강해집니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_pulse" xml:space="preserve">
+    <value>깜빡임</value>
+  </data>
+  <data name="$s_ms2godot_opt_pulse_audio" xml:space="preserve">
+    <value>깜빡임 + 소리</value>
+  </data>
+  <data name="$s_ms2godot_opt_boss_debuff_filter" xml:space="preserve">
+    <value>보스 디버프 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_which_debuffs_show_on_a_bosss_hp_bar" xml:space="preserve">
+    <value>보스의 HP 바에 어떤 디버프를 표시할지 정합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_same_as_status_text" xml:space="preserve">
+    <value>기본값: 상태 정보와 같습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_status" xml:space="preserve">
+    <value>기본 (상태 정보)</value>
+  </data>
+  <data name="$s_ms2godot_opt_all" xml:space="preserve">
+    <value>전체</value>
+  </data>
+  <data name="$s_ms2godot_opt_mine_only" xml:space="preserve">
+    <value>내 것만</value>
+  </data>
+  <data name="$s_ms2godot_opt_mine_raid" xml:space="preserve">
+    <value>나 + 레이드</value>
+  </data>
+  <data name="$s_ms2godot_opt_boss_hp_format" xml:space="preserve">
+    <value>보스 HP 형식</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_the_boss_hp_bar_shows_numbers" xml:space="preserve">
+    <value>보스 HP 바의 숫자를 줄임, 퍼센트, 원래 값 중 무엇으로 표시할지 정합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_compact_raw_the_original" xml:space="preserve">
+    <value>기본값: 줄임 + %. 원래 값은 원작과 같습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact" xml:space="preserve">
+    <value>줄임 + %</value>
+  </data>
+  <data name="$s_ms2godot_opt_commas" xml:space="preserve">
+    <value>자릿수 구분 + %</value>
+  </data>
+  <data name="$s_ms2godot_opt_raw_original" xml:space="preserve">
+    <value>원래 값 (원작)</value>
+  </data>
+  <data name="$s_ms2godot_opt_cooldown_ready_alert" xml:space="preserve">
+    <value>재사용 가능 알림</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_chime_and_an_icon_flash_when_a" xml:space="preserve">
+    <value>스킬을 다시 쓸 수 있게 되면 소리가 나고 아이콘이 번쩍입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_5s" xml:space="preserve">
+    <value>5초 이상</value>
+  </data>
+  <data name="$s_ms2godot_opt_8s" xml:space="preserve">
+    <value>8초 이상</value>
+  </data>
+  <data name="$s_ms2godot_opt_15s" xml:space="preserve">
+    <value>15초 이상</value>
+  </data>
+  <data name="$s_ms2godot_opt_30s" xml:space="preserve">
+    <value>30초 이상</value>
+  </data>
+  <data name="$s_ms2godot_opt_skill_effects" xml:space="preserve">
+    <value>스킬 이펙트</value>
+  </data>
+  <data name="$s_ms2godot_opt_party_effect_opacity" xml:space="preserve">
+    <value>파티 이펙트 진하기</value>
+  </data>
+  <data name="$s_ms2godot_opt_dims_your_partys_skill_effects_0" xml:space="preserve">
+    <value>파티원의 스킬 이펙트를 흐리게 합니다. 0%이면 숨깁니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_lower_values_also_save" xml:space="preserve">
+    <value>기본값: 100%. 낮추면 큰 전투에서 그래픽 카드 부담도 줄어듭니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_100_default" xml:space="preserve">
+    <value>100% (기본)</value>
+  </data>
+  <data name="$s_ms2godot_opt_0_hide" xml:space="preserve">
+    <value>0% (숨김)</value>
+  </data>
+  <data name="$s_ms2godot_opt_other_player_effect_opacity" xml:space="preserve">
+    <value>다른 플레이어 이펙트 진하기</value>
+  </data>
+  <data name="$s_ms2godot_opt_dims_skill_effects_of_players_outside" xml:space="preserve">
+    <value>파티에 없는 플레이어의 스킬 이펙트를 흐리게 합니다. 0%이면 숨깁니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_lower_values_also_save_2" xml:space="preserve">
+    <value>기본값: 100%. 낮추면 마을에서 그래픽 카드 부담도 줄어듭니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_party_heal_buff_zones" xml:space="preserve">
+    <value>파티 회복·버프 장판</value>
+  </data>
+  <data name="$s_ms2godot_opt_keeps_party_heal_and_buff_zones" xml:space="preserve">
+    <value>파티 이펙트를 흐리게 해도 회복과 버프 장판은 또렷하게 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_full_opacity" xml:space="preserve">
+    <value>기본값: 또렷하게.</value>
+  </data>
+  <data name="$s_ms2godot_opt_full_opacity_default" xml:space="preserve">
+    <value>또렷하게 (기본)</value>
+  </data>
+  <data name="$s_ms2godot_opt_match_party_opacity" xml:space="preserve">
+    <value>파티 이펙트와 같게</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows" xml:space="preserve">
+    <value>창</value>
+  </data>
+  <data name="$s_ms2godot_opt_remember_utility_panel_state" xml:space="preserve">
+    <value>보조 창 상태 기억</value>
+  </data>
+  <data name="$s_ms2godot_opt_keeps_the_dps_meter_quest_guide_and" xml:space="preserve">
+    <value>미터기, 퀘스트 안내, 미니맵을 마지막에 열거나 닫은 대로 유지합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_which_2" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 매번 초기화됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_toggle_large_minimap_with_tab" xml:space="preserve">
+    <value>Tab으로 큰 미니맵 열기</value>
+  </data>
+  <data name="$s_ms2godot_opt_tab_opens_and_closes_the_large" xml:space="preserve">
+    <value>Tab으로 큰 미니맵을 여닫습니다. Esc로도 닫힙니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_original_key" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작의 키를 씁니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_mouse_wheel_zooms_minimap" xml:space="preserve">
+    <value>휠로 미니맵 확대·축소</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_mouse_wheel_zooms_the_minimap" xml:space="preserve">
+    <value>마우스 휠로 미니맵을 확대·축소합니다. Shift+휠은 크기를 바꿉니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_window_edge_snapping" xml:space="preserve">
+    <value>창 가장자리 붙이기</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows_snap_to_screen_edges_and_to" xml:space="preserve">
+    <value>창이 화면 가장자리와 다른 창에 붙습니다. Alt를 누르고 끌면 자유롭게 움직입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_world_map_zoom_animation" xml:space="preserve">
+    <value>월드맵 확대 애니메이션</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_world_map_glides_between_zoom" xml:space="preserve">
+    <value>월드맵이 확대 단계 사이를 부드럽게 움직입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_jump" xml:space="preserve">
+    <value>기본값: 켜짐. 끄면 원작처럼 바로 바뀝니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_box_close_fade" xml:space="preserve">
+    <value>메시지 창 서서히 닫기</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_boxes_fade_out_when_they" xml:space="preserve">
+    <value>메시지 창이 닫힐 때 서서히 사라집니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_original_which" xml:space="preserve">
+    <value>기본값: 켜짐. 끄면 원작처럼 바로 닫힙니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_box_key_hints" xml:space="preserve">
+    <value>메시지 창 키 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_message_box_buttons_show_their_key" xml:space="preserve">
+    <value>메시지 창의 버튼에 [Enter]나 [Esc] 같은 키를 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_tooltip_delay" xml:space="preserve">
+    <value>툴팁 표시 지연</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_long_a_tooltip_waits_before_it" xml:space="preserve">
+    <value>툴팁이 나타나기까지 걸리는 시간입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_classic_the_originals_delay" xml:space="preserve">
+    <value>기본값: 클래식 (원작의 지연).</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic" xml:space="preserve">
+    <value>클래식</value>
+  </data>
+  <data name="$s_ms2godot_opt_instant" xml:space="preserve">
+    <value>즉시</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooth" xml:space="preserve">
+    <value>부드럽게</value>
+  </data>
+  <data name="$s_ms2godot_opt_window_animation" xml:space="preserve">
+    <value>창 애니메이션</value>
+  </data>
+  <data name="$s_ms2godot_opt_speed_of_the_open_and_close_motion_of" xml:space="preserve">
+    <value>창이 열리고 닫히는 속도입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_classic_240_ms_the_original" xml:space="preserve">
+    <value>기본값: 클래식 (240ms, 원작).</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic_240_ms" xml:space="preserve">
+    <value>클래식 (240ms)</value>
+  </data>
+  <data name="$s_ms2godot_opt_snappy_120_ms" xml:space="preserve">
+    <value>빠르게 (120ms)</value>
+  </data>
+  <data name="$s_ms2godot_opt_instant_0_ms" xml:space="preserve">
+    <value>즉시 (0ms)</value>
+  </data>
+  <data name="$s_ms2godot_opt_ui_scroll_speed" xml:space="preserve">
+    <value>스크롤 속도</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_far_lists_and_text_move_per_mouse" xml:space="preserve">
+    <value>마우스 휠 한 칸에 목록과 글이 움직이는 양입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_classic_1_line_the_original" xml:space="preserve">
+    <value>기본값: 클래식 (1줄, 원작).</value>
+  </data>
+  <data name="$s_ms2godot_opt_classic_1_line" xml:space="preserve">
+    <value>클래식 (1줄)</value>
+  </data>
+  <data name="$s_ms2godot_opt_n0_lines" xml:space="preserve">
+    <value>{0}줄</value>
+  </data>
+  <data name="$s_ms2godot_opt_map_pins" xml:space="preserve">
+    <value>지도 핀...</value>
+  </data>
+  <data name="$s_ms2godot_opt_sets_names_and_removes_your_own_marks" xml:space="preserve">
+    <value>이 맵의 미니맵에 내 표시를 놓고, 이름을 붙이고, 제거합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_shift_click_on_the_minimap_sets_one" xml:space="preserve">
+    <value>미니맵을 Shift+클릭하면 그곳에 핀이 놓입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_npc_talk" xml:space="preserve">
+    <value>NPC 대화</value>
+  </data>
+  <data name="$s_ms2godot_opt_single_click_talk_choices" xml:space="preserve">
+    <value>한 번 클릭으로 대답 선택</value>
+  </data>
+  <data name="$s_ms2godot_opt_one_click_picks_an_npc_talk_choice" xml:space="preserve">
+    <value>NPC 대화에서 한 번 클릭하면 대답이 선택됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_select" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작처럼 고른 뒤 확인합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_fast_npc_talk" xml:space="preserve">
+    <value>빠른 NPC 대화</value>
+  </data>
+  <data name="$s_ms2godot_opt_npc_talk_text_shows_faster_hold_the" xml:space="preserve">
+    <value>대화 글이 더 빨리 나옵니다. 키를 누르고 있으면 페이지가 넘어갑니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat" xml:space="preserve">
+    <value>채팅</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat_timestamps" xml:space="preserve">
+    <value>채팅 시간 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_your_local_time_hh_mm_in_front" xml:space="preserve">
+    <value>채팅 줄마다 앞에 현재 시간 [HH:MM]을 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat_timestamps_with_seconds" xml:space="preserve">
+    <value>채팅 시간에 초 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_adds_seconds_to_chat_timestamps" xml:space="preserve">
+    <value>채팅 시간에 초를 추가합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_chat_timestamps" xml:space="preserve">
+    <value>기본값: 꺼짐. 채팅 시간 표시가 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_copy_chat_lines" xml:space="preserve">
+    <value>채팅 줄 복사</value>
+  </data>
+  <data name="$s_ms2godot_opt_right_click_a_chat_line_or_a_name_to" xml:space="preserve">
+    <value>채팅 줄이나 이름을 오른쪽 클릭하면 복사됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_save_chat_log_to_file" xml:space="preserve">
+    <value>채팅 기록 파일로 저장</value>
+  </data>
+  <data name="$s_ms2godot_opt_writes_your_chat_to_a_text_file_on" xml:space="preserve">
+    <value>채팅 내용을 디스크의 텍스트 파일에 기록합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_clickable_web_links" xml:space="preserve">
+    <value>웹 링크 클릭</value>
+  </data>
+  <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
+    <value>채팅에 있는 웹 주소를 클릭할 수 있습니다. 브라우저를 열기 전에 주소를 보여 주고 묻습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
+    <value>기본값: 켜짐.</value>
+  </data>
+  <data name="$s_ms2godot_opt_own_name_in_chat" xml:space="preserve">
+    <value>채팅 속 내 이름</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_your_name_or_the_whole_line_in" xml:space="preserve">
+    <value>다른 플레이어가 채팅에 내 이름을 쓰면 이름이나 줄 전체를 주황색으로 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_name_the_original_had_no_mark" xml:space="preserve">
+    <value>기본값: 이름. 원작에는 표시가 없었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_name" xml:space="preserve">
+    <value>이름</value>
+  </data>
+  <data name="$s_ms2godot_opt_whole_line" xml:space="preserve">
+    <value>줄 전체</value>
+  </data>
+  <data name="$s_ms2godot_opt_notifications" xml:space="preserve">
+    <value>알림</value>
+  </data>
+  <data name="$s_ms2godot_opt_flash_taskbar_when_tabbed_out" xml:space="preserve">
+    <value>작업 표시줄 깜빡임</value>
+  </data>
+  <data name="$s_ms2godot_opt_flashes_the_taskbar_when_something" xml:space="preserve">
+    <value>게임이 백그라운드에 있을 때 할 일이 생기면 작업 표시줄이 깜빡입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_desktop_notification_when_tabbed_out" xml:space="preserve">
+    <value>바탕 화면 알림</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_desktop_notification_when" xml:space="preserve">
+    <value>게임이 백그라운드에 있을 때 할 일이 생기면 바탕 화면에 알림을 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on" xml:space="preserve">
+    <value>알림 항목</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_whisper" xml:space="preserve">
+    <value>귓속말</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_whispers" xml:space="preserve">
+    <value>귓속말이 오면 알립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_needs_a_taskbar_or_desktop" xml:space="preserve">
+    <value>기본값: 켜짐. 작업 표시줄이나 바탕 화면 알림이 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_party_invite" xml:space="preserve">
+    <value>파티 초대</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_party_invites" xml:space="preserve">
+    <value>파티 초대를 받으면 알립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_trade_request" xml:space="preserve">
+    <value>거래 요청</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_trade_requests" xml:space="preserve">
+    <value>거래 요청을 받으면 알립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_ready_check" xml:space="preserve">
+    <value>준비 확인</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_party_and_dungeon_ready" xml:space="preserve">
+    <value>파티와 던전의 준비 확인이 시작되면 알립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_guild_invite" xml:space="preserve">
+    <value>길드 초대</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_on_guild_invites" xml:space="preserve">
+    <value>길드 초대를 받으면 알립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_own_death" xml:space="preserve">
+    <value>내 캐릭터 사망</value>
+  </data>
+  <data name="$s_ms2godot_opt_alerts_when_your_character_dies" xml:space="preserve">
+    <value>내 캐릭터가 죽으면 알립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_alert_on_own_name_in_chat" xml:space="preserve">
+    <value>채팅에서 내 이름 언급</value>
+  </data>
+  <data name="$s_ms2godot_opt_flashes_the_taskbar_when_another" xml:space="preserve">
+    <value>게임이 백그라운드에 있을 때 다른 플레이어가 채팅에 내 이름을 쓰면 작업 표시줄이 깜빡입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_privacy" xml:space="preserve">
+    <value>개인 정보</value>
+  </data>
+  <data name="$s_ms2godot_opt_streamer_mode" xml:space="preserve">
+    <value>방송 모드</value>
+  </data>
+  <data name="$s_ms2godot_opt_hides_names_whispers_your_guild_and" xml:space="preserve">
+    <value>이름, 귓속말, 내 길드, 서버 이름을 화면에서 숨깁니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_discord_rich_presence" xml:space="preserve">
+    <value>Discord 상태 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_your_status_level_and_job_in" xml:space="preserve">
+    <value>Discord에 내 상태, 레벨, 직업을 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_the_discord_app" xml:space="preserve">
+    <value>기본값: 꺼짐. Discord 앱이 실행 중이어야 합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hide_map_name_in_discord" xml:space="preserve">
+    <value>Discord에서 맵 이름 숨기기</value>
+  </data>
+  <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
+    <value>Discord에 맵과 던전 이름을 표시하지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
+    <value>스크린샷</value>
+  </data>
+  <data name="$s_ms2godot_opt_lossless_png_screenshots" xml:space="preserve">
+    <value>무손실 PNG 스크린샷</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_screenshots_as_lossless_png" xml:space="preserve">
+    <value>스크린샷을 JPEG 대신 무손실 PNG로 저장합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_png_files_are_larger" xml:space="preserve">
+    <value>기본값: 꺼짐. PNG 파일은 용량이 더 큽니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_map_and_channel_in_screenshots" xml:space="preserve">
+    <value>스크린샷에 맵과 채널 기록</value>
+  </data>
+  <data name="$s_ms2godot_opt_writes_the_map_channel_and_time_into" xml:space="preserve">
+    <value>스크린샷 파일에 맵, 채널, 시간을 기록합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_map_name_in_screenshot_file_names" xml:space="preserve">
+    <value>파일 이름에 맵 이름 넣기</value>
+  </data>
+  <data name="$s_ms2godot_opt_adds_the_map_name_to_screenshot_file" xml:space="preserve">
+    <value>스크린샷 파일 이름에 맵 이름을 추가합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_shift_screenshot_key_hides_ui" xml:space="preserve">
+    <value>Shift+스크린샷 키로 UI 숨김</value>
+  </data>
+  <data name="$s_ms2godot_opt_shift_with_the_screenshot_key_takes" xml:space="preserve">
+    <value>Shift와 스크린샷 키를 함께 누르면 UI 없이 찍습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_with_path_tracing_on_these" xml:space="preserve">
+    <value>기본값: 켜짐. 패스 트레이싱을 켜면 노이즈가 더 많습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_housing" xml:space="preserve">
+    <value>하우징</value>
+  </data>
+  <data name="$s_ms2godot_opt_export_house_layout" xml:space="preserve">
+    <value>집 배치 내보내기...</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_the_cubes_of_the_house_you_are" xml:space="preserve">
+    <value>지금 있는 집의 큐브를 파일로 저장합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_only_inside_a_house" xml:space="preserve">
+    <value>집 안에서만 쓸 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_import_house_layout" xml:space="preserve">
+    <value>집 배치 가져오기...</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_saved_layout_as_a_plan_of" xml:space="preserve">
+    <value>저장한 배치를 내 집에 안내 큐브로 보여 줍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_only_inside_your_house_nothing_is" xml:space="preserve">
+    <value>내 집에서만 쓸 수 있습니다. 자동으로 놓이지는 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_clear_house_layout_plan" xml:space="preserve">
+    <value>집 배치 안내 지우기</value>
+  </data>
+  <data name="$s_ms2godot_opt_removes_the_plans_guide_cubes" xml:space="preserve">
+    <value>배치의 안내 큐브를 없앱니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_backup_support" xml:space="preserve">
+    <value>백업 및 지원</value>
+  </data>
+  <data name="$s_ms2godot_opt_check_for_client_updates" xml:space="preserve">
+    <value>클라이언트 업데이트 확인</value>
+  </data>
+  <data name="$s_ms2godot_opt_checks_once_a_day_whether_a_new" xml:space="preserve">
+    <value>하루에 한 번 새 버전이 나왔는지 확인합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_takes_effect_after_a" xml:space="preserve">
+    <value>기본값: 꺼짐. 다시 시작하면 적용됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_handheld_preset" xml:space="preserve">
+    <value>휴대용 기기 설정</value>
+  </data>
+  <data name="$s_ms2godot_opt_saves_battery_on_a_handheld_30_fps_15" xml:space="preserve">
+    <value>휴대용 기기의 배터리를 아낍니다. 30 FPS, 백그라운드 15, FSR, 램프 그림자·레이 트레이싱·안티에일리어싱 없음, 보통 시야 거리. 끄면 원래 설정으로 돌아갑니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_lamp_shadows_and_ray" xml:space="preserve">
+    <value>기본값: 꺼짐. 램프 그림자와 레이 트레이싱은 다음 맵부터, 패스 트레이싱은 다음 실행부터 바뀝니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_limit_frame_rate_in_background" xml:space="preserve">
+    <value>백그라운드 프레임 제한</value>
+  </data>
+  <data name="$s_ms2godot_opt_caps_the_frame_rate_while_the_game_is" xml:space="preserve">
+    <value>게임이 백그라운드에 있거나 최소화되면 프레임을 제한합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_frame_limit" xml:space="preserve">
+    <value>프레임 제한</value>
+  </data>
+  <data name="$s_ms2godot_opt_caps_the_frame_rate_while_the_game_is_2" xml:space="preserve">
+    <value>게임을 보고 있을 때의 프레임을 제한합니다. 사용자 지정은 10~1000입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_a_cap_saves_power_and" xml:space="preserve">
+    <value>기본값: 꺼짐. 제한하면 전력과 발열이 줄어듭니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_custom" xml:space="preserve">
+    <value>사용자 지정</value>
+  </data>
+  <data name="$s_ms2godot_opt_background_limit" xml:space="preserve">
+    <value>백그라운드 제한</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_frame_rate_cap_in_the_background" xml:space="preserve">
+    <value>백그라운드에서의 프레임 제한입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_30_fps" xml:space="preserve">
+    <value>기본값: 30 FPS.</value>
+  </data>
+  <data name="$s_ms2godot_opt_limit_when_idle" xml:space="preserve">
+    <value>입력이 없을 때 제한</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_15_frames_a_second_after_this" xml:space="preserve">
+    <value>이 시간 동안 입력이 없으면 초당 15프레임으로 그립니다. 다시 입력하면 원래대로 돌아옵니다. 전투, 던전, 거래, 낚시, 연주 중에는 적용되지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_5_minutes_with_the" xml:space="preserve">
+    <value>기본값: 꺼짐. 휴대용 기기 설정에서는 5분입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_n0_minutes" xml:space="preserve">
+    <value>{0}분</value>
+  </data>
+  <data name="$s_ms2godot_opt_quality" xml:space="preserve">
+    <value>품질</value>
+  </data>
+  <data name="$s_ms2godot_opt_3d_world_resolution_fsr_1" xml:space="preserve">
+    <value>3D 월드 해상도 (FSR 1)</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_the_3d_world_at_a_lower" xml:space="preserve">
+    <value>3D 월드를 낮은 해상도로 그리고 FSR 1로 키웁니다. UI는 선명하게 유지됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_raises_the_frame_rate_on" xml:space="preserve">
+    <value>기본값: 꺼짐. 느린 그래픽 카드에서 프레임이 올라갑니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_anisotropic_filtering" xml:space="preserve">
+    <value>이방성 필터링</value>
+  </data>
+  <data name="$s_ms2godot_opt_keeps_ground_textures_sharp_at" xml:space="preserve">
+    <value>비스듬히 본 바닥 무늬를 선명하게 유지합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_4x_higher_costs_a_little_gpu" xml:space="preserve">
+    <value>기본값: 4x. 높이면 그래픽 카드 부담이 조금 늘어납니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_screen_space_aa" xml:space="preserve">
+    <value>안티에일리어싱</value>
+  </data>
+  <data name="$s_ms2godot_opt_smooths_jagged_edges_of_the_3d_view" xml:space="preserve">
+    <value>3D 화면의 계단 현상을 줄입니다. SMAA는 더 선명하고 FXAA는 더 가볍습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_view_distance" xml:space="preserve">
+    <value>시야 거리</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_far_away_effects_name_tags_and" xml:space="preserve">
+    <value>이펙트, 이름, 그림자를 표시하는 거리입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_the_originals_distance" xml:space="preserve">
+    <value>기본값: 100% (원작의 거리). 멀수록 그래픽 카드 부담이 늘어납니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_2" xml:space="preserve">
+    <value>기본 (100%)</value>
+  </data>
+  <data name="$s_ms2godot_opt_max_unlimited" xml:space="preserve">
+    <value>최대 (제한 없음)</value>
+  </data>
+  <data name="$s_ms2godot_opt_fsr_1_sharpness" xml:space="preserve">
+    <value>FSR 1 선명도</value>
+  </data>
+  <data name="$s_ms2godot_opt_sharpening_for_fsr_1_0_0_is_sharpest" xml:space="preserve">
+    <value>FSR 1의 선명도입니다. 0.0이 가장 선명하고 2.0이 가장 부드럽습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_0_2" xml:space="preserve">
+    <value>기본값: 0.2.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_monitor" xml:space="preserve">
+    <value>HDR 모니터</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_monitor_output" xml:space="preserve">
+    <value>HDR 출력</value>
+  </data>
+  <data name="$s_ms2godot_opt_sends_hdr_to_an_hdr_monitor" xml:space="preserve">
+    <value>HDR 모니터에 HDR로 출력합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_an_hdr_display_on" xml:space="preserve">
+    <value>기본값: 꺼짐. Windows나 Wayland의 HDR 화면이 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_peak_brightness" xml:space="preserve">
+    <value>HDR 최대 밝기</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_brightest_highlight_your_monitor" xml:space="preserve">
+    <value>모니터가 표현하는 가장 밝은 빛입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_1000_nits_set_it_to_your" xml:space="preserve">
+    <value>기본값: 1000니트. 모니터의 최대 밝기에 맞추세요.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_paper_white" xml:space="preserve">
+    <value>HDR 흰색 밝기</value>
+  </data>
+  <data name="$s_ms2godot_opt_brightness_of_the_interface_and_of" xml:space="preserve">
+    <value>UI와 보통 장면의 흰색 밝기입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_200_nits" xml:space="preserve">
+    <value>기본값: 200니트.</value>
+  </data>
+  <data name="$s_ms2godot_opt_lighting" xml:space="preserve">
+    <value>조명</value>
+  </data>
+  <data name="$s_ms2godot_opt_day_and_night_cycle" xml:space="preserve">
+    <value>낮과 밤</value>
+  </data>
+  <data name="$s_ms2godot_opt_towns_and_fields_change_with_the_time" xml:space="preserve">
+    <value>마을과 필드가 시간대에 따라 바뀝니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_takes_effect_on_the_next" xml:space="preserve">
+    <value>기본값: 꺼짐. 다음 맵부터 적용됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_traced_shadows" xml:space="preserve">
+    <value>레이 트레이싱 그림자</value>
+  </data>
+  <data name="$s_ms2godot_opt_sun_shadows_are_ray_traced" xml:space="preserve">
+    <value>햇빛 그림자를 레이 트레이싱으로 그립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_needs_a_ray_tracing_gpu" xml:space="preserve">
+    <value>기본값: 꺼짐. 레이 트레이싱을 지원하는 그래픽 카드가 필요합니다. 다음 맵부터 적용됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_traced_ambient_occlusion" xml:space="preserve">
+    <value>레이 트레이싱 주변광 차폐</value>
+  </data>
+  <data name="$s_ms2godot_opt_corners_and_contact_points_get_ray" xml:space="preserve">
+    <value>모서리와 맞닿은 곳에 레이 트레이싱 그늘을 넣습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_path_tracing" xml:space="preserve">
+    <value>패스 트레이싱</value>
+  </data>
+  <data name="$s_ms2godot_opt_path_tracing_2" xml:space="preserve">
+    <value>패스 트레이싱</value>
+  </data>
+  <data name="$s_ms2godot_opt_light_shadows_and_light_bounces_are" xml:space="preserve">
+    <value>빛, 그림자, 빛의 반사를 모두 계산해서 그립니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_needs_an" xml:space="preserve">
+    <value>실험 기능. 기본값: 꺼짐. NVIDIA RTX 3060 이상이 필요합니다. 다시 시작하면 적용됩니다. 그래픽 카드 부담이 매우 큽니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_dlss_ray_reconstruction" xml:space="preserve">
+    <value>DLSS Ray Reconstruction</value>
+  </data>
+  <data name="$s_ms2godot_opt_your_dlss_ray_reconstruction_plugin" xml:space="preserve">
+    <value>DLSS Ray Reconstruction 플러그인이 패스 트레이싱의 노이즈를 없앱니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_needs_the" xml:space="preserve">
+    <value>실험 기능. 기본값: 꺼짐. 직접 빌드한 플러그인이 필요합니다. 다음 맵부터 적용됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_reconstruction_upscaling" xml:space="preserve">
+    <value>Ray Reconstruction 업스케일링</value>
+  </data>
+  <data name="$s_ms2godot_opt_ray_reconstruction_also_upscales_the" xml:space="preserve">
+    <value>Ray Reconstruction이 화면도 키웁니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_needs_ray" xml:space="preserve">
+    <value>실험 기능. 기본값: 꺼짐. Ray Reconstruction이 필요합니다. 다음 맵부터 적용됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_effect_glow_lights" xml:space="preserve">
+    <value>이펙트 빛으로 비추기</value>
+  </data>
+  <data name="$s_ms2godot_opt_glowing_skill_effects_light_up_the" xml:space="preserve">
+    <value>빛나는 스킬 이펙트가 주변을 비춥니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_experimental_default_off_takes_effect" xml:space="preserve">
+    <value>실험 기능. 기본값: 꺼짐. 다음 맵부터 적용됩니다. 그래픽 카드 부담이 늘어납니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_touch" xml:space="preserve">
+    <value>터치</value>
+  </data>
+  <data name="$s_ms2godot_opt_left_handed_layout" xml:space="preserve">
+    <value>왼손잡이 배치</value>
+  </data>
+  <data name="$s_ms2godot_opt_swaps_the_sides_the_skill_buttons_on" xml:space="preserve">
+    <value>좌우를 바꿉니다. 스킬 버튼은 왼쪽, 스틱은 오른쪽에 놓입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_stay_on_the_skill_page" xml:space="preserve">
+    <value>스킬 페이지 유지</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_skill_buttons_stay_on_the_page" xml:space="preserve">
+    <value>스킬 버튼이 넘긴 페이지에 그대로 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_back_to_the_first" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 스킬을 쓰거나 3초가 지나면 첫 페이지로 돌아갑니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_fade_skills_after_a_fight" xml:space="preserve">
+    <value>전투 후 스킬 흐리게</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_skill_buttons_of_the_compact" xml:space="preserve">
+    <value>간편 조작의 스킬 버튼이 전투 3초 후 흐려집니다. 터치하면 바로 작동합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_always_shown" xml:space="preserve">
+    <value>기본값: 켜짐. 끄면 항상 표시됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_return_to_page_1" xml:space="preserve">
+    <value>1페이지로 돌아가기</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_compact_controls_go_back_to_the" xml:space="preserve">
+    <value>간편 조작이 마지막 스킬을 쓰고 5초 뒤 첫 페이지로 돌아갑니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_page_you_turned" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 넘긴 페이지에 그대로 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_drag_turns_the_camera" xml:space="preserve">
+    <value>끌어서 카메라 돌리기</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_drag_on_a_free_place_turns_the" xml:space="preserve">
+    <value>빈 곳을 끌면 카메라가 내 주위를 돕니다. 두 손가락으로 확대·축소합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_the_original_has_a_fixed" xml:space="preserve">
+    <value>기본값: 켜짐. 원작은 맵마다 방향이 고정되어 있으며, 끄면 그 방향을 유지합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_screen_controls" xml:space="preserve">
+    <value>화면 조작 버튼</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_a_stick_skill_buttons_and" xml:space="preserve">
+    <value>화면에 스틱, 스킬 버튼, 행동 버튼을 표시합니다. 키나 패드를 쓰면 다음 터치까지 숨깁니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_on_for_a_touch_device_on" xml:space="preserve">
+    <value>기본값: 자동 (터치 기기에서 켜짐). 켜면 PC에서도 표시하며 마우스가 손가락 역할을 합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_auto" xml:space="preserve">
+    <value>자동</value>
+  </data>
+  <data name="$s_ms2godot_opt_on" xml:space="preserve">
+    <value>켜짐</value>
+  </data>
+  <data name="$s_ms2godot_opt_phone_windows" xml:space="preserve">
+    <value>휴대폰 창</value>
+  </data>
+  <data name="$s_ms2godot_opt_draws_windows_large_enough_for_a" xml:space="preserve">
+    <value>손가락으로 누르기 좋은 크기로 창을 표시합니다. 가방과 NPC 대화는 전용 배치를 씁니다. 열려 있는 창은 그대로입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_large_on_a_phone" xml:space="preserve">
+    <value>기본값: 자동 (휴대폰은 크게, 태블릿은 조금 크게, PC는 꺼짐). 켜면 PC에서도 휴대폰 창을 씁니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_menu_icons" xml:space="preserve">
+    <value>메뉴 아이콘</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_corner_of_the_game_menus_icons" xml:space="preserve">
+    <value>메뉴 아이콘을 둘 자리입니다. 스틱 옆이면 반대쪽은 스킬 버튼이 쓰고, 스킬 아래에도 둘 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_beside_the_stick" xml:space="preserve">
+    <value>기본값: 스틱 옆.</value>
+  </data>
+  <data name="$s_ms2godot_opt_beside_the_stick" xml:space="preserve">
+    <value>스틱 옆</value>
+  </data>
+  <data name="$s_ms2godot_opt_below_the_skills" xml:space="preserve">
+    <value>스킬 아래</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_quests_and_party" xml:space="preserve">
+    <value>퀘스트와 파티 간단히</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quest_tracker_folds_to_the_traced" xml:space="preserve">
+    <value>파티 아래에 추적 중인 퀘스트와 목표만 표시합니다. 누르면 전체 목록이 열리고 바깥을 누르면 닫힙니다. 원작 창이 꺼져 있어야 합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_on_for_a_phone_off_for_a" xml:space="preserve">
+    <value>기본값: 자동 (휴대폰은 켜짐, 태블릿은 꺼짐). 끄면 원작의 위치와 크기입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_controls" xml:space="preserve">
+    <value>간편 조작</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_less_on_the_screen_one_menu" xml:space="preserve">
+    <value>화면 표시를 줄입니다. 메뉴 아이콘 하나, 작은 지도, 큰 공격 버튼 둘레에 스킬 6개씩 4페이지, 버프는 최대 5개. 나머지는 메뉴, 지도, HP 구슬을 누르면 보입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_phones_tablets_have_the" xml:space="preserve">
+    <value>기본값: 휴대폰에서. 태블릿은 전체 화면 구성을 씁니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_phones" xml:space="preserve">
+    <value>휴대폰에서</value>
+  </data>
+  <data name="$s_ms2godot_opt_always" xml:space="preserve">
+    <value>항상</value>
+  </data>
+  <data name="$s_ms2godot_opt_never" xml:space="preserve">
+    <value>사용 안 함</value>
+  </data>
+  <data name="$s_ms2godot_opt_compact_chat" xml:space="preserve">
+    <value>간단한 채팅</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_chat_is_one_line_and_a_button" xml:space="preserve">
+    <value>누르기 전까지 채팅은 한 줄과 버튼으로 표시됩니다. 그룹 대화는 그 안의 탭입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_auto_on_for_a_phone_off_for_a_2" xml:space="preserve">
+    <value>기본값: 자동 (휴대폰은 켜짐, 태블릿은 꺼짐). 끄면 원작의 채팅창입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_item_button_1" xml:space="preserve">
+    <value>아이템 버튼 1</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_of_the_first_small" xml:space="preserve">
+    <value>스킬 위 첫 번째 작은 버튼의 퀵슬롯입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_next_item_the_first_quick" xml:space="preserve">
+    <value>기본값: 다음 아이템 (아이템이 있는 첫 번째 퀵슬롯).</value>
+  </data>
+  <data name="$s_ms2godot_opt_next_item" xml:space="preserve">
+    <value>다음 아이템</value>
+  </data>
+  <data name="$s_ms2godot_opt_slot_n0" xml:space="preserve">
+    <value>슬롯 {0}</value>
+  </data>
+  <data name="$s_ms2godot_opt_item_button_2" xml:space="preserve">
+    <value>아이템 버튼 2</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_of_the_second_small" xml:space="preserve">
+    <value>스킬 위 두 번째 작은 버튼의 퀵슬롯입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_next_item_the_second_quick" xml:space="preserve">
+    <value>기본값: 다음 아이템 (아이템이 있는 두 번째 퀵슬롯).</value>
+  </data>
+  <data name="$s_ms2godot_opt_button_size" xml:space="preserve">
+    <value>버튼 크기</value>
+  </data>
+  <data name="$s_ms2godot_opt_size_of_the_on_screen_stick_and" xml:space="preserve">
+    <value>화면의 스틱과 버튼 크기입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_100_range_90_to_150" xml:space="preserve">
+    <value>기본값: 100%. 범위는 90~150%입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_button_opacity" xml:space="preserve">
+    <value>버튼 진하기</value>
+  </data>
+  <data name="$s_ms2godot_opt_how_solid_the_on_screen_controls_are" xml:space="preserve">
+    <value>화면 조작 버튼이 얼마나 또렷하게 보이는지 정합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_80_range_30_to_100" xml:space="preserve">
+    <value>기본값: 80%. 범위는 30~100%입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_button" xml:space="preserve">
+    <value>연계 버튼</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_button_2" xml:space="preserve">
+    <value>연계 버튼</value>
+  </data>
+  <data name="$s_ms2godot_opt_turns_one_skill_button_into_a_chain" xml:space="preserve">
+    <value>스킬 버튼 하나를 연계 버튼으로 만듭니다. 누를 때마다 지정한 슬롯 중 준비된 첫 번째를 사용합니다. 한 번 누르면 한 번 사용합니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_large_button" xml:space="preserve">
+    <value>큰 버튼</value>
+  </data>
+  <data name="$s_ms2godot_opt_button_n0" xml:space="preserve">
+    <value>버튼 {0}</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_first" xml:space="preserve">
+    <value>연계: 첫 번째</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries" xml:space="preserve">
+    <value>연계 버튼이 첫 번째로 시도하는 퀵슬롯입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_none" xml:space="preserve">
+    <value>기본값: 없음.</value>
+  </data>
+  <data name="$s_ms2godot_opt_none" xml:space="preserve">
+    <value>없음</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_second" xml:space="preserve">
+    <value>연계: 두 번째</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries_2" xml:space="preserve">
+    <value>연계 버튼이 두 번째로 시도하는 퀵슬롯입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_third" xml:space="preserve">
+    <value>연계: 세 번째</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries_3" xml:space="preserve">
+    <value>연계 버튼이 세 번째로 시도하는 퀵슬롯입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_chain_fourth" xml:space="preserve">
+    <value>연계: 네 번째</value>
+  </data>
+  <data name="$s_ms2godot_opt_the_quick_slot_the_chain_button_tries_4" xml:space="preserve">
+    <value>연계 버튼이 마지막으로 시도하는 퀵슬롯입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_ground_stairs_ropes_and_movement_keys" xml:space="preserve">
+    <value>땅, 계단, 줄, 이동 키.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hit_feedback_combat_cues_and_skill" xml:space="preserve">
+    <value>타격 효과, 전투 신호, 스킬 이펙트.</value>
+  </data>
+  <data name="$s_ms2godot_opt_windows_the_minimap_message_boxes_and" xml:space="preserve">
+    <value>창, 미니맵, 메시지 창, NPC 대화.</value>
+  </data>
+  <data name="$s_ms2godot_opt_chat_timestamps_copying_and_the_chat" xml:space="preserve">
+    <value>채팅 시간, 복사, 기록 저장.</value>
+  </data>
+  <data name="$s_ms2godot_opt_taskbar_and_desktop_alerts_and_what" xml:space="preserve">
+    <value>작업 표시줄과 바탕 화면 알림, 그리고 알림 항목.</value>
+  </data>
+  <data name="$s_ms2godot_opt_streamer_mode_and_the_discord_status" xml:space="preserve">
+    <value>방송 모드와 Discord 상태.</value>
+  </data>
+  <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
+    <value>스크린샷 형식, 정보, 폴더.</value>
+  </data>
+  <data name="$s_ms2godot_opt_save_load_and_clear_your_house_layout" xml:space="preserve">
+    <value>집 배치 저장, 불러오기, 지우기.</value>
+  </data>
+  <data name="$s_ms2godot_opt_settings_backup_bug_reports_logs_and" xml:space="preserve">
+    <value>설정 백업, 버그 신고, 로그, 빠른 설정.</value>
+  </data>
+  <data name="$s_ms2godot_opt_performance" xml:space="preserve">
+    <value>성능</value>
+  </data>
+  <data name="$s_ms2godot_opt_frame_rate_limits_and_render_quality" xml:space="preserve">
+    <value>프레임 제한과 화면 품질.</value>
+  </data>
+  <data name="$s_ms2godot_opt_hdr_output_and_its_brightness" xml:space="preserve">
+    <value>HDR 출력과 밝기.</value>
+  </data>
+  <data name="$s_ms2godot_opt_day_and_night_ray_traced_shadows_and" xml:space="preserve">
+    <value>낮과 밤, 레이 트레이싱 그림자, 패스 트레이싱.</value>
+  </data>
+  <data name="$s_ms2godot_opt_gamepad_settings" xml:space="preserve">
+    <value>게임 패드 설정</value>
+  </data>
+  <data name="$s_ms2godot_opt_sticks_camera_rumble_and_button" xml:space="preserve">
+    <value>게임 패드의 스틱, 카메라, 진동, 버튼 그림.</value>
+  </data>
+  <data name="$s_ms2godot_opt_on_screen_stick_skill_buttons_and" xml:space="preserve">
+    <value>터치 화면용 스틱, 스킬 버튼, 카메라.</value>
+  </data>
+  <data name="$s_ms2godot_opt_turns_down_only_the_loudest_peaks_when" xml:space="preserve">
+    <value>소리가 겹쳐 가장 큰 부분만 부드럽게 낮춰 깨지는 소리를 막습니다. 더 작은 소리는 바뀌지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_on_off_the_originals_raw_mix" xml:space="preserve">
+    <value>기본값: 켜짐. 끄면 원작 그대로의 소리입니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_makes_the_low_volume_steps_quieter_so" xml:space="preserve">
+    <value>낮은 볼륨 단계를 더 작게 만들어 단계마다 크기가 고르게 변합니다. 0단계는 그대로 무음이고 10단계는 이전과 같은 크기입니다. 저장된 단계는 바뀌지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
+    <value>기본값: 꺼짐. 끄면 원작의 직선 곡선입니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
+    <value>확정하기 전에 거래 내용을 확인하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_give" xml:space="preserve">
+    <value>주는 것</value>
+  </data>
+  <data name="$s_ms2godot_say_you_get" xml:space="preserve">
+    <value>받는 것</value>
+  </data>
+  <data name="$s_ms2godot_say_nothing" xml:space="preserve">
+    <value>없음</value>
+  </data>
+  <data name="$s_ms2godot_say_the_other_side_changed_its_offer" xml:space="preserve">
+    <value>내가 잠근 뒤에 상대가 물품을 바꿨습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_get_nothing_in_this_trade" xml:space="preserve">
+    <value>이 거래에서 받는 것이 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_your_bag_is_too_full_for_all_of_this" xml:space="preserve">
+    <value>가방에 자리가 모자랍니다. 들어가지 않는 것은 사라질 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_new" xml:space="preserve">
+    <value>(새로 추가)</value>
+  </data>
+  <data name="$s_ms2godot_say_no_longer_offered" xml:space="preserve">
+    <value>빠진 것:</value>
+  </data>
+  <data name="$s_ms2godot_say_and_n0_more" xml:space="preserve">
+    <value>외 {0}개</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_item" xml:space="preserve">
+    <value>아이템 {0}개</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_items" xml:space="preserve">
+    <value>아이템 {0}개</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_mesos" xml:space="preserve">
+    <value>{0} 메소</value>
+  </data>
+  <data name="$s_ms2godot_say_fee_n0" xml:space="preserve">
+    <value>(수수료 {0})</value>
+  </data>
+  <data name="$s_ms2godot_say_was_n0" xml:space="preserve">
+    <value>(이전 {0})</value>
+  </data>
+  <data name="$s_ms2godot_say_limit_break_n0" xml:space="preserve">
+    <value>한계돌파 {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_item_n0" xml:space="preserve">
+    <value>아이템 {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_the_server_closed_the_session_return" xml:space="preserve">
+    <value>서버가 접속을 종료했습니다. 로그인 화면에서 다시 접속하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_could_not_reconnect_after_multiple" xml:space="preserve">
+    <value>여러 번 시도했지만 다시 접속하지 못했습니다. 인터넷 연결을 확인하거나 로그인 화면으로 돌아가세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_network_is_unreachable_check_your" xml:space="preserve">
+    <value>네트워크에 연결할 수 없습니다. 인터넷 연결을 확인하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_dropped_due_to_a_network" xml:space="preserve">
+    <value>네트워크 오류로 연결이 끊겼습니다. 다시 접속해 보세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_was_aborted_by_your" xml:space="preserve">
+    <value>네트워크나 방화벽이 연결을 끊었습니다. 다시 접속해 보세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_was_reset_by_the_server" xml:space="preserve">
+    <value>서버가 연결을 끊었습니다. 인터넷이나 서버 상태를 확인하고 다시 접속하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_connection_timed_out_check_your" xml:space="preserve">
+    <value>연결 시간이 초과되었습니다. 인터넷 연결이나 서버 상태를 확인하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_server_refused_the_connection_the" xml:space="preserve">
+    <value>서버가 연결을 거부했습니다. 서버가 꺼져 있거나 다시 시작하는 중일 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_server_host_is_down_check_server" xml:space="preserve">
+    <value>서버가 내려가 있습니다. 서버 상태를 확인하고 나중에 다시 시도하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_server_host_is_unreachable_check_your" xml:space="preserve">
+    <value>서버에 닿을 수 없습니다. 인터넷 연결이나 방화벽을 확인하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_server_address_could_not_be_resolved" xml:space="preserve">
+    <value>서버 주소를 찾을 수 없습니다. 서버 이름이나 DNS를 확인하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_temporary_dns_lookup_failure_wait_a" xml:space="preserve">
+    <value>일시적인 DNS 오류입니다. 잠시 뒤에 다시 시도하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_check_your_internet_connection_or" xml:space="preserve">
+    <value>인터넷 연결이나 서버 상태를 확인하고 다시 시도하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_disconnected_error_n0" xml:space="preserve">
+    <value>연결이 끊겼습니다 (오류 {0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_error_n0" xml:space="preserve">
+    <value>(오류 {0})</value>
+  </data>
+  <data name="$s_ms2godot_say_map_transfer_failed_error_n0_please" xml:space="preserve">
+    <value>맵을 이동하지 못했습니다 (오류 {0}). 잠시 뒤에 다시 시도하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_login_failed_error_n0_please_try" xml:space="preserve">
+    <value>로그인하지 못했습니다 (오류 {0}). 다시 시도하거나 서버 상태를 확인하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_unexpected_login_error_code_n0_error" xml:space="preserve">
+    <value>로그인 중 예상하지 못한 오류가 났습니다 (코드 {0}, 오류 {1}). 다시 시도하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_unexpected_login_error_code_n0_please" xml:space="preserve">
+    <value>로그인 중 예상하지 못한 오류가 났습니다 (코드 {0}). 다시 시도하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_disabled_in_pvp_arena" xml:space="preserve">
+    <value>PvP, 투기장, 서바이벌 지역에서는 사진 모드를 쓸 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_disabled_in_minigame" xml:space="preserve">
+    <value>미니게임과 이벤트 맵에서는 사진 모드를 쓸 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_disabled_in_maze_and" xml:space="preserve">
+    <value>미로와 숨겨진 길에서는 사진 모드를 쓸 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_cannot_be_used_while_in" xml:space="preserve">
+    <value>전투 중에는 사진 모드를 쓸 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_stand_still_on_the_ground_to_use" xml:space="preserve">
+    <value>사진 모드를 쓰려면 땅에 가만히 서 있으세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_cannot_be_used_during" xml:space="preserve">
+    <value>컷씬 중에는 사진 모드를 쓸 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_cannot_be_used_while" xml:space="preserve">
+    <value>쓰러져 있는 동안에는 사진 모드를 쓸 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode_is_not_available_right_now" xml:space="preserve">
+    <value>지금은 사진 모드를 쓸 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_enter_a_house_to_save_its_layout" xml:space="preserve">
+    <value>배치를 저장하려면 집에 들어가세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_house_has_no_placed_cubes_to" xml:space="preserve">
+    <value>이 집에는 저장할 큐브가 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_house_layout_plan_was_cleared" xml:space="preserve">
+    <value>집 배치 안내를 지웠습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_there_is_no_house_layout_plan_to" xml:space="preserve">
+    <value>지울 집 배치 안내가 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_saved_n0_cube" xml:space="preserve">
+    <value>집 배치를 저장했습니다: 큐브 {0}개.</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_saved_n0_cubes" xml:space="preserve">
+    <value>집 배치를 저장했습니다: 큐브 {0}개.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cube_outside_the_area_was_left_out" xml:space="preserve">
+    <value>영역 밖의 큐브 {0}개는 제외했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_outside_the_area_were_left" xml:space="preserve">
+    <value>영역 밖의 큐브 {0}개는 제외했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_house_layout_could_not_be_saved" xml:space="preserve">
+    <value>집 배치를 저장하지 못했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_file_is_not_a_house_layout_that" xml:space="preserve">
+    <value>불러올 수 있는 집 배치 파일이 아닙니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_loaded" xml:space="preserve">
+    <value>집 배치를 불러왔습니다</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cube_n1" xml:space="preserve">
+    <value>큐브 {0}개: {1}.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_n1" xml:space="preserve">
+    <value>큐브 {0}개: {1}.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_built" xml:space="preserve">
+    <value>놓음 {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_to_place" xml:space="preserve">
+    <value>놓을 것 {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_to_turn" xml:space="preserve">
+    <value>돌릴 것 {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_where_other_items_stand" xml:space="preserve">
+    <value>다른 물건이 있는 곳 {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_outside_this_house" xml:space="preserve">
+    <value>이 집 밖 {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cube_the_plan_shows_in_your_own" xml:space="preserve">
+    <value>큐브 {0}개. 안내는 내 집에서 표시됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_the_plan_shows_in_your_own" xml:space="preserve">
+    <value>큐브 {0}개. 안내는 내 집에서 표시됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_entry_of_the_file_was_left_out" xml:space="preserve">
+    <value>파일의 항목 {0}개를 제외했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_entries_of_the_file_were_left_out" xml:space="preserve">
+    <value>파일의 항목 {0}개를 제외했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_attached_cube_hangs_on_a_cube_the" xml:space="preserve">
+    <value>붙어 있는 큐브 {0}개가 파일에 없는 큐브에 달려 있습니다 (집에 원래 있던 것일 수 있습니다).</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_attached_cubes_hang_on_a_cube_the" xml:space="preserve">
+    <value>붙어 있는 큐브 {0}개가 파일에 없는 큐브에 달려 있습니다 (집에 원래 있던 것일 수 있습니다).</value>
+  </data>
+  <data name="$s_ms2godot_say_your_furnishing_storage_holds_every" xml:space="preserve">
+    <value>더 필요한 아이템이 건설 보관함에 모두 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_missing_items" xml:space="preserve">
+    <value>없는 아이템:</value>
+  </data>
+  <data name="$s_ms2godot_say_and_n0_more_see_the_chat_log" xml:space="preserve">
+    <value>외 {0}개 (채팅창 참고)</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout_items_missing_from_your" xml:space="preserve">
+    <value>집 배치: 건설 보관함에 없는 아이템</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_n0_stored_n1" xml:space="preserve">
+    <value>(필요 {0}, 보관 {1})</value>
+  </data>
+  <data name="$s_ms2godot_say_whisper" xml:space="preserve">
+    <value>귓속말</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_whisper" xml:space="preserve">
+    <value>귓속말을 받았습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_party_invite" xml:space="preserve">
+    <value>파티 초대</value>
+  </data>
+  <data name="$s_ms2godot_say_party_invite_from_n0" xml:space="preserve">
+    <value>{0} 님이 파티에 초대했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_party_invite" xml:space="preserve">
+    <value>파티 초대를 받았습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_trade_request" xml:space="preserve">
+    <value>거래 요청</value>
+  </data>
+  <data name="$s_ms2godot_say_trade_request_from_n0" xml:space="preserve">
+    <value>{0} 님이 거래를 요청했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_trade_request" xml:space="preserve">
+    <value>거래 요청을 받았습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_ready_check" xml:space="preserve">
+    <value>준비 확인</value>
+  </data>
+  <data name="$s_ms2godot_say_a_party_or_dungeon_ready_check" xml:space="preserve">
+    <value>파티나 던전의 준비 확인이 시작되었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_guild_invite" xml:space="preserve">
+    <value>길드 초대</value>
+  </data>
+  <data name="$s_ms2godot_say_guild_invite_to_n0" xml:space="preserve">
+    <value>{0} 길드에 초대받았습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_received_a_guild_invite" xml:space="preserve">
+    <value>길드 초대를 받았습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_character_died" xml:space="preserve">
+    <value>캐릭터 사망</value>
+  </data>
+  <data name="$s_ms2godot_say_your_character_has_died" xml:space="preserve">
+    <value>내 캐릭터가 죽었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_wrote_your_name_in_chat" xml:space="preserve">
+    <value>{0} 님이 채팅에서 내 이름을 썼습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_your_name_was_written_in_chat" xml:space="preserve">
+    <value>채팅에 내 이름이 나왔습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_map_has_all_its_12_pins" xml:space="preserve">
+    <value>이 맵에 핀 12개를 모두 썼습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_enter_a_name_first" xml:space="preserve">
+    <value>먼저 이름을 입력하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_pin_is_gone" xml:space="preserve">
+    <value>이 핀은 이제 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_pin_could_not_be_saved" xml:space="preserve">
+    <value>핀을 저장하지 못했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_pins_are_kept_for_characters_in_the" xml:space="preserve">
+    <value>핀은 게임에 접속한 캐릭터만 쓸 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_pin_n0" xml:space="preserve">
+    <value>핀 {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_map_pins_2" xml:space="preserve">
+    <value>지도 핀</value>
+  </data>
+  <data name="$s_ms2godot_say_no_pins_on_this_map_yet" xml:space="preserve">
+    <value>이 맵에는 아직 핀이 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_pin_first" xml:space="preserve">
+    <value>먼저 핀을 고르세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_shift_click_on_the_minimap_sets_a_pin" xml:space="preserve">
+    <value>미니맵을 Shift+클릭하면 그곳에 핀이 놓입니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_pin_to_rename_or_remove_it" xml:space="preserve">
+    <value>핀을 고르면 이름을 바꾸거나 제거할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_pin_my_place_sets_a_pin_where_you" xml:space="preserve">
+    <value>'내 위치에 핀'을 누르면 서 있는 곳에 핀이 놓입니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_pin_is_set" xml:space="preserve">
+    <value>핀을 놓았습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_renamed" xml:space="preserve">
+    <value>이름을 바꿨습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_removed" xml:space="preserve">
+    <value>제거했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_rename" xml:space="preserve">
+    <value>이름 바꾸기</value>
+  </data>
+  <data name="$s_ms2godot_say_pin_my_place" xml:space="preserve">
+    <value>내 위치에 핀</value>
+  </data>
+  <data name="$s_ms2godot_say_remove" xml:space="preserve">
+    <value>제거</value>
+  </data>
+  <data name="$s_ms2godot_say_remove_n0" xml:space="preserve">
+    <value>'{0}'을(를) 제거할까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_this_map_has_no_minimap" xml:space="preserve">
+    <value>이 맵에는 미니맵이 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_original_minimap_has_no_pins" xml:space="preserve">
+    <value>원작 미니맵에는 핀이 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_left_this_map" xml:space="preserve">
+    <value>이 맵을 떠났습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_your_place_is_not_on_the_minimap" xml:space="preserve">
+    <value>지금 위치가 미니맵에 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_settings_profiles_2" xml:space="preserve">
+    <value>설정 프로필</value>
+  </data>
+  <data name="$s_ms2godot_say_no_profiles_yet_enter_a_name_and_save" xml:space="preserve">
+    <value>아직 프로필이 없습니다. 이름을 입력하고 저장하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_profile_first" xml:space="preserve">
+    <value>먼저 프로필을 고르세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_keys_can_be_saved_in_the_game_only" xml:space="preserve">
+    <value>키 설정은 게임에 접속한 상태에서만 저장할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_display_was_put_back" xml:space="preserve">
+    <value>화면 설정을 되돌렸습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_a_profile_holds_all_your_options" xml:space="preserve">
+    <value>프로필에는 모든 옵션이 담깁니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_profile_to_load_or_remove_it" xml:space="preserve">
+    <value>프로필을 고르면 불러오거나 제거할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_replaces_your_current" xml:space="preserve">
+    <value>불러오면 지금 설정이 바뀝니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_profile_n0" xml:space="preserve">
+    <value>프로필 {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_save" xml:space="preserve">
+    <value>저장</value>
+  </data>
+  <data name="$s_ms2godot_say_load" xml:space="preserve">
+    <value>불러오기</value>
+  </data>
+  <data name="$s_ms2godot_say_with_keys" xml:space="preserve">
+    <value>키 설정 포함</value>
+  </data>
+  <data name="$s_ms2godot_say_replace_n0" xml:space="preserve">
+    <value>'{0}'을(를) 바꿀까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_replace" xml:space="preserve">
+    <value>바꾸기</value>
+  </data>
+  <data name="$s_ms2godot_say_not_saved_n0" xml:space="preserve">
+    <value>저장하지 못함: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_saved" xml:space="preserve">
+    <value>저장했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_not_removed_n0" xml:space="preserve">
+    <value>제거하지 못함: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_not_loaded_n0" xml:space="preserve">
+    <value>불러오지 못함: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_loaded" xml:space="preserve">
+    <value>불러왔습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_keep" xml:space="preserve">
+    <value>유지</value>
+  </data>
+  <data name="$s_ms2godot_say_revert" xml:space="preserve">
+    <value>되돌리기</value>
+  </data>
+  <data name="$s_ms2godot_say_remove_a_profile_first" xml:space="preserve">
+    <value>먼저 프로필 하나를 제거하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_some_display_settings_apply_on_the" xml:space="preserve">
+    <value>일부 화면 설정은 다음 맵부터 적용됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_language_changes_at_the_next" xml:space="preserve">
+    <value>언어는 다음 로그인이나 캐릭터 선택 화면에서 바뀝니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_keys_apply_when_the_character" xml:space="preserve">
+    <value>키 설정은 캐릭터가 게임에 들어가면 적용됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_restart_the_game_to_use_all_imported" xml:space="preserve">
+    <value>가져온 설정을 모두 쓰려면 게임을 다시 시작하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_keep_these_display_settings" xml:space="preserve">
+    <value>이 화면 설정을 유지할까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_camera_shake_strength_n0" xml:space="preserve">
+    <value>화면 흔들림 세기: {0}%</value>
+  </data>
+  <data name="$s_ms2godot_say_camera_shake_strength_n0_locked" xml:space="preserve">
+    <value>화면 흔들림 세기: {0}% (고정)</value>
+  </data>
+  <data name="$s_ms2godot_say_go_to_the_first_match" xml:space="preserve">
+    <value>첫 번째 검색 결과로</value>
+  </data>
+  <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
+    <value>local.cfg에서 정해져 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
+    <value>환경 변수로 정해져 있습니다 ({0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_set_by_the_launch_option_n0" xml:space="preserve">
+    <value>실행 옵션으로 정해져 있습니다 ({0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
+    <value>휴대용 기기 설정으로 정해져 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
+    <value>레이 트레이싱을 지원하는 NVIDIA 그래픽 카드가 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_a_gpu_with_ray_queries" xml:space="preserve">
+    <value>레이 트레이싱을 지원하는 그래픽 카드가 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_off_while_path_tracing_runs" xml:space="preserve">
+    <value>패스 트레이싱 중에는 꺼집니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_discord_app_id_in_settings_cfg" xml:space="preserve">
+    <value>settings.cfg에 [discord] app_id가 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_needs_the_games_own_engine_build" xml:space="preserve">
+    <value>게임 전용 엔진 빌드가 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_not_available_on_this_system" xml:space="preserve">
+    <value>이 시스템에서는 쓸 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_works_with_stereo_output_headphones" xml:space="preserve">
+    <value>스테레오 출력(헤드폰)에서 작동합니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_system_text_to_speech_voices_found" xml:space="preserve">
+    <value>시스템에 읽어 줄 목소리가 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_primary_default" xml:space="preserve">
+    <value>주 모니터 (기본)</value>
+  </data>
+  <data name="$s_ms2godot_say_monitor_n0_disconnected" xml:space="preserve">
+    <value>모니터 {0} (연결 안 됨)</value>
+  </data>
+  <data name="$s_ms2godot_say_monitor_n0_n1" xml:space="preserve">
+    <value>모니터 {0} ({1})</value>
+  </data>
+  <data name="$s_ms2godot_say_monitor_n0_n1_primary" xml:space="preserve">
+    <value>모니터 {0} ({1}, 주 모니터)</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_not_installed" xml:space="preserve">
+    <value>{0} (설치 안 됨)</value>
+  </data>
+  <data name="$s_ms2godot_say_auto_match_language" xml:space="preserve">
+    <value>자동 (게임 언어)</value>
+  </data>
+  <data name="$s_ms2godot_say_text_size_speech_and_vision_aids" xml:space="preserve">
+    <value>글자 크기, 음성 읽기, 시각 보조</value>
+  </data>
+  <data name="$s_ms2godot_say_accessibility" xml:space="preserve">
+    <value>접근성</value>
+  </data>
+  <data name="$s_ms2godot_say_design_lab" xml:space="preserve">
+    <value>디자인 랩</value>
+  </data>
+  <data name="$s_ms2godot_say_start" xml:space="preserve">
+    <value>시작</value>
+  </data>
+  <data name="$s_ms2godot_say_stop" xml:space="preserve">
+    <value>중지</value>
+  </data>
+  <data name="$s_ms2godot_say_delete" xml:space="preserve">
+    <value>삭제</value>
+  </data>
+  <data name="$s_ms2godot_say_type_a_project_name_in_the_box_first" xml:space="preserve">
+    <value>먼저 칸에 프로젝트 이름을 입력하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_project_is_still_loading_try" xml:space="preserve">
+    <value>프로젝트를 아직 불러오는 중입니다. 잠시 뒤에 다시 시도하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_projects_saved_yet" xml:space="preserve">
+    <value>저장한 프로젝트가 아직 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_start_puts_the_saved_project_back_and" xml:space="preserve">
+    <value>시작하면 저장한 프로젝트로 돌아가고, 마지막 저장 뒤에 놓은 큐브는 사라집니다. 그래도 시작할까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_replaces_the_cubes_in_this" xml:space="preserve">
+    <value>불러오면 이 방의 큐브가 바뀌고, 마지막 저장 뒤에 놓은 것은 사라집니다. 그래도 불러올까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_this_project_again_puts_its" xml:space="preserve">
+    <value>이 프로젝트를 다시 불러오면 저장한 스크립트로 돌아가고, 저장하지 않은 내용은 사라집니다. 그래도 불러올까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_loading_replaces_the_cubes_in_this_2" xml:space="preserve">
+    <value>불러오면 이 방의 큐브와 스크립트가 저장한 것으로 바뀝니다. 저장하지 않은 큐브와 스크립트는 사라집니다. 그래도 불러올까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_delete_this_project_this_cannot_be" xml:space="preserve">
+    <value>이 프로젝트를 삭제할까요? 되돌릴 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_that_project_name_cannot_be_used_use" xml:space="preserve">
+    <value>쓸 수 없는 프로젝트 이름입니다. 글자나 숫자로 1~30자를 쓰세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_is_too_long_to_keep_in_a" xml:space="preserve">
+    <value>스크립트가 너무 길어 프로젝트에 저장할 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_too_many_cubes_for_one_project" xml:space="preserve">
+    <value>프로젝트 하나에 쓰기에는 큐브가 너무 많습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_already_have_the_most_projects" xml:space="preserve">
+    <value>프로젝트를 더 만들 수 없습니다. 먼저 하나를 삭제하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_that_project_no_longer_exists" xml:space="preserve">
+    <value>그 프로젝트는 이제 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_project_could_not_be_stored_try" xml:space="preserve">
+    <value>프로젝트를 저장하지 못했습니다. 다시 시도하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_projects_work_only_inside_your_own" xml:space="preserve">
+    <value>프로젝트는 내 디자인 랩 안에서만 쓸 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_save_or_load_a_project_first" xml:space="preserve">
+    <value>먼저 프로젝트를 저장하거나 불러오세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_projects_script_did_not_start" xml:space="preserve">
+    <value>프로젝트의 스크립트가 시작되지 않았습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_wait_a_moment_then_try_again" xml:space="preserve">
+    <value>잠시 기다린 뒤 다시 시도하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_can_publish_once_every_10_minutes" xml:space="preserve">
+    <value>10분에 한 번만 공개할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_clear_this_version_of_the_project" xml:space="preserve">
+    <value>먼저 이 버전을 클리어하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_already_rated_this_version" xml:space="preserve">
+    <value>이 버전은 이미 평가했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_a_rating_is_1_5" xml:space="preserve">
+    <value>평점은 1~5입니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_that_is_your_own_project" xml:space="preserve">
+    <value>내가 만든 프로젝트입니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_already_reported_this_project" xml:space="preserve">
+    <value>이미 신고한 프로젝트입니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_give_a_report_reason_of_1_5" xml:space="preserve">
+    <value>신고 사유를 1~5 중에서 고르세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_published_project_is_hidden" xml:space="preserve">
+    <value>숨겨진 공개 프로젝트입니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_only_a_gm_may_hide_or_unhide_a" xml:space="preserve">
+    <value>공개 프로젝트는 GM만 숨기거나 다시 보이게 할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_a_published_project_is_played_not" xml:space="preserve">
+    <value>공개 프로젝트는 플레이만 할 수 있고 저장할 수 없습니다. 먼저 내 프로젝트를 불러오세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_publish" xml:space="preserve">
+    <value>공개</value>
+  </data>
+  <data name="$s_ms2godot_say_browse" xml:space="preserve">
+    <value>둘러보기</value>
+  </data>
+  <data name="$s_ms2godot_say_script" xml:space="preserve">
+    <value>스크립트</value>
+  </data>
+  <data name="$s_ms2godot_say_play" xml:space="preserve">
+    <value>플레이</value>
+  </data>
+  <data name="$s_ms2godot_say_rate" xml:space="preserve">
+    <value>평가</value>
+  </data>
+  <data name="$s_ms2godot_say_report" xml:space="preserve">
+    <value>신고</value>
+  </data>
+  <data name="$s_ms2godot_say_withdraw" xml:space="preserve">
+    <value>공개 취소</value>
+  </data>
+  <data name="$s_ms2godot_say_hide" xml:space="preserve">
+    <value>숨기기</value>
+  </data>
+  <data name="$s_ms2godot_say_unhide" xml:space="preserve">
+    <value>다시 보이기</value>
+  </data>
+  <data name="$s_ms2godot_say_search" xml:space="preserve">
+    <value>검색</value>
+  </data>
+  <data name="$s_ms2godot_say_clear" xml:space="preserve">
+    <value>지우기</value>
+  </data>
+  <data name="$s_ms2godot_say_cancel" xml:space="preserve">
+    <value>취소</value>
+  </data>
+  <data name="$s_ms2godot_say_a_description_is_at_most_200" xml:space="preserve">
+    <value>설명은 한 줄에 200자까지 쓸 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_a_search_is_at_most_30_characters" xml:space="preserve">
+    <value>검색어는 30자까지 쓸 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_description_of_n0_one_line_up_to_200" xml:space="preserve">
+    <value>{0} 설명 (한 줄, 200자까지):</value>
+  </data>
+  <data name="$s_ms2godot_say_published_projects" xml:space="preserve">
+    <value>공개 프로젝트</value>
+  </data>
+  <data name="$s_ms2godot_say_author" xml:space="preserve">
+    <value>만든 사람</value>
+  </data>
+  <data name="$s_ms2godot_say_project" xml:space="preserve">
+    <value>프로젝트</value>
+  </data>
+  <data name="$s_ms2godot_say_rating" xml:space="preserve">
+    <value>평점</value>
+  </data>
+  <data name="$s_ms2godot_say_newest" xml:space="preserve">
+    <value>최신</value>
+  </data>
+  <data name="$s_ms2godot_say_top_rated" xml:space="preserve">
+    <value>높은 평점</value>
+  </data>
+  <data name="$s_ms2godot_say_friends" xml:space="preserve">
+    <value>친구</value>
+  </data>
+  <data name="$s_ms2godot_say_mine" xml:space="preserve">
+    <value>내 것</value>
+  </data>
+  <data name="$s_ms2godot_say_offensive" xml:space="preserve">
+    <value>불쾌함</value>
+  </data>
+  <data name="$s_ms2godot_say_copied" xml:space="preserve">
+    <value>도용</value>
+  </data>
+  <data name="$s_ms2godot_say_broken" xml:space="preserve">
+    <value>작동 안 함</value>
+  </data>
+  <data name="$s_ms2godot_say_spam" xml:space="preserve">
+    <value>스팸</value>
+  </data>
+  <data name="$s_ms2godot_say_other" xml:space="preserve">
+    <value>기타</value>
+  </data>
+  <data name="$s_ms2godot_say_select_a_published_project_to_see_it" xml:space="preserve">
+    <value>공개 프로젝트를 고르면 여기에 표시됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_published_projects_here" xml:space="preserve">
+    <value>공개 프로젝트가 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_your_rating_for_this_version" xml:space="preserve">
+    <value>이 버전의 평점:</value>
+  </data>
+  <data name="$s_ms2godot_say_why_do_you_report_this_project" xml:space="preserve">
+    <value>이 프로젝트를 신고하는 이유는?</value>
+  </data>
+  <data name="$s_ms2godot_say_hidden_only_you_and_gms_can_see_or" xml:space="preserve">
+    <value>숨김: 나와 GM만 보고 플레이할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_description" xml:space="preserve">
+    <value>(설명 없음)</value>
+  </data>
+  <data name="$s_ms2godot_say_version_n0_n1_cubes_script_n2_b" xml:space="preserve">
+    <value>버전 {0}, 큐브 {1}개, 스크립트 {2} B</value>
+  </data>
+  <data name="$s_ms2godot_say_not_rated_yet" xml:space="preserve">
+    <value>아직 평점 없음</value>
+  </data>
+  <data name="$s_ms2godot_say_rating_n0" xml:space="preserve">
+    <value>평점 {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_cleared_once" xml:space="preserve">
+    <value>1회 클리어</value>
+  </data>
+  <data name="$s_ms2godot_say_cleared_n0_times" xml:space="preserve">
+    <value>{0}회 클리어</value>
+  </data>
+  <data name="$s_ms2godot_say_you_cleared_this_version_and_rated_it" xml:space="preserve">
+    <value>이 버전을 클리어하고 {0}점을 주었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_you_cleared_this_version_you_can_rate" xml:space="preserve">
+    <value>이 버전을 클리어했습니다. 평가할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_clear_this_version_to_rate_it" xml:space="preserve">
+    <value>클리어하면 평가할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_script_n0" xml:space="preserve">
+    <value>스크립트: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_is_over_n0_bytes_shorten" xml:space="preserve">
+    <value>스크립트가 {0}바이트를 넘습니다. 줄인 뒤 저장하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_no_script_errors" xml:space="preserve">
+    <value>스크립트 오류가 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_script_errors" xml:space="preserve">
+    <value>스크립트 오류:</value>
+  </data>
+  <data name="$s_ms2godot_say_save_or_load_a_project_in_the_console" xml:space="preserve">
+    <value>먼저 콘솔에서 프로젝트를 저장하거나 불러온 뒤 스크립트를 여세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_console_is_closed_so_nothing_was" xml:space="preserve">
+    <value>콘솔이 닫혀 있어 보내지 않았습니다. 디자인 랩에 다시 들어가면 열립니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_has_no_changes_to_save" xml:space="preserve">
+    <value>저장할 변경 사항이 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_saved_script_of_this_project_is" xml:space="preserve">
+    <value>이 프로젝트의 저장된 스크립트를 여기에 불러오지 않아 칸이 비어 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_saved_script_of_this_project_n0" xml:space="preserve">
+    <value>이 프로젝트의 저장된 스크립트({0}바이트)를 여기에 불러오지 않아 칸이 비어 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_projects_saved_script_is_not_the" xml:space="preserve">
+    <value>프로젝트에 저장된 스크립트가 칸의 내용과 다릅니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_project_already_has_a_saved" xml:space="preserve">
+    <value>이 프로젝트에는 이 창에 보이지 않는 저장된 스크립트가 있습니다. 칸의 내용으로 바꿀까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_this_project_already_has_a_saved_2" xml:space="preserve">
+    <value>이 프로젝트에는 이 창에 보이지 않는 저장된 스크립트({0}바이트)가 있습니다. 칸의 내용으로 바꿀까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_the_projects_saved_script_changed" xml:space="preserve">
+    <value>입력을 시작한 뒤 저장된 스크립트가 바뀌었습니다. 칸의 내용으로 바꿀까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_the_new_script_is_empty_remove_the" xml:space="preserve">
+    <value>새 스크립트가 비어 있습니다. 프로젝트에 저장된 스크립트를 제거할까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_open_file" xml:space="preserve">
+    <value>파일 열기</value>
+  </data>
+  <data name="$s_ms2godot_say_run" xml:space="preserve">
+    <value>실행</value>
+  </data>
+  <data name="$s_ms2godot_say_prev" xml:space="preserve">
+    <value>이전</value>
+  </data>
+  <data name="$s_ms2godot_say_next" xml:space="preserve">
+    <value>다음</value>
+  </data>
+  <data name="$s_ms2godot_say_page_n0_of_n1" xml:space="preserve">
+    <value>{0}/{1}페이지</value>
+  </data>
+  <data name="$s_ms2godot_say_the_design_lab_answered_with_an" xml:space="preserve">
+    <value>디자인 랩이 알 수 없는 결과를 보냈습니다 ({0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_the_design_lab_sent_an_answer_this" xml:space="preserve">
+    <value>디자인 랩이 보낸 응답을 이 클라이언트가 읽을 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_script_started" xml:space="preserve">
+    <value>스크립트를 시작했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_cubes_n1_b" xml:space="preserve">
+    <value>(큐브 {0}개, {1} B)</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_is_longer_than_65535_bytes" xml:space="preserve">
+    <value>스크립트가 65535바이트보다 길어 보내지 않았습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_script_file_could_not_be_read" xml:space="preserve">
+    <value>스크립트 파일을 읽지 못했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_controls" xml:space="preserve">
+    <value>조작설정</value>
+  </data>
+  <data name="$s_ms2godot_say_text_size" xml:space="preserve">
+    <value>글자 크기</value>
+  </data>
+  <data name="$s_ms2godot_say_quick_setup_everything_here_can_be" xml:space="preserve">
+    <value>빠른 설정입니다. 여기 내용은 나중에 환경설정에서 바꿀 수 있습니다. 좌우로 선택을 바꿉니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_skip" xml:space="preserve">
+    <value>건너뛰기</value>
+  </data>
+  <data name="$s_ms2godot_say_back" xml:space="preserve">
+    <value>뒤로</value>
+  </data>
+  <data name="$s_ms2godot_say_done" xml:space="preserve">
+    <value>완료</value>
+  </data>
+  <data name="$s_ms2godot_say_screen_mode" xml:space="preserve">
+    <value>화면 모드</value>
+  </data>
+  <data name="$s_ms2godot_say_resolution" xml:space="preserve">
+    <value>해상도</value>
+  </data>
+  <data name="$s_ms2godot_say_a_larger_ui_scale_helps_on_1440p_and" xml:space="preserve">
+    <value>1440p와 4K 화면에서는 UI를 키우면 보기 편합니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_play_with" xml:space="preserve">
+    <value>조작 방법</value>
+  </data>
+  <data name="$s_ms2godot_say_button_prompts" xml:space="preserve">
+    <value>버튼 그림</value>
+  </data>
+  <data name="$s_ms2godot_say_steam_deck_found_the_pad_and_its" xml:space="preserve">
+    <value>Steam Deck을 찾았습니다. 패드와 버튼 그림을 골라 두었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_key_and_pad_bindings_are_in_the" xml:space="preserve">
+    <value>키와 패드 설정은 환경설정의 조작설정에 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_quick_brown_fox_jumps_over_the" xml:space="preserve">
+    <value>다람쥐 헌 쳇바퀴에 타고파.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_display_mode_cannot_be_used_here" xml:space="preserve">
+    <value>여기에서는 이 화면 모드를 쓸 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_keep_this_display_it_goes_back_in_n0" xml:space="preserve">
+    <value>이 화면을 유지할까요? {0}초 뒤에 되돌아갑니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_window" xml:space="preserve">
+    <value>창 모드</value>
+  </data>
+  <data name="$s_ms2godot_say_full_window_borderless" xml:space="preserve">
+    <value>전체 창 모드</value>
+  </data>
+  <data name="$s_ms2godot_say_full_screen" xml:space="preserve">
+    <value>전체 화면 모드</value>
+  </data>
+  <data name="$s_ms2godot_say_keyboard_and_mouse" xml:space="preserve">
+    <value>키보드와 마우스</value>
+  </data>
+  <data name="$s_ms2godot_say_game_pad" xml:space="preserve">
+    <value>게임 패드</value>
+  </data>
+  <data name="$s_ms2godot_say_export_settings_2" xml:space="preserve">
+    <value>설정 내보내기</value>
+  </data>
+  <data name="$s_ms2godot_say_import_settings_2" xml:space="preserve">
+    <value>설정 가져오기</value>
+  </data>
+  <data name="$s_ms2godot_say_includes_keybinds_keyboard_and_pad_ui" xml:space="preserve">
+    <value>키 설정(키보드와 패드), 창 위치, 채팅 탭, GameOption.xml, settings.cfg가 들어 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_restores_settings_keybinds_and_per" xml:space="preserve">
+    <value>설정, 키 설정, 캐릭터별 창 배치를 되돌립니다. 지금 설정은 먼저 자동으로 백업합니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_format" xml:space="preserve">
+    <value>형식:</value>
+  </data>
+  <data name="$s_ms2godot_say_single_zip_archive_recommended" xml:space="preserve">
+    <value>.zip 파일 하나 (추천)</value>
+  </data>
+  <data name="$s_ms2godot_say_folder" xml:space="preserve">
+    <value>폴더</value>
+  </data>
+  <data name="$s_ms2godot_say_character_files" xml:space="preserve">
+    <value>캐릭터:</value>
+  </data>
+  <data name="$s_ms2godot_say_restore_character_to" xml:space="preserve">
+    <value>되돌릴 캐릭터:</value>
+  </data>
+  <data name="$s_ms2godot_say_target_accountid_characterid_e_g_1001" xml:space="preserve">
+    <value>계정 ID/캐릭터 ID (예: 1001/2002)</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_destination" xml:space="preserve">
+    <value>저장할 곳 선택...</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_archive" xml:space="preserve">
+    <value>파일 선택...</value>
+  </data>
+  <data name="$s_ms2godot_say_close" xml:space="preserve">
+    <value>닫기</value>
+  </data>
+  <data name="$s_ms2godot_say_confirm_settings_import" xml:space="preserve">
+    <value>설정 가져오기 확인</value>
+  </data>
+  <data name="$s_ms2godot_say_backup_import" xml:space="preserve">
+    <value>백업하고 가져오기</value>
+  </data>
+  <data name="$s_ms2godot_say_current_character_n0" xml:space="preserve">
+    <value>지금 캐릭터 ({0})</value>
+  </data>
+  <data name="$s_ms2godot_say_character_n0_n1_files" xml:space="preserve">
+    <value>캐릭터 {0} (파일 {1}개)</value>
+  </data>
+  <data name="$s_ms2godot_say_keep_archives_original_character" xml:space="preserve">
+    <value>파일에 있는 캐릭터 그대로</value>
+  </data>
+  <data name="$s_ms2godot_say_other_character_enter_accountid" xml:space="preserve">
+    <value>다른 캐릭터 (ID 입력)...</value>
+  </data>
+  <data name="$s_ms2godot_say_none_global_settings_and_keybinds" xml:space="preserve">
+    <value>없음 (공통 설정과 키만)</value>
+  </data>
+  <data name="$s_ms2godot_say_enter_target_character_as_accountid" xml:space="preserve">
+    <value>계정 ID/캐릭터 ID를 숫자로 입력하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_export_settings_archive" xml:space="preserve">
+    <value>설정 파일 내보내기</value>
+  </data>
+  <data name="$s_ms2godot_say_export_settings_to_folder" xml:space="preserve">
+    <value>폴더로 설정 내보내기</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_settings_archive_zip" xml:space="preserve">
+    <value>설정 파일 선택 (.zip)</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_settings_backup_folder" xml:space="preserve">
+    <value>백업 폴더 선택</value>
+  </data>
+  <data name="$s_ms2godot_say_exported_n0_items_n1_keybinds_n2" xml:space="preserve">
+    <value>{0}개를 내보냈습니다 (키 설정 {1}개, 캐릭터 파일 {2}개):</value>
+  </data>
+  <data name="$s_ms2godot_say_left_out_damaged_n0" xml:space="preserve">
+    <value>손상되어 제외함: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_export_failed_n0" xml:space="preserve">
+    <value>내보내지 못함: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_cannot_import_n0" xml:space="preserve">
+    <value>가져올 수 없음: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_none_global_only" xml:space="preserve">
+    <value>없음 (공통만)</value>
+  </data>
+  <data name="$s_ms2godot_say_global_only" xml:space="preserve">
+    <value>공통만</value>
+  </data>
+  <data name="$s_ms2godot_say_import_settings_from" xml:space="preserve">
+    <value>가져올 설정:</value>
+  </data>
+  <data name="$s_ms2godot_say_yes" xml:space="preserve">
+    <value>있음</value>
+  </data>
+  <data name="$s_ms2godot_say_no" xml:space="preserve">
+    <value>없음</value>
+  </data>
+  <data name="$s_ms2godot_say_keybinds_keyboard_pad_n0" xml:space="preserve">
+    <value>키 설정 (키보드 + 패드): {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_character_ui_chat_files_n0_source_n1" xml:space="preserve">
+    <value>창 / 채팅 파일: {0} (원본: {1} -&gt; 대상: {2})</value>
+  </data>
+  <data name="$s_ms2godot_say_your_current_settings_will_be_backed" xml:space="preserve">
+    <value>지금 설정은 먼저 user://backups/에 백업합니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_imported_settings_n0_keybinds_n1" xml:space="preserve">
+    <value>설정을 가져왔습니다 (키 설정 {0}개, 캐릭터 파일 {1}개).</value>
+  </data>
+  <data name="$s_ms2godot_say_backup_saved_to" xml:space="preserve">
+    <value>백업 저장 위치:</value>
+  </data>
+  <data name="$s_ms2godot_say_import_failed_n0" xml:space="preserve">
+    <value>가져오지 못함: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_settings_imported_the_display_was_put" xml:space="preserve">
+    <value>설정을 가져왔습니다. 화면 설정은 되돌렸습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_quick_slots" xml:space="preserve">
+    <value>퀵슬롯</value>
+  </data>
+  <data name="$s_ms2godot_say_emotes" xml:space="preserve">
+    <value>다이나믹 액션</value>
+  </data>
+  <data name="$s_ms2godot_say_mount_and_pet_calls" xml:space="preserve">
+    <value>탈것과 펫 호출</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_page_n1_of_n2" xml:space="preserve">
+    <value>{0}, {2}페이지 중 {1}페이지</value>
+  </data>
+  <data name="$s_ms2godot_say_could_not_create_the_character_error" xml:space="preserve">
+    <value>캐릭터를 만들지 못했습니다 (오류 {0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_cannot_enter_dungeon_error_n0" xml:space="preserve">
+    <value>던전에 들어갈 수 없습니다 (오류 {0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_changing_the_channel" xml:space="preserve">
+    <value>채널을 이동하는 중...</value>
+  </data>
+  <data name="$s_ms2godot_say_update_available_n0" xml:space="preserve">
+    <value>새 버전: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_open_release" xml:space="preserve">
+    <value>페이지 열기</value>
+  </data>
+  <data name="$s_ms2godot_say_dismiss" xml:space="preserve">
+    <value>닫기</value>
+  </data>
+  <data name="$s_ms2godot_say_music_scores_cannot_be_purchased_with" xml:space="preserve">
+    <value>악보는 이벤트 메럿으로 구매할 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_ctrl_wheel_up" xml:space="preserve">
+    <value>Ctrl+휠 위</value>
+  </data>
+  <data name="$s_ms2godot_say_ctrl_wheel_down" xml:space="preserve">
+    <value>Ctrl+휠 아래</value>
+  </data>
+  <data name="$s_ms2godot_say_shift_wheel_up" xml:space="preserve">
+    <value>Shift+휠 위</value>
+  </data>
+  <data name="$s_ms2godot_say_shift_wheel_down" xml:space="preserve">
+    <value>Shift+휠 아래</value>
+  </data>
+  <data name="$s_ms2godot_say_alt_wheel_up" xml:space="preserve">
+    <value>Alt+휠 위</value>
+  </data>
+  <data name="$s_ms2godot_say_alt_wheel_down" xml:space="preserve">
+    <value>Alt+휠 아래</value>
+  </data>
+  <data name="$s_ms2godot_say_hidden_n0" xml:space="preserve">
+    <value>[숨김] {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_back_in_n0_s" xml:space="preserve">
+    <value>{0}초 후 되돌립니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_party" xml:space="preserve">
+    <value>파티</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_default" xml:space="preserve">
+    <value>{0} (기본)</value>
+  </data>
+  <data name="$s_ms2godot_say_where_and_how_the_games_sound_plays" xml:space="preserve">
+    <value>게임 소리가 어디에서 어떻게 나는지 정합니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_to_login" xml:space="preserve">
+    <value>로그인 화면으로</value>
+  </data>
+  <data name="$s_ms2godot_say_exit_game" xml:space="preserve">
+    <value>게임 종료</value>
+  </data>
+  <data name="$s_ms2godot_say_instruments" xml:space="preserve">
+    <value>악기</value>
+  </data>
+  <data name="$s_ms2godot_say_music_scores" xml:space="preserve">
+    <value>악보</value>
+  </data>
+  <data name="$s_ms2godot_say_copy" xml:space="preserve">
+    <value>복사하기</value>
+  </data>
+  <data name="$s_ms2godot_say_photo_mode" xml:space="preserve">
+    <value>사진 모드</value>
+  </data>
+  <data name="$s_ms2godot_say_quiet" xml:space="preserve">
+    <value>여유</value>
+  </data>
+  <data name="$s_ms2godot_say_normal" xml:space="preserve">
+    <value>보통</value>
+  </data>
+  <data name="$s_ms2godot_say_busy" xml:space="preserve">
+    <value>혼잡</value>
+  </data>
+  <data name="$s_ms2godot_say_revives_n0_n1" xml:space="preserve">
+    <value>부활 {0}/{1}</value>
+  </data>
+  <data name="$s_ms2godot_say_cannot_connect_error_n0" xml:space="preserve">
+    <value>접속할 수 없습니다 (오류 {0}).</value>
+  </data>
+  <data name="$s_ms2godot_say_export_house_layout_2" xml:space="preserve">
+    <value>집 배치 내보내기</value>
+  </data>
+  <data name="$s_ms2godot_say_import_house_layout_2" xml:space="preserve">
+    <value>집 배치 가져오기</value>
+  </data>
+  <data name="$s_ms2godot_say_debug_info_copied_to_the_clipboard" xml:space="preserve">
+    <value>디버그 정보를 복사했습니다. 버그 제보에 붙여 넣으세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
+    <value>디버그 정보를 모으지 못했습니다</value>
+  </data>
+  <data name="$s_ms2godot_say_open_this_address_in_your_web_browser" xml:space="preserve">
+    <value>이 주소를 웹 브라우저에서 열까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
+    <value>사이트: {0}</value>
+  </data>
+  <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
+    <value>집 배치</value>
+  </data>
+  <data name="$s_ms2godot_say_ms2godot_settings_archive" xml:space="preserve">
+    <value>MS2Godot 설정 파일</value>
+  </data>
+  <data name="$s_ms2godot_say_foraging_boost" xml:space="preserve">
+    <value>채집 버프</value>
+  </data>
+  <data name="$s_ms2godot_say_mining_boost" xml:space="preserve">
+    <value>채광 버프</value>
+  </data>
+  <data name="$s_ms2godot_say_ranching_boost" xml:space="preserve">
+    <value>축산 버프</value>
+  </data>
+  <data name="$s_ms2godot_say_farming_boost" xml:space="preserve">
+    <value>재배 버프</value>
+  </data>
+  <data name="$s_ms2godot_say_there_is_no_item_for_a_n0_in" xml:space="preserve">
+    <value>가방에 {0} 아이템이 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_use_n0_now" xml:space="preserve">
+    <value>지금 {0} 아이템을 사용할까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_1_item" xml:space="preserve">
+    <value>아이템 1개</value>
+  </data>
+  <data name="$s_ms2godot_say_default" xml:space="preserve">
+    <value>기본값</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_n1" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="$s_ms2godot_say_n0_deg" xml:space="preserve">
+    <value>{0}°</value>
+  </data>
+  <data name="$s_ms2godot_say_system_default" xml:space="preserve">
+    <value>시스템 기본</value>
+  </data>
+  <data name="$s_ms2godot_say_1_0x_normal" xml:space="preserve">
+    <value>1.0x (보통)</value>
+  </data>
+  <data name="$s_ms2godot_say_custom_n0" xml:space="preserve">
+    <value>사용자 지정 ({0}%)</value>
+  </data>
+  <data name="$s_ms2godot_say_balanced" xml:space="preserve">
+    <value>균형</value>
+  </data>
+  <data name="$s_ms2godot_say_ultra_performance" xml:space="preserve">
+    <value>최고 성능</value>
+  </data>
+  <data name="$s_ms2godot_say_select_server" xml:space="preserve">
+    <value>서버 선택</value>
+  </data>
+  <data name="$s_ms2godot_say_options" xml:space="preserve">
+    <value>환경 설정</value>
+  </data>
+  <data name="$s_ms2godot_say_quit" xml:space="preserve">
+    <value>종료</value>
+  </data>
+  <data name="$s_ms2godot_say_edit" xml:space="preserve">
+    <value>수정</value>
+  </data>
+  <data name="$s_ms2godot_say_refresh" xml:space="preserve">
+    <value>새로고침</value>
+  </data>
+  <data name="$s_ms2godot_say_ok" xml:space="preserve">
+    <value>확인</value>
+  </data>
+  <data name="$s_ms2godot_say_yes_2" xml:space="preserve">
+    <value>예</value>
+  </data>
+  <data name="$s_ms2godot_say_no_2" xml:space="preserve">
+    <value>아니요</value>
+  </data>
+  <data name="s_word_item_unlimited_enchant" xml:space="preserve">
+    <value>*{0} {1}</value>
+  </data>
+  <data name="s_unlimited_enchant_fee" xml:space="preserve">
+    <value>가격 {0}&lt;Img Src='export_common_icon_meso' vspace='-4'&gt;&lt;/Img&gt;</value>
+  </data>
+  <data name="s_unlimited_enchant_err_invalid_item" xml:space="preserve">
+    <value>이 장비는 한계를 넘을 수 없습니다.</value>
+  </data>
+  <data name="s_unlimited_enchant_err_lack_ingredient" xml:space="preserve">
+    <value>가진 재료가 모자랍니다.</value>
+  </data>
+  <data name="s_unlimited_enchant_err_lack_meso" xml:space="preserve">
+    <value>가진 메소가 모자랍니다.</value>
+  </data>
+  <data name="s_unlimited_enchant_err_max_unlimited_grade" xml:space="preserve">
+    <value>이미 가장 높은 단계에 오른 장비입니다.</value>
+  </data>
+  <data name="s_unlimited_enchant_err_system" xml:space="preserve">
+    <value>시스템 오류: {0}</value>
   </data>
 </root>

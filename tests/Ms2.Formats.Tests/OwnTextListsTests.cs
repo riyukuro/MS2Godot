@@ -6,21 +6,20 @@ using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
 
-/// <summary>The text files were written from the lists that stood in the code: every key and every text is the same, both ways.</summary>
+/// <summary>The files hold what the lists in the code held, text by text; goes with the lists.</summary>
 public class OwnTextListsTests
 {
-    // left out: the game has the same sentence under a key of its own, and the windows ask for that one
-    static readonly string[] TheGames = new[] { "bag_no_trade", "bag_no_sell", "bag_no_store", "bag_no_dismantle", "bag_no_lock", "bag_search", "bag_points", "bag_picture", "shop_locked", "map_finds", "option_results" }
-        .Select(k => "$s_ms2godot_" + k).ToArray();
-    static Dictionary<string, string> Ours(IReadOnlyDictionary<string, string> rows) => rows.Where(r => !TheGames.Contains(r.Key)).ToDictionary(r => r.Key, r => r.Value);
-
     [Test]
-    public void TheFilesHaveEveryTextOfTheLists()
+    public void TheFilesHoldTheTextsOfTheListsInTheCode()
     {
-        var english = (IReadOnlyDictionary<string, string>)typeof(GameStrings).GetField("OwnFlashTextList", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null);
-        Assert.That(OwnTexts.English, Is.EqualTo(Ours(english)), "en");
-        Assert.That(OwnTexts.Of("kr"), Is.EqualTo(Ours(OwnKoreanText.Rows)), "kr");
+        // four halves of two tooltips came from a table of their own (OptionTooltips)
+        static Dictionary<string, string> InFile(string folder) => OwnTexts.Of(folder).Where(r => !(r.Key.Contains("_opt_turns_down_only_the_loudest") || r.Key.Contains("_opt_default_on_off_the_originals_raw_mix")
+            || r.Key.Contains("_opt_makes_the_low_volume_steps") || r.Key.Contains("_opt_default_off_off_the_originals_straight"))).ToDictionary(r => r.Key, r => r.Value);
+        var english = (IReadOnlyDictionary<string, string>)typeof(GameStrings).GetField("OwnFlashTextList", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        Assert.That(InFile("en"), Is.EquivalentTo(english), "en");
+        Assert.That(InFile("kr"), Is.EquivalentTo(OwnKoreanText.Rows), "kr");
         Assert.That(OwnPhoneText.Languages, Has.Count.EqualTo(6));
-        foreach (var (folder, rows) in OwnPhoneText.Languages) Assert.That(OwnTexts.Of(folder), Is.EqualTo(Ours(rows)), folder);
+        foreach (var (folder, rows) in OwnPhoneText.Languages) Assert.That(InFile(folder), Is.EquivalentTo(rows), folder);
+        foreach (var (folder, rows) in OwnCommonWords.Rows) Assert.That(OwnTexts.CommonOf(folder), Is.EquivalentTo(rows), folder);
     }
 }

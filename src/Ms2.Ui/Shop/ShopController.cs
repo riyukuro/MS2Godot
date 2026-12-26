@@ -2640,7 +2640,7 @@ public sealed partial class ShopController : UiController, Hud.IMessageBoxListen
         long now = ServerTime();
         if (!ItemTradeRules.NotLocked(item, now, out int lockReason))
         {
-            if (asked != null) { asked.Add(Common("s_itemslot_exchange_lockstate_item")); return false; }
+            if (asked != null) { asked.Add(Own("locked")); return false; }
             var box = Hud.MessageBoxQueue.Create(0x22, "", null, "");
             if (lockReason == 2) box.Values["confirmMsg"] = "$s_itemlock_msgbox_lock_gemstone_notice";
             ShowBox?.Invoke(box);

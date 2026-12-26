@@ -199,6 +199,24 @@ public partial class OptionWindowTests
         Assert.That(w.MenuText(0), Is.EqualTo("words of s_ms2godot_option_no_match"));
     }
 
+    /// <summary>Some copies of the game have a movie with one list for the screen mode in place of the two radio buttons: they are in
+    /// the native window all the same. A movie with neither has none.</summary>
+    [Test, GameData]
+    public void TheScreenModeIsThereWithAMovieThatHasAListForIt()
+    {
+        int Rows(Func<string, bool> has)
+        {
+            var host = new Host();
+            OptionFormTests.Same(host, false, true, null);
+            var form = host.Form = new OptionForm(host.Dialog, s => s, s => s.Length * 9, (_, name) => has(name));
+            host.Dialog.OnLoadComplete();
+            form.Loaded();
+            return form.Groups.SelectMany(g => g.Sheets).Where(s => s.Key == 6).Select(s => { form.ShowTab(s.Index); return form.Current.Rows.Count(c => c.Group == "screenMode"); }).Sum();
+        }
+        Assert.That(Rows(n => !n.StartsWith("m_screenMode") || n == "m_screenMode"), Is.EqualTo(2));
+        Assert.That(Rows(n => !n.StartsWith("m_screenMode")), Is.Zero);
+    }
+
     /// <summary>The last syllable is still being composed when the button of the search or a key of the filtered list is pressed: it
     /// belongs to what is looked for. The list under the mouse is another one then, so no key of it is taken up.</summary>
     [Test, GameData]

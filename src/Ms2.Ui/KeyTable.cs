@@ -71,7 +71,7 @@ public sealed class KeyTable : IKeyTable
     /// <summary>Default Photo Mode key: DIK_BACKSLASH (0x2b), unbound in both DefaultKey.xml and DefaultMouseControlKey.xml on KMS and GMS2.</summary>
     public const int DefaultPhotoModeKey = 0x2b;
     /// <summary>Display label of <see cref="PhotoModeAction"/> on the key settings page.</summary>
-    public const string PhotoModeActionLabel = "Photo Mode";
+    public static string PhotoModeActionLabel => Ms2.Formats.World.OwnWords.Of("Photo Mode");
 
     /// <summary>True for client-only actions stored locally in user://settings.cfg and never sent in KeyTable packets.</summary>
     public static bool IsLocalOnlyAction(long action) => action == PhotoModeAction;

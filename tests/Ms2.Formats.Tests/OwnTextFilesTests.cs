@@ -29,7 +29,7 @@ public class OwnTextFilesTests
 
     // ---- the checks ----
 
-    static readonly Regex place = new(@"\{[^{}]*\}?|\}"), tag = new(@"<[^<>]*>?"), fontTag = new(@"^</?font(?: [a-z]+='[^'<>]*')* ?>$", RegexOptions.IgnoreCase);
+    static readonly Regex place = new(@"\{[^{}]*\}?|\}"), tag = new(@"<[^<>]*>?"), fontTag = new(@"^</?(?:font|img)(?: [a-z]+='[^'<>]*')* ?>$", RegexOptions.IgnoreCase);
     static string Same(IEnumerable<string> parts) => string.Join(" ", parts.Order(StringComparer.Ordinal));
     static string Places(string text) => Same(place.Matches(text).Select(m => m.Value));
     static string Tags(string text) => Same(tag.Matches(text).Select(m => m.Value.ToLowerInvariant()));
@@ -46,10 +46,15 @@ public class OwnTextFilesTests
         if (text.FirstOrDefault(c => c is not (' ' or '\u00a0' or '\u3000') && char.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator) is var space and not '\0')
             yield return $"has the special space U+{(int)space:X4}, which the fonts may lack";
         if (text.Contains('\\')) yield return "has a backslash; a line break is a real one, not \\n";
-        foreach (Match m in tag.Matches(text)) if (!fontTag.IsMatch(m.Value)) yield return $"has the markup {m.Value}; only <font ...> and </font> are read";
+        foreach (Match m in tag.Matches(text)) if (!fontTag.IsMatch(m.Value)) yield return $"has the markup {m.Value}; only <font ...>, <img ...> and their ends are read";
         if (Regex.Match(flags, @"max-length:(\d+)") is { Success: true } limit && Letters(text) is var letters && letters > int.Parse(limit.Groups[1].Value, CultureInfo.InvariantCulture))
             yield return $"is {letters} letters long, and there is room for {limit.Groups[1].Value} (a Korean, Japanese or Chinese letter counts as two)";
     }
+
+    static bool InItsLetters(string language, string text) => language switch
+    {
+        "ko" => GameStrings.IsKorean(text), "ja" or "zh_Hans" => text.Any(c => c is >= '\u3040' and <= '\u9fff'), _ => true,
+    };
 
     /// <summary>Everything wrong with the file of one language, a line each.</summary>
     static List<string> Problems(string language, IReadOnlyList<Entry> source, IReadOnlyList<Entry> rows, IEnumerable<string> kept)
@@ -66,7 +71,10 @@ public class OwnTextFilesTests
             if (Places(row.Text) != Places(ours.Text)) Say(row.Key, $"has the placeholders {Told(Places(row.Text))}; the English text has {Told(Places(ours.Text))}");
             if (Tags(row.Text) != Tags(ours.Text)) Say(row.Key, $"has the markup {Told(Tags(row.Text))}; the English text has {Told(Tags(ours.Text))}");
             int lines = row.Text.Count(c => c == '\n'), wanted = ours.Text.Count(c => c == '\n');
-            if (lines != wanted) Say(row.Key, $"has {lines} line breaks; the English text has {wanted}");
+            // a field of the game that does not wrap is broken where the words of the language need it (OwnTextFieldFitTests measures them)
+            if (lines != wanted && !ours.Flags.Split(", ").Contains("ignore-newline-count")) Say(row.Key, $"has {lines} line breaks; the English text has {wanted}");
+            // a word can be the same in two languages, and an abbreviation is one everywhere (BGM); a sentence is one that was not translated
+            if (row.Text == ours.Text ? ours.Text.Count(c => c == ' ') > 2 : row.Text.Any(char.IsLower) && !InItsLetters(language, row.Text)) Say(row.Key, "is not in the language; leave it empty until it is translated");
         }
         var there = rows.Where(r => r.Text.Length > 0).Select(r => r.Key).ToHashSet();
         foreach (string key in kept.Where(k => byKey.ContainsKey(k) && !there.Contains(k))) Say(key, "had a text before and has none now (translations/kept.tsv)");
@@ -97,7 +105,7 @@ public class OwnTextFilesTests
     public void TheFilesOfTheTreeAreTheOnesTheGameReads()
     {
         foreach (var (file, folder) in OwnTexts.Languages)
-            Assert.That(OwnTexts.Of(folder), Is.EqualTo(Parse(File.ReadAllText(FileOf(file))).Where(e => e.Text.Length > 0).ToDictionary(e => e.Key, e => e.Text)), file);
+            Assert.That(OwnTexts.Of(folder).Concat(folder == "en" ? OwnTexts.EnglishCommon : OwnTexts.CommonOf(folder)).ToDictionary(e => e.Key, e => e.Value), Is.EqualTo(Parse(File.ReadAllText(FileOf(file))).Where(e => e.Text.Length > 0).ToDictionary(e => e.Key, e => e.Text)), file);
         Assert.That(OwnTexts.Of("it"), Is.Null, "a language the game has no folder for");
         Assert.That(OwnTexts.Of(null), Is.Null);
     }
@@ -111,7 +119,7 @@ public class OwnTextFilesTests
         int named = 0;
         // read side by side: thousands of files, and only a few name a key
         var naming = new[] { "src", "game" }.SelectMany(folder => CodeUnder(Path.Combine(Root(), folder)))
-            .Where(file => Path.GetFileName(file) is not ("GameStrings.cs" or "OwnDialogText.cs" or "OwnKoreanText.cs" or "OwnChineseText.cs" or "OwnPhoneText.cs"))   // the lists the files were written from
+            .Where(file => Path.GetFileName(file) is not ("GameStrings.cs" or "OwnDialogText.cs" or "OwnKoreanText.cs" or "OwnChineseText.cs" or "OwnPhoneText.cs" or "OwnWordsText.cs" or "OwnGermanText.cs" or "OwnFrenchText.cs" or "OwnSpanishText.cs" or "OwnPortugueseText.cs" or "OwnJapaneseText.cs"))   // the lists the files were written from
             .AsParallel().WithDegreeOfParallelism(8)
             .Select(file => (Name: Path.GetFileName(file), Code: File.ReadAllText(file))).Where(f => f.Code.Contains("s_ms2godot_", StringComparison.Ordinal)).ToList();
         foreach (var (name, code) in naming)
@@ -170,8 +178,17 @@ public class OwnTextFilesTests
         Assert.That(Of("<FONT color='#ec686e'>zwei</FONT> eins"), Is.Empty, "another order of the words");
         Assert.That(Of("eins zwei"), Is.EqualTo(new[] { "de: $a has the markup none; the English text has </font> <font color='#ec686e'>" }));
         Assert.That(Of("eins <font color='#ec686e'>zwei"), Has.Count.EqualTo(1), "a tag left open");
-        Assert.That(Of("<img src='x'/><font color='#ec686e'>zwei</font>"), Does.Contain("de: $a has the markup <img src='x'/>; only <font ...> and </font> are read"));
+        Assert.That(Of("<img src='x'/><font color='#ec686e'>zwei</font>"), Does.Contain("de: $a has the markup <img src='x'/>; only <font ...>, <img ...> and their ends are read"));
         Assert.That(Of("eins < <font color='#ec686e'>zwei</font>"), Is.Not.Empty, "a sign that opens no tag");
+    }
+
+    [Test]
+    public void ACopyOfTheEnglishIsToldAndAFlagFreesTheLineBreaks()
+    {
+        var source = new List<Entry> { new("$a", "Drag it to the bag", "note", ""), new("$b", "BGM", "note", ""), new("$c", "one\ntwo", "note", "ignore-newline-count, max-length:9") };
+        Assert.That(Problems("de", source, [new("$a", "Drag it to the bag", "", ""), new("$b", "BGM", "", ""), new("$c", "eins", "", "")], []),
+            Is.EqualTo(new[] { "de: $a is not in the language; leave it empty until it is translated" }));
+        Assert.That(Problems("ko", source, [new("$a", "Drag it", "", ""), new("$b", "BGM", "", "")], []), Has.Count.EqualTo(1), "no Korean letter");
     }
 
     [Test]
