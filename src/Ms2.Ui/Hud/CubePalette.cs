@@ -295,6 +295,8 @@ public sealed class CubePaletteContext
     public Func<int, long, int> PlacedByIdAndOwner;
     /// <summary>CubeMapInformationService::FUN_1410b9d80 (cubemapinformationservice_3.cpp): 1 when a placed cube has the uid.</summary>
     public Func<long, int> PlacedByUid;
+    /// <summary>Counts every change of what is placed, for a reader that keeps the numbers above.</summary>
+    public Func<long> PlacedRevision;
     /// <summary>WorldService::GetFieldData(), null for none.</summary>
     public Func<FieldData> Field;
     /// <summary>CAchieveManager::IsGradeCleared(trophy id, grade).</summary>

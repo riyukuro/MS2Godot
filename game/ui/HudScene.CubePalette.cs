@@ -170,6 +170,7 @@ public partial class HudScene
             PlacedById = id => player?.Cubes?.Cells?.CountCubesByItemId(id) ?? 0,
             PlacedByIdAndOwner = (id, look) => player?.Cubes?.Cells?.CountCubesByItemIdAndOwner(id, look) ?? 0,
             PlacedByUid = uid => player?.Cubes?.Cells?.HasInstance(uid) ?? 0,
+            PlacedRevision = () => player?.Cubes?.Cells?.Revision ?? 0,
             Field = () => live.FieldId is int f ? FieldData.FindById(assets.Packs, f) : null,
             GradeCleared = (id, grade) => live.Achieves.IsGradeCleared(id, grade),
             AchieveLocks = id => live.Achieves.Find(id) is { Data.Locking: not 0 },
