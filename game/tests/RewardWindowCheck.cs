@@ -172,8 +172,9 @@ public partial class RewardWindowDriver : WorkWindowDriver
     void OpenSelect(string which)
     {
         int picks = int.TryParse(which, out int n) ? n : 1;
+        var me = Field<InventoryController>("inventory")?.Wearer?.Invoke();       // the list is the one this player gets
         var item = Given != 0 ? Tables.Items.Get(Given) : BoxOf(Tables.Items.Ids().Select(Tables.Items.Get).Where(static d => d?.FunctionName == "SelectItemBox" && d.SelectItemBoxDropBoxId != 0)
-            .Select(d => (Data: d, Rewards: SelectItemBoxController.BoxRewards(Tables, d.SelectItemBoxDropBoxId, 1, 0).Count)));
+            .Select(d => (Data: d, Rewards: SelectItemBoxController.BoxRewards(Tables, d.SelectItemBoxDropBoxId, me?.JobGroup ?? 0, me?.Gender ?? 2).Count)));
         ItemData BoxOf(IEnumerable<(ItemData Data, int Rewards)> boxes) => which switch
         {
             "one" => boxes.Where(static b => b.Rewards > 0).MinBy(static b => b.Rewards).Data,
