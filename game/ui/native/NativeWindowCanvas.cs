@@ -37,6 +37,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     readonly string movie;
     readonly NativeWindowArt art;
     protected readonly TextPainter text;
+    internal TextPainter Painter => text;
     readonly List<DrawLayer> layers = new();
     readonly List<Part> running = new();
     readonly Dictionary<PaintStyle, PaintStyle> grown = new();      // the styles at a larger text size option
@@ -347,7 +348,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     /// <summary>A text without markup, for the calls that read markup.</summary>
-    static string Plain(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;");
+    protected static string Plain(string s) => (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;");
 
     /// <summary><see cref="DrawText"/> for a field that breaks long lines: the words that find no room go to the next line, and only
     /// the lines the field has the height for show.</summary>
@@ -590,11 +591,8 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         var field = new Rect2(t.Rect.Position + at, t.Rect.Size);
         var own = field.Size / t.Scale;
         bool over = block.Height * size > own.Y - 3 || !style.Wrap && block.Width * size > own.X - 3;
-        var room = TextPainter.TextRect(field, t.Scale);
-        if (block.Height * size > own.Y - 3)
-            room.Size = new Vector2(room.Size.X, Math.Min(room.Size.Y, block.WholeLines((own.Y - 4) / size) * size * t.Scale.Y));
-        text.Draw(over ? l.Cut(room) : l.Id, style, block, field, t.Start, color ?? style.Color, l.Pages, null, size,
-            lower ?? Math.Max(0, (own.Y - 4 - block.Height * size) / 2), t.Scale);
+        text.Draw(over ? l.Cut(TextPainter.TextRect(field, t.Scale)) : l.Id, style, block, field, t.Start, color ?? style.Color, l.Pages, null, size,
+            lower ?? Math.Max(0, (own.Y - 4 - block.Height * size) / 2), t.Scale, rows: block.WholeLines((own.Y - 4) / size));
     }
 
     /// <summary>A text laid out for a field <paramref name="width"/> wide, and how large it is drawn there. In a field with the
@@ -638,6 +636,9 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     protected static void SetGray(DrawLayer l, bool gray) =>
         RenderingServer.CanvasItemSetMaterial(l.Id, gray && ColorMap.Shared(GrayMap, 0) is { } m ? m.GetRid() : default);
 
+    /// <summary>Whether a text that no longer fits its row at a larger size goes on in the next one instead of staying smaller.</summary>
+    protected virtual bool GrowsByWrapping(PictureText t) => false;
+
     /// <summary>The style a field's text is drawn with at the text size the player chose.</summary>
     protected virtual PaintStyle StyleOf(PictureText t)
     {
@@ -645,7 +646,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (grown.TryGetValue(t.Style, out var s)) return s;
         s = t.Style;
         var size = t.Rect.Size / t.Scale;
-        float k = TextSizePolicy.ComputeScale(textPercent, s.Size, size.X, size.Y, assets.LineRatios(s.FontClass).Height, s.Multiline, false, false, s.Input,
+        float k = TextSizePolicy.ComputeScale(textPercent, s.Size, size.X, size.Y, assets.LineRatios(s.FontClass).Height, s.Multiline, GrowsByWrapping(t), false, s.Input,
             t.Name, movie, 1);
         return grown[t.Style] = k > 1.001f ? s.Sized(s.Grown * k) : s;
     }

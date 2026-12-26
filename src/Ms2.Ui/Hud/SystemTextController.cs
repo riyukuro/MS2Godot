@@ -189,11 +189,89 @@ public sealed class SystemTextController : UiController
 
     void TakeLines()
     {
-        ResetEnhancedState();
-        lastClassic = UseClassic;
+        var kept = carried;
+        carried = null;
+        if (kept == null) { ResetEnhancedState(); lastClassic = UseClassic; }
         lines = null;
         if (!Loaded || Host.Entity is not AsObject) return;
         lines = PartHost == null ? new MovieSystemLines(Host) : new NativeSystemText(Host, PartHost.Entity, () => TickMs());
+        if (kept != null) SayAgain(kept);
+    }
+
+    /// <summary>What was said of each type and has not gone yet, the oldest first: the one that shows and those that wait.</summary>
+    readonly List<string>[] said = Enumerable.Range(0, AiWarning + 1).Select(static _ => new List<string>()).ToArray();
+    int emergencyOption;
+    /// <summary>The lines on the way from the movie to the native part or back: the texts, and the frame the first one is at.</summary>
+    List<(int Type, string Text, int Frame)> carried;
+
+    void Say(int type, string text, int option = 0)
+    {
+        bool plays = Plays(type);
+        int waited = lines.Waiting(type);
+        // the news end the field's name, unless it waits for them
+        if (type == Info && !plays) said[FieldName].Clear();
+        lines.Say(type, text, option);
+        if (type == Emergency) emergencyOption = option;
+        var all = said[type];
+        // the one that shows does not take turns: a new one is in its place
+        if (type is Gm or Interact or Emergency or FieldName or Quest) all.Clear();
+        else if (plays && lines.Waiting(type) == waited) return;        // the same again
+        all.Add(text);
+        KeepLast(all, lines.Waiting(type) + 1);
+    }
+
+    static void KeepLast(List<string> all, int n)
+    {
+        if (all.Count > n) all.RemoveRange(0, all.Count - n);
+    }
+
+    /// <summary>
+    /// Ours: the lines are about to change between the movie and the native part, by the option: what shows and what waits goes on
+    /// there after the load, from where it is, without its sound and without being told again. A field's unload keeps nothing.
+    /// </summary>
+    public void KeepLines()
+    {
+        if (!Loaded || lines == null) return;
+        carried = new();
+        for (int type = Warning; type <= AiWarning; type++)
+        {
+            if (type is Warning or Quest) continue;
+            bool plays = Plays(type);
+            var all = said[type];
+            KeepLast(all, lines.Waiting(type) + (plays || type == FieldName && Plays(Info) ? 1 : 0));
+            for (int i = 0; i < all.Count; i++) carried.Add((type, all[i], i == 0 && plays ? lines.Frame(type) : 0));
+        }
+        if (activeWarningRaw != null) carried.Add((Warning, FormatRepeatWarning(activeWarningRaw, activeWarningCount), lines.Frame(Warning)));
+        else if (lastClassic)
+        {
+            var waiting = lines.TakeWarnings();
+            if (lines.WarningNow.Length > 0) carried.Add((Warning, lines.WarningNow, lines.Frame(Warning)));
+            foreach (string w in waiting) carried.Add((Warning, w, 0));
+        }
+        else warningStep2Active = warnTimerActive = false;      // it was leaving
+        if (Plays(Quest) && lines.QuestNow is { Length: > 0 } quest)
+        {
+            carried.Add((Quest, quest, lines.Frame(Quest)));
+            // while they roll one more waits, the last that was said
+            if (!lines.QuestRolled && said[Quest].Count > 0 && said[Quest][^1] is { Length: > 0 } waits && waits != quest) carried.Add((Quest, waits, 0));
+        }
+        else questActive = false;
+    }
+
+    // the frames in which a warning and a quest's line come to a stand, and the loop of the AI warning
+    const int WarningStandsAt = 15, QuestStandsAt = 21;
+
+    void SayAgain(List<(int Type, string Text, int Frame)> kept)
+    {
+        foreach (var (type, text, frame) in kept)
+        {
+            lines.Say(type, text, type == Emergency ? emergencyOption : 0);
+            if (!lastClassic && (type is Warning or Quest)) lines.StopClock();
+            // a line that stands does so again by coming to its last frame
+            int from = type switch { Warning => Math.Min(frame, WarningStandsAt - 1), Quest => Math.Min(frame, QuestStandsAt - 1), _ => frame };
+            if (from > 2) lines.PlayFrom(type, from);
+        }
+        if (fieldNameHidden) lines.ShowFieldName(false);
     }
 
     bool Plays(int type) => lines.Frame(type) > 1;
@@ -268,6 +346,10 @@ public sealed class SystemTextController : UiController
         parkedText = "";
         parkedType = 0;
         ResetEnhancedState();
+        // ours: a timed line of the old field would take the first one of the new field with it
+        timed.Clear();
+        carried = null;
+        foreach (var all in said) all.Clear();
     }
 
     /// <summary>The parked message (m_70, m_78), for the tests.</summary>
@@ -287,8 +369,8 @@ public sealed class SystemTextController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (carried == null) fieldNameHidden = false;        // a new movie shows it
         TakeLines();
-        fieldNameHidden = false;        // a new movie shows it
         if (parkedType == 0) return;
         if (parkedType == AiWarning)
         {
@@ -348,7 +430,7 @@ public sealed class SystemTextController : UiController
             activeWarningRaw = next;
             activeWarningCount = 1;
             warningStep2Active = hadStep1;
-            lines.Say(Warning, next);
+            Say(Warning, next);
             lines.StopClock();
             if (hadStep1) lines.RollWarnings();
             warnDeadlineMs = unchecked(now + (warningQueue.Count > 0 ? WarningBacklogHoldMs : WarningHoldMs));
@@ -386,7 +468,7 @@ public sealed class SystemTextController : UiController
         {
             string next = questQueue[0];
             questQueue.RemoveAt(0);
-            lines.Say(Quest, next);
+            Say(Quest, next);
             lines.StopClock();
             questActive = true;
             questDeadlineMs = unchecked(now + QuestHoldMs);
@@ -442,7 +524,7 @@ public sealed class SystemTextController : UiController
             activeWarningRaw = filtered;
             activeWarningCount = 1;
             warningStep2Active = false;
-            lines.Say(Warning, filtered);
+            Say(Warning, filtered);
             lines.StopClock();
             warnTimerActive = true;
             warnDeadlineMs = unchecked(now + WarningHoldMs);
@@ -463,7 +545,7 @@ public sealed class SystemTextController : UiController
         uint now = TickMs();
         if (lines.QuestRolled && questQueue.Count == 0)
         {
-            lines.Say(Quest, filtered);
+            Say(Quest, filtered);
             lines.StopClock();
             questActive = true;
             questDeadlineMs = unchecked(now + QuestHoldMs);
@@ -568,14 +650,14 @@ public sealed class SystemTextController : UiController
             {
                 if (Plays(Warning2) && lastWarning2Text == filtered) return;
                 lastWarning2Text = filtered;
-                lines.Say(type, filtered);
+                Say(type, filtered);
                 backlogActive = true;
                 if (filtered.Length > 0) MessageShown?.Invoke(filtered);
                 return;
             }
             if (type is Info or Info2 or Letter)
             {
-                lines.Say(type, filtered);
+                Say(type, filtered);
                 backlogActive = true;
                 if (filtered.Length > 0) MessageShown?.Invoke(filtered);
                 return;
@@ -583,10 +665,10 @@ public sealed class SystemTextController : UiController
         }
         if (type == Emergency)
         {
-            lines.Say(type, filtered, option);
+            Say(type, filtered, option);
             SystemSound?.Invoke("emergency_notice");
         }
-        else lines.Say(type, filtered);
+        else Say(type, filtered);
         if (filtered.Length > 0) MessageShown?.Invoke(filtered);
     }
 
@@ -609,7 +691,7 @@ public sealed class SystemTextController : UiController
         if (type != AiWarning) return;
         string filtered = ReplaceValueWords(text);
         if (lines == null) TakeLines();
-        lines.Say(AiWarning, filtered);
+        Say(AiWarning, filtered);
         if (filtered.Length > 0) MessageShown?.Invoke(filtered);
         if (timed.ContainsKey(type))
         {

@@ -99,7 +99,11 @@ public sealed class NativeSystemText : NativeHudPart, ISystemLines
         }
     }
 
-    public override void MarkAll() => Mark();
+    bool anew;
+    public override void MarkAll() { anew = true; Mark(); }
+
+    /// <summary>All texts are to be written again (once): the size of the letters or of the screen's pixels changed.</summary>
+    public bool TakeAnew() { bool was = anew; anew = false; return was; }
 
     public void Say(int type, string text, int option = 0)
     {
@@ -177,6 +181,7 @@ public sealed class NativeSystemText : NativeHudPart, ISystemLines
     }
 
     public bool QuestRolled => !questRolls;
+    public string QuestNow => quest;
 
     void SayQuest(string text)
     {
@@ -257,7 +262,8 @@ public sealed class NativeSystemText : NativeHudPart, ISystemLines
                 if (line.Frame > AiLoopTo) line.Frame = AiLoopFrom;
                 return;
             case SystemTextController.Interact:
-                if (line.Frame >= InteractGone) line.Playing = false;
+                // the movie's clip stands on this frame, on which nothing is to be seen
+                if (line.Frame >= InteractGone) line.End();
                 return;
             case SystemTextController.Quest:
                 if (line.Frame is not (QuestStands or QuestGone)) return;
@@ -281,6 +287,10 @@ public sealed class NativeSystemText : NativeHudPart, ISystemLines
             lines[SystemTextController.FieldName].Start(name);
         }
     }
+
+    /// <summary>The lines whose text may hold tags of its own; the others show what they are given, letter by letter.</summary>
+    public static bool IsMarked(int type) => type is SystemTextController.Warning or SystemTextController.Info2 or SystemTextController.Gm
+        or SystemTextController.GuildMegaphone or SystemTextController.AiWarning;
 
     // they take no mouse
     protected override void AddHits(AsGraphics g) { }

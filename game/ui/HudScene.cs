@@ -182,6 +182,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareBuffArt();
         PrepareTargetBarArt();
         PrepareKillCastArt();
+        PrepareSystemTextArt();
         PrepareChatArt();
         PrepareGroupChatArt();
         PreparePhoneChatArt();
@@ -2093,9 +2094,7 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>UISystemText::vfunc_2 (via UIHeadUpDisplay): its movie loads; OnLoadComplete replays a parked line.</summary>
     void LoadSystemText()
     {
-        systemText = new MovieDialog(assets, SystemText, NewModel(hudModel), ScreenMode.PixelSize(GetWindow()))   // $MyPCName reads the local player
-            { PlacedByOwner = true };
-        systemText.View.Ticked = TickPhoneNotices;
+        systemText = NewSystemText();
         systemTextSlot.AddChild(systemText);
     }
 
@@ -8400,6 +8399,7 @@ public partial class HudScene : Node, IUiStageHost
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
         SystemText?.HideFieldName(PhoneWindows.Covers);
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry
+        SystemText?.Native?.Step();
         mastery?.Process(Godot.Time.GetTicksMsec());
         CastingBar?.Process();               // UICastingBar::vfunc_15: an expired cast finishes
         GuideEvent?.Process();                // UIGuideEvent::vfunc_15: the arrows, the summary's expiry

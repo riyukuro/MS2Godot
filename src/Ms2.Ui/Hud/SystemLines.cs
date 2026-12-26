@@ -33,6 +33,8 @@ public interface ISystemLines
 
     /// <summary>The quest lines stand still, so a text can come.</summary>
     bool QuestRolled { get; }
+    /// <summary>The newest quest line that shows; one said while they roll waits behind it.</summary>
+    string QuestNow { get; }
     /// <summary>The quest lines roll one on without a new one.</summary>
     void RollQuests();
 
@@ -74,8 +76,8 @@ sealed class MovieSystemLines : ISystemLines
         Of(SystemTextController.Letter, "m_letterMessage", "m_queueLetter");
         Of(SystemTextController.Emergency, "m_emergency");
         Of(SystemTextController.Interact, "m_interactMessage");
-        Of(SystemTextController.GuildMegaphone, "m_guildMegaphoneMessage");
-        Of(SystemTextController.AiWarning, "m_aiWarningMessage");
+        Of(SystemTextController.GuildMegaphone, "m_guildMegaphoneMessage", "m_queueGuildMegaphone");
+        Of(SystemTextController.AiWarning, "m_aiWarningMessage", "m_queueAiWarningMessage");
         (rolled, now, before) = (SlotOf("m_rollingComplete"), SlotOf("m_strWarningStep1"), SlotOf("m_strWarningStep2"));
         roll = entity.Traits?.FindAny("onWarningTimer") is { Kind: BindingKind.Method } b ? b.Method : null;
     }
@@ -145,6 +147,7 @@ sealed class MovieSystemLines : ISystemLines
     }
 
     public bool QuestRolled => rolled >= 0 ? Rt.ToBoolean(Read(rolled)) : clips[SystemTextController.Quest] is not { Playing: true };
+    public string QuestNow => clips[SystemTextController.Quest] is { } c && Field(c, "step1") is AsTextField f ? f.Text ?? "" : "";
     public void RollQuests() => host.Invoke(entity, "appendQuestMessage", "", true);
 
     public void StartClock() => timer?.start();

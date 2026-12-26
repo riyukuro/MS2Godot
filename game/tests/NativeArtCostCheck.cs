@@ -34,6 +34,7 @@ public partial class NativeArtCostCheck : Node
         ("prestige bar", ExpBarCanvas.MovieOf(true), ExpBarCanvas.AskPrestige, 255),
         ("kill counter", KillCountCanvas.Movie, KillCountCanvas.Ask, 760),
         ("cast bar", CastBarCanvas.Movie, CastBarCanvas.Ask, 260),
+        ("system lines", SystemTextCanvas.Movie, SystemTextCanvas.Ask, 2200),
         ("bag", "uiinventorydialog", BagCanvas.Ask, 1050),
         ("character", CharacterCanvas.Movie, CharacterCanvas.Ask, 2650),
         ("skill", SkillCanvas.Movie, SkillCanvas.Ask, 4400),

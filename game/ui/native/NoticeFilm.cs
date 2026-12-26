@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace Ms2Godot.Ui.Native;
+
+/// <summary>
+/// A clip that plays once over the field (a line, a toast), from the layout of the player's own movie file: each child is a layer that
+/// follows the clip's frames, a clip inside it plays from the frame it comes in on, and its texts are drawn when they change. The
+/// canvas says which frame shows; nothing runs or is drawn between two frames, and nothing at all while the clip does not show.
+/// </summary>
+/// <remarks>Measured on the running movies: the clips inside run with the one they are in, go on to their last frame and stand there.
+/// The few that go round for ever are named by the canvas; their clock runs on over the turn of the one around them.</remarks>
+sealed class NoticeFilm
+{
+    /// <summary>What the canvas says about a clip, by the names on the way down to a child (<c>step1/textField</c>; children without
+    /// a name do not count).</summary>
+    public sealed class Rules
+    {
+        /// <summary>Clips that go round; an empty name is a clip without one.</summary>
+        public string[] Loops = [];
+        /// <summary>Children the canvas draws itself (<see cref="Hole"/>).</summary>
+        public string[] Holes = [];
+        /// <summary>Children the canvas moves: <see cref="Hole"/> is then a layer around them.</summary>
+        public string[] Moved = [];
+        /// <summary>Children that are not there.</summary>
+        public string[] Without = [];
+        public static readonly Rules None = new();
+    }
+
+    enum Kind { Still, Grid, Words, Lights, Clip, Hole }
+
+    /// <summary>A text of the clip.</summary>
+    public sealed class Words
+    {
+        public string Name { get; init; }
+        public DrawLayer Layer { get; init; }
+        /// <summary>The field in the movie's layout.</summary>
+        public PictureText Field { get; init; }
+        /// <summary>Where the layout puts the field on its clip, when the words are a child of their own.</summary>
+        public Vector2 At { get; init; }
+        public string Text { get; private set; } = "";
+        Color? color;
+        bool drawn = true;
+        float zoom = 1;
+
+        public void Say(string text, Color? inColor = null)
+        {
+            if (text == Text && color == inColor) return;
+            (Text, color, drawn) = (text, inColor, false);
+        }
+
+        internal void Renew() => drawn = false;
+
+        /// <summary>The clip shows the text this much larger than it stands: its letters are drawn for a size from there up, in a few
+        /// steps, not again on every frame.</summary>
+        internal void Magnify(float by)
+        {
+            float step = by <= 1.05f ? 1 : by <= 1.4f ? 1.4f : by <= 2 ? 2 : MathF.Ceiling(by);
+            if (step == zoom) return;
+            (zoom, drawn) = (step, false);
+        }
+
+        internal void Draw(TextPainter painter, Action<Words, Color?> write)
+        {
+            if (drawn) return;
+            drawn = true;
+            Layer.Clear();
+            if (Text.Length == 0) return;
+            painter.Zoom = zoom;
+            try { write(this, color); }
+            finally { painter.Zoom = 1; }
+        }
+    }
+
+    sealed class Child
+    {
+        public NativeSweep.Part Part;
+        public DrawLayer Layer;
+        public LayerTrack Track;
+        public SweepSteps Lights;
+        public NoticeFilm Film;
+        public Words Words;
+        public string Grid;
+        public bool Loops, Adds;
+        public (Vector2 X, Vector2 Y) Stretched;
+    }
+
+    readonly NativeWindowCanvas canvas;
+    readonly NativePictures pics;
+    readonly List<Child> children = new();
+    readonly List<Words> words;
+    readonly Dictionary<string, DrawLayer> holes;
+    readonly int frames;
+    readonly bool runs;
+    int shown = -1, shownClock = -1;
+    float shownSize;
+
+    /// <summary>The frames of the clip.</summary>
+    public int Frames => frames;
+    public IReadOnlyList<Words> Texts => words;
+
+    public NoticeFilm(NativeWindowCanvas canvas, NativePictures pics, DrawLayer under, string symbol, Rules rules = null, bool add = false)
+        : this(canvas, pics, under, symbol, rules ?? Rules.None, add, "", new(), new()) { }
+
+    NoticeFilm(NativeWindowCanvas canvas, NativePictures pics, DrawLayer under, string symbol, Rules rules, bool add, string way, List<Words> words, Dictionary<string, DrawLayer> holes)
+    {
+        (this.canvas, this.pics, this.words, this.holes) = (canvas, pics, words, holes);
+        frames = Math.Max(1, pics.Timeline(symbol).Frames);
+        runs = frames > 1;
+        foreach (var part in Children(pics, symbol))
+        {
+            string path = PathOf(symbol, part), name = NameOf(way, part);
+            if (Array.IndexOf(rules.Without, name) >= 0) continue;
+            bool added = add || part.Add;
+            var around = under;
+            if (part.Name != null && Array.IndexOf(rules.Moved, name) >= 0) holes[name] = around = canvas.NewLayer(under);
+            var child = new Child { Part = part, Layer = canvas.NewLayer(around, added), Adds = added, Loops = Array.IndexOf(rules.Loops, name) >= 0 };
+            var kind = KindOf(pics, part, path, name, rules);
+            if (kind != Kind.Grid) child.Track = new LayerTrack(child.Layer, part);
+            switch (kind)
+            {
+                case Kind.Still:
+                    var picture = part.Pictures != null ? part.Pictures[0] : pics.Get(path);
+                    DrawWhole(child.Layer, picture, added);
+                    if (!added && picture.HasAdd) NativeWindowCanvas.DrawPicture(canvas.NewLayer(child.Layer, true), picture, Vector2.Zero, true);
+                    foreach (var t in picture.Texts) words.Add(new Words { Name = Join(name, t.Name), Layer = canvas.NewLayer(child.Layer), Field = t });
+                    break;
+                case Kind.Words: words.Add(child.Words = new Words { Name = name, Layer = canvas.NewLayer(child.Layer), Field = pics.FieldAt(symbol, part.Depth, part.First), At = part.Frames[part.First].Xf.Origin }); break;
+                case Kind.Lights:
+                    child.Lights = new SweepSteps(canvas, child.Layer, pics.Sweep(path), added);
+                    runs |= child.Lights.Frames > 1;
+                    break;
+                case Kind.Clip:
+                    child.Film = new NoticeFilm(canvas, pics, child.Layer, path, rules, added, name, words, holes);
+                    runs |= child.Film.runs;
+                    break;
+                case Kind.Grid: child.Grid = path; break;
+                case Kind.Hole: holes[name] = child.Layer; break;
+            }
+            children.Add(child);
+        }
+    }
+
+    /// <summary>Asks for all the clip shows, before it is made.</summary>
+    public static void Ask(NativePictures pics, string symbol, Rules rules = null) => Ask(pics, symbol, rules ?? Rules.None, "");
+
+    static void Ask(NativePictures pics, string symbol, Rules rules, string way)
+    {
+        pics.Timeline(symbol);
+        foreach (var part in Children(pics, symbol))
+        {
+            string path = PathOf(symbol, part), name = NameOf(way, part);
+            if (Array.IndexOf(rules.Without, name) >= 0) continue;
+            switch (KindOf(pics, part, path, name, rules))
+            {
+                case Kind.Still when part.Pictures == null: pics.Get(path); break;
+                case Kind.Lights: pics.Sweep(path); break;
+                case Kind.Clip: Ask(pics, path, rules, name); break;
+                case Kind.Grid:
+                    foreach (var (xf, mul) in part.Frames) if (mul.A > 0) pics.Get(path, 0, xf.Basis());
+                    break;
+            }
+        }
+    }
+
+    static IEnumerable<NativeSweep.Part> Children(NativePictures pics, string symbol) => pics.Tracks(symbol).Parts.OrderBy(static p => p.Depth).ThenBy(static p => p.First);
+
+    static string PathOf(string symbol, NativeSweep.Part part) => $"{symbol}/@{part.Depth},{part.First}";
+    static string NameOf(string way, NativeSweep.Part part) => part.Name == null ? way : Join(way, part.Name);
+    static string Join(string way, string name) => way.Length == 0 ? name : way + "/" + name;
+
+    static Kind KindOf(NativePictures pics, NativeSweep.Part part, string path, string name, Rules rules)
+    {
+        if (part.Name != null && Array.IndexOf(rules.Holes, name) >= 0) return Kind.Hole;
+        if (pics.HasGrid(path)) return Kind.Grid;
+        if (part.Pictures != null && !Below(name, rules)) return Kind.Still;
+        if (pics.IsText(path)) return Kind.Words;
+        // the shared lights are clips of their own movie; a mask cuts what the sweep shows
+        if (pics.MovieOf(path) != pics.Movie || pics.HasMask(path)) return Kind.Lights;
+        return pics.IsShape(path) ? Kind.Still : Kind.Clip;
+    }
+
+    /// <summary>The canvas has a say about a child further down: the clip cannot be one picture.</summary>
+    static bool Below(string name, Rules rules)
+    {
+        foreach (var some in (string[][])[rules.Holes, rules.Moved, rules.Without])
+            foreach (string s in some)
+                if (name.Length == 0 || s.Length > name.Length && s[name.Length] == '/' && s.StartsWith(name, StringComparison.Ordinal)) return true;
+        return false;
+    }
+
+    /// <summary>The layer of a child the canvas draws; null when the clip has none.</summary>
+    public DrawLayer Hole(string name) => holes.GetValueOrDefault(name);
+
+    /// <summary>A text of the clip by its name; null when it has none.</summary>
+    public Words Text(string name)
+    {
+        foreach (var w in words) if (w.Name == name) return w;
+        return null;
+    }
+
+    /// <summary>All texts are to be written again: the size of the letters or of the screen's pixels changed.</summary>
+    public void Renew() { foreach (var w in words) w.Renew(); }
+
+    /// <summary>Writes the texts that changed.</summary>
+    public void Write(Action<Words, Color?> write) { foreach (var w in words) w.Draw(canvas.Painter, write); }
+
+    /// <summary>Shows a frame of the clip, counted from 0.</summary>
+    public void Show(int frame) => Show(frame, frame, 1);
+
+    void Show(int frame, int clock, float size)
+    {
+        if (frame == shown && size == shownSize && (clock == shownClock || !runs)) return;
+        (shown, shownClock, shownSize) = (frame, clock, size);
+        foreach (var c in children)
+        {
+            if (c.Grid != null) { Stretch(c, frame); continue; }
+            c.Track.Show(frame);
+            if (c.Lights == null && c.Film == null && c.Words == null || !c.Track.Seen(frame)) continue;
+            float large = size * c.Part.Frames[frame].Xf.Y.Length();
+            if (c.Words != null) { c.Words.Magnify(large); continue; }
+            int first = c.Part.First, at = Math.Max(0, clock - first + (first > 1 ? 1 : 0));
+            int all = c.Lights?.Frames ?? c.Film.frames, own = c.Loops ? at % all : Math.Min(at, all - 1);
+            if (c.Lights != null) c.Lights.Show(own); else c.Film.Show(own, at, large);
+        }
+    }
+
+    /// <summary>A plate with a grid keeps its corners at every size: it is drawn at the size it has, and only its place and
+    /// colour are the layer's.</summary>
+    void Stretch(Child c, int frame)
+    {
+        bool seen = frame < c.Part.Frames.Length && c.Part.Frames[frame].Mul.A > 0;
+        RenderingServer.CanvasItemSetVisible(c.Layer.Id, seen);
+        if (!seen) return;
+        var (xf, mul) = c.Part.Frames[frame];
+        RenderingServer.CanvasItemSetTransform(c.Layer.Id, new Transform2D(0, xf.Origin));
+        RenderingServer.CanvasItemSetModulate(c.Layer.Id, mul);
+        if (c.Stretched == (xf.X, xf.Y)) return;
+        c.Stretched = (xf.X, xf.Y);
+        c.Layer.Clear();
+        DrawWhole(c.Layer, pics.Get(c.Grid, 0, xf.Basis()), c.Adds);
+    }
+
+    /// <summary>All pieces of a picture on a layer that lights; on another one only those that do not.</summary>
+    static void DrawWhole(DrawLayer l, NativePicture p, bool adds)
+    {
+        NativeWindowCanvas.DrawPicture(l, p, Vector2.Zero);
+        if (adds) NativeWindowCanvas.DrawPicture(l, p, Vector2.Zero, true);
+    }
+}
+
+static class FilmTransforms
+{
+    /// <summary>A placement without its place.</summary>
+    public static Transform2D Basis(this Transform2D xf) => new(xf.X, xf.Y, Vector2.Zero);
+}

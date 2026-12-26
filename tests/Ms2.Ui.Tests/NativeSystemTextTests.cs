@@ -53,6 +53,7 @@ public class NativeSystemTextTests
         public void Switch()
         {
             bool native = C.PartHost == null;
+            C.KeepLines();
             H.Unload();
             C.PartHost?.Release();
             Load(native);
@@ -102,7 +103,8 @@ public class NativeSystemTextTests
                     continue;
                 }
                 var m = (AsMovieClip)H.Child(clip);
-                if (m.Frame == 0) continue;
+                // the interact line's clip stands on its last frame, on which nothing is to be seen: ours has ended
+                if (m.Frame == 0 || type == Interact && m.Frame + 1 == m.totalFrames) continue;
                 bool steps = type is Warning or SystemTextController.Quest or GuildMegaphone or AiWarning;
                 all.Add($"{type}@{m.Frame + 1} {Texts(m, null)}/{(steps ? Texts(m, "step2") : "")}/{(type == SystemTextController.Quest ? Texts(m, "step3") : "")}");
             }
@@ -143,5 +145,95 @@ public class NativeSystemTextTests
         Assert.That(number, Is.GreaterThan(100));
         Assert.That(native.Said, Is.EqualTo(movie.Said));
         Assert.That(native.Sounds, Is.EqualTo(movie.Sounds));
+    }
+
+    /// <summary>The option that changes the form while lines show: each goes on from where it is, is not told again and ends as it would
+    /// have, and those that wait come after it.</summary>
+    [Test, GameData]
+    public void TheLinesGoOnInTheOtherForm([Values] bool classic, [Values] bool fromNative, [Values(12, 30)] int at)
+    {
+        foreach (var (type, _) in Clips)
+        {
+            Rig stays = new(fromNative, classic), changes = new(fromNative, classic);
+            for (int i = 0; i < 3; i++)
+                foreach (var r in new[] { stays, changes })
+                    if (type == AiWarning) r.C.ShowTimedMessage($"line {i}", type, 3000);
+                    else r.C.ShowMessage($"line {i}", type, 0);
+            for (int f = 0; f < at; f++) { stays.Frame(); changes.Frame(); }
+            changes.Switch();
+            changes.C.Process();
+            string First(Rig r) => r.Shown() is { Length: > 0 } s ? s[..s.IndexOf('/')] : "";
+            int FrameOf(string s) => int.Parse(s[(s.IndexOf('@') + 1)..s.IndexOf(' ')]);
+            string a = First(stays), b = First(changes);
+            Assert.That(b, Is.Not.Empty, $"type {type}: gone; {stays.Shown()}");
+            Assert.That(b[b.IndexOf(' ')..], Is.EqualTo(a[a.IndexOf(' ')..]), $"type {type}");
+            Assert.That(FrameOf(b), Is.EqualTo(FrameOf(a)).Within(5), $"type {type}");
+            List<string> Runs(Rig r)
+            {
+                var texts = new List<string>();
+                for (int f = 0; f < 2500; f++)
+                {
+                    r.Frame();
+                    string t = First(r);
+                    if (t.Length > 0) t = t[(t.IndexOf(' ') + 1)..];
+                    if (texts.Count == 0 || texts[^1] != t) texts.Add(t);
+                }
+                return texts;
+            }
+            var end = Runs(stays);
+            Assert.That(Runs(changes), Is.EqualTo(end), $"type {type}: what comes after");
+            Assert.That(end[^1], Is.Empty, $"type {type}: ends");
+            Assert.That(changes.Said, Is.EqualTo(stays.Said), $"type {type}: told again");
+            Assert.That(changes.Sounds, Is.EqualTo(stays.Sounds), $"type {type}: sounds");
+        }
+    }
+
+    /// <summary>A field's unload keeps nothing, and a timed line of the old field does not end one of the new.</summary>
+    [Test, GameData]
+    public void NothingIsKeptOverAField([Values] bool native)
+    {
+        var r = new Rig(native, false);
+        r.C.ShowTimedMessage("old", AiWarning, 3000);
+        r.C.ShowMessage("old", Gm, 0);
+        r.Frame();
+        r.H.Unload();
+        r.C.PartHost?.Release();
+        r.C.ForgetParked();
+        r.Load(native);
+        Assert.That(r.Shown(), Is.Empty);
+        r.C.ShowTimedMessage("new", AiWarning, 3000);
+        for (int f = 0; f < 120; f++) r.Frame();
+        Assert.That(r.Shown(), Does.Contain("new"));
+    }
+
+    /// <summary>The types whose texts are read as markup are those the movie does.</summary>
+    [Test, GameData]
+    public void MarkupIsReadWhereTheMovieReadsIt()
+    {
+        foreach (var (type, _) in Clips)
+        {
+            var r = new Rig(false, true);
+            const string text = "a <b>bold</b> word";
+            if (type == AiWarning) r.C.ShowTimedMessage(text, type, 3000);
+            else r.C.ShowMessage(text, type, 0);
+            r.Frame();
+            Assert.That(r.Shown().Contains("a bold word"), Is.EqualTo(NativeSystemText.IsMarked(type)), $"type {type}: {r.Shown()}");
+        }
+    }
+
+    [Test, GameData]
+    public void NoLineCostsNothing()
+    {
+        var r = new Rig(true, false);
+        r.C.ShowMessage("a line", Info, 0);
+        for (int f = 0; f < 400; f++) r.Frame();
+        Assert.That(r.Shown(), Is.Empty);
+        r.C.Native.Drawn();
+        void Run() { for (int f = 0; f < 600; f++) { r.Now += NativeSystemText.FrameMs; r.C.Process(); r.C.Native.Step(); } }
+        Run();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Run();
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(r.C.Native.Dirty, Is.False);
     }
 }
