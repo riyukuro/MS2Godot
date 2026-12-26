@@ -61,13 +61,13 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
     public PhoneFurnitureWindow(PhoneKit kit, UgcCubePaletteDialogController controller) : base(kit)
     {
         this.controller = controller;
-        side = Math.Max(M.S(248), M.Button + 2 * M.CellGap);
+        side = Math.Max(M.S(322), M.Button + 2 * M.CellGap);
         Types = AddArea("types", Inside.Right - side, side, true);
-        Details = AddArea("details", Inside.X, M.S(780), true);
+        Details = AddArea("details", Inside.X, M.S(734), true);
         types = Details.Box.Right + M.Gap;
         Filters = AddArea("filters", types, Types.Box.X - M.Gap - types);
         Goods = AddArea("goods", types, Types.Box.X - M.Gap - types, true);
-        Categories = AddArea("categories", types, Math.Max(M.S(300), M.Button + 2 * M.CellGap), true);
+        Categories = AddArea("categories", types, Math.Max(M.S(316), M.Button + 2 * M.CellGap), true);
         Strip = AddArea("strip", 0, 0);
         (Filters.Look, Strip.Look) = (PhoneLook.None, PhoneLook.None);
         CloseEdges = Types.Box;
