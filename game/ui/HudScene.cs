@@ -1180,16 +1180,15 @@ public partial class HudScene : Node, IUiStageHost
         MovieDialog m = null;
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
+            // the drawing it has now: the option of the original windows and a turned phone make another one while it is open
+            var last = systemMenu == c ? systemMenuMovie : m;
+            last.Host.Unload();
+            last.QueueFree();
             if (systemMenu == c) { systemMenuMovie = null; systemMenu = null; }
             gameMenu?.OnDialogClosed(0x4e21);
         };
         m = NewSystemMenuView(c);
         systemMenu = c; systemMenuMovie = m;
-        // the option of the original windows and a turned phone make another drawing while it is open: the menu unloads the one it has
-        // then, also when the next menu is already open
-        keepSystemMenuView = next => m = systemMenuMovie = next;
         systemMenuLayer.AddChild(m);
         gameMenu?.OnDialogOpened(0x4e21);
     }
