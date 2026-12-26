@@ -187,8 +187,18 @@ sealed partial class BreakCanvas : NativeWindowCanvas
         words.Clear();
         var at = DepthsOf(win.Kind);
         foreach (var t in Still(pics, win.Kind, at.Title).Texts) DrawText(words, t, assets.Str(t.Initial), Vector2.Zero);
-        DrawRich(words, Named(Only(pics, dialog, "m_desc"), "m_desc"), win.Description, Vector2.Zero, middle: Dismantles, shrinks: true);
+        DrawRich(words, BesideInfo(Named(Only(pics, dialog, "m_desc"), "m_desc")), win.Description, Vector2.Zero, middle: Dismantles, shrinks: true);
         if (Dismantles) foreach (var t in Still(pics, win.Kind, at.Heading).Texts) DrawText(words, t, assets.Str(t.Initial), Vector2.Zero);
+    }
+
+    /// <summary>The field of the lines that say what to do; as much narrower on both sides as larger letters need to stay clear of the info mark.</summary>
+    PictureText BesideInfo(PictureText t)
+    {
+        float left = t.Rect.Position.X, wide = t.Rect.Size.X;
+        float cut = left + wide - (float)win.BoxOf(BreakPart.Info).X;
+        float drawn = Math.Min(wide, LayOut(t, win.Description, wide / t.Scale.X).Width * t.Scale.X);
+        if (cut <= 0 || drawn <= wide - 2 * cut) return t;
+        return t with { Rect = new Rect2(left + cut, t.Rect.Position.Y, wide - 2 * cut, t.Rect.Size.Y), Start = t.Start + new Vector2(cut / t.Scale.X, 0) };
     }
 
     // ---- the lists
