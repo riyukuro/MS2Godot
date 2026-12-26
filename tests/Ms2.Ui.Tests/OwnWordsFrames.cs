@@ -10,16 +10,10 @@ static class OwnWordsFrames
     public static void Idle(string what, Action frame)
     {
         int asked = 0;
-        OwnWords.Tables = key => { asked++; return OwnPhoneText.Languages["de"].GetValueOrDefault(key); };
+        OwnWords.Tables = key => { asked++; return OwnPhoneText.Languages["de"].GetValueOrDefault(key); };   // parallel-ok: every caller is a [NonParallelizable] test and clears it
         for (int i = 0; i < 60; i++) frame();
         asked = 0;
-        long least = long.MaxValue;
-        for (int round = 0; round < 5; round++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 60; i++) frame();
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
+        long least = Alloc.Least(() => { for (int i = 0; i < 60; i++) frame(); });
         Assert.That(asked, Is.Zero, what + ": looked up");
         Assert.That(least, Is.Zero, what + ": bytes in 60 frames");
     }
