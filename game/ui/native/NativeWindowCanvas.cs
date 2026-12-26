@@ -592,7 +592,8 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         var own = field.Size / t.Scale;
         bool over = block.Height * size > own.Y - 3 || !style.Wrap && block.Width * size > own.X - 3;
         text.Draw(over ? l.Cut(TextPainter.TextRect(field, t.Scale)) : l.Id, style, block, field, t.Start, color ?? style.Color, l.Pages, null, size,
-            lower ?? Math.Max(0, (own.Y - 4 - block.Height * size) / 2), t.Scale, rows: block.WholeLines((own.Y - 4) / size));
+            lower ?? Math.Max(0, (own.Y - 4 - block.Height * size) / 2), t.Scale,
+            rows: block.Height * size > own.Y - 3 ? block.WholeLines((own.Y - 4) / size) : int.MaxValue);
     }
 
     /// <summary>A text laid out for a field <paramref name="width"/> wide, and how large it is drawn there. In a field with the

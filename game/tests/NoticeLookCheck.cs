@@ -66,7 +66,8 @@ public partial class NoticeLookDriver : Node
     }
 
     /// <summary>A notice in both forms.</summary>
-    sealed record Part(string Name, string Field, string Show, Func<bool> Native, Action Step, Action Empty);
+    /// <param name="Late">Its window is only there while something shows.</param>
+    sealed record Part(string Name, string Field, string Show, Func<bool> Native, Action Step, Action Empty, bool Late = false);
 
     MovieDialog DialogOf(Part p) => (MovieDialog)Get(hud, p.Field);
 
@@ -81,7 +82,7 @@ public partial class NoticeLookDriver : Node
             hud.GetType().GetMethod(p.Show, Private, Type.EmptyTypes).Invoke(hud, null);
         }
         p.Empty();
-        if (p.Native() == classic) Fail($"{p.Name}: the mode did not change (original {classic})");
+        if (!p.Late && p.Native() == classic) Fail($"{p.Name}: the mode did not change (original {classic})");
         Own(p);
     }
 
@@ -137,6 +138,7 @@ public partial class NoticeLookDriver : Node
             foreach (int f in at)
             {
                 for (; now < f; now++) { say(now); Step(p, 1); }
+                if (p.Late && DialogOf(p) != null && p.Native() == classic) Fail($"{p.Name}: shown in the other form (original {classic})");
                 seen.Add(await Drawn(p));
             }
         }
@@ -265,9 +267,23 @@ public partial class NoticeLookDriver : Node
         await Row("guilds", SystemTextController.GuildMegaphone, 7, 12, 70, 75, 80);
     }
 
+    async Task Announcements(string how, bool all)
+    {
+        var part = new Part("announcement", "topLayer", "ShowTopLayer", () => hud.TopLayer.PartHost != null, () => hud.TopLayer.Native?.Step(), () => hud.TopLayer.Hide(), Late: true);
+        void Said(string text)
+        {
+            hud.TopLayer.ShowMessage(text, 1500);
+            Own(part);
+        }
+        await Case(part, "announcement" + how, Once(() => Said(Short)), all ? new[] { 1, 10, 20, 40, 95, 110, 121 } : new[] { 40 });
+        if (!all) return;
+        await Case(part, "announcement-marked", Once(() => Said(Marked)), 40);
+        await Case(part, "announcement-again", f => { if (f is 0 or 50) Said(f == 0 ? Short : "Another one."); }, 40, 55, 90);
+    }
+
     async Task Run()
     {
-        hud.SystemText.TickMs = () => (uint)tick;
+        hud.SystemText.TickMs = hud.TopLayer.TickMs = () => (uint)tick;
         var ground = new CanvasLayer { Layer = 9 };
         AddChild(ground);
         ground.AddChild(new ColorRect { Color = Back, Size = new Vector2(8000, 5000), MouseFilter = Control.MouseFilterEnum.Ignore });
@@ -275,22 +291,22 @@ public partial class NoticeLookDriver : Node
         (int text, int scale) = (Settings.TextSize, Settings.UiScale);
         void Scale(int percent) { Settings.UiScale = percent; UiScale.SetExtraScale(percent); }
 
-        await Lines("", true);
-        foreach (int percent in new[] { 150, 200 }) { Settings.TextSize = percent; await Lines("-text" + percent, false); }
+        await Lines("", true); await Announcements("", true);
+        foreach (int percent in new[] { 150, 200 }) { Settings.TextSize = percent; await Lines("-text" + percent, false); await Announcements("-text" + percent, false); }
         Settings.TextSize = text;
         Settings.ReadableFont = !font;
-        await Lines("-font", false);
+        await Lines("-font", false); await Announcements("-font", false);
         Settings.ReadableFont = font;
         Scale(150);
         await Frames(10);
-        await Lines("-scale150", false);
+        await Lines("-scale150", false); await Announcements("-scale150", false);
         Scale(scale);
         foreach (var size in new[] { new Vector2I(1920, 1080), new Vector2I(2400, 1080), new Vector2I(3840, 2160) })
         {
             GetWindow().Size = size;
             await Frames(10);
             if (GetWindow().Size != size) Fail($"the window is {GetWindow().Size}, not {size}");
-            await Lines($"-window{size.X}x{size.Y}", false);
+            await Lines($"-window{size.X}x{size.Y}", false); await Announcements($"-window{size.X}x{size.Y}", false);
         }
         Settings.OriginalInventory = original;
     }

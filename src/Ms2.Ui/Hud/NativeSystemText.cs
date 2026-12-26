@@ -15,8 +15,6 @@ public sealed class NativeSystemText : NativeHudPart, ISystemLines
     public const double FrameMs = 1000.0 / 60;
     /// <summary>The clock the warnings and the quest lines roll on by.</summary>
     const uint ClockMs = 800;
-    /// <summary>The frames the movie catches up in one picture at most.</summary>
-    const int MostSteps = 4;
 
     /// <summary>One type's line: the frame of its timeline from 1, and the texts on it, the newest first.</summary>
     public sealed class Line
@@ -46,8 +44,7 @@ public sealed class NativeSystemText : NativeHudPart, ISystemLines
     readonly AsDisplayObject clip;
     readonly Func<uint> now;
     readonly Line[] lines;
-    uint stepped;
-    double behind;
+    NoticeClock steps;
 
     // the warnings and the quest lines as last handed on, which is not always what their clip still shows
     string warning = "", warningBefore = "";
@@ -65,7 +62,7 @@ public sealed class NativeSystemText : NativeHudPart, ISystemLines
     /// <summary>The lines in <paramref name="clip"/>; <paramref name="now"/>: the clock, in ms.</summary>
     public NativeSystemText(UiHost host, AsDisplayObject clip, Func<uint> now) : base(host, clip)
     {
-        (this.clip, this.now, stepped) = (clip, now, now());
+        (this.clip, this.now, steps) = (clip, now, new(now()));
         lines = new Line[SystemTextController.AiWarning + 1];
         for (int i = 1; i < lines.Length; i++)
             lines[i] = new Line
@@ -96,6 +93,31 @@ public sealed class NativeSystemText : NativeHudPart, ISystemLines
         {
             for (int i = 1; i < lines.Length; i++) if (lines[i].Frame > 1) return true;
             return false;
+        }
+    }
+
+    /// <summary>A line has a text that is not faded out: the older ones of a line that stands have gone, but the lowest of the quests'.</summary>
+    public bool Shows(int type)
+    {
+        var line = lines[type];
+        if (line.Frame <= 1 || type == SystemTextController.FieldName && FieldNameHidden) return false;
+        if (line.Text.Length > 0) return true;
+        return type == SystemTextController.Quest ? line.Before.Length > 0 && line.Frame < QuestGone || line.Oldest.Length > 0 && line.Frame < QuestStands
+            : line.Before.Length > 0 && line.Frame < WarningStands;
+    }
+
+    Phone.NoticeRoom? room;
+    /// <summary>What a phone's screen leaves the lines; null: they stand where the client has them.</summary>
+    public Phone.NoticeRoom? PhoneRoom
+    {
+        get => room;
+        set
+        {
+            if (room == value) return;
+            // back to the client's places every text is written again
+            if (value == null) anew = true;
+            room = value;
+            Mark();
         }
     }
 
@@ -230,11 +252,8 @@ public sealed class NativeSystemText : NativeHudPart, ISystemLines
     /// <summary>A frame of the display.</summary>
     public void Step()
     {
-        uint at = now();
-        behind = Math.Min(behind + unchecked(at - stepped), MostSteps * FrameMs);
-        stepped = at;
-        if (!Showing) { behind = 0; return; }
-        for (; behind >= FrameMs - .5; behind -= FrameMs) Turn();
+        if (!Showing) { steps.Rest(now()); return; }
+        for (int n = steps.Frames(now()); n > 0; n--) Turn();
     }
 
     /// <summary>A frame of the movie: its clock first, then each line's timeline.</summary>

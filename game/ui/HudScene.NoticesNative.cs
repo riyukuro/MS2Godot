@@ -50,4 +50,43 @@ public partial class HudScene
         SystemText.KeepLines();
         systemText = systemText.ReplacedBy(NewSystemText);
     }
+
+    Native.NativeWindowArt topLayerArt;
+    Task<Native.NativeWindowArt> topLayerArtStarted;
+    bool topLayerArtBroken;
+
+    /// <summary>The pictures of the notices that come with a message, once the field stands.</summary>
+    void PrepareNoticeArts()
+    {
+        if (Settings.OriginalInventory || assets == null) return;
+        if (topLayerArt == null && topLayerArtStarted == null && !topLayerArtBroken)
+            topLayerArtStarted = Native.NativeWindowArt.Start(assets, Native.TopLayerNotifyCanvas.Movie, Native.TopLayerNotifyCanvas.Ask);
+    }
+
+    Native.NativeWindowArt TopLayerArt() =>
+        PartArt(ref topLayerArt, ref topLayerArtStarted, ref topLayerArtBroken, Native.TopLayerNotifyCanvas.Movie, Native.TopLayerNotifyCanvas.Ask, "announcement");
+
+    /// <summary>The dialog of the announcement over all windows: without a movie, or the movie.</summary>
+    MovieDialog NewTopLayer()
+    {
+        var window = ScreenMode.PixelSize(GetWindow());
+        if (TopLayerArt() == null) return new MovieDialog(assets, TopLayer, NewModel(), window);
+        var dialog = new MovieDialog(assets, TopLayer, NewModel(), window, native: NativeTopLayerNotify.NewHost(TopLayer)) { PlacedByOwner = true };
+        if (TopLayer.Native is not { } part) return dialog;
+        dialog.View.AddNative(part.Root, () => new Native.TopLayerNotifyCanvas(part, assets, topLayerArt, dialog.View.ResolveImage, what =>
+        {
+            RefusePart(ref topLayerArt, ref topLayerArtBroken, "announcement", what);
+            if (IsInsideTree()) ShowTopLayer();
+        }));
+        return dialog;
+    }
+
+    /// <summary>Gives an announcement that shows to the canvas or back to the movie, by the option.</summary>
+    void ShowTopLayer()
+    {
+        if (topLayer == null || !IsInstanceValid(topLayer)) return;
+        if (TopLayerArt() != null == (TopLayer.PartHost != null)) return;
+        if (TopLayer.KeepMessage()) topLayer = topLayer.ReplacedBy(NewTopLayer);
+        else TopLayer.Hide();
+    }
 }

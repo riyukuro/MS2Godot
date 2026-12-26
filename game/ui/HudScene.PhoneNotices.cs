@@ -19,7 +19,7 @@ public partial class HudScene
     /// Nothing is set while nothing changed, and nothing asked while no line shows.</summary>
     void TickPhoneNotices()
     {
-        if (systemText is not { Released: false } m || m.Host?.Entity is not AsContainer entity) return;
+        if (systemText is not { Released: false } m || SystemText.Native != null || m.Host?.Entity is not AsContainer entity) return;
         if (PhoneWindows.Form != WindowForm.Phone)
         {
             if (m.Fitted == null) return;
@@ -28,13 +28,52 @@ public partial class HudScene
             return;
         }
         if (phoneNotices.Idle(entity)) return;
-        m.FitTo(phoneNotices.Place(entity, NoticeRoomNow(m)));
+        m.FitTo(phoneNotices.Place(entity, NoticeRoomNow(m, out _)));
     }
 
-    NoticeRoom NoticeRoomNow(MovieDialog m)
+    /// <summary>The same for the lines the engine draws, after their step and before they are drawn.</summary>
+    void TickNativeNotices()
+    {
+        if (systemText is not { Released: false } m || SystemText.Native is not { } part || m.Host?.Entity is not AsDisplayObject at) return;
+        if (PhoneWindows.Form != WindowForm.Phone)
+        {
+            part.PhoneRoom = null;
+            m.FitTo(null);
+            return;
+        }
+        if (!NativePhoneNotices.Showing(part)) return;
+        var room = NoticeRoomNow(m, out _);
+        part.PhoneRoom = room;
+        m.FitTo(NativePhoneNotices.Place(room, at.x, at.y));
+    }
+
+    /// <summary>A notice line stands on a phone's screen.</summary>
+    bool PhoneNoticeUp => SystemText?.Native is { } part ? part.PhoneRoom != null && NativePhoneNotices.Showing(part) : phoneNotices.Showing;
+
+    /// <summary>The announcement over all windows, the same way.</summary>
+    void TickNativeAnnouncement()
+    {
+        if (topLayer is not { Released: false } m || TopLayer?.Native is not { Frame: >= 0 } part || m.Host?.Entity is not AsDisplayObject at) return;
+        if (PhoneWindows.Form != WindowForm.Phone)
+        {
+            part.PhoneRoom = null;
+            m.FitTo(null);
+            return;
+        }
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        var room = NoticeRoomNow(m, out float over).Announcement(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over);
+        part.PhoneRoom = room;
+        m.FitTo(NoticeFit.AnnouncementPlace(room, at.x, at.y));
+    }
+
+    /// <summary>The lowest pixel of the announcement on a phone, 0 without one: the lines stand under it.</summary>
+    float AnnouncementFoot => TopLayer?.Native is { Frame: >= 0, PhoneRoom: { } room } part ? room.Top + (float)part.High * room.Scale : 0f;
+
+    NoticeRoom NoticeRoomNow(MovieDialog m, out float over)
     {
         var screen = PhoneUi.ScreenOf(GetWindow());
-        float left = screen.Left, right = screen.Width - screen.Right, over = Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom);
+        float left = screen.Left, right = screen.Width - screen.Right;
+        over = Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom);
         float floor = screen.Height - TouchDisplay.Keyboard(GetViewport());
         if (touchPlaced && !PhoneWindows.Covers)    // a phone's window hides them all
         {
@@ -49,6 +88,6 @@ public partial class HudScene
             if (TouchPlaceBox(TouchHudPart.BossBar) is { Size.X: > 0f } bar) over = Mathf.Max(over, bar.End.Y);
             if (TouchPlaceBox(TouchHudPart.Buttons) is { Size.X: > 0f } buttons) floor = Mathf.Min(floor, buttons.Position.Y);
         }
-        return NoticeRoom.Of(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over, floor, left, right);
+        return NoticeRoom.Of(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, m == topLayer ? over : Mathf.Max(over, AnnouncementFoot), floor, left, right);
     }
 }

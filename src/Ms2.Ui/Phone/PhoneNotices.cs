@@ -1,4 +1,5 @@
 using Ms2.Avm2.Flash;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Touch;
 
 namespace Ms2.Ui.Phone;
@@ -28,6 +29,14 @@ public readonly record struct NoticeRoom(float Scale, float Middle, float Top, f
         return new(scale, middle, over > 0f ? Math.Max(top, over + gap + (float)(Above * scale)) : top,
             Math.Min(floor, screen.Height - screen.Bottom) - gap, Math.Clamp(half, widest * .4f, widest), widest);
     }
+
+    /// <summary>The room of the announcement over all windows, whose letters (48) are large enough in the client's own scale: where the
+    /// client has it, a tenth of the height down, or under what hangs there.</summary>
+    public NoticeRoom Announcement(PhoneScreen screen, double textScale, float pcScale, float over)
+    {
+        float gap = (float)(16 * PhoneMetrics.ScaleFor(screen, 0));
+        return this with { Scale = (float)(pcScale * Math.Clamp(textScale, 1, 2)), Top = Math.Max(Math.Max(screen.Height * .1f, screen.Top + gap * .5f), over > 0f ? over + gap : 0f) };
+    }
 }
 
 /// <summary>
@@ -38,47 +47,14 @@ public readonly record struct NoticeRoom(float Scale, float Middle, float Top, f
 /// </summary>
 public sealed class PhoneNotices
 {
-    /// <summary>A line's clip; how far it is off the screen's middle; the units from the movie's top to the first text line's; the lines
-    /// a text may take before it goes over the parts beside it. <c>Middle</c>: the text is centred on its art, so it grows both ways.
-    /// <c>Small</c>: the letters of a text of two lines, where the art leaves the height of one.
-    /// <c>Swell</c>: how much larger the line's own movement draws it at its widest.
-    /// Measured in the movie; the client's own offsets show as crooked once the lines are this large.</summary>
-    readonly record struct Kind(string Clip, double Off, double Top, int Lines = 2, bool Middle = false, bool Fixed = false, double Small = 1, float Swell = 1);
-
-    static readonly Kind[] Kinds =
-    [
-        new("m_gameWarnMessage", 0, 129),
-        new("m_gameWarnMessage2", 24, 173, Middle: true),
-        new("m_gameInfoMessage", 0, 39),
-        new("m_gameInfoMessage2", 24, 173, Middle: true),
-        new("m_questMessage", -10, -3, Lines: 1),
-        new("m_gmMessage", -10, 163),
-        new("m_letterMessage", 0, 95, Swell: 1.09f),
-        new("m_interactMessage", 0, 42, Small: .78),
-        new("m_guildMegaphoneMessage", 0, 230),
-        new("m_aiWarningMessage", 0, 260),
-        new("m_fieldMessage", -5, 14, Fixed: true),
-        new(Emergency, 0, 0, Fixed: true),
-    ];
-    const string Emergency = "m_emergency";
-    /// <summary>The lines that give way to each other, from the lowest on the screen to the highest.</summary>
-    static readonly int[] FromBelow = Enumerable.Range(0, Kinds.Length).Where(i => !Kinds[i].Fixed).OrderByDescending(i => Kinds[i].Top).ToArray();
-    /// <summary>The units between two of them.</summary>
-    const double Between = 4;
-    /// <summary>The movie's width, and what the emergency line's art covers of it.</summary>
-    const double MovieWidth = 1920, EmergencyWidth = 1900;
-    const int Rows = 2;
-    /// <summary>The smallest a text's letters get so that its words fill two lines anew.</summary>
-    const double Smallest = .7;
+    static readonly NoticeKind[] Kinds = NoticeFit.Kinds;
 
     sealed class Clip
     {
         public AsMovieClip At;
         public double X, Y;
         public readonly List<Line> Lines = new(3);
-        /// <summary>In units under the movie's top: where its letters begin and end, and how far it is raised, in the room of that number.</summary>
-        public double First, Last, Up;
-        public int UpRoom;
+        public readonly NoticeHeight Height = new();
     }
 
     /// <summary>A text field with what the client gave it.</summary>
@@ -86,14 +62,13 @@ public sealed class PhoneNotices
     {
         public AsTextField Field;
         public AsDisplayObject Icon;
-        public RectD Home, Box;
+        public RectD Home;
+        public NoticeText Now;
         public bool Wrap, Multiline;
         public string Fit, Text;
         public double IconX, IconLead;
-        public int Room, Below, Extra;
+        public int Room, Below;
         public bool Older;
-        /// <summary>In units: the height of the letters' rows, 0 without a text; how far under the line's place they begin.</summary>
-        public double High, Down;
     }
 
     readonly Clip[] clips = new Clip[Kinds.Length];
@@ -118,7 +93,7 @@ public sealed class PhoneNotices
     static bool Seen(Clip c)
     {
         if (c.At.Frame > 0 && Letters(c.At)) return true;
-        c.First = c.Last = c.Up = 0;
+        c.Height.Gone();
         return false;
     }
 
@@ -138,20 +113,20 @@ public sealed class PhoneNotices
         if (room != now) { room = now; rooms++; }
         Showing = false;
         // lines of two rows, or raised from the buttons, would stand in the line above: each ends where the one under it begins
-        double free = double.MaxValue, spare = (room.Bottom - room.Top) / room.Scale + NoticeRoom.Above;
+        double free = double.MaxValue, spare = NoticeFit.Spare(room);
         for (int i = 0; i < clips.Length; i++)
         {
             if (clips[i] is not { } c || !Seen(c)) continue;
             Showing = true;
             OwnSize(c.At, true);
-            if (Kinds[i].Fixed) { Put(c, Kinds[i], free, 0); continue; }
+            if (Kinds[i].Fixed) { Put(c, Kinds[i], ref free, 0); continue; }
             Texts(c.At, c, Kinds[i], false, 0);
             Reach(c, Kinds[i]);
-            if (c.Last > c.First) spare -= c.Last - c.First + Between;
+            spare -= c.Height.Takes;
         }
-        foreach (int i in FromBelow)
-            if (clips[i] is { } c && Seen(c)) free = Put(c, Kinds[i], free, Math.Max(0, spare));
-        return new(room.Scale, (float)(room.Middle - (entity.x + MovieWidth / 2) * room.Scale), (float)(room.Top - entity.y * room.Scale));
+        foreach (int i in NoticeFit.FromBelow)
+            if (clips[i] is { } c && Seen(c)) Put(c, Kinds[i], ref free, Math.Max(0, spare));
+        return NoticeFit.Place(room, entity.x, entity.y);
     }
 
     /// <summary>The client's sizes and places again.</summary>
@@ -199,54 +174,28 @@ public sealed class PhoneNotices
         }
     }
 
-    /// <summary>Where a clip's letters begin and end under the movie's top while it stands still, its older lines with them. A line that
-    /// leaves goes over to the field of an older one: its place stays the one it had.</summary>
-    static void Reach(Clip c, in Kind kind)
+    static void Reach(Clip c, in NoticeKind kind)
     {
-        double first = double.MaxValue, last = double.MinValue, older = 0;
-        foreach (var l in c.Lines)
-        {
-            if (l.High <= 0 || l.Field.Parent == null || l.Field.Text.Length == 0) continue;
-            if (l.Older) { older += l.High; continue; }
-            double begins = kind.Middle ? kind.Top + (l.Home.H - l.High) / 2 : kind.Top + l.Down;
-            (first, last) = (Math.Min(first, begins), Math.Max(last, begins + l.High));
-        }
-        if (last > first) (c.First, c.Last) = (first - older, last);
+        c.Height.Begin();
+        foreach (var l in c.Lines) c.Height.Add(kind, l.Home.H, l.Now, l.Older, l.Field.Parent != null && l.Field.Text.Length > 0);
+        c.Height.End();
     }
 
-    /// <summary>The clip off the client's place where the screen has less room: up from the buttons, and the emergency line's art
-    /// between the edges. It ends above <paramref name="free"/>, where the line under it begins; returns where it begins itself. Raised
-    /// once, it stays there until it is gone, also when the line under it goes first.</summary>
-    /// <param name="spare">The units the lines leave free: as much of its box's height a line keeps from the buttons, as it rises from there.</param>
-    double Put(Clip c, in Kind kind, double free, double spare)
+    /// <summary>The clip off the client's place where the screen has less room: up from the buttons and from the line under it, and
+    /// the emergency line's art between the edges.</summary>
+    void Put(Clip c, in NoticeKind kind, ref double free, double spare)
     {
         double x = c.X - kind.Off, y = c.Y, size = 1;
-        if (kind.Clip == Emergency)
-        {
-            size = Math.Min(1, room.Widest * 2 / room.Scale / EmergencyWidth);
-            x = MovieWidth / 2 - (MovieWidth / 2 - c.X) * size;
-        }
-        else if (!kind.Fixed && c.Last > c.First)
-        {
-            double foot = c.Last;
-            foreach (var l in c.Lines) foot = Math.Max(foot, kind.Middle ? kind.Top + (l.Home.H + l.Box.H) / 2 : kind.Top + l.Box.H);
-            double up = Math.Max(0, c.Last + Math.Min(foot - c.Last, spare) - (room.Bottom - room.Top) / room.Scale);
-            // not over the upper edge: with more lines than the screen holds the uppermost overlap
-            up = Math.Max(up, Math.Min(c.Last - free, c.First + NoticeRoom.Above));
-            if (c.UpRoom == rooms) up = Math.Max(up, c.Up);
-            (c.Up, c.UpRoom) = (up, rooms);
-            free = Math.Min(free, c.First - up - Between);
-            y -= up;
-        }
+        if (kind.Type == SystemTextController.Emergency) (x, size) = NoticeFit.Emergency(room, c.X);
+        else if (!kind.Fixed) y -= c.Height.Raise(room, rooms, ref free, spare);
         if (c.At.x != x) c.At.x = x;
         if (c.At.y != y) c.At.y = y;
         if (Math.Abs(c.At.scaleX - size) > 1e-6) c.At.scaleX = c.At.scaleY = size;
-        return free;
     }
 
     /// <summary>Every text of a clip. A clip with older lines above the new one has them in step2 and, above that, step3:
     /// <paramref name="below"/> is what the line under it takes beyond one.</summary>
-    void Texts(AsContainer of, Clip c, in Kind kind, bool older, int below)
+    void Texts(AsContainer of, Clip c, in NoticeKind kind, bool older, int below)
     {
         for (int i = 0; i < of.Children.Count; i++)
         {
@@ -255,15 +204,15 @@ public sealed class PhoneNotices
         }
     }
 
-    int Extra(AsContainer of, Clip c, in Kind kind)
+    int Extra(AsContainer of, Clip c, in NoticeKind kind)
     {
         if (Child(of, "step2") is not AsContainer next) return 0;
         Texts(next, c, kind, true, 0);
-        for (int i = 0; i < c.Lines.Count; i++) if (c.Lines[i].Field.Parent == next) return c.Lines[i].Extra;
+        for (int i = 0; i < c.Lines.Count; i++) if (c.Lines[i].Field.Parent == next) return c.Lines[i].Now.Extra;
         return 0;
     }
 
-    void Fit(AsTextField f, AsContainer beside, Clip c, in Kind kind, bool older, int below)
+    void Fit(AsTextField f, AsContainer beside, Clip c, in NoticeKind kind, bool older, int below)
     {
         Line l = null;
         for (int i = 0; i < c.Lines.Count && l == null; i++) if (c.Lines[i].Field == f) l = c.Lines[i];
@@ -271,7 +220,7 @@ public sealed class PhoneNotices
         {
             // the timeline made the field again: the one before is gone
             for (int i = c.Lines.Count - 1; i >= 0; i--) if (c.Lines[i].Field.Parent == null) c.Lines.RemoveAt(i);
-            c.Lines.Add(l = new Line { Field = f, Home = f.Box, Box = f.Box, Wrap = f.wordWrap, Multiline = f.multiline, Fit = f.TextAutoSize, Icon = Child(beside, "icon"), IconX = double.NaN });
+            c.Lines.Add(l = new Line { Field = f, Home = f.Box, Wrap = f.wordWrap, Multiline = f.multiline, Fit = f.TextAutoSize, Icon = Child(beside, "icon"), IconX = double.NaN });
         }
         bool icon = l.Icon != null && l.Icon.x != l.IconX;
         if (l.Room == rooms && l.Text == f.Text && l.Below == below && !icon) return;
@@ -279,33 +228,17 @@ public sealed class PhoneNotices
         if (icon) l.IconLead = l.Icon.x - l.Home.X - 2 - f.getLineMetrics(0).x;
         (l.Room, l.Text, l.Below) = (rooms, f.Text, below);
         (f.wordWrap, f.multiline, f.TextAutoSize) = (true, true, "shrink");
-        // the movie hands a line on as html, whose paragraph leaves an empty line at the end
         int tail = f.Text.Length > 0 && f.Text[^1] is '\n' or '\r' ? 1 : 0;
-        double line = TextMeasure.LineHeight(f.FontClass, f.FontSize, f.Leading), size = 1, high = 0;
-        float widest = room.Widest / kind.Swell, half = Math.Min(room.Half, widest);
-        At(0);
-        if (f.numLines - tail > kind.Lines) { half = widest; At(0); }
-        // one line needs letters less small than two: the first size that makes one
-        while (f.numLines - tail > 1 && size > kind.Small) { size = Math.Max(kind.Small, size - .02); At(0); }
-        while (f.numLines - tail > Rows && size > Smallest) { size -= .05; At(0); }
-        l.Extra = Math.Clamp(f.numLines - tail, 1, Rows) - 1;
         l.Older = older;
-        l.High = f.Text.Length > tail ? (l.Extra + 1) * line * size : 0;
-        l.Down = kind.Middle || kind.Small == 1 ? 0 : (line - l.High) / 2;
-        // an older line ends where the new one begins, so one of two lines goes up
-        if (kind.Middle) At((l.Home.H - high * size) / 2);
-        else if (kind.Small < 1) At((line - Math.Min(f.numLines - tail, Rows) * line * size) / 2);
-        else if (older) At(-(l.Extra + below) * line * size);
-        if (l.Icon != null) l.Icon.x = l.IconX = l.IconLead + l.Box.X + (2 + f.getLineMetrics(0).x) * size;
+        l.Now = NoticeFit.Fit(kind, room, l.Home, TextMeasure.LineHeight(f.FontClass, f.FontSize, f.Leading), older, below, tail, f.Text.Length <= tail, t => { Set(f, t); return f.numLines; });
+        Set(f, l.Now);
+        if (l.Icon != null) l.Icon.x = l.IconX = l.IconLead + l.Now.Box.X + (2 + f.getLineMetrics(0).x) * l.Now.Size;
+    }
 
-        void At(double down)
-        {
-            double wide = half * 2 / room.Scale;
-            high = Math.Max(l.Home.H, (Rows + tail) * line + 4);
-            l.Box = new RectD(l.Home.X + (l.Home.W - wide) / 2, l.Home.Y + down, wide, high * size);
-            // the field's own scale turns about its corner, not about its box
-            f.scaleX = f.scaleY = size;
-            f.Box = new RectD(l.Box.X / size, l.Box.Y / size, wide / size, high);
-        }
+    static void Set(AsTextField f, in NoticeText t)
+    {
+        // the field's own scale turns about its corner, not about its box
+        f.scaleX = f.scaleY = t.Size;
+        f.Box = new RectD(t.Box.X / t.Size, t.Box.Y / t.Size, t.Box.W / t.Size, t.Box.H / t.Size);
     }
 }

@@ -82,6 +82,7 @@ sealed class NoticeFilm
         public SweepSteps Lights;
         public NoticeFilm Film;
         public Words Words;
+        public int FirstText, Texts;        // the texts of its picture
         public string Grid;
         public bool Loops, Adds;
         public (Vector2 X, Vector2 Y) Stretched;
@@ -125,6 +126,7 @@ sealed class NoticeFilm
                     var picture = part.Pictures != null ? part.Pictures[0] : pics.Get(path);
                     DrawWhole(child.Layer, picture, added);
                     if (!added && picture.HasAdd) NativeWindowCanvas.DrawPicture(canvas.NewLayer(child.Layer, true), picture, Vector2.Zero, true);
+                    (child.FirstText, child.Texts) = (words.Count, picture.Texts.Count);
                     foreach (var t in picture.Texts) words.Add(new Words { Name = Join(name, t.Name), Layer = canvas.NewLayer(child.Layer), Field = t });
                     break;
                 case Kind.Words: words.Add(child.Words = new Words { Name = name, Layer = canvas.NewLayer(child.Layer), Field = pics.FieldAt(symbol, part.Depth, part.First), At = part.Frames[part.First].Xf.Origin }); break;
@@ -198,6 +200,21 @@ sealed class NoticeFilm
     public Words Text(string name)
     {
         foreach (var w in words) if (w.Name == name) return w;
+        return null;
+    }
+
+    /// <summary>Where the space of a text's field is on the clip in the frame that shows, and how much of it shows; null when it does not.</summary>
+    public (Transform2D Xf, float Alpha)? PlaceOf(Words w)
+    {
+        foreach (var c in children)
+        {
+            if (c.Track == null || !c.Track.Seen(shown)) continue;
+            int index = words.IndexOf(w);
+            (Transform2D Xf, float Alpha)? inside = c.Words == w || index >= c.FirstText && index < c.FirstText + c.Texts ? (Transform2D.Identity, 1) : c.Film?.PlaceOf(w);
+            if (inside is not { } at) continue;
+            var (xf, mul) = c.Part.Frames[shown];
+            return (xf * at.Xf, mul.A * at.Alpha);
+        }
         return null;
     }
 

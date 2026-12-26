@@ -269,7 +269,7 @@ public partial class HudScene
         if (touchCorner == null) return;
         // an open window is drawn over the help and gets its taps; the open chat has the place to itself, and a notice, the
         // field's name or the guide's line crosses it: the help comes when that is over
-        touchHelpBox = compact && !phoneNotices.Showing && GuideEvent is not { LineUp: true } && !fight && !phoneChatOpen && touchOpen == TouchOpen.None && touchPlaced && !Settings.TouchHelpRead
+        touchHelpBox = compact && !PhoneNoticeUp && GuideEvent is not { LineUp: true } && !fight && !phoneChatOpen && touchOpen == TouchOpen.None && touchPlaced && !Settings.TouchHelpRead
             ? TouchHelpPlace(touchCorner.HelpSize(touchLayout.PxPerMm, TouchHelpLines)) : default;
         if (touchHelpBox.Size.X <= 0f) touchCorner.HideHelp();
         else touchCorner.ShowHelp(touchHelpBox.Position);

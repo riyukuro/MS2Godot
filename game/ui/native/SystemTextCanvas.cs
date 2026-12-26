@@ -1,6 +1,7 @@
 using Godot;
 using Ms2.Ui.Accessibility;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
 
 namespace Ms2Godot.Ui.Native;
 
@@ -8,7 +9,7 @@ namespace Ms2Godot.Ui.Native;
 /// The system lines, drawn from <see cref="NativeSystemText"/>: each line is a clip of the player's own movie file
 /// (<see cref="NoticeFilm"/>), made when it shows for the first time. While no line shows nothing is drawn and nothing runs.
 /// </summary>
-public sealed partial class SystemTextCanvas : NativeWindowCanvas
+public sealed partial class SystemTextCanvas : NativeWindowCanvas, INoticeLetters
 {
     public const string Movie = "uisystemtext";
     const string Root = "systemtext_entity_popup";
@@ -49,19 +50,25 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas
         public string Symbol;
         public string[] Names;
         public DrawLayer Layer;
+        /// <summary>Where the client has the line, and where it is now.</summary>
+        public Transform2D Home, Place;
         public NoticeFilm Film;
         public NoticeFilm.Words[] Texts;
         public int Frame = -1;
         public Action<NoticeFilm.Words, Color?> Write;
+        /// <summary>How far the part the canvas moves is from its place in the layout.</summary>
+        public Vector2 Moved;
     }
 
     readonly NativeSystemText lines;
     readonly List<Shown> shown = new();
+    readonly NativePhoneNotices phone;
 
     public SystemTextCanvas(NativeSystemText lines, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(Movie, null, lines, assets, art, image, missing)
     {
         this.lines = lines;
+        phone = new NativePhoneNotices(lines, this);
         Name = NodeName;
     }
 
@@ -79,8 +86,8 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas
             foreach (var (type, clip, texts) in Clips)
             {
                 if (clip != part.Name) continue;
-                var line = new Shown { Type = type, Symbol = Root + "/" + clip, Names = texts, Layer = NewLayer() };
-                Put(line.Layer, part.Frames[0].Xf);
+                var line = new Shown { Type = type, Symbol = Root + "/" + clip, Names = texts, Layer = NewLayer(), Home = part.Frames[0].Xf, Place = part.Frames[0].Xf };
+                Put(line.Layer, line.Home);
                 line.Write = type switch
                 {
                     SystemTextController.Emergency => (w, _) => WriteEmergency(line, w),
@@ -95,6 +102,7 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas
     protected override void Fill()
     {
         bool anew = lines.TakeAnew();
+        if (anew) phone.Renew();
         foreach (var s in shown)
         {
             var line = lines.Of(s.Type);
@@ -113,10 +121,62 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas
             }
             s.Film.Show(frame);
             for (int i = 0; i < s.Texts.Length; i++) s.Texts[i]?.Say(i switch { 0 => line.Text, 1 => line.Before, _ => line.Oldest });
+        }
+        if (lines.PhoneRoom is { } room) phone.Fit(room);
+        foreach (var s in shown)
+        {
+            if (s.Frame <= 0) continue;
+            Stand(s);
+            for (int i = 0; lines.PhoneRoom != null && NativePhoneNotices.IsFitted(s.Type) && i < s.Texts.Length; i++)
+            {
+                phone.Of(s.Type, i, out bool changed);
+                if (changed) s.Texts[i]?.Renew();
+            }
             s.Film.Write(s.Write);
         }
         lines.Drawn();
     }
+
+    /// <summary>The line in the client's place, or in the one a phone has for it.</summary>
+    void Stand(Shown s)
+    {
+        var place = s.Home;
+        if (lines.PhoneRoom != null)
+        {
+            var (x, y, size) = phone.ClipOf(s.Type, s.Home.Origin.X, s.Home.Origin.Y);
+            place = new(s.Home.X * (float)size, s.Home.Y * (float)size, new((float)x, (float)y));
+        }
+        if (place == s.Place) return;
+        s.Place = place;
+        Put(s.Layer, place);
+    }
+
+    Shown Of(int type)
+    {
+        foreach (var s in shown) if (s.Type == type) return s;
+        return null;
+    }
+
+    int INoticeLetters.Texts(int type) => Of(type).Texts.Length;
+
+    (Ms2.Avm2.Flash.RectD Home, double Line, int Tail) INoticeLetters.Field(int type, int text)
+    {
+        var w = Of(type).Texts[text];
+        var (r, style) = (w.Field.Rect, StyleOf(w.Field));
+        var block = BlockOf(w.Field, Html(type, w.Text));
+        return (new(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y), Ms2.Avm2.Flash.TextMeasure.LineHeight(style.FontClass, style.Size, style.Leading ?? 0), block.Text.Length > 0 && block.Text[^1] is '\n' or '\r' ? 1 : 0);
+    }
+
+    int INoticeLetters.Rows(int type, int text, NoticeText at)
+    {
+        var w = Of(type).Texts[text];
+        return BlockOf(w.Field with { Rect = new(Vector2.Zero, new((float)(at.Box.W / at.Size), 0)), Style = w.Field.Style.Wrapped() }, Html(type, w.Text)).Count;
+    }
+
+    static string Html(int type, string text) => NativeSystemText.IsMarked(type) ? text : Plain(text);
+
+    /// <summary>On a phone the lines as a whole grow with the text size option, so their letters are not made larger once more.</summary>
+    protected override PaintStyle StyleOf(PictureText t) => lines.PhoneRoom != null ? t.Style : base.StyleOf(t);
 
     protected override bool GrowsByWrapping(PictureText t) => t.Style.Wrap;
 
@@ -131,9 +191,25 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas
 
     void Write(int type, NoticeFilm.Words w)
     {
+        if (FittedOf(type, w) is { } fitted)
+        {
+            DrawRich(w.Layer, fitted, Html(type, w.Text), Vector2.Zero, shrinks: true);
+            return;
+        }
         // a field of one line makes a longer text smaller; the name of the field stands in the middle of its plate
         bool one = type is SystemTextController.Warning2 or SystemTextController.Info2;
-        DrawRich(w.Layer, Roomy(w.Field), NativeSystemText.IsMarked(type) ? w.Text : Plain(w.Text), Vector2.Zero, null, middle: one || type == SystemTextController.FieldName, shrinks: one);
+        DrawRich(w.Layer, Roomy(w.Field), Html(type, w.Text), Vector2.Zero, null, middle: one || type == SystemTextController.FieldName, shrinks: one);
+    }
+
+    /// <summary>A text's field as a phone has it, null for the client's.</summary>
+    PictureText? FittedOf(int type, NoticeFilm.Words w)
+    {
+        if (lines.PhoneRoom == null || !NativePhoneNotices.IsFitted(type)) return null;
+        var at = phone.Of(type, Array.IndexOf(Of(type).Texts, w), out _);
+        return w.Field with
+        {
+            Rect = new((float)at.Box.X, (float)at.Box.Y, (float)at.Box.W, (float)at.Box.H), Scale = new((float)at.Size, (float)at.Size), Style = w.Field.Style.Wrapped(),
+        };
     }
 
     /// <summary>A row's width as the movie counts it: one that breaks at a space counts with that space.</summary>
@@ -147,9 +223,12 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas
     void WriteLetter(Shown s, NoticeFilm.Words w)
     {
         Write(s.Type, w);
-        var block = BlockOf(w.Field, Plain(w.Text));
-        float start = block.Count == 0 ? 0 : (w.Field.Rect.Size.X - RowWidth(w.Field, block, 0)) / 2;
-        Put(s.Film.Hole(LetterIcon), new Transform2D(0, new Vector2(start - LetterIconLead - LetterIconX, 0)));
+        var field = FittedOf(s.Type, w) ?? w.Field;
+        var own = field with { Rect = new(Vector2.Zero, field.Rect.Size / field.Scale), Scale = Vector2.One };
+        var block = BlockOf(own, Plain(w.Text));
+        float start = block.Count == 0 ? 0 : (own.Rect.Size.X - RowWidth(own, block, 0)) / 2;
+        s.Moved = new(field.Rect.Position.X - w.Field.Rect.Position.X + start * field.Scale.X - LetterIconLead - LetterIconX, 0);
+        Put(s.Film.Hole(LetterIcon), new Transform2D(0, s.Moved));
     }
 
     void WriteEmergency(Shown s, NoticeFilm.Words w)
@@ -160,6 +239,36 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas
         var place = new Vector2(EmergencyTextX, Math.Max(EmergencyTop, (EmergencyHigh - high) / 2));
         DrawBlock(w.Layer, w.Field, block, place - w.At - w.Field.Rect.Position);
         // the box is at the left end of its band in the layout
-        Put(s.Film.Hole(EmergencyBox), new Transform2D(0, new Vector2((EmergencyBand - EmergencyTextX - wide) / 2, 0)));
+        s.Moved = new((EmergencyBand - EmergencyTextX - wide) / 2, 0);
+        Put(s.Film.Hole(EmergencyBox), new Transform2D(0, s.Moved));
+    }
+
+    /// <summary>A text with letters as it stands on the screen: the rows it takes, in the canvas's units the box around them and the
+    /// size of the letters, and how much of them shows.</summary>
+    internal readonly record struct Standing(int Type, int Text, string Said, int Rows, Rect2 Box, float Letters, float Alpha, bool Whole);
+
+    /// <summary>For the checks: all texts that show.</summary>
+    internal IEnumerable<Standing> Now()
+    {
+        foreach (var s in shown)
+        {
+            if (s.Frame <= 0) continue;
+            for (int i = 0; i < s.Texts.Length; i++)
+            {
+                if (s.Texts[i] is not { Text.Length: > 0 } w || s.Film.PlaceOf(w) is not { } place) continue;
+                var field = FittedOf(s.Type, w) ?? w.Field;
+                var own = field.Rect.Size / field.Scale;
+                var block = BlockOf(field with { Rect = new(Vector2.Zero, own), Scale = Vector2.One }, Html(s.Type, w.Text));
+                var size = new Vector2(block.Width, block.Height) * field.Scale;
+                var at = field.Rect.Position + new Vector2((field.Rect.Size.X - size.X) / 2, 2 * field.Scale.Y);
+                if (s.Type == SystemTextController.Emergency) at = new Vector2(EmergencyTextX, Math.Max(EmergencyTop, (EmergencyHigh - block.Height - FieldRim) / 2)) - w.At + s.Moved;
+                else if (field.Scale == Vector2.One && lines.PhoneRoom != null && !NativePhoneNotices.IsFitted(s.Type)) at.Y = field.Rect.GetCenter().Y - size.Y / 2;
+                var way = s.Place * place.Xf;
+                var box = way * new Rect2(at, size);
+                yield return new(s.Type, i, w.Text, block.Count, box, StyleOf(field).Size * field.Scale.Y * way.Y.Length(), place.Alpha,
+                    // the emergency line's field grows with its text, inside its band
+                    block.Width <= own.X - 3.9f && block.Height <= (s.Type == SystemTextController.Emergency ? EmergencyHigh : own.Y) - 3.9f);
+            }
+        }
     }
 }

@@ -35,6 +35,7 @@ public partial class NativeArtCostCheck : Node
         ("kill counter", KillCountCanvas.Movie, KillCountCanvas.Ask, 760),
         ("cast bar", CastBarCanvas.Movie, CastBarCanvas.Ask, 260),
         ("system lines", SystemTextCanvas.Movie, SystemTextCanvas.Ask, 2200),
+        ("announcement", TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, 30),
         ("bag", "uiinventorydialog", BagCanvas.Ask, 1050),
         ("character", CharacterCanvas.Movie, CharacterCanvas.Ask, 2650),
         ("skill", SkillCanvas.Movie, SkillCanvas.Ask, 4400),
@@ -88,7 +89,8 @@ public partial class NativeArtCostCheck : Node
                 Collect();
                 var (line, first, again, pictures) = Make(assets, art.Movie, art.Ask);
                 GD.Print($"native art cost: {art.Name}: {line}");
-                if (pictures == 0) fails.Add($"{art.Name}: no pictures");
+                // the announcement is a text and nothing else
+                if (pictures == 0 && art.Movie != TopLayerNotifyCanvas.Movie) fails.Add($"{art.Name}: no pictures");
                 if (first > art.CapKb) fails.Add($"{art.Name}: {first:0} KB for its pictures, cap {art.CapKb:0}");
                 if (again > 0) fails.Add($"{art.Name}: {again} pictures made again for the same ones asked for");
             }
