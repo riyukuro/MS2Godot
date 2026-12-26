@@ -123,7 +123,8 @@ public static class SignSheet
             if (uv.Size.X > 0 && uv.Size.Y > 0)
             {
                 bool coloured;
-                using (var image = ts.FontGetTextureImage(font, size, texture)) coloured = image.GetFormat() == Image.Format.Rgba8;
+                // the font's own image, which others hold as well (GlyphShadow): not to be disposed
+                coloured = ts.FontGetTextureImage(font, size, texture).GetFormat() == Image.Format.Rgba8;
                 var (page, to) = Room(uv.Size);
                 copies.Add(new Copy(page, to, uv, null, font, ramp, index));
                 g = new Glyph(page, new Rect2(to, uv.Size), ts.FontGetGlyphOffset(font, size, index), coloured);
