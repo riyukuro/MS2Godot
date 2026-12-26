@@ -77,4 +77,9 @@ public class GlobalOnlyPacketTests {
         Assert.That(bag.SetTitleCount(m, 0).TitleCount, Is.Zero, "a row without a maximum counts nothing");
         Assert.That(bag.SetTitleCount(m with { ItemUid = 1 }, 10), Is.Null, "not in the bag");
     }
+
+    /// <summary>The achieve packet has the modes 0 to 2 in both clients; nothing is made of another one.</summary>
+    [Test]
+    public void AnotherAchieveModeIsLeftAlone([Values(3, 4)] int mode) =>
+        Assert.That(AchieveMessage.Read(R(w => { w.WriteByte((byte) mode); w.WriteInt(21100001); w.WriteBool(true); })), Is.Null);
 }
