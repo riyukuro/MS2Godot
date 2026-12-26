@@ -117,6 +117,7 @@ public partial class HudScene
     void FoldTouchMovies()
     {
         bool compact = touchPlaced && touchLayout.IsCompact;
+        SizeHighlightMenu();
         if (playerInfo != null) playerInfo.MessageLift = compact ? bottomAlign.Height : 0;     // a quest's progress over the icons at the health globe
         bool page = phoneHouse != null;
         if (!compact && !phoneChatOpen && !windowOver && !page && !touchFolding) return;

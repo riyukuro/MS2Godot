@@ -10,6 +10,8 @@ public interface IHighlightView
     AsObject Open(UiHost host);
     /// <summary>The kinds to show, as bits of <see cref="HighlightGameMenuController.Kinds"/>.</summary>
     void ShowKinds(int mask);
+    /// <summary>How much higher than the movie's the row is, for what stands over it.</summary>
+    double Raise { get; }
 }
 
 public enum HighlightPart { None, Button }
@@ -21,7 +23,7 @@ public enum HighlightPart { None, Button }
 public sealed class HighlightBar : IDrawnWindow
 {
     /// <summary>The movie's own measures: a button every 53, its press area 37 x 44 standing a little over the row's line.</summary>
-    public const double Step = 53, ButtonY = -10.85, ButtonWidth = 37, ButtonHeight = 44;
+    public const double Step = 53, ButtonY = -10.85, ButtonWidth = 37, ButtonHeight = 44, Foot = ButtonY + ButtonHeight;
     /// <summary>Only the bag's button wears the "new" tag.</summary>
     public const int Tagged = HighlightGameMenuController.Inven;
 
@@ -34,6 +36,26 @@ public sealed class HighlightBar : IDrawnWindow
     public Action Changed { get; set; }
     public bool Dirty { get; private set; } = true;
 
+    /// <summary>How much larger than the movie's a button is. Between two buttons is the movie's room, and the row grows up from the
+    /// line it stands on, <see cref="Lift"/> over the movie's.</summary>
+    public double Scale { get; private set; } = 1;
+    public double Lift { get; private set; }
+    /// <summary>From one button to the next, and how much higher than the movie's the row is.</summary>
+    public double Pitch => ButtonWidth * Scale + Step - ButtonWidth;
+    public double Raise => ButtonHeight * (Scale - 1) + Lift;
+    /// <summary>The scale that makes a button <paramref name="finger"/> wide, in stage units; never smaller than the movie's.</summary>
+    public static double ScaleFor(double finger) => Math.Max(1, finger / ButtonWidth);
+
+    public void SetSize(double scale, double lift = 0)
+    {
+        if (scale == Scale && lift == Lift) return;
+        (Scale, Lift) = (scale, lift);
+        Pressed = -1;
+        SetHover(-1);
+        Resized?.Invoke();
+        MarkAll();
+    }
+
     public int Mask { get; private set; }
     public int Count => BitOperations.PopCount((uint)Mask);
     /// <summary>The kind under the mouse and the one held down, -1 for none.</summary>
@@ -43,10 +65,10 @@ public sealed class HighlightBar : IDrawnWindow
     public bool Shows(int kind) => (Mask >> kind & 1) != 0;
 
     /// <summary>Where a kind's button begins, from the middle of the row.</summary>
-    public double PlaceOf(int kind) => Step * (BitOperations.PopCount((uint)(Mask & (1 << kind) - 1)) - Count / 2.0);
-    public ChatRect ButtonRect(int kind) => new(PlaceOf(kind), ButtonY, ButtonWidth, ButtonHeight);
+    public double PlaceOf(int kind) => Pitch * (BitOperations.PopCount((uint)(Mask & (1 << kind) - 1)) - Count / 2.0);
+    public ChatRect ButtonRect(int kind) => new(PlaceOf(kind), ButtonY - Raise, ButtonWidth * Scale, ButtonHeight * Scale);
     /// <summary>The buttons and what is between them.</summary>
-    public ChatRect Panel => Count == 0 ? default : new(-Step * Count / 2, ButtonY, Step * (Count - 1) + ButtonWidth, ButtonHeight);
+    public ChatRect Panel => Count == 0 ? default : new(-Pitch * Count / 2, ButtonY - Raise, Pitch * (Count - 1) + ButtonWidth * Scale, ButtonHeight * Scale);
 
     public string StateOf(int kind) => Hover != kind ? "up" : Pressed == kind ? "down" : "over";
 

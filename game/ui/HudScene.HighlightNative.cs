@@ -1,6 +1,7 @@
 using Godot;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Touch;
 
 namespace Ms2Godot.Ui;
 
@@ -55,6 +56,18 @@ public partial class HudScene
         var m = new MovieDialog(assets, c, hudModel, window, native: native);
         m.View.ShowNative(new Native.HighlightCanvas(native, assets, highlightArt, m.View.ResolveImage, HighlightPartMissing));
         return m;
+    }
+
+    /// <summary>The cast bar over the health globe with a gap, stage units.</summary>
+    const double HighlightCastRoom = 40;
+
+    /// <summary>Under the touch controls a notice button is as large as the smallest touch button, whatever the interface's size; the
+    /// client's is about 2 mm on a phone. The cast bar has its place under the row.</summary>
+    void SizeHighlightMenu()
+    {
+        if (highlightMenu?.Native is not HighlightBarHost row || !IsInstanceValid(highlightMenuMovie) || highlightMenuMovie.View is not { } view) return;
+        float unit = touchPlaced ? Mathf.Abs(view.GetGlobalTransformWithCanvas().Scale.X) : 0f;
+        row.SizeFor(unit > 0f ? TouchLayout.MinOtherMm * touchLayout.PxPerMm / unit : 0, unit > 0f ? HighlightCastRoom : 0);
     }
 
     /// <summary>Gives the buttons to the canvas or back to the movie, by the option.</summary>

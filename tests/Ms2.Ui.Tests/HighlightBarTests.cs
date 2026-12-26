@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Ms2.Avm2.Flash;
@@ -39,6 +40,39 @@ public class HighlightBarTests
             Assert.That(bar.KindAt(x + HighlightBar.Step / 2, y), Is.EqualTo(-1), "between two buttons");
         }
         Assert.That(Enumerable.Range(0, 6).Where(bar.Shows), Is.EqualTo(kinds));
+    }
+
+    /// <summary>For a finger the buttons are larger, with the movie's room between them, and stand on the movie's line.</summary>
+    [Test]
+    public void ALargerRowStandsOnTheSameLine([Values(0, 20, 37, 70.5)] double finger, [Values(0, 40)] double lift, [Range(1, 6)] int count)
+    {
+        bar.SetSize(HighlightBar.ScaleFor(finger), lift);
+        bar.Show((1 << count) - 1);
+        double wide = Math.Max(finger, HighlightBar.ButtonWidth), foot = HighlightBar.ButtonY + HighlightBar.ButtonHeight - lift;
+        for (int i = 0; i < count; i++)
+        {
+            var r = bar.ButtonRect(i);
+            Assert.That((r.W, r.Y + r.H), Is.EqualTo((wide, foot)).Within(1e-9));
+            Assert.That(r.H / r.W, Is.EqualTo(44 / 37.0).Within(1e-9));
+            Assert.That(r.X >= bar.Panel.X - 1e-9 && r.X + r.W <= bar.Panel.X + bar.Panel.W + 1e-9 && Math.Abs(r.Y - bar.Panel.Y) < 1e-9);
+            if (i > 0) Assert.That(r.X - bar.ButtonRect(i - 1).X - wide, Is.EqualTo(HighlightBar.Step - HighlightBar.ButtonWidth).Within(1e-9));
+            Assert.That(bar.KindAt(r.X + r.W - 1, r.Y + 1), Is.EqualTo(i));
+        }
+        Assert.That(bar.Panel.H - HighlightBar.ButtonHeight, Is.EqualTo(bar.Raise - lift).Within(1e-9));
+    }
+
+    [Test]
+    public void ARowThatGrowsForgetsThePress()
+    {
+        bar.Show(1);
+        var (x, y) = Middle(0);
+        bar.MouseDown(x, y);
+        bar.SetSize(2);
+        bar.MouseUp(Middle(0).X, Middle(0).Y);
+        Assert.That(picked, Is.Empty);
+        bar.TakeDirty();
+        bar.SetSize(2);
+        Assert.That(bar.Dirty, Is.False, "the same size again is no work");
     }
 
     [Test]
@@ -101,6 +135,22 @@ public partial class HighlightGameMenuTests
         Assert.That(g.H.Load(), Is.True);
         for (int i = 0; i < 5; i++) g.P.Tick();
         return native;
+    }
+
+    /// <summary>A larger row takes more of the stack at the bottom of the screen: the recall notices stand higher by as much.</summary>
+    [Test, GameData]
+    public void WhatStandsOverTheRowMovesWithItsSize()
+    {
+        var g = New(load: false);
+        var row = LoadNative(g);
+        var stack = g.C.AlignManager = new BottomCenterAlignManager { Menu = g.C, Recall = new RecallScrollNotifyController() };
+        g.StatLeft = 1;
+        g.C.UpdateMenu();
+        Assert.That(stack.Height, Is.EqualTo(BottomCenterAlignManager.Step));
+        row.SizeFor(74, 40);
+        Assert.That(stack.Height, Is.EqualTo(BottomCenterAlignManager.Step + 84));
+        row.SizeFor(0);
+        Assert.That(stack.Height, Is.EqualTo(BottomCenterAlignManager.Step));
     }
 
     /// <summary>Every button on the stage and what a click on it asks for, by the engine's row and by the movie's.</summary>

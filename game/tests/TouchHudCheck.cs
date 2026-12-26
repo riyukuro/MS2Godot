@@ -494,14 +494,14 @@ public partial class TouchHudDriver : Node, ICastingEventListener
     IEnumerator<int> Run()
     {
         layout = (TouchLayout)Get("touchLayout");
-        bool compact = Part is "compact" or "compact-places" or "compact-guests" or "compact-after" or "field-event", panel = Part is "quests" or "quests-left" or "quests-right" or "quests-window";
+        bool compact = Part is "compact" or "compact-places" or "compact-guests" or "compact-after" or "field-event" or "notices", panel = Part is "quests" or "quests-left" or "quests-right" or "quests-window";
         TouchControlsDriver.Seed(hud, dash: compact || panel, compact || panel ? TouchLayout.CompactPlaces : TouchLayout.Places);
         Settings.TouchCompactChat = !FullChat && (compact && Part != "compact-after" || panel) ? TouchOptions.Mode.Auto : TouchOptions.Mode.Off;    // off: the chat windows have places among the others
         Settings.TouchCompactControls = compact || panel ? TouchOptions.Mode.Auto : TouchOptions.Mode.Off;
         GiveParty();
         if (compact)
         {
-            for (var each = Part switch { "compact" => Compact(), "compact-guests" => CompactGuests(), "compact-after" => CompactAfter(), "field-event" => FieldEvent(), _ => CompactPlaces() }; each.MoveNext();) yield return each.Current;
+            for (var each = Part switch { "compact" => Compact(), "compact-guests" => CompactGuests(), "compact-after" => CompactAfter(), "field-event" => FieldEvent(), "notices" => Notices(), _ => CompactPlaces() }; each.MoveNext();) yield return each.Current;
             yield break;
         }
         Fill();
