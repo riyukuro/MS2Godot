@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Pad;
 using NUnit.Framework;
@@ -34,6 +35,51 @@ static class RewardHand
         Assert.That((f.Menu.Open, sent() - before), Is.EqualTo((false, 1)), "yes");
         f.Act(PadAct.Confirm); f.Act(PadAct.Confirm);
         Assert.That(sent() - before, Is.EqualTo(1), "nothing more after it");
+    }
+
+    sealed class Folder : ICharacterFolder
+    {
+        public readonly Dictionary<string, string> Files = new();
+        public string Read(string file) => Files.GetValueOrDefault(file);
+        public void Write(string file, string text) => Files[file] = text;
+    }
+
+    /// <summary>The window follows the mouse by its title bar and its place is written; the movie opens at it, and the phone's page stands
+    /// at the corner without writing it over.</summary>
+    public static void BarKeepsThePlace(RewardWindow w, Func<UiHost> host, UiController c, Action<BoardLook> look)
+    {
+        var folder = new Folder();
+        UiHost Hold() { var h = host(); (h.Folder, h.ClientStageW, h.ClientStageH) = (folder, 1280, 720); return h; }
+        (double X, double Y) At() => (Rt.ToNumber(host().Get(host().Entity, "x")), Rt.ToNumber(host().Get(host().Entity, "y")));
+        void IsAt((double X, double Y) place, string why) =>
+            Assert.That((At().X, At().Y), Is.EqualTo(place).Using<(double X, double Y)>((a, b) => Math.Abs(a.X - b.X) < 0.01 && Math.Abs(a.Y - b.Y) < 0.01), why);
+        var p = Hold().Player;
+        p.AltKeyDown = true; // no snapping to an edge
+        host().Invoke(host().Entity, "stopTweens"); // it stands at its place
+        var from = At();
+        var (x, y) = (w.BarAt.X + 40, w.BarAt.Y + w.BarAt.Height / 2);
+        Assert.That(w.HitTest(x, y).Part, Is.EqualTo(RewardPart.Bar));
+        p.MouseMove(from.X + x, from.Y + y);
+        w.MouseDown(x, y);
+        p.MouseMove(from.X + x - 60, from.Y + y + 60);
+        w.MouseUp(x, y);
+        var to = At();
+        IsAt((from.X - 60, from.Y + 60), "it follows the mouse");
+        p.MouseMove(from.X + x + 90, from.Y + y);
+        IsAt(to, "and stays where it was let go");
+        Assert.That(folder.Files, Has.Count.EqualTo(1));
+        string written = folder.Files.Values.First();
+
+        look(BoardLook.Movie);
+        Hold();
+        c.LoadTransform();
+        IsAt(to, "the movie opens where the window was put");
+        look(BoardLook.Phone);
+        Hold();
+        c.LoadTransform();
+        c.SaveTransform();
+        IsAt((0, 0), "the page fills the screen");
+        Assert.That(folder.Files.Values.First(), Is.EqualTo(written), "and leaves the place alone");
     }
 
     /// <summary>Nothing the mouse goes over costs memory once it has been there, but for the tooltips.</summary>

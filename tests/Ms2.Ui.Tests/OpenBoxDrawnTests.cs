@@ -742,4 +742,13 @@ public class OpenBoxDrawnTests
             }
         }
     }
+
+    /// <summary>The window is dragged by its title bar and keeps its place in every look.</summary>
+    [GameData]
+    [TestCaseSource(nameof(Kinds))]
+    public void TheBarMovesTheWindow(OpenBoxKind kind)
+    {
+        var r = new Rig(kind, BoardLook.Desktop);
+        RewardHand.BarKeepsThePlace(r.Pc.Window, () => r.Host, r.C, r.Switch);
+    }
 }

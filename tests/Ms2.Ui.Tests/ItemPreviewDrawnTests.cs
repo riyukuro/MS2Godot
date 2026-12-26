@@ -313,4 +313,13 @@ public class ItemPreviewDrawnTests
             Assert.That(w.Figure.W >= w.M.S(500) && w.Figure.H >= w.M.S(700), Is.True, "the figure has room");
         }
     }
+
+    /// <summary>The window is dragged by its title bar and keeps its place in every look.</summary>
+    [GameData]
+    [Test]
+    public void TheBarMovesTheWindow()
+    {
+        var r = new Rig(BoardLook.Desktop, static d => d.IsPetItem);
+        RewardHand.BarKeepsThePlace(r.Pc.Window, () => r.Host, r.C, r.Switch);
+    }
 }

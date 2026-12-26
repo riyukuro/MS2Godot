@@ -247,4 +247,13 @@ public partial class SelectItemBoxTests
             Assert.That(r.Page.Window.Materials.Parts.Count(p => p.Name.StartsWith("picked ") && p.Binding != null), Is.EqualTo(picks), "a row each");
         }
     }
+
+    /// <summary>The window is dragged by its title bar and keeps its place in every look.</summary>
+    [Test]
+    [GameData]
+    public void TheBarMovesTheWindow()
+    {
+        using var r = Open(BoardLook.Desktop, 2);
+        RewardHand.BarKeepsThePlace(r.Pc.Window, () => r.Host, r.C, r.Switch);
+    }
 }

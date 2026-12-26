@@ -198,4 +198,13 @@ public class ItemMultiOpenBoxDrawnTests
             Assert.That(w.Popup.Find(PhoneMultiOpenWindow.BoxSlot).Binding, Is.Not.Null);
         }
     }
+
+    /// <summary>The window is dragged by its title bar and keeps its place in every look.</summary>
+    [GameData]
+    [Test]
+    public void TheBarMovesTheWindow()
+    {
+        var r = new Rig(BoardLook.Desktop);
+        RewardHand.BarKeepsThePlace(r.Pc.Window, () => r.Host, r.C, r.Switch);
+    }
 }
