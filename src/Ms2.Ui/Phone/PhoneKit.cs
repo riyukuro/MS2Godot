@@ -32,7 +32,7 @@ public sealed class PhoneKit
             if (s > smallest) continue;
             string one = label.Replace('\n', ' ');
             // two lines keep more of the words than one
-            return (most > 1 && Font.Cap(s) + LinePitch(s) <= height && Halves(one, s) is { } cut
+            return (most > 1 && Font.Cap(s) + LinePitch(s) <= height && (Halves(one, s) ?? Broken(one, s)) is { } cut
                 ? new[] { Cut(cut[0], s, width), Cut(cut[1], s, width) } : new[] { Cut(one, s, width) }, s);
         }
     }
@@ -66,6 +66,24 @@ public sealed class PhoneKit
         }
         return best;
     }
+
+    /// <summary>Two lines of a word in kana or Chinese characters, which may break between any two of them; null for other words. A line
+    /// does not begin with a small kana, a long mark or a closing sign.</summary>
+    string[] Broken(string word, int size)
+    {
+        string[] best = null;
+        double widest = double.MaxValue;
+        for (int i = 1; i < word.Length; i++)
+        {
+            if (!Breaks(word[i - 1]) || !Breaks(word[i]) || NeverFirst.Contains(word[i])) continue;
+            double w = Math.Max(Width(word[..i], size), Width(word[i..], size));
+            if (w < widest) (widest, best) = (w, new[] { word[..i], word[i..] });
+        }
+        return best;
+    }
+
+    static bool Breaks(char c) => c is >= '\u3040' and <= '\u30FF' or >= '\u3400' and <= '\u9FFF';
+    const string NeverFirst = "\u30FB\u30FC\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u308E\u30A1\u30A3\u30A5\u30A7\u30A9\u30C3\u30E3\u30E5\u30E7\u30EE\u30F5\u30F6";
 
     /// <summary>A text as much of which is left as the room allows.</summary>
     /// <param name="tail">What stands behind the text and is never cut.</param>
