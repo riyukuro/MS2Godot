@@ -13,7 +13,11 @@ record = folder / "kept.tsv"
 
 
 def texts(path):
-    return [d.get("name") for d in ET.parse(path).getroot().iter("data") if d.findtext("value")]
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as fault:
+        sys.exit(f"{path.name} cannot be read: {fault}. Nothing is written.")
+    return [d.get("name") for d in root.iter("data") if (d.findtext("value") or "").strip()]
 
 
 english = texts(folder / "en.resx")
