@@ -794,7 +794,7 @@ public static class OwnPortugueseText
         ["$s_ms2godot_say_you_give"] = "Você dá",
         ["$s_ms2godot_say_you_get"] = "Você recebe",
         ["$s_ms2godot_say_nothing"] = "Nada",
-        ["$s_ms2godot_say_the_other_side_changed_its_offer"] = "O outro jogador mudou a oferta depois que você travou a sua.",
+        ["$s_ms2godot_say_the_other_side_changed_its_offer"] = "O outro jogador mudou a oferta depois que você encerrou a sua.",
         ["$s_ms2godot_say_you_get_nothing_in_this_trade"] = "Você não recebe nada nesta troca.",
         ["$s_ms2godot_say_your_bag_is_too_full_for_all_of_this"] = "Não há espaço no inventário para tudo isto. O que não couber pode ser perdido.",
         ["$s_ms2godot_say_new"] = "(novo)",

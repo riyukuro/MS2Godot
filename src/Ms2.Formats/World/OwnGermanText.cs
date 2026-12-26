@@ -794,7 +794,7 @@ public static class OwnGermanText
         ["$s_ms2godot_say_you_give"] = "Du gibst",
         ["$s_ms2godot_say_you_get"] = "Du bekommst",
         ["$s_ms2godot_say_nothing"] = "Nichts",
-        ["$s_ms2godot_say_the_other_side_changed_its_offer"] = "Die andere Seite hat ihr Angebot geändert, seit du deins gesperrt hast.",
+        ["$s_ms2godot_say_the_other_side_changed_its_offer"] = "Die andere Seite hat ihr Angebot geändert, seit du deins abgeschlossen hast.",
         ["$s_ms2godot_say_you_get_nothing_in_this_trade"] = "Du bekommst bei diesem Handel nichts.",
         ["$s_ms2godot_say_your_bag_is_too_full_for_all_of_this"] = "Dein Inventar hat nicht genug Platz. Was nicht hineinpasst, kann verloren gehen.",
         ["$s_ms2godot_say_new"] = "(neu)",

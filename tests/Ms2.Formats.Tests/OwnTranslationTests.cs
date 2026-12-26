@@ -260,6 +260,22 @@ public class OwnTranslationTests
         Assert.That(folders, Is.GreaterThan(0), "the data has a string folder");
     }
 
+    /// <summary>The trade's lock button has the game's word ("finalize" in German and Portuguese, not "lock"): our lines
+    /// beside it use the same word.</summary>
+    [Test]
+    [GameData]
+    public void OurTradeLinesSayWhatTheGamesButtonSays([Values("de", "pt")] string folder)
+    {
+        var map = GameStrings.FlashTable(PackSet.Shared(DataSets.Dir()), folder, "");
+        var stems = new[] { "$s_trade_unlock", "$s_trade_lock", "$s_trade_oppenet_lock" }.SelectMany(k => Words(map[k])).Select(w => w[..6]).ToHashSet();
+        foreach (var key in new[] { "trade_open", "trade_mine_locked", "trade_both_first", "say_the_other_side_changed_its_offer" })
+            Assert.That(Words(map["$s_ms2godot_" + key]).Any(w => stems.Contains(w[..6])), key + ": " + map["$s_ms2godot_" + key]);
+
+        // the words of a line without its picture; what the lines name (the offer) is no answer
+        static IEnumerable<string> Words(string line) => System.Text.RegularExpressions.Regex.Matches(System.Text.RegularExpressions.Regex.Replace(line, "<[^>]*>", ""), @"\w{7,}")
+            .Select(m => m.Value.ToLowerInvariant()).Where(w => w is not "angebot");
+    }
+
     internal static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
