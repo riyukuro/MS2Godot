@@ -110,6 +110,7 @@ public partial class HudScene
     /// <summary>Before the parts are measured: what is put away, and the map's form.</summary>
     void SyncTouchCompact()
     {
+        SizeEventWidgets();
         FoldTouchMovies();
         SyncTouchMap();
     }

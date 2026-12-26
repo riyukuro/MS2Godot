@@ -282,6 +282,9 @@ public partial class HudScene
         // drawn without a movie: a part that has nothing on its clip yet says itself what room it takes; the boss bar's is only the
         // line it is centred by, and without a target it takes none
         if (r.Size == Vector2.Zero && part != TouchHudPart.BossBar && m.Host.Controller?.PartHost is { } own) r = TouchRect(m, e, own.Area);
+        if (part == TouchHudPart.Navigator)     // they stand in a row, which is moved as one
+            foreach (var other in eventWidgets)
+                if (other != m && MovieDialog.IsShownOrFolded(other) && other.Host?.Entity is AsContainer { EffectivelyVisible: true } o && TouchRect(other, o) is { Size: { X: > 0, Y: > 0 } } beside) r = r.Merge(beside);
         if (r.Size.X <= 0f || r.Size.Y <= 0f) return;
         r.Position -= shift;
         if (loader.Matrix.A is > 0.0 and < 1.0 and var made)      // a chat that was made smaller, at its own size

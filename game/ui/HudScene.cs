@@ -183,6 +183,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareTargetBarArt();
         PrepareKillCastArt();
         PrepareGuideArt();
+        PrepareEventWidgetArt();
         PrepareSystemTextArt();
         PrepareChatArt();
         PrepareGroupChatArt();
@@ -4121,20 +4122,12 @@ public partial class HudScene : Node, IUiStageHost
         if (log != null && !EventWidgetOpen<Ms2.Ui.Hud.LevelUpPackageWidgetController>())
             widgets.Add(new Ms2.Ui.Hud.LevelUpPackageWidgetController(hudModel) { Table = questTable, State = log.State });
         if (!EventWidgetOpen<Ms2.Ui.Hud.BurningEventWidgetController>()) widgets.Add(NewBurningWidget(Ms2Godot.Net.LiveSession.Instance));
-        var ui = eventWidgetRoot;
         foreach (var c in Ms2.Ui.Hud.EventWidgetSet.ToOpen(widgets, t => eventWidgets.Exists(m => m.Host.Controller.GetType() == t)))
         {
-            var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-            c.Unloaded += () =>
-            {
-                eventWidgets.Remove(m); m.Host.Unload(); m.QueueFree();
-                if (burningWidget == c) burningWidget = null;
-            };
             if (c is Ms2.Ui.Hud.BurningEventWidgetController burning) burningWidget = burning;   // the EventReward 0x0f reply updates the open one
             c.OpenUi += () => { if (c is Ms2.Ui.Hud.LevelUpPackageWidgetController && levelUpGuide is not { IsClosed: false }) OpenLevelUpGuide(); };   // vfunc_87: OpenDialog(0x4efa)
             if (c is Ms2.Ui.Hud.LevelUpPackageWidgetController package) package.SendGuideReward += SendGuideReward;
-            eventWidgets.Add(m);
-            ui.AddChild(m);
+            AddEventWidget(c);
         }
     }
 

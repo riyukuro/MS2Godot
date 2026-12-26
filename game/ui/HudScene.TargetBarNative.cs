@@ -89,6 +89,7 @@ public partial class HudScene
         ShowRewardNotify();
         ShowSidePopup();
         ShowGuideEvent();
+        ShowEventWidgets();
         ShowChapterBookForm();
         ShowChat();
         ShowMinimap();

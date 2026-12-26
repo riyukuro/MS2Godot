@@ -27,6 +27,16 @@ en: The frames of the health bars over elite and boss monsters have the right si
 ko: \uC815\uC608\uC640 \uBCF4\uC2A4 \uBAAC\uC2A4\uD130 \uBA38\uB9AC \uC704 \uCCB4\uB825 \uBC14\uC758 \uD14C\uB450\uB9AC\uAC00 \uB2E4\uC2DC \uC62C\uBC14\uB978 \uD06C\uAE30\uC640 \uC704\uCE58\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: Colour-blind modes: MISS and BLOCK no longer stand on a black bar.
 ko: \uC0C9\uAC01 \uBCF4\uC870 \uBAA8\uB4DC: MISS\uC640 BLOCK \uB4A4\uC5D0 \uAC80\uC740 \uB760\uAC00 \uB354 \uC774\uC0C1 \uB098\uD0C0\uB098\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: The small npc talk, the talk at the screen's side, chapter pages and the box of finished quests are redrawn: sharp at every size and lighter to draw.
+ko: \uC791\uC740 NPC \uB300\uD654, \uD654\uBA74 \uC606 \uB300\uD654, \uCC55\uD130 \uD654\uBA74, \uC644\uB8CC \uD018\uC2A4\uD2B8 \uC6B0\uD3B8\uD568\uC744 \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uC5B4\uB5A4 \uD06C\uAE30\uC5D0\uC11C\uB3C4 \uC120\uBA85\uD558\uACE0 \uB354 \uAC00\uBCCD\uC2B5\uB2C8\uB2E4.
+en: The tutorial's lines, tips and arrows are redrawn. Arrows point at the right button in redrawn windows again, also after the window size changes.
+ko: \uD29C\uD1A0\uB9AC\uC5BC\uC758 \uC548\uB0B4 \uBB38\uAD6C, \uB3C4\uC6C0\uB9D0, \uD654\uC0B4\uD45C\uB97C \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uD654\uC0B4\uD45C\uAC00 \uC0C8\uB85C \uADF8\uB9B0 \uCC3D\uC5D0\uC11C\uB3C4, \uCC3D \uD06C\uAE30\uB97C \uBC14\uAFBC \uB4A4\uC5D0\uB3C4 \uC62C\uBC14\uB978 \uBC84\uD2BC\uC744 \uAC00\uB9AC\uD0B5\uB2C8\uB2E4.
+en: Phones: npc talk beside the field stands over the quest list for its few seconds, never over the stick, the skills or the buffs.
+ko: \uD734\uB300\uD3F0: \uD544\uB4DC \uC606 NPC \uB300\uD654\uB294 \uBA87 \uCD08 \uB3D9\uC548 \uD018\uC2A4\uD2B8 \uBAA9\uB85D \uC704\uC5D0 \uD45C\uC2DC\uB418\uBA70, \uC870\uC774\uC2A4\uD2F1, \uC2A4\uD0AC, \uBC84\uD504\uB97C \uAC00\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: Phones: a tutorial line has a button to skip it.
+ko: \uD734\uB300\uD3F0: \uD29C\uD1A0\uB9AC\uC5BC \uC548\uB0B4 \uBB38\uAD6C\uC5D0 \uAC74\uB108\uB6F0\uAE30 \uBC84\uD2BC\uC774 \uC788\uC2B5\uB2C8\uB2E4.
+en: The small event widgets are redrawn; a press on the reward button asks for the reward once. Phones: they are large enough for a finger.
+ko: \uC791\uC740 \uC774\uBCA4\uD2B8 \uC704\uC82F\uC744 \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uBCF4\uC0C1 \uBC84\uD2BC\uC744 \uB20C\uB7EC\uB3C4 \uBCF4\uC0C1\uC740 \uD55C \uBC88\uB9CC \uC694\uCCAD\uD569\uB2C8\uB2E4. \uD734\uB300\uD3F0: \uC190\uAC00\uB77D\uC73C\uB85C \uB204\uB974\uAE30 \uCDA9\uBD84\uD55C \uD06C\uAE30\uC785\uB2C8\uB2E4.
 
 [2026-12-26.2]
 en: The moves of your character, its gear and animated things on the map follow the game's files exactly and take less time to load.
