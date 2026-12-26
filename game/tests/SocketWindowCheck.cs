@@ -382,6 +382,7 @@ public partial class SocketWindowDriver : Node
         "3 open 3, wait 1, shot transfer-start, item 0, wait 1, second 0, wait 1, shot transfer-chosen, press, yes, answer ok, wait 0.4, shot transfer-film, wait 1.5, shot transfer-done",
         "4 open 4, wait 1, shot swap-start, item 0, wait 1, second 0, wait 1, shot swap-chosen, press, yes, answer ok, answer ok, wait 1.5, shot swap-done",
         "0 open 0, wait 1, icons gem-list 9",
+        "4 open 4, wait 1, item 3, wait 1, second 0, wait 1, press, yes, answer ok, answer ok, answer ok, answer ok, answer ok, answer ok, wait 1, icons swap-full 21, shot swap-full",
     };
 
     async Task RunSteps(string[] lines)

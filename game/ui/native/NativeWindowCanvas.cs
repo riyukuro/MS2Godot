@@ -713,15 +713,15 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         l.Clear();
         if (under != l) under.Clear();
         if (over != l) over.Clear();
-        late &= ~(1UL << shown);
-        soon &= ~(1UL << shown);
+        late &= ~(UInt128.One << shown);
+        soon &= ~(UInt128.One << shown);
         slotsDrawn = true;
         if (look.Empty) return;
         foreach (var layer in look.Under) DrawSlotLayer(under, layer);
         bool ready = assets.ImageReady(As3View.PackImage(look.Icon));
         var icon = ready ? image(look.Icon) : null;
-        if (!ready) { soon |= 1UL << shown; Wake(); }
-        if (icon == null && IsDownload(look.Icon)) late |= 1UL << shown;
+        if (!ready) { soon |= UInt128.One << shown; Wake(); }
+        if (icon == null && IsDownload(look.Icon)) late |= UInt128.One << shown;
         if (icon != null)
         {
             l.Pages.Add(icon);
@@ -730,8 +730,10 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         foreach (var layer in look.Over) if (icon != null || !layer.NeedsIcon) DrawSlotLayer(over, layer);
     }
 
-    // slots whose picture is a player's own design that is still on its way from the server
-    ulong late;
+    // slots whose picture is a player's own design that is still on its way from the server; a window with two lists and the sockets
+    // of two items has more than 64
+    const int MostSlots = 128;
+    UInt128 late;
     double lateTime;
     const double LateStep = 0.5;
     protected static bool IsDownload(string path) => path != null && path.Contains("custom/", StringComparison.OrdinalIgnoreCase);
@@ -740,13 +742,16 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         if (late == 0 || (lateTime += delta) < LateStep) return;
         lateTime = 0;
-        for (int i = 0; i < 64; i++)
-            if ((late & 1UL << i) != 0 && image(ShownLook(i)?.Icon) != null) DrawSlot(i);
-        TextPainter.End();
+        try
+        {
+            for (int i = 0; i < MostSlots; i++)
+                if ((late & UInt128.One << i) != 0 && image(ShownLook(i)?.Icon) != null) DrawSlot(i);
+        }
+        finally { TextPainter.End(); }
     }
 
     // slots whose icon the readers have not finished: they show their ground and marks, never the icon of what lay there before
-    ulong soon;
+    UInt128 soon;
     int iconsSeen;
     bool slotsDrawn;
 
@@ -757,13 +762,16 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         if (soon == 0 || iconsSeen == assets.ImagesRead) return;
         iconsSeen = assets.ImagesRead;      // before the slots ask: one that finishes meanwhile is seen in the next frame
-        for (int i = 0; i < 64; i++)
+        try
         {
-            if ((soon & 1UL << i) == 0) continue;
-            if (ShownLook(i) is not { Empty: false } look) soon &= ~(1UL << i);         // it was emptied without being drawn
-            else if (assets.ImageReady(As3View.PackImage(look.Icon))) DrawSlot(i);
+            for (int i = 0; i < MostSlots; i++)
+            {
+                if ((soon & UInt128.One << i) == 0) continue;
+                if (ShownLook(i) is not { Empty: false } look) soon &= ~(UInt128.One << i);     // it was emptied without being drawn
+                else if (assets.ImageReady(As3View.PackImage(look.Icon))) DrawSlot(i);
+            }
         }
-        TextPainter.End();
+        finally { TextPainter.End(); }
     }
 
     /// <summary>An icon a scroll is about to show.</summary>
