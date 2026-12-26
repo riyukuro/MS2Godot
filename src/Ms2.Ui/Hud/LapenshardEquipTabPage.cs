@@ -294,11 +294,11 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
         Owner.ReleaseSlot();
     }
 
-    /// <summary>GetEquipMask of the item (0 for an id without a row).</summary>
     /// <summary>FUN_140a6f880 of the target slot: the worn item's EquipMask when the slot holds one (a mask can have several bits),
     /// else the slot's own part (red 1, blue 2, green 4).</summary>
     int TargetKind(int slot) => Owner.WornItemId(slot) is not 0 and var w ? (int)(Owner.Model.Tables.Lapenshards.Mask(w) ?? 0) : KindOfSlot(slot);
 
+    /// <summary>GetEquipMask of the item (0 for an id without a row).</summary>
     int KindOf(Item it) => (int)(Owner.Model.Tables.Lapenshards.Mask(it.ItemId) ?? 0);
 
     /// <summary>The same-group refusal both the drop and the right-click make before the send: a lapenshard of the group is

@@ -290,7 +290,7 @@ public sealed partial class LapenshardUpgradeTabPage
         if (Drawn != null)
         {
             if (State == StateSelect && panelSource != null) ReadOffer();
-            SetBoard(other || Board.Moment is LapenMoment.Success or LapenMoment.Fail);
+            SetBoard(other || State is not (StateResult or StateDone) && Board.Moment is (LapenMoment.Success or LapenMoment.Fail));
             return;
         }
         if (State == 0) host.Invoke(body, "gotoAndPlay", "start");

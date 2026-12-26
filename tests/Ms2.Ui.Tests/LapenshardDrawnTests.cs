@@ -198,6 +198,26 @@ public class LapenshardDrawnTests
         Assert.That((r.Sent.Count, r.Hand.State.Board.Moment), Is.EqualTo((0, LapenMoment.Start)), "again is an empty page");
     }
 
+    /// <summary>A result that was told stays told: a lapenshard picked up or put on beside it does not run the film again.</summary>
+    [GameData]
+    [Test]
+    public void TheFilmOfAResultRunsOnce([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look, [Values] bool success, [Values] bool worn)
+    {
+        var r = Drawn(look);
+        Ready(r);
+        r.Hand.Press();
+        r.C.OnPacket(Done(r, success));
+        r.Hand.Run(4.5);
+        Assert.That((r.Hand.State.Told, r.Hand.Lit), Is.EqualTo((true, true)));
+        var board = r.Hand.State.Board;
+        if (worn) r.Wear((0, Rows(r.Tables).Fodder)); else r.Give(Rows(r.Tables).Fodder, 991);
+        r.Changed(Rows(r.Tables).Fodder);
+        r.Hand.Run(.1);
+        Assert.That((r.Hand.State.Told, r.Hand.Lit, r.Hand.State.Board), Is.EqualTo((true, true, board)));
+        r.Hand.Press();
+        Assert.That(r.Hand.State.Board.Moment, Is.EqualTo(LapenMoment.Start), "again is an empty page");
+    }
+
     /// <summary>A server that refuses without a word: the button comes back, and the wait of the first request does not end the second.</summary>
     [GameData]
     [Test]
