@@ -41,7 +41,7 @@ public sealed class NativeCommunityPopup : NativeHudPart
     /// <summary>The letters are drawn in another size: the line is to be laid out again.</summary>
     public Action Resized;
 
-    protected override int TooltipId => -10;
+    protected override int TooltipId => -22;
 
     public NativeCommunityPopup(UiHost host, AsDisplayObject clip, Func<uint> now) : base(host, clip)
     {

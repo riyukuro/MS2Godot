@@ -25,7 +25,7 @@ public sealed class NativeTopLayerNotify : NativeHudPart
     /// <summary>The text has faded out.</summary>
     public Action Gone;
 
-    protected override int TooltipId => -9;
+    protected override int TooltipId => -21;
 
     public NativeTopLayerNotify(UiHost host, AsDisplayObject clip, Func<uint> now) : base(host, clip) => (this.now, clock) = (now, new(now()));
 

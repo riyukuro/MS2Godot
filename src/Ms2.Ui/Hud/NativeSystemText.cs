@@ -57,7 +57,7 @@ public sealed class NativeSystemText : NativeHudPart, ISystemLines
     /// <summary>The field's name is taken off the screen; its time runs on.</summary>
     public bool FieldNameHidden { get; private set; }
 
-    protected override int TooltipId => -8;
+    protected override int TooltipId => -20;
 
     /// <summary>The lines in <paramref name="clip"/>; <paramref name="now"/>: the clock, in ms.</summary>
     public NativeSystemText(UiHost host, AsDisplayObject clip, Func<uint> now) : base(host, clip)
