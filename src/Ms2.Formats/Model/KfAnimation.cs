@@ -463,8 +463,6 @@ public sealed partial class KfAnimation
             for (int d = 0; d < dim; d++) o[d] += val[k] * cps[(imin + k) * dim + d];
     }
 
-    /// <summary>A compact B-spline channel's control points: <paramref name="n"/> shorts from <paramref name="handle"/>, as
-    /// offset + half range * value / SHRT_MAX.</summary>
     /// <summary>A B-spline part's control points: in an array, or left in the bytes of the file the sequence keeps anyway
     /// (<see cref="KfSource.File"/>), where they take a quarter (compact) or half (float) of it.</summary>
     readonly struct SplinePoints
@@ -493,6 +491,8 @@ public sealed partial class KfAnimation
             : BinaryPrimitives.ReadSingleLittleEndian(file.AsSpan(at + 4 * i, 4));
     }
 
+    /// <summary>A compact B-spline channel's control points: <paramref name="n"/> shorts from <paramref name="handle"/>, as
+    /// offset + half range * value / SHRT_MAX.</summary>
     static double[] CompCps(long[] raw, long handle, int n, double off, double half)
     {
         var cps = new double[n];
