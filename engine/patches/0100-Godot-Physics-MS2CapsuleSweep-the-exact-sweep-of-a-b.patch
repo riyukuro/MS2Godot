@@ -1,0 +1,862 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 03:32:57 -0600
+Subject: [PATCH] Godot Physics: MS2CapsuleSweep, the exact sweep of a body's
+ upright capsule
+
+A character controller that moves its body up, along and down asks for each part of the move how far the capsule can go.
+body_test_motion answers by freeing the body, halving the way eight times per shape and collecting contacts. It gives the
+normal between the two nearest points and misses a touch at times, so the caller needs a second test at the end of the way.
+
+MS2CapsuleSweep solves it in closed form: a ray from the capsule's centre against each box, triangle or capsule grown by the
+capsule's round and height, the nearest feature wins. One query of the broadphase finds the shapes, and a mesh gives its
+triangles from its own tree. The answer has the distance, the surface's normal, the touched face and shape, and whether the
+touch lies flat on a side or on an edge.
+
+get_api returns a struct of plain functions, so C# calls it without a Variant or an allocation. Nothing in the engine uses
+the class by itself.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../godot_physics_server_3d.h                 |   1 +
+ modules/godot_physics_3d/ms2_capsule_cast.h   | 439 ++++++++++++++++++
+ .../godot_physics_3d/ms2_capsule_sweep.cpp    | 253 ++++++++++
+ modules/godot_physics_3d/ms2_capsule_sweep.h  |  87 ++++
+ modules/godot_physics_3d/register_types.cpp   |   2 +
+ 5 files changed, 782 insertions(+)
+ create mode 100644 modules/godot_physics_3d/ms2_capsule_cast.h
+ create mode 100644 modules/godot_physics_3d/ms2_capsule_sweep.cpp
+ create mode 100644 modules/godot_physics_3d/ms2_capsule_sweep.h
+
+diff --git a/modules/godot_physics_3d/godot_physics_server_3d.h b/modules/godot_physics_3d/godot_physics_server_3d.h
+index ff0bdaf..8c979bf 100644
+--- a/modules/godot_physics_3d/godot_physics_server_3d.h
++++ b/modules/godot_physics_3d/godot_physics_server_3d.h
+@@ -42,6 +42,7 @@ class GodotPhysicsServer3D : public PhysicsServer3D {
+ 	GDCLASS(GodotPhysicsServer3D, PhysicsServer3D);
+ 
+ 	friend class GodotPhysicsDirectSpaceState3D;
++	friend struct MS2CapsuleSweepAccess;
+ 	bool active = true;
+ 
+ 	int island_count = 0;
+diff --git a/modules/godot_physics_3d/ms2_capsule_cast.h b/modules/godot_physics_3d/ms2_capsule_cast.h
+new file mode 100644
+index 0000000..2ad0704
+--- /dev/null
++++ b/modules/godot_physics_3d/ms2_capsule_cast.h
+@@ -0,0 +1,439 @@
++/**************************************************************************/
++/*  ms2_capsule_cast.h                                                    */
++/**************************************************************************/
++/* Exact cast of a capsule against triangles, boxes and capsules.         */
++/* Part of MS2Godot; same licence as the engine it is built into.         */
++/**************************************************************************/
++
++#pragma once
++
++#include <math.h>
++#include <stdint.h>
++
++// A capsule that moves along a line first touches a convex shape where its centre meets that shape grown by the capsule's
++// own segment and radius (their Minkowski sum). The surface of the grown shape is made of few pieces: the shape's faces
++// pushed out by the radius (one copy for each end of the segment), each edge drawn along the segment and pushed out, a
++// cylinder round each edge (again for each end), a cylinder along the segment at each corner, and a ball at each corner and
++// end. The cast is a ray against those pieces, each in closed form, and the nearest wins. Pieces that lie inside the grown
++// shape do no harm: a ray from outside never meets them first.
++//
++// Everything is relative to the capsule's centre at the start of the cast, in doubles, so the distance from the world's
++// origin costs no precision. No engine types here: the file builds alone for its test.
++
++namespace ms2cast {
++
++struct V {
++	double x = 0, y = 0, z = 0;
++	V operator+(const V &o) const { return { x + o.x, y + o.y, z + o.z }; }
++	V operator-(const V &o) const { return { x - o.x, y - o.y, z - o.z }; }
++	V operator*(double s) const { return { x * s, y * s, z * s }; }
++	V operator-() const { return { -x, -y, -z }; }
++	double dot(const V &o) const { return x * o.x + y * o.y + z * o.z; }
++	V cross(const V &o) const { return { y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x }; }
++	double len2() const { return dot(*this); }
++};
++
++// The moving capsule: its segment runs from -half to +half round the origin; dir has length 1.
++struct Cast {
++	V half;
++	double radius = 0;
++	V dir;
++	double length = 0;
++};
++
++// The nearest touch so far. normal points from the shape to the capsule.
++struct Touch {
++	double t = 0;
++	V normal;
++	bool hit = false;
++};
++
++// A round piece passed at less than this (dir . normal) is grazed, not met: the way goes no deeper than radius * GRAZE^2 / 2,
++// about 1e-5 of the game's units, and comes out again.
++constexpr double GRAZE = 1e-3;
++
++// A cast that starts no deeper than this in a shape is taken as touching it: it is stopped at once where it goes further in,
++// and is free otherwise. Positions are floats, so a capsule that rests on a surface may lie a rounding step inside it.
++constexpr double SHALLOW = 0.01;
++
++inline double clamp01(double v) {
++	return v < 0 ? 0 : (v > 1 ? 1 : v);
++}
++
++class Caster {
++	const Cast &c;
++	double r; // the capsule's radius and the shape's own
++	Touch &best;
++
++	void take(double p_t, const V &p_normal) {
++		if (p_t >= 0 && p_t <= c.length && (!best.hit || p_t < best.t)) {
++			best.t = p_t;
++			best.normal = p_normal;
++			best.hit = true;
++		}
++	}
++
++public:
++	Caster(const Cast &p_cast, double p_grow, Touch &r_best) :
++			c(p_cast), r(p_cast.radius + p_grow), best(r_best) {}
++
++	// A flat piece a + u*s + v*t with the unit normal p_n, s and t in 0..1 (and s + t <= 1 for a triangle), met by the end of
++	// the segment that leads against it (either, where the segment lies along it). p_n opposes dir. True on a touch: it lies
++	// on the outside of the grown shape then, so no other piece of this shape is met before it.
++	bool face(const V &p_a, const V &p_u, const V &p_v, const V &p_n, bool p_triangle) {
++		double rate = c.dir.dot(p_n);
++		if (rate > -1e-12) {
++			return false;
++		}
++		double uu = p_u.len2(), uv = p_u.dot(p_v), vv = p_v.len2();
++		double det = uu * vv - uv * uv;
++		if (det <= 0) {
++			return false;
++		}
++		double hn = c.half.dot(p_n);
++		bool along = fabs(hn) < 1e-9;
++		for (int i = 0; i < (along ? 2 : 1); i++) {
++			V e = (along ? i == 0 : hn > 0) ? -c.half : c.half;
++			double t = (r - p_n.dot(e - p_a)) / rate;
++			if (t < 0 || t > c.length) {
++				continue;
++			}
++			V q = e + c.dir * t - p_n * r - p_a;
++			double qu = q.dot(p_u), qv = q.dot(p_v);
++			double s = (qu * vv - qv * uv) / det, w = (qv * uu - qu * uv) / det;
++			if (s >= 0 && w >= 0 && (p_triangle ? s + w <= 1 : (s <= 1 && w <= 1))) {
++				take(t, p_n);
++				return true;
++			}
++		}
++		return false;
++	}
++
++	// The edge a .. a + u against the capsule's side, and against the ball at each of its ends.
++	void edge(const V &p_a, const V &p_u) {
++		V m = p_u.cross(c.half);
++		double uu = p_u.len2(), hh = c.half.len2();
++		double m2 = m.len2();
++		if (m2 > 1e-18 * uu * hh) {
++			m = m * (1 / sqrt(m2));
++			double rate = c.dir.dot(m);
++			if (rate > 0) {
++				m = -m;
++				rate = -rate;
++			}
++			if (rate < -1e-12) {
++				double t = (r + m.dot(p_a)) / rate;
++				if (t >= 0 && t <= c.length && !(best.hit && t >= best.t)) {
++					// dir * t + half * k - m * r = a + u * s
++					V q = c.dir * t - m * r - p_a;
++					double uh = p_u.dot(c.half), qu = q.dot(p_u), qh = q.dot(c.half);
++					double det = uu * hh - uh * uh;
++					double s = (qu * hh - qh * uh) / det, k = (qu * uh - qh * uu) / det;
++					if (s >= 0 && s <= 1 && k >= -1 && k <= 1) {
++						take(t, m);
++					}
++				}
++			}
++		}
++		for (int i = 0; i < 2; i++) {
++			tube((i ? c.half : -c.half) - p_a, p_u, 0, 1);
++		}
++	}
++
++	// The corner p_v against the capsule's side, and against the ball at each of its ends.
++	void corner(const V &p_v) {
++		tube(-p_v, c.half, -1, 1);
++		ball(-c.half - p_v);
++		ball(c.half - p_v);
++	}
++
++	// The ray p_o + dir * t against the round wall about the axis p_u through the origin, between p_lo and p_hi of it.
++	void tube(const V &p_o, const V &p_u, double p_lo, double p_hi) {
++		double uu = p_u.len2();
++		if (uu <= 0) {
++			return;
++		}
++		double du = c.dir.dot(p_u) / uu, ou = p_o.dot(p_u) / uu;
++		V d = c.dir - p_u * du, o = p_o - p_u * ou; // across the axis
++		double a = d.len2(), b = o.dot(d);
++		if (a < 1e-18 || b >= 0) {
++			return; // along the axis, or going away from it
++		}
++		double disc = b * b - a * (o.len2() - r * r);
++		if (disc < 0) {
++			return;
++		}
++		double t = (-b - sqrt(disc)) / a;
++		if (t < 0 || t > c.length || (best.hit && t >= best.t)) {
++			return;
++		}
++		double k = ou + du * t;
++		V n = (o + d * t) * (1 / r);
++		if (n.dot(c.dir) > -GRAZE) {
++			return;
++		}
++		// the capsule's own axis runs the other way round: the corner lies at -k of it, and the range is the same both ways
++		if (k >= p_lo && k <= p_hi) {
++			take(t, n);
++		}
++	}
++
++	void ball(const V &p_o) {
++		double b = p_o.dot(c.dir);
++		if (b >= 0) {
++			return;
++		}
++		V across = p_o - c.dir * b;
++		double disc = r * r - across.len2();
++		if (disc < 0) {
++			return;
++		}
++		double t = -b - sqrt(disc);
++		V n = (p_o + c.dir * t) * (1 / r);
++		if (n.dot(c.dir) <= -GRAZE) {
++			take(t, n);
++		}
++	}
++};
++
++// The way from a shape to the capsule's segment at the start of the cast, the shortest found so far.
++struct Near {
++	V way;
++	double d2 = INFINITY;
++
++	void take(const V &p_way) {
++		double l = p_way.len2();
++		if (l < d2) {
++			d2 = l;
++			way = p_way;
++		}
++	}
++
++	// between the segments q + e*t (the shape's) and p + d*s (the capsule's), s and t in 0..1
++	void segments(const V &p, const V &d, const V &q, const V &e) {
++		V w = p - q;
++		double a = d.len2(), b = d.dot(e), c = e.len2(), dw = d.dot(w), ew = e.dot(w);
++		double det = a * c - b * b;
++		double s = det > 1e-14 * a * c ? clamp01((b * ew - c * dw) / det) : 0;
++		double t = c > 0 ? clamp01((b * s + ew) / c) : 0;
++		s = a > 0 ? clamp01((b * t - dw) / a) : 0; // the best s for that t, then the best t for that s
++		t = c > 0 ? clamp01((b * s + ew) / c) : 0;
++		take(w + d * s - e * t);
++	}
++
++	// from a flat piece to the point p, where the point's foot lies on the piece (an edge is nearer otherwise); true then
++	bool face(const V &p, const V &a, const V &u, const V &v, bool triangle) {
++		V n = u.cross(v), q = p - a;
++		double n2 = n.len2();
++		if (n2 <= 0) {
++			return false;
++		}
++		double s = q.cross(v).dot(n) / n2, t = u.cross(q).dot(n) / n2;
++		if (s < 0 || t < 0 || (triangle ? s + t > 1 : (s > 1 || t > 1))) {
++			return false;
++		}
++		take(n * (q.dot(n) / n2));
++		return true;
++	}
++};
++
++enum Start {
++	FREE, // outside the shape
++	PRESSED, // touching it and going further in
++	INSIDE, // in it, or touching it and not going further in: the cast passes the shape
++};
++
++// What the start of a cast is to a shape p_near away, r the sum of the radii. A press is a touch at 0.
++inline Start start_of(const Cast &c, double r, const Near &p_near, Touch &r_best) {
++	if (p_near.d2 >= r * r) {
++		return FREE;
++	}
++	double d = sqrt(p_near.d2), depth = r - d;
++	if (depth > SHALLOW || d <= 0) {
++		return INSIDE;
++	}
++	V n = p_near.way * (1 / d);
++	// along the surface is free, unless that has led half way through the allowance already
++	if (n.dot(c.dir) >= (depth > SHALLOW / 2 ? 0 : -1e-6)) {
++		return INSIDE;
++	}
++	if (r_best.hit && r_best.t <= 0) {
++		return INSIDE;
++	}
++	r_best.t = 0;
++	r_best.normal = n;
++	r_best.hit = true;
++	return PRESSED;
++}
++
++inline Start start_at_triangle(const Cast &c, const V &a, const V &b, const V &d, Touch &r_best) {
++	V s0 = -c.half, sd = c.half * 2, u = b - a, v = d - a;
++	V n = u.cross(v);
++	double h0 = (s0 - a).dot(n), h1 = (c.half - a).dot(n);
++	Near near;
++	if ((h0 < 0) != (h1 < 0) && near.face(s0 + sd * (h0 / (h0 - h1)), a, u, v, true)) {
++		return INSIDE; // the segment runs through the triangle
++	}
++	near.face(s0, a, u, v, true);
++	near.face(c.half, a, u, v, true);
++	near.segments(s0, sd, a, u);
++	near.segments(s0, sd, b, d - b);
++	near.segments(s0, sd, d, a - d);
++	return start_of(c, c.radius, near, r_best);
++}
++
++// The capsule against one triangle; p_n is its front's unit normal. A one-sided triangle is passed from behind. A triangle the
++// cast starts in is passed too, but for a shallow start (SHALLOW). r_best holds the nearest touch so far; true when this triangle is nearer.
++inline bool cast_triangle(const Cast &c, const V &a, const V &b, const V &d, const V &p_n, bool two_sided, Touch &r_best) {
++	double rate = c.dir.dot(p_n);
++	if (!two_sided && rate >= 0) {
++		return false;
++	}
++	V n = rate > 0 ? -p_n : p_n;
++	// off the plane by more than the capsule reaches in this cast, on either side: no touch
++	double at = -a.dot(n), reach = fabs(c.half.dot(n)) + c.radius;
++	double end = at + c.dir.dot(n) * (r_best.hit ? r_best.t : c.length);
++	if (end > reach || at < -reach) {
++		return false;
++	}
++	if (at < reach) { // near its plane at the start
++		Start start = start_at_triangle(c, a, b, d, r_best);
++		if (start != FREE) {
++			return start == PRESSED;
++		}
++	}
++	Touch t = r_best;
++	Caster k(c, 0, t);
++	if (!k.face(a, b - a, d - a, n, true)) {
++		k.edge(a, b - a);
++		k.edge(b, d - b);
++		k.edge(d, a - d);
++		k.corner(a);
++		k.corner(b);
++		k.corner(d);
++	}
++	if (!t.hit || (r_best.hit && t.t >= r_best.t)) {
++		return false;
++	}
++	r_best = t;
++	return true;
++}
++
++inline Start start_at_box(const Cast &c, const V &p_m, const V p_ax[3], const V p_n[3], Touch &r_best) {
++	V s0 = -c.half, sd = c.half * 2;
++	double lo = 0, hi = 1;
++	for (int i = 0; i < 3 && lo <= hi; i++) {
++		double e = fabs(p_ax[i].dot(p_n[i])), o = (s0 - p_m).dot(p_n[i]), d = sd.dot(p_n[i]);
++		if (fabs(d) < 1e-12) {
++			if (fabs(o) > e) {
++				hi = -1;
++			}
++			continue;
++		}
++		double a = (-e - o) / d, b = (e - o) / d;
++		lo = fmax(lo, fmin(a, b));
++		hi = fmin(hi, fmax(a, b));
++	}
++	if (lo <= hi) {
++		return INSIDE; // the segment runs through the box
++	}
++	Near near;
++	for (int i = 0; i < 3; i++) {
++		int j = (i + 1) % 3, l = (i + 2) % 3;
++		for (int s = -1; s <= 1; s += 2) {
++			V o = p_m + p_ax[i] * s - p_ax[j] - p_ax[l];
++			near.face(s0, o, p_ax[j] * 2, p_ax[l] * 2, false);
++			near.face(c.half, o, p_ax[j] * 2, p_ax[l] * 2, false);
++		}
++		for (int q = 0; q < 4; q++) {
++			near.segments(s0, sd, p_m + p_ax[j] * (q & 1 ? 1 : -1) + p_ax[l] * (q & 2 ? 1 : -1) - p_ax[i], p_ax[i] * 2);
++		}
++	}
++	return start_of(c, c.radius, near, r_best);
++}
++
++// The capsule against a box: p_m its middle, p_ax its three half axes.
++inline bool cast_box(const Cast &c, const V &p_m, const V p_ax[3], Touch &r_best) {
++	V n[3];
++	double rate[3];
++	const double far = r_best.hit ? r_best.t : c.length;
++	bool close = true; // may touch the box at the start
++	for (int i = 0; i < 3; i++) {
++		V w = p_ax[(i + 1) % 3].cross(p_ax[(i + 2) % 3]);
++		double l2 = w.len2();
++		if (l2 <= 0) {
++			return false;
++		}
++		n[i] = w * (1 / sqrt(l2));
++		rate[i] = c.dir.dot(n[i]);
++		// the middle's way along this axis against the grown box: no overlap in the whole cast, no touch
++		double reach = fabs(p_ax[i].dot(n[i])) + fabs(c.half.dot(n[i])) + c.radius;
++		double s = -p_m.dot(n[i]), e = s + rate[i] * far;
++		close = close && fabs(s) < reach;
++		if ((s > reach && e > reach) || (s < -reach && e < -reach)) {
++			return false;
++		}
++	}
++	if (close) {
++		Start start = start_at_box(c, p_m, p_ax, n, r_best);
++		if (start != FREE) {
++			return start == PRESSED;
++		}
++	}
++	Touch t = r_best;
++	Caster k(c, 0, t);
++	// the sides that face the cast; an edge or corner can only be met first where one of its sides does
++	double sign[3];
++	bool flat = false;
++	for (int i = 0; i < 3 && !flat; i++) {
++		double outward = p_ax[i].dot(n[i]) < 0 ? -1 : 1;
++		sign[i] = rate[i] * outward > 0 ? -1 : 1; // the side of axis i that opposes dir
++		if (rate[i] == 0) {
++			continue;
++		}
++		V u = p_ax[(i + 1) % 3], v = p_ax[(i + 2) % 3];
++		flat = k.face(p_m + p_ax[i] * sign[i] - u - v, u * 2, v * 2, n[i] * (sign[i] * outward), false);
++	}
++	for (int i = 0; i < 3 && !flat; i++) {
++		int j = (i + 1) % 3, l = (i + 2) % 3;
++		for (int q = 0; q < 4; q++) {
++			double sj = q & 1 ? 1 : -1, sl = q & 2 ? 1 : -1;
++			if ((sj == sign[j] && rate[j] != 0) || (sl == sign[l] && rate[l] != 0)) {
++				k.edge(p_m + p_ax[j] * sj + p_ax[l] * sl - p_ax[i], p_ax[i] * 2);
++			}
++		}
++	}
++	for (int q = 0; q < 8 && !flat; q++) {
++		double s0 = q & 1 ? 1 : -1, s1 = q & 2 ? 1 : -1, s2 = q & 4 ? 1 : -1;
++		if ((s0 == sign[0] && rate[0] != 0) || (s1 == sign[1] && rate[1] != 0) || (s2 == sign[2] && rate[2] != 0)) {
++			k.corner(p_m + p_ax[0] * s0 + p_ax[1] * s1 + p_ax[2] * s2);
++		}
++	}
++	if (!t.hit || (r_best.hit && t.t >= r_best.t)) {
++		return false;
++	}
++	r_best = t;
++	return true;
++}
++
++// The capsule against another capsule (p_m its middle, p_half its half segment, p_radius).
++inline bool cast_capsule(const Cast &c, const V &p_m, const V &p_half, double p_radius, Touch &r_best) {
++	Near near;
++	near.segments(-c.half, c.half * 2, p_m - p_half, p_half * 2);
++	Start start = start_of(c, c.radius + p_radius, near, r_best);
++	if (start != FREE) {
++		return start == PRESSED;
++	}
++	Touch t = r_best;
++	Caster k(c, p_radius, t);
++	k.edge(p_m - p_half, p_half * 2);
++	k.corner(p_m - p_half);
++	k.corner(p_m + p_half);
++	if (!t.hit || (r_best.hit && t.t >= r_best.t)) {
++		return false;
++	}
++	r_best = t;
++	return true;
++}
++
++} // namespace ms2cast
+diff --git a/modules/godot_physics_3d/ms2_capsule_sweep.cpp b/modules/godot_physics_3d/ms2_capsule_sweep.cpp
+new file mode 100644
+index 0000000..3909aae
+--- /dev/null
++++ b/modules/godot_physics_3d/ms2_capsule_sweep.cpp
+@@ -0,0 +1,253 @@
++/**************************************************************************/
++/*  ms2_capsule_sweep.cpp                                                 */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#include "ms2_capsule_sweep.h"
++
++#include "godot_body_3d.h"
++#include "godot_physics_server_3d.h"
++#include "godot_shape_3d.h"
++#include "godot_space_3d.h"
++#include "ms2_capsule_cast.h"
++
++namespace {
++
++using ms2cast::V;
++
++// touches closer together than this along the sweep count as one: neighbour triangles that share the edge that is met
++constexpr double SAME = 1e-3;
++constexpr int MAX_FOUND = 2048;
++
++GodotCollisionObject3D *found[MAX_FOUND];
++int found_shape[MAX_FOUND];
++MS2CapsuleSweep::Counters counters;
++
++// A shape's transform, from the capsule's centre at the start of the sweep.
++struct Frame {
++	V x, y, z, o;
++
++	Frame(const Transform3D &p_t, const V &p_from) {
++		const Basis &b = p_t.basis;
++		x = { b.rows[0].x, b.rows[1].x, b.rows[2].x };
++		y = { b.rows[0].y, b.rows[1].y, b.rows[2].y };
++		z = { b.rows[0].z, b.rows[1].z, b.rows[2].z };
++		o = V{ p_t.origin.x, p_t.origin.y, p_t.origin.z } - p_from;
++	}
++
++	V point(const Vector3 &p) const { return o + x * p.x + y * p.y + z * p.z; }
++};
++
++struct Sweep {
++	ms2cast::Cast cast;
++	ms2cast::Touch best;
++	V face; // the touched triangle's normal
++	double facing = 0; // face . dir
++	int found_at = -1;
++	int32_t flags = 0;
++	// the mesh being tested
++	const Frame *frame = nullptr;
++	bool two_sided = false;
++	int index = -1;
++
++	void triangle(const GodotFaceShape3D *p_face) {
++		counters.triangles++;
++		V a = frame->point(p_face->vertex[0]), b = frame->point(p_face->vertex[1]), c = frame->point(p_face->vertex[2]);
++		V n = (c - a).cross(b - a); // the front of Godot's winding
++		double l2 = n.len2();
++		if (!(l2 > 0)) {
++			return;
++		}
++		n = n * (1 / Math::sqrt(l2));
++		double rate = n.dot(cast.dir);
++		if (rate > 0) {
++			if (!two_sided) {
++				return;
++			}
++			n = -n;
++			rate = -rate;
++		}
++		// a neighbour met at the same place still counts for the face normal, so the search goes a little past the best
++		ms2cast::Touch t = best;
++		t.t += SAME;
++		if (!ms2cast::cast_triangle(cast, a, b, c, n, two_sided, t)) {
++			return;
++		}
++		bool same = best.hit && Math::abs(t.t - best.t) <= SAME;
++		if (!best.hit || t.t < best.t) {
++			best = t;
++			if (same && facing < rate && (flags & MS2CapsuleSweep::TOUCH_MESH)) {
++				return; // nearer by a hair, but the face met before faces the sweep more
++			}
++		} else if (!same || rate >= facing || !(flags & MS2CapsuleSweep::TOUCH_MESH)) {
++			return;
++		}
++		face = n;
++		facing = rate;
++		found_at = index;
++		flags = MS2CapsuleSweep::TOUCH_MESH | (two_sided ? MS2CapsuleSweep::TOUCH_TWO_SIDED : 0);
++	}
++
++	static bool on_triangle(void *p_self, GodotShape3D *p_face) {
++		static_cast<Sweep *>(p_self)->triangle(static_cast<const GodotFaceShape3D *>(p_face));
++		return false;
++	}
++
++	void solid(bool p_flat) {
++		face = best.normal;
++		found_at = index;
++		flags = p_flat ? MS2CapsuleSweep::TOUCH_FLAT : 0;
++	}
++
++	// The touch lies flat on the face of that normal: not on an edge or corner that sticks out of its neighbours.
++	bool flat_on(const V &p_normal) const { return best.normal.cross(p_normal).len2() < 2e-8 * p_normal.len2(); }
++};
++
++void put(float *r_to, const V &p_v) {
++	r_to[0] = float(p_v.x);
++	r_to[1] = float(p_v.y);
++	r_to[2] = float(p_v.z);
++}
++
++} // namespace
++
++// The class the physics server lets in to its bodies.
++struct MS2CapsuleSweepAccess {
++	static GodotBody3D *body(uint64_t p_id) {
++		GodotPhysicsServer3D *server = GodotPhysicsServer3D::godot_singleton;
++		if (!server) {
++			return nullptr;
++		}
++		server->_update_shapes(); // shapes added or moved since the last call
++		return server->body_owner.get_or_null(RID::from_uint64(p_id));
++	}
++
++	static bool present() { return GodotPhysicsServer3D::godot_singleton != nullptr; }
++};
++
++static int32_t _sweep(uint64_t p_body, uint64_t p_ignore, const float *p_from, const float *p_dir, float p_length, MS2CapsuleSweep::Touch *r_touch) {
++	GodotBody3D *body = MS2CapsuleSweepAccess::body(p_body);
++	ERR_FAIL_NULL_V(body, -1);
++	GodotSpace3D *space = body->get_space();
++	ERR_FAIL_NULL_V(space, -1);
++	ERR_FAIL_COND_V(space->is_locked(), -1);
++	if (body->get_shape_count() < 1 || body->get_shape(0)->get_type() != PS3DE::SHAPE_CAPSULE) {
++		return -1;
++	}
++	counters.sweeps++;
++
++	const GodotCapsuleShape3D *capsule = static_cast<const GodotCapsuleShape3D *>(body->get_shape(0));
++	const Transform3D &local = body->get_shape_transform(0);
++	const Vector3 half = local.basis.get_column(1) * (capsule->get_height() * 0.5f - capsule->get_radius());
++	const V from = V{ p_from[0], p_from[1], p_from[2] } + V{ local.origin.x, local.origin.y, local.origin.z };
++
++	Sweep s;
++	s.cast.half = { half.x, half.y, half.z };
++	s.cast.radius = capsule->get_radius();
++	s.cast.dir = { p_dir[0], p_dir[1], p_dir[2] };
++	double l2 = s.cast.dir.len2();
++	if (!(l2 > 0) || !(p_length >= 0)) {
++		return 0;
++	}
++	s.cast.dir = s.cast.dir * (1 / Math::sqrt(l2));
++	s.cast.length = p_length;
++
++	// the box round the whole sweep, with room for the rounding of the world's floats
++	const Vector3 start(from.x, from.y, from.z);
++	const V way = s.cast.dir * s.cast.length;
++	const Vector3 reach = half.abs() + Vector3(1, 1, 1) * (capsule->get_radius() + 0.02f);
++	AABB box(start - reach, reach * 2);
++	box.merge_with(AABB(start + Vector3(way.x, way.y, way.z) - reach, reach * 2));
++
++	const int amount = space->get_broadphase()->cull_aabb(box, found, MAX_FOUND, found_shape);
++	for (int i = 0; i < amount; i++) {
++		if (found[i] == body || found[i]->get_type() != GodotCollisionObject3D::TYPE_BODY) {
++			continue;
++		}
++		const GodotBody3D *other = static_cast<const GodotBody3D *>(found[i]);
++		if (!body->collides_with(found[i]) || other->get_self().get_id() == p_ignore || other->has_exception(body->get_self()) || body->has_exception(other->get_self())) {
++			continue;
++		}
++		const int index = found_shape[i];
++		if (other->is_shape_disabled(index)) {
++			continue;
++		}
++		const GodotShape3D *shape = other->get_shape(index);
++		const Transform3D at = other->get_transform() * other->get_shape_transform(index);
++		const Frame frame(at, from);
++		counters.shapes++;
++		s.index = i;
++		switch (shape->get_type()) {
++			case PS3DE::SHAPE_BOX: {
++				const Vector3 e = static_cast<const GodotBoxShape3D *>(shape)->get_half_extents();
++				const V axes[3] = { frame.x * e.x, frame.y * e.y, frame.z * e.z };
++				if (ms2cast::cast_box(s.cast, frame.o, axes, s.best)) {
++					s.solid(s.flat_on(frame.x) || s.flat_on(frame.y) || s.flat_on(frame.z));
++				}
++			} break;
++			case PS3DE::SHAPE_CAPSULE: {
++				const GodotCapsuleShape3D *c = static_cast<const GodotCapsuleShape3D *>(shape);
++				if (ms2cast::cast_capsule(s.cast, frame.o, frame.y * (c->get_height() * 0.5 - c->get_radius()), c->get_radius(), s.best)) {
++					s.solid(false);
++				}
++			} break;
++			case PS3DE::SHAPE_CONCAVE_POLYGON: {
++				const GodotConcavePolygonShape3D *mesh = static_cast<const GodotConcavePolygonShape3D *>(shape);
++				s.frame = &frame;
++				s.two_sided = mesh->backface_collision;
++				mesh->cull(at.affine_inverse().xform(box), &Sweep::on_triangle, &s, false);
++			} break;
++			default:
++				ERR_PRINT_ONCE("MS2CapsuleSweep passes every solid that is no box, capsule or triangle mesh.");
++				break;
++		}
++	}
++	if (!s.best.hit) {
++		return 0;
++	}
++	r_touch->collider = uint64_t(found[s.found_at]->get_instance_id());
++	r_touch->distance = float(s.best.t);
++	put(r_touch->normal, s.best.normal);
++	put(r_touch->face_normal, s.face);
++	r_touch->shape = found_shape[s.found_at];
++	r_touch->flags = s.flags;
++	if ((s.flags & MS2CapsuleSweep::TOUCH_MESH) && s.flat_on(s.face)) {
++		r_touch->flags |= MS2CapsuleSweep::TOUCH_FLAT;
++	}
++	r_touch->reserved = 0;
++	return 1;
++}
++
++int64_t MS2CapsuleSweep::get_api() {
++	static const Api api = { API_VERSION, int32_t(sizeof(Touch)), &_sweep, &counters };
++	return MS2CapsuleSweepAccess::present() ? int64_t(&api) : 0;
++}
++
++void MS2CapsuleSweep::_bind_methods() {
++	ClassDB::bind_static_method("MS2CapsuleSweep", D_METHOD("get_api"), &MS2CapsuleSweep::get_api);
++}
+diff --git a/modules/godot_physics_3d/ms2_capsule_sweep.h b/modules/godot_physics_3d/ms2_capsule_sweep.h
+new file mode 100644
+index 0000000..aaa1730
+--- /dev/null
++++ b/modules/godot_physics_3d/ms2_capsule_sweep.h
+@@ -0,0 +1,87 @@
++/**************************************************************************/
++/*  ms2_capsule_sweep.h                                                   */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#pragma once
++
++#include "core/object/class_db.h"
++#include "core/object/object.h"
++
++/// The exact sweep of a body's own capsule through its physics space, for character movement: one call gives the first touch
++/// with the boxes, triangle meshes and capsules the body collides with (its mask and its exceptions), found in closed form
++/// (ms2_capsule_cast.h) from one query of the broadphase. PhysicsServer3D.body_test_motion answers the same question by
++/// pushing the body free, bisecting and collecting contacts, which costs far more and can miss a touch.
++///
++/// Rules: a shape (of a mesh: a triangle) the capsule starts in gives no touch; a triangle of a mesh without backface
++/// collision is passed from behind. Shapes of other kinds are left out.
++///
++/// The functions are plain pointers (get_api), so a caller in C# reaches them without a Variant call or an allocation. Main
++/// thread only, outside the physics step, as body_test_motion.
++class MS2CapsuleSweep : public Object {
++	GDCLASS(MS2CapsuleSweep, Object);
++
++public:
++	enum : int32_t {
++		API_VERSION = 1,
++		TOUCH_MESH = 1, // a triangle of a mesh; face_normal is its own normal, to the side that was met
++		TOUCH_TWO_SIDED = 2, // that mesh has backface collision
++		TOUCH_FLAT = 4, // flat on a box's side or a triangle's face; not set for an edge or corner, nor for a capsule
++	};
++
++	struct Touch {
++		uint64_t collider; // the ObjectID of the body's node
++		float distance; // along the sweep
++		float normal[3]; // from the surface to the capsule
++		float face_normal[3]; // of the triangles that share the touch the one that faces the sweep most; a box's or capsule's: normal
++		int32_t shape; // the shape's index on its body
++		int32_t flags;
++		int32_t reserved;
++	};
++
++	struct Counters { // since the start, never reset
++		uint64_t sweeps;
++		uint64_t shapes;
++		uint64_t triangles;
++	};
++
++	struct Api {
++		int32_t version;
++		int32_t touch_size;
++		// 1: a touch, 0: none, -1: no such body, or its first shape is no capsule. ignore: a body left out (0: none).
++		int32_t (*sweep)(uint64_t body, uint64_t ignore, const float *from, const float *dir, float length, Touch *r_touch);
++		const Counters *counters;
++	};
++
++protected:
++	static void _bind_methods();
++
++public:
++	/// The address of the Api; 0 where the running physics server is not Godot's own.
++	static int64_t get_api();
++};
+diff --git a/modules/godot_physics_3d/register_types.cpp b/modules/godot_physics_3d/register_types.cpp
+index 2953852..68a59f6 100644
+--- a/modules/godot_physics_3d/register_types.cpp
++++ b/modules/godot_physics_3d/register_types.cpp
+@@ -31,6 +31,7 @@
+ #include "register_types.h"
+ 
+ #include "godot_physics_server_3d.h"
++#include "ms2_capsule_sweep.h"
+ 
+ #include "core/config/project_settings.h"
+ #include "core/object/callable_mp.h"
+@@ -54,6 +55,7 @@ void initialize_godot_physics_3d_module(ModuleInitializationLevel p_level) {
+ 	if (p_level != MODULE_INITIALIZATION_LEVEL_SERVERS) {
+ 		return;
+ 	}
++	GDREGISTER_INTERNAL_CLASS(MS2CapsuleSweep);
+ 	PhysicsServer3DManager::get_singleton()->register_server(PhysicsServer3DManager::GODOT_PHYSICS_3D_NAME, callable_mp_static(_createGodotPhysics3DCallback));
+ 	PhysicsServer3DManager::get_singleton()->set_default_server(PhysicsServer3DManager::GODOT_PHYSICS_3D_NAME);
+ }
+-- 
+2.56.1
+
