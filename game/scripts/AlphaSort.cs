@@ -217,21 +217,28 @@ public static class CharacterAlphaSort
 
     /// <summary>A model mesh's bone spheres (ModelMesh.BoneBounds, in skin bone order) as the engine takes them: under the skin's
     /// binds, and under the bones.</summary>
-    sealed class Spheres { public int[] Binds; public float[] OnBinds, OnBones; }
+    internal sealed class Spheres { public int[] Binds; public float[] OnBinds, OnBones; }
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelMesh, Spheres> spheresOf = new();
 
     /// <summary>The spheres on the binds of <paramref name="skin"/> (null: only those on the bones); every skin of a model mesh has
     /// the same bind poses (ModelBuilder.BindOf).</summary>
-    static Spheres SpheresOf(ModelMesh m, Skin skin)
+    internal static Spheres SpheresOf(ModelMesh m, Skin skin)
     {
         var bb = m.BoneBounds;
-        if (!spheresOf.TryGetValue(m, out var s))
+        var s = spheresOf.GetValue(m, static m =>
         {
-            s = new Spheres { OnBones = new float[bb.Count * 4] };
-            for (int i = 0; i < bb.Count; i++) System.Array.Copy(bb[i].Bound, 0, s.OnBones, i * 4, 4);
-            spheresOf.Add(m, s);
-        }
-        if (s.Binds != null || skin == null) return s;
+            var at = new float[m.BoneBounds.Count * 4];
+            for (int i = 0; i < m.BoneBounds.Count; i++) System.Array.Copy(m.BoneBounds[i].Bound, 0, at, i * 4, 4);
+            return new Spheres { OnBones = at };
+        });
+        if (skin != null) lock (s) OnBinds(s, m, skin);   // two models of one mesh can be built at once
+        return s;
+    }
+
+    static void OnBinds(Spheres s, ModelMesh m, Skin skin)
+    {
+        if (s.Binds != null) return;
+        var bb = m.BoneBounds;
         var used = ModelBuilder.JointMap(m)?.Used;
         var binds = new int[bb.Count];
         s.OnBinds = new float[bb.Count * NativeSort.BindFloats];
@@ -242,7 +249,6 @@ public static class CharacterAlphaSort
             NativeSort.BindSphere(skin.GetBindPose(binds[i]), new Vector3(b[0], b[1], b[2]), b[3], System.MemoryExtensions.AsSpan(s.OnBinds, i * NativeSort.BindFloats));
         }
         s.Binds = binds;
-        return s;
     }
 
     /// <summary>
@@ -320,7 +326,7 @@ public static class CharacterAlphaSort
     }
 
     /// <summary><c>Basis.Scale.X</c>, the same sums without the indexers.</summary>
-    static float ScaleX(in Basis b)
+    internal static float ScaleX(in Basis b)
     {
         Vector3 a = b.Row0, m = b.Row1, z = b.Row2;
         float det = a.X * (m.Y * z.Z - m.Z * z.Y) + a.Y * (m.Z * z.X - m.X * z.Z) + a.Z * (m.X * z.Y - m.Y * z.X);
