@@ -123,3 +123,127 @@ public sealed class BootySign : GaugeSign, IBootySign
         Paint();
     }
 }
+
+/// <summary>The marks of a layer over gathering nodes and a home's animals and plants.</summary>
+public sealed class MarkSigns : GaugeSigns
+{
+    readonly MarkSignArt art;
+
+    public MarkSigns(CanvasLayer layer, UiAssets assets, Action<bool> give) : base(layer, give)
+    {
+        art = MarkSignArt.Of(assets);
+        Begin();
+    }
+
+    internal MarkSignArt Art => art;
+    internal override string Gap => art.Gap;
+    protected override double Fps => art.Fps;
+    protected override bool Usable => art.Usable;
+    protected override void OpenArt() => art.Opened();
+    protected override void CloseArt() => art.Closed();
+
+    public MarkSign New() => Take(new MarkSign(this));
+}
+
+/// <summary>A mark: UIMasteryObjectMark of the uimasteryobjectmark movie, and its box, which stands over all marks of the layer.</summary>
+public sealed class MarkSign : GaugeSign, IMarkSign
+{
+    readonly MarkSigns on;
+    readonly LayerTrack track;
+    LayerTree above;
+    MarkSignArt.Tooltip box;
+    int frame, status, kind;
+    bool boxed, boxShown, painted;
+    string name = "", chance = "";
+
+    internal MarkSign(MarkSigns on) : base(on)
+    {
+        this.on = on;
+        if (Gone) return;
+        track = on.Art.Build(Tree);
+        on.Art.Paint(track, status, kind);
+    }
+
+    protected override bool Seen => true;
+    protected override bool Running => frame < on.Art.Frames - 1;
+    protected override void Step() => frame++;
+
+    protected override void ShowFrame()
+    {
+        track.Show(frame);
+        ShowBox(boxed);
+        if (!boxed) return;
+        box.Line.Show(frame);
+        box.Box.Show(frame);
+    }
+
+    // the original leaves the box of a node that goes behind the camera where it was; here it goes with its mark
+    protected override void Turned(bool visible)
+    {
+        if (!visible) ShowBox(false);
+    }
+
+    void ShowBox(bool show)
+    {
+        if (boxShown == show || Gone) return;
+        boxShown = show;
+        if (show && !painted) PaintBox();
+        RenderingServer.CanvasItemSetVisible(above.Root.Id, show);
+    }
+
+    /// <summary>The box comes, and the mark hops once more with it.</summary>
+    public void ShowTooltip(bool show)
+    {
+        if (Gone || boxed == show) return;
+        boxed = show;
+        if (show)
+        {
+            frame = 0;
+            int index = on.Next() + Upper;
+            if (above != null) RenderingServer.CanvasItemSetDrawIndex(above.Root.Id, index);
+            else
+            {
+                above = on.NewTree(index);
+                box = on.Art.BuildBox(above);
+                RenderingServer.CanvasItemSetVisible(above.Root.Id, false);
+                Place();
+            }
+        }
+        else ShowBox(false);
+        Refresh();
+    }
+
+    protected override void Placed(in Transform2D at)
+    {
+        if (above != null) RenderingServer.CanvasItemSetTransform(above.Root.Id, at);
+    }
+
+    public void SetData(string name, string chance, string status, string kind)
+    {
+        if (Gone) return;
+        var was = (this.status, this.kind);
+        (this.status, this.kind) = (on.Art.StatusFrame(status, this.status), on.Art.KindFrame(kind, this.kind));
+        if (was != (this.status, this.kind)) on.Art.Paint(track, this.status, this.kind);
+        if (this.name == (name ?? "") && this.chance == (chance ?? "")) return;
+        (this.name, this.chance) = (name ?? "", chance ?? "");
+        PaintBox();
+    }
+
+    // drawn when it is seen: most marks never come near enough
+    void PaintBox()
+    {
+        if (painted = boxShown) on.Art.Paint(box, on.Host, on.Scale, name, chance);
+    }
+
+    internal override void Rescaled()
+    {
+        base.Rescaled();
+        PaintBox();
+    }
+
+    protected override void Dropped()
+    {
+        above?.Free();
+        above = null;
+    }
+}

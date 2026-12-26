@@ -62,6 +62,7 @@ public sealed partial class PlaceSignLookCheck : Node
             if (window != new Vector2(n[0], n[1])) fails.Add($"the window is {window}, not {s}");
             await Both(s + "-labels", window, LabelPage);
             await Both(s + "-boxes", window, BootyPage);
+            await Both(s + "-marks", window, MarkPage);
         }
     }
 
@@ -80,10 +81,12 @@ public sealed partial class PlaceSignLookCheck : Node
             await Frames(2);
         }
         var (apart, lines, picture) = TargetBarLookDriver.Compare(pictures[0], pictures[1], true);
-        int moved = name.EndsWith("labels") ? Beyond(pictures[0], pictures[1]) : apart;
+        // texts may stand a part of a pixel beside the movie's: judged by what such a shift does not explain
+        bool texts = !name.EndsWith("boxes");
+        int moved = texts ? Beyond(pictures[0], pictures[1]) : apart;
         GD.Print($"place sign look: {name}: {apart} pixels differ clearly, {lines} in lines one pixel wide; {moved} by more than a pixel's shift");
         // a line wider than its field stands up to 0.75 of a pixel beside the movie's: thin strokes of it leave the range at a few places
-        if (moved > (int.TryParse(Arg("--allow"), out int allow) ? allow : name.EndsWith("labels") ? 300 : 60)) fails.Add($"{name}: {moved} pixels differ");
+        if (moved > (int.TryParse(Arg("--allow"), out int allow) ? allow : texts ? 300 : 60)) fails.Add($"{name}: {moved} pixels differ");
         if (Arg("--out") is { } dir) picture.SavePng(Path.Combine(dir, name + ".png"));
         picture.Dispose();
         foreach (var p in pictures) p.Dispose();
@@ -215,6 +218,58 @@ public sealed partial class PlaceSignLookCheck : Node
             signs?.Advance(1 / 60.0 + 1e-9);
         }
         if (signs?.Gap is { } gap) fails.Add("boxes: " + gap);
+        yield return 45;
+    }
+
+    // the marks of gathering nodes: every kind and state the recipes give, with and without the box of the near ones, each begun a
+    // frame after the one before
+    IEnumerable<int> MarkPage(CanvasLayer layer, Vector2 window, bool engine)
+    {
+        float u = UiScale.For(window);
+        var stage = window / u;
+        int columns = (int)(stage.X / 150);
+        const int Marks = 40;
+        var table = tables.MasteryRecipes;
+        var ids = Enumerable.Range(3, 4).SelectMany(t => table.Recipes(t).Select(static r => r.Id).Take(5)).ToArray();
+        var data = new Ms2.Ui.MasteryData();
+        for (int t = 3; t <= 6; t++) data.Exp[t] = table.Value(t, 3);
+        var nodes = Enumerable.Range(0, Marks).ToDictionary(static i => "node" + i, i => new MasteryObjectMarkController.Node { Name = "node" + i, RowId = i, RecipeId = ids[i % ids.Length], X = i % 3 == 2 ? 500 : 10 });
+        var c = new MasteryObjectMarkController
+        {
+            Table = table, Data = data,
+            PlayerPosition = static () => (0, 0, 0),
+            FindNode = n => nodes.GetValueOrDefault(n),
+            Project = n => new(80 + n.RowId % columns * 145.35f, 130 + n.RowId / columns * 131.15f, 0),
+            Insufficient = id => id == ids[2] || id == ids[8],
+            Gathered = () => ids.Where((_, i) => i % 4 != 0).ToDictionary(static id => id, id => (int)(table.Find(id).HighPropLimit + (Array.IndexOf(ids, id) % 4 - 1) * table.Find(id).NormalPropLimit)),
+            // every fourth a letter longer than the one before it, about the width the box is made for
+            ObjectName = static i => i % 4 == 1 ? "Some name o" + "f many letters"[..(1 + i / 4)] : Texts[i % Texts.Length],
+        };
+        MovieDialog movie = null;
+        MarkSigns signs = null;
+        if (engine)
+        {
+            c.Own = new UiModel(tables) { HasLocalPlayer = true };
+            signs = new MarkSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
+            signs.Rescale(u);
+            signs.Start();
+            if (!signs.Drawn) fails.Add("the engine's way is not taken");
+        }
+        else
+        {
+            movie = new MovieDialog(assets, c, new UiModel(tables) { HasLocalPlayer = true }, window) { FrameSpeed = 0 };
+            layer.AddChild(movie);
+            while (c.Host?.Entity == null) yield return 1;
+        }
+        for (int tick = 0; tick < 62; tick++)
+        {
+            if (tick < Marks) c.AddNodeMark(nodes["node" + (Marks - 1 - tick)]);
+            c.Process();
+            movie?.Step(1);
+            signs?.Advance(1 / 60.0 + 1e-9);
+        }
+        if (signs?.Gap is { } gap) fails.Add("marks: " + gap);
+        GD.Print("place sign look: marks " + string.Join(" ", c.Nodes.Values.Select(static m => $"{m.Type}/{m.Status}/{m.Prop}/{m.Enabled}{m.Shown}").Distinct()));
         yield return 45;
     }
 

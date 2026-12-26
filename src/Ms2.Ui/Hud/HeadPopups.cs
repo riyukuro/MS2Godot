@@ -58,6 +58,18 @@ public interface IBootySign
     void Free();
 }
 
+/// <summary>The mark over something to gather, as <see cref="MasteryObjectMarkController"/> works it.</summary>
+public interface IMarkSign
+{
+    void SetVisible(bool visible);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void ShowTooltip(bool show);
+    /// <summary>The status and the kind are labels of the movie; one it does not have leaves the picture as it was.</summary>
+    void SetData(string name, string chance, string status, string kind);
+    void Free();
+}
+
 /// <summary>
 /// What a balloon or a profile picture shows from frame to frame when no movie runs it: it comes, stands, goes, and is not seen after
 /// that. Frames count from 0 and are those of the movie's symbol, which the picture is drawn from.

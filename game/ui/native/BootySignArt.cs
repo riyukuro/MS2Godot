@@ -86,9 +86,6 @@ public sealed class BootySignArt : HeadSignArt
         Painted();
     }
 
-    // the characters that would be markup, as text
-    static string Plain(string text) => text.AsSpan().IndexOfAny('&', '<', '>') < 0 ? text : text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
-
     // the width of the field and the height of its text
     (float Width, float Height) Field(DrawLayer layer, PictureText t, string text)
     {

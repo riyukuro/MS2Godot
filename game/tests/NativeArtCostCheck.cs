@@ -83,6 +83,7 @@ public partial class NativeArtCostCheck : Node
         ("chat balloons", BalloonSignArt.Movie, BalloonSignArt.Ask, 100),
         ("texts over places", LabelSignArt.Movie, LabelSignArt.Ask, 100),
         ("boxes over furniture", BootySignArt.Movie, BootySignArt.Ask, 100),
+        ("marks of gathering nodes", MarkSignArt.Movie, MarkSignArt.Ask, 100),
         ("profile pictures", ProfileSignArt.Movie, ProfileSignArt.Ask, 100),
         ("effect balloons", EffectBalloonArt.Movie, EffectBalloonArt.Ask, 100),
         ("shield gauges", ShieldSignArt.Movie, ShieldSignArt.Ask, 100),

@@ -109,6 +109,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, BalloonSignArt.Movie, BalloonSignArt.Ask, typeof(BalloonSignArt));
         Walk(set, assets, LabelSignArt.Movie, LabelSignArt.Ask, typeof(LabelSignArt));
         Walk(set, assets, BootySignArt.Movie, BootySignArt.Ask, typeof(BootySignArt));
+        Walk(set, assets, MarkSignArt.Movie, MarkSignArt.Ask, typeof(MarkSignArt));
         Walk(set, assets, ProfileSignArt.Movie, ProfileSignArt.Ask, typeof(ProfileSignArt));
         Walk(set, assets, EffectBalloonArt.Movie, EffectBalloonArt.Ask, typeof(EffectBalloonArt));
         Walk(set, assets, ShieldSignArt.Movie, ShieldSignArt.Ask, typeof(ShieldSignArt));

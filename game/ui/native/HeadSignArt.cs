@@ -73,4 +73,8 @@ public abstract class HeadSignArt
         drawn = true;
         Art.Drawn();
     }
+
+    /// <summary>The characters that would be markup, as text.</summary>
+    protected static string Plain(string text) =>
+        text == null ? "" : text.AsSpan().IndexOfAny('&', '<', '>') < 0 ? text : text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 }

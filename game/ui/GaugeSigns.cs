@@ -92,8 +92,8 @@ public abstract class GaugeSign
     readonly GaugeSigns on;
     internal readonly LayerTree Tree;
     protected int Index { get; private set; }
-    // the local player's over all others of the layer
-    const int Upper = 1 << 24;
+    /// <summary>Over the other signs of the layer: the local player's, and what no other may cover.</summary>
+    protected const int Upper = 1 << 24;
     float x, y;
     bool visible, shown;
 
@@ -154,8 +154,14 @@ public abstract class GaugeSign
 
     internal void Place()
     {
-        if (!Gone) RenderingServer.CanvasItemSetTransform(Tree.Root.Id, new Transform2D(0, new Vector2(on.Scale, on.Scale), 0, new Vector2(x, y) * on.Scale));
+        if (Gone) return;
+        var at = new Transform2D(0, new Vector2(on.Scale, on.Scale), 0, new Vector2(x, y) * on.Scale);
+        RenderingServer.CanvasItemSetTransform(Tree.Root.Id, at);
+        Placed(at);
     }
+
+    /// <summary>It stands there now: for what it has beside its own items.</summary>
+    protected virtual void Placed(in Transform2D at) { }
 
     /// <summary>The viewport's scale changed.</summary>
     internal virtual void Rescaled() => Place();

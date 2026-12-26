@@ -34,6 +34,7 @@ public class NativeArtSiteTests
         ["ProfileSignArt.Ask"] = "always shown: the profile pictures over the heads",
         ["LabelSignArt.Ask"] = "always shown: the texts over portals and placed cubes",
         ["BootySignArt.Ask"] = "always shown: the boxes over furniture that holds an item",
+        ["MarkSignArt.Ask"] = "always shown: the marks over gathering nodes",
         ["EffectBalloonArt.Ask"] = "always shown: the icons of effects over the heads",
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
