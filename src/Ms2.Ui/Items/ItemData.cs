@@ -939,32 +939,30 @@ public sealed class ItemData
     /// @0x1422ed950: no file, no image, no other try), so the slot looks empty although it holds an item (the mount 50600208).
     /// A row whose file is not there takes the picture <see cref="ItemPictures"/> finds for it.</para>
     /// </summary>
-    public string IconPath
-    {
-        get
-        {
-            string slotIcon = EffectiveSlotIcon;
-            if (shownIcon is { } known && ReferenceEquals(known.Of, slotIcon)) return known.Path;
-            string path = Shown(Ms2.Net.Packets.ItemIcon.Path(Id, slotIcon));
-            shownIcon = new ShownIcon(slotIcon, path);
-            return path;
-        }
-    }
+    public string IconPath => Shown(EffectiveSlotIcon, ref shownIcon);
 
     sealed record ShownIcon(string Of, string Path);
-    ShownIcon shownIcon;     // one reference, so a second thread sees the pair whole or not at all
+    ShownIcon shownIcon, shownCustomIcon;     // one reference each, so a second thread sees the pair whole or not at all
 
     /// <summary>The pictures of the files the row is from; null for a row made without them, which keeps the client's path.</summary>
     internal ItemPictures Pictures;
 
-    string Shown(string path) => Pictures?.PathFor(Id, path) ?? path;
+    /// <summary>The path of the row's icon <paramref name="of"/>, looked up once.</summary>
+    string Shown(string of, ref ShownIcon kept)
+    {
+        if (kept is { } known && ReferenceEquals(known.Of, of)) return known.Path;
+        string path = Ms2.Net.Packets.ItemIcon.Path(Id, of);
+        path = Pictures?.PathFor(Id, path) ?? path;
+        kept = new ShownIcon(of, path);
+        return path;
+    }
 
     /// <summary>
     /// Icon path for customize/beauty lists (WriteItemInfo): GMS2 (@0x1408415e0, @0x1408416b3) reads property@slotIconCustom
     /// (+0x338) directly for both hair/face/makeup and starter outfits (CL/PA/SH/RH), on GMS2 data only; KMS (@0x140f324f0,
     /// unit_140f32290_charactercustomizepayloadwriters.cpp:136) calls CItemData::GetIconPath().
     /// </summary>
-    public string CustomIconPath => gms2File != null && HasCustomIcon(SlotIconCustom) ? Shown(Ms2.Net.Packets.ItemIcon.Path(Id, SlotIconCustom)) : IconPath;
+    public string CustomIconPath => gms2File != null && HasCustomIcon(SlotIconCustom) ? Shown(SlotIconCustom, ref shownCustomIcon) : IconPath;
 
     // TiXmlElement::QueryIntAttribute (sscanf "%d"): a missing or unreadable attribute leaves the value
     internal static void Int(XElement e, string name, ref int v)

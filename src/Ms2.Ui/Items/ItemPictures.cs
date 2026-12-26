@@ -6,9 +6,10 @@ namespace Ms2.Ui.Items;
 /// The picture of an item whose own file the game's files lack. Some 600 rows of the KMS data and 750 of the global one name a file
 /// that no archive holds; most are items a player never gets, but mounts, furniture and gear are among them. In this order:
 /// the file the row names (also in the folder of the data's region, "item/icon/na/", as the client's read finds it); the file of the
-/// item's own number (the row 70300080 names "0", its picture is 70300080.png); the same file name in another folder of the item
-/// icons; the plain hexagon an item without data gets (<see cref="ItemData.StandInIcon"/>). A file of that name outside
-/// item/icon is another thing's picture (the potion 20000571 and the skill 20000571) and is not taken.
+/// item's own number (the row 70300080 names "0", its picture is 70300080.png); the plain hexagon an item without data gets
+/// (<see cref="ItemData.StandInIcon"/>). A file of the same name in another folder is another thing's picture and is not taken: the skin rows 1,
+/// 2 and 10100001 name "customize/50600001", and item/icon/50600001.png is a mount; the tombstones 70500016 and 70500020 have a
+/// wide preview in item/icon/etcpreview, the same for both; and a skill can have a potion's number (20000571).
 /// </summary>
 sealed class ItemPictures(PackSet packs)
 {
@@ -24,9 +25,6 @@ sealed class ItemPictures(PackSet packs)
             if (Has(entry)) return path;
             string own = $"{Folder}{id}.png";
             if (Has(own)) return Root + own;
-            // the archive's first file of that name: a later one is not looked for
-            string named = packs.FindByFileName(Archive, entry[(entry.LastIndexOf('/') + 1)..])?.Replace('\\', '/');
-            if (named != null && named.StartsWith(Folder, StringComparison.OrdinalIgnoreCase)) return Root + named;
             string plain = $"{Folder}{ItemData.StandInIcon}.png";
             return Has(plain) ? Root + plain : path;
         }

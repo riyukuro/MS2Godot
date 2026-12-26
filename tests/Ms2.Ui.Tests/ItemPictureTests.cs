@@ -29,7 +29,7 @@ public class ItemPictureTests
         string region = TablePath.Region(e => packs.Exists("Xml", e));
         bool Has(string path) => TablePath.ResolveEntry(e => packs.Exists("Resource/Image", e), ChatEmoticonTable.ResourceImageEntry(path), region) != null;
 
-        int total = 0, ownNumber = 0, otherFolder = 0;
+        int total = 0, ownNumber = 0;
         var none = new List<ItemData>();
         var wrong = new List<string>();
         foreach (int id in tables.Items.Ids())
@@ -39,19 +39,20 @@ public class ItemPictureTests
             string named = ItemIcon.Path(id, d.EffectiveSlotIcon), shown = d.IconPath;
             if (Has(named)) { if (shown != named) wrong.Add($"{id}: {named} is there, {shown} is shown"); continue; }
             if (!Has(shown) || !shown.StartsWith(Icons, StringComparison.Ordinal)) wrong.Add($"{id}: {shown}");
-            if (shown == Plain) none.Add(d);
-            else if (shown == $"{Icons}{id}.png") ownNumber++;
-            else otherFolder++;
+            if (shown == Plain) { none.Add(d); continue; }
+            if (shown != $"{Icons}{id}.png") wrong.Add($"{id}: {shown} is another item's");
+            ownNumber++;
+            TestContext.Out.WriteLine($"another file\t{id}\t{tables.ItemNameInFiles(id)}\t{named}\t{shown}");
         }
         foreach (var d in none) TestContext.Out.WriteLine($"{d.Id}\t{tables.ItemNameInFiles(d.Id)}\t{d.EffectiveSlotIcon}");
-        TestContext.Out.WriteLine($"{DataSets.Name}: items {total}, own number {ownNumber}, other folder {otherFolder}, no picture in the files {none.Count}");
+        TestContext.Out.WriteLine($"{DataSets.Name}: items {total}, own number {ownNumber}, no picture in the files {none.Count}");
 
         Assert.That(wrong, Is.Empty);
         bool global = region == "na";
         Assert.That(none.Where(d => d.Type == 9).Select(d => d.Id), Is.EqualTo(global
             ? new[] { 50600208, 50600210, 50600293, 50610008, 50610009, 50610010, 50620006, 50620010 }
             : new[] { 50600208, 50600210, 50600269, 50600321, 50610010, 50620012 }), "mounts without a picture in the files");
-        Assert.That((ownNumber, otherFolder, none.Count), Is.EqualTo(global ? (0, 6, 740) : (1, 1, 584)));
+        Assert.That((ownNumber, none.Count), Is.EqualTo(global ? (0, 746) : (1, 585)));
     }
 
     /// <summary>The mount 50600208: neither data set ships its file, so bag and detail show the plain icon instead of nothing.</summary>
@@ -75,7 +76,8 @@ public class ItemPictureTests
         Assert.That(tables.Items.Get(50600207).IconPath, Does.EndWith("/50600207.png"));
     }
 
-    /// <summary>A skill's picture with the item's number is no picture of the item; a second ask makes nothing new.</summary>
+    /// <summary>A skill's picture with the item's number is no picture of the item, nor is a mount's whose number a skin's row names, nor
+    /// a tombstone's wide preview; a second ask makes nothing new.</summary>
     [Test]
     [GameData]
     public void APictureOfAnotherThingIsNotTaken()
@@ -85,5 +87,27 @@ public class ItemPictureTests
         Assert.That(packs.Exists("Resource/Image", "skill/icon/10500001.png"), Is.True);
         Assert.That(ear.IconPath, Is.EqualTo(Plain));
         Assert.That(ear.IconPath, Is.SameAs(ear.IconPath));
+        var items = new ItemDataTable(packs);
+        Assert.That(packs.Exists("Resource/Image", "item/icon/50600001.png") && packs.Exists("Resource/Image", "item/icon/etcpreview/70500016.png"), Is.True);
+        if (items.Get(10100001) is { } skin) Assert.That(skin.IconPath, Is.EqualTo(Plain));
+        if (!packs.Exists("Resource/Image", "item/icon/70500016.png")) Assert.That(items.Get(70500016).IconPath, Is.EqualTo(Plain));
+    }
+
+    /// <summary>The beauty lists' own picture is looked up once too: a list opened again makes no path.</summary>
+    [Test]
+    [GameData]
+    public void TheListsOwnPictureIsLookedUpOnce()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var items = new ItemDataTable(packs);
+        int custom = 0;
+        foreach (int id in items.Ids())
+        {
+            if (items.Get(id) is not { } d || d.CustomIconPath == d.IconPath) continue;
+            Assert.That(d.CustomIconPath, Is.SameAs(d.CustomIconPath), $"{id}");
+            custom++;
+        }
+        TestContext.Out.WriteLine($"{DataSets.Name}: {custom} items with a picture of their own for the lists");
+        Assert.That(custom > 0, Is.EqualTo(TablePath.Region(e => packs.Exists("Xml", e)) == "na"));
     }
 }
