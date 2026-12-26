@@ -105,6 +105,7 @@ public partial class NativeArtCostCheck : Node
         ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
     ];
 
+    /// <summary>(The announcement is one line of text: it alone has no pictures.)</summary>
     public override void _Ready()
     {
         var fails = new List<string>();
@@ -117,7 +118,7 @@ public partial class NativeArtCostCheck : Node
                 Collect();
                 var (line, first, again, anything) = Make(assets, art.Movie, art.Ask);
                 GD.Print($"native art cost: {art.Name}: {line}");
-                if (!anything) fails.Add($"{art.Name}: no pictures");
+                if (!anything && art.Movie != TopLayerNotifyCanvas.Movie) fails.Add($"{art.Name}: no pictures");
                 if (first > art.CapKb) fails.Add($"{art.Name}: {first:0} KB for its pictures, cap {art.CapKb:0}");
                 if (again > 0) fails.Add($"{art.Name}: {again} pictures made again for the same ones asked for");
             }
