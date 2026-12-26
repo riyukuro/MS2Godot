@@ -160,5 +160,9 @@ public partial class PhoneRevivalDriver : RevivalDriver
         await Seconds(0.2);
     }
 
-    protected override Task Looks() => Forms(("meso", Meso), ("coupon", WithCoupon));
+    protected override Task Looks()
+    {
+        Quiet();        // the name of the map, which every language's new HUD shows again
+        return Forms(("meso", Meso), ("coupon", WithCoupon));
+    }
 }
