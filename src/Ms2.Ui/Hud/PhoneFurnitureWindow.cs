@@ -61,13 +61,13 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
     public PhoneFurnitureWindow(PhoneKit kit, UgcCubePaletteDialogController controller) : base(kit)
     {
         this.controller = controller;
-        side = Math.Max(M.S(248), M.Button);
+        side = Math.Max(M.S(248), M.Button + 2 * M.CellGap);
         Types = AddArea("types", Inside.Right - side, side, true);
         Details = AddArea("details", Inside.X, M.S(780), true);
         types = Details.Box.Right + M.Gap;
         Filters = AddArea("filters", types, Types.Box.X - M.Gap - types);
         Goods = AddArea("goods", types, Types.Box.X - M.Gap - types, true);
-        Categories = AddArea("categories", types, M.S(300), true);
+        Categories = AddArea("categories", types, Math.Max(M.S(300), M.Button + 2 * M.CellGap), true);
         Strip = AddArea("strip", 0, 0);
         (Filters.Look, Strip.Look) = (PhoneLook.None, PhoneLook.None);
         CloseEdges = Types.Box;
@@ -285,16 +285,43 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
     /// there: without it nothing can be chosen.</summary>
     public static PhoneRect StripRoom(PhoneRect room, IReadOnlyList<PhoneRect> taken, int height, int least, int good, int most, int gap)
     {
-        // the same search as from the top, on the picture turned over
-        var over = new PhoneRect[taken.Count];
-        for (int i = 0; i < over.Length; i++) over[i] = Over(taken[i]);
-        var lower = room with { H = Math.Max(height, room.H * 45 / 100) };
-        foreach (int wide in new[] { good, least })
-            if (PhoneHouseRoom.Free(lower, over, height, Math.Min(wide, room.W), Math.Min(most, room.W), gap) is { Empty: false } box) return Over(box);
-        int w = Math.Min(good, room.W);
-        return new PhoneRect(room.X + (room.W - w) / 2, room.Bottom - height, w, height);
+        int top = Math.Min(room.Bottom - height, room.Bottom - room.H * 45 / 100);
+        foreach (int wide in new[] { Math.Min(good, room.W), Math.Min(least, room.W) })
+            for (int y = room.Bottom - height; y >= top;)
+            {
+                if (Widest(y) is { W: var w } free && w >= wide)
+                {
+                    w = Math.Min(w, most);
+                    return new PhoneRect(Math.Clamp(room.X + room.W / 2 - w / 2, free.X, free.Right - w), y, w, height);
+                }
+                // up to where the highest of what is in the way at this height ends
+                int next = int.MinValue;
+                foreach (var t in taken) if (Meets(t, y)) next = Math.Max(next, t.Y - gap - height);
+                y = Math.Min(next, y - 1);
+            }
+        int narrow = Math.Min(good, room.W);
+        return new PhoneRect(room.X + (room.W - narrow) / 2, room.Bottom - height, narrow, height);
 
-        PhoneRect Over(PhoneRect r) => r with { Y = room.Y + room.Bottom - r.Bottom };
+        bool Meets(PhoneRect t, int y) => !t.Empty && t.Bottom + gap > y && t.Y - gap < y + height;
+        PhoneRect Widest(int y)
+        {
+            PhoneRect best = default;
+            for (int from = room.X; from < room.Right;)
+            {
+                int to = room.Right, over = room.Right;
+                bool blocked = false;
+                foreach (var t in taken)
+                {
+                    if (!Meets(t, y) || t.Right + gap <= from) continue;
+                    if (t.X - gap <= from) { from = t.Right + gap; blocked = true; break; }
+                    if (t.X - gap < to) (to, over) = (t.X - gap, t.Right + gap);
+                }
+                if (blocked) continue;
+                if (to - from > best.W) best = new PhoneRect(from, y, to - from, height);
+                from = Math.Max(over, to);
+            }
+            return best;
+        }
     }
 
     void BuildStrip()

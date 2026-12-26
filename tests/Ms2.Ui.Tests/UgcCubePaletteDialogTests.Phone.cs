@@ -531,6 +531,9 @@ public partial class UgcCubePaletteDialogTests
         Assert.That(box.W, Is.GreaterThanOrEqualTo(900));
         foreach (var t in new[] { stick, buttons, row }) Assert.That(box.Meets(t), Is.False, t.ToString());
         Assert.That(box.Bottom, Is.LessThanOrEqualTo(row.Y));
+        // two buttons side by side, one of them left of the middle: the room beside both is found
+        box = Room(new PhoneRect(1300, 1000, 300, 420), new PhoneRect(1700, 1000, 300, 420), new PhoneRect(2100, 800, 800, 620));
+        Assert.That((box.X >= room.X, box.Right, box.Bottom), Is.EqualTo((true, 1300 - 16, room.Bottom)));
         // nowhere to stand: the bottom, over the rest
         Assert.That(Room(new PhoneRect(0, 0, 3000, 1440)).Bottom, Is.EqualTo(room.Bottom));
     }
