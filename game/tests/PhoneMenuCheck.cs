@@ -134,9 +134,11 @@ public partial class PhoneMenuDriver : Node
     {
         await Frames(3);
         for (int i = 0; i < 1200 && (hud = GetTree().CurrentScene as HudScene) == null; i++) await Frames(1);
-        if (hud != null) typeof(HudScene).GetField("fieldNamePending", Private)!.SetValue(hud, false);      // the map's name would fade over the first menu
         for (int i = 0; i < 1200 && Field<UiModel>("hudModel")?.ItemSlotSources == null; i++) await Frames(1);
         await Seconds(1.5);
+        // the map's name, shown as the loading screen ends, would fade over the first menu
+        Check(hud?.SystemText.Host.Child("m_fieldMessage") is not null, "the map's name has no banner");
+        if (hud?.SystemText.Host.Child("m_fieldMessage") is { } banner) hud.SystemText.Host.Set(banner, "x", -10000.0);
         var have = ScreenMode.PixelSize(GetWindow());
         Check((int)have.X == Wanted.X && (int)have.Y == Wanted.Y, $"the window is {have}, not {Wanted}");
         GetViewport().Disable3D = true;
