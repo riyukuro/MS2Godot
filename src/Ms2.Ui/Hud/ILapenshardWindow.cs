@@ -27,6 +27,10 @@ public sealed record LapenBoard
     public string BeforeName { get; init; } = "";
     /// <summary>The result is of the last tier.</summary>
     public bool Last { get; init; }
+
+    /// <summary>The same lapenshard at the same price: a bag change makes a new board of what still stands as it did.</summary>
+    public bool SameOffer(LapenBoard other) => (Moment, Key, Name, NextName, Chance, Fee) == (other.Moment, other.Key, other.Name, other.NextName, other.Chance, other.Fee)
+        && Lines.SequenceEqual(other.Lines);
 }
 
 /// <summary>A list of a page: the bag its slots bind to, how many it holds, the one put in and those that go into it.</summary>

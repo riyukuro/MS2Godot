@@ -113,7 +113,7 @@ public sealed class LapenshardWindowHost : NativeWindowHost
                 var board = Window.Board;
                 string label = Localize(Window.ButtonLabel);
                 // only what was asked about is paid for
-                menu.Ask($"{label}: {board.Name}", Common("s_word_no", "no"), label, () => { if (ReferenceEquals(Window.Board, board)) Window.Click(on); });
+                menu.Ask($"{label}: {board.Name}", Common("s_word_no", "no"), label, () => { if (Window.Board.SameOffer(board)) Window.Click(on); });
                 break;
             default: Window.Click(on); break;
         }

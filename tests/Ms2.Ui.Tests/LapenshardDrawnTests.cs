@@ -314,6 +314,30 @@ public class LapenshardDrawnTests
         SentIs(r, Paid(r));
     }
 
+    /// <summary>The pad's yes counts when something else came into the bag under the question, and not when what was asked about has changed.</summary>
+    [GameData]
+    [Test]
+    public void ThePadsYesIsForWhatWasAskedAbout([Values] bool changed)
+    {
+        var r = Drawn(BoardLook.Desktop);
+        Ready(r);
+        var f = PadWalk.On(r.Hand.Pc);
+        Assert.That(f.StandOn((int)LapenPart.Submit, 0), Is.True);
+        f.Act(PadAct.Confirm);
+        if (changed) r.C.OnPacket(new LapenshardMessage.Preview(9000));
+        else
+        {
+            r.Give(Rows(r.Tables).Fodder, 991);
+            r.Changed(Rows(r.Tables).Fodder);
+        }
+        r.Hand.Run(.1);
+        Assert.That(f.Menu.Open, Is.True);
+        r.Sent.Clear();
+        f.Move(0, 1);
+        f.Act(PadAct.Confirm);
+        if (changed) Assert.That(r.Sent, Is.Empty); else SentIs(r, Paid(r));
+    }
+
     /// <summary>A turned phone or the original look goes on with what is put in and with a fusion that is out.</summary>
     [GameData]
     [Test]
