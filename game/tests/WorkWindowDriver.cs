@@ -120,6 +120,7 @@ public abstract partial class WorkWindowDriver : Node
                     break;
                 case "measure": await Measured(); break;
                 case "cost": await Cost(a[1]); break;
+                case "icons": Away(); await Frames(3); if (!OnPhone && !Settings.OriginalInventory) await IconsAgain.Check(Movie, Field<UiAssets>("assets"), a[1], Int(a, 2), Frames, Check); break;
                 case "leak": await WindowLeak.Run(GetTree().Root, Seconds, () => Step("open", a[1..]), () => _ = Step("close", []), () => [Shown, Movie, Movie?.View?.Native], Check); break;
                 default: Check(await Step(a[0], a[1..]), "unknown step " + line); break;
             }

@@ -263,13 +263,28 @@ sealed partial class LapenshardCanvas : NativeWindowCanvas
 
     protected override void DrawSlot(int slot)
     {
-        bool board = slot >= FirstBoardSlot;
-        var layer = board ? film.Slot(slot - FirstBoardSlot) : slots[slot];
+        var layer = slot >= FirstBoardSlot ? film.Slot(slot - FirstBoardSlot) : slots[slot];
         if (layer == null) return;
-        string binding = board ? LapenshardFilm.BindingOf(win, slot - FirstBoardSlot)
-            : slot < FirstWorn ? ListBinding(slot) : win.IsWorn(slot - FirstWorn) ? LapenshardWindowState.WornBinding(slot - FirstWorn) : null;
-        if (binding != null) win.Read(binding, look); else look.Clear();
+        if (BindingAt(slot) is { } binding) win.Read(binding, look); else look.Clear();
         DrawSlotLook(layer, slot, look, false);
+    }
+
+    /// <summary>What stands in a slot, of the lists, of those worn or of the page; null for an empty one and one the page does not show.</summary>
+    string BindingAt(int slot) => slot >= FirstBoardSlot ? LapenshardFilm.BindingOf(win, slot - FirstBoardSlot)
+        : slot < FirstWorn ? ListBinding(slot) : win.IsWorn(slot - FirstWorn) ? LapenshardWindowState.WornBinding(slot - FirstWorn) : null;
+    protected override BagSlotLook ShownLook(int slot) => BindingAt(slot) is { } binding ? win.Read(binding, look) : null;
+
+    protected override void AskNear()
+    {
+        for (int list = 0; list < Lists; list++)
+        {
+            if (!win.ListShown(list)) continue;
+            for (int i = 0; i < LapenshardWindow.Columns; i++) { NearSlot(list, i - LapenshardWindow.Columns); NearSlot(list, i + win.ShownSlots(list)); }
+        }
+    }
+    void NearSlot(int list, int shown)
+    {
+        if (LapenshardWindowState.BindingOf(win.List(list), win.IndexOf(list, shown)) is { } binding) Near(win.Read(binding, look).Icon);
     }
 
     Vector2 SlotAt(int slot)

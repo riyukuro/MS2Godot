@@ -275,7 +275,7 @@ public partial class BreakWindowDriver : Node
     static readonly string[] Dismantle =
     {
         "open dismantle, away, wait 0.5, shot empty, align, press 1, started 0, cost empty",
-        "list 0 22, expect 5, away, wait 0.4, shot listed, align, cost listed, wheel 1, away, wait 0.3, shot scrolled",
+        "list 0 22, expect 5, away, wait 0.4, shot listed, align, cost listed, icons listed 10, wheel 1, away, wait 0.3, shot scrolled",
         "type, wait 0.4, shot types, choice 1, rank, wait 0.4, shot ranks, choice 3, wait 0.5, shot chosen, many",
         "press 2, yes, wait 0.4, shot film-a, wait 0.4, shot film-b, wait 1, away, shot film-c, started 1, result 5, wait 0.1, shot done-a, wait 0.3, shot done-b, wait 1, away, wait 0.4, shot done, align, cost done",
         "press 1, wait 0.6, away, wait 0.3, shot again, started 1",
@@ -285,7 +285,7 @@ public partial class BreakWindowDriver : Node
     static readonly string[] Donation =
     {
         "open donation, away, wait 0.5, shot empty, align, press 1, started 0, cost empty",
-        "list 0 22, away, wait 0.4, shot listed, wheel 1, away, wait 0.3, shot scrolled",
+        "list 0 22, away, wait 0.4, shot listed, icons listed 10, wheel 1, away, wait 0.3, shot scrolled",
         "press 2, yes, wait 0.4, shot film-a, wait 0.6, shot film-b, wait 1, away, shot film-c, started 1, looks, started 1, result 0, wait 0.2, shot done-a, wait 1.2, away, wait 0.4, shot done, cost done",
         "press 1, wait 1, gone",
     };
@@ -398,6 +398,7 @@ public partial class BreakWindowDriver : Node
                     break;
                 case "align": if (Phone != null) { Away(); await Frames(3); await Measured(); } else await Align(); break;
                 case "cost": await Cost(a[1]); break;
+                case "icons": Away(); await Frames(3); if (!OnPhone && !Settings.OriginalInventory) await IconsAgain.Check(Movie, Field<UiAssets>("assets"), a[1], (int)Num(2), Frames, Check); break;
                 default: Check(false, "unknown step " + line); break;
             }
             if (a[0] is "type" or "rank") opened = Middle(a[0] == "type" ? BreakPart.Type : BreakPart.Rank);

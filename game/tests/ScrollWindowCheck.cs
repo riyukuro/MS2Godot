@@ -46,7 +46,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         "open takeback", "wait 0.8", "measure", "shot takeback0", "tap items items 1", "wait 0.4", "measure", "shot takeback1", "cost rest", "taptwice materials use", "sent 1", "shot takeback2",
     ] :
     [
-        "open takeback", "wait 0.6", "label 39", "shot takeback0", "put 0", "wait 0.6", "label 39", "shot takeback1", "cost rest", "press", "sent 1", "shot takeback2",
+        "open takeback", "wait 0.6", "label 39", "shot takeback0", "put 0", "wait 0.6", "label 39", "shot takeback1", "cost rest", "icons takeback 1", "press", "sent 1", "shot takeback2",
     ];
 
     Item Add(long uid, int id, int rarity)

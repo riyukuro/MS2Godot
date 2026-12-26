@@ -365,8 +365,8 @@ public partial class LapenshardWindowDriver : Node
     /// <summary>The steps of each page (--page 0..1).</summary>
     static readonly string[] Survey =
     {
-        "0 open 0, wait 1, shot equip-empty, wear 3 5, wait 1, shot equip-worn, item 4, puton, answer ok, wait 0.5, shot equip-put, take 0, answer ok, wait 0.5, looks, twice, over",
-        "1 open 1, wait 1, shot fuse-start, item 0, answer ok, wait 1, shot fuse-chosen, second 0, wait 0.5, shot fuse-ready, press, paid 1, answer ok, wait 0.6, shot fuse-film, wait 0.9, shot fuse-light, wait 2.5, shot fuse-done, named",
+        "0 open 0, wait 1, shot equip-empty, wear 3 5, wait 1, shot equip-worn, icons worn 10, item 4, puton, answer ok, wait 0.5, shot equip-put, take 0, answer ok, wait 0.5, looks, twice, over",
+        "1 open 1, wait 1, shot fuse-start, item 0, answer ok, wait 1, shot fuse-chosen, second 0, wait 0.5, shot fuse-ready, icons fuse 10, press, paid 1, answer ok, wait 0.6, shot fuse-film, wait 0.9, shot fuse-light, wait 2.5, shot fuse-done, named",
         "1 open 1, wait 1, item 0, answer ok, wait 1, second 0, press, answer fail, wait 0.6, shot fuse-fail-film, wait 3, shot fuse-failed, looks, over",
     };
 
@@ -426,6 +426,7 @@ public partial class LapenshardWindowDriver : Node
                     break;
                 case "align": Away(); await Frames(3); if (OnPhone) await Measured(); else await Align(); break;
                 case "cost": if (!OnPhone) await Cost(a[1]); break;
+                case "icons": Away(); await Frames(3); if (!OnPhone && !Settings.OriginalInventory) await IconsAgain.Check(Movie, Field<UiAssets>("assets"), a[1], (int)Num(2), Frames, Check); break;
                 case "yes": Box(0); break;
                 case "no": Box(1); break;
                 case "answer": Answer(a[1]); break;

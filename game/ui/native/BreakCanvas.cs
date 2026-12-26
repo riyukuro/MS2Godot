@@ -228,6 +228,19 @@ sealed partial class BreakCanvas : NativeWindowCanvas
     }
     protected override BagSlotLook ShownLook(int slot) => win.BindingOf(HitOf(slot)) is { } binding ? win.Read(binding, look) : null;
 
+    protected override void AskNear()
+    {
+        if (win.BagShown) NearRow(BreakPart.Item, BreakWindow.ItemBar, BreakWindowState.Columns, BreakWindowState.ShownRows);
+        else NearRow(BreakPart.Result, BreakWindow.ResultBar, 1, Rows);
+        NearRow(BreakPart.Preview, BreakWindow.PreviewBar, 1, Rows);
+    }
+    void NearRow(BreakPart part, int bar, int columns, int rows)
+    {
+        int first = win.Scroll(bar).First;
+        for (int i = 0; i < columns; i++) { NearSlot(new(part, (first - 1) * columns + i)); NearSlot(new(part, (first + rows) * columns + i)); }
+    }
+    void NearSlot(BreakHit hit) { if (win.BindingOf(hit) is { } binding) Near(win.Read(binding, look).Icon); }
+
     void DrawGlow()
     {
         int slot = -1;
