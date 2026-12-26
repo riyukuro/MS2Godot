@@ -27,7 +27,20 @@ public partial class CrowdCostCheck
         for (int turn = 0; turn < 2; turn++)
         {
             CrowdTables.Counts = true;
-            double there = await Stretch(name, state, $"to the tables {turn}", c, Quiet(true), 1);
+            // once, the field is left while a form is in the making: its hidden piece goes, and the change still comes to its end
+            bool leave = turn == 0 && CrowdTables.Forms == 0, left = false;
+            var quiet = Quiet(true);
+            double there = await Stretch(name, state, $"to the tables {turn}", c, () =>
+            {
+                if (leave && !left && CrowdTables.HasPiece)
+                {
+                    CrowdTables.Leave();
+                    left = true;
+                    if (CrowdTables.HasPiece) fails.Add($"{name} {state}: a hidden piece stays when the field is left");
+                }
+                return quiet();
+            }, 1);
+            if (leave && !left) fails.Add($"{name} {state}: no form was in the making");
             double inside = await Stretch(name, state, "in the tables", c, null, 4);
             if (CrowdTables.Moved == 0) fails.Add($"{name} {state}: no material went to the tables");
             await SwitchedPictures(name, $"{state}-switch{turn}", c);

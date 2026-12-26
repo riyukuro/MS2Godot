@@ -42,6 +42,7 @@ static class CrowdTables
     internal static int Moved => moved.Count;
     internal static int Waiting => waiting.Count + back.Count + toMake.Count + (making == null ? 0 : 1);
     internal static bool Crowded => crowd.On;
+    internal static bool HasPiece => piece.IsValid;
     internal static int Forms => ready.Count;
     internal static string Doing => $"step {(making == null ? -1 : step)}, {toMake.Count} forms to make, {waiting.Count} materials wait, {back.Count} to go back, {moved.Count} moved";
 
@@ -206,6 +207,18 @@ static class CrowdTables
         making = null;
         // all are made: the bodies that waited for them are looked through again
         if (toMake.Count == 0) looked.Clear();
+    }
+
+    /// <summary>The field is left or the game ends: the hidden piece goes with it, and its form is asked for again when a crowd
+    /// needs it.</summary>
+    internal static void Leave()
+    {
+        if (!piece.IsValid) return;
+        RenderingServer.FreeRid(piece);
+        RenderingServer.FreeRid(look);
+        piece = look = default;
+        asked.Remove((making.Own, making.Format));
+        making = null;
     }
 
     // what the render thread answered: -1 not yet, else the compiles in flight (PathTracer.NotReady)
