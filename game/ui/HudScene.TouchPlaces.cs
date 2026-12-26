@@ -268,6 +268,15 @@ public partial class HudScene
             touchPlaces.Set(part, at.X, at.Y, EntranceW * unit, EntranceH * unit);
             return;
         }
+        if (part == TouchHudPart.SidePopup && sidePopup?.Native is { } talk)
+        {
+            // drawn without a movie it tells where its button is, or will be once the open popup folds
+            if (talk.ButtonRoom is not { W: > 0 } button) return;
+            var b = TouchRect(m, e, button);
+            touchHomes[(int)part] = new Vector2(touchLayout.HudSide, b.Position.Y - shift.Y);
+            touchPlaces.Set(part, touchLayout.HudSide, b.Position.Y - shift.Y, Mathf.Max(SidePopupW * unit, b.End.X - shift.X - touchLayout.HudSide), b.Size.Y);
+            return;
+        }
         var r = TouchRect(m, e);
         if (part == TouchHudPart.CastBar) r = TouchRect(m, e, TouchCalm(ref touchCastBar, m, e.VisibleBounds()));
         // drawn without a movie: a part that has nothing on its clip yet says itself what room it takes; the boss bar's is only the

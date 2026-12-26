@@ -33,7 +33,7 @@ public sealed record SidePopupTalkParam(int Kind, string Name, string Icon, int 
 /// The wedding ticket popup's onEnterWeddingHall opens the hall list (0x4f96) for number 0, else sends the invitation
 /// (<see cref="ToggleWeddingHallList"/>, <see cref="EnterWeddingHall"/>).
 /// </summary>
-public sealed class SidePopupTalkController : UiController
+public sealed partial class SidePopupTalkController : UiController
 {
     /// <summary>The CQuest a quest event carries: its quest type (CQuest::GetQuestType), IsComplete and the progress counts
     /// (GetProgress(i), 0 past the counts it holds).</summary>
@@ -106,6 +106,11 @@ public sealed class SidePopupTalkController : UiController
     {
         base.OnLoadComplete();
         voices.Clear();
+        Native = PartHost == null ? null : NewNative();
+        var again = kept;
+        kept = null;
+        given.Clear();
+        foreach (var p in again ?? []) AddPopup(p);
         foreach (var p in pending) AddPopup(p);
         pending.Clear();
     }
@@ -316,6 +321,13 @@ public sealed class SidePopupTalkController : UiController
         foreach (var (k, v) in p.Extra) members[k] = k is "groom" or "bride" ? ShownName(v) : v;        // m_extra, after the fixed members
         if (SoundState?.Invoke() is { } s) members["volume"] = (double)(s.Mute ? 0f : s.MovieVolume);
         LastPopup = members;
+        Keep(p, msg);
+        if (Native != null)
+        {
+            if (PopupOf(members) is { } popup) Native.Add(popup);
+            if (p.Kind == 1) MinimapAndQuestGuideVisible?.Invoke(false);
+            return;
+        }
         var obj = Host.Obj(members.Select(kv => (kv.Key, kv.Value)).ToArray());
         Host.Invoke(Host.Entity, "addPopup", obj);
         if (p.Kind == 1) { MoviePopupShown?.Invoke(); MinimapAndQuestGuideVisible?.Invoke(false); }
@@ -326,22 +338,12 @@ public sealed class SidePopupTalkController : UiController
     {
         if (name.Equals("onHideComplete", StringComparison.OrdinalIgnoreCase))
         {
-            if (args.Length > 0 && Arg.Int(args, 0) == 1) MinimapAndQuestGuideVisible?.Invoke(true);
+            if (args.Length > 0) HideComplete(Arg.Int(args, 0));
             return true;
         }
         if (name.Equals("onPlayVoice", StringComparison.OrdinalIgnoreCase))
         {
-            if (args.Length > 0)
-            {
-                int key = Arg.Int(args, 0);
-                if (voices.TryGetValue(key, out int effect))
-                {
-                    StopEffect?.Invoke(effect);
-                    voices[key] = 0;
-                }
-                string voice = Arg.Str(args, 1);
-                if (voice.Length != 0 && PlayVoice != null) voices[key] = PlayVoice(voice);
-            }
+            if (args.Length > 0) Speak(Arg.Int(args, 0), Arg.Str(args, 1));
             return true;
         }
         if (name.Equals("onPlaySound", StringComparison.OrdinalIgnoreCase))
@@ -357,14 +359,32 @@ public sealed class SidePopupTalkController : UiController
         if (name.Equals("onEnterWeddingHall", StringComparison.OrdinalIgnoreCase))
         {
             // @0x140e87420: the number as text; 0 toggles the hall list dialog (0x4f96), else WeddingManager::SendInvitation(number).
-            if (args.Length > 0)
-            {
-                ulong.TryParse(Convert.ToString(args[0], System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out ulong id);
-                if (id == 0) ToggleWeddingHallList?.Invoke(); else EnterWeddingHall?.Invoke(id);
-            }
+            if (args.Length > 0) EnterWedding(Convert.ToString(args[0], System.Globalization.CultureInfo.InvariantCulture));
             return false;
         }
         return false;
+    }
+
+    void HideComplete(int kind)
+    {
+        Forget(kind);
+        if (kind == 1) MinimapAndQuestGuideVisible?.Invoke(true);
+    }
+
+    void Speak(int key, string voice)
+    {
+        if (voices.TryGetValue(key, out int effect))
+        {
+            StopEffect?.Invoke(effect);
+            voices[key] = 0;
+        }
+        if (voice.Length != 0 && PlayVoice != null) voices[key] = PlayVoice(voice);
+    }
+
+    void EnterWedding(string number)
+    {
+        ulong.TryParse(number, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out ulong id);
+        if (id == 0) ToggleWeddingHallList?.Invoke(); else EnterWeddingHall?.Invoke(id);
     }
 
     /// <summary>vfunc_45 (@0x140e87f50): getExpireDuration, the expire time (a number text) less the server time.</summary>
@@ -402,6 +422,8 @@ public sealed class SidePopupTalkController : UiController
     {
         pending.Clear();
         waiting.Clear();
+        given.Clear();
+        Native = null;
         UnloadRequested?.Invoke();
         MinimapAndQuestGuideVisible?.Invoke(true);
         foreach (var e in voices.Values) StopEffect?.Invoke(e);

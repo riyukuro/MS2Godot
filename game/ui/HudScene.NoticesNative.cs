@@ -67,6 +67,7 @@ public partial class HudScene
             whisperNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.WhisperNotifyCanvas.Movie, Native.WhisperNotifyCanvas.Ask);
         if (rewardNotifyArt == null && rewardNotifyArtStarted == null && !rewardNotifyArtBroken)
             rewardNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask);
+        PrepareSidePopupArt();
     }
 
     Native.NativeWindowArt TopLayerArt() =>

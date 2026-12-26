@@ -1,0 +1,242 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The npc talk at the side drawn by the engine: what comes, waits, goes and is heard when, beside the original movie.</summary>
+[DataFixture]
+public class SidePopupNativeTests
+{
+    readonly List<string> events = new();
+    double tick;
+    int frame;
+
+    SidePopupTalkController New()
+    {
+        (tick, frame) = (0, 0);
+        events.Clear();
+        return new SidePopupTalkController
+        {
+            Ticks = () => (long)tick, ServerTime = () => 1000 + frame / 60,
+            PlayVoice = v => { events.Add($"voice {v}"); return 5; }, StopEffect = _ => events.Add("stop"), SystemSound = v => events.Add($"sound {v}"),
+            MinimapAndQuestGuideVisible = v => events.Add($"map {v}"),
+            EnterFieldWar = () => events.Add("war"), EnterWeddingHall = id => events.Add($"hall {id}"), ToggleWeddingHallList = () => events.Add("list"),
+        };
+    }
+
+    static SidePopupTalkParam P(int kind, string t, int ms = 1000, string expire = "1008", string type = "1") => new(kind, "", "Neirin_normal", ms, "V" + t, "S" + t, t)
+    {
+        MapTile = "t.png", MapName = "Map", Expire = kind >= 4 ? expire : "", UserValue = type == "1" ? "7" : "",
+        Extra = kind == 5 ? [("groom", "G"), ("bride", "B"), ("hall", "Hall"), ("date", "Date"), ("npc", "Chloris"), ("weddingType", type)] : [],
+    };
+
+    (SidePopupTalkController C, NativeSidePopup N) Open()
+    {
+        var c = New();
+        NativeSidePopup.NewHost(c);
+        var player = c.PartHost.Player;
+        var h = new UiHost(player, c, HudTests.Model());
+        Assert.That(h.Load(), Is.True);
+        return (c, c.Native);
+    }
+
+    void Run(NativeSidePopup n, int frames)
+    {
+        for (int i = 0; i < frames; i++) { frame++; tick += 1000.0 / 60; n.Turn(); }
+    }
+
+    static void Click(SidePopupTalkController c, NativeSidePopup n, NativeSidePopup.Spot spot)
+    {
+        var b = n.Box(spot);
+        c.PartHost.Player.Click(b.X + b.W / 2, b.Y + b.H / 2);
+    }
+
+    string Heard() { string s = string.Join(", ", events); events.Clear(); return s; }
+
+    [Test]
+    [GameData]
+    public void ATalkStandsForItsTimeAndGoes()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(0, "A"));
+        Assert.That(Heard(), Is.EqualTo("voice VA, sound SA"));
+        Assert.That(n.Shown(NativeSidePopup.Kind.Talk)?.Text, Is.EqualTo("A"));
+        Run(n, 59);
+        Assert.That(n.Shown(NativeSidePopup.Kind.Talk), Is.Not.Null.And.Property("Leaving").False);
+        Run(n, 1);
+        Assert.That(n.Shown(NativeSidePopup.Kind.Talk).Leaving, Is.True);
+        Run(n, 23);
+        Assert.That(n.Any, Is.True);
+        Run(n, 1);
+        Assert.That(n.Any, Is.False);
+    }
+
+    [Test]
+    [GameData]
+    public void ATalkOfTheSameKindReplacesAndOthersWait()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(0, "A"));
+        Run(n, 10);
+        c.ShowPopup(P(0, "B"));
+        Assert.That((n.Shown(NativeSidePopup.Kind.Talk).Text, n.Waiting), Is.EqualTo(("B", 0)));
+        c.ShowPopup(P(4, "W"));
+        c.ShowPopup(P(0, "C"));
+        c.ShowPopup(P(4, "X"));
+        Assert.That((n.Shown(NativeSidePopup.Kind.Talk).Text, n.Shown(NativeSidePopup.Kind.FieldWar), n.Waiting), Is.EqualTo(("B", (NativeSidePopup.Popup)null, 2)), "the later war stands for the earlier one");
+        Run(n, 84);
+        Assert.That(n.Shown(NativeSidePopup.Kind.Talk)?.Text, Is.EqualTo("C"));
+        Run(n, 84);
+        Assert.That(n.Shown(NativeSidePopup.Kind.FieldWar)?.Text, Is.EqualTo("X"));
+    }
+
+    [Test]
+    [GameData]
+    public void AWeddingLetsTheNextOneIn()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(5, "M"));
+        c.ShowPopup(P(0, "A"));
+        Run(n, 60 + 12);
+        Assert.That(n.Shown(NativeSidePopup.Kind.Talk)?.Text, Is.EqualTo("A"));
+        Assert.That(n.FoldOf(NativeSidePopup.Kind.Wedding), Is.Not.Null);
+    }
+
+    [Test]
+    [GameData]
+    public void AMovieHidesTheMapUntilItIsOver()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(1, "", 0));
+        Assert.That(Heard(), Does.EndWith("map False"));
+        Run(n, 1000);
+        var p = n.Shown(NativeSidePopup.Kind.Movie);
+        Assert.That(p, Is.Not.Null, "without a time it goes on to its end");
+        n.MovieEnded(p);
+        Run(n, 27);
+        Assert.That(Heard(), Is.EqualTo("map True"));
+        Assert.That(n.Any, Is.False);
+    }
+
+    [Test]
+    [GameData]
+    public void AnEntryIsSentOnceAndThePopupFolds()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(4, "W", 1000, "1020"));
+        Run(n, 30);
+        Heard();
+        Click(c, n, NativeSidePopup.Spot.WarEnter);
+        Run(n, 3);
+        Click(c, n, NativeSidePopup.Spot.WarEnter);
+        Assert.That(Heard(), Is.EqualTo("war"), "the second press of a double one is not sent");
+        Click(c, n, NativeSidePopup.Spot.WarFold);
+        Assert.That(n.FoldOf(NativeSidePopup.Kind.FieldWar), Is.Not.Null);
+        Click(c, n, NativeSidePopup.Spot.WarEnter);
+        Run(n, 30);
+        Assert.That(Heard(), Is.Empty);
+        Assert.That(n.Shown(NativeSidePopup.Kind.FieldWar), Is.Null);
+        Click(c, n, NativeSidePopup.Spot.WarOpen);
+        Assert.That(n.Shown(NativeSidePopup.Kind.FieldWar)?.Text, Is.EqualTo("W"));
+        Assert.That(Heard(), Is.EqualTo("stop, voice VW, sound SW"));
+        Run(n, 60 * 30);
+        Assert.That(n.Any, Is.False, "the event is over");
+    }
+
+    [Test]
+    [GameData]
+    public void AWeddingSendsItsNumberAndSeveralOpenTheList()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(5, "M"));
+        Click(c, n, NativeSidePopup.Spot.WeddingEnter);
+        Assert.That(Heard(), Does.EndWith("hall 7"));
+        (c, n) = Open();
+        c.ShowPopup(P(5, "M", 1000, "", "2"));
+        Click(c, n, NativeSidePopup.Spot.WeddingEnter);
+        Assert.That(Heard(), Does.EndWith("list"));
+        Run(n, 10000);
+        Assert.That(n.FoldOf(NativeSidePopup.Kind.Wedding), Is.Not.Null, "no end time: until the field is left");
+    }
+
+    [Test]
+    [GameData]
+    public void WhatIsOverDoesNotComeAndWhatIsUnknownNeither()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(4, "W", 1000, "990"));
+        c.ShowPopup(P(6, "U"));
+        Assert.That(n.Any, Is.False);
+        Assert.That(Heard(), Is.Empty);
+    }
+
+    [Test]
+    [GameData]
+    public void NothingIsAskedOfTheCanvasWhileATalkStands()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(0, "A", 5000));
+        Run(n, 60);
+        n.Drawn();
+        Run(n, 100);
+        Assert.That(n.Dirty, Is.False);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 50; i++) { tick += 1000.0 / 60; n.Step(); }
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+    }
+
+    [Test]
+    [GameData]
+    public void TheSwitchKeepsThePopupsWithoutTheirSounds()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(0, "A"));
+        c.ShowPopup(P(4, "W"));
+        c.KeepPopups();
+        Heard();
+        NativeSidePopup.NewHost(c);
+        var h = new UiHost(c.PartHost.Player, c, HudTests.Model());
+        Assert.That(h.Load(), Is.True);
+        Assert.That((c.Native.Shown(NativeSidePopup.Kind.Talk)?.Text, c.Native.Waiting, Heard()), Is.EqualTo(("A", 1, "")));
+    }
+
+    /// <summary>Two popups after each other, in the movie and here: the same is heard in the same frames.</summary>
+    [Test]
+    [GameData]
+    public void PairsGoAsInTheMovie()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        var tables = GameTables.Shared(packs, "en");
+        foreach (int a in (int[])[0, 1, 2, 3, 4])
+            foreach (int b in (int[])[0, 1, 2, 3, 4])
+            {
+                var sides = new List<string>();
+                foreach (bool native in (bool[])[false, true])
+                {
+                    var c = New();
+                    Player p;
+                    if (native) { NativeSidePopup.NewHost(c); p = c.PartHost.Player; }
+                    else (_, p) = TestData.Movies(packs).Open(c.Movie, r => r.Budget = 60_000_000);
+                    p.StageW = 1920; p.StageH = 1080;
+                    p.ImageSize = _ => (512, 512);
+                    var h = new UiHost(p, c, new UiModel(tables));
+                    Assert.That(h.Load(), Is.True);
+                    for (int i = 0; i < 60 && h.Entity == null; i++) p.Tick();
+                    var log = new List<string>();
+                    c.ShowPopup(P(a, "A"));
+                    for (int i = 0; i < 260; i++)
+                    {
+                        if (i == 20) c.ShowPopup(P(b, "B"));
+                        if (events.Count > 0) log.Add($"{i}: {Heard()}");
+                        frame++;
+                        tick += 1000.0 / 60;
+                        if (native) c.Native.Turn(); else p.Tick();
+                    }
+                    sides.Add(string.Join("; ", log));
+                }
+                Assert.That(sides[1], Is.EqualTo(sides[0]), $"{a} then {b}");
+            }
+    }
+}

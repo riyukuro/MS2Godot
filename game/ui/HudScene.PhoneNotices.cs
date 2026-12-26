@@ -167,6 +167,7 @@ public partial class HudScene
             if (PhoneHouseBox is { Size.X: > 0f } house) over = Mathf.Max(over, house.End.Y);
             if (PhoneFurnitureBox is { Size.X: > 0f } strip) floor = Mathf.Min(floor, strip.Position.Y);
             if (SmallTalkBox is { Size.X: > 0f } talk) over = Mathf.Max(over, talk.End.Y);
+            over = Mathf.Max(over, SideTalkFoot);
             if (TouchPlaceBox(TouchHudPart.BossBar) is { Size.X: > 0f } bar) over = Mathf.Max(over, bar.End.Y);
             if (TouchPlaceBox(TouchHudPart.Buttons) is { Size.X: > 0f } buttons) floor = Mathf.Min(floor, buttons.Position.Y);
         }
