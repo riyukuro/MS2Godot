@@ -76,6 +76,12 @@ public abstract partial class WorkWindowDriver : Node
         {
             for (int i = 0; i < 2000 && Hud == null; i++) { await Frames(1); Hud = GetTree().CurrentScene as HudScene; }
             await Seconds(1.5);
+            if (OnPhone)
+            {
+                // the game does this some frames after the field is in
+                PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
+                await Seconds(3);
+            }
             await Begin();
             await RunSteps(EnchantWindowCheck.Arg("--steps") is { } file ? File.ReadAllLines(file) : Steps);
         }
