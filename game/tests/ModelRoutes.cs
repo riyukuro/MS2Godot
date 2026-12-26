@@ -6,8 +6,7 @@ using Ms2.Formats.Pack;
 
 namespace Ms2Godot.Tests;
 
-/// <summary>An npc model's two forms with no skeleton, made at once for the checks: the bake (<see cref="AnimBake.Bake"/>, what the
-/// players' bodies draw from) and the live one (<see cref="AnimBake.MakeLive"/>, what the engine poses).</summary>
+/// <summary>An npc model as the engine poses it (<see cref="AnimBake.MakeLive"/>), made at once for the checks.</summary>
 static class ModelRoutes
 {
     const string Archive = "Resource/Model/Npc";
@@ -39,21 +38,20 @@ static class ModelRoutes
         return new[] { false };
     }
 
-    public static AnimBake Bake(PackSet packs, ModelBuilder mb, string entry, KfmFile kfm, ModelData md) =>
-        AnimBake.Bake(md, mb, Clips(packs, mb, entry, kfm, md).ConvertAll(c => (c.Seq.Id, c.Kf, AnimBake.LoopOf(c.Kf.Cycle))), kfm.ByName("Idle_A")?.Id ?? -1);
-
     /// <summary>Null in an engine with no poses of its own.</summary>
     public static AnimBake Live(PackSet packs, ModelBuilder mb, string entry, KfmFile kfm, ModelData md)
     {
         if (!NativePoses.On) return null;
         var b = AnimBake.MakeLive(md, kfm.Root);
         var clips = Clips(packs, mb, entry, kfm, md);
-        foreach (var (seq, raw, _) in clips) b.AddClip(seq.Id, raw, seq.Name, false);
-        b.FillFrom(kfm.ByName("Idle_A")?.Id ?? -1, clips.ConvertAll(c => c.Seq.Id));
+        foreach (var (seq, raw, _) in clips) b.AddClip(seq.Id, raw, seq.Name);
         b.FinishLive(mb);
         return b;
     }
 
-    /// <summary><paramref name="body"/> put on the form, whichever it is.</summary>
-    public static BakedPlayer Put(AnimBake b, Godot.Node3D body) => b.Live == null ? b.Apply(body) : b.Apply(body, false, NativePoses.Slot.Of(b.Live));
+    /// <summary><paramref name="body"/> at a place of its own in the engine's poses.</summary>
+    public static BakedPlayer Put(AnimBake b, Godot.Node3D body) => b.Apply(body, NativePoses.Slot.Of(b.Live));
+
+    /// <summary><paramref name="p"/> plays sequence <paramref name="seq"/>, begun at <paramref name="start"/>, with no fade.</summary>
+    public static void Play(BakedPlayer p, int seq, double start) => p.Mirror(seq, 0, 1f, true, start, 0f);
 }

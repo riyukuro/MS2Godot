@@ -3,7 +3,7 @@
 // inherits MS2StandardMaterial (keeping the standard vertex pipeline: skinning, morphs, billboards, UV transforms,
 // plus opacity and base-map alpha testing) and overrides HandleMS2FinalPixelOutputs only to run HandleAlphaTest
 // and output ForceForcedColor (green for colour index 1, black for the local player's silhouette).
-// Used by FieldInteractDraws per surface when a surface tests alpha, morphs, billboards or uses baked skinning;
+// Used by FieldInteractDraws per surface when a surface tests alpha, morphs, billboards or uses palette skinning;
 // plain opaque static surfaces share flat unshaded StandardMaterial3D instances.
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;

@@ -86,7 +86,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     RtAmbientOcclusion rtAo;
     // the night sky visibility (SkySight): the casters gathered by the build on a cycle field, then the bake over them
     RtCasterSet skyCasters;
-    Func<string, Image> skyDecode;   // the cutout base maps' pixels the bake alpha tests, on its worker
+    Func<string, Image> skyDecode;   // the cutout base maps' pixels the engine alpha tests, on its worker
     SkySight skySight;
     bool skyIn;
     bool rtSunTraced;   // the build left the static casters' map rows to the ray traced sun shadow
@@ -397,7 +397,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             if (dayNightHere || traced)
             {
                 foreach (var _ in fb.AddNightLamps(map.Entities, traced)) await Budget();
-                GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field, {fb.NightLampEffects} effect models, {fb.NightLampTiles} lava and fluid tiles left out), {fb.NightLampMs:0.0} ms {fb.NightLampKB:0} KB, lamp heads read {fb.NightLampHeadReads} in {fb.NightLampHeadMs:0.0} ms ({fb.NightLampHeadsStored} from the setup)");
+                GD.Print($"MS2Godot night lamps: {fb.NightLampsAdded} of {fb.NightLampCandidates} ({fb.NightLampGlows} glowing objects, {fb.NightLampOwnLit} lit by the field, {fb.NightLampEffects} effect models, {fb.NightLampTiles} lava and fluid tiles left out), {fb.NightLampMs:0.0} ms {fb.NightLampKB:0} KB, lamp heads: {fb.NightLampHeadsPrepped} from the workers, {fb.NightLampHeadReads} read here ({fb.NightLampHeadMs:0.0} ms)");
             }
             // the raster's lamp lights (the cycle's, not the tracer's: it lights the lamps itself): each pixel takes the lamps
             // nearest it (LampGrid), the field's draws none of the night lamp rows of the lamps it carries; set after the
@@ -1535,9 +1535,9 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         player = Player.Create(visual, anim, FaceGrids);
         var own = player;
         Look.PlayerLook.SetWindStill(visual, () => own.State == Player.MoveState.Crawl);   // the cape wind skips a crawler (GetCurStateId 3)
-        // the other players' bodies draw the local player's shader forms in their BAKED_SKIN form once on the bake
-        // (RemoteBakes): marked here, compiled with the load (WarmInstanceForms), not in the first body's move onto it
-        if (Settings.BakedRemoteAnimation) AnimBake.WantForms(visual);
+        // the other players' bodies draw the local player's shader forms in their BAKED_SKIN form once on the engine's poses
+        // (RemotePoses): marked here, compiled with the load (WarmInstanceForms), not in the first body's move onto it
+        if (Settings.NativePlayerPoses) AnimBake.WantForms(visual);
         player.Gender = bodyDir == "male" ? 0 : 1;
         player.RootName = md.RootName;
         player.Weapons = Net.EquipApplier.RigOf(visual);

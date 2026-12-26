@@ -263,9 +263,6 @@ public partial class SetupScreen : Control
         // through EngineCalls
         _ = UiCode.RootPath;
         _ = Precompiled.AssemblyDirs();
-        bool bakePcs = Settings.BakedRemoteAnimation && packs != null;
-        var spec = bakePcs ? ModelBuilder.SharedSpec(nif) : null;
-        var lampSpec = packs != null ? spec ?? ModelBuilder.SharedSpec(nif) : null;
         string language = GameOptions.StringLanguage;
         uiBuild = System.Threading.Tasks.Task.Run(() =>
         {
@@ -295,33 +292,9 @@ public partial class SetupScreen : Control
                     else if (Ui.PerfLog.On) EngineCalls.Print($"table cache: all current, checked in {sw.Elapsed.TotalMilliseconds:F0} ms");
                 }
                 catch (System.Exception e) { EngineCalls.Warn("table cache build failed: " + e.GetBaseException().Message); }
-            // what earlier versions baked of the npcs' animation
-            try { if (Ms2.Formats.Cache.OldNpcBakes.Remove(UiCode.RootPath) is > 0 and var n) EngineCalls.Print($"old npc animation bakes removed: {n} files"); }
-            catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { EngineCalls.Warn("old npc animation bakes: " + e.Message); }
-            // the other players' bodies' first bake (Settings.BakedRemoteAnimation), once per install: else a fresh install's
-            // first field with other players bakes it while it plays
-            if (bakePcs)
-                try
-                {
-                    progress("Baking the player animations", -1);
-                    var sw = System.Diagnostics.Stopwatch.StartNew();
-                    int n = Net.RemoteBakes.BuildAll(packs, spec);
-                    if (n == 0 && Ui.PerfLog.On) EngineCalls.Print($"pc bakes: current, checked in {sw.Elapsed.TotalMilliseconds:F1} ms");
-                }
-                catch (System.Exception e) { EngineCalls.Warn("pc bake build failed: " + e.GetBaseException().Message); }
-            // the lamp models' heads and sights (LampHeads), once per install: else each field with the day and night cycle
-            // reads its lamps' emission and faces while it loads (Settings.DayNight can be turned on at any time, so always)
-            if (packs != null)
-                try
-                {
-                    // the phase first: the file's key hashes the map, texture and effect archives before any model is read
-                    progress("Reading the lamps", 0);
-                    var rep = LampHeads.BuildAll(packs, lampSpec, System.Math.Max(1, System.Environment.ProcessorCount - 1), f => progress("Reading the lamps", f));
-                    if (!rep.Current)
-                        EngineCalls.Print($"lamp heads built: {rep.Read} models ({rep.Failed} failed), {rep.Bytes / 1024.0:F0} KB in {rep.Seconds:F1} s on {rep.Threads} threads");
-                    else if (Ui.PerfLog.On) EngineCalls.Print($"lamp heads: all {rep.Held} current, checked in {rep.Seconds * 1000:F1} ms");
-                }
-                catch (System.Exception e) { EngineCalls.Warn("lamp head build failed: " + e.GetBaseException().Message); }
+            // what earlier versions baked of the npcs' and players' animation, and their list of the lamps
+            try { if (Ms2.Formats.Cache.OldBakes.Remove(UiCode.RootPath) is > 0 and var n) EngineCalls.Print($"old animation and lamp files removed: {n}"); }
+            catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { EngineCalls.Warn("old animation and lamp files: " + e.Message); }
             try { UiCode.NoteUse(data, servers); }
             catch (System.Exception e) { EngineCalls.Warn("per-install files: the folder's use is not noted: " + e.GetType().Name); }
             return r;

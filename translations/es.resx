@@ -633,12 +633,6 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   <data name="$s_ms2godot_setup_images" xml:space="preserve">
     <value>Leyendo las imágenes de la interfaz</value>
   </data>
-  <data name="$s_ms2godot_setup_players" xml:space="preserve">
-    <value>Preparando las animaciones de los personajes</value>
-  </data>
-  <data name="$s_ms2godot_setup_lamps" xml:space="preserve">
-    <value>Leyendo las farolas</value>
-  </data>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>Listo</value>
   </data>

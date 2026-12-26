@@ -1465,6 +1465,7 @@ public partial class HudScene
         }
         bool sent = !waterHeld && !stateRefused && !glideHeld && (live?.SendCast(r, hudModel.IsFeatureEnabled(174)) ?? false);
         // FUN_1417ebc00 after the send (stateskill.cpp:2114-2119): the held item's main type 4 skill clears m_n1050
+        if (sent) live.WearForCast();
         if (sent) live.HeldItem.CastSent(r.Skill.MainType, (int)r.Skill.Id, HeldObjectSkill(live));
         SkillCast.NotifyUse(Ms2.Ui.Guide.GuideManager.Current, r.Skill.Id);
         SkillCast.Casted(castWorld, r);

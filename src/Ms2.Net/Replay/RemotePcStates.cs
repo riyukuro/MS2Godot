@@ -1783,7 +1783,8 @@ public sealed class RemotePcStates
     /// </summary>
     void Correct(SyncRecord r)
     {
-        if (catching) { pc.Position = r.Position; return; }   // CatchUp moves on from there and draws the step
+        bool lifted = r.State == StateFall && r.Position.Z - pc.Position.Z > LiftGap && pc.OnGround;
+        if (catching) { if (lifted) pc.ClearHits(); pc.Position = r.Position; return; }   // CatchUp moves on from there and draws the step
         bool snap = true;
         var d = pc.Position - r.Position;
         float dz = d.Z;
@@ -1810,8 +1811,15 @@ public sealed class RemotePcStates
             Snaps++;
             LastSnap = MathF.Sqrt(dist * dist + dz * dz);
         }
-        if (snap) { pc.Position = r.Position; smooth.Clear(); }
+        if (snap) { if (lifted) pc.ClearHits(); pc.Position = r.Position; smooth.Clear(); }
     }
+
+    /// <summary>A fall's record this much (field units) above a PC that stands lifts it off its ground when the PC is put there (a revival at a
+    /// field's spawn point in the air). Setting a position keeps the last move's ground flag and touched entity
+    /// (GameObjectController::SetFeetPosition), so in the client the watcher's PC lands at once, up there, and as a
+    /// landing's own record is never applied it stands in the air until it walks. A departure: the hits are cleared and
+    /// it falls to the ground.</summary>
+    const float LiftGap = 20f;
 
     /// <summary>
     /// A glide's height from its record (a departure from the client, which leaves a height up to 400 off alone). Both sides

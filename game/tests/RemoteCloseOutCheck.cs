@@ -45,6 +45,7 @@ public partial class RemoteCloseOutCheck : Node3D
     public override void _Ready()
     {
         packs = PackSet.Shared(Settings.DataDir);
+        RemoteLayer.GearPrepOff = true;   // a mount is there with its packet (the wait for its model: remote_ride_on)
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
         AddChild(field);

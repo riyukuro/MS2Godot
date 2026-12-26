@@ -48,7 +48,7 @@ public class GameReleaseGuardTests
     }
 
     [Test]
-    public void ARefusedBakeIsReleased()
+    public void ARefusedPosedModelIsReleased()
     {
         var build = Body(Code("scripts/AnimBake.cs"), "bool BuildMesh(");
         var refused = build[build.IndexOf("if (baked == null)", StringComparison.Ordinal)..];

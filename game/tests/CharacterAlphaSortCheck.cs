@@ -20,7 +20,7 @@ namespace Ms2Godot.Tests;
 /// once, however many of the skeleton's meshes read it;</item>
 /// <item>with the camera held and the poses paused, an update writes no offset;</item>
 /// <item>each skinned mesh's sort box is the box the rendering server makes for the instance at the pose (its surface's bone
-/// boxes moved by the skin's bone matrices), not the mesh's rest box;</item>
+/// boxes moved by the skin's bone matrices), not the mesh's rest box (on a display only);</item>
 /// <item>a fade (NodeFade) on one look: its opaque meshes swapped into the blended form are listed with the offsets their inputs
 /// give, and the restore takes them out with offset 0 (GitHub issue #226);</item>
 /// <item>a look that is hidden, or whose boxes lie past the camera's view, gets no offsets, and has the right ones in the
@@ -57,7 +57,7 @@ public partial class CharacterAlphaSortCheck : Node3D
             var (node, _, _) = CharacterAlphaSort.At(i);
             if (!IsAncestorOf(node) || node.Skin == null || node.CustomAabb.Size != Vector3.Zero) continue;
             var skeletonRid = node.GetSkinReference()?.GetSkeleton() ?? default;
-            if (!skeletonRid.IsValid) { fails.Add($"godot box: {node.Name} has no skin reference"); continue; }
+            if (!skeletonRid.IsValid) { fails.Add($"godot box: {node.Name} has no skin reference (skeleton {node.Skeleton}, parent {node.GetParent()?.Name})"); continue; }
             var surface = RenderingServer.MeshGetSurface(node.Mesh.GetRid(), 0);
             if (!surface.TryGetValue("bone_aabbs", out var v)) { fails.Add($"godot box: {node.Name}'s surface has no bone boxes"); continue; }
             var boneBoxes = v.AsGodotArray();
@@ -163,15 +163,15 @@ public partial class CharacterAlphaSortCheck : Node3D
         int held = CharacterAlphaSort.OffsetWrites - ow;
         GD.Print($"char alpha sort: held 5 frames, {held} offsets written");
         if (held != 0) fails.Add($"{held} offsets written over 5 frames with nothing moving");
-        GodotSkinBoxes(fails);
+        if (Drawn) GodotSkinBoxes(fails); else GD.Print("char alpha sort: posed godot box: not compared, the headless server keeps no skeletons");
 
         await NothingDrawn(fails, visuals, camera);
         await OneMesh(fails, camera);
 
         // unstarted BakedPlayer (cur == null before Play/Mirror, as when entering a field with baked mount NPCs):
-        // BonePose falls back to the skeleton's pose instead of throwing in BakedPlayer.Frames
+        // BonePose falls back to the skeleton's pose instead of throwing
         var unstartedSkel = skels.First();
-        new BakedPlayer(null, System.Array.Empty<Rid>()).Bind(unstartedSkel);
+        new BakedPlayer(System.Array.Empty<Rid>()).Bind(unstartedSkel);
         camera.Position += new Vector3(1f, 0f, 0f);
         await Frames(1);
         for (int i = 0; i < CharacterAlphaSort.Count; i++)

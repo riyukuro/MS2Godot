@@ -42,7 +42,7 @@ public static unsafe class NativeMeshes
     const int CoreVersion = 2;
     const int Skinned = 1, ToRoot = 2;   // Request.Flags
     const int Empty = 2, Shared = 8;     // Info.Flags
-    const int WithUv2 = 1, WithColor = 2, WithSkin = 4, OnBone = 8;   // Surface.Flags
+    const int WithUv2 = 1, WithColor = 2, WithSkin = 4, OnBone = 8, SharedBuffers = 16;   // Surface.Flags
     static readonly StringName ClassName = "MS2NifServer", GetApi = "get_api", MakeMesh = "make_mesh";
     static Core* core;
     static bool looked;
@@ -162,11 +162,12 @@ public static unsafe class NativeMeshes
     /// its joints given as <paramref name="jointMap"/> has them: a bone of the model to a slot of the skin or the palette; one entry
     /// for a rigid mesh that moves with a bone, null for a mesh with no bones. Null when the engine does not hold its arrays. A worker calls it under
     /// <see cref="EngineCalls.Gate"/>'s rule.</summary>
-    public static ArrayMesh Make(ModelMesh m, int[] jointMap, bool uv2)
+    /// <param name="shared">it may lie in buffers it shares with others (<see cref="DrawTables"/>)</param>
+    public static ArrayMesh Make(ModelMesh m, int[] jointMap, bool uv2, bool shared = false)
     {
         if (m.Geometry is not Held h) return null;
         var s = new Surface { Mesh = h.At, JointCount = jointMap?.Length ?? 0 };
-        s.Flags = (uv2 ? WithUv2 : 0) | (m.VertexColors.Any ? WithColor : 0) | (jointMap == null ? 0 : m.Skinned ? WithSkin : OnBone);
+        s.Flags = (uv2 ? WithUv2 : 0) | (m.VertexColors.Any ? WithColor : 0) | (jointMap == null ? 0 : m.Skinned ? WithSkin : OnBone) | (shared && DrawTables.On ? SharedBuffers : 0);
         ArrayMesh made;
         fixed (int* j = jointMap) { s.JointMap = j; made = ClassDB.ClassCallStatic(ClassName, MakeMesh, (long)(nint)(&s)).As<ArrayMesh>(); }
         GC.KeepAlive(h);
@@ -180,9 +181,10 @@ public static unsafe class NativeMeshes
         if (!On) return;
         foreach (var m in md.Meshes)
         {
+            if (m.Geometry == null) { ModelBuilder.MeshAhead(m); continue; }   // one with a morph, whose arrays are read here
             if (m.Geometry is not Held { Made: null } h || m.Shimmer || m.Lines) continue;
             if (!EngineCalls.Enter()) return;
-            try { h.Made = Make(m, m.Skinned ? JointMapOf(m, null) : null, ModelBuilder.DetailOnUv2(m)); System.Threading.Interlocked.Increment(ref MadeAhead); }
+            try { h.Made = Make(m, m.Skinned ? JointMapOf(m, null) : null, ModelBuilder.DetailOnUv2(m), shared: !m.Skinned); System.Threading.Interlocked.Increment(ref MadeAhead); }
             finally { EngineCalls.Leave(); }
         }
     }
@@ -192,10 +194,10 @@ public static unsafe class NativeMeshes
 
     /// <summary>The engine mesh of <paramref name="m"/> with the skin's own list of bones: the one made ahead, or a new one (null as
     /// <see cref="Make"/>). Main thread.</summary>
-    public static ArrayMesh Take(ModelMesh m, bool skin, bool uv2)
+    public static ArrayMesh Take(ModelMesh m, bool skin, bool uv2, bool shared)
     {
-        if (m.Geometry is Held { Made: { } made } h && (skin || !m.Skinned) && uv2 == ModelBuilder.DetailOnUv2(m)) { h.Made = null; TakenAhead++; return made; }
-        return Make(m, m.Skinned && skin ? JointMapOf(m, null) : null, uv2);
+        if (m.Geometry is Held { Made: { } made } h && (skin || !m.Skinned) && uv2 == ModelBuilder.DetailOnUv2(m) && shared == !m.Skinned) { h.Made = null; TakenAhead++; return made; }
+        return Make(m, m.Skinned && skin ? JointMapOf(m, null) : null, uv2, shared);
     }
 
     /// <summary>Grows the boxes (6 floats each: lowest, highest) of the entries <paramref name="m"/>'s vertices move with, by the map

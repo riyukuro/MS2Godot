@@ -55,10 +55,8 @@ public class InstanceUniformTests
         ["ms2_bake_skin.gdshaderinc"] = new[]
         {
             // included only under #ifdef BAKED_SKIN (character_lit, field_glow), a form that is also an INSTANCE_PARAMS form:
-            // only a baked npc mesh takes them
-            ("bake_a", "vec4(0.0, 1.0, 0.0, 0.0)", "AnimBake.BakedPlayer: the playing clip"),
-            ("bake_b", "vec4(0.0, 1.0, 0.0, 0.0)", "AnimBake.BakedPlayer: the clip it fades from"),
-            ("bake_t", "vec4(0.0, 0.0, 0.0, 0.0)", "AnimBake.BakedPlayer: the clips' start times and the fade"),
+            // only a mesh of a body the engine poses takes it
+            ("bake_a", "0.0", "AnimBake.BakedPlayer: the body's row in the pose texture"),
         },
     };
 

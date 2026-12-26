@@ -111,6 +111,8 @@ public static class NifCache
 
     /// <summary>Whether a model or a texture is kept, without a use (its last use and class stay).</summary>
     public static bool HasModel(PackSet packs, string key) => models.ContainsKey((packs, key));
+    /// <summary>A kept model, without a use (as <see cref="HasModel"/>); null when it is not kept or is no <typeparamref name="T"/>.</summary>
+    public static T Peek<T>(PackSet packs, string key) where T : class => models.TryGetValue((packs, key), out var e) ? e.Data as T : null;
     public static bool HasTexture(PackSet packs, string key) => textures.ContainsKey((packs, key));
 
     /// <summary>The keys of the textures kept for a pack set, as they are now (main thread; a worker reads the copy).</summary>

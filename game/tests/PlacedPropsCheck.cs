@@ -251,7 +251,7 @@ public partial class PlacedPropsCheck : Node3D
         // the disco ball's halo (ry_functobj_mirrorball_a01): an MS2StandardMaterial whose rainbow maps turn by their texture
         // transform and whose detail map (gradient_2, uv set 1) is the soft mask, colour x2 and alpha into the opacity
         // (MS2StandardMaterial::HandleDetailMap, ms2standardmaterial.cpp:681-694): its actor meshes draw character_lit's MAP_UV
-        // form with the detail map on the second uv set, keep ModelBuilder.SourceOf for ActorPick/RemoteBakes, and bake UV2
+        // form with the detail map on the second uv set, keep ModelBuilder.SourceOf for ActorPick/RemotePoses, and bake UV2
         steps.Add(("disco maps", () => { }, () =>
         {
             var node = cubes.NodeAt(disco);

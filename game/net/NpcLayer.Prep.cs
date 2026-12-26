@@ -142,7 +142,7 @@ public sealed partial class NpcLayer
     }
 
     /// <summary>The worker's model: the row's kfm and its nif read and parsed as <see cref="LoadModel"/> reads them, and
-    /// the texture files its meshes name looked up (no engine call).</summary>
+    /// the texture files its meshes name looked up; its shaders are translated here too (ModelBuilder.ReadyShaders).</summary>
     void ReadModel(ModelPrep p)
     {
         try
@@ -164,7 +164,9 @@ public sealed partial class NpcLayer
             p.KfmEntry = kfmEntry; p.Folder = folder; p.Kfm = kfm; p.NifEntry = nif; p.Textures = textures;
             p.Data = md;
             var read = ReadClips(kfmEntry, folder, md, kfm, null, p.Live = NativePoses.On ? AnimBake.MakeLive(md, kfm.Root) : null);
-            if (p.Live is not { Refused: null }) NativeMeshes.Ahead(md);   // a body that plays in the engine has meshes of its own form
+            bool live = p.Live is { Refused: null };
+            if (!live) NativeMeshes.Ahead(md);   // a body that plays in the engine has meshes of its own form
+            ModelBuilder.ReadyShaders(md, plain: true, baked: live);   // a live body's materials are copies of the plain ones
             p.CompanionEntry = read.CompanionEntry; p.Companion = read.Companion;
             p.Clips = read.Clips;
             p.Free = read.Free; p.FreeReach = read.FreeReach;
@@ -196,7 +198,7 @@ public sealed partial class NpcLayer
         set.Companion = companion;
         if (companion == null)
         {
-            try { if (packs.Exists(NpcArchive, x)) set.Companion = KfCompanionKeys.Parse(Ms2.Formats.Text.PackXml.Parse(packs.Read(NpcArchive, x))); }
+            try { set.Companion = KfCompanionKeys.Load(packs, NpcArchive, x); }
             catch (Exception ex) { set.Warnings.Add($"npc keys {x}: {ex.Message}"); }
         }
         foreach (var seq in kfm.Sequences)
@@ -206,7 +208,6 @@ public sealed partial class NpcLayer
             try { set.Clips[seq.Id] = ReadClip(packs, mb.Spec, folder, md, kfm.Root, seq, set.Companion, live); }
             catch (Exception ex) { set.Clips[seq.Id] = null; set.Warnings.Add($"kf {ClipEntry(folder, seq)}: {ex.Message}"); }
         }
-        live?.FillFrom(kfm.ByName("Idle_A")?.Id ?? -1, set.Clips.Keys);
         if (prepDropped || md.Controlled.Count == 0) return set;
         try
         {
@@ -529,7 +530,7 @@ public sealed partial class NpcLayer
         if (i.CorpseEffectId != 0) { StopCorpseEffect(i); StartCorpseEffect(i, row); }
         if (i.PendingRowEffects && !i.Dead) StartRowEffects(i, row);
         i.PendingRowEffects = false;
-        if (Tags != null && model != null) { Tags.AddNpc(i.Root, i.Visual, row, i.PetAdd, i.TamingMax, i.Talk?.MaidUid ?? 0); if (i.Dead) Tags.Died(i.Root); }
+        if (Tags != null) { Tags.AddNpc(i.Root, model != null ? i.Visual : null, row, i.PetAdd, i.TamingMax, i.Talk?.MaidUid ?? 0); if (i.Dead) Tags.Died(i.Root); }
         SetHideReason(i, BodyLoadingHideReason, false);
         if (model != null)
         {

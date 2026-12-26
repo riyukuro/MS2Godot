@@ -29,6 +29,7 @@ public partial class RideeEffectKeysCheck : Node3D
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
         AddChild(field);
+        RemoteLayer.GearPrepOff = true;   // a mount is there with its packet (the wait for its model: remote_ride_on)
         var layer = new RemoteLayer(field, builder, 1);
         var u = new FieldAddUser { ObjectId = 5, User = new UserBlock { Name = "r5", CharacterId = 105, Gender = 1 } };
         u.Stats[0].Health = 100; u.Stats[2].Health = 100;

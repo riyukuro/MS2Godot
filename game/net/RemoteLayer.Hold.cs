@@ -149,7 +149,7 @@ public sealed partial class RemoteLayer
         float best = float.MaxValue;
         if (body != null && IsInstanceValid(body) && HoldPoints(body) is { Length: > 0 } points)
         {
-            BakedPlayer.Pose(body);   // a baked body's skeleton holds the bake's pose only once posed
+            BakedPlayer.Pose(body);   // a posed body's skeleton holds the engine's pose only once posed
             foreach (var (bone, name) in points)
             {
                 float d = (body.GlobalTransform * body.GetBoneGlobalPose(bone)).Origin.DistanceTo(from);
@@ -283,5 +283,5 @@ public sealed partial class RemoteLayer
 
     /// <summary>The field is freed: its skeletons' hold points are dropped (the next field's are found again), and the pcs
     /// still shown go with it (<see cref="PcsDestroyedWithField"/>).</summary>
-    public override void _ExitTree() { UnhookRideLook(); damageCarry?.Clear(); predictedHits.Clear(); holdPoints.Clear(); grabBones.Clear(); ClearAllRemoteFurniture(); PcsDestroyedWithField(); npcs?.DropPoses(); npcs?.DropModelPrep(); DropGearPreps(); DropCastPrefetch(); npcs?.DropPushBodies(); }
+    public override void _ExitTree() { UnhookRideLook(); damageCarry?.Clear(); predictedHits.Clear(); holdPoints.Clear(); grabBones.Clear(); ClearAllRemoteFurniture(); PcsDestroyedWithField(); npcs?.DropPoses(); npcs?.DropModelPrep(); DropGearPreps(); DropCastPrefetch(); npcs?.DropPushBodies(); CrowdTables.Leave(); }
 }

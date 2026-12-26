@@ -4,17 +4,17 @@ using Godot;
 namespace Ms2Godot.Net;
 
 /// <summary>
-/// The census's check of the baked players against the skeleton route (MS2_CENSUS_BAKE_CHECK): each frame, after every
-/// node's process (so after the AnimationPlayers stepped), one baked player in turn has each bone the bake draws compared
+/// The census's check of the posed players against the skeleton route (MS2_CENSUS_BAKE_CHECK): each frame, after every
+/// node's process (so after the AnimationPlayers stepped), one posed player in turn has each bone the engine draws compared
 /// with the bone the skeleton route would draw: its clip sampled at the AnimationPlayer's position. Only the bones whose
 /// chain the clip turns (a rotation track on the bone and every parent): a part with no track is where an earlier clip left
-/// it on the skeleton route and at the bake's fill on the bake. Outside the fades against a
+/// it on the skeleton route and at the engine's fill on the engine's poses. Outside the fades against a
 /// mid-frame tolerance (2% of the body's longest side / 15 deg); in a fade the mixer's local blend of the two clips
-/// (at the bake's weight and positions) against the bake's skeleton-space one, reported apart (the bake blends in skinning
+/// (at the engine's weight and positions) against the engine's skeleton-space one, reported apart (the engine blends in skinning
 /// space). The census fails (<see cref="CheckFailure"/>) on a frame over the tolerance, too few frames
 /// compared, or a swap over <see cref="CheckMaxSwapMs"/>.
 /// </summary>
-public sealed partial class RemoteBakes
+public sealed partial class RemotePoses
 {
     /// <summary>Set by the census before the remotes spawn.</summary>
     public static bool Check;
@@ -47,21 +47,21 @@ public sealed partial class RemoteBakes
         for (int tries = 0; tries < slots.Count; tries++)
         {
             var s = slots[checkAt++ % slots.Count];
-            if (s.Player == null || s.Gen == null || !GodotObject.IsInstanceValid(s.Skel) || !GodotObject.IsInstanceValid(s.Pc.Anim)) continue;
+            if (s.Player == null || s.Body == null || !GodotObject.IsInstanceValid(s.Skel) || !GodotObject.IsInstanceValid(s.Pc.Anim)) continue;
             var p = s.Pc.Anim;
             if (s.MirrorDue) continue;
             string key = p.AssignedAnimation;
-            if (string.IsNullOrEmpty(key) || !s.Gen.Seq.TryGetValue(key, out int seq)) continue;
+            if (string.IsNullOrEmpty(key) || !s.Body.Seq.TryGetValue(key, out int seq)) continue;
             if (s.Player.Current == null || s.Player.Current.SeqId != seq) { CheckClipDiffers++; continue; }
-            var anim = s.Gen.Body.Lib.GetAnimation(key);
+            var anim = s.Body.Lib.GetAnimation(key);
             if (anim == null) continue;
             var (prev, prevSec, w) = s.Player.FadeAt(now);
             Godot.Animation from = null;
             if (prev != null)
             {
-                if ((uint)prev.SeqId >= (uint)s.Gen.Keys.Length || (from = s.Gen.Body.Lib.GetAnimation(s.Gen.Keys[prev.SeqId])) == null) continue;
+                if ((uint)prev.SeqId >= (uint)s.Body.Keys.Count || (from = s.Body.Lib.GetAnimation(s.Body.Keys[prev.SeqId])) == null) continue;
             }
-            else if (!Quiet(s, now)) continue;   // the player's own blend with no bake fade: not comparable
+            else if (!Quiet(s, now)) continue;   // the player's own blend with no fade of the engine's: not comparable
             Compare(s, anim, p.CurrentAnimationPosition, from, prevSec, w, now);
             return;
         }
@@ -102,7 +102,7 @@ public sealed partial class RemoteBakes
         }
         if (CheckTol == 0)
         {
-            var box = s.Gen.Bake.Bounds;
+            var box = s.Body.Bake.Bounds;
             CheckTol = 0.02 * box.GetLongestAxisSize();
             GD.Print($"bake check: tolerance {CheckTol:G3} (2% of {box.Size})");
         }
@@ -129,10 +129,9 @@ public sealed partial class RemoteBakes
             CheckFadeRot = Math.Max(CheckFadeRot, wr);
             return;
         }
-        // the bake's position against the player's, in seconds of the clip
-        var (a0, _, af) = s.Player.FramesAt(now);
+        // the engine's position against the player's, in seconds of the clip
         var c = s.Player.Current;
-        double bakedAt = (a0 - c.Row + af) / Math.Max(c.Fps, 1e-3f), phase = Math.Abs(bakedAt - t);
+        double phase = Math.Abs(s.Player.SecondsAt(now) - t);
         if (c.Duration > 0 && c.Loop == AnimBake.LoopRepeat) phase = Math.Min(phase, c.Duration - phase);
         CheckFrames++;
         CheckSumPos += wp;
@@ -144,7 +143,7 @@ public sealed partial class RemoteBakes
     }
 
     /// <summary>The fewest frames compared outside the fades (the census's 600 measure 400-560), the rotation tolerance
-    /// (deg), the longest swap allowed (ms; one swap is about 1-3 ms with the baked forms warm).</summary>
+    /// (deg), the longest swap allowed (ms; one swap is about 1-3 ms with the posed forms warm).</summary>
     public const int CheckMinFrames = 100;
     public const double CheckMaxRot = 15, CheckMaxSwapMs = 8;
 

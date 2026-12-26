@@ -1,0 +1,401 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 07:15:04 -0600
+Subject: [PATCH 80/81] Renderer: shaders compiled ahead do not hold the frame
+
+Shaders and pipelines made on loading threads held the rendering thread in three ways:
+- A thread of the shared worker pool that waits runs other queued tasks meanwhile. The rendering thread, waiting for the small
+  tasks of a frame or for the next frame, picked up a shader or pipeline compilation and was gone for its whole length. The
+  compilations now have pools of their own, one for the shaders and one for the pipelines (a pipeline's task may wait for its
+  shader), each with half the processors.
+- The translation of a shader's code was done under the lock the materials of a frame take for their parameters. The
+  translator has a lock of its own now, in both renderers.
+- The parameters of a material need its compiled shader, so the frame waited for the shader of every new material, drawn or
+  not. A 3D material no instance uses stays queued while its shader is being compiled.
+
+What the frame does draw is waited for as before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/object/worker_thread_pool.cpp            |  4 +-
+ core/object/worker_thread_pool.h              |  2 +-
+ .../renderer_rd/compilation_pools_rd.h        | 61 +++++++++++++++++++
+ .../scene_shader_forward_clustered.cpp        |  5 +-
+ .../scene_shader_forward_clustered.h          |  1 +
+ .../scene_shader_forward_mobile.cpp           |  3 +-
+ .../scene_shader_forward_mobile.h             |  1 +
+ .../renderer_rd/pipeline_deferred_rd.h        |  5 +-
+ .../renderer_rd/pipeline_hash_map_rd.h        |  7 ++-
+ servers/rendering/renderer_rd/shader_rd.cpp   | 39 ++++++++++--
+ servers/rendering/renderer_rd/shader_rd.h     |  2 +
+ .../storage_rd/material_storage.cpp           | 14 +++++
+ 12 files changed, 129 insertions(+), 15 deletions(-)
+ create mode 100644 servers/rendering/renderer_rd/compilation_pools_rd.h
+
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index a2afef8..9633831 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -904,13 +904,13 @@ void WorkerThreadPool::_bind_methods() {
+ 	ClassDB::bind_method(D_METHOD("get_caller_group_id"), &WorkerThreadPool::get_caller_group_id);
+ }
+ 
+-WorkerThreadPool *WorkerThreadPool::get_named_pool(const StringName &p_name) {
++WorkerThreadPool *WorkerThreadPool::get_named_pool(const StringName &p_name, int p_thread_count) {
+ 	WorkerThreadPool **pool_ptr = named_pools.getptr(p_name);
+ 	if (pool_ptr) {
+ 		return *pool_ptr;
+ 	} else {
+ 		WorkerThreadPool *pool = memnew(WorkerThreadPool(false));
+-		pool->init();
++		pool->init(p_thread_count);
+ 		named_pools[p_name] = pool;
+ 		return pool;
+ 	}
+diff --git a/core/object/worker_thread_pool.h b/core/object/worker_thread_pool.h
+index 008d3b4..7bd9546 100644
+--- a/core/object/worker_thread_pool.h
++++ b/core/object/worker_thread_pool.h
+@@ -276,7 +276,7 @@ public:
+ 	}
+ 
+ 	// Note: Do not use this unless you know what you are doing, and it is absolutely necessary. Main thread pool (`get_singleton()`) should be preferred instead.
+-	static WorkerThreadPool *get_named_pool(const StringName &p_name);
++	static WorkerThreadPool *get_named_pool(const StringName &p_name, int p_thread_count = -1);
+ 
+ 	static WorkerThreadPool *get_singleton() { return singleton; }
+ 	int get_thread_index() const;
+diff --git a/servers/rendering/renderer_rd/compilation_pools_rd.h b/servers/rendering/renderer_rd/compilation_pools_rd.h
+new file mode 100644
+index 0000000..8fe2dfa
+--- /dev/null
++++ b/servers/rendering/renderer_rd/compilation_pools_rd.h
+@@ -0,0 +1,61 @@
++/**************************************************************************/
++/*  compilation_pools_rd.h                                                */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#pragma once
++
++#include "core/object/worker_thread_pool.h"
++#include "core/os/os.h"
++
++// The threads shaders and pipelines are compiled on. They are not the shared pool's: a thread of the shared pool that waits
++// runs other queued tasks meanwhile, so the rendering thread, waiting for the small tasks of a frame or for the next frame,
++// could pick up a compilation and hold the frame for as long as it takes (tens of milliseconds for a shader, hundreds for a
++// pipeline). Shaders and pipelines have a pool each, because a pipeline's task may wait for its shader. Half the processors:
++// the rest stays with the frame.
++struct CompilationPoolsRD {
++	WorkerThreadPool *shaders = nullptr;
++	WorkerThreadPool *pipelines = nullptr;
++
++	static const CompilationPoolsRD &get() {
++		static const CompilationPoolsRD pools; // Both at once: naming a pool is not safe on two threads.
++		return pools;
++	}
++
++private:
++	CompilationPoolsRD() {
++#ifdef THREADS_ENABLED
++		const int threads = MAX(2, OS::get_singleton()->get_default_thread_pool_size() / 2);
++		shaders = WorkerThreadPool::get_named_pool(SNAME("ShaderCompilation"), threads);
++		pipelines = WorkerThreadPool::get_named_pool(SNAME("PipelineCompilation"), threads);
++#else
++		shaders = WorkerThreadPool::get_singleton();
++		pipelines = WorkerThreadPool::get_singleton();
++#endif
++	}
++};
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
+index 1f39212..5c24540 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
+@@ -217,7 +217,7 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
+ 
+ 	Error err = OK;
+ 	{
+-		MutexLock lock(SceneShaderForwardClustered::singleton_mutex);
++		MutexLock lock(SceneShaderForwardClustered::compiler_mutex); // Not singleton_mutex: the materials of a frame take that one.
+ 		err = SceneShaderForwardClustered::singleton->compiler.compile(RSE::SHADER_SPATIAL, code, &actions, path, gen_code);
+ 	}
+ 
+@@ -379,7 +379,7 @@ void SceneShaderForwardClustered::ShaderData::set_code_rt(const String &p_code_r
+ 	ShaderCompiler::GeneratedCode rt_gen_code;
+ 	Error err = OK;
+ 	{
+-		MutexLock lock(SceneShaderForwardClustered::singleton_mutex);
++		MutexLock lock(SceneShaderForwardClustered::compiler_mutex); // Not singleton_mutex: the materials of a frame take that one.
+ 		err = SceneShaderForwardClustered::singleton->compiler.compile(RSE::SHADER_SPATIAL, p_code_rt, &actions, path, rt_gen_code);
+ 	}
+ 
+@@ -844,6 +844,7 @@ RendererRD::MaterialStorage::MaterialData *SceneShaderForwardClustered::_create_
+ 
+ SceneShaderForwardClustered *SceneShaderForwardClustered::singleton = nullptr;
+ Mutex SceneShaderForwardClustered::singleton_mutex;
++Mutex SceneShaderForwardClustered::compiler_mutex;
+ 
+ uint32_t SceneShaderForwardClustered::material_debug_mode_from_environment(int p_pathtracing_debug_mode) {
+ 	// Must match material_debug_is_material_mode() in material_inputs_inc.glsl.
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h
+index ff86135..79c2e81 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h
+@@ -43,6 +43,7 @@ class SceneShaderForwardClustered {
+ private:
+ 	static SceneShaderForwardClustered *singleton;
+ 	static Mutex singleton_mutex;
++	static Mutex compiler_mutex; // Only for the use of compiler.
+ 
+ public:
+ 	enum ShaderGroup {
+diff --git a/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp
+index 6380d26..e974558 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.cpp
+@@ -179,7 +179,7 @@ void SceneShaderForwardMobile::ShaderData::set_code(const String &p_code) {
+ 
+ 	Error err = OK;
+ 	{
+-		MutexLock lock(SceneShaderForwardMobile::singleton_mutex);
++		MutexLock lock(SceneShaderForwardMobile::compiler_mutex); // Not singleton_mutex: the materials of a frame take that one.
+ 		err = SceneShaderForwardMobile::singleton->compiler.compile(RSE::SHADER_SPATIAL, code, &actions, path, gen_code);
+ 	}
+ 
+@@ -576,6 +576,7 @@ RendererRD::MaterialStorage::MaterialData *SceneShaderForwardMobile::_create_mat
+ 
+ SceneShaderForwardMobile *SceneShaderForwardMobile::singleton = nullptr;
+ Mutex SceneShaderForwardMobile::singleton_mutex;
++Mutex SceneShaderForwardMobile::compiler_mutex;
+ 
+ SceneShaderForwardMobile::SceneShaderForwardMobile() {
+ 	// there should be only one of these, contained within our RenderForwardMobile singleton.
+diff --git a/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h b/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h
+index d854494..84fa434 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h
++++ b/servers/rendering/renderer_rd/forward_mobile/scene_shader_forward_mobile.h
+@@ -41,6 +41,7 @@ class SceneShaderForwardMobile {
+ private:
+ 	static SceneShaderForwardMobile *singleton;
+ 	static Mutex singleton_mutex;
++	static Mutex compiler_mutex; // Only for the use of compiler.
+ 
+ public:
+ 	enum ShaderVersion {
+diff --git a/servers/rendering/renderer_rd/pipeline_deferred_rd.h b/servers/rendering/renderer_rd/pipeline_deferred_rd.h
+index 54e5129..ee8dd3e 100644
+--- a/servers/rendering/renderer_rd/pipeline_deferred_rd.h
++++ b/servers/rendering/renderer_rd/pipeline_deferred_rd.h
+@@ -30,6 +30,7 @@
+ 
+ #pragma once
+ 
++#include "servers/rendering/renderer_rd/compilation_pools_rd.h"
+ #include "servers/rendering/rendering_device.h"
+ 
+ // Helper class for automatically deferring compilation of a pipeline to a background task.
+@@ -66,12 +67,12 @@ protected:
+ 
+ 	void _start(const CreationParameters &c) {
+ 		free();
+-		task = WorkerThreadPool::get_singleton()->add_template_task(this, &PipelineDeferredRD::_create, c, true, "PipelineCompilation");
++		task = CompilationPoolsRD::get().pipelines->add_template_task(this, &PipelineDeferredRD::_create, c, true, "PipelineCompilation");
+ 	}
+ 
+ 	void _wait() {
+ 		if (task != WorkerThreadPool::INVALID_TASK_ID) {
+-			WorkerThreadPool::get_singleton()->wait_for_task_completion(task);
++			CompilationPoolsRD::get().pipelines->wait_for_task_completion(task);
+ 			task = WorkerThreadPool::INVALID_TASK_ID;
+ 		}
+ 	}
+diff --git a/servers/rendering/renderer_rd/pipeline_hash_map_rd.h b/servers/rendering/renderer_rd/pipeline_hash_map_rd.h
+index 9df4f46..387e5fa 100644
+--- a/servers/rendering/renderer_rd/pipeline_hash_map_rd.h
++++ b/servers/rendering/renderer_rd/pipeline_hash_map_rd.h
+@@ -38,6 +38,7 @@
+ #include "core/templates/rb_set.h"
+ #include "core/templates/rid.h"
+ #include "core/templates/vector.h"
++#include "servers/rendering/renderer_rd/compilation_pools_rd.h"
+ #include "servers/rendering/rendering_device.h"
+ #include "servers/rendering/rendering_server_enums.h"
+ 
+@@ -103,7 +104,7 @@ private:
+ 		}
+ 
+ 		for (WorkerThreadPool::TaskID task_id : tasks_to_wait) {
+-			WorkerThreadPool::get_singleton()->wait_for_task_completion(task_id);
++			CompilationPoolsRD::get().pipelines->wait_for_task_completion(task_id);
+ 		}
+ 	}
+ 
+@@ -157,7 +158,7 @@ public:
+ 
+ 		// Queue a background compilation task.
+ 		pipeline_hash_map_rd_compilations_in_flight.increment();
+-		WorkerThreadPool::TaskID task_id = WorkerThreadPool::get_singleton()->add_template_task(this, &PipelineHashMapRD::_compile_task, p_key, p_high_priority, "PipelineCompilation");
++		WorkerThreadPool::TaskID task_id = CompilationPoolsRD::get().pipelines->add_template_task(this, &PipelineHashMapRD::_compile_task, p_key, p_high_priority, "PipelineCompilation");
+ 		compilation_tasks.insert(p_key_hash, task_id);
+ 	}
+ 
+@@ -180,7 +181,7 @@ public:
+ 		}
+ 
+ 		if (task_id_to_wait != WorkerThreadPool::INVALID_TASK_ID) {
+-			WorkerThreadPool::get_singleton()->wait_for_task_completion(task_id_to_wait);
++			CompilationPoolsRD::get().pipelines->wait_for_task_completion(task_id_to_wait);
+ 		}
+ 	}
+ 
+diff --git a/servers/rendering/renderer_rd/shader_rd.cpp b/servers/rendering/renderer_rd/shader_rd.cpp
+index d0422c1..32f9933 100644
+--- a/servers/rendering/renderer_rd/shader_rd.cpp
++++ b/servers/rendering/renderer_rd/shader_rd.cpp
+@@ -38,6 +38,7 @@
+ #include "core/os/os.h"
+ #include "core/string/string_builder.h"
+ #include "core/version.h"
++#include "servers/rendering/renderer_rd/compilation_pools_rd.h"
+ #include "servers/rendering/shader_include_db.h"
+ 
+ #define ENABLE_SHADER_CACHE 1
+@@ -701,7 +702,7 @@ bool ShaderRD::_load_from_cache(Version *p_version, int p_group) {
+ 	// Set before spawning the group task. If a cached shader fails to load, this will be set to `false`, allowing the recompiled shader to be resaved to the cache.
+ 	p_version->group_loaded_from_cache.write[p_group] = true;
+ 
+-	WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &ShaderRD::_load_variant_from_cache, compile_data, variant_count, -1, true, "LoadVariantFromCache");
++	WorkerThreadPool::GroupID group_task = CompilationPoolsRD::get().shaders->add_template_group_task(this, &ShaderRD::_load_variant_from_cache, compile_data, variant_count, -1, true, "LoadVariantFromCache");
+ 	p_version->group_compilation_tasks.write[p_group] = group_task;
+ 
+ 	return true;
+@@ -751,7 +752,7 @@ void ShaderRD::_compile_version_start(Version *p_version, int p_group) {
+ 	compile_data.version = p_version;
+ 	compile_data.group = p_group;
+ 
+-	WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &ShaderRD::_compile_variant, compile_data, group_to_variant_map[p_group].size(), -1, true, SNAME("ShaderCompilation"));
++	WorkerThreadPool::GroupID group_task = CompilationPoolsRD::get().shaders->add_template_group_task(this, &ShaderRD::_compile_variant, compile_data, group_to_variant_map[p_group].size(), -1, true, SNAME("ShaderCompilation"));
+ 	p_version->group_compilation_tasks.write[p_group] = group_task;
+ 	p_version->group_loaded_from_cache.write[p_group] = false;
+ }
+@@ -761,7 +762,7 @@ void ShaderRD::_compile_version_end(Version *p_version, int p_group) {
+ 		return;
+ 	}
+ 	WorkerThreadPool::GroupID group_task = p_version->group_compilation_tasks[p_group];
+-	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
++	CompilationPoolsRD::get().shaders->wait_for_group_task_completion(group_task);
+ 	p_version->group_compilation_tasks.write[p_group] = 0;
+ 
+ 	bool all_valid = true;
+@@ -927,7 +928,7 @@ bool ShaderRD::version_is_group_compiled(RID p_version, int p_group) {
+ 
+ 	const WorkerThreadPool::GroupID task = version->group_compilation_tasks[p_group];
+ 	if (task != 0) {
+-		if (!WorkerThreadPool::get_singleton()->is_group_task_completed(task)) {
++		if (!CompilationPoolsRD::get().shaders->is_group_task_completed(task)) {
+ 			return false;
+ 		}
+ 		_compile_version_end(version, p_group);
+@@ -935,6 +936,36 @@ bool ShaderRD::version_is_group_compiled(RID p_version, int p_group) {
+ 	return version->valid;
+ }
+ 
++bool ShaderRD::version_is_compiling(RID p_version) {
++	Version *version = version_owner.get_or_null(p_version);
++	ERR_FAIL_NULL_V(version, false);
++
++	if (!version->mutex->try_lock()) {
++		return true; // Another thread starts the compilation or waits for it.
++	}
++
++	if (version->dirty) {
++		_initialize_version(version);
++		for (int i = 0; i < group_enabled.size(); i++) {
++			if (!group_enabled[i]) {
++				_allocate_placeholders(version, i);
++				continue;
++			}
++			_compile_version_start(version, i);
++		}
++	}
++
++	bool compiling = false;
++	for (const WorkerThreadPool::GroupID task : version->group_compilation_tasks) {
++		if (task != 0 && !CompilationPoolsRD::get().shaders->is_group_task_completed(task)) {
++			compiling = true;
++			break;
++		}
++	}
++	version->mutex->unlock();
++	return compiling;
++}
++
+ bool ShaderRD::version_free(RID p_version) {
+ 	if (version_owner.owns(p_version)) {
+ 		{
+diff --git a/servers/rendering/renderer_rd/shader_rd.h b/servers/rendering/renderer_rd/shader_rd.h
+index fb481db..8158f39 100644
+--- a/servers/rendering/renderer_rd/shader_rd.h
++++ b/servers/rendering/renderer_rd/shader_rd.h
+@@ -233,6 +233,8 @@ public:
+ 
+ 	bool version_is_valid(RID p_version);
+ 	bool version_is_group_compiled(RID p_version, int p_group);
++	// Whether asking for one of the version's shaders would wait now, as it is being compiled. Starts the compilation if needed; never waits.
++	bool version_is_compiling(RID p_version);
+ 
+ 	bool version_free(RID p_version);
+ 
+diff --git a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
+index e1f945b..f981985 100644
+--- a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
+@@ -2561,6 +2561,20 @@ void MaterialStorage::_update_queued_materials() {
+ 	while (SelfList<Material> *E = copy.first()) {
+ 		Material *material = E->self();
+ 		copy.remove(E);
++
++		// The parameters need the compiled shader. The frame doesn't wait for one while nothing it draws uses the material
++		// (made by a loading thread that has the shader compiled ahead); the material stays queued.
++		if (material->data && material->shader_type == SHADER_TYPE_3D && !material->dependency.has_instances()) {
++			const Pair<ShaderRD *, RID> native = material->shader->data->get_native_shader_and_version();
++			if (native.first && native.second.is_valid() && native.first->version_is_compiling(native.second)) {
++				MutexLock lock(material_update_list_mutex);
++				if (!material->update_element.in_list()) {
++					material_update_list.add(&material->update_element);
++				}
++				continue;
++			}
++		}
++
+ 		bool uniforms_changed = false;
+ 
+ 		if (material->data) {
+-- 
+2.56.1
+

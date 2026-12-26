@@ -197,7 +197,6 @@ public partial class EffectFightCostCheck : Node
             layer.Tracker.AddUser(new UserAddedEvent(0, u, false));
         }
         for (int i = 0; i < 1500 && (layer.UserCount < n || layer.HeldUsers > 0); i++) await Step(false);
-        for (int i = 0; i < 900 && layer.Bakes is { Settled: false }; i++) await Step(false);
         if (layer.UserCount < n) fails.Add($"{layer.UserCount} of {n} players came in");
         await Measure($"{n}");
         field.QueueFree();

@@ -633,12 +633,6 @@ Leve um equipamento além do limite de encantamento.</value>
   <data name="$s_ms2godot_setup_images" xml:space="preserve">
     <value>Lendo as imagens da interface</value>
   </data>
-  <data name="$s_ms2godot_setup_players" xml:space="preserve">
-    <value>Preparando as animações dos personagens</value>
-  </data>
-  <data name="$s_ms2godot_setup_lamps" xml:space="preserve">
-    <value>Lendo os postes de luz</value>
-  </data>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>Pronto</value>
   </data>

@@ -13,7 +13,7 @@ namespace Ms2Godot;
 public static class PathTracer
 {
     /// <summary>Bits of the rendering server's not-ready reasons.</summary>
-    public const int PipelineCompilation = 1, RtShaderCompilation = 2, RtPendingSurfaces = 4, RtStaleGeometry = 8;
+    public const int PipelineCompilation = 1, RtShaderCompilation = 2, RtPendingSurfaces = 4, RtStaleGeometry = 8, ShaderCompilation = 16;
 
     /// <summary>The path tracer's viewport counters (ViewportGetRenderInfo types past the stock three).</summary>
     public enum Counter
