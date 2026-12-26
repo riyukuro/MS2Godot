@@ -187,6 +187,16 @@ public sealed class PhoneMeasure
                 if (s.Part.Kind is PhoneKind.Button or PhoneKind.Tab or PhoneKind.Slot && s.Part.Look != PhoneLook.None) free.Add((s.Part, new Rect2(s.Box.X, s.Box.Y, s.Box.W, s.Box.H)));
                 else if (s.Part.Kind == PhoneKind.Text) foreach (var t in s.Part.Texts)
                     if (!string.IsNullOrWhiteSpace(t.Text)) free.Add((s.Part, ink.Where(t with { X = t.X + s.Dx, Y = t.Y + s.Dy }).Box));
+            // a line the list cuts is not measured, but what is seen of it is not the next one's
+            if (a.List is { } cut)
+                foreach (var p in cut.Parts)
+                {
+                    int dx = cut.View.X, dy = cut.View.Y - cut.Scroll.Offset;
+                    var box = p.Box.Moved(dx, dy);
+                    if (p.Kind != PhoneKind.Text || p.Box.Empty || cut.View.Has(box)) continue;      // tall letters are seen of a line whose box begins under the view
+                    foreach (var t in p.Texts)
+                        if (!string.IsNullOrWhiteSpace(t.Text)) free.Add((p, ink.Where(t with { X = t.X + dx, Y = t.Y + dy }).Box));
+                }
             lined.Clear();
             foreach (var s in parts) Measure(s);
             Lines(a);
@@ -209,6 +219,8 @@ public sealed class PhoneMeasure
         void Other(double l, double t, double r, double b, bool text = false)
         {
             if (text && r + 1 <= left - 1) r++;      // the soft edge of a letter, or the ground would be taken from it
+            if (text && b + 1 <= top - 1) b++;      // and of the line above or below
+            if (text && t - 1 >= bottom + 1) t--;
             // on the side it is farthest away: a tail that hangs a pixel into this line at the row's other end cuts nothing above it
             double over = top - b, under = t - bottom, before = left - r, after = l - right;
             double most = Math.Max(Math.Max(over, under), Math.Max(before, after));
@@ -225,7 +237,7 @@ public sealed class PhoneMeasure
             Other(e.Position.X, e.Position.Y, e.End.X, e.End.Y, true);
         }
         var self = s.Part;
-        foreach (var (part, b) in free) if (part != self) Other(b.Position.X, b.Position.Y, b.End.X, b.End.Y);
+        foreach (var (part, b) in free) if (part != self) Other(b.Position.X, b.Position.Y, b.End.X, b.End.Y, part.Kind == PhoneKind.Text);
         foreach (var i in s.Part.Icons) if (PhoneArt.Owns(i.Name)) Other(i.Box.X + s.Dx, i.Box.Y + s.Dy, i.Box.Right + s.Dx, i.Box.Bottom + s.Dy);
         return new PhoneRect(start, from, end - start, to - from);
     }
