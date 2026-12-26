@@ -60,7 +60,8 @@ public sealed partial class BossRewardCanvas : PlainCanvas
             page.Clear();
             var at = pics.PlaceOf(Dialog, "m_profile") ?? At(162, 62);
             DrawPicture(page, Own(pics, Portrait), at);
-            DrawImage(page, win.Model.Portrait, at, 98, 99);
+            // The movie leaves two units of the frame free on every side.
+            DrawImage(page, win.Model.Portrait, at + new Vector2(2, 2), 94, 95);
             One(page, Dialog, "m_title", win.Model.Title, Vector2.Zero);
         }
         if ((d & PlainDirty.Rows) != 0)

@@ -154,10 +154,35 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
 
     public readonly FinderLayout Layout = new();
     readonly List<object> rooms = new();
+    int lit;
 
     public FinderWindow(FinderModel model = null) : base(model, new ListScroll())
     {
         LayOut(true);
+        lit = FirstMedium();
+    }
+
+    /// <summary>The first tile under the recommended ones: the movie has it selected in a new list.</summary>
+    int FirstMedium()
+    {
+        int index = 0;
+        foreach (var g in Model.Groups)
+        {
+            if (!g.Recommended && g.Rooms.Count > 0) return index;
+            index += g.Rooms.Count;
+        }
+        return -1;
+    }
+
+    /// <summary>The recommended tiles have no chosen look; a press on one leaves the mark where it is.</summary>
+    bool Recommended(int index)
+    {
+        foreach (var g in Model.Groups)
+        {
+            if (index < g.Rooms.Count) return g.Recommended;
+            index -= g.Rooms.Count;
+        }
+        return false;
     }
 
     public bool LevelTab => Model.Tab == FinderModel.LevelTab;
@@ -187,7 +212,7 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
 
     protected override void Refreshed(PlainDirty what)
     {
-        if ((what & PlainDirty.Rows) != 0) LayOut(true);
+        if ((what & PlainDirty.Rows) != 0) { LayOut(true); lit = FirstMedium(); }
         if ((what & (PlainDirty.Rows | PlainDirty.Values)) != 0) HoverAgain();
     }
 
@@ -241,6 +266,7 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
         FinderPart.LevelTab => LevelTab,
         FinderPart.EventTab => !LevelTab,
         FinderPart.Level => hit.Index == Model.Level,
+        FinderPart.Tile => hit.Index == lit,
         _ => false,
     };
 
@@ -266,7 +292,7 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
             case FinderPart.Setting: Model.Setting(); break;
             case FinderPart.Detail: Model.Detail(); break;
             case FinderPart.Lobby: Model.AskLobby((int)Model.Groups[hit.Index].GroupType); break;
-            case FinderPart.Tile: Model.OpenRoom(RoomOf(hit.Index).Id); break;
+            case FinderPart.Tile: if (!Recommended(hit.Index)) { lit = hit.Index; Mark(PlainDirty.Look); } Model.OpenRoom(RoomOf(hit.Index).Id); break;
         }
     }
 

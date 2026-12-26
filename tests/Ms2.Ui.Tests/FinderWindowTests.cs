@@ -249,6 +249,25 @@ public class FinderWindowTests
     }
 
     [Test, GameData]
+    public void TheFirstGroupTileIsChosenUntilAnotherIsPressed()
+    {
+        var k = Make(false);
+        var w = k.B.Pc;
+        int count = k.M.Groups.Sum(static g => g.Rooms.Count), first = k.M.Groups.Where(static g => g.Recommended).Sum(static g => g.Rooms.Count);
+        string Chosen() => string.Join(",", Enumerable.Range(0, count).Where(i => w.StateOf(new((int)FinderPart.Tile, i)).StartsWith("selected")));
+        Assert.That(Chosen(), Is.EqualTo($"{first}"));
+        Assert.That(first, Is.GreaterThan(0), "a list with recommended rooms");
+        k.Do(FinderPart.Tile, 0);
+        Assert.That(Chosen(), Is.EqualTo($"{first}"), "a recommended tile does not take the mark");
+        k.Do(FinderPart.Tile, first + 1);
+        Assert.That(Chosen(), Is.EqualTo($"{first + 1}"));
+        k.Do(FinderPart.Level, k.M.Level == 0 ? 1 : 0);
+        first = k.M.Groups.Where(static g => g.Recommended).Sum(static g => g.Rooms.Count);
+        count = k.M.Groups.Sum(static g => g.Rooms.Count);
+        Assert.That(Chosen(), Is.EqualTo(first < count ? $"{first}" : ""), "a new list starts anew");
+    }
+
+    [Test, GameData]
     public void EveryOtherButtonOpensItsWindowOnce()
     {
         foreach (bool phone in Forms)

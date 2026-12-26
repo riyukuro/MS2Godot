@@ -21,7 +21,7 @@ public partial class HudScene
     UiModel dungeonModel;
     Action unwatchDungeonControlCenter;
 
-    bool DungeonControlCenterOpen => dungeonControlCenter != null && !dungeonControlCenter.IsClosed;
+    bool DungeonControlCenterOpen => dungeonControlCenter != null && dungeonControlCenterMovie != null && !dungeonControlCenter.IsClosed;
 
     /// <summary>The 0x53 and 0x1a feeds; once per scene (the client registers them in OnLoadComplete and drops them at close).</summary>
     void WatchDungeonControlCenter()
@@ -275,7 +275,7 @@ public partial class HudScene
     DungeonPopupRewardController dungeonPopupReward;
     MovieDialog dungeonPopupRewardMovie;
 
-    bool DungeonPopupRewardOpen => dungeonPopupReward != null && !dungeonPopupReward.IsClosed;
+    bool DungeonPopupRewardOpen => dungeonPopupReward != null && dungeonPopupRewardMovie != null && !dungeonPopupReward.IsClosed;
 
     /// <summary>What the united reward panel of the popup and the search dialog reads: the record book, the player, the send, the chat.</summary>
     DungeonRewardEnv NewDungeonRewardEnv()

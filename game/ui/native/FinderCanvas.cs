@@ -31,7 +31,7 @@ public sealed partial class FinderCanvas : PlainCanvas
     readonly FinderWindowHost host;
     public FinderWindow Window => win;
 
-    DrawLayer back, page, texts, busy, busyArrow, busyPulse, tabLight, levelLight, check, list, heads;
+    DrawLayer back, page, texts, busy, busyArrow, busyPulse, levelTabLight, eventTabLight, levelLight, check, list, heads;
     Part levelTab, eventTab, bookmark, search, match, cancel, setting, detail, info;
     readonly Part[] levels = new Part[LevelsDrawn.Length];
     readonly List<Part> lobbies = new();
@@ -70,8 +70,8 @@ public sealed partial class FinderCanvas : PlainCanvas
         Own(p, LevelList);
         Own(p, EventList);
         foreach (string tab in new[] { LevelTab, EventTab }) Rests(p, tab, f => TabPicture(p, tab, f));
-        p.Sweep(LevelTabLight);
-        p.Sweep(EventTabLight);
+        p.Sweep(LevelTabLight, stencils: true);
+        p.Sweep(EventTabLight, stencils: true);
         foreach (int level in LevelsDrawn)
         {
             Rests(p, LevelOf(level));
@@ -103,7 +103,7 @@ public sealed partial class FinderCanvas : PlainCanvas
         (busy, busyArrow, busyPulse) = (NewLayer(), NewLayer(), NewLayer());
         levelTab = NewPart(LevelTab, 0, p => DrawTab(p, LevelTabAt, "tab_scenario"));
         eventTab = NewPart(EventTab, 0, p => DrawTab(p, EventTabAt, "tab_etc"));
-        tabLight = NewLayer(true);
+        (levelTabLight, eventTabLight) = (MakeLight(LevelTab, LevelTabLight, LevelTabAt), MakeLight(EventTab, EventTabLight, EventTabAt));
         bookmark = NewPart(Plate, 0, p => DrawLabel(p, pics.Get(Plate, p.Frame, LabelWide), At(1261, 187), "bookmark"));
         search = NewPart(Yellow, 0, p => DrawFind(p, At(133, 88), "find"));
         match = NewPart(Yellow, 1, p => DrawFind(p, At(376, 88), "match"));
@@ -131,14 +131,14 @@ public sealed partial class FinderCanvas : PlainCanvas
     void DrawLabel(Part p, NativePicture picture, Vector2 at, string text)
     {
         DrawPicture(p.Layer, picture, at);
-        One(p.Layer, Named(picture, TextField), assets.Str(Text + text), at);
+        Lines(p.Layer, Named(picture, TextField), assets.Str(Text + text), at);
     }
 
     void DrawFind(Part p, Vector2 at, string text)
     {
         var picture = pics.Get(p.Symbol, p.Frame);
         DrawPicture(p.Layer, picture, at);
-        Lines(p.Layer, Named(picture, TextField), assets.Str(Text + text), at, middle: true);
+        Lines(p.Layer, Named(picture, TextField), assets.Str(Text + text), at);
     }
 
     /// <summary>The place of a level's button in the row, −1 when the row has none.</summary>
@@ -167,6 +167,8 @@ public sealed partial class FinderCanvas : PlainCanvas
     {
         if (win.RoomOf(tile.Index) is not { } room) return;
         var at = At(tile.Box.X, tile.Box.Y);
+        // a group's tile has its colours under the pointer and while it is the chosen one; all else on it is black and white
+        SetGray(p.Layer, tile.Kind == FinderTile.Medium && p.State is "up" or "down" or "disabled");
         DrawPicture(p.Layer, Under(pics, p.Symbol, p.Frame), at);
         if (room.Banner.Length > 0) DrawImage(p.Layer, room.Banner, at, tile.Box.W, tile.Box.H);
         DrawPicture(p.Layer, Over(pics, p.Symbol, p.Frame), at);
@@ -212,6 +214,8 @@ public sealed partial class FinderCanvas : PlainCanvas
         if (win.LevelTab)
         {
             Ground(page, LevelPage, LevelPageAt);
+            var head = Field(LevelPage, "m_dungeonSelectTxt");
+            Lines(page, head, assets.Str(head.Initial), LevelPageAt);
             Ground(page, LevelList, LevelListAt);
         }
         else Ground(page, EventList, EventListAt);
@@ -219,9 +223,17 @@ public sealed partial class FinderCanvas : PlainCanvas
         RenderingServer.CanvasItemSetClip(list.Id, true);
         if (litTab == win.Model.Tab) return;
         litTab = win.Model.Tab;
-        tabLight.Clear();
-        // The light stands where its button has it in the selected look; the renderer plays it.
-        pics.Sweep(win.LevelTab ? LevelTabLight : EventTabLight).Draw(tabLight, (win.LevelTab ? LevelTabAt : EventTabAt) + LightIn(win.LevelTab ? LevelTab : EventTab));
+        RenderingServer.CanvasItemSetVisible(levelTabLight.Id, win.LevelTab);
+        RenderingServer.CanvasItemSetVisible(eventTabLight.Id, !win.LevelTab);
+    }
+
+    /// <summary>A tab's light, where its button has it in the selected look; the renderer plays it.</summary>
+    DrawLayer MakeLight(string tab, string light, Vector2 at)
+    {
+        var l = NewLayer();
+        RenderingServer.CanvasItemSetTransform(l.Id, new Transform2D(0, at + LightIn(tab)));
+        pics.Sweep(light, stencils: true).Run(this, l);
+        return l;
     }
 
     Vector2 LightIn(string tab)

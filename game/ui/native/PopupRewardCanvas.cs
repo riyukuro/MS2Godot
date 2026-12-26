@@ -14,7 +14,7 @@ public sealed partial class PopupRewardCanvas : PlainCanvas
     const string Dialog = "UIDungeonPopupRewardDialog", United = Dialog + "/m_unitedReward", GaugeBar = United + "/m_gauge";
     const string Item = "UIDungeonSearchUnitedRewardItem", ItemGround = Item + "/m_bg", Point = Item + "/m_point", Check = Item + "/m_check";
     const string Count = "UIDungeonSearch_button_level", Reset = "export_btn_type_b_148", Info = "export_btn_info";
-    const string WeeklyText = "m_rewardWeekly", DailyText = "m_rewardDaily";
+    const string WeeklyTitle = "rewardWeeklyTitle", WeeklyText = "m_rewardWeekly", DailyText = "m_rewardDaily";
     /// <summary>The counts move up by this much where the reset button stands below them (FUN_140e142f0).</summary>
     const float ResetLift = 22;
     static readonly StringName NodeName = "PopupRewardCanvas";
@@ -96,7 +96,9 @@ public sealed partial class PopupRewardCanvas : PlainCanvas
             var lift = unitedAt - At(0, m.ResetVisible ? ResetLift : 0);
             if (win.At.CountBlock)
             {
-                One(counts, United, WeeklyText, m.Weekly, lift);
+                var title = Field(United, WeeklyTitle);
+                Lines(counts, title, assets.Str(title.Initial), lift, middle: true);
+                DrawText(counts, Field(United, WeeklyText), m.Weekly, lift, middle: true);
                 if (m.DailyVisible) One(counts, United, DailyText, m.Daily, lift);
             }
             var bar = pics.TransformOf(United, "m_gauge") ?? Transform2D.Identity;
@@ -125,7 +127,7 @@ public sealed partial class PopupRewardCanvas : PlainCanvas
             DrawPicture(grounds, EmptySlot(pics), At(box.X, box.Y));
             SetSlot(i, s.Binding, box);
             if (s.Reached) DrawPicture(checks, pics.Get(Check), at + Of("m_check"));
-            Ground(checks, Count, at + Of("m_rewardCount"));
+            DrawPicture(checks, Own(pics, Count), at + Of("m_rewardCount"));
             One(checks, Count, TextField, s.Count, at + Of("m_rewardCount"));
         }
     }
