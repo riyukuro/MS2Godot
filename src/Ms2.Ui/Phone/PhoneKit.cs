@@ -395,10 +395,10 @@ public sealed class PhoneKit
         return lines;
     }
 
-    /// <summary>A picture inside a text: as high as its letters with their tails, and the room after it.</summary>
+    /// <summary>A picture inside a text: as high as its letters with their tails, and the room after it: small letters too have a clear pixel on both sides of it, also a "/" that leans over to it.</summary>
     public static int SignHeight(int size) => size;
     public int SignWidth(string icon, int size) => (int)Math.Round(SignHeight(size) * Shape(icon));
-    public static int SignGap(int size) => size / 5;
+    public static int SignGap(int size) => Math.Max(4, size / 5);
 
     /// <summary>One wrapped line of a text, its first letter at <paramref name="x"/>, in a row of <paramref name="pitch"/> from <paramref name="y"/>.</summary>
     public PhonePart Line(string name, PhoneRun[] runs, int size, int x, int y, int pitch)
