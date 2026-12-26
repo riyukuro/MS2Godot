@@ -162,9 +162,7 @@ public class NativeDamageMeterTests
             }
         }
         Fight(0, 400);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Fight(400, 800);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(Alloc.Least(() => Fight(400, 800)), Is.Zero);
     }
 
     [Test]

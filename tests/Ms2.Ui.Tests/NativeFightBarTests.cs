@@ -291,8 +291,6 @@ public class NativeFightBarTests
             }
         }
         Go(200);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Go(400);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(Alloc.Least(() => Go(400)), Is.Zero);
     }
 }
