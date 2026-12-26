@@ -112,6 +112,26 @@ public sealed partial class InventoryController
         return d.IsRideItem || d.IsSkillItem || d.Type == 2 && d.SkillId != 0 ? BagMain.Use : BagMain.None;
     }
 
+    /// <summary>What the main button does with an item of this kind while no window asks for another act: put it on, or the double
+    /// click's use.</summary>
+    public static BagMain UsualAct(ItemData d) => d == null ? BagMain.None : d.Type == 1 || d.IsGemItem ? BagMain.Equip : UseOf(d);
+
+    /// <summary>The words on the main button for <see cref="UsualAct"/>, as <see cref="MainOffer"/> has them; "" for none.</summary>
+    /// <param name="common">The game's own texts by key (GameTables.Common).</param>
+    public static string UsualLabel(BagMain act, Func<string, string> common)
+    {
+        string Word(string key, string own) => OwnWords.GameWord(common(key), OfferKey + own, OwnWords.Row(OfferKey + own));
+        return act switch
+        {
+            BagMain.Equip => Word("s_lapenshard_tabname_equip", "equip"),
+            BagMain.Use => Word("s_pet_training_dialog_confirm_button", "use"),
+            BagMain.Open => OwnWords.Row(OfferKey + "open"),
+            BagMain.Read => OwnWords.Row(OfferKey + "read"),
+            BagMain.Learn => OwnWords.Row(OfferKey + "learn"),
+            _ => "",
+        };
+    }
+
     /// <summary>The changes this item allows, in the order they are shown; the ones it does not allow are not in it.</summary>
     public void Changes(Item item, List<BagChange> into)
     {

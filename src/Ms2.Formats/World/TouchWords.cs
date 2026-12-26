@@ -10,7 +10,7 @@ namespace Ms2.Formats.World;
 /// not. The words are swapped where a text is handed out to be drawn and only while <see cref="On"/>; the data and the tables
 /// read from it are never changed. The client has no text of its own for a finger, so the new words are ours, and they name
 /// what the touch layer really does: a long touch does what the double click and the right button do, a tap is the left
-/// button, two fingers are the wheel. A text whose mouse words are not all known, or that asks for Shift with a click, which
+/// button, two fingers are the wheel. In the bag a tap and the main button do it (TouchWords.Bag.cs). A text whose mouse words are not all known, or that asks for Shift with a click, which
 /// no finger can do, stays as the data has it: never half of it.
 /// </summary>
 public static partial class TouchWords
@@ -180,7 +180,9 @@ public static partial class TouchWords
         {
             if (done.TryGetValue(text, out var known)) return known;
             if (done.Count >= Kept) done.Clear();
-            return done[text] = MayName(text) ? Swap(text, Swaps, Left, false) : text;
+            if (!MayName(text)) return done[text] = text;
+            var shown = Swap(text, Swaps, Left, false);
+            return done[text] = ReferenceEquals(shown, text) ? text : Swap(shown, BagTaps, null, false);
         }
     }
 
@@ -198,8 +200,8 @@ public static partial class TouchWords
     internal static bool AsksForMore(string text) => NoFinger.IsMatch(Tag.Replace(text, "").Replace("\\n", "\u2028"));
 
     /// <summary>The text with every rule applied. The same string when nothing changed (<paramref name="changed"/>: the caller
-    /// changes something in it anyway), when it asks for something no finger does, or when a word of <paramref name="left"/> is
-    /// still in it.</summary>
+    /// changes something in it anyway), when it asks for something no finger does, or when a word of <paramref name="left"/>
+    /// (null: none) is still in it.</summary>
     static string Swap(string text, (Regex From, string To)[] rules, Regex left, bool changed)
     {
         // the text without its tags, and for each letter the piece between two tags it came from
@@ -236,7 +238,7 @@ public static partial class TouchWords
                 m = from.Match(s, m.Index + r.Length);
             }
         }
-        if (!changed || left.IsMatch(s)) return text;
+        if (!changed || left != null && left.IsMatch(s)) return text;
         var o = new StringBuilder(text.Length + 16);
         int c = 0;
         for (int t = 0; t <= tags.Count; t++)

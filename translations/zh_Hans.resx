@@ -694,6 +694,9 @@
   <data name="$s_ms2godot_bag_learn" xml:space="preserve">
     <value>学习</value>
   </data>
+  <data name="$s_ms2godot_bag_how" xml:space="preserve">
+    <value>在背包中：先点击它，再点击“{0}”。</value>
+  </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
     <value>此道具无法交易。</value>
   </data>

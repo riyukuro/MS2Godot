@@ -696,6 +696,9 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_bag_learn" xml:space="preserve">
     <value>Lernen</value>
   </data>
+  <data name="$s_ms2godot_bag_how" xml:space="preserve">
+    <value>Im Inventar: antippen, dann {0}.</value>
+  </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
     <value>Diesen Gegenstand kannst du nicht handeln.</value>
   </data>

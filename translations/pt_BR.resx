@@ -696,6 +696,9 @@ Leve um equipamento além do limite de encantamento.</value>
   <data name="$s_ms2godot_bag_learn" xml:space="preserve">
     <value>Aprender</value>
   </data>
+  <data name="$s_ms2godot_bag_how" xml:space="preserve">
+    <value>No inventário: toque nele e depois em {0}.</value>
+  </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
     <value>Este item não pode ser negociado.</value>
   </data>
