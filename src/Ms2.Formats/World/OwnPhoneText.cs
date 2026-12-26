@@ -2,7 +2,7 @@ namespace Ms2.Formats.World;
 
 /// <summary>
 /// Our own texts of the phone pages of the npc shop, the black market, the enchant transfer, the trade, the party search, the guild, the mail and the world map,
-/// of the menu after a held finger, of the options window, of the first start (the setup's status lines, the help, the line about the size) and of the windows
+/// of the menu after a held finger, of the house, of the options window, of the first start (the setup's status lines, the help, the line about the size) and of the windows
 /// used with a gamepad, in the languages beside English (<see cref="GameStrings.OwnFlashText"/>) and Korean (<see cref="OwnKoreanText"/>),
 /// by string folder. The rest of our texts is in a file per language (<see cref="OwnGermanText"/> and so on). A language's table takes them
 /// where neither its data nor a translation file has the key.
@@ -32,6 +32,7 @@ public static class OwnPhoneText
         "setup_graphics", "setup_opening", "setup_field", "setup_frames",
         "option_in_game", "option_go_there", "option_keep", "option_reset_row", "option_results", "option_no_match", "option_one_match",
         "option_matches", "option_first_match", "option_filter_keys", "option_filter_clear", "option_unbind", "options_next_map", "options_not_saved",
+        "house_tools", "house_home", "house_points", "house_piece",
     };
 
     /// <summary>A language's texts by its string folder. They are made when they are first asked for: a player reads one language.</summary>
@@ -59,7 +60,8 @@ public static class OwnPhoneText
             "UI-Code wird geprüft", "Die Oberfläche wird aus deinen Spieldateien erstellt (erster Start mit diesen Dateien)...", "UI-Filme werden gelesen", "UI-Code wird übersetzt", "UI-Code wird kompiliert", "UI-Code wird für dieses Gerät kompiliert",
             "UI-Layouts werden gelesen", "UI-Bilder werden gelesen", "Charakteranimationen werden vorbereitet", "Straßenlampen werden gelesen", "Fertig", "Die Grafik wird für dieses Gerät vorbereitet (einmalig)...", "Die Fenster des Spiels werden geöffnet", "Das Gebiet wird geladen", "Die Grafik des Gebiets wird kompiliert: bisher {0} Bilder",
             "Verf\u00FCgbar, sobald du im Spiel bist", "Barrierefreiheit", "Abbrechen", "Diese Option auf den Standard zur\u00FCcksetzen?", "Suchergebnisse", "Keine Treffer", "1 Treffer",
-            "{0} Treffer", "Zum ersten Treffer", "Tasten filtern...", "Filter leeren", "Taste entfernen", "Einige \u00C4nderungen wirken erst auf der n\u00E4chsten Karte.", "Die Einstellungen konnten nicht gespeichert werden. Sie gehen verloren, wenn du das Spiel schlie\u00DFt.")),
+            "{0} Treffer", "Zum ersten Treffer", "Tasten filtern...", "Filter leeren", "Taste entfernen", "Einige \u00C4nderungen wirken erst auf der n\u00E4chsten Karte.", "Die Einstellungen konnten nicht gespeichert werden. Sie gehen verloren, wenn du das Spiel schlie\u00DFt.",
+            "Werkzeuge", "Haus", "Punkte", "Einrichtung einstellen")),
         ["pt"] = new(() => Rows(OwnPortugueseText.Rows,
             "Merets", "Mais", "Escolha um item", "Este", "Equipado",
             "Só no equipado", "Prévia", "Mostrar no bate-papo", "Guia", "Ação principal",
@@ -82,7 +84,8 @@ public static class OwnPhoneText
             "Verificando o código da interface", "Criando a interface com os arquivos do seu jogo (primeira vez com estes arquivos)...", "Lendo os filmes da interface", "Convertendo o código da interface", "Compilando o código da interface", "Compilando o código da interface para este dispositivo",
             "Lendo os layouts da interface", "Lendo as imagens da interface", "Preparando as animações dos personagens", "Lendo os postes de luz", "Pronto", "Preparando os gráficos para este dispositivo (só uma vez)...", "Abrindo as janelas do jogo", "Carregando o mapa", "Compilando os gráficos do mapa: {0} quadros até agora",
             "Dispon\u00EDvel depois de entrar no jogo", "Acessibilidade", "Cancelar", "Voltar esta op\u00E7\u00E3o ao padr\u00E3o?", "Resultados da busca", "Nenhum resultado", "1 resultado",
-            "{0} resultados", "Ir ao primeiro resultado", "Filtrar teclas...", "Limpar filtro", "Remover tecla", "Algumas mudan\u00E7as s\u00F3 valem no pr\u00F3ximo mapa.", "N\u00E3o foi poss\u00EDvel salvar as configura\u00E7\u00F5es. Elas se perdem quando voc\u00EA fecha o jogo.")),
+            "{0} resultados", "Ir ao primeiro resultado", "Filtrar teclas...", "Limpar filtro", "Remover tecla", "Algumas mudan\u00E7as s\u00F3 valem no pr\u00F3ximo mapa.", "N\u00E3o foi poss\u00EDvel salvar as configura\u00E7\u00F5es. Elas se perdem quando voc\u00EA fecha o jogo.",
+            "Ferramentas", "Casa", "Pontos", "Ajustar o m\u00F3vel")),
         ["fr"] = new(() => Rows(OwnFrenchText.Rows,
             "Merets", "Plus", "Choisis un objet", "Celui-ci", "Équipé",
             "Seulement sur l'objet équipé", "Aperçu", "Montrer dans le chat", "Guide", "Action principale",
@@ -105,7 +108,8 @@ public static class OwnPhoneText
             "Vérification du code de l'interface", "Création de l'interface à partir de tes fichiers du jeu (premier lancement avec ces fichiers)...", "Lecture des animations de l'interface", "Conversion du code de l'interface", "Compilation du code de l'interface", "Compilation du code de l'interface pour cet appareil",
             "Lecture des mises en page de l'interface", "Lecture des images de l'interface", "Préparation des animations des personnages", "Lecture des lampadaires", "Terminé", "Préparation des graphismes pour cet appareil (une seule fois)...", "Ouverture des fenêtres du jeu", "Chargement de la carte", "Compilation des graphismes de la carte : {0} images pour l'instant",
             "Disponible une fois en jeu", "Accessibilité", "Annuler", "Remettre cette option \u00E0 sa valeur par d\u00E9faut ?", "R\u00E9sultats", "Aucun r\u00E9sultat", "1 r\u00E9sultat",
-            "{0} r\u00E9sultats", "Aller au premier r\u00E9sultat", "Filtrer les touches...", "Effacer le filtre", "Retirer la touche", "Certains changements prennent effet sur la prochaine carte.", "Les param\u00E8tres n'ont pas pu \u00EAtre enregistr\u00E9s. Ils seront perdus quand tu fermeras le jeu.")),
+            "{0} r\u00E9sultats", "Aller au premier r\u00E9sultat", "Filtrer les touches...", "Effacer le filtre", "Retirer la touche", "Certains changements prennent effet sur la prochaine carte.", "Les param\u00E8tres n'ont pas pu \u00EAtre enregistr\u00E9s. Ils seront perdus quand tu fermeras le jeu.",
+            "Outils", "Maison", "Points", "R\u00E9gler le meuble")),
         ["es"] = new(() => Rows(OwnSpanishText.Rows,
             "Merets", "Más", "Elige un objeto", "Este", "Equipado",
             "Solo en el equipado", "Vista previa", "Mostrar en el chat", "Guía", "Acción principal",
@@ -128,7 +132,8 @@ public static class OwnPhoneText
             "Comprobando el código de la interfaz", "Creando la interfaz con los archivos de tu juego (primer inicio con estos archivos)...", "Leyendo las animaciones de la interfaz", "Convirtiendo el código de la interfaz", "Compilando el código de la interfaz", "Compilando el código de la interfaz para este dispositivo",
             "Leyendo los diseños de la interfaz", "Leyendo las imágenes de la interfaz", "Preparando las animaciones de los personajes", "Leyendo las farolas", "Listo", "Preparando los gráficos para este dispositivo (solo una vez)...", "Abriendo las ventanas del juego", "Cargando el mapa", "Compilando los gráficos del mapa: {0} fotogramas hasta ahora",
             "Disponible cuando entres en el juego", "Accesibilidad", "Cancelar", "\u00BFRestablecer esta opci\u00F3n a su valor inicial?", "Resultados", "Sin resultados", "1 resultado",
-            "{0} resultados", "Ir al primer resultado", "Filtrar teclas...", "Borrar el filtro", "Quitar la tecla", "Algunos cambios se aplican en el pr\u00F3ximo mapa.", "No se pudieron guardar los ajustes. Se perder\u00E1n cuando cierres el juego.")),
+            "{0} resultados", "Ir al primer resultado", "Filtrar teclas...", "Borrar el filtro", "Quitar la tecla", "Algunos cambios se aplican en el pr\u00F3ximo mapa.", "No se pudieron guardar los ajustes. Se perder\u00E1n cuando cierres el juego.",
+            "Herramientas", "Casa", "Puntos", "Ajustar el mueble")),
         ["cn"] = new(() => Rows(OwnChineseText.Rows,
             "蘑菇币", "更多", "请选择道具", "此道具", "已装备",
             "仅限已装备的道具", "预览", "发送到聊天", "指南", "主要操作",
@@ -151,7 +156,8 @@ public static class OwnPhoneText
             "正在检查界面代码", "正在用客户端文件制作界面（首次启动）...", "正在读取界面动画", "正在转换界面代码", "正在编译界面代码", "正在为此设备编译界面代码",
             "正在读取界面布局", "正在读取界面图片", "正在准备角色动作", "正在读取路灯", "完成", "正在为此设备准备画面（仅一次）...", "正在打开游戏窗口", "正在载入地图", "正在编译地图画面：已完成{0}帧",
             "\u8FDB\u5165\u6E38\u620F\u540E\u53EF\u7528", "\u8F85\u52A9\u529F\u80FD", "\u53D6\u6D88", "\u8981\u5C06\u6B64\u9009\u9879\u6062\u590D\u4E3A\u9ED8\u8BA4\u8BBE\u7F6E\u5417\uFF1F", "\u641C\u7D22\u7ED3\u679C", "\u6CA1\u6709\u5339\u914D\u9879", "1\u4E2A\u5339\u914D\u9879",
-            "{0}\u4E2A\u5339\u914D\u9879", "\u524D\u5F80\u7B2C\u4E00\u4E2A\u5339\u914D\u9879", "\u7B5B\u9009\u6309\u952E...", "\u6E05\u9664\u7B5B\u9009", "\u89E3\u9664\u6309\u952E", "\u90E8\u5206\u66F4\u6539\u5C06\u5728\u8FDB\u5165\u4E0B\u4E00\u5F20\u5730\u56FE\u65F6\u751F\u6548\u3002", "\u65E0\u6CD5\u5C06\u8BBE\u7F6E\u5199\u5165\u78C1\u76D8\u3002\u5173\u95ED\u6E38\u620F\u540E\uFF0C\u8FD9\u4E9B\u8BBE\u7F6E\u5C06\u4F1A\u4E22\u5931\u3002")),
+            "{0}\u4E2A\u5339\u914D\u9879", "\u524D\u5F80\u7B2C\u4E00\u4E2A\u5339\u914D\u9879", "\u7B5B\u9009\u6309\u952E...", "\u6E05\u9664\u7B5B\u9009", "\u89E3\u9664\u6309\u952E", "\u90E8\u5206\u66F4\u6539\u5C06\u5728\u8FDB\u5165\u4E0B\u4E00\u5F20\u5730\u56FE\u65F6\u751F\u6548\u3002", "\u65E0\u6CD5\u5C06\u8BBE\u7F6E\u5199\u5165\u78C1\u76D8\u3002\u5173\u95ED\u6E38\u620F\u540E\uFF0C\u8FD9\u4E9B\u8BBE\u7F6E\u5C06\u4F1A\u4E22\u5931\u3002",
+            "\u5DE5\u5177", "\u623F\u5C4B", "\u70B9\u6570", "\u5BB6\u5177\u8BBE\u7F6E")),
         ["jp"] = new(() => Rows(OwnJapaneseText.Rows,
             "メロット", "その他", "アイテムを選んでください", "このアイテム", "装備中",
             "装備中のものだけ", "プレビュー", "チャットに表示", "ガイド", "メイン操作",
@@ -174,7 +180,8 @@ public static class OwnPhoneText
             "UIコードを確認中", "ゲームファイルからUIを作成中（このファイルでの初回起動）...", "UIムービーを読み込み中", "UIコードを変換中", "UIコードをコンパイル中", "この端末用にUIコードをコンパイル中",
             "UIレイアウトを読み込み中", "UI画像を読み込み中", "キャラクターの動きを準備中", "街灯を読み込み中", "完了", "この端末用にグラフィックを準備中（初回のみ）...", "ゲームのウィンドウを開いています", "マップを読み込み中", "マップのグラフィックをコンパイル中：現在{0}フレーム",
             "\u30B2\u30FC\u30E0\u306B\u5165\u308B\u3068\u4F7F\u3048\u307E\u3059", "アクセシビリティ", "\u30AD\u30E3\u30F3\u30BB\u30EB", "\u3053\u306E\u8A2D\u5B9A\u3092\u521D\u671F\u5024\u306B\u623B\u3057\u307E\u3059\u304B\uFF1F", "\u691C\u7D22\u7D50\u679C", "\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F", "1\u4EF6",
-            "{0}\u4EF6", "\u6700\u521D\u306E\u7D50\u679C\u3078\u79FB\u52D5", "\u30AD\u30FC\u3092\u7D5E\u308A\u8FBC\u3080...", "\u7D5E\u308A\u8FBC\u307F\u3092\u89E3\u9664", "\u5272\u308A\u5F53\u3066\u3092\u89E3\u9664", "\u4E00\u90E8\u306E\u5909\u66F4\u306F\u6B21\u306E\u30DE\u30C3\u30D7\u304B\u3089\u9069\u7528\u3055\u308C\u307E\u3059\u3002", "\u8A2D\u5B9A\u3092\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u30B2\u30FC\u30E0\u3092\u7D42\u4E86\u3059\u308B\u3068\u5931\u308F\u308C\u307E\u3059\u3002")),
+            "{0}\u4EF6", "\u6700\u521D\u306E\u7D50\u679C\u3078\u79FB\u52D5", "\u30AD\u30FC\u3092\u7D5E\u308A\u8FBC\u3080...", "\u7D5E\u308A\u8FBC\u307F\u3092\u89E3\u9664", "\u5272\u308A\u5F53\u3066\u3092\u89E3\u9664", "\u4E00\u90E8\u306E\u5909\u66F4\u306F\u6B21\u306E\u30DE\u30C3\u30D7\u304B\u3089\u9069\u7528\u3055\u308C\u307E\u3059\u3002", "\u8A2D\u5B9A\u3092\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u30B2\u30FC\u30E0\u3092\u7D42\u4E86\u3059\u308B\u3068\u5931\u308F\u308C\u307E\u3059\u3002",
+            "\u30C4\u30FC\u30EB", "\u30CF\u30A6\u30B9", "\u30DD\u30A4\u30F3\u30C8", "\u5BB6\u5177\u306E\u8A2D\u5B9A")),
     });
 
     internal sealed class OnFirstUse(Dictionary<string, Lazy<IReadOnlyDictionary<string, string>>> made) : IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>

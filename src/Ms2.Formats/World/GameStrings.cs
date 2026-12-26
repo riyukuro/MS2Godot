@@ -915,6 +915,10 @@ public sealed class GameStrings
         ["$s_ms2godot_server_restarting"] = "Starting again with the game files of \"{0}\"...",
         ["$s_ms2godot_server_ask_close"] = "The game cannot start itself again here.\nClose it and start it again: it then goes on to \"{0}\".",
         ["$s_ms2godot_server_not_started"] = "The game could not start itself again.",
+        ["$s_ms2godot_house_tools"] = "Tools",
+        ["$s_ms2godot_house_home"] = "House",
+        ["$s_ms2godot_house_points"] = "Points",
+        ["$s_ms2godot_house_piece"] = "Settings of the furnishing",
     };
 
     /// <summary>
