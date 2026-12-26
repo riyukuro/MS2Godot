@@ -31,6 +31,7 @@ break_window	-		--options-file @OPTS@ --window-ui=native --window dismantle ;; -
 merge_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	420
 scroll_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
+lapenshard_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
 quest_window	-		--options-file @OPTS@ ;; --options-file @OPTS@ --part align,texts,life	420
 community_window	-		--options-file @OPTS@ ;; --options-file @OPTS@ --part align,texts,reopen ;; --options-file @OPTS@ --part sounds	600
 guild_window	-		--options-file @OPTS@ --size 1280x720 --part align ;; --options-file @OPTS@ --size 1920x1080 --part house ;; --options-file @OPTS@ ;; --options-file @OPTS@ --window-ui=native --text 150 --old-guilds	900

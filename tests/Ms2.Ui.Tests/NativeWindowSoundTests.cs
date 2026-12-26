@@ -42,6 +42,7 @@ public class NativeWindowSoundTests
         [nameof(BoardWindow)] = new[] { "None", "Body", "Item", "ItemTrack", "Chosen", "Result", "Line" },
         [nameof(SocketWindow)] = new[] { "None", "Body", "Bar", "Item", "Second", "ItemTrack", "SecondTrack", "Chosen", "Other", "Equip",
             "Line", "Hole" },
+        [nameof(LapenshardWindow)] = new[] { "None", "Body", "Bar", "Item", "Second", "ItemTrack", "SecondTrack", "Worn", "Source", "Next", "Line", "Result" },
         [nameof(BreakWindow)] = new[] { "None", "Body", "DragBar", "Info", "Item", "Result", "Preview", "BarTrack" },
         [nameof(MergeWindow)] = new[] { "None", "Body", "Item", "Crystal", "Picked", "Need", "Info", "BarTrack" },
         [nameof(ScrollWindow)] = new[] { "None", "Body", "Bar", "Slot", "Count", "Values" },

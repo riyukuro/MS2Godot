@@ -11,7 +11,7 @@ public enum BagMain
 }
 
 /// <summary>What can be done to change an item.</summary>
-public enum BagChange { Enchant, Attributes, Sockets, Empower, Transfer, LimitBreak }
+public enum BagChange { Enchant, Attributes, Sockets, Empower, Transfer, LimitBreak, Lapenshard }
 
 /// <summary>
 /// The answer to "what can be done with this item now", for a window that has buttons where the PC has the right click, the double
@@ -108,8 +108,29 @@ public sealed partial class InventoryController
         if (d.ShopId > 0) return BagMain.Open;
         if (d.IsPetItem) return BagMain.Use;
         if (d.IsGms2SkillBook || d.IsEmotionItem) return BagMain.Learn;
-        // the item skill's cast takes these three types with a skill
-        return d.Type is 2 or 5 or 9 && d.SkillId != 0 ? BagMain.Use : BagMain.None;
+        // the item skill's cast takes these three types. KMS's mounts have no skill of their own (all share one), a skill item may have
+        // none (the shared glide): QuickSlotEdit.ItemSkillId
+        return d.IsRideItem || d.IsSkillItem || d.Type == 2 && d.SkillId != 0 ? BagMain.Use : BagMain.None;
+    }
+
+    /// <summary>What the main button does with an item of this kind while no window asks for another act: put it on, or the double
+    /// click's use.</summary>
+    public static BagMain UsualAct(ItemData d) => d == null ? BagMain.None : d.Type == 1 || d.IsGemItem ? BagMain.Equip : UseOf(d);
+
+    /// <summary>The words on the main button for <see cref="UsualAct"/>, as <see cref="MainOffer"/> has them; "" for none.</summary>
+    /// <param name="common">The game's own texts by key (GameTables.Common).</param>
+    public static string UsualLabel(BagMain act, Func<string, string> common)
+    {
+        string Word(string key, string own) => OwnWords.GameWord(common(key), OfferKey + own, OwnWords.Row(OfferKey + own));
+        return act switch
+        {
+            BagMain.Equip => Word("s_lapenshard_tabname_equip", "equip"),
+            BagMain.Use => Word("s_pet_training_dialog_confirm_button", "use"),
+            BagMain.Open => OwnWords.Row(OfferKey + "open"),
+            BagMain.Read => OwnWords.Row(OfferKey + "read"),
+            BagMain.Learn => OwnWords.Row(OfferKey + "learn"),
+            _ => "",
+        };
     }
 
     /// <summary>The changes this item allows, in the order they are shown; the ones it does not allow are not in it.</summary>
@@ -126,6 +147,7 @@ public sealed partial class InventoryController
         if (Feature(0x10d) && d.UnlimitedEnchantMaxGrade != 0 && item.UnlimitedEnchantLevel != d.UnlimitedEnchantMaxGrade
             && (item.UnlimitedEnchantLevel != 0 || Model.Tables.ItemOptions.IsMaxGrade(item)))
             into.Add(BagChange.LimitBreak);
+        if (Feature(LapenshardSystemController.FeatureId) && d.IsLapenshard) into.Add(BagChange.Lapenshard);
     }
 
     /// <summary>The option group Change Attributes rolls, as its dialog asks for it.</summary>
@@ -150,6 +172,7 @@ public sealed partial class InventoryController
         BagChange.Sockets => "$s_inventory_item_socket_and_gemstone",
         BagChange.Empower => "$s_inventory_item_merge",
         BagChange.Transfer => "$s_inventory_item_enchant_transform",
+        BagChange.Lapenshard => LapenshardWindowState.TitleKey,
         _ => "$s_inventory_unlimited_enchant",
     });
 
@@ -161,6 +184,7 @@ public sealed partial class InventoryController
         BagChange.Sockets => "onClickItemSocketAndGem",
         BagChange.Empower => "onClickItemMerge",
         BagChange.Transfer => "onClickItemEnchantTransform",
+        BagChange.Lapenshard => "onClickLapenshard",
         _ => "onClickUnlimitedEnchant",
     };
 

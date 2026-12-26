@@ -38,6 +38,8 @@ public sealed class QuestDetailContext
     public Func<int, int, bool> ItemMatchesJob;
     /// <summary>GetItemRank (itemdata.cpp:2084): the item's default rank (0 when absent).</summary>
     public Func<int, int> ItemRank;
+    /// <summary>The global client shows a condition's item without a rank with rank 1 (GMS2 @0x140e1df10), the Korean one without a rank.</summary>
+    public bool UnrankedConditionIsRank1;
     /// <summary>
     /// UIQuestDialog::RewardIconName (@0x141a9cad0, uiquestdialog.cpp:980): opens an item info slot (0x11, 0x800) for
     /// (itemId, rarity, count, bindName) and returns its binding name ("" when the item has no data). Null skips slot
@@ -213,6 +215,7 @@ public static class QuestDetail
             {
                 int itemId = (int)cond.Code.FirstValue;
                 int rank = ctx.ItemRank?.Invoke(itemId) ?? 0;
+                if (rank == 0 && ctx.UnrankedConditionIsRank1) rank = 1;
                 binding = ctx.BindRewardIcon(itemId, rank, 1, $"summary{i}") ?? "";
             }
             summary.Add(new QuestInfoObject().Set("condition", log.Table.ConditionText(d.Id, i, log.State)).Set("binding", binding));

@@ -98,6 +98,7 @@ public partial class HudScene
         c.Unloaded += Drop;
         c.Closed += WatchBag(c.BagChanged);
         c.OtherInFlight = () => ItemRevertOpen && itemRevert.InFlight;
+        c.Closed += () => { if (ItemRevertOpen) itemRevert.OtherEnded(); };
         itemMerge = c;
         BindBoxAnswers();
         reopenItemMerge = () =>
@@ -127,6 +128,11 @@ public partial class HudScene
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         void On(ItemMergePacket p, Maple2.PacketLib.Tools.ByteReader r)
         {
+            Take(p, r);
+            if (ItemRevertOpen) itemRevert.OtherEnded();
+        }
+        void Take(ItemMergePacket p, Maple2.PacketLib.Tools.ByteReader r)
+        {
             var items = hudModel.Tables.Items;
             if (p.IsResult)
             {
@@ -152,6 +158,7 @@ public partial class HudScene
                     ItemReader.ReadBodyInto(r, inv, live.GameProfile);
                     if (ItemRevertOpen) itemRevert.ShowReverted(InventoryController.ToItem(inv, items));
                 }
+                else if (ItemRevertOpen) itemRevert.RevertedGone(p.Uid);
                 return;
             }
             if (ItemMergeOpen) itemMerge.OnPacket(p);

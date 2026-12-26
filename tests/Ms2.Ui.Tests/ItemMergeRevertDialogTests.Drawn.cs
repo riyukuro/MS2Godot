@@ -145,6 +145,43 @@ public partial class ItemMergeRevertDialogTests
         Assert.That(r.Sent.Select(Hex), Is.EqualTo(Once));
     }
 
+    /// <summary>A bag change during a merge darkens the button; the end of the merge lights it with no other bag change.</summary>
+    [GameData]
+    [Test]
+    public void TheEndOfAMergeGivesTheButtonBack([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = new Drawn(look);
+        r.Pick(1);
+        r.Other = true;
+        r.C.OtherEnded();
+        r.Hand.Run(1);
+        Assert.That(r.Hand.Lit, Is.False, "a merge is out");
+        r.Other = false;
+        r.C.OtherEnded();
+        r.Hand.Run(1);
+        Assert.That(r.Hand.Lit, Is.True);
+        r.Hand.Press();
+        r.C.OtherEnded();
+        r.Hand.Run(1);
+        Assert.That((r.Sent.Count, r.Hand.Lit), Is.EqualTo((1, false)), "its own request still waits");
+    }
+
+    /// <summary>The answer for an item that has left the bag closes the window, and only the answer that is waited for.</summary>
+    [GameData]
+    [Test]
+    public void AnAnswerForAnItemThatIsGoneEndsTheWait([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = new Drawn(look);
+        r.Pick(1);
+        r.C.RevertedGone(1);
+        r.Hand.Press();
+        r.Inv.Remove(1);
+        r.C.RevertedGone(2);
+        Assert.That((r.Closed, r.C.InFlight), Is.EqualTo((0, true)));
+        r.C.RevertedGone(1);
+        Assert.That((r.Closed, r.Done.Count), Is.EqualTo((1, 0)));
+    }
+
     /// <summary>The price on the button is the server's for the item that is in, with its thousands apart, and what is shown to be lost is what
     /// the item has.</summary>
     [GameData]
@@ -218,6 +255,18 @@ public partial class ItemMergeRevertDialogTests
         Assert.That((r.Sent.Select(Hex).ToArray(), r.Hand.Lit), Is.EqualTo((Once, false)), "it waits for the first one's answer");
         r.C.ShowReverted(r.Inv[1]);
         Assert.That((r.Closed, r.Done.Count), Is.EqualTo((1, 1)));
+    }
+
+    /// <summary>Whatever presses beside the button, one take-back goes out until its answer is there.</summary>
+    [GameData]
+    [Test]
+    public void ASecondYesBeforeTheAnswerSendsNothing([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look);
+        r.Pick(1);
+        if (r.Hand != null) r.Hand.Press(); else r.C.OnCallback("onOk", new object[] { "1" });
+        r.C.OnCallback("onOk", new object[] { "1" });
+        Assert.That(r.Sent.Select(Hex).ToArray(), Is.EqualTo(Once));
     }
 
     /// <summary>A click with the right button on the slot takes the item out again; not while its answer is out.</summary>

@@ -107,8 +107,16 @@ public sealed partial class ItemMergeOptionDialogController
     (long Item, long Crystal) priced;
     public bool Priced => MaterialUid != 0 && priced == (ItemUid, MaterialUid);
 
+    public Func<long> Clock { get; set; } = () => Environment.TickCount64;
+    /// <summary>What is not answered after so long never is: a server says nothing to a pick that has left the bag meanwhile.</summary>
+    public const int UnansweredMs = 10_000;
+    long pickedAt, sentAt;
+    bool PickLost => Clock() - pickedAt >= UnansweredMs;
+
     void SelectionSent()
     {
+        if (PickLost) selectionsOut = previewsOut = 0;
+        pickedAt = Clock();
         selectionsOut++;
         previewsSince = 0;
         MaterialUid = 0;
@@ -117,6 +125,8 @@ public sealed partial class ItemMergeOptionDialogController
 
     void PreviewSent()
     {
+        if (PickLost) selectionsOut = previewsOut = previewsSince = 0;
+        pickedAt = Clock();
         previewsOut++;
         previewsSince++;
     }
@@ -154,7 +164,7 @@ public sealed partial class ItemMergeOptionDialogController
     public void Choose(bool keepNew)
     {
         if (closing || !Choosing || choiceSent) return;
-        choiceSent = true;
+        (choiceSent, sentAt) = (true, Clock());
         Send(ItemMergeRequest.ChoiceOf((byte)(keepNew ? 1 : 0)));
         Refresh();
     }
@@ -197,6 +207,7 @@ public sealed partial class ItemMergeOptionDialogController
         (Phase, ItemUid, MaterialUid, Special, Proxy, FirstItem) = (held.Phase, held.Item, held.Crystal, held.Special, held.Proxy, held.First);
         (known, priced, selectionsOut, previewsOut, previewsSince) = (held.Known, held.Priced, held.SelectionsOut, held.PreviewsOut, held.PreviewsSince);
         (mergeSent, talked) = (held.MergeSent, held.Talked);
+        pickedAt = sentAt = Clock();
         materials.AddRange(held.Materials);
         RefreshMaterialBag();
         if (known) ShowPicked();
@@ -349,13 +360,13 @@ public sealed partial class ItemMergeOptionDialogController
     /// <summary>A click on an item, or on a crystal, of the lists.</summary>
     public void PickItem(long uid)
     {
-        if (InFlight || Choosing || Asking || Phase is 0 or 6 || uid == ItemUid || mergeItems.FindIndex(i => i.Uid == uid) < 0) return;
+        if (InFlight || Choosing || Asking || Phase is 0 or 6 || uid == ItemUid && (known || !PickLost) || mergeItems.FindIndex(i => i.Uid == uid) < 0) return;
         SelectItem(uid);
     }
 
     public void PickCrystal(long uid)
     {
-        if (InFlight || Choosing || Asking || Phase is 0 or 6 || !known || uid == MaterialUid || materialItems.FindIndex(i => i.Uid == uid) < 0) return;
+        if (InFlight || Choosing || Asking || Phase is 0 or 6 || !known || uid == MaterialUid && (Priced || !PickLost) || materialItems.FindIndex(i => i.Uid == uid) < 0) return;
         SelectMaterial(uid);
     }
 

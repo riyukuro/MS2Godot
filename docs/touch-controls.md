@@ -221,6 +221,9 @@ double click and the right button, a tap for the left one, two fingers for the w
 ("Accept (Space)") is left out, and so is the key in front of the words beside an npc or an object ("Space Talk"). After a mouse, a keyboard or a pad the next text has the client's words again; one that is on the
 screen already keeps its words until it is drawn anew.
 
+- In the bag a tap picks an item, the main button beside it uses it, and a hold starts to move it. So a sentence that names the bag, and
+  every text of an item that button is for, asks for a tap (`TouchWords.Bag.cs`). Such an item's tooltip ends with a line of ours that names
+  the button: "In your bag: tap it, then Use." A character and an emote of the list are still held. `BagItemTextTests` reads every item.
 - The rules are `src/Ms2.Formats/World/TouchWords*.cs`, one list for all languages. The client's data has no text for a finger,
   so the words are ours. The data and the tables read from it are never changed: a table hands out the swapped text.
 - A text keeps the client's words whole when a finger cannot do what it asks for: Shift with a click, the pad's mouse

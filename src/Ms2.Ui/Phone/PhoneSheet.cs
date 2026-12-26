@@ -94,8 +94,11 @@ public abstract partial class PhoneWindow
         a.Parts.Add(new PhonePart { Name = a.Name + " picture", Kind = PhoneKind.Slot, Look = PhoneLook.Slot, Box = new PhoneRect(box.X, box.Y, box.H, box.H), Slot = sheet.Slot, Binding = sheet.Binding });
         int x = box.X + box.H + M.Gap, w = box.Right - M.Gap - x, under = M.S(36);
         var texts = new List<(string Text, int Size, uint Color)>();
-        var (names, size) = Kit.Fit(sheet.Name, M.Big, w, box.H, 1);
-        if (names[0].EndsWith('\u2026') || size < M.S(40)) (names, size) = Kit.Fit(sheet.Name, M.S(40), w, box.H - 2 * under, 2);
+        // with nothing under it the name has the whole height, and is as large as the names of the rows below it
+        bool alone = sheet.Under.Length == 0 && sheet.Limit.Length == 0;
+        var (names, size) = Kit.Fit(sheet.Name, alone ? Math.Max(M.Big, M.Text(44)) : M.Big, w, box.H, 1);
+        if (names[0].EndsWith('\u2026') || size < (alone ? M.Text(40) : M.S(40)))
+            (names, size) = alone ? Kit.Fit(sheet.Name, M.Text(44), w, box.H, 2) : Kit.Fit(sheet.Name, M.S(40), w, box.H - 2 * under, 2);
         foreach (var n in names) texts.Add((n, size, sheet.NameColor));
         if (sheet.Under.Length > 0) texts.Add((sheet.Under, under, sheet.UnderColor));
         // three lines have room: with a name of two and a line under it, the limit is the first of the lines

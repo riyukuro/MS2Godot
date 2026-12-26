@@ -2356,6 +2356,10 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         return true;
     }
 
+    /// <summary>The icon <see cref="BuildSlotMembers"/> gives slot <paramref name="i"/>, null for no item.</summary>
+    public string IconOf(int i) =>
+        i >= 0 && i < slotCount && Model is { HasLocalPlayer: true } && ShownItemAt(i) is { } e ? ToItem(e, Model.Tables.Items)?.GetIconPath(Model.Tables) : null;
+
     /// <summary>
     /// The slot "InventoryDialog.&lt;i&gt;"'s tooltip through NotifyDragSlot::GetSlotTooltip: null for another name or a slot
     /// past the bag; an empty object when the slot gives none (GetSlotTooltip makes the object before asking the slot).

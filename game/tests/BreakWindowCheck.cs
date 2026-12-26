@@ -101,8 +101,8 @@ public partial class BreakWindowDriver : Node
         int stack = Enumerable.Range(20000001, 400000).Concat(Enumerable.Range(30000001, 2000000)).Concat(Enumerable.Range(40000001, 3000000)).FirstOrDefault(i => Tables.Items.Get(i) is { EnableBreak: not 0, IsStackable: true, HasSkinType: false } && !string.IsNullOrEmpty(Tables.ItemName(i)));
         if (stack != 0)
         {
-            var many = Item.Create(Tables.Items, stack, 60);
-            (many.Uid, many.Rarity, many.Record) = (First + 40, 1, new EquipItem { Id = stack, Uid = First + 40, Rarity = 1, Amount = 60 });
+            var many = Item.Create(Tables.Items, stack, 1);
+            (many.Uid, many.Rarity, many.Count, many.Record) = (First + 40, 1, 60, new EquipItem { Id = stack, Uid = First + 40, Rarity = 1, Amount = 60 });
             bag.Add(many);
         }
         GD.Print($"   the stack is item {stack}");
@@ -275,7 +275,7 @@ public partial class BreakWindowDriver : Node
     static readonly string[] Dismantle =
     {
         "open dismantle, away, wait 0.5, shot empty, align, press 1, started 0, cost empty",
-        "list 0 22, expect 5, away, wait 0.4, shot listed, align, cost listed, wheel 1, away, wait 0.3, shot scrolled",
+        "list 0 22, expect 5, away, wait 0.4, shot listed, align, cost listed, icons listed 10, wheel 1, away, wait 0.3, shot scrolled",
         "type, wait 0.4, shot types, choice 1, rank, wait 0.4, shot ranks, choice 3, wait 0.5, shot chosen, many",
         "press 2, yes, wait 0.4, shot film-a, wait 0.4, shot film-b, wait 1, away, shot film-c, started 1, result 5, wait 0.1, shot done-a, wait 0.3, shot done-b, wait 1, away, wait 0.4, shot done, align, cost done",
         "press 1, wait 0.6, away, wait 0.3, shot again, started 1",
@@ -285,7 +285,7 @@ public partial class BreakWindowDriver : Node
     static readonly string[] Donation =
     {
         "open donation, away, wait 0.5, shot empty, align, press 1, started 0, cost empty",
-        "list 0 22, away, wait 0.4, shot listed, wheel 1, away, wait 0.3, shot scrolled",
+        "list 0 22, away, wait 0.4, shot listed, icons listed 10, wheel 1, away, wait 0.3, shot scrolled",
         "press 2, yes, wait 0.4, shot film-a, wait 0.6, shot film-b, wait 1, away, shot film-c, started 1, looks, started 1, result 0, wait 0.2, shot done-a, wait 1.2, away, wait 0.4, shot done, cost done",
         "press 1, wait 1, gone",
     };
@@ -354,6 +354,7 @@ public partial class BreakWindowDriver : Node
                         Looks("switched");
                     }
                     break;
+                case "leak": await WindowLeak.Run(GetTree().Root, Seconds, () => Open(a[1]), () => Window?.Close(), () => [Window, Movie, Movie?.View?.Native], Check); break;
                 case "twice":
                     var old = Movie;
                     Window.Close();
@@ -376,6 +377,11 @@ public partial class BreakWindowDriver : Node
                     Move(At(bagMiddle.X, bagMiddle.Y)); await Frames(2);
                     for (int n = 0; n < Num(1); n++) { Button(MouseButton.WheelDown, true); Button(MouseButton.WheelDown, false); await Frames(2); }
                     break;
+                case "language":        // the game's from here on; the window has to be opened again for it
+                    Window?.Close();
+                    await Seconds(0.6);
+                    Check(EnchantWindowCheck.Speak((int)Num(1)), "the data has no language " + a[1]);
+                    break;
                 case "wait": await Seconds(Num(1)); break;
                 case "warm":            // what of the first open is making the pictures
                     var made = Stopwatch.StartNew();
@@ -390,8 +396,9 @@ public partial class BreakWindowDriver : Node
                     for (int n = 0; n < Num(1); n++, await Frames(1))
                         GD.Print($"   lights: film {(Desk?.Frame ?? (Movie.Host.Child("m_breakMovie") as AsMovieClip)?.currentFrame ?? 0)}: " + string.Join(" ", Lights(Movie.Host.Entity as AsContainer)));
                     break;
-                case "align": if (Phone != null) await Measured(); else await Align(); break;
+                case "align": if (Phone != null) { Away(); await Frames(3); await Measured(); } else await Align(); break;
                 case "cost": await Cost(a[1]); break;
+                case "icons": Away(); await Frames(3); if (!OnPhone && !Settings.OriginalInventory) await IconsAgain.Check(Movie, Field<UiAssets>("assets"), a[1], (int)Num(2), Frames, Check); break;
                 default: Check(false, "unknown step " + line); break;
             }
             if (a[0] is "type" or "rank") opened = Middle(a[0] == "type" ? BreakPart.Type : BreakPart.Rank);
@@ -478,7 +485,7 @@ public partial class BreakWindowDriver : Node
                 Same($"slot {i}, top", shift.Position.Y, kept.Value.Position.Y);
             }
         }
-        Inside("title", Ink("title", 80, 21, 272, 22, 100), 79, 274);
+        Inside("title", Ink("title", 80, 21, 272, 22, 100), 78, 275);      // it begins at 80, its black line a little before
         var desc = donation ? new Rect2(62, 93, 316, 100) : new Rect2(14, 62, 400, 84);
         Inside("what to do", Ink("what to do", desc.Position.X, desc.Position.Y, desc.Size.X, desc.Size.Y, 50), desc.Position.X - 1, desc.Size.X + 2);
         if (Desk is { ButtonShown: false }) return;

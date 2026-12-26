@@ -93,6 +93,7 @@ public partial class HudScene
         mgr = new InstrumentManager
         {
             Sound = instrumentAudio,
+            NoMmlControllers = tables.Locale == "NA",
             LocalObjectId = () => live.Me.ObjectId,
             HasLocalPlayer = () => live.HasOwnPlayer,
             LocalPosition = () => live.OwnPositionMs2,

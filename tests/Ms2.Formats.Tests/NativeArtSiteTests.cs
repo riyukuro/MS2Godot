@@ -36,7 +36,7 @@ public class NativeArtSiteTests
 
     /// <summary>An Ask that is no window's or part's own: it is called by another one, or a check scene's only.</summary>
     static readonly string[] Shared = { "RewardPainter.Ask", "TalkScenery.Ask", "MainInfoCanvas.Ask", "SlotRow.Ask", "MainBarCanvas.Ask", "PadCanvas.Ask", "MapPainter.Ask",
-        "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask", "BreakCanvas.Ask", "BreakFilm.Ask", "MergeFilm.Ask",
+        "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask", "LapenshardFilm.Ask", "BreakCanvas.Ask", "BreakFilm.Ask", "MergeFilm.Ask",
         "MergeCanvas.Ask", "ScrollCanvas.Ask" };
 
     [Test]
@@ -79,6 +79,33 @@ public class NativeArtSiteTests
         Assert.That(asks, Has.Count.GreaterThanOrEqualTo(19));
         var text = File.ReadAllText(Path.Combine(GameDir(), "tests", check));
         Assert.That(asks.Where(a => !Regex.IsMatch(text, $@"\b{Regex.Escape(a)}\b")), Is.Empty, $"no row in game/tests/{check}");
+    }
+
+    /// <summary>An icon the readers bring later is drawn by NativeWindowCanvas.LookForReadIcons, which asks the canvas what the slot shows: without
+    /// ShownLook the slot stays without its icon until something else draws it.</summary>
+    [Test]
+    public void EveryCanvasWithItemSlotsSaysWhatTheyShow()
+    {
+        var bad = new List<string>();
+        int found = 0;
+        foreach (var group in Sources().Where(s => s.File.StartsWith("ui/native/")).SelectMany(s => Regex.Matches(s.Text, @"^\w[\w ]*\bclass (\w+)", RegexOptions.Multiline).Select(m => (Class: m.Groups[1].Value, s.Text))).GroupBy(x => x.Class))
+        {
+            if (group.Key == "NativeWindowCanvas" || !group.Any(x => Regex.IsMatch(x.Text, @"(?<!void )\bDrawSlotLook\("))) continue;
+            found++;
+            foreach (string method in new[] { "BagSlotLook ShownLook(", "void DrawSlot(" })
+                if (!group.Any(x => x.Text.Contains("override " + method))) bad.Add($"{group.Key}: no {method[..^1]}");
+        }
+        Assert.That(found, Is.GreaterThan(12));
+        Assert.That(bad, Is.Empty, "it draws item slots (DrawSlotLook)");
+    }
+
+    /// <summary>A film draws its items through NativeWindowCanvas.DrawIcon or a slot's look: an icon it fetched itself would be read and decoded in the frame.</summary>
+    [Test]
+    public void NoFilmFetchesAnIconItself()
+    {
+        var films = Sources().Where(s => s.File.StartsWith("ui/native/") && s.File.EndsWith("Film.cs")).ToList();
+        Assert.That(films, Has.Count.GreaterThan(5));
+        Assert.That(films.Where(s => Regex.IsMatch(s.Text, @"\bimage\(|\bImageFile(?:Uncached)?\(")).Select(s => s.File), Is.Empty);
     }
 
     static IEnumerable<(string File, string Text)> Sources()

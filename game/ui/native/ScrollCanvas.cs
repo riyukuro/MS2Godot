@@ -544,11 +544,16 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         {
             bool price = field.Name == PriceField && buttonSays.Price != null;
             var place = field;
-            // a word too long for its place has all the room the price leaves it
-            if (!price && BlockOf(field with { Rect = field.Rect with { Size = new Vector2(1e4f, field.Rect.Size.Y) } }, Says(buttonSays.Label)).Width > field.Rect.Size.X - 4 && buttonSays.Price != null && pic.Texts.Find(static f => f.Name == PriceField) is { } other
-                && other.Rect.End.X - BlockOf(other, buttonSays.Price).Width - 8 - field.Rect.Position.X is var wide && wide > field.Rect.Size.X)
-                place = field with { Rect = field.Rect with { Size = new Vector2(wide, field.Rect.Size.Y) } };
-            DrawRich(p.Layer, place, price ? buttonSays.Price : Says(buttonSays.Label), Vector2.Zero, shrinks: true);
+            bool tall = !price && LargeText;
+            // a word that is too long for its field has all the room the price leaves it
+            if (!price && buttonSays.Price != null && pic.Texts.Find(static f => f.Name == PriceField) is { } other
+                && other.Rect.End.X - BlockOf(other, buttonSays.Price).Width - 8 - field.Rect.Position.X is var wide && wide > field.Rect.Size.X
+                && field with { Rect = field.Rect with { Size = new Vector2(wide, field.Rect.Size.Y) } } is var all
+                && BlockOf(all, Says(buttonSays.Label)) is var word && (word.Count > 1 || word.Width > field.Rect.Size.X - 4))
+                (place, tall) = (all, true);
+            // larger and shrunk words stay halfway down the button one sees: their field reaches far below it
+            if (tall) place = place with { Rect = new Rect2(place.Rect.Position.X, 0, place.Rect.Size.X, pic.Quads[0].Dst.Size.Y) };
+            DrawRich(p.Layer, place, price ? buttonSays.Price : Says(buttonSays.Label), Vector2.Zero, middle: tall, shrinks: true);
         }
     }
 }

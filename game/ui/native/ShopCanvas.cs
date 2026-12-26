@@ -501,6 +501,8 @@ public sealed partial class ShopCanvas : NativeWindowCanvas
         else if (shown - cells.Length is var i && i < worn.Count && i < win.Worn.Count) DrawSlotLook(worn[i].Slot, shown, win.Worn[i].Look, false);
     }
 
+    protected override void AskNear() => NearRows(win.FirstCell, ShopLayout.Cells, win.Rows.Count, ShopLayout.Columns, iconOf ??= i => win.Rows[i]["iconPath"] as string);
+    Func<int, string> iconOf;
     protected override BagSlotLook ShownLook(int shown) =>
         shown < cells.Length ? win.Look(shown) : shown - cells.Length < win.Worn.Count ? win.Worn[shown - cells.Length].Look : null;
 

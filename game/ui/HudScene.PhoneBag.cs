@@ -151,7 +151,7 @@ public partial class HudScene
         RelayoutPhoneHouse();
         var quests = PhoneQuests;
         var skills = PhoneSkills;
-        PhoneWindow enchant = PhoneEnchant ?? PhoneRemake ?? PhoneEnchantSelect ?? PhoneBoard ?? PhoneWork ?? PhoneMerge ?? PhoneScroll ?? (PhoneWindow)PhoneSocket;
+        PhoneWindow enchant = PhoneEnchant ?? PhoneRemake ?? PhoneEnchantSelect ?? PhoneBoard ?? PhoneWork ?? PhoneMerge ?? PhoneScroll ?? (PhoneWindow)PhoneSocket ?? PhoneLapenshard;
         var goods = PhoneShop;
         var market = PhoneMarket;
         var map = PhoneMapPage?.Window;

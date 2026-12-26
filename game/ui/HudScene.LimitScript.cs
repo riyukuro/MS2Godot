@@ -38,6 +38,28 @@ public partial class HudScene
         return i >= 0 && lapenshard.OnCallback("notifySlotUse", new object[] { Ms2.Ui.Hud.LapenshardEquipTabPage.ItemSlotName(i), 1.0 });
     }
 
+    /// <summary>The drawn lapenshard window's page, choice and button, as a click on them: "page" with its number, "source" and "fodder"
+    /// with the item's uid, "press". False while the movie shows it or the window is shut.</summary>
+    public bool LapenshardWindowScripted(string what, long value = 0)
+    {
+        if (lapenshard is not { IsClosed: false, Native: Ms2.Ui.Hud.LapenshardWindowState w }) return false;
+        switch (what)
+        {
+            case "page": w.ChooseTab((int)value); break;
+            case "source": w.ChooseItem(0, value); break;
+            case "fodder": w.ChooseItem(1, value); break;
+            case "press": w.Press(); break;
+            default: return false;
+        }
+        return true;
+    }
+
+    /// <summary>Whether the chosen lapenshard has the fodder it takes.</summary>
+    public bool LapenshardFusableScripted() => lapenshard?.Page is Ms2.Ui.Hud.LapenshardUpgradeTabPage { Source: { } from } page && hudModel.Tables.Lapenshards.Get(from.ItemId) is { } row && page.IngredientTotal >= row.MinCount;
+
+    /// <summary>What the fusion page says: its moment, the price and the materials.</summary>
+    public string LapenshardBoardScripted() => lapenshard?.Board is { } b ? $"{b.Moment} {b.Name} fee={b.Fee} chance={b.Chance} lines={string.Join(" ", b.Lines)} waits={lapenshard.Waits}" : "";
+
     /// <summary>The worn lapenshard's item id of slot <paramref name="slot"/> (1 to 6), 0 for none or a shut window.</summary>
     public int WornLapenshardScripted(int slot) => lapenshard?.WornItemId(slot) ?? 0;
 

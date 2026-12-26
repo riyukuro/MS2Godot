@@ -105,6 +105,8 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
     public Action<string> SearchTextSet;
     /// <summary>A slot's members from the controller (InvenSlot::vfunc_8's); false = no item.</summary>
     public Func<int, List<(string, object)>, bool> SlotMembers;
+    /// <summary>The icon of a slot's item, null without one: a canvas asks for the rows beside the page.</summary>
+    public Func<int, string> IconOf;
     /// <summary>Which item a slot holds now (its uid, 0 = none). A press, a double click and a drag are for the item they began on:
     /// the bag can change in between, and another item in that slot is not to be used, moved or destroyed for it.</summary>
     public Func<int, long> ItemAt = static _ => 0;

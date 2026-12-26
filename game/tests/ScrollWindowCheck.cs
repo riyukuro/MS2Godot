@@ -10,6 +10,7 @@ using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Quest;
 using Ms2.Ui;
+using Ms2.Ui.Accessibility;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2Godot.Ui;
@@ -37,6 +38,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
 
     protected override string What => "scroll window";
     protected override MovieDialog Movie => stage?.GetType().GetField("Movie")!.GetValue(stage) as MovieDialog;
+    protected override object Shown => window;
     Ms2Godot.Ui.Native.PhoneScrollCanvas Phone => Movie?.View?.Native as Ms2Godot.Ui.Native.PhoneScrollCanvas;
     protected override PhoneUpgradeWindow Page => Phone?.Window;
     private protected override PhoneSet PageSet => Phone?.Set;
@@ -45,11 +47,14 @@ public partial class ScrollWindowDriver : WorkWindowDriver
     static readonly (string Name, int Sends)[] All =
         [("takeback", 1), ("repack", 1), ("socket", 1), ("extract", 0), ("pets", 0), ("enchant2", 1), ("exchange3", 1), ("trading", 1), ("remake", 1), ("remakepet", 1)];
 
+    /// <summary>What is measured of a window: all of a phone's page, and where the word on the button of the take-back window stands.</summary>
+    string Seen(string name) => OnPhone ? "measure" : name == "takeback" ? "label 39" : "wait 0";
+
     protected override string[] Steps =>
     [
         .. All.SelectMany(k => new[]
         {
-            "open " + k.Name, "wait 0.6", "away", OnPhone ? "measure" : "wait 0", $"shot {k.Name}0", "put 0", "wait 0.6", OnPhone ? "measure" : "wait 0", $"shot {k.Name}1", k.Name is "enchant2" or "exchange3" or "remake" ? "cost rest" : "wait 0",
+            "open " + k.Name, "wait 0.6", "away", Seen(k.Name), $"shot {k.Name}0", "put 0", "wait 0.6", Seen(k.Name), $"shot {k.Name}1", k.Name == "takeback" && !OnPhone ? "icons takeback 1" : "wait 0", k.Name is "enchant2" or "exchange3" or "remake" ? "cost rest" : "wait 0",
             OnPhone ? "taptwice materials use" : "press", "wait 0.3", "sent " + k.Sends, $"shot {k.Name}2", "close", "wait 0.5",
         }),
         // another look goes on with the roll that is out and with the choice
@@ -427,6 +432,33 @@ public partial class ScrollWindowDriver : WorkWindowDriver
     double Grown => window.Native is ScrollWindowState { } drawn ? (drawn as ScrollWindow)?.Taller ?? 0
         : Movie.Host.Child(window.Plan.Submit) is AsDisplayObject { } button ? button.y - window.Plan.Button.Y : 0;
 
+    /// <summary>The word on the button, seen on the screen: halfway down the button, and with its middle at <paramref name="middle"/>
+    /// across (0: anywhere; larger text is free to move). The original movie has a word that fits its field at 39.</summary>
+    async Task Label(int middle)
+    {
+        const double High = 42, Left = 6, Right = 80, Top = 5, Bottom = 37;   // of the button; its price begins right of that
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        var b = window.Plan.Button;
+        Vector2I from = (Vector2I)At(b.X + Left, b.Y + Top), to = (Vector2I)At(b.X + Right, b.Y + Bottom);
+        float ground = image.GetPixelv(from).Luminance, darkest = 1;
+        for (int y = from.Y; y < to.Y; y++)
+            for (int x = from.X; x < to.X; x++) darkest = Math.Min(darkest, image.GetPixel(x, y).Luminance);
+        int left = to.X, right = from.X, top = to.Y, bottom = from.Y;
+        for (int y = from.Y; y < to.Y; y++)
+            for (int x = from.X; x < to.X; x++)
+                if (image.GetPixel(x, y).Luminance < (ground + darkest) / 2)
+                {
+                    (left, right) = (Math.Min(left, x), Math.Max(right, x));
+                    (top, bottom) = (Math.Min(top, y), Math.Max(bottom, y));
+                }
+        double across = Left + (Right - Left) * ((left + right + 1) / 2.0 - from.X) / (to.X - from.X);
+        double down = Top + (Bottom - Top) * ((top + bottom + 1) / 2.0 - from.Y) / (to.Y - from.Y);
+        GD.Print(FormattableString.Invariant($"the word on the button: {across:0.0} across, {down:0.0} down"));
+        if (middle > 0 && Settings.TextSize <= TextSizePolicy.DefaultPercent) Check(Math.Abs(across - middle) < 3, FormattableString.Invariant($"the word on the button stands at {across:0.0}, not at {middle}"));
+        Check(Math.Abs(down - High / 2) < 3, FormattableString.Invariant($"the word on the button stands at {down:0.0} of {High} down"));
+    }
+
     protected override async Task<bool> Step(string name, string[] a)
     {
         switch (name)
@@ -462,6 +494,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
             case "bagpage": Check(Field<object>("phoneBag") != null, "the bag keeps the phone's form behind the page"); break;
             case "count": GD.Print("   count " + CountShown()); break;
             case "type": foreach (char ch in a[0]) await Hit(ch); break;
+            case "label": await Label(Int(a, 0, 0)); break;
             case "tree": Tree(a.Length > 0 ? (AsDisplayObject)Movie.Host.Child(a[0]) : (AsDisplayObject)Movie.Host.Entity, 0, a.Length > 0 ? 6 : 1); break;
             default: return false;
         }

@@ -120,6 +120,17 @@ One movie with up to five pages: gem upgrade, gems in and out, unlocking, socket
 - `SocketFilm` places every part from the page's own frames. Bursts that the movie repeats go on after the film has ended.
 - `DrawPulsing` draws a text whose light goes up and down with a clip, `DrawAllLines(marked:, centred:)` a help text with its colours.
 
+## Lapenshards
+
+One movie with two pages: the six worn lapenshards, and the fusion of one with others.
+
+- The rules and the frames stand in `LapenshardWindowState`, the desktop places in `LapenshardWindow`, the phone page in
+  `PhoneLapenshardWindow`. The fusion page fills one `LapenBoard`; the worn ones and the lists are asked of the controller.
+- A fusion is out until its own answer comes, by the lapenshard's item and place in the bag. A server that refuses without a word gives the
+  button back after a while, and nothing was paid then.
+- The film works on the lapenshard as it was put in (`LapenBoard.Before`) and shows what came of it from the frame that tells it.
+- The global movie draws the square ground of a grade over the hexagon in the result; the drawn window keeps the hexagon with both data sets.
+
 ## Dismantling and donating items
 
 Two movies over one controller: a list of items, what they give, one button and a film that ends with the server's answer.

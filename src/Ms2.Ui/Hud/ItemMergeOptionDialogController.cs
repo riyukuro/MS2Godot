@@ -223,8 +223,9 @@ public sealed partial class ItemMergeOptionDialogController : UiController
             Host.Set(list, "selectedIndex", n);
     }
 
-    /// <summary>Waiting for the answer to a question (4) or for the merge (5).</summary>
-    bool Waiting => Phase is 4 or 5;
+    /// <summary>Waiting for the answer to a question (4) or for the merge (5). A merge or a choice that nothing answers can be left,
+    /// but is not sent again; in the original the window then stays for good, as it does after a No.</summary>
+    bool Waiting => (Phase == 5 || Phase == 4 && (Choosing || question != null)) && !(InFlight && Clock() - sentAt >= UnansweredMs);
     /// <summary>vfunc_13: Escape or the action key may close the dialog except while <see cref="Waiting"/>. The GMS2 client's dialog
     /// has neither phases nor that function: it always closes.</summary>
     public bool CanClose => IsGms2 || !Waiting;
@@ -447,10 +448,22 @@ public sealed partial class ItemMergeOptionDialogController : UiController
     /// <summary>ShowMergeError: the notice of the code (an unknown code shows nothing).</summary>
     public void ShowMergeError(int error)
     {
+        bool waited = InFlight;
         mergeSent = choiceSent = false;
         if (ErrorKey(error) is { } key) Notice(T(key));
+        // the original's server says it is ready again after a refusal; without that word the window could never be left
+        if (Phase == 5) SetPhase(3);
+        if (waited && Choosing && Find(ItemUid) == null)
+        {
+            Choosing = false;       // the item is gone, and both its values with it
+            Forget();
+            ResetDialog();
+            return;
+        }
         Refresh();
-        if (Phase == 5) PickFirst();
+        if (!waited) return;
+        BagChanged();               // what has left the bag meanwhile
+        PickFirst();
     }
 
     // ---- the movie's commands (vfunc_28) -----------------------------------------------------------------------------
@@ -570,7 +583,7 @@ public sealed partial class ItemMergeOptionDialogController : UiController
     void RequestMerge(long item, long material)
     {
         if (InFlight || Choosing) return;
-        mergeSent = true;
+        (mergeSent, sentAt) = (true, Clock());
         question = null;
         Send(ItemMergeRequest.Merge(item, material));
         SetPhase(5);

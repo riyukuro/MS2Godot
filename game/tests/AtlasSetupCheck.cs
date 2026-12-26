@@ -13,7 +13,8 @@ namespace Ms2Godot.Tests;
 /// Headless check (res://tests/atlas_setup.tscn) of the UI atlas cache's keys (<see cref="AtlasCache"/>), on a cache folder of
 /// its own that starts empty, on the data MS2_DATA names (run it once on the restore data and once on GMS2 data).
 /// <list type="bullet">
-/// <item>The setup build writes one file per atlas; a second setup pass finds every file current and builds none (the time of
+/// <item>The setup build writes one file per atlas above <see cref="ImageCache.DirectMost"/>, and takes away the files an earlier
+/// version wrote for the others, once, and nothing beside them; a second setup pass finds every file current and builds none (the time of
 /// each pass is printed: the first is the cost a library-only update used to charge every player, the second what it costs now).</item>
 /// <item>The key names no assembly build (<see cref="AtlasCache.BuildPart"/>): a file whose key is the former shape (the module
 /// version id of Ms2.Formats as the build), another form (<see cref="ImageCache.Version"/>) or other data (the config), a
@@ -71,13 +72,23 @@ public partial class AtlasSetupCheck : Node
 
     void Run()
     {
+        // what an earlier version kept of two atlases that are read from the archive now, and another client's file of one
+        var small = packs.List("Resource/Gfx").Where(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase) && packs.SizeOf("Resource/Gfx", n) <= ImageCache.DirectMost)
+            .Select(n => packs.FindByFileName("Resource/Gfx", n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var n in small.Take(2)) store.Write(AtlasCache.Piece(n), AtlasCache.KeyOf(n, config), new byte[] { 1, 2, 3, 4 });
+        var others = store.PathOf(AtlasCache.Piece(small[0]), AtlasCache.KeyOf(small[0], "another client's"));
+        CacheFile.Write(others, AtlasCache.KeyOf(small[0], "another client's"), new byte[] { 1, 2, 3, 4 });
         atlases = 0;
         int first = Setup(config, out double firstMs);
+        if (!File.Exists(others)) fails.Add("the setup pass took another client's file away");
+        File.Delete(others);
         atlases = Files().Length;
-        if (first == 0 || first != atlases) { fails.Add($"first setup pass: {first} built, {atlases} files"); return; }
+        int large = packs.List("Resource/Gfx").Where(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)).Select(n => packs.FindByFileName("Resource/Gfx", n))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Count() - small.Count;
+        if (first == 0 || first != atlases || first != large) { fails.Add($"first setup pass: {first} built, {atlases} files, {large} atlases are large"); return; }
         int second = Setup(config, out double secondMs);
         Expect("second setup pass", second, 0, config);
-        GD.Print($"atlas setup check: {atlases} atlases; first pass built {first} in {firstMs / 1000:F1} s, a second pass (bodies checked) built {second} in {secondMs / 1000:F1} s");
+        GD.Print($"atlas setup check: {atlases} atlases, {small.Count} others need no file; first pass built {first} in {firstMs / 1000:F1} s, a second pass (bodies checked) built {second} in {secondMs / 1000:F1} s");
 
         // the build id of Ms2.Formats is in no key: every file's key ends with the config and has no 12-hex module version id
         string mvid = typeof(CacheStore).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];

@@ -145,6 +145,20 @@ public partial class ItemMergeOptionDialogTests
 
     static readonly BoardLook[] Looks = { BoardLook.Desktop, BoardLook.Phone };
 
+    /// <summary>While the merge is out no other crystal is asked about and the page is not emptied: its answer is about what is in.</summary>
+    [GameData]
+    [Test]
+    public void WhatIsInStaysUntilTheAnswer([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look).Ready();
+        r.Press();
+        r.Sent.Clear();
+        r.C.SelectMaterial(12);
+        r.C.ResetDialog();
+        r.C.ClickMerge();
+        Assert.That((r.Sent.Count, r.C.ItemUid, r.C.MaterialUid), Is.EqualTo((0, 1L, 11L)));
+    }
+
     [GameData]
     [Test]
     public void ADoublePressMergesOnceAndNoTimeGivesTheButtonBack([ValueSource(nameof(Looks))] BoardLook look)
@@ -184,6 +198,152 @@ public partial class ItemMergeOptionDialogTests
         Assert.That(r.Merges, Has.Length.EqualTo(2), "once for each press");
     }
 
+    /// <summary>The key that closes windows is taken while a merge or a question waits, and only then.</summary>
+    [GameData]
+    [Test]
+    public void ARefusalAndANoLetTheWindowGo([ValueSource(nameof(Looks))] BoardLook look, [Values(1, 3)] int item)
+    {
+        var r = new Drawn(look).Ready(item);
+        r.Press();
+        Assert.That(r.C.CanClose, Is.False, "it waits");
+        if (item == 3)
+        {
+            r.Answer(1);
+            Assert.That((r.C.CanClose, r.Merges.Length), Is.EqualTo((true, 0)), "no");
+            r.Run(1);
+            r.Press();
+            r.Answer(0);
+            Assert.That(r.C.CanClose, Is.False, "yes");
+        }
+        r.C.ShowMergeError(9);
+        Assert.That((r.C.CanClose, r.C.Phase), Is.EqualTo((true, 3)), "refused");
+        if (look == BoardLook.Desktop) Assert.That(r.C.EscapeKey(), Is.False, "the key goes on to the talk");
+    }
+
+    [GameData]
+    [Test]
+    public void AMergeThatNothingAnswersCanBeLeftButIsNotPaidTwice([ValueSource(nameof(Looks))] BoardLook look, [Values] bool choice)
+    {
+        long now = 5000;
+        var r = new Drawn(look);
+        r.C.Clock = () => now;
+        r.Ready(3);
+        r.Press();
+        now += 20_000;                                   // the question is no request: it waits as long as the player does
+        Assert.That(r.C.CanClose, Is.False);
+        r.Answer(0);
+        if (choice) { r.Offer(); r.Run(20); now += 20_000; r.Press(); Assert.That(r.Choices, Has.Length.EqualTo(1)); }
+        now += ItemMergeOptionDialogController.UnansweredMs - 1;
+        Assert.That(r.C.CanClose, Is.False);
+        now++;
+        Assert.That(r.C.CanClose, Is.True);
+        r.Run(20);
+        r.Press();
+        Assert.That((r.Merges.Length, r.Choices.Length, r.Lit), Is.EqualTo((1, choice ? 1 : 0, false)));
+    }
+
+    /// <summary>The server says nothing to a pick that has left the bag by then: what is picked later gets its own answer.</summary>
+    [GameData]
+    [Test]
+    public void APickThatNothingAnswersHoldsNoLaterOne([ValueSource(nameof(Looks))] BoardLook look, [Values] bool same)
+    {
+        long now = 5000;
+        var r = new Drawn(look);
+        r.C.Clock = () => now;
+        int Asked(int mode) => r.Sent.OfType<ItemMergeRequest>().Count(p => p.Mode == mode);
+        r.PickItem(1);
+        r.PickItem(1);
+        Assert.That(Asked(1), Is.EqualTo(1), "it is asked for already");
+        now += 10_000;
+        r.Run(1);
+        r.PickItem(same ? 1 : 2);
+        Assert.That(Asked(1), Is.EqualTo(2));
+        r.Crystals(11, 12);
+        r.Run(1);
+        r.PickCrystal(11);
+        r.PickCrystal(11);
+        Assert.That(Asked(2), Is.EqualTo(1), "it is asked for already");
+        now += 10_000;
+        r.Run(1);
+        r.PickCrystal(same ? 11 : 12);
+        Assert.That(Asked(2), Is.EqualTo(2));
+        r.Price(700);
+        r.Run(1);
+        r.Press();
+        Assert.That(r.Merges, Is.EqualTo(new[] { same ? "1 11" : "2 12" }));
+        now += 10_000;
+        r.C.ShowMergeError(9);
+        r.PickCrystal(same ? 11 : 12);
+        Assert.That(Asked(2), Is.EqualTo(2), "it has its price");
+    }
+
+    /// <summary>The item is sold or gone by the time one of its two values is chosen: the server only refuses, and there is nothing to choose any more.</summary>
+    [GameData]
+    [Test]
+    public void AChoiceForAnItemThatIsGoneGoesBackToTheLists([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look).Ready(3);
+        r.Press();
+        r.Answer(0);
+        r.Offer();
+        r.Run(20);
+        r.Press();
+        r.C.ShowMergeError(9);
+        Assert.That((r.C.Choosing, r.State.Phase), Is.EqualTo((true, MergePhase.Outcome)), "refused, and still to be chosen");
+        r.Run(1);
+        r.Press();
+        r.Inv.Remove(3);
+        r.C.BagChanged();
+        r.C.ShowMergeError(3);
+        r.Run(1);
+        Assert.That((r.C.Choosing, r.State.Phase, r.C.CanClose, r.State.Board.Item), Is.EqualTo((false, MergePhase.Lists, true, 0L)));
+        r.Ready(1);
+        r.Press();
+        Assert.That(r.Merges, Is.EqualTo(new[] { "1 11" }));
+    }
+
+    [GameData]
+    [Test]
+    public void WhatLeftTheBagDuringAMergeLeavesTheWindowWithTheRefusal([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look).Ready();
+        r.Press();
+        r.Inv.Remove(11);
+        r.C.BagChanged();
+        r.C.ShowMergeError(4);
+        r.Run(1);
+        Assert.That((r.State.Board.Item, r.State.Board.Crystal, r.State.Board.Crystals.Count, r.Lit), Is.EqualTo((1L, 0L, 1, false)));
+    }
+
+    /// <summary>A merge and a take-back are refused by the same answer: no merge goes out while a take-back waits.</summary>
+    [GameData]
+    [Test]
+    public void NothingIsMergedWhileATakeBackWaits([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look).Ready();
+        bool other = true;
+        r.C.OtherInFlight = () => other;
+        r.C.ClickMerge();
+        Assert.That(r.Merges, Is.Empty);
+        other = false;
+        r.C.ClickMerge();
+        Assert.That(r.Merges, Is.EqualTo(new[] { "1 11" }));
+    }
+
+    /// <summary>A press that comes before the price of the crystal that is in pays nothing: the button still told another's.</summary>
+    [GameData]
+    [Test]
+    public void ACrystalWithoutItsPriceIsNotPaid([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look).Ready();
+        r.PickCrystal(12);
+        r.C.ClickMerge();
+        Assert.That(r.Merges, Is.Empty);
+        r.Price(5);
+        r.C.ClickMerge();
+        Assert.That(r.Merges, Is.EqualTo(new[] { "1 12" }));
+    }
+
     /// <summary>A crystal's price is never paid with another crystal's merge, in whatever order the server's answers come.</summary>
     [GameData]
     [Test]
@@ -213,7 +373,7 @@ public partial class ItemMergeOptionDialogTests
     public void AMergedItemIsAskedAboutAndYesCountsOnce([ValueSource(nameof(Looks))] BoardLook look)
     {
         var r = new Drawn(look).Ready(3);
-        r.Press(); r.Press(); r.Run(1); r.Press();
+        r.Press(); r.Press(); r.Run(1); r.Press(); r.C.ClickMerge();
         Assert.That((r.Boxes.Count, r.Merges.Length), Is.EqualTo((1, 0)), "one question");
         r.PickItem(1); r.PickCrystal(12);
         Assert.That(r.Sent, Is.Empty, "nothing changes under it");

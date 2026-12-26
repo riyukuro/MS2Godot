@@ -816,13 +816,19 @@ public sealed class CubeHolder
     }
 
     /// <summary>FUN_1410b50d0 (@0x1410b50d0, :72-88): clears the selection, loads the default list when empty, and selects the
-    /// first cube the space allows.</summary>
+    /// first cube the space allows. The global client (GMS2 @0x14091ded0) only returns that cube: its selection stays as it is
+    /// until the craft takes the item.</summary>
     public CubeItemInfo SelectFirstAllowed()
     {
-        Selected = null;
+        bool select = ctx.Tables?.Locale != "NA";
+        if (select) Selected = null;
         if (cubes.Count == 0) LoadCubes(new CubePaletteFilter());
         foreach (var c in cubes)
-            if (IsItemAllowedInCurrentSpace(c.ItemId)) { Selected = c; return c.Info; }
+        {
+            if (!IsItemAllowedInCurrentSpace(c.ItemId)) continue;
+            if (select) Selected = c;
+            return c.Info;
+        }
         return null;
     }
 

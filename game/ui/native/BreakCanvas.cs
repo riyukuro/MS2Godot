@@ -187,8 +187,18 @@ sealed partial class BreakCanvas : NativeWindowCanvas
         words.Clear();
         var at = DepthsOf(win.Kind);
         foreach (var t in Still(pics, win.Kind, at.Title).Texts) DrawText(words, t, assets.Str(t.Initial), Vector2.Zero);
-        DrawRich(words, Named(Only(pics, dialog, "m_desc"), "m_desc"), win.Description, Vector2.Zero, middle: Dismantles, shrinks: true);
+        DrawRich(words, BesideInfo(Named(Only(pics, dialog, "m_desc"), "m_desc")), win.Description, Vector2.Zero, middle: Dismantles, shrinks: true);
         if (Dismantles) foreach (var t in Still(pics, win.Kind, at.Heading).Texts) DrawText(words, t, assets.Str(t.Initial), Vector2.Zero);
+    }
+
+    /// <summary>The field of the lines that say what to do; as much narrower on both sides as larger letters need to stay clear of the info mark.</summary>
+    PictureText BesideInfo(PictureText t)
+    {
+        float left = t.Rect.Position.X, wide = t.Rect.Size.X;
+        float cut = left + wide - (float)win.BoxOf(BreakPart.Info).X;
+        float drawn = Math.Min(wide, LayOut(t, win.Description, wide / t.Scale.X).Width * t.Scale.X);
+        if (cut <= 0 || drawn <= wide - 2 * cut) return t;
+        return t with { Rect = new Rect2(left + cut, t.Rect.Position.Y, wide - 2 * cut, t.Rect.Size.Y), Start = t.Start + new Vector2(cut / t.Scale.X, 0) };
     }
 
     // ---- the lists
@@ -217,6 +227,19 @@ sealed partial class BreakCanvas : NativeWindowCanvas
         DrawSlotLook(layer, slot, look, false);
     }
     protected override BagSlotLook ShownLook(int slot) => win.BindingOf(HitOf(slot)) is { } binding ? win.Read(binding, look) : null;
+
+    protected override void AskNear()
+    {
+        if (win.BagShown) NearRow(BreakPart.Item, BreakWindow.ItemBar, BreakWindowState.Columns, BreakWindowState.ShownRows);
+        else NearRow(BreakPart.Result, BreakWindow.ResultBar, 1, Rows);
+        NearRow(BreakPart.Preview, BreakWindow.PreviewBar, 1, Rows);
+    }
+    void NearRow(BreakPart part, int bar, int columns, int rows)
+    {
+        int first = win.Scroll(bar).First;
+        for (int i = 0; i < columns; i++) { NearSlot(new(part, (first - 1) * columns + i)); NearSlot(new(part, (first + rows) * columns + i)); }
+    }
+    void NearSlot(BreakHit hit) { if (win.BindingOf(hit) is { } binding) Near(win.Read(binding, look).Icon); }
 
     void DrawGlow()
     {

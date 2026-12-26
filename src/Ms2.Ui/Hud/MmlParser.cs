@@ -19,6 +19,9 @@ public sealed class MmlParser
 {
     public int Octave = 4, Tempo = 120, Volume = 8, Length = 4;
     public bool Dotted, FixedTempo;
+    /// <summary>The global client's parser (GMS2 @0x140733950): Y (controller) and I (pitch bend) are no commands there, each of their
+    /// characters is skipped like any unknown one.</summary>
+    public bool NoControllers;
     public string Text = "";
     public readonly List<MmlToken> Tokens = new();
 
@@ -122,6 +125,7 @@ public sealed class MmlParser
         while (pos < s.Length)
         {
             int cls = Classify(s[pos]);
+            if (NoControllers && cls is 0xd or 0xf) cls = 0;
             if (cls == 1 || cls == 4)
             {
                 int note = 0xc;

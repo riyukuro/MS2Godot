@@ -37,6 +37,7 @@ public partial class MergeWindowDriver : WorkWindowDriver
     protected override string What => "merge window";
     protected override MovieDialog Movie => Field<MovieDialog>("itemMergeMovie");
     ItemMergeOptionDialogController Window => Field<ItemMergeOptionDialogController>("itemMerge");
+    protected override object Shown => Window;
     bool Global => crystals.Count > 0 && crystals[0].Data.Subtype > 2;       // the global game's crystals have kinds of their own
 
     Ms2Godot.Ui.Native.PhoneMergeCanvas Phone => Movie?.View?.Native as Ms2Godot.Ui.Native.PhoneMergeCanvas;
@@ -51,8 +52,8 @@ public partial class MergeWindowDriver : WorkWindowDriver
         "tap items value 1", "wait 0.3", "shot chosen", "taptwice materials merge", "result", "wait 3", "shot kept",
     ] :
     [
-        "open", "shot empty", "info", "wait 0.8", "shot ready", "pick 0", "materials 6", "wait 1", "shot picked", "crystal 0", "preview", "wait 1", "shot crystal",
-        "cost rest", "merge", "series merge 12 4", "result 0", "series result 30 6", "shot result",
+        "open", "shot empty", "second 0", "info", "wait 0.8", "second 0", "shot ready", "pick 0", "materials 6", "wait 1", "second 1", "shot picked", "crystal 0", "preview", "wait 1", "shot crystal",
+        "cost rest", "icons crystal 10", "merge", "series merge 12 4", "result 0", "series result 30 6", "shot result",
     ];
 
     void Fill()
@@ -173,11 +174,25 @@ public partial class MergeWindowDriver : WorkWindowDriver
                 Window.ShowMergeResult(made);
                 break;
             case "error": Window.ShowMergeError(Int(a, 0)); break;
+            case "second": await SecondList(Int(a, 0) != 0); break;
             case "merges": Check(merges == Int(a, 0), $"{merges} merges were sent"); break;
-            case "close": Window.Close(); break;
+            case "close": Window?.Close(); break;
             default: return false;
         }
         return true;
+    }
+
+    /// <summary>The cells and the bar of the second list are only there while an item is picked: a corner of its last cell and the
+    /// bar's track are darker than the ground they are on.</summary>
+    async Task SecondList(bool shown)
+    {
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        foreach (var (what, x, y) in new[] { ("cells", 838.0, 483.0), ("bar", 860.0, 400.0) })
+        {
+            float light = image.GetPixelv((Vector2I)At(x, y)).Luminance;
+            Check(light < 0.32f == shown, FormattableString.Invariant($"the second list's {what} {(shown ? "are drawn" : "stay away")} ({light:0.00})"));
+        }
     }
 
     /// <summary>The frames the movie's clips are at, when one of them changes its place in its story.</summary>

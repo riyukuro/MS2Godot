@@ -696,6 +696,9 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_bag_learn" xml:space="preserve">
     <value>Apprendre</value>
   </data>
+  <data name="$s_ms2godot_bag_how" xml:space="preserve">
+    <value>Dans l'inventaire : touche-le, puis {0}.</value>
+  </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
     <value>Cet objet ne peut pas être échangé.</value>
   </data>

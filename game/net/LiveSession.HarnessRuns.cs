@@ -30,7 +30,7 @@ namespace Ms2Godot.Net;
 ///              with the notice, an unsealed one is not. A shot.
 /// breakrun:break:n | breakrun:donate:n  n pieces of equipment of rank 1 or 2 made by the GM item command, each right clicked in the bag into
 ///              the dismantle dialog (break: opened here, then a second round with one item of rank 4 and its question answered yes) or the open
-///              donation dialog (donate: after its interact object), the bag closed, the dialog's button pressed; checks: they are listed, only
+///              donation dialog (donate: after its interact object, interact:10001313 on map 2000422 with quest 93000071 started), the bag closed, the dialog's button pressed; checks: they are listed, only
 ///              they leave the bag, the question comes for the rank 4 item only, every result row has its icon after the server's packets and
 ///              a while later. Shots.
 /// guidesummary:shown|gone  the guide pane's summary panel is drawn or not now (whatever its frame); a shot.
@@ -190,7 +190,7 @@ public partial class LiveSession
         ItemDismantleReceived += Count;
         try
         {
-            if (!donate) hud.OpenItemBreakScripted();
+            if (!donate) hud.OpenItemBreakScripted();       // the donation one is open already: the server takes items for it only after its box was used
             await until(() => hud.ItemBreakStateScripted().Id == dialog, 60 * 10);
             check($"{step}: the {(donate ? "donation" : "dismantle")} dialog is open", hud.ItemBreakStateScripted().Id == dialog);
             if (hud.ItemBreakStateScripted().Id != dialog) return;
@@ -220,12 +220,14 @@ public partial class LiveSession
                 shot($"breakrun_{parts[1]}{round}_list.png");
                 int before = packets;
                 bool pressed = hud.ItemBreakPressScripted();
-                await frames(20);
-                bool asked = Ui.MessageBoxLayer.Instance?.Shown == true, runs = hud.ItemBreakStateScripted().Running;
+                bool runs = hud.ItemBreakStateScripted().Running;       // read at once: the answer may be in a few frames later, and the button is another one then
+                bool again = runs && hud.ItemBreakPressScripted();
+                if (!runs) await until(() => Ui.MessageBoxLayer.Instance?.Shown == true, 60);
+                bool asked = Ui.MessageBoxLayer.Instance?.Shown == true;
                 check($"{step} {round}: {(round == 1 ? "it starts with no question" : "the question comes first")} (pressed {pressed}, asked {asked}, runs {runs})",
                     pressed && asked == (round == 2) && runs == (round == 1));
-                if (asked) { shot($"breakrun_{parts[1]}{round}_question.png"); Ui.MessageBoxLayer.Instance.Click(0); await frames(5); }
-                check($"{step} {round}: a press while it runs starts nothing", !hud.ItemBreakPressScripted());
+                if (asked) { shot($"breakrun_{parts[1]}{round}_question.png"); await frames(15); Ui.MessageBoxLayer.Instance.Click(0); }
+                else check($"{step} {round}: a press while it runs starts nothing", runs && !again);
                 await until(() => hud.ItemBreakStateScripted() is { Running: false, Listed: 0 } && packets > before, 60 * 20);
                 await until(() => donate || hud.ItemBreakStateScripted().Rows.Length > 0, 60 * 10);
                 await frames(10);

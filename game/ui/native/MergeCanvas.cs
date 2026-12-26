@@ -29,7 +29,7 @@ sealed partial class MergeCanvas : NativeWindowCanvas
     readonly string[] markOf = new string[AllSlots];
     readonly double[] thumbs = new double[MergeWindow.Bars];
     MergeFilm film;
-    DrawLayer crystalWords, closed, rows, track;
+    DrawLayer closed, rows, track, second, secondBar;
     Part button;
     string buttonLabel;
     double listThumb, valuesThumb;
@@ -80,11 +80,12 @@ sealed partial class MergeCanvas : NativeWindowCanvas
     protected override void Make()
     {
         var back = NewLayer();
-        film = new MergeFilm(this, pics, assets.Str, image, win);
+        film = new MergeFilm(this, pics, assets.Str, win);
         film.Make(null, Vector2.Zero);
         var words = NewLayer();
         DrawPicture(words, Bag(pics, "m_itemBag"), Vector2.Zero);
-        DrawPicture(crystalWords = NewLayer(), Bag(pics, "m_ingredientBag"), Vector2.Zero);
+        second = NewLayer();
+        DrawPicture(second, Bag(pics, "m_ingredientBag"), Vector2.Zero);
         foreach (var p in pics.Tracks(Dialog).Parts)
         {
             if (p.Name != null || p.Pictures is not { } still) continue;
@@ -93,7 +94,7 @@ sealed partial class MergeCanvas : NativeWindowCanvas
             else DrawPicture(p.Depth == GroundDepth ? back : words, still[0], at);
         }
         Say(words, "m_itemBagDesc", MergeWindowState.ItemsText);
-        Say(crystalWords, "m_ingredientBagDesc", MergeWindowState.CrystalsText);
+        Say(second, "m_ingredientBagDesc", MergeWindowState.CrystalsText);
         Say(words, "m_priceTxt", MergeWindowState.MergeText);
         closed = NewLayer();
         for (int i = 0; i < AllSlots; i++)
@@ -107,11 +108,13 @@ sealed partial class MergeCanvas : NativeWindowCanvas
             markLights[i] = NewLayer(true);
         }
         MakeGlow();
+        secondBar = NewLayer();
         for (int bar = 0; bar < MergeWindow.PreviewBar; bar++)
         {
-            bars[bar * 3] = NewPart(BarUp, bar, DrawPart);
-            bars[bar * 3 + 1] = NewPart(BarDown, bar, DrawPart);
-            bars[bar * 3 + 2] = NewPart(BarThumb, bar, DrawThumb);
+            DrawLayer Its() => bar == MergeWindow.CrystalBar ? NewLayer(secondBar) : null;
+            bars[bar * 3] = NewPart(BarUp, bar, DrawPart, Its());
+            bars[bar * 3 + 1] = NewPart(BarDown, bar, DrawPart, Its());
+            bars[bar * 3 + 2] = NewPart(BarThumb, bar, DrawThumb, Its());
         }
         for (int i = 0; i < infos.Length; i++) infos[i] = NewPart(Info, i, p => DrawPicture(p.Layer, pics.Get(Info, p.Frame), At(win.BoxOf(new(MergePart.Info, p.Index)))));
         button = NewPart(Button, 0, DrawButton);
@@ -185,6 +188,18 @@ sealed partial class MergeCanvas : NativeWindowCanvas
     }
     protected override BagSlotLook ShownLook(int slot) => win.BindingOf(HitOf(slot)) is { } binding ? win.Read(binding, look) : null;
 
+    protected override void AskNear()
+    {
+        NearRowsOf(MergePart.Item);
+        if (win.CrystalsShown) NearRowsOf(MergePart.Crystal);
+    }
+    void NearRowsOf(MergePart part)
+    {
+        int first = win.TopRow(part) * MergeWindowState.Columns;
+        for (int i = 0; i < MergeWindowState.Columns; i++) { NearSlot(new(part, first - MergeWindowState.Columns + i)); NearSlot(new(part, first + Shown + i)); }
+    }
+    void NearSlot(MergeHit hit) { if (win.BindingOf(hit) is { } binding) Near(win.Read(binding, look).Icon); }
+
     void DrawMark(Part p)
     {
         var pic = pics.Get(Mark, p.Frame);
@@ -193,16 +208,13 @@ sealed partial class MergeCanvas : NativeWindowCanvas
         DrawPicture(markLights[p.Index], pic, SlotAt(p.Index), true);
     }
 
-    /// <summary>While no item is picked only a text stands in the crystals' place: no heading, no slots and no bar.</summary>
+    /// <summary>While no item is picked, a text stands in the place of the second list, its heading and its bar.</summary>
     void DrawClosed()
     {
+        RenderingServer.CanvasItemSetVisible(second.Id, win.CrystalsShown);
+        RenderingServer.CanvasItemSetVisible(secondBar.Id, win.CrystalsShown);
         closed.Clear();
-        ShowLayer(crystalWords);
-        for (int i = Shown; i < AllSlots; i++) ShowLayer(slots[i]);
-        for (int i = 0; i < 3; i++) ShowLayer(bars[MergeWindow.CrystalBar * 3 + i].Layer);
         if (!win.CrystalsShown) DrawRich(closed, Field(Only(pics, Dialog, "m_closeMsg")), assets.Str(MergeWindowState.EmptyText), Vector2.Zero, middle: true, shrinks: true);
-
-        void ShowLayer(DrawLayer l) => RenderingServer.CanvasItemSetVisible(l.Id, win.CrystalsShown);
     }
 
     void DrawGlow()

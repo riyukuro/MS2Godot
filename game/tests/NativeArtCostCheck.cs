@@ -49,6 +49,7 @@ public partial class NativeArtCostCheck : Node
         ("limit break", BoardCanvas.MovieOf(BoardKind.LimitBreak), BoardCanvas.AskLimitBreak, 1800),
         ("enchant transfer", BoardCanvas.MovieOf(BoardKind.Transfer), BoardCanvas.AskTransfer, 1800),
         ("gems and sockets", SocketCanvas.MovieName, SocketCanvas.Ask, 2100),
+        ("lapenshards", LapenshardCanvas.MovieName, LapenshardCanvas.Ask, 2100),
         ("dismantle", BreakCanvas.DismantleMovie, BreakCanvas.AskDismantle, 1800),
         ("donation", BreakCanvas.DonationMovie, BreakCanvas.AskDonation, 800),
         ("item merge", MergeCanvas.Movie, MergeCanvas.Ask, 2100),

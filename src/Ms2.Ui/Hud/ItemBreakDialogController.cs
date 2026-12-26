@@ -159,6 +159,7 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
         base.OnLoadComplete();
         if (Mgr == null) return;
         Mgr.DialogOpen = true;
+        Mgr.Idle = Idle;
         Mgr.SlotChanged += OnSlotChanged;
         Mgr.InventoryRefresh += OnInventoryRefresh;
         Mgr.ResultForwarded += OnResult;
@@ -196,6 +197,7 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
             Mgr.DialogOpen = false;
             Mgr.BreakInProgress = false;
             Mgr.CanSendOptions = false;
+            Mgr.Idle = null;
             if (!Redrawn) Mgr.ResetBreakMode();
         }
         DropBox();
@@ -216,6 +218,7 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
     /// <summary>vfunc_86 (@0x1419a2dd0, @0x1419a4fd0): no break runs and the bag is shown (IsItemBagVisible @0x1419a1660). The
     /// dismantle movie hides its bag for the result and shows it again on its own reset, so this is read when it is needed.</summary>
     void UpdateCanSend() => Mgr.CanSendOptions = Mgr.DialogOpen && !InProgress && !closing && BagShown;
+    bool Idle() { UpdateCanSend(); return Mgr.CanSendOptions; }
     bool BagShown => Native != null ? Host?.Entity != null && Native.BagShown : Host?.Entity != null && Host.Child("m_itemBag") is { } bag && Rt.ToBoolean(Host.Get(bag, "visible"));
 
     /// <summary>BindItemBag (FUN_1419a1430, uiinventorydialog.cpp:2307): "bagId" is the type name, set on the slot list the m_itemBag
@@ -430,13 +433,13 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
     void OnResult(ItemDismantlePacket p)
     {
         if (Host?.Entity == null || closing) return;
-        lastResult = p;
         ShowResult(p);
         EndBreak();
     }
 
     void ShowResult(ItemDismantlePacket p)
     {
+        lastResult = p;
         ReleaseRewardBindings();
         if (donation) return;
         var rows = new List<BreakRow>();
@@ -516,6 +519,7 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
     public void ClickBreak()
     {
         if (closing || InProgress || Asking) return;
+        if (Mgr.RemoveChangedItems()) return;                  // the list is another one in a moment
         if (!Mgr.HasBreakItems)
         {
             ChatLine(Model.Tables.Common(NoItemsNotice), NoItemsLineKind);
@@ -556,8 +560,8 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
         asking = null;
         if (result != 0 || closing || InProgress) return true;
         askedRarity = rarity;
-        if (AskedForAll) StartBreak();
-        else ClickBreak();
+        if (AskedForAll && Mgr.HasBreakItems) StartBreak();
+        else ClickBreak();                                     // which also says that nothing is listed any more
         return true;
     }
 
@@ -567,7 +571,8 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
     void SendBreak()
     {
         if (closing || !InProgress || Mgr.StartSent) return;
-        if (AskedForAll) { Mgr.SendMode3(); return; }
+        bool changed = Mgr.RemoveChangedItems();
+        if (!changed && AskedForAll && Mgr.HasBreakItems) { Mgr.SendMode3(); return; }
         ResetBreak();
         RefreshActive();
         ClickBreak();
@@ -665,7 +670,7 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
     /// index); the source slot is refreshed either way.</summary>
     public void SlotDroppedOn(string name, string source, IDragSlotOwner sourceOwner)
     {
-        if (ParseSlot(name, out int index) && Mgr != null && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid
+        if (ParseSlot(name, out int index) && Mgr != null && Idle() && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid
             && inv.FindItem(uid) is { } item)
             Mgr.TryAddItem(item, index);
         sourceOwner?.RefreshSlot(source);
@@ -674,16 +679,14 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
     /// <summary>ItemBreakSlot::vfunc_14 (right-click): RequestRemoveItem for the slot's item.</summary>
     public void RemoveFromSlot(int slot)
     {
-        if (Mgr != null && ItemOf(slot) is { } item) Mgr.RequestRemoveItem(item);
+        if (Mgr != null && Idle() && ItemOf(slot) is { } item) Mgr.RequestRemoveItem(item);
     }
 
     /// <summary>InvenSlot's use mode 8/9 (invenslot.cpp:1000): FUN_140532ab0 (the dialog open, idle and its bag shown, so not over
     /// a result), then TryAddItem(item, -1).</summary>
     public void AddFromInventory(Item item)
     {
-        if (Mgr == null || item == null) return;
-        UpdateCanSend();
-        if (Mgr.CanSendOptions) Mgr.TryAddItem(item, -1);
+        if (Mgr != null && item != null && Idle()) Mgr.TryAddItem(item, -1);
     }
 
     /// <summary>InvenSlot::vfunc_18's ItemBreakSlot branch (invenslot.cpp:1241-1246): a listed item dragged onto an inventory
@@ -691,7 +694,7 @@ public sealed partial class ItemBreakDialogController : UiController, IDragSlotO
     /// listed item is removed.</summary>
     public void DroppedOnInventory(long oldUid, Item mine)
     {
-        if (Mgr == null || Mgr.Find(oldUid) is not { } old || !Mgr.CanBreakItem(old)) return;
+        if (Mgr == null || !Idle() || Mgr.Find(oldUid) is not { } old || !Mgr.CanBreakItem(old)) return;
         if (mine != null && Mgr.CanBreakItem(mine)) Mgr.TryAddItem(mine, old.Slot);
         else Mgr.RequestRemoveItem(old);
     }
