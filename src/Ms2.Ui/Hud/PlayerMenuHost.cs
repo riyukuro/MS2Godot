@@ -56,6 +56,9 @@ public sealed class PlayerMenuHost : NativeWindowHost
         e.SetDynamic("open", Method("open", a => Open(a.Length > 0 ? a[0] : null)));
         Function(e, "setProfileImage", a => Window.SetPicture(Words(a.Length > 0 ? a[0] : null)));
         list.SetDynamic("close", Method("close", _ => { Window.ClosePopup(); return Rt.Undef; }));
+        // the wheel, wherever the mouse is, and any key put the menu away, as in the movie
+        Listen(Player.Stage, "mouseWheel", _ => Window.ClosePopup());
+        Listen(Player.Stage, "keyDown", _ => Window.ClosePopup());
     }
 
     AsPlainFunction Method(string name, Func<object[], object> f) => new(Player.RT, new NativeMethod(name, (_, a) => f(a)));

@@ -334,6 +334,35 @@ public partial class HudTests
         Assert.That((m.C.Opening, m.Open), Is.EqualTo(((Func<UiHost, AsObject>)null, false)));
     }
 
+    /// <summary>The menu's movie and the PC's own window go by the same: what puts one away puts the other away.</summary>
+    [Test, GameData]
+    public void TheWheelOrAKeyPutsTheMenuAwayAsTheMoviesDoes([Values] bool own)
+    {
+        void Goes(string what, bool closes, Action<Player> does)
+        {
+            var m = own ? PlayerMenu.Native(true) : new PlayerMenu(false);
+            OpenOn(m, "Visitor", 4002);
+            m.Tick(40);     // the movie hears nothing while it slides in
+            does(m.H.Player);
+            m.Tick(40);
+            m.C.Update();
+            Assert.That((m.C.IsClosed, m.Did.Count, m.Called.Count), Is.EqualTo((closes, 0, 0)), what);
+        }
+        Assert.Multiple(() =>
+        {
+            foreach (var (x, y) in new[] { (550.0, 420.0), (1900.0, 1070.0) })
+            {
+                Goes($"the mouse at {x},{y}", false, p => p.MouseMove(x, y));
+                Goes($"the wheel at {x},{y}", true, p => { p.MouseMove(x, y); p.Wheel(1); });
+            }
+            Goes("the wheel beside the view", true, p => p.WheelStage(-1));
+            Goes("a letter", true, p => p.Key(65, 65, true));
+            Goes("an arrow", true, p => p.Key(38, 0, true));
+            Goes("shift", true, p => p.Key(16, 0, true));
+            Goes("a key let go", false, p => p.Key(65, 0, false));
+        });
+    }
+
     [Test, GameData]
     public void ThePhonesMenuOpensBesideTheFinger()
     {
