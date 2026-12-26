@@ -252,8 +252,8 @@ public sealed class ClientSession {
                     if (!TryRead(p, SessionResumeKey.Read, out byte[] key) || Manager.Secret?.ServerKey.AsSpan().SequenceEqual(key) == true
                         || !TryRead(p, _ => ResumeSecret.With(key), out var secret)) break;
                     Manager.Secret = secret;
+                    ResumeReady?.Invoke();   // before the answer goes out: with it the server holds the character, so from then on a close must say that it is wanted
                     await Send(new SessionResumeKey(secret.ClientKey), ct);
-                    ResumeReady?.Invoke();
                     break;
                 case Inbound.RequestHeartbeat:
                     if (TryRead(p, TickRequest.Read, out var beat)) await Send(new ResponseHeartbeat(beat.Tick, ElapsedMs), ct);
