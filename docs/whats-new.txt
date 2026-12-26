@@ -7,7 +7,7 @@
 [2026-12-25.6]
 en: The windows for limit breaks and for transferring an enchant are drawn anew too, with a page of their own on phones. A double click pays only once.
 ko: \uD55C\uACC4 \uB3CC\uD30C \uCC3D\uACFC \uC778\uCC48\uD2B8 \uC804\uC774 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74\uC744 \uCC44\uC6C1\uB2C8\uB2E4. \uB354\uBE14 \uD074\uB9AD\uD574\uB3C4 \uBE44\uC6A9\uC740 \uD55C \uBC88\uB9CC \uB098\uAC11\uB2C8\uB2E4.
-en: The window for gemstones and sockets is drawn anew with all its pages, and fills the screen on phones. Its button waits for the server, so nothing is paid twice.
+en: The window for gemstones and sockets is drawn anew with all its pages, and fills the screen on phones. Its button waits for the server: nothing is paid twice.
 ko: \uBCF4\uC11D\uACFC \uC18C\uCF13 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74\uC744 \uCC44\uC6C1\uB2C8\uB2E4. \uC751\uB2F5\uC744 \uAE30\uB2E4\uB9AC\uB294 \uB3D9\uC548 \uBC84\uD2BC\uC774 \uC7A0\uACA8 \uBE44\uC6A9\uC774 \uB450 \uBC88 \uB098\uAC00\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: The windows for dismantling and donating items are drawn anew. On phones the bag is on the same page, and a tap picks an item.
 ko: \uC544\uC774\uD15C \uBD84\uD574 \uCC3D\uACFC \uAE30\uBD80 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uAC00\uBC29\uC774 \uAC19\uC740 \uD654\uBA74\uC5D0 \uC788\uC5B4 \uB20C\uB7EC\uC11C \uC544\uC774\uD15C\uC744 \uACE0\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4.
