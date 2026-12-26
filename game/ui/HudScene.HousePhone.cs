@@ -134,7 +134,7 @@ public partial class HudScene
         float foot = touchLayout.Height;
         foreach (var under in LargeMapOver) if (touchPlaces.Width(under) > 0f) foot = Mathf.Min(foot, touchPlaces.Y(under));
         int top = Math.Max(m.SafeTop, Mathf.CeilToInt(Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom))) + m.Gap;
-        var cardRoom = new PhoneRect(m.SafeLeft, top, m.SafeRight - m.SafeLeft, m.SafeBottom - m.Gap - top);
+        var cardRoom = PhoneHouseRoom.Whole(touchLayout, m, top);
         var pageRoom = PhoneHouseRoom.Page(touchLayout, m, Mathf.FloorToInt(foot));
         if (cardRoom == phoneHouseCardRoom && pageRoom == phoneHousePageRoom && Same(now, phoneHouseTaken)) return;
         (phoneHouseCardRoom, phoneHousePageRoom) = (cardRoom, pageRoom);

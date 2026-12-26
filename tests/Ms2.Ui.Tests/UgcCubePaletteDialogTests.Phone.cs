@@ -4,6 +4,7 @@ using Ms2.Ui.Guide;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2.Ui.Phone;
+using Ms2.Ui.Touch;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -338,6 +339,21 @@ public partial class UgcCubePaletteDialogTests
         Assert.That((placed, r.R.Boxes.Count), Is.EqualTo(named ? (1, 0) : (0, 1)));
         housing.ServerEnter();
         Assert.That(housing.HasKnownSecondOwner, Is.False);
+    }
+
+    /// <summary>The strip and the house's card end above the experience bars, which reach over the whole width.</summary>
+    [Test]
+    public void ThePhonesStripStandsAboveTheExperienceBars([ValueSource(nameof(FurnitureScreens))] PhoneScreen s)
+    {
+        var t = new TouchLayout();
+        var m = new PhoneMetrics(s, PhoneFurnitureWindow.LayoutWidth);
+        Assert.That(PhoneHouseRoom.Whole(t, m, 5).Bottom, Is.EqualTo(m.SafeBottom - m.Gap), "no controls: the safe area");
+        float unit = s.Height / 720f;
+        t.Resolve(s.Width, s.Height, (float)s.Dpi, 100, false, s.Left, s.Top, s.Right, s.Bottom, new TouchFloor(unit), true);
+        var room = PhoneHouseRoom.Whole(t, m, m.SafeTop + m.Gap);
+        Assert.That((room.X, room.Y, room.Right), Is.EqualTo((m.SafeLeft, m.SafeTop + m.Gap, m.SafeRight)));
+        Assert.That(room.Bottom, Is.LessThanOrEqualTo(s.Height - TouchLayout.BarsTop * unit - m.Gap));
+        Assert.That(PhoneFurnitureWindow.StripRoom(room, [], 200, 300, 400, 500, m.Gap).Bottom, Is.EqualTo(room.Bottom));
     }
 
     [Test, GameData]
