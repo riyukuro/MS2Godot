@@ -1,0 +1,526 @@
+using Godot;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+
+namespace Ms2Godot.Ui.Native;
+
+/// <summary>
+/// The picture of a <see cref="PlacedWindow"/>. A window's own canvas says which picture lies on a place (<see cref="FaceOf"/>), what a row
+/// of a list shows (<see cref="DrawRow"/>) and what is around them; the states of the buttons, the lists that scroll under their views and
+/// their bars are drawn here from the same places the mouse and the pad use.
+/// </summary>
+/// <remarks>A scroll moves one canvas item and draws only the rows that come in. A button is drawn again when its own state changes.</remarks>
+public abstract partial class PlacedCanvas : NativeWindowCanvas
+{
+    protected const string TextField = "textField";
+    protected const string Entry = "export_input_text_for_rbtn", DropDown = "export_dropdown_ani", ListGround = "export_scrollinglist_black", ListRow = "export_renderer_dropdown",
+        Magnifier = "export_btn_search", Cross = "export_btn_cancel_s", Exit = "export_btn_exit", CheckBox = "export_checkbox_white", WoodBar = "export_scroll_wood", ButtonA = "export_btn_type_a";
+    /// <summary>How wide those are by themselves.</summary>
+    protected const double EntryWide = 90, DropDownWide = 90, ListRowWide = 171, CheckBoxWide = 120, ListGroundSize = 20;
+
+    /// <summary>The picture of a place: a symbol with states and the text in it.</summary>
+    protected readonly record struct Face(string Symbol, string Label = null)
+    {
+        /// <summary>The symbol's own size when the place stretches it, 0 when it is drawn as it is.</summary>
+        public double Wide { get; init; }
+        public double High { get; init; }
+        public bool Selected { get; init; }
+        /// <summary>The one state it is in whatever the mouse does; null: as the place is.</summary>
+        public string State { get; init; }
+        /// <summary>The text stands halfway down its room.</summary>
+        public bool Middle { get; init; }
+        /// <summary>Those of the symbol's children that are drawn; null for all.</summary>
+        public Func<string, string, bool> Part { get; init; }
+        /// <summary>Between which depths they are.</summary>
+        public int From { get; init; } = int.MinValue;
+        public int To { get; init; } = int.MaxValue;
+        /// <summary>The pieces from that depth on are faint while the button is off: the movie brightens them by a filter. 0 for none.</summary>
+        public int Fades { get; init; }
+        /// <summary>The room of the text in the place instead of the symbol's own field.</summary>
+        public Rect2? Room { get; init; }
+        public Color? Color { get; init; }
+        /// <summary>How much lower the text stands than the symbol has it.</summary>
+        public float Lower { get; init; }
+        /// <summary>Where the picture stands from the place's corner.</summary>
+        public Vector2 Off { get; init; }
+
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Off == o.Off && Part == o.Part && State == o.State && Middle == o.Middle && Fades == o.Fades;
+        public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
+    }
+
+    protected sealed class Button
+    {
+        public Part Part;
+        public DrawLayer Add;
+        public PlaceHit Hit;
+        public Face Face;
+        public Vector2 At, Size;
+        public bool Used, Fresh;
+    }
+
+    /// <summary>Buttons that move together: those of the window, of the box over it, or of a row.</summary>
+    protected sealed class Group { public DrawLayer Root; public readonly List<Button> Buttons = new(); }
+
+    /// <summary>Item slots that move together, those of the window or of a row.</summary>
+    internal sealed class SlotGroup { public DrawLayer Root; public readonly List<int> Slots = new(); public int Used; }
+
+    /// <summary>A row of a list that shows, from the back to the front: what is under its icons and buttons, and what is over them.</summary>
+    protected sealed class RowView
+    {
+        internal int Row = -1;
+        internal DrawLayer Root, IconRoot;
+        internal readonly List<DrawLayer> Icons = new();
+        internal int IconsUsed;
+        internal Group Buttons;
+        internal readonly SlotGroup Slots = new();
+        internal DrawLayer Light;
+        internal bool Lit, Faded;
+        public DrawLayer Under, Add, Over;
+    }
+
+    sealed class ListView
+    {
+        public RowList List;
+        public DrawLayer Cut, Moved, Track;
+        public Rect2 View;
+        public readonly List<RowView> Rows = new();
+        public int Version = -1;
+        public Part Up, Down, Thumb;
+        public string Bar;
+        public double BarHeight = -1;
+    }
+
+    readonly PlacedWindow win;
+    public PlacedWindow Drawn => win;
+    ListView[] lists;
+    Group onWindow, onBox;
+    DrawLayer back, sweep, front, over, entry, boxBack, boxFront, iconRoot;
+    /// <summary>What stands on the window's buttons and stays there in all their states (<see cref="DrawGround"/>).</summary>
+    protected DrawLayer Over => over;
+    readonly List<DrawLayer> icons = new();
+    int iconsUsed;
+    readonly SlotGroup onGround = new();
+    Part line;
+    NativeFieldView field;
+
+    protected PlacedCanvas(string movie, NativeWindowHost host, PlacedWindow window, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
+        : base(movie, host, window, assets, art, image, missing)
+    {
+        win = window;
+        win.FinishTyping = f => As3View.FinishComposition(f);
+    }
+
+    protected static Vector2 At(double x, double y) => new((float)x, (float)y);
+    protected static Transform2D Scaled(double x, double y) => new(new Vector2((float)x, 0), new Vector2(0, (float)y), Vector2.Zero);
+    protected static Rect2 Box(double x, double y, double w, double h) => new((float)x, (float)y, (float)w, (float)h);
+
+    // ---- what a window's canvas says
+
+    /// <summary>What is behind everything (<paramref name="back"/>) and what lies over the lists' rows but under no button (<paramref name="front"/>).</summary>
+    protected abstract void DrawGround(DrawLayer back, DrawLayer front);
+    /// <summary>The picture of a place, null when what is around it shows it.</summary>
+    protected abstract Face? FaceOf(in Place p);
+    protected virtual void DrawRow(int list, int row, RowView view) { }
+    /// <summary>The box that lies over the window: behind and in front of its buttons.</summary>
+    protected virtual void DrawBox(DrawLayer back, DrawLayer front) { }
+    /// <summary>The symbol of a list's bar, whose children are the arrows, the thumb and the track.</summary>
+    protected virtual string BarOf(int list) => WoodBar;
+    /// <summary>The bar of a list that has nothing to scroll shows all the same.</summary>
+    protected virtual bool BarStays(int list) => true;
+    /// <summary>The words an empty text field shows.</summary>
+    protected virtual string EntryHint => null;
+    protected virtual Color HintColor => new(0xaaaaaaff);
+    protected virtual string EntrySymbol => Entry;
+    protected virtual float LightY => TitleLightY;
+
+    // ---- the pictures
+
+    protected static NativePicture Frame(NativePictures p, string dialog) => p.Part(dialog, "frame", static (n, _) => n == null, 0, Transform2D.Identity);
+
+    /// <summary>What every such window shows. The heights are those of its bars.</summary>
+    protected static void AskCommon(NativePictures p, string bar, double width, params double[] heights)
+    {
+        AskTitleLight(p);
+        p.Get("export_label_title");
+        Rests(p, Exit);
+        if (bar == null) return;
+        Rests(p, bar + "/upArrow"); Rests(p, bar + "/downArrow"); Rests(p, bar + "/thumb");
+        foreach (double h in heights) p.Fitted(bar, "track", 0, At(width, h));
+    }
+    /// <summary>The states of a symbol at the size a place gives it, and at its own for its text.</summary>
+    protected static void AskStretched(NativePictures p, string symbol, double by, double byHeight = 1)
+    {
+        var size = Scaled(by, byHeight);
+        Rests(p, symbol, f => { p.Get(symbol, f, size); p.Get(symbol, f); });
+    }
+
+    protected PictureText Named(NativePicture p, string name)
+    {
+        foreach (var t in p.Texts) if (t.Name == name) return t;
+        pics.Fail("no text field " + name);
+        return new PictureText(name, new Rect2(0, 0, 1, 1), default, Vector2.One, new PaintStyle(null, null), "");
+    }
+
+    static readonly Func<string, string, bool> anyOf = static (_, _) => true;
+    /// <summary>A frame of a child that has no class of its own, where the symbol has the child in its frame <paramref name="outer"/>.</summary>
+    protected static NativePicture ChildAt(NativePictures p, string symbol, string child, int frame, int outer = 0) => p.Part(symbol, child, anyOf, frame, Transform2D.Identity, within: child, outer: outer);
+
+    /// <summary>A text that may be a "$key".</summary>
+    protected string Words(string s) => s is ['$', ..] ? assets.Str(s) : s;
+
+    // ---- layers, from the back to the front
+
+    protected override void Make()
+    {
+        back = NewLayer(); sweep = NewLayer(true);
+        lists = new ListView[win.Lists.Count];
+        for (int i = 0; i < lists.Length; i++)
+        {
+            var v = lists[i] = new ListView { List = win.Lists[i], Cut = NewLayer() };
+            v.Moved = NewLayer(inside: v.Cut);
+        }
+        iconRoot = NewLayer();
+        onGround.Root = NewLayer();
+        front = NewLayer();
+        onWindow = new Group { Root = NewLayer() };
+        over = NewLayer();
+        for (int i = 0; i < lists.Length; i++)
+        {
+            var v = lists[i];
+            v.Bar = BarOf(i);
+            v.Track = NewLayer();
+            int list = i;
+            v.Up = NewPart(v.Bar + "/upArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y)));
+            v.Down = NewPart(v.Bar + "/downArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y + v.List.Bar.Arrow + v.List.Bar.Track)));
+            v.Thumb = NewPart(v.Bar + "/thumb", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, Scaled(1, v.List.Bar.ThumbHeight / pics.Get(p.Symbol).Bounds.Size.Y)), At(v.List.Bar.X, v.List.Bar.ThumbY)));
+        }
+        if (win.Field != null)
+        {
+            line = NewPart(EntrySymbol, 0, DrawEntry);
+            entry = NewLayer();
+            field = NewField(entry, win.Field);
+        }
+        boxBack = NewLayer();
+        onBox = new Group { Root = NewLayer() };
+        boxFront = NewLayer();
+    }
+
+    protected override void Fill()
+    {
+        var m = win.TakeMarks();
+        if ((m & PlacedMarks.Content) != 0)
+        {
+            back.Clear(); sweep.Clear(); front.Clear(); over.Clear(); boxBack.Clear(); boxFront.Clear();
+            DrawTitleLight(back, sweep, LightY);
+            onGround.Used = iconsUsed = 0;
+            DrawGround(back, front);
+            RestEmpty(onGround);
+            for (int i = iconsUsed; i < icons.Count; i++) DrawIcon(icons[i], default, null);
+            if (win.Places.Over != int.MaxValue) DrawBox(boxBack, boxFront);
+        }
+        bool content = (m & PlacedMarks.Content) != 0;
+        if ((m & (PlacedMarks.Content | PlacedMarks.Scrolled)) != 0) for (int i = 0; i < lists.Length; i++) FillList(i, m);
+        if ((m & (PlacedMarks.Content | PlacedMarks.Scrolled | PlacedMarks.States)) != 0) FillButtons(content);
+        if ((m & (PlacedMarks.States | PlacedMarks.Content | PlacedMarks.Scrolled)) != 0) foreach (var v in lists) FillBar(v, content);
+        if (field != null && (m & (PlacedMarks.Search | PlacedMarks.States | PlacedMarks.Content)) != 0) FillEntry();
+        if ((m & ~(PlacedMarks.States | PlacedMarks.Content | PlacedMarks.Scrolled | PlacedMarks.Search)) is not PlacedMarks.None and var own) FillOwn(own);
+    }
+    protected virtual void FillOwn(PlacedMarks own) { }
+
+    protected override bool Moves => win.Field is { Focused: true };
+    protected override void Move(double delta) => field?.Frame(delta);
+
+    // ---- the lists
+
+    void FillList(int index, PlacedMarks m)
+    {
+        var v = lists[index];
+        var l = v.List;
+        var view = Box(l.X, l.Y, l.Width, l.Height);
+        if (v.View != view)
+        {
+            v.View = view;
+            RenderingServer.CanvasItemSetCustomRect(v.Cut.Id, true, view);
+            RenderingServer.CanvasItemSetClip(v.Cut.Id, true);
+        }
+        RenderingServer.CanvasItemSetTransform(v.Moved.Id, new Transform2D(0, l.Sideways ? At(l.X - l.Bar.First, l.Y) : At(l.X, l.Y - l.Bar.First)));
+        int marked = l.TakeMarked();
+        if (v.Version != l.Version)
+        {
+            v.Version = l.Version;
+            foreach (var r in v.Rows) r.Row = -1;
+        }
+        else if (marked >= 0) foreach (var r in v.Rows) if (r.Row == marked) r.Row = -1;
+        int first = l.First, end = l.End;
+        foreach (var r in v.Rows) if (r.Row < first || r.Row >= end) r.Row = -1;
+        for (int row = first; row < end; row++)
+        {
+            if (Shown(v, row) != null) continue;
+            var r = Free(v);
+            r.Row = row;
+            RenderingServer.CanvasItemSetTransform(r.Root.Id, new Transform2D(0, l.Sideways ? At(l.Top(row), 0) : At(0, l.Top(row))));
+            RenderingServer.CanvasItemSetVisible(r.Root.Id, true);
+            r.Under.Clear(); r.Add.Clear(); r.Over.Clear();
+            if (r.Faded) RowFade(r, 1);
+            r.IconsUsed = r.Slots.Used = 0;
+            if (r.Lit) { r.Lit = false; r.Light.Clear(); }
+            DrawRow(index, row, r);
+            RestEmpty(r.Slots);
+            for (int i = r.IconsUsed; i < r.Icons.Count; i++) DrawIcon(r.Icons[i], default, null);
+            foreach (var b in r.Buttons.Buttons) b.Fresh = true;
+        }
+        foreach (var r in v.Rows) if (r.Row < 0) RenderingServer.CanvasItemSetVisible(r.Root.Id, false);
+    }
+
+    static RowView Shown(ListView v, int row)
+    {
+        foreach (var r in v.Rows) if (r.Row == row) return r;
+        return null;
+    }
+
+    RowView Free(ListView v)
+    {
+        foreach (var free in v.Rows) if (free.Row < 0) return free;
+        var root = NewLayer(inside: v.Moved);
+        var r = new RowView { Root = root, Under = NewLayer(inside: root), IconRoot = NewLayer(inside: root) };
+        r.Slots.Root = NewLayer(inside: root);
+        r.Buttons = new Group { Root = NewLayer(inside: root) };
+        r.Add = NewLayer(true, root);
+        r.Over = NewLayer(inside: root);
+        v.Rows.Add(r);
+        return r;
+    }
+
+    /// <summary>An icon in a row, between what is under and over its buttons.</summary>
+    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null)
+    {
+        if (r.IconsUsed == r.Icons.Count) r.Icons.Add(NewLayer(inside: r.IconRoot));
+        RenderingServer.CanvasItemSetSelfModulate(r.Icons[r.IconsUsed].Id, tone ?? Colors.White);
+        DrawIcon(r.Icons[r.IconsUsed++], box, path);
+    }
+
+    /// <summary>All of a row shows as a shade of itself.</summary>
+    protected static void RowFade(RowView r, float share)
+    {
+        r.Faded = share < 1;
+        RenderingServer.CanvasItemSetModulate(r.Root.Id, new Color(1, 1, 1, share));
+    }
+
+    /// <summary>An icon on the window itself (<see cref="DrawGround"/>), under what is drawn in front.</summary>
+    protected void GroundIcon(Rect2 box, string path)
+    {
+        if (iconsUsed == icons.Count) icons.Add(NewLayer(inside: iconRoot));
+        DrawIcon(icons[iconsUsed++], box, path);
+    }
+
+    /// <summary>A light that goes on in a row, over its item. The renderer plays it.</summary>
+    protected void RowSweep(RowView r, string symbol, Vector2 at, double by)
+    {
+        r.Light ??= NewLayer(true, r.Root);
+        r.Lit = true;
+        RenderingServer.CanvasItemSetTransform(r.Light.Id, new Transform2D(new Vector2((float)by, 0), new Vector2(0, (float)by), at));
+        pics.Sweep(symbol).Draw(r.Light);
+    }
+
+    // ---- item slots
+
+    sealed class SlotView { public DrawLayer Ground, Layer; public readonly BagSlotLook Look = new(); public bool Shown; }
+    readonly List<SlotView> slots = new();
+    readonly List<(string Name, object Value)> members = new();
+    const double SlotSize = 60;
+
+    /// <summary>What an item slot can show, for a window that has some.</summary>
+    protected static void AskSlots(NativePictures p)
+    {
+        Only(p, "export_slot", "m_defaultSlotBg");
+        foreach (string s in BagSlotLook.Symbols) p.Get(s, 0);
+    }
+
+    /// <summary>An item in a row, over the row's icons and under its buttons.</summary>
+    protected void RowSlot(RowView r, Vector2 at, double size, WindowView view, ItemInfoSlot item) => PutSlot(r.Slots, at, size, view, item);
+    /// <summary>An item on the window itself (<see cref="DrawGround"/>).</summary>
+    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item) => PutSlot(onGround, at, size, view, item);
+
+    void PutSlot(SlotGroup g, Vector2 at, double size, WindowView view, ItemInfoSlot item)
+    {
+        if (g.Used == g.Slots.Count)
+        {
+            g.Slots.Add(slots.Count);
+            var ground = NewLayer(inside: g.Root);
+            slots.Add(new SlotView { Ground = ground, Layer = NewLayer(inside: ground) });
+        }
+        int i = g.Slots[g.Used++];
+        var s = slots[i];
+        float by = (float)(size / SlotSize);
+        RenderingServer.CanvasItemSetTransform(s.Ground.Id, new Transform2D(new Vector2(by, 0), new Vector2(0, by), at));
+        s.Shown = true;
+        s.Ground.Clear();
+        DrawPicture(s.Ground, Only(pics, "export_slot", "m_defaultSlotBg"), Vector2.Zero);
+        s.Look.Read(view.Members(item, members) ? members : null);
+        DrawSlot(i);
+    }
+
+    void RestEmpty(SlotGroup g)
+    {
+        for (int i = g.Used; i < g.Slots.Count; i++)
+        {
+            var s = slots[g.Slots[i]];
+            if (!s.Shown) continue;
+            s.Shown = false;
+            s.Ground.Clear();
+            s.Look.Clear();
+            DrawSlot(g.Slots[i]);
+        }
+    }
+
+    protected override void DrawSlot(int shown) => DrawSlotLook(slots[shown].Layer, shown, slots[shown].Look, false);
+    protected override BagSlotLook ShownLook(int shown) => shown < slots.Count ? slots[shown].Look : null;
+
+    void FillBar(ListView v, bool content)
+    {
+        var bar = v.List.Bar;
+        bool shows = bar.Track > 0 && !v.List.Hidden && (bar.Last > 0 || BarStays(v.Up.Index));
+        if (content || v.BarHeight != (shows ? bar.Track : 0))
+        {
+            v.BarHeight = shows ? bar.Track : 0;
+            v.Track.Clear();
+            if (shows) DrawPicture(v.Track, pics.Fitted(v.Bar, "track", 0, At(bar.Width, bar.Track)), At(bar.X, bar.Y + bar.Arrow));
+        }
+        if (!shows) { Hide(v.Up); Hide(v.Down); Hide(v.Thumb); return; }
+        ShowBar(v.Up, WindowPart.Up); ShowBar(v.Down, WindowPart.Down);
+        if (bar.Last > 0) Show(v.Thumb, BarState(WindowPart.Thumb, v.Up.Index)); else Hide(v.Thumb);
+        void ShowBar(Part p, int part) { if (BarState(part, p.Index) is var state && (content || p.State != state)) Show(p, state); }
+    }
+
+    string BarState(int part, int list) => StateOf(new PlaceHit(part, list));
+
+    /// <summary>How a place looks now.</summary>
+    protected string StateOf(PlaceHit hit) => !win.Enabled(hit) ? "disabled" : win.Hover != hit ? "up" : win.Pressed == hit ? "down" : "over";
+
+    // ---- the buttons
+
+    static readonly string[] states = ["up", "over", "down", "disabled"], selected = ["selected_up", "selected_over", "selected_down", "selected_disabled"];
+    static string Selected(string state) => selected[Array.IndexOf(states, state)];
+
+    void FillButtons(bool content)
+    {
+        Begin(onWindow); Begin(onBox);
+        foreach (var v in lists) foreach (var r in v.Rows) if (r.Row >= 0) Begin(r.Buttons);
+        var places = win.Places;
+        for (int i = 0; i < places.Count; i++)
+        {
+            var p = places[i];
+            if (FaceOf(p) is not { } face) continue;
+            Group g;
+            Vector2 at;
+            if (p.List < 0) (g, at) = (i >= places.Over ? onBox : onWindow, At(p.X, p.Y));
+            else
+            {
+                if (Shown(lists[p.List], p.Row) is not { } r) continue;
+                var l = win.Lists[p.List];
+                (g, at) = (r.Buttons, At(p.X - l.XOf(p.Row), p.Y - l.YOf(p.Row)));
+            }
+            var b = Take(g, p.Hit);
+            var size = At(p.Width, p.Height);
+            bool same = !content && !b.Fresh && b.Face == face && b.At.IsEqualApprox(at) && b.Size.IsEqualApprox(size);
+            string state = StateOf(p.Hit);
+            if (face.State != null) state = face.State; else if (face.Selected) state = Selected(state);
+            if (same && b.Part.State == state) continue;
+            (b.Fresh, b.At, b.Size) = (false, at, size);
+            if (b.Face.Symbol != face.Symbol) (b.Part.Symbol, b.Part.State) = (face.Symbol, null);
+            b.Face = face;
+            Show(b.Part, state);
+        }
+        End(onWindow); End(onBox);
+        foreach (var v in lists) foreach (var r in v.Rows) if (r.Row >= 0) End(r.Buttons);
+        static void Begin(Group g) { foreach (var b in g.Buttons) b.Used = false; }
+        static void End(Group g) { foreach (var b in g.Buttons) if (!b.Used && b.Hit.Any) { Hide(b.Part); b.Add?.Clear(); b.Hit = default; } }
+    }
+
+    Button Take(Group g, PlaceHit hit)
+    {
+        Button free = null;
+        foreach (var b in g.Buttons)
+        {
+            if (b.Used) continue;
+            if (b.Hit == hit) { b.Used = true; return b; }
+            if (!b.Hit.Any) free ??= b;
+        }
+        if (free == null)
+        {
+            g.Buttons.Add(free = new Button());
+            var made = free;
+            free.Part = NewPart(null, 0, _ => DrawButton(made), NewLayer(inside: g.Root));
+            free.Add = NewLayer(true, g.Root);
+        }
+        (free.Used, free.Fresh, free.Hit, free.Part.State) = (true, true, hit, null);
+        return free;
+    }
+
+    static readonly Color faint = new(1, 1, 1, 0.375f);
+    static readonly Func<string, string, bool> anything = static (_, _) => true;
+    static NativePicture Below(NativePictures p, string symbol, int frame, int depth) => p.Part(symbol, "below", anything, frame, Transform2D.Identity, to: depth - 1);
+    static NativePicture Above(NativePictures p, string symbol, int frame, int depth) => p.Part(symbol, "above", anything, frame, Transform2D.Identity, from: depth);
+    /// <summary>Asks for a button with a check that is faint while it is off.</summary>
+    protected static void AskCheck(NativePictures p, string symbol)
+    {
+        Rests(p, symbol);
+        int off = p.State(symbol, "disabled").End;
+        Below(p, symbol, off, CheckMark); Above(p, symbol, off, CheckMark);
+    }
+
+    void DrawButton(Button b)
+    {
+        var (part, face) = (b.Part, b.Face);
+        var at = b.At + face.Off;
+        double by = face.Wide > 0 ? b.Size.X / face.Wide : 1, byHeight = face.High > 0 ? b.Size.Y / face.High : 1;
+        bool own = by == 1 && byHeight == 1;
+        var pic = face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, own ? Transform2D.Identity : Scaled(by, byHeight), from: face.From, to: face.To) : own ? pics.Get(part.Symbol, part.Frame) : pics.Get(part.Symbol, part.Frame, Scaled(by, byHeight));
+        b.Add.Clear();
+        if (face.Fades > 0 && part.State == "disabled")
+        {
+            DrawPicture(part.Layer, Below(pics, part.Symbol, part.Frame, face.Fades), at);
+            Above(pics, part.Symbol, part.Frame, face.Fades).Draw(part.Layer.Id, at, faint);
+            return;
+        }
+        DrawPicture(part.Layer, pic, at);
+        if (pic.HasAdd) DrawPicture(b.Add, pic, at, true);
+        if (string.IsNullOrEmpty(face.Label)) return;
+        var t = Named(own ? pic : face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, Transform2D.Identity, from: face.From, to: face.To) : pics.Get(part.Symbol, part.Frame), TextField);
+        if (face.Room is { } room) t = t with { Rect = room };
+        else if (!own) t = t with { Rect = new Rect2(t.Rect.Position, t.Rect.Size + new Vector2(b.Size.X - (float)(face.Wide > 0 ? face.Wide : b.Size.X), 0)) };
+        if (face.Lower != 0) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(0, face.Lower), t.Rect.Size) };
+        string s = Words(face.Label);
+        float wide = t.Rect.Size.X - 4;
+        DrawTextWithin(part.Layer, t, s, at, wide, face.Color, middle: face.Middle || TextWidth(t, s) > wide || LargeText);
+    }
+
+    // ---- the text field
+
+    Place EntryPlace => win.FieldPlace ?? default;
+
+    void FillEntry()
+    {
+        bool shows = win.FieldPlace != null;
+        RenderingServer.CanvasItemSetVisible(entry.Id, shows);
+        if (!shows) { Hide(line); return; }
+        var p = EntryPlace;
+        Show(line, win.Field.Focused || win.Hover == p.Hit ? "over" : "default");
+        var style = StyleOf(Named(pics.Get(EntrySymbol), TextField));
+        var f = win.Field.Field;
+        field.Place(style.AsInput(), Box(f.x, f.y, f.width, f.height), assets.LineRatios(style.FontClass).Height * style.Size);
+        if (EntryHint is { } hint) field.Hint(SearchHintIn(style, assets.Str(hint), (float)f.width - 4), HintColor);
+        field.Frame(0);
+    }
+
+    void DrawEntry(Part p)
+    {
+        var place = EntryPlace;
+        DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, Scaled(place.Width / EntryWide, 1)), At(place.X, place.Y));
+    }
+
+    // ---- the box of a drop-down list
+
+    /// <summary>The ground of a list of choices; its rows are places.</summary>
+    protected void DrawChoices(DrawLayer l, double x, double y, double width, double height) => DrawPicture(l, pics.Get(ListGround, 0, Scaled(width / ListGroundSize, height / ListGroundSize)), At(x, y));
+}

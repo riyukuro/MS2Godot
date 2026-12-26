@@ -1,0 +1,158 @@
+using System.Globalization;
+using Ms2.Ui.Items;
+using Ms2.Ui.Phone;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>What the phone's pages of the player's progress have in common: the cards, the panel of an item, and the rewards on the way
+/// to a level as a column of cards.</summary>
+public abstract class PhoneProgressWindow : PhoneWindow
+{
+    protected const uint Soft = 0xccd2da, Good = 0x9be04a, Filled = 0xc98a1b;
+    const double CloseWidth = 248;
+    protected const string SheetPopup = "details", OkLabel = "$s_achieve_reward_filter_ok", WaitLabel = "$s_ms2godot_shop_wait";
+
+    /// <summary>What the page shows, for the canvas that draws its items.</summary>
+    public abstract WindowView Shown { get; }
+    /// <summary>Gives the text of a "$key" in the player's language.</summary>
+    public Func<string, string> Translate = static k => k;
+
+    protected PhoneProgressWindow(PhoneKit kit) : base(kit) { }
+
+    /// <summary>The page covers the screen and Back closes its innermost box.</summary>
+    protected void Take(WindowView view)
+    {
+        int close = M.S(CloseWidth);
+        CloseEdges = new PhoneRect(Inside.Right - close, 0, close, M.Button);
+        view.CentredSize = (M.Screen.Width, M.Screen.Height);
+        view.CoversStage = true;
+        view.Back = StepBack;
+    }
+
+    /// <summary>The words that wait for the translator.</summary>
+    public abstract void Start();
+    /// <summary>The window is gone from its stage.</summary>
+    public void Closed() => Rest();
+
+    protected string T(string key) => Translate(key);
+    protected static string Number(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
+    protected static string Id(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+    protected static PhonePart Card(string name, PhoneRect box, Action tap, PhoneLook look = PhoneLook.Card) => new() { Name = name, Kind = PhoneKind.Field, Look = look, Box = box, Tap = tap, Clicks = tap != null };
+
+    /// <summary>A line that is full as far as the player is, with a text over it.</summary>
+    protected void Gauge(List<PhonePart> into, string name, PhoneRect bar, double part, string text)
+    {
+        var gauge = new PhonePart { Name = "gauge " + name, Kind = PhoneKind.Picture, Look = PhoneLook.Field, Box = bar };
+        var inside = bar.Less(M.S(6));
+        if ((int)Math.Round(part * inside.W) is > 0 and var full) gauge.Icons.Add(new PhoneIcon(PhoneIcon.Fill, inside with { W = full }, Filled));
+        into.Add(gauge);
+        if (text.Length > 0) into.Add(Kit.Text("far " + name, text, M.S(34), PhoneKit.White, bar.X + bar.W / 2, bar.Y + bar.H / 2, PhoneAlign.Middle, inside.W));
+    }
+
+    /// <summary>A list of rows that are all as high: at least <paramref name="least"/>, and so much more that whole ones fill the view and
+    /// none is cut while the list rests. The height they have.</summary>
+    protected int Rows(PhoneList l, PhoneRect view, int least, int count)
+    {
+        l.Clear();
+        l.Rim = M.Rim;
+        int g = M.Gap, fit = Math.Max(1, (view.H + g) / (least + g)), high = count > fit ? (view.H + g) / fit - g : least;
+        l.Row = high + g;
+        l.View = count > fit ? new PhoneRect(view.X, view.Y, view.W, fit * l.Row - g) : view;
+        l.Content = Math.Max(0, count * l.Row - g);
+        return high;
+    }
+
+    /// <summary>The bar beside a list that does not fit its view.</summary>
+    protected void Barred(PhoneArea a)
+    {
+        var l = a.List;
+        l.Bar = l.Content > l.View.H ? new PhoneRect(a.Box.Right - M.S(11), l.View.Y, M.S(6), l.View.H) : default;
+        l.Sized();
+    }
+
+    // ---- the panel of an item
+
+    protected readonly PhoneSheet Sheet = new();
+
+    /// <summary>An item's slot; a tap tells about it.</summary>
+    protected PhonePart ItemAt(string name, PhoneRect box, ItemInfoSlot item, PhoneArea over, string row = null)
+    {
+        var p = Kit.SlotAt(name, 0, box, () => ShowItem(item, over), row);
+        p.Shows = item;
+        return p;
+    }
+
+    protected void ShowItem(ItemInfoSlot item, PhoneArea over)
+    {
+        if (Shown.TipOf(item) is not IReadOnlyDictionary<string, object> tip) return;
+        Sheet.Clear();
+        ItemSheet.Fill(Sheet, tip, "", "");
+        Sheet.Slot = 0;
+        ShowSheet(over, p => p.Shows = item);
+    }
+
+    /// <summary>Opens the panel with what <see cref="Sheet"/> holds; <paramref name="slot"/> says what its slot shows.</summary>
+    protected void ShowSheet(PhoneArea over, Action<PhonePart> slot)
+    {
+        var ok = new PhoneKit.Cell("sheet ok", T(OkLabel), ClosePopup, Look: Sheet.Main == null ? PhoneLook.Yellow : PhoneLook.Grey);
+        if (Sheet.Main == null) Sheet.Main = ok; else Sheet.Small.Add(ok);
+        // over an area as wide as the page it is only as wide as its lines need
+        int wide = Math.Min(over.Box.W, M.S(1400));
+        OpenPopup(SheetPopup, over.Box, () =>
+        {
+            PopupPanel(over.Box.X + (over.Box.W - wide) / 2, over.Box.Y, wide, over.Box.H);
+            BuildSheet(Popup, Sheet);
+            foreach (var p in Popup.Parts) if (p.Kind == PhoneKind.Slot) { slot(p); break; }
+        });
+    }
+
+    /// <summary>The panel of a thing that has only a tooltip's text: its first line is the name. <paramref name="act"/>: its button.</summary>
+    protected void ShowText(IDictionary<string, object> tip, PhoneArea over, string icon, PhoneKit.Cell? act = null)
+    {
+        if (tip == null || !tip.TryGetValue("text", out var value) || value is not string text) return;
+        Sheet.Clear();
+        foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string plain = PhoneMarkup.Text(line);
+            if (Sheet.Name.Length == 0) Sheet.Name = plain; else if (plain.Length > 0) Sheet.Lines.Add(new PhoneLine(PhoneLineKind.Main, plain, PhoneKit.White));
+        }
+        (Sheet.Slot, Sheet.Main) = (0, act);
+        ShowSheet(over, p => { if (!string.IsNullOrEmpty(icon)) p.Icons.Add(new PhoneIcon(icon, p.Box.Less(M.S(10)))); });
+    }
+
+    // ---- the rewards on a way
+
+    /// <summary>The rewards from the top to the bottom, each with its goal, how far the player is on the way to it, and its button.</summary>
+    protected void BuildPath(PhoneArea a, PhoneRect view, RewardPath path, Func<int, bool> can, Action<int> take, string takeLabel, Action<int> look = null)
+    {
+        var l = a.List;
+        int g = M.Gap, slot = Math.Max(M.S(150), M.Tap), high = Rows(l, view, Math.Max(slot + 2 * g, M.Tap + M.S(60) + 3 * g), path.Count), button = Math.Max(M.S(270), M.Tap);
+        for (int i = 0; i < path.Count; i++)
+        {
+            int n = i;
+            var r = path[i];
+            var p = Card("goal " + Id(r.Id), new PhoneRect(0, i * l.Row, view.W, high), look == null ? null : () => look(n), r.State == PathState.Ready ? PhoneLook.CardOn : PhoneLook.Card);
+            p.Key = Id(r.Id);
+            int x = 2 * g + slot, y = p.Box.Y, room = view.W - x - 2 * g;
+            Kit.Put(p, PhoneMarkup.Text(r.Label), M.S(42), r.State == PathState.Locked ? PhoneKit.White : PhoneKit.Gold, x, y + g + M.S(26), room);
+            l.Parts.Add(p);
+            if (r.State != PathState.Taken) Gauge(l.Parts, Id(r.Id), new PhoneRect(x, p.Box.Bottom - g - M.S(42), room - button - g, M.S(42)), path.PartOf(i), "");
+            if (r.Reward != null) l.Parts.Add(ItemAt("item " + Id(r.Id), new PhoneRect(g, y + (high - slot) / 2, slot, slot), r.Reward, a));
+            string why = can(i) ? null : r.State == PathState.Ready ? T(WaitLabel) : PhoneMarkup.Text(r.Label);
+            var box = new PhoneRect(view.W - button - g, p.Box.Bottom - g - M.Tap, button, M.Tap);
+            if (r.State == PathState.Taken) Kit.Put(p, "\u2713", M.S(60), Good, box.X + button / 2, box.Y + box.H / 2, button, align: PhoneAlign.Middle);
+            else l.Parts.Add(Kit.Button("take " + Id(r.Id), box, takeLabel, () => { if (n < path.Count && path[n].Id == r.Id) take(n); }, PhoneLook.Yellow, why, M.S(40)));
+        }
+        Barred(a);
+    }
+
+    /// <summary>Puts the reward the player is at in sight.</summary>
+    protected static void ShowNext(PhoneArea a, RewardPath path)
+    {
+        if (path.Count == 0) return;
+        // whole cards show, the one of the reward among the first
+        int shown = Math.Max(1, (a.List.View.H + a.List.Row / 2) / a.List.Row), first = Math.Clamp(path.Next - shown / 2, 0, Math.Max(0, path.Count - shown));
+        a.List.Scroll.Jump(first * a.List.Row);
+    }
+}

@@ -528,6 +528,18 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         DrawBlock(l, t, style, block, size, at, color, middle ? null : bottom ? Math.Max(0, own.Y - 4 - block.Height * size) : 0);
     }
 
+    /// <summary>A line through each line of a text that <see cref="DrawRich"/> draws halfway down its field, from the left.</summary>
+    protected void DrawStrikes(DrawLayer l, PictureText t, string html, Func<double, NativePicture> strike)
+    {
+        if (string.IsNullOrEmpty(html)) return;
+        var own = t.Rect.Size / t.Scale;
+        var (block, size) = LaidOut(StyleOf(t), html, own.X, own - new Vector2(4, 4), true);
+        float top = Math.Max(0, (own.Y - 4 - block.Height * size) / 2);
+        foreach (var line in block.Lines)
+            if (line.Width > 0)
+                DrawPicture(l, strike(Math.Round(line.Width * size) + 4), new Vector2(t.Rect.Position.X, MathF.Round(t.Rect.Position.Y + 2 + top + (line.Top + line.Height / 2) * size)));
+    }
+
     /// <summary>A text that comes and goes with the frames of the clip it is in. The renderer plays them: nothing is drawn again.</summary>
     protected internal void DrawPulsing(DrawLayer l, PictureText t, string html, NativeSweep clip)
     {
