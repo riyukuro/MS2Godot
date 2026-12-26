@@ -100,7 +100,7 @@ public sealed partial class GuideEventController : UiController, IGuideEventPane
     /// <summary>vfunc_43 (@0x141959750): the movie's alignment, which also aligns the children it shows.</summary>
     public override void Layout(double stageW, double stageH)
     {
-        if (Native != null) return;               // it follows the stage itself (NativeGuide.Step)
+        if (PartHost != null) return;             // it follows the stage itself (NativeGuide.Step)
         FitLine(tutorial, summary: false);
         FitLine(summary, summary: true);
         Host.Invoke(Host.Entity, "alignment");

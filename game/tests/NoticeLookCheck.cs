@@ -212,7 +212,9 @@ public partial class NoticeLookDriver : Node
         || name.StartsWith("guide-arrows") && name != "guide-arrows-plain" || name == "guide-sum" && frame is not (22 or 26 or 40)
         // the last row of a tip's ground falls on half a pixel while it grows
         || name.StartsWith("guide-tip") && frame is > 10 and < 30
-        || name.StartsWith("guide-line") && name.Contains("-scale150");
+        || name.StartsWith("guide-line") && name.Contains("-scale150")
+        // letters the other font lacks stand on the line of its own here, and two pixels under it in the movie
+        || name is "side-war-font" or "side-wedding-font" || name.StartsWith("guide-") && name.EndsWith("-font");
 
     void Judge(string name, Image movie, Image ours, bool edgesOnly)
     {
