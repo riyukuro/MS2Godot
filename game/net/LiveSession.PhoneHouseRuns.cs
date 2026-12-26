@@ -14,7 +14,8 @@ namespace Ms2Godot.Net;
 /// <summary>
 /// The live run's steps on the house's page of a phone, each with a finger on the screen: homephone:tools taps every tool of the page
 /// once, logs and shoots what it opened, and closes it with the phone's back key (the tools that move the field are answered and
-/// taken back); homephone:edit:&lt;message&gt; opens the owner's edit window from the page and gives it the message; homephone:read:&lt;message&gt;
+/// taken back); homephone:house:&lt;button&gt;+&lt;button&gt; does so with these of the
+/// page's house tab; homephone:edit:&lt;message&gt; opens the owner's edit window from the page and gives it the message; homephone:read:&lt;message&gt;
 /// checks that the card says it and opens the page.
 /// </summary>
 public partial class LiveSession
@@ -131,6 +132,31 @@ public partial class LiveSession
                 House()?.OpenPage(false);
                 return;
             }
+            case "house":
+                foreach (var name in a[2].Split('+'))
+                {
+                    if (!await Page(PhoneHouseWindow.Tab.House)) { check($"{step}: {name}: the page opens", false); continue; }
+                    if (name == a[2].Split('+')[0]) shot("phone_house_page.png");
+                    var windows = hud.ShownWindowsScripted();
+                    var sent = new List<IOutPacket>();
+                    void Note(IOutPacket p) { if (p is not UserSyncOut) sent.Add(p); }
+                    SendTap += Note;
+                    await Tap(House().Page, name);
+                    await frames(90);
+                    SendTap -= Note;
+                    var opened = hud.ShownWindowsScripted();
+                    opened.ExceptWith(windows);
+                    shot($"phone_house_{name}.png");
+                    GD.Print($"live: phone house: {name}: opened [{string.Join(" ", opened)}], sent [{string.Join(" | ", sent)}], {State()}");
+                    check($"{step}: {name} did something, and sent it once", (opened.Count > 0 || sent.Count > 0 || hud.ShownBoxScripted() != null) && sent.GroupBy(p => p.ToString()).All(g => g.Count() == 1));
+                    for (int i = 0; i < 4 && (hud.ShownBoxScripted() != null || hud.ShownWindowsScripted().Overlaps(opened)); i++)
+                    {
+                        GetTree().Root.PropagateNotification((int)NotificationWMGoBackRequest);
+                        await frames(40);
+                    }
+                }
+                House()?.OpenPage(false);
+                return;
             case "edit":
                 if (!await Page(PhoneHouseWindow.Tab.House)) { check($"{step}: the page opens", false); return; }
                 shot("phone_house.png");
