@@ -124,6 +124,8 @@ public sealed class PhoneMeasure
 
     static int Differ((int R, int G, int B) a, (int R, int G, int B) b) => Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B)));
 
+    static double Bright((int R, int G, int B) c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+
     /// <summary>The box of what stands out from its ground around a place: of each row, more than half of the way from the colour at
     /// the row's left to <paramref name="color"/>, or without a colour more than <see cref="Far"/> from it. <paramref name="faint"/>: half
     /// of that is enough, for what never gets its full colour (the dots of a small text) or has nearly the ground's (a dark edge).</summary>
@@ -136,10 +138,11 @@ public sealed class PhoneMeasure
         for (int y = y0; y < y1; y++)
         {
             var ground = At(Math.Min(x0, (int)Math.Floor(left) - 2), y);     // a part may begin at the very edge of its list
-            // where a text follows another one without a space, as in Japanese, a letter may stand there: the ground is what is least like the text
+            // where a text follows another one without a space, as in Japanese, a letter may stand there, also one of another colour: the
+            // ground is what is farthest from the text in brightness (white differs more from yellow than black does, but not in that)
             if (color != null)
                 foreach (int x in new[] { (int)Math.Floor(left) - 1, (int)Math.Ceiling(right) + 1, (int)Math.Ceiling(right) + 2 })
-                    if (x >= x0 && x < x1 && At(x, y) is var other && Differ(other, inked) > Differ(ground, inked)) ground = other;
+                    if (x >= x0 && x < x1 && At(x, y) is var other && Math.Abs(Bright(other) - Bright(inked)) > Math.Abs(Bright(ground) - Bright(inked))) ground = other;
             for (int x = x0; x < x1; x++)
             {
                 var p = At(x, y);
