@@ -1,0 +1,329 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Godot;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Options;
+using Ms2.Net.Packets;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// godot --path game res://tests/dungeon_windows.tscn -- [--phone] [--size 1920x1080] [--text 100|150|200] [--only finder,room,...] [--shot-dir dir]:
+/// the dungeon windows of a HudScene without a session, one after the other. On the PC each stands where its movie stands, rests without
+/// drawing, survives a close and an open in one frame and a turn of "Original windows" both ways, and closes with the Escape key. With
+/// --phone each fills the screen and is measured (<see cref="PhoneMeasure"/>). Quits with 0 when every state holds.
+/// </summary>
+public partial class DungeonWindowsCheck : Node
+{
+    public static string Arg(string name) => OS.GetCmdlineUserArgs().SkipWhile(a => a != name).Skip(1).FirstOrDefault();
+    public static bool Has(string name) => OS.GetCmdlineUserArgs().Contains(name);
+
+    public override void _Ready()
+    {
+        bool phone = Has("--phone");
+        var size = phone ? new Vector2I(3120, 1440) : new Vector2I(1920, 1080);
+        if (Arg("--size")?.Split('x') is [var w, var h]) size = new Vector2I(int.Parse(w), int.Parse(h));
+        Settings.TextSize = int.Parse(Arg("--text") ?? "100");
+        ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
+        GetTree().Root.CallDeferred(Node.MethodName.AddChild, new DungeonWindowsDriver { Name = "DungeonWindowsDriver", Wanted = size, Phone = phone });
+        GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
+    }
+}
+
+public partial class DungeonWindowsDriver : Node
+{
+    const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+    const double LeastMm = 7;
+
+    /// <summary>One window: how it opens, the field its movie stands in, and where its entity stands beside the movie's (window units).</summary>
+    sealed record Case(string Name, string Movie, Action Open, Action Shut, double Dx = 0, double Dy = 0, bool Shown = false);
+
+    public Vector2I Wanted;
+    public bool Phone;
+    readonly List<string> fails = new();
+    string shotDir;
+    int shot;
+    HudScene hud;
+
+    void Check(bool ok, string what)
+    {
+        if (ok) return;
+        fails.Add(what);
+        GD.Print("dungeon windows FAIL: " + what);
+    }
+
+    async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+    async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+    T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private)?.GetValue(hud) as T;
+    object Call(string name, params object[] args) => typeof(HudScene).GetMethod(name, Private | BindingFlags.Public)!.Invoke(hud, args);
+    MovieDialog Of(Case c) => Field<MovieDialog>(c.Movie) is { } m && IsInstanceValid(m) ? m : null;
+
+    /// <summary>What the engine draws of the window or the part, null for a movie.</summary>
+    static NativeWindowCanvas Drawn(Node n)
+    {
+        if (n is null or NativeWindowCanvas) return (NativeWindowCanvas)n;
+        for (int i = 0; i < n.GetChildCount(); i++) if (Drawn(n.GetChild(i)) is { } c) return c;
+        return null;
+    }
+
+    // ---- the hand
+
+    Vector2 Unit(Vector2 pixel) => GetWindow().GetFinalTransform().AffineInverse() * pixel;
+    void Button(Vector2 at, bool down) => Input.ParseInputEvent(new InputEventMouseButton
+    {
+        Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0,
+    });
+    async Task Move(Vector2 at)
+    {
+        GetViewport().WarpMouse(at);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = Vector2.One });
+        await Frames(2);
+    }
+    async Task Click(Vector2 at) { await Move(at); Button(at, true); await Frames(2); Button(at, false); await Frames(3); }
+    async Task Key(Key key)
+    {
+        foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down });
+        await Frames(3);
+    }
+    static Vector2 At(MovieDialog m, double x, double y)
+    {
+        var e = (AsDisplayObject)m.Host.Entity;
+        return m.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + x), (float)(e.y + y));
+    }
+
+    async Task<Image> Picture(string name)
+    {
+        await Frames(3);
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var image = GetViewport().GetTexture().GetImage();
+        if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"{++shot:00}-{name}.png"));
+        return image;
+    }
+
+    // ---- the run
+
+    public override void _Ready()
+    {
+        shotDir = DungeonWindowsCheck.Arg("--shot-dir");
+        if (shotDir != null) Directory.CreateDirectory(shotDir);
+        _ = Guarded();
+    }
+
+    async Task Guarded()
+    {
+        try { await Run(); }
+        catch (Exception e) { Check(false, e.ToString()); }
+        GD.Print("dungeon windows: " + (fails.Count == 0 ? "OK" : $"FAIL {fails.Count}"));
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    IEnumerable<Case> Cases()
+    {
+        yield return new("boss", "bossRewardPreviewMovie", () =>
+        {
+            var previews = Field<UiModel>("hudModel").Tables.RewardPreviews;
+            int npc = previews.BossIds.OrderByDescending(id => previews.GetBoss(id).Count).ThenBy(static id => id).First();
+            Call("OpenBossRewardPreview", npc);
+        }, () => Call("CloseBossRewardPreviewMovie"));
+        yield return new("popup", "dungeonPopupRewardMovie", () => Call("ToggleDungeonPopupReward"), () => Call("CloseDungeonPopupRewardMovie"));
+        yield return new("finder", "dungeonControlCenterMovie", () => Call("OpenDungeonControlCenter"), () => Call("CloseDungeonControlCenterMovie"));
+        yield return new("room", "dungeonRoomMovie", () => Call("OpenDungeonRoom", (Func<DungeonRoomDialogController, bool>)null), () => Call("CloseDungeonRoomMovie"));
+        yield return new("lobby", "dungeonLobbyMovie", () => Call("OnDungeonWaiting", new DungeonWaiting(LobbyRoom(), 4)), () => Call("CloseDungeonLobby"), Shown: true);
+    }
+
+    int LobbyRoom() => (int)Field<UiModel>("hudModel").Tables.DungeonRooms.RoomList[0].Id;
+
+    async Task Run()
+    {
+        for (int i = 0; i < 1200 && (hud = GetTree().CurrentScene as HudScene) == null; i++) await Frames(1);
+        for (int i = 0; i < 1200 && Field<UiModel>("hudModel")?.ItemSlotSources == null; i++) await Frames(1);
+        await Seconds(2);
+        var have = ScreenMode.PixelSize(GetWindow());
+        Check((int)have.X == Wanted.X && (int)have.Y == Wanted.Y, $"the window is {have}, not {Wanted}");
+        GetViewport().Disable3D = true;
+        bool original = Settings.OriginalInventory;
+        var touch = Settings.TouchWindows;
+        try
+        {
+            (Settings.OriginalInventory, Settings.TouchWindows) = (false, Phone ? TouchOptions.Mode.On : TouchOptions.Mode.Off);
+            if (Phone)
+            {
+                PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
+                for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
+                Check(!PhoneUi.Working, "a worker is still preparing the phone windows");
+            }
+            string[] only = DungeonWindowsCheck.Arg("--only")?.Split(',');
+            foreach (var c in Cases().Where(c => only == null || only.Contains(c.Name)))
+            {
+                try { await (Phone && !c.Shown ? OnPhone(c) : OnPc(c)); }
+                catch (Exception e) { Check(false, $"{c.Name}: {e}"); }
+                if (Of(c) != null) c.Shut();
+                await Seconds(0.4);
+            }
+        }
+        finally { (Settings.OriginalInventory, Settings.TouchWindows) = (original, touch); }
+    }
+
+    // ---- the PC
+
+    async Task OnPc(Case c)
+    {
+        var watch = Stopwatch.StartNew();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        c.Open();
+        GD.Print($"dungeon windows {c.Name}: first open {watch.Elapsed.TotalMilliseconds:0.0} ms, {(GC.GetAllocatedBytesForCurrentThread() - before) / 1024} KB");
+        await Seconds(1.2);
+        if (Of(c) is not { } m) { Check(false, $"{c.Name} does not open"); return; }
+        Check(Drawn(m) != null, $"{c.Name} is not drawn by the engine");
+        if (Drawn(m) == null) return;
+        await Move(new Vector2(3, 3));
+        await Seconds(0.8);
+        using (await Picture($"{c.Name}-native")) { }
+        var place = Place(m, c.Name + " native");
+        bool ran = false;
+        for (int i = 0; i < 60; i++) { ran |= Drawn(Of(c)).IsProcessing(); await Frames(1); }
+        Check(!ran, $"{c.Name} works while it rests");
+        await Lists(c);
+
+        // "Original windows" while it is open, both ways
+        Settings.OriginalInventory = true;
+        Call("ShowNativeParts");
+        await Seconds(1.5);
+        Check(Of(c) is { } old && Drawn(old) == null, $"{c.Name}: the original window did not come");
+        if (Of(c) is { } movie)
+        {
+            if (c.Name == "finder") await Seconds(3);   // the original fades its tiles in as their pictures come
+            using (await Picture($"{c.Name}-movie")) { }
+            var its = Place(movie, c.Name + " movie");
+            Check((place - its - new Vector2((float)c.Dx, (float)c.Dy)).Abs() is { X: < 1.5f, Y: < 1.5f }, $"{c.Name} stands at {place}, its movie at {its}");
+        }
+        Settings.OriginalInventory = false;
+        Call("ShowNativeParts");
+        await Seconds(1.2);
+        Check(Drawn(Of(c)) != null, $"{c.Name}: the engine's window did not come back");
+        using (await Picture($"{c.Name}-again")) { }
+
+        // closed and opened in one frame
+        for (int i = 0; i < 3; i++) { c.Shut(); c.Open(); }
+        await Seconds(0.8);
+        Check(Drawn(Of(c)) != null, $"{c.Name}: opened again in the same frame it is not there");
+        if (!c.Shown)
+        {
+            await Key(Godot.Key.Escape);
+            await Seconds(0.8);
+            Check(Of(c) == null, $"{c.Name}: the Escape key does not close it");
+            if (Of(c) != null) c.Shut();
+        }
+        else c.Shut();
+        var times = new List<string>();
+        for (int i = 0; i < 6; i++)
+        {
+            await Frames(4);
+            before = GC.GetAllocatedBytesForCurrentThread();
+            watch.Restart();
+            c.Open();
+            double ms = watch.Elapsed.TotalMilliseconds;
+            times.Add($"{ms:0.0} ms {(GC.GetAllocatedBytesForCurrentThread() - before) / 1024} KB");
+            await Frames(4);
+            c.Shut();
+        }
+        GD.Print($"dungeon windows {c.Name}: opened again {string.Join(", ", times)}");
+    }
+
+    static Vector2 Place(MovieDialog m, string what)
+    {
+        var e = (AsDisplayObject)m.Host.Entity;
+        GD.Print($"dungeon windows {what}: {e.x:0.0},{e.y:0.0} {e.width:0.0}x{e.height:0.0} on {m.Host.Player.StageW}x{m.Host.Player.StageH}");
+        return new((float)e.x, (float)e.y);
+    }
+
+    /// <summary>The lists taken to their middle and their end, the room's menu opened, each with a picture.</summary>
+    async Task Lists(Case c)
+    {
+        if (Of(c).PadWindow is RoomWindowHost room)
+        {
+            var w = room.Window;
+            foreach (var (name, first) in new[] { ("middle", w.Second.Last / 2), ("end", w.Second.Last) })
+            {
+                w.Second.MoveTo(first);
+                using (await Picture($"room-{name}")) { }
+            }
+            w.Second.MoveTo(0);
+            var combo = w.BoxOf(new((int)RoomPart.Combo, 0));
+            await Click(At(Of(c), combo.X + combo.W / 2, combo.Y + combo.H / 2));
+            using (await Picture("room-menu")) { }
+            await Key(Godot.Key.Escape);
+            Check(Of(c) != null, "the Escape key closed the room window over its open menu");
+        }
+        else if (Of(c).PadWindow is FinderWindowHost finder)
+        {
+            finder.Window.Scroll.MoveTo(finder.Window.Scroll.Last);
+            using (await Picture("finder-end")) { }
+            finder.Window.Scroll.MoveTo(0);
+        }
+    }
+
+    // ---- the phone
+
+    async Task OnPhone(Case c)
+    {
+        c.Open();
+        await Seconds(1);
+        if (Of(c)?.View?.Native is not PhonePlainCanvas canvas) { Check(false, $"{c.Name} has no page for a phone"); return; }
+        var page = canvas.Window;
+        await Measure(c.Name, canvas);
+        bool ran = false;
+        for (int i = 0; i < 60; i++) { ran |= canvas.IsProcessing(); await Frames(1); }
+        Check(!ran, $"{c.Name} works while it rests");
+        foreach (var area in page.Areas.Where(a => !a.Hidden && a.List is { } l && l.Content > l.View.H).ToArray())
+        {
+            area.List.Scroll.Jump(area.List.Content - area.List.View.H);
+            await Measure($"{c.Name}-{area.Name}-end", canvas);
+            area.List.Scroll.Jump(0);
+        }
+        if (c.Name == "room" && page.Areas.FirstOrDefault(a => a.Find("group") != null) is { } rooms)
+        {
+            var box = rooms.Find("group").Box;
+            await Seconds(0.36);
+            await Click(Unit(new Vector2(box.X + box.W / 2f, box.Y + box.H / 2f)));
+            Check(!page.Popup.Hidden, "the groups of rooms do not open");
+            await Measure("room-groups", canvas);
+            await Key(Godot.Key.Escape);
+            Check(page.Popup.Hidden && Of(c) != null, "the way back does not close the groups alone");
+        }
+        for (int i = 0; i < 3; i++) { c.Shut(); c.Open(); }
+        await Seconds(0.8);
+        Check(Of(c)?.View?.Native is PhonePlainCanvas, $"{c.Name}: opened again in the same frame it is not there");
+        await Key(Godot.Key.Escape);
+        await Seconds(0.8);
+        Check(Of(c) == null, $"{c.Name}: the way back does not close it");
+    }
+
+    async Task Measure(string name, PhonePlainCanvas canvas)
+    {
+        var page = canvas.Window;
+        await Move(Unit(new Vector2(Wanted.X / 2f, Wanted.Y - 1)));       // the hand is drawn below the screen, not in the picture
+        await Seconds(0.3);
+        using var image = await Picture("phone-" + name);
+        var c = PhoneMeasure.Of(page, canvas.Set.Ink, canvas.Set.Art, image);
+        GD.Print($"dungeon windows {name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
+        foreach (var f in c.Faults) Check(false, $"{name}: {f}");
+        double mm = page.M.Screen.Dpi / 25.4;
+        foreach (var a in page.Popup.Hidden ? page.Areas.Where(a => !a.Hidden) : new[] { page.Popup })
+        {
+            foreach (var p in a.Parts.Concat(a.List?.Parts ?? Enumerable.Empty<PhonePart>()).Where(p => p.Tap != null))
+                Check(Math.Min(p.Box.W, p.Box.H) / mm >= LeastMm - 0.02, $"{name}: {p.Name} is {Math.Min(p.Box.W, p.Box.H) / mm:0.00} mm");
+            if (a.List is { View.Empty: false } l) Check(a.Box.Has(l.View), $"{name}: the list of {a.Name} leaves its panel");
+        }
+    }
+}
