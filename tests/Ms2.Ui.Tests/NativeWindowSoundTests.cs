@@ -39,6 +39,9 @@ public class NativeWindowSoundTests
         [nameof(EnchantWindow)] = new[] { "None", "Body", "Item", "Catalyst", "ItemTrack", "CatalystTrack", "BagInfo", "StackInfo", "Chosen",
             "Outcome", "Equip", "Ingredient" },
         [nameof(RemakeWindow)] = new[] { "None", "Body", "Item", "ItemTrack", "Chosen", "Outcome", "Ingredient", "Option", "Kept" },
+        [nameof(BoardWindow)] = new[] { "None", "Body", "Item", "ItemTrack", "Chosen", "Result", "Line" },
+        [nameof(SocketWindow)] = new[] { "None", "Body", "Bar", "Item", "Second", "ItemTrack", "SecondTrack", "Chosen", "Other", "Equip",
+            "Line", "Hole" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Attack", "MissionPanel", "RewardSlot" },
     };
 

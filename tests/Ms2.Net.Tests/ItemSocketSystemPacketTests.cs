@@ -116,6 +116,12 @@ public class ItemSocketSystemPacketTests {
         Assert.That((p.Op, p.Uid, p.Slot, p.ItemUid, r.Available), Is.EqualTo(((byte)11, 11L, (byte)2, 0L, 0)));
     }
 
+    [Test] public void AnUnequipResultWithoutTheGemStillReads() {
+        var w = new ByteWriter(); w.WriteByte(11); w.WriteLong(11); w.WriteByte(2);
+        var r = Reader(w); var p = ItemSocketSystemPacket.Read(r);
+        Assert.That((p.Op, p.Uid, p.Slot, p.ItemUid, r.Available), Is.EqualTo(((byte)11, 11L, (byte)2, 0L, 0)));
+    }
+
     [Test] public void TransferResultReadsBothSockets() {
         var w = new ByteWriter(); w.WriteByte(13); w.WriteLong(11); Socket(w); w.WriteLong(22); Socket(w); w.WriteBool(true); Transfer(w);
         var r = Reader(w); var p = ItemSocketSystemPacket.Read(r);

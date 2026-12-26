@@ -14,8 +14,9 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     ItemEnchantTransformDialogController enchantTransform;   // from open until the close
-    MovieDialog enchantTransformMovie;                       // the movie, from open until the next open or the unwatch
+    MovieDialog enchantTransformMovie;                       // the movie, from open until the unload
     Action unwatchEnchantTransform;
+    Action reopenEnchantTransform;                           // the open window once more, drawn the way that is chosen now
 
     /// <summary>CClientConstants EnchantTransformScriptID (constantsblocks: "EnchantTransformScriptID", 10) and the npc.</summary>
     const int EnchantTransformScriptId = 10, EnchantTransformNpc = 0xa7dabf;
@@ -33,6 +34,7 @@ public partial class HudScene
             live.TransferEnchantReceived -= On;
             if (EnchantTransformOpen) enchantTransform.Close();
             enchantTransform = null;
+            reopenEnchantTransform = null;
             UnloadEnchantTransform();
         };
     }
@@ -40,12 +42,17 @@ public partial class HudScene
     void UnloadEnchantTransform()
     {
         if (enchantTransformMovie == null) return;
-        enchantTransformMovie.Host.Unload();
-        enchantTransformMovie.QueueFree();
+        var m = enchantTransformMovie;
         enchantTransformMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
     }
 
-    void OpenEnchantTransform()
+    void OpenEnchantTransform() => OpenEnchantTransformWith(null, 0);
+
+    /// <summary>Opens the window; <paramref name="held"/> and <paramref name="first"/> are what the one before it leaves when it is opened
+    /// once more in another look.</summary>
+    void OpenEnchantTransformWith(ItemEnchantTransformDialogController.Held held, long first)
     {
         if (EnchantTransformOpen) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("enchant transform: needs the live session"); return; }
@@ -53,7 +60,8 @@ public partial class HudScene
         var table = hudModel.Tables.Items;
         var c = new ItemEnchantTransformDialogController
         {
-            FirstItem = TakeItemToChange(),
+            FirstItem = held != null || first != 0 ? first : TakeItemToChange(),
+            TakeOver = held,
             Send = live.SendTransferEnchant,
             Shutdown = () => live.ContentShutdown.IsShutdown(ItemEnchantTransformDialogController.ShutdownContent),   // uiitemenchanttransformdialog.cpp:337
             GearItems = () => BagItemsOf(live, 0, table),
@@ -63,9 +71,26 @@ public partial class HudScene
             IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
         };
         c.NoticeText += SystemNoticeText;
+        c.Gone += WatchBag(c.BagChanged);
+        ShowEnchantTransform(c, OpenEnchantTransformWith);
+    }
+
+    /// <summary>Shows the window of <paramref name="c"/>; <paramref name="again"/> opens it once more with what it leaves.</summary>
+    void ShowEnchantTransform(ItemEnchantTransformDialogController c, Action<ItemEnchantTransformDialogController.Held, long> again)
+    {
+        UnloadEnchantTransform();
+        c.Unloaded += () => { if (enchantTransform == c) UnloadEnchantTransform(); };
         enchantTransform = c;
         BindBoxAnswers();
-        enchantTransformMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        reopenEnchantTransform = () =>
+        {
+            if (enchantTransform != c || c.IsClosed || enchantTransformMovie == null) return;
+            var (held, first) = (c.Unanswered, c.FirstItem);
+            c.Close();
+            UnloadEnchantTransform();
+            again(held, first);
+        };
+        enchantTransformMovie = NewBoardView(c, transferLook, () => { if (enchantTransform == c) reopenEnchantTransform?.Invoke(); });
         GD.Print($"enchant transform: load={enchantTransformMovie.Loaded} targets={c.Targets.Count}");
         uiRoot.AddChild(enchantTransformMovie);
     }
@@ -93,7 +118,8 @@ public partial class HudScene
     public bool EnchantTransformCallScripted(params object[] call)
     {
         if (!EnchantTransformOpenScripted()) return false;
-        enchantTransformMovie.Player.External?.Invoke(enchantTransformMovie.Host.Id, call);
+        if (enchantTransform.Native != null) enchantTransform.OnCallback(call[0] as string, call[1..]);
+        else enchantTransformMovie.Player.External?.Invoke(enchantTransformMovie.Host.Id, call);
         return true;
     }
 

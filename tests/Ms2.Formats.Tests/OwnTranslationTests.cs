@@ -62,7 +62,7 @@ public class OwnTranslationTests
     [Test]
     public void EveryPhoneAndGamepadTextIsThereInKorean()
     {
-        string[] windows = { "$s_ms2godot_bag_", "$s_ms2godot_shop_", "$s_ms2godot_market_", "$s_ms2godot_skill_", "$s_ms2godot_pad_", "$s_ms2godot_trade_", "$s_ms2godot_party_", "$s_ms2godot_guild_", "$s_ms2godot_mail_", "$s_ms2godot_map_",
+        string[] windows = { "$s_ms2godot_bag_", "$s_ms2godot_shop_", "$s_ms2godot_market_", "$s_ms2godot_enchant_", "$s_ms2godot_skill_", "$s_ms2godot_pad_", "$s_ms2godot_trade_", "$s_ms2godot_party_", "$s_ms2godot_guild_", "$s_ms2godot_mail_", "$s_ms2godot_map_",
             "$s_ms2godot_touch_", "$s_ms2godot_scale_", "$s_ms2godot_community_", "$s_ms2godot_quest_", "$s_ms2godot_guide_", "$s_ms2godot_option", SetupTexts.Prefix };
         // the button that opens the Accessibility page has that page's name, which is English everywhere
         var english = GameStrings.OwnFlashText.Where(r => r.Key != "$s_ms2godot_option_go_there" && windows.Any(w => r.Key.StartsWith(w, StringComparison.Ordinal))).ToList();
@@ -107,7 +107,7 @@ public class OwnTranslationTests
     {
         string[] folders = Enumerable.Range(0, 8).Select(GameOptionLocale.StringDirectory).Distinct().Where(f => f != "kr" && f != "en").ToArray();
         Assert.That(OwnPhoneText.Languages.Keys, Is.EquivalentTo(folders));
-        string[] windows = { "$s_ms2godot_shop_", "$s_ms2godot_market_", "$s_ms2godot_touch_", "$s_ms2godot_pad_", "$s_ms2godot_trade_", "$s_ms2godot_party_", "$s_ms2godot_guild_", "$s_ms2godot_mail_", "$s_ms2godot_map_", "$s_ms2godot_scale_",
+        string[] windows = { "$s_ms2godot_shop_", "$s_ms2godot_market_", "$s_ms2godot_enchant_", "$s_ms2godot_touch_", "$s_ms2godot_pad_", "$s_ms2godot_trade_", "$s_ms2godot_party_", "$s_ms2godot_guild_", "$s_ms2godot_mail_", "$s_ms2godot_map_", "$s_ms2godot_scale_",
             SetupTexts.Prefix, "$s_ms2godot_bag_more", "$s_ms2godot_option" };
         string[] single = { "$s_ms2godot_bag_not_now", "$s_ms2godot_skill_not_now", "$s_ms2godot_community_more", "$s_ms2godot_quest_track" };
         var english = GameStrings.OwnFlashText.Where(r => single.Contains(r.Key) || windows.Any(w => r.Key.StartsWith(w, StringComparison.Ordinal))).ToList();

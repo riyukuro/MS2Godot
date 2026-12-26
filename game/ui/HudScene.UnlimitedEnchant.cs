@@ -16,6 +16,7 @@ public partial class HudScene
     UnlimitedEnchantDialogController unlimitedEnchant;   // from open until the close
     MovieDialog unlimitedEnchantMovie;                   // the movie, from open until the unload
     Action unwatchUnlimitedEnchant;
+    Action reopenUnlimitedEnchant;                       // the open window once more, drawn the way that is chosen now
 
     bool UnlimitedEnchantOpen => unlimitedEnchant != null && !unlimitedEnchant.IsClosed;
 
@@ -33,6 +34,7 @@ public partial class HudScene
             live.LimitBreakReceived -= On;
             if (UnlimitedEnchantOpen) unlimitedEnchant.Close();
             unlimitedEnchant = null;
+            reopenUnlimitedEnchant = null;
             UnloadUnlimitedEnchant();
         };
     }
@@ -40,12 +42,17 @@ public partial class HudScene
     void UnloadUnlimitedEnchant()
     {
         if (unlimitedEnchantMovie == null) return;
-        unlimitedEnchantMovie.Host.Unload();
-        unlimitedEnchantMovie.QueueFree();
+        var m = unlimitedEnchantMovie;
         unlimitedEnchantMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
     }
 
-    void OpenUnlimitedEnchant()
+    void OpenUnlimitedEnchant() => OpenUnlimitedEnchantWith(null, 0);
+
+    /// <summary>Opens the window; <paramref name="held"/> and <paramref name="first"/> are what the one before it leaves when it is opened
+    /// once more in another look.</summary>
+    void OpenUnlimitedEnchantWith(UnlimitedEnchantDialogController.Held held, long first)
     {
         if (UnlimitedEnchantOpen) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("unlimited enchant: needs the live session"); return; }
@@ -53,7 +60,8 @@ public partial class HudScene
         var table = hudModel.Tables.Items;
         var c = new UnlimitedEnchantDialogController
         {
-            FirstItem = TakeItemToChange(),
+            FirstItem = held != null || first != 0 ? first : TakeItemToChange(),
+            TakeOver = held,
             Send = live.SendLimitBreak,
             FindItem = uid => ItemEnchantDialogController.FindHeld(uid, live.Items.Get, live.Me.Equips, table),
             BagItems = cat => BagItemsOf(live, cat, table),
@@ -67,10 +75,27 @@ public partial class HudScene
         c.NoticeText += SystemNoticeText;
         c.InventoryRefresh += InventoryButtonsAndFlags;
         c.TalkEnd += live.EndTalkMode0;   // vfunc_67: SendNpcTalkMode0
-        c.Unloaded += UnloadUnlimitedEnchant;
+        c.Gone += WatchBag(c.BagChanged);
+        ShowUnlimitedEnchant(c, OpenUnlimitedEnchantWith);
+    }
+
+    /// <summary>Shows the window of <paramref name="c"/>; <paramref name="again"/> opens it once more with what it leaves.</summary>
+    void ShowUnlimitedEnchant(UnlimitedEnchantDialogController c, Action<UnlimitedEnchantDialogController.Held, long> again)
+    {
+        UnloadUnlimitedEnchant();
+        c.Unloaded += () => { if (unlimitedEnchant == c) UnloadUnlimitedEnchant(); };
         unlimitedEnchant = c;
         BindBoxAnswers();
-        unlimitedEnchantMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        reopenUnlimitedEnchant = () =>
+        {
+            if (unlimitedEnchant != c || c.IsClosed || unlimitedEnchantMovie == null) return;
+            var (held, first) = (c.Unanswered, c.FirstItem);
+            c.Redrawn = true;
+            c.Close();
+            UnloadUnlimitedEnchant();
+            again(held, first);
+        };
+        unlimitedEnchantMovie = NewBoardView(c, limitBreakLook, () => { if (unlimitedEnchant == c) reopenUnlimitedEnchant?.Invoke(); });
         GD.Print($"unlimited enchant: load={unlimitedEnchantMovie.Loaded}");
         uiRoot.AddChild(unlimitedEnchantMovie);
     }
@@ -99,7 +124,8 @@ public partial class HudScene
     public bool UnlimitedEnchantCallScripted(params object[] call)
     {
         if (!UnlimitedEnchantOpenScripted()) return false;
-        unlimitedEnchantMovie.Player.External?.Invoke(unlimitedEnchantMovie.Host.Id, call);
+        if (unlimitedEnchant.Native != null) unlimitedEnchant.OnCallback(call[0] as string, call[1..]);
+        else unlimitedEnchantMovie.Player.External?.Invoke(unlimitedEnchantMovie.Host.Id, call);
         return true;
     }
 
