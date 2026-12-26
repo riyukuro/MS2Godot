@@ -617,6 +617,26 @@ public class LapenshardDrawnTests
         h.PartsFit("done");
     }
 
+    /// <summary>The lapenshard and what it becomes stand in two rows alike: large text makes both names larger, on one line or on two.</summary>
+    [GameData]
+    [Test]
+    public void BothNamesOfAFusionAreOfOneSize([Values(0, 1, 2)] int screen, [Values(1, 1.5)] double text)
+    {
+        var r = new Rig(BoardLook.Phone, Fill, null, BoardHand.Screens[screen], text);
+        Ready(r);
+        var parts = r.Hand.P.Item.Parts;
+        (int Lines, double Size) Of(string row)
+        {
+            var names = parts.Where(p => p.Name.StartsWith(row)).SelectMany(p => p.Texts).ToList();
+            Assert.That(names, Is.Not.Empty, row);
+            return (names.Count, names[0].Size);
+        }
+        var (from, to) = (Of("item head "), Of("result 0 name "));
+        Assert.That(from.Lines, Is.EqualTo(to.Lines), "lines");
+        // one line of the head may be the title's size, the slots of the two rows are not quite as high
+        Assert.That(from.Size, Is.EqualTo(to.Size).Within(to.Size / 8 + 1));
+    }
+
     /// <summary>Esc and Back close the window, and nothing is counted in a window at rest.</summary>
     [GameData]
     [Test]
