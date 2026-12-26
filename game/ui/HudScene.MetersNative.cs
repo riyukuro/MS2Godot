@@ -46,7 +46,7 @@ public partial class HudScene
     /// <summary>One meter is open at a time on a phone.</summary>
     static void FoldFor(NativeDamageMeter opened, NativeDamageMeter other) { if (other != opened) other?.Fold(); }
 
-    NativeDamageMeter TouchMeter(TouchHudPart part) => part == TouchHudPart.OwnMeter ? individualDps?.Native : ChaosDpsOpen ? chaosDps.Native : partyDps?.Native;
+    NativeDamageMeter TouchMeter(TouchHudPart part) => part == TouchHudPart.OwnMeter ? individualDps?.Native : PartyDpsOpen ? partyDps.Native : chaosDps?.Native;
 
     /// <summary>The meters have the form for fingers while the touch controls place them.</summary>
     void SetMeterTouch(bool on)

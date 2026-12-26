@@ -133,6 +133,12 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// <summary>Ours: the party window's Summon Party and Create Club as entries of a member's menu, where the compact party panel
     /// leaves their buttons out. Their words are the buttons' own.</summary>
     public const int SummonParty = 0x10002, CreateClub = 0x10003;
+    /// <summary>Ours: shows and hides the party's damage meter, where no key can. Its words are the meter's own.</summary>
+    public const int PartyMeter = 0x10004;
+    /// <summary>The meter's entry stands in a party member's menu now.</summary>
+    public Func<bool> PartyMeterInMenu = () => false;
+    /// <summary>It was chosen.</summary>
+    public event Action PartyMeterChosen;
     /// <summary>Which of the party window's buttons stand in a member's menu now; the window's own rules say which are shown.</summary>
     public Func<PartyButtons> PartyButtonsInMenu = () => PartyButtons.None;
     /// <summary>One of them was chosen: what its button does.</summary>
@@ -909,6 +915,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
             var more = PartyButtonsInMenu();
             if ((more & PartyButtons.Recall) != 0) Add(SummonParty);
             if ((more & PartyButtons.CreateClub) != 0) Add(CreateClub);
+            if (PartyMeterInMenu()) Add(PartyMeter);
         }
         if (t.ByName && !string.IsNullOrEmpty(copyLineText)) items.Add(CopyMessage);
     }
@@ -984,6 +991,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     {
         SummonParty => Localized("$s_party_recall_button"),       // the buttons' own captions, which only the movies' texts have
         CreateClub => Localized("$s_party_createclub_button"),
+        PartyMeter => Localized("$s_partydps_bottom_bar"),
         CopyMessage => CopyLabel,
         _ => Model.Tables.PopupMenuName(id),
     };
@@ -1109,7 +1117,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     {
         100, 0x65, 0x66, 200, 0xc9, 0xca, 0xcb, 0xcc, 0xcd, 300, 0x12d, 400, 0x191, 0x192, 500, 0x1f5, 0x1f6, 0x1f7, 0x1f8,
         0x1f9, 0x1fa, 0x1fb, 0x1fc, 600, 0x259, 0x25a, 0x2bd, 0x321, 0x385, 0x386, 0x387, CopyMessage,
-        SummonParty, CreateClub,
+        SummonParty, CreateClub, PartyMeter,
     };
     bool Registered(int id) => Handled.Contains(id) && (id != GrantFurnishingRights || Model.IsFeatureEnabled(0x100));
 
@@ -1348,6 +1356,9 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
                 break;
             case CreateClub:
                 PartyButtonChosen?.Invoke(PartyButtons.CreateClub);
+                break;
+            case PartyMeter:
+                PartyMeterChosen?.Invoke();
                 break;
             default:
                 ItemClicked?.Invoke(id, target);

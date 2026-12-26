@@ -46,7 +46,7 @@ public partial class HudTests
                 Send = Sent, ShowBox = Box, NextBox = () => { }, GroupMessenger = () => groups, TradeBook = trade, Messenger = messenger.Browser, CharacterInfo = new PcInfoRequests { TickMs = () => 1000 },
                 VisitState = VisitReady, VisitNotice = t => Did.Add("visit notice " + t), CopyText = t => Did.Add("copy " + t),
                 BuddyQuery = (q, k, n, b, id) => Did.Add($"query {q} {k} {n} {b} {id}"), CommunityMessage = (a, b) => Did.Add($"community {a} {b}"),
-                PartyButtonsInMenu = () => PartyButtons.Recall | PartyButtons.CreateClub,
+                PartyButtonsInMenu = () => PartyButtons.Recall | PartyButtons.CreateClub, PartyMeterInMenu = () => true,
             };
             C.OpenMyInfo += () => Did.Add("own window");
             C.CloseCharacterInfo += () => Did.Add("close window");
@@ -55,6 +55,7 @@ public partial class HudTests
             C.OpenCoupleAction += id => Did.Add("couple " + id);
             C.ProposeTarget += n => Did.Add("propose " + n);
             C.PartyButtonChosen += b => Did.Add("party button " + b);
+            C.PartyMeterChosen += () => Did.Add("party meter");
             C.ItemClicked += (id, t) => Did.Add($"item {id} {t.Name}");
             if (phone)
             {
@@ -111,6 +112,7 @@ public partial class HudTests
         {
             PopupMenuController.SummonParty => H.Player.Translate?.Invoke("$s_party_recall_button") ?? "$s_party_recall_button",
             PopupMenuController.CreateClub => H.Player.Translate?.Invoke("$s_party_createclub_button") ?? "$s_party_createclub_button",
+            PopupMenuController.PartyMeter => H.Player.Translate?.Invoke("$s_partydps_bottom_bar") ?? "$s_partydps_bottom_bar",
             PopupMenuController.CopyMessage => null,
             _ => m.Tables.PopupMenuName(id),
         };
@@ -141,6 +143,7 @@ public partial class HudTests
         (PopupMenuController.ReadyCheck, m => m.C.OpenForPartySlot(500, 400, PartyFixture.SelfCharacterId, m.Self)),
         (PopupMenuController.SummonParty, m => m.C.OpenForPartySlot(500, 400, 3, m.Self)),
         (PopupMenuController.CreateClub, m => m.C.OpenForPartySlot(500, 400, 3, m.Self)),
+        (PopupMenuController.PartyMeter, m => m.C.OpenForPartySlot(500, 400, 3, m.Self)),
         (PopupMenuController.KickFromParty, m => m.C.OpenForPartySlot(500, 400, 3, m.Self)),
         (PopupMenuController.MakePartyLeader, m => m.C.OpenForPartySlot(500, 400, 3, m.Self)),
         (PopupMenuController.VoteToKick, m => m.C.OpenForPartySlot(500, 400, 3, m.Self)),

@@ -180,22 +180,27 @@ public partial class TouchHudDriver
         Side.ShowBox = boxes.Add;
         Side.Recall += Recalled;
         string last = Side.Party.Members.Last(m => !m.Offline).CharacterId.ToString();
-        foreach (int item in new[] { PopupMenuController.SummonParty, PopupMenuController.CreateClub })
+        if (Get("shotRecords") == null) Set("shotRecords", new BattleRecordManager { CharacterIdOf = _ => 0, NpcClassOf = _ => 6 });
+        // the meter's entry shows it and, chosen again, puts it away: once is enough, a place for it is looked for in every menu
+        var entries = new List<int> { PopupMenuController.SummonParty, PopupMenuController.CreateClub };
+        if (!leader) entries.AddRange(new[] { PopupMenuController.PartyMeter, PopupMenuController.PartyMeter });
+        foreach (int item in entries)
         {
+            bool meter = item == PopupMenuController.PartyMeter, shown = MeterOpen("PartyDpsOpen");
             foreach (int f in Tap(MemberRow(last).GetCenter())) yield return f;
             for (int i = 0; i < 30 && Get("popupMenu") is not PopupMenuController { IsClosed: false }; i++) yield return 5;    // the first one loads its movie
             var menu = (PopupMenuController)Get("popupMenu");
             Check(menu is { IsClosed: false }, $"{when}: a tap on member {last} at {Text(MemberRow(last))} opens no menu (list {Panel.Now.List}, {tapMs} ms down, layer {Call("TouchLayerAt", GetViewport(), MemberRow(last).GetCenter())})");
             if (menu is not { IsClosed: false }) break;
             var movie = (MovieDialog)Get("popupMovie");
-            string label = movie.Player.Translate(item == PopupMenuController.SummonParty ? "$s_party_recall_button" : "$s_party_createclub_button");
+            string label = movie.Player.Translate(meter ? "$s_partydps_bottom_bar" : item == PopupMenuController.SummonParty ? "$s_party_recall_button" : "$s_party_createclub_button");
             var drawn = (movie.View.Native as PhoneMenuCanvas)?.Window;
             Check(drawn != null == own, $"{when}: the menu is {(drawn != null ? "the one for fingers" : "the movie's")}");
             drawn?.Settle();
             var line = drawn?.Popup.Find(PhoneMenuWindow.PartOf(item));
             var entry = drawn == null ? Texts((AsContainer)movie.Host.Entity).FirstOrDefault(t => t.text.Trim() == label && t.EffectivelyVisible) : null;
             bool there = line?.Label == label || entry != null;
-            bool wanted = item == PopupMenuController.SummonParty || leader;
+            bool wanted = item != PopupMenuController.CreateClub || leader;
             Check(there == wanted, $"{when}: the menu {(there ? "has" : "lacks")} \"{label}\"");
             if (!there) { menu.ClosePopup(); yield return 5; continue; }
             // the touch controls' points are the window's units, the phone's menu counts in pixels
@@ -205,11 +210,39 @@ public partial class TouchHudDriver
             if (item == PopupMenuController.SummonParty && Panel.Open) { Shot(when + "-menu"); yield return 1; }
             foreach (int f in Tap(r.GetCenter())) yield return f;
             yield return 5;
-            Check(item == PopupMenuController.SummonParty ? recalls == 1 : boxes.Count == 1, $"{when}: \"{label}\" does nothing ({recalls} calls, {boxes.Count} boxes)");
+            if (meter) Check(MeterOpen("PartyDpsOpen") != shown, $"{when}: \"{label}\" leaves the meter {(shown ? "open" : "away")}");
+            else Check(item == PopupMenuController.SummonParty ? recalls == 1 : boxes.Count == 1, $"{when}: \"{label}\" does nothing ({recalls} calls, {boxes.Count} boxes)");
             if (!menu.IsClosed) { menu.ClosePopup(); yield return 5; }
         }
         Side.ShowBox = box;
         Side.Recall -= Recalled;
+    }
+
+    bool MeterOpen(string which) => (bool)typeof(HudScene).GetProperty(which, Private)!.GetValue(hud);
+
+    /// <summary>The party's meter and the chaos meter have one place: the party's shows while it is open, the other comes back after it.</summary>
+    IEnumerator<int> MetersShareAPlace()
+    {
+        void ShowChaos(bool on)
+        {
+            if (GameOptions.Current.InterfaceOption is { } o) o.EnableChaosDamageMeter = on;
+            Call("ShowChaosDps", on);
+        }
+        bool Seen(string movie) => Get(movie) is MovieDialog m && MovieDialog.IsViewShown(m);
+        ShowChaos(true);
+        yield return Settle(500);
+        Check(MeterOpen("ChaosDpsOpen") && Seen("chaosDpsMovie"), "meters: the chaos meter does not show alone");
+        Call("TogglePartyDps");
+        yield return Settle(500);
+        Check(MeterOpen("PartyDpsOpen") && Seen("partyDpsMovie"), "meters: the party's meter does not show over the chaos meter");
+        Check(MeterOpen("ChaosDpsOpen") && !Seen("chaosDpsMovie"), "meters: both show in one place");
+        Shot("quests-meters");
+        yield return 1;
+        Call("TogglePartyDps");
+        yield return Settle(500);
+        Check(!MeterOpen("PartyDpsOpen") && Seen("chaosDpsMovie"), "meters: the chaos meter does not come back");
+        ShowChaos(false);
+        yield return Settle(300);
     }
 
     static IEnumerable<AsTextField> Texts(AsContainer c)
@@ -387,7 +420,7 @@ public partial class TouchHudDriver
         Panel.Restore(false, false);    // not what an earlier run left in the options file
         foreach (bool left in new[] { false, true })
         {
-            if (Part == (left ? "quests-right" : "quests-left")) continue;
+            if (Part == (left ? "quests-right" : "quests-left") || Part == "quests-meters") continue;
             foreach (var side in new[] { TouchOptions.MenuSide.Stick, TouchOptions.MenuSide.Skills })
             {
                 (Settings.TouchLeftHanded, Settings.TouchMenuSide) = (left, side);
@@ -466,6 +499,7 @@ public partial class TouchHudDriver
         GiveMembers(4, leader: 1);
         yield return Settle();
         for (var each = MemberMenu("quests-member", leader: false); each.MoveNext();) yield return each.Current;
+        for (var each = MetersShareAPlace(); each.MoveNext();) yield return each.Current;
 
         long idle = Measure(2000);
         Check(idle == 0, $"the panel at rest, 2000 ticks allocate {idle} B");

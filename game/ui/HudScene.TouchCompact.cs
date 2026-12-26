@@ -121,9 +121,11 @@ public partial class HudScene
         SizeHighlightMenu();
         if (playerInfo != null) playerInfo.MessageLift = compact ? bottomAlign.Height : 0;     // a quest's progress over the icons at the health globe
         bool page = phoneHouse != null && housePage;
-        if (!compact && !phoneChatOpen && !windowOver && !page && !touchFolding) return;
+        // one place for the two rankings: the party's own has it while it is open, as the player asked for it
+        bool oneMeter = touchPlaced && PartyDpsOpen && ChaosDpsOpen;
+        if (!compact && !phoneChatOpen && !windowOver && !page && !oneMeter && !touchFolding) return;
         if (!compact) touchAway = 0;
-        touchFolding = compact || phoneChatOpen || windowOver || page;
+        touchFolding = compact || phoneChatOpen || windowOver || page || oneMeter;
         bool menu = compact && touchOpen != TouchOpen.Menu, map = compact && touchOpen == TouchOpen.Map;
         FoldTouchMovie(gameMenuMovie, menu || noticeOver);
         FoldTouchMovie(upperHud, menu || noticeOver);
@@ -143,9 +145,8 @@ public partial class HudScene
         FoldTouchMovie(targetBar, map || compact && TouchBossAway);
         FoldTouchMovie(killCount, map);
         FoldTouchMovie(survivalKillLogMovie, map);
-        // one place for the two rankings: the chaos meter has it while it is open
-        FoldTouchMovie(partyDpsMovie, map || noticeOver || compact && ChaosDpsOpen);
-        FoldTouchMovie(chaosDpsMovie, map || noticeOver);
+        FoldTouchMovie(partyDpsMovie, map || noticeOver);
+        FoldTouchMovie(chaosDpsMovie, map || noticeOver || oneMeter);
         FoldTouchMovie(individualDpsMovie, map || noticeOver);
         FoldTouchMovie(partyMovie, map || noticeOver || TouchAway(TouchHudPart.Party));
         FoldTouchMovie(questGuide, map || phoneChatOpen || noticeOver || TouchAway(TouchHudPart.Quests));

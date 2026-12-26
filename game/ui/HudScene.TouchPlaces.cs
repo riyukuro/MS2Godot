@@ -131,7 +131,7 @@ public partial class HudScene
         TouchHudPart.KillLog => survivalKillLogMovie,
         TouchHudPart.KillCount => killCount,
         TouchHudPart.EventEntrance => globalPortalMovie,
-        TouchHudPart.Meter => ChaosDpsOpen ? chaosDpsMovie : PartyDpsOpen ? partyDpsMovie : null,
+        TouchHudPart.Meter => PartyDpsOpen ? partyDpsMovie : ChaosDpsOpen ? chaosDpsMovie : null,
         TouchHudPart.OwnMeter => IndividualDpsOpen ? individualDpsMovie : null,
         _ => null,
     };
