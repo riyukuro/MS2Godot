@@ -40,13 +40,14 @@ public partial class HudScene
             },
         };
         c.Unloaded += ClosePetBoxMovie;
+        c.CardsCleared += FreePetBoxViews;
+        c.Unloaded += FreePetBoxViews;
         c.SetBoxItemId(item.ItemId);
         petBox = c;
         Action<ItemScriptBoxResult> answer = r => c.OnResult(r);
         petBoxAnswer = answer;
         if (live != null) live.ItemScriptBoxResulted += answer;
-        petBoxMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        BindPetBoxAvatars(c, petBoxMovie);
+        petBoxMovie = NewPetBoxView(c);
         GD.Print($"pet box: item {item.ItemId} load={petBoxMovie.Loaded}");
         uiRoot.AddChild(petBoxMovie);
     }
@@ -59,12 +60,7 @@ public partial class HudScene
     void BindPetBoxAvatars(ItemPetBoxDialogController c, MovieDialog m)
     {
         string prefix = "img://" + m.Host.Id + ":avatar/";
-        var views = petBoxViews = new Dictionary<int, PetAvatarView>();
-        void Drop()
-        {
-            foreach (var v in views.Values) v.QueueFree();
-            views.Clear();
-        }
+        var views = petBoxViews;
         if (m.View is { } av) av.ImageLookup = url =>
             {
                 if (!url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
@@ -80,11 +76,15 @@ public partial class HudScene
                 }
                 return v?.Image;
             };
-        c.CardsCleared += Drop;
-        c.Unloaded += Drop;
     }
 
-    Dictionary<int, PetAvatarView> petBoxViews;
+    readonly Dictionary<int, PetAvatarView> petBoxViews = new();
+
+    void FreePetBoxViews()
+    {
+        foreach (var v in petBoxViews.Values) v.QueueFree();
+        petBoxViews.Clear();
+    }
 
     /// <summary>The pet box's cards for the live check: per card its pet row and the npc model its view draws (0 without one).</summary>
     public (int Pet, int Model)[] PetBoxCardModels()
@@ -93,7 +93,7 @@ public partial class HudScene
         var r = new (int, int)[petBox.Cards.Count];
         for (int i = 0; i < r.Length; i++)
             r[i] = ((int)(petBox.CardAvatar(i)?.Row?.Id ?? 0),
-                    petBoxViews != null && petBoxViews.TryGetValue(i, out var v) && IsInstanceValid(v) ? v.ModelNpc : 0);
+                    petBoxViews.TryGetValue(i, out var v) && IsInstanceValid(v) ? v.ModelNpc : 0);
         return r;
     }
 

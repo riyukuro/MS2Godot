@@ -34,7 +34,7 @@ public readonly record struct RewardHit(RewardPart Part, int Index = 0)
 
 /// <summary>What of a window has to be drawn again.</summary>
 [Flags]
-public enum RewardDirty { None = 0, Texts = 1, Slots = 2, Light = 4, Scroll = 8, Buttons = 16, All = 31 }
+public enum RewardDirty { None = 0, Texts = 1, Slots = 2, Light = 4, Scroll = 8, Buttons = 16, Motion = 32, All = 63 }
 
 /// <summary>
 /// What the desktop windows of all reward boxes share: a title bar to drag them by, a close button, slots with items, buttons and at most
@@ -55,6 +55,8 @@ public abstract class RewardWindow : IDrawnWindow
     internal Action CloseAsked, WindowDrag, WindowDrop;
     /// <summary>A slot was clicked with shift held: its item goes into the chat.</summary>
     internal Action<string> SlotLinked;
+    /// <summary>A slot was clicked with the other button.</summary>
+    internal Action<string> SlotUsed;
     /// <summary>Adds what a slot's looks are made of; false leaves the slot empty.</summary>
     internal Func<string, List<(string, object)>, bool> SlotMembers;
 
@@ -82,6 +84,8 @@ public abstract class RewardWindow : IDrawnWindow
     /// <summary>The title bar the window is dragged by; its parts lie over it.</summary>
     public abstract ScrollRect BarAt { get; }
     public abstract ScrollRect BoxOf(RewardHit h);
+    /// <summary>The window's picture is there; beside it the mouse is on the field.</summary>
+    protected virtual bool Solid(double x, double y) => true;
     /// <summary>The slot, tile or button at a point; none for the window's picture.</summary>
     protected abstract RewardHit PartAt(double x, double y);
     /// <summary>The slot's name; null for what is no slot or an empty one.</summary>
@@ -143,7 +147,7 @@ public abstract class RewardWindow : IDrawnWindow
             case ScrollPart.Track: return new(RewardPart.Track);
         }
         if (PartAt(x, y) is { Part: not RewardPart.None } h) return h;
-        return new(BarAt.Has(x, y) ? RewardPart.Bar : RewardPart.Body);
+        return BarAt.Has(x, y) ? new(RewardPart.Bar) : Solid(x, y) ? new(RewardPart.Body) : default;
     }
 
     static readonly PressSounds PartSounds = PressSounds.Of(
@@ -186,7 +190,12 @@ public abstract class RewardWindow : IDrawnWindow
     protected void ListMoved()
     {
         Mark(RewardDirty.Slots | RewardDirty.Scroll | RewardDirty.Light);
-        if (hover.Part != RewardPart.None && !List.Dragging) SetHover(HitTest(mouseX, mouseY));
+        PartsMoved();
+    }
+
+    protected void PartsMoved()
+    {
+        if (hover.Part != RewardPart.None && List is not { Dragging: true }) SetHover(HitTest(mouseX, mouseY));
     }
 
     public void MouseMove(double x, double y)
@@ -247,6 +256,7 @@ public abstract class RewardWindow : IDrawnWindow
         if (Pressing) return;
         MouseMove(x, y);
         if (hover.Part == RewardPart.Figure) Grip?.Take(FigureGrip.Turning, x, y);
+        else if (BindingOf(hover) is { } slot) SlotUsed?.Invoke(slot);
     }
     public void RightUp(double x, double y)
     {

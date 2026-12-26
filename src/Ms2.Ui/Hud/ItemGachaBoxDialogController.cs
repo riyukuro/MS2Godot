@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Ui.Items;
@@ -16,7 +17,7 @@ namespace Ms2.Ui.Hud;
 /// stable in the client: rows of the same rank keep their table order here, the client's order of such rows past 32 rows
 /// (MSVC's introsort) is not reproduced.
 /// </summary>
-public sealed class ItemGachaBoxDialogController : UiController
+public sealed class ItemGachaBoxDialogController : UiController, IOpenBox
 {
     public override string Movie => "uiitemgachaboxdialog";
     protected override string EntityMethod => "alignment";
@@ -81,6 +82,64 @@ public sealed class ItemGachaBoxDialogController : UiController
     public int BoxItemId => boxItemId;
     public IReadOnlyList<string> SlotBinds => slotBinds;
 
+    // ---- the machine drawn by the engine
+
+    /// <summary>The window drawn by the engine; null while the movie shows it.</summary>
+    public IRewardWindow<OpenBoxBoard> Native { get; set; }
+    public OpenBoxKind Kind => OpenBoxKind.Capsule;
+    /// <summary>The machine's film, which the movie plays itself: another view of the window goes on in it.</summary>
+    public OpenBoxFilm Film { get; }
+    public override bool CoversStage => Native is { CoversStage: true };
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
+    bool loaded, tookOver, skip, coins;
+    string until = "";
+    List<OpenBoxItem> came = new();
+    readonly List<string> listed = new();
+
+    public ItemGachaBoxDialogController() => Film = new OpenBoxFilm(OpenBoxFilm.Capsule)
+    {
+        Click = () => OnChangeState("open_sound"),
+        Send = () =>
+        {
+            SendOpenBox();
+            if (!Sent) Film.Cancel();
+            ShowBoard();
+        },
+    };
+
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null || CoversStage) return base.AlignEntity(stageW, stageH);
+        SetPositionInt((int)(stageW - OpenBoxWindow.CapsuleWide) / 2, (int)(stageH - OpenBoxWindow.CapsuleHigh) / 2);
+        return true;
+    }
+
+    /// <summary>One of the drawn machine's two buttons (the movie asks by onCanOpenBox): once until the machine is ready again.</summary>
+    public void Open(bool ten)
+    {
+        if (IsClosed || Sent || !Film.Ready) return;
+        multi = ten;
+        if (CanOpenBox() is not 0 and var why) { ShowOpenBoxError(why); return; }
+        if (Film.Start(skip)) ShowBoard();
+    }
+
+    public void SetSkip(bool on) { skip = on; ShowBoard(); }
+    void IOpenBox.SetPays(bool on) { }
+    void IOpenBox.CloseCards() { }
+    string IOpenBox.ButtonTip(bool ten) => null;
+    void IOpenBox.Link(OpenBoxLink link) { if (link == OpenBoxLink.Coins && !IsClosed) OnOpenCoinShop(); }
+
+    void ShowBoard()
+    {
+        if (Native == null || IsClosed || Host?.Entity == null) return;
+        Native.Show(new OpenBoxBoard
+        {
+            Kind = Kind, Title = title, Until = until, Look = uiType, Items = [.. bagIds.SelectMany(b => bagSlots[b])], Listed = [.. listed], Result = [.. came],
+            Fireworks = special.Count > 0, Skip = skip, Coins = coins,
+        });
+    }
+
     /// <summary>
     /// SetBoxItemId @0x140c41c30: the bag's item of the id, its gacha (argument 0 of its function, ItemGachaBoxTable::GetBox);
     /// nothing when either is missing. Else the box id, the machine item (argument 1), the gacha's ui and season, and the item's
@@ -115,6 +174,8 @@ public sealed class ItemGachaBoxDialogController : UiController
         title = "";
         ReleaseSlotBinds();
         resultItem = null;
+        Sent = false;
+        Film.Cancel();
     }
 
     /// <summary>vfunc_26 @0x140c403a0 (the unload): the bags released, the rolling sound stopped.</summary>
@@ -132,9 +193,17 @@ public sealed class ItemGachaBoxDialogController : UiController
     {
         base.OnLoadComplete();
         if (Model.Tables.Items.Get(boxItemId) == null) { Close(); return; }
-        if (Host.Child("m_machine") is { } machine) resultItem = Host.Child("m_resultItem", machine);
-        rolling = 0;
+        resultItem = Native == null && Host.Child("m_machine") is { } machine ? Host.Child("m_resultItem", machine) : null;
+        // another view of an open window loads again: the machine goes on rolling
+        bool again = loaded;
+        (loaded, tookOver) = (true, again && Native == null);
+        if (!again) rolling = 0;
         InitData();
+        if (Native == null) return;
+        if (came.Count == 0) BindResult();      // what the movie showed until now
+        if (Sent || came.Count > 0) Film.TakeOver(Sent);
+        if (!again) OnChangeState("idle");
+        ShowBoard();
     }
 
     /// <summary>
@@ -187,7 +256,12 @@ public sealed class ItemGachaBoxDialogController : UiController
             obj.Add(("bagId" + k.ToString(CultureInfo.InvariantCulture), bag));
             bagIds.Add(bag);
         }
-        Host.Invoke(Host.Entity, "initData", Host.Obj(obj.ToArray()));
+        (until, coins) = (selling, coinshop);
+        listed.Clear();
+        for (int k = 0; k < Math.Min(sorted.Count, SlotCount); k++)
+            for (int b = 0, at; b < BagCount; b++)
+                if ((at = Array.IndexOf(BagSlotOrder[b], k)) >= 0) { listed.Add(bagSlots[bagIds[b]][at]); break; }
+        if (Native == null) Host.Invoke(Host.Entity, "initData", Host.Obj(obj.ToArray()));
     }
 
     /// <summary>The machine's bags as FUN_140c40ad0 fills them from the 35 slots: bag 0 slots 13..0, bag 1 slots 27..14, bag 2
@@ -255,6 +329,7 @@ public sealed class ItemGachaBoxDialogController : UiController
             case "oncanopenbox":
                 if (args is { Length: > 0 })
                 {
+                    if (Sent && tookOver) return false;     // the movie took the place of a window whose box is on its way
                     multi = Avm2.Rt.ToBoolean(args[0]);
                     int r = CanOpenBox();
                     if (r == 0) Host.Invoke(Host.Entity, "onOpenBox");
@@ -342,7 +417,7 @@ public sealed class ItemGachaBoxDialogController : UiController
     {
         if (Host?.Entity == null || IsClosed) return;
         Sent = false;
-        if (r == null || r.Mode != ItemScriptBoxResult.GachaMode) return;
+        if (r == null || r.Mode != ItemScriptBoxResult.GachaMode) { NoAnswer(); return; }
         result.Clear();
         special.Clear();
         bool hasSpecial = false;
@@ -354,7 +429,22 @@ public sealed class ItemGachaBoxDialogController : UiController
         BindResult();
         PlaySound(NormalSound);
         if (special.Count > 0) PlaySound(SpecialSound);
+        if (Native != null)
+        {
+            if (result.Count == 0) { NoAnswer(); return; }
+            Film.Answer();
+            ShowBoard();
+            return;
+        }
         Host.Invoke(Host.Entity, "onResult", Host.Obj(("showEffect", hasSpecial), ("isMulti", r.Items.Count > 1)));
+    }
+
+    /// <summary>What came back holds nothing that came out: the machine stands there again.</summary>
+    void NoAnswer()
+    {
+        if (Native == null) return;
+        Film.Cancel();
+        ShowBoard();
     }
 
     /// <summary>
@@ -366,10 +456,15 @@ public sealed class ItemGachaBoxDialogController : UiController
     /// </summary>
     void BindResult()
     {
-        if (result.Count == 0 || resultItem == null) return;
+        if (result.Count == 0 || resultItem == null && Native == null) return;
         ReleaseSlotBinds();
         var t = Model.Tables;
         int gachaId = t.Items.Get(boxItemId)?.OpenGachaBoxParam0 ?? 0;     // from the item data: the last box may be gone from the bag
+        if (Native != null)
+        {
+            came = OpenBoxBoard.Bind(Model, $"ItemGacha_{TypeName}_", result, e => special.Contains((e.ItemId, e.Rank, e.Count)), IconType, SlotFlags, slotBinds, gachaId);
+            return;
+        }
         if (result.Count == 1)
         {
             if (Host.Child("m_singleItem", resultItem) is not { } single) return;
@@ -417,6 +512,7 @@ public sealed class ItemGachaBoxDialogController : UiController
     {
         foreach (var n in slotBinds) Model?.UnregisterItemSlot(n);
         slotBinds.Clear();
+        came.Clear();
     }
 
     /// <summary>ReleaseBagBinds @0x140c43090.</summary>
@@ -425,5 +521,6 @@ public sealed class ItemGachaBoxDialogController : UiController
         foreach (var bag in bagIds)
             if (bagSlots.Remove(bag, out var names)) foreach (var n in names) Model?.UnregisterItemSlot(n);
         bagIds.Clear();
+        listed.Clear();
     }
 }

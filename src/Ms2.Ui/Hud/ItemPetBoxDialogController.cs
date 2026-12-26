@@ -14,7 +14,7 @@ namespace Ms2.Ui.Hud;
 /// A pet item's card carries its UIAvatarPet (<see cref="PetBoxCard"/>): the card clip loads the render target
 /// "img://&lt;id&gt;:avatar/&lt;w&gt;/&lt;h&gt;/&lt;card&gt;" (ItemPetAvatar.loadRenderTarget), which vfunc_25 fills with the card's avatar.
 /// </summary>
-public sealed class ItemPetBoxDialogController : UiController
+public sealed class ItemPetBoxDialogController : UiController, IOpenBox
 {
     public override string Movie => "uiitempetboxdialog";
     protected override string EntityMethod => "alignment";
@@ -65,6 +65,63 @@ public sealed class ItemPetBoxDialogController : UiController
     /// <summary>Raised when ClearCards drops the cards: their avatars' render targets go.</summary>
     public event Action CardsCleared;
 
+    // ---- the box drawn by the engine
+
+    /// <summary>The window drawn by the engine; null while the movie shows it.</summary>
+    public IRewardWindow<OpenBoxBoard> Native { get; set; }
+    public OpenBoxKind Kind => OpenBoxKind.Pet;
+    /// <summary>The box's film, which the movie plays itself: another view of the window goes on in it.</summary>
+    public OpenBoxFilm Film { get; }
+    public override bool CoversStage => Native is { CoversStage: true };
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
+    bool loaded, fireworks, skips, showsCards;
+    List<OpenBoxItem> came = new();
+    readonly List<OpenBoxCard> shown = new();
+
+    public ItemPetBoxDialogController() => Film = new OpenBoxFilm(OpenBoxFilm.Box)
+    {
+        Send = () =>
+        {
+            SendOpenBox();
+            if (!Sent) Film.Cancel();
+            ShowBoard();
+        },
+    };
+
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null || CoversStage) return base.AlignEntity(stageW, stageH);
+        SetPositionInt((int)(stageW - OpenBoxWindow.BoxWide) / 2, (int)(stageH - OpenBoxWindow.BoxHigh) / 2);
+        return true;
+    }
+
+    public void Open(bool ten) => OnSelectMode(ten ? 1 : 0);
+    public void SetSkip(bool on) { skips = on; ShowBoard(); }
+    void IOpenBox.SetPays(bool on) { }
+    void IOpenBox.CloseCards() => ClosePreview();
+    void IOpenBox.Link(OpenBoxLink link) { }
+    string IOpenBox.ButtonTip(bool ten) => null;
+
+    void ShowBoard()
+    {
+        if (Native == null || IsClosed || Host?.Entity == null) return;
+        Native.Show(new OpenBoxBoard
+        {
+            Kind = Kind, Title = OpenBoxTexts.Of(Host, "$s_item_petbox_title"), Heading = OpenBoxTexts.Of(Host, "$s_item_petbox_showwindow_title"),
+            Explains = OpenBoxTexts.Of(Host, "$s_item_petbox_showwindow_desc"),
+            Items = [.. bagSlots], Result = [.. came], Fireworks = fireworks, Skip = skips, Cards = showsCards ? [.. shown] : [],
+        });
+    }
+
+    /// <summary>What came back holds nothing that came out, or nothing was sent: the box stands there again.</summary>
+    void NoAnswer()
+    {
+        if (Native == null) return;
+        Film.Cancel();
+        ShowBoard();
+    }
+
     /// <summary>
     /// vfunc_25 @0x140e4f2e0 (uiitempetboxdialog.cpp:281-300): the avatar of the render target's card, the url's last part
     /// (FUN_140718170 of the extra argument) as the index into m_cards; null when out of range. The card's camera is
@@ -94,6 +151,8 @@ public sealed class ItemPetBoxDialogController : UiController
         DestroyBag();
         ReleaseSlotBinds();
         singleOpen = multiOpen = previewSingle = previewMulti = itemBox = resultItem = skipEffect = null;
+        Sent = false;
+        Film.Cancel();
     }
 
     /// <summary>
@@ -102,8 +161,19 @@ public sealed class ItemPetBoxDialogController : UiController
     /// </summary>
     public override void OnLoadComplete()
     {
-        multi = Sent = false;
+        // another view of an open window loads again: its box can be on its way
+        if (!loaded) multi = Sent = false;
+        loaded = true;
         base.OnLoadComplete();
+        if (Native != null)
+        {
+            singleOpen = multiOpen = previewSingle = previewMulti = itemBox = resultItem = skipEffect = null;
+            InitItemData();
+            if (came.Count == 0) BindResult();      // what the movie showed until now
+            if (Sent || came.Count > 0) Film.TakeOver(Sent);
+            ShowBoard();
+            return;
+        }
         if (Host.Child("m_closeButton") is { } x) Click(x, Close);   // BindCloseButton: vfunc_71 is UIDialog's (0), so the close
         else Host.RT.NoteMissing("pet box dialog: m_closeButton");
         if ((singleOpen = Host.Child("m_singleOpenButton")) != null) Click(singleOpen, () => OnSelectMode(0));
@@ -126,6 +196,13 @@ public sealed class ItemPetBoxDialogController : UiController
     public void ClosePreview()
     {
         if (Host?.Entity == null) return;
+        if (Native != null)
+        {
+            if (!showsCards) return;
+            showsCards = false;
+            ShowBoard();
+            return;
+        }
         if (previewSingle != null) Host.SetVisible(previewSingle, false);
         if (previewMulti != null) Host.SetVisible(previewMulti, false);
     }
@@ -133,7 +210,7 @@ public sealed class ItemPetBoxDialogController : UiController
     /// <summary>FUN_140e4fa60 @0x140e4fa60: both previews hidden, 0 single, 1 multi, then the open (<see cref="TryOpen"/>).</summary>
     public void OnSelectMode(int mode)
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || Sent || Native != null && !Film.Ready) return;
         ClosePreview();
         if (mode is not (0 or 1)) return;
         multi = mode == 1;
@@ -185,7 +262,7 @@ public sealed class ItemPetBoxDialogController : UiController
             Model.ItemSlots[name] = new ItemInfoSlot(name, items[i], i, IconType, SlotFlags);
             bagSlots.Add(name);
         }
-        Host.Invoke(Host.Entity, "initItemData", Host.Obj(("bagId", BagId)));
+        if (Native == null) Host.Invoke(Host.Entity, "initItemData", Host.Obj(("bagId", BagId)));
         return true;
     }
 
@@ -222,6 +299,11 @@ public sealed class ItemPetBoxDialogController : UiController
             var box = MessageBoxQueue.Create(1, Model.Tables.Common(NotEnoughKey) ?? "", null, "");
             box.Callback = (button, _) => { if (button == 0) OpenDialog(ShopLinkDialogId); return true; };
             ShowBox(box);
+            return;
+        }
+        if (Native != null)
+        {
+            if (Film.Start(skips)) ShowBoard();
             return;
         }
         Host.Invoke(Host.Entity, "enableComponent", false);
@@ -271,7 +353,7 @@ public sealed class ItemPetBoxDialogController : UiController
     {
         if (Host?.Entity == null || IsClosed) return;
         Sent = false;
-        if (r == null || r.Mode != ItemScriptBoxResult.PetBoxMode) return;
+        if (r == null || r.Mode != ItemScriptBoxResult.PetBoxMode) { NoAnswer(); return; }
         result.Clear();
         special2.Clear();
         bool hasSpecial = false;
@@ -286,6 +368,15 @@ public sealed class ItemPetBoxDialogController : UiController
         if (itemBox != null) Host.Invoke(itemBox, "gotoAndPlay", "result");
         PlaySound(OpenSound);
         if (result.Count > 1) PlaySound(TenSound);
+        if (Native != null)
+        {
+            if (result.Count == 0) { NoAnswer(); return; }
+            fireworks = hasSpecial;
+            if (hasSpecial) PlaySound(SpecialSound);
+            Film.Answer();
+            ShowBoard();
+            return;
+        }
         if (itemBox != null && Host.Child("m_fireworkEffect", itemBox) is { } fw)
         {
             Host.SetVisible(fw, hasSpecial);
@@ -302,8 +393,9 @@ public sealed class ItemPetBoxDialogController : UiController
     /// a special one; slots past the result are left as they are), SetMultiType(true).</summary>
     void BindResult()
     {
-        if (result.Count == 0 || resultItem == null) return;
+        if (result.Count == 0 || resultItem == null && Native == null) return;
         ReleaseSlotBinds();
+        if (Native != null) { came = OpenBoxBoard.Bind(Model, $"ItemLullu_{TypeName}_", result, IsSpecial, IconType, SlotFlags, slotBinds); return; }
         var t = Model.Tables;
         if (result.Count == 1)
         {
@@ -352,6 +444,13 @@ public sealed class ItemPetBoxDialogController : UiController
     {
         ClearCards();
         if (result.Count == 0) return;
+        if (Native != null)
+        {
+            foreach (var e in result.Take(OpenBoxBoard.MostResults))
+                shown.Add(new(Model.Tables.ItemName(e.ItemId) ?? "", CardFrame(e.Rank), AddCard(null, e) ? cards.Count - 1 : -1));
+            showsCards = true;
+            return;
+        }
         if (result.Count == 1)
         {
             if (previewSingle == null || Host.Child("m_petCard1", previewSingle) is not { } card) return;
@@ -397,7 +496,7 @@ public sealed class ItemPetBoxDialogController : UiController
     /// <summary>LoadCardRenderTarget @0x140e4f6d0: the card clip's loadRenderTarget with the card's index as text.</summary>
     void LoadCardRenderTarget(int index)
     {
-        if (index < 0 || index >= cards.Count || Host?.Entity == null) return;
+        if (index < 0 || index >= cards.Count || Host?.Entity == null || cards[index].Clip == null) return;
         Host.Invoke(cards[index].Clip, "loadRenderTarget", index.ToString(CultureInfo.InvariantCulture));
     }
 
@@ -405,9 +504,11 @@ public sealed class ItemPetBoxDialogController : UiController
     void ClearCards()
     {
         if (Host?.Entity != null)
-            foreach (var c in cards) Host.Invoke(c.Clip, "unloadRenderTarget");
+            foreach (var c in cards) if (c.Clip != null) Host.Invoke(c.Clip, "unloadRenderTarget");
         bool had = cards.Count > 0;
         cards.Clear();
+        shown.Clear();
+        showsCards = false;
         if (had) CardsCleared?.Invoke();
     }
 
@@ -416,6 +517,7 @@ public sealed class ItemPetBoxDialogController : UiController
     {
         foreach (var n in slotBinds) Model?.UnregisterItemSlot(n);
         slotBinds.Clear();
+        came.Clear();
     }
 }
 

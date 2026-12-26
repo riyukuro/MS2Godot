@@ -1,6 +1,7 @@
 using System.Linq;
 using Godot;
 using Ms2.Avm2.Flash;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 
 namespace Ms2Godot.Ui;
@@ -292,6 +293,7 @@ public partial class HudScene
     public bool GachaBoxOpenScripted(bool multi)
     {
         if (!GachaBoxOpen) return false;
+        if (gachaBox.Native != null) return PressTwiceScripted(gachaBox.Native, multi);
         gachaBox.OnCallback("onCanOpenBox", new object[] { multi });
         return true;
     }
@@ -320,7 +322,30 @@ public partial class HudScene
     public bool LulluBoxOpenScripted(int mode)
     {
         if (!LulluBoxOpen) return false;
+        if (lulluBox.Native != null) return PressTwiceScripted(lulluBox.Native, mode == 1);
         lulluBox.OnSelectMode(mode);
+        return true;
+    }
+
+    /// <summary>The drawn window's open button, pressed twice in a row as an impatient hand does: one opening goes out.</summary>
+    static bool PressTwiceScripted(object window, bool ten)
+    {
+        if (window is not IDrawnWindow drawn) return false;
+        double x, y;
+        if (window is PhoneOpenBoxWindow phone)
+        {
+            phone.Settle();
+            if (phone.Materials.Find(ten ? "ten" : "one") is not { } part) return false;
+            (x, y) = (part.Box.X + part.Box.W / 2.0, part.Box.Y + part.Box.H / 2.0);
+        }
+        else if (window is OpenBoxWindow open)
+        {
+            var at = open.BoxOf(new(RewardPart.Button, ten ? OpenBoxWindow.Ten : OpenBoxWindow.One));
+            (x, y) = (at.X + at.Width / 2, at.Y + at.Height / 2);
+        }
+        else return false;
+        drawn.MouseMove(x, y);
+        for (int i = 0; i < 2; i++) { drawn.MouseDown(x, y); drawn.MouseUp(x, y, false); }
         return true;
     }
 

@@ -72,6 +72,10 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, SelectBoxCanvas.Movie, SelectBoxCanvas.Ask, typeof(SelectBoxCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, MultiOpenCanvas.Movie, MultiOpenCanvas.Ask, typeof(MultiOpenCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, PreviewCanvas.Movie, PreviewCanvas.Ask, typeof(PreviewCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, CapsuleCanvas.Movie, CapsuleCanvas.Ask, typeof(CapsuleCanvas), typeof(OpenBoxCanvas), typeof(OpenBoxArt), typeof(RewardCanvas), typeof(NativeWindowCanvas));
+        foreach (string theme in new[] { "default", "luxury01", "jewel01", "stylebox" })
+            Walk(set, assets, OpenBoxArt.LulluMovie, p => LulluCanvas.AskLullu(p, theme), typeof(LulluCanvas), typeof(OpenBoxCanvas), typeof(OpenBoxArt), typeof(RewardCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, OpenBoxArt.PetMovie, LulluCanvas.AskPet, typeof(LulluCanvas), typeof(PetCards), typeof(OpenBoxCanvas), typeof(OpenBoxArt), typeof(RewardCanvas), typeof(NativeWindowCanvas));
         foreach (var plan in ScrollPlan.All) Walk(set, assets, plan.Movie, p => ScrollCanvas.Ask(p, plan), typeof(ScrollCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, typeof(BlackMarketCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, QuestCanvas.Movie, QuestCanvas.Ask, typeof(QuestCanvas), typeof(NativeWindowCanvas));
@@ -119,6 +123,10 @@ public partial class NativePictureCensusCheck : Node
 
     /// <summary>The white flash of a lapenshard's success: <see cref="SweepSteps"/> draws what it adds to its colours.</summary>
     static bool Stepped(string movie, string what) => movie == LapenshardCanvas.MovieName && what == "colour offset at depth 13";
+
+    /// <summary>The lights of the boxes and of the machine's emblem, and the colour of its rockets: <see cref="NoticeFilm"/> draws what they add
+    /// to their colours.</summary>
+    static bool Lit(string movie, string what) => movie is OpenBoxArt.CapsuleMovie or OpenBoxArt.LulluMovie && what.StartsWith("colour offset at depth ", StringComparison.Ordinal);
 
     /// <summary>Whether the symbol is a slot's cooldown clock or the gauge of its charges, or has one somewhere inside.</summary>
     static bool HoldsClock(NativeArt layouts, string movie, string symbol)
@@ -185,7 +193,7 @@ public partial class NativePictureCensusCheck : Node
                     var pic = p.Get(symbol, f, Transform2D.Identity, f);
                     frames++; quads += pic.Quads.Count; texts += pic.Texts.Count;
                     foreach (string what in pic.Left)
-                        if (!NeverShown(movie, what) && !Stepped(movie, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
+                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !Lit(movie, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
                             left_.TryAdd($"{symbol}: {what}", $"frame {f}, children {string.Join(" ", (found.Scope.Symbol(found.Id)?["timeline"]?["children"] as JsonArray)?.Select(c => (string)c["name"] ?? "-").Distinct() ?? [])}");
                 }
                 if (found.Scope.Symbol(found.Id)?["timeline"]?["children"] is JsonArray children)

@@ -30,7 +30,23 @@ public sealed class NativeSweep
         /// <summary>What each frame adds to the picture's colours, null when none does. <see cref="Draw"/> has no use for it: a canvas
         /// item's colour only multiplies.</summary>
         public Color[] Adds;
+        /// <summary>It darkens what is under it (the movie's "multiply").</summary>
+        public bool Multiplies;
+        /// <summary>In a clip's tracks (<see cref="NativePictures.Tracks"/>): the rectangle a mask lets it show in, and how that one moves.</summary>
+        public Cover Behind;
+        /// <summary>It stays as it is in every frame of a clip of <paramref name="frames"/>.</summary>
+        public bool Stands(int frames)
+        {
+            if (Frames.Length < frames || Pictures is { Length: > 1 }) return false;
+            foreach (var f in Frames) if (f != Frames[0]) return false;
+            return true;
+        }
     }
+
+    /// <summary>A mask that is a rectangle.</summary>
+    public sealed record Cover(Rect2 Box, Transform2D[] Frames);
+
+    const float NoArea = 0.01f;
 
     public readonly List<Part> Parts = new();
     public int Frames;
@@ -61,21 +77,26 @@ public sealed class NativeSweep
         if (mul.A <= 0) return;
         foreach (var q in picture.Quads)
         {
-            if (q.Tex == null) continue;
+            if (q.Tex == null && q.File != null) continue;
             var to = q.Turned ? xf * q.Xf : xf;
+            if (q.Tex == null)
+            {
+                DrawFill(layer, part, q, new Transform2D(to.X, to.Y, to.Origin + at), mul * q.Mul, before);
+                continue;
+            }
             if (part.Mask == null)
             {
                 before?.Invoke();
                 RenderingServer.CanvasItemAddSetTransform(layer.Id, new Transform2D(to.X, to.Y, to.Origin + at));
                 q.Tex.DrawRectRegion(layer.Id, q.Dst, q.Src, mul * q.Mul);
                 RenderingServer.CanvasItemAddSetTransform(layer.Id, Transform2D.Identity);
-                layer.Pages.Add(q.Tex);
+                if (!layer.Pages.Contains(q.Tex)) layer.Pages.Add(q.Tex);
                 continue;
             }
             var corners = new[] { to * q.Dst.Position, to * new Vector2(q.Dst.End.X, q.Dst.Position.Y), to * q.Dst.End, to * new Vector2(q.Dst.Position.X, q.Dst.End.Y) };
             foreach (var shape in part.Mask) foreach (var piece in Geometry2D.IntersectPolygons(corners, shape))
             {
-                if (piece.Length < 3) continue;
+                if (piece.Length < 3 || NativePictures.Area(piece, 0) < NoArea) continue;     // the renderer has no triangles for a mere edge
                 var back = to.AffineInverse();
                 var size = q.Tex.GetSize();
                 var uvs = new Vector2[piece.Length];
@@ -84,14 +105,29 @@ public sealed class NativeSweep
                 if (at != Vector2.Zero) for (int i = 0; i < piece.Length; i++) piece[i] += at;
                 before?.Invoke();
                 RenderingServer.CanvasItemAddPolygon(layer.Id, piece, new[] { mul * q.Mul }, uvs, q.Tex.GetRid());
-                layer.Pages.Add(q.Tex);
+                if (!layer.Pages.Contains(q.Tex)) layer.Pages.Add(q.Tex);
             }
         }
     }
 
+    /// <summary>A piece without a picture: one colour in the shape's outline.</summary>
+    static void DrawFill(DrawLayer layer, Part part, in PictureQuad q, Transform2D to, Color color, Action before)
+    {
+        if (part.Mask != null || color.A <= 0) return;
+        before?.Invoke();
+        RenderingServer.CanvasItemAddSetTransform(layer.Id, to);
+        if (q.Outline != null) RenderingServer.CanvasItemAddPolygon(layer.Id, q.Outline, [color]);
+        else RenderingServer.CanvasItemAddRect(layer.Id, q.Dst, color, false);
+        RenderingServer.CanvasItemAddSetTransform(layer.Id, Transform2D.Identity);
+    }
+
     /// <summary>Issues every frame into <paramref name="layer"/>, moved by <paramref name="at"/>; with <paramref name="add"/> only the
-    /// parts of that blend mode, with <paramref name="child"/> only the child of that name, with <paramref name="only"/> that part.</summary>
+    /// parts of that blend mode, with <paramref name="child"/> only the child of that name, with <paramref name="only"/> that part, which can be
+    /// the canvas's own version of one of the clip's.</summary>
     public void Draw(DrawLayer layer, Vector2 at = default, bool? add = null, string child = null, Part only = null)
+        => Issue(layer, only == null ? Parts : [only], at, add, child);
+
+    void Issue(DrawLayer layer, List<Part> parts, Vector2 at, bool? add, string child)
     {
         double length = Frames / Fps;
         bool sliced = false;
@@ -104,8 +140,8 @@ public sealed class NativeSweep
         for (; f < Frames; f++)
         {
             sliced = false;
-            foreach (var part in Parts)
-                if (f < part.Frames.Length && (add == null || part.Add == add) && (child == null || part.Name == child) && (only == null || part == only))
+            foreach (var part in parts)
+                if (f < part.Frames.Length && (add == null || part.Add == add) && (child == null || part.Name == child))
                     DrawPart(layer, part, f, part.At(f), at, slice);
         }
     }
@@ -166,7 +202,7 @@ public sealed partial class NativePictures
             }
             var (frames, adds) = FramesOf(c, s.Frames);
             bool masked = c.Depth > over && c.Depth <= until;
-            s.Parts.Add(new NativeSweep.Part { Name = c.Name, Depth = c.Depth, Mask = masked ? mask : null, Stencil = masked ? stencil : null, Pictures = pictures, First = c.First, Add = c.Blend == 8, Frames = frames, Adds = adds });
+            s.Parts.Add(new NativeSweep.Part { Name = c.Name, Depth = c.Depth, Mask = masked ? mask : null, Stencil = masked ? stencil : null, Pictures = pictures, First = c.First, Add = c.Blend == 8, Multiplies = c.Blend == 3, Frames = frames, Adds = adds });
         }
         return s;
     }
@@ -215,9 +251,17 @@ public sealed partial class NativePictures
         var s = new NativeSweep { Fps = art.Fps(movie, symbol) };
         if (Found(symbol) is not { } f || f.Scope.Read(f.Id) is not { } sym) { Fail("no symbol " + symbol); return s; }
         s.Frames = Math.Max(1, sym.Frames);
+        NativeSweep.Cover cover = null;
+        int over = -1, until = -1;
         foreach (var c in sym.Children)
         {
-            if (c.Clip >= 0) continue;          // a mask shows nothing itself; the canvas clips
+            if (c.Clip >= 0)                    // a mask shows nothing itself; the canvas clips
+            {
+                (over, until, cover) = (c.Depth, c.Clip, null);
+                if (f.Scope.Read(c.Id) is { Paths.Length: 1, Bounds: not null } shape && NativeArt.Box(shape.Bounds) is var box && Area(Points(shape.Paths[0]), 0) > .98f * box.Area)
+                    cover = new(box, Array.ConvertAll(FramesOf(c, s.Frames).Frames, static at => at.Item1));
+                continue;
+            }
             NativePicture[] pictures = null;
             if (string.IsNullOrEmpty(c.Name) && c.Id >= 0 && (f.Scope.Read(c.Id)?.Frames ?? 1) <= 1)
             {
@@ -227,7 +271,8 @@ public sealed partial class NativePictures
                 pictures = new[] { picture };
             }
             var (frames, adds) = FramesOf(c, s.Frames);
-            s.Parts.Add(new NativeSweep.Part { Name = string.IsNullOrEmpty(c.Name) ? null : c.Name, Depth = c.Depth, Pictures = pictures, First = c.First, Add = c.Blend == 8, Frames = frames, Adds = adds });
+            s.Parts.Add(new NativeSweep.Part { Name = string.IsNullOrEmpty(c.Name) ? null : c.Name, Depth = c.Depth, Pictures = pictures, First = c.First, Add = c.Blend == 8, Multiplies = c.Blend == 3, Frames = frames, Adds = adds,
+                Behind = c.Depth > over && c.Depth <= until ? cover : null });
         }
         return s;
     }
@@ -270,7 +315,7 @@ public sealed partial class NativePictures
         static Vector2[] Open(Vector2[] line) => line.Length > 1 && line[0] == line[^1] ? line[..^1] : line;
     }
 
-    static float Area(IReadOnlyList<Vector2> points, int first)
+    internal static float Area(IReadOnlyList<Vector2> points, int first)
     {
         float twice = 0;
         for (int i = first; i < points.Count; i++) twice += points[i].Cross(points[i + 1 < points.Count ? i + 1 : first]);

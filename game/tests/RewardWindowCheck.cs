@@ -31,16 +31,19 @@ public partial class RewardWindowDriver : WorkWindowDriver
     ItemMultiOpenBoxController multi;
     ItemPreviewController preview;
     Ms2.Ui.UiController open;
+    IOpenBox box;
+    int looks;
     int sent;
     long ahead;
     bool? own;
 
     protected override string What => "reward window";
     protected override object Shown => open;
-    protected override MovieDialog Movie => Field<MovieDialog>(open == select ? "selectItemBoxMovie" : open == multi ? "itemMultiOpenMovie" : "itemPreviewMovie");
-    protected override PhoneWindow Page => Movie?.View?.Native switch { PhoneSelectBoxCanvas c => c.Window, PhoneMultiOpenCanvas c => c.Window, PhonePreviewCanvas c => c.Window, _ => null };
+    protected override MovieDialog Movie => open == null ? null : Field<MovieDialog>(open == box ? box.Kind switch { OpenBoxKind.Capsule => "gachaBoxMovie", OpenBoxKind.Lullu => "lulluBoxMovie", _ => "petBoxMovie" } : open == select ? "selectItemBoxMovie" : open == multi ? "itemMultiOpenMovie" : "itemPreviewMovie");
+    protected override PhoneWindow Page => Movie?.View?.Native switch { PhoneSelectBoxCanvas c => c.Window, PhoneMultiOpenCanvas c => c.Window, PhonePreviewCanvas c => c.Window, PhoneOpenBoxCanvas c => c.Window, _ => null };
+    protected override bool Rests => open != box || box.Kind != OpenBoxKind.Capsule;
     private protected override PhoneSet PageSet => typeof(HudScene).GetMethod("PhoneEnchantSet", Private)!.Invoke(Hud, null) as PhoneSet;
-    object Drawn => open == select ? select.Native : open == multi ? multi.Native : preview.Native;
+    object Drawn => open == box ? box.Native : open == select ? select.Native : open == multi ? multi.Native : preview.Native;
 
     protected override string[] Steps =>
     [
@@ -52,7 +55,14 @@ public partial class RewardWindowDriver : WorkWindowDriver
         "open preview other", "wait 1", "away", "measure", "shot preview0", "skin 1", "pose 1", "wait 0.8", "away", "shot preview1", "turn 120", "near 1", "wait 0.6", "away", "shot preview2", "cost preview",
         "windows other", "wait 1", "away", "shot previewother", "windows own", "wait 1", "away", "shot preview3", "close", "wait 0.4",
         "open preview cube", "wait 1", "away", "measure", "shot previewcube", "open preview pet", "wait 1", "away", "shot previewpet", "close",
-        "twenty select 1", "twenty multi", "twenty preview other",
+        .. new[] { "capsule", "lullu", "simple", "pet" }.Where(kind => kind != "simple" || Tables.Items.Ids().Any(i => Tables.Items.Get(i)?.FunctionName == "OpenItemBoxLulluSimple")).SelectMany(static kind => new[]
+        {
+            $"open {kind}", "wait 0.6", "away", "measure", $"shot {kind}0", $"cost {kind}", "windows other", "wait 0.6", "away", $"shot {kind}0other", "windows own", "wait 0.6",
+            "press one", "wait 0.5", $"shot {kind}1", "sent 0 0.7", "wait 1.4", "sent 1", "result 1", "wait 0.35", $"shot {kind}2", "wait 2.5", "away", "measure", $"shot {kind}3",
+            "windows other", "wait 0.6", "away", $"shot {kind}3other", "windows own", "wait 0.6", "sent 1", "cards",
+            "skip", "press ten", "wait 0.3", "sent 2", "result 10", "wait 0.4", $"shot {kind}4", "wait 2.5", "away", "measure", $"shot {kind}5", $"cost {kind}5", "cards", "wait 0.3", $"shot {kind}6", "skip", "close", "wait 0.4",
+        }),
+        "twenty select 1", "twenty multi", "twenty preview other", "twenty capsule", "twenty lullu", "twenty pet",
     ];
 
     void OpenSelect(int picks)
@@ -99,6 +109,83 @@ public partial class RewardWindowDriver : WorkWindowDriver
         Field<Control>("uiRoot").AddChild(view);
     }
 
+    ItemData petBox;    // the one item that was given a pet box's shape
+
+    /// <summary>Opens a machine, a Lullu box, a simple one or a pet box: of a look or a theme, or the first of the data.</summary>
+    void OpenBox(string kind, string look)
+    {
+        string function = kind == "capsule" ? "OpenGachaBox" : kind == "simple" ? "OpenItemBoxLulluSimple" : "OpenItemBoxLullu";
+        int Key(ItemData d) => Tables.Items.TagItemId(ItemTags.ByName(d.FunctionXmlString(d == petBox ? "itemTag" : "keyItemTag")));
+        var all = Tables.Items.Ids().Select(Tables.Items.Get).Where(d => d?.FunctionName == function && (kind == "capsule" ? ItemGachaBoxDialogController.Drops(Tables, d.FunctionArgInt(0, 0), 10, 0).Count > 0
+            : Key(d) != 0 && (kind != "lullu" || ItemTags.ByName(d.FunctionXmlString("boxItemTag")) != 0) && (look == null || ItemLulluBoxDialogController.ThemeOf(d) == look))).ToList();
+        if (kind == "capsule" && look != null) all = [.. all.Where(d => Tables.GachaBoxes.Ui(d.FunctionArgInt(0, 0)) == int.Parse(look))];
+        var data = kind == "pet" ? petBox ?? all[^1] : all[0];
+        var key = Item.Create(Tables.Items, kind == "capsule" ? data.Id : Key(data), 1);
+        key.SetCountClamped(500);
+        // no data set has a pet box: an item for a Lullu box takes the shape of one
+        if (kind == "pet" && data.FunctionName == function) (data.FunctionParameter, data.FunctionName) = ($"<v itemTag=\"{data.FunctionXmlString("keyItemTag")}\" unCommonBoxId=\"{data.FunctionXmlString("unCommonBoxId")}\"/>", ItemPetBoxDialogController.Function);
+        if (kind == "pet") petBox = data;
+        bool Use(Item item, string mode) { sent++; Asked.Add("use " + mode); return true; }
+        // the bag of a hud without a session is empty: the dialogs get their items from here
+        void Shows(string name, Ms2.Ui.UiController c)
+        {
+            string field = char.ToLowerInvariant(name[0]) + name[1..];
+            void Set(string which, object value) => typeof(HudScene).GetField(which, Private)!.SetValue(Hud, value);
+            c.Unloaded += () => Call($"Close{name}Movie");
+            Set(field, open = c);
+            var view = (MovieDialog)Call($"New{name}View", c);
+            Set(field + "Movie", view);
+            Field<Control>("uiRoot").AddChild(view);
+        }
+        if (kind == "capsule")
+        {
+            var c = new ItemGachaBoxDialogController { FindItemById = _ => key, HaveCount = _ => 500, RequestUse = Use, Self = () => (10, 0) };
+            c.SetBoxItemId(Field<Ms2.Ui.UiModel>("hudModel"), data.Id);
+            Shows("GachaBox", c);
+        }
+        else if (kind == "pet")
+        {
+            var c = new ItemPetBoxDialogController { FindByTag = _ => key, TagCount = _ => 500, RequestUse = Use, Self = () => (10, 0) };
+            var free = typeof(HudScene).GetMethod("FreePetBoxViews", Private)!.CreateDelegate<Action>(Hud);
+            c.CardsCleared += free;
+            c.Unloaded += free;
+            c.SetBoxItemId(data.Id);
+            Shows("PetBox", c);
+        }
+        else
+        {
+            var c = new ItemLulluBoxDialogController { FindByTag = _ => key, TagCount = _ => 500, RequestUse = Use, Self = () => (10, 0), Mesos = () => 1_000_000 };
+            c.SetBoxItemId(data.Id);
+            Shows("LulluBox", c);
+        }
+        box = (IOpenBox)open;
+        GD.Print($"   item {data.Id}, {all.Count} of its kind");
+    }
+
+    /// <summary>What came out: the first of them is a rare one.</summary>
+    void Result(int count)
+    {
+        var some = Tables.Items.Ids().Select(Tables.Items.Get).Where(d => d != null && (box.Kind == OpenBoxKind.Pet ? d.IsPetItem : d.IsEquip) && !string.IsNullOrEmpty(Tables.ItemName(d.Id))).Skip(box.Kind == OpenBoxKind.Pet ? 5 * (++looks % 4) : 40 * ++looks).Take(count)
+            .Select((d, i) => new ItemScriptBoxItem(d.Id, i % 3 + 1, i % 4 + 1, i == 0)).ToList();
+        var came = new ItemScriptBoxResult(box.Kind switch { OpenBoxKind.Capsule => ItemScriptBoxResult.GachaMode, OpenBoxKind.Lullu => ItemScriptBoxResult.LulluMode, _ => ItemScriptBoxResult.PetBoxMode }, some);
+        switch (open)
+        {
+            case ItemGachaBoxDialogController c: c.OnResult(came); break;
+            case ItemLulluBoxDialogController c: c.OnResult(came); break;
+            case ItemPetBoxDialogController c: c.OnResult(came); break;
+        }
+    }
+
+    Task Press(int button) => OnPhone ? Tap(((PhoneUpgradeWindow)Page).Materials, button switch { OpenBoxWindow.One => "one", OpenBoxWindow.Ten => "ten", _ => "skip" })
+        : Drawn is OpenBoxWindow w && w.BoxOf(new(RewardPart.Button, button)) is var b ? Click(b.X + (button == OpenBoxWindow.Skip ? 12 : b.Width / 2), b.Y + b.Height / 2) : Without(button);
+
+    /// <summary>The movie's buttons are pressed through its controller.</summary>
+    Task Without(int button)
+    {
+        if (button <= OpenBoxWindow.Ten) box.Open(button == OpenBoxWindow.Ten);
+        return Task.CompletedTask;
+    }
+
     protected override async Task<bool> Step(string name, string[] a)
     {
         switch (name)
@@ -107,7 +194,7 @@ public partial class RewardWindowDriver : WorkWindowDriver
                 if (open is { IsClosed: false } && Movie != null) { open.Close(); await Seconds(0.4); }
                 sent = 0;
                 var (bytes, watch) = (GC.GetAllocatedBytesForCurrentThread(), Stopwatch.StartNew());
-                if (a[0] == "select") OpenSelect(Int(a, 1)); else if (a[0] == "multi") OpenMulti(); else OpenPreview(a[1]);
+                if (a[0] == "select") OpenSelect(Int(a, 1)); else if (a[0] == "multi") OpenMulti(); else if (a[0] == "preview") OpenPreview(a[1]); else OpenBox(a[0], a.Length > 1 ? a[1] : null);
                 double ms = watch.Elapsed.TotalMilliseconds;
                 await Frames(2);
                 Check(Drawn == null == Settings.OriginalInventory, $"opened {(Drawn == null ? "as the movie" : "natively")}");
@@ -142,7 +229,15 @@ public partial class RewardWindowDriver : WorkWindowDriver
             case "stop": if (OnPhone) await Tap(Page.Popup, "cancel"); else await Click(178, 223, 2); break;
             case "later": ahead += Int(a, 0); if (open == multi) multi.Tick(); break;
             case "answer": multi.OnItemBox(new ItemBoxResult(multi.State.BoxId, Int(a, 0), ItemBoxResult.ResultOpened)); break;
-            case "sent": Check(sent == Int(a, 0), $"{sent} requests were sent"); break;
+            case "press": Passed = 0; await Press(a[0] == "ten" ? OpenBoxWindow.Ten : OpenBoxWindow.One); break;
+            case "skip": await Press(OpenBoxWindow.Skip); break;
+            case "result": Result(Int(a, 0)); break;
+            case "cards":
+                if (box.Kind != OpenBoxKind.Pet) break;
+                if (OnPhone) await Tap(Page.Popup, "cards away"); else await Press(OpenBoxWindow.CloseCards);
+                break;
+            case "sent" when a.Length > 1 && Passed > Num(a, 1): GD.Print($"   {sent} requests after {Passed:0.0} s: too slow to see that none went out before"); break;
+            case "sent": Check(sent == Int(a, 0), $"{sent} requests were sent after {Passed:0.00} s"); break;
             case "windows":
                 bool first = own ??= Settings.OriginalInventory;
                 Settings.OriginalInventory = first ^ a[0] == "other";

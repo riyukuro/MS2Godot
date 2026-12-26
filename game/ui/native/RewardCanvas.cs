@@ -44,6 +44,9 @@ abstract partial class RewardCanvas(string movie, RewardWindowHost host, RewardW
         slots.Add((l, hit, size));
     }
 
+    /// <summary>A slot whose layer is already there, in a clip.</summary>
+    protected void NewSlot(DrawLayer layer, RewardHit hit) => slots.Add((layer, hit, 1));
+
     /// <summary>A button of the window with the words the client puts on it.</summary>
     protected void NewButton(string symbol, RewardHit hit, Func<string> label = null)
     {
@@ -72,11 +75,15 @@ abstract partial class RewardCanvas(string movie, RewardWindowHost host, RewardW
 
     protected void DrawSlots() { for (int i = 0; i < slots.Count; i++) DrawSlot(i); }
 
+    /// <summary>The window has the button now.</summary>
+    protected virtual bool There(RewardHit button) => true;
+
     protected void DrawButtons()
     {
         for (int i = 0; i < buttons.Count; i++)
         {
             var (part, hit, label) = buttons[i];
+            if (!There(hit)) { if (part.State != null) Hide(part); continue; }
             string state = StateOf(hit), says = label?.Invoke();
             bool renamed = labels[i] != says;
             labels[i] = says;
@@ -116,15 +123,24 @@ abstract partial class RewardCanvas(string movie, RewardWindowHost host, RewardW
         if (scroll.Last > 0 && (scroll.Dragging ? "down" : StateOf(new(RewardPart.Thumb))) is var thumb && bar[2].State != thumb) Show(bar[2], thumb);
     }
 
-    static void Put(DrawLayer l, Vector2 at) => RenderingServer.CanvasItemSetTransform(l.Id, new Transform2D(0, at));
+    protected static void Put(DrawLayer l, Vector2 at) => RenderingServer.CanvasItemSetTransform(l.Id, new Transform2D(0, at));
 
     /// <summary>The light on the slot under the mouse; a list's tiles have their own.</summary>
     protected void DrawGlow()
     {
         for (int i = 0; i < slots.Count; i++)
-            if (win.Hover.Part == RewardPart.Slot && SlotHit(i) == win.Hover) { GlowOn(i, At(win.BoxOf(win.Hover)), (float)slots[i].Size); return; }
+            if (win.Hover.Part == RewardPart.Slot && SlotHit(i) == win.Hover)
+            {
+                var (under, at) = GlowPlace(i);
+                GlowUnder(under);
+                GlowOn(i, at, (float)slots[i].Size);
+                return;
+            }
         GlowOn(-1, Vector2.Zero);
     }
+
+    /// <summary>Where the light of a slot under the mouse goes: on the window, or on the layer the slot moves with.</summary>
+    protected virtual (DrawLayer Under, Vector2 At) GlowPlace(int shown) => (null, At(win.BoxOf(win.Hover)));
 
     protected PictureText Field(NativePicture p, string name = null)
     {

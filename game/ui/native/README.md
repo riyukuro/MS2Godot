@@ -176,3 +176,15 @@ character to turn. A window says where its parts are and what a click does. `Rew
   `AvatarControl` as the movie's, so the pose, the skin colour and the angle stay when the look is changed.
 - Phone pages derive from `PhoneUpgradeWindow` like those of the scrolls.
 - `reward_window` and `phone_reward` walk through every window; a new one needs its steps there.
+
+### The boxes that open before the player's eyes
+
+`OpenBoxWindow` (desktop) and `PhoneOpenBoxWindow` are the capsule machine, the Lullu box and the pet box; `OpenBoxBoard.Kind` tells them apart.
+
+- `OpenBoxFilm` is the one clock: the press starts it, the request goes out in the frame the movie sends it in, the answer goes on from there.
+  Both looks and a change between them read the same film, so nothing is sent twice.
+- `OpenBoxArt` shows the film with the movie's own clips through `NoticeFilm`: machine or box, strip with the items, fireworks. Clips that go
+  round for ever (balls, lights) are played by the renderer. A light whose added colour changes is drawn a second time as its shape alone
+  (`AddedColour`), so that it needs no work per frame either.
+- The machine's rows of items never stand still: its canvas runs all the time, moves layers only and makes no garbage.
+- `PetCards` are the pets that came out, on a band over everything (desktop) or over the page (phone).

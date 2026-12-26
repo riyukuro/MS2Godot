@@ -35,6 +35,8 @@ public abstract partial class WorkWindowDriver : Node
     /// <summary>The controller of the open window.</summary>
     protected virtual object Shown => null;
     protected virtual double Fit => 1;
+    /// <summary>Nothing in the open window moves by itself.</summary>
+    protected virtual bool Rests => true;
     protected virtual PhoneWindow Page => null;
     PhoneArea AreaOf(string name) => Page is not PhoneUpgradeWindow page || name == "popup" ? Page.Popup : name switch { "item" => page.Item, "items" => page.Items, _ => page.Materials };
     private protected virtual PhoneSet PageSet => null;
@@ -68,6 +70,11 @@ public abstract partial class WorkWindowDriver : Node
 
     protected async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
     protected async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+
+    double longest;
+    /// <summary>The time the frames took since it was last set to 0: on a busy machine more than the steps waited.</summary>
+    protected double Passed;
+    public override void _Process(double delta) => (longest, Passed) = (Math.Max(longest, delta), Passed + delta);
     protected T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private)!.GetValue(Hud) as T;
     protected object Call(string name, params object[] args) => typeof(HudScene).GetMethod(name, Private)!.Invoke(Hud, args);
     protected Ms2.Ui.GameTables Tables => Field<Ms2.Ui.UiModel>("hudModel").Tables;
@@ -93,7 +100,7 @@ public abstract partial class WorkWindowDriver : Node
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
-    static double Num(string[] a, int i, double none = 1) => a.Length > i ? double.Parse(a[i], CultureInfo.InvariantCulture) : none;
+    protected static double Num(string[] a, int i, double none = 1) => a.Length > i ? double.Parse(a[i], CultureInfo.InvariantCulture) : none;
     protected static int Int(string[] a, int i, int none = 1) => (int)Num(a, i, none);
 
     async Task RunSteps(string[] lines)
@@ -129,7 +136,8 @@ public abstract partial class WorkWindowDriver : Node
                 default: Check(await Step(a[0], a[1..]), "unknown step " + line); break;
             }
             if (a[0] is not ("wait" or "shot" or "series")) await Frames(4);
-            GD.Print("STEP " + line + (Asked.Count > 0 ? "   " + string.Join("; ", Asked) : ""));
+            GD.Print("STEP " + line + (Asked.Count > 0 ? "   " + string.Join("; ", Asked) : "") + (longest > 0.15 ? $"   (a frame of {longest * 1000:0} ms)" : ""));
+            longest = 0;
         }
     }
 
@@ -303,6 +311,19 @@ public abstract partial class WorkWindowDriver : Node
         }
         Array.Sort(frames);
         GD.Print($"   cost {name}: {(view == null ? "no window" : canvas == null ? "the original window" : $"ran in {ran} of 240 frames")}, {(GC.GetAllocatedBytesForCurrentThread() - start) / 240} B a frame, {frames[120]} B in the middle one, {frames[239]} B in the largest");
-        if (canvas != null) Check(ran == 0, $"the resting window ran in {ran} of 240 frames");
+        if (canvas != null && Rests) Check(ran == 0, $"the resting window ran in {ran} of 240 frames");
+        else if (canvas != null)
+        {
+            // what the screen around it makes is not the window's: its own frames alone
+            var own = new long[60];
+            for (int i = 0; i < own.Length; i++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                canvas._Process(1 / 60.0);
+                own[i] = GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+            Array.Sort(own);
+            Check(own[30] == 0, $"the moving window makes {own[30]} bytes in a frame");
+        }
     }
 }

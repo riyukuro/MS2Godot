@@ -35,6 +35,7 @@ static class PhoneUi
         (PhoneShopWindow.LayoutWidth, PhoneShopWindow.Pictures), (PhoneMarketWindow.LayoutWidth, PhoneMarketWindow.Pictures),
         (TalkPhoneWindow.ReferenceWidth, TalkPhoneWindow.Icons.ToArray()),
         (PhoneUpgradeWindow.LayoutWidth, PhoneUpgradeWindow.Pictures), (PhonePreviewWindow.LayoutWidth, PhonePreviewWindow.PosePictures),
+        (PhoneOpenBoxWindow.LayoutWidth, PhoneOpenBoxWindow.Pictures),
         (PhoneCommunityWindow.LayoutWidth, PhoneCommunityWindow.Pictures), (PhoneGuildPages.LayoutWidth, [.. PhoneGuildWindow.Pictures, .. PhoneGuildHouseWindow.Pictures]),
         (PhoneMenuWindow.LayoutWidth, Array.Empty<string>()), (PhoneOptionWindow.LayoutWidth, PhoneOptionWindow.Pictures),
         (PhoneMailWindow.LayoutWidth, PhoneMailWindow.Pictures), (PhoneMailSendWindow.LayoutWidth, PhoneMailSendWindow.Pictures),

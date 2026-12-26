@@ -56,7 +56,7 @@ public partial class HudScene
         Action<ItemScriptBoxResult> answer = r => c.OnResult(r);
         lulluAnswer = answer;
         if (live != null) live.ItemScriptBoxResulted += answer;
-        lulluBoxMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        lulluBoxMovie = NewLulluBoxView(c);
         GD.Print($"lullu box: item {item.ItemId} load={lulluBoxMovie.Loaded}");
         uiRoot.AddChild(lulluBoxMovie);
     }

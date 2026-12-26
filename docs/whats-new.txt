@@ -5,6 +5,8 @@
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
 [2026-12-26.2]
+en: The capsule machine, Lulu's box and the pet box are drawn anew and open smoothly, and fill the screen on phones. A double press opens one box only.
+ko: \uCEA1\uC290 \uAE30\uACC4\uC640 \uB8F0\uB8E8 \uC0C1\uC790, \uD3AB \uC0C1\uC790 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC838 \uBD80\uB4DC\uB7FD\uAC8C \uC5F4\uB9BD\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74\uC744 \uCC44\uC6B0\uACE0, \uBE60\uB974\uAC8C \uB450 \uBC88 \uB20C\uB7EC\uB3C4 \uC0C1\uC790\uB294 \uD558\uB098\uB9CC \uC5F4\uB9BD\uB2C8\uB2E4.
 en: The windows for picking an item from a box and for opening a stack of boxes are drawn anew, and fill the screen on phones.
 ko: \uC0C1\uC790\uC5D0\uC11C \uC544\uC774\uD15C\uC744 \uACE0\uB974\uB294 \uCC3D\uACFC \uC0C1\uC790\uB97C \uC5EC\uB7EC \uAC1C \uC5EC\uB294 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74\uC744 \uCC44\uC6C1\uB2C8\uB2E4.
 en: The item preview is drawn anew, with a page of its own on phones: a finger turns the character, and the skin colour can be changed.

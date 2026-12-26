@@ -53,7 +53,7 @@ public partial class HudScene
         Action<ItemScriptBoxResult> answer = r => c.OnResult(r);
         gachaAnswer = answer;
         if (live != null) live.ItemScriptBoxResulted += answer;
-        gachaBoxMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        gachaBoxMovie = NewGachaBoxView(c);
         GD.Print($"gacha box: item {item.ItemId} load={gachaBoxMovie.Loaded}");
         uiRoot.AddChild(gachaBoxMovie);
     }

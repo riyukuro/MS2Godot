@@ -22,6 +22,7 @@ public abstract class RewardWindowHost : NativeWindowHost
         window.WindowDrag = StartWindowDrag;
         window.WindowDrop = StopWindowDrag;
         window.SlotLinked = binding => Send("notifySlotShiftClick", binding);
+        window.SlotUsed = binding => Send("notifySlotUse", binding, 1);
         window.SlotMembers = (binding, members) => Members(Host, binding, members);
         if (window.List is { } list) list.ScrollSpeed = () => Host?.Model.EffectiveUiScrollSpeed ?? UiScrollOptions.DefaultStep;
     }

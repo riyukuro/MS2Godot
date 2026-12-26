@@ -416,6 +416,15 @@ public sealed partial class NativePictures
         return false;
     }
 
+    /// <summary>A clip that shows a picture of its own in each of many frames.</summary>
+    public bool IsBook(string symbol)
+    {
+        if (Read(symbol) is not { Children.Length: > 24 } sym) return false;
+        foreach (var k in sym.Children)
+            if (!string.IsNullOrEmpty(k.Name) || k.Clip >= 0 || k.Moves.Length > 0 || k.First != k.Last && k.Last - k.First > 8) return false;
+        return true;
+    }
+
     /// <summary>The frame rate of the window's own movie: everything on its stage runs at it.</summary>
     public double Rate => art.Fps(movie);
 

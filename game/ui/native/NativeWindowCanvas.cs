@@ -929,6 +929,16 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (slot >= 0) { glowTime = 0; DrawGlow(0); }
     }
 
+    DrawLayer glowUnder;
+    /// <summary>The light goes along with a layer and is cut like it; null for the window's own. <see cref="GlowOn"/> then counts from there.</summary>
+    protected void GlowUnder(DrawLayer under)
+    {
+        if (under == glowUnder) return;
+        glowUnder = under;
+        RenderingServer.CanvasItemSetParent(glow.Id, under?.Id ?? GetCanvasItem());
+        RenderingServer.CanvasItemSetParent(glowAdd.Id, under?.Id ?? GetCanvasItem());
+    }
+
     /// <summary>How much of the light shows, that of its slot.</summary>
     protected void GlowShows(float alpha)
     {

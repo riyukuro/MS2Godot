@@ -11,9 +11,18 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     readonly DrawnLook selectBoxLook = new(Native.SelectBoxCanvas.Movie, Native.SelectBoxCanvas.Ask),
-        multiOpenLook = new(Native.MultiOpenCanvas.Movie, Native.MultiOpenCanvas.Ask), previewLook = new(Native.PreviewCanvas.Movie, Native.PreviewCanvas.Ask);
+        multiOpenLook = new(Native.MultiOpenCanvas.Movie, Native.MultiOpenCanvas.Ask), previewLook = new(Native.PreviewCanvas.Movie, Native.PreviewCanvas.Ask),
+        capsuleLook = new(Native.CapsuleCanvas.Movie, Native.CapsuleCanvas.Ask), petBoxLook = new(Native.OpenBoxArt.PetMovie, Native.LulluCanvas.AskPet);
+    /// <summary>The Lullu boxes by their theme: each has its own box with its own lights. The usual one is prepared, the others when one opens.</summary>
+    readonly Dictionary<string, DrawnLook> lulluLooks = new();
 
-    DrawnLook[] BoxLooks => boxLooks ??= [selectBoxLook, multiOpenLook, previewLook];
+    DrawnLook LulluLook(string theme)
+    {
+        if (!lulluLooks.TryGetValue(theme, out var look)) lulluLooks[theme] = look = new(Native.OpenBoxArt.LulluMovie, pics => Native.LulluCanvas.AskLullu(pics, theme));
+        return look;
+    }
+
+    DrawnLook[] BoxLooks => boxLooks ??= [selectBoxLook, multiOpenLook, previewLook, capsuleLook, LulluLook("default"), petBoxLook];
     DrawnLook[] boxLooks;
 
     /// <summary>A view of one of these windows: for fingers, drawn as on the desktop, or its movie. A part that turns out to be missing while
@@ -69,6 +78,33 @@ public partial class HudScene
         return m;
     }
 
+    MovieDialog NewGachaBoxView(ItemGachaBoxDialogController c) => NewOpenBoxView(c, c, capsuleLook, ReplaceGachaBox);
+    MovieDialog NewLulluBoxView(ItemLulluBoxDialogController c) => NewOpenBoxView(c, c, LulluLook(ItemLulluBoxDialogController.ThemeOf(hudModel.Tables.Items.Get(c.BoxItemId))), ReplaceLulluBox);
+    MovieDialog NewPetBoxView(ItemPetBoxDialogController c)
+    {
+        var m = NewOpenBoxView(c, c, petBoxLook, ReplacePetBox);
+        BindPetBoxAvatars(c, m);
+        return m;
+    }
+
+    MovieDialog NewOpenBoxView(UiController c, IOpenBox box, DrawnLook look, Action again)
+    {
+        box.Native = null;
+        return NewBoxView(c, look, kit => new PhoneOpenBoxHost(c, box, new PhoneOpenBoxWindow(kit, box.Kind, box.Film)), () => new OpenBoxWindowHost(c, box),
+            (host, m, set, missing) => new Native.PhoneOpenBoxCanvas(host, m.Host.Id, assets, set, look.Art.Pictures, m.View.ResolveImage, missing),
+            (host, m, art, missing) => box.Kind == OpenBoxKind.Capsule ? new Native.CapsuleCanvas(host, assets, art, m.View.ResolveImage, missing)
+                : new Native.LulluCanvas(host, m.Host.Id, assets, art, m.View.ResolveImage, missing), again);
+    }
+
+    void ReplaceGachaBox() { if (GachaBoxOpen && gachaBoxMovie != null) gachaBoxMovie = gachaBoxMovie.ReplacedBy(() => NewGachaBoxView(gachaBox)); }
+    void ReplaceLulluBox() { if (LulluBoxOpen && lulluBoxMovie != null) lulluBoxMovie = lulluBoxMovie.ReplacedBy(() => NewLulluBoxView(lulluBox)); }
+    void ReplacePetBox()
+    {
+        if (!PetBoxOpen || petBoxMovie == null) return;
+        FreePetBoxViews();          // the next view asks for pictures of its own size
+        petBoxMovie = petBoxMovie.ReplacedBy(() => NewPetBoxView(petBox));
+    }
+
     void ReplaceSelectBox()
     {
         if (!SelectItemBoxOpen || selectItemBoxMovie == null) return;
@@ -84,7 +120,12 @@ public partial class HudScene
     }
 
     /// <summary>The page of a box for fingers while it is open.</summary>
-    PhoneWindow PhoneBox => PhonePreview ?? PhoneSelectBox ?? PhoneMultiOpen;
+    PhoneWindow PhoneBox => PhonePreview ?? PhoneSelectBox ?? PhoneMultiOpen ?? PhoneOpenBox?.Page;
+    /// <summary>The page of the machine, the Lullu box or the pet box, of which one is open at a time.</summary>
+    (MovieDialog Movie, PhoneWindow Page, Action Replace)? PhoneOpenBox =>
+        GachaBoxOpen && PageOf(gachaBoxMovie) is { } g ? (gachaBoxMovie, g, ReplaceGachaBox) : LulluBoxOpen && PageOf(lulluBoxMovie) is { } l ? (lulluBoxMovie, l, ReplaceLulluBox)
+        : PetBoxOpen && PageOf(petBoxMovie) is { } p ? (petBoxMovie, p, ReplacePetBox) : null;
+    static PhoneWindow PageOf(MovieDialog m) => m?.View?.Native is Native.PhoneOpenBoxCanvas c ? c.Window : null;
     PhoneWindow PhoneSelectBox => SelectItemBoxOpen && selectItemBoxMovie?.View?.Native is Native.PhoneSelectBoxCanvas c ? c.Window : null;
     PhoneWindow PhoneMultiOpen => ItemMultiOpenOpen && itemMultiOpenMovie?.View?.Native is Native.PhoneMultiOpenCanvas c ? c.Window : null;
 
@@ -95,11 +136,13 @@ public partial class HudScene
         if (PhonePreview != null) ReplacePreview();
         if (PhoneSelectBox != null) ReplaceSelectBox();
         if (PhoneMultiOpen != null) ReplaceMultiOpen();
+        PhoneOpenBox?.Replace();
     }
 
     /// <summary>What the client says under the screen's top stands in the page, which covers that place.</summary>
     bool SayInPhoneBox(string text) =>
-        PhonePreview is { } preview && SayInPhone(itemPreviewMovie, preview, text) || PhoneSelectBox is { } picks && SayInPhone(selectItemBoxMovie, picks, text) || PhoneMultiOpen is { } opens && SayInPhone(itemMultiOpenMovie, opens, text);
+        PhonePreview is { } preview && SayInPhone(itemPreviewMovie, preview, text) || PhoneSelectBox is { } picks && SayInPhone(selectItemBoxMovie, picks, text) || PhoneMultiOpen is { } opens && SayInPhone(itemMultiOpenMovie, opens, text)
+        || PhoneOpenBox is { } box && SayInPhone(box.Movie, box.Page, text);
 
     /// <summary>"Original windows" was switched: an open window changes at once.</summary>
     void ShowBoxWindows()
@@ -107,5 +150,9 @@ public partial class HudScene
         if (ItemPreviewOpen && (itemPreview.Native != null) == Settings.OriginalInventory) ReplacePreview();
         if (SelectItemBoxOpen && (selectItemBox.Native != null) == Settings.OriginalInventory) ReplaceSelectBox();
         if (ItemMultiOpenOpen && (itemMultiOpen.Native != null) == Settings.OriginalInventory) ReplaceMultiOpen();
+        static bool Differs(IOpenBox box) => (box.Native != null) == Settings.OriginalInventory;
+        if (GachaBoxOpen && Differs(gachaBox)) ReplaceGachaBox();
+        if (LulluBoxOpen && Differs(lulluBox)) ReplaceLulluBox();
+        if (PetBoxOpen && Differs(petBox)) ReplacePetBox();
     }
 }

@@ -1,0 +1,501 @@
+using System.Linq;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
+using Ms2.Quest;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+using Ms2.Ui.Pad;
+using Ms2.Ui.Phone;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The capsule machine, the Lullu box and the pet box drawn without their movies, on the desktop and on the phone.</summary>
+[DataFixture]
+public class OpenBoxDrawnTests
+{
+    static readonly BoardLook[] Looks = { BoardLook.Desktop, BoardLook.Phone };
+    static readonly OpenBoxKind[] Kinds = { OpenBoxKind.Capsule, OpenBoxKind.Lullu, OpenBoxKind.Pet };
+
+    static readonly PerDataSet<Dictionary<string, int>> found = new();
+    static readonly PerDataSet<PackSet> packs = new();
+    static PackSet Packs() => packs.Value ??= new PackSet(DataSets.Dir());
+
+    /// <summary>The first item of a kind, looked for once.</summary>
+    static int First(GameTables t, string kind, Func<ItemData, bool> fits)
+    {
+        var known = found.Value ??= new();
+        if (known.TryGetValue(kind, out int id)) return id;
+        return known[kind] = ItemFunctionSweepTests.ItemIds(Packs()).FirstOrDefault(i => t.Items.Get(i) is { } d && fits(d));
+    }
+
+    sealed class Rig
+    {
+        public readonly UiController C;
+        public readonly IOpenBox Box;
+        public readonly UiModel Model;
+        public readonly List<string> Uses = new(), Sounds = new();
+        public readonly List<MessageBoxData> Asked = new();
+        public int Have = 100;
+        public int Closes => C.IsClosed ? 1 : 0;
+        public bool UseOk = true;
+        public readonly Item InBag;
+        public readonly ItemData Data;
+        public OpenBoxWindowHost Pc;
+        public PhoneOpenBoxHost Page;
+        public PhoneHand Hand;
+        public UiHost Host;
+        readonly MovieSource src;
+        readonly PhoneScreen? screen;
+        readonly double text;
+
+        public Rig(OpenBoxKind kind, BoardLook look, PhoneScreen? screen = null, double text = 1, bool simple = false)
+        {
+            (this.screen, this.text) = (screen, text);
+            var packs = Packs();
+            src = TestData.Movies(packs);
+            Model = new UiModel(kind == OpenBoxKind.Pet ? new GameTables(packs, "en") : GameTables.Shared(packs, "en")) { HasLocalPlayer = true };
+            var t = Model.Tables;
+            string function = kind == OpenBoxKind.Capsule ? "OpenGachaBox" : simple ? ItemLulluBoxDialogController.SimpleFunction : ItemLulluBoxDialogController.BoxFunction;
+            int id = First(t, function, d => d.FunctionName == function && (kind == OpenBoxKind.Capsule ? ItemGachaBoxDialogController.Drops(t, d.FunctionArgInt(0, 0), 10, 0).Count > 0
+                : ItemTags.ByName(d.FunctionXmlString("keyItemTag")) is var k and not 0 && t.Items.TagItemId(k) != 0));
+            Data = t.Items.Get(id);
+            if (Data == null) Assert.Ignore($"no {function} item in this data");
+            bool Use(Item item, string mode) { Uses.Add(mode); return UseOk; }
+            if (kind == OpenBoxKind.Capsule)
+            {
+                InBag = Item.Create(t.Items, Data.Id, 1);
+                var c = new ItemGachaBoxDialogController();
+                (C, Box) = (c, c);
+                (c.FindItemById, c.HaveCount) = (_ => Have > 0 ? InBag : null, _ => Have);
+                (c.RequestUse, c.Self, c.ShowBox) = (Use, () => (10, 0), Asked.Add);
+                c.PlaySound = s => { Sounds.Add(s); return 1; };
+                c.SetBoxItemId(Model, Data.Id);
+            }
+            else if (kind == OpenBoxKind.Lullu)
+            {
+                InBag = Item.Create(t.Items, t.Items.TagItemId(ItemTags.ByName(Data.FunctionXmlString("keyItemTag"))), 1);
+                var c = new ItemLulluBoxDialogController();
+                (C, Box) = (c, c);
+                (c.FindByTag, c.TagCount) = (_ => Have > 0 ? InBag : null, _ => Have);
+                (c.RequestUse, c.Self, c.ShowBox, c.PlaySound) = (Use, () => (10, 0), Asked.Add, Sounds.Add);
+                c.SetBoxItemId(Data.Id);
+            }
+            else
+            {
+                // no data set has such an item: a Lullu row of this rig's own table takes its shape
+                string uncommon = Data.FunctionXmlString("unCommonBoxId");
+                Data.FunctionParameter = $"<v itemTag=\"{Data.FunctionXmlString("keyItemTag")}\" unCommonBoxId=\"{uncommon}\"/>";
+                Data.FunctionName = ItemPetBoxDialogController.Function;
+                InBag = Item.Create(t.Items, t.Items.TagItemId(ItemTags.ByName(Data.FunctionXmlString("itemTag"))), 1);
+                var c = new ItemPetBoxDialogController();
+                (C, Box) = (c, c);
+                (c.FindByTag, c.TagCount) = (_ => Have > 0 ? InBag : null, _ => Have);
+                (c.RequestUse, c.Self, c.ShowBox, c.PlaySound) = (Use, () => (10, 0), Asked.Add, Sounds.Add);
+                c.SetBoxItemId(Data.Id);
+            }
+            Load(look);
+            Sounds.Clear();
+        }
+
+        public void Load(BoardLook look)
+        {
+            (Pc, Page, Hand, Box.Native) = (null, null, null, null);
+            Player p;
+            if (look == BoardLook.Desktop) p = (Pc = new OpenBoxWindowHost(C, Box)).Player;
+            else if (look == BoardLook.Phone)
+            {
+                var w = new PhoneOpenBoxWindow(PhoneHand.KitOf(screen, text), Box.Kind, Box.Film);
+                p = (Page = new PhoneOpenBoxHost(C, Box, w)).Player;
+                Hand = new PhoneHand(w);
+                w.Clock = Hand.Clock;
+            }
+            else p = src.Open(C.Movie, r => r.Budget = 20_000_000).Player;
+            (p.StageW, p.StageH) = (1280, 720);
+            p.Translate = k => k.TrimStart('$');
+            Host = new UiHost(p, C, Model);
+            Assert.That(Host.Load(), Is.True);
+            for (int i = 0; i < 5; i++) p.Tick();
+            Page?.Window.Settle();
+        }
+
+        public void Switch(BoardLook look)
+        {
+            Host.Unload();
+            Pc?.Release();
+            Page?.Release();
+            Load(look);
+        }
+
+        public OpenBoxBoard Board => Pc?.Window.Board ?? Page.Window.Board;
+        public OpenBoxFilm Film => Box.Film;
+        public string ClickSound => ItemGachaBoxDialogController.ClickSound;
+
+        public void Frames(int n)
+        {
+            if (Hand != null) { Hand.Run(n / 60.0); return; }
+            for (int i = 0; i < n; i++) Pc.Window.Advance(1 / 60.0);
+        }
+
+        public void Press(int button)
+        {
+            if (Pc != null) { RewardHand.Click(Pc.Window, new(RewardPart.Button, button)); return; }
+            Hand.Tap(button == OpenBoxWindow.CloseCards ? Page.Window.Popup : Page.Window.Materials, button switch
+            {
+                OpenBoxWindow.One => "one", OpenBoxWindow.Ten => "ten", OpenBoxWindow.Skip => "skip", OpenBoxWindow.Pays => "pays", OpenBoxWindow.CloseCards => "cards away",
+                _ => "to " + OpenBoxWindow.LinkOf(button),
+            });
+        }
+
+        public int Mode => Box.Kind switch { OpenBoxKind.Capsule => ItemScriptBoxResult.GachaMode, OpenBoxKind.Lullu => ItemScriptBoxResult.LulluMode, _ => ItemScriptBoxResult.PetBoxMode };
+
+        public void Answer(int count, bool special = false, int? mode = null, int item = 0)
+        {
+            var r = new ItemScriptBoxResult(mode ?? Mode, Enumerable.Range(0, count).Select(i => new ItemScriptBoxItem(item != 0 ? item : Stacks, i + 2, 1, special && i == count - 1)).ToList());
+            if (C is ItemGachaBoxDialogController g) g.OnResult(r);
+            else if (C is ItemLulluBoxDialogController l) l.OnResult(r);
+            else ((ItemPetBoxDialogController)C).OnResult(r);
+            Page?.Window.Settle();
+        }
+
+        /// <summary>The frames from a press to the box's use, and from the answer to the next press.</summary>
+        public int ToSend => Box.Kind == OpenBoxKind.Capsule ? 71 : 47;
+        public int ToReady => Box.Kind == OpenBoxKind.Capsule ? 19 : 50;
+        public int Pet => First(Model.Tables, "pet", static d => d.IsPetItem);
+        /// <summary>An item whose name of several words is too long for one line of the page.</summary>
+        public int LongName => First(Model.Tables, "long", d => Model.Tables.ItemName(d.Id) is { Length: > 28 and < 40 } name && name.Count(c => c == ' ') >= 3 && !d.IsPetItem);
+        /// <summary>An item of which two make a stack.</summary>
+        public int Stacks => First(Model.Tables, "stack", static d => d.SlotMax >= 100);
+    }
+
+    [GameData]
+    [Test]
+    public void APressOpensOneBoxAndIsSentOnceAtTheEndOfTheOpening([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look, [Values] bool ten)
+    {
+        var r = new Rig(kind, look);
+        int button = ten ? OpenBoxWindow.Ten : OpenBoxWindow.One;
+        r.Press(button);
+        Assert.That((r.Film.Stage, r.Uses.Count), Is.EqualTo((OpenBoxStage.Opening, 0)));
+        // more presses, the other button and the keys of an impatient player
+        r.Box.Open(ten); r.Box.Open(!ten);
+        r.Frames(r.ToSend - 1);
+        Assert.That(r.Uses, Is.Empty, "the opening is seen first");
+        r.Frames(2);
+        string sent = ten ? "multi" : "single";
+        Assert.That(r.Uses, Is.EqualTo(new[] { sent }));
+        r.Box.Open(ten); r.Box.Open(!ten);
+        r.Frames(400);
+        r.Box.Open(ten);
+        Assert.That(r.Uses, Has.Count.EqualTo(1), "nothing more until the answer");
+        if (kind == OpenBoxKind.Capsule) Assert.That(r.Sounds, Is.EqualTo(new[] { r.ClickSound }));
+        r.Answer(ten ? 10 : 1);
+        Assert.That((r.Film.Stage, r.Board.Result.Count), Is.EqualTo((OpenBoxStage.Shown, ten ? 10 : 1)));
+        Assert.That(r.Board.Result[0].Name, Does.EndWith(" X 2"));
+        r.Box.Open(ten);
+        r.Frames(r.ToReady + 1);
+        if (kind == OpenBoxKind.Pet) r.Box.CloseCards();
+        Assert.That(r.Uses, Has.Count.EqualTo(1), "a press before the machine is ready again does nothing, then or later");
+        r.Press(button);
+        r.Frames(r.ToSend + 1);
+        Assert.That(r.Uses, Is.EqualTo(new[] { sent, sent }));
+    }
+
+    [GameData]
+    [Test]
+    public void SkippedItIsSentAtOnceAndOnce([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(kind, look);
+        r.Press(OpenBoxWindow.Skip);
+        Assert.That(r.Board.Skip, Is.True);
+        r.Press(OpenBoxWindow.One);
+        r.Box.Open(false); r.Box.Open(true);
+        r.Frames(300);
+        Assert.That(r.Uses, Is.EqualTo(new[] { "single" }));
+        r.Answer(1);
+        r.Frames(r.ToReady + 1);
+        if (kind == OpenBoxKind.Pet) r.Box.CloseCards();
+        r.Press(OpenBoxWindow.Ten);
+        Assert.That(r.Uses, Is.EqualTo(new[] { "single", "multi" }));
+        Assert.That(r.Sounds, Has.None.EqualTo(r.ClickSound), "the machine is not seen to open");
+    }
+
+    [GameData]
+    [Test]
+    public void BoxesThatWereSoldMeanwhileSendNothing([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(kind, look);
+        r.Press(OpenBoxWindow.One);
+        r.Frames(20);
+        r.Have = 0;
+        r.Frames(300);
+        Assert.That((r.Uses.Count, r.Film.Stage, r.Film.Ready, r.Closes), Is.EqualTo((0, OpenBoxStage.Rest, true, 0)));
+        r.Press(OpenBoxWindow.One);
+        r.Frames(300);
+        Assert.That(r.Uses, Is.Empty);
+        if (kind != OpenBoxKind.Lullu) Assert.That(r.Asked, Has.Count.EqualTo(1), "the shop is offered");
+    }
+
+    [GameData]
+    [Test]
+    public void NineBoxesAreNotTen([ValueSource(nameof(Kinds))] OpenBoxKind kind)
+    {
+        var r = new Rig(kind, BoardLook.Desktop) { Have = 9 };
+        r.Press(OpenBoxWindow.Ten);
+        r.Frames(300);
+        Assert.That((r.Uses.Count, r.Film.Stage), Is.EqualTo((0, OpenBoxStage.Rest)));
+    }
+
+    [GameData]
+    [Test]
+    public void TheWindowClosesWhileTheAnswerIsOnItsWay([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look, [Values] bool key)
+    {
+        var r = new Rig(kind, look);
+        r.Press(OpenBoxWindow.One);
+        r.Frames(r.ToSend + 5);
+        if (key) r.C.EscapeKey();
+        else if (r.Pc != null) RewardHand.Click(r.Pc.Window, new(RewardPart.Close));
+        else r.Hand.Tap(r.Page.Window.Bar, "close");
+        Assert.That((r.C.IsClosed, r.Closes), Is.EqualTo((true, 1)));
+        r.Answer(1, special: true);
+        r.Frames(300);
+        Assert.That((r.Uses.Count, r.Closes), Is.EqualTo((1, 1)));
+        Assert.That(r.Model.ItemSlots.Keys.Where(static k => k.StartsWith("ItemGacha_") || k.StartsWith("ItemLullu_")), Is.Empty);
+    }
+
+    [GameData]
+    [Test]
+    public void ClosedWhileItOpensNothingIsSent([ValueSource(nameof(Kinds))] OpenBoxKind kind)
+    {
+        var r = new Rig(kind, BoardLook.Desktop);
+        r.Press(OpenBoxWindow.One);
+        r.Frames(20);
+        r.C.EscapeKey();
+        r.Frames(300);
+        Assert.That((r.Uses.Count, r.Closes), Is.EqualTo((0, 1)));
+    }
+
+    [GameData]
+    [Test]
+    public void AnAnswerOfAnotherBoxOrAnEmptyOneFreesTheButtons([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look, [Values] bool empty)
+    {
+        var r = new Rig(kind, look);
+        r.Press(OpenBoxWindow.One);
+        r.Frames(r.ToSend + 5);
+        r.Answer(empty ? 0 : 1, mode: empty ? null : 99);
+        Assert.That((r.Film.Stage, r.Film.Ready, r.Board.Result.Count), Is.EqualTo((OpenBoxStage.Rest, true, 0)));
+        r.Press(OpenBoxWindow.One);
+        r.Frames(r.ToSend + 1);
+        Assert.That(r.Uses, Has.Count.EqualTo(2));
+    }
+
+    [GameData]
+    [Test]
+    public void AUseThatDoesNotGoOutClosesTheWindow([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(kind, look) { UseOk = false };
+        r.Press(OpenBoxWindow.One);
+        r.Frames(300);
+        Assert.That((r.Uses.Count, r.Closes), Is.EqualTo((1, 1)));
+    }
+
+    [GameData]
+    [Test]
+    public void AnotherLookSendsNothingTwiceAndKeepsWhatCameOut([ValueSource(nameof(Kinds))] OpenBoxKind kind)
+    {
+        var r = new Rig(kind, BoardLook.Desktop);
+        r.Press(OpenBoxWindow.Skip);
+        r.Press(OpenBoxWindow.One);
+        foreach (var look in new[] { BoardLook.Phone, BoardLook.Movie, BoardLook.Phone, BoardLook.Desktop })
+        {
+            r.Switch(look);
+            if (look != BoardLook.Movie) { r.Box.Open(false); r.Frames(100); Assert.That((r.Board.Skip, r.Film.Stage), Is.EqualTo((true, OpenBoxStage.Waiting)), look.ToString()); }
+        }
+        Assert.That(r.Uses, Has.Count.EqualTo(1));
+        r.Answer(10, special: true);
+        var names = r.Board.Result.Select(static i => i.Name).ToList();
+        foreach (var look in new[] { BoardLook.Movie, BoardLook.Phone, BoardLook.Desktop })
+        {
+            r.Switch(look);
+            if (look == BoardLook.Movie) continue;
+            Assert.That(r.Board.Result.Select(static i => i.Name), Is.EqualTo(names));
+            Assert.That(r.Board.Result.All(i => r.Model.ItemSlots.ContainsKey(i.Slot)), Is.True);
+            Assert.That(r.Board.Result.Select(static i => i.Special), Is.EqualTo(Enumerable.Range(0, 10).Select(static i => i == 9)));
+        }
+        Assert.That(r.Closes, Is.Zero);
+    }
+
+    [GameData]
+    [Test]
+    public void ARareItemSoundsAndHasItsFireworks([ValueSource(nameof(Kinds))] OpenBoxKind kind, [Values(1, 10)] int count)
+    {
+        var r = new Rig(kind, BoardLook.Desktop);
+        r.Press(OpenBoxWindow.Skip); r.Press(count == 1 ? OpenBoxWindow.One : OpenBoxWindow.Ten);
+        r.Sounds.Clear();
+        r.Answer(count, special: true);
+        Assert.That(r.Board.Fireworks, Is.True);
+        string[] expected = kind == OpenBoxKind.Capsule ? [ItemGachaBoxDialogController.NormalSound, ItemGachaBoxDialogController.SpecialSound]
+            : count == 1 ? [ItemLulluBoxDialogController.OpenSound, ItemLulluBoxDialogController.SpecialSound]
+            : [ItemLulluBoxDialogController.OpenSound, ItemLulluBoxDialogController.TenSound, ItemLulluBoxDialogController.SpecialSound];
+        Assert.That(r.Sounds, Is.EqualTo(expected));
+        r.Frames(200);
+        if (kind == OpenBoxKind.Pet) r.Box.CloseCards();
+        r.Press(OpenBoxWindow.One);
+        r.Answer(1);
+        Assert.That(r.Board.Fireworks, Is.False);
+    }
+
+    [GameData]
+    [Test]
+    public void ThePetsThatCameOutArePutAwayOnce([ValueSource(nameof(Looks))] BoardLook look, [Values(1, 10)] int count, [Values] bool key)
+    {
+        var r = new Rig(OpenBoxKind.Pet, look);
+        r.Press(OpenBoxWindow.Skip); r.Press(OpenBoxWindow.One);
+        r.Answer(count, item: r.Pet);
+        Assert.That(r.Board.Cards.Select(static c => c.Avatar), Is.EqualTo(Enumerable.Range(0, count)));
+        if (r.Page != null) Assert.That(r.Page.Window.Cards, Has.Count.EqualTo(count));
+        r.Frames(120);
+        if (key && look == BoardLook.Phone) r.C.EscapeKey(); else r.Press(OpenBoxWindow.CloseCards);
+        Assert.That((r.Board.Cards.Count, r.C.IsClosed, r.Uses.Count), Is.EqualTo((0, false, 1)));
+        r.Page?.Window.Settle();
+        if (r.Page != null) Assert.That(r.Page.Window.Popup.Hidden, Is.True);
+        r.Press(OpenBoxWindow.One);
+        Assert.That(r.Uses, Has.Count.EqualTo(2));
+    }
+
+    [GameData]
+    [Test]
+    public void TheCapsuleMachinesRowsGoRoundWithoutAGap()
+    {
+        var r = new Rig(OpenBoxKind.Capsule, BoardLook.Desktop);
+        Assert.That(r.Board.Items, Has.Count.EqualTo(3 * OpenBoxBoard.CapsuleBag));
+        Assert.That(r.Board.Listed, Is.Unique);
+        for (int f = 0; f < 900; f++)
+        {
+            var at = Enumerable.Range(0, 3).Select(row => OpenBoxWindow.RowAt(row, f)).Where(static x => x != null).Select(static x => (double)x).ToList();
+            // the glass is always full: a slot begins every step
+            double left = OpenBoxWindow.Glass.X - OpenBoxWindow.RowX, right = left + OpenBoxWindow.Glass.Width, seen = left;
+            foreach (double x in at.Order()) if (x <= seen + 6) seen = Math.Max(seen, x + OpenBoxBoard.CapsuleBag * OpenBoxWindow.RowStep);
+            Assert.That(seen, Is.GreaterThanOrEqualTo(right), $"frame {f}");
+        }
+    }
+
+    [GameData]
+    [Test]
+    public void TheMouseFindsTheItemsThatRollBy()
+    {
+        var r = new Rig(OpenBoxKind.Capsule, BoardLook.Desktop);
+        var w = r.Pc.Window;
+        double x = OpenBoxWindow.Glass.X + 200, y = OpenBoxWindow.RowY + 30;
+        var seen = new HashSet<string>();
+        w.MouseMove(x, y);
+        for (int i = 0; i < 900; i++) { w.Advance(1 / 60.0); if (w.BindingOf(w.Hover) is { } slot) seen.Add(slot); }
+        Assert.That(seen, Has.Count.GreaterThanOrEqualTo(20), "under a still mouse the items change");
+        Assert.That(seen.All(s => r.C.GetSlotTooltip(s) != null), Is.True);
+    }
+
+    [GameData]
+    [Test]
+    public void NothingTheWindowDoesCostsMemory([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(kind, look);
+        void Run(int n) { for (int i = 0; i < n; i++) { if (r.Pc != null) r.Pc.Window.Advance(1 / 60.0); else r.Page.Window.Advance(1 / 60.0); } }
+        Run(1000);
+        Assert.That(Alloc.Least(() => Run(200)), Is.Zero, "at rest");
+        r.Press(OpenBoxWindow.Skip);
+        r.Press(OpenBoxWindow.Ten);
+        r.Answer(10);
+        r.Box.CloseCards();
+        Run(100);
+        Assert.That(Alloc.Least(() => Run(5)), Is.Zero, "while it moves");
+        Run(300);
+        Assert.That(r.Pc?.Window.Counting ?? r.Page.Window.Counting, Is.EqualTo(kind == OpenBoxKind.Capsule));
+    }
+
+    [GameData]
+    [Test]
+    public void ThePadAsksBeforeABoxIsOpened([ValueSource(nameof(Kinds))] OpenBoxKind kind, [Values(OpenBoxWindow.One, OpenBoxWindow.Ten)] int button)
+    {
+        var r = new Rig(kind, BoardLook.Desktop);
+        r.Press(OpenBoxWindow.Skip);
+        RewardHand.PadAsksOnce(r.Pc, button, () => r.Uses.Count);
+        Assert.That(r.Uses, Is.EqualTo(new[] { button == OpenBoxWindow.Ten ? "multi" : "single" }));
+    }
+
+    [GameData]
+    [Test]
+    public void ASimpleBoxHasItsOwnButtons([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(OpenBoxKind.Lullu, look, simple: true);
+        int broken = 0, tab = -1;
+        ((ItemLulluBoxDialogController)r.C).OpenDialog = _ => broken++;
+        ((ItemLulluBoxDialogController)r.C).ToggleShopTab = t => tab = t;
+        Assert.That((r.Board.Break, r.Board.Pays), Is.EqualTo((true, (bool?)null)));
+        r.Press(OpenBoxWindow.Break);
+        Assert.That(broken, Is.EqualTo(1));
+        if (!r.Board.Styles) return;
+        r.Press(OpenBoxWindow.Styles);
+        Assert.That(tab, Is.EqualTo(ItemLulluBoxDialogController.StyleShopTab));
+    }
+
+    /// <summary>A Lullu box grows with its list after it was made: the mouse still finds what is at its foot.</summary>
+    [Test]
+    [GameData]
+    public void AllButtonsAreOnThePanelThatTakesTheMouse([ValueSource(nameof(Kinds))] OpenBoxKind kind, [Values] bool simple)
+    {
+        if (simple && kind != OpenBoxKind.Lullu) return;
+        var r = new Rig(kind, BoardLook.Desktop, simple: simple);
+        var panel = (AsDisplayObject)r.Host.Child("m_panel");
+        var w = r.Pc.Window;
+        if (simple) Assert.That(w.ShownRows, Is.EqualTo(OpenBoxWindow.MostRows));
+        Assert.That(panel.height, Is.EqualTo(w.Height).Within(0.1));
+        for (int i = OpenBoxWindow.One; i < OpenBoxWindow.CloseCards; i++)
+            if (w.Has(i) && w.BoxOf(new(RewardPart.Button, i)) is var b) Assert.That(b.Y + b.Height, Is.LessThanOrEqualTo(panel.y + panel.height), $"button {i}");
+    }
+
+    /// <summary>One item that came out: its slot shows it and has the frame, also when its name takes two lines.</summary>
+    [Test]
+    [GameData]
+    public void OnAPhoneTheSlotOfTheOneItemThatCameHasItsPictureAndItsFrame([ValueSource(nameof(Kinds))] OpenBoxKind kind, [Values(1, 1.5, 2)] double text)
+    {
+        var r = new Rig(kind, BoardLook.Phone, screen: new PhoneScreen(2400, 1080, 400), text: text);
+        r.Press(OpenBoxWindow.One);
+        r.Answer(1, item: r.LongName);
+        r.Frames(200);
+        if (r.Board.Cards.Count > 0) r.Press(OpenBoxWindow.CloseCards);
+        var w = r.Page.Window;
+        var names = w.Item.Parts.Where(p => p.Name.StartsWith("came 0 name")).ToList();
+        if (text > 1) Assert.That(names, Has.Count.EqualTo(2));
+        // what came out is told about at once
+        var slot = r.Hand.Part(w.Item, "came 0");
+        Assert.That((slot.Binding, slot.Chosen), Is.EqualTo((r.Board.Result[0].Slot, true)));
+        foreach (var p in names) Assert.That((p.Binding ?? "", p.Chosen, p.Tap == null), Is.EqualTo(("", false, true)), p.Name);
+    }
+
+    [Test]
+    [GameData]
+    public void ThePhonesPageFitsEveryScreen([ValueSource(nameof(Kinds))] OpenBoxKind kind, [Values(1, 1.5, 2)] double text)
+    {
+        foreach (var screen in BoardHand.Screens)
+        {
+            var r = new Rig(kind, BoardLook.Phone, screen: screen, text: text);
+            var w = r.Page.Window;
+            var place = w.FilmPlace;        // its canvas puts the picture there once
+            foreach (int came in new[] { 0, 1, 10 })
+            {
+                string when = $"{kind}, {came} came out, {screen.Width} x {screen.Height}";
+                if (came > 0) { if (!r.Board.Skip) r.Press(OpenBoxWindow.Skip); r.Press(came == 1 ? OpenBoxWindow.One : OpenBoxWindow.Ten); r.Answer(came, item: kind == OpenBoxKind.Pet ? r.Pet : 0); r.Frames(200); }
+                if (r.Board.Cards.Count > 0)
+                {
+                    foreach (var p in w.Popup.Parts) Assert.That(w.Popup.Box.Has(p.Box), Is.True, $"{when}: {p.Name}");
+                    for (int i = 1; i < w.Cards.Count; i++) Assert.That(w.Cards[i - 1].Box.Meets(w.Cards[i].Box), Is.False, when);
+                    r.Press(OpenBoxWindow.CloseCards);
+                }
+                r.Hand.PartsFit(when);
+                Assert.That(w.FilmPlace.Box is { Empty: false } film && w.Item.Box.Has(film) && film.H >= w.M.S(280), Is.True, $"{when}: {w.FilmPlace.Box}");
+                Assert.That(w.FilmPlace, Is.EqualTo(place), when);
+                foreach (var p in w.Item.Parts) Assert.That(p.Box.Meets(w.FilmPlace.Box), Is.False, $"{when}: {p.Name} over the machine");
+            }
+        }
+    }
+}

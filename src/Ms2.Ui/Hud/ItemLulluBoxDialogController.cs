@@ -14,7 +14,7 @@ namespace Ms2.Ui.Hud;
 /// (plus "autoPay"); the server's ItemScript mode 0 shows the result. The tag count and find skip the items PC::CanUseItem
 /// refuses (inventory.cpp:835-865, through the host's bag count).
 /// </summary>
-public sealed class ItemLulluBoxDialogController : UiController
+public sealed class ItemLulluBoxDialogController : UiController, IOpenBox
 {
     public override string Movie => "uiitemlulluboxdialog";
     protected override string EntityMethod => "alignment";
@@ -80,10 +80,92 @@ public sealed class ItemLulluBoxDialogController : UiController
     public IReadOnlyList<string> SlotBinds => slotBinds;
     public IReadOnlyList<string> PreviewSlots => bagSlots;
 
+    // ---- the box drawn by the engine
+
+    /// <summary>The window drawn by the engine; null while the movie shows it.</summary>
+    public IRewardWindow<OpenBoxBoard> Native { get; set; }
+    public OpenBoxKind Kind => OpenBoxKind.Lullu;
+    /// <summary>The box's film, which the movie plays itself: another view of the window goes on in it.</summary>
+    public OpenBoxFilm Film { get; }
+    public override bool CoversStage => Native is { CoversStage: true };
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
+    bool loaded, fireworks, skips, pays, offersPay, breaks, styles;
+    string theme = "default", heading = "", explains = "";
+    List<OpenBoxItem> came = new();
+
+    public ItemLulluBoxDialogController() => Film = new OpenBoxFilm(OpenBoxFilm.Box)
+    {
+        Send = () =>
+        {
+            SendOpenBox();
+            if (!Sent) Film.Cancel();
+            ShowBoard();
+        },
+    };
+
+    /// <summary>In the middle as the movie; <see cref="Layout"/> moves it up for a third row.</summary>
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null || CoversStage) return base.AlignEntity(stageW, stageH);
+        SetPositionInt((int)(stageW - OpenBoxWindow.BoxWide) / 2, (int)(stageH - OpenBoxWindow.BoxHigh) / 2 - OpenBoxWindow.RaisedBy(bagSlots.Count));
+        return true;
+    }
+
+    public void Open(bool ten) => OnSelectMode(ten ? 1 : 0);
+    public void SetSkip(bool on) { skips = on; ShowBoard(); }
+    public void SetPays(bool on) { pays = on; ShowBoard(); }
+    void IOpenBox.CloseCards() { }
+    string IOpenBox.ButtonTip(bool ten) => TipText(ten ? "m_multiOpenButton" : "m_singleOpenButton");
+
+    void IOpenBox.Link(OpenBoxLink link)
+    {
+        if (IsClosed) return;
+        if (link == OpenBoxLink.Break && breaks) OpenDialog(ItemBreakDialogId);
+        else if (link == OpenBoxLink.Styles && styles) ToggleShopTab(StyleShopTab);
+        else if (link == OpenBoxLink.Guide && HasWebGuide()) OpenWebGuide();
+    }
+
+    void ShowBoard()
+    {
+        if (Native == null || IsClosed || Host?.Entity == null) return;
+        Native.Show(new OpenBoxBoard
+        {
+            Kind = Kind, Title = Model.Tables.ItemName(boxItemId) ?? "", Theme = theme, Heading = heading, Explains = explains, Items = [.. bagSlots], Bar = simple,
+            Result = [.. came], Fireworks = fireworks, Skip = skips, Pays = offersPay ? pays : null, Break = breaks, Styles = styles, Guide = HasWebGuide(),
+        });
+    }
+
+    /// <summary>The drawn box of an <see cref="OnLoadComplete"/>: what the movie's parts are told, kept for the board.</summary>
+    void InitDrawn(ItemData data)
+    {
+        theme = ThemeOf(data);
+        (breaks, styles) = (simple && XmlBool(data, "itemBreakButton", true), simple && XmlBool(data, "styleShopButton", true));
+        offersPay = !simple && data.FunctionName == BoxFunction && XmlInt(data, "boxPrice") >= 0;
+        string Says(string key, string without) => simple && data.HasFunctionXmlKey(key) ? Model.Tables.Common(data.FunctionXmlString(key)) ?? "" : OpenBoxTexts.Of(Host, without);
+        heading = Says("showWindowTitle", "$s_item_lullubox_showwindow_title");
+        explains = Says("showWindowDesc", "$s_item_lullubox_showwindow_desc");
+        if (simple || data.FunctionName == BoxFunction) InitItemData();
+        if (came.Count == 0) BindResult();      // what the movie showed until now
+        if (Sent || came.Count > 0) Film.TakeOver(Sent);
+        ShowBoard();
+    }
+
+    /// <summary>What came back holds nothing that came out, or nothing was sent: the box stands there again.</summary>
+    void NoAnswer()
+    {
+        if (Native == null) return;
+        Film.Cancel();
+        ShowBoard();
+    }
+
     /// <summary>SetBoxItemId @0x140e9c240.</summary>
     public void SetBoxItemId(int id) => boxItemId = id;
 
     ItemData Data() => Model?.Tables.Items.Get(boxItemId);
+
+    /// <summary>Which of the movie's boxes an item opens as.</summary>
+    public static string ThemeOf(ItemData data) => data?.HasFunctionXmlKey("boxTheme") == true ? data.FunctionXmlString("boxTheme") : "default";
 
     /// <summary>The function xml GetIntArray (@0x1409e8620 -> FUN_140719090): the value split at ',' as ints, empty when missing.</summary>
     static List<int> XmlInts(ItemData d, string key) => d.HasFunctionXmlKey(key)
@@ -109,6 +191,8 @@ public sealed class ItemLulluBoxDialogController : UiController
         title = singleOpen = multiOpen = itemBreak = styleShop = itemBox = resultItem = skipEffect = autoPay = null;
         DestroyBag();
         ReleaseSlotBinds();
+        Sent = false;
+        Film.Cancel();
     }
 
     /// <summary>
@@ -121,10 +205,19 @@ public sealed class ItemLulluBoxDialogController : UiController
     {
         base.OnLoadComplete();
         if (Data() is not { } data) { Close(); return; }
-        multi = Sent = simple = false;
+        // another view of an open window loads again: its box can be on its way
+        if (!loaded) multi = Sent = false;
+        loaded = true;
+        simple = data.FunctionName == SimpleFunction;
+        if (Native != null)
+        {
+            title = singleOpen = multiOpen = itemBreak = styleShop = itemBox = resultItem = skipEffect = autoPay = null;
+            InitDrawn(data);
+            return;
+        }
         BindCloseButton("m_closeButton");   // UIDialog::BindCloseButton (@0x141925ec0): the X runs FUN_141925de0, vfunc_70: vfunc_71 is 0 here, so vfunc_67, the close
         BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0), uiitemlulluboxdialog.cpp:175
-        string theme = data.HasFunctionXmlKey("boxTheme") ? data.FunctionXmlString("boxTheme") : "default";
+        string theme = ThemeOf(data);
         title = Host.Child("m_title");
         if ((singleOpen = Host.Child("m_singleOpenButton")) != null) Click(singleOpen, () => OnSelectMode(0));
         if ((multiOpen = Host.Child("m_multiOpenButton")) != null) Click(multiOpen, () => OnSelectMode(1));
@@ -143,7 +236,6 @@ public sealed class ItemLulluBoxDialogController : UiController
         resultItem = Host.Child("m_resultItem");
         skipEffect = Host.Child("m_isSkipEffect");
         autoPay = Host.Child("m_autoPayBox");
-        if (data.FunctionName == SimpleFunction) simple = true;
         UpdateTitle();
         if (simple) InitSimpleBox();
         else UpdateAutoPay();
@@ -166,7 +258,7 @@ public sealed class ItemLulluBoxDialogController : UiController
     /// <summary>OnSelectMode @0x140e9c150: 0 single, 1 multi, then the open (<see cref="TryOpen"/>).</summary>
     public void OnSelectMode(int mode)
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || Sent || Native != null && !Film.Ready) return;
         if (mode is not (0 or 1)) return;
         multi = mode == 1;
         TryOpen();
@@ -253,12 +345,19 @@ public sealed class ItemLulluBoxDialogController : UiController
             }
             if (data.FunctionName != SimpleFunction) special1.Add((d.ItemId, d.Rank, d.Count));
         }
+        int raised = OpenBoxWindow.RaisedBy(bagSlots.Count);
         DestroyBag();
         for (int i = 0; i < items.Count; i++)
         {
             string name = BagId + "." + i.ToString(CultureInfo.InvariantCulture);
             Model.ItemSlots[name] = new ItemInfoSlot(name, items[i], i, IconType, SlotFlags);
             bagSlots.Add(name);
+        }
+        if (Native != null)
+        {
+            // the layout has placed the window already, for the items it had; one the player moved stays where it is
+            if (OpenBoxWindow.RaisedBy(items.Count) - raised is not 0 and var up && !CoversStage && !PlacedFromFile) SetPositionInt((int)Position().X, (int)Position().Y - up);
+            return true;
         }
         Host.Invoke(Host.Entity, "initItemData", Host.Obj(("bagId", BagId)));
         Layout(items.Count);
@@ -328,8 +427,8 @@ public sealed class ItemLulluBoxDialogController : UiController
         return 0;
     }
 
-    bool AutoPaySelected() => autoPay != null && Rt.ToBoolean(Host.Get(autoPay, "selected"));
-    bool AutoPayVisible() => autoPay != null && Rt.ToBoolean(Host.Get(autoPay, "visible"));
+    bool AutoPaySelected() => Native != null ? pays : autoPay != null && Rt.ToBoolean(Host.Get(autoPay, "selected"));
+    bool AutoPayVisible() => Native != null ? offersPay : autoPay != null && Rt.ToBoolean(Host.Get(autoPay, "visible"));
 
     /// <summary>
     /// FUN_140e9ece0 @0x140e9ece0 (:632): 4 nothing; 1 the not enough money box; 3 the key's lack (<see cref="NotEnough"/>); 2
@@ -338,7 +437,7 @@ public sealed class ItemLulluBoxDialogController : UiController
     /// </summary>
     public void TryOpen()
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || IsClosed || Sent || Native != null && !Film.Ready) return;
         int r = CanOpen();
         var t = Model.Tables;
         if (r == 4) return;
@@ -368,7 +467,11 @@ public sealed class ItemLulluBoxDialogController : UiController
                         // FUN_140e9c2a0 @0x140e9c2a0: yes checks the shown auto pay box and tries again
                         if (button == 0)
                         {
-                            if (autoPay != null && AutoPayVisible()) Host.Set(autoPay, "selected", true);
+                            if (AutoPayVisible())
+                            {
+                                if (Native != null) SetPays(true);
+                                else Host.Set(autoPay, "selected", true);
+                            }
                             TryOpen();
                         }
                         return true;
@@ -377,6 +480,11 @@ public sealed class ItemLulluBoxDialogController : UiController
                 }
                 else NotEnough("box", boxItem);
             }
+            return;
+        }
+        if (Native != null)
+        {
+            if (Film.Start(skips)) ShowBoard();
             return;
         }
         Host.Invoke(Host.Entity, "enableComponent", false);
@@ -455,16 +563,20 @@ public sealed class ItemLulluBoxDialogController : UiController
     /// <summary>vfunc_45 @0x140e9bb90 getTooltip: not simple, the open buttons' text tooltips (align 5) naming the key and the box.</summary>
     public override IDictionary<string, object> GetTooltip(object[] args)
     {
-        if (simple) return null;
-        string which = args is { Length: > 0 } ? Rt.ToString(args[0]) : "";
-        if (Data() is not { } data) return null;
+        if (TipText(args is { Length: > 0 } ? Rt.ToString(args[0]) : "") is not { } text) return null;
+        var tip = new AsTooltip();
+        tip.SetTooltipAlign(5);
+        return tip.ApplyTextTooltip(text) ? tip : null;
+    }
+
+    string TipText(string which)
+    {
+        if (simple || Data() is not { } data) return null;
         var t = Model.Tables;
         string keyName = t.ItemName(boxItemId), boxName = t.ItemName(t.Items.TagItemId(Tag(data, "boxItemTag")));
         string key = which == "m_singleOpenButton" ? SingleTooltipKey : which == "m_multiOpenButton" ? MultiTooltipKey : null;
         if (key == null) return null;
-        var tip = new AsTooltip();
-        tip.SetTooltipAlign(5);
-        return tip.ApplyTextTooltip(ClientFormat.Format(t.Common(key) ?? "", keyName, boxName)) ? tip : null;
+        return ClientFormat.Format(t.Common(key) ?? "", keyName, boxName);
     }
 
     /// <summary>IsSpecialItem @0x140e9d1e0: the item is in either special set (id, rank, count).</summary>
@@ -479,7 +591,7 @@ public sealed class ItemLulluBoxDialogController : UiController
     {
         if (Host?.Entity == null || IsClosed) return;
         Sent = false;
-        if (r == null || r.Mode != ItemScriptBoxResult.LulluMode) return;
+        if (r == null || r.Mode != ItemScriptBoxResult.LulluMode) { NoAnswer(); return; }
         result.Clear();
         special2.Clear();
         bool hasSpecial = false;
@@ -493,6 +605,15 @@ public sealed class ItemLulluBoxDialogController : UiController
         if (itemBox != null) Host.Invoke(itemBox, "gotoAndPlay", "result");
         PlaySound(OpenSound);
         if (result.Count > 1) PlaySound(TenSound);
+        if (Native != null)
+        {
+            if (result.Count == 0) { NoAnswer(); return; }
+            fireworks = hasSpecial;
+            if (hasSpecial) PlaySound(SpecialSound);
+            Film.Answer();
+            ShowBoard();
+            return;
+        }
         if (itemBox != null && Host.Child("m_fireworkEffect", itemBox) is { } fw)
         {
             Host.SetVisible(fw, hasSpecial);
@@ -509,8 +630,9 @@ public sealed class ItemLulluBoxDialogController : UiController
     /// for a special one; slots past the result get ""), SetMultiType(true).</summary>
     void BindResult()
     {
-        if (result.Count == 0 || resultItem == null) return;
+        if (result.Count == 0 || resultItem == null && Native == null) return;
         ReleaseSlotBinds();
+        if (Native != null) { came = OpenBoxBoard.Bind(Model, $"ItemLullu_{TypeName}_", result, IsSpecial, IconType, SlotFlags, slotBinds); return; }
         var t = Model.Tables;
         if (result.Count == 1)
         {
@@ -559,5 +681,6 @@ public sealed class ItemLulluBoxDialogController : UiController
     {
         foreach (var n in slotBinds) Model?.UnregisterItemSlot(n);
         slotBinds.Clear();
+        came.Clear();
     }
 }

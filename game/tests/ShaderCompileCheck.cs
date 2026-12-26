@@ -185,6 +185,7 @@ public partial class ShaderCompileCheck : Node
             .Concat(World.ScreenPassNode.ShaderForms())
             .Concat(Ui.ColorMap.ShaderForms())
             .Concat(Ui.Native.NativeMask.ShaderForms())
+            .Concat(Ui.Native.AddedColour.ShaderForms())
             .Concat(Ui.DamageText.ShaderForms())
             .Concat(ModelBuilder.OwnLightsShaderForms())
             .Concat(ModelBuilder.CharacterFieldForms())

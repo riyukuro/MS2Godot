@@ -84,12 +84,12 @@ public sealed class PhoneSelectBoxWindow : PhoneUpgradeWindow, IRewardWindow<Sel
         }
         NoList(materials);
         int head = M.Text(56) + g;
-        materials.Parts.Add(Kit.Text("picked", PhoneMarkup.Text(Board.Text), M.Text(44), PhoneKit.Gold, room.X + room.W / 2, room.Y + head / 2, PhoneAlign.Middle, room.W));
+        materials.Parts.Add(Kit.Text("picked", PhoneMarkup.Text(Board.Text), M.Text(44), PhoneKit.Gold, room.X + room.W / 2, room.Y + head / 2, PhoneAlign.Middle, room.W - 2 * M.Gap));
         int y = room.Y + head, free = room.Bottom - y, high = Math.Min(M.Button, (free - (picked - 1) * g) / picked);
         // on the smallest screen the rows keep the size a finger needs and stand closer
         if (high < M.Tap) (high, g) = (M.Tap, Math.Max(0, (free - picked * M.Tap) / Math.Max(1, picked - 1)));
         for (int i = 0; i < picked; i++, y += high + g)
-            SlotRow("picked " + i, MaterialSlot + i, new PhoneRect(room.X, y, high, high), Board.Rewards[Board.Picked[i]], Board.Names[Board.Picked[i]], room.Right, materials);
+            SlotRow("picked " + i, MaterialSlot + i, new PhoneRect(room.X, y, high, high), Board.Rewards[Board.Picked[i]], Board.Names[Board.Picked[i]], room.Right - M.Gap, materials);
     }
 }
 
