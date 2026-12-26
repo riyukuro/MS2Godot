@@ -19,7 +19,8 @@ namespace Ms2Godot.Tests;
 /// frame is drawn). For every MS2_NPOSE_STEP-th kfm (default 1, all) and each of its sequences: each palette entry the engine
 /// gives at up to seven times of the clip against the bones composed here from <see cref="ModelBuilder.SampleChannel"/>'s
 /// values, the clip's missing parts filled as <see cref="AnimBake"/> fills them. An error is how far it puts the entry's own
-/// vertex box's corners from where they belong, taken against the model's size. Then the fades and loop modes on one model.
+/// vertex box's corners from where they belong, taken against the model's size. A model's own controllers, which play beside its
+/// sequences, are held against the same reader bone by bone. Then the fades and loop modes on one model.
 /// Quits with 0 when nothing is past the tolerance and the engine refused no clip the C# reader reads.
 /// </summary>
 public partial class NativePoseCheck : Node
@@ -31,6 +32,7 @@ public partial class NativePoseCheck : Node
     readonly object gate = new();
     double worst, worstShare; string worstAt = "", worstShareAt = "";
     double worstBone; string worstBoneAt = "";
+    int ownModels, ownBones; double worstOwn; string worstOwnAt = "";
 
     public override void _Ready()
     {
@@ -63,6 +65,8 @@ public partial class NativePoseCheck : Node
         GD.Print(string.Create(CultureInfo.InvariantCulture, $"native poses: largest share of the model's size {worstShare:G4} at {worstShareAt}"));
         GD.Print(string.Create(CultureInfo.InvariantCulture, $"native poses: of it by the bones themselves {worstBone:G4} units at {worstBoneAt}"));
         GD.Print(string.Create(CultureInfo.InvariantCulture, $"native poses: a model made in {Ms(buildTicks) / Math.Max(1, models):F3} ms, a clip added in {Ms(addTicks) / Math.Max(1, clips):F3} ms (its bound too), {bytes / 1048576.0:F0} MB of clips"));
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"native poses: {ownModels} models play {ownBones} controllers of their own, largest error {worstOwn:G4} at {worstOwnAt}"));
+        if (ownModels == 0) fails.Add("no model plays its own controllers, the check shows nothing of them");
         Fades(packs, spec);
         Stays(packs, spec, "23000088_b_pinkbean", "Attack_02_C", "Attack_03_D", "Yoyo_Move_Point06");
         Stays(packs, spec, "23000041_b_bullarmorred", "Attack_03_A", "Jump_A", "Weapon_01");
@@ -105,7 +109,42 @@ public partial class NativePoseCheck : Node
         Interlocked.Add(ref bytes, b.LiveBytes);
         foreach (var c in list) if (!b.TryClip(c.Seq, out _)) fails.Add($"{e} {c.Name}: the engine does not read it");
         Compare(b, md, list, idle, e);
+        if (md.Controlled.Count > 0 && FreeControllers.Of(packs, spec, Archive, e[..e.LastIndexOf('/')], nif, kfm, md) is { } own) Own(b, md, own, e);
         GC.KeepAlive(b);
+    }
+
+    /// <summary>The nif's own controllers beside no sequence: every bone in its parent against the reader's value, or the model's own place.</summary>
+    unsafe void Own(AnimBake b, ModelData md, KfAnimation own, string at)
+    {
+        b.SetFree(own);
+        const int nfr = 8;
+        var bad = new bool[nfr];
+        var pose = new NativePoses.Pose[md.Bones.Count];
+        var tracks = new Dictionary<int, ModelBuilder.ChannelKeys>();
+        foreach (var (node, ch) in own.Channels) if (md.BoneIndex(node) is >= 0 and var bone) tracks[bone] = ModelBuilder.SampleChannel(own, md, ch, bone, nfr, bad);
+        var s = new NativePoses.State { Model = b.Live.Own.Pointer, Active = 1 };
+        double most = 0; string where = "";
+        for (int f = 0; f < nfr - 1; f++)   // the last frame is the first of a loop
+        {
+            double time = own.Duration * f / (nfr - 1);
+            NativePoses.Bones(&s, time, pose);
+            foreach (var (bone, t) in tracks)
+            {
+                int up = md.Bones[bone].Parent;
+                var over = up < 0 ? Transform3D.Identity : pose[up].Transform;
+                var rest = ModelBuilder.ToGodot(md.Bones[bone].Rest);
+                float sc = t.Scale?[f].X ?? (float)md.Bones[bone].Rest.S;
+                var q = (t.Rotation?[f] ?? rest.Basis.Orthonormalized().GetRotationQuaternion()).Normalized();
+                var want = over * new Transform3D(new Basis(q).Scaled(new Vector3(sc, sc, sc)), t.Position?[f] ?? rest.Origin);
+                var got = pose[bone].Transform;
+                // a turn as what it does ten units from the bone
+                double err = got.Origin.DistanceTo(want.Origin);
+                for (int k = 0; k < 3; k++) err = Math.Max(err, 10 * got.Basis[k].DistanceTo(want.Basis[k]));
+                if (!(err <= most)) { most = err; where = $"{at} {md.Bones[bone].Name} t {time:F3}"; }
+            }
+        }
+        if (!(most < 0.1)) fails.Add(string.Create(CultureInfo.InvariantCulture, $"own controllers, {where}: {most:G4} off"));
+        lock (gate) { ownModels++; ownBones += tracks.Count; if (!(most <= worstOwn)) { worstOwn = most; worstOwnAt = where; } }
     }
 
     unsafe void Compare(AnimBake b, ModelData md, List<(int Seq, string Name, byte[] Raw, KfAnimation Kf)> list, int idle, string at)

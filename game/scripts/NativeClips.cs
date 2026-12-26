@@ -17,7 +17,7 @@ namespace Ms2Godot;
 public static unsafe class NativeClips
 {
     [StructLayout(LayoutKind.Sequential)]
-    struct Controller { public int Bone, Interpolator; public double Offset, Scale, Begin, End, Limit; public int Loop, Pad; }
+    internal struct Controller { public int Bone, Interpolator; public double Offset, Scale, Begin, End, Limit; public int Loop, Pad; }
     [StructLayout(LayoutKind.Sequential)]
     struct Api
     {
@@ -114,24 +114,32 @@ public static unsafe class NativeClips
                 }
                 else
                 {
-                    var list = new List<Controller>(src.Controllers.Count);
-                    foreach (var (node, k) in src.Controllers)
-                    {
-                        if (!kf.Channels.ContainsKey(node)) continue;
-                        var c1 = new Controller
-                        {
-                            Interpolator = k.Interpolator, Offset = k.Offset, Scale = k.Scale, Begin = k.Begin, End = k.End, Limit = k.Limit,
-                            Loop = k.Cycle < 0 ? -1 : ClipCache.LoopMode(k.Cycle) switch { Animation.LoopModeEnum.Linear => 0, Animation.LoopModeEnum.Pingpong => 2, _ => 1 },
-                        };
-                        if (md?.BoneIndex(node) is >= 0 and var i) list.Add(c1 with { Bone = i });
-                        else if (more != null && more.TryGetValue(node, out var l)) foreach (int n in l) list.Add(c1 with { Bone = n });
-                    }
+                    var list = Controllers(kf, md, more);
                     fixed (Controller* l = CollectionsMarshal.AsSpan(list)) c = a->LoadControllers(at, p, src.File.Length, l, list.Count, &info, err, 160);
                 }
             GC.KeepAlive(this);   // collected during the call, the targets could be freed under it
             why = c == 0 ? Marshal.PtrToStringUTF8((nint)err) : null;
             return c == 0 ? null : new Clip(c, info.Bytes);
         }
+    }
+
+    /// <summary>The transform controllers of a nif <paramref name="kf"/> is made of, each at the bone it moves (or at the
+    /// <paramref name="more"/> targets of its name).</summary>
+    internal static List<Controller> Controllers(KfAnimation kf, ModelData md, Dictionary<string, List<int>> more = null)
+    {
+        var list = new List<Controller>(kf.Source.Controllers.Count);
+        foreach (var (node, k) in kf.Source.Controllers)
+        {
+            if (!kf.Channels.ContainsKey(node)) continue;
+            var c = new Controller
+            {
+                Interpolator = k.Interpolator, Offset = k.Offset, Scale = k.Scale, Begin = k.Begin, End = k.End, Limit = k.Limit,
+                Loop = k.Cycle < 0 ? -1 : ClipCache.LoopMode(k.Cycle) switch { Animation.LoopModeEnum.Linear => 0, Animation.LoopModeEnum.Pingpong => 2, _ => 1 },
+            };
+            if (md?.BoneIndex(node) is >= 0 and var i) list.Add(c with { Bone = i });
+            else if (more != null && more.TryGetValue(node, out var l)) foreach (int n in l) list.Add(c with { Bone = n });
+        }
+        return list;
     }
 
     /// <summary>A sequence's keys as the engine holds them, for the clip of one Animation or of several.</summary>
