@@ -216,6 +216,7 @@ public partial class PhoneHomeDriver : Node
             GD.Print($"phone home {when}: {movie} {box}, the row {row}");
             Check(box.Size.X > 0f && !box.Intersects(row), $"{when}: {movie} is not there or lies under the row");
         }
+        ChatLine(when);
         await Look(when.Replace(' ', '-'));
         int asked = 0;
         var real = House.CraftTapped;
@@ -639,14 +640,22 @@ public partial class PhoneHomeDriver : Node
 
     Rect2 Boxed(string property) => (Rect2)typeof(HudScene).GetProperty(property, Private)!.GetValue(hud)!;
 
+    /// <summary>The chat's closed line does not show through a window over it, and its button stays.</summary>
+    void ChatLine(string when)
+    {
+        if (Field<PhoneChat>("phoneChat") is not { } chat) return;
+        var line = (Rect2)Call("TouchPlaceBox", TouchHudPart.ChatLine)!;
+        bool under = Boxed("LabConsoleBox").Intersects(line) || Boxed("BuildKeysHelpBox").Intersects(line);
+        Check(chat.StripRect.W <= 0 == under && chat.BubbleDrawn.W > 0, $"{when}: the chat's line under the project window or the list of keys ({chat.StripRect})");
+    }
+
     /// <summary>Nothing of the room lies on another thing of it, the first-use help neither.</summary>
     void Apart(string when)
     {
         var all = new[] { ("the buttons", Boxed("PhoneHouseBox")), ("the project window", Boxed("LabConsoleBox")), ("the strip", Boxed("PhoneFurnitureBox")), ("the help", Field<Rect2>("touchHelpBox")) };
         Check(!Boxed("PhoneHouseBox").Intersects(Boxed("BuildKeysHelpBox")), $"{when}: the buttons and the list of keys lie on each other");
         Check(!Boxed("LabConsoleBox").Intersects(Boxed("BuildKeysHelpBox")), $"{when}: the project window and the list of keys lie on each other");
-        if (Field<PhoneChat>("phoneChat") is { } chat)
-            Check(chat.StripRect.W <= 0 == Boxed("LabConsoleBox").Intersects((Rect2)Call("TouchPlaceBox", TouchHudPart.ChatLine)!) && chat.BubbleDrawn.W > 0, $"{when}: the chat's line under the project window ({chat.StripRect})");
+        ChatLine(when);
         foreach (var (name, box) in all) GD.Print($"phone home {when}: {name} {box}");
         for (int i = 0; i < all.Length; i++)
             for (int k = i + 1; k < all.Length; k++)

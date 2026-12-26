@@ -109,6 +109,8 @@ public class PhoneChatTableTests
         chat.Place(At(new(x - 500, y - 100, 600, 300)));
         Assert.That((chat.StripRect.W, chat.LineRect, chat.BubbleRect), Is.EqualTo((0.0, bubble, bubble)), "nothing to see or to tap under the window but the button beside it");
         Assert.That(chat.BubbleDrawn.W, Is.GreaterThan(0));
+        chat.Place(PhoneChatTable.At(l, null, 1.5, 0, 0, default, new(x - 500, y - 100, 600, 300)));
+        Assert.That(chat.StripRect.W, Is.Zero, "nor under the second window");
         chat.Place(At(new(x - 700, y - 100, 600, 300)));
         Assert.That((chat.StripRect, chat.LineRect), Is.EqualTo((strip, line)), "a window beside it leaves it alone");
         chat.Open();
