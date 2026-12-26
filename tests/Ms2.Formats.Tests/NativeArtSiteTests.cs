@@ -47,7 +47,7 @@ public class NativeArtSiteTests
     };
 
     /// <summary>The files that may flatten pictures: each makes them on a worker and counts them.</summary>
-    static readonly string[] Makers = { "ui/native/NativeWindowArt.cs", "ui/native/PhoneArt.cs" };
+    static readonly string[] Makers = { "ui/native/NativeWindowArt.cs", "ui/native/PhoneArt.cs", "ui/native/NativePictures.Later.cs" };
 
     /// <summary>An Ask that is no window's or part's own: it is called by another one, or a check scene's only.</summary>
     static readonly string[] Shared = { "RewardPainter.Ask", "TalkScenery.Ask", "MainInfoCanvas.Ask", "SlotRow.Ask", "MainBarCanvas.Ask", "PadCanvas.Ask", "MapPainter.Ask",
@@ -81,6 +81,9 @@ public class NativeArtSiteTests
         Assert.That(bad, Is.Empty, "pictures flattened where the perf gate does not count them: use NativeWindowArt.Start");
         var phone = Sources().Single(f => f.File == "ui/native/PhoneArt.cs").Text;
         Assert.That(phone, Does.Contain("NativeWindowArt.Start(").And.Contain("NativeWindowArt.CountWindow()"), "a phone window's pictures are counted with and without slots");
+        var later = Sources().Single(f => f.File == "ui/native/NativePictures.Later.cs").Text;
+        Assert.That(Regex.Matches(later, @"\bnew NativePictures\(").Count, Is.EqualTo(1));
+        Assert.That(later, Does.Contain("NativeWindowArt.CountWork("), "what is flattened for a sign that asks for it is counted");
     }
 
     /// <summary>Every window's and part's pictures have a cap in the cost check and are looked through by the census.</summary>

@@ -79,7 +79,7 @@ public sealed partial class NativePictures
         var reads = new List<UiAssets.AtlasReads>();
         var held = new List<Texture2D>();       // atlases there already: not to go before the sign draws from them
         Task<NativePicture[]> work = null;
-        if (!l.Made) made = work = made.ContinueWith(_ => (maker ??= new NativePictures(new NativeArt(art.Assets), movie)).Alone(make), TaskScheduler.Default);
+        if (!l.Made) made = work = made.ContinueWith(_ => (maker ??= new NativePictures(new NativeArt(art.Assets), movie)).Alone(name, make), TaskScheduler.Default);
         await Task.Yield();         // never back into the caller, who is drawing, however fast the rest is
         try
         {
@@ -129,12 +129,15 @@ public sealed partial class NativePictures
     }
 
     // pictures only the caller knows: the main thread gives them textures while this goes on with the next
-    NativePicture[] Alone(Func<NativePictures, NativePicture[]> make)
+    NativePicture[] Alone(string name, Func<NativePictures, NativePicture[]> make)
     {
+        long bytes = GC.GetAllocatedBytesForCurrentThread(), from = System.Diagnostics.Stopwatch.GetTimestamp();
         preparing = true;
         cache.Clear();
         stretched.Clear();
         stretchedCount = 0;
-        return make(this);
+        var got = make(this);
+        NativeWindowArt.CountWork(movie + " " + name, got.Length, bytes, from);
+        return got;
     }
 }
