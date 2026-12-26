@@ -62,6 +62,7 @@ public partial class LiveSession
         string State() => $"plot mode {CubeMap?.PlotMode}, building {CubeCraft.InCubeMode}, box '{hud.ShownBoxScripted()?.Msg}'";
 
         var a = step.Split(':', 3);
+        if (a[1] == "lab") { await PhoneFurnishStep(step, hud, House, frames, until, shot, check); return; }
         await until(() => House() is { Card.Hidden: false }, 60 * 20);
         await Talked();
         check($"{step}: the card shows", House() is { Card.Hidden: false });

@@ -11,7 +11,12 @@ using Ms2.Ui.Phone;
 
 namespace Ms2Godot.Net;
 
-/// <summary>The live run's homephone:furnish: the build mode's list on a phone, each step with a finger on the screen.</summary>
+/// <summary>
+/// The live run's homephone:furnish: the build mode's list on a phone, each step with a finger on the screen. As a guest with the
+/// owner's leave: homephone:furnish:guest (no question, the house's budget pays) and homephone:furnish:refused (the budget is too
+/// small: nothing is placed or paid). homephone:furnish:blueprint goes to the blueprint designer first, where a piece costs nothing.
+/// homephone:lab: the same list in a room that is no house (the Design Lab's).
+/// </summary>
 public partial class LiveSession
 {
     async Task PhoneFurnishStep(string step, Ui.HudScene hud, Func<PhoneHouseWindow> house, Func<int, Task> frames, Func<Func<bool>, int, Task> until,
@@ -43,9 +48,60 @@ public partial class LiveSession
         Task Tool(string key, int times = 1) => Tap(house(), house().BuildRow, "$s_construct_slot_" + key, times);
         async Task Back() { GetTree().Root.PropagateNotification((int)NotificationWMGoBackRequest); await frames(30); }
 
+        string how = step.Split(':') is { Length: > 2 } a ? a[2] : "";
+        bool helps = how is "guest" or "refused", free = how == "blueprint", lab = step == "homephone:lab";
+        long Money() => helps ? CubeMap.BalanceMeso : hud.MesosScripted;
+        string shots = lab ? "lab" : how.Length > 0 ? "furnish_" + how : "furnish";
+        var picture = shot;
+        shot = file => picture(file.Replace("furnish", shots));
+
         SendTap += Note;
         try
         {
+            if (free)
+            {
+                int fields = 0;
+                void Entered(int map, long ms) => fields++;
+                FieldEntered += Entered;
+                house().OpenPage(true);
+                house().Choose(PhoneHouseWindow.Tab.Tools);
+                await frames(20);
+                await Tap(house(), house().Page, "m_blueprintMode");
+                if (hud.ShownBoxScripted() != null) hud.MessageBoxClickScripted(0, null);
+                await until(() => fields > 0 && CubeMap?.PlotMode == 3 && house() != null, 60 * 60);
+                FieldEntered -= Entered;
+                await frames(240);
+                Say($"the move, fields {fields}, plot mode {CubeMap?.PlotMode}, the house's window {house() != null}");
+                shot("furnish_room.png");
+                check($"{step}: the blueprint designer is entered and the phone has the house's page there", CubeMap?.PlotMode == 3 && house() != null);
+                if (CubeMap?.PlotMode != 3 || house() == null) return;
+            }
+            if (lab)
+            {
+                Say($"map {FieldId}, plot mode {CubeMap?.PlotMode}, the house's window {house() != null}; the building asked for: {SendCraftModeEnter()}");
+                await until(() => Win() != null && CubeCraft.Current?.RequestPending == false, 60 * 10);
+                await frames(60);
+                Say($"building {CubeCraft.InCubeMode}, the strip {Win() is { Strip.Hidden: false }}, the place buttons {house() is { BuildRow.Hidden: false }}");
+                shot("furnish_strip.png");
+                if (Win() is not { } inLab) { check($"{step}: the building begins with the strip", false); return; }
+                await Tap(inLab, inLab.Strip, "list");
+                await until(() => Win() is { Open: true } && !palette().FocusActive, 60 * 5);
+                await frames(40);
+                Say($"the list {Win().Open}, {palette().Holder.Cubes.Count} pieces");
+                shot("furnish_list.png");
+                check($"{step}: the list has pieces", Win().Open && palette().Holder.Cubes.Count > 0);
+                await Tap(Win(), Win().Goods, "piece 0");
+                await frames(30);
+                await Tap(Win(), Win().Details, "use");
+                await frames(60);
+                Say($"the hand {palette().Holder.SelectedItemId}, the list {Win()?.Open}");
+                shot("furnish_hand.png");
+                check($"{step}: a piece is in the hand", !Win().Open && palette().Holder.SelectedItemId > 0);
+                await Back();
+                await until(() => Win() == null, 60 * 5);
+                check($"{step}: the back key ends the building", Win() == null && !CubeCraft.InCubeMode);
+                return;
+            }
             house().OpenPage(true);
             house().Choose(PhoneHouseWindow.Tab.Tools);
             await frames(20);
@@ -65,9 +121,9 @@ public partial class LiveSession
             Say("the list");
 
             // the cheapest one for mesos of which none is owned
-            var cheap = palette().Holder.Cubes.Where(c => c.Buyable && c.PriceCount == 1 && c.SalePrice > 0 && c.OwnedCount == 0 && !c.IsLocked && c.SalePrice <= hud.MesosScripted)
+            var cheap = palette().Holder.Cubes.Where(c => c.Buyable && c.PriceCount == 1 && c.SalePrice > 0 && c.OwnedCount == 0 && !c.IsLocked && (how == "refused" || c.SalePrice <= Money()))
                 .OrderBy(c => c.SalePrice).FirstOrDefault();
-            if (cheap == null) { check($"{step}: a piece can be paid with {hud.MesosScripted} mesos", false); return; }
+            if (cheap == null) { check($"{step}: a piece can be paid with {Money()} mesos", false); return; }
             var (id, name, price) = (cheap.ItemId, cheap.Name, cheap.SalePrice);
             GD.Print($"live: phone furnish: {id} for {price} mesos is searched");
             await Tap(Win(), Win().Bar, "search");
@@ -89,16 +145,29 @@ public partial class LiveSession
 
             int Placed() => player?.Cubes?.Cells?.CountCubesByItemId(id) ?? 0;
             int had = Placed();
-            long mesos = hud.MesosScripted;
+            long mesos = Money(), own = hud.MesosScripted;
             await Tool("place", 2);
             Say("two quick taps on the place button");
             shot("furnish_question.png");
+            if (helps || free) check($"{step}: no question", hud.ShownBoxScripted() == null);
+            if (how == "refused")
+            {
+                await frames(60);
+                Say($"refused, the budget {mesos} -> {Money()}, own mesos {own} -> {hud.MesosScripted}");
+                check($"{step}: nothing is placed ({Placed() - had}) and nothing paid", Placed() == had && Money() == mesos && hud.MesosScripted == own);
+                await Back();
+                await until(() => Win() == null, 60 * 5);
+                check($"{step}: the back key ends the building", Win() == null && !CubeCraft.InCubeMode);
+                return;
+            }
             if (hud.ShownBoxScripted() != null) { hud.MessageBoxClickScripted(0, null); hud.MessageBoxClickScripted(0, null); }
             await until(() => Placed() > had, 60 * 8);
             await frames(60);
             int asked = Count<CubePlaceRequest>();
             Say("the question is answered");
-            check($"{step}: one is placed ({Placed() - had}), asked for once ({asked}), paid once ({mesos - hud.MesosScripted} of {price})", Placed() == had + 1 && asked <= 1 && mesos - hud.MesosScripted == price);
+            long pays = free ? 0 : price;
+            check($"{step}: one is placed ({Placed() - had}), asked for once ({asked}), paid once ({mesos - Money()} of {pays})", Placed() == had + 1 && asked <= 1 && mesos - Money() == pays);
+            if (helps) check($"{step}: the guest's own mesos stay ({own} -> {hud.MesosScripted})", hud.MesosScripted == own);
             shot("furnish_placed.png");
 
             await Tool("rotate");
