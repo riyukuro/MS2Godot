@@ -38,9 +38,9 @@ static class PhoneUi
         (PhoneCommunityWindow.LayoutWidth, PhoneCommunityWindow.Pictures), (PhoneGuildPages.LayoutWidth, [.. PhoneGuildWindow.Pictures, .. PhoneGuildHouseWindow.Pictures]),
         (PhoneMenuWindow.LayoutWidth, Array.Empty<string>()), (PhoneSystemMenuWindow.LayoutWidth, Array.Empty<string>()), (PhoneOptionWindow.LayoutWidth, PhoneOptionWindow.Pictures),
         (PhoneMailWindow.LayoutWidth, PhoneMailWindow.Pictures), (PhoneMailSendWindow.LayoutWidth, PhoneMailSendWindow.Pictures),
-        (PhonePlayerTradeWindow.LayoutWidth, PhonePlayerTradeWindow.Pictures),
+        (PhonePlayerTradeWindow.LayoutWidth, PhonePlayerTradeWindow.Pictures), (PhoneWorkWindow.LayoutWidth, PhoneWorkWindow.Pictures),
         (PhonePartySearchWindow.LayoutWidth, PhonePartySearchWindow.Pictures), (PhonePartyRegisterWindow.LayoutWidth, PhonePartyRegisterWindow.Pictures),
-        (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures), (PhoneRevivalWindow.LayoutWidth, PhoneRevivalWindow.Pictures),
+        (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures), (PhoneRevivalWindow.LayoutWidth, PhoneRevivalWindow.Pictures), (PhoneFurnitureWindow.LayoutWidth, PhoneFurnitureWindow.Pictures),
     };
 
     static readonly Dictionary<double, Task<PhoneArt>> started = new();
@@ -100,7 +100,8 @@ static class PhoneUi
     // the shop is the largest of these windows; its code and that of the shared parts was a third of its first open
     static Task code;
     static void CompileShop() => CodeAhead.Compile(typeof(PhoneTradeWindow), typeof(PhoneMarketWindow), typeof(PhoneMarketState), typeof(BlackMarketWindowState), typeof(PhoneMarketHost), typeof(PhoneMarketCanvas),
-        typeof(PhoneShopWindow), typeof(PhoneShopHost), typeof(PhoneShopBag), typeof(PhoneShopBagHost), typeof(PhoneShopCanvas), typeof(ShopController),
+        typeof(PhoneShopWindow), typeof(PhoneShopHost), typeof(PhoneShopBag), typeof(PhoneShopBagHost), typeof(PhoneShopCanvas), typeof(PhoneFurnitureWindow), typeof(PhoneFurnitureHost), typeof(PhoneFurnitureCanvas), typeof(UgcCubePaletteDialogController), typeof(CubePalette), typeof(CubeHolder),
+        typeof(ShopController),
         typeof(ShopWindow), typeof(PhoneWindow), typeof(PhoneWindowHost), typeof(PhoneKit), typeof(PhoneSheet), typeof(PhoneArea), typeof(PhonePart), typeof(PhoneList), typeof(PhoneScroll), typeof(PhoneMarkup),
         typeof(PhoneMetrics), typeof(PhoneArt), typeof(PhoneInk), typeof(PhonePainter), typeof(PhoneCanvas), typeof(NativeWindowCanvas), typeof(NativePictures), typeof(NativePicture),
         typeof(DrawLayer), typeof(TextPainter), typeof(TextNode), typeof(ShapedGlyphs), typeof(GlyphShadow), typeof(PaintStyle),

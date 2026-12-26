@@ -109,6 +109,8 @@ public partial class SocketWindowDriver : Node
             foreach (var (open, filled) in new[] { (1, 1), (1, 0), (1, 0), (3, 3), (0, 0) }) gear.Add(Make(worn[i], uid++, 3, open, filled));
         // two more with as many open sockets as an item of the first kind has after an unlock
         for (int i = 0; i < 2 && worn.Count > 0; i++) gear.Add(Make(worn[0], uid++, 3, 2, 0));
+        // and one that can take three gemstones at once
+        if (worn.Count > 0) gear.Add(Make(worn[0], uid++, 3, 3, 0));
         uid = 1001;
         for (int i = 0; i < looks.Count; i++)
             foreach (var (open, filled) in new[] { (2, 0), (0, 0), (0, 0) }) skins.Add(Make(looks[i], uid++, 3, open, filled));
@@ -379,6 +381,8 @@ public partial class SocketWindowDriver : Node
         "2 open 2, wait 1, shot unlock-start, item 1, answer ok, wait 1, shot unlock-chosen, second 0, second 1, wait 0.5, shot unlock-piece, press, yes, answer ok, wait 0.4, shot unlock-film, wait 1.5, shot unlock-done",
         "3 open 3, wait 1, shot transfer-start, item 0, wait 1, second 0, wait 1, shot transfer-chosen, press, yes, answer ok, wait 0.4, shot transfer-film, wait 1.5, shot transfer-done",
         "4 open 4, wait 1, shot swap-start, item 0, wait 1, second 0, wait 1, shot swap-chosen, press, yes, answer ok, answer ok, wait 1.5, shot swap-done",
+        "0 open 0, wait 1, icons gem-list 9",
+        "4 open 4, wait 1, item 3, wait 1, second 0, wait 1, press, yes, answer ok, answer ok, answer ok, answer ok, answer ok, answer ok, wait 1, icons swap-full 21, shot swap-full",
     };
 
     async Task RunSteps(string[] lines)
@@ -453,6 +457,7 @@ public partial class SocketWindowDriver : Node
                     break;
                 case "wait": await Seconds(Num(1)); break;
                 case "shot": Away(); await Shot(a[1]); break;
+                case "icons": Away(); await Frames(3); if (!OnPhone && Window.Native != null) await IconsAgain.Check(Movie, Field<UiAssets>("assets"), a[1], (int)Num(2), Frames, Check); break;
                 case "over": Window.Close(); await Seconds(0.5); Check(Movie == null, "the closed window is gone"); break;
                 default: Check(false, "unknown step " + line); break;
             }

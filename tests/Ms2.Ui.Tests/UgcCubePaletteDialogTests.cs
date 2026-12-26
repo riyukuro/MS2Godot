@@ -19,7 +19,7 @@ namespace Ms2.Ui.Tests;
 /// data (MS2_DATA) and the GMS2 data (MS2_GMS2_DATA).
 /// </summary>
 [DataFixture]
-public class UgcCubePaletteDialogTests
+public partial class UgcCubePaletteDialogTests
 {
     static IEnumerable<TestCaseData> Sets()
     {
@@ -52,9 +52,9 @@ public class UgcCubePaletteDialogTests
         public CubePaletteContext Ctx;
     }
 
-    static Rig Open(bool indoor = true, MemoryFolder folder = null)
+    static Rig NewRig(bool indoor)
     {
-        var (packs, src, tables) = Data();
+        var (_, _, tables) = Data();
         var r = new Rig();
         r.Craft = new CubeCraftState();
         r.Craft.NewPc();
@@ -73,6 +73,14 @@ public class UgcCubePaletteDialogTests
             Notice = r.Notices.Add, ToggleConstructHelp = () => r.Help++,
         };
         holder.SelectRow = c.SelectRow;
+        return r;
+    }
+
+    static Rig Open(bool indoor = true, MemoryFolder folder = null)
+    {
+        var (_, src, tables) = Data();
+        var r = NewRig(indoor);
+        var c = r.C;
         var model = new UiModel(tables) { HasLocalPlayer = true };
         var (rt, p) = src.Open(c.Movie, x => x.Budget = 60_000_000);
         p.StageW = 1280; p.StageH = 720;
@@ -808,9 +816,14 @@ public class UgcCubePaletteDialogTests
         sel.Track(entry);
         r.Craft.CurrentItemSelected += sel.CraftItemSelected;
 
-        // the build entry: FUN_1410b50d0 selects the first cube the space allows
+        // the build entry: FUN_1410b50d0 selects the first cube the space allows; the global client selects it when the craft takes it
         var first = entry.SelectFirstAllowed();
         Assert.That(first, Is.Not.Null);
+        if (r.Ctx.Tables.Locale == "NA")
+        {
+            Assert.That(sel.ItemId, Is.Zero);
+            Assert.That(r.Craft.SetCraftItem(first), Is.True);
+        }
         Assert.That(sel.ItemId, Is.EqualTo(first.ItemId));
 
         // the palette opens with a new holder that selects nothing: no 0 before its first selection

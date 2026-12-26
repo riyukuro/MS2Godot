@@ -78,6 +78,14 @@ public class WriteMusicDialogTests
     }
 
     [Test]
+    public void The_global_parser_knows_no_controller_and_pitch_bend_commands()
+    {
+        var p = new MmlParser("C Y7,9 I1,2 S1 C&Y7,9C") { NoControllers = true };
+        p.Parse();
+        Assert.That(p.Tokens.Select(t => (t.Type, t.Pitch)), Is.EqualTo(new[] { (0, 60), (2, 0x40), (0, 60), (0, 60) }), "the notes and the pedal, the skipped letters end a tie");
+    }
+
+    [Test]
     public void A_score_text_ends_with_its_longest_line()
     {
         Assert.That(MmlScore.EndOfText("L4 CCCC:L1 C", 0, 1000, 1000), Is.EqualTo(3000u));

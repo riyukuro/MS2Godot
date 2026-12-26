@@ -248,6 +248,16 @@ public class QuestDialogItemSlotsTests
             (13100001, 2, 1, "reward0"),
             (QuestDetail.GuildCoinItemId, 4, 5, "reward1"),
         }));
+
+        // an item without a rank: 0 in the Korean client, 1 in the global one, for a condition only
+        ctx.ItemRank = _ => 0;
+        foreach (bool global in new[] { false, true })
+        {
+            bound.Clear();
+            ctx.UnrankedConditionIsRank1 = global;
+            QuestDetail.Select(log, 90001, subTabFilter: 1, ctx);
+            Assert.That(bound.Select(b => b.Rarity), Is.EqualTo(new[] { global ? 1 : 0, 2, 0 }), $"global {global}");
+        }
     }
 
     /// <summary>

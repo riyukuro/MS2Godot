@@ -119,3 +119,42 @@ One movie with up to five pages: gem upgrade, gems in and out, unlocking, socket
 - One request is out for the whole window, whichever page asked. Its answer goes to that page, also after the tab was changed.
 - `SocketFilm` places every part from the page's own frames. Bursts that the movie repeats go on after the film has ended.
 - `DrawPulsing` draws a text whose light goes up and down with a clip, `DrawAllLines(marked:, centred:)` a help text with its colours.
+
+## Lapenshards
+
+One movie with two pages: the six worn lapenshards, and the fusion of one with others.
+
+- The rules and the frames stand in `LapenshardWindowState`, the desktop places in `LapenshardWindow`, the phone page in
+  `PhoneLapenshardWindow`. The fusion page fills one `LapenBoard`; the worn ones and the lists are asked of the controller.
+- A fusion is out until its own answer comes, by the lapenshard's item and place in the bag. A server that refuses without a word gives the
+  button back after a while, and nothing was paid then.
+- The film works on the lapenshard as it was put in (`LapenBoard.Before`) and shows what came of it from the frame that tells it.
+- The global movie draws the square ground of a grade over the hexagon in the result; the drawn window keeps the hexagon with both data sets.
+
+## Dismantling and donating items
+
+Two movies over one controller: a list of items, what they give, one button and a film that ends with the server's answer.
+
+- The rules and the frames stand in `BreakWindowState`, the desktop places in `BreakWindow`, the phone page in `PhoneBreakWindow`. What may be
+  listed, the questions before good items and the numbers shown stay in `ItemBreakManager`.
+- The request goes out when the film reaches its frame, and only its own answer ends it. `TakeOver` moves list, question and request.
+- `PhoneWorkWindow` is the phone page with the bag inside: `HudScene.HoldBag` lends it the bag, a tap puts an item in or takes it out, a long
+  press shows its details. Windows that work on items of the bag can use it as their base.
+
+## Item merge
+
+One movie: two lists, the moulds with what is put in, the values that can come of it, one button, a film and its result.
+
+- The rules and the frames stand in `MergeWindowState`, the desktop places in `MergeWindow`, the phone page in `PhoneMergeWindow`. The
+  controller tells them one `MergeBoard`.
+- The answers name no item. The controller counts what it asked for, so a crystal's price never stands beside another crystal.
+- `TakeOver` moves what is picked, the merge that is out, the choice between two values with its mark, and the question.
+
+## The windows of scrolls
+
+Each scroll has a movie of its own; all of them are the same window with other words. `ScrollPlan` says for each `ScrollKind` where its slots
+and its button are; everything else is taken from the movie's layout by the names of its fields.
+
+- A controller derives from `ScrollDialogController` and makes one `ScrollBoard`. `ScrollWindowState` has the rules of the button,
+  `ScrollWindow` and `PhoneScrollWindow` the two layouts, `ScrollCanvas` draws any of them.
+- A new kind needs a plan in `ScrollPlan.All`, a `ScrollStage` in the hud and a step in `scroll_window`.

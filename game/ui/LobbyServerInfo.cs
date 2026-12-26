@@ -11,6 +11,7 @@ namespace Ms2Godot.Ui;
 /// <item>then " &lt;font size='15'&gt;| CH.{0}&lt;/font&gt;", with channel = GetCurrentChannel() if over 1, else 1;</item>
 /// <item>iconPath = the row's icon.</item>
 /// </list>
+/// The global client (GMS2 @0x140d2a340) leaves the channel out.
 /// The row is CServerListTable::GetServer(UIServerListDialog::GetServerId()). CServerListTable::Load
 /// (serverlisttable.cpp:54-79) reads table/serverList.xml: name through GetStringCommonByKey (stringcommon.xml, "" for a
 /// missing key: CommonString::MapText), icon as written. regionName / regionIconPath come only from the region list dialog,
@@ -29,7 +30,7 @@ public sealed record LobbyServerInfo(string Name, string IconPath)
             icon = (string)row.Attribute("icon") ?? "";
             break;
         }
-        return new LobbyServerInfo(name + $" <font size='15'>| CH.{(channel > 1 ? channel : 1)}</font>", icon);
+        return new LobbyServerInfo(Ms2.Ui.LobbyFeatures.ServerLine(name, channel, Ms2.Ui.LobbyFeatures.RegionOf(assets.Packs)), icon);
     }
 
     /// <summary>GetStringCommonByKey: the key's text in the client language's stringcommon.xml, "" when absent.</summary>

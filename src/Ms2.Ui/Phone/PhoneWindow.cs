@@ -33,6 +33,13 @@ public abstract partial class PhoneWindow : IDrawnWindow
     public Action Changed { get; set; }
     /// <summary>A list moved: only its place changed.</summary>
     public Action<PhoneArea> ListMoved { get; set; }
+    void Roll(PhoneArea area)
+    {
+        Rolled(area);
+        ListMoved?.Invoke(area);
+    }
+    /// <summary>A list moved. A window that has only the rows near the view in it lays out the next ones.</summary>
+    protected virtual void Rolled(PhoneArea area) { }
     /// <summary>Another part is pressed, or none.</summary>
     public Action PressChanged { get; set; }
     public Action CloseAsked { get; set; }
@@ -40,7 +47,8 @@ public abstract partial class PhoneWindow : IDrawnWindow
     public Func<double> Clock { get; set; } = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     /// <summary>The screen behind the window is darkened and takes no taps.</summary>
-    public bool Dims { get; }
+    public virtual bool Dims => dims;
+    readonly bool dims;
 
     /// <summary>Off: there is no frame and no title bar, only the popup while it is open.</summary>
     protected virtual bool Framed => true;
@@ -51,7 +59,7 @@ public abstract partial class PhoneWindow : IDrawnWindow
     protected PhoneWindow(PhoneKit kit, int? top = null, bool dims = true)
     {
         Kit = kit;
-        Dims = dims;
+        this.dims = dims;
         int side = M.S(20);
         int least = M.SafeTop + M.S(4), y = Math.Max(top ?? least, least), bottom = M.SafeBottom - M.S(3);
         Window = new PhoneRect(M.SafeLeft - side, y, M.SafeRight - M.SafeLeft + 2 * side, bottom - y);
@@ -428,13 +436,13 @@ public abstract partial class PhoneWindow : IDrawnWindow
                 // a slow frame tells of the whole way at once: only what makes it a swipe is left out
                 double way = y - downY;
                 list.Scroll.Take(Math.Abs(way) > M.Swipe ? downY + Math.Sign(way) * M.Swipe : y, before);
-                if (list.Scroll.Drag(y, movedAt)) ListMoved?.Invoke(pressedArea);
+                if (list.Scroll.Drag(y, movedAt)) Roll(pressedArea);
             }
             else if (pressedName == null && !stopped) dragging = DragBegun(pressedArea, x, y);
             return;
         }
         if (dragging) { Dragged(x, y); return; }
-        if (list != null && list.Scroll.Drag(y, Clock())) ListMoved?.Invoke(pressedArea);
+        if (list != null && list.Scroll.Drag(y, Clock())) Roll(pressedArea);
     }
 
     /// <summary>The click of a used button. It comes with the tap and not with the press, for a press may begin a swipe; items and
@@ -539,7 +547,7 @@ public abstract partial class PhoneWindow : IDrawnWindow
     public virtual void Advance(double dt)
     {
         for (int i = 0; i < areas.Count; i++)
-            if (areas[i].List is { } l && l.Scroll.Advance(dt)) ListMoved?.Invoke(areas[i]);
+            if (areas[i].List is { } l && l.Scroll.Advance(dt)) Roll(areas[i]);
         if (down && !swiped && !stopped && (!acted || repeatEnd != null) && pressedName != null) Repeat();
         if (down && !swiped && !stopped && !acted && pressedName != null)
         {
@@ -649,6 +657,9 @@ public abstract partial class PhoneWindow : IDrawnWindow
         Mark(Note);
     }
 
+    /// <summary>What the note keeps clear of, none by default but the popup.</summary>
+    protected virtual PhoneRect NoteBeside => Popup.Hidden ? default : Popup.Box;
+
     void BuildNote()
     {
         if (Note.Hidden || note.Length == 0) return;
@@ -666,10 +677,9 @@ public abstract partial class PhoneWindow : IDrawnWindow
         }
         Wrap(Inside.W * 0.6);
         Note.Box = new PhoneRect(M.Screen.Width / 2 - w / 2, FootTop - M.Gap - h, w, h);
-        if (!Popup.Hidden && Note.Box.Meets(Popup.Box))
+        if (NoteBeside is { Empty: false } b && Note.Box.Meets(b))
         {
             // the popup's own parts are what it is about: above it, else at the side with more room
-            var b = Popup.Box;
             if (b.Y - M.Gap - h >= M.SafeTop) Note.Box = Note.Box with { Y = b.Y - M.Gap - h };
             else
             {

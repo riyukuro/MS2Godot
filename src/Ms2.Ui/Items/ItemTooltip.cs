@@ -643,7 +643,7 @@ public sealed partial class ItemTooltip
     public void SetSellPrice(Item item)
     {
         var d = item.Data;
-        bool sellable = d.ShopSell && !IsLocked(item);                               // CItemTransfer::IsSellable
+        bool sellable = Sellable(item);
         if (d.IsInstallItem)
         {
             if (Tables.Housing?.Get(d.Id) is not { } h) return;
@@ -1018,6 +1018,9 @@ public sealed partial class ItemTooltip
     }
 
     /// <summary>CItem::FUN_140528e20 (item.cpp): lock state 1, or 0 with an unlock time still ahead of the server time.</summary>
+    /// <summary>CItemTransfer::IsSellable. The "itemSellPrice" part of an install item that is not says what a new one costs.</summary>
+    public bool Sellable(Item item) => item.Data.ShopSell && !IsLocked(item);
+
     bool IsLocked(Item item) => item.LockState == 1 || (item.LockState == 0 && new DateTimeOffset(model.Now).ToUnixTimeSeconds() < item.UnlockTime);
 
     /// <summary>

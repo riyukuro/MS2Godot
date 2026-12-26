@@ -244,6 +244,26 @@ public sealed partial class EnchantCanvas : NativeWindowCanvas
         DrawSlotLook(slots[slot], slot, look, false);
     }
 
+    protected override BagSlotLook ShownLook(int slot)
+    {
+        if (BindingAt(slot) is not { } binding) return null;
+        win.Read(binding, look);
+        return look;
+    }
+
+    protected override void AskNear()
+    {
+        for (int i = 0; i < EnchantWindow.Columns; i++)
+        {
+            NearSlot(win.ItemBinding(i - EnchantWindow.Columns));
+            NearSlot(win.ItemBinding(i + EnchantWindow.ShownSlots));
+            NearSlot(win.CatalystBinding(i - EnchantWindow.Columns));
+            NearSlot(win.CatalystBinding(i + EnchantWindow.ShownSlots));
+        }
+    }
+
+    void NearSlot(string binding) { if (binding != null) Near(win.Read(binding, look).Icon); }
+
     void DrawBag(bool catalysts)
     {
         int first = catalysts ? EnchantWindow.ShownSlots : 0;

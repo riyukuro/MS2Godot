@@ -67,6 +67,7 @@ public partial class HudScene
         {
             phoneChat?.Close();
             ClosePhoneHousePage();
+            ClosePhoneFurniture();
         }
         if (open == TouchOpen.Menu) gameMenu?.EntriesSeen();
         (touchOpen, touchMapLarge, touchPlaceLayout) = (open, null, -1);    // the parts are placed again
@@ -76,7 +77,7 @@ public partial class HudScene
     CompactSpot TouchSpotAt(Vector2 at)
     {
         if (PhoneHelpAt(at) is var keys && keys != CompactSpot.None) return keys;
-        if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneChatAt(at) || PhoneCardAt(at)) return CompactSpot.None;
+        if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneChatAt(at) || PhoneCardAt(at) || PhoneFurnitureAt(at)) return CompactSpot.None;
         if (touchHelpBox.HasPoint(at)) return CompactSpot.Help;
         if (touchMenuBox.HasPoint(at)) return CompactSpot.Menu;
         if (minimapSide?.Native is { Forced: false } map && MovieDialog.IsViewShown(minimap))
@@ -320,6 +321,7 @@ public partial class HudScene
     bool TouchHelpFree(Rect2 r)
     {
         if (PhoneCardBox is { Size.X: > 0f } card && card.Intersects(r)) return false;
+        if (PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r)) return false;
         for (var part = TouchHudPart.StatBar; (int)part < TouchParts; part++)
         {
             // a cast is short, the kill combo is a fight's, and an entrance is measured before it shows: their places are kept while they show nothing

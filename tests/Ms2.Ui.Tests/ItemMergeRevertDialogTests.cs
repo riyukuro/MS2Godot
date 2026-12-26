@@ -13,7 +13,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>The merge revert window (uiitemmergerevertdialog, UI 0x4f3d; needs MS2_DATA): CheckItem's refusals, the notices, the
 /// pick, onOk's send, the answer and the inventory's use mode 17.</summary>
 [DataFixture]
-public class ItemMergeRevertDialogTests
+public partial class ItemMergeRevertDialogTests
 {
     static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
     static readonly PerDataSet<PackSet> packsBySet = new();

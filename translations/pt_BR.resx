@@ -696,6 +696,9 @@ Leve um equipamento além do limite de encantamento.</value>
   <data name="$s_ms2godot_bag_learn" xml:space="preserve">
     <value>Aprender</value>
   </data>
+  <data name="$s_ms2godot_bag_how" xml:space="preserve">
+    <value>No inventário: toque nele e depois em {0}.</value>
+  </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
     <value>Este item não pode ser negociado.</value>
   </data>
@@ -911,6 +914,15 @@ Leve um equipamento além do limite de encantamento.</value>
   </data>
   <data name="$s_ms2godot_house_piece" xml:space="preserve">
     <value>Ajustar o móvel</value>
+  </data>
+  <data name="$s_ms2godot_furniture_use" xml:space="preserve">
+    <value>Usar este móvel</value>
+  </data>
+  <data name="$s_ms2godot_furniture_counts" xml:space="preserve">
+    <value>Colocados / seus</value>
+  </data>
+  <data name="$s_ms2godot_furniture_design" xml:space="preserve">
+    <value>Criar o design</value>
   </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>Não é possível agora.</value>

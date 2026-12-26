@@ -139,11 +139,11 @@ public sealed class DungeonRecordBook
     /// <summary>GetBonusCount (@0x14031bb00): m_bonusCount, 0 once now >= m_expire.</summary>
     public static int BonusCount(DungeonRoomRecord r, long now) => now >= r.UnionCooldown ? 0 : r.ExtraSubClears;
 
-    /// <summary>The u16 of m_68 (GetRaw68 @0x140b20a40): the low two bytes of the ten bytes after m_60, which the wire reader holds as cooldown and current record.</summary>
-    public static ushort Raw68(DungeonRoomRecord r) => (ushort) r.Cooldown;
+    /// <summary>The u16 of m_68 (GetRaw68 @0x140b20a40): the season score.</summary>
+    public static ushort Raw68(DungeonRoomRecord r) => (ushort) r.CurrentRecord;
 
-    /// <summary>The expiry of m_68: the eight bytes after its u16 (the rest of the reader's cooldown, then its current record).</summary>
-    public static long Expire68(DungeonRoomRecord r) => (long) (((ulong) r.Cooldown >> 16) | ((ulong) (ushort) r.CurrentRecord << 48));
+    /// <summary>The expiry of m_68: the season score's end.</summary>
+    public static long Expire68(DungeonRoomRecord r) => r.Cooldown;
 
     /// <summary>Get68 (@0x140b208c0): the 16-bit timed value, 0 once now >= its expiry.</summary>
     public static ushort Get68(DungeonRoomRecord r, long now) => now >= Expire68(r) ? (ushort) 0 : Raw68(r);

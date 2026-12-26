@@ -134,6 +134,24 @@ public class QuestPostBoxTests
         Assert.That(QuestButton(h), Is.EqualTo((true, true)), "the level notify updates it");
     }
 
+    /// <summary>On a global server's Mushking Royale field the quest button is left as it is.</summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void TheQuestButtonKeepsItsStateOnAGlobalSurvivalField(string variable)
+    {
+        var quests = new List<int>();
+        var (h, c) = Menu(variable, true, quests);
+        bool survival = true;
+        c.OnGlobalSurvivalField = () => survival;
+        quests.Add(2);
+        c.OnQuestRemoved(7);
+        Assert.That(QuestButton(h).Button, Is.False, "not updated on the field");
+        survival = false;
+        c.OnQuestRemoved(7);
+        Assert.That(QuestButton(h), Is.EqualTo((true, true)), "and again after it");
+    }
+
     /// <summary>The menu's other UpdateQuestMenu callers: item event slot 22 (a moved worn item), the 0x10b handler
     /// FUN_14193b2f0 and OnNotifyGameEventChanged's "QuestTag" branch (uigamemenudialog.cpp:1036, :1747, :1571).</summary>
     [GameData]

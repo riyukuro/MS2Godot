@@ -82,8 +82,20 @@ public sealed class ItemBreakManager
     public bool DialogOpen { get; set; }
     /// <summary>The break dialog's m_188: a break is in progress.</summary>
     public bool BreakInProgress { get; set; }
+    /// <summary>The start is sent and its answer not here yet: the list is the server's to change until then.</summary>
+    public bool StartSent { get; private set; }
+    /// <summary>A start whose window was closed before the answer came: that answer is nobody's any more.</summary>
+    bool startLeft;
     /// <summary>The dialog is open and vfunc_86 (not breaking, the bag visible) (FUN_140532ab0).</summary>
     public bool CanSendOptions { get; set; }
+    /// <summary>Asks the open window for <see cref="CanSendOptions"/> as it is now; null without a window that says it.</summary>
+    public Func<bool> Idle { get; set; }
+    /// <summary>Takes back a box that <see cref="ShowBox"/> showed.</summary>
+    public Action<MessageBoxData> CloseBox { get; set; } = _ => { };
+    /// <summary>The box that asks about an item to add. It goes with the list it asks for.</summary>
+    MessageBoxData adding;
+    /// <summary>Another number for every new list: an answer meant for the one before adds nothing.</summary>
+    int listNo;
 
     // ---- what the dialogs show ----------------------------------------------------------------------------------------
     public event Action<int> SlotChanged;            // UpdateActiveDialogSlot(index)
@@ -221,6 +233,8 @@ public sealed class ItemBreakManager
         Type = type;
         pending.Clear();
         EmptyList();
+        DropQuestion();
+        (startLeft, StartSent) = (startLeft || StartSent, false);
         Send?.Invoke(ItemDismantleRequest.SetMode(type));
     }
 
@@ -235,11 +249,34 @@ public sealed class ItemBreakManager
         Type = 0;
         pending.Clear();
         EmptyList();
-        DialogOpen = BreakInProgress = CanSendOptions = false;
+        DropQuestion();
+        DialogOpen = BreakInProgress = CanSendOptions = StartSent = startLeft = false;
+        Idle = null;
+    }
+
+    void DropQuestion()
+    {
+        listNo++;
+        var box = adding;
+        adding = null;
+        if (box != null) CloseBox(box);
+    }
+
+    void Ask(MessageBoxData box, Func<int, MessageBoxData, bool> answer)
+    {
+        int asked = listNo;
+        box.Callback = (button, b) =>
+        {
+            bool done = asked != listNo || answer(button, b);
+            if (done && adding == b) adding = null;
+            return done;
+        };
+        adding = box;
+        ShowBox?.Invoke(box);
     }
 
     /// <summary>SendItemDismantleMode3: the start of the break.</summary>
-    public bool SendMode3() { Send?.Invoke(ItemDismantleRequest.Start()); return true; }
+    public bool SendMode3() { (StartSent, startLeft) = (true, false); Send?.Invoke(ItemDismantleRequest.Start()); return true; }
 
     /// <summary>SendItemDismantleMode6: the bundle register, only with the dialog open and idle (FUN_140532ab0).</summary>
     public void SendMode6(byte a, byte b)
@@ -280,37 +317,45 @@ public sealed class ItemBreakManager
         if (BlockAdd(it)) return;
         if (it.Data.IsStackable && it.Count > 1)
         {
+            var (uid, asked) = (it.Uid, listNo);
+            if (CountAsked?.Invoke(it, n => { if (asked == listNo && StillAdds(uid) && n >= 1 && n <= Find(uid).Count) SendMode1(uid, n, arg); }) == true) return;
             var box = MessageBoxQueue.Create(CountBoxType, Text("s_msg_item_break"), null, "");
             box.SetInput(1, it.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), (int)it.Count, 0, 0);
-            box.Callback = OnCountBox;
             box.Append(arg);
             box.Append(it.Uid);
             box.Append(it.Count);
-            ShowBox?.Invoke(box);
+            Ask(box, OnCountBox);
         }
         else if (it.Rarity >= 5 && HighSaOption(it) is { } option)
         {
             var box = MessageBoxQueue.Create(HighSaBoxType, option + "\n" + Text("s_itembreak_high_sa_option_item"), null, "");
-            box.Callback = OnConfirmBox;
             box.ItemUid = it.Uid;
             box.SetItemEntry(it, ItemName(it), 1, 0, -1, -1, 1, TextColor);      // no count, no maximum, no price (:470)
             box.SetButtonLabelIds(0x475, 0x476, 0);
             box.Append(arg);
             box.Append(it.Uid);
             box.Append(it.Count);
-            ShowBox?.Invoke(box);
+            Ask(box, OnConfirmBox);
         }
         else SendMode1(it.Uid, (int)it.Count, arg);
     }
+
+    /// <summary>The item a box asked about can still go in: the window is not closed, no break runs, its result does not stand in the list's
+    /// place, and it is neither gone, locked nor listed by now. The original sends in every case.</summary>
+    bool StillAdds(MessageBoxData box) => StillAdds(box.ArgLong(1, 0));
+    bool StillAdds(long uid) => Type != 0 && !BreakInProgress && (Idle?.Invoke() ?? true) && Find(uid) is { } it && CanAddItem(it);
+
+    /// <summary>Asks how many pieces of a stack go in where the player looks, and calls back with the number; false: the box asks.</summary>
+    public Func<Item, Action<int>, bool> CountAsked;
 
     /// <summary>OnDismantleCountMsgBox: the typed count (_wtoi, the commas dropped) must be 1..max, else the count notice 0xee
     /// with 1 and max. The client only tests 0 and above max; a negative count is refused here too.</summary>
     bool OnCountBox(int button, MessageBoxData box)
     {
-        if (button != 0) return true;
+        if (button != 0 || !StillAdds(box)) return true;
         string typed = (InputText?.Invoke(box) ?? "").Replace(",", "").Trim();
         int count = MessageBoxData.WToI(typed);
-        int max = box.ArgInt(2, 0);
+        int max = Math.Min(box.ArgInt(2, 0), (int)Find(box.ArgLong(1, 0)).Count);     // the stack may be smaller by now
         if (count < 1 || count > max)
         {
             NoticeCount?.Invoke(CountNotice, 1, max);
@@ -323,7 +368,7 @@ public sealed class ItemBreakManager
     /// <summary>OnConfirmMessageBoxResult: yes sends mode 1 with the arguments the box kept.</summary>
     bool OnConfirmBox(int button, MessageBoxData box)
     {
-        if (button == 0) SendMode1(box.ArgLong(1, 0), box.ArgInt(2, 1), box.ArgInt(0, -1));
+        if (button == 0 && StillAdds(box)) SendMode1(box.ArgLong(1, 0), box.ArgInt(2, 1), box.ArgInt(0, -1));
         return true;
     }
 
@@ -336,9 +381,26 @@ public sealed class ItemBreakManager
         return 1;
     }
 
+    /// <summary>Takes out what is listed and cannot be taken apart as it is listed: locked since, summoned, or a stack with fewer pieces.
+    /// Not once the start is sent. True: some are on their way out.</summary>
+    public bool RemoveChangedItems()
+    {
+        bool any = false;
+        if (StartSent) return false;
+        for (int i = 0; i < Slots; i++)
+        {
+            if (uids[i] is not (not 0 and var uid) || Find(uid) is not { } it) continue;
+            if (CanBreakItem(it) && it.Count >= counts[i]) continue;
+            any = true;
+            if (pending.Add(uid)) Send?.Invoke(ItemDismantleRequest.RemoveItem(uid));
+        }
+        return any;
+    }
+
     /// <summary>RemoveMissingItems (per frame while the dialog is up): each listed uid gone from the inventory is removed once.</summary>
     public void RemoveMissingItems()
     {
+        if (StartSent) return;      // the broken items leave the bag before the result comes
         for (int i = 0; i < Slots; i++)
         {
             long uid = uids[i];
@@ -350,9 +412,11 @@ public sealed class ItemBreakManager
 
     // ---- OnItemDismantlePacket ----------------------------------------------------------------------------------------
 
-    /// <summary>OnItemDismantlePacket (@0x140533...): ignored unless a break dialog is open.</summary>
+    /// <summary>OnItemDismantlePacket (@0x140533...): ignored unless a break dialog is open. Without one it is still told of every packet:
+    /// the answer to a start whose window was closed is then not waited for any more when the next window opens.</summary>
     public void OnPacket(ItemDismantlePacket p)
     {
+        if (p.Mode is 3 or 4 && startLeft && !StartSent) { startLeft = false; return; }
         if (Type == 0 || !DialogOpen) return;
         switch (p.Mode)
         {
@@ -384,6 +448,8 @@ public sealed class ItemBreakManager
                 break;
             case 3:
                 if (p.Type != Type) return;
+                StartSent = false;
+                pending.Clear();
                 EmptyList();
                 ResultForwarded?.Invoke(p);
                 if (p.Type == 1) ShopCoinRefresh?.Invoke(0);
@@ -399,6 +465,7 @@ public sealed class ItemBreakManager
                     case 5: NoticeKey?.Invoke("s_itembreak_empty"); break;
                     default: NoticeId?.Invoke(NoticeUnknown, p.Result); break;
                 }
+                StartSent = false;
                 if (BreakInProgress) ResetBreak?.Invoke();
                 RefreshActive?.Invoke();
                 break;

@@ -46,6 +46,7 @@ public partial class HudScene
                 else right = Mathf.Min(right, box.Position.X);
             }
             if (PhoneCardBox is { Size.X: > 0f } card) over = Mathf.Max(over, card.End.Y);
+            if (PhoneFurnitureBox is { Size.X: > 0f } strip) floor = Mathf.Min(floor, strip.Position.Y);
             if (TouchPlaceBox(TouchHudPart.BossBar) is { Size.X: > 0f } bar) over = Mathf.Max(over, bar.End.Y);
             if (TouchPlaceBox(TouchHudPart.Buttons) is { Size.X: > 0f } buttons) floor = Mathf.Min(floor, buttons.Position.Y);
         }
