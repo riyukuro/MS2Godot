@@ -225,8 +225,23 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     {
         var room = ContentOf(materials);
         int y = room.Y + rows * RowStep(places) - M.Gap;
-        materials.Parts.Add(Kit.Text("fee", PhoneMarkup.Text(fee ?? ""), M.Text(38), PhoneKit.White, room.X + room.W / 2, y + M.Text(56) / 2, PhoneAlign.Middle, room.W - 2 * M.Gap));
+        materials.Parts.Add(Price(fee, room.X + room.W / 2, y + M.Text(56) / 2, room.W - 2 * M.Gap));
         return y + M.Text(56);
+    }
+
+    /// <summary>A price with the coin its text ends in, both in the middle of their room.</summary>
+    protected PhonePart Price(string fee, int middle, int y, int width)
+    {
+        string words = PhoneMarkup.Text(fee ?? "").TrimEnd(), coin = null;
+        foreach (var line in PhoneMarkup.Paragraphs(fee, PhoneKit.White)) foreach (var run in line) coin = run.Icon ?? coin;
+        int size = M.Text(38);
+        if (coin == null || words.Length == 0) return Kit.Text("fee", words, size, PhoneKit.White, middle, y, PhoneAlign.Middle, width);
+        var p = Kit.Text("fee", words, size, PhoneKit.White, middle, y, PhoneAlign.Middle, width - Kit.SignWidth(coin, size) - PhoneKit.SignGap(size));
+        size = p.LabelSize;
+        int wide = Kit.SignWidth(coin, size), high = PhoneKit.SignHeight(size), gap = PhoneKit.SignGap(size);
+        p = Kit.Text("fee", p.Label, size, PhoneKit.White, middle - (wide + gap) / 2, y, PhoneAlign.Middle);
+        p.Icons.Add(new PhoneIcon(coin, new PhoneRect(p.Box.Right + gap, y - high / 2, wide, high)));
+        return p;
     }
 
     // ---- what an item is

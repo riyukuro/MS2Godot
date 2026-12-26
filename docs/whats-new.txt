@@ -13,6 +13,8 @@ en: With a full bag, taking a gemstone out no longer leaves its window waiting, 
 ko: \uAC00\uBC29\uC774 \uAC00\uB4DD \uCC2C \uC0C1\uD0DC\uC5D0\uC11C \uBCF4\uC11D\uC744 \uBE7C\uB3C4 \uCC3D\uC774 \uB354 \uC774\uC0C1 \uBA48\uCD94\uC9C0 \uC54A\uC73C\uBA70, \uADF8\uC0AC\uC774 \uBE44\uC6A9\uC774 \uBC14\uB00C\uBA74 \uB2E4\uC2DC \uBB3C\uC5B4\uBD05\uB2C8\uB2E4.
 en: Global servers: the limit break window shows its price in mesos, a limit break item keeps its name, and a refusal tells you why.
 ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uD55C\uACC4 \uB3CC\uD30C \uCC3D\uC5D0 \uBA54\uC18C \uBE44\uC6A9\uC774 \uD45C\uC2DC\uB418\uACE0, \uD55C\uACC4 \uB3CC\uD30C\uD55C \uC544\uC774\uD15C\uC758 \uC774\uB984\uC774 \uB098\uC624\uBA70, \uC2E4\uD328\uD558\uBA74 \uADF8 \uC774\uC720\uB97C \uC54C\uB824 \uC90D\uB2C8\uB2E4.
+en: On phones the prices in the enchant, attribute, limit break and gemstone windows have their coin.
+ko: \uD734\uB300\uD3F0\uC5D0\uC11C \uC778\uCC48\uD2B8, \uC635\uC158 \uBCC0\uACBD, \uD55C\uACC4 \uB3CC\uD30C, \uBCF4\uC11D \uCC3D\uC758 \uBE44\uC6A9 \uC606\uC5D0 \uBA54\uC18C \uD45C\uC2DC\uAC00 \uB098\uC635\uB2C8\uB2E4.
 
 [2026-12-25.6]
 en: The window with what is new follows the game's language, and it takes taps and clicks also when the note about an unexpected end comes with it.

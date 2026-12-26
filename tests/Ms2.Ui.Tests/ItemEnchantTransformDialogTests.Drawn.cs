@@ -78,6 +78,7 @@ public partial class ItemEnchantTransformDialogTests
         var s = r.Hand.State.Shown;
         Assert.That(s.Lines, Has.Count.EqualTo(r.C.Outputs.Count()));
         Assert.That(s.Fee, Does.Contain(r.Row.NeedMeso.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)));
+        if (look == BoardLook.Phone) r.Hand.PriceHasItsCoin();
     }
 
     [GameData]

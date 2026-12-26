@@ -108,6 +108,18 @@ sealed class BoardHand
     }
     static bool Overlap(PhoneRect a, PhoneRect b) => a.X < b.Right && b.X < a.Right && a.Y < b.Y + b.H && b.Y < a.Y + a.H;
 
+    /// <summary>The page's price has its coin: behind the number, in the panel, and both in its middle.</summary>
+    public void PriceHasItsCoin()
+    {
+        var fee = Part(P.Materials, "fee");
+        Assert.That(fee.Icons.Select(i => i.Name), Is.EqualTo(new[] { "export_common_icon_meso" }));
+        var coin = fee.Icons[0].Box;
+        var box = P.Materials.Box;
+        Assert.That(box.Has(fee.Box) && box.Has(coin), Is.True, "in the panel");
+        Assert.That(coin.X, Is.GreaterThan(fee.Box.Right), "behind the number");
+        Assert.That((fee.Box.X + coin.Right) / 2.0, Is.EqualTo(box.X + box.W / 2.0).Within(3), "in the middle");
+    }
+
     /// <summary>The pad's button: it asks first, no sends nothing, and yes given twice counts once.</summary>
     public void PadAsksOnce(Func<int> sent)
     {

@@ -126,6 +126,7 @@ public partial class UnlimitedEnchantDialogTests
         Assert.That((s.Uid, s.Lines.Count), Is.EqualTo((1L, 1)));
         Assert.That(r.C.Fee, Is.EqualTo(2_500_000));
         Assert.That(s.Fee, Does.Contain("2,500,000"), "the price is on the board, with global data too");
+        if (look == BoardLook.Phone) r.Hand.PriceHasItsCoin();
         Assert.That(s.Lines[0].Text, Does.Contain("4,000").Or.Contain("4000"));
     }
 

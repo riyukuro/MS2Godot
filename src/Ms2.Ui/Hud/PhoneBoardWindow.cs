@@ -132,7 +132,7 @@ public sealed class PhoneBoardWindow : PhoneUpgradeWindow
         // it takes the item and the price; what that means stands with it
         var room = ContentOf(materials);
         int high = M.Text(60);
-        materials.Parts.Add(Kit.Text("fee", PhoneMarkup.Text(s.Fee ?? ""), M.Text(38), PhoneKit.White, room.X + room.W / 2, room.Y + high / 2, PhoneAlign.Middle, room.W - 2 * M.Gap));
+        materials.Parts.Add(Price(s.Fee, room.X + room.W / 2, room.Y + high / 2, room.W - 2 * M.Gap));
         about.Clear();
         about.Lines.AddRange(PhoneMarkup.Plain(T("$s_item_enchant_transform_desc"), PhoneKit.White, PhoneLineKind.Main));
         SheetLines(materials, about, new PhoneRect(room.X, room.Y + high + M.Gap, room.W, room.H - high - M.Gap));
