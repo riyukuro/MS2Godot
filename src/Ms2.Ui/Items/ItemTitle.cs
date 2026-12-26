@@ -12,12 +12,12 @@ public static class ItemTitle
     public static bool Complete(int max, int count) => max != 0 && (uint)max <= (uint)count;
 
     /// <summary>The name of an item: as given for a row without a title count.</summary>
-    public static string Name(GameTables tables, int max, int count, string name)
+    public static string Name(GameTables tables, int max, int count, string itemName)
     {
-        if (max == 0) return name;
-        if (Complete(max, count)) return Format(tables, "s_word_item_title_master", name);      // 0x58a
-        if (count != 0) return Format(tables, "s_word_item_title_kill", (uint)count, name);     // 0x589
-        return Format(tables, "s_word_item_title_none", name);                                  // 0x588
+        if (max == 0) return itemName;
+        if (Complete(max, count)) return Format(tables, "s_word_item_title_master", itemName);      // 0x58a
+        if (count != 0) return Format(tables, "s_word_item_title_kill", (uint)count, itemName);     // 0x589
+        return Format(tables, "s_word_item_title_none", itemName);                                  // 0x588
     }
 
     /// <summary>The notice of a count that is complete (0x58b).</summary>
