@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Ms2.Avm2.Flash;
 using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Ui;
@@ -124,43 +125,84 @@ public partial class HudScene
         }
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("item break: needs the live session"); return; }
         if (ItemLockOpen) { GD.Print("item break: refused while the item lock dialog is open"); return; }
-        if (itemBreakMovie != null) { itemBreakMovie.Host.Unload(); itemBreakMovie.QueueFree(); itemBreakMovie = null; }
+        OpenItemBreakWith(live, donation, null);
+        if (ItemBreakOpen) itemBreak.PlaceBesideInventory();
+    }
+
+    /// <summary>Opens the dialog; <paramref name="held"/> is what the one before it leaves when it is opened once more in another look.</summary>
+    void OpenItemBreakWith(Ms2Godot.Net.LiveSession live, bool donation, ItemBreakDialogController.Held held)
+    {
         var mgr = WireBreakManager(live);
         var c = new ItemBreakDialogController(donation)
         {
             Mgr = mgr,
+            TakeOver = held,
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
             ActionKeyDown = ActionKeyDown,
             IsPreviewHudOn = () => itemPreviewHudOn,
             LinkItem = ChatLog.LinkItem,
-            ChatLine = (text, kind) => ChatLog.AddSystemLine(text, kind),
+            ChatLine = (text, kind) => { ChatLog.AddSystemLine(text, kind); SayInPhoneWork(text); },
             PreviewItem = item => OpenItemPreview(item, 0),
             OpenInventory = () => inventory != null && !inventory.IsClosed ? inventory : null,
         };
         c.InventoryWindowPos += _ =>
         {
+            if (itemBreak is { CoversStage: true }) return;       // the page opens the bag inside it
             // the inventory's "openWindowPos": it opens beside the asking dialog
             if (inventory == null || inventory.IsClosed) OpenInventory();
             itemBreak?.PlaceBesideOpenedInventory();
         };
         c.Button += name => GD.Print($"item break: {name} is not ported");
-        void OnPacket(ItemDismantlePacket p) => mgr.OnPacket(p);
-        live.ItemDismantleReceived += OnPacket;
         c.Sound += key => FieldAudio.Instance?.PlayUi(key);
         c.InventoryButtons += InventoryButtonsAndFlags;
         c.InventoryReset += () => { if (inventory is { IsClosed: false }) inventory.AddFlags(); };
         c.InventorySlotRefresh += uid => inventory?.RefreshItemSlot(uid);
-        c.Unloaded += () =>
+        c.Closed += WatchBag(c.BagChanged);
+        void OnPacket(ItemDismantlePacket p) => mgr.OnPacket(p);
+        live.ItemDismantleReceived += OnPacket;
+        ShowItemBreak(c, () => live.ItemDismantleReceived -= OnPacket, now => OpenItemBreakWith(live, donation, now));
+        GD.Print($"item break: load={itemBreakMovie.Loaded}");
+    }
+
+    /// <summary>Takes the dialog off the stage at once; what it listened to hears no more of it.</summary>
+    Action dropItemBreak;
+    Action reopenItemBreak;                  // the open window once more, drawn the way that is chosen now
+
+    /// <summary>Shows the window of <paramref name="c"/>. <paramref name="stop"/> ends what it listens to; <paramref name="again"/> opens it
+    /// once more with what it leaves, at its place.</summary>
+    void ShowItemBreak(ItemBreakDialogController c, Action stop, Action<ItemBreakDialogController.Held> again)
+    {
+        dropItemBreak?.Invoke();
+        MovieDialog m = null;
+        void Drop()
         {
-            live.ItemDismantleReceived -= OnPacket;
-            itemBreakMovie?.Host.Unload(); itemBreakMovie?.QueueFree(); itemBreakMovie = null;
-        };
+            if (stop == null) return;
+            var last = stop;
+            stop = null;
+            last();
+            if (dropItemBreak == Drop) dropItemBreak = null;
+            if (itemBreakMovie == m) itemBreakMovie = null;
+            m?.Host.Unload();
+            m?.QueueFree();
+        }
+        dropItemBreak = Drop;
+        c.Unloaded += Drop;
         itemBreak = c;
         BindBoxAnswers();
-        itemBreakMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"item break: load={itemBreakMovie.Loaded}");
-        uiRoot.AddChild(itemBreakMovie);
-        c.PlaceBesideInventory();
+        reopenItemBreak = () =>
+        {
+            if (itemBreak != c || c.IsClosed || itemBreakMovie == null) return;
+            var held = c.Unanswered;
+            var at = c.CoversStage || c.Host?.Entity is not AsDisplayObject was ? null : ((double X, double Y)?)(was.x, was.y);
+            c.Redrawn = true;
+            c.Close();
+            Drop();
+            again(held);
+            if (at is { } p && itemBreak != c && ItemBreakOpen) itemBreak.StandAt(p.X, p.Y);
+        };
+        itemBreakMovie = m = NewBreakView(c, donation: c.Kind == BreakKind.Donation, () => { if (itemBreak == c) reopenItemBreak?.Invoke(); });
+        uiRoot.AddChild(m);
+        PhoneBreak?.OpenBag();
     }
 
     /// <summary>--uigen-open itembreak: the dialog on a local manager with one item in the bag, for the gallery (no server).</summary>
@@ -176,10 +218,7 @@ public partial class HudScene
         mgr.ItemName = i => ItemTooltip.FormatName(hudModel.Tables, i);
         mgr.TextColor = hudModel.Tables.Items.TextColor;
         var c = new ItemBreakDialogController(false) { Mgr = mgr };
-        c.Unloaded += () => { itemBreakMovie?.Host.Unload(); itemBreakMovie?.QueueFree(); itemBreakMovie = null; };
-        itemBreak = c;
-        itemBreakMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        uiRoot.AddChild(itemBreakMovie);
+        ShowItemBreak(c, () => { }, _ => { });
         mgr.OnPacket(new ItemDismantlePacket(1) { Uid = 1, Slots = new[] { new DismantleSlot(0, 1, 1) } });
     }
 

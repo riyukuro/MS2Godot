@@ -69,22 +69,7 @@ public abstract class PhoneTradeWindow : PhoneWindow, IPhoneBagPage
     protected abstract void BagLost();
 
     /// <summary>The bag's categories in a column of their own, with a dot at those that have new things.</summary>
-    protected void BagKinds(PhoneArea area, Action<int> pick)
-    {
-        var cells = new List<PhoneKit.Cell>();
-        for (int i = 0; i < Bag.Tabs.Count; i++)
-        {
-            int n = i;
-            string icon = PhoneBagWindow.CategoryPicture(Bag.Tabs[i].Tab);
-            cells.Add(new("category " + i, T(Bag.Tabs[i].Label), () => pick(n), Icon: icon != null && Kit.Font.Shape(icon) > 0 ? icon : null));
-        }
-        Kit.Column(area, "categories", area.Box.Less(M.CellGap), M.S(204), cells, Bag.Tab);
-        for (int i = 0; i < area.List.Parts.Count && i < cells.Count; i++)
-        {
-            area.List.Parts[i].Dot = Bag.IsNew(i);
-            if (Bag.IsNew(i) && area.List.Parts[i].Box.Bottom > area.List.View.H && area.Find("categories next") is { } next) next.Dot = true;
-        }
-    }
+    protected void BagKinds(PhoneArea area, Action<int> pick) => Bag.BuildKinds(Kit, area, T, pick);
 
     // ---- cards
 

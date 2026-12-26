@@ -119,3 +119,13 @@ One movie with up to five pages: gem upgrade, gems in and out, unlocking, socket
 - One request is out for the whole window, whichever page asked. Its answer goes to that page, also after the tab was changed.
 - `SocketFilm` places every part from the page's own frames. Bursts that the movie repeats go on after the film has ended.
 - `DrawPulsing` draws a text whose light goes up and down with a clip, `DrawAllLines(marked:, centred:)` a help text with its colours.
+
+## Dismantling and donating items
+
+Two movies over one controller: a list of items, what they give, one button and a film that ends with the server's answer.
+
+- The rules and the frames stand in `BreakWindowState`, the desktop places in `BreakWindow`, the phone page in `PhoneBreakWindow`. What may be
+  listed, the questions before good items and the numbers shown stay in `ItemBreakManager`.
+- The request goes out when the film reaches its frame, and only its own answer ends it. `TakeOver` moves list, question and request.
+- `PhoneWorkWindow` is the phone page with the bag inside: `HudScene.HoldBag` lends it the bag, a tap puts an item in or takes it out, a long
+  press shows its details. Windows that work on items of the bag can use it as their base.

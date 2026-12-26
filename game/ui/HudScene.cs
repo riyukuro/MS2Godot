@@ -1985,7 +1985,7 @@ public partial class HudScene : Node, IUiStageHost
             UpperHpBar = TargetBar,
             TickMs = () => (uint)Time.GetTicksMsec(),
             IsClassicBanners = () => Settings.ClassicSystemBanners,
-            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhonePartySearch(text),
+            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhoneWork(text) || SayInPhonePartySearch(text),
         };
         SystemText.SystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound (the emergency line's "emergency_notice")
         SystemText.MessageShown += GameTts.SpeakNotice;      // opt-in accessibility TTS across all system notice paths
@@ -7129,6 +7129,7 @@ public partial class HudScene : Node, IUiStageHost
         if (PhoneShop is { } goods) { ShowShopBag(c, goods); return; }
         if (PhoneMarket is { } market) { ShowShopBag(c, market); return; }
         if (PhoneTrade is { } offers) { ShowShopBag(c, offers); return; }
+        if (PhoneWork is { } work) { ShowShopBag(c, work); return; }
         BindBoxAnswers();
         if (PhoneBagSet() is { } phone) { ShowPhoneBag(c, phone); return; }
         // the window the player chose, read at each open: the movie, or the same controller in the window drawn without one

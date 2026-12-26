@@ -40,7 +40,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         CloseEdges = new PhoneRect(materials.Box.Right - close, materials.Box.Y, close, materials.Box.H);
     }
 
-    public void Closed() => Rest();
+    public virtual void Closed() => Rest();
 
     // ---- the film
 
@@ -50,6 +50,9 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     /// <summary>The part of the desktop window the film takes up.</summary>
     protected virtual (double Width, double Height) FilmSize => (EnchantWindow.PanelWidth, EnchantWindow.PanelHeight);
 
+    /// <summary>Whether only that part shows, and nothing of the desktop window around it.</summary>
+    protected virtual bool CutsFilm => false;
+
     /// <summary>Where the film's panel stands and how large: whole, in the middle of the item's half and inside its line.</summary>
     public (PhoneRect Box, double X, double Y, double Scale) FilmPlace
     {
@@ -58,7 +61,8 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
             var box = item.Box.Less(M.S(6));
             var (width, height) = FilmSize;
             double scale = Math.Min(box.W / width, box.H / height);
-            return (box, box.X + (box.W - scale * width) / 2, box.Y + (box.H - scale * height) / 2, scale);
+            double x = box.X + (box.W - scale * width) / 2, y = box.Y + (box.H - scale * height) / 2;
+            return (CutsFilm ? new((int)x, (int)y, (int)(scale * width), (int)(scale * height)) : box, x, y, scale);
         }
     }
 
@@ -231,9 +235,12 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
 
     // ---- what an item is
 
-    void ShowDetails(string binding)
+    /// <summary>What there is to say about a slot's item, null for nothing.</summary>
+    protected virtual IReadOnlyDictionary<string, object> TipOf(string binding) => Tip(binding);
+
+    protected void ShowDetails(string binding)
     {
-        if (binding == null || Tip(binding) is not { } tip) return;
+        if (binding == null || TipOf(binding) is not { } tip) return;
         details.Clear();
         ItemSheet.Fill(details, tip, "", "");
         (details.Slot, details.Binding) = (0, binding);
