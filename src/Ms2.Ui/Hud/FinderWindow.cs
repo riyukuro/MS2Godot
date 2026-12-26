@@ -156,8 +156,12 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
     readonly List<object> rooms = new();
     int lit;
 
-    public FinderWindow(FinderModel model = null) : base(model, new ListScroll())
+    /// <summary>Whether the reward box has its info sign: the global version's file makes it too small to see.</summary>
+    public readonly bool HasInfo;
+
+    public FinderWindow(FinderModel model = null, bool info = true) : base(model, new ListScroll())
     {
+        HasInfo = info;
         LayOut(true);
         lit = FirstMedium();
     }
@@ -235,7 +239,7 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
         if (MatchBox.Has(x, y)) return At(MatchPart);
         if (SettingBox.Has(x, y)) return At(FinderPart.Setting);
         if (DetailBox.Has(x, y)) return At(FinderPart.Detail);
-        if (InfoBox.Has(x, y)) return At(FinderPart.Info);
+        if (HasInfo && InfoBox.Has(x, y)) return At(FinderPart.Info);
         if (SlotPlace.Has(x, y)) return At(FinderPart.Slot);
         if (LevelTab)
             for (int i = 0; i < Model.Levels.Count; i++) if (LevelBox(i).Has(x, y)) return At(FinderPart.Level, i);
@@ -324,8 +328,8 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
     public override PlainHit PadFirst => Layout.Tiles.Count > 0 ? At(FinderPart.Tile, Layout.Tiles[0].Index) : At(FinderPart.Close);
 }
 
-public sealed class FinderWindowHost(DungeonControlCenterController controller, FinderModel model = null)
-    : PlainWindowHost<FinderWindow, FinderModel>(controller, new(model))
+public sealed class FinderWindowHost(DungeonControlCenterController controller, FinderModel model = null, bool info = true)
+    : PlainWindowHost<FinderWindow, FinderModel>(controller, new(model, info))
 {
     protected override ChatRect SlotBox(PlainHit hit) => FinderWindow.SlotBox;
     /// <summary>The start of a search and a lobby go out at once.</summary>

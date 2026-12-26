@@ -164,7 +164,7 @@ public partial class HudScene
     PlainView<DungeonControlCenterController, FinderModel> FinderView => finderView ??= new()
     {
         Hud = this, Model = () => dungeonModel ??= NewModel(hudModel), Art = new(Native.FinderCanvas.Movie, Native.FinderCanvas.Ask),
-        Desktop = static (c, _) => new FinderWindowHost(c), Page = static kit => new PhoneFinderWindow(kit),
+        Desktop = static (c, art) => new FinderWindowHost(c, info: Native.FinderCanvas.HasInfo(art.Pictures)), Page = static kit => new PhoneFinderWindow(kit),
         Draws = (host, art, image, missing) => new Native.FinderCanvas((FinderWindowHost)host, assets, art, image, missing),
         Open = () => (dungeonControlCenter, dungeonControlCenterMovie), Keep = m => dungeonControlCenterMovie = m,
     };

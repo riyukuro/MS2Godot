@@ -17,6 +17,8 @@ public sealed partial class FinderCanvas : PlainCanvas
         Detail = "export_btn_minimize_window", Info = "export_btn_info", Text = "$s_dungeon_control_center_";
     const int SelectedFrame = 40;
     static readonly StringName NodeName = "FinderCanvas";
+    /// <summary>What a level's ribbon has for its words.</summary>
+    const double RibbonRoom = 84;
     static readonly int[] LevelsDrawn = { 1, 50, 60, 70 };
     static readonly string[] Heads = { Of + "TileContainerRecommend", Of + "TileContainerScenario", Of + "TileContainerEtc" };
     static readonly string[] TileOf = { Of + "dungeonTileBig", Of + "dungeonTileSmall", Of + "dungeonTileMedium" };
@@ -45,6 +47,9 @@ public sealed partial class FinderCanvas : PlainCanvas
         (this.host, win) = (host, host.Window);
         Name = NodeName;
     }
+
+    /// <summary>Whether the file shows the reward box's info sign.</summary>
+    public static bool HasInfo(NativePictures p) => p.TransformOf(Reward, "m_infoIcon") is { } at && at.X.Length() > 0.1f;
 
     static string LevelOf(int level) => Of + "DungeonLv" + level;
     /// <summary>The sparks over the chosen button; the first two have none.</summary>
@@ -128,10 +133,12 @@ public sealed partial class FinderCanvas : PlainCanvas
         One(p.Layer, Named(picture, TextField), assets.Str(Text + text), at);
     }
 
+    /// <summary>The words keep their shape on a button that is made wider.</summary>
     void DrawLabel(Part p, NativePicture picture, Vector2 at, string text)
     {
         DrawPicture(p.Layer, picture, at);
-        Lines(p.Layer, Named(picture, TextField), assets.Str(Text + text), at);
+        var field = Named(picture, TextField);
+        Lines(p.Layer, field with { Scale = new Vector2(field.Scale.Y, field.Scale.Y) }, assets.Str(Text + text), at);
     }
 
     void DrawFind(Part p, Vector2 at, string text)
@@ -154,8 +161,11 @@ public sealed partial class FinderCanvas : PlainCanvas
     {
         var (at, picture) = (LevelAt(PlaceOf(p.Index)), pics.Get(p.Symbol, p.Frame));
         DrawPicture(p.Layer, picture, at);
-        One(p.Layer, Named(picture, TextField), assets.Str(Text + "dungeon_select_lv" + LevelsDrawn[p.Index]), at);
+        One(p.Layer, Named(picture, TextField), assets.Str(Text + "dungeon_select_lv" + LevelsDrawn[p.Index]), at, RibbonRoom);
     }
+
+    /// <summary>The two big counts are large at every text size: larger ones would run into the lines above and below them.</summary>
+    protected override PaintStyle StyleOf(PictureText t) => t.Name is "m_rewardWeekly" or "m_rewardCount" ? t.Style : base.StyleOf(t);
 
     void DrawLobby(Part p)
     {
@@ -199,7 +209,7 @@ public sealed partial class FinderCanvas : PlainCanvas
         else { Hide(cancel); ShowAgain(match, win.StateOf(new((int)FinderPart.Match)), false); }
         ShowAgain(setting, win.StateOf(new((int)FinderPart.Setting)), false);
         ShowAgain(detail, win.StateOf(new((int)FinderPart.Detail)), false);
-        ShowAgain(info, win.StateOf(new((int)FinderPart.Info)), false);
+        if (win.HasInfo) ShowAgain(info, win.StateOf(new((int)FinderPart.Info)), false);
         FillBusy(m.Matching);
         FillLevels(rows);
         FillList(rows);

@@ -118,6 +118,18 @@ public class FinderWindowTests
             Assert.That(t.Box.X >= FinderWindow.ListX && t.Box.Right() <= 1337, Is.True, t.ToString());
     }
 
+    /// <summary>The global version's file has the info sign too small to see: nothing answers there then.</summary>
+    [Test]
+    public void AnInfoSignThatIsNotShownTakesNoMouse()
+    {
+        var (x, y) = (FinderWindow.InfoBox.X + 5, FinderWindow.InfoBox.Y + 5);
+        Assert.Multiple(() =>
+        {
+            Assert.That(new FinderWindow().HitTest(x, y).Part, Is.EqualTo((int)FinderPart.Info));
+            Assert.That(new FinderWindow(info: false).HitTest(x, y).Part, Is.Not.EqualTo((int)FinderPart.Info));
+        });
+    }
+
     [Test, GameData]
     public void TheListEndsWithItsLastRoomInView()
     {
