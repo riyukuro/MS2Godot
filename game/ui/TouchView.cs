@@ -166,6 +166,22 @@ public sealed partial class TouchView : Node2D
     }
 
     /// <summary>Once a frame while the controls are up: redraws the items whose content changed.</summary>
+    float coveredTo;
+
+    /// <summary>What covers the screen from its left edge up to here, in pixels: a left-handed player's buttons are drawn beside it.</summary>
+    public float CoveredTo
+    {
+        get => coveredTo;
+        set
+        {
+            if (value == coveredTo) return;
+            coveredTo = value;
+            const float Far = 1 << 16;
+            RenderingServer.CanvasItemSetCustomRect(GetCanvasItem(), value > 0f, new Rect2(value, -Far, 2 * Far, 2 * Far));
+            RenderingServer.CanvasItemSetClip(GetCanvasItem(), value > 0f);
+        }
+    }
+
     public void Sync()
     {
         int pressed = 0;
