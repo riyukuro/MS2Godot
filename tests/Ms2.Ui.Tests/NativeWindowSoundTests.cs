@@ -44,7 +44,7 @@ public class NativeWindowSoundTests
             "Line", "Hole" },
         [nameof(BreakWindow)] = new[] { "None", "Body", "DragBar", "Info", "Item", "Result", "Preview", "BarTrack" },
         [nameof(MergeWindow)] = new[] { "None", "Body", "Item", "Crystal", "Picked", "Need", "Info", "BarTrack" },
-        [nameof(ScrollWindow)] = new[] { "None", "Body", "Bar", "Slot" },
+        [nameof(ScrollWindow)] = new[] { "None", "Body", "Bar", "Slot", "Count", "Values" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Attack", "MissionPanel", "RewardSlot" },
     };
 
