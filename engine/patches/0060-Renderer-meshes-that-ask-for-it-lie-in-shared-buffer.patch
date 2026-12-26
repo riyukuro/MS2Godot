@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
-Date: Fri, 25 Dec 2026 07:06:19 -0600
+Date: Fri, 25 Dec 2026 18:22:05 -0600
 Subject: [PATCH] Renderer: meshes that ask for it lie in shared buffers
 
 A surface with ARRAY_FLAG_SHARED_BUFFERS (no skeleton, no blend shapes, no LODs) gets a range of a page that holds the
@@ -13,13 +13,17 @@ meshes does not pay for a large page. A page without surfaces is freed. New data
 draws.
 
 Only on devices with the new feature SUPPORTS_DRAW_TABLES (Vulkan: indirect calls with many draws and a first instance,
-non-uniform indexing of a variable, partly bound texture array, and limits that hold it); the OS feature "draw_tables"
-says so to a project. Elsewhere the flag has no effect.
+non-uniform indexing of a variable, partly bound texture array, and limits that hold it, 2^20 draws in one call among
+them); the OS feature "draw_tables" says so to a project. Elsewhere the flag has no effect.
+
+The module ms2_nif takes a flag for it, SURFACE_SHARED, so the meshes it makes from a model file can lie there too.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- .../vulkan/rendering_device_driver_vulkan.cpp |  24 +-
+ .../vulkan/rendering_device_driver_vulkan.cpp |  25 +-
  .../vulkan/rendering_device_driver_vulkan.h   |   1 +
+ modules/ms2_nif/ms2_nif_server.cpp            |   3 +-
+ modules/ms2_nif/ms2_nif_server.h              |   1 +
  .../forward_clustered/render_raytracing.cpp   |  27 +-
  servers/rendering/renderer_rd/mesh_pool.cpp   | 251 ++++++++++++++++++
  servers/rendering/renderer_rd/mesh_pool.h     | 142 ++++++++++
@@ -28,15 +32,15 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
  .../renderer_rd/storage_rd/utilities.cpp      |   6 +
  servers/rendering/rendering_device_commons.h  |   2 +
  servers/rendering/rendering_server_enums.h    |   7 +-
- 10 files changed, 633 insertions(+), 13 deletions(-)
+ 12 files changed, 637 insertions(+), 14 deletions(-)
  create mode 100644 servers/rendering/renderer_rd/mesh_pool.cpp
  create mode 100644 servers/rendering/renderer_rd/mesh_pool.h
 
 diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
-index ff6be2c..1a0b1f9 100644
+index ff6be2c..e7adaa0 100644
 --- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
 +++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
-@@ -1549,12 +1549,24 @@ Error RenderingDeviceDriverVulkan::_initialize_device(const LocalVector<VkDevice
+@@ -1549,12 +1549,25 @@ Error RenderingDeviceDriverVulkan::_initialize_device(const LocalVector<VkDevice
  		create_info_next = &ray_query_features;
  	}
  
@@ -50,6 +54,7 @@ index ff6be2c..1a0b1f9 100644
 +		draw_tables_support = descriptor_indexing_capabilities.shader_sampled_image_array_non_uniform_indexing && descriptor_indexing_capabilities.descriptor_binding_partially_bound &&
 +				descriptor_indexing_capabilities.descriptor_binding_variable_descriptor_count && descriptor_indexing_capabilities.runtime_descriptor_array &&
 +				requested_device_features.multiDrawIndirect && requested_device_features.drawIndirectFirstInstance &&
++				limits.maxDrawIndirectCount >= (1u << 20) && // As many as the renderer's lists merge.
 +				limits.maxPerStageDescriptorSampledImages >= REQUIRED_SAMPLED_IMAGES && limits.maxDescriptorSetSampledImages >= REQUIRED_SAMPLED_IMAGES &&
 +				limits.maxPerStageResources >= REQUIRED_SAMPLED_IMAGES + 1024;
 +	}
@@ -64,7 +69,7 @@ index ff6be2c..1a0b1f9 100644
  		descriptor_indexing_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
  		descriptor_indexing_features.pNext = create_info_next;
  		descriptor_indexing_features.shaderSampledImageArrayNonUniformIndexing = descriptor_indexing_capabilities.shader_sampled_image_array_non_uniform_indexing;
-@@ -4556,6 +4568,9 @@ void RenderingDeviceDriverVulkan::_respv_cache_remove(const ShaderInfo *p_shader
+@@ -4556,6 +4569,9 @@ void RenderingDeviceDriverVulkan::_respv_cache_remove(const ShaderInfo *p_shader
  	}
  }
  
@@ -74,7 +79,7 @@ index ff6be2c..1a0b1f9 100644
  RDD::ShaderID RenderingDeviceDriverVulkan::shader_create_from_container(const Ref<RenderingShaderContainer> &p_shader_container, const Vector<ImmutableSampler> &p_immutable_samplers) {
  	ShaderReflection shader_refl = p_shader_container->get_shader_reflection();
  	ShaderInfo shader_info;
-@@ -4568,7 +4583,6 @@ RDD::ShaderID RenderingDeviceDriverVulkan::shader_create_from_container(const Re
+@@ -4568,7 +4584,6 @@ RDD::ShaderID RenderingDeviceDriverVulkan::shader_create_from_container(const Re
  	}
  
  	// Set bindings.
@@ -82,7 +87,7 @@ index ff6be2c..1a0b1f9 100644
  	Vector<Vector<VkDescriptorSetLayoutBinding>> vk_set_bindings;
  	vk_set_bindings.resize(shader_refl.uniform_sets.size());
  	for (uint32_t i = 0; i < shader_refl.uniform_sets.size(); i++) {
-@@ -8098,6 +8112,8 @@ bool RenderingDeviceDriverVulkan::has_feature(Features p_feature) {
+@@ -8098,6 +8113,8 @@ bool RenderingDeviceDriverVulkan::has_feature(Features p_feature) {
  #endif // defined(WINDOWS_ENABLED)
  		case SUPPORTS_GPU_MAPPABLE_BUFFER:
  			return device_local_host_visible_host_coherent_memory_support;
@@ -103,6 +108,32 @@ index bfcc162..c9673ed 100644
  	bool pipeline_cache_control_support = false;
  	bool device_fault_support = false;
  	bool framebuffer_depth_resolve = false;
+diff --git a/modules/ms2_nif/ms2_nif_server.cpp b/modules/ms2_nif/ms2_nif_server.cpp
+index 18628c7..dd764a0 100644
+--- a/modules/ms2_nif/ms2_nif_server.cpp
++++ b/modules/ms2_nif/ms2_nif_server.cpp
+@@ -144,7 +144,8 @@ Ref<ArrayMesh> MS2NifServer::make_mesh(int64_t p_request) {
+ 	}
+ 	Ref<ArrayMesh> mesh;
+ 	mesh.instantiate();
+-	mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
++	const uint64_t format = (q->flags & SURFACE_SHARED) ? uint64_t(RSE::ARRAY_FLAG_SHARED_BUFFERS) : 0;
++	mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays, TypedArray<Array>(), Dictionary(), BitField<Mesh::ArrayFormat>(format));
+ 	return mesh->get_surface_count() ? mesh : Ref<ArrayMesh>();
+ }
+ 
+diff --git a/modules/ms2_nif/ms2_nif_server.h b/modules/ms2_nif/ms2_nif_server.h
+index 277c527..6d17726 100644
+--- a/modules/ms2_nif/ms2_nif_server.h
++++ b/modules/ms2_nif/ms2_nif_server.h
+@@ -47,6 +47,7 @@ public:
+ 		SURFACE_COLOR = 2, // the vertex colours as COLOR
+ 		SURFACE_SKIN = 4, // bones and weights: a vertex' joint is joint_map[joint]
+ 		SURFACE_ON_BONE = 8, // every vertex moves with bone joint_map[0]
++		SURFACE_SHARED = 16, // may lie in vertex and index buffers it shares with other meshes
+ 	};
+ 
+ 	struct SurfaceRequest {
 diff --git a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp b/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
 index 02b532b..2a719d3 100644
 --- a/servers/rendering/renderer_rd/forward_clustered/render_raytracing.cpp
@@ -833,17 +864,17 @@ index c1c0ad7..f89f2fc 100644
  			}
  		}
 diff --git a/servers/rendering/renderer_rd/storage_rd/mesh_storage.h b/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
-index 89cd528..af1ad31 100644
+index 89cd528..3fb66c4 100644
 --- a/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
 +++ b/servers/rendering/renderer_rd/storage_rd/mesh_storage.h
-@@ -30,6 +30,7 @@
- 
- #pragma once
- 
-+#include "servers/rendering/renderer_rd/mesh_pool.h"
- #include "core/templates/local_vector.h"
+@@ -34,6 +34,7 @@
  #include "core/templates/rid_owner.h"
  #include "core/templates/self_list.h"
+ #include "servers/rendering/renderer_compositor.h"
++#include "servers/rendering/renderer_rd/mesh_pool.h"
+ #include "servers/rendering/renderer_rd/shaders/skeleton.glsl.gen.h"
+ #include "servers/rendering/rendering_server_globals.h"
+ #include "servers/rendering/storage/mesh_storage.h"
 @@ -79,6 +80,8 @@ private:
  			RSE::PrimitiveType primitive = RSE::PRIMITIVE_POINTS;
  			uint64_t format = 0;
@@ -952,3 +983,6 @@ index acf9073..a24236d 100644
  
  	ARRAY_FLAG_FORMAT_VERSION_BASE = ARRAY_COMPRESS_FLAGS_BASE + 10,
  	ARRAY_FLAG_FORMAT_VERSION_SHIFT = ARRAY_FLAG_FORMAT_VERSION_BASE,
+-- 
+2.56.1
+
