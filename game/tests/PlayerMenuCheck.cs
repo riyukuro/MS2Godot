@@ -158,7 +158,11 @@ public partial class PlayerMenuDriver : WindowDriver
         double number0 = number.Position.Y - w.Y, number1 = number.End.Y - w.Y;
         GD.Print(FormattableString.Invariant($"   {name}: the trophy number from {number0:0.0} to {number1:0.0} of {PlayerMenuWindow.ProfileHead}"));
         Check(number1 <= PlayerMenuWindow.ProfileHead - 1.5, name + ": the trophy number is clear of the lines");
-        Same(name + ": the trophy number's middle", number.GetCenter().Y - w.Y, 175.5, near + 1.5);
+        // the sign is the first thing drawn on that line; the movie's number has its middle within a pixel of the sign's
+        var line = ink(name + " trophy line", w.X + 12, top, PlayerMenuWindow.Width - 24, room, 60);
+        var sign = ink(name + " trophy sign", line.Position.X - 1, top, 14, room, 60);
+        GD.Print(FormattableString.Invariant($"   {name}: the trophy sign from {sign.Position.Y - w.Y:0.0} to {sign.End.Y - w.Y:0.0}"));
+        Same(name + ": the trophy number's middle beside its sign", number.GetCenter().Y, sign.GetCenter().Y, near + 0.5);
     }
 
     (double, double, double, double) LineBox(int i) => (Win.X + PlayerMenuWindow.LineX, Win.Y + Win.LineY(i), PlayerMenuWindow.LineWidth, PlayerMenuWindow.LineHeight);
