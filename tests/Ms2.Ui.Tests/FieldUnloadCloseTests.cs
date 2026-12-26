@@ -147,6 +147,7 @@ public class FieldUnloadCloseTests
             nameof(QuestGuideController), nameof(RecallScrollNotifyController),
             nameof(HighlightGameMenuController),   // 0x4f75 on feature 0xdd, uiservice.cpp:778
             nameof(WhisperNotifyController),       // 0x4e5e, uiservice.cpp:733
+            nameof(PhoneHouseController),          // ours: closed it is a card of the phone's HUD; the open page is closed (its own test)
         }.OrderBy(n => n, StringComparer.Ordinal).ToArray()));
         foreach (var t in new[] { typeof(TriggerTimerDialogController), typeof(TimerDialogController), typeof(RevivalDialogController),
                      typeof(NpcDuelHpBarController), typeof(GlobalPortalController), typeof(SystemShopController), typeof(HomeMenuDialogController),
