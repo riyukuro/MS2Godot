@@ -57,9 +57,11 @@ public sealed partial class HeadGaugeLookCheck : Node
         foreach (string s in (Arg("--sizes") ?? "1280x720,1920x1080").Split(','))
         {
             var n = s.Split('x').Select(int.Parse).ToArray();
+            GetWindow().ContentScaleMode = Window.ContentScaleModeEnum.Disabled;   // the window's own pixels, as in the game
             GetWindow().Size = new Vector2I(n[0], n[1]);
             await Frames(3);
             var window = GetViewport().GetVisibleRect().Size;
+            if (window != new Vector2(n[0], n[1])) fails.Add($"the window is {window}, not {s}");
             await Both(s + "-shields", window, ShieldPage);
             await Both(s + "-hexagon", window, HexagonPage);
         }
