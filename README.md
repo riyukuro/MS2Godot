@@ -107,7 +107,7 @@ godot-mono --path .
 `godot-mono` is the name of the Godot .NET binary on some distributions; use whatever your install calls it, or open
 `game/project.godot` in the editor and press Play.
 
-Use our patched 4.8 build of the engine (Releases, the newest tag `engine-4.8-stable-msN`, made from `engine/patches`). It
+Use our patched 4.8 build of the engine (Releases, the tag `engine/release.txt` names, made from `engine/patches`). It
 plays the client's keyframe files itself: on stock Godot 4.8 the game starts, but characters and animated props stand still
 ([docs/native-poses.md](docs/native-poses.md)). It also fixes the engine bugs in the separate render thread and runs the
 game on it: the main thread is then busy for about 1 to 2.5 ms a frame instead of the whole frame

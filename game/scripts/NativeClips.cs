@@ -31,17 +31,21 @@ public static unsafe class NativeClips
     }
 
     const int Version = 1;
-    static readonly Lazy<nint> api = new(Look);
+    static readonly Lazy<(nint Api, string Fault)> look = new(Look);
+    static nint Core => look.Value.Api;
+
+    /// <summary>Why this engine cannot play the client's keyframe files, null when it can. The game's start reads it first, on the main
+    /// thread (<see cref="EngineNeeds"/>).</summary>
+    public static string Fault => look.Value.Fault;
 
     static readonly StringName Class = "MS2PoseServer", GetApi = "get_clip_api";
 
-    static nint Look()
+    static (nint, string) Look()
     {
-        if (!ClassDB.ClassExists(Class) || !ClassDB.ClassHasMethod(Class, GetApi)) { EngineCalls.Warn("animation: this engine build cannot play the client's keyframe files, so characters and props stand still; use the engine build the README names"); return 0; }
+        if (!ClassDB.ClassExists(Class) || !ClassDB.ClassHasMethod(Class, GetApi)) return (0, "this engine build cannot play the client's keyframe files");
         var a = (Api*)(nint)ClassDB.ClassCallStatic(Class, GetApi).AsInt64();
-        if (a->Version == Version && a->ControllerSize == sizeof(Controller)) return (nint)a;
-        EngineCalls.Warn($"native clips: the engine's module is version {a->Version}, a controller {a->ControllerSize} bytes; the game's {Version}, {sizeof(Controller)}");
-        return 0;
+        if (a->Version == Version && a->ControllerSize == sizeof(Controller)) return ((nint)a, null);
+        return (0, $"this engine build plays keyframe files by another interface (version {a->Version}, a controller of {a->ControllerSize} bytes; the game's {Version}, {sizeof(Controller)})");
     }
 
     /// <summary>A scene node a model's own controllers move: a rigid mesh, or a node such a mesh hangs from. <paramref name="Name"/>:
@@ -53,7 +57,7 @@ public static unsafe class NativeClips
     sealed class Handle(nint at)
     {
         public readonly nint At = at;
-        ~Handle() => ((Api*)api.Value)->TargetsFree(At);
+        ~Handle() => ((Api*)Core)->TargetsFree(At);
     }
 
     /// <summary>What the clips of one model can move, in the engine: its bones, then <see cref="Node"/>s.</summary>
@@ -96,12 +100,12 @@ public static unsafe class NativeClips
                 l.Add(i);
             }
             fixed (NativePoses.BoneDesc* b = bones) fixed (byte* n = names.ToArray()) fixed (byte* p = paths.ToArray())
-                engine = new(((Api*)api.Value)->TargetsCreate(b, count, n, p));
+                engine = new(((Api*)Core)->TargetsCreate(b, count, n, p));
         }
 
         public Clip Read(KfAnimation kf, out string why)
         {
-            var a = (Api*)api.Value;
+            var a = (Api*)Core;
             var src = kf.Source;
             NativePoses.ClipInfo info;
             var err = stackalloc byte[160];
@@ -153,12 +157,12 @@ public static unsafe class NativeClips
         internal Clip(nint at, long bytes) { this.at = at; Bytes = bytes; }
         ~Clip() => Free();
         public void Dispose() { Free(); GC.SuppressFinalize(this); }
-        void Free() { if (at != 0) ((Api*)api.Value)->Free(at); at = 0; }
+        void Free() { if (at != 0) ((Api*)Core)->Free(at); at = 0; }
 
         /// <summary>A track for every bone's part the file has keys for, on <paramref name="anim"/>, which keeps the keys (main thread).</summary>
         public void AddTo(Animation anim)
         {
-            if (((Api*)api.Value)->Add(at, anim.GetInstanceId()) < 0) GD.PushError("native clips: the animation has keys of another file");
+            if (((Api*)Core)->Add(at, anim.GetInstanceId()) < 0) GD.PushError("native clips: the animation has keys of another file");
             GC.KeepAlive(this);
         }
     }
@@ -166,11 +170,12 @@ public static unsafe class NativeClips
     static readonly ConditionalWeakTable<ModelData, Targets> targets = new();
 
     /// <summary>The bone tracks of <paramref name="kf"/> on <paramref name="md"/> from the file's keys; null, with a warning, when the
-    /// engine cannot read them, for a clip that is from no file, and in an engine without the module (warned once). Any thread. <paramref name="nodes"/>: the scene nodes a nif's own
+    /// engine cannot read them; null for a clip that is from no file, and in an engine that has no such player
+    /// (<see cref="Fault"/>, said at the start). Any thread. <paramref name="nodes"/>: the scene nodes a nif's own
     /// controllers move beside the bones; <paramref name="md"/> null: they are all it moves.</summary>
     public static Clip Read(KfAnimation kf, ModelData md, IReadOnlyList<Node> nodes = null)
     {
-        if (kf.Source == null || api.Value == 0) return null;
+        if (kf.Source == null || Core == 0) return null;
         var t = nodes is { Count: > 0 } ? new Targets(md, nodes) : targets.GetValue(md, m => new Targets(m, null));
         var c = t.Read(kf, out string why);
         if (c == null) EngineCalls.Warn($"native clips: {kf.Name}: {why}");

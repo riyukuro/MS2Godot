@@ -1,0 +1,55 @@
+using System.IO;
+using System.Linq;
+using Godot;
+
+namespace Ms2Godot;
+
+/// <summary>
+/// What the game cannot do without in the engine it runs on, looked at once as it starts (main thread, the first autoload): the
+/// player of the client's keyframe files (<see cref="NativeClips"/>), without which every character and moving prop stands still. A
+/// fault is one line at the top of the log that names the engine release this game is built for (engine/release.txt, kept in the
+/// assembly). The game goes on: it can still be looked at. A check scene and the perf gate end there with <see cref="ExitCode"/>,
+/// as what they measure would be wrong; <c>--engine-check</c> only answers, for the scripts that run many of them and for the export.
+/// </summary>
+public static class EngineNeeds
+{
+    public const int ExitCode = 3;
+    /// <summary>How the line begins; the scripts look for it.</summary>
+    public const string Mark = "engine: WRONG BUILD";
+
+    /// <summary>The release tag engine/release.txt named when the game was built.</summary>
+    public static string Release { get; } = ReadRelease();
+
+    static string ReadRelease()
+    {
+        using var s = typeof(EngineNeeds).Assembly.GetManifestResourceStream("engine-release.txt");
+        if (s == null) return "named in engine/release.txt";
+        using var r = new StreamReader(s);
+        while (r.ReadLine() is { } line)
+            if (line.StartsWith("tag ", System.StringComparison.Ordinal)) return line[4..].Trim();
+        return "named in engine/release.txt";
+    }
+
+    /// <summary>The line for <paramref name="fault"/>.</summary>
+    public static string Line(string fault) =>
+        $"{Mark}: {fault}, so characters and moving props stand still. This is {Engine.GetVersionInfo()["string"]}; the game needs the engine release {Release} (README)";
+
+    public static void Look()
+    {
+        string fault = NativeClips.Fault;
+        bool asked = OS.GetCmdlineUserArgs().Contains("--engine-check");
+        if (fault != null) GD.PrintErr(Line(fault));
+        else if (asked) GD.Print($"engine: ok ({Release})");
+        if (asked || fault != null && Measures()) System.Environment.Exit(fault == null ? 0 : ExitCode);
+    }
+
+    /// <summary>A run whose result would be wrong.</summary>
+    static bool Measures()
+    {
+#if MS2_TESTHOOKS
+        return CheckProfile.IsCheckRun || !string.IsNullOrEmpty(TestHooks.Env(Hook.PERF_GATE));
+#else
+        return false;
+#endif
+    }
+}
