@@ -66,7 +66,7 @@ public partial class HudScene
         levelUpPackage.Table = questTable;
         levelUpPackage.State = log.State;
         levelUpPackage.Rule = rule;
-        levelUpPackageMovie = new MovieDialog(assets, levelUpPackage, hudModel, ScreenMode.PixelSize(GetWindow()));
+        levelUpPackageMovie = NewPackageView();
         uiRoot.AddChild(levelUpPackageMovie);
         gameMenu?.OnDialogOpened(0x4f2f);
     }

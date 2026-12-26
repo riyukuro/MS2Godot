@@ -189,3 +189,8 @@ The windows of the player's progress have no film and no frames to count: a list
 | Adventure level | `AdventureLevelView` | the older window, without weekly missions, stays a movie |
 | Abilities | `CharacterAbilityView` | Korean version only; the reset asks first |
 | Masteries | `MasteryView` | rewards, lists and pages of gathering, crafting, housing and runes |
+| Level-up guide | `LevelUpGuideView` | the ways of a level as pictures; a press opens the window or the map; a level's reward is asked for once |
+| Story quests | `LearningQuestView` | chapters that open and close, the quest's film (`WindowFilm`), one start or reward per press |
+| Level-up rewards | `LevelUpPackageView` | the rewards by level (`RewardPath`) and what is in the chosen box |
+| Dictionary | `GameDictionaryView` | only the rows on screen are made; places and persons in a text can be pressed |
+| Fishing book | `FishingBookView` | the fish of a habitat, unknown ones as a shadow |

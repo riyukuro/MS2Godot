@@ -4174,6 +4174,7 @@ public partial class HudScene : Node, IUiStageHost
                 if (i < eventWidgets.Count && eventWidgets[i].Host.Controller is Ms2.Ui.Hud.LevelUpPackageWidgetController w) w.OnQuestUpdated(id);
             levelUpGuide?.OnQuestUpdated(id);
             levelUpPackage?.OnQuestUpdated(id);
+            learningQuest?.OnQuestUpdated(id);
             int qtype = questTable?.Quest(id)?.Type ?? -1;
             if (qtype == 3)
             {
@@ -4574,7 +4575,7 @@ public partial class HudScene : Node, IUiStageHost
         }
         levelUpGuide.Table = questTable;
         levelUpGuide.State = log.State;
-        levelUpGuideMovie = new MovieDialog(assets, levelUpGuide, hudModel, ScreenMode.PixelSize(GetWindow()));
+        levelUpGuideMovie = NewGuideView();
         uiRoot.AddChild(levelUpGuideMovie);
         gameMenu?.OnDialogOpened(0x4efa);
     }
@@ -4633,7 +4634,7 @@ public partial class HudScene : Node, IUiStageHost
         }
         // the link's tab and search reach the load through OpenTabWithSearch (its fields, read by OnLoadComplete)
         if (tab >= 0) gameDictionary.OpenTabWithSearch(tab, search ?? "", true);
-        gameDictionaryMovie = new MovieDialog(assets, gameDictionary, hudModel, ScreenMode.PixelSize(GetWindow()));
+        gameDictionaryMovie = NewDictionaryView();
         uiRoot.AddChild(gameDictionaryMovie);
     }
 
@@ -4641,7 +4642,6 @@ public partial class HudScene : Node, IUiStageHost
     // ---- learning quest: uilearningquestdialog run by its own ActionScript, UILearningQuestDialog's C++ side as LearningQuestController
 
     MovieDialog learningQuestMovie;
-    MovieVideo learningQuestVideo;
     Ms2.Ui.Hud.LearningQuestController learningQuest;
     Action unwatchLearningQuest;
     static SortedDictionary<int, Ms2.Ui.Hud.LearningQuestController.Learning> learningRows;   // CLearningQuestTable, read once
@@ -4702,7 +4702,6 @@ public partial class HudScene : Node, IUiStageHost
             learningQuestMovie?.Host.Unload();
             learningQuestMovie?.QueueFree();
             learningQuestMovie = null;
-            learningQuestVideo = null;
             gameMenu?.OnDialogClosed(0x4f18);
         };
         c.LoadSeen();
@@ -4725,11 +4724,8 @@ public partial class HudScene : Node, IUiStageHost
     void OpenLearningQuestMovie()
     {
         if (learningQuestMovie != null) { learningQuestMovie.Host.Unload(); learningQuestMovie.QueueFree(); learningQuestMovie = null; }
-        var m = learningQuestMovie = new MovieDialog(assets, learningQuest, hudModel, ScreenMode.PixelSize(GetWindow()));
-        learningQuestVideo = new MovieVideo(m, assets.Packs, () =>
-            m.Host.Child("m_video") is Ms2.Avm2.Flash.AsContainer video ? video.getChildByName("videoPlayer") : null);
-        m.AddChild(learningQuestVideo);
-        uiRoot.AddChild(m);
+        learningQuestMovie = NewLearningView();
+        uiRoot.AddChild(learningQuestMovie);
         gameMenu?.OnDialogOpened(0x4f18);
     }
 
@@ -8456,6 +8452,8 @@ public partial class HudScene : Node, IUiStageHost
         ShopTick();                          // UIShopDialog::vfunc_72
         DailyMissionFrame();
         if (AdventureLevelUp) adventureLevel.Update();
+        if (LevelUpPackageOpen) levelUpPackage.Update();
+        if (levelUpGuideMovie != null) levelUpGuide.Update();
         StampEventFrame();                   // NotifyGameStart's FUN_140ed7f90
         CashAttendTick();                    // UICashAttendDialog::vfunc_15
         VipTick();                           // UIVIPDialog::vfunc_72 & UIVIPGoodsShopDialog::vfunc_72

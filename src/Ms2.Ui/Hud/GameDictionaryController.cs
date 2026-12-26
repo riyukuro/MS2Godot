@@ -20,7 +20,7 @@ namespace Ms2.Ui.Hud;
 /// (UIObject::vfunc_45, uiobject.cpp:149-168) call <see cref="OpenTabWithSearch"/> through the host's
 /// <see cref="UiModel.OpenDictionaryTabWithSearch"/>.
 /// </remarks>
-public sealed class GameDictionaryController : UiController
+public sealed partial class GameDictionaryController : UiController
 {
     /// <summary>UIGameDictionaryDialog::Entry (@0x140f47d70): the list row of an npc (type 1), monster (2) or item (3).
     /// <see cref="LevelOrGrade"/> is a monster's level (GameDictionaryManager::SetMobLevel: the npc's class) or an item's grade.</summary>
@@ -65,6 +65,8 @@ public sealed class GameDictionaryController : UiController
     {
         base.OnLoadComplete();
         CollectEntries();
+        if (Native != null) { ShowNative(); return; }
+        kept = null;
         if (Host.Child("m_inputSearch") is { } input) Host.Set(input, "text", search);      // SetTextW
         if (Host.Child("m_tab") is { } bar) Host.Set(bar, "selectedIndex", tab);
         SelectFirstRow();
@@ -105,6 +107,7 @@ public sealed class GameDictionaryController : UiController
     {
         if (Host?.Entity == null || IsClosed) return false;
         if (Model.TopLayer != Host.Id) return false;
+        if (Native != null) { if (Native.Line is { Focused: true }) Native.PickSearch(); return true; }
         if (Host.Child("m_inputSearch") is { } input && Rt.ToBoolean(Host.Get(input, "focused")))
             Search(Rt.ToString(Host.Get(input, "text")));
         return true;
@@ -118,6 +121,15 @@ public sealed class GameDictionaryController : UiController
     {
         selectFirst = selectFirstRow ? 1 : 0;
         search = text ?? "";
+        if (Native != null)
+        {
+            tab = newTab;
+            if (Host?.Entity == null || IsClosed) return;
+            Native.SetSearch(search);
+            Fill();
+            SelectFirstRow();
+            return;
+        }
         if (Host?.Entity != null && Host.Child("m_inputSearch") is { } input) Host.Set(input, "text", search);
         if (Host?.Entity != null && !IsClosed)     // vfunc_55() == 0
         {
@@ -135,7 +147,9 @@ public sealed class GameDictionaryController : UiController
     /// is selected when there is one (SetSelectedIndex(0), vfunc_24(1)); m_17c is cleared once the list is there.</summary>
     void SelectFirstRow()
     {
-        if (selectFirst == 0 || Host.Child("m_items") is not { } list) return;
+        if (selectFirst == 0) return;
+        if (Native != null) { selectFirst = 0; Native.PickRow(0); return; }
+        if (Host.Child("m_items") is not { } list) return;
         var dp = Host.Get(list, "dataProvider");
         if (!Rt.IsNullish(dp) && Rt.ToInt32(Host.Get(dp, "length")) > 0)
         {
@@ -182,16 +196,15 @@ public sealed class GameDictionaryController : UiController
     /// </summary>
     void Fill()
     {
+        chosen = null;
+        if (Native != null) { Native.SetRows(tab, [.. Found()]); return; }
         if (Host.Child("m_items") is not { } list) return;
         var dp = Host.Get(list, "dataProvider");
         if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");       // ASCoreList FUN_1422dd1d0
         Host.Set(list, "selectedIndex", -1);
-        int mask = TabTypeMask(tab);
         bool found = false;
-        foreach (var e in entries)
+        foreach (var e in Found())
         {
-            if ((TabTypeMask(e.Type) & mask) == 0) continue;
-            if (e.Name.IndexOf(search, StringComparison.OrdinalIgnoreCase) < 0) continue;
             if (!Rt.IsNullish(dp))
                 Host.Invoke(dp, "push", Host.Obj(("label", e.Name), ("id", e.Id), ("itemGrade", e.LevelOrGrade), ("type", e.Type)));   // AddItem
             found = true;
@@ -199,6 +212,14 @@ public sealed class GameDictionaryController : UiController
         Host.Invoke(list, "invalidate");       // vfunc_24(1)
         Host.Invoke(list, "validateNow");
         Host.Invoke(Host.Entity, "searchResult", found);
+    }
+
+    /// <summary>The entries of the tab whose names hold the search text.</summary>
+    IEnumerable<Entry> Found()
+    {
+        int mask = TabTypeMask(tab);
+        foreach (var e in entries)
+            if ((TabTypeMask(e.Type) & mask) != 0 && e.Name.Contains(search, StringComparison.OrdinalIgnoreCase)) yield return e;
     }
 
     /// <summary>Search (@0x140f46c90): an empty text shows the whole tab; another text is filtered first (vfunc_37: offline
@@ -225,6 +246,7 @@ public sealed class GameDictionaryController : UiController
     {
         var e = entries.FirstOrDefault(x => x.Id == id && x.Type == type && x.Name == name && x.LevelOrGrade == grade);
         if (e == null || Host.Entity == null) return;
+        chosen = e;
         var t = Model.Tables;
         var detail = new Dictionary<string, object> { ["name"] = e.Name, ["id"] = e.Id, ["itemGrade"] = e.LevelOrGrade, ["type"] = e.Type };
         switch (e.Type)
@@ -265,6 +287,12 @@ public sealed class GameDictionaryController : UiController
                 }
                 break;
             }
+        }
+        if (Native != null)
+        {
+            string Of(string key) => detail.TryGetValue(key, out var v) ? v as string ?? "" : "";
+            Native.SetDetail(new(e, Of("npcInfo"), Of("content"), Of("iconPath"), detail.TryGetValue("tooltipData", out var tip) ? tip as IReadOnlyDictionary<string, object> : null));
+            return;
         }
         Host.Invoke(Host.Entity, "setDetailInfo", Host.ToAs(detail));
     }

@@ -148,9 +148,11 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         p.Get("export_label_title");
         Rests(p, Exit);
         if (bar == null) return;
-        Rests(p, bar + "/upArrow"); Rests(p, bar + "/downArrow"); Rests(p, bar + "/thumb");
+        Rests(p, bar + "/upArrow"); Rests(p, bar + "/downArrow"); Rests(p, bar + "/thumb"); p.Get(bar + "/track", OffOf(p, bar));
         foreach (double h in heights) p.Fitted(bar, "track", 0, At(width, h));
     }
+    /// <summary>The frame of a bar's groove when there is nothing to scroll.</summary>
+    static int OffOf(NativePictures p, string bar) => p.State(bar + "/track", "disabled").End;
     /// <summary>The states of a symbol at the size a place gives it, and at its own for its text.</summary>
     protected static void AskStretched(NativePictures p, string symbol, double by, double byHeight = 1, Func<string, string, bool> part = null)
     {
@@ -406,11 +408,19 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     {
         var bar = v.List.Bar;
         bool shows = bar.Track > 0 && !v.List.Hidden && (bar.Last > 0 || BarStays(v.Up.Index));
-        if (content || v.BarHeight != (shows ? bar.Track : 0))
+        // with nothing to scroll the groove shows its switched off frame, which some bars leave empty
+        double height = !shows ? 0 : bar.Last > 0 ? bar.Track : -bar.Track;
+        if (content || v.BarHeight != height)
         {
-            v.BarHeight = shows ? bar.Track : 0;
+            v.BarHeight = height;
             v.Track.Clear();
-            if (shows) DrawPicture(v.Track, pics.Fitted(v.Bar, "track", 0, At(bar.Width, bar.Track)), At(bar.X, bar.Y + bar.Arrow));
+            if (shows && bar.Last > 0) DrawPicture(v.Track, pics.Fitted(v.Bar, "track", 0, At(bar.Width, bar.Track)), At(bar.X, bar.Y + bar.Arrow));
+            else if (shows)
+            {
+                string track = v.Bar + "/track";
+                var size = pics.Get(track).Bounds.Size;
+                DrawPicture(v.Track, pics.Get(track, OffOf(pics, v.Bar), Scaled(bar.Width / size.X, bar.Track / size.Y)), At(bar.X, bar.Y + bar.Arrow));
+            }
         }
         if (!shows) { Hide(v.Up); Hide(v.Down); Hide(v.Thumb); return; }
         ShowBar(v.Up, WindowPart.Up); ShowBar(v.Down, WindowPart.Down);
