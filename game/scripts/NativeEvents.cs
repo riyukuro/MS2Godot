@@ -27,6 +27,9 @@ public readonly struct KeyEvent
 /// <summary>What the keys of a sequence say, in the order the client is told of them.</summary>
 public sealed class KeyTexts
 {
+    /// <summary>What is told, in this order. A text that stands on n keys of the sequence is told n times at each of them: the
+    /// client registers a listener for every key, and each of them answers every key with its text. Only "start" and "end" have none
+    /// of those (animationcallbackmanager.cpp:158-169).</summary>
     public readonly (double time, string text)[] Told;
     public readonly double Duration;
     public readonly bool Loops;
@@ -34,9 +37,20 @@ public sealed class KeyTexts
     /// <param name="keys">As the files have them: the kf's, then its companion's (<see cref="Ms2.Formats.Model.KfCompanionKeys.Join"/>).</param>
     public KeyTexts(IReadOnlyList<(double time, string text)> keys, double duration, bool loops)
     {
-        Told = new (double, string)[keys?.Count ?? 0];
-        // the kf's duration as a float and its keys' times can differ in the last bit
-        for (int i = 0; i < Told.Length; i++) Told[i] = (keys[i].time > duration && keys[i].time < duration + 1e-4 ? duration : keys[i].time, keys[i].text);
+        int count = keys?.Count ?? 0;
+        var told = new List<(double, string)>(count);
+        for (int i = 0; i < count; i++)
+        {
+            var (time, text) = keys[i];
+            // the kf's duration as a float and its keys' times can differ in the last bit
+            if (time > duration && time < duration + 1e-4) time = duration;
+            int times = 1;
+            if (text is not ("start" or "end"))
+                for (int j = 0; j < count; j++)
+                    if (j != i && keys[j].text == text) times++;
+            for (; times > 0; times--) told.Add((time, text));
+        }
+        Told = told.ToArray();
         Duration = duration;
         Loops = loops;
     }

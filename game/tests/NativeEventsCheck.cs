@@ -249,6 +249,8 @@ public partial class NativeEventsCheck : Node
         var once = Make("once", new([(0, "start"), (0.5, "b"), (0.25, "a"), (1, "end"), (1.2, "never")], 1, false));
         var loop = Make("loop", new([(0, "start"), (0.5, "b"), (0.25, "a"), (1, "end"), (1.2, "never")], 1, true));
         var plain = Make("plain", new([], 1, false));
+        // three "a", one of them past the end: a listener each, so the two that come are told three times each; "A" is another text
+        var twice = Make("twice", new([(0, "start"), (0, "start"), (0.5, "a"), (0.5, "b"), (0.25, "a"), (0.25, "A"), (1, "end"), (1, "end"), (1.2, "a")], 1, false));
         using var t = new KeyTrack(player);
         player.Play("once"); Is("Play", Told(t), "");
         player.Advance(0.5); Is("the list's order", Told(t), "start b a");
@@ -269,6 +271,8 @@ public partial class NativeEventsCheck : Node
         player.Play("once"); player.Seek(0.4, true); player.Advance(0.2); Is("begun further in", Told(t), "start b a");
         var s = t.State;
         if (!s.Playing || Math.Abs(s.Position - 0.6) > 1e-5 || s.Length != 1 || s.Loops || s.Speed != 1 || s.Animation != once.Animation.GetInstanceId()) fails.Add($"state: {s.Playing} {s.Position} {s.Length} {s.Loops} {s.Speed}");
+        player.Play("twice"); player.Advance(0.3); Is("equal texts", Told(t), "start start a a a A");
+        player.Advance(1); Is("equal texts, the rest", Told(t), "a a a b end end");
         t.Follow(null);
         player.Advance(1); Is("without a player", Told(t), "");
 
@@ -292,7 +296,7 @@ public partial class NativeEventsCheck : Node
         }
         if (gone.IsAlive) fails.Add("a list nothing uses is kept");
         player.Stop();
-        foreach (var x in new[] { once, loop, plain }) library.RemoveAnimation(x.At);
+        foreach (var x in new[] { once, loop, plain, twice }) library.RemoveAnimation(x.At);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
