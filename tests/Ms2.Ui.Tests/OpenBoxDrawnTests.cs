@@ -408,6 +408,26 @@ public class OpenBoxDrawnTests
         Assert.That(r.Uses, Has.Count.EqualTo(1));
     }
 
+    /// <summary>The box that asks whether missing boxes are paid for buys what it named, not what the last press was for.</summary>
+    [GameData]
+    [Test]
+    public void ThePaidBoxesAreThoseThatWereAskedFor([ValueSource(nameof(Looks))] BoardLook look, [Values] bool ten)
+    {
+        var r = new Rig(OpenBoxKind.Lullu, look);
+        if (r.Board.Pays == null) Assert.Ignore("this box sells none");
+        var c = (ItemLulluBoxDialogController)r.C;
+        int key = ItemTags.ByName(r.Data.FunctionXmlString("keyItemTag"));
+        c.TagCount = tag => tag == key ? 100 : 0;
+        c.Mesos = () => long.MaxValue / 4;
+        r.Press(ten ? OpenBoxWindow.Ten : OpenBoxWindow.One);
+        r.Press(ten ? OpenBoxWindow.One : OpenBoxWindow.Ten);
+        Assert.That((r.Asked.Count, r.Uses.Count), Is.EqualTo((2, 0)));
+        r.Asked[0].Callback(0, null);
+        r.Asked[1].Callback(0, null);
+        r.Frames(r.ToSend + 1);
+        Assert.That(r.Uses, Is.EqualTo(new[] { ten ? "multiautoPay" : "singleautoPay" }));
+    }
+
     [GameData]
     [Test]
     public void ARareItemSoundsAndHasItsFireworks([ValueSource(nameof(Kinds))] OpenBoxKind kind, [Values(1, 10)] int count)

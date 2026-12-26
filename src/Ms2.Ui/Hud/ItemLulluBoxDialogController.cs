@@ -478,12 +478,19 @@ public sealed class ItemLulluBoxDialogController : UiController, IOpenBox
                 if (price >= 0)
                 {
                     string msg = ReplaceWords(ClientFormat.Format(t.Common(NotEnoughBoxKey) ?? "", NumberText.Group(((long)price * (need - have)).ToString(CultureInfo.InvariantCulture)), keyItem, boxItem));
+                    bool ten = multi;
                     var box = MessageBoxQueue.Create(1, msg, null, "");
                     box.Callback = (button, _) =>
                     {
                         // FUN_140e9c2a0 @0x140e9c2a0: yes checks the shown auto pay box and tries again
                         if (button == 0)
                         {
+                            if (Native != null)
+                            {
+                                // what was asked is bought, also when the other button was pressed since; nothing while a box opens
+                                if (IsClosed || Sent || !Film.Ready) return true;
+                                multi = ten;
+                            }
                             if (AutoPayVisible())
                             {
                                 if (Native != null) SetPays(true);
