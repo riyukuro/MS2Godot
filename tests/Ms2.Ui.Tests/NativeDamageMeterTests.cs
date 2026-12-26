@@ -264,6 +264,8 @@ public class NativeDamageMeterTests
         Assert.That(m.Open, Is.EqualTo(kind == "own"));
         Move(X() + 40, Y() + 65);
         Assert.That(m.Open);
+        m.Fold();
+        Assert.That(m.Open, "only a phone folds it");
         if (kind != "own") Assert.That(m.Plate.H, Is.EqualTo(268));
         int Mode() => (r.C as PartyDpsController)?.Mode ?? ((IndividualDpsController)r.C).Mode;
         Click(MeterButton.Mode);
@@ -371,5 +373,55 @@ public class NativeDamageMeterTests
         r.H.Unload();
         r.H.Release();
         Assert.DoesNotThrow(() => { m.Fold(); m.Touch = false; m.Touch = true; });
+    }
+
+    /// <summary>The touch controls say so again whenever they arrange the HUD: an open meter stays open.</summary>
+    [Test]
+    [GameData]
+    public void APhoneThatSaysSoTwiceLeavesTheMeterOpen([Values("party", "own")] string kind)
+    {
+        var m = new Rig(kind, true).Meter;
+        m.Touch = true;
+        m.Press(new object());
+        m.TakeMarks();
+        int resized = 0;
+        m.Resized = () => resized++;
+        m.Touch = true;
+        Assert.That((m.Open, resized, m.Marked), Is.EqualTo((true, 0, NativeDamageMeter.Marks.None)));
+    }
+
+    /// <summary>The least damage taken is the best: the last of the ranking has the longest bar.</summary>
+    [Test]
+    [GameData]
+    public void TheDamageTakenIsRankedUpwards()
+    {
+        var r = new Rig("party", true);
+        while (((PartyDpsController)r.C).Mode != 6) r.C.OnCallback("onTextToggle", Array.Empty<object>());
+        for (int i = 1; i <= 4; i++) r.Records.RecordDamage(99, i, new[] { new Hit(0, -100 * i) });
+        r.Rank();
+        r.Frames(80);
+        Assert.That(r.Meter.Rows.Take(4).Select(x => (x.Now.Id, x.Now.Share)), Is.EqualTo(new[] { (1L, .25), (2L, .5), (3L, .75), (4L, 1.0) }));
+    }
+
+    /// <summary>The player's own row shows the player's place, below the last row of the list too.</summary>
+    [Test]
+    [GameData]
+    public void TheOwnRowShowsAPlaceBelowTheList()
+    {
+        var rigs = new[] { new Rig("party", false, 12), new Rig("party", true, 12) };
+        foreach (var r in rigs)
+        {
+            for (int i = 1; i <= 12; i++) r.Hit(i, i == Self ? 10 : 1000 * i);
+            r.Rank();
+            r.Frames(80);
+        }
+        Assert.That(rigs[1].Reads()[^2], Is.EqualTo(rigs[0].Reads()[^2]).And.StartsWith("me 12 "));
+    }
+
+    [Test]
+    public void ATextLongerThanItsRoomIsCut()
+    {
+        var text = new LiveText(4);
+        Assert.That((text.Set("12345"), text.ToString(), text.Set("12349")), Is.EqualTo((true, "1234", false)));
     }
 }

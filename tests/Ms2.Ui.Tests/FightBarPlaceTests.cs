@@ -29,4 +29,16 @@ public class FightBarPlaceTests
             over = place.Foot;      // the next one under it
         }
     }
+
+    [Test]
+    public void ALargerTextMakesThemLargerWhereThereIsRoom()
+    {
+        var screen = Screens[0];
+        foreach (var (w, h, letters) in Bars)
+        {
+            float Scale(double text) => FightBarPlace.Of(screen, text, 1, 0, 0, screen.Width, w, h, letters).Scale;
+            Assert.That(Scale(1.2), Is.EqualTo(Scale(1) * 1.2).Within(1e-3));
+            Assert.That(Scale(.5), Is.EqualTo(Scale(1)), "never under what can be read");
+        }
+    }
 }

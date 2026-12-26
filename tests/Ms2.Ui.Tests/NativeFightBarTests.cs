@@ -319,6 +319,33 @@ public class NativeFightBarTests
         Assert.That(hidden, Is.EqualTo(ending ? 1 : 0));
     }
 
+    [Test, GameData]
+    public void ADuelOfHoursStandsAtTheMostMinutes()
+    {
+        var d = new Duel(true, 101 * 60_000 + 40_500, 1);
+        d.Go();
+        Assert.That(string.Concat(d.C.Native.Time.Select(t => t.Now)), Is.EqualTo("9940"));
+    }
+
+    [Test]
+    public void AShareOfNothingIsNoLength()
+    {
+        var fill = new SteadyFill(1);
+        fill.Set(double.NaN);
+        Assert.That((fill.Front, fill.Trail), Is.EqualTo((0.0, 0.0)));
+    }
+
+    [Test, GameData]
+    public void AShieldOfNothingIsAnEmptyBar([Values(0, 5)] long shield)
+    {
+        var c = new LapenshardShieldBarController();
+        Host(c, NativeShieldBar.NewHost(c));
+        c.Native.Set(5, 10, "1");
+        Assert.That(c.Native.Share, Is.EqualTo(.5));
+        c.Native.Set(shield, 0, "1");
+        Assert.That(c.Native.Share, Is.Zero);
+    }
+
     // ---- what it costs
 
     [Test, GameData]
