@@ -123,6 +123,8 @@ public abstract partial class WorkWindowDriver : Node
                 case "series": await Series(a[1], Int(a, 2), Int(a, 3)); break;
                 case "away": Away(); break;
                 case "click": await Click(Num(a, 1), Num(a, 2)); break;
+                case "wheel": await Wheel(Num(a, 1), Num(a, 2), Int(a, 3)); break;
+                case "end": await ToTheEnd(a[1]); break;
                 case "point": Move(At(Num(a, 1), Num(a, 2))); break;
                 case "tap" or "taptwice":
                     await Tap(AreaOf(a[1]), string.Join(' ', a[2..]), a[0] == "tap" ? 1 : 2);
@@ -199,6 +201,24 @@ public abstract partial class WorkWindowDriver : Node
     {
         Move(At(x, y)); await Frames(3);
         for (int i = 0; i < times; i++) { Button(with, true); await Frames(2); Button(with, false); await Frames(2); }
+    }
+
+    async Task Wheel(double x, double y, int steps)
+    {
+        Move(At(x, y)); await Frames(3);
+        var b = steps > 0 ? MouseButton.WheelDown : MouseButton.WheelUp;
+        for (int i = Math.Abs(steps); i > 0; i--) { Button(b, true); Button(b, false); await Frames(1); }
+    }
+
+    /// <summary>A phone page's list, shown from its last row.</summary>
+    async Task ToTheEnd(string area)
+    {
+        if (!OnPhone) return;
+        Page.Settle();
+        var of = AreaOf(area);
+        if (of.List.Parts.Count > 0) of.List.Show(of.List.Parts.MaxBy(static p => p.Box.Bottom));
+        Page.Mark(of);
+        await Frames(3);
     }
 
     protected void Away() => Move(OnPhone ? new Vector2(3, GetViewport().GetVisibleRect().Size.Y - 2) : new Vector2(3, 3));

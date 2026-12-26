@@ -168,10 +168,18 @@ public partial class RewardWindowDriver : WorkWindowDriver
         return image.GetRegion(of);
     }
 
-    void OpenSelect(int picks)
+    /// <summary>Opens a pick box: with the fewest rewards ("one"), with the most ("longest"), or one of which so many can be taken.</summary>
+    void OpenSelect(string which)
     {
-        var item = Given != 0 ? Tables.Items.Get(Given) : Tables.Items.Ids().Select(Tables.Items.Get).Where(static d => d?.FunctionName == "SelectItemBox" && d.SelectItemBoxDropBoxId != 0)
-            .Select(d => (Data: d, Rewards: SelectItemBoxController.BoxRewards(Tables, d.SelectItemBoxDropBoxId, 1, 0).Count)).First(b => b.Rewards is >= 20 and < 60 || picks == 1 && b.Rewards == 9).Data;
+        int picks = int.TryParse(which, out int n) ? n : 1;
+        var item = Given != 0 ? Tables.Items.Get(Given) : BoxOf(Tables.Items.Ids().Select(Tables.Items.Get).Where(static d => d?.FunctionName == "SelectItemBox" && d.SelectItemBoxDropBoxId != 0)
+            .Select(d => (Data: d, Rewards: SelectItemBoxController.BoxRewards(Tables, d.SelectItemBoxDropBoxId, 1, 0).Count)));
+        ItemData BoxOf(IEnumerable<(ItemData Data, int Rewards)> boxes) => which switch
+        {
+            "one" => boxes.Where(static b => b.Rewards > 0).MinBy(static b => b.Rewards).Data,
+            "longest" => boxes.MaxBy(static b => b.Rewards).Data,
+            _ => boxes.First(b => b.Rewards is >= 20 and < 60 || picks == 1 && b.Rewards == 9).Data,
+        };
         // no box of the data lets more than one be taken
         if (picks != 1) (item.FunctionArgs[0], item.FunctionArgs[1]) = (picks.ToString(), item.FunctionArgs[1]);
         var box = Item.Create(Tables.Items, item.Id, 1);
@@ -187,7 +195,8 @@ public partial class RewardWindowDriver : WorkWindowDriver
         int own = Field<Ms2.Ui.UiModel>("hudModel").Player.Gender;
         var data = Given != 0 ? Tables.Items.Get(Given) : Tables.Items.Ids().Select(Tables.Items.Get).First(d => d is { DoNotPreview: 0 } && (kind switch
         {
-            "cube" => d.IsInstallItem && string.IsNullOrEmpty(d.InstallPreset), "pet" => d.IsPetItem,
+            "cube" => d.IsInstallItem && string.IsNullOrEmpty(d.InstallPreset), "pet" => d.IsPetItem, "mount" => d.IsRideItem, "emotion" => d.IsEmotionItem,
+            "nothing" => ItemPreviewController.AvatarFor(d) == ItemPreviewController.AvatarKind.None && !d.IsGemItem && !string.IsNullOrEmpty(Tables.ItemName(d.Id)),
             _ => d.IsEquip && d.IsGenderAllowed(1 - own) && !d.IsGenderAllowed(own) && Tables.ItemModels.ForItem(d) is { Palette: not 0 } m && m.DefaultColor(0) == -1,
         }));
         var shown = Item.Create(Tables.Items, data.Id, 1);
@@ -216,6 +225,7 @@ public partial class RewardWindowDriver : WorkWindowDriver
         Field<Control>("uiRoot").AddChild(view);
     }
 
+    int have = 500;     // so many keys, coins and boxes lie in the bag
     ItemData petBox;    // the one item that was given a pet box's shape
 
     /// <summary>Opens a machine, a Lullu box, a simple one or a pet box: of a look or a theme, or the first of the data.</summary>
@@ -228,7 +238,7 @@ public partial class RewardWindowDriver : WorkWindowDriver
         if (kind == "capsule" && look != null) all = [.. all.Where(d => Tables.GachaBoxes.Ui(d.FunctionArgInt(0, 0)) == int.Parse(look))];
         var data = kind == "pet" ? petBox ?? all[^1] : all[0];
         var key = Item.Create(Tables.Items, kind == "capsule" ? data.Id : Key(data), 1);
-        key.SetCountClamped(500);
+        key.SetCountClamped(Math.Max(have, 1));
         // no data set has a pet box: an item for a Lullu box takes the shape of one
         if (kind == "pet" && data.FunctionName == function) (data.FunctionParameter, data.FunctionName) = ($"<v itemTag=\"{data.FunctionXmlString("keyItemTag")}\" unCommonBoxId=\"{data.FunctionXmlString("unCommonBoxId")}\"/>", ItemPetBoxDialogController.Function);
         if (kind == "pet") petBox = data;
@@ -247,13 +257,13 @@ public partial class RewardWindowDriver : WorkWindowDriver
         }
         if (kind == "capsule")
         {
-            var c = new ItemGachaBoxDialogController { FindItemById = _ => key, HaveCount = _ => 500, RequestUse = Use, Self = () => (10, 0) };
+            var c = new ItemGachaBoxDialogController { FindItemById = _ => key, HaveCount = _ => have, RequestUse = Use, Self = () => (10, 0) };
             c.SetBoxItemId(Field<Ms2.Ui.UiModel>("hudModel"), data.Id);
             Shows("GachaBox", c);
         }
         else if (kind == "pet")
         {
-            var c = new ItemPetBoxDialogController { FindByTag = _ => key, TagCount = _ => 500, RequestUse = Use, Self = () => (10, 0) };
+            var c = new ItemPetBoxDialogController { FindByTag = _ => key, TagCount = _ => have, RequestUse = Use, Self = () => (10, 0) };
             var free = typeof(HudScene).GetMethod("FreePetBoxViews", Private)!.CreateDelegate<Action>(Hud);
             c.CardsCleared += free;
             c.Unloaded += free;
@@ -262,7 +272,7 @@ public partial class RewardWindowDriver : WorkWindowDriver
         }
         else
         {
-            var c = new ItemLulluBoxDialogController { FindByTag = _ => key, TagCount = _ => 500, RequestUse = Use, Self = () => (10, 0), Mesos = () => 1_000_000 };
+            var c = new ItemLulluBoxDialogController { FindByTag = _ => key, TagCount = _ => have, RequestUse = Use, Self = () => (10, 0), Mesos = () => 1_000_000 };
             c.SetBoxItemId(data.Id);
             Shows("LulluBox", c);
         }
@@ -271,10 +281,10 @@ public partial class RewardWindowDriver : WorkWindowDriver
     }
 
     /// <summary>What came out: the first of them is a rare one.</summary>
-    void Result(int count)
+    void Result(int count, int amount)
     {
         var some = Tables.Items.Ids().Select(Tables.Items.Get).Where(d => d != null && (box.Kind == OpenBoxKind.Pet ? d.IsPetItem : d.IsEquip) && !string.IsNullOrEmpty(Tables.ItemName(d.Id))).Skip(box.Kind == OpenBoxKind.Pet ? 5 * (++looks % 4) : 40 * ++looks).Take(count)
-            .Select((d, i) => new ItemScriptBoxItem(d.Id, i % 3 + 1, i % 4 + 1, i == 0)).ToList();
+            .Select((d, i) => new ItemScriptBoxItem(d.Id, i % 3 + 1, amount > 0 ? amount : i % 4 + 1, i == 0)).ToList();
         var came = new ItemScriptBoxResult(box.Kind switch { OpenBoxKind.Capsule => ItemScriptBoxResult.GachaMode, OpenBoxKind.Lullu => ItemScriptBoxResult.LulluMode, _ => ItemScriptBoxResult.PetBoxMode }, some);
         switch (open)
         {
@@ -301,7 +311,7 @@ public partial class RewardWindowDriver : WorkWindowDriver
             case "open":
                 if (open is { IsClosed: false } && Movie != null) { open.Close(); await Seconds(0.4); }
                 sent = 0;
-                if (a[0] == "select") OpenSelect(Int(a, 1)); else if (a[0] == "multi") OpenMulti(); else if (a[0] == "preview") OpenPreview(a[1]); else OpenBox(a[0], a.Length > 1 ? a[1] : null);
+                if (a[0] == "select") OpenSelect(a.Length > 1 ? a[1] : "1"); else if (a[0] == "multi") OpenMulti(); else if (a[0] == "preview") OpenPreview(a[1]); else OpenBox(a[0], a.Length > 1 ? a[1] : null);
                 double ms = watch.Elapsed.TotalMilliseconds;
                 await Frames(2);
                 Check(Drawn == null == Settings.OriginalInventory, $"opened {(Drawn == null ? "as the movie" : "natively")}");
@@ -342,7 +352,8 @@ public partial class RewardWindowDriver : WorkWindowDriver
             case "steady": if (!OnPhone) await Steady(); break;
             case "alike": if (!OnPhone) await Alike(Num(a, 0), Num(a, 1), Num(a, 2), Num(a, 3)); break;
             case "beside": if (!OnPhone) await Beside(Num(a, 0), Num(a, 1), Num(a, 2), Num(a, 3)); break;
-            case "result": Result(Int(a, 0)); break;
+            case "result": Result(Int(a, 0), Int(a, 1, 0)); break;
+            case "have": have = Int(a, 0); break;
             case "cards":
                 if (box.Kind != OpenBoxKind.Pet) break;
                 if (OnPhone) await Tap(Page.Popup, "cards away"); else await Press(OpenBoxWindow.CloseCards);
