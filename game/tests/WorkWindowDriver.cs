@@ -32,6 +32,8 @@ public abstract partial class WorkWindowDriver : Node
     protected abstract string[] Steps { get; }
     /// <summary>The open window's view.</summary>
     protected abstract MovieDialog Movie { get; }
+    /// <summary>The controller of the open window.</summary>
+    protected virtual object Shown => null;
     protected virtual double Fit => 1;
     protected virtual PhoneUpgradeWindow Page => null;
     private protected virtual PhoneSet PageSet => null;
@@ -102,6 +104,11 @@ public abstract partial class WorkWindowDriver : Node
             if (Ends(a[0])) return;
             switch (a[0])
             {
+                case "language":        // the game's from here on; the window has to be opened again for it
+                    await Step("close", []);
+                    await Seconds(0.6);
+                    Check(EnchantWindowCheck.Speak(Int(a, 1)), "the data has no language " + a[1]);
+                    break;
                 case "wait": await Seconds(Num(a, 1)); break;
                 case "shot": await Shot(a[1]); break;
                 case "series": await Series(a[1], Int(a, 2), Int(a, 3)); break;
@@ -113,6 +120,7 @@ public abstract partial class WorkWindowDriver : Node
                     break;
                 case "measure": await Measured(); break;
                 case "cost": await Cost(a[1]); break;
+                case "leak": await WindowLeak.Run(GetTree().Root, Seconds, () => Step("open", a[1..]), () => _ = Step("close", []), () => [Shown, Movie, Movie?.View?.Native], Check); break;
                 default: Check(await Step(a[0], a[1..]), "unknown step " + line); break;
             }
             if (a[0] is not ("wait" or "shot" or "series")) await Frames(4);

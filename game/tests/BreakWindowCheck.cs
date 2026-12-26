@@ -101,8 +101,8 @@ public partial class BreakWindowDriver : Node
         int stack = Enumerable.Range(20000001, 400000).Concat(Enumerable.Range(30000001, 2000000)).Concat(Enumerable.Range(40000001, 3000000)).FirstOrDefault(i => Tables.Items.Get(i) is { EnableBreak: not 0, IsStackable: true, HasSkinType: false } && !string.IsNullOrEmpty(Tables.ItemName(i)));
         if (stack != 0)
         {
-            var many = Item.Create(Tables.Items, stack, 60);
-            (many.Uid, many.Rarity, many.Record) = (First + 40, 1, new EquipItem { Id = stack, Uid = First + 40, Rarity = 1, Amount = 60 });
+            var many = Item.Create(Tables.Items, stack, 1);
+            (many.Uid, many.Rarity, many.Count, many.Record) = (First + 40, 1, 60, new EquipItem { Id = stack, Uid = First + 40, Rarity = 1, Amount = 60 });
             bag.Add(many);
         }
         GD.Print($"   the stack is item {stack}");
@@ -354,6 +354,7 @@ public partial class BreakWindowDriver : Node
                         Looks("switched");
                     }
                     break;
+                case "leak": await WindowLeak.Run(GetTree().Root, Seconds, () => Open(a[1]), () => Window?.Close(), () => [Window, Movie, Movie?.View?.Native], Check); break;
                 case "twice":
                     var old = Movie;
                     Window.Close();
@@ -375,6 +376,11 @@ public partial class BreakWindowDriver : Node
                     var bagMiddle = Middle(BreakPart.Item);
                     Move(At(bagMiddle.X, bagMiddle.Y)); await Frames(2);
                     for (int n = 0; n < Num(1); n++) { Button(MouseButton.WheelDown, true); Button(MouseButton.WheelDown, false); await Frames(2); }
+                    break;
+                case "language":        // the game's from here on; the window has to be opened again for it
+                    Window?.Close();
+                    await Seconds(0.6);
+                    Check(EnchantWindowCheck.Speak((int)Num(1)), "the data has no language " + a[1]);
                     break;
                 case "wait": await Seconds(Num(1)); break;
                 case "warm":            // what of the first open is making the pictures

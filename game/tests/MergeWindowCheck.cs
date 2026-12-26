@@ -37,6 +37,7 @@ public partial class MergeWindowDriver : WorkWindowDriver
     protected override string What => "merge window";
     protected override MovieDialog Movie => Field<MovieDialog>("itemMergeMovie");
     ItemMergeOptionDialogController Window => Field<ItemMergeOptionDialogController>("itemMerge");
+    protected override object Shown => Window;
     bool Global => crystals.Count > 0 && crystals[0].Data.Subtype > 2;       // the global game's crystals have kinds of their own
 
     Ms2Godot.Ui.Native.PhoneMergeCanvas Phone => Movie?.View?.Native as Ms2Godot.Ui.Native.PhoneMergeCanvas;
@@ -174,7 +175,7 @@ public partial class MergeWindowDriver : WorkWindowDriver
                 break;
             case "error": Window.ShowMergeError(Int(a, 0)); break;
             case "merges": Check(merges == Int(a, 0), $"{merges} merges were sent"); break;
-            case "close": Window.Close(); break;
+            case "close": Window?.Close(); break;
             default: return false;
         }
         return true;

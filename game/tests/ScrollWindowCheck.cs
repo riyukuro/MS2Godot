@@ -35,6 +35,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
 
     protected override string What => "scroll window";
     protected override MovieDialog Movie => stage?.GetType().GetField("Movie")!.GetValue(stage) as MovieDialog;
+    protected override object Shown => window;
     Ms2Godot.Ui.Native.PhoneScrollCanvas Phone => Movie?.View?.Native as Ms2Godot.Ui.Native.PhoneScrollCanvas;
     protected override PhoneUpgradeWindow Page => Phone?.Window;
     private protected override PhoneSet PageSet => Phone?.Set;
@@ -147,7 +148,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
             case "over": var o = window.Plan.Button; Move(At(o.X + o.Width / 2, o.Y + o.Height / 2)); break;
             case "slot": var s = window.Plan.Slots[Int(a, 0, 0)].Box; Move(At(s.X + 30, s.Y + 30)); break;
             case "sent": Check(sent == Int(a, 0), $"{sent} requests were sent"); break;
-            case "close": window.Close(); break;
+            case "close": window?.Close(); break;
             case "tree": Tree(a.Length > 0 ? (AsDisplayObject)Movie.Host.Child(a[0]) : (AsDisplayObject)Movie.Host.Entity, 0, a.Length > 0 ? 6 : 1); break;
             default: return false;
         }

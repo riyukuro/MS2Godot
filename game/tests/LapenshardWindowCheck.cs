@@ -412,6 +412,7 @@ public partial class LapenshardWindowDriver : Node
                         Looks("switched");
                     }
                     break;
+                case "leak": await WindowLeak.Run(GetTree().Root, Seconds, () => Open((int)Num(1)), () => Window?.Close(), () => [Window, Movie, Movie?.View?.Native], Check); break;
                 case "twice":
                     var old = Movie;
                     int page = Window.CurrentTab;
