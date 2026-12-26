@@ -297,13 +297,13 @@ public class SystemMenuWindowTests
         b.C.Channels = [.. Enumerable.Range(21, 12).Select(i => new ChannelRow(i))];
         b.C.Notify();
         b.Pc.MouseUp(x, y, false);
-        Assert.That(b.Take(), Is.Empty);
+        Assert.That((b.Take().Length, b.Pc.ListOpen), Is.EqualTo((0, true)));
         (x, y) = b.RowPlace(b.Pc.Scroll.First + 1);
         b.Pc.MouseDown(x, y);
         b.C.Channels = [.. Enumerable.Range(31, 12).Select(i => new ChannelRow(i))];      // as many, but others
         b.C.Notify();
         b.Pc.MouseUp(x, y, false);
-        Assert.That(b.Take(), Is.Empty);
+        Assert.That((b.Take().Length, b.Pc.ListOpen), Is.EqualTo((0, true)));
         b.C.Channels = [];
         b.C.Notify();
         Assert.That((b.Pc.ListOpen, b.Pc.ChannelText), Is.EqualTo((false, "")));
