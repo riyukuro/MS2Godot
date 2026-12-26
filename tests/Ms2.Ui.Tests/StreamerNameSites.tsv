@@ -264,6 +264,7 @@ src/Ms2.Ui/Hud/MentoringDialogController.cs	Label(name)	-	game data
 src/Ms2.Ui/Hud/MentoringDialogController.cs	e.Name ?? ""	1	stays real: the row's key the movie hands back; the drawn name is the label
 src/Ms2.Ui/Hud/MentoringDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/MentoringDialogController.cs	target	-	game data
+src/Ms2.Ui/Hud/MergeWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/MessageBoxController.cs	name	4	the name the user typed: the refused name in the rename box
 src/Ms2.Ui/Hud/MessageBoxData.cs	CharName	1	not drawn: no caller makes this card
 src/Ms2.Ui/Hud/MessageBoxData.cs	e.Name	-	game data
@@ -353,6 +354,8 @@ src/Ms2.Ui/Hud/PhoneMailWindow.cs	card.Groom + " & " + card.Bride	1	masked where
 src/Ms2.Ui/Hud/PhoneMailWindow.cs	open.Sender	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhoneMailWindow.cs	r.Sender	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhoneMapWindow.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneMergeWindow.cs	a.Name + " heading"	-	game data
+src/Ms2.Ui/Hud/PhoneMergeWindow.cs	card.Name	-	game data
 src/Ms2.Ui/Hud/PhoneOptionWindow.cs	name	1	not a name of a player: the name of a drawn part
 src/Ms2.Ui/Hud/PhoneOptionWindow.cs	name + (n > 0 ? "." + n : "")	1	not a name of a player: the name of a drawn part
 src/Ms2.Ui/Hud/PhoneMarketHost.cs	MarketField.Name	1	not a name: the field an item is searched in
@@ -519,6 +522,7 @@ src/Ms2.Ui/Shop/MeratPacks.cs	row.Name	-	game data
 src/Ms2.Ui/Shop/MeratMarketRows.cs	m.Name ?? ""	-	game data
 src/Ms2.Ui/Shop/MeratMarketRows.cs	model.Tables.ItemName(m.ItemId) ?? (m.Name ?? "")	-	game data
 src/Ms2.Ui/Shop/MeratPurchaseQueue.cs	b.Name	-	game data
+src/Ms2.Ui/Shop/PhoneShopBag.cs	name	-	game data
 src/Ms2.Ui/Shop/PhoneShopWindow.Goods.cs	T(l.Name)	-	game data
 src/Ms2.Ui/Shop/PhoneShopWindow.Sheet.cs	data.TryGetValue("tooltip", out object name) ? name : null	-	game data
 src/Ms2.Ui/Shop/PhoneShopWindow.Sheet.cs	sheet.Name	-	game data

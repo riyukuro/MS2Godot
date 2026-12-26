@@ -40,7 +40,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         CloseEdges = new PhoneRect(materials.Box.Right - close, materials.Box.Y, close, materials.Box.H);
     }
 
-    public void Closed() => Rest();
+    public virtual void Closed() => Rest();
 
     // ---- the film
 
@@ -50,6 +50,9 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     /// <summary>The part of the desktop window the film takes up.</summary>
     protected virtual (double Width, double Height) FilmSize => (EnchantWindow.PanelWidth, EnchantWindow.PanelHeight);
 
+    /// <summary>Whether only that part shows, and nothing of the desktop window around it.</summary>
+    protected virtual bool CutsFilm => false;
+
     /// <summary>Where the film's panel stands and how large: whole, in the middle of the item's half and inside its line.</summary>
     public (PhoneRect Box, double X, double Y, double Scale) FilmPlace
     {
@@ -58,7 +61,8 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
             var box = item.Box.Less(M.S(6));
             var (width, height) = FilmSize;
             double scale = Math.Min(box.W / width, box.H / height);
-            return (box, box.X + (box.W - scale * width) / 2, box.Y + (box.H - scale * height) / 2, scale);
+            double x = box.X + (box.W - scale * width) / 2, y = box.Y + (box.H - scale * height) / 2;
+            return (CutsFilm ? new((int)x, (int)y, (int)(scale * width), (int)(scale * height)) : box, x, y, scale);
         }
     }
 
@@ -147,10 +151,12 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     }
 
     /// <summary>The bag's items, in as many whole rows as the area has room for.</summary>
-    protected void Bag(IReadOnlyList<string> bindings, Action<long> tap, Func<long, bool> chosen)
+    protected void Bag(IReadOnlyList<string> bindings, Action<long> tap, Func<long, bool> chosen) => Bag(Whole(items), bindings, tap, chosen);
+
+    /// <summary>The same in a part of the area.</summary>
+    protected void Bag(PhoneRect room, IReadOnlyList<string> bindings, Action<long> tap, Func<long, bool> chosen)
     {
         if (bindings.Count == 0) { NoList(items); return; }
-        var room = Whole(items);
         int g = M.Gap, rows = Math.Max(1, (int)Math.Floor((room.H + g) / (double)(M.S(188) + g) + 0.02)), cell = (room.H - (rows - 1) * g) / rows;
         Grid(items, room, cell, bindings, tap, chosen);
     }
@@ -185,15 +191,13 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     int MaterialCell(int places) => Math.Min(M.S(176), (ContentOf(materials).W - (places - 1) * M.Gap) / places);
 
     /// <summary>What the work takes, each in its place of <paramref name="places"/>, with how much of it the player has; the counts in
-    /// letters of one size. What has a place beyond the last goes on in the next row.</summary>
-    protected void MaterialRow(int places, IReadOnlyList<(string Name, int Place, EnchantSlotLine Line)> taken)
+    /// letters of one size. What has a place beyond the last goes on in the next row. <paramref name="down"/>: how far below the area's top.</summary>
+    protected void MaterialRow(int places, IReadOnlyList<(string Name, int Place, EnchantSlotLine Line)> taken, int down = 0)
     {
         var room = ContentOf(materials);
+        room = room with { Y = room.Y + down };
         int cell = MaterialCell(places), most = M.Text(34), pitch = PhoneKit.LinePitch(most), letters = most;
-        // with room to spare every material stands in the middle of its share; else they fill the row
-        int share = room.W / places, first = cell + 2 * M.Gap <= share ? (share - cell) / 2 : 0, step = (room.W - cell - 2 * first) / (places - 1);
-        // the count keeps clear of its neighbour, and of the edge
-        int wider = Math.Min(step - M.Gap, cell + 2 * first - 2 * M.Gap);
+        var (first, step, wider) = Shares(places, cell);
         // the count keeps its colours, which tell what is missing
         var counts = new PhoneRun[taken.Count][];
         // as one text: the space between two colours counts too
@@ -217,14 +221,33 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         }
     }
 
+    /// <summary>Where the first of <paramref name="places"/> materials stands, how far it is to the next, and how wide a count may be.</summary>
+    (int First, int Step, int Wider) Shares(int places, int cell)
+    {
+        // with room to spare every material stands in the middle of its share; else they fill the row
+        int wide = ContentOf(materials).W, share = wide / places, first = cell + 2 * M.Gap <= share ? (share - cell) / 2 : 0, step = (wide - cell - 2 * first) / (places - 1);
+        // the count keeps clear of its neighbour, and of the edge
+        return (first, step, Math.Min(step - M.Gap, cell + 2 * first - 2 * M.Gap));
+    }
+
+    /// <summary>These counts can be read under <paramref name="places"/> materials in a row.</summary>
+    protected bool CountsFit(int places, IEnumerable<string> counts)
+    {
+        int wider = Shares(places, MaterialCell(places)).Wider;
+        return counts.All(c => Kit.Width(PhoneMarkup.Text(c ?? ""), M.Least) <= wider);
+    }
+
     /// <summary>From one row of materials to the next.</summary>
     int RowStep(int places) => MaterialCell(places) + PhoneKit.LinePitch(M.Text(34)) + M.Gap;
 
+    /// <summary>How high a row of materials and the price under it are.</summary>
+    protected int CostHeight(int places) => RowStep(places) - M.Gap + M.Text(56);
+
     /// <summary>The price under the <paramref name="rows"/> of materials; where the room below it begins.</summary>
-    protected int Fee(string fee, int places, int rows = 1)
+    protected int Fee(string fee, int places, int rows = 1, int down = 0)
     {
         var room = ContentOf(materials);
-        int y = room.Y + rows * RowStep(places) - M.Gap;
+        int y = room.Y + down + rows * RowStep(places) - M.Gap;
         materials.Parts.Add(Price(fee, room.X + room.W / 2, y + M.Text(56) / 2, room.W - 2 * M.Gap));
         return y + M.Text(56);
     }
@@ -246,9 +269,12 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
 
     // ---- what an item is
 
-    void ShowDetails(string binding)
+    /// <summary>What there is to say about a slot's item, null for nothing.</summary>
+    protected virtual IReadOnlyDictionary<string, object> TipOf(string binding) => Tip(binding);
+
+    protected void ShowDetails(string binding)
     {
-        if (binding == null || Tip(binding) is not { } tip) return;
+        if (binding == null || TipOf(binding) is not { } tip) return;
         details.Clear();
         ItemSheet.Fill(details, tip, "", "");
         (details.Slot, details.Binding) = (0, binding);

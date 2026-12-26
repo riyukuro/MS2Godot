@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using Ms2.Net.Packets;
 using Ms2.Quest;
@@ -13,8 +14,8 @@ namespace Ms2Godot.Ui;
 /// </summary>
 public partial class HudScene
 {
-    ItemMergeRevertDialogController itemRevert;  // from open until the close
-    MovieDialog itemRevertMovie;                 // the movie, from open until the unload
+    ItemMergeRevertDialogController itemRevert;     // from open until the close
+    readonly ScrollStage itemRevertStage = new();   // its view, from open until the unload
 
     bool ItemRevertOpen => itemRevert != null && !itemRevert.IsClosed;
 
@@ -23,13 +24,19 @@ public partial class HudScene
     {
         if (ItemRevertOpen) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("item merge revert: needs the live session"); return; }
-        if (itemRevertMovie != null) { itemRevertMovie.Host.Unload(); itemRevertMovie.QueueFree(); itemRevertMovie = null; }
+        OpenItemRevertWith(live, new(scroll?.Uid ?? 0, 0, 0));
+    }
+
+    void OpenItemRevertWith(Ms2Godot.Net.LiveSession live, ItemMergeRevertDialogController.Held held)
+    {
         var tables = hudModel.Tables;
         Item ItemOf(EquipItem e) => e == null ? null : InventoryController.ToItem(e, tables.Items);
-        var c = new ItemMergeRevertDialogController
+        ShowItemRevert(new ItemMergeRevertDialogController
         {
+            TakeOver = held,
             Send = p => live.SendItemMerge(p),
             Find = uid => ItemOf(live.Items.Get(uid)),
+            BagItems = () => live.Items.All.Where(e => live.Items.TabOf?.Invoke(e.Id) == 0).Select(ItemOf).Where(i => i != null),
             Notice = SystemNoticeText,
             // UIItemMergeRevertDialog (@0x140e4cda0, uiitemmergerevertdialog.cpp:216): ShowSystemNotice(..., 3, 1)
             DoneNotice = text => SystemNoticeText(text, SystemTextController.Info),
@@ -38,16 +45,15 @@ public partial class HudScene
             ItemName = item => ItemTooltip.FormatName(tables, item),
             ModelOf = tables.ItemModels.Get,
             CursorOverUi = () => As3View.AnyMouseOverUi(GetViewport()),
-        };
-        c.SetItemUid(scroll);
-        c.Unloaded += () =>
-        {
-            itemRevertMovie?.Host.Unload(); itemRevertMovie?.QueueFree(); itemRevertMovie = null;
-        };
+        }, now => OpenItemRevertWith(live, now));
+    }
+
+    /// <summary>Shows the window of <paramref name="c"/>; <paramref name="again"/> opens it once more with what it leaves.</summary>
+    void ShowItemRevert(ItemMergeRevertDialogController c, Action<ItemMergeRevertDialogController.Held> again)
+    {
+        c.OtherInFlight = () => ItemMergeOpen && itemMerge.InFlight;
+        c.Closed += WatchBag(c.BagChanged);
         itemRevert = c;
-        BindBoxAnswers();
-        itemRevertMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"item merge revert: load={itemRevertMovie.Loaded}");
-        uiRoot.AddChild(itemRevertMovie);
+        ShowScroll(itemRevertStage, c, () => c.Unanswered, again);
     }
 }

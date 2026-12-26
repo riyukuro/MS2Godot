@@ -38,7 +38,7 @@ static class PhoneUi
         (PhoneCommunityWindow.LayoutWidth, PhoneCommunityWindow.Pictures), (PhoneGuildPages.LayoutWidth, [.. PhoneGuildWindow.Pictures, .. PhoneGuildHouseWindow.Pictures]),
         (PhoneMenuWindow.LayoutWidth, Array.Empty<string>()), (PhoneOptionWindow.LayoutWidth, PhoneOptionWindow.Pictures),
         (PhoneMailWindow.LayoutWidth, PhoneMailWindow.Pictures), (PhoneMailSendWindow.LayoutWidth, PhoneMailSendWindow.Pictures),
-        (PhonePlayerTradeWindow.LayoutWidth, PhonePlayerTradeWindow.Pictures),
+        (PhonePlayerTradeWindow.LayoutWidth, PhonePlayerTradeWindow.Pictures), (PhoneWorkWindow.LayoutWidth, PhoneWorkWindow.Pictures),
         (PhonePartySearchWindow.LayoutWidth, PhonePartySearchWindow.Pictures), (PhonePartyRegisterWindow.LayoutWidth, PhonePartyRegisterWindow.Pictures),
         (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures),
     };

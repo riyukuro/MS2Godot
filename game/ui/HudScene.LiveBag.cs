@@ -26,7 +26,17 @@ public partial class HudScene
     {
         if (!ItemBreakOpen || itemBreakMovie?.Host is not { } h) return (0, 0, false, System.Array.Empty<string>());
         var rows = new System.Collections.Generic.List<string>();
-        if (h.Child("m_resultTileCacheList") is { } list && Ms2.Avm2.Rt.ToBoolean(h.Get(list, "visible")))
+        if (itemBreak.Native is Ms2.Ui.Hud.BreakWindowState { Phase: Ms2.Ui.Hud.BreakPhase.Result } drawn)
+        {
+            var members = new System.Collections.Generic.List<(string, object)>();
+            foreach (var row in drawn.Result)
+            {
+                members.Clear();
+                bool shown = itemBreak.SlotMembers(row.Binding, members) && members.Exists(static m => m is ("iconPath", string { Length: > 0 }));
+                rows.Add(row.Binding + (shown ? "+" : "-"));
+            }
+        }
+        else if (itemBreak.Native == null && h.Child("m_resultTileCacheList") is { } list && Ms2.Avm2.Rt.ToBoolean(h.Get(list, "visible")))
         {
             int count = Ms2.Avm2.Rt.ToInt32(h.Get(h.Get(list, "dataProvider"), "length"));
             for (int i = 0; i < count; i++)
@@ -46,6 +56,12 @@ public partial class HudScene
     /// <summary>A click on the dialog's break button (m_break's CLICK: the break, or over a result the reset).</summary>
     public bool ItemBreakPressScripted()
     {
+        if (ItemBreakOpen && itemBreak.Native is Ms2.Ui.Hud.BreakWindowState drawn)
+        {
+            bool on = drawn.ButtonOn;
+            drawn.Press();
+            return on;
+        }
         if (!ItemBreakOpen || itemBreakMovie?.Host is not { } h || h.Child("m_break") is not { } button || !Ms2.Avm2.Rt.ToBoolean(h.Get(button, "enabled"))) return false;
         h.Invoke(button, "dispatchEvent", h.RT.Construct(h.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
         return true;

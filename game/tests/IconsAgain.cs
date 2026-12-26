@@ -31,8 +31,11 @@ static class IconsAgain
             return Enumerable.Range(0, layers.Count).Where(i => layers[i].Pages.Any(icons.Contains)).ToList();
         }
         var before = Drawn();
+        // only the window's own: another movie on the screen reads its pictures at once, which is not this window's doing
+        var own = layers.SelectMany(l => l.Pages).ToHashSet();
+        foreach (string entry in images.Keys.Cast<string>().ToList()) if (assets.ImageFile(entry) is { } t && own.Contains(t)) images.Remove(entry);
+        var kept = images.Keys.Cast<string>().ToHashSet();
         int read = assets.ImagesRead, decodes = assets.ImageDecodes, waited = 0;
-        images.Clear();
         Of<IDrawn>("drawn").MarkAll();
         canvas.SetProcess(true);
         await frames(2);
@@ -40,7 +43,11 @@ static class IconsAgain
         await frames(2);
         check(canvas.IconsShown, $"{what}: every icon arrives");
         check(assets.ImagesRead > read, $"{what}: the readers read the icons");
-        check(assets.ImageDecodes == decodes, $"{what}: the main thread read {assets.ImageDecodes - decodes} icons itself");
+        // a picture that came meanwhile and is on none of the window's layers is another movie's: the portrait beside a passer-by's words
+        int itself = assets.ImageDecodes - decodes;
+        var others = itself == 0 ? new() : images.Keys.Cast<string>().Where(e => !kept.Contains(e)).ToList().Where(e => assets.ImageFile(e) is not { } t || !layers.Any(l => l.Pages.Contains(t))).ToList();
+        if (itself > 0) GD.Print($"   icons {what}: the main thread read {itself}, for others {string.Join(" ", others)}");
+        check(itself <= others.Count, $"{what}: the main thread read {itself - others.Count} icons itself");
         var after = Drawn();
         GD.Print($"   icons {what}: {before.Count} slots with one, {after.Count} after they were read again ({assets.ImagesRead - read} read, {waited} frames)");
         check(before.Count >= least, $"{what}: only {before.Count} slots have an icon");

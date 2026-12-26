@@ -36,7 +36,8 @@ public class NativeArtSiteTests
 
     /// <summary>An Ask that is no window's or part's own: it is called by another one, or a check scene's only.</summary>
     static readonly string[] Shared = { "RewardPainter.Ask", "TalkScenery.Ask", "MainInfoCanvas.Ask", "SlotRow.Ask", "MainBarCanvas.Ask", "PadCanvas.Ask", "MapPainter.Ask",
-        "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask" };
+        "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask", "LapenshardFilm.Ask", "BreakCanvas.Ask", "BreakFilm.Ask", "MergeFilm.Ask",
+        "MergeCanvas.Ask", "ScrollCanvas.Ask" };
 
     [Test]
     public void EveryPartOfTheHudIsListed()
@@ -96,6 +97,15 @@ public class NativeArtSiteTests
         }
         Assert.That(found, Is.GreaterThan(12));
         Assert.That(bad, Is.Empty, "it draws item slots (DrawSlotLook)");
+    }
+
+    /// <summary>A film draws its items through NativeWindowCanvas.DrawIcon or a slot's look: an icon it fetched itself would be read and decoded in the frame.</summary>
+    [Test]
+    public void NoFilmFetchesAnIconItself()
+    {
+        var films = Sources().Where(s => s.File.StartsWith("ui/native/") && s.File.EndsWith("Film.cs")).ToList();
+        Assert.That(films, Has.Count.GreaterThan(5));
+        Assert.That(films.Where(s => Regex.IsMatch(s.Text, @"\bimage\(|\bImageFile(?:Uncached)?\(")).Select(s => s.File), Is.Empty);
     }
 
     static IEnumerable<(string File, string Text)> Sources()

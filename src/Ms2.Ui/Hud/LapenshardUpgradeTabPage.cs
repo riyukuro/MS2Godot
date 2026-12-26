@@ -67,11 +67,16 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
     public event Action<int> PanelEvent;
 
     /// <summary>vfunc_3: the page's movie root exists (m_ui). The panels build over it.</summary>
-    public override void Show(UiHost h, object r) { host = h; root = r; BuildSourceBag(); BuildIngredientBag(); BuildSlotPanel(); }
-    public override void Leave() { }
+    public override void Show(UiHost h, object r) 
+    {
+        host = h; root = r;
+        ShowAgain();
+    }
+    /// <summary>The page's movie is gone with the page; what an answer changes from now on shows when the page comes back.</summary>
+    public override void Leave() => root = null;
     public override void Destroy()
     {
-        root = null; host = null; Source = null; ingredients.Clear();
+        root = null; host = null; Source = null; ingredients.Clear(); asked = null; offer = null; Board = LapenBoard.Empty;
         sourceItems.Clear(); ingredientItems.Clear(); slotItems.Clear(); slotKinds.Clear(); infoSlots.Clear(); pushed.Clear();
         panelSource = null; body = null; ingredientBagName = "";
     }
@@ -96,7 +101,7 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
     }
 
     /// <summary>ResetState (@0x140c68a50).</summary>
-    public void ResetState() { State = 0; Source = null; SuccessRate = 0; }
+    public void ResetState() { State = 0; Source = null; SuccessRate = 0; asked = null; rated = false; }
 
     /// <summary>ClearSource (@0x140c68df0).</summary>
     public void ClearSource() => Source = null;
@@ -121,7 +126,9 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
     /// (an item held by no slot and without a uid still leaves state 1, and sends nothing).</summary>
     public bool SendMode3(Item item)
     {
-        if (root == null || item == null || !Owner.CanUse() || !HasPlayer) return false;
+        if (root == null || item == null || Pays || !Owner.CanUse() || !HasPlayer) return false;
+        Owner.DropQuestion();
+        rated = false;                                       // the chance is another lapenshard's until the answer
         Source = item;
         ClearIngredients();
         State = StateSelect;
@@ -194,7 +201,7 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
     /// <summary>SendLapenshardMode5 (@0x140c69030): the upgrade request, then state 2 and the movie's RequestUpgrade.</summary>
     public bool SendMode5()
     {
-        if (!CanRequestUpgrade() || !HasPlayer) return false;
+        if (!CanRequestUpgrade() || !HasPlayer || !OfferStands()) return false;
         int slot = 0;
         if (Source.Uid == 0)
         {
@@ -205,7 +212,10 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
         // Unk_LapenUpgrade::Write: the head (uid, item, slot), the fodder, then the sale rate m_n_c0
         if (Owner.Send?.Invoke(new LapenshardUpgrade(Source.Uid, Source.ItemId, slot, fodder, SaleRateRead)) != true) return false;
         State = StateRequested;
-        if (host != null && root != null) host.Invoke(root, "RequestUpgrade");
+        var sent = asked = new Fusion(Source.Uid, Source.ItemId, slot);
+        Owner.DropQuestion();
+        Owner.Later?.Invoke(LapenshardSystemController.RefusalMs, () => Refused(sent));
+        if (Drawn == null && host != null && root != null) host.Invoke(root, "RequestUpgrade");
         return true;
     }
 
@@ -221,11 +231,7 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
             {
                 int action = (int)Rt.ToUint32(args[0]);
                 if (action == 1) SendMode5();
-                else if (action == 3)
-                {
-                    ResetState();
-                    Notify(8);
-                }
+                else if (action == 3) StartOver();
             }
             return true;
         }
@@ -252,14 +258,20 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
         {
             case LapenshardMessage.Preview p:
                 SuccessRate = p.Rate;
+                rated = true;
                 Notify(5);
                 break;
             case LapenshardMessage.UpgradeResult r:
                 if (State != StateRequested) return;
-                if (Source == null || Source.ItemId != r.ItemId) return;
+                if (Source == null || Source.ItemId != r.ItemId || asked?.Fits(r) != true) return;
+                asked = null;
+                if (root == null) { EndUnseen(r.Success); return; }
                 Notify(r.Success ? 6 : 7);
                 State = StateResult;
                 Notify(9);                                                   // the switch has no break after kind 5
+                break;
+            case LapenshardMessage.Worn or LapenshardMessage.Equipped or LapenshardMessage.Unequipped when Drawn != null:
+                BagChanged(true);
                 break;
             case LapenshardMessage.UpgradeDone:
                 Notify(9);

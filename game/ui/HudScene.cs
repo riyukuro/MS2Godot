@@ -1987,7 +1987,7 @@ public partial class HudScene : Node, IUiStageHost
             UpperHpBar = TargetBar,
             TickMs = () => (uint)Time.GetTicksMsec(),
             IsClassicBanners = () => Settings.ClassicSystemBanners,
-            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhonePartySearch(text),
+            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhoneWork(text) || SayInPhoneMerge(text) || SayInPhoneScroll(text) || SayInPhonePartySearch(text),
         };
         SystemText.SystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound (the emergency line's "emergency_notice")
         SystemText.MessageShown += GameTts.SpeakNotice;      // opt-in accessibility TTS across all system notice paths
@@ -4742,8 +4742,11 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>CUIService::ToggleDialog(0x4f6d): the skill book's lapenshard button and the game menu entry.</summary>
     void ToggleLapenshard()
     {
-        if (lapenshardMovie != null && lapenshard?.IsClosed == false) lapenshard.Close();
-        else OpenLapenshard();
+        if (GivesItem(LapenshardOpen ? lapenshard : null, uid => lapenshard.Pick(uid))) return;
+        long item = ChangeItem;
+        if (LapenshardOpen) { lapenshard.Close(); return; }
+        OpenLapenshard();
+        if (item != 0 && LapenshardOpen) lapenshard.Pick(item);
     }
 
     /// <summary>The inventory's items of a tab as the bag's copies, by inventory slot.</summary>
@@ -4791,7 +4794,8 @@ public partial class HudScene : Node, IUiStageHost
     {
         if (lapenshard == null || lapenshardMovie == null) return;
         var h = lapenshardMovie.Host;
-        h.Set(h.Child("m_buttonBar"), "selectedIndex", 1);     // perf-ok: shot hook, runs once
+        if (lapenshard.Native != null) lapenshard.ChooseTab(1);
+        else h.Set(h.Child("m_buttonBar"), "selectedIndex", 1);     // perf-ok: shot hook, runs once
         foreach (var tab in lapenshard.Tabs)
             if (tab is Ms2.Ui.Hud.LapenshardUpgradeTabPage up)
             {
@@ -4822,11 +4826,20 @@ public partial class HudScene : Node, IUiStageHost
     void OpenLapenshard(bool offlineShot = false)
     {
         if (GuideRefusesOpen("LapenshardSystemDialog")) return;
-        if (lapenshardMovie != null) { unwatchLapenshard?.Invoke(); unwatchLapenshard = null; lapenshardMovie.Host.Unload(); lapenshardMovie.QueueFree(); lapenshardMovie = null; }
-        var live = Ms2Godot.Net.LiveSession.Instance;
-        var c = new Ms2.Ui.Hud.LapenshardSystemController();
+        if (lapenshardMovie != null) { unwatchLapenshard?.Invoke(); unwatchLapenshard = null; UnloadLapenshard(); }
         if (!hudModel.IsFeatureEnabled(Ms2.Ui.Hud.LapenshardSystemController.FeatureId)) return;
-        if (!offlineShot && LapenshardRefusesOpen(live)) return;
+        if (!offlineShot && LapenshardRefusesOpen(Ms2Godot.Net.LiveSession.Instance)) return;
+        OpenLapenshardWith(null);
+    }
+
+    /// <summary>Opens the window; <paramref name="old"/> is the same window drawn another way, whose pages and requests it takes over.</summary>
+    void OpenLapenshardWith(Ms2.Ui.Hud.LapenshardSystemController old)
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var c = new Ms2.Ui.Hud.LapenshardSystemController
+        {
+            Later = (ms, act) => GetTree().CreateTimer(ms / 1000.0).Timeout += act,   // perf-ok: once per fusion that is sent
+        };
         c.AddTab(new Ms2.Ui.Hud.LapenshardEquipTabPage());
         var upgrade = new Ms2.Ui.Hud.LapenshardUpgradeTabPage
         {
@@ -4860,20 +4873,25 @@ public partial class HudScene : Node, IUiStageHost
         c.ItemSound += item => PlayItemSound(item?.Data);                    // LapenshardSlot's drag and send sounds
         Action<Ms2.Net.Packets.LapenshardMessage> onMsg = c.OnPacket;
         Action<Ms2.Net.Packets.EquipItem, bool> onItem = (it, moved) => c.OnItemEvent(it.Id, moved);   // vfunc_65 FUN_1419cae20
-        if (live != null) { live.LapenshardReceived += onMsg; live.Items.Removed += onItem; }
-        Action unwatch = () => { if (live != null) { live.LapenshardReceived -= onMsg; live.Items.Removed -= onItem; } };   // vfunc_67 FUN_1419caeb0
-        unwatchLapenshard = unwatch;
-        c.Unloaded += () =>
+        // a drawn window keeps its lists as the bag is and hears when the crystals of a fusion cost less
+        Action<Ms2.Net.Packets.EquipItem> onAdded = it => c.OnBagChanged(it.Id);
+        Action<long> onChanged = uid => { if (live.Items.Get(uid) is { } it) c.OnBagChanged(it.Id); };
+        Action<int, string, int> onEvent = (_, _, _) => c.OnSaleChanged();
+        if (live != null)
         {
-            unwatch();
-            if (unwatchLapenshard == unwatch) unwatchLapenshard = null;
-            lapenshardMovie?.Host.Unload();
-            lapenshardMovie?.QueueFree();
-            lapenshardMovie = null;
+            live.LapenshardReceived += onMsg; live.Items.Removed += onItem;
+            live.Items.Added += onAdded; live.Items.Changed += onChanged; live.EventStates.Changed += onEvent;
+        }
+        Action unwatch = () =>                                              // vfunc_67 FUN_1419caeb0
+        {
+            if (live == null) return;
+            live.LapenshardReceived -= onMsg; live.Items.Removed -= onItem;
+            live.Items.Added -= onAdded; live.Items.Changed -= onChanged; live.EventStates.Changed -= onEvent;
         };
-        lapenshard = c;
-        lapenshardMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        uiRoot.AddChild(lapenshardMovie);
+        c.Gone += () => { unwatch(); if (unwatchLapenshard == unwatch) unwatchLapenshard = null; };
+        if (old != null) c.TakeOver(old);
+        unwatchLapenshard = unwatch;
+        ShowLapenshard(c, OpenLapenshardWith);
     }
 
     // ---- adventure level: uiadventureleveldialog run by its own ActionScript, UIAdventureLevelDialog's C++ side as AdventureLevelController
@@ -7131,6 +7149,7 @@ public partial class HudScene : Node, IUiStageHost
         if (PhoneShop is { } goods) { ShowShopBag(c, goods); return; }
         if (PhoneMarket is { } market) { ShowShopBag(c, market); return; }
         if (PhoneTrade is { } offers) { ShowShopBag(c, offers); return; }
+        if (PhoneWork is { } work) { ShowShopBag(c, work); return; }
         BindBoxAnswers();
         if (PhoneBagSet() is { } phone) { ShowPhoneBag(c, phone); return; }
         // the window the player chose, read at each open: the movie, or the same controller in the window drawn without one
@@ -7214,6 +7233,7 @@ public partial class HudScene : Node, IUiStageHost
             {
                 case "onclickunlimitedenchant": InventoryUnlimitedEnchant(); break;
                 case "onclickitemenchanttransform": InventoryEnchantTransform(); break;
+                case "onclicklapenshard": ToggleLapenshard(); break;        // the button of an item's sheet, not one of the movie
                 case "onclickitemmerge": InventoryItemMerge(); break;
                 case "onclickitemremakeoption": InventoryItemRemake(); break;
                 default: GD.Print($"inventory: {name} is not sent (display only)"); break;
