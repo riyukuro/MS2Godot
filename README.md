@@ -107,10 +107,11 @@ godot-mono --path .
 `godot-mono` is the name of the Godot .NET binary on some distributions; use whatever your install calls it, or open
 `game/project.godot` in the editor and press Play.
 
-Stock Godot 4.8 runs the game, with rendering on the main thread. Our patched 4.8 build (Releases, the newest tag
-`engine-4.8-stable-msN`, made from `engine/patches`) fixes the engine bugs in the separate render thread and runs the
+Use our patched 4.8 build of the engine (Releases, the tag `engine/release.txt` names, made from `engine/patches`). It
+plays the client's keyframe files itself: on stock Godot 4.8 the game starts, but characters and animated props stand still
+([docs/native-poses.md](docs/native-poses.md)). It also fixes the engine bugs in the separate render thread and runs the
 game on it: the main thread is then busy for about 1 to 2.5 ms a frame instead of the whole frame
-([docs/render-thread.md](docs/render-thread.md)). It also adds the NVIDIA path tracer and headphone spatial audio
+([docs/render-thread.md](docs/render-thread.md)). And it adds the NVIDIA path tracer and headphone spatial audio
 ([docs/headphone-spatial-audio.md](docs/headphone-spatial-audio.md)). On stock Godot these options are locked.
 
 On the first run the game shows a setup screen. Choose the client's `Data` folder (release builds bundle `nif.xml`, and
@@ -223,6 +224,8 @@ Third-party code in the source tree:
   by Dominic Szablewski (MIT). The files keep its licence header.
 - `src/DotRecast.Recast`: Recast from [DotRecast](https://github.com/ikpil/DotRecast) 2024.2.3 (zlib). Its
   `LICENSE.txt` sits beside it.
+- `game/scripts/movement/NxController.cs`: the move of the character controller of
+  [PhysX 4.1](https://github.com/NVIDIAGameWorks/PhysX) by NVIDIA (BSD 3-clause), changed. The file keeps its licence notice.
 
 Third-party art in the game project:
 - `game/ui/pad_prompts`: the Xbox Series, PlayStation Series, Nintendo Switch, Nintendo Switch 2 (ZL and ZR only), Steam Deck and Steam Controller

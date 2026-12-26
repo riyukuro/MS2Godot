@@ -44,12 +44,11 @@ public sealed class ClipCache
         return ModelBuilder.BuildAnimation(kf, md, bones: bones);
     }
 
-    /// <summary>The clip of a kf sampled ahead (<see cref="ModelBuilder.SampleBones"/>): the same clip as <see cref="Build(KfAnimation, ModelData, bool)"/>,
-    /// each bone track set whole. Main thread.</summary>
-    public static Animation Build(ModelBuilder.ClipSamples samples, ModelData md)
+    /// <summary>The clip of a kf read ahead (<see cref="ModelBuilder.ReadClip"/>): the same clip as <see cref="Build(KfAnimation, ModelData, bool)"/>. Main thread.</summary>
+    public static Animation Build(ModelBuilder.ClipKeys read, ModelData md)
     {
         Built++;
-        return ModelBuilder.BuildAnimation(samples, md);
+        return ModelBuilder.BuildAnimation(read, md);
     }
 
     public bool TryGet(Key key, out Animation clip) => clips.TryGetValue(key, out clip);
