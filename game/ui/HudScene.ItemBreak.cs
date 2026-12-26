@@ -99,6 +99,7 @@ public partial class HudScene
         };
         mgr.NoticeCount = (id, min, max) => SystemNoticeText(ClientFormat.Format(tables.Common(id), min, max));
         mgr.ShowBox = MessageBoxQueue.Show;
+        mgr.CloseBox = MessageBoxQueue.Withdraw;
         mgr.InputText = d => MessageBoxLayer.Instance?.Controller?.InputText(d) ?? "";
         mgr.Sound = key => FieldAudio.Instance?.PlayUi(key);
         mgr.ItemName = item => ItemTooltip.FormatName(tables, item);
@@ -158,9 +159,7 @@ public partial class HudScene
         c.InventoryReset += () => { if (inventory is { IsClosed: false }) inventory.AddFlags(); };
         c.InventorySlotRefresh += uid => inventory?.RefreshItemSlot(uid);
         c.Closed += WatchBag(c.BagChanged);
-        void OnPacket(ItemDismantlePacket p) => mgr.OnPacket(p);
-        live.ItemDismantleReceived += OnPacket;
-        ShowItemBreak(c, () => live.ItemDismantleReceived -= OnPacket, now => OpenItemBreakWith(live, donation, now));
+        ShowItemBreak(c, () => { }, now => OpenItemBreakWith(live, donation, now));
         GD.Print($"item break: load={itemBreakMovie.Loaded}");
     }
 

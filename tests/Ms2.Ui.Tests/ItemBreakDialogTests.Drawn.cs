@@ -20,6 +20,8 @@ public partial class ItemBreakDialogTests
         public readonly List<MessageBoxData> Boxes = new();
         /// <summary>The boxes on the screen.</summary>
         public readonly List<MessageBoxData> Shown = new();
+        /// <summary>The manager's boxes that were taken back.</summary>
+        public readonly List<MessageBoxData> Back = new();
         public readonly List<string> Said = new();
         public readonly Dictionary<long, Item> Inv = new();
         public readonly ItemBook Book = new() { TabOf = _ => 0, BaseSlots = _ => 48 };
@@ -40,6 +42,7 @@ public partial class ItemBreakDialogTests
             M.Send = Sent.Add;
             M.Find = u => Inv.GetValueOrDefault(u);
             M.ShowBox = Boxes.Add;
+            M.CloseBox = Back.Add;
             M.InputText = _ => Typed;
             M.NoticeId = (id, _) => Said.Add($"{id:x}");
             M.NoticeKey = Said.Add;
@@ -98,6 +101,8 @@ public partial class ItemBreakDialogTests
         public void Result(params (int Id, int Count)[] goods) =>
             M.OnPacket(new ItemDismantlePacket(3) { Type = (byte)(donation ? 2 : 1), Rewards = goods.Select(g => new DismantleReward(g.Id, g.Count)).ToArray() });
         public void Refuse(int code = 4) => M.OnPacket(new ItemDismantlePacket(4) { Result = code });
+        public void Close() { C.Close(); unload(); }
+        public void Reopen(BoardLook look) { Open(look, null); Sent.Clear(); Said.Clear(); }
         public int Starts => Sent.Count(p => p is ItemDismantleRequest { Mode: 3 });
         public string[] Out => Sent.OfType<ItemDismantleRequest>().Select(p => $"{p.Mode} {p.Uid} {p.Count}").ToArray();
         public void Answer(int button) { var b = Boxes[^1]; Shown.Remove(b); b.Callback(button, b); }
@@ -471,5 +476,155 @@ public partial class ItemBreakDialogTests
         f.Act(PadAct.Confirm); f.Move(0, 1); f.Act(PadAct.Confirm); f.Act(PadAct.Confirm);
         r.Hand.Run(3);
         Assert.That(r.Starts, Is.EqualTo(1), "yes");
+    }
+
+    /// <summary>The answer to a start comes after the window was closed. The first refusal in the next window is then its own.</summary>
+    [GameData]
+    [Test]
+    public void AnAnswerWithoutAWindowIsNotWaitedForInTheNext([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look);
+        r.List(1, 2);
+        r.Hand.Press(); r.Hand.Run(3);
+        Assert.That(r.Starts, Is.EqualTo(1));
+        r.Close();
+        r.Result((40100001, 3));
+        r.Reopen(look);
+        Assert.That(r.Hand.State.Phase, Is.EqualTo(BreakPhase.List));
+        r.Refuse(3);
+        Assert.That(r.Said, Is.Not.Empty);
+
+        // the answer comes only after the next window is open: it is still nobody's
+        r.List(1);
+        r.Hand.Press(); r.Hand.Run(3);
+        r.Close();
+        r.Reopen(look);
+        r.Refuse(3);
+        Assert.That(r.Said, Is.Empty);
+    }
+
+    /// <summary>The number of pieces was asked for a list that is gone: the box goes with the window and its answer adds nothing to the next.</summary>
+    [GameData]
+    [Test]
+    public void TheQuestionForTheNumberGoesWithItsWindow()
+    {
+        var r = new Drawn(BoardLook.Desktop);
+        r.C.AddFromInventory(r.Stack(7, 60));
+        var box = r.Boxes[^1];
+        Assert.That(r.Back, Is.Empty);
+        r.Close();
+        Assert.That(r.Back, Is.EqualTo(new[] { box }));
+        r.Reopen(BoardLook.Desktop);
+        r.Typed = "25";
+        Assert.That(box.Callback(0, box), Is.True);
+        Assert.That((r.Out.Length, r.Said.Count), Is.EqualTo((0, 0)));
+
+        // an answered one is not taken back again
+        r.C.AddFromInventory(r.Inv[7]);
+        r.Answer(0);
+        Assert.That(r.Out, Is.EqualTo(new[] { "1 7 25" }));
+        r.Close();
+        Assert.That(r.Back, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>The stack got smaller while the number was typed: no more than it has goes in.</summary>
+    [GameData]
+    [Test]
+    public void NoMorePiecesGoInThanTheStackHasByNow()
+    {
+        var r = new Drawn(BoardLook.Desktop);
+        var stack = r.Stack(7, 60);
+        r.C.AddFromInventory(stack);
+        stack.SetCountClamped(10);
+        r.Typed = "25";
+        r.Answer(0);
+        Assert.That((r.Out.Length, r.Said.Count), Is.EqualTo((0, 1)));
+        r.Typed = "10";
+        r.Answer(0);
+        Assert.That(r.Out, Is.EqualTo(new[] { "1 7 10" }));
+
+        var p = new Drawn(BoardLook.Phone);
+        stack = p.Stack(7, 60);
+        var h = p.Hand;
+        h.OpenBag(p.Book, p.Model);
+        h.Tap(h.P.Items, h.BagSlot(7));
+        h.Tap(h.P.Popup, "2"); h.Tap(h.P.Popup, "5");
+        stack.SetCountClamped(10);
+        h.Tap(h.P.Popup, "yes");
+        Assert.That(p.Out, Is.Empty);
+    }
+
+    /// <summary>What still comes from the bag while the film runs or the result stands there changes nothing: an answer, a drop, a click.</summary>
+    [GameData]
+    [Test]
+    public void NothingIsAddedOrTakenOutDuringTheFilmAndOverTheResult([Values] bool result)
+    {
+        var r = new Drawn(BoardLook.Desktop);
+        var stack = r.Stack(7, 60);
+        r.List(1, 2);
+        r.C.AddFromInventory(stack);
+        r.Hand.Press();
+        if (result) { r.Hand.Run(3); r.Result((40100001, 3)); r.Hand.Run(3); Assert.That(r.Hand.State.Phase, Is.EqualTo(BreakPhase.Result)); }
+        r.Sent.Clear();
+        r.Typed = "25";
+        r.Answer(0);
+        r.C.AddFromInventory(r.Inv[3]);
+        r.C.SlotDroppedOn(r.C.SlotNames.First(), "x", new Bag(r));
+        r.C.RemoveFromSlot(0);
+        r.C.DroppedOnInventory(1, r.Inv[4]);
+        Assert.That(r.Out, Is.Empty);
+    }
+
+    sealed class Bag(Drawn r) : IInvenSlotOwner
+    {
+        public long? InvenSlotUid(string name) => 3;
+        public Item FindItem(long uid) => r.Inv[uid];
+        public bool CanEquipItem(Item item, int slot, int layer) => false;
+        public void RequestEquipItem(Item item, int slot, int layer) { }
+        public bool IsDragSlot(string name) => true;
+        public void RefreshSlot(string name) { }
+        public void SlotDropUnresolved(string name) { }
+    }
+
+    /// <summary>The last item leaves the list under the question about it. Yes then says that nothing is listed; no film, no start.</summary>
+    [GameData]
+    [Test]
+    public void YesToAnEmptyListStartsNothing([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look);
+        r.Add(8, r.Inv[1].Record.Id, 4, 1);
+        r.List(8);
+        r.Hand.Press();
+        Assert.That(r.Shown, Has.Count.EqualTo(1));
+        r.Inv.Remove(8);
+        r.C.Tick();
+        r.M.OnPacket(new ItemDismantlePacket(2) { Uid = 8 });
+        r.Said.Clear();
+        r.Answer(0);
+        Assert.That((r.Hand.State.Phase, r.Said.Count), Is.EqualTo((BreakPhase.List, 1)), "no film");
+        r.Hand.Run(3);
+        Assert.That((r.Starts, r.Hand.State.Phase, r.Said.Count), Is.EqualTo((0, BreakPhase.List, 1)));
+    }
+
+    /// <summary>A pet is called after it was listed, which no message of the bag tells: the press takes it out and starts nothing, also when
+    /// the film already runs.</summary>
+    [GameData]
+    [Test]
+    public void APetCalledSinceIsTakenOutAndNotTakenApart([ValueSource(nameof(Looks))] BoardLook look, [Values] bool during)
+    {
+        var r = new Drawn(look);
+        long called = 0;
+        r.M.SummonedPetUid = () => called;
+        r.List(1, 2);
+        if (during) r.Hand.Press();
+        called = 2;
+        if (!during) r.Hand.Press();
+        r.Hand.Run(3);
+        Assert.That(r.Out, Is.EqualTo(new[] { "2 2 0" }));
+        r.Hand.Press(); r.Hand.Run(3);
+        Assert.That(r.Out, Is.EqualTo(new[] { "2 2 0" }), "still listed, asked once");
+        r.M.OnPacket(new ItemDismantlePacket(2) { Uid = 2 });
+        r.Hand.Press(); r.Hand.Run(3);
+        Assert.That(r.Starts, Is.EqualTo(1));
     }
 }
