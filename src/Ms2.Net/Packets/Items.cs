@@ -472,9 +472,10 @@ public static class ItemReader {
 
     /// <summary>
     /// The body <see cref="ReadBody"/> reads for an item with every block empty and no extra block (no UGC, gem, music or
-    /// pet; not a hair, decal or cap), the amount set (tests and offline fixtures).
+    /// pet; not a hair, decal or cap), the amount set (tests and offline fixtures). With <paramref name="petLevel"/> the block of a pet
+    /// of that level is in it.
     /// </summary>
-    public static void WriteEmptyBody(ByteWriter w, int amount) {
+    public static void WriteEmptyBody(ByteWriter w, int amount, int? petLevel = null) {
         w.WriteInt(amount); w.WriteInt(0); w.WriteLong(0); w.WriteLong(0); w.WriteLong(0); w.WriteInt(0); w.WriteInt(0);
         w.WriteByte(0); w.WriteLong(0); w.WriteShort(0); w.WriteBool(false); w.WriteInt(0);
         for (int i = 0; i < 3; i++) w.WriteInt(0);          // the colour: three rgba
@@ -483,6 +484,7 @@ public static class ItemReader {
         w.WriteInt(0);
         w.WriteInt(0); w.WriteInt(0); w.WriteByte(0); w.WriteLong(0); w.WriteInt(0); w.WriteInt(0); w.WriteBool(false); w.WriteInt(0); w.WriteByte(0);   // the enchant
         w.WriteInt(0); w.WriteInt(0); w.WriteInt(0);         // the limit break
+        if (petLevel is { } level) { w.WriteUnicodeString(""); w.WriteLong(0); w.WriteInt(0); w.WriteInt(level); w.WriteBool(false); }
         w.WriteInt(0); w.WriteBool(false); w.WriteInt(0); w.WriteInt(0); w.WriteByte(0); w.WriteByte(0); w.WriteBool(false);   // the transfer
         w.WriteByte(0); w.WriteByte(0);                      // the socket
         w.WriteLong(0);                                      // no couple
