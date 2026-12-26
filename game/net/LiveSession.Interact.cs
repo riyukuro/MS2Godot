@@ -1128,11 +1128,14 @@ public partial class LiveSession
     {
         var cells = FieldCubeCells();
         RebuildBuildCells(cells);
-        if (Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId)) return true;
+        if (BuildsAnywhereHere) return true;
         if (cells != null && OwnPlayer != null && cells.InBuildCells(OwnMs2Point())) return true;
         ShowBuildNotice(BuildModeAskRefusedNotice);
         return false;
     }
+
+    /// <summary>FUN_1408a07b0: the field is a massive construction of this channel and account, which has no plot to stand on.</summary>
+    public bool BuildsAnywhereHere => Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId);
 
     /// <summary>RequestCube mode 1 (<see cref="CubeCraftItemRequest"/>) for <paramref name="itemId"/> after the palette has opened.</summary>
     public void SendCraftSelect(int itemId)
@@ -1841,7 +1844,7 @@ public partial class LiveSession
     /// (a) <see cref="AdminOnlyOnEnter"/>, (b) the massive construction sets for the field (WorldService GetFieldId), the channel of the last
     /// ServerEnter (DAT_1439f4a7c) and the own account (DAT_143ab2820), (c) the own account's ignored construction lock.</summary>
     bool? ConstructionUnlockOnEnter() => CubeCraftState.ConstructionUnlock(AdminOnlyOnEnter(),
-        Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId),
+        BuildsAnywhereHere,
         Construction.IsIgnoredConstructionLock(accountId));
 
     static readonly System.Func<int, Ms2.Ui.Items.ItemData> cubeItemDataOf = ItemDataOf;
@@ -1867,7 +1870,7 @@ public partial class LiveSession
         ctx.IndoorMask = field?.IndoorMask ?? 1;
         ctx.FieldIsHome = field?.MapType == 3;
         ctx.NoServerChannel = serverChannel == 0;
-        ctx.Massive = Construction.IsMassiveConstruction((uint)(fieldEntry.Current?.MapId ?? 0), serverChannel, accountId);
+        ctx.Massive = BuildsAnywhereHere;
         ctx.Housing = Housing;
         ctx.Table = CubeCraft.Locks?.Housing;
         ctx.Stock = Furnishing;

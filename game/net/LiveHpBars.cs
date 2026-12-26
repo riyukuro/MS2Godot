@@ -44,10 +44,8 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
     }
 
     readonly Dictionary<Node3D, Entry> bars = new();
-    readonly UiMovie movie;
+    readonly HpBarSigns signs;
     readonly float npcOffset, pcOffset, distance;
-    /// <summary>ReleaseEntity's free list (UIHpBar's m_78): a bar whose actor left is kept for the next one.</summary>
-    readonly Stack<MovieClipNode> pool = new();
     float u = 1;
     Field field;
     Camera3D camera;
@@ -87,8 +85,7 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
         npcOffset = constants.Float("OffsetNpcHpbar", 5);
         pcOffset = constants.Float("OffsetPcHpbar", 32);
         distance = constants.Float("HpBarDistance", 400);
-        try { movie = new UiMovie(FieldContents.Ui(packs), "uihpbar"); }
-        catch (Exception e) { GD.PushWarning("live hp bars: " + e.Message); }
+        signs = new HpBarSigns(this, FieldContents.Ui(packs));
     }
 
     public LiveHpBars() { }
@@ -97,6 +94,7 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
     public override void _EnterTree()
     {
         u = UiScale.For(GetViewport().GetVisibleRect().Size);
+        signs?.Rescale(u);
         AddToGroup(IMovieLayer.Group);
     }
 
@@ -107,7 +105,7 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
     public void Resize(Vector2 window)
     {
         u = UiScale.For(window);
-        foreach (var e in bars.Values) { e.Npc?.Rescale(u); e.Pc?.Rescale(u); }
+        signs?.Rescale(u);
     }
 
     /// <summary>An option's value; on when the option store is not loaded.</summary>
@@ -127,8 +125,8 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
     public NpcHpBar AddNpc(World.FieldNpcs.Placed npc, Func<Vector3> anchor, long spawnCur, long spawnMax)
     {
         Remove(npc.Root);
-        if (movie == null || !Ms2.Ui.Hud.NpcHpBarRules.HeadBar(npc.Row)) return null;
-        var bar = new NpcHpBar(npc, movie, u, this, spawnCur, spawnMax, pool) { Stretch = HpBarClip.StretchOf(Survival, false) };
+        if (!Ms2.Ui.Hud.NpcHpBarRules.HeadBar(npc.Row) || signs?.Add(HpBarClip.StretchOf(Survival, false)) is not { } sign) return null;
+        var bar = new NpcHpBar(npc, sign, spawnCur, spawnMax);
         bars[npc.Root] = new Entry { Root = npc.Root, Anchor = anchor, Offset = npcOffset, Npc = bar, Row = npc.Row };
         return bar;
     }
@@ -138,8 +136,8 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
     public PcHpBar AddPc(Node3D root, Func<Vector3> anchor, long characterId, int objectId)
     {
         Remove(root);
-        if (movie == null) return null;
-        var bar = new PcHpBar(movie, u, this, pool) { Stretch = HpBarClip.StretchOf(Survival, false) };
+        if (signs?.Add(HpBarClip.StretchOf(Survival, false)) is not { } sign) return null;
+        var bar = new PcHpBar(sign);
         bars[root] = new Entry { Root = root, Anchor = anchor, Offset = pcOffset, Pc = bar, CharId = characterId, ObjectId = objectId };
         return bar;
     }
@@ -152,8 +150,8 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
     public PcHpBar AddRidee(Node3D root, Func<Vector3> anchor, int riderObjectId, float offsetY, long cur, long max)
     {
         Remove(root);
-        if (movie == null || !PartyGauge) return null;
-        var bar = new PcHpBar(movie, u, this, pool) { Ridee = true, Stretch = HpBarClip.StretchOf(true, true) };
+        if (!PartyGauge || signs?.Add(HpBarClip.StretchOf(true, true)) is not { } sign) return null;
+        var bar = new PcHpBar(sign) { Ridee = true };
         bar.SpawnShown(cur, max, false);
         bars[root] = new Entry { Root = root, Anchor = anchor, Extra = offsetY, Pc = bar, ObjectId = riderObjectId, Ridee = true };
         return bar;
@@ -261,18 +259,15 @@ public sealed partial class LiveHpBars : CanvasLayer, IMovieLayer
 /// </summary>
 public sealed class PcHpBar
 {
-    readonly HpBarClip clip;
+    readonly HpBarSign sign;
     public bool Active, Shown, InBattle;
     long cur, max;
     bool dirty;
 
-    public PcHpBar(UiMovie movie, float u, Node parent, Stack<MovieClipNode> pool = null) => clip = new HpBarClip(movie, u, parent, pool);
+    public PcHpBar(HpBarSign sign) => this.sign = sign;
 
-    /// <summary>The viewport scale after a resize (<see cref="IMovieLayer"/>).</summary>
-    public void Rescale(float u) => clip.Rescale(u);
-
-    /// <summary><see cref="HpBarClip.Stretch"/>.</summary>
-    public Vector2 Stretch { get => clip.Stretch; set => clip.Stretch = value; }
+    /// <summary><see cref="HpBarSign.Stretch"/>.</summary>
+    public Vector2 Stretch { get => sign.Stretch; set => sign.Stretch = value; }
 
     /// <summary>The bar of a battle mount, no PC: vfunc_8 goes straight to its base (<see cref="Ms2.Ui.Hud.PcHpBarRules.BaseHidden"/>).</summary>
     public bool Ridee;
@@ -355,19 +350,19 @@ public sealed class PcHpBar
 
     void Draw(Vector2? screen, bool hostile, bool hasPoint, bool hide)
     {
-        if (hide || screen == null) { clip.Hide(); return; }
-        if (clip.NeedsOpen) Rank = Ms2.Ui.Hud.PcHpBarRules.Rank(hasPoint);
+        if (hide || screen == null) { sign.Hide(); return; }
+        if (sign.NeedsOpen) Rank = Ms2.Ui.Hud.PcHpBarRules.Rank(hasPoint);
         Friendly = Ms2.Ui.Hud.PcHpBarRules.Friendly(false, hostile);
-        clip.Draw(screen.Value, Rank, Friendly, cur, max, ref dirty);
+        sign.Draw(screen.Value, Rank, Friendly, cur, max, ref dirty);
         LastPoint = screen.Value;
     }
 
     /// <summary>Whether the bar is on screen now (a live run's check).</summary>
-    public bool Drawn => clip.Drawn;
+    public bool Drawn => sign.Drawn;
 
     /// <summary>The screen point of the last frame it was drawn (a scripted live run's watch line); null before.</summary>
     public Vector2? LastPoint { get; private set; }
 
     /// <summary>The player left the world (ReleaseEntity).</summary>
-    public void Release() => clip.Free();
+    public void Release() => sign.Free();
 }

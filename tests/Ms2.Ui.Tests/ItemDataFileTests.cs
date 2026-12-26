@@ -15,7 +15,9 @@ namespace Ms2.Ui.Tests;
 [DataFixture]
 public class ItemDataFileTests
 {
-    static readonly FieldInfo[] Fields = typeof(ItemData).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    // not the table's pictures, which are no part of the file: a row made without the table has none
+    static readonly FieldInfo[] Fields = typeof(ItemData).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+        .Where(f => f.FieldType != typeof(ItemPictures)).ToArray();
 
     [DataCase("MS2_DATA")]
     [GameData]

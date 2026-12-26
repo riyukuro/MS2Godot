@@ -132,6 +132,16 @@ public class RcPetResponseTests {
         Assert.That((held.Rarity, held.Amount, m.Item.Rarity), Is.EqualTo((4, 2, 4)));
     }
 
+    /// <summary>A pet known by its id alone (no item data) has the pet block in its body (item.cpp:2655).</summary>
+    [Test] public void APetsBodyHoldsItsLevel() {
+        var held = new EquipItem { Id = 61000002, Uid = 5, Rarity = 3, Amount = 1 };
+        var m = PetResponse.Read(R(w => {
+            w.WriteByte(0x11); w.WriteInt(7); w.WriteLong(5); w.WriteByte(4);
+            ItemReader.WriteEmptyBody(w, 2, petLevel: 9);
+        }), ProtocolProfile.Kms2525, uid => uid == 5 ? held : null);
+        Assert.That((held.Rarity, held.Amount, held.PetLevel), Is.EqualTo((4, 2, 9)));
+    }
+
     /// <summary>A body that ends too early or has bytes left changes nothing of the bag's item.</summary>
     [TestCase(-1)]
     [TestCase(1)]
