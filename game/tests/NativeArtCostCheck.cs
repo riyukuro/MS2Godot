@@ -80,6 +80,9 @@ public partial class NativeArtCostCheck : Node
         ("server list boxes", ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, 30),
         ("name signs", NameSignArt.Movie, NameSignArt.Ask, 100),
         ("health bars", HpBarArt.Movie, HpBarArt.Ask, 100),
+        ("chat balloons", BalloonSignArt.Movie, BalloonSignArt.Ask, 100),
+        ("profile pictures", ProfileSignArt.Movie, ProfileSignArt.Ask, 100),
+        ("effect balloons", EffectBalloonArt.Movie, EffectBalloonArt.Ask, 100),
         ("shield gauges", ShieldSignArt.Movie, ShieldSignArt.Ask, 100),
         ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
     ];

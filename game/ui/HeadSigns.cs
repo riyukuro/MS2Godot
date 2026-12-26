@@ -13,7 +13,7 @@ public abstract class HeadSigns
 {
     protected readonly CanvasLayer Layer;
     /// <summary>Both ways draw in here, so the place among the layer's other parts stays.</summary>
-    protected readonly Node2D Host;
+    protected internal readonly Node2D Host;
     bool opened;
     int made;
 

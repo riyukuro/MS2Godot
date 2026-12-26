@@ -1,0 +1,81 @@
+namespace Ms2.Ui.Hud;
+
+/// <summary>What comes up over a head, stands there and goes: a chat balloon or a profile picture, drawn without the movie. What each
+/// member does to the picture is what the movie's clip shows after the same call.</summary>
+public interface IPopupSign
+{
+    void SetVisible(bool visible);
+    /// <summary>Moves it over the other actors' (the local player's), or back among them.</summary>
+    void SetUpper(bool upper);
+    void Close();
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void Free();
+}
+
+/// <summary>A chat balloon as <see cref="ChatBalloonController"/> works it.</summary>
+public interface IBalloonSign : IPopupSign
+{
+    /// <summary>open({text, imgPath, bNpc, skin}): it comes up anew with the text and the picture; the skin is a balloon gem's id,
+    /// "dead", or empty for the plain one.</summary>
+    void Open(string text, string image, string skin);
+}
+
+/// <summary>A profile picture as <see cref="PopupProfileImageController"/> works it.</summary>
+public interface IProfileSign : IPopupSign
+{
+    /// <summary>open({imgPath, dead}): it comes up anew, <paramref name="scale"/> times as large as the movie has it.</summary>
+    void Open(string image, bool dead, double scale);
+}
+
+/// <summary>The icon of an effect as <see cref="BuffBalloonController"/> works it. The movie's clip has no way to go: it is hidden.</summary>
+public interface IEffectBalloonSign : IPopupSign
+{
+    /// <summary>open({imgPath}).</summary>
+    void Open(string image);
+}
+
+/// <summary>
+/// What a balloon or a profile picture shows from frame to frame when no movie runs it: it comes, stands, goes, and is not seen after
+/// that. Frames count from 0 and are those of the movie's symbol, which the picture is drawn from.
+/// </summary>
+/// <param name="open">The first frame of the coming.</param>
+/// <param name="stand">The frame it stands at.</param>
+/// <param name="close">The first frame of the going.</param>
+/// <param name="last">The one that shows nothing any more.</param>
+public sealed class PopupSteps(int open, int stand, int close, int last, bool closesAgain = false)
+{
+    public static PopupSteps Balloon() => new(1, 14, 15, 25);
+    public static PopupSteps Profile() => new(10, 21, 22, 31, closesAgain: true);
+    /// <summary>There at once.</summary>
+    public static PopupSteps Effect() => new(0, 1, 1, 2);
+
+    public int First => open;
+    public int Going => close;
+    public int Last => last;
+
+    public int Frame { get; private set; }
+    public bool Visible { get; private set; }
+    /// <summary>Whether another step changes anything.</summary>
+    public bool Running { get; private set; }
+
+    /// <summary>It comes, from the start again when it is there already.</summary>
+    public void Open() => (Frame, Visible, Running) = (open, true, true);
+
+    /// <summary>It goes; nothing happens before it ever came and when it is gone. One that is going goes on, or begins to go
+    /// again (<c>closesAgain</c>, the profile pictures).</summary>
+    public void Close()
+    {
+        if (Frame < open || Frame >= close && !(closesAgain && Visible)) return;
+        (Frame, Running) = (close, true);
+    }
+
+    /// <summary>One frame of the movie's time.</summary>
+    public void Step()
+    {
+        if (!Running) return;
+        Frame++;
+        if (Frame == stand) Running = false;
+        else if (Frame == last) Visible = Running = false;
+    }
+}

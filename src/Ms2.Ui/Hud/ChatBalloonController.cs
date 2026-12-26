@@ -106,11 +106,16 @@ public sealed class ChatBalloonController : UiController
     /// <summary>CommonResource m_strDefaultProfileImagePath (DEFAULT_PROFILE_IMAGE_PATH): the picture of any other actor.</summary>
     public string DefaultImage = "";
 
+    /// <summary>Makes a balloon drawn without the movie; null while the movie draws them. <see cref="Redraw"/> after a change.</summary>
+    public Func<IBalloonSign> Make;
+
     /// <summary>UIChatBalloon::Entity (uichatballoon.cpp @0x1418fafd0) over UIHudEntity::TimerEntity and Entity.</summary>
     public sealed class Entity
     {
         public Actor Actor;          // m_1c, the actor
         public object Clip;          // m_38
+        /// <summary>What stands for the clip while the balloons are drawn without the movie (<see cref="Make"/>).</summary>
+        public IBalloonSign Sign;
         /// <summary>m_a0 (FUN_1418fb6d0 sets it, FUN_1418fb6b0 reads it): the monologue leaves a set balloon alone.</summary>
         public bool Kept;
         /// <summary>m_a8 (FUN_1418fb6f0): the skin, a chat balloon gem's id.</summary>
@@ -144,7 +149,10 @@ public sealed class ChatBalloonController : UiController
     public override void OnLoadComplete() { }
 
     /// <summary>The root stays where the movie put it, shown.</summary>
-    public override void Layout(double stageW, double stageH) => Host.SetVisible(Host.Entity, true);
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Host?.Entity != null) Host.SetVisible(Host.Entity, true);
+    }
 
     // ---- the entity's states (uichatballoon.cpp, uihudentity.cpp) -----------------------------------------------------
 
@@ -157,15 +165,17 @@ public sealed class ChatBalloonController : UiController
     /// <summary>vfunc_7 (@0x1418fb580): the clip's close().</summary>
     void Close(Entity e)
     {
-        if (e.Clip == null) return;
+        if (e.Clip == null && e.Sign == null) return;
         e.Closes++;
-        Host.Invoke(e.Clip, "close");
+        if (e.Sign != null) e.Sign.Close();
+        else Host.Invoke(e.Clip, "close");
     }
 
     /// <summary>FUN_140f48dc0: the clip's visibility.</summary>
     void SetClipVisible(Entity e, bool visible)
     {
         e.ClipVisible = visible;
+        e.Sign?.SetVisible(visible);
         if (e.Clip != null) Host.SetVisible(e.Clip, visible);
     }
 
@@ -211,12 +221,13 @@ public sealed class ChatBalloonController : UiController
         e.Reopen = false;
         if (!CameraReady()) return;
         var a = e.Actor;
-        if (a == null || e.Clip == null) return;
+        if (a == null || e.Clip == null && e.Sign == null) return;
         if (a.IsPc && !a.BalloonGem) e.Skin = "";
         var opened = (e.Text ?? "", ImagePath(a), a.IsNpc, a.Dead ? "dead" : e.Skin ?? "");
         e.Opened = opened;
         e.Opens++;
-        Host.Invoke(e.Clip, "open", Host.Obj(("text", opened.Item1), ("imgPath", opened.Item2), ("bNpc", opened.Item3), ("skin", opened.Item4)));
+        if (e.Sign != null) e.Sign.Open(opened.Item1, opened.Item2, opened.Item4);
+        else Host.Invoke(e.Clip, "open", Host.Obj(("text", opened.Item1), ("imgPath", opened.Item2), ("bNpc", opened.Item3), ("skin", opened.Item4)));
     }
 
     /// <summary>FUN_1418fb730: the text the next open shows (PCBase::ShowChatBalloon sets it, then vfunc_2).</summary>
@@ -235,7 +246,7 @@ public sealed class ChatBalloonController : UiController
     /// </summary>
     public Entity GetEntity(Actor a)
     {
-        if (Host?.Entity == null || a == null) return null;       // IsActorGone
+        if (a == null || Make == null && Host?.Entity == null) return null;       // IsActorGone
         Release(a.ObjectId);
         if (pool.First is { } node)
         {
@@ -245,20 +256,50 @@ public sealed class ChatBalloonController : UiController
             if (a.ObjectId != old)
             {
                 bool upper = IsUpperTarget(a.ObjectId);
-                if ((IsUpperTarget(old) || upper) && reused.Clip != null) Host.Invoke(Host.Entity, "updateEntity", reused.Clip, upper);
+                if (IsUpperTarget(old) || upper)
+                {
+                    if (reused.Sign != null) reused.Sign.SetUpper(upper);
+                    else if (reused.Clip != null) Host.Invoke(Host.Entity, "updateEntity", reused.Clip, upper);
+                }
             }
             reused.Actor = a;          // FUN_140f48ce0: the actor id, the anchor cache cleared
             entities[a.ObjectId] = reused;
             return reused;
         }
-        // the flag IsUpperTargetId gives is overwritten with false before the call
-        var clip = Host.Invoke(Host.Entity, "createEntity", (double)a.ObjectId, EntityClass, false);
-        if (Ms2.Avm2.Rt.IsNullish(clip)) return null;
-        ClipsMade++;
-        var e = new Entity { Actor = a, Clip = clip };
+        var e = new Entity { Actor = a };
+        if (!Raise(e)) return null;
         entities[a.ObjectId] = e;
-        SetClipVisible(e, false);                // the Entity ctor's FUN_140f48dc0(0)
         return e;
+    }
+
+    /// <summary>The entity's sign or clip, over all others and not shown yet; false when the movie has none.</summary>
+    bool Raise(Entity e)
+    {
+        if (Make != null) e.Sign = Make();
+        else
+        {
+            // the flag IsUpperTargetId gives is overwritten with false before the call
+            var clip = Host.Invoke(Host.Entity, "createEntity", (double)e.Actor.ObjectId, EntityClass, false);
+            if (Ms2.Avm2.Rt.IsNullish(clip)) return false;
+            e.Clip = clip;
+        }
+        ClipsMade++;
+        SetClipVisible(e, false);                // the Entity ctor's FUN_140f48dc0(0)
+        return true;
+    }
+
+    /// <summary>The balloons drawn anew in the way <see cref="Make"/> names now: one that shows opens again on the next frame.</summary>
+    public void Redraw()
+    {
+        foreach (var e in pool) e.Sign?.Free();
+        pool.Clear();
+        foreach (var e in entities.Values)
+        {
+            e.Sign?.Free();
+            (e.Sign, e.Clip, e.Placed, e.ClipVisible) = (null, null, false, false);
+            if (Make == null && Host?.Entity == null || !Raise(e)) continue;
+            if (e.Active && !e.Hidden) e.Reopen = true;
+        }
     }
 
     /// <summary>
@@ -359,7 +400,7 @@ public sealed class ChatBalloonController : UiController
     /// </summary>
     public void Process(Func<Actor, (float X, float Y)?> project)
     {
-        if (Host?.Entity == null) return;
+        if (Make == null && Host?.Entity == null) return;
         foreach (var e in entities.Values)
         {
             if (e.Actor == null || !e.Active) continue;
@@ -378,10 +419,11 @@ public sealed class ChatBalloonController : UiController
     /// <summary>vfunc_6 (@0x1418fb4a0): the actor's offset (vfunc_9, @0x1418fb670) on y, then SetPositionFloat(x - 110, y - 90).</summary>
     void Place(Entity e, (float X, float Y) pt)
     {
-        if (e.Clip == null) return;
+        if (e.Clip == null && e.Sign == null) return;
         float x = pt.X - 110f, y = pt.Y + e.Actor.Offset - 90f;
         if (e.Placed && x == e.X && y == e.Y) return;
         e.X = x; e.Y = y; e.Placed = true;
+        if (e.Sign != null) { e.Sign.Place(x, y); return; }
         Host.Set(e.Clip, "x", (double)x);
         Host.Set(e.Clip, "y", (double)y);
     }

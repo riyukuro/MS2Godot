@@ -106,6 +106,9 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, typeof(ServerCanvas));
         Walk(set, assets, NameSignArt.Movie, NameSignArt.Ask, typeof(NameSignArt));
         Walk(set, assets, HpBarArt.Movie, HpBarArt.Ask, typeof(HpBarArt));
+        Walk(set, assets, BalloonSignArt.Movie, BalloonSignArt.Ask, typeof(BalloonSignArt));
+        Walk(set, assets, ProfileSignArt.Movie, ProfileSignArt.Ask, typeof(ProfileSignArt));
+        Walk(set, assets, EffectBalloonArt.Movie, EffectBalloonArt.Ask, typeof(EffectBalloonArt));
         Walk(set, assets, ShieldSignArt.Movie, ShieldSignArt.Ask, typeof(ShieldSignArt));
         Walk(set, assets, EpSignArt.Movie, EpSignArt.Ask, typeof(EpSignArt));
     }
@@ -155,7 +158,8 @@ public partial class NativePictureCensusCheck : Node
         art.EndReads();
         if (art.Pictures.Broken is { } broken) fails.Add($"{at}: the window does not open: {broken}");
         foreach (string left in art.Pictures.Missing) fails.Add($"{at}: asked for, not whole: {left}");
-        foreach (string part in art.Pictures.Unknown) fails.Add($"{at}: asked for, not in the symbol: {part}");
+        // the parts of a balloon's skin are told apart by their depth, and the plain skins have none under the text
+        foreach (string part in art.Pictures.Unknown.Where(p => movie != BalloonSignArt.Movie || !p.EndsWith(" under") && !p.EndsWith(" between"))) fails.Add($"{at}: asked for, not in the symbol: {part}");
 
         // the names the window's code holds beside the ones it asked for: what is drawn later only (a colour, "#0000FF", is no name)
         var symbols = new HashSet<string>(art.Pictures.Made.Select(m => m.Name.Split(' ')[0]));

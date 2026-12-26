@@ -63,11 +63,11 @@ public abstract class GaugeSigns : HeadSigns
     {
         if (Scale == scale) return;
         Scale = scale;
-        foreach (var s in signs) s.Place();
+        foreach (var s in signs) s.Rescaled();
     }
 
     /// <summary>The movie's time goes on; before the controller works, so that what it starts shows from its first frame.</summary>
-    public void Advance(double delta)
+    public virtual void Advance(double delta)
     {
         if (signs.Count == 0) return;
         double step = 1 / Fps;
@@ -78,6 +78,11 @@ public abstract class GaugeSigns : HeadSigns
         if (frames == 0) return;
         foreach (var s in signs) s.Advance(frames);
     }
+
+    protected void LookAgain()
+    {
+        foreach (var s in signs) s.LookAgain();
+    }
 }
 
 /// <summary>One gauge: canvas items that follow the frames its steps give.</summary>
@@ -85,7 +90,9 @@ public abstract class GaugeSign
 {
     readonly GaugeSigns on;
     internal readonly LayerTree Tree;
-    protected readonly int Index;
+    protected int Index { get; private set; }
+    // the local player's over all others of the layer
+    const int Upper = 1 << 24;
     float x, y;
     bool visible, shown;
 
@@ -111,7 +118,8 @@ public abstract class GaugeSign
 
     internal void Advance(int frames)
     {
-        if (!Running) return;
+        // the game's movies have noInvisibleAdvance on: a hidden clip holds its frame
+        if (!visible || !Running) return;
         for (; frames > 0 && Running; frames--) Step();
         Refresh();
     }
@@ -130,8 +138,12 @@ public abstract class GaugeSign
     {
         if (this.visible == visible) return;
         this.visible = visible;
+        Turned(visible);
         Refresh();
     }
+
+    /// <summary>It is shown or hidden from now on.</summary>
+    protected virtual void Turned(bool visible) { }
 
     public void Place(float x, float y)
     {
@@ -144,10 +156,26 @@ public abstract class GaugeSign
         if (!Gone) RenderingServer.CanvasItemSetTransform(Tree.Root.Id, new Transform2D(0, new Vector2(on.Scale, on.Scale), 0, new Vector2(x, y) * on.Scale));
     }
 
+    /// <summary>The viewport's scale changed.</summary>
+    internal virtual void Rescaled() => Place();
+    /// <summary>What it waits for may have come.</summary>
+    internal virtual void LookAgain() { }
+    /// <summary>Its items go.</summary>
+    protected virtual void Dropped() { }
+
+    /// <summary>updateEntity: over the other actors' or among them, on top there either way.</summary>
+    public void SetUpper(bool upper)
+    {
+        if (Gone) return;
+        Index = on.Next();
+        RenderingServer.CanvasItemSetDrawIndex(Tree.Root.Id, upper ? Index + Upper : Index);
+    }
+
     internal void Drop()
     {
         if (Gone) return;
         Gone = true;
+        Dropped();
         Tree.Free();
     }
 
@@ -182,9 +210,6 @@ public sealed class ShieldSigns : GaugeSigns
 /// <summary>A shield gauge: UIShieldBar of the uishieldbar movie.</summary>
 public sealed class ShieldSign : GaugeSign, IShieldSign
 {
-    // the local player's gauge over all others of the layer
-    const int Upper = 1 << 24;
-
     readonly ShieldSigns on;
     readonly ShieldSteps steps = new();
     readonly LayerTrack[] body, gauge;
@@ -208,11 +233,6 @@ public sealed class ShieldSign : GaugeSign, IShieldSign
         if (width == steps.Bar) return;
         width = steps.Bar;
         RenderingServer.CanvasItemSetTransform(bar.Id, new Transform2D(0, new Vector2((float)width / ShieldSteps.Whole, 1), 0, Vector2.Zero));
-    }
-
-    public void SetUpper(bool upper)
-    {
-        if (!Gone) RenderingServer.CanvasItemSetDrawIndex(Tree.Root.Id, upper ? Index + Upper : Index);
     }
 
     public int Open(long cur, long max)

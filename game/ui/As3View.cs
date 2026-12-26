@@ -1177,6 +1177,12 @@ public partial class As3View : Node2D
         if (string.IsNullOrEmpty(url)) return null;
         if (ImageLookup?.Invoke(url) is { } supplied) return supplied;
         if (assets.EmoticonImage(url) is { } emoticon) return emoticon;
+        return PackImage(url) is { } entry ? assets.ImageFile(entry) : DownloadedImage(url);
+    }
+
+    /// <summary>The texture of a downloaded or player made file (<see cref="PackImage"/> gives null for its url), null until it is in.</summary>
+    internal static Texture2D DownloadedImage(string url)
+    {
         // GetProfileImagePath's "./Custom/Download/Profile/<file>": a downloaded profile picture (none until it is in)
         if (Ms2.Ui.ProfileImages.FileOfPath(url) is { } profile) return Net.ProfileImageService.Texture(profile);
         // GetGuildMarkPath's "./Custom/Download/Guild/<file>": a downloaded guild mark (none until it is in)
@@ -1188,10 +1194,8 @@ public partial class As3View : Node2D
         // UgcProductIcons "./Custom/Download/Icon/<file>" and "./Custom/Download/Blueprint/<file>": downloaded market UGC icons
         if (Ms2.Ui.UgcProductIcons.FileOfPath(url, out int ugcIconKind) is { } ugcIcon)
             return Net.ProfileImageService.ProductIconTexture(ugcIconKind, ugcIcon);
-        var p = Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ImageUrlPath(url);
         // the upload dialog's "./Custom/Thumbnail/<title>.png" (Common.getImgUrl: "img://icon:" + the path)
-        if (p.StartsWith("custom/", StringComparison.OrdinalIgnoreCase)) return Net.UgcFileService.TextureOfPath(p);
-        return assets.ImageFile(Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ResourceImageEntry(p));
+        return Net.UgcFileService.TextureOfPath(Ms2.Ui.ChatEmoticons.ChatEmoticonTable.ImageUrlPath(url));
     }
 
     /// <summary>The Resource/Image entry of an image url or path; null for a downloaded or player made file ("./Custom/...").</summary>

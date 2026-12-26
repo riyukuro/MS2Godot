@@ -260,6 +260,9 @@ public sealed partial class NativePictures
     /// <paramref name="nested"/> is the frame of the clips inside it (they loop on their own).</summary>
     public NativePicture Get(string symbol, int frame, Transform2D place, int nested = 0) => Get(symbol, frame, place, nested, "", null);
 
+    /// <summary>For <see cref="Part"/>'s nested: the clips inside play.</summary>
+    public const int Plays = Walker.Plays;
+
     /// <summary>The symbol with every clip in it playing, itself included, as a movie without frame scripts does
     /// (<see cref="NativePicture.Play"/> draws it).</summary>
     public NativePicture Playing(string symbol, Transform2D place) => Get(symbol, 0, place, Walker.Plays, "", null);
@@ -387,6 +390,14 @@ public sealed partial class NativePictures
 
     /// <summary>Where the symbol's first frame has a child, null when it has none of that name.</summary>
     public Vector2? PlaceOf(string symbol, string child) => TransformOf(symbol, child)?.Origin;
+
+    /// <summary>The depth of a child in the symbol's first frame, null when it has none of that name.</summary>
+    public int? DepthOf(string symbol, string child)
+    {
+        foreach (var k in Read(symbol)?.Children ?? [])
+            if (k.Name == child && k.First == 0) return k.Depth;
+        return null;
+    }
 
     /// <summary>How the symbol's first frame places a child, null when it has none of that name.</summary>
     public Transform2D? TransformOf(string symbol, string child)
