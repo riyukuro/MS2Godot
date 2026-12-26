@@ -23,6 +23,7 @@ public partial class RenderWaitsCheck : Node
 {
     const string Code = "shader_type spatial;\nuniform float first = 1.0;\nuniform sampler2D second;\nuniform vec4 third;\nvoid fragment() { ALBEDO = vec3(first) + third.rgb + texture(second, UV).rgb; }\n";
     const string Code2 = "shader_type spatial;\nuniform float other = 1.0;\nvoid fragment() { ALBEDO = vec3(other); }\n";
+    const string Fields = "02000001_tw_tria,02000110_bf";
     static readonly int HoldMs = 2000;
     int fails;
 
@@ -154,37 +155,72 @@ public partial class RenderWaitsCheck : Node
         arrays[(int)Mesh.ArrayType.Vertex] = new[] { new Vector3(-3, 1, 2), new Vector3(5, 7, -1), new Vector3(0, -2, 9) };
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         float R() => (float)rnd.NextDouble() * 200 - 100;
-        foreach (var (n, shown) in new[] { (0, -1), (1, -1), (37, 0), (37, 5), (37, -1) })
+        // the last ones: a mesh with a box of its own (a billboard's or a morph's swept bounds), which the renderer takes for
+        // the drawn box and Mesh.GetAabb leaves out
+        foreach (var (n, shown, swept) in new[] { (0, -1, false), (1, -1, false), (37, 0, false), (37, 5, false), (37, -1, false), (1, -1, true), (37, 5, true) })
         {
+            if (swept) mesh.CustomAabb = new Aabb(new Vector3(-20, -8, -30), new Vector3(50, 40, 70));
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = n };
             mm.VisibleInstanceCount = shown;
             for (int i = 0; i < n; i++)
-                InstanceRows.SetTransform(mm, i, new Transform3D(Basis.FromEuler(new Vector3(R(), R(), R())).Scaled(new Vector3(1.5f, 0.3f, 2)), new Vector3(R(), R(), R())));
+                InstanceRows.SetTransform(mm, i, new Transform3D(Basis.FromEuler(new Vector3(R(), R(), R())).Scaled(new Vector3(i % 3 == 1 ? -1.5f : 1.5f, 0.3f, 2)), new Vector3(R(), R(), R())));
             Aabb box = default;
             bool free = Held(() => box = InstanceRows.Box(mm));
-            Expect(free && box.IsEqualApprox(mm.GetAabb()), $"box of {n} instances ({shown} shown) without a wait: {box}");
+            Expect(free && box.IsEqualApprox(mm.GetAabb()), $"box of {n} instances ({shown} shown{(swept ? ", the mesh has its own box" : "")}) without a wait: {box}");
+            if (shown == 5)
+            {
+                // a row moved after the box was read, and one not shown
+                InstanceRows.SetTransform(mm, 2, new Transform3D(Basis.Identity, new Vector3(900, 0, 0)));
+                InstanceRows.SetTransform(mm, 20, new Transform3D(Basis.Identity, new Vector3(0, 900, 0)));
+                Expect(Held(() => box = InstanceRows.Box(mm)) && box.IsEqualApprox(mm.GetAabb()) && box.End.X > 800 && box.End.Y < 800, $"and after two rows were moved: {box}");
+            }
             if (n == 37 && shown < 0) Expect(!Held(() => mm.GetAabb()), "the renderer asked for the box itself does wait (the check sees a wait)");
         }
     }
 
+    /// <summary>A town and a field with billboards (their meshes have a box of their own). MS2_WAITS_FIELDS: other fields, comma separated.</summary>
     void Field()
     {
         var packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
-        var map = FieldMap.Load(packs, new FlatLibrary(packs), "02000001_tw_tria");
-        var fb = new FieldBuilder(packs, AssetIndex.For(packs), builder);
-        foreach (var _ in fb.BuildSteps(map)) { }
-        AddChild(fb.World);
-        var composites = fb.AlphaEntries.Where(e => e.Composite).ToList();
-        var centres = new Vector3[composites.Count];
-        bool free = Held(() => { for (int i = 0; i < centres.Length; i++) centres[i] = AlphaSort.BoxCenter(composites[i].Node); });
-        float worst = 0;
-        for (int i = 0; i < centres.Length; i++) worst = Math.Max(worst, centres[i].DistanceTo(Engine(composites[i].Node).GetCenter()));
-        Expect(free && centres.Length > 0, $"centres of {centres.Length} composites of a town without a wait");
-        Expect(worst < 0.01f, $"equal to the renderer's (worst {worst} units)");
-        var sm = composites.Select(e => e.Node).OfType<MultiMeshInstance3D>().Count();
-        GD.Print($"render waits: {sm} of them are MultiMeshes");
-        fb.World.QueueFree();
+        int swept = 0, seen = 0;
+        foreach (string name in (System.Environment.GetEnvironmentVariable("MS2_WAITS_FIELDS") ?? Fields).Split(','))
+        {
+            var fb = new FieldBuilder(packs, AssetIndex.For(packs), builder);
+            foreach (var _ in fb.BuildSteps(FieldMap.Load(packs, new FlatLibrary(packs), name))) { }
+            AddChild(fb.World);
+            var composites = fb.AlphaEntries.Where(e => e.Composite).ToList();
+            var centres = new Vector3[composites.Count];
+            bool free = Held(() => { for (int i = 0; i < centres.Length; i++) centres[i] = AlphaSort.BoxCenter(composites[i].Node); });
+            float worst = 0;
+            for (int i = 0; i < centres.Length; i++) worst = Math.Max(worst, centres[i].DistanceTo(Engine(composites[i].Node).GetCenter()));
+            seen += centres.Length;
+            Expect(free, $"centres of {centres.Length} composites of {name} without a wait");
+            Expect(worst < 0.01f, $"equal to the renderer's (worst {worst} units)");
+            // every MultiMesh of the field: its box from the kept rows, and the box it is culled by where one was set
+            int all = 0, own = 0, shared = 0, wrong = 0, small = 0;
+            foreach (var node in fb.World.FindChildren("*", "MultiMeshInstance3D", true, false).Cast<MultiMeshInstance3D>())
+            {
+                if (node.Multimesh is not { } mm || mm.CustomAabb != default) continue;
+                all++;
+                if (mm.Mesh is ArrayMesh a && a.CustomAabb != default) own++;
+                if (node.CustomAabb != default && mm.Mesh is ArrayMesh { CustomAabb: var c } && c != default) shared++;
+                var want = mm.GetAabb();
+                if (!Near(InstanceRows.Box(mm), want)) wrong++;
+                if (node.CustomAabb != default && !node.CustomAabb.Grow(0.01f + want.GetLongestAxisSize() * 1e-5f).Encloses(want)) small++;
+            }
+            swept += own;
+            Expect(wrong == 0, $"{all} MultiMeshes ({own} of a mesh with its own box): {wrong} boxes differ from the renderer's");
+            Expect(small == 0, $"{small} are culled by a box smaller than what they draw ({shared} have a shared box and a mesh with its own)");
+            fb.World.Free();
+        }
+        Expect(seen > 0 && swept > 0, $"{seen} composites and {swept} MultiMeshes of a mesh with its own box were seen");
+    }
+
+    static bool Near(Aabb a, Aabb b)
+    {
+        float reach = 0.01f + b.GetLongestAxisSize() * 1e-5f;
+        return a.Position.DistanceTo(b.Position) < reach && a.End.DistanceTo(b.End) < reach;
     }
 
     static Aabb Engine(GeometryInstance3D node) => node.CustomAabb.Size != Vector3.Zero ? node.CustomAabb : node.GetAabb();
