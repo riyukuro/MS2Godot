@@ -329,8 +329,10 @@ the compact controls a phone shows one thing of its own in their place; tablets,
 - While a blueprint is looked at the card shows its name, and the page its maker and size with the way out.
 - By touch still not there: the key sets of F1 to F3.
 - A Design Lab room has none of the house's windows. There the card says "Toggle Furnishing Mode" and begins the build mode at once, and
-  the row's first button ends it. As the room has no other way to build by touch, tablets and the full controls have both too. They keep
-  clear of the project window; the first-use help waits until it has a place that is clear of all of them.
+  the row's first button ends it. Only the room's builder has the card: a guest cannot build. They keep clear of the project window; the
+  first-use help waits until it has a place that is clear of all of them.
+- The build mode has only keys. So its row of buttons is there with touch controls of every size, on tablets and with the full controls beside
+  the original's windows. It is away while a lifted thing is carried.
 
 `res://tests/phone_home.tscn` plays all of it with a finger (`--part walk`) and measures every form in each language (`--part looks --langs en,de`);
 `--part lab` is the Design Lab room.

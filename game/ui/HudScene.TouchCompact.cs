@@ -119,7 +119,7 @@ public partial class HudScene
         bool compact = touchPlaced && touchLayout.IsCompact;
         SizeHighlightMenu();
         if (playerInfo != null) playerInfo.MessageLift = compact ? bottomAlign.Height : 0;     // a quest's progress over the icons at the health globe
-        bool page = phoneHouse != null;
+        bool page = phoneHouse != null && housePage;
         if (!compact && !phoneChatOpen && !windowOver && !page && !touchFolding) return;
         if (!compact) touchAway = 0;
         touchFolding = compact || phoneChatOpen || windowOver || page;

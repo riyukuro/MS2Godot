@@ -136,6 +136,9 @@ public partial class PhoneHomeDriver : Node
                 Ms2.Formats.World.DesignLabField.MapId, 0, Ms2.Formats.World.DesignLabField.GameMakerInstanceType, 0, 0, default, default, 0));
             Field<UiModel>("hudModel").HasLocalPlayer = true;
             Call("OpenGameMakerOnEntry");
+            await Seconds(.3);
+            Check(House == null, "a guest of the room has the builder's button");
+            Builder(true);
         }
         else Windows();
         // the game start opens the daily missions: a window over all of this
@@ -144,6 +147,10 @@ public partial class PhoneHomeDriver : Node
         await Seconds(1);
         return true;
     }
+
+    /// <summary>The server names the room's builder with the field.</summary>
+    void Builder(bool on) => session.Construction.Apply(new GameEventMessage((byte)(on ? 0 : 2), [], on ? [] : [7], false)
+        { ConstructionEvents = on ? [new MassiveConstructionEvent(7, [(uint)Ms2.Formats.World.DesignLabField.MapId], 1, [Own])] : [] });
 
     static bool InLab => MailWindowCheck.Arg("--part") == "lab";
 
@@ -181,7 +188,7 @@ public partial class PhoneHomeDriver : Node
     void Expect(string when, bool drawn, params string[] names) { foreach (var name in names) Check(Drawn(Movie(name)) == drawn, $"{when}: {name} is {(drawn ? "away" : "on the screen")}"); }
 
     enum Shows { Nothing, Card, Row, Page }
-    async Task Expect(string when, Shows shows)
+    async Task Expect(string when, Shows shows, bool movies = false)
     {
         await Frames(4);
         if (House is not { } h) throw new InvalidOperationException(when + ": there is no page");
@@ -189,7 +196,37 @@ public partial class PhoneHomeDriver : Node
         var now = !h.Page.Hidden ? Shows.Page : !h.BuildRow.Hidden ? Shows.Row : !h.Card.Hidden ? Shows.Card : Shows.Nothing;
         Check(now == shows, $"{when}: {now} shows, not {shows}");
         if (now != shows) GD.Print($"phone home: button {h.M.Button}, gap {h.M.Gap}, room {Field<PhoneRect>("phoneHouseCardRoom")}, taken {string.Join(" ", Field<List<PhoneRect>>("phoneHouseTaken"))}");
-        Expect(when, false, Movies);
+        Expect(when, movies, Movies);
+    }
+
+    /// <summary>The full controls: the house's windows are the original's, and while the build mode is on the row is there beside them, for it
+    /// has only keys.</summary>
+    async Task FullBuild(string when)
+    {
+        await Build(true);
+        await Expect(when, Shows.Row, movies: true);
+        Free(when, House.BuildRow.Box, false);
+        var row = Boxed("PhoneHouseBox");
+        // a phone has its strip in the palette's place, a tablet the palette
+        var strip = Boxed("PhoneFurnitureBox");
+        Check(!strip.Intersects(row), $"{when}: the strip {strip} lies under the row {row}");
+        foreach (var movie in Movies.Append(strip.Size.X > 0f ? null : "cubePaletteMovie").Append("constructHelpMovie").Where(n => n != null))
+        {
+            var box = Seen(movie);
+            GD.Print($"phone home {when}: {movie} {box}, the row {row}");
+            Check(box.Size.X > 0f && !box.Intersects(row), $"{when}: {movie} is not there or lies under the row");
+        }
+        await Look(when.Replace(' ', '-'));
+        int asked = 0;
+        var real = House.CraftTapped;
+        House.CraftTapped = () => asked++;
+        await Tap(House.BuildRow, "craft");
+        House.CraftTapped = real;
+        Check(asked == 1, $"{when}: the row's first button asked {asked} times for the end");
+        await Build(false);
+        await Frames(4);
+        Check(House == null, when + ": the row is still there");
+        Expect(when + " over", true, Movies);
     }
 
     /// <summary>No part of the HUD and no button lies under a box.</summary>
@@ -392,6 +429,7 @@ public partial class PhoneHomeDriver : Node
         Expect("full controls", true, Movies);
         Check(House == null, "full controls: the page is there");
         await Look("full", false);
+        await FullBuild("full building");
         Settings.TouchCompactControls = compact;
         await Seconds(0.8);
         await Expect("small controls again", Shows.Card);
@@ -569,7 +607,7 @@ public partial class PhoneHomeDriver : Node
             Settings.TouchCompactControls = TouchOptions.Mode.Off;
             await Seconds(0.8);
             Check(BuildList() && Movie("constructHelpMovie").Fitted == null, hand + "full controls while building: the list is not at the original's place");
-            Check(House == null, hand + "full controls while building: the row is there");
+            await Expect(hand + "full controls while building", Shows.Row, movies: true);
             Settings.TouchCompactControls = compact;
             await Seconds(0.8);
             Check(!BuildList(), hand + "small controls while building: the list stays");
@@ -606,6 +644,9 @@ public partial class PhoneHomeDriver : Node
     {
         var all = new[] { ("the buttons", Boxed("PhoneHouseBox")), ("the project window", Boxed("LabConsoleBox")), ("the strip", Boxed("PhoneFurnitureBox")), ("the help", Field<Rect2>("touchHelpBox")) };
         Check(!Boxed("PhoneHouseBox").Intersects(Boxed("BuildKeysHelpBox")), $"{when}: the buttons and the list of keys lie on each other");
+        Check(!Boxed("LabConsoleBox").Intersects(Boxed("BuildKeysHelpBox")), $"{when}: the project window and the list of keys lie on each other");
+        if (Field<PhoneChat>("phoneChat") is { } chat)
+            Check(chat.StripRect.W <= 0 == Boxed("LabConsoleBox").Intersects((Rect2)Call("TouchPlaceBox", TouchHudPart.ChatLine)!) && chat.BubbleDrawn.W > 0, $"{when}: the chat's line under the project window ({chat.StripRect})");
         foreach (var (name, box) in all) GD.Print($"phone home {when}: {name} {box}");
         for (int i = 0; i < all.Length; i++)
             for (int k = i + 1; k < all.Length; k++)
@@ -665,10 +706,28 @@ public partial class PhoneHomeDriver : Node
         Apart("lab building, full controls");
         await Look("lab-full-build", false);
         await Build(false);
-        // without the project window, and out of the room
+        // a lifted thing is carried: that build mode has no buttons
+        session.CubeCraft.Set(1, 2, null, false);
+        await Expect("lab, carrying", Shows.Nothing);
+        session.CubeCraft.Set(0, 2, null, false);
+        await Expect("lab, put down", Shows.Card);
+        // without the project window: the list of keys stands where the original has it, and beside the window again
+        await Build(true);
+        var beside = Boxed("BuildKeysHelpBox");
         Field<GameMakerMainDialogController>("gameMaker").Close();
         await Frames(10);
         Check(House != null, "without the project window: the button is gone");
+        var alone = Boxed("BuildKeysHelpBox");
+        Check(alone.Size.X > 0f && alone.Position.X > beside.Position.X + 20f, $"the list of keys keeps its place {alone} without the project window, {beside} with it");
+        Call("OpenGameMakerOnEntry");
+        await Frames(10);
+        Check(Boxed("BuildKeysHelpBox") == beside, $"the project window again: the list of keys is at {Boxed("BuildKeysHelpBox")}, not {beside}");
+        await Build(false);
+        Builder(false);
+        await Frames(10);
+        Check(House == null, "no builder any more: the button is there");
+        Builder(true);
+        await Frames(10);
         ((FieldEntry)typeof(LiveSession).GetField("fieldEntry", Private)!.GetValue(session)).Enter(new RequestFieldEnter(0, HomeField, 0, 0, 0, 0, default, default, 0));
         await Frames(10);
         Check(House == null, "out of the room: the button is there");
