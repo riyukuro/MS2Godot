@@ -62,6 +62,12 @@ public partial class TouchHudDriver
         ((GlobalPortalController)Get("globalPortal")).OnPacket(new Ms2.Net.Packets.GlobalPortalPacket.End());
     }
 
+    static readonly PropertyInfo Place = typeof(UiController).GetProperty("LayerPlace", Private)!;
+
+    /// <summary>The shown dialogs in the order the key goes through them.</summary>
+    static string Walked() => string.Join(" ", MovieDialog.Live.Where(d => d.IsDialogEntity && d.EntityShown && !d.AlwaysOn && !d.IsClosed)
+        .OrderBy(d => d.EntityLayer).ThenByDescending(d => (long)Place.GetValue(d)!).Select(d => $"{d.TypeName}/{d.EntityLayer}"));
+
     IEnumerator<int> PanelBehindWindow()
     {
         if (Get("phoneChat") is not PhoneChat chat) { Check(false, "the chat has no phone form"); yield break; }
@@ -136,12 +142,19 @@ public partial class TouchHudDriver
                         if (behind == "list" && !Panel.Open) { Panel.OpenList(true); yield return Settle(300); }
                         if (behind == "chat" && !chat.IsOpen) { chat.Open(); yield return Settle(300); }
                     }
+                    string keyed = "the scene never had the key", focus = As3View.FocusedInputField(out var typed) == null ? "none" : typed.GetParent()?.Name;
+                    HudScene.ScriptedInput = e =>
+                    {
+                        if (e is InputEventKey { Pressed: true, Keycode: Key.Escape })
+                            keyed = $"the scene had the key (active {Ms2Godot.Movement.MoveInput.IsAppActive}, held {Ms2.Ui.InputBlock.SceneHeld}), {Walked()}";
+                    };
                     Back();
                     for (int i = 0; i < 300 && (PhoneWindows.Covers || Get(movie) is MovieDialog { Released: false }); i++) yield return 1;
                     yield return 2;
                     Check(Get("guideEvent") is MovieDialog { Folded: var folded } && folded == (behind == "chat"),
                         $"{when}: the window closed, a guide's tip and arrows {(behind == "chat" ? "lie over the open chat" : "stay away")}");
-                    Check(!PhoneWindows.Covers && Get(movie) is not MovieDialog { Released: false }, $"{when}: the back key leaves the window");
+                    Check(!PhoneWindows.Covers && Get(movie) is not MovieDialog { Released: false }, $"{when}: the back key leaves the window: {keyed}, text focus {focus}, now {Walked()}");
+                    HudScene.ScriptedInput = null;
                     if (aside)
                     {
                         foreach (string m in Aside) Check(Shows(m) != null, $"{when}: {m} is not back with the window closed");
@@ -187,6 +200,17 @@ public partial class TouchHudDriver
             for (int i = 0; i < 30 && Get("popupMenu") is PopupMenuController { IsClosed: false }; i++) yield return 5;
             Check(Get("popupMenu") is not PopupMenuController { IsClosed: false }, "a tap beside the menu leaves it open");
             Check(Panel.Open, "a tap beside the menu closes the list too");
+            // a window that opens closes the menu, which would lie over it and take the back key
+            foreach (int f in Tap(MemberRow(Side.Party.Members.Last(m => !m.Offline).CharacterId.ToString()).GetCenter())) yield return f;
+            for (int i = 0; i < 30 && Get("popupMenu") is not PopupMenuController { IsClosed: false }; i++) yield return 5;
+            Check(Get("popupMenu") is PopupMenuController { IsClosed: false }, "no menu over the list again");
+            Call("ToggleSkillBook");
+            yield return Settle(1500);
+            Check(PhoneWindows.Covers && Get("popupMenu") is not PopupMenuController { IsClosed: false }, "the player menu lies over a window that opened after it");
+            Back();
+            for (int i = 0; i < 300 && PhoneWindows.Covers; i++) yield return 1;
+            Check(!PhoneWindows.Covers, "one back key does not leave a window that opened after the player menu");
+            if (PhoneWindows.Covers) { Call("ToggleSkillBook"); yield return Settle(900); }
         }
         Panel.OpenList(false);
         // a talk and a message box: the controls pause, and nothing comes up in their place
