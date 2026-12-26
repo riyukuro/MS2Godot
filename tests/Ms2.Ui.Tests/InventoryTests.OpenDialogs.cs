@@ -292,6 +292,25 @@ public partial class InventoryTests
         Assert.That(worn, Is.EqualTo(1));
     }
 
+    /// <summary>The tip in the bag says what the right click does for a window that has words for it, and nothing for the others.</summary>
+    [Test]
+    [GameData]
+    public void TheTipSaysWhatTheRightClickDoesForAnOpenScrollWindow()
+    {
+        Packs();
+        var model = NewModel(); model.HasLocalPlayer = true;
+        if (model.Tables.Items.Get(WearId) == null) Assert.Ignore("no known equipment item");
+        var (_, c) = OneItemBag(model, Wear(WearId, 1));
+        ItemScrollController open = null;
+        c.ScrollFor = _ => open;
+        object Tip() => c.GetSlotTooltip(c.SlotNameOfItem(WearId))["enablePuton"];
+        Assert.That(Tip(), Is.Not.EqualTo(""));
+        open = new ItemScrollWindowTests.PetLooks().Start(BoardLook.Desktop).C;
+        Assert.That(Tip(), Is.EqualTo(model.Tables.Common("s_msg_rclick_pet_extraction") ?? "").And.Not.EqualTo(""));
+        open = new ItemScrollWindowTests.Packing().Start(BoardLook.Desktop).C;
+        Assert.That(Tip(), Is.EqualTo(""));
+    }
+
     /// <summary>Case 13 (invenslot.cpp:1030-1055) with the play instrument dialog at the head: a bag item that is no score says why.</summary>
     [Test]
     [GameData]

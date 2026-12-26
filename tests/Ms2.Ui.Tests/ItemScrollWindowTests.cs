@@ -216,7 +216,7 @@ public partial class ItemScrollWindowTests
         internal override bool TellsDone => false;
     }
 
-    sealed class PetLooks : Rig
+    internal sealed class PetLooks : Rig
     {
         internal PetExtractionScrollDialogController W;
         internal override void Fill()
