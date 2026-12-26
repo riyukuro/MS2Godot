@@ -57,6 +57,9 @@ Checked against the C# reader for every npc clip of two data sets (30,618 and 30
 none refused, none different; largest error 0.002 units in position (at 738 units), 3.6e-6 in rotation, 9.4e-7 in scale. A
 clip is read in about 80 microseconds (C#: 320), a pose of all its bones takes about 5.
 
+With path tracing on, the pose shaders read `TIME` (`POSE_TRACED`). The path tracer keeps a body's geometry until a uniform, the
+node or the time it reads changes, and the pose texture, written in place, is none of these: a body would keep its first pose.
+
 ### Other players
 
 A model has one list of bones and binds, which is right for an npc and wrong for a player: what hangs on the bones is what this

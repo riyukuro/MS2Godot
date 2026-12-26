@@ -22,6 +22,13 @@ vec3 bake_rotate(vec4 q, vec3 v) {
 // moves VERTEX, NORMAL, TANGENT and BINORMAL (all in the skeleton's space) by the instance's pose
 void bake_skin(inout vec3 vertex, inout vec3 normal, inout vec3 tangent, inout vec3 binormal, uvec4 bones, vec4 weights) {
 	int row = int(bake_a + 0.5) / 4;
+#ifdef POSE_TRACED
+	// The path tracer keeps the geometry a vertex() gives until something it reads changes: uniforms, the node, TIME. The pose
+	// texture is written in place, which is none of these, so a body would stay in its first pose. TIME makes it new each frame.
+	if (TIME < 0.0) {
+		row = 0;
+	}
+#endif
 	int block = row / bake_block_rows;
 	ivec2 at = ivec2(block * bake_width, row - block * bake_block_rows);
 	vec3 v = vec3(0.0), n = vec3(0.0), tg = vec3(0.0), bn = vec3(0.0);

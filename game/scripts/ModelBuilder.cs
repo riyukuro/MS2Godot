@@ -2247,13 +2247,16 @@ public sealed class ModelBuilder
     /// <summary>The define of the shaders' BAKED_SKIN form (AnimBake): the vertex is posed from the pose texture.</summary>
     internal const string BakedSkinDefine = "#define BAKED_SKIN\n";
 
+    // set beside it where the engine can trace paths (ms2_bake_skin.gdshaderinc): decided once, as the engine's switch is
+    static string BakedSkinDefines => PathTracer.EngineOn ? BakedSkinDefine + "#define POSE_TRACED\n" : BakedSkinDefine;
+
     /// <summary>The BAKED_SKIN form of a character or glow shader form (also its INSTANCE_PARAMS form: the clip state is per
     /// instance); null when <paramref name="s"/> is not one of those shaders.</summary>
     internal static Shader BakedForm(Shader s)
     {
         if (s == null) return null;
         string Add(string d) => (d.Contains(InstanceParamsDefine, StringComparison.Ordinal) ? d : d + InstanceParamsDefine)
-            + (d.Contains(BakedSkinDefine, StringComparison.Ordinal) ? "" : BakedSkinDefine);
+            + (d.Contains(BakedSkinDefine, StringComparison.Ordinal) ? "" : BakedSkinDefines);
         if (s == characterShader) return CharacterShaderOf("cull_back", Add(""));
         if (characterForms.TryGetValue(s, out var f)) { var d = Add(f.Defines); return d == f.Defines ? s : CharacterShaderOf(f.Modes, d); }
         if (glowDefines.TryGetValue(s, out var g)) { var d = Add(g); return d == g ? s : GlowVariantOf(d); }
