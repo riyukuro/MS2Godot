@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
-Date: Fri, 25 Dec 2026 07:06:19 -0600
+Date: Fri, 25 Dec 2026 18:22:05 -0600
 Subject: [PATCH] Forward+: material table, and one indirect call for
  neighbouring draws
 
@@ -17,34 +17,41 @@ transparent draws too, and so does the picture.
 - The variable texture count of the set is rounded up, so a set made anew takes its descriptors from the pool of the last.
 - A shader with a uniform the table cannot hold keeps a set per material and draws the same picture.
 - Path traced frames bind the table's set where they rasterize, and read materials as before.
+- The textures of every material in a merged call count as used, so a viewport that is drawn only when visible goes on.
+- A texture may go away before any set was made with it, or between the update of the materials and the draws: the table
+  drops it and makes its set from what is left.
+- A texture of another type than its table is replaced by the default one with an error line, as one such texture would
+  make the set of all materials impossible.
+- A viewport that draws materials of the table cannot be the picture of one of them: all textures of the table are in one
+  set, and a pass cannot read what it draws into.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- .../rendering/renderer_rd/bindless_block.cpp  |  34 ++-
- .../rendering/renderer_rd/bindless_block.h    |  10 +-
- .../forward_clustered/material_table.cpp      | 285 ++++++++++++++++++
- .../forward_clustered/material_table.h        | 127 ++++++++
- .../render_forward_clustered.cpp              | 126 +++++++-
+ .../rendering/renderer_rd/bindless_block.cpp  |  52 +++-
+ .../rendering/renderer_rd/bindless_block.h    |  13 +-
+ .../forward_clustered/material_table.cpp      | 284 ++++++++++++++++++
+ .../forward_clustered/material_table.h        | 130 ++++++++
+ .../render_forward_clustered.cpp              | 134 ++++++++-
  .../render_forward_clustered.h                |  23 ++
  .../render_forward_clustered_pt.cpp           |   5 +-
  .../scene_shader_forward_clustered.cpp        | 182 +++++++++++
  .../scene_shader_forward_clustered.h          |  11 +
  .../scene_forward_clustered.glsl              |  64 +++-
  .../scene_forward_clustered_inc.glsl          |   2 +-
- .../storage_rd/material_storage.cpp           |  34 +++
+ .../storage_rd/material_storage.cpp           |  36 ++-
  .../renderer_rd/storage_rd/material_storage.h |  11 +
  servers/rendering/shader_compiler.cpp         |   1 +
  servers/rendering/shader_compiler.h           |   1 +
  servers/rendering/shader_types.cpp            |   1 +
- 16 files changed, 895 insertions(+), 22 deletions(-)
+ 16 files changed, 927 insertions(+), 23 deletions(-)
  create mode 100644 servers/rendering/renderer_rd/forward_clustered/material_table.cpp
  create mode 100644 servers/rendering/renderer_rd/forward_clustered/material_table.h
 
 diff --git a/servers/rendering/renderer_rd/bindless_block.cpp b/servers/rendering/renderer_rd/bindless_block.cpp
-index 6033511..6b02115 100644
+index 6033511..ea18e5f 100644
 --- a/servers/rendering/renderer_rd/bindless_block.cpp
 +++ b/servers/rendering/renderer_rd/bindless_block.cpp
-@@ -75,6 +75,19 @@ void BindlessBlock::begin_frame() {
+@@ -75,6 +75,30 @@ void BindlessBlock::begin_frame() {
  	version++;
  }
  
@@ -61,10 +68,35 @@ index 6033511..6b02115 100644
 +	version++;
 +}
 +
++bool BindlessBlock::has_dead_textures() const {
++	for (const TextureTable &table : tables) {
++		for (const RID &texture : table.textures) {
++			if (texture != table.default_texture && !rd->texture_is_valid(texture)) {
++				return true;
++			}
++		}
++	}
++	return false;
++}
++
  uint32_t BindlessBlock::add_texture(RID p_texture, Table p_table) {
  	ERR_FAIL_COND_V_MSG(!is_initialized(), 0, "BindlessBlock not initialized. Call initialize() first.");
  	ERR_FAIL_INDEX_V(p_table, TABLE_MAX, 0);
-@@ -114,30 +127,35 @@ uint32_t BindlessBlock::add_texture(RID p_texture, Table p_table) {
+@@ -90,6 +114,13 @@ uint32_t BindlessBlock::add_texture(RID p_texture, Table p_table) {
+ 		return it->value;
+ 	}
+ 
++	// One texture that does not fit its binding would make the set of all of them impossible.
++	const RD::TextureFormat format = rd->texture_get_format(p_texture);
++	if (format.texture_type != rd->texture_get_format(table.default_texture).texture_type || !(format.usage_bits & RD::TEXTURE_USAGE_SAMPLING_BIT)) {
++		ERR_PRINT_ONCE(vformat("BindlessBlock: A texture is not of the type of table %d or cannot be sampled. Using default texture.", p_table));
++		return 0;
++	}
++
+ 	if (table.textures.size() >= table.max_textures && table.free_indices_count == 0) {
+ 		ERR_PRINT_ONCE(vformat("BindlessBlock: Maximum texture count exceeded (%d) in table %d. Using default texture.", table.max_textures, p_table));
+ 		return 0;
+@@ -114,30 +145,35 @@ uint32_t BindlessBlock::add_texture(RID p_texture, Table p_table) {
  	return index;
  }
  
@@ -109,16 +141,19 @@ index 6033511..6b02115 100644
  
  	return rd->uniform_set_create(uniforms, p_shader, p_set_index);
 diff --git a/servers/rendering/renderer_rd/bindless_block.h b/servers/rendering/renderer_rd/bindless_block.h
-index 5ec78c3..6f9dbdc 100644
+index 5ec78c3..33d3066 100644
 --- a/servers/rendering/renderer_rd/bindless_block.h
 +++ b/servers/rendering/renderer_rd/bindless_block.h
-@@ -61,15 +61,21 @@ public:
+@@ -61,15 +61,24 @@ public:
  
  	void begin_frame();
  
 +	// Drops the textures that are gone without a set of its own to tell by (consumers of create_uniform_set only).
 +	// r_dead: per table, true for the slots that were freed by this call.
 +	void scrub(LocalVector<bool> (&r_dead)[TABLE_MAX]);
++
++	// Whether a texture of the tables is gone: no set can be made then before a scrub.
++	bool has_dead_textures() const;
 +
  	void finalize(RID p_shader, uint32_t p_set_index);
  
@@ -135,7 +170,7 @@ index 5ec78c3..6f9dbdc 100644
  	bool is_initialized() const { return rd != nullptr; }
  	bool is_finalized() const { return uniform_set.is_valid(); }
  
-@@ -118,5 +124,5 @@ private:
+@@ -118,5 +127,5 @@ private:
  	bool needs_refinalize = false;
  	uint64_t version = 0;
  
@@ -144,10 +179,10 @@ index 5ec78c3..6f9dbdc 100644
  };
 diff --git a/servers/rendering/renderer_rd/forward_clustered/material_table.cpp b/servers/rendering/renderer_rd/forward_clustered/material_table.cpp
 new file mode 100644
-index 0000000..6713f4b
+index 0000000..c8f716b
 --- /dev/null
 +++ b/servers/rendering/renderer_rd/forward_clustered/material_table.cpp
-@@ -0,0 +1,285 @@
+@@ -0,0 +1,284 @@
 +/**************************************************************************/
 +/*  material_table.cpp                                                    */
 +/**************************************************************************/
@@ -363,11 +398,10 @@ index 0000000..6713f4b
 +}
 +
 +void MaterialTable::_check_textures() {
-+	if (!uniform_set.is_valid() || is_set_valid()) {
++	// The device frees a set with the first of its textures. A texture can also go before a set was made with it.
++	if (!has_lost_textures()) {
 +		return;
 +	}
-+	// The device frees a set with the first of its textures.
-+	uniform_set = RID();
 +	LocalVector<bool> dead[BindlessBlock::TABLE_MAX];
 +	textures.scrub(dead);
 +	for (Row *row : rows) {
@@ -418,7 +452,7 @@ index 0000000..6713f4b
 +	dirty_from = UINT32_MAX;
 +	dirty_to = 0;
 +
-+	if (set_version != textures.get_version() || !is_set_valid()) {
++	if (_is_set_due()) {
 +		if (is_set_valid()) {
 +			rd->free_rid(uniform_set);
 +		}
@@ -435,10 +469,10 @@ index 0000000..6713f4b
 +}
 diff --git a/servers/rendering/renderer_rd/forward_clustered/material_table.h b/servers/rendering/renderer_rd/forward_clustered/material_table.h
 new file mode 100644
-index 0000000..2703c95
+index 0000000..ba710c7
 --- /dev/null
 +++ b/servers/rendering/renderer_rd/forward_clustered/material_table.h
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,130 @@
 +/**************************************************************************/
 +/*  material_table.h                                                      */
 +/**************************************************************************/
@@ -518,8 +552,10 @@ index 0000000..2703c95
 +	void set_rows_fixed(bool p_fixed) { rows_fixed = p_fixed; }
 +	// Uploads changed rows and renews the set when needed. Not inside a draw list.
 +	void flush();
-+	bool is_dirty() const { return dirty_from != UINT32_MAX || buffer_pages != pages.size() || set_version != textures.get_version() || !uniform_set.is_valid(); }
++	bool is_dirty() const { return dirty_from != UINT32_MAX || buffer_pages != pages.size() || _is_set_due(); }
 +	bool is_set_valid() const;
++	// Whether the next flush would make a set of textures that are gone, with the materials of the frame already updated.
++	bool has_lost_textures() const { return _is_set_due() && textures.has_dead_textures(); }
 +	RID get_uniform_set() const { return uniform_set; }
 +
 +	// For the statistics.
@@ -562,29 +598,25 @@ index 0000000..2703c95
 +	void _resize(uint32_t p_pages);
 +	void _trim();
 +	void _check_textures();
++	bool _is_set_due() const { return set_version != textures.get_version() || !is_set_valid(); }
 +	void _release(Row &r_row);
 +};
 +
 +} // namespace RendererSceneRenderImplementation
 diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
-index ee30eee..7f89d7d 100644
+index ee30eee..72dc0bf 100644
 --- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
 +++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
-@@ -48,6 +48,7 @@
- #include "modules/texture_streaming/texture_streaming.h"
- #endif
- 
-+
- using namespace RendererSceneRenderImplementation;
- 
- #define PRELOAD_PIPELINES_ON_SURFACE_CACHE_CONSTRUCTION 1
-@@ -465,6 +466,13 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
+@@ -465,6 +465,16 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
  
  	bool should_request_redraw = false;
  
 +	RID batch_buffer;
 +	for (uint32_t i = 0; i < RENDER_LIST_MAX; i++) {
-+		if (p_params->elements == render_list[i].elements.ptr()) {
++		// Shadow passes after the first of a frame start in the middle of their list.
++		const uintptr_t first = uintptr_t(render_list[i].elements.ptr());
++		const uintptr_t start = uintptr_t(p_params->elements);
++		if (first != 0 && start >= first && start < first + render_list[i].elements.size() * sizeof(GeometryInstanceSurfaceDataCache *)) {
 +			batch_buffer = scene_state.batch_buffer[i];
 +		}
 +	}
@@ -592,7 +624,20 @@ index ee30eee..7f89d7d 100644
  	for (uint32_t i = p_from_element; i < p_to_element; i++) {
  		const GeometryInstanceSurfaceDataCache *surf = p_params->elements[i];
  		const RenderElementInfo &element_info = p_params->element_info[i];
-@@ -515,6 +523,11 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
+@@ -505,6 +515,12 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
+ 				material_uniform_set = surf->material_uniform_set;
+ 				shader = surf->shader;
+ 				surf->material->set_as_used();
++				if (element_info.batched) {
++					const uint32_t batch_end = MIN(i + element_info.repeat, p_to_element);
++					for (uint32_t j = i + 1; j < batch_end; j++) {
++						p_params->elements[j]->material->set_as_used();
++					}
++				}
+ #ifdef DEBUG_ENABLED
+ 			}
+ #endif
+@@ -515,6 +531,11 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
  			continue;
  		}
  
@@ -604,7 +649,7 @@ index ee30eee..7f89d7d 100644
  		//request a redraw if one of the shaders uses TIME
  		if (shader->uses_time) {
  			should_request_redraw = true;
-@@ -632,7 +645,9 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
+@@ -632,7 +653,9 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
  			RD::VertexFormatID vertex_format = -1;
  			bool pipeline_motion_vectors = pipeline_key.color_pass_flags & SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS;
  			uint64_t input_mask = shader->get_vertex_input_mask(pipeline_key.version, pipeline_key.color_pass_flags, pipeline_key.ubershader);
@@ -615,7 +660,7 @@ index ee30eee..7f89d7d 100644
  				mesh_storage->mesh_instance_surface_get_vertex_arrays_and_format(surf->owner->mesh_instance, surf->surface_index, input_mask, pipeline_motion_vectors, emulate_point_size, vertex_array_rd, vertex_format);
  			} else {
  				mesh_storage->mesh_surface_get_vertex_arrays_and_format(mesh_surface, input_mask, pipeline_motion_vectors, emulate_point_size, vertex_array_rd, vertex_format);
-@@ -670,7 +685,9 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
+@@ -670,7 +693,9 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
  		}
  
  		if (pipeline_valid) {
@@ -626,7 +671,7 @@ index ee30eee..7f89d7d 100644
  				index_array_rd = mesh_storage->mesh_surface_get_index_array(mesh_surface, element_info.lod_index);
  			} else {
  				index_array_rd = RID();
-@@ -715,6 +732,10 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
+@@ -715,6 +740,10 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
  				push_constant.multimesh_motion_vectors_previous_offset = 0;
  			}
  
@@ -637,7 +682,7 @@ index ee30eee..7f89d7d 100644
  			size_t push_constant_size = 0;
  			if (pipeline_key.ubershader) {
  				push_constant_size = sizeof(SceneState::PushConstant);
-@@ -734,7 +755,9 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
+@@ -734,7 +763,9 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
  
  			bool indirect = bool(surf->owner->base_flags & INSTANCE_DATA_FLAG_MULTIMESH_INDIRECT);
  
@@ -648,7 +693,7 @@ index ee30eee..7f89d7d 100644
  				if (indirect) {
  					WARN_PRINT("Indirect draws are not supported when emulating point size.");
  				}
-@@ -936,6 +959,52 @@ void RenderForwardClustered::SceneState::grow_instance_buffer(RenderListType p_r
+@@ -936,6 +967,52 @@ void RenderForwardClustered::SceneState::grow_instance_buffer(RenderListType p_r
  	}
  }
  
@@ -687,7 +732,7 @@ index ee30eee..7f89d7d 100644
 +	if (!table.is_initialized()) {
 +		return;
 +	}
-+	if (table.get_uniform_set().is_valid() && !table.is_set_valid()) {
++	if (table.has_lost_textures()) {
 +		// A texture went away after the materials of this frame were updated.
 +		table.set_rows_fixed(true);
 +		RendererRD::MaterialStorage::get_singleton()->_update_queued_materials();
@@ -701,7 +746,7 @@ index ee30eee..7f89d7d 100644
  void RenderForwardClustered::_fill_instance_data(RenderListType p_render_list, int *p_render_info, uint32_t p_offset, int32_t p_max_elements, bool p_update_buffer) {
  	RenderList *rl = &render_list[p_render_list];
  	uint32_t element_total = p_max_elements >= 0 ? uint32_t(p_max_elements) : rl->elements.size();
-@@ -958,6 +1027,9 @@ void RenderForwardClustered::_fill_instance_data(RenderListType p_render_list, i
+@@ -958,6 +1035,9 @@ void RenderForwardClustered::_fill_instance_data(RenderListType p_render_list, i
  
  	uint32_t repeats = 0;
  	GeometryInstanceSurfaceDataCache *prev_surface = nullptr;
@@ -711,7 +756,7 @@ index ee30eee..7f89d7d 100644
  	for (uint32_t i = 0; i < element_total; i++) {
  		GeometryInstanceSurfaceDataCache *surface = rl->elements[i + p_offset];
  		GeometryInstanceForwardClustered *inst = surface->owner;
-@@ -1010,14 +1082,30 @@ void RenderForwardClustered::_fill_instance_data(RenderListType p_render_list, i
+@@ -1010,14 +1090,30 @@ void RenderForwardClustered::_fill_instance_data(RenderListType p_render_list, i
  #endif
  
  		instance_data.set_compressed_aabb(surface_aabb);
@@ -744,7 +789,7 @@ index ee30eee..7f89d7d 100644
  			//this element is the same as the previous one, count repeats to draw it using instancing
  			repeats++;
  		} else {
-@@ -1034,8 +1122,8 @@ void RenderForwardClustered::_fill_instance_data(RenderListType p_render_list, i
+@@ -1034,8 +1130,8 @@ void RenderForwardClustered::_fill_instance_data(RenderListType p_render_list, i
  
  		RenderElementInfo &element_info = rl->element_info[p_offset + i];
  
@@ -755,7 +800,7 @@ index ee30eee..7f89d7d 100644
  
  		if (cant_repeat) {
  			prev_surface = nullptr;
-@@ -1050,9 +1138,16 @@ void RenderForwardClustered::_fill_instance_data(RenderListType p_render_list, i
+@@ -1050,9 +1146,16 @@ void RenderForwardClustered::_fill_instance_data(RenderListType p_render_list, i
  		}
  	}
  
@@ -772,7 +817,7 @@ index ee30eee..7f89d7d 100644
  }
  
  _FORCE_INLINE_ static uint32_t _indices_to_primitives(RSE::PrimitiveType p_primitive, uint32_t p_indices) {
-@@ -3246,6 +3341,7 @@ void RenderForwardClustered::_render_shadow_append(RID p_framebuffer, const Page
+@@ -3246,6 +3349,7 @@ void RenderForwardClustered::_render_shadow_append(RID p_framebuffer, const Page
  
  void RenderForwardClustered::_render_shadow_process() {
  	RenderingDevice *rd = RenderingDevice::get_singleton();
@@ -780,7 +825,7 @@ index ee30eee..7f89d7d 100644
  	if (scene_state.instance_buffer[RENDER_LIST_SECONDARY].get_size(0u) > 0u) {
  		rd->buffer_flush(scene_state.instance_buffer[RENDER_LIST_SECONDARY]._get(0u));
  	}
-@@ -4618,6 +4714,16 @@ void RenderForwardClustered::_geometry_instance_add_surface_with_material(Geomet
+@@ -4618,6 +4722,16 @@ void RenderForwardClustered::_geometry_instance_add_surface_with_material(Geomet
  	sdcache->sort.uses_projector = ginstance->using_projectors;
  	sdcache->sort.uses_softshadow = ginstance->using_softshadows;
  
@@ -797,7 +842,7 @@ index ee30eee..7f89d7d 100644
  	uint64_t format = RendererRD::MeshStorage::get_singleton()->mesh_surface_get_format(sdcache->surface);
  	if (p_material->shader_data->uses_tangent && !p_material->shader_data->writes_tangent && !(format & RSE::ARRAY_FORMAT_TANGENT)) {
  		String shader_path = p_material->shader_data->path.is_empty() ? "" : "(" + p_material->shader_data->path + ")";
-@@ -5690,6 +5796,12 @@ RenderForwardClustered::RenderForwardClustered() {
+@@ -5690,6 +5804,12 @@ RenderForwardClustered::RenderForwardClustered() {
  }
  
  RenderForwardClustered::~RenderForwardClustered() {
@@ -889,7 +934,7 @@ index 5aab59c..f540d5f 100644
  	const RID capture_uniform_set = UniformSetCacheRD::get_singleton()->get_cache(shader->get_shader_variant(version, 0, false), RT_CAPTURE_UNIFORM_SET,
  			RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 0, raytracing->get_capture_params_buffer()),
 diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
-index 1f39212..cebae45 100644
+index 1f39212..78cf4e9 100644
 --- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
 +++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
 @@ -145,6 +145,8 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
@@ -915,8 +960,6 @@ index 1f39212..cebae45 100644
  	return shader_data;
  }
  
-+// Rewrites the generated code to read the parameters and textures from the material table. False, with the code
-+// untouched, when the shader has to keep a uniform set per material; it draws the same picture then.
 +// Replaces `material.<name>` by the text the map has for the name.
 +static String _replace_material_members(const String &p_code, const HashMap<String, String> &p_members) {
 +	const String prefix = "material.";
@@ -939,6 +982,8 @@ index 1f39212..cebae45 100644
 +	return from == 0 ? p_code : result + p_code.substr(from);
 +}
 +
++// Rewrites the generated code to read the parameters and textures from the material table. False, with the code
++// untouched, when the shader has to keep a uniform set per material; it draws the same picture then.
 +bool SceneShaderForwardClustered::ShaderData::_setup_material_table(ShaderCompiler::GeneratedCode &r_gen_code) {
 +	if (!SceneShaderForwardClustered::singleton->material_table.is_initialized()) {
 +		return false;
@@ -1283,17 +1328,19 @@ index 96c62a5..bd34047 100644
  	uint material_feedback_index; // Index into the material feedback buffer.
  	vec4 uv_scale;
 diff --git a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
-index e1f945b..f53eb4d 100644
+index e1f945b..3cf163f 100644
 --- a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
 +++ b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
-@@ -47,6 +47,7 @@
- #include "modules/texture_streaming/texture_streaming.h"
- #endif
+@@ -1183,7 +1183,8 @@ void MaterialStorage::MaterialData::free_parameters_uniform_set(RID p_uniform_se
+ }
  
-+
- using namespace RendererRD;
- 
- ///////////////////////////////////////////////////////////////////////////
+ bool MaterialStorage::MaterialData::update_parameters_uniform_set(const HashMap<StringName, Variant> &p_parameters, bool p_uniform_dirty, bool p_textures_dirty, const HashMap<StringName, ShaderLanguage::ShaderNode::Uniform> &p_uniforms, const uint32_t *p_uniform_offsets, const Vector<ShaderCompiler::GeneratedCode::Texture> &p_texture_uniforms, const HashMap<StringName, HashMap<int, RID>> &p_default_texture_params, uint32_t p_ubo_size, RID &uniform_set, RID p_shader, uint32_t p_shader_uniform_set, bool p_use_linear_color, bool p_3d_material) {
+-	if ((uint32_t)ubo_data[p_use_linear_color].size() != p_ubo_size) {
++	// The buffer is missing at an unchanged size when the material was in the material table before.
++	if ((uint32_t)ubo_data[p_use_linear_color].size() != p_ubo_size || (p_ubo_size > 0 && uniform_buffer[p_use_linear_color].is_null())) {
+ 		p_uniform_dirty = true;
+ 		if (uniform_buffer[p_use_linear_color].is_valid()) {
+ 			RD::get_singleton()->free_rid(uniform_buffer[p_use_linear_color]);
 @@ -1278,6 +1279,35 @@ bool MaterialStorage::MaterialData::update_parameters_uniform_set(const HashMap<
  	return true;
  }
@@ -1413,3 +1460,6 @@ index b1eadea..7b50f6e 100644
  		shader_modes[RSE::SHADER_SPATIAL].modes.push_back({ PNAME("rt_vertex"), { "auto", "dynamic", "static", "frozen" } });
  		shader_modes[RSE::SHADER_SPATIAL].modes.push_back({ PNAME("rt_blas"), { "auto", "refit", "rebuild" } });
  		shader_modes[RSE::SHADER_SPATIAL].stencil_modes.push_back({ PNAME("read") });
+-- 
+2.56.1
+
