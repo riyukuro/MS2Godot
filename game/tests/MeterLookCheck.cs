@@ -323,7 +323,7 @@ public partial class MeterLookDriver : Node
         await Case("party10", "party", 10);
         await Case("chaos4", "chaos", 4);
         await Case("own", "own", 0, modes: 9);
-        async Task Some(string how) { await Case("party4-" + how, "party", 4); await Case("own-" + how, "own", 0); }
+        async Task Some(string how) { await Case("party4-" + how, "party", 4); await Case("own-" + how, "own", 0); await Case("chaos4-" + how, "chaos", 4); }
         Settings.TextSize = 150;
         await Some("text150");
         Settings.TextSize = 200;

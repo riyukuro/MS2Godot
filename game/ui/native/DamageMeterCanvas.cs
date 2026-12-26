@@ -275,7 +275,7 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         if (label && !alone)
         {
             DrawText(words, timeLabel, assets.Str(timeLabel.Initial), at);
-            if (hint != null) DrawText(words, hint, assets.Str(hint.Initial), at);
+            if (hint != null) DrawAllLines(words, hint, assets.Str(hint.Initial), at);          // two lines start at the field's top, as one does
         }
         // a long word for the time pushes the digits on
         float behind = timeLabel.Rect.Position.X + TextWidth(timeLabel, assets.Str(timeLabel.Initial)) + 6 - time.Rect.Position.X;
