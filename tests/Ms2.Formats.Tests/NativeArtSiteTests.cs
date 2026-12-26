@@ -24,6 +24,7 @@ public class NativeArtSiteTests
         ["ExpBarCanvas.AskPrestige"] = "always shown for a character with prestige",
         ["ChatCanvas.Ask"] = "always shown",
         ["GroupChatBarCanvas.Ask"] = "always shown beside the chat",
+        ["HighlightCanvas.Ask"] = "part of the display from the first frame",
         ["GroupChatCanvas.Ask"] = "a player who is in a group chat already has its window open (else it is started as a window)",
         ["QuestGuideCanvas.Ask"] = "the tracker is made with the HUD and shows the character's quests",
         ["PartyCanvas.Ask"] = "a player who is in a party already has its frames open (else it is started as a window)",

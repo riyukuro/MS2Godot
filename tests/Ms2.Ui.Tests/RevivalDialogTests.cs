@@ -26,11 +26,13 @@ public class RevivalDialogTests
     {
         public readonly List<string> Sent = new();
         public readonly List<string> Notices = new();
-        public readonly List<MessageBoxData> Boxes = new();
+        public readonly List<MessageBoxData> Boxes = new(), Closed = new();
         public int Nexts;
+        public uint Time = 5000;
         public readonly RevivalDialogController C = new();
         public Rig(RevivalField field = null)
         {
+            C.Now = () => Time;
             C.CommonById = id => $"#{id:x}";
             C.CommonByKey = k => k + "|{0}";
             var e = C.Env;
@@ -42,6 +44,7 @@ public class RevivalDialogTests
             e.ShowBox = Boxes.Add;
             e.NextBox = () => Nexts++;
             e.ReplaceBox = _ => { };
+            e.CloseBox = Closed.Add;
             e.Level = () => 30;
             e.MeratAbilityRate = () => 0f;
             e.MeratRateCap = () => 1f;
@@ -100,6 +103,150 @@ public class RevivalDialogTests
         Assert.That(r.Boxes, Has.Count.EqualTo(1));
         r.Boxes[0].Callback(0, r.Boxes[0]);
         Assert.That(r.Sent, Is.EqualTo(new[] { "Revival:0100" }));
+    }
+
+    /// <summary>A second press on a button is no second request, and a revive that was not answered can be asked for again.</summary>
+    [Test]
+    public void OnePressIsOneRequest([Values(1, 2)] int button)
+    {
+        var r = new Rig();
+        r.C.Env.MesoRevivalRemaining = () => 2;
+        r.C.Refresh();
+        Assert.That(r.C.PaidMode, Is.EqualTo(2));
+        string want = button == 1 ? "Revival:00" : "Revival:0200";
+        uint wait = button == 1 ? RevivalDialogController.FreeWaitMs : RevivalDialogController.PaidWaitMs;
+        r.C.OnRevival(button);
+        r.C.OnRevival(button);
+        r.Time += wait - 1;
+        r.C.OnRevival(button);
+        Assert.That(r.Sent, Is.EqualTo(new[] { want }));
+        r.Time++;
+        r.C.OnRevival(button);
+        Assert.That(r.Sent, Is.EqualTo(new[] { want, want }));
+    }
+
+    [Test]
+    public void TheOtherButtonWaitsWithIt([Values(1, 2)] int first)
+    {
+        var r = new Rig();
+        r.C.Env.MesoRevivalRemaining = () => 2;
+        r.C.Refresh();
+        r.C.OnRevival(first);
+        r.C.OnRevival(3 - first);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>One question at a time: the other button's takes the place of the first, which no new price brings back.</summary>
+    [Test]
+    public void TheOtherButtonsQuestionReplacesTheFirst()
+    {
+        var r = new Rig(new RevivalField(200, 1, false, false));
+        var renewed = new List<MessageBoxData>();
+        int overlap = 0;
+        r.C.Env.RevivalOverlapCount = () => overlap;
+        r.C.Env.ReplaceBox = renewed.Add;
+        r.C.Refresh();
+        r.C.OnRevival(2);
+        overlap = 1;
+        r.C.Update(5000);
+        Assert.That(renewed, Is.EqualTo(r.Boxes), "the open question has the new price");
+        Assert.That(r.Boxes[0].Msg, Does.Contain("30").Or.EqualTo("#283"));
+        r.C.OnRevival(1);
+        Assert.That(r.Closed, Is.EqualTo(new[] { r.Boxes[0] }));
+        overlap = 2;
+        r.C.Update(10000);
+        Assert.That(renewed, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void ALivingPlayerIsNotSentToTheReturnPoint()
+    {
+        var r = new Rig(new RevivalField(200, 1, false, false));
+        r.C.Refresh();
+        r.C.OnRevival(1);
+        r.C.Env.IsDead = () => false;
+        r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That(r.Sent, Is.Empty);
+        Assert.That(r.Nexts, Is.EqualTo(1));
+    }
+
+    /// <summary>The coupon was ticked and is gone before the next look at the bag: nothing is asked for, the button does not wait,
+    /// and the next press pays.</summary>
+    [Test]
+    public void ACouponUsedUpInBetweenAsksForNothing([Values] bool meso)
+    {
+        var r = new Rig();
+        bool coupon = true;
+        r.C.Env.HasCoupon = () => coupon;
+        r.C.Env.MesoRevivalRemaining = () => meso ? 2 : 0;
+        r.C.Refresh();
+        Assert.That(r.C.CouponSelected, Is.True);
+        coupon = false;
+        r.C.OnRevival(2);
+        Assert.That((r.Sent.Count, r.Boxes.Count, r.C.CouponSelected, r.C.Waits(2)), Is.EqualTo((0, 0, false, false)));
+        r.C.OnRevival(2);
+        if (!meso) r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That(r.Sent, Is.EqualTo(new[] { meso ? "Revival:0200" : "Revival:0100" }));
+    }
+
+    /// <summary>The coupon ticked while the merat question is open goes with the yes, and only while it is there: a request with a coupon
+    /// that is gone is refused.</summary>
+    [Test]
+    public void TheMeratAnswerSpendsOnlyACouponThatIsThere([Values] bool gone)
+    {
+        var r = new Rig();
+        bool coupon = true;
+        r.C.Env.HasCoupon = () => coupon;
+        r.C.Refresh();
+        r.C.SetCouponSelected(false);
+        r.C.OnRevival(2);
+        r.C.SetCouponSelected(true);
+        coupon = !gone;
+        r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That(r.Sent, Is.EqualTo(new[] { gone ? "Revival:0100" : "Revival:0101" }));
+    }
+
+    /// <summary>With too few mesos the merat price in the question is the one the server takes: the revives already paid for count.
+    /// While the debuff stops a paid revive there is no question, only the notice.</summary>
+    [Test]
+    public void TheMeratOfferForTooFewMesosHasTheRealPrice()
+    {
+        var r = new Rig();
+        long asked = 0;
+        r.C.Env.MesoRevivalRemaining = () => 2;
+        r.C.Env.Meso = () => 5;
+        r.C.Env.RevivalOverlapCount = () => 3;
+        r.C.Env.CanPayMerat = cost => { asked = cost; return true; };
+        r.C.Refresh();
+        r.C.OnRevival(2);
+        Assert.That(asked, Is.EqualTo(50), "10 * 3 + 20");
+        Assert.That(r.Boxes[0].Msg, Does.EndWith("|50"));
+
+        bool free = false;
+        var stopped = new Rig(new RevivalField(0, 1, false, false));
+        stopped.C.Env.MesoRevivalRemaining = () => 2;
+        stopped.C.Env.Meso = () => 5;
+        stopped.C.Env.PaidReviveStopped = () => true;
+        stopped.C.Env.Field = () => new RevivalField(0, 1, false, free);
+        stopped.C.Refresh();
+        stopped.C.OnRevival(2);
+        Assert.That((stopped.Boxes.Count, string.Join(",", stopped.Notices)), Is.EqualTo((0, "id 281")));
+        free = true;
+        stopped.C.OnRevival(2);
+        Assert.That(stopped.Boxes, Has.Count.EqualTo(1), "a field without that limit asks");
+    }
+
+    [Test]
+    public void AQuestionAnsweredTwiceIsOneRequest([Values] bool merat)
+    {
+        var r = new Rig(merat ? null : new RevivalField(200, 1, false, false));
+        r.C.Env.MesoRevivalRemaining = () => 0;
+        r.C.Refresh();
+        r.C.OnRevival(merat ? 2 : 1);
+        r.C.OnRevival(merat ? 2 : 1);
+        Assert.That(r.Sent, Is.Empty);
+        foreach (var box in r.Boxes.ToArray()) { box.Callback(0, box); box.Callback(0, box); }
+        Assert.That(r.Sent, Is.EqualTo(new[] { merat ? "Revival:0100" : "Revival:00" }));
     }
 
     [Test]
@@ -245,7 +392,8 @@ public class RevivalDialogTests
         var me = DeadPlayer();
         Assert.That(me.Dead, Is.True);
         var sent = new List<string>(); var notices = new List<string>();
-        var c = new RevivalDialogController { CommonById = id => $"#{id:x}", CommonByKey = k => k + "|{0}" };
+        uint now = 5000;
+        var c = new RevivalDialogController { CommonById = id => $"#{id:x}", CommonByKey = k => k + "|{0}", Now = () => now };
         c.Env.MeratRateCap = () => 1f; c.Env.MesoRateCap = () => 1f;
         RevivalWiring.Connect(c.Env, me, () => 100, id => new Ms2.Formats.World.FieldData { Id = id, RevivalReturnId = id },
             p => sent.Add($"{p.Op}:{Convert.ToHexString(Bytes(p))}"), notices.Add, id => $"notice {id:x}", id => $"map {id}");
@@ -253,6 +401,7 @@ public class RevivalDialogTests
         c.OnRevival(1);
         Assert.That(sent, Is.EqualTo(new[] { "Revival:00" }));
         sent.Clear();
+        now += RevivalDialogController.PaidWaitMs;
         c.OnRevival(2);
         Assert.That(sent, Is.Empty, "the paid revive needs RevivalPaidInputs");
     }
@@ -285,6 +434,7 @@ public class RevivalDialogTests
         public readonly RevivalDialogController C = new() { CommonById = id => $"#{id:x}", CommonByKey = k => k + "|{0}" };
         public long Merat;
         public int Short, Rule;
+        public uint Time = 5000;
         public readonly Dictionary<int, float> Rates = new();
         public readonly HashSet<int> Tags = new();
         public static readonly Ms2.Ui.Skills.AdditionalLevelData Plain = new() { Level = 1 }, Disable = new() { Level = 1, DisableRevivalHere = true };
@@ -299,6 +449,7 @@ public class RevivalDialogTests
 
         PaidRig(Ms2.Ui.Skills.AdditionalBuffList buffs, Func<int, bool> hasItemWithTag, params (string, string)[] constants)
         {
+            C.Now = () => Time;
             Buffs = buffs ?? new Ms2.Ui.Skills.AdditionalBuffList((id, lv) => id == 7 ? Disable : Plain);
             var k = new Ms2.Formats.World.ClientConstants(constants.Select(p => new KeyValuePair<string, string>(p.Item1, p.Item2)));
             RevivalWiring.Connect(C.Env, Me, () => 100, id => new Ms2.Formats.World.FieldData { Id = id, RevivalReturnId = id, InfiniteMeratRevival = false },
@@ -329,6 +480,7 @@ public class RevivalDialogTests
         Assert.That(r.Sent, Has.Count.EqualTo(1));
         Assert.That(r.Sent[0], Does.StartWith("Revival:02"));
         r.Sent.Clear();
+        r.Time += RevivalDialogController.PaidWaitMs;
 
         r.Me.MesoRevivalsUsed = 5;
         r.Buff(20, 100000001, 3, 0);                    // GetOverlapCount does not test the enabled flag

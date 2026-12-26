@@ -61,15 +61,21 @@ public static class TouchDisplay
     {
         float scale = Mathf.Max(0.01f, vp.GetFinalTransform().Scale.X);
         float dpi = (Test.Dpi > 0f ? Test.Dpi : Mathf.Max(96f, DisplayServer.ScreenGetDpi())) / scale;
-        Vector4 insets = Test.Safe / scale;
+        return new Measure(vp.GetVisibleRect().Size, dpi, SafeEdges() / scale);
+    }
+
+    /// <summary>The safe area's insets alone (left, top, right, bottom), in the window's pixels. Unlike the density they wait for no
+    /// display server.</summary>
+    public static Vector4 SafeEdges()
+    {
         if (OS.HasFeature("mobile"))
         {
             var safe = DisplayServer.GetDisplaySafeArea();
             var win = DisplayServer.WindowGetSize();
             if (safe.Size.X > 0 && safe.Size.Y > 0)
-                insets = new Vector4(Mathf.Max(0, safe.Position.X), Mathf.Max(0, safe.Position.Y),
-                    Mathf.Max(0, win.X - safe.End.X), Mathf.Max(0, win.Y - safe.End.Y)) / scale;
+                return new Vector4(Mathf.Max(0, safe.Position.X), Mathf.Max(0, safe.Position.Y),
+                    Mathf.Max(0, win.X - safe.End.X), Mathf.Max(0, win.Y - safe.End.Y));
         }
-        return new Measure(vp.GetVisibleRect().Size, dpi, insets);
+        return Test.Safe;
     }
 }

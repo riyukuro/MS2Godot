@@ -30,6 +30,8 @@ public class HarnessStepsTests
     [TestCase("dismantle:20000680")]
     [TestCase("guidesummary:gone")]
     [TestCase("breakrun:break:3")]
+    [TestCase("escmenu:pc:other")]
+    [TestCase("revival:phone:free:reopen")]
     [TestCase("feel:rope:on")]
     [TestCase("feel:void:off")]
     public void ObjectStepsRunAmongMoves(string step) => Assert.That(HarnessSteps.RunsAmongMoves(step), Is.True);

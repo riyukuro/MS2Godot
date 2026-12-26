@@ -73,7 +73,11 @@ public class RevivalDataSweepTests
             C.Env.ShowBox = Boxes.Add;
         }
 
-        public void Clear() { Sent.Clear(); Notices.Clear(); Boxes.Clear(); }
+        uint time = 5000;
+        public MyCharacterRig() => C.Now = () => time;
+
+        /// <summary>The next press, after the wait that follows a request.</summary>
+        public void Clear() { Sent.Clear(); Notices.Clear(); Boxes.Clear(); time += RevivalDialogController.PaidWaitMs; }
     }
 
     [Test, GameData]
@@ -230,7 +234,8 @@ public class RevivalDataSweepTests
     public void TheCouponByteReadsTheMoviesCheckBox()
     {
         var sent = new List<string>();
-        var c = new RevivalDialogController { CommonById = id => $"#{id:x}", CommonByKey = k => k + "|{0}" };
+        uint now = 5000;
+        var c = new RevivalDialogController { CommonById = id => $"#{id:x}", CommonByKey = k => k + "|{0}", Now = () => now };
         var e = c.Env;
         e.HasPlayer = () => true;
         e.IsDead = () => true;
@@ -262,6 +267,7 @@ public class RevivalDataSweepTests
         h.Set(h.Entity, "m_coupon", null);   // the frame or movie without the box
         Assert.That((h.Child("m_coupon"), c.CouponEnabled, c.CouponSelected), Is.EqualTo(((object)null, true, true)));
         sent.Clear();
+        now += RevivalDialogController.PaidWaitMs;
         c.OnRevival(2);
         Assert.That(sent, Is.EqualTo(new[] { "Revival:0200" }), "no m_coupon in the movie: coupon 0");
     }

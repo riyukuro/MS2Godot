@@ -622,7 +622,7 @@ public partial class ExperimentalOptionsDriver : Node
     {
         await CloseNotice(where);
         Key(Godot.Key.Escape);
-        await Frames(10);
+        await Until(() => !o.IsOpen || MessageBoxLayer.Instance?.Shown == true, 300);
         if (o.IsOpen && MessageBoxLayer.Instance?.Shown == true) Key(Godot.Key.Escape);   // the modified box: cancel
         if (!await Until(() => !o.IsOpen && o.Movie == null, 600)) Fail($"{where}: Escape did not close the options dialog");
         if (MessageBoxLayer.Instance?.Shown == true) Fail($"{where}: a message box stayed open");

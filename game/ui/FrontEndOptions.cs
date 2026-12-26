@@ -41,6 +41,7 @@ public sealed partial class FrontEndOptions : Node
             MenuButtonLabelsDefault = () => ExperimentalOptions.MenuButtonLabelsShownBy(assets.Packs),
             CloseOptions = () => { dialog.DropAllChanges(); Close(); },
             OriginalWindowsChanged = view.DrawingChanged,
+            ScreenReaderChanged = view.DrawingChanged,
         };
         if (experimentalPage) dialog.AddOwnPages(Experimental);
     }

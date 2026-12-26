@@ -36,11 +36,11 @@ static class PhoneUi
         (TalkPhoneWindow.ReferenceWidth, TalkPhoneWindow.Icons.ToArray()),
         (PhoneUpgradeWindow.LayoutWidth, PhoneUpgradeWindow.Pictures),
         (PhoneCommunityWindow.LayoutWidth, PhoneCommunityWindow.Pictures), (PhoneGuildPages.LayoutWidth, [.. PhoneGuildWindow.Pictures, .. PhoneGuildHouseWindow.Pictures]),
-        (PhoneMenuWindow.LayoutWidth, Array.Empty<string>()), (PhoneOptionWindow.LayoutWidth, PhoneOptionWindow.Pictures),
+        (PhoneMenuWindow.LayoutWidth, Array.Empty<string>()), (PhoneSystemMenuWindow.LayoutWidth, Array.Empty<string>()), (PhoneOptionWindow.LayoutWidth, PhoneOptionWindow.Pictures),
         (PhoneMailWindow.LayoutWidth, PhoneMailWindow.Pictures), (PhoneMailSendWindow.LayoutWidth, PhoneMailSendWindow.Pictures),
         (PhonePlayerTradeWindow.LayoutWidth, PhonePlayerTradeWindow.Pictures), (PhoneWorkWindow.LayoutWidth, PhoneWorkWindow.Pictures),
         (PhonePartySearchWindow.LayoutWidth, PhonePartySearchWindow.Pictures), (PhonePartyRegisterWindow.LayoutWidth, PhonePartyRegisterWindow.Pictures),
-        (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures), (PhoneFurnitureWindow.LayoutWidth, PhoneFurnitureWindow.Pictures),
+        (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures), (PhoneRevivalWindow.LayoutWidth, PhoneRevivalWindow.Pictures), (PhoneFurnitureWindow.LayoutWidth, PhoneFurnitureWindow.Pictures),
     };
 
     static readonly Dictionary<double, Task<PhoneArt>> started = new();
@@ -74,12 +74,31 @@ static class PhoneUi
     public static PhoneMetrics MetricsFor(Window window, int width) => new(ScreenOf(window), width, Settings.TextSize / 100.0);
 
     /// <summary>Starts the pictures of every phone window on workers, when these windows are the chosen ones. What is chosen or
-    /// changes later (the option, the text size, the screen) is made at the next open.</summary>
+    /// changes later is followed by <see cref="Follow"/>.</summary>
     public static void Prepare(UiAssets assets, Window window)
     {
         if (assets == null || !Chosen(window)) return;
         foreach (var (width, _) in Windows) Begin(assets, MetricsFor(window, width));
         code ??= Task.Run(CompileShop);
+    }
+
+    static (Vector2I Size, Vector4 Edges, TouchOptions.Mode Windows, bool Original) made, asked;
+
+    /// <summary>Whether every window's pictures for the screen as it is now are made or being made. For the check.</summary>
+    internal static bool Ahead(Window window) => ScreenOf(window).Layout == screen.Layout
+        && Windows.All(w => MetricsFor(window, w.Width).K is var k && (ready.ContainsKey(k) || started.ContainsKey(k)));
+
+    /// <summary>Twice a second, once the first pictures were due: the screen, its safe edges or the windows' options are others than
+    /// those the pictures were made for, and stay so until the next look. Without it the next window opened waits for all of them,
+    /// a second and more on a busy processor. The text size changes none of the pictures.</summary>
+    public static void Follow(UiAssets assets, Window window)
+    {
+        var now = (ScreenMode.PixelSize(window), TouchDisplay.SafeEdges(), Settings.TouchWindows, Settings.OriginalInventory);
+        bool stays = now == asked;
+        asked = now;
+        if (!stays || now == made) return;
+        made = now;
+        Prepare(assets, window);
     }
 
     // the shop is the largest of these windows; its code and that of the shared parts was a third of its first open

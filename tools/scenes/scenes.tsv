@@ -38,6 +38,9 @@ guild_window	-		--options-file @OPTS@ --size 1280x720 --part align ;; --options-
 mail_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	420
 trade_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 party_search_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
+system_menu_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
+revival_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
+highlight_menu	-		--options-file @OPTS@ --window-ui=native	300
 talk_window	-		--size 1280x720		--fixed-fps 60
 front_end_options	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@
 music_route	-		--options-file @OPTS@
@@ -144,7 +147,9 @@ settings_file	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg
 phone_chat	bare>=3200x1500	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg@RUN@	--options-file @OPTS@ --size 3120x1440 --safe 145,0,0,0 --groupchat-fixture		--fixed-fps 60
 phone_trade	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@	600
 phone_party_search	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@	600
-touch_hud	bare>=3200x1500	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg@RUN@	--options-file @TMP@/opt-1.xml --size 3120x1440 --part compact ;; --options-file @TMP@/opt-2.xml --size 3120x1440 --part compact-places ;; --options-file @TMP@/opt-3.xml --size 3120x1440 --part state ;; --options-file @TMP@/opt-4.xml --size 3120x1440 --part layouts ;; --options-file @TMP@/opt-5.xml --size 3120x1440 --part quests-right ;; --options-file @TMP@/opt-6.xml --size 3120x1440 --part compact-guests ;; --options-file @TMP@/opt-7.xml --size 3120x1440 --part compact-after ;; --options-file @TMP@/opt-8.xml --size 3120x1440 --safe 145,0,0,0 --part quests-window	1500
+phone_system_menu	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@	600
+phone_revival	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@	600
+touch_hud	bare>=3200x1500	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg@RUN@	--options-file @TMP@/opt-1.xml --size 3120x1440 --part compact ;; --options-file @TMP@/opt-2.xml --size 3120x1440 --part compact-places ;; --options-file @TMP@/opt-3.xml --size 3120x1440 --part state ;; --options-file @TMP@/opt-4.xml --size 3120x1440 --part layouts ;; --options-file @TMP@/opt-5.xml --size 3120x1440 --part quests-right ;; --options-file @TMP@/opt-6.xml --size 3120x1440 --part compact-guests ;; --options-file @TMP@/opt-7.xml --size 3120x1440 --part compact-after ;; --options-file @TMP@/opt-8.xml --size 3120x1440 --safe 145,0,0,0 --part quests-window ;; --options-file @TMP@/opt-9.xml --size 3120x1440 --part notices ;; --options-file @TMP@/opt-10.xml --size 1280x720 --part notices	1500
 chat_web_link_check	-	MS2_SHELL_OPEN_LOG=@TMP@/shell-open.log	--options-file @OPTS@ --window-ui=classic
 experimental_options	-	XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@
 settings_backup_check	-	XDG_DATA_HOME=@TMP@/xdg	

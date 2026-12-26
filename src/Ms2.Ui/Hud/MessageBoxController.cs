@@ -103,6 +103,15 @@ public static class MessageBoxQueue
         }
     }
 
+    /// <summary>ShowOrReplaceByTag (messageboxqueue.cpp:95) for a box whose text its owner changed: the shown one shows the new text,
+    /// a queued one has it when it comes back, and one already answered stays closed.</summary>
+    public static void Renew(MessageBoxData data)
+    {
+        if (data == null) return;
+        lock (Lock)
+            if (Current() == data) Layer.UpdateMessage(data.Msg);
+    }
+
     /// <summary>FUN_14151f820: the box shown now.</summary>
     public static MessageBoxData Current() => Layer?.CurrentBox;
 
