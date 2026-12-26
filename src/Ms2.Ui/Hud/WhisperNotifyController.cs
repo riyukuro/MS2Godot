@@ -29,7 +29,7 @@ public sealed class WhisperNotifyController : UiController
 
     public override string Movie => "uiwhispernotifydialog";
     protected override string EntityMethod => "";
-    public override AsObject FindEntity() => FindByClass(EntityClass);
+    public override AsObject FindEntity() => PartHost != null ? PartHost.Placed() : FindByClass(EntityClass);
     /// <summary>GetTypeName (@0x141b518b0).</summary>
     public override string TypeName => "WhisperNotifyDialog";
     /// <summary>The ctor (@0x141b51780): SetFlag(0, 1).</summary>
@@ -54,6 +54,18 @@ public sealed class WhisperNotifyController : UiController
     /// <summary>FUN_1422dc2d0: the movie is loaded.</summary>
     public bool Loaded => Host?.Entity != null;
 
+    /// <summary>What the engine draws instead of the movie; null while the movie does.</summary>
+    public NativeWhisperNotify Native { get; private set; }
+
+    // the notes that may stand: what was given for each, and when the last one came
+    sealed class Given { public NativeWhisperNotify.Kind Kind; public string Key, Picture, Text; public List<(string Name, object Value)> Slot; }
+    readonly List<Given> given = new();
+    long givenAt;
+    Given[] kept;
+
+    int MostNotes => Model?.Tables?.WisperMaxCount ?? GameTables.DefaultWisperMaxCount;
+    int NoteTime => Model?.Tables?.WisperDurationTime ?? GameTables.DefaultWisperDurationTime;
+
     int Cooldown => Model?.Tables?.WisperIgnoreTime ?? GameTables.DefaultWisperIgnoreTime;   // m_nCooldown
 
     /// <summary>
@@ -63,8 +75,45 @@ public sealed class WhisperNotifyController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        var t = Model?.Tables;
-        Call("init", t?.WisperMaxCount ?? GameTables.DefaultWisperMaxCount, t?.WisperDurationTime ?? GameTables.DefaultWisperDurationTime);
+        Native = PartHost == null ? null : new NativeWhisperNotify(Host, PartHost.Entity, () => (uint)Ticks());
+        Call("init", MostNotes, NoteTime);
+        var again = kept;
+        kept = null;
+        given.Clear();
+        foreach (var note in again ?? []) Give(note);
+    }
+
+    /// <summary>The notes that stand come again in the next load (the option that says who draws them was switched).</summary>
+    public void KeepNotes()
+    {
+        ForgetGone();
+        kept = given.ToArray();
+    }
+
+    /// <summary>One note goes each time the time is over, from the last one that came on.</summary>
+    void ForgetGone()
+    {
+        long gone = NoteTime > 0 ? (Ticks() - givenAt) / NoteTime : given.Count;
+        given.RemoveRange(0, (int)Math.Clamp(gone, 0, given.Count));
+    }
+
+    void Give(Given note)
+    {
+        ForgetGone();
+        if (given.Count >= Math.Max(1, MostNotes)) given.RemoveAt(0);
+        given.Add(note);
+        givenAt = Ticks();
+        var (name, picture, text) = (note.Key, note.Picture, note.Text);
+        switch (note.Kind)
+        {
+            case NativeWhisperNotify.Kind.Whisper: Call("addWhisper", name, picture, text); break;
+            case NativeWhisperNotify.Kind.System: Call("addSystemWhisper", name, picture, text); break;
+            default: Call("addGiftItem", Host.Obj(note.Slot.ToArray()), text); break;
+        }
+        if (Native == null) return;
+        BagSlotLook look = null;
+        if (note.Slot != null) (look = new BagSlotLook()).Read(note.Slot);
+        Native.Add(note.Kind, name, picture, text, look);
     }
 
     /// <summary>vfunc_43 (@0x141b51a90): ASDialog::vfunc_2(3, 0, -60).</summary>
@@ -79,13 +128,16 @@ public sealed class WhisperNotifyController : UiController
     {
         base.Close();
         whisperTimes.Clear();
+        given.Clear();
+        Native = null;
     }
 
     void Call(string method, params object[] args)
     {
         LastCall = method;
         LastArgs = args;
-        Host.Invoke(Host.Entity, method, args);
+        if (Native == null) Host.Invoke(Host.Entity, method, args);
+        else if (method == "init") Native.Init((int)args[0], (int)args[1]);
     }
 
     /// <summary>FormatId (%I64u).</summary>
@@ -102,13 +154,14 @@ public sealed class WhisperNotifyController : UiController
     {
         if (!Loaded) return;
         if (Cooling(characterId)) return;
-        Call("addWhisper", FormatId(characterId), ProfileImage(characterId, picture ?? "") ?? "", text ?? "");
+        Give(new() { Kind = NativeWhisperNotify.Kind.Whisper, Key = FormatId(characterId), Picture = ProfileImage(characterId, picture ?? "") ?? "", Text = text ?? "" });
         whisperTimes[characterId] = Ticks();
     }
 
     /// <summary>The movie's addSystemWhisper(id, portrait, text) (AddSystemWhisper @0x141b52570; the checks and the chat
     /// line are <see cref="SystemWhisperNotice"/>'s).</summary>
-    public void AddSystemWhisper(string id, string portrait, string text) => Call("addSystemWhisper", id ?? "", portrait ?? "", text ?? "");
+    public void AddSystemWhisper(string id, string portrait, string text) =>
+        Give(new() { Kind = NativeWhisperNotify.Kind.System, Key = id ?? "", Picture = portrait ?? "", Text = text ?? "" });
 
     /// <summary>
     /// The gift mail (scenestategame.cpp:11622, mode 0x16): a new item of the gift's id, rarity and count (InitWithCount;
@@ -162,13 +215,16 @@ public sealed class WhisperNotifyController : UiController
         if (item.Data.SlotMax > 1 && item.Count > 0)                // SetItemCountValue: n > 0 only
             slot.Add(("itemCount", item.Count.ToString(CultureInfo.InvariantCulture)));
         slot.Add(("ugctag", item.UgcTag));                          // SetUgcTag, always
-        Call("addGiftItem", Host.Obj(slot.ToArray()), text ?? "");
+        Give(new() { Kind = NativeWhisperNotify.Kind.Gift, Key = "", Picture = "", Text = text ?? "", Slot = slot });
     }
 
     /// <summary>vfunc_ugc_1 (@0x141b51b80): a downloaded profile picture: updateProfileImage(id, GetProfileImagePath(key, 0)).</summary>
     public void OnProfileImage(long characterId, string key)
     {
         if (!Loaded) return;
-        Call("updateProfileImage", FormatId(characterId), ProfileImagePath(key ?? "") ?? "");
+        string id = FormatId(characterId), picture = ProfileImagePath(key ?? "") ?? "";
+        foreach (var note in given) if (note.Key == id && note.Kind != NativeWhisperNotify.Kind.Gift) note.Picture = picture;
+        Call("updateProfileImage", id, picture);
+        Native?.Show(id, picture);
     }
 }

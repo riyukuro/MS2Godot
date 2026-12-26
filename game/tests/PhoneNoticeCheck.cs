@@ -227,6 +227,7 @@ public partial class PhoneNoticeDriver : Node
         await Together(texts);
         if (Part != null) await Announced(texts);
         if (Part != null) await Ticker(texts[0]);
+        if (Part != null) await Notes(texts);
         await Changing(texts[0]);
         foreach (var line in Lines) Hide(line.Clip);
         await Seconds(.3);
@@ -334,6 +335,59 @@ public partial class PhoneNoticeDriver : Node
         }
         hud.CommunityPopup.Close();
         await Seconds(.3);
+    }
+
+    /// <summary>The whisper, gift and boss notes: under the chat line, clear of all the parts beside them, and large enough to read.</summary>
+    async Task Notes(string[] texts)
+    {
+        var c = Field<WhisperNotifyController>("whisperNotify");
+        var movie = Field<MovieDialog>("whisperNotifyMovie");
+        Check(c?.Native != null && movie != null, "the notes are native");
+        if (c?.Native == null || movie == null) return;
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        foreach (bool ticker in new[] { false, true })
+        {
+            if (ticker) { hud.CommunityPopup.Show(texts[0], ""); await Seconds(.6); }
+            for (int i = 0; i < 3; i++)
+            {
+                if (i == 1) c.AddSystemWhisper("boss", "", texts[1]);
+                else c.AddWhisper(77000 + i + (ticker ? 10 : 0), texts[i % texts.Length], "");
+                await Seconds(.1);
+            }
+            await Seconds(.7);
+            var canvas = Find<Ms2Godot.Ui.Native.WhisperNotifyCanvas>(movie.View);
+            var rows = c.Native.Rows.Where(r => r.Alpha > .5).ToArray();
+            string at = "notes" + (ticker ? " under the ticker" : "");
+            Check(canvas != null && rows.Length > 0, at + ": none stands");
+            if (canvas == null || rows.Length == 0) return;
+            var to = canvas.GetGlobalTransformWithCanvas();
+            var boxes = rows.Select(r => to * new Rect2((float)r.X, (float)r.Y, (float)r.Width, (float)r.Height)).ToArray();
+            await Shot("notes" + (ticker ? "-ticker" : ""));
+            float unit = to.Y.Length(), letters = unit * (float)NativeWhisperNotify.LetterSize * Settings.TextSize / 100;
+            GD.Print($"phone notice {at}: {string.Join("; ", boxes)}, {unit:0.00} pixels a unit, letters {letters:0}");
+            Check(letters >= NativeWhisperNotify.LetterSize * PhoneMetrics.ScaleFor(screen, 0) * 2.4, $"{at}: letters of {letters:0} pixels");
+            Check(rows[^1].Y == 0, at + ": the newest stands on top");
+            foreach (var box in boxes)
+            {
+                Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1, $"{at}: {box} in the safe area");
+                foreach (var other in Enum.GetValues<TouchHudPart>())
+                {
+                    if (other == TouchHudPart.Screen) continue;
+                    var its = Place(other);
+                    if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: {box} over {other} {its}");
+                }
+                foreach (var next in boxes) if (next != box && next.Grow(-1).Intersects(box)) Check(false, $"{at}: {box} over {next}");
+            }
+            if (ticker && Find<Ms2Godot.Ui.Native.CommunityPopupCanvas>(Field<MovieDialog>("communityPopup")?.View) is { } line)
+            {
+                var panel = NativeCommunityPopup.Panel;
+                var over = line.GetGlobalTransformWithCanvas() * new Rect2(0, 0, (float)panel.W, (float)panel.H);
+                Check(boxes.All(b => !b.Intersects(over)), $"{at}: over it, {over}");
+            }
+            hud.CommunityPopup.Close();
+            for (int i = 0; i < 80 && c.Native.Rows.Count > 0; i++) await Seconds(.25);
+            Check(c.Native.Rows.Count == 0, at + ": they end by themselves");
+        }
     }
 
     /// <summary>The phone turned, a window opened and closed, and the options changed while a line is up.</summary>

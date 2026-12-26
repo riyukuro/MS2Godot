@@ -63,6 +63,8 @@ public partial class HudScene
             topLayerArtStarted = Native.NativeWindowArt.Start(assets, Native.TopLayerNotifyCanvas.Movie, Native.TopLayerNotifyCanvas.Ask);
         if (communityPopupArt == null && communityPopupArtStarted == null && !communityPopupArtBroken)
             communityPopupArtStarted = Native.NativeWindowArt.Start(assets, Native.CommunityPopupCanvas.Movie, Native.CommunityPopupCanvas.Ask);
+        if (whisperNotifyArt == null && whisperNotifyArtStarted == null && !whisperNotifyArtBroken)
+            whisperNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.WhisperNotifyCanvas.Movie, Native.WhisperNotifyCanvas.Ask);
     }
 
     Native.NativeWindowArt TopLayerArt() =>
@@ -121,5 +123,36 @@ public partial class HudScene
         if (CommunityPopupArt() != null == (CommunityPopup.PartHost != null)) return;
         CommunityPopup.KeepLine();
         communityPopup = communityPopup.ReplacedBy(NewCommunityPopup);
+    }
+
+    Native.NativeWindowArt whisperNotifyArt;
+    System.Threading.Tasks.Task<Native.NativeWindowArt> whisperNotifyArtStarted;
+    bool whisperNotifyArtBroken;
+
+    Native.NativeWindowArt WhisperNotifyArt() =>
+        PartArt(ref whisperNotifyArt, ref whisperNotifyArtStarted, ref whisperNotifyArtBroken, Native.WhisperNotifyCanvas.Movie, Native.WhisperNotifyCanvas.Ask, "whisper notes");
+
+    /// <summary>The dialog of the whisper, gift and boss notes: without a movie, or the movie.</summary>
+    MovieDialog NewWhisperNotify()
+    {
+        var window = ScreenMode.PixelSize(GetWindow());
+        if (WhisperNotifyArt() == null) return new MovieDialog(assets, whisperNotify, hudModel, window);
+        var dialog = new MovieDialog(assets, whisperNotify, hudModel, window, native: NativeWhisperNotify.NewHost(whisperNotify)) { PlacedByOwner = true };
+        if (whisperNotify.Native is not { } part) return dialog;
+        dialog.View.AddNative(part.Root, () => new Native.WhisperNotifyCanvas(part, assets, whisperNotifyArt, dialog.View.ResolveImage, what =>
+        {
+            RefusePart(ref whisperNotifyArt, ref whisperNotifyArtBroken, "whisper notes", what);
+            if (IsInsideTree()) ShowWhisperNotify();
+        }));
+        return dialog;
+    }
+
+    /// <summary>The option was switched, or the pictures are missing: the notes that stand go on in the other form.</summary>
+    void ShowWhisperNotify()
+    {
+        if (whisperNotifyMovie == null || !IsInstanceValid(whisperNotifyMovie)) return;
+        if (WhisperNotifyArt() != null == (whisperNotify.PartHost != null)) return;
+        whisperNotify.KeepNotes();
+        whisperNotifyMovie = whisperNotifyMovie.ReplacedBy(NewWhisperNotify);
     }
 }

@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Avm2.Flash;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using Ms2.Ui.Touch;
 
@@ -79,7 +80,49 @@ public partial class HudScene
         }
         var place = TickerPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, TickerBeside(TouchHudPart.ChatLine), TickerBeside(TouchHudPart.EventEntrance), TickerBeside(TouchHudPart.Buttons));
         part.Reach = place.Reach;
+        var panel = NativeCommunityPopup.Panel;
+        double more = (place.Reach - panel.H) / 2;
+        tickerBox = new(place.X, place.Y - more * place.Scale, panel.W * place.Scale, place.Reach * place.Scale);
         m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
+    }
+
+    /// <summary>What a finger hits of the ticker on a phone, in pixels.</summary>
+    RectD tickerBox;
+    /// <summary>What the notes below were placed for, and how small they are to fit.</summary>
+    (WhisperPlace Place, NativeWhisperNotify.Row Newest, int Version, float Scale) notesPlaced;
+
+    /// <summary>The whisper, gift and boss notes: on a phone they hang under the chat line and the ticker, above the buttons. A note that
+    /// is higher than that alone is drawn smaller, down to the smallest letters of a phone.</summary>
+    void TickNativeWhisperNotes()
+    {
+        if (whisperNotifyMovie is not { Released: false } m || whisperNotify?.Native is not { } part) return;
+        part.Step();
+        if (PhoneWindows.Form != WindowForm.Phone)
+        {
+            part.PhoneRoom = null;
+            m.FitTo(null);
+            notesPlaced = default;
+            return;
+        }
+        if (part.Rows.Count == 0 || m.Host?.Entity is not AsDisplayObject at) return;
+        var place = WhisperPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, TickerBeside(TouchHudPart.ChatLine),
+            CommunityPopup is { IsOpen: true, Native: not null } ? tickerBox : default, TickerBeside(TouchHudPart.EventEntrance), TickerBeside(TouchHudPart.Buttons),
+            TickerBeside(TouchHudPart.KillCount));
+        var newest = part.Rows[^1];
+        if (notesPlaced.Place != place || notesPlaced.Newest != newest || notesPlaced.Version != newest.Version)
+        {
+            float scale = place.Scale, wide = place.Wide;
+            while (true)
+            {
+                part.PhoneRoom = (wide / scale, place.High / scale, place.AtLeft);
+                if (newest.Height * scale <= place.High) break;
+                if (wide < place.Widest) wide = place.Widest;       // first wider, then smaller
+                else if (scale > place.LeastScale) scale = Mathf.Max(place.LeastScale, scale * .9f);
+                else break;
+            }
+            notesPlaced = (place, newest, newest.Version, scale);
+        }
+        m.FitTo(new FitPlace(notesPlaced.Scale, place.X - (float)at.x * notesPlaced.Scale, place.Y - (float)at.y * notesPlaced.Scale));
     }
 
     RectD TickerBeside(TouchHudPart part)

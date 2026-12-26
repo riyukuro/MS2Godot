@@ -194,6 +194,8 @@ public partial class NoticeLookDriver : Node
         || name == "ticker" && frame is 40 or 500
         // the letter's text while it is larger than it stands, and the megaphone's in the frames it rolls in: letters at a part of a pixel
         || name == "letter" && frame is 5 or 20 or 75 or 150 || name == "guilds" && frame == 70
+        // the movie breaks this line one word early in the other font, and its notes stand up to a pixel apart once one has gone
+        || name == "note-boss-font" || name == "note-three" && frame == 120
         || name.Contains("-long") || name.Contains("-text");
 
     void Judge(string name, Image movie, Image ours, bool edgesOnly)
@@ -209,6 +211,8 @@ public partial class NoticeLookDriver : Node
         if (apart > allow && !edgesOnly) Fail($"{name}: {apart} pixels differ");
         // the movie keeps the emergency text's room of the plain size, so a larger text breaks out of the band: ours stays in it
         if (name.StartsWith("emergency-text")) off = [off[0], off[1], off[2], Math.Max(0, off[3])];
+        // the movie's notes keep the plain size's width and height too
+        if (name.StartsWith("note-") && name.Contains("-text")) off = [off[0], off[1], Math.Min(0, off[2]), Math.Min(0, off[3])];
         if (a.HasArea() && b.HasArea() && off.Any(o => Math.Abs(o) > 1)) Fail($"{name}: an edge stands off");
         if (a.HasArea() != b.HasArea()) Fail($"{name}: drawn {a.Size} and {b.Size}");
         if (Arg("--out") is not { } dir) return;
@@ -296,11 +300,52 @@ public partial class NoticeLookDriver : Node
         hud.SetProcess(true);
     }
 
+    /// <summary>The picture of an npc of the game's data, for a sender and for a boss.</summary>
+    static string Face(HudScene hud)
+    {
+        var npcs = Ms2Godot.World.FieldContents.Npcs(((UiAssets)Get(hud, "assets")).Packs);
+        for (int id = 11000001; id < 11001000; id++) if (npcs.Find(id)?.Portrait is { Length: > 0 } picture) return picture;
+        return "";
+    }
+
+    async Task Notes(string how, bool all)
+    {
+        var c = (WhisperNotifyController)Get(hud, "whisperNotify");
+        c.Ticks = () => (long)tick;
+        var slot = hud.GetType().GetField("whisperNotifyMovie", Private);
+        var make = hud.GetType().GetMethod("NewWhisperNotify", Private, Type.EmptyTypes).CreateDelegate<Func<MovieDialog>>(hud);
+        var part = new Part("notes", "whisperNotifyMovie", "ShowWhisperNotify", () => c.PartHost != null, () => c.Native?.Step(),
+            () => slot.SetValue(hud, ((MovieDialog)slot.GetValue(hud)).ReplacedBy(make)));
+        string face = Face(hud);
+        if (face == "") Fail("notes: no npc has a picture");
+        long sender = 1000;
+        Action<int> Whisper(string text) => Once(() => c.AddWhisper(++sender, text, face));
+        Action<int> Boss(string text) => Once(() => c.AddSystemWhisper("boss", face, text));
+        int[] life = [2, 6, 10, 14, 17, 25, 60, 183, 186], one = [60];
+        await Case(part, "note-whisper" + how, Whisper(Short), all ? life : one);
+        await Case(part, "note-boss" + how, Boss(Marked), all ? life : one);
+        await Case(part, "note-boss-long" + how, Boss(Long), 60);
+        if (!all) return;
+        await Case(part, "note-whisper-long", Whisper(Marked + " " + Long), 60);
+        await Case(part, "note-whisper-word", Whisper("Hi"), 60);
+        var items = c.Model.Tables.Items;
+        int gift = items.Ids().First(id => items.Get(id) is { SlotMax: > 1, IconPath.Length: > 0 });
+        await Case(part, "note-gift", Once(() => c.OnGift("Sender", gift, 3, 5)), life);
+        await Case(part, "note-three", f =>
+        {
+            if (f == 0) Whisper(Short)(0);
+            if (f == 30) Boss(Short)(0);
+            if (f == 60) Whisper("Hi")(0);
+            if (f == 90) Boss(Marked)(0);
+        }, 58, 88, 120);
+    }
+
     async Task All(string how, bool all)
     {
         await Lines(how, all);
         await Announcements(how, all);
         await Ticker(how, all);
+        await Notes(how, all);
     }
 
     async Task Run()
