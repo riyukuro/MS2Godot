@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 20:30:25 -0600
+Subject: [PATCH] WorkerThreadPool: native tasks can be posted after the
+ languages are gone
+
+exit_languages_threads() puts the pool in a runlevel that lasts until the pool
+itself ends. _post_tasks() waited for the end of that runlevel, so whoever posted a
+task in between never came back. The renderer is taken down in between and still
+compiles pipelines. The one that made the pipeline cache large enough to be saved
+posted the save, with the device's mutex held. The next compile waited for that
+mutex, and the main thread waited for the compile: the process never ended. A quit
+soon after many new pipelines hits it.
+
+Only a task with a Callable waits now, since it may run script code. A task given as
+a native function or by the engine's own template is queued as before. A thread that
+has left the languages does not enter them again for such a task.
+
+The new test posts a task from outside and one from a task after
+exit_languages_threads(). Without the change neither gets through.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/object/worker_thread_pool.cpp            | 21 ++++++----
+ .../core/threads/test_worker_thread_pool.cpp  | 38 +++++++++++++++++++
+ 2 files changed, 52 insertions(+), 7 deletions(-)
+
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index 0bf852b..9079a0d 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -69,12 +69,6 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ 		set_current_thread_safe_for_nodes(false);
+ 		MessageQueue::set_thread_singleton_override(nullptr);
+ 
+-		// Since the WorkerThreadPool is started before the script server,
+-		// its pre-created threads can't have ScriptServer::thread_enter() called on them early.
+-		// Therefore, we do it late at the first opportunity, so in case the task
+-		// about to be run uses scripting, guarantees are held.
+-		ScriptServer::thread_enter();
+-
+ 		task_mutex.lock();
+ 		p_task->pool_thread_index = pool_thread_index;
+ 		prev_task = curr_thread.current_task;
+@@ -82,7 +76,17 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ 		// A pump task that waits stays on this thread while the thread works on others.
+ 		had_pump_task = curr_thread.has_pump_task;
+ 		curr_thread.has_pump_task = had_pump_task || p_task->is_pump_task;
++		bool exited_languages = curr_thread.exited_languages;
+ 		task_mutex.unlock();
++
++		// Since the WorkerThreadPool is started before the script server,
++		// its pre-created threads can't have ScriptServer::thread_enter() called on them early.
++		// Therefore, we do it late at the first opportunity, so in case the task
++		// about to be run uses scripting, guarantees are held.
++		// A thread that has left the languages for good does not come back to them.
++		if (!exited_languages) {
++			ScriptServer::thread_enter();
++		}
+ 	}
+ #endif
+ 
+@@ -238,7 +242,10 @@ void WorkerThreadPool::_post_tasks(Task **p_tasks, uint32_t p_count, bool p_high
+ 		return;
+ 	}
+ 
+-	while (runlevel == RUNLEVEL_EXIT_LANGUAGES) {
++	// A task that may run script code must not start once the languages are going. All others can: this
++	// runlevel lasts until the pool itself ends, while the renderer is still taken down and still posts
++	// and awaits tasks, some of them with a mutex held that the awaited ones need.
++	while (runlevel == RUNLEVEL_EXIT_LANGUAGES && p_tasks[0]->callable.is_valid()) {
+ 		control_cond_var.wait(p_lock);
+ 	}
+ 
+diff --git a/tests/core/threads/test_worker_thread_pool.cpp b/tests/core/threads/test_worker_thread_pool.cpp
+index 4fb30c8..3938b46 100644
+--- a/tests/core/threads/test_worker_thread_pool.cpp
++++ b/tests/core/threads/test_worker_thread_pool.cpp
+@@ -253,4 +253,42 @@ TEST_CASE("[WorkerThreadPool] A pump task that worked on another task takes no s
+ 	}
+ }
+ 
++// What a renderer does while it is taken down: the languages are gone, the pool is not.
++struct LateTasks {
++	WorkerThreadPool *pool = nullptr;
++	SafeFlag posted, inner_done, outer_done;
++
++	static void inner(void *p_self) {
++		((LateTasks *)p_self)->inner_done.set();
++	}
++	static void outer(void *p_self) {
++		LateTasks *self = (LateTasks *)p_self;
++		self->pool->add_native_task(&LateTasks::inner, self, false, "Late, from a task");
++		self->outer_done.set();
++	}
++	static void post(void *p_self) {
++		LateTasks *self = (LateTasks *)p_self;
++		self->pool->add_native_task(&LateTasks::outer, self, true, "Late");
++		self->posted.set();
++	}
++};
++
++TEST_CASE("[WorkerThreadPool] Native tasks still run after the languages are gone") {
++	LateTasks late;
++	late.pool = memnew(WorkerThreadPool(false));
++	late.pool->init(3, 0.4);
++	late.pool->exit_languages_threads();
++
++	// Posted from a thread of its own, so that a post that never returns fails the test and does not hang it.
++	Thread poster;
++	poster.start(&LateTasks::post, &late);
++	CHECK_MESSAGE(PumpWaits::until(late.posted, 3000), "A native task can be posted.");
++	CHECK_MESSAGE(PumpWaits::until(late.outer_done, 3000), "It runs, and can post another one.");
++	CHECK_MESSAGE(PumpWaits::until(late.inner_done, 3000), "That one runs too.");
++
++	late.pool->finish();
++	poster.wait_to_finish();
++	memdelete(late.pool);
++}
++
+ } // namespace TestWorkerThreadPool
+-- 
+2.56.1
+
