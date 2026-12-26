@@ -26,7 +26,7 @@ public partial class HudScene
     {
         public HudScene Hud;
         public MailPictures Art;
-        public Func<C, NativeWindowHost> Desktop;
+        public Func<C, Native.NativeWindowArt, NativeWindowHost> Desktop;
         public Func<NativeWindowHost, Native.NativeWindowArt, Func<string, Texture2D>, Action<string>, Native.NativeWindowCanvas> Draws;
         public Func<PhoneKit, PhonePlainWindow<TModel>> Page;
         public Func<UiModel> Model;
@@ -43,7 +43,7 @@ public partial class HudScene
             c.Native = null;
             if (NewPhone(c) is { } phone) return phone;
             var art = Art.Finish(Hud.assets);
-            var native = art == null ? null : Desktop(c);
+            var native = art == null ? null : Desktop(c, art);
             var m = new MovieDialog(Hud.assets, c, Model(), ScreenMode.PixelSize(Hud.GetWindow()), native: native);
             if (m.View != null && native != null)
                 m.View.ShowNative(Draws(native, art, m.View.ResolveImage, what => { Art.Refuse(what); Again(m); }));
@@ -128,7 +128,7 @@ public partial class HudScene
     }
 
     PlainView[] plainViews;
-    PlainView[] PlainViews => plainViews ??= new PlainView[] { BossRewardView, LobbyView };
+    PlainView[] PlainViews => plainViews ??= new PlainView[] { BossRewardView, LobbyView, PopupRewardView };
 
     void PreparePlainArts() { foreach (var v in PlainViews) v.Prepare(); }
     void ShowPlainWindows() { foreach (var v in PlainViews) v.Show(); }
@@ -142,11 +142,20 @@ public partial class HudScene
         }
     }
 
+    PlainView<DungeonPopupRewardController, PopupRewardModel> popupRewardView;
+    PlainView<DungeonPopupRewardController, PopupRewardModel> PopupRewardView => popupRewardView ??= new()
+    {
+        Hud = this, Model = () => dungeonModel ??= NewModel(hudModel), Art = new(Native.PopupRewardCanvas.Movie, Native.PopupRewardCanvas.Ask),
+        Desktop = static (c, art) => new PopupRewardWindowHost(c, Native.PopupRewardCanvas.PlacesOf(art.Pictures)), Page = static kit => new PhonePopupRewardWindow(kit),
+        Draws = (host, art, image, missing) => new Native.PopupRewardCanvas((PopupRewardWindowHost)host, assets, art, image, missing),
+        Open = () => (dungeonPopupReward, dungeonPopupRewardMovie), Keep = m => dungeonPopupRewardMovie = m,
+    };
+
     PlainView<BossRewardPreviewDialogController, BossRewardModel> bossRewardView;
     PlainView<BossRewardPreviewDialogController, BossRewardModel> BossRewardView => bossRewardView ??= new()
     {
         Hud = this, Model = () => hudModel, Art = new(Native.BossRewardCanvas.Movie, Native.BossRewardCanvas.Ask),
-        Desktop = static c => new BossRewardWindowHost(c), Page = static kit => new PhoneBossRewardWindow(kit),
+        Desktop = static (c, _) => new BossRewardWindowHost(c), Page = static kit => new PhoneBossRewardWindow(kit),
         Draws = (host, art, image, missing) => new Native.BossRewardCanvas((BossRewardWindowHost)host, assets, art, image, missing),
         Open = () => (bossRewardPreview, bossRewardPreviewMovie), Keep = m => bossRewardPreviewMovie = m,
     };

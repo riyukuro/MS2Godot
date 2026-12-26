@@ -39,13 +39,19 @@ public partial class HudScene
             if (DungeonSearchOpen) dungeonSearch.OnRewardPacket(cmd);
             if (DungeonPopupRewardOpen) dungeonPopupReward.OnRewardPacket(cmd);
         };
+        Action resetRefused = () =>
+        {
+            if (DungeonSearchOpen) dungeonSearch.OnResetRefused();
+            if (DungeonPopupRewardOpen) dungeonPopupReward.OnResetRefused();
+        };
         var book = partyBook;
         if (book != null) book.Applied += applied;
+        if (live != null) live.DungeonResetRefused += resetRefused;
         if (live != null) live.DungeonRoomPacket += roomPacket;
         unwatchDungeonControlCenter = () =>
         {
             if (book != null) book.Applied -= applied;
-            if (live != null) live.DungeonRoomPacket -= roomPacket;
+            if (live != null) { live.DungeonRoomPacket -= roomPacket; live.DungeonResetRefused -= resetRefused; }
             if (DungeonControlCenterOpen) dungeonControlCenter.Close();
             if (DungeonSearchOpen) dungeonSearch.Close();
             if (DungeonSearchSelectOpen) dungeonSearchSelect.Close();
@@ -289,28 +295,28 @@ public partial class HudScene
         };
     }
 
+    void CloseDungeonPopupRewardMovie()
+    {
+        if (dungeonPopupRewardMovie is not { } m) return;
+        dungeonPopupRewardMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
+    }
+
     /// <summary>ToggleDialog(0x4f85): the detail popup of the weekly reward component.</summary>
     void ToggleDungeonPopupReward()
     {
         if (DungeonPopupRewardOpen) { dungeonPopupReward.Close(); return; }
         if (GuideRefusesOpen("DungeonPopupRewardDialog")) return;
-        if (dungeonPopupRewardMovie != null)
-        {
-            dungeonPopupRewardMovie.Host.Unload(); dungeonPopupRewardMovie.QueueFree(); dungeonPopupRewardMovie = null;
-        }
+        CloseDungeonPopupRewardMovie();
         WatchDungeonControlCenter();
         dungeonModel ??= NewModel(hudModel);
         var c = new DungeonPopupRewardController(NewDungeonRewardEnv());
-        var m = new MovieDialog(assets, c, dungeonModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
-        {
-            m.Host.Unload();
-            m.QueueFree();
-            if (dungeonPopupRewardMovie == m) dungeonPopupRewardMovie = null;
-        };
-        dungeonPopupReward = c; dungeonPopupRewardMovie = m;
-        GD.Print($"dungeon popup reward: load={m.Loaded}");
-        uiRoot.AddChild(m);
+        c.Unloaded += CloseDungeonPopupRewardMovie;
+        dungeonPopupReward = c;
+        dungeonPopupRewardMovie = PopupRewardView.New(c);
+        GD.Print($"dungeon popup reward: load={dungeonPopupRewardMovie.Loaded}");
+        uiRoot.AddChild(dungeonPopupRewardMovie);
     }
 
     /// <summary>Scripted runs: the popup toggled; the state afterwards.</summary>
