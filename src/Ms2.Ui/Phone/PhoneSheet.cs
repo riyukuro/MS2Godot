@@ -124,7 +124,9 @@ public abstract partial class PhoneWindow
         else if (sheet.Small.Count > 0) quarter = (content.W - (sheet.Small.Count - 1) * g) / sheet.Small.Count;
         foreach (var c in sheet.Small)
         {
-            Add(c, Kit.Button(c.Name, new PhoneRect(x, FootTop, quarter, M.Foot), c.Label, c.Tap, c.Look, c.Why, M.Small, c.Icon, M.S(44), row: row));
+            // a word that does not fit beside its picture stands below it (the lock in German and Japanese)
+            bool below = c.Icon != null && !string.IsNullOrEmpty(c.Label) && Kit.Width(c.Label, M.Small) > quarter - 2 * M.TextMargin - M.S(44) * Kit.Font.Shape(c.Icon) - M.Gap;
+            Add(c, Kit.Button(c.Name, new PhoneRect(x, FootTop, quarter, M.Foot), c.Label, c.Tap, c.Look, c.Why, M.Small, c.Icon, M.S(44), column: below, row: row));
             x += quarter + g;
         }
     }

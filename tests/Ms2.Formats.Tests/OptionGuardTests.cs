@@ -133,7 +133,7 @@ public class OptionGuardTests
         int end = lockBody.IndexOf("if (key", at + 10, StringComparison.Ordinal);
         string branch = lockBody.Substring(at, (end < 0 ? lockBody.Length : end) - at);
         Assert.That(branch, Does.Contain("TcpInfoReader.Supported ? null : PacketLossUnsupportedNote"), "unsupported system: the row is locked");
-        Assert.That(expSrc, Does.Contain("PacketLossUnsupportedNote = \"Not available on this system.\""));
+        Assert.That(expSrc, Does.Contain("PacketLossUnsupportedNote => OwnWords.Of(\"Not available on this system.\")"));
     }
 
     [Test]

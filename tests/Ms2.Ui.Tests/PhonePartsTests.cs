@@ -941,4 +941,20 @@ public class PhonePartsTests
         Assert.That(cut.Count, Is.GreaterThan(1));
         Assert.That(cut.SelectMany(l => l).Count(r => r.Icon == "coin"), Is.EqualTo(1), "it is neither lost nor doubled");
     }
+
+    /// <summary>A Japanese word too long for its button stands in two lines like the words of a language with spaces, not cut off; no line
+    /// begins with a small kana. A word in Latin letters is still cut.</summary>
+    [Test]
+    public void AWordInKanaBreaksWhereItIsTooLong()
+    {
+        var kit = Kit(Phone);
+        const string Word = "\u30B3\u30FC\u30C7\u30A3\u30CD\u30FC\u30C8", Latin = "abcdefg", Small = "\u30AF\u30A4\u30C3\u30AF";
+        int least = kit.M.Least;
+        double four = kit.Width(Word[..4], least) + 1;
+        Assert.That(kit.Fit(Word, least, four, 200).Lines, Is.EqualTo(new[] { Word[..4], Word[4..] }));
+        Assert.That(kit.Fit(Word, least, 1000, 200).Lines, Is.EqualTo(new[] { Word }), "with room it is whole");
+        Assert.That(kit.Fit(Word, least, four, kit.Font.Cap(least) + 1).Lines, Has.Length.EqualTo(1), "no room for a second line");
+        Assert.That(kit.Fit(Small, least, kit.Width(Small[..3], least) + 1, 200).Lines[1], Does.Not.StartWith("\u30C3"));
+        Assert.That(kit.Fit(Latin, least, kit.Width(Latin[..4], least) + 1, 200).Lines, Has.Length.EqualTo(1));
+    }
 }

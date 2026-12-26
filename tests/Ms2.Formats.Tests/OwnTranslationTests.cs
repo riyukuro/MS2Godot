@@ -48,6 +48,34 @@ public class OwnTranslationTests
         Assert.That(map[Key], Is.EqualTo("en"), "the kr folder takes the en folder's row before the built-in English");
     }
 
+    /// <summary>What a language's own table lacks, or holds only as a marker, is the en folder's text, before anything of the kr folder.</summary>
+    [Test]
+    public void AnotherLanguageTakesTheEnglishRowBeforeTheKrFolders()
+    {
+        string Fill(string data, string en, string kr) => GameStrings.FillFlashTable(One(data), null, kr == null ? null : One(kr), One(en))[Key];
+        Assert.That(Fill(null, "en", "\uD55C\uAE00"), Is.EqualTo("en"));
+        Assert.That(Fill(null, "en", "kr"), Is.EqualTo("en"));
+        Assert.That(Fill("KORFLASH_X_VALUE", "en", null), Is.EqualTo("en"), "a marker, and no kr folder");
+        var ours = GameStrings.FillFlashTable(One("KORFLASH_X_VALUE"), null, null, One("en"), ours: One("ours"));
+        Assert.That(ours[Key], Is.EqualTo("ours"), "a marker is no text, and ours is in the language");
+        Assert.That(Fill("data", "en", "kr"), Is.EqualTo("data"));
+    }
+
+    /// <summary>In every language, also one the data has no folder of (French), each text the en folder has shows as words.</summary>
+    [Test, GameData]
+    public void NoLanguageShowsTheKeyOfATextTheEnglishTableHas()
+    {
+        var packs = PackSet.Shared(DataSets.Dir());
+        string locale = Ms2.Ui.LobbyFeatures.LocaleOf(packs);
+        var english = GameStrings.FlashTable(packs, "en", locale);
+        var words = english.Where(r => r.Value != r.Key && !GameStrings.IsUntranslated(r.Value) && !GameStrings.HasHangul(r.Value)).Select(r => r.Key).ToList();
+        foreach (string folder in Enumerable.Range(0, 8).Select(GameOptionLocale.StringDirectory))
+        {
+            var map = GameStrings.FlashTable(packs, folder, locale);
+            Assert.That(words.Where(k => !map.TryGetValue(k, out var text) || text == k), Is.Empty, folder);
+        }
+    }
+
     [Test]
     public void AKoreanFolderTakesOurKoreanTextsBeforeAnyEnglish()
     {
@@ -59,19 +87,48 @@ public class OwnTranslationTests
         Assert.That(Fill(null, false), Is.EqualTo("en"), "a kr folder in another language keeps it");
     }
 
-    [Test]
-    public void EveryPhoneAndGamepadTextIsThereInKorean()
+    /// <summary>Texts in fields of the game's windows that do not wrap: each language breaks them where its own words need it
+    /// (OwnTextFieldFitTests measures them).</summary>
+    static readonly string[] BrokenByHand =
     {
-        string[] windows = { "$s_ms2godot_bag_", "$s_ms2godot_shop_", "$s_ms2godot_market_", "$s_ms2godot_enchant_", "$s_ms2godot_skill_", "$s_ms2godot_pad_", "$s_ms2godot_trade_", "$s_ms2godot_party_", "$s_ms2godot_guild_", "$s_ms2godot_mail_", "$s_ms2godot_map_",
-            "$s_ms2godot_touch_", "$s_ms2godot_scale_", "$s_ms2godot_community_", "$s_ms2godot_quest_", "$s_ms2godot_guide_", "$s_ms2godot_option", SetupTexts.Prefix };
-        // the button that opens the Accessibility page has that page's name, which is English everywhere
-        var english = GameStrings.OwnFlashText.Where(r => r.Key != "$s_ms2godot_option_go_there" && windows.Any(w => r.Key.StartsWith(w, StringComparison.Ordinal))).ToList();
-        Assert.That(OwnKoreanText.Rows.Keys, Is.EquivalentTo(english.Select(r => r.Key)));
-        static string Places(string s) => string.Join(" ", System.Text.RegularExpressions.Regex.Matches(s, @"\{\d\}").Select(m => m.Value).Order());
-        foreach (var (key, text) in english)
+        "$s_wedding_affinity_info_desc1", "$s_wedding_affinity_info_desc3", "$s_weddinghall_reservation_public", "$s_mentoring_buff_desc",
+    };
+
+    /// <summary>Every text of ours stands in every language a player can choose: a new key without one of them fails here. Only a text
+    /// without a letter (12:00) reads the same everywhere and needs no row.</summary>
+    [Test]
+    public void EveryTextOfOursIsThereInEveryLanguage()
+    {
+        var languages = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyDictionary<string, string>>(OwnPhoneText.Languages) { ["kr"] = OwnKoreanText.Rows };
+        Assert.That(languages.Keys.Append("en"), Is.EquivalentTo(Enumerable.Range(0, 8).Select(GameOptionLocale.StringDirectory).Distinct()));
+        static string Marks(string s) => string.Join(" ", System.Text.RegularExpressions.Regex.Matches(s, @"\{\d\}|<[^>]*>").Select(m => m.Value).Order());
+        var wrong = new System.Collections.Generic.List<string>();
+        foreach (var (folder, rows) in languages)
         {
-            Assert.That(GameStrings.IsKorean(OwnKoreanText.Rows[key]), key);
-            Assert.That(Places(OwnKoreanText.Rows[key]), Is.EqualTo(Places(text)), key);
+            foreach (var (key, english) in GameStrings.OwnFlashText)
+            {
+                if (!english.Any(char.IsLetter)) continue;
+                if (!rows.TryGetValue(key, out string text) || string.IsNullOrWhiteSpace(text)) { wrong.Add($"{folder}: {key} has no text"); continue; }
+                if (Marks(text) != Marks(english)) wrong.Add($"{folder}: {key} has other places or markup than the English");
+                if (!BrokenByHand.Contains(key) && text.Count(c => c == '\n') != english.Count(c => c == '\n')) wrong.Add($"{folder}: {key} has other line breaks than the English");
+                // a word can be the same in two languages, a sentence is one that was not translated
+                if (text == english && english.Count(c => c == ' ') > 2) wrong.Add($"{folder}: {key} is still English");
+                // (an abbreviation in capitals is a word there too: BGM)
+                bool ownLetters = folder switch { "kr" => GameStrings.IsKorean(text), "cn" or "jp" => text.Any(c => c is >= '\u3040' and <= '\u9fff'), _ => true };
+                if (!ownLetters && text != english && text.Any(char.IsLower)) wrong.Add($"{folder}: {key} is not in the language: {text}");
+            }
+            foreach (string key in rows.Keys.Where(k => !GameStrings.OwnFlashText.ContainsKey(k))) wrong.Add($"{folder}: {key} is no key of ours");
+        }
+        Assert.That(wrong, Is.Empty);
+    }
+
+    [Test]
+    public void OurTextInTheLanguageComesBeforeAnyEnglish()
+    {
+        foreach (var (folder, rows) in OwnPhoneText.Languages)
+        {
+            var map = GameStrings.FillFlashTable(new(), null, new System.Collections.Generic.Dictionary<string, string> { ["$s_ms2godot_shop_price"] = "Price" }, null, ours: rows);
+            foreach (var (key, text) in rows) Assert.That(map[key], Is.EqualTo(text), $"{folder}: {key}");
         }
     }
 
@@ -99,39 +156,6 @@ public class OwnTranslationTests
                 named.Add(m.Groups[1].Value);
         var keys = GameStrings.OwnFlashText.Where(r => r.Key.StartsWith(SetupTexts.Prefix, StringComparison.Ordinal)).ToList();
         Assert.That(named, Is.EquivalentTo(keys.Select(r => r.Value)));
-        foreach (var (key, _) in keys) Assert.That(OwnKoreanText.Rows.ContainsKey(key) && OwnPhoneText.Languages.Values.All(rows => rows.ContainsKey(key)), key);
-    }
-
-    [Test]
-    public void ThePagesOfAPhoneAndTheGamepadHaveTheirTextsInEveryLanguage()
-    {
-        string[] folders = Enumerable.Range(0, 8).Select(GameOptionLocale.StringDirectory).Distinct().Where(f => f != "kr" && f != "en").ToArray();
-        Assert.That(OwnPhoneText.Languages.Keys, Is.EquivalentTo(folders));
-        string[] windows = { "$s_ms2godot_shop_", "$s_ms2godot_market_", "$s_ms2godot_enchant_", "$s_ms2godot_touch_", "$s_ms2godot_pad_", "$s_ms2godot_trade_", "$s_ms2godot_party_", "$s_ms2godot_guild_", "$s_ms2godot_mail_", "$s_ms2godot_map_", "$s_ms2godot_scale_",
-            SetupTexts.Prefix, "$s_ms2godot_bag_more", "$s_ms2godot_option" };
-        string[] single = { "$s_ms2godot_bag_not_now", "$s_ms2godot_skill_not_now", "$s_ms2godot_community_more", "$s_ms2godot_quest_track" };
-        var english = GameStrings.OwnFlashText.Where(r => single.Contains(r.Key) || windows.Any(w => r.Key.StartsWith(w, StringComparison.Ordinal))).ToList();
-        static string Places(string s) => string.Join(" ", System.Text.RegularExpressions.Regex.Matches(s, @"\{\d\}").Select(m => m.Value).Order());
-        foreach (var (folder, rows) in OwnPhoneText.Languages)
-        {
-            var map = GameStrings.FillFlashTable(new(), null, new System.Collections.Generic.Dictionary<string, string> { ["$s_ms2godot_shop_price"] = "Price" }, null, ours: rows);
-            foreach (var (key, _) in english) Assert.That(rows.ContainsKey(key), $"{folder}: {key}");
-            foreach (var (key, text) in rows)
-            {
-                Assert.That(map[key], Is.EqualTo(text), "our text comes before any English");
-                Assert.That(Places(text), Is.EqualTo(Places(GameStrings.OwnFlashText[key])), $"{folder}: {key}");
-            }
-        }
-    }
-
-    [Test]
-    public void EveryTextOfOursIsThereInChinese()
-    {
-        var chinese = OwnPhoneText.Languages["cn"];
-        Assert.That(chinese.Keys, Is.EquivalentTo(GameStrings.OwnFlashText.Keys.Where(k => k.StartsWith("$s_ms2godot_", StringComparison.Ordinal))));
-        // names and units that read the same, and texts of numbers alone
-        foreach (var (key, text) in chinese)
-            Assert.That(text.Any(c => c is >= '\u4e00' and <= '\u9fff') || !text.Any(char.IsLetter) || text == GameStrings.OwnFlashText[key], $"{key}: {text}");
     }
 
     /// <summary>The name of a text of ours is put together in the code, so nothing else notices when a text is taken away that a
@@ -245,7 +269,23 @@ public class OwnTranslationTests
         Assert.That(folders, Is.GreaterThan(0), "the data has a string folder");
     }
 
-    static string RepoRoot()
+    /// <summary>The trade's lock button has the game's word ("finalize" in German and Portuguese, not "lock"): our lines
+    /// beside it use the same word.</summary>
+    [Test]
+    [GameData]
+    public void OurTradeLinesSayWhatTheGamesButtonSays([Values("de", "pt")] string folder)
+    {
+        var map = GameStrings.FlashTable(PackSet.Shared(DataSets.Dir()), folder, "");
+        var stems = new[] { "$s_trade_unlock", "$s_trade_lock", "$s_trade_oppenet_lock" }.SelectMany(k => Words(map[k])).Select(w => w[..6]).ToHashSet();
+        foreach (var key in new[] { "trade_open", "trade_mine_locked", "trade_both_first", "say_the_other_side_changed_its_offer" })
+            Assert.That(Words(map["$s_ms2godot_" + key]).Any(w => stems.Contains(w[..6])), key + ": " + map["$s_ms2godot_" + key]);
+
+        // the words of a line without its picture; what the lines name (the offer) is no answer
+        static IEnumerable<string> Words(string line) => System.Text.RegularExpressions.Regex.Matches(System.Text.RegularExpressions.Regex.Replace(line, "<[^>]*>", ""), @"\w{7,}")
+            .Select(m => m.Value.ToLowerInvariant()).Where(w => w is not "angebot");
+    }
+
+    internal static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MS2Godot.sln")))

@@ -12,6 +12,8 @@ public sealed record OptionRowDef(OptionKind Kind, string Name, string Text, dou
 {
     public int Feature { get; init; }
     public string Needs { get; init; }
+    /// <summary>The control another movie has for the same setting: with it the row is there too.</summary>
+    public string Or { get; init; }
     public double Adds { get; init; }
     public float Min { get; init; }
     public float Max { get; init; }
@@ -199,8 +201,8 @@ public static class OptionRows
         Drop("m_multisampling", 23, 243.75, 195),
         Line(284.05, 1.3),
         Head("screenmode", 295.05),
-        Radio("screenMode", "m_screenModeWindow", "sm_window", 324),
-        Radio("screenMode", "m_screenModeFullWindow", "sm_full_screen", 356),
+        Radio("screenMode", "m_screenModeWindow", "sm_window", 324) with { Or = "m_screenMode" },
+        Radio("screenMode", "m_screenModeFullWindow", "sm_full_screen", 356) with { Or = "m_screenMode" },
         Line(389.95, 1.3),
         Check("m_showFrameRate", "showFrameRate", 20.35, 401, 451.9) with { Tip = S + "tooltip_fps" },
         Check("m_vsync", "vsync", 20.35, 429.7, 451.9) with { Tip = S + "tooltip_vsync" },

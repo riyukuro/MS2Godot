@@ -1,4 +1,5 @@
 using System;
+using Ms2.Formats.World;
 
 namespace Ms2.Ui.Hud;
 
@@ -156,15 +157,15 @@ public sealed class PhotoModeState
     /// (empty string when allowed or silently suppressed while typing).</summary>
     public static string RefusalMessage(PhotoModeExitReason reason) => reason switch
     {
-        PhotoModeExitReason.PvpOrSurvival => "Photo Mode is disabled in PvP, arena, and survival areas.",
-        PhotoModeExitReason.MinigameOrEvent => "Photo Mode is disabled in minigame and event fields.",
-        PhotoModeExitReason.HiddenPathOrMaze => "Photo Mode is disabled in maze and hidden-path areas.",
-        PhotoModeExitReason.InCombat => "Photo Mode cannot be used while in combat.",
-        PhotoModeExitReason.NotStandingStill => "Stand still on the ground to use Photo Mode.",
-        PhotoModeExitReason.CutSceneOrTriggerCamera => "Photo Mode cannot be used during cutscenes or scripted cameras.",
-        PhotoModeExitReason.Death => "Photo Mode cannot be used while incapacitated.",
+        PhotoModeExitReason.PvpOrSurvival => OwnWords.Of("Photo Mode is disabled in PvP, arena, and survival areas."),
+        PhotoModeExitReason.MinigameOrEvent => OwnWords.Of("Photo Mode is disabled in minigame and event fields."),
+        PhotoModeExitReason.HiddenPathOrMaze => OwnWords.Of("Photo Mode is disabled in maze and hidden-path areas."),
+        PhotoModeExitReason.InCombat => OwnWords.Of("Photo Mode cannot be used while in combat."),
+        PhotoModeExitReason.NotStandingStill => OwnWords.Of("Stand still on the ground to use Photo Mode."),
+        PhotoModeExitReason.CutSceneOrTriggerCamera => OwnWords.Of("Photo Mode cannot be used during cutscenes or scripted cameras."),
+        PhotoModeExitReason.Death => OwnWords.Of("Photo Mode cannot be used while incapacitated."),
         PhotoModeExitReason.SubSceneChanged or PhotoModeExitReason.RestrictedState or PhotoModeExitReason.OtherFreeCamera
-            => "Photo Mode is not available right now.",
+            => OwnWords.Of("Photo Mode is not available right now."),
         _ => "",
     };
 

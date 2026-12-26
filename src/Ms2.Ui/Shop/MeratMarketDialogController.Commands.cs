@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ms2.Avm2;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Ui.Hud;
@@ -1713,7 +1714,7 @@ public sealed partial class MeratMarketDialogController
     static bool IsMusic(MeratProduct p) => p is { Kind: 1, Ugc: { } u } && MeratHeldProducts.IsMusicType(u);
 
     /// <summary>The refusal in data without its text (GMS2).</summary>
-    internal const string ScoreGradeText = "Music scores cannot be purchased with event merets.";
+    internal static string ScoreGradeText => OwnWords.Of("Music scores cannot be purchased with event merets.");
 
     /// <summary>CanAffordProduct (@0x140ebc630, uimeratmarketcommon.cpp:365): <paramref name="music"/>, a player's score, takes only the
     /// first three kinds of merat (FUN_1406a6140, mask 7); when all kinds together would do, its own message says so.</summary>

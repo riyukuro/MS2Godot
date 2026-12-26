@@ -446,8 +446,8 @@ public sealed class GameOptionHost : IGameOptionDialogHost
 
     public string CameraShakeStrengthLock => Settings.SourceOfCameraShakeStrength() switch
     {
-        Settings.Source.Environment => "Set by the environment (MS2_CAMERA_SHAKE_STRENGTH).",
-        Settings.Source.LocalCfg => "Set in local.cfg.",
+        Settings.Source.Environment => OwnWords.Of("Set by the environment ({0}).", "MS2_CAMERA_SHAKE_STRENGTH"),
+        Settings.Source.LocalCfg => OwnWords.Of("Set in local.cfg."),
         _ => null,
     };
 

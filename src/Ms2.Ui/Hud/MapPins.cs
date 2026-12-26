@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using Ms2.Formats.Model;
+using Ms2.Formats.World;
 
 namespace Ms2.Ui.Hud;
 
@@ -18,8 +19,11 @@ public sealed class MapPins
 {
     public const string FileName = "MapPins.xml", UnreadName = "MapPins.unread.xml";
     public const int MaxPerMap = 12, MaxNameLength = 16;
-    public const string Full = "This map has all its 12 pins.", NoName = "Enter a name first.", Gone = "This pin is gone.", NotSaved = "The pin could not be saved.",
-        NoPlace = "Pins are kept for characters in the game only.";
+    public static string Full => OwnWords.Of("This map has all its 12 pins.");
+    public static string NoName => OwnWords.Of("Enter a name first.");
+    public static string Gone => OwnWords.Of("This pin is gone.");
+    public static string NotSaved => OwnWords.Of("The pin could not be saved.");
+    public static string NoPlace => OwnWords.Of("Pins are kept for characters in the game only.");
 
     readonly ICharacterFolder folder;
 
@@ -56,7 +60,7 @@ public sealed class MapPins
     {
         for (int i = 1; ; i++)
         {
-            string name = "Pin " + i.ToString(CultureInfo.InvariantCulture);
+            string name = OwnWords.Of("Pin {0}", i);
             if (!pins.Any(p => p.Name == name)) return name;
         }
     }

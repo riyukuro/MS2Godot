@@ -86,6 +86,27 @@ public class GameStringsKoreanRowTests
         }
     }
 
+    /// <summary>A row that holds only the data's placeholder is no text: ours in the player's language comes before the English one of
+    /// the data (the KMS data's jp tables have a placeholder for each wedding and limit break text, its en tables a text).</summary>
+    [Test, GameData]
+    public void OurTextInThePlayersLanguageComesBeforeTheDatasEnglish([Values("de", "pt", "fr", "es", "cn", "jp")] string language)
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var wrong = new List<string>();
+        void Compare(string file, Func<string, string> shown, IReadOnlyDictionary<string, string> ours)
+        {
+            var own = new Dictionary<string, string>();
+            if (packs.Exists("Xml", $"string/{language}/{file}")) GameStrings.FlashKeys(packs.Read("Xml", $"string/{language}/{file}"), "", "value", own);
+            foreach (var (key, text) in ours)
+                if ((!own.TryGetValue(key, out string has) || GameStrings.IsUntranslated(has)) && shown(key) != text) wrong.Add($"{key}: {shown(key)}");
+        }
+        if (GameStrings.Folder(packs, language) != language || packs.Exists("Xml", $"string/{language}/ms2godot.xml")) return;
+        var flash = GameStrings.FlashTable(packs, language, "");
+        Compare("korflash.xml", k => flash.GetValueOrDefault(k), OwnPhoneText.Languages[language]);
+        Compare("stringcommon.xml", new GameStrings(packs, language).Common(), OwnCommonWords.Of(language));
+        Assert.That(wrong, Is.Empty);
+    }
+
     /// <summary>In both data sets an English player reads no Korean in the listed strings.</summary>
     [Test, GameData]
     public void TheListedStringsAreNeverKoreanForAnEnglishPlayer()

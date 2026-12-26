@@ -39,7 +39,7 @@ public sealed partial class OptionForm
         {
             if (d.Feature != 0 && !dialog.Host.IsFeatureEnabled(d.Feature)) continue;
             string needs = d.Needs ?? d.Clip ?? d.Name;
-            if (needs != null && !hasControl(symbol, needs)) continue;
+            if (needs != null && !hasControl(symbol, needs) && !(d.Or != null && hasControl(symbol, d.Or))) continue;
             if (d.Name != null && before?.GetValueOrDefault(d.Name) is { Own: false } kept) { sheet.rows.Add(kept); continue; }
             sheet.rows.Add(new OptionControl
             {

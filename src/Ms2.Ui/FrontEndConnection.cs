@@ -90,10 +90,10 @@ public static class FrontEndConnection
         {
             string codeText = code.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (string.IsNullOrEmpty(raw))
-                return $"Cannot connect (error {codeText}).\n{clientReason}";
+                return Ms2.Formats.World.OwnWords.Of("Cannot connect (error {0}).", codeText) + "\n" + clientReason;
             return raw.Contains(codeText, StringComparison.Ordinal)
                 ? $"{raw}\n{clientReason}"
-                : $"{raw} (error {codeText})\n{clientReason}";
+                : raw + " " + Ms2.Formats.World.OwnWords.Of("(error {0})", codeText) + "\n" + clientReason;
         }
         return ErrorHints.AppendSocketHint(raw, code);
     }

@@ -19,6 +19,8 @@ en: Most map changes are a little quicker: the memory clean-up behind the loadin
 ko: \uB9F5\uC744 \uC62E\uAE38 \uB54C \uB85C\uB529 \uD654\uBA74\uC774 \uB300\uBD80\uBD84 \uC870\uAE08 \uB354 \uBE68\uB9AC \uB05D\uB0A9\uB2C8\uB2E4. \uBA54\uBAA8\uB9AC \uC815\uB9AC\uB294 \uD544\uC694\uD560 \uB54C\uB9CC \uD569\uB2C8\uB2E4.
 en: With click to move on, a click while you climb a wall now makes you climb towards that place.
 ko: \uB9C8\uC6B0\uC2A4 \uD074\uB9AD \uC774\uB3D9\uC744 \uCF1C\uBA74 \uBCBD\uC744 \uD0C0\uB294 \uC911\uC5D0\uB3C4 \uD074\uB9AD\uD55C \uACF3\uC744 \uD5A5\uD574 \uC6C0\uC9C1\uC785\uB2C8\uB2E4.
+en: All the windows, options, notices and guide lines added since the original now speak German, French, Spanish, Portuguese, Japanese, Chinese and Korean.
+ko: \uC6D0\uC791\uC5D0 \uC5C6\uB358 \uCC3D, \uC635\uC158, \uC54C\uB9BC, \uC548\uB0B4 \uBB38\uAD6C\uAC00 \uBAA8\uB450 \uD55C\uAD6D\uC5B4, \uC77C\uBCF8\uC5B4, \uC911\uAD6D\uC5B4, \uB3C5\uC77C\uC5B4, \uD504\uB791\uC2A4\uC5B4, \uC2A4\uD398\uC778\uC5B4, \uD3EC\uB974\uD22C\uAC08\uC5B4\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-25.6]
 en: The window with what is new follows the game's language, and it takes taps and clicks also when the note about an unexpected end comes with it.

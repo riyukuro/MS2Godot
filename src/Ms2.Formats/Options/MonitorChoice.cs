@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ms2.Formats.World;
 
 namespace Ms2.Formats.Options;
 
@@ -60,13 +61,13 @@ public static class MonitorChoice
     /// <summary>Dropdown rows for the options UI: Primary (Default) first, followed by each connected monitor.</summary>
     public static List<(string Label, int Index)> BuildRows(IReadOnlyList<MonitorInfo> screens)
     {
-        var rows = new List<(string, int)> { ("Primary (Default)", Primary) };
+        var rows = new List<(string, int)> { (OwnWords.Of("Primary (Default)"), Primary) };
         if (screens == null) return rows;
         for (int i = 0; i < screens.Count; i++)
         {
             var m = screens[i];
-            string suffix = m.Primary ? ", Primary" : "";
-            rows.Add(($"Monitor {m.Index + 1} ({m.Width}x{m.Height}{suffix})", m.Index));
+            string size = $"{m.Width}x{m.Height}";
+            rows.Add((m.Primary ? OwnWords.Of("Monitor {0} ({1}, Primary)", m.Index + 1, size) : OwnWords.Of("Monitor {0} ({1})", m.Index + 1, size), m.Index));
         }
         return rows;
     }
