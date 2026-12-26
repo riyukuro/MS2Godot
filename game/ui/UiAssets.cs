@@ -1125,10 +1125,9 @@ public sealed class UiAssets
             while (iconsDone.Count > IconsKept)
             {
                 var old = iconsDone.Dequeue();
-                if (old.Decoded == null) continue;      // taken, or there was nothing to take
-                old.Decoded.Dispose();
+                old.Decoded?.Dispose();                 // null: it was taken, or the file is absent
                 old.Decoded = null;
-                icons.Remove(old.Entry);
+                if (icons.TryGetValue(old.Entry, out var asked) && asked == old) icons.Remove(old.Entry);
             }
             if (start = iconReaders < IconReaders) iconReaders++;
         }

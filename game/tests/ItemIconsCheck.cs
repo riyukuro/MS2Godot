@@ -101,6 +101,17 @@ public partial class ItemIconsCheck : Node
         Is(assets.IconsPending <= UiAssets.IconsKept + 2, $"decoded ones nobody took are let go ({assets.IconsPending})");
         Is(await Until(() => assets.ImageReady(many[^1])) && await Until(() => assets.ImageReady(many[0])), "one that was refused or let go comes when it is asked for");
 
+        // the same for ones that are absent
+        var gone = Enumerable.Range(0, UiAssets.IconsWaiting).Select(i => $"item/icon/there_is_no_icon_{i}.png").ToList();
+        before = assets.ImagesRead;
+        int held = assets.IconsPending;
+        foreach (string e in gone) assets.ImageNear(e);
+        int asks = assets.IconsPending;
+        Is(asks > held + UiAssets.IconsKept / 2, $"absent ones are asked for ({asks - held})");
+        Is(await Until(() => assets.ImagesRead >= before + gone.Count), $"they are looked for ({assets.ImagesRead - before})");
+        assets.ImageNear(gone[0] + "x");
+        Is(assets.IconsPending <= UiAssets.IconsKept + 2, $"absent ones nobody took are let go ({assets.IconsPending})");
+
         // the main thread needs one itself while its read waits
         var both = new UiAssets(packs);
         foreach (string e in page) both.ImageReady(e);
