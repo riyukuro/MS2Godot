@@ -25,7 +25,7 @@ public partial class HudScene
         if (!c.SetNpcId(npc) || GuideRefusesOpen(BossRewardPreviewDialogController.Name)) return;
         c.Unloaded += CloseBossRewardPreviewMovie;
         bossRewardPreview = c;
-        bossRewardPreviewMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        bossRewardPreviewMovie = BossRewardView.New(c);
         GD.Print($"boss reward preview: npc {npc} items {c.Items.Count} load={bossRewardPreviewMovie.Loaded}");
         uiRoot.AddChild(bossRewardPreviewMovie);
     }

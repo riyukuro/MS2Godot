@@ -11,6 +11,7 @@ public class NativeWindowSoundTests
     /// <summary>The parts that make no sound of their own in the movies' windows either (compared in the windows' own tests).</summary>
     static readonly Dictionary<string, string[]> Silent = new()
     {
+        [nameof(BossRewardWindow)] = new[] { "None", "Panel", "Bar", "ScrollUp", "ScrollDown", "ScrollThumb", "ScrollTrack", "Slot" },
         [nameof(BagWindow)] = new[] { "None", "Body", "DragBar", "Slot", "Track", "CandidateTrack", "Count", "Search" },
         [nameof(CharacterWindow)] = new[] { "None", "Body", "DragBar", "News", "Wedding", "Slot", "Avatar", "TitleTrack", "StatTrack",
             "StatPoint", "PointsLeft", "StatLine", "ItemLevel", "Attack", "Defense", "Job", "Level", "Trophies" },

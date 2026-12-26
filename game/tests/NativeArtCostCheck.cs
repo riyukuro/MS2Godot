@@ -60,6 +60,7 @@ public partial class NativeArtCostCheck : Node
         ("friends", CommunityCanvas.Movie, CommunityCanvas.Ask, 1250),
         ("friends question", CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, 200),
         ("guild", GuildCanvas.Movie, GuildCanvas.Ask, 4300), ("guild house", GuildHouseCanvas.Movie, GuildHouseCanvas.Ask, 2000),
+        ("boss rewards", BossRewardCanvas.Movie, BossRewardCanvas.Ask, 800),
         ("mailbox", MailCanvas.Movie, MailCanvas.Ask, 1600),
         ("mail writing", MailSendCanvas.Movie, MailSendCanvas.Ask, 1350),
         ("trade", TradeCanvas.Movie, TradeCanvas.Ask, 3000),
