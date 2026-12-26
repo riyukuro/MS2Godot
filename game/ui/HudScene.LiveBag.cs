@@ -285,6 +285,20 @@ public partial class HudScene
     /// <summary>The open gacha machine: its box item, sent, the result slots bound; null when it is not open.</summary>
     public (int Box, bool Sent, int Slots)? GachaBoxScripted() => GachaBoxOpen ? (gachaBox.BoxItemId, gachaBox.Sent, gachaBox.SlotBinds.Count) : null;
 
+    /// <summary>The window that opens a stack of boxes: how many are opened and how many there are; null when it is not open.</summary>
+    public (int Used, int Total)? StackWindowScripted() => ItemMultiOpenOpen ? itemMultiOpen.State.CountText : null;
+
+    /// <summary>The open bag's preview of a held item, as its menu starts it.</summary>
+    public bool BagPreviewScripted(int itemId)
+    {
+        if (inventory is not { IsClosed: false } || BagFirstById(itemId) is not { } item || !inventory.OffersPreview(item)) return false;
+        inventory.PreviewItem(item);
+        return true;
+    }
+
+    /// <summary>The item preview's close button.</summary>
+    public void ItemPreviewCloseScripted() { if (ItemPreviewOpen) itemPreview.Close(); }
+
     /// <summary>The capsule machine item of a gacha item's function (its second argument), 0 when none.</summary>
     public int GachaMachineScripted(int itemId) => hudModel.Tables.Items.Get(itemId)?.FunctionArgInt(1, 0) ?? 0;
 
