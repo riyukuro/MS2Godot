@@ -56,6 +56,8 @@ public class OwnTranslationTests
         Assert.That(Fill(null, "en", "\uD55C\uAE00"), Is.EqualTo("en"));
         Assert.That(Fill(null, "en", "kr"), Is.EqualTo("en"));
         Assert.That(Fill("KORFLASH_X_VALUE", "en", null), Is.EqualTo("en"), "a marker, and no kr folder");
+        var ours = GameStrings.FillFlashTable(One("KORFLASH_X_VALUE"), null, null, One("en"), ours: One("ours"));
+        Assert.That(ours[Key], Is.EqualTo("ours"), "a marker is no text, and ours is in the language");
         Assert.That(Fill("data", "en", "kr"), Is.EqualTo("data"));
     }
 

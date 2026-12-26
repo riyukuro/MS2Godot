@@ -150,6 +150,7 @@ public sealed class GameStrings
         }
         if (files.Count(f => f.Length > 0) > 1) Parallel.For(0, files.Length, ReadLanguage);
         else for (int i = 0; i < files.Length; i++) ReadLanguage(i);
+        var ours = valueAttr == "value" && string.Equals(name, "stringcommon", StringComparison.OrdinalIgnoreCase) ? OwnCommonWords.Of(Languages[0]) : null;
         foreach (var (own, empty) in read)
         {
             foreach (var (id, value) in own)
@@ -162,6 +163,11 @@ public sealed class GameStrings
                 else if (Replaces(had, value, KoreanGivesWay)) d[id] = value;
             }
             if (empty != null) claimed.UnionWith(empty);
+            if (ours == null) continue;
+            // our own row in the player's language comes before another language's
+            foreach (var (id, text) in ours)
+                if ((only == null || only.Contains(id)) && (!d.TryGetValue(id, out string had) || Replaces(had, text, KoreanGivesWay))) d[id] = text;
+            ours = null;
         }
         // a placeholder key left from a language read before the language that has the empty row (the preferred language's own
         // table is the one with the placeholder): the id is "" there too
@@ -602,7 +608,8 @@ public sealed class GameStrings
         (folder == "kr" ? MostlyKorean(map) ? OwnKoreanText.Rows : null : OwnPhoneText.Languages.GetValueOrDefault(folder))?.GetValueOrDefault(key);
 
     /// <summary>The fills of <see cref="FlashTable"/> over the tables it read, in its order (docs/translations.md, "Which text
-    /// wins"): the folder's own tables (<paramref name="map"/>, filled in place) keep every key they have; then our translation
+    /// wins"): the folder's own tables (<paramref name="map"/>, filled in place) keep every key they have a text for, not a placeholder
+    /// (<see cref="IsUntranslated"/>: the KMS data's jp tables have one for each wedding and limit break text); then our translation
     /// file (<paramref name="own"/>, <see cref="OwnTranslation"/>); then the en folder's tables (<paramref name="en"/>); then the kr
     /// folder's map (<paramref name="kr"/>, a language other than kr: its untranslated rows and its rows not in Hangul); then the
     /// built-in English (<see cref="OwnFlashText"/>). Null tables are skipped. <paramref name="korean"/>: the
@@ -612,21 +619,24 @@ public sealed class GameStrings
         IReadOnlyDictionary<string, string> kr, IReadOnlyDictionary<string, string> en, bool korean = false,
         IReadOnlyDictionary<string, string> ours = null)
     {
-        if (own != null) FillMissing(map, own);
-        if (korean) FillMissing(map, OwnKoreanText.Rows);
-        if (ours != null) FillMissing(map, ours);
-        if (en != null)
-        {
-            FillUntranslated(map, en);
-            FillMissing(map, en);
-        }
+        if (own != null) Fill(own);
+        if (korean) Fill(OwnKoreanText.Rows);
+        if (ours != null) Fill(ours);
+        if (en != null) Fill(en);
         if (kr != null)
         {
             FillUntranslated(map, kr);
             FillMissing(map, kr, skipHangul: true);
         }
-        FillMissing(map, OwnFlashText);
+        Fill(OwnFlashText);
         return map;
+
+        // a row that is only the data's placeholder is as good as none
+        void Fill(IReadOnlyDictionary<string, string> rows)
+        {
+            FillUntranslated(map, rows);
+            FillMissing(map, rows);
+        }
     }
 
     /// <summary>
