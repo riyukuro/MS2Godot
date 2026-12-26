@@ -34,7 +34,7 @@ public sealed class NativeWindowArt
         Text = new TextPainter(assets);
         Pictures.Prepare(ask);
         files = Pictures.AtlasFiles();      // the pictures of the shared symbols lie in other movies' atlases
-        work.Enqueue((movie, Pictures.MadeCount, GC.GetAllocatedBytesForCurrentThread() - bytes, Stopwatch.GetElapsedTime(from).TotalMilliseconds));
+        CountWork(movie, Pictures.MadeCount, bytes, from);
     }
 
     /// <summary>Makes the art of <paramref name="movie"/>'s window on a worker.</summary>
@@ -64,6 +64,11 @@ public sealed class NativeWindowArt
     internal static void CountWindow() => Interlocked.Increment(ref windowsStarted);
 
     static readonly ConcurrentQueue<(string Movie, int Pictures, long Bytes, double Ms)> work = new();
+
+    /// <summary>Counts what a worker flattened since <paramref name="bytes"/> (the thread's allocations) and <paramref name="from"/>
+    /// (the clock).</summary>
+    internal static void CountWork(string movie, int pictures, long bytes, long from) =>
+        work.Enqueue((movie, pictures, GC.GetAllocatedBytesForCurrentThread() - bytes, Stopwatch.GetElapsedTime(from).TotalMilliseconds));
 
     /// <summary>The windows (not the parts of the HUD) whose art was started so far. The perf gate's field.*.window_arts.</summary>
     public static int WindowsStarted => Volatile.Read(ref windowsStarted);

@@ -25,7 +25,8 @@ public sealed record AchieveProgress(byte State, int Value80, int CurGrade, int 
 /// <summary>
 /// Achieve (0x5E; networkservice.cpp:679 hands it to CAchieveManager::OnPacket, achievemanager.cpp:499): mode 0 resets the
 /// trophy book (Reload), mode 1 the trophies the player has (i32 count, then per row i32 id, i32 grade and the progress),
-/// mode 2 one trophy's new progress (i32 id and the progress). Other modes are read as null.
+/// mode 2 one trophy's new progress (i32 id and the progress). Other modes are read as null: both
+/// clients leave them unread (GMS2 @0x1404eaa30), and a bookmark is set by the player's own click before it is sent.
 /// </summary>
 public abstract record AchieveMessage {
     public sealed record Reload : AchieveMessage;

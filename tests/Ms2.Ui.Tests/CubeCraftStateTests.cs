@@ -88,6 +88,24 @@ public class CubeCraftStateTests
         Assert.That(c.Pending, Is.Not.Null);
     }
 
+    /// <summary>A lifted thing is carried from the server's word on, not only once the pc's model is there: no build buttons flash up.</summary>
+    [Test]
+    public void ALiftIsCarriedWhileItsCraftWaitsForTheModel()
+    {
+        var c = Loaded();
+        Assert.That(c.CarriesLift, Is.False);
+        c.Set(1, 2, Item, dead: false);
+        Assert.That(c.CarriesLift, Is.True);
+        c.NewPc();
+        Assert.That(c.CarriesLift, Is.False);
+        c.Set(1, 2, Item, dead: false);
+        Assert.That((c.Current, c.CarriesLift), Is.EqualTo(((CubeCraftState.Craft)null, true)));
+        c.Set(0, 2, null, dead: false);
+        Assert.That(c.CarriesLift, Is.False, "put down, whatever craft still waits");
+        c.Set(1, 0, null, dead: false);
+        Assert.That(c.CarriesLift, Is.False);
+    }
+
     [Test]
     public void TheCubeModeMapPicksPutDownThenPortalThenTalk()
     {

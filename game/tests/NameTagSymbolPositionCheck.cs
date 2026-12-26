@@ -24,6 +24,7 @@ public partial class NameTagSymbolPositionCheck : Node3D
 
     public override void _Ready()
     {
+        Settings.OriginalInventory = true;   // the clip of the original signs is what this check reads
         var packs = PackSet.Shared(Settings.DataDir);
         var tags = new LiveNameTags(packs);
         AddChild(tags);
@@ -101,7 +102,7 @@ public partial class NameTagSymbolPositionCheck : Node3D
         int formsSwept = 0;
         var own = new PlayerNameTag(new UiAssets(packs), Ms2.Ui.FeatureElements.Constants(packs), "Hero", new Vector2(1280, 720));
         AddChild(own);
-        var ownNode = own.GetChild<MovieClipNode>(0);
+        var ownNode = own.TagNode;
 
         // Skin set AFTER symbol (the exact live WatchLivePlayer order: Sync -> SetSymbol, then SyncNameTagSkin -> SetSkin)
         own.SetSymbol(sym0, true, 50, 10);

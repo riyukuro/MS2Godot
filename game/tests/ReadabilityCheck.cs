@@ -97,6 +97,7 @@ public partial class ReadabilityCheck : Node3D
 
     public override async void _Ready()
     {
+        Settings.OriginalInventory = true;      // reads the numbers' nodes
         var args = OS.GetCmdlineUserArgs();
         for (int i = 0; i + 1 < args.Length; i++)
             if (args[i] == "--out") outDir = args[i + 1];

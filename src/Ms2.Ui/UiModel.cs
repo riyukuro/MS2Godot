@@ -297,6 +297,10 @@ public sealed class UiModel
     /// browser to open (FUN_1418fe1c0, offscreenwebbrowser.cpp:76). Null = no browser here.</summary>
     public Action<string> OpenExternalWeb;
 
+    /// <summary>ClosePopupMenu (uipartydialog.cpp:3693): a dialog that opens closes the player menu, which would lie over it and take its first
+    /// Escape. Null = no such menu here.</summary>
+    public Action ClosePopupMenu;
+
     /// <summary>UIObject::vfunc_45's "webPage" (uiobject.cpp:118): FindWebBrowser(0x4e6a)->Navigate(url, true).</summary>
     public Action<string> OpenWebPage;
 

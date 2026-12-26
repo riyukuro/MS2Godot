@@ -60,7 +60,7 @@ sealed class ServerFields
             e.AddThemeColorOverride("caret_color", color);
             e.AddThemeColorOverride("font_placeholder_color", hint);
             e.AddThemeConstantOverride("minimum_character_width", 0);
-            e.TextChanged += text => { if (n == 0) servers.NameText = text; else servers.AddressText = text; };
+            e.TextChanged += text => { if (n == 0) servers.NameText = text; else servers.AddressText = text; Stand(n); };
             e.FocusEntered += () => took(n);
             on.AddChild(e);
         }
@@ -83,17 +83,23 @@ sealed class ServerFields
     public void Focus(int field) { var e = edits[field]; if (!e.Visible || e.HasFocus()) return; e.GrabFocus(); e.CaretColumn = e.Text.Length; }
     public void Release() { foreach (var e in edits) if (e.HasFocus()) e.ReleaseFocus(); }
 
+    readonly (Rect2 Box, Font Font, int Size, float Side)[] places = new (Rect2, Font, int, float)[2];
+
+    // again with each change of the text, for a letter of another font changes the line
+    void Stand(int field)
+    {
+        if (places[field] is not { Font: { } font } p) return;
+        edits[field].Position = new Vector2(MathF.Round(p.Box.Position.X + p.Side), MathF.Round(p.Box.Position.Y + ink.FieldTop(edits[field], font, p.Size, p.Box.Size.Y)));
+    }
+
     /// <summary>Puts a field into its box, the capitals of its line in the box's middle as the drawn labels have theirs.</summary>
     public void Place(int field, Rect2 box, Font font, int size, float side)
     {
         var e = edits[field];
         e.AddThemeFontOverride("font", font);
         e.AddThemeFontSizeOverride("font_size", size);
-        using var line = new TextLine();
-        line.AddString("H", font, size);
-        float up = line.GetLineAscent(), down = line.GetLineDescent();
-        float middle = (int)((box.Size.Y - up - down) / 2) + up + (float)(ink.Drop(size) - ink.Cap(size) / 2);
         e.Size = new Vector2(box.Size.X - 2 * side, box.Size.Y);
-        e.Position = new Vector2(MathF.Round(box.Position.X + side), MathF.Round(box.Position.Y + box.Size.Y / 2 - middle));
+        places[field] = (box, font, size, side);
+        Stand(field);
     }
 }

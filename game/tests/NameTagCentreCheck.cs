@@ -29,6 +29,7 @@ public partial class NameTagCentreCheck : Node3D
 
     public override void _Ready()
     {
+        Settings.OriginalInventory = true;   // the clip of the original signs is what this check reads
         var packs = PackSet.Shared(Settings.DataDir);
         var ui = FieldContents.Ui(packs);
         var movie = new UiMovie(ui, "uinametag");
@@ -65,7 +66,7 @@ public partial class NameTagCentreCheck : Node3D
         };
         void Look(string steps)
         {
-            foreach (var (who, node) in new[] { ("player", tags.TagNode(pc)), ("npc", tags.TagNode(npc)), ("own", own.GetChild<MovieClipNode>(0)) })
+            foreach (var (who, node) in new[] { ("player", tags.TagNode(pc)), ("npc", tags.TagNode(npc)), ("own", own.TagNode) })
             {
                 var lines = Lines(node);
                 if (lines.Count == 0) { Fail($"{who}: no name line", steps); continue; }

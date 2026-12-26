@@ -23,8 +23,8 @@ namespace Ms2Godot.Ui;
 /// </summary>
 public sealed partial class PlayerHpBar : CanvasLayer
 {
-    readonly HpBarClip clip;
-    readonly UiMovie movie;
+    readonly HpBarSigns signs;
+    HpBarSign bar;                      // made with its first draw
     readonly PlayerNameTag tag;
     readonly OwnHpBarState state = new();
     readonly float offset;
@@ -54,10 +54,11 @@ public sealed partial class PlayerHpBar : CanvasLayer
         {
             DropMountBar();
             mount = now;
-            if (now?.Data.Type == Ms2.Ui.RideOff.TypeBattle && movie != null && !state.Dead && Survival
-                && (GameOptions.Current?.StatusOption?.DisplayPartyHpGauge ?? true))
+            if (now?.Data.Type == Ms2.Ui.RideOff.TypeBattle && signs != null && !state.Dead && Survival
+                && (GameOptions.Current?.StatusOption?.DisplayPartyHpGauge ?? true)
+                && signs.Add(HpBarClip.StretchOf(true, true)) is { } sign)
             {
-                mountBar = new Ms2Godot.Net.PcHpBar(movie, u, this) { Ridee = true, Stretch = HpBarClip.StretchOf(true, true) };
+                mountBar = new Ms2Godot.Net.PcHpBar(sign) { Ridee = true };
                 mountBar.SpawnShown(state.ActorHp.Cur, state.ActorHp.Max, false);
             }
         }
@@ -81,8 +82,8 @@ public sealed partial class PlayerHpBar : CanvasLayer
         this.tag = tag;
         offset = constants.Float("OffsetPcHpbar", 32);
         u = UiScale.For(window);
-        try { movie = new UiMovie(ui, "uihpbar"); } catch (Exception e) { GD.PushWarning("player hp bar movie: " + e.Message); }
-        clip = new HpBarClip(movie, u, this);
+        signs = new HpBarSigns(this, ui);
+        signs.Rescale(u);
     }
 
     public PlayerHpBar() { }
@@ -96,7 +97,7 @@ public sealed partial class PlayerHpBar : CanvasLayer
     public OwnHpBarState State => state;
 
     /// <summary>Whether the HP bar clip is currently drawn on screen.</summary>
-    public bool Drawn => clip != null && clip.Drawn;
+    public bool Drawn => bar is { Drawn: true };
 
     /// <summary>The screen point of the last drawn frame; null before the first draw or after a field change.</summary>
     public Vector2? LastPoint { get; private set; }
@@ -112,15 +113,14 @@ public sealed partial class PlayerHpBar : CanvasLayer
     public void Resize(Vector2 window)
     {
         u = UiScale.For(window);
-        clip?.Rescale(u);
-        mountBar?.Rescale(u);
+        signs?.Rescale(u);
     }
 
     /// <summary>CSceneStateGame::OnPlayArcade mode 0 (scenestategame.cpp:8246): RefreshHpBar(pPC->GetObjectId()) on UIHpBar (0x4e36).</summary>
     public void RefreshForArcade()
     {
         state.Reset();
-        clip?.Hide();
+        bar?.Hide();
     }
 
     /// <summary>The field was swapped under the HUD (HudScene.SwapField): release the old MyPC's HP bar entity
@@ -132,7 +132,7 @@ public sealed partial class PlayerHpBar : CanvasLayer
         LastPoint = null;
         DropMountBar();
         state.Reset();
-        clip?.Hide();
+        bar?.Hide();
     }
 
     /// <summary>PC::vfunc_10 (@0x141651370, pc.cpp:807-809): on spawn, a hurt PC's bar is made active (not shown) when
@@ -165,7 +165,7 @@ public sealed partial class PlayerHpBar : CanvasLayer
         if (!state.Active) return;                                    // UIHudEntity::vfunc_15 (uihudentity.cpp:375): skip when m_4c == 0
         double real = GameClock.Real(delta);                          // UIHpBar runs on real time (GetTickCountMs2), not GameTimeClock
         bool optionOn = OptionEnabled;
-        if (!optionOn) { state.ShouldDraw(real, false); clip?.Hide(); return; }
+        if (!optionOn) { state.ShouldDraw(real, false); bar?.Hide(); return; }
         var ride = tag?.Ride;
         bool hasPoint = HasPvpPoint != null && HasPvpPoint();
         bool survival = Survival;
@@ -173,22 +173,23 @@ public sealed partial class PlayerHpBar : CanvasLayer
                 tag?.BuffHidden == true, tag?.BarCulled == true, tag?.InObserver == true,
                 survivalHidden: survival ? tag?.AnyHidden == true : null))
         {
-            clip?.Hide();
+            bar?.Hide();
             return;
         }
         camera ??= GetViewport().GetCamera3D();
         if (camera == null || tag?.Anchor is not { } anchor || camera.IsPositionBehind(anchor))
         {
-            clip?.Hide();
+            bar?.Hide();
             return;
         }
+        if ((bar ??= signs?.Add(Vector2.One)) == null) return;
         var p = camera.UnprojectPosition(anchor);
-        clip.Stretch = HpBarClip.StretchOf(survival, false);
+        bar.Stretch = HpBarClip.StretchOf(survival, false);
         p.Y += (offset + (survival ? PcHpBarRules.SurvivalRaise : 0) + tag.HpBarOffset + (ride?.HpBarOffsetY ?? 0) + tag.HeightAdjust(anchor)) * u;   // + Ridee::GetHpBarOffsetY (pcbase.cpp:2327-2334)
         if (state.Dirty && state.Period > 0) state.RestartTimer();   // vfunc_6 restarts the timer when it redraws the width
-        if (clip.NeedsOpen) rank = PcHpBarRules.Rank(hasPoint);      // FUN_141992680 runs at open (vfunc_5) only
+        if (bar.NeedsOpen) rank = PcHpBarRules.Rank(hasPoint);      // FUN_141992680 runs at open (vfunc_5) only
         bool dirty = state.Dirty;
-        clip.Draw(p, rank, true, state.Cur, state.Max, ref dirty);   // SetPositionFloat: the origin is not snapped to whole pixels
+        bar.Draw(p, rank, true, state.Cur, state.Max, ref dirty);   // SetPositionFloat: the origin is not snapped to whole pixels
         state.Dirty = dirty;
         LastPoint = p;
     }

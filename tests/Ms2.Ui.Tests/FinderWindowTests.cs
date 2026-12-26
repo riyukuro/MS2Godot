@@ -122,7 +122,7 @@ public class FinderWindowTests
     [Test]
     public void AnInfoSignThatIsNotShownTakesNoMouse()
     {
-        var (x, y) = (FinderWindow.InfoBox.X + 5, FinderWindow.InfoBox.Y + 5);
+        const double x = 909, y = 82;
         Assert.Multiple(() =>
         {
             Assert.That(new FinderWindow().HitTest(x, y).Part, Is.EqualTo((int)FinderPart.Info));
