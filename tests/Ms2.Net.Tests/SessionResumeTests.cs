@@ -447,7 +447,7 @@ public class SessionResumeTests {
         using var rig = new Rig(null, gms2);
         await rig.T.ConnectAsync("127.0.0.1", rig.Port);
         byte[] version = await rig.Accept();
-        Assert.That(version, Has.Length.EqualTo(gms2 ? 7 : 8), "the answer to the hello");
+        Assert.That(version, Has.Length.EqualTo(8), "the answer to the hello");
         await rig.T.SendAsync(new RequestQuit(1));
         await rig.Read();
         rig.T.Dispose();
