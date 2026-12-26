@@ -130,7 +130,7 @@ public abstract partial class WorkWindowDriver : Node
                     await Tap(AreaOf(a[1]), string.Join(' ', a[2..]), a[0] == "tap" ? 1 : 2);
                     break;
                 case "look": await Look(a[1..]); break;
-                case "measure" when Page == null: break;
+                case "measure" when Page == null: OnScreen(); break;
                 case "measure": await Measured(); break;
                 case "cost": await Cost(a[1]); break;
                 case "frames": await FrameCost(a[1]); break;
@@ -244,6 +244,9 @@ public abstract partial class WorkWindowDriver : Node
         UiScale.SetExtraScale(Settings.UiScale);
         await Seconds(1);
     }
+
+    /// <summary>"measure" for a window that is no page: that all of it that can be pressed is on the screen.</summary>
+    protected virtual void OnScreen() { }
 
     async Task Measured()
     {

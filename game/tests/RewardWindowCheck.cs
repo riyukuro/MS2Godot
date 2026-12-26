@@ -63,6 +63,8 @@ public partial class RewardWindowDriver : WorkWindowDriver
             "skip", "press ten", "wait 0.3", "sent 2", "result 10", "wait 0.4", $"shot {kind}4", "wait 2.5", "away", "measure", $"shot {kind}5", $"cost {kind}5", "cards", "wait 0.3", $"shot {kind}6", "skip", "close", "wait 0.4",
         ]),
         .. new[] { 2, 3, 4 }.SelectMany(static look => new[] { $"open capsule {look}", "wait 0.6", "steady", "alike 240 231 280 140", $"shot capsulelook{look}", "close", "wait 0.4" }),
+        // a low stage: the machines are higher than the window's 720 units
+        .. (IEnumerable<string>)(OnPhone ? [] : new[] { "capsule", "lullu", "pet" }.SelectMany(static kind => new[] { "look 1280x720 100 150", $"open {kind}", "wait 0.6", "away", "measure", $"shot {kind}low", "press ten", "wait 2", "result 10", "wait 3", "away", "measure", $"shot {kind}low10", "cards", "close", "wait 0.4", "look 1280x720 100 100" })),
         "twenty select 1", "twenty multi", "twenty preview other", "twenty capsule", "twenty lullu", "twenty pet",
     ];
 
@@ -297,6 +299,21 @@ public partial class RewardWindowDriver : WorkWindowDriver
 
     Task Press(int button) => OnPhone ? Tap(((PhoneUpgradeWindow)Page).Materials, button switch { OpenBoxWindow.One => "one", OpenBoxWindow.Ten => "ten", _ => "skip" })
         : Drawn is OpenBoxWindow w && w.BoxOf(new(RewardPart.Button, button)) is var b ? Click(b.X + (button == OpenBoxWindow.Skip ? 12 : b.Width / 2), b.Y + b.Height / 2) : Without(button);
+
+    protected override void OnScreen()
+    {
+        if (Drawn is not RewardWindow w) return;
+        var screen = GetViewport().GetVisibleRect().Grow(0.5f);
+        void On(string what, ScrollRect b)
+        {
+            var (from, to) = (At(b.X, b.Y), At(b.X + b.Width, b.Y + b.Height));
+            Check(screen.HasPoint(from) && screen.HasPoint(to), $"{what} is not on the screen: {from} to {to} of {screen.Size}");
+        }
+        On("the cross", w.BoxOf(new(RewardPart.Close)));
+        if (w is not OpenBoxWindow o) return;
+        for (int i = OpenBoxWindow.One; i <= OpenBoxWindow.CloseCards; i++) if (o.Has(i)) On("button " + i, o.BoxOf(new(RewardPart.Button, i)));
+        for (int i = 0; i < o.Board.Result.Count; i++) On("result " + i, o.BoxOf(new(RewardPart.Slot, OpenBoxWindow.Results + i)));
+    }
 
     /// <summary>The movie's buttons are pressed through its controller.</summary>
     Task Without(int button)
