@@ -202,6 +202,46 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         Show(c, "ShowPetExtraction", (Action<ItemScrollController.Held>)OpenPets);
     }
 
+    // ---- the enchant scroll: the server says what it is, and what it makes of an item
+
+    EnchantScrollBook book;
+    EnchantScrollResults results;
+
+    void FillEnchant()
+    {
+        Fill(ScrollFor("EnchantScroll", static _ => true), 4, static d => d.Type == 1 && d.LevelLimit is >= 50 and <= 70 && d.Subtype is 13 or 14 or 20 or 32, static item =>
+        {
+            item.Record.Enchant.Level = 3;
+            item.Record.Options.Stat[ItemOptionReader.Constant][0x1b] = 1000;
+            item.Record.Options.Stat[ItemOptionReader.Constant][0x1c] = 1200;
+            return true;
+        });
+        book = new EnchantScrollBook { Find = uid => Bag(uid)?.Record, Send = p => { Sent(p); if (p is EnchantScrollPutRequest put) Previews(put.ItemUid); } };
+        results = new EnchantScrollResults(book) { Model = Field<UiModel>("hudModel"), FindItem = Bag, Window = () => window as EnchantScrollDialogController };
+        results.NoticeText += Said;
+    }
+
+    async void Previews(long uid)
+    {
+        await Frames(6);
+        sent--;
+        var low = new[] { new EnchantScrollRow(0x1b, 120, 0), new EnchantScrollRow(0x1c, 120, 0) };
+        book.Apply(new EnchantScrollMessage.Preview(uid, book.Type, true, book.Type != 5, low, [new(0x1b, 456, 0), new(0x1c, 456, 0)]));
+    }
+
+    void OpenEnchant(int type)
+    {
+        book.OpenRequested += () => OpenEnchant(new ItemScrollController.Held(Scroll));
+        book.Apply(new EnchantScrollMessage.Open(Scroll, type, type == 2, type == 5 ? 3 : 10, type == 1 ? 30u : 0u, 50, 70, [13, 14, 20, 32], [3, 4], 6, 11));
+    }
+
+    void OpenEnchant(ItemScrollController.Held held)
+    {
+        var c = new EnchantScrollDialogController { TakeOver = held, Book = book, FindItem = Bag, BagItems = () => bag.Values };
+        Use("enchantScrollStage");
+        Show(c, "ShowEnchantScroll", (Action<ItemScrollController.Held>)OpenEnchant);
+    }
+
     async Task Opened(string kind)
     {
         if (window is { IsClosed: false } before) { before.Close(); await Seconds(0.4); }
@@ -214,6 +254,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
             "socket" => (FillSocket, () => OpenSocket(new(Scroll))),
             "extract" => (FillExtract, () => OpenExtract(new(Scroll))),
             "pets" => (FillPets, () => OpenPets(new(Scroll))),
+            "enchant1" or "enchant2" or "enchant3" or "enchant5" => (FillEnchant, () => OpenEnchant(kind[^1] - '0')),
             _ => throw new ArgumentException("no window " + kind),
         };
         fill();

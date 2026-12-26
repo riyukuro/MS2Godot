@@ -247,12 +247,54 @@ public partial class ItemScrollWindowTests
         internal override bool TellsDone => false;
     }
 
+    internal sealed class Enchanting : Rig
+    {
+        internal EnchantScrollDialogController W;
+        internal readonly EnchantScrollBook Book = new();
+        /// <summary>The items given to the server, which says at once what the scroll makes of them, or only when it is told to.</summary>
+        internal readonly Queue<long> Given = new();
+        internal bool Slow;
+        /// <summary>Boxes about what no open window asked for.</summary>
+        internal readonly List<MessageBoxData> Late = new();
+
+        internal override void Fill()
+        {
+            Paper("EnchantScroll", "1");
+            for (int i = 1; i <= 3; i++)
+            {
+                var it = Put(i, Item.Create(new ItemData { Id = 11300001, Type = 1, Subtype = 13, LevelLimit = 60 }, 4));
+                it.Rarity = it.Record.Rarity = 4;
+            }
+            Spoil(Inv[3]);
+            Book.Find = uid => Inv.GetValueOrDefault(uid)?.Record;
+            Book.StoreItem = e => { var it = Inv[e.Uid].Clone(); it.Record = e; Inv[e.Uid] = it; };
+            Book.Send = p =>
+            {
+                if (p is not EnchantScrollPutRequest put) { Sent.Add(Hex(p)); return; }
+                Given.Enqueue(put.ItemUid);
+                if (!Slow) Tell();
+            };
+            var results = new EnchantScrollResults(Book) { Model = Model, FindItem = Inv.GetValueOrDefault, Window = () => W is { IsClosed: false, CloseRuns: false } ? W : null, ShowData = Late.Add };
+            results.NoticeText += Said.Add;
+            Use();
+        }
+        internal void Use() => Book.Apply(new EnchantScrollMessage.Open(Scroll, 1, false, 10, 100, 50, 70, [13], [4], 0, 0));
+        internal void Tell() => Book.Apply(new EnchantScrollMessage.Preview(Given.Dequeue(), 1, true, true, [new(0x1b, 120, 0)], []));
+        internal override ItemScrollController Make(ItemScrollController.Held held) =>
+            C = W = new EnchantScrollDialogController { TakeOver = held, Book = Book, FindItem = Inv.GetValueOrDefault, ShowData = Shown.Add };
+        internal override void Done(long uid) => Book.Apply(new EnchantScrollMessage.Result(0, uid, Inv[uid].Record.Clone()));
+        internal override void Refuse() => Book.Apply(new EnchantScrollMessage.Result(3, 0, null));
+        internal override string Request(long uid) => Hex(new EnchantScrollEnchantRequest(Scroll, uid));
+        internal override void Spoil(Item item) => item.Record.Enchant.Level = 10;
+    }
+
     static readonly BoardLook[] Drawn = { BoardLook.Desktop, BoardLook.Phone };
-    static readonly ScrollKind[] Kinds = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract };
+    static readonly ScrollKind[] Kinds = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Enchant };
 
     static Rig New(ScrollKind kind) => kind switch
     {
         ScrollKind.Repack => new Packing(), ScrollKind.Socket => new Sockets(), ScrollKind.Extract => new Looks(), ScrollKind.PetExtract => new PetLooks(),
+        ScrollKind.Enchant => new Enchanting(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -484,12 +526,104 @@ public partial class ItemScrollWindowTests
 
     [GameData]
     [Test]
-    public void ThePadAsksBeforeItSpends([Values(ScrollKind.Repack, ScrollKind.Socket)] ScrollKind kind)
+    public void ThePadAsksBeforeItSpends([Values(ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Enchant)] ScrollKind kind)
     {
         var r = New(kind).Start(BoardLook.Desktop);
         r.Pick(1);
         r.Hand.PadAsksOnce(() => r.Sent.Count);
         Assert.That(r.Sent, Is.EqualTo(Once(r)));
+    }
+
+    /// <summary>The server says first what the scroll makes of an item: only what it says of the item given last is shown, and nothing can
+    /// be asked for before that.</summary>
+    [GameData]
+    [Test]
+    public void OnlyTheItemGivenLastComesIn([ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = new Enchanting { Slow = true };
+        r.Start(look);
+        r.Pick(1);
+        r.Hand.Run(1); r.Press();
+        Assert.That((r.In, r.Hand.Lit, r.Sent.Count), Is.EqualTo((0L, false, 0)), "nothing is known of it yet");
+        r.C.Pick(2);
+        r.Tell();
+        Assert.That(r.In, Is.Zero, "the answer about the one before");
+        r.Tell();
+        Assert.That(r.In, Is.EqualTo(2));
+        r.C.TakeOut(EnchantScrollDialogController.Slot);
+        r.C.Pick(1); r.C.Pick(2);
+        r.Given.Dequeue(); r.Refuse();
+        r.Tell();
+        Assert.That((r.Said.Count, r.In), Is.EqualTo((1, 2L)), "the first one was refused, the second one was not");
+        r.C.Pick(1);
+        r.C.TakeOut(EnchantScrollDialogController.Slot);
+        r.Tell();
+        Assert.That((r.In, r.Given.Count), Is.EqualTo((0L, 0)), "it was taken back before the answer");
+        r.C.Pick(2);
+        r.Switch(look == BoardLook.Phone ? BoardLook.Desktop : BoardLook.Phone);
+        r.Tell();
+        r.Hand.Run(1);
+        Assert.That((r.In, r.Hand.Lit), Is.EqualTo((2L, true)), "another look waits for it as well");
+    }
+
+    /// <summary>What the scroll makes of an item is asked for again when the item is another than it was.</summary>
+    [GameData]
+    [Test]
+    public void AnItemThatHasChangedIsLookedAtAgain([ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = new Enchanting();
+        r.Start(look);
+        r.Pick(1);
+        r.Slow = true;
+        var raised = r.Inv[1].Record.Clone();
+        raised.Enchant.Level = 4;
+        r.Book.StoreItem(raised);
+        r.Hand.Run(1); r.Press();
+        Assert.That((r.Sent.Count, r.Given.Count), Is.EqualTo((0, 1)));
+        r.Press(); r.C.BagChanged();
+        Assert.That((r.Sent.Count, r.Given.Count), Is.EqualTo((0, 1)), "once");
+        r.Tell();
+        Assert.That(r.Hand.State.Board.TextOf("m_itemName"), Does.Contain("+4"));
+        r.Hand.Run(1); r.Press();
+        Assert.That(r.Sent, Is.EqualTo(Once(r)));
+    }
+
+    /// <summary>A charge of an older kind is given back first: asked once, and not any more when the window has gone.</summary>
+    [GameData]
+    [Test]
+    public void AnOldChargeIsAskedAboutOnce([ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = new Enchanting();
+        r.Start(look);
+        (r.Inv[1].Record.Enchant.Charge, r.Inv[1].Record.Enchant.Version) = (5, ItemEnchantBook.ChargeVersion - 1);
+        r.C.Pick(1); r.C.Pick(1);
+        Assert.That((r.Shown.Count, r.Sent.Count), Is.EqualTo((1, 0)));
+        r.Answer(1);
+        r.C.Pick(1);
+        r.Answer(0);
+        Assert.That(r.Sent, Is.EqualTo(new[] { Hex(new ItemEnchantRefundRequest(1)) }));
+        r.C.Pick(1);
+        r.C.Close();
+        Assert.That(r.Shown, Is.Empty);
+    }
+
+    /// <summary>The box of a scroll that is done closes its own window only.</summary>
+    [GameData]
+    [Test]
+    public void TheBoxOfTheScrollBeforeDoesNotCloseTheNextOne([ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = new Enchanting();
+        r.Start(look);
+        r.Pick(1);
+        r.Press();
+        r.Done(1);
+        r.Use();
+        Assert.That((r.C.Finished, r.C.InFlight, r.In), Is.EqualTo((false, false, 0L)));
+        r.Answer(0);
+        Assert.That(r.Leaving, Is.False, "another scroll was used under the box");
+        r.Done(2);
+        r.Late[^1].Callback(0, r.Late[^1]);
+        Assert.That((r.Leaving, r.Book.ScrollUid), Is.EqualTo((false, Scroll)), "a box of a window that is gone");
     }
 
     /// <summary>An item with fewer sockets than the scroll opens: it is said first, and the answer holds only for the sockets it was asked about.</summary>

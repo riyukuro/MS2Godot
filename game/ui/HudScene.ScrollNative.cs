@@ -122,6 +122,7 @@ public partial class HudScene
     [
         (itemRevertStage, itemRevert), (itemRepackingScrollStage, itemRepackingScroll), (itemSocketScrollStage, itemSocketScroll),
         (itemExtractionScrollStage, itemExtractionScroll), (petExtractionStage, petExtraction),
+        (enchantScrollStage, enchantScroll),
     ];
 
     ItemScrollController ScrollFor(Item item) => ItemScrollController.For(item, Scrolls.Select(s => s.Window));

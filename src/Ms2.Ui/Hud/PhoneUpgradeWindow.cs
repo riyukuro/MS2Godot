@@ -27,6 +27,8 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     public Func<string, IReadOnlyDictionary<string, object>> Tip = static _ => null;
     protected string T(string key) => Translate(key);
 
+    /// <summary>A value that rises.</summary>
+    protected const uint Gain = 0x7ED321;
     protected readonly PhoneSheet values = new();
     readonly PhoneSheet details = new();
 

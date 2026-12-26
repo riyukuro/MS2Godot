@@ -42,7 +42,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         int frame = plan.Pages[page];
         foreach (var part in p.Tracks(plan.Root).Parts.OrderBy(static c => c.Depth))
             if (frame < part.Frames.Length && part.Frames[frame].Mul.A > 0 && part.Name is not (ScrollPlan.CloseName or ScrollPlan.BarName) && part.Name != plan.Submit
-                && (part.Name == null || part.Name != plan.Arrow && !plan.Boxes.Contains(part.Name))) yield return part;
+                && (part.Name == null || part.Name != plan.Arrow && !plan.Boxes.Contains(part.Name) && !plan.Rows.Contains(part.Name))) yield return part;
     }
 
     static readonly Func<string, string, bool> Any = static (_, _) => true;
@@ -83,6 +83,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
             }
         foreach (string box in plan.Boxes) p.Get(plan.Root + "/" + box);
         if (plan.Boxes.Count > 0) { p.Get(Ground); p.Get(plan.Root + "/" + plan.Arrow); }
+        foreach (string row in plan.Rows) p.Get(plan.Root + "/" + row);
         foreach (string ground in plan.Grounds) Taller(p, plan, ground, 0);
         EmptyOf(p);
         Rests(p, plan.Root + "/" + plan.Submit);
@@ -216,6 +217,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         }
         if (plan.Flow.Count > 0) win.Grow(under);
         DrawBoxes();
+        for (int i = 0; i < Math.Min(plan.Rows.Count, win.Board.Changes.Count); i++) DrawRow(plan.Root + "/" + plan.Rows[i], pics.PlaceOf(plan.Root, plan.Rows[i]) ?? Vector2.Zero, win.Board.Changes[i]);
         for (int i = 0; i < Math.Min(slots.Length, win.Board.Slots.Count); i++)
         {
             if (win.Board.Slots[i].Name is not { Length: > 0 } name) continue;
@@ -223,6 +225,14 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
             foreach (var field in Only(pics, clip, HolderName).Texts)
                 DrawRich(texts, field, name, pics.PlaceOf(plan.Root, plan.Slots[i].Clip) ?? Vector2.Zero, shrinks: true);
         }
+    }
+
+    void DrawRow(string symbol, Vector2 at, ScrollChange change)
+    {
+        var pic = pics.Get(symbol);
+        DrawPicture(texts, pic, at);
+        foreach (var field in pic.Texts)
+            DrawRich(texts, field, field.Name switch { ScrollPlan.RowName => change.Name, ScrollPlan.RowBefore => change.Before, ScrollPlan.RowAfter => change.After, _ => field.Initial }, at, shrinks: true);
     }
 
     /// <summary>The two texts on their grounds, as high as they are, and the arrow between them (measured in the running movie).</summary>

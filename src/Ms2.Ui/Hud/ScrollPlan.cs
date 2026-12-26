@@ -46,6 +46,10 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
     /// <summary>What is between two of those texts and under the last, and where the first ground ends.</summary>
     public const double FlowGap = 10, FlowEnd = 620;
 
+    /// <summary>The clips that show a value of the item as it is and as it will be, one each.</summary>
+    public IReadOnlyList<string> Rows { get; init; } = [];
+    public const string RowName = "textField", RowBefore = "prevStat", RowAfter = "afterStat";
+
     static ScrollRect Slot(double x, double y) => new(x, y, SlotSize, SlotSize);
     static ScrollRect Exit(double x) => new(x, 11, 26, 27);
 
@@ -82,5 +86,12 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
     /// <summary>A badge with a pet's look is made.</summary>
     public static readonly ScrollPlan PetExtract = Extract with { Kind = ScrollKind.PetExtract, Movie = "uipetextractionscrolldialog", Root = "PetExtractionScrollDialog" };
 
-    public static readonly List<ScrollPlan> All = [TakeBack, Repack, Socket, Extract, PetExtract];
+    /// <summary>An item's level is raised at one go.</summary>
+    public static readonly ScrollPlan Enchant = new(ScrollKind.Enchant, "uienchantscrolldialog", "UIEnchantScrollDialog_body", 398, 607, 607, Exit(361), "m_enchant", new(106, 556, 186, 54),
+        [new("m_slot", Slot(169, 130)) { Child = "enchantItem" }], [0], NoRooms)
+    {
+        EmptyField = "m_putonMsg", ItemFields = ["m_prop", "m_resultItemName"], TaskFields = ["m_failDesc", "m_limit", "m_desc"], Rows = ["m_resultStat1", "m_resultStat2"],
+    };
+
+    public static readonly List<ScrollPlan> All = [TakeBack, Repack, Socket, Extract, PetExtract, Enchant];
 }

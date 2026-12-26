@@ -10,6 +10,9 @@ public enum ScrollKind { TakeBack, Enchant, Exchange, Upgrade, Extract, PetExtra
 /// <summary>What lies in one of the window's slots: the stage's name of the slot, the text the movie has under it.</summary>
 public readonly record struct ScrollSlot(string Binding, string Name = "");
 
+/// <summary>A value of the item as it is and as it will be.</summary>
+public readonly record struct ScrollChange(string Name, string Before, string After);
+
 /// <summary>All a window shows, made anew by its controller whenever something changes.</summary>
 public sealed record ScrollBoard
 {
@@ -24,6 +27,8 @@ public sealed record ScrollBoard
     public IReadOnlyList<ScrollSlot> Slots { get; init; } = [];
     /// <summary>The texts by the names of the movie's fields. A field without one keeps what its layout says.</summary>
     public IReadOnlyList<(string Field, string Text)> Texts { get; init; } = [];
+    /// <summary>What the scroll changes of the item, a value each.</summary>
+    public IReadOnlyList<ScrollChange> Changes { get; init; } = [];
     /// <summary>The button's text and, where the scroll is not all it costs, the price on it.</summary>
     public string Label { get; init; } = "";
     public string Price { get; init; }

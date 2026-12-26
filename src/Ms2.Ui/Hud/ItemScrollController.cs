@@ -109,6 +109,16 @@ public abstract class ItemScrollController : ScrollDialogController
         Refresh();
     }
 
+    /// <summary>The window is for another scroll from here on: what the one before it asked for and said is over.</summary>
+    protected void StartOver()
+    {
+        asked = 0;
+        DropBox();
+        if (done is not { } box) return;
+        done = null;
+        box.Callback = static (_, _) => true;
+    }
+
     /// <summary>The box that ends the window: its button closes it.</summary>
     protected void Finish(MessageBoxData box, Action<MessageBoxData> show)
     {
