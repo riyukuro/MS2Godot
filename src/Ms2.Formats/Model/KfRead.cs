@@ -358,26 +358,14 @@ public sealed partial class KfAnimation
             return 8 + 4L * nf + 2L * nc == Size(di);
         }
 
-        /// <summary>A B-spline part's control points, as <see cref="CompCps"/> / <see cref="FloatCps"/> make them from the
-        /// data block at <paramref name="d"/>; null when the part is off or its handle invalid; false when they run past the data.</summary>
-        bool Cps(bool on, uint handle, int n, bool comp, int d, int nf, int nc, int offHalf, out double[] cps)
+        /// <summary>A B-spline part's control points, left in the bytes of the data block at <paramref name="d"/>; null when the part is off or its handle invalid; false when they run past the data.</summary>
+        bool Cps(bool on, uint handle, int n, bool comp, int d, int nf, int nc, int offHalf, out SplinePoints cps)
         {
-            cps = null;
+            cps = default;
             if (!on || handle == Invalid) return true;
             if (d < 0) return false;
             if (handle + (long)n > (comp ? nc : nf)) return false;
-            cps = new double[n];
-            if (comp)
-            {
-                double o = F(offHalf), half = F(offHalf + 4);
-                var raw = b.AsSpan(d + 8 + 4 * nf + 2 * (int)handle, 2 * n);
-                for (int i = 0; i < n; i++) cps[i] = o + half * BinaryPrimitives.ReadInt16LittleEndian(raw[(2 * i)..]) / 32767.0;
-            }
-            else
-            {
-                var raw = b.AsSpan(d + 4 + 4 * (int)handle, 4 * n);
-                for (int i = 0; i < n; i++) cps[i] = BinaryPrimitives.ReadSingleLittleEndian(raw[(4 * i)..]);
-            }
+            cps = comp ? new(b, d + 8 + 4 * nf + 2 * (int)handle, F(offHalf), F(offHalf + 4)) : new(b, d + 4 + 4 * (int)handle);
             return true;
         }
 
