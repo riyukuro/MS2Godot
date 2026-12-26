@@ -21,6 +21,8 @@ en: With click to move on, a click while you climb a wall now makes you climb to
 ko: \uB9C8\uC6B0\uC2A4 \uD074\uB9AD \uC774\uB3D9\uC744 \uCF1C\uBA74 \uBCBD\uC744 \uD0C0\uB294 \uC911\uC5D0\uB3C4 \uD074\uB9AD\uD55C \uACF3\uC744 \uD5A5\uD574 \uC6C0\uC9C1\uC785\uB2C8\uB2E4.
 en: The windows for dismantling and donating items are drawn anew. On phones the bag is on the same page, and a tap picks an item.
 ko: \uC544\uC774\uD15C \uBD84\uD574 \uCC3D\uACFC \uAE30\uBD80 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uAC00\uBC29\uC774 \uAC19\uC740 \uD654\uBA74\uC5D0 \uC788\uC5B4 \uB20C\uB7EC\uC11C \uC544\uC774\uD15C\uC744 \uACE0\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4.
+en: The windows for empowering an item and for taking that back are drawn anew, and fill the screen on phones. A double click pays only once.
+ko: \uC544\uC774\uD15C \uCD08\uC6D4 \uCC3D\uACFC \uCD08\uC6D4 \uC81C\uAC70 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74\uC744 \uCC44\uC6C1\uB2C8\uB2E4. \uB354\uBE14 \uD074\uB9AD\uD574\uB3C4 \uBE44\uC6A9\uC740 \uD55C \uBC88\uB9CC \uB0C5\uB2C8\uB2E4.
 
 [2026-12-25.6]
 en: The window with what is new follows the game's language, and it takes taps and clicks also when the note about an unexpected end comes with it.

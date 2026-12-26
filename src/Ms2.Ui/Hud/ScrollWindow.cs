@@ -1,0 +1,215 @@
+using Ms2.Ui.Items;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>The parts of a scroll's window under the mouse.</summary>
+public enum ItemScrollPart { None, Body, Bar, Close, Slot, Submit }
+
+/// <summary>A part and which one of its kind.</summary>
+public readonly record struct ScrollHit(ItemScrollPart Part, int Index = 0)
+{
+    // the generated comparison goes through a comparer per type, which a release build compiles at the first open
+    public bool Equals(ScrollHit o) => Part == o.Part && Index == o.Index;
+    public override int GetHashCode() => (int)Part << 16 ^ Index;
+}
+
+/// <summary>A scroll's window with a mouse: the places of its movie (<see cref="ScrollPlan"/>) and what the mouse does there.</summary>
+public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, IDrawnWindow
+{
+    public ScrollPlan Plan { get; } = plan;
+
+    /// <summary>The mouse went from one part to another; the same part twice when what it shows changed.</summary>
+    public Action<ScrollHit, ScrollHit> Hovered;
+    /// <summary>The slot's item is dragged out; a click with the right button, or one with Shift held, on it.</summary>
+    public Action<string> SlotDrag, SlotUsed, SlotLinked;
+    public Action WindowDrag, WindowDrop, CloseAsked;
+    /// <summary>The item in a slot, 0 for none.</summary>
+    public Func<string, long> ItemAt = static _ => 0;
+    /// <summary>Adds what a slot's looks are made of; false leaves the slot empty.</summary>
+    public Func<string, List<(string, object)>, bool> SlotMembers;
+    public Action Changed { get; set; }
+
+    ScrollHit hover, pressed, rightPressed;
+    bool strayed, barTaken;
+    double mouseX, mouseY = -1, pressX, pressY;
+    long pressedItem, pressedRight;
+    ScrollDirty dirty = ScrollDirty.All;
+    readonly List<(string, object)> members = new(48);
+    readonly BagSlotLook dragLook = new();
+
+    public ScrollHit Hover => hover;
+    public bool Down(ScrollHit h) => pressed == h && hover == h;
+    public bool Pressing => pressed.Part != ItemScrollPart.None;
+    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool Counting => Runs;
+    public void Advance(double dt) => Step(dt);
+
+    protected override void Mark(ScrollDirty what)
+    {
+        bool first = !Dirty;
+        dirty |= what;
+        if (first && Dirty) Changed?.Invoke();
+    }
+
+    public bool Dirty => dirty != ScrollDirty.None;
+    public ScrollDirty TakeDirty() { var was = dirty; dirty = ScrollDirty.None; return was; }
+    public void MarkAll() => Mark(ScrollDirty.All);
+    public override void Wake() => Changed?.Invoke();
+
+    /// <summary>The slots were filled again.</summary>
+    public Action Filled;
+    protected override void Showed()
+    {
+        Filled?.Invoke();
+        if (hover.Part == ItemScrollPart.None) return;
+        var on = HitTest(mouseX, mouseY);
+        if (on != hover) SetHover(on);
+        else if (on.Part == ItemScrollPart.Slot) Hovered?.Invoke(on, on);
+    }
+
+    /// <summary>The look of a slot; null gives an empty one.</summary>
+    public BagSlotLook Read(string binding, BagSlotLook look)
+    {
+        members.Clear();
+        look.Read(binding != null && SlotMembers?.Invoke(binding, members) == true ? members : null);
+        return look;
+    }
+
+    /// <summary>The slot at a part, by the controller's names; also an empty one, which an item can be dropped on.</summary>
+    public string BindingOf(ScrollHit h) => h.Part == ItemScrollPart.Slot && (uint)h.Index < (uint)Board.Slots.Count ? Board.Slots[h.Index].Binding : null;
+
+    public ScrollRect BoxOf(ScrollHit h) => h.Part switch
+    {
+        ItemScrollPart.Slot => Plan.Slots[h.Index].Box,
+        ItemScrollPart.Submit => Plan.Button,
+        ItemScrollPart.Close => Plan.Close,
+        _ => default,
+    };
+
+    public ScrollHit HitTest(double x, double y)
+    {
+        if (!new ScrollRect(0, 0, Plan.Width, Plan.Height).Has(x, y)) return default;
+        if (Plan.Close.Has(x, y)) return new(ItemScrollPart.Close);
+        if (y < ScrollPlan.BarHeight) return new(ItemScrollPart.Bar);
+        if (Plan.Button.Has(x, y)) return new(ItemScrollPart.Submit);
+        for (int i = 0; i < Board.Slots.Count; i++) if (Plan.Slots[i].Box.Has(x, y)) return new(ItemScrollPart.Slot, i);
+        return new(ItemScrollPart.Body);
+    }
+
+    public bool Enabled(ScrollHit h) => h.Part != ItemScrollPart.Submit || ButtonOn;
+
+    static readonly PressSounds PartSounds = PressSounds.Of(
+        (ItemScrollPart.None, "no part"), (ItemScrollPart.Body, "the window's picture"), (ItemScrollPart.Bar, "the title bar"),
+        (ItemScrollPart.Slot, "an item slot; its item sounds by itself"));
+    public PressSounds Sounds => PartSounds;
+    public string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? PartSounds[(int)h.Part] : null;
+
+    static ScrollDirty PartDirty(ScrollHit h) => h.Part switch
+    {
+        ItemScrollPart.Slot => ScrollDirty.Light,
+        ItemScrollPart.Submit => ScrollDirty.Button,
+        ItemScrollPart.Close => ScrollDirty.Close,
+        _ => ScrollDirty.None,
+    };
+
+    void MarkParts(ScrollHit a, ScrollHit b)
+    {
+        if ((PartDirty(a) | PartDirty(b)) is not ScrollDirty.None and var what) Mark(what);
+    }
+
+    void SetHover(ScrollHit to)
+    {
+        if (to == hover) return;
+        var from = hover;
+        hover = to;
+        if (from == pressed) strayed = true;
+        MarkParts(from, to);
+        Hovered?.Invoke(from, to);
+    }
+
+    void SetPressed(ScrollHit to)
+    {
+        if (to == pressed) return;
+        MarkParts(pressed, to);
+        (pressed, strayed) = (to, false);
+    }
+
+    long ItemOf(ScrollHit h) => BindingOf(h) is { } name ? ItemAt(name) : 0;
+
+    public void MouseMove(double x, double y)
+    {
+        (mouseX, mouseY) = (x, y);
+        if (pressedItem != 0 && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
+        {
+            var (from, item) = (pressed, pressedItem);
+            pressedItem = 0;
+            SetPressed(default);
+            if (CanChange && ItemOf(from) == item && Read(BindingOf(from), dragLook) is { Empty: false, NoDrag: false }) SlotDrag?.Invoke(BindingOf(from));
+        }
+        SetHover(HitTest(x, y));
+    }
+
+    void LetGo()
+    {
+        SetPressed(default);
+        pressedItem = 0;
+        if (!barTaken) return;
+        barTaken = false;
+        WindowDrop?.Invoke();
+    }
+
+    public void MouseGone()
+    {
+        SetHover(default);
+        LetGo();
+        rightPressed = default;
+    }
+
+    public void PressedOutside() { }
+
+    public void MouseDown(double x, double y)
+    {
+        MouseMove(x, y);
+        (pressX, pressY) = (x, y);
+        SetPressed(hover);
+        pressedItem = ItemOf(hover);
+        if (hover.Part == ItemScrollPart.Bar) { barTaken = true; WindowDrag?.Invoke(); }
+    }
+
+    public void MouseUp(double x, double y, bool shift = false)
+    {
+        var (from, held, item) = (pressed, hover, pressedItem);
+        LetGo();
+        MouseMove(x, y);
+        if (from.Part != ItemScrollPart.None && hover == held && hover != from && hover.Part != ItemScrollPart.None) Hovered?.Invoke(hover, hover);
+        if (from.Part == ItemScrollPart.None || hover != from) return;
+        // another item can have come into the slot between press and release
+        if (from.Part == ItemScrollPart.Slot) { if (shift && item != 0 && ItemOf(from) == item) SlotLinked?.Invoke(BindingOf(from)); }
+        else Click(from);
+    }
+
+    internal void Click(ScrollHit h)
+    {
+        if (h.Part == ItemScrollPart.Close) CloseAsked?.Invoke();
+        else if (h.Part == ItemScrollPart.Submit) Press();
+    }
+
+    /// <summary>The slot's item goes back into the bag.</summary>
+    internal void TakeOut(ScrollHit h) { if (CanChange && !Asked() && ItemOf(h) != 0) SlotUsed?.Invoke(BindingOf(h)); }
+
+    public void RightDown(double x, double y)
+    {
+        MouseMove(x, y);
+        rightPressed = hover;
+        pressedRight = ItemOf(hover);
+    }
+
+    public void RightUp(double x, double y)
+    {
+        var from = rightPressed;
+        rightPressed = default;
+        if (from.Part == ItemScrollPart.Slot && HitTest(x, y) == from && pressedRight != 0 && ItemOf(from) == pressedRight) TakeOut(from);
+    }
+
+    public bool Wheel(double x, double y, int steps) => HitTest(x, y).Part != ItemScrollPart.None;
+}

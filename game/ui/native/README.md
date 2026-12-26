@@ -129,3 +129,21 @@ Two movies over one controller: a list of items, what they give, one button and 
 - The request goes out when the film reaches its frame, and only its own answer ends it. `TakeOver` moves list, question and request.
 - `PhoneWorkWindow` is the phone page with the bag inside: `HudScene.HoldBag` lends it the bag, a tap puts an item in or takes it out, a long
   press shows its details. Windows that work on items of the bag can use it as their base.
+
+## Item merge
+
+One movie: two lists, the moulds with what is put in, the values that can come of it, one button, a film and its result.
+
+- The rules and the frames stand in `MergeWindowState`, the desktop places in `MergeWindow`, the phone page in `PhoneMergeWindow`. The
+  controller tells them one `MergeBoard`.
+- The answers name no item. The controller counts what it asked for, so a crystal's price never stands beside another crystal.
+- `TakeOver` moves what is picked, the merge that is out, the choice between two values with its mark, and the question.
+
+## The windows of scrolls
+
+Each scroll has a movie of its own; all of them are the same window with other words. `ScrollPlan` says for each `ScrollKind` where its slots
+and its button are; everything else is taken from the movie's layout by the names of its fields.
+
+- A controller derives from `ScrollDialogController` and makes one `ScrollBoard`. `ScrollWindowState` has the rules of the button,
+  `ScrollWindow` and `PhoneScrollWindow` the two layouts, `ScrollCanvas` draws any of them.
+- A new kind needs a plan in `ScrollPlan.All`, a `ScrollStage` in the hud and a step in `scroll_window`.

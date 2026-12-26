@@ -36,7 +36,8 @@ public class NativeArtSiteTests
 
     /// <summary>An Ask that is no window's or part's own: it is called by another one, or a check scene's only.</summary>
     static readonly string[] Shared = { "RewardPainter.Ask", "TalkScenery.Ask", "MainInfoCanvas.Ask", "SlotRow.Ask", "MainBarCanvas.Ask", "PadCanvas.Ask", "MapPainter.Ask",
-        "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask", "BreakCanvas.Ask", "BreakFilm.Ask" };
+        "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask", "BreakCanvas.Ask", "BreakFilm.Ask", "MergeFilm.Ask",
+        "MergeCanvas.Ask", "ScrollCanvas.Ask" };
 
     [Test]
     public void EveryPartOfTheHudIsListed()

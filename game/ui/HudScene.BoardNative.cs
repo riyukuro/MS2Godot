@@ -33,6 +33,8 @@ public partial class HudScene
         Prepare(socketLook);
         Prepare(dismantleLook);
         Prepare(donationLook);
+        Prepare(mergeLook);
+        foreach (var look in scrollLooks) Prepare(look);
         void Prepare(DrawnLook look)
         {
             if (!look.Broken && look.Art == null && look.Started == null) look.Started = Native.NativeWindowArt.Start(assets, look.Movie, look.Ask);
@@ -96,6 +98,8 @@ public partial class HudScene
         if (PhoneTransfer != null) reopenEnchantTransform?.Invoke();
         if (PhoneSocket != null) reopenItemSocketSystem?.Invoke();
         if (PhoneBreak != null) reopenItemBreak?.Invoke();
+        if (PhoneMerge != null) reopenItemMerge?.Invoke();
+        RelayoutPhoneScrolls();
     }
 
     /// <summary>"Original windows" was switched: an open window changes at once.</summary>
@@ -105,5 +109,7 @@ public partial class HudScene
         if (EnchantTransformOpen && (enchantTransform.Native != null) == Settings.OriginalInventory) reopenEnchantTransform?.Invoke();
         if (ItemSocketSystemOpen && (itemSocketSystem.Native != null) == Settings.OriginalInventory) reopenItemSocketSystem?.Invoke();
         ShowBreakWindow();
+        ShowMergeWindow();
+        ShowScrollWindows();
     }
 }
