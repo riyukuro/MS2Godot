@@ -366,7 +366,7 @@ public partial class LapenshardWindowDriver : Node
     static readonly string[] Survey =
     {
         "0 open 0, wait 1, shot equip-empty, wear 3 5, wait 1, shot equip-worn, item 4, puton, answer ok, wait 0.5, shot equip-put, take 0, answer ok, wait 0.5, looks, twice, over",
-        "1 open 1, wait 1, shot fuse-start, item 0, answer ok, wait 1, shot fuse-chosen, second 0, wait 0.5, shot fuse-ready, press, paid 1, answer ok, wait 0.6, shot fuse-film, wait 0.9, shot fuse-light, wait 2.5, shot fuse-done",
+        "1 open 1, wait 1, shot fuse-start, item 0, answer ok, wait 1, shot fuse-chosen, second 0, wait 0.5, shot fuse-ready, press, paid 1, answer ok, wait 0.6, shot fuse-film, wait 0.9, shot fuse-light, wait 2.5, shot fuse-done, named",
         "1 open 1, wait 1, item 0, answer ok, wait 1, second 0, press, answer fail, wait 0.6, shot fuse-fail-film, wait 3, shot fuse-failed, looks, over",
     };
 
@@ -450,6 +450,7 @@ public partial class LapenshardWindowDriver : Node
                     break;
                 case "wait": await Seconds(Num(1)); break;
                 case "shot": if (a.Length < 3) Away(); await Shot(a[1]); break;     // "shot x here": the mouse stays
+                case "named": if (Fingers) await Named(); break;
                 case "over": Window.Close(); await Seconds(0.5); Check(Movie == null, "the closed window is gone"); break;
                 default: Check(false, "unknown step " + line); break;
             }
@@ -471,6 +472,24 @@ public partial class LapenshardWindowDriver : Node
         var c = PhoneMeasure.Of(Phone, Drawn.Set.Ink, Drawn.Set.Art, image);
         GD.Print($"   {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
         foreach (var fault in c.Faults) Check(false, fault);
+    }
+
+    /// <summary>The name of what came out, in the film: its letters are no smaller than any text of the phone, and it stands in the film's middle.</summary>
+    async Task Named()
+    {
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        const double NameY = 279, Half = 17;       // its line in the film, between the slot and the words below
+        var (box, _, y, scale) = Phone.FilmPlace;
+        var strip = new Rect2(box.X + 4, (float)(y + (NameY - Half) * scale), box.W - 8, (float)(2 * Half * scale));
+        var drawn = new DrawnInk(image).Box(strip);
+        Check(drawn != null, "the film shows no name");
+        if (drawn is not { } ink) return;
+        double least = Phone.Kit.Width(PhoneMarkup.Text(Phone.State.ResultName), Phone.M.Least);
+        GD.Print(FormattableString.Invariant($"   film name {ink.Position.X - strip.Position.X:0} to {ink.End.X - strip.Position.X:0} of {strip.Size.X:0}, {ink.Size.Y:0} of {strip.Size.Y:0} high, the least is {least:0} wide"));
+        Check(ink.Size.X >= least - 2, "the name in the film is smaller than any text may be");
+        Check(ink.Position.X > strip.Position.X + 1 && ink.End.X < strip.End.X - 1, "the name in the film is cut");
+        Check(Math.Abs(ink.GetCenter().X - strip.GetCenter().X) <= 2 + strip.Size.X / 100, "the name in the film is not in the middle");
     }
 
     /// <summary>Measures by the drawn pixels where the empty slots, the tabs' texts and the button's text stand: slots in even rows and columns, texts in

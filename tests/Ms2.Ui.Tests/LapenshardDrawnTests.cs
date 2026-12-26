@@ -617,6 +617,19 @@ public class LapenshardDrawnTests
         h.PartsFit("done");
     }
 
+    /// <summary>The name in the film of a result is as large as a small text of the phone, whatever the film is scaled to, and stays in it.</summary>
+    [GameData]
+    [Test]
+    public void TheNameInTheFilmCanBeRead([Values(0, 1, 2)] int screen)
+    {
+        var r = new Rig(BoardLook.Phone, Fill, null, BoardHand.Screens[screen]);
+        Ready(r);
+        var (box, _, _, scale) = r.Hand.P.FilmPlace;
+        var (letters, room) = r.Hand.P.FilmName;
+        Assert.That(letters * scale, Is.EqualTo(r.Hand.P.Kit.M.Small).Within(0.01));
+        Assert.That(room * scale, Is.InRange(box.W * 0.8, box.W - 2));
+    }
+
     /// <summary>The lapenshard and what it becomes stand in two rows alike: large text makes both names larger, on one line or on two.</summary>
     [GameData]
     [Test]

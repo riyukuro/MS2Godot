@@ -18,7 +18,7 @@ sealed partial class PhoneLapenshardCanvas(PhoneLapenshardHost host, UiAssets as
         base._Ready();
     }
 
-    protected override IUpgradeFilm NewFilm() => new LapenshardFilm(this, clips, words, Window.State, resultOnly: true);
+    protected override IUpgradeFilm NewFilm() => new LapenshardFilm(this, clips, words, Window.State, resultOnly: true, () => Window.FilmName);
     protected override Vector2 FilmCorner => new((float)(LapenshardFilm.PageX - PhoneLapenshardWindow.LapenshardFilmX), (float)(LapenshardFilm.PageY - PhoneLapenshardWindow.LapenshardFilmY));
     protected override int FilmSlots => LapenshardFilm.Slots;
     protected override string BindingOf(int shown) => LapenshardFilm.BindingOf(Window.State, shown);

@@ -57,6 +57,10 @@ public sealed class PhoneLapenshardWindow : PhoneUpgradeWindow
     /// <summary>The part of the page the film is played in: the band behind the result, with the lights around it.</summary>
     public const double LapenshardFilmX = 28, LapenshardFilmY = 130, LapenshardFilmWidth = 585, LapenshardFilmHeight = 440;
 
+    /// <summary>How large the letters of the result's name are in the film, before the player's text size, and how wide the name may be
+    /// there; both in the film's own units.</summary>
+    public (double Letters, double Room) FilmName => (M.Small / FilmPlace.Scale, LapenshardFilmWidth - 2 * M.Gap / FilmPlace.Scale);
+
     /// <summary>What the film has to draw anew since this was last asked.</summary>
     public LapenDirty TakeFilm()
     {

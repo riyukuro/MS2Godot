@@ -8,7 +8,7 @@ namespace Ms2Godot.Ui.Native;
 /// film of the result. The page and the film are clips of the movie stepped by <see cref="LapenshardWindowState"/>; what moves without
 /// end in them the renderer plays. With <paramref name="resultOnly"/> only the film is made, for the phone's page.
 /// </summary>
-sealed class LapenshardFilm(NativeWindowCanvas canvas, NativePictures pics, Func<string, string> words, LapenshardWindowState win, bool resultOnly = false) : IUpgradeFilm
+sealed class LapenshardFilm(NativeWindowCanvas canvas, NativePictures pics, Func<string, string> words, LapenshardWindowState win, bool resultOnly = false, Func<(double Letters, double Room)> resultName = null) : IUpgradeFilm
 {
     /// <summary>The slots: the lapenshard, what it becomes, the result, the materials.</summary>
     public const int Source = 0, Next = 1, Result = 2, FirstLine = 3, Slots = FirstLine + LapenshardWindowState.MostLines;
@@ -30,6 +30,8 @@ sealed class LapenshardFilm(NativeWindowCanvas canvas, NativePictures pics, Func
     SweepSteps lightsWork, lightsDone, work, burst, sparks;
     Vector2 content;
     int pageFrame = -1, filmFrame = -2;
+    PaintStyle largeName;
+    float largerBy;
 
     static Vector2 At(double x, double y) => new((float)x, (float)y);
     static void Put(DrawLayer l, Vector2 at) => RenderingServer.CanvasItemSetTransform(l.Id, new Transform2D(0, at));
@@ -235,7 +237,7 @@ sealed class LapenshardFilm(NativeWindowCanvas canvas, NativePictures pics, Func
         var b = win.Board;
         if (win.IsResult)
         {
-            Say(result, Film + "/m_itemName", win.ResultName, true);
+            DrawResultName();
             if (last != null) RenderingServer.CanvasItemSetVisible(last.Id, b.Last);
             return;
         }
@@ -258,6 +260,21 @@ sealed class LapenshardFilm(NativeWindowCanvas canvas, NativePictures pics, Func
             Put(holder, At(x - PageX, y - PageY) - content - IconInLine);
             canvas.DrawRich(counts[i], pics.Get(Line + "/m_count").Texts[0], b.Lines[i].Text, Vector2.Zero, shrinks: true);
         }
+    }
+
+    /// <summary>The name of what came out. On a phone the movie's letters are too small to read: there they are as large as the
+    /// window asks, over the film's width, and smaller only for a name that is wider.</summary>
+    void DrawResultName()
+    {
+        if (result == null || resultName == null) { Say(result, Film + "/m_itemName", win.ResultName, true); return; }
+        var t = pics.Get(Film + "/m_itemName").Texts[0];
+        var (letters, room) = resultName();
+        float larger = Math.Max(1, (float)letters / (t.Style.Size * t.Scale.Y));
+        if (largeName == null || largerBy != larger) (largeName, largerBy) = (t.Style.Scaled(larger), larger);
+        var size = new Vector2(Math.Max((float)room, t.Rect.Size.X), t.Rect.Size.Y * larger);
+        result.Clear();
+        if (!string.IsNullOrEmpty(win.ResultName))
+            canvas.DrawRich(result, t with { Rect = new Rect2(t.Rect.GetCenter() - size / 2, size), Style = largeName }, win.ResultName, Vector2.Zero, middle: true, shrinks: true);
     }
 
     void Say(DrawLayer l, string field, string html, bool middle = false)
