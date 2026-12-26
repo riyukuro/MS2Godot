@@ -67,7 +67,7 @@ public sealed partial class LapenshardUpgradeTabPage : LapenshardTabPage
     public event Action<int> PanelEvent;
 
     /// <summary>vfunc_3: the page's movie root exists (m_ui). The panels build over it.</summary>
-    public override void Show(UiHost h, object r) 
+    public override void Show(UiHost h, object r)
     {
         host = h; root = r;
         ShowAgain();
