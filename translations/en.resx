@@ -30,7 +30,7 @@
   </data>
   <data name="$s_wedding_affinity_info_desc1" xml:space="preserve" weblate-flags="ignore-newline-count">
     <value>Affection grows a little each day. These things add to it:</value>
-    <comment>Affection window: first line of the explanation, before a list.</comment>
+    <comment>Affection window: first line of the explanation, before a list. The field does not wrap: put the line breaks where your words need them.</comment>
   </data>
   <data name="$s_wedding_affinity_info_desc2" xml:space="preserve">
     <value>Days together
@@ -46,7 +46,7 @@ writes a new message.</value>
   </data>
   <data name="$s_wedding_affinity_info_desc3" xml:space="preserve" weblate-flags="ignore-newline-count">
     <value>* A day on which one of you does not log in lowers affection.</value>
-    <comment>Affection window: remark under the list.</comment>
+    <comment>Affection window: remark under the list. The field does not wrap: put the line breaks where your words need them.</comment>
   </data>
   <data name="$s_wedding_billboard_title" xml:space="preserve">
     <value>Wedding Board</value>
@@ -70,11 +70,11 @@ writes a new message.</value>
   </data>
   <data name="$s_wedding_billboard_attend" xml:space="preserve">
     <value>Join</value>
-    <comment>Wedding board: button of a row, go to that wedding.</comment>
+    <comment>Wedding board: button of a row, go to that wedding. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_wedding_billboard_refresh" xml:space="preserve">
     <value>Reload</value>
-    <comment>Wedding board: button that reads the list again.</comment>
+    <comment>Wedding board: button that reads the list again. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_wedding_billboard_empty" xml:space="preserve">
     <value>No wedding is open to guests right now.</value>
@@ -102,23 +102,23 @@ writes a new message.</value>
   </data>
   <data name="$s_wedding_dialog_message_save" xml:space="preserve">
     <value>Save</value>
-    <comment>Couple's window: button that saves the message.</comment>
+    <comment>Couple's window: button that saves the message. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_wedding_dialog_message_cancel" xml:space="preserve">
     <value>Cancel</value>
-    <comment>Couple's window: button that drops the change of the message.</comment>
+    <comment>Couple's window: button that drops the change of the message. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_wedding_dialog_picture_change" xml:space="preserve">
     <value>New picture</value>
-    <comment>Couple's window: button that uploads another picture of the couple.</comment>
+    <comment>Couple's window: button that uploads another picture of the couple. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_wedding_dialog_skill_receive" xml:space="preserve">
     <value>Get</value>
-    <comment>Couple's window: button that takes the couple's skill.</comment>
+    <comment>Couple's window: button that takes the couple's skill. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_wedding_dialog_divorce" xml:space="preserve">
     <value>Divorce</value>
-    <comment>Couple's window: button that asks for a divorce.</comment>
+    <comment>Couple's window: button that asks for a divorce. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_wedding_dialog_divorce_request_" xml:space="preserve">
     <value>A divorce has been requested.</value>
@@ -130,7 +130,7 @@ writes a new message.</value>
   </data>
   <data name="$s_wedding_guest_add" xml:space="preserve">
     <value>Add</value>
-    <comment>Guest window: button that puts the ticked players on the guest list.</comment>
+    <comment>Guest window: button that puts the ticked players on the guest list. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_wedding_guest_tab_select_all" xml:space="preserve">
     <value>Select all</value>
@@ -142,7 +142,7 @@ writes a new message.</value>
   </data>
   <data name="$s_wedding_guest_tab_stranger_find" xml:space="preserve">
     <value>Search</value>
-    <comment>Guest window: button beside that field.</comment>
+    <comment>Guest window: button beside that field. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_wedding_invitation_title" xml:space="preserve">
     <value>Wedding Invitations</value>
@@ -158,11 +158,11 @@ writes a new message.</value>
   </data>
   <data name="$s_wedding_invitation_add" xml:space="preserve">
     <value>Add</value>
-    <comment>Invitation window: button that adds guests.</comment>
+    <comment>Invitation window: button that adds guests. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_wedding_invitation_send" xml:space="preserve">
     <value>Send</value>
-    <comment>Invitation window: button that sends the invitations.</comment>
+    <comment>Invitation window: button that sends the invitations. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_wedding_hall_list_title" xml:space="preserve">
     <value>Weddings</value>
@@ -182,7 +182,7 @@ writes a new message.</value>
   </data>
   <data name="$s_wedding_hall_list_enter" xml:space="preserve">
     <value>Enter</value>
-    <comment>The same list: button of a row.</comment>
+    <comment>The same list: button of a row. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_weddinghall_enter_message_type1" xml:space="preserve">
     <value>Your wedding is about to begin. Step into the hall.</value>
@@ -231,7 +231,7 @@ writes a new message.</value>
   <data name="$s_weddinghall_reservation_public" xml:space="preserve" weblate-flags="ignore-newline-count">
     <value>Anyone: the wedding is shown
 on the Wedding Board</value>
-    <comment>Booking: first choice. The Wedding Board is the list of weddings open to guests.</comment>
+    <comment>Booking: first choice. The Wedding Board is the list of weddings open to guests. The field does not wrap: put the line breaks where your words need them.</comment>
   </data>
   <data name="$s_weddinghall_reservation_private" xml:space="preserve">
     <value>Only guests you invite</value>
@@ -342,7 +342,7 @@ Shows the chosen picture in your Marriage window.</value>
   </data>
   <data name="$s_mentoring_shop" xml:space="preserve">
     <value>Shop</value>
-    <comment>Mentoring: button that opens the shop for mentoring points.</comment>
+    <comment>Mentoring: button that opens the shop for mentoring points. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_mentoring_online" xml:space="preserve">
     <value>Online</value>
@@ -354,7 +354,7 @@ Shows the chosen picture in your Marriage window.</value>
   </data>
   <data name="$s_mentoring_party_request" xml:space="preserve">
     <value>Ask to party</value>
-    <comment>Mentoring: button of a player in the list, invites to a party.</comment>
+    <comment>Mentoring: button of a player in the list, invites to a party. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_mentoring_find_mentee_notify" xml:space="preserve">
     <value>Look for a mentee!</value>
@@ -366,7 +366,7 @@ Shows the chosen picture in your Marriage window.</value>
   </data>
   <data name="$s_mentoring_mentee_search_mentor" xml:space="preserve">
     <value>Choose</value>
-    <comment>Mentoring, the returning player's side: button that opens the list of mentors.</comment>
+    <comment>Mentoring, the returning player's side: button that opens the list of mentors. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_mentoring_mentee_recommend_mentor" xml:space="preserve">
     <value>Team up with a mentor and see Maple World together!</value>
@@ -387,7 +387,7 @@ Shows the chosen picture in your Marriage window.</value>
   </data>
   <data name="$s_mentoring_mentor_search_mentor" xml:space="preserve">
     <value>Search</value>
-    <comment>Mentoring, the mentor's side: button that opens the list of returning players.</comment>
+    <comment>Mentoring, the mentor's side: button that opens the list of returning players. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_mentoring_mentor_coin_desc" xml:space="preserve">
     <value>Mentor points today</value>
@@ -400,7 +400,7 @@ Shows the chosen picture in your Marriage window.</value>
   </data>
   <data name="$s_mentoring_register_button" xml:space="preserve">
     <value>Sign up</value>
-    <comment>Mentoring: button that signs this character up.</comment>
+    <comment>Mentoring: button that signs this character up. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_mentoring_register_mentee_user" xml:space="preserve">
     <value>Each account can sign up one returning character.
@@ -418,7 +418,7 @@ Sign up this character?</value>
   </data>
   <data name="$s_mentoring_buff_desc" xml:space="preserve" weblate-flags="ignore-newline-count">
     <value>The buff works while a returning character is in your party, on your channel and on your map.</value>
-    <comment>Mentoring: hover text of that bonus.</comment>
+    <comment>Mentoring: hover text of that bonus. The field does not wrap: put the line breaks where your words need them.</comment>
   </data>
   <data name="$s_mentoring_reward_title" xml:space="preserve">
     <value>Rewards</value>
@@ -430,7 +430,7 @@ Sign up this character?</value>
   </data>
   <data name="$s_mentoring_reward_button" xml:space="preserve">
     <value>Collect</value>
-    <comment>Mentoring: button that takes the reward.</comment>
+    <comment>Mentoring: button that takes the reward. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_mentoring_mission_reset" xml:space="preserve">
     <value>For seven days, a new mentee mission opens at midnight.</value>
@@ -478,11 +478,11 @@ Sign up this character?</value>
   </data>
   <data name="$s_mentoring_invite_mentee_renderer_accept" xml:space="preserve">
     <value>Accept</value>
-    <comment>Mentoring, invitations to a returning player: button of a row.</comment>
+    <comment>Mentoring, invitations to a returning player: button of a row. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_mentoring_invite_mentee_renderer_reject" xml:space="preserve">
     <value>Refuse</value>
-    <comment>Mentoring, invitations to a returning player: button of a row.</comment>
+    <comment>Mentoring, invitations to a returning player: button of a row. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_mentoring_invite_mentor_page_title" xml:space="preserve">
     <value>Look for a Mentee</value>
@@ -498,15 +498,15 @@ Sign up this character?</value>
   </data>
   <data name="$s_mentoring_invite_mentor_invite_button" xml:space="preserve">
     <value>Invite</value>
-    <comment>Mentoring, a mentor's search: button beside that field.</comment>
+    <comment>Mentoring, a mentor's search: button beside that field. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_mentoring_invite_mentor_renderer_invite" xml:space="preserve">
     <value>Invite</value>
-    <comment>Mentoring, a mentor's search: button of a row.</comment>
+    <comment>Mentoring, a mentor's search: button of a row. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_mentoring_invite_renderer_whisper" xml:space="preserve">
     <value>Whisper</value>
-    <comment>Mentoring, both lists: button of a row that opens a private chat.</comment>
+    <comment>Mentoring, both lists: button of a row that opens a private chat. The button is narrow: keep it short.</comment>
   </data>
   <data name="$s_collect_item_group_event_dialog_title" xml:space="preserve">
     <value>Badge Upgrade</value>

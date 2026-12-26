@@ -119,7 +119,6 @@ public class OwnTextFilesTests
         int named = 0;
         // read side by side: thousands of files, and only a few name a key
         var naming = new[] { "src", "game" }.SelectMany(folder => CodeUnder(Path.Combine(Root(), folder)))
-            .Where(file => Path.GetFileName(file) is not ("GameStrings.cs" or "OwnDialogText.cs" or "OwnKoreanText.cs" or "OwnChineseText.cs" or "OwnPhoneText.cs" or "OwnWordsText.cs" or "OwnGermanText.cs" or "OwnFrenchText.cs" or "OwnSpanishText.cs" or "OwnPortugueseText.cs" or "OwnJapaneseText.cs"))   // the lists the files were written from
             .AsParallel().WithDegreeOfParallelism(8)
             .Select(file => (Name: Path.GetFileName(file), Code: File.ReadAllText(file))).Where(f => f.Code.Contains("s_ms2godot_", StringComparison.Ordinal)).ToList();
         foreach (var (name, code) in naming)
