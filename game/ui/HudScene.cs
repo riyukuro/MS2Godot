@@ -5232,6 +5232,7 @@ public partial class HudScene : Node, IUiStageHost
             FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f),
             MenuButtonLabels = MenuButtonLabelsOption,   // our "Show button labels" (null: feature 0xc4 decides)
             OpenExternalWeb = WebBrowser.OpenExternal,   // UIObject::vfunc_45 "externalWeb"
+            ClosePopupMenu = ClosePopupMenu,
             BlockManager = () => Ms2Godot.Net.LiveSession.Instance?.Blocks,   // GetBlockManager()
             OpenWebPage = WebBrowser.Navigate,           // UIObject::vfunc_45 "webPage"
             OpenWorldMapAtField = LinkOpenWorldMap,      // UIObject::vfunc_45 "worldmap"

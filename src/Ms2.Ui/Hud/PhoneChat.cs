@@ -36,8 +36,9 @@ public readonly record struct PhoneRow(string Label, string Detail = "", string 
 /// the upper edge of the phone's keyboard (0 without one) and <paramref name="Scale"/> the units of one pixel of a 512 dpi screen,
 /// in which the sizes of <see cref="PhoneChatSizes"/> are given. <paramref name="LineOnLeft"/>: the closed line stands in the left half
 /// of the screen, its button at the left end. A line or fading lines without a size have no room now and do not show.
+/// <paramref name="LineCovered"/>: a window lies over the closed line, which would show through it; its button stays.
 /// </summary>
-public readonly record struct PhoneChatPlaces(ChatRect Line, ChatRect Feed, ChatRect Room, double KeyboardTop, bool RightHanded, bool LineOnLeft, double Scale);
+public readonly record struct PhoneChatPlaces(ChatRect Line, ChatRect Feed, ChatRect Room, double KeyboardTop, bool RightHanded, bool LineOnLeft, double Scale, bool LineCovered = false);
 
 /// <summary>The sizes of the phone chat in pixels of a 512 dpi screen, where 141 are the 7 mm a finger needs.</summary>
 public static class PhoneChatSizes
@@ -340,7 +341,8 @@ public sealed class PhoneChat : IDrawnWindow
     {
         var was = Places;
         if (was.Line == places.Line && was.Feed == places.Feed && was.Room == places.Room && was.KeyboardTop == places.KeyboardTop
-            && was.RightHanded == places.RightHanded && was.LineOnLeft == places.LineOnLeft && was.Scale == places.Scale) return;
+            && was.RightHanded == places.RightHanded && was.LineOnLeft == places.LineOnLeft && was.Scale == places.Scale
+            && was.LineCovered == places.LineCovered) return;
         Places = places;
         double width = LogRect.W;
         bool scaled = was.Scale != places.Scale;
@@ -390,13 +392,13 @@ public sealed class PhoneChat : IDrawnWindow
         double s = Places.Scale;
         var line = Places.Line;
         double finger = Math.Min(PhoneChatSizes.Finger * s, line.H);
-        LineRect = line;
         bool leftEnd = Places.LineOnLeft;      // the button is at the line's outer end
         BubbleRect = new(leftEnd ? line.X : line.Right - finger, line.Y + (line.H - finger) / 2, finger, finger);
+        LineRect = Places.LineCovered ? BubbleRect : line;
         double bw = PhoneChatSizes.BubbleW * s, bh = PhoneChatSizes.BubbleH * s, sh = PhoneChatSizes.Strip * s, gap = PhoneChatSizes.StripGap * s;
         if (line.W <= 0) bw = bh = sh = 0;
         BubbleDrawn = new(leftEnd ? line.X : line.Right - bw, line.Y + (line.H - bh) / 2, bw, bh);
-        StripRect = new(leftEnd ? line.X + bw + gap : line.X, line.Y + (line.H - sh) / 2, Math.Max(0, line.W - bw - gap), sh);
+        StripRect = new(leftEnd ? line.X + bw + gap : line.X, line.Y + (line.H - sh) / 2, Places.LineCovered ? 0 : Math.Max(0, line.W - bw - gap), sh);
 
         var room = Places.Room;
         double top = Math.Max(room.Y, PhoneChatSizes.Top * s), bottom = PhoneChatSizes.Bottom * s;

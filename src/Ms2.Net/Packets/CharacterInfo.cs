@@ -368,6 +368,17 @@ public sealed class MyCharacter {
     /// inventory item of the uid, else the worn equip or outfit; null when neither holds it.</summary>
     public EquipItem HeldByUid(Func<long, EquipItem> bag, long uid) => bag?.Invoke(uid) ?? EquipByUid(uid);
 
+    /// <summary>gms2_SetItemTitleCount (GMS2 item.cpp:3878) and the options after it, for the item PC::GetEquipByUid finds: the worn
+    /// item takes the count, at most <paramref name="max"/>, and the packet's options, and <see cref="Changed"/> is raised. Null
+    /// (nothing changed) when no worn item has the uid; one in the bag is left alone, as the original leaves it.</summary>
+    public EquipItem SetTitleCount(ItemTitleCountMessage m, int max) {
+        if (EquipByUid(m.ItemUid) is not { } worn) return null;
+        worn.TitleCount = (int) Math.Min((uint) m.Count, (uint) max);
+        worn.Options = m.Options;
+        Changed?.Invoke();
+        return worn;
+    }
+
     /// <summary>
     /// UIItemEnchantDialog::UpdateItemFromPacket re-reads a worn item's body into the worn CItem itself (the one PC::GetEquipByUid
     /// finds), so the worn lists hold the new enchant level: the worn equip or outfit with <paramref name="item"/>'s uid is

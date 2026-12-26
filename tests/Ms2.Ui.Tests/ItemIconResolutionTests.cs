@@ -203,7 +203,8 @@ public class ItemIconResolutionTests
     /// <summary>
     /// Whole-list sweep of every item on both data sets: verifies that every resolved icon path matches the client rule,
     /// KMS results are 100% unchanged from raw property@slotIcon, and GMS2 customize items resolve from slotIconCustom with
-    /// zero unresolved "icon0.png" paths when a real slotIconCustom exists.
+    /// zero unresolved "icon0.png" paths when a real slotIconCustom exists. A path whose file the data lacks is another one
+    /// (<see cref="ItemPictureTests"/>), so the rule is compared where the file is there.
     /// </summary>
     [DataCase("MS2_DATA")]
     [DataCase("MS2_GMS2_DATA")]
@@ -277,8 +278,8 @@ public class ItemIconResolutionTests
 
             if (isKms)
             {
-                if (d.IconPath != rawSlotPath) kmsChanged++;
-                if (isCustomize)
+                if (d.IconPath != rawSlotPath && ImageExists(rawSlotPath)) kmsChanged++;
+                if (isCustomize && ImageExists(rawSlotPath))
                 {
                     var beauty = ItemColoringPayload.BuildBeautyItemInfo(tables, id);
                     if (beauty == null || (string)beauty.First(f => f.Name == "iconpath").Value != rawSlotPath)
@@ -287,26 +288,33 @@ public class ItemIconResolutionTests
             }
             else if (isCustomize && hasCustom)
             {
-                if (d.IconPath != rawCustom) brokenCustomize.Add(id);
-                if (ImageExists(d.IconPath)) customizeFixed++; else customizeMissing++;
+                if (d.IconPath != rawCustom && ImageExists(rawCustom)) brokenCustomize.Add(id);
+                if (!ImageExists(rawCustom)) { customizeMissing++; continue; }
+                customizeFixed++;
                 var beauty = ItemColoringPayload.BuildBeautyItemInfo(tables, id);
                 if (beauty == null || (string)beauty.First(f => f.Name == "iconpath").Value != rawCustom)
                     brokenBeauty.Add(id);
             }
             else if (!isCustomize && hasCustom)
             {
-                Assert.That(d.IconPath, Is.EqualTo(rawSlotPath), $"non-customize item {id} must keep slotIcon for general slots");
+                if (ImageExists(rawSlotPath)) Assert.That(d.IconPath, Is.EqualTo(rawSlotPath), $"non-customize item {id} must keep slotIcon for general slots");
                 var beauty = ItemColoringPayload.BuildBeautyItemInfo(tables, id);
                 string beautyIcon = beauty != null ? (string)beauty.First(f => f.Name == "iconpath").Value : "";
                 if (beautyIcon != rawCustom) brokenBeauty.Add(id);
                 if (ImageExists(beautyIcon)) customOnlyExist++;
             }
 
-            if (!ImageExists(d.IconPath)) missing++;
+        }
+        foreach (int id in seen)
+        {
+            if (tables.Items.Get(id) is not { } d) continue;
+            string shown = ChatEmoticonTable.ResourceImageEntry(d.IconPath);
+            if (!images.Contains(shown) && !images.Contains(TablePath.LocaleEntry(shown, isKms ? "kr" : "na"))) missing++;
         }
 
         TestContext.Out.WriteLine($"{env}: total={total}, missing={missing}, customizeFixed={customizeFixed}, customizeMissing={customizeMissing}, customOutfitExist={customOnlyExist}, kmsChanged={kmsChanged}");
         Assert.That(total, Is.GreaterThan(30000));
+        Assert.That(missing, Is.EqualTo(0), "items whose path names no image");
         Assert.That(brokenCustomize, Is.Empty);
         Assert.That(brokenBeauty, Is.Empty);
         if (isKms)
@@ -317,7 +325,6 @@ public class ItemIconResolutionTests
         {
             Assert.That(customizeFixed, Is.EqualTo(645), "645 of 677 GMS2 customize items resolve to existing icons");
             Assert.That(customOnlyExist, Is.EqualTo(140), "all 140 GMS2 starter outfit WriteItemInfo icons exist");
-            Assert.That(missing, Is.EqualTo(747), "GMS2 misses drop from 1418 to 773 (712 missing explicit + 32 missing customize + 29 icon0.png without custom), then to 747: 26 of the 29 placeholder rows fall back to item/icon/{id}.png, which the pack ships");
         }
     }
 
@@ -344,8 +351,7 @@ public class ItemIconResolutionTests
 
     /// <summary>
     /// Whole list: every item of the data set (itemdata files and per-item files) through ItemData.IconPath. No path names the
-    /// placeholder; the paths missing from the Image pack are all rows whose named file the data does not ship. Counts go to
-    /// the test output; before the fix GMS2 had 29 placeholder paths (27 with an {id}.png in the pack).
+    /// placeholder or a file the Image pack does not hold. Counts go to the test output; before the fix GMS2 had 29 placeholder paths (27 with an {id}.png in the pack).
     /// </summary>
     [Test]
     [GameData]

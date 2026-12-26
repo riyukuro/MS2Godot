@@ -44,6 +44,8 @@ public sealed class EquipItem {
     /// RetrievableUntil: m_88 (CNetworkService::SendRetrieveFurnishingItem sends only while it is a future time).
     /// RemakeCount: m_9c (CItem::GetRemakeCount, item.cpp:357). HeaderInt60 has no named use yet.</summary>
     public int HeaderInt60, RemakeCount, RemainUses; public long RetrievableUntil;
+    /// <summary>GMS2 only: CItem m_7c, how far a title item's count has come (<see cref="ItemTitleCountMessage"/>).</summary>
+    public int TitleCount;
     /// <summary>CItem m_a4 (GetLockState) and m_a8 (GetUnlockTime), item.cpp:2665-2666.</summary>
     public byte LockState; public long UnlockTime;
     /// <summary>CItem m_d8 (u16), m_d4 (bool), m_dc (item.cpp:2667-2669).</summary>
@@ -571,8 +573,8 @@ public static class ItemReader {
     static void ReadBody(ByteReader r, EquipItem it, EquipSlot slot, bool badge = false, ItemExtra? forceExtra = null, bool gms2 = false) {
         Name(it.Id);
         it.Amount = r.ReadInt();
+        if (gms2) it.TitleCount = r.ReadInt();      // GMS2 CItem::ReadFromStream (item.cpp:3378): m_7c before m_60
         it.HeaderInt60 = r.ReadInt();
-        if (gms2) r.ReadInt();      // upstream Item.WriteTo: a second int (-1) after the first
         it.CreationTime = r.ReadLong();
         it.ExpiryTime = r.ReadLong();
         it.RetrievableUntil = r.ReadLong();
@@ -700,11 +702,9 @@ public static class ItemReader {
         return g;
     }
 
-    /// <summary>Upstream Item.WriteTo after the appearance, GMS2: ItemStats (u8, then 9 sets of u16 count + (u16 id, BasicOption: i32 Value + f32 Rate),
-    /// u16 count + (u16 id, SpecialOption: f32 Rate + f32 Value), i32 merge id), ItemEnchant (the KMS fields with 8-byte options) and ItemLimitBreak
-    /// (8-byte options).</summary>
-    static void ReadGms2Status(ByteReader r, EquipItem it) {
-        var o = it.Options = ItemOptions.ForGms2();
+    /// <summary>GMS2 CItemOption::Deserialize: the title group's flag, then 9 groups of stat options, special options and a merge id.</summary>
+    public static ItemOptions ReadGms2Options(ByteReader r) {
+        var o = ItemOptions.ForGms2();
         o.TitleActive = r.ReadByte() == 1;
         for (int i = 0; i < 9; i++) {
             int basic = (ushort) r.ReadShort();
@@ -714,6 +714,14 @@ public static class ItemReader {
             o.MergeIds[i] = r.ReadInt();
         }
         o.MergeId = o.MergeIds[4];
+        return o;
+    }
+
+    /// <summary>Upstream Item.WriteTo after the appearance, GMS2: ItemStats (u8, then 9 sets of u16 count + (u16 id, BasicOption: i32 Value + f32 Rate),
+    /// u16 count + (u16 id, SpecialOption: f32 Rate + f32 Value), i32 merge id), ItemEnchant (the KMS fields with 8-byte options) and ItemLimitBreak
+    /// (8-byte options).</summary>
+    static void ReadGms2Status(ByteReader r, EquipItem it) {
+        it.Options = ReadGms2Options(r);
         var e = it.Enchant = new ItemEnchant();
         e.Level = r.ReadInt(); e.Charge = r.ReadInt(); e.Version = r.ReadByte();
         e.HistoryItemId = r.ReadLong(); e.Attempts = r.ReadInt(); e.Failures = r.ReadInt(); e.HistoryEnabled = r.ReadBool(); e.FailStack = r.ReadInt();

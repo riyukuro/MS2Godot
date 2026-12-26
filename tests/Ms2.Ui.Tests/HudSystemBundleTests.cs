@@ -115,6 +115,33 @@ public class HudSystemBundleTests
         Assert.That(Rt.ToNumber(h.Get(h.Entity, "y")), Is.EqualTo(dy), "top, plus dy");
     }
 
+    /// <summary>The Design Lab's project window is at the top right (the original's is at the bottom): the list stands beside it, whole
+    /// on a narrow stage too.</summary>
+    [Test]
+    [GameData]
+    public void ConstructHelpStandsBesideTheProjectWindow()
+    {
+        double taken = 0;
+        var c = new ConstructHelpDialogController { PlotMode = () => false, ServiceReady = () => true, TakenRight = () => taken };
+        var h = HudTests.Load(c, HudTests.Model());
+        var console = new GameMakerMainDialogController();
+        var m = HudTests.Load(console, HudTests.Model());
+        console.Layout(m.Player.StageW, m.Player.StageH);
+        taken = 1 - Rt.ToNumber(m.Get(m.Entity, "x")) / m.Player.StageW;
+        c.Layout(h.Player.StageW, h.Player.StageH);
+        double x = Rt.ToNumber(h.Get(h.Entity, "x")), w = Rt.ToNumber(h.Get(h.Entity, "width")), left = Rt.ToNumber(m.Get(m.Entity, "x"));
+        Assert.That(x + w, Is.LessThan(left).And.GreaterThan(left - 12), "right beside it");
+        taken = 0.9;
+        double whole = h.Player.StageW;
+        h.Player.StageW = (int)w + 60;
+        c.Layout(h.Player.StageW, h.Player.StageH);
+        Assert.That(Rt.ToNumber(h.Get(h.Entity, "x")), Is.InRange(0, 60), "whole on a narrow stage");
+        h.Player.StageW = whole;
+        taken = 0;
+        c.Layout(h.Player.StageW, h.Player.StageH);
+        Assert.That(Rt.ToNumber(h.Get(h.Entity, "x")), Is.EqualTo((int)h.Player.StageW - (int)w - 300), "the original's place without it");
+    }
+
     // vfunc_43 (:117-119): no cube map service, no placement
     [Test]
     [GameData]

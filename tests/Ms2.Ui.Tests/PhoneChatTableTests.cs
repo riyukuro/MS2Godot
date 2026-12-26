@@ -97,6 +97,29 @@ public class PhoneChatTableTests
     }
 
     [Test]
+    public void ALineUnderASeeThroughWindowIsAwayAndItsButtonStays()
+    {
+        var l = Screen(3120, 1440, 512, false, 145, 0);
+        var chat = new PhoneChat();
+        PhoneChatPlaces At(ChatRect over) => PhoneChatTable.At(l, null, 1.5, 0, 0, over);
+        chat.Place(At(default));
+        var (line, bubble, strip) = (chat.LineRect, chat.BubbleRect, chat.StripRect);
+        Assert.That((line.W, strip.W), Is.EqualTo((At(default).Line.W, strip.W)).And.Not.EqualTo((0.0, 0.0)));
+        double x = strip.X * 1.5, y = strip.Y * 1.5;
+        chat.Place(At(new(x - 500, y - 100, 600, 300)));
+        Assert.That((chat.StripRect.W, chat.LineRect, chat.BubbleRect), Is.EqualTo((0.0, bubble, bubble)), "nothing to see or to tap under the window but the button beside it");
+        Assert.That(chat.BubbleDrawn.W, Is.GreaterThan(0));
+        chat.Place(PhoneChatTable.At(l, null, 1.5, 0, 0, default, new(x - 500, y - 100, 600, 300)));
+        Assert.That(chat.StripRect.W, Is.Zero, "nor under the second window");
+        chat.Place(At(new(x - 700, y - 100, 600, 300)));
+        Assert.That((chat.StripRect, chat.LineRect), Is.EqualTo((strip, line)), "a window beside it leaves it alone");
+        chat.Open();
+        var window = chat.WindowRect;
+        chat.Place(At(new(x - 500, y - 100, 600, 300)));
+        Assert.That(chat.WindowRect, Is.EqualTo(window), "the open chat keeps its place");
+    }
+
+    [Test]
     public void AStageThatStartsFurtherInTakesThePartsAlong()
     {
         var l = Screen(3120, 1440, 512, false, 145, 0);
