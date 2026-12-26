@@ -60,6 +60,7 @@ public partial class ItemScrollWindowTests
         /// <summary>The window asks before it sends; it stays when it was refused; a box says that it is done.</summary>
         internal virtual bool Asks => false;
         internal virtual bool StaysRefused => true;
+        internal virtual bool Refuses => true;
         internal virtual bool TellsDone => true;
 
         internal Item Put(long uid, Item item, EquipItem record = null)
@@ -289,16 +290,18 @@ public partial class ItemScrollWindowTests
     }
 
     static readonly BoardLook[] Drawn = { BoardLook.Desktop, BoardLook.Phone };
-    static readonly ScrollKind[] Kinds = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Enchant, ScrollKind.Upgrade, ScrollKind.Remake };
+    static readonly ScrollKind[] Kinds = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Enchant, ScrollKind.Upgrade, ScrollKind.Remake, ScrollKind.PetTraining };
+    /// <summary>The kinds the server can say no to.</summary>
+    static readonly ScrollKind[] Refused = [.. Kinds.Where(static k => k != ScrollKind.PetTraining)];
     /// <summary>The kinds whose window ends with the answer.</summary>
-    static readonly ScrollKind[] Ending = [.. Kinds.Where(static k => k != ScrollKind.Remake)];
+    static readonly ScrollKind[] Ending = [.. Kinds.Where(static k => k is not (ScrollKind.Remake or ScrollKind.PetTraining))];
     /// <summary>The kinds whose answer names its item.</summary>
     static readonly ScrollKind[] Named = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Enchant };
 
     static Rig New(ScrollKind kind) => kind switch
     {
         ScrollKind.Repack => new Packing(), ScrollKind.Socket => new Sockets(), ScrollKind.Extract => new Looks(), ScrollKind.PetExtract => new PetLooks(),
-        ScrollKind.Enchant => new Enchanting(), ScrollKind.Upgrade => new Upgrading(), ScrollKind.Remake => new Rolling(),
+        ScrollKind.Enchant => new Enchanting(), ScrollKind.Upgrade => new Upgrading(), ScrollKind.Remake => new Rolling(), ScrollKind.PetTraining => new Training(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -330,7 +333,7 @@ public partial class ItemScrollWindowTests
 
     [GameData]
     [Test]
-    public void ANoSendsNothingAndTheNextPressAsksAgain([Values(ScrollKind.Extract, ScrollKind.PetExtract)] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
+    public void ANoSendsNothingAndTheNextPressAsksAgain([Values(ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.PetTraining)] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
     {
         var r = New(kind).Start(look);
         r.Pick(1);
@@ -383,7 +386,7 @@ public partial class ItemScrollWindowTests
 
     [GameData]
     [Test]
-    public void ARefusalSaysWhyAndGivesTheButtonBackOrEndsTheWindow([ValueSource(nameof(Kinds))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
+    public void ARefusalSaysWhyAndGivesTheButtonBackOrEndsTheWindow([ValueSource(nameof(Refused))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
     {
         var r = New(kind).Start(look);
         r.Pick(1);
@@ -445,6 +448,7 @@ public partial class ItemScrollWindowTests
         r.Hand.Run(1);
         Assert.That((r.Leaving, r.In), Is.EqualTo((false, 1L)));
         Assert.That(r.Hand.State.Board.Title, Is.Not.Empty);
+        if (!r.Refuses) return;
         r.Refuse();
         Assert.That(r.Leaving, Is.True, "refused, and without a scroll");
     }

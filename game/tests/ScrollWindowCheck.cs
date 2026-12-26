@@ -45,7 +45,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
 
     /// <summary>Each kind and how many requests its button sends at once; the others ask first.</summary>
     static readonly (string Name, int Sends)[] All =
-        [("takeback", 1), ("repack", 1), ("socket", 1), ("extract", 0), ("pets", 0), ("enchant2", 1), ("exchange3", 1), ("trading", 1), ("remake", 1), ("remakepet", 1)];
+        [("takeback", 1), ("repack", 1), ("socket", 1), ("extract", 0), ("pets", 0), ("training", 0), ("enchant2", 1), ("exchange3", 1), ("trading", 1), ("remake", 1), ("remakepet", 1)];
 
     /// <summary>What is measured of a window: all of a phone's page, and where the word on the button of the take-back window stands.</summary>
     string Seen(string name) => OnPhone ? "measure" : name == "takeback" ? "label 39" : "wait 0";
@@ -55,8 +55,10 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         .. All.SelectMany(k => new[]
         {
             "open " + k.Name, "wait 0.6", "away", Seen(k.Name), $"shot {k.Name}0", "put 0", "wait 0.6", Seen(k.Name), $"shot {k.Name}1", k.Name == "takeback" && !OnPhone ? "icons takeback 1" : "wait 0", k.Name is "enchant2" or "exchange3" or "remake" ? "cost rest" : "wait 0",
-            OnPhone ? "taptwice materials use" : "press", "wait 0.3", "sent " + k.Sends, $"shot {k.Name}2", "close", "wait 0.5",
+            OnPhone ? "taptwice materials use" : "press", "wait 0.3", "sent " + (k.Name == "training" && !OnPhone && Settings.OriginalInventory ? 1 : k.Sends), $"shot {k.Name}2", "close", "wait 0.5",
         }),
+        // the training's box is answered by its controller, as the box's yes does it
+        "open training", "put 0", "wait 0.6", "train", "wait 0.6", "shot training3", "sent 1", "trained", "wait 1.6", "away", OnPhone ? "measure" : "wait 0", "shot training4", OnPhone ? "tap materials use" : "press", "wait 0.6", "gone",
         // another look goes on with the roll that is out and with the choice
         "open remake", "put 0", "wait 0.6", OnPhone ? "tap materials use" : "press", "windows other", "answer 2", "wait 0.6", "shot other", "windows own", "wait 0.6", "away",
         OnPhone ? "measure" : "wait 0", "shot own", "sent 1",
@@ -223,6 +225,23 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         Show(c, "ShowPetExtraction", (Action<ItemScrollController.Held>)OpenPets);
     }
 
+    void FillTraining()
+    {
+        Fill(ScrollFor("PetTraining", static d => d.FunctionXmlInt("offsetExp") != 0), 4, d => d.IsPetItem && Tables.Pets.Find((uint)d.PetId) is { Type: 1 }, static _ => true);
+        foreach (var item in bag.Values) if (item.Uid != Scroll) (item.Record.PetLevel, item.Record.PetExp) = (1 + (int)(item.Uid - First) % 5, 3);
+    }
+
+    void OpenTraining(ItemScrollController.Held held)
+    {
+        var c = new ItemPetTrainingDialogController
+        {
+            TakeOver = held, UseItem = (uid, arg) => { sent++; Asked.Add($"use {uid} {arg}"); }, Find = Bag, BagItems = () => bag.Values, Notice = Said, Text = key => Tables.Common(key) ?? key,
+        };
+        c.SetOwner(held.Scroll);
+        Use("petTrainingStage");
+        Show(c, "ShowPetTraining", (Action<ItemScrollController.Held>)OpenTraining);
+    }
+
     // ---- the enchant scroll: the server says what it is, and what it makes of an item
 
     EnchantScrollBook book;
@@ -380,6 +399,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
             "socket" => (FillSocket, () => OpenSocket(new(Scroll))),
             "extract" => (FillExtract, () => OpenExtract(new(Scroll))),
             "pets" => (FillPets, () => OpenPets(new(Scroll))),
+            "training" => (FillTraining, () => OpenTraining(new(Scroll))),
             "enchant1" or "enchant2" or "enchant3" or "enchant5" => (FillEnchant, () => OpenEnchant(kind[^1] - '0')),
             "exchange5" or "exchange3" or "exchange1" or "exchange0" => (() => FillExchange(ItemExchangeScroll.TypeExchange, kind[^1] - '0'), () => OpenExchange(new(Scroll))),
             "trading" => (() => FillExchange(ItemExchangeScroll.TypeTrading, -1), () => OpenExchange(new(Scroll))),
@@ -480,6 +500,9 @@ public partial class ScrollWindowDriver : WorkWindowDriver
                 await Frames(2);
                 Check(window.Native == null == Settings.OriginalInventory, "the window is drawn as it is set");
                 break;
+            case "train": ((ItemPetTrainingDialogController)window).SendTrainingRequest(); break;
+            case "trained": ((ItemPetTrainingDialogController)window).OnTrainingComplete(); break;
+            case "gone": Check(window.IsClosed, "the window is closed"); break;
             case "sent": Check(sent == Int(a, 0), $"{sent} requests were sent"); break;
             case "answer": Answer(Int(a, 0)); break;
             case "keepers": keepers = Int(a, 0, 0); break;

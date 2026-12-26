@@ -99,6 +99,12 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
         }
         // what comes of the item stands under it
         if (ShowsMade) room = Made(room);
+        if (Board.Gauge is { } far)
+        {
+            int high = M.S(72);
+            Gauge(item.Parts, "item", new PhoneRect(room.X, room.Y + room.H - high, room.W, high), far.Share, far.Text);
+            room = room with { H = room.H - high - M.Gap };
+        }
         SheetLines(item, values, room);
     }
 
