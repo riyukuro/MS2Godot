@@ -113,11 +113,10 @@ public sealed class NativeRewardNotify : NativeHudPart
     string Text(object of, string field) => Host.Get(of, field) is { } v && !Rt.IsUndef(v) ? Rt.ToString(v) : "";
     int Number(object of, string field) => Rt.ToNumber(Host.Get(of, field)) is var v && double.IsFinite(v) ? (int)v : 0;
 
-    /// <summary>A toast to show now or after those before it. The same news as one that shows or waits is dropped, and so is a new
-    /// skill level while the skill book is open.</summary>
+    /// <summary>A toast to show now or after those before it. The same news as one that shows or waits is dropped.</summary>
     public void Append(object reward)
     {
-        if (Read(reward) is not { } toast || toast.Type == LevelUp && bookOpen) return;
+        if (Read(reward) is not { } toast) return;
         if (Shown != null && Shown.SameNews(toast)) return;
         foreach (var other in waiting) if (other.SameNews(toast)) return;
         waiting.Enqueue(toast);
@@ -130,17 +129,17 @@ public sealed class NativeRewardNotify : NativeHudPart
         if (Shown != null) Next();
     }
 
-    /// <summary>The skill book opened or closed: with it open nobody has to be told of a new skill level.</summary>
+    /// <summary>The skill book opened or closed: while it is open nobody has to be told of a new skill level. One that waits is
+    /// passed over only when the book is open at its turn.</summary>
     public void SkillBook(bool open)
     {
         bookOpen = open;
-        if (!open) return;
-        for (int n = waiting.Count; n > 0; n--) if (waiting.Dequeue() is { } toast && toast.Type != LevelUp) waiting.Enqueue(toast);
-        if (Shown?.Type == LevelUp) Next();
+        if (open && Shown?.Type == LevelUp) Next();
     }
 
     void Next()
     {
+        while (bookOpen && waiting.Count > 0 && waiting.Peek().Type == LevelUp) waiting.Dequeue();
         Show(waiting.Count > 0 ? waiting.Dequeue() : null);
         if (Shown is { } toast) Came?.Invoke(toast.Type == BoxOpen ? toast.Next : toast.Type);
     }

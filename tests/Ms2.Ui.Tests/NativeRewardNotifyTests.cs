@@ -117,6 +117,9 @@ public class NativeRewardNotifyTests
         ("book opens", [(0, Do(Up, Item(1))), (30, BookOpen)]),
         ("book opens, nothing waits", [(0, Up), (30, BookOpen)]),
         ("book opens, a level waits", [(0, Do(Item(1), Up, Item(2))), (30, BookOpen)]),
+        ("book opens and shuts, a level waits", [(0, Do(Item(1), Up, Item(2))), (30, BookOpen), (40, BookShut)]),
+        ("book opens, a level comes, book shuts", [(0, Item(1)), (30, Do(BookOpen, Up, Item(2))), (40, BookShut)]),
+        ("book open at the last one's turn", [(0, Do(Item(1), Up)), (30, BookOpen), (400, Do(BookShut, Item(2)))]),
         ("book shut again", [(0, Do(BookOpen, BookShut, Up))]),
         ("pressed", [(0, Do(Up, Item(1))), (30, Click)]),
         ("pressed at once", [(0, Do(Up, Item(1))), (15, Click)]),
@@ -216,6 +219,50 @@ public class NativeRewardNotifyTests
         Assert.That(seen.Select(s => s[..3]), Is.EqualTo(new[] { "ach", "ico", "exp" }).Or.EqualTo(new[] { "ach", "ico", "ico", "exp" }));
         Assert.That(rig.Told, Is.EqualTo(new[] { "system_Trophy_Hero" }), "its sound plays once");
         Assert.That(rig.C.Pending, Is.Zero);
+    }
+
+    /// <summary>What the toasts' own queue has dropped does not come back with the other form.</summary>
+    [Test, GameData]
+    public void ADroppedToastStaysAwayInTheOtherForm([Values] bool native)
+    {
+        List<string> Rest(Rig rig)
+        {
+            var seen = new List<string>();
+            for (int f = 0; f < 1000; f++)
+            {
+                string now = rig.Shown().Split('@')[0] + " " + rig.Title();
+                if (now.Length > 1 && (seen.Count == 0 || seen[^1] != now)) seen.Add(now);
+                rig.Frame();
+            }
+            return seen;
+        }
+        Action<Rig> named(int id, string name) => r => r.C.ShowItem(id, 2, 0xffffff, name, "x.png", false);
+
+        var same = new Rig(native);
+        Do(named(1, "A"), named(1, "A"), named(2, "B"), named(2, "B"), Exp)(same);
+        for (int i = 0; i < 400 && !same.Title().Contains('B'); i++) same.Frame();
+        same.Switch();
+        var left = Rest(same);
+        Assert.That(left, Has.Count.EqualTo(2), string.Join("; ", left));
+        Assert.That(left[0], Does.StartWith("icon").And.Contains("B"));
+        Assert.That(left[1], Does.StartWith("exp"));
+
+        // passed over with the skill book open: the level that waited is news no more
+        var book = new Rig(native);
+        Do(Trophy, Up)(book);
+        book.Run(5);
+        BookOpen(book);
+        for (int i = 0; i < 400 && book.Shown().Length > 0; i++) book.Frame();
+        BookShut(book);
+        book.Switch();
+        Assert.That(Rest(book), Is.Empty);
+
+        var waits = new Rig(native);
+        Do(Trophy, Up, Item(1))(waits);
+        waits.Run(5);
+        BookOpen(waits);
+        waits.Switch();
+        Assert.That(Rest(waits).Select(s => s.Split(' ')[0]), Is.EqualTo(new[] { "achieve", "icon" }));
     }
 
     [Test, GameData]
