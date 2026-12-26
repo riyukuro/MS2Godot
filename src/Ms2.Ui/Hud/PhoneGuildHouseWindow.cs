@@ -28,6 +28,7 @@ public sealed class PhoneGuildHouseWindow : PhoneGuildPages
     {
         Model.Size = () => (M.Screen.Width, M.Screen.Height);
         Model.Changed = Changes;
+        Model.StepBack = StepBack;
     }
 
     /// <summary>The words that wait for the translator.</summary>
