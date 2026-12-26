@@ -561,6 +561,29 @@ public class RevivalWindowTests
         Assert.That(c.IsClosed);
     }
 
+    /// <summary>Every second has the figure that the movie shows for it.</summary>
+    [Test, GameData]
+    public void TheFigureIsTheMovies()
+    {
+        var movie = Countdown(false);
+        var own = Countdown(true);
+        var bar = ((AutoReviveHost)own.C.Native).Bar;
+        var seen = new List<int>();
+        for (uint now = 1500; now < 13_000; now += 1000)
+        {
+            movie.C.Update(now);
+            own.C.Update(now);
+            movie.H.Player.Tick();
+            object times = movie.H.Get(movie.H.Entity, "m_times");
+            Assert.That(bar.Number > 0, Is.EqualTo(movie.H.Get(times, "visible")), $"{movie.C.RemainSeconds} seconds");
+            if (bar.Number == 0) continue;
+            foreach (string clip in new[] { "m_number", "m_numberOutline" })
+                Assert.That(AutoReviveBar.FrameOf(bar.Number), Is.EqualTo(Convert.ToInt32(movie.H.Get(movie.H.Get(times, clip), "currentFrame")) - 1), $"{clip}, {movie.C.RemainSeconds} seconds");
+            seen.Add(bar.Number);
+        }
+        Assert.That(seen, Is.EqualTo(new[] { 9, 8, 7, 6, 5, 4, 3, 2, 1 }));
+    }
+
     [Test, GameData]
     public void ADrawingThatTakesTheOthersPlaceShowsTheSecondAtOnce()
     {

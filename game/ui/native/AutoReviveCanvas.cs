@@ -31,8 +31,8 @@ public sealed partial class AutoReviveCanvas : NativeWindowCanvas
         Band(p);
         for (int n = 1; n <= AutoReviveBar.MostShown; n++)
         {
-            p.Get(Timer + "/" + Figure, n);
-            p.Get(Timer + "/" + Light, n);
+            p.Get(Timer + "/" + Figure, AutoReviveBar.FrameOf(n));
+            p.Get(Timer + "/" + Light, AutoReviveBar.FrameOf(n));
         }
     }
 
@@ -56,8 +56,9 @@ public sealed partial class AutoReviveCanvas : NativeWindowCanvas
         light.Clear();
         frame = -1;
         if (bar.Number == 0) return;
-        DrawPicture(figure, pics.Get(Timer + "/" + Figure, bar.Number), Vector2.Zero);
-        DrawPicture(light, pics.Get(Timer + "/" + Light, bar.Number), Vector2.Zero);
+        int figureFrame = AutoReviveBar.FrameOf(bar.Number);
+        DrawPicture(figure, pics.Get(Timer + "/" + Figure, figureFrame), Vector2.Zero);
+        DrawPicture(light, pics.Get(Timer + "/" + Light, figureFrame), Vector2.Zero);
         if (bar.Number != shown) time = 0;
         shown = bar.Number;
         PlaceNumber((int)(time * Fps));
