@@ -190,6 +190,8 @@ public abstract class ScrollDialogController : UiController
     MessageBoxData question;
     /// <summary>A question of this window is on the screen, or waits behind another one: nothing is asked or sent beside it.</summary>
     public bool Asking => question != null && BoxShown(question);
+    /// <summary>The item the open question is about; 0 for none.</summary>
+    protected long AskedAbout => Asking ? question.ItemUid : 0;
     public Func<MessageBoxData, bool> BoxShown = MessageBoxQueue.Contains;
     /// <summary>Takes back the box of this window.</summary>
     public Action<MessageBoxData> CloseBox = MessageBoxQueue.Withdraw;

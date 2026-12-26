@@ -147,6 +147,7 @@ public abstract class ItemScrollController : ScrollDialogController
     {
         if (Holding) return;
         if (InBag(Used) == null) { Close(); return; }
+        if (AskedAbout != 0 && (InBag(AskedAbout) is not { } about || !Fits(about))) DropBox();
         if (Inside is not { } held) { Refresh(); return; }
         if (InBag(held.Uid) is not { } item || !Fits(item)) { DropBox(); Empty(); }
         else if (item != held) PutIn(item);

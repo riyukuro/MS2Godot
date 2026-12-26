@@ -390,6 +390,7 @@ public sealed partial class ItemSocketScrollDialogController : ItemScrollControl
         var row = Row(scroll);
         int err = ItemSocketScroll.Check(target, row, Model.IsFeatureEnabled);
         if (err != ItemSocketScroll.Ok) { ShowError(err); return; }
+        DropBox();
         PutIn(target);
     }
 
