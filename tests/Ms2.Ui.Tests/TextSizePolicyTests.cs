@@ -78,6 +78,9 @@ public class TextSizePolicyTests
         Assert.That(Scale(24f, "m_desc", "uimeratmarketdialog"), Is.EqualTo(1f), "one line on a banner");
         Assert.That(Scale(120f, "m_desc", "uimeratmarketdialog"), Is.EqualTo(1.5f), "the special tab's lines");
         Assert.That(Scale(24f, "m_desc", "uitalkcinematic"), Is.EqualTo(1.5f), "another movie's text");
+        Assert.That(TextSizePolicy.ComputeScale(150, 14f, 380f, 22f, 1.2f, false, false, true, false, "m_notice", "uimeratmarketdialog"), Is.EqualTo(1f),
+            "the hint between the basket's title and its check box");
+        Assert.That(TextSizePolicy.ComputeScale(150, 14f, 380f, 22f, 1.2f, false, false, true, false, "m_notice", "uimarketbilldialog"), Is.EqualTo(1.5f), "another movie's hint");
     }
 
     [Test]
