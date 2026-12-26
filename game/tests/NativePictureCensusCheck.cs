@@ -122,6 +122,10 @@ public partial class NativePictureCensusCheck : Node
     /// <summary>The white flash of a lapenshard's success: <see cref="SweepSteps"/> draws what it adds to its colours.</summary>
     static bool Stepped(string movie, string what) => movie == LapenshardCanvas.MovieName && what == "colour offset at depth 13";
 
+    /// <summary>The light over a pressed level tile of the dungeon finder: it adds 4 of 255 at an eighth of its strength, half a step
+    /// of one colour, so nothing of it can be seen.</summary>
+    static bool TooFaint(string movie, string what) => movie == FinderCanvas.Movie && what is ("colour offset at depth 3" or "colour offset at depth 14");
+
     /// <summary>Whether the symbol is a slot's cooldown clock or the gauge of its charges, or has one somewhere inside.</summary>
     static bool HoldsClock(NativeArt layouts, string movie, string symbol)
     {
@@ -187,7 +191,7 @@ public partial class NativePictureCensusCheck : Node
                     var pic = p.Get(symbol, f, Transform2D.Identity, f);
                     frames++; quads += pic.Quads.Count;
                     foreach (string what in pic.Left)
-                        if (!NeverShown(movie, what) && !Stepped(movie, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
+                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !TooFaint(movie, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
                             left_.TryAdd($"{symbol}: {what}", $"frame {f}, children {string.Join(" ", (found.Scope.Symbol(found.Id)?["timeline"]?["children"] as JsonArray)?.Select(c => (string)c["name"] ?? "-").Distinct() ?? [])}");
                 }
                 if (found.Scope.Symbol(found.Id)?["timeline"]?["children"] is JsonArray children)

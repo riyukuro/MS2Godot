@@ -29,6 +29,8 @@ public sealed partial class RoomCanvas : PlainCanvas
         "$s_dungeon_room_dungeon_info", "$s_dungeon_room_require_info", "$s_dungeon_room_reward_name", "$s_dungeon_room_mission", "$s_dungeon_room_seasonRank_reward",
     };
     static readonly string[] Panels = { "m_subPanel0", "m_subPanel1", "m_subPanel2", "m_subPanel3", "m_subPanel4" };
+    /// <summary>The description and the missions stand on the bare board: their panels hold texts and rows only.</summary>
+    static bool HasGround(int panel) => panel is 1 or 2 or 4;
 
     readonly RoomWindow win;
     readonly RoomWindowHost host;
@@ -64,7 +66,7 @@ public sealed partial class RoomCanvas : PlainCanvas
         foreach (string ground in new[] { Dialog, Info, Summary, Gauge }) Own(p, ground);
         foreach (string child in new[] { "m_title", "m_subTitle", "m_clearCount", "m_findHelperStatus", "m_rewardIcon1", "m_rewardIcon2", "m_rewardText1", "m_rewardText2",
                      "m_enterStatusText", "m_cooldownIcon", "m_dungeonHelpEvent" }) Only(p, Info, child);
-        for (int i = 0; i < Panels.Length; i++) Own(p, Contents, within: Panels[i]);
+        for (int i = 0; i < Panels.Length; i++) if (HasGround(i)) Own(p, Contents, within: Panels[i]);
         Inner(p, 0, "m_dungeonDesc");
         Inner(p, 1, "m_limitText");
         Inner(p, 1, "m_requireCondition");
@@ -335,7 +337,7 @@ public sealed partial class RoomCanvas : PlainCanvas
         {
             if (!s.Open) continue;
             var at = At(0, s.PanelY);
-            DrawPicture(panels, Own(pics, Contents, within: Panels[s.Tab]), at - PlaceOf(s.Tab));
+            if (HasGround(s.Tab)) DrawPicture(panels, Own(pics, Contents, within: Panels[s.Tab]), at - PlaceOf(s.Tab));
             switch (s.Tab)
             {
                 case 0: Html(panels, Description, b.Description, at); break;
