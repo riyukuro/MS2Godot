@@ -90,9 +90,9 @@ public partial class LiveSession
                 Say($"the list {Win().Open}, {palette().Holder.Cubes.Count} pieces");
                 shot("furnish_list.png");
                 check($"{step}: the list has pieces", Win().Open && palette().Holder.Cubes.Count > 0);
-                await Tap(Win(), Win().Goods, "piece 0");
+                await Tap(Win(), Win().Goods, "piece " + Math.Min(1, palette().Holder.Cubes.Count - 1));
                 await frames(30);
-                await Tap(Win(), Win().Details, "use");
+                if (Win().Open) await Tap(Win(), Win().Details, "use");
                 await frames(60);
                 Say($"the hand {palette().Holder.SelectedItemId}, the list {Win()?.Open}");
                 shot("furnish_hand.png");
@@ -134,13 +134,15 @@ public partial class LiveSession
             int row = palette().Holder.Cubes.ToList().FindIndex(c => c.ItemId == id);
             check($"{step}: the piece is found", row >= 0);
             shot("furnish_found.png");
+            // the first piece found is chosen already: a tap on it goes back to the house with it, as "use" does
+            bool already = row == palette().ShownRow;
             await Tap(Win(), Win().Goods, "piece " + row);
             await until(() => palette().Holder.SelectedItemId == id, 60 * 5);
             await frames(30);
             Say("the piece is chosen");
             check($"{step}: it is in the hand", palette().Holder.SelectedItemId == id);
             shot("furnish_chosen.png");
-            await Tap(Win(), Win().Details, "use");
+            if (!already) await Tap(Win(), Win().Details, "use");
             check($"{step}: the house is free again", !Win().Open);
 
             int Placed() => player?.Cubes?.Cells?.CountCubesByItemId(id) ?? 0;
