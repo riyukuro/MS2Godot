@@ -99,31 +99,20 @@ public partial class CrowdCostCheck
     /// <summary>The crowd held still, as the change left it and with every material on its own again.</summary>
     async Task SwitchedPictures(string name, string state, Crowd c)
     {
+        held = c;
         c.Still = true;
         Engine.TimeScale = 0;
         c.Layer.ProcessMode = ProcessModeEnum.Disabled;
         for (int i = 0; i < 4; i++) await Frame();
         var (over, calls, plainCalls) = SwitchedPicture(name, state);
         if (calls >= plainCalls) fails.Add($"{name} {state}: {calls} calls with the tables, {plainCalls} without");
-        if (over > 0)
-        {
-            // Of two pieces at the very same depth the one drawn last is seen, and which that is depends on numbers the engine
-            // gave materials, shaders and buffers as they came. With an order of our own only faults are left.
-            var own = c.Bodies.SelectMany(MaterialsOf).Distinct().ToList();
-            for (int i = 0; i < own.Count; i++) RenderingServer.MaterialSetRenderPriority(own[i].GetRid(), i % 255 - 127);
-            var (still, _, _) = SwitchedPicture(name, state + "-ordered");
-            foreach (var m in own) RenderingServer.MaterialSetRenderPriority(m.GetRid(), m.RenderPriority);
-            if (still > 0 || over > SameDepth) fails.Add($"{name} {state}: {over} pixels differ from the picture without the tables, {still} with a fixed draw order");
-        }
+        Judge(name, state, over, () => SwitchedPicture(name, state + "-ordered").Over);
         c.Layer.ProcessMode = ProcessModeEnum.Inherit;
         Engine.TimeScale = 1;
         c.Still = false;
         // every material moved at once for the picture: that is over before the next stretch
         for (int i = 0; i < 10; i++) await Frame();
     }
-
-    // pixels where two pieces of a crowd lie at the very same depth: single ones, not a face or a seam
-    const int SameDepth = 8;
 
     /// <summary>One frame both ways: the pixels that differ and the draw calls with the tables and without.</summary>
     (int Over, double Calls, double Plain) SwitchedPicture(string name, string state)

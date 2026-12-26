@@ -12,11 +12,36 @@ public partial class CrowdCostCheck
 {
     // the most two pictures of one frame may differ in one channel of one pixel
     const int SameWithin = 2;
+    // the most pixels that may show the other one of two pieces at the very same depth
+    const int SameDepth = 8;
+    // the crowd on show
+    Crowd held;
+
+    /// <summary>Of two pieces at the very same depth the one drawn last is seen, and which that is depends on numbers the engine
+    /// gave materials, shaders and buffers as they came. So a few pixels are looked at again with an order of our own: what
+    /// differs then is a fault.</summary>
+    void Judge(string name, string state, int over, Func<int> ordered)
+    {
+        if (over == 0) return;
+        int still = InOrder(ordered);
+        GD.Print(F($"crowd SAME [{name} {state}] with a fixed draw order: {still} pixels over {SameWithin}"));
+        if (still > 0 || over > SameDepth) fails.Add($"{name} {state}: {over} pixels differ from the picture without the tables, {still} with a fixed draw order");
+    }
+
+    int InOrder(Func<int> look)
+    {
+        var own = held.Bodies.SelectMany(MaterialsOf).Distinct().ToList();
+        for (int i = 0; i < own.Count; i++) RenderingServer.MaterialSetRenderPriority(own[i].GetRid(), i % 255 - 127);
+        int over = look();
+        foreach (var m in own) RenderingServer.MaterialSetRenderPriority(m.GetRid(), m.RenderPriority);
+        return over;
+    }
 
     async Task SamePictures(string name, string state, Crowd c)
     {
         if (!DrawTables.On && !oneWay) { fails.Add("MS2_CROWD_SAME without the draw tables (MS2_DRAW_TABLES=1, the patched engine)"); return; }
         // the time stands still, for the scripts, the clips and the shaders
+        held = c;
         c.Still = true;
         Engine.TimeScale = 0;
         c.Layer.ProcessMode = ProcessModeEnum.Disabled;
@@ -154,6 +179,8 @@ public partial class CrowdCostCheck
                         Variant.Type.Basis => new Basis(Quaternion.FromEuler(new Vector3(Next(), Next(), Next()))),
                         Variant.Type.Transform3D => new Transform3D(new Basis(Quaternion.FromEuler(new Vector3(Next(), Next(), Next()))), Vector3.Zero),
                         Variant.Type.Projection => new Projection(new Transform3D(new Basis(Quaternion.FromEuler(new Vector3(Next(), Next(), Next()))), Vector3.Zero)),
+                        // key count * 4 + type (field_uv.gdshaderinc): with no key at all the shader reads outside its list
+                        Variant.Type.PackedInt32Array when id == "uv_ctl_keys" => Enumerable.Range(0, 16).Select(_ => 4 + pick.Next(16)).ToArray(),
                         Variant.Type.PackedInt32Array => Enumerable.Range(0, 16).Select(_ => pick.Next(4)).ToArray(),
                         Variant.Type.PackedFloat32Array => Enumerable.Range(0, 16).Select(_ => Next()).ToArray(),
                         Variant.Type.PackedVector2Array => Enumerable.Range(0, 16).Select(_ => new Vector2(Next(), Next())).ToArray(),
@@ -168,7 +195,7 @@ public partial class CrowdCostCheck
             rounds.Add(round);
         }
         // the values change in the same steps both ways: shader code set anew also changes which of two pieces in one place is drawn last
-        List<Image> Steps(bool plainly)
+        List<Image> Steps(bool plainly, List<List<(ShaderMaterial Of, string Name, Variant Before, Variant Value)>> rounds)
         {
             var codes = SetForm(plainly);
             var shots = new List<Image>();
@@ -182,14 +209,30 @@ public partial class CrowdCostCheck
             for (int i = 0; i < codes.Count; i++) codes[i].Of.Code = codes[i].Code;
             return shots;
         }
-        var tables = Steps(false);
-        var plain = Steps(true);
-        for (int i = 0; i < plain.Count; i++)
+        int[] Looked(string mark, List<List<(ShaderMaterial Of, string Name, Variant Before, Variant Value)>> some)
         {
-            string what = $"{state}-every{i / 2}{(i % 2 == 0 ? "" : "-back")}";
-            Differs(name, what, tables[i], plain[i], "");
-            tables[i].Dispose();
-            plain[i].Dispose();
+            var tables = Steps(false, some);
+            var plain = Steps(true, some);
+            var over = new int[plain.Count];
+            for (int i = 0; i < plain.Count; i++)
+            {
+                over[i] = Differs(name, $"{state}-every{mark}{(some == rounds ? i / 2 : "")}{(i % 2 == 0 ? "" : "-back")}", tables[i], plain[i]);
+                tables[i].Dispose();
+                plain[i].Dispose();
+            }
+            return over;
+        }
+        var first = Looked("", rounds);
+        for (int i = 0; i < rounds.Count; i++)
+        {
+            int k = i, apart = Math.Max(first[i * 2], first[i * 2 + 1]);
+            if (apart == 0) continue;
+            int left = 0;
+            Judge(name, $"{state}-every{k}", apart, () => left = Looked($"{k}-ordered", [rounds[k]]).Max());
+            if (left == 0) continue;
+            // the values without which the difference is gone
+            foreach (var v in rounds[k].Select(x => x.Name).Distinct().ToList())
+                if (InOrder(() => Looked($"{k}-no-{v}", [rounds[k].Where(x => x.Name != v).ToList()]).Max()) == 0) GD.Print(F($"crowd EVERY [{name} {state}] round {k}: the difference is of {v}"));
         }
         GD.Print(F($"crowd EVERY [{name} {state}] {materials.Count} materials, {names.Count} values"));
         // a plain picture where a list of pictures belongs is this one material's mistake: all the others are drawn as before
@@ -279,11 +322,16 @@ public partial class CrowdCostCheck
         return shaders;
     }
 
-    void Differs(string name, string state, Image tables, Image plain, string more)
+    int Differs(string name, string state, Image tables, Image plain)
     {
         var (most, over) = Differ(tables, plain);
-        GD.Print(F($"crowd SAME [{name} {state}] most {most} of 255, {over} pixels over {SameWithin}{more}"));
-        if (over > 0) fails.Add($"{name} {state}: {over} pixels differ from the picture without the tables");
+        GD.Print(F($"crowd SAME [{name} {state}] most {most} of 255, {over} pixels over {SameWithin}"));
+        Save(name, state, tables, plain);
+        return over;
+    }
+
+    static void Save(string name, string state, Image tables, Image plain)
+    {
         if (Env("MS2_CROWD_SHOT", "") is not { Length: > 0 } shot) return;
         tables.SavePng($"{shot}-{name}-{state}-tables.png");
         plain.SavePng($"{shot}-{name}-{state}-plain.png");
@@ -293,6 +341,11 @@ public partial class CrowdCostCheck
     {
         if (oneWay) { Kept(name, state); return; }
         if (traced) { CompareTraced(name, state); return; }
+        Judge(name, state, BothWays(name, state), () => BothWays(name, state + "-ordered"));
+    }
+
+    int BothWays(string name, string state)
+    {
         using var tables = Held();
         using var again = Held();
         double calls = Calls();
@@ -307,10 +360,8 @@ public partial class CrowdCostCheck
         var (most, over) = Differ(tables, plain);
         var (backMost, backOver) = Differ(tables, back);
         GD.Print(F($"crowd SAME [{name} {state}] {shaders.Count} shaders, {calls:F0} calls against {plainCalls:F0}: most {most} of 255, {over} pixels over {SameWithin} (drawn twice {noise}, put back {backMost}/{backOver})"));
-        if (over + backOver > 0) fails.Add($"{name} {state}: {over} pixels differ from the picture without the tables ({backOver} after putting them back)");
-        if (Env("MS2_CROWD_SHOT", "") is not { Length: > 0 } shot) return;
-        tables.SavePng($"{shot}-{name}-{state}-tables.png");
-        plain.SavePng($"{shot}-{name}-{state}-plain.png");
+        Save(name, state, tables, plain);
+        return Math.Max(over, backOver);
     }
 
     // MS2_CROWD_SAME=2: each held frame is only saved and its draws counted, whatever the engine: two engines are compared by the files
