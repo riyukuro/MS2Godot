@@ -695,6 +695,9 @@
   <data name="$s_ms2godot_bag_learn" xml:space="preserve">
     <value>習得</value>
   </data>
+  <data name="$s_ms2godot_bag_how" xml:space="preserve">
+    <value>インベントリでは、タップしてから「{0}」。</value>
+  </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
     <value>このアイテムは取引に出せません。</value>
   </data>

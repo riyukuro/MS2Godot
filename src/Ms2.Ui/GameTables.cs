@@ -1702,13 +1702,35 @@ public sealed partial class GameTables
         if (t < 0) return "";
         long key = (long)id << 3 | (uint)t;
         lock (itemDescTexts)
-            if (itemDescTexts.TryGetValue(key, out var kept)) return TouchWords.Shown(ReservedWords.ReplaceGenderForms(kept));
+            if (itemDescTexts.TryGetValue(key, out var kept)) return ForAFinger(id, t, ReservedWords.ReplaceGenderForms(kept));
         var up = updated;
-        string text = (up != null && up.Items.TryGetValue(id, out var row) ? row.GetValueOrDefault(tag) : ItemDescriptions.Text(id, t)) ?? "";
+        string text = RowOf(up, id, t);
         if (text.Contains('$')) text = ReservedWords.ReplaceObjectWords(text);
         lock (itemDescTexts) if (up == updated && !itemDescTexts.TryAdd(key, text)) text = itemDescTexts[key];
-        return TouchWords.Shown(ReservedWords.ReplaceGenderForms(text));
+        return ForAFinger(id, t, ReservedWords.ReplaceGenderForms(text));
     }
+
+    string RowOf(UpdatedStrings up, int id, int tag) =>
+        (up != null && up.Items.TryGetValue(id, out var row) ? row.GetValueOrDefault(Ms2.Ui.Items.ItemDescriptionTable.Tags[tag]) : ItemDescriptions.Text(id, tag)) ?? "";
+
+    /// <summary>An item's text for the screen. After a finger, the text of an item that the bag's main button uses says to tap it, and a line of
+    /// ours below names the button: once per item, in the first of the texts the tooltip shows that asks for the click.</summary>
+    string ForAFinger(int id, int tag, string text)
+    {
+        if (!TouchWords.On || text.Length == 0) return text;
+        if (!TouchWords.OfItem(text, out var tap)) return tap;
+        var act = Hud.InventoryController.UsualAct(Items.Get(id));
+        if (act == Hud.BagMain.None) return TouchWords.Swapped(text);
+        foreach (int t in howTags)
+        {
+            if (t == tag) return tap + "\n" + OwnWords.Row(HowKey).Replace("{0}", Hud.InventoryController.UsualLabel(act, Common), StringComparison.Ordinal);
+            if (TouchWords.OfItem(RowOf(updated, id, t), out _)) break;
+        }
+        return tap;
+    }
+    const string HowKey = Hud.InventoryController.OfferKey + "how";
+    // the guide's text stands last in the tooltip
+    static readonly int[] howTags = Array.ConvertAll(new[] { "guideDescription", "tooltipDescription", "mainDescription" }, t => Array.IndexOf(Ms2.Ui.Items.ItemDescriptionTable.Tags, t));
     readonly Dictionary<long, string> itemDescTexts = new();
     Ms2.Ui.Items.ItemDescriptionTable itemDescriptions;
     /// <summary>Gives these tables the item descriptions to use before the first read, for the tests (a table of their
