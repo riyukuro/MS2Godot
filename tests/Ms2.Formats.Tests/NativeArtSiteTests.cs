@@ -48,10 +48,10 @@ public class NativeArtSiteTests
     {
         var found = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (file, text) in Sources())
-            foreach (Match m in Regex.Matches(text, @"\bStartPart\((?!UiAssets )([^;]*)\)"))
+            foreach (Match m in Regex.Matches(text, @"\bStartPart\((?!UiAssets )([^;{]*)\)"))
             {
                 if (file == "ui/native/NativeWindowArt.cs") continue;       // Start's own call
-                var ask = Regex.Match(m.Groups[1].Value, @"(\w+)\.(Ask\w*)\s*$");
+                var ask = Regex.Match(m.Groups[1].Value, @"(\w+)\.(Ask\w*)[\s)]*$");
                 found.TryAdd(ask.Success ? $"{ask.Groups[1].Value}.{ask.Groups[2].Value}" : m.Value, file);
             }
         Assert.That(found.Keys.Except(Parts.Keys).Select(k => $"game/{found[k]}: {k}"), Is.Empty,
