@@ -1,7 +1,10 @@
 using System.Linq;
 using Godot;
+using Ms2.Net.Packets;
+using Ms2.Quest;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
 
 namespace Ms2Godot.Ui;
 
@@ -49,6 +52,33 @@ public partial class HudScene
         uiRoot.AddChild(m);
     }
 
+    /// <summary>A scroll that is used on an item of the bag: it hears of every change of the bag for as long as it is there.</summary>
+    void ShowItemScroll(ScrollStage stage, ItemScrollController c, Action<ItemScrollController.Held> again)
+    {
+        c.Unloaded += WatchBag(c.BagChanged);
+        ShowScroll(stage, c, () => c.Unanswered, again);
+    }
+
+    // ---- the bag's items a window that has them inside can ask about
+
+    static bool Gear(Ms2Godot.Net.LiveSession live, EquipItem e, ItemData d) => live.Items.TabOf?.Invoke(e.Id) == 0;
+    static bool Pets(Ms2Godot.Net.LiveSession live, EquipItem e, ItemData d) => d.IsPetItem;
+    static bool GearOrPet(Ms2Godot.Net.LiveSession live, EquipItem e, ItemData d) => d.IsPetItem || Gear(live, e, d);
+
+    IEnumerable<Item> BagOf(Ms2Godot.Net.LiveSession live, Func<Ms2Godot.Net.LiveSession, EquipItem, ItemData, bool> kind)
+    {
+        foreach (var e in live.Items.All)
+            if (hudModel.Tables.Items.Get(e.Id) is { } d && kind(live, e, d) && InventoryController.ToItem(e, hudModel.Tables.Items) is { } item) yield return item;
+    }
+
+    /// <summary>A command as the window's movie raises it, for a scripted run in either look.</summary>
+    static bool CallScroll(ScrollStage stage, ScrollDialogController c, object[] call)
+    {
+        if (c.Native == null) stage.Movie.Player.External?.Invoke(stage.Movie.Host.Id, call);
+        else c.OnCallback((string)call[0], call[1..]);
+        return true;
+    }
+
     readonly DrawnLook[] scrollLooks = [.. ScrollPlan.All.Select(static plan => new DrawnLook(plan.Movie, pics => Native.ScrollCanvas.Ask(pics, plan)))];
 
     DrawnLook LookOf(ScrollPlan plan) => scrollLooks[ScrollPlan.All.IndexOf(plan)];
@@ -88,7 +118,13 @@ public partial class HudScene
     }
 
     /// <summary>The windows of scrolls, each with its view.</summary>
-    IEnumerable<(ScrollStage Stage, ScrollDialogController Window)> Scrolls => [(itemRevertStage, itemRevert)];
+    IEnumerable<(ScrollStage Stage, ScrollDialogController Window)> Scrolls =>
+    [
+        (itemRevertStage, itemRevert), (itemRepackingScrollStage, itemRepackingScroll), (itemSocketScrollStage, itemSocketScroll),
+        (itemExtractionScrollStage, itemExtractionScroll), (petExtractionStage, petExtraction),
+    ];
+
+    ItemScrollController ScrollFor(Item item) => ItemScrollController.For(item, Scrolls.Select(s => s.Window));
 
     /// <summary>The window of a scroll for fingers while it is open.</summary>
     PhoneScrollWindow PhoneScroll

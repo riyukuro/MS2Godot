@@ -14,7 +14,7 @@ namespace Ms2.Ui.Hud;
 /// s_petextraction_conform and its yes uses the scroll with the pet's uid as the argument (OnConfirmUseScroll). The server's
 /// PetSkinBadge answer (<see cref="OnResult"/>) is a notice and the close.
 /// </summary>
-public sealed class PetExtractionScrollDialogController : UiController, IDragSlotOwner
+public sealed partial class PetExtractionScrollDialogController : ItemScrollController, IDragSlotOwner
 {
     public override string Movie => "uipetextractionscrolldialog";
     protected override bool TweenEnabled => true;   // UIPetExtractionScrollDialog ctor: SetTweenEnabled(1) (uipetextractionscrolldialog.cpp:205)
@@ -61,7 +61,6 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     /// <summary>The bag's items: the pet and the badge it makes (null before a drop).</summary>
     public Item Pet { get; private set; }
     public Item Badge { get; private set; }
-    bool closing;
 
     string T(string key) => Text != null ? Text(key) ?? key : Model?.Tables.Common(key) ?? key;
     string NameOf(Item item) => ItemName != null ? ItemName(item) ?? "" : Model != null ? ItemTooltip.FormatName(Model.Tables, item) : "";
@@ -81,10 +80,9 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     {
         base.OnLoadComplete();
         InventoryButtons?.Invoke();
-        Pet = Badge = null;
-        if (Host?.Entity == null) return;
-        PushSlots();
-        Host.Invoke(Host.Entity, "setData", Host.Obj(("array", new object[] { Host.Obj(("binding", TypeName)), Host.Obj(("binding", TypeName)) })));
+        if (Host?.Entity == null) { Pet = Badge = null; return; }
+        ShowNone();
+        Resume();
     }
 
     /// <summary>vfunc_67 (@0x140e71290): the bag dropped, the target forgotten.</summary>
@@ -94,6 +92,7 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
         // inventory gets its break and lock buttons back
         if (closing) { base.Close(); return; }
         closing = true;
+        DropBox();
         TargetUid = 0;
         Pet = Badge = null;
         base.Close();
@@ -108,10 +107,14 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     /// </summary>
     public void DropPet(long uid)
     {
-        if (closing || Model == null) return;
-        if (Find(uid) is not { } pet || pet.Data == null || !pet.Data.IsPetItem) return;
+        if (Holding || Model == null || Find(uid) is not { } pet || !Fits(pet)) return;
+        if (uid != TargetUid) DropBox();
+        PutIn(pet);
+    }
+
+    protected override void PutIn(Item pet)
+    {
         int petId = pet.Data.PetId;
-        if (Model.Tables.Pets.Find((uint)petId) is not { EnablePetExtraction: true }) return;
         uint gemId = Model.Tables.GemPetSkinBaseItemID;
         var data = Model.Tables.Items.Get((int)gemId);
         if (data == null) return;
@@ -119,10 +122,11 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
         var badge = Item.Create(data, data.Rank);
         badge.Record = new EquipItem { Id = (int)gemId, Rarity = badge.Rarity, GemType = PetSkinGem, GemPetId = petId };
         badge.Record.Socket.MaxSlot = (int)(Model.Tables.ItemSockets.GetMaxSocketCount(data, badge.Rarity, Model.IsFeatureEnabled));
-        TargetUid = uid;
+        TargetUid = pet.Uid;
         Pet = pet;
         Badge = badge;
         if (Host?.Entity == null) return;
+        if (Native != null) { Refresh(); return; }
         PushSlots();
         Host.Invoke(Host.Entity, "setData", Host.Obj(("array", new object[]
         {
@@ -131,9 +135,6 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
         })));
     }
 
-    /// <summary>FUN_14183e9c0: the name in the rank's GetTextColor.</summary>
-    string Colored(string name, int rank) =>
-        $"<FONT color='#{Model.Tables.Items.TextColor(rank).ToString("x", CultureInfo.InvariantCulture)}'>{name}</FONT>";
 
     void PushSlots()
     {
@@ -155,17 +156,18 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     /// answered by OnConfirmUseScroll.</summary>
     public void OnOk()
     {
-        if (Find(TargetUid) == null) return;
+        if (Holding || Asking || Find(TargetUid) is not { } pet) return;
+        if (!Fits(pet)) { BagChanged(); return; }
         var box = MessageBoxQueue.Create(1, T("s_petextraction_conform"), null, "");
-        box.Callback = (button, _) => { OnConfirmUseScroll(button); return true; };
-        ShowBox(box);
+        box.Callback = (button, _) => { if (TargetUid == pet.Uid) OnConfirmUseScroll(button); return true; };
+        Ask(box, ShowBox);
     }
 
     /// <summary>OnConfirmUseScroll (@0x140e71880): the yes with the scroll in the inventory uses it, the argument the target's
     /// uid in decimal.</summary>
     public void OnConfirmUseScroll(int button)
     {
-        if (button != 0 || Find(ScrollUid) == null) return;
+        if (button != 0 || Find(ScrollUid) == null || !Begins(TargetUid)) return;
         UseItem(ScrollUid, ((ulong)TargetUid).ToString(CultureInfo.InvariantCulture));
     }
 
@@ -178,6 +180,8 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
     {
         if (closing || p == null) return;
         if (Model == null || !Model.IsFeatureEnabled(FeatureId)) return;
+        // not so for the answer to a window before this one: it says its word, and this one stays
+        bool mine = p.Result == PetSkinBadge.Extracted ? (InFlight ? AskedFor : TargetUid) == p.PetUid : InFlight;
         switch (p.Result)
         {
             case PetSkinBadge.Extracted:
@@ -193,7 +197,7 @@ public sealed class PetExtractionScrollDialogController : UiController, IDragSlo
                 Notice(T("s_petextraction_invalid"));
                 break;
         }
-        Close();
+        if (mine) Close();
     }
 
     // ---- the slots (Slot / SlotBag) ----------------------------------------------------------------------------------

@@ -9,7 +9,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
 {
     static readonly StringName NodeName = "ScrollCanvas";
 
-    const string Exit = "export_btn_exit", PriceField = "textField", Ground = "export_tooltip_mergeoption_bg_2line", HolderName = "m_name", HolderSlot = "slot";
+    const string Exit = "export_btn_exit", PriceField = "textField", Ground = "export_tooltip_mergeoption_bg_2line", HolderName = "m_name";
 
     static Vector2 At(double x, double y) => new((float)x, (float)y);
     static void Put(DrawLayer l, Vector2 at) => RenderingServer.CanvasItemSetTransform(l.Id, new Transform2D(0, at));
@@ -22,6 +22,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     Part button, close;
     (string Label, string Price) buttonSays;
     int pageShown = -1;
+    double taller;
 
     public ScrollCanvas(ScrollWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(host.Movie, host, host.Window, assets, art, image, missing)
@@ -50,6 +51,12 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     static NativePicture Placed(NativePictures p, ScrollPlan plan, NativeSweep.Part part, int page) =>
         p.Part(plan.Root, "d" + part.Depth, Any, plan.Pages[page], Transform2D.Identity, null, part.Depth, part.Depth);
 
+    static NativePicture Taller(NativePictures p, ScrollPlan plan, string ground, float more)
+    {
+        var size = Only(p, plan.Root, ground).Bounds.Size;
+        return p.Stretch(plan.Root + "/" + ground, size.X, size.Y + more);
+    }
+
     static NativePicture EmptyOf(NativePictures p) => Only(p, "export_slot", "m_defaultSlotBg");
 
     /// <summary>A field whose clip comes and goes, null for one that stands still.</summary>
@@ -70,12 +77,13 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
             {
                 if (part.Name == null || !Holds(plan, part.Name)) { if (Placed(p, plan, part, i).Texts.Count > 0) PulseOf(p, plan, part); continue; }
                 string clip = plan.Root + "/" + part.Name;
-                p.Tracks(clip);
+                foreach (var child in p.Tracks(clip).Parts) if (Runs(p, clip, child)) { p.Tracks(clip + "/" + child.Name); p.Sweep(clip + "/" + child.Name); }
                 p.Sweep(clip);
                 Only(p, clip, HolderName);
             }
         foreach (string box in plan.Boxes) p.Get(plan.Root + "/" + box);
         if (plan.Boxes.Count > 0) { p.Get(Ground); p.Get(plan.Root + "/" + plan.Arrow); }
+        foreach (string ground in plan.Grounds) Taller(p, plan, ground, 0);
         EmptyOf(p);
         Rests(p, plan.Root + "/" + plan.Submit);
         Rests(p, Exit);
@@ -109,24 +117,42 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         string symbol = plan.Root + "/" + plan.Slots[slot].Clip;
         var root = NewLayer(holders[slot]);
         Put(root, pics.PlaceOf(plan.Root, plan.Slots[slot].Clip) ?? Vector2.Zero);
+        Lights(root, symbol, plan.Slots[slot].Child);
+        // what lies in the slot can be seen through
+        var ground = NewLayer(holders[slot]);
+        Put(ground, At(plan.Slots[slot].Box.X, plan.Slots[slot].Box.Y));
+        DrawPicture(ground, EmptyOf(pics), Vector2.Zero);
+        return NewLayer();
+    }
+
+    void Lights(DrawLayer root, string symbol, string slot)
+    {
         var clip = pics.Sweep(symbol);
         foreach (var part in pics.Tracks(symbol).Parts.OrderBy(static c => c.Depth))
         {
-            if (part.Name is HolderName or HolderSlot) continue;
+            if (part.Name == HolderName || part.Name != null && part.Name == slot) continue;
             var own = NewLayer(root);
             if (part.Pictures != null) DrawPicture(own, part.Pictures[0], part.Frames[0].Xf.Origin);
+            else if (Runs(pics, symbol, part))
+            {
+                Put(own, part.Frames[0].Xf.Origin);
+                Lights(own, symbol + "/" + part.Name, null);
+            }
             else clip.Draw(part.Add ? NewLayer(own, true) : own, child: part.Name);
         }
-        return NewLayer();
     }
+
+    /// <summary>A child with lights of its own, which stands still itself.</summary>
+    static bool Runs(NativePictures p, string symbol, NativeSweep.Part part) =>
+        part.Name != null && part.Pictures == null && p.Timeline(symbol + "/" + part.Name).Frames > 1;
 
     // ---- filling
 
     protected override void Fill()
     {
         var d = win.TakeDirty();
-        if ((d & ScrollDirty.Page) != 0) DrawPage();
         if ((d & ScrollDirty.Texts) != 0) DrawTexts();
+        if ((d & ScrollDirty.Page) != 0 || taller != win.Taller) DrawPage();
         if ((d & ScrollDirty.Slots) != 0) for (int i = 0; i < slots.Length; i++) DrawSlot(i);
         if ((d & ScrollDirty.Button) != 0) ShowButton();
         if ((d & ScrollDirty.Close) != 0 && StateOf(new(ItemScrollPart.Close)) is var state && close.State != state) Show(close, state);
@@ -137,8 +163,9 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
 
     void DrawPage()
     {
-        if (pageShown == win.Board.Page) return;
-        pageShown = win.Board.Page;
+        if (pageShown == win.Board.Page && taller == win.Taller) return;
+        (pageShown, taller) = (win.Board.Page, win.Taller);
+        Put(button.Layer, At(win.BoxOf(new(ItemScrollPart.Submit)).X, win.BoxOf(new(ItemScrollPart.Submit)).Y));
         page.Clear();
         for (int i = 0; i < holders.Length; i++) RenderingServer.CanvasItemSetVisible(holders[i].Id, false);
         foreach (var part in PartsOf(pics, plan, pageShown))
@@ -148,7 +175,10 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
                 for (int i = 0; i < holders.Length; i++) if (plan.Slots[i].Clip == part.Name) RenderingServer.CanvasItemSetVisible(holders[i].Id, true);
                 continue;
             }
-            DrawPicture(page, Placed(pics, plan, part, pageShown), Vector2.Zero);
+            var pic = Placed(pics, plan, part, pageShown);
+            // the grounds go down with the texts on them
+            if (taller > 0 && part.Name is { } name && plan.Grounds.Contains(name)) DrawPicture(page, Taller(pics, plan, name, (float)taller), pics.PlaceOf(plan.Root, name) ?? Vector2.Zero);
+            else DrawPicture(page, pic, Vector2.Zero);
         }
     }
 
@@ -156,20 +186,35 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     {
         texts.Clear();
         coming.Clear();
-        foreach (var part in PartsOf(pics, plan, win.Board.Page))
+        double under = 0;
+        namesDrawn.Clear();
+        var parts = PartsOf(pics, plan, win.Board.Page);
+        foreach (var part in plan.Flow.Count == 0 ? parts : parts.OrderBy(c => plan.Flow.IndexOf(c.Name)))
         {
             if (part.Name != null && Holds(plan, part.Name)) continue;
-            string said = part.Name == null ? null : part.Name == ScrollPlan.TitleName ? win.Board.Title : win.Board.TextOf(part.Name);
+            // two fields of one name: the second one's text has a 2 behind the name
+            string key = part.Name != null && namesDrawn.Contains(part.Name) ? part.Name + "2" : part.Name;
+            if (part.Name != null) namesDrawn.Add(part.Name);
+            string said = key == null ? null : key == ScrollPlan.TitleName ? win.Board.Title : win.Board.TextOf(key);
             foreach (var field in Placed(pics, plan, part, win.Board.Page).Texts)
             {
                 string text = Says(said ?? field.Initial);
                 var place = field;
                 if (part.Name != null && plan.Rooms.TryGetValue(part.Name, out var room) && BlockOf(field, text).Height > field.Rect.Size.Y - 4)
                     place = field with { Rect = new Rect2(field.Rect.Position.X, (float)room.Top, field.Rect.Size.X, (float)room.High) };
+                if (plan.Flow.Contains(part.Name))
+                {
+                    // each stands under the one before it, as high as its text is
+                    if (text.Length == 0) continue;
+                    double top = under > 0 ? under : place.Rect.Position.Y, high = BlockOf(field, text).Height + 4;
+                    place = field with { Rect = new Rect2(field.Rect.Position.X, (float)top, field.Rect.Size.X, (float)high) };
+                    under = top + high + ScrollPlan.FlowGap;
+                }
                 if (PulseOf(pics, plan, part) is { } pulse) DrawPulsing(coming, place, text, pulse);
                 else DrawRich(texts, place, text, Vector2.Zero, shrinks: true);
             }
         }
+        if (plan.Flow.Count > 0) win.Grow(under);
         DrawBoxes();
         for (int i = 0; i < Math.Min(slots.Length, win.Board.Slots.Count); i++)
         {
@@ -202,6 +247,8 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         }
     }
 
+    readonly List<string> namesDrawn = new();
+
     string Says(string text) => text.StartsWith('$') ? assets.Str(text) : text;
 
     protected override void DrawSlot(int slot)
@@ -210,7 +257,6 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         string binding = win.BindingOf(new(ItemScrollPart.Slot, slot));
         if (binding == null) look.Clear(); else win.Read(binding, look);
         DrawSlotLook(slots[slot], slot, look, false);
-        if (look.Empty) DrawPicture(slots[slot], EmptyOf(pics), Vector2.Zero);
     }
     protected override BagSlotLook ShownLook(int slot) => win.BindingOf(new(ItemScrollPart.Slot, slot)) is { } binding ? win.Read(binding, look) : null;
 

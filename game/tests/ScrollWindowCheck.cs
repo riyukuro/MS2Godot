@@ -9,6 +9,7 @@ using Ms2.Avm2.Flash;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Quest;
+using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2Godot.Ui;
@@ -103,22 +104,121 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         GD.Print($"   scroll {scroll.Id} of rarity {bag[Scroll].Rarity} for {n} items");
     }
 
+    // ---- the scrolls that are used on one item
+
+    ItemData ScrollFor(string function, Func<ItemData, bool> has) => Tables.Items.Ids().Select(Tables.Items.Get)
+        .FirstOrDefault(d => d?.FunctionName == function && has(d) && !string.IsNullOrEmpty(Tables.ItemName(d.Id)));
+
+    /// <summary>The scroll and up to <paramref name="most"/> items it takes.</summary>
+    void Fill(ItemData scroll, int rarity, Func<ItemData, bool> kind, Func<Item, bool> made, int most = 24)
+    {
+        Check(scroll != null, "the data has a scroll for this");
+        Add(Scroll, scroll.Id, scroll.Rank).Record.Amount = 9;
+        int n = 0;
+        foreach (int id in Tables.Items.Ids())
+        {
+            if (n == most) break;
+            if (string.IsNullOrEmpty(Tables.ItemName(id)) || Tables.Items.Get(id) is not { } d || !kind(d)) continue;
+            var item = Add(First + n, id, rarity);
+            if (made(item)) n++; else bag.Remove(First + n);
+        }
+        GD.Print($"   scroll {scroll.Id} for {n} items of rarity {rarity}");
+    }
+
+    void Store(Item item) { if (item != null) bag[item.Uid] = item; }
+    Item Bag(long uid) => bag.GetValueOrDefault(uid);
+    void Said(string text) => Asked.Add($"notice \"{text}\"");
+    void Use(string field) => stage = typeof(HudScene).GetField(field, Private)!.GetValue(Hud);
+
+    void FillRepack()
+    {
+        ItemRepackingScrollData RowOf(ItemData d) => Tables.RepackingScroll(d.FunctionArgInt(0, 0));
+        var scroll = ScrollFor("ItemRePackingScroll", d => RowOf(d) is { Pet: false });
+        var row = scroll == null ? null : RowOf(scroll);
+        Fill(scroll, row == null ? 4 : (int)row.Ranks[^1], static _ => true, item =>
+        {
+            item.Record.Enchant.HistoryEnabled = true;
+            return ItemRepackingScroll.Check(item, row, Field<UiModel>("hudModel").IsFeatureEnabled, 0) == ItemRepackingScroll.Ok;
+        });
+    }
+
+    void OpenRepack(ItemScrollController.Held held)
+    {
+        var c = new ItemRepackingScrollDialogController
+        {
+            TakeOver = held, ScrollUid = held.Scroll, Send = Sent, FindItem = Bag, BagItems = () => bag.Values, CountItem = _ => 9, ServerTime = () => 0, Store = Store,
+        };
+        c.NoticeText += Said;
+        Use("itemRepackingScrollStage");
+        Show(c, "ShowItemRepackingScroll", (Action<ItemScrollController.Held>)OpenRepack);
+    }
+
+    void FillSocket()
+    {
+        ItemSocketScrollData RowOf(ItemData d) => Tables.SocketScroll(d.FunctionArgInt(0, 0));
+        var scroll = ScrollFor("ItemSocketScroll", d => RowOf(d) != null);
+        var row = scroll == null ? null : RowOf(scroll);
+        Fill(scroll, row == null ? 4 : (int)row.Ranks[^1], static d => true, item =>
+        {
+            item.Record.Socket.MaxSlot = 3;
+            return ItemSocketScroll.Check(item, row, Field<UiModel>("hudModel").IsFeatureEnabled) == ItemSocketScroll.Ok;
+        });
+    }
+
+    void OpenSocket(ItemScrollController.Held held)
+    {
+        var c = new ItemSocketScrollDialogController
+        {
+            TakeOver = held, ScrollUid = held.Scroll, Count = 3, Prob = 100, Send = Sent, FindItem = Bag, BagItems = () => bag.Values, Store = Store,
+        };
+        c.NoticeText += Said;
+        Use("itemSocketScrollStage");
+        Show(c, "ShowItemSocketScroll", (Action<ItemScrollController.Held>)OpenSocket);
+    }
+
+    void FillExtract() => Fill(ScrollFor("ItemExtraction", static _ => true), 4, d => Tables.Extraction.ScrollCount(d.Id) != null, static item => (item.Record.GlamorForges = 3) > 0);
+
+    void OpenExtract(ItemScrollController.Held held)
+    {
+        var c = new ItemExtractionScrollDialogController { TakeOver = held, Send = Sent, FindItem = Bag, BagItems = () => bag.Values, Store = Store };
+        c.SetScrollUid(held.Scroll);
+        c.NoticeText += (text, _) => Said(text);
+        Use("itemExtractionScrollStage");
+        Show(c, "ShowItemExtractionScroll", (Action<ItemScrollController.Held>)OpenExtract);
+    }
+
+    void FillPets() => Fill(ScrollFor("PetExtraction", static _ => true) ?? ScrollFor("ItemExtraction", static _ => true), 4,
+        d => d.IsPetItem && Tables.Pets.Find((uint)d.PetId) is { EnablePetExtraction: true }, static _ => true);
+
+    void OpenPets(ItemScrollController.Held held)
+    {
+        var c = new PetExtractionScrollDialogController
+        {
+            TakeOver = held, UseItem = (uid, arg) => { sent++; Asked.Add($"use {uid} {arg}"); }, Find = Bag, BagItems = () => bag.Values, Notice = Said,
+            Text = key => Tables.Common(key) ?? key, ItemName = item => ItemTooltip.FormatName(Tables, item),
+        };
+        c.SetScrollUid(held.Scroll);
+        Use("petExtractionStage");
+        Show(c, "ShowPetExtraction", (Action<ItemScrollController.Held>)OpenPets);
+    }
+
     async Task Opened(string kind)
     {
         if (window is { IsClosed: false } before) { before.Close(); await Seconds(0.4); }
         sent = 0;
         bag.Clear();
-        long bytes;
-        Stopwatch watch;
-        switch (kind)
+        (Action fill, Action open) = kind switch
         {
-            case "takeback":
-                FillTakeBack();
-                (bytes, watch) = (GC.GetAllocatedBytesForCurrentThread(), Stopwatch.StartNew());
-                OpenTakeBack(new(Scroll, 0, 0));
-                break;
-            default: Check(false, "no window " + kind); return;
-        }
+            "takeback" => ((Action)FillTakeBack, (Action)(() => OpenTakeBack(new(Scroll, 0, 0)))),
+            "repack" => (FillRepack, () => OpenRepack(new(Scroll))),
+            "socket" => (FillSocket, () => OpenSocket(new(Scroll))),
+            "extract" => (FillExtract, () => OpenExtract(new(Scroll))),
+            "pets" => (FillPets, () => OpenPets(new(Scroll))),
+            _ => throw new ArgumentException("no window " + kind),
+        };
+        fill();
+        var (bytes, watch) = (GC.GetAllocatedBytesForCurrentThread(), Stopwatch.StartNew());
+        open();
         double ms = watch.Elapsed.TotalMilliseconds;
         await Frames(2);
         Check(window.Native == null == Settings.OriginalInventory, $"opened {(window.Native == null ? "as the movie" : "natively")}");

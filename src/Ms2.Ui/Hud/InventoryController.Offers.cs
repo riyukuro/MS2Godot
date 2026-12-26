@@ -5,7 +5,7 @@ namespace Ms2.Ui.Hud;
 /// <summary>The main thing a bag item's button does, in the state the windows are in.</summary>
 public enum BagMain
 {
-    None, Trade, Sell, Store, Dress, Outfit, Equip, Dismantle, Donate, Lock, Return, Extract, Register, Badge, Play, PetBag, Name,
+    None, Trade, Sell, Store, Dress, Outfit, Equip, Dismantle, Donate, Lock, Return, Extract, Scroll, Register, Badge, Play, PetBag, Name,
     Use, Open, Read, Learn,
 }
 
@@ -65,6 +65,7 @@ public sealed partial class InventoryController
             case 16: return new(BagMain.Use, Word("s_pet_training_dialog_confirm_button", "use"), null);
             case 17: return new(BagMain.Return, Own("add"), null);
             case 18: return new(BagMain.Extract, Own("add"), null);
+            case ScrollMode: return new(BagMain.Scroll, Own("add"), null);
         }
         var use = UseOf(item.Data);
         return use switch

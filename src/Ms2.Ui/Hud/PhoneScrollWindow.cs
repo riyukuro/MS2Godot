@@ -68,6 +68,8 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
         }
         var room = Head(Board.ItemName, Board.Slots[0].Binding);
         foreach (string field in plan.ItemFields) Tell(values, SaidIn(field));
+        // what comes of the item stands under it
+        for (int i = 1; i < Board.Slots.Count; i++) if (ItemAt(Board.Slots[i].Binding) != 0 || Board.Slots[i].Name.Length > 0) room = Becomes(room, i - 1, Board.Slots[i].Name, Board.Slots[i].Binding);
         SheetLines(item, values, room);
     }
 

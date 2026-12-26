@@ -111,16 +111,20 @@ public abstract class ScrollDialogController : UiController
     string ChoiceSlot(long uid) => TypeName + "_Choice." + uid.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The item in one of the window's own slots, null for none.</summary>
-    protected abstract Item SlotItem(string binding);
+    protected abstract Item ItemIn(string binding);
     /// <summary>What an item's slot and its tooltip show (ItemScrollSlot's flags, ASTooltip's).</summary>
     protected abstract (int Slot, int Tooltip) ItemFlags { get; }
 
-    Item InSlot(string binding) => binding == null ? null : choices.TryGetValue(binding, out var item) ? item : SlotItem(binding);
+    Item InSlot(string binding) => binding == null ? null : choices.TryGetValue(binding, out var item) ? item : ItemIn(binding);
     public long ItemAt(string binding) => InSlot(binding)?.Uid ?? 0;
 
     /// <summary>The members of a slot's object; false for an empty slot.</summary>
     public virtual bool SlotMembers(string binding, List<(string, object)> members) =>
-        Model != null && InSlot(binding) is { } item && ItemSlot.Build(members, item, Model.HasLocalPlayer, ItemFlags.Slot, Model, Model.ItemSlotSources);
+        Model != null && InSlot(binding) is { } item
+        && ItemSlot.Build(members, item, Model.HasLocalPlayer, choices.ContainsKey(binding) ? ItemFlags.Slot & ~WearerFlag : ItemFlags.Slot, Model, Model.ItemSlotSources);
+
+    /// <summary>ASSlot's mark of gear the player cannot wear. In the phone's list it would say that the scroll cannot be used on it.</summary>
+    const int WearerFlag = 4;
 
     /// <summary>What a slot says about its item, null for nothing.</summary>
     public virtual IDictionary<string, object> TipOf(string binding)

@@ -264,6 +264,34 @@ public partial class InventoryTests
         Assert.That(itemSounds, Is.EqualTo(new long[] { 63 }), "the item's material sound follows the equip request (inventory.cpp:1270-1274)");
     }
 
+    /// <summary>Ours: with a drawn window of a scroll open, the right click gives it the item it can be used on, and never wears it; every
+    /// other item is worn as ever.</summary>
+    [Test]
+    [GameData]
+    public void WithAScrollsWindowOpenTheRightClickGivesItTheItem()
+    {
+        Packs();
+        var model = NewModel(); model.HasLocalPlayer = true;
+        if (model.Tables.Items.Get(WearId) == null) Assert.Ignore("no known equipment item");
+        var (_, c) = OneItemBag(model, Wear(WearId, 1));
+        c.Wearer = () => new PcInfo { Level = 50, JobGroup = 10, Equips = Array.Empty<EquipItem>() };
+        int worn = 0; c.View.RequestEquip = (_, _, _) => worn++;
+        var r = new ItemScrollWindowTests.Packing().Start(BoardLook.Desktop);
+        bool fits = true;
+        c.ScrollFor = _ => fits ? r.C : null;
+        var item = c.FindItem(1);
+        var offer = c.MainOffer(item);
+        Assert.That((offer.Act, offer.Why, InventoryController.ClickOf(offer.Act)), Is.EqualTo((BagMain.Scroll, (string)null, 1)));
+        void RightClick() => c.OnCallback("notifySlotUse", new object[] { c.SlotNameOfItem(WearId), 1 });
+        RightClick(); RightClick();
+        Assert.That((r.In, worn), Is.EqualTo((1L, 0)), "a second click leaves it in");
+        r.Press(); RightClick();
+        Assert.That((r.In, r.Sent.Count, worn), Is.EqualTo((1L, 1, 0)), "nor does one while the answer is out");
+        fits = false;
+        RightClick();
+        Assert.That(worn, Is.EqualTo(1));
+    }
+
     /// <summary>Case 13 (invenslot.cpp:1030-1055) with the play instrument dialog at the head: a bag item that is no score says why.</summary>
     [Test]
     [GameData]

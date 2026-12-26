@@ -13,7 +13,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     PetExtractionScrollDialogController petExtraction;  // from open until the close
-    MovieDialog petExtractionMovie;                     // the movie, from open until the unload
+    readonly ScrollStage petExtractionStage = new();    // its view, from open until the unload
 
     bool PetExtractionOpen => petExtraction != null && !petExtraction.IsClosed;
 
@@ -22,30 +22,33 @@ public partial class HudScene
     {
         if (PetExtractionOpen) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("pet extraction: needs the live session"); return; }
-        if (petExtractionMovie != null) { petExtractionMovie.Host.Unload(); petExtractionMovie.QueueFree(); petExtractionMovie = null; }
+        OpenPetExtraction(live, new(scroll.Uid));
+    }
+
+    void OpenPetExtraction(Ms2Godot.Net.LiveSession live, ItemScrollController.Held held)
+    {
         var tables = hudModel.Tables;
         Item ItemOf(EquipItem e) => e == null ? null : InventoryController.ToItem(e, tables.Items);
         var c = new PetExtractionScrollDialogController
         {
+            TakeOver = held,
+            BagItems = () => BagOf(live, Pets),
             UseItem = (uid, arg) => live.Inventory?.RequestUse?.Invoke(uid, arg),
             Find = uid => ItemOf(live.Items.Get(uid)),
             Notice = t => SystemNoticeText(t, SystemTextController.Warning, false),   // ShowSystemNotice(text, 1, 0): no chat line (uipetextractionscrolldialog.cpp:256-266)
             Text = key => tables.Common(key) ?? key,
             ItemName = item => ItemTooltip.FormatName(tables, item),
         };
-        c.SetScrollUid(scroll.Uid);
-        c.InventoryButtons += InventoryButtonsAndFlags;
+        c.SetScrollUid(held.Scroll);
         live.PetSkinBadgeReceived += c.OnResult;
         c.Closed += () => live.PetSkinBadgeReceived -= c.OnResult;
-        c.Unloaded += () =>
-        {
-            petExtractionMovie?.Host.Unload(); petExtractionMovie?.QueueFree(); petExtractionMovie = null;
-        };
-        petExtraction = c;
-        BindBoxAnswers();
-        petExtractionMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"pet extraction: load={petExtractionMovie.Loaded}");
-        uiRoot.AddChild(petExtractionMovie);
+        ShowPetExtraction(c, now => OpenPetExtraction(live, now));
+    }
+
+    void ShowPetExtraction(PetExtractionScrollDialogController c, Action<ItemScrollController.Held> again)
+    {
+        c.InventoryButtons += InventoryButtonsAndFlags;
+        ShowItemScroll(petExtractionStage, petExtraction = c, again);
     }
 
     // ---- the scripted live run's hooks -----------------------------------------------------------------------------------

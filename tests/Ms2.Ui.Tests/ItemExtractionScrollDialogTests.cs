@@ -217,6 +217,10 @@ public class ItemExtractionScrollDialogTests
     public void TheErrorsShowTheirNoticeAndClose(byte result, string key)
     {
         var r = new Rig();
+        r.Add(ItemUid, r.ItemId, 2);
+        r.C.Drop(ItemUid);
+        r.C.OnCallback("onOk", Array.Empty<object>());
+        r.Boxes[0].Callback(0, r.Boxes[0]);
         r.C.OnPacket(new ItemExtractionPacket(result));
         r.TickClosed();
         Assert.That((r.Notices.Single(), r.C.IsClosed, r.Stored.Count), Is.EqualTo((r.T(key), true, 0)));

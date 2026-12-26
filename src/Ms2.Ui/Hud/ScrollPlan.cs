@@ -9,7 +9,11 @@ public readonly record struct ScrollRect(double X, double Y, double Width, doubl
 public readonly record struct ScrollRoom(double Top, double High);
 
 /// <summary>One of a window's slots: the clip of the movie it is in and where its picture stands.</summary>
-public sealed record ScrollPlace(string Clip, ScrollRect Box);
+public sealed record ScrollPlace(string Clip, ScrollRect Box)
+{
+    /// <summary>The clip's own slot, which is not a picture of the window.</summary>
+    public string Child { get; init; } = "slot";
+}
 
 /// <summary>
 /// Where the parts of a scroll's window are: the places of its movie, the same in both games. What is not named here the canvas takes from
@@ -36,6 +40,11 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
     /// <summary>Two texts on a ground of their own, under each other with <see cref="Arrow"/> between them. They are as high as their text.</summary>
     public IReadOnlyList<string> Boxes { get; init; } = [];
     public string Arrow { get; init; }
+    /// <summary>Texts under each other, each as high as it is; the window with <see cref="Grounds"/> and its button goes down with them.</summary>
+    public List<string> Flow { get; init; } = [];
+    public IReadOnlyList<string> Grounds { get; init; } = [];
+    /// <summary>What is between two of those texts and under the last, and where the first ground ends.</summary>
+    public const double FlowGap = 10, FlowEnd = 620;
 
     static ScrollRect Slot(double x, double y) => new(x, y, SlotSize, SlotSize);
     static ScrollRect Exit(double x) => new(x, 11, 26, 27);
@@ -47,5 +56,31 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
         EmptyField = "m_notify", ItemFields = ["m_optionBefore"], TaskFields = ["m_warning"], Warnings = ["m_warning"], Boxes = ["m_optionBefore", "m_optionAfter"], Arrow = "m_arrow",
     };
 
-    public static readonly List<ScrollPlan> All = [TakeBack];
+    static readonly Dictionary<string, ScrollRoom> NoRooms = new();
+
+    /// <summary>An item can be traded again.</summary>
+    public static readonly ScrollPlan Repack = new(ScrollKind.Repack, "uiitemrepackingscrolldialog", "UIItemRePackingScrollDialog_body", 398, 677, 710, Exit(361), "m_rePacking", new(106, 626, 186, 54),
+        [new("m_slot", Slot(169, 83)) { Child = "rePackingItem" }], [0], NoRooms)
+    {
+        EmptyField = "m_putonMsg", ItemFields = ["m_desc"], TaskFields = ["m_scrollDesc"], Flow = ["m_scrollDesc", "m_desc"], Grounds = ["m_bg", "m_bg2"],
+    };
+
+    /// <summary>An item's sockets are opened.</summary>
+    public static readonly ScrollPlan Socket = new(ScrollKind.Socket, "uiitemsocketscrolldialog", "UIEnchantScrollDialog_body", 398, 677, 677, Exit(361), "m_action", new(106, 626, 186, 54),
+        [new("m_slot", Slot(170, 155)) { Child = "slot" }], [0], NoRooms)
+    {
+        EmptyField = "m_putonMsg", ItemFields = ["m_successProb", "m_result"], TaskFields = ["m_limit2", "m_desc"],
+    };
+
+    /// <summary>An outfit with an item's look is made.</summary>
+    public static readonly ScrollPlan Extract = new(ScrollKind.Extract, "uiitemextractionscrolldialog", "uiitemextractionscroll_dialog", 418, 677, 677, Exit(381), "m_ok", new(116, 626, 186, 54),
+        [new("m_receipe", Slot(179, 130)), new("m_result", Slot(178.15, 487.1))], [0], NoRooms)
+    {
+        EmptyField = "m_tfRequire2", ItemFields = ["m_tfRequire2"], TaskFields = ["m_tfRequire"], Warnings = ["m_tfRequire"],
+    };
+
+    /// <summary>A badge with a pet's look is made.</summary>
+    public static readonly ScrollPlan PetExtract = Extract with { Kind = ScrollKind.PetExtract, Movie = "uipetextractionscrolldialog", Root = "PetExtractionScrollDialog" };
+
+    public static readonly List<ScrollPlan> All = [TakeBack, Repack, Socket, Extract, PetExtract];
 }

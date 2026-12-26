@@ -81,17 +81,22 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
     public ScrollRect BoxOf(ScrollHit h) => h.Part switch
     {
         ItemScrollPart.Slot => Plan.Slots[h.Index].Box,
-        ItemScrollPart.Submit => Plan.Button,
+        ItemScrollPart.Submit => Plan.Button with { Y = Plan.Button.Y + Taller },
         ItemScrollPart.Close => Plan.Close,
         _ => default,
     };
 
+    /// <summary>How much further down the window goes than the original's empty one, for its texts.</summary>
+    public double Taller { get; private set; }
+    /// <summary>The window has to go on to <paramref name="end"/>.</summary>
+    public void Grow(double end) => Taller = Math.Max(0, end - ScrollPlan.FlowEnd);
+
     public ScrollHit HitTest(double x, double y)
     {
-        if (!new ScrollRect(0, 0, Plan.Width, Plan.Height).Has(x, y)) return default;
+        if (!new ScrollRect(0, 0, Plan.Width, Plan.Height + Taller).Has(x, y)) return default;
         if (Plan.Close.Has(x, y)) return new(ItemScrollPart.Close);
         if (y < ScrollPlan.BarHeight) return new(ItemScrollPart.Bar);
-        if (Plan.Button.Has(x, y)) return new(ItemScrollPart.Submit);
+        if (BoxOf(new(ItemScrollPart.Submit)).Has(x, y)) return new(ItemScrollPart.Submit);
         for (int i = 0; i < Board.Slots.Count; i++) if (Plan.Slots[i].Box.Has(x, y)) return new(ItemScrollPart.Slot, i);
         return new(ItemScrollPart.Body);
     }

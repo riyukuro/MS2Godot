@@ -56,7 +56,7 @@ public sealed partial class ItemMergeRevertDialogController
 
     public override ScrollPlan Plan => ScrollPlan.TakeBack;
     protected override (int Slot, int Tooltip) ItemFlags => (SlotFlags, TooltipFlags);
-    protected override Item SlotItem(string binding) => binding == TypeName ? Picked : null;
+    protected override Item ItemIn(string binding) => binding == TypeName ? Picked : null;
     protected override bool Fits(Item item) => CheckItem(item) == CheckOk;
 
     public override void Press() => SendRevert(Picked?.Uid ?? 0);

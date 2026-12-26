@@ -7227,6 +7227,7 @@ public partial class HudScene : Node, IUiStageHost
         c.Shop = () => ShopOpen ? shop : null;
         c.InstrumentDialog = () => InstrumentOpen ? instrumentDialog : null;
         c.ExtractionDrop = uid => { if (ItemExtractionScrollOpen) itemExtractionScroll.Drop(uid); };
+        c.ScrollFor = ScrollFor;
         c.HoldsCubeLift = () => Ms2Godot.Net.LiveSession.Instance?.CubeCraft.Current is { HoldsLift: true };
         c.ConfirmCubePlacement = () => Ms2Godot.Net.LiveSession.Instance?.ConfirmPlacement();
         c.BankAllowed = item => store?.Storable(item) ?? true;       // the open bank heads the right-click dialogs (0x4e47)

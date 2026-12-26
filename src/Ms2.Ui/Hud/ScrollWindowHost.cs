@@ -40,7 +40,7 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
 
     public string Movie => controller.Movie;
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
-        (Window.Plan.Width, Window.Plan.Height, Window.Plan.Width, ScrollPlan.BarHeight);
+        (Window.Plan.Width, Window.Plan.Height + Window.Taller, Window.Plan.Width, ScrollPlan.BarHeight);
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == ItemScrollPart.Bar;
 
     protected override string SlotAt(double x, double y) => Window.BindingOf(Window.HitTest(x, y));

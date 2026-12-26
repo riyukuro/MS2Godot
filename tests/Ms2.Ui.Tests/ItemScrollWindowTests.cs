@@ -1,0 +1,531 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Pack;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Quest;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+using Ms2.Ui.Phone;
+using NUnit.Framework;
+using Maple2.PacketLib.Tools;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>What costs and gives in the windows of the scrolls that are used on one item of the bag, each rule for every one of them, as the
+/// engine draws them and as the phone's page, over the real controllers.</summary>
+[DataFixture]
+public partial class ItemScrollWindowTests
+{
+    static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
+    static readonly PerDataSet<PackSet> packsBySet = new();
+    static MovieSource src { get => srcBySet.Value; set => srcBySet.Value = value; }
+    static readonly PerDataSet<MovieSource> srcBySet = new();
+
+    const long Scroll = 900;
+
+    static string Hex(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return Convert.ToHexString(w.Buffer.AsSpan(0, w.Length).ToArray()); }
+
+    /// <summary>One kind of scroll in its window: the bag has the scroll, items 1 and 2 it can be used on and 3 it cannot.</summary>
+    public abstract class Rig
+    {
+        internal readonly List<string> Sent = new(), Said = new();
+        internal readonly Dictionary<long, Item> Inv = new();
+        internal readonly List<MessageBoxData> Shown = new();
+        internal UiModel Model;
+        internal ItemScrollController C;
+        internal ScrollHand Hand;
+        PhoneScreen? screen;
+        double text;
+        Action unload;
+
+        internal Rig Start(BoardLook look, PhoneScreen? on = null, double size = 1)
+        {
+            if (packs == null) { packs = TestData.Packs(DataSets.Dir()); src = TestData.Movies(packs); }
+            (screen, text) = (on, size);
+            Model = new UiModel(new GameTables(packs, "en")) { HasLocalPlayer = true };
+            Fill();
+            Open(look, new(Scroll));
+            return this;
+        }
+
+        internal abstract void Fill();
+        internal abstract ItemScrollController Make(ItemScrollController.Held held);
+        /// <summary>The server has done it, for this item; has refused what it was asked.</summary>
+        internal abstract void Done(long uid);
+        internal abstract void Refuse();
+        internal abstract string Request(long uid);
+        /// <summary>Makes an item one the scroll cannot be used on.</summary>
+        internal abstract void Spoil(Item item);
+        /// <summary>The window asks before it sends; it stays when it was refused; a box says that it is done.</summary>
+        internal virtual bool Asks => false;
+        internal virtual bool StaysRefused => true;
+        internal virtual bool TellsDone => true;
+
+        internal Item Put(long uid, Item item, EquipItem record = null)
+        {
+            item.Uid = uid;
+            item.Record = record ?? new EquipItem { Id = item.ItemId, Uid = uid };
+            return Inv[uid] = item;
+        }
+
+        internal Item Paper(string function, params string[] args)
+        {
+            var d = new ItemData { Id = 20300001, Type = 3, FunctionName = function };
+            d.FunctionArgs.AddRange(args);
+            return Put(Scroll, Item.Create(d, 1));
+        }
+
+        void Open(BoardLook look, ItemScrollController.Held held)
+        {
+            C = Make(held);
+            C.BagItems = () => Inv.Values;
+            C.BoxShown = Shown.Contains;
+            C.CloseBox = b => Shown.Remove(b);
+            var hand = Hand = look == BoardLook.Movie ? null : new ScrollHand(C, look, screen, text);
+            var p = Hand?.Player ?? src.Open(C.Movie, r => r.Budget = 20_000_000, C.Libraries).Player;
+            (p.StageW, p.StageH) = (1280, 720);
+            p.Translate = k => k.TrimStart('$');
+            var host = new UiHost(p, C, Model);
+            Assert.That(host.Load(), Is.True);
+            for (int i = 0; i < 5; i++) p.Tick();
+            unload = () => { host.Unload(); hand?.Release(); };
+        }
+
+        internal void Switch(BoardLook look)
+        {
+            var held = C.Unanswered;
+            C.Redrawn = true;
+            C.Close();
+            unload();
+            Open(look, held);
+        }
+
+        internal bool Leaving => C.CloseRuns || C.IsClosed;
+        internal long In => C.Unanswered.Item;
+        internal void Pick(long uid) => Hand.Pick(uid, C.Pick);
+        internal void Answer(int button)
+        {
+            var box = Shown[^1];
+            Shown.Remove(box);
+            box.Callback(button, box);
+        }
+        /// <summary>The button, and the yes where it asks.</summary>
+        internal void Press()
+        {
+            Hand.Press();
+            if (Asks && Shown.Count > 0) Answer(0);
+        }
+    }
+
+    internal sealed class Packing : Rig
+    {
+        ItemRepackingScrollData row;
+        internal ItemRepackingScrollDialogController W;
+        internal override void Fill()
+        {
+            (int id, row) = ItemRepackingScrollDialogTests.FindRow(Model.Tables);
+            Paper("ItemRePackingScroll", id.ToString());
+            for (int i = 1; i <= 3; i++)
+            {
+                var it = Put(i, Item.Create(new ItemData { Id = 11200001, Type = 1, Subtype = (int)row.Slots[0], LevelLimit = row.LevelMin, TransferType = 3, RePackingLimitCount = 3, RePackingItemConsumeCount = 2 }, (int)row.Ranks[0]));
+                it.Rarity = (int)row.Ranks[0];
+                it.Record.Transfer = new ItemTransfer { Max = 1 };
+            }
+            Spoil(Inv[3]);
+        }
+        internal override ItemScrollController Make(ItemScrollController.Held held)
+        {
+            C = W = new ItemRepackingScrollDialogController
+            {
+                TakeOver = held, ScrollUid = held.Scroll, Send = p => Sent.Add(Hex(p)), FindItem = Inv.GetValueOrDefault, CountItem = _ => 5, ServerTime = () => 1000,
+                Store = i => Inv[i.Uid] = i, ShowData = Shown.Add,
+            };
+            W.NoticeText += Said.Add;
+            return W;
+        }
+        internal override void Done(long uid)
+        {
+            var w = new ByteWriter(); w.WriteShort(0); w.WriteLong(uid);
+            W.OnPacket(new ItemRepackPacket(2), new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()), r => r);
+        }
+        internal override void Refuse() => W.OnPacket(new ItemRepackPacket(3) { Flag = 1, Code = 12 }, null, null);
+        internal override string Request(long uid) => Hex(new ItemRepackRequest(Scroll, uid));
+        internal override void Spoil(Item item) => item.Record.Transfer.Count = 1;
+    }
+
+    sealed class Sockets : Rig
+    {
+        internal ItemSocketScrollDialogController W;
+        internal int Opens = 2;
+        internal override void Fill()
+        {
+            Model.Features.Add(Feature.ItemSocketSystem);
+            var (id, row) = ItemSocketScrollDialogTests.FindRow(Model.Tables);
+            Paper("ItemSocketScroll", id.ToString());
+            for (int i = 1; i <= 3; i++)
+            {
+                var it = Put(i, Item.Create(new ItemData { Id = 11200001, Type = 1, Subtype = (int)row.Slots[0], LevelLimit = row.LevelMin }, (int)row.Ranks[0]));
+                it.Rarity = (int)row.Ranks[0];
+                it.Record.Socket = new ItemSocket { MaxSlot = 3 };
+                it.Record.Socket.Gems.Add(null);
+            }
+            Spoil(Inv[3]);
+        }
+        internal override ItemScrollController Make(ItemScrollController.Held held)
+        {
+            C = W = new ItemSocketScrollDialogController
+            {
+                TakeOver = held, ScrollUid = held.Scroll, Count = Opens, Prob = 100, Send = p => Sent.Add(Hex(p)), FindItem = Inv.GetValueOrDefault, Store = i => Inv[i.Uid] = i, ShowData = Shown.Add,
+            };
+            W.NoticeText += Said.Add;
+            return W;
+        }
+        internal override void Done(long uid) => W.OnPacket(new ItemSocketScrollPacket(2), _ => new ItemSocketScrollUsed(true, uid, 2, false, 0, null));
+        internal override void Refuse() => W.OnPacket(new ItemSocketScrollPacket(3) { Code = 9 }, null);
+        internal override string Request(long uid) => Hex(new ItemSocketScrollRequest(uid, Scroll));
+        internal override void Spoil(Item item) { while (item.Record.Socket.Gems.Count < 3) item.Record.Socket.Gems.Add(null); }
+    }
+
+    sealed class Looks : Rig
+    {
+        internal ItemExtractionScrollDialogController W;
+        internal override void Fill()
+        {
+            Model.Features.Add(ItemExtractionScrollDialogController.FeatureId);
+            var t = Model.Tables.Extraction;
+            int id = t.ItemIds.First(i => Item.Create(Model.Tables.Items, i, 1)?.Data != null && Item.Create(Model.Tables.Items, t.ResultItemId(i), 1)?.Data != null);
+            Paper("ItemExtraction");
+            for (int i = 1; i <= 3; i++) Put(i, Item.Create(Model.Tables.Items, id, 1)).Record.GlamorForges = 2;
+            Put(50, Item.Create(Model.Tables.Items, t.ResultItemId(id), 1));
+            Spoil(Inv[3]);
+        }
+        internal override ItemScrollController Make(ItemScrollController.Held held)
+        {
+            C = W = new ItemExtractionScrollDialogController { TakeOver = held, Send = p => Sent.Add(Hex(p)), FindItem = Inv.GetValueOrDefault, Store = i => Inv[i.Uid] = i, ShowData = Shown.Add };
+            W.NoticeText += (t, _) => Said.Add(t);
+            W.SetScrollUid(held.Scroll);
+            return W;
+        }
+        internal override void Done(long uid) => W.OnPacket(new ItemExtractionPacket(0) { ItemUid = uid, ResultUid = 50, Count = 1, Transfer = new ItemTransfer() });
+        internal override void Refuse() => W.OnPacket(new ItemExtractionPacket(ItemExtractionPacket.InventoryFull));
+        internal override string Request(long uid) => Hex(new ItemExtractionScrollRequest(Scroll, uid));
+        internal override void Spoil(Item item) => item.Record.GlamorForges = 0;
+        internal override bool Asks => true;
+        internal override bool StaysRefused => false;
+        internal override bool TellsDone => false;
+    }
+
+    sealed class PetLooks : Rig
+    {
+        internal PetExtractionScrollDialogController W;
+        internal override void Fill()
+        {
+            Model.Features.Add(PetExtractionScrollDialogController.FeatureId);
+            var pets = Model.Tables.Pets;
+            var pet = pets.Ids.Select(pets.Find).FirstOrDefault(p => p.EnablePetExtraction && Model.Tables.Items.Get((int)p.GetItemId()) is { IsPetItem: true } d && d.PetId == p.Id);
+            if (pet == null || Model.Tables.Items.Get((int)Model.Tables.GemPetSkinBaseItemID) == null) Assert.Ignore("no extractable pet item");
+            Paper("PetExtraction");
+            for (int i = 1; i <= 2; i++) Put(i, Item.Create(Model.Tables.Items, (int)pet.GetItemId(), 1));
+            Put(3, Item.Create(new ItemData { Id = 11200001, Type = 1 }, 1));
+        }
+        internal override ItemScrollController Make(ItemScrollController.Held held)
+        {
+            C = W = new PetExtractionScrollDialogController
+            {
+                TakeOver = held, UseItem = (u, a) => Sent.Add($"{u} {a}"), Find = Inv.GetValueOrDefault, Notice = Said.Add, ShowBox = Shown.Add, Text = k => k, ItemName = i => "item" + i.ItemId,
+            };
+            W.SetScrollUid(held.Scroll);
+            return W;
+        }
+        internal override void Done(long uid) => W.OnResult(new PetSkinBadge(PetSkinBadge.Extracted, uid, 50, 1));
+        internal override void Refuse() => W.OnResult(new PetSkinBadge(PetSkinBadge.InventoryFull, 0, 0, 0));
+        internal override string Request(long uid) => $"{Scroll} {uid}";
+        internal override void Spoil(Item item) => item.Uid = Put(item.Uid, Item.Create(new ItemData { Id = 11200001, Type = 1 }, 1)).Uid;
+        internal override bool Asks => true;
+        internal override bool StaysRefused => false;
+        internal override bool TellsDone => false;
+    }
+
+    static readonly BoardLook[] Drawn = { BoardLook.Desktop, BoardLook.Phone };
+    static readonly ScrollKind[] Kinds = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract };
+
+    static Rig New(ScrollKind kind) => kind switch
+    {
+        ScrollKind.Repack => new Packing(), ScrollKind.Socket => new Sockets(), ScrollKind.Extract => new Looks(), ScrollKind.PetExtract => new PetLooks(),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    static string[] Once(Rig r) => new[] { r.Request(1) };
+
+    [GameData]
+    [Test]
+    public void ADoublePressUsesOneScrollAndNoTimeGivesTheButtonBack([ValueSource(nameof(Kinds))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = New(kind).Start(look);
+        r.Hand.Press();
+        r.Hand.Run(1);
+        Assert.That((r.Sent.Count, r.Shown.Count, r.Hand.Lit), Is.EqualTo((0, 0, false)), "nothing is in");
+        r.Pick(1);
+        r.Hand.Press(); r.Hand.Press();
+        if (r.Asks)
+        {
+            Assert.That((r.Sent.Count, r.Shown.Count), Is.EqualTo((0, 1)), "one question");
+            r.Hand.Run(1);
+            r.Hand.Press();
+            Assert.That(r.Shown, Has.Count.EqualTo(1), "nothing beside it");
+            var box = r.Shown[0];
+            r.Answer(0);
+            box.Callback(0, box);
+        }
+        for (int i = 0; i < 5; i++) { r.Hand.Run(20); r.Press(); }
+        Assert.That((r.Sent, r.Shown.Count, r.Hand.Lit), Is.EqualTo((Once(r), 0, false)));
+    }
+
+    [GameData]
+    [Test]
+    public void ANoSendsNothingAndTheNextPressAsksAgain([Values(ScrollKind.Extract, ScrollKind.PetExtract)] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = New(kind).Start(look);
+        r.Pick(1);
+        r.Hand.Press();
+        r.Answer(1);
+        r.Hand.Run(1);
+        Assert.That((r.Sent.Count, r.Hand.Lit), Is.EqualTo((0, true)));
+        r.Hand.Press();
+        Assert.That(r.Shown, Has.Count.EqualTo(1));
+        var old = r.Shown[0];
+        r.C.Pick(2);
+        Assert.That((r.In, r.Shown.Count), Is.EqualTo((2L, 0)), "the question was about the other item");
+        old.Callback(0, old);
+        Assert.That(r.Sent, Is.Empty);
+        r.Hand.Run(1);
+        r.Press();
+        Assert.That(r.Sent, Is.EqualTo(new[] { r.Request(2) }));
+    }
+
+    /// <summary>Only the answer about the item that was asked for ends the wait, and it does so once.</summary>
+    [GameData]
+    [Test]
+    public void TheAnswerForAnotherItemChangesNothing([ValueSource(nameof(Kinds))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = New(kind).Start(look);
+        r.Done(1);
+        r.Hand.Run(1);
+        Assert.That((r.Leaving, r.Shown.Count), Is.EqualTo((false, 0)), "nothing was asked for here");
+        r.Pick(1);
+        r.Press();
+        r.C.Pick(2);
+        r.Done(2);
+        r.Hand.Run(1);
+        r.Press();
+        Assert.That((r.Leaving, r.Shown.Count, r.In, r.Hand.Lit, r.Sent.Count), Is.EqualTo((false, 0, 1L, false, 1)));
+        r.Done(1);
+        if (r.TellsDone)
+        {
+            r.Hand.Run(1);
+            Assert.That((r.Leaving, r.Shown.Count, r.Hand.Lit), Is.EqualTo((false, 1, false)), "the box says it is done, and nothing can be asked beside it");
+            r.Done(1);
+            r.C.BagChanged();
+            Assert.That((r.Leaving, r.Shown.Count), Is.EqualTo((false, 1)), "a second answer");
+            r.Answer(0);
+        }
+        Assert.That((r.Leaving, r.Sent.Count), Is.EqualTo((true, 1)));
+        r.Done(1);
+        Assert.That(r.Shown, Is.Empty);
+    }
+
+    [GameData]
+    [Test]
+    public void ARefusalSaysWhyAndGivesTheButtonBackOrEndsTheWindow([ValueSource(nameof(Kinds))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = New(kind).Start(look);
+        r.Pick(1);
+        r.Press();
+        r.Refuse();
+        r.Hand.Run(1);
+        Assert.That((r.Said.Count, r.Leaving), Is.EqualTo((1, !r.StaysRefused)));
+        if (!r.StaysRefused) return;
+        Assert.That((r.Hand.Lit, r.In), Is.EqualTo((true, 1L)));
+        r.Press();
+        Assert.That(r.Sent, Is.EqualTo(new[] { r.Request(1), r.Request(1) }), "once for each press");
+    }
+
+    /// <summary>What is sold, traded, locked or used up meanwhile is not used any more, nor is a question about it answered.</summary>
+    [GameData]
+    [Test]
+    public void WhatIsGoneLeavesTheWindow([ValueSource(nameof(Kinds))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = New(kind).Start(look);
+        r.Pick(1);
+        if (r.Asks) r.Hand.Press();
+        r.Inv.Remove(1);
+        r.C.BagChanged();
+        r.Hand.Run(1);
+        Assert.That((r.In, r.Hand.Lit, r.Shown.Count), Is.EqualTo((0L, false, 0)), "gone");
+        r.Pick(2);
+        r.Spoil(r.Inv[2]);
+        r.C.BagChanged();
+        r.Hand.Run(1);
+        r.Press();
+        Assert.That((r.In, r.Hand.Lit, r.Sent.Count), Is.EqualTo((0L, false, 0)), "the scroll is not for it any more");
+        r.Inv.Remove(Scroll);
+        r.C.BagChanged();
+        Assert.That(r.Leaving, Is.True, "the scroll is gone");
+    }
+
+    /// <summary>The item changed and the window has not heard of it yet.</summary>
+    [GameData]
+    [Test]
+    public void ThePressLooksAtTheItemAsItIsNow([ValueSource(nameof(Kinds))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = New(kind).Start(look);
+        r.Pick(1);
+        r.Spoil(r.Inv[1]);
+        r.Press();
+        Assert.That((r.Sent.Count, r.Shown.Count, r.In), Is.EqualTo((0, 0, 0L)));
+    }
+
+    /// <summary>The server takes the scroll before it answers: the window waits all the same.</summary>
+    [GameData]
+    [Test]
+    public void TheUsedScrollLeavesTheWindowOpenUntilTheAnswer([ValueSource(nameof(Kinds))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = New(kind).Start(look);
+        r.Pick(1);
+        r.Press();
+        r.Inv.Remove(Scroll);
+        r.C.BagChanged();
+        r.Hand.Run(1);
+        Assert.That((r.Leaving, r.In), Is.EqualTo((false, 1L)));
+        Assert.That(r.Hand.State.Board.Title, Is.Not.Empty);
+        r.Refuse();
+        Assert.That(r.Leaving, Is.True, "refused, and without a scroll");
+    }
+
+    [GameData]
+    [Test]
+    public void AnotherLookTakesOverTheItemAndTheAnswer([ValueSource(nameof(Kinds))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook from, [Values] BoardLook to)
+    {
+        var r = New(kind).Start(from);
+        r.Pick(1);
+        r.Switch(to);
+        Assert.That((r.In, r.Sent.Count), Is.EqualTo((1L, 0)));
+        r.Switch(from);
+        r.Press();
+        r.Switch(to);
+        Assert.That((r.C.InFlight, r.Sent), Is.EqualTo((true, Once(r))));
+        r.C.Press();
+        r.Switch(from);
+        r.Hand.Run(3);
+        r.Press();
+        Assert.That((r.Sent, r.Hand.Lit), Is.EqualTo((Once(r), false)), "it waits for the first one's answer");
+        r.Done(1);
+        if (r.TellsDone)
+        {
+            r.Switch(to);
+            Assert.That((r.C.Finished, r.Shown.Count), Is.EqualTo((true, 1)));
+            r.Answer(0);
+        }
+        Assert.That(r.Leaving, Is.True);
+    }
+
+    [GameData]
+    [Test]
+    public void TheItemComesOutAgainButNotWhileItsAnswerIsOut([ValueSource(nameof(Kinds))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = New(kind).Start(look);
+        void Out() { if (look == BoardLook.Phone) r.Pick(1); else r.Hand.Click(ItemScrollPart.Slot, right: true); }
+        r.Pick(1);
+        r.Hand.Run(1);
+        Out();
+        Assert.That(r.In, Is.Zero);
+        r.Hand.Run(1);
+        r.Pick(1);
+        r.Press();
+        r.Hand.Run(1);
+        Out();
+        Assert.That(r.In, Is.EqualTo(1));
+    }
+
+    [GameData]
+    [Test]
+    public void ThePhoneListsWhatTheScrollCanBeUsedOnAndNamesIt([ValueSource(nameof(Kinds))] ScrollKind kind)
+    {
+        var r = New(kind).Start(BoardLook.Phone);
+        Assert.That(r.Hand.State.Board.Choices.Select(r.C.ItemAt), Is.EquivalentTo(new[] { 1L, 2L }));
+        r.Pick(1);
+        r.Hand.Run(1);
+        Assert.That((r.C.Takes(r.Inv[2]), r.C.Takes(r.Inv[3])), Is.EqualTo((true, false)), "and so the bag's own window gives it");
+        r.Model.ItemSlotSources = new ItemSlot.Sources { UsableState = _ => 2 };
+        foreach (var slot in r.Hand.State.Board.Choices)
+        {
+            var members = new List<(string, object)>();
+            Assert.That(r.C.SlotMembers(slot, members), Is.True);
+            Assert.That(members.Select(m => m.Item1), Has.None.EqualTo("disable"), "what can be chosen is not dark, whoever can wear it");
+        }
+    }
+
+    /// <summary>The bag's right click goes to a drawn window that can use the item, the one in front.</summary>
+    [GameData]
+    [Test]
+    public void TheBagGivesAnItemToTheDrawnWindowInFrontThatTakesIt([ValueSource(nameof(Kinds))] ScrollKind kind)
+    {
+        Rig r = New(kind).Start(BoardLook.Desktop), movie = New(kind).Start(BoardLook.Movie), later = New(kind).Start(BoardLook.Desktop);
+        ItemScrollController For(long uid, params ScrollDialogController[] open) => ItemScrollController.For(r.Inv[uid], open);
+        Assert.That(For(1, null, movie.C), Is.Null, "the original's window takes what is dragged onto it");
+        Assert.That((For(1, r.C, movie.C, later.C), For(1, later.C, r.C)), Is.EqualTo((later.C, later.C)));
+        Assert.That(For(3, r.C), Is.Null, "it cannot be used on this one");
+        later.C.Close();
+        Assert.That(For(1, later.C, r.C), Is.SameAs(r.C));
+        r.C.Give(1); r.C.Give(1);
+        Assert.That(r.In, Is.EqualTo(1));
+    }
+
+    [GameData]
+    [Test]
+    public void ThePadAsksBeforeItSpends([Values(ScrollKind.Repack, ScrollKind.Socket)] ScrollKind kind)
+    {
+        var r = New(kind).Start(BoardLook.Desktop);
+        r.Pick(1);
+        r.Hand.PadAsksOnce(() => r.Sent.Count);
+        Assert.That(r.Sent, Is.EqualTo(Once(r)));
+    }
+
+    /// <summary>An item with fewer sockets than the scroll opens: it is said first, and the answer holds only for the sockets it was asked about.</summary>
+    [GameData]
+    [Test]
+    public void TooFewSocketsAreAskedAboutOnce([ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = new Sockets { Opens = 4 };
+        r.Start(look);
+        r.Pick(1);
+        r.Hand.Press(); r.Hand.Press();
+        Assert.That((r.Sent.Count, r.Shown.Count), Is.EqualTo((0, 1)));
+        var changed = r.Inv[1].Clone();
+        changed.Record = changed.Record.Clone();
+        changed.Record.Socket = new ItemSocket { MaxSlot = 2 };
+        r.Inv[1] = changed;
+        r.C.BagChanged();
+        Assert.That((r.Shown.Count, r.In), Is.EqualTo((0, 1L)), "its sockets are others now");
+        r.Hand.Run(1);
+        r.Hand.Press();
+        r.Answer(0);
+        Assert.That(r.Sent, Is.EqualTo(Once(r)));
+    }
+
+    [GameData]
+    [Test]
+    public void EveryPartOfThePhonesPageFitsAndARestingWindowIsNotRun([ValueSource(nameof(Kinds))] ScrollKind kind, [Values(0, 1, 2)] int screen, [Values(1, 1.5)] double text)
+    {
+        var r = New(kind).Start(BoardLook.Phone, BoardHand.Screens[screen], text);
+        foreach (string when in new[] { "empty", "item", "waiting" })
+        {
+            if (when == "item") r.Pick(1);
+            if (when == "waiting") r.Press();
+            r.Hand.Run(2);
+            r.Hand.Finger.PartsFit(when);
+            Assert.That(r.Hand.Counting, Is.False, when);
+        }
+    }
+}
