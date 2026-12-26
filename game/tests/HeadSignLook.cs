@@ -156,6 +156,7 @@ public abstract partial class HeadSignLook : Node
             third.Dispose();
             if (off > 0) fails.Add($"{name}: {off} pixels differ after another interface size and back");
         }
+        if (Ui.Native.SignSheet.OntoItself is > 0 and var onto) fails.Add($"{name}: {onto} pieces were copied from the page they went to");
         Way(true);
         await Original();
         using var c = await Drawn();

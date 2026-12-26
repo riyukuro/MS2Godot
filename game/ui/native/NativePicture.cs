@@ -13,8 +13,9 @@ public struct PictureQuad
     /// <summary>The atlas page the piece lies in, for a piece found before its texture is asked for.</summary>
     public string File;
     public Rect2 Src, Dst;
-    /// <summary>How far <see cref="Src"/> was moved to its place in a page of <see cref="SignSheet"/>, when it is <see cref="Paged"/>.</summary>
-    internal Vector2 Moved;
+    /// <summary>Where <see cref="Src"/> began in its atlas, when it is <see cref="Paged"/>: moved to its place in a page of
+    /// <see cref="SignSheet"/>. Kept, not reckoned back: a sum a hair off names other texels.</summary>
+    internal Vector2 Origin;
     internal bool Paged;
     public Transform2D Xf;
     /// <summary><see cref="Grey"/>: the movie takes its colours out; a canvas that shows such a state draws it with a material.</summary>
@@ -160,8 +161,8 @@ public sealed class NativePicture
     static void Release(ref PictureQuad q)
     {
         q.Tex = null;
-        q.Src.Position -= q.Moved;
-        (q.Moved, q.Paged) = (default, false);
+        if (q.Paged) q.Src.Position = q.Origin;
+        (q.Origin, q.Paged) = (default, false);
     }
 
     /// <summary>The quads as they are drawn, in the signs' pages when the picture is drawn from there: for who draws them on their own.</summary>
@@ -193,9 +194,9 @@ public sealed class NativePicture
     static bool Again(ref PictureQuad q)
     {
         if (!q.Paged) return false;
-        var place = new Rect2(q.Src.Position - q.Moved, q.Src.Size);
-        if (SignSheet.Take(q.Tex, place, q.File, (Vector2I)q.Moved) is not { Page: { } page } slot) return true;
-        (q.Tex, q.Src, q.Moved) = (page, new Rect2(place.Position + slot.Shift, place.Size), slot.Shift);
+        var place = new Rect2(q.Origin, q.Src.Size);
+        if (SignSheet.Take(q.Tex, place, q.File, (Vector2I)(q.Src.Position - q.Origin).Round()) is not { Page: { } page } slot) return true;
+        (q.Tex, q.Src.Position) = (page, q.Origin + slot.Shift);
         return true;
     }
 
@@ -205,8 +206,8 @@ public sealed class NativePicture
         if (q.Paged || q.Tex == null && !held || q.Outline != null || string.IsNullOrEmpty(q.File)) return false;
         if ((held ? SignSheet.Held(q.Src, q.File) : SignSheet.Take(q.Tex, q.Src, q.File)) is not { Page: { } page } slot) return false;
         q.Tex = page;
+        (q.Origin, q.Paged) = (q.Src.Position, true);
         q.Src.Position += slot.Shift;
-        (q.Moved, q.Paged) = (slot.Shift, true);
         return true;
     }
 

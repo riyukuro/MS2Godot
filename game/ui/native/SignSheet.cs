@@ -64,6 +64,7 @@ public static class SignSheet
         var key = (file, file == null ? texture.GetRid() : default, from);
         if (pieces.TryGetValue(key, out var slot)) return slot;
         var (page, to) = Room(from.Size);
+        if (texture == page) OntoItself++;
         copies.Add(new Copy(page, to, new Rect2I(from.Position + shift, from.Size), texture, default, 0, 0));
         return pieces[key] = new Slot(page, to - from.Position);
     }
@@ -202,6 +203,9 @@ public static class SignSheet
     }
 
     static Godot.Collections.Array<Rid> One(Rid rid) => new() { rid };
+
+    /// <summary>For the checks: how many pieces a page was asked to copy from itself, which a graphics card need not be able to do.</summary>
+    internal static int OntoItself { get; private set; }
 
     /// <summary>For the checks: how many pages, pieces and glyphs there are.</summary>
     internal static (int Pages, int Pieces, int Glyphs) Count => (pages.Count, pieces.Count, glyphs.Count);
