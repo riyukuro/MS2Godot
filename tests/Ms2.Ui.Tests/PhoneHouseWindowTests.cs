@@ -103,7 +103,11 @@ public class PhoneHouseWindowTests
                 bool off = menu.StateOf(tool.Button).Enabled == false;
                 Assert.That(Part(w, w.Page, tool.Button).Look, Is.EqualTo(off ? PhoneLook.Off : menu.StateOf(tool.Button).Selected == true ? PhoneLook.CellOn : PhoneLook.Cell), $"{frame} {tool.Button}");
                 tapped.Log.Clear();
+                bool on = menu.StateOf(tool.Button).Selected == true, picture = tool.Button == "m_screenshot";
                 Tap(w, w.Page, tool.Button);
+                Assert.That(w.Open, Is.EqualTo(off || !(picture || !on && tool.Button is ("m_craftMode" or "m_freeCamera"))), $"{frame} {tool.Button}: a tool that needs the view closes the page");
+                if (picture) Assert.That(tapped.Log.Where(l => !l.StartsWith("bp False")), Is.Empty, "the picture waits for the closed page");
+                for (int i = 0; i < 4; i++) w.Tick(0.01);
                 if (!off) MenuOf(clicked).OnCallback(tool.Call, []);
                 Assert.That(tapped.Log.Where(l => !l.StartsWith("bp False")), Is.EqualTo(clicked.Log.Where(l => !l.StartsWith("bp False"))), $"{frame} {tool.Button}");
                 Assert.That(off || clicked.Log.Count > 0, Is.True, $"{frame} {tool.Button} does something");

@@ -401,6 +401,19 @@ public sealed class PhoneHouseWindow : PhoneWindow
 
     static void Call(UiController of, string name, params object[] args) => of.OnCallback(name, args);
 
+    Action undrawn;                     // runs once the closed page is off the picture
+    int undrawnFrames;
+
+    /// <summary>A tool of the menu. The page gets out of the way of the ones that need the view: the build mode (its row and its list
+    /// come), the free camera, and the screenshot, which waits for a picture without the page.</summary>
+    void Use(HomeMenuDialogController of, string tool, string call, bool on)
+    {
+        bool picture = tool == "m_screenshot";
+        if (picture || !on && tool is ("m_craftMode" or "m_freeCamera")) OpenPage(false);
+        if (picture) (undrawn, undrawnFrames) = (() => { if (menu == of) Call(of, call); }, 2);
+        else Call(of, call);
+    }
+
     void AddTools(ref Column into)
     {
         var cells = new List<PhoneKit.Cell>();
@@ -410,7 +423,7 @@ public sealed class PhoneHouseWindow : PhoneWindow
                 var (selected, enabled) = m.StateOf(tool.Button);
                 bool on = selected == true, off = enabled == false;
                 var t = tool;
-                cells.Add(Cell(tool.Button, First(NameOf(tool, on)), ToolPicture(tool, on, off), tool.TextKey, () => Call(m, t.Call), off ? Tip(tool.TextKey) : null, on ? PhoneLook.CellOn : PhoneLook.Cell));
+                cells.Add(Cell(tool.Button, First(NameOf(tool, on)), ToolPicture(tool, on, off), tool.TextKey, () => Use(m, t.Button, t.Call, on), off ? Tip(tool.TextKey) : null, on ? PhoneLook.CellOn : PhoneLook.Cell));
             }
         into.Cells("tools", cells);
     }
@@ -620,9 +633,10 @@ public sealed class PhoneHouseWindow : PhoneWindow
         return Ms2.Quest.ClientFormat.Format(info.Common(unit) ?? "", n) is { } text && text.Any(char.IsDigit) ? text : n + " " + info.Common(unit);
     }
 
-    /// <summary>Once a frame from the scene: looks at the times once a second while they run and show. Nothing otherwise.</summary>
+    /// <summary>Once a frame from the scene: takes the picture asked for, and looks at the times once a second while they run and show. Nothing otherwise.</summary>
     public void Tick(double delta)
     {
+        if (undrawn is { } go && --undrawnFrames < 0) { undrawn = null; go(); }
         if (!Open || waited == default || (second += delta) < 1) return;
         second = 0;
         var now = Waits();

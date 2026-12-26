@@ -52,6 +52,18 @@ public partial class HudScene
 
     internal void HomeSaveSlotCloseScripted() { if (HomeSaveSlotOpen) homeSaveSlot.Close(); }
 
+    /// <summary>The house's page on a phone; null while the original windows show.</summary>
+    internal PhoneHouseWindow PhoneHouseScripted => phoneHouse;
+
+    /// <summary>The windows that show now, by their movies' names, the house's own and the ones of the screen itself with them.</summary>
+    internal HashSet<string> ShownWindowsScripted()
+    {
+        var names = new HashSet<string>();
+        foreach (var child in uiRoot.GetChildren())
+            if (child is MovieDialog { Released: false, Folded: false } m && m.IsVisibleInTree() && m.Host?.Controller?.Movie is { } name) names.Add(name);
+        return names;
+    }
+
     internal bool HomeInfoOpenScripted()
     {
         if (!HomeInfoOpen) OpenHomeInfo();

@@ -352,6 +352,8 @@ public partial class PhoneHomeDriver : Node
         bool Camera() => Field<CameraModeHelpDialogController>("cameraModeHelp") is { IsClosed: false };
         await Tap(House.Page, "m_freeCamera");
         Check(Camera(), "the free camera is not on");
+        await Expect("the free camera", Shows.Card);
+        await Tap(House.Card, "card");
         await Look("camera");
         await Tap(House.Page, "m_freeCamera");
         Check(!Camera(), "the free camera is not off again");

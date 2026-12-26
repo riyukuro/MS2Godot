@@ -322,6 +322,7 @@ the compact controls a phone shows one thing of its own in their place; tablets,
   click calls, with the same questions. There is no second set of rules.
 - The page stands beside the stick, or above it where more buttons show at once, and never under the other thumb's buttons, for both
   hands. The player walks on beside it. The cross, the back key, the menu and the large map close it.
+- Furnishing, the free camera and the screenshot close the page: they need the view. The screenshot has the card on it, not the page.
 - While a blueprint is looked at the card shows its name, and the page its maker and size with the way out.
 - By touch still not there: turning the pages of the furnishing list by a key, and the key sets of F1 to F3.
 
