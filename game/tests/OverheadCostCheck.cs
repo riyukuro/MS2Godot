@@ -22,6 +22,7 @@ namespace Ms2Godot.Tests;
 /// in every frame). Printed per frame: the draws and items of the canvas, the CPU time of the main and the render thread, the
 /// GPU time and the bytes the main thread allocated; then the same with the signs away, and the nodes they are made of. "arrive" is
 /// the frame in which all of them appear, and the thirty after it.
+/// MS2_OVERHEAD_STATES: which are measured, in this order (default rest,walk,fight).
 /// MS2_OVERHEAD_SECONDS (default 1) for each of MS2_OVERHEAD_ROUNDS turns (default 5), the medians are printed.
 /// MS2_OVERHEAD_ARRIVE=1: only that. MS2_OVERHEAD_LETTERS=1: names of Korean, Chinese and Japanese letters and emoji that no other name had.
 /// It fails when the main thread reads a picture file for signs that come after the first ones.
@@ -80,7 +81,7 @@ public partial class OverheadCostCheck : Node
         foreach (var n in Env("MS2_OVERHEAD_CASES", "1,30,60").Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)))
         {
             await Arrive(n);
-            if (Env("MS2_OVERHEAD_ARRIVE", "") != "1") foreach (var state in new[] { "rest", "walk", "fight" }) await Measure(n, state);
+            if (Env("MS2_OVERHEAD_ARRIVE", "") != "1") foreach (var state in Env("MS2_OVERHEAD_STATES", "rest,walk,fight").Split(',')) await Measure(n, state);
             Leave();
             for (int i = 0; i < 5; i++) await Frame();
             if (Env("MS2_OVERHEAD_ARRIVE", "") != "1") continue;
