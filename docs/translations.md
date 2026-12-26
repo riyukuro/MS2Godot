@@ -268,6 +268,9 @@ data has no row for them in the player's language they come from `src/Ms2.Format
 | `$s_mentoring_invite_mentor_invite_button` | Invite |
 | `$s_mentoring_invite_mentor_renderer_invite` | Invite |
 | `$s_mentoring_invite_renderer_whisper` | Whisper |
+| `$s_collect_item_group_event_dialog_title` | Badge Upgrade |
+| `$s_collect_item_group_event_dialog_desc1` | * Collect every core to claim the reward. |
+| `$s_collect_item_group_event_dialog_desc2` | * You keep the cores when you claim it. |
 | `$s_collect_item_group_event_dialog_guide` | Get cores from monsters, fishing and music. Spend them on your badge to raise its bonus stats. |
 | `$s_ms2godot_bag_trade` | Bag on a phone: "Trade", the main button of a chosen item |
 | `$s_ms2godot_bag_sell` | Bag on a phone: "Sell", the main button of a chosen item |

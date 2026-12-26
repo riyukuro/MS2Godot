@@ -140,7 +140,10 @@ static class OwnDialogText
         ["$s_mentoring_invite_mentor_invite_button"] = "Invite",
         ["$s_mentoring_invite_mentor_renderer_invite"] = "Invite",
         ["$s_mentoring_invite_renderer_whisper"] = "Whisper",
-        // the collection event's guide line
+        // the collection event's window
+        ["$s_collect_item_group_event_dialog_title"] = "Badge Upgrade",
+        ["$s_collect_item_group_event_dialog_desc1"] = "* Collect every core to claim the reward.",
+        ["$s_collect_item_group_event_dialog_desc2"] = "* You keep the cores when you claim it.",
         ["$s_collect_item_group_event_dialog_guide"] = "Get cores from monsters, fishing and music. Spend them on your badge to raise its bonus stats.",
     };
 }

@@ -108,4 +108,24 @@ public class OwnTextFieldFitTests
         Assert.That(seen, Is.GreaterThan(100));
         Assert.That(cut.Distinct(), Is.Empty, string.Join("\n", cut.Distinct()));
     }
+
+    /// <summary>A window we wrote texts for is whole: none of its fields is left with the bare key.</summary>
+    [Test]
+    [GameData]
+    public void AWindowWithOurTextsShowsNoKey()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var english = GameStrings.FlashTable(packs, "en", "NA");
+        var bare = new List<string>();
+        int windows = 0;
+        foreach (string movie in packs.List("Resource/Gfx").Where(e => e.EndsWith(".gfx")))
+        {
+            var keys = SwfMovie.Parse(packs.Read("Resource/Gfx", movie)).Characters.Values.Select(c => c.Text?.InitialText?.Trim()).Where(k => k?.StartsWith("$s_") == true).ToHashSet();
+            if (!keys.Any(GameStrings.OwnFlashText.ContainsKey)) continue;
+            windows++;
+            bare.AddRange(keys.Where(k => !english.TryGetValue(k, out string text) || GameStrings.IsUntranslated(text)).Select(k => System.IO.Path.GetFileNameWithoutExtension(movie) + " " + k));
+        }
+        Assert.That(windows, Is.GreaterThan(5));
+        Assert.That(bare, Is.Empty);
+    }
 }
