@@ -40,6 +40,8 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
     internal TextPainter.BlockKey For;         // what it was laid out for, and the next block of the same text
     internal RichText Next;
     internal bool Shadowed;
+    /// <summary>The first baseline of the engine's label at a raster size, once it was asked: the engine answers with a new list of fonts each time.</summary>
+    internal (Font Of, int Ramp, float Y) Label;
     internal bool Formatted, Sized, Uneven;   // runs of their own look; of their own size or images; lines a part of a raster pixel apart
 
     /// <summary>
@@ -453,7 +455,8 @@ public sealed partial class TextPainter
         if (font == null) return;
         // the engine puts a label on whole units of its parent (Draw of one line, above): every line is placed from there, its
         // glyphs on whole raster pixels under it
-        float k = style.Size / ramp, engine = TextNode.GodotBaseline(font, ramp) * k;
+        if (block.Label.Of != font || block.Label.Ramp != ramp) block.Label = (font, ramp, TextNode.GodotBaseline(font, ramp));
+        float k = style.Size / ramp, engine = block.Label.Y * k;
         var room = new Vector2(Gutter, Gutter);
         var label = new Vector2(MathF.Floor(start.X + Gutter + 0.5f) - start.X,
             MathF.Floor(start.Y + Gutter + assets.AscentRatio(style.FontClass) * style.Size - engine + 0.5f) - start.Y);

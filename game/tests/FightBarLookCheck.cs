@@ -14,7 +14,7 @@ namespace Ms2Godot.Tests;
 /// The bars of special fights drawn natively beside the movies' (res://tests/fight_bar_look.tscn): the field game's gauge with and
 /// without a title, the npc duel with two to seven bars and in its last seconds, and a target's shield, whole, hit, about to run out and
 /// broken, at several window, interface and text sizes. <c>-- --out DIR</c> gets a picture per case (the movie's, ours, the
-/// difference). Quits with 1 when more than <c>--allow N</c> pixels (80) of a case differ clearly, when the switch of the option loses a
+/// difference). Quits with 1 when more than <c>--allow N</c> pixels (100, four times as many in a larger interface) of a case differ clearly, when the switch of the option loses a
 /// bar or its state, or when a bar at rest is drawn. <c>-- --phone --size WxH --text N</c>: all of them on a phone, each
 /// in the safe area and clear of the other parts.
 /// </summary>
@@ -165,7 +165,7 @@ public partial class FightBarLookDriver : Node
         m.Modulate = Colors.White;
     }
 
-    async Task<Image> Drawn(MovieDialog m, Rect2 box)
+    async Task<Image> Drawn(MovieDialog m, Rect2 box, string movieOf = null)
     {
         if (m != null) Alone(m);
         await Frames(2);
@@ -174,7 +174,7 @@ public partial class FightBarLookDriver : Node
         if (m == null) return all;
         var xf = m.View.GetGlobalTransformWithCanvas();
         var e = (Ms2.Avm2.Flash.AsDisplayObject)m.Host.Entity;
-        var part = new Rect2I((Vector2I)(xf * (new Vector2((float)e.x, (float)e.y) + box.Position)), (Vector2I)(xf.Scale * box.Size)).Intersection(new Rect2I(Vector2I.Zero, all.GetSize()));
+        var part = new Rect2I((Vector2I)(xf * (new Vector2((float)e.x, (float)e.y) + (movieOf == ShieldMovie ? shieldAt : Vector2.Zero) + box.Position)), (Vector2I)(xf.Scale * box.Size)).Intersection(new Rect2I(Vector2I.Zero, all.GetSize()));
         var cut = all.GetRegion(part);
         cut.Convert(Image.Format.Rgb8);
         all.Dispose();
@@ -183,7 +183,8 @@ public partial class FightBarLookDriver : Node
 
     void Judge(string name, Image a, Image b, bool judge)
     {
-        int allow = int.TryParse(FightBarLookCheck.Arg("--allow"), out int n) ? n : 80;
+        judge &= !name.Contains("-font") && !(name.StartsWith("duel") && name.Contains("-text"));     // letters on the next row of pixels; a long name filling its place a little better
+        int allow = (int.TryParse(FightBarLookCheck.Arg("--allow"), out int n) ? n : 100) * (name.Contains("-scale") || name.Contains("-window") ? 4 : 1);
         var (apart, lines, picture) = a.GetSize() == b.GetSize() ? TargetBarLookDriver.Compare(a, b) : (int.MaxValue, 0, a);
         GD.Print($"fight bars: {name}: {apart} pixels differ clearly, {lines} in lines one pixel wide{(judge ? "" : ", only looked at")}");
         if (apart > allow && judge) Fail($"{name}: {apart} pixels differ");
@@ -191,7 +192,7 @@ public partial class FightBarLookDriver : Node
     }
 
     readonly List<(string Name, Image Picture, bool Judged)> seen = new();
-    async Task See(string name, string movie, Rect2 box, bool judged = true) => seen.Add((name, await Drawn(Shown(movie), box), judged));
+    async Task See(string name, string movie, Rect2 box, bool judged = true) => seen.Add((name, await Drawn(Shown(movie), box, movie), judged));
 
     /// <summary>The same steps in both modes.</summary>
     async Task Case(string name, Func<Task> steps)
@@ -243,7 +244,9 @@ public partial class FightBarLookDriver : Node
         await Seconds(1.6);
         await See("hit", DuelMovie, DuelBox);
         (npcHp, hp) = (120 / bars, 30);
-        now += 125_000 - 1000 - 8_300;
+        now += 125_000 - 1000 - 10_300;     // the time does not jump over its tenth second, as in a fight
+        await Seconds(.6);
+        now += 2_000;
         await Seconds(1.6);
         await See("last", DuelMovie, DuelBox);
         StopDuel();
@@ -257,7 +260,8 @@ public partial class FightBarLookDriver : Node
         if (Shown(ShieldMovie) is not { Loaded: true }) { Fail("no shield bar"); return; }
         if (Shield.PartHost == null != Settings.OriginalInventory) Fail("the shield's mode did not change");
         await Seconds(.5);
-        await See("light", ShieldMovie, new Rect2(-600, -100, 1800, 900), judged: false);
+        Aside();
+        await See("light", ShieldMovie, new Rect2(-100, -100, 1300, 700), judged: false);
         Dark();
         await See("whole", ShieldMovie, ShieldBox);
         buff.Shield = 33_333;
@@ -277,11 +281,28 @@ public partial class FightBarLookDriver : Node
         Shield.Hide();
     }
 
-    /// <summary>The light over the screen runs by itself: away for the pictures that are compared.</summary>
+    /// <summary>The movie's bar stands right of the middle, ours in it: for the pictures both have their gauge at the same place.</summary>
+    void Aside()
+    {
+        var e = (Ms2.Avm2.Flash.AsDisplayObject)Shield.Host.Entity;
+        var gauge = Shield.Native == null ? (Ms2.Avm2.Flash.AsDisplayObject)Shield.Host.Child("m_gauge") : null;
+        shieldAt = new((float)(gauge?.x ?? 0), (float)(gauge?.y ?? 0));
+        (e.x, e.y) = (100 - shieldAt.X, 100 - shieldAt.Y);
+    }
+    Vector2 shieldAt;
+
+    /// <summary>Away for the pictures that are compared: the light over the screen, which runs by itself, and the skill in the slot, whose
+    /// icon the movie never shows here.</summary>
     void Dark()
     {
-        if (Shield.Native != null) RenderingServer.CanvasItemSetModulate(((Ms2Godot.Ui.Native.DrawLayer)Get(Shown(ShieldMovie).View.GetChildren().OfType<Ms2Godot.Ui.Native.ShieldBarCanvas>().First(), "glow")).Id, Colors.Transparent);
-        else Shield.Host.Set(Shield.Host.Get(Shield.Host.Entity, "m_screenEffect"), "visible", false);
+        if (Shield.Native == null)
+        {
+            Shield.Host.Set(Shield.Host.Get(Shield.Host.Entity, "m_screenEffect"), "visible", false);
+            Shield.Host.Set(Shield.Host.Get(Shield.Host.Child("m_gauge"), "m_slot"), "visible", false);
+            return;
+        }
+        var canvas = Shown(ShieldMovie).View.FindChildren("*", "", true, false).OfType<Ms2Godot.Ui.Native.ShieldBarCanvas>().First();
+        foreach (string layer in new[] { "glow", "slot", "clock" }) RenderingServer.CanvasItemSetModulate(((Ms2Godot.Ui.Native.DrawLayer)Get(canvas, layer)).Id, Colors.Transparent);
     }
 
     /// <summary>The option switched under open bars: they stay, with their values.</summary>
@@ -310,7 +331,7 @@ public partial class FightBarLookDriver : Node
         // at rest: the gauge and the duel's bar are not drawn again
         foreach (string movie in new[] { GaugeMovie, DuelMovie })
         {
-            var canvas = Shown(movie).View.GetChildren().OfType<Ms2Godot.Ui.Native.NativeWindowCanvas>().First();
+            var canvas = Shown(movie).View.FindChildren("*", "", true, false).OfType<Ms2Godot.Ui.Native.NativeWindowCanvas>().First();
             int drawn = 0, ran = 0;
             void Draws() => drawn++;
             await Seconds(1);

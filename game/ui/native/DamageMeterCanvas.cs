@@ -234,7 +234,7 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         var what = face.TakeMarks();
         if (!ReferenceEquals(look.Shows, face)) (look.Shows, what) = (face, FaceMarks.All);
         if ((what & FaceMarks.Bar) != 0 && look.Cut.IsValid)
-            RenderingServer.CanvasItemSetCustomRect(look.Cut, true, new Rect2(0, 0, (float)(NativeDamageMeter.RowWidth * face.Share), (float)NativeDamageMeter.RowHigh));
+            RenderingServer.CanvasItemSetCustomRect(look.Cut, true, new Rect2(0, 0, (float)face.Filled, (float)NativeDamageMeter.RowHigh));
         if ((what & FaceMarks.Value) != 0) DrawLive(look.Value, field, face.Value.Text);
         if ((what & FaceMarks.Who) == 0 || meter.Single) return;
         var l = look.Who;

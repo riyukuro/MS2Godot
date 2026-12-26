@@ -54,18 +54,22 @@ public sealed class NativeDamageMeter : NativeDockPart
         public LiveText Value { get; } = new(28);
         /// <summary>How much of the bar is filled, 0 to 1.</summary>
         public double Share { get; private set; } = 1;
+        /// <summary>The width of the fill: it grows in hundredths of the most, and has all of the row with 99 of them.</summary>
+        public double Filled => FilledOf(Share);
         public FaceMarks Marked { get; private set; } = FaceMarks.All;
 
         internal bool Set(long id, int rank, int level, int job, string name, double share, ReadOnlySpan<char> value)
         {
             var now = FaceMarks.None;
             if (Value.Set(value)) now |= FaceMarks.Value;
-            if (share != Share) now |= FaceMarks.Bar;
+            if (FilledOf(share) != FilledOf(Share)) now |= FaceMarks.Bar;
             if (id != Id || rank != Rank || level != Level || job != Job || name != Name) now |= FaceMarks.Who;
             (Id, Rank, Level, Job, Name, Share) = (id, rank, level, job, name, share);
             Marked |= now;
             return now != FaceMarks.None;
         }
+
+        static double FilledOf(double share) => RowWidth * Math.Clamp(Math.Ceiling(share * 100 - 1e-6) / 99, 0, 1);
 
         internal void MarkAll() => Marked = FaceMarks.All;
         public FaceMarks TakeMarks() { var m = Marked; Marked = FaceMarks.None; return m; }

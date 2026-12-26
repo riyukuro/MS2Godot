@@ -176,6 +176,8 @@ public class NativeDamageMeterTests
         r.Frames(80);
         Assert.That(r.Meter.Rows.Take(4).Select(x => x.Now.Share), Is.EqualTo(new[] { 1, .75, .5, .25 }));
         Assert.That(r.Meter.Own.Share, Is.EqualTo(.5));
+        // the movie's fill has a hundred steps, of which the last shows no more than the one before
+        Assert.That(r.Meter.Rows.Take(4).Select(x => x.Now.Filled / NativeDamageMeter.RowWidth), Is.EqualTo(new[] { 1, 75 / 99d, 50 / 99d, 25 / 99d }).Within(1e-9));
     }
 
     [Test]
