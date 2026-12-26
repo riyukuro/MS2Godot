@@ -28,6 +28,7 @@ public partial class HudScene
     /// <summary>Per frame, after the lists of keys (<see cref="TickPhoneHelps"/>). Nothing is asked while no small talk is open.</summary>
     void TickPhoneTalk()
     {
+        if (questPostBoxMovie?.QuestPost is { } post) post.Window.Fingers = PhoneHelps;
         var open = World.NpcTalk.Current?.PopupDialogShown;
         if (open?.SmallTalk is not { Entity: not null } host)
         {

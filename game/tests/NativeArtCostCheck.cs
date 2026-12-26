@@ -47,6 +47,7 @@ public partial class NativeArtCostCheck : Node
         ("small npc talk", PopupTalkCanvas.Movie, PopupTalkCanvas.Ask, 330),
         ("npc talk at the side", SidePopupCanvas.Movie, SidePopupCanvas.Ask, 1000),
         ("chapter page", ChapterBookCanvas.Movie, ChapterBookCanvas.Ask, 1150),
+        ("quest post box", QuestPostCanvas.Movie, QuestPostCanvas.Ask, 200),
         ("bank", StoreCanvas.BankMovie, StoreCanvas.AskBank, 750),
         ("storage cube", StoreCanvas.CubeMovie, StoreCanvas.AskCube, 560),
         ("shop", ShopCanvas.Movie, ShopCanvas.Ask, 4900),

@@ -7099,6 +7099,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareMailArt();
         PrepareGuildArt();
         PrepareGuildHouseArt();
+        PrepareQuestPostArt();
         PrepareMarketArt();
         PrepareTradeArt();
         PreparePartySearchArt();

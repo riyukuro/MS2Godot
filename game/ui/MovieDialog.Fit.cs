@@ -42,6 +42,7 @@ public partial class MovieDialog
 
     /// <summary>The small npc talk drawn by the engine, null for any other window.</summary>
     internal PopupTalkHost SmallTalk => native as PopupTalkHost;
+    internal QuestPostHost QuestPost => native as QuestPostHost;
 
     /// <summary>A question drawn for a phone that waits for its answer: everything behind it is darkened, as behind the movie's. The one
     /// that is a scene brings its own dark, and one that does not wait leaves the game as it is.</summary>
