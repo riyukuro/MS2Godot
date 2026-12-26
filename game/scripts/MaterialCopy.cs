@@ -41,6 +41,9 @@ public static class MaterialCopy
         return c;
     }
 
+    /// <summary>The lists <see cref="UniformNames"/> had the engine build (checks).</summary>
+    internal static int ListsBuilt;
+
     /// <summary>The material uniforms of <paramref name="shader"/> (the names Duplicate copies), asked once per shader and
     /// kept: GetShaderUniformList builds a new array of dictionaries per call (about 0.6 ms for a character's 65). It waits on the
     /// render thread only for a shader whose code was set again (engine patch 0097), which the game does not do.</summary>
@@ -57,7 +60,7 @@ public static class MaterialCopy
             using var n = d[NameKey];
             found[i] = n.AsStringName();
         }
-        lock (uniforms) uniforms[shader] = found;
+        lock (uniforms) { uniforms[shader] = found; ListsBuilt++; }
         return found;
     }
 

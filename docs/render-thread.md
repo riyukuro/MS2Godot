@@ -739,7 +739,8 @@ its per-frame paths:
   uniform names once and keeps it, then copies the values the material has set (those are read from the material,
   not the server). The `material_copy` check scene builds the heavy boss models and compares both copies of all their
   materials: the same shader, render priority, next pass and every uniform value (68 materials, 3536 uniforms).
-- A MultiMesh's box is worked out from the kept rows (`InstanceRows.Box`), not asked from the renderer. A field's build asked
+- A MultiMesh's box is worked out from the kept rows (`InstanceRows.Box`), not asked from the renderer. It takes the mesh's
+  own box where one is set (a billboard's, a morph's), as the renderer does; `Mesh.GetAabb` leaves that out. A field's build asked
   ten times, up to 49 ms each while the renderer was busy with uploads.
 
 Three engine patches take waits and a limit away for every caller:
@@ -750,9 +751,11 @@ Three engine patches take waits and a limit away for every caller:
 - 0098: a new viewport's texture is made by the calling thread. Every new `SubViewport` waited for it, up to 110 ms.
 - 0101: the renderer's table of instance values (fades, tints, pose rows) starts at 64 KB and doubles when it is full, and
   an instance takes as much of it as its materials declare. It was a fixed 4 MB on the graphics card and 5 MB beside it.
+  It ends at 128 MB (half a million instances of sixteen values): one log line, and the instances past it have no values.
 
 Checks: `tests/render_waits.tscn` holds the render thread and asks each question; `tests/instance_block.tscn` draws 20,000
-instances with a colour each. In play after a load the game makes no such wait.
+instances with a colour each. In play after a load the game makes no such wait (the measuring of check scenes and of the perf
+gate does: a viewport's measured render times are asked from the renderer).
 
 `RenderThreadWaitTests` (in `Ms2.Formats.Tests`) lists every such call in `game/` and fails on one that is neither a
 viewport picture nor in its reviewed table. Its summary names the calls a text match cannot see (bounding box and buffer

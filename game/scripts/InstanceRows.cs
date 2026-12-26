@@ -76,10 +76,18 @@ public static class InstanceRows
         if (n < 0) n = mm.InstanceCount;
         if (n == 0 || mm.Mesh is not { } mesh) return default;
         if (!rows.TryGetValue(mm, out var r) || r.HasXf.Length < n || System.Array.IndexOf(r.HasXf, false, 0, n) >= 0) return mm.GetAabb();
-        var one = mesh.GetAabb();
+        var one = MeshBox(mesh);
         var box = r.Xf[0] * one;
         for (int i = 1; i < n; i++) box = box.Merge(r.Xf[i] * one);
         return box;
+    }
+
+    /// <summary>The box the renderer takes for <paramref name="mesh"/>: its custom box where one is set (a billboard's or a
+    /// morph's swept bounds, ModelBuilder), which Mesh.GetAabb leaves out.</summary>
+    static Aabb MeshBox(Mesh mesh)
+    {
+        var custom = mesh switch { ArrayMesh a => a.CustomAabb, PrimitiveMesh p => p.CustomAabb, _ => default };
+        return custom != default ? custom : mesh.GetAabb();
     }
 
     /// <summary>The instance's colour as last written.</summary>
