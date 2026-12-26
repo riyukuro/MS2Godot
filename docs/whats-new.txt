@@ -27,6 +27,8 @@ en: The windows for dismantling and donating items are drawn anew. On phones the
 ko: \uC544\uC774\uD15C \uBD84\uD574 \uCC3D\uACFC \uAE30\uBD80 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uAC00\uBC29\uC774 \uAC19\uC740 \uD654\uBA74\uC5D0 \uC788\uC5B4 \uB20C\uB7EC\uC11C \uC544\uC774\uD15C\uC744 \uACE0\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 en: The windows for empowering an item and for taking that back are drawn anew, and fill the screen on phones. A double click pays only once.
 ko: \uC544\uC774\uD15C \uCD08\uC6D4 \uCC3D\uACFC \uCD08\uC6D4 \uC81C\uAC70 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74\uC744 \uCC44\uC6C1\uB2C8\uB2E4. \uB354\uBE14 \uD074\uB9AD\uD574\uB3C4 \uBE44\uC6A9\uC740 \uD55C \uBC88\uB9CC \uB0C5\uB2C8\uB2E4.
+en: Windows read their pictures straight from the game files: about 400 MB of saved copies go, and scrolling through items no longer waits for icons.
+ko: \uCC3D\uC758 \uADF8\uB9BC\uC744 \uAC8C\uC784 \uD30C\uC77C\uC5D0\uC11C \uBC14\uB85C \uC77D\uC2B5\uB2C8\uB2E4. \uC800\uC7A5\uD574 \uB450\uC5C8\uB358 \uC0AC\uBCF8 \uC57D 400MB\uB294 \uC9C0\uC6CC\uC9C0\uBA70, \uC544\uC774\uD15C \uBAA9\uB85D\uC744 \uB118\uAE38 \uB54C \uC544\uC774\uCF58 \uB54C\uBB38\uC5D0 \uBA48\uCE6B\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2026-12-25.7]
 en: The windows for limit breaks and for transferring an enchant are drawn anew too, with a page of their own on phones. A double click pays only once.

@@ -222,6 +222,7 @@ public sealed partial class BagCanvas : NativeWindowCanvas
 
     protected override void DrawSlot(int shown) => DrawSlotLook(slots[shown], shown, win.ReadSlot(shown), win.Dragged >= 0 && win.Dragged == win.SlotAt(shown));
     protected override BagSlotLook ShownLook(int shown) => win.Look(shown);
+    protected override void AskNear() => NearRows(win.FirstRow * BagWindow.Columns, BagWindow.ShownSlots, win.SlotCount, BagWindow.Columns, win.IconOf);
     protected override BagSlotLook DraggedLook => host.DragSlot >= 0 ? win.LookOf(host.DragSlot) : null;
 
     void DrawClocks()

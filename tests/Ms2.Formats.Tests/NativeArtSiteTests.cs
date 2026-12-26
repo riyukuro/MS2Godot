@@ -81,6 +81,24 @@ public class NativeArtSiteTests
         Assert.That(asks.Where(a => !Regex.IsMatch(text, $@"\b{Regex.Escape(a)}\b")), Is.Empty, $"no row in game/tests/{check}");
     }
 
+    /// <summary>An icon the readers bring later is drawn by NativeWindowCanvas.LookForReadIcons, which asks the canvas what the slot shows: without
+    /// ShownLook the slot stays without its icon until something else draws it.</summary>
+    [Test]
+    public void EveryCanvasWithItemSlotsSaysWhatTheyShow()
+    {
+        var bad = new List<string>();
+        int found = 0;
+        foreach (var group in Sources().Where(s => s.File.StartsWith("ui/native/")).SelectMany(s => Regex.Matches(s.Text, @"^\w[\w ]*\bclass (\w+)", RegexOptions.Multiline).Select(m => (Class: m.Groups[1].Value, s.Text))).GroupBy(x => x.Class))
+        {
+            if (group.Key == "NativeWindowCanvas" || !group.Any(x => Regex.IsMatch(x.Text, @"(?<!void )\bDrawSlotLook\("))) continue;
+            found++;
+            foreach (string method in new[] { "BagSlotLook ShownLook(", "void DrawSlot(" })
+                if (!group.Any(x => x.Text.Contains("override " + method))) bad.Add($"{group.Key}: no {method[..^1]}");
+        }
+        Assert.That(found, Is.GreaterThan(12));
+        Assert.That(bad, Is.Empty, "it draws item slots (DrawSlotLook)");
+    }
+
     static IEnumerable<(string File, string Text)> Sources()
     {
         var game = GameDir();
