@@ -68,26 +68,32 @@ public sealed class GuildJoinRequestForGuild {
     };
 }
 
-/// <summary>Reads for the GMS2 lists (upstream GuildApplication.WriteTo, ListAppliedGuilds, ListGuilds): the same fields as the KMS entries in another order.</summary>
-public static class GuildGms2Lists {
+/// <summary>The guild lists of a global server. The global client reads the KMS entries (CGuildJoinRequestForGuild GMS2 @0x14030c0b0,
+/// CGuildJoinRequestForChar @0x14030c690, CSearchGuildJoin @0x14030cee0; a recorded search answer of 90 guilds). The upstream server writes
+/// the first two in its own way (GuildApplication.WriteTo, ListAppliedGuilds), which is still understood.</summary>
+static class GuildGms2Lists {
+    /// <summary>An application to the guild. The upstream server has the two ids and the two jobs the other way round, in the same length: a
+    /// job code is never above its job (10 and 101), so the order of these two tells.</summary>
     public static GuildJoinRequestForGuild ReadApplication(ByteReader r) {
-        var e = new GuildJoinRequestForGuild { Id = r.ReadLong(), GuildId = r.ReadLong(), CharId = r.ReadLong(), AccountId = r.ReadLong(), Name = r.ReadUnicodeString(), Picture = r.ReadUnicodeString() };
-        e.Job = r.ReadInt(); e.JobCode = r.ReadInt(); e.Level = r.ReadInt();
-        e.Trophy = (r.ReadInt(), r.ReadInt(), r.ReadInt()); e.Time = r.ReadLong();
+        var e = GuildJoinRequestForGuild.Read(r);
+        if (e.JobCode > e.Job) {
+            (e.JobCode, e.Job) = (e.Job, e.JobCode);
+            (e.AccountId, e.CharId) = (e.CharId, e.AccountId);
+        }
         return e;
     }
 
-    public static GuildJoinRequest ReadApplied(ByteReader r) => new() {
-        Id = r.ReadLong(), GuildId = r.ReadLong(), GuildName = r.ReadUnicodeString(), Mark = r.ReadUnicodeString(),
-        Trophy = (r.ReadInt(), r.ReadInt(), r.ReadInt()), MemberCount = r.ReadInt(), Capacity = r.ReadInt(), MasterName = r.ReadUnicodeString(),
-        Value60 = r.ReadLong(), Value68 = r.ReadLong(), Value70 = r.ReadLong(),
-    };
+    /// <summary>The own applications; the upstream server's entry has no guild exp.</summary>
+    public static List<GuildJoinRequest> ReadApplied(ByteReader r) =>
+        EitherForm.Read(r, x => ReadList(x, GuildJoinRequest.Read), x => ReadList(x, y => GuildJoinRequest.Read(y, withExp: false)));
 
-    public static GuildSearchEntry ReadGuild(ByteReader r) => new() {
-        GuildId = r.ReadLong(), Name = r.ReadUnicodeString(), Mark = r.ReadUnicodeString(), Trophy = (r.ReadInt(), r.ReadInt(), r.ReadInt()),
-        MemberCount = r.ReadInt(), Capacity = r.ReadInt(), Exp = r.ReadInt(),   // the focus
-        MasterAccountId = r.ReadLong(), MasterId = r.ReadLong(), MasterName = r.ReadUnicodeString(),
-    };
+    /// <summary>i32 count, then per entry u8 has and, when set, the entry.</summary>
+    public static List<T> ReadList<T>(ByteReader r, Func<ByteReader, T> read) {
+        int n = r.ReadInt();
+        var list = new List<T>();
+        for (int i = 0; i < n; i++) if (r.ReadByte() != 0) list.Add(read(r));
+        return list;
+    }
 }
 
 /// <summary>
@@ -111,8 +117,10 @@ public sealed class GuildJoinRequest {
     /// <summary>Unk_IntTriple::Sum.</summary>
     public int TrophyTotal => Trophy.Combat + Trophy.Adventure + Trophy.Life;
 
-    public static GuildJoinRequest Read(ByteReader r) => new() {
-        Id = r.ReadLong(), GuildId = r.ReadLong(), GuildName = r.ReadUnicodeString(), Exp = r.ReadInt(),
+    public static GuildJoinRequest Read(ByteReader r) => Read(r, withExp: true);
+
+    internal static GuildJoinRequest Read(ByteReader r, bool withExp) => new() {
+        Id = r.ReadLong(), GuildId = r.ReadLong(), GuildName = r.ReadUnicodeString(), Exp = withExp ? r.ReadInt() : 0,
         Mark = r.ReadUnicodeString(), Trophy = (r.ReadInt(), r.ReadInt(), r.ReadInt()),
         MemberCount = r.ReadInt(), Capacity = r.ReadInt(), MasterName = r.ReadUnicodeString(),
         Value60 = r.ReadLong(), Value68 = r.ReadLong(), Value70 = r.ReadLong(),
@@ -292,32 +300,7 @@ public sealed record GuildMessage(byte Type) {
 
     public static GuildMessage Read(ByteReader r) => Read(r, ProtocolProfile.Kms2525);
 
-    /// <summary>Where the one-line warning of a skipped GMS2 body goes (the tests listen here).</summary>
-    public static Action<string> Warning = line => Console.Error.WriteLine(line);
-
-    /// <summary>The KMS types whose GMS2 row rests on the case order alone: the GMS2 case reads entries through helpers whose
-    /// layout is not checked against the KMS entry (GMS2 72 and 73: 0x1403203d0 per entry; GMS2 109: the history line). On
-    /// GMS2 a body that does not fit the KMS reader is skipped with a warning instead of throwing. Every other GMS2 row has
-    /// its case read field by field against the KMS reader (see GuildModes.Gms2Receive).</summary>
-    public static readonly byte[] Gms2UncheckedLayouts = [0x4a, 0x4b, 0x70];
-
     public static GuildMessage Read(ByteReader r, ProtocolProfile profile) {
-        if (profile.IsGms2 && r.Available > 0) {
-            byte wire = r.Buffer[r.Position];
-            byte kms = GuildModes.Receive(wire, profile);
-            if (Array.IndexOf(Gms2UncheckedLayouts, kms) >= 0) {
-                try { return ReadChecked(r, profile); }
-                catch (Exception e) when (e is PacketLayoutException or IndexOutOfRangeException or ArgumentException) {
-                    Warning?.Invoke($"Guild GMS2 type {wire} (KMS 0x{kms:x2}) skipped: its body does not fit the KMS layout ({e.Message})");
-                    r.ReadBytes(r.Available);
-                    return new(GuildModes.NoKmsType);
-                }
-            }
-        }
-        return ReadChecked(r, profile);
-    }
-
-    static GuildMessage ReadChecked(ByteReader r, ProtocolProfile profile) {
         var m = ReadBody(r, profile);
         // Types 7 and 0xf have no body, the others end with their fields.
         if (m.Type is 1 or 2 or 3 or 4 or 5 or 6 or 7 or 0xf or 0x12 or 0x13 or 0x71 or 0x2d or 0x2e or 0x2f or 0x30 or 0x44 or 0x75 or 0x76 or 0x77 or 0x38 or 0x39 or 0x3b or 0x25 or 0x3d or 0x3e or 0x27 or 0x29 or 0x4a or 0x4b or 0x6d or 0x6e or 0x70 or 0x52 or 0x53 or 0x54 or 0x55 or 0x56 or 0x57) r.ExpectEnd($"Guild type {m.Type}");
@@ -327,17 +310,12 @@ public sealed record GuildMessage(byte Type) {
     static GuildMessage ReadBody(ByteReader r, ProtocolProfile profile) {
         // The KMS type: a GMS2 session's type goes through GuildModes first, so every case below is the KMS number.
         byte t = GuildModes.Receive(r.ReadByte(), profile);
-        if (profile.IsGms2 && t is 0x55 or 0x56 or 0x57 or 0x2d) {
-            // GMS2 lists (GMS2 83, 84, 85): the applications to the own guild, the own applications, the guild search; and
-            // GMS2 45, the one application that arrived. The same fields as the KMS entries in another order.
-            if (t == 0x2d) return new(t) { NewRequest = GuildGms2Lists.ReadApplication(r) };
-            int n = r.ReadInt();
-            switch (t) {
-                case 0x55: { var list = new List<GuildJoinRequestForGuild>(); for (int i = 0; i < n; i++) if (r.ReadByte() != 0) list.Add(GuildGms2Lists.ReadApplication(r)); return new(t) { GuildRequests = list }; }
-                case 0x56: { var list = new List<GuildJoinRequest>(); for (int i = 0; i < n; i++) if (r.ReadByte() != 0) list.Add(GuildGms2Lists.ReadApplied(r)); return new(t) { Requests = list }; }
-                default: { var list = new List<GuildSearchEntry>(); for (int i = 0; i < n; i++) if (r.ReadByte() != 0) list.Add(GuildGms2Lists.ReadGuild(r)); return new(t) { Results = list, SearchCount = n }; }
+        if (profile.IsGms2)
+            switch (t) {   // GMS2 45, 83 and 84
+                case 0x2d: return new(t) { NewRequest = GuildGms2Lists.ReadApplication(r) };
+                case 0x55: return new(t) { GuildRequests = GuildGms2Lists.ReadList(r, GuildGms2Lists.ReadApplication) };
+                case 0x56: return new(t) { Requests = GuildGms2Lists.ReadApplied(r) };
             }
-        }
         switch (t) {
             case 0: { var info = GuildInfo.Read(r, profile); r.ExpectEnd("Guild info"); return new(t) { GuildId = info.Id, Info = info }; }
             case 1: {

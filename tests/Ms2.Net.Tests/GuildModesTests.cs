@@ -232,9 +232,9 @@ public class GuildModesTests {
         Assert.That((m.Focus, m.Value), Is.EqualTo((1, 4)));
         m = GuildMessage.Read(R(w => {
             w.WriteByte(45); w.WriteLong(1); w.WriteLong(2); w.WriteLong(3); w.WriteLong(4); w.WriteUnicodeString("a"); w.WriteUnicodeString("p");
-            w.WriteInt(10); w.WriteInt(20); w.WriteInt(30); w.WriteInt(1); w.WriteInt(2); w.WriteInt(3); w.WriteLong(9);
+            w.WriteInt(101); w.WriteInt(10); w.WriteInt(30); w.WriteInt(1); w.WriteInt(2); w.WriteInt(3); w.WriteLong(9);
         }), Gms);
-        Assert.That((m.NewRequest.Id, m.NewRequest.CharId, m.NewRequest.Job, m.NewRequest.JobCode, m.NewRequest.Time), Is.EqualTo((1L, 3L, 10, 20, 9L)));
+        Assert.That((m.NewRequest.Id, m.NewRequest.CharId, m.NewRequest.Job, m.NewRequest.JobCode, m.NewRequest.Time), Is.EqualTo((1L, 3L, 101, 10, 9L)));
     }
 
     [Test]

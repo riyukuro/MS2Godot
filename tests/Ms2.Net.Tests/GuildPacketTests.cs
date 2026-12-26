@@ -333,23 +333,70 @@ public class GuildPacketTests {
         }
     }
 
+    /// <summary>The own applications on a global server (GMS2 84): the global client's entry has the guild's exp behind its name, the
+    /// upstream server's has none.</summary>
     [Test]
-    public void AGms2BodyOfAnUncheckedLayoutIsSkippedWithAWarning() {
-        var warnings = new List<string>(); var old = GuildMessage.Warning; GuildMessage.Warning = warnings.Add;
-        try {
-            foreach (byte kms in GuildMessage.Gms2UncheckedLayouts) {
-                byte wire = GuildModes.Gms2Receive.Single(kv => kv.Value == kms).Key;
-                // One entry present, then a byte the KMS entry reader cannot place.
-                var m = GuildMessage.Read(R(w => { w.WriteByte(wire); w.WriteInt(1); w.WriteByte(1); w.WriteByte(9); }), ProtocolProfile.Gms2);
-                Assert.That(m.Type, Is.EqualTo(GuildModes.NoKmsType), $"GMS2 {wire}");
-                Assert.That(warnings.Last(), Does.Contain($"GMS2 type {wire}"));
-                // An empty list still reads.
-                Assert.That(GuildMessage.Read(R(w => { w.WriteByte(wire); w.WriteInt(0); }), ProtocolProfile.Gms2).Type, Is.EqualTo(kms));
-                // KMS keeps the strict read.
-                Assert.That(() => GuildMessage.Read(R(w => { w.WriteByte(kms); w.WriteInt(1); w.WriteByte(1); w.WriteByte(9); }), ProtocolProfile.Kms2525), Throws.Exception);
-            }
-            Assert.That(warnings, Has.Count.EqualTo(GuildMessage.Gms2UncheckedLayouts.Length));
-        } finally { GuildMessage.Warning = old; }
+    public void TheOwnApplicationsAreReadInTheGlobalClientsFormAndTheUpstreamServers() {
+        foreach (bool client in new[] { true, false }) {
+            var r = R(w => {
+                w.WriteByte(84); w.WriteInt(3);
+                for (int i = 1; i <= 3; i++) {
+                    w.WriteByte((byte) (i == 2 ? 0 : 1));
+                    if (i == 2) continue;
+                    w.WriteLong(i); w.WriteLong(70 + i); w.WriteUnicodeString("Guild" + i);
+                    if (client) w.WriteInt(9000 + i);
+                    w.WriteUnicodeString("mark"); w.WriteInt(1); w.WriteInt(2); w.WriteInt(3); w.WriteInt(12); w.WriteInt(30); w.WriteUnicodeString(client ? "Boss" : "");
+                    w.WriteLong(5); w.WriteLong(6); w.WriteLong(1700000000 + i);
+                }
+            });
+            var got = GuildMessage.Read(r, ProtocolProfile.Gms2).Requests;
+            Assert.That(r.Available, Is.Zero);
+            Assert.That(got.Select(x => (x.Id, x.GuildId, x.GuildName, x.Exp, x.Mark, x.TrophyTotal, x.MemberCount, x.Capacity, x.MasterName, x.Value70)), Is.EqualTo(new[] {
+                (1L, 71L, "Guild1", client ? 9001 : 0, "mark", 6, 12, 30, client ? "Boss" : "", 1700000001L),
+                (3L, 73L, "Guild3", client ? 9003 : 0, "mark", 6, 12, 30, client ? "Boss" : "", 1700000003L) }), $"client's form {client}");
+        }
+    }
+
+    /// <summary>The applications to the guild on a global server (GMS2 83, and 45 for one that arrives): account before character and job code
+    /// before job, as the global client reads them; the upstream server's order is told by the jobs.</summary>
+    [Test]
+    public void ApplicationsToTheGuildAreReadInEitherOrder() {
+        void Entry(ByteWriter w, bool client, int code, int job) {
+            w.WriteLong(1); w.WriteLong(2); w.WriteLong(client ? 30 : 40); w.WriteLong(client ? 40 : 30); w.WriteUnicodeString("Ann"); w.WriteUnicodeString("pic");
+            w.WriteInt(client ? code : job); w.WriteInt(client ? job : code); w.WriteInt(56);
+            w.WriteInt(1); w.WriteInt(2); w.WriteInt(3); w.WriteLong(99);
+        }
+        foreach (bool client in new[] { true, false }) {
+            var one = GuildMessage.Read(R(w => { w.WriteByte(45); Entry(w, client, 10, 101); }), ProtocolProfile.Gms2).NewRequest;
+            var list = GuildMessage.Read(R(w => { w.WriteByte(83); w.WriteInt(1); w.WriteByte(1); Entry(w, client, 11, 110); }), ProtocolProfile.Gms2).GuildRequests;
+            Assert.That((one.AccountId, one.CharId, one.JobCode, one.Job, one.Level, one.Time), Is.EqualTo((30L, 40L, 10, 101, 56, 99L)), $"client's order {client}");
+            Assert.That(list.Select(e => (e.AccountId, e.CharId, e.JobCode, e.Job)), Is.EqualTo(new[] { (30L, 40L, 11, 110) }), $"client's order {client}");
+        }
+        // a beginner's job code and job are the same number: the client's order
+        var beginner = GuildMessage.Read(R(w => { w.WriteByte(45); Entry(w, true, 1, 1); }), ProtocolProfile.Gms2).NewRequest;
+        Assert.That((beginner.AccountId, beginner.CharId), Is.EqualTo((30L, 40L)));
+    }
+
+    /// <summary>The battle, season and storage histories (GMS2 72, 73 and 109) have the KMS entries in the global client; a body that does
+    /// not fit is an error there as on KMS.</summary>
+    [Test]
+    public void TheHistoriesOfAGlobalServerHaveTheKmsEntries() {
+        var battle = GuildMessage.Read(R(w => { w.WriteByte(72); w.WriteInt(1); w.WriteByte(1); WriteBattle(w, 1000); }), ProtocolProfile.Gms2);
+        Assert.That((battle.Type, battle.PvpHistory.Single().Time), Is.EqualTo(((byte) 0x4a, 1000L)));
+        var season = GuildMessage.Read(R(w => {
+            w.WriteByte(73); w.WriteInt(1); w.WriteByte(1);
+            w.WriteInt(1); w.WriteLong(2); w.WriteLong(3); w.WriteUnicodeString("S"); w.WriteInt(4); w.WriteInt(5); w.WriteInt(6); w.WriteUnicodeString("m");
+            for (int i = 0; i < 7; i++) w.WriteInt(10 + i);
+        }), ProtocolProfile.Gms2).PvpSeasonHistory.Single();
+        Assert.That((season.SeasonName, season.Rank, season.Grade, season.Wins, season.Losses), Is.EqualTo(("S", 5, 6, 11, 12)));
+        var storage = GuildMessage.Read(R(w => {
+            w.WriteByte(109); w.WriteInt(1);
+            w.WriteLong(1); w.WriteLong(2); w.WriteUnicodeString("A"); w.WriteLong(3); w.WriteLong(4); w.WriteUnicodeString("B");
+            w.WriteInt(20000001); w.WriteShort(4); w.WriteInt(7); w.WriteByte(1); w.WriteByte(0); w.WriteByte(1); w.WriteByte(0); w.WriteLong(55);
+        }), ProtocolProfile.Gms2).StorageHistory.Single();
+        Assert.That((storage.From.Name, storage.To.Name, storage.Item.ItemId, storage.Item.Rank, storage.Item.Count, storage.Time), Is.EqualTo(("A", "B", 20000001, 4, 7, 55L)));
+        foreach (byte wire in new byte[] { 72, 73, 109 })
+            Assert.That(() => GuildMessage.Read(R(w => { w.WriteByte(wire); w.WriteInt(1); w.WriteByte(1); w.WriteByte(9); }), ProtocolProfile.Gms2), Throws.Exception, $"GMS2 {wire}");
     }
 
     static void WriteBattle(ByteWriter w, long time) {
