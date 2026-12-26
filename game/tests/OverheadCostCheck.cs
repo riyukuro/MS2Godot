@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using Ms2.Formats.Pack;
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2Godot.Net;
+using Ms2Godot.Ui;
+using Ms2Godot.World;
+using Clock = Ms2Godot.Tests.CrowdCostCheck.Clock;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// What the signs over the heads cost (res://tests/overhead_cost.tscn, in a window: a headless run draws nothing): name tags with
+/// title, guild, symbol and skin, health bars and damage numbers, without the bodies under them. For each count of players in
+/// MS2_OVERHEAD_CASES (default 1,30,60) in a 1920x1080 viewport, in three states: "rest" (nothing moves), "walk" (the camera turns,
+/// so every sign moves in every frame) and "fight" (that, twelve mobs beside the players, every bar on and changing, a hit's number
+/// in every frame). Printed per frame: the draws and items of the canvas, the CPU time of the main and the render thread, the
+/// GPU time and the bytes the main thread allocated; then the same with the signs away, and the nodes they are made of.
+/// MS2_OVERHEAD_SECONDS (default 1) for each of MS2_OVERHEAD_ROUNDS turns (default 5), the medians are printed.
+/// MS2_OVERHEAD_SHOT=prefix: a picture of each. --window-ui=classic|native after -- picks the way they are drawn, as for the windows.
+/// </summary>
+public partial class OverheadCostCheck : Node
+{
+    const int Mobs = 12;
+    static string Env(string name, string or) => System.Environment.GetEnvironmentVariable(name) is { Length: > 0 } v ? v : or;
+    async Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+    readonly List<string> fails = new();
+    SubViewport screen;
+    Camera3D camera;
+    PackSet packs;
+    LiveNameTags tags;
+    LiveHpBars bars;
+    DamageText numbers;
+    Player player;
+    readonly List<(Node3D Root, PcHpBar Bar)> players = new();
+    readonly List<(FieldNpcs.Placed Npc, NpcHpBar Bar)> mobs = new();
+    int tick;
+
+    public override void _Ready() => _ = Guarded();
+
+    async Task Guarded()
+    {
+        try { await Run(); }
+        catch (Exception e) { fails.Add(e.ToString()); }
+        foreach (var f in fails) GD.PrintErr("FAIL " + f);
+        GD.Print(fails.Count == 0 ? "overhead cost: ALL OK" : $"overhead cost: {fails.Count} failed");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    async Task Run()
+    {
+        AddChild(screen = new SubViewport { Size = new Vector2I(1920, 1080), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always });
+        RenderingServer.ViewportSetMeasureRenderTime(screen.GetViewportRid(), true);
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        Engine.MaxFps = 60;
+        Clock.FindRenderThread();
+        RenderingServer.RenderLoopEnabled = false;      // a virtual display would copy the window; the viewport is drawn by hand
+        GD.Print("libraries: " + Precompiled.Describe(true));
+        packs = PackSet.Shared(Settings.DataDir);
+        GameOptions.Current.StatusOption.DisplayPartyHpGauge = true;
+        GameOptions.Current.StatusOption.DisplayMonsterHpGauge = true;
+        screen.AddChild(camera = new Camera3D { Current = true, Position = new Vector3(0, 260, 900), Near = 1, Far = 20000 });
+        foreach (var n in Env("MS2_OVERHEAD_CASES", "1,30,60").Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)))
+        {
+            Enter(n);
+            foreach (var state in new[] { "rest", "walk", "fight" }) await Measure(n, state);
+            Leave();
+            for (int i = 0; i < 5; i++) await Frame();
+        }
+    }
+
+    Node3D Body(Vector3 at)
+    {
+        var root = new Node3D { Position = at };
+        root.AddChild(new Node3D { Name = "Model" });
+        screen.AddChild(root);
+        return root;
+    }
+
+    void Enter(int count)
+    {
+        screen.AddChild(tags = new LiveNameTags(packs));
+        screen.AddChild(bars = new LiveHpBars(packs));
+        numbers = new DamageText(new UiAssets(packs), Ms2.Ui.FeatureElements.Constants(packs), screen.Size);
+        screen.AddChild(numbers);
+        screen.AddChild(player = new Player { ProcessMode = ProcessModeEnum.Disabled, Visible = false, Position = new Vector3(0, 0, 300) });
+        numbers.Warm();
+        var file = packs.List("Resource/Gfx").First(e => System.IO.Path.GetFileNameWithoutExtension(e).Equals("commonnametag", StringComparison.OrdinalIgnoreCase));
+        var lib = Ms2.Swf.SwfMovie.Parse(packs.Read("Resource/Gfx", file));
+        var skins = lib.Exports.Values.Concat(lib.SymbolClasses.Values).Where(c => c.StartsWith("nametag_bg_")).Select(c => c[11..]).Distinct().OrderBy(c => c).ToList();
+        var table = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).NametagSymbols;
+        for (int i = 0; i < count; i++)
+        {
+            // rows of ten, 90 units apart, all within the distance the names are shown to
+            var root = Body(new Vector3((i % 10 - 4.5f) * 90, 0, 450 - i / 10 * 110));
+            var add = new FieldAddUser
+            {
+                ObjectId = i + 1, Title = i % 2 == 0 ? 10000001 + i : 0,
+                User = new UserBlock { CharacterId = 100 + i, Name = "Player" + i, GuildName = i % 3 == 0 ? "Guild" + i / 3 : null, Level = 50 },
+            };
+            tags.AddPc(root, (Node3D)root.GetChild(0), "Model", add, false);
+            if (i % 2 == 0) tags.SetSymbol(root, table.Ids[i % table.Ids.Count], true);
+            if (i % 5 == 1) tags.SetSkin(root, skins[i % skins.Count]);
+            players.Add((root, bars.AddPc(root, () => root.GlobalPosition, 100 + i, i + 1)));
+        }
+        var row = NpcTable.For(packs).Rows.First(r => r.Friendly == 0 && r.Class == 1 && !string.IsNullOrEmpty(r.Name));
+        for (int i = 0; i < Mobs; i++)
+        {
+            var root = Body(new Vector3((i - Mobs / 2) * 70, -60, 430));
+            var npc = new FieldNpcs.Placed { Row = row, Root = root, Body = (Node3D)root.GetChild(0), Mob = true, ObjectId = 5000 + i };
+            mobs.Add((npc, bars.AddNpc(npc, () => root.GlobalPosition, 1000, 1000)));
+        }
+    }
+
+    void Leave()
+    {
+        tags.QueueFree(); bars.QueueFree(); numbers.QueueFree(); player.QueueFree();
+        foreach (var p in players) p.Root.QueueFree();
+        foreach (var m in mobs) m.Npc.Root.QueueFree();
+        players.Clear(); mobs.Clear();
+    }
+
+    async Task Step(string state, bool on)
+    {
+        tick++;
+        if (state != "rest") camera.RotationDegrees = new Vector3(-8, 4 * MathF.Sin(tick / 40f), 0);
+        if (state == "fight" && on)
+        {
+            // a player's and a mob's health change in each frame, each about once a second
+            if (tick % 60 < players.Count) players[tick % 60].Bar.Stat(1000 - tick * 7 % 900, 1000);
+            var (npc, bar) = mobs[tick % Mobs];
+            bar.Stat(1000 - tick * 13 % 900, 1000);
+            numbers.OnNpc(npc, 1000 + tick * 7919 % 90000, tick % 5 == 0 ? 1 : 0, casterMe: tick % 4 == 0);
+        }
+        await Frame();
+        RenderingServer.ForceDraw(false, GetProcessDeltaTime());
+    }
+
+    CanvasLayer[] Layers => new CanvasLayer[] { tags, bars, numbers };
+
+    async Task Measure(int count, string state)
+    {
+        if (state == "fight")
+        {
+            foreach (var p in players) { p.Bar.Stance(true, 700, 1000); p.Bar.Stat(650, 1000); }
+            foreach (var m in mobs) { m.Bar.Shown = true; m.Bar.Activate(900, 1000); }
+        }
+        for (int i = 0; i < 90; i++) await Step(state, true);
+        double seconds = double.Parse(Env("MS2_OVERHEAD_SECONDS", "1"), CultureInfo.InvariantCulture);
+        int rounds = int.Parse(Env("MS2_OVERHEAD_ROUNDS", "5"), CultureInfo.InvariantCulture);
+        var view = screen.GetViewportRid();
+        var runs = new[] { new List<Clock>(), new List<Clock>() };
+        var draws = new double[2, 2];
+        for (int r = 0; r < rounds; r++)
+            for (int p = 0; p < 2; p++)
+            {
+                bool on = p == 0;
+                foreach (var l in Layers) { l.Visible = on; l.ProcessMode = on ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled; }
+                for (int i = 0; i < 40; i++) await Step(state, on);
+                var k = new Clock();
+                k.Begin();
+                while (k.Elapsed < seconds) { await Step(state, on); k.Frames++; }
+                runs[p].Add(k.End());
+                // outside the timed run: reading the counters waits for the render thread
+                for (int i = 0; i < 8; i++)
+                {
+                    await Step(state, on);
+                    k.GpuMs += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view) / 8;
+                    draws[p, 0] += Info(view, RenderingServer.ViewportRenderInfo.DrawCallsInFrame) / 8.0 / rounds;
+                    draws[p, 1] += Info(view, RenderingServer.ViewportRenderInfo.ObjectsInFrame) / 8.0 / rounds;
+                }
+            }
+        foreach (var l in Layers) { l.Visible = true; l.ProcessMode = ProcessModeEnum.Inherit; }
+        for (int i = 0; i < 30; i++) await Step(state, true);
+        int nodes = Layers.Sum(Nodes);
+        for (int p = 0; p < 2; p++)
+            GD.Print(FormattableString.Invariant($"overhead [{count} {state}] {(p == 0 ? "signs" : "none ")}: {draws[p, 0]:F0} draws {draws[p, 1]:F0} items, main {Middle(runs[p], k => k.MainMs):F3} render {Middle(runs[p], k => k.RenderMs):F3} gpu {Middle(runs[p], k => k.GpuMs):F3} ms, {Middle(runs[p], k => k.Bytes):F0} B, {(p == 0 ? nodes : 0)} nodes"));
+        if (Env("MS2_OVERHEAD_SHOT", "") is { Length: > 0 } shot)
+        {
+            using var img = screen.GetTexture().GetImage();
+            img.SavePng($"{shot}-{count}-{state}.png");
+        }
+    }
+
+    static double Info(Rid view, RenderingServer.ViewportRenderInfo what) => RenderingServer.ViewportGetRenderInfo(view, RenderingServer.ViewportRenderInfoType.Canvas, what);
+    static double Middle(List<Clock> runs, Func<Clock, double> of) => runs.Select(of).OrderBy(v => v).ElementAt(runs.Count / 2);
+    static int Nodes(Node n) => 1 + n.GetChildren(true).Sum(Nodes);
+}
