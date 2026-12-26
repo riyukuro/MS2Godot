@@ -150,6 +150,11 @@ public partial class HudScene
         return any;
     }
 
+    /// <summary>The events' widgets are large enough for a finger on a phone and reach below the small map: they take their room only
+    /// while the menu shows them, so that the chat line stands under the map at all other times.</summary>
+    static bool WidgetsWait(TouchHudPart part, MovieDialog m) =>
+        part == TouchHudPart.Navigator && m is { Folded: true, Host.Controller: EventWidgetController { Native.Phone: true } };
+
     /// <summary>A bit for each part that shows; a part whose movie was loaded again and is not where it was put changes it too.</summary>
     uint TouchPartsShown()
     {
@@ -159,7 +164,7 @@ public partial class HudScene
             var m = TouchPartMovie(part);
             if (m != null && touchMoved[(int)part] is { } moved && (moved != m || m.Player?.HostLoader is not { } l
                 || l.Matrix.Tx != touchMovedX[(int)part] || l.Matrix.Ty != touchMovedY[(int)part])) bits |= 1u;
-            if (MovieDialog.IsShownOrFolded(m) && m.Host?.Entity is AsDisplayObject { EffectivelyVisible: true }) bits |= 1u << (int)part;
+            if (!WidgetsWait(part, m) && MovieDialog.IsShownOrFolded(m) && m.Host?.Entity is AsDisplayObject { EffectivelyVisible: true }) bits |= 1u << (int)part;
         }
         return bits;
     }
@@ -174,6 +179,7 @@ public partial class HudScene
         {
             if (part == TouchHudPart.Minimap && touchOpen == TouchOpen.Map && minimapSide?.Native != null) continue;     // it stays where the small one was put
             if (part == TouchHudPart.BossBar && compact && TouchBossAway) continue;
+            if (WidgetsWait(part, TouchPartMovie(part))) continue;
             // these are measured hidden too: a short cast would be over before its bar is in place, and the first kill and an entrance would jump
             if (TouchPartMovie(part) is not { } m || !IsInstanceValid(m) || m.Released || m.View == null || m.Host?.Entity is not AsContainer e
                 || (part is not (TouchHudPart.CastBar or TouchHudPart.KillCount or TouchHudPart.EventEntrance) && !(MovieDialog.IsShownOrFolded(m) && e.EffectivelyVisible))) continue;
