@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text;
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
+using Ms2.Formats.Text;
 using Ms2.Formats.World;
 
 namespace Ms2.Ui.Items;
@@ -28,59 +31,165 @@ public sealed record ItemDropEntry(int ItemId, int Count, int Rank, int Enchant,
 /// </summary>
 public sealed class IndividualDropTable
 {
-    sealed record Item(int ItemId, int ItemId2, int Rank, int Enchant, int Count, int Tooltip, bool Tradable, bool ShowIconOnGachaUI = true, int MaxCount = 0, int LifeType = 0);
-    sealed record Group(bool SmartGender, int SmartDropRate, List<Item> Items);
+    internal sealed record Item(int ItemId, int ItemId2, int Rank, int Enchant, int Count, int Tooltip, bool Tradable, bool ShowIconOnGachaUI = true, int MaxCount = 0, int LifeType = 0);
+    internal sealed record Group(bool SmartGender, int SmartDropRate, List<Item> Items);
 
     readonly PackSet packs;
-    Dictionary<int, List<Group>> boxes;
-    /// <summary>The data has the flat GMS2 rows (no individualItemDrop_Final.xml).</summary>
-    bool gms2;
+    Places places;
+    readonly ConcurrentDictionary<int, List<Group>> built = new();
 
     public static readonly IndividualDropTable Empty = new(null);
 
     public IndividualDropTable(PackSet packs) { this.packs = packs; }
 
-    Dictionary<int, List<Group>> Boxes() => boxes ??= LoadBoxes();
-
-    // built whole, then published by one write: a thread that finds it set reads every row (GameTables.Shared)
-    Dictionary<int, List<Group>> LoadBoxes()
+    /// <summary>
+    /// Where each box's rows lie in the files, from one pass over them that builds no box and keeps no text; a box is built from its own
+    /// rows when it is first asked for (<see cref="Box"/>).
+    /// </summary>
+    sealed class Places
     {
-        var boxes = new Dictionary<int, List<Group>>();
-        if (packs == null) return boxes;
-        if (!packs.Exists("Xml", "table/individualitemdrop_final.xml")) { gms2 = true; return Gms2Boxes(boxes); }
-        foreach (var b in GameStrings.Parse(packs.Read("Xml", "table/individualitemdrop_final.xml")).Root.Elements("dropBox"))
+        /// <summary>The data has the flat GMS2 rows (no individualItemDrop_Final.xml).</summary>
+        public bool Gms2;
+        /// <summary>The files; Kept is the rows' text of one that is not plain, whose places are in that text.</summary>
+        public readonly List<(string Entry, byte[] Kept)> Files = new();
+        /// <summary>The boxes in the order the files name them, each with its first and its last piece.</summary>
+        public readonly Dictionary<int, (int First, int Last)> Boxes = new();
+        /// <summary>Rows of one box that follow each other in a file; Next is the box's next piece, 0 at the last.</summary>
+        public readonly List<(int File, int Start, int Length, int Next)> Pieces = new();
+    }
+
+    const string KmsFile = "table/individualitemdrop_final.xml";
+
+    // built whole, then published by one write: a thread that finds it set reads all of it (GameTables.Shared)
+    Places All() => places ??= FindAll();
+
+    Places FindAll()
+    {
+        var files = new List<string>();
+        bool gms2 = false;
+        if (packs != null)
         {
-            if (!FeatureElements.IsAvailable(packs, b)) continue;
-            var groups = new List<Group>();
-            foreach (var g in b.Elements("group"))
+            if (packs.Exists("Xml", KmsFile)) files.Add(KmsFile);
+            else
             {
-                if (!FeatureElements.IsAvailable(packs, g)) continue;
-                var items = new List<Item>();
-                foreach (var v in g.Elements("v"))
-                {
-                    if (!FeatureElements.IsAvailable(packs, v)) continue;
-                    int min = v.Attribute("minCount") != null ? ItemData.Atoi((string)v.Attribute("minCount")) : 1;
-                    int max = Math.Max(min, ItemData.Atoi((string)v.Attribute("maxCount") ?? "0"));
-                    items.Add(new Item(
-                        ItemData.Atoi((string)v.Attribute("itemID") ?? "0"),
-                        ItemData.Atoi((string)v.Attribute("itemID2") ?? "0"),
-                        ItemData.Atoi((string)v.Attribute("uiItemRank") ?? "0"),
-                        ItemData.Atoi((string)v.Attribute("enchantLevel") ?? "0"),
-                        min,
-                        ItemData.Atoi((string)v.Attribute("showTooltip") ?? "0"),
-                        Bool(v, "tradableCountDeduction"),
-                        GachaIcon(v),
-                        max,
-                        LifeType(v)));
-                }
-                if (items.Count == 0) continue;
-                groups.Add(new Group(ItemData.Atoi((string)g.Attribute("isApplySmartGenderDrop") ?? "0") != 0,
-                    ItemData.Atoi((string)g.Attribute("smartDropRate") ?? "0"), items));
+                gms2 = true;
+                foreach (var file in Gms2Files)
+                    if (TablePath.Resolve(packs, file) is { } name) files.Add(name);
             }
-            if (groups.Count == 0) continue;
-            boxes[ItemData.Atoi((string)b.Attribute("dropBoxID") ?? "0")] = groups;
         }
-        return boxes;
+        // a file the pass does not take is read as a tree instead, and all of it from the start
+        var trees = new HashSet<string>();
+        while (true)
+        {
+            var found = new Places { Gms2 = gms2 };
+            if (files.Find(f => !Find(found, f, trees.Contains(f))) is not { } odd) return found;
+            trees.Add(odd);
+        }
+    }
+
+    // the places of a file's boxes; false: the file is not plain, and what was found of it does not count
+    bool Find(Places found, string entry, bool tree)
+    {
+        if (tree)
+        {
+            var kept = new MemoryStream();
+            using var x = TableXml.Read(packs, "Xml", entry);
+            foreach (var row in x.Root.Elements())
+            {
+                int start = (int)kept.Length;
+                kept.Write(Encoding.UTF8.GetBytes(row.ToXElement().ToString(SaveOptions.DisableFormatting)));
+                Add(found, row, start, (int)kept.Length - start, false);
+            }
+            found.Files.Add((entry, kept.ToArray()));
+            return true;
+        }
+        using var rows = TableXml.Rows(packs, "Xml", entry);
+        bool follows = false;      // the row before this one is a box's too
+        while (rows.Next()) follows = Add(found, rows.Row, rows.Start, rows.Length, follows);
+        found.Files.Add((entry, null));
+        return !rows.NotPlain;
+    }
+
+    // a row of the file being read (its number is the count of those done) into the places; false: it is no box's
+    bool Add(Places found, TableXml.Node row, int start, int length, bool follows)
+    {
+        if (!row.Is(found.Gms2 ? "individualDropBox" : "dropBox") || !FeatureElements.IsAvailable(packs, row)) return false;
+        int file = found.Files.Count, next = found.Pieces.Count;
+        if (!found.Gms2)
+        {
+            if (!HasItem(row)) return false;
+            found.Boxes[Int(row, "dropBoxID")] = (next, next);      // the last box of an id counts
+        }
+        else
+        {
+            int box = Int(row, "individualDropBoxID");
+            if (!found.Boxes.TryGetValue(box, out var at)) found.Boxes[box] = (next, next);
+            else
+            {
+                var end = found.Pieces[at.Last];
+                if (follows && at.Last == next - 1)
+                {
+                    found.Pieces[at.Last] = end with { Length = start + length - end.Start };
+                    return true;
+                }
+                found.Pieces[at.Last] = end with { Next = next };
+                found.Boxes[box] = (at.First, next);
+            }
+        }
+        found.Pieces.Add((file, start, length, 0));
+        return true;
+    }
+
+    // whether the box keeps a group (one with an item)
+    bool HasItem(TableXml.Node box)
+    {
+        foreach (var g in box.Elements("group"))
+            if (FeatureElements.IsAvailable(packs, g))
+                foreach (var v in g.Elements("v"))
+                    if (FeatureElements.IsAvailable(packs, v)) return true;
+        return false;
+    }
+
+    /// <summary>The box's groups, null for a box the table does not hold.</summary>
+    internal List<Group> Box(int boxId)
+    {
+        if (built.TryGetValue(boxId, out var had)) return had;
+        var all = All();
+        if (!all.Boxes.TryGetValue(boxId, out var at)) return null;
+        var groups = new SortedDictionary<uint, Group>();
+        var kms = new List<Group>();
+        var parts = new List<(int, int)>();
+        for (int i = at.First, next; ; i = next)
+        {
+            var piece = all.Pieces[i];
+            parts.Add((piece.Start, piece.Length));
+            next = piece.Next;
+            if (next != 0 && all.Pieces[next].File == piece.File) continue;
+            var (entry, kept) = all.Files[piece.File];
+            using (var x = TableXml.Parts(kept != null ? new MemoryStream(kept, false) : packs.OpenRead("Xml", entry), parts))
+                foreach (var row in x.Root.Elements())
+                    if (all.Gms2) AddGms2Row(groups, row); else AddKmsGroups(kms, row);
+            if (next == 0) break;
+            parts.Clear();
+        }
+        return built.GetOrAdd(boxId, all.Gms2 ? groups.Values.ToList() : kms);
+    }
+
+    void AddKmsGroups(List<Group> groups, TableXml.Node box)
+    {
+        foreach (var g in box.Elements("group"))
+        {
+            if (!FeatureElements.IsAvailable(packs, g)) continue;
+            var items = new List<Item>();
+            foreach (var v in g.Elements("v"))
+            {
+                if (!FeatureElements.IsAvailable(packs, v)) continue;
+                int min = v.Has("minCount") ? Int(v, "minCount") : 1;
+                items.Add(new Item(Int(v, "itemID"), Int(v, "itemID2"), Int(v, "uiItemRank"), Int(v, "enchantLevel"), min, Int(v, "showTooltip"),
+                    Bool(v, "tradableCountDeduction"), GachaIcon(v), Math.Max(min, Int(v, "maxCount")), LifeType(v)));
+            }
+            if (items.Count != 0) groups.Add(new Group(Int(g, "isApplySmartGenderDrop") != 0, Int(g, "smartDropRate"), items));
+        }
     }
 
     /// <summary>The files of the GMS2 table in the order the client loads them (LoadIndividualBoxes, GMS2 @0x140277810).</summary>
@@ -96,72 +205,65 @@ public sealed class IndividualDropTable
     const float Gms2ExpUnit = 10000f;
 
     /// <summary>
-    /// The GMS2 data's flat rows as boxes (LoadIndividualBoxes, GMS2 @0x140277810). A row's counts are floats, 0 when missing, the
+    /// One of the GMS2 data's flat rows into its box (LoadIndividualBoxes, GMS2 @0x140277810). A row's counts are floats, 0 when missing, the
     /// experience item's times 10000, then cut to whole numbers (CItemDropInitParam::Load @0x1402730c0). Its item id is "item", or
     /// "itemCode" when the row has one (@0x140272db0, after @0x140272fd0). A box keeps its groups in a map, so they list in ascending
     /// dropGroup, whatever the file's order; a group whose dropCount and dropCountProbability lists differ in length does not load
     /// (@0x140274bc0) and the row that would have made it is lost.
     /// </summary>
-    Dictionary<int, List<Group>> Gms2Boxes(Dictionary<int, List<Group>> into)
+    static void AddGms2Row(SortedDictionary<uint, Group> groups, TableXml.Node e)
     {
-        var groupsOf = new Dictionary<int, SortedDictionary<uint, Group>>();
-        foreach (var file in Gms2Files)
+        uint groupId = (uint)Int(e, "dropGroup");
+        if (!groups.TryGetValue(groupId, out var group))
         {
-            var name = TablePath.Resolve(packs, file);
-            if (name == null) continue;
-            foreach (var e in GameStrings.Parse(packs.Read("Xml", name)).Root.Elements("individualDropBox"))
-            {
-                if (!FeatureElements.IsAvailable(packs, e)) continue;
-                int box = Int(e, "individualDropBoxID");
-                uint groupId = (uint)Int(e, "dropGroup");
-                if (!groupsOf.TryGetValue(box, out var groups)) groupsOf[box] = groups = new();
-                if (!groups.TryGetValue(groupId, out var group))
-                {
-                    if (Tokens(e, "dropCount") != Tokens(e, "dropCountProbability")) continue;
-                    groups[groupId] = group = new Group(Bool(e, "isApplySmartGenderDrop"), Int(e, "smartDropRate"), new List<Item>());
-                }
-                int id = Int(e, "itemCode") is var code && code != 0 ? code : Int(e, "item");
-                group.Items.Add(new Item(id, Int(e, "item2"), Int(e, "PackageUIShowGrade"), Int(e, "enchantLevel"), Gms2Count(e, "minCount", id),
-                    Int(e, "showTooltip"), Bool(e, "tradableCountDeduction"), GachaIcon(e), Gms2Count(e, "maxCount", id), LifeType(e)));
-            }
+            if (Tokens(e, "dropCount", (byte)',') != Tokens(e, "dropCountProbability", (byte)',')) return;
+            groups[groupId] = group = new Group(Bool(e, "isApplySmartGenderDrop"), Int(e, "smartDropRate"), new List<Item>());
         }
-        foreach (var (box, groups) in groupsOf) into[box] = groups.Values.ToList();
-        return into;
+        int id = Int(e, "itemCode") is var code && code != 0 ? code : Int(e, "item");
+        group.Items.Add(new Item(id, Int(e, "item2"), Int(e, "PackageUIShowGrade"), Int(e, "enchantLevel"), Gms2Count(e, "minCount", id),
+            Int(e, "showTooltip"), Bool(e, "tradableCountDeduction"), GachaIcon(e), Gms2Count(e, "maxCount", id), LifeType(e)));
     }
 
-    static int Gms2Count(XElement e, string a, int item)
+    static int Gms2Count(TableXml.Node e, string a, int item)
     {
-        float v = float.TryParse((string)e.Attribute(a), NumberStyles.Float, CultureInfo.InvariantCulture, out float f) ? f : 0;
+        float v = e.TryGet(a, out var s) && float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out float f) ? f : 0;
         return (int)(item == Gms2ExpItem ? v * Gms2ExpUnit : v);
     }
 
-    static int Tokens(XElement e, string a) => ((string)e.Attribute(a) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Length;
+    // the parts of a list that are not empty
+    static int Tokens(TableXml.Node e, string a, byte between)
+    {
+        if (!e.TryGet(a, out var s)) return 0;
+        int n = 0;
+        for (int i = 0; i < s.Length; i++) if (s[i] != between && (i == 0 || s[i - 1] == between)) n++;
+        return n;
+    }
 
-    static int Int(XElement e, string a) => ItemData.Atoi((string)e.Attribute(a) ?? "0");
+    static int Int(TableXml.Node e, string a) => e.TryGet(a, out var s) && ItemData.TryScanInt(s, out long v) ? (int)v : 0;
 
     /// <summary>XmlQuery(showIconOnGachaUI) (itemdroptable.cpp:224): true unless the attribute says otherwise (the
     /// ItemDropDataIndividual ctor's m_showIconOnGachaUI(true), :939).</summary>
-    static bool GachaIcon(XElement e) => e.Attribute("showIconOnGachaUI") == null || Bool(e, "showIconOnGachaUI");
+    static bool GachaIcon(TableXml.Node e) => !e.Has("showIconOnGachaUI") || Bool(e, "showIconOnGachaUI");
 
     /// <summary>ItemDropItemLife::LoadFromXml (@0x14026f290, commonstruct_wa.cpp:574): itemLifeType when the row's life loads (1
     /// needs an itemLifeValue, 2 an itemLifeDateTime of six parts), else 0. A life that loads is valid (IsValid, :623).</summary>
-    static int LifeType(XElement e) => Int(e, "itemLifeType") switch
+    static int LifeType(TableXml.Node e) => Int(e, "itemLifeType") switch
     {
         1 when Int(e, "itemLifeValue") != 0 => 1,
-        2 when ((string)e.Attribute("itemLifeDateTime") ?? "").Split('-', StringSplitOptions.RemoveEmptyEntries).Length == 6 => 2,
+        2 when Tokens(e, "itemLifeDateTime", (byte)'-') == 6 => 2,
         3 => 3,
         4 => 4,
         _ => 0,
     };
 
-    static bool Bool(XElement e, string a) =>
-        ((string)e.Attribute(a) ?? "") is var v && (v.Equals("true", StringComparison.OrdinalIgnoreCase) || ItemData.Atoi(v) != 0);
+    static bool Bool(TableXml.Node e, string a) =>
+        e.TryGet(a, out var s) && (Ascii.EqualsIgnoreCase(s, "true"u8) || (ItemData.TryScanInt(s, out long v) && (int)v != 0));
 
-    /// <summary>The ids of the loaded boxes.</summary>
-    public IEnumerable<int> BoxIds => Boxes().Keys;
+    /// <summary>The ids of the table's boxes.</summary>
+    public IEnumerable<int> BoxIds => All().Boxes.Keys;
 
     /// <summary>True when the table holds the box.</summary>
-    public bool Has(int boxId) => Boxes().ContainsKey(boxId);
+    public bool Has(int boxId) => All().Boxes.ContainsKey(boxId);
 
     /// <summary>
     /// GetBoxItems (@0x1402eaf10): false for a missing box. Per item: skipped when its data is unknown; when
@@ -171,7 +273,7 @@ public sealed class IndividualDropTable
     /// </summary>
     public bool GetBoxItems(ItemDataTable items, int boxId, int job, int gender, bool skipHidden, List<ItemDropEntry> output)
     {
-        if (!Boxes().TryGetValue(boxId, out var groups)) return false;
+        if (Box(boxId) is not { } groups) return false;
         foreach (var g in groups)
             foreach (var i in g.Items)
             {
@@ -203,7 +305,8 @@ public sealed class IndividualDropTable
     /// </summary>
     public bool GetUniqueBoxItems(ItemDataTable items, int boxId, int job, int gender, List<ItemDropEntry> output)
     {
-        if (IsGlobalBox(boxId) || !Boxes().TryGetValue(boxId, out var groups)) return false;
+        if (IsGlobalBox(boxId) || Box(boxId) is not { } groups) return false;
+        bool gms2 = All().Gms2;
         var seen = new HashSet<int>();
         foreach (var g in groups)
             foreach (var i in g.Items)
@@ -230,7 +333,7 @@ public sealed class IndividualDropTable
     /// </summary>
     public bool GetBoxItems(int boxId, List<(ItemDropEntry Entry, bool ShowIconOnGachaUI)> output)
     {
-        if (!Boxes().TryGetValue(boxId, out var groups)) return false;
+        if (Box(boxId) is not { } groups) return false;
         foreach (var g in groups)
             foreach (var i in g.Items)
             {
