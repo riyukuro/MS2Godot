@@ -242,6 +242,54 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         Show(c, "ShowEnchantScroll", (Action<ItemScrollController.Held>)OpenEnchant);
     }
 
+    // ---- exchange, trading and upgrade: the kind and how many materials its row takes
+
+    readonly Dictionary<int, int> counts = new();
+    ItemExchangeScrollDialogController exchange;
+
+    void FillExchange(int type, int needs)
+    {
+        ItemExchangeScrollData RowOf(ItemData d) => Tables.ExchangeScroll(d.FunctionArgInt(0, 0));
+        var scroll = ScrollFor("ItemExchangeScroll", d => RowOf(d) is { } r && r.Type == type && (needs < 0 || r.Require.Count == needs) && Tables.Items.Get(r.Exchange.Id) != null)
+            ?? ScrollFor("ItemExchangeScroll", d => RowOf(d)?.Type == type);
+        Check(scroll != null, "the data has a scroll for this");
+        var row = RowOf(scroll);
+        Add(Scroll, scroll.Id, scroll.Rank).Record.Amount = 9;
+        counts.Clear();
+        counts[row.Receipe.Id] = 123 * Math.Max(1, row.Receipe.Count);
+        foreach (var need in row.Require) counts[need.Tag != 0 ? need.Tag : need.ItemId] = 40 * need.Count;
+        if (type == ItemExchangeScroll.TypeUpgrade)
+            for (int i = 0; i < 6; i++)
+            {
+                var item = Add(First + i, row.RequireEquip.Id, row.RequireEquip.Rank);
+                item.Record.Enchant.Level = i;
+                item.EnchantLevel = (byte)i;
+            }
+        GD.Print($"   scroll {scroll.Id}, row {row.Id} of type {type} with {row.Require.Count} materials and {row.Meso} mesos");
+    }
+
+    async void Targets(long scroll, long uid)
+    {
+        await Frames(6);
+        sent--;
+        var row = exchange.Row;
+        var needs = row.Require.Count > 0 ? row.Require : [new(30000576, 3, 0), new(40100001, 200, 0)];
+        exchange.OnPacket(new ItemExchangePacket(0) { ScrollUid = scroll, TargetUid = uid, Ingredients = [.. needs.Select(static i => new ExchangeIngredient(i.ItemId, i.Tag, i.Count))] });
+    }
+
+    void OpenExchange(ItemScrollController.Held held)
+    {
+        var c = exchange = new ItemExchangeScrollDialogController
+        {
+            TakeOver = held, ScrollUid = held.Scroll, FindItem = Bag, BagItems = () => bag.Values, Rows = Tables.ExchangeScroll, CountById = id => counts.GetValueOrDefault(id), CountByTag = tag => counts.GetValueOrDefault(tag),
+            Money = () => 123_456_789, SaleRate = _ => 1250,
+            Send = p => { Sent(p); if (p is ItemExchangeTargetRequest t) Targets(t.ScrollUid, t.ItemUid); },
+        };
+        c.NoticeText += Said;
+        Use("itemExchangeScrollStage");
+        Show(c, "ShowItemExchangeScroll", (Action<ItemScrollController.Held>)OpenExchange);
+    }
+
     async Task Opened(string kind)
     {
         if (window is { IsClosed: false } before) { before.Close(); await Seconds(0.4); }
@@ -255,6 +303,9 @@ public partial class ScrollWindowDriver : WorkWindowDriver
             "extract" => (FillExtract, () => OpenExtract(new(Scroll))),
             "pets" => (FillPets, () => OpenPets(new(Scroll))),
             "enchant1" or "enchant2" or "enchant3" or "enchant5" => (FillEnchant, () => OpenEnchant(kind[^1] - '0')),
+            "exchange5" or "exchange3" or "exchange1" or "exchange0" => (() => FillExchange(ItemExchangeScroll.TypeExchange, kind[^1] - '0'), () => OpenExchange(new(Scroll))),
+            "trading" => (() => FillExchange(ItemExchangeScroll.TypeTrading, -1), () => OpenExchange(new(Scroll))),
+            "upgrade" => (() => FillExchange(ItemExchangeScroll.TypeUpgrade, -1), () => OpenExchange(new(Scroll))),
             _ => throw new ArgumentException("no window " + kind),
         };
         fill();
@@ -278,6 +329,26 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         if (depth < most && o is AsContainer c) for (int i = 0; i < c.numChildren; i++) Tree(c.getChildAt(i) as AsDisplayObject, depth + 1, most);
     }
 
+    /// <summary>The number in the window's field and the price on its button.</summary>
+    string CountShown()
+    {
+        if (window is ScrollDialogController { Native: { } drawn }) return drawn is ScrollWindowState { Board: { } board } ? $"{board.Count} for {board.Price}" : "";
+        var host = Movie.Host;
+        string TextIn(object clip) => (host.Child("textField", clip) as AsTextField)?.text;
+        return TextIn(host.Child("m_inputCount", host.Child("m_scroll"))) + " for " + TextIn(host.Child("m_ok"));
+    }
+
+    /// <summary>A key: a digit, &lt; for the one that takes the last sign back, ! for Enter.</summary>
+    async Task Hit(char sign)
+    {
+        var key = sign switch { '<' => Key.Backspace, '!' => Key.Enter, _ => (Key)sign };
+        foreach (bool down in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = char.IsDigit(sign) ? sign : 0, Pressed = down });
+            await Frames(2);
+        }
+    }
+
     protected override async Task<bool> Step(string name, string[] a)
     {
         switch (name)
@@ -289,6 +360,8 @@ public partial class ScrollWindowDriver : WorkWindowDriver
             case "slot": var s = window.Plan.Slots[Int(a, 0, 0)].Box; Move(At(s.X + 30, s.Y + 30)); break;
             case "sent": Check(sent == Int(a, 0), $"{sent} requests were sent"); break;
             case "close": window.Close(); break;
+            case "count": GD.Print("   count " + CountShown()); break;
+            case "type": foreach (char ch in a[0]) await Hit(ch); break;
             case "tree": Tree(a.Length > 0 ? (AsDisplayObject)Movie.Host.Child(a[0]) : (AsDisplayObject)Movie.Host.Entity, 0, a.Length > 0 ? 6 : 1); break;
             default: return false;
         }

@@ -17,7 +17,9 @@ public sealed partial class ScrollWindowHost
     protected override string PadWord(in PadPart p) => (ItemScrollPart)p.Kind switch
     {
         ItemScrollPart.Submit => Window.ButtonOn ? Localize(Window.Board.Label) : null,
-        ItemScrollPart.Slot => Window.CanChange ? PadOwn("take") : null,
+        ItemScrollPart.Slot => Window.CanChange && ItemIn(Window.BindingOf(HitOf(p))) != 0 ? PadOwn("take") : null,
+        ItemScrollPart.Count when Window.CanCount => Window.CountText is { Focused: true } ? base.PadWord(p) : PadOwn("type"),
+        ItemScrollPart.CountStep when Window.CanCount => PadOwn("choose"),
         _ => null,
     };
 
@@ -25,12 +27,23 @@ public sealed partial class ScrollWindowHost
     {
         var on = HitOf(p);
         if (on.Part == ItemScrollPart.Slot) { Window.TakeOut(on); return; }
+        if (on.Part == ItemScrollPart.Count) { if (!Window.EndTyping()) Window.TypeCount(); return; }
         if (on.Part != ItemScrollPart.Submit || controller.AsksFirst) { Window.Click(on); return; }
         if (!Window.ButtonOn) return;
         string label = Localize(Window.Board.Label);
-        long asked = Window.Board.Item;
+        var asked = Window.Board;
         // only what was asked about is done
-        menu.Ask(label, Common("s_word_no", "no"), label, () => { if (Window.Board.Item == asked) Window.Click(on); });
+        menu.Ask(label, Common("s_word_no", "no"), label, () => { if (Window.Board is var now && now.Item == asked.Item && now.Count == asked.Count && now.Price == asked.Price) Window.Click(on); });
+    }
+
+    protected override bool PadCancel() => Window.EndTyping();
+    protected override bool PadAdjusts(in PadPart p) => (ItemScrollPart)p.Kind == ItemScrollPart.Count && Window.CanCount;
+    protected override bool PadAdjust(in PadPart p, int by)
+    {
+        if (!PadAdjusts(p)) return false;
+        Window.EndTyping();
+        Window.AddCount(by);
+        return true;
     }
 
     protected override bool PadHasLines(in PadPart p) => false;

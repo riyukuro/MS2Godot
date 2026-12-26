@@ -9,7 +9,9 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
 {
     static readonly StringName NodeName = "ScrollCanvas";
 
-    const string Exit = "export_btn_exit", PriceField = "textField", Ground = "export_tooltip_mergeoption_bg_2line", HolderName = "m_name";
+    const string Exit = "export_btn_exit", PriceField = "textField", Ground = "export_tooltip_mergeoption_bg_2line", HolderName = "m_name", HolderLevel = "m_level";
+    const string CountGround = "UIItemExchangeScrollDialog_input_cnt", CountStep = "UIItemExchangeScrollDialog_bnt_cnt";
+    static readonly string[] CountStates = ["default", "over", "focused", "disabled"], StepWords = ["Min", "+1", "+10", "+100", "Max"];
 
     static Vector2 At(double x, double y) => new((float)x, (float)y);
     static void Put(DrawLayer l, Vector2 at) => RenderingServer.CanvasItemSetTransform(l.Id, new Transform2D(0, at));
@@ -18,7 +20,10 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     readonly ScrollPlan plan;
     readonly BagSlotLook look = new();
     readonly DrawLayer[] slots, holders;
-    DrawLayer page, texts, coming;
+    DrawLayer page, texts, coming, names, typed;
+    NativeFieldView field;
+    readonly Part[] steps;
+    Part count;
     Part button, close;
     (string Label, string Price) buttonSays;
     int pageShown = -1;
@@ -29,27 +34,40 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     {
         win = host.Window;
         plan = win.Plan;
-        slots = new DrawLayer[plan.Slots.Count];
+        slots = new DrawLayer[plan.Slots.Count + (plan.NeedsY > 0 ? ScrollPlan.MostNeeds : 0)];
+        steps = new Part[plan.Counts ? ScrollPlan.CountSteps.Length : 0];
         holders = new DrawLayer[plan.Slots.Count];
         Name = NodeName;
     }
 
     // ---- pictures
 
-    /// <summary>What the page has of the movie, from the back to the front.</summary>
-    static IEnumerable<NativeSweep.Part> PartsOf(NativePictures p, ScrollPlan plan, int page)
+    /// <summary>A part of the window: the clip it is in, the frame that clip stands at and its track there.</summary>
+    readonly record struct Piece(string In, int Frame, NativeSweep.Part Track)
     {
-        int frame = plan.Pages[page];
-        foreach (var part in p.Tracks(plan.Root).Parts.OrderBy(static c => c.Depth))
+        public string Name => Track.Name;
+        public string Symbol => In + "/" + Track.Name;
+    }
+
+    /// <summary>What the page has of the movie, from the back to the front.</summary>
+    static IEnumerable<Piece> PartsOf(NativePictures p, ScrollPlan plan, int page)
+    {
+        foreach (var part in PartsIn(p, plan, plan.Root, plan.Pages[page])) yield return part;
+        if (plan.Inner != null) foreach (var part in PartsIn(p, plan, plan.Inner, plan.InnerPages[page])) yield return part;
+    }
+
+    static IEnumerable<Piece> PartsIn(NativePictures p, ScrollPlan plan, string clip, int frame)
+    {
+        foreach (var part in p.Tracks(clip).Parts.OrderBy(static c => c.Depth))
             if (frame < part.Frames.Length && part.Frames[frame].Mul.A > 0 && part.Name is not (ScrollPlan.CloseName or ScrollPlan.BarName) && part.Name != plan.Submit
-                && (part.Name == null || part.Name != plan.Arrow && !plan.Boxes.Contains(part.Name) && !plan.Rows.Contains(part.Name))) yield return part;
+                && (part.Name == null || part.Name != plan.Arrow && !plan.Boxes.Contains(part.Name) && !plan.Rows.Contains(part.Name) && !plan.Places(part.Name))) yield return new(clip, frame, part);
     }
 
     static readonly Func<string, string, bool> Any = static (_, _) => true;
 
     /// <summary>A part as and where the movie has it.</summary>
-    static NativePicture Placed(NativePictures p, ScrollPlan plan, NativeSweep.Part part, int page) =>
-        p.Part(plan.Root, "d" + part.Depth, Any, plan.Pages[page], Transform2D.Identity, null, part.Depth, part.Depth);
+    static NativePicture Placed(NativePictures p, Piece part) =>
+        p.Part(part.In, "d" + part.Track.Depth, Any, part.Frame, Transform2D.Identity, null, part.Track.Depth, part.Track.Depth);
 
     static NativePicture Taller(NativePictures p, ScrollPlan plan, string ground, float more)
     {
@@ -60,8 +78,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     static NativePicture EmptyOf(NativePictures p) => Only(p, "export_slot", "m_defaultSlotBg");
 
     /// <summary>A field whose clip comes and goes, null for one that stands still.</summary>
-    static NativeSweep PulseOf(NativePictures p, ScrollPlan plan, NativeSweep.Part part) =>
-        part.Name != null && p.Timeline(plan.Root + "/" + part.Name).Frames > 1 ? p.Sweep(plan.Root + "/" + part.Name) : null;
+    static NativeSweep PulseOf(NativePictures p, Piece part) => part.Name != null && p.Timeline(part.Symbol).Frames > 1 ? p.Sweep(part.Symbol) : null;
 
     static bool Holds(ScrollPlan plan, string name)
     {
@@ -75,12 +92,19 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         for (int i = 0; i < plan.Pages.Count; i++)
             foreach (var part in PartsOf(p, plan, i))
             {
-                if (part.Name == null || !Holds(plan, part.Name)) { if (Placed(p, plan, part, i).Texts.Count > 0) PulseOf(p, plan, part); continue; }
-                string clip = plan.Root + "/" + part.Name;
+                if (part.Name == null || !Holds(plan, part.Name)) { if (Placed(p, part).Texts.Count > 0) PulseOf(p, part); continue; }
+                string clip = part.Symbol;
                 foreach (var child in p.Tracks(clip).Parts) if (Runs(p, clip, child)) { p.Tracks(clip + "/" + child.Name); p.Sweep(clip + "/" + child.Name); }
                 p.Sweep(clip);
                 Only(p, clip, HolderName);
+                Only(p, clip, HolderLevel);
             }
+        if (plan.NeedsY > 0) Only(p, plan.Inner + "/" + ScrollPlan.NeedClip, HolderName);
+        if (plan.Counts)
+        {
+            Rests(p, CountStep);
+            foreach (string state in CountStates) CountPicture(p, plan, state);
+        }
         foreach (string box in plan.Boxes) p.Get(plan.Root + "/" + box);
         if (plan.Boxes.Count > 0) { p.Get(Ground); p.Get(plan.Root + "/" + plan.Arrow); }
         foreach (string row in plan.Rows) p.Get(plan.Root + "/" + row);
@@ -92,6 +116,9 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         p.Get(Clock, 1);
     }
 
+    static NativePicture CountPicture(NativePictures p, ScrollPlan plan, string state) =>
+        p.Stretch(CountGround, (float)plan.CountField.Width, (float)plan.CountField.Height, frame: p.State(CountGround, state).End);
+
     // ---- layers
 
     protected override void Make()
@@ -102,9 +129,11 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         coming = NewLayer();
         for (int i = 0; i < slots.Length; i++)
         {
-            slots[i] = NewLayer(MakeHolder(i));
-            Put(slots[i], At(plan.Slots[i].Box.X, plan.Slots[i].Box.Y));
+            slots[i] = i < holders.Length ? NewLayer(MakeHolder(i)) : NewLayer();
+            if (i < holders.Length) Put(slots[i], At(plan.Slots[i].Box.X, plan.Slots[i].Box.Y));
         }
+        names = NewLayer();                                  // a count stands on its item
+        if (plan.Counts) MakeCount();
         MakeGlow();
         button = NewPart(plan.Root + "/" + plan.Submit, 0, DrawButton);
         Put(button.Layer, At(plan.Button.X, plan.Button.Y));
@@ -115,9 +144,9 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     /// <summary>The golden holder of a slot with its running lights, which the renderer plays; returns the layer over them.</summary>
     DrawLayer MakeHolder(int slot)
     {
-        string symbol = plan.Root + "/" + plan.Slots[slot].Clip;
+        string symbol = plan.SlotRoot + "/" + plan.Slots[slot].Clip;
         var root = NewLayer(holders[slot]);
-        Put(root, pics.PlaceOf(plan.Root, plan.Slots[slot].Clip) ?? Vector2.Zero);
+        Put(root, HolderAt(slot));
         Lights(root, symbol, plan.Slots[slot].Child);
         // what lies in the slot can be seen through
         var ground = NewLayer(holders[slot]);
@@ -126,12 +155,16 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         return NewLayer();
     }
 
+    /// <summary>Where the clip of a slot stands on the first page: it keeps its place on the others.</summary>
+    Vector2 HolderAt(int slot) =>
+        pics.PlaceAt(plan.SlotRoot, plan.Slots[slot].Clip, plan.Inner != null ? plan.InnerPages[0] : plan.Pages[0]) is { } p ? p.At.Origin : Vector2.Zero;
+
     void Lights(DrawLayer root, string symbol, string slot)
     {
         var clip = pics.Sweep(symbol);
         foreach (var part in pics.Tracks(symbol).Parts.OrderBy(static c => c.Depth))
         {
-            if (part.Name == HolderName || part.Name != null && part.Name == slot) continue;
+            if (part.Name is HolderName or HolderLevel || part.Name != null && part.Name == slot) continue;
             var own = NewLayer(root);
             if (part.Pictures != null) DrawPicture(own, part.Pictures[0], part.Frames[0].Xf.Origin);
             else if (Runs(pics, symbol, part))
@@ -154,6 +187,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         var d = win.TakeDirty();
         if ((d & ScrollDirty.Texts) != 0) DrawTexts();
         if ((d & ScrollDirty.Page) != 0 || taller != win.Taller) DrawPage();
+        if ((d & ScrollDirty.Count) != 0 && plan.Counts) ShowCount();
         if ((d & ScrollDirty.Slots) != 0) for (int i = 0; i < slots.Length; i++) DrawSlot(i);
         if ((d & ScrollDirty.Button) != 0) ShowButton();
         if ((d & ScrollDirty.Close) != 0 && StateOf(new(ItemScrollPart.Close)) is var state && close.State != state) Show(close, state);
@@ -176,7 +210,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
                 for (int i = 0; i < holders.Length; i++) if (plan.Slots[i].Clip == part.Name) RenderingServer.CanvasItemSetVisible(holders[i].Id, true);
                 continue;
             }
-            var pic = Placed(pics, plan, part, pageShown);
+            var pic = Placed(pics, part);
             // the grounds go down with the texts on them
             if (taller > 0 && part.Name is { } name && plan.Grounds.Contains(name)) DrawPicture(page, Taller(pics, plan, name, (float)taller), pics.PlaceOf(plan.Root, name) ?? Vector2.Zero);
             else DrawPicture(page, pic, Vector2.Zero);
@@ -187,6 +221,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     {
         texts.Clear();
         coming.Clear();
+        names.Clear();
         double under = 0;
         namesDrawn.Clear();
         var parts = PartsOf(pics, plan, win.Board.Page);
@@ -197,7 +232,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
             string key = part.Name != null && namesDrawn.Contains(part.Name) ? part.Name + "2" : part.Name;
             if (part.Name != null) namesDrawn.Add(part.Name);
             string said = key == null ? null : key == ScrollPlan.TitleName ? win.Board.Title : win.Board.TextOf(key);
-            foreach (var field in Placed(pics, plan, part, win.Board.Page).Texts)
+            foreach (var field in Placed(pics, part).Texts)
             {
                 string text = Says(said ?? field.Initial);
                 var place = field;
@@ -211,7 +246,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
                     place = field with { Rect = new Rect2(field.Rect.Position.X, (float)top, field.Rect.Size.X, (float)high) };
                     under = top + high + ScrollPlan.FlowGap;
                 }
-                if (PulseOf(pics, plan, part) is { } pulse) DrawPulsing(coming, place, text, pulse);
+                if (PulseOf(pics, part) is { } pulse) DrawPulsing(coming, place, text, pulse);
                 else DrawRich(texts, place, text, Vector2.Zero, shrinks: true);
             }
         }
@@ -220,10 +255,14 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         for (int i = 0; i < Math.Min(plan.Rows.Count, win.Board.Changes.Count); i++) DrawRow(plan.Root + "/" + plan.Rows[i], pics.PlaceOf(plan.Root, plan.Rows[i]) ?? Vector2.Zero, win.Board.Changes[i]);
         for (int i = 0; i < Math.Min(slots.Length, win.Board.Slots.Count); i++)
         {
-            if (win.Board.Slots[i].Name is not { Length: > 0 } name) continue;
-            string clip = plan.Root + "/" + plan.Slots[i].Clip;
-            foreach (var field in Only(pics, clip, HolderName).Texts)
-                DrawRich(texts, field, name, pics.PlaceOf(plan.Root, plan.Slots[i].Clip) ?? Vector2.Zero, shrinks: true);
+            var slot = win.Board.Slots[i];
+            if (slot.Name.Length == 0 && slot.Level.Length == 0) continue;
+            bool own = i < plan.Slots.Count;
+            string clip = plan.SlotRoot + "/" + (own ? plan.Slots[i].Clip : ScrollPlan.NeedClip);
+            var box = plan.SlotAt(i, win.Board.Slots.Count);
+            var at = own ? HolderAt(i) : At(box.X - ScrollPlan.NeedInset, box.Y);
+            foreach (var field in Only(pics, clip, HolderName).Texts) DrawRich(names, field, slot.Name, at, shrinks: true);
+            if (slot.Level.Length > 0) foreach (var field in Only(pics, clip, HolderLevel).Texts) DrawRich(names, field, slot.Level, at, shrinks: true);
         }
     }
 
@@ -264,6 +303,15 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     protected override void DrawSlot(int slot)
     {
         if ((uint)slot >= (uint)slots.Length) return;
+        if (slot >= plan.Slots.Count)
+        {
+            // a material's slot stands where the number of them puts it, and is not there without one
+            bool has = slot < win.Board.Slots.Count;
+            RenderingServer.CanvasItemSetVisible(slots[slot].Id, has);
+            if (!has) return;
+            var box = plan.SlotAt(slot, win.Board.Slots.Count);
+            Put(slots[slot], At(box.X, box.Y));
+        }
         string binding = win.BindingOf(new(ItemScrollPart.Slot, slot));
         if (binding == null) look.Clear(); else win.Read(binding, look);
         DrawSlotLook(slots[slot], slot, look, false);
@@ -274,8 +322,51 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     {
         var on = win.Hover;
         bool lit = on.Part == ItemScrollPart.Slot;
-        GlowOn(lit ? on.Index : -1, lit ? At(plan.Slots[on.Index].Box.X, plan.Slots[on.Index].Box.Y) : Vector2.Zero);
+        GlowOn(lit ? on.Index : -1, lit ? At(win.BoxOf(on).X, win.BoxOf(on).Y) : Vector2.Zero);
     }
+
+    // ---- how many
+
+    void MakeCount()
+    {
+        count = NewPart(CountGround, 0, p => DrawPicture(p.Layer, CountPicture(pics, plan, p.State), At(plan.CountField.X, plan.CountField.Y)));
+        typed = NewLayer();
+        field = NewField(typed, win.CountText);
+        win.FinishTyping = As3View.FinishComposition;
+        for (int i = 0; i < steps.Length; i++)
+        {
+            int which = i;
+            steps[i] = NewPart(CountStep, i, p =>
+            {
+                var pic = pics.Get(p.Symbol, p.Frame);
+                DrawPicture(p.Layer, pic, Vector2.Zero);
+                foreach (var f in pic.Texts) DrawRich(p.Layer, f, StepWords[which], Vector2.Zero, shrinks: true);
+            });
+            var box = plan.CountStepAt(i);
+            Put(steps[i].Layer, At(box.X, box.Y));
+        }
+    }
+
+    void ShowCount()
+    {
+        bool open = win.Board.Count is { Open: true };
+        string state = !open ? "disabled" : win.CountText.Focused ? "focused" : win.Hover.Part == ItemScrollPart.Count && win.CanChange ? "over" : "default";
+        if (count.State != state) Show(count, state);
+        var said = pics.Get(CountGround).Texts[0];
+        var style = StyleOf(said);
+        field.Place(style, new Rect2(At(plan.CountField.X + ScrollWindow.NumberX, plan.CountField.Y + ScrollWindow.NumberY), At(ScrollWindow.NumberWidth, ScrollWindow.NumberHeight)),
+            assets.LineRatios(style.FontClass).Height * style.Size);
+        field.Frame(0);
+        for (int i = 0; i < steps.Length; i++)
+        {
+            if (!open) Hide(steps[i]);
+            else if (StateOf(new(ItemScrollPart.CountStep, i)) is var now && steps[i].State != now) Show(steps[i], now);
+        }
+    }
+
+    // the caret blinks while somebody types
+    protected override bool Moves => win.CountText is { Focused: true };
+    protected override void Move(double delta) => field?.Frame(delta);
 
     // ---- the button
 
@@ -297,8 +388,8 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         {
             bool price = field.Name == PriceField && buttonSays.Price != null;
             var place = field;
-            // the button's word has all the room the price leaves it
-            if (!price && buttonSays.Price != null && pic.Texts.Find(static f => f.Name == PriceField) is { } other
+            // a word too long for its place has all the room the price leaves it
+            if (!price && BlockOf(field with { Rect = field.Rect with { Size = new Vector2(1e4f, field.Rect.Size.Y) } }, Says(buttonSays.Label)).Width > field.Rect.Size.X - 4 && buttonSays.Price != null && pic.Texts.Find(static f => f.Name == PriceField) is { } other
                 && other.Rect.End.X - BlockOf(other, buttonSays.Price).Width - 8 - field.Rect.Position.X is var wide && wide > field.Rect.Size.X)
                 place = field with { Rect = field.Rect with { Size = new Vector2(wide, field.Rect.Size.Y) } };
             DrawRich(p.Layer, place, price ? buttonSays.Price : Says(buttonSays.Label), Vector2.Zero, shrinks: true);

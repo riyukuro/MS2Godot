@@ -289,12 +289,14 @@ public partial class ItemScrollWindowTests
     }
 
     static readonly BoardLook[] Drawn = { BoardLook.Desktop, BoardLook.Phone };
-    static readonly ScrollKind[] Kinds = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Enchant };
+    static readonly ScrollKind[] Kinds = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Enchant, ScrollKind.Upgrade };
+    /// <summary>The kinds whose answer names its item.</summary>
+    static readonly ScrollKind[] Named = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Enchant };
 
     static Rig New(ScrollKind kind) => kind switch
     {
         ScrollKind.Repack => new Packing(), ScrollKind.Socket => new Sockets(), ScrollKind.Extract => new Looks(), ScrollKind.PetExtract => new PetLooks(),
-        ScrollKind.Enchant => new Enchanting(),
+        ScrollKind.Enchant => new Enchanting(), ScrollKind.Upgrade => new Upgrading(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -349,7 +351,7 @@ public partial class ItemScrollWindowTests
     /// <summary>Only the answer about the item that was asked for ends the wait, and it does so once.</summary>
     [GameData]
     [Test]
-    public void TheAnswerForAnotherItemChangesNothing([ValueSource(nameof(Kinds))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
+    public void TheAnswerForAnotherItemChangesNothing([ValueSource(nameof(Named))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook look)
     {
         var r = New(kind).Start(look);
         r.Done(1);
@@ -526,7 +528,7 @@ public partial class ItemScrollWindowTests
 
     [GameData]
     [Test]
-    public void ThePadAsksBeforeItSpends([Values(ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Enchant)] ScrollKind kind)
+    public void ThePadAsksBeforeItSpends([Values(ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Enchant, ScrollKind.Upgrade)] ScrollKind kind)
     {
         var r = New(kind).Start(BoardLook.Desktop);
         r.Pick(1);

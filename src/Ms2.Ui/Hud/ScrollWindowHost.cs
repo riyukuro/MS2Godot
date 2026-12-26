@@ -1,3 +1,4 @@
+using Ms2.Avm2.Flash;
 using Ms2.Ui.Touch;
 
 namespace Ms2.Ui.Hud;
@@ -27,7 +28,17 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
         Window.WindowDrag = StartWindowDrag;
         Window.WindowDrop = StopWindowDrag;
         Window.CloseAsked = () => Send("onCloseDialog");
+        Window.ShiftDown = () => Player.ShiftKeyDown;
         controller.Native = Window;
+    }
+
+    protected override void Built(AsMovieClip e)
+    {
+        if (!Window.Plan.Counts) return;
+        var at = Window.Plan.CountField;
+        var field = new NativeTextField(Player, e, ScrollPlan.CountName, 10, "0-9");
+        field.Place(at.X + ScrollWindow.NumberX, at.Y + ScrollWindow.NumberY, ScrollWindow.NumberWidth - 2 * MessageBoxWindow.TextInset, ScrollWindow.NumberHeight);
+        Window.TakeField(field);
     }
 
     /// <summary>What the rules ask of the controller, for every layout.</summary>
@@ -35,6 +46,7 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
     {
         state.Submit = controller.Press;
         state.Picked = controller.Pick;
+        state.Counted = controller.SetCount;
         state.Asked = () => controller.Asking;
     }
 
@@ -51,6 +63,7 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
         { Part: ItemScrollPart.Slot } => new(FingerHit.Target, FingerSpot.Slot),
         // they spend or close: a finger beside them means something else
         { Part: ItemScrollPart.Submit } => new(Window.ButtonOn ? FingerHit.Risky : FingerHit.None, FingerSpot.Plain, Off: !Window.ButtonOn),
+        { Part: ItemScrollPart.Count or ItemScrollPart.CountStep } => new(Window.CanCount ? FingerHit.Target : FingerHit.None, FingerSpot.Plain, Off: !Window.CanCount),
         { Part: ItemScrollPart.Close } => new(FingerHit.Risky, FingerSpot.Plain),
         _ => new(FingerHit.None, FingerSpot.Plain),
     };

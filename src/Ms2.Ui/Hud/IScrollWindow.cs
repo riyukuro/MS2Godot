@@ -8,7 +8,16 @@ namespace Ms2.Ui.Hud;
 public enum ScrollKind { TakeBack, Enchant, Exchange, Upgrade, Extract, PetExtract, Remake, Repack, Socket }
 
 /// <summary>What lies in one of the window's slots: the stage's name of the slot, the text the movie has under it.</summary>
-public readonly record struct ScrollSlot(string Binding, string Name = "");
+public readonly record struct ScrollSlot(string Binding, string Name = "")
+{
+    /// <summary>The second text under it: the level its item is for.</summary>
+    public string Level { get; init; } = "";
+    /// <summary>The slot shows what an item is that nobody has yet; its name where a layout has room for it.</summary>
+    public string Shows { get; init; }
+}
+
+/// <summary>How many the scroll is used for at once, and between what the player can choose.</summary>
+public sealed record ScrollCount(int Value, int Least, int Most, bool Open);
 
 /// <summary>A value of the item as it is and as it will be.</summary>
 public readonly record struct ScrollChange(string Name, string Before, string After);
@@ -29,6 +38,8 @@ public sealed record ScrollBoard
     public IReadOnlyList<(string Field, string Text)> Texts { get; init; } = [];
     /// <summary>What the scroll changes of the item, a value each.</summary>
     public IReadOnlyList<ScrollChange> Changes { get; init; } = [];
+    /// <summary>How many; null for a scroll that is used once.</summary>
+    public ScrollCount Count { get; init; }
     /// <summary>The button's text and, where the scroll is not all it costs, the price on it.</summary>
     public string Label { get; init; } = "";
     public string Price { get; init; }
@@ -93,6 +104,8 @@ public abstract class ScrollDialogController : UiController
     public abstract void Pick(long uid);
     /// <summary>The slot's item goes back into the bag.</summary>
     public abstract void TakeOut(string binding);
+    /// <summary>How many are made at once.</summary>
+    public virtual void SetCount(int count) { }
     /// <summary>The scroll can be used on the item.</summary>
     protected abstract bool Fits(Item item);
     /// <summary>The bag's items of the tab the scroll's items are in.</summary>

@@ -3,7 +3,7 @@ using Ms2.Ui.Items;
 namespace Ms2.Ui.Hud;
 
 /// <summary>The parts of a scroll's window under the mouse.</summary>
-public enum ItemScrollPart { None, Body, Bar, Close, Slot, Submit }
+public enum ItemScrollPart { None, Body, Bar, Close, Slot, Submit, Count, CountStep }
 
 /// <summary>A part and which one of its kind.</summary>
 public readonly record struct ScrollHit(ItemScrollPart Part, int Index = 0)
@@ -60,6 +60,8 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
     public Action Filled;
     protected override void Showed()
     {
+        if (!CanCount) EndTyping();
+        WriteCount();
         Filled?.Invoke();
         if (hover.Part == ItemScrollPart.None) return;
         var on = HitTest(mouseX, mouseY);
@@ -80,7 +82,9 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
 
     public ScrollRect BoxOf(ScrollHit h) => h.Part switch
     {
-        ItemScrollPart.Slot => Plan.Slots[h.Index].Box,
+        ItemScrollPart.Slot => Plan.SlotAt(h.Index, Board.Slots.Count),
+        ItemScrollPart.Count => Plan.CountField,
+        ItemScrollPart.CountStep => Plan.CountStepAt(h.Index),
         ItemScrollPart.Submit => Plan.Button with { Y = Plan.Button.Y + Taller },
         ItemScrollPart.Close => Plan.Close,
         _ => default,
@@ -97,15 +101,25 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
         if (Plan.Close.Has(x, y)) return new(ItemScrollPart.Close);
         if (y < ScrollPlan.BarHeight) return new(ItemScrollPart.Bar);
         if (BoxOf(new(ItemScrollPart.Submit)).Has(x, y)) return new(ItemScrollPart.Submit);
-        for (int i = 0; i < Board.Slots.Count; i++) if (Plan.Slots[i].Box.Has(x, y)) return new(ItemScrollPart.Slot, i);
+        for (int i = 0; i < Board.Slots.Count; i++) if (BoxOf(new(ItemScrollPart.Slot, i)).Has(x, y)) return new(ItemScrollPart.Slot, i);
+        if (Board.Count is { Open: true })
+        {
+            if (Plan.CountField.Has(x, y)) return new(ItemScrollPart.Count);
+            for (int i = 0; i < ScrollPlan.CountSteps.Length; i++) if (Plan.CountStepAt(i).Has(x, y)) return new(ItemScrollPart.CountStep, i);
+        }
         return new(ItemScrollPart.Body);
     }
 
-    public bool Enabled(ScrollHit h) => h.Part != ItemScrollPart.Submit || ButtonOn;
+    public bool Enabled(ScrollHit h) => h.Part switch
+    {
+        ItemScrollPart.Submit => ButtonOn,
+        ItemScrollPart.Count or ItemScrollPart.CountStep => CanChange,
+        _ => true,
+    };
 
     static readonly PressSounds PartSounds = PressSounds.Of(
         (ItemScrollPart.None, "no part"), (ItemScrollPart.Body, "the window's picture"), (ItemScrollPart.Bar, "the title bar"),
-        (ItemScrollPart.Slot, "an item slot; its item sounds by itself"));
+        (ItemScrollPart.Slot, "an item slot; its item sounds by itself"), (ItemScrollPart.Count, "a text field"));
     public PressSounds Sounds => PartSounds;
     public string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? PartSounds[(int)h.Part] : null;
 
@@ -114,6 +128,7 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
         ItemScrollPart.Slot => ScrollDirty.Light,
         ItemScrollPart.Submit => ScrollDirty.Button,
         ItemScrollPart.Close => ScrollDirty.Close,
+        ItemScrollPart.Count or ItemScrollPart.CountStep => ScrollDirty.Count,
         _ => ScrollDirty.None,
     };
 
@@ -151,12 +166,14 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
             SetPressed(default);
             if (CanChange && ItemOf(from) == item && Read(BindingOf(from), dragLook) is { Empty: false, NoDrag: false }) SlotDrag?.Invoke(BindingOf(from));
         }
+        if (pressed.Part == ItemScrollPart.Count) CountText?.Drag(InCount(x));
         SetHover(HitTest(x, y));
     }
 
     void LetGo()
     {
         SetPressed(default);
+        CountText?.Release();
         pressedItem = 0;
         if (!barTaken) return;
         barTaken = false;
@@ -179,6 +196,8 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
         SetPressed(hover);
         pressedItem = ItemOf(hover);
         if (hover.Part == ItemScrollPart.Bar) { barTaken = true; WindowDrag?.Invoke(); }
+        if (hover.Part == ItemScrollPart.Count && CanCount) CountText?.Press(InCount(x), ShiftDown(), unchecked((uint)Environment.TickCount64));
+        else EndTyping();
     }
 
     public void MouseUp(double x, double y, bool shift = false)
@@ -197,6 +216,7 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
     {
         if (h.Part == ItemScrollPart.Close) CloseAsked?.Invoke();
         else if (h.Part == ItemScrollPart.Submit) Press();
+        else if (h.Part == ItemScrollPart.CountStep) { EndTyping(); StepCount(h.Index); }
     }
 
     /// <summary>The slot's item goes back into the bag.</summary>

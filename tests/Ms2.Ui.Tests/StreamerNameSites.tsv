@@ -365,6 +365,10 @@ src/Ms2.Ui/Hud/PhonePlayerTradeWindow.cs	tip.TryGetValue("tooltip", out object n
 src/Ms2.Ui/Hud/PhoneQuestWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneRemakeWindow.cs	p.Name	-	game data
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	change.Name	-	game data
+src/Ms2.Ui/Hud/PhoneScrollWindow.cs	Head(made.Name, made.Binding)	-	game data
+src/Ms2.Ui/Hud/PhoneScrollWindow.cs	n.Name	-	game data
+src/Ms2.Ui/Hud/PhoneScrollWindow.cs	name + " count"	2	a part's name
+src/Ms2.Ui/Hud/PhoneScrollWindow.cs	name + " name " + l	1	a part's name
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	name ?? ""	-	game data
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	name + " count"	-	game data
 src/Ms2.Ui/Hud/PhotoStudioMenuDialogController.cs	name	-	game data
@@ -389,6 +393,7 @@ src/Ms2.Ui/Hud/RewardDashboardDialogController.cs	Name	-	game data
 src/Ms2.Ui/Hud/RewardNotifyController.cs	CountedName(name, n)	-	game data
 src/Ms2.Ui/Hud/RewardNotifyController.cs	name	-	game data
 src/Ms2.Ui/Hud/RoomStageDungeonCli.cs	name	-	game data
+src/Ms2.Ui/Hud/ScrollWindowHost.cs	ScrollPlan.CountName	1	a part's name
 src/Ms2.Ui/Hud/SidePopupTalkController.cs	p.Name ?? ""	-	game data
 src/Ms2.Ui/Hud/SidePopupTalkController.cs	t.Bride	1	masked where it is drawn: the popup puts ShownName on both when it draws them
 src/Ms2.Ui/Hud/SidePopupTalkController.cs	t.Groom	1	masked where it is drawn: the popup puts ShownName on both when it draws them

@@ -138,17 +138,18 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     }
 
     /// <summary>A slot of the item's half and the text beside it, in two lines where one would be small; the slot.</summary>
-    protected PhonePart SlotRow(string row, int number, PhoneRect box, string binding, string text, int right)
+    protected PhonePart SlotRow(string row, int number, PhoneRect box, string binding, string text, int right, PhoneArea area = null)
     {
+        var parts = (area ?? item).Parts;
         var slot = Kit.SlotAt(row, number, box, null);
         if (!string.IsNullOrEmpty(binding)) Holds(slot, binding, tapped: true);
-        item.Parts.Add(slot);
+        parts.Add(slot);
         var line = PhoneMarkup.Plain(text ?? "", PhoneKit.White);
         uint color = line.Count > 0 && line[0].Runs.Count > 0 ? line[0].Runs[0].Color : PhoneKit.White;
         int x = box.Right + M.Gap, wide = right - x;
         var (names, letters) = Kit.Fit(PhoneMarkup.Text(text ?? ""), M.Text(44), wide, box.H, 2);
         for (int i = 0; i < names.Length; i++)
-            item.Parts.Add(Kit.Text($"{row} name {i}", names[i], letters, color, x, box.Y + (int)Math.Round((i + .5) * box.H / names.Length), width: wide));
+            parts.Add(Kit.Text($"{row} name {i}", names[i], letters, color, x, box.Y + (int)Math.Round((i + .5) * box.H / names.Length), width: wide));
         return slot;
     }
 

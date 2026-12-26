@@ -17,7 +17,9 @@ public enum ScrollDirty
     /// <summary>The light on the slot under the mouse.</summary>
     Light = 32,
     Close = 64,
-    All = 127,
+    /// <summary>How many: the field and its steps.</summary>
+    Count = 128,
+    All = 255,
 }
 
 /// <summary>The rules of a scroll's window, the same for every layout: what it shows, and what a press does and when.</summary>
@@ -30,6 +32,8 @@ public abstract class ScrollWindowState : IScrollWindow
     public Action Submit;
     /// <summary>An item of the bag, by its number, goes in or comes out.</summary>
     public Action<long> Picked;
+    /// <summary>The player wants this many.</summary>
+    public Action<int> Counted;
     /// <summary>A question is on the screen.</summary>
     public Func<bool> Asked = static () => false;
 
@@ -55,6 +59,7 @@ public abstract class ScrollWindowState : IScrollWindow
         // the same item can look different: its lock, its count
         what |= ScrollDirty.Slots;
         if (was.Label != board.Label || was.Price != board.Price || was.On != board.On || was.Waiting != board.Waiting) what |= ScrollDirty.Button;
+        if (was.Count != board.Count || was.Waiting != board.Waiting) what |= ScrollDirty.Count;
         if (ListsBag && (was.Item != board.Item || was.Waiting != board.Waiting || !was.Choices.SequenceEqual(board.Choices))) what |= ScrollDirty.Choices;
         Mark(what);
         Showed();
@@ -74,6 +79,26 @@ public abstract class ScrollWindowState : IScrollWindow
     }
 
     public void Pick(long uid) { if (uid != 0 && CanChange && !Asked()) Picked?.Invoke(uid); }
+
+    // ---- how many
+
+    public bool CanCount => Board.Count is { Open: true } && CanChange && !Asked();
+    public void SetCount(long count)
+    {
+        if (!CanCount) return;
+        int to = (int)Math.Clamp(count, Board.Count.Least, Board.Count.Most);
+        if (to != Board.Count.Value) Counted?.Invoke(to);
+    }
+    public void AddCount(int by) { if (Board.Count is { } now) SetCount((long)now.Value + by); }
+
+    /// <summary>The button at a place of the row (<see cref="ScrollPlan.CountSteps"/>).</summary>
+    public void StepCount(int button)
+    {
+        if (Board.Count is not { } now) return;
+        if (button == 0) SetCount(now.Least);
+        else if (button == ScrollPlan.CountSteps.Length - 1) SetCount(now.Most);
+        else AddCount(ScrollPlan.CountSteps[button]);
+    }
 
     protected bool Runs => pressed > 0;
     protected void Step(double dt) => pressed = Math.Max(0, pressed - dt);

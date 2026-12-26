@@ -50,6 +50,43 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
     public IReadOnlyList<string> Rows { get; init; } = [];
     public const string RowName = "textField", RowBefore = "prevStat", RowAfter = "afterStat";
 
+    // ---- a window whose parts are in a clip of its own on the root, and what the scroll takes besides itself
+
+    /// <summary>The movie's clip with the slots and most of the texts, at the root's corner, and the frame each page stands at in it.</summary>
+    public string Inner { get; init; }
+    public IReadOnlyList<int> InnerPages { get; init; } = [];
+    /// <summary>The clip the slots are in.</summary>
+    public string SlotRoot => Inner ?? Root;
+    /// <summary>The materials stand in a row in the middle, after the window's own slots: their upper edge, 0 without materials.</summary>
+    public double NeedsY { get; init; }
+    public const int MostNeeds = 5;
+    const double NeedStep = 80;
+    /// <summary>The first of the clips for a material: its slot stands <see cref="NeedInset"/> into it.</summary>
+    public const string NeedClip = "m_require1";
+    public const double NeedInset = 10;
+    /// <summary>How many: the field and the row of steps under it; empty where one is used at a time.</summary>
+    public ScrollRect CountField { get; init; }
+    public ScrollRect CountStep { get; init; }
+    public bool Counts => CountField.Width > 0;
+    public const double CountPitch = 40;
+    public const string CountName = "m_inputCount", CountButtons = "m_btnCounts", CountButton = "m_min";
+    /// <summary>What is added to the count by the buttons between the first, which sets the least, and the last, which sets the most.</summary>
+    public static readonly int[] CountSteps = [0, 1, 10, 100, 0];
+
+    /// <summary>What the window draws at places of its own, or only where it is asked for.</summary>
+    static readonly HashSet<string> Placed = ["m_require1", "m_require2", "m_require3", "m_require4", "m_require5", CountName, CountButtons, "m_debugAddMax", "m_debugAdd10"];
+    public bool Places(string name) => name != null && Inner != null && Placed.Contains(name);
+
+    /// <summary>Where the slot stands of all the window has now.</summary>
+    public ScrollRect SlotAt(int slot, int slots)
+    {
+        if (slot < Slots.Count) return Slots[slot].Box;
+        int needs = slots - Slots.Count;
+        return new(Width / 2 - NeedStep * needs / 2 + NeedStep * (slot - Slots.Count) + NeedInset, NeedsY, SlotSize, SlotSize);
+    }
+
+    public ScrollRect CountStepAt(int i) => CountStep with { X = CountStep.X + i * CountPitch };
+
     static ScrollRect Slot(double x, double y) => new(x, y, SlotSize, SlotSize);
     static ScrollRect Exit(double x) => new(x, 11, 26, 27);
 
@@ -93,5 +130,25 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
         EmptyField = "m_putonMsg", ItemFields = ["m_prop", "m_resultItemName"], TaskFields = ["m_failDesc", "m_limit", "m_desc"], Rows = ["m_resultStat1", "m_resultStat2"],
     };
 
-    public static readonly List<ScrollPlan> All = [TakeBack, Repack, Socket, Extract, PetExtract, Enchant];
+    /// <summary>Items are made of others, as many as the player says.</summary>
+    public static readonly ScrollPlan Exchange = new(ScrollKind.Exchange, "uiitemexchangescrolldialog", "UIItemExchangeScrollDialog", 418, 697, 697, Exit(381), "m_ok", new(96, 646, 226, 50),
+        [new("m_receipe", Slot(179, 95)), new("m_exchange", Slot(180, 500))], [0], NoRooms)
+    {
+        Inner = "UIItemExchangeScrollDialog_scroll_exchange", InnerPages = [0], NeedsY = 216, CountField = new(110, 348, 200, 30), CountStep = new(110, 382, 39, 28),
+        TaskFields = ["m_event"],
+    };
+    /// <summary>The same of a scroll that takes nothing but itself.</summary>
+    public static readonly ScrollPlan Alone = Exchange with
+    {
+        Height = 557, Button = Exchange.Button with { Y = 506 }, Slots = [new("m_receipe", Slot(179, 95)), new("m_exchange", Slot(178.2, 368))], Pages = [10], InnerPages = [10], NeedsY = 0,
+        CountField = new(110, 216, 200, 30), CountStep = new(110, 250, 39, 28),
+    };
+    /// <summary>An item becomes another one.</summary>
+    public static readonly ScrollPlan Upgrade = Exchange with
+    {
+        Kind = ScrollKind.Upgrade, Slots = [new("m_recipe", Slot(181, 115)), new("m_exchange", Slot(180, 487.1))], Pages = [0, 0], CountField = default, CountStep = default,
+        Inner = "UIItemExchangeScrollDialog_scroll_upgrade", InnerPages = [0, 10], NeedsY = 300, EmptyField = "m_notify", TaskFields = ["m_warning", "m_event"], Warnings = ["m_warning"],
+    };
+
+    public static readonly List<ScrollPlan> All = [TakeBack, Repack, Socket, Extract, PetExtract, Enchant, Exchange, Alone, Upgrade];
 }
