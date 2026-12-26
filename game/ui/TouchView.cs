@@ -165,7 +165,6 @@ public sealed partial class TouchView : Node2D
         return b switch { TouchButton.Dash => DashSlot, TouchButton.Item1 => ItemSlot[0], TouchButton.Item2 => ItemSlot[1], _ => -1 };
     }
 
-    /// <summary>Once a frame while the controls are up: redraws the items whose content changed.</summary>
     float coveredTo;
 
     /// <summary>What covers the screen from its left edge up to here, in pixels: a left-handed player's buttons are drawn beside it.</summary>
@@ -182,6 +181,7 @@ public sealed partial class TouchView : Node2D
         }
     }
 
+    /// <summary>Once a frame while the controls are up: redraws the items whose content changed.</summary>
     public void Sync()
     {
         int pressed = 0;
