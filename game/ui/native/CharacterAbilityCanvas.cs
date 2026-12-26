@@ -18,6 +18,9 @@ public sealed partial class CharacterAbilityCanvas : PlacedCanvas
     static readonly StringName NodeName = "CharacterAbilityCanvas";
 
     readonly CharacterAbilityView view;
+    DrawLayer light;
+    /// <summary>The kinds whose signs shine, a bit for each, and those <see cref="light"/> has.</summary>
+    int open, shone;
 
     public CharacterAbilityCanvas(CharacterAbilityWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(Movie, host, host.Window, assets, art, image, missing)
@@ -40,11 +43,15 @@ public sealed partial class CharacterAbilityCanvas : PlacedCanvas
     }
     static int SignOf(int kind, bool lit) => kind * KindStep + (lit ? 0 : KindRest);
 
+    /// <summary>The lights that run over a kind's sign while one of its abilities is open; they are the same for every kind.</summary>
+    static NativeSweep LightOf(NativePictures p) => p.Sweep(Kind + "/" + NativeArt.Standing + "3," + SignOf(0, true), added: true);
+
     public static void Ask(NativePictures p)
     {
         AskCommon(p, null, 0);
         Frame(p, Dialog);
         for (int k = 0; k < CharacterAbilityWindow.MostKinds; k++) { p.Get(Kind, SignOf(k, true)); p.Get(Kind, SignOf(k, false)); }
+        LightOf(p);
         for (int n = 1; n <= CharacterAbilityWindow.MostInRow; n++) LineOf(p, n);
         GroundOf(p); CheckOf(p); LevelOf(p);
         p.Get("export_slot_up"); Only(p, Slot, "m_lockIcon");
@@ -57,7 +64,9 @@ public sealed partial class CharacterAbilityCanvas : PlacedCanvas
     {
         DrawPicture(back, Frame(pics, Dialog), Vector2.Zero);
         DrawText(back, Named(pics.Get("export_label_title"), TextField), assets.Str("$s_characterability_title"), pics.PlaceOf(Dialog, "m_title") ?? At(78, 19));
+        open = 0;
         for (int k = 0; k < Math.Min(view.Kinds.Count, CharacterAbilityWindow.MostKinds); k++) DrawKind(back, front, k);
+        DrawLights(back);
         DrawWrapped(front, Named(Only(pics, Dialog, "m_bottomDescText"), "m_bottomDescText"), assets.Str("$s_characterability_bottom_desc"), Vector2.Zero);
         if (view.Points.Length > 0) DrawRich(front, Named(Only(pics, Dialog, "m_bottomPointText"), "m_bottomPointText"), view.Points, Vector2.Zero, shrinks: true);
         if (view.Shut.Length == 0) return;
@@ -65,15 +74,28 @@ public sealed partial class CharacterAbilityCanvas : PlacedCanvas
         DrawRich(front, Named(Only(pics, Dialog, "m_disabled"), TextField), view.Shut, Vector2.Zero, shrinks: true);
     }
 
+    static Vector2 SignAt(NativePictures p, int k) => At(CharacterAbilityWindow.RowX, CharacterAbilityWindow.RowY(k)) + (p.PlaceOf(Row, "m_icon") ?? At(-452, -48.05));
+
+    /// <summary>The renderer plays the lights: they are drawn again only when other signs shine.</summary>
+    void DrawLights(DrawLayer back)
+    {
+        if (open == shone) return;
+        shone = open;
+        light ??= NewLayer(true, back);
+        light.Clear();
+        for (int k = 0; k < CharacterAbilityWindow.MostKinds; k++) if ((open >> k & 1) != 0) LightOf(pics).Draw(light, SignAt(pics, k));
+    }
+
     void DrawKind(DrawLayer back, DrawLayer front, int k)
     {
         var kind = view.Kinds[k];
         var row = At(CharacterAbilityWindow.RowX, CharacterAbilityWindow.RowY(k));
         if (kind.Traits.Count > 0) DrawPicture(back, LineOf(pics, Math.Min(kind.Traits.Count, CharacterAbilityWindow.MostInRow)), row);
-        bool open = false;
-        foreach (var t in kind.Traits) open |= !t.Locked;
-        var sign = pics.Get(Kind, SignOf(k, open));
-        var at = row + (pics.PlaceOf(Row, "m_icon") ?? At(-452, -48.05));
+        bool lit = false;
+        foreach (var t in kind.Traits) lit |= !t.Locked;
+        if (lit) open |= 1 << k;
+        var sign = pics.Get(Kind, SignOf(k, lit));
+        var at = SignAt(pics, k);
         DrawPicture(back, sign, at);
         DrawText(back, Named(sign, "m_name"), kind.Name, at);
         for (int i = 0; i < kind.Traits.Count; i++)

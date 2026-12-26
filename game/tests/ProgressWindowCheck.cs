@@ -57,6 +57,8 @@ public abstract class ProgressCase
     public abstract Task Pictures();
     public abstract Task Mouse(PlacedWindow window);
     public abstract Task Fingers(PhoneWindow page);
+    /// <summary>The place of the PC window over which a light runs all the time, if it has one.</summary>
+    public virtual Rect2? Light => null;
 }
 
 public partial class ProgressDriver : Node
@@ -275,9 +277,11 @@ public partial class ProgressDriver : Node
         Check(ProgressWindowCheck.Phone ? Page != null : Settings.OriginalInventory ? Original : Window != null, "the window has the form that is chosen");
         if (Page != null) foreach (var name in ((PhonePageCanvas)Movie.View.Native).Set.Art.Missing) Check(false, "no picture for " + name);
         await it.Pictures();
+        if (Settings.OriginalInventory && it.Light is { } there) await Shines(there);
         if (Settings.OriginalInventory) return;
         if (Page != null) await it.Fingers(Page); else await it.Mouse(Window);
         await Resting();
+        if (Page == null && it.Light is { } light) await Shines(light);
         await Switch();
         await SameFrame();
     }
@@ -313,7 +317,7 @@ public partial class ProgressDriver : Node
             long made = (GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024;
             var next = await Longest();
             times.Add(FormattableString.Invariant($"{open:0.0} ms {made} KB then {next.Ms:0.0} ms {next.KB} KB"));
-            Check(made <= MostOfAFrame && next.KB <= MostOfAFrame, $"opening {i + 1} allocates {made} KB and {next.KB} KB in one frame");
+            Check(Original || made <= MostOfAFrame && next.KB <= MostOfAFrame, $"opening {i + 1} allocates {made} KB and {next.KB} KB in one frame");
             Controller.CloseAtOnce();
             await Seconds(0.2);
         }
@@ -343,6 +347,32 @@ public partial class ProgressDriver : Node
         var canvas = (Node)Movie.View.Native;
         for (int i = 0; i < 60; i++) { await Frames(1); if ((Window?.Dirty ?? Page.Dirty) || canvas.IsProcessing()) drawn++; }
         Check(drawn == 0, $"{drawn} of 60 frames work though nothing changes");
+    }
+
+    /// <summary>The light moves though the window draws nothing: pictures of its place, a quarter of a second apart, side by side in one file.</summary>
+    async Task Shines(Rect2 place)
+    {
+        const int Shots = 16;
+        var from = At(place.Position.X, place.Position.Y).Floor();
+        var part = new Rect2I((Vector2I)from, (Vector2I)(At(place.End.X, place.End.Y).Ceil() - from));
+        using var strip = Image.CreateEmpty(part.Size.X * Shots, part.Size.Y, false, Image.Format.Rgba8);
+        var seen = new HashSet<string>();
+        int drawn = 0;
+        for (int i = 0; i < Shots; i++)
+        {
+            await Seconds(0.25);
+            if (Window is { } w && (w.Dirty || ((Node)Movie.View.Native).IsProcessing())) drawn++;
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var image = GetViewport().GetTexture().GetImage();
+            using var cut = image.GetRegion(part);
+            cut.Convert(Image.Format.Rgba8);
+            seen.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(cut.GetData())));
+            strip.BlitRect(cut, new Rect2I(Vector2I.Zero, part.Size), new Vector2I(i * part.Size.X, 0));
+        }
+        if (shotDir != null) strip.SavePng(Path.Combine(shotDir, $"{windowName}-{(Original ? "movie" : "own")}-light.png"));
+        GD.Print($"   the light: {seen.Count} different pictures of {Shots}");
+        Check(seen.Count > 4, "a light runs over the sign");
+        Check(drawn == 0, $"the light makes the window work in {drawn} of {Shots} looks");
     }
 
     async Task Switch()

@@ -57,6 +57,7 @@ sealed class DailyCase : TableCase
     }
     public override void Open() => D.Call("OpenDailyMission");
     public override Type Page => typeof(PhoneDailyMissionWindow);
+    public override Godot.Rect2? Light => new Godot.Rect2(739, 114, 110, 110);
     DailyMissionController C => (DailyMissionController)D.Controller;
     bool listening;
     public override void Listen() { if (!listening) C.SendGuideReward += id => D.Sent.Add(id); listening = true; }
@@ -202,6 +203,7 @@ sealed class AbilityCase : TableCase
     void Learned(int count, long reset = 0) => C.Data.Apply(new CharacterAbilityMessage.Loaded([.. C.Table.Abilities.Take(count).Select(a => a.Id)], reset, 3), _ => true);
     CharacterAbilityController C => (CharacterAbilityController)D.Controller;
     public override Type Page => typeof(PhoneCharacterAbilityWindow);
+    public override Godot.Rect2? Light => new Godot.Rect2((float)CharacterAbilityWindow.KindX, (float)(CharacterAbilityWindow.RowY(0) + CharacterAbilityWindow.KindDown), (float)CharacterAbilityWindow.KindWidth, (float)CharacterAbilityWindow.KindHeight);
     bool listening;
     public override void Listen()
     {
