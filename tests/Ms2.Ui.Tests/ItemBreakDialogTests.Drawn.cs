@@ -396,6 +396,11 @@ public partial class ItemBreakDialogTests
         h.OpenBag(r.Book, r.Model);
         h.Tap(h.P.Items, h.BagSlot(7));
         Assert.That((h.P.PopupName, r.Sent.Count, r.Boxes.Count), Is.EqualTo(("number", 0, 0)));
+        h.P.Common = k => k == "s_common_max_size" ? "Tout" : r.Model.Tables.Common(k);
+        h.Tap(h.P.Popup, "no");
+        h.Run(1);
+        h.Tap(h.P.Items, h.BagSlot(7));
+        Assert.That(h.P.Popup.Find("max").Texts.Select(t => t.Text), Is.EqualTo(new[] { "Tout" }), "the client's word");
         h.Tap(h.P.Popup, "2"); h.Tap(h.P.Popup, "5");
         h.PartsFit("number");
         h.Tap(h.P.Popup, "yes");
