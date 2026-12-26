@@ -57,7 +57,7 @@ public sealed partial class ItemRemakeScrollDialogController
     {
         if (Fixed || Asking || uid == 0) return;
         if (uid == IngredientUid) RemoveFromSlot(IngredientSlot);
-        else if (Pet != 0 && Keeps(FindItem(uid))) DropIngredient(uid);
+        else if (ListedFirst(FindItem(uid))) DropIngredient(uid);
         else base.Pick(uid);
     }
 
@@ -117,6 +117,12 @@ public sealed partial class ItemRemakeScrollDialogController
         : LockId(Target) is not 0 and var id && CountByTag(id, LockLevel(Target)) > 0 ? 1 : 0;
 
     bool Lockable => canLock && Model.IsFeatureEnabled(0x86);
+
+    /// <summary>The page of a pet with a slot for what keeps some of its talents: only where they can be kept (the movie's changeUIPos).</summary>
+    bool KeeperShown => Pet != 0 && State == 2 && canLock;
+
+    /// <summary>PetRemakeBlock02: the movie's showOption asks for what is in already only with this feature.</summary>
+    const int AskAgainFeature = 0x9c;
 
     /// <summary>An attribute is kept, or no longer. Where only one can be, another takes its place; else says why it can not be.</summary>
     public override void ToggleLock(int row)
@@ -257,9 +263,9 @@ public sealed partial class ItemRemakeScrollDialogController
         if (State == 0) return null;
         var board = new ScrollBoard
         {
-            Page = Pet != 0 && State == 2 ? ScrollPlan.PetPage : State - 1, Title = head + "title" + what, Waiting = Holding, On = State != 1,
+            Page = KeeperShown ? ScrollPlan.PetPage : State - 1, Title = head + "title" + what, Waiting = Holding, On = State != 1,
             Item = TargetSlotItem?.Uid ?? 0, ItemName = TargetSlotItem == null ? "" : ColoredName(TargetSlotItem),
-            Slots = Pet != 0 && State == 2 ? [new(Slot), new(IngredientSlot)] : [new(Slot)],
+            Slots = KeeperShown ? [new(Slot), new(IngredientSlot)] : [new(Slot)],
         };
         switch (State)
         {
@@ -268,7 +274,7 @@ public sealed partial class ItemRemakeScrollDialogController
             case 2:
                 string now = Fmt(Pet != 0 ? "s_itemremake_scroll_pet_cur_option" : "s_itemremake_scroll_cur_option", shown);
                 // the movie goes on asking for the pet that is in already
-                string over = Pet != 0 && Native is { ListsBag: false } ? head + "notice_puton_pet" : "";
+                string over = Pet != 0 && Native is { ListsBag: false } && Model.IsFeatureEnabled(AskAgainFeature) ? head + "notice_pet_ingredient_item" : "";
                 return board with
                 {
                     Label = head + "btn_modify" + what, Texts = [("m_itemName", board.ItemName), ("m_topNotice", over), ("m_desc", does)],

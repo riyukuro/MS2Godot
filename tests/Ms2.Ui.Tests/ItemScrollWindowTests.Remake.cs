@@ -17,11 +17,15 @@ public partial class ItemScrollWindowTests
         /// <summary>How many items that let an attribute be kept there are.</summary>
         internal int Keepers = 1;
         internal const long Keeper = 50;
+        /// <summary>PetRemakeBlock01: attributes of a pet can be kept. PetRemakeBlock02: the window asks for the pet that is in already.</summary>
+        internal bool PetsKeep = true, AsksAgain;
         const int One = 1, Two = 2;
 
         internal override void Fill()
         {
-            foreach (int feature in new[] { 0x86, 0x87, 0x88, 0x89, 0x8a, 0x8b, 0x9b }) Model.Features.Add(feature);
+            foreach (int feature in new[] { 0x86, 0x87, 0x88, 0x89, 0x8a, 0x8b }) Model.Features.Add(feature);
+            if (PetsKeep) Model.Features.Add(0x9b);
+            if (AsksAgain) Model.Features.Add(0x9c);
             var tables = Model.Tables;
             var (id, row) = ItemRemakeScrollDialogTests.FindRow(tables, r => r.PetKind != 0 == Pet && r.Items.Length == 0
                 && (Pet || r.Slots.Contains(0xdu) && r.Ranks.Contains(4u) && r.LevelMin <= 50 && (r.LevelMax == 0 || r.LevelMax >= 50)));
@@ -359,6 +363,32 @@ public partial class ItemScrollWindowTests
         r.Lock(1); r.Lock(2);
         r.Press(); r.Answer(0);
         Assert.That(r.Sent, Is.EqualTo(new[] { r.Keeps(Rolling.Keeper, [.. new[] { 1, 2 }.Select(row => new ItemTooltip(r.Model, 0).RemakeOptionLock(r.Inv[1], 2, row, out _, out int stat) ? stat : -1)]) }));
+    }
+
+    /// <summary>Where a pet's attributes can not be kept, its page has no slot for what keeps them and nothing makes room for one.</summary>
+    [GameData]
+    [Test]
+    public void APetsPageHasTheSecondSlotOnlyWhereItsAttributesCanBeKept([ValueSource(nameof(Drawn))] BoardLook look, [Values(false, true)] bool keep)
+    {
+        var r = (Rolling)new Rolling { Pet = true, PetsKeep = keep }.Start(look);
+        r.Pick(1);
+        r.Hand.Run(0.5);
+        var board = r.Hand.State.Board;
+        Assert.That((board.Page, board.Slots.Count, board.Values.Open), Is.EqualTo((keep ? ScrollPlan.PetPage : 1, keep ? 2 : 1, keep)));
+        r.C.Pick(Rolling.Keeper);
+        Assert.That(r.C.ItemAt(ItemRemakeScrollDialogController.IngredientSlot), Is.EqualTo(keep ? Rolling.Keeper : 0L), "it goes in only where there is a slot");
+        Assert.That(r.Shown.Count + r.Said.Count, Is.EqualTo(keep ? 0 : 1), "else it says why");
+    }
+
+    /// <summary>The window asks for a pet above the one that is in only with the game's second step of keeping a pet's attributes, in that step's own words.</summary>
+    [GameData]
+    [Test]
+    public void APetsPageAsksForAPetOnlyWithTheSecondStep([Values(false, true)] bool asks)
+    {
+        var r = (Rolling)new Rolling { Pet = true, AsksAgain = asks }.Start(BoardLook.Desktop);
+        r.Pick(1);
+        r.Hand.Run(0.5);
+        Assert.That(r.Hand.State.Board.TextOf("m_topNotice"), Is.EqualTo(asks ? "$s_itemremake_scroll_notice_pet_ingredient_item" : ""));
     }
 
     [GameData]
