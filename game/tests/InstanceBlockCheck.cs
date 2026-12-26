@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Godot;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Check (res://tests/instance_block.tscn, needs a real renderer; no game data) of the renderer's table of per-instance shader
+/// values (engine patch 0101): it starts small and grows, whatever the number of instances.
+/// 1) values set for a name no material declares take no room;
+/// 2) 20000 instances, each with a colour of its own as an <c>instance uniform</c>, and every one drawn in its colour;
+///    half of them given another material that declares more values, in another order: their colours stay;
+/// 3) all freed and made again: the colours are right and the buffers did not grow again;
+/// 4) what else reads the table (a global shader value in a sky, a particle's process, fog and a canvas item, and a canvas
+///    item's own instance value) is right before the table grows and after it.
+/// Any error the engine reports fails the check. Quits with 0 when every check holds, else 1.
+/// </summary>
+public partial class InstanceBlockCheck : Node
+{
+    const int Across = 160, Down = 125, Cell = 4, Count = Across * Down;
+    const string One = "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\ninstance uniform vec4 tint : source_color;\nvoid fragment() { ALBEDO = tint.rgb; }\n";
+    // eleven more values, the colour last
+    const string Many = "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\n"
+        + "instance uniform vec4 a0; instance uniform vec4 a1; instance uniform vec4 a2; instance uniform vec4 a3; instance uniform vec4 a4; instance uniform vec4 a5;\n"
+        + "instance uniform vec4 a6; instance uniform vec4 a7; instance uniform vec4 a8; instance uniform vec4 a9; instance uniform vec4 a10;\n"
+        + "instance uniform vec4 tint : source_color;\n"
+        + "void fragment() { ALBEDO = tint.rgb + (a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10).rgb; }\n";
+    const string Global = "ms2_instance_block_check";
+
+    sealed partial class Errors : Logger
+    {
+        readonly List<string> lines = new();
+        public override void _LogError(string function, string file, int line, string code, string rationale, bool editorNotify, int errorType, Godot.Collections.Array<ScriptBacktrace> scriptBacktraces)
+        {
+            lock (lines) lines.Add($"{(string.IsNullOrEmpty(rationale) ? code : rationale)} ({file}:{line})");
+        }
+        public List<string> Take() { lock (lines) { var l = new List<string>(lines); lines.Clear(); return l; } }
+    }
+
+    readonly Errors errors = new();
+    readonly List<Rid> instances = new();
+    int fails;
+    SubViewport grid, others, foggy;
+    QuadMesh quad;
+    ShaderMaterial one, many;
+    ShaderMaterial own;
+
+    void Expect(bool ok, string what)
+    {
+        if (!ok) fails++;
+        GD.Print($"instance block: {(ok ? "OK" : "FAIL")} {what}");
+    }
+
+    void NoErrors(string when)
+    {
+        var l = errors.Take();
+        Expect(l.Count == 0, $"{when}: {l.Count} engine errors{(l.Count > 0 ? ", the first: " + l[0] : "")}");
+    }
+
+    async Task Frames(int n)
+    {
+        for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    static ulong Buffers() => RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed);
+
+    public override async void _Ready()
+    {
+        OS.AddLogger(errors);
+        try { await Run(); }
+        catch (Exception ex) { fails++; GD.PrintErr("instance block: " + ex); }
+        OS.RemoveLogger(errors);
+        GD.Print(fails == 0 ? "instance block: PASS" : $"instance block: FAIL ({fails})");
+        GetTree().Quit(fails == 0 ? 0 : 1);
+    }
+
+    async Task Run()
+    {
+        await Frames(3);
+        GD.Print($"instance block: buffers at the start {Buffers()} B");
+        RenderingServer.GlobalShaderParameterAdd(Global, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(1, 0, 0, 1));
+        MakeOthers();
+        MakeFog();
+        await Frames(40);
+        Others(0, "before the table grows");
+        NoErrors("before the table grows");
+
+        quad = new QuadMesh { Size = new Vector2(Cell, Cell) };
+        one = new ShaderMaterial { Shader = new Shader { Code = One } };
+        many = new ShaderMaterial { Shader = new Shader { Code = Many } };
+        grid = View(new Vector2I(Across * Cell, Down * Cell), new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black }, true);
+        // a material that declares no value of an instance's own
+        var plain = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+        for (int i = 0; i < Count; i++) Make(plain, i, 0);
+        await Frames(4);
+        ulong empty = Buffers();
+        foreach (var rid in instances) RenderingServer.InstanceGeometrySetShaderParameter(rid, "nobody_declares_it", 1f);
+        await Frames(4);
+        Expect(Buffers() <= empty, $"values no material declares take no room: {empty} -> {Buffers()} B");
+        NoErrors("values no material declares");
+        Clear();
+
+        Fill(0);
+        await Frames(4);
+        ulong full = Buffers();
+        GD.Print($"instance block: buffers with {Count} instances {full} B, {(long)full - (long)empty} B more");
+        Colours(0, $"{Count} instances in their own colours");
+        RenderingServer.GlobalShaderParameterSet(Global, new Vector4(0, 1, 0, 1));
+        own.SetShaderParameter("unused", 1f);
+        await Frames(40);
+        Others(1, "after the table grew");
+        NoErrors("after the table grew");
+
+        for (int i = 0; i < Count; i += 2) RenderingServer.InstanceGeometrySetMaterialOverride(instances[i], many.GetRid());
+        await Frames(4);
+        Colours(0, "colours after half of them took a material with more values");
+        for (int i = 0; i < Count; i += 2) RenderingServer.InstanceGeometrySetShaderParameter(instances[i], "tint", ColourOf(i, 7));
+        for (int i = 1; i < Count; i += 2) RenderingServer.InstanceGeometrySetShaderParameter(instances[i], "tint", ColourOf(i, 7));
+        await Frames(4);
+        Colours(7, "and after every colour was set again");
+        NoErrors("materials with more values");
+
+        full = Buffers();
+        for (int round = 1; round <= 3; round++)
+        {
+            Clear();
+            Fill(round);
+            for (int i = 0; i < Count; i += 2) RenderingServer.InstanceGeometrySetMaterialOverride(instances[i], many.GetRid());
+            await Frames(4);
+            Colours(round, $"freed and made again, round {round}");
+        }
+        ulong again = Buffers();
+        Expect(again <= full, $"three rounds of the same instances take no more: {full} -> {again} B");
+        NoErrors("freed and made again");
+
+        Others(1, "at the end");
+        NoErrors("at the end");
+        Clear();
+    }
+
+    SubViewport View(Vector2I size, Godot.Environment env, bool flat)
+    {
+        var v = new SubViewport { Size = size, OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        v.AddChild(new WorldEnvironment { Environment = env });
+        var cam = new Camera3D { Position = new Vector3(0, 0, 50), Near = 1, Far = 100, Current = true };
+        if (flat) { cam.Projection = Camera3D.ProjectionType.Orthogonal; cam.Size = size.Y; }
+        cam.AddToGroup(GammaGuard.Exempt);
+        v.AddChild(cam);
+        AddChild(v);
+        return v;
+    }
+
+    /// <summary>A colour for each instance, five bits a channel, another in each <paramref name="round"/>.</summary>
+    static Color ColourOf(int i, int round)
+    {
+        int n = (i + round * 4099) % 32768;
+        return Color.Color8((byte)((n & 31) * 8 + 4), (byte)((n >> 5 & 31) * 8 + 4), (byte)((n >> 10 & 31) * 8 + 4));
+    }
+
+    void Make(Material material, int i, int round)
+    {
+        var rid = RenderingServer.InstanceCreate2(quad.GetRid(), grid.FindWorld3D().Scenario);
+        int x = i % Across, y = i / Across;
+        RenderingServer.InstanceSetTransform(rid, new Transform3D(Basis.Identity, new Vector3((x + 0.5f - Across * 0.5f) * Cell, (Down * 0.5f - y - 0.5f) * Cell, 0)));
+        RenderingServer.InstanceGeometrySetMaterialOverride(rid, material.GetRid());
+        RenderingServer.InstanceGeometrySetShaderParameter(rid, "tint", ColourOf(i, round));
+        instances.Add(rid);
+    }
+
+    void Fill(int round) { for (int i = 0; i < Count; i++) Make(one, i, round); }
+
+    void Clear()
+    {
+        foreach (var rid in instances) RenderingServer.FreeRid(rid);
+        instances.Clear();
+    }
+
+    void Colours(int round, string what)
+    {
+        using var img = grid.GetTexture().GetImage();
+        int wrong = 0, first = -1;
+        for (int i = 0; i < Count; i++)
+        {
+            Color got = img.GetPixel(i % Across * Cell + Cell / 2, i / Across * Cell + Cell / 2), want = ColourOf(i, round);
+            if (Math.Abs(got.R8 - want.R8) <= 2 && Math.Abs(got.G8 - want.G8) <= 2 && Math.Abs(got.B8 - want.B8) <= 2) continue;
+            wrong++;
+            if (first < 0) first = i;
+        }
+        Expect(wrong == 0, $"{what}: {wrong} wrong{(first >= 0 ? $", the first is {first}" : "")}");
+    }
+
+    void MakeOthers()
+    {
+        var sky = new Sky { SkyMaterial = new ShaderMaterial { Shader = new Shader { Code = $"shader_type sky;\nglobal uniform vec4 {Global};\nvoid sky() {{ COLOR = {Global}.rgb; }}\n" } } };
+        others = View(new Vector2I(64, 64), new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Sky, Sky = sky }, true);
+        // a particle in the upper left, its colour from its process
+        others.AddChild(new GpuParticles3D
+        {
+            Position = new Vector3(-20, 20, 0), Amount = 1, Lifetime = 600, FixedFps = 0, VisibilityAabb = new Aabb(-50, -50, -50, 100, 100, 100),
+            ProcessMaterial = new ShaderMaterial { Shader = new Shader { Code = $"shader_type particles;\nglobal uniform vec4 {Global};\nvoid start() {{ TRANSFORM = EMISSION_TRANSFORM; }}\nvoid process() {{ COLOR = vec4({Global}.gbr, 1.0); }}\n" } },
+            DrawPass1 = new QuadMesh { Size = new Vector2(16, 16), Material = new ShaderMaterial { Shader = new Shader { Code = "shader_type spatial;\nrender_mode unshaded;\nvoid fragment() { ALBEDO = COLOR.rgb; }\n" } } },
+        });
+        // two canvas items below: one with the global value, one with a value of its own
+        others.AddChild(new ColorRect { Position = new Vector2(4, 44), Size = new Vector2(16, 16), Material = new ShaderMaterial { Shader = new Shader { Code = $"shader_type canvas_item;\nglobal uniform vec4 {Global};\nvoid fragment() {{ COLOR = vec4({Global}.brg, 1.0); }}\n" } } });
+        own = new ShaderMaterial { Shader = new Shader { Code = "shader_type canvas_item;\nuniform float unused;\ninstance uniform vec4 mine;\nvoid fragment() { COLOR = mine; }\n" } };
+        var rect = new ColorRect { Position = new Vector2(44, 44), Size = new Vector2(16, 16), Material = own };
+        rect.SetInstanceShaderParameter("mine", new Vector4(1, 0, 1, 1));
+        others.AddChild(rect);
+    }
+
+    /// <summary>A dense fog that gives light in the global value's colour.</summary>
+    void MakeFog()
+    {
+        foggy = View(new Vector2I(64, 64), new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black, VolumetricFogEnabled = true, VolumetricFogDensity = 0,
+            VolumetricFogTemporalReprojectionEnabled = false, VolumetricFogLength = 60, VolumetricFogAmbientInject = 0,
+        }, false);
+        foggy.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(400, 400) }, Position = new Vector3(0, 0, -5), MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Black } });
+        foggy.AddChild(new FogVolume
+        {
+            Shape = RenderingServer.FogVolumeShape.World,
+            Material = new ShaderMaterial { Shader = new Shader { Code = $"shader_type fog;\nglobal uniform vec4 {Global};\nvoid fog() {{ DENSITY = 0.2; ALBEDO = vec3(0.0); EMISSION = {Global}.rgb; }}\n" } },
+        });
+    }
+
+    /// <summary>Reads what else uses the table: the global value is 1 in channel <paramref name="c"/>.</summary>
+    void Others(int c, string when)
+    {
+        using var img = others.GetTexture().GetImage();
+        using var fog = foggy.GetTexture().GetImage();
+        bool Is(Color got, int channel) => got[channel] > 0.98f && got[(channel + 1) % 3] < 0.02f && got[(channel + 2) % 3] < 0.02f;
+        Expect(Is(img.GetPixel(32, 32), c), $"a sky with a global value {when}: {img.GetPixel(32, 32)}");
+        Expect(Is(img.GetPixel(12, 12), (c + 2) % 3), $"a particle's process {when}: {img.GetPixel(12, 12)}");
+        Expect(Is(img.GetPixel(12, 52), (c + 1) % 3), $"a canvas item {when}: {img.GetPixel(12, 52)}");
+        Expect(img.GetPixel(52, 52).IsEqualApprox(new Color(1, 0, 1)), $"a canvas item's own value {when}: {img.GetPixel(52, 52)}");
+        var f = fog.GetPixel(32, 32);
+        Expect(f[c] > 0.2f && f[(c + 1) % 3] < 0.05f && f[(c + 2) % 3] < 0.05f, $"fog {when}: {f}");
+    }
+}

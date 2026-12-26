@@ -2261,9 +2261,8 @@ public sealed partial class FieldBuilder
     /// Only the copies whose FieldEntity.CastsShadow holds are passed (IsCastingShadow: grass, flowers, fences, water).</summary>
     void AddShadowCells(Node parent, string name, Mesh mesh, List<FieldEntity> ents, Transform3D local, bool lampPart = false, bool ownShadowFree = false, bool visible = true)
     {
-        // the drawn material in its form with no instance uniform (ModelBuilder.FieldCaster): a cell holds no block of the
-        // instance uniform buffer (InstanceUniformCensus.BufferBlocks), of which the cells of a large field (82000000: about
-        // 2700) took two thirds at the default size
+        // the drawn material in its form with no instance uniform (ModelBuilder.FieldCaster): a cell takes no place in
+        // the renderer's table of instance values and none are written for it (82000000 has about 2700 cells)
         var caster = ModelBuilder.FieldCaster(mesh);
         foreach (var cell in ents.GroupBy(CellKey))
         {

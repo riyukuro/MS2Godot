@@ -721,23 +721,26 @@ its per-frame paths:
 - Light and video textures are updated from a new image each time, never from one image changed in place.
 - Flipbook frames are decoded from the archive, not read back from the GPU.
 - A ShaderMaterial is copied with `MaterialCopy.Of`, never `Duplicate()`. `Resource.Duplicate` walks the material's
-  property list and asks the server for each uniform's default: one wait each, 16 for a character material. A field of NPCs makes hundreds of such copies when it loads (the forms a body without a skeleton draws,
+  property list and asks the server for each uniform's default: one wait each, 16 for a character material.
+  A field of NPCs makes hundreds of such copies when it loads (the forms a body without a skeleton draws,
   fades, shadow casters), and on `separate` each waits for a busy render thread. `MaterialCopy` builds the list of a shader's
   uniform names once and keeps it, then copies the values the material has set (those are read from the material,
   not the server). The `material_copy` check scene builds the heavy boss models and compares both copies of all their
   materials: the same shader, render priority, next pass and every uniform value (68 materials, 3536 uniforms).
-
 - A MultiMesh's box is worked out from the kept rows (`InstanceRows.Box`), not asked from the renderer. A field's build asked
   ten times, up to 49 ms each while the renderer was busy with uploads.
 
-Two engine patches take waits away for every caller:
+Three engine patches take waits and a limit away for every caller:
 
 - 0097: a shader is translated on the thread that makes it, so its uniform list is read there. The question used to queue
   behind the render thread's work, up to 527 ms for one shader on the main thread at a map load. A shader whose code was set
   again is still asked for through the queue.
 - 0098: a new viewport's texture is made by the calling thread. Every new `SubViewport` waited for it, up to 110 ms.
+- 0101: the renderer's table of instance values (fades, tints, pose rows) starts at 64 KB and doubles when it is full, and
+  an instance takes as much of it as its materials declare. It was a fixed 4 MB on the graphics card and 5 MB beside it.
 
-Check: `tests/render_waits.tscn` holds the render thread and asks each question. In play after a load the game makes no such wait.
+Checks: `tests/render_waits.tscn` holds the render thread and asks each question; `tests/instance_block.tscn` draws 20,000
+instances with a colour each. In play after a load the game makes no such wait.
 
 `RenderThreadWaitTests` (in `Ms2.Formats.Tests`) lists every such call in `game/` and fails on one that is neither a
 viewport picture nor in its reviewed table. Its summary names the calls a text match cannot see (bounding box and buffer

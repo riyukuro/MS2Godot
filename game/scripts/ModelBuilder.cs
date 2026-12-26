@@ -1504,8 +1504,7 @@ public sealed class ModelBuilder
     /// material, parameters and all, in the CASTER form of its shader, which declares no instance uniform. That form has
     /// ms2_light_off and ms2_receive as constants at their defaults, and the shadow cells never set either (MaskLights and
     /// ReceiveParam set the drawn cells only), so the shadow is the same (ms2_receive also scales the glass alpha); without
-    /// them the copy holds no block of Godot's instance uniform buffer (one per instance whose materials declare any,
-    /// InstanceUniformCensus.BufferBlocks in all). One per drawn material, shared by all its cells. Null when the mesh's
+    /// them the copy holds no place in the renderer's table of instance values, and nothing is written for it (InstanceUniformCensus). One per drawn material, shared by all its cells. Null when the mesh's
     /// material is not a field form with no next pass.
     /// </summary>
     public static ShaderMaterial FieldCaster(Mesh mesh)
@@ -2110,10 +2109,9 @@ public sealed class ModelBuilder
 
     /// <summary>
     /// The INSTANCE_PARAMS form of a character or glow shader form (the same form otherwise), or <paramref name="s"/> itself
-    /// when it is that form already or not one of those shaders. Godot gives every instance whose materials declare an
-    /// instance uniform one block of 16 vec4s of the global shader-parameter buffer (InstanceUniformCensus.BufferBlocks in
-    /// all) whether a value is set or not, and past the end prints "Too many instances using shader instance variables" and
-    /// applies none of the instance's values. Most meshes never set one, so their shaders' default form declares none and
+    /// when it is that form already or not one of those shaders. The renderer gives every instance whose materials declare an
+    /// instance uniform a place in its table of such values and writes them there, whether one is set or not
+    /// (InstanceUniformCensus). Most meshes never set one, so their shaders' default form declares none and
     /// reads the defaults as constants; this form is for the meshes that do: a mesh a kf sequence's alpha can drive
     /// (HasAlphaController) and its glow twin from the build, a fading mesh through NodeFade's override, a chaos light
     /// layer's mesh and a portrait copy through <see cref="UseInstanceParams"/>.
