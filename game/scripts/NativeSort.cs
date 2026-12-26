@@ -26,28 +26,23 @@ internal static unsafe class NativeSort
 
     const int ApiVersion = 1;
     static readonly StringName ClassName = "MS2PoseServer", GetApi = "get_sort_api";
-    static Api* api;
-    static bool looked;
+    // a lazy value, as several threads may ask first (a model is built on a worker): each waits for the one answer
+    static readonly System.Lazy<(nint Api, string Fault)> look = new(Look);
+    static Api* api => (Api*)look.Value.Api;
 
-    /// <summary>The engine has the key. First read on the main thread; any thread may read it after.</summary>
-    public static bool On => looked ? api != null : Load();
+    /// <summary>The engine has the key. Any thread.</summary>
+    public static bool On => look.Value.Api != 0;
 
-    static bool Load()
+    /// <summary>Null when the engine has the key, else what is wrong (<see cref="EngineNeeds"/> says it at the start).</summary>
+    public static string Fault => look.Value.Fault;
+
+    static (nint, string) Look()
     {
-        looked = true;
         if (!ClassDB.ClassExists(ClassName) || !ClassDB.ClassHasMethod(ClassName, GetApi))
-        {
-            GD.Print("alpha sort: this engine build has no sort key of the client's");
-            return false;
-        }
+            return (0, "this engine build cannot sort see-through things by the client's rule");
         var a = (Api*)(nint)ClassDB.ClassCallStatic(ClassName, GetApi).AsInt64();
-        if (a->Version != ApiVersion)
-        {
-            GD.PushWarning($"alpha sort: the engine's sort key is version {a->Version}, the game's {ApiVersion}");
-            return false;
-        }
-        api = a;
-        return true;
+        return a->Version == ApiVersion ? ((nint)a, null)
+            : (0, $"the engine's sort key for see-through things is version {a->Version}, the game's {ApiVersion}");
     }
 
     /// <summary>The instance's bound, in its own space: sorted on it from the next frame on, wherever the instance goes.</summary>
