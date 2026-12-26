@@ -14,7 +14,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     MovieDialog levelUpPackageMovie;
-    LevelUpPackageRule levelUpPackageShot;         // a scene check's own package, without a session
+    LevelUpPackageRule levelUpPackageShot = null;         // a scene check's own package, without a session
     LevelUpPackageController levelUpPackage;       // kept between opens, as the client keeps the dialog
 
     bool LevelUpPackageOpen => levelUpPackage != null && !levelUpPackage.IsClosed && levelUpPackageMovie != null;

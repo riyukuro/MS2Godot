@@ -33,18 +33,18 @@ public sealed partial class AdventureLevelCanvas : PlacedCanvas
     static NativePicture Note(NativePictures p) => Only(p, Dialog, TextField);
     static NativePicture Card(NativePictures p, int frame) => p.Part(Mission, "ground", static (n, _) => n == null, frame, Transform2D.Identity);
     /// <summary>The sheet and the sign over a mission whose reward was taken.</summary>
-    static NativePicture Over(NativePictures p) => p.Part(Mission, "taken", static (n, _) => n == null, Taken, Transform2D.Identity, from: 2);
-    static NativePicture Filled(NativePictures p, double wide) => p.Fitted(ExpBar(p), "expbar", 0, At(wide, BarHigh));
+    static NativePicture TakenPart(NativePictures p) => p.Part(Mission, "taken", static (n, _) => n == null, Taken, Transform2D.Identity, from: 2);
+    static NativePicture FullPart(NativePictures p, double wide) => p.Fitted(ExpBar(p), "expbar", 0, At(wide, BarHigh));
 
     public static void Ask(NativePictures p)
     {
         AskCommon(p, null, 0);
         Frame(p, Dialog);
         p.Part(ExpBar(p), "ground", static (n, _) => n is null or TextField, 0, Transform2D.Identity);
-        Filled(p, FullBar);
+        FullPart(p, FullBar);
         Only(p, Ability, "m_slotLock"); Only(p, Ability, "m_levelTextField"); Only(p, "export_slot", "m_defaultSlotBg");
         Status(p); StatusText(p); Note(p);
-        Card(p, UnderWay); Over(p);
+        Card(p, UnderWay); TakenPart(p);
         Only(p, Mission, "m_missionName"); Only(p, Mission, "m_slotName");
         p.Sweep(Sparks);
         Rests(p, Before); Rests(p, After); Rests(p, Claim);
@@ -65,7 +65,7 @@ public sealed partial class AdventureLevelCanvas : PlacedCanvas
         var at = pics.PlaceOf(Dialog, "m_expBar") ?? At(219.2, 268);
         var bar = pics.Part(ExpBar(pics), "ground", static (n, _) => n is null or TextField, 0, Transform2D.Identity);
         DrawPicture(front, bar, at);
-        if (view.Part > 0) DrawPicture(front, Filled(pics, Math.Max(1, FullBar * view.Part)), at + At(3, 3));
+        if (view.Part > 0) DrawPicture(front, FullPart(pics, Math.Max(1, FullBar * view.Part)), at + At(3, 3));
         DrawText(front, Named(bar, TextField), (100 * view.Part).ToString("0.00", CultureInfo.InvariantCulture) + " %", at);
 
         for (int i = 0; i < view.Abilities.Count; i++) DrawAbility(back, front, view.Abilities[i], At(AdventureLevelWindow.AbilityX + i % AdventureLevelWindow.InRow * AdventureLevelWindow.AbilityStep,
@@ -106,7 +106,7 @@ public sealed partial class AdventureLevelCanvas : PlacedCanvas
         if (m.Reward != null) RowSlot(v, At(AdventureLevelWindow.ItemX, AdventureLevelWindow.ItemY), AdventureLevelWindow.ItemSize, view, m.Reward);
         DrawRich(v.Over, Named(Only(pics, Mission, "m_slotName"), "m_slotName"), m.ItemName, Vector2.Zero, shrinks: true);
         DrawRich(v.Over, Named(Only(pics, Mission, "m_missionName"), "m_missionName"), m.Text, Vector2.Zero, shrinks: true);
-        if (m.Taken) DrawPicture(v.Over, Over(pics), Vector2.Zero);
+        if (m.Taken) DrawPicture(v.Over, TakenPart(pics), Vector2.Zero);
         else if (m.Ready) RowSweep(v, Sparks, pics.PlaceAt(Mission, "m_effect", Waits)?.At.Origin ?? At(72.5, 4), 1.87);
     }
 }

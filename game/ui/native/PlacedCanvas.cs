@@ -44,7 +44,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         /// <summary>Where the picture stands from the place's corner.</summary>
         public Vector2 Off { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Off == o.Off && Part == o.Part && State == o.State && Middle == o.Middle && Fades == o.Fades;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -87,7 +87,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         public int Version = -1;
         public Part Up, Down, Thumb;
         public string Bar;
-        public double BarHeight = -1;
+        public double BarHeight = -1, ThumbY, ThumbHeight;
     }
 
     readonly PlacedWindow win;
@@ -414,7 +414,12 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         }
         if (!shows) { Hide(v.Up); Hide(v.Down); Hide(v.Thumb); return; }
         ShowBar(v.Up, WindowPart.Up); ShowBar(v.Down, WindowPart.Down);
-        if (bar.Last > 0) Show(v.Thumb, BarState(WindowPart.Thumb, v.Up.Index)); else Hide(v.Thumb);
+        if (bar.Last <= 0) Hide(v.Thumb);
+        else if (BarState(WindowPart.Thumb, v.Up.Index) is var held && (content || v.Thumb.State != held || v.ThumbY != bar.ThumbY || v.ThumbHeight != bar.ThumbHeight))
+        {
+            (v.ThumbY, v.ThumbHeight) = (bar.ThumbY, bar.ThumbHeight);
+            Show(v.Thumb, held);
+        }
         void ShowBar(Part p, int part) { if (BarState(part, p.Index) is var state && (content || p.State != state)) Show(p, state); }
     }
 
