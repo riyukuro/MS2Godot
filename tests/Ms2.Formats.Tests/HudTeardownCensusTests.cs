@@ -216,6 +216,16 @@ public class HudTeardownCensusTests
         Assert.That(File.ReadAllText(Path.Combine(UiDir(), "HudScene.cs")), Does.Contain("UnwatchSessionLeftovers();"));
     }
 
+    /// <summary>The watch over the phone's screen runs for the whole game: it looks through the views without making a list of them.</summary>
+    [Test]
+    public void TheWatchOverThePhonesScreenMakesNoListOfTheScrollWindows()
+    {
+        string native = File.ReadAllText(Path.Combine(UiDir(), "HudScene.ScrollNative.cs"));
+        string open = Regex.Match(native, @"PhoneScrollWindow PhoneScroll\s*\{(.*?)\n    \}", RegexOptions.Singleline).Groups[1].Value;
+        Assert.That(open, Does.Contain("in ScrollStages)").And.Not.Match(@"\bScrolls\b"));
+        Assert.That(native, Does.Match(@"ScrollStages => scrollStages \?\?="));
+    }
+
     static string UiDir()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)

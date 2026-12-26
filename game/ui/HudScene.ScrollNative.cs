@@ -126,6 +126,10 @@ public partial class HudScene
         (itemRemakeScrollStage, itemRemakeScroll),
     ];
 
+    /// <summary>Their views alone, made once: the watch over the phone's screen asks for the open one twice a second.</summary>
+    ScrollStage[] ScrollStages => scrollStages ??= [.. Scrolls.Select(static s => s.Stage)];
+    ScrollStage[] scrollStages;
+
     /// <summary>The HUD leaves the tree: every one of these windows goes with it, and with it what it hears from the session and the bag,
     /// which stay.</summary>
     void CloseScrollWindows()
@@ -144,20 +148,20 @@ public partial class HudScene
     {
         get
         {
-            foreach (var (stage, _) in Scrolls) if (stage.Movie?.View?.Native is Native.PhoneScrollCanvas c) return c.Window;
+            foreach (var stage in ScrollStages) if (stage.Movie?.View?.Native is Native.PhoneScrollCanvas c) return c.Window;
             return null;
         }
     }
 
     bool SayInPhoneScroll(string text)
     {
-        foreach (var (stage, _) in Scrolls) if (stage.Movie?.View?.Native is Native.PhoneScrollCanvas c) return SayInPhone(stage.Movie, c.Window, text);
+        foreach (var stage in ScrollStages) if (stage.Movie?.View?.Native is Native.PhoneScrollCanvas c) return SayInPhone(stage.Movie, c.Window, text);
         return false;
     }
 
     void RelayoutPhoneScrolls()
     {
-        foreach (var (stage, _) in Scrolls) if (stage.Movie?.View?.Native is Native.PhoneScrollCanvas) stage.Reopen?.Invoke();
+        foreach (var stage in ScrollStages) if (stage.Movie?.View?.Native is Native.PhoneScrollCanvas) stage.Reopen?.Invoke();
     }
 
     void ShowScrollWindows()
