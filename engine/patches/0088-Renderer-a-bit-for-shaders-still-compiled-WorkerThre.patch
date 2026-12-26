@@ -1,0 +1,287 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 19:10:17 -0600
+Subject: [PATCH] Renderer: a bit for shaders still compiled; WorkerThreadPool:
+ a pump task keeps its mark
+
+- RenderingServer.get_rendering_not_ready_reasons has a bit for shaders that are still loaded or compiled, so a game can make
+  a shader ahead and use it when no frame has to wait for it.
+- A pump task keeps its mark while its thread works on another task and after that. Without it the thread could take a second
+  pump task while the first waits, and the first would never go on.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ core/object/worker_thread_pool.cpp            |  6 +-
+ doc/classes/RenderingServer.xml               |  3 +
+ .../renderer_rd/renderer_scene_render_rd.cpp  |  3 +
+ servers/rendering/renderer_rd/shader_rd.cpp   | 21 ++++-
+ servers/rendering/renderer_rd/shader_rd.h     | 12 +++
+ servers/rendering/rendering_server.cpp        |  1 +
+ servers/rendering/rendering_server_enums.h    |  1 +
+ .../core/threads/test_worker_thread_pool.cpp  | 80 +++++++++++++++++++
+ 8 files changed, 124 insertions(+), 3 deletions(-)
+
+diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
+index 24e2864..0bf852b 100644
+--- a/core/object/worker_thread_pool.cpp
++++ b/core/object/worker_thread_pool.cpp
+@@ -59,6 +59,7 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ 	int pool_thread_index = thread_ids[Thread::get_caller_id()];
+ 	ThreadData &curr_thread = threads[pool_thread_index];
+ 	Task *prev_task = nullptr; // In case this is recursively called.
++	bool had_pump_task = false;
+ 
+ 	bool safe_for_nodes_backup = is_current_thread_safe_for_nodes();
+ 	CallQueue *call_queue_backup = MessageQueue::get_singleton() != MessageQueue::get_main_singleton() ? MessageQueue::get_singleton() : nullptr;
+@@ -78,7 +79,9 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ 		p_task->pool_thread_index = pool_thread_index;
+ 		prev_task = curr_thread.current_task;
+ 		curr_thread.current_task = p_task;
+-		curr_thread.has_pump_task = p_task->is_pump_task;
++		// A pump task that waits stays on this thread while the thread works on others.
++		had_pump_task = curr_thread.has_pump_task;
++		curr_thread.has_pump_task = had_pump_task || p_task->is_pump_task;
+ 		task_mutex.unlock();
+ 	}
+ #endif
+@@ -162,6 +165,7 @@ void WorkerThreadPool::_process_task(Task *p_task) {
+ #ifdef THREADS_ENABLED
+ 	{
+ 		curr_thread.current_task = prev_task;
++		curr_thread.has_pump_task = had_pump_task;
+ 		if (low_priority) {
+ 			low_priority_threads_used--;
+ 
+diff --git a/doc/classes/RenderingServer.xml b/doc/classes/RenderingServer.xml
+index 24efde0..9f5af6d 100644
+--- a/doc/classes/RenderingServer.xml
++++ b/doc/classes/RenderingServer.xml
+@@ -6537,6 +6537,9 @@
+ 		<constant name="RENDERING_NOT_READY_RT_STALE_GEOMETRY" value="8" enum="RenderingNotReadyReason" is_bitfield="true">
+ 			The last frame path traced some dynamic geometry (particles, billboards) at an older state because of the dynamic update budgets.
+ 		</constant>
++		<constant name="RENDERING_NOT_READY_SHADER_COMPILATION" value="16" enum="RenderingNotReadyReason" is_bitfield="true">
++			Shaders are loaded from the shader cache or compiled in the background. Drawing with one of them before that is done waits for it.
++		</constant>
+ 		<constant name="PIPELINE_SOURCE_CANVAS" value="0" enum="PipelineSource">
+ 			Pipeline compilation that was triggered by the 2D canvas renderer.
+ 		</constant>
+diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+index 0237a8c..9eae643 100644
+--- a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
++++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+@@ -1928,6 +1928,9 @@ BitField<RSE::RenderingNotReadyReason> RendererSceneRenderRD::get_not_ready_reas
+ 	if (pipeline_hash_map_rd_compilations_in_flight.get() > 0) {
+ 		reasons.set_flag(RSE::RENDERING_NOT_READY_PIPELINE_COMPILATION);
+ 	}
++	if (ShaderRD::is_any_compiling()) {
++		reasons.set_flag(RSE::RENDERING_NOT_READY_SHADER_COMPILATION);
++	}
+ 	return reasons;
+ }
+ 
+diff --git a/servers/rendering/renderer_rd/shader_rd.cpp b/servers/rendering/renderer_rd/shader_rd.cpp
+index 32f9933..3901072 100644
+--- a/servers/rendering/renderer_rd/shader_rd.cpp
++++ b/servers/rendering/renderer_rd/shader_rd.cpp
+@@ -436,6 +436,22 @@ void ShaderRD::_compile_variant(uint32_t p_variant, CompileData p_data) {
+ 	}
+ }
+ 
++SafeNumeric<uint32_t> ShaderRD::variants_in_flight;
++
++void ShaderRD::_make_variant(uint32_t p_variant, CompileData p_data) {
++	if (p_data.cached) {
++		_load_variant_from_cache(p_variant, p_data);
++	} else {
++		_compile_variant(p_variant, p_data);
++	}
++	variants_in_flight.decrement();
++}
++
++WorkerThreadPool::GroupID ShaderRD::_make_variants(const CompileData &p_data, uint32_t p_count) {
++	variants_in_flight.add(p_count);
++	return CompilationPoolsRD::get().shaders->add_template_group_task(this, &ShaderRD::_make_variant, p_data, p_count, -1, true, p_data.cached ? SNAME("LoadVariantFromCache") : SNAME("ShaderCompilation"));
++}
++
+ Vector<String> ShaderRD::version_build_variant_stage_sources(RID p_version, int p_variant) {
+ 	Version *version = version_owner.get_or_null(p_version);
+ 	ERR_FAIL_NULL_V(version, Vector<String>());
+@@ -698,11 +714,12 @@ bool ShaderRD::_load_from_cache(Version *p_version, int p_group) {
+ 	CompileData compile_data;
+ 	compile_data.version = p_version;
+ 	compile_data.group = p_group;
++	compile_data.cached = true;
+ 
+ 	// Set before spawning the group task. If a cached shader fails to load, this will be set to `false`, allowing the recompiled shader to be resaved to the cache.
+ 	p_version->group_loaded_from_cache.write[p_group] = true;
+ 
+-	WorkerThreadPool::GroupID group_task = CompilationPoolsRD::get().shaders->add_template_group_task(this, &ShaderRD::_load_variant_from_cache, compile_data, variant_count, -1, true, "LoadVariantFromCache");
++	WorkerThreadPool::GroupID group_task = _make_variants(compile_data, variant_count);
+ 	p_version->group_compilation_tasks.write[p_group] = group_task;
+ 
+ 	return true;
+@@ -752,7 +769,7 @@ void ShaderRD::_compile_version_start(Version *p_version, int p_group) {
+ 	compile_data.version = p_version;
+ 	compile_data.group = p_group;
+ 
+-	WorkerThreadPool::GroupID group_task = CompilationPoolsRD::get().shaders->add_template_group_task(this, &ShaderRD::_compile_variant, compile_data, group_to_variant_map[p_group].size(), -1, true, SNAME("ShaderCompilation"));
++	WorkerThreadPool::GroupID group_task = _make_variants(compile_data, group_to_variant_map[p_group].size());
+ 	p_version->group_compilation_tasks.write[p_group] = group_task;
+ 	p_version->group_loaded_from_cache.write[p_group] = false;
+ }
+diff --git a/servers/rendering/renderer_rd/shader_rd.h b/servers/rendering/renderer_rd/shader_rd.h
+index 8158f39..21ab55d 100644
+--- a/servers/rendering/renderer_rd/shader_rd.h
++++ b/servers/rendering/renderer_rd/shader_rd.h
+@@ -34,6 +34,7 @@
+ #include "core/templates/hash_map.h"
+ #include "core/templates/local_vector.h"
+ #include "core/templates/rid_owner.h"
++#include "core/templates/safe_refcount.h"
+ #include "servers/rendering/rendering_device.h"
+ #include "servers/rendering/rendering_server_types.h"
+ 
+@@ -56,6 +57,9 @@ public:
+ 	typedef Pair<ShaderRD *, RID> ShaderVersionPair;
+ 	typedef HashSet<ShaderVersionPair> ShaderVersionPairSet;
+ 
++	// Whether a worker thread loads or compiles a shader. Using a shader before that is done waits for it.
++	static bool is_any_compiling() { return variants_in_flight.get() > 0; }
++
+ private:
+ 	//versions
+ 	CharString general_defines;
+@@ -96,8 +100,16 @@ private:
+ 	struct CompileData {
+ 		Version *version;
+ 		int group = 0;
++		bool cached = false;
+ 	};
+ 
++	// The variants of all shaders that worker threads still have to load or to compile.
++	static SafeNumeric<uint32_t> variants_in_flight;
++
++	// One variant of a group task: from the cache or compiled.
++	void _make_variant(uint32_t p_variant, CompileData p_data);
++	WorkerThreadPool::GroupID _make_variants(const CompileData &p_data, uint32_t p_count);
++
+ 	// Vector will have the size of SHADER_STAGE_MAX and unused stages will have empty strings.
+ 	void _compile_variant(uint32_t p_variant, CompileData p_data);
+ 
+diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
+index 02bdd96..c9bb876 100644
+--- a/servers/rendering/rendering_server.cpp
++++ b/servers/rendering/rendering_server.cpp
+@@ -3641,6 +3641,7 @@ void RenderingServer::_bind_methods() {
+ 	BIND_BITFIELD_FLAG(RSE::RENDERING_NOT_READY_RT_SHADER_COMPILATION);
+ 	BIND_BITFIELD_FLAG(RSE::RENDERING_NOT_READY_RT_PENDING_SURFACES);
+ 	BIND_BITFIELD_FLAG(RSE::RENDERING_NOT_READY_RT_STALE_GEOMETRY);
++	BIND_BITFIELD_FLAG(RSE::RENDERING_NOT_READY_SHADER_COMPILATION);
+ 
+ 	BIND_ENUM_CONSTANT(RSE::PIPELINE_SOURCE_CANVAS);
+ 	BIND_ENUM_CONSTANT(RSE::PIPELINE_SOURCE_MESH);
+diff --git a/servers/rendering/rendering_server_enums.h b/servers/rendering/rendering_server_enums.h
+index a24236d..7fc0b14 100644
+--- a/servers/rendering/rendering_server_enums.h
++++ b/servers/rendering/rendering_server_enums.h
+@@ -991,6 +991,7 @@ enum RenderingNotReadyReason {
+ 	RENDERING_NOT_READY_RT_SHADER_COMPILATION = 1 << 1,
+ 	RENDERING_NOT_READY_RT_PENDING_SURFACES = 1 << 2,
+ 	RENDERING_NOT_READY_RT_STALE_GEOMETRY = 1 << 3,
++	RENDERING_NOT_READY_SHADER_COMPILATION = 1 << 4,
+ };
+ 
+ /* BACKGROUND */
+diff --git a/tests/core/threads/test_worker_thread_pool.cpp b/tests/core/threads/test_worker_thread_pool.cpp
+index 60aaa9e..4fb30c8 100644
+--- a/tests/core/threads/test_worker_thread_pool.cpp
++++ b/tests/core/threads/test_worker_thread_pool.cpp
+@@ -173,4 +173,84 @@ TEST_CASE("[WorkerThreadPool] Run a yielding daemon as the only hope for other t
+ 	CHECK_MESSAGE(all_needed_yield, "All legit tasks should have needed the daemon yielding to run.");
+ }
+ 
++struct PumpWaits {
++	WorkerThreadPool *pool = WorkerThreadPool::get_named_pool("PumpWaits", 3);
++	SafeFlag busy[3], stop[3], pumping, yielded, go_on, waits, back, small_done, other_runs, other_stop;
++	Thread::ID pump_thread = 0, small_thread = 0, other_thread = 0;
++	WorkerThreadPool::TaskID awaited = WorkerThreadPool::INVALID_TASK_ID;
++
++	static bool until(const SafeFlag &p_flag, int p_msec) {
++		for (int i = 0; i < p_msec && !p_flag.is_set(); i++) {
++			OS::get_singleton()->delay_usec(1000);
++		}
++		return p_flag.is_set();
++	}
++
++	static void run_busy(uint64_t p_self, int p_i) {
++		PumpWaits *self = (PumpWaits *)p_self;
++		self->busy[p_i].set();
++		until(self->stop[p_i], 10000);
++	}
++	static void run_pump(uint64_t p_self) {
++		PumpWaits *self = (PumpWaits *)p_self;
++		self->pump_thread = Thread::get_caller_id();
++		self->pumping.set();
++		self->pool->yield();
++		self->yielded.set();
++		until(self->go_on, 10000);
++		self->waits.set();
++		self->pool->wait_for_task_completion(self->awaited);
++		self->back.set();
++	}
++	static void run_small(uint64_t p_self) {
++		PumpWaits *self = (PumpWaits *)p_self;
++		self->small_thread = Thread::get_caller_id();
++		self->small_done.set();
++	}
++	static void run_other(uint64_t p_self) {
++		PumpWaits *self = (PumpWaits *)p_self;
++		self->other_thread = Thread::get_caller_id();
++		self->other_runs.set();
++		until(self->other_stop, 10000);
++	}
++};
++
++TEST_CASE("[WorkerThreadPool] A pump task that worked on another task takes no second pump task") {
++	PumpWaits w;
++	const uint64_t self = (uint64_t)&w;
++	LocalVector<WorkerThreadPool::TaskID> tasks;
++	// Both other threads are busy, so the yielding pump has to do the small task.
++	for (int i = 0; i < 2; i++) {
++		tasks.push_back(w.pool->add_task(callable_mp_static(&PumpWaits::run_busy).bind(self, i), true));
++		CHECK(PumpWaits::until(w.busy[i], 5000));
++	}
++	WorkerThreadPool::TaskID pump = w.pool->add_task(callable_mp_static(&PumpWaits::run_pump).bind(self), true, "", true);
++	tasks.push_back(pump);
++	CHECK(PumpWaits::until(w.pumping, 5000));
++	tasks.push_back(w.pool->add_task(callable_mp_static(&PumpWaits::run_small).bind(self), true));
++	CHECK(PumpWaits::until(w.small_done, 5000));
++	CHECK_MESSAGE(w.small_thread == w.pump_thread, "The yielding pump works on another task.");
++	w.pool->notify_yield_over(pump);
++	CHECK(PumpWaits::until(w.yielded, 5000));
++
++	// The pump waits for a task that a thread of the others works on.
++	w.stop[0].set();
++	w.awaited = w.pool->add_task(callable_mp_static(&PumpWaits::run_busy).bind(self, 2), true);
++	CHECK(PumpWaits::until(w.busy[2], 5000));
++	w.go_on.set();
++	CHECK(PumpWaits::until(w.waits, 5000));
++	tasks.push_back(w.pool->add_task(callable_mp_static(&PumpWaits::run_other).bind(self), true, "", true));
++	OS::get_singleton()->delay_usec(50000);
++	w.stop[2].set();
++	CHECK_MESSAGE(PumpWaits::until(w.back, 2000), "The pump goes on when what it waits for is done.");
++	CHECK_MESSAGE(PumpWaits::until(w.other_runs, 2000), "The other pump gets a thread.");
++	CHECK_MESSAGE(w.other_thread != w.pump_thread, "A thread has one pump task.");
++
++	w.other_stop.set();
++	w.stop[1].set();
++	for (WorkerThreadPool::TaskID task : tasks) {
++		w.pool->wait_for_task_completion(task);
++	}
++}
++
+ } // namespace TestWorkerThreadPool
+-- 
+2.56.1
+
