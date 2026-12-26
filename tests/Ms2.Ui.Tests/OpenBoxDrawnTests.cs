@@ -1,3 +1,4 @@
+using Ms2.Formats.Options;
 using System.Linq;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
@@ -750,5 +751,56 @@ public class OpenBoxDrawnTests
     {
         var r = new Rig(kind, BoardLook.Desktop);
         RewardHand.BarKeepsThePlace(r.Pc.Window, () => r.Host, r.C, r.Switch);
+    }
+
+    /// <summary>At every window and interface size all that can be pressed is on the screen; nothing changes at 100 %.</summary>
+    [Test]
+    [GameData]
+    public void AllThatCanBePressedIsOnTheScreenAtEveryInterfaceSize([ValueSource(nameof(Kinds))] OpenBoxKind kind, [Values(0, 1, 10)] int came,
+        [Values(100, 130, 150, 200)] int percent)
+    {
+        var r = new Rig(kind, BoardLook.Desktop);
+        if (came > 0)
+        {
+            r.Press(came == 10 ? OpenBoxWindow.Ten : OpenBoxWindow.One);
+            r.Frames(200);
+            r.Answer(came);
+            r.Frames(200);
+        }
+        var w = r.Pc.Window;
+        Assert.That(w.Board.Result.Count, Is.EqualTo(came));
+        foreach (var (wide, high) in new[] { (1280, 720), (1366, 768), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160) })
+        {
+            string at = $"{wide}x{high} at {percent} %";
+            float player = 1 / GameOption.Interface.ScaledViewportFactor(wide, high, 1f, percent), own = r.C.StageScale(wide, high, player);
+            if (percent == 100) Assert.That(own, Is.EqualTo(player), at);
+            else Assert.That(own, Is.LessThanOrEqualTo(player), at);
+            (r.Host.Player.StageW, r.Host.Player.StageH) = (Math.Floor(wide / own), Math.Floor(high / own));
+            r.C.Layout(r.Host.Player.StageW, r.Host.Player.StageH);
+            var (x, y) = ((float)((AsDisplayObject)r.Host.Entity).x, (float)((AsDisplayObject)r.Host.Entity).y);
+            void On(RewardHit h)
+            {
+                var b = w.BoxOf(h);
+                Assert.That(y + b.Y, Is.GreaterThanOrEqualTo(0), $"{at}: {h}");
+                Assert.That(y + b.Y + b.Height, Is.LessThanOrEqualTo(r.Host.Player.StageH), $"{at}: {h}");
+                Assert.That(x + b.X, Is.GreaterThanOrEqualTo(0), $"{at}: {h}");
+                Assert.That(x + b.X + b.Width, Is.LessThanOrEqualTo(r.Host.Player.StageW), $"{at}: {h}");
+            }
+            On(new(RewardPart.Close));
+            for (int i = OpenBoxWindow.One; i <= OpenBoxWindow.CloseCards; i++) if (w.Has(i)) On(new(RewardPart.Button, i));
+            for (int i = 0; i < came; i++) On(new(RewardPart.Slot, OpenBoxWindow.Results + i));
+            // a third row of a Lullu box moves it up and its buttons down
+            if (kind == OpenBoxKind.Lullu)
+                Assert.That((r.Host.Player.StageH - OpenBoxWindow.BoxHigh) / 2 - OpenBoxWindow.RaisedBy(24) + 832.65, Is.LessThanOrEqualTo(r.Host.Player.StageH), at);
+        }
+    }
+
+    /// <summary>A phone's page has the scale of the screen.</summary>
+    [Test]
+    [GameData]
+    public void ThePhonesPageKeepsItsScale([ValueSource(nameof(Kinds))] OpenBoxKind kind)
+    {
+        var r = new Rig(kind, BoardLook.Phone);
+        Assert.That(r.C.StageScale(1280, 720, 1f), Is.EqualTo(1f));
     }
 }

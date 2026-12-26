@@ -10,6 +10,13 @@ public sealed class OpenBoxWindow : RewardWindow, IRewardWindow<OpenBoxBoard>
 {
     /// <summary>The sizes the movies place themselves by.</summary>
     public const int CapsuleWide = 700, CapsuleHigh = 930, BoxWide = 606, BoxHigh = 659;
+    /// <summary>
+    /// The height of the stage each window needs to have all its parts on it as it stands (<see cref="UiController.MinStage"/>): the
+    /// capsule machine its whole height, Lulu's box its ground with a third row of items, the pet box the button under two rows of pets.
+    /// The client's smallest stage at the full UI option is 1032 high (1280 x 720), so all is on it there; on the lower stages of an
+    /// interface size above 100 % the buttons and the cross would be under the window's edge, so it is drawn smaller there (deviation).
+    /// </summary>
+    public const int CapsuleStage = CapsuleHigh, LulluStage = 890, PetStage = 1030;
     public const int Columns = 8, LeastRows = 2, MostRows = 3;
     public const double Pitch = 66, RowPitch = 70, SlotSize = 60;
 

@@ -89,6 +89,8 @@ public sealed class ItemLulluBoxDialogController : UiController, IOpenBox
     /// <summary>The box's film, which the movie plays itself: another view of the window goes on in it.</summary>
     public OpenBoxFilm Film { get; }
     public override bool CoversStage => Native is { CoversStage: true };
+    /// <summary>A phone's page fits any screen by itself; the box is drawn smaller as a whole on a low stage.</summary>
+    public override (float W, float H) MinStage => CoversStage ? base.MinStage : (OpenBoxWindow.BoxWide, OpenBoxWindow.LulluStage);
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
     bool loaded, fireworks, skips, pays, offersPay, breaks, styles;
