@@ -353,6 +353,22 @@ public partial class ItemMergeOptionDialogTests
         Assert.That(r.State.Outcome.Choice, Is.False);
     }
 
+    /// <summary>The crystals have no bar to press while only a text stands in their place.</summary>
+    [GameData]
+    [Test]
+    public void TheCrystalsHaveTheirBarOnlyWithAnItem()
+    {
+        var r = new Drawn(BoardLook.Desktop);
+        r.Run(3);
+        var w = r.Pc.Window;
+        var bar = w.Scroll(MergeWindow.CrystalBar);
+        MergeHit Under() => w.HitTest(bar.X + 5, bar.Y + 5);
+        Assert.That(Under().Part, Is.EqualTo(MergePart.Body), "no item is picked");
+        r.Ready();
+        r.Run(3);
+        Assert.That(Under(), Is.EqualTo(new MergeHit(MergePart.BarUp, MergeWindow.CrystalBar)), "with an item");
+    }
+
     /// <summary>Nothing moves in a window that rests: it is not run any more.</summary>
     [GameData]
     [Test]
