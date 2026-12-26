@@ -162,10 +162,11 @@ public sealed record ShopProduct {
 
     public static ShopProduct Read(ByteReader r) => Read(r, ProtocolProfile.Kms2525);
 
-    /// <summary>The GMS2 list entry (upstream ShopItem.WriteTo, read from the recordings): the same fields in a different order and width, a restricted-buy
-    /// block that always carries both times and a u16 count of day ranges, no life block, and the item body of the GMS2 profile.</summary>
-    public static ShopProduct Read(ByteReader r, ProtocolProfile profile) {
-        if (profile.IsGms2) return ReadGms2(r, profile);
+    /// <summary>The GMS2 list entry (CNpcShopProductBase::ReadPacket, GMS2 @0x140741ea0): the item count once more in the bundle's place, the buy
+    /// period as in KMS (GMS2 @0x140406e30), no life block, and the item body of the GMS2 profile. <paramref name="serverPeriod"/>: the
+    /// period in the upstream server's own form (<see cref="ReadServerPeriod"/>).</summary>
+    public static ShopProduct Read(ByteReader r, ProtocolProfile profile, bool serverPeriod = false) {
+        if (profile.IsGms2) return ReadGms2(r, profile, serverPeriod);
         var p = new ShopProduct();
         p.Serial = r.ReadInt(); p.ItemId = r.ReadInt(); p.Currency = r.ReadByte(); p.CurrencyItemId = r.ReadInt(); p.CurrencyItemTag = r.ReadInt();
         p.Price = (uint) r.ReadInt(); p.OriginalPrice = (uint) r.ReadInt(); p.Rarity = r.ReadByte(); p.Count = r.ReadInt(); p.Limit = r.ReadInt();
@@ -187,32 +188,60 @@ public sealed record ShopProduct {
         return p;
     }
 
-    static ShopProduct ReadGms2(ByteReader r, ProtocolProfile profile) {
+    static ShopProduct ReadGms2(ByteReader r, ProtocolProfile profile, bool serverPeriod) {
         var p = new ShopProduct();
         p.Serial = r.ReadInt(); p.ItemId = r.ReadInt();
         p.Currency = r.ReadByte(); p.CurrencyItemId = r.ReadInt(); p.CurrencyItemTag = r.ReadInt(); p.Price = (uint) r.ReadInt(); p.OriginalPrice = (uint) r.ReadInt();
         p.Rarity = r.ReadByte();
-        r.ReadInt();                                                   // the constant 500
+        r.ReadInt();                                                   // the item count, the item body's stands (servers send 500)
         p.Limit = r.ReadInt(); p.Bought = r.ReadInt(); p.GuildTrophy = r.ReadInt(); p.Categories = r.ReadString();
         p.Achieve = r.ReadInt(); p.AchieveGrade = r.ReadInt();
         p.ChampionshipRank = r.ReadByte(); p.ChampionshipScore = (ushort) r.ReadShort(); p.GuildNpc = r.ReadByte(); p.GuildNpcLevel = (ushort) r.ReadShort();
         p.PremiumSlot = r.ReadBool(); p.Bundle = (ushort) r.ReadShort(); p.Label = r.ReadByte(); p.SaleTag = r.ReadByte();   // +0xbc, +0xc0 as in KMS (@0x140741ea0)
         p.IconTag = r.ReadString(); p.Alliance = (ushort) r.ReadShort(); p.FameGrade = r.ReadInt();
         p.MainItem = r.ReadBool();
-        if (r.ReadBool()) {                                            // RestrictedBuyData: the times are always written
-            var period = new ShopBuyPeriod { HasTime = r.ReadBool() };
-            period.Start = r.ReadLong(); period.End = r.ReadLong();
-            int ranges = (ushort) r.ReadShort();
-            for (int i = 0; i < ranges; i++) period.PartTimes.Add((r.ReadInt(), r.ReadInt()));
-            int days = r.ReadByte();
-            for (int i = 0; i < days; i++) period.Days.Add(r.ReadByte());
-            period.HasPart = period.HasSchedule;
-            p.Period = period;
-        }
+        if (r.ReadBool()) p.Period = serverPeriod ? ReadServerPeriod(r) : ShopBuyPeriod.Read(r);
         p.Item = new EquipItem { Id = p.ItemId, Rarity = p.Rarity, Slot = ItemReader.SlotOf?.Invoke(p.ItemId) ?? EquipSlot.Unknown };
         ItemReader.ReadBodyInto(r, p.Item, profile);
         p.Count = p.Item.Amount;
         return p;
+    }
+
+    /// <summary>The buy period as the upstream server writes it (RestrictedBuyData.WriteTo), which the global client itself reads
+    /// otherwise: both times always follow the flag, the ranges have a u16 count and no flag stands before them.</summary>
+    static ShopBuyPeriod ReadServerPeriod(ByteReader r) {
+        var period = new ShopBuyPeriod { HasTime = r.ReadBool() };
+        period.Start = r.ReadLong(); period.End = r.ReadLong();
+        int ranges = (ushort) r.ReadShort();
+        for (int i = 0; i < ranges; i++) period.PartTimes.Add((r.ReadInt(), r.ReadInt()));
+        int days = r.ReadByte();
+        for (int i = 0; i < days; i++) period.Days.Add(r.ReadByte());
+        period.HasPart = period.HasSchedule;
+        return period;
+    }
+
+    /// <summary>The entries of a list packet, to its end. A GMS2 list is read with the global client's buy period first; only a list that does
+    /// not end with its last entry is tried with the upstream server's (<see cref="ReadServerPeriod"/>). Where neither ends there, the
+    /// client's form stands.</summary>
+    internal static List<ShopProduct> ReadList(ByteReader r, ProtocolProfile profile) {
+        if (profile.IsGms2)
+            foreach (bool serverPeriod in stackalloc[] { false, true }) {
+                var probe = new ByteReader(r.Buffer, r.Position);
+                try {
+                    var list = ReadEntries(probe, profile, serverPeriod);
+                    if (probe.Available != 0) continue;
+                    r.Skip(r.Available);
+                    return list;
+                } catch (Exception) { }   // not this form
+            }
+        return ReadEntries(r, profile, false);
+    }
+
+    static List<ShopProduct> ReadEntries(ByteReader r, ProtocolProfile profile, bool serverPeriod) {
+        int n = r.ReadByte();
+        var list = new List<ShopProduct>(n);
+        for (int i = 0; i < n; i++) list.Add(Read(r, profile, serverPeriod));
+        return list;
     }
 
     /// <summary>CNpcShopProductCli::ReadPacket mode 7 (npcshopproductbase.cpp:191-202): i32 serial, i32 itemId, u8 rarity,
@@ -334,12 +363,7 @@ public sealed class ShopPacket {
         int cmd = r.ReadByte();
         switch (cmd) {
             case ShopModes.RecvInfo: return new ShopPacket { Command = cmd, Info = ShopInfo.Read(r) };
-            case ShopModes.RecvProducts: {
-                int n = r.ReadByte();
-                var list = new List<ShopProduct>(n);
-                for (int i = 0; i < n; i++) list.Add(ShopProduct.Read(r, profile));
-                return new ShopPacket { Command = cmd, Products = list };
-            }
+            case ShopModes.RecvProducts: return new ShopPacket { Command = cmd, Products = ShopProduct.ReadList(r, profile) };
             case ShopModes.RecvProductUpdate: return new ShopPacket { Command = cmd, ProductUpdate = new ShopProductUpdate(r.ReadInt(), r.ReadInt()) };
             case ShopModes.RecvPurchaseResult: return new ShopPacket { Command = cmd, PurchaseResult = new ShopPurchaseResult(r.ReadInt(), r.ReadInt(), (uint) r.ReadInt(), r.ReadByte(), r.ReadBool()) };
             case ShopModes.RecvRepurchaseStart: return new ShopPacket { Command = cmd, RepurchaseCount = (ushort) r.ReadShort() };
