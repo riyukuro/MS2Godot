@@ -229,6 +229,7 @@ public sealed class PhoneSocketWindow : PhoneUpgradeWindow
             case SocketWindowState.Unlock:
                 foreach (var hole in b.Holes) Say(about, hole.Text, PhoneKit.White);
                 if (b.Notice.Length > 0) Say(about, T(b.Notice), PhoneKit.Gold);
+                else if (table.HelpNow is { } none) Say(about, T(none), PhoneKit.White);
                 break;
             case SocketWindowState.Transfer:
                 room = Becomes(room, 0, table.Asks ? T(table.AskKey) : b.OtherName, b.OtherBinding);

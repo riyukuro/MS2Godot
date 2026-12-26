@@ -363,7 +363,7 @@ public sealed class GemStoneSwapPage : ItemSocketSystemPage
                 if (button == 0) DoSwap(from, to, text);
                 return true;
             });
-            Owner.ShowBox(box);
+            Owner.Question(box);
         }
         else Owner.ShowBox(MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Owner.T("s_itemsocketsystem_error_swap_lack_price"), text), 0, null));
     }

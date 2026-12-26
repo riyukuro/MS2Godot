@@ -70,6 +70,30 @@ public sealed partial class ItemSocketSystemDialogController : ISocketController
         if (page != null && asked.Pays && Host?.Entity is { } root) { page.Show(root); Native?.ShowPage(Tab); }
     }
 
+    /// <summary>The bag took nothing more. A server says only this when a gem that is taken off has no room there: the gem stays in its
+    /// socket, and the window goes on.</summary>
+    public void BagFull()
+    {
+        if (requests.Count > 0 && requests[0].Op == ItemSocketSystemOp.UnequipGem)
+            OnPacket(new ItemSocketSystemPacket(ItemSocketSystemOp.Error) { ErrorOp = ItemSocketSystemOp.UnequipGem, Result = ItemSocketSystemPage.ToldAlready });
+    }
+
+    // ---- the question on the screen ----------------------------------------------------------------------------------------
+
+    MessageBoxData question;
+    /// <summary>Takes back the box of this window; one that is answered already is left alone.</summary>
+    public Action<MessageBoxData> CloseBox = MessageBoxQueue.Withdraw;
+
+    /// <summary>Shows a page's question. It goes away with the window, and when another page is shown.</summary>
+    internal void Question(MessageBoxData box) { question = box; ShowBox(box); }
+
+    void DropQuestion()
+    {
+        var box = question;
+        question = null;
+        if (box != null) CloseBox(box);
+    }
+
     // ---- the drawn window --------------------------------------------------------------------------------------------------
 
     /// <summary>The drawn window this dialog shows in place of the movie; set before the dialog is loaded.</summary>
@@ -105,6 +129,7 @@ public sealed partial class ItemSocketSystemDialogController : ISocketController
         foreach (var p in pages) p?.Attach(this);
         foreach (var p in old.pages) p?.Attach(old);
         old.page = null;
+        (question, old.question) = (old.question, null);
         Tab = keptTab = old.Tab;
         FirstItem = old.FirstItem;
         old.FirstItem = 0;
@@ -120,6 +145,7 @@ public sealed partial class ItemSocketSystemDialogController : ISocketController
     }
 
     public int CurrentTab => Tab;
+    public bool Swaps => PageOf(SwapTab) != null;
     public SocketBoard Board => page?.Board ?? SocketBoard.Empty;
     public string ButtonLabel => page?.ButtonLabel ?? "";
     public bool ButtonOn => page?.ButtonOn == true;

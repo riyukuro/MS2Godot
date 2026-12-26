@@ -53,6 +53,10 @@ For each key the client takes the first of:
 So the data's own text always wins: the file only fills keys the data lacks. A data set that carries a row for one of
 these keys (the KMS data has the Limit Break rows, for example) keeps its own text.
 
+The limit break's item name, price and refusals are common strings (`stringcommon.xml`), which the file does not reach. Where the
+data has no row for them in the player's language they come from `src/Ms2.Formats/World/OwnCommonWords.cs`, in English from
+`GameStrings.OwnCommonText`. These too are machine written.
+
 ## The keys
 
 | Key | English |

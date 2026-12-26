@@ -341,7 +341,7 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         box.Args.Add(gemUid.ToString(CultureInfo.InvariantCulture));
         box.Args.Add(target.ToString(CultureInfo.InvariantCulture));
         box.EnterAllowed = false;   // FUN_141a024a0(0), itemsocketsystemutil.cpp:1186
-        Owner.ShowBox(box);
+        Owner.Question(box);
         return true;
     }
 
@@ -369,6 +369,14 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
     static bool IsSlotEmpty(ItemSocket socket, int slot) =>
         slot < 0 || slot >= socket.Gems.Count || (socket.Gems[slot]?.GemId ?? 0) == 0;
 
+    /// <summary>The mesos that stand in for the missing fee items, and whether the player lacks them.</summary>
+    (long Fee, bool Lack) PutOffFee(int count, out int have)
+    {
+        have = count > 0 ? Owner.CountByTag(MesoTag) : 0;                    // GetItemCountByTag(0x60, grade)
+        long fee = Math.Max(0, count - have) * (long)FeePerUnit;
+        return (fee, Owner.Meso() < fee);
+    }
+
     /// <summary>FUN_140f71530(slot): an empty slot → socket_empty; the fee (FUN_1406284f0) in the tag 0x60 item: the count
     /// box (type 0x1a, the fee item, title s_itemsocketsystem_text_item_count(_lack) have / need, yes/no) with the missing
     /// units at 1000 meso each as s_itemenchant_fee, lacking when the meso does not cover it; no fee → "put_off_free" (type 1).
@@ -382,18 +390,11 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         if (IsSlotEmpty(socket, slot)) { Error("s_itemsocketsystem_error_socket_empty"); return; }
         int count = FeeCountOf(socket.Gems[slot].GemId);
         int itemId = Model.Tables.Items.TagItemId(MesoTag);
-        bool lack = false;
-        long fee = 0;
+        var (fee, lack) = PutOffFee(count, out int have);
         MessageBoxData box;
         if (count > 0)
         {
             int grade = ItemTooltip.ItemRank(Model.Tables.Items, itemId);
-            int have = Owner.CountByTag(MesoTag);                  // GetItemCountByTag(0x60, grade)
-            if (have < count)
-            {
-                fee = (long)(count - have) * FeePerUnit;
-                if (Owner.Meso() < fee) lack = true;
-            }
             string msg = ClientFormat.Format(Owner.T("s_itemsocketsystem_msg_ask_gemstone_put_off"), slot + 1, AchieveTexts.Group(count));
             if (fee != 0) msg += "\n" + ClientFormat.Format(Owner.T("s_itemenchant_fee"), AchieveTexts.Group(fee));
             box = MessageBoxQueue.CreateWithCallback(msg, 0x1a, null);
@@ -407,25 +408,27 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         {
             box = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Owner.T("s_itemsocketsystem_msg_ask_gemstone_put_off_free"), slot + 1), 1, null);
         }
-        bool lacking = lack;
         long itemUid = selected.Uid;
         int gemId = socket.Gems[slot].GemId;
-        box.Callback = (button, _) => OnPutOffAnswer(button, itemUid, slot, gemId, lacking);
+        box.Callback = (button, _) => OnPutOffAnswer(button, itemUid, slot, gemId, count, fee);
         box.Args.Add(slot.ToString(CultureInfo.InvariantCulture));
         box.Args.Add(lack ? "1" : "0");
         box.EnterAllowed = false;   // FUN_141a024a0(0) for both box types, itemsocketsystempagesbase.cpp:1234
-        Owner.ShowBox(box);
+        Owner.Question(box);
     }
 
     /// <summary>FUN_140f72c80: yes → the item found again (else invalid_target), lacking → lack_price, else mode 10
-    /// {item, slot} (FUN_140628b70, no gem uid). The socket must still hold the gem the fee was asked for.</summary>
-    bool OnPutOffAnswer(int button, long itemUid, int slot, int gemId, bool lack)
+    /// {item, slot} (FUN_140628b70, no gem uid). The socket must still hold the gem the fee was asked for. When the fee is another one by now (the fee items
+    /// went or came while it asked), it asks again with that.</summary>
+    bool OnPutOffAnswer(int button, long itemUid, int slot, int gemId, int count, long asked)
     {
         if (button != 0 || Owner.IsClosed || Owner.Waits != BoardWait.None) return true;
         if (Owner.FindItem(itemUid)?.Record?.Socket is not { } socket) { Error("s_itemsocketsystem_error_invalid_target"); return true; }
         if (IsSlotEmpty(socket, slot)) { Error("s_itemsocketsystem_error_socket_empty"); return true; }
         if (socket.Gems[slot].GemId != gemId) { Error("s_itemsocketsystem_error_invalid_target_gemstone"); return true; }
+        var (fee, lack) = PutOffFee(count, out _);
         if (lack) { Error("s_itemsocketsystem_error_lack_price"); return true; }
+        if (fee != asked) { if (selected?.Uid == itemUid) AskPutOff(slot); return true; }
         if (Owner.Ask(this, new ItemSocketUnequipGemRequest(itemUid, (byte)slot, 0), ItemSocketSystemOp.UnequipGem, itemUid, slot: slot, pays: true)) SetInput(false);
         return true;
     }
@@ -466,7 +469,22 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         {
             selected = item;
             SetInfoSlotItem(SelectedName, item);
+            if (!Owner.PaysOn(this)) ShowNewSockets();                       // the answer of a payment changes its socket itself
         }
+    }
+
+    /// <summary>The selected item's sockets changed outside of this window (a scroll opened one, say): they are shown as they are now.</summary>
+    void ShowNewSockets()
+    {
+        if (State != 1 || selected.Record?.Socket is not { } socket) return;
+        int open = socket.Gems.Count;
+        bool same = sockets.Count == open + ItemSocketScroll.LockedSlotCount(socket);
+        for (int i = 0; same && i < sockets.Count; i++)
+            same = sockets[i].Locked == i >= open && (sockets[i].Gem?.ItemId ?? 0) == (i < open ? socket.Gems[i]?.GemId ?? 0 : 0);
+        if (same) return;
+        BuildSockets();
+        SetBoard(Board with { Holes = Holes(), Hint = open == 0 ? AllLockedKey : "" }, false);
+        if (open > 0) FilterGems();
     }
 
     /// <summary>vfunc_2: a new gem goes into the bag and m_gemsByUid; into the bag only when it fits the selected item.</summary>

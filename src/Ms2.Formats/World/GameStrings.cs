@@ -493,7 +493,7 @@ public sealed class GameStrings
     public Func<string, string> Common()
     {
         var (common, keys) = CommonTables();
-        return Common(common, keys, KoreanGivesWay);
+        return Common(common, keys, KoreanGivesWay, OwnCommonWords.Of(Languages[0]));
     }
 
     /// <summary>The tables <see cref="Common()"/> reads: stringcommon.xml (value) and keyname.xml (name).</summary>
@@ -502,8 +502,11 @@ public sealed class GameStrings
 
     /// <summary>
     /// Our own English for common strings the client asks for that a data set's tables lack or hold in Korean only: the auto
-    /// gathering buff pushes' boxes (smartpush.cpp:1375-1455) have rows in the KMS kr folder alone, and the GMS2 data has none.
-    /// Written here, not copied from a data set. A row of the data wins (<see cref="Common(Dictionary{string, string}, Dictionary{string, string}, bool)"/>).
+    /// gathering buff pushes' boxes (smartpush.cpp:1375-1455) and the limit break's item name, price and refusals (item.cpp:2301,
+    /// uiunlimitedenchantdialog.cpp:279-309) have rows in the KMS kr folder alone, and the GMS2 data has none, though its limit break
+    /// is on and takes the price. The limit break's are there in the other languages too (<see cref="OwnCommonWords"/>). Written
+    /// here, not copied from a data set. A row of the data wins
+    /// (<see cref="Common(Dictionary{string, string}, Dictionary{string, string}, bool, IReadOnlyDictionary{string, string})"/>).
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string> OwnCommonText = new Dictionary<string, string>
     {
@@ -513,14 +516,23 @@ public sealed class GameStrings
         ["s_mastery_autofarmingbuff_button"] = "farming boost",
         ["s_mastery_autointeraction_lack_buff_item"] = "There is no item for a {0} in your bag.",
         ["s_mastery_autointeraction_buff_use"] = "Use {0} now?",
+        ["s_word_item_unlimited_enchant"] = "*{0} {1}",
+        ["s_unlimited_enchant_fee"] = "Cost {0}<Img Src='export_common_icon_meso' vspace='-4'></Img>",
+        ["s_unlimited_enchant_err_invalid_item"] = "This item cannot go past its cap.",
+        ["s_unlimited_enchant_err_lack_ingredient"] = "You don't have enough materials.",
+        ["s_unlimited_enchant_err_lack_meso"] = "You don't have enough mesos.",
+        ["s_unlimited_enchant_err_max_unlimited_grade"] = "This item is already at its highest Limit Break.",
+        ["s_unlimited_enchant_err_system"] = "System error {0}",
     };
 
     /// <summary><see cref="Common()"/> over its tables. <see cref="OwnCommonText"/> stands in for a row the tables lack, and with
-    /// <paramref name="koreanGivesWay"/> (<see cref="KoreanGivesWay"/>) for a Korean one.</summary>
-    public static Func<string, string> Common(Dictionary<string, string> common, Dictionary<string, string> keys, bool koreanGivesWay = false) => id =>
+    /// <paramref name="koreanGivesWay"/> (<see cref="KoreanGivesWay"/>) for a Korean one; <paramref name="ours"/> are the same strings in
+    /// the player's language, before the English.</summary>
+    public static Func<string, string> Common(Dictionary<string, string> common, Dictionary<string, string> keys, bool koreanGivesWay = false,
+        IReadOnlyDictionary<string, string> ours = null) => id =>
     {
         bool has = common.TryGetValue(id, out var s) && s != null;
-        if ((!has || koreanGivesWay && IsKorean(s)) && OwnCommonText.TryGetValue(id, out var own)) return own;
+        if ((!has || koreanGivesWay && IsKorean(s)) && (ours != null && ours.TryGetValue(id, out var own) || OwnCommonText.TryGetValue(id, out own))) return own;
         if (!has) return null;
         return ReplaceKeys(TouchWords.Shown(id, s, null), keys).Replace("\\n", "\n");
     };

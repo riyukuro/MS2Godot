@@ -161,6 +161,12 @@ public partial class SocketWindowDriver : Node
             Call("PrepareBoardArts");
             if (look.GetType().GetField("Started")!.GetValue(look) is Task started) await started;
         }
+        if (OnPhone)        // in the game the shared pictures of the phone's windows are made long before one is opened
+        {
+            PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
+            for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
+            Check(!PhoneUi.Working, "a worker is still preparing the phone windows");
+        }
         var watch = Stopwatch.StartNew();
         long bytes = GC.GetAllocatedBytesForCurrentThread();
         OpenWith(null, tab);
@@ -440,6 +446,11 @@ public partial class SocketWindowDriver : Node
                     var set = new List<(string, object)>();
                     GD.Print("MEMBERS " + a[1] + " " + Window.SlotMembers(a[1], set) + " " + string.Join(" ", set.Select(m => m.Item1 + "=" + m.Item2)));
                     break;
+                case "language":        // the game's from here on; the window has to be opened again for it
+                    Window.Close();
+                    await Seconds(0.3);
+                    Check(EnchantWindowCheck.Speak((int)Num(1)), "the data has no language " + a[1]);
+                    break;
                 case "wait": await Seconds(Num(1)); break;
                 case "shot": Away(); await Shot(a[1]); break;
                 case "over": Window.Close(); await Seconds(0.5); Check(Movie == null, "the closed window is gone"); break;
@@ -507,6 +518,15 @@ public partial class SocketWindowDriver : Node
                 Same($"list {list} slot {i}, left", shift.Position.X, kept.Value.Position.X);
                 Same($"list {list} slot {i}, top", shift.Position.Y, kept.Value.Position.Y);
             }
+        }
+        for (int i = 0; c.Board.Moment == SocketMoment.Chosen && c.CurrentTab is SocketWindowState.Upgrade or SocketWindowState.Unlock && i < c.Board.Lines.Count; i++)
+        {
+            bool beside = c.Board.EquipNeed > 0;
+            double x = beside ? SocketWindow.BesideEquipX : SocketWindow.LinesMiddle - SocketWindow.SlotSize / 2 + SocketWindow.LineStep * (i - (c.Board.Lines.Count - 1) / 2.0);
+            var at = At(x + 4, c.CurrentTab == SocketWindowState.Unlock ? SocketWindow.UnlockLinesY + 4 : SocketWindow.LinesY + 4);
+            float light = image.GetPixel((int)at.X, (int)at.Y).Luminance;
+            GD.Print(FormattableString.Invariant($"   ground material {i}: {light:0.000}"));
+            Check(light < 0.12f, FormattableString.Invariant($"material {i} stands on a ground as light as {light:0.000}, the original's is dark"));
         }
         if (c.CurrentTab == SocketWindowState.Equip || c.Board.Moment == SocketMoment.Start) return;      // no button
         var label = Ink("button text", SocketWindow.ButtonX + 12, SocketWindow.ButtonY + 12, SocketWindow.ButtonWidth - 24, SocketWindow.ButtonHeight - 24, 25);

@@ -214,7 +214,18 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
    about 60-90 ms in all and at most about 25 ms a window (world map, fame); the repeat opens JIT 12-16 methods (2-3 ms).
    What stays: generics made from types only known at run time, from the per-install UI code, and from code outside the
    game's. Package cost: none (archive 85.3 -> 85.1 MB).
-4. **Not built**: the window pre-build (sketch 4; the open call's own build, 30-175 ms in a window's worst frame, is
+4. **Pipelines for a target nothing draws into** (engine patch 0064). With `rendering/transparency/saturate_each_blend` the
+   see-through draws go into an 8-bit target, but the engine also compiled each of them for the 16-bit target of the scene.
+   Only the viewports with that setting off (glow, heat shimmer, HDR output) use those. The patch compiles them only for the
+   layers these viewports see, whether they are drawn yet or not, so their first frame still finds them ready.
+   First starts with cold caches, the engine without and with it in turn, eight pairs on two data sets: 213 pipelines
+   became 179, and the shader compiler's CPU time fell by 10 to 27 s of 80 to 110 s in every pair. The wait itself
+   (7 to 16 s on 32 threads) moved by less than it differs between two runs.
+   A surface that moves to a layer of such a view later gets its pipelines at the move; one that is missing all the same is made at
+   the draw, which waits for it, so a picture is late and never wrong (`res://tests/alpha_stand_ins.tscn`). HDR output switched on
+   in play turns the 8-bit pass of the main view off: every see-through surface of the field then gets its second pipeline in that
+   frame, once (about 0.3 s more for 48 new ones); switched on before, they are made behind the loading screen.
+5. **Not built**: the window pre-build (sketch 4; the open call's own build, 30-175 ms in a window's worst frame, is
    now the larger part of a first open), and the effect shader families in the warm-up (sketch 5; the warm-up field
    draws the start town's effects, not the 312 skill effects).
 

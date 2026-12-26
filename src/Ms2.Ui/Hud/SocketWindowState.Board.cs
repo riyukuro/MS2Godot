@@ -52,6 +52,9 @@ public abstract partial class SocketWindowState
         _ => null,
     };
 
+    /// <summary>The help that stands in the second list's place now, null while the list is there.</summary>
+    public string HelpNow => !HelpShown ? null : Tab == Unlock && Board.NoPieces ? HelpKey(Tab) + "_no" : HelpKey(Tab);
+
     /// <summary>What an empty page asks for.</summary>
     public static string StartKey(int tab) => Key + (tab switch
     {
@@ -62,10 +65,11 @@ public abstract partial class SocketWindowState
         _ => "gemstoneswap_msg_puton_equip",
     });
 
-    /// <summary>The page still asks for something: the pieces an unlock uses up, the equipment that takes the sockets.</summary>
+    /// <summary>The page still asks for something: the first piece an unlock uses up, the equipment that takes the sockets. With one piece
+    /// in, an unlock that needs more shows its chance; the count in red says how many are missing.</summary>
     public bool Asks => Choosing && Tab switch
     {
-        Unlock => Board.EquipNeed > (List(1).Picked?.Count ?? 0),
+        Unlock => Board.EquipNeed > 0 && List(1).Picked is not { Count: > 0 },
         Transfer => Board.OtherName.Length == 0,
         _ => false,
     };

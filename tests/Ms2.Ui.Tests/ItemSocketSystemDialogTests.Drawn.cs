@@ -1,3 +1,4 @@
+using Ms2.Avm2;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
@@ -269,6 +270,93 @@ public partial class ItemSocketSystemDialogTests
         Assert.That((r.Sent.OfType<ItemSocketUnequipGemRequest>().Count(), r.Sent.OfType<ItemSocketEquipGemRequest>().Count()), Is.EqualTo((2, 2)));
     }
 
+    /// <summary>With a full bag the server gives no gem out and answers with the bag's own message alone.</summary>
+    [GameData]
+    [Test]
+    public void AFullBagGivesTheWindowBack([Values] BoardLook look, [Values(Equips, Swap)] int tab)
+    {
+        var r = new Rig(tab, look, x => Fill(x, tab));
+        if (!r.C.Page.HasRoot) return;                                       // a movie without the swap page
+        r.Call(ItemSocketSystemPage.Slot0Call, 0);
+        if (tab == Swap) { r.Call(ItemSocketSystemPage.Slot1Call, 0); r.Call(ItemSocketSystemPage.SwapCall); }
+        else r.Call(ItemSocketSystemPage.SocketDelCall, 0);
+        r.Answer(0);
+        int asked = r.Sent.OfType<ItemSocketUnequipGemRequest>().Count();
+        Assert.That((asked, r.C.Waits), Is.EqualTo((tab == Swap ? 2 : 1, BoardWait.Pay)));
+        for (int i = 0; i < asked; i++) r.C.BagFull();
+        r.Hand?.Run(.1);
+        Assert.That((r.C.Waits, r.C.Board.Moment, r.Notices.Count), Is.EqualTo((BoardWait.None, SocketMoment.Chosen, 0)), "the bag's message is shown by the bag");
+        r.Boxes.Clear();
+        r.Call(tab == Swap ? ItemSocketSystemPage.SwapCall : ItemSocketSystemPage.SocketDelCall, 0);
+        r.Answer(0);
+        Assert.That(r.Sent.OfType<ItemSocketUnequipGemRequest>().Count(), Is.EqualTo(2 * asked));
+        r.C.OnPacket(Refused(ItemSocketSystemOp.UnequipGem));
+        r.C.OnPacket(Refused(ItemSocketSystemOp.UnequipGem));
+        r.Call(ItemSocketSystemPage.Slot1Call, 0);
+        r.C.BagFull();
+        Assert.That(r.C.Waits, Is.EqualTo(BoardWait.None), "the bag fills up for other reasons too");
+    }
+
+    /// <summary>A question does not outlive its window or its page, but it goes over into the next look.</summary>
+    [GameData]
+    [Test]
+    public void AQuestionGoesWithItsWindow([Values] BoardLook look, [Values("close", "turn", "look")] string how)
+    {
+        var r = new Rig(Equips, look, x => Fill(x, Equips));
+        var gone = new System.Collections.Generic.List<MessageBoxData>();
+        r.C.CloseBox = gone.Add;
+        r.Call(ItemSocketSystemPage.Slot0Call, 0);
+        r.Call(ItemSocketSystemPage.SocketDelCall, 0);
+        var box = r.Boxes.Single();
+        if (how == "turn") { r.C.SelectTab(Upgrade); for (int i = 0; i < 10; i++) r.Player.Tick(); }
+        else if (how == "close") r.C.Close();
+        else
+        {
+            var next = new Rig(Equips, look, null, r);
+            next.C.CloseBox = gone.Add;
+            r.C.Close();
+            Assert.That(gone, Is.Empty);
+            next.Answer(0);
+            Assert.That(next.Sent.OfType<ItemSocketUnequipGemRequest>().Count(), Is.EqualTo(1));
+            return;
+        }
+        Assert.That(gone, Is.EqualTo(new[] { box }));
+    }
+
+    /// <summary>The fee items went while the question stood: it asks again with what it costs now.</summary>
+    [GameData]
+    [Test]
+    public void ATakeOffNeverCostsMoreThanItsQuestionSaid([Values] BoardLook look)
+    {
+        var r = new Rig(Equips, look, x => Fill(x, Equips));
+        r.Call(ItemSocketSystemPage.Slot0Call, 0);
+        r.Call(ItemSocketSystemPage.SocketDelCall, 0);
+        string first = r.Boxes.Single().Msg;
+        r.TagCount = 0;
+        r.Answer(0);
+        Assert.That((r.Sent.OfType<ItemSocketUnequipGemRequest>().Count(), r.Boxes.Count), Is.EqualTo((0, 1)));
+        Assert.That(r.Boxes[0].Msg, Is.Not.EqualTo(first));
+        r.Answer(0);
+        Assert.That((r.Sent.OfType<ItemSocketUnequipGemRequest>().Count(), r.Boxes.Count), Is.EqualTo((1, 0)));
+    }
+
+    /// <summary>A scroll opens a socket of the item that is put in: the page shows it, and a gem can go in.</summary>
+    [GameData]
+    [Test]
+    public void ASocketOpenedElsewhereIsShown([Values] BoardLook look)
+    {
+        var r = new Rig(Equips, look, x => { x.Equip(41, open: 0); x.Gem(42); });
+        r.Call(ItemSocketSystemPage.Slot0Call, 0);
+        var page = (GemStoneManagePage)r.C.Page;
+        Assert.That((page.Sockets.Count(s => !s.Locked), page.Gems.Count), Is.EqualTo((0, 0)));
+        r.Items[41].Record.Socket.Gems.Add(null);
+        r.C.ItemUpdated(r.Items[41]);
+        Assert.That((page.Sockets.Count(s => !s.Locked), page.Sockets.Count, page.Gems.Count, r.C.Board.Hint), Is.EqualTo((1, 3, 1, "")));
+        r.Call(ItemSocketSystemPage.Slot1Call, 0);
+        r.Answer(0);
+        Assert.That(Hexes(r.Sent), Is.EqualTo(Hexes(new[] { new ItemSocketEquipGemRequest(41, 42, 0) })));
+    }
+
     /// <summary>A turned phone or the original look goes on with what is chosen and with a payment that is out, and the look before
     /// hears nothing more.</summary>
     [GameData]
@@ -441,6 +529,55 @@ public partial class ItemSocketSystemDialogTests
         r.C.OnPacket(Done(r, tab));
         h.Run(3);
         h.PartsFit("done");
+    }
+
+    /// <summary>The first piece put in brings the chance in place of the request, also while another one is missing; taken out again,
+    /// the page asks again.</summary>
+    [GameData]
+    [Test]
+    public void TheChanceComesWithTheFirstPiece([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = new Rig(Unlock, look, r => { r.Model.Features.Add(0xfd); Fill(r, Unlock); });
+        r.Hand.Pick(0, 41);
+        Stage(r, Unlock, 41);
+        r.Hand.Run(2);
+        Assert.That((r.C.Board.EquipNeed, r.Hand.State.Asks), Is.EqualTo((2, true)), "none put in");
+        r.Hand.Pick(1, 42);
+        Assert.That(r.Hand.State.Asks, Is.False, "one of two");
+        r.Hand.Pick(1, 43);
+        Assert.That(r.Hand.State.Asks, Is.False, "both");
+        r.Hand.Pick(1, 42);
+        r.Hand.Pick(1, 43);
+        Assert.That(r.Hand.State.Asks, Is.True, "both out again");
+    }
+
+    /// <summary>An item that takes no second piece, and one with every socket open, has no empty list of pieces: the page says why.</summary>
+    [GameData]
+    [Test]
+    public void AnUnlockWithoutPiecesHasNoListOfThem([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = new Rig(Unlock, look, r =>
+        {
+            r.Equip(41, max: 2, open: 2);
+            r.Equip(42, max: 2, open: 0).Data.SkinType = 1;
+            foreach (long uid in new[] { 43, 44 }) r.Equip(uid, max: 2, open: 0);
+        });
+        const string help = "$s_itemsocketsystem_socketunlock_msg_ingredient_slots";
+        var state = r.Hand.State;
+        Assert.That((state.ListShown(1), state.HelpNow), Is.EqualTo((false, help)), "nothing chosen");
+        r.Hand.Pick(0, 41);
+        r.Hand.Run(2);
+        Assert.That((r.C.Board.Notice.Length > 0, state.ListShown(1), state.HelpNow), Is.EqualTo((true, false, help)), "every socket open");
+        r.Hand.Pick(0, 42);
+        Stage(r, Unlock, 42);
+        r.Hand.Run(2);
+        Assert.That((state.ListShown(1), state.HelpNow, state.Asks), Is.EqualTo((false, help + "_no", false)), "materials alone");
+        var texts = Ms2.Formats.World.GameStrings.FlashTable(packs, "en", LobbyFeatures.LocaleOf(packs));
+        Assert.That(texts, Does.ContainKey(help + "_no"), "the data knows the key; its text is empty, so the place stays empty");
+        r.Hand.Pick(0, 43);
+        Stage(r, Unlock, 43);
+        r.Hand.Run(2);
+        Assert.That((state.ListShown(1), state.HelpNow), Is.EqualTo((true, (string)null)), "a piece is needed");
     }
 
     /// <summary>With two pieces to an unlock, the next one starts with none put in and takes two again, of the items that have
@@ -631,5 +768,39 @@ public partial class ItemSocketSystemDialogTests
             (false, "$s_itemsocketsystem_gemstonemanage_msg_socket_empty"), (true, "$s_itemsocketsystem_gemstonemanage_msg_socket_lock") }));
         Assert.That(SocketWindowState.TextOf(holes[2], k => "<" + k + ">"), Is.EqualTo("<$s_itemsocketsystem_gemstonemanage_msg_socket_lock>"));
         Assert.That(SocketWindowState.TextOf(holes[0], _ => "key"), Is.EqualTo(holes[0].Text));
+    }
+
+    /// <summary>The drawn window opens as far from the left as the original one: the movie centres by everything in it, and only the
+    /// one with the gem swap page reaches past its panel.</summary>
+    [GameData]
+    [Test]
+    public void TheWindowOpensWhereTheOriginalDoes()
+    {
+        var movie = new Rig(Upgrade).Host;
+        var features = movie.Get(movie.Entity, "m_gemStoneSwapPage") is AsObject
+            ? new[] { ItemSocketSystemDialogController.TransferFeature, ItemSocketSystemDialogController.SwapFeature } : Array.Empty<int>();
+        double Left(BoardLook look)
+        {
+            var r = new Rig(Upgrade, look, r => Fill(r, Upgrade), features: features);
+            return Rt.ToNumber(r.Host.Get(r.Host.Entity, "x"));
+        }
+        Assert.That(Left(BoardLook.Desktop), Is.EqualTo(Left(BoardLook.Movie)).Within(1.0));
+    }
+
+    /// <summary>The bag offers the window for a gemstone as well, and the window then has it on the upgrade page.</summary>
+    [GameData]
+    [Test]
+    public void AGemstoneOpensItsUpgrade([Values] BoardLook look)
+    {
+        var r = Drawn(Equips, look);
+        var offers = new List<BagChange>();
+        new InventoryController { BoundModel = r.Model }.Changes(r.Items[42], offers);
+        Assert.That(offers, Is.EqualTo(new[] { BagChange.Sockets }));
+
+        r.C.Pick(42);
+        Assert.That((r.C.Tab, Hexes(r.Sent)), Is.EqualTo((Upgrade, Hexes(new[] { new ItemSocketGemUpgradeRequest(true, 0, 0xff, 42) }))));
+        r.Sent.Clear();
+        r.C.Pick(41);
+        Assert.That((r.C.Tab, r.Sent.Count), Is.EqualTo((Equips, 0)), "an item shows its own gemstones");
     }
 }

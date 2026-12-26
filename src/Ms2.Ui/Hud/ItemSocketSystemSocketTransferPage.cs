@@ -290,7 +290,7 @@ public sealed class SocketTransferPage : ItemSocketSystemPage
             });
             box.Args.Add(sUid.ToString(CultureInfo.InvariantCulture));
             box.Args.Add(tUid.ToString(CultureInfo.InvariantCulture));
-            Owner.ShowBox(box);
+            Owner.Question(box);
             return;
         }
         SendTransfer(sUid, tUid);

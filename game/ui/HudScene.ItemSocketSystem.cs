@@ -130,12 +130,15 @@ public partial class HudScene
         live.Items.Added += onAdded;
         live.Items.Removed += onRemoved;
         live.Items.Changed += onChanged;
+        Action<int, int, int> onError = (code, _, _) => { if (code == ItemInventoryAnswer.BagFull && ItemSocketSystemOpen) itemSocketSystem.BagFull(); };
+        live.Items.ErrorReceived += onError;
         unwatchItemSocketSystem = () =>
         {
             live.ItemSocketSystemReceived -= onPacket;
             live.Items.Added -= onAdded;
             live.Items.Removed -= onRemoved;
             live.Items.Changed -= onChanged;
+            live.Items.ErrorReceived -= onError;
             if (ItemSocketSystemOpen) itemSocketSystem.Close();
             itemSocketSystem = null;
             UnloadItemSocketSystem();

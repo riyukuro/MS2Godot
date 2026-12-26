@@ -57,8 +57,29 @@ public sealed class ItemEnchantTransformDialogController : UiController, IBoardC
 
     // ---- what the server still has to answer
 
-    /// <summary>The item whose transfer is out, 0 for none. The answer names no item and may come late, so nothing else ends it.</summary>
-    public long Paying { get; private set; }
+    /// <summary>The item whose transfer is out, 0 for none. The answer names no item, and a server that refuses says nothing: an item
+    /// that is still in the bag after <see cref="RefusedMs"/> was refused, and the window goes on. It can't be paid for twice, since a
+    /// transfer uses the item up.</summary>
+    public long Paying
+    {
+        get
+        {
+            if (paying == 0 || Clock() - paidAt < RefusedMs || !Holds(paying)) return paying;
+            paying = 0;
+            SetSubmit(null, State == 1);
+            return 0;
+        }
+        private set => (paying, paidAt) = (value, Clock());
+    }
+    long paying, paidAt;
+    public const int RefusedMs = 10_000;
+    public Func<long> Clock { get; set; } = () => Environment.TickCount64;
+
+    bool Holds(long uid)
+    {
+        foreach (var i in GearItems()) if (i?.Uid == uid) return true;
+        return false;
+    }
 
     /// <summary>The box that asks before an item with a high roll is picked, and its item.</summary>
     MessageBoxData asking;

@@ -76,14 +76,17 @@ sealed class BoardFilm : IUpgradeFilm
         var at = pics.Tracks(BoardOf(kind) + RowOf(kind)).Parts.Select(static p => p.Frames[0].Xf.Origin.X).Order().ToArray();
         return at.Length < 2 ? (BoardWindow.MaterialStep, MostLines(kind)) : (at[1] - at[0], at.Length);
     }
-    /// <summary>The ring that bursts with the result: it comes in with the film and stops at its end.</summary>
-    static bool Bursts(NativeSweep.Part p) => p.Name == "m_eff1" || p.Name == null && p.Pictures == null && p.First >= BoardWindowState.ChooseRest;
+    /// <summary>What bursts with the result: it comes in with the film and is dark at its end, where its script stops it. The six signs
+    /// around the ring come in with it too, but their clip has no script and goes on and on.</summary>
+    static bool Bursts(NativeSweep.Part p, NativeSweep clip) => p.Name == "m_eff1" || p.First >= BoardWindowState.ChooseRest
+        && clip.Parts.TrueForAll(c => c.Frames.Length < clip.Frames || c.Frames[^1].Mul.A == 0);
     static bool Drawn(NativeSweep.Part p, int from) => p.Name != "m_submit" && p.Frames.Length > from;
 
-    /// <summary>The size a still is laid out at when the clip has one for it: the corners of its grid do not grow with it.</summary>
-    static Vector2 Stretch(NativeSweep.Part p) => p.Frames[p.First].Xf.Scale;
-    static NativePicture Stretched(NativePictures pics, string board, NativeSweep.Part p) =>
-        pics.Get(Runner(board, p), 0, Transform2D.Identity.Scaled(Stretch(p)));
+    /// <summary>The sizes the clip shows a still in: the picture is laid out anew for each, as the corners of its grid do not grow with it.</summary>
+    static IEnumerable<Vector2> Sizes(NativeSweep.Part p) =>
+        p.Frames.Skip(p.First).Where(static f => f.Mul.A > 0).Select(static f => f.Xf.Scale).Distinct();
+    static NativePicture Sized(NativePictures pics, string board, NativeSweep.Part p, Vector2 size) =>
+        size == Vector2.One ? pics.Get(Runner(board, p)) : pics.Get(Runner(board, p), 0, Transform2D.Identity.Scaled(size));
 
     /// <summary>Names every picture of the board, so that they are read ahead off the main thread.</summary>
     public static void Ask(NativePictures pics, BoardKind kind)
@@ -92,7 +95,7 @@ sealed class BoardFilm : IUpgradeFilm
         foreach (var p in pics.Tracks(board).Parts)
         {
             if (!Drawn(p, 0)) continue;
-            if (p.Pictures != null) { if (Stretch(p) != Vector2.One) Stretched(pics, board, p); }
+            if (p.Pictures != null) foreach (var size in Sizes(p)) Sized(pics, board, p, size);
             else if (p.Name == null) pics.Sweep(Runner(board, p), stencils: true);
             else if (p.Name is "m_slot" or "m_resultSlot") { pics.Tracks(board + "/" + p.Name); pics.Sweep(board + "/" + p.Name); }
             else if (p.Name == "m_eff1") pics.Sweep(board + "/m_eff1");
@@ -122,9 +125,9 @@ sealed class BoardFilm : IUpgradeFilm
                 "m_slot" => Within(part, BoardWindowState.ChooseFrom, part.Frames.Length - 1),
                 _ => part,
             }));
-            if (Bursts(part))
+            if ((part.Name == null || part.Name == "m_eff1")
+                && pics.Sweep(part.Name == null ? Runner(board, part) : board + "/" + part.Name, stencils: true) is var clip && Bursts(part, clip))
             {
-                var clip = pics.Sweep(part.Name == null ? Runner(board, part) : board + "/" + part.Name);
                 bursts.Add(new SweepSteps(canvas, l, clip, part.Add));
                 continue;
             }
@@ -165,34 +168,28 @@ sealed class BoardFilm : IUpgradeFilm
         if (clip.Parts.Exists(static p => p.Add)) clip.Draw(canvas.NewLayer(l, true), add: true);
     }
 
-    /// <summary>The part, seen in some of its frames only.</summary>
-    static NativeSweep.Part Within(NativeSweep.Part p, int first, int last, Vector2? stretch = null)
+    /// <summary>The part, seen in some of its frames only; with a <paramref name="size"/> only where it has that, which its picture is laid out in.</summary>
+    static NativeSweep.Part Within(NativeSweep.Part p, int first, int last, Vector2? size = null)
     {
         var frames = new (Transform2D, Color)[Math.Min(last + 1, p.Frames.Length)];
         for (int i = 0; i < frames.Length; i++)
         {
             var (xf, mul) = p.Frames[i];
-            bool own = i >= first && (stretch == null || xf.Scale == stretch);
-            frames[i] = (stretch == null ? xf : new Transform2D(0, xf.Origin), own ? mul : Colors.Transparent);
+            bool own = i >= first && (size == null || xf.Scale == size);
+            frames[i] = (size == null ? xf : new Transform2D(0, xf.Origin), own ? mul : Colors.Transparent);
         }
         return new NativeSweep.Part { Name = p.Name, Depth = p.Depth, First = p.First, Add = p.Add, Frames = frames };
     }
 
-    /// <summary>A still picture. One that the clip stretches first and shows as it is later has a layer for each.</summary>
+    /// <summary>A still picture, with a layer for each size the clip shows it in.</summary>
     void MakeStill(DrawLayer root, NativeSweep.Part part)
     {
-        var size = Stretch(part);
-        if (size != Vector2.One)
+        foreach (var size in Sizes(part))
         {
-            var wide = canvas.NewLayer(root, part.Add);
-            tracks.Add(new LayerTrack(wide, Within(part, part.First, part.Frames.Length - 1, size)));
-            NativeWindowCanvas.DrawPicture(wide, Stretched(pics, board, part), Vector2.Zero);
-            if (!part.Frames.Any(f => f.Mul.A > 0 && f.Xf.Scale == Vector2.One)) return;
-            part = Within(part, part.First, part.Frames.Length - 1, Vector2.One);
+            var l = canvas.NewLayer(root, part.Add);
+            tracks.Add(new LayerTrack(l, Within(part, part.First, part.Frames.Length - 1, size)));
+            NativeWindowCanvas.DrawPicture(l, Sized(pics, board, part, size), Vector2.Zero);
         }
-        var l = canvas.NewLayer(root, part.Add);
-        tracks.Add(new LayerTrack(l, part));
-        NativeWindowCanvas.DrawPicture(l, pics.Get(Runner(board, part)), Vector2.Zero);
     }
 
     /// <summary>A golden holder with its running lights; returns the layer of its slot.</summary>

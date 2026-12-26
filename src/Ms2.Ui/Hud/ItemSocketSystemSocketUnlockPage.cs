@@ -378,7 +378,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
             box.ItemUid = uid;
             box.SetItemEntry(item, tip.Name(item), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
             box.SetButtonLabelIds(0x475, 0x476, 0);
-            Owner.ShowBox(box);
+            Owner.Question(box);
             return;
         }
         ConfirmIngredientEquip(item);
@@ -497,7 +497,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         box.Args.Add(uid.ToString(CultureInfo.InvariantCulture));
         box.Args.Add(uids.Count.ToString(CultureInfo.InvariantCulture));
         foreach (long u in uids) box.Args.Add(u.ToString(CultureInfo.InvariantCulture));
-        Owner.ShowBox(box);
+        Owner.Question(box);
     }
 
     /// <summary>GetSocketUnlockCost(rarity, required level, skin type) (itemsocketsystemutil.cpp @0x140628390): a skin takes 690
@@ -596,7 +596,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         return board with
         {
             Lines = rows, Fee = FeeText(fee), Sale = SaleDesc(sale),
-            EquipBinding = IngredientEquipName, EquipNeed = TakesEquipment(selected) ? need : 0, EquipCount = PickedText(),
+            EquipBinding = IngredientEquipName, EquipNeed = TakesEquipment(selected) ? need : 0, NoPieces = !TakesEquipment(selected), EquipCount = PickedText(),
         };
     }
 
@@ -640,7 +640,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         SetBoard(new SocketBoard
         {
             Moment = p.Valid ? SocketMoment.Success : SocketMoment.Fail, Uid = selected.Uid, Binding = SelectedName, Name = ColoredName(selected),
-            Holes = SocketRows(selected), Opening = p.Valid ? p.Slot : -1,
+            Holes = SocketRows(selected), Opening = p.Valid ? p.Slot : -1, NoPieces = !TakesEquipment(selected),
         });
         ClearListSelection(ingredientControl);
         ClearSourceSelection();

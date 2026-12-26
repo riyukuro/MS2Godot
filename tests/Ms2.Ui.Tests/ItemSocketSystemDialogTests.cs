@@ -60,9 +60,9 @@ public partial class ItemSocketSystemDialogTests
 
         /// <summary>The window in one of its looks, over what <paramref name="fill"/> puts into the bags; with <paramref name="old"/>
         /// it takes over from the look before, with the same items and the same player.</summary>
-        public Rig(int tab, BoardLook look, Action<Rig> fill, Rig old = null, PhoneScreen? on = null, double text = 1)
+        public Rig(int tab, BoardLook look, Action<Rig> fill, Rig old = null, PhoneScreen? on = null, double text = 1, int[] features = null)
         {
-            Wire(tab, new[] { ItemSocketSystemDialogController.TransferFeature, ItemSocketSystemDialogController.SwapFeature });
+            Wire(tab, features ?? new[] { ItemSocketSystemDialogController.TransferFeature, ItemSocketSystemDialogController.SwapFeature });
             if (old != null)
             {
                 (Items, Bags, Inventory, Sent, Boxes, Notices) = (old.Items, old.Bags, old.Inventory, old.Sent, old.Boxes, old.Notices);

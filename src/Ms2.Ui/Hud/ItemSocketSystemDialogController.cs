@@ -26,6 +26,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
 
     /// <summary>The features that add the transfer and the swap tabs (OnLoadComplete, vfunc_65).</summary>
     public const int TransferFeature = 0xa7, SwapFeature = 0x10f;
+    public const int SwapTab = 4;
 
     /// <summary>The dialog calls the movie raises, which UIDialog's vfunc_28 answers before this dialog's own (the base
     /// <see cref="UiController"/> takes them): the close button, the drag bar, the top-most layer and the closing tween's end.</summary>
@@ -107,7 +108,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
         SetPage(1, new GemStoneManagePage());
         SetPage(2, new SocketUnlockPage());
         SetPage(3, new SocketTransferPage());
-        SetPage(4, new GemStoneSwapPage());
+        SetPage(SwapTab, new GemStoneSwapPage());
     }
 
     void SetPage(int tab, ItemSocketSystemPage p) { pages[tab] = p; p?.Attach(this); }
@@ -119,7 +120,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
     public ItemSocketSystemPage PageOf(int tab) =>
         tab is < 0 or > 4 ? null
         : tab == 3 && !Feature(TransferFeature) ? null
-        : tab == 4 && !Feature(SwapFeature) ? null
+        : tab == SwapTab && !Feature(SwapFeature) ? null
         : pages[tab];
 
     /// <summary>OnLoadComplete: a tab row per enabled tab (FUN_1418fff20: tabIndex, label, the tooltip), the selected row is the
@@ -135,7 +136,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
         for (int tab = 0; tab < TabNames.Length; tab++)
         {
             if (tab == 3 && !Feature(TransferFeature)) continue;
-            if (tab == 4 && !Feature(SwapFeature)) continue;
+            if (tab == SwapTab && !Feature(SwapFeature)) continue;
             if (tab == Tab) selected = rows.Count;
             rows.Add(Host.Obj(("tabIndex", tab), ("label", "$s_itemsocketsystem_tab_" + TabNames[tab]),
                 ("tooltipData", Host.Obj(("className", "export_common_tooltip_tooltipText"), ("id", "$s_itemsocketsystem_tab_tooltip_" + TabNames[tab]),
@@ -167,6 +168,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
     /// (vfunc_4); a missing page keeps the old one hidden.</summary>
     public void ShowTab(int tab)
     {
+        if (tab != keptTab) DropQuestion();
         page?.Hide();
         if (tab is < 0 or > 4) return;
         var next = PageOf(tab);
@@ -191,8 +193,9 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
         PickFirst();
     }
 
-    /// <summary>The tab where an item's sockets are: its gemstones, or the unlocking while none is open.</summary>
-    int TabFor(long uid) => FindItem(uid)?.Record?.Socket is { } s && s.Gems.Count == 0 ? 2 : 1;
+    /// <summary>The tab for an item: the upgrade for a gemstone, else where its sockets are: its gemstones, or the unlocking while
+    /// none is open.</summary>
+    int TabFor(long uid) => FindItem(uid) is not { } item ? 1 : item.Data.IsGemstone ? 0 : item.Record?.Socket is { } s && s.Gems.Count == 0 ? 2 : 1;
 
     void PickFirst()
     {
@@ -200,7 +203,8 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
         var item = FindItem(FirstItem);
         FirstItem = 0;
         if (item == null) return;
-        if (page is GemStoneManagePage manage) manage.SelectEquipment(item);
+        if (page is GemStoneUpgradePage upgrade) upgrade.StageGem(item);
+        else if (page is GemStoneManagePage manage) manage.SelectEquipment(item);
         else if (page is SocketUnlockPage unlock) unlock.SelectSourceItem(item);
     }
 
@@ -249,6 +253,7 @@ public sealed partial class ItemSocketSystemDialogController : ModalDialogContro
     /// <summary>vfunc_67 (close): the page hidden (vfunc_1), then vfunc_26: no page, each page's vfunc_2, tab 0.</summary>
     public override void Close()
     {
+        DropQuestion();
         page?.Hide();
         page = null;
         foreach (var p in pages) p?.Close();
@@ -355,6 +360,9 @@ public abstract partial class ItemSocketSystemPage
         [21] = "lack_price", [23] = "bind_owner",
     };
 
+    /// <summary>The result code without a text of this window.</summary>
+    internal const int ToldAlready = 22;
+
     /// <summary>vfunc_8 (op 18): 5-12 a box of s_itemsocketsystem_error_server_default_msgbox(op, result); a named code its notice;
     /// 22 nothing; any other the notice s_itemsocketsystem_error_server_default(op, result).</summary>
     protected void OnError(ItemSocketSystemPacket p)
@@ -367,7 +375,7 @@ public abstract partial class ItemSocketSystemPage
             return;
         }
         if (ErrorSuffix.TryGetValue(result, out var suffix)) { Error("s_itemsocketsystem_error_" + suffix); return; }
-        if (result == 22) return;
+        if (result == ToldAlready) return;
         Owner.Notice(ClientFormat.Format(Owner.T("s_itemsocketsystem_error_server_default"), p.ErrorOp, result));
     }
 

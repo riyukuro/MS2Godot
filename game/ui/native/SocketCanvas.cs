@@ -34,7 +34,7 @@ sealed partial class SocketCanvas : NativeWindowCanvas
     Part button, exit;
     string buttonKey;
     double thumbNatural;
-    (int Tab, int Lists, bool Second, bool Help, bool Result) framed = (-1, 0, false, false, false);
+    (int Tab, int Lists, bool Second, string Help, bool Result) framed = (-1, 0, false, null, false);
 
     public SocketCanvas(SocketWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(MovieName, host, host.Window, assets, art, image, missing)
@@ -207,7 +207,7 @@ sealed partial class SocketCanvas : NativeWindowCanvas
     /// <summary>The lists' grounds and titles, and the text that stands in the second one's place.</summary>
     void DrawFrames()
     {
-        var now = (win.Tab, win.ListCount, win.ListShown(1), win.HelpShown, win.IsResult);
+        var now = (win.Tab, win.ListCount, win.ListShown(1), win.HelpNow, win.IsResult);
         if (now == framed) return;
         framed = now;
         words.Clear();
@@ -220,7 +220,7 @@ sealed partial class SocketCanvas : NativeWindowCanvas
             foreach (var t in pics.Get(ListOf(win.Tab, i) + "/m_title").Texts)
                 DrawRich(words, t, assets.Str(key), At(SocketWindow.TitleX, win.ListY(i) - SocketWindow.TitleUp), shrinks: true);
         }
-        if (win.HelpShown && SocketWindowState.HelpKey(win.Tab) is { } help)
+        if (win.HelpNow is { } help)
         {
             string page = SocketFilm.Symbols[win.Tab];
             foreach (var t in pics.Get(page + "/m_msgSlots1").Texts)

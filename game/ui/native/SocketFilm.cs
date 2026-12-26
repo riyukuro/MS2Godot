@@ -235,7 +235,8 @@ sealed class SocketFilm : IUpgradeFilm
             if (part.Name is not ("slot" or "m_slot" or "m_iconLayer" or "eff" or "m_eff" or "m_lock" or "m_count" or "m_text" or "m_del")) continue;
             var l = canvas.NewLayer(under);
             Put(l, at);
-            if (part.Name is "slot" or "m_slot" or "m_iconLayer" && slot >= 0)
+            // the bare picture of a material stands on the frame round it, without the ground of a slot
+            if (part.Name is "slot" or "m_slot" && slot >= 0)
             {
                 NativeWindowCanvas.DrawPicture(l, NativeWindowCanvas.Only(pics, SlotSymbol, SlotGround), Vector2.Zero);
                 Put(l = canvas.NewLayer(under), at);
