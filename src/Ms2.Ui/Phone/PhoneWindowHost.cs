@@ -20,6 +20,7 @@ public abstract class PhoneWindowHost : NativeWindowHost
 
         public bool Pressing => window.Pressing;
         public bool Counting => window.Counting;
+        public bool Idles => window.Idles;
         // a press may begin a swipe, so a tap clicks and not the press (PhoneWindow.Click)
         public PressSounds Sounds => null;
         public string PressSound(double x, double y) => null;

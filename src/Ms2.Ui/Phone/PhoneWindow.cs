@@ -541,6 +541,9 @@ public abstract partial class PhoneWindow : IDrawnWindow
         }
     }
 
+    /// <summary>What runs now is only for the eye: a hidden window need not go on with it.</summary>
+    public virtual bool Idles => false;
+
     /// <summary>Asks the canvas for frames.</summary>
     public void Wake() => Changed?.Invoke();
 

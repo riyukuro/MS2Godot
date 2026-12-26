@@ -408,6 +408,22 @@ public class OpenBoxDrawnTests
         Assert.That(r.Uses, Has.Count.EqualTo(1));
     }
 
+    /// <summary>A hidden machine stands still, but a press that is under way is still sent and waited for.</summary>
+    [GameData]
+    [Test]
+    public void AHiddenBoxOnlyGoesOnForAPress([ValueSource(nameof(Looks))] BoardLook look, [ValueSource(nameof(Kinds))] OpenBoxKind kind)
+    {
+        var r = new Rig(kind, look);
+        NativeWindowHost host = look == BoardLook.Desktop ? r.Pc : r.Page;
+        for (int i = 0; i < 20; i++) host.Advance(0.05);        // the window came up
+        Assert.That((host.Running, !host.Running || host.Idles), Is.EqualTo((kind == OpenBoxKind.Capsule, true)));
+        r.Press(OpenBoxWindow.One);
+        r.Frames(1);
+        Assert.That((host.Running, host.Idles), Is.EqualTo((true, false)), "it opens");
+        r.Frames(r.ToSend);
+        Assert.That((r.Uses.Count, host.Running, host.Idles), Is.EqualTo((1, true, false)), "it is waited for");
+    }
+
     /// <summary>The lists of the Lullu and the pet dialog can stand side by side: neither takes or frees a slot of the other.</summary>
     [GameData]
     [Test]

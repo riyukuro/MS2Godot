@@ -73,6 +73,7 @@ public sealed class PhoneOpenBoxWindow : PhoneUpgradeWindow, IRewardWindow<OpenB
 
     /// <summary>The machine's items never stand still.</summary>
     public override bool Counting => base.Counting || Board.Kind == OpenBoxKind.Capsule || Film.Counts;
+    public override bool Idles => !base.Counting && !Film.Counts;
 
     public override void Advance(double dt)
     {

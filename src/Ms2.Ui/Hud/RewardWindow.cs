@@ -74,6 +74,7 @@ public abstract class RewardWindow : IDrawnWindow
     protected FigureGrip Grip;
     public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
     public virtual bool Counting => List is { Repeating: true };
+    public virtual bool Idles => false;
 
     // ---- what a window says of itself
 

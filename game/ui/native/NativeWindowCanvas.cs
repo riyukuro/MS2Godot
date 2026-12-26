@@ -219,7 +219,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (!Hosted && (!IsVisibleInTree() || (late | soon) == 0 && looseWaits.Count == 0 && running.Count == 0 && glowFrame < 0 && !Moves)) SetProcess(false);
     }
 
-    bool Hosted => shell != null && shell.Running;
+    bool Hosted => shell != null && shell.Running && (!shell.Idles || IsVisibleInTree());
 
     void Flush()
     {

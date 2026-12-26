@@ -202,6 +202,8 @@ public sealed class OpenBoxWindow : RewardWindow, IRewardWindow<OpenBoxBoard>
 
     /// <summary>The machine's lights and items never stand still.</summary>
     public override bool Counting => Capsule || film.Counts || base.Counting;
+    /// <summary>A box that opens goes on behind a hidden window: its press is still to be sent and answered.</summary>
+    public override bool Idles => !film.Counts && !base.Counting;
 
     public override void Advance(double dt)
     {
