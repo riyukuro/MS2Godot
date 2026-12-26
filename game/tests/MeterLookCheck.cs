@@ -101,7 +101,7 @@ public partial class MeterLookDriver : Node
     /// <summary>Opens a meter as the display does, over the check's own group.</summary>
     void Open(string kind)
     {
-        if (Get(hud, "menuModel") == null) Set("menuModel", NewModel());
+        if (Get(hud, "menuModel") == null) Set("menuModel", typeof(HudScene).GetMethod("NewModel", Private).Invoke(hud, [null]));
         MovieDialog view;
         if (kind == "own")
         {
