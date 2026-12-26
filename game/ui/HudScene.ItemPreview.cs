@@ -91,10 +91,12 @@ public partial class HudScene
         if (!c.Open(hudModel, item, arg)) return;
         c.Unloaded += () =>
         {
-            if (itemPreview != c) return;
-            FreeItemPreviewView();
-            itemPreview = null;
-            itemPreviewMovie?.Host.Unload(); itemPreviewMovie?.QueueFree(); itemPreviewMovie = null;
+            if (itemPreview == c)
+            {
+                FreeItemPreviewView();
+                itemPreview = null;
+                itemPreviewMovie?.Host.Unload(); itemPreviewMovie?.QueueFree(); itemPreviewMovie = null;
+            }
         };
         itemPreview = c;
         var m = itemPreviewMovie = NewPreviewView(c);
