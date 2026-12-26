@@ -21,6 +21,12 @@ en: With click to move on, a click while you climb a wall now makes you climb to
 ko: \uB9C8\uC6B0\uC2A4 \uD074\uB9AD \uC774\uB3D9\uC744 \uCF1C\uBA74 \uBCBD\uC744 \uD0C0\uB294 \uC911\uC5D0\uB3C4 \uD074\uB9AD\uD55C \uACF3\uC744 \uD5A5\uD574 \uC6C0\uC9C1\uC785\uB2C8\uB2E4.
 en: All the windows, options, notices and guide lines added since the original now speak German, French, Spanish, Portuguese, Japanese, Chinese and Korean.
 ko: \uC6D0\uC791\uC5D0 \uC5C6\uB358 \uCC3D, \uC635\uC158, \uC54C\uB9BC, \uC548\uB0B4 \uBB38\uAD6C\uAC00 \uBAA8\uB450 \uD55C\uAD6D\uC5B4, \uC77C\uBCF8\uC5B4, \uC911\uAD6D\uC5B4, \uB3C5\uC77C\uC5B4, \uD504\uB791\uC2A4\uC5B4, \uC2A4\uD398\uC778\uC5B4, \uD3EC\uB974\uD22C\uAC08\uC5B4\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: Global servers: item tooltips name every stat in your language. The item search shows names with < and > as they are written.
+ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uC544\uC774\uD15C \uD234\uD301\uC758 \uB2A5\uB825\uCE58 \uC774\uB984\uC774 \uC120\uD0DD\uD55C \uC5B8\uC5B4\uB85C \uB098\uC635\uB2C8\uB2E4. \uC544\uC774\uD15C \uAC80\uC0C9\uC5D0\uC11C < \uC640 > \uAC00 \uB4E4\uC5B4\uAC04 \uC774\uB984\uB3C4 \uADF8\uB300\uB85C \uBCF4\uC785\uB2C8\uB2E4.
+en: On phones the back key closes what lies over the bag or the guild house first. The Black Market says at once when goods are sold out.
+ko: \uD734\uB300\uD3F0\uC758 \uB4A4\uB85C \uBC84\uD2BC\uC740 \uAC00\uBC29\uC774\uB098 \uAE38\uB4DC \uD558\uC6B0\uC2A4 \uC704\uC5D0 \uC5F4\uB9B0 \uAC83\uBD80\uD130 \uB2EB\uC2B5\uB2C8\uB2E4. \uBE14\uB799\uB9C8\uCF13\uC5D0\uC11C \uB2E4 \uD314\uB9B0 \uBB3C\uAC74\uC740 \uBC14\uB85C \uD488\uC808\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: With large texts the tip balloon holds all its lines, and the Meret Market's basket and gift page fit the screen.
+ko: \uAE00\uC790\uB97C \uD06C\uAC8C \uD574\uB3C4 \uB3C4\uC6C0\uB9D0 \uD48D\uC120\uC5D0 \uBAA8\uB4E0 \uC904\uC774 \uB4E4\uC5B4\uAC00\uACE0, \uBA54\uB7FF \uB9C8\uCF13\uC758 \uC7A5\uBC14\uAD6C\uB2C8\uC640 \uC120\uBB3C \uD654\uBA74\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2026-12-25.6]
 en: The window with what is new follows the game's language, and it takes taps and clicks also when the note about an unexpected end comes with it.
