@@ -102,7 +102,8 @@ public sealed class EpProgressController : UiController
 
     IEpSign sign;
 
-    /// <summary>Draws the gauge without the movie, or with null by the movie's entity; what shows now shows on in the new way.</summary>
+    /// <summary>Draws the gauge without the movie, or with null by the movie's entity; what shows now shows on in the new way,
+    /// an animation that is running ends there.</summary>
     public void DrawWith(IEpSign with)
     {
         sign = with;
