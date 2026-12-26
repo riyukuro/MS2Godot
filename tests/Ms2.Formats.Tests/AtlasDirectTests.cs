@@ -114,6 +114,11 @@ public class AtlasDirectTests
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Assert.Ignore("no symbolic links here: " + e.Message); }
             Assert.That(ImageCache.RemoveCopies(new CacheStore(link), new[] { (Piece(Small[0]), Key(Small[0])) }), Is.Zero);
             Assert.That(Directory.GetFiles(other), Has.Length.EqualTo(1));
+            // the folder over it is the linked one
+            var inside = Path.Combine(other, "data");
+            new CacheStore(inside).Write(Piece(Small[0]), Key(Small[0]), new byte[] { 1 });
+            Assert.That(ImageCache.RemoveCopies(new CacheStore(Path.Combine(link, "data")), new[] { (Piece(Small[0]), Key(Small[0])) }), Is.Zero);
+            Assert.That(Directory.GetFiles(inside), Has.Length.EqualTo(1));
             Assert.That(ImageCache.RemoveCopies(new CacheStore(Path.Combine(dir, "none")), new[] { (Piece(Small[0]), Key(Small[0])) }), Is.Zero);
         }
         finally { Directory.Delete(other, true); }

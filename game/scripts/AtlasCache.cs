@@ -47,7 +47,6 @@ public static class AtlasCache
     // the archive's file names are found without case (PackSet.FindByFileName): one file per name
     internal static string Piece(string file) => "atlas-" + System.IO.Path.GetFileName(file).ToLowerInvariant();
 
-
     static Set Of(PackSet packs)
     {
         var s = sets.GetOrCreateValue(packs);

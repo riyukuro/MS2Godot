@@ -228,8 +228,15 @@ public static class ImageCache
     /// </summary>
     public static int RemoveCopies(CacheStore store, IEnumerable<(string Piece, string Key)> files)
     {
-        if (!Directory.Exists(store.Dir) || new DirectoryInfo(store.Dir).LinkTarget != null) return 0;
-        var there = Directory.GetFiles(store.Dir, "atlas-*").Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> there;
+        try
+        {
+            // the store's folder and the one that holds every store
+            var dir = new DirectoryInfo(Path.TrimEndingDirectorySeparator(Path.GetFullPath(store.Dir)));
+            if (!dir.Exists || dir.LinkTarget != null || dir.Parent?.LinkTarget != null) return 0;
+            there = Directory.GetFiles(store.Dir, "atlas-*").Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
         if (there.Count == 0) return 0;
         int gone = 0;
         foreach (var (piece, key) in files)
