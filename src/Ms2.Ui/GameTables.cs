@@ -884,13 +884,15 @@ public sealed partial class GameTables
     /// CItemData::GetSellPrice (@0x14053ea00, itemdata.cpp:1508), what one item of <paramref name="rarity"/> sells for: the item's own
     /// price; an equipment item without a skin and without a price takes its rank's constant (<see cref="SellPriceMax"/>) from level
     /// 57, and every equipment price is multiplied by the rank's rate in float and cut. No stat of the seller is in it.
+    /// The GMS2 client (GMS2 @0x140339c00, @0x1403450b0) takes the constant from level 57 whatever the price is, and only a priceCustom
+    /// of the rank goes before it.
     /// </summary>
     public long SellPrice(Items.ItemData data, int rarity)
     {
         if (data == null) return 0;
         long price = data.PropertySellPrice(rarity);
         if (!data.IsEquipItem) return price;
-        if (price == 0 && !data.HasSkinType && (ushort)data.LevelLimit >= 0x39) price = SellPriceMax(rarity);
+        if ((data.IsGms2File ? !data.CustomSellRanks.Contains(rarity) : price == 0) && !data.HasSkinType && (ushort)data.LevelLimit >= 0x39) price = SellPriceMax(rarity);
         return (long)(price * EquipmentSellRate(rarity));
     }
     /// <summary>Table/itemGemstoneUpgrade.xml (CItemGemStoneUpgradeTable); empty without data.</summary>

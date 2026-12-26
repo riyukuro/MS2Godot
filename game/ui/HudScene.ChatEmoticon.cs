@@ -92,6 +92,7 @@ public partial class HudScene
         var t = hudModel.Tables;
         var c = chatEmoticon = new ChatEmoticonDialogController(ChatEmoticonStateOf())
         {
+            NewestFirst = t.Locale == "NA",
             CurrentMessenger = () => ChatLog.GetCurrentName(),   // PostEmoticonSelected: GetState()->GetCurrentName() (uichatemoticondialog.cpp:504)
             CommonText = id => MessageBoxData.Common(id),
             QueueOccurrence = (kind, arg) => Ms2.Ui.Guide.GuideManager.Current?.QueueOccurrence(kind, arg),

@@ -147,6 +147,54 @@ public class Gms2Stage2Tests {
         Assert.That(r.Available, Is.EqualTo(0));
     }
 
+    static void WriteShopEntry(ByteWriter w, int serial, Action<ByteWriter> period) {
+        w.WriteInt(serial); w.WriteInt(20000001);
+        w.WriteByte(1); w.WriteInt(0); w.WriteInt(0); w.WriteInt(250); w.WriteInt(300);
+        w.WriteByte(2); w.WriteInt(500); w.WriteInt(10); w.WriteInt(3); w.WriteInt(0); w.WriteString("a,b");
+        w.WriteInt(0); w.WriteInt(0); w.WriteByte(0); w.WriteShort(0); w.WriteByte(0); w.WriteShort(0); w.WriteBool(false);
+        w.WriteShort(5); w.WriteByte(3); w.WriteByte(1); w.WriteString("tag"); w.WriteShort(0); w.WriteInt(0);
+        w.WriteBool(true); w.WriteBool(period != null);
+        period?.Invoke(w);
+        Gms2CharacterListLayoutTests.WriteBody(w);
+    }
+
+    /// <summary>The buy period as the global client reads it (GMS2 @0x140406e30): times and parts each behind their own flag, u8 counts. The
+    /// upstream server's own form (both times always, a u16 count of ranges) is still read, a list of either to its last byte.</summary>
+    [Test]
+    public void AShopListsPeriodIsTheGlobalClientsOrTheUpstreamServers() {
+        var periods = new[] {
+            new ShopBuyPeriod { HasTime = true, Start = 100, End = 200 },
+            new ShopBuyPeriod { HasPart = true, PartTimes = { (10, 20), (30, 40) }, Days = { 1, 7 } },
+            new ShopBuyPeriod { HasTime = true, Start = 5, End = 6, HasPart = true, Days = { 3 } },
+            new ShopBuyPeriod(),
+        };
+        foreach (bool server in new[] { false, true }) {
+            var w = new ByteWriter();
+            w.WriteByte(1); w.WriteByte((byte) (periods.Length + 1));
+            for (int i = 0; i < periods.Length; i++) {
+                var d = periods[i];
+                WriteShopEntry(w, i, !server ? d.Write : b => {
+                    b.WriteBool(d.HasTime); b.WriteLong(d.Start); b.WriteLong(d.End); b.WriteShort((short) d.PartTimes.Count);
+                    foreach (var (s, e) in d.PartTimes) { b.WriteInt(s); b.WriteInt(e); }
+                    b.WriteByte((byte) d.Days.Count);
+                    foreach (int day in d.Days) b.WriteByte((byte) day);
+                });
+            }
+            WriteShopEntry(w, 99, null);
+            var r = Reader(w);
+            var got = ShopPacket.Read(r, Gms).Products;
+            Assert.That(r.Available, Is.Zero, $"server's form {server}");
+            Assert.That(got.Select(p => p.Serial), Is.EqualTo(new[] { 0, 1, 2, 3, 99 }), $"server's form {server}");
+            Assert.That(got[^1].Period, Is.Null);
+            for (int i = 0; i < periods.Length; i++) {
+                var (a, b) = (got[i].Period, periods[i]);
+                Assert.That((a.HasTime, a.Start, a.End, a.HasPart), Is.EqualTo((b.HasTime, b.Start, b.End, b.HasPart)), $"server's form {server}, period {i}");
+                Assert.That(a.PartTimes, Is.EqualTo(b.PartTimes));
+                Assert.That(a.Days, Is.EqualTo(b.Days));
+            }
+        }
+    }
+
     /// <summary>A period of days alone is a schedule too (HasSchedule @0x1406dda70, npcshopdata.cpp:613).</summary>
     [Test]
     public void AShopPeriodOfDaysAloneIsASchedule() {

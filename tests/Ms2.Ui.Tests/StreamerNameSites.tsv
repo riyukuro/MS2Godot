@@ -33,6 +33,7 @@ game/ui/HudScene.cs	n.Killer	1	masked where it is drawn: the notice's own functi
 game/ui/HudScene.cs	n.Name	1	masked where it is drawn: the notice's own function masks it
 game/ui/HudScene.cs	name	1	masked where it is drawn: the chat log and the notices mask it
 game/ui/HudScene.cs	target	-	game data
+game/ui/LobbyServerInfo.cs	name	-	game data
 game/ui/MessageBoxLayer.cs	name	1	the name the user typed: the refused name in the rename box
 game/ui/PadRadialView.cs	name	-	game data
 game/ui/create/CharacterCreateController.cs	s.Name ?? ""	-	game data

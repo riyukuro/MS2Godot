@@ -56,7 +56,12 @@ public class CubeHolderSpaceTests
         else
         {
             Assert.That(info, Is.SameAs(h.Cubes[want].Info), $"mask {mask} sort {sort}: cube {want} of {h.Cubes.Count}");
-            Assert.That(h.Selected, Is.SameAs(h.Cubes[want]));
+            // the global client returns the cube without selecting it (GMS2 @0x14091ded0)
+            Assert.That(h.Selected, Is.SameAs(Tables().Locale == "NA" ? null : h.Cubes[want]));
+            h.SelectByItemId(h.Cubes[^1].ItemId);
+            var before = h.Selected;
+            Assert.That(h.SelectFirstAllowed(), Is.SameAs(info));
+            Assert.That(h.Selected, Is.SameAs(Tables().Locale == "NA" ? before : h.Cubes[want]), "an earlier selection");
         }
         return want;
     }

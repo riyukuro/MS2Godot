@@ -732,6 +732,9 @@ public sealed class GameMenuController : UiController
     /// <summary>CQuestManager::FUN_1416d0920 (<see cref="Ms2.Quest.QuestRules.PostboxQuests"/>): the postbox quests the
     /// character may take now.</summary>
     public Func<IReadOnlyList<int>> PostboxQuests = Array.Empty<int>;
+    /// <summary>Whether the player is on a Mushking Royale field of a global server: the quest button keeps its state there.</summary>
+    public Func<bool> OnGlobalSurvivalField = () => false;
+
     /// <summary>FUN_14074bc90: the quest's type (11 without data).</summary>
     public Func<int, int> QuestType = _ => 11;
 
@@ -750,6 +753,7 @@ public sealed class GameMenuController : UiController
     {
         if (Host?.Entity == null) return;                // m_30 (tested first here: the feature reads the model)
         if (!Feature(0xa8)) return;
+        if (OnGlobalSurvivalField()) return;             // GMS2 @0x140d4b850
         var quests = PostboxQuests();
         bool epic = false;
         foreach (int q in quests)

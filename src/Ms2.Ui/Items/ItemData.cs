@@ -154,6 +154,9 @@ public sealed class ItemData
     /// <summary>ItemProperty "sell price" (itemdatastruct.cpp:1136): the &lt;property&gt;&lt;sell price&gt; list, each token
     /// read with atoi (XmlConvert, xmlattr.h).</summary>
     public List<long> SellPrices = new();
+    /// <summary>The ranks (1, 2, ...) whose price in <see cref="SellPrices"/> is the GMS2 item file's priceCustom: the only ones an
+    /// equipment item of level 57 keeps (<see cref="GameTables.SellPrice"/>).</summary>
+    public HashSet<int> CustomSellRanks = new();
     /// <summary>ItemInstallData::Load (itemdatastruct.cpp:1289): &lt;install objCode&gt; and space (bit 1 outdoors, bits 2 / 4
     /// indoors too, as the tooltip's FUN_1409de630 reads them).</summary>
     public int InstallObjCode, InstallSpace;
@@ -308,7 +311,10 @@ public sealed class ItemData
         {
             Int(p, "type", ref d.Type);
             if (p.Element("sell") is { Exists: true } sell)
+            {
                 d.SellPrices = SellList(sell["price"], sell["priceCustom"]);
+                d.CustomSellRanks = CustomRanks(sell["priceCustom"]);
+            }
             Int(p, "subtype", ref d.Subtype);
             Int(p, "iconCode", ref d.IconCode);
             Int(p, "itemGroup", ref d.ItemGroup);
@@ -548,9 +554,11 @@ public sealed class ItemData
     /// <summary>The expiration's CMsTime::GetTime (mstime.h): 0 when unset, else the fields' time plus the zone offset.</summary>
     public long ExpirationTime => ExpirationFields == 0 ? 0 : ExpirationFields + Ms2.Net.MsTime.CalcZoneOffset;
 
-    /// <summary>ItemProperty::GetSellPrice (itemdatastruct.cpp:1263): none 0, one the price, six the rarity's, else 0.</summary>
+    /// <summary>ItemProperty::GetSellPrice (itemdatastruct.cpp:1263): none 0, one the price, six the rarity's, else 0. The GMS2 client
+    /// (GMS2 @0x140352190) keeps the prices above 0 by their place in the list, so one price is the price of rank 1 alone.</summary>
     public long PropertySellPrice(int rarity) =>
-        SellPrices.Count == 0 ? 0 : SellPrices.Count == 1 ? SellPrices[0]
+        IsGms2File ? rarity >= 1 && rarity <= SellPrices.Count ? Math.Max(0, SellPrices[rarity - 1]) : 0
+        : SellPrices.Count == 0 ? 0 : SellPrices.Count == 1 ? SellPrices[0]
         : SellPrices.Count == 6 && rarity >= 1 && rarity <= 6 ? SellPrices[rarity - 1] : 0;
 
     /// <summary>CItemData::HasMaidId (itemdata.cpp:713): <see cref="MaidId"/> is above 0.</summary>
@@ -775,6 +783,8 @@ public sealed class ItemData
         }
         return list;
     }
+    static HashSet<int> CustomRanks(string custom) =>
+        (custom ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select((t, i) => Atoi(t) > 0 ? i + 1 : 0).Where(rank => rank > 0).ToHashSet();
 
     /// <summary>
     /// GetMaidId (:1163): the npc a type 6 / subtype 7 item summons (its param2), else 0. A GMS2 item file names it in its own

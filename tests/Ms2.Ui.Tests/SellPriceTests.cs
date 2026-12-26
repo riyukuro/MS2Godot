@@ -55,10 +55,11 @@ public class SellPriceTests
             {
                 if (Item.Create(d, rank) is not { } item) continue;
                 item.Rarity = rank;
-                long expect = d.SellPrices.Count switch { 0 => 0, 1 => d.SellPrices[0], 6 => d.SellPrices[rank - 1], _ => 0 };
+                long expect = d.IsGms2File ? rank <= d.SellPrices.Count ? Math.Max(0, d.SellPrices[rank - 1]) : 0
+                    : d.SellPrices.Count switch { 0 => 0, 1 => d.SellPrices[0], 6 => d.SellPrices[rank - 1], _ => 0 };
                 if (d.Type == 1)
                 {
-                    if (expect == 0 && !d.HasSkinType && d.LevelLimit >= 57) { expect = max[rank - 1]; atConstant++; }
+                    if ((d.IsGms2File ? !d.CustomSellRanks.Contains(rank) : expect == 0) && !d.HasSkinType && d.LevelLimit >= 57) { expect = max[rank - 1]; atConstant++; }
                     expect = (long)((float)expect * (rates.TryGetValue(rank, out float rate) ? rate : 1f));
                 }
                 prices++;
