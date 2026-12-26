@@ -17,7 +17,7 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
         this.controller = controller;
         Window = window;
         Window.Opening = Build;
-        Window.Grown = Follow;
+        Window.Grown = () => Fit(Sizes.Height);
         Window.StageHigh = () => Player.StageH;
         Wire(window, controller);
         Window.SlotMembers = controller.SlotMembers;
@@ -52,15 +52,6 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
         state.Kept = controller.ToggleLock;
         state.Chose = controller.Choose;
         state.Asked = () => controller.Asking;
-    }
-
-    /// <summary>The window has another height: the mouse follows it, and its end with the button stays on the stage.</summary>
-    void Follow()
-    {
-        if (Entity == null) return;
-        Resize();
-        double over = Rest.Y + Sizes.Height * Entity.scaleY - Player.StageH;
-        if (over > 0) Rest = (Rest.X, Math.Max(0, Rest.Y - over));
     }
 
     public string Movie => controller.Movie;
