@@ -47,8 +47,9 @@ For each key the client takes the first of:
    `OwnFrenchText.cs`, `OwnSpanishText.cs`, `OwnPortugueseText.cs`, `OwnJapaneseText.cs`, `OwnChineseText.cs`, `OwnKoreanText.cs`), and
    `OwnPhoneText.cs` for the phone pages, the gamepad and the first start in all of them but Korean.
    These are machine written: corrections are welcome;
-3. the `kr` folder's tables (rows in Korean are skipped outside the `kr` folder), or for `kr` the `en` folder's;
-4. the built-in English text below.
+3. the `en` folder's tables, so a text of the game a language lacks shows in English and never as its key;
+4. outside the `kr` folder, that folder's tables without their rows in Korean;
+5. the built-in English text below.
 
 So the data's own text always wins: the file only fills keys the data lacks. A data set that carries a row for one of
 these keys (the KMS data has the Limit Break rows, for example) keeps its own text.

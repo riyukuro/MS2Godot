@@ -48,6 +48,32 @@ public class OwnTranslationTests
         Assert.That(map[Key], Is.EqualTo("en"), "the kr folder takes the en folder's row before the built-in English");
     }
 
+    /// <summary>What a language's own table lacks, or holds only as a marker, is the en folder's text, before anything of the kr folder.</summary>
+    [Test]
+    public void AnotherLanguageTakesTheEnglishRowBeforeTheKrFolders()
+    {
+        string Fill(string data, string en, string kr) => GameStrings.FillFlashTable(One(data), null, kr == null ? null : One(kr), One(en))[Key];
+        Assert.That(Fill(null, "en", "\uD55C\uAE00"), Is.EqualTo("en"));
+        Assert.That(Fill(null, "en", "kr"), Is.EqualTo("en"));
+        Assert.That(Fill("KORFLASH_X_VALUE", "en", null), Is.EqualTo("en"), "a marker, and no kr folder");
+        Assert.That(Fill("data", "en", "kr"), Is.EqualTo("data"));
+    }
+
+    /// <summary>In every language, also one the data has no folder of (French), each text the en folder has shows as words.</summary>
+    [Test, GameData]
+    public void NoLanguageShowsTheKeyOfATextTheEnglishTableHas()
+    {
+        var packs = PackSet.Shared(DataSets.Dir());
+        string locale = Ms2.Ui.LobbyFeatures.LocaleOf(packs);
+        var english = GameStrings.FlashTable(packs, "en", locale);
+        var words = english.Where(r => r.Value != r.Key && !GameStrings.IsUntranslated(r.Value) && !GameStrings.HasHangul(r.Value)).Select(r => r.Key).ToList();
+        foreach (string folder in Enumerable.Range(0, 8).Select(GameOptionLocale.StringDirectory))
+        {
+            var map = GameStrings.FlashTable(packs, folder, locale);
+            Assert.That(words.Where(k => !map.TryGetValue(k, out var text) || text == k), Is.Empty, folder);
+        }
+    }
+
     [Test]
     public void AKoreanFolderTakesOurKoreanTextsBeforeAnyEnglish()
     {

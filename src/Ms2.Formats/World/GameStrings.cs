@@ -548,8 +548,9 @@ public sealed class GameStrings
     /// The kr folder's table also takes the en folder's rows for the keys it does not have (<see cref="FillMissing"/>): the KMS2
     /// data's kr korFlash.xml lacks 56 (restored data) or 57 (KMS2) keys the en one has (the daily mission dialog's title, points and tooltip, Mushking
     /// Royale, the meso market), so the client, which runs in the kr folder, shows "$s_dailymission_title" as it is. An
-    /// en text beats the key on screen. The other way round, another language's table takes the kr rows for the keys it does
-    /// not have: the restored data's en korFlash.xml lacks the merge option window's "$s_item_merge_select_option" (its
+    /// en text beats the key on screen. So do the tables of every other language (a global copy's de one lacks 279 keys its en one
+    /// has, 129 of them in Korean only in kr; a language no data set has, French, lacks all). After the en rows, another language's
+    /// table takes the kr rows for the keys it does not have: the restored data's en korFlash.xml lacks the merge option window's "$s_item_merge_select_option" (its
     /// button while the old and new options are up) and its two hints, which the kr one has, and the client reads kr. A kr
     /// row in Hangul is not taken there (<see cref="HasHangul"/>): the raw KMS2_DEV data's kr table holds 11 such keys the en
     /// one lacks (game option agreement rows, the blue marble trap tag) and the KMS2 data's 72, and an English window keeps
@@ -558,15 +559,17 @@ public sealed class GameStrings
     public static Dictionary<string, string> FlashTable(PackSet packs, string language, string locale)
     {
         language = Folder(packs, language);
-        var map = FolderFlashTable(packs, language, locale);
-        var own = OwnTranslation(packs, language, locale);
-        Dictionary<string, string> kr = null, en = null;
-        if (language != "kr" && FindXml(packs, "string/kr/korflash.xml") != null)
-            kr = FlashTable(packs, "kr", locale);                  // the kr folder's whole map (its en-filled keys too): the movie subtitles carry markers too
-        else if (language == "kr" && FindXml(packs, "string/en/korflash.xml") != null)
-            en = FolderFlashTable(packs, "en", locale);
-        // the kr folder of a translated data set can be in another language
-        return FillFlashTable(map, own, kr, en, korean: language == "kr" && MostlyKorean(map), ours: OwnPhoneText.Languages.GetValueOrDefault(language));
+        var en = language != "en" && FindXml(packs, "string/en/korflash.xml") != null ? FolderFlashTable(packs, "en", locale) : null;
+        var kr = language != "kr" && FindXml(packs, "string/kr/korflash.xml") != null ? Filled("kr", null) : null;   // the kr folder's whole map: the movie subtitles carry markers too
+        return Filled(language, kr);
+
+        Dictionary<string, string> Filled(string folder, Dictionary<string, string> later)
+        {
+            var map = FolderFlashTable(packs, folder, locale);
+            // the kr folder of a translated data set can be in another language
+            return FillFlashTable(map, OwnTranslation(packs, folder, locale), later, en, korean: folder == "kr" && MostlyKorean(map),
+                ours: OwnPhoneText.Languages.GetValueOrDefault(folder));
+        }
     }
 
     /// <summary>More of the texts are in Hangul than not.</summary>
@@ -584,9 +587,9 @@ public sealed class GameStrings
 
     /// <summary>The fills of <see cref="FlashTable"/> over the tables it read, in its order (docs/translations.md, "Which text
     /// wins"): the folder's own tables (<paramref name="map"/>, filled in place) keep every key they have; then our translation
-    /// file (<paramref name="own"/>, <see cref="OwnTranslation"/>); then the kr folder's map (<paramref name="kr"/>, a
-    /// language other than kr: its untranslated rows and its rows not in Hangul) or the en folder's tables (<paramref name="en"/>,
-    /// the kr folder); then the built-in English (<see cref="OwnFlashText"/>). Null tables are skipped. <paramref name="korean"/>: the
+    /// file (<paramref name="own"/>, <see cref="OwnTranslation"/>); then the en folder's tables (<paramref name="en"/>); then the kr
+    /// folder's map (<paramref name="kr"/>, a language other than kr: its untranslated rows and its rows not in Hangul); then the
+    /// built-in English (<see cref="OwnFlashText"/>). Null tables are skipped. <paramref name="korean"/>: the
     /// folder is in Korean, so our own Korean rows (<see cref="OwnKoreanText"/>) come before any English;
     /// <paramref name="ours"/>: the same for another language (<see cref="OwnPhoneText"/>).</summary>
     public static Dictionary<string, string> FillFlashTable(Dictionary<string, string> map, IReadOnlyDictionary<string, string> own,
@@ -596,12 +599,16 @@ public sealed class GameStrings
         if (own != null) FillMissing(map, own);
         if (korean) FillMissing(map, OwnKoreanText.Rows);
         if (ours != null) FillMissing(map, ours);
+        if (en != null)
+        {
+            FillUntranslated(map, en);
+            FillMissing(map, en);
+        }
         if (kr != null)
         {
             FillUntranslated(map, kr);
             FillMissing(map, kr, skipHangul: true);
         }
-        if (en != null) FillMissing(map, en);
         FillMissing(map, OwnFlashText);
         return map;
     }
