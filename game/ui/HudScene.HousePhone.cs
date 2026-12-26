@@ -66,6 +66,7 @@ public partial class HudScene
             // one thing of the controls is open at a time
             SetTouchOpen(TouchOpen.None);
             phoneChat?.Close();
+            ClosePhoneFurniture();
             if (compactOn) compactPanel.OpenList(false);
             RaiseWindow(c);
         };
@@ -127,6 +128,7 @@ public partial class HudScene
             var box = fit.Of(palette.Box);
             Take(new Rect2(box.X, box.Y, box.W, box.H));
         }
+        Take(PhoneFurnitureBox);
         int needed = now.Count;         // the quests come last: where nothing else is free the build mode's row lies over them
         foreach (var part in BesideNotices) if (GivesWay(part)) Take(TouchPlaceBox(part));
         float foot = touchLayout.Height;

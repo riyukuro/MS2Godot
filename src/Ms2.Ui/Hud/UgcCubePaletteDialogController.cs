@@ -486,6 +486,27 @@ public sealed class UgcCubePaletteDialogController : UiController
     /// <summary>The item of a cube of the list, for the head of its details.</summary>
     public Item ItemOf(UgcCube cube) => cube == null ? null : ItemOfRow(cube.Index);
 
+    /// <summary>What was chosen in a palette, for the one that takes its place when the screen changed.</summary>
+    public readonly record struct Choice(int Type, int Box, int Main, int Sub, int Sort, bool Usable, bool Owned, string Text, int ItemId);
+    public Choice Chosen => new(Filter.Category, Filter.Box, MainCategory, Filter.Tag, Filter.SortType, Filter.UsableOnly, Filter.OwnedOnly, Filter.Text ?? "", Holder?.SelectedItemId ?? 0);
+
+    /// <summary>Chooses it again as the clicks would, with the same cube in the hand.</summary>
+    public void Choose(in Choice c)
+    {
+        if (!CanAct) return;
+        OnCallback("onCubeTypeChange", new object[] { (uint)c.Type, (uint)c.Box });
+        if (subs.Count > 0)
+        {
+            if (c.Main != MainCategory) OnCallback("onMainCategoryChange", new object[] { c.Main });
+            OnCallback("onSubCategoryChange", new object[] { (uint)c.Sub });
+        }
+        OnCallback("onSortCategoryChange", new object[] { (uint)c.Sort });
+        if (c.Usable) OnCallback("onUseableCube", new object[] { true });
+        if (c.Owned) OnCallback("onOwnershipCube", new object[] { true });
+        if (c.Text.Length > 0) SetSearchText(c.Text);
+        Focus(0, c.ItemId);
+    }
+
     /// <summary>The cubes placed last, newest first, of those the shown filters let through.</summary>
     public List<UgcCube> Recent()
     {

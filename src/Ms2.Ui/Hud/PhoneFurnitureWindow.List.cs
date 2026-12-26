@@ -66,7 +66,9 @@ public sealed partial class PhoneFurnitureWindow
             var box = new PhoneRect(Categories.Box.X, b.Y, Categories.Box.W, b.H);
             var mains = controller.MainCategories;
             // one alone is no choice, but it says what the ones below it are
-            Drop("main category", box, controller.MainCategory < mains.Count ? mains[controller.MainCategory].Label : "", mains, controller.MainCategory, "onMainCategoryChange");
+            int at = -1;
+            for (int i = 0; i < mains.Count; i++) if (mains[i].Id == controller.MainCategory) at = i;
+            Drop("main category", box, at < 0 ? "" : mains[at].Label, mains, at, "onMainCategoryChange");
             b = b with { W = box.X - g - b.X };
         }
         int n = (controller.Sorts.Count > 0 ? 1 : 0) + 1 + (controller.OwnedCanBeChosen ? 1 : 0), wide = (b.W + g) / n - g, x = b.X;

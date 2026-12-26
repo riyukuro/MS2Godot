@@ -190,6 +190,12 @@ public partial class PhoneWindows : Node
             else Closed(d, i);
             return true;
         }
+        // one that is a strip at the edge or a page over the screen, in turn
+        if (shown && i.Own != d.TakesScreen)
+        {
+            Opened(d, i);
+            return true;
+        }
         if (!shown || i.Form == WindowForm.Pc) return false;
         if (look && d.Page != i.What)
         {
