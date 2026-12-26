@@ -330,7 +330,7 @@ public partial class NpcCapsuleCheck : Node3D
     struct TimeSpec { public long Sec, Nsec; }
     [System.Runtime.InteropServices.DllImport("libc")] static extern int clock_gettime(int clock, out TimeSpec t);
     /// <summary>The main thread's CPU time (CLOCK_THREAD_CPUTIME_ID) in ns: other processes on the machine do not count.</summary>
-    static long CpuNs() { clock_gettime(3, out var t); return t.Sec * 1_000_000_000 + t.Nsec; }
+    internal static long CpuNs() { if (!System.OperatingSystem.IsLinux()) return 0; clock_gettime(3, out var t); return t.Sec * 1_000_000_000 + t.Nsec; }
 
     static readonly string[] PerfPhases = { "standing, with bodies", "walking, with bodies", "standing, bodies freed", "walking, bodies freed" };
 
