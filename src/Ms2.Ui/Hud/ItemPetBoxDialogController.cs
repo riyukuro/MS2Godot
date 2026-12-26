@@ -76,6 +76,7 @@ public sealed class ItemPetBoxDialogController : UiController, IOpenBox
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
     bool loaded, fireworks, skips, showsCards;
+    int usedId;
     List<OpenBoxItem> came = new();
     readonly List<OpenBoxCard> shown = new();
 
@@ -87,7 +88,22 @@ public sealed class ItemPetBoxDialogController : UiController, IOpenBox
             if (!Sent) Film.Cancel();
             ShowBoard();
         },
+        Lost = () => Free(),
     };
+
+    /// <summary>The use that is out has no answer that shows anything: the box can be pressed again.</summary>
+    void Free()
+    {
+        Sent = false;
+        NoAnswer();
+    }
+
+    public void OnItemBox(ItemBoxResult n)
+    {
+        if (IsClosed || !Sent || n.ItemId != usedId || n.Result == ItemBoxResult.ResultOpened) return;
+        Free();
+        if (Native != null && OpenBoxTexts.Refusal(n.Result) is { } key) ShowBox(MessageBoxQueue.Create(0, Model.Tables.Common(key) ?? "", null, ""));
+    }
 
     protected override bool AlignEntity(double stageW, double stageH)
     {
@@ -174,6 +190,7 @@ public sealed class ItemPetBoxDialogController : UiController, IOpenBox
             ShowBoard();
             return;
         }
+        Film.Cancel();      // the movie has its own: a press it does not know of is dropped
         if (Host.Child("m_closeButton") is { } x) Click(x, Close);   // BindCloseButton: vfunc_71 is UIDialog's (0), so the close
         else Host.RT.NoteMissing("pet box dialog: m_closeButton");
         if ((singleOpen = Host.Child("m_singleOpenButton")) != null) Click(singleOpen, () => OnSelectMode(0));
@@ -322,7 +339,7 @@ public sealed class ItemPetBoxDialogController : UiController, IOpenBox
         if (Data() is not { } data) return;
         if (FindByTag(BoxTag(data)) is not { } box) return;
         if (!RequestUse(box, mode)) Close();
-        else Sent = true;
+        else (Sent, usedId) = (true, box.ItemId);
     }
 
     void Idle()

@@ -91,6 +91,11 @@ public interface IOpenBox
     /// <summary>What the machine's or the box's other buttons open.</summary>
     void Link(OpenBoxLink link);
     void CloseCards();
+    /// <summary>
+    /// The server's word on a used box (CSceneStateGame::OnItemBox @0x141739e40, scenestategame.cpp:8407). The client tells it to the
+    /// window of many boxes only; for these a refusal has no other answer, so the drawn window takes it and can be pressed again.
+    /// </summary>
+    void OnItemBox(ItemBoxResult n);
     /// <summary>What a press on the button asks for, in words; null for nothing.</summary>
     string ButtonTip(bool ten);
 }

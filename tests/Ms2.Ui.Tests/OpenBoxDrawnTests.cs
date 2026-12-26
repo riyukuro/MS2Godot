@@ -159,6 +159,13 @@ public class OpenBoxDrawnTests
             Page?.Window.Settle();
         }
 
+        /// <summary>The server's word on the use: the item that was used, and how it went.</summary>
+        public void Word(int result, int item = 0)
+        {
+            Box.OnItemBox(new ItemBoxResult(item != 0 ? item : InBag.ItemId, 0, result));
+            Page?.Window.Settle();
+        }
+
         /// <summary>The frames from a press to the box's use, and from the answer to the next press.</summary>
         public int ToSend => Box.Kind == OpenBoxKind.Capsule ? 71 : 47;
         public int ToReady => Box.Kind == OpenBoxKind.Capsule ? 19 : 50;
@@ -323,6 +330,82 @@ public class OpenBoxDrawnTests
             Assert.That(r.Board.Result.Select(static i => i.Special), Is.EqualTo(Enumerable.Range(0, 10).Select(static i => i == 9)));
         }
         Assert.That(r.Closes, Is.Zero);
+    }
+
+
+    [GameData]
+    [Test]
+    public void APressThatTheMovieTookOverIsNotSentLater([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(kind, look);
+        r.Press(OpenBoxWindow.One);
+        r.Frames(20);
+        r.Switch(BoardLook.Movie);
+        r.Switch(look);
+        Assert.That((r.Film.Stage, r.Film.Ready), Is.EqualTo((OpenBoxStage.Rest, true)));
+        r.Frames(300);
+        Assert.That(r.Uses, Is.Empty);
+        r.Press(OpenBoxWindow.One);
+        r.Frames(r.ToSend + 1);
+        Assert.That(r.Uses, Has.Count.EqualTo(1));
+    }
+
+    [GameData]
+    [Test]
+    public void AnAnswerThatCameToTheMovieFreesTheDrawnButtons([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look, [Values] bool refused)
+    {
+        var r = new Rig(kind, look);
+        r.Press(OpenBoxWindow.One);
+        r.Frames(r.ToSend + 5);
+        r.Switch(BoardLook.Movie);
+        if (refused) r.Word(ItemBoxResult.ResultFailed); else r.Answer(1);
+        r.Switch(look);
+        Assert.That((r.Film.Stage, r.Film.Ready, r.Board.Result.Count), Is.EqualTo((refused ? OpenBoxStage.Rest : OpenBoxStage.Shown, true, refused ? 0 : 1)));
+        r.Press(OpenBoxWindow.One);
+        r.Frames(r.ToSend + 1);
+        Assert.That(r.Uses, Has.Count.EqualTo(2));
+    }
+
+    [GameData]
+    [Test]
+    public void ARefusalFreesTheButtonsAndSaysWhy([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look,
+        [Values(ItemBoxResult.ResultFailed, ItemBoxResult.ResultInventoryFull)] int result)
+    {
+        var r = new Rig(kind, look);
+        r.Press(OpenBoxWindow.One);
+        r.Frames(20);
+        r.Word(result);
+        Assert.That(r.Film.Stage, Is.EqualTo(OpenBoxStage.Opening), "nothing is asked for yet");
+        r.Frames(r.ToSend);
+        r.Word(ItemBoxResult.ResultOpened);
+        r.Word(result, item: r.InBag.ItemId + 1);
+        Assert.That((r.Film.Stage, r.Asked.Count), Is.EqualTo((OpenBoxStage.Waiting, 0)), "it went well, or it is about another box");
+        r.Word(result);
+        r.Word(result);
+        Assert.That((r.Film.Stage, r.Film.Ready, r.Asked.Count, r.Uses.Count, r.Closes), Is.EqualTo((OpenBoxStage.Rest, true, 1, 1, 0)));
+        Assert.That(r.Asked[0].Msg, Is.Not.Empty);
+        r.Frames(300);
+        r.Press(OpenBoxWindow.One);
+        r.Frames(r.ToSend + 1);
+        Assert.That(r.Uses, Has.Count.EqualTo(2));
+    }
+
+    [GameData]
+    [Test]
+    public void WithoutAnyAnswerTheButtonsComeBack([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look, [Values] bool skip)
+    {
+        var r = new Rig(kind, look);
+        if (skip) r.Press(OpenBoxWindow.Skip);
+        r.Press(OpenBoxWindow.One);
+        r.Frames(skip ? 1 : r.ToSend + 1);
+        r.Frames(OpenBoxFilm.Patience - 20);
+        Assert.That(r.Film.Ready, Is.False);
+        Assert.That(r.Pc?.Window.Counting ?? r.Page.Window.Counting, Is.True, "the clock runs on");
+        r.Frames(40);
+        Assert.That((r.Film.Stage, r.Film.Ready, r.Uses.Count), Is.EqualTo((OpenBoxStage.Rest, true, 1)));
+        r.Answer(1);
+        Assert.That((r.Film.Stage, r.Board.Result.Count), Is.EqualTo((OpenBoxStage.Shown, 1)), "a late answer shows");
+        Assert.That(r.Uses, Has.Count.EqualTo(1));
     }
 
     [GameData]

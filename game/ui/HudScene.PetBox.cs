@@ -16,6 +16,7 @@ public partial class HudScene
     ItemPetBoxDialogController petBox;
     MovieDialog petBoxMovie;
     Action<ItemScriptBoxResult> petBoxAnswer;
+    Action<ItemBoxResult> petBoxRefused;
 
     bool PetBoxOpen => petBox != null && !petBox.IsClosed;
 
@@ -46,7 +47,8 @@ public partial class HudScene
         petBox = c;
         Action<ItemScriptBoxResult> answer = r => c.OnResult(r);
         petBoxAnswer = answer;
-        if (live != null) live.ItemScriptBoxResulted += answer;
+        petBoxRefused = c.OnItemBox;
+        if (live != null) { live.ItemScriptBoxResulted += answer; live.ItemBoxResulted += petBoxRefused; }
         petBoxMovie = NewPetBoxView(c);
         GD.Print($"pet box: item {item.ItemId} load={petBoxMovie.Loaded}");
         uiRoot.AddChild(petBoxMovie);
@@ -100,8 +102,8 @@ public partial class HudScene
     void ClosePetBoxMovie()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
-        if (live != null && petBoxAnswer != null) live.ItemScriptBoxResulted -= petBoxAnswer;
-        petBoxAnswer = null;
+        if (live != null && petBoxAnswer != null) { live.ItemScriptBoxResulted -= petBoxAnswer; live.ItemBoxResulted -= petBoxRefused; }
+        (petBoxAnswer, petBoxRefused) = (null, null);
         if (petBoxMovie == null) return;
         var m = petBoxMovie;
         petBoxMovie = null;

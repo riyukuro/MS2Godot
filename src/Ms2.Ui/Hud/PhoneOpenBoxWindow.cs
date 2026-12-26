@@ -72,7 +72,7 @@ public sealed class PhoneOpenBoxWindow : PhoneUpgradeWindow, IRewardWindow<OpenB
     protected override void PopupClosed() { if (Board.Cards.Count > 0) CardsAway(); }
 
     /// <summary>The machine's items never stand still.</summary>
-    public override bool Counting => base.Counting || Board.Kind == OpenBoxKind.Capsule || Film.Runs;
+    public override bool Counting => base.Counting || Board.Kind == OpenBoxKind.Capsule || Film.Counts;
 
     public override void Advance(double dt)
     {

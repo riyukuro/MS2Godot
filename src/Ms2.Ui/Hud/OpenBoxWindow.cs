@@ -201,7 +201,7 @@ public sealed class OpenBoxWindow : RewardWindow, IRewardWindow<OpenBoxBoard>
     // ---- the film
 
     /// <summary>The machine's lights and items never stand still.</summary>
-    public override bool Counting => Capsule || film.Runs || base.Counting;
+    public override bool Counting => Capsule || film.Counts || base.Counting;
 
     public override void Advance(double dt)
     {
@@ -275,6 +275,13 @@ public static class OpenBoxTexts
 {
     internal static string Of(UiHost host, string key) => host.Player.Translate?.Invoke(key) ?? key;
     public const string CardsAway = "$s_common_close";
+    /// <summary>What a refusal says: the words the client has for the boxes it opens by the stack (uiitemmultiopenboxdialog.cpp).</summary>
+    public static string Refusal(int result) => result switch
+    {
+        Net.Packets.ItemBoxResult.ResultFailed => "s_err_cannot_open_multi_itembox_inventory_fail",
+        Net.Packets.ItemBoxResult.ResultInventoryFull => "s_err_cannot_open_multi_itembox_inventory",
+        _ => null,
+    };
     public static string Open(OpenBoxKind kind, bool ten) => kind switch
     {
         OpenBoxKind.Capsule => ten ? "$s_itemgacha_dialog_multi_open" : "$s_itemgacha_dialog_single_open",

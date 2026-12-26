@@ -91,6 +91,7 @@ public sealed class ItemLulluBoxDialogController : UiController, IOpenBox
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
     bool loaded, fireworks, skips, pays, offersPay, breaks, styles;
+    int usedId;
     string theme = "default", heading = "", explains = "";
     List<OpenBoxItem> came = new();
 
@@ -102,7 +103,22 @@ public sealed class ItemLulluBoxDialogController : UiController, IOpenBox
             if (!Sent) Film.Cancel();
             ShowBoard();
         },
+        Lost = () => Free(),
     };
+
+    /// <summary>The use that is out has no answer that shows anything: the box can be pressed again.</summary>
+    void Free()
+    {
+        Sent = false;
+        NoAnswer();
+    }
+
+    public void OnItemBox(ItemBoxResult n)
+    {
+        if (IsClosed || !Sent || n.ItemId != usedId || n.Result == ItemBoxResult.ResultOpened) return;
+        Free();
+        if (Native != null && OpenBoxTexts.Refusal(n.Result) is { } key) ShowBox(MessageBoxQueue.Create(0, Model.Tables.Common(key) ?? "", null, ""));
+    }
 
     /// <summary>In the middle as the movie; <see cref="Layout"/> moves it up for a third row.</summary>
     protected override bool AlignEntity(double stageW, double stageH)
@@ -215,6 +231,7 @@ public sealed class ItemLulluBoxDialogController : UiController, IOpenBox
             InitDrawn(data);
             return;
         }
+        Film.Cancel();      // the movie has its own: a press it does not know of is dropped
         BindCloseButton("m_closeButton");   // UIDialog::BindCloseButton (@0x141925ec0): the X runs FUN_141925de0, vfunc_70: vfunc_71 is 0 here, so vfunc_67, the close
         BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0), uiitemlulluboxdialog.cpp:175
         string theme = ThemeOf(data);
@@ -528,7 +545,7 @@ public sealed class ItemLulluBoxDialogController : UiController, IOpenBox
         if (Data() is not { } data) return;
         if (FindByTag(Tag(data, "keyItemTag")) is not { } key) return;
         if (!RequestUse(key, mode)) Close();
-        else Sent = true;
+        else (Sent, usedId) = (true, key.ItemId);
     }
 
     /// <summary>vfunc_28 @0x140e9bfd0 after UIDialog's: onSendOpenBox sends when it can be opened, else the result hidden and the

@@ -93,6 +93,7 @@ public sealed class ItemGachaBoxDialogController : UiController, IOpenBox
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
     bool loaded, tookOver, skip, coins;
+    int usedId;
     string until = "";
     List<OpenBoxItem> came = new();
     readonly List<string> listed = new();
@@ -102,11 +103,26 @@ public sealed class ItemGachaBoxDialogController : UiController, IOpenBox
         Click = () => OnChangeState("open_sound"),
         Send = () =>
         {
-            SendOpenBox();
+            if (!Sent) SendOpenBox();
             if (!Sent) Film.Cancel();
             ShowBoard();
         },
+        Lost = () => Free(),
     };
+
+    /// <summary>The use that is out has no answer that shows anything: the box can be pressed again.</summary>
+    void Free()
+    {
+        Sent = false;
+        NoAnswer();
+    }
+
+    public void OnItemBox(ItemBoxResult n)
+    {
+        if (IsClosed || !Sent || n.ItemId != usedId || n.Result == ItemBoxResult.ResultOpened) return;
+        Free();
+        if (Native != null && OpenBoxTexts.Refusal(n.Result) is { } key) ShowBox(MessageBoxQueue.Create(0, Model.Tables.Common(key) ?? "", null, ""));
+    }
 
     protected override bool AlignEntity(double stageW, double stageH)
     {
@@ -199,7 +215,11 @@ public sealed class ItemGachaBoxDialogController : UiController, IOpenBox
         (loaded, tookOver) = (true, again && Native == null);
         if (!again) rolling = 0;
         InitData();
-        if (Native == null) return;
+        if (Native == null)
+        {
+            Film.Cancel();      // the movie has its own: a press it does not know of is dropped
+            return;
+        }
         if (came.Count == 0) BindResult();      // what the movie showed until now
         if (Sent || came.Count > 0) Film.TakeOver(Sent);
         if (!again) OnChangeState("idle");
@@ -385,7 +405,7 @@ public sealed class ItemGachaBoxDialogController : UiController, IOpenBox
         if (FindItemById(boxItemId) is not { } box) return;
         if (CanOpenBox() != 0) return;
         if (!RequestUse(box, mode)) Close();
-        else Sent = true;
+        else (Sent, usedId) = (true, box.ItemId);
     }
 
     /// <summary>OnOpenCoinShop @0x140c41f20: the gacha's coin item to the system shop (SystemShop 10, 1, the coin).</summary>

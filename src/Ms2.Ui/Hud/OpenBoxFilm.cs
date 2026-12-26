@@ -32,8 +32,12 @@ public sealed class OpenBoxFilm
     /// <summary>The frames until the last thing that moves after an answer stands still: ten items come in one after another.</summary>
     public const int Settled = 3 * 10 + 90;
 
+    /// <summary>The frames an answer may take: after them the box can be pressed again. A late answer still shows.</summary>
+    public const int Patience = 10 * Fps;
+
     readonly Times times;
     double part;
+    int waited;
 
     public OpenBoxFilm(Times times) => (this.times, Frame) = (times, times.Rest);
 
@@ -52,6 +56,8 @@ public sealed class OpenBoxFilm
     public double RowsFrame => Races ? Raced % 450 * 2 : (Ran - Raced + 10) % 900;
     /// <summary>A press is taken.</summary>
     public bool Ready => Stage == OpenBoxStage.Rest || Stage == OpenBoxStage.Shown && Frame >= times.Ready;
+    /// <summary>The clock is needed: something moves, or an answer is awaited.</summary>
+    public bool Counts => Runs || Stage == OpenBoxStage.Waiting;
     /// <summary>Something of the box moves.</summary>
     public bool Runs => Stage == OpenBoxStage.Opening || Stage == OpenBoxStage.Waiting && Races && times.Loop < times.Send || Since >= 0 && (Frame < times.End || Since < Settled);
 
@@ -59,12 +65,14 @@ public sealed class OpenBoxFilm
     public Action Send;
     /// <summary>The machine clicks.</summary>
     public Action Click;
+    /// <summary>No answer came in <see cref="Patience"/>.</summary>
+    public Action Lost;
 
     /// <summary>A press that may open the box: false while the last one is under way. <paramref name="skip"/> sends at once.</summary>
     public bool Start(bool skip)
     {
         if (!Ready) return false;
-        part = 0;
+        (part, waited) = (0, 0);
         Races = !skip;
         if (skip)
         {
@@ -86,6 +94,7 @@ public sealed class OpenBoxFilm
     public void TakeOver(bool sent)
     {
         if (Stage != OpenBoxStage.Rest) return;
+        waited = 0;
         if (sent) (Stage, Races) = (OpenBoxStage.Waiting, false);
         else (Stage, Frame, Since) = (OpenBoxStage.Shown, times.End, Settled);
     }
@@ -102,6 +111,8 @@ public sealed class OpenBoxFilm
             Ran++;
             if (Races) Raced++;
             if (Runs) Step();
+            if (Stage != OpenBoxStage.Waiting) waited = 0;
+            else if (++waited == Patience) Lost?.Invoke();
         }
         return true;
     }
