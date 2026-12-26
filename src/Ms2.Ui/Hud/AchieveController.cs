@@ -18,7 +18,7 @@ namespace Ms2.Ui.Hud;
 /// (KR's vfunc_37 answers at once, so it is not reached).
 /// </para>
 /// </summary>
-public sealed class AchieveController : UiController
+public sealed partial class AchieveController : UiController
 {
     public override string Movie => "uiachievedialog";
     protected override bool TweenEnabled => true;   // UIAchieveDialog ctor: SetTweenEnabled(1) (uiachievedialog.cpp:192)
@@ -107,6 +107,7 @@ public sealed class AchieveController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (shownAgain) { ShowNativeAgain(); return; }
         expanded.Clear();
         Book.Pending.Clear();
         SetSearchText(SearchAtLoad);
@@ -128,6 +129,7 @@ public sealed class AchieveController : UiController
     /// set is cleared.</summary>
     public void Process()
     {
+        claims.Expire();
         if (Book.Pending.Count == 0 || IsClosed) return;
         foreach (int id in Book.Pending.ToList()) UpdateOne(id);
         Book.Pending.Clear();
@@ -140,6 +142,7 @@ public sealed class AchieveController : UiController
     public bool OnKey(bool escape, bool enter)
     {
         if (Host?.Entity == null) return false;
+        if (Native != null) return NativeKey(escape, enter);
         if (escape)
         {
             if (Rt.ToBoolean(Host.Invoke("closePopup"))) return true;
@@ -213,6 +216,7 @@ public sealed class AchieveController : UiController
                 if (!any) return false;
                 if (!HasPlayer()) return false;
                 if (LocalPlayerDead()) { SystemNotice?.Invoke(DeadNotice); return false; }
+                if (!claims.Begin((int)UInt(0))) return false;   // the answer to the last press is still out
                 Send(new AchieveRewardRequest((int)UInt(0)));    // u8 3, i32 the trophy id (:255-259)
                 PlaySound?.Invoke(RewardSound);
                 return true;
@@ -316,8 +320,11 @@ public sealed class AchieveController : UiController
     AsTooltip TooltipColor(object[] args)
     {
         if (args is not { Length: > 4 }) return null;
-        uint palette = Rt.ToUint32(Host.Get(args[4], "paletteID"));
-        uint sn = Rt.ToUint32(Host.Get(args[4], "colorSN"));
+        return TooltipColor(Rt.ToUint32(Host.Get(args[4], "paletteID")), Rt.ToUint32(Host.Get(args[4], "colorSN")));
+    }
+
+    AsTooltip TooltipColor(uint palette, uint sn)
+    {
         if (Colors(palette, sn) is not { } c || c.StringKey == 0) return null;     // (unsigned)m_n2c > 0: any key but 0
         string desc = "";
         string colorName = Texts.TableString(0x48, c.StringKey);
@@ -348,6 +355,7 @@ public sealed class AchieveController : UiController
     {
         if (Host?.Entity == null) return;
         if (Categories.FindById(CategoryId) is not { } cat) return;
+        if (Native != null) { FillNative(cat); return; }
         if (Host.Child("m_heroTrophy") is { } hero)
         {
             if (cat.Tab == 2) Host.Invoke(hero, "gotoAndPlay", "search");          // ASGameEntity::vfunc_13
@@ -374,6 +382,7 @@ public sealed class AchieveController : UiController
     void BuildTree()
     {
         if (Host?.Entity == null) return;
+        if (Native != null) { BuildNativeTree(); return; }
         var nodes = new List<object>();
         foreach (var t in Categories.GetTabs())
         {
@@ -420,13 +429,14 @@ public sealed class AchieveController : UiController
         {
             string title = Texts.TableString(0x4a, rows[i].Id);
             if (counts[i] > 0) title += Texts.CommonF(0x784, counts[i]);    // BlockFormat(0x784, n)
-            Host.Invoke("setRewardCount", rows[i].Id, title);
+            if (Native != null) Native.SetTitle(i, title); else Host.Invoke("setRewardCount", rows[i].Id, title);
         }
     }
 
     /// <summary>FUN_1418a9c20 (:674): m_summaryTrophy's last clears (up to 13, the newest first) and the score.</summary>
     void Summary()
     {
+        if (Native != null) { Native.ShowSummary(LastClears(), [.. Book.Tally]); return; }
         if (Host.Child("m_summaryTrophy") is not { } s) return;
         Host.Invoke(s, "removeAll");
         byte index = 0;
@@ -493,27 +503,32 @@ public sealed class AchieveController : UiController
     public List<Dictionary<string, object>> HeroRows(string search, FilterOptions o)
     {
         var rows = new List<Dictionary<string, object>>();
+        var listed = Listed(search, o, out bool none);
+        foreach (var a in listed) rows.Add(Row(a));
+        if (none) rows.Add(new Dictionary<string, object> { ["state"] = "empty" });
+        else if (rows.Count == 0) rows.Add(new Dictionary<string, object> { ["state"] = "empty", ["search"] = 1 });
+        return rows;
+    }
+
+    /// <summary>The trophies of the list in their order; <paramref name="none"/>: the player has no trophy at all.</summary>
+    IReadOnlyCollection<Achieve> Listed(string search, FilterOptions o, out bool none)
+    {
         var all = Book.GetListFromTable(0, 0, false, false);
-        if (all.Count == 0)
-        {
-            rows.Add(new Dictionary<string, object> { ["state"] = "empty" });
-            return rows;
-        }
+        none = all.Count == 0;
         var sorted = new SortedDictionary<ulong, Achieve>();
         for (int i = 0; i < all.Count; i++)
         {
             if (!RowFilter(all[i], search, o)) continue;
             sorted[((ulong)(uint)SortState(all[i]) << 32) | (uint)i] = all[i];
         }
-        foreach (var a in sorted.Values) rows.Add(Row(a));
-        if (rows.Count == 0) rows.Add(new Dictionary<string, object> { ["state"] = "empty", ["search"] = 1 });
-        return rows;
+        return sorted.Values;
     }
 
     /// <summary>FUN_1418aa660 (:759): a trophy a packet changed: the reward counts, then the summary or its list row
     /// (updateAchieve) when the selected category holds it.</summary>
     void UpdateOne(int id)
     {
+        claims.End(id);
         if (Host?.Entity == null) return;
         if (Book.Find(id) is not { } a) return;
         UpdateRewardCounts();
@@ -525,6 +540,7 @@ public sealed class AchieveController : UiController
                 break;
             case 0:
             case 2:
+                if (Native != null) { Native.RowChanged(id); break; }
                 if (cat.Matches(Book.DataOf(id)) && Host.Child("m_heroTrophy") is { } hero)
                     Host.Invoke(hero, "updateAchieve", Row(a));
                 break;
@@ -535,7 +551,7 @@ public sealed class AchieveController : UiController
     /// page.</summary>
     void RequestSearch()
     {
-        if (GetSearchText().Length == 0) return;
+        if (GetSearchText().Length == 0 && Native is not { Sought.Length: > 0 }) return;
         Fill();
     }
 
@@ -830,17 +846,19 @@ public sealed class AchieveController : UiController
     object Hero() => Host?.Child("m_heroTrophy");
 
     /// <summary>GetSearchText (:853): m_heroTrophy's m_searchInput text.</summary>
-    string GetSearchText() => Hero() is { } h && Host.Child("m_searchInput", h) is { } i ? Rt.ToString(Host.Get(i, "text")) : "";
+    string GetSearchText() => Native != null ? Native.Search : Hero() is { } h && Host.Child("m_searchInput", h) is { } i ? Rt.ToString(Host.Get(i, "text")) : "";
 
     /// <summary>SetSearchText (:863).</summary>
     void SetSearchText(string text)
     {
+        if (Native != null) { Native.SetSearch(text); return; }
         if (Hero() is { } h && Host.Child("m_searchInput", h) is { } i) Host.Set(i, "text", text);
     }
 
     /// <summary>GetFilterIndex (:1078): the m_filter dropdown's index while shown, else 4 (no filter).</summary>
     int GetFilterIndex()
     {
+        if (Native != null) return Native.Filter;
         if (Hero() is { } h && Host.Child("m_filter", h) is { } f)
             return Rt.ToBoolean(Host.Get(f, "visible")) ? Rt.ToInt32(Host.Get(f, "selectedIndex")) : 4;
         return 4;
@@ -849,6 +867,7 @@ public sealed class AchieveController : UiController
     /// <summary>SetFilterIndex (:1089).</summary>
     void SetFilterIndex(int index)
     {
+        if (Native != null) { Native.Filter = index; return; }
         if (Hero() is { } h && Host.Child("m_filter", h) is { } f) Host.Set(f, "selectedIndex", index);
     }
 
@@ -856,6 +875,7 @@ public sealed class AchieveController : UiController
     void ApplyTabIndex()
     {
         if (Host?.Entity == null) return;
+        if (Native != null) { Native.SetTab(TabIndex); return; }
         Host.Invoke("setTabIndex", TabIndex);
     }
 }

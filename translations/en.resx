@@ -1274,6 +1274,10 @@ Push a piece of equipment past its enchant cap.</value>
     <value>You have locked this item.</value>
     <comment>Shop on a phone: why the item cannot be sold. The player locked it against mistakes.</comment>
   </data>
+  <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
+    <value>No reward waits here yet.</value>
+    <comment>Trophies on a phone: why the button that takes a trophy's rewards is grey.</comment>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>One moment, please.</value>
     <comment>Shop on a phone: why the buttons are grey while the server's answer is awaited.</comment>

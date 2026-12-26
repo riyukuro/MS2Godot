@@ -1,0 +1,343 @@
+namespace Ms2.Ui.Hud;
+
+/// <summary>What of a placed window has to be drawn again. A window's own marks begin at <see cref="Own"/>.</summary>
+[Flags]
+public enum PlacedMarks { None = 0, States = 1, Content = 2, Scrolled = 4, Search = 8, Own = 16, All = -1 }
+
+/// <summary>
+/// A window drawn without its movie that says where its parts are (<see cref="Lay"/>) and what a press on one does (<see cref="Click"/>).
+/// All that follows from the places is here, once for every such window: what is under the mouse, the light and the press, the lists and
+/// their bars, the title bar, the text field and the sounds. The host reads the same places for a finger and the pad.
+/// </summary>
+public abstract class PlacedWindow : IDrawnWindow
+{
+    protected PlacedWindow(int bars = 0)
+    {
+        lists = new RowList[bars];
+        for (int i = 0; i < bars; i++)
+        {
+            var list = lists[i] = new RowList();
+            list.Bar.ScrollSpeed = () => ScrollSpeed?.Invoke() ?? Ms2.Formats.Options.UiScrollOptions.DefaultStep;
+            list.Bar.Moved = () => { stale = moved = true; Mark(PlacedMarks.Scrolled); };
+        }
+    }
+
+    // ---- what a window says about itself
+
+    public abstract double Width { get; }
+    public abstract double Height { get; }
+    /// <summary>How far down the window is dragged by.</summary>
+    public virtual double BarHeight => 60;
+    /// <summary>Says the places as they stand now, those further to the front later. The body, the title bar and the bars of
+    /// <see cref="Lists"/> come by themselves.</summary>
+    protected abstract void Lay(PlaceList into);
+    protected abstract void Click(PlaceHit hit, bool shift);
+    protected virtual void RightClick(PlaceHit hit, double x, double y) { }
+    public virtual bool HasRightClick(PlaceHit hit) => false;
+    public abstract PressSounds Sounds { get; }
+    /// <summary>The mouse went down outside of the box that lies over the window (<see cref="PlaceList.Above"/>), or beside the window: whether it
+    /// closed something and does nothing else.</summary>
+    protected virtual bool CloseOver() => false;
+    /// <summary>Time that runs in the window (a request that waits).</summary>
+    protected virtual bool Runs => false;
+    protected virtual void Run(double dt) { }
+
+    readonly RowList[] lists;
+    public IReadOnlyList<RowList> Lists => lists;
+
+    public Action WindowDrag, WindowDrop, CloseAsked;
+    public Action<PlaceHit, PlaceHit> Hovered;
+    public Func<int> ScrollSpeed;
+    public Func<bool> ShiftDown = static () => false;
+    public Func<uint> Now = static () => (uint)Environment.TickCount;
+    /// <summary>A place of the window on the stage.</summary>
+    public Func<double, double, (double X, double Y)> OnStage = static (x, y) => (x, y);
+
+    // ---- what is dirty
+
+    PlacedMarks marks = PlacedMarks.All;
+    public Action Changed { get; set; }
+    public bool Dirty => marks != PlacedMarks.None;
+    protected internal void Mark(PlacedMarks what)
+    {
+        if (what == PlacedMarks.None) return;
+        bool first = !Dirty;
+        marks |= what;
+        if (first) Changed?.Invoke();
+    }
+    public void Wake() => Changed?.Invoke();
+    public void MarkAll() { foreach (var l in lists) l.MarkAll(); marks = PlacedMarks.All; Changed?.Invoke(); }
+    /// <summary>What the canvas has to draw again now, once.</summary>
+    public PlacedMarks TakeMarks()
+    {
+        Settle();
+        var m = marks;
+        marks = PlacedMarks.None;
+        return m;
+    }
+
+    // ---- the places
+
+    readonly PlaceList places = new();
+    bool stale = true, moved;      // the places are to be said again; what is under the mouse is to be asked again
+
+    /// <summary>What the window shows is other: its places are said again and it is drawn again.</summary>
+    protected internal void Relay(PlacedMarks what = PlacedMarks.Content | PlacedMarks.States)
+    {
+        stale = moved = true;
+        Mark(what);
+    }
+
+    public PlaceList Places
+    {
+        get
+        {
+            if (!stale) return places;
+            stale = false;
+            places.Clear();
+            Lay(places);
+            return places;
+        }
+    }
+
+    /// <summary>The place of a part now, null where it has none.</summary>
+    public Place? PlaceOf(PlaceHit hit) => Places.Find(hit) is >= 0 and var i ? places[i] : null;
+
+    public PlaceHit HitTest(double x, double y)
+    {
+        var all = Places;
+        if (all.At(x, y, Lists) is >= 0 and var i) return all[i].Hit;
+        if (x < 0 || y < 0 || x >= Width || y >= Height) return default;
+        if (all.Alone) return new(WindowPart.Body);
+        for (int l = 0; l < Lists.Count; l++)
+            if (!Lists[l].Hidden) switch (Lists[l].Bar.PartAt(x, y))
+            {
+                case ScrollPart.Up: return new(WindowPart.Up, l);
+                case ScrollPart.Down: return new(WindowPart.Down, l);
+                case ScrollPart.Thumb: return new(WindowPart.Thumb, l);
+                case ScrollPart.Track: return new(WindowPart.Track, l);
+            }
+        return new(y < BarHeight ? WindowPart.Bar : WindowPart.Body);
+    }
+
+    static bool OnBar(PlaceHit h) => h.Part is >= WindowPart.Up and <= WindowPart.Track;
+
+    public bool Enabled(PlaceHit h)
+    {
+        if (OnBar(h))
+        {
+            var bar = Lists[h.Index].Bar;
+            return h.Part switch { WindowPart.Up => bar.First > 0, WindowPart.Down => bar.First < bar.Last, _ => bar.Last > 0 };
+        }
+        return h.Part <= WindowPart.Bar || Places.Find(h) is >= 0 and var i && !places[i].Off;
+    }
+
+    long ThingOf(PlaceHit h) => h.Part >= WindowPart.First && Places.Find(h) is >= 0 and var i ? places[i].Thing : 0;
+
+    // ---- the mouse
+
+    PlaceHit hover, pressed;
+    long pressedThing, hoverThing;
+    double mouseX, mouseY;
+    bool barTaken;
+    PlaceHit rightOn;
+    long rightThing;
+
+    public PlaceHit Hover => hover;
+    public PlaceHit Pressed => pressed;
+    public bool Pressing => pressed.Any;
+    public virtual bool Counting => Runs || Repeating;
+    bool Repeating { get { foreach (var l in lists) if (l.Bar.Repeating) return true; return false; } }
+
+    public void Advance(double dt)
+    {
+        foreach (var l in lists) if (l.Bar.Repeating) l.Bar.Advance(dt, hover == pressed);
+        if (Runs) Run(dt);
+        Settle();
+    }
+
+    /// <summary>The place under the resting mouse after something moved.</summary>
+    void Settle()
+    {
+        if (!moved) return;
+        moved = false;
+        if (!hover.Any) return;
+        var (before, thing) = (hover, hoverThing);
+        var to = HitTest(mouseX, mouseY);
+        if (lit.Any) to = Places.Find(lit) >= 0 ? lit : default;
+        SetHover(to);
+        // another thing came under the mouse in the same place: its tooltip is another one
+        if (before == hover && thing != (hoverThing = ThingOf(hover))) Hovered?.Invoke(hover, hover);
+    }
+
+    /// <summary>What else than the states of its parts shows another place under the mouse.</summary>
+    protected virtual PlacedMarks HoverMarks(PlaceHit from, PlaceHit to) => PlacedMarks.None;
+
+    void SetHover(PlaceHit to)
+    {
+        if (to == hover) return;
+        var from = hover;
+        hover = to;
+        hoverThing = ThingOf(to);
+        Mark(PlacedMarks.States | HoverMarks(from, to));
+        Hovered?.Invoke(from, to);
+    }
+
+    // the pad's place looks as under the mouse, whatever is under the resting one
+    PlaceHit lit;
+    public void Light(PlaceHit hit) { lit = hit; SetHover(hit); }
+
+    void SetPressed(PlaceHit to)
+    {
+        if (to == pressed) return;
+        pressed = to;
+        Mark(PlacedMarks.States);
+    }
+
+    public string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? Sounds[h.Part] : null;
+
+    public void MouseMove(double x, double y)
+    {
+        var (byX, byY) = (x - mouseX, y - mouseY);
+        (mouseX, mouseY, lit) = (x, y, default);
+        if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
+        if (Field is { Dragging: true } f) { f.Drag(x - FieldX); return; }
+        if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
+        SetHover(HitTest(x, y));
+    }
+
+    /// <summary>The mouse moved while a part is held.</summary>
+    protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
+
+    public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = default; }
+
+    void LetGo()
+    {
+        if (OnBar(pressed)) Lists[pressed.Index].Bar.Release();
+        SetPressed(default);
+        Field?.Release();
+        if (!barTaken) return;
+        barTaken = false;
+        WindowDrop?.Invoke();
+    }
+
+    public void PressedOutside() { CloseOver(); EndTyping(); }
+
+    public void MouseDown(double x, double y)
+    {
+        MouseMove(x, y);
+        if (hover.Part != FieldPart || Field == null) EndTyping();
+        // a press beside an open box closes it and does nothing else; the window can still be moved with it
+        if (Places.Over != int.MaxValue && (Places.Find(hover) is var on && (on < 0 || on < places.Over)) && CloseOver() && hover.Part != WindowPart.Bar) return;
+        SetPressed(hover);
+        pressedThing = ThingOf(hover);
+        switch (hover.Part)
+        {
+            case WindowPart.Bar: barTaken = true; WindowDrag?.Invoke(); break;
+            case WindowPart.Up: Hold(ScrollPart.Up); break;
+            case WindowPart.Down: Hold(ScrollPart.Down); break;
+            case WindowPart.Thumb: Hold(ScrollPart.Thumb); break;
+            case WindowPart.Track: Hold(ScrollPart.Track); break;
+            case var part when part == FieldPart && Field is { } f: f.Press(x - FieldX, ShiftDown(), Now()); break;
+        }
+        void Hold(ScrollPart part)
+        {
+            if (!Enabled(pressed)) return;
+            Lists[pressed.Index].Bar.Press(part, y);
+            if (Repeating) Wake();
+        }
+    }
+
+    public void MouseUp(double x, double y, bool shift)
+    {
+        var from = pressed;
+        long thing = pressedThing;
+        LetGo();
+        MouseMove(x, y);
+        // a press is for what it began on, also when other rows came under the mouse meanwhile
+        if (from.Part > WindowPart.Bar && !OnBar(from) && hover == from && ThingOf(from) == thing && Enabled(from)) Press(from, shift);
+    }
+
+    /// <summary>What a click on a part does; the pad's confirm comes here too.</summary>
+    public void Press(PlaceHit hit, bool shift = false)
+    {
+        if (!Enabled(hit)) return;
+        if (hit.Part == WindowPart.Close) CloseAsked?.Invoke(); else Click(hit, shift);
+    }
+
+    public void RightDown(double x, double y)
+    {
+        MouseMove(x, y);
+        rightOn = HasRightClick(hover) ? hover : default;
+        rightThing = ThingOf(rightOn);
+    }
+
+    // one pressed beside the window is told as let go at (-1, -1)
+    public void RightUp(double x, double y)
+    {
+        var from = rightOn;
+        rightOn = default;
+        if (!from.Any) return;
+        MouseMove(x, y);
+        if (hover == from && ThingOf(from) == rightThing) RightClick(from, x, y);
+    }
+
+    /// <summary>The list a wheel turns over a place of the window, -1 for none.</summary>
+    public virtual int ListAt(double x, double y)
+    {
+        if (Places.Alone) return -1;
+        for (int i = Lists.Count - 1; i >= 0; i--) if (!Lists[i].Hidden && (Lists[i].Has(x, y) || Lists[i].Bar.PartAt(x, y) != ScrollPart.None)) return i;
+        return -1;
+    }
+
+    public bool Wheel(double x, double y, int steps)
+    {
+        if (ListAt(x, y) is not (>= 0 and var i) || Lists[i].Bar.Last == 0) return false;
+        CloseOver();
+        Lists[i].Bar.Wheel(steps);
+        Settle();
+        return true;
+    }
+
+    // ---- the text field, of which a window has at most one
+
+    /// <summary>The part the field is; the window says its place as any other's.</summary>
+    protected virtual int FieldPart => -1;
+    /// <summary>Where the field is now, null on a page without it.</summary>
+    public Place? FieldPlace => FieldPart < 0 ? null : PlaceOf(new(FieldPart));
+    /// <summary>Where the text begins in the window.</summary>
+    protected virtual double FieldX => 0;
+    public NativeTextField Field { get; private set; }
+    /// <summary>What is being composed in the field becomes text.</summary>
+    public Action<NativeTextField> FinishTyping = static _ => { };
+
+    public void TakeField(NativeTextField field)
+    {
+        Field = field;
+        field.Changed += () => { Mark(PlacedMarks.Search); Typed(); };
+        field.FocusChanged += _ => Mark(PlacedMarks.Search);
+    }
+    protected virtual void Typed() { }
+
+    /// <summary>The keys are the game's again; what is written stays in the field.</summary>
+    protected void EndTyping()
+    {
+        if (Field is not { Focused: true } f) return;
+        FinishTyping(f);
+        f.Focus(false);
+    }
+
+    // ---- the pad
+
+    /// <summary>What confirm does on a place: a "$key", a common string or the pad's own word; null for nothing.</summary>
+    public virtual string PadWord(PlaceHit hit) => "ok";
+    public virtual (int Part, int Index) PadFirst => default;
+    /// <summary>The page the window is on: another one puts the focus on its first place.</summary>
+    public virtual object PadPage => null;
+    public virtual bool HasTabs => false;
+    public virtual bool StepTab(int by) => false;
+    public virtual bool HasCategories => false;
+    public virtual bool StepCategory(int by) => false;
+    /// <summary>Closes the innermost box that is open, as Esc does.</summary>
+    public virtual bool Back() => CloseOver();
+}

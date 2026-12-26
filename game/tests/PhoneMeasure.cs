@@ -311,7 +311,8 @@ public sealed class PhoneMeasure
             }
             if (!PhoneArt.Owns(i.Name) || (i.Name == PhoneIcon.Fill && i != p.Icons[0])) continue;
             Pictures++;
-            var clear = Between(s, room, at.X, at.Y, at.Right, at.Bottom);
+            // what a fill stands in - a slot's frame, a chosen card's ring - may be a few pixels away
+            var clear = Between(s, i.Name == PhoneIcon.Fill ? Common(room, at.Less(-3)) : room, at.X, at.Y, at.Right, at.Bottom);
             // a dark edge is not seen on a dark ground: what is seen of the same picture on the same ground
             int start = Math.Max(clear.X, at.X - Room), from = Math.Min(start, at.X - 2);
             Rect2I? Expected(int far) => art.Seen(i.Name, at.W, at.H, PhoneArt.Rgb(i.Color), y => { var g = At(from, at.Y + y); return Color.Color8((byte)g.R, (byte)g.G, (byte)g.B); }, far);
