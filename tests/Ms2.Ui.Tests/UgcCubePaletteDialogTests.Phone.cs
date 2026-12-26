@@ -68,7 +68,13 @@ public partial class UgcCubePaletteDialogTests
             if (!still) { area.List.Show(p); W.Mark(area); p = Find(area, name); }
             var b = still ? p.Box : p.Box.Moved(area.List.View.X, area.List.View.Y - area.List.Scroll.Offset);
             W.MouseDown(b.X + b.W / 2.0, b.Y + b.H / 2.0);
-            W.MouseUp(b.X + b.W / 2.0, b.Y + b.H / 2.0, false);
+            Lift((b.X + b.W / 2.0, b.Y + b.H / 2.0));
+        }
+
+        /// <summary>The finger up, and a while without one.</summary>
+        public void Lift((double X, double Y) at)
+        {
+            W.MouseUp(at.X, at.Y, false);
             clock++;
             W.Settle();
         }
@@ -414,7 +420,8 @@ public partial class UgcCubePaletteDialogTests
     public void OnAPhoneThePaletteMadeAnewHasWhatWasChosen()
     {
         var r = new PhoneRig();
-        r.C.OnCallback("onSubCategoryChange", [(uint)r.C.SubCategories[2].Id]);
+        r.C.OnCallback("onMainCategoryChange", [r.C.MainCategories[^1].Id]);
+        r.C.OnCallback("onSubCategoryChange", [(uint)r.C.SubCategories[^1].Id]);
         r.C.OnCallback("onUseableCube", [true]);
         r.Answer();
         r.C.OnCallback("onSortCategoryChange", [2u]);
