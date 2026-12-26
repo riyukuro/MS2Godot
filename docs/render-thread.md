@@ -620,6 +620,18 @@ server still hands the page's own `Image` to the queued texture update, so the r
 Patch 0004 is needed beside the first three: on a 4.7.2 build with patches 0001-0003, 7 of 11 runs crashed (SIGSEGV)
 or hung on `ObjectDisposedException`.
 
+## The edges of a piece of a large texture (patch 0099)
+
+A piece of a texture drawn with its UV held inside (`clipUV`, a nine-patch, `REGION_RECT` in a canvas shader) gives the
+pixels the edges of its region. Forward+ and Mobile sent them as half floats, whose steps are 1/2048 of the page in its last
+half: up to a pixel of a 4096 page. A stretched piece there showed a row of its neighbour or lost one of its own. They are
+sent as full floats now. The data of an instance is the same 128 bytes, and Compatibility always had full floats.
+
+Pages up to 2048 were exact before as well, so a page need no longer stay small for its edges.
+
+Check: `tests/canvas_region.tscn` (no game data; run it with each rendering method) draws pieces of pages of 1024, 2048 and
+4096 pixels 24 times as large, plain, mirrored, turned and as nine-patches, beside the same pixels in textures of their own.
+
 ## The order of blended draws (patches 0094 and 0095)
 
 The client sorts everything it blends by the centre of the object's bound along the view minus the bound's radius, far ones
