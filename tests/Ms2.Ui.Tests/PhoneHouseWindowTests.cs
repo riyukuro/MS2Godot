@@ -325,6 +325,7 @@ public class PhoneHouseWindowTests
         Tap(w, w.Card, "card");
         Assert.That((asked, w.Open), Is.EqualTo((1, false)));
         w.BuildRoom = true;
+        now += 1;
         w.Settle();
         Assert.That((w.Card.Hidden, w.BuildRow.Hidden), Is.EqualTo((true, false)));
         foreach (string name in w.BuildRow.Parts.Where(p => p.Tap != null && p.Name != "craft").Select(p => p.Name).ToArray()) Tap(w, w.BuildRow, name);
@@ -336,6 +337,32 @@ public class PhoneHouseWindowTests
         Assert.That(w.BuildRow.Hidden, Is.True);
         Tap(w, w.Card, "card");
         Assert.That((asked, w.Open), Is.EqualTo((2, true)));
+    }
+
+    /// <summary>The server's answer takes a while: an impatient second tap asks nothing again, and a tap that comes just as the row
+    /// appears under the finger places nothing.</summary>
+    [Test]
+    public void TheBuildModeIsAskedOnceAndTheRowTakesNoTapMeantForTheCard()
+    {
+        var w = Window();
+        int asked = 0;
+        var keys = new List<int>();
+        (w.CraftTapped, w.BuildTapped) = (() => asked++, keys.Add);
+        w.BuildRoom = false;
+        Tap(w, w.Card, "card");
+        now -= .4;
+        Tap(w, w.Card, "card");
+        Assert.That(asked, Is.EqualTo(1), "0.6 s later: the answer is still on its way");
+        now += 1;
+        Tap(w, w.Card, "card");
+        Assert.That(asked, Is.EqualTo(2), "no answer came: it asks again");
+        w.BuildRoom = true;
+        foreach (string name in new[] { "$s_construct_slot_place", "$s_construct_slot_rotate", "craft" }) { Tap(w, w.BuildRow, name); now -= 1; }
+        Assert.That((asked, keys.Count), Is.EqualTo((2, 0)), "the row has just come");
+        now += .4;
+        Tap(w, w.BuildRow, "$s_construct_slot_place");
+        Tap(w, w.BuildRow, "craft");
+        Assert.That((asked, keys.Count), Is.EqualTo((3, 1)));
     }
 
     [Test]

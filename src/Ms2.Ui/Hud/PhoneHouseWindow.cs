@@ -8,7 +8,8 @@ namespace Ms2.Ui.Hud;
 /// and its points; and in the build mode a row with what the palette's keys do. What there is, what is grey and what is on comes from the
 /// controllers of those windows, which stay open behind it, and a tap calls what the click in their movie calls
 /// (<see cref="UiController.OnCallback"/>): there is no rule of its own here.
-/// A Design Lab room (<see cref="BuildRoom"/>) has none of those windows: its card begins the build mode, and the row's first button ends it.
+/// Where none of those windows gives way to it (<see cref="BuildRoom"/>: a Design Lab room, a plot, the full controls of a tablet) there is no page:
+/// the card begins the build mode, and the row's first button ends it.
 /// </summary>
 public sealed class PhoneHouseWindow : PhoneWindow
 {
@@ -76,17 +77,38 @@ public sealed class PhoneHouseWindow : PhoneWindow
     public Func<string, string> Words = key => key;
     /// <summary>A key of the build mode was tapped.</summary>
     public Action<int> BuildTapped = _ => { };
-    /// <summary>The button of the build mode in a room that is only built in: on or off.</summary>
+    /// <summary>The button of the build mode without the page: on or off. One tap asks once: the server's answer changes the form.</summary>
     public Action CraftTapped = () => { };
 
-    /// <summary>The room is only built in: null for a house, else whether the build mode is on. There is no page then.</summary>
+    /// <summary>So long a tap for the build mode waits for its answer before another one asks again.</summary>
+    const double AnswerTime = 1.5;
+    /// <summary>A tap so soon after the form changed under the finger was meant for the form before.</summary>
+    const double FreshTime = 0.35;
+    double craftAsked = double.NegativeInfinity, formSince = double.NegativeInfinity;
+    bool Fresh => Clock() - formSince < FreshTime;
+
+    void AskCraft()
+    {
+        if (Fresh || Clock() - craftAsked < AnswerTime) return;
+        craftAsked = Clock();
+        CraftTapped();
+    }
+
+    void AskBuild(int dik)
+    {
+        if (buildRoom == null || !Fresh) BuildTapped(dik);
+    }
+
+    /// <summary>There is only the build mode: null for a house with its page, else whether the mode is on.</summary>
     public bool? BuildRoom
     {
         get => buildRoom;
         set
         {
             if (buildRoom == value) return;
+            if (buildRoom != null && value != null) formSince = Clock();
             buildRoom = value;
+            craftAsked = double.NegativeInfinity;
             if (value != null) OpenPage(false);
             Renew();
         }
@@ -291,7 +313,7 @@ public sealed class PhoneHouseWindow : PhoneWindow
     void BuildCard()
     {
         var b = card.Box;
-        var p = new PhonePart { Name = "card", Kind = PhoneKind.Button, Look = PhoneLook.Clear, Box = b, Tap = () => { if (buildRoom != null) CraftTapped(); else OpenPage(true); } };
+        var p = new PhonePart { Name = "card", Kind = PhoneKind.Button, Look = PhoneLook.Clear, Box = b, Tap = () => { if (buildRoom != null) AskCraft(); else OpenPage(true); } };
         int high = CardIcon, wide = (int)Math.Round(high * Math.Max(Kit.Font.Shape(CardPicture), .1)), x = b.X + 2 * M.Gap, text = b.X + CardText, size = CardLetters;
         p.Icons.Add(new PhoneIcon(CardPicture, new PhoneRect(x, b.Y + (b.H - high) / 2, wide, high)));
         var lines = cardLines;
@@ -321,14 +343,14 @@ public sealed class PhoneHouseWindow : PhoneWindow
             string row = "build " + i / across;
             if (i == 0 && buildRoom != null)
             {
-                var end = Kit.Button("craft", box, null, () => CraftTapped(), PhoneLook.CellOn, icon: ToolPicture(Craft, true, false), iconHeight: M.S(96), row: row);
+                var end = Kit.Button("craft", box, null, AskCraft, PhoneLook.CellOn, icon: ToolPicture(Craft, true, false), iconHeight: M.S(96), row: row);
                 end.Hold = () => Say(First(Craft.TextKey));
                 build.Parts.Add(end);
                 continue;
             }
             if (i == 0) { build.Parts.Add(Kit.Button("house", box, null, () => OpenPage(true), PhoneLook.Cell, icon: House, iconHeight: M.S(96), row: row)); continue; }
             var key = BuildKeys[i - 1];
-            var p = Kit.Button(key.TextKey, box, null, () => BuildTapped(key.Dik), PhoneLook.Cell, icon: key.Picture, iconHeight: M.S(72), row: row);
+            var p = Kit.Button(key.TextKey, box, null, () => AskBuild(key.Dik), PhoneLook.Cell, icon: key.Picture, iconHeight: M.S(72), row: row);
             p.Icons[0] = p.Icons[0] with { Color = PhoneKit.Gold };
             p.Hold = () => Say(First(key.TextKey));
             // each tap of a step counts
