@@ -27,12 +27,14 @@ public partial class HudScene
         if (GuideRefusesOpen("TokenPocketDialog")) return;
         if (tokenPocketMovie != null) { tokenPocketMovie.Host.Unload(); tokenPocketMovie.QueueFree(); tokenPocketMovie = null; }
         var c = tokenPocket = new TokenPocketController();
-        var m = tokenPocketMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        var m = tokenPocketMovie = NewTokenPocketView(c);
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (tokenPocketMovie == m) tokenPocketMovie = null;
+            // the other form may have taken the place of the first
+            if (tokenPocket != c || tokenPocketMovie is not { } open) return;
+            tokenPocketMovie = null;
+            open.Host.Unload();
+            open.QueueFree();
         };
         uiRoot.AddChild(m);
     }

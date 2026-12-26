@@ -492,6 +492,7 @@ public class OpenBoxDrawnTests
                     r.Press(OpenBoxWindow.CloseCards);
                 }
                 r.Hand.PartsFit(when);
+                foreach (var p in w.Items.Parts) if (p.Name.StartsWith("heading")) Assert.That(p.Label, Does.Not.EndWith("\u2026"), $"{when}: the heading breaks instead");
                 Assert.That(w.FilmPlace.Box is { Empty: false } film && w.Item.Box.Has(film) && film.H >= w.M.S(280), Is.True, $"{when}: {w.FilmPlace.Box}");
                 Assert.That(w.FilmPlace, Is.EqualTo(place), when);
                 foreach (var p in w.Item.Parts) Assert.That(p.Box.Meets(w.FilmPlace.Box), Is.False, $"{when}: {p.Name} over the machine");
