@@ -215,8 +215,8 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             LookForLooseIcons();
             TellMissing();
         }
-        // a hidden window's animations wait: being shown wakes it
-        if (!Hosted && (!IsVisibleInTree() || (late | soon) == 0 && looseWaits.Count == 0 && running.Count == 0 && glowFrame < 0 && !Moves)) SetProcess(false);
+        // a hidden window's animations wait: being shown wakes it. What drawing itself found out (how high a text is) is drawn in the next frame
+        if (!Hosted && (!IsVisibleInTree() || !drawn.Dirty && (late | soon) == 0 && looseWaits.Count == 0 && running.Count == 0 && glowFrame < 0 && !Moves)) SetProcess(false);
     }
 
     bool Hosted => shell != null && shell.Running;
@@ -361,7 +361,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     protected void DrawWrapped(DrawLayer l, PictureText t, string s, Vector2 at)
     {
         var style = StyleOf(t);
-        if (!style.Wrap || t.Scale != Vector2.One || TextWidth(t, s) <= t.Rect.Size.X - 4) { DrawText(l, t, s, at); return; }
+        if (!style.Wrap || t.Scale != Vector2.One || string.IsNullOrEmpty(s) || text.WholeWidth(style, s) <= t.Rect.Size.X - 4) { DrawText(l, t, s, at); return; }
         var block = text.Rich(style, Plain(s), t.Rect.Size.X, static _ => default);
         var field = new Rect2(t.Rect.Position + at, t.Rect.Size);
         var room = TextPainter.TextRect(field, t.Scale);
@@ -541,6 +541,18 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         var (block, size) = LaidOut(t, html, false, false);
         return block.WholeLines((t.Rect.Size.Y / t.Scale.Y - 4) / size) < block.Count;
+    }
+
+    /// <summary>A line through each line of a text that <see cref="DrawRich"/> draws halfway down its field, from the left.</summary>
+    protected void DrawStrikes(DrawLayer l, PictureText t, string html, Func<double, NativePicture> strike)
+    {
+        if (string.IsNullOrEmpty(html)) return;
+        var own = t.Rect.Size / t.Scale;
+        var (block, size) = LaidOut(StyleOf(t), html, own.X, own - new Vector2(4, 4), true);
+        float top = Math.Max(0, (own.Y - 4 - block.Height * size) / 2);
+        foreach (var line in block.Lines)
+            if (line.Width > 0)
+                DrawPicture(l, strike(Math.Round(line.Width * size) + 4), new Vector2(t.Rect.Position.X, MathF.Round(t.Rect.Position.Y + 2 + top + (line.Top + line.Height / 2) * size)));
     }
 
     /// <summary>A text that comes and goes with the frames of the clip it is in. The renderer plays them: nothing is drawn again.</summary>
@@ -801,24 +813,27 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     // icons outside the slots that the readers have not finished
-    readonly List<(DrawLayer Layer, Rect2 Box, string Icon)> looseWaits = new();
+    readonly List<(DrawLayer Layer, Rect2 Box, string Icon, bool Cut)> looseWaits = new();
     int looseSeen;
 
     /// <summary>Fills a layer with an item's icon that is no slot, as in a film. One the readers have not finished is drawn when they have.</summary>
-    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path)
+    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path, bool cut = false)
     {
         l.Clear();
         for (int i = looseWaits.Count - 1; i >= 0; i--) if (looseWaits[i].Layer == l) looseWaits.RemoveAt(i);
         if (string.IsNullOrEmpty(path)) return;
         if (!assets.ImageReady(As3View.PackImage(path)))
         {
-            looseWaits.Add((l, box, path));
+            looseWaits.Add((l, box, path, cut));
             Wake();
             return;
         }
         if (image(path) is not { } icon) return;
         l.Pages.Add(icon);
-        RenderingServer.CanvasItemAddTextureRect(l.Id, box, icon.GetRid());
+        var size = icon.GetSize();
+        float wide = size.Y * box.Size.X / box.Size.Y;
+        if (cut && size.X > wide) RenderingServer.CanvasItemAddTextureRectRegion(l.Id, box, icon.GetRid(), new Rect2((size.X - wide) / 2, 0, wide, size.Y));
+        else RenderingServer.CanvasItemAddTextureRect(l.Id, box, icon.GetRid());
     }
 
     void LookForLooseIcons()
@@ -827,8 +842,8 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         looseSeen = assets.ImagesRead;      // before they ask, as with the slots
         for (int i = looseWaits.Count - 1; i >= 0; i--)
         {
-            var (l, box, path) = looseWaits[i];
-            if (assets.ImageReady(As3View.PackImage(path))) DrawIcon(l, box, path);
+            var (l, box, path, cut) = looseWaits[i];
+            if (assets.ImageReady(As3View.PackImage(path))) DrawIcon(l, box, path, cut);
         }
     }
 

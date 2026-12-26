@@ -93,6 +93,7 @@ public partial class HudScene : Node, IUiStageHost
     Ms2.Formats.World.DungeonRoomTable dungeonRooms => hudModel?.Tables?.DungeonRooms;     // the one room table (DungeonRoomTable::GetInstance), shared with the dungeon dialogs
     bool damageShot;                        // --damageshot: hits, exp, meso and a quest item's gain on the own player, then a
                                             // monster's critical, miss and block and the player's miss and block
+    Ms2.Quest.IQuestState progressQuests = null;        // a scene check's own quest state, instead of the fixture's
     bool questFixture;                      // --questlog-fixture: the shot's quest log lists made-up quest state (QuestShotState)
 
     public override void _Ready()
@@ -730,6 +731,7 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneMarket();
         RelayoutPhoneTrade();
         RelayoutPhonePartySearch();
+        RelayoutPhoneProgress();
         RelayoutPhoneHouse();
         RelayoutPhoneFurniture();
         optionDialog?.RefreshScaleRange();      // an open Interface tab: the UI scale slider's range follows the window
@@ -2007,7 +2009,7 @@ public partial class HudScene : Node, IUiStageHost
             UpperHpBar = TargetBar,
             TickMs = () => (uint)Time.GetTicksMsec(),
             IsClassicBanners = () => Settings.ClassicSystemBanners,
-            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhoneWork(text) || SayInPhoneMerge(text) || SayInPhoneScroll(text) || SayInPhonePartySearch(text),
+            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhoneWork(text) || SayInPhoneMerge(text) || SayInPhoneScroll(text) || SayInPhonePartySearch(text) || SayInPhoneProgress(text),
         };
         SystemText.SystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound (the emergency line's "emergency_notice")
         SystemText.MessageShown += GameTts.SpeakNotice;      // opt-in accessibility TTS across all system notice paths
@@ -4040,10 +4042,10 @@ public partial class HudScene : Node, IUiStageHost
             perf?.Done();
             fieldCodes ??= QuestTable.FieldCodes(assets.Packs);
             var live = Ms2Godot.Net.LiveSession.Instance;
-            IQuestState state = questFixture ? new QuestShotState(questTable, data.Player.Level)
+            IQuestState state = progressQuests ?? (questFixture ? new QuestShotState(questTable, data.Player.Level)
                 : live?.GameSession != null
                     ? live.QuestStartState(assets.Packs, questTable)   // kept by the quest tracker across level-ups and job changes: asked again at each use
-                    : new NoQuestState(data.Player.Level);
+                    : new NoQuestState(data.Player.Level));
             return new QuestLog(questTable, state) { Meta = fieldMeta, FieldCodes = fieldCodes, CurrentField = () => xblockFieldId };
         }
         catch (Exception e) { GD.PushWarning("quest log: " + e.Message); return null; }
@@ -4962,7 +4964,7 @@ public partial class HudScene : Node, IUiStageHost
                 gameMenu?.OnDialogClosed(hudModel.IsFeatureEnabled(Ms2.Ui.Hud.AdventureLevelTable.MissionFeature) ? 0x4f67 : 0x4f87);
             };
         }
-        adventureLevelMovie = new MovieDialog(assets, adventureLevel, hudModel, ScreenMode.PixelSize(GetWindow()));
+        adventureLevelMovie = NewAdventureView();
         uiRoot.AddChild(adventureLevelMovie);
         gameMenu?.OnDialogOpened(hudModel.IsFeatureEnabled(Ms2.Ui.Hud.AdventureLevelTable.MissionFeature) ? 0x4f67 : 0x4f87);
     }
@@ -5198,6 +5200,7 @@ public partial class HudScene : Node, IUiStageHost
                 adventureBar?.SetPoint(0);
                 break;
             case Ms2.Net.Packets.PrestigeMessage.ClaimResult c:
+                adventureLevel?.ClaimAnswered();
                 if (c.Result != 1) break;
                 // :8871-8897: the feature's dialog is found by FindObject, open or not (0x4f67 is made at start by
                 // CreateAllDialogs); its RefreshLevelGuide, then the menu count, which a closed window updates too
@@ -5206,6 +5209,7 @@ public partial class HudScene : Node, IUiStageHost
                 gameMenu?.UpdateNotifyCount(missions ? 0x4f67 : 0x4f87);
                 break;
             case Ms2.Net.Packets.PrestigeMessage.MissionList ml:
+                adventureLevel?.MissionsAnswered();
                 if (!missions || ml.Result != 1 || !open) break;
                 adventureLevel.RefreshMissionList();
                 if (ml.Kind == 7 && gameMenuMovie == null) break;
@@ -8469,6 +8473,7 @@ public partial class HudScene : Node, IUiStageHost
         BlackMarketTick();                   // UIBlackMarketDialog::vfunc_15
         ShopTick();                          // UIShopDialog::vfunc_72
         DailyMissionFrame();
+        if (AdventureLevelUp) adventureLevel.Update();
         StampEventFrame();                   // NotifyGameStart's FUN_140ed7f90
         CashAttendTick();                    // UICashAttendDialog::vfunc_15
         VipTick();                           // UIVIPDialog::vfunc_72 & UIVIPGoodsShopDialog::vfunc_72

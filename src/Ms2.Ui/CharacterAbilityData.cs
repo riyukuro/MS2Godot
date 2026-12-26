@@ -61,8 +61,9 @@ public sealed class CharacterAbilityData
     public uint Total(int? level, uint defaultPoint) =>
         level is not { } lv ? 0u : (uint)((ushort)lv - StartLevel + (int)defaultPoint + Points);
 
-    /// <summary>FUN_140f29e00: the points left, (int)(<see cref="Total"/> - the learned count).</summary>
-    public int Remain(int? level, uint defaultPoint) => (int)(Total(level, defaultPoint) - (uint)Ids.Count);
+    /// <summary>FUN_140f29e00: the points left, (int)(<see cref="Total"/> - the learned count). With more learned than points
+    /// the client goes below 0: its window writes 4294967289 points and still asks to learn. Here none are left.</summary>
+    public int Remain(int? level, uint defaultPoint) => Math.Max(0, (int)(Total(level, defaultPoint) - (uint)Ids.Count));
 
     /// <summary>
     /// FUN_140f29ea0: the reset cooldown left in seconds: 0 without a reset; else the time since it against
