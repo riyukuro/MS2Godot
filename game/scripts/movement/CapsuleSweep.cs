@@ -49,7 +49,7 @@ static unsafe class CapsuleSweep
 
     static Api* Load()
     {
-        if (System.Environment.GetEnvironmentVariable("MS2_CAPSULE_SWEEP") == "managed" || !ClassDB.ClassExists(ClassName))
+        if (TestHooks.Env(Hook.CAPSULE_SWEEP) == "managed" || !ClassDB.ClassExists(ClassName))
         {
             GD.Print("movement: capsule sweep in C# (stock engine)");
             return null;
