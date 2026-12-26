@@ -8297,6 +8297,7 @@ public partial class HudScene : Node, IUiStageHost
         TickPhotoMode();                                      // client-only Photo Mode exit guards
         ChatLog.Process();                                    // UIMessengerBrowser::vfunc_15
         if (CommunityPopup is { IsOpen: true }) CommunityPopup.Tick(delta);   // UICommunityPopup::vfunc_15
+        TickNativeTicker();
         foreach (var (_, c) in messengers) c.Process();      // UIMessenger::vfunc_15
         groupBrowser?.Process();                              // UIGroupMessengerBrowser::vfunc_15
         TickPhoneChat(delta);

@@ -50,7 +50,7 @@ public static class NoticeFit
     /// <param name="older">It stands above the line's newest text, <paramref name="below"/> rows further up than the client has it.</param>
     /// <param name="tail">The empty rows at the text's end: the movie hands a line on as html, whose paragraph leaves one.</param>
     /// <param name="rows">The rows the text takes in a field like that, the empty ones with them.</param>
-    internal static NoticeText Fit(in NoticeKind kind, in NoticeRoom room, RectD home, double line, bool older, int below, int tail, bool empty, Func<NoticeText, int> rows)
+    internal static NoticeText Fit(in NoticeKind kind, in NoticeRoom room, RectD home, double line, bool older, int below, int tail, bool empty, Func<NoticeText, int> rows, double smallest = Smallest)
     {
         double size = 1, high = Math.Max(home.H, (Rows + tail) * line + 4), scale = room.Scale;
         float widest = room.Widest / kind.Swell, half = Math.Min(room.Half, widest);
@@ -60,7 +60,7 @@ public static class NoticeFit
         if (now > kind.Lines) { (half, size) = (widest, 1); now = Count(); }
         // one line needs letters less small than two: the first size that makes one
         while (now > 1 && size > kind.Small) { size = Math.Max(kind.Small, size - .02); now = Count(); }
-        while (now > Rows && size > Smallest) { size -= .05; now = Count(); }
+        while (now > Rows && size > smallest) { size -= .05; now = Count(); }
         int extra = Math.Clamp(now, 1, Rows) - 1;
         double letters = empty ? 0 : (extra + 1) * line * size;
         // an older line ends where the new one begins, so one of two lines goes up
@@ -77,10 +77,11 @@ public static class NoticeFit
         }
     }
 
-    /// <summary>The announcement over all windows, which stands by itself: up to two rows from its field's top down.</summary>
+    /// <summary>The announcement over all windows, which stands by itself: up to two rows from its field's top down.
+    /// Its letters are twice as large as a line's, so a long text may have half of them.</summary>
     /// <param name="rows">The rows the text takes in a field like that.</param>
     public static NoticeText Announcement(in NoticeRoom room, RectD home, double line, bool empty, Func<NoticeText, int> rows) =>
-        Fit(new NoticeKind(0, "", 0, 0), room, home, line, false, 0, 0, empty, rows);
+        Fit(new NoticeKind(0, "", 0, 0), room, home, line, false, 0, 0, empty, rows, .5);
 
     /// <summary>Where the announcement at <paramref name="x"/>, <paramref name="y"/> of the stage is drawn.</summary>
     public static Touch.FitPlace AnnouncementPlace(in NoticeRoom room, double x, double y) =>

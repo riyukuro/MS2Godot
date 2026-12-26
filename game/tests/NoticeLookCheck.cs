@@ -27,6 +27,7 @@ public partial class NoticeLookDriver : Node
 {
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     const double Frame = 1000.0 / 60;
+    long seconds = 5000;     // the server's, for the ticker
     static readonly Color Back = new(0.45f, 0.55f, 0.4f);
     readonly ulong startMs = Time.GetTicksMsec();
     HudScene hud;
@@ -188,6 +189,9 @@ public partial class NoticeLookDriver : Node
     /// letters'.</summary>
     static bool EdgesOnly(string name, int frame) =>
         name.StartsWith("news") && frame is > 5 and < 20 || name.StartsWith("interact") && frame is > 2 and < 18 || name.StartsWith("quest")
+        // the ticker's light while it crosses the middle: its mask has round corners, and in the movie's view such a mask swallows part of
+        // the light added under it (with a plain rectangle in its place both are the same to the pixel)
+        || name == "ticker" && frame is 40 or 500
         // the letter's text while it is larger than it stands, and the megaphone's in the frames it rolls in: letters at a part of a pixel
         || name == "letter" && frame is 5 or 20 or 75 or 150 || name == "guilds" && frame == 70
         || name.Contains("-long") || name.Contains("-text");
@@ -281,9 +285,28 @@ public partial class NoticeLookDriver : Node
         await Case(part, "announcement-again", f => { if (f is 0 or 50) Said(f == 0 ? Short : "Another one."); }, 40, 55, 90);
     }
 
+    async Task Ticker(string how, bool all)
+    {
+        var part = new Part("ticker", "communityPopup", "ShowCommunityPopup", () => hud.CommunityPopup.PartHost != null,
+            () => { hud.CommunityPopup.Tick(Frame / 1000); hud.CommunityPopup.Native?.Step(); }, () => { while (hud.CommunityPopup.IsOpen) { seconds += CommunityPopupController.LineSeconds + 1; hud.CommunityPopup.Tick(0); } }, Late: true);
+        Action<int> Said(string text) => Once(() => { hud.CommunityPopup.Show(text, ""); Own(part); });
+        hud.SetProcess(false);      // it scrolls the line by the time of the real frames
+        await Case(part, "ticker" + how, Said(Short), all ? new[] { 1, 40, 70, 95, 120, 330, 500 } : new[] { 330 });
+        if (all) await Case(part, "ticker-long", Said(Marked + Long), 330, 700);
+        hud.SetProcess(true);
+    }
+
+    async Task All(string how, bool all)
+    {
+        await Lines(how, all);
+        await Announcements(how, all);
+        await Ticker(how, all);
+    }
+
     async Task Run()
     {
-        hud.SystemText.TickMs = hud.TopLayer.TickMs = () => (uint)tick;
+        hud.SystemText.TickMs = hud.TopLayer.TickMs = hud.CommunityPopup.TickMs = () => (uint)tick;
+        hud.CommunityPopup.ServerTime = () => seconds;
         var ground = new CanvasLayer { Layer = 9 };
         AddChild(ground);
         ground.AddChild(new ColorRect { Color = Back, Size = new Vector2(8000, 5000), MouseFilter = Control.MouseFilterEnum.Ignore });
@@ -291,22 +314,22 @@ public partial class NoticeLookDriver : Node
         (int text, int scale) = (Settings.TextSize, Settings.UiScale);
         void Scale(int percent) { Settings.UiScale = percent; UiScale.SetExtraScale(percent); }
 
-        await Lines("", true); await Announcements("", true);
-        foreach (int percent in new[] { 150, 200 }) { Settings.TextSize = percent; await Lines("-text" + percent, false); await Announcements("-text" + percent, false); }
+        await All("", true);
+        foreach (int percent in new[] { 150, 200 }) { Settings.TextSize = percent; await All("-text" + percent, false); }
         Settings.TextSize = text;
         Settings.ReadableFont = !font;
-        await Lines("-font", false); await Announcements("-font", false);
+        await All("-font", false);
         Settings.ReadableFont = font;
         Scale(150);
         await Frames(10);
-        await Lines("-scale150", false); await Announcements("-scale150", false);
+        await All("-scale150", false);
         Scale(scale);
         foreach (var size in new[] { new Vector2I(1920, 1080), new Vector2I(2400, 1080), new Vector2I(3840, 2160) })
         {
             GetWindow().Size = size;
             await Frames(10);
             if (GetWindow().Size != size) Fail($"the window is {GetWindow().Size}, not {size}");
-            await Lines($"-window{size.X}x{size.Y}", false); await Announcements($"-window{size.X}x{size.Y}", false);
+            await All($"-window{size.X}x{size.Y}", false);
         }
         Settings.OriginalInventory = original;
     }

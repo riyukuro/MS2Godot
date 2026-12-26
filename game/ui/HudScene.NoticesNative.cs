@@ -61,6 +61,8 @@ public partial class HudScene
         if (Settings.OriginalInventory || assets == null) return;
         if (topLayerArt == null && topLayerArtStarted == null && !topLayerArtBroken)
             topLayerArtStarted = Native.NativeWindowArt.Start(assets, Native.TopLayerNotifyCanvas.Movie, Native.TopLayerNotifyCanvas.Ask);
+        if (communityPopupArt == null && communityPopupArtStarted == null && !communityPopupArtBroken)
+            communityPopupArtStarted = Native.NativeWindowArt.Start(assets, Native.CommunityPopupCanvas.Movie, Native.CommunityPopupCanvas.Ask);
     }
 
     Native.NativeWindowArt TopLayerArt() =>
@@ -88,5 +90,36 @@ public partial class HudScene
         if (TopLayerArt() != null == (TopLayer.PartHost != null)) return;
         if (TopLayer.KeepMessage()) topLayer = topLayer.ReplacedBy(NewTopLayer);
         else TopLayer.Hide();
+    }
+
+    Native.NativeWindowArt communityPopupArt;
+    Task<Native.NativeWindowArt> communityPopupArtStarted;
+    bool communityPopupArtBroken;
+
+    Native.NativeWindowArt CommunityPopupArt() =>
+        PartArt(ref communityPopupArt, ref communityPopupArtStarted, ref communityPopupArtBroken, Native.CommunityPopupCanvas.Movie, Native.CommunityPopupCanvas.Ask, "ticker");
+
+    /// <summary>The dialog of the one-line ticker: without a movie, or the movie.</summary>
+    MovieDialog NewCommunityPopup()
+    {
+        var window = ScreenMode.PixelSize(GetWindow());
+        if (CommunityPopupArt() == null) return new MovieDialog(assets, CommunityPopup, NewModel(), window);
+        var dialog = new MovieDialog(assets, CommunityPopup, NewModel(), window, native: NativeCommunityPopup.NewHost(CommunityPopup)) { PlacedByOwner = true };
+        if (CommunityPopup.Native is not { } part) return dialog;
+        dialog.View.AddNative(part.Root, () => new Native.CommunityPopupCanvas(part, assets, communityPopupArt, dialog.View.ResolveImage, what =>
+        {
+            RefusePart(ref communityPopupArt, ref communityPopupArtBroken, "ticker", what);
+            if (IsInsideTree()) ShowCommunityPopup();
+        }));
+        return dialog;
+    }
+
+    /// <summary>Gives a line that scrolls to the canvas or back to the movie, by the option.</summary>
+    void ShowCommunityPopup()
+    {
+        if (communityPopup == null || !IsInstanceValid(communityPopup)) return;
+        if (CommunityPopupArt() != null == (CommunityPopup.PartHost != null)) return;
+        CommunityPopup.KeepLine();
+        communityPopup = communityPopup.ReplacedBy(NewCommunityPopup);
     }
 }

@@ -36,6 +36,7 @@ public partial class NativeArtCostCheck : Node
         ("cast bar", CastBarCanvas.Movie, CastBarCanvas.Ask, 260),
         ("system lines", SystemTextCanvas.Movie, SystemTextCanvas.Ask, 2200),
         ("announcement", TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, 30),
+        ("ticker", CommunityPopupCanvas.Movie, CommunityPopupCanvas.Ask, 150),
         ("bag", "uiinventorydialog", BagCanvas.Ask, 1050),
         ("character", CharacterCanvas.Movie, CharacterCanvas.Ask, 2650),
         ("skill", SkillCanvas.Movie, SkillCanvas.Ask, 4400),

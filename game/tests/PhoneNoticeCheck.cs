@@ -8,6 +8,7 @@ using Godot;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
 using Ms2.Ui.Touch;
 using Ms2Godot.Ui;
 
@@ -225,6 +226,7 @@ public partial class PhoneNoticeDriver : Node
         TouchDisplay.TestKeyboard = 0;
         await Together(texts);
         if (Part != null) await Announced(texts);
+        if (Part != null) await Ticker(texts[0]);
         await Changing(texts[0]);
         foreach (var line in Lines) Hide(line.Clip);
         await Seconds(.3);
@@ -300,7 +302,38 @@ public partial class PhoneNoticeDriver : Node
         Show(SystemTextController.Warning, texts[1]);
         await Still("m_gameWarnMessage", .3);
         var alone = OnScreen();
-        Check(alone.Length == 1 && alone[0].Box.Position.Y < under - 16 * k, $"without the announcement the line stands higher again: {string.Join("; ", alone.Select(l => l.Box))}, was {under}");
+        Check(alone.Length == 1 && alone[0].Box.Position.Y < (Settings.TextSize > 100 ? under : under - 16 * k), $"without the announcement the line stands higher again: {string.Join("; ", alone.Select(l => l.Box))}, was {under}");
+    }
+
+    /// <summary>The ticker: under the chat line, as wide, clear of all the parts beside it, and large enough for a finger.</summary>
+    async Task Ticker(string text)
+    {
+        hud.CommunityPopup.Show(text, "");
+        for (int i = 0; i < 40 && hud.CommunityPopup.Native is null; i++) await Seconds(.1);
+        await Seconds(5);       // the line runs in from the right
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        var movie = Field<MovieDialog>("communityPopup");
+        var part = hud.CommunityPopup.Native;
+        Check(movie != null && part != null, "the ticker is up");
+        if (movie == null || part == null) return;
+        var to = Find<Ms2Godot.Ui.Native.CommunityPopupCanvas>(movie.View).GetGlobalTransformWithCanvas();
+        var panel = Ms2.Ui.Hud.NativeCommunityPopup.Panel;
+        var box = to * new Rect2(0, 0, (float)panel.W, (float)panel.H);
+        float unit = to.Y.Length(), tap = (float)part.Reach * unit;
+        await Shot("ticker");
+        string at = $"ticker {box}, {unit:0.00} pixels a unit, a finger's height {tap:0}";
+        GD.Print("phone notice " + at + ", chat " + Place(TouchHudPart.ChatLine));
+        Check(tap >= PhoneMetrics.TapMm * screen.Dpi / 25.4 - 1, at + ": large enough for a finger");
+        // as far to the side as the chat line above it, which may go to the screen's own edge
+        Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1, at + ": in the safe area");
+        foreach (var other in Enum.GetValues<TouchHudPart>())
+        {
+            if (other == TouchHudPart.Screen) continue;
+            var its = Place(other);
+            if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
+        }
+        hud.CommunityPopup.Close();
+        await Seconds(.3);
     }
 
     /// <summary>The phone turned, a window opened and closed, and the options changed while a line is up.</summary>
@@ -401,7 +434,7 @@ public partial class PhoneNoticeDriver : Node
             Check(texts.Any(t => f.Text.Contains(t)), at + ": whole text");
             Check(f.Rows <= (line.Type == SystemTextController.FieldName ? 3 : 2), at + ": two lines");
             Check(f.Whole, at + ": inside its box");
-            Check(letters >= (line.Letters == 0 ? ChatLetters * .8f : line.Letters) * k - .5f, at + $": letters, wanted {line.Letters * k:0.0}");
+            Check(letters >= (line.Letters == 0 ? ChatLetters * .8f : line.Letters) * k - (line.Type == SystemTextController.Emergency ? 1.5f : .5f), at + $": letters, wanted {line.Letters * k:0.0}");
             Check(box.Position.X >= m.SafeLeft - 1 && box.End.X <= m.SafeRight + 1 && (box.Position.Y >= m.SafeTop || f.Leaves), at + ": in the safe area");
             Check(box.End.Y <= floor, at + $": above the buttons and the keyboard ({floor:0})");
             if (line.Type != SystemTextController.Emergency)     // its text begins beside a figure

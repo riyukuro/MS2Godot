@@ -66,6 +66,29 @@ public partial class HudScene
         m.FitTo(NoticeFit.AnnouncementPlace(room, at.x, at.y));
     }
 
+    /// <summary>The ticker: on a phone it stands under the chat line and is as wide, on the same side, above the buttons.</summary>
+    void TickNativeTicker()
+    {
+        if (communityPopup is not { Released: false } m || CommunityPopup?.Native is not { } part || m.Host?.Entity is not AsDisplayObject at) return;
+        part.Step();
+        if (PhoneWindows.Form != WindowForm.Phone)
+        {
+            part.Reach = 0;
+            m.FitTo(null);
+            return;
+        }
+        var place = TickerPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, TickerBeside(TouchHudPart.ChatLine), TickerBeside(TouchHudPart.EventEntrance), TickerBeside(TouchHudPart.Buttons));
+        part.Reach = place.Reach;
+        m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
+    }
+
+    RectD TickerBeside(TouchHudPart part)
+    {
+        if (!touchPlaced || PhoneWindows.Covers) return default;
+        var b = TouchPlaceBox(part);
+        return new(b.Position.X, b.Position.Y, b.Size.X, b.Size.Y);
+    }
+
     /// <summary>The lowest pixel of the announcement on a phone, 0 without one: the lines stand under it.</summary>
     float AnnouncementFoot => TopLayer?.Native is { Frame: >= 0, PhoneRoom: { } room } part ? room.Top + (float)part.High * room.Scale : 0f;
 
