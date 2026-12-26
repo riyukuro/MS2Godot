@@ -5848,6 +5848,7 @@ public partial class HudScene : Node, IUiStageHost
             AdventureBarCount = () => Ms2Godot.Net.LiveSession.Instance?.AdventurerBarCount ?? 0,
             SkyFortressEnabled = SkyFortressMenuEnabled,
             PostboxQuests = PostboxQuests, QuestType = PostboxQuestType,
+            OnGlobalSurvivalField = () => Ms2Godot.Net.LiveSession.Instance is { GlobalSurvivalKind: not 0 },
             MenuTexts = GameMenuPopupTexts,
         };
         // Live, the menu opens at the own MyPC (GameSceneHudOpen), after CharacterAbility() ran at the HUD build: it takes the
