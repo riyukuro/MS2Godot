@@ -751,7 +751,7 @@ public sealed class ModelBuilder
     {
         // the character form of a mesh the engine read itself is made there, with no array of it here
         var mesh = instanceColor || vertexColor || effectMorph != null ? null
-            : m.Geometry != null ? NativeMeshes.Take(m, skin, uv2, shared) : skin && uv2 == DetailOnUv2(m) && shared == !m.Skinned ? TakeAhead(m) : null;
+            : NativeMeshes.Take(m, skin, uv2, shared);
         if (mesh == null)
         {
             var arrays = MeshArrays(m, out ulong format, skin, instanceColor, uv2, vertexColor, effectMorph, fieldColor);
@@ -772,27 +772,6 @@ public sealed class ModelBuilder
         if (instanceColor && effectMorph == null) FaceSources.AddOrUpdate(mesh, m);   // field meshes: their model stays in the field's cache
         return mesh;
     }
-
-    /// <summary>Meshes a worker made of arrays read here (<see cref="MeshAhead"/>), until <see cref="BuildMesh"/> takes them.</summary>
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelMesh, ArrayMesh> aheadMeshes = new();
-
-    /// <summary>On a worker: the engine mesh of a mesh the engine does not read itself (one with a morph, or its copy at another
-    /// weight), in the form of <see cref="SharedMesh"/>, so that the main thread only gives it its material.</summary>
-    internal static void MeshAhead(ModelMesh m)
-    {
-        if (m.Geometry != null || m.Shimmer || m.Lines || !EngineCalls.Enter()) return;
-        try
-        {
-            using var arrays = MeshArrays(m, out ulong format, uv2: DetailOnUv2(m));
-            var mesh = new ArrayMesh();
-            if (!m.Skinned) format |= DrawTables.MeshFlag;
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
-            aheadMeshes.AddOrUpdate(m, mesh);
-        }
-        finally { EngineCalls.Leave(); }
-    }
-
-    static ArrayMesh TakeAhead(ModelMesh m) => aheadMeshes.TryGetValue(m, out var made) && aheadMeshes.Remove(m) ? made : null;
 
     /// <summary>A line list mesh (<see cref="ModelMesh.Lines"/>) as the client draws it: D3DPT_LINELIST of its index pairs
     /// (NiDX9Renderer::GetDX9PrimitiveFromNiMeshPrimitiveType, NiDX9Renderer.cpp:4876-4905), one pixel wide. Such a mesh has

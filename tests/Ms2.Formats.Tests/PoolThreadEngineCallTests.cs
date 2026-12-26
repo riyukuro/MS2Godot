@@ -252,8 +252,8 @@ public class PoolThreadEngineCallTests
             "the same way; the main thread only reads a model after the task ends; the engine meshes (NativeMeshes.Ahead) and shaders " +
             "(ModelBuilder.ReadyShaders, EffectInstance.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
         new("net/EquipApplier.Prep.cs", "Task.Run(() => MakeMorphs(make))", null,
-            "a worn hair's and cap's meshes at the player's own weights: ModelMesh.WithPositions and CapPlacementMath (Ms2.Formats, " +
-            "arrays), then ModelBuilder.MeshAhead (its ArrayMesh made of the arrays under EngineCalls.Enter); the count is Interlocked, a " +
+            "a worn hair's and cap's meshes at the player's own weights: ModelMesh.AtWeight (Ms2.Formats arrays, or " +
+            "the engine reader's own memory), then NativeMeshes.Ahead (its ArrayMesh made under EngineCalls.Enter); the count is Interlocked, a " +
             "failure's line goes through EngineCalls, and the main thread takes the finished copy (MorphMesh)"),
         new("net/EquipApplier.Prep.cs", "Task.Run(read)", null,
             "the item table files of entering players' gear ahead of the models' list, each file once for every prep that needs it: " +

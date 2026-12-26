@@ -405,8 +405,8 @@ public sealed partial class EquipApplier
             ModelMesh copy = null;
             try
             {
-                copy = m.WithPositions(CapPlacementMath.MorphedPositions(m.HairMorph ?? m.CapMorph, w));
-                ModelBuilder.MeshAhead(copy);
+                copy = m.AtWeight(w);
+                NativeMeshes.Ahead(copy);
                 System.Threading.Interlocked.Increment(ref MorphWorkerMade);
             }
             catch (Exception ex) { copy = null; EngineCalls.Warn($"gear prep: morph of {m.Name}: {ex.Message}"); }

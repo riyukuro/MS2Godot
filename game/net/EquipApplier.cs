@@ -313,16 +313,16 @@ public sealed partial class EquipApplier
 
     ArrayMesh Mesh(ModelMesh m) => meshes.TryGetValue(m, out var am) ? am : meshes[m] = mb.SharedMesh(m);
 
-    /// <summary>A cap "Editable Mesh" or a hair "HR" mesh drawn with its morph <paramref name="morph"/> at weight <paramref name="w"/>
-    /// (CapPlacementMath.MorphedPositions), one mesh per weight. A beauty shop slider makes a new weight per step: past
+    /// <summary>A cap "Editable Mesh" or a hair "HR" mesh drawn with its morph at weight <paramref name="w"/>
+    /// (<see cref="ModelMesh.AtWeight"/>), one mesh per weight. A beauty shop slider makes a new weight per step: past
     /// <see cref="MorphMeshesKept"/> the table starts over (the meshes drawn stay on their nodes).</summary>
-    (ModelMesh Mesh, ArrayMesh Drawn) MorphMesh(ModelMesh m, MorphAnim morph, float w)
+    (ModelMesh Mesh, ArrayMesh Drawn) MorphMesh(ModelMesh m, float w)
     {
         if (morphMeshes.TryGetValue((m, w), out var made)) return made;
         if (morphMeshes.Count >= MorphMeshesKept) morphMeshes.Clear();
         ModelMesh copy;
         if (morphWork.Remove((m, w), out var work) && work.GetAwaiter().GetResult() is { } ahead) copy = ahead;
-        else { copy = m.WithPositions(CapPlacementMath.MorphedPositions(morph, w)); MorphMainMade++; }
+        else { copy = m.AtWeight(w); MorphMainMade++; }
         return morphMeshes[(m, w)] = (copy, mb.SharedMesh(copy));
     }
 
@@ -722,7 +722,7 @@ public sealed partial class EquipApplier
                 if (w0.Equals(hair.HairWeight0) && w1.Equals(hair.HairWeight1)) return;
                 read = true;
             }
-            var (copy, drawn) = MorphMesh(m, m.HairMorph, HairMorphMath.PartOf(m.FileName) == 1 ? w1 : w0);
+            var (copy, drawn) = MorphMesh(m, HairMorphMath.PartOf(m.FileName) == 1 ? w1 : w0);
             ModelBuilder.SetDrawnMesh(mi, drawn);   // its glow and shadow twins draw the morph too
             (hair.Morphed ??= new())[mi] = copy;
         }
@@ -795,7 +795,7 @@ public sealed partial class EquipApplier
             if (!w.Equals(cap.CapMorphWeight))
             {
                 foreach (var (mi, m) in cap.Picks)
-                    if (m.CapMorph != null && GodotObject.IsInstanceValid(mi)) ModelBuilder.SetDrawnMesh(mi, MorphMesh(m, m.CapMorph, w).Drawn);
+                    if (m.CapMorph != null && GodotObject.IsInstanceValid(mi)) ModelBuilder.SetDrawnMesh(mi, MorphMesh(m, w).Drawn);
                 cap.CapMorphWeight = w;
             }
             look.Cap = new CapPlacement { Roots = roots.Count };
