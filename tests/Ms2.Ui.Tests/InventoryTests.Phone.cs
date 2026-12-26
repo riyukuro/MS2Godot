@@ -743,4 +743,14 @@ public partial class InventoryTests
         Assert.That(f.height * scale, Is.GreaterThan(p.W.SearchTextSize * 1.2), "as high as a line");
         Assert.That(f.HasChosenSize, Is.True);
     }
+
+    /// <summary>The game's sentence in the empty search field is too long in some languages: one whole word is there then, no cut sentence.</summary>
+    [TestCase("seek", "seek"), TestCase("write the words that you are looking for here", "Search"), GameData]
+    public void ThePhonesSearchFieldNeverSaysHalfASentence(string hint, string shown)
+    {
+        Packs();
+        var p = LoadPhone(text: 1.5, words: k => k == "$s_common_input_search_default" ? hint : k.TrimStart('$'));
+        p.W.Settle();
+        Assert.That(p.W.Bar.Find("search").Label, Is.EqualTo(shown));
+    }
 }

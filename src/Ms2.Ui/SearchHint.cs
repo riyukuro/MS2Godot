@@ -12,4 +12,7 @@ public static class SearchHint
     /// <param name="width">The sentence's width at its own size.</param><param name="room">What the field has for it.</param>
     public static string For(string sentence, double width, double room) =>
         string.IsNullOrEmpty(sentence) || width * Least > room ? OwnWords.Of("Search") : sentence;
+
+    /// <summary>A field that cuts a text off instead (the phone's): the sentence when it is whole, else the one word.</summary>
+    public static string Whole(string sentence, double width, double room) => width > room ? OwnWords.Of("Search") : sentence;
 }
