@@ -35,6 +35,20 @@ public static class DeviceTextures
     /// <summary>The time of the conversions and of the reads, in Stopwatch ticks.</summary>
     public static long ConvertTicks, ReadTicks;
 
+    static (int Converted, int FromStore, long ConvertTicks, long ReadTicks) loadFrom;
+
+    /// <summary>A field load begins: <see cref="LoadEnds"/> counts from here.</summary>
+    public static void LoadBegins() => loadFrom = (Converted, FromStore, Interlocked.Read(ref ConvertTicks), Interlocked.Read(ref ReadTicks));
+
+    /// <summary>One log line for a field load on a device that converts: how many textures, and the time of all threads for it.</summary>
+    public static void LoadEnds(string field)
+    {
+        if (!Converts) return;
+        static double Ms(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        GD.Print($"textures: converted {Converted - loadFrom.Converted} in {Ms(Interlocked.Read(ref ConvertTicks) - loadFrom.ConvertTicks):0} ms, "
+            + $"{FromStore - loadFrom.FromStore} kept ones read in {Ms(Interlocked.Read(ref ReadTicks) - loadFrom.ReadTicks):0} ms, for {field}");
+    }
+
     /// <summary>Whether this device needs the conversion.</summary>
     public static bool Converts => convert.Value;
 
