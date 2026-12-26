@@ -6,7 +6,7 @@ using NUnit.Framework;
 
 namespace Ms2.Net.Tests;
 
-/// <summary>The packets only the global client reads or sends: the gift question and its answers. Every
+/// <summary>The packets only the global client reads or sends: the gift question and its answers, the title count of an item. Every
 /// one is read to its end, and the byte after it is still there.</summary>
 public class GlobalOnlyPacketTests {
     const byte End = 0x5A;
@@ -18,8 +18,9 @@ public class GlobalOnlyPacketTests {
     [Test]
     public void TheNumbersAreTheGlobalClients() {
         var g = ProtocolProfile.Gms2; var k = ProtocolProfile.Kms2525;
-        Assert.That((g.Number(Inbound.MsgBox), g.Number(Outbound.MsgBox)), Is.EqualTo(((ushort) 0x124, (ushort) 0xB5)));
+        Assert.That((g.Number(Inbound.MsgBox), g.Number(Outbound.MsgBox), g.Number(Inbound.ItemTitleCount)), Is.EqualTo(((ushort) 0x124, (ushort) 0xB5, (ushort) 0x61)));
         Assert.That((k.Number(Inbound.MsgBox), k.Number(Outbound.MsgBox)), Is.EqualTo(((ushort) 0x122, (ushort) 0xB3)));
+        Assert.That(k.TryInbound(0x61, out var op) && op == Inbound.Buddy, "KMS 0x61 stays the friend list");
     }
 
     [Test]
@@ -39,5 +40,41 @@ public class GlobalOnlyPacketTests {
         Assert.That(Body(new MeretGiftAnswer(5, false)), Is.EqualTo(new byte[] { 1, 5, 0, 0, 0, 0 }));
         Assert.That(Body(new ItemGiftAnswer(5, 0x01020304, true)), Is.EqualTo(new byte[] { 3, 5, 0, 0, 0, 4, 3, 2, 1, 1 }));
         Assert.That(new IOutPacket[] { new MeretGiftAnswer(1, true), new ItemGiftAnswer(1, 2, true) }.Select(p => p.Op), Is.All.EqualTo(Outbound.MsgBox));
+    }
+
+    /// <summary>u8 flag, then 9 groups: one stat option in group 3, one special option in group 4, a merge id each.</summary>
+    static void Options(ByteWriter w) {
+        w.WriteByte(1);
+        for (int i = 0; i < 9; i++) {
+            w.WriteShort((short) (i == 3 ? 1 : 0));
+            if (i == 3) { w.WriteShort(0x10); w.WriteInt(25); w.WriteFloat(0.5f); }
+            w.WriteShort((short) (i == 4 ? 1 : 0));
+            if (i == 4) { w.WriteShort(0x0C); w.WriteFloat(0.25f); w.WriteFloat(3f); }
+            w.WriteInt(100 + i);
+        }
+    }
+
+    [Test]
+    public void TheTitleCountIsReadToTheEnd() {
+        var r = R(w => { w.WriteLong(0x55); w.WriteInt(12); Options(w); });
+        var m = ItemTitleCountMessage.Read(r);
+        AtEnd(r);
+        Assert.That((m.ItemUid, m.Count, m.Options.TitleActive, m.Options.MergeId), Is.EqualTo((0x55L, 12, true, 104)));
+        Assert.That((m.Options.Stat[3][0x10], m.Options.StatRate[3][0x10], m.Options.SpecialRate[4][0x0C], m.Options.Special[4][0x0C]), Is.EqualTo((25, 0.5f, 0.25f, 3)));
+        Assert.That(m.Options.MergeIds, Is.EqualTo(Enumerable.Range(100, 9)));
+    }
+
+    [Test]
+    public void TheBagItemTakesTheCountUpToItsRowsMaximumAndTheOptions() {
+        var bag = new ItemBook();
+        bag.Apply(new ItemMessage.Add(new EquipItem { Id = 20000001, Uid = 0x55 }));
+        long told = 0;
+        bag.Changed += uid => told = uid;
+        var m = ItemTitleCountMessage.Read(R(w => { w.WriteLong(0x55); w.WriteInt(12); Options(w); }));
+        Assert.That(bag.SetTitleCount(m, 10).TitleCount, Is.EqualTo(10), "not above the maximum");
+        Assert.That((bag.Get(0x55).Options, told), Is.EqualTo((m.Options, 0x55L)));
+        Assert.That(bag.SetTitleCount(m, 100).TitleCount, Is.EqualTo(12));
+        Assert.That(bag.SetTitleCount(m, 0).TitleCount, Is.Zero, "a row without a maximum counts nothing");
+        Assert.That(bag.SetTitleCount(m with { ItemUid = 1 }, 10), Is.Null, "not in the bag");
     }
 }

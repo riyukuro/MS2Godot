@@ -17,6 +17,8 @@ public sealed class ItemData
     public int Type, Subtype, IconCode, ItemGroup, SkinType, Rank, Param1, Param2;
     /// <summary>GMS2 data only: a gem's &lt;gem system property&gt; (see <see cref="GemSubtype"/> and <see cref="GemParam"/>).</summary>
     public int GemSystem, GemProperty;
+    /// <summary>GMS2 &lt;title maxCount&gt; (ItemTitle::Load): the count a title item has to reach; 0 for an item without one. See <see cref="ItemTitle"/>.</summary>
+    public int TitleMaxCount;
     // ItemProperty::Load (itemdatastruct.cpp:1122)
     /// <summary>ItemProperty doNotPreview: non-zero keeps the item out of the preview (IsPreviewable).</summary>
     public int DoNotPreview;
@@ -307,6 +309,7 @@ public sealed class ItemData
         if (env.Element("maid") is { Exists: true } maid) Int(maid, "maidID", ref d.MaidElementId);
         if (env.Element("Shop") is { Exists: true } shop) Int(shop, "systemShopID", ref d.SystemShopId);   // GMS2 data only
         if (env.Element("gem") is { Exists: true } gem) { Int(gem, "system", ref d.GemSystem); Int(gem, "property", ref d.GemProperty); }   // GMS2 data only
+        if (env.Element("title") is { Exists: true } title) Int(title, "maxCount", ref d.TitleMaxCount);   // GMS2 ItemTitle::Load; no row of the known data has one
         if (env.Element("property") is { Exists: true } p)
         {
             Int(p, "type", ref d.Type);

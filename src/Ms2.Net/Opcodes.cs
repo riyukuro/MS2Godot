@@ -296,6 +296,7 @@ public enum Inbound : ushort {
     Cash = 0xAD,                // RecvOp Cash (commonfiles/opcodes.h): CCashMarketMan::OnCash @0x140b06020 (networkservice.cpp:694, cashinventorybag.cpp:304); GMS2 0xAF
     SmartRecommendBilling = 0xA0, // RecvOp SmartRecommendBilling (commonfiles/opcodes.h): UISmartRecommendBillingDialog::vfunc_79 @0x14134cbd0 (uismartrecommendbillingdialog.cpp:145); GMS2 0xA2
     MsgBox = 0x122,             // RecvOp MsgBox (commonfiles/opcodes.h): the KMS client has no case for it; GMS2 0x124, CNetworkService::gms2_OnMsgBox (networkservice.cpp:1356)
+    ItemTitleCount = 0x7E61,    // GMS2 only, 0x61 there: CSceneStateGame::OnItemTitleCount (scenestategame.cpp:6756). KMS has no such packet (its 0x61 is Buddy): a number no server sends
     Extension = 0x7E00,         // not the original client's: the server extensions opcode (docs/server-extensions.md), command byte first; only a server whose hello offered extensions sends it
 }
 

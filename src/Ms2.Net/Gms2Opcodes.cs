@@ -294,6 +294,7 @@ static class Gms2Opcodes {
         [Inbound.PlayInstrument] = 0xC9,    // upstream SendOp PlayInstrument
         [Inbound.UgcItemTitle] = 0xFF,      // opcodes-kms2.tsv (inferred, by-model, shift 2; no upstream name)
         [Inbound.MsgBox] = 0x124,           // the GMS2 client's CNetworkService::OnPacket (networkservice.cpp:778)
+        [Inbound.ItemTitleCount] = 0x61,    // the GMS2 client's CSceneStateGame switch
         [Inbound.SetPcBang] = 0xB7,         // upstream SendOp SetPcBang
         [Inbound.SteamCashShop] = 0xEF,     // upstream SendOp SteamCashShop
         [Inbound.PcBangBonus] = 0xA7,       // upstream SendOp PcBangBonus
