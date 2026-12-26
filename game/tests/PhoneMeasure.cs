@@ -195,7 +195,8 @@ public sealed class PhoneMeasure
                     var box = p.Box.Moved(dx, dy);
                     if (p.Kind != PhoneKind.Text || p.Box.Empty || cut.View.Has(box)) continue;      // tall letters are seen of a line whose box begins under the view
                     foreach (var t in p.Texts)
-                        if (!string.IsNullOrWhiteSpace(t.Text)) free.Add((p, ink.Where(t with { X = t.X + dx, Y = t.Y + dy }).Box));
+                        if (!string.IsNullOrWhiteSpace(t.Text) && ink.Where(t with { X = t.X + dx, Y = t.Y + dy }).Box.Intersection(new Rect2(cut.View.X, cut.View.Y, cut.View.W, cut.View.H)) is { Size.Y: > 0 } seen)
+                            free.Add((p, seen));      // what is scrolled out of the view stands beside nothing
                 }
             lined.Clear();
             foreach (var s in parts) Measure(s);
@@ -219,6 +220,7 @@ public sealed class PhoneMeasure
         void Other(double l, double t, double r, double b, bool text = false)
         {
             if (text && r + 1 <= left - 1) r++;      // the soft edge of a letter, or the ground would be taken from it
+            if (text && l - 1 >= right + 1) l--;
             if (text && b + 1 <= top - 1) b++;      // and of the line above or below
             if (text && t - 1 >= bottom + 1) t--;
             // on the side it is farthest away: a tail that hangs a pixel into this line at the row's other end cuts nothing above it
