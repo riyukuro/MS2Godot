@@ -409,6 +409,13 @@ public sealed class PhoneMeasure
             else Middle(s, "its picture", i.Y, i.Bottom);
             if (p.Texts.Count == 1) Middle(s, "its text", ink.Where(p.Texts[0] with { Y = p.Texts[0].Y + s.Dy }).Middle);
         }
+        else if (p.Texts.Count > 0 && p.Icons is [{ } banner] && !PhoneArt.Owns(banner.Name) && banner.Box.X - p.Box.X is var rim && rim == banner.Box.Y - p.Box.Y
+            && rim == p.Box.Right - banner.Box.Right && rim < m.Gap)
+        {
+            // under a file's picture across the whole button the words stand in the middle of the strip that is left
+            double strip = (banner.Box.Bottom + p.Box.Bottom - rim) / 2.0 + s.Dy, off = (top + bottom) / 2 - strip;
+            if (Math.Abs(off) > Off) Fault(a, NameOf(p), $"its words are {off:+0.0;-0.0} from the middle of the strip under its picture");
+        }
         else Middle(s, "its content", top, bottom);
         if (column)
             foreach (var i in p.Icons)

@@ -38,8 +38,8 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
 
     protected override void Build(PhoneArea area)
     {
-        if (area == rooms) BuildRooms(ContentOf(area));
-        else if (area == info) BuildInfo(ContentOf(area));
+        if (area == rooms) BuildRooms(WholeOf(area));
+        else if (area == info) BuildInfo(WholeOf(area));
         else BuildEnter(ContentOf(area));
     }
 
@@ -60,14 +60,15 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
         area(rooms).Clear();
         string group = Model.Group >= 0 && Model.Group < Model.Groups.Count ? PhoneMarkup.Text(Model.Groups[Model.Group]) : "";
         var pick = new PhoneRect(c.X, c.Y, c.W, row);
-        var button = Kit.Button("group", pick, null, OpenGroups);
-        button.Icons.Add(new PhoneIcon(PhoneKit.Next, new PhoneRect(pick.Right - M.S(68), pick.Y + (row - M.S(44)) / 2, M.S(44), M.S(44)), PhoneKit.White));
-        Kit.Put(button, group, M.Text(42), PhoneKit.White, pick.X + M.TextMargin, pick.Y + row / 2, pick.W - M.TextMargin - M.S(84));
+        var button = Kit.Button("group", pick, null, OpenGroups, PhoneLook.Cell);
+        int arrow = M.S(44), rest = pick.W - g - arrow;
+        button.Icons.Add(new PhoneIcon(PhoneKit.Next, new PhoneRect(pick.X + rest, pick.Y + (row - arrow) / 2, arrow, arrow), PhoneKit.InField));
+        Kit.Put(button, group, M.Text(42), PhoneKit.InkOn(PhoneLook.Cell), pick.X + rest / 2, pick.Y + row / 2, rest - 2 * M.TextMargin, align: PhoneAlign.Middle);
         rooms.Parts.Add(button);
 
         var l = rooms.List;
         l.Clear();
-        l.View = new PhoneRect(c.X, c.Y + row + g, c.W, c.H - row - g);
+        l.View = new PhoneRect(c.X, c.Y + row + g, c.W, c.H / (row + g) * (row + g) - g - row - g);       // whole rows only
         l.Rim = M.Rim;
         l.Row = row + g;
         for (int i = 0, y = 0; i < Model.Rooms.Count; i++, y += row + g)
@@ -75,10 +76,9 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
             int at = i;
             var box = new PhoneRect(0, y, c.W, row);
             bool on = i == Model.Room;
-            var part = Kit.Button("room " + i, box, null, () => { if (at != Model.Room) Model.AskRoom(at); }, on ? PhoneLook.CellOn : PhoneLook.Cell);
+            var part = Kit.Button("room " + i, box, PhoneMarkup.Text(Model.Rooms[i]), () => { if (at != Model.Room) Model.AskRoom(at); }, on ? PhoneLook.CellOn : PhoneLook.Cell, size: M.Text(40));
             part.Key = i.ToString();
             part.Chosen = on;
-            Kit.Put(part, PhoneMarkup.Text(Model.Rooms[i]), M.Text(40), on ? PhoneKit.OnCell : PhoneKit.White, M.TextMargin, y + row / 2, c.W - 2 * M.TextMargin);
             l.Parts.Add(part);
         }
         Close(rooms, Math.Max(0, Model.Rooms.Count * (row + g) - g));
@@ -95,7 +95,7 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
     {
         int count = Model.Groups.Count, g = M.Gap;
         if (count == 0) return;
-        int columns = count > 6 ? 2 : 1, lines = (count + columns - 1) / columns;
+        int most = Math.Max(1, (Inside.H - g) / (M.Button + g)), columns = Math.Max(count > 6 ? 2 : 1, (count + most - 1) / most), lines = (count + columns - 1) / columns;
         int w = columns * M.S(760) + (columns + 1) * g, h = lines * (M.Button + g) + g;
         w = Math.Min(w, Inside.W);
         var from = ContentOf(rooms);
@@ -220,7 +220,7 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
     void Told(PhoneList l, string name, string said, uint color, string tip, ref int y, int w)
     {
         var part = Kit.Button(name, new PhoneRect(0, y, w, M.Button), null, () => Say(tip), PhoneLook.Cell);
-        Kit.Put(part, PhoneMarkup.Text(said), M.Text(38), color, M.TextMargin, y + M.Button / 2, w - 2 * M.TextMargin);
+        Kit.Put(part, PhoneMarkup.Text(said), M.Text(38), color, w / 2, y + M.Button / 2, w - 2 * M.TextMargin, align: PhoneAlign.Middle);
         l.Parts.Add(part);
         y += M.Button;
     }
@@ -236,7 +236,7 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
 
     void Slots(PhoneList l, string name, int count, Func<int, string> binding, Func<int, bool> done, ref int y, int w)
     {
-        int cell = M.S(150), gap = M.CellGap, columns = Math.Max(1, (w + gap) / (cell + gap)), shown = 0;
+        int cell = M.Hit(150), gap = M.CellGap, columns = Math.Max(1, (w + gap) / (cell + gap)), shown = 0;
         for (int i = 0; i < count; i++)
         {
             if (binding(i) is not { } item) continue;
@@ -258,18 +258,19 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
     {
         var b = Board;
         enter.Parts.Clear();
-        int g = M.Gap, row = M.Button, foot = row + (b.Solo || b.Search ? row + g : 0);
-        BuildWays(new PhoneRect(c.X, c.Bottom - foot, c.W, foot));
+        int g = M.Gap, row = M.Button, foot = b.Solo || b.Search ? row + g : 0;
+        BuildWays(FootOf(enter));
 
         var l = enter.List;
         int w = c.W, y = 0, n = 0, size = M.Text(38), line = M.Text(58);
         l.Clear();
-        l.View = new PhoneRect(c.X, c.Y, c.W, c.H - foot - g);
+        l.View = new PhoneRect(c.X, c.Y, c.W, c.H - foot);
         l.Rim = M.Rim;
         l.Row = 0;
         void Text(string html, uint color)
         {
             if (string.IsNullOrEmpty(html)) return;
+            if (l.Parts.Count > 0 && l.Parts[^1].Kind == PhoneKind.Button) y += g;
             foreach (var part in PhoneMarkup.Plain(html, color)) y = Kit.Paragraph(l.Parts, "state " + n++, part.Runs, size, g, y, w - 2 * g);
         }
         // A press in the list: the condition is asked again at the tap, the page may be a frame behind.
@@ -295,11 +296,14 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
         {
             y += g;
             var part = Kit.Button("members", new PhoneRect(0, y, w, row), null, () => { if (!string.IsNullOrEmpty(b.MarksTip)) Say(b.MarksTip); }, PhoneLook.Cell);
-            int dot = Math.Min(M.S(34), (w - 2 * M.TextMargin) / b.Marks.Length - M.S(8)), x = M.TextMargin;
+            int dot = Math.Min(M.S(34), (w - 2 * M.TextMargin) / b.Marks.Length - M.S(8)), step = dot + M.S(8), shown = 0;
+            foreach (string mark in b.Marks) if (mark != null && Dots.ContainsKey(mark)) shown++;
+            int x = (w - shown * step + M.S(8)) / 2;
             foreach (string mark in b.Marks)
             {
-                if (mark != null && Dots.TryGetValue(mark, out uint color)) part.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(x, y + (row - dot) / 2, dot, dot), color));
-                x += dot + M.S(8);
+                if (mark == null || !Dots.TryGetValue(mark, out uint color)) continue;
+                part.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(x, y + (row - dot) / 2, dot, dot), color));
+                x += step;
             }
             l.Parts.Add(part);
             y += row;
@@ -307,7 +311,7 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
         Text(b.HelpStatus, PhoneKit.White);
         if (b.HelpCoin) Text(b.HelpCoins, PhoneKit.White);
         if (b.HelpEvent) Text(T("$s_dungeon_room_findHelper_event"), PhoneKit.Gold);
-        if (b.Cooldown && Model.Words("m_cooldownIcon") is { Length: > 0 } wait) { y += g; Text(wait, Soft); }
+        if (b.Cooldown && Model.Words("m_cooldownIcon") is { Length: > 0 } wait) { if (l.Parts.Count > 0 && l.Parts[^1].Kind != PhoneKind.Button) y += g; Text(wait, Soft); }
         if (b.FindHelper) Press("find helper", b.FindHelperLabel, RoomAsk.Help, () => Model.FindHelper(), b.FindHelperTip);
         if (b.FindMember) Press("find member", RoomWindow.FindMemberLabel, RoomAsk.Help, () => Model.FindMember(), b.FindMemberTip);
         if (b.ChangeExpert) Press("change expert", RoomWindow.ChangeExpertLabel, RoomAsk.Expert, () => Model.Expert());
@@ -339,9 +343,9 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
         if (b.Search)
             cells.Add(new("search", PhoneMarkup.Text(T(b.Searching ? "$s_dungeonSearch_cancel_button" : "$s_dungeonSearch_find_button")),
                 () => { if (Free(RoomAsk.Search)) Model.Search(); }, Free(RoomAsk.Search) ? null : ""));
-        if (cells.Count > 0) Kit.ButtonRow(enter.Parts, "ways", new PhoneRect(c.X, c.Y, c.W, row), cells.ToArray(), M.Text(40));
+        if (cells.Count > 0) Kit.ButtonRow(enter.Parts, "ways", new PhoneRect(c.X, c.Y - g - row, c.W, row), cells.ToArray(), M.Text(40));
         bool party = b.PartyOn && Free(RoomAsk.Enter);
-        enter.Parts.Add(Kit.Button("party", new PhoneRect(c.X, c.Bottom - row, c.W, row), PhoneMarkup.Text(T(b.PartyLabel)),
-            () => { if (Board.PartyOn && Free(RoomAsk.Enter)) Model.Party(); }, PhoneLook.Yellow, party ? null : ""));
+        enter.Parts.Add(Kit.Button("party", c, PhoneMarkup.Text(T(b.PartyLabel)),
+            () => { if (Board.PartyOn && Free(RoomAsk.Enter)) Model.Party(); }, PhoneLook.Yellow, party ? null : "", M.Text(40)));
     }
 }

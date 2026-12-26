@@ -19,7 +19,14 @@ public abstract class PhonePlainWindow : PhoneWindow
     protected string T(string key) => Translate(key);
     readonly PhoneSheet details = new();
 
-    protected PhonePlainWindow(PhoneKit kit) : base(kit) { }
+    protected PhonePlainWindow(PhoneKit kit) : base(kit)
+    {
+        int close = M.S(248);
+        CloseEdges = new PhoneRect(Inside.Right - close, Inside.Y, close, Inside.H);
+    }
+
+    /// <summary>The content of an area without buttons at its foot: down to the page's end.</summary>
+    protected PhoneRect WholeOf(PhoneArea a) => ContentOf(a) with { H = Inside.Bottom - M.Gap - ContentTop };
 
     /// <summary>The window opens.</summary>
     public virtual void Start() => MarkAll();

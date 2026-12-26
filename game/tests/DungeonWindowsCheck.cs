@@ -288,8 +288,10 @@ public partial class DungeonWindowsDriver : Node
         foreach (var area in page.Areas.Where(a => !a.Hidden && a.List is { } l && l.Content > l.View.H).ToArray())
         {
             area.List.Scroll.Jump(area.List.Content - area.List.View.H);
+            page.Mark(area);
             await Measure($"{c.Name}-{area.Name}-end", canvas);
             area.List.Scroll.Jump(0);
+            page.Mark(area);
         }
         if (c.Name == "room" && page.Areas.FirstOrDefault(a => a.Find("group") != null) is { } rooms)
         {

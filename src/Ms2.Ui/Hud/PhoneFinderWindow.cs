@@ -30,13 +30,21 @@ public sealed class PhoneFinderWindow : PhonePlainWindow<FinderModel>
     protected override void Build(PhoneArea area)
     {
         if (area == side) Side(area, ContentOf(area));
-        else if (area == rooms) Rooms(area, ContentOf(area));
+        else if (area == rooms) Rooms(area, WholeOf(area));
     }
 
     void Side(PhoneArea area, PhoneRect c)
     {
         var (r, middle, g) = (Model.Reward, c.X + c.W / 2, M.Gap);
-        int size = M.Text(38), line = PhoneKit.LinePitch(size), big = M.Text(72), y = c.Y;
+        int beside = (r.Count.Length > 0 ? 1 : 0) + (r.Exp.Length > 0 ? 1 : 0) + (r.Meso.Length > 0 ? 1 : 0);
+        int cell = Math.Max(M.S(150), M.Tap), size = M.Text(38), big = M.Text(72), y = c.Y;
+        // Large letters on a small screen: only as large as leaves the four buttons their places.
+        int room = FootOf(area).Y - 3 * (g + M.Button) - g - c.Y;
+        int Pitch() => Math.Max(PhoneKit.LinePitch(size), M.S(44) + g / 2);
+        int Block() => Math.Max(cell, beside * Pitch());        // the lines may stand higher than the slot
+        int High(string text, int s) => string.IsNullOrEmpty(text) ? 0 : PhoneKit.LinePitch(s);
+        int Needed() => High(T(Text + "reward_count"), size) + High(r.Weekly, big) + High(r.Daily, size) + g + Block();
+        while (size > M.Least && Needed() > room) { size--; big = Math.Max(size, size * 72 / 38); }
         void Line(string name, string text, int s, uint color)
         {
             if (string.IsNullOrEmpty(text)) return;
@@ -48,33 +56,32 @@ public sealed class PhoneFinderWindow : PhonePlainWindow<FinderModel>
         Line("weekly", r.Weekly, big, PhoneKit.Gold);
         Line("daily", r.Daily, size, PhoneKit.White);
         y += g;
-        int cell = Math.Max(M.S(150), M.Tap);
         var slot = Kit.SlotAt("reward item", 0, new PhoneRect(c.X, y, cell, cell), Details);
         slot.Binding = r.Binding.Length > 0 ? r.Binding : null;
         if (slot.Binding != null) slot.Hold = Details;
         area.Parts.Add(slot);
-        var beside = new List<(string Name, string Text, uint Color)>();
-        if (r.Count.Length > 0) beside.Add(("count", r.Count, PhoneKit.Gold));
-        if (r.Exp.Length > 0) beside.Add(("exp", r.Exp, PhoneKit.White));
-        if (r.Meso.Length > 0) beside.Add(("meso", r.Meso, PhoneKit.White));
-        int left = c.X + cell + g, top = y + (cell - beside.Count * line) / 2 + line / 2;
-        for (int i = 0; i < beside.Count; i++)
+        int pitch = Pitch(), block = Block(), at = y + (block - beside * pitch) / 2 + pitch / 2;
+        void Beside(string name, string text, uint color)
         {
-            var (name, text, color) = beside[i];
-            int x = left, at = top + i * line, coin = name == "meso" ? M.S(44) : 0;
+            if (text.Length == 0) return;
+            int x = c.X + cell + g, coin = name == "meso" ? M.S(44) : 0;
             if (coin > 0)
             {
                 var picture = new PhonePart { Name = "coin", Kind = PhoneKind.Picture, Box = new PhoneRect(x, at - coin / 2, coin, coin) };
                 picture.Icons.Add(new PhoneIcon(PhoneBagWindow.MesoPicture, picture.Box));
                 area.Parts.Add(picture);
-                x += coin + g / 2;
+                x += coin + g;
             }
-            area.Parts.Add(Kit.Text(name, PhoneMarkup.Text(text), size, color, x, at, PhoneAlign.Left, c.Right - x));
+            area.Parts.Add(Kit.Text(name, PhoneMarkup.Text(text), size, color, x, at, PhoneAlign.Left, c.Right - g - x));
+            at += pitch;
         }
-        y += cell + g;
+        Beside("count", r.Count, PhoneKit.Gold);
+        Beside("exp", r.Exp, PhoneKit.White);
+        Beside("meso", r.Meso, PhoneKit.White);
+        y += block + g;
         area.Parts.Add(Kit.Button("steps", new PhoneRect(c.X, y, c.W, M.Button), PhoneMarkup.Text(T(Own + "steps")), () => Model.Detail()));
 
-        var foot = new PhoneRect(c.X, c.Bottom - M.Foot, c.W, M.Foot);
+        var foot = FootOf(area);
         string off = Model.FindEnabled ? null : "", waits = Model.FindEnabled && !Model.MatchWaits ? null : "";
         area.Parts.Add(Model.Matching
             ? Kit.Button("cancel match", foot, Word("find_cancel"), () => { if (Model.Matching && Model.FindEnabled && !Model.MatchWaits) Model.CancelMatch(); }, why: waits)
@@ -117,8 +124,7 @@ public sealed class PhoneFinderWindow : PhonePlainWindow<FinderModel>
         int banner = (int)Math.Round((wide - 2 * rim) * BannerShape), high = banner + 2 * rim + line, y = 0, flat = 0;
         list.Clear();
         list.View = view;
-        list.Rim = M.Rim;
-        list.Row = high + g;
+        list.Row = 0;       // the headings make the rows uneven, so it rests anywhere
         for (int n = 0; n < Model.Groups.Count; n++)
         {
             var group = Model.Groups[n];
@@ -139,9 +145,8 @@ public sealed class PhoneFinderWindow : PhonePlainWindow<FinderModel>
                 var tile = Kit.Button("room " + flat, box, null, () => Model.OpenRoom(room.Id), PhoneLook.Cell);
                 tile.Key = room.Id.ToString();
                 if (room.Banner.Length > 0) tile.Icons.Add(new PhoneIcon(room.Banner, new PhoneRect(box.X + rim, box.Y + rim, wide - 2 * rim, banner)));
+                Kit.Put(tile, PhoneMarkup.Text(room.Title), size, PhoneKit.InkOn(tile.Look), box.X + wide / 2, box.Bottom - rim - line / 2, wide - 2 * g, align: PhoneAlign.Middle);
                 list.Parts.Add(tile);
-                list.Parts.Add(Kit.Text("title " + flat, PhoneMarkup.Text(room.Title), size, PhoneKit.OnCell, box.X + wide / 2, box.Bottom - rim - line / 2, PhoneAlign.Middle,
-                    wide - 2 * g));
             }
             y += (group.Rooms.Count + columns - 1) / columns * (high + g) + g;
         }

@@ -41,8 +41,8 @@ public sealed class PhoneBossRewardWindow : PhonePlainWindow<BossRewardModel>
         else if (area == items)
         {
             int size = M.Text(40), top = c.Y + PhoneKit.LinePitch(size) + M.Gap;
-            area.Parts.Add(Kit.Text("head", PhoneMarkup.Text(T("$s_boss_reward_name")), size, PhoneKit.White, c.X, c.Y + PhoneKit.LinePitch(size) / 2, width: c.W));
-            Items(area, new PhoneRect(c.X, top, c.W, Inside.Bottom - M.Gap - top), Model.Slots, static i => "item " + i);
+            area.Parts.Add(Kit.Text("head", PhoneMarkup.Text(T("$s_boss_reward_name")), size, PhoneKit.White, c.X + M.Gap, c.Y + PhoneKit.LinePitch(size) / 2, width: c.W - 2 * M.Gap));
+            Items(area, new PhoneRect(c.X, top, c.W, WholeOf(area).Bottom - top), Model.Slots, static i => "item " + i);
         }
     }
 }
