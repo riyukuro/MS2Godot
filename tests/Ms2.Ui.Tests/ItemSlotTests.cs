@@ -398,7 +398,8 @@ public class ItemSlotTests
         var badge = Item.Create(tables.Items, badgeId, 1);
         Assert.That(badge, Is.Not.Null, $"gemPetSkinBaseItemID {badgeId}");
 
-        int extractable = 0, withItem = 0, resolved = 0;
+        int extractable = 0, withItem = 0, resolved = 0, own = 0;
+        const string plain = "./Data/Resource/Image/item/icon/default_market.png";   // the badge's row and some pets' have no picture in the files
         foreach (uint petId in tables.Pets.Ids)
         {
             var pet = tables.Pets.Find(petId);
@@ -415,11 +416,13 @@ public class ItemSlotTests
             Assert.That(slotIcon, Is.EqualTo(petItem.IconPath), $"slot icon for pet {pet.Id}");
             Assert.That(tipIcon, Is.EqualTo(petItem.IconPath), $"tooltip icon for pet {pet.Id}");
             Assert.That(slotIcon, Is.Not.Empty, $"non-empty icon for pet {pet.Id}");
+            if (petItem.IconPath == plain) { resolved++; continue; }
+            own++;
             Assert.That(slotIcon, Is.Not.EqualTo(badge.Data.IconPath), $"must not fall back to badge {badgeId} icon");
             resolved++;
         }
-        TestContext.Out.WriteLine($"extractable pets: {extractable}, with item data: {withItem}, resolved icons: {resolved}");
-        Assert.That(resolved, Is.GreaterThan(0));
+        TestContext.Out.WriteLine($"extractable pets: {extractable}, with item data: {withItem}, resolved icons: {resolved}, with a picture of their own: {own}");
+        Assert.That(own, Is.GreaterThan(resolved / 2));
 
         // Unknown pet on type 11 returns "" (CGemPetSkin::vfunc_9 returns 1 even when CPetDataTable::Find is null)
         badge.Record = new Ms2.Net.Packets.EquipItem { Id = badgeId, GemType = 11, GemPetId = 0 };
