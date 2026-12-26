@@ -147,10 +147,12 @@ public partial class HighlightGameMenuTests
         g.StatLeft = 1;
         g.C.UpdateMenu();
         Assert.That(stack.Height, Is.EqualTo(BottomCenterAlignManager.Step));
+        typeof(RecallScrollNotifyController).GetMethod("SetActive", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(stack.Recall, [true]);
         row.SizeFor(74, 40);
-        Assert.That(stack.Height, Is.EqualTo(BottomCenterAlignManager.Step + 84));
+        Assert.That(stack.Height, Is.EqualTo(2 * BottomCenterAlignManager.Step + 84));
+        Assert.That(stack.Recall.Offset, Is.EqualTo(-BottomCenterAlignManager.Step - 84), "an open notice goes up at once");
         row.SizeFor(0);
-        Assert.That(stack.Height, Is.EqualTo(BottomCenterAlignManager.Step));
+        Assert.That((stack.Height, stack.Recall.Offset), Is.EqualTo((2 * BottomCenterAlignManager.Step, -BottomCenterAlignManager.Step)));
     }
 
     /// <summary>Every button on the stage and what a click on it asks for, by the engine's row and by the movie's.</summary>

@@ -159,6 +159,41 @@ public class SystemMenuWindowTests
     }
 
     [Test, GameData]
+    public void ThePlayersOwnChannelIsNotAskedFor([Values] bool phone)
+    {
+        var b = new Bench(phone ? Form.Phone : Form.Window);
+        if (phone) b.Tap(b.Ph.Channels, "channel 2");
+        else { b.OpenList(); b.ClickAt(b.RowPlace(1)); }
+        Assert.That(b.Take(), Is.Empty);
+        // the rest of a double tap on a channel is no press on a line
+        if (phone) b.Tap(SystemMenuEntry.Option); else b.Click(SystemMenuEntry.Option);
+        Assert.That(b.Take(), Is.Empty);
+        b.Later(1000);
+        if (phone) b.Tap(SystemMenuEntry.Option); else b.Click(SystemMenuEntry.Option);
+        Assert.That(b.Take(), Has.Length.GreaterThan(0));
+    }
+
+    [Test, GameData]
+    public void APressLetGoOnAnotherLineAsksForNothing()
+    {
+        var b = new Bench(Form.Window);
+        var (from, to) = (b.Place(SystemMenuEntry.Option), b.Place(SystemMenuEntry.Exit));
+        b.Pc.MouseDown(from.X, from.Y);
+        b.Pc.MouseUp(to.X, to.Y, false);
+        b.Wait();
+        Assert.That((b.Take().Length, b.Boxes.Count), Is.EqualTo((0, 0)));
+    }
+
+    [Test, GameData]
+    public void WithoutChannelsThereIsNoListToOpen()
+    {
+        var b = new Bench(Form.Window, channels: 0);
+        b.Click(SystemMenuEntry.Channel);
+        b.ClickBox();
+        Assert.That((b.Pc.BoxOpen, b.Pc.ListOpen), Is.EqualTo((true, false)));
+    }
+
+    [Test, GameData]
     public void ARefusedChannelGoesBackToThePlayers([Values] bool phone)
     {
         var b = new Bench(phone ? Form.Phone : Form.Window) { Refuses = true };
@@ -238,6 +273,7 @@ public class SystemMenuWindowTests
         var b = new Bench(Form.Window, channels: 3);
         b.OpenList();
         b.Click(SystemMenuEntry.Resume);
+        b.Wait();
         Assert.That((b.Pc.ListOpen, b.Pc.BoxOpen, b.Take().Length), Is.EqualTo((false, true, 0)));
         b.Click(SystemMenuEntry.Resume);
         b.Wait();
@@ -259,6 +295,12 @@ public class SystemMenuWindowTests
         // the channels changed under the mouse: the row pressed is not the row let go
         b.Pc.MouseDown(x, y);
         b.C.Channels = [.. Enumerable.Range(21, 12).Select(i => new ChannelRow(i))];
+        b.C.Notify();
+        b.Pc.MouseUp(x, y, false);
+        Assert.That(b.Take(), Is.Empty);
+        (x, y) = b.RowPlace(b.Pc.Scroll.First + 1);
+        b.Pc.MouseDown(x, y);
+        b.C.Channels = [.. Enumerable.Range(31, 12).Select(i => new ChannelRow(i))];      // as many, but others
         b.C.Notify();
         b.Pc.MouseUp(x, y, false);
         Assert.That(b.Take(), Is.Empty);

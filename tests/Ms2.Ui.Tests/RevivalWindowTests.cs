@@ -253,6 +253,48 @@ public class RevivalWindowTests
         Assert.That(b.Take(), Is.Empty);
     }
 
+    /// <summary>What is off or waits takes no press, looks it, and forgets one that began before.</summary>
+    [Test, GameData]
+    public void AButtonThatWaitsTakesNoPress([Values] bool phone)
+    {
+        var b = new Bench(phone ? Form.Phone : Form.Window);
+        var s = (RevivalState)b.C.Native;
+        var asked = new List<string>();
+        s.ReviveAsked = i => asked.Add("way " + i);
+        s.CouponAsked = on => asked.Add("coupon " + on);
+        var parts = new[] { "free", "paid", "coupon" };
+        (double X, double Y) Place(string part)
+        {
+            if (!phone) return Bench.Middle(part == "coupon" ? b.Pc.CouponBox : b.Pc.ButtonBox(part == "free" ? 1 : 2));
+            var box = b.Part(part).Box;
+            return (box.X + box.W / 2.0, box.Y + box.H / 2.0);
+        }
+        void Down((double X, double Y) at) { if (phone) b.Ph.MouseDown(at.X, at.Y); else b.Pc.MouseDown(at.X, at.Y); }
+        void Up((double X, double Y) at) { if (phone) b.Ph.MouseUp(at.X, at.Y, false); else b.Pc.MouseUp(at.X, at.Y, false); }
+        void Off(bool off) { s.SetWaiting(off, off); s.SetCoupon(s.CouponOn, !off); }
+        foreach (var part in parts)
+        {
+            var at = Place(part);
+            Down(at);
+            Off(true);
+            Up(at);
+            b.Later(1000);
+            Off(true);
+            Down(at);
+            if (phone) Assert.That(b.Part(part).Look, Is.EqualTo(PhoneLook.Off), part);
+            else Assert.That(b.Pc.Pressed, Is.EqualTo(RevivalSpot.None), part);
+            Up(at);
+            b.Later(1000);
+            Off(false);
+            Assert.That(asked, Is.Empty, part);
+            Down(at);
+            Up(at);
+            Assert.That(asked, Has.Count.EqualTo(1), part);
+            asked.Clear();
+            b.Later(1000);
+        }
+    }
+
     [Test, GameData]
     public void TheGroundMovesItAndTheButtonsDoNot()
     {
@@ -284,6 +326,10 @@ public class RevivalWindowTests
         Assert.That(b.Pc.OnStage(200), Is.Zero, "higher than the screen: its top is kept");
         b.Pc.TextHeight = _ => 400;
         Assert.That(b.Pc.OnStage(300) + b.Pc.WholeHeight, Is.EqualTo(720).Within(0.001));
+        b.Pc.TextHeight = _ => 100.2;
+        b.Host.Set(b.Host.Entity, "y", 720 - b.Pc.WholeHeight);         // the player dragged it to the lower edge
+        b.Pc.TextHeight = _ => 200;
+        Assert.That(At(b.Host).Y + b.Pc.WholeHeight, Is.EqualTo(720).Within(0.06), "it goes up as it grows");
     }
 
     [Test, GameData]
@@ -296,6 +342,8 @@ public class RevivalWindowTests
         b.Left = 2;
         b.Later(1000);
         Assert.That(b.Pc.TakeDirty(), Is.EqualTo(RevivalState.Dirty.Paid));
+        b.C.Native.SetCoupon(b.Pc.CouponOn, b.Pc.CouponEnabled);
+        Assert.That(b.Pc.TakeDirty(), Is.EqualTo(RevivalState.Dirty.None));
         b.PressCoupon();
         Assert.That(b.Pc.TakeDirty() & (RevivalState.Dirty.Free | RevivalState.Dirty.Message | RevivalState.Dirty.Panel), Is.EqualTo(RevivalState.Dirty.None));
     }
@@ -426,6 +474,21 @@ public class RevivalWindowTests
         Assert.That(Lines(true, 1000), Is.EqualTo(new[] { "Revive 60,000 $ (3 left)" }));
     }
 
+    /// <summary>However long the words before it are, a price's sign on a way back never begins a line of its own.</summary>
+    [Test, GameData]
+    public void TheSignOfAPriceStaysOnItsLine()
+    {
+        var b = new Bench(Form.Phone, coupon: false);
+        for (int n = 1; n < 40; n++)
+        {
+            b.C.Native.SetLabel(2, new string('w', n) + " 60,000 <img src=\"coin\"> (3)");
+            var part = b.Part("paid");
+            Assert.That(part.Icons, Has.Count.EqualTo(1), n.ToString());
+            var sign = part.Icons[0].Box;
+            Assert.That(part.Texts.Any(t => t.Text.TrimEnd().EndsWith("60,000") && t.X < sign.X && Math.Abs(t.Y - (sign.Y + sign.H / 2.0)) < sign.H), $"{n}: {string.Join(" / ", part.Texts.Select(t => $"{t.Text} {t.X},{t.Y}"))}, the sign {sign}");
+        }
+    }
+
     // ---- the countdown
 
     static (AutoReviveCountDownController C, UiHost H) Countdown(bool own)
@@ -463,6 +526,7 @@ public class RevivalWindowTests
         Assert.That(shown, Is.EqualTo(new[] { 0, 9, 8, 7, 6, 5, 4, 3, 2, 1 }));
         Assert.That(c.IsClosed, Is.False);
         bar.TakeDirty();
+        bar.Show(1);
         c.Update(13_000);
         Assert.That(bar.Dirty, Is.False, "the same second draws nothing");
         c.Update(13_001);
