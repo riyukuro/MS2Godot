@@ -146,7 +146,7 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_ms2godot_settings_not_ours` | Import settings: the picked file or folder was not made with Export settings |
 | `$s_wedding_affinity_title` | Affection |
 | `$s_wedding_affinity_info_tab` | Raising affection |
-| `$s_wedding_affinity_info_title` | Ways to raise affection |
+| `$s_wedding_affinity_info_title` | How affection grows |
 | `$s_wedding_affinity_info_history` | Affection record |
 | `$s_wedding_affinity_info_desc1` | Affection grows a little each day. These things add to it: |
 | `$s_wedding_affinity_info_desc2` | Days together Each day of your marriage adds some.  Both online Adds some when the two of you log in.  Couple message Adds some when one of you writes a new message. |
@@ -205,7 +205,7 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_weddinghall_reservation_confirm_date` | Date and time |
 | `$s_weddinghall_reservation_confirm_price` | Cost |
 | `$s_weddinghall_reservation_confirm_publicable` | Who can come |
-| `$s_weddinghall_reservation_confirm_public` | Anyone: the wedding is shown on the Wedding Board |
+| `$s_weddinghall_reservation_confirm_public` | Public |
 | `$s_weddinghall_reservation_confirm_private` | Only guests you invite |
 | `$s_weddinghall_reservation_confirm_tooltip` | * Only the one who booked the hall can change or cancel the booking, and not in the last hours before the wedding. * Your partner has to agree before a booking is cancelled. |
 | `$s_weddinghall_time_0` | 12:00 |
@@ -229,19 +229,19 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_mentoring_party_request` | Ask to party |
 | `$s_mentoring_find_mentee_notify` | Look for a mentee! |
 | `$s_mentoring_mentee_mymentor` | Your mentor |
-| `$s_mentoring_mentee_search_mentor` | Choose a mentor |
+| `$s_mentoring_mentee_search_mentor` | Choose (the button beside "Your mentor") |
 | `$s_mentoring_mentee_recommend_mentor` | Team up with a mentor and see Maple World together! |
 | `$s_mentoring_mentee_coin_desc` | Mentee points today |
 | `$s_mentoring_mentee_party_reward` | * Log in each day to earn mentee points. * Clear dungeons and raids for more. Harder ones give more points. |
 | `$s_mentoring_mentor_mymentor` | Your mentees |
-| `$s_mentoring_mentor_search_mentor` | Look for a mentee |
+| `$s_mentoring_mentor_search_mentor` | Search (the button beside "Your mentees") |
 | `$s_mentoring_mentor_coin_desc` | Mentor points today |
 | `$s_mentoring_mentor_party_reward` | * Clear dungeons and raids together with your mentee to earn mentor points. * Other returning players in your party give a small part of that. |
 | `$s_mentoring_register_button` | Sign up |
 | `$s_mentoring_register_mentee_user` | Each account can sign up one returning character. Sign up this one? |
 | `$s_mentoring_register_mentor_user` | Each account can sign up one mentor. Sign up this character? |
 | `$s_mentoring_buff_name` | Welcome Back |
-| `$s_mentoring_buff_desc` | Good to have you back! The buff works while a returning character is in your party, on your channel and on your map. |
+| `$s_mentoring_buff_desc` | The buff works while a returning character is in your party, on your channel and on your map. |
 | `$s_mentoring_reward_title` | Rewards |
 | `$s_mentoring_reward_coin` | Points |
 | `$s_mentoring_reward_button` | Collect |
@@ -264,7 +264,7 @@ these keys (the KMS data has the Limit Break rows, for example) keeps its own te
 | `$s_mentoring_invite_mentor_invite_button` | Invite |
 | `$s_mentoring_invite_mentor_renderer_invite` | Invite |
 | `$s_mentoring_invite_renderer_whisper` | Whisper |
-| `$s_collect_item_group_event_dialog_guide` | Cores drop from monsters and also turn up while you fish or play music. Spend them on your badge to raise its bonus stats. |
+| `$s_collect_item_group_event_dialog_guide` | Get cores from monsters, fishing and music. Spend them on your badge to raise its bonus stats. |
 | `$s_ms2godot_bag_trade` | Bag on a phone: "Trade", the main button of a chosen item |
 | `$s_ms2godot_bag_sell` | Bag on a phone: "Sell", the main button of a chosen item |
 | `$s_ms2godot_bag_equip` | Bag on a phone: "Equip", the main button of a chosen item |

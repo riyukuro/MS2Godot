@@ -260,7 +260,7 @@ public static class OwnKoreanText
         ["$s_weddinghall_reservation_confirm_date"] = "\uB0A0\uC9DC\uC640 \uC2DC\uAC04",
         ["$s_weddinghall_reservation_confirm_price"] = "\uBE44\uC6A9",
         ["$s_weddinghall_reservation_confirm_publicable"] = "\uCC38\uC11D \uB300\uC0C1",
-        ["$s_weddinghall_reservation_confirm_public"] = "\uB204\uAD6C\uB098: \uACB0\uD63C\uC2DD \uAC8C\uC2DC\uD310\uC5D0 \uD45C\uC2DC\uB429\uB2C8\uB2E4",
+        ["$s_weddinghall_reservation_confirm_public"] = "\uACF5\uAC1C",
         ["$s_weddinghall_reservation_confirm_private"] = "\uCD08\uB300\uD55C \uD558\uAC1D\uB9CC",
         ["$s_weddinghall_reservation_confirm_tooltip"] = "* \uC608\uC57D\uD55C \uC0AC\uB78C\uB9CC \uC608\uC57D\uC744 \uBC14\uAFB8\uAC70\uB098 \uCDE8\uC18C\uD560 \uC218 \uC788\uC73C\uBA70, \uACB0\uD63C\uC2DD \uC9C1\uC804 \uBA87 \uC2DC\uAC04 \uB3D9\uC548\uC740 \uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.\n* \uCDE8\uC18C\uD558\uB824\uBA74 \uBC30\uC6B0\uC790\uC758 \uB3D9\uC758\uAC00 \uD544\uC694\uD569\uB2C8\uB2E4.",
         ["$s_ugc_image_title_wedding_profile"] = "\uBD80\uBD80 \uC0AC\uC9C4",

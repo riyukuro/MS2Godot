@@ -87,6 +87,13 @@ public class OwnTranslationTests
 
     /// <summary>Every text of ours stands in every language a player can choose: a new key without one of them fails here. Only a text
     /// without a letter (12:00) reads the same everywhere and needs no row.</summary>
+    /// <summary>Texts in fields of the game's windows that do not wrap: each language breaks them where its own words need it
+    /// (OwnTextFieldFitTests measures them).</summary>
+    static readonly string[] BrokenByHand =
+    {
+        "$s_wedding_affinity_info_desc1", "$s_wedding_affinity_info_desc3", "$s_weddinghall_reservation_public", "$s_mentoring_buff_desc",
+    };
+
     [Test]
     public void EveryTextOfOursIsThereInEveryLanguage()
     {
@@ -101,7 +108,7 @@ public class OwnTranslationTests
                 if (!english.Any(char.IsLetter)) continue;
                 if (!rows.TryGetValue(key, out string text) || string.IsNullOrWhiteSpace(text)) { wrong.Add($"{folder}: {key} has no text"); continue; }
                 if (Marks(text) != Marks(english)) wrong.Add($"{folder}: {key} has other places or markup than the English");
-                if (text.Count(c => c == '\n') != english.Count(c => c == '\n')) wrong.Add($"{folder}: {key} has other line breaks than the English");
+                if (!BrokenByHand.Contains(key) && text.Count(c => c == '\n') != english.Count(c => c == '\n')) wrong.Add($"{folder}: {key} has other line breaks than the English");
                 // a word can be the same in two languages, a sentence is one that was not translated
                 if (text == english && english.Count(c => c == ' ') > 2) wrong.Add($"{folder}: {key} is still English");
                 // (an abbreviation in capitals is a word there too: BGM)
