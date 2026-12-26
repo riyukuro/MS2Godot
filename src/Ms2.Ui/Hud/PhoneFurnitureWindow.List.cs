@@ -265,11 +265,13 @@ public sealed partial class PhoneFurnitureWindow
 
     long Held(int kind, long amount) => Data?.Player is { } pc ? CurrencyWallet.Amount(pc, kind, amount, () => 0, () => 0) : 0;
 
+    /// <summary>The purses that pay: the player's, and for a helper what the owner gave the home for it.</summary>
     void WatchMoney()
     {
+        var budget = controller.HelpersBudget;
         // of the two kinds of merets the one that the chosen piece costs
-        int kind = controller.Preview is { Cube: { Buyable: true } c } && PayKind(c) is 9 or 10 ? 9 : 3;
-        var now = (Held(1, 0), Held(kind, 0), kind);
+        int kind = budget == null && controller.Preview is { Cube: { Buyable: true } c } && PayKind(c) is 9 or 10 ? 9 : 3;
+        var now = budget is { } b ? (b.Mesos, b.Merats, kind) : (Held(1, 0), Held(kind, 0), kind);
         if (now == moneyShown) return;
         moneyShown = now;
         SetMoney(new PhoneMoney[] { new("mesos", PhoneBagWindow.MesoPicture, Shown(now.Item1)), new("merets", Coin(kind, 0) ?? PhoneBagWindow.MeratPicture, Shown(now.Item2)) });

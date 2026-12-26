@@ -181,6 +181,7 @@ public partial class HudScene
             CraftMode = () => live.CubeCraft.Current?.Mode ?? 0,
             BagItemByUid = uid => live.Inventory?.FindByUid(uid) is { } e ? InventoryController.ToItem(e, tables.Items) : null,
             InOwnersHouse = () => live.Housing.InOwnersHouse,
+            BuildBudget = () => live.CubeMap is { } home ? (home.BalanceMeso, home.BalanceMerat) : default,
             HasSecondOwner = () => live.Housing.HasKnownSecondOwner,
             SalePrice = row => live.SaleHousings.SalePrice(row.Filter, row.MoneyType, row.Price),
         };

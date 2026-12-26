@@ -311,6 +311,8 @@ public sealed class CubePaletteContext
     public Func<long, Item> BagItemByUid;
     /// <summary>HousingState::FUN_140930c50: the player is in a house and it has an owner.</summary>
     public Func<bool> InOwnersHouse;
+    /// <summary>What the owner gave the home for building (CubeMapInfo's balance), out of which a helper's pieces are paid.</summary>
+    public Func<(long Mesos, long Merats)> BuildBudget;
     /// <summary>HousingState::FUN_140930ce0: the server named a second owner (cube answer 0x3c).</summary>
     public Func<bool> HasSecondOwner;
 

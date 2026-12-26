@@ -336,7 +336,7 @@ Tablets, computers and "Original windows" keep the original's.
 | what | when |
 |---|---|
 | the strip | while something is built: the piece in the hand with its name and what is left of it or what it costs, the pieces placed last, and the button of the list. It lies at the lower edge where nothing else stands, on the side of the thumb with the buttons, and the middle of the screen stays free |
-| the list | after a tap on the piece or on the button: the kinds of pieces, their categories, the order, "usable" and "owned", the search, both purses, and the chosen piece with its details. "Use" goes back to the house with the piece in the hand |
+| the list | after a tap on the piece or on the button: the kinds of pieces, their categories, the order, "usable" and "owned", the search, both purses (for a helper in somebody else's house the ones the owner filled for building), and the chosen piece with its details. "Use" goes back to the house with the piece in the hand |
 
 - The original's controller (`UgcCubePaletteDialogController`) fills it and takes every tap, by the methods that the clicks in the
   original's window call. Which kinds, categories, amounts and buttons there are, for the owner, for a helper in somebody else's house

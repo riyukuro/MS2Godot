@@ -153,6 +153,8 @@ public sealed class UgcCubePaletteDialogController : UiController
     public CubePreview? Preview { get; private set; }
     /// <summary>The check box for owned pieces works (not in the owner's house).</summary>
     public bool OwnedCanBeChosen => !InOwnersHouse;
+    /// <summary>In somebody else's house the money that pays what a helper places, null where the player pays.</summary>
+    public (long Mesos, long Merats)? HelpersBudget => InOwnersHouse ? Ctx.BuildBudget?.Invoke() : null;
 
     bool Loaded => Host?.Entity != null && !IsClosed;
     string CommonText(int id) => Common?.Invoke(id) ?? Host?.Model?.Tables?.Common(id) ?? "";

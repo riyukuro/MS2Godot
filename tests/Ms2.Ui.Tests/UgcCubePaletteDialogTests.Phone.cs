@@ -222,6 +222,21 @@ public partial class UgcCubePaletteDialogTests
         Assert.That(r.W.Types.List.Parts.Concat(r.W.Types.Parts).Count(p => p.Name.StartsWith("type ")), Is.EqualTo(r.C.Types.Count));
     }
 
+    /// <summary>The purse over the list is the one that pays: a helper's pieces come out of what the owner gave the home.</summary>
+    [Test, GameData]
+    public void OnAPhoneTheMoneyIsTheOneThatPays([Values] bool guest)
+    {
+        var budget = (Mesos: 7654321L, Merats: 87L);
+        var r = new PhoneRig(guest: guest, before: rig => rig.Ctx.BuildBudget = () => budget);
+        r.W.OpenList(true);
+        r.Wait();
+        string[] Amounts() { r.W.Settle(); return r.W.Bar.Parts.SelectMany(p => p.Texts).Select(t => t.Text).Where(t => t is { Length: > 0 } && t.All(ch => char.IsDigit(ch) || ch == ',')).ToArray(); }
+        Assert.That(Amounts(), Is.EqualTo(guest ? new[] { "7,654,321", "87" } : new[] { "0", "0" }));
+        budget = (7654311, 87);     // a piece was placed
+        r.Wait();
+        Assert.That(Amounts()[0], Is.EqualTo(guest ? "7,654,311" : "0"));
+    }
+
     [Test, GameData]
     public void OnAPhoneTheStripHasThePiecesPlacedLast()
     {
