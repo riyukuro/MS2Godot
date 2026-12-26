@@ -16,6 +16,22 @@ public sealed class KeySettingSelectController : UiController
     protected override bool TweenEnabled => true;                  // SetTweenEnabled(1) (:58)
 
     object keyboardButton, mouseButton;
+    bool picked;
+
+    /// <summary>What the drawn window shows (<see cref="KeySettingSelectWindow"/>); null while the movie is shown.</summary>
+    public KeySettingSelectModel Native { get; set; }
+
+    public override AsObject FindEntity() => Native != null ? Native.Opening(Host) : base.FindEntity();
+
+    /// <summary>The original centres its window by the whole of it, the title bar beyond the picture too.</summary>
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null) return base.AlignEntity(stageW, stageH);
+        var (w, h) = Native.Size();
+        Host.Set(Host.Entity, "x", (stageW - w) / 2);
+        Host.Set(Host.Entity, "y", Math.Max(0, (stageH - h) / 2));
+        return true;
+    }
 
     /// <summary>Raised after the player picks keyboard (false) or mouse (true) mode and the preset XML has been applied
     /// to <see cref="UiModel.Keys"/> (FUN_140c58690, uikeysettingselectdialog.cpp:101-123).</summary>
@@ -43,7 +59,13 @@ public sealed class KeySettingSelectController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        picked = false;
         bool unlocked = !(Model.Keys?.Locked == true || Model.ServerKeys?.Locked == true);
+        if (Native != null)
+        {
+            (Native.Enabled, Native.Chosen) = (unlocked, SelectMode);
+            return;
+        }
         keyboardButton = Host.Child("m_button1");
         if (keyboardButton != null)
         {
@@ -60,9 +82,12 @@ public sealed class KeySettingSelectController : UiController
 
     /// <summary>FUN_140c58690 (uikeysettingselectdialog.cpp:101-123): loads DefaultKey.xml (keyboard) or
     /// DefaultMouseControlKey.xml (mouse) with send-to-server, notifies the host for mouse-control state / option
-    /// refresh / quick-slot refresh, and closes. With <see cref="AskGamepad"/> the window stays until the pad box is answered.</summary>
+    /// refresh / quick-slot refresh, and closes. With <see cref="AskGamepad"/> the window stays until the pad box is answered. Ours: one
+    /// choice for an opening, a press while the window goes away sends the keys no second time.</summary>
     void SelectMode(bool mouseControl)
     {
+        if (picked) return;
+        picked = true;
         Model.Keys?.LoadDefaultKeys(
             mouseControl ? KeyTable.DefaultMouseControlKeyPath : KeyTable.DefaultKeyPath,
             sendToServer: true);

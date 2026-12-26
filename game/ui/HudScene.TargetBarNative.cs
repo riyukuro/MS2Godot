@@ -91,6 +91,7 @@ public partial class HudScene
         ShowGuideEvent();
         ShowEventWidgets();
         ShowChapterBookForm();
+        ShowNotice();
         ShowChat();
         ShowMinimap();
         ShowExpBars();
@@ -102,6 +103,8 @@ public partial class HudScene
         ShowGuildWindow();
         ShowGuildHouseWindow();
         ShowQuestPostWindow();
+        ShowTokenPocket();
+        ShowKeySettingSelect();
         ShowSystemMenuWindow();
         ShowRevivalWindows();
         ShowTradeWindow();

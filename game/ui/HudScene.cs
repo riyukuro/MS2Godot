@@ -185,6 +185,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareGuideArt();
         PrepareEventWidgetArt();
         PrepareSystemTextArt();
+        PrepareNoticeTabArt();
         PrepareChatArt();
         PrepareGroupChatArt();
         PreparePhoneChatArt();
@@ -377,6 +378,7 @@ public partial class HudScene : Node, IUiStageHost
         GameOptions.GamepadEnabledChanged -= OnGamepadEnabled;
         GameOptions.GamepadSearchNotice -= OnGamepadSearchNotice;
         if (joyConnectionHooked) { Input.JoyConnectionChanged -= OnJoyConnection; joyConnectionHooked = false; }
+        if (NoticeBack == (Func<bool>)FoldNotice) NoticeBack = null;
         if (WebBrowser.InClient == (System.Action<string>)NavigateInClient) WebBrowser.InClient = null;
         // the dialogs go with the scene without their hide (UiHost.Unload fires no Unloaded): the layers they hold are given
         // back here, or the next login starts with the action keys off and the next modal leaves the own pc frozen
@@ -724,6 +726,7 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneMail();
         RelayoutPhoneGuild();
         RelayoutPhoneGuildHouse();
+        RelayoutPhoneTokenPocket();
         RelayoutPhoneSystemMenu();
         RelayoutPhoneRevival();
         RelayoutPhoneMarket();
@@ -2695,8 +2698,9 @@ public partial class HudScene : Node, IUiStageHost
             var nc = new NoticeDialogController { NoticeUrl = constants.String("NoticeDialogUrl", ""), ExpandUrlPrefix = WebBrowser.Service.ExpandUrlPrefix, Service = WebBrowser.Service };
             nc.ToggleWebBrowser += ToggleWebBrowser;     // OnMaviewButtonClick (uinoticedialog.cpp:260)
             nc.NewsRequested += (flag, id) => Ms2Godot.Net.LiveSession.Instance?.SendTalk(new Ms2.Net.Packets.NewsNotificationRequest(flag, id));
-            notice = new MovieDialog(assets, nc, hudModel, ScreenMode.PixelSize(GetWindow()));
-            if (WebHost.Pages != null) WebHostNode.Attach(notice, NoticeDialogController.BrowserId);
+            nc.TickMs = () => (uint)Time.GetTicksMsec();
+            notice = NewNotice(nc);
+            NoticeBack = FoldNotice;
         }
         ui.AddChild(notice);
     }
@@ -7111,6 +7115,8 @@ public partial class HudScene : Node, IUiStageHost
         PrepareGuildArt();
         PrepareGuildHouseArt();
         PrepareQuestPostArt();
+        PrepareTokenPocketArt();
+        PrepareKeySettingSelectArt();
         PrepareSystemMenuArt();
         PrepareRevivalArt();
         PrepareMarketArt();
@@ -8372,6 +8378,7 @@ public partial class HudScene : Node, IUiStageHost
         if (ClosetOpen) closet.Process((long)Time.GetTicksMsec());                     // UIClosetDialog::vfunc_72
         if (myInfo != null && !myInfo.IsClosed) myInfo.Process((long)Time.GetTicksMsec());     // UIMyInfoDialog::vfunc_15
         (notice?.Host.Controller as NoticeDialogController)?.Update((uint)Time.GetTicksMsec());     // UINoticeDialog::vfunc_72
+        TickNativeNotice();
         smartPushManager?.Update((uint)Time.GetTicksMsec());     // CSmartPushManager::UpdatePushes (mypc.cpp:2979)
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72

@@ -330,7 +330,6 @@ public sealed partial class NativePictures
 {
     readonly NativeArt art;
     readonly string movie;
-    internal string Movie => movie;
     readonly Dictionary<(string Symbol, int Frame, Transform2D Place, int Nested, string Part, string Within, int Outer), NativePicture> cache = new();
     readonly List<PictureQuad> pieces = new();      // the ones of the picture being flattened
 
@@ -621,6 +620,9 @@ public sealed partial class NativePictures
 
     /// <summary>The movie a symbol is defined in: an IMG tag's name in its texts is looked up there first.</summary>
     public string MovieOf(string symbol) => Found(symbol)?.Scope.MovieKey ?? movie;
+
+    /// <summary>The movie the pictures are from.</summary>
+    public string Movie => movie;
 
     /// <summary>A sprite with a scale-9 grid, whose corners keep their size.</summary>
     public bool HasGrid(string symbol) => Read(symbol)?.Scale9 is { } g && NativeArt.Box(g).HasArea();

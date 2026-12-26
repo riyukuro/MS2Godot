@@ -12,6 +12,8 @@ namespace Ms2Godot.Tests;
 /// same in both modes, stepped by one clock, and the whole picture is compared in the same frames. <c>-- --out DIR</c> gets a picture
 /// per case (the movie's, ours, the difference). Quits with 1 when more than <c>--allow N</c> pixels (60) of a case differ clearly or
 /// an edge of what is drawn stands more than a pixel off (<c>--only a,b</c>: cases whose name starts so).
+/// <c>--cost</c> compares no pictures: it writes what a notice costs the main thread in both forms, and is 1 when ours costs more
+/// than the movie or does anything at all while nothing shows.
 /// </summary>
 public partial class NoticeLookCheck : Node
 {
@@ -130,6 +132,7 @@ public partial class NoticeLookDriver : Node
     async Task Case(Part p, string name, Action<int> say, params int[] at)
     {
         if (!Asked(name)) return;
+        if (Costs) { if (Timed.Contains(name)) await Cost(p, name, say); return; }
         var seen = new List<Image>();
         foreach (bool classic in new[] { true, false })
         {
@@ -145,6 +148,77 @@ public partial class NoticeLookDriver : Node
         }
         for (int i = 0; i < at.Length; i++) Judge($"{name}-{at[i]:000}", seen[i], seen[i + at.Length], EdgesOnly(name, at[i]));
         foreach (var s in seen) s.Dispose();
+    }
+
+    static readonly bool Costs = OS.GetCmdlineUserArgs().Contains("--cost");
+    /// <summary>The cases whose cost is taken: one of every kind of notice, and one line of each of the busy ways.</summary>
+    static readonly string[] Timed = ["warning", "news", "interact", "letter", "warnings", "announcement", "ticker", "note-whisper", "toast-item", "toast-fish", "tab-open"];
+
+    /// <summary>What a notice costs the main thread from its first frame on, and what the part costs when nothing shows any more. Every
+    /// round is the same frames again and a frame counts with its fastest round, so other programs on the machine do not count.</summary>
+    async Task Cost(Part p, string name, Action<int> say)
+    {
+        const int rounds = 5, frames = 240, still = 120;
+        var mean = new double[2];
+        foreach (bool classic in new[] { true, false })
+        {
+            var fast = Enumerable.Repeat(1e9, frames).ToArray();
+            long busy = 0, later = 0, rest = 0, turned = 0;
+            Node own = null;
+            Fresh(p, classic);
+            for (int round = -1; round < rounds; round++)
+            {
+                busy = rest = turned = 0;
+                for (int f = 0; f < frames; f++)
+                {
+                    if (f % 8 == 0) await Frames(1);
+                    if (f == frames / 2) later = busy;
+                    say(f);
+                    own ??= classic ? null : Canvas(p);
+                    double us = Turn(p, own, ref busy, ref turned);
+                    if (round >= 0) fast[f] = Math.Min(fast[f], us);        // the first one only warms up
+                }
+                // until it has gone
+                for (int f = 0; f < 900; f++)
+                {
+                    if (f % 60 == 0) { await Frames(1); seconds += CommunityPopupController.LineSeconds; }
+                    long none = 0;
+                    Turn(p, own, ref none, ref none);
+                }
+                if (p.Late) own = null;
+                turned = 0;
+                for (int f = 0; f < still; f++) Turn(p, own, ref rest, ref turned);
+            }
+            mean[classic ? 0 : 1] = fast.Average();
+            Say($"cost {name}, {(classic ? "movie" : "ours")}: {fast.Average():0.0} us a frame, worst {fast.Max():0}, {busy / frames} bytes, of it from the middle on {fast.Skip(frames / 2).Average():0.0} us, {(busy - later) / (frames / 2)} bytes; at rest {rest / still} bytes, {turned} frames drawn");
+            if (!classic && rest > 0) Fail($"{name}: {rest} bytes in {still} frames at rest");
+            if (!classic && turned > 0) Fail($"{name}: our canvas ran {turned} of {still} frames at rest");
+        }
+        if (mean[1] > mean[0]) Fail($"{name}: ours costs more than the movie");
+    }
+
+    Node Canvas(Part p) => DialogOf(p) is { } d ? d.View.FindChild(d.Host.Controller.GetType().Name.Replace("Controller", ""), true, false) : null;
+
+    /// <summary>One frame of the part: its own step, the movie's view, our canvas.</summary>
+    double Turn(Part p, Node own, ref long bytes, ref long ran)
+    {
+        tick += Frame;
+        bool ours = own != null && IsInstanceValid(own);
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), b0 = GC.GetAllocatedBytesForCurrentThread();
+        p.Step();
+        long b1 = GC.GetAllocatedBytesForCurrentThread();
+        if (DialogOf(p) is { } d)
+        {
+            d.View.AutoPlay = true;
+            d.View._Process(Frame / 1000);
+            d.View.AutoPlay = false;
+        }
+        long b2 = GC.GetAllocatedBytesForCurrentThread();
+        if (ours && own.IsProcessing()) { ran++; own._Process(Frame / 1000); }
+        double us = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
+        // the empty player beside our canvas is every native window's and not counted here
+        bytes += GC.GetAllocatedBytesForCurrentThread() - b0 - (ours ? b2 - b1 : 0);
+        return us;
     }
 
     /// <summary>The pixels that differ clearly; those in a line one pixel wide apart (a picture's edge at a part of a pixel).</summary>
@@ -194,8 +268,11 @@ public partial class NoticeLookDriver : Node
         || name == "ticker" && frame is 40 or 500
         // the letter's text while it is larger than it stands, and the megaphone's in the frames it rolls in: letters at a part of a pixel
         || name == "letter" && frame is 5 or 20 or 75 or 150 || name == "guilds" && frame == 70
-        // the movie breaks this line one word early in the other font, and its notes stand up to a pixel apart once one has gone
-        || name == "note-boss-font" || name == "note-three" && frame == 120
+        // the movie breaks these lines one word early (in the other font, in Korean and in German), and its notes stand up to a pixel apart
+        // once one has gone
+        || name is "note-boss-font" or "note-boss-ko" or "note-boss-de" || name == "note-three" && frame == 120
+        // the movie loses this line's last word: it breaks there, and the band has room for one line only
+        || name == "emergency-ko"
         || name.Contains("-long") || name.Contains("-text")
         // the movie's view fades a speaker behind a mask twice as they come and go, with the picture and with its mask
         || (name == "side-talk" || name == "side-war") && frame == 184 || name == "side-bottom" && frame != 60
@@ -235,7 +312,9 @@ public partial class NoticeLookDriver : Node
         if (name.StartsWith("side-talk-long-text")) off = [off[0], Math.Max(0, off[1]), off[2], off[3]];
         // almost gone, and faded twice by the movie's view (see EdgesOnly): what is left of it is too faint to have an edge
         if (name == "side-talk-190" && apart == 0) off = [0, 0, 0, 0];
-        if (a.HasArea() && b.HasArea() && off.Any(o => Math.Abs(o) > 1)) Fail($"{name}: an edge stands off");
+        // letters at parts of a pixel add up over a line as long as the stage is wide
+        int slack = name.StartsWith("toast-item-long") ? 2 : 1;
+        if (a.HasArea() && b.HasArea() && off.Any(o => Math.Abs(o) > slack)) Fail($"{name}: an edge stands off");
         if (a.HasArea() != b.HasArea()) Fail($"{name}: drawn {a.Size} and {b.Size}");
         if (Arg("--out") is not { } dir) return;
         var room = a.HasArea() ? b.HasArea() ? a.Merge(b) : a : b;
@@ -250,8 +329,23 @@ public partial class NoticeLookDriver : Node
         sheet.SavePng($"{dir}/{name}.png");
     }
 
-    const string Short = "The skill is not ready yet.", Marked = "You got <font color=\"#ffe787\">Fire Wave</font> from the chest.";
-    const string Long = "This is a much longer line that a server or a quest may well send, with so many words in it that one row of the clip cannot hold them all.";
+    string Short = "The skill is not ready yet.", Marked = "You got <font color=\"#ffe787\">Fire Wave</font> from the chest.";
+    string Long = "This is a much longer line that a server or a quest may well send, with so many words in it that one row of the clip cannot hold them all.";
+
+    /// <summary>The same lines in the languages whose letters the game's font has only in part or not at all.</summary>
+    static readonly (string Name, string Short, string Marked, string Long)[] Letters =
+    [
+        ("ko", "\uC544\uC9C1 \uC2A4\uD0AC\uC744 \uC4F8 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", "\uC0C1\uC790\uC5D0\uC11C <font color=\"#ffe787\">\uBD88\uAE38</font>\uC744 \uC5BB\uC5C8\uC2B5\uB2C8\uB2E4.",
+            "\uC11C\uBC84\uB098 \uD018\uC2A4\uD2B8\uAC00 \uBCF4\uB0BC \uC218 \uC788\uB294 \uC544\uC8FC \uAE34 \uC904\uC774\uB77C\uC11C \uD55C \uC904\uC5D0 \uB2E4 \uB4E4\uC5B4\uAC00\uC9C0 \uC54A\uACE0 \uB2E4\uC74C \uC904\uB85C \uB118\uC5B4\uAC00\uC57C \uD569\uB2C8\uB2E4."),
+        ("ja", "\u307E\u3060\u30B9\u30AD\u30EB\u3092\u4F7F\u3048\u307E\u305B\u3093\u3002", "\u7BB1\u304B\u3089<font color=\"#ffe787\">\u708E\u306E\u6CE2</font>\u3092\u624B\u306B\u5165\u308C\u307E\u3057\u305F\u3002",
+            "\u30B5\u30FC\u30D0\u30FC\u3084\u30AF\u30A8\u30B9\u30C8\u304C\u9001\u308B\u3053\u3068\u306E\u3042\u308B\u3001\u3068\u3066\u3082\u9577\u3044\u4E00\u884C\u306A\u306E\u3067\u3001\u4E00\u3064\u306E\u6BB5\u306B\u306F\u5165\u308A\u304D\u3089\u305A\u3001\u6B21\u306E\u6BB5\u3078\u7D9A\u304F\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059\u3002"),
+        ("zh", "\u6280\u80FD\u8FD8\u4E0D\u80FD\u4F7F\u7528\u3002", "\u4ECE\u7BB1\u5B50\u91CC\u5F97\u5230\u4E86<font color=\"#ffe787\">\u706B\u7130\u6CE2</font>\u3002",
+            "\u8FD9\u662F\u670D\u52A1\u5668\u6216\u4EFB\u52A1\u53EF\u80FD\u53D1\u9001\u7684\u5F88\u957F\u7684\u4E00\u884C\u6587\u5B57\uFF0C\u4E00\u6392\u653E\u4E0D\u4E0B\uFF0C\u5FC5\u987B\u63A5\u5230\u4E0B\u4E00\u6392\u7EE7\u7EED\u663E\u793A\uFF0C\u624D\u80FD\u5168\u90E8\u770B\u5230\u3002"),
+        ("th", "\u0E22\u0E31\u0E07\u0E43\u0E0A\u0E49\u0E17\u0E31\u0E01\u0E29\u0E30\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49", "\u0E44\u0E14\u0E49\u0E23\u0E31\u0E1A <font color=\"#ffe787\">\u0E04\u0E25\u0E37\u0E48\u0E19\u0E44\u0E1F</font> \u0E08\u0E32\u0E01\u0E01\u0E25\u0E48\u0E2D\u0E07",
+            "\u0E19\u0E35\u0E48\u0E04\u0E37\u0E2D\u0E02\u0E49\u0E2D\u0E04\u0E27\u0E32\u0E21 \u0E17\u0E35\u0E48\u0E22\u0E32\u0E27\u0E21\u0E32\u0E01 \u0E0B\u0E36\u0E48\u0E07\u0E40\u0E0B\u0E34\u0E23\u0E4C\u0E1F\u0E40\u0E27\u0E2D\u0E23\u0E4C \u0E2B\u0E23\u0E37\u0E2D\u0E40\u0E04\u0E27\u0E2A \u0E2D\u0E32\u0E08\u0E2A\u0E48\u0E07\u0E21\u0E32 \u0E41\u0E25\u0E30\u0E43\u0E2A\u0E48\u0E44\u0E21\u0E48\u0E1E\u0E2D \u0E43\u0E19\u0E41\u0E16\u0E27\u0E40\u0E14\u0E35\u0E22\u0E27"),
+        ("de", "Die F\u00E4higkeit ist noch nicht bereit.", "Aus der Truhe: <font color=\"#ffe787\">Gro\u00DFe Flammenwelle</font>!",
+            "Eine sehr lange Zeile, wie sie ein Server oder eine Aufgabe schicken k\u00F6nnte, mit Benachrichtigungseinstellungsm\u00F6glichkeiten, die in keine Reihe passen."),
+    ];
 
     static Action<int> Once(Action what) => f => { if (f == 0) what(); };
 
@@ -398,6 +492,54 @@ public partial class NoticeLookDriver : Node
         await Case(part, "toast-two", f => { if (f == 0) { c.ShowMoney(100, 5); c.ShowStamp("A stamp", 0, ""); } }, 60, 118, 122, 150, 200);
     }
 
+    /// <summary>The notice tab. A page of one colour stands for the browser's, and the movie's own placeholder (a red plate for the
+    /// author's eyes) is taken away: without a page ours shows the plain panel.</summary>
+    async Task Tab(string how, bool all)
+    {
+        var c = (NoticeDialogController)((MovieDialog)Get(hud, "notice")).Host.Controller;
+        c.TickMs = () => (uint)tick;
+        c.NoticeUrl = "";
+        c.Service = new WebBrowserService();        // no browser is asked
+        var slot = hud.GetType().GetField("notice", Private);
+        var make = hud.GetType().GetMethod("NewNotice", Private).CreateDelegate<Func<NoticeDialogController, MovieDialog>>(hud);
+        void Empty()
+        {
+            if (c.IsOpen) c.Hide();
+            slot.SetValue(hud, ((MovieDialog)slot.GetValue(hud)).ReplacedBy(() => make(c)));
+            if (c.PartHost == null) NoPlate(c);
+        }
+        var part = new Part("tab", "notice", "ShowNotice", () => c.PartHost != null, () => c.Native?.Step(), Empty);
+        await Case(part, "tab-in" + how, _ => { }, 1);
+        await Case(part, "tab-open" + how, f => { if (f is 0 or 40) c.ToggleShowHide(); }, all ? [1, 3, 6, 10, 14, 30, 41, 44, 48, 60] : [30]);
+        if (!all) return;
+        var page = NewPage();
+        await Case(part, "tab-page", f =>
+        {
+            if (f != 0) return;
+            DialogOf(part).View.ImageLookup = url => url.Contains(":webBrowser/") ? page : null;
+            c.ToggleShowHide();
+            c.OpenUrl("");
+        }, 8, 30);
+        c.Hide();
+    }
+
+    /// <summary>The movie's own placeholder under the page.</summary>
+    static void NoPlate(NoticeDialogController c)
+    {
+        object window = c.Host.Child("m_mainWindow"), target = window == null ? null : c.Host.Child("m_renderTarget", window);
+        if (target is AsContainer { Children: var all }) foreach (var child in all) child.alpha = 0;
+    }
+
+    /// <summary>A page with an edge of its own: its place and its size are seen.</summary>
+    static Texture2D NewPage()
+    {
+        using var picture = Image.CreateEmpty(408, 921, false, Image.Format.Rgba8);
+        picture.Fill(Colors.DarkRed);
+        picture.FillRect(new Rect2I(20, 20, 368, 881), Colors.SkyBlue);
+        picture.FillRect(new Rect2I(100, 100, 40, 300), Colors.Black);
+        return ImageTexture.CreateFromImage(picture);
+    }
+
     async Task All(string how, bool all)
     {
         await Lines(how, all);
@@ -408,6 +550,7 @@ public partial class NoticeLookDriver : Node
         await SideTalk(how, all);
         await ChapterPage(how, all);
         await Guides(how, all);
+        await Tab(how, all);
     }
 
     async Task Run()
@@ -422,6 +565,14 @@ public partial class NoticeLookDriver : Node
         void Scale(int percent) { Settings.UiScale = percent; UiScale.SetExtraScale(percent); }
 
         await All("", true);
+        if (Costs) { Settings.OriginalInventory = original; return; }
+        var plain = (Short, Marked, Long);
+        foreach (var letters in Letters)
+        {
+            (Short, Marked, Long) = (letters.Short, letters.Marked, letters.Long);
+            await All("-" + letters.Name, false);
+        }
+        (Short, Marked, Long) = plain;
         foreach (int percent in new[] { 150, 200 }) { Settings.TextSize = percent; await All("-text" + percent, false); }
         Settings.TextSize = text;
         Settings.ReadableFont = !font;

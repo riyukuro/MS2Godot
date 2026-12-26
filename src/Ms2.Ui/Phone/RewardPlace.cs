@@ -22,7 +22,9 @@ public readonly record struct RewardPlace(float Scale, float X, float Y, double 
     /// <param name="title">The width of the title that shows, in units.</param>
     /// <param name="stick">The box of the stick, empty when it is not shown; so are the buttons'.</param>
     /// <param name="below">What may stand in the middle of the lower edge.</param>
-    public static RewardPlace Of(PhoneScreen screen, float pcScale, double letters, double title, RectD stick, RectD buttons, ReadOnlySpan<RectD> below)
+    /// <param name="button">The toast has the button. One without it leaves no room for the finger where a wide title already stands
+    /// over the buttons: the kill count is not far above.</param>
+    public static RewardPlace Of(PhoneScreen screen, float pcScale, double letters, double title, RectD stick, RectD buttons, ReadOnlySpan<RectD> below, bool button = true)
     {
         double k = PhoneMetrics.ScaleFor(screen, 0), gap = 16 * k, scale = Math.Max(pcScale, UnitAtReference * k);
         var field = NativeRewardNotify.Bounds;
@@ -40,7 +42,7 @@ public readonly record struct RewardPlace(float Scale, float X, float Y, double 
         scale = over ? least : Math.Min(scale, (right - left) / units);
         double reach = Math.Max(NativeRewardNotify.Button.H, PhoneMetrics.TapMm * screen.Dpi / 25.4 / scale);
         // down to where the button takes a finger, for all of them: they follow each other in one place
-        double w = units * scale, h = Math.Max(field.H, NativeRewardNotify.Button.Y + (NativeRewardNotify.Button.H + reach) / 2) * scale;
+        double w = units * scale, h = over && !button ? field.H * scale : Math.Max(field.H, NativeRewardNotify.Button.Y + (NativeRewardNotify.Button.H + reach) / 2) * scale;
         double x = w > right - left ? (left + right - w) / 2 : Math.Clamp((screen.Width - w) / 2, left, right - w);
         double foot = screen.Height - screen.Bottom - gap;
         foreach (var other in below)

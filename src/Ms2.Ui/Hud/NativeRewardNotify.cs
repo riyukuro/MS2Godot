@@ -73,7 +73,7 @@ public sealed class NativeRewardNotify : NativeHudPart
     public bool Hovered { get; private set; }
     public bool Held { get; private set; }
 
-    protected override int TooltipId => -12;
+    protected override int TooltipId => -24;
 
     public NativeRewardNotify(UiHost host, AsDisplayObject clip, Func<uint> now) : base(host, clip)
     {
@@ -223,7 +223,7 @@ public sealed class NativeRewardNotify : NativeHudPart
         {
             if (value == reach) return;
             reach = value;
-            if (Shown?.Type == LevelUp) HitsChanged();
+            if (HasButton) HitsChanged();
         }
     }
 
@@ -231,9 +231,12 @@ public sealed class NativeRewardNotify : NativeHudPart
     public RectD ButtonHits => Button with { Y = Button.Y - More, H = Button.H + 2 * More };
     double More => Math.Max(0, reach - Button.H) / 2;
 
+    /// <summary>The toast that shows has the button.</summary>
+    public bool HasButton => Shown?.Type == LevelUp;
+
     protected override void AddHits(AsGraphics g)
     {
-        if (Shown?.Type != LevelUp) return;
+        if (!HasButton) return;
         var b = ButtonHits;
         g.drawRect(b.X, b.Y, b.W, b.H);
     }

@@ -16,7 +16,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>The notice lines of the HUD (uisystemtext) on a phone, measured: letters at least as large as the phone chat's, two lines at
 /// most, the whole text, in the middle, inside the safe area, clear of the buttons, the keyboard, the corner parts and the first-run help.
-/// The texts are the longest refusals of the language's own table. <c>--size WxH --text 100..150 --language XX --shot-dir D</c>;
+/// The texts are the longest refusals of the language's own table. <c>--size WxH --text 100..150 --language XX --shot-dir D --hand left</c>;
 /// <c>--form pc|tablet</c>: the lines keep the client's place and size. The same is measured for the lines the engine draws and, with
 /// <c>--window-ui=classic</c>, for the movie's.</summary>
 public partial class PhoneNoticeCheck : Node
@@ -29,6 +29,7 @@ public partial class PhoneNoticeCheck : Node
         Settings.TouchMode = pc ? TouchOptions.Mode.Off : TouchOptions.Mode.On;
         TouchDisplay.TestDevice = !pc;
         Settings.TextSize = int.Parse(MailWindowCheck.Arg("--text") ?? "100");
+        Settings.TouchLeftHanded = MailWindowCheck.Arg("--hand") == "left";
         ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new PhoneNoticeDriver { Name = "PhoneNoticeDriver", Wanted = size });
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
@@ -230,6 +231,7 @@ public partial class PhoneNoticeDriver : Node
         if (Part != null) await Ticker(texts[0]);
         if (Part != null) await Notes(texts);
         if (Part != null) await Rewards(texts[0]);
+        if (Part != null) await Tab();
         await Changing(texts[0]);
         foreach (var line in Lines) Hide(line.Clip);
         await Seconds(.3);
@@ -352,9 +354,12 @@ public partial class PhoneNoticeDriver : Node
             ("money", () => c.ShowMoney(12345678, 5)),
             ("long", () => c.ShowAchieve(text[..Math.Min(text.Length, 60)], "", 0)),
             ("level", c.ShowSkillLevelUp),
+            ("row", c.ShowSkillLevelUp),        // with the notice buttons over the health globe
         ];
+        var buttons = Field<HighlightGameMenuController>("highlightMenu")?.Native;
         foreach (var (name, show) in cases)
         {
+            if (name == "row") buttons?.ShowKinds(63);
             for (int i = 0; i < 40 && part.Shown != null; i++) part.Complete();
             show();
             for (int i = 0; i < 20 && part.Shown == null; i++) await Seconds(.1);
@@ -383,9 +388,63 @@ public partial class PhoneNoticeDriver : Node
                 var its = Place(other);
                 if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
             }
+            var row = Call<RectD>("HighlightRow");
+            Check(name != "row" || row.W > 0, $"{at}: the notice buttons are not up");
+            if (row.W > 0) Check(!new Rect2((float)row.X, (float)row.Y, (float)row.W, (float)row.H).Grow(-1).Intersects(box), $"{at}: over the notice buttons {row}");
         }
+        buttons?.ShowKinds(0);
         part.Complete();
         await Seconds(.3);
+    }
+
+    /// <summary>The tab of the notice page: beside the open menu, its buttons large enough for a finger, the open panel on the screen
+    /// from top to bottom, and the phone's Back and the menu's close fold it.</summary>
+    async Task Tab()
+    {
+        var movie = Field<MovieDialog>("notice");
+        var c = movie?.Host.Controller as NoticeDialogController;
+        Check(c?.Native != null, "the notice tab is native");
+        if (c?.Native is not { } part) return;
+        c.Service = new WebBrowserService();        // no browser is asked
+        c.NoticeUrl = "";
+        var open = typeof(HudScene).GetMethod("SetTouchOpen", Private);
+        var menu = Enum.Parse(open.GetParameters()[0].ParameterType, "Menu");
+        var none = Enum.Parse(open.GetParameters()[0].ParameterType, "None");
+        Check(!MovieDialog.IsViewShown(movie), "the tab is away with the menu closed");
+        open.Invoke(hud, [menu]);
+        await Seconds(.6);
+        Check(MovieDialog.IsViewShown(movie), "the tab stands beside the open menu");
+        await Shot("tab-menu");
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        double least = PhoneMetrics.TapMm * screen.Dpi / 25.4 - 1;
+        var entity = (AsDisplayObject)movie.Host.Entity;
+        Rect2 On(RectD r) => movie.View.GetGlobalTransformWithCanvas() * new Rect2((float)(entity.x + r.X), (float)(entity.y + r.Y), (float)r.W, (float)r.H);
+        var handle = On(part.HandleArea with { X = NativeNoticeDialog.Handle.X + part.X });
+        GD.Print($"phone notice tab: handle {handle}, reach {part.Reach:0.0} units, room {Place(TouchHudPart.Notice)}");
+        Check(handle.Position.X >= screen.Left - 1 && handle.Position.Y >= 0 && handle.End.Y <= screen.Height, $"the handle {handle} in the safe area");
+        Check(part.Reach * movie.View.GetGlobalTransformWithCanvas().X.X >= least, "the handle is large enough for a finger");
+        foreach (var other in Enum.GetValues<TouchHudPart>())
+        {
+            if (other is TouchHudPart.Home or TouchHudPart.Safe or TouchHudPart.Across or TouchHudPart.Screen or TouchHudPart.Notice) continue;
+            var its = Place(other);
+            if (its.Size.X > 0 && its.Grow(-1).Intersects(handle)) GD.Print($"phone notice tab: the handle over {other} {its}");
+        }
+        c.ToggleShowHide();
+        await Seconds(.8);
+        await Shot("tab-open");
+        var panel = On(NativeNoticeDialog.Panel with { X = part.X });
+        var page = On(part.PageArea with { X = part.PageArea.X + part.X });
+        var web = On(part.Web with { X = part.Web.X + part.X });
+        GD.Print($"phone notice tab: open, panel {panel}, page {page}, web button {web}");
+        Check(part.Open && page.Position.Y >= 0 && page.End.Y <= screen.Height + 1 && web.Position.Y >= 0, "the page and its button on the screen");
+        Check((bool)Call<object>("FoldNotice"), "Back folds the open tab");
+        await Seconds(.6);
+        Check(!part.Open && part.Away, "the panel is away after Back");
+        c.ToggleShowHide();
+        await Seconds(.6);
+        open.Invoke(hud, [none]);
+        await Seconds(.6);
+        Check(!part.Open && !MovieDialog.IsViewShown(movie), "the menu's close folds the tab");
     }
 
     /// <summary>The whisper, gift and boss notes: under the chat line, clear of all the parts beside them, and large enough to read.</summary>

@@ -64,7 +64,7 @@ public sealed class NativeWhisperNotify : NativeHudPart
 
     /// <summary>The notes, the oldest first.</summary>
     public IReadOnlyList<Row> Rows => rows;
-    protected override int TooltipId => -11;
+    protected override int TooltipId => -23;
 
     public NativeWhisperNotify(UiHost host, AsDisplayObject clip, Func<uint> now) : base(host, clip)
     {

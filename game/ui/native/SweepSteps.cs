@@ -5,22 +5,28 @@ namespace Ms2Godot.Ui.Native;
 /// <summary>
 /// The layers of a clip that its canvas steps through itself, for a light that plays once. Added pictures have a black ground, which
 /// only an additive layer hides: parts that follow each other with the same blend share a layer, and any other part begins a new one.
+/// A light that goes round and round moves its pictures instead, those no mask cuts: each is drawn once, on a layer of its own.
 /// </summary>
 public sealed class SweepSteps
 {
+    static readonly NativeSweep.Part Whole = new() { Frames = new[] { (Transform2D.Identity, Colors.White) } };
+
     readonly NativeSweep clip;
     readonly DrawLayer[] layers;
     readonly ShaderMaterial[] maps;         // of the parts that add to their colours; each has a layer of its own
+    readonly LayerTrack[] tracks;           // of the parts that are drawn once and moved
     int shown = -1;
 
     public int Frames => clip.Frames;
 
     /// <param name="add">The whole clip is an added picture of what it stands in.</param>
-    public SweepSteps(NativeWindowCanvas canvas, DrawLayer under, NativeSweep clip, bool add)
+    /// <param name="moves">Parts of one picture behind no mask are drawn once, and a frame only moves them.</param>
+    public SweepSteps(NativeWindowCanvas canvas, DrawLayer under, NativeSweep clip, bool add, bool moves = false)
     {
         this.clip = clip;
         layers = new DrawLayer[clip.Parts.Count];
         maps = new ShaderMaterial[layers.Length];
+        tracks = new LayerTrack[layers.Length];
         var into = under;
         for (int i = 0; i < layers.Length; i++)
         {
@@ -32,7 +38,14 @@ public sealed class SweepSteps
                 if (part.Stencil != null) NativeSweep.FillStencil(into, part.Stencil);
             }
             bool adds = add || part.Add;
-            if (same && part.Adds == null && maps[i - 1] == null && (add || part.Add == clip.Parts[i - 1].Add)) { layers[i] = layers[i - 1]; continue; }
+            if (moves && part.Adds == null && part.Mask == null && part.Stencil == null && part.Pictures is { Length: 1 })
+            {
+                layers[i] = canvas.NewLayer(into, adds);
+                NativeSweep.DrawPart(layers[i], Whole, 0, part.Pictures[0]);
+                tracks[i] = new LayerTrack(layers[i], part);
+                continue;
+            }
+            if (same && tracks[i - 1] == null && part.Adds == null && maps[i - 1] == null && (add || part.Add == clip.Parts[i - 1].Add)) { layers[i] = layers[i - 1]; continue; }
             layers[i] = canvas.NewLayer(into, adds);
             if (part.Adds == null) continue;
             maps[i] = new ShaderMaterial { Shader = ColorMap.ShaderOf(adds ? 1 : 0) };
@@ -48,13 +61,14 @@ public sealed class SweepSteps
         if (frame == shown) return;
         if (shown >= 0)
             for (int i = 0; i < layers.Length; i++)
-                if (i == 0 || layers[i] != layers[i - 1]) layers[i].Clear();
+                if (tracks[i] == null && (i == 0 || layers[i] != layers[i - 1])) layers[i].Clear();
         shown = frame;
+        foreach (var t in tracks) t?.Show(frame);
         if (frame < 0) return;
         for (int i = 0; i < layers.Length; i++)
         {
             var part = clip.Parts[i];
-            if (frame >= part.Frames.Length) continue;
+            if (tracks[i] != null || frame >= part.Frames.Length) continue;
             if (maps[i] != null && part.Adds[frame] is var plus)      // the picture is drawn with what multiplies it already
                 ColorMap.Set(maps[i], new ColorMap(new(1, 0, 0, 0), new(0, 1, 0, 0), new(0, 0, 1, 0), new(0, 0, 0, 1), new(plus.R, plus.G, plus.B, plus.A)));
             NativeSweep.DrawPart(layers[i], part, frame, part.At(frame));

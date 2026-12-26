@@ -1,5 +1,8 @@
 using Godot;
+using Ms2.Avm2.Flash;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using Ms2.Ui.Touch;
 
 namespace Ms2Godot.Ui;
 
@@ -189,5 +192,124 @@ public partial class HudScene
         if (RewardNotifyArt() != null == (rewardNotify.PartHost != null)) return;
         rewardNotify.KeepRewards();
         rewardNotifyMovie = rewardNotifyMovie.ReplacedBy(NewRewardNotify);
+    }
+
+    Native.NativeWindowArt noticeTabArt;
+    Task<Native.NativeWindowArt> noticeTabArtStarted;
+    bool noticeTabArtBroken;
+
+    /// <summary>The tab's handle stands at the edge from the first frame of a field.</summary>
+    void PrepareNoticeTabArt()
+    {
+        if (Settings.OriginalInventory || assets == null || noticeTabArtBroken || noticeTabArt != null) return;
+        noticeTabArtStarted ??= Native.NativeWindowArt.StartPart(assets, Native.NoticeDialogCanvas.Movie, Native.NoticeDialogCanvas.Ask);
+    }
+
+    Native.NativeWindowArt NoticeTabArt() =>
+        PartArt(ref noticeTabArt, ref noticeTabArtStarted, ref noticeTabArtBroken, Native.NoticeDialogCanvas.Movie, Native.NoticeDialogCanvas.Ask, "notice tab");
+
+    /// <summary>The tab while it is drawn without its movie.</summary>
+    NativeNoticeDialog NativeNotice => notice is { Released: false } m ? (m.Host.Controller as NoticeDialogController)?.Native : null;
+
+    /// <summary>The dialog of the notice tab: without a movie, or the movie. Its page is asked for by the address of its own host.</summary>
+    MovieDialog NewNotice(NoticeDialogController tab)
+    {
+        var window = ScreenMode.PixelSize(GetWindow());
+        if (NoticeTabArt() == null) return WithPage(new MovieDialog(assets, tab, hudModel, window));
+        var dialog = WithPage(new MovieDialog(assets, tab, hudModel, window, native: NativeNoticeDialog.NewHost(tab)));
+        if (tab.Native is not { } part) return dialog;
+        dialog.View.AddNative(part.Root, () => new Native.NoticeDialogCanvas(part, assets, noticeTabArt, dialog.View.ResolveImage, what =>
+        {
+            RefusePart(ref noticeTabArt, ref noticeTabArtBroken, "notice tab", what);
+            if (IsInsideTree()) ShowNotice();
+        }));
+        return dialog;
+
+        static MovieDialog WithPage(MovieDialog dialog)
+        {
+            if (WebHost.Pages != null) WebHostNode.Attach(dialog, NoticeDialogController.BrowserId);
+            return dialog;
+        }
+    }
+
+    /// <summary>Gives the notice tab to the canvas or back to the movie, by the option; an open one stays open with its page.</summary>
+    void ShowNotice()
+    {
+        if (notice == null || !IsInstanceValid(notice) || notice.Host.Controller is not NoticeDialogController tab) return;
+        if (NoticeTabArt() != null == (tab.PartHost != null)) return;
+        tab.KeepNotice();
+        notice = notice.ReplacedBy(() => NewNotice(tab));
+    }
+
+    /// <summary>Without a page of its own the client leaves the notice to the system's browser.</summary>
+    static readonly Func<string, bool> NoticeOutside = url =>
+    {
+        if (!WebBrowser.CanOpen(url)) return false;
+        WebBrowser.NavigateOutside(url);
+        return true;
+    };
+
+    /// <summary>A frame of the tab. On a phone its two buttons take a finger beside their edges too.</summary>
+    void TickNativeNotice()
+    {
+        if (NativeNotice is not { } part || notice.Host.Controller is not NoticeDialogController tab)
+        {
+            NoticeCovers(false, 0f);
+            return;
+        }
+        tab.OpenOutside = WebBrowser.Service.Pages == null ? NoticeOutside : null;
+        part.Step();
+        if (!touchPlaced) part.HandleDown = 0;
+        bool phone = PhoneWindows.Form == WindowForm.Phone && notice.Host.Entity is AsDisplayObject;
+        if (phone)
+        {
+            noticePlace = NoticeTabPlace.Of(PhoneUi.ScreenOf(GetWindow()), notice.PcPlace.Scale, touchPlaced ? touchLayout.HudSide : 0, bottomAlign.Height * notice.PcPlace.Scale);
+            var at = (AsDisplayObject)notice.Host.Entity;
+            notice.FitTo(new FitPlace(noticePlace.Scale, noticePlace.X - (float)at.x * noticePlace.Scale, noticePlace.Y - (float)at.y * noticePlace.Scale));
+        }
+        else
+        {
+            noticePlace = default;
+            notice.FitTo(null);
+        }
+        (part.Room, part.Reach) = (noticePlace.Room, noticePlace.Reach);
+        NoticeCovers(phone && touchPlaced && !part.Away,
+            noticePlace.X + (part.X + (float)(NativeNoticeDialog.Handle.X + NativeNoticeDialog.Handle.W)) * noticePlace.Scale);
+    }
+
+    /// <summary>The panel is out over the left of a phone's screen, up to a point: the parts there wait, the buttons end beside it.</summary>
+    void NoticeCovers(bool over, float right)
+    {
+        if (touchView != null) touchView.CoveredTo = over ? right : 0f;
+        if (over == noticeOver) return;
+        noticeOver = over;
+        FoldTouchMovies();
+    }
+
+    /// <summary>Where the tab stands on a phone; the default on a PC.</summary>
+    NoticeTabPlace noticePlace;
+    /// <summary>The panel is out over a phone's screen: what stands at that edge waits.</summary>
+    bool noticeOver;
+
+    /// <summary>The open notice lies under a point of a phone's screen.</summary>
+    bool PhoneNoticeAt(Vector2 at) => noticeOver && NativeNotice != null && IsInstanceValid(notice) && MovieDialog.IsViewShown(notice) && notice.View.HitsShapesAt(at);
+
+    /// <summary>The touch controls' place for the closed tab's handle, in pixels: the panel itself keeps the middle of the screen.</summary>
+    void PlaceNoticeHandle(NativeNoticeDialog part)
+    {
+        if (!part.Away) return;     // what it made room for is away as long as the panel is out
+        int i = (int)TouchHudPart.Notice;
+        part.HandleDown = touchPlaces.Moved(TouchHudPart.Notice) ? WholeShift(touchPlaces.Y(TouchHudPart.Notice) - touchHomes[i].Y) / touchUnits[i] : 0;
+    }
+
+    /// <summary>What a phone's Back asks before it goes on as the Escape key.</summary>
+    internal static Func<bool> NoticeBack;
+
+    /// <summary>A phone's Back, and the close of the menu the tab stands beside: an open notice slides away and its page ends.</summary>
+    bool FoldNotice()
+    {
+        if (!touchPlaced || NativeNotice is not { Open: true } || !MovieDialog.IsViewShown(notice) || notice.Host.Controller is not NoticeDialogController tab) return false;
+        tab.Hide();
+        return true;
     }
 }

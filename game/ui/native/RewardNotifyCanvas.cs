@@ -72,6 +72,7 @@ public sealed partial class RewardNotifyCanvas : NativeWindowCanvas
     readonly Action<NoticeFilm.Words, Color?> write;
     Sheet up, splash;
     double waited;
+    int iconsRead;
     bool buttonSaid;
     const double LateStep = 0.5;
 
@@ -202,9 +203,11 @@ public sealed partial class RewardNotifyCanvas : NativeWindowCanvas
         foreach (string name in sheet.Look.Icons) sheet.Film.Hole(name).Clear();
         string path = sheet.Toast.Icon;
         if (sheet.Look.Icons.Length == 0 || string.IsNullOrEmpty(path)) return;
-        if (image(path) is not { } tex)
+        iconsRead = assets.ImagesRead;      // before it is asked for: one that finishes meanwhile is seen in the next frame
+        bool ready = assets.ImageReady(As3View.PackImage(path));
+        if (!ready || image(path) is not { } tex)
         {
-            if (!IsDownload(path)) return;
+            if (ready && !IsDownload(path)) return;
             sheet.Late = path;
             Wake();
             return;
@@ -230,8 +233,9 @@ public sealed partial class RewardNotifyCanvas : NativeWindowCanvas
 
     protected override void Move(double delta)
     {
-        if ((waited += delta) < LateStep) return;
+        // a picture of the game's files: when the readers have finished one; a player's own from the server: twice a second
+        if ((waited += delta) < LateStep && iconsRead == assets.ImagesRead) return;
         waited = 0;
-        if (up?.Late is { } late && image(late) != null) DrawIcon(up);
+        if (up?.Late != null) DrawIcon(up);
     }
 }
