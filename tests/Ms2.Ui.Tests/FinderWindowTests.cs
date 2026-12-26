@@ -178,6 +178,58 @@ public class FinderWindowTests
             Assert.That((k.M.MatchWaits, k.M.Matching), Is.EqualTo((false, false)));
             k.Do(FinderPart.Match);
             Assert.That(k.Sent, Has.Count.EqualTo(2));
+            k.B.C.OnMatchRefused();
+            Assert.That(k.M.MatchWaits, Is.False, "a match error is an answer too");
+            k.B.C.SendRoomDungeon((int)k.M.Groups[LobbyGroup(k)].GroupType);
+            Assert.That(k.M.LobbyWaits, Is.True);
+            k.B.C.OnRoomRefused();
+            Assert.That(k.M.LobbyWaits, Is.False);
+        }
+    }
+
+    [Test, GameData]
+    public void TheWeeksCountBeginsAgainAtItsReset()
+    {
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone);
+            long now = 1_000_000;
+            k.B.C.Records.ServerTime = () => now;
+            string none = k.M.Reward.Weekly;
+            const uint week = DungeonControlCenterController.WeeklyRecordRoom;
+            k.B.C.Records.Apply(new RoomDungeonReply(RoomDungeonKind.AddRecord, 6, Array.Empty<DungeonRoomRecord>(),
+                new DungeonRoomRecord(week, now + 100, 2, 1, now + 100, 0, 0, 0, 1, -1, 0, -1, 0) { Key = week }, 0, 0, 0,
+                Array.Empty<ClosingPhotoEntry>(), 0, 0, Array.Empty<DungeonRankRewardEntry>(), null, 0, 0));
+            k.B.C.OnRewardPacket(6);
+            Assert.That(k.M.Reward.Weekly, Is.Not.EqualTo(none), "a clear while it is open");
+            now += 100;
+            k.B.C.Tick();
+            Assert.That(k.M.Reward.Weekly, Is.EqualTo(none));
+        }
+    }
+
+    [Test, GameData]
+    public void AnAnswerThatNeverComesFreesTheSearchAndTheLobbyAfterAWhile()
+    {
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone);
+            long now = 1000;
+            k.B.C.Waiting.Now = () => now;
+            k.Do(FinderPart.Match);
+            now += 4900;
+            k.B.C.Tick();
+            Assert.That(k.M.MatchWaits, Is.True, "still waiting");
+            now += 200;
+            k.B.C.Tick();
+            Assert.That(k.M.MatchWaits, Is.False, "given up");
+            k.Do(FinderPart.Match);
+            Assert.That(k.Sent, Has.Count.EqualTo(2));
+            k.B.C.SendRoomDungeon((int)k.M.Groups[LobbyGroup(k)].GroupType);
+            Assert.That((k.M.LobbyWaits, k.Sent.Count), Is.EqualTo((true, 3)));
+            now += 5100;
+            k.B.C.Tick();
+            Assert.That((k.M.LobbyWaits, k.M.MatchWaits), Is.EqualTo((false, false)));
         }
     }
 

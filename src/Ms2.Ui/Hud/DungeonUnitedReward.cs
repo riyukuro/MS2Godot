@@ -35,7 +35,9 @@ public sealed class DungeonRewardEnv
     /// <summary>The reset's question and whether its request is out. They are kept here, because a window that changes its form while
     /// it is open makes a new panel.</summary>
     internal MessageBoxData ResetBox;
-    internal bool ResetSent;
+    public readonly OnceEach Waiting = new();
+    internal const int WaitReset = 1;
+    internal bool ResetSent => Waiting.Out(WaitReset);
     internal Action ResetChanged;
 
     public long Now() => ServerTime != null ? ServerTime() : Records.ServerTime();
@@ -177,8 +179,7 @@ public sealed class DungeonUnitedReward
         if (env.ResetSent || env.ResetBox is { } open && env.BoxShown(open)) return;
         env.ShowBox(env.ResetBox = MessageBoxQueue.CreateWithCallback(Common("s_dungeonSearch_confirm_united_reward_reset"), 1, (button, _) =>
         {
-            if (button != 0 || env.ResetSent) return true;
-            env.ResetSent = true;
+            if (button != 0 || !env.Waiting.Begin(DungeonRewardEnv.WaitReset)) return true;
             env.Send(new RoomDungeonUnitedRewardResetRequest());
             env.ResetChanged?.Invoke();
             return true;
@@ -188,9 +189,15 @@ public sealed class DungeonUnitedReward
     /// <summary>The server's answer to the reset, a yes (command 0x17) or a refusal (the errors 0x1F to 0x21).</summary>
     public void ResetAnswered()
     {
+        if (env.Waiting.End(DungeonRewardEnv.WaitReset)) env.ResetChanged?.Invoke();
+    }
+
+    /// <summary>Each frame: a reset the server never answered is given up.</summary>
+    public void Tick()
+    {
         if (!env.ResetSent) return;
-        env.ResetSent = false;
-        env.ResetChanged?.Invoke();
+        env.Waiting.Expire();
+        if (!env.ResetSent) env.ResetChanged?.Invoke();
     }
 
     /// <summary>The window closes: a question that is still open goes with it.</summary>

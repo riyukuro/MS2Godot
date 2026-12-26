@@ -357,4 +357,7 @@ public sealed class DungeonSearchController : UiController
 
     /// <summary>The server refused the reset: the button takes a press again.</summary>
     public void OnResetRefused() => reward?.ResetAnswered();
+
+    /// <summary>Each frame.</summary>
+    public void Tick() => reward?.Tick();
 }

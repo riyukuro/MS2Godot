@@ -333,7 +333,11 @@ public sealed class DungeonRoomInfoPanel
     /// <summary>SetRoom: m_spRoom.</summary>
     public void SetRoom(DungeonRoomData room)
     {
-        if (room?.Id != Room?.Id) WithdrawQuestion();
+        if (room?.Id != Room?.Id)
+        {
+            WithdrawQuestion();
+            if (Native) Board.ClearRoom();   // the movie keeps the last room's texts where the new one has none
+        }
         Room = room;
     }
 
@@ -697,6 +701,7 @@ public sealed class DungeonRoomInfoPanel
     {
         var room = Room;
         Board.SoloOn = Board.PartyOn = false;
+        if (Native) Board.PartyLabel = RoomBoard.PartyEnter;   // the movie's button keeps the words of the run that is over
         if (room != null && Hooks.EnterBlocked?.Invoke() != true)
         {
             Board.SoloOn = room.MinUserCount == 0 || Hooks.SoloAllowed?.Invoke() == true;
@@ -766,13 +771,12 @@ public sealed class DungeonRoomInfoPanel
     /// <summary>GetWeeklyRewardCountText (@0x140e14d70): <see cref="DungeonRecordBook.WeeklyRewardCountText"/> with the s_dungeonRoom_event_reward_count text.</summary>
     internal string WeeklyRewardCountText(uint id) => Records.WeeklyRewardCountText(id, Common("s_dungeonRoom_event_reward_count"));
 
-    /// <summary>GetDailyRewardCountText (@0x140e14fd0): "{clears today} / {SubRewardCount}", "" without a record or room.</summary>
+    /// <summary>GetDailyRewardCountText (@0x140e14fd0): "{clears today} / {SubRewardCount}" (no clears without a record), "" without a room.</summary>
     internal string DailyRewardCountText(uint id)
     {
-        var r = Records.Peek(id);
         var room = owner.Table.GetRoom(id);
-        if (r == null || room == null) return "";
-        return $"{DungeonRecordBook.ClearCount(r, Now)} / {room.SubRewardCount}";
+        if (room == null) return "";
+        return $"{DungeonRecordBook.ClearCount(Records.RecordOrZero(id), Now)} / {room.SubRewardCount}";
     }
 
     /// <summary>GetRewardCooldownTooltip (@0x140e15130): the daily or weekly reset text of the room.</summary>
@@ -835,8 +839,7 @@ public sealed class DungeonRoomInfoPanel
         var room = Room;
         var rr = owner.Table.GetRoom(room.RewardRoomId);
         if (rr == null) return;
-        var r = Records.Peek(rr.Id);
-        if (r == null) return;
+        var r = Records.RecordOrZero(rr.Id);
         SetText(rewardText1, Board.Reward1 = F("s_dungeonRoom_reward_round", Records.BonusRewardCountNow(r), Records.MaxCount(r)));
         SetText(rewardText2, Board.Reward2 = "");
         Tip(rewardIcon1, Board.RewardTip1 = RewardCooldownTooltip(rr.Id) + UnionInfo(room, rr));   // :959
@@ -886,7 +889,7 @@ public sealed class DungeonRoomInfoPanel
                 continue;
             }
             var item = Item.Create(tables.Items, items[i].ItemId, items[i].Rank);
-            if (item == null) continue;                         // FUN_14052b130 gave none: the slot stays as it was
+            if (item == null) { if (Native) Board.Preview[i] = ""; continue; }   // FUN_14052b130 gave none: the movie's slot stays as it was
             if (items[i].Tradable && !gms2) item.MadeTransferCount = 0;  // :1040 SetTransferCount(0)
             if (items[i].Tag == RewardPreviewItemTag.New) item.IsNew = true;
             else if (items[i].Tag == RewardPreviewItemTag.Event) item.IsEvent = true;

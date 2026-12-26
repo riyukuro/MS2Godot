@@ -122,6 +122,51 @@ public class PopupRewardWindowTests
     }
 
     [Test, GameData]
+    public void TheCountsBeginAgainAtTheirResetAndFollowAClear()
+    {
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone, 3);
+            long now = Now;
+            k.Env.ServerTime = k.Env.Records.ServerTime = () => now;
+            string three = k.B.Model.Weekly;
+            Weekly(k.Env.Records, 5);
+            k.B.C.OnRewardPacket(6);
+            Assert.That(k.B.Model.Weekly, Is.Not.EqualTo(three), "a clear while it is open");
+            string five = k.B.Model.Weekly;
+            now += 99_999;
+            k.B.C.Tick();
+            Assert.That(k.B.Model.Weekly, Is.EqualTo(five));
+            now++;
+            k.B.C.Tick();
+            Assert.That(k.B.Model.Weekly, Is.EqualTo(Make(phone).B.Model.Weekly), "the week is over");
+        }
+    }
+
+    [Test, GameData]
+    public void AResetTheServerNeverAnswersIsGivenUpAfterAWhile()
+    {
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone);
+            long now = 1000;
+            k.Env.Waiting.Now = () => now;
+            k.Reset();
+            k.Answer(0);
+            now += 4900;
+            k.B.C.Tick();
+            Assert.That(k.B.Model.ResetEnabled, Is.False, "still waiting");
+            now += 200;
+            k.B.C.Tick();
+            Assert.That(k.B.Model.ResetEnabled, Is.True, "given up");
+            k.B.Settle();
+            k.Reset();
+            k.Answer(0);
+            Assert.That(k.Sent, Has.Count.EqualTo(2));
+        }
+    }
+
+    [Test, GameData]
     public void ItClosesWithItsQuestionOpenOrItsRequestOut()
     {
         foreach (bool phone in Forms)

@@ -63,6 +63,7 @@ public sealed class DungeonPopupRewardController : PlainController<PopupRewardMo
     void ShowNative()
     {
         if (Native == null || reward == null) return;
+        changesAt = env.Records.NextChange();
         var rows = new PopupRewardStep[reward.Steps.Count];
         for (int i = 0; i < rows.Length; i++)
             if (reward.Steps[i] is var s) rows[i] = new(s.Count, s.Row.UiPosX, s.Row.UiShowBg, s.Reached, s.ItemId != 0 ? SlotName + i : null);
@@ -98,7 +99,9 @@ public sealed class DungeonPopupRewardController : PlainController<PopupRewardMo
     /// <summary>The 0x1a handler (@0x140c0f210): the command 0x17 refreshes the panel, then the success line goes to the chat.</summary>
     public void OnRewardPacket(int command)
     {
-        if (command != 0x17 || reward == null) return;
+        if (reward == null) return;
+        if (Native != null && command is 6 or 20) Again();   // the client keeps the old counts after a clear
+        if (command != 0x17) return;
         reward.ResetAnswered();
         reward.Refresh();
         ShowNative();
@@ -107,4 +110,21 @@ public sealed class DungeonPopupRewardController : PlainController<PopupRewardMo
 
     /// <summary>The server refused the reset (its notice is shown by the record handler): the button takes a press again.</summary>
     public void OnResetRefused() => reward?.ResetAnswered();
+
+    /// <summary>Each frame.</summary>
+    public void Tick()
+    {
+        if (reward == null) return;
+        reward.Tick();
+        if (Native != null && changesAt != long.MaxValue && env.Now() >= changesAt) Again();
+    }
+
+    /// <summary>When a count of the drawn window runs out.</summary>
+    long changesAt = long.MaxValue;
+
+    void Again()
+    {
+        reward.Refresh();
+        ShowNative();
+    }
 }

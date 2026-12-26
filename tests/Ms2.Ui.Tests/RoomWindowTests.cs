@@ -195,6 +195,116 @@ public class RoomWindowTests
     }
 
     [Test, GameData]
+    public void ARefusalFreesTheButtonsAtOnce()
+    {
+        var alone = Showing(CanGoAlone, "a way in alone");
+        var random = Showing(static b => b.Search, "a party search");
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone, alone);
+            k.Do(RoomPart.Solo);
+            k.B.C.OnMatchRefused();
+            Assert.That(k.M.Asked, Is.EqualTo(RoomAsk.Enter), "another request's refusal");
+            k.B.C.OnRoomRefused();
+            Assert.That(k.M.Asked, Is.EqualTo(RoomAsk.None));
+            foreach (bool error in Forms)
+            {
+                k = Make(phone, random);
+                k.Do(RoomPart.Search);
+                k.B.C.OnRoomRefused();
+                Assert.That(k.M.Asked, Is.EqualTo(RoomAsk.Search));
+                if (error) k.B.C.OnMatchRefused(); else k.B.C.OnPartyApplied(new PartyResult(1, ""));
+                Assert.That(k.M.Asked, Is.EqualTo(RoomAsk.None));
+            }
+        }
+    }
+
+    [Test, GameData]
+    public void ThePartyIsShownAsItIsAfterEveryChange()
+    {
+        var room = Showing(static b => b.PartyOn && !b.Cooldown, "a way in for a party", static _ => DungeonRoomPanelTests.PartyOf(1));
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone, room, DungeonRoomPanelTests.PartyOf(1));
+            void Hear(PartyMessage m) { k.Book.Apply(m, 1, false); k.B.C.OnPartyApplied(m); k.B.C.OnRoomPacket53(m.Mode); k.B.Settle(); }
+            Assert.That(k.Board.PartyOn, Is.True);
+            long other = k.Book.Members.First(static m => m.User.CharacterId != 1).User.CharacterId;
+            Hear(new PartyLeaderChange(other));
+            Assert.That(k.Board.PartyOn, Is.False, "another one leads");
+            Hear(new PartyLeaderChange(1));
+            Assert.That(k.Board.PartyOn, Is.True, "led again");
+            string status = k.Board.EnterStatus;
+            Hear(new PartyDisband());
+            Assert.That(k.Board.PartyOn, Is.False, "no party any more");
+            Assert.That(k.Board.EnterStatus, Is.Not.EqualTo(status), "the line of one alone");
+        }
+    }
+
+    [Test, GameData]
+    public void NothingOfTheLastRoomStays()
+    {
+        var full = Showing(static b => b.Reward1.Length > 0 && b.MissionTip.Length > 0, "rewards and ranks");
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone, full);
+            k.Panel.SetRoom(full);
+            Assert.That(k.Board.Reward1, Is.Not.Empty, "the same room again");
+            foreach (var next in DungeonRoomPanelTests.Rooms().RoomList.Where(static r => r.GroupType > 0 && r.MaxUserCount > 0))
+            {
+                k.B.C.SetRoom(full); k.B.C.Refresh();
+                k.B.C.SetRoom(next); k.B.C.Refresh();
+                var (seen, alone) = (k.Board, Make(false, next).Board);
+                Assert.That((seen.Reward1, seen.Reward2, seen.RewardTip1, seen.RewardTip2, seen.MissionTip, seen.Extra, seen.PartyLabel, seen.RankFrame, seen.Best, seen.NoMissions),
+                    Is.EqualTo((alone.Reward1, alone.Reward2, alone.RewardTip1, alone.RewardTip2, alone.MissionTip, alone.Extra, alone.PartyLabel, alone.RankFrame, alone.Best, alone.NoMissions)), $"room {next.Id}");
+                Assert.That(seen.SeasonRewards, Is.EqualTo(alone.SeasonRewards), $"room {next.Id}");
+                Assert.That(seen.Missions, Is.EqualTo(alone.Missions), $"room {next.Id}");
+                if (phone) break;
+            }
+        }
+    }
+
+    [Test, GameData]
+    public void ACountIsZeroAtFirstAndZeroAgainAfterItsReset()
+    {
+        var table = DungeonRoomPanelTests.Rooms();
+        var room = Room(r => !r.HasRoundGroup && table.GetRoom(r.RewardRoomId) is { SubRewardCount: 0, RewardCount: > 1 }, "a weekly reward");
+        foreach (bool phone in Forms)
+        {
+            long now = 1_000_000;
+            var k = Make(phone, room, null, (_, c) => c.Records.ServerTime = () => now);
+            string none = k.Board.Reward1;
+            Assert.That(none, Does.Contain("0 / "));
+            k.B.C.Records.Apply(new RoomDungeonReply(RoomDungeonKind.AddRecord, 6, Array.Empty<DungeonRoomRecord>(),
+                new DungeonRoomRecord(room.RewardRoomId, now + 100, 1, 1, now + 100, 0, 0, 0, 1, -1, 0, -1, 0) { Key = room.RewardRoomId }, 0, 0, 0,
+                Array.Empty<ClosingPhotoEntry>(), 0, 0, Array.Empty<DungeonRankRewardEntry>(), null, 0, 0));
+            k.B.C.OnRoomPacket(6, 0);
+            Assert.That(k.Board.Reward1, Does.Contain("1 / "));
+            now += 99;
+            k.B.C.Tick();
+            Assert.That(k.Board.Reward1, Does.Contain("1 / "));
+            now++;
+            k.B.C.Tick();
+            Assert.That(k.Board.Reward1, Is.EqualTo(none));
+        }
+    }
+
+    [Test, GameData]
+    public void TheRecommendedListIsEmptyWithoutAPlayersLevel()
+    {
+        var room = Room(static _ => true, "a group");
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone, room);
+            int recommended = k.B.C.GroupIds.ToList().IndexOf(1);
+            if (recommended < 0) Assert.Ignore("no recommended group");
+            Assert.That(k.M.Rooms, Is.Not.Empty);
+            k.B.C.LocalPlayer = static () => (0, 0u);
+            k.B.C.ShowGroup(1, 0);
+            Assert.That((k.M.Group, k.M.Rooms.Count, k.M.Room), Is.EqualTo((recommended, 0, -1)));
+        }
+    }
+
+    [Test, GameData]
     public void OnlyTheLeaderTakesThePartyIn()
     {
         var room = Showing(static b => b.PartyOn && !b.Cooldown, "a way in for a party", static _ => DungeonRoomPanelTests.PartyOf(1));

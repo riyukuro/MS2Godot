@@ -193,8 +193,8 @@ public sealed class DungeonControlCenterController : PlainController<FinderModel
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        asked = Asked.Nothing;
-        lobbyWaits = false;
+        Waiting.Clear();
+        Waiting.Gone = GaveUp;
         if (Native != null) BindNative();
         else
         {
@@ -261,30 +261,43 @@ public sealed class DungeonControlCenterController : PlainController<FinderModel
         return false;
     }
 
-    // The client sends one request for every press; here one is out until its answer comes, the list is built again or the window closes.
-    enum Asked { Nothing, Match, Cancel }
-    Asked asked;
-    bool lobbyWaits;
+    // The client sends one request for every press; here one is out until its answer comes, the list is built again, the window closes or
+    // the server took too long.
+    const int WaitMatch = 1, WaitCancel = 2, WaitLobby = 3;
+    /// <summary>The requests the server has not answered yet.</summary>
+    public readonly OnceEach Waiting = new();
+    Action<int> gaveUp;
+    Action<int> GaveUp => gaveUp ??= _ => ShowFind();
+
+    /// <summary>When a count of the drawn window's weekly reward runs out.</summary>
+    long changesAt = long.MaxValue;
+
+    /// <summary>Each frame: a request the server never answered is given up, and the counts are written again after their reset.</summary>
+    public void Tick()
+    {
+        Waiting.Expire();
+        if (Native != null && changesAt != long.MaxValue && Now() >= changesAt) UpdateWeeklyReward();
+    }
+
+    void MatchAnswered() { Waiting.End(WaitMatch); Waiting.End(WaitCancel); }
 
     bool Matching => book != null && book.IsMatchSearching(1);
 
     void AskMatch()
     {
-        if (asked == Asked.Match) return;
-        asked = Asked.Match;
+        if (!Waiting.Begin(WaitMatch)) return;
         ShowFind();
         Send(new PartyDungeonMatchRequest(bookmarks));
     }
 
     void AskMatchCancel()
     {
-        if (asked == Asked.Cancel) return;
-        asked = Asked.Cancel;
+        if (!Waiting.Begin(WaitCancel)) return;
         ShowFind();
         Send(new PartyDungeonMatchCancelRequest());
     }
 
-    void ShowFind() => Native?.SetFind(Matching, FindEnabled(), !PartySearchBlocked(), asked != Asked.Nothing, lobbyWaits);
+    void ShowFind() => Native?.SetFind(Matching, FindEnabled(), !PartySearchBlocked(), Waiting.Out(WaitMatch) || Waiting.Out(WaitCancel), Waiting.Out(WaitLobby));
 
     void ShowLevel(int index)
     {
@@ -296,8 +309,7 @@ public sealed class DungeonControlCenterController : PlainController<FinderModel
     public void SendRoomDungeon(int groupType)
     {
         int lobby = LobbyOfGroup(groupType);
-        if (lobby == -1 || lobbyWaits) return;
-        lobbyWaits = true;
+        if (lobby == -1 || !Waiting.Begin(WaitLobby)) return;
         ShowFind();
         Send(new RoomDungeonLobbyRequest((byte)lobby));
     }
@@ -317,16 +329,22 @@ public sealed class DungeonControlCenterController : PlainController<FinderModel
     public void OnPartyApplied(PartyMessage message)
     {
         // mode 0 is a refusal's text: the request it answers is over
-        if (message.Mode is 0 or 0x1e) asked = Asked.Nothing;
+        if (message.Mode is 0 or 0x1e) MatchAnswered();
         if (message.Mode is 0) ShowFind();
         if (message.Mode is 2 or 3 or 7 or 8 or 9 or 0x1e) UpdateFindComponent();
     }
 
+    /// <summary>The server refused the search with a match error (its notice is shown by the HUD): the button takes a press again.</summary>
+    public void OnMatchRefused() { MatchAnswered(); ShowFind(); }
+
+    /// <summary>The server refused the way into a lobby with a RoomDungeon error.</summary>
+    public void OnRoomRefused() { if (Waiting.End(WaitLobby)) ShowFind(); }
+
     /// <summary>OnDungeonRewardPacket (@0x140c0cf20): the command 0x17 of the RoomDungeon packet refreshes the weekly reward.</summary>
     public void OnRewardPacket(int command)
     {
-        if (lobbyWaits) { lobbyWaits = false; ShowFind(); }
-        if (command == 0x17) UpdateWeeklyReward();
+        if (Waiting.End(WaitLobby)) ShowFind();
+        if (command == 0x17 || Native != null && command is 6 or 20) UpdateWeeklyReward();   // the client keeps the old counts after a clear
     }
 
     // ---- the movie's data ----
@@ -352,6 +370,7 @@ public sealed class DungeonControlCenterController : PlainController<FinderModel
     public void UpdateWeeklyReward()
     {
         if (Host?.Entity == null || LocalPlayer() is not { } me) return;
+        if (Native != null) changesAt = Records.NextChange();
         var data = new Dictionary<string, object>();
         var rooms = Tables.DungeonRooms;
         int weekly = 0, weeklyMax = 0;
@@ -457,7 +476,7 @@ public sealed class DungeonControlCenterController : PlainController<FinderModel
     {
         var levels = new List<int>();
         foreach (var c in Tables.DungeonCategories.GetSubTabs(0)) levels.Add(c.Low);
-        lobbyWaits = false;
+        Waiting.End(WaitLobby);
         ShowFind();
         Native.SetList(tab, subTab, levels, groups);
     }

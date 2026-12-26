@@ -45,10 +45,14 @@ public partial class HudScene
         Action extraReward = () => { if (DungeonRoomOpen) dungeonRoom.RefreshReward(); };
         // NotifyDungeonEnterState, registered at uidungeonroomdialog.cpp:1904: the open window's OnNotifyEnterState (:2212)
         Action enterState = () => { if (DungeonRoomOpen) dungeonRoom.OnNotifyEnterState(); };
+        Action<Ms2.Net.Packets.DungeonMatchError> matchRefused = _ => { if (DungeonRoomOpen) dungeonRoom.OnMatchRefused(); };
+        Action<int, int> roomRefused = (_, _) => { if (DungeonRoomOpen) dungeonRoom.OnRoomRefused(); };
         var book = partyBook;
         if (book != null) book.Applied += applied;
         if (live != null)
         {
+            live.DungeonMatchErrorReceived += matchRefused;
+            live.RoomDungeonErrorReceived += roomRefused;
             live.DungeonEnterTable.Changed += enterState;
             live.DungeonExtraRewards.Changed += extraReward;
             live.DungeonRoomPacket += roomPacket;
@@ -66,6 +70,8 @@ public partial class HudScene
             if (book != null) book.Applied -= applied;
             if (live != null)
             {
+                live.DungeonMatchErrorReceived -= matchRefused;
+                live.RoomDungeonErrorReceived -= roomRefused;
                 live.DungeonRoomPacket -= roomPacket;
                 live.DungeonEnterTable.Changed -= enterState;
                 live.DungeonExtraRewards.Changed -= extraReward;
@@ -280,9 +286,12 @@ public partial class HudScene
         return true;
     }
 
-    /// <summary>UIDungeonRoomDialog's per-frame look at its list.</summary>
+    /// <summary>The dungeon windows' per-frame look: the room window's list, and what the server never answered.</summary>
     void TickDungeonRoom()
     {
         if (DungeonRoomOpen) dungeonRoom.Tick();
+        if (DungeonControlCenterOpen) dungeonControlCenter.Tick();
+        if (DungeonSearchOpen) dungeonSearch.Tick();
+        if (DungeonPopupRewardOpen) dungeonPopupReward.Tick();
     }
 }
