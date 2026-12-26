@@ -225,16 +225,38 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
             }
             if (s.Used == s.Slots.Count)
                 s.Slots.Add(new SlotView { Pictures = Own(s.Root.Id, 1 + 2 * s.Used), Texts = Own(s.Root.Id, 2 + 2 * s.Used) });
+            bool kept = p.Shows != null && TakeDrawn(s, p);
             var slot = s.Slots[s.Used++];
-            (slot.Part, slot.Drawn) = (p, false);
+            (slot.Part, slot.Drawn) = (p, kept);
             var at = new Vector2(p.Box.X, p.Box.Y);
             RenderingServer.CanvasItemSetTransform(slot.Pictures.Id, new Transform2D(0, new Vector2(p.Box.W, p.Box.H) / 60, 0, at));
             RenderingServer.CanvasItemSetTransform(slot.Texts.Id, new Transform2D(0, at));
+            if (kept) continue;
+            (slot.Late, slot.Waits) = (false, null);
             slot.Pictures.Clear();
             slot.Texts.Clear();
         }
-        for (int i = s.Used; i < s.Slots.Count; i++) { s.Slots[i].Pictures.Clear(); s.Slots[i].Texts.Clear(); (s.Slots[i].Late, s.Slots[i].Waits) = (false, null); }
+        for (int i = s.Used; i < s.Slots.Count; i++)
+        {
+            var slot = s.Slots[i];
+            slot.Pictures.Clear();
+            slot.Texts.Clear();
+            (slot.Late, slot.Drawn, slot.Waits) = (false, false, null);
+        }
         DrawRings(s, parts);
+    }
+
+    /// <summary>A slot of the list before that shows the same, and was not taken yet, becomes the next one.</summary>
+    static bool TakeDrawn(Sheet s, PhonePart p)
+    {
+        for (int i = s.Used; i < s.Slots.Count; i++)
+        {
+            var slot = s.Slots[i];
+            if (!slot.Drawn || slot.Late || slot.Part is not { Shows: { } shows } was || was.Box.W != p.Box.W || was.Box.H != p.Box.H || !shows.Equals(p.Shows)) continue;
+            (s.Slots[i], s.Slots[s.Used]) = (s.Slots[s.Used], slot);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Draws the slots in the view, and a row on either side of it, that have not been drawn.</summary>

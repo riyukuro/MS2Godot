@@ -724,6 +724,7 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneTrade();
         RelayoutPhonePartySearch();
         RelayoutPhoneHouse();
+        RelayoutPhoneFurniture();
         optionDialog?.RefreshScaleRange();      // an open Interface tab: the UI scale slider's range follows the window
         damageEffect?.Align(window);
         playerNameTag?.Resize(window);
@@ -8409,7 +8410,7 @@ public partial class HudScene : Node, IUiStageHost
         houseMark?.Tick();                   // UIHouseMark::vfunc_15 (@0x14198c900): each mark's place, icon and popup
         TickBirdHead();                      // CConstructionGuideObject::vfunc_53: the guide's item names and UIBirdHead::vfunc_15
         TickHouseDemolish(delta * 1000.0);   // CubeMapInformationService::OnTick's FUN_1410ca170, UIHouseDemolishDialog::vfunc_15
-        TickCubePalette();                   // FUN_140ef4330's open test, UIUGCCubePaletteDialog::vfunc_15
+        TickCubePalette(delta);                 // FUN_140ef4330's open test, UIUGCCubePaletteDialog::vfunc_15
         if (homeOpenListPending && hudModel.HasLocalPlayer)
         {
             homeOpenListPending = false;

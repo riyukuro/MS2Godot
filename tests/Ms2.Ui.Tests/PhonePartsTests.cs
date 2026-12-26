@@ -964,6 +964,31 @@ public class PhonePartsTests
         Assert.That(cut.SelectMany(l => l).Count(r => r.Icon == "coin"), Is.EqualTo(1), "it is neither lost nor doubled");
     }
 
+    /// <summary>Letters that end where the next one begins.</summary>
+    sealed class NoRoomBetween : IPhoneInk
+    {
+        public double Cap(int size) => size * 0.7;
+        public double Drop(int size) => 0;
+        public (double Left, double Right) Ink(string text, int size) => (0, text.Length * size * 0.57);
+        public double Shape(string icon) => 1;
+    }
+
+    /// <summary>A coin right after its amount does not touch the last digit, and what follows keeps its place.</summary>
+    [Test]
+    public void APictureInALineKeepsClearOfTheLetterBeforeIt([Values(15, 16, 17, 21, 25, 36, 40)] int size)
+    {
+        var kit = new PhoneKit(new PhoneMetrics(Phone, Width), new NoRoomBetween());
+        for (int digits = 1; digits < 12; digits++)
+        {
+            string amount = new('8', digits);
+            var p = kit.Line("line", [new(amount, 1), new("", 1, "coin"), new("/30", 1)], size, 10, 0, 30);
+            double ends = p.Texts[0].X + kit.Width(amount, size);
+            Assert.That(p.Icons[0].Box.X - ends, Is.GreaterThanOrEqualTo(1.5), $"{digits} digits: their soft edges do not meet");
+            Assert.That(p.Texts[1].X - p.Icons[0].Box.Right, Is.GreaterThanOrEqualTo(2), $"{digits} digits: what follows");
+            Assert.That(p.Texts[1].X, Is.EqualTo(10 + kit.Advance(amount, size) + kit.SignWidth("coin", size) + PhoneKit.SignGap(size)).Within(1));
+        }
+    }
+
     /// <summary>A Japanese word too long for its button stands in two lines like the words of a language with spaces, not cut off; no line
     /// begins with a small kana. A word in Latin letters is still cut.</summary>
     [Test]

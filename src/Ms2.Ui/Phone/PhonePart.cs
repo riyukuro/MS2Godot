@@ -74,6 +74,9 @@ public sealed class PhonePart
     public int Slot = -1;
     /// <summary>The slot's contents: a list of several kinds of slots tells them apart by it.</summary>
     public string Binding;
+    /// <summary>What the slot's picture is made of, null = not said. A slot that shows the same after its area was laid out anew only
+    /// moves with its row and is not drawn again.</summary>
+    public object Shows;
     /// <summary>The frame of the chosen slot; <see cref="Marked"/>: the white one of its counterpart; <see cref="Lit"/>: a place
     /// that can take what is being placed.</summary>
     public bool Chosen, Marked, Lit;
