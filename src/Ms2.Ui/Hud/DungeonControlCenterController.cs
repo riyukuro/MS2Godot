@@ -18,7 +18,7 @@ namespace Ms2.Ui.Hud;
 /// The weekly reward component shows the next united weekly step's reward (RewardContentsTable::GetReward: the first item's binding, the meso
 /// and the exp, <see cref="GameTables.RewardContents"/>). The local player's gear score (FUN_14152ea50) is fed by the scene from the own proxy (MyCharacter.GearScore, set and updated by the 0x7E proxy packets).
 /// </summary>
-public sealed class DungeonControlCenterController : UiController
+public sealed class DungeonControlCenterController : PlainController<FinderModel>
 {
     public const int UiId = 0x4f84;
     /// <summary>The older finder UIGameMenuDialog opens when feature <see cref="FinderFeature"/> is off (UIDungeonSearchDialog).</summary>
@@ -128,13 +128,15 @@ public sealed class DungeonControlCenterController : UiController
         s.SetAttr("dungeon", text.ToString());
     }
 
-    /// <summary>vfunc_54 (@0x140c0b920): the set is cleared and XmlTokenList reads "dungeon"; only the ids the room table has are kept.</summary>
+    /// <summary>vfunc_54 (@0x140c0b920): the set is cleared and XmlTokenList reads "dungeon"; only the ids the room table has are kept. The
+    /// global client keeps the list as it was saved.</summary>
     protected override void LoadSettings(DialogSettings s)
     {
         bookmarks.Clear();
         if (s.GetAttrText("dungeon") is not { } text) return;
+        bool all = Tables.DungeonRooms.GetRoom(WeeklyRecordRoom)?.IsGlobal ?? false;
         foreach (var token in text.Split(new[] { ',', ' ', '\t', '\n', '\r', ';' }, StringSplitOptions.RemoveEmptyEntries))
-            if (uint.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id) && Tables.DungeonRooms.GetRoom(id) != null)
+            if (uint.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id) && (all || Tables.DungeonRooms.GetRoom(id) != null))
                 bookmarks.Add(id);
     }
 
@@ -191,13 +193,37 @@ public sealed class DungeonControlCenterController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        BindCloseButton("m_closeButton");
-        BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0)
+        asked = Asked.Nothing;
+        lobbyWaits = false;
+        if (Native != null) BindNative();
+        else
+        {
+            BindCloseButton("m_closeButton");
+            BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0)
+        }
         if (LocalPlayer() is { } me) subTab = Tables.DungeonCategories.SubTabOfLevel(0, me.Level);
         UpdateWeeklyReward();
         UpdateFindComponent();
         ShowTab(0);
     }
+
+    void BindNative()
+    {
+        Native.AskTab = ShowTab;
+        Native.AskLevel = ShowLevel;
+        Native.Search = () => TogglePartySearch();
+        Native.Match = AskMatch;
+        Native.CancelMatch = AskMatchCancel;
+        Native.Setting = OnSetting;
+        Native.Detail = () => TogglePopupDetail();
+        Native.Bookmarks = () => OpenBookmarkRoomDialog();
+        Native.AskLobby = SendRoomDungeon;
+        Native.OpenRoom = id => OpenRoomDialog(id);
+    }
+
+    /// <summary>The picture beside the title stands out above the window and counts for its place, as in the movie.</summary>
+    protected override void PlaceNative(double stageW, double stageH, double width, double height) =>
+        base.PlaceNative(stageW, stageH, width, CoversStage ? height : FinderWindow.PlacedHeight);
 
     void BindCloseButton(string name)
     {
@@ -215,10 +241,10 @@ public sealed class DungeonControlCenterController : UiController
         object Arg(int i) => args != null && i < args.Length ? args[i] : null;
         bool Has() => args != null && args.Length > 0;
         if (Is(name, "onTabChange")) { if (Has()) ShowTab(Rt.ToInt32(Arg(0))); return true; }
-        if (Is(name, "onSubTabChange")) { if (Has()) { subTab = Rt.ToInt32(Arg(0)); ShowSubTab(true); } return true; }
+        if (Is(name, "onSubTabChange")) { if (Has()) ShowLevel(Rt.ToInt32(Arg(0))); return true; }
         if (Is(name, "onPartySearch")) { TogglePartySearch(); return true; }
-        if (Is(name, "onPartyMatch")) { Send(new PartyDungeonMatchRequest(bookmarks)); return true; }
-        if (Is(name, "onPartyMatchCancel")) { Send(new PartyDungeonMatchCancelRequest()); return true; }
+        if (Is(name, "onPartyMatch")) { AskMatch(); return true; }
+        if (Is(name, "onPartyMatchCancel")) { AskMatchCancel(); return true; }
         if (Is(name, "onSetting")) { OnSetting(); return true; }
         if (Is(name, "onPopupDetail")) { TogglePopupDetail(); return false; }
         if (Is(name, "onBookmark")) { OpenBookmarkRoomDialog(); return true; }
@@ -235,11 +261,45 @@ public sealed class DungeonControlCenterController : UiController
         return false;
     }
 
+    // The client sends one request for every press; here one is out until its answer comes, the list is built again or the window closes.
+    enum Asked { Nothing, Match, Cancel }
+    Asked asked;
+    bool lobbyWaits;
+
+    bool Matching => book != null && book.IsMatchSearching(1);
+
+    void AskMatch()
+    {
+        if (asked == Asked.Match) return;
+        asked = Asked.Match;
+        ShowFind();
+        Send(new PartyDungeonMatchRequest(bookmarks));
+    }
+
+    void AskMatchCancel()
+    {
+        if (asked == Asked.Cancel) return;
+        asked = Asked.Cancel;
+        ShowFind();
+        Send(new PartyDungeonMatchCancelRequest());
+    }
+
+    void ShowFind() => Native?.SetFind(Matching, FindEnabled(), !PartySearchBlocked(), asked != Asked.Nothing, lobbyWaits);
+
+    void ShowLevel(int index)
+    {
+        subTab = index;
+        ShowSubTab(true);
+    }
+
     /// <summary>SendRoomDungeon (@0x140c0ce20, :668): RoomDungeon with the group's lobby; nothing for a group without one.</summary>
     public void SendRoomDungeon(int groupType)
     {
         int lobby = LobbyOfGroup(groupType);
-        if (lobby != -1) Send(new RoomDungeonLobbyRequest((byte)lobby));
+        if (lobby == -1 || lobbyWaits) return;
+        lobbyWaits = true;
+        ShowFind();
+        Send(new RoomDungeonLobbyRequest((byte)lobby));
     }
 
     /// <summary>OnSetting (@0x140c0ca80): empty bookmarks become the ids of <see cref="GetEnterableRooms"/>; then the setting dialog opens
@@ -256,12 +316,16 @@ public sealed class DungeonControlCenterController : UiController
     /// <summary>OnPartyMatchPacket (@0x140c0cea0): the commands 2, 3, 7, 8, 9 and 0x1e of the Party packet refresh the find component.</summary>
     public void OnPartyApplied(PartyMessage message)
     {
+        // mode 0 is a refusal's text: the request it answers is over
+        if (message.Mode is 0 or 0x1e) asked = Asked.Nothing;
+        if (message.Mode is 0) ShowFind();
         if (message.Mode is 2 or 3 or 7 or 8 or 9 or 0x1e) UpdateFindComponent();
     }
 
     /// <summary>OnDungeonRewardPacket (@0x140c0cf20): the command 0x17 of the RoomDungeon packet refreshes the weekly reward.</summary>
     public void OnRewardPacket(int command)
     {
+        if (lobbyWaits) { lobbyWaits = false; ShowFind(); }
         if (command == 0x17) UpdateWeeklyReward();
     }
 
@@ -271,8 +335,10 @@ public sealed class DungeonControlCenterController : UiController
     /// enabled flag (DAT_143ab2878 != 2).</summary>
     public void UpdateFindComponent()
     {
-        if (Host?.Entity == null || Host.Child("m_dungeonFindComponent") is not { } comp) return;
-        Host.Invoke(comp, "setMatch", book != null && book.IsMatchSearching(1));
+        if (Host?.Entity == null) return;
+        if (Native != null) { ShowFind(); return; }
+        if (Host.Child("m_dungeonFindComponent") is not { } comp) return;
+        Host.Invoke(comp, "setMatch", Matching);
         Host.Invoke(comp, "setEnabled", FindEnabled());
         if (Host.Child("m_partySearch", comp) is { } button) Host.Set(button, "enabled", !PartySearchBlocked());
     }
@@ -331,6 +397,12 @@ public sealed class DungeonControlCenterController : UiController
             data["exp"] = ClientFormat.Format(Common("s_number_string_exp"), NumberText.Group(exp.ToString(CultureInfo.InvariantCulture)));
         }
         LastWeeklyReward = data;
+        if (Native != null)
+        {
+            string Text(string key) => data.TryGetValue(key, out var v) ? v as string ?? "" : "";
+            Native.SetReward(new(Text("weekly"), Text("daily"), Text("count"), Text("meso"), Text("exp"), Text("binding"), data["complete"] is 1));
+            return;
+        }
         if (Host.Child("m_dungeonRewardComponent") is { } comp) Host.Invoke(comp, "setData", data);
     }
 
@@ -355,9 +427,10 @@ public sealed class DungeonControlCenterController : UiController
         if (Host?.Entity == null) return;
         var categories = Tables.DungeonCategories.GetSubTabs(0);
         if (subTab >= categories.Count || subTab < 0) return;
-        var list = new List<object>();
-        AddRecommended(list);
-        AddCategory(categories[subTab], list);
+        var groups = new List<FinderGroup> { RecommendedGroup() };
+        AddCategory(categories[subTab], groups);
+        if (Native != null) { ShowNative(FinderModel.LevelTab, groups); return; }
+        var list = MovieList(groups);
         var obj = new Dictionary<string, object> { ["dungeon"] = list };
         if (update) Host.Invoke("updateTab", obj);
         else
@@ -374,57 +447,66 @@ public sealed class DungeonControlCenterController : UiController
         if (Host?.Entity == null) return;
         var categories = Tables.DungeonCategories.GetSubTabs(1);
         if (categories.Count == 0) return;
+        var groups = new List<FinderGroup>();
+        AddCategory(categories[0], groups);
+        if (Native != null) { ShowNative(FinderModel.EventTab, groups); return; }
+        Host.Invoke("buildTab", 1, new Dictionary<string, object> { ["dungeon"] = MovieList(groups) });
+    }
+
+    void ShowNative(int tab, List<FinderGroup> groups)
+    {
+        var levels = new List<int>();
+        foreach (var c in Tables.DungeonCategories.GetSubTabs(0)) levels.Add(c.Low);
+        lobbyWaits = false;
+        ShowFind();
+        Native.SetList(tab, subTab, levels, groups);
+    }
+
+    /// <summary>The groups as the movie takes them.</summary>
+    static List<object> MovieList(List<FinderGroup> groups)
+    {
         var list = new List<object>();
-        AddCategory(categories[0], list);
-        Host.Invoke("buildTab", 1, new Dictionary<string, object> { ["dungeon"] = list });
+        foreach (var g in groups)
+        {
+            var items = new List<object>();
+            foreach (var r in g.Rooms) items.Add(new Dictionary<string, object> { ["id"] = r.Id, ["banner"] = r.Banner, ["title"] = r.Title });
+            var entry = new Dictionary<string, object> { ["isRecommend"] = g.Recommended ? 1 : 0, ["category"] = g.Name };
+            if (!g.Recommended) (entry["groupType"], entry["hasLobby"]) = (g.GroupType, g.HasLobby);
+            entry["list"] = items;
+            list.Add(entry);
+        }
+        return list;
     }
 
     /// <summary>One list entry of a room: id, banner and title (s_dungeon_control_center_dungeon_title with its minimum level and its name from string table 0x14).</summary>
-    Dictionary<string, object> RoomItem(DungeonRoomData room) => new()
-    {
-        ["id"] = room.Id,
-        ["banner"] = room.DungeonBanner ?? "",
-        ["title"] = ClientFormat.Format(Common("s_dungeon_control_center_dungeon_title"), room.LimitPlayerLevel,
-            Tables.FieldEnteranceName((int)room.Id) ?? ""),
-    };
+    FinderRoom RoomItem(DungeonRoomData room) => new(room.Id, room.DungeonBanner ?? "",
+        ClientFormat.Format(Common("s_dungeon_control_center_dungeon_title"), room.LimitPlayerLevel, Tables.FieldEnteranceName((int)room.Id) ?? ""));
 
     /// <summary>FUN_140c0d260 (@0x140c0d260): the recommended entry (isRecommend 1, its category text and the recommended rooms the party can
     /// enter that are not hidden).</summary>
-    void AddRecommended(List<object> output)
+    FinderGroup RecommendedGroup()
     {
-        var items = new List<object>();
+        var items = new List<FinderRoom>();
         foreach (var room in GetRecommendedRooms())
             if (CanEnterDungeonRoom(room.Id) && !room.IsDisableRandomMatch) items.Add(RoomItem(room));
-        output.Add(new Dictionary<string, object>
-        {
-            ["isRecommend"] = 1,
-            ["category"] = Common("s_dungeon_control_center_recommend_category"),
-            ["list"] = items,
-        });
+        return new(true, Common("s_dungeon_control_center_recommend_category"), 0, false, items);
     }
 
     /// <summary>FUN_140c0d620 (@0x140c0d620): one entry per available group type of the sub tab that has rooms: isRecommend 0, the group's
     /// name, groupType, hasLobby and the rooms (FUN_140c0cf80).</summary>
-    void AddCategory(DungeonCategory category, List<object> output)
+    void AddCategory(DungeonCategory category, List<FinderGroup> output)
     {
         foreach (int type in category.GroupTypes)
         {
             if (!DungeonRoomDialogController.GroupAvailable(type, Feature)) continue;
-            var items = new List<object>();
+            var items = new List<FinderRoom>();
             foreach (var room in Tables.DungeonRooms.GetGroupRooms(type))
             {
                 if (category.IsValid && !category.Contains(room.LimitPlayerLevel)) continue;
                 items.Add(RoomItem(room));
             }
             if (items.Count == 0) continue;
-            output.Add(new Dictionary<string, object>
-            {
-                ["isRecommend"] = 0,
-                ["category"] = GroupName(type),
-                ["groupType"] = (uint)type,
-                ["hasLobby"] = LobbyOfGroup(type) != -1,
-                ["list"] = items,
-            });
+            output.Add(new(false, GroupName(type), (uint)type, LobbyOfGroup(type) != -1, items));
         }
     }
 

@@ -133,6 +133,7 @@ src/Ms2.Ui/Hud/CommunityQueryModel.cs	[mode, Name, Memo]	2	not drawn: the answer
 src/Ms2.Ui/Hud/CurrencyFeed.cs	name	-	game data
 src/Ms2.Ui/Hud/CutSceneCinematicController.cs	name	-	game data
 src/Ms2.Ui/Hud/DungeonClosingPhotoWindow.cs	m.Name	10	masked where it is drawn: Notice puts ShownName on it
+src/Ms2.Ui/Hud/DungeonControlCenterController.cs	g.Name	-	game data
 src/Ms2.Ui/Hud/DungeonLobbyController.cs	name	-	game data
 src/Ms2.Ui/Hud/DungeonRewardDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/DungeonRoomDialogController.cs	target	-	game data
@@ -342,6 +343,8 @@ src/Ms2.Ui/Hud/PhoneChatPage.cs	name	1	not drawn: the name of a callback of the 
 src/Ms2.Ui/Hud/PhoneCommunityQueryWindow.cs	isName	1	not a name: which of the two fields was tapped
 src/Ms2.Ui/Hud/PhoneCommunityWindow.cs	row.Name	2	masked before: the row holds what ShownName gave
 src/Ms2.Ui/Hud/PhoneEnchantWindow.cs	o.Name ?? ""	-	game data
+src/Ms2.Ui/Hud/PhoneFinderWindow.cs	group.Name	-	game data
+src/Ms2.Ui/Hud/PhoneFinderWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneGuildHost.cs	Rt.ToString(name)	-	game data
 src/Ms2.Ui/Hud/PhoneGuildPages.cs	name	2	masked before: the controller gives the window the shown name and finds the real one for the request
 src/Ms2.Ui/Hud/PhoneGuildWindow.Pages.cs	name + " name"	1	not a name of a player: the name of a drawn part

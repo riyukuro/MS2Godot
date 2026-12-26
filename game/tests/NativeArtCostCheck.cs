@@ -63,6 +63,7 @@ public partial class NativeArtCostCheck : Node
         ("lobby title", DungeonLobbyCanvas.Movie, DungeonLobbyCanvas.Ask, 100),
         ("boss rewards", BossRewardCanvas.Movie, BossRewardCanvas.Ask, 800),
         ("weekly reward", PopupRewardCanvas.Movie, PopupRewardCanvas.Ask, 800),
+        ("dungeon finder", FinderCanvas.Movie, FinderCanvas.Ask, 1500),
         ("mailbox", MailCanvas.Movie, MailCanvas.Ask, 1600),
         ("mail writing", MailSendCanvas.Movie, MailSendCanvas.Ask, 1350),
         ("trade", TradeCanvas.Movie, TradeCanvas.Ask, 3000),

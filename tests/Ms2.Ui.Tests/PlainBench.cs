@@ -53,8 +53,11 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
         return null;
     }
 
+    /// <summary>A press on the middle of a part; a part of a list is scrolled into view first, as a player does.</summary>
     public void Tap(string name, int times = 1)
     {
+        foreach (var area in Phone.Areas)
+            if (area.List?.Find(name) is { } listed) area.List.Show(listed);
         var found = Find(name);
         Assert.That(found, Is.Not.Null, name + " is there");
         var b = found.Value.Box;

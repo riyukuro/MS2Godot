@@ -76,10 +76,7 @@ public partial class HudScene
     void OpenDungeonControlCenter()
     {
         if (GuideRefusesOpen("DungeonControlCenter")) return;
-        if (dungeonControlCenterMovie != null)
-        {
-            dungeonControlCenterMovie.Host.Unload(); dungeonControlCenterMovie.QueueFree(); dungeonControlCenterMovie = null;
-        }
+        CloseDungeonControlCenterMovie();
         WatchDungeonControlCenter();
         dungeonModel ??= NewModel(hudModel);
         var tables = dungeonModel.Tables;
@@ -106,16 +103,19 @@ public partial class HudScene
             OpenBookmarkRoomDialog = () => OpenDungeonRoom(d => { d.ResetGroup(); return true; }),
             OpenRoomDialog = id => OpenDungeonRoom(d => { d.OpenRoom(id); return true; }),
         };
-        var m = new MovieDialog(assets, c, dungeonModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
-        {
-            m.Host.Unload();
-            m.QueueFree();
-            if (dungeonControlCenterMovie == m) dungeonControlCenterMovie = null;
-        };
-        dungeonControlCenter = c; dungeonControlCenterMovie = m;
-        GD.Print($"dungeon finder: load={m.Loaded}");
-        uiRoot.AddChild(m);
+        c.Unloaded += CloseDungeonControlCenterMovie;
+        dungeonControlCenter = c;
+        dungeonControlCenterMovie = FinderView.New(c);
+        GD.Print($"dungeon finder: load={dungeonControlCenterMovie.Loaded}");
+        uiRoot.AddChild(dungeonControlCenterMovie);
+    }
+
+    void CloseDungeonControlCenterMovie()
+    {
+        if (dungeonControlCenterMovie is not { } m) return;
+        dungeonControlCenterMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
     }
 
     DungeonSearchController dungeonSearch;
