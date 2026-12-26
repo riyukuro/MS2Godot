@@ -152,6 +152,7 @@ public partial class PetSystemDialogController : IPetSlotOwner
         foreach (var b in bags.Values)
             for (int i = 0; i < b.Slots; i++)
                 if (b.TryEntry(i, out var e) && Model.IsItemUsedByQuest(FindItem(e.Uid))) Host.Push(b.SlotName(i));
+        FillNative();
     }
 
     /// <summary>The player state the bag slots' cooldowns are read with; null shows none.</summary>
@@ -174,14 +175,16 @@ public partial class PetSystemDialogController : IPetSlotOwner
 
     /// <summary>PetSlot::vfunc_23 (@0x140dbbee0, petslot.cpp:360): NotifyCooldownStart with the slot item's skill
     /// (GetPetItemType) runs the slot's onCooldownStart(remain, total).</summary>
-    public void OnCooldownStarted(ulong key) => EachCoolingSlot((w, id, slot) =>
+    public void OnCooldownStarted(ulong key) { if (Native != null) FillNative(); else TellCooldownStarted(key); }
+    void TellCooldownStarted(ulong key) => EachCoolingSlot((w, id, slot) =>
     {
         if (Skills.SkillSlotState.NotifyCooldownStart(w, id, key, out float remain, out float total))
             Host.Invoke(slot, "onCooldownStart", (double)remain, (double)total);
     });
 
     /// <summary>PetSlot::vfunc_24 (@0x140dbbf30, petslot.cpp:366): the same for a cooldown that ended.</summary>
-    public void OnCooldownEnded(ulong key) => EachCoolingSlot((w, id, slot) =>
+    public void OnCooldownEnded(ulong key) { if (Native != null) FillNative(); else TellCooldownEnded(key); }
+    void TellCooldownEnded(ulong key) => EachCoolingSlot((w, id, slot) =>
     {
         if (Skills.SkillSlotState.NotifyCooldownEnd(w, id, key)) Host.Invoke(slot, "onCooldownEnd");
     });

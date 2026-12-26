@@ -86,6 +86,8 @@ public partial class ProgressDriver : Node
         "package" => new PackageCase(),
         "dictionary" => new DictionaryCase(),
         "fishing" => new FishingCase(),
+        "pets" => new PetCase(),
+        "otherpet" => new OtherPetCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 

@@ -91,12 +91,19 @@ public partial class HudScene
                 c.OnItemRemoved(item);
         };
         live.Items.Removed += onItemRemoved;
-        c.Unloaded += () => { live.Items.Removed -= onItemRemoved; ClosePetSystemMovie(); };
+        c.Unloaded += () => { if (!petFormChanges) live.Items.Removed -= onItemRemoved; };
+        ShowPetSystem(c);
+        GD.Print($"pet window: summoned {live.Pets.SummonUid} load={petSystemMovie?.Loaded}");
+    }
+
+    /// <summary>The own pets' window with everything it asks already given, in the form that is chosen.</summary>
+    void ShowPetSystem(PetSystemDialogController c)
+    {
+        ClosePetSystemMovie();
         petSystem = c;
-        petSystemMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        BindPetAvatar(c, petSystemMovie);
-        GD.Print($"pet window: summoned {live.Pets.SummonUid} load={petSystemMovie.Loaded}");
-        uiRoot.AddChild(petSystemMovie);
+        c.Unloaded += () => { if (!petFormChanges && petSystem == c) ClosePetSystemMovie(); };
+        petSystemPicture = new PetPicture(this, c);
+        if ((petSystemMovie = NewPetSystemView()) != null) uiRoot.AddChild(petSystemMovie);
     }
 
     Dictionary<int, List<int>> PetMapFields() => Ms2.Quest.QuestMapGraph.SharedMeta(assets.Packs).PetFields;
@@ -179,47 +186,65 @@ public partial class HudScene
         if (InventoryController.ToItem(e, hudModel.Tables.Items) is not { } pet) return;
         string name = live.PcNameOfObject(owner);
         if (OtherPetOpen) { otherPet.ShowPet(pet, name); return; }
-        CloseOtherPetMovie();
         var c = new OtherPetSystemDialogController();
         BindPetController(c, live);
         c.ShowPet(pet, name);
-        c.Unloaded += CloseOtherPetMovie;
+        ShowOtherPetWindow(c);
+        GD.Print($"other pet window: owner {owner} item {pet.ItemId} load={otherPetMovie?.Loaded}");
+    }
+
+    void ShowOtherPetWindow(OtherPetSystemDialogController c)
+    {
+        CloseOtherPetMovie();
         otherPet = c;
-        otherPetMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        BindPetAvatar(c, otherPetMovie);
-        GD.Print($"other pet window: owner {owner} item {pet.ItemId} load={otherPetMovie.Loaded}");
-        uiRoot.AddChild(otherPetMovie);
+        c.Unloaded += () => { if (!petFormChanges && otherPet == c) CloseOtherPetMovie(); };
+        otherPetPicture = new PetPicture(this, c);
+        if ((otherPetMovie = NewOtherPetView()) != null) uiRoot.AddChild(otherPetMovie);
     }
 
     /// <summary>
-    /// The window's preview render target: the movie's "img://&lt;id&gt;:avatar/&lt;w&gt;/&lt;h&gt;" (the m_preview clip's and the
-    /// collect page's loadRenderTarget) is the <see cref="PetAvatarView"/> of the page's <see cref="PetPreviewAvatar"/>, made at the
-    /// first load of that avatar and freed when the page drops it (unloadRenderTarget) or the movie unloads.
+    /// The window's preview render target: "img://&lt;id&gt;:avatar/&lt;w&gt;/&lt;h&gt;" (the m_preview clip's and the collect page's
+    /// loadRenderTarget, or the drawn window's own picture) is the <see cref="PetAvatarView"/> of the page's
+    /// <see cref="PetPreviewAvatar"/>, made at the first load of that avatar and freed when the page drops it (unloadRenderTarget),
+    /// when another size is asked, or when the window unloads.
     /// </summary>
-    void BindPetAvatar(PetSystemDialogController c, MovieDialog m)
+    sealed class PetPicture
     {
-        string avatar = "img://" + m.Host.Id + ":avatar/";
-        PetAvatarView view = null;
-        if (m.View is { } v) v.ImageLookup = url =>
+        readonly HudScene hud;
+        readonly PetSystemDialogController c;
+        Vector2I size;
+        public PetAvatarView View { get; private set; }
+
+        public PetPicture(HudScene hud, PetSystemDialogController c)
+        {
+            (this.hud, this.c) = (hud, c);
+            c.PreviewDropped += a => { if (View?.Avatar == a) Free(); };
+            c.Unloaded += Free;
+        }
+
+        void Free() { View?.QueueFree(); View = null; }
+
+        public MovieDialog Bind(MovieDialog m)
+        {
+            string avatar = "img://" + m.Host.Id + ":avatar/";
+            if (m.View is { } v) v.ImageLookup = url =>
             {
                 if (!url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) || c.PreviewAvatar is not { } a) return null;
-                if (view != null && view.Avatar != a) { view.QueueFree(); view = null; }
-                if (view == null && AvatarView.SizeOf(url) is { } size
-                    && (view = PetAvatarView.Create(assets.Packs, Settings.NifXml, hudModel.Tables, a, size)) != null) AddChild(view);
-                if (c == petSystem) petPreviewView = view;
-                return view?.Image;
+                if (AvatarView.SizeOf(url) is not { } asked) return View?.Image;
+                if (View != null && (View.Avatar != a || size != asked)) Free();
+                if (View == null && (View = PetAvatarView.Create(hud.assets.Packs, Settings.NifXml, hud.hudModel.Tables, a, size = asked)) != null) hud.AddChild(View);
+                return View?.Image;
             };
-        c.PreviewDropped += a => { if (view != null && view.Avatar == a) { view.QueueFree(); view = null; } };
-        c.Unloaded += () => { view?.QueueFree(); view = null; };
+            return m;
+        }
     }
 
-    /// <summary>The own window's preview view, for the live check.</summary>
-    PetAvatarView petPreviewView;
+    PetPicture petSystemPicture, otherPetPicture;
 
     /// <summary>The own window's preview: the npc model drawn, the camera distance and the turn's yaw in degrees; null without
     /// a live view.</summary>
     public (int Model, float Distance, float Yaw)? PetPreviewScripted() =>
-        PetSystemOpen && petPreviewView is { } v && IsInstanceValid(v) && v.Avatar != null
+        PetSystemOpen && petSystemPicture?.View is { } v && IsInstanceValid(v) && v.Avatar != null
             ? (v.ModelNpc, v.Distance, Mathf.RadToDeg(v.Turn.GetEuler().Y)) : null;
 
     /// <summary>One call of the own window's movie (the avatar's mouse calls, OnChangeTab) as the movie makes it.</summary>

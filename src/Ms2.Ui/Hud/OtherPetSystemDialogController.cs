@@ -53,8 +53,11 @@ public sealed class OtherPetSystemDialogController : PetSystemDialogController
         SetTitle();
     }
 
+    protected override string NativeTitle => Owner == null ? "" : ClientFormat.Format(T("s_pet_owner"), Model.ShownName(Owner));
+
     void SetTitle()
     {
+        if (Native != null) { Native.SetTitle(NativeTitle, Own); return; }
         if (Owner != null && Host.Child("m_title") is { } title) Host.Set(title, "text", ClientFormat.Format(T("s_pet_owner"), Model.ShownName(Owner)));
     }
 }

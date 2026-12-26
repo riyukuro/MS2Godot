@@ -158,6 +158,7 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     public void SetInputEnabled(bool enabled)
     {
         InputEnabled = enabled;
+        if (Native != null) { Native.SetWaits(!enabled); return; }
         if (Host?.Entity is not { } r) return;
         Host.Set(r, "mouseChildren", enabled);
         Host.Set(r, "mouseEnabled", enabled);
@@ -199,6 +200,7 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     {
         base.OnLoadComplete();
         BuildTabs();
+        if (Native != null) { ShowNative(); return; }
         if (Host.Child("m_buttonBar") is { } bar)
         {
             int sel = GetCollectTabIndex();
@@ -231,6 +233,12 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     public void OpenCollectTab(int group)
     {
         collectGroup = group;
+        if (Native != null && !closing && !IsClosed && page != null)
+        {
+            var at = tabs[GetCollectTabIndex()];
+            if (page != at) { OnRemoveTab(); ShowTab(at.Name, null); } else FillNative();
+            return;
+        }
         if (Host?.Child("m_buttonBar") is not { } bar)
         {
             RequestOpen?.Invoke();
@@ -268,7 +276,7 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     {
         if (name.Equals("OnGameExit", StringComparison.OrdinalIgnoreCase)) { GameExit?.Invoke(); return true; }
         if (name.Equals("OnGameOption", StringComparison.OrdinalIgnoreCase)) { GameOption?.Invoke(); return true; }
-        if (page != null && page.OnCallback(name, args)) return true;
+        if (page != null && page.OnCallback(name, args)) { FillNative(); return true; }
         if (name.Equals("OnRemoveTab", StringComparison.OrdinalIgnoreCase)) { OnRemoveTab(); return true; }
         if (name.Equals("OnChangeTab", StringComparison.OrdinalIgnoreCase) && args is { Length: > 0 })
         {
@@ -292,7 +300,9 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
         var t = tabs.FirstOrDefault(x => x.Name == name);
         if (t == null) return;
         page = t;
-        page.Show(root);
+        page.Show(Native != null ? Host.Entity : root);
+        Native?.SetTab(name);
+        FillNative();
     }
 
     /// <summary>FUN_140e74640: an event of the pet manager (1 info, 2 unsummon, 6 exp, 7 item data, 8 value, 9 level up, 0xc
@@ -301,6 +311,7 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     {
         if (closing || IsClosed) return;
         page?.Notify(ev);
+        FillNative();
     }
 
     /// <summary>UIPetSystemDialog::vfunc_3 (@0x140e744e0, uipetsystemdialog.cpp:218): UIItemEventListener item-removed event
@@ -309,6 +320,7 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     {
         if (closing || IsClosed || item == null) return;
         page?.OnItemRemoved(item);
+        FillNative();
     }
 
     // ---- the pet slot (TabContentsPetInfo::EquipSlot, "<bag>.EQUIP0") ----------------------------------------------------
@@ -452,7 +464,7 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
     }
 
     public bool IsDragSlot(string name) => name != null && (name == SlotBinding || PetBagIndex(name) >= 0);
-    public void RefreshSlot(string name) { if (IsDragSlot(name)) Host?.Push(name); }
+    public void RefreshSlot(string name) { if (IsDragSlot(name)) { Host?.Push(name); FillNative(); } }
     public void SlotDropUnresolved(string name) => RefreshSlot(name);
     public void SlotDroppedOn(string name, string source, IDragSlotOwner sourceOwner)
     {
@@ -587,7 +599,7 @@ public sealed class PetInfoPage : PetSystemTab
     }
 
     /// <summary>FUN_140cbd870: "summon"(HasPetItem) on the page root.</summary>
-    void Summon() { if (root != null) Host.Invoke(root, "summon", c.HasPetItem); }
+    void Summon() { if (root != null && c.Native == null) Host.Invoke(root, "summon", c.HasPetItem); }
 
     // ---- PetInfoStat ----
 
@@ -611,6 +623,7 @@ public sealed class PetInfoPage : PetSystemTab
     /// <summary>PetInfoSkill::vfunc_3 (@0x140cbade0): m_skill shown with a pet; its list emptied, filled and invalidated.</summary>
     void FillSkill()
     {
+        if (c.Native != null) { FillSkillList(null); return; }
         if (Part("m_skill") is not { } skill) return;
         Host.SetVisible(skill, c.HasPetItem);
         if (Host.Child("m_scrollingList", skill) is not { } list) return;
@@ -764,12 +777,59 @@ public sealed class PetInfoPage : PetSystemTab
     /// (CreatePetSlotBag of that count) named on its bagId and invalidated.</summary>
     void ResetInventory()
     {
+        if (c.Native != null) { c.CreatePetBagSlots(c.BagSlots); return; }
         if (Part("m_inventory") is not { } inv) return;
         int slots = c.BagSlots;
         if (Host.Child("m_itemBag", inv) is not { } bag) return;
         c.CreatePetBagSlots(slots);
         Host.Set(bag, "bagId", BagName);
         Host.Invoke(bag, "invalidate");
+    }
+
+    // ---- the window drawn by the engine
+
+    public override void FillNative(PetSystemView v)
+    {
+        var pet = c.PetItem;
+        bool has = c.HasPetItem && pet?.Data != null && c.PetRow != null;
+        int slots = c.BagSlots;
+        bool bag = c.Own && has && slots > 0;
+        var look = new PetInfoLook(has)
+        {
+            HasBag = bag,
+            NoBag = bag ? "" : c.Own ? c.T("s_pet_not_inventory") : slots > 0 ? ClientFormat.Format(c.T("s_pet_otherpet_inventory"), slots) : c.T("s_pet_otherpet_not_inventory"),
+            Slot = new(c.SlotBinding),
+        };
+        if (has)
+        {
+            var t = c.Model.Tables;
+            var row = c.PetRow;
+            var tip = new ItemTooltip(c.Model, 0);
+            ushort level = pet.PetLevel;
+            string options = tip.OptionDescription(pet);
+            look.Name = tip.Name(pet);
+            look.Rank = pet.Rarity;
+            look.Level = row.Type == 1 ? ClientFormat.Format(c.T("s_word_petlevel"), level) : "";
+            look.CanRename = c.Own;
+            look.RenameLabel = c.T("s_pet_change_name");
+            look.Options = options.Length > 0 ? PetSystemView.OneColour(options) : c.T("s_word_not_option");
+            look.Top = level >= t.PetMaxLevel;
+            if (!look.Top)
+            {
+                long exp = pet.Record?.PetExp ?? 0, need = t.PetExp.Need(level, pet.Rarity, (ushort)pet.Data.LevelLimit);
+                look.ExpText = row.Type == 1
+                    ? ClientFormat.Format(c.T("s_word_exp_value"), PetSystemDialogController.Num(exp), PetSystemDialogController.Num(need)) : c.T("s_word_not_enchant");
+                look.ExpPart = need > 0 ? Math.Clamp((double)exp / need, 0, 1) : 0;
+            }
+            if (c.Model.HasLocalPlayer) look.Slot = new(c.SlotBinding, new ItemInfoSlot(c.SlotBinding, pet, 0, PetSystemDialogController.SlotFlags, PetSystemDialogController.TipFlags));
+            look.Talents = [.. SkillRows.Select(r => new PetTalent(Word(r, "iconPath"), Word(r, "buffName"), Word(r, "buffTooltip"), r.TryGetValue("button", out var b) ? b as string : null, Word(r, "buttonTooltip")))];
+            if (bag) { look.Bag = c.NativeBag(); look.Count = ClientFormat.Format(c.Id(0xc11), c.BagUsed, slots); }
+        }
+        v.SetInfo(look);
+        v.SetAvatar(Avatar, has ? pet.Rarity : 0);
+
+        string Word(IDictionary<string, object> r, string key) =>
+            r.TryGetValue(key, out var value) && value is string s ? s : "";
     }
 
     // ---- PetInfoPreview ----
@@ -779,7 +839,8 @@ public sealed class PetInfoPage : PetSystemTab
     /// (LoadRenderTarget @0x140cbc2f0); the port builds the model when the target is drawn, so it loads at once.</summary>
     void FillPreview()
     {
-        if (Part("m_preview") is not { } preview || c.PetItem is not { } pet || pet.Data == null) return;
+        var preview = Part("m_preview");
+        if (preview == null && c.Native == null || c.PetItem is not { } pet || pet.Data == null) return;
         var row = c.PetRow;
         if (Avatar != null) Avatar.SetPet(row);
         else if (row != null)
@@ -793,7 +854,8 @@ public sealed class PetInfoPage : PetSystemTab
     /// <summary>PetInfoPreview::vfunc_4 (@0x140cbbe20): setGrade(-1), UnloadRenderTarget (@0x140cbc3b0), the avatar dropped.</summary>
     void ResetPreview()
     {
-        if (Part("m_preview") is not { } preview) return;
+        var preview = Part("m_preview");
+        if (preview == null && c.Native == null) return;
         Host.Invoke(preview, "setGrade", -1);
         Host.Invoke(preview, "unloadRenderTarget");
         DropAvatar();

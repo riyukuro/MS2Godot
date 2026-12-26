@@ -210,6 +210,7 @@ public abstract class PlacedWindow : IDrawnWindow
         var (byX, byY) = (x - mouseX, y - mouseY);
         (mouseX, mouseY, lit) = (x, y, default);
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
+        if (turning.Any && (byX != 0 || byY != 0)) RightDragged(turning, byX, byY);
         if (Field is { Dragging: true } f) { f.Drag(x - FieldX); return; }
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
@@ -218,7 +219,15 @@ public abstract class PlacedWindow : IDrawnWindow
     /// <summary>The mouse moved while a part is held.</summary>
     protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
 
-    public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = default; }
+    /// <summary>A part that is turned with the right button held (a drawn pet): the press, then how far the mouse went since the last call.</summary>
+    protected virtual bool RightTakes(PlaceHit part) => false;
+    protected virtual void RightDragged(PlaceHit part, double byX, double byY) { }
+    PlaceHit turning;
+
+    /// <summary>The wheel over a part that is no list; true when the window used it.</summary>
+    protected virtual bool WheelOver(PlaceHit part, int steps) => false;
+
+    public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = turning = default; }
 
     void LetGo()
     {
@@ -279,13 +288,14 @@ public abstract class PlacedWindow : IDrawnWindow
         MouseMove(x, y);
         rightOn = HasRightClick(hover) ? hover : default;
         rightThing = ThingOf(rightOn);
+        turning = RightTakes(hover) ? hover : default;
     }
 
     // one pressed beside the window is told as let go at (-1, -1)
     public void RightUp(double x, double y)
     {
         var from = rightOn;
-        rightOn = default;
+        rightOn = turning = default;
         if (!from.Any) return;
         MouseMove(x, y);
         if (hover == from && ThingOf(from) == rightThing) RightClick(from, x, y);
@@ -307,6 +317,7 @@ public abstract class PlacedWindow : IDrawnWindow
 
     public bool Wheel(double x, double y, int steps)
     {
+        if (WheelOver(HitTest(x, y), steps)) return true;
         if (ListAt(x, y) is not (>= 0 and var i) || Lists[i].Bar.Last == 0) return false;
         if (!Places.HasOver(i)) CloseOver();
         Lists[i].Bar.Wheel(steps);

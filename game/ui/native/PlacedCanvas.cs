@@ -319,10 +319,12 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
 
     /// <summary>An icon in a row, between what is under and over its buttons.</summary>
     /// <param name="cut">A picture wider than its box loses its sides.</param>
-    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null, bool cut = false)
+    /// <param name="gray">Without its colours.</param>
+    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null, bool cut = false, bool gray = false)
     {
         if (r.IconsUsed == r.Icons.Count) r.Icons.Add(NewLayer(inside: r.IconRoot));
         RenderingServer.CanvasItemSetSelfModulate(r.Icons[r.IconsUsed].Id, tone ?? Colors.White);
+        SetGray(r.Icons[r.IconsUsed], gray);
         DrawIcon(r.Icons[r.IconsUsed++], box, path, cut);
     }
 
@@ -352,7 +354,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
 
     // ---- item slots
 
-    sealed class SlotView { public DrawLayer Ground, Layer; public readonly BagSlotLook Look = new(); public bool Shown; }
+    sealed class SlotView { public string Name; public DrawLayer Ground, Layer; public readonly BagSlotLook Look = new(); public bool Shown, Dragged; }
     readonly List<SlotView> slots = new();
     readonly List<(string Name, object Value)> members = new();
     const double SlotSize = 60;
@@ -369,6 +371,11 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     /// <summary>An item on the window itself (<see cref="DrawGround"/>).</summary>
     protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item) => PutSlot(onGround, at, size, view, item);
 
+    /// <summary>The slot's item is on its way with the mouse: the slot shows it as the bag does.</summary>
+    protected virtual bool IsDragged(ItemInfoSlot item) => false;
+    /// <summary>What the slot of that name shows, null when none is drawn.</summary>
+    protected BagSlotLook LookIn(string slot) => slots.Find(s => s.Shown && s.Name == slot)?.Look;
+
     void PutSlot(SlotGroup g, Vector2 at, double size, WindowView view, ItemInfoSlot item)
     {
         if (g.Used == g.Slots.Count)
@@ -381,10 +388,10 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         var s = slots[i];
         float by = (float)(size / SlotSize);
         RenderingServer.CanvasItemSetTransform(s.Ground.Id, new Transform2D(new Vector2(by, 0), new Vector2(0, by), at));
-        s.Shown = true;
+        (s.Shown, s.Name, s.Dragged) = (true, item?.Name, item != null && IsDragged(item));
         s.Ground.Clear();
         DrawPicture(s.Ground, Only(pics, "export_slot", "m_defaultSlotBg"), Vector2.Zero);
-        s.Look.Read(view.Members(item, members) ? members : null);
+        s.Look.Read(item != null && view.Members(item, members) ? members : null);
         DrawSlot(i);
     }
 
@@ -401,7 +408,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         }
     }
 
-    protected override void DrawSlot(int shown) => DrawSlotLook(slots[shown].Layer, shown, slots[shown].Look, false);
+    protected override void DrawSlot(int shown) => DrawSlotLook(slots[shown].Layer, shown, slots[shown].Look, slots[shown].Dragged);
     protected override BagSlotLook ShownLook(int shown) => shown < slots.Count ? slots[shown].Look : null;
 
     void FillBar(ListView v, bool content)

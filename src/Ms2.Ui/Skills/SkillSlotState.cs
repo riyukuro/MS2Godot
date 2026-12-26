@@ -869,8 +869,15 @@ public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long 
     public static bool NotifyCooldownStart(SlotWorld w, uint id, ulong key, out float remain, out float total)
     {
         remain = total = 0;
+        return w.Tables.GetSkillData(id) is { } skill && KeyMatches(skill, key) && ShownCooldown(w, id, out remain, out total);
+    }
+
+    /// <summary>The cooldown a slot with a skill shows now, whatever began it; false for none.</summary>
+    public static bool ShownCooldown(SlotWorld w, uint id, out float remain, out float total)
+    {
+        remain = total = 0;
         if (id == 0 || !w.HasPc || w.Tables.GetSkillData(id) is not { } skill || NotifyLevel(w, skill) is not { } lv) return false;
-        if (!skill.Condition.UseCoolDownShowUI || !KeyMatches(skill, key)) return false;
+        if (!skill.Condition.UseCoolDownShowUI) return false;
         remain = w.CooldownRemain(id, 1);
         if (!(0f < remain)) return false;
         var (t, byItem) = w.CooldownTotal(id);
