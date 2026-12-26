@@ -107,7 +107,7 @@ public partial class HudScene
         if (part.Rows.Count == 0 || m.Host?.Entity is not AsDisplayObject at) return;
         var place = WhisperPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, TickerBeside(TouchHudPart.ChatLine),
             CommunityPopup is { IsOpen: true, Native: not null } ? tickerBox : default, TickerBeside(TouchHudPart.EventEntrance), TickerBeside(TouchHudPart.Buttons),
-            TickerBeside(TouchHudPart.KillCount));
+            TickerBeside(TouchHudPart.KillCount), TickerBeside(TouchHudPart.Stick));
         var newest = part.Rows[^1];
         if (notesPlaced.Place != place || notesPlaced.Newest != newest || notesPlaced.Version != newest.Version)
         {
@@ -134,7 +134,7 @@ public partial class HudScene
         if (PhoneWindows.Form != WindowForm.Phone) { part.Reach = 0; m.FitTo(null); return; }
         if (part.Shown == null || m.Host?.Entity is not AsDisplayObject at) return;
         ReadOnlySpan<RectD> below = [TickerBeside(TouchHudPart.StatBar), TickerBeside(TouchHudPart.CastBar), TickerBeside(TouchHudPart.Buffs), TickerBeside(TouchHudPart.Debuffs)];
-        var place = RewardPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, part.TitleWidth, TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.Buttons), below);
+        var place = RewardPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, part.TitleWidth, TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.Buttons), below, part.HasButton);
         part.Reach = place.Reach;
         m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
     }

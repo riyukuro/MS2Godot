@@ -61,6 +61,21 @@ public class RewardPlaceTests
         Assert.That(narrow.Y + narrow.H, Is.GreaterThan(376).And.LessThan(559), "a short one keeps its place");
     }
 
+    /// <summary>The widest title fits between the kill count and the buttons under it, on either hand.</summary>
+    [Test]
+    public void TheWidestTitleStandsUnderTheKillCount()
+    {
+        var phone = new PhoneScreen(2400, 1080, 405, 145, 0, 0, 0);
+        RectD kills = new(1080, 145, 384, 114), stick = new(232, 436, 351, 351), buttons = new(1410, 423, 836, 602), globe = new(1129, 850, 144, 200);
+        foreach (bool mirrored in new[] { false, true })
+        {
+            RectD At(RectD b) => mirrored ? b with { X = phone.Width - b.X - b.W } : b;
+            var box = Box(RewardPlace.Of(phone, 1, 1, 592, At(stick), At(buttons), [globe], button: false), 592);
+            Assert.That(box.Y, Is.GreaterThanOrEqualTo(kills.Y + kills.H));
+            Assert.That(box.Y + box.H, Is.LessThan(buttons.Y));
+        }
+    }
+
     /// <summary>Large text: a title that would not fit is drawn smaller, down to plain letters, and keeps its place over the globe.</summary>
     [Test]
     public void ALargeTitleIsDrawnSmallerBeforeItLeavesItsPlace()
