@@ -92,6 +92,7 @@ public partial class LoginScene : Control, ILanguageScene
         // (GFxMovieBackground::vfunc_16) and the open dialogs align again (UIDialog::vfunc_43 -> alignment)
         GetViewport().SizeChanged += QueueRelayout;
         UiScale.Changed += QueueRelayout;
+        LobbyArt.Prepare(packs, GetWindow());       // the character list stands with the characters
     }
 
     public override void _ExitTree()

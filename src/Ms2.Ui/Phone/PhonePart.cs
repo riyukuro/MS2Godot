@@ -26,6 +26,8 @@ public readonly record struct PhoneIcon(string Name, PhoneRect Box, uint Color =
     public const string Fill = "fill";
     /// <summary>A picture wider than its box loses its sides.</summary>
     public bool Cut { get; init; }
+    /// <summary>A picture of the game's packs that is drawn once the readers have it: the window does not wait for it.</summary>
+    public bool WhenRead { get; init; }
 }
 
 /// <summary>What the layout asks of the font and the pictures. Sizes are pixels.</summary>

@@ -276,7 +276,7 @@ public sealed class PhoneKit
     /// <summary>The sign of the cell that goes on to the next ones.</summary>
     public const string Next = "down";
 
-    double Shape(string icon) => Font.Shape(icon) is > 0 and var s ? s : 1;
+    public double Shape(string icon) => Font.Shape(icon) is > 0 and var s ? s : 1;
 
     // ---- texts, lines, slots
 

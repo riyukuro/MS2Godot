@@ -133,8 +133,6 @@ public partial class CharacterCreateScene : LobbyFieldScene
             GetViewport().SizeChanged -= QueueRelayout;
             UiScale.Changed -= QueueRelayout;
         }
-        // the create pages' art is not kept past the scene
-        assets?.ReleaseKeptAtlases();
         base._ExitTree();
     }
 
@@ -214,7 +212,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
         PlaceLobby(map);
         GD.Print($"character create: {page} page, field {fieldName}, job {job}, gender {gender}");
 
-        assets = new UiAssets(packs);
+        assets = LobbyArt.Assets(packs);
         layer = new CanvasLayer { Name = "UI" };
         AddChild(layer);
         if (page == Page.Select) BuildSelect();
@@ -283,7 +281,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
             // 0x620001c -> SelectCreateJob): the flow's characters, at the popup's end, taking no input
             var list = CharacterListScene.NewController(assets, uiPacks ?? packs, new LobbyCharacterData(packs, assets.Language), Flow.Session.List());
             list.KeepRow = Flow.Session.SelectedIndex;
-            listDialog = CharacterListScene.OpenList(assets, list, window);
+            listDialog = CharacterListScene.OpenList(assets, list, window, GetWindow(), null);
             listDialog.Step(CharacterListScene.PopupFrames);
             list.SetInput(false);
             layer.AddChild(listDialog);

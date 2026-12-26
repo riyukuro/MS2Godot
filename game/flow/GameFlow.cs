@@ -369,6 +369,8 @@ public partial class GameFlow : Node
         // every other screen loads a map, which cuts the voices; the character list stands where the job page did
         if (next != State.Lobby) FieldAudio.StopCarriedLine();
         Current = next;
+        if (next == State.Launcher) Ui.LobbyArt.Release();
+        else if (next == State.Lobby && !string.IsNullOrEmpty(Settings.DataDir)) Ui.LobbyArt.Prepare(PackSet.Shared(Settings.DataDir), GetWindow());
         switch (next)
         {
             case State.Launcher:
@@ -1202,6 +1204,7 @@ public partial class GameFlow : Node
                 loadingFrames = -1;
                 loadingMove = null;
                 Current = State.Game;
+                Ui.LobbyArt.Release();      // the lobby's scenes are gone
                 GD.Print("flow: Loading -> Game");
                 Net.LiveSession.Instance?.FieldLoaded();
             }

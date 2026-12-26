@@ -44,6 +44,7 @@ static class PhoneUi
         (PhoneAchieveWindow.LayoutWidth, PhoneAchieveWindow.Pictures),
         (PhoneDailyMissionWindow.LayoutWidth, PhoneDailyMissionWindow.Pictures), (PhoneAdventureLevelWindow.LayoutWidth, PhoneAdventureLevelWindow.Pictures),
         (PhoneCharacterAbilityWindow.LayoutWidth, PhoneCharacterAbilityWindow.Pictures), (PhoneMasteryWindow.LayoutWidth, PhoneMasteryWindow.Pictures),
+        (PhoneCharacterListWindow.LayoutWidth, PhoneCharacterListWindow.Pictures),
     };
 
     static readonly Dictionary<double, Task<PhoneArt>> started = new();

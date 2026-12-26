@@ -86,6 +86,7 @@ public partial class NativeArtCostCheck : Node
         ("message box", MessageBoxCanvas.Movie, MessageBoxCanvas.Ask, 5000),
         ("phone chat button", PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, 20),
         ("server list", ServerCanvas.Movie, ServerCanvas.Ask, 920),
+        ("character list", CharacterListCanvas.Movie, CharacterListCanvas.Ask, 1500),
         ("server list boxes", ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, 30),
         ("name signs", NameSignArt.Movie, NameSignArt.Ask, 100),
         ("health bars", HpBarArt.Movie, HpBarArt.Ask, 100),

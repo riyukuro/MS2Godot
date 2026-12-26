@@ -185,6 +185,8 @@ public abstract class PlacedWindow : IDrawnWindow
 
     // the pad's place looks as under the mouse, whatever is under the resting one
     PlaceHit lit;
+    /// <summary>The pad's focus stands on a place, and the mouse did not move since.</summary>
+    protected bool ByPad => lit.Any;
     public void Light(PlaceHit hit) { lit = hit; SetHover(hit); }
 
     void SetPressed(PlaceHit to)

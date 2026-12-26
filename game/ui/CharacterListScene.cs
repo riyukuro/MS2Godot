@@ -120,6 +120,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     /// <summary>A click on row <paramref name="row"/>: the list's selectedIndex set as CLIK's itemClick sets it (INDEX_CHANGE -> onChangeCharacter).</summary>
     public void SelectRow(int row)
     {
+        if (controller?.Native is { } n) { n.Pick(row); return; }
         if (controller?.Host is not { } h || h.Get(h.Entity, "m_charlist") is not { } list) return;
         h.Set(list, "selectedIndex", row);
     }
@@ -128,6 +129,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     public bool PadStepRow(int delta)
     {
         if (!ListReady || delta == 0) return false;
+        if (controller.Native is { } n) return n.Step(Math.Sign(delta));
         int slots = controller.Characters.Count < controller.CharacterLimit
             ? controller.Characters.Count + 1
             : controller.Characters.Count;
@@ -144,6 +146,13 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     /// stage at UiScale.For of the window), for a scripted mouse click; null without that row.</summary>
     public Vector2? RowPoint(int row)
     {
+        if (controller?.Native != null)
+            return dialog?.View?.Native switch
+            {
+                Native.CharacterListCanvas c => c.RowPoint(row),
+                Native.PhonePageCanvas { Page: Ms2.Ui.Hud.PhoneCharacterListWindow p } => p.PointOf(row) is { } at ? new Vector2(at.X, at.Y) : null,
+                _ => null,
+            };
         if (controller?.Host is not { } h || h.Invoke(h.Entity, "getCharacterRenderer", row) is not Ms2.Avm2.Flash.AsDisplayObject r) return null;
         var b = r.GetBounds(null);
         return UiScale.MovieOrigin + new Vector2((float)(b.X + b.W / 2), (float)(b.Y + b.H / 2)) * UiScale.For(GetViewport().GetVisibleRect().Size);
@@ -155,7 +164,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     public bool SendGameStart(string sn) => controller?.Host?.Entity != null && controller.OnCallback("OnGameStart", new object[] { sn });
 
     /// <summary>The movie's Start button (onClickStart), as a click on it.</summary>
-    public void ClickStart() { if (controller?.Host is { } h) h.Invoke(h.Entity, "onClickStart", (object)null); }
+    public void ClickStart() { if (controller?.Native is { } n) n.Start(); else if (controller?.Host is { } h) h.Invoke(h.Entity, "onClickStart", (object)null); }
 
     public override void _EnterTree()
     {
@@ -192,9 +201,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
             burningSession.LobbyMap.Changed -= OnLobbyMapChanged;
         }
         burningSession = null;
-        // the list's own art is not kept past the scene (what the HUD asks later is its own)
-        assets?.ReleaseKeptAtlases();
-        base._ExitTree();
+        base._ExitTree();       // the art stays for the lobby's next scene; the field lets go of it (LobbyArt.Release)
     }
 
     void OnStreamerModeChanged(bool _)
@@ -204,6 +211,20 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         BuildList(false, false);
         controller.FadeInComplete();
     }
+
+    /// <summary>The option "Original windows" or the screen changed: the open list in the window that is chosen now, with everything it had
+    /// under way. A list that is leaving, or that waits for its next scene, stays: that scene opens the chosen one.</summary>
+    void DrawingChanged()
+    {
+        if (!IsInsideTree() || layer == null || controller is not { Occupied: false } old || dialog == null || !IsInstanceValid(dialog)) return;
+        if (!LobbyArt.Outdated(dialog, WindowLook, GetWindow())) return;
+        bool input = old.InputOn;
+        carried = old;
+        dialog.QueueFree();
+        BuildList(true, false);
+        if (input) controller.FadeInComplete();
+    }
+    void QueueDrawingChanged() => Callable.From(DrawingChanged).CallDeferred();
 
     /// <summary>UICharacterListDialog's UIUGCEventDispatcher listener (<see cref="CharacterListController.OnProfileImage"/>):
     /// the character's row gets GetProfileImagePath(key, 1).</summary>
@@ -265,7 +286,8 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         this.builder = builder;
         PlaceLobby(map);
         GD.Print($"character select: field {fieldName} (map {mapId})");
-        assets = new UiAssets(packs);
+        assets = LobbyArt.Assets(packs);
+        LobbyArt.Prepare(packs, GetWindow());
         data = new LobbyCharacterData(packs, assets.Language);
         StubCharacterList.Dress(packs, Flow.Session.List());
         layer = new CanvasLayer { Name = "UI" };
@@ -275,7 +297,8 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         // entered; a map change keeps the open dialog (only the field is loaded again)
         bool reselect = reselecting;
         reselecting = false;
-        bool popup = !reselect && (shotDir == null || enterShots);
+        // the engine's list needs no first frame to open in: it is there as soon as the characters are
+        bool popup = !reselect && (shotDir == null || enterShots) && OptionArt.MovieChosen;
         PreviewSelected();
         if (!popup) BuildList(reselect, false);
         // the previous map or the login backdrop over the new field, under the dialog
@@ -306,6 +329,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         var window = GetViewport().GetVisibleRect().Size;
         dialog?.Relayout(window);
         if (loginNotice != null && IsInstanceValid(loginNotice)) loginNotice.Relayout(window);
+        DrawingChanged();       // a phone's page is laid out for one screen
     }
 
     /// <summary>
@@ -361,7 +385,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
             controller.UserValues = live.UserValues;
             controller.BurningLevelupPick += id => Net.LiveSession.Instance?.SendLobby(new Ms2.Net.Packets.BurningLevelupPickRequest(id));
         }
-        dialog = OpenList(assets, controller, GetViewport().GetVisibleRect().Size);
+        dialog = OpenList(assets, controller, GetViewport().GetVisibleRect().Size, GetWindow(), DrawingChanged);
         // FUN_1412761e0(m_30, 0) (HidePopups, OnSelectCharacter) takes the mouse from the whole dialog; the runtime's hit test still
         // targets a mouse-enabled child under a root with mouseChildren and mouseEnabled off (as3-runtime-gaps.md), so the view
         // takes no mouse while the dialog's input is off: a row click after Start would move the list's highlight
@@ -420,6 +444,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         if (options == null)
         {
             AddChild(options = new FrontEndOptions(assets, global::Ms2Godot.Flow.GameFlow.SceneIdFor(global::Ms2Godot.Flow.GameFlow.State.Lobby)));
+            options.WindowsChanged = QueueDrawingChanged;
         }
         options.Open();
     }
@@ -494,12 +519,21 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         return c;
     }
 
-    /// <summary>The movie for <paramref name="controller"/>, with the translated UI code when it is built.</summary>
-    public static MovieDialog OpenList(UiAssets assets, CharacterListController controller, Vector2 window)
+    /// <summary>The list's window: the engine's, the phone's page, or the client's movie.</summary>
+    internal static readonly LobbyLook WindowLook = new(Native.CharacterListCanvas.Movie, Native.CharacterListCanvas.Ask, Ms2.Ui.Hud.PhoneCharacterListWindow.LayoutWidth,
+        static (c, d) =>
+        {
+            var host = new Ms2.Ui.Hud.CharacterListWindowHost((CharacterListController)c);
+            d.Show = (image, missing) => new Native.CharacterListCanvas(host, d.Assets, d.Art, image, missing);
+            return host;
+        },
+        static (c, kit) => Ms2.Ui.Hud.PhoneCharacterListWindow.For((CharacterListController)c, kit));
+
+    /// <summary>The dialog for <paramref name="controller"/> in the window the player chose.</summary>
+    internal static MovieDialog OpenList(UiAssets assets, CharacterListController controller, Vector2 size, Window window, Action again)
     {
-        if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the character list runs interpreted");
         var model = StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language)) { OpenExternalWeb = WebBrowser.OpenExternal });
-        return new MovieDialog(assets, controller, model, window);
+        return LobbyArt.Open(WindowLook, assets, controller, model, size, window, again);
     }
 
     /// <summary>The select preview's equipment applier. The preview is a full MyPC (unit_14107ac30_tcreatecharinfo.cpp:364-439),

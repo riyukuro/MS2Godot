@@ -16,7 +16,7 @@ public sealed record LobbyCharacterRow(string CharName, int Gender, int JobCode,
 /// uicharacterlistdialog movie (scaleform.ms2.controls.dialog.CharacterListDialog). What the client does with the answers
 /// (the preview, the game start, character creation, the server list) is the host's, through the events.
 /// </summary>
-public sealed class CharacterListController : UiController, IMessageBoxListener
+public sealed partial class CharacterListController : UiController, IMessageBoxListener
 {
     public override string Movie => "uicharacterlistdialog";
 
@@ -94,11 +94,10 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     /// <summary>
     /// <see cref="ServerListScene"/> for a region (GameOptionLocale.RegionId: KR 0, JP 1, NA 2, CN 3). CreateClientPlatform makes
     /// the Nexon Korea platform for country 0 and Tencent's for 3 (ms2clientplatform.cpp:26-44); only Tencent's vfunc_1 returns 0
-    /// (ms2clientplatformtencent.cpp:88), the base's returns 1 (ms2clientplatformbase.cpp:189). The GMS2 exe (NA) is packed and its
-    /// platform not decompiled: it is a Nexon platform, not Tencent's, and its login server lists servers to pick, so NA keeps the
-    /// server scene as KR does.
+    /// (ms2clientplatformtencent.cpp:88), the base's returns 1 (ms2clientplatformbase.cpp:189). The global client goes by the region
+    /// itself: 2 to the login scene, any other to the server scene (its uicharacterlistdialog.cpp:1599).
     /// </summary>
-    public static bool ServerListSceneFor(int region) => region != 3;
+    public static bool ServerListSceneFor(int region) => region is not (2 or 3);
 
     /// <summary>m_1dc: set once RefreshLobby built the list; vfunc_13 sends Enter only after that.</summary>
     bool built;
@@ -192,7 +191,7 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     public bool Selecting { get; private set; }
 
     /// <summary>m_charlist.selectedIndex: the row the list has selected, -1 for none.</summary>
-    public int ListIndex => Host?.Get(Host.Entity, "m_charlist") is { } list ? (int)Avm2.Rt.ToNumber(Host.Get(list, "selectedIndex")) : -1;
+    public int ListIndex => Native is { } n ? n.Picked : Host?.Get(Host.Entity, "m_charlist") is { } list ? (int)Avm2.Rt.ToNumber(Host.Get(list, "selectedIndex")) : -1;
 
     /// <summary>The row the dialog has selected: the list's own, and once the movie is gone (the host built the scene again and
     /// let the old movie go before the new dialog carried this one's state) the row of the character m_188 names, which the
@@ -213,6 +212,7 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     {
         // UIDialog::OnLoadComplete first (:696): the dialog is open, so vfunc_ugc_1's vfunc_55 check lets pictures through
         MarkOpen();
+        if (Native != null) { FillNative(); return; }
         if (Server is { } s) Host.Invoke(Host.Entity, "initData", Host.Obj(("name", s.Name ?? ""), ("iconPath", s.IconPath ?? "")));
         RefreshLobby();
         AttachBurningLevelupDescButton();   // :711, after the login notice the scene opens
@@ -238,13 +238,14 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     /// </summary>
     public void RefreshLobby()
     {
-        if (Host.Get(Host.Entity, "m_charlist") is { } list) Host.Set(list, "maxRow", CharacterRows);
+        if (Native == null && Host.Get(Host.Entity, "m_charlist") is { } list) Host.Set(list, "maxRow", CharacterRows);
         int select = SavedRow(Characters.Count, i => Characters[i].CharName, i => Characters[i].CharSN, SavedName, SavedSn);
-        var rows = new object[Characters.Count];
-        for (int i = 0; i < Characters.Count; i++) rows[i] = Row(Characters[i]);
-        int count = rows.Length;
+        int count = Characters.Count;
         select = count == 0 ? -1 : Math.Max(0, Math.Min(count - 1, select));
         if (KeepRow is int keep) select = keep;
+        if (Native is { } n) { FillNativeRows(n, select); return; }
+        var rows = new object[count];
+        for (int i = 0; i < count; i++) rows[i] = Row(Characters[i]);
         Host.Invoke(Host.Entity, "buildCharacterList", rows, select, CharacterLimit);
         // :1361-1376: each character with seconds left (compared unsigned) gets its renderer in the pending list
         for (int i = 0; i < Characters.Count; i++)
@@ -277,7 +278,8 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
         if (Host?.Entity == null || id == 0) return;
         int index = CharacterIndex(id);
         if (index < 0) return;
-        Host.Invoke(Host.Entity, "attachBurningLevelupIcon", index);
+        if (Native is { } n) n.SetBurning(index);
+        else Host.Invoke(Host.Entity, "attachBurningLevelupIcon", index);
     }
 
     /// <summary>AttachBurningLevelupIcons (@0x1418ef700): the icon of each character a held, not reached event was picked for.</summary>
@@ -291,7 +293,8 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     public void AttachBurningLevelupDescButton()
     {
         if (Host?.Entity == null || Burning?.FirstHeld() == null) return;
-        Host.Invoke(Host.Entity, "attachBurningLevelupDescBtn");
+        if (Native is { } n) n.ShowBurning();
+        else Host.Invoke(Host.Entity, "attachBurningLevelupDescBtn");
     }
 
     /// <summary>OnBurningLevelupRewardTaken (@0x1418ed6b0, CSceneStateMulti::OnEventReward kind 0x10): the picked character's icon,
@@ -469,8 +472,7 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
             bool down = Is(name, "onClickDownArrow");
             if (!down && index == 0) return true;
             int other = down ? index + 1 : index - 1;
-            if (Host.Get(Host.Entity, "m_charlist") is { } list && Avm2.Rt.ToBoolean(Host.Invoke(list, "swapIndex", index, other))
-                && index < Characters.Count && other < Characters.Count)
+            if (SwapRows(index, other) && index < Characters.Count && other < Characters.Count)
             {
                 (Characters[index], Characters[other]) = (Characters[other], Characters[index]);
                 Swapped?.Invoke(index, other);
@@ -495,7 +497,7 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
             }
             return true;
         }
-        if (Is(name, "OnEndPopdown")) { OnEndPopdown(); return true; }
+        if (Is(name, "OnEndPopdown") || Native != null && Is(name, "OnEndClose")) { OnEndPopdown(); return true; }
         if (Is(name, "onClickBurningLevelupDescBtn")) { OnClickBurningLevelupDescBtn(); return true; }   // vfunc_28 :2410
         return false;
     }
@@ -540,7 +542,8 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
             int index = Characters.FindIndex(c => c.CharSN == sn);
             if (index < 0) return;
             Characters[index] = Characters[index] with { CharName = name ?? "" };
-            Host.Invoke(Host.Entity, "updateCharacterName", index, ShownName(name, false));
+            if (Native is { } n) n.SetName(index, ShownName(name, false));
+            else Host.Invoke(Host.Entity, "updateCharacterName", index, ShownName(name, false));
             return;
         }
         ShowRenameBox(MessageBoxQueue.Create(0, InvalidNameRename.AnswerText(code, name, MessageBoxData.Common), null, ""));   // no listener
@@ -644,14 +647,15 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     public bool EnterKey()
     {
         if (!built) return false;
-        if (InputOn) Host.Invoke(Host.Entity, "onEnterKey");
+        if (Native is { } n) n.Start();
+        else if (InputOn) Host.Invoke(Host.Entity, "onEnterKey");
         return true;
     }
 
     /// <summary>HidePopups (uicharacterlistdialog.cpp:1084-1091): popdown, input off.</summary>
     public void Popdown()
     {
-        Host.Invoke(Host.Entity, "popdown");
+        Host.Invoke(Host.Entity, Native != null ? "startClose" : "popdown");
         SetInput(false);
     }
 
@@ -664,7 +668,7 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     public void ShowPopup()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "popup");
+        Host.Invoke(Host.Entity, Native != null ? "startOpen" : "popup");
         SetInput(true);
     }
 
@@ -736,13 +740,14 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     }
 
     /// <summary>FUN_1418e9f30 (:468): the seconds left, m_nSeconds less the whole seconds since m_nStarted (0 without a
-    /// wait). As in the client it goes below 0 when a second is skipped, which the unsigned callers read as a long wait.</summary>
+    /// wait). The client's value goes below 0 when the second at 0 is skipped (a stall, a list opened again), which its unsigned
+    /// callers read as a wait of 136 years: the character could then be neither restored nor deleted. Here it stops at 0.</summary>
     int SecondsLeft(DeleteClock c)
     {
         if (c.Started > 0 && c.Seconds > 0)
         {
-            uint passed = (uint)((ServerTick() - c.Started) / 1000);
-            return (int)(c.Seconds - passed);
+            long passed = (ServerTick() - c.Started) / 1000;
+            return (int)Math.Max(0, c.Seconds - passed);
         }
         return 0;
     }
@@ -767,7 +772,8 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
     void SetDeleteState(int index, string sn)
     {
         pending.RemoveAll(p => p.Sn == sn);
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "cancelDelete", index);
+        if (Native is { } n) n.SetDelete(index, CharacterDelete.None);
+        else if (Host?.Entity != null) Host.Invoke(Host.Entity, "cancelDelete", index);
     }
 
     /// <summary>
@@ -785,17 +791,21 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
             uint left = (uint)SecondsLeft(Clock(sn));
             if (left > 0)
             {
-                string text = ClientFormat.Format(MessageBoxData.Common(3), TimeSpanText(left, false));
-                if (Host.Get(renderer, "m_delete") is { } del && Host.Get(del, "m_label") is { } label) Host.Set(label, "text", text);
+                string text = WaitText(left);
+                if (Native is { } n) n.SetDelete(n.IndexOf(sn), CharacterDelete.Waiting, text);
+                else if (Host.Get(renderer, "m_delete") is { } del && Host.Get(del, "m_label") is { } label) Host.Set(label, "text", text);
             }
             else
             {
                 pending.RemoveAt(i);
-                Host.Invoke(renderer, "readyDelete");
+                if (Native is { } n) n.SetDelete(n.IndexOf(sn), CharacterDelete.Ready);
+                else Host.Invoke(renderer, "readyDelete");
                 return;
             }
         }
     }
+
+    static string WaitText(uint left) => ClientFormat.Format(MessageBoxData.Common(3), TimeSpanText(left, false));
 
     /// <summary>FUN_141b708a0 @0x141b708a0 (util.cpp:999): a time span as text (s_common ids 0x97b-0x980).</summary>
     public static string TimeSpanText(uint seconds, bool showSeconds)
@@ -873,7 +883,8 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
         clocks.Remove(sn);
         pending.RemoveAll(p => p.Sn == sn);
         if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "deleteCharacter", index);
+        if (Native is { } n) n.Remove(index);
+        else Host.Invoke(Host.Entity, "deleteCharacter", index);
         SetInput(true);
         if (selectedSn == sn) selectedSn = null;
         if (Characters.Count == 0) ListEmptied?.Invoke();
@@ -899,7 +910,11 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
                 if (index >= 0)
                 {
                     int seconds = SetDeleteTime(Clock(sn), deleteTime);
-                    if (deleteTime > 0 && Host?.Entity != null
+                    if (Native is { } n)
+                    {
+                        if (deleteTime > 0) BeginNativeDelete(n, index, sn, seconds);
+                    }
+                    else if (deleteTime > 0 && Host?.Entity != null
                         && Host.Invoke(Host.Entity, "requestDelete", index, (uint)seconds) is Avm2.Flash.AsDisplayObject renderer)
                         AddPending(sn, renderer);
                 }
@@ -1001,7 +1016,8 @@ public sealed class CharacterListController : UiController, IMessageBoxListener
         int i = Characters.FindIndex(c => c.CharSN == characterId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (i < 0) return;
         Characters[i] = Characters[i] with { ImgPath = path ?? "" };
-        Host?.Invoke(Host.Entity, "updateProfile", i, path ?? "");
+        if (Native is { } n) n.SetPicture(i, path ?? "");
+        else Host?.Invoke(Host.Entity, "updateProfile", i, path ?? "");
     }
 
     static string Arg(object[] args) => args.Length > 0 ? Avm2.Rt.ToString(args[0]) : null;

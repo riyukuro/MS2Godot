@@ -40,11 +40,14 @@ public sealed partial class FrontEndOptions : Node
         {
             MenuButtonLabelsDefault = () => ExperimentalOptions.MenuButtonLabelsShownBy(assets.Packs),
             CloseOptions = () => { dialog.DropAllChanges(); Close(); },
-            OriginalWindowsChanged = view.DrawingChanged,
-            ScreenReaderChanged = view.DrawingChanged,
+            OriginalWindowsChanged = () => { view.DrawingChanged(); WindowsChanged?.Invoke(); },
+            ScreenReaderChanged = () => { view.DrawingChanged(); WindowsChanged?.Invoke(); },
         };
         if (experimentalPage) dialog.AddOwnPages(Experimental);
     }
+
+    /// <summary>The windows of the scene under the options are drawn in another way now ("Original windows", a screen reader).</summary>
+    public Action WindowsChanged;
 
     /// <summary>The Experimental page's store: the one given, or the game's settings with this data set's defaults.</summary>
     public IExperimentalStore Experimental { get; }

@@ -32,13 +32,13 @@ public sealed class PhoneArt
     /// <summary>The icons the windows' shared parts use. Any other name is a sprite's (<see cref="Sprite"/>), with ":dark", ":light" or ":alpha" when
     /// only its shape is wanted, ":key" for the sign on a key, ":face" for a sign without its black line, or ":all" when it is made of several that lie on each other (a box and its tick), ":still" for those without the
     /// lights that shine over them, and "/down" after
-    /// it for a shape that points right and has to point down.</summary>
+    /// it for a shape that points right and has to point down ("/up": up).</summary>
     static readonly Dictionary<string, string> Names = new()
     {
         ["close"] = "component_v1#export_btn_close_40x40@9:dark", ["search"] = "component_v1#export_btn_search:dark", ["lock"] = "component_v1#export_slot_condition_lock:light",
         // the bag's two padlocks, a pair of one size: what can be locked, and what is
         ["unlocked"] = "component_v1#export_common_icon_unlock:face", ["locked"] = "component_v1#export_common_icon_lock:face",
-        ["arrow"] = "component_v1#export_btn_page_next:alpha", ["down"] = "component_v1#export_btn_page_next:alpha/down", ["back"] = "component_v1#export_lobbyicon_prev2:alpha", ["gear"] = "component_v1#export_lobbyicon_option:alpha",
+        ["arrow"] = "component_v1#export_btn_page_next:alpha", ["down"] = "component_v1#export_btn_page_next:alpha/down", ["up"] = "component_v1#export_btn_page_next:alpha/up", ["back"] = "component_v1#export_lobbyicon_prev2:alpha", ["gear"] = "component_v1#export_lobbyicon_option:alpha",
         // the signs of the money inside the texts
         ["export_common_icon_meso"] = "component_v1#export_icon_meso", ["export_common_icon_meso_h21"] = "component_v1#export_icon_meso", ["export_common_icon_merat"] = "component_v1#export_icon_merat",
         ["icon_merat22.png"] = "component_v1#export_icon_merat",
@@ -392,14 +392,14 @@ public sealed class PhoneArt
             if (Exported("component_v1", s) is { } sign) return icons[name] = sign.Trim(64);
             s = "component_v1#" + s;
         }
-        bool turned = s.EndsWith("/down", StringComparison.Ordinal);
-        if (turned) s = s[..^5];
+        int turns = s.EndsWith("/down", StringComparison.Ordinal) ? 1 : s.EndsWith("/up", StringComparison.Ordinal) ? 3 : 0;
+        if (turns > 0) s = s[..s.LastIndexOf('/')];
         int colon = s.IndexOf(':');
         string how = colon < 0 ? "" : s[(colon + 1)..];
         var cut = how switch { "" or "all" or "still" => Cut.Own, "dark" => Cut.Dark, "light" => Cut.Light, "key" => Cut.Key, "face" => Cut.Face, _ => Cut.Alpha };
         p = Sprite(colon < 0 ? s : s[..colon], how is "all" or "still", how == "still");
         if (p != null) p = cut == Cut.Own ? p.Trim(64) : Shaped(p, cut).Trim(64);
-        if (turned) p = p?.Turned();
+        for (int i = 0; i < turns; i++) p = p?.Turned();
         return icons[name] = p;
     }
 

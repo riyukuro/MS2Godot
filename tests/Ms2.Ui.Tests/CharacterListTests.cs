@@ -573,10 +573,10 @@ public class CharacterListTests
             Assert.That(CharacterListController.ListButtonsFor(region, true), Is.EqualTo(((bool?)null, true)), "region " + region);
     }
 
-    /// <summary>Every region the data can name (GameOptionLocale.RegionId): only CN, the Tencent platform, quits to the login scene.</summary>
+    /// <summary>Every region the data can name (GameOptionLocale.RegionId): CN, the Tencent platform, and NA, by the global client's own check, quit to the login scene.</summary>
     [TestCase("KR", true)]
     [TestCase("JP", true)]
-    [TestCase("NA", true)]
+    [TestCase("NA", false)]
     [TestCase("CN", false)]
     public void TheRegionsPlatformPicksTheServerListButtonsScene(string region, bool serverScene)
     {

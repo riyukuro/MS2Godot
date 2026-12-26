@@ -122,6 +122,7 @@ public partial class FrontEndPadLayer : Node
         queued = false;
         DetachRootExit();
         pendingFirstButtons = 0;
+        LeaveWindowFocus();
         osk.Sync(false, null, readOskTarget);
         ask.Clear();
         oskView = null;
@@ -180,6 +181,7 @@ public partial class FrontEndPadLayer : Node
 
     public override void _Input(InputEvent e)
     {
+        HideWindowFocus(e);
         if (NativeKeyboard && e is InputEventScreenTouch touch)
         {
             NotePress(touch.Position, touch.Pressed);
@@ -355,7 +357,7 @@ public partial class FrontEndPadLayer : Node
         // South (A) on the field Steam's keyboard is already shown for opens it again (it closes itself on its Enter, its
         // close button or B) and is not also Enter; Start and the keyboard's own Enter still submit
         if (step.South && ReopenSteamKeyboard()) step.Confirm = false;
-        ApplyNavigation(scene, step);
+        if (!TickWindowFocus(step, pad.Present && padSeen)) ApplyNavigation(scene, step);
         SyncVirtualKeyboard(pad.Present);
     }
 
@@ -521,6 +523,7 @@ public partial class FrontEndPadLayer : Node
 
     void LeaveFrontEnd()
     {
+        LeaveWindowFocus();
         activeInFrontEnd = false;
         ReleaseHeldClicks();
         if (cursorShown) ShowPadCursor(false);
@@ -663,8 +666,8 @@ public partial class FrontEndPadLayer : Node
 
     static void SendKey(Key k)
     {
-        Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true });
-        Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = false });
+        Input.ParseInputEvent(new InputEventKey { Device = HudScene.PadKeyDevice, Keycode = k, PhysicalKeycode = k, Pressed = true });
+        Input.ParseInputEvent(new InputEventKey { Device = HudScene.PadKeyDevice, Keycode = k, PhysicalKeycode = k, Pressed = false });
     }
 
     static void SendMouseButton(MouseButton b, bool down, Vector2 at)
