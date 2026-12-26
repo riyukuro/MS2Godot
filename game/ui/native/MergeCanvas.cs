@@ -29,7 +29,7 @@ sealed partial class MergeCanvas : NativeWindowCanvas
     readonly string[] markOf = new string[AllSlots];
     readonly double[] thumbs = new double[MergeWindow.Bars];
     MergeFilm film;
-    DrawLayer closed, rows, track;
+    DrawLayer closed, rows, track, second, secondBar;
     Part button;
     string buttonLabel;
     double listThumb, valuesThumb;
@@ -84,7 +84,8 @@ sealed partial class MergeCanvas : NativeWindowCanvas
         film.Make(null, Vector2.Zero);
         var words = NewLayer();
         DrawPicture(words, Bag(pics, "m_itemBag"), Vector2.Zero);
-        DrawPicture(words, Bag(pics, "m_ingredientBag"), Vector2.Zero);
+        second = NewLayer();
+        DrawPicture(second, Bag(pics, "m_ingredientBag"), Vector2.Zero);
         foreach (var p in pics.Tracks(Dialog).Parts)
         {
             if (p.Name != null || p.Pictures is not { } still) continue;
@@ -92,9 +93,9 @@ sealed partial class MergeCanvas : NativeWindowCanvas
             if (still[0].Texts.Count > 0) DrawTextWithin(words, still[0].Texts[0], assets.Str(still[0].Texts[0].Initial), at, still[0].Texts[0].Rect.Size.X - 4, middle: true);
             else DrawPicture(p.Depth == GroundDepth ? back : words, still[0], at);
         }
-        Say("m_itemBagDesc", MergeWindowState.ItemsText);
-        Say("m_ingredientBagDesc", MergeWindowState.CrystalsText);
-        Say("m_priceTxt", MergeWindowState.MergeText);
+        Say(words, "m_itemBagDesc", MergeWindowState.ItemsText);
+        Say(second, "m_ingredientBagDesc", MergeWindowState.CrystalsText);
+        Say(words, "m_priceTxt", MergeWindowState.MergeText);
         closed = NewLayer();
         for (int i = 0; i < AllSlots; i++)
         {
@@ -107,21 +108,23 @@ sealed partial class MergeCanvas : NativeWindowCanvas
             markLights[i] = NewLayer(true);
         }
         MakeGlow();
+        secondBar = NewLayer();
         for (int bar = 0; bar < MergeWindow.PreviewBar; bar++)
         {
-            bars[bar * 3] = NewPart(BarUp, bar, DrawPart);
-            bars[bar * 3 + 1] = NewPart(BarDown, bar, DrawPart);
-            bars[bar * 3 + 2] = NewPart(BarThumb, bar, DrawThumb);
+            DrawLayer Its() => bar == MergeWindow.CrystalBar ? NewLayer(secondBar) : null;
+            bars[bar * 3] = NewPart(BarUp, bar, DrawPart, Its());
+            bars[bar * 3 + 1] = NewPart(BarDown, bar, DrawPart, Its());
+            bars[bar * 3 + 2] = NewPart(BarThumb, bar, DrawThumb, Its());
         }
         for (int i = 0; i < infos.Length; i++) infos[i] = NewPart(Info, i, p => DrawPicture(p.Layer, pics.Get(Info, p.Frame), At(win.BoxOf(new(MergePart.Info, p.Index)))));
         button = NewPart(Button, 0, DrawButton);
         MakeValues();
         for (int i = 0; i < values.Length; i++) if (film.Choices[i] is { } l) values[i] = NewPart(MergeFilm.ValueButton, i, DrawValue, NewLayer(l));
 
-        void Say(string field, string key)
+        void Say(DrawLayer l, string field, string key)
         {
             var t = Field(Only(pics, Dialog, field));
-            DrawTextWithin(words, t with { Rect = t.Rect with { Size = new Vector2(Math.Min(t.Rect.Size.X, 244), t.Rect.Size.Y) } }, assets.Str(key), Vector2.Zero, Math.Min(t.Rect.Size.X, 244) - 4);
+            DrawTextWithin(l, t with { Rect = t.Rect with { Size = new Vector2(Math.Min(t.Rect.Size.X, 244), t.Rect.Size.Y) } }, assets.Str(key), Vector2.Zero, Math.Min(t.Rect.Size.X, 244) - 4);
         }
     }
 
@@ -193,11 +196,13 @@ sealed partial class MergeCanvas : NativeWindowCanvas
         DrawPicture(markLights[p.Index], pic, SlotAt(p.Index), true);
     }
 
-    /// <summary>What stands in the crystals' place while no item is picked.</summary>
+    /// <summary>While no item is picked, a text stands in the place of the second list, its heading and its bar.</summary>
     void DrawClosed()
     {
+        RenderingServer.CanvasItemSetVisible(second.Id, win.CrystalsShown);
+        RenderingServer.CanvasItemSetVisible(secondBar.Id, win.CrystalsShown);
         closed.Clear();
-        if (!win.CrystalsShown) DrawRich(closed, Field(Only(pics, Dialog, "m_closeMsg")), assets.Str(MergeWindowState.EmptyText), Vector2.Zero, shrinks: true);
+        if (!win.CrystalsShown) DrawRich(closed, Field(Only(pics, Dialog, "m_closeMsg")), assets.Str(MergeWindowState.EmptyText), Vector2.Zero, middle: true, shrinks: true);
     }
 
     void DrawGlow()
