@@ -224,17 +224,8 @@ public sealed record ShopProduct {
     /// not end with its last entry is tried with the upstream server's (<see cref="ReadServerPeriod"/>). Where neither ends there, the
     /// client's form stands.</summary>
     internal static List<ShopProduct> ReadList(ByteReader r, ProtocolProfile profile) {
-        if (profile.IsGms2)
-            foreach (bool serverPeriod in stackalloc[] { false, true }) {
-                var probe = new ByteReader(r.Buffer, r.Position);
-                try {
-                    var list = ReadEntries(probe, profile, serverPeriod);
-                    if (probe.Available != 0) continue;
-                    r.Skip(r.Available);
-                    return list;
-                } catch (Exception) { }   // not this form
-            }
-        return ReadEntries(r, profile, false);
+        if (!profile.IsGms2) return ReadEntries(r, profile, false);
+        return EitherForm.Read(r, x => ReadEntries(x, profile, false), x => ReadEntries(x, profile, true));
     }
 
     static List<ShopProduct> ReadEntries(ByteReader r, ProtocolProfile profile, bool serverPeriod) {
