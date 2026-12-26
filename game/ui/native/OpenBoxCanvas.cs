@@ -205,7 +205,7 @@ sealed partial class LulluCanvas : OpenBoxCanvas
     {
         string dialog = pet ? Pet : Lullu;
         int depth = DepthOf(pet, text);
-        return (pics.FieldAt(dialog, depth, 0), pics.Tracks(dialog).Parts.First(p => p.Depth == depth).Frames[0].Xf.Origin);
+        return (pics.FieldAt(dialog, depth, 0).Inside, pics.Tracks(dialog).Parts.First(p => p.Depth == depth).Frames[0].Xf.Origin);
     }
 
     /// <summary>The pictures of a Lullu box's window with the box of a theme.</summary>

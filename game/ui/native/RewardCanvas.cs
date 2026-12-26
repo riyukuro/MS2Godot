@@ -142,9 +142,10 @@ abstract partial class RewardCanvas(string movie, RewardWindowHost host, RewardW
     /// <summary>Where the light of a slot under the mouse goes: on the window, or on the layer the slot moves with.</summary>
     protected virtual (DrawLayer Under, Vector2 At) GlowPlace(int shown) => (null, At(win.BoxOf(win.Hover)));
 
+    /// <summary>The place a field has for its text, without the margins of its format.</summary>
     protected PictureText Field(NativePicture p, string name = null)
     {
-        foreach (var t in p.Texts) if (name == null || t.Name == name) return t;
+        foreach (var t in p.Texts) if (name == null || t.Name == name) return t.Inside;
         pics.Fail("no text field " + name);
         return new PictureText(name ?? "", new Rect2(0, 0, 1, 1), default, Vector2.One, new PaintStyle(null, null), "");
     }
