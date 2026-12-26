@@ -123,12 +123,18 @@ public sealed record FittingDollTransformRequest(long DollId) : IOutPacket
 
 /// <summary>
 /// Outbound FittingDoll mode 7 (FittingDollSlot, fittingdollslot_2.cpp:355-372), an item taken off the doll: u8 7,
-/// i64 the doll's id, u8 the slot.
+/// i64 the doll's id, u8 the slot. GMS2 (FittingDollSlot::DestroyDollItem @0x1409a02e0): the slot goes as its name, a unicode string.
 /// </summary>
-public sealed record FittingDollUnequipRequest(long DollId, byte Slot) : IOutPacket
+public sealed record FittingDollUnequipRequest(long DollId, byte Slot) : IProfileOutPacket
 {
     public Outbound Op => Outbound.FittingDoll;
-    public void Write(ByteWriter w) { w.WriteByte(7); w.WriteLong(DollId); w.WriteByte(Slot); }
+    public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
+    public void Write(ByteWriter w, ProtocolProfile profile)
+    {
+        w.WriteByte(7); w.WriteLong(DollId);
+        if (profile.IsGms2) w.WriteUnicodeString(((EquipSlot)Slot).ToString());
+        else w.WriteByte(Slot);
+    }
 }
 
 /// <summary>

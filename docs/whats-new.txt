@@ -4,6 +4,10 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-25.8]
+en: Global servers: the wedding mark in another player's character window tells how many days the couple has been married.
+ko: \uAE00\uB85C\uBC8C \uC11C\uBC84: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4\uC758 \uCE90\uB9AD\uD130 \uCC3D\uC5D0\uC11C \uACB0\uD63C \uD45C\uC2DC\uC5D0 \uACB0\uD63C\uD55C \uC9C0 \uBA70\uCE60\uC9F8\uC778\uC9C0 \uB098\uC635\uB2C8\uB2E4.
+
 [2026-12-25.7]
 en: The windows for limit breaks and for transferring an enchant are drawn anew too, with a page of their own on phones. A double click pays only once.
 ko: \uD55C\uACC4 \uB3CC\uD30C \uCC3D\uACFC \uC778\uCC48\uD2B8 \uC804\uC774 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB824\uC84C\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74\uC744 \uCC44\uC6C1\uB2C8\uB2E4. \uB354\uBE14 \uD074\uB9AD\uD574\uB3C4 \uBE44\uC6A9\uC740 \uD55C \uBC88\uB9CC \uB098\uAC11\uB2C8\uB2E4.
