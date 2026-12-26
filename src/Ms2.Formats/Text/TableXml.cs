@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Text;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Unicode;
 using System.Xml.Linq;
@@ -173,8 +174,28 @@ public sealed partial class TableXml : IDisposable
 
     static ushort HashOf(string n) => (ushort)(n.Length * 0x9E5 ^ (byte)n[0] * 0x1F ^ (byte)n[n.Length >> 1] * 0x3D1 ^ (byte)n[^1] * 0x6B);
 
-    // text of characters XML allows, in UTF-8
-    static bool Checked(ReadOnlySpan<byte> s) => !s.ContainsAny(Control) && s.IndexOf("\uFFFE"u8) < 0 && s.IndexOf("\uFFFF"u8) < 0 && Utf8.IsValid(s);
+    // The three loops every byte goes through (Checked, Pass, Find) are compiled fully at their first call, about 10 ms once. Otherwise the
+    // runtime trades their ready machine code for a version that counts its branches, three to four times slower, and in a game that keeps
+    // meeting new code it stays at that for a minute and more: a window's first table then took 100 ms instead of 30.
+
+    // text of characters XML allows, in UTF-8: plain ASCII eight bytes at a time, from another character on by the full test
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    static bool Checked(ReadOnlySpan<byte> s)
+    {
+        const ulong high = 0x8080808080808080, below = 0x2020202020202020;
+        ref byte b = ref MemoryMarshal.GetReference(s);
+        int p = 0;
+        for (; p <= s.Length - 8; p += 8)
+        {
+            ulong v = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref b, p));
+            if ((v & high) != 0) return CheckedAny(s[p..]);
+            if ((v - below & high) == 0) continue;
+            for (int i = 0; i < 8; i++) if (Unsafe.Add(ref b, p + i) is < 0x20 and not ((byte)'\t' or (byte)'\r' or (byte)'\n')) return false;
+        }
+        return CheckedAny(s[p..]);
+    }
+
+    static bool CheckedAny(ReadOnlySpan<byte> s) => !s.ContainsAny(Control) && s.IndexOf("\uFFFE"u8) < 0 && s.IndexOf("\uFFFF"u8) < 0 && Utf8.IsValid(s);
 
     // true: every element is listed as PackXml.Parse reads it; false: the text is not plain, nothing listed counts
     bool Scan(int length)
@@ -205,6 +226,7 @@ public sealed partial class TableXml : IDisposable
     // The pass from a place on: to the end of the text, or with rows to where the root's start tag or one of its children ends
     // (Row; the place, the depth and whether the root is closed are then those to go on from).
     // open and last hold per depth the open element, and its last child (0 = none yet).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     Got Pass(ReadOnlySpan<byte> s, ref int place, Span<int> open, Span<int> last, ref int level, ref bool closed, bool rows)
     {
         ref byte cls = ref Class[0];
@@ -212,17 +234,20 @@ public sealed partial class TableXml : IDisposable
         bool ended = closed;
         while (true)
         {
-            int lt = s[p..].IndexOf((byte)'<');
-            var between = lt < 0 ? s[p..] : s.Slice(p, lt);
-            if (between.Length > 0 && !Blank(between))
+            int tag = p;
+            while (tag < length && (Unsafe.Add(ref cls, s[tag]) & Space) != 0) tag++;
+            if (tag < length && s[tag] != '<')
             {
+                int lt = s[tag..].IndexOf((byte)'<');
+                var between = lt < 0 ? s[p..] : s[p..(tag + lt)];
                 if (depth == 0 || between.IndexOf("]]>"u8) >= 0) return Got.NotPlain;
                 int kind = Decodes(between);
                 if (kind < 0) return Got.NotPlain;
                 if (kind == 0 || !BlankWithEntities(between)) AddText(p, between.Length, kind, open, last, depth);
+                tag = p + between.Length;
             }
-            if (lt < 0) return ended && depth == 0 ? Got.End : Got.NotPlain;
-            p += lt + 1;
+            if (tag == length) return ended && depth == 0 ? Got.End : Got.NotPlain;
+            p = tag + 1;
             if (p >= length) return Got.NotPlain;
             byte c = s[p];
             if (c == '/')
@@ -306,7 +331,7 @@ public sealed partial class TableXml : IDisposable
                     else p++;
                 }
                 var nm = s.Slice(an, al);
-                if (nm.SequenceEqual("xmlns"u8)) return Got.NotPlain;
+                if (al == 5 && nm.SequenceEqual("xmlns"u8)) return Got.NotPlain;
                 ushort hash = HashOf(nm);
                 ulong bit = 1ul << ((hash ^ hash >> 6) & 63);
                 if ((seen & bit) != 0)
@@ -328,12 +353,6 @@ public sealed partial class TableXml : IDisposable
         }
         (place, level, closed) = (p, depth, ended);
         return Got.Row;
-    }
-
-    static bool Blank(ReadOnlySpan<byte> s)
-    {
-        foreach (byte b in s) if ((Class[b] & Space) == 0) return false;
-        return true;
     }
 
     // white space written as entities is white space to an XML reader: such a text between two elements is none
@@ -523,14 +542,22 @@ public sealed partial class TableXml : IDisposable
         return r;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     int Find(in Item e, string name)
     {
         if (e.AttrCount == 0 || name.Length == 0) return -1;
         ushort hash = HashOf(name);
         var a = attrs.AsSpan(e.Attr, e.AttrCount);
         for (int i = 0; i < a.Length; i++)
-            if (a[i].Hash == hash && a[i].NameLength == name.Length && Ascii.Equals(text.AsSpan(a[i].Name, a[i].NameLength), name)) return e.Attr + i;
+            if (a[i].Hash == hash && a[i].NameLength == name.Length && Same(text.AsSpan(a[i].Name, a[i].NameLength), name)) return e.Attr + i;
         return -1;
+    }
+
+    // a name's bytes against as many characters; the names of a plain file are ASCII, those of a tree may not be
+    static bool Same(ReadOnlySpan<byte> a, string b)
+    {
+        for (int i = 0; i < a.Length; i++) if (a[i] != b[i] || a[i] >= 0x80) return false;
+        return true;
     }
 
     /// <summary>One element, read like the XElement it stands for; a default one (<see cref="Exists"/> false) is a missing
