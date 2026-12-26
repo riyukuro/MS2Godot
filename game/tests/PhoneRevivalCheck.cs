@@ -44,11 +44,43 @@ public partial class PhoneRevivalDriver : RevivalDriver
         }
     }
 
+    /// <summary>The pictures of all these windows are made anew for another screen before one of them is opened, and not while the
+    /// original windows are the chosen ones. The text size needs none.</summary>
+    async Task Follows()
+    {
+        const double look = 1.6;        // two looks and their delay
+        var (window, edges, text) = (GetWindow(), TouchDisplay.TestSafe, Settings.TextSize);
+        Check(PhoneUi.Ahead(window), "the pictures are those of this screen");
+        Settings.TextSize = text == 100 ? 130 : 100;
+        await Seconds(look);
+        Check(PhoneUi.Ahead(window) && !PhoneUi.Working, "another text size makes no pictures");
+        Settings.TextSize = text;
+        TouchDisplay.TestSafe = edges + new Vector4(60, 0, 0, 40);      // the system's bar comes, the size stays
+        await Seconds(look);
+        Check(PhoneUi.Ahead(window), "other safe edges: the pictures are made without a window that asks for them");
+        TouchDisplay.TestSafe = edges + new Vector4(90, 0, 0, 0);
+        await Seconds(0.1);
+        TouchDisplay.TestSafe = edges;                                  // twice in a row, the last one counts
+        await Seconds(look);
+        Check(PhoneUi.Ahead(window), "back again: the pictures of the last screen");
+        Settings.OriginalInventory = true;
+        TouchDisplay.TestSafe = edges + new Vector4(60, 0, 0, 0);
+        await Seconds(look);
+        Check(!PhoneUi.Ahead(window), "with the original windows none are made");
+        Settings.OriginalInventory = false;
+        await Seconds(look);
+        Check(PhoneUi.Ahead(window), "and with the option off they are");
+        TouchDisplay.TestSafe = edges;
+        await Seconds(look);
+        await Pictures();
+    }
+
     protected override async Task Walk()
     {
         await Seconds(5);       // the name of the map stands over every window for a while
         Quiet();
         await Pictures();
+        await Follows();
         await Cost(() => Open(Meso), () => Dialog.Close());
         await Forms(("meso", Meso), ("merat", Merat), ("coupon", WithCoupon), ("free", FreeOnly));
         if (Fails > 0 && Win == null) return;
@@ -78,6 +110,13 @@ public partial class PhoneRevivalDriver : RevivalDriver
         await Until(() => !hud.SystemMenuOpen && !Win.Counting && Win.State.Takes(1) && Win.State.Takes(2), 15);
         Check(!hud.SystemMenuOpen && Win.State.Takes(2), "without an answer both ways can be asked for again");
         await Rests(Canvas, () => Win.Dirty);
+        hud.Escape();
+        if (!hud.SystemMenuOpen) hud.Escape();      // the first one took a tooltip away
+        await Seconds(0.6);
+        Check(hud.SystemMenuOpen && RevivalOpen, "the menu opens for a dead player");
+        await Shot("menu over it");
+        hud.Escape();
+        Check(await Until(() => !hud.SystemMenuOpen) && RevivalOpen, "and goes again, the card stays");
         await Switch();
         Check(Win != null, "the card is back");
         Dialog.Close();

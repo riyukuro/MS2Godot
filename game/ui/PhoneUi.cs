@@ -82,14 +82,18 @@ static class PhoneUi
         code ??= Task.Run(CompileShop);
     }
 
-    static (Vector2I Size, int Text, TouchOptions.Mode Windows, bool Original) made, asked;
+    static (Vector2I Size, Vector4 Edges, TouchOptions.Mode Windows, bool Original) made, asked;
 
-    /// <summary>Twice a second, once the first pictures were due: the text size, the screen or the windows' options are others than
+    /// <summary>Whether every window's pictures for the screen as it is now are made or being made. For the check.</summary>
+    internal static bool Ahead(Window window) => ScreenOf(window).Layout == screen.Layout
+        && Windows.All(w => MetricsFor(window, w.Width).K is var k && (ready.ContainsKey(k) || started.ContainsKey(k)));
+
+    /// <summary>Twice a second, once the first pictures were due: the screen, its safe edges or the windows' options are others than
     /// those the pictures were made for, and stay so until the next look. Without it the next window opened waits for all of them,
-    /// a second and more on a busy processor.</summary>
+    /// a second and more on a busy processor. The text size changes none of the pictures.</summary>
     public static void Follow(UiAssets assets, Window window)
     {
-        var now = (ScreenMode.PixelSize(window), Settings.TextSize, Settings.TouchWindows, Settings.OriginalInventory);
+        var now = (ScreenMode.PixelSize(window), TouchDisplay.SafeEdges(), Settings.TouchWindows, Settings.OriginalInventory);
         bool stays = now == asked;
         asked = now;
         if (!stays || now == made) return;
