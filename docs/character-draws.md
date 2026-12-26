@@ -29,6 +29,11 @@ of it (`RenderingServer.MaterialSetShader`). That goes on over many frames, six 
 worker threads first, and no material moves to it before that is done: the engine says when, with the bit of
 `RenderingServer.GetRenderingNotReadyReasons` that patch 0088 adds. In a path traced frame the tables stay out.
 
+The first crowd after an install brings some 15 forms that no cache has yet. That takes 15 to 30 seconds beside the game, and
+the longest frame of it was 14 to 32 ms in seven runs with 45 players on a busy PC. Before patch 0088 asked for the size of the
+pipeline cache without the device's lock, about one run in six had a frame over 100 ms (up to 1.7 s). Seven runs are too few to
+say that this cannot happen anymore. With filled caches the change takes about 4 seconds and is not seen in the frame times.
+
 ## Which devices can
 
 The engine needs indirect calls with many draws, textures picked by number, and room for 131,072 textures in a stage. By
