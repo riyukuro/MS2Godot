@@ -309,6 +309,35 @@ public class PhoneHouseWindowTests
         Assert.That(w.BuildRow.Box.Meets(new PhoneRect(112, 38, 200, 446)), Is.False, "beside the quests where that has room");
     }
 
+    /// <summary>A Design Lab room has none of the house's windows: the card begins the build mode instead of opening a page, the row
+    /// has the same keys as in a house and its first button ends the mode.</summary>
+    [Test]
+    public void ARoomThatIsOnlyBuiltInHasTheBuildButtonsWithoutAPage()
+    {
+        var w = Window();
+        int asked = 0;
+        var keys = new List<int>();
+        (w.CraftTapped, w.BuildTapped) = (() => asked++, keys.Add);
+        w.BuildRoom = false;
+        w.Settle();
+        Assert.That((w.Card.Hidden, w.BuildRow.Hidden, w.Page.Hidden), Is.EqualTo((false, true, true)));
+        Assert.That(w.CardWords, Is.Not.EqualTo(w.Words(PhoneHouseWindow.HouseKey)), "the build mode's name, not the house's");
+        Tap(w, w.Card, "card");
+        Assert.That((asked, w.Open), Is.EqualTo((1, false)));
+        w.BuildRoom = true;
+        w.Settle();
+        Assert.That((w.Card.Hidden, w.BuildRow.Hidden), Is.EqualTo((true, false)));
+        foreach (string name in w.BuildRow.Parts.Where(p => p.Tap != null && p.Name != "craft").Select(p => p.Name).ToArray()) Tap(w, w.BuildRow, name);
+        Assert.That(keys, Is.EqualTo(new[] { 0x39, 0x12, 0x13, 0x11, 0x1f, 0x21, 0x2e, 0x1e }));
+        Tap(w, w.BuildRow, "craft");
+        Assert.That(asked, Is.EqualTo(2));
+        w.BuildRoom = null;     // a house again
+        w.Settle();
+        Assert.That(w.BuildRow.Hidden, Is.True);
+        Tap(w, w.Card, "card");
+        Assert.That((asked, w.Open), Is.EqualTo((2, true)));
+    }
+
     [Test]
     public void TheCardGoesBesideOrUnderWhatStandsThere()
     {

@@ -86,6 +86,7 @@ public partial class HudScene
             for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
                 if (touchLayout.Radius(b) is > 0f and var at) Take(new Rect2(touchLayout.X(b) - at, touchLayout.Y(b) - at, 2 * at, 2 * at));
         }
+        Take(LabConsoleBox);
         // the page for fingers has the house's own windows, which show without the compact controls; its row keeps clear of the strip
         if (phoneHouse == null) { TakeMovie(homeMenuMovie); TakeMovie(homeInfoMovie); TakeMovie(housingPointMovie); }
         var room = PhoneHouseRoom.Whole(touchLayout, m, m.SafeTop + m.Gap);

@@ -172,6 +172,13 @@ public sealed class GameMakerMainDialogController : UiController
     double baseHeight;
     bool HasRow => bg != null && baseHeight > 0;
 
+    /// <summary>With the grown frame: the clip's own height is still the movie's.</summary>
+    public override DialogRect ShownBounds()
+    {
+        var b = base.ShownBounds();
+        return HasRow && b.Width > 0f ? new DialogRect(b.X, b.Y, b.Width, Math.Max(b.Height, (float)frameHeight)) : b;
+    }
+
     /// <summary>The confirm box of the client (a host stand-in): asks, then answers true for OK. Without a host it answers OK.</summary>
     public Action<string, Action<bool>> Confirm = (_, answer) => answer(true);
 

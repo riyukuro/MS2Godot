@@ -291,19 +291,28 @@ public partial class HudScene
 
     int touchHelpAt;        // the place it has
 
-    /// <summary>The help's box in the middle of the window: under the boss bar's place, in that (the help is away in a fight), or above
-    /// the cast bar's. It takes the first that is clear of the other parts and keeps it while it is.</summary>
+    /// <summary>The help's box in the middle of the window: under the boss bar's place, in that (the help is away in a fight), above
+    /// the cast bar's, or under the Design Lab's window. It takes the first that is clear of the other parts and keeps it while it is.</summary>
     Rect2 TouchHelpPlace(Vector2 size)
     {
         if (size.X <= 0f) return default;
-        for (int i = -1; i < 3; i++)
+        for (int i = -1; i < 4; i++)
         {
             var r = At(i < 0 ? touchHelpAt : i);
             if (!TouchHelpFree(r)) continue;
             if (i >= 0) touchHelpAt = i;
             return r;
         }
-        return At(touchHelpAt = 0);
+        // no place is free: rather over a part of the HUD than under the buttons of a house, the strip of its pieces or the Design Lab's
+        // window. Where every place is, it comes when they are gone
+        for (int i = 0; i < 4; i++)
+        {
+            var r = At(i);
+            if (TouchHelpUnder(r)) continue;
+            touchHelpAt = i;
+            return r;
+        }
+        return default;
 
         Rect2 At(int place)
         {
@@ -312,16 +321,19 @@ public partial class HudScene
             {
                 0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneHouseBox is { Size.X: > 0f } house ? house.End.Y + gap : 0f),
                 1 => touchLayout.InsetTop + gap,
+                3 => LabConsoleBox.End.Y + gap,
                 _ => (touchPlaces.Width(TouchHudPart.CastBar) > 0f ? touchPlaces.Y(TouchHudPart.CastBar) : touchLayout.Height * .75f) - gap - size.Y,
             };
             return new Rect2(new Vector2((touchLayout.Width - size.X) * .5f, y).Round(), size);
         }
     }
 
+    bool TouchHelpUnder(Rect2 r) => PhoneHouseBox is { Size.X: > 0f } house && house.Intersects(r)
+        || PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r) || LabConsoleBox is { Size.X: > 0f } console && console.Intersects(r);
+
     bool TouchHelpFree(Rect2 r)
     {
-        if (PhoneHouseBox is { Size.X: > 0f } house && house.Intersects(r)) return false;
-        if (PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r)) return false;
+        if (TouchHelpUnder(r)) return false;
         for (var part = TouchHudPart.StatBar; (int)part < TouchParts; part++)
         {
             // a cast is short, the kill combo is a fight's, and an entrance is measured before it shows: their places are kept while they show nothing

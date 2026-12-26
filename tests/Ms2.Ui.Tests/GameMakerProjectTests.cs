@@ -112,6 +112,21 @@ public class GameMakerProjectTests
             Assert.That(rig.Button(l), Is.Not.Null, l);
         Assert.That(rig.Part("export_input_text_common", null, 1), Is.Not.Null, "the name box");
         Assert.That(h.RT.Errors, Is.Empty);
+
+        // what keeps clear of the window on a touch screen goes by its box: the added row and the open list are in it
+        var shut = rig.C.ShownBounds();
+        foreach (var l in new[] { "Save", "Stop", "Browse" }) Inside(l);
+        rig.C.OnReply(List(0, false, Info(1, "a"), Info(2, "b"), Info(3, "c")));
+        rig.Click(rig.Button("Load"));
+        Assert.That(rig.C.ShownBounds().Height, Is.GreaterThan(shut.Height + 60));
+        Inside("Delete");
+
+        void Inside(string label)
+        {
+            var part = ((AsDisplayObject)rig.Button(label)).GetBounds(null);
+            var box = rig.C.ShownBounds();
+            Assert.That(part.Y >= box.Y && part.Y + part.H <= box.Y + box.Height + 1 && part.X + part.W <= box.X + box.Width + 1, Is.True, $"{label}: {part} in {box}");
+        }
     }
 
     [TestCaseSource(nameof(Sets))]
