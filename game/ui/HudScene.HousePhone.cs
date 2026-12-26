@@ -176,7 +176,19 @@ public partial class HudScene
         phoneHouseTaken.AddRange(now);
         house.Place(cardRoom, phoneHouseTaken, pageRoom, needed);
         house.Arrange();
+        // the full controls on a small screen: the list of a keyboard's keys gives way to the buttons, until the build mode ends or the palette's "?" asks for it
+        if (RowHasNoPlace() && !buildKeysAway && BuildKeysHelpBox is { Size.X: > 0f } keys)
+        {
+            List<PhoneRect> without = [.. phoneHouseTaken];
+            without.Remove(Whole(keys));
+            house.Place(cardRoom, without, pageRoom, needed - 1);
+            house.Arrange();
+            if (!RowHasNoPlace()) { buildKeysAway = true; return; }
+            house.Place(cardRoom, phoneHouseTaken, pageRoom, needed);
+            house.Arrange();
+        }
 
+        bool RowHasNoPlace() => house.BuildRoom == true && !house.Away && house.BuildRow.Hidden;
         void Take(Rect2 box) { if (box.Size.X > 0f && box.Size.Y > 0f) now.Add(Whole(box)); }
         static bool GivesWay(TouchHudPart part) => part is TouchHudPart.QuestStrip or TouchHudPart.Quests;
     }

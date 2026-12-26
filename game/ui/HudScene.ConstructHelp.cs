@@ -12,6 +12,7 @@ public partial class HudScene
     MovieDialog constructHelpMovie;
     bool constructHelpWanted, constructHelpCompact;
     float constructHelpTaken;
+    bool buildKeysAway;         // the list has given its place to the build mode's buttons (PlacePhoneHouse)
 
     bool ConstructHelpOpen => constructHelpMovie != null && constructHelp?.IsClosed == false;
 
@@ -19,7 +20,9 @@ public partial class HudScene
     /// phone's screen: with the compact controls it opens at the build palette's "?" only.</summary>
     void TickConstructHelp()
     {
-        bool want = Ms2Godot.Net.LiveSession.Instance?.CubeCraft.ConstructHelpShown == true, compact = want && PhoneHelps;
+        bool want = Ms2Godot.Net.LiveSession.Instance?.CubeCraft.ConstructHelpShown == true;
+        if (!want) buildKeysAway = false;
+        bool compact = want && (PhoneHelps || buildKeysAway);
         if (ConstructHelpOpen && LabConsoleTaken is var taken && taken != constructHelpTaken)
         {
             constructHelpTaken = taken;

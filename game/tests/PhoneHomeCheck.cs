@@ -718,7 +718,10 @@ public partial class PhoneHomeDriver : Node
         await Frames(10);
         Check(House != null, "without the project window: the button is gone");
         var alone = Boxed("BuildKeysHelpBox");
-        Check(alone.Size.X > 0f && alone.Position.X > beside.Position.X + 20f, $"the list of keys keeps its place {alone} without the project window, {beside} with it");
+        // on a small screen it has given its place to the row, and stays away until the build mode ends
+        bool gaveWay = beside.Size.X == 0f;
+        Check(!gaveWay || GetViewport().GetVisibleRect().Size.X < 1600f, "the list of keys is gone on a wide screen");
+        Check(gaveWay ? alone.Size.X == 0f : alone.Size.X > 0f && alone.Position.X > beside.Position.X + 20f, $"the list of keys keeps its place {alone} without the project window, {beside} with it");
         Call("OpenGameMakerOnEntry");
         await Frames(10);
         Check(Boxed("BuildKeysHelpBox") == beside, $"the project window again: the list of keys is at {Boxed("BuildKeysHelpBox")}, not {beside}");
