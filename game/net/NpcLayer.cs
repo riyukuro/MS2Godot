@@ -252,6 +252,7 @@ public sealed partial class NpcLayer
         public double CastEnded = -1;             // StateSkill m_fStartTime once the sequence ended (EndOfSequence); -1 while it plays
         public double PlayEnds;                   // the layer time the sequence Play last started ends its first pass
         public bool PlayLoops;                    // that sequence's kf loops (it plays on past PlayEnds)
+        public bool QueuedIdle;                   // it does not, and the player goes on with the idle queued after it
         public double PlayedAt;                   // the layer time the player last started or sought a sequence, at PlaySpeed
         public float PlaySpeed = 1f;
         public Skeleton3D Skel;                   // the body's skeleton, and its child count when built (the gate's MayStop)
@@ -1441,7 +1442,8 @@ public sealed partial class NpcLayer
 
     /// <summary>
     /// Whether only the drawn pose depends on the npc's player clock until the next play, seek or read (each settles it):
-    /// - playing (a stopped player costs nothing, and its next Play starts a frame later than a running one's);
+    /// - playing on, by a loop or the idle queued after a one-shot (a stopped player costs nothing, and its next Play starts a
+    ///   frame later than a running one's);
     /// - alive (a death sequence's finish shows its exp), not stun-paused, not in a cast's loop (its steps seek the player);
     /// - on a looping sequence past its cross-fade, or past a one-shot's end and the start of the idle it queued, so nothing
     ///   is queued and no AnimationChanged comes;
@@ -1449,7 +1451,7 @@ public sealed partial class NpcLayer
     /// </summary>
     bool MayStop(Inst i)
     {
-        if (i.Dead || i.StunPaused || i.PlaySpeed <= 0 || i.Player == null || !i.Player.IsPlaying()) return false;
+        if (i.Dead || i.StunPaused || i.PlaySpeed <= 0 || !i.PlayLoops && !i.QueuedIdle) return false;
         if (i.CastEnded < 0 && i.CastSeq >= 0 && i.Sequence == i.CastSeq) return false;
         double settled = i.PlayLoops ? i.PlayedAt + FadeSettle / i.PlaySpeed : i.PlayEnds + FadeSettle;
         if (Now < settled) return false;
@@ -1514,6 +1516,7 @@ public sealed partial class NpcLayer
                     var ikey = SeqName(idle.Id).Key;
                     if (!lib.HasAnimation(ikey)) lib.AddAnimation(ikey, Clip(i, idle.Id, ia));
                     i.Player.Queue(ikey);
+                    i.QueuedIdle = true;
                     Widen(i, idle.Id, ia);   // the queued idle plays with no Play call of its own
                 }
             }
@@ -1546,6 +1549,7 @@ public sealed partial class NpcLayer
         i.PlayedAt = Now - at / rate; i.PlaySpeed = speed;
         i.PlayEnds = Now + Math.Max(i.Player.CurrentAnimationLength - at, 0) / rate;
         i.PlayLoops = a.LoopMode != Godot.Animation.LoopModeEnum.None;
+        i.QueuedIdle = false;
     }
 
     /// <summary>The body's sequence is activated (NiActorManager's AnimActivated): its keys come from 0 on with the next step,
@@ -1564,7 +1568,7 @@ public sealed partial class NpcLayer
     {
         i.Track?.Dispose();
         i.Track = null;
-        i.Ended = false;
+        i.Ended = i.PlayLoops = i.QueuedIdle = false;   // a new body's player stands until its first play
     }
 
     /// <summary>The bodies' sequences by the layer's time, stepped once a frame (<see cref="Process"/>).</summary>
