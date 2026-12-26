@@ -37,6 +37,7 @@ public partial class PcHudPartsCheck : Node3D
         var cam = new Camera3D { Compositor = Ms2Bloom.GammaOut() };
         AddChild(cam);
         cam.Current = true;
+        Settings.OriginalInventory = true;   // the loads of both movies are waited for
         var root = new Node3D { Position = new Vector3(0, 0, -5) };
         AddChild(root);
         var balloons = new LiveBuffBalloons(packs) { SelfObjectId = () => Self, Viewer = () => root };

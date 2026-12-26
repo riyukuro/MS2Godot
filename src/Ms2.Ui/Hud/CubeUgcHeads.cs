@@ -140,7 +140,18 @@ public sealed class CubeUgcHeadController : UiController
     bool? placedVisible;
     float placedX = float.NaN, placedY = float.NaN;
 
+    bool again;
+    ILabelSign sign;
+
     public CubeUgcHeadController(CubeUgcHead head) => Head = head;
+
+    /// <summary>It is drawn in <paramref name="sign"/> from now on, or by the movie when that is null: all it showed is said again.</summary>
+    public void Draw(ILabelSign sign)
+    {
+        this.sign = sign;
+        (placedX, placedY, placedVisible) = (float.NaN, float.NaN, null);
+        again = true;
+    }
 
     public override void OnLoadComplete()
     {
@@ -151,9 +162,16 @@ public sealed class CubeUgcHeadController : UiController
     /// <summary>vfunc_52 (@0x1419067d0, uicubeugchead.cpp:108-131): writes alpha, name, ID, font size, and font color.</summary>
     public void ApplyData(bool triggerEditorOpen, bool debugUi = false)
     {
-        if (Host?.Entity == null) return;
+        if (sign == null && Host?.Entity == null) return;
+        again = false;
         bool show = Head.CanShowLabel(triggerEditorOpen, debugUi);
         ApplyEntityVisible(show);
+        if (sign != null)
+        {
+            sign.Show(Head.CubeName, Head.IdText, Head.FontColor);
+            Head.MarkClean();
+            return;
+        }
         if (cachedDisplay != null) cachedDisplay.alpha = 1.0;
         else Host.Set(Host.Entity, "alpha", 1.0);
         Host.Invoke(Host.Entity, "setData", Head.CubeName, Head.IdText);
@@ -165,8 +183,8 @@ public sealed class CubeUgcHeadController : UiController
     /// <summary>Per-frame placement without allocation: flushes dirty data once, then updates AsDisplayObject x/y/visible directly.</summary>
     public void SyncFrame(bool triggerEditorOpen, bool debugUi, CubeUgcHeadProject project, float movieScale)
     {
-        if (Host?.Entity == null) return;
-        if (Head.Dirty) ApplyData(triggerEditorOpen, debugUi);
+        if (sign == null && Host?.Entity == null) return;
+        if (Head.Dirty || again) ApplyData(triggerEditorOpen, debugUi);
         Head.Frame(triggerEditorOpen, debugUi, project, movieScale);
         ApplyEntityVisible(Head.Visible);
         if (Head.Visible) Place(Head.ScreenX, Head.ScreenY);
@@ -176,7 +194,8 @@ public sealed class CubeUgcHeadController : UiController
     {
         if (placedVisible == visible) return;
         placedVisible = visible;
-        if (cachedDisplay != null) cachedDisplay.visible = visible;
+        if (sign != null) sign.SetVisible(visible);
+        else if (cachedDisplay != null) cachedDisplay.visible = visible;
         else Host.Set(Host.Entity, "visible", visible);
     }
 
@@ -186,7 +205,8 @@ public sealed class CubeUgcHeadController : UiController
         if (x == placedX && y == placedY) return;
         placedX = x;
         placedY = y;
-        if (cachedDisplay != null)
+        if (sign != null) sign.Place(x, y);
+        else if (cachedDisplay != null)
         {
             cachedDisplay.x = x;
             cachedDisplay.y = y;

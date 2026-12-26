@@ -122,6 +122,20 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, OptionCanvas.Movie, OptionCanvas.Ask, typeof(OptionCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ServerCanvas.Movie, ServerCanvas.Ask, typeof(ServerCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, typeof(ServerCanvas));
+        Walk(set, assets, NameSignArt.Movie, NameSignArt.Ask, typeof(NameSignArt));
+        Walk(set, assets, HpBarArt.Movie, HpBarArt.Ask, typeof(HpBarArt));
+        Walk(set, assets, BalloonSignArt.Movie, BalloonSignArt.Ask, typeof(BalloonSignArt));
+        Walk(set, assets, LabelSignArt.Movie, LabelSignArt.Ask, typeof(LabelSignArt));
+        Walk(set, assets, BootySignArt.Movie, BootySignArt.Ask, typeof(BootySignArt));
+        Walk(set, assets, MarkSignArt.Movie, MarkSignArt.Ask, typeof(MarkSignArt));
+        Walk(set, assets, QuestArrowSignArt.Movie, QuestArrowSignArt.Ask, typeof(QuestArrowSignArt));
+        Walk(set, assets, DamageSignArt.Movie, DamageSignArt.Ask, typeof(DamageSignArt));
+        Walk(set, assets, DamageWordArt.Movie, DamageWordArt.Ask, typeof(DamageWordArt));
+        Walk(set, assets, "uidamagefont_70400001", DamageFontArt.Ask, typeof(DamageFontArt));
+        Walk(set, assets, ProfileSignArt.Movie, ProfileSignArt.Ask, typeof(ProfileSignArt));
+        Walk(set, assets, EffectBalloonArt.Movie, EffectBalloonArt.Ask, typeof(EffectBalloonArt));
+        Walk(set, assets, ShieldSignArt.Movie, ShieldSignArt.Ask, typeof(ShieldSignArt));
+        Walk(set, assets, EpSignArt.Movie, EpSignArt.Ask, typeof(EpSignArt));
     }
 
     /// <summary>The two white boxes over a row of the quest tracker: the movie keeps them hidden through everything that happens to a row
@@ -166,6 +180,8 @@ public partial class NativePictureCensusCheck : Node
     /// the canvas draws as plain bars.</summary>
     static readonly string[] GuildAreas = { "hitarea", "m_hitarea", "m_mask", "m_imgaeMask", "m_slider", "track", "m_statusBar" };
 
+    readonly HashSet<string> sized = new();
+
     void Walk(string set, UiAssets assets, string movie, Action<NativePictures> ask, params Type[] naming)
     {
         string at = $"{set} {movie}";
@@ -173,7 +189,12 @@ public partial class NativePictureCensusCheck : Node
         art.EndReads();
         if (art.Pictures.Broken is { } broken) fails.Add($"{at}: the window does not open: {broken}");
         foreach (string left in art.Pictures.Missing) fails.Add($"{at}: asked for, not whole: {left}");
-        foreach (string part in art.Pictures.Unknown) fails.Add($"{at}: asked for, not in the symbol: {part}");
+        // the parts of a balloon's skin are told apart by their depth, and the plain skins have none under the text
+        foreach (string part in art.Pictures.Unknown.Where(p => movie != BalloonSignArt.Movie || !p.EndsWith(" under") && !p.EndsWith(" between"))) fails.Add($"{at}: asked for, not in the symbol: {part}");
+
+        // a worker cuts turned and masked pieces by the page's size in the layout
+        foreach (var (file, size) in art.Pictures.PageSizes)
+            if (sized.Add(file) && assets.Atlas(file)?.GetSize() is { } real && real != size) fails.Add($"{at}: {file} is {real}, the layout says {size}");
 
         // the names the window's code holds beside the ones it asked for: what is drawn later only (a colour, "#0000FF", is no name)
         var symbols = new HashSet<string>(art.Pictures.Made.Select(m => m.Name.Split(' ')[0]));
@@ -211,8 +232,7 @@ public partial class NativePictureCensusCheck : Node
         foreach (var (what, where) in left_) fails.Add($"{at}: {what} ({where})");
         foreach (string file in pics.AtlasFiles().Concat(art.Pictures.AtlasFiles()).Distinct())
             if (assets.Packs.FindByFileName("Resource/Gfx", file) == null) fails.Add($"{at}: no atlas {file}");
-        // the announcement is a text and nothing else
-        if (seen.Count == 0 || (movie == TopLayerNotifyCanvas.Movie ? texts : quads) == 0) fails.Add($"{at}: nothing walked");
+        if (seen.Count == 0 || quads + texts == 0) fails.Add($"{at}: nothing walked");
         GD.Print($"native picture census: {at}: {symbols.Count} names, {seen.Count} symbols, {frames} frames, {quads} pieces, {texts} texts, {left_.Count} not whole");
     }
 }

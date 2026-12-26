@@ -29,6 +29,7 @@ public partial class NameTagEnemyOptionCheck : Node3D
 
     public override async void _Ready()
     {
+        Settings.OriginalInventory = true;   // the clip of the original signs is what this check reads
         var packs = PackSet.Shared(Settings.DataDir);
         var cam = new Camera3D { Position = new Vector3(0, 1.5f, 6), Current = true };
         AddChild(cam);

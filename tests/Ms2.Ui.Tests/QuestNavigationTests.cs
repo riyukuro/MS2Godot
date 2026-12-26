@@ -94,6 +94,61 @@ public class QuestNavigationTests
         Assert.That(Children(h), Is.EqualTo(0));
     }
 
+    sealed class Sign(List<string> log, string kind) : INavigationSign
+    {
+        public void SetShown(bool shown) => log.Add($"{kind} shown {shown}");
+        public void SetVisible(bool visible) => log.Add($"{kind} visible {visible}");
+        public void SetAlpha(float alpha) => log.Add($"{kind} alpha {alpha.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        public void SetDistance(string text) => log.Add($"{kind} distance {text}");
+        public void Place(float x, float y) => log.Add($"{kind} at {x},{y}");
+        public void Free() => log.Add($"{kind} freed");
+    }
+
+    /// <summary>The same calls reach what is drawn without the movie, each once, and a switch makes every marker anew.</summary>
+    [Test]
+    public void SignsAreWorkedWithoutAMovie()
+    {
+        var c = World();
+        var log = new List<string>();
+        void Calls(params string[] calls) { Assert.That(log, Is.EqualTo(calls)); log.Clear(); }
+        INavigationSign Make(string kind) { log.Add("new " + kind); return new Sign(log, kind); }
+        c.AddNpc(7, 11000001);
+        Calls();
+        c.Make = Make;
+        c.Redraw();
+        Calls("new target");
+        var context = new TraceContext { MapId = Field };
+        context.NpcIds.Add(11000001);
+        c.Tick(null, context);
+        Calls("target shown True", "target alpha 0.5", $"target at 107,{200 - 42 + (int)Shift}", "target visible True");
+        c.Tick(null, context);
+        Calls();
+        c.Project = _ => null;
+        c.Tick(null, context);
+        Calls("target visible False");
+        c.Tick(null, new TraceContext());
+        Calls("target shown False");
+        c.Project = p => (p.X, p.Y, Shift);
+        var target = new TraceResult { Kind = TraceKind.Npc, Context = context };
+        c.Tick(target, context);
+        Calls("target shown True", "target alpha 1", "target visible True");
+        // the distance is written while the marker of the player is off as well
+        c.CompleteMyPc();
+        c.CanShowBeam = () => false;
+        c.Tick(new TraceResult { DistanceText = "7m", Context = context, Kind = TraceKind.Npc }, context);
+        Calls("new pc", "pc distance 7m");
+        // the same key again: the marker before it goes
+        c.AddNpc(7, 11000001);
+        Calls("new target", "target freed");
+        c.RemoveNpc(7);
+        Calls("target freed");
+        c.Redraw();
+        Calls("pc freed", "new pc");
+        c.Unload();
+        Calls("pc freed");
+        Assert.That(c.Markers, Is.Empty);
+    }
+
     [Test]
     [GameData]
     public void TheTargetIsShownOpaqueTheContextHalfAndTheRestRemoved()

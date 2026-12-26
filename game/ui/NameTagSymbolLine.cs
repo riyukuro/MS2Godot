@@ -32,9 +32,18 @@ public sealed class NameTagSymbolLine
     const string Library = "commonNameTag";
     /// <summary>NameTag.setSymbol (uinametag.gfx): m_symbol.y over a guild line (-88) and without one (-66).</summary>
     public const float GuildY = -88, PlainY = -66;
-    string markClass;
-    ushort markSymbol;
     (ushort Id, bool Shown, int Level, int AdventureLevel, int? Trophy, bool GuildLine, bool Visible, string Special, (int Level, int Rarity)? Best)? last;
+
+    /// <summary>Whether m_symbol shows.</summary>
+    public bool Shows { get; private set; }
+    /// <summary>m_symbol's y once a symbol was set, null before (the movie's own).</summary>
+    public float? Y { get; private set; }
+    /// <summary>The mark in place and its text; it stays while the line hides or names a class the movies do not have.</summary>
+    public string Mark { get; private set; }
+    public string MarkText { get; private set; } = "";
+    ushort markSymbol;
+    ulong inNode;                        // the tag clip that holds the mark
+    string wanted, wantedText = "";      // the class the last inputs name, null when they name none
 
     /// <summary>
     /// FUN_141a5ff60's symbols before the insignia (uinametag.cpp:480-511): with a field property 5 (FindFieldProperty(5)),
@@ -65,36 +74,33 @@ public sealed class NameTagSymbolLine
     public bool OptionChanged => last is { } k && k.Visible != OptionShown;
 
     /// <summary>The line set again with its last inputs (after an option change).</summary>
-    public void Refresh(MovieClipNode node, UiMovie movie, double scale, NametagSymbols table)
-    {
-        if (last is { } k) Set(node, movie, scale, table, k.Id, k.Shown, k.Level, k.AdventureLevel, k.GuildLine, k.Special, k.Trophy, k.Best);
-    }
+    public bool Refresh(NametagSymbols table) =>
+        last is { } k && Set(table, k.Id, k.Shown, k.Level, k.AdventureLevel, k.GuildLine, k.Special, k.Trophy, k.Best);
 
     /// <summary>The levels the line was last set with ((-1, -1) before any); the checks' view.</summary>
     public (int Level, int AdventureLevel) SetLevels => last is { } k ? (k.Level, k.AdventureLevel) : (-1, -1);
 
     /// <summary>The mark class the line shows while m_symbol is visible (nametag_mark_...), else null.</summary>
-    public string ShownMark(MovieClipNode node) => markClass != null && node?.FindClip("m_symbol") is { Visible: true } ? markClass : null;
+    public string ShownMark => Shows ? Mark : null;
 
     /// <summary>The symbol the line shows: the insignia its mark was built for while m_symbol is visible, else 0 (0 too for a
     /// field or team symbol).</summary>
-    public ushort Shown(MovieClipNode node) =>
-        markClass != null && node?.FindClip("m_symbol") is { Visible: true } ? markSymbol : (ushort)0;
+    public ushort Shown => Shows && Mark != null ? markSymbol : (ushort)0;
 
     /// <summary>setData's symbol part for the player's insignia, or for <paramref name="special"/> (<see cref="FieldOrTeam"/>)
-    /// when set; <paramref name="trophy"/> is the player's proxy trophy tally (null without a proxy). The same inputs again
-    /// change nothing.</summary>
-    public void Set(MovieClipNode node, UiMovie movie, double scale, NametagSymbols table, ushort id, bool shown, int level,
-                    int adventureLevel, bool guildLine, string special = null, int? trophy = null,
-                    (int Level, int Rarity)? bestEnchant = null)
+    /// when set; <paramref name="trophy"/> is the player's proxy trophy tally (null without a proxy). False when the same inputs
+    /// come again, which changes nothing; else the sign puts the line up (<see cref="Put"/>, or drawn from
+    /// <see cref="TakeMark"/>).</summary>
+    public bool Set(NametagSymbols table, ushort id, bool shown, int level, int adventureLevel, bool guildLine, string special = null,
+                    int? trophy = null, (int Level, int Rarity)? bestEnchant = null)
     {
         bool visible = OptionShown;
         var best = special == null && table?.Get(id) is { Condition: NametagSymbols.Condition.Enchant } ? bestEnchant : null;
         var key = (id, shown, level, adventureLevel, trophy, guildLine, visible, special, best);
-        if (last == key || node == null) return;
+        if (last == key) return false;
         last = key;
-        var symbol = node.FindClip("m_symbol");
-        if (symbol == null) return;
+        wanted = null;
+        Shows = false;
         string icon, text;
         if (special != null)
         {
@@ -104,19 +110,11 @@ public sealed class NameTagSymbolLine
         }
         else if (table?.Get(id) is { Condition: NametagSymbols.Condition.Enchant })
         {
-            if (best is not { } b)
-            {
-                node.SetNamedVisible("m_symbol", false);
-                return;
-            }
+            if (best is not { } b) return true;
             icon = b.Rarity switch { 4 => "excellent", 5 => "legendary", 6 => "artifact", _ => "undefined" };
             text = b.Level.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
-        else if (!shown || table?.Get(id) is not { } sym)
-        {
-            node.SetNamedVisible("m_symbol", false);
-            return;
-        }
+        else if (!shown || table?.Get(id) is not { } sym) return true;
         else
         {
             var player = new NametagSymbols.Player(level, adventureLevel, 0, Array.Empty<uint>(), 0);
@@ -128,24 +126,47 @@ public sealed class NameTagSymbolLine
                 _ => "0",                                   // int(undefined)
             };
         }
-        string cls = "nametag_mark_" + icon;
-        if (symbol.FindClip("m_mark") is { } mark && movie != null)
+        (wanted, wantedText) = ("nametag_mark_" + icon, text);
+        Shows = visible;
+        Y = guildLine ? GuildY : PlainY;
+        return true;
+    }
+
+    /// <summary>The class the last inputs name becomes the mark when the movies have it (<paramref name="has"/>).</summary>
+    public void TakeMark(bool has)
+    {
+        if (wanted == null || !has) return;
+        if (wanted != Mark || wantedText.Length > 0) MarkText = wantedText;
+        Mark = wanted;
+        markSymbol = last is { Special: null } k ? k.Id : (ushort)0;
+    }
+
+    /// <summary>The class the last inputs name, null for none.</summary>
+    public string Wanted => wanted;
+
+    /// <summary>The line put into the movie's name tag.</summary>
+    public void Put(MovieClipNode node, UiMovie movie, double scale)
+    {
+        var symbol = node?.FindClip("m_symbol");
+        if (symbol == null) return;
+        if (wanted != null && symbol.FindClip("m_mark") is { } mark && movie != null)
         {
-            if (markClass == cls && mark.GetChildCount() > 0)
+            if (Mark == wanted && inNode == node.GetInstanceId() && mark.GetChildCount() > 0)
             {
-                if (text.Length > 0 && mark.GetChild(0) is MovieClipNode first) first.SetText(text);
-                markSymbol = special != null ? (ushort)0 : id;
+                TakeMark(true);
+                if (wantedText.Length > 0 && mark.GetChild(0) is MovieClipNode first) first.SetText(wantedText);
             }
-            else if ((movie.BuildClass(cls, scale) ?? movie.External(Library)?.BuildClass(cls, scale)) is { } built)
+            else if ((movie.BuildClass(wanted, scale) ?? movie.External(Library)?.BuildClass(wanted, scale)) is { } built)
             {
                 for (int i = mark.GetChildCount() - 1; i >= 0; i--) { var c = mark.GetChild(i); mark.RemoveChild(c); c.QueueFree(); }
-                if (text.Length > 0) built.SetText(text);
+                TakeMark(true);
+                if (wantedText.Length > 0) built.SetText(wantedText);
                 mark.AddChild(built);
-                markClass = cls; markSymbol = special != null ? (ushort)0 : id;
+                inNode = node.GetInstanceId();
             }
         }
-        float y = guildLine ? GuildY : PlainY;
-        node.SetNamedVisible("m_symbol", visible);
+        node.SetNamedVisible("m_symbol", Shows);
+        if (wanted == null || Y is not { } y) return;
         // Update m_symbol's timeline Child.Base (SetChildY), not symbol.Position alone: any later GotoFrame on the
         // NameTag (e.g. NameTagSkin.Set showing, resizing or clearing m_bgSkin) restores every child from Child.Base,
         // which uinametag.gfx authors at y = -88.

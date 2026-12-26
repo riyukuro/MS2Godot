@@ -54,12 +54,17 @@ public sealed class BuffBalloonController : UiController
     /// <summary>BuffBallonDistance (constants +0x378, 2500 by default), m_54 of every entity (the Entity ctor @0x14128e7f0).</summary>
     public float VisibleDistance = 2500;
 
+    /// <summary>Makes a balloon drawn without the movie; null while the movie draws them. <see cref="Redraw"/> after a change.</summary>
+    public Func<IEffectBalloonSign> Make;
+
     /// <summary>UIBuffBalloon::Entity (@0x14128e7f0) over UIHudEntity::TimerEntity and Entity.</summary>
     public sealed class Entity : IBuffBalloon
     {
         internal BuffBalloonController Owner;
         public Actor Actor;          // m_1c, the actor
         public object Clip;          // m_38
+        /// <summary>What stands for the clip while the balloons are drawn without the movie (<see cref="Make"/>).</summary>
+        public IEffectBalloonSign Sign;
         /// <summary>m_a0: the icon path open shows (FUN_14128edf0 reads it).</summary>
         public string Image = "";
         /// <summary>m_a8: the key of the effect the icon is of.</summary>
@@ -123,7 +128,10 @@ public sealed class BuffBalloonController : UiController
     public override void OnLoadComplete() { }
 
     /// <summary>The root stays where the movie put it, shown.</summary>
-    public override void Layout(double stageW, double stageH) => Host.SetVisible(Host.Entity, true);
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Host?.Entity != null) Host.SetVisible(Host.Entity, true);
+    }
 
     // ---- the entity's states (unit_14128e7f0_uibuffballoon.cpp, uihudentity.cpp) ---------------------------------------
 
@@ -147,13 +155,14 @@ public sealed class BuffBalloonController : UiController
     /// <summary>vfunc_7 (@0x14128ec00): the clip hidden (m_38->vfunc_3(0)); the movie's close() is not called.</summary>
     void Close(Entity e)
     {
-        if (e.Clip != null) SetClipVisible(e, false);
+        if (e.Clip != null || e.Sign != null) SetClipVisible(e, false);
     }
 
     /// <summary>FUN_140f48dc0: the clip's visibility.</summary>
     void SetClipVisible(Entity e, bool visible)
     {
         e.ClipVisible = visible;
+        e.Sign?.SetVisible(visible);
         if (e.Clip != null) Host.SetVisible(e.Clip, visible);
     }
 
@@ -173,10 +182,11 @@ public sealed class BuffBalloonController : UiController
     {
         SetClipVisible(e, true);
         e.Reopen = false;
-        if (!CameraReady() || e.Clip == null) return;
+        if (!CameraReady() || e.Clip == null && e.Sign == null) return;
         e.Opened = e.Image ?? "";
         e.Opens++;
-        Host.Invoke(e.Clip, "open", Host.Obj(("imgPath", e.Opened)));
+        if (e.Sign != null) e.Sign.Open(e.Opened);
+        else Host.Invoke(e.Clip, "open", Host.Obj(("imgPath", e.Opened)));
     }
 
     /// <summary>
@@ -186,7 +196,7 @@ public sealed class BuffBalloonController : UiController
     /// </summary>
     public Entity GetEntity(Actor a)
     {
-        if (Host?.Entity == null || a == null) return null;       // IsActorGone
+        if (a == null || Make == null && Host?.Entity == null) return null;       // IsActorGone
         Release(a.ObjectId);
         if (pool.First is { } node)
         {
@@ -196,20 +206,50 @@ public sealed class BuffBalloonController : UiController
             if (a.ObjectId != old)
             {
                 bool upper = IsUpperTarget(a.ObjectId);
-                if ((IsUpperTarget(old) || upper) && reused.Clip != null) Host.Invoke(Host.Entity, "updateEntity", reused.Clip, upper);
+                if (IsUpperTarget(old) || upper)
+                {
+                    if (reused.Sign != null) reused.Sign.SetUpper(upper);
+                    else if (reused.Clip != null) Host.Invoke(Host.Entity, "updateEntity", reused.Clip, upper);
+                }
             }
             reused.Actor = a;          // FUN_140f48ce0: the actor id, the anchor cache cleared
             entities[a.ObjectId] = reused;
             return reused;
         }
-        // the flag IsUpperTargetId gives is overwritten with false before the call
-        var clip = Host.Invoke(Host.Entity, "createEntity", (double)a.ObjectId, EntityClass, false);
-        if (Ms2.Avm2.Rt.IsNullish(clip)) return null;
-        ClipsMade++;
-        var e = new Entity { Owner = this, Actor = a, Clip = clip };
+        var e = new Entity { Owner = this, Actor = a };
+        if (!Raise(e)) return null;
         entities[a.ObjectId] = e;
-        SetClipVisible(e, false);                // the Entity ctor's FUN_140f48dc0(0)
         return e;
+    }
+
+    /// <summary>The entity's sign or clip, over all others and not shown yet; false when the movie has none.</summary>
+    bool Raise(Entity e)
+    {
+        if (Make != null) e.Sign = Make();
+        else
+        {
+            // the flag IsUpperTargetId gives is overwritten with false before the call
+            var clip = Host.Invoke(Host.Entity, "createEntity", (double)e.Actor.ObjectId, EntityClass, false);
+            if (Ms2.Avm2.Rt.IsNullish(clip)) return false;
+            e.Clip = clip;
+        }
+        ClipsMade++;
+        SetClipVisible(e, false);                // the Entity ctor's FUN_140f48dc0(0)
+        return true;
+    }
+
+    /// <summary>The balloons drawn anew in the way <see cref="Make"/> names now: one that shows opens again on the next frame.</summary>
+    public void Redraw()
+    {
+        foreach (var e in pool) e.Sign?.Free();
+        pool.Clear();
+        foreach (var e in entities.Values)
+        {
+            e.Sign?.Free();
+            (e.Sign, e.Clip, e.Placed, e.Validated, e.ClipVisible) = (null, null, false, false, false);
+            if (Make == null && Host?.Entity == null || !Raise(e)) continue;
+            if (e.Active && !e.Hidden) e.Reopen = true;
+        }
     }
 
     /// <summary>
@@ -280,7 +320,7 @@ public sealed class BuffBalloonController : UiController
     /// </summary>
     public void Process(Func<Actor, (float X, float Y, float Shift)?> project)
     {
-        if (Host?.Entity == null) return;
+        if (Make == null && Host?.Entity == null) return;
         foreach (var e in entities.Values)
         {
             if (e.Actor == null || !e.Active) continue;
@@ -308,6 +348,7 @@ public sealed class BuffBalloonController : UiController
     /// </summary>
     bool Validated(Entity e)
     {
+        if (e.Sign != null) return true;
         if (!e.Validated && e.Clip != null) e.Validated = Ms2.Avm2.Rt.ToBoolean(Host.Get(e.Clip, "initialized"));
         return e.Validated;
     }
@@ -318,13 +359,14 @@ public sealed class BuffBalloonController : UiController
     /// </summary>
     void Place(Entity e, (float X, float Y, float Shift) pt)
     {
-        if (e.Clip == null) return;
+        if (e.Clip == null && e.Sign == null) return;
         float y = pt.Y + e.Actor.Offset;
         y += pt.Shift;
         float x = pt.X - 55f;
         y -= 110f;
         if (e.Placed && x == e.X && y == e.Y) return;
         e.X = x; e.Y = y; e.Placed = true;
+        if (e.Sign != null) { e.Sign.Place(x, y); return; }
         Host.Set(e.Clip, "x", (double)x);
         Host.Set(e.Clip, "y", (double)y);
     }

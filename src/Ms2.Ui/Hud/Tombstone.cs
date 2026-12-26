@@ -260,9 +260,9 @@ public sealed class Tombstone
     /// port's own: the Eff_UI point the bar is placed from. STILL-OPEN: m_50 (the early show) is taken as 0.
     /// </summary>
     public static bool BarHidden(bool dead, bool hostile, bool revivalBlocked, bool hasTomb, bool keepAlive, bool hasAnchor,
-        float distanceToTomb, float maxDistance)
+        float distanceToTomb, float maxDistance, bool groggy = false)
     {
-        if (!dead || hostile) return true;
+        if (!groggy && (!dead || hostile)) return true;
         if (revivalBlocked || !hasTomb || !keepAlive || !hasAnchor) return true;
         return distanceToTomb > maxDistance;
     }
@@ -274,5 +274,14 @@ public sealed class Tombstone
         float step = 5.0f / Math.Max(1, max);
         int stage = (int)MathF.Ceiling(step * hit);
         return stage >= 5 ? null : stage;
+    }
+
+    /// <summary>UITombStoneBar::Entity::UpdateGroggyTime (@gms 0x140d7e060): the seconds a groggy player has left on the server's clock,
+    /// at most the interval (ms) of the map's row; null when the text stays as it is.</summary>
+    public static int? GroggySeconds(long now, long end, long interval)
+    {
+        if (end <= 0) return null;
+        long left = Math.Min(interval / 1000, Math.Max(0, end - now));
+        return left > 0 ? (int)left : null;
     }
 }

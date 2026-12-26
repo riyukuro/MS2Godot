@@ -15,7 +15,7 @@ public class TombstoneTests
     {
         // uihpbar.cpp:484: shown only for a dead PC that is no PvP opponent, with a tomb, the revival open and the camera near
         bool Hidden(bool dead = true, bool hostile = false, bool blocked = false, bool tomb = true, bool keep = true, bool anchor = true,
-            float far = 100, float max = 400) => Tombstone.BarHidden(dead, hostile, blocked, tomb, keep, anchor, far, max);
+            float far = 100, float max = 400, bool groggy = false) => Tombstone.BarHidden(dead, hostile, blocked, tomb, keep, anchor, far, max, groggy);
         Assert.That(Hidden(), Is.False);
         Assert.That(Hidden(hostile: true), Is.True);
         Assert.That(Hidden(dead: false), Is.True);
@@ -25,7 +25,20 @@ public class TombstoneTests
         Assert.That(Hidden(anchor: false), Is.True);
         Assert.That(Hidden(far: 400), Is.False);
         Assert.That(Hidden(far: 400.5f), Is.True);
+        // the global client's groggy player is not dead, and its opponents see the tomb too (@gms uihpbar.cpp:611-618)
+        Assert.That(Hidden(dead: false, groggy: true), Is.False);
+        Assert.That(Hidden(hostile: true, groggy: true), Is.False);
+        Assert.That(Hidden(dead: false, groggy: true, tomb: false), Is.True);
     }
+
+    [TestCase(100, 107, 10_000, 7)]
+    [TestCase(100, 130, 10_000, 10)]        // never more than the map's interval
+    [TestCase(100, 101, 10_999, 1)]
+    [TestCase(100, 100, 10_000, null)]      // the last second's text stays
+    [TestCase(100, 90, 10_000, null)]
+    [TestCase(100, 0, 10_000, null)]        // the state has not told its end
+    [TestCase(100, 107, 999, null)]
+    public void GroggySeconds(long now, long end, long interval, int? left) => Assert.That(Tombstone.GroggySeconds(now, end, interval), Is.EqualTo(left));
 
     [Test]
     public void SetupKeepsIdleWithoutTimer()

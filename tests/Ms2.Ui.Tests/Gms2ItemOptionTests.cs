@@ -37,6 +37,21 @@ public class Gms2ItemOptionTests
         return tip;
     }
 
+    /// <summary>A title item's name shows how far its count has come (GMS2 item.cpp:2875); no row of the known data has a count, so the
+    /// rule is asked directly.</summary>
+    [Test]
+    [GameData]
+    public void ATitleItemsNameShowsItsCount()
+    {
+        var t = NewModel().Tables;
+        Assert.That(ItemTitle.Name(t, 0, 5, "Sword"), Is.EqualTo("Sword"), "a row without a count");
+        Assert.That(ItemTitle.Name(t, 10, 0, "Sword"), Is.EqualTo("Dull Sword"));
+        Assert.That(ItemTitle.Name(t, 10, 4, "Sword"), Is.EqualTo("Sword has slain 4 people"));
+        Assert.That(ItemTitle.Name(t, 10, 10, "Sword"), Is.EqualTo("Unsealed Sword"));
+        Assert.That((ItemTitle.Complete(0, 5), ItemTitle.Complete(10, 9), ItemTitle.Complete(10, 11)), Is.EqualTo((false, false, true)));
+        Assert.That(ItemTitle.CreatedNotice(t, Staff), Is.EqualTo("A hidden ability was discovered when the weapon was unsealed!"));
+    }
+
     /// <summary>The text without its font tags, one line per row, with plain spaces.</summary>
     static string[] Lines(object html) => System.Text.RegularExpressions.Regex.Replace((string)html, "<[^>]*>", "").Replace('\u00a0', ' ')
         .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
