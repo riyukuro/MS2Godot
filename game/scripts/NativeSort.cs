@@ -35,9 +35,6 @@ internal static unsafe class NativeSort
     static bool Load()
     {
         looked = true;
-#if MS2_TESTHOOKS
-        if (System.Environment.GetEnvironmentVariable("MS2_SORT_GODOT") == "1") return false;
-#endif
         if (!ClassDB.ClassExists(ClassName) || !ClassDB.ClassHasMethod(ClassName, GetApi))
         {
             GD.Print("alpha sort: this engine build has no sort key of the client's");
@@ -54,7 +51,11 @@ internal static unsafe class NativeSort
     }
 
     /// <summary>The instance's bound, in its own space: sorted on it from the next frame on, wherever the instance goes.</summary>
-    public static void Sphere(Rid instance, Vector3 center, float radius) => api->Sphere(instance.Id, 1, (float*)&center, radius);
+    public static void Sphere(Rid instance, Vector3 center, float radius)
+    {
+        Count();
+        api->Sphere(instance.Id, 1, (float*)&center, radius);
+    }
 
     /// <summary>Back to Godot's own order.</summary>
     public static void Clear(Rid instance)
@@ -72,6 +73,7 @@ internal static unsafe class NativeSort
     {
         var f = stackalloc float[12];
         Put(frame, f);
+        Count();
         fixed (int* b = binds) fixed (float* s = spheres) api->Bones(instance.Id, b, s, binds.Length, f);
     }
 
@@ -81,6 +83,7 @@ internal static unsafe class NativeSort
     {
         var f = stackalloc float[12];
         Put(frame, f);
+        Count();
         fixed (int* b = bones) fixed (float* s = spheres) api->SlotBones(server, slot, instance.Id, b, s, bones.Length, f);
     }
 
@@ -109,6 +112,12 @@ internal static unsafe class NativeSort
         f[6] = z.X; f[7] = z.Y; f[8] = z.Z; f[9] = o.X; f[10] = o.Y; f[11] = o.Z;
     }
 
+    /// <summary>Bounds given so far (checks).</summary>
+    public static long Gives;
+
+    [System.Diagnostics.Conditional("MS2_TESTHOOKS")]
+    static void Count() => System.Threading.Interlocked.Increment(ref Gives);
+
     /// <summary>What <see cref="Read"/> gives of one instance.</summary>
     [StructLayout(LayoutKind.Sequential)]
     internal struct Given
@@ -126,13 +135,4 @@ internal static unsafe class NativeSort
         if (instances.Length == 0) return;
         fixed (ulong* i = instances) fixed (Given* g = into) api->Read(i, instances.Length, (float*)g);
     }
-
-#if MS2_TESTHOOKS
-    /// <summary>MS2_SORT_COMPARE=1: the game's own key is still made beside the engine's and both are compared (<see cref="SortCompare"/>).</summary>
-    public static readonly bool Comparing = System.Environment.GetEnvironmentVariable("MS2_SORT_COMPARE") == "1";
-#else
-    public const bool Comparing = false;
-#endif
-    /// <summary>The game makes the keys itself: the engine has none, or both are compared.</summary>
-    public static bool Old => Comparing || !On;
 }

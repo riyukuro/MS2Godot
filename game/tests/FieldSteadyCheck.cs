@@ -129,7 +129,7 @@ public partial class FieldSteadyCheck : Node
         if (census) PrintCensusGrowth(startCensus, Census());
         PrintMobCasts();
         PrintCost();
-        if (threadsOn) GD.Print($"field steady: threads {threads}; sort writes field {sortWrites.field / (double)(Run - 10):0.0} body {sortWrites.body / (double)(Run - 10):0.0} effect {sortWrites.effect / (double)(Run - 10):0.0} a frame");
+        if (threadsOn) GD.Print($"field steady: threads {threads}; sort bounds given {sortGives / (double)(Run - 10):0.0} a frame");
         long kept = floor - headFloor;
         GD.Print($"field steady: objects floor over the first {Tail} frames {headFloor}, over the last {floor} ({kept:+0;-0;+0})");
         if (objectGrowth >= 0 && kept > objectGrowth) ok = false;

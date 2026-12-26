@@ -34,7 +34,7 @@ public sealed class TriggerMeshAnimation
     public int StoppedBatches => stopped.Count;
 
     /// <param name="batches">the draws of each batch that holds a dynamic trigger mesh with controllers (FieldBuilder.AnimatedTriggerDraws)</param>
-    /// <param name="sorted">the field's alpha sorted draws (FieldBuilder.AlphaEntries, as AlphaSort holds them)</param>
+    /// <param name="sorted">the field's alpha sorted draws (FieldBuilder.AlphaEntries, given to the engine: AlphaSort.Give)</param>
     /// <param name="build">a model mesh's field mesh (ModelBuilder.BuildMesh with the instance colour)</param>
     public TriggerMeshAnimation(IReadOnlyDictionary<MultiMesh, List<(MultiMeshInstance3D Node, ModelMesh Mesh)>> batches, List<AlphaSort.Entry> sorted,
                                 Func<ModelMesh, ArrayMesh> build)
@@ -95,8 +95,6 @@ public sealed class TriggerMeshAnimation
             {
                 var e = sorted[i];
                 if (e.Node != node) continue;
-                // the batch's sort point, whichever of its copies are here
-                if (e.Composite && twin.CustomAabb.Size == Vector3.Zero) twin.CustomAabb = mm.GetAabb();
                 sorted.Add(AlphaSort.Twin(e, twin));
                 break;
             }

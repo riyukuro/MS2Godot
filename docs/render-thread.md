@@ -412,8 +412,9 @@ decals, the particles Compatibility sorts by view depth, and the y sort of canva
 bit. The cost in the fill is one compare per instance: 2.1 ns before and 2.5 to 2.75 ns with it in a loop of the same
 shape, at most 3 us for 5000 instances. The engine reports the feature tag `finite_sort_keys`.
 
-The game does not depend on the patch: `AlphaSortGuard` puts one draw in each world that the sort always finds first, and
-the loaders take values that are not finite out of the models. Both stay for the engines without the patch.
+The game does not depend on the patch: on an engine without it `AlphaSortGuard` puts one draw in each world that the sort
+always finds first, and the loaders take values that are not finite out of the models. With the patch the worlds get no
+such draw. The draws' own sort bounds (below, "The order of blended draws") go through the same repair.
 
 Repro: `engine/repro/nandepth` gives ten of 100 transparent quads a NaN sorting offset, ten different ones in each frame, for
 1500 frames. It runs on the editor, where the fault only logs an error (`sort_errors` in the output of `run.sh`), since a
@@ -616,6 +617,39 @@ server still hands the page's own `Image` to the queued texture update, so the r
 0001 stays. On 4.7.2, `handles` aborted at quit (bug 2) before the race showed; on 4.8-rc2 it crashes on bug 4 itself.
 Patch 0004 is needed beside the first three: on a 4.7.2 build with patches 0001-0003, 7 of 11 runs crashed (SIGSEGV)
 or hung on `ObjectDisposedException`.
+
+## The order of blended draws (patches 0094 and 0095)
+
+The client sorts everything it blends by the centre of the object's bound along the view minus the bound's radius, far ones
+first; a shell made of several meshes goes by the mean of its meshes' centres and no radius. Godot sorts by the distance from
+the camera to the middle of the box, plus an offset per node, so the game used to write such an offset for each blended draw
+whenever it or the camera moved, 1,300 a frame on the busiest map.
+
+With the patches a draw can carry the bound itself, in its own space, and the renderer works the client's key out where it
+fills its lists, for each camera, from the bound, the place it draws the instance at and that camera. The game gives it once.
+
+- **Field meshes, placed cubes and effect meshes** give their model bound when they are made (`AlphaSort.Give`).
+- **Characters** give their bones' bounds once (`CharacterAlphaSort`). The engine merges them at the pose it draws, in
+  `ms2_pose` for the bodies it poses and from the skeleton for the others.
+- **Particle systems** give a bound when a step changes it, beside the upload of their quads.
+- **An offset stays an offset**: it is taken from the key, for the fixed steps between the parts of one object.
+- **A draw that gives nothing** is sorted as before; it costs one test of a flag in the fill.
+- **An engine without the patches** draws in Godot's own order, with one line in the log.
+
+`game/scripts/NativeSort.cs` is the only door to it: a table of functions, no new method of the public C# API. The checks
+(`char_alpha_sort`, `effect_alpha_sort`, `placed_alpha_sort`, `anim_bake`) read the engine's bounds back and compare them with
+the client's rule.
+
+Against the offsets, on the editor build: the old and the new way ran at the same time on one PC, six pairs of each, medians
+over the pairs, 600 frames each. Main and render are the threads' own time in ms per frame; the PC was busy (load 15 to 32).
+
+| Case | Written per frame | Main thread | Render thread |
+|---|---|---|---|
+| `02020120_bf`, camera panning | 1,307 offsets → 344 particle bounds | 3.33 → 2.79 (lower in 6 of 6) | 22.43 → 22.07 (6 of 6) |
+| `02000110_bf`, a boss casting | 108 → 4 | 1.09 → 1.02 (6 of 6) | 19.17 → 19.14 (4 of 6) |
+
+Every frame of both maps is the same picture as before with both data sets (`--fixed-fps 60 --write-movie`), outside the box
+around the player, whose hair differs between two runs of one build too.
 
 ## Cost in the game
 

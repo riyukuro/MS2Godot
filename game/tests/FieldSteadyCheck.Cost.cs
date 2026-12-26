@@ -46,26 +46,14 @@ public partial class FieldSteadyCheck
     readonly ThreadCost threads = new();
     Transform3D panFrom, panTo;
 
-    (long field, long body, long effect) sortWrites;
-
-    AlphaSort fieldSort;
-
-    static AlphaSort FindSort(Node at)
-    {
-        if (at is AlphaSort s) return s;
-        foreach (var c in at.GetChildren())
-            if (FindSort(c) is { } found) return found;
-        return null;
-    }
-
-    (long field, long body, long effect) SortWrites() => ((fieldSort ??= FindSort(GetTree().CurrentScene))?.Writes ?? 0, CharacterAlphaSort.OffsetWrites, EffectInstance.KeyWrites);
+    long sortGives;
 
     void StepThreads(int n)
     {
         if (n == 0) { ThreadCost.FindRenderThread(); costVp = GetViewport().GetViewportRid(); RenderingServer.ViewportSetMeasureRenderTime(costVp, true); }
-        else if (n == 10) { threads.Begin(); sortWrites = SortWrites(); }
+        else if (n == 10) { threads.Begin(); sortGives = NativeSort.Gives; }
         else if (n > 10 && n < Run) threads.Frame(costVp);
-        else if (n == Run) { threads.End(); var s = SortWrites(); sortWrites = (s.field - sortWrites.field, s.body - sortWrites.body, s.effect - sortWrites.effect); }
+        else if (n == Run) { threads.End(); sortGives = NativeSort.Gives - sortGives; }
     }
 
     // up to 3 degrees around the eye's own up axis, from wherever the field's camera is

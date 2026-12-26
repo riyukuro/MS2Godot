@@ -1929,7 +1929,7 @@ public sealed partial class FieldBuilder
                     var sn = new MultiMeshInstance3D { Name = $"{ents[0].ModelName}{mi}_shell", Multimesh = mm, MaterialOverride = depthOnly, SortingOffset = -OwnShellSortOffset, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                     visuals.AddChild(sn);
                     NoteTriggerDraw(mm, sn, mesh);
-                    AlphaEntries.Add(new AlphaSort.Entry { Node = sn, Composite = true, Extra = -OwnShellSortOffset });
+                    AlphaEntries.Add(new AlphaSort.Entry { Node = sn, Composite = true });
                     OwnShells++;
                     ownBlended.Add(mm);
                 }
