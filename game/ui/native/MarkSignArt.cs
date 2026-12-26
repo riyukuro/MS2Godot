@@ -101,6 +101,9 @@ public sealed class MarkSignArt : HeadSignArt
     {
         parts.Back.Clear();
         parts.Words.Clear();
+        // before the texts are laid out: their letters are made for the size they are drawn at
+        Art.Text.Follow(host);
+        Art.Text.Zoom = zoom;
         var nameBlock = Block(title, Plain(name));
         var wordsBlock = Block(words, chance ?? "");
         float first = Math.Max(Field, Wide(title, nameBlock)), second = Math.Max(Field, Wide(words, wordsBlock)), width = Math.Max(first, second);
@@ -108,8 +111,6 @@ public sealed class MarkSignArt : HeadSignArt
         Draw(parts.Back, BoxOf(Art.Pictures, width + Beside));
         RenderingServer.CanvasItemSetTransform(parts.Back.Id, new Transform2D(0, new Vector2(left, 0)));
         RenderingServer.CanvasItemSetTransform(parts.Words.Id, new Transform2D(0, new Vector2(left, 0)));
-        Art.Text.Follow(host);
-        Art.Text.Zoom = zoom;
         Line(parts.Words, title, First(title, nameBlock, Plain(name)), first);
         Line(parts.Words, words, First(words, wordsBlock, chance), second);
         Art.Text.Zoom = 1;
