@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using Ms2.Formats.World;
 
 namespace Ms2.Formats.Options;
 
@@ -108,13 +109,13 @@ public static class TabOutAlerts
         string clean = SanitizeText(detail, MaxDetailLength);
         return ev switch
         {
-            TabOutAlertEvent.Whisper => (AppName + ": Whisper", clean.Length > 0 ? clean : "You received a whisper."),
-            TabOutAlertEvent.PartyInvite => (AppName + ": Party invite", clean.Length > 0 ? $"Party invite from {clean}." : "You received a party invite."),
-            TabOutAlertEvent.TradeRequest => (AppName + ": Trade request", clean.Length > 0 ? $"Trade request from {clean}." : "You received a trade request."),
-            TabOutAlertEvent.ReadyCheck => (AppName + ": Ready check", clean.Length > 0 ? clean : "A party or dungeon ready check started."),
-            TabOutAlertEvent.GuildInvite => (AppName + ": Guild invite", clean.Length > 0 ? $"Guild invite to {clean}." : "You received a guild invite."),
-            TabOutAlertEvent.OwnDeath => (AppName + ": Character died", clean.Length > 0 ? clean : "Your character has died."),
-            TabOutAlertEvent.ChatName => (AppName + ": Chat", clean.Length > 0 ? $"{clean} wrote your name in chat." : "Your name was written in chat."),
+            TabOutAlertEvent.Whisper => (AppName + ": " + OwnWords.Of("Whisper"), clean.Length > 0 ? clean : OwnWords.Of("You received a whisper.")),
+            TabOutAlertEvent.PartyInvite => (AppName + ": " + OwnWords.Of("Party invite"), clean.Length > 0 ? OwnWords.Of("Party invite from {0}.", clean) : OwnWords.Of("You received a party invite.")),
+            TabOutAlertEvent.TradeRequest => (AppName + ": " + OwnWords.Of("Trade request"), clean.Length > 0 ? OwnWords.Of("Trade request from {0}.", clean) : OwnWords.Of("You received a trade request.")),
+            TabOutAlertEvent.ReadyCheck => (AppName + ": " + OwnWords.Of("Ready check"), clean.Length > 0 ? clean : OwnWords.Of("A party or dungeon ready check started.")),
+            TabOutAlertEvent.GuildInvite => (AppName + ": " + OwnWords.Of("Guild invite"), clean.Length > 0 ? OwnWords.Of("Guild invite to {0}.", clean) : OwnWords.Of("You received a guild invite.")),
+            TabOutAlertEvent.OwnDeath => (AppName + ": " + OwnWords.Of("Character died"), clean.Length > 0 ? clean : OwnWords.Of("Your character has died.")),
+            TabOutAlertEvent.ChatName => (AppName + ": " + OwnWords.Of("Chat"), clean.Length > 0 ? OwnWords.Of("{0} wrote your name in chat.", clean) : OwnWords.Of("Your name was written in chat.")),
             _ => (AppName, clean),
         };
     }

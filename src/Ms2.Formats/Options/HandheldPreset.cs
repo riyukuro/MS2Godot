@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ms2.Formats.World;
 
 namespace Ms2.Formats.Options;
 
@@ -12,7 +13,7 @@ public static class HandheldPreset
 {
     public const string Key = "handheld_preset";
     /// <summary>What a row the preset holds says while it is on.</summary>
-    public const string LockNote = "Set by the handheld preset.";
+    public static string LockNote => OwnWords.Of("Set by the handheld preset.");
 
     public const int FrameLimit = 30, BgFrameLimit = 15;
     /// <summary>The idle frame cap's minutes when the player chose none (<see cref="IdleFrameCap"/>).</summary>

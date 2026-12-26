@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 using Ms2.Ui.Hud;
 
 namespace Ms2Godot.Ui;
@@ -67,11 +68,11 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
         textLabel.AddThemeColorOverride("font_color", new Color(0.92f, 0.95f, 1.0f));
         row.AddChild(textLabel);
 
-        openButton = new Button { Text = "Open release" };
+        openButton = new Button { Text = OwnWords.Of("Open release") };
         openButton.Pressed += OnOpenPressed;
         row.AddChild(openButton);
 
-        var dismiss = dismissButton = new Button { Text = "Dismiss" };
+        var dismiss = dismissButton = new Button { Text = OwnWords.Of("Dismiss") };
         dismiss.Pressed += OnDismissPressed;
         row.AddChild(dismiss);
 
@@ -140,7 +141,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
     {
         if (!IsInstanceValid(panel) || !IsInstanceValid(textLabel)) return;
         shown = notice;
-        textLabel.Text = $"Update available: {notice.Tag}";
+        textLabel.Text = OwnWords.Of("Update available: {0}", notice.Tag);
         openButton.TooltipText = notice.Url;
         Fit();
         panel.Visible = true;

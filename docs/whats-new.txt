@@ -25,6 +25,8 @@ en: On phones the build mode has buttons to pick up, rotate and raise furniture,
 ko: \uD734\uB300\uD3F0\uC758 \uAFB8\uBBF8\uAE30 \uBAA8\uB4DC\uC5D0 \uAC00\uAD6C \uD68C\uC218, \uD68C\uC804, \uB192\uC774 \uBC84\uD2BC\uC774 \uC0DD\uACBC\uACE0, \uCCAB \uC2E4\uD589 \uB54C\uC758 \uC778\uD130\uD398\uC774\uC2A4 \uD06C\uAE30 \uC548\uB0B4\uB3C4 \uC77D\uAE30 \uC27D\uAC8C \uCEE4\uC84C\uC2B5\uB2C8\uB2E4.
 en: On phones a guest who may build can start furnishing from the house page. The lists of keys for furnishing and the free camera are readable; a tap closes them.
 ko: \uD734\uB300\uD3F0\uC5D0\uC11C \uAD8C\uD55C\uC744 \uBC1B\uC740 \uC190\uB2D8\uB3C4 \uC9D1 \uD654\uBA74\uC5D0\uC11C \uAFB8\uBBF8\uAE30\uB97C \uC2DC\uC791\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uAFB8\uBBF8\uAE30\uC640 \uC790\uC720 \uCE74\uBA54\uB77C\uC758 \uC870\uC791 \uC548\uB0B4\uB294 \uC77D\uAE30 \uC26C\uC6B4 \uD06C\uAE30\uB85C \uB098\uC624\uACE0, \uB204\uB974\uBA74 \uB2EB\uD799\uB2C8\uB2E4.
+en: All the windows, options, notices and guide lines added since the original now speak German, French, Spanish, Portuguese, Japanese, Chinese and Korean.
+ko: \uC6D0\uC791\uC5D0 \uC5C6\uB358 \uCC3D, \uC635\uC158, \uC54C\uB9BC, \uC548\uB0B4 \uBB38\uAD6C\uAC00 \uBAA8\uB450 \uD55C\uAD6D\uC5B4, \uC77C\uBCF8\uC5B4, \uC911\uAD6D\uC5B4, \uB3C5\uC77C\uC5B4, \uD504\uB791\uC2A4\uC5B4, \uC2A4\uD398\uC778\uC5B4, \uD3EC\uB974\uD22C\uAC08\uC5B4\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-25.6]
 en: The window with what is new follows the game's language, and it takes taps and clicks also when the note about an unexpected end comes with it.
