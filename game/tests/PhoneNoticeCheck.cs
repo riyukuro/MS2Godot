@@ -277,6 +277,16 @@ public partial class PhoneNoticeDriver : Node
     {
         var m = PhoneUi.MetricsFor(GetWindow(), 1);
         float k = (float)(m.K * m.TextScale), under = 0;
+        async Task<float> Alone()
+        {
+            await AllGone();
+            Show(SystemTextController.Warning, texts[1]);
+            await Still("m_gameWarnMessage", .3);
+            var alone = OnScreen();
+            Check(alone.Length == 1, $"the line alone: {string.Join("; ", alone.Select(l => l.Box))}");
+            return alone.Length == 1 ? alone[0].Box.Position.Y : -1;
+        }
+        float before = await Alone();
         foreach (var (what, text) in new[] { ("announcement", texts[1][..Math.Min(12, texts[1].Length)].Trim()), ("announcement-long", texts[0]) })
         {
             await AllGone();
@@ -303,11 +313,10 @@ public partial class PhoneNoticeDriver : Node
         }
         for (int i = 0; i < 40 && hud.TopLayer.Native is { Frame: >= 0 }; i++) await Seconds(.25);
         Check(hud.TopLayer.Native is not { Frame: >= 0 }, "the announcement ends by itself");
-        await AllGone();
-        Show(SystemTextController.Warning, texts[1]);
-        await Still("m_gameWarnMessage", .3);
-        var alone = OnScreen();
-        Check(alone.Length == 1 && alone[0].Box.Position.Y < (Settings.TextSize > 100 ? under : under - 16 * k), $"without the announcement the line stands higher again: {string.Join("; ", alone.Select(l => l.Box))}, was {under}");
+        // with large letters the line can stand under the announcement's place by itself
+        float after = await Alone();
+        Check(Mathf.Abs(after - before) <= 1 && before <= under + 1 && (Settings.TextSize > 100 || before < under - 16 * k),
+            $"the line makes room for the announcement and goes back: {before}, {under}, {after}");
     }
 
     /// <summary>The ticker: under the chat line, as wide, clear of all the parts beside it, and large enough for a finger.</summary>
