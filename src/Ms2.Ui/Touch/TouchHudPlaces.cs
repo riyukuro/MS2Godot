@@ -71,6 +71,8 @@ public enum TouchWhen : ushort
     Compact = 128,
     /// <summary>That shape shows every one of them (<see cref="TouchHudPlaces.AllBuffs"/>).</summary>
     AllBuffs = 256,
+    /// <summary>For a fight meter that finds no free place: it may lie on some parts, and at the top, where a boss's bar comes.</summary>
+    Crowded = 512,
 }
 
 /// <summary>One axis of a place: the point <paramref name="At"/> along the anchor (0 left or top, 1 right or bottom), which the point
@@ -300,6 +302,7 @@ public sealed class TouchHudPlaces
         new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Meter, 0f, 0f), A(TouchHudPart.Meter, 1f, 0f, 4f)),
         new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.QuestStrip, 1f, 0f, 4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
         new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Party, 1f, 0f, 4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Screen, 0f, 0f, 3f), A(TouchHudPart.QuestStrip, 1f, 0f, 4f)),
         new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Minimap, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
         new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.ChatLine, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
         new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Screen, 1f, 1f, -3f), A(TouchHudPart.ChatLine, 1f, 0f, 4f)),
@@ -312,6 +315,8 @@ public sealed class TouchHudPlaces
         new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Quests, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
         new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Quests, 1f, 0f, 4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
         new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Meter, 1f, 0f, 4f), A(TouchHudPart.Meter, 0f, 0f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Minimap, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 3f), TouchWhen.Crowded),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.ChatLine, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 3f), TouchWhen.Crowded),
     };
 
     /// <summary>The order the parts are placed in: each keeps clear of the ones before it. The menu's icons have their corner; the
@@ -495,7 +500,7 @@ public sealed class TouchHudPlaces
 
     TouchWhen Not => (layout.Mirrored ? TouchWhen.RightHanded : TouchWhen.LeftHanded)
         | (layout.MenuByStick ? TouchWhen.MenuBySkills : TouchWhen.MenuByStick) | (free ? TouchWhen.MovieBuffs : TouchWhen.FreeBuffs)
-        | (layout.IsCompact ? 0 : TouchWhen.Compact) | (AllBuffs ? 0 : TouchWhen.AllBuffs);
+        | (layout.IsCompact ? 0 : TouchWhen.Compact) | (AllBuffs ? 0 : TouchWhen.AllBuffs) | (over ? 0 : TouchWhen.Crowded);
 
     /// <summary>The compact controls show every buff now.</summary>
     public bool AllBuffs { get; set; }
@@ -561,10 +566,15 @@ public sealed class TouchHudPlaces
     {
         if (part is TouchHudPart.Meter or TouchHudPart.OwnMeter)
         {
-            for (int turn = 0; turn < 2; turn++, over = true)
-                for (int percent = 100; percent >= (over ? MeterLeastOver : MeterLeast); percent -= 5)
-                    if (TakeFirst(part, phone, false, percent * .01f)) { over = false; return true; }
-            return over = false;
+            bool took = false;
+            for (int turn = 0; turn < 4 && !took; turn++)
+            {
+                (high, over, read) = (turn == 0, turn >= 2, turn == 2);
+                for (int percent = 100; percent >= (high ? MeterLeastHigh : turn == 3 ? MeterLeastOver : MeterLeast) && !took; percent -= 5)
+                    took = TakeFirst(part, phone, false, percent * .01f);
+            }
+            high = over = read = false;
+            return took;
         }
         if (part != TouchHudPart.Chat || !layout.IsCompact) return false;
         for (int percent = 100; percent >= ChatLeast; percent -= 5)
@@ -574,11 +584,16 @@ public sealed class TouchHudPlaces
     /// <summary>The smallest the chat is made, in percent. It is for a large interface: its text is then about the usual size.</summary>
     const int ChatLeast = 75;
     /// <summary>The same for a fight meter.</summary>
-    const int MeterLeast = 75, MeterLeastOver = 50;
+    const int MeterLeast = 75, MeterLeastOver = 50, MeterLeastHigh = 80;
+    /// <summary>A fight meter looks for a place away from the stick first, a little smaller if it must: closed and opened it is in the
+    /// same place then, and a tap does not send it across the screen.</summary>
+    bool high;
     /// <summary>A fight meter without a free place may lie on what it leaves readable again when it is closed: the map, the chat, the
     /// quests, what comes and goes. It never lies on the health, the effects, a boss's bar or the other meter.</summary>
     bool over;
-    static bool UnderMeter(TouchHudPart part) => part is not (TouchHudPart.BossBar or TouchHudPart.StatBar or TouchHudPart.FightBars or TouchHudPart.Buffs or TouchHudPart.Debuffs
+    /// <summary>But rather not on the lines of words: their letters stand on the meter's.</summary>
+    bool read;
+    bool UnderMeter(TouchHudPart part) => !(read && part is TouchHudPart.ChatLine or TouchHudPart.QuestStrip) && part is not (TouchHudPart.BossBar or TouchHudPart.StatBar or TouchHudPart.FightBars or TouchHudPart.Buffs or TouchHudPart.Debuffs
         or TouchHudPart.CastBar or TouchHudPart.Meter or TouchHudPart.OwnMeter);
 
     /// <summary>With all the buttons on the screen the chat window is made smaller only where no place has room for it, a large
@@ -675,7 +690,7 @@ public sealed class TouchHudPlaces
         {
             ref readonly var row = ref Default[i];
             if (row.Part != part || (row.Screen == TouchScreen.Phone && !phone) || (row.Screen == TouchScreen.Tablet && phone)) continue;
-            if ((row.When & not) != 0) continue;
+            if ((row.When & not) != 0 || high && (row.X.Part == TouchHudPart.Stick || row.Y.Part == TouchHudPart.Stick)) continue;
             if (Take(part, i, false, close, scale)) return true;
         }
         return false;
