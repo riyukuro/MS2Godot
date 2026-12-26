@@ -398,7 +398,21 @@ public sealed partial class RemotePoses : Node
         s.Gone = true;
         slots.Remove(s);
         byVisual.Remove(s.Visual.GetInstanceId());
-        if (s.Player != null) { BakedPlayer.Unbind(s.Skel); ReleaseRefs(s); s.Player.Leave(); s.Player = null; BoostMaterials.Swapped(s.Visual); }
+        if (s.Player != null) { BakedPlayer.Unbind(s.Skel); KeepCopies(s); ReleaseRefs(s); s.Player.Leave(); s.Player = null; BoostMaterials.Swapped(s.Visual); }
+    }
+
+    static readonly StringName CopiesMeta = "posed_copies";
+
+    /// <summary>The own material copies of a player that left stay until its nodes are gone: a mesh instance that is freed after
+    /// its material is asked for it once more, and the engine logs an error for each.</summary>
+    static void KeepCopies(Slot s)
+    {
+        if (s.Body == null || !GodotObject.IsInstanceValid(s.Visual)) return;
+        using var kept = new Godot.Collections.Array();   // perf-ok: once per player that leaves
+        foreach (var sv in s.Saved)
+            foreach (var m in sv.OwnSources)
+                if (s.Body.Own.TryGetValue(m, out var o) && o.Copy != null) kept.Add(o.Copy);
+        if (kept.Count > 0) s.Visual.SetMeta(CopiesMeta, kept);
     }
 
     /// <summary>The player whose body <paramref name="n"/> is or is under goes back to the skeleton (an effect is about to
