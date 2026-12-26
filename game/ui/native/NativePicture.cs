@@ -13,12 +13,47 @@ public struct PictureQuad
     /// <summary>The atlas page the piece lies in, for a piece found before its texture is asked for.</summary>
     public string File;
     public Rect2 Src, Dst;
+    /// <summary>Where <see cref="Src"/> began in its atlas, when it is <see cref="Paged"/>: moved to its place in a page of
+    /// <see cref="SignSheet"/>. Kept, not reckoned back: a sum a hair off names other texels.</summary>
+    internal Vector2 Origin;
+    internal bool Paged;
     public Transform2D Xf;
     /// <summary><see cref="Grey"/>: the movie takes its colours out; a canvas that shows such a state draws it with a material.</summary>
     public bool Turned, Add, Grey;
     public Color Mul;
+    /// <summary>What few pieces have, apart so that the others stay small. Null for a plain rectangle.</summary>
+    public PictureShape Shape;
     /// <summary>A filled outline instead of a rectangle, in the picture's place; <see cref="Dst"/> is the box around it.</summary>
-    public Vector2[] Outline;
+    public readonly Vector2[] Outline => Shape?.Outline;
+    internal readonly Vector2[] Uvs => Shape?.Uvs;
+    internal readonly Color Plus => Shape?.Plus ?? default;
+    internal readonly bool Tinted => Shape is { } s && (s.Plus.R != 0 || s.Plus.G != 0 || s.Plus.B != 0);
+
+    internal readonly bool Same(in PictureQuad o) => Tex == o.Tex && File == o.File && Src == o.Src && Dst == o.Dst && Turned == o.Turned && Add == o.Add && Grey == o.Grey
+        && Mul == o.Mul && (!Turned || Xf == o.Xf) && PictureShape.Same(Shape, o.Shape);
+}
+
+/// <summary>The form and the added colour of a piece that is more than a plain rectangle.</summary>
+/// <param name="Outline">The points of a filled outline, null for a rectangle.</param>
+/// <param name="Uvs">Where the outline's points lie in the page (0 to 1), null for a filled one.</param>
+/// <param name="Plus">Added to the colours, for a canvas with <see cref="NativeTint"/>; only in pictures whose clips play.</param>
+public sealed record PictureShape(Vector2[] Outline, Vector2[] Uvs, Color Plus)
+{
+    public static PictureShape Of(Vector2[] outline, Vector2[] uvs, Color plus) =>
+        outline == null && plus.R == 0 && plus.G == 0 && plus.B == 0 ? null : new PictureShape(outline, uvs, plus);
+
+    public static bool Same(PictureShape a, PictureShape b) =>
+        ReferenceEquals(a, b) || a != null && b != null && a.Plus == b.Plus && Same(a.Outline, b.Outline) && Same(a.Uvs, b.Uvs);
+    static bool Same(Vector2[] a, Vector2[] b) => a == b || a != null && b != null && a.AsSpan().SequenceEqual(b);
+}
+
+/// <summary>A clip inside a picture that plays on its own (<see cref="NativePictures.Playing"/>): it is drawn before the picture's quad
+/// <see cref="At"/>. Each run is what it shows from one frame up to the next run's.</summary>
+public sealed class PictureLoop
+{
+    public int At;
+    public int Frames;
+    public readonly List<(int From, int To, PictureQuad[] Quads)> Runs = new();
 }
 
 /// <summary>A text field of a flattened symbol: its rect in the picture's space, its placement scale and its format.</summary>
@@ -48,6 +83,8 @@ public sealed class NativePicture
 {
     public readonly List<PictureQuad> Quads = new();
     public readonly List<PictureText> Texts = new();
+    /// <summary>The clips in it that play on, in drawing order; null in a picture that stands still.</summary>
+    public List<PictureLoop> Loops;
 
     /// <summary>What the flattening could not express (a turned mask, an outline a mask cuts), for the scene test.</summary>
     public readonly List<string> Left = new();
@@ -58,6 +95,12 @@ public sealed class NativePicture
 
     /// <summary>Its pieces have their textures (they are made on the main thread only).</summary>
     internal bool Ready;
+    /// <summary>Drawn from the signs' pages (<see cref="SignSheet"/>): its pieces go there when it is drawn first.</summary>
+    internal bool OnSheet;
+    bool moved;
+    int sheet;          // the sheet its pieces went to
+    /// <summary>The signs' pages were begun anew since its pieces went there: they go to the new ones when it is drawn next.</summary>
+    bool Stale => moved && sheet != SignSheet.Edition;
     /// <summary>It has a whole image as a piece, whose size only the texture tells.</summary>
     internal bool NeedsTexture;
     /// <summary>Whether the symbol had a child the picture was to show.</summary>
@@ -70,27 +113,123 @@ public sealed class NativePicture
         for (int i = 0; i < Quads.Count; i++)
         {
             var q = Quads[i];
-            if (q.Tex == null && q.File != null && (q.Tex = page(q.File)) == null) { Left.Add("no bitmap"); continue; }
+            if (!Take(ref q, page)) { Left.Add("no bitmap"); Drop(kept); continue; }
             Quads[kept++] = q;
         }
         if (kept < Quads.Count) Quads.RemoveRange(kept, Quads.Count - kept);
+        foreach (var quads in Moving())
+            for (int i = 0; i < quads.Length; i++)
+                if (!Take(ref quads[i], page)) { Left.Add("no bitmap"); quads[i].Mul = default; }
     }
+
+    // a piece that lies in the signs' pages already needs no atlas
+    bool Take(ref PictureQuad q, Func<string, Texture2D> page) =>
+        q.Tex != null || q.File == null || OnSheet && ToSheet(ref q, true) || (q.Tex = page(q.File)) != null;
+
+    /// <summary>The atlases <see cref="TakeTextures"/> would ask for.</summary>
+    internal List<string> FilesToTake()
+    {
+        var files = new List<string>();
+        foreach (var q in AllQuads())
+            if (q.Tex == null && !string.IsNullOrEmpty(q.File) && !files.Contains(q.File) && !(OnSheet && q.Outline == null && SignSheet.Holds(q.Src, q.File))) files.Add(q.File);
+        return files;
+    }
+
+    void Drop(int at)
+    {
+        if (Loops != null) foreach (var l in Loops) if (l.At > at) l.At--;
+    }
+
+    IEnumerable<PictureQuad[]> Moving() => Loops == null ? [] : Loops.SelectMany(l => l.Runs).Select(r => r.Quads);
+    /// <summary>Every piece, those of the clips that play included.</summary>
+    internal IEnumerable<PictureQuad> AllQuads() => Loops == null ? Quads : Quads.Concat(Moving().SelectMany(q => q));
 
     /// <summary>Holds no texture until it is asked for again (<see cref="TakeTextures"/>).</summary>
     internal void LetGoTextures()
     {
-        Ready = false;
+        Ready = moved = false;
         for (int i = 0; i < Quads.Count; i++)
         {
             var q = Quads[i];
-            q.Tex = null;
+            Release(ref q);
             Quads[i] = q;
         }
+        foreach (var quads in Moving())
+            for (int i = 0; i < quads.Length; i++) Release(ref quads[i]);
+    }
+
+    static void Release(ref PictureQuad q)
+    {
+        q.Tex = null;
+        if (q.Paged) q.Src.Position = q.Origin;
+        (q.Origin, q.Paged) = (default, false);
+    }
+
+    /// <summary>The quads as they are drawn, in the signs' pages when the picture is drawn from there: for who draws them on their own.</summary>
+    internal List<PictureQuad> Drawn
+    {
+        get
+        {
+            if (OnSheet) ToSheet();
+            return Quads;
+        }
+    }
+
+    /// <summary>Its pieces go to the signs' pages, when it is drawn from there.</summary>
+    internal void ToSheet()
+    {
+        if (!OnSheet || !Ready || moved && !Stale) return;
+        (moved, sheet) = (true, SignSheet.Edition);
+        for (int i = 0; i < Quads.Count; i++)
+        {
+            var q = Quads[i];
+            if (!Again(ref q)) ToSheet(ref q, false);
+            Quads[i] = q;
+        }
+        foreach (var quads in Moving())
+            for (int i = 0; i < quads.Length; i++) if (!Again(ref quads[i])) ToSheet(ref quads[i], false);
+    }
+
+    // a piece in a page is copied on from there: its atlas may be gone
+    static bool Again(ref PictureQuad q)
+    {
+        if (!q.Paged) return false;
+        var place = new Rect2(q.Origin, q.Src.Size);
+        if (SignSheet.Take(q.Tex, place, q.File, (Vector2I)(q.Src.Position - q.Origin).Round()) is not { Page: { } page } slot) return true;
+        (q.Tex, q.Src.Position) = (page, q.Origin + slot.Shift);
+        return true;
+    }
+
+    // with held only when the piece lies there already
+    static bool ToSheet(ref PictureQuad q, bool held)
+    {
+        if (q.Paged || q.Tex == null && !held || q.Outline != null || string.IsNullOrEmpty(q.File)) return false;
+        if ((held ? SignSheet.Held(q.Src, q.File) : SignSheet.Take(q.Tex, q.Src, q.File)) is not { Page: { } page } slot) return false;
+        q.Tex = page;
+        (q.Origin, q.Paged) = (q.Src.Position, true);
+        q.Src.Position += slot.Shift;
+        return true;
     }
 
     public bool HasAdd
     {
-        get { foreach (var q in Quads) if (q.Add) return true; return false; }
+        get
+        {
+            foreach (var q in Quads) if (q.Add) return true;
+            foreach (var quads in Moving()) foreach (var q in quads) if (q.Add) return true;
+            return false;
+        }
+    }
+
+    /// <summary>Whether a colour offset is in it: its canvas needs <see cref="NativeTint"/>.</summary>
+    internal bool HasTint
+    {
+        get
+        {
+            foreach (var quads in Moving()) foreach (var q in quads) if (q.Tinted) return true;
+            foreach (var q in Quads) if (q.Tinted) return true;
+            return false;
+        }
     }
 
     public Rect2 Bounds
@@ -114,27 +253,72 @@ public sealed class NativePicture
     /// <summary>Issues the quads of one blend mode into <paramref name="ci"/>, moved by <paramref name="at"/>.</summary>
     public void Draw(Rid ci, Vector2 at, Color modulate, bool add = false)
     {
-        for (int i = 0; i < Quads.Count; i++)
+        if (OnSheet) ToSheet();
+        foreach (var q in Quads) if (q.Add == add) Issue(ci, q, at, modulate);
+    }
+
+    /// <summary>Issues the quads from <paramref name="from"/> on that share one blend mode, whichever it is, and gives the first one of the
+    /// other: a canvas with an item for each such run keeps the order of a picture whose lights lie between its pieces.</summary>
+    internal int DrawRun(Rid ci, int from)
+    {
+        if (OnSheet) ToSheet();
+        int i = from;
+        for (; i < Quads.Count && Quads[i].Add == Quads[from].Add; i++) Issue(ci, Quads[i], Vector2.Zero, Colors.White);
+        return i;
+    }
+
+    static void Issue(Rid ci, in PictureQuad q, Vector2 at, Color modulate)
+    {
+        var color = q.Mul * modulate;
+        if (color.A <= 0) return;
+        if (q.Tinted) color = NativeTint.Pack(color, q.Plus);
+        var dst = q.Dst;
+        if (q.Outline != null)
         {
-            var q = Quads[i];
-            if (q.Add != add) continue;
-            var color = q.Mul * modulate;
-            if (color.A <= 0) continue;
-            var dst = q.Dst;
-            if (q.Outline != null)
-            {
-                fill[0] = color;
-                RenderingServer.CanvasItemAddSetTransform(ci, new Transform2D(0, at));
-                RenderingServer.CanvasItemAddPolygon(ci, q.Outline, fill);
-                RenderingServer.CanvasItemAddSetTransform(ci, Transform2D.Identity);
-                continue;
-            }
-            if (q.Turned) RenderingServer.CanvasItemAddSetTransform(ci, new Transform2D(q.Xf.X, q.Xf.Y, q.Xf.Origin + at));
-            else dst.Position += at;
-            if (q.Tex != null) q.Tex.DrawRectRegion(ci, dst, q.Src, color);
-            else RenderingServer.CanvasItemAddRect(ci, dst, color, false);
-            if (q.Turned) RenderingServer.CanvasItemAddSetTransform(ci, Transform2D.Identity);
+            fill[0] = color;
+            RenderingServer.CanvasItemAddSetTransform(ci, new Transform2D(0, at));
+            if (q.Uvs != null) RenderingServer.CanvasItemAddPolygon(ci, q.Outline, fill, q.Uvs, q.Tex.GetRid());
+            else RenderingServer.CanvasItemAddPolygon(ci, q.Outline, fill);
+            RenderingServer.CanvasItemAddSetTransform(ci, Transform2D.Identity);
+            return;
         }
+        if (q.Turned) RenderingServer.CanvasItemAddSetTransform(ci, new Transform2D(q.Xf.X, q.Xf.Y, q.Xf.Origin + at));
+        else dst.Position += at;
+        if (q.Tex != null) q.Tex.DrawRectRegion(ci, dst, q.Src, color);
+        else RenderingServer.CanvasItemAddRect(ci, dst, color, false);
+        if (q.Turned) RenderingServer.CanvasItemAddSetTransform(ci, Transform2D.Identity);
+    }
+
+    /// <summary>Draws the picture with its clips playing: all their frames are issued now, the renderer shows the one whose time it is.
+    /// <paramref name="start"/> is the second they begin at; with <paramref name="still"/> they stand at that frame instead.</summary>
+    public void Play(Rid ci, Vector2 at, double fps, double start, bool add = false, int still = -1)
+    {
+        if (OnSheet) ToSheet();
+        int next = 0;
+        for (int i = 0; i <= Quads.Count; i++)
+        {
+            for (; Loops != null && next < Loops.Count && Loops[next].At == i; next++) Play(ci, Loops[next], at, fps, start, add, still);
+            if (i < Quads.Count && Quads[i].Add == add) Issue(ci, Quads[i], at, Colors.White);
+        }
+    }
+
+    static void Play(Rid ci, PictureLoop loop, Vector2 at, double fps, double start, bool add, int still)
+    {
+        bool sliced = false;
+        foreach (var (from, to, quads) in loop.Runs)
+        {
+            if (still >= 0 && (still % loop.Frames < from || still % loop.Frames >= to)) continue;
+            bool begun = still >= 0;
+            foreach (var q in quads)
+            {
+                if (q.Add != add) continue;
+                if (!begun) RenderingServer.CanvasItemAddAnimationSlice(ci, loop.Frames / fps, from / fps, to / fps, start);
+                sliced |= !begun;
+                begun = true;
+                Issue(ci, q, at, Colors.White);
+            }
+        }
+        if (sliced) RenderingServer.CanvasItemAddAnimationSlice(ci, 1, 0, 1);      // what follows shows all the time
     }
 
     public void Draw(Rid ci, Vector2 at) => Draw(ci, at, Colors.White);
@@ -154,6 +338,13 @@ public sealed partial class NativePictures
     /// <summary>The symbol's frame placed by <paramref name="place"/>; an empty picture when the data has no such symbol.
     /// <paramref name="nested"/> is the frame of the clips inside it (they loop on their own).</summary>
     public NativePicture Get(string symbol, int frame, Transform2D place, int nested = 0) => Get(symbol, frame, place, nested, "", null);
+
+    /// <summary>For <see cref="Part"/>'s nested: the clips inside play.</summary>
+    public const int Plays = Walker.Plays;
+
+    /// <summary>The symbol with every clip in it playing, itself included, as a movie without frame scripts does
+    /// (<see cref="NativePicture.Play"/> draws it).</summary>
+    public NativePicture Playing(string symbol, Transform2D place) => Get(symbol, 0, place, Walker.Plays, "", null);
 
     /// <summary>Some of the symbol's own children only: those <paramref name="keep"/> takes by instance name and class
     /// (<paramref name="part"/> names the choice, for the cache). With <paramref name="within"/> the choice and the frame are
@@ -176,15 +367,29 @@ public sealed partial class NativePictures
             else if (p.NeedsTexture) return p;      // the main thread flattens it when it is first drawn
             cache[key] = p;
         }
-        if (!p.Ready && !preparing) p.TakeTextures(Page);
+        Textured(p);
         if (p.Left.Count > 0) Fail(symbol + ": " + p.Left[0]);
         return p;
+    }
+
+    void Textured(NativePicture p)
+    {
+        if (preparing) return;
+        if (!p.Ready) p.TakeTextures(Page);
     }
 
     /// <summary>The first thing the window needs that the player's UI packs do not have, null when nothing was missed so far. A
     /// window with such a gap is not shown: the movie's own window opens instead.</summary>
     public string Broken { get; private set; }
     public void Fail(string what) => Broken ??= what;
+
+    /// <summary>The pictures are drawn from the signs' pages (<see cref="SignSheet"/>), not from their atlases.</summary>
+    internal void DrawFromSheet()
+    {
+        onSheet = true;
+        foreach (var p in AllPictures()) p.OnSheet = true;
+    }
+    bool onSheet;
 
     bool preparing;
     /// <summary>The symbols flattened when they were drawn, not by <see cref="Prepare"/>.</summary>
@@ -213,13 +418,13 @@ public sealed partial class NativePictures
     {
         var files = new List<string>();
         foreach (var p in AllPictures())
-            foreach (var q in p.Quads)
+            foreach (var q in p.AllQuads())
                 if (!string.IsNullOrEmpty(q.File) && !files.Contains(q.File)) files.Add(q.File);
         return files;
     }
 
     IEnumerable<NativePicture> AllPictures() =>
-        cache.Values.Concat(StretchedPictures()).Concat(sweeps.Values.Concat(tracks.Values).SelectMany(s => s.Parts.Where(q => q.Pictures != null).SelectMany(q => q.Pictures)));
+        cache.Values.Concat(StretchedPictures()).Concat(MadeLater()).Concat(sweeps.Values.Concat(tracks.Values).SelectMany(s => s.Parts.Where(q => q.Pictures != null).SelectMany(q => q.Pictures)));
 
     /// <summary>The files of the pages the pictures hold now.</summary>
     internal List<string> HeldFiles() => pages.Keys.ToList();
@@ -234,6 +439,11 @@ public sealed partial class NativePictures
 
     // the pages the pictures lie in; a picture keeps its page's texture as long as this one does
     readonly Dictionary<string, Texture2D> pages = new();
+    /// <summary>The sizes of the pages, from the layouts: a worker has no texture to ask.</summary>
+    internal IReadOnlyDictionary<string, Vector2> PageSizes => sizes;
+    readonly Dictionary<string, Vector2> sizes = new();
+    Vector2 SizeOf(Texture2D tex, string file) => tex?.GetSize() ?? (sizes.TryGetValue(file, out var size) ? size : default);
+
     Texture2D Page(string file)
     {
         if (pages.TryGetValue(file, out var t)) return t;
@@ -248,7 +458,7 @@ public sealed partial class NativePictures
     NativePicture Flatten(string symbol, int frame, Transform2D place, int nested, Func<string, string, bool> keep, string within, int from, int to,
         Vector2? fit = null, int outer = 0)
     {
-        var p = new NativePicture();
+        var p = new NativePicture { OnSheet = onSheet };
         if (Found(symbol) is { } f)
             Walk(new Walker { Owner = this, To = p, Nested = nested, Keep = keep, Within = within, From = from, UpTo = to, Frame = frame, Fit = fit }, f.Scope, f.Id, within == null ? frame : outer, place);
         else p.Left.Add("no symbol " + symbol);
@@ -257,11 +467,12 @@ public sealed partial class NativePictures
 
     /// <summary>Walks the symbol into the walker's picture, whose list is then as long as its pieces.
     /// <paramref name="own"/> is the scale the symbol's grid works by, <paramref name="place"/>'s when null.</summary>
-    void Walk(Walker w, UiScope scope, int id, int frame, Transform2D place, Transform2D? own = null)
+    void Walk(Walker w, UiScope scope, int id, int frame, Transform2D place, Transform2D? own = null, Grid grid = null)
     {
         Flattened++;
         pieces.Clear();
-        w.Symbol(scope, id, frame, place, own ?? place, Colors.White, false, null, null, 0);
+        if (w.Nested != Walker.Plays || !w.Loop(scope, id, place, own ?? place, Colors.White, false, grid, null, 0))
+            w.Symbol(scope, id, frame, place, own ?? place, Colors.White, false, grid, null, 0);
         w.To.Quads.AddRange(pieces);
     }
 
@@ -277,6 +488,14 @@ public sealed partial class NativePictures
 
     /// <summary>Where the symbol's first frame has a child, null when it has none of that name.</summary>
     public Vector2? PlaceOf(string symbol, string child) => TransformOf(symbol, child)?.Origin;
+
+    /// <summary>The depth of a child in the symbol's first frame, null when it has none of that name.</summary>
+    public int? DepthOf(string symbol, string child)
+    {
+        foreach (var k in Read(symbol)?.Children ?? [])
+            if (k.Name == child && k.First == 0) return k.Depth;
+        return null;
+    }
 
     /// <summary>How the symbol's first frame places a child, null when it has none of that name.</summary>
     public Transform2D? TransformOf(string symbol, string child)
@@ -349,6 +568,12 @@ public sealed partial class NativePictures
         return null;
     }
 
+    /// <summary>The symbol's own box, null when the data has no such symbol.</summary>
+    public Rect2? BoundsOf(string symbol) => Read(symbol) is { } s ? NativeArt.Box(s.Bounds) : null;
+
+    /// <summary>The middle cell of the symbol's scale-9 grid, null without one.</summary>
+    public Rect2? GridOf(string symbol) => NativeArt.Box(Read(symbol)?.Scale9) is var g && g.HasArea() ? g : null;
+
     /// <summary>The box a child of the symbol's first frame takes, null when it has none of that name.</summary>
     public Rect2? BoundsOf(string symbol, string child)
     {
@@ -374,6 +599,20 @@ public sealed partial class NativePictures
         if (Found(symbol) is { } f)
             foreach (var k in f.Scope.Read(f.Id)?.Children ?? [])
                 if (k.Name == child && ClassOf(f.Scope, k) is { } c) return c;
+        return null;
+    }
+
+    /// <summary>The colour matrix filter (4 rows of 5) on the child a part of <see cref="Tracks"/> was made from, null without one.</summary>
+    internal float[] ColorMatrixOf(string symbol, NativeSweep.Part part)
+    {
+        if (Found(symbol) is not { } f) return null;
+        foreach (var k in f.Scope.Read(f.Id)?.Children ?? [])
+        {
+            if (k.Depth != part.Depth || k.First != part.First || k.Filters is not System.Text.Json.Nodes.JsonArray filters) continue;
+            foreach (var filter in filters)
+                if (filter?["matrix"] is System.Text.Json.Nodes.JsonArray { Count: 20 } m)
+                    return m.Select(static v => float.Parse(v.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        }
         return null;
     }
 
@@ -452,8 +691,43 @@ public sealed partial class NativePictures
             stretched[symbol] = new Stretched(part, -1 - frame, w, h, p, last);
             stretchedCount++;
         }
-        if (!p.Ready && !preparing) p.TakeTextures(Page);
+        Textured(p);
         if (p.Left.Count > 0) Fail(symbol + ": " + p.Left[0]);
+        return p;
+    }
+
+    /// <summary>The class <paramref name="content"/> put into <paramref name="symbol"/>'s child <paramref name="child"/> and the symbol
+    /// then made <paramref name="width"/> wide: the class is cut by the symbol's grid, whose reach is the class's own box, and keeps
+    /// its height. In the symbol's own units, its place left out. The last widths stay made; null when the movies lack the class.</summary>
+    public NativePicture Through(string symbol, string child, string content, float width)
+    {
+        if (Found(symbol) is not { } outer || Found(content) is not { } f) return null;
+        stretched.TryGetValue(content, out var last);
+        for (var s = last; s != null; s = s.Next)
+            if (s.W == width && s.H == 0 && s.Part == symbol)
+            {
+                Textured(s.Picture);
+                return s.Picture;
+            }
+        if (stretchedCount >= MaxStretched) { stretched.Clear(); stretchedCount = 0; last = null; }
+        var inner = TransformOf(symbol, child) ?? Transform2D.Identity;
+        var box = (inner * Get(content).Bounds).Abs();
+        float sx = box.Size.X > 0.0001f ? width / box.Size.X : 1;
+        var p = new NativePicture { OnSheet = onSheet };
+        var walker = new Walker { Owner = this, To = p, Nested = Walker.Plays, From = int.MinValue, UpTo = int.MaxValue };
+        if (NativeArt.Box(outer.Scope.Read(outer.Id)?.Scale9) is var g && g.HasArea())
+            Walk(walker, f.Scope, f.Id, 0, inner, Transform2D.Identity, new Grid
+            {
+                Nine = new NineCtx { Grid = g, Bounds = box, Sx = sx, Sy = 1 },
+                Outer = Transform2D.Identity,
+                Shift = new Vector2(box.Position.X * (sx - 1), 0),
+                Inner = inner,
+            });
+        else Walk(walker, f.Scope, f.Id, 0, new Transform2D(new Vector2(sx, 0), new Vector2(0, 1), Vector2.Zero) * inner);
+        stretched[content] = new Stretched(symbol, 0, width, 0, p, last);
+        stretchedCount++;
+        Textured(p);
+        if (p.Left.Count > 0) Fail(content + ": " + p.Left[0]);
         return p;
     }
 
@@ -472,7 +746,7 @@ public sealed partial class NativePictures
             stretched[symbol] = new Stretched(child, frame, size.X, size.Y, p, last);
             stretchedCount++;
         }
-        if (!p.Ready && !preparing) p.TakeTextures(Page);
+        Textured(p);
         if (p.Left.Count > 0) Fail(symbol + ": " + p.Left[0]);
         return p;
     }
@@ -615,7 +889,79 @@ public sealed partial class NativePictures
         public int Frame;
         /// <summary>The size the symbol's own children get instead of their placement; null leaves them where they are.</summary>
         public Vector2? Fit;
-        bool grey;
+        bool grey, inLoop;
+        Color plus = new(0, 0, 0, 0);
+        /// <summary>The outlines of the mask over the children being walked, in a loop only: its pieces are cut to them one by one,
+        /// because the pictures of a loop share their layer with others.</summary>
+        Vector2[][] stencil;
+
+        /// <summary><see cref="Nested"/>: the clips play on their own (<see cref="NativePicture.Loops"/>).</summary>
+        public const int Plays = -1;
+
+        // apart from the walk, whose every child would make the lambda's object
+        static Vector2[][] Outlines(LayoutSymbol shape, Transform2D at) => Array.ConvertAll(shape.Paths, path => Array.ConvertAll(Points(path), v => at * v));
+
+        /// <summary>Takes a clip that plays as a loop of the picture; false when it is none. The clips inside a loop step with it.</summary>
+        public bool Loop(UiScope scope, int id, Transform2D xf, Transform2D own, Color mul, bool add, Grid grid, Rect2? clip, int depth)
+        {
+            if (scope.Read(id) is not { Kind: LayoutSymbol.Kinds.Sprite, Frames: > 1, Stops: false } sym) return false;
+            int before = Owner.pieces.Count, texts = To.Texts.Count;
+            var loop = new PictureLoop { At = before, Frames = sym.Frames };
+            inLoop = true;
+            foreach (int n in Steps(scope, sym))
+            {
+                Nested = n;
+                Symbol(scope, id, n, xf, own, mul, add, grid, clip, depth);
+                var shown = Owner.pieces.GetRange(before, Owner.pieces.Count - before).ToArray();
+                Owner.pieces.RemoveRange(before, shown.Length);
+                if (loop.Runs.Count > 0 && loop.Runs[^1] is var (from, _, last))
+                {
+                    To.Texts.RemoveRange(texts, To.Texts.Count - texts);
+                    if (Same(last, shown)) { loop.Runs[^1] = (from, sym.Frames, last); continue; }
+                    loop.Runs[^1] = (from, n, last);
+                }
+                else texts = To.Texts.Count;
+                loop.Runs.Add((n, sym.Frames, shown));
+            }
+            inLoop = false;
+            Nested = Plays;
+            if (loop.Runs.Count == 1) Owner.pieces.AddRange(loop.Runs[0].Quads);      // nothing in it moves
+            else (To.Loops ??= new()).Add(loop);
+            return true;
+        }
+
+        static bool Same(PictureQuad[] a, PictureQuad[] b)
+        {
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (!a[i].Same(b[i])) return false;
+            return true;
+        }
+
+        // the frames in which something of the clip may change: all of them when a clip in it plays too
+        IEnumerable<int> Steps(UiScope scope, LayoutSymbol sym)
+        {
+            var steps = new SortedSet<int> { 0 };
+            foreach (var c in sym.Children)
+            {
+                if (HoldsClips(scope, c, 0)) return Enumerable.Range(0, sym.Frames);
+                steps.Add(c.First);
+                if (c.Last < sym.Frames) steps.Add(c.Last + 1);
+                foreach (var mv in c.Moves) steps.Add(mv.Frame);
+            }
+            return steps.Where(n => n >= 0 && n < sym.Frames);
+        }
+
+        bool HoldsClips(UiScope scope, LayoutSymbol.Child c, int depth)
+        {
+            int id = c.Id;
+            if (id < 0)
+            {
+                if (Owner.FoundClass(c.Class) is not { } r) return false;
+                (scope, id) = r;
+            }
+            return depth < MaxDepth && scope.Read(id) is { Kind: LayoutSymbol.Kinds.Sprite } sym
+                && (sym.Frames > 1 && !sym.Stops || Array.Exists(sym.Children, k => HoldsClips(scope, k, depth + 1)));
+        }
 
         /// <summary>Deeper than any symbol of the game's movies nests; a loop in broken data ends here.</summary>
         const int MaxDepth = 24;
@@ -651,6 +997,8 @@ public sealed partial class NativePictures
         void Sprite(LayoutSymbol sym, UiScope scope, int frame, Transform2D xf, Color mul, bool add, Grid grid, Rect2? clip, int depth)
         {
             List<(int Until, Rect2 Rect)> masks = null;
+            Vector2[][] outlines = null, outer = stencil;
+            int outlined = -1;
             foreach (var c in sym.Children)
             {
                 if (c.First > frame || c.Last < frame) continue;
@@ -697,13 +1045,22 @@ public sealed partial class NativePictures
                     Rect2? box = image is { } mask ? new Rect2(Vector2.Zero, mask.Region.Size) : cs.Bounds != null ? NativeArt.Box(cs.Bounds) : null;
                     if (box is not { } mb || !Straight(at)) { To.Left.Add("mask"); continue; }
                     (masks ??= new()).Add((c.Clip, (at * mb).Abs()));
+                    if (inLoop && grid == null && cs is { Kind: LayoutSymbol.Kinds.Shape, Fills.Length: 0 })
+                        (outlines, outlined) = (Outlines(cs, at), c.Clip);
                     continue;
                 }
                 if (!visible || col.MulA <= 0) continue;
                 bool childAdd = add || lights;       // SWF blend mode 8: add
                 // an additive light painted over by one colour: the lights of the packs are white, so that colour is what is left
                 if (childAdd && col is { MulR: 0, MulG: 0, MulB: 0, AddA: 0 }) col = new(col.AddR / 255, col.AddG / 255, col.AddB / 255, col.MulA, 0, 0, 0, 0);
-                if (col.AddR != 0 || col.AddG != 0 || col.AddB != 0 || col.AddA != 0) To.Left.Add(c.Name is { Length: > 0 } ? $"colour offset on {c.Name}" : $"colour offset at depth {c.Depth}");
+                var untinted = plus;
+                if (col.AddA == 0 && (Nested == Plays || inLoop))
+                {
+                    plus += NativeArt.Plus(col) * mul with { A = 0 };
+                    col = col with { AddR = 0, AddG = 0, AddB = 0 };
+                }
+                // one step of 255 is the rounding of a tint that says "white, almost not"
+                if (Math.Abs(col.AddR) > 1 || Math.Abs(col.AddG) > 1 || Math.Abs(col.AddB) > 1 || Math.Abs(col.AddA) > 1) To.Left.Add(c.Name is { Length: > 0 } ? $"colour offset on {c.Name}" : $"colour offset at depth {c.Depth}");
                 var tint = mul * NativeArt.Mul(col);
                 var cut = clip;
                 if (masks != null)
@@ -714,13 +1071,16 @@ public sealed partial class NativePictures
                     if (cs.Bounds != null) Field(cs, c.Name, c.Filters, at);
                     continue;
                 }
+                stencil = c.Depth <= outlined ? outlines : outer;
                 var inner = grid == null ? null : new Grid { Nine = grid.Nine, Outer = grid.Outer, Shift = grid.Shift, Inner = grid.Inner * m };
                 grey |= takes;
-                if (image is { } im) { Bitmap(null, im.File, im.Region, Transform2D.Identity, at, tint, childAdd, inner, cut); grey = before; continue; }
-                int frames = Nested == 0 ? 1 : cs.Frames;
+                if (image is { } im) { Bitmap(null, im.File, im.Region, Transform2D.Identity, at, tint, childAdd, inner, cut); (grey, plus) = (before, untinted); continue; }
+                if (Nested == Plays && Loop(childScope, id, at, m, tint, childAdd, inner, cut, depth + 1)) { (grey, plus) = (before, untinted); continue; }
+                int frames = Nested <= 0 || inLoop && cs.Stops ? 1 : cs.Frames;
                 Symbol(childScope, id, depth == 0 && Within != null ? Frame : frames > 1 ? Nested % frames : 0, at, m, tint, childAdd, inner, cut, depth + 1);
-                grey = before;
+                (grey, plus) = (before, untinted);
             }
+            stencil = outer;
         }
 
         void Field(LayoutSymbol text, string name, System.Text.Json.Nodes.JsonNode filters, Transform2D at) => To.Texts.Add(FieldOf(text, name, filters, at));
@@ -751,7 +1111,11 @@ public sealed partial class NativePictures
                 Texture2D tex = null;
                 string file = null;
                 Rect2 region;
-                if (scope.AtlasPiece(id) is { } piece) (file, region) = piece;
+                if (scope.AtlasPiece(id) is { } piece)
+                {
+                    (file, region) = piece;
+                    if (!Owner.sizes.ContainsKey(file)) Owner.sizes[file] = scope.AtlasSize(id);
+                }
                 else if (Owner.preparing) { To.NeedsTexture = true; continue; }
                 else if (scope.Bitmap(id) is { } whole)
                 {
@@ -784,7 +1148,7 @@ public sealed partial class NativePictures
             var box = new Rect2(at[0], Vector2.Zero);
             foreach (var p in at) box = box.Expand(p);
             if (clip is { } c && !c.Encloses(box)) { To.Left.Add("polygon cut by a mask"); return; }
-            Owner.pieces.Add(new PictureQuad { Dst = box, Mul = color, Add = add, Grey = grey, Outline = at });
+            Owner.pieces.Add(new PictureQuad { Dst = box, Mul = color, Add = add, Grey = grey, Shape = PictureShape.Of(at, null, plus) });
         }
 
         void Bitmap(Texture2D tex, string file, Rect2 region, Transform2D fm, Transform2D xf, Color mul, bool add, Grid grid, Rect2? clip)
@@ -793,8 +1157,47 @@ public sealed partial class NativePictures
             if (grid == null) { Put(tex, file, region, new Rect2(Vector2.Zero, size), xf * fm, mul, add, clip); return; }
             var inGrid = grid.Inner * fm;
             // a turn that moves no pixel over the bitmap is dropped, as the shape drawing does
-            if (Math.Abs(inGrid.X.Y) * size.X > 0.5f || Math.Abs(inGrid.Y.X) * size.Y > 0.5f) { To.Left.Add("turned grid piece"); return; }
+            if (Math.Abs(inGrid.X.Y) * size.X > 0.5f || Math.Abs(inGrid.Y.X) * size.Y > 0.5f) { Turned(tex, file, region, inGrid, grid, mul, add, clip); return; }
             Cells(tex, file, region, new Rect2(inGrid.Origin, size * new Vector2(inGrid.X.X, inGrid.Y.Y)), grid, mul, add, clip);
+        }
+
+        /// <summary>A bitmap that stands turned in a grid sprite: its points go through the turn, their cell and the sprite's place
+        /// (Scale9GridInfo::Transform, sfr_render_05e.cpp:162), so within one cell it stays whole and over a line it is parted.</summary>
+        void Turned(Texture2D tex, string file, Rect2 region, Transform2D inGrid, Grid grid, Color mul, bool add, Rect2? clip)
+        {
+            var g = grid.Nine.Grid;
+            var size = region.Size;
+            var corners = new[] { inGrid.Origin, inGrid * new Vector2(size.X, 0), inGrid * size, inGrid * new Vector2(0, size.Y) };
+            var box = new Rect2(corners[0], Vector2.Zero);
+            foreach (var c in corners) box = box.Expand(c);
+            bool Over(float line, float from, float to) => from < line - 0.01f && to > line + 0.01f;
+            Vector2 At(Vector2 p) => grid.Outer * grid.Point(p.X, p.Y);
+            if (!Over(g.Position.X, box.Position.X, box.End.X) && !Over(g.End.X, box.Position.X, box.End.X)
+                && !Over(g.Position.Y, box.Position.Y, box.End.Y) && !Over(g.End.Y, box.Position.Y, box.End.Y))
+            {
+                Vector2 o = At(corners[0]);
+                Put(tex, file, region, new Rect2(Vector2.Zero, size), new Transform2D((At(corners[1]) - o) / size.X, (At(corners[3]) - o) / size.Y, o), mul, add, clip);
+                return;
+            }
+            if (Owner.SizeOf(tex, file) is not { X: > 0, Y: > 0 } page) { To.Left.Add("no bitmap"); return; }       // it tells where the points lie in the page
+            var back = inGrid.AffineInverse();
+            float[] xs = { Math.Min(box.Position.X, g.Position.X) - 1, g.Position.X, g.End.X, Math.Max(box.End.X, g.End.X) + 1 };
+            float[] ys = { Math.Min(box.Position.Y, g.Position.Y) - 1, g.Position.Y, g.End.Y, Math.Max(box.End.Y, g.End.Y) + 1 };
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                {
+                    var cell = new Vector2[] { new(xs[i], ys[j]), new(xs[i + 1], ys[j]), new(xs[i + 1], ys[j + 1]), new(xs[i], ys[j + 1]) };
+                    foreach (var piece in Geometry2D.IntersectPolygons(corners, cell))
+                    {
+                        if (piece.Length < 3) continue;
+                        var uvs = new Vector2[piece.Length];
+                        for (int k = 0; k < piece.Length; k++) (uvs[k], piece[k]) = ((region.Position + back * piece[k]) / page, At(piece[k]));
+                        var dst = new Rect2(piece[0], Vector2.Zero);
+                        foreach (var p in piece) dst = dst.Expand(p);
+                        if (clip is { } c && !c.Encloses(dst)) To.Cut = To.Cut is { } old ? old.Merge(c) : c;
+                        Owner.pieces.Add(new PictureQuad { Tex = tex, File = file, Src = region, Dst = dst, Mul = mul, Add = add, Grey = grey, Shape = PictureShape.Of(piece, uvs, plus) });
+                    }
+                }
         }
 
         /// <summary>A grid shape's bitmap cut at the grid's lines, each cell at its stretched place.</summary>
@@ -822,11 +1225,36 @@ public sealed partial class NativePictures
                 }
         }
 
+        /// <summary>What a mask leaves of a bitmap, as polygons.</summary>
+        void CutOut(Texture2D tex, string file, Rect2 src, Rect2 local, Transform2D xf, Color mul, bool add, Rect2 room)
+        {
+            if (!(xf * local).Intersects(room)) return;
+            if (Owner.SizeOf(tex, file) is not { X: > 0, Y: > 0 } page) { To.Left.Add("no bitmap"); return; }       // it tells where the points lie in the page
+            var back = xf.AffineInverse();
+            var scale = src.Size / local.Size;
+            var corners = new[] { xf * local.Position, xf * new Vector2(local.End.X, local.Position.Y), xf * local.End, xf * new Vector2(local.Position.X, local.End.Y) };
+            foreach (var hole in stencil ?? new[] { new[] { room.Position, new(room.End.X, room.Position.Y), room.End, new(room.Position.X, room.End.Y) } })
+                foreach (var piece in Geometry2D.IntersectPolygons(corners, hole))
+                {
+                    if (piece.Length < 3) continue;
+                    var dst = new Rect2(piece[0], Vector2.Zero);
+                    foreach (var v in piece) dst = dst.Expand(v);
+                    if (dst.Size.X < 0.05f || dst.Size.Y < 0.05f) continue;      // a sliver no pixel shows
+                    var uvs = Array.ConvertAll(piece, v => (src.Position + (back * v - local.Position) * scale) / page);
+                    Owner.pieces.Add(new PictureQuad { Tex = tex, File = file, Src = src, Dst = dst, Mul = mul, Add = add, Grey = grey, Shape = PictureShape.Of(piece, uvs, plus) });
+                }
+        }
+
         void Put(Texture2D tex, string file, Rect2 src, Rect2 local, Transform2D xf, Color mul, bool add, Rect2? clip)
         {
             bool plain = Straight(xf) && xf.X.X > 0 && xf.Y.Y > 0;
-            var q = new PictureQuad { Tex = tex, File = file, Src = src, Mul = mul, Add = add, Grey = grey, Turned = !plain, Xf = xf, Dst = local };
+            var q = new PictureQuad { Tex = tex, File = file, Src = src, Mul = mul, Add = add, Grey = grey, Shape = PictureShape.Of(null, null, plus), Turned = !plain, Xf = xf, Dst = local };
             if (plain) q.Dst = new Rect2(xf.Origin + local.Position * new Vector2(xf.X.X, xf.Y.Y), local.Size * new Vector2(xf.X.X, xf.Y.Y));
+            if (inLoop && clip is { } room && (stencil != null || !plain) && tex != null | file != null && (stencil != null || !room.Encloses(xf * local)))
+            {
+                CutOut(tex, file, src, local, xf, mul, add, room);
+                return;
+            }
             if (clip is { } c)
             {
                 if (!plain) { if (!c.Encloses(xf * local)) To.Cut = To.Cut is { } old ? old.Merge(c) : c; }

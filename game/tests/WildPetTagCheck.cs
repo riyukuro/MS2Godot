@@ -50,7 +50,7 @@ public partial class WildPetTagCheck : Node3D
         var owned = AddNpc(row, Pet(Owner));
         Check(tags.ShownName(owned) == petName, $"an owned one shows '{tags.ShownName(owned)}', want '{petName}'");
         var nameless = AddNpc(new NpcRow { Id = 1, Nametag = true });
-        Check(tags.TagNode(nameless) == null, "a plain npc without a name has a tag");
+        Check(tags.SignOf(nameless) == null, "a plain npc without a name has a tag");
 
         // the name options off: CPet is tested before CNpc's friendly value picks one of them
         AddChild(new Camera3D { Position = new Vector3(0, 1, 5), Current = true });
@@ -60,7 +60,7 @@ public partial class WildPetTagCheck : Node3D
         var status = GameOptions.Current?.StatusOption;
         Check(status != null, "no option store");
         async System.Threading.Tasks.Task Frames() { for (int i = 0; i < 3; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
-        bool Drawn(Node3D root) => tags.TagNode(root)?.Visible == true;
+        bool Drawn(Node3D root) => tags.SignOf(root)?.Visible == true;
         if (status != null)
         {
             foreach (bool on in new[] { true, false })

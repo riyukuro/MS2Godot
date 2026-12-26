@@ -120,7 +120,7 @@ public partial class HudScene
         bool compact = touchPlaced && touchLayout.IsCompact;
         SizeHighlightMenu();
         if (playerInfo != null) playerInfo.MessageLift = compact ? bottomAlign.Height : 0;     // a quest's progress over the icons at the health globe
-        bool page = phoneHouse != null;
+        bool page = phoneHouse != null && housePage;
         if (!compact && !phoneChatOpen && !windowOver && !page && !touchFolding) return;
         if (!compact) touchAway = 0;
         touchFolding = compact || phoneChatOpen || windowOver || page;
@@ -293,19 +293,29 @@ public partial class HudScene
 
     int touchHelpAt;        // the place it has
 
-    /// <summary>The help's box in the middle of the window: under the boss bar's place, in that (the help is away in a fight), or above
-    /// the cast bar's. It takes the first that is clear of the other parts and keeps it while it is.</summary>
+    /// <summary>The help's box in the middle of the window: under the boss bar's place, in that (the help is away in a fight), above
+    /// the cast bar's, or under the Design Lab's window. It takes the first that is clear of the other parts and keeps it while it is.</summary>
     Rect2 TouchHelpPlace(Vector2 size)
     {
         if (size.X <= 0f) return default;
-        for (int i = -1; i < 3; i++)
+        for (int i = -1; i < 4; i++)
         {
             var r = At(i < 0 ? touchHelpAt : i);
             if (!TouchHelpFree(r)) continue;
             if (i >= 0) touchHelpAt = i;
             return r;
         }
-        return At(touchHelpAt = 0);
+        // no place is free: rather over a part of the HUD than under the buttons of a house, the strip of its pieces or the Design Lab's
+        // window, and under notice buttons only where nothing else is left. Where every place is, it comes when they are gone
+        for (int n = 0; n < 8; n++)
+        {
+            int i = n & 3;
+            var r = At(i);
+            if (TouchHelpUnder(r) || n < 4 && UnderNotices(r)) continue;
+            touchHelpAt = i;
+            return r;
+        }
+        return default;
 
         Rect2 At(int place)
         {
@@ -314,16 +324,21 @@ public partial class HudScene
             {
                 0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneCardBox is { Size.X: > 0f } card ? card.End.Y + gap : 0f),
                 1 => touchLayout.InsetTop + gap,
+                3 => LabConsoleBox.End.Y + gap,
                 _ => (touchPlaces.Width(TouchHudPart.CastBar) > 0f ? touchPlaces.Y(TouchHudPart.CastBar) : touchLayout.Height * .75f) - gap - size.Y,
             };
             return new Rect2(new Vector2((touchLayout.Width - size.X) * .5f, y).Round(), size);
         }
     }
 
+    bool TouchHelpUnder(Rect2 r) => PhoneCardBox is { Size.X: > 0f } card && card.Intersects(r)
+        || PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r) || LabConsoleBox is { Size.X: > 0f } console && console.Intersects(r);
+
+    bool UnderNotices(Rect2 r) => NoticeButtonsBox is { Size.X: > 0f } notices && notices.Intersects(r);
+
     bool TouchHelpFree(Rect2 r)
     {
-        if (PhoneCardBox is { Size.X: > 0f } card && card.Intersects(r)) return false;
-        if (PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r)) return false;
+        if (TouchHelpUnder(r) || UnderNotices(r)) return false;
         for (var part = TouchHudPart.StatBar; (int)part < TouchParts; part++)
         {
             // a cast is short, the kill combo is a fight's, and an entrance is measured before it shows: their places are kept while they show nothing

@@ -734,6 +734,7 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneFurniture();
         optionDialog?.RefreshScaleRange();      // an open Interface tab: the UI scale slider's range follows the window
         damageEffect?.Align(window);
+        questArrowSigns?.Rescale(u);
         playerNameTag?.Resize(window);
         playerBar?.Resize(window);
         epGauge?.Resize(window);
@@ -780,6 +781,7 @@ public partial class HudScene : Node, IUiStageHost
             ChatLog.RestackWindows((int)stage.StageW, (int)stage.StageH, StageMargins.BottomOfStage(hudModel.IsFeatureEnabled(StageMargins.AdventureLevelFeature)));
         var window = ScreenMode.PixelSize(GetWindow());
         damageEffect?.Align(window);
+        questArrowSigns?.Rescale(u);
         playerNameTag?.Resize(window);
         playerBar?.Resize(window);
         epGauge?.Resize(window);
@@ -898,6 +900,7 @@ public partial class HudScene : Node, IUiStageHost
             Dead = () => Ms2Godot.Net.LiveSession.Instance?.Me.Dead == true,
             RevivalBlocked = () => Ms2Godot.Net.LiveSession.Instance?.OwnRevivalBlocked == true,
         });
+        nameTag.TombBar = tombBar;
         AddChild(damageText = new DamageText(assets, constants, window));                // UIDamageText
         WatchDamageNumbers();
         WatchMinimapPings();
@@ -5235,6 +5238,7 @@ public partial class HudScene : Node, IUiStageHost
             FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f),
             MenuButtonLabels = MenuButtonLabelsOption,   // our "Show button labels" (null: feature 0xc4 decides)
             OpenExternalWeb = WebBrowser.OpenExternal,   // UIObject::vfunc_45 "externalWeb"
+            ClosePopupMenu = ClosePopupMenu,
             BlockManager = () => Ms2Godot.Net.LiveSession.Instance?.Blocks,   // GetBlockManager()
             OpenWebPage = WebBrowser.Navigate,           // UIObject::vfunc_45 "webPage"
             OpenWorldMapAtField = LinkOpenWorldMap,      // UIObject::vfunc_45 "worldmap"
