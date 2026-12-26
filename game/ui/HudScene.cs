@@ -8434,6 +8434,7 @@ public partial class HudScene : Node, IUiStageHost
         SystemText?.Native?.Step();
         TickNativeNotices();
         TickNativeSidePopup();
+        TickNativeChapterBook();
         mastery?.Process(Godot.Time.GetTicksMsec());
         CastingBar?.Process();               // UICastingBar::vfunc_15: an expired cast finishes
         GuideEvent?.Process();                // UIGuideEvent::vfunc_15: the arrows, the summary's expiry

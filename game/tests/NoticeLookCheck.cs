@@ -196,7 +196,17 @@ public partial class NoticeLookDriver : Node
         || name == "letter" && frame is 5 or 20 or 75 or 150 || name == "guilds" && frame == 70
         // the movie breaks this line one word early in the other font, and its notes stand up to a pixel apart once one has gone
         || name == "note-boss-font" || name == "note-three" && frame == 120
-        || name.Contains("-long") || name.Contains("-text");
+        || name.Contains("-long") || name.Contains("-text")
+        // the movie's view fades a speaker behind a mask twice as they come and go, with the picture and with its mask
+        || (name == "side-talk" || name == "side-war") && frame == 184 || name == "side-bottom" && frame != 60
+        // a chapter's name is a picture of letters the movie draws a little larger than they are: letters at a part of a pixel
+        || name.StartsWith("book-name") && frame == 250
+        // in the other font, and with one story in this one, the movie offers to scroll a story of which every line is seen
+        || name is "book-font" or "book-goes-font" or "book-item"
+        // the light that runs over the pressed button is a sixtieth of a second apart
+        || name.StartsWith("book-goes") && frame == 205
+        // the movie's book is larger than this window, and what ends the page lies below it: ours is made as large as fits
+        || name.StartsWith("book") && name.Contains("-scale150");
 
     void Judge(string name, Image movie, Image ours, bool edgesOnly)
     {
@@ -213,6 +223,10 @@ public partial class NoticeLookDriver : Node
         if (name.StartsWith("emergency-text")) off = [off[0], off[1], off[2], Math.Max(0, off[3])];
         // the movie's notes keep the plain size's width and height too
         if (name.StartsWith("note-") && name.Contains("-text")) off = [off[0], off[1], Math.Min(0, off[2]), Math.Min(0, off[3])];
+        // the side talk grows upwards with a longer text; the movie's balloon keeps the height of the plain size
+        if (name.StartsWith("side-talk-long-text")) off = [off[0], Math.Max(0, off[1]), off[2], off[3]];
+        // almost gone, and faded twice by the movie's view (see EdgesOnly): what is left of it is too faint to have an edge
+        if (name == "side-talk-190" && apart == 0) off = [0, 0, 0, 0];
         if (a.HasArea() && b.HasArea() && off.Any(o => Math.Abs(o) > 1)) Fail($"{name}: an edge stands off");
         if (a.HasArea() != b.HasArea()) Fail($"{name}: drawn {a.Size} and {b.Size}");
         if (Arg("--out") is not { } dir) return;
@@ -383,6 +397,8 @@ public partial class NoticeLookDriver : Node
         await Ticker(how, all);
         await Notes(how, all);
         await Rewards(how, all);
+        await SideTalk(how, all);
+        await ChapterPage(how, all);
     }
 
     async Task Run()

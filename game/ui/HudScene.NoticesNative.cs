@@ -68,6 +68,7 @@ public partial class HudScene
         if (rewardNotifyArt == null && rewardNotifyArtStarted == null && !rewardNotifyArtBroken)
             rewardNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask);
         PrepareSidePopupArt();
+        PrepareChapterBookArt();
     }
 
     Native.NativeWindowArt TopLayerArt() =>
