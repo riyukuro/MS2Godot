@@ -275,8 +275,7 @@ public sealed class GameMenuHost : NativeWindowHost, INativeGameMenu
     void OnHover(GameMenuPart part, GameMenuEntry entry)
     {
         if (!NextTooltip(false, 0)) return;
-        // a group says itself what it is: its list opens
-        if (part is GameMenuPart.None or GameMenuPart.Portrait or GameMenuPart.List or GameMenuPart.Quest || entry?.Rows != null) return;
+        if (part is GameMenuPart.None or GameMenuPart.Portrait or GameMenuPart.List or GameMenuPart.Quest) return;
         if (entry == null)
         {
             // the small buttons have their own texts in the movie
@@ -292,7 +291,7 @@ public sealed class GameMenuHost : NativeWindowHost, INativeGameMenu
         }
         // a row that is off says nothing, an entry that is off says why
         if (part == GameMenuPart.Row && !entry.Enabled) return;
-        if (controller.GetTooltip([entry.Name]) is not { } tip) return;
+        if (controller.GetTooltip([entry.Name]) is not { } tip) return;   // a group has none: its list opens
         if (part == GameMenuPart.Row)
         {
             var r = Menu.RowBox(entry.Parent, entry.Parent.Rows.IndexOf(entry));

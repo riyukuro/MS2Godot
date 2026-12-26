@@ -229,7 +229,6 @@ public sealed class GameMenuWindow : IDrawnWindow
     void Arranged()
     {
         if (HoverPart != GameMenuPart.None && !Shows(HoverPart)) SetHover(GameMenuPart.None, null);
-        if (!Shows(pressPart)) (pressPart, pressEntry) = (GameMenuPart.None, null);
         Rearranged?.Invoke();
         MarkAll();
     }

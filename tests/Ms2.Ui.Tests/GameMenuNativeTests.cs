@@ -154,6 +154,16 @@ public partial class GameMenuTests
         var still = f.Middle("charactergroup");
         To("a step on the button, lists" + Lists(), (still.X + 3, still.Y)); o.Add("then" + Lists());
         To("away", out_); To("group again", still); o.Add("then" + Lists()); To("away", out_);
+        // or came over another entry
+        To("group", still); Down("down"); Up("up"); o.Add("then" + Lists());
+        To("another entry", f.Middle(top.First(t => !t.Group).Name)); o.Add("then" + Lists()); To("group again", still); o.Add("then" + Lists()); To("away", out_);
+        // the pet goes while the mouse rests on its icon (ours takes the tooltip away at once, the movie with the next move), and while the button is held on it
+        IGameMenuView view = own ? f.Own : new GameMenuMovie(f.H);
+        view.SetPetInfo(true, 1, 0); f.Run(5);
+        To("pet", In(20, 145)); view.SetPetInfo(false, 1, 0); f.Run(20); To("no pet, away", out_);
+        view.SetPetInfo(true, 1, 0); f.Run(5);
+        To("pet", In(20, 145)); Down("down"); view.SetPetInfo(false, 1, 0); f.Run(20); Up("no pet, up"); To("group", still); o.Add("then" + Lists()); To("away", out_);
+        view.SetPetInfo(true, 1, 0); f.Run(5);
         bool Lies() => f.Pos("charactergroup", "inven") != "none";
         foreach (var (what, act) in new (string, Action)[]
         {
@@ -173,6 +183,50 @@ public partial class GameMenuTests
             To("over " + part, In(x, y)); Down("down " + part); Up("up " + part); To("away", out_);
         }
         return o;
+    }
+
+    /// <summary>The sounds of a press on each part, the locked entries among them.</summary>
+    static List<string> Sounds(bool own)
+    {
+        var f = new MenuForm(own);
+        var got = new List<string>();
+        var o = new List<string>();
+        IGameMenuView v = own ? f.Own : new GameMenuMovie(f.H);
+        var e = (AsDisplayObject)f.H.Entity;
+        void Press(string what, (double X, double Y) at, (double X, double Y)? by = null)
+        {
+            if (by is { } b) { f.P.MouseMove(b.X, b.Y); f.Run(20); }
+            f.P.MouseMove(at.X, at.Y); f.Run(20);
+            got.Clear();
+            f.P.MouseButton(true); f.Run(3); f.P.MouseButton(false); f.Run(3);
+            o.Add($"{what}: {string.Join(",", got)}");
+            f.P.MouseMove(40, 40); f.Run(20);
+        }
+        UiSound.Requested = (name, _) => { if (name != "button_over") got.Add(name); };
+        try
+        {
+            const string group = "charactergroup";
+            string plain = f.C.Table.TopItems().Where(i => i.Children.Count == 0).Select(i => f.C.Table.Find(i.Id)?.Name).First(n => n != null && f.Object(n) != null);
+            foreach (bool on in new[] { true, false })
+            {
+                v.Button(plain).SetMenuEnable(plain, on); v.Button(group).SetMenuEnable("inven", on); v.Button(group).SetMenuEnable("characterinfo", on); f.Run(5);
+                Press($"plain {on}", f.Middle(plain));
+                for (int row = 0; row < 3; row++) Press($"row {row} {on}", f.Row(group, row), f.Middle(group));
+                v.Button(group).SetMenuEnable(group, on); f.Run(5);
+                Press($"group {on}", f.Middle(group));
+            }
+            foreach (var (part, x, y) in new[] { ("camera", 38.0, 169.0), ("directory", 64, 169), ("portrait", 88, 100), ("petInfo", 20, 145) }) Press(part, (e.Matrix.Tx + x, e.Matrix.Ty + y));
+        }
+        finally { UiSound.Requested = null; }
+        return o;
+    }
+
+    [Test, GameData, NonParallelizable]   // sets UiSound.Requested, which every fixture's movie loads and button states reach
+    public void OurMenuSoundsAsTheMovie()
+    {
+        var movie = Sounds(false);
+        Assert.That(string.Join("\n", movie), Does.Contain("button_click"));
+        Assert.That(string.Join("\n", Sounds(true)), Is.EqualTo(string.Join("\n", movie)));
     }
 
     [Test, GameData]
@@ -425,6 +479,33 @@ public partial class GameMenuTests
         Assert.That(f.Own.SetFinger(0), Is.True);
         f.Own.CarriersMoved();
         Assert.That(Stand(), Is.EqualTo(home));
+    }
+
+    /// <summary>The pet goes while the mouse rests on its icon.</summary>
+    [Test, GameData]
+    public void OurMenusIconTakesItsTooltipAlong()
+    {
+        var f = new MenuForm(true);
+        var e = (AsDisplayObject)f.H.Entity;
+        ((IGameMenuView)f.Own).SetPetInfo(true, 1, 0);
+        f.P.MouseMove(e.Matrix.Tx + 20, e.Matrix.Ty + 145); f.Run(20);
+        Assert.That(f.Heard(), Does.StartWith("tooltip "));
+        ((IGameMenuView)f.Own).SetPetInfo(false, 1, 0); f.Run(1);
+        Assert.That(f.Heard(), Is.EqualTo("tooltip away"));
+    }
+
+    /// <summary>A finger opened the list and the mouse never came near it: a press elsewhere closes it.</summary>
+    [Test, GameData]
+    public void OurMenusListClosesOnAPressBesideIt()
+    {
+        var f = new MenuForm(true);
+        f.P.MouseMove(40, 40);
+        f.Own.Menu.ShowList(f.Own.Menu.Find("charactergroup"));
+        f.Run(30);
+        Assert.That(f.Own.Menu.Open, Is.Not.Null);
+        f.P.MouseButton(true);
+        f.P.MouseButton(false);
+        Assert.That(f.Own.Menu.Open, Is.Null);
     }
 
     /// <summary>An icon with a timeline of its own (premium's holds a picture of every menu) stays with the first picture, which is the
