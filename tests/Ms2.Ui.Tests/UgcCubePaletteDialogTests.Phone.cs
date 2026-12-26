@@ -261,7 +261,7 @@ public partial class UgcCubePaletteDialogTests
         idle = false;
         Assert.That((r.C.PlaceOrBuySelected(), r.R.Boxes.Count, placed), Is.EqualTo((false, 1, 0)), "a second tap asks nothing more");
         r.W.OpenList(true);
-        r.C.OnCallback("onSortCategoryChange", new object[] { 2 });
+        r.Frame();
         r.W.OpenList(false);
         r.Frame();
         var box = r.R.Boxes.Single();
@@ -272,6 +272,32 @@ public partial class UgcCubePaletteDialogTests
         r.Answer();
         foreach (string name in new[] { "use" }) r.Tap(r.W.Details, name);
         Assert.That((placed, r.R.Boxes.Count), Is.EqualTo((1, 1)));
+    }
+
+    /// <summary>The yes buys the piece that was asked about: with another one in hand by then, or another one asked for, nothing is bought.</summary>
+    [Test, GameData]
+    public void OnAPhoneTheYesBuysNoOtherPieceThanTheAskedOne([Values] bool answered)
+    {
+        var r = new PhoneRig();
+        int placed = 0;
+        (r.C.ConfirmPlacement, r.C.ServerTime, r.C.NoBoxShown) = (() => placed++, () => 1_765_000_000, () => true);
+        var two = r.C.Holder.Cubes.Skip(1).Where(x => x.Buyable && !x.IsLocked && x.SalePrice > 0 && x.OwnedCount <= x.StockAndPlacedCount).Take(2).ToArray();
+        void Take(UgcCube c) => r.C.OnCallback("onItemChange", new object[] { c.Index - 1 });
+        Take(two[0]);
+        r.Answer();
+        Assert.That(r.C.PlaceOrBuySelected(), Is.True);
+        var box = r.R.Boxes.Single();
+        Take(two[1]);
+        if (answered) r.Answer();
+        box.Callback(0, box);
+        Assert.That(placed, Is.Zero, "another piece");
+        r.Answer();
+        Take(two[0]);
+        r.Answer();
+        Assert.That(r.C.PlaceOrBuySelected(), Is.True);
+        box = r.R.Boxes.Last();
+        box.Callback(0, box);
+        Assert.That(placed, Is.EqualTo(1), "the asked one");
     }
 
     /// <summary>What a new piece costs stands above the button, and nowhere else in the details.</summary>

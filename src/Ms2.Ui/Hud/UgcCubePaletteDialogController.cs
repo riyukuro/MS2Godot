@@ -1088,6 +1088,7 @@ public sealed class UgcCubePaletteDialogController : UiController
         if (NoBoxShown != null && !NoBoxShown()) return false;
         if (Ctx?.Tables?.Items is not { } items || Item.CreatePlain(items, cube.ItemId, 1) is not { } item) return false;
         SetLook(item, cube.Info?.Look);
+        long look = cube.Info?.Look?.Uid ?? 0;
         var box = MessageBoxQueue.Create(0x1a, BuyCubeConfirmText(cube), null, "");
         box.SetButtonPreset(1);
         box.ItemUid = item.Uid;
@@ -1099,7 +1100,8 @@ public sealed class UgcCubePaletteDialogController : UiController
             // FUN_140eec410 (@0x140eec410, uiugccubepalettedialog.cpp:1303-1316): yes with IsCheckbox0Checked keeps the time, then places the cube
             if (btn != 0) return true;
             if (CheckboxChecked(b, 0)) SaveDontAskCubeBuy?.Invoke(ServerTime?.Invoke() ?? 0);
-            Install();
+            // not in the original: another piece may be in hand by now, at another price than the one that was agreed to
+            if (ActiveCraft is { RequestPending: false, Item: { } held } && held.ItemId == cube.ItemId && (held.Look?.Uid ?? 0) == look) Install();
             return true;
         };
         if (price < origin) box.Strike = NumberText.Group(origin.ToString(CultureInfo.InvariantCulture));
