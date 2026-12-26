@@ -137,6 +137,82 @@ public partial class InstanceBlockCheck : Node
         Others(1, "at the end");
         NoErrors("at the end");
         Clear();
+        await Holes();
+        if (System.Environment.GetEnvironmentVariable("MS2_BLOCK_END") == "1") await End();
+    }
+
+    /// <summary>The longest of the next frames, ms: the values get their room in the first of them.</summary>
+    async Task<double> Longest()
+    {
+        double worst = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await Frames(1);
+            RenderingServer.ForceSync();
+            worst = Math.Max(worst, clock.Elapsed.TotalMilliseconds);
+        }
+        return worst;
+    }
+
+    /// <summary>Half of the instances freed, every second one, and as many made that need more room than one hole has: each
+    /// finds its place without a search through all that is in use.</summary>
+    async Task Holes()
+    {
+        await Frames(4);
+        for (int i = 0; i < Count; i += 2) Make(many, i, 1);
+        double plain = await Longest();
+        Clear();
+        await Frames(4);
+        Fill(1);
+        await Frames(4);
+        for (int i = 0; i < Count; i += 2) RenderingServer.FreeRid(instances[i]);
+        var left = new List<Rid>();
+        for (int i = 1; i < Count; i += 2) left.Add(instances[i]);
+        instances.Clear();
+        instances.AddRange(left);
+        await Frames(4);
+        for (int i = 0; i < Count; i += 2) Make(many, i, 1);
+        double holes = await Longest();
+        Expect(holes < plain * 2 + 40, $"{Count / 2} larger blocks beside {Count / 2} holes: the longest frame {holes:0.0} ms, {plain:0.0} ms in an empty table");
+        Colours(1, "and their colours");
+        NoErrors("holes");
+        Clear();
+    }
+
+    /// <summary>MS2_BLOCK_END=1, about 2 GB: more instances than the largest table holds. One line says so, the ones that have
+    /// room keep their colours, and there is room again once they are freed.</summary>
+    async Task End()
+    {
+        const int most = (1 << 23) / 16;
+        string all = "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\n";
+        for (int i = 0; i < 15; i++) all += $"instance uniform vec4 a{i};\n";
+        var sixteen = new ShaderMaterial { Shader = new Shader { Code = all + "instance uniform vec4 tint : source_color;\nvoid fragment() { ALBEDO = tint.rgb + a0.rgb + a14.rgb; }\n" } };
+        for (int i = 0; i < Count; i++) Make(sixteen, i, 2);
+        await Frames(2);
+        var scenario = grid.FindWorld3D().Scenario;
+        for (int i = Count; i < most + 3000; i++)
+        {
+            var rid = RenderingServer.InstanceCreate2(quad.GetRid(), scenario);
+            RenderingServer.InstanceSetTransform(rid, new Transform3D(Basis.Identity, new Vector3(5000, 5000, 0)));
+            RenderingServer.InstanceGeometrySetMaterialOverride(rid, sixteen.GetRid());
+            instances.Add(rid);
+            if (i % 20000 == 0) await Frames(1);
+        }
+        await Frames(4);
+        var said = errors.Take();
+        Expect(said.Count == 1, $"{instances.Count} instances of 16 values, room for {most}: {said.Count} lines{(said.Count > 0 ? ", the first: " + said[0] : "")}; buffers {Buffers()} B");
+        Colours(2, "the ones with room in their own colours");
+        for (int i = most; i < instances.Count; i++) RenderingServer.InstanceGeometrySetShaderParameter(instances[i], "tint", Colors.Red);
+        await Frames(3);
+        NoErrors("values set for the ones without room");
+        Clear();
+        await Frames(3);
+        Fill(3);
+        await Frames(4);
+        Colours(3, "and after all were freed, new ones");
+        NoErrors("after the end");
+        Clear();
     }
 
     SubViewport View(Vector2I size, Godot.Environment env, bool flat)
