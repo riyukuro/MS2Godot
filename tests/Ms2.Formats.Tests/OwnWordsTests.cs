@@ -124,7 +124,7 @@ public class OwnWordsTests
     {
         var missing = new SortedSet<string>();
         int found = 0;
-        var sentence = new Regex("""\bOwnWords\.(?:Of|Tip)\("((?:[^"\\]|\\.)*)"(?!\s*\+)""");
+        var sentence = new Regex("""\b(?:OwnWords\.(?:Of|Tip)|Try)\("((?:[^"\\]|\\.)*)"(?!\s*\+)""");   // Try: what went wrong with a profile
         foreach (string folder in new[] { "src", "game" })
             foreach (string file in Directory.EnumerateFiles(Path.Combine(OwnTranslationTests.RepoRoot(), folder), "*.cs", SearchOption.AllDirectories))
             {
@@ -149,5 +149,21 @@ public class OwnWordsTests
         public void Save(IReadOnlyList<KeyValuePair<string, bool>> values) { }
         public IReadOnlyList<(string Label, int Index)> Choices(string key) => new[] { ("1", 0) };
         public IReadOnlyList<(string Value, string Label)> ChoicesOf(string key) => new[] { ("a", "1") };
+    }
+
+    /// <summary>A player reads one language: the others' texts are not even made.</summary>
+    [Test]
+    public void OnlyTheLanguageThatIsAskedForIsMade()
+    {
+        var made = new List<string>();
+        Lazy<IReadOnlyDictionary<string, string>> One(string folder) => new(() => { made.Add(folder); return new Dictionary<string, string> { ["key"] = folder }; });
+        var languages = new OwnPhoneText.OnFirstUse(new() { ["de"] = One("de"), ["fr"] = One("fr"), ["jp"] = One("jp") });
+        Assert.That(languages.GetValueOrDefault("en"), Is.Null);
+        Assert.That(languages.Count, Is.EqualTo(3));
+        Assert.That(made, Is.Empty);
+        for (int i = 0; i < 2; i++) Assert.That(languages.GetValueOrDefault("fr")["key"], Is.EqualTo("fr"));
+        Assert.That(made, Is.EqualTo(new[] { "fr" }));
+        Assert.That(languages.Select(l => l.Value["key"]), Is.EquivalentTo(new[] { "de", "fr", "jp" }));
+        Assert.That(OwnPhoneText.Languages, Is.TypeOf<OwnPhoneText.OnFirstUse>());
     }
 }
