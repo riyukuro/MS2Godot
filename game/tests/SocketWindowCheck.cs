@@ -519,6 +519,15 @@ public partial class SocketWindowDriver : Node
                 Same($"list {list} slot {i}, top", shift.Position.Y, kept.Value.Position.Y);
             }
         }
+        for (int i = 0; c.Board.Moment == SocketMoment.Chosen && c.CurrentTab is SocketWindowState.Upgrade or SocketWindowState.Unlock && i < c.Board.Lines.Count; i++)
+        {
+            bool beside = c.Board.EquipNeed > 0;
+            double x = beside ? SocketWindow.BesideEquipX : SocketWindow.LinesMiddle - SocketWindow.SlotSize / 2 + SocketWindow.LineStep * (i - (c.Board.Lines.Count - 1) / 2.0);
+            var at = At(x + 4, c.CurrentTab == SocketWindowState.Unlock ? SocketWindow.UnlockLinesY + 4 : SocketWindow.LinesY + 4);
+            float light = image.GetPixel((int)at.X, (int)at.Y).Luminance;
+            GD.Print(FormattableString.Invariant($"   ground material {i}: {light:0.000}"));
+            Check(light < 0.12f, FormattableString.Invariant($"material {i} stands on a ground as light as {light:0.000}, the original's is dark"));
+        }
         if (c.CurrentTab == SocketWindowState.Equip || c.Board.Moment == SocketMoment.Start) return;      // no button
         var label = Ink("button text", SocketWindow.ButtonX + 12, SocketWindow.ButtonY + 12, SocketWindow.ButtonWidth - 24, SocketWindow.ButtonHeight - 24, 25);
         Same("button text, middle", label.GetCenter().X, SocketWindow.ButtonX + SocketWindow.ButtonWidth / 2.0, 1);
