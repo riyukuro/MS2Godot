@@ -1,0 +1,393 @@
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Quest;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+using Ms2.Ui.Phone;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The windows of the player's progress as the engine draws them and as a phone's page, each over its real controller and the game's
+/// own tables: what gives something is asked for once, whatever is pressed and whenever the server answers.</summary>
+[DataFixture, NonParallelizable]
+public class ProgressWindowTests
+{
+    public enum Kind { Trophy, Daily, DailyReward, Adventure, AdventureMission, Ability, Mastery }
+
+    static readonly Kind[] Kinds = Enum.GetValues<Kind>();
+    /// <summary>One for each window.</summary>
+    static readonly Kind[] Windows = [Kind.Trophy, Kind.Daily, Kind.Adventure, Kind.Ability, Kind.Mastery];
+
+    /// <summary>A window with something to take, and how it is asked for and answered.</summary>
+    sealed class Rig
+    {
+        public ProgressHand Hand;
+        public readonly List<string> Sent = new();
+        public OnceEach Claims;
+        public long Time = 1000;
+        /// <summary>Presses what gives something, whether it is lit or not; what the server says to it.</summary>
+        public Action Press, Yes, No, Frame;
+        public Func<bool> Lit;
+        public Action BeforeSwitch;
+        public UiController C;
+        public bool Phone => Hand.Page != null;
+
+        Rig Take(UiController c, OnceEach claims)
+        {
+            (C, Claims) = (c, claims);
+            claims.Now = () => Time;
+            return this;
+        }
+
+        public void Wait(double seconds) { Time += (long)(seconds * 1000); Frame(); Later(); }
+
+        /// <summary>Long enough after a tap that the next one is no double tap.</summary>
+        public void Later() => Hand.Run(0.5);
+
+        /// <summary>Scrolls a way until a reward is in sight.</summary>
+        void Along(RowList way, double step, int reward) { way.Bar.MoveTo((int)(reward * step)); Hand.Pc.MarkAll(); }
+
+        public static Rig Of(Kind kind, bool phone, PhoneScreen? screen = null, double text = 1) => new Rig().Make(kind, phone, screen, text);
+
+        Rig Make(Kind kind, bool phone, PhoneScreen? screen, double text)
+        {
+            var d = ProgressData.Of;
+            switch (kind)
+            {
+                case Kind.Trophy: return Trophy(d, phone, screen, text);
+                case Kind.Daily or Kind.DailyReward: return Daily(d, kind == Kind.DailyReward, phone, screen, text);
+                case Kind.Adventure or Kind.AdventureMission: return Adventure(d, kind == Kind.AdventureMission, phone, screen, text);
+                case Kind.Ability: return Ability(d, phone, screen, text);
+                default: return Mastery(d, phone, screen, text);
+            }
+        }
+
+        // ---- the trophies: each of the data's, every second one with its rewards waiting
+
+        Rig Trophy(ProgressData d, bool phone, PhoneScreen? screen, double text)
+        {
+            var model = d.Model(60);
+            var order = new List<AchieveData>();
+            var table = AchieveData.LoadAll(d.Packs, order);
+            var book = new AchieveBook(table, order);
+            book.Apply(new AchieveMessage.Reload());
+            static AchieveProgress P(AchieveData a, bool done) => new((byte)(done ? 3 : 2), 0, done ? a.MaxGrade : a.FirstGrade, a.FirstGrade, false, done ? a.Grade(a.MaxGrade)?.Condition.Goal ?? 1 : 0,
+                done ? Enumerable.Range(a.FirstGrade, a.MaxGrade - a.FirstGrade + 1).ToDictionary(g => g, g => 1_700_000_000L + g * 3600) : new());
+            book.Apply(new AchieveMessage.Rows([.. order.Select((a, i) => (a.Id, a.FirstGrade, P(a, i % 2 == 0)))]));
+            var texts = AchieveTexts.Load(d.Packs, new GameStrings(d.Packs, "en").Languages, s => s, s => s);
+            (texts.Data, texts.Find, texts.CommonByKey, texts.TableString) = (book.DataOf, book.Find, d.Tables.Common, d.Tables.StringTableText);
+            (texts.TitleName, texts.FeatureOn, texts.Gender, texts.PaletteColors) = (id => d.Tables.TitleName(id), model.IsFeatureEnabled, () => 0, d.Tables.ColorPalettes.Rows);
+            var c = new AchieveController(book, texts, AchieveCategory.Load(d.Packs)) { Send = p => { if (p is AchieveRewardRequest) Sent.Add("reward"); } };
+            Take(c, c.claims);
+            Hand = new(c, model, phone, () => { var h = new AchieveWindowHost(c); return (h, h.Window); }, kit => { var page = new PhoneAchieveWindow(kit); return (page, new PhoneAchieveHost(c, page)); }, screen, text);
+            c.Native.PickTab(2);
+            Hand.Run(0.1);
+            var v = c.Native;
+            int row = Enumerable.Range(0, v.Count).First(v.CanClaim), id = v.IdOf(row);
+            BeforeSwitch = c.ShowAgain;
+            Frame = c.Process;
+            Press = () => { if (Phone) Hand.Tap("claim " + id); else { ((AchieveWindow)Hand.Pc).List.Bar.MoveTo((int)((AchieveWindow)Hand.Pc).List.Top(row)); Hand.Pc.MarkAll(); Hand.Click(AchieveSpot.Claim, row); } };
+            Lit = () => c.Native.CanClaim(row);
+            var a = book.Find(id);
+            Yes = () => { book.Apply(new AchieveMessage.Update(id, P(a.Data, true) with { StartGrade = a.Data.MaxGrade + 1 })); Frame(); };
+            return this;
+        }
+
+        // ---- the quests of the guides
+
+        Rig Daily(ProgressData d, bool reward, bool phone, PhoneScreen? screen, double text)
+        {
+            var model = d.Model(70);
+            var state = QuestShotState.Guides(d.Quests, 70, 60);
+            var c = new DailyMissionController { Table = d.Quests, State = state };
+            c.SendGuideReward += id => Sent.Add("quest " + id);
+            Take(c, c.claims);
+            c.Opened();
+            Hand = new(c, model, phone, () => { var h = new DailyMissionWindowHost(c); return (h, h.Window); },
+                kit => { var page = new PhoneDailyMissionWindow(kit); c.Native = page.View; return (page, new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; })); }, screen, text);
+            var v = c.Native;
+            int at = reward ? Enumerable.Range(0, v.Path.Count).FirstOrDefault(v.CanTake, -1) : Enumerable.Range(0, v.Rows.Count).FirstOrDefault(v.CanClaim, -1);
+            if (at < 0) Assert.Ignore("the data has no such missions");
+            int quest = reward ? v.Path[at].Id : v.Rows[at].Id;
+            Frame = c.Update;
+            Press = () =>
+            {
+                if (Phone) Hand.Tap((reward ? "take " : "claim ") + quest);
+                else if (reward) { Along(((DailyMissionWindow)Hand.Pc).Path, DailyMissionWindow.Way.Step, at); Hand.Click(DailySpot.Take, at); }
+                else Hand.Click(DailySpot.Claim, at);
+            };
+            Lit = () => reward ? c.Native.CanTake(at) : c.Native.CanClaim(at);
+            Yes = () => { state.Reward(quest); c.OnQuestUpdated(quest); Frame(); };
+            return this;
+        }
+
+        // ---- the adventure level
+
+        Rig Adventure(ProgressData d, bool mission, bool phone, PhoneScreen? screen, double text)
+        {
+            var model = d.Model(70);
+            var p = model.Player;
+            (p.AdventureLevel, p.AdventureExp) = (24, 9000);
+            foreach (uint level in new uint[] { 1, 2, 3, 5 }) p.AdventureClaimed.Add(level);
+            var table = AdventureLevelTable.Load(d.Table("adventurelevelreward"), d.Table("adventurelevelability"), d.Table("adventurelevelmission"), d.Available, true, d.Tables.Additional);
+            int found = 0;
+            for (uint id = 1; id < 100000 && found < 3; id++)
+                if (table.GetMission(id) is var m && !ReferenceEquals(m, AdventureLevelTable.EmptyMission)) p.AdventureMissions[id] = (++found == 1 ? m.Count : m.Count / 2, found == 3);
+            var c = new AdventureLevelController { Table = table, HasEnabledBuff = static (_, _) => true };
+            c.SendClaimLevel += level => Sent.Add("level " + level);
+            c.SendClaimMission += id => Sent.Add("mission " + id);
+            Take(c, mission ? c.missionClaims : c.claims);
+            Hand = new(c, model, phone, () => { var h = new AdventureLevelWindowHost(c); return (h, h.Window); },
+                kit => { var page = new PhoneAdventureLevelWindow(kit); c.Native = page.View; return (page, new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; })); }, screen, text);
+            var v = c.Native;
+            int at = mission ? Enumerable.Range(0, v.Missions.Count).FirstOrDefault(v.CanClaim, -1) : v.Path.Next;
+            Assert.That(at, Is.GreaterThanOrEqualTo(0));
+            uint what = mission ? v.Missions[at].Id : (uint)v.Path[at].Id;
+            Frame = c.Update;
+            Press = () =>
+            {
+                if (Phone) Hand.Tap((mission ? "claim " : "take ") + what);
+                else if (!mission) { Along(((AdventureLevelWindow)Hand.Pc).Path, AdventureLevelWindow.Way.Step, at); Hand.Click(AdventureSpot.Take, at); }
+                else Hand.Click(AdventureSpot.Claim, at);
+            };
+            Lit = () => mission ? c.Native.CanClaim(at) : c.Native.CanTake(at);
+            No = () => { if (mission) c.MissionsAnswered(); else c.ClaimAnswered(); };
+            Yes = () =>
+            {
+                if (mission) p.AdventureMissions[what] = p.AdventureMissions[what] with { Complete = true }; else p.AdventureClaimed.Add(what);
+                No();
+                if (mission) c.RefreshMissionList(); else c.RefreshLevelGuide();
+            };
+            return this;
+        }
+
+        // ---- the abilities
+
+        Rig Ability(ProgressData d, bool phone, PhoneScreen? screen, double text)
+        {
+            var model = d.Model(60);
+            if (!model.IsFeatureEnabled(Feature.CharacterAbility)) Assert.Ignore("the data has no abilities");
+            model.Player.Mesos = 1_000_000_000;
+            var table = CharacterAbilityTable.Load(d.Table("characterabilitycategory"), d.Table("characterability"), d.Available, key => d.Tables.Common(key));
+            var c = new CharacterAbilityController { Table = table, IsQuestRewarded = _ => true, ShowBox = Boxes.Add, NextBox = () => { } };
+            c.SendLearn += id => Sent.Add("learn " + id);
+            c.SendReset += () => Sent.Add("reset");
+            c.Data.Apply(new CharacterAbilityMessage.Loaded([.. table.Abilities.Take(2).Select(a => a.Id)], 0, 3), _ => true);
+            Take(c, c.learning);
+            Hand = new(c, model, phone, () => { var h = new CharacterAbilityWindowHost(c); return (h, h.Window); },
+                kit => { var page = new PhoneCharacterAbilityWindow(kit); c.Native = page.View; return (page, new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; })); }, screen, text);
+            int id = table.Abilities.First(a => !c.Data.IsLearned(a.Id) && a.RequireLevel <= 60).Id;
+            Frame = () => c.Process((ulong)Time);
+            Press = () => { if (Phone) { if (!Hand.Has("learn")) Hand.Tap("ability " + id); Hand.Tap("learn"); } else Hand.Click(TraitSpot.Learn, id); };
+            Lit = () => c.Native.CanLearn(id);
+            Yes = () => { c.Data.Apply(new CharacterAbilityMessage.Learned(id), _ => true); c.OnAbilityLearned(table.GetAbility(id)); };
+            return this;
+        }
+        public readonly List<MessageBoxData> Boxes = new();
+
+        // ---- the masteries
+
+        Rig Mastery(ProgressData d, bool phone, PhoneScreen? screen, double text)
+        {
+            var model = d.Model(60);
+            var c = new MasteryController { Table = d.Tables.MasteryRecipes, Data = new MasteryData(), ItemCount = static _ => 7, ItemCountRank = static (_, _) => 7, ItemCountByTag = static _ => 7, ShowBox = Boxes.Add, Notice = _ => { } };
+            c.Data.Load([0, 40000, 9000, 60000, 1000, 1000, 100000, 1000, 1000, 1000, 1000, 1000]);
+            c.SendReward += id => Sent.Add("level " + id);
+            Take(c, c.claims);
+            Hand = new(c, model, phone, () => { var h = new MasteryWindowHost(c); return (h, h.Window); },
+                kit => { var page = new PhoneMasteryWindow(kit); c.Native = page.View; return (page, new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; })); }, screen, text);
+            var v = c.Native;
+            int at = Enumerable.Range(0, v.Path.Count).First(v.CanClaim), id = v.Path[at].Id;
+            Frame = () => c.Process((ulong)Time);
+            Press = () =>
+            {
+                if (Phone) { if (!Hand.Has("take " + id) && !Hand.Says().Contains('\u2713')) Hand.Tap("turn"); Hand.Tap("take " + id); }
+                else { Along(((MasteryWindow)Hand.Pc).Path, MasteryWindow.Way.Step, at); Hand.Click(MasterySpot.Take, at); }
+            };
+            Lit = () => c.Native.CanClaim(at);
+            No = () => c.OnServerResult(1);
+            Yes = () => { c.Data.MarkReceived(id); c.AddLevelGuide(id / 1000, id % 1000); };
+            return this;
+        }
+    }
+
+    /// <summary>Two quick presses, and presses while the answer is out, ask once; so does the other form the window is shown in meanwhile.</summary>
+    [GameData]
+    [Test]
+    public void WhatGivesSomethingIsAskedForOnce([ValueSource(nameof(Kinds))] Kind kind, [Values] bool phone)
+    {
+        var r = Rig.Of(kind, phone);
+        Assert.That((r.Sent.Count, r.Lit()), Is.EqualTo((0, true)));
+        r.Press();
+        r.Press();
+        r.Hand.Run(1);
+        r.Press();
+        Assert.That((r.Sent.Count, r.Lit()), Is.EqualTo((1, false)), "it waits");
+        r.Hand.Switch(!phone, r.BeforeSwitch);
+        if (kind == Kind.Trophy) r.Hand.Run(0.2);
+        Assert.That(r.Lit(), Is.False, "the other form waits for the same answer");
+        r.Press();
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+        r.Hand.Switch(phone, r.BeforeSwitch);
+        r.Press();
+        Assert.That(r.Sent, Has.Count.EqualTo(1), "and back");
+    }
+
+    [GameData]
+    [Test]
+    public void ATakenRewardIsNotTakenAgain([ValueSource(nameof(Kinds))] Kind kind, [Values] bool phone)
+    {
+        var r = Rig.Of(kind, phone);
+        r.Press();
+        r.Yes();
+        r.Hand.Run(1);
+        Assert.That((r.Claims.Any, r.Lit()), Is.EqualTo((false, false)), "nothing is out, and nothing is left to take");
+        r.Yes();
+        r.Hand.Run(1);
+        Assert.That((r.Lit(), r.Sent.Count), Is.EqualTo((false, 1)), "the answer comes twice");
+    }
+
+    /// <summary>What the server refuses, or says nothing to, can be asked for again, once for each press; an answer that comes later still counts.</summary>
+    [GameData]
+    [Test]
+    public void ARefusalOrSilenceGivesTheButtonBack([ValueSource(nameof(Kinds))] Kind kind, [Values] bool phone)
+    {
+        var r = Rig.Of(kind, phone);
+        r.Press();
+        if (r.No != null)
+        {
+            r.No();
+            r.Later();
+            Assert.That(r.Lit(), Is.True, "refused");
+            r.Press(); r.Press();
+            Assert.That(r.Sent, Has.Count.EqualTo(2));
+        }
+        int before = r.Sent.Count;
+        r.Wait(OnceEach.Waits - 0.1);
+        Assert.That(r.Lit(), Is.False);
+        r.Wait(0.2);
+        Assert.That(r.Lit(), Is.True, "no answer came");
+        r.Press(); r.Press();
+        Assert.That(r.Sent, Has.Count.EqualTo(before + 1));
+        r.Yes();
+        r.Hand.Run(1);
+        Assert.That((r.Lit(), r.Claims.Any), Is.EqualTo((false, false)), "the late answer");
+    }
+
+    /// <summary>A window that waits for an answer can be left, and what is out does not hold the next one that opens.</summary>
+    [GameData]
+    [Test]
+    public void AWaitingWindowCanBeClosed([ValueSource(nameof(Kinds))] Kind kind, [Values] bool phone)
+    {
+        var r = Rig.Of(kind, phone);
+        r.Press();
+        if (phone) { r.Hand.Page.Back(); if (!r.C.IsClosed) r.Hand.Page.Back(); }
+        else r.Hand.Pc.CloseAsked();
+        for (int i = 0; i < 90 && !r.C.IsClosed; i++) r.Hand.Run(1 / 60.0);
+        Assert.That(r.C.IsClosed, Is.True);
+    }
+
+    /// <summary>Escape and a phone's Back shut an open panel and leave the page.</summary>
+    [GameData]
+    [Test]
+    public void EscapeShutsThePanelBeforeThePage([ValueSource(nameof(Windows))] Kind kind)
+    {
+        var r = Rig.Of(kind, true);
+        r.Hand.TapFirst(kind switch { Kind.Trophy => "kinds", Kind.Ability => "ability ", Kind.Mastery => "result ", _ => "item " });
+        Assert.That(r.Hand.Page.PopupName, Is.Not.Null);
+        Assert.That(r.C.EscapeKey(), Is.True);
+        r.Hand.Run(1);
+        Assert.That((r.Hand.Page.PopupName, r.C.IsClosed), Is.EqualTo(((string)null, false)));
+        r.C.EscapeKey();
+        r.Hand.Run(1);
+        Assert.That(r.C.IsClosed, Is.True);
+    }
+
+    [GameData]
+    [Test]
+    public void ARestingWindowCostsNothing([ValueSource(nameof(Windows))] Kind kind, [Values] bool phone) => Rig.Of(kind, phone).Hand.RestsForNothing();
+
+    [GameData]
+    [Test]
+    public void AGamepadReachesEveryPlace([ValueSource(nameof(Windows))] Kind kind) => Rig.Of(kind, false).Hand.PadReachesAll();
+
+    [GameData]
+    [Test]
+    public void EveryPartOfThePhonesPageFits([ValueSource(nameof(Windows))] Kind kind, [Values(0, 1, 2)] int screen, [Values(1, 1.5)] double text)
+    {
+        var r = Rig.Of(kind, true, BoardHand.Screens[screen], text);
+        r.Hand.PartsFit("open");
+        r.Press();
+        r.Hand.PartsFit("waiting");
+        r.Yes();
+        r.Hand.Run(1);
+        r.Hand.PartsFit("taken");
+    }
+
+    /// <summary>The whole list of trophies makes the rows on the screen and no others.</summary>
+    [GameData]
+    [Test]
+    public void ALongListMakesOnlyWhatShows([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Trophy, phone);
+        var c = (AchieveController)r.C;
+        int made = 0;
+        var read = c.Native.Read;
+        c.Native.Read = a => { made++; return read(a); };
+        var all = Enumerable.Range(0, c.Native.Nodes.Count).ToList();
+        int most = 0;
+        foreach (int tab in all)
+        {
+            made = 0;
+            c.Native.PickTab(tab);
+            r.Hand.Run(0.2);
+            _ = r.Hand.Pc?.Places;
+            most = Math.Max(most, c.Native.Count);
+            Assert.That(made, Is.LessThanOrEqualTo(12), $"category {tab} with {c.Native.Count} trophies");
+        }
+        Assert.That(most, Is.GreaterThan(100));
+    }
+
+    // ---- the abilities' reset, which costs mesos
+
+    [GameData]
+    [Test]
+    public void AResetIsAskedAboutAndPaidOnce([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Ability, phone);
+        void Reset() { if (phone) r.Hand.Tap("reset"); else r.Hand.Click(TraitSpot.Reset); }
+        var c = (CharacterAbilityController)r.C;
+        Reset();
+        Assert.That((r.Boxes.Count, r.Sent.Count), Is.EqualTo((1, 0)), "it asks");
+        c.OnMessageBox(null, 1, "OnMesoReset");
+        Assert.That(r.Sent, Is.Empty, "no");
+        r.Later();
+        Reset();
+        c.OnMessageBox(null, 0, "OnMesoReset");
+        c.OnMessageBox(null, 0, "OnMesoReset");
+        r.Hand.Run(1);
+        Reset();
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((1, 2)), "yes counts once, and nothing is asked while it is out");
+        c.Data.Apply(new CharacterAbilityMessage.Loaded([], DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 3), _ => true);
+        c.OnLoaded();
+        Assert.That((c.Native.AnyLearned, c.Native.Cooling, r.Claims.Any), Is.EqualTo((false, true, false)), "it is done");
+    }
+
+    // ---- the trophies' box of kinds
+
+    [GameData]
+    [Test]
+    public void TheBoxOfKindsClosesBeforeTheWindow([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Trophy, phone);
+        var c = (AchieveController)r.C;
+        int filled = c.Native.Filled;
+        if (phone) r.Hand.Tap("kinds"); else r.Hand.Click(AchieveSpot.Kinds);
+        Assert.That(c.Native.KindsOpen, Is.True);
+        c.Native.TickAll();
+        if (!c.Native.CanSetKinds) { c.Native.SetKinds(); Assert.That(c.Native.KindsOpen, Is.True, "without a kind there is nothing to show"); }
+        if (phone) r.Hand.Page.Back(); else Assert.That(r.Hand.Pc.Back(), Is.True);
+        Assert.That((c.Native.KindsOpen, c.IsClosed, c.Native.Filled), Is.EqualTo((false, false, filled)), "the box alone, and nothing is chosen");
+    }
+}
