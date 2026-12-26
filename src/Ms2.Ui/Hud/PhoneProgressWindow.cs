@@ -80,14 +80,19 @@ public abstract class PhoneProgressWindow : PhoneWindow
         var links = PhoneQuestWindow.Links(html);
         if (links.Count == 0) return;
         var l = a.List;
-        int g = M.Gap, y = l.Content + 2 * g, half = (l.View.W - g) / 2;
+        int g = M.Gap, y = l.Content + 2 * g, half = (l.View.W - g) / 2, lines = (links.Count + 1) / 2, step = M.Tap + g;
+        if (y + lines * step - g > l.View.H)
+        {       // a page that scrolls: the buttons stand on whole rows of the view, so none is cut where it comes to rest
+            step = (l.View.H + g) / Math.Max(1, (l.View.H + g) / step);
+            y = (l.Content + g + step - 1) / step * step;
+        }
         for (int i = 0; i < links.Count; i++)
         {
             string address = links[i].Address;
-            l.Parts.Add(Kit.Button("link " + Id(i), new PhoneRect(i % 2 * (half + g), y + i / 2 * (M.Tap + g), links.Count == 1 ? l.View.W : half, M.Tap), PhoneMarkup.Text(links[i].Name), () => follow(address), size: M.S(38)));
+            l.Parts.Add(Kit.Button("link " + Id(i), new PhoneRect(i % 2 * (half + g), y + i / 2 * step, links.Count == 1 ? l.View.W : half, M.Tap), PhoneMarkup.Text(links[i].Name), () => follow(address), size: M.S(38)));
         }
-        l.Content = y + (links.Count + 1) / 2 * (M.Tap + g) - g;
-        l.Row = M.Tap + g;
+        l.Content = y + lines * step - g;
+        l.Row = step;
         Barred(a);
     }
 
