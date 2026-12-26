@@ -31,6 +31,9 @@ public sealed partial class SystemMenuCanvas : NativeWindowCanvas
     static Vector2 At(double x, double y) => new((float)x, (float)y);
     static Vector2 At((double X, double Y, double Width, double Height) box) => At(box.X, box.Y);
     static Transform2D Scaled(double x, double y) => new(new Vector2((float)x, 0), new Vector2(0, (float)y), Vector2.Zero);
+    /// <summary>The box is twice as wide as its picture: its arrow keeps its size at the right end, its words start twice as far in.</summary>
+    static readonly Transform2D BoxSize = Scaled(SystemMenuWindow.BoxWidth / 90, 1);
+    const float BoxTextX = 10, BoxArrow = 34, RowTextX = 9;
     static Transform2D RowSize(double width) => Scaled(width / 171, 1);
     static Transform2D ListSize(double height) => Scaled(SystemMenuWindow.BoxWidth / 20, height / 20);
 
@@ -50,7 +53,8 @@ public sealed partial class SystemMenuCanvas : NativeWindowCanvas
         Title(p);
         Rests(p, Line, f => LineOf(p, f));
         if (p.PlaceOf(Line, RedCircle) != null) Only(p, Line, RedCircle);
-        foreach (string s in new[] { DropDown, BarUp, BarDown, BarThumb }) Rests(p, s);
+        foreach (string s in new[] { BarUp, BarDown, BarThumb }) Rests(p, s);
+        Rests(p, DropDown, f => { p.Get(DropDown, f, BoxSize); p.Get(DropDown, f); });
         Rests(p, ListRow, f => { p.Get(ListRow, f, RowSize(SystemMenuWindow.BarX - SystemMenuWindow.RowX)); p.Get(ListRow, f); });
         p.Get(ListGround, 0, ListSize(SystemMenuWindow.MostRows * SystemMenuWindow.RowHeight + 2));
         Track(p);
@@ -106,8 +110,7 @@ public sealed partial class SystemMenuCanvas : NativeWindowCanvas
         {
             if (i >= win.Entries.Count) { Hide(lines[i]); lights[i].Clear(); continue; }
             if (anew) lines[i].State = null;
-            // the line stays pressed while the choice it opened stands below it
-            string state = win.BoxOpen && win.Entries[i] == SystemMenuEntry.Channel ? "down" : StateOf(SystemMenuSpot.Entry, i);
+            string state = StateOf(SystemMenuSpot.Entry, i);
             if (lines[i].State != state) Show(lines[i], state);
         }
     }
@@ -139,10 +142,10 @@ public sealed partial class SystemMenuCanvas : NativeWindowCanvas
     void DrawBox(Part p)
     {
         var at = At(win.ChannelBox);
-        var pic = pics.Get(DropDown, p.Frame);
-        DrawPicture(p.Layer, pic, at);
-        var t = Named(pic, TextField);
-        DrawTextWithin(p.Layer, t, win.ChannelText, at, t.Rect.Size.X - 4);
+        DrawPicture(p.Layer, pics.Get(DropDown, p.Frame, BoxSize), at);
+        var t = Named(pics.Get(DropDown, p.Frame), TextField);
+        float room = (float)SystemMenuWindow.BoxWidth - BoxTextX - BoxArrow;
+        DrawTextWithin(p.Layer, t with { Rect = new Rect2(BoxTextX, t.Rect.Position.Y, room, t.Rect.Size.Y) }, win.ChannelText, at, room - 4);
     }
 
     void DrawList()
@@ -159,10 +162,13 @@ public sealed partial class SystemMenuCanvas : NativeWindowCanvas
             string state = StateOf(SystemMenuSpot.Row, row);
             Show(rows[i], row == win.Chosen ? "selected_" + state : state);
         }
-        foreach (var (part, spot) in new[] { (up, SystemMenuSpot.ListUp), (down, SystemMenuSpot.ListDown), (thumb, SystemMenuSpot.ListThumb) })
+        ShowBar(up, SystemMenuSpot.ListUp, win.Scroll.First > 0);
+        ShowBar(down, SystemMenuSpot.ListDown, win.Scroll.First < win.Scroll.Last);
+        ShowBar(thumb, SystemMenuSpot.ListThumb, true);
+        void ShowBar(Part part, SystemMenuSpot spot, bool moves)
         {
             part.State = null;
-            if (bar) Show(part, StateOf(spot)); else Hide(part);
+            if (bar) Show(part, moves ? StateOf(spot) : "disabled"); else Hide(part);
         }
     }
 
@@ -172,8 +178,8 @@ public sealed partial class SystemMenuCanvas : NativeWindowCanvas
         var at = At(win.List) + At(SystemMenuWindow.RowX, 1 + p.Index * SystemMenuWindow.RowHeight);
         DrawPicture(p.Layer, pics.Get(ListRow, p.Frame, RowSize(win.RowWidth)), at);
         var t = Named(pics.Get(ListRow, p.Frame), TextField);
-        float room = (float)win.RowWidth - 2 * t.Rect.Position.X;
-        DrawTextWithin(p.Layer, t with { Rect = new Rect2(t.Rect.Position, new Vector2(room, t.Rect.Size.Y)) }, win.Channels[row].Loaded, at, room);
+        float room = (float)win.RowWidth - RowTextX;
+        DrawTextWithin(p.Layer, t with { Rect = new Rect2(RowTextX, t.Rect.Position.Y, room, t.Rect.Size.Y) }, win.Channels[row].Loaded, at, room);
     }
 
     void DrawThumb(Part p) =>

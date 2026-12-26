@@ -21,6 +21,7 @@ public sealed partial class SystemMenuWindow : SystemMenuState, IDrawnWindow
     /// <summary>The box and the list of the channels.</summary>
     public const double BoxX = 55, BoxWidth = 180, BoxHeight = 30, ListGap = 31, RowHeight = 26, RowX = 1, BarX = 155, BarWidth = 24, ArrowHeight = 25;
     public const int MostRows = 10;
+    const double ListTrack = MostRows * RowHeight - 2 * ArrowHeight;
 
     public Action Changed { get; set; }
 
@@ -50,7 +51,8 @@ public sealed partial class SystemMenuWindow : SystemMenuState, IDrawnWindow
     int ChannelLine => LeaveText == null ? 0 : 1;
     public (double X, double Y, double Width, double Height) ChannelBox => (BoxX, EntryY + (ChannelLine + 1) * Pitch, BoxWidth, BoxHeight);
 
-    public readonly ListScroll Scroll = new();
+    /// <summary>The list's bar; its thumb is half the track, however long the list is.</summary>
+    public readonly ListScroll Scroll = new() { MinThumb = ListTrack / 2, MaxThumb = ListTrack / 2 };
     public int RowsShown => Math.Min(MostRows, Channels.Count);
     public bool HasBar => Channels.Count > MostRows;
     public (double X, double Y, double Width, double Height) List => (BoxX, ChannelBox.Y + ListGap, BoxWidth, RowsShown * RowHeight + 2);
@@ -126,7 +128,7 @@ public sealed partial class SystemMenuWindow : SystemMenuState, IDrawnWindow
 
     void PlaceList()
     {
-        Scroll.Place(BoxX + BarX, List.Y + 1, BarWidth, ArrowHeight, MostRows * RowHeight - 2 * ArrowHeight);
+        Scroll.Place(BoxX + BarX, List.Y + 1, BarWidth, ArrowHeight, ListTrack);
         Scroll.SetRows(Channels.Count, MostRows);
     }
 

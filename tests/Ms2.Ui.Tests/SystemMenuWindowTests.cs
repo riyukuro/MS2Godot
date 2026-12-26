@@ -211,6 +211,8 @@ public class SystemMenuWindowTests
         var (x, y) = b.RowPlace(b.Pc.Scroll.First);
         Assert.That(b.Pc.Wheel(x, y, -100) && b.Pc.Wheel(x, y, 100));
         Assert.That(b.Pc.Scroll.First, Is.Zero);
+        // as in the movie's list the thumb is half its track, however long the list
+        Assert.That(b.Pc.Scroll.ThumbHeight, Is.EqualTo(b.Pc.Scroll.Track / 2).And.GreaterThan(0));
         // the channels changed under the mouse: the row pressed is not the row let go
         b.Pc.MouseDown(x, y);
         b.C.Channels = [.. Enumerable.Range(21, 12).Select(i => new ChannelRow(i))];
