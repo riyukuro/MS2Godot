@@ -21,6 +21,8 @@ en: On phones the back key closes what lies over the bag or the guild house firs
 ko: \uD734\uB300\uD3F0\uC758 \uB4A4\uB85C \uBC84\uD2BC\uC740 \uAC00\uBC29\uC774\uB098 \uAE38\uB4DC \uD558\uC6B0\uC2A4 \uC704\uC5D0 \uC5F4\uB9B0 \uAC83\uBD80\uD130 \uB2EB\uC2B5\uB2C8\uB2E4. \uBE14\uB799\uB9C8\uCF13\uC5D0\uC11C \uB2E4 \uD314\uB9B0 \uBB3C\uAC74\uC740 \uBC14\uB85C \uD488\uC808\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: With large texts the tip balloon holds all its lines, and the Meret Market's basket and gift page fit the screen.
 ko: \uAE00\uC790\uB97C \uD06C\uAC8C \uD574\uB3C4 \uB3C4\uC6C0\uB9D0 \uD48D\uC120\uC5D0 \uBAA8\uB4E0 \uC904\uC774 \uB4E4\uC5B4\uAC00\uACE0, \uBA54\uB7FF \uB9C8\uCF13\uC758 \uC7A5\uBC14\uAD6C\uB2C8\uC640 \uC120\uBB3C \uD654\uBA74\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: Windows read their pictures straight from the game files: about 400 MB of saved copies go, and scrolling through items no longer waits for icons.
+ko: \uCC3D\uC758 \uADF8\uB9BC\uC744 \uAC8C\uC784 \uD30C\uC77C\uC5D0\uC11C \uBC14\uB85C \uC77D\uC2B5\uB2C8\uB2E4. \uC800\uC7A5\uD574 \uB450\uC5C8\uB358 \uC0AC\uBCF8 \uC57D 400MB\uB294 \uC9C0\uC6CC\uC9C0\uBA70, \uC544\uC774\uD15C \uBAA9\uB85D\uC744 \uB118\uAE38 \uB54C \uC544\uC774\uCF58 \uB54C\uBB38\uC5D0 \uBA48\uCE6B\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2026-12-25.7]
 en: The windows for limit breaks and for transferring an enchant are drawn anew too, with a page of their own on phones. A double click pays only once.
@@ -37,8 +39,6 @@ en: Most map changes are a little quicker: the memory clean-up behind the loadin
 ko: \uB9F5\uC744 \uC62E\uAE38 \uB54C \uB85C\uB529 \uD654\uBA74\uC774 \uB300\uBD80\uBD84 \uC870\uAE08 \uB354 \uBE68\uB9AC \uB05D\uB0A9\uB2C8\uB2E4. \uBA54\uBAA8\uB9AC \uC815\uB9AC\uB294 \uD544\uC694\uD560 \uB54C\uB9CC \uD569\uB2C8\uB2E4.
 en: With click to move on, a click while you climb a wall now makes you climb towards that place.
 ko: \uB9C8\uC6B0\uC2A4 \uD074\uB9AD \uC774\uB3D9\uC744 \uCF1C\uBA74 \uBCBD\uC744 \uD0C0\uB294 \uC911\uC5D0\uB3C4 \uD074\uB9AD\uD55C \uACF3\uC744 \uD5A5\uD574 \uC6C0\uC9C1\uC785\uB2C8\uB2E4.
-en: Windows read their pictures straight from the game files: about 400 MB of saved copies go, and scrolling through items no longer waits for icons.
-ko: \uCC3D\uC758 \uADF8\uB9BC\uC744 \uAC8C\uC784 \uD30C\uC77C\uC5D0\uC11C \uBC14\uB85C \uC77D\uC2B5\uB2C8\uB2E4. \uC800\uC7A5\uD574 \uB450\uC5C8\uB358 \uC0AC\uBCF8 \uC57D 400MB\uB294 \uC9C0\uC6CC\uC9C0\uBA70, \uC544\uC774\uD15C \uBAA9\uB85D\uC744 \uB118\uAE38 \uB54C \uC544\uC774\uCF58 \uB54C\uBB38\uC5D0 \uBA48\uCE6B\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: On phones a house has its own page with large buttons for its tools, the points and the owner's message. Guests see the message at once.
 ko: \uD734\uB300\uD3F0\uC5D0\uC11C \uC9D1\uC758 \uB3C4\uAD6C, \uD3EC\uC778\uD2B8, \uC778\uC0AC\uB9D0\uC744 \uC190\uAC00\uB77D\uC5D0 \uB9DE\uB294 \uD070 \uD654\uBA74\uC73C\uB85C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC190\uB2D8\uC5D0\uAC8C\uB294 \uC9D1\uC8FC\uC778\uC758 \uC778\uC0AC\uB9D0\uC774 \uBC14\uB85C \uBCF4\uC785\uB2C8\uB2E4.
 en: On phones the build mode has buttons to pick up, rotate and raise furniture, and the first start's note about the interface size is large enough to read.
