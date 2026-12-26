@@ -175,10 +175,10 @@ public partial class NativeTextLineCheck : Node2D
         int most = 0, lines = 0;
         foreach (float zoom in new[] { 1f, 1.5f, 2f })
             foreach (string f in fonts)
-                foreach (string kind in new[] { "line", "block", "phone" })
+                foreach (string kind in new[] { "line", "block", "phone", "field" })
                 {
-                    if (kind == "phone" && f != fonts[0]) continue;     // the phone's texts have one font
-                    var hold = new Node2D { Scale = new Vector2(zoom, zoom) };
+                    if (kind is "phone" or "field" && f != fonts[0]) continue;     // the phone's texts and the fields have one font
+                    var hold = new Node2D { Scale = kind == "field" ? Vector2.One : new Vector2(zoom, zoom) };
                     AddChild(hold);
                     var (painter, ink) = (new TextPainter(assets), new PhoneInk(assets, _ => 1));
                     var cells = new List<(int Letter, int Size, Vector2I At, int First, int Second)>();
@@ -194,13 +194,28 @@ public partial class NativeTextLineCheck : Node2D
                             // a flat letter tells where the line is; the accented letter is held against its plain one
                             string plain = $"H   {(Plain(n) is not 0 and var p ? (char)p : 'n')}   ", text = plain + char.ConvertFromUtf32(n);
                             painter.Follow(hold);
-                            hold.AddChild(kind == "line" ? new Painted { Painter = painter, Style = style, Text = text, Field = new Rect2(0, 0, W, H), Position = (Vector2)at / zoom + new Vector2(0, 10) }
+                            if (kind == "field") hold.AddChild(TextField(text, (int)MathF.Round(size * zoom), at));
+                            else hold.AddChild(kind == "line" ? new Painted { Painter = painter, Style = style, Text = text, Field = new Rect2(0, 0, W, H), Position = (Vector2)at / zoom + new Vector2(0, 10) }
                                 : new Block { Painter = painter, Style = style, Text = text, Phone = kind == "phone" ? ink : null, Position = (Vector2)at / zoom + new Vector2(0, 10) });
                             cells.Add((n, size, at, (int)(painter.Width(style, "H ") * zoom) + (int)(2 * zoom), (int)(painter.Width(style, plain[..^1]) * zoom) + (int)(2 * zoom)));
                         }
                     await Judge();
                     RemoveChild(hold);
                     hold.QueueFree();
+
+                    // a text field of the engine in a box of the same height, placed as our own windows place theirs
+                    LineEdit TextField(string text, int px, Vector2I at)
+                    {
+                        var (font, none) = (assets.FontFor(f, false, 0, UiAssets.HalfSubpixel(px)), new StyleBoxEmpty());
+                        var e = new LineEdit { Flat = true, Text = text };
+                        foreach (string s in new[] { "normal", "focus", "read_only" }) e.AddThemeStyleboxOverride(s, none);
+                        e.AddThemeFontOverride("font", font);
+                        e.AddThemeFontSizeOverride("font_size", px);
+                        e.AddThemeColorOverride("font_color", new Color("#ffe0a0"));
+                        e.Size = new Vector2(W, H) * zoom;
+                        e.Position = at + new Vector2(2 * zoom, 10 * zoom + MathF.Round(ink.FieldTop(e, font, px, H * zoom)));
+                        return e;
+                    }
 
                     async Task Judge()
                     {
@@ -218,6 +233,7 @@ public partial class NativeTextLineCheck : Node2D
                             if (flat.Size.X == 0 || before.Size.X == 0) { fails.Add($"{name}: nothing is written"); continue; }
                             if (n == 'n') feet[size] = flat.End.Y;
                             else if (feet.TryGetValue(size, out int foot) && flat.End.Y != foot) fails.Add($"{name}: the line stands {flat.End.Y - foot} pixels lower than one without the letter");
+                            if (kind == "field") continue;      // the engine draws a field's letters itself: only the place of its line is ours
                             if (Plain(n) == 0 || after.Size.X == 0) continue;
                             most = Math.Max(most, Math.Abs(after.End.Y - before.End.Y));
                             if (Math.Abs(after.End.Y - before.End.Y) > 1) fails.Add($"{name}: the letter ends {after.End.Y - before.End.Y} pixels under its plain one");
@@ -233,6 +249,17 @@ public partial class NativeTextLineCheck : Node2D
                         foreach (var c in hold.GetChildren()) { hold.RemoveChild(c); c.QueueFree(); }
                     }
                 }
+        // what a text costs the first time it is shaped (it is kept after that), without and with letters of another font
+        foreach (string words in new[] { "Handel und Gruesse", "H\u00e4ndel und Gr\u00fc\u00dfe" })
+        {
+            var painter = new TextPainter(assets);
+            var style = new PaintStyle(new JsonObject { ["fontClass"] = fonts[0], ["size"] = 14.0, ["color"] = "#ffe0a0ff" }, null);
+            for (int n = 0; n < 200; n++) painter.Width(style, words + " " + n);
+            var (from, bytes) = (System.Diagnostics.Stopwatch.GetTimestamp(), GC.GetAllocatedBytesForCurrentThread());
+            for (int n = 1000; n < 3000; n++) painter.Width(style, words + " " + n);
+            double us = System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMicroseconds / 2000;
+            GD.Print($"native text line: \"{words} 1000\" is shaped in {us:0.0} us, {(GC.GetAllocatedBytesForCurrentThread() - bytes) / 2000} bytes");
+        }
         GD.Print($"native text line: {seen.Count} letters of another font in {lines} lines, a letter ends at most {most} pixels from its plain one");
     }
 

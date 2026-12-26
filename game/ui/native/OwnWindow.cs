@@ -361,13 +361,8 @@ public sealed partial class OwnWindow : CanvasLayer
             FrontEndPadLayer.ControlTextChanged();
         }
         int size = metrics.Text(SmallWindow.LabelSize), side = 2 * metrics.TextMargin;
-        // the field stands its line in its middle, as high as the fonts of the letters in it make it, cut to a whole pixel
-        using var line = new TextLine();
-        line.AddString(field.Text.Length > 0 ? field.Text : "H", field.GetThemeFont("font"), size);
-        float up = line.GetLineAscent(), down = line.GetLineDescent();
-        float middle = (int)((f.H - up - down) / 2) + up + (float)(ink.Drop(size) - ink.Cap(size) / 2);
         field.Size = new Vector2(f.W - 2 * side, f.H);
-        field.Position = new Vector2(f.X + side, f.Y + MathF.Round(f.H / 2f - middle));
+        field.Position = new Vector2(f.X + side, f.Y + MathF.Round(ink.FieldTop(field, field.GetThemeFont("font"), size, f.H)));
     }
 
     void DrawFocus()
