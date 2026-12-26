@@ -53,7 +53,7 @@ public sealed class PhoneCharacterAbilityWindow : PhoneProgressWindow
         }
         l.Rim = M.Rim;
         l.View = new PhoneRect(content.X, content.Y, content.W, FootTop - g - content.Y);
-        int head = M.S(70), y = 0, columns = Math.Max(1, (l.View.W + g) / (M.S(CellWide) + g)), wide = (l.View.W + g) / columns - g, pic = wide - 2 * M.S(20), tall = pic + M.S(80);
+        int head = M.S(70), y = 0, columns = Math.Max(1, (l.View.W + g) / (M.S(CellWide) + g)), wide = (l.View.W + g) / columns - g, pic = wide - 2 * M.S(20), tall = pic + M.S(96);
         foreach (var kind in View.Kinds)
         {
             l.Parts.Add(Kit.Text("kind " + Id(kind.Id), PhoneMarkup.Text(kind.Name), M.S(44), PhoneKit.Gold, g, y + head / 2, width: l.View.W - 2 * g));
@@ -74,9 +74,9 @@ public sealed class PhoneCharacterAbilityWindow : PhoneProgressWindow
     {
         var p = Card("ability " + Id(t.Id), box, () => ShowTrait(t), t.Learned ? PhoneLook.CardOn : t.Locked ? PhoneLook.Cell : PhoneLook.Card);
         p.Key = Id(t.Id);
-        p.Icons.Add(new PhoneIcon(t.Icon, new PhoneRect(box.X + M.S(20), box.Y + M.S(16), pic, pic), t.Locked ? 0x5a5a5au : 0xffffff));
+        p.Icons.Add(new PhoneIcon(t.Icon, new PhoneRect(box.X + M.S(20), box.Y + M.S(10), pic, pic), t.Locked && !t.Learned ? 0x5a5a5au : 0xffffff));
         string word = t.Learned ? "\u2713" : t.Locked ? LevelWord(t) : "+";
-        Kit.Put(p, word, M.S(t.Locked ? 36 : 46), t.Learned ? Good : t.Locked ? Soft : PhoneKit.Gold, box.X + box.W / 2, box.Bottom - M.S(36), box.W - M.Gap, align: PhoneAlign.Middle);
+        Kit.Put(p, word, M.S(t.Locked && !t.Learned ? 36 : 46), t.Learned ? Good : t.Locked ? Soft : PhoneKit.Gold, box.X + box.W / 2, box.Bottom - M.S(38), box.W - M.Gap, align: PhoneAlign.Middle);
         l.Parts.Add(p);
     }
 

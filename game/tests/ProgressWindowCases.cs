@@ -226,7 +226,7 @@ sealed class AbilityCase : TableCase
         await D.Look("low");
         Learned(2, DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 3600); C.BuildAbilityTable();
         await D.Look("cooling");
-        Learned(C.Table.Abilities.Count() - 3); C.BuildAbilityTable();
+        Learned(C.Table.Abilities.Count() - 5); C.BuildAbilityTable();
         await D.Look("most");
         Model.Player.Level = 60; Learned(3); C.BuildAbilityTable();
         await D.Frames(5);

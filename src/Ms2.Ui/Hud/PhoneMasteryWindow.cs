@@ -231,16 +231,16 @@ public sealed class PhoneMasteryWindow : PhoneProgressWindow
             y = Head(l, "$s_mastery_dialog_require_item", y);
             for (int i = 0; i < p.Needs.Count; i++)
             {
-                var need = ItemAt("need " + Id(i), new PhoneRect(g + i * (slot + 2 * g), y, slot, slot), p.Needs[i].Item, page, "needs");
+                var need = ItemAt("need " + Id(i), new PhoneRect(i * (slot + 2 * g), y, slot, slot), p.Needs[i].Item, page, "needs");
                 l.Parts.Add(need);
-                l.Parts.Add(Kit.Text("have " + Id(i), PhoneMarkup.Text(p.Needs[i].Count).Replace('\n', ' '), M.S(36), p.Needs[i].Enough ? PhoneKit.White : 0xff7f7f, need.Box.X + slot / 2, y + slot + M.S(28), PhoneAlign.Middle, slot + g));
+                l.Parts.Add(Kit.Text("have " + Id(i), PhoneMarkup.Text(p.Needs[i].Count).Replace('\n', ' '), M.S(36), p.Needs[i].Enough ? PhoneKit.White : 0xff7f7f, need.Box.X + slot / 2, y + slot + M.S(28), PhoneAlign.Middle, slot));
             }
             y += slot + M.S(56) + g;
         }
         if (p.Results.Count > 0)
         {
             y = Head(l, "$s_mastery_dialog_reward", y);
-            for (int i = 0; i < p.Results.Count; i++) l.Parts.Add(ItemAt("result " + Id(i), new PhoneRect(g + i * (slot + 2 * g), y, slot, slot), p.Results[i], page, "results"));
+            for (int i = 0; i < p.Results.Count; i++) l.Parts.Add(ItemAt("result " + Id(i), new PhoneRect(i * (slot + 2 * g), y, slot, slot), p.Results[i], page, "results"));
             y += slot + g;
         }
         if (View.Crafts && T(p.Kind == MasteryPageKind.Rune ? "$s_magic_scroll_dialog_crafting_warn" : "$s_mastery_dialog_crafting_warn") is { Length: > 0 } warn) y = Say(l, "warn", warn, Soft, y) + g;

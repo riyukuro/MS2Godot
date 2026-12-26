@@ -124,8 +124,8 @@ public sealed class PhoneAchieveWindow : PhoneProgressWindow
             Kit.Put(p, Number(scores[i].Score), M.S(50), PhoneKit.Gold, p.Box.X + cell / 2, p.Box.Y + M.S(110), cell - 2 * g, align: PhoneAlign.Middle);
             list.Parts.Add(p);
         }
-        int y = content.Y + M.Foot + g, head = M.S(70);
-        list.Parts.Add(Kit.Text("recent", T("$s_achieve_summaryTrophy_recentTrophy"), M.S(44), PhoneKit.Gold, content.X + g, y + head / 2, width: content.W - 2 * g));
+        int y = content.Y + M.Foot + g, head = M.S(84);
+        list.Parts.Add(Kit.Text("recent", T("$s_achieve_summaryTrophy_recentTrophy"), M.S(44), PhoneKit.Gold, content.X + g, y + M.S(28), width: content.W - 2 * g));
         var l = list.List;
         int high = Rows(l, new PhoneRect(content.X, y + head, content.W, content.Bottom + M.Gap + M.Foot - y - head), M.S(200), (View.Clears.Count + 1) / 2), wide = (content.W - g) / 2, pic = M.S(150);
         for (int i = 0; i < View.Clears.Count; i++)

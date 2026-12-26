@@ -148,6 +148,16 @@ public partial class ProgressDriver : Node
         for (int i = 0; i < times; i++) { Button(true, shift: shift); await Frames(2); Button(false, shift: shift); await Frames(2); }
     }
 
+    /// <summary>Holds a part and moves it by so many pixels.</summary>
+    public async Task Drag(Enum part, float byX, float byY)
+    {
+        if (!await Over(Convert.ToInt32(part))) return;
+        Button(true);
+        for (int i = 0; i < 4; i++) await Move(mouse + new Vector2(byX, byY) / 4);
+        Button(false);
+        await Frames(2);
+    }
+
     /// <summary>Presses a part of the page where it stands on the screen.</summary>
     public async Task Tap(PhoneArea area, string name, int times = 1)
     {
@@ -231,10 +241,17 @@ public partial class ProgressDriver : Node
         try
         {
             if (ProgressWindowCheck.Phone) (Settings.OriginalInventory, Settings.TouchWindows) = (false, TouchOptions.Mode.On);
+            if (ProgressWindowCheck.Phone)        // in the game the shared pictures of the phone's windows are made long before one is opened
+            {
+                PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
+                for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
+            }
+            var since = Stopwatch.StartNew();
             foreach (var name in ProgressWindowCheck.Arg("--window").Split(','))
             {
                 (windowName, shot) = (name, 0);
                 GD.Print("  window " + name);
+                if (ProgressWindowCheck.Phone && since.Elapsed.TotalSeconds < 7) await Seconds(7 - since.Elapsed.TotalSeconds);        // the name of the map stands over every window for a while
                 try { await Walk(CaseOf(name)); }
                 catch (Exception e) { Check(false, $"{name}: {e}"); }
                 Controller?.CloseAtOnce();
@@ -250,7 +267,7 @@ public partial class ProgressDriver : Node
         it.D = this;
         await Cost();
         await OpenIt();
-        await Seconds(ProgressWindowCheck.Phone ? 5 : 1);        // the name of the map stands over every window for a while
+        await Seconds(1);
         Check(ProgressWindowCheck.Phone ? Page != null : Settings.OriginalInventory ? Original : Window != null, "the window has the form that is chosen");
         if (Page != null) foreach (var name in ((PhonePageCanvas)Movie.View.Native).Set.Art.Missing) Check(false, "no picture for " + name);
         await it.Pictures();
