@@ -17,6 +17,8 @@ public sealed class BlackMarketEntry
     public readonly Item Item;
     /// <summary>m_nStateA: sold out, or an own product bought (FUN_140a21930).</summary>
     public bool StateA;
+    /// <summary>The server refused a purchase because the sale is over: its word counts, also when this client's time says there is some left.</summary>
+    public bool Ended;
     /// <summary>m_n88: the row index (FUN_140f15350, FUN_140f15570).</summary>
     public int Row;
 
@@ -27,12 +29,13 @@ public sealed class BlackMarketEntry
     public int Remain => Product.Remain;
 
     /// <summary>GetState (@0x1401be330, blackmarketitemoption.cpp:603): with <paramref name="like"/>, 5 while m_nStateB is
-    /// set; without, 4 while m_nStateA is set; then 3 when the end of the sale is not after the server time, else 2.</summary>
+    /// set; without, 4 while m_nStateA is set; then 3 when the end of the sale is not after the server time, else 2. Here a listing
+    /// of others with nothing left is sold out too, whoever bought the last piece.</summary>
     public int GetState(bool like, long serverTime)
     {
         if (like) { if (Product.StateB != 0) return 5; }
-        else if (StateA) return 4;
-        return Product.ExpireTime <= serverTime ? 3 : 2;
+        else if (StateA || Remain <= 0) return 4;
+        return Ended || Product.ExpireTime <= serverTime ? 3 : 2;
     }
 }
 

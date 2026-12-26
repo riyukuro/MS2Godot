@@ -280,10 +280,13 @@ public class BlackMarketBookTests
     [Test]
     public void TheStateIsTheClients()
     {
-        var e = new BlackMarketEntry(new BlackMarketProduct { ExpireTime = 100, StateB = 1 }, null);
+        var e = new BlackMarketEntry(new BlackMarketProduct { ExpireTime = 100, StateB = 1, Count = 5 }, null);
         Assert.That(e.GetState(true, 50), Is.EqualTo(5));
         Assert.That(e.GetState(false, 50), Is.EqualTo(2));
         Assert.That(e.GetState(false, 100), Is.EqualTo(3));
+        e.Product.Bought = 5;
+        Assert.That(e.GetState(false, 50), Is.EqualTo(4), "nothing left");
+        e.Product.Bought = 0;
         e.StateA = true;
         Assert.That(e.GetState(false, 50), Is.EqualTo(4));
         e.Product.StateB = 0;
