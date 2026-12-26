@@ -1,0 +1,280 @@
+using Godot;
+using Ms2.Ui.Hud;
+using FaceMarks = Ms2.Ui.Hud.NativeDamageMeter.FaceMarks;
+using Marks = Ms2.Ui.Hud.NativeDamageMeter.Marks;
+
+namespace Ms2Godot.Ui.Native;
+
+/// <summary>
+/// A damage meter, drawn from <see cref="NativeDamageMeter"/>: the party's, the chaos meter or the player's own. Each row has a bar
+/// that is drawn once and shows a part of itself, and layers of their own for its value and for who it is: a hit draws the digits
+/// of the values that changed and nothing else. A row that slides only moves its layers. The pictures, their places and the text
+/// formats come from the player's own movie files.
+/// </summary>
+public sealed partial class DamageMeterCanvas : NativeWindowCanvas
+{
+    public const string PartyMovie = "uipartydpsdialog", ChaosMovie = "uichaosdpsdialog", OwnMovie = "uiindividualdpsdialog";
+
+    const string JobIcon = "export_job_icon_dps_meter";
+    /// <summary>The buttons' size on a phone; a finger takes the whole field round one.</summary>
+    const float FingerScale = 2;
+    /// <summary>The room for hh:mm:ss at the right end of the title.</summary>
+    const float ClockWide = 66;
+    static readonly string[] States = { "up", "over", "down" };
+    static readonly NoticeFilm.Rules TopLight = new() { Without = new[] { "m_next", "m_current" } };
+
+    /// <summary>The symbols of a movie: all begin with the movie's own name.</summary>
+    sealed class Names
+    {
+        public string Body, Title, Top, Member, Gauge, Mine, Timer;
+        public string[] Buttons;
+    }
+
+    static Names Of(string movie)
+    {
+        string own = movie switch { PartyMovie => "UIPartyDPSDialog", ChaosMovie => "UIChaosDPSDialog", _ => "UIIndividualDPSDialog" };
+        if (movie == OwnMovie)
+            return new() { Body = own + "_Body", Title = own + "_Body", Mine = own + "_rank_member_me", Timer = own + "_rank_member_me/m_timer",
+                Buttons = new[] { own + "_textToggleButton", own + "_resetButton", own + "_Body/m_closeButton" } };
+        return new() { Body = own + "_body", Title = own + "_body/m_titleBar", Top = own + "_rank_member_top", Member = own + "_rank_member", Gauge = own + "_rank_member/m_current",
+            Mine = own + "_rank_member_me", Timer = own + "_body/m_timer",
+            Buttons = new[] { own + "_noticeButton", own + "_textToggleButton", own + "_resetButton", own + "_closeButton" } };
+    }
+
+    /// <summary>A member's layers: the bar, the value and who it is.</summary>
+    sealed class FaceLook
+    {
+        public NativeDamageMeter.Face Shows;
+        public DrawLayer Root, Bar, Who, Value;
+        public Rid Cut;
+    }
+
+    sealed class RowLook
+    {
+        public DrawLayer Root;
+        public FaceLook Now, Next;
+        public int Frame = -1;
+    }
+
+    readonly NativeDamageMeter meter;
+    readonly Names names;
+    readonly RowLook[] rows;
+    readonly Part[] buttons;
+    readonly (float Next, float Now)[] slide = new (float, float)[NativeDamageMeter.SlideFrames + 1];
+    FaceLook mine;
+    DrawLayer plate, line, head, words, clock;
+    NoticeFilm light;
+    LiveField value, ownValue, time;
+    PictureText rank, level, name, title, timeLabel, hint;
+    int lit = -1;
+
+    public DamageMeterCanvas(NativeDamageMeter meter, string movie, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
+        : base(movie, null, meter, assets, art, image, missing)
+    {
+        this.meter = meter;
+        names = Of(movie);
+        rows = new RowLook[meter.Single ? 0 : meter.Rows.Count];
+        buttons = new Part[meter.Buttons.Count];
+        Name = movie switch { PartyMovie => "PartyMeter", ChaosMovie => "ChaosMeter", _ => "OwnMeter" };
+    }
+
+    public static void Ask(string movie, NativePictures pics)
+    {
+        var n = Of(movie);
+        Only(pics, n.Body, "m_bg");
+        pics.Get(n.Mine, 0);
+        Bar(pics, n.Mine, 1);
+        foreach (string button in n.Buttons) Rests(pics, button);
+        pics.Get(n.Timer, 0);
+        if (movie == OwnMovie) return;
+        pics.Get(n.Title, 0);
+        Only(pics, n.Body, "m_MyRankLine");
+        Bar(pics, n.Gauge, 0);
+        Bar(pics, n.Member, 0);
+        pics.Get(n.Gauge, 0);
+        NoticeFilm.Ask(pics, n.Top, TopLight);
+        foreach (int frame in pics.Timeline(JobIcon).Labels.Values) pics.Get(JobIcon, frame);
+    }
+
+    /// <summary>A picture without a name, by its place in the clip; the bars' masks are not among them.</summary>
+    static NativePicture Bar(NativePictures pics, string symbol, int index)
+    {
+        int n = 0;
+        return pics.Part(symbol, "bar " + index, (name, _) => string.IsNullOrEmpty(name) && n++ == index, 0, Transform2D.Identity);
+    }
+
+    PictureText Field(NativePicture p, string name, int unnamed = 0)
+    {
+        foreach (var t in p.Texts) if (name == null ? string.IsNullOrEmpty(t.Name) && unnamed-- == 0 : t.Name == name) return t;
+        pics.Fail("no text field " + (name ?? "without a name"));
+        return null;
+    }
+
+    static Vector2 At(double x, double y) => new((float)x, (float)y);
+    static void Place(DrawLayer l, double x, double y) => RenderingServer.CanvasItemSetTransform(l.Id, new Transform2D(0, At(x, y)));
+
+    // ---- layers
+
+    protected override void Make()
+    {
+        plate = NewLayer();
+        line = NewLayer();
+        var own = pics.Get(names.Mine, 0);
+        if (!meter.Single)
+        {
+            var member = pics.Get(names.Gauge, 0);
+            (rank, level, name, value) = (Field(member, "m_rankText"), Field(member, "m_levelText"), Field(member, "m_nameText"), new(Field(member, "m_dpsText")));
+            ownValue = new(Field(own, "m_dpsText"));
+            for (int f = 0; f < slide.Length; f++)
+                slide[f] = (pics.TransformAt(names.Member, "m_next", f)?.Origin.Y ?? 0, pics.TransformAt(names.Member, "m_current", f)?.Origin.Y ?? 0);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var root = NewLayer();
+                Place(root, NativeDamageMeter.RowX, meter.Rows[i].Y);
+                DrawPicture(NewLayer(root), Bar(pics, names.Member, 0), Vector2.Zero);
+                var cut = NewLayer(root);
+                RenderingServer.CanvasItemSetCustomRect(cut.Id, true, new Rect2(0, 0, (float)NativeDamageMeter.RowWidth, (float)NativeDamageMeter.RowHigh));
+                RenderingServer.CanvasItemSetClip(cut.Id, true);
+                rows[i] = new RowLook { Root = root, Next = NewFace(cut, names.Gauge, 0), Now = NewFace(cut, names.Gauge, 0) };
+                if (i == 0) light = new NoticeFilm(this, pics, root, names.Top, TopLight);
+            }
+            var clockPicture = pics.Get(names.Timer, 0);
+            (time, timeLabel, hint) = (new(Field(clockPicture, "m_timerText")), Field(clockPicture, null), Field(clockPicture, null, 1));
+            title = Field(pics.Get(names.Title, 0), "m_titleText");
+        }
+        else
+        {
+            ownValue = new(Field(own, "m_meterText"));
+            var clockPicture = pics.Get(names.Timer, 0);
+            (time, timeLabel) = (new(Field(clockPicture, "m_timerText")), Field(clockPicture, null));
+            title = Field(pics.Get(names.Body, 0), "m_titleText");
+        }
+        var mineRoot = NewLayer();
+        DrawPicture(NewLayer(mineRoot), Bar(pics, names.Mine, 0), Vector2.Zero);
+        mine = NewFace(mineRoot, names.Mine, meter.Single ? -1 : 1);
+        mine.Root = mineRoot;
+        head = NewLayer();
+        words = NewLayer();
+        clock = NewLayer();
+        for (int i = 0; i < buttons.Length; i++) buttons[i] = NewPart(names.Buttons[i], i, DrawButton);
+    }
+
+    FaceLook NewFace(DrawLayer under, string symbol, int bar)
+    {
+        var root = NewLayer(under);
+        var f = new FaceLook { Root = root, Bar = NewLayer(root), Who = NewLayer(root), Value = NewLayer(root) };
+        if (bar < 0) return f;
+        f.Cut = f.Bar.Cut(default);
+        Bar(pics, symbol, bar).Draw(f.Cut, Vector2.Zero);
+        return f;
+    }
+
+    // ---- drawing
+
+    protected override void Fill()
+    {
+        var what = meter.TakeMarks();
+        if ((what & Marks.Plate) != 0) DrawPlate();
+        if ((what & (Marks.Rows | Marks.Plate)) != 0) FillRows();
+        if ((what & (Marks.Title | Marks.Plate)) != 0) DrawTitle();
+        if ((what & (Marks.Time | Marks.Plate)) != 0) DrawTime((what & (Marks.Plate | Marks.Title)) != 0 || what == Marks.All);
+        if ((what & (Marks.Buttons | Marks.Plate)) != 0)
+            foreach (var p in buttons)
+                if (meter.Open) Show(p, States[meter.LookOf(meter.Buttons[p.Index])]);
+                else if (p.State != null) Hide(p);
+        meter.Drawn();
+    }
+
+    void DrawPlate()
+    {
+        plate.Clear();
+        line.Clear();
+        var r = meter.Plate;
+        DrawPicture(plate, pics.Stretch(names.Body + "/m_bg", (float)r.W, (float)r.H), At(r.X, r.Y));
+        if (meter.Single) { Place(mine.Root, NativeDamageMeter.RowX, meter.OwnY); return; }
+        var from = pics.PlaceOf(names.Body, "m_MyRankLine") ?? Vector2.Zero;
+        var (x, y) = meter.Line;
+        DrawPicture(line, Only(pics, names.Body, "m_MyRankLine"), At(x, y) - from);
+        Place(mine.Root, NativeDamageMeter.RowX, meter.OwnY);
+    }
+
+    void FillRows()
+    {
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var (look, row) = (rows[i], meter.Rows[i]);
+            bool shows = row.Shown && i < meter.Listed;
+            RenderingServer.CanvasItemSetVisible(look.Root.Id, shows);
+            if (!shows) continue;
+            // the two faces change places when a slide ends; so do their layers
+            if (!ReferenceEquals(look.Now.Shows, row.Now) && ReferenceEquals(look.Next.Shows, row.Now)) (look.Now, look.Next) = (look.Next, look.Now);
+            Fill(look.Now, row.Now, value);
+            if (row.Slides) Fill(look.Next, row.Next, value);
+            int f = row.Slides ? row.Frame : 0;
+            if (f == look.Frame) continue;
+            look.Frame = f;
+            RenderingServer.CanvasItemSetVisible(look.Next.Root.Id, f > 0);
+            Place(look.Now.Root, 0, f > 0 ? slide[f].Now : 0);
+            Place(look.Next.Root, 0, f > 0 ? slide[f].Next : NativeDamageMeter.RowHigh);
+        }
+        if (light != null)
+        {
+            int f = Math.Max(0, meter.Rows[0].Frame);
+            if (f != lit) light.Show(lit = f);
+        }
+        RenderingServer.CanvasItemSetVisible(mine.Root.Id, meter.OwnShown || !meter.Single);
+        if (meter.OwnShown) Fill(mine, meter.Own, ownValue);
+    }
+
+    void Fill(FaceLook look, NativeDamageMeter.Face face, LiveField field)
+    {
+        var what = face.TakeMarks();
+        if (!ReferenceEquals(look.Shows, face)) (look.Shows, what) = (face, FaceMarks.All);
+        if ((what & FaceMarks.Bar) != 0 && look.Cut.IsValid)
+            RenderingServer.CanvasItemSetCustomRect(look.Cut, true, new Rect2(0, 0, (float)(NativeDamageMeter.RowWidth * face.Share), (float)NativeDamageMeter.RowHigh));
+        if ((what & FaceMarks.Value) != 0) DrawLive(look.Value, field, face.Value.Text);
+        if ((what & FaceMarks.Who) == 0 || meter.Single) return;
+        var l = look.Who;
+        l.Clear();
+        DrawTextWithin(l, rank, Number(face.Rank), Vector2.Zero, rank.Rect.Size.X - 4, middle: true);
+        if (pics.Timeline(JobIcon).Labels.TryGetValue("_" + Number(face.Job), out int job)) DrawPicture(l, pics.Get(JobIcon, job), pics.PlaceOf(names.Gauge, "m_jobIcon") ?? Vector2.Zero);
+        DrawTextWithin(l, level, Number(face.Level), Vector2.Zero, level.Rect.Size.X - 4, middle: true);
+        DrawTextWithin(l, name, face.Name, Vector2.Zero, name.Rect.Size.X - 4, middle: true);
+    }
+
+    static string Number(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    void DrawTitle()
+    {
+        head.Clear();
+        if (!meter.Titled) return;
+        DrawLaid(head, title, LayOut(title, meter.Title), meter.Single ? Vector2.Zero : new Vector2(9, 9), shrink: true);
+    }
+
+    void DrawTime(bool label)
+    {
+        if (label) words.Clear();
+        if (!meter.Titled) { clock.Clear(); return; }
+        var at = meter.Single ? At(NativeDamageMeter.RowX, meter.OwnY) + (pics.PlaceOf(names.Mine, "m_timer") ?? Vector2.Zero) : At(NativeDamageMeter.RowX, meter.TimeY);
+        // an opened phone's ranking has the buttons under it: the digits stand at the title, where the buttons are on a PC
+        bool alone = meter.Touch && !meter.Single;
+        if (alone) at.X += (float)NativeDamageMeter.RowWidth - ClockWide - time.Field.Rect.Position.X;
+        if (label && !alone)
+        {
+            DrawText(words, timeLabel, assets.Str(timeLabel.Initial), at, middle: true);
+            if (hint != null) DrawText(words, hint, assets.Str(hint.Initial), at);
+        }
+        // a long word for the time pushes the digits on
+        float behind = timeLabel.Rect.Position.X + TextWidth(timeLabel, assets.Str(timeLabel.Initial)) + 6 - time.Field.Rect.Position.X;
+        DrawLive(clock, time, meter.Time.Text, at, alone ? 0 : Math.Max(0, behind));
+    }
+
+    void DrawButton(Part p)
+    {
+        var place = meter.PlaceOf(meter.Buttons[p.Index]);
+        float size = meter.Touch ? FingerScale : 1;
+        var at = At(place.X + (place.W - NativeDamageMeter.ButtonWide * size) / 2, place.Y + (place.H - NativeDamageMeter.ButtonHigh * size) / 2);
+        RenderingServer.CanvasItemSetTransform(p.Layer.Id, new Transform2D(0, new Vector2(size, size), 0, at));
+        DrawPicture(p.Layer, pics.Get(names.Buttons[p.Index], p.Frame), Vector2.Zero);
+    }
+}

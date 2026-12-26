@@ -1,0 +1,32 @@
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>Where the shield bar and the gauge hang on a phone (<see cref="FightBarPlace"/>).</summary>
+public class FightBarPlaceTests
+{
+    static readonly PhoneScreen[] Screens = [new(3120, 1440, 512, 145, 0, 0, 0), new(2400, 1080, 400, 80, 0, 0, 0), new(1280, 720, 267, 0, 0, 0, 0), new(1280, 720, 267, 0, 30, 0, 0)];
+    static readonly (double W, double H, double Letters)[] Bars = [(NativeScoreGauge.Width, NativeScoreGauge.Height, NativeScoreGauge.Letters), (NativeShieldBar.Width, NativeShieldBar.Height, NativeShieldBar.Letters)];
+
+    [Test]
+    public void TheyHangInTheMiddleUnderTheBossBarAndCanBeRead([ValueSource(nameof(Screens))] PhoneScreen screen, [Values(1, 1.5, 2)] double text, [Values(0f, .15f)] float boss)
+    {
+        float over = boss * screen.Height, left = screen.Width * .22f, right = screen.Width * .8f;
+        foreach (var (w, h, letters) in Bars)
+        {
+            var place = FightBarPlace.Of(screen, text, 1, over, left, right, w, h, letters);
+            Assert.Multiple(() =>
+            {
+                Assert.That(place.X + w * place.Scale / 2, Is.EqualTo(screen.Width / 2.0).Within(1));
+                Assert.That(place.Y, Is.GreaterThan(Math.Max(over, screen.Top)));
+                Assert.That(place.Foot, Is.GreaterThanOrEqualTo(place.Y + h * place.Scale - 1));
+                Assert.That(letters * place.Scale, Is.GreaterThanOrEqualTo(1.7 * screen.Dpi / 25.4 - .01), "the letters");
+                Assert.That(place.X, Is.GreaterThan(left));
+                Assert.That(place.X + w * place.Scale, Is.LessThan(right));
+            });
+            over = place.Foot;      // the next one under it
+        }
+    }
+}

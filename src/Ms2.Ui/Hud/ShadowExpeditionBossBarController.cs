@@ -41,6 +41,9 @@ public sealed class ShadowExpeditionBossBarController : UiController, IScoreBoar
     /// <summary>m_pGauge (the ASScoreBoardGauge clip) and its "m_gauge" child.</summary>
     object gauge, gaugeBar;
 
+    /// <summary>The gauge the engine draws in place of the movie (<see cref="UiController.PartHost"/>), null with the movie.</summary>
+    public NativeScoreGauge Native { get; private set; }
+
     /// <summary>The gauge clip, for the tests and the scripted runs.</summary>
     public object Gauge => gauge;
 
@@ -76,6 +79,8 @@ public sealed class ShadowExpeditionBossBarController : UiController, IScoreBoar
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Native = PartHost == null ? null : new NativeScoreGauge(Host, Title);
+        if (Native != null) { ShowValue(); return; }
         string linkage = Title.Length == 0 ? GaugeWithoutTitle : GaugeWithTitle;
         object clip = null;
         Host.RT.Guard("score gauge " + linkage, () => clip = Host.RT.Construct(Host.RT.GetClass(linkage), Array.Empty<object>()));
@@ -90,7 +95,7 @@ public sealed class ShadowExpeditionBossBarController : UiController, IScoreBoar
     /// <summary>vfunc_85 (@0x140f9d2a0): refresh the gauge when the entity and the gauge exist.</summary>
     public void Refresh()
     {
-        if (Host?.Entity == null || gauge == null) return;
+        if (Host?.Entity == null || gauge == null && Native == null) return;
         ShowValue();
     }
 
@@ -103,9 +108,11 @@ public sealed class ShadowExpeditionBossBarController : UiController, IScoreBoar
             return;
         }
         int percent = Math.Clamp(unchecked(Cur * 100) / Max, 0, 100);        // FUN_140f1ffe0 clamp; nCur * 100 is a 32 bit product in the client
+        string progress = ClientFormat.Format(Model.Tables.Common(ProgressStringId) ?? "", percent.ToString());
+        if (Native != null) { Native.Show((double)Cur / Max, progress); return; }
         Host.Invoke(gaugeBar, "setValue", Cur, Max, true);
         SetText("m_title", Title);
-        SetText("m_progressText", ClientFormat.Format(Model.Tables.Common(ProgressStringId) ?? "", percent.ToString()));
+        SetText("m_progressText", progress);
     }
 
     void SetText(string name, string text)
@@ -120,7 +127,7 @@ public sealed class ShadowExpeditionBossBarController : UiController, IScoreBoar
     void OnUnloaded()
     {
         if (gauge != null && Host?.Entity != null) Host.RT.Guard("remove gauge", () => Host.Invoke(Host.Entity, "removeChild", gauge));
-        gauge = null; gaugeBar = null;
+        gauge = null; gaugeBar = null; Native = null;
         Title = "";
     }
 }

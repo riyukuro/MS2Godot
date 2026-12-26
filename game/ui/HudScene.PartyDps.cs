@@ -61,12 +61,13 @@ public partial class HudScene
             RememberState = Settings.RememberUtilityPanels,
         };
         if (live?.GameSession is { } gs) c.ServerNow = () => gs.ServerTime;
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        var m = NewMeterView(c, partyMeterLook);
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (partyDpsMovie == m) partyDpsMovie = null;
+            if (partyDpsMovie is not { } shown) return;
+            shown.Host.Unload();
+            shown.QueueFree();
+            partyDpsMovie = null;
         };
         partyDps = c; partyDpsMovie = m;
         GD.Print($"party dps: load={m.Loaded}");
@@ -109,7 +110,9 @@ public partial class HudScene
     /// <summary>UIPartyDPSDialog::vfunc_72 each frame while it is open: closes out of a party, else the 100 ms ranking.</summary>
     void TickPartyDps()
     {
-        if (PartyDpsOpen) partyDps.Update(Time.GetTicksMsec());
+        if (!PartyDpsOpen) return;
+        partyDps.Update(Time.GetTicksMsec());
+        partyDps.Native?.Step(GetProcessDeltaTime() * 1000);
     }
 
     /// <summary>The left Ctrl key's state from its own press and release events (<see cref="keySides"/>; the modifier flag takes

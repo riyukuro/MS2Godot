@@ -96,12 +96,13 @@ public partial class HudScene
             RememberState = Settings.RememberUtilityPanels,
         };
         if (live.GameSession is { } gs) c.ServerNow = () => gs.ServerTime;
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        var m = NewMeterView(c, chaosMeterLook);
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (chaosDpsMovie == m) chaosDpsMovie = null;
+            if (chaosDpsMovie is not { } shown) return;
+            shown.Host.Unload();
+            shown.QueueFree();
+            chaosDpsMovie = null;
         };
         chaosDps = c; chaosDpsMovie = m;
         GD.Print($"chaos dps: load={m.Loaded}");
@@ -127,7 +128,9 @@ public partial class HudScene
     /// <summary>UIChaosDPSDialog::vfunc_72 each frame while it is open.</summary>
     void TickChaosDps()
     {
-        if (ChaosDpsOpen) chaosDps.Update(Time.GetTicksMsec());
+        if (!ChaosDpsOpen) return;
+        chaosDps.Update(Time.GetTicksMsec());
+        chaosDps.Native?.Step(GetProcessDeltaTime() * 1000);
     }
 
     /// <summary>Live runs: the options' Apply with the chaos meter set to <paramref name="on"/>; true while it is open.</summary>

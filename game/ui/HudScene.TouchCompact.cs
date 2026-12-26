@@ -141,6 +141,10 @@ public partial class HudScene
         FoldTouchMovie(targetBar, map || compact && TouchBossAway);
         FoldTouchMovie(killCount, map);
         FoldTouchMovie(survivalKillLogMovie, map);
+        // one place for the two rankings: the chaos meter has it while it is open
+        FoldTouchMovie(partyDpsMovie, map || compact && ChaosDpsOpen);
+        FoldTouchMovie(chaosDpsMovie, map);
+        FoldTouchMovie(individualDpsMovie, map);
         FoldTouchMovie(partyMovie, map || TouchAway(TouchHudPart.Party));
         FoldTouchMovie(questGuide, map || phoneChatOpen || TouchAway(TouchHudPart.Quests));
         FoldTouchMovie(globalPortalMovie, phoneChatOpen || windowOver);       // the event's entrance stands over a left-handed chat's line
@@ -310,7 +314,7 @@ public partial class HudScene
             float unit = touchFloor.Unit, gap = TouchHudPlaces.Gap * unit;
             float y = place switch
             {
-                0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneHouseBox is { Size.X: > 0f } house ? house.End.Y + gap : 0f),
+                0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneHouseBox is { Size.X: > 0f } house ? house.End.Y + gap : fightBarsBox.Size.X > 0f ? fightBarsFoot + gap : 0f),
                 1 => touchLayout.InsetTop + gap,
                 _ => (touchPlaces.Width(TouchHudPart.CastBar) > 0f ? touchPlaces.Y(TouchHudPart.CastBar) : touchLayout.Height * .75f) - gap - size.Y,
             };

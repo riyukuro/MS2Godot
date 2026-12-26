@@ -90,6 +90,8 @@ public partial class HudScene
         ShowMinimap();
         ShowExpBars();
         ShowParty();
+        ShowMeters();
+        ShowFightBars();
         ShowQuestGuide();
         ShowCommunityAsChosen();
         ShowMailWindows();

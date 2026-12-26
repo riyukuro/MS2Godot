@@ -1,0 +1,314 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Net.Packets;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The fight meters drawn by the engine: they list what the movies list for the same records, in the same order and with the same
+/// texts, a hit makes no garbage, and the mouse finds the movie's buttons and moves the meter as the movie does.
+/// </summary>
+[DataFixture]
+public class NativeDamageMeterTests
+{
+    const long Self = 2;
+
+    sealed class Rig
+    {
+        public uint Now = 1000;
+        public readonly BattleRecordManager Records;
+        public readonly PartyBook Book;
+        public readonly UiController C;
+        public readonly UiHost H;
+
+        public Rig(string kind, bool native, int members = 4)
+        {
+            Records = new BattleRecordManager { Tick = () => Now, CharacterIdOf = id => id, NpcClassOf = _ => 6 };
+            Book = new PartyBook { BattleRecords = Records };
+            if (members > 0) Party(members);
+            C = kind switch
+            {
+                "party" => new PartyDpsController(Book, Records) { SelfCharacterId = () => Self },
+                "chaos" => new ChaosDpsController(Book, Records) { SelfCharacterId = () => Self },
+                _ => new IndividualDpsController(Records) { SelfCharacterId = () => Self },
+            };
+            var packs = TestData.Packs(DataSets.Dir());
+            var model = new UiModel(GameTables.Shared(packs, "en"));
+            if (native)
+            {
+                var part = NativeDamageMeter.NewHost(C, kind == "own");
+                H = new UiHost(part.Player, C, model);
+            }
+            else
+            {
+                var (_, p) = TestData.Movies(packs).Open(C.Movie, r => r.Budget = 40_000_000, C.Libraries);
+                (p.StageW, p.StageH) = (1920, 1080);
+                H = new UiHost(p, C, model);
+            }
+            H.Load();
+        }
+
+        public void Party(int members) => Book.Apply(new PartyInfo(false, 7, 1, Enumerable.Range(1, members).Select(i => new PartyInfoMember(false,
+            new PartyUser { CharacterId = i, Name = "M" + i, Level = (short)(10 + i), Job = 10 * i })).ToArray(), false, 0), 1, true);
+
+        public NativeDamageMeter Meter => (C as PartyDpsController)?.Native ?? (C as IndividualDpsController)?.Native;
+        public void Hit(long by, long damage) => Records.RecordDamage((int)by, 99, new[] { new Hit(0, -damage) });
+        public void Rank() { if (C is PartyDpsController p) p.RebuildRanking(); else ((IndividualDpsController)C).Update(Now); }
+        public void Frames(int n) { for (int i = 0; i < n; i++) { H.Player.Tick(); Meter?.Step(1000.0 / 60 + 0.001); } }
+
+        string Row(object clip, params string[] fields) => string.Join(" ", fields.Select(f => H.Get(clip, f) is AsTextField { visible: true } t ? t.text : ""));
+
+        /// <summary>The ranking as it reads: the rows, then the player's own.</summary>
+        public List<string> Reads()
+        {
+            var to = new List<string>();
+            if (Meter is { } m)
+            {
+                string Of(NativeDamageMeter.Face f) => $"{f.Rank} {f.Level} {f.Name} {f.Value}";
+                for (int i = 0; i < m.Count; i++) to.Add(Of(m.Rows[i].Now));
+                to.Add("me " + (m.OwnShown ? Of(m.Own) : "   "));
+                to.Add("time " + m.Time);
+                return to;
+            }
+            string[] fields = { "m_rankText", "m_levelText", "m_nameText", "m_dpsText" };
+            object Clip(object o, string n) => H.Get(o, n);
+            to.Add(Row(Clip(Clip(H.Entity, "m_TopRank"), "m_current"), fields));
+            var more = Clip(H.Entity, "m_members");
+            for (int i = 0; i < Rt.ToInt32(H.Get(more, "numChildren")); i++) to.Add(Row(Clip(H.Invoke(more, "getChildAt", i), "m_current"), fields));
+            to.Add("me " + Row(Clip(H.Entity, "m_MyRank"), fields));
+            to.Add("time " + ((AsTextField)Clip(Clip(H.Entity, "m_timer"), "m_timerText")).text);
+            return to;
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void TheRankingIsTheMovies([Values("party", "chaos")] string kind)
+    {
+        var rigs = new[] { new Rig(kind, false), new Rig(kind, true) };
+        void Both(Action<Rig> what) { foreach (var r in rigs) { what(r); r.Rank(); r.Frames(80); } }
+        void Same(string when) => Assert.That(rigs[1].Reads(), Is.EqualTo(rigs[0].Reads()), when);
+        Same("at the start");
+        Both(r => { for (int i = 1; i <= 4; i++) r.Hit(i, 1234 * i); r.Now += 3000; });
+        Same("after the first hits");
+        Both(r => { r.Hit(1, 9_999_999); r.Now += 61_000; });
+        Same("the last is the first now");
+        for (int mode = 1; mode < 8; mode++)
+        {
+            Both(r => r.C.OnCallback("onTextToggle", Array.Empty<object>()));
+            Same("mode " + mode % 7);
+        }
+        Both(r => r.C.OnCallback("onReset", Array.Empty<object>()));
+        Same("started again");
+    }
+
+    [Test]
+    [GameData]
+    public void TheOwnMeterReadsAsTheMovie()
+    {
+        var rigs = new[] { new Rig("own", false, 0), new Rig("own", true, 0) };
+        for (int mode = 0; mode < 10; mode++)
+        {
+            foreach (var r in rigs)
+            {
+                r.Hit(Self, 4321 * (mode + 1));
+                r.Now += 1700;
+                r.C.OnCallback("onTextToggle", Array.Empty<object>());
+                r.Rank();
+                r.Now += 200;
+                r.Rank();
+            }
+            var (movie, ours) = ((IndividualDpsController)rigs[0].C, (IndividualDpsController)rigs[1].C);
+            Assert.That((ours.MeterText, ours.TimeText, ours.Title, ours.Mode), Is.EqualTo((movie.MeterText, movie.TimeText, movie.Title, movie.Mode)));
+            Assert.That(ours.Native.Title, Is.EqualTo(movie.Title));
+        }
+    }
+
+    [Test]
+    public void AValueReadsTheSameWithoutAString()
+    {
+        uint now = 1000;
+        var records = new BattleRecordManager { Tick = () => now, CharacterIdOf = id => id, NpcClassOf = _ => 6 };
+        records.StartGroup(0);
+        records.AddRecord(0, Self);
+        var to = new char[64];
+        foreach (long damage in new long[] { 0, 7, 992, 1, 998_999, 1, 12_345_678, 9_000_000_000 })
+        {
+            if (damage > 0) records.RecordDamage((int)Self, 99, new[] { new Hit((byte)(damage % 2), -damage), new Hit(2, 0) });
+            now += 777;
+            for (int mode = -1; mode < 10; mode++)
+                Assert.That(new string(to, 0, PartyDpsController.WriteMeterText(to, records, 0, Self, mode)), Is.EqualTo(PartyDpsController.MeterText(records, 0, Self, mode)), $"mode {mode}, {damage}");
+        }
+        Assert.That(PartyDpsController.WriteMeterText(to, records, 0, 77, 0), Is.Zero, "nobody");
+    }
+
+    [Test]
+    [GameData]
+    public void AFightMakesNoGarbage([Values("party", "chaos", "own")] string kind)
+    {
+        var r = new Rig(kind, true, 10);
+        var hits = Enumerable.Range(1, 10).Select(i => new[] { new Hit(0, -100L * i * i) }).ToArray();
+        void Fight(int from, int to)
+        {
+            for (int i = from; i < to; i++)
+            {
+                int by = i % 10;
+                for (int n = 0; n <= i % 7; n++) r.Records.RecordDamage(by + 1, 99, hits[(by * 7 + i / 10) % 10]);
+                r.Now += 100;
+                if (r.C is PartyDpsController p) p.Update(r.Now); else ((IndividualDpsController)r.C).Update(r.Now);
+                r.Meter.Step(100);
+            }
+        }
+        Fight(0, 400);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Fight(400, 800);
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+    }
+
+    [Test]
+    [GameData]
+    public void ABarIsTheShareOfTheLargest()
+    {
+        var r = new Rig("party", true);
+        Assert.That(r.Meter.Rows.Take(4).Select(x => x.Now.Share), Is.All.EqualTo(1.0), "nobody did anything");
+        for (int i = 1; i <= 4; i++) r.Hit(i, 100 * i);
+        r.Rank();
+        r.Frames(80);
+        Assert.That(r.Meter.Rows.Take(4).Select(x => x.Now.Share), Is.EqualTo(new[] { 1, .75, .5, .25 }));
+        Assert.That(r.Meter.Own.Share, Is.EqualTo(.5));
+    }
+
+    [Test]
+    [GameData]
+    public void AnotherMemberSlidesInAndTheRowRests()
+    {
+        var r = new Rig("party", true);
+        for (int i = 1; i <= 4; i++) r.Hit(i, 100 * i);
+        r.Rank();
+        r.Frames(80);
+        r.Hit(1, 1000);
+        r.Rank();
+        var top = r.Meter.Rows[0];
+        Assert.That((top.Slides, top.Now.Id, top.Next.Id), Is.EqualTo((true, 4L, 1L)));
+        r.Hit(1, 1000);
+        r.Rank();
+        Assert.That((top.Slides, top.Next.Value.ToString()), Is.EqualTo((true, "2,100")), "the one who comes keeps counting");
+        r.Frames(NativeDamageMeter.SlideFrames);
+        Assert.That((top.Slides, top.Now.Id), Is.EqualTo((false, 1L)));
+        Assert.That(r.Meter.Moving, "the light runs on");
+        r.Frames(NativeDamageMeter.LightEnd);
+        Assert.That(r.Meter.Moving, Is.False);
+        r.Meter.TakeMarks();
+        r.Rank();
+        r.Frames(5);
+        Assert.That(r.Meter.Marked, Is.EqualTo(NativeDamageMeter.Marks.None), "a meter nothing happens in is not drawn");
+    }
+
+    [Test]
+    [GameData]
+    public void ASmallerPartyHasFewerRows()
+    {
+        var r = new Rig("party", true, 6);
+        Assert.That((r.Meter.Count, r.Meter.Plate.H), Is.EqualTo((6, 200.0)));
+        r.Party(3);
+        r.Rank();
+        Assert.That((r.Meter.Count, r.Meter.Plate.H, r.Meter.Rows[3].Shown), Is.EqualTo((3, 125.0, false)));
+    }
+
+    [Test]
+    [GameData]
+    public void TheMouseOpensTheMeterAndItsButtonsWorkOnce([Values("party", "chaos", "own")] string kind)
+    {
+        var r = new Rig(kind, true);
+        var (p, m) = (r.H.Player, r.Meter);
+        double X() => Rt.ToNumber(r.H.Get(r.H.Entity, "x"));
+        double Y() => Rt.ToNumber(r.H.Get(r.H.Entity, "y"));
+        Assert.That((X(), Y()), Is.EqualTo((4.0, 400.0)));
+        void Move(double x, double y) { p.MouseMove(x, y); p.Tick(); }
+        void Click(MeterButton what)
+        {
+            var b = m.Buttons.Single(b => b.Is == what);
+            Move(X() + 40, Y() + 65);    // the buttons come with the mouse over the rows
+            Move(X() + b.X + 8, Y() + b.Y + 8);
+            p.MouseButton(true); p.Tick();
+            p.MouseButton(false); p.Tick();
+        }
+        Move(1000, 1000);
+        Assert.That(m.Open, Is.EqualTo(kind == "own"));
+        Move(X() + 40, Y() + 65);
+        Assert.That(m.Open);
+        if (kind != "own") Assert.That(m.Plate.H, Is.EqualTo(268));
+        int Mode() => (r.C as PartyDpsController)?.Mode ?? ((IndividualDpsController)r.C).Mode;
+        Click(MeterButton.Mode);
+        Assert.That(Mode(), Is.EqualTo(1));
+        if (r.C is PartyDpsController party)
+        {
+            var said = new List<string>();
+            party.PartyChat = said.Add;
+            Click(MeterButton.Notice);
+            Assert.That(said, Has.Count.EqualTo(1));
+        }
+        r.Hit(Self, 500);
+        Click(MeterButton.Reset);
+        r.Rank();
+        Assert.That(m.Own.Value.ToString(), Is.Not.EqualTo("500"));
+
+        // the movie's reach: its corner stays on the screen
+        foreach (var (tx, ty, x, y) in new[] { (900.0, 500.0, 840.0, 430.0), (3000, 3000, 1919, 1061), (-900, -900, 0, 0) })
+        {
+            Move(X() + 60, Y() + 70);
+            p.MouseButton(true); Move(tx, ty); p.MouseButton(false); p.Tick();
+            Assert.That((X(), Y()), Is.EqualTo((x, y)));
+        }
+        Assert.That(r.C.IsClosed, Is.False);
+        Click(MeterButton.Close);
+        Assert.That(r.C.IsClosed);
+    }
+
+    [Test]
+    [GameData]
+    public void ATapOpensTheMeterOfAPhone([Values("party", "own")] string kind)
+    {
+        var r = new Rig(kind, true, 10);
+        var (p, m) = (r.H.Player, r.Meter);
+        int resized = 0, opened = 0;
+        (m.Resized, m.Opened) = (() => resized++, () => opened++);
+        m.Touch = true;
+        Assert.That((m.Open, m.Listed), Is.EqualTo((false, kind == "own" ? 0 : 3)));
+        void Tap(double x, double y)
+        {
+            p.MouseMove(4 + x, 400 + y); p.Tick();
+            p.MouseButton(true); p.Tick();
+            p.MouseButton(false); p.Tick();
+            p.MouseMove(1500, 1000); p.Tick();
+        }
+        Tap(40, 65);
+        Assert.That((m.Open, opened), Is.EqualTo((true, 1)), "the finger went away and it stays open");
+        if (kind != "own")
+        {
+            m.Fit(m.OpenHigh);
+            Assert.That(m.Listed, Is.EqualTo(10));
+            m.Fit(m.LeastHigh);
+            Assert.That((m.Listed, m.Plate.H), Is.EqualTo((3, m.LeastHigh)));
+            m.Fit(m.OneRowHigh);
+            Assert.That((m.Listed, m.Plate.H), Is.EqualTo((1, m.OneRowHigh)));
+        }
+        foreach (var b in m.Buttons)
+        {
+            var at = m.PlaceOf(b);
+            Assert.That((at.W, at.H), Is.GreaterThanOrEqualTo((58.0, 58.0)));
+            Assert.That(at.Y + at.H, Is.LessThan(m.Plate.H));
+            Assert.That(m.Buttons.Count(o => m.PlaceOf(o).X < at.X + at.W && m.PlaceOf(o).X + m.PlaceOf(o).W > at.X), Is.EqualTo(1));
+        }
+        var mode = m.PlaceOf(m.Buttons.Single(b => b.Is == MeterButton.Mode));
+        Tap(mode.X + 3, mode.Y + 50);
+        Assert.That((r.C as PartyDpsController)?.Mode ?? ((IndividualDpsController)r.C).Mode, Is.EqualTo(1));
+        Tap(40, 65);
+        Assert.That((m.Open, opened), Is.EqualTo((false, 1)));
+        Assert.That(resized, Is.GreaterThanOrEqualTo(3));
+        m.Touch = false;
+        Assert.That(m.Listed, Is.EqualTo(kind == "own" ? 0 : 10));
+    }
+}

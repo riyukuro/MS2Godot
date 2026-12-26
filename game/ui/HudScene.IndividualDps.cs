@@ -73,12 +73,13 @@ public partial class HudScene
             ClearMeterOption = () => { if (GameOptions.Current.InterfaceOption is { } o) o.EnableIndividualDamageMeter = false; },
             RememberState = Settings.RememberUtilityPanels,
         };
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        var m = NewMeterView(c);
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (individualDpsMovie == m) individualDpsMovie = null;
+            if (individualDpsMovie is not { } shown) return;
+            shown.Host.Unload();
+            shown.QueueFree();
+            individualDpsMovie = null;
         };
         individualDps = c; individualDpsMovie = m;
         GD.Print($"individual dps: load={m.Loaded}");
@@ -88,7 +89,9 @@ public partial class HudScene
     /// <summary>UIIndividualDPSDialog::vfunc_72 each frame while it is open.</summary>
     void TickIndividualDps()
     {
-        if (IndividualDpsOpen) individualDps.Update(Time.GetTicksMsec());
+        if (!IndividualDpsOpen) return;
+        individualDps.Update(Time.GetTicksMsec());
+        individualDps.Native?.Step(GetProcessDeltaTime() * 1000);
     }
 
     /// <summary>Live runs: the options' Apply with the individual meter set to <paramref name="on"/>; true while it is open.</summary>
