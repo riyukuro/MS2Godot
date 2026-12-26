@@ -398,9 +398,11 @@ public sealed class ItemGachaBoxDialogController : UiController, IOpenBox
     }
 
     /// <summary>SendOpenBox @0x140c41e10: the box item in the bag and <see cref="CanOpenBox"/> 0: its use with "single" or
-    /// "multi"; not sent: the dialog closes (vfunc_67); sent: m_sent.</summary>
+    /// "multi"; not sent: the dialog closes (vfunc_67); sent: m_sent. The client leaves it to its movie to wait for the answer;
+    /// a movie that took another view's place does not know of a box on its way, so that one is waited for here.</summary>
     public void SendOpenBox()
     {
+        if (Sent && tookOver) return;
         string mode = multi ? "multi" : "single";
         if (FindItemById(boxItemId) is not { } box) return;
         if (CanOpenBox() != 0) return;

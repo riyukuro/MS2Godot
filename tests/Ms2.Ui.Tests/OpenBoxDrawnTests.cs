@@ -229,6 +229,69 @@ public class OpenBoxDrawnTests
 
     [GameData]
     [Test]
+    public void TheButtonsAreGreyUntilTheMachineIsReadyAgain([ValueSource(nameof(Kinds))] OpenBoxKind kind)
+    {
+        var r = new Rig(kind, BoardLook.Desktop);
+        // the machine's own box for skipping stays, whatever it is doing
+        void Grey(bool grey, string when) => Assert.That(new[] { OpenBoxWindow.One, OpenBoxWindow.Ten, OpenBoxWindow.Skip }.Select(b => r.Pc.Window.Enabled(new(RewardPart.Button, b))),
+            Is.EqualTo(new[] { !grey, !grey, !grey || kind == OpenBoxKind.Capsule }), when);
+        Grey(false, "at rest");
+        r.Press(OpenBoxWindow.One);
+        Grey(true, "while it opens");
+        r.Frames(r.ToSend + 1);
+        Grey(true, "until the answer");
+        r.Answer(1);
+        Grey(true, "while the item comes out");
+        r.Frames(r.ToReady + 1);
+        Grey(false, "when it has come");
+    }
+
+    [Test]
+    public void AFilmThatRunsIsNotTakenOver([Values] bool sent)
+    {
+        var film = new OpenBoxFilm(OpenBoxFilm.Capsule);
+        Assert.That((film.Start(false), film.Start(false), film.Start(true)), Is.EqualTo((true, false, false)));
+        film.TakeOver(sent);
+        Assert.That(film.Stage, Is.EqualTo(OpenBoxStage.Opening), "the press goes on");
+        film.Answer();
+        film.Advance(0.1);
+        int at = film.Since;
+        film.TakeOver(sent);
+        Assert.That((film.Stage, film.Since), Is.EqualTo((OpenBoxStage.Shown, at)), "what came is seen from its start");
+    }
+
+    [GameData]
+    [Test]
+    public void TheMouseLinksOnlyTheItemItWasPressedOn()
+    {
+        var r = new Rig(OpenBoxKind.Capsule, BoardLook.Desktop);
+        var (linked, used, dropped) = (new List<string>(), new List<string>(), 0);
+        var w = r.Pc.Window;
+        w.SlotLinked = linked.Add;
+        w.SlotUsed = used.Add;
+        w.WindowDrop = () => dropped++;
+        r.Press(OpenBoxWindow.Skip);
+        r.Press(OpenBoxWindow.One);
+        r.Answer(1);
+        r.Frames(r.ToReady + 1);
+        var slot = new RewardHit(RewardPart.Slot, OpenBoxWindow.Results);
+        var b = w.BoxOf(slot);
+        double x = b.X + b.Width / 2, y = b.Y + b.Height / 2;
+        string first = w.BindingOf(slot);
+        w.MouseDown(x, y);
+        w.RightDown(x, y);
+        Assert.That(used, Is.Empty, "one button at a time");
+        w.MouseUp(x, y, true);
+        Assert.That(linked, Is.EqualTo(new[] { first }));
+        w.MouseDown(x, y);
+        w.Show(w.Board with { Result = [w.Board.Result[0] with { Slot = first + "x" }] });
+        w.MouseUp(x, y, true);
+        Assert.That(linked, Has.Count.EqualTo(1), "another item came into the slot");
+        Assert.That(dropped, Is.Zero, "the window was not moved");
+    }
+
+    [GameData]
+    [Test]
     public void BoxesThatWereSoldMeanwhileSendNothing([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look)
     {
         var r = new Rig(kind, look);
@@ -241,6 +304,18 @@ public class OpenBoxDrawnTests
         r.Frames(300);
         Assert.That(r.Uses, Is.Empty);
         if (kind != OpenBoxKind.Lullu) Assert.That(r.Asked, Has.Count.EqualTo(1), "the shop is offered");
+    }
+
+    [GameData]
+    [Test]
+    public void TenThatBecameNineSendNothing([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(kind, look);
+        r.Press(OpenBoxWindow.Ten);
+        r.Frames(20);
+        r.Have = 9;
+        r.Frames(300);
+        Assert.That((r.Uses.Count, r.Film.Stage, r.Film.Ready), Is.EqualTo((0, OpenBoxStage.Rest, true)));
     }
 
     [GameData]
@@ -367,6 +442,26 @@ public class OpenBoxDrawnTests
         r.Press(OpenBoxWindow.One);
         r.Frames(r.ToSend + 1);
         Assert.That(r.Uses, Has.Count.EqualTo(1));
+    }
+
+    [GameData]
+    [Test]
+    public void AMovieThatTookOverDoesNotOpenASecondBox([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(kind, look);
+        r.Press(OpenBoxWindow.One);
+        r.Frames(r.ToSend + 5);
+        r.Switch(BoardLook.Movie);
+        r.Sounds.Clear();
+        r.C.OnCallback("onCanOpenBox", [false]);
+        for (int i = 0; i < 200; i++) r.Host.Player.Tick();
+        Assert.That(r.Sounds, Does.Not.Contain(r.ClickSound), "the movie's machine stands while the box is on its way");
+        r.C.OnCallback("onSendOpenBox", [false]);
+        r.C.OnCallback("onSendOpenBox", [true]);
+        Assert.That(r.Uses, Has.Count.EqualTo(1));
+        r.Answer(1);
+        r.C.OnCallback("onSendOpenBox", [false]);
+        Assert.That(r.Uses, Has.Count.EqualTo(2), "after the answer the movie opens the next");
     }
 
     [GameData]
