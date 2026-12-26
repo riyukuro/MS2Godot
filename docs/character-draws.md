@@ -29,10 +29,12 @@ of it (`RenderingServer.MaterialSetShader`). That goes on over many frames, six 
 worker threads first, and no material moves to it before that is done: the engine says when, with the bit of
 `RenderingServer.GetRenderingNotReadyReasons` that patch 0088 adds. In a path traced frame the tables stay out.
 
-The first crowd after an install brings some 15 forms that no cache has yet. That takes 15 to 30 seconds beside the game, and
-the longest frame of it was 14 to 32 ms in seven runs with 45 players on a busy PC. Before patch 0088 asked for the size of the
-pipeline cache without the device's lock, about one run in six had a frame over 100 ms (up to 1.7 s). Seven runs are too few to
-say that this cannot happen anymore. With filled caches the change takes about 4 seconds and is not seen in the frame times.
+The first crowd after an install brings some 15 forms that no cache has yet. That takes 15 to 30 seconds beside the game. In
+13 such runs with 45 players on a busy PC one had a frame over 100 ms (117 ms), the others stayed under 70 ms.
+Before patch 0088 asked for the size of the pipeline cache without the device's lock it was 3 of 17 runs, and the longest frame
+lasted 1.7 s. So long frames became shorter, but the first change can still be felt once. With filled caches the change takes 3 to
+5 seconds, and its longest frame was 11 to 33 ms in five runs; frames without any change took up to 35 ms there. An engine that
+was just updated starts with an empty pipeline cache: one frame of 351 ms was seen in the first run after that.
 
 ## Which devices can
 

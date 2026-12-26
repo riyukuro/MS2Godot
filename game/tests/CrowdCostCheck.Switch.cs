@@ -17,6 +17,9 @@ public partial class CrowdCostCheck
     // a frame that takes longer is printed with what the change did in it
     const double LongFrame = 20;
 
+    /// <summary>A frame that took longer by the clock is printed too, whatever the program did in it: a wait for a lock costs no processor time.</summary>
+    const double LongWait = 50;
+
     async Task Switch(string name, string state, Crowd c)
     {
         if (DrawTables.Mode != DrawTablesChoice.Mode.Crowds) { fails.Add("MS2_CROWD_SWITCH without MS2_DRAW_TABLES=2 and the patched engine"); return; }
@@ -83,6 +86,7 @@ public partial class CrowdCostCheck
     async Task<double> Stretch(string name, string state, string what, Crowd c, Func<bool> done, double seconds)
     {
         var frames = new List<double>();
+        var waits = new List<double>();
         long since = Stopwatch.GetTimestamp(), last = since;
         timedSteps = 0;
         double until = -1;
@@ -101,11 +105,12 @@ public partial class CrowdCostCheck
             double took = (now - last) * 1000.0 / Stopwatch.Frequency;
             queued = Queued() - queued;
             frames.Add(Math.Min(took - queued, used.All - was.All));
+            waits.Add(took - queued);
             last = now;
-            if (frames[^1] > LongFrame) GD.Print(F($"crowd SWITCH [{name} {state}] {what}: a frame of {took:F1} ms, {queued:F1} of them queued for a core, after {at:F2} s: before {doing}; after {CrowdTables.Doing}; processor {used.All - was.All:F1} ms, main thread {used.Main - was.Main:F1}, render thread {used.Render - was.Render:F1}, {used.Collections - was.Collections} collections"));
+            if (frames[^1] > LongFrame || waits[^1] > LongWait) GD.Print(F($"crowd SWITCH [{name} {state}] {what}: a frame of {took:F1} ms, {queued:F1} of them queued for a core, after {at:F2} s: before {doing}; after {CrowdTables.Doing}; processor {used.All - was.All:F1} ms, main thread {used.Main - was.Main:F1}, render thread {used.Render - was.Render:F1}, {used.Collections - was.Collections} collections"));
         }
         var sorted = frames.OrderBy(x => x).ToList();
-        GD.Print(F($"crowd SWITCH [{name} {state}] {what}: {frames.Count} frames, settled after {until:F2} s, median {sorted[sorted.Count / 2]:F2} p99 {sorted[sorted.Count * 99 / 100]:F2} dearest {string.Join(" ", sorted.TakeLast(5).Select(x => F($"{x:F1}")))} ms; {CrowdTables.Moved} materials in the tables, {CrowdTables.Forms} forms, load {Load()}"));
+        GD.Print(F($"crowd SWITCH [{name} {state}] {what}: {frames.Count} frames, settled after {until:F2} s, median {sorted[sorted.Count / 2]:F2} p99 {sorted[sorted.Count * 99 / 100]:F2} dearest {string.Join(" ", sorted.TakeLast(5).Select(x => F($"{x:F1}")))} ms, by the clock {string.Join(" ", waits.OrderBy(x => x).TakeLast(3).Select(x => F($"{x:F1}")))}; {CrowdTables.Moved} materials in the tables, {CrowdTables.Forms} forms, load {Load()}"));
         return sorted[^1];
     }
 
