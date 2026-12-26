@@ -138,9 +138,12 @@ public partial class NpcDeathKeysCheck : Node3D
         try { kf = KfAnimation.Read(mb.Spec, packs.Read(NpcArchive, kfEntry), seq.Name); }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException or NotSupportedException) { return null; }
         var files = new List<(double, string)>();
-        foreach (var (t, text) in KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, xml))
+        var all = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, xml).ToList();
+        foreach (var (t, text) in all)
             if (text != null && text.StartsWith(PcEffectKeys.EffectPrefix, StringComparison.Ordinal) && t <= kf.Duration)
-                files.Add((t, text[PcEffectKeys.EffectPrefix.Length..]));
+                // the client asks for every key by its text, so a text on n keys is told n times at each of them
+                for (int n = all.Count(k => k.text == text); n > 0; n--)
+                    files.Add((t, text[PcEffectKeys.EffectPrefix.Length..]));
         return files.Count == 0 && !keyless ? null : new Case(row, kfm, name, kf.Duration, kf.Cycle == 0, files);
     }
 
