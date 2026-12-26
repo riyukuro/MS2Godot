@@ -17,12 +17,12 @@ public class Gms2LoginLayoutTests {
     static byte[] Bytes(ByteWriter w) => w.ToArray();
 
     [Test]
-    public void ResponseVersionIsU32U16AndOneLocaleByte() {
+    public void ResponseVersionIsTheRecordedEightBytes() {
         var w = new ByteWriter();
         ResponseVersion.For(Gms).Write(w, Gms);
-        var expect = new ByteWriter();
-        expect.WriteInt(12); expect.WriteShort(47); expect.WriteByte(2);   // upstream ResponseVersionHandler: version, 47, Locale.NA
-        Assert.That(Bytes(w), Is.EqualTo(Bytes(expect)));
+        Assert.That(Convert.ToHexString(Bytes(w)), Is.EqualTo("0C0000002F000200"), "every recorded login and game connection of the global client");
+        var upstream = new ByteReader(Bytes(w));   // upstream ResponseVersionHandler: version, short, Locale as one byte
+        Assert.That((upstream.ReadInt(), upstream.ReadShort(), upstream.ReadByte()), Is.EqualTo((12, (short) 47, (byte) 2)));
         Assert.That(ResponseVersion.Read(new ByteReader(Bytes(w)), Gms), Is.EqualTo(new ResponseVersion(12, 47, 2)));
     }
 

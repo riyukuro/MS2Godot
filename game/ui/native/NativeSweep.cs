@@ -17,6 +17,9 @@ public sealed class NativeSweep
         public int Depth;
         /// <summary>The shape it shows through in convex pieces, null for a picture no mask covers.</summary>
         public Vector2[][] Mask;
+        /// <summary>The corners of a mask's triangles that no few pieces make up (letters). A layer that lets its children through where it
+        /// is filled does that cut (<see cref="FillStencil"/>); <see cref="DrawPart"/> does not.</summary>
+        public Vector2[] Stencil;
         /// <summary>What it shows: one picture, or those of a clip with frames of its own, which plays from the frame it comes in on; null in a
         /// track the canvas draws itself (<see cref="NativePictures.Tracks"/>).</summary>
         public NativePicture[] Pictures;
@@ -32,6 +35,16 @@ public sealed class NativeSweep
     public readonly List<Part> Parts = new();
     public int Frames;
     public double Fps;
+
+    /// <summary>Makes <paramref name="layer"/> let the layers under it through in the triangles of <paramref name="stencil"/> only, showing
+    /// nothing itself.</summary>
+    public static void FillStencil(DrawLayer layer, Vector2[] stencil)
+    {
+        RenderingServer.CanvasItemSetCanvasGroupMode(layer.Id, RenderingServer.CanvasGroupMode.ClipOnly);
+        var all = new int[stencil.Length];
+        for (int i = 0; i < all.Length; i++) all[i] = i;
+        RenderingServer.CanvasItemAddTriangleArray(layer.Id, all, stencil, new[] { Colors.White });
+    }
 
     /// <summary>One frame alone, for a clip that plays once: the pictures no mask covers.</summary>
     public void DrawFrame(DrawLayer layer, int frame, Vector2 at = default)
@@ -77,8 +90,8 @@ public sealed class NativeSweep
     }
 
     /// <summary>Issues every frame into <paramref name="layer"/>, moved by <paramref name="at"/>; with <paramref name="add"/> only the
-    /// parts of that blend mode, with <paramref name="child"/> only the child of that name.</summary>
-    public void Draw(DrawLayer layer, Vector2 at = default, bool? add = null, string child = null)
+    /// parts of that blend mode, with <paramref name="child"/> only the child of that name, with <paramref name="only"/> that part.</summary>
+    public void Draw(DrawLayer layer, Vector2 at = default, bool? add = null, string child = null, Part only = null)
     {
         double length = Frames / Fps;
         bool sliced = false;
@@ -92,7 +105,7 @@ public sealed class NativeSweep
         {
             sliced = false;
             foreach (var part in Parts)
-                if (f < part.Frames.Length && (add == null || part.Add == add) && (child == null || part.Name == child))
+                if (f < part.Frames.Length && (add == null || part.Add == add) && (child == null || part.Name == child) && (only == null || part == only))
                     DrawPart(layer, part, f, part.At(f), at, slice);
         }
     }
@@ -103,11 +116,13 @@ public sealed partial class NativePictures
     readonly Dictionary<string, NativeSweep> sweeps = new();
 
     /// <summary>The symbol's moving pictures, those under a mask with its shape (<see cref="Outline"/>). With
-    /// <paramref name="added"/> every part must be an added one: the caller draws them all into one additive layer.</summary>
-    public NativeSweep Sweep(string symbol, bool added = false)
+    /// <paramref name="added"/> every part must be an added one: the caller draws them all into one additive layer. A mask of many pieces
+    /// is for a caller with <paramref name="stencils"/> only.</summary>
+    public NativeSweep Sweep(string symbol, bool added = false, bool stencils = false)
     {
         if (!sweeps.TryGetValue(symbol, out var s)) sweeps[symbol] = s = ReadSweep(symbol);
         if (added && s.Parts.Exists(p => !p.Add)) Fail(symbol + ": a picture that is not added");
+        if (!stencils && s.Parts.Exists(p => p.Stencil != null)) Fail(symbol + ": a mask of many pieces");
         if (!preparing) foreach (var part in s.Parts) foreach (var p in part.Pictures)
         {
             if (!p.Ready) p.TakeTextures(Page);
@@ -122,10 +137,18 @@ public sealed partial class NativePictures
         if (Found(symbol) is not { } f || f.Scope.Read(f.Id) is not { } sym) { Fail("no symbol " + symbol); return s; }
         s.Frames = Math.Max(1, sym.Frames);
         Vector2[][] mask = null;
+        Vector2[] stencil = null;
         int over = -1, until = -1;
         foreach (var c in sym.Children)
         {
-            if (c.Clip >= 0) { mask = Outline(f.Scope.Read(c.Id), NativeArt.Matrix(c.Place)); (over, until) = (c.Depth, c.Clip); continue; }
+            if (c.Clip >= 0)
+            {
+                var (shape, to) = (f.Scope.Read(c.Id), NativeArt.Matrix(c.Place));
+                bool many = shape?.Paths.Length > MostMaskPaths;
+                (mask, stencil) = (many ? null : Outline(shape, to), many ? Triangles(shape, to) : null);
+                (over, until) = (c.Depth, c.Clip);
+                continue;
+            }
             var (scope, id, count) = (f.Scope, c.Id, 1);
             if (id < 0)         // a clip of the shared library, placed by its class: it has no script and plays its frames
             {
@@ -142,7 +165,8 @@ public sealed partial class NativePictures
                 if (picture.Left.Count > 0) Fail(symbol + ": " + picture.Left[0]);
             }
             var (frames, adds) = FramesOf(c, s.Frames);
-            s.Parts.Add(new NativeSweep.Part { Name = c.Name, Depth = c.Depth, Mask = c.Depth > over && c.Depth <= until ? mask : null, Pictures = pictures, First = c.First, Add = c.Blend == 8, Frames = frames, Adds = adds });
+            bool masked = c.Depth > over && c.Depth <= until;
+            s.Parts.Add(new NativeSweep.Part { Name = c.Name, Depth = c.Depth, Mask = masked ? mask : null, Stencil = masked ? stencil : null, Pictures = pictures, First = c.First, Add = c.Blend == 8, Frames = frames, Adds = adds });
         }
         return s;
     }
@@ -206,6 +230,21 @@ public sealed partial class NativePictures
             s.Parts.Add(new NativeSweep.Part { Name = string.IsNullOrEmpty(c.Name) ? null : c.Name, Depth = c.Depth, Pictures = pictures, First = c.First, Add = c.Blend == 8, Frames = frames, Adds = adds });
         }
         return s;
+    }
+
+    /// <summary>A mask of more paths than this is no frame and no outline but a lot of small shapes.</summary>
+    const int MostMaskPaths = 8;
+
+    /// <summary>The corners of the triangles that fill the shape.</summary>
+    static Vector2[] Triangles(LayoutSymbol shape, Transform2D xf)
+    {
+        var all = new List<Vector2>();
+        foreach (var p in shape.Paths)
+        {
+            var line = Points(p);
+            foreach (int i in Geometry2D.TriangulatePolygon(line)) all.Add(xf * line[i]);
+        }
+        return all.ToArray();
     }
 
     /// <summary>A mask's shape in convex or simple pieces: the hull of its outline, which has far fewer corners than the outline's pixel

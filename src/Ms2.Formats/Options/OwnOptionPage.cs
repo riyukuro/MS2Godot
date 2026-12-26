@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Ms2.Formats.World;
 
 namespace Ms2.Formats.Options;
 
@@ -63,8 +64,8 @@ public sealed class AccessibilityOptionPage : OwnOptionPage
 
     public AccessibilityOptionPage(IExperimentalStore store) : base(Key, OwnOptionTab.Accessibility, store) { }
 
-    public override string Label => "Accessibility";
-    public override string Tooltip => "Text size, speech and vision aids";
+    public override string Label => OwnWords.Of("Accessibility");
+    public override string Tooltip => OwnWords.Of("Text size, speech and vision aids");
 }
 
 /// <summary>Our Output page: one more entry in the Sound page list after the client's Basic Settings (the output device,
@@ -75,7 +76,7 @@ public sealed class SoundOutputOptionPage : OwnOptionPage
 
     public SoundOutputOptionPage(IExperimentalStore store) : base(Key, OwnOptionTab.SoundOutput, store) { }
 
-    public override string Label => "Output";
+    public override string Label => OwnWords.Of("Output");
     public override string Tooltip => OwnPages.CategoryTooltip("Output", "Where and how the game's sound plays.");
     public override int ParentGroup => 2;
 }
@@ -90,7 +91,7 @@ public sealed class OwnEntryPage : OwnOptionPage
 
     public OwnEntryPage(OwnPages.Entry entry, IExperimentalStore store) : base(entry.Key, entry.Tab, store)
     {
-        label = entry.Label;
+        label = OwnWords.Of(entry.Label);
         tooltip = OwnPages.CategoryTooltip(entry.Label, entry.About);
         parentGroup = entry.Group;
         listFirst = entry.ListFirst;
@@ -133,7 +134,7 @@ public static class OwnPages
     };
 
     /// <summary>A side-list entry's hover tooltip, in the form of the client's own entries: the label in the yellow
-    /// title font, a small gap, then <paramref name="about"/>.</summary>
+    /// title font, a small gap, then <paramref name="about"/>, both in the language of the game (<see cref="OwnWords"/>).</summary>
     public static string CategoryTooltip(string label, string about) =>
-        "<FONT color='#FFD200' size='15' >" + label + "</FONT>\n<FONT size='3'> </FONT>\n" + about;
+        "<FONT color='#FFD200' size='15' >" + OwnWords.Of(label) + "</FONT>\n<FONT size='3'> </FONT>\n" + OwnWords.Of(about);
 }

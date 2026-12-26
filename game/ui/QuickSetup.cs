@@ -1,6 +1,7 @@
 using System.Globalization;
 using Godot;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 using Ms2.Ui;
 
 namespace Ms2Godot.Ui;
@@ -18,7 +19,7 @@ public sealed partial class QuickSetup : CanvasLayer
     public const string NodeName = "QuickSetupLayer";
     /// <summary>How long the display keep question waits before it reverts.</summary>
     public const int KeepSeconds = GraphicOptionPage.KeepDisplaySeconds;
-    public static readonly string[] Titles = { "Display", "Controls", "Text size" };
+    public static string[] Titles => new[] { OwnWords.Of("Display"), OwnWords.Of("Controls"), OwnWords.Of("Text size") };
 
     readonly System.Action finished;
     readonly Control[] pages = new Control[3];
@@ -75,7 +76,7 @@ public sealed partial class QuickSetup : CanvasLayer
         title = new Label { Name = "Title", HorizontalAlignment = HorizontalAlignment.Center };
         title.AddThemeFontSizeOverride("font_size", 18);
         box.AddChild(title);
-        box.AddChild(Hint("Quick setup. Everything here can be changed later in the options. Left and right change a choice."));
+        box.AddChild(Hint(OwnWords.Of("Quick setup. Everything here can be changed later in the options. Left and right change a choice.")));
 
         pages[0] = BuildDisplay();
         pages[1] = BuildControls();
@@ -86,8 +87,8 @@ public sealed partial class QuickSetup : CanvasLayer
         keepRow.AddThemeConstantOverride("separation", 10);
         keepLabel = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart };
         keepRow.AddChild(keepLabel);
-        keepRow.AddChild(keepButton = MakeButton("Keep", "Keep", KeepDisplay));
-        keepRow.AddChild(MakeButton("Revert", "Revert", RevertDisplay));
+        keepRow.AddChild(keepButton = MakeButton("Keep", OwnWords.Of("Keep"), KeepDisplay));
+        keepRow.AddChild(MakeButton("Revert", OwnWords.Of("Revert"), RevertDisplay));
         box.AddChild(keepRow);
 
         status = new Label { Name = "Status", AutowrapMode = TextServer.AutowrapMode.WordSmart };
@@ -96,12 +97,12 @@ public sealed partial class QuickSetup : CanvasLayer
 
         navRow = new HBoxContainer { Name = "NavRow" };
         navRow.AddThemeConstantOverride("separation", 10);
-        skip = MakeButton("Skip", "Skip", Finish);
+        skip = MakeButton("Skip", OwnWords.Of("Skip"), Finish);
         navRow.AddChild(skip);
         navRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        back = MakeButton("Back", "Back", () => ShowPage(page - 1));
+        back = MakeButton("Back", OwnWords.Of("Back"), () => ShowPage(page - 1));
         navRow.AddChild(back);
-        next = MakeButton("Next", "Next", OnNext);
+        next = MakeButton("Next", OwnWords.Of("Next"), OnNext);
         navRow.AddChild(next);
         box.AddChild(navRow);
 
@@ -134,7 +135,7 @@ public sealed partial class QuickSetup : CanvasLayer
         row.AddThemeConstantOverride("separation", 10);
         row.AddChild(new Label { Text = label, CustomMinimumSize = new Vector2(150, 0) });
         var o = new OptionButton { Name = name, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, FitToLongestItem = false };
-        foreach (var it in items) o.AddItem(it);
+        foreach (var it in items) o.AddItem(OwnWords.Of(it));
         o.GuiInput += e =>
         {
             int step = e.IsActionPressed(UiLeft) ? -1 : e.IsActionPressed(UiRight) ? 1
@@ -156,22 +157,24 @@ public sealed partial class QuickSetup : CanvasLayer
         var p = new VBoxContainer { Name = "DisplayPage" };
         p.AddThemeConstantOverride("separation", 8);
         var g = GameOptions.Current.GraphicOption;
-        modeOption = Choice(p, "Mode", "Screen mode", QuickSetupPlan.ModeLabels);
+        modeOption = Choice(p, "Mode", OwnWords.Of("Screen mode"), QuickSetupPlan.ModeLabels);
         modeOption.Select(QuickSetupPlan.IndexOfScreenMode(g.ScreenMode));
         sizes = QuickSetupPlan.Sizes(ScreenMode.Modes.Modes);
         var labels = new string[sizes.Count];
         for (int i = 0; i < sizes.Count; i++)
             labels[i] = sizes[i].Width.ToString(CultureInfo.InvariantCulture) + " x " + sizes[i].Height.ToString(CultureInfo.InvariantCulture);
-        sizeOption = Choice(p, "Size", "Resolution", labels);
+        sizeOption = Choice(p, "Size", OwnWords.Of("Resolution"), labels);
         int si = QuickSetupPlan.IndexOfSize(sizes, g.Width, g.Height, g.ResolutionIndex);
         if (si >= 0) sizeOption.Select(si);
         var scales = new string[QuickSetupPlan.ScaleSteps.Length];
         for (int i = 0; i < scales.Length; i++)
-            scales[i] = QuickSetupPlan.ScaleSteps[i].ToString(CultureInfo.InvariantCulture) + "%"
-                + (QuickSetupPlan.ScaleSteps[i] == GameOption.Interface.DefaultExperimentalScale ? " (Default)" : "");
-        scaleOption = Choice(p, "Scale", "UI scale", scales);
+        {
+            string percent = QuickSetupPlan.ScaleSteps[i].ToString(CultureInfo.InvariantCulture) + "%";
+            scales[i] = QuickSetupPlan.ScaleSteps[i] == GameOption.Interface.DefaultExperimentalScale ? OwnWords.Of("{0} (Default)", percent) : percent;
+        }
+        scaleOption = Choice(p, "Scale", OwnWords.Of("UI scale"), scales);
         scaleOption.Select(QuickSetupPlan.NearestScaleStep(Settings.UiScale));
-        p.AddChild(Hint("A larger UI scale helps on 1440p and 4K screens."));
+        p.AddChild(Hint(OwnWords.Of("A larger UI scale helps on 1440p and 4K screens.")));
         return p;
     }
 
@@ -181,13 +184,13 @@ public sealed partial class QuickSetup : CanvasLayer
         p.AddThemeConstantOverride("separation", 8);
         steamDeck = QuickSetupPlan.SteamDeckEnv(System.Environment.GetEnvironmentVariable(OskPlatform.SteamDeckVar));
         var pre = QuickSetupPlan.Preselect(steamDeck, Movement.PadPoll.Model, CurrentPadUse(), Settings.PadPromptStyle);
-        inputOption = Choice(p, "Input", "Play with", QuickSetupPlan.InputLabels);
+        inputOption = Choice(p, "Input", OwnWords.Of("Play with"), QuickSetupPlan.InputLabels);
         inputOption.Select(pre.Pad ? 1 : 0);
-        promptOption = Choice(p, "Prompts", "Button prompts", PadPromptOptions.Labels);
+        promptOption = Choice(p, "Prompts", OwnWords.Of("Button prompts"), PadPromptOptions.Labels);
         promptOption.Select(PadPromptOptions.ToIndex(pre.Style));
         p.AddChild(Hint(steamDeck || Movement.PadPoll.Model == PadModel.SteamDeck
-            ? "Steam Deck found: the pad and its button prompts are chosen."
-            : "Key and pad bindings are in the options' key settings."));
+            ? OwnWords.Of("Steam Deck found: the pad and its button prompts are chosen.")
+            : OwnWords.Of("Key and pad bindings are in the options' key settings.")));
         return p;
     }
 
@@ -202,9 +205,9 @@ public sealed partial class QuickSetup : CanvasLayer
             labels[i] = Ms2.Ui.Accessibility.TextSizePolicy.Choices[i].Label;
             if (Ms2.Ui.Accessibility.TextSizePolicy.ParsePercent(Ms2.Ui.Accessibility.TextSizePolicy.Choices[i].Value) == Settings.TextSize) at = i;
         }
-        textOption = Choice(p, "TextSize", "Text size", labels);
+        textOption = Choice(p, "TextSize", OwnWords.Of("Text size"), labels);
         textOption.Select(at);
-        preview = new Label { Name = "Preview", Text = "The quick brown fox jumps over the lazy dog.", AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        preview = new Label { Name = "Preview", Text = OwnWords.Of("The quick brown fox jumps over the lazy dog."), AutowrapMode = TextServer.AutowrapMode.WordSmart };
         p.AddChild(preview);
         textOption.ItemSelected += _ => ShowPreview();
         ShowPreview();
@@ -226,7 +229,7 @@ public sealed partial class QuickSetup : CanvasLayer
         for (int i = 0; i < pages.Length; i++) pages[i].Visible = i == page;
         title.Text = Titles[page] + "  (" + (page + 1).ToString(CultureInfo.InvariantCulture) + "/" + pages.Length.ToString(CultureInfo.InvariantCulture) + ")";
         back.Visible = page > 0;
-        next.Text = page == pages.Length - 1 ? "Done" : "Next";
+        next.Text = page == pages.Length - 1 ? OwnWords.Of("Done") : OwnWords.Of("Next");
         status.Text = "";
         // the first choice of the page takes the focus, so a pad or the keys work at once
         var first = page == 0 ? modeOption : page == 1 ? inputOption : textOption;
@@ -266,7 +269,7 @@ public sealed partial class QuickSetup : CanvasLayer
         if (!ScreenMode.Switch(mode, row))
         {
             (g.ScreenMode, g.ResolutionIndex, g.Width, g.Height) = before;
-            status.Text = "This display mode cannot be used here.";
+            status.Text = OwnWords.Of("This display mode cannot be used here.");
             return;
         }
         GameOptions.Save();
@@ -294,7 +297,7 @@ public sealed partial class QuickSetup : CanvasLayer
         int s = (int)System.Math.Ceiling(keepLeft);
         if (s == keepShown) return;   // the text only when the second changes
         keepShown = s;
-        keepLabel.Text = "Keep this display? It goes back in " + s.ToString(CultureInfo.InvariantCulture) + " s.";
+        keepLabel.Text = OwnWords.Of("Keep this display? It goes back in {0} s.", s);
     }
 
     void KeepDisplay()
@@ -321,7 +324,7 @@ public sealed partial class QuickSetup : CanvasLayer
         int si = QuickSetupPlan.IndexOfSize(sizes, r.Width, r.Height, r.Row);
         if (si >= 0) sizeOption.Select(si);   // perf-ok: OptionButton.Select, not LINQ
         EndKeep();
-        status.Text = "The display was put back.";
+        status.Text = OwnWords.Of("The display was put back.");
         modeOption.GrabFocus();
     }
 

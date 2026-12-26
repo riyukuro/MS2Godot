@@ -13,6 +13,7 @@ namespace Ms2.Ui.Tests;
 /// a 1920 x 1080 window (UiScale.MovieStage at option 1: 1837 and 1922 wide). Needs MS2_DATA; both data sets run it.
 /// </summary>
 [DataFixture]
+[NonParallelizable]   // the size of the texts is one for the program
 public class GuideLineFitTests
 {
     static readonly (double W, double H)[] Stages = { (1837, 1034), (1922, 1082) };
@@ -192,5 +193,42 @@ public class GuideLineFitTests
         uint shortId = Data().Strings.Ids.First(i => Data().Strings.Text(i).Length is > 5 and < 30 && !Data().Strings.Text(i).Contains("[["));
         c.ShowTutorial(100, (int)shortId, false);
         Assert.That(Rt.ToNumber(h.Get(container, "scaleX")), Is.EqualTo(1), "a line that fits is not scaled");
+    }
+
+    /// <summary>With the player's larger texts a run is drawn wider than the movie measures it: what follows it in the line stands
+    /// after the drawn letters, and the whole line stays on the stage.</summary>
+    [TestCase(false), TestCase(true)]
+    [GameData]
+    public void AKeyStandsBehindTheTextAlsoWithLargerTexts(bool summary)
+    {
+        var percent = Accessibility.DrawnText.Percent;
+        try
+        {
+            Accessibility.DrawnText.Percent = () => 150;
+            var (c, h, p) = Open(1837, 1034);
+            var pane = h.Child(summary ? "guideSummary" : "guideTutorial");
+            var container = h.Get(h.Get(pane, "m_text"), "container");
+            int followed = 0;
+            foreach (uint id in Data().Strings.Ids)
+            {
+                string text = Data().Strings.Text(id);
+                if (text.IndexOf("[[key", StringComparison.Ordinal) < 1) continue;
+                if (summary) c.ShowSummary(100, (int)id); else c.ShowTutorial(100, (int)id, true);
+                var line = h.Invoke(container, "getChildAt", 0.0);     // the parts, each a clip with its textField
+                double end = double.NegativeInfinity;
+                for (int i = 0, n = (int)Rt.ToNumber(h.Get(line, "numChildren")); i < n; i++)
+                {
+                    var part = h.Invoke(line, "getChildAt", (double)i);
+                    double x = Rt.ToNumber(h.Get(part, "x"));
+                    if (end > double.NegativeInfinity) { Assert.That(x, Is.GreaterThanOrEqualTo(end - 3), $"text {id}, part {i}"); followed++; }
+                    bool key = Rt.ToNumber(h.Get(part, "numChildren")) > 1;
+                    end = x + (key ? Rt.ToNumber(h.Get(part, "width")) : Accessibility.DrawnText.Width(h, h.Get(part, "textField")));
+                }
+                Assert.That(end * Rt.ToNumber(h.Get(container, "scaleX")), Is.LessThan(1837), $"text {id}: the line's end");
+                if (summary) c.HideSummary(100); else c.HideTutorial(100);
+            }
+            Assert.That(followed, Is.GreaterThan(3), "lines with a key after a text");
+        }
+        finally { Accessibility.DrawnText.Percent = percent; }
     }
 }

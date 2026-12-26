@@ -521,7 +521,7 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
                 int wide = M.S(ControlWidth), x = right - wide;
                 string text = Form.Read(words), value = Form.Bubble(c);
                 // a label that has the value in it gives it to its own place
-                if (value != null && text.EndsWith(value, StringComparison.Ordinal)) text = text[..^value.Length].TrimEnd(' ', ':');
+                if (value != null && text.EndsWith(value, StringComparison.Ordinal)) text = text[..^value.Length].TrimEnd(' ', ':', '\uFF1A');
                 int size = CellText, room = x - 2 * side - ValueRoom(c, size);
                 int h = Grow(card, text, y, width, room, ink);
                 if (value != null) Trailing(card, value, x - side, y + h / 2, ValueRoom(c, size), on ? PhoneKit.Gold : PhoneKit.OffInk);

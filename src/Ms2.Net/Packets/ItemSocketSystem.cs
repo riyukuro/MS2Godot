@@ -40,7 +40,7 @@ public sealed record ItemSocketSystemPacket(byte Op) {
     public ItemSocket Socket { get; init; }
     /// <summary>1 and 13: the transfer block when present (13: of the target).</summary>
     public ItemTransfer Transfer { get; init; }
-    /// <summary>3: the staged item; 5, 7: the gem item; 11: the gem item now in the bag (0 on GMS2).</summary>
+    /// <summary>3: the staged item; 5, 7: the gem item; 11: the gem item now in the bag (0 when the server does not name it).</summary>
     public long ItemUid { get; init; }
     /// <summary>3 and 7: the success rate.</summary>
     public float Rate { get; init; }
@@ -84,7 +84,8 @@ public sealed record ItemSocketSystemPacket(byte Op) {
                 break;
             case ItemSocketSystemOp.UnequipGemResult:
                 p = p with { Uid = r.ReadLong(), Slot = r.ReadByte() };
-                if (profile?.IsGms2 != true) p = p with { ItemUid = r.ReadLong() };
+                // A server may leave the gem out; without this the whole answer was lost.
+                if (profile?.IsGms2 != true && r.Available >= sizeof(long)) p = p with { ItemUid = r.ReadLong() };
                 break;
             case ItemSocketSystemOp.TransferResult: {
                 p = p with { Uid = r.ReadLong(), Socket = ItemReader.ReadSocket(r), TargetUid = r.ReadLong(), TargetSocket = ItemReader.ReadSocket(r) };

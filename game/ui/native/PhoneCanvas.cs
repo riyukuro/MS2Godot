@@ -342,8 +342,10 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
             RenderingServer.CanvasItemAddTextureRect(v.Pictures.Id, new Rect2(at, at, (float)(size / k), (float)(size / k)), icon.GetRid(), false, Colors.White);
         }
         else if (IsDownload(look.Icon)) { v.Late = true; late = true; Wake(); }
+        // the number of the upper left corner makes room for a ribbon there
+        float ribbon = look.Ribbon is { } r ? (float)((pics.Get(r.Symbol, 0).Bounds.End.Y + r.Y) * p.Box.W / 60) : 0;
         foreach (var layer in look.Over)
-            if ((icon != null || !layer.NeedsIcon) && !DrawSign(v, layer)) DrawMark(v.Pictures, layer);
+            if ((icon != null || !layer.NeedsIcon) && !DrawSign(v, layer, ribbon)) DrawMark(v.Pictures, layer);
         DrawOver(a, p, look, v.Pictures);
     }
 
@@ -352,7 +354,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
             new Vector2((float)layer.X, (float)layer.Y));
 
     /// <summary>The numbers and signs that would be too small to read at the slot's size are drawn anew.</summary>
-    bool DrawSign(SlotView v, in BagSlotLayer layer)
+    bool DrawSign(SlotView v, in BagSlotLayer layer, float ribbon)
     {
         int w = v.Part.Box.W, size = m.Text(38), line = m.S(9);
         var id = v.Texts.Id;
@@ -360,7 +362,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         {
             case "export_icon_enchant":
             case "export_icon_unlimited":
-                Ink.Draw(id, new PhoneText(layer.Text, size, 0xffe14d, m.S(14), m.S(30), PhoneAlign.Left, line), Vector2.Zero, oversampling);
+                Ink.Draw(id, new PhoneText(layer.Text, size, 0xffe14d, m.S(14), Math.Min(w / 2, Math.Max(m.S(30), (int)ribbon + m.S(20))), PhoneAlign.Left, line), Vector2.Zero, oversampling);
                 return true;
             case "export_slot_itemcount":
                 Ink.Draw(id, new PhoneText(layer.Text, size, PhoneKit.White, w - m.S(14), w - m.S(30), PhoneAlign.Right, line), Vector2.Zero, oversampling);

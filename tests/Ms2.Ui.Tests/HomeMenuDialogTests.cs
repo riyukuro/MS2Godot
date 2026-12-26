@@ -7,7 +7,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>UIHomeMenuDialog (uihomemenudialog.cpp): the opener OnHomePriority, the gates, the state frame, the button states, the sends.</summary>
 public class HomeMenuDialogTests
 {
-    sealed class Host : IHomeMenuHost
+    internal sealed class Host : IHomeMenuHost
     {
         public bool HasPlayer { get; set; } = true;
         public bool InCubeMode { get; set; }

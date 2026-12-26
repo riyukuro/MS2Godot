@@ -14,10 +14,10 @@ namespace Ms2.Ui.Hud;
 /// invokes initData; the movie's onChangeTab switches the page (FUN_140f69a60). The packet handler 0xde (ItemSocketSystem) turns
 /// the input back on and hands the packet to the current page (vfunc_5).
 /// </summary>
-public sealed class ItemSocketSystemDialogController : ModalDialogController
+public sealed partial class ItemSocketSystemDialogController : ModalDialogController
 {
     public override string Movie => "uiitemsocketsystemdialog";
-    protected override bool TweenEnabled => true;   // UIItemSocketSystemDialog ctor: SetTweenEnabled(1) (uiitemsocketsystemdialog.cpp:144)
+    protected override bool TweenEnabled => Native == null;   // a drawn window opens at once; UIItemSocketSystemDialog ctor: SetTweenEnabled(1) (uiitemsocketsystemdialog.cpp:144)
     protected override string EntityMethod => "alignment";
     public override string TypeName => "ItemSocketSystemDialog";
 
@@ -26,6 +26,7 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
 
     /// <summary>The features that add the transfer and the swap tabs (OnLoadComplete, vfunc_65).</summary>
     public const int TransferFeature = 0xa7, SwapFeature = 0x10f;
+    public const int SwapTab = 4;
 
     /// <summary>The dialog calls the movie raises, which UIDialog's vfunc_28 answers before this dialog's own (the base
     /// <see cref="UiController"/> takes them): the close button, the drag bar, the top-most layer and the closing tween's end.</summary>
@@ -36,7 +37,7 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
     /// <summary>The tab names in tab id order (the rows' "$s_itemsocketsystem_tab_" + name labels).</summary>
     public static readonly string[] TabNames = { "gemstone_upgrade", "gemstone_puton_off", "socket_unlock", "socket_transfer", "gemstone_swap" };
 
-    readonly ItemSocketSystemPage[] pages = new ItemSocketSystemPage[5];
+    ItemSocketSystemPage[] pages = new ItemSocketSystemPage[5];
     ItemSocketSystemPage page;
 
     /// <summary>m_nTab: the tab the window opens on (SelectTab before the open).</summary>
@@ -107,7 +108,7 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
         SetPage(1, new GemStoneManagePage());
         SetPage(2, new SocketUnlockPage());
         SetPage(3, new SocketTransferPage());
-        SetPage(4, new GemStoneSwapPage());
+        SetPage(SwapTab, new GemStoneSwapPage());
     }
 
     void SetPage(int tab, ItemSocketSystemPage p) { pages[tab] = p; p?.Attach(this); }
@@ -119,7 +120,7 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
     public ItemSocketSystemPage PageOf(int tab) =>
         tab is < 0 or > 4 ? null
         : tab == 3 && !Feature(TransferFeature) ? null
-        : tab == 4 && !Feature(SwapFeature) ? null
+        : tab == SwapTab && !Feature(SwapFeature) ? null
         : pages[tab];
 
     /// <summary>OnLoadComplete: a tab row per enabled tab (FUN_1418fff20: tabIndex, label, the tooltip), the selected row is the
@@ -129,12 +130,13 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
         base.OnLoadComplete();
         var root = Host.Entity;
         if (root == null) return;
+        if (Native != null) { StartDrawn(); return; }
         var rows = new List<object>();
         int selected = 0;
         for (int tab = 0; tab < TabNames.Length; tab++)
         {
             if (tab == 3 && !Feature(TransferFeature)) continue;
-            if (tab == 4 && !Feature(SwapFeature)) continue;
+            if (tab == SwapTab && !Feature(SwapFeature)) continue;
             if (tab == Tab) selected = rows.Count;
             rows.Add(Host.Obj(("tabIndex", tab), ("label", "$s_itemsocketsystem_tab_" + TabNames[tab]),
                 ("tooltipData", Host.Obj(("className", "export_common_tooltip_tooltipText"), ("id", "$s_itemsocketsystem_tab_tooltip_" + TabNames[tab]),
@@ -166,12 +168,16 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
     /// (vfunc_4); a missing page keeps the old one hidden.</summary>
     public void ShowTab(int tab)
     {
+        if (tab != keptTab) DropQuestion();
         page?.Hide();
         if (tab is < 0 or > 4) return;
         var next = PageOf(tab);
         if (next == null) return;
         page = next;
-        if (Host?.Entity is { } root) page.Show(root);
+        Tab = tab;
+        if (Host?.Entity is { } root) page.Show(root, tab == keptTab || PaysOn(page));
+        keptTab = -1;
+        Native?.ShowPage(tab);
         PickFirst();
     }
 
@@ -187,8 +193,9 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
         PickFirst();
     }
 
-    /// <summary>The tab where an item's sockets are: its gemstones, or the unlocking while none is open.</summary>
-    int TabFor(long uid) => FindItem(uid)?.Record?.Socket is { } s && s.Gems.Count == 0 ? 2 : 1;
+    /// <summary>The tab for an item: the upgrade for a gemstone, else where its sockets are: its gemstones, or the unlocking while
+    /// none is open.</summary>
+    int TabFor(long uid) => FindItem(uid) is not { } item ? 1 : item.Data.IsGemstone ? 0 : item.Record?.Socket is { } s && s.Gems.Count == 0 ? 2 : 1;
 
     void PickFirst()
     {
@@ -196,7 +203,8 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
         var item = FindItem(FirstItem);
         FirstItem = 0;
         if (item == null) return;
-        if (page is GemStoneManagePage manage) manage.SelectEquipment(item);
+        if (page is GemStoneUpgradePage upgrade) upgrade.StageGem(item);
+        else if (page is GemStoneManagePage manage) manage.SelectEquipment(item);
         else if (page is SocketUnlockPage unlock) unlock.SelectSourceItem(item);
     }
 
@@ -204,7 +212,11 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
     /// the tab for its next open.</summary>
     public void SelectTab(int tab)
     {
-        if (!IsClosed && Host?.Entity is { } root) { Host.Invoke(root, "changeTab", tab); return; }
+        if (!IsClosed && Host?.Entity is { } root)
+        {
+            if (Native != null) ShowTab(tab); else Host.Invoke(root, "changeTab", tab);
+            return;
+        }
         Tab = tab;
     }
 
@@ -213,20 +225,27 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
     public void OnPacket(ItemSocketSystemPacket p)
     {
         if (IsClosed || p == null || Host?.Entity is not { } root) return;
-        SetInput(root, true);
-        page?.OnPacket(p);
+        if (Native == null) SetInput(root, true);
+        Take(p);
     }
 
     /// <summary>An inventory item was added (the item events' vfunc_2), removed (vfunc_3) or changed (vfunc_4): the page that
     /// registered for them (its vfunc_7) gets it.</summary>
-    public void ItemAdded(Item item) { if (!IsClosed) page?.ItemAdded(item); }
-    public void ItemRemoved(Item item, bool updating) { if (!IsClosed) page?.ItemRemoved(item, updating); }
-    public void ItemUpdated(Item item) { if (!IsClosed) page?.ItemUpdated(item); }
+    public void ItemAdded(Item item) => Each(p => p.ItemAdded(item));
+    public void ItemRemoved(Item item, bool updating) => Each(p => p.ItemRemoved(item, updating), !updating);
+    public void ItemUpdated(Item item) => Each(p => p.ItemUpdated(item));
+
+    /// <summary>The page shown, and one that waits for its paid answer behind it.</summary>
+    void Each(Action<ItemSocketSystemPage> how, bool gone = false)
+    {
+        if (IsClosed) return;
+        foreach (var p in pages) if (p != null && (p == page || PaysOn(p))) p.Changed(how, gone);
+    }
 
     /// <summary>FUN_1412761e0 / FUN_140f6d620: mouseChildren and mouseEnabled of a clip.</summary>
     internal void SetInput(object clip, bool on)
     {
-        if (clip == null) return;
+        if (clip == null || Native != null) return;
         Host.Set(clip, "mouseChildren", on);
         Host.Set(clip, "mouseEnabled", on);
     }
@@ -234,6 +253,7 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
     /// <summary>vfunc_67 (close): the page hidden (vfunc_1), then vfunc_26: no page, each page's vfunc_2, tab 0.</summary>
     public override void Close()
     {
+        DropQuestion();
         page?.Hide();
         page = null;
         foreach (var p in pages) p?.Close();
@@ -251,7 +271,7 @@ public sealed class ItemSocketSystemDialogController : ModalDialogController
 /// vfunc_2 closes it (the equipment refresh when a worn item changed), vfunc_4 shows it (vfunc_7 builds it), vfunc_3 takes the
 /// movie's callbacks, vfunc_5 the packets, vfunc_8 the error packet. The page keeps its item slot bags and info slots.
 /// </summary>
-public abstract class ItemSocketSystemPage
+public abstract partial class ItemSocketSystemPage
 {
     /// <summary>The callbacks the pages take (the window's vfunc_28 hands them to the current page's vfunc_3, compared as the
     /// client's _stricmp): the bag selections of the one-bag upgrade page and of the two-bag pages, the action buttons, the
@@ -275,25 +295,38 @@ public abstract class ItemSocketSystemPage
     public bool HasRoot => Root != null;
 
     /// <summary>vfunc_1: the root hidden.</summary>
-    public virtual void Hide() { if (Root != null) Host.SetVisible(Root, false); }
+    public virtual void Hide() { if (Root != null && Drawn == null) Host.SetVisible(Root, false); }
 
     /// <summary>vfunc_2: the root dropped; a worn item changed → the equipment refresh.</summary>
     public virtual void Close()
     {
         Root = null;
+        Board = SocketBoard.Empty;
         if (restoreInventory) Owner?.RestoreInventory?.Invoke();
         restoreInventory = false;
     }
 
-    /// <summary>vfunc_4(root): the gem table's Reload (the table here is read once from the data), vfunc_7(root), the root shown.</summary>
-    public void Show(object dialogRoot)
+    /// <summary>vfunc_4(root): the gem table's Reload (the table here is read once from the data), vfunc_7(root), the root shown.
+    /// <paramref name="kept"/>: the page comes from the window drawn another way before, with its lists and the item in it.</summary>
+    public void Show(object dialogRoot, bool kept = false)
     {
-        Init(dialogRoot);
+        if (kept && Root != null) { FindRoot(dialogRoot); Present(); Owner.SetInput(Root, Owner.Waits != BoardWait.Pay); }
+        else { Board = SocketBoard.Empty; Init(dialogRoot); }
         if (Root != null) Host.SetVisible(Root, true);
     }
 
+    /// <summary>The page's clip in the movie; a drawn window has none, its own entity stands for it.</summary>
+    protected abstract string RootName { get; }
+    void FindRoot(object dialogRoot) => Root = Drawn != null ? dialogRoot : Host.Child(RootName, dialogRoot);
+    /// <summary>The page as it stands, handed to the window: the lists, and what is put in.</summary>
+    protected abstract void Present();
+
     /// <summary>vfunc_7: the base turns the input of a page root on (FUN_140f6d620(1)).</summary>
-    protected virtual void Init(object dialogRoot) { if (Root != null) Owner.SetInput(Root, true); }
+    protected virtual void Init(object dialogRoot)
+    {
+        FindRoot(dialogRoot);
+        if (Root != null) Owner.SetInput(Root, Owner.Waits != BoardWait.Pay);
+    }
 
     /// <summary>vfunc_3: a movie callback (true: taken).</summary>
     public virtual bool OnCallback(string name, object[] args) => false;
@@ -315,7 +348,7 @@ public abstract class ItemSocketSystemPage
 
     /// <summary>FUN_140f6d620(on): the page root's input.</summary>
     protected void SetInput(bool on) => Owner.SetInput(Root, on);
-    protected void Invoke(string method, params object[] args) { if (Root != null) Host.Invoke(Root, method, args); }
+    protected void Invoke(string method, params object[] args) { if (Root != null && Drawn == null) Host.Invoke(Root, method, args); }
 
     // ---- the error packet ---------------------------------------------------------------------------------------------
 
@@ -326,6 +359,9 @@ public abstract class ItemSocketSystemPage
         [15] = "socket_lock", [16] = "socket_used", [17] = "socket_empty", [18] = "socket_unlock_all", [20] = "gemstone_maxlevel",
         [21] = "lack_price", [23] = "bind_owner",
     };
+
+    /// <summary>The result code without a text of this window.</summary>
+    internal const int ToldAlready = 22;
 
     /// <summary>vfunc_8 (op 18): 5-12 a box of s_itemsocketsystem_error_server_default_msgbox(op, result); a named code its notice;
     /// 22 nothing; any other the notice s_itemsocketsystem_error_server_default(op, result).</summary>
@@ -339,7 +375,7 @@ public abstract class ItemSocketSystemPage
             return;
         }
         if (ErrorSuffix.TryGetValue(result, out var suffix)) { Error("s_itemsocketsystem_error_" + suffix); return; }
-        if (result == 22) return;
+        if (result == ToldAlready) return;
         Owner.Notice(ClientFormat.Format(Owner.T("s_itemsocketsystem_error_server_default"), p.ErrorOp, result));
     }
 
@@ -478,14 +514,14 @@ public abstract class ItemSocketSystemPage
         sale.Enabled != 0 ? ItemRemakeOptionDialogController.DiscountedIngredientCount(count, sale.Rate, Model.Tables.IngredientFeeReduceLimit) : count;
 
     /// <summary>BuildIngredientRows(name, ingredients, data, items, excluded, &amp;price, sale) (@0x140f6dc70): an item per (id,
-    /// count) row, the bag, a row {binding, countText} each with the count the sale leaves; a meso-tag ingredient the bag lacks
+    /// count) row, the bag, a row (binding, count text) each with the count the sale leaves; a meso-tag ingredient the bag lacks
     /// adds 1000 a unit to the price.</summary>
-    protected List<object> BuildIngredientRows(string name, IReadOnlyList<int> ids, IReadOnlyList<int> counts, List<Item> items, Item excluded, out long price,
+    protected List<BoardLine> BuildIngredientRows(string name, IReadOnlyList<int> ids, IReadOnlyList<int> counts, List<Item> items, Item excluded, out long price,
         SaleParam sale = default)
     {
         price = 0;
         items.Clear();
-        var rows = new List<object>();
+        var rows = new List<BoardLine>();
         var table = Model.Tables.Items;
         for (int i = 0; i < ids.Count; i++)
         {
@@ -501,10 +537,40 @@ public abstract class ItemSocketSystemPage
         {
             var it = items[i];
             int owned = GetOwnedItemCount(it, excluded), needed = NeededCount((int)it.Count, sale);
-            rows.Add(Host.Obj(("binding", Idx(name, i)), ("countText", GetIngredientCountText(owned, needed))));
+            rows.Add(new BoardLine(Idx(name, i), GetIngredientCountText(owned, needed)));
             if (owned < needed && IsMesoTag(it)) price += (long)(needed - owned) * FeePerUnit;
         }
         return rows;
+    }
+
+    /// <summary>The sockets of an item in words: FillSocketRows of the unlock page (@0x140f81a40) and the transfer page
+    /// (@0x140c52f10): an open one's gem with its option and lock, or that it is empty, then the locked ones.</summary>
+    protected IReadOnlyList<SocketHole> SocketRows(Item item)
+    {
+        if (item?.Data == null || item.Record?.Socket is not { MaxSlot: > 0 } socket) return Array.Empty<SocketHole>();
+        var rows = new List<SocketHole>();
+        var tip = new ItemTooltip(Model, 0x20);
+        long now = new DateTimeOffset(Model.Now).ToUnixTimeSeconds();
+        foreach (var info in socket.Gems)
+        {
+            if (info == null || info.GemId == 0) { rows.Add(new("", false, Owner.T("s_itemsocketsystem_socketunlock_row_socket_empty"))); continue; }
+            var gem = Model.Tables.Items.Get(info.GemId);
+            rows.Add(new("", false, ClientFormat.Format(Owner.T("s_itemsocketsystem_socketunlock_row_socket_stat"), Model.Tables.GemstoneUpgrades.Find(info.GemId)?.Icon ?? "",
+                gem != null ? tip.GemOptionText(gem) : "", tip.GemLockText(info, now))));
+        }
+        int locked = ItemSocketScroll.LockedSlotCount(socket);
+        for (int i = 0; i < locked; i++) rows.Add(new("", true, Owner.T("s_itemsocketsystem_socketunlock_row_socket_lock")));
+        return rows;
+    }
+
+    protected static List<object> RowTexts(IReadOnlyList<SocketHole> rows) => rows.Select(r => (object)r.Text).ToList();
+
+    /// <summary>The rows as the movie takes them: {binding, countText} each.</summary>
+    protected List<object> RowObjects(IReadOnlyList<BoardLine> rows)
+    {
+        var list = new List<object>(rows.Count);
+        foreach (var row in rows) list.Add(Host.Obj(("binding", row.Binding), ("countText", row.Text)));
+        return list;
     }
 
     /// <summary>UpdateIngredientCounts (@0x140f6e250): each ingredient slot's count text again with the count the sale leaves,
@@ -512,14 +578,17 @@ public abstract class ItemSocketSystemPage
     protected long UpdateIngredientCounts(string name, IReadOnlyList<Item> items, Item excluded, SaleParam sale = default)
     {
         long price = 0;
+        var lines = new List<BoardLine>();
         for (int i = 0; i < items.Count; i++)
         {
             var it = items[i];
             if (it == null) continue;
             int owned = GetOwnedItemCount(it, excluded), needed = NeededCount((int)it.Count, sale);
-            if (infos.TryGetValue(Idx(name, i), out var slot)) { slot.CountText = GetIngredientCountText(owned, needed); Host.Push(slot.Name); }
+            if (infos.TryGetValue(Idx(name, i), out var slot)) { slot.CountText = GetIngredientCountText(owned, needed); Push(slot.Name); }
+            lines.Add(new BoardLine(Idx(name, i), GetIngredientCountText(owned, needed)));
             if (owned < needed && IsMesoTag(it)) price += (long)(needed - owned) * FeePerUnit;
         }
+        if (Board.Lines.Count == lines.Count) Board = Board with { Lines = lines };
         return price;
     }
 
@@ -560,7 +629,8 @@ public abstract class ItemSocketSystemPage
     protected void RefreshBag(string name)
     {
         if (Host == null || !bags.TryGetValue(name, out var b)) return;
-        for (int i = 0; i < b.Items.Count; i++) Host.Push(Idx(name, i));
+        for (int i = 0; i < b.Items.Count; i++) Push(Idx(name, i));
+        Shown?.ListsChanged();
     }
 
     /// <summary>AddItemToBag (@0x140f6db00, itemsocketsystempagesbase.cpp:683): the item at the end of the list, the movie list's
@@ -571,7 +641,7 @@ public abstract class ItemSocketSystemPage
         int index = items.Count;
         items.Add(item);
         if (control != null) Host.Invoke(control, "add", index);
-        Host.Push(Idx(name, index));
+        Push(Idx(name, index));
     }
 
     /// <summary>RemoveItemAt (@0x140f6d9a0, itemsocketsystempagesbase.cpp:661): the item off the list, the bag one slot shorter
@@ -585,6 +655,23 @@ public abstract class ItemSocketSystemPage
         Model?.UnregisterBinding(Idx(name, items.Count));
         RefreshBag(name);
         if (control != null) Host.Invoke(control, "update");
+    }
+
+    /// <summary>A changed item takes the place of its older state in a list.</summary>
+    protected bool Renew(Item item, string name, List<Item> items)
+    {
+        if (FindItemByUid(item.Uid, items, out int index) == null) return false;
+        items[index] = item;
+        Push(Idx(name, index));
+        return true;
+    }
+
+    /// <summary>An item that is gone leaves a list.</summary>
+    protected bool Drop(Item item, string name, List<Item> items, object control)
+    {
+        if (FindItemByUid(item.Uid, items, out int index) == null) return false;
+        RemoveItemAt(index, name, items, control);
+        return true;
     }
 
     /// <summary>DestroyItemSlotBag: DragSlotBag::ClearSlots -> Unk_NotifyContext::UnregisterBinding per slot (dragslotbag.cpp:42).</summary>
@@ -602,7 +689,7 @@ public abstract class ItemSocketSystemPage
     protected void CreateItemInfoSlot(string name, Item item, int style, int tipFlags)
     {
         infos[name] = new ItemInfoSlot(name, item, 0, style, tipFlags);
-        Host?.Push(name);
+        Push(name);
     }
 
     /// <summary>SetInfoSlotItem(name, item): the info slot's item (the slot keeps its icon type and flags).</summary>
@@ -610,19 +697,24 @@ public abstract class ItemSocketSystemPage
     {
         if (infos.TryGetValue(name, out var s)) infos[name] = new ItemInfoSlot(name, item, 0, s.IconType, s.Flags);
         else infos[name] = new ItemInfoSlot(name, item, 0, 0x405, 0x20);
-        Host?.Push(name);
+        Push(name);
     }
 
     protected void DestroyItemInfoSlot(string name) { if (infos.Remove(name)) Model?.UnregisterBinding(name); }
 
-    protected void RefreshInfoSlot(string name) => Host?.Push(name);
+    protected void RefreshInfoSlot(string name) => Push(name);
 
-    /// <summary>ClearListSelection(bag): selectedIndex -1, invalidate.</summary>
+    void Push(string name)
+    {
+        if (Drawn is { } drawn) drawn.SlotChanged(name); else Host?.Push(name);
+    }
+
+    /// <summary>ClearListSelection(bag): selectedIndex -1, then only validateNow (vfunc_24(false)): a full invalidate here empties the tiles.</summary>
     protected void ClearListSelection(object bag)
     {
-        if (bag == null) return;
+        if (bag == null || Drawn != null) return;
         Host.Set(bag, "selectedIndex", -1);
-        Host.Invoke(bag, "invalidate");
+        Host.Invoke(bag, "validateNow");
     }
 
     /// <summary>SetSlotNew(i, b): root.setNew(i, b).</summary>
@@ -654,14 +746,11 @@ public abstract class ItemSocketSystemPage
     public virtual object GetBinding(string name)
     {
         if (Model == null) return null;
-        var item = Resolve(name, out int style, out _, out bool known);
+        var item = Resolve(name, out _, out _, out bool known);
         if (!known) return null;
         if (item == null) return infos.TryGetValue(name, out var empty) ? empty.Value(Host, Model, Model.ItemSlotSources) : null;
         var slot = new List<(string, object)>();
-        if (!ItemSlot.Build(slot, item, Model.HasLocalPlayer, style, Model, Model.ItemSlotSources)) return null;
-        if (infos.TryGetValue(name, out var info) && info.CountText.Length > 0) { slot.RemoveAll(p => p.Item1 == "itemCount"); slot.Add(("itemCount", info.CountText)); }
-        SlotExtras(name, item, slot);
-        return Host.Obj(slot.ToArray());
+        return SlotMembers(name, slot) ? Host.Obj(slot.ToArray()) : null;
     }
 
     public virtual IDictionary<string, object> GetSlotTooltip(string name)

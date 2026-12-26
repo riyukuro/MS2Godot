@@ -23,7 +23,7 @@ public static class DesignLabField
     /// instanceType "GameMaker").</summary>
     public const byte GameMakerInstanceType = 5;
 
-    /// <summary>The map name, our own English: the data's string row is only the marker "[F]UserGeneratedDungeon_01".</summary>
+    /// <summary>The map name, our own (its other languages are rows of ours): the data's string row is only the marker "[F]UserGeneratedDungeon_01".</summary>
     public const string MapName = "Design Lab";
 
     /// <summary>Whether a field enter is the Design Lab: the instance type the server sends says so; only where no instance type is
@@ -72,12 +72,13 @@ public static class DesignLabField
                     new XAttribute("cameraExtraDistance", 1000), new XAttribute("autoFindTaxiStation", 0))));
 
     /// <summary>The map name table with the Design Lab's name where the table has none (a marker row is already dropped by
-    /// <see cref="GameStrings"/>): the rows when they have a name for it, else the same rows with ours added (a fresh table, as Table returns it).</summary>
-    public static Dictionary<string, string> WithMapName(Dictionary<string, string> rows)
+    /// <see cref="GameStrings"/>): the rows when they have a name for it, else the same rows with ours added (a fresh table, as Table returns it),
+    /// in the language of the string folder.</summary>
+    public static Dictionary<string, string> WithMapName(Dictionary<string, string> rows, string folder = "en")
     {
         string key = MapId.ToString("D8", System.Globalization.CultureInfo.InvariantCulture);
         if (rows.TryGetValue(key, out var had) && !string.IsNullOrEmpty(had) && !IsMarker(had)) return rows;
-        rows[key] = MapName;
+        rows[key] = GameStrings.OwnRow(rows, folder, OwnWords.Key(MapName)) ?? MapName;
         return rows;
     }
 

@@ -1,4 +1,5 @@
 using System.Text;
+using Ms2.Formats.World;
 
 namespace Ms2.Ui;
 
@@ -12,23 +13,23 @@ public static class HouseBlueprintText
     /// <summary>How many missing items the message box names before "and N more" (the chat log has them all).</summary>
     public const int BoxItems = 5;
 
-    public const string NoHouse = "Enter a house to save its layout.";
-    public const string Empty = "This house has no placed cubes to save.";
-    public const string Cleared = "The house layout plan was cleared.";
-    public const string NoPlan = "There is no house layout plan to clear.";
+    public static string NoHouse => OwnWords.Of("Enter a house to save its layout.");
+    public static string Empty => OwnWords.Of("This house has no placed cubes to save.");
+    public static string Cleared => OwnWords.Of("The house layout plan was cleared.");
+    public static string NoPlan => OwnWords.Of("There is no house layout plan to clear.");
 
     public static string Saved(int cubes, int skipped, string fileName)
     {
         var sb = new StringBuilder();
-        sb.Append("House layout saved: ").Append(cubes).Append(cubes == 1 ? " cube." : " cubes.");
-        if (skipped > 0) sb.Append('\n').Append(skipped).Append(skipped == 1 ? " cube outside the area was" : " cubes outside the area were").Append(" left out.");
+        sb.Append(cubes == 1 ? OwnWords.Of("House layout saved: {0} cube.", cubes) : OwnWords.Of("House layout saved: {0} cubes.", cubes));
+        if (skipped > 0) sb.Append('\n').Append(skipped == 1 ? OwnWords.Of("{0} cube outside the area was left out.", skipped) : OwnWords.Of("{0} cubes outside the area were left out.", skipped));
         if (!string.IsNullOrEmpty(fileName)) sb.Append('\n').Append(PlayerText.Escape(fileName));
         return sb.ToString();
     }
 
-    public static string SaveFailed(string reason) => "The house layout could not be saved.\n" + PlayerText.Escape(reason ?? "");
+    public static string SaveFailed(string reason) => OwnWords.Of("The house layout could not be saved.") + "\n" + PlayerText.Escape(reason ?? "");
 
-    public static string LoadFailed(string reason) => "This file is not a house layout that can be loaded.\n" + PlayerText.Escape(reason ?? "");
+    public static string LoadFailed(string reason) => OwnWords.Of("This file is not a house layout that can be loaded.") + "\n" + PlayerText.Escape(reason ?? "");
 
     /// <summary>
     /// The box after a load: the layout's name, the cells by state (or only the total while the player is not in their
@@ -41,34 +42,36 @@ public static class HouseBlueprintText
     {
         var sb = new StringBuilder();
         string name = plan.Blueprint.Name;
-        sb.Append("House layout loaded");
+        sb.Append(OwnWords.Of("House layout loaded"));
         if (!string.IsNullOrEmpty(name)) sb.Append(": ").Append(PlayerText.Escape(name));
         sb.Append('\n');
         int total = plan.Count;
         if (inOwnHouse)
         {
             var (pending, built, wrong, occupied, outside) = plan.Counts();
-            sb.Append(total).Append(total == 1 ? " cube: " : " cubes: ").Append(built).Append(" built, ").Append(pending).Append(" to place");
-            if (wrong > 0) sb.Append(", ").Append(wrong).Append(" to turn");
-            if (occupied > 0) sb.Append(", ").Append(occupied).Append(" where other items stand");
-            if (outside > 0) sb.Append(", ").Append(outside).Append(" outside this house");
-            sb.Append('.');
+            var states = new List<string> { OwnWords.Of("{0} built", built), OwnWords.Of("{0} to place", pending) };
+            if (wrong > 0) states.Add(OwnWords.Of("{0} to turn", wrong));
+            if (occupied > 0) states.Add(OwnWords.Of("{0} where other items stand", occupied));
+            if (outside > 0) states.Add(OwnWords.Of("{0} outside this house", outside));
+            string all = string.Join(", ", states);
+            sb.Append(total == 1 ? OwnWords.Of("{0} cube: {1}.", total, all) : OwnWords.Of("{0} cubes: {1}.", total, all));
         }
         else
-            sb.Append(total).Append(total == 1 ? " cube" : " cubes").Append(". The plan shows in your own house.");
+            sb.Append(total == 1 ? OwnWords.Of("{0} cube. The plan shows in your own house.", total) : OwnWords.Of("{0} cubes. The plan shows in your own house.", total));
         if (rejected > 0)
-            sb.Append('\n').Append(rejected).Append(rejected == 1 ? " entry of the file was" : " entries of the file were").Append(" left out.");
+            sb.Append('\n').Append(rejected == 1 ? OwnWords.Of("{0} entry of the file was left out.", rejected) : OwnWords.Of("{0} entries of the file were left out.", rejected));
         if (unsupported > 0)
-            sb.Append('\n').Append(unsupported).Append(unsupported == 1 ? " attached cube hangs" : " attached cubes hang")
-              .Append(" on a cube the file does not list (it may be the house's own).");
+            sb.Append('\n').Append(unsupported == 1
+                ? OwnWords.Of("{0} attached cube hangs on a cube the file does not list (it may be the house's own).", unsupported)
+                : OwnWords.Of("{0} attached cubes hang on a cube the file does not list (it may be the house's own).", unsupported));
         int missingKinds = 0;
         foreach (var n in needs) if (n.Missing > 0) missingKinds++;
         if (missingKinds == 0)
         {
-            if (needs.Count > 0) sb.Append("\nYour furnishing storage holds every item still needed.");
+            if (needs.Count > 0) sb.Append('\n').Append(OwnWords.Of("Your furnishing storage holds every item still needed."));
             return sb.ToString();
         }
-        sb.Append("\nMissing items:");
+        sb.Append('\n').Append(OwnWords.Of("Missing items:"));
         int shown = 0;
         foreach (var n in needs)
         {
@@ -77,7 +80,7 @@ public static class HouseBlueprintText
             sb.Append('\n').Append(PlayerText.Escape(NameOf(n.ItemId, itemName))).Append(" x").Append(n.Missing);
             shown++;
         }
-        if (missingKinds > shown) sb.Append("\nand ").Append(missingKinds - shown).Append(" more (see the chat log)");
+        if (missingKinds > shown) sb.Append('\n').Append(OwnWords.Of("and {0} more (see the chat log)", missingKinds - shown));
         return sb.ToString();
     }
 
@@ -89,8 +92,8 @@ public static class HouseBlueprintText
         foreach (var n in needs)
         {
             if (n.Missing <= 0) continue;
-            if (lines.Count == 0) lines.Add("House layout: items missing from your furnishing storage");
-            lines.Add($"{PlayerText.Escape(NameOf(n.ItemId, itemName))} x{n.Missing} (needs {n.Needed}, stored {n.Stored})");
+            if (lines.Count == 0) lines.Add(OwnWords.Of("House layout: items missing from your furnishing storage"));
+            lines.Add($"{PlayerText.Escape(NameOf(n.ItemId, itemName))} x{n.Missing} {OwnWords.Of("(needs {0}, stored {1})", n.Needed, n.Stored)}");
         }
         return lines;
     }
@@ -98,6 +101,6 @@ public static class HouseBlueprintText
     static string NameOf(int itemId, Func<int, string> itemName)
     {
         string s = itemName?.Invoke(itemId);
-        return string.IsNullOrEmpty(s) ? "Item " + itemId.ToString(System.Globalization.CultureInfo.InvariantCulture) : s;
+        return string.IsNullOrEmpty(s) ? OwnWords.Of("Item {0}", itemId) : s;
     }
 }

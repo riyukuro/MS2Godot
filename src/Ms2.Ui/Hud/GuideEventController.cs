@@ -1,4 +1,5 @@
 using Ms2.Avm2;
+using Ms2.Avm2.Flash;
 using Ms2.Ui.Guide;
 
 namespace Ms2.Ui.Hud;
@@ -305,7 +306,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
         double s = 1, icon = 0;
         if (summary)
         {
-            double width = Rt.ToNumber(Host.Get(container, "width"));
+            double width = Math.Max(Rt.ToNumber(Host.Get(container, "width")), line);     // the line is wider with larger texts (AddText)
             double room = stageW - SummaryMargin;
             if (width > room && width > 0) s = room / width;
         }
@@ -868,7 +869,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
             var part = NextPart(ref text, out bool special);
             if (!special)
             {
-                Host.Invoke(target, "addText", part);
+                AddText(target, part);
                 continue;
             }
             var (name, value) = TagNameValue(part);
@@ -879,8 +880,25 @@ public sealed class GuideEventController : UiController, IGuideEventPane
             else if (!summary && name == "keyDirection")
                 Host.Invoke(target, "addDirectionKey");
             else if (name == "keyAction" || name == "keyActionSub")
-                Host.Invoke(target, gamepad && summary ? "addText" : "addKeyButton", KeyOfTag(name, value, summary, gamepad));
+            {
+                if (gamepad && summary) AddText(target, KeyOfTag(name, value, summary, gamepad));
+                else Host.Invoke(target, "addKeyButton", KeyOfTag(name, value, summary, gamepad));
+            }
         }
+    }
+
+    /// <summary>The pane's addText. Not in the client: with the player's larger texts a run is drawn wider than the movie measured it,
+    /// so what comes next in the line (a key, an icon) and the panel's end move on by the difference.</summary>
+    void AddText(object target, string text)
+    {
+        Host.Invoke(target, "addText", text);
+        if (Accessibility.DrawnText.Percent() == Accessibility.TextSizePolicy.DefaultPercent) return;
+        // the parts stand in the container's first child, each a clip with its textField
+        var line = Host.Invoke(Host.Get(Host.Get(target, "m_text"), "container"), "getChildAt", 0.0);
+        double count = Rt.IsNullish(line) ? 0 : Rt.ToNumber(Host.Get(line, "numChildren"));
+        if (!(count > 0) || Host.Get(Host.Invoke(line, "getChildAt", count - 1), "textField") is not AsTextField field) return;
+        double more = Accessibility.DrawnText.Width(Host, field) - field.textWidth;
+        if (more > 0) Host.Set(target, "m_offsetX", Rt.ToNumber(Host.Get(target, "m_offsetX")) + Math.Ceiling(more));
     }
 
     /// <summary>

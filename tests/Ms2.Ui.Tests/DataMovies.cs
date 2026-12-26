@@ -15,11 +15,14 @@ static class DataMovies
     /// <summary>The controllers' movies that come only with the data of a server with extensions; the KMS and the GMS2 data have none of them.</summary>
     public static readonly string[] ExtendedOnly = { "uirewarddashboarddialog" };
 
+    /// <summary>Names of windows of ours that no data has a movie for: they are only ever drawn by the engine.</summary>
+    public static readonly string[] Drawn = { Ms2.Ui.Hud.PhoneHouseController.MovieName };
+
     /// <summary>Whether <paramref name="packs"/> (the running data test's set) has the movie; a missing one that the set should have fails the test.</summary>
     public static bool Held(PackSet packs, string movie)
     {
         if (packs.FindByFileName("Resource/Gfx", movie + ".gfx") != null) return true;
-        Assert.That(ExtendedOnly.Contains(movie, StringComparer.OrdinalIgnoreCase)
+        Assert.That(ExtendedOnly.Concat(Drawn).Contains(movie, StringComparer.OrdinalIgnoreCase)
             || !DataSets.HoldsKmsData && KmsOnly.Contains(movie, StringComparer.OrdinalIgnoreCase), Is.True,
             $"the {DataSets.Name} data has no movie {movie}");
         return false;
@@ -38,8 +41,8 @@ public class DataMoviesTests
         var movies = DialogDepthLayerTests.Controllers().Select(t => DialogDepthLayerTests.Make(t).Movie)
             .Where(m => !string.IsNullOrEmpty(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         Assert.That(movies, Has.Count.GreaterThan(250), "controllers' movies");
-        Assert.That(movies, Is.SupersetOf(DataMovies.ExtendedOnly).IgnoreCase, "a listed movie with no controller");
-        Assert.That(movies.Except(DataMovies.ExtendedOnly, StringComparer.OrdinalIgnoreCase)
+        Assert.That(movies, Is.SupersetOf(DataMovies.ExtendedOnly.Concat(DataMovies.Drawn)).IgnoreCase, "a listed movie with no controller");
+        Assert.That(movies.Except(DataMovies.ExtendedOnly.Concat(DataMovies.Drawn), StringComparer.OrdinalIgnoreCase)
                 .Where(m => packs.FindByFileName("Resource/Gfx", m + ".gfx") == null),
             Is.EquivalentTo(DataSets.HoldsKmsData ? Array.Empty<string>() : DataMovies.KmsOnly).IgnoreCase);
     }

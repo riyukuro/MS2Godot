@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using Ms2.Ui.Touch;
+using Ms2Godot.Ui.Native;
+
+namespace Ms2Godot.Ui;
+
+/// <summary>
+/// Port extension, not in the client: the house's tools, the owner's words and the house's points on a phone
+/// (<see cref="PhoneHouseWindow"/>). It is there with the compact controls while one of the house's windows is open; they run on and are
+/// not drawn (<see cref="FoldTouchMovies"/>). Without it (full controls, a tablet, "Original windows") they show as ever.
+/// </summary>
+public partial class HudScene
+{
+    MovieDialog phoneHouseMovie;
+    PhoneHouseWindow phoneHouse;                // null while the movies show
+    bool phoneHouseBroken;                      // it lacked a picture: the movies show instead
+    (int, int, int, int, int) phoneHouseScreen;
+    int phoneHouseText;
+    PhoneRect phoneHouseCardRoom, phoneHousePageRoom;
+    readonly List<PhoneRect> phoneHouseTaken = new(), phoneHouseTakenNow = new();
+
+    bool HouseWindowsOpen => HomeInfoOpen || HomeMenuOpen || HousingPointOpen || HomeResizeOpen;
+
+    bool PhoneHouseWanted => touchPlaced && touchLayout.IsCompact && !phoneHouseBroken && HouseWindowsOpen && PhoneUi.Chosen(GetWindow());
+
+    /// <summary>Per frame. Nothing is made while nothing changed.</summary>
+    void TickPhoneHouse(double delta)
+    {
+        if (phoneHouse == null && !HouseWindowsOpen) return;
+        if (!PhoneHouseWanted) { DropPhoneHouse(); return; }
+        if (phoneHouse == null && !MakePhoneHouse()) return;
+        var house = phoneHouse;
+        house.Follow(HomeMenuOpen ? homeMenu : null, HomeInfoOpen ? homeInfo : null, HousingPointOpen ? housingPoint : HomeResizeOpen ? homeResize : null);
+        house.Away = touchOpen is TouchOpen.Menu or TouchOpen.Map || phoneChatOpen || PhoneWindows.HasScreen;
+        PlacePhoneHouse(house);
+        house.Tick(delta);
+    }
+
+    bool MakePhoneHouse()
+    {
+        var window = ScreenMode.PixelSize(GetWindow());
+        if (PhoneUi.For(assets, GetWindow(), PhoneHouseWindow.LayoutWidth) is not { } set)
+        {
+            phoneHouseBroken = true;
+            return false;
+        }
+        (phoneHouseScreen, phoneHouseText) = (set.Metrics.Screen.Layout, Settings.TextSize);
+        var stage = UiScale.MovieStage(window);
+        var c = new PhoneHouseController();
+        var house = new PhoneHouseWindow(set.Kit());
+        var host = new PhoneHouseHost(c, house, stage.X, stage.Y);
+        var m = new MovieDialog(assets, c, hudModel, window, native: host);
+        m.View?.ShowNative(new PhoneHouseCanvas(host, assets, set, m.View.ResolveImage, what =>
+        {
+            GD.PushWarning($"house: the original windows show, the phone's page lacks a picture ({what})");
+            phoneHouseBroken = true;
+        }));
+        house.BuildTapped = dik => Net.LiveSession.Instance?.CubeTool(dik);
+        house.OpenChanged = () =>
+        {
+            if (!house.Open) return;
+            // one thing of the controls is open at a time
+            SetTouchOpen(TouchOpen.None);
+            phoneChat?.Close();
+            if (compactOn) compactPanel.OpenList(false);
+            RaiseWindow(c);
+        };
+        c.Unloaded += () => { if (phoneHouse == house) DropPhoneHouse(); };
+        (phoneHouse, phoneHouseMovie, phoneHouseCardRoom) = (house, m, default);
+        uiRoot.AddChild(m);
+        FoldTouchMovies();
+        return true;
+    }
+
+    void DropPhoneHouse()
+    {
+        if (phoneHouse == null) return;
+        var m = phoneHouseMovie;
+        (phoneHouse, phoneHouseMovie) = (null, null);
+        if (IsInstanceValid(m) && !m.Released)
+        {
+            m.Host.Unload();
+            m.QueueFree();
+        }
+        FoldTouchMovies();
+    }
+
+    void ClosePhoneHousePage() => phoneHouse?.OpenPage(false);
+
+    /// <summary>The window, its edges or the text size changed: it is made anew in the next frame, with the page open as it was.</summary>
+    void RelayoutPhoneHouse()
+    {
+        if (phoneHouse is not { } was || PhoneUi.ScreenOf(GetWindow()).Layout == phoneHouseScreen && Settings.TextSize == phoneHouseText) return;
+        var (open, tab) = (was.Open, was.Shown);
+        DropPhoneHouse();
+        if (!PhoneHouseWanted || !MakePhoneHouse()) return;
+        phoneHouse.Choose(tab);
+        phoneHouse.OpenPage(open);
+    }
+
+    static PhoneRect Whole(Rect2 r)
+    {
+        int x = Mathf.FloorToInt(r.Position.X), y = Mathf.FloorToInt(r.Position.Y);
+        return new PhoneRect(x, y, Mathf.CeilToInt(r.End.X) - x, Mathf.CeilToInt(r.End.Y) - y);
+    }
+
+    void PlacePhoneHouse(PhoneHouseWindow house)
+    {
+        var m = house.M;
+        var now = phoneHouseTakenNow;
+        now.Clear();
+        foreach (var part in BesideNotices) if (!GivesWay(part)) Take(TouchPlaceBox(part));
+        Take(TouchPlaceBox(TouchHudPart.BossBar));
+        Take(TouchPlaceBox(TouchHudPart.StatBar));
+        Take(TouchPlaceBox(TouchHudPart.CastBar));
+        Take(touchMenuBox);
+        float r = touchLayout.StickRadius;
+        Take(new Rect2(touchLayout.StickX - r, touchLayout.StickY - r, 2 * r, 2 * r));
+        for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
+            if (touchLayout.Radius(b) is > 0f and var at) Take(new Rect2(touchLayout.X(b) - at, touchLayout.Y(b) - at, 2 * at, 2 * at));
+        if (CubePaletteOpen && cubePaletteMovie is { Fitted: { } fit, Phone: { Shown: true } palette } && palette.Box.W > 0f)
+        {
+            var box = fit.Of(palette.Box);
+            Take(new Rect2(box.X, box.Y, box.W, box.H));
+        }
+        int needed = now.Count;         // the quests come last: where nothing else is free the build mode's row lies over them
+        foreach (var part in BesideNotices) if (GivesWay(part)) Take(TouchPlaceBox(part));
+        float foot = touchLayout.Height;
+        foreach (var under in LargeMapOver) if (touchPlaces.Width(under) > 0f) foot = Mathf.Min(foot, touchPlaces.Y(under));
+        int top = Math.Max(m.SafeTop, Mathf.CeilToInt(Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom))) + m.Gap;
+        var cardRoom = new PhoneRect(m.SafeLeft, top, m.SafeRight - m.SafeLeft, m.SafeBottom - m.Gap - top);
+        var pageRoom = PhoneHouseRoom.Page(touchLayout, m, Mathf.FloorToInt(foot));
+        if (cardRoom == phoneHouseCardRoom && pageRoom == phoneHousePageRoom && Same(now, phoneHouseTaken)) return;
+        (phoneHouseCardRoom, phoneHousePageRoom) = (cardRoom, pageRoom);
+        phoneHouseTaken.Clear();
+        phoneHouseTaken.AddRange(now);
+        house.Place(cardRoom, phoneHouseTaken, pageRoom, needed);
+        house.Arrange();
+
+        void Take(Rect2 box) { if (box.Size.X > 0f && box.Size.Y > 0f) now.Add(Whole(box)); }
+        static bool GivesWay(TouchHudPart part) => part is TouchHudPart.QuestStrip or TouchHudPart.Quests;
+    }
+
+    static bool Same(List<PhoneRect> a, List<PhoneRect> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++) if (a[i] != b[i]) return false;
+        return true;
+    }
+
+    /// <summary>What of it stands on the screen beside the page: the card or the row; empty for neither.</summary>
+    Rect2 PhoneHouseBox => phoneHouse is not { Open: false } house ? default
+        : !house.Card.Hidden ? Of(house.Card.Box) : !house.BuildRow.Hidden ? Of(house.BuildRow.Box) : default;
+
+    static Rect2 Of(PhoneRect r) => new(r.X, r.Y, r.W, r.H);
+
+    bool PhoneHouseAt(Vector2 at) => PhoneHouseBox is { Size.X: > 0f } box && box.HasPoint(at);
+}

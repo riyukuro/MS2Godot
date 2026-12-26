@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -1193,7 +1194,7 @@ public sealed class CameraOptionPage : OptionPage
 
     /// <summary>Formats the single Camera Shake Strength label/value readout shown above the slider.</summary>
     public static string FormatVibrateStrengthLabel(int percent, bool locked) =>
-        locked ? "Camera Shake Strength: " + percent + "% (locked)" : "Camera Shake Strength: " + percent + "%";
+        locked ? OwnWords.Of("Camera Shake Strength: {0}% (locked)", percent) : OwnWords.Of("Camera Shake Strength: {0}%", percent);
 
     public GameOption.Camera State = new();
     /// <summary>Current effective shake strength percent (0..150) shown on the slider (0 when State.VibrateEffect is false).</summary>
@@ -2772,7 +2773,7 @@ public sealed class GraphicOptionPage : OptionPage
     /// <summary>How long the display keep question waits before it reverts.</summary>
     public const int KeepDisplaySeconds = 15;
     /// <summary>The display keep question: yes keeps the new mode; no, Esc or the countdown running out reverts.</summary>
-    public const string KeepDisplayQuestion = "Keep these display settings?";
+    public static string KeepDisplayQuestion => OwnWords.Of("Keep these display settings?");
     /// <summary>The Graphics tab's monitor row (port-added, <see cref="ExperimentalOptionPage"/>).</summary>
     public const string MonitorKey = "monitor";
 

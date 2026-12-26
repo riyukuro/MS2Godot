@@ -1,3 +1,5 @@
+using Ms2.Formats.World;
+
 namespace Ms2Godot.Net;
 
 /// <summary>
@@ -35,6 +37,6 @@ public static class CreateRefusalText
             0xf => common("s_ban_check_err_any"),
             _ => Fmt("s_char_err_system", kind.ToString()),
         };
-        return string.IsNullOrEmpty(text) ? $"Could not create the character (error {kind})." : text;
+        return string.IsNullOrEmpty(text) ? OwnWords.Of("Could not create the character (error {0}).", kind) : text;
     }
 }

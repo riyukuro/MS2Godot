@@ -5022,7 +5022,7 @@ public partial class LiveSession : Node
             GD.Print($"live: dungeon revive count {Me.DungeonRevivalsUsed}");
         }
         else if (game.Is(p, Inbound.RoomStageDungeon))
-            OnRoomStageDungeon(RoomStageDungeonPacket.Read(p.Reader()));   // OnRoomStageDungeon (networkservice.cpp:1082)
+            OnRoomStageDungeon(RoomStageDungeonPacket.Read(p.Reader(), game.Profile));   // OnRoomStageDungeon (networkservice.cpp:1082)
         else if (game.Is(p, Inbound.DungeonMission))
             OnDungeonMission(p);   // PacketHandlerManager::Dispatch: RoomStageDungeonCli::OnPacket (roomstagedungeoncli.cpp) and the party window's FUN_141a77a40
         else if (game.Is(p, Inbound.AutoRevive)) AutoReviveStarted?.Invoke(AutoRevive.Read(p.Reader()).DurationMs);   // OnAutoRevive (:4332)

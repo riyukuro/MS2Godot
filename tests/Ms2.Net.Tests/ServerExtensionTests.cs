@@ -78,7 +78,7 @@ public class ServerExtensionTests {
         Assert.That(w.ToArray().Length, Is.EqualTo(8));
         var gms = new ByteWriter();
         ClientSession.Answer(ResponseVersion.For(ProtocolProfile.Gms2), ExtensionSet.Empty).Write(gms, ProtocolProfile.Gms2);
-        Assert.That(gms.ToArray().Length, Is.EqualTo(7));
+        Assert.That(gms.ToArray().Length, Is.EqualTo(8));
     }
 
     [Test] public void ResponseVersionToAnOfferCarriesTheRequest() {

@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
@@ -43,7 +44,7 @@ public sealed partial class InventoryController
         // the hint of a refused item is 0 while the click still has a mode: the click only says no
         bool refused = click is >= 1 and <= 18 && UseMode(item, true) != click;
         string Why(string name) => refused ? Own(name) : null;
-        string Word(string key, string own) => Model.Tables.Common(key) is { Length: > 0 } s ? s : Own(own);
+        string Word(string key, string own) => OwnWords.GameWord(Model.Tables.Common(key), OfferKey + own, Own(own));
         switch (click)
         {
             case 1: return new(BagMain.Trade, Word("s_word_trade", "trade"), refused ? TradeLimitNotice(item) ?? Own("no_trade") : null);
@@ -118,7 +119,7 @@ public sealed partial class InventoryController
         var d = item.Data;
         if (Model.Tables.ItemOptions.CanEnchant(item)) into.Add(BagChange.Enchant);
         if (ItemTooltip.CanRemakeOption(item, BonusAttributes)) into.Add(BagChange.Attributes);
-        if (Feature(0x2e) && ItemSocketScroll.CanUseSocket(item, Feature)) into.Add(BagChange.Sockets);
+        if (Feature(0x2e) && (d.IsGemstone || ItemSocketScroll.CanUseSocket(item, Feature))) into.Add(BagChange.Sockets);
         if (Feature(0x6f) && d.Fusionable != 0) into.Add(BagChange.Empower);
         if (Feature(0xa6) && Model.Tables.EnchantTransform.CanTransform(item, Now)) into.Add(BagChange.Transfer);
         if (Feature(0x10d) && d.UnlimitedEnchantMaxGrade != 0 && item.UnlimitedEnchantLevel != d.UnlimitedEnchantMaxGrade
