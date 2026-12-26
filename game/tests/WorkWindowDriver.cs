@@ -109,6 +109,7 @@ public abstract partial class WorkWindowDriver : Node
         {
             var a = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             Asked.Clear();
+            (FirstUseCensus.Step, StallRecorder.Step) = (line, line);
             if (Ends(a[0])) return;
             switch (a[0])
             {
