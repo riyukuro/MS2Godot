@@ -6,7 +6,7 @@ namespace Ms2Godot.Net;
 /// <summary>
 /// The census's check of the posed players against the skeleton route (MS2_CENSUS_BAKE_CHECK): each frame, after every
 /// node's process (so after the AnimationPlayers stepped), one posed player in turn has each bone the engine draws compared
-/// with the bone the skeleton route would draw: its clip sampled at the AnimationPlayer's position. Only the bones whose
+/// with the bone the skeleton route would draw: its clip at the AnimationPlayer's position. Only the bones whose
 /// chain the clip turns (a rotation track on the bone and every parent): a part with no track is where an earlier clip left
 /// it on the skeleton route and at the engine's fill on the engine's poses. Outside the fades against a
 /// mid-frame tolerance (2% of the body's longest side / 15 deg); in a fade the mixer's local blend of the two clips

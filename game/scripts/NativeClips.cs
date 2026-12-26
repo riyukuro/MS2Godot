@@ -37,25 +37,29 @@ public static unsafe class NativeClips
 
     static nint Look()
     {
-        if (!ClassDB.ClassExists(Class) || !ClassDB.ClassHasMethod(Class, GetApi)) { EngineCalls.Print("animation: this engine build cannot play the client's keyframe files in an AnimationPlayer; the clips are sampled"); return 0; }
+        if (!ClassDB.ClassExists(Class) || !ClassDB.ClassHasMethod(Class, GetApi)) { EngineCalls.Warn("animation: this engine build cannot play the client's keyframe files, so characters and props stand still; use the engine build the README names"); return 0; }
         var a = (Api*)(nint)ClassDB.ClassCallStatic(Class, GetApi).AsInt64();
         if (a->Version == Version && a->ControllerSize == sizeof(Controller)) return (nint)a;
         EngineCalls.Warn($"native clips: the engine's module is version {a->Version}, a controller {a->ControllerSize} bytes; the game's {Version}, {sizeof(Controller)}");
         return 0;
     }
 
-    /// <summary>The engine reads the clips' keys (MS2_FILE_KEYS=0: the game samples them).</summary>
-    public static bool On => !Off && api.Value != 0;
-    internal static bool Off = System.Environment.GetEnvironmentVariable("MS2_FILE_KEYS") == "0";
-
     /// <summary>A scene node a model's own controllers move: a rigid mesh, or a node such a mesh hangs from. <paramref name="Name"/>:
     /// the controllers' target; several nodes may follow one.</summary>
     public readonly record struct Node(string Name, string Path, Xform Rest);
 
+    /// <summary>The engine's side of a <see cref="Targets"/>. An object of its own, as what a finalizable object refers to outlives
+    /// it by a collection: the targets refer to the whole model.</summary>
+    sealed class Handle(nint at)
+    {
+        public readonly nint At = at;
+        ~Handle() => ((Api*)api.Value)->TargetsFree(At);
+    }
+
     /// <summary>What the clips of one model can move, in the engine: its bones, then <see cref="Node"/>s.</summary>
     sealed class Targets
     {
-        readonly nint at;
+        readonly Handle engine;
         readonly ModelData md;
         readonly Dictionary<string, List<int>> more;
         readonly int count;
@@ -92,9 +96,8 @@ public static unsafe class NativeClips
                 l.Add(i);
             }
             fixed (NativePoses.BoneDesc* b = bones) fixed (byte* n = names.ToArray()) fixed (byte* p = paths.ToArray())
-                at = ((Api*)api.Value)->TargetsCreate(b, count, n, p);
+                engine = new(((Api*)api.Value)->TargetsCreate(b, count, n, p));
         }
-        ~Targets() => ((Api*)api.Value)->TargetsFree(at);
 
         public Clip Read(KfAnimation kf, out string why)
         {
@@ -110,14 +113,14 @@ public static unsafe class NativeClips
                     var wanted = new byte[count];
                     foreach (var node in kf.Channels.Keys) if (md?.BoneIndex(node) is >= 0 and var i) wanted[i] = 1;
                     fixed (byte* w = wanted) fixed (byte* n = Encoding.Latin1.GetBytes((src.Sequence ?? "") + "\0"))
-                        c = a->Load(at, w, p, src.File.Length, n, &info, err, 160);
+                        c = a->Load(engine.At, w, p, src.File.Length, n, &info, err, 160);
                 }
                 else
                 {
                     var list = Controllers(kf, md, more);
-                    fixed (Controller* l = CollectionsMarshal.AsSpan(list)) c = a->LoadControllers(at, p, src.File.Length, l, list.Count, &info, err, 160);
+                    fixed (Controller* l = CollectionsMarshal.AsSpan(list)) c = a->LoadControllers(engine.At, p, src.File.Length, l, list.Count, &info, err, 160);
                 }
-            GC.KeepAlive(this);   // collected during the call, the targets could be freed under it
+            GC.KeepAlive(engine);   // collected during the call, the targets could be freed under it
             why = c == 0 ? Marshal.PtrToStringUTF8((nint)err) : null;
             return c == 0 ? null : new Clip(c, info.Bytes);
         }
@@ -163,11 +166,11 @@ public static unsafe class NativeClips
     static readonly ConditionalWeakTable<ModelData, Targets> targets = new();
 
     /// <summary>The bone tracks of <paramref name="kf"/> on <paramref name="md"/> from the file's keys; null, with a warning, when the
-    /// engine cannot read them, and for a clip that is from no file. Any thread. <paramref name="nodes"/>: the scene nodes a nif's own
+    /// engine cannot read them, for a clip that is from no file, and in an engine without the module (warned once). Any thread. <paramref name="nodes"/>: the scene nodes a nif's own
     /// controllers move beside the bones; <paramref name="md"/> null: they are all it moves.</summary>
     public static Clip Read(KfAnimation kf, ModelData md, IReadOnlyList<Node> nodes = null)
     {
-        if (kf.Source == null) return null;
+        if (kf.Source == null || api.Value == 0) return null;
         var t = nodes is { Count: > 0 } ? new Targets(md, nodes) : targets.GetValue(md, m => new Targets(m, null));
         var c = t.Read(kf, out string why);
         if (c == null) EngineCalls.Warn($"native clips: {kf.Name}: {why}");

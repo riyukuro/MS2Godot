@@ -449,7 +449,7 @@ public sealed partial class RemoteLayer : Ms2.Ui.Skills.NpcCastLoop.IKeys
             bool have = bodies.TryGetValue(gender, out var body);
             if (have && body.anims?.TakePrefetched(low, out var ready) == true)
             {
-                // read, parsed and sampled on a worker at the spawn (PrefetchCasts): the clip is made from its tracks
+                // read on a worker at the spawn (PrefetchCasts): the clip is made from its keys
                 var an = ClipCache.Build(ready, body.md);
                 string name = "cast_" + low;
                 if (!body.lib.HasAnimation(name)) body.lib.AddAnimation(name, an);

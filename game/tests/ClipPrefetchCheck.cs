@@ -8,10 +8,10 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Headless check (res://tests/clip_prefetch.tscn) of the first-cast prefetch (<see cref="ActionAnims.Prefetch"/>,
-/// <see cref="ModelBuilder.SampleBones"/>): on both player bodies, for the normal attacks' sequences and a few action
+/// <see cref="ModelBuilder.ReadClip"/>): on both player bodies, for the normal attacks' sequences and a few action
 /// sequences and every 40th kf of the body's folder,
-/// - the clip built from the worker's sampled tracks equals the one built key by key from the same kf (track count, order,
-///   paths, types, key counts, key values, key times within float precision, transitions, length and loop mode);
+/// - the clip built from the keys the worker read equals the one built in one go from the same kf (track count, order, paths,
+///   types, length and loop mode; the bones' values at nine times; the other tracks' keys, their times and transitions);
 /// - a prefetched sequence's first play takes the worker's result (no kf read in the frame): the clip is in the library and its
 ///   kf carries the same text keys as a kf read in the frame with the companion keys appended;
 /// - a sequence not queued, and one dropped with its body, take nothing (the play reads it as before), and the held bytes go
@@ -40,9 +40,8 @@ public partial class ClipPrefetchCheck : Node
             var seqs = Net.CastPrefetch.Sequences(motions, Net.CastPrefetch.Casts(packs, null, null))
                 .Where(s => packs.Exists(ModelBuilder.ModelArchive, $"{dir}/{s.ToLowerInvariant()}.kf")).ToList();
             if (seqs.Count == 0) { fails.Add($"{dir}: the normal attack has no body sequence"); continue; }
-            // 1. the bulk clip equals the key-by-key clip, for the cast sequences and the body's action sequences
-            long bulkBytes = 0, insertBytes = 0, sampleExtra = 0, sampleAllowed = 0;
-            int channels = 0;
+            // 1. the worker's clip equals the one built in one go, for the cast sequences and the body's action sequences
+            long workerBytes = 0, oneGoBytes = 0;
             // and every 40th kf of the body's folder (by name), for sequences of many kinds
             var spread = packs.List(ModelBuilder.ModelArchive).Where(e => e.StartsWith(dir + "/") && e.EndsWith(".kf") && e.IndexOf('/', dir.Length + 1) < 0)
                 .OrderBy(e => e, System.StringComparer.Ordinal).Where((_, i) => i % 40 == 0).Select(e => e[(dir.Length + 1)..^3]).ToList();
@@ -52,28 +51,18 @@ public partial class ClipPrefetchCheck : Node
                 if (!packs.Exists(ModelBuilder.ModelArchive, entry)) continue;
                 var kf = builder.LoadKf(entry, name);
                 long t0 = System.GC.GetAllocatedBytesForCurrentThread();
-                var insert = ModelBuilder.BuildAnimation(kf, md);
+                var oneGo = ModelBuilder.BuildAnimation(kf, md);
                 long t1 = System.GC.GetAllocatedBytesForCurrentThread();
-                var samples = ModelBuilder.SampleBones(kf, md);
+                var read = ModelBuilder.ReadClip(kf, md);
                 long t2 = System.GC.GetAllocatedBytesForCurrentThread();
-                var bulk = ModelBuilder.BuildAnimation(samples, md);
+                var split = ModelBuilder.BuildAnimation(read, md);
                 long t3 = System.GC.GetAllocatedBytesForCurrentThread();
-                insertBytes += t1 - t0;
-                bulkBytes += t3 - t2;
-                // the worker's sampling keeps the packed keys; past them it may make one set of frame arrays a clip and, per
-                // channel, its path, packing delegates and track entries (~0.6 KB), not new frame arrays for every channel
-                // (40 bytes a frame, ~1.7 KB a channel here)
-                int nfr = ModelBuilder.FrameCount(kf);
-                int ch = kf.Channels.Keys.Count(n => md.BoneIndex(n) >= 0);
-                sampleExtra += t2 - t1 - (samples.Bytes - kf.EstimatedBytes());
-                sampleAllowed += 1024 + 41L * nfr + 1024L * ch;
-                channels += ch;
-                Compare($"{dir} {name}", insert, bulk, fails);
+                oneGoBytes += t1 - t0;
+                workerBytes += t3 - t2;
+                Compare($"{dir} {name}", oneGo, split, fails);
                 compared++;
             }
-            GD.Print($"clip prefetch: {dir} main-thread build bytes: key by key {insertBytes / 1024} KB, from samples {bulkBytes / 1024} KB");
-            GD.Print($"clip prefetch: {dir} worker sampling past the packed keys: {sampleExtra / 1024} KB over {channels} channels (allowed {sampleAllowed / 1024} KB)");
-            if (sampleExtra > sampleAllowed) fails.Add($"{dir}: sampling allocated {sampleExtra / 1024} KB past the packed keys (allowed {sampleAllowed / 1024} KB): new frame arrays per channel");
+            GD.Print($"clip prefetch: {dir} main-thread build bytes: in one go {oneGoBytes / 1024} KB, from the worker's keys {workerBytes / 1024} KB");
             // 2. prefetch, wait for the worker, then the first play takes its result
             int taken = ActionAnims.PrefetchTaken;
             int queued = aa.Prefetch(seqs);
@@ -145,6 +134,22 @@ public partial class ClipPrefetchCheck : Node
         {
             if (a.TrackGetPath(t) != b.TrackGetPath(t) || a.TrackGetType(t) != b.TrackGetType(t))
             { fails.Add($"{what} track {t}: {a.TrackGetPath(t)} {a.TrackGetType(t)} vs {b.TrackGetPath(t)} {b.TrackGetType(t)}"); return; }
+            if (a.TrackGetType(t) is Animation.TrackType.Position3D or Animation.TrackType.Rotation3D or Animation.TrackType.Scale3D)
+            {
+                // the file's keys, which the Animation does not hold: by value
+                for (int i = 0; i <= 8; i++)
+                {
+                    double at = a.Length * i / 8;
+                    bool same = a.TrackGetType(t) switch
+                    {
+                        Animation.TrackType.Position3D => a.PositionTrackInterpolate(t, at) == b.PositionTrackInterpolate(t, at),
+                        Animation.TrackType.Rotation3D => a.RotationTrackInterpolate(t, at) == b.RotationTrackInterpolate(t, at),
+                        _ => a.ScaleTrackInterpolate(t, at) == b.ScaleTrackInterpolate(t, at),
+                    };
+                    if (!same) { fails.Add($"{what} {a.TrackGetPath(t)} {a.TrackGetType(t)} at {at:F3}: the values differ"); return; }
+                }
+                continue;
+            }
             int k = a.TrackGetKeyCount(t);
             if (k != b.TrackGetKeyCount(t)) { fails.Add($"{what} {a.TrackGetPath(t)}: {k} keys vs {b.TrackGetKeyCount(t)}"); return; }
             if (a.TrackGetInterpolationType(t) != b.TrackGetInterpolationType(t) || a.TrackGetInterpolationLoopWrap(t) != b.TrackGetInterpolationLoopWrap(t))
@@ -161,7 +166,7 @@ public partial class ClipPrefetchCheck : Node
         }
     }
 
-    /// <summary>The two key values are of one type and bit-equal (the bulk route packs the same floats the key route inserts).</summary>
+    /// <summary>The two key values are of one type and bit-equal .</summary>
     static bool Same(Variant a, Variant b) => a.VariantType == b.VariantType && a.VariantType switch
     {
         Variant.Type.Vector3 => a.AsVector3() == b.AsVector3(),

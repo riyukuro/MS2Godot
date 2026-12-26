@@ -17,7 +17,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// The engine's poses against the skeleton route's for the npc models (res://tests/native_pose_check.tscn; headless does, no
 /// frame is drawn). For every MS2_NPOSE_STEP-th kfm (default 1, all) and each of its sequences: each palette entry the engine
-/// gives at up to seven times of the clip against the bones composed here from <see cref="ModelBuilder.SampleChannel"/>'s
+/// gives at up to seven times of the clip against the bones composed here from <see cref="SampledClip.SampleChannel"/>'s
 /// values, the clip's missing parts filled as <see cref="AnimBake"/> fills them. An error is how far it puts the entry's own
 /// vertex box's corners from where they belong, taken against the model's size. A model's own controllers, which play beside its
 /// sequences, are held against the same reader bone by bone. Then the fades and loop modes on one model.
@@ -120,8 +120,8 @@ public partial class NativePoseCheck : Node
         const int nfr = 8;
         var bad = new bool[nfr];
         var pose = new NativePoses.Pose[md.Bones.Count];
-        var tracks = new Dictionary<int, ModelBuilder.ChannelKeys>();
-        foreach (var (node, ch) in own.Channels) if (md.BoneIndex(node) is >= 0 and var bone) tracks[bone] = ModelBuilder.SampleChannel(own, md, ch, bone, nfr, bad);
+        var tracks = new Dictionary<int, SampledClip.ChannelKeys>();
+        foreach (var (node, ch) in own.Channels) if (md.BoneIndex(node) is >= 0 and var bone) tracks[bone] = SampledClip.SampleChannel(own, md, ch, bone, nfr, bad);
         var s = new NativePoses.State { Model = b.Live.Own.Pointer, Active = 1 };
         double most = 0; string where = "";
         for (int f = 0; f < nfr - 1; f++)   // the last frame is the first of a loop
@@ -164,7 +164,7 @@ public partial class NativePoseCheck : Node
             {
                 int bone = md.BoneIndex(node);
                 if (bone < 0) continue;
-                var t = ModelBuilder.SampleChannel(c.Kf, md, ch, bone, 2, bad);
+                var t = SampledClip.SampleChannel(c.Kf, md, ch, bone, 2, bad);
                 if (t.Position != null && !have[bone * 3]) { have[bone * 3] = true; fill[bone].P = t.Position[0]; }
                 if (t.Rotation != null && !have[bone * 3 + 1]) { have[bone * 3 + 1] = true; fill[bone].Q = t.Rotation[0]; }
                 if (t.Scale != null && !have[bone * 3 + 2]) { have[bone * 3 + 2] = true; fill[bone].S = t.Scale[0].X; }
@@ -174,7 +174,7 @@ public partial class NativePoseCheck : Node
         var global = new Transform3D[nb];
         var done = new bool[nb];
         var pal = new float[ne * 8];
-        var tracks = new ModelBuilder.ChannelKeys[nb];
+        var tracks = new SampledClip.ChannelKeys[nb];
         double worst0 = 0, bone0 = 0; string at0 = "", boneAt0 = "";
         var bones = new NativePoses.Pose[nb];
         foreach (var c in list)
@@ -184,7 +184,7 @@ public partial class NativePoseCheck : Node
             int nfr = Math.Min(7, ModelBuilder.FrameCount(c.Kf));
             Array.Clear(tracks);
             foreach (var (node, ch) in c.Kf.Channels)
-                if (md.BoneIndex(node) is >= 0 and var bone) tracks[bone] = ModelBuilder.SampleChannel(c.Kf, md, ch, bone, nfr, bad);
+                if (md.BoneIndex(node) is >= 0 and var bone) tracks[bone] = SampledClip.SampleChannel(c.Kf, md, ch, bone, nfr, bad);
             var s = new NativePoses.State { Model = b.Live.Own.Pointer, Active = 1 };
             for (int f = 0; f < nfr; f++)
             {

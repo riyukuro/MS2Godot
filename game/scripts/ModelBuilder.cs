@@ -103,7 +103,7 @@ public sealed class ModelBuilder
     /// </summary>
     public static NifSpec SharedSpec(string path) => specs.TryGetValue(path, out var s) ? s : specs[path] = new NifSpec(path);
 
-    /// <summary>The value tracks of <see cref="BuildAnimation(KfAnimation, ModelData, double, bool)"/> that are not bones: the material
+    /// <summary>The value tracks of <see cref="BuildAnimation(KfAnimation, ModelData, bool)"/> that are not bones: the material
     /// alpha a kf drives on each mesh of that name and the texture flip index, sampled at the clip's <paramref name="nfr"/> frames.</summary>
     static void AddMaterialTracks(Animation anim, KfAnimation kf, ModelData md, int nfr)
     {
@@ -164,97 +164,33 @@ public sealed class ModelBuilder
     }
 
     /// <summary>
-    /// A kf's bone tracks sampled for <see cref="BuildAnimation(ClipSamples, ModelData)"/>: what <see cref="BuildAnimation(KfAnimation, ModelData, double, bool)"/>
-    /// keys, each track's values packed as the engine stores a whole 3D track (per key the time, the transition 1, then
-    /// x y z, or x y z w for a rotation). Makes no engine object, so a worker samples it; the main thread then makes the clip
-    /// with one call per track instead of one per key.
+    /// A kf read for a clip (<see cref="BuildAnimation(ClipKeys, ModelData)"/>): its bones' keys as the engine took them from the file.
+    /// Makes no engine object, so a worker reads it; the main thread then makes the clip.
     /// </summary>
-    public sealed class ClipSamples
+    public sealed class ClipKeys
     {
         public KfAnimation Kf;
-        /// <summary>The keys in the engine (<see cref="NativeClips"/>); null: sampled, in <see cref="Tracks"/>.</summary>
+        /// <summary>The bones' keys in the engine; null when the engine reads none of this kf (<see cref="NativeClips.Read"/>).</summary>
         public NativeClips.Clip Keys;
-        public readonly List<(string Path, Animation.TrackType Type, float[] Keys)> Tracks = new();
 
-        /// <summary>The bytes the samples keep: the packed keys and the kf's estimate (<see cref="KfAnimation.EstimatedBytes"/>).</summary>
+        /// <summary>The bytes the clip keeps: the engine's keys and the kf's estimate (<see cref="KfAnimation.EstimatedBytes"/>).</summary>
         public long Bytes;
     }
 
-    /// <summary>The bone tracks of <paramref name="kf"/> on <paramref name="md"/> (<see cref="ClipSamples"/>), each channel sampled
-    /// as <see cref="BuildAnimation(KfAnimation, ModelData, double, bool)"/> samples it. No engine call: safe on a worker.</summary>
-    public static ClipSamples SampleBones(KfAnimation kf, ModelData md, double fps = 30.0)
+    /// <summary>The bones' keys of <paramref name="kf"/> on <paramref name="md"/>. No engine object: safe on a worker.</summary>
+    public static ClipKeys ReadClip(KfAnimation kf, ModelData md)
     {
-        var s = new ClipSamples { Kf = kf };
-        if (NativeClips.On && NativeClips.Read(kf, md) is { } keys)
-        {
-            s.Keys = keys;
-            s.Bytes = keys.Bytes + kf.EstimatedBytes();
-            return s;
-        }
-        int nfr = FrameCount(kf, fps);
-        var bad = new bool[nfr];
-        // one set of frame arrays for the clip: Pack copies a channel's values out before the next channel overwrites them
-        var into = new ChannelKeys(new Vector3[nfr], new Quaternion[nfr], new Vector3[nfr]);
-        foreach (var (node, ch) in kf.Channels)
-        {
-            int bone = md.BoneIndex(node);
-            if (bone < 0) continue;
-            string path = $"{SkeletonName}:{md.Bones[bone].SkeletonName}";
-            var k = SampleChannel(kf, md, ch, bone, nfr, bad, into);
-            if (k.Position is { } pv) Pack(s, path, Animation.TrackType.Position3D, kf, nfr, Same(pv) ? 1 : nfr, 3, (f, o, i) => { var v = pv[f]; o[i] = v.X; o[i + 1] = v.Y; o[i + 2] = v.Z; });
-            if (k.Rotation is { } rv) Pack(s, path, Animation.TrackType.Rotation3D, kf, nfr, Same(rv) ? 1 : nfr, 4, (f, o, i) => { var q = rv[f]; o[i] = q.X; o[i + 1] = q.Y; o[i + 2] = q.Z; o[i + 3] = q.W; });
-            if (k.Scale is { } sv) Pack(s, path, Animation.TrackType.Scale3D, kf, nfr, Same(sv) ? 1 : nfr, 3, (f, o, i) => { var v = sv[f]; o[i] = v.X; o[i + 1] = v.Y; o[i + 2] = v.Z; });
-        }
-        s.Bytes += kf.EstimatedBytes();
-        return s;
+        var keys = NativeClips.Read(kf, md);
+        return new ClipKeys { Kf = kf, Keys = keys, Bytes = (keys?.Bytes ?? 0) + kf.EstimatedBytes() };
     }
 
-    static void Pack(ClipSamples s, string path, Animation.TrackType type, KfAnimation kf, int nfr, int keys, int width, Action<int, float[], int> value)
+    /// <summary>The clip of <see cref="ReadClip"/>'s keys and the kf's material tracks: the same clip
+    /// <see cref="BuildAnimation(KfAnimation, ModelData, bool)"/> makes. Main thread.</summary>
+    public static Animation BuildAnimation(ClipKeys read, ModelData md)
     {
-        int stride = 2 + width;
-        var packed = new float[keys * stride];
-        for (int f = 0; f < keys; f++)
-        {
-            int at = f * stride;
-            packed[at] = (float)(kf.Duration * f / (nfr - 1));
-            packed[at + 1] = 1f;   // the transition a key inserted by time gets
-            value(f, packed, at + 2);
-        }
-        s.Tracks.Add((path, type, packed));
-        s.Bytes += packed.Length * sizeof(float);
-    }
-
-    static string[] trackKeys = Array.Empty<string>();
-
-    /// <summary>The clip of <see cref="SampleBones"/>' tracks and <paramref name="samples"/>' kf's material tracks: the same clip
-    /// <see cref="BuildAnimation(KfAnimation, ModelData, double, bool)"/> makes (its key times kept as the engine's single
-    /// precision track data), each bone track set whole. Main thread.</summary>
-    public static Animation BuildAnimation(ClipSamples samples, ModelData md, double fps = 30.0)
-    {
-        var kf = samples.Kf;
-        var anim = NewClip(kf);
-        samples.Keys?.AddTo(anim);
-        // the engine copies the path, the property name and the packed keys: each wrapper is let go here, not left to the
-        // finalizer, and a bone's tracks (consecutive) share one path
-        string last = null;
-        NodePath np = null;
-        foreach (var (path, type, keys) in samples.Tracks)
-        {
-            int tr = anim.AddTrack(type);
-            if (path != last) { np?.Dispose(); np = new NodePath(path); last = path; }
-            anim.TrackSetPath(tr, np);
-            if (tr >= trackKeys.Length)
-            {
-                int n = trackKeys.Length;
-                Array.Resize(ref trackKeys, Math.Max(tr + 1, n * 2));
-                for (int i = n; i < trackKeys.Length; i++) trackKeys[i] = $"tracks/{i}/keys";
-            }
-            using var name = new StringName(trackKeys[tr]);
-            using var v = Variant.CreateFrom(keys);
-            anim.Set(name, v);
-        }
-        np?.Dispose();
-        AddMaterialTracks(anim, kf, md, FrameCount(kf, fps));
+        var anim = NewClip(read.Kf);
+        read.Keys?.AddTo(anim);
+        AddMaterialTracks(anim, read.Kf, md, FrameCount(read.Kf));
         return anim;
     }
 
@@ -374,7 +310,7 @@ public sealed class ModelBuilder
 
     public KfAnimation LoadKf(string entry, string sequenceName = null) => KfAnimation.Read(spec, packs.Read(ModelArchive, entry), sequenceName);
 
-    /// <summary>A KF sequence sampled on a model (<see cref="BuildAnimation"/>); a kept builder hands out the one it built for the same model.</summary>
+    /// <summary>A KF sequence as a clip on a model (<see cref="BuildAnimation"/>); a kept builder hands out the one it built for the same model.</summary>
     public Animation KfAnimationFor(string entry, ModelData md) =>
         keep == null ? BuildAnimation(LoadKf(entry), md)
                      : keep.Get(keep.Animations, (entry, md), () => BuildAnimation(LoadKf(entry), md));
@@ -554,7 +490,7 @@ public sealed class ModelBuilder
     }
 
     /// <summary>
-    /// What a kept builder holds: the parsed models, their sampled animations and built meshes, and (with
+    /// What a kept builder holds: the parsed models, their animations and built meshes, and (with
     /// <see cref="textures"/>) the textures. <see cref="Trim"/> drops what the last look did not use, so it holds one look.
     /// </summary>
     sealed class Kept
@@ -3155,128 +3091,21 @@ public sealed class ModelBuilder
     /// controllers) starts here and its mode is never written again.</summary>
     public static Animation NewClip(KfAnimation kf) => new() { Length = (float)kf.Duration, LoopMode = ClipCache.LoopMode(kf.Cycle) };
 
-    /// <summary>Samples a KF sequence into a Godot animation on the model's skeleton bones, and the material
-    /// alpha it drives (<see cref="KfAnimation.MaterialAlpha"/>) as a value track on each mesh of that name.
-    /// <paramref name="bones"/> false: the alpha tracks only, no bone is sampled (a posed body: the engine draws the pose).
+    /// <summary>A KF sequence as a Godot animation on the model's skeleton bones, whose keys stay in the engine as they stand in the
+    /// file (<see cref="NativeClips"/>), and the material alpha it drives (<see cref="KfAnimation.MaterialAlpha"/>) as a value
+    /// track on each mesh of that name.
+    /// <paramref name="bones"/> false: the alpha tracks only (a posed body: the engine draws the pose).
     /// The clip runs by the kf's cycle type (<see cref="ClipCache.LoopMode"/>), set here and never written again.</summary>
-    public static Animation BuildAnimation(KfAnimation kf, ModelData md, double fps = 30.0, bool bones = true)
+    public static Animation BuildAnimation(KfAnimation kf, ModelData md, bool bones = true)
     {
         var anim = NewClip(kf);
-        int nfr = FrameCount(kf, fps);
-        if (bones && NativeClips.On && NativeClips.Read(kf, md) is { } file)
-        {
-            using (file) file.AddTo(anim);
-            bones = false;
-        }
-        var bad = new bool[nfr];
-        // one set of sample arrays for the clip, each channel's keys inserted before the next channel overwrites them
-        var into = bones ? new ChannelKeys(new Vector3[nfr], new Quaternion[nfr], new Vector3[nfr]) : default;
-        if (bones)
-            foreach (var (node, ch) in kf.Channels)
-            {
-                int bone = md.BoneIndex(node);
-                if (bone < 0) continue;
-                // the engine copies the path into each track: the wrapper is let go here, not left to the finalizer
-                // (one per bone of every clip built, 63 for a pc body's sequence)
-                using var path = new NodePath($"{SkeletonName}:{md.Bones[bone].SkeletonName}");
-                var k = SampleChannel(kf, md, ch, bone, nfr, bad, into);
-                if (k.Position is { } pv)
-                {
-                    int keys = Same(pv) ? 1 : nfr;
-                    int tr = anim.AddTrack(Animation.TrackType.Position3D);
-                    anim.TrackSetPath(tr, path);
-                    for (int f = 0; f < keys; f++) anim.PositionTrackInsertKey(tr, kf.Duration * f / (nfr - 1), pv[f]);
-                }
-                if (k.Rotation is { } rv)
-                {
-                    int keys = Same(rv) ? 1 : nfr;
-                    int tr = anim.AddTrack(Animation.TrackType.Rotation3D);
-                    anim.TrackSetPath(tr, path);
-                    for (int f = 0; f < keys; f++) anim.RotationTrackInsertKey(tr, kf.Duration * f / (nfr - 1), rv[f]);
-                }
-                if (k.Scale is { } sv)
-                {
-                    int keys = Same(sv) ? 1 : nfr;
-                    int tr = anim.AddTrack(Animation.TrackType.Scale3D);
-                    anim.TrackSetPath(tr, path);
-                    for (int f = 0; f < keys; f++) anim.ScaleTrackInsertKey(tr, kf.Duration * f / (nfr - 1), sv[f]);
-                }
-            }
-        AddMaterialTracks(anim, kf, md, nfr);
+        if (bones) using (var file = NativeClips.Read(kf, md)) file?.AddTo(anim);
+        AddMaterialTracks(anim, kf, md, FrameCount(kf));
         return anim;
     }
 
     // posed-form: begin
-    /// <summary>The frames <see cref="BuildAnimation"/> samples a sequence at: every 1/fps over its duration, both ends included.</summary>
-    public static int FrameCount(KfAnimation kf, double fps = 30.0) => Math.Max(2, (int)Math.Round(kf.Duration * fps) + 1);
-
-    /// <summary>A channel's values at the <see cref="FrameCount"/> frames; null for a part the channel has no track for.</summary>
-    public readonly record struct ChannelKeys(Vector3[] Position, Quaternion[] Rotation, Vector3[] Scale);
-
-    /// <summary>
-    /// One channel's values at each frame, as <see cref="BuildAnimation"/> keys them (AnimBake reads the same).
-    /// A frame where the channel's translation, rotation or scale is not finite: some kf keys are NaN (the scale of
-    /// npc 02010040's Bottle_Point01 in its talk, of 21803600's Point04 in its idle, the whole of the seesaw's
-    /// Apple_Point01). The client's node then has a NaN world transform and what hangs from it, rigid or skinned, has
-    /// NaN vertices, drawn as nothing. A NaN pose here would reach the renderer as a NaN skeleton or attachment box and
-    /// a NaN transparent sort depth (Godot's "bad comparison function"); the frame instead takes the node's rest
-    /// translation and rotation and a zero scale, which draws the same nothing with finite numbers.
-    /// </summary>
-    /// <param name="bad">scratch, <paramref name="nfr"/> long</param>
-    /// <param name="into">arrays <paramref name="nfr"/> long the values are written to instead of new ones (the result then
-    /// holds them, valid until the next call with them); default: new arrays</param>
-    public static ChannelKeys SampleChannel(KfAnimation kf, ModelData md, KfChannel ch, int bone, int nfr, bool[] bad, ChannelKeys into = default)
-    {
-        bool anyBad = false;
-        for (int f = 0; f < nfr; f++)
-        {
-            double t = kf.Duration * f / (nfr - 1);
-            bool ok = ch.S == null || double.IsFinite(ch.S(t));
-            if (ok && ch.T != null) { var v = ch.T(t); ok = double.IsFinite(v.X + v.Y + v.Z); }
-            if (ok && ch.R != null) { var q = ch.R(t); ok = double.IsFinite(q.X + q.Y + q.Z + q.W); }
-            bad[f] = !ok; anyBad |= !ok;
-        }
-        var rest = anyBad ? ToGodot(md.Bones[bone].Rest) : Transform3D.Identity;
-        Vector3[] pos = null, scale = null;
-        Quaternion[] rot = null;
-        if (ch.T != null)
-        {
-            pos = into.Position ?? new Vector3[nfr];
-            for (int f = 0; f < nfr; f++)
-            {
-                var v = ch.T(kf.Duration * f / (nfr - 1));
-                pos[f] = bad[f] ? rest.Origin : new Vector3((float)v.X, (float)v.Y, (float)v.Z);
-            }
-        }
-        if (ch.R != null)
-        {
-            rot = into.Rotation ?? new Quaternion[nfr];
-            for (int f = 0; f < nfr; f++)
-            {
-                var q = bad[f] ? rest.Basis.Orthonormalized().GetRotationQuaternion() : ToGodot(ch.R(kf.Duration * f / (nfr - 1)));
-                if (f > 0 && rot[f - 1].Dot(q) < 0) q = -q;
-                rot[f] = q;
-            }
-        }
-        if (ch.S != null || anyBad)
-        {
-            float restS = (float)md.Bones[bone].Rest.S;
-            scale = into.Scale ?? new Vector3[nfr];
-            for (int f = 0; f < nfr; f++)
-            {
-                float sc = bad[f] ? 0f : ch.S != null ? (float)ch.S(kf.Duration * f / (nfr - 1)) : restS;
-                scale[f] = new Vector3(sc, sc, sc);
-            }
-        }
-        return new ChannelKeys(pos, rot, scale);
-    }
+    /// <summary>The frames a sequence's material alpha is keyed at: 30 a second over its duration, both ends included.</summary>
+    public static int FrameCount(KfAnimation kf) => Math.Max(2, (int)Math.Round(kf.Duration * 30.0) + 1);
     // posed-form: end
-
-    /// <summary>Every frame's sample bit-equal to the first: the track then holds one key, which the mixer samples as that
-    /// value at every time, so the pose is the same and the per-frame key search over a whole clip of copies is gone.</summary>
-    static bool Same<T>(T[] vals) where T : struct, IEquatable<T>
-    {
-        for (int f = 1; f < vals.Length; f++) if (!vals[f].Equals(vals[0])) return false;
-        return true;
-    }
 }

@@ -11,12 +11,12 @@ namespace Ms2Godot.Ui;
 public static partial class EffectNif
 {
     /// <summary>What <see cref="Build"/> reads of an entry on its first use, read by a worker: no engine object but the clip,
-    /// which <see cref="Adopt"/> makes of the sampled tracks.</summary>
+    /// which <see cref="Adopt"/> makes of the keys read.</summary>
     public sealed class Ahead
     {
         internal NifSpec Spec;
         internal ModelData Md;
-        internal ModelBuilder.ClipSamples Clip;
+        internal ModelBuilder.ClipKeys Clip;
         internal int[] LodTags;
         internal bool Timed;
         internal ParticleScene Particles;
@@ -48,7 +48,7 @@ public static partial class EffectNif
         var a = new Ahead
         {
             Spec = builder.Spec, Md = md, LodTags = tags.Any(t => t > 0) ? tags : null, Timed = EffectScene.ControllerTime(nif) > 1e-6,
-            Clip = KfAnimation.FromControllers(nif, started: true) is { } kf ? ModelBuilder.SampleBones(kf, md) : null,
+            Clip = KfAnimation.FromControllers(nif, started: true) is { } kf ? ModelBuilder.ReadClip(kf, md) : null,
             Warnings = md.Warnings.Select(w => $"model {EffectArchive}/{entry}: {w}").ToList(),
             Particles = new ParticleScene { Scene = EffectScene.LoadParticlesOnly(nif, started: true) },
         };

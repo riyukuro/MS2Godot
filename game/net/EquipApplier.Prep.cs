@@ -60,7 +60,7 @@ public sealed partial class EquipApplier
         /// (<see cref="Movement.ActionAnims.ReadAhead"/>); null for a model that is none.</summary>
         public string Body;
         public Movement.ActionAnims.Act[] BodyActs;
-        public List<(string Key, ModelBuilder.ClipSamples Samples)> BodyClips;
+        public List<(string Key, ModelBuilder.ClipKeys Keys)> BodyClips;
         /// <summary>The read ran to its end (a model the read never reached, its batch failing, is left to the dress).</summary>
         public volatile bool Read;
     }
@@ -302,12 +302,12 @@ public sealed partial class EquipApplier
 
     /// <summary>The player model a taken prep read (<see cref="Prepare"/>'s body), with the clips read with it; null for one none
     /// read. The clips are given once.</summary>
-    public ModelData BodyOf(string dir, string nif, out List<(string Key, ModelBuilder.ClipSamples Samples)> clips)
+    public ModelData BodyOf(string dir, string nif, out List<(string Key, ModelBuilder.ClipKeys Keys)> clips)
     {
         bodyClips.Remove(dir, out clips);
         return nifs.GetValueOrDefault(ModelBuilder.ModelArchive + "/" + dir + "/" + nif);
     }
-    readonly Dictionary<string, List<(string Key, ModelBuilder.ClipSamples Samples)>> bodyClips = new();
+    readonly Dictionary<string, List<(string Key, ModelBuilder.ClipKeys Keys)>> bodyClips = new();
 
     void ListKfm(GearPrep p, string name)
     {

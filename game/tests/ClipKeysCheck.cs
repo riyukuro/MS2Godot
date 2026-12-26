@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// every sequence of every kfm (characters, npcs, items, effects) and on the controllers of every nif of the model archives.
 /// <list type="bullet">
 /// <item>The clip has a track for each part the C# reader finds keys for on the model's bones, and no other.</item>
-/// <item>Each track's value is the C# reader's at the frames a sampled clip had its keys at: within 1 unit and 1 degree.</item>
+/// <item>Each track's value is the C# reader's at evenly spaced frames: within 1 unit and 1 degree.</item>
 /// <item>A copy of a clip and a player that plays one give the same pose, and the clip outlives what it was read from.</item>
 /// </list>
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). MS2_KEYS_FRAMES: frames compared per clip (9). Quits with 0 when all hold, else 1.
@@ -59,7 +59,6 @@ public partial class ClipKeysCheck : Node
 
     void Run()
     {
-        if (!NativeClips.On) { fails.Add("the engine does not play the files' keys"); return; }
         var packs = PackSet.Shared(Settings.DataDir);
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
         var sw = Stopwatch.StartNew();
@@ -143,9 +142,9 @@ public partial class ClipKeysCheck : Node
         {
             int bone = md.BoneIndex(node);
             string path;
-            ModelBuilder.ChannelKeys want;
+            SampledClip.ChannelKeys want;
             t0 = Stopwatch.GetTimestamp();
-            if (bone >= 0) { path = $"{ModelBuilder.SkeletonName}:{md.Bones[bone].SkeletonName}"; want = ModelBuilder.SampleChannel(kf, md, ch, bone, nfr, bad); }
+            if (bone >= 0) { path = $"{ModelBuilder.SkeletonName}:{md.Bones[bone].SkeletonName}"; want = SampledClip.SampleChannel(kf, md, ch, bone, nfr, bad); }
             else if (nodes?.Find(n => n.Name == node) is { Path: not null } mesh) { path = mesh.Path; want = Mesh(kf, ch, nfr); }
             else continue;
             Interlocked.Add(ref sampleTicks, Stopwatch.GetTimestamp() - t0);
@@ -186,8 +185,8 @@ public partial class ClipKeysCheck : Node
         return Mathf.RadToDeg(2 * Math.Atan2(Math.Sqrt((double)d.X * d.X + (double)d.Y * d.Y + (double)d.Z * d.Z), Math.Abs((double)d.W)));
     }
 
-    /// <summary>A rigid mesh's channel at the frames, as a sampled clip's node tracks had them.</summary>
-    static ModelBuilder.ChannelKeys Mesh(KfAnimation kf, KfChannel ch, int nfr)
+    /// <summary>A rigid mesh's channel at the frames, as <see cref="SampledClip"/> has a bone's.</summary>
+    static SampledClip.ChannelKeys Mesh(KfAnimation kf, KfChannel ch, int nfr)
     {
         T[] All<T>(Func<double, T> at) => Enumerable.Range(0, nfr).Select(f => at(kf.Duration * f / (nfr - 1))).ToArray();
         return new(ch.T == null ? null : All(t => { var v = ch.T(t); return new Vector3((float)v.X, (float)v.Y, (float)v.Z); }),

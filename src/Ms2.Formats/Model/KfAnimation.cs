@@ -168,11 +168,11 @@ public sealed partial class KfAnimation
     /// <summary>
     /// An estimate of the managed bytes the sequence keeps: its channels' key arrays (<see cref="KfChannel.KeyBytes"/>),
     /// 160 bytes per channel for the channel object, its curve closures and its map entry, 96 per material alpha or texture
-    /// flip curve (their keys are not counted, few sequences have them), and its text keys with their strings.
+    /// flip curve (their keys are not counted, few sequences have them), its text keys with their strings, and the file.
     /// </summary>
     public long EstimatedBytes()
     {
-        long b = 0;
+        long b = Source?.File.Length ?? 0;
         foreach (var ch in Channels.Values) b += ch.KeyBytes + 160;
         b += 96L * (MaterialAlpha.Count + TextureFlip.Count + TextureTransforms.Count + ParticleEmits.Count + ParticleForceActives.Count + ParticleEmitterFloats.Count);
         for (int i = 0; i < TextKeys.Count; i++) b += 48 + 2L * (TextKeys[i].text?.Length ?? 0);
@@ -1060,7 +1060,8 @@ public sealed partial class KfAnimation
             ? B.FirstOrDefault(b => b.Type == "NiSequenceData" && string.Equals(kf.StrField(b, "Name"), sequenceName, StringComparison.Ordinal))
               ?? B.FirstOrDefault(b => b.Type == "NiSequenceData" && string.Equals(kf.StrField(b, "Name"), sequenceName, StringComparison.OrdinalIgnoreCase))
             : null) ?? B.First(b => b.Type == "NiSequenceData");
-        var anim = new KfAnimation { Name = kf.StrField(seq, "Name"), Duration = seq.Float("Duration"), Cycle = (int)seq.IntOr("Cycle Type", 0) };
+        var anim = new KfAnimation { Name = kf.StrField(seq, "Name"), Duration = seq.Float("Duration"), Cycle = (int)seq.IntOr("Cycle Type", 0),
+            Source = kf.Raw != null ? new KfSource { File = kf.Raw, Sequence = sequenceName } : null };
         foreach (var ei in seq.Ints("Evaluators"))
         {
             if (ei < 0) continue;

@@ -447,37 +447,9 @@ public sealed class FieldProps
     Godot.Animation Anim(ModelData md, KfAnimation kf, List<NativeClips.Node> meshNodes)
     {
         if (anims.TryGetValue(kf, out var a)) return a;
-        if (NativeClips.On && NativeClips.Read(kf, md, meshNodes) is { } file)
-        {
-            a = ClipCache.Build(kf, md, bones: false);
-            using (file) file.AddTo(a);
-            return anims[kf] = a.GetTrackCount() == 0 ? null : a;
-        }
-        a = ClipCache.Build(kf, md);
-        // controllers on rigid meshes: node tracks on the mesh instance (its transform relative to the parent node)
-        int nfr = Math.Max(2, (int)Math.Round(kf.Duration * 30) + 1);
-        foreach (var (target, ch) in kf.Channels)
-        {
-            if (md.BoneIndex(target) >= 0 || meshNodes.Find(n => n.Name == target).Path is not { } path) continue;
-            var np = new NodePath(path);
-            if (ch.T != null) { int tr = a.AddTrack(Godot.Animation.TrackType.Position3D); a.TrackSetPath(tr, np); for (int f = 0; f < nfr; f++) { double t = kf.Duration * f / (nfr - 1); var v = ch.T(t); a.PositionTrackInsertKey(tr, t, new Vector3((float)v.X, (float)v.Y, (float)v.Z)); } }
-            if (ch.R != null)
-            {
-                int tr = a.AddTrack(Godot.Animation.TrackType.Rotation3D); a.TrackSetPath(tr, np);
-                Quaternion? prev = null;
-                for (int f = 0; f < nfr; f++)
-                {
-                    double t = kf.Duration * f / (nfr - 1); var r = ch.R(t);
-                    var q = new Quaternion((float)r.X, (float)r.Y, (float)r.Z, (float)r.W).Normalized();
-                    if (prev is Quaternion p && p.Dot(q) < 0) q = -q;
-                    prev = q;
-                    a.RotationTrackInsertKey(tr, t, q);
-                }
-            }
-            if (ch.S != null) { int tr = a.AddTrack(Godot.Animation.TrackType.Scale3D); a.TrackSetPath(tr, np); for (int f = 0; f < nfr; f++) { double t = kf.Duration * f / (nfr - 1); float s = (float)ch.S(t); a.ScaleTrackInsertKey(tr, t, new Vector3(s, s, s)); } }
-        }
-        if (a.GetTrackCount() == 0) a = null;
-        return anims[kf] = a;
+        a = ClipCache.Build(kf, md, bones: false);
+        using (var file = NativeClips.Read(kf, md, meshNodes)) file?.AddTo(a);
+        return anims[kf] = a.GetTrackCount() == 0 ? null : a;
     }
 
     /// <summary>The field mesh with the entity's material colour as the vertex COLOR (field_lit reads the material from COLOR);

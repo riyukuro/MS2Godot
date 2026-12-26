@@ -20,7 +20,7 @@ public partial class LiveSession
     /// <summary>
     /// The own player's first cast made ready (<see cref="CastPrefetch"/>): its normal attacks' effect files go to the field's
     /// effect preload as the book's do (their sounds with the book's, PredecodeOwnSounds), and the body sequences of those and
-    /// of the book's skills are read and sampled on a worker (<see cref="Movement.ActionAnims.Prefetch"/>), taken by the
+    /// of the book's skills are read on a worker (<see cref="Movement.ActionAnims.Prefetch"/>), taken by the
     /// cast's <see cref="Movement.ActionAnims.Sequence"/>. At the book's listing and when the own player is bound (the
     /// earlier of the two has no body yet); a sequence already queued or built is skipped.
     /// </summary>
