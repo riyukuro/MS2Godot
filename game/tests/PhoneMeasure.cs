@@ -131,10 +131,15 @@ public sealed class PhoneMeasure
     {
         int x0 = Math.Max(within.X, (int)Math.Floor(left) - Room), x1 = Math.Min(within.Right, (int)Math.Ceiling(right) + Room);
         int y0 = Math.Max(within.Y, (int)Math.Floor(top) - Room), y1 = Math.Min(within.Bottom, (int)Math.Ceiling(bottom) + Room);
+        var inked = ((int)((color ?? 0) >> 16 & 255), (int)((color ?? 0) >> 8 & 255), (int)((color ?? 0) & 255));
         int minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1;
         for (int y = y0; y < y1; y++)
         {
             var ground = At(Math.Min(x0, (int)Math.Floor(left) - 2), y);     // a part may begin at the very edge of its list
+            // where a text follows another one without a space, as in Japanese, a letter may stand there: the ground is what is least like the text
+            if (color != null)
+                foreach (int x in new[] { (int)Math.Floor(left) - 1, (int)Math.Ceiling(right) + 1, (int)Math.Ceiling(right) + 2 })
+                    if (x >= x0 && x < x1 && At(x, y) is var other && Differ(other, inked) > Differ(ground, inked)) ground = other;
             for (int x = x0; x < x1; x++)
             {
                 var p = At(x, y);
