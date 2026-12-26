@@ -132,8 +132,13 @@ public sealed class PhoneOpenBoxWindow : PhoneUpgradeWindow, IRewardWindow<OpenB
         string heading = PhoneMarkup.Text(Board.Heading);
         if (heading.Length > 0)
         {
-            int head = M.Text(56) + M.Gap;
-            items.Parts.Add(Kit.Text("heading", heading, M.Text(44), PhoneKit.Gold, room.X + room.W / 2, room.Y + M.Text(56) / 2, PhoneAlign.Middle, room.W - 2 * M.Gap));
+            // a sentence in some languages: it breaks rather than ending in dots
+            const int most = 2;
+            int wide = room.W - 2 * M.Gap;
+            var (lines, size) = Kit.Fit(heading, M.Text(44), wide, most * PhoneKit.LinePitch(M.Text(44)), most);
+            int pitch = PhoneKit.LinePitch(size), head = Math.Max(M.Text(56), lines.Length * pitch) + M.Gap, top = room.Y + (head - M.Gap - lines.Length * pitch) / 2;
+            for (int n = 0; n < lines.Length; n++)
+                items.Parts.Add(Kit.Text(n == 0 ? "heading" : "heading " + n, lines[n], size, PhoneKit.Gold, room.X + room.W / 2, top + (int)((n + .5) * pitch), PhoneAlign.Middle, wide));
             room = room with { Y = room.Y + head, H = room.H - head };
         }
         Bag(room, Board.Listed, slot => { if (slot > 0) Tell(Board.Listed[(int)slot - 1]); }, slot => slot > 0 && Board.Listed[(int)slot - 1] == told);
