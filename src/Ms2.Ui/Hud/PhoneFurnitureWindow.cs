@@ -234,9 +234,6 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
     /// <summary>The strip's width with the piece in the hand, <paramref name="words"/> beside it and so many others.</summary>
     int StripWidth(int words, int others) => M.Gap + 2 * (Piece + M.Gap) + (words > 0 ? words + M.Gap : 0) + others * (Piece + M.Gap);
 
-    /// <summary>The strip has another place or is gone.</summary>
-    public Action StripBuilt { get; set; }
-
     readonly List<PhoneRect> taken = new();
     PhoneRect room;
     bool mirrored;
@@ -423,7 +420,7 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         if (area == Strip)
         {
             if (!area.Hidden) BuildStrip();
-            StripBuilt?.Invoke();
+            GuideMoved?.Invoke();
         }
         if (area.Hidden || area == Strip) return;
         if (area == Details) BuildDetails();

@@ -404,13 +404,15 @@ public partial class UgcCubePaletteDialogTests
         Assert.That((r.C.Filter.Box, r.C.Holder.Selected.ItemId), Is.EqualTo((CubePalette.RecentBox, ids[0])));
     }
 
-    /// <summary>The guide's arrow points at the type's cell where it is on the screen, and at nothing for a type that a helper has not.</summary>
+    /// <summary>The guide's arrow points at the type's cell where it is on the screen, and at nothing for a type that a helper has not
+    /// or while the list is closed: its words would lie on the name of the piece in the strip.</summary>
     [Test, GameData]
     public void OnAPhoneTheGuidesArrowPointsAtTheType()
     {
         var r = new PhoneRig();
-        r.W.OpenList(true);
         int type = r.C.Types[2].Id;
+        Assert.That(r.C.GetCubeTypeRowPosition(type), Is.Null, "the list is closed");
+        r.W.OpenList(true);
         var at = r.W.TypeAt(type).Value;
         r.W.MouseDown(at.X, at.Y);
         r.Lift(at);
@@ -419,9 +421,10 @@ public partial class UgcCubePaletteDialogTests
         var guest = new PhoneRig(guest: true);
         var own = r.C.Types.Select(t => t.Id).Except(guest.C.Types.Select(t => t.Id)).ToList();
         Assert.That(own, Is.Not.Empty);
+        r.W.OpenList(true);
+        guest.W.OpenList(true);
         foreach (int t in own)
         {
-            r.W.OpenList(false);
             Assert.That((r.C.GetCubeTypeRowPosition(t) != null, guest.C.GetCubeTypeRowPosition(t)), Is.EqualTo((true, ((double, double)?)null)), "type " + t);
         }
     }

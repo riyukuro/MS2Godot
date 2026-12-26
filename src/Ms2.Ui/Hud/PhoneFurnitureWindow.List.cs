@@ -289,11 +289,17 @@ public sealed partial class PhoneFurnitureWindow
     public string SearchText => written;
     public bool Searching => searching;
 
+    void SearchShown()
+    {
+        ShowSearch(written, searching);
+        GuideMoved?.Invoke();
+    }
+
     void ShowText(string text)
     {
         written = text;
         WriteSearch(text);
-        ShowSearch(written, searching);
+        SearchShown();
     }
 
     /// <summary>The field's own text changed: the list follows when no letter came for a moment.</summary>
@@ -302,14 +308,14 @@ public sealed partial class PhoneFurnitureWindow
         if (text == written) return;
         written = text;
         searchWait = SearchSeconds;
-        ShowSearch(written, searching);
+        SearchShown();
     }
 
     public void SearchFocusChanged(bool on)
     {
         if (searching == on) return;
         searching = on;
-        ShowSearch(written, on);
+        SearchShown();
         if (!on && searchWait > 0) Search();
     }
 
@@ -332,16 +338,28 @@ public sealed partial class PhoneFurnitureWindow
         return true;
     }
 
-    // ---- the guide's arrow
+    // ---- the guide's arrows
 
-    /// <summary>The middle of what a finger has to tap for a type: its cell in the open list, before that the button of the list.</summary>
+    /// <summary>The middle of a type's cell; nothing while the list is closed. The arrow comes from the left with its words: at the
+    /// strip's button they would lie on the piece's name.</summary>
     public (double X, double Y)? TypeAt(int type)
     {
         Settle();
-        var a = Open ? Types : Strip;
-        if (a.Hidden || a.Find(Open ? "type " + type.ToString(CultureInfo.InvariantCulture) : "list") is not { } p) return null;
+        var a = Types;
+        if (!Open || a.Hidden || a.Find("type " + type.ToString(CultureInfo.InvariantCulture)) is not { } p) return null;
         double x = p.Box.X + p.Box.W / 2.0, y = p.Box.Y + p.Box.H / 2.0;
         if (!a.Parts.Contains(p)) (x, y) = (x + a.List.View.X, Math.Clamp(y + a.List.View.Y - a.List.Scroll.Offset, a.List.View.Y, a.List.View.Bottom));
         return (x, y);
     }
+
+    /// <summary>Where the arrow to the search goes: the upper edge of the strip's button for the list, in the open list the middle of the
+    /// search field until something is searched for. The words stand above the place, or below it where the screen ends.</summary>
+    public (double X, double Y)? SearchAt()
+    {
+        if (!Open) return !Strip.Hidden && Strip.Find("list") is { Box: var b } ? (b.X + b.W / 2.0, b.Y) : null;
+        return searching || written.Length > 0 || SearchBox is not { Empty: false } f ? null : (f.X + f.W / 2.0, f.Y + f.H / 2.0);
+    }
+
+    /// <summary>Another place for the arrow to the search, or none.</summary>
+    public Action GuideMoved { get; set; }
 }

@@ -59,11 +59,11 @@ public sealed class PhoneFurnitureHost : PhoneWindowHost, INativeCubePalette
         Listen(f, "change", _ => Window.SearchTyped(f.text));
         Listen(f, "focusIn", _ => Window.SearchFocusChanged(true));
         Listen(f, "focusOut", _ => { f.visible = false; Window.SearchFocusChanged(false); });
-        // the housing guide's arrow asks where the search field is: closed the list's button stands for it
+        // the housing guide's arrow asks where the search field is
         guided = Make<AsSprite>("flash.display.Sprite");
         (guided.name, guided.visible) = ("m_cubeSearch", false);
         e.addChild(guided);
-        Window.StripBuilt = PlaceGuided;
+        Window.GuideMoved = PlaceGuided;
         Window.Start();
     }
 
@@ -78,9 +78,9 @@ public sealed class PhoneFurnitureHost : PhoneWindowHost, INativeCubePalette
     void PlaceGuided()
     {
         if (guided == null) return;
-        var at = Window.Strip.Hidden ? null : Window.Strip.Find("list");
-        guided.visible = at != null;
-        if (at != null) (guided.x, guided.y) = ((at.Box.X + at.Box.W / 2.0 - left) / scale, (at.Box.Y - top) / scale);
+        var place = Window.SearchAt();
+        guided.visible = place != null;
+        if (place is { } at) (guided.x, guided.y) = ((at.X - left) / scale, (at.Y - top) / scale);
     }
 
     public override void Release()

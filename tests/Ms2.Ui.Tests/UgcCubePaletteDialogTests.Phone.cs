@@ -482,7 +482,7 @@ public partial class UgcCubePaletteDialogTests
     }
 
     /// <summary>The housing guide's arrow asks where the search field is: over the strip that is its button for the list, in the open
-    /// list there is none.</summary>
+    /// list the field itself, until something is searched for.</summary>
     [Test, GameData]
     public void OnAPhoneTheGuidesArrowFindsTheListsButton()
     {
@@ -494,11 +494,28 @@ public partial class UgcCubePaletteDialogTests
         Compare();
         r.W.OpenList(true);
         r.W.Settle();
-        Assert.That(Asked().Visible, Is.False);
+        Field();
+        r.W.SearchFocusChanged(true);
+        Assert.That(Asked().Visible, Is.False, "it is written in");
+        r.W.SearchFocusChanged(false);
+        Field();
+        r.W.SearchTyped("a");
+        r.W.Settle();
+        Assert.That(Asked().Visible, Is.False, "something is searched for");
+        r.W.SearchTyped("");
+        r.W.Settle();
+        Field();
         r.W.OpenList(false);
         r.W.Settle();
         Compare();
 
+        void Field()
+        {
+            var b = r.W.SearchBox;
+            var at = Asked();
+            Assert.That(b.Empty, Is.False);
+            Assert.That((at.Visible, at.Position.X, at.Position.Y), Is.EqualTo((true, (b.X + b.W / 2.0 - 100) / 2, (b.Y + b.H / 2.0 - 50) / 2)));
+        }
         GuideNode Asked() => new GuideObjectNode(r.R.Host, r.R.Host.Entity).Child("m_cubeSearch");
         void Compare()
         {
