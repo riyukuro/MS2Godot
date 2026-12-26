@@ -35,6 +35,7 @@ mail_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@
 trade_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 party_search_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 system_menu_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
+player_menu	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 revival_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=native --text 150	300
 highlight_menu	-		--options-file @OPTS@ --window-ui=native	300
 talk_window	-		--size 1280x720		--fixed-fps 60

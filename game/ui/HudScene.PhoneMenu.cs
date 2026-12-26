@@ -6,8 +6,9 @@ using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Ui;
 
-/// <summary>The popup menu's two forms: the movie, and on a phone the menu for fingers (<see cref="PhoneMenuWindow"/>). Both show what the
-/// one controller lists. The form is read at each open.</summary>
+/// <summary>The popup menu's forms: the menu drawn by the engine in the original's look (<see cref="PlayerMenuCanvas"/>), on a phone the
+/// menu for fingers (<see cref="PhoneMenuWindow"/>), and with the option "Original windows", or when the player's UI packs lack a part,
+/// the movie. All show what the one controller lists. The form is read at each open.</summary>
 public partial class HudScene
 {
     bool phoneMenuBroken;                // the menu for fingers lacked a picture: the movie's opens instead
@@ -17,12 +18,43 @@ public partial class HudScene
 
     bool PhoneMenuChosen => !phoneMenuBroken && PhoneUi.Chosen(GetWindow());
 
+    readonly MailPictures popupMenuArt = new(PlayerMenuCanvas.Movie, PlayerMenuCanvas.Ask);
+
+    void PreparePopupMenuArt()
+    {
+        if (!PhoneMenuChosen) popupMenuArt.Prepare(assets);
+    }
+
+    /// <summary>The menu in the original's look; null when the movie shows it.</summary>
+    MovieDialog NewPlayerMenuView(PopupMenuController c, Vector2I window)
+    {
+        if (popupMenuArt.Finish(assets) is not { } art) return null;
+        var host = new PlayerMenuHost(c);
+        var m = new MovieDialog(assets, c, popupMenuModel, window, native: host);
+        m.View?.ShowNative(new PlayerMenuCanvas(host, assets, art, m.View.ResolveImage, what =>
+        {
+            popupMenuArt.Refuse(what);
+            if (IsInsideTree()) popupMenu?.ClosePopup();
+        }));
+        return m;
+    }
+
+    /// <summary>The option "Original windows" changed: an open menu closes, and the next one opens in the other form.</summary>
+    void ShowPopupMenuForm()
+    {
+        if (popupMenu is { IsClosed: false } && !PopupMenuFormHolds) popupMenu.ClosePopup();
+    }
+
+    bool PopupMenuFormHolds => PhoneMenuChosen ? phoneMenuFor == PhoneMenuNow
+        : phoneMenuFor == null && popupMovie?.View?.Native is PlayerMenuCanvas == (popupMenuArt.Finish(assets) != null);
+
     /// <summary>The menu's dialog in the form the options and the screen ask for.</summary>
     MovieDialog NewPopupMenuView(PopupMenuController c)
     {
         var window = ScreenMode.PixelSize(GetWindow());
         phoneMenuFor = null;
-        if (!PhoneMenuChosen || PhoneUi.For(assets, GetWindow(), PhoneMenuWindow.LayoutWidth) is not { } set) return new MovieDialog(assets, c, popupMenuModel, window);
+        if (!PhoneMenuChosen || PhoneUi.For(assets, GetWindow(), PhoneMenuWindow.LayoutWidth) is not { } set)
+            return NewPlayerMenuView(c, window) ?? new MovieDialog(assets, c, popupMenuModel, window);
         phoneMenuFor = PhoneMenuNow;
         var stage = UiScale.MovieStage(window);
         var host = new PhoneMenuHost(c, new PhoneMenuWindow(set.Kit()), stage.X, stage.Y) { Finger = () => PhoneWindows.LastPress is { } p ? (p.X, p.Y) : null };
@@ -39,8 +71,7 @@ public partial class HudScene
     /// <summary>Before an open: another form when the option, the screen or its edges changed since the last one.</summary>
     void FollowPopupMenuForm()
     {
-        bool same = PhoneMenuChosen ? phoneMenuFor == PhoneMenuNow : phoneMenuFor == null;
-        if (same || !IsInstanceValid(popupMovie)) return;
+        if (!IsInstanceValid(popupMovie) || PopupMenuFormHolds) return;
         popupMenu.ClosePopup();
         popupMovie = popupMovie.ReplacedBy(() => NewPopupMenuView(popupMenu));
     }

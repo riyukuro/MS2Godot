@@ -10,19 +10,23 @@ namespace Ms2.Ui.Tests;
 
 public partial class HudTests
 {
-    /// <summary>The popup menu in one of its two forms, with everything it does written down.</summary>
+    /// <summary>The popup menu in one of its three forms (the movie, the phone's page, the PC's own window), with everything it does written down.</summary>
     sealed class PlayerMenu
     {
         public readonly PopupMenuController C;
         public readonly UiHost H;
         public readonly PhoneMenuHost Phone;
+        public readonly PlayerMenuHost Own;
         public readonly List<string> Did = new();
         public readonly List<string> Called = new();
         readonly UiHost chat;
         readonly UiModel m = Model();
         double now;
 
-        public PlayerMenu(bool phone, PhoneScreen? screen = null)
+        /// <summary>The form that replaces the movie: the PC's window or the phone's page.</summary>
+        public static PlayerMenu Native(bool pc) => new(!pc, pc: pc);
+
+        public PlayerMenu(bool phone, PhoneScreen? screen = null, bool pc = false)
         {
             m.HasLocalPlayer = true;
             foreach (int f in new[] { 0x39, 0x100, 0xe0 }) m.Features.Add(f);
@@ -66,6 +70,13 @@ public partial class HudTests
                 double scale = window.M.Screen.Height / 1080.0;
                 Phone.Place((window.M.Screen.Width - 1920 * scale) / 2, 0, scale);
             }
+            else if (pc)
+            {
+                Own = new PlayerMenuHost(C);
+                (Own.Player.StageW, Own.Player.StageH) = (1920, 1080);
+                H = new UiHost(Own.Player, C, m);
+                Assert.That(H.Load(), Is.True);
+            }
             else H = Load(C, m);
             var answers = H.Player.External;
             H.Player.External = (n, a) =>
@@ -85,7 +96,7 @@ public partial class HudTests
             H.Player.MouseButton(true); Tick();
             H.Player.MouseButton(false); Tick();
         }
-        public void Tick(int n = 2) { for (int i = 0; i < n; i++) H.Player.Tick(); }
+        public void Tick(int n = 2) { for (int i = 0; i < n; i++) { H.Player.Tick(); Own?.Advance(0.05); } }
 
         /// <summary>The middle of a line on the stage.</summary>
         public (double X, double Y) At(int id)
@@ -97,6 +108,12 @@ public partial class HudTests
                 var b = Phone.Window.Popup.Find(PhoneMenuWindow.PartOf(id)).Box;
                 double scale = s.Height / 1080.0;
                 return ((b.X + b.W / 2.0 - (s.Width - 1920 * scale) / 2) / scale, (b.Y + b.H / 2.0) / scale);
+            }
+            if (Own is { Window: var w })
+            {
+                int line = w.Lines.ToList().FindIndex(l => l.Id == id);
+                Assert.That(line, Is.Not.Negative, $"{id:x}: the window has the line");
+                return (w.X + PlayerMenuWindow.LineX + PlayerMenuWindow.LineWidth / 2, w.Y + w.LineY(line) + PlayerMenuWindow.LineHeight / 2);
             }
             Tick(20);
             string label = Label(id);
@@ -114,6 +131,11 @@ public partial class HudTests
             PopupMenuController.CopyMessage => null,
             _ => m.Tables.PopupMenuName(id),
         };
+
+        /// <summary>The lines the replacing form has.</summary>
+        public IReadOnlyList<PlayerMenuLine> Lines => Own != null ? Own.Window.Lines : Phone.Window.Lines.Select(l => new PlayerMenuLine(l.Id, l.Label)).ToList();
+        public bool Open => Own != null ? Own.Window.Open : Phone.Window.Open;
+        public NativeWindowHost Host => Own != null ? Own : Phone;
 
         public PlayerState Self => m.Player;
         public bool StreamerMode { set => m.StreamerMode = () => value; }
@@ -173,9 +195,9 @@ public partial class HudTests
     };
 
     [Test, GameData]
-    public void EachLineOfThePhonesMenuSendsWhatTheOriginalsLineSends()
+    public void EachLineOfTheDrawnMenuSendsWhatTheOriginalsLineSends([Values] bool pc)
     {
-        PlayerMenu original = new(false), phone = new(true);
+        PlayerMenu original = new(false), phone = PlayerMenu.Native(pc);
         Assert.Multiple(() =>
         {
             foreach (var (id, open) in PlayerMenuLines)
@@ -183,9 +205,10 @@ public partial class HudTests
                 open(original); open(phone);
                 Assert.That(phone.C.Items, Is.EqualTo(original.C.Items), $"{id:x}: the same lines");
                 Assert.That(phone.C.Items, Does.Contain(id), $"{id:x}: the menu has the line");
+                if (pc) Assert.That(PlayerMenuWindow.HeightOf(true, phone.C.Items.Count), Is.LessThanOrEqualTo(Ms2.Formats.Options.GameOption.Interface.MinStageHeight), $"{id:x}: fits the lowest stage");
                 if (!phone.C.Items.Contains(id)) continue;
                 bool Worded(int line) => line == PopupMenuController.CopyMessage || !string.IsNullOrWhiteSpace(phone.Label(line));
-                Assert.That(phone.Phone.Window.Lines.Select(l => l.Id), Is.EqualTo(phone.C.Items.Where(Worded)), $"{id:x}: every line is drawn, in the order of the original");
+                Assert.That(phone.Lines.Select(l => l.Id), Is.EqualTo(phone.C.Items.Where(Worded)), $"{id:x}: every line is drawn, in the order of the original");
                 if (!Worded(id)) { original.C.ClosePopup(); phone.C.ClosePopup(); continue; }    // the global data has no words for the home's block list
                 if (id == PopupMenuController.CopyMessage) original.C.OnCallback("MenuItemClick", new object[] { (uint)id });
                 else { var (ox, oy) = original.At(id); original.Click(ox, oy); }
@@ -208,11 +231,11 @@ public partial class HudTests
     }
 
     [Test, GameData]
-    public void ALineOfThePhonesMenuThatNoLongerHoldsDoesNothing()
+    public void ALineOfTheDrawnMenuThatNoLongerHoldsDoesNothing([Values] bool pc)
     {
         void Gone(string why, int id, Action<PlayerMenu> open, Action<PlayerMenu> change)
         {
-            var m = new PlayerMenu(true);
+            var m = PlayerMenu.Native(pc);
             open(m);
             Assert.That(m.C.Items, Does.Contain(id), why);
             change(m);
@@ -237,13 +260,13 @@ public partial class HudTests
     }
 
     [Test, GameData]
-    public void ThePhonesMenuHasNoLineWithoutWords()
+    public void TheDrawnMenuHasNoLineWithoutWords([Values] bool pc)
     {
-        var m = new PlayerMenu(true);
+        var m = PlayerMenu.Native(pc);
         foreach (var (id, open) in PlayerMenuLines)
         {
             open(m);
-            var lines = m.Phone.Window.Lines;
+            var lines = m.Lines;
             Assert.That(lines.Select(l => l.Label), Has.None.Matches<string>(string.IsNullOrWhiteSpace), $"{id:x}");
             m.C.ClosePopup();
         }
@@ -257,16 +280,17 @@ public partial class HudTests
             },
             ["name"] = "Visitor", ["posx"] = 1f, ["posy"] = 1f,
         });
-        Assert.That(m.Phone.Window.Lines.Select(l => l.Id), Is.EqualTo(new[] { PopupMenuController.Block }));
+        Assert.That(m.Lines.Select(l => l.Id), Is.EqualTo(new[] { PopupMenuController.Block }));
     }
 
     [Test, GameData]
-    public void InStreamerModeThePhonesMenuDoesNotShowTheName()
+    public void InStreamerModeTheDrawnMenuDoesNotShowTheName([Values] bool pc)
     {
-        PlayerMenu original = new(false), phone = new(true);
+        PlayerMenu original = new(false), phone = PlayerMenu.Native(pc);
         string Title(PlayerMenu m)
         {
             OpenOn(m, "Visitor", 4002);
+            if (m.Own != null) return m.Own.Window.Head.Name;
             m.Phone.Window.Settle();
             return string.Concat(m.Phone.Window.Popup.Find("title").Texts.Select(t => t.Text));
         }
@@ -290,23 +314,24 @@ public partial class HudTests
     }
 
     [Test, GameData]
-    public void ATapBesideThePhonesMenuOrTheBackKeyClosesItAndNothingElse()
+    public void APressBesideTheDrawnMenuOrTheBackKeyClosesItAndNothingElse([Values] bool pc)
     {
-        var m = new PlayerMenu(true);
+        var m = PlayerMenu.Native(pc);
         OpenOn(m, "Visitor", 4002);
         Assert.That(m.Shown, Is.Not.Null);
-        Assert.That(m.H.Player.MouseTarget(1900, 1070), Is.Not.Null, "beside the menu the finger is still the menu's");
+        if (!pc) Assert.That(m.H.Player.MouseTarget(1900, 1070), Is.Not.Null, "beside the menu the finger is still the menu's");
         m.Click(1900, 1070);
         m.C.Update();
         Assert.That((m.C.IsClosed, m.Shown, m.Did.Count, m.Called.Count), Is.EqualTo((true, (AsDisplayObject)null, 0, 0)));
+        if (pc) Assert.That(m.H.Player.MouseTarget(1900, 1070), Is.Null, "the PC's menu takes only its own place");
         OpenOn(m, "Visitor", 4002);
         Assert.That(m.C.EscapeKey(), Is.True);
-        Assert.That((m.C.IsClosed, m.Phone.Window.Open, m.Did.Count, m.Called.Count), Is.EqualTo((true, false, 0, 0)));
+        Assert.That((m.C.IsClosed, m.Open, m.Did.Count, m.Called.Count), Is.EqualTo((true, false, 0, 0)));
         Assert.That(m.C.EscapeKey(), Is.False, "the next one is the game's");
         // a kept controller goes back to the movie
         OpenOn(m, "Visitor", 4002);
-        m.Phone.Release();
-        Assert.That((m.C.Opening, m.Phone.Window.Open), Is.EqualTo(((Func<UiHost, AsObject>)null, false)));
+        m.Host.Release();
+        Assert.That((m.C.Opening, m.Open), Is.EqualTo(((Func<UiHost, AsObject>)null, false)));
     }
 
     [Test, GameData]
