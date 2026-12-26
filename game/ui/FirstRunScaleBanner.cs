@@ -1,8 +1,11 @@
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Ms2.Formats.Options;
 using Ms2.Formats.Pack;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
 
 namespace Ms2Godot.Ui;
 
@@ -13,7 +16,7 @@ namespace Ms2Godot.Ui;
 /// front-end scenes, under the NPC talk, the <see cref="MessageBoxLayer"/>, the <see cref="TooltipLayer"/> and the
 /// <see cref="MouseCursorLayer"/>) and hides
 /// automatically whenever a modal message box or <see cref="ModalDialogController"/> is open (event-driven, zero polling).
-/// Creates no nodes and allocates nothing on normal launches.
+/// Creates no nodes and allocates nothing on normal launches. On a phone it has the sizes of the windows for fingers (<see cref="PhoneMetrics"/>).
 /// </summary>
 public sealed partial class FirstRunScaleBanner : CanvasLayer
 {
@@ -26,6 +29,11 @@ public sealed partial class FirstRunScaleBanner : CanvasLayer
     PanelContainer panel;
     Label textLabel;
     Button keepButton, classicButton;
+    CenterContainer center;
+    StyleBoxFlat style;
+    HBoxContainer row;
+    readonly List<(StyleBoxFlat Face, float Side)> faces = [];      // the buttons' looks with the margin of the PC's
+    static readonly string[] ButtonStates = ["normal", "hover", "pressed", "hover_pressed"];
     float around;                           // what stands beside the text in its line, and clear of the window's edges
     int suggestedPercent;
     bool dismissed;
@@ -42,6 +50,8 @@ public sealed partial class FirstRunScaleBanner : CanvasLayer
     /// <summary>The banner's box in the window, and its three texts (for checks).</summary>
     public Rect2 Box => panel?.GetGlobalRect() ?? default;
     public string[] Texts => [textLabel?.Text, keepButton?.Text, classicButton?.Text];
+    /// <summary>The boxes of its text and two buttons, and their text sizes (for checks).</summary>
+    public (Rect2 Box, int Size)[] Parts => [.. new Control[] { textLabel, keepButton, classicButton }.Select(c => (c.GetGlobalRect(), c.GetThemeFontSize("font_size")))];
 
     /// <summary>Ensures the one-time banner is shown if a fresh-install UI scale was suggested on this launch; otherwise no-op.</summary>
     public static FirstRunScaleBanner Ensure(Node any)
@@ -63,26 +73,16 @@ public sealed partial class FirstRunScaleBanner : CanvasLayer
     public override void _Ready()
     {
         Layer = BannerLayer;
-        float uiFactor = Mathf.Max(1f, suggestedPercent / 100f);
-        int textFontSize = Mathf.RoundToInt(14 * uiFactor);
-        int btnFontSize = Mathf.RoundToInt(13 * uiFactor);
-        int padH = Mathf.RoundToInt(14 * uiFactor);
-        int padR = Mathf.RoundToInt(10 * uiFactor);
-        int padV = Mathf.RoundToInt(6 * uiFactor);
-        int sep = Mathf.RoundToInt(10 * uiFactor);
-        int corner = Mathf.RoundToInt(6 * uiFactor);
-
         var root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 
         panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
-        var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         center.SetAnchorsPreset(Control.LayoutPreset.TopWide);
-        center.OffsetTop = Mathf.RoundToInt(14 * uiFactor);
         center.AddChild(panel);
         root.AddChild(center);
 
-        var style = new StyleBoxFlat
+        style = new StyleBoxFlat
         {
             BgColor = new Color(0.11f, 0.14f, 0.20f, 0.92f),
             BorderColor = new Color(0.38f, 0.68f, 0.96f, 0.90f),
@@ -90,36 +90,26 @@ public sealed partial class FirstRunScaleBanner : CanvasLayer
             BorderWidthBottom = 1,
             BorderWidthLeft = 1,
             BorderWidthRight = 1,
-            CornerRadiusTopLeft = corner,
-            CornerRadiusTopRight = corner,
-            CornerRadiusBottomLeft = corner,
-            CornerRadiusBottomRight = corner,
-            ContentMarginLeft = padH,
-            ContentMarginRight = padR,
-            ContentMarginTop = padV,
-            ContentMarginBottom = padV,
         };
         panel.AddThemeStyleboxOverride("panel", style);
 
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", sep);
+        row = new HBoxContainer();
         panel.AddChild(row);
 
         var font = LanguagePick.ReadableFont();     // a language may need the fallbacks
         textLabel = new Label { VerticalAlignment = VerticalAlignment.Center };
         textLabel.AddThemeFontOverride("font", font);
-        textLabel.AddThemeFontSizeOverride("font_size", textFontSize);
         textLabel.AddThemeColorOverride("font_color", new Color(0.92f, 0.95f, 1.0f));
         row.AddChild(textLabel);
-        around = padH + padR + 2 * sep + 2 * center.OffsetTop;
 
         Button Choice(System.Action pressed)
         {
             var b = new Button();
             b.AddThemeFontOverride("font", font);
-            b.AddThemeFontSizeOverride("font_size", btnFontSize);
             b.Pressed += pressed;
             row.AddChild(b);
+            foreach (string state in ButtonStates)
+                if (b.GetThemeStylebox(state) is StyleBoxFlat face) { b.AddThemeStyleboxOverride(state, face = (StyleBoxFlat)face.Duplicate()); faces.Add((face, face.ContentMarginLeft)); }
             return b;
         }
         keepButton = Choice(Dismiss);
@@ -147,14 +137,51 @@ public sealed partial class FirstRunScaleBanner : CanvasLayer
         Fit();
     }
 
+    /// <summary>The sizes of a PC's window, or of the windows for fingers with the edges a phone's cut-outs take. The corners of the
+    /// window under it stay free there: its cross is in one of them.</summary>
+    void Measure()
+    {
+        int text, label, left, right, high, between, corner, wide, tall, top;
+        bool phone = PhoneUi.Chosen(GetWindow());
+        if (phone)
+        {
+            var m = PhoneUi.MetricsFor(GetWindow(), PhonePartySearchWindow.LayoutWidth);
+            (text, label, left, right, high, between, corner) = (m.Text(40), m.Text(42), 2 * m.Gap, m.Gap, m.Gap, m.Gap, m.S(12));
+            (wide, tall, top) = (m.Button * 3 / 2, m.Button, m.SafeTop + m.Gap);
+            around = left + right + 2 * between + 2 * (m.SafeLeft + m.Button + 2 * m.Gap);
+        }
+        else
+        {
+            float factor = Mathf.Max(1f, suggestedPercent / 100f);
+            int Of(int size) => Mathf.RoundToInt(size * factor);
+            (text, label, left, right, high, between, corner) = (Of(14), Of(13), Of(14), Of(10), Of(6), Of(10), Of(6));
+            (wide, tall, top) = (0, 0, Of(14));
+            around = left + right + 2 * between + 2 * top;
+        }
+        textLabel.AddThemeFontSizeOverride("font_size", text);
+        foreach (var b in new[] { keepButton, classicButton })
+        {
+            b.AddThemeFontSizeOverride("font_size", label);
+            b.CustomMinimumSize = new Vector2(wide, tall);
+            b.SizeFlagsVertical = phone ? Control.SizeFlags.ShrinkCenter : Control.SizeFlags.Fill;
+        }
+        foreach (var (face, side) in faces) face.ContentMarginLeft = face.ContentMarginRight = phone ? 2 * between : side;
+        style.SetCornerRadiusAll(corner);
+        (style.ContentMarginLeft, style.ContentMarginRight, style.ContentMarginTop, style.ContentMarginBottom) = (left, right, high, high);
+        row.AddThemeConstantOverride("separation", between);
+        center.OffsetTop = top;
+    }
+
     /// <summary>A text wider than the window leaves it takes more lines, so that the buttons stay in the window.</summary>
     void Fit()
     {
+        Measure();
         float most = Mathf.Max(1f, GetTree().Root.GetVisibleRect().Size.X - around
             - keepButton.GetCombinedMinimumSize().X - classicButton.GetCombinedMinimumSize().X);
         float width = Mathf.Ceil(textLabel.GetThemeFont("font").GetStringSize(textLabel.Text, HorizontalAlignment.Left, -1, textLabel.GetThemeFontSize("font_size")).X);
         textLabel.AutowrapMode = width > most ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
         textLabel.CustomMinimumSize = new Vector2(Mathf.Min(width, most), 0);
+        center.QueueSort();     // the box grew with the longer of two texts while they were set
     }
 
     public override void _ExitTree()

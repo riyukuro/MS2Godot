@@ -35,12 +35,12 @@ public partial class HudScene
         catch (System.Exception ex)
         {
             GD.PushWarning("debug info: " + ex.Message);
-            SystemText?.ShowMessage("Could not collect the debug info", SystemTextController.Warning, 0);
+            SystemText?.ShowMessage(Ms2.Formats.World.OwnWords.Of("Could not collect the debug info"), SystemTextController.Warning, 0);
             return;
         }
         LastDebugInfo = text;
         DisplayServer.ClipboardSet(text);
-        SystemText?.ShowMessage("Debug info copied to the clipboard. Paste it into the bug report.", SystemTextController.Info, 0);
+        SystemText?.ShowMessage(Ms2.Formats.World.OwnWords.Of("Debug info copied to the clipboard. Paste it into the bug report."), SystemTextController.Info, 0);
     }
 
     DebugInfoReport GatherDebugInfo(out System.Collections.Generic.IEnumerable<string> secrets, out System.Collections.Generic.IEnumerable<string> servers)

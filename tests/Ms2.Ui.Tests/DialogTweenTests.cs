@@ -192,6 +192,7 @@ public class DialogTweenTests
         (typeof(PerformanceDialogController), false, "UIPerformanceDialog ctor uipartydialog.cpp:1425: no SetTweenEnabled (UIDialog ctor m_c4 0)"),
         (typeof(PetExtractionScrollDialogController), true, "UIPetExtractionScrollDialog ctor SetTweenEnabled(1) uipetextractionscrolldialog.cpp:205"),
         (typeof(PetSystemDialogController), true, "UIPetSystemDialog ctor SetTweenEnabled(1) uipetsystemdialog.cpp:81"),
+        (typeof(PhoneHouseController), false, "ours, the house on phones: the page moves by itself"),
         (typeof(PhotoStudioMenuDialogController), false, "UIPhotoStudioMenuDialog ctor uiphotostudiomenudialog.cpp:40: no SetTweenEnabled (UIDialog ctor m_c4 0)"),
         (typeof(PlayInstrumentDialogController), true, "UIPlayInstrumentDialog ctor SetTweenEnabled(1) uiplayinstrumentdialog.cpp:396"),
         (typeof(PopupNpcTalkController), true, "UIPopupNpcTalkDialog ctor SetTweenEnabled(1) uipopupnpctalkdialog.cpp:74"),

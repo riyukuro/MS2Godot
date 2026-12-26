@@ -310,15 +310,14 @@ public sealed class DesignLabBrowseController : UiController
         if (e == null) return;
         switch (label)
         {
-            case GameMakerText.Play: playing = e; Send(new UgdPlayRequest(e.Id)); break;
-            case GameMakerText.Rate:
-            case GameMakerText.Report:
+            case var l when l == GameMakerText.Play: playing = e; Send(new UgdPlayRequest(e.Id)); break;
+            case var l when l == GameMakerText.Rate || l == GameMakerText.Report:
                 choice = label == GameMakerText.Rate ? Choice.Rate : Choice.Report;
                 ShowSelected();
                 break;
-            case GameMakerText.Withdraw: Send(new UgdWithdrawRequest(e.Id)); break;
-            case GameMakerText.Hide: Send(new UgdHideRequest(e.Id, true)); break;
-            case GameMakerText.Unhide: Send(new UgdHideRequest(e.Id, false)); break;
+            case var l when l == GameMakerText.Withdraw: Send(new UgdWithdrawRequest(e.Id)); break;
+            case var l when l == GameMakerText.Hide: Send(new UgdHideRequest(e.Id, true)); break;
+            case var l when l == GameMakerText.Unhide: Send(new UgdHideRequest(e.Id, false)); break;
         }
     }
 

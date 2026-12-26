@@ -51,25 +51,91 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
     /// both selections cleared.</summary>
     protected override void Init(object dialogRoot)
     {
-        Root ??= Host.Child("m_gemStoneManagePage", dialogRoot);
-        if (Root == null) return;
         base.Init(dialogRoot);
+        if (Root == null) return;
         BuildEquipment();
         BuildGems();
-        equipmentControl = Host.Child("m_slots0", Root) is { } s0 ? Host.Child("m_itemBag", s0) : null;
-        gemControl = Host.Child("m_slots1", Root) is { } s1 ? Host.Child("m_itemBag", s1) : null;
-        if (Host.Child("m_debugBtnFillIngredient", Root) is { } b) Host.SetVisible(b, false);
         CreateItemSlotBag(EquipmentName, equipment, 0x415, 0x20);
         CreateItemSlotBag(GemsName, gems, 0x15, 0x20);
         CreateItemInfoSlot(SelectedName, selected, 0x405, 0x20);
-        Invoke("initData", Host.Obj(("bagId0", EquipmentName), ("bagId1", GemsName), ("selectedSlotId", SelectedName)));
         State = 0;
-        ClearListSelection(equipmentControl);
-        ClearListSelection(gemControl);
+        Present();
     }
 
+    protected override string RootName => "m_gemStoneManagePage";
+
+    protected override void Present()
+    {
+        if (Drawn != null) return;
+        equipmentControl = Host.Child("m_slots0", Root) is { } s0 ? Host.Child("m_itemBag", s0) : null;
+        gemControl = Host.Child("m_slots1", Root) is { } s1 ? Host.Child("m_itemBag", s1) : null;
+        if (Host.Child("m_debugBtnFillIngredient", Root) is { } b) Host.SetVisible(b, false);
+        ToMovie(SocketBoard.Empty);
+        if (Board.Moment != SocketMoment.Start) ToMovie(Board);
+    }
+
+    protected override void ToMovie(SocketBoard b)
+    {
+        if (b.Moment == SocketMoment.Start)
+        {
+            Invoke("initData", Host.Obj(("bagId0", EquipmentName), ("bagId1", GemsName), ("selectedSlotId", SelectedName)));
+            ClearListSelection(equipmentControl);
+            ClearListSelection(gemControl);
+            return;
+        }
+        var data = new List<(string, object)> { ("itemName", b.Name), ("openCount", (uint)OpenCount), ("socketBagId", SocketName) };
+        if (b.Hint.Length > 0) data.Add(("desc", b.Hint));
+        Invoke("playSelect", Host.Obj(data.ToArray()));
+    }
+
+    const string AllLockedKey = "$s_itemsocketsystem_gemstonemanage_msg_socket_lock_all";
+    int OpenCount => selected?.Record?.Socket?.Gems.Count ?? 0;
+
+    // ---- the drawn window --------------------------------------------------------------------------------------------------
+
+    internal override int ListCount => 2;
+    internal override SocketList List(int list) => list == 0
+        ? new(EquipmentName, equipment.Count, State == 1 ? IndexOf(equipment, selected.Uid) : -1, -1, 1, Array.Empty<int>())
+        : new(GemsName, gems.Count, IndexOf(gems, pickedGem), -1, 1, Array.Empty<int>());
+
+    internal override void ChooseItem(int list, long uid)
+    {
+        if (list == 0) { if (IndexOf(equipment, uid) is >= 0 and var i) SelectEquipment(equipment[i]); }
+        else if (IndexOf(gems, uid) is >= 0 and var g) AskPutOn(gems[g]);
+    }
+
+    internal override void TakeOut(int socket) => AskPutOff(socket);
+
+    /// <summary>The gem the question on the screen is about, marked in its list until the answer.</summary>
+    long pickedGem;
+
+    void ClearGemChoice()
+    {
+        pickedGem = 0;
+        ClearListSelection(gemControl);
+        Shown?.ListsChanged();
+    }
+
+    /// <summary>The selected item is gone: nothing selected, the lists as they are.</summary>
+    protected override void DropGone()
+    {
+        if (State == 0 || selected != null && Owner.FindItem(selected.Uid) != null) return;
+        selected = null;
+        State = 0;
+        pickedGem = 0;
+        SetInfoSlotItem(SelectedName, null);
+        DestroyItemSlotBag(SocketName);
+        sockets.Clear(); socketItems.Clear();
+        SetBoard(SocketBoard.Empty);
+    }
+
+    /// <summary>The sockets with their texts: the gem's first option, or that the socket is locked or empty.</summary>
+    IReadOnlyList<SocketHole> Holes() => sockets.Select((r, i) => new SocketHole(Idx(SocketName, i), r.Locked, r.Gem != null
+        ? new ItemTooltip(Model, 0x20).GemOptionText(r.Gem.Data)
+        : r.Locked ? "$s_itemsocketsystem_gemstonemanage_msg_socket_lock" : "$s_itemsocketsystem_gemstonemanage_msg_socket_empty")).ToArray();
+
     /// <summary>vfunc_1 and vfunc_2: the base, then ResetState.</summary>
-    public override void Hide() { base.Hide(); Reset(); }
+    public override void Hide() { base.Hide(); if (!Owner.PaysOn(this)) Reset(); }
     public override void Close() { base.Close(); Reset(); }
 
     /// <summary>ResetState: the bags, the info slot and the socket bag dropped, nothing selected, the lists cleared.</summary>
@@ -84,6 +150,7 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         equipmentControl = gemControl = null;
         State = 0;
         selectedType = 0;
+        pickedGem = 0;
     }
 
     /// <summary>FUN_140f70770: the inventory's categories 0 and 1 items with a usable socket that has slots, then the worn
@@ -128,21 +195,20 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
     /// <summary>FUN_140f70c70: the gems whose table row fits the selected item's mask (once per mask).</summary>
     void FilterGems()
     {
-        if (gemsByUid.Count == 0 || selected?.Data == null) return;
+        if (selected?.Data == null) return;
         int type = GemMask(selected.Data);
         if (type == selectedType) return;
         gems.Clear();
         foreach (var it in gemsByUid)
         {
-            if (it?.Data == null) continue;
-            if (Table.Find(it.ItemId) is not { } row) continue;
-            if ((row.Mask & (uint)type) == 0) continue;
-            gems.Add(it);
+            if (FitsMask(it, type)) gems.Add(it);
         }
         RefreshBag(GemsName);
         if (gemControl != null) Host.Invoke(gemControl, "update");
         selectedType = type;
     }
+
+    bool FitsMask(Item gem, int type) => gem?.Data != null && Table.Find(gem.ItemId) is { } row && (row.Mask & (uint)type) != 0;
 
     public override bool OnCallback(string name, object[] args)
     {
@@ -175,7 +241,7 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         {
             case ItemSocketSystemOp.EquipGemResult: OnSocketChanged(p, true); break;
             case ItemSocketSystemOp.UnequipGemResult: OnSocketChanged(p, false); break;
-            case ItemSocketSystemOp.Error: OnError(p); break;
+            case ItemSocketSystemOp.Error: ClearGemChoice(); OnError(p); break;
         }
     }
 
@@ -188,21 +254,20 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         Owner.Sound(ManageSound);
         selected = item;
         SetInfoSlotItem(SelectedName, selected);
-        int open = item.Record.Socket.Gems.Count;
-        var data = new List<(string, object)> { ("itemName", ColoredName(selected)), ("openCount", (uint)open) };
-        BuildSockets(data);
-        Invoke("playSelect", Host.Obj(data.ToArray()));
+        BuildSockets();
         State = 1;
-        if (open > 0)
+        SetBoard(new SocketBoard
         {
-            FilterGems();
-            ClearListSelection(gemControl);
-        }
+            Moment = SocketMoment.Chosen, Uid = selected.Uid, Binding = SelectedName, Name = ColoredName(selected), Holes = Holes(),
+            Hint = OpenCount == 0 ? AllLockedKey : "",
+        });
+        if (OpenCount > 0) FilterGems();
+        ClearGemChoice();
     }
 
     /// <summary>FUN_140f71ea0: a record per open slot (its gem, CreateGemStoneItem not bound), then a locked record per locked
     /// slot, the socket bag (0x415, 0x20); without an open slot the "socket_lock_all" desc.</summary>
-    void BuildSockets(List<(string, object)> data)
+    void BuildSockets()
     {
         DestroyItemSlotBag(SocketName);
         sockets.Clear();
@@ -219,8 +284,6 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         for (int i = 0; i < locked; i++) sockets.Add(new SocketRecord { Locked = true });
         foreach (var r in sockets) socketItems.Add(r.Gem);
         CreateItemSlotBag(SocketName, socketItems, 0x415, 0x20);
-        data.Add(("socketBagId", SocketName));
-        if (open == 0) data.Add(("desc", "$s_itemsocketsystem_gemstonemanage_msg_socket_lock_all"));
     }
 
     /// <summary>FUN_1406284f0(rate, skinType): the fee tag (always 0x60) and its count: 0 for a skin; region 3 rate² × 100 + 100
@@ -240,7 +303,8 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
     {
         if (Root == null || gem == null) return;
         Owner.Sound(ManageSound);
-        if (!AskGemPutOn(selected, -1, gem)) ClearListSelection(gemControl);
+        pickedGem = gem.Uid;
+        if (AskGemPutOn(selected, -1, gem)) Shown?.ListsChanged(); else ClearGemChoice();
     }
 
     /// <summary>FUN_14062a3d0(item, slot, gem, cb) (itemsocketsystemutil.cpp): the target slot (-1: the first empty open one),
@@ -270,33 +334,48 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         int count = FeeCount(Table.Level(gem.ItemId), item.Data.SkinType, Owner.Region);
         int feeItem = Model.Tables.Items.TagItemId(MesoTag);
         string msg = count > 0
-            ? ClientFormat.Format(Owner.T("s_itemsocketsystem_msg_ask_gemstone_put_on"), target + 1, Model.Tables.ItemName(feeItem), count)
+            ? ClientFormat.Format(Owner.T("s_itemsocketsystem_msg_ask_gemstone_put_on"), target + 1, Model.Tables.ItemName(feeItem), AchieveTexts.Group(count))
             : ClientFormat.Format(Owner.T("s_itemsocketsystem_msg_ask_gemstone_put_on_free"), target + 1);
-        long gemUid = gem.Uid;
-        var box = MessageBoxQueue.CreateWithCallback(msg, 1, (button, _) => OnPutOnAnswer(button, gemUid, target));
+        long itemUid = item.Uid, gemUid = gem.Uid;
+        var box = MessageBoxQueue.CreateWithCallback(msg, 1, (button, _) => OnPutOnAnswer(button, itemUid, gemUid, target));
         box.Args.Add(gemUid.ToString(CultureInfo.InvariantCulture));
         box.Args.Add(target.ToString(CultureInfo.InvariantCulture));
         box.EnterAllowed = false;   // FUN_141a024a0(0), itemsocketsystemutil.cpp:1186
-        Owner.ShowBox(box);
+        Owner.Question(box);
         return true;
     }
 
     /// <summary>FUN_140f72bc0: yes → SendItemSocketSystem (@0x14062abb0: the item found again, else invalid_target; mode 8
-    /// {item, gem, slot}); no → the gem selection cleared.</summary>
-    bool OnPutOnAnswer(int button, long gemUid, int slot)
+    /// {item, gem, slot}); no → the gem selection cleared. The answer is about the item and the gem it was asked for, not about
+    /// what is selected by now.</summary>
+    bool OnPutOnAnswer(int button, long itemUid, long gemUid, int slot)
     {
-        if (selected == null) return true;
-        if (button == 0)
-        {
-            if (Owner.FindItem(selected.Uid) == null) { Error("s_itemsocketsystem_error_invalid_target"); return true; }
-            Owner.Send(new ItemSocketEquipGemRequest(selected.Uid, gemUid, (byte)slot));
-        }
-        else if (button == 1) ClearListSelection(gemControl);
+        if (button == 0 && SendPutOn(itemUid, gemUid, slot)) return true;
+        ClearGemChoice();
+        return true;
+    }
+
+    bool SendPutOn(long itemUid, long gemUid, int slot)
+    {
+        if (Owner.IsClosed || Owner.Waits != BoardWait.None) return false;
+        if (Owner.FindItem(itemUid)?.Record?.Socket is not { } socket) { Error("s_itemsocketsystem_error_invalid_target"); return false; }
+        if (!Owner.InInventory(gemUid)) { Error("s_itemsocketsystem_error_invalid_target_gemstone"); return false; }
+        if (!IsSlotEmpty(socket, slot)) { Error("s_itemsocketsystem_error_socket_used"); return false; }
+        if (!Owner.Ask(this, new ItemSocketEquipGemRequest(itemUid, gemUid, (byte)slot), ItemSocketSystemOp.EquipGem, itemUid, gemUid, slot, pays: true)) return false;
+        SetInput(false);
         return true;
     }
 
     static bool IsSlotEmpty(ItemSocket socket, int slot) =>
         slot < 0 || slot >= socket.Gems.Count || (socket.Gems[slot]?.GemId ?? 0) == 0;
+
+    /// <summary>The mesos that stand in for the missing fee items, and whether the player lacks them.</summary>
+    (long Fee, bool Lack) PutOffFee(int count, out int have)
+    {
+        have = count > 0 ? Owner.CountByTag(MesoTag) : 0;                    // GetItemCountByTag(0x60, grade)
+        long fee = Math.Max(0, count - have) * (long)FeePerUnit;
+        return (fee, Owner.Meso() < fee);
+    }
 
     /// <summary>FUN_140f71530(slot): an empty slot → socket_empty; the fee (FUN_1406284f0) in the tag 0x60 item: the count
     /// box (type 0x1a, the fee item, title s_itemsocketsystem_text_item_count(_lack) have / need, yes/no) with the missing
@@ -311,46 +390,46 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         if (IsSlotEmpty(socket, slot)) { Error("s_itemsocketsystem_error_socket_empty"); return; }
         int count = FeeCountOf(socket.Gems[slot].GemId);
         int itemId = Model.Tables.Items.TagItemId(MesoTag);
-        bool lack = false;
-        long fee = 0;
+        var (fee, lack) = PutOffFee(count, out int have);
         MessageBoxData box;
         if (count > 0)
         {
             int grade = ItemTooltip.ItemRank(Model.Tables.Items, itemId);
-            int have = Owner.CountByTag(MesoTag);                  // GetItemCountByTag(0x60, grade)
-            if (have < count)
-            {
-                fee = (long)(count - have) * FeePerUnit;
-                if (Owner.Meso() < fee) lack = true;
-            }
-            string msg = ClientFormat.Format(Owner.T("s_itemsocketsystem_msg_ask_gemstone_put_off"), slot + 1, count);
+            string msg = ClientFormat.Format(Owner.T("s_itemsocketsystem_msg_ask_gemstone_put_off"), slot + 1, AchieveTexts.Group(count));
             if (fee != 0) msg += "\n" + ClientFormat.Format(Owner.T("s_itemenchant_fee"), AchieveTexts.Group(fee));
             box = MessageBoxQueue.CreateWithCallback(msg, 0x1a, null);
             if (Item.Create(Model.Tables.Items, itemId, grade) is { } feeItem)
                 box.SetItemEntry(feeItem, Model.Tables.ItemName(itemId), 0, 0, 0, 0, 0, Model.Tables.Items.TextColor);
-            box.Title = ClientFormat.Format(Owner.T(lack ? "s_itemsocketsystem_text_item_count_lack" : "s_itemsocketsystem_text_item_count"), have, count);
+            box.Title = ClientFormat.Format(Owner.T(lack ? "s_itemsocketsystem_text_item_count_lack" : "s_itemsocketsystem_text_item_count"),
+                AchieveTexts.Group(have), AchieveTexts.Group(count));
             box.SetButtonPreset(1);
         }
         else
         {
             box = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Owner.T("s_itemsocketsystem_msg_ask_gemstone_put_off_free"), slot + 1), 1, null);
         }
-        bool lacking = lack;
-        box.Callback = (button, _) => OnPutOffAnswer(button, slot, lacking);
+        long itemUid = selected.Uid;
+        int gemId = socket.Gems[slot].GemId;
+        box.Callback = (button, _) => OnPutOffAnswer(button, itemUid, slot, gemId, count, fee);
         box.Args.Add(slot.ToString(CultureInfo.InvariantCulture));
         box.Args.Add(lack ? "1" : "0");
         box.EnterAllowed = false;   // FUN_141a024a0(0) for both box types, itemsocketsystempagesbase.cpp:1234
-        Owner.ShowBox(box);
+        Owner.Question(box);
     }
 
     /// <summary>FUN_140f72c80: yes → the item found again (else invalid_target), lacking → lack_price, else mode 10
-    /// {item, slot} (FUN_140628b70, no gem uid).</summary>
-    bool OnPutOffAnswer(int button, int slot, bool lack)
+    /// {item, slot} (FUN_140628b70, no gem uid). The socket must still hold the gem the fee was asked for. When the fee is another one by now (the fee items
+    /// went or came while it asked), it asks again with that.</summary>
+    bool OnPutOffAnswer(int button, long itemUid, int slot, int gemId, int count, long asked)
     {
-        if (button != 0 || selected == null) return true;
-        if (Owner.FindItem(selected.Uid) == null) { Error("s_itemsocketsystem_error_invalid_target"); return true; }
+        if (button != 0 || Owner.IsClosed || Owner.Waits != BoardWait.None) return true;
+        if (Owner.FindItem(itemUid)?.Record?.Socket is not { } socket) { Error("s_itemsocketsystem_error_invalid_target"); return true; }
+        if (IsSlotEmpty(socket, slot)) { Error("s_itemsocketsystem_error_socket_empty"); return true; }
+        if (socket.Gems[slot].GemId != gemId) { Error("s_itemsocketsystem_error_invalid_target_gemstone"); return true; }
+        var (fee, lack) = PutOffFee(count, out _);
         if (lack) { Error("s_itemsocketsystem_error_lack_price"); return true; }
-        Owner.Send(new ItemSocketUnequipGemRequest(selected.Uid, (byte)slot, 0));
+        if (fee != asked) { if (selected?.Uid == itemUid) AskPutOff(slot); return true; }
+        if (Owner.Ask(this, new ItemSocketUnequipGemRequest(itemUid, (byte)slot, 0), ItemSocketSystemOp.UnequipGem, itemUid, slot: slot, pays: true)) SetInput(false);
         return true;
     }
 
@@ -363,42 +442,74 @@ public sealed class GemStoneManagePage : ItemSocketSystemPage
         if (item?.Record?.Socket == null) return;
         if (equip && p.Gem == null) return;
         int slot = p.Slot;
-        ClearListSelection(gemControl);
-        if (slot < 0 || slot >= sockets.Count) return;
+        ClearGemChoice();
+        if (!Owner.InInventory(p.Uid)) SetRestoreInventory();
+        // The sockets on the screen are the selected item's.
+        if (selected?.Uid != p.Uid || slot < 0 || slot >= sockets.Count) return;
         var record = sockets[slot];
         record.Gem = equip ? CreateGemStoneItem(p.Gem, 0, false) : null;
         socketItems[slot] = record.Gem;
-        Host.Push(Idx(SocketName, slot));
-        if (!Owner.InInventory(p.Uid)) SetRestoreInventory();
+        RefreshInfoSlot(Idx(SocketName, slot));
+        Board = Board with { Holes = Holes() };
+        Shown?.Show(Board, false);
     }
 
-    // ---- the item events (gemstones only) ------------------------------------------------------------------------------
+    // ---- the item events ---------------------------------------------------------------------------------------------------
 
-    /// <summary>vfunc_4: the gem's slot drawn again.</summary>
+    /// <summary>vfunc_4: the gem's slot drawn again. Here the equipment's too: its sockets may have changed.</summary>
     public override void ItemUpdated(Item item)
     {
-        if (item?.Data is not { IsGemstone: true }) return;
-        var found = FindItemByUid(item.Uid, gems, out int index);
-        if (found == null) return;
-        gems[index] = item;
-        Host?.Push(Idx(GemsName, index));
+        if (Root == null || item == null) return;
+        if (item.Data is { IsGemstone: true })
+        {
+            if (FindItemByUid(item.Uid, gemsByUid, out int all) != null) gemsByUid[all] = item;
+            Renew(item, GemsName, gems);
+        }
+        else if (Renew(item, EquipmentName, equipment) && selected?.Uid == item.Uid)
+        {
+            selected = item;
+            SetInfoSlotItem(SelectedName, item);
+            if (!Owner.PaysOn(this)) ShowNewSockets();                       // the answer of a payment changes its socket itself
+        }
     }
 
-    /// <summary>vfunc_2: a new gem goes into the bag and m_gemsByUid.</summary>
+    /// <summary>The selected item's sockets changed outside of this window (a scroll opened one, say): they are shown as they are now.</summary>
+    void ShowNewSockets()
+    {
+        if (State != 1 || selected.Record?.Socket is not { } socket) return;
+        int open = socket.Gems.Count;
+        bool same = sockets.Count == open + ItemSocketScroll.LockedSlotCount(socket);
+        for (int i = 0; same && i < sockets.Count; i++)
+            same = sockets[i].Locked == i >= open && (sockets[i].Gem?.ItemId ?? 0) == (i < open ? socket.Gems[i]?.GemId ?? 0 : 0);
+        if (same) return;
+        BuildSockets();
+        SetBoard(Board with { Holes = Holes(), Hint = open == 0 ? AllLockedKey : "" }, false);
+        if (open > 0) FilterGems();
+    }
+
+    /// <summary>vfunc_2: a new gem goes into the bag and m_gemsByUid; into the bag only when it fits the selected item.</summary>
     public override void ItemAdded(Item item)
     {
-        if (item?.Data is not { IsGemstone: true } || Root == null) return;
-        if (FindItemByUid(item.Uid, gems, out _) != null) return;
-        AddItemToBag(item, GemsName, gems, gemControl);
-        if (FindItemByUid(item.Uid, gemsByUid, out _) == null) gemsByUid.Add(item);
+        if (Root == null || item == null) return;
+        if (item.Data is { IsGemstone: true })
+        {
+            if (FindItemByUid(item.Uid, gemsByUid, out _) == null) gemsByUid.Add(item);
+            if (selectedType != 0 && FitsMask(item, selectedType) && FindItemByUid(item.Uid, gems, out _) == null) AddItemToBag(item, GemsName, gems, gemControl);
+        }
+        else if (item.Record?.Socket is { MaxSlot: > 0 } && ItemSocketScroll.CanUseSocket(item, Owner.Feature) && FindItemByUid(item.Uid, equipment, out _) == null)
+            AddItemToBag(item, EquipmentName, equipment, equipmentControl);
     }
 
-    /// <summary>vfunc_3: a gem gone (not an update) leaves the bag and m_gemsByUid.</summary>
+    /// <summary>vfunc_3: a gem gone (not an update) leaves the bag and m_gemsByUid; equipment its list.</summary>
     public override void ItemRemoved(Item item, bool updating)
     {
-        if (item?.Data is not { IsGemstone: true } || Root == null || gems.Count == 0 || updating) return;
-        if (FindItemByUid(item.Uid, gems, out int index) != null) RemoveItemAt(index, GemsName, gems, gemControl);
-        if (FindItemByUid(item.Uid, gemsByUid, out int j) != null) gemsByUid.RemoveAt(j);
+        if (Root == null || item == null || updating) return;
+        if (item.Data is { IsGemstone: true })
+        {
+            if (FindItemByUid(item.Uid, gemsByUid, out int j) != null) gemsByUid.RemoveAt(j);
+            Drop(item, GemsName, gems, gemControl);
+        }
+        else if (Owner.FindItem(item.Uid) == null) Drop(item, EquipmentName, equipment, equipmentControl);
     }
 
     // ---- the slots -------------------------------------------------------------------------------------------------------

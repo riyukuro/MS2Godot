@@ -162,5 +162,12 @@ public class HomeResizeDialogController : UiController
             ("extensionHeight", K("s_home_info_height", Height())),
             ("shrinkEnable", ShrinkEnabled),
             ("extensionEnable", true)));
+        Changed?.Invoke();
     }
+
+    /// <summary>Something the window shows is new: for another form of it.</summary>
+    public Action Changed;
+    /// <summary>The house's area and height as the window says them.</summary>
+    public string AreaLine => K("s_home_info_area", Area());
+    public string HeightLine => K("s_home_info_height", Height());
 }

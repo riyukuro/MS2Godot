@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 
 namespace Ms2.Ui.Phone;
 
@@ -32,8 +33,11 @@ public sealed class ProfilesView : SmallWindow
         FieldText = FreeName();
     }
 
-    public const string Heading = "Settings profiles", Empty = "No profiles yet. Enter a name and save.", NoChoice = "Choose a profile first.",
-        NoKeys = "Keys can be saved in the game only.", PutBack = "The display was put back.";
+    public static string Heading => OwnWords.Of("Settings profiles");
+    public static string Empty => OwnWords.Of("No profiles yet. Enter a name and save.");
+    public static string NoChoice => OwnWords.Of("Choose a profile first.");
+    public static string NoKeys => OwnWords.Of("Keys can be saved in the game only.");
+    public static string PutBack => OwnWords.Of("The display was put back.");
     const int Columns = 2, Rows = SettingsProfiles.MaxProfiles / Columns, Gap = 16;
     const int GridHeight = Rows * Cell + (Rows + 1) * Gap;
 
@@ -84,15 +88,16 @@ public sealed class ProfilesView : SmallWindow
 
     /// <summary>What the last line says while nothing has happened.</summary>
     string Hint => Asking ? "" : profiles.Count == 0 ? HintFirst : Chosen == null ? HintChoose : HintLoad;
-    public const string HintFirst = "A profile holds all your options.", HintChoose = "Choose a profile to load or remove it.",
-        HintLoad = "Loading replaces your current settings.";
+    public static string HintFirst => OwnWords.Of("A profile holds all your options.");
+    public static string HintChoose => OwnWords.Of("Choose a profile to load or remove it.");
+    public static string HintLoad => OwnWords.Of("Loading replaces your current settings.");
 
     /// <summary>A name that is still free: a pad has no letters.</summary>
     string FreeName()
     {
         for (int i = 1; ; i++)
         {
-            string name = "Profile " + i.ToString(CultureInfo.InvariantCulture);
+            string name = OwnWords.Of("Profile {0}", i);
             if (!profiles.Exists(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return name;
         }
     }
@@ -124,11 +129,11 @@ public sealed class ProfilesView : SmallWindow
         Field = new PhoneRect(row.X, row.Y, row.W - save - check - 2 * M.Gap, row.H);
         Parts.Add(new PhonePart { Name = "name", Kind = PhoneKind.Field, Look = PhoneLook.Field, Box = Field, Row = "name", Tap = () => WantsField?.Invoke() });
         Parts.Add(Tick(new PhoneRect(Field.Right + M.Gap, row.Y, check, row.H), size));
-        Parts.Add(Kit.Button("save", new PhoneRect(row.Right - save, row.Y, save, row.H), "Save", Save, size: size, row: "name"));
+        Parts.Add(Kit.Button("save", new PhoneRect(row.Right - save, row.Y, save, row.H), OwnWords.Of("Save"), Save, size: size, row: "name"));
         string why = Chosen == null ? NoChoice : null;
         Kit.ButtonRow(Parts, "buttons", buttons, new PhoneKit.Cell[]
         {
-            new("load", "Load", Load, why, Look: PhoneLook.Yellow), new("remove", "Remove", AskRemove, why),
+            new("load", OwnWords.Of("Load"), Load, why, Look: PhoneLook.Yellow), new("remove", OwnWords.Of("Remove"), AskRemove, why),
         }, size);
     }
 
@@ -139,7 +144,7 @@ public sealed class ProfilesView : SmallWindow
         {
             Name = "keys", Kind = PhoneKind.Button, Look = PhoneLook.None, Box = box, Row = "name", Tap = () => { keys = !keys; Say(""); }, Why = can ? null : NoKeys,
         };
-        Kit.Face(p, "With keys", size, can ? PhoneKit.White : PhoneKit.OffInk, can && keys ? TickOn : TickOff, M.S(72));
+        Kit.Face(p, OwnWords.Of("With keys"), size, can ? PhoneKit.White : PhoneKit.OffInk, can && keys ? TickOn : TickOff, M.S(72));
         return p;
     }
 
@@ -176,42 +181,42 @@ public sealed class ProfilesView : SmallWindow
         if (Asking) return;
         string name = SettingsProfiles.CleanName(FieldText);
         if (host.Refusal(name) is { } why) { Refused(why); return; }
-        if (profiles.Find(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } old) Ask($"Replace \"{old.Name}\"?", "Replace", "Cancel", () => Store(name));
+        if (profiles.Find(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } old) Ask(OwnWords.Of("Replace \"{0}\"?", old.Name), OwnWords.Of("Replace"), OwnWords.Of("Cancel"), () => Store(name));
         else Store(name);
     }
 
-    void Store(string name) => Try("Not saved: ", () =>
+    void Store(string name) => Try("Not saved: {0}", () =>
     {
         host.Save(name, keys && host.HasKeys);
         profiles = host.List();
         chosen = FieldText = name;
-        Say("Saved.");
+        Say(OwnWords.Of("Saved."));
     });
 
     void AskRemove()
     {
         if (Chosen is not { } p) return;
-        Ask($"Remove \"{p.Name}\"?", "Remove", "Cancel", () => Try("Not removed: ", () =>
+        Ask(OwnWords.Of("Remove \"{0}\"?", p.Name), OwnWords.Of("Remove"), OwnWords.Of("Cancel"), () => Try("Not removed: {0}", () =>
         {
             host.Remove(p.Name);
             profiles = host.List();
             chosen = null;
             FieldText = FreeName();
-            Say("Removed.");
+            Say(OwnWords.Of("Removed."));
         }));
     }
 
     void Load()
     {
         if (Chosen is not { } p) return;
-        Try("Not loaded: ", () =>
+        Try("Not loaded: {0}", () =>
         {
             var (waits, display) = host.Load(p);
-            string loaded = string.IsNullOrEmpty(waits) ? "Loaded." : "Loaded. " + waits;
+            string loaded = string.IsNullOrEmpty(waits) ? OwnWords.Of("Loaded.") : OwnWords.Of("Loaded.") + " " + waits;
             if (display)
             {
                 (keepLeft, keepShown) = (GraphicOptionPage.KeepDisplaySeconds, GraphicOptionPage.KeepDisplaySeconds);
-                Ask(KeepText, "Keep", "Revert", () => { host.EndDisplay(true); Say(loaded); }, () => { host.EndDisplay(false); Say(loaded + " " + PutBack); });
+                Ask(KeepText, OwnWords.Of("Keep"), OwnWords.Of("Revert"), () => { host.EndDisplay(true); Say(loaded); }, () => { host.EndDisplay(false); Say(loaded + " " + PutBack); });
             }
             else Say(loaded);
         });
@@ -223,13 +228,13 @@ public sealed class ProfilesView : SmallWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
         {
             profiles = host.List();
-            Say(failed + e.Message, PhoneKit.Bad);
+            Say(OwnWords.Of(failed, e.Message), PhoneKit.Bad);
         }
     }
 
     // ---- the display question's countdown
 
-    string KeepText => GraphicOptionPage.KeepDisplayQuestion + " Back in " + keepShown.ToString(CultureInfo.InvariantCulture) + " s.";
+    string KeepText => GraphicOptionPage.KeepDisplayQuestion + " " + OwnWords.Of("Back in {0} s.", keepShown);
     public override bool Ticks => keepLeft > 0;
 
     public override void Tick(double seconds)

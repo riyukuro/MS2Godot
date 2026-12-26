@@ -91,6 +91,8 @@ public sealed class NativeArt
     public const string Running = "*";
     /// <summary>In a symbol's path: the first part without a name that is a clip.</summary>
     public const string Unnamed = "~";
+    /// <summary>In a symbol's path, with a depth and a frame behind it ("@8,30"): the part that stands there in that frame.</summary>
+    public const string Standing = "@";
 
     /// <summary>Finds a symbol: by class in the movie (and its libraries), then in the shared movies.</summary>
     public (UiScope Scope, int Id)? Find(string movie, string symbol)
@@ -110,10 +112,16 @@ public sealed class NativeArt
                 if (label < 0) return null;
                 at = clipOf.Labels[label].Frame;
             }
+            int depth = -1;
+            if (parts[i].StartsWith(Standing, StringComparison.Ordinal))
+            {
+                var place = parts[i][Standing.Length..].Split(',');
+                if (place.Length != 2 || !int.TryParse(place[0], out depth) || !int.TryParse(place[1], out at)) return null;
+            }
             LayoutSymbol.Child child = null;
             foreach (var c in clipOf?.Children ?? [])
                 if ((at < 0 || c.First <= at && c.Last >= at) && (child == null || c.Order < child.Order)
-                    && (least > 0 ? c.Name == null && c.Id >= 0 && scope.Read(c.Id) is { Kind: LayoutSymbol.Kinds.Sprite } clip && clip.Frames >= least : c.Name == parts[i])) child = c;
+                    && (depth >= 0 ? c.Depth == depth : least > 0 ? c.Name == null && c.Id >= 0 && scope.Read(c.Id) is { Kind: LayoutSymbol.Kinds.Sprite } clip && clip.Frames >= least : c.Name == parts[i])) child = c;
             if (child == null) return null;
             if (child.Id >= 0) id = child.Id;
             else if (FindClass(movie, child.Class) is { } r) (scope, id) = r;

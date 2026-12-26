@@ -37,6 +37,15 @@ public partial class EnchantWindowCheck : Node
 
     public static string Arg(string name) => OS.GetCmdlineUserArgs().SkipWhile(a => a != name).Skip(1).FirstOrDefault();
     public static bool Has(string name) => OS.GetCmdlineUserArgs().Contains(name);
+
+    /// <summary>The game's texts in another language from here on, also in one the region does not offer.</summary>
+    public static bool Speak(int language)
+    {
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        typeof(GameOptions).GetField("offered", Hidden).SetValue(null, new[] { language });
+        typeof(GameOptions).GetField("askLanguage", Hidden).SetValue(null, false);
+        return GameOptions.SwitchLanguageNow(language);
+    }
 }
 
 public partial class EnchantWindowDriver : Node

@@ -8,7 +8,7 @@ namespace Ms2Godot.Ui.Native;
 /// item's slot, and the slot on its golden chain in which the result comes down. What a page tells beside that is its own
 /// (<see cref="EnchantFilm"/>, <see cref="RemakeFilm"/>).
 /// </summary>
-abstract class PanelFilm
+abstract class PanelFilm : IUpgradeFilm
 {
     /// <summary>The panel's hole: its clip is far larger than what is seen of it.</summary>
     public static readonly Rect2 PanelHole = new(0, 15.95f, (float)EnchantWindow.PanelWidth, (float)EnchantWindow.PanelHeight);
@@ -24,6 +24,7 @@ abstract class PanelFilm
     public DrawLayer Chosen { get; private set; }
     public DrawLayer Outcome { get; private set; }
     public DrawLayer Grid { get; protected set; }
+    public DrawLayer Slot(int index) => index == 0 ? Chosen : Outcome;
 
     readonly List<LayerTrack> panel = new(), resultStills = new();
     protected readonly List<LayerTrack> chain = new();

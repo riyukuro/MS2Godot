@@ -1491,6 +1491,22 @@ public sealed class UiAssets
             return table;
         })).Value;
     }
+
+    /// <summary>The text of a key in the language of the game for <see cref="Ms2.Formats.World.OwnWords.Tables"/>: our sentences that stand in
+    /// the code in English. Null while there are no game files. On any thread.</summary>
+    public static string OwnText(string key)
+    {
+        if (Settings.DataDir is not { } data) return null;
+        if (ownTextPacks is not { } had || had.Dir != data)
+        {
+            if (Ms2.Formats.Pack.PackSet.ResolveFile(data, "Xml.m2d") == null) return null;
+            ownTextPacks = had = new(data, Ms2.Formats.Pack.PackSet.Shared(data));
+        }
+        string language = GameOptions.StringLanguage;
+        return StringTable(had.Packs, language).TryGetValue(key, out var text) ? Ms2.Formats.World.TouchWords.Shown(key, text, language) : null;
+    }
+    sealed record OwnTextPacks(string Dir, Ms2.Formats.Pack.PackSet Packs);
+    static OwnTextPacks ownTextPacks;
 }
 
 /// <summary>DDS reader for the UI images: uncompressed formats are converted by <see cref="Ms2.Formats.Pixels.DdsPixels.ToRgba"/>, block-compressed ones go through Godot.</summary>

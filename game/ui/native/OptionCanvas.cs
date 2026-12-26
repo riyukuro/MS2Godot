@@ -284,7 +284,8 @@ public sealed partial class OptionCanvas : NativeWindowCanvas
         ShowNew(searchBox, win.SearchField.Focused ? "focused" : win.Hover.Part == OptionSpot.Search ? "over" : "default", all);
         ShowNew(searchGo, StateOf(new(OptionSpot.SearchGo)), all);
         Show(hits, StateOf(new(OptionSpot.Hits), win.MenuOpen && win.MenuOwner == null));
-        PlaceField(search, OptionWindow.SearchBox, OptionWindow.SearchText, assets.Str(OptionWindow.SearchHint));
+        PlaceField(search, OptionWindow.SearchBox, OptionWindow.SearchText,
+            SearchHintIn(StyleOf(Named(pics.Get(Input), Text)), assets.Str(OptionWindow.SearchHint), (float)OptionWindow.SearchText.Width));
     }
 
     /// <summary>A line of text entry in its box; the text stands halfway down it at any size.</summary>

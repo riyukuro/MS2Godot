@@ -18,7 +18,7 @@ sealed partial class PhoneRemakeCanvas(PhoneRemakeHost host, UiAssets assets, Ph
         base._Ready();
     }
 
-    protected override PanelFilm NewFilm() => new RemakeFilm(this, clips, words, Window.State);
+    protected override IUpgradeFilm NewFilm() => new RemakeFilm(this, clips, words, Window.State);
     protected override string BindingOf(int shown) => shown == ChosenSlot ? Window.State.Shown?.EnchantItem : Window.State.Outcome?.Binding;
     protected override bool SlotMembers(string binding, List<(string Name, object Value)> members) => Window.State.SlotMembers(binding, members);
     protected override (bool Moved, bool Shown) TakeFilm()

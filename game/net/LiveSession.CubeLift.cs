@@ -315,7 +315,15 @@ public partial class LiveSession
             >= Key.Key1 and <= Key.Key9 => 2 + (int)(k.PhysicalKeycode - Key.Key1), Key.Key0 => 11,
             _ => 0,
         };
-        if (dik == 0) return false;
+        return dik != 0 && CubeEdit(dik);
+    }
+
+    /// <summary>A button of the build mode's row for fingers: what the palette's key with this code does, under the same conditions.
+    /// True = something took it.</summary>
+    public bool CubeTool(int dik) => CubeCraft.InCubeMode && World.NpcTalk.Current?.Open != true && CubeEdit(dik);
+
+    bool CubeEdit(int dik)
+    {
         // FUN_140eee630 is the palette dialog's vfunc_13 (:1623): E, R and C too are only read while the palette is open
         if (PaletteHotKey == null) return false;
         bool digit = dik is >= 2 and <= 11;

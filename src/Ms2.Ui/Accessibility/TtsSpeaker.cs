@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using Ms2.Avm2.Flash;
+using Ms2.Formats.World;
 using Ms2.Ui.Hud;
 
 namespace Ms2.Ui.Accessibility;
@@ -107,7 +108,7 @@ public sealed class TtsSpeaker
     public IReadOnlyList<(string Value, string Label)> VoiceChoices()
     {
         var voices = backend.Voices;
-        var list = new List<(string, string)>(1 + voices.Count) { (AutoVoice, "Auto (match language)") };
+        var list = new List<(string, string)>(1 + voices.Count) { (AutoVoice, OwnWords.Of("Auto (match language)")) };
         for (int i = 0; i < voices.Count; i++)
         {
             var v = voices[i];
@@ -227,7 +228,7 @@ public sealed class TtsSpeaker
         string body = PlainText(rawText);
         if (body.Length == 0) return false;
         string who = PlainText(sender);
-        string prefix = chatType == ChatTypeWhisperIn ? "Whisper" : "Party";
+        string prefix = chatType == ChatTypeWhisperIn ? OwnWords.Of("Whisper") : OwnWords.Of("Party");
         string utterance = who.Length > 0 ? $"{prefix} {who}: {body}" : $"{prefix}: {body}";
         return SpeakInternal(utterance, interrupt: false);
     }

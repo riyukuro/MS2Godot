@@ -349,7 +349,8 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
 
     public IReadOnlyList<(string Name, int Tab)> Tabs => tabs;
 
-    const string PlainInstrumentLabel = "Instruments", PlainScoreLabel = "Music Scores";
+    static string PlainInstrumentLabel => Ms2.Formats.World.OwnWords.Of("Instruments");
+    static string PlainScoreLabel => Ms2.Formats.World.OwnWords.Of("Music Scores");
 
     /// <summary>FUN_14199ca90: m_tab's dataProvider, per tab {label "$s_inventory_tab_&lt;name&gt;", tooltipData {className
     /// export_common_tooltip_tooltipText, id "$s_tooltip_inven_&lt;name&gt;", align topLeft}, tabIndex}, and its

@@ -150,17 +150,79 @@ public class HomeMenuDialogController : UiController
     /// <summary>FUN_140c2a780 (:1-1536): the selected and enabled state of the buttons, in the client's order.</summary>
     public void UpdateButtons()
     {
-        bool craft = IsCraftMode();
-        bool design = host.PlotMode == 1, blueprint = host.PlotMode == 3;
-        Button("m_craftMode", selected: craft);
-        Button("m_designMode", selected: design, enabled: blueprint ? false : null);
-        Button("m_blueprintMode", selected: blueprint, enabled: design ? false : host.BlueprintAvailable(false));
-        Button("m_freeCamera", selected: host.FreeCameraActive);
-        Button("m_blueprintSave", enabled: host.BlueprintAvailable(false));
-        Button("m_blueprintImport", enabled: host.BlueprintAvailable(false));
-        Button("m_blueprintExport", enabled: host.BlueprintAvailable(false));
-        Button("m_blueprintShop", enabled: host.BlueprintShopAvailable(false));
+        foreach (string name in UpdatedButtons)
+        {
+            var (selected, enabled) = StateOf(name);
+            Button(name, selected, enabled);
+        }
+        Changed?.Invoke();
     }
+
+    static readonly string[] UpdatedButtons =
+        ["m_craftMode", "m_designMode", "m_blueprintMode", "m_freeCamera", "m_blueprintSave", "m_blueprintImport", "m_blueprintExport", "m_blueprintShop"];
+
+    /// <summary>What <see cref="UpdateButtons"/> sets of a button; null = it leaves it as the movie has it (enabled, not selected).</summary>
+    public (bool? Selected, bool? Enabled) StateOf(string button)
+    {
+        bool design = host.PlotMode == 1, blueprint = host.PlotMode == 3;
+        return button switch
+        {
+            "m_craftMode" => (IsCraftMode(), null),
+            "m_designMode" => (design, blueprint ? false : null),
+            "m_blueprintMode" => (blueprint, design ? false : host.BlueprintAvailable(false)),
+            "m_freeCamera" => (host.FreeCameraActive, null),
+            "m_blueprintSave" or "m_blueprintImport" or "m_blueprintExport" => (null, host.BlueprintAvailable(false)),
+            "m_blueprintShop" => (null, host.BlueprintShopAvailable(false)),
+            _ => default,
+        };
+    }
+
+    /// <summary>The buttons are up to date again: for what shows them in another form.</summary>
+    public Action Changed;
+
+    /// <summary>A button of the menu: its name and class in the movie, the call its click sends, and the key of its tooltip.</summary>
+    public readonly record struct Tool(string Button, string Picture, string Call, string TextKey);
+
+    static readonly Tool
+        Craft = new("m_craftMode", "btn_build_mode", "ToggleCraftMode", "$s_homemenu_dialog_craftmode"),
+        Design = new("m_designMode", "btn_decorate_mode", "ToggleDesignMode", "$s_homemenu_dialog_designmode"),
+        Blueprint = new("m_blueprintMode", "btn_blueprint_mode", "ToggleBlueprintMode", "$s_homemenu_dialog_blueprintmode"),
+        DesignSave = new("m_designSave", "btn_home_save_icon", "OnDesignSave", "$s_homemenu_dialog_designsave"),
+        DesignLoad = new("m_designLoad", "btn_home_import", "OnDesignLoad", "$s_homemenu_dialog_designload"),
+        Priority = new("m_homePriority", "btn_interior_provisioning_setup", "OnHomePriority", "$s_homemenu_dialog_homepriority"),
+        Attribute = new("m_homeAttribute", "btn_interior_property_setup", "OnHomeAttribute", "$s_homemenu_dialog_homeattribute"),
+        Demolish = new("m_homeDemolish", "btn_home_remove", "OnHomeDemolish", "$s_homemenu_dialog_homedemolish"),
+        Camera = new("m_freeCamera", "btn_camera_mode", "OnFreeCamera", "$s_homemenu_dialog_freecamera"),
+        Screenshot = new("m_screenshot", "btn_home_screenshot", "OnScreenshot", "$s_homemenu_dialog_screenshot"),
+        Shop = new("m_blueprintShop", "btn_blueprint_shop", "OnBlueprintShop", "$s_homemenu_dialog_blueprintshop"),
+        BlueprintSave = new("m_blueprintSave", "btn_blueprint_save", "OnBlueprintSave", "$s_homemenu_dialog_blueprintsave"),
+        BlueprintImport = new("m_blueprintImport", "btn_blueprint_import", "OnBlueprintImport", "$s_homemenu_dialog_blueprintimport"),
+        BlueprintExport = new("m_blueprintExport", "btn_blueprint_export", "OnBlueprintExport", "$s_homemenu_dialog_blueprintexport");
+
+    /// <summary>Every button of the movie.</summary>
+    public static readonly Tool[] AllTools =
+        [Craft, Design, Blueprint, DesignSave, DesignLoad, Priority, Attribute, Demolish, Camera, Screenshot, Shop, BlueprintSave, BlueprintImport, BlueprintExport];
+
+    /// <summary>The buttons the movie has in a state's frame, left to right (its timeline, the same in every data set). The frames of the
+    /// craft mode have no free camera.</summary>
+    public static IReadOnlyList<Tool> ToolsOf(string frame) => frame switch
+    {
+        "default" => [Craft, Design, Blueprint, DesignSave, DesignLoad, Priority, Attribute, Demolish, Camera, Screenshot, Shop],
+        "default_craft" => [Craft, Design, Blueprint, DesignSave, DesignLoad, Priority, Attribute, Demolish, Screenshot, Shop],
+        "design" => [Craft, Design, Blueprint, DesignSave, DesignLoad, Attribute, Demolish, Camera, Screenshot, Shop],
+        "design_craft" => [Craft, Design, Blueprint, DesignSave, DesignLoad, Attribute, Demolish, Screenshot, Shop],
+        "blueprint" => [Craft, Design, Blueprint, BlueprintSave, BlueprintImport, BlueprintExport, Attribute, Demolish, Camera, Screenshot, Shop],
+        "blueprint_craft" => [Craft, Design, Blueprint, BlueprintSave, BlueprintImport, BlueprintExport, Attribute, Demolish, Screenshot, Shop],
+        "other" => [Camera, Screenshot],
+        "other_craft" => [Craft, Screenshot],
+        _ => [],
+    };
+
+    static readonly Tool[] HelpersTools = [Craft, Camera, Screenshot];
+
+    /// <summary>Port extension: the menu's buttons where there are no keys. A guest whom the owner lets build starts with the install key
+    /// (uiscenegame.cpp:1442), for which the guest's menu has no button; <see cref="ToggleCraftMode"/> lets this guest pass.</summary>
+    public IReadOnlyList<Tool> TouchTools => GetStateFrameName() is var frame && frame == "other" && host.InOwnersHouse && host.PlotMode != 2 ? HelpersTools : ToolsOf(frame);
 
     void Button(string name, bool? selected = null, bool? enabled = null)
     {

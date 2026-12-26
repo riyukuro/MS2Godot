@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
@@ -48,7 +49,7 @@ public sealed partial class PhoneShopWindow : PhoneTradeWindow
 
     protected override PhoneArea SheetArea => Details;
     protected override UiModel Data => controller.Model;
-    string Own(string name) => Games.TryGetValue(name, out var key) && T(key) is { Length: > 0 } s && s != key ? s.TrimEnd(' ', ':') : T(OwnKey + name);
+    string Own(string name) => Games.TryGetValue(name, out var key) && T(key) is { Length: > 0 } s && s != key ? OwnWords.GameWord(s.TrimEnd(' ', ':'), OwnKey + name, T(OwnKey + name)) : T(OwnKey + name);
     /// <summary>The texts that the client has itself, in every language of the data; ours stand in where it lacks one.</summary>
     static readonly Dictionary<string, string> Games = new()
     {
