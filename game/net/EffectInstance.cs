@@ -65,6 +65,8 @@ public sealed partial class EffectInstance : Node3D
         // (EffectMesh.BoundNodes) with Bones; its box centre (Godot's sort point, in the mesh's space), and at the last
         // placement its bound sphere and that sort point in this effect's space; the SortingOffset last written
         public bool Keyed, Bones; public Vector3 BoxMid, KeyC, SortAt; public float KeyR, Offset = float.NaN;
+        // the bound last given to the engine (NativeSort), in the mesh's own space
+        public Vector3 GivenC; public float GivenR = float.NaN;
         // the last value set on each per-frame shader parameter: a parameter is set again only when its value changes. A mesh
         // that is not drawn sets none (Idle): the time and form of its controllers now (At, AtStarted, HoScale), and which of
         // its values wait for the step that draws it again (CatchUpValues)
@@ -108,6 +110,8 @@ public sealed partial class EffectInstance : Node3D
         // the client's alpha key (AlphaKeys): Keyed for a blended, sorted quad system; its world bound in this effect's space
         // (QuadBound; HasKey once one is made) and the SortingOffset last written
         public bool Keyed, HasKey; public Vector3 KeyC; public float KeyR, Offset = float.NaN;
+        // the bound last given to the engine (NativeSort), in this effect's space
+        public Vector3 GivenC; public float GivenR = float.NaN;
         // drawn at copies (SetCopies): the copies' culling box, the MultiMesh's CustomAabb (DrawCopies); the key's bound, the
         // merged sphere of the system's bound at every copy (HasCopyKey once one is made, in this effect's space)
         public Aabb CopyBox; public bool HasCopyBox, HasCopyKey; public Vector3 CopyKeyC; public float CopyKeyR;
@@ -2325,7 +2329,7 @@ void fragment() {
     public override void _EnterTree()
     {
         inTree = true;
-        if (anyKeyed) KeysOn();
+        if (anyKeyed && NativeSort.Old) KeysOn();
         groundHost = GetParent() as Node3D;
         GlowEnter();   // a glowing effect's light under the path tracer (EffectInstance.Glow)
         // the mesh and particle shaders' culled side for the world the effect is placed in (RenderModes): checked on entering the tree,
@@ -2451,6 +2455,9 @@ void fragment() {
     internal static void AlphaKeys()
     {
         if (KeysPaused) return;
+#if MS2_TESTHOOKS
+        if (NativeSort.On && !SortCompare.Due) return;
+#endif
         long s0 = System.Diagnostics.Stopwatch.GetTimestamp();
         Viewport vp0 = null; Camera3D cam = null; Vector3 eye = default, fwd = default;
         for (int i = 0; i < keyedFx.Count; i++)
@@ -2489,11 +2496,17 @@ void fragment() {
             {
                 // one draw for every copy (DrawCopies), where the client draws each copy's: keyed on the merged bound of the
                 // copies (CopyKey), Godot's sort point being the copies' box centre
+#if MS2_TESTHOOKS
+                if (NativeSort.On) { Compare(ps.Node, "copied system", zg * ps.CopyKeyC, ps.CopyKeyR * zs, eye, fwd); continue; }
+#endif
                 float o = KeyOffset(zg, zs, eye, fwd, ps.CopyKeyC, ps.CopyKeyR, ps.CopyBox.GetCenter());
                 if (o != ps.Offset) { ps.Node.SortingOffset = ps.Offset = o; KeyWrites++; }
             }
             else if (copies == null && ps.Keyed && ps.HasKey && ps.Shown && ps.Count > 0 && ps.HasBox)
             {
+#if MS2_TESTHOOKS
+                if (NativeSort.On) { Compare(ps.Node, "system", zg * ps.KeyC, ps.KeyR * zs, eye, fwd); continue; }
+#endif
                 float o = KeyOffset(zg, zs, eye, fwd, ps.KeyC, ps.KeyR, ps.Box.GetCenter());
                 if (o != ps.Offset) { ps.Node.SortingOffset = ps.Offset = o; KeyWrites++; }
             }
@@ -2502,8 +2515,66 @@ void fragment() {
 
     static void WriteKey(MeshState ms, in Transform3D zg, float zs, Vector3 eye, Vector3 fwd)
     {
+#if MS2_TESTHOOKS
+        if (NativeSort.On)
+        {
+            Compare(ms.Node, ms.Skel != null ? "effect mesh on bones" : ms.Bones ? "effect skin" : ms.HasSkinFrame ? "effect mesh, skin frame" : "effect mesh", zg * ms.KeyC, ms.KeyR * zs, eye, fwd);
+            return;
+        }
+#endif
         float o = KeyOffset(zg, zs, eye, fwd, ms.KeyC, ms.KeyR, ms.SortAt);
         if (o != ms.Offset) { ms.Node.SortingOffset = ms.Offset = o; KeyWrites++; }
+    }
+
+#if MS2_TESTHOOKS
+    static void Compare(GeometryInstance3D node, string kind, Vector3 c, float r, Vector3 eye, Vector3 fwd)
+    {
+        if (node.IsVisibleInTree()) SortCompare.Take(node, (c - eye).Dot(fwd) - r, kind, node.GetViewport().GetCamera3D());
+    }
+#endif
+
+    /// <summary>
+    /// The engine's side of the key (<see cref="NativeSort"/>): it sorts a draw on its bound wherever the draw goes, so a mesh's
+    /// model bound is given once when the mesh is built, a mesh on its bones (FollowBones) its bones' spheres once, and only
+    /// what the step itself makes, a system's bound and that of a skin drawn whole (its bones moved, the mesh did not), is
+    /// given again when it changed.
+    /// </summary>
+    static void GiveMesh(MeshState ms)
+    {
+        var b = ms.Def.Mesh.Bound;
+        var c = new Vector3(b[0], b[1], b[2]);
+        float r = b[3];
+        // drawn at its node times the skin frame, its bound is at the node (Key)
+        if (ms.HasSkinFrame)
+        {
+            var back = ms.SkinFrame.AffineInverse();
+            (c, r) = (back * c, back.Basis.Column0.Length() * r);
+        }
+        NativeSort.Sphere(ms.Node.GetInstance(), c, r);
+    }
+
+    static void GiveBones(MeshState ms, Skin skin)
+    {
+        var em = ms.Def;
+        int n = em.BoundNodes.Length;
+        var binds = new int[n];
+        var at = new float[n * NativeSort.BindFloats];
+        for (int k = 0; k < n; k++)
+        {
+            binds[k] = Array.IndexOf(em.SkinNodes, em.BoundNodes[k]);
+            var sp = em.BoundSpheres.AsSpan(k * 4, 4);
+            NativeSort.BindSphere(skin.GetBindPose(binds[k]), new Vector3(sp[0], sp[1], sp[2]), sp[3], at.AsSpan(k * NativeSort.BindFloats));
+        }
+        NativeSort.Bones(ms.Node.GetInstance(), binds, at, Transform3D.Identity);
+    }
+
+    /// <summary>The bound (<paramref name="c"/>, <paramref name="r"/>) of a system in this effect's space, where its node is.</summary>
+    static void Give(PSys ps, Vector3 c, float r)
+    {
+        if (!NativeSort.On || (c == ps.GivenC && r == ps.GivenR)) return;
+        ps.GivenC = c; ps.GivenR = r;
+        NativeSort.Sphere(ps.Node.GetInstance(), c, r);
+        KeyWrites++;
     }
 
     /// <summary>The offset that makes Godot's depth of a draw whose sort point is <paramref name="sortAt"/> the client's key of
@@ -2663,8 +2734,21 @@ void fragment() {
             if (ms.Keyed && !KeysPaused)
             {
                 // a skin root keyed to scale 0 has no usable inverse (Invert): its bound keeps the last key
-                if (!ms.Bones) Key(ms, w, node);
-                else if (Invert(World(ms.Def.SkinRoot, t, camLocalFx)) is var ri && ri.IsFinite()) Key(ms, w, w * ri);
+                if (!ms.Bones) { if (NativeSort.Old) Key(ms, w, node); }
+                else if (Invert(World(ms.Def.SkinRoot, t, camLocalFx)) is var ri && ri.IsFinite())
+                {
+                    if (NativeSort.On)
+                    {
+                        Key(ms, Transform3D.Identity, ri);
+                        if (ms.KeyC != ms.GivenC || ms.KeyR != ms.GivenR)
+                        {
+                            ms.GivenC = ms.KeyC; ms.GivenR = ms.KeyR;
+                            NativeSort.Sphere(ms.Node.GetInstance(), ms.KeyC, ms.KeyR);
+                            KeyWrites++;
+                        }
+                    }
+                    if (NativeSort.Old) Key(ms, w, w * ri);
+                }
             }
         }
         ms.NotFinite = !finite;
@@ -2694,6 +2778,11 @@ void fragment() {
         ms.Node.Skeleton = ParentBones;                  // the skeleton is the parent (a new MeshInstance3D's path is empty: no skinning)
         ms.Skel = skel;
         ms.BoneLast = new Transform3D[em.SkinNodes.Length];
+        if (ms.Keyed && NativeSort.On)
+        {
+            if (ms.Bones) GiveBones(ms, skin);
+            else NativeSort.Sphere(ms.Node.GetInstance(), new Vector3(em.Mesh.Bound[0], em.Mesh.Bound[1], em.Mesh.Bound[2]), em.Mesh.Bound[3]);
+        }
     }
 
     /// <summary>Place for a mesh drawn on its bones (FollowBones): the skeleton's frame and its bones' poses this frame.
@@ -2711,7 +2800,7 @@ void fragment() {
         {
             bool all = !ms.Placed || ms.Repose || ms.NotFinite;
             if (all || frame != ms.LastFrame) { ms.Skel.Transform = frame; ms.LastFrame = frame; }
-            if (ms.Keyed && !KeysPaused) Key(ms, frame, frame);
+            if (ms.Keyed && NativeSort.Old && !KeysPaused) Key(ms, frame, frame);
             for (int k = 0; k < em.SkinNodes.Length; k++)
             {
                 if (!all && !ms.SkinDyn[k]) continue;
@@ -2739,7 +2828,9 @@ void fragment() {
         if (m.NoSort || m.Shimmer || m.Blend == BlendForm.Opaque) return;
         ms.Bones = !clone && em.BoundNodes != null;
         ms.Keyed = ms.Bones || m.Bound != null;
-        if (ms.Keyed) ms.BoxMid = ms.Node.Mesh.GetAabb().GetCenter();
+        if (!ms.Keyed) return;
+        if (NativeSort.On) { if (!ms.Bones) GiveMesh(ms); }
+        else ms.BoxMid = ms.Node.Mesh.GetAabb().GetCenter();
     }
 
     /// <summary>
@@ -3593,6 +3684,7 @@ void fragment() {
             var b = d.Bound;
             ps.KeyC = sysWorld * new Vector3(b[0], b[1], b[2]); ps.KeyR = psScale * b[3]; ps.HasKey = true;
         }
+        if (ps.Keyed && ps.HasKey && copies == null) Give(ps, ps.KeyC, ps.KeyR);
         // The culling box: the quads drawn so far, grown only, by a quarter of its size past the new quads when they leave it,
         // so it is set a few times per system and not per frame. A fixed 10 km box kept every system of a field drawn
         // wherever the camera was (165 field-model systems on 02020120). Without it Godot would recompute the box from the
@@ -3770,7 +3862,11 @@ void fragment() {
             // set only when it changes (the box grows only and the copies change on a switch), as Step sets ps.Box
             if (!ps.HasCopyBox || box != ps.CopyBox) { ps.MM.CustomAabb = ps.CopyBox = box; ps.HasCopyBox = true; CopyBoxWrites++; }
         }
-        if (ps.Keyed && ps.HasKey) CopyKey(ps);
+        if (ps.Keyed && ps.HasKey)
+        {
+            CopyKey(ps);
+            if (ps.HasCopyKey) Give(ps, ps.CopyKeyC, ps.CopyKeyR);
+        }
         if (total != ps.LastCount || resized) { ps.MM.VisibleInstanceCount = total; ps.LastCount = total; }
     }
 

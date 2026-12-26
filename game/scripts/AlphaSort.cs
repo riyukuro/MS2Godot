@@ -41,6 +41,10 @@ public partial class AlphaSort : Node
         /// <summary>The radius around <see cref="KeyPoint"/> that holds both the client's bound and Godot's box.</summary>
         internal float Reach;
         internal bool Ready;
+        /// <summary>The bound the engine has for the draw, in the draw's own space (<see cref="Give"/>).</summary>
+        internal Vector3 GivenCenter;
+        internal float GivenRadius;
+        internal bool Given;
         // a placed cube's draw: its place in the placed list, and whether it waits in the fresh list
         internal int At = -1;
         internal bool Fresh;
@@ -70,11 +74,48 @@ public partial class AlphaSort : Node
 
     public override void _EnterTree()
     {
+        if (NativeSort.On) foreach (var e in Entries) Give(e);
+        if (!NativeSort.Old) return;
         hook = Callable.From(Update);
         RenderingServer.Singleton.Connect(RenderingServer.SignalName.FramePreDraw, hook);
     }
 
-    public override void _ExitTree() => RenderingServer.Singleton.Disconnect(RenderingServer.SignalName.FramePreDraw, hook);
+    public override void _ExitTree()
+    {
+        if (NativeSort.Old) RenderingServer.Singleton.Disconnect(RenderingServer.SignalName.FramePreDraw, hook);
+    }
+
+    /// <summary>
+    /// Gives the engine the draw's bound once, in the draw's own space (<see cref="NativeSort"/>): the client's world bound, or for
+    /// a composite its box centre with no radius. The entry's radius is a world one, so the draw's scale is taken out of it.
+    /// </summary>
+    void Give(Entry e)
+    {
+        var node = e.Node;
+        node.SortingOffset = e.Extra;
+        if (e.Composite)
+        {
+            var box = node.CustomAabb.Size != Vector3.Zero ? node.CustomAabb : node.GetAabb();
+            e.GivenCenter = box.GetCenter();
+            e.GivenRadius = 0f;
+        }
+        else
+        {
+            var at = node.GlobalTransform;
+            e.GivenCenter = e.OnNode ? e.Center : at.AffineInverse() * (space.GlobalTransform * e.Center);
+            e.GivenRadius = e.Radius / at.Basis.Scale.X;
+        }
+        e.Given = true;
+        NativeSort.Sphere(node.GetInstance(), e.GivenCenter, e.GivenRadius);
+    }
+
+    /// <summary>The entry of a draw that stands for part of <paramref name="of"/>'s from now on, at the same place (the copies of a
+    /// batch that stopped moving).</summary>
+    internal static Entry Twin(Entry of, GeometryInstance3D node)
+    {
+        if (NativeSort.On && of.Given) NativeSort.Sphere(node.GetInstance(), of.GivenCenter, of.GivenRadius);
+        return new Entry { Node = node, Center = of.Center, Radius = of.Radius, Composite = of.Composite, Extra = of.Extra, Bound = of.Bound };
+    }
 
     /// <summary>
     /// Takes a draw that joined a running field: a placed cube's (CreateCube's entity is an alpha object as any other). The key
@@ -85,6 +126,7 @@ public partial class AlphaSort : Node
         if (e.At >= 0) return;
         e.At = placed.Count;
         placed.Add(e);
+        if (NativeSort.On) Give(e);
         Moved(e);
     }
 
@@ -113,6 +155,15 @@ public partial class AlphaSort : Node
         if (camera == null || !space.IsInsideTree()) return;
         var xf = camera.GlobalTransform;
         var proj = camera.GetCameraProjection();   // a zoom or a new window size shows other draws with the camera at rest
+#if MS2_TESTHOOKS
+        if (NativeSort.On)
+        {
+            if (!SortCompare.Due) return;
+            any = false;
+            foreach (var e in Entries) e.Ready = false;
+            foreach (var e in placed) e.Ready = false;
+        }
+#endif
         bool still = any && xf.IsEqualApprox(last) && proj == lastView;
         if (still && fresh.Count == 0) return;
         if (!still)
@@ -188,6 +239,9 @@ public partial class AlphaSort : Node
     {
         if (!e.Ready) Place(e);
         float key = (e.KeyPoint - cam).Dot(fwd) - e.Radius;
+#if MS2_TESTHOOKS
+        if (NativeSort.On) { if (e.Node.IsVisibleInTree()) SortCompare.Take(e.Node, key - e.Extra, e.Composite ? "field composite" : e.OnNode ? "placed" : "field", GetViewport().GetCamera3D()); return; }
+#endif
         e.Node.SortingOffset = Finite(cam.DistanceTo(e.GodotCenter) - key + e.Extra, e.Node);
         Writes++;
     }
@@ -290,6 +344,8 @@ public static class CharacterAlphaSort
         public bool Under;                // a skinned mesh right under its skeleton, at Place from it (nothing moves it there)
         public Transform3D Place;
         public bool Placed;               // Under and Place are read
+        public NativePoses.Slot Row;      // the place in the engine's poses its sort bound was given to (Give)
+        public bool Given;                // the engine has its bound
     }
 
     /// <summary>One skeleton's bone poses and transform as read in this <see cref="Update"/>: each read once per frame, however
@@ -510,7 +566,79 @@ public static class CharacterAlphaSort
         ReadBox(it);
         it.Listed = true;
         items.Add(it);
-        if (!hooked) { RenderingServer.FramePreDraw += Update; hooked = true; }
+        Give(it);
+        if (!hooked && NativeSort.Old) { RenderingServer.FramePreDraw += Update; hooked = true; }
+    }
+
+    /// <summary>A model mesh's bone spheres (ModelMesh.BoneBounds, in skin bone order) as the engine takes them: under the skin's
+    /// binds, and under the bones.</summary>
+    sealed class Spheres { public int[] Binds; public float[] OnBinds, OnBones; }
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelMesh, Spheres> spheresOf = new();
+
+    /// <summary>The spheres on the binds of <paramref name="skin"/> (null: only those on the bones); every skin of a model mesh has
+    /// the same bind poses (ModelBuilder.BindOf).</summary>
+    static Spheres SpheresOf(ModelMesh m, Skin skin)
+    {
+        var bb = m.BoneBounds;
+        if (!spheresOf.TryGetValue(m, out var s))
+        {
+            s = new Spheres { OnBones = new float[bb.Count * 4] };
+            for (int i = 0; i < bb.Count; i++) System.Array.Copy(bb[i].Bound, 0, s.OnBones, i * 4, 4);
+            spheresOf.Add(m, s);
+        }
+        if (s.Binds != null || skin == null) return s;
+        var used = ModelBuilder.JointMap(m)?.Used;
+        var binds = new int[bb.Count];
+        s.OnBinds = new float[bb.Count * NativeSort.BindFloats];
+        for (int i = 0; i < bb.Count; i++)
+        {
+            binds[i] = used == null ? bb[i].Bone : System.Array.IndexOf(used, bb[i].Bone);
+            var b = bb[i].Bound;
+            NativeSort.BindSphere(skin.GetBindPose(binds[i]), new Vector3(b[0], b[1], b[2]), b[3], System.MemoryExtensions.AsSpan(s.OnBinds, i * NativeSort.BindFloats));
+        }
+        s.Binds = binds;
+        return s;
+    }
+
+    /// <summary>
+    /// Gives the engine a listed mesh's bound (<see cref="NativeSort"/>), in the mesh's own space: once when it is listed, and
+    /// again only when it changes between a skeleton and the engine's poses (<see cref="Rebox(MeshInstance3D)"/>). The renderer
+    /// moves it with the mesh and its bones.
+    /// </summary>
+    static void Give(Item it, bool again = true)
+    {
+        if (!NativeSort.On) return;
+        var mi = it.Node;
+        var id = mi.GetInstance();
+        NativePoses.Slot row = null;
+        // a body that has given its place back is not drawn from it: what its meshes were given stays
+        if (BakedPlayer.Owners.TryGetValue(mi, out var player) && (row = player.Row) == null) return;
+        if (it.Given && !again && it.Row == row) return;   // only its box changed
+        it.Given = true;
+        if (it.Row != null && it.Row != row) it.Row.Unsort(id);
+        it.Row = row;
+        var frame = it.Skel != null ? Under(mi, it.Skel).AffineInverse() * (it.Bone >= 0 ? Transform3D.Identity : it.ToSkel) : Transform3D.Identity;
+        if (row != null && it.Bones != null) row.Sort(id, it.Bones, SpheresOf(it.Model, null).OnBones, frame);
+        else if (row != null && it.Bone >= 0)
+        {
+            var c = it.Local * it.Center;
+            row.Sort(id, [it.Bone], [c.X, c.Y, c.Z, ScaleX(it.Local.Basis) * it.Radius], frame);
+        }
+        else if (it.Bones != null && mi.Skin is { } skin)
+        {
+            var s = SpheresOf(it.Model, skin);
+            NativeSort.Bones(id, s.Binds, s.OnBinds, frame);
+        }
+        else NativeSort.Sphere(id, frame * it.Center, ScaleX(frame.Basis) * it.Radius);
+    }
+
+    /// <summary>The mesh's transform under its skeleton.</summary>
+    static Transform3D Under(MeshInstance3D mi, Skeleton3D skel)
+    {
+        var t = mi.Transform;
+        for (var p = mi.GetParent(); p != null && p != skel; p = p.GetParent())
+            if (p is Node3D n) t = n.Transform * t;
+        return t;
     }
 
     // each skeleton's poses, kept while it lives: a body that fades again and again must not follow its skeleton once more each time
@@ -656,6 +784,13 @@ public static class CharacterAlphaSort
         int i = items.IndexOf(it);
         if (i >= 0) { items[i] = items[^1]; items.RemoveAt(items.Count - 1); }
         it.Listed = false;
+        if (NativeSort.On)
+        {
+            if (it.Row != null) it.Row.Unsort(mi.GetInstance());
+            else NativeSort.Clear(mi.GetInstance());
+            it.Row = null;
+            it.Given = false;
+        }
         it.Offset = float.NaN;
         it.Poses = null;   // shared with the listed meshes of its skeleton: a rejoin takes theirs then, or reads its own
         mi.SortingOffset = 0f;
@@ -665,7 +800,7 @@ public static class CharacterAlphaSort
     /// sorts it by is read again.</summary>
     public static void Rebox(MeshInstance3D mi)
     {
-        if (byNode.TryGetValue(mi, out var it) && it.Listed) ReadBox(it);
+        if (byNode.TryGetValue(mi, out var it) && it.Listed) { ReadBox(it); Give(it, again: false); }
     }
 
     /// <summary>
@@ -679,7 +814,7 @@ public static class CharacterAlphaSort
         it.Skel = skel;
         it.Bone = bone;
         it.Local = local;
-        if (it.Listed) { SharePoses(it); ReadBox(it); }
+        if (it.Listed) { SharePoses(it); ReadBox(it); Give(it); }
     }
 
     /// <summary>The world bound (Godot space) of a registered mesh now.</summary>
@@ -796,6 +931,9 @@ public static class CharacterAlphaSort
     /// before is the first to need one again. An offset left alone stays the last written.</summary>
     public static void Update()
     {
+#if MS2_TESTHOOKS
+        if (NativeSort.On && !SortCompare.Due) return;
+#endif
         if (++frame == 0) frame = 1;
         cameraViewport = null; camera = null;
         for (int i = items.Count - 1; i >= 0; i--)
@@ -825,7 +963,7 @@ public static class CharacterAlphaSort
                     if (it.Under) it.Place = it.Node.Transform;
                 }
                 // its key follows the skeleton and the camera only, and neither moved since it was made
-                if (p.Still && it.Under && it.Bones == null && it.Skin == null && !float.IsNaN(it.Offset)) continue;
+                if (!NativeSort.Comparing && p.Still && it.Under && it.Bones == null && it.Skin == null && !float.IsNaN(it.Offset)) continue;
                 if (!it.Under && !it.Node.IsInsideTree()) continue;   // taken out while its skeleton stays
                 at = it.Under ? p.SkelGlobal() * it.Place : it.Node.GlobalTransform;
             }
@@ -840,6 +978,9 @@ public static class CharacterAlphaSort
             if (it.Culled && PastView(at, it.Box)) { it.Offset = float.NaN; continue; }
             var cam = cameraXf.Origin;
             var (c, r) = p != null ? WorldBound(it) : (at * it.Center, ScaleX(at.Basis) * it.Radius);
+#if MS2_TESTHOOKS
+            if (NativeSort.On) { if (it.Node.IsVisibleInTree()) SortCompare.Take(it.Node, (c - cam).Dot(cameraForward) - r, it.Row != null ? "posed body" : it.Bones != null ? "skinned body" : "rigid body", camera); continue; }
+#endif
             var box = it.Skin != null ? PosedBox(it.Skin, p, it.Box) : it.Box;
             var godotCenter = BoxCenter(at, box);
             float offset = AlphaSort.Finite(cam.DistanceTo(godotCenter) - ((c - cam).Dot(cameraForward) - r), it.Node);

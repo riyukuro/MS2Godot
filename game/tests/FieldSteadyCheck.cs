@@ -35,7 +35,8 @@ namespace Ms2Godot.Tests;
 /// casts stop for the last 300 frames and the end, not the peak, is held to the budget, beside the floor. --run N samples N
 /// frames (default 600); --census 1 prints the growth of the tree's nodes (class, script, parent) and of the tracked wrappers by
 /// type, --census 2 the wrappers only (both are slow and add wrappers of their own: for finding a leak, not for the verdict).
-/// --cost 1 also prints what a sampled frame costs (FieldSteadyCheck.Cost).
+/// --cost 1 also prints what a sampled frame costs (FieldSteadyCheck.Cost), --cost 2 its CPU time by thread; --pan 1 turns the
+/// camera a little to and fro all the time, as what follows the camera costs nothing while it rests.
 /// Quits with 0 when all three stay within, else 1; 2 when the field does not load in time.
 /// </summary>
 public partial class FieldSteadyCheck : Node
@@ -66,9 +67,11 @@ public partial class FieldSteadyCheck : Node
             if (args[i] == "--mobs") mobsArg = args[i + 1];
             if (args[i] == "--mob-mode") mobMode = args[i + 1];
             if (args[i] == "--cast-every") castEvery = int.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
-            if (args[i] == "--cost") costOn = args[i + 1] != "0";
+            if (args[i] == "--cost") { costOn = args[i + 1] == "1"; threadsOn = args[i + 1] == "2"; }
+            if (args[i] == "--pan") pan = args[i + 1] != "0";   // after the field has placed its camera
             if (args[i] == "--slack") slack = int.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
         }
+        if (pan) ProcessPriority = int.MaxValue;
         // stay on the root across the scene change
         CallDeferred(MethodName.Move);
     }
@@ -91,6 +94,7 @@ public partial class FieldSteadyCheck : Node
             return;
         }
         if (mobLayer != null) StepMobs();
+        if (pan) Pan();
 
         if (warm > 0)
         {
@@ -102,6 +106,7 @@ public partial class FieldSteadyCheck : Node
         int n = frames - loadedAt - Settle;
         if (n < 0) return;
         if (costOn) StepCost(n);
+        if (threadsOn) StepThreads(n);
         mobsQuiet = n > Run - MobQuiet;
         bool draining = MobsDraining(delta);
         long objects = (long)Performance.GetMonitor(Performance.Monitor.ObjectCount);   // every frame: a floor sees each phase of a cycle
@@ -124,6 +129,7 @@ public partial class FieldSteadyCheck : Node
         if (census) PrintCensusGrowth(startCensus, Census());
         PrintMobCasts();
         PrintCost();
+        if (threadsOn) GD.Print($"field steady: threads {threads}; sort writes field {sortWrites.field / (double)(Run - 10):0.0} body {sortWrites.body / (double)(Run - 10):0.0} effect {sortWrites.effect / (double)(Run - 10):0.0} a frame");
         long kept = floor - headFloor;
         GD.Print($"field steady: objects floor over the first {Tail} frames {headFloor}, over the last {floor} ({kept:+0;-0;+0})");
         if (objectGrowth >= 0 && kept > objectGrowth) ok = false;

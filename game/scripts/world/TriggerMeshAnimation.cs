@@ -97,7 +97,7 @@ public sealed class TriggerMeshAnimation
                 if (e.Node != node) continue;
                 // the batch's sort point, whichever of its copies are here
                 if (e.Composite && twin.CustomAabb.Size == Vector3.Zero) twin.CustomAabb = mm.GetAabb();
-                sorted.Add(new AlphaSort.Entry { Node = twin, Center = e.Center, Radius = e.Radius, Composite = e.Composite, Extra = e.Extra, Bound = e.Bound });
+                sorted.Add(AlphaSort.Twin(e, twin));
                 break;
             }
             parent.AddChild(twin);

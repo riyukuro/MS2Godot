@@ -42,6 +42,41 @@ public partial class FieldSteadyCheck
         costLast = Stopwatch.GetTimestamp();
     }
 
+    bool threadsOn, pan;
+    readonly ThreadCost threads = new();
+    Transform3D panFrom, panTo;
+
+    (long field, long body, long effect) sortWrites;
+
+    AlphaSort fieldSort;
+
+    static AlphaSort FindSort(Node at)
+    {
+        if (at is AlphaSort s) return s;
+        foreach (var c in at.GetChildren())
+            if (FindSort(c) is { } found) return found;
+        return null;
+    }
+
+    (long field, long body, long effect) SortWrites() => ((fieldSort ??= FindSort(GetTree().CurrentScene))?.Writes ?? 0, CharacterAlphaSort.OffsetWrites, EffectInstance.KeyWrites);
+
+    void StepThreads(int n)
+    {
+        if (n == 0) { ThreadCost.FindRenderThread(); costVp = GetViewport().GetViewportRid(); RenderingServer.ViewportSetMeasureRenderTime(costVp, true); }
+        else if (n == 10) { threads.Begin(); sortWrites = SortWrites(); }
+        else if (n > 10 && n < Run) threads.Frame(costVp);
+        else if (n == Run) { threads.End(); var s = SortWrites(); sortWrites = (s.field - sortWrites.field, s.body - sortWrites.body, s.effect - sortWrites.effect); }
+    }
+
+    // up to 3 degrees around the eye's own up axis, from wherever the field's camera is
+    void Pan()
+    {
+        if (GetViewport().GetCamera3D() is not { } cam) return;
+        if (cam.GlobalTransform != panTo) panFrom = cam.GlobalTransform;
+        cam.GlobalTransform = panFrom with { Basis = panFrom.Basis * new Basis(Vector3.Up, Mathf.DegToRad(3f) * Mathf.Sin(frames * 0.02f)) };
+        panTo = cam.GlobalTransform;
+    }
+
     void PrintCost()
     {
         if (!costOn || costWall.Count == 0) return;
