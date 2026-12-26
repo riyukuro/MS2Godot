@@ -126,15 +126,16 @@ public sealed class PhoneMeasure
 
     /// <summary>The box of what stands out from its ground around a place: of each row, more than half of the way from the colour at
     /// the row's left to <paramref name="color"/>, or without a colour more than <see cref="Far"/> from it. <paramref name="faint"/>: half
-    /// of that is enough, for what never gets its full colour (the dots of a small text) or has nearly the ground's (a dark edge).</summary>
-    (double X, double Y, double Right, double Bottom)? Drawn(double left, double top, double right, double bottom, PhoneRect within, uint? color, bool faint = false)
+    /// of that is enough, for what never gets its full colour (the dots of a small text) or has nearly the ground's (a dark edge).
+    /// <paramref name="from"/>: the column the ground is taken from, when it is not the first one.</summary>
+    (double X, double Y, double Right, double Bottom)? Drawn(double left, double top, double right, double bottom, PhoneRect within, uint? color, bool faint = false, int? from = null)
     {
         int x0 = Math.Max(within.X, (int)Math.Floor(left) - Room), x1 = Math.Min(within.Right, (int)Math.Ceiling(right) + Room);
         int y0 = Math.Max(within.Y, (int)Math.Floor(top) - Room), y1 = Math.Min(within.Bottom, (int)Math.Ceiling(bottom) + Room);
         int minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1;
         for (int y = y0; y < y1; y++)
         {
-            var ground = At(Math.Min(x0, (int)Math.Floor(left) - 2), y);     // a part may begin at the very edge of its list
+            var ground = At(from ?? Math.Min(x0, (int)Math.Floor(left) - 2), y);     // a part may begin at the very edge of its list
             for (int x = x0; x < x1; x++)
             {
                 var p = At(x, y);
@@ -303,11 +304,18 @@ public sealed class PhoneMeasure
             if (!PhoneArt.Owns(i.Name) || (i.Name == PhoneIcon.Fill && i != p.Icons[0])) continue;
             Pictures++;
             var clear = Between(s, room, at.X, at.Y, at.Right, at.Bottom);
-            var seen = Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null);
-            if (seen is not { } d) { Fault(a, NameOf(p), $"its picture {i.Name} is not drawn"); continue; }
             // a dark edge is not seen on a dark ground: what is seen of the same picture on the same ground
-            int from = Math.Min(Math.Max(clear.X, at.X - Room), at.X - 2);
+            int start = Math.Max(clear.X, at.X - Room), from = Math.Min(start, at.X - 2);
             Rect2I? Expected(int far) => art.Seen(i.Name, at.W, at.H, PhoneArt.Rgb(i.Color), y => { var g = At(from, at.Y + y); return Color.Color8((byte)g.R, (byte)g.G, (byte)g.B); }, far);
+            // a letter stands close before it: two pixels to the left is the letter and not the ground, which the picture's own clear edge shows
+            if (start > from && i.Name != PhoneIcon.Fill)
+            {
+                int before = from;
+                from = start;
+                if (Expected(Far / 2) is not { } own || at.X + own.Position.X <= start) from = before;
+            }
+            var seen = Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null, from: from);
+            if (seen is not { } d) { Fault(a, NameOf(p), $"its picture {i.Name} is not drawn"); continue; }
             // a picture in a slot's frame is seen to its own faint edge: it stands in the middle and is as good as whole
             static bool Fills((double X, double Y, double Right, double Bottom) d, PhoneRect at) => Math.Abs(d.X + d.Right - at.X - at.Right) <= 2 * Off
                 && Math.Abs(d.Y + d.Bottom - at.Y - at.Bottom) <= 2 * Off && Math.Min(d.Right - d.X, d.Bottom - d.Y) >= .8 * Math.Min(at.W, at.H);
@@ -320,7 +328,7 @@ public sealed class PhoneMeasure
             }
             else if (Expected(Far) is not { } e)
                 Fault(a, NameOf(p), $"nothing is seen of its picture {i.Name} on this ground");
-            else if (Beside(d, e) && !(p.Look == PhoneLook.Slot && Fills(d, at)) && !(Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null, faint: true) is { } fd
+            else if (Beside(d, e) && !(p.Look == PhoneLook.Slot && Fills(d, at)) && !(Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null, faint: true, from: from) is { } fd
                 && Expected(Far / 2) is { } fe && !Beside(fd, fe)))
                 Fault(a, NameOf(p), $"its picture {i.Name} is drawn at {d}, not at ({at.X + e.Position.X}, {at.Y + e.Position.Y}, {at.X + e.End.X}, {at.Y + e.End.Y})");
             Hold(at.X, at.Y, at.Right, at.Bottom, d.X, d.Right);
