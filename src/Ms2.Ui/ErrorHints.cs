@@ -46,7 +46,7 @@ public static class ErrorHints
     /// </summary>
     public static string FieldMoveHint(int error) =>
         FieldMoveError.Key(error) == FieldMoveError.DefaultKey
-            ? OwnWords.Of("Map transfer failed (error {0}). Please try again in a moment.", error)
+            ? OwnWords.Of("Map transfer failed (error {0}). Wait a moment, then try again.", error)
             : null;
 
     /// <summary>Appends <see cref="FieldMoveHint"/> when <paramref name="error"/> has no specific client string.</summary>

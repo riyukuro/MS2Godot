@@ -19,7 +19,7 @@ public class OwnWordsChoiceTests
         Assert.That(QuickSetupPlan.ModeLabels.Concat(QuickSetupPlan.InputLabels).Where(l => !OwnWords.Has(l)), Is.Empty);
         var labels = TextSizePolicy.Choices.Concat(TtsSpeaker.RateChoices).Select(c => c.Label).Where(l => l.Contains(' ')).ToList();
         Assert.That(labels, Has.Count.GreaterThanOrEqualTo(2));
-        Assert.That(labels.Where(l => !OwnWords.Has(l)), Is.Empty, "each needs a row in OwnWordsText and in every Own<Language>Text");
+        Assert.That(labels.Where(l => !OwnWords.Has(l)), Is.Empty, "each needs a text in translations/en.resx");
     }
 
     [TearDown]
@@ -29,7 +29,7 @@ public class OwnWordsChoiceTests
     [TestCase("de"), TestCase("es"), TestCase("pt"), TestCase("fr"), TestCase("jp"), TestCase("cn"), TestCase("kr")]
     public void TheButtonsOfTheDesignLabHaveDifferentWords(string folder)
     {
-        OwnWords.Tables = (folder == "kr" ? OwnKoreanText.Rows : OwnPhoneText.Languages[folder]).GetValueOrDefault;
+        OwnWords.Tables = OwnTexts.Of(folder).GetValueOrDefault;
         Assert.That(new[] { GameMakerText.Play, GameMakerText.Rate, GameMakerText.Report, GameMakerText.Withdraw, GameMakerText.Hide, GameMakerText.Unhide }, Is.Unique);
         Assert.That(new[] { GameMakerText.Save, GameMakerText.OpenFile, GameMakerText.Run }, Is.Unique);
     }
