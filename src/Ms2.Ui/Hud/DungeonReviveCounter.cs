@@ -1,4 +1,3 @@
-using System.Globalization;
 using Ms2.Formats.World;
 
 namespace Ms2.Ui.Hud;

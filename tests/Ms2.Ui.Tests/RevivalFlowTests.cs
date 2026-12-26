@@ -555,7 +555,8 @@ public class RevivalFlowTests
     public void DungeonReviveCounterFormatsWithInvariantCulture()
     {
         var root = RepoRoot();
-        string src = File.ReadAllText(Path.Combine(root, "src", "Ms2.Ui", "Hud", "DungeonReviveCounter.cs"));
+        // the counter's line is one of our own texts: their values are formatted in OwnWords
+        string src = File.ReadAllText(Path.Combine(root, "src", "Ms2.Formats", "World", "OwnWords.cs"));
         Assert.That(src, Does.Contain("CultureInfo.InvariantCulture"));
 
         var prev = CultureInfo.CurrentCulture;
