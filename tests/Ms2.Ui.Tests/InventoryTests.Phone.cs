@@ -85,6 +85,19 @@ public partial class InventoryTests
         return p;
     }
 
+    [Test, GameData, NonParallelizable]   // the language is one for the program
+    public void ThePhonesBagLooksNoWordsUpWhileItOnlyStandsThere()
+    {
+        try
+        {
+            Packs();
+            var p = LoadPhone();
+            p.Tap(p.W.Grid, "slot 0");
+            OwnWordsFrames.Idle("bag on a phone", () => { p.Now += .016; p.W.Settle(); });
+        }
+        finally { Ms2.Formats.World.OwnWords.Tables = null; }
+    }
+
     [Test, GameData]
     public void ATapOnThePhonesBagOnlyChoosesTheItem()
     {

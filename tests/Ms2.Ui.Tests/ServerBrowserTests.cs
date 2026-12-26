@@ -599,6 +599,19 @@ public class ServerBrowserTests
         }
     }
 
+    [Test, NonParallelizable]   // the language is one for the program
+    public void AnOpenBrowserLooksNoWordsUpWhileNothingHappens()
+    {
+        try
+        {
+            var w = Window(12);
+            OwnWordsFrames.Idle("server browser", () => { w.Now += .016; w.W.Advance(.016); });
+            var (_, phone) = Phone(12);
+            OwnWordsFrames.Idle("server browser on a phone", () => phone.Settle());
+        }
+        finally { OwnWords.Tables = null; }
+    }
+
     // ---- the page for fingers
 
     (Page P, ServerPhoneWindow W) Phone(int servers)

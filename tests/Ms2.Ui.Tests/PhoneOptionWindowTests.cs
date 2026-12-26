@@ -255,6 +255,19 @@ public class PhoneOptionWindowTests
         finally { Ms2.Formats.World.OwnWords.Tables = null; }
     }
 
+    /// <summary>What a window says is looked up when it is laid out, never while it only stands there.</summary>
+    [Test, GameData, NonParallelizable]   // the language is one for the program
+    public void AWindowThatOnlyStandsThereLooksNothingUp()
+    {
+        try
+        {
+            var c = new Win();
+            c.Page("m_touchSize");
+            OwnWordsFrames.Idle("options on a phone", () => { c.Now += .016; c.W.Settle(); c.Game.Dialog.Update(); });
+        }
+        finally { Ms2.Formats.World.OwnWords.Tables = null; }
+    }
+
     [Test, GameData]
     public void AFingerHeldOffersTheDefault()
     {
