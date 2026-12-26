@@ -70,7 +70,7 @@ public sealed partial class ChaosLightEffect : Node3D
 
     void AddLayers()
     {
-        if (owner != null && IsInstanceValid(owner)) { RemoteBakes.Leave(owner); Walk(owner); }
+        if (owner != null && IsInstanceValid(owner)) { RemotePoses.Leave(owner); Walk(owner); }
     }
 
     void Walk(Node n)

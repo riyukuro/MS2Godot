@@ -10,6 +10,7 @@
 #   SHADERCHECK_TIMEOUT   seconds the run may take (default 720; the scene stops itself at 600)
 #   SHADERCHECK_GAME      the game project folder to check (default game/ of this tree; a copy with a changed shader folder to try the check on)
 #   SHADERCHECK_MODE      parse: build every form but draw none (the shader language errors only; fast, also on lavapipe); unset: draw every form once
+#   SHADERCHECK_PART      k/n: only every n-th batch of forms, from the k-th (n runs side by side, each with its own SHADERCHECK_OUT, check all)
 #   GODOT                 the engine binary (default godot-mono)
 #   SHADERCHECK_INJECT    show or late: the scene logs a made-up error from a worker thread in its third batch (proves such errors fail the run)
 # The forms with RT are the path tracer's branch (the engine adds RT for its hit shaders, the game never defines it) parsed and

@@ -113,12 +113,12 @@ public sealed partial class InstanceUniformCensus : Node
         return t;
     }
 
-    /// <summary>The shader by its instance parameter names; a mesh on the baked npc route (AnimBake.Apply: bake_a/b/t, from
+    /// <summary>The shader by its instance parameter names; a mesh of a body the engine poses (AnimBake.Apply: bake_a, from
     /// ms2_bake_skin.gdshaderinc) is marked "baked".</summary>
     static string Shader(string[] names)
     {
         bool baked = names.Contains("bake_a");
-        var rest = names.Where(n => n is not ("bake_a" or "bake_b" or "bake_t")).ToArray();   // perf-ok: env-gated diagnostic
+        var rest = names.Where(n => n != "bake_a").ToArray();   // perf-ok: env-gated diagnostic
         string shader = rest.Contains("node_alpha") ? "character_lit" : rest.Contains("ms2_light_off") ? "field_lit"
             : rest.Length > 0 && System.Array.TrueForAll(rest, static n => n is "seq_alpha" or "seq_flip_base" or "seq_flip_glow") ? "field_glow" : rest.Length == 0 ? "bake_only" : string.Join("+", rest);   // perf-ok: env-gated diagnostic
         return baked ? "baked " + shader : shader;

@@ -24,6 +24,7 @@ public partial class RemoteWeaponCheck : Node3D
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
         AddChild(field);
+        RemoteLayer.GearPrepOff = true;   // the weapon is there with its packet (the wait for its model: remote_gear_change)
         var layer = new RemoteLayer(field, builder, 1) { ItemExists = _ => true };
         var fails = new List<string>();
         void Check(bool ok, string what) { if (!ok) fails.Add(what); }

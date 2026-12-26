@@ -503,7 +503,7 @@ public sealed partial class EffectPreload : Node
         part.Type != "nif" || string.IsNullOrEmpty(part.FilePath) || !part.FilePath.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)
             ? null : part.FilePath.Replace('\\', '/').ToLowerInvariant();
 
-    /// <summary>The worker's scenes: read and parsed, and their texture names looked up (no engine call).</summary>
+    /// <summary>The worker's scenes: read and parsed, their texture names looked up and their shaders translated.</summary>
     void ParseScenes(FilePrep f)
     {
         var parsed = new Dictionary<string, EffectScene>();
@@ -511,7 +511,9 @@ public sealed partial class EffectPreload : Node
         foreach (var entry in f.Entries)
         {
             var sc = parsed[entry] = CombatLayer.ParseScene(packs, mb.Spec, entry, "effect scene");
-            if (sc != null) TextureNames(sc, names);
+            if (sc == null) continue;
+            TextureNames(sc, names);
+            EffectInstance.ReadyShaders(sc);
         }
         var textures = new List<(string, string, string)>();
         var keys = new HashSet<string>();
@@ -554,7 +556,7 @@ public sealed partial class EffectPreload : Node
         foreach (var (key, archive, entry) in f.ToDecode)
         {
             if (dropped) break;
-            if (mb.DecodeOffThread(archive, entry) is { } img) images.Add((key, img));
+            if (mb.DecodeOffThread(archive, entry, true) is { } img) images.Add((key, img));   // a flipbook's frame is a texture of its own here too
         }
         lock (EngineCalls.Gate)
         {

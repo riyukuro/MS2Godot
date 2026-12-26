@@ -191,7 +191,11 @@ public partial class LiveSession
 
     /// <summary>vfunc_59(0x26, StateSummonData(uid, 0)) for a ride item: StateSummon reads the row's rideSummonCastTime or
     /// SummonRideeDuration itself.</summary>
-    void StartRideSummon(long uid, int rideeId) => SummonState.Start(uid, false, HeldItem);
+    void StartRideSummon(long uid, int rideeId)
+    {
+        SummonState.Start(uid, false, HeldItem);
+        remote?.ReadOwnRide(rideeId, Me?.User?.Gender ?? 1);   // the cast is the time its model is read in
+    }
 
     /// <summary>The riding row (GetRideeData), null for an unknown id.</summary>
     static RideData RideeRow(int rideeId)

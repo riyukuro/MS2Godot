@@ -631,12 +631,6 @@
   <data name="$s_ms2godot_setup_images" xml:space="preserve">
     <value>UI 이미지 읽는 중</value>
   </data>
-  <data name="$s_ms2godot_setup_players" xml:space="preserve">
-    <value>캐릭터 동작 준비 중</value>
-  </data>
-  <data name="$s_ms2godot_setup_lamps" xml:space="preserve">
-    <value>가로등 읽는 중</value>
-  </data>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>완료</value>
   </data>

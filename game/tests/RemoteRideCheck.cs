@@ -41,6 +41,7 @@ public partial class RemoteRideCheck : Node3D
     public override void _Ready()
     {
         packs = PackSet.Shared(Settings.DataDir);
+        RemoteLayer.GearPrepOff = true;   // a mount is there with its packet (the wait for its model: remote_ride_on)
         builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         builder.TextureArchives = builder.TextureArchives.Prepend(ModelBuilder.ModelArchive).ToArray();
         var body = new StaticBody3D { CollisionLayer = 1, Position = new Vector3(0, -50, 0) };

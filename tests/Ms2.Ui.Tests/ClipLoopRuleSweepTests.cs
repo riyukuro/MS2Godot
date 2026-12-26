@@ -11,7 +11,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>
 /// The whole list of clips whose loop mode the one rule (<see cref="KfCycle"/>: a clip runs by its kf's own cycle type,
 /// animationmanager.cpp:238-290, :365) changes from the rules it replaces: every npc model's sequence (the Npc pack's kfms,
-/// which NpcLayer and the npc bake loaded by name: Idle/Walk/Run and a non-Bore "Idle" looping, a talk or stun phase sequence
+/// which NpcLayer loaded by name: Idle/Walk/Run and a non-Bore "Idle" looping, a talk or stun phase sequence
 /// by its cycle, the rest once) and every pc action sequence of table/pcactiondata.xml on both bodies (ActionAnims: the
 /// Looping actions loop, STUN by its cycle, the rest once). Writes every change with its kf cycle to MS2_LOOP_SWEEP_OUT when
 /// set. The old rules are written out here, as they stood before the rule replaced them.

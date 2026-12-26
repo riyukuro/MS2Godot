@@ -1,0 +1,292 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 13:02:04 -0600
+Subject: [PATCH] Module ms2_pose: a part no clip moves stays where the clip
+ before left it
+
+A sequence often leaves out bones, or only the place or the size of one.
+The client then does not touch them: they keep what the sequence before
+gave them. Here such a part jumped to the first key of the idle sequence,
+or of whichever sequence was read first. A state now has a pose the
+clips before left (held), and api->leave() works it out when another clip
+takes over. During a fade a part only one of the two clips has keys for is
+that clip's alone, as the client shares out the weights.
+
+Core version 2: State is 8 bytes longer.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ modules/ms2_pose/ms2_pose_core.cpp   | 68 ++++++++++++++++++++++------
+ modules/ms2_pose/ms2_pose_core.h     | 23 ++++++----
+ modules/ms2_pose/ms2_pose_server.cpp | 40 ++++++++++++++--
+ modules/ms2_pose/ms2_pose_server.h   |  4 ++
+ 4 files changed, 109 insertions(+), 26 deletions(-)
+
+diff --git a/modules/ms2_pose/ms2_pose_core.cpp b/modules/ms2_pose/ms2_pose_core.cpp
+index cb66097..dee8c04 100644
+--- a/modules/ms2_pose/ms2_pose_core.cpp
++++ b/modules/ms2_pose/ms2_pose_core.cpp
+@@ -503,29 +503,56 @@ static Pose *scratch(int which, size_t n) {
+ 	return rooms[which].data();
+ }
+ 
++// The parts a clip has keys for, by bone; kept by each thread.
++static uint8_t *part_scratch(int which, size_t n) {
++	thread_local std::vector<uint8_t> rooms[2];
++	rooms[which].assign(n, 0);
++	return rooms[which].data();
++}
++
++// The pose under the clips' keys.
++static const Pose *under(const State &s) { return s.held ? s.held : s.model->fill.load(std::memory_order_acquire)->pose.data(); }
++
+ static void locals(const State &s, double now, Pose *o) {
+ 	const Model *m = s.model;
+ 	const size_t nb = m->bones.size();
+-	const Fill *f = m->fill.load(std::memory_order_acquire);
+-	memcpy(o, f->pose.data(), nb * sizeof(Pose));
+-	if (s.cur.clip) {
+-		apply(m, *s.cur.clip, clip_time(s.cur, now), o, nullptr);
+-	}
+-	if (s.prev.clip && s.fade_length > 0) {
+-		double w = (now - s.fade_start) / s.fade_length;
+-		if (w < 1) {
+-			w = std::max(0.0, w);
+-			Pose *a = scratch(1, nb);
+-			memcpy(a, f->pose.data(), nb * sizeof(Pose));
+-			apply(m, *s.prev.clip, clip_time(s.prev, now), a, nullptr);
+-			for (size_t i = 0; i < nb; i++) {
++	const Pose *base = under(s);
++	memcpy(o, base, nb * sizeof(Pose));
++	const double w = s.prev.clip && s.fade_length > 0 ? std::max(0.0, (now - s.fade_start) / s.fade_length) : 1;
++	if (!(w < 1)) {
++		if (s.cur.clip) {
++			apply(m, *s.cur.clip, clip_time(s.cur, now), o, nullptr);
++		}
++	} else {
++		uint8_t *in = part_scratch(0, nb), *out = part_scratch(1, nb);
++		if (s.cur.clip) {
++			apply(m, *s.cur.clip, clip_time(s.cur, now), o, in);
++		}
++		Pose *a = scratch(1, nb);
++		memcpy(a, base, nb * sizeof(Pose));
++		apply(m, *s.prev.clip, clip_time(s.prev, now), a, out);
++		// a part only one of the two has keys for is that one's alone: the weights are shared out among the clips that have
++		// a value (NiPoseBlender::ComputeNormalizedWeights)
++		for (size_t i = 0; i < nb; i++) {
++			const uint8_t both = in[i] & out[i], old = out[i] & ~in[i];
++			if (both & PART_T) {
+ 				for (int d = 0; d < 3; d++) {
+ 					o[i].t[d] = float(a[i].t[d] + (o[i].t[d] - a[i].t[d]) * w);
+ 				}
++			} else if (old & PART_T) {
++				memcpy(o[i].t, a[i].t, sizeof(float) * 3);
++			}
++			if (both & PART_S) {
+ 				o[i].s = float(a[i].s + (o[i].s - a[i].s) * w);
++			} else if (old & PART_S) {
++				o[i].s = a[i].s;
++			}
++			if (both & PART_R) {
+ 				if (memcmp(a[i].q, o[i].q, sizeof(float) * 4) != 0) {
+ 					store(slerp(load(a[i].q), load(o[i].q), w), o[i].q);
+ 				}
++			} else if (old & PART_R) {
++				memcpy(o[i].q, a[i].q, sizeof(float) * 4);
+ 			}
+ 		}
+ 	}
+@@ -535,6 +562,19 @@ static void locals(const State &s, double now, Pose *o) {
+ 	}
+ }
+ 
++static void leave(const State *s, double now, double seconds, Pose *o) {
++	const Model *m = s->model;
++	memcpy(o, under(*s), m->bones.size() * sizeof(Pose));
++	if (s->prev.clip && s->fade_length > 0) {
++		apply(m, *s->prev.clip, clip_time(s->prev, s->fade_start + s->fade_length), o, nullptr);
++	}
++	if (s->cur.clip) {
++		Play p = s->cur;
++		p.phase += seconds;
++		apply(m, *p.clip, clip_time(p, now), o, nullptr);
++	}
++}
++
+ static void globals(const Model *m, const Pose *l, Pose *o) {
+ 	for (int32_t b : m->order) {
+ 		int p = m->bones[b].parent;
+@@ -1354,7 +1394,7 @@ static const Clip *clip_sampled(Model *model, const Pose *poses, const uint8_t *
+ }
+ 
+ const Api *api() {
+-	static const Api a = { 1, int32_t(sizeof(State)), model_create, model_free, clip_read, clip_sampled, clip_fill, clip_free, pose_bones, pose_bone, clip_locals, clip_bounds, palette };
++	static const Api a = { 2, int32_t(sizeof(State)), model_create, model_free, clip_read, clip_sampled, clip_fill, clip_free, pose_bones, pose_bone, clip_locals, clip_bounds, palette, leave };
+ 	return &a;
+ }
+ 
+diff --git a/modules/ms2_pose/ms2_pose_core.h b/modules/ms2_pose/ms2_pose_core.h
+index 103b522..3d31933 100644
+--- a/modules/ms2_pose/ms2_pose_core.h
++++ b/modules/ms2_pose/ms2_pose_core.h
+@@ -85,6 +85,13 @@ struct Play {
+ 	int32_t pad;
+ };
+ 
++// Rotation x y z w, position, uniform scale.
++struct Pose {
++	float q[4];
++	float t[3];
++	float s;
++};
++
+ // An instance's state. The game writes it, the pose tasks read a copy taken once a frame.
+ struct State {
+ 	Model *model;
+@@ -98,13 +105,9 @@ struct State {
+ 	int32_t active; // 0: not evaluated
+ 	int32_t column, row; // where its palette starts in the texture, in texels
+ 	int32_t reserved;
+-};
+-
+-// Rotation x y z w, position, uniform scale.
+-struct Pose {
+-	float q[4];
+-	float t[3];
+-	float s;
++	// Every bone in its parent as the clips before left it: a part (position, rotation, scale) the playing clip has no keys for
++	// stays there, as in the client. Null: no clip played before, such a part has the model's own pose or the filled one.
++	const Pose *held;
+ };
+ 
+ struct Api {
+@@ -118,7 +121,8 @@ struct Api {
+ 	const Clip *(*clip_read)(Model *model, const uint8_t *bytes, int64_t length, const char *sequence, ClipInfo *info, char *error, int32_t error_size);
+ 	// A clip from poses sampled evenly over `duration`, frames * bone_count of them; mask: per bone 1 position, 2 rotation, 4 scale.
+ 	const Clip *(*clip_sampled)(Model *model, const Pose *poses, const uint8_t *mask, int32_t frames, double duration, int32_t loop);
+-	// The clip whose first frame the bones take that the playing clip has no keys for; later clips fill what is still missing.
++	// The clip whose first frame the bones take that neither the playing clip nor one before it has keys for; later clips fill
++	// what is still missing.
+ 	void (*clip_fill)(Model *model, const Clip *clip);
+ 	// The clip of the model's own controllers: it plays beside the others, over the bones it has keys for.
+ 	void (*clip_free)(Model *model, const Clip *clip);
+@@ -131,6 +135,9 @@ struct Api {
+ 	void (*clip_bounds)(const Model *model, const Clip *clip, const float *boxes, int32_t boxes_count, int32_t samples, float *out);
+ 	// The palette as the shader reads it: 8 floats an entry (rotation * 0.5 + 0.5, position, scale * 0.5 + 0.5).
+ 	void (*palette)(const State *state, double now, float *out);
++	// What the clips of `state` leave behind when another takes over at `now`: the clip fading out as its fade ends, over it the
++	// playing one, which goes on for `seconds` of its own time while it fades. The next state's `held`.
++	void (*leave)(const State *state, double now, double seconds, Pose *out);
+ };
+ 
+ const Api *api();
+diff --git a/modules/ms2_pose/ms2_pose_server.cpp b/modules/ms2_pose/ms2_pose_server.cpp
+index 8cca4e0..2c2aae4 100644
+--- a/modules/ms2_pose/ms2_pose_server.cpp
++++ b/modules/ms2_pose/ms2_pose_server.cpp
+@@ -188,15 +188,38 @@ void MS2PoseServer::_slot_free(MS2PoseServer *p_server, int32_t p_slot) {
+ 	if (--r.used == 0) {
+ 		r.width = 0;
+ 	}
++	if (st.held) {
++		s.dying_poses.push_back(const_cast<ms2pose::Pose *>(st.held));
++	}
+ 	st = ms2pose::State();
+ 	s.free_slots.push_back(p_slot);
+ 	s.live--;
+ 	if (Entries *&e = s.entries[p_slot]) {
+ 		s.dying_entries.push_back(e);
+ 		e = nullptr;
+-		if (!s.pending.load(std::memory_order_acquire)) {
+-			s._free_models();
+-		}
++	}
++	if (!s.pending.load(std::memory_order_acquire)) {
++		s._free_models();
++	}
++}
++
++void MS2PoseServer::_slot_hold(MS2PoseServer *p_server, int32_t p_slot, const ms2pose::Pose *p_poses) {
++	MS2PoseServer &s = *p_server;
++	ERR_FAIL_INDEX(p_slot, s.high);
++	ms2pose::State &st = s.states[p_slot];
++	ERR_FAIL_NULL(st.model);
++	ms2pose::Pose *held = nullptr;
++	if (p_poses) {
++		const size_t bytes = sizeof(ms2pose::Pose) * ms2pose::bone_count(st.model);
++		held = static_cast<ms2pose::Pose *>(memalloc(bytes));
++		memcpy(held, p_poses, bytes);
++	}
++	if (st.held) {
++		s.dying_poses.push_back(const_cast<ms2pose::Pose *>(st.held)); // the pose tasks may still read it
++	}
++	st.held = held;
++	if (!s.pending.load(std::memory_order_acquire)) {
++		s._free_models();
+ 	}
+ }
+ 
+@@ -217,6 +240,10 @@ void MS2PoseServer::_free_models() {
+ 		memdelete(e);
+ 	}
+ 	dying_entries.clear();
++	for (ms2pose::Pose *p : dying_poses) {
++		memfree(p);
++	}
++	dying_poses.clear();
+ }
+ 
+ // Room for p_rows rows: a new texture under the same Texture2D. What it held is written again by the next frame.
+@@ -341,7 +368,7 @@ MS2PoseServer::MS2PoseServer() {
+ 	states = static_cast<ms2pose::State *>(calloc(MAX_SLOTS, sizeof(ms2pose::State)));
+ 	texture.instantiate();
+ 	texture->get_rid(); // made here, not at a first use while the render thread sets it
+-	api = { ms2pose::api(), states, &clock, this, _slot_add, _slot_free, _model_free };
++	api = { ms2pose::api(), states, &clock, this, _slot_add, _slot_free, _model_free, _slot_hold };
+ 	body_api = { 1, BODY_BLOCK, BODY_ROWS, _body_add };
+ 	RS::get_singleton()->connect(SNAME("frame_pre_draw"), callable_mp(this, &MS2PoseServer::_frame));
+ }
+@@ -359,6 +386,11 @@ MS2PoseServer::~MS2PoseServer() {
+ 			dying_entries.push_back(e);
+ 		}
+ 	}
++	for (int i = 0; i < high; i++) {
++		if (states[i].held) {
++			dying_poses.push_back(const_cast<ms2pose::Pose *>(states[i].held));
++		}
++	}
+ 	_free_models();
+ 	free(states);
+ }
+diff --git a/modules/ms2_pose/ms2_pose_server.h b/modules/ms2_pose/ms2_pose_server.h
+index 7bc3fef..0dac453 100644
+--- a/modules/ms2_pose/ms2_pose_server.h
++++ b/modules/ms2_pose/ms2_pose_server.h
+@@ -63,6 +63,8 @@ public:
+ 		void (*slot_free)(MS2PoseServer *server, int32_t slot);
+ 		// Frees a model and its clips once no pose task can still read them; its slots must be free.
+ 		void (*model_free)(MS2PoseServer *server, ms2pose::Model *model);
++		// The slot's state keeps a copy of `poses` (one a bone) as its `held`; null: none.
++		void (*slot_hold)(MS2PoseServer *server, int32_t slot, const ms2pose::Pose *poses);
+ 	};
+ 
+ 	// Bodies with palette entries of their own: a player's, one table for each thing it wears, one after another. The meshes keep
+@@ -119,6 +121,7 @@ private:
+ 	double last_eval_usec = 0;
+ 	LocalVector<ms2pose::Model *> dying;
+ 	LocalVector<Entries *> dying_entries;
++	LocalVector<ms2pose::Pose *> dying_poses;
+ 	ObjectID camera;
+ 
+ 	void _frame();
+@@ -133,6 +136,7 @@ private:
+ 	static int32_t _body_add(MS2PoseServer *p_server, ms2pose::Model *p_model, const ms2pose::EntryDesc *p_entries, int32_t p_count, float *r_code);
+ 	static void _slot_free(MS2PoseServer *p_server, int32_t p_slot);
+ 	static void _model_free(MS2PoseServer *p_server, ms2pose::Model *p_model);
++	static void _slot_hold(MS2PoseServer *p_server, int32_t p_slot, const ms2pose::Pose *p_poses);
+ 
+ protected:
+ 	static void _bind_methods();
+-- 
+2.56.1
+

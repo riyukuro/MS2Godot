@@ -28,7 +28,7 @@ public partial class CubeDupCheck : Node3D
     const float Top = 150f;   // a cube's top above its entity
     const int Settle = 20, Half = 4, Crop = 160;
 
-    int fieldId = 63000056, frames = 40, frame;
+    int fieldId = 63000056, frames = 40, frame, skipped;
     System.Numerics.Vector3 at = new(1042.2f, 719.7f, 1651f);
     float yawDeg = 225f, pitchDeg = 48.4f, dist = 885f, driftDeg = 0.05f;
     string dir;
@@ -134,6 +134,13 @@ public partial class CubeDupCheck : Node3D
         int n = frame - Settle;
         var size = GetViewport().GetVisibleRect().Size;
         using var img = GetViewport().GetTexture().GetImage();
+        // the window took its size after this picture was drawn: the patches would lie outside it (a release engine reads there)
+        if (img.GetSize() != (Vector2I)size)
+        {
+            if (++skipped > 600) { GD.Print($"cube dup: FAIL the picture is {img.GetSize()} in a window of {size}"); GetTree().Quit(1); }
+            frame--;
+            return;
+        }
         // the patches are where this frame's camera put them (the camera moved after the frame before)
         Project(camera, dupTops, dupAt, size);
         Project(camera, singleTops, singleAt, size);

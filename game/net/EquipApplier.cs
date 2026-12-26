@@ -320,7 +320,9 @@ public sealed partial class EquipApplier
     {
         if (morphMeshes.TryGetValue((m, w), out var made)) return made;
         if (morphMeshes.Count >= MorphMeshesKept) morphMeshes.Clear();
-        var copy = m.WithPositions(CapPlacementMath.MorphedPositions(morph, w));
+        ModelMesh copy;
+        if (morphWork.Remove((m, w), out var work) && work.GetAwaiter().GetResult() is { } ahead) copy = ahead;
+        else { copy = m.WithPositions(CapPlacementMath.MorphedPositions(morph, w)); MorphMainMade++; }
         return morphMeshes[(m, w)] = (copy, mb.SharedMesh(copy));
     }
 
@@ -709,7 +711,6 @@ public sealed partial class EquipApplier
     void WeightHair(BuiltLook look)
     {
         if (!look.Parts.TryGetValue(EquipSlot.HR, out var hair) || hair.Item == null) return;
-        XElement row = null;
         float w0 = 0, w1 = 0;
         bool read = false;
         foreach (var (mi, m) in hair.Picks)
@@ -717,11 +718,7 @@ public sealed partial class EquipApplier
             if (m.HairMorph == null || !GodotObject.IsInstanceValid(mi)) continue;
             if (!read)
             {
-                row = FindItem(hair.Item.Id);
-                var pick = HairPlacement.Pick.ForItem(hair.Item.Uid, hair.Item.Id);
-                var slot = row?.Element("slots")?.Element("slot");
-                w0 = HairMorphMath.PartScale(slot, row?.Element("customize"), hair.Item.Appearance, 0, pick);
-                w1 = HairMorphMath.PartScale(slot, row?.Element("customize"), hair.Item.Appearance, 1, pick);
+                (w0, w1) = HairWeights(hair.Item);
                 if (w0.Equals(hair.HairWeight0) && w1.Equals(hair.HairWeight1)) return;
                 read = true;
             }
@@ -730,6 +727,16 @@ public sealed partial class EquipApplier
             (hair.Morphed ??= new())[mi] = copy;
         }
         if (read) (hair.HairWeight0, hair.HairWeight1) = (w0, w1);
+    }
+
+    /// <summary>A worn hair's two part scales, the weights of its morph meshes (<see cref="WeightHair"/>).</summary>
+    (float, float) HairWeights(EquipItem item)
+    {
+        var row = FindItem(item.Id);
+        var pick = HairPlacement.Pick.ForItem(item.Uid, item.Id);
+        var slot = row?.Element("slots")?.Element("slot");
+        return (HairMorphMath.PartScale(slot, row?.Element("customize"), item.Appearance, 0, pick),
+                HairMorphMath.PartScale(slot, row?.Element("customize"), item.Appearance, 1, pick));
     }
 
     /// <summary>
@@ -864,7 +871,7 @@ public sealed partial class EquipApplier
             if (n is BoneAttachment3D ba && ba.GetParent() is Skeleton3D s)
             {
                 int b = s.FindBone(ba.BoneName);
-                BakedPlayer.Pose(s);   // a baked body's skeleton holds the bake's pose only once posed
+                BakedPlayer.Pose(s);   // a posed body's skeleton holds the engine's pose only once posed
                 if (b >= 0) t = s.GetBoneGlobalPose(b) * t;
                 n = s;
                 continue;
@@ -930,7 +937,7 @@ public sealed partial class EquipApplier
             var skin = mi.Skin;
             var toSkel = InSkeleton(s, skel);
             var mats = new Transform3D[skin.GetBindCount()];
-            BakedPlayer.Pose(s);   // a baked body's skeleton holds the bake's pose only once posed
+            BakedPlayer.Pose(s);   // a posed body's skeleton holds the engine's pose only once posed
             for (int j = 0; j < mats.Length; j++) mats[j] = toSkel * BindPose(skin, s, j);
             var joints = ModelBuilder.JointMap(m)?.Compact ?? m.Joints;   // the skin's bind indices (ModelBuilder.BuildMesh)
             for (int v = 0; v < nv; v++)
@@ -1409,10 +1416,10 @@ public sealed partial class EquipApplier
             foreach (var part in look.Parts.Values)
             {
                 if (part.UgcMeshes is not { Count: > 0 } || UgcKeyOf(part.Item) != key) continue;
-                // another player on the baked pose route goes back to the skeleton before its materials change, as the
+                // another player on the posed route goes back to the skeleton before its materials change, as the
                 // effects that write them do (TextureOverrideEffect, ChaosLightEffect): Unbake would put back the materials
                 // saved at the swap, without the look, and the next swap would copy those
-                if (!left) { RemoteBakes.Leave(visual); left = true; }
+                if (!left) { RemotePoses.Leave(visual); left = true; }
                 ApplyUgcLook(part);
             }
         }

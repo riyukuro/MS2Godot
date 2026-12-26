@@ -85,7 +85,7 @@ public class KfmModelEntryTests
     /// (<see cref="KfmFile.Resolve"/>) against the old joins (the nif's path with its leading dots and slashes cut, a kf's file
     /// name, put in the KFM's folder). Two npc KFMs name their files in a sibling folder ("..\11003534\..."): the old joins
     /// found neither their nif nor their kfs. Every file the old joins found is the same file now, and no KFM whose nif was
-    /// found before gains a kf, so the npc bakes made before are unchanged (the two KFMs had no nif, so no bake).
+    /// found before gains a kf, so the npc models drawn before are unchanged (the two KFMs had no nif, so nothing was drawn).
     /// </summary>
     [Test, GameData]
     public void KfmFilesResolveFromTheKfmFolder()
@@ -126,7 +126,7 @@ public class KfmModelEntryTests
         TestContext.Out.WriteLine("kfs not in the archive: " + string.Join(", ", kfMissing.Take(60)));
         Assert.That(kfmCount, Is.GreaterThan(1000));
         Assert.That(moved, Is.Empty, "a file the old join found is another entry now:\n" + string.Join("\n", moved.Take(30)));
-        Assert.That(gained, Is.Empty, "a KFM whose nif was found before gains a kf (its bake changes):\n" + string.Join("\n", gained.Take(30)));
+        Assert.That(gained, Is.Empty, "a KFM whose nif was found before gains a kf (its animation changes):\n" + string.Join("\n", gained.Take(30)));
         Assert.That(nifFound, Is.GreaterThan(nifFoundOld), "the sibling-folder KFMs' nifs are found now");
         Assert.That(kfFound, Is.GreaterThan(kfFoundOld), "the sibling-folder KFMs' kfs are found now");
         int checkedKfms = 0;

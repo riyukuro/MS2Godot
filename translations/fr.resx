@@ -633,12 +633,6 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_setup_images" xml:space="preserve">
     <value>Lecture des images de l'interface</value>
   </data>
-  <data name="$s_ms2godot_setup_players" xml:space="preserve">
-    <value>Préparation des animations des personnages</value>
-  </data>
-  <data name="$s_ms2godot_setup_lamps" xml:space="preserve">
-    <value>Lecture des lampadaires</value>
-  </data>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>Terminé</value>
   </data>
