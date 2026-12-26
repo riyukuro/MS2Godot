@@ -91,6 +91,10 @@ public partial class WrapperRaceCheck : Node
         GC.KeepAlive(shader);
     }
 
+    // on its own, so that the waiting threads do not hold the shader: without optimization a method keeps what it had on the stack
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void LoadInto(Shader[] got, int n, string path) => got[n] = ResourceLoader.Load<Shader>(path);
+
     static void Loaded(List<string> fails)
     {
         const string path = "user://wrapper_race.gdshader";
@@ -133,7 +137,7 @@ public partial class WrapperRaceCheck : Node
         {
             while (!Volatile.Read(ref stop))
             {
-                try { got[n] = ResourceLoader.Load<Shader>(path); }
+                try { LoadInto(got, n, path); }
                 catch (Exception e)
                 {
                     Interlocked.Increment(ref thrown);
