@@ -30,6 +30,10 @@ public sealed partial class NameSignLookCheck : HeadSignLook
     // the original way leaves the moving parts at their first frame
     static int Frame => int.TryParse(Arg("--frame"), out int k) ? k : 0;
     protected override bool Judged => Frame == 0;
+    // Godot hands the edges a piece is clamped at to the pixel shader as 16 bit floats. In the movie's atlases of 1014 and 490 rows they
+    // miss the texel by up to half, so the last row of a stretched background's slice takes in the next one; the signs' page has 1024
+    // rows, where they are exact
+    protected override bool Rows => true;
 
     static readonly string[] Names = { "A", "Alice", "WWWWWWWWWWWW", "\uac00\ub098\ub2e4\ub77c", "\u98a8\u306e\u65c5\u4eba", "\u5192\u9669\u5c9b\u73a9\u5bb6", "\u0e1c\u0e39\u0e49\u0e40\u0e25\u0e48\u0e19", "J\u00f6rg \u00c9lan\u00e7on", "[Title of Titles] Someone" };
 

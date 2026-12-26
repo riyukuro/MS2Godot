@@ -39,6 +39,8 @@ public abstract partial class HeadSignLook : Node
     protected virtual Task Original() => Task.CompletedTask;
     /// <summary>Whether the pictures must be the same.</summary>
     protected virtual bool Judged => true;
+    /// <summary>Whether level lines one pixel high count apart, as upright ones do.</summary>
+    protected virtual bool Rows => false;
 
     protected void Fail(string what) => fails.Add(what);
 
@@ -119,7 +121,7 @@ public abstract partial class HeadSignLook : Node
         Way(true);
         await Original();
         using var c = await Drawn();
-        var (apart, lines, picture) = TargetBarLookDriver.Compare(a, b);
+        var (apart, lines, picture) = TargetBarLookDriver.Compare(a, b, Rows);
         var (again, _, second) = TargetBarLookDriver.Compare(a, c);
         second.Dispose();
         GD.Print($"{Title}: {name}: {Shown} signs, {apart} pixels differ clearly, {lines} in lines one pixel wide");

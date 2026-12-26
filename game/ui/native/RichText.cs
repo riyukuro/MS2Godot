@@ -561,15 +561,15 @@ public sealed partial class TextPainter
             if (set != g.K) Units(set = g.K);
             // the row too: a sum that is a hair under one counts as that one
             var at = new Vector2(OnGrid((x + g.X + g.OffsetX) / g.K), OnGrid((y + g.OffsetY) / g.K));
-            if (!shadow) { ts.FontDrawGlyph(g.Font, ci, g.Raster, at + g.Faux, g.Index, ink, Oversampling); continue; }
+            if (!shadow) { Glyph(ts, g.Font, ci, g.Raster, at + g.Faux, g.Index, ink, to.Pages); continue; }
             var offset = style.ShadowOffset / g.K;
-            if (style.Blur <= 0) { ts.FontDrawGlyph(g.Font, ci, g.Raster, at + offset + g.Faux, g.Index, ink, Oversampling); continue; }
+            if (style.Blur <= 0) { Glyph(ts, g.Font, ci, g.Raster, at + offset + g.Faux, g.Index, ink, to.Pages); continue; }
             float screen = g.Size * Scale;
             int shadowRamp = (int)TextNode.ShadowRampSize(screen);
             float blur = TextRescale.ShadowBlurKey(style.Blur * Scale, shadowRamp, screen);
             if (!block.Shadowed) GlyphShadow.Prepare(g.Font, shadowRamp, g.Index, blur, style.Strength);
             GlyphShadow.DrawOn(ci, g.Font, shadowRamp, g.Index, blur, style.Strength, new Vector2(at.X, MathF.Floor(at.Y)) + offset + g.Faux,
-                (float)g.Raster / shadowRamp, ink, to.Pages);
+                (float)g.Raster / shadowRamp, ink, to.Pages, Sheet);
         }
     }
 

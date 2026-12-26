@@ -159,7 +159,7 @@ public sealed partial class NativePictures
             var pictures = new NativePicture[count];
             for (int i = 0; i < count; i++)
             {
-                var picture = pictures[i] = new NativePicture();
+                var picture = pictures[i] = new NativePicture { OnSheet = onSheet };
                 // its own scale goes along for a picture with a grid, whose corners that scale leaves as they are
                 Walk(new Walker { Owner = this, To = picture }, scope, id, i, Transform2D.Identity, NativeArt.Matrix(c.Place));
                 if (picture.Left.Count > 0) Fail(symbol + ": " + picture.Left[0]);
@@ -221,7 +221,7 @@ public sealed partial class NativePictures
             NativePicture[] pictures = null;
             if (string.IsNullOrEmpty(c.Name) && c.Id >= 0 && (f.Scope.Read(c.Id)?.Frames ?? 1) <= 1)
             {
-                var picture = new NativePicture();
+                var picture = new NativePicture { OnSheet = onSheet };
                 Walk(new Walker { Owner = this, To = picture }, f.Scope, c.Id, 0, Transform2D.Identity);
                 if (picture.Left.Count > 0) Fail(symbol + ": " + picture.Left[0]);
                 pictures = new[] { picture };

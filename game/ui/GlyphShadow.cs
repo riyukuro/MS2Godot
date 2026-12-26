@@ -146,13 +146,17 @@ public partial class GlyphShadow : Node2D
     }
 
     /// <summary>Draws one glyph's shadow into a canvas item made without a node, from the rasters the fields share.
-    /// <paramref name="scale"/> is canvas units per shadow raster pixel; <paramref name="pages"/> keeps the pages drawn.</summary>
-    internal static void DrawOn(Rid canvas, Rid font, int ramp, long glyph, float blurKey, float strength, Vector2 at, float scale, Color color, List<Texture2D> pages)
+    /// <paramref name="scale"/> is canvas units per shadow raster pixel; <paramref name="pages"/> keeps the pages drawn. With
+    /// <paramref name="sheet"/> it is drawn from the signs' pages.</summary>
+    internal static void DrawOn(Rid canvas, Rid font, int ramp, long glyph, float blurKey, float strength, Vector2 at, float scale, Color color, List<Texture2D> pages,
+        bool sheet = false)
     {
         var e = Get(Key(font, ramp, glyph, blurKey, strength));
         if (e.Texture == null) return;
-        e.Texture.DrawRectRegion(canvas, new Rect2(at + e.Origin * scale, e.Size * scale), e.Region, color);
-        if (pages.Count == 0 || pages[^1] != e.Texture) pages.Add(e.Texture);
+        var (page, region) = (e.Texture, e.Region);
+        if (sheet && Native.SignSheet.Take(page, region) is { Page: { } shared } slot) (page, region.Position) = (shared, region.Position + slot.Shift);
+        page.DrawRectRegion(canvas, new Rect2(at + e.Origin * scale, e.Size * scale), region, color);
+        Native.SignSheet.Keep(pages, page);
     }
 
     /// <summary>Gives back the font atlas images <see cref="DrawOn"/> read.</summary>
@@ -281,7 +285,7 @@ public partial class GlyphShadow : Node2D
     /// Uploads every page written this frame, once. It is a deferred call queued by the frame's first write, so it runs after
     /// the queued redraws that wrote it and before the frame renders.
     /// </summary>
-    static void Flush()
+    internal static void Flush()
     {
         for (int i = 0; i < dirtyPages.Count; i++) dirtyPages[i].Upload();
         dirtyPages.Clear();

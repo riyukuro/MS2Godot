@@ -13,6 +13,8 @@ public struct PictureQuad
     /// <summary>The atlas page the piece lies in, for a piece found before its texture is asked for.</summary>
     public string File;
     public Rect2 Src, Dst;
+    /// <summary>How far <see cref="Src"/> was moved to its place in a page of <see cref="SignSheet"/>.</summary>
+    internal Vector2 Moved;
     public Transform2D Xf;
     /// <summary><see cref="Grey"/>: the movie takes its colours out; a canvas that shows such a state draws it with a material.</summary>
     public bool Turned, Add, Grey;
@@ -91,6 +93,9 @@ public sealed class NativePicture
 
     /// <summary>Its pieces have their textures (they are made on the main thread only).</summary>
     internal bool Ready;
+    /// <summary>Drawn from the signs' pages (<see cref="SignSheet"/>): its pieces go there when it is drawn first.</summary>
+    internal bool OnSheet;
+    bool moved;
     /// <summary>It has a whole image as a piece, whose size only the texture tells.</summary>
     internal bool NeedsTexture;
     /// <summary>Whether the symbol had a child the picture was to show.</summary>
@@ -124,15 +129,45 @@ public sealed class NativePicture
     /// <summary>Holds no texture until it is asked for again (<see cref="TakeTextures"/>).</summary>
     internal void LetGoTextures()
     {
-        Ready = false;
+        Ready = moved = false;
         for (int i = 0; i < Quads.Count; i++)
         {
             var q = Quads[i];
-            q.Tex = null;
+            Release(ref q);
             Quads[i] = q;
         }
         foreach (var quads in Moving())
-            for (int i = 0; i < quads.Length; i++) quads[i].Tex = null;
+            for (int i = 0; i < quads.Length; i++) Release(ref quads[i]);
+    }
+
+    static void Release(ref PictureQuad q)
+    {
+        q.Tex = null;
+        q.Src.Position -= q.Moved;
+        q.Moved = default;
+    }
+
+    void ToSheet()
+    {
+        if (moved || !Ready) return;
+        moved = true;
+        for (int i = 0; i < Quads.Count; i++)
+        {
+            var q = Quads[i];
+            ToSheet(ref q);
+            Quads[i] = q;
+        }
+        foreach (var quads in Moving())
+            for (int i = 0; i < quads.Length; i++) ToSheet(ref quads[i]);
+    }
+
+    static void ToSheet(ref PictureQuad q)
+    {
+        if (q.Tex == null || q.Outline != null || string.IsNullOrEmpty(q.File)) return;
+        if (SignSheet.Take(q.Tex, q.Src, q.File) is not { Page: { } page } slot) return;
+        q.Tex = page;
+        q.Src.Position += slot.Shift;
+        q.Moved = slot.Shift;
     }
 
     public bool HasAdd
@@ -177,6 +212,7 @@ public sealed class NativePicture
     /// <summary>Issues the quads of one blend mode into <paramref name="ci"/>, moved by <paramref name="at"/>.</summary>
     public void Draw(Rid ci, Vector2 at, Color modulate, bool add = false)
     {
+        if (OnSheet) ToSheet();
         foreach (var q in Quads) if (q.Add == add) Issue(ci, q, at, modulate);
     }
 
@@ -184,6 +220,7 @@ public sealed class NativePicture
     /// other: a canvas with an item for each such run keeps the order of a picture whose lights lie between its pieces.</summary>
     internal int DrawRun(Rid ci, int from)
     {
+        if (OnSheet) ToSheet();
         int i = from;
         for (; i < Quads.Count && Quads[i].Add == Quads[from].Add; i++) Issue(ci, Quads[i], Vector2.Zero, Colors.White);
         return i;
@@ -215,6 +252,7 @@ public sealed class NativePicture
     /// <paramref name="start"/> is the second they begin at; with <paramref name="still"/> they stand at that frame instead.</summary>
     public void Play(Rid ci, Vector2 at, double fps, double start, bool add = false, int still = -1)
     {
+        if (OnSheet) ToSheet();
         int next = 0;
         for (int i = 0; i <= Quads.Count; i++)
         {
@@ -298,6 +336,14 @@ public sealed partial class NativePictures
     public string Broken { get; private set; }
     public void Fail(string what) => Broken ??= what;
 
+    /// <summary>The pictures are drawn from the signs' pages (<see cref="SignSheet"/>), not from their atlases.</summary>
+    internal void DrawFromSheet()
+    {
+        onSheet = true;
+        foreach (var p in AllPictures()) p.OnSheet = true;
+    }
+    bool onSheet;
+
     bool preparing;
     /// <summary>The symbols flattened when they were drawn, not by <see cref="Prepare"/>.</summary>
     public readonly List<string> Late = new();
@@ -360,7 +406,7 @@ public sealed partial class NativePictures
     NativePicture Flatten(string symbol, int frame, Transform2D place, int nested, Func<string, string, bool> keep, string within, int from, int to,
         Vector2? fit = null, int outer = 0)
     {
-        var p = new NativePicture();
+        var p = new NativePicture { OnSheet = onSheet };
         if (Found(symbol) is { } f)
             Walk(new Walker { Owner = this, To = p, Nested = nested, Keep = keep, Within = within, From = from, UpTo = to, Frame = frame, Fit = fit }, f.Scope, f.Id, within == null ? frame : outer, place);
         else p.Left.Add("no symbol " + symbol);
@@ -568,7 +614,7 @@ public sealed partial class NativePictures
         var inner = TransformOf(symbol, child) ?? Transform2D.Identity;
         var box = (inner * Get(content).Bounds).Abs();
         float sx = box.Size.X > 0.0001f ? width / box.Size.X : 1;
-        var p = new NativePicture();
+        var p = new NativePicture { OnSheet = onSheet };
         var walker = new Walker { Owner = this, To = p, Nested = Walker.Plays, From = int.MinValue, UpTo = int.MaxValue };
         if (NativeArt.Box(outer.Scope.Read(outer.Id)?.Scale9) is var g && g.HasArea())
             Walk(walker, f.Scope, f.Id, 0, inner, Transform2D.Identity, new Grid

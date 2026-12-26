@@ -43,6 +43,8 @@ public abstract class HeadSignArt
         try
         {
             Art = NativeWindowArt.Finish(started, Assets, movie, ask);
+            Art.Pictures.DrawFromSheet();
+            Art.Text.FromSheet = true;
             what = Art.Pictures.Broken ?? LayOut(Art.Pictures) ?? Art.Pictures.Broken;
         }
         catch (Exception e) { what = e.Message; }
