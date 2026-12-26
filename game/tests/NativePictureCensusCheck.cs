@@ -111,6 +111,9 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, BootySignArt.Movie, BootySignArt.Ask, typeof(BootySignArt));
         Walk(set, assets, MarkSignArt.Movie, MarkSignArt.Ask, typeof(MarkSignArt));
         Walk(set, assets, QuestArrowSignArt.Movie, QuestArrowSignArt.Ask, typeof(QuestArrowSignArt));
+        Walk(set, assets, DamageSignArt.Movie, DamageSignArt.Ask, typeof(DamageSignArt));
+        Walk(set, assets, DamageWordArt.Movie, DamageWordArt.Ask, typeof(DamageWordArt));
+        Walk(set, assets, "uidamagefont_70400001", DamageFontArt.Ask, typeof(DamageFontArt));
         Walk(set, assets, ProfileSignArt.Movie, ProfileSignArt.Ask, typeof(ProfileSignArt));
         Walk(set, assets, EffectBalloonArt.Movie, EffectBalloonArt.Ask, typeof(EffectBalloonArt));
         Walk(set, assets, ShieldSignArt.Movie, ShieldSignArt.Ask, typeof(ShieldSignArt));

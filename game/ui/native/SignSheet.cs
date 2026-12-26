@@ -13,7 +13,7 @@ public static class SignSheet
 {
     const int Size = 1024, MaxPages = 6;
     /// <summary>A larger piece keeps its own texture: a few of them would fill a page.</summary>
-    const int Largest = 256;
+    const int Largest = 320;
 
     /// <summary>A copied piece: its page, and how far its texels moved.</summary>
     public readonly record struct Slot(Texture2D Page, Vector2 Shift);

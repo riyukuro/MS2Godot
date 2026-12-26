@@ -147,6 +147,16 @@ public sealed class NativePicture
         q.Moved = default;
     }
 
+    /// <summary>The quads as they are drawn, in the signs' pages when the picture is drawn from there: for who draws them on their own.</summary>
+    internal List<PictureQuad> Drawn
+    {
+        get
+        {
+            if (OnSheet) ToSheet();
+            return Quads;
+        }
+    }
+
     void ToSheet()
     {
         if (moved || !Ready) return;
@@ -289,6 +299,7 @@ public sealed partial class NativePictures
 {
     readonly NativeArt art;
     readonly string movie;
+    internal string Movie => movie;
     readonly Dictionary<(string Symbol, int Frame, Transform2D Place, int Nested, string Part, string Within, int Outer), NativePicture> cache = new();
     readonly List<PictureQuad> pieces = new();      // the ones of the picture being flattened
 
@@ -552,6 +563,20 @@ public sealed partial class NativePictures
         if (Found(symbol) is { } f)
             foreach (var k in f.Scope.Read(f.Id)?.Children ?? [])
                 if (k.Name == child && ClassOf(f.Scope, k) is { } c) return c;
+        return null;
+    }
+
+    /// <summary>The colour matrix filter (4 rows of 5) on the child a part of <see cref="Tracks"/> was made from, null without one.</summary>
+    internal float[] ColorMatrixOf(string symbol, NativeSweep.Part part)
+    {
+        if (Found(symbol) is not { } f) return null;
+        foreach (var k in f.Scope.Read(f.Id)?.Children ?? [])
+        {
+            if (k.Depth != part.Depth || k.First != part.First || k.Filters is not System.Text.Json.Nodes.JsonArray filters) continue;
+            foreach (var filter in filters)
+                if (filter?["matrix"] is System.Text.Json.Nodes.JsonArray { Count: 20 } m)
+                    return m.Select(static v => float.Parse(v.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        }
         return null;
     }
 

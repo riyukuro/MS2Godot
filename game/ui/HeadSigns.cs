@@ -105,7 +105,13 @@ public abstract class HeadSigns
     {
         live.Remove(this);
         Hold(false);
-        if (!Native) return;
+        LetGo();
+    }
+
+    /// <summary>What the engine draws is given back. Once: a layer that is freed hears of its end before it leaves the tree.</summary>
+    protected void LetGo()
+    {
+        if (!opened) return;
         DropAll();
         Close();
     }

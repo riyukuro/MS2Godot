@@ -24,6 +24,9 @@ public abstract class HeadSignArt
         (this.ask, this.started) = (ask, started);
     }
 
+    /// <summary>The worker is done with the movie: <see cref="Usable"/> does not wait.</summary>
+    internal bool Read => started.IsCompleted;
+
     protected NativeWindowArt Art { get; private set; }
 
     /// <summary>Whether the packs hold what the signs are drawn from. Waits for the worker the first time.</summary>

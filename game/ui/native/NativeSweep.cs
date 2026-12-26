@@ -25,7 +25,9 @@ public sealed class NativeSweep
         public NativePicture[] Pictures;
         public int First;
         public NativePicture At(int frame) => Pictures[Pictures.Length == 1 ? 0 : Math.Max(0, frame - First) % Pictures.Length];
+        /// <summary>Added light at the first frame; <see cref="Lights"/> has it for every frame when it changes, else null.</summary>
         public bool Add;
+        public bool[] Lights;
         public (Transform2D Xf, Color Mul)[] Frames;
         /// <summary>What each frame adds to the picture's colours, null when none does. <see cref="Draw"/> has no use for it: a canvas
         /// item's colour only multiplies.</summary>
@@ -194,6 +196,18 @@ public sealed partial class NativePictures
         return (frames, adds);
     }
 
+    static bool[] LightsOf(LayoutSymbol.Child c, int count)
+    {
+        bool[] lights = null;
+        foreach (var move in c.Moves)
+        {
+            if (move.Blend is not { } blend) continue;
+            if (lights == null) Array.Fill(lights = new bool[count], c.Blend == 8);
+            if (move.Frame < count) Array.Fill(lights, blend == 8, move.Frame, count - move.Frame);
+        }
+        return lights;
+    }
+
     readonly Dictionary<string, NativeSweep> tracks = new();
 
     /// <summary>How each child of the symbol moves and fades, for a canvas that steps through the frames itself. A child without a
@@ -227,7 +241,7 @@ public sealed partial class NativePictures
                 pictures = new[] { picture };
             }
             var (frames, adds) = FramesOf(c, s.Frames);
-            s.Parts.Add(new NativeSweep.Part { Name = string.IsNullOrEmpty(c.Name) ? null : c.Name, Depth = c.Depth, Pictures = pictures, First = c.First, Add = c.Blend == 8, Frames = frames, Adds = adds });
+            s.Parts.Add(new NativeSweep.Part { Name = string.IsNullOrEmpty(c.Name) ? null : c.Name, Depth = c.Depth, Pictures = pictures, First = c.First, Add = c.Blend == 8, Lights = LightsOf(c, frames.Length), Frames = frames, Adds = adds });
         }
         return s;
     }
