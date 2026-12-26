@@ -22,7 +22,8 @@ One file per language in `translations/`, in the .NET resource format (`.resx`),
 `en.resx` has every key with its English text and a note to translators (`comment`): where the text stands and what a
 placeholder is. The other files have the keys that are translated. The files are built into the program
 (`src/Ms2.Formats/World/OwnTexts.cs`), so a changed file needs a new build. The game has no string folder for any other
-language: a file for one is built in and never read.
+language: a file for one is built in and never read, and the tests give a warning. A second file for a language of the table
+(`pt.resx`, `pt-BR.resx`) is a fault: it would not be read either.
 
 ## Translating
 
@@ -35,13 +36,19 @@ the `data` element of a key from `en.resx`, without its `comment` and `weblate-f
   `ignore-newline-count` stands in a field that does not wrap: break it where your words need it.
 - Keep `<font ...>` and `</font>` (written `&lt;font ...&gt;` in the file) around the same words, and an `<img ...>` as it is.
   No other markup is read.
-- `max-length` is the room a button or label has, in letters. A Korean, Japanese or Chinese letter counts as two.
+- `max-length` is the room a button or label has, in letters. A Korean, Japanese or Chinese letter counts as two. A text
+  without it may be a little over twice as long as the English one, no longer.
 - Use the words the game itself has for a thing in that language.
 - A key that is missing or has no text shows the English. Leave a text you cannot translate empty; a copy of an English
   sentence is told as a fault.
 - Many of the present translations are machine written: corrections are welcome.
 
-The tests check all of this and name the language and the key: `dotnet test tests/Ms2.Formats.Tests --filter OwnTextFilesTests`.
+The tests check all of this and name the file, the language and the key: `dotnet test tests/Ms2.Formats.Tests --filter OwnTextFilesTests`.
+With the game's data set up they also look for sentences of the game in the files (`OwnTextCopyTests`).
+
+A fault that gets past them does not stop the game. A text with other values or markup than the English one is not used, and
+its place shows the English. A file that is no XML, is missing or has a DOCTYPE is told in the log with its name; the texts
+before the fault are used, and English stands for the rest.
 
 A language may be incomplete, but it does not lose what it had. `translations/kept.tsv` lists for each key the languages
 that have a text, and a text in that list may not go or become empty. `python3 tools/texts/kept.py` adds the new ones; run
@@ -89,7 +96,8 @@ For each key the client takes the first of:
 5. our own English text, `translations/en.resx`.
 
 So the data's own text always wins: our files only fill keys the data lacks or has only a placeholder for. A sentence with
-values whose translation asks for others than the English shows in English. A data set that carries a row for one of
+values whose translation asks for others than the English shows in English, whether it comes from our files or from a patch
+package. A data set that carries a row for one of
 these keys (the KMS data has the Limit Break rows, for example) keeps its own text.
 
 ## A translation in the game data
