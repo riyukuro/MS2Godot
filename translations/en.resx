@@ -878,14 +878,6 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Reading the client's UI images</value>
     <comment>Start screen, status line: the UI images are read.</comment>
   </data>
-  <data name="$s_ms2godot_setup_players" xml:space="preserve" weblate-flags="max-length:96">
-    <value>Baking the player animations</value>
-    <comment>Start screen, status line: the character animations are prepared.</comment>
-  </data>
-  <data name="$s_ms2godot_setup_lamps" xml:space="preserve" weblate-flags="max-length:96">
-    <value>Reading the lamps</value>
-    <comment>Start screen, status line: the street lamps' lights are read.</comment>
-  </data>
   <data name="$s_ms2godot_setup_done" xml:space="preserve" weblate-flags="max-length:96">
     <value>Done</value>
     <comment>Start screen, status line: this step is ready.</comment>

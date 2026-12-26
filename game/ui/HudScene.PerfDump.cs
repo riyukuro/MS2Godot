@@ -45,12 +45,12 @@ public partial class HudScene
         gateDumpFrom = DateTime.UtcNow;
     }
 
-    /// <summary>The other players' pose bake counters (swaps on and off the bake, swap tries that waited, items converted):
+    /// <summary>The other players' poses counters (swaps on and off the engine, swap tries that waited, items converted):
     /// a swap inside a window adds and frees body nodes there.</summary>
     static long[] GateBakeCounters() => new long[]
     {
-        Net.RemoteBakes.SwapsIn, Net.RemoteBakes.SwapsOut, Net.RemoteBakes.Retries, Net.RemoteBakes.ItemsConverted,
-        Net.RemoteBakes.ItemsWaited, Net.RemoteBakes.BodiesBaked,
+        Net.RemotePoses.SwapsIn, Net.RemotePoses.SwapsOut, Net.RemotePoses.Retries, Net.RemotePoses.ItemsMade,
+        Net.RemotePoses.ItemsWaited, Net.RemotePoses.BodiesMade,
     };
 
     /// <summary>A dialog's open gets the JIT names only.</summary>

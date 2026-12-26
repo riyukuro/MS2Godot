@@ -51,17 +51,20 @@ public sealed partial class FieldBuilder
     int prepTaken, prepUnused, prepDecoded, prepMainReads;
 
     /// <summary>Starts the model prep of <paramref name="map"/>'s entities (main thread, before <see cref="BuildSteps"/>):
-    /// each model the process's cache lacks, once, in entity order.</summary>
+    /// each model the process's cache lacks, once, in entity order, and with the day and night cycle a lamp model kept without
+    /// its head (<see cref="LampCentre"/>).</summary>
     public void StartPrep(FieldMap map)
     {
         if (prepRunning) return;
+        bool lampless(string key, string archive, string entry) =>
+            DayNight && NightGlow.LampModel(archive, entry) && NifCache.Peek<ModelAsset>(packs, key) is { LampHead: null };
         foreach (var e in map.Entities)
         {
             if (Ms2.Ui.FieldCollision.NifLlid(e) is not { } llid) continue;
             var (archive, entry) = assets.Resolve(llid);
             if (archive == null || entry == null) continue;
             string key = (archive + "/" + entry).ToLowerInvariant();
-            if (prepSlots.ContainsKey(key) || NifCache.HasModel(packs, key) || !packs.Exists(archive, entry)) continue;
+            if (prepSlots.ContainsKey(key) || (NifCache.HasModel(packs, key) && !lampless(key, archive, entry)) || !packs.Exists(archive, entry)) continue;
             var s = new PrepSlot { Archive = archive, Entry = entry, Index = prepOrder.Count };
             prepSlots[key] = s;
             prepOrder.Add(s);

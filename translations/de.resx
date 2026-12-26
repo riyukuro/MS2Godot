@@ -633,12 +633,6 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_setup_images" xml:space="preserve">
     <value>UI-Bilder werden gelesen</value>
   </data>
-  <data name="$s_ms2godot_setup_players" xml:space="preserve">
-    <value>Charakteranimationen werden vorbereitet</value>
-  </data>
-  <data name="$s_ms2godot_setup_lamps" xml:space="preserve">
-    <value>Straßenlampen werden gelesen</value>
-  </data>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>Fertig</value>
   </data>

@@ -6,7 +6,7 @@ namespace Ms2Godot;
 
 /// <summary>
 /// The clips of one model: each sequence's kf turned into an engine clip once, keyed by the sequence (its kfm id, or its name
-/// where the owner plays by name) and by whether the clip carries its bone tracks (a baked body's copy carries none), and
+/// where the owner plays by name) and by whether the clip carries its bone tracks (a posed body's copy carries none), and
 /// handed to every body of the model.
 /// <para>
 /// A clip runs by its kf's own cycle type and by nothing else (<see cref="KfCycle"/>): CAnimationManager::PlayAnimation

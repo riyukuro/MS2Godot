@@ -53,7 +53,7 @@ public sealed partial class OffscreenAnimation : Node
         public bool Started;   // a sequence started while stopped: its first frame takes no time (see Played)
         public double Owed;
         public Func<bool> MayStop;   // a live npc's: false keeps it running whether seen or not
-        public bool PoseFree;        // its clips move no bone (a baked body draws its pose from the clock): stops seen or not
+        public bool PoseFree;        // its clips move no bone (a posed body draws its pose from the clock): stops seen or not
         public bool Far;             // stopped as seen but far: its pose is updated once per SkipInterval
         public double Since;         // the time since its last far update (CMeshUpdateGate m_fLast)
         public Vector3 At;           // where Seen found its model node this frame
@@ -138,7 +138,7 @@ public sealed partial class OffscreenAnimation : Node
 
     /// <summary>Registers a live npc's player, which may hold sequences with signal listeners and text keys: it stops only while
     /// unseen and <paramref name="mayStop"/> says its pose is the only thing its clock drives until the next play, seek or read,
-    /// each of which <see cref="Settle"/>s it first. <paramref name="poseFree"/>: its clips move no bone (a baked body,
+    /// each of which <see cref="Settle"/>s it first. <paramref name="poseFree"/>: its clips move no bone (a posed body,
     /// <see cref="BakedPlayer"/>), so it stops on screen too whenever <paramref name="mayStop"/> allows.</summary>
     public void AddLive(AnimationPlayer player, Node3D space, float reach, Func<bool> mayStop, bool poseFree = false)
     {
@@ -246,7 +246,7 @@ public sealed partial class OffscreenAnimation : Node
         var model = sk?.GetParent();
         if (model?.GetNodeOrNull<AnimationPlayer>(PlayerPath) is { } p && gateOf.TryGetValue(p, out var g)) g.Settle(p);
         if (FreeControllers.Of(model) is { } own && gateOf.TryGetValue(own, out var og)) og.Settle(own);
-        BakedPlayer.Pose(sk);   // a baked body's skeleton holds no pose of its own: the bake's at the clock
+        BakedPlayer.Pose(sk);   // a posed body's skeleton holds no pose of its own: the engine's at the clock
     }
 
     /// <summary>Before a live npc's player plays or seeks (<see cref="AddLive"/>): pays the time it owes and lets it run again

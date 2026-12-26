@@ -21,9 +21,7 @@ namespace Ms2Godot.Tests;
 /// shadows, each playing its idle and, every 90 frames on its own offset, an attack. Prints <see cref="ThreadCost"/> over
 /// MS2_POSE_SECONDS (default 4), the draw calls and the memory over the empty scene. Then the first use of a model: 20
 /// models added one by one, each until its body is on its final route: the main thread and worker CPU time over the
-/// standing frames cost, the longest frame, and the time until then. MS2_POSE_STORE=folder: the bake files are kept there
-/// instead of the per-install folder (with MS2_POSE_COUNTS=none a new folder shows the first use without a bake file, a
-/// second run with it the first use with one).
+/// standing frames cost, the longest frame, and the time until then.
 /// Route native: the engine's own evaluation of the kf keys (<see cref="NativePoses"/>), in an engine that has the module.
 /// The first use runs twice: the first round of a process also pays for the compiling of the code it runs.
 /// Quits with 0 when every crowd was drawn on its route.

@@ -62,10 +62,6 @@ textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 
-ms2_anim_clock={
-"type": "float",
-"value": 0.0
-}
 ms2_cb_mode={
 "type": "int",
 "value": 0

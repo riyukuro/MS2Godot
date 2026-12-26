@@ -77,7 +77,7 @@ public partial class RemoteGearPrepCheck : Node3D
 
     void SetUp()
     {
-        Settings.BakedRemoteAnimation = false;
+        Settings.NativePlayerPoses = false;
         RemoteLayer.GearPrepOff = false;
         packs = PackSet.Shared(Settings.DataDir);
         layer = Layer(out field, out mb);
@@ -473,7 +473,7 @@ public partial class RemoteGearPrepCheck : Node3D
     }
 
     /// <summary>A body's drawn meshes: path, visibility, and per surface its vertex count and textures.</summary>
-    static List<string> Drawn(Node3D root)
+    internal static List<string> Drawn(Node3D root)
     {
         var list = new List<string>();
         if (root == null) return list;

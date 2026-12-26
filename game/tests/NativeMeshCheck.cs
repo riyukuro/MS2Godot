@@ -15,7 +15,8 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// The engine's reader of the model files (<see cref="NativeMeshes"/>) against <see cref="ModelData.Load"/>: every model of the archives in
 /// MS2_MESH_ARCHIVES (npcs and items), each MS2_MESH_STEP-th, read both ways. Every array, bind, count and flag of a mesh is equal, and the
-/// engine mesh each makes has the same surface to the byte (format, vertex, attribute, skin and index data, box). Needs an engine
+/// engine mesh each makes has the same surface to the byte (format, vertex, attribute, skin and index data, box), in the vertex format
+/// the workers have pipelines compiled for (<see cref="ModelBuilder.FormOf"/>). Needs an engine
 /// with the module; runs headless. Exit code 0 when all agree.
 /// </summary>
 public partial class NativeMeshCheck : Node
@@ -78,6 +79,16 @@ public partial class NativeMeshCheck : Node
         return null;
     }
 
+    // the vertex format a worker has the pipelines compiled for ahead (ModelBuilder.FormOf) against the made surface's: a
+    // skeleton's shader reads no joints, so there the joints and weights are left out
+    static string FormDiffers(ModelMesh m, bool uv2, ulong made)
+    {
+        const ulong joints = (ulong)(Mesh.ArrayFormat.FormatBones | Mesh.ArrayFormat.FormatWeights), version = (ulong)RenderingServer.ArrayFormat.FlagFormatCurrentVersion;
+        ulong plain = ModelBuilder.FormOf(m, uv2) & ~version, skinned = ModelBuilder.FormOf(m, uv2, bones: true) & ~version;   // the mesh tells its format without the version
+        if (plain != (made & ~joints)) return $"form ahead {plain:x}, made {made & ~joints:x}";
+        return m.Skinned && skinned != made ? $"skinned form ahead {skinned:x}, made {made:x}" : null;
+    }
+
     async Task Run()
     {
         if (!NativeMeshes.Use(true)) { Fail("this engine has no MS2NifServer"); return; }
@@ -125,6 +136,7 @@ public partial class NativeMeshCheck : Node
                             using var theirs = NativeMeshes.Make(q, q.Skinned ? NativeMeshes.JointMapOf(q, null) : null, uv2);
                             if (theirs == null) Fail($"{at} {q.Name}: no mesh");
                             else if (SurfaceDiffers(ours, theirs) is { } s) Fail($"{at} {q.Name}: surface {s}");
+                            else if (FormDiffers(q, uv2, (ulong)theirs.SurfaceGetFormat(0) & ~(ulong)RenderingServer.ArrayFormat.FlagFormatCurrentVersion) is { } f) Fail($"{at} {q.Name}: {f}");
                             made++;
                         }
                         if (Differs(p, q) is { } d) Fail($"{at} {q.Name}: {d}");

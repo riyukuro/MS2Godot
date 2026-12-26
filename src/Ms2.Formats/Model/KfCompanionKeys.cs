@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Xml;
 using System.Xml.Linq;
+using Ms2.Formats.Pack;
+using Ms2.Formats.Text;
 
 namespace Ms2.Formats.Model;
 
@@ -42,6 +45,48 @@ public static class KfCompanionKeys
                 (list ??= new()).Add((Time((string)k.Attribute("time")), text));
             }
             if (list != null) map[el.Name.LocalName] = list;
+        }
+        return map;
+    }
+
+    /// <summary><see cref="Parse"/> of an entry read as its inflate streams in, with no document built (a player body's is over
+    /// 1 MB of keys, a tenth of a second as a document); null when the archive has no such entry. A file the XML reader refuses is read
+    /// as <see cref="PackXml.Parse"/> takes it.</summary>
+    public static Dictionary<string, List<(double time, string text)>> Load(PackSet packs, string archive, string entry)
+    {
+        if (!packs.Exists(archive, entry)) return null;
+        try
+        {
+            using var s = packs.OpenRead(archive, entry);
+            using var text = PackXml.Reader(s);
+            return Read(text);
+        }
+        catch (Exception e) when (e is XmlException or System.IO.IOException) { return Parse(PackXml.Parse(packs.Read(archive, entry))); }
+    }
+
+    /// <summary><see cref="Parse"/> of the text, read forward only.</summary>
+    public static Dictionary<string, List<(double time, string text)>> Read(System.IO.TextReader text)
+    {
+        var map = new Dictionary<string, List<(double time, string text)>>(StringComparer.Ordinal);
+        using var x = XmlReader.Create(text, new XmlReaderSettings { IgnoreComments = true, IgnoreWhitespace = true, IgnoreProcessingInstructions = true });
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        bool ms2 = false, listed = false;
+        string name = null;
+        List<(double, string)> list = null;
+        // to the end, so that a broken tail is refused as the document's parse does
+        while (x.Read())
+        {
+            if (x.NodeType != XmlNodeType.Element) continue;
+            if (x.Depth == 0) ms2 = x.LocalName == "ms2";
+            else if (!ms2) continue;
+            else if (x.Depth == 1) { listed = seen.Add(x.LocalName); list = null; if (listed) name = x.LocalName; }
+            else if (listed && x.Depth == 2 && x.LocalName == "key" && x.NamespaceURI.Length == 0)
+            {
+                string key = x.GetAttribute("text");
+                if (string.IsNullOrEmpty(key)) continue;
+                if (list == null) map[name] = list = new();
+                list.Add((Time(x.GetAttribute("time")), key));
+            }
         }
         return map;
     }

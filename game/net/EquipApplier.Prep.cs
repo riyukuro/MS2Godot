@@ -17,6 +17,10 @@ namespace Ms2Godot.Net;
 /// </summary>
 public sealed partial class EquipApplier
 {
+    /// <summary>The dressed bodies move onto a pose texture (RemotePoses), so the worn models' shaders are made ready in those
+    /// forms too.</summary>
+    internal bool Posed;
+
     /// <summary>A read or decode the preps not yet taken share (main thread, but for the worker's fields).</summary>
     internal abstract class GearShared
     {
@@ -52,6 +56,11 @@ public sealed partial class EquipApplier
         public int RideId, MountGender;
         public Mount.Ahead Mount;
         public IReadOnlyDictionary<string, string> MountActions;
+        /// <summary>The body folder of a player's own model ("male", "female"), read with its files and the first sequences it plays
+        /// (<see cref="Movement.ActionAnims.ReadAhead"/>); null for a model that is none.</summary>
+        public string Body;
+        public Movement.ActionAnims.Act[] BodyActs;
+        public List<(string Key, ModelBuilder.ClipSamples Samples)> BodyClips;
         /// <summary>The read ran to its end (a model the read never reached, its batch failing, is left to the dress).</summary>
         public volatile bool Read;
     }
@@ -74,11 +83,21 @@ public sealed partial class EquipApplier
         internal int Gender, RideId;
         internal Ms2.Ui.Hud.PcItemUse.WornRule Rule;
         internal bool InBattle;
+        /// <summary>A change of a dressed body: its slots that change, and its held item (<see cref="PrepareChange"/>); null for a whole dress.</summary>
+        internal HashSet<EquipSlot> Only;
+        internal EquipItem Held;
+        internal (string Dir, string Nif, Movement.ActionAnims.Act[] Acts) Body;
+        /// <summary>Other reads of its player's arrival, done when the prep is.</summary>
+        internal Task Also;
         /// <summary>The item table files this prep waits for (<see cref="ListTables"/>).</summary>
         internal readonly List<Task> Tables = new();
         internal readonly List<GearModel> Models = new();
         internal readonly List<GearTexture> Textures = new();
         internal readonly HashSet<string> Listed = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The worn hair's and cap's models, whose morph meshes take the player's own weights (<see cref="ListMorphs"/>).</summary>
+        internal readonly List<(EquipItem Item, string Key, GearModel Model)> Morphed = new();
+        /// <summary>The workers on them.</summary>
+        internal readonly List<Task> Morphs = new();
         internal readonly List<string> Warnings = new();
         /// <summary>The textures whose pixels the take staged in the builder, let go (or handed back) after the dress.</summary>
         internal readonly List<GearTexture> Staged = new();
@@ -89,10 +108,13 @@ public sealed partial class EquipApplier
         public bool Late;
         /// <summary>How many of <see cref="Models"/> the texture stage or the effects' nif listing has looked at.</summary>
         internal int FxListed;
-        internal readonly long Started = Stopwatch.GetTimestamp();
-        /// <summary>The main thread's time since the prep started.</summary>
-        public double Ms => Stopwatch.GetElapsedTime(Started).TotalMilliseconds;
-        public bool Empty => Stage >= 0 && Models.Count == 0;
+        long started = Stopwatch.GetTimestamp();
+        /// <summary>It takes the place of <paramref name="before"/>, a change not worn yet: the player has waited since that one, so
+        /// change upon change cannot hold a body in its old gear for longer than one may.</summary>
+        internal void WaitsSince(GearPrep before) => started = before.started;
+        /// <summary>The time since the prep, or the first of the changes it replaces, started.</summary>
+        public double Ms => Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        public bool Empty => Stage >= 0 && Models.Count == 0 && Morphs.Count == 0;
     }
 
     /// <summary>Gear models workers read and textures workers decoded for a dress; gear models <see cref="Nif"/> read on
@@ -135,12 +157,34 @@ public sealed partial class EquipApplier
     /// <see cref="AddPart"/> takes them) and starts the worker on the ones no other prep reads (main thread). The item table
     /// files the items need and nobody read yet are read by the workers first. The effects the dress starts with them are listed too: the items' idle effects out of the battle
     /// stance, and with <paramref name="inBattle"/> also those in it (the player's stance is set right after its dress), and the
-    /// weapons' enchant glows, and the model of the mount <paramref name="rideId"/> the player rides.
+    /// weapons' enchant glows, and the model of the mount <paramref name="rideId"/> the player rides. <paramref name="body"/>: the
+    /// player's own model with the sequences it plays first, when no player has it yet (<see cref="BodyOf"/>). <paramref name="also"/>: other
+    /// reads of the arrival, which the prep is not done before.
     /// </summary>
     public GearPrep Prepare(IEnumerable<EquipItem> items, int gender, Ms2.Ui.Hud.PcItemUse.WornRule rule, bool inBattle = false,
-        int rideId = 0)
+        int rideId = 0, (string Dir, string Nif, Movement.ActionAnims.Act[] Acts) body = default, Task also = null)
     {
-        var p = new GearPrep { RideId = rideId, Items = items as List<EquipItem> ?? items.ToList(), Gender = gender, Rule = rule, InBattle = inBattle };
+        var p = new GearPrep { Also = also, Body = body, RideId = rideId, Items = items as List<EquipItem> ?? items.ToList(), Gender = gender, Rule = rule, InBattle = inBattle };
+        Advance(p, false);
+        return p;
+    }
+
+    /// <summary>
+    /// The prep of a change of a dressed body's worn items (<see cref="Reapply"/> with the same <paramref name="items"/> and
+    /// <paramref name="held"/>): only the slots a new model comes into, and the ones whose variant hangs on them. Null when none comes
+    /// (something is taken off, or a kept item changed), or this applier did not dress the body.
+    /// </summary>
+    public GearPrep PrepareChange(Node3D visual, IEnumerable<EquipItem> items, EquipItem held, bool inBattle)
+    {
+        if (!looks.TryGetValue(visual, out var was)) return null;
+        var worn = items as List<EquipItem> ?? items.ToList();   // perf-ok: once per change of a player's gear
+        var look = new BuiltLook { Gender = was.Gender, Rule = was.Rule };
+        HashSet<EquipSlot> only = null;
+        foreach (var (slot, key) in WornEquips.Shown(Drawn(WithHeld(look, worn, held), look)))
+            if (!was.Keys.TryGetValue(slot, out var k) || k.Id != key.Id) (only ??= new()).Add(slot);
+        if (only == null) return null;
+        only.UnionWith(VariantSlots);
+        var p = new GearPrep { Items = worn, Gender = was.Gender, Rule = was.Rule, InBattle = inBattle, Only = only, Held = held };
         Advance(p, false);
         return p;
     }
@@ -197,15 +241,16 @@ public sealed partial class EquipApplier
         int gender = p.Gender;
         bool inBattle = p.InBattle;
         var look = new BuiltLook { Gender = gender, Rule = p.Rule };
-        items = WithHeld(look, items, null);
+        items = WithHeld(look, items, p.Held);
         look.Shown = Drawn(items, look);
         (look.FoldCap, look.HairCap) = FoldCapOf(items, null, look);
         look.Worn = items as List<EquipItem> ?? items.ToList();   // perf-ok: once per player who comes into view, only when it is no list yet
+        if (p.Body.Dir != null) ListBody(p);
         if (p.RideId != 0) ListMount(p);
         bool glows = EnchantGlow && EnchantEffectShown();
         foreach (var item in look.Shown)
         {
-            if (item.Slot == EquipSlot.SK || item.Slot == EquipSlot.FD) continue;
+            if (item.Slot == EquipSlot.SK || item.Slot == EquipSlot.FD || p.Only?.Contains(item.Slot) == false) continue;
             var im = FindItem(item.Id);
             if (im == null) continue;
             if (IdleNamesOf(item.Id, out var idle))
@@ -223,8 +268,12 @@ public sealed partial class EquipApplier
                 string name = (string)asset.Attribute("name") ?? "";
                 if (first) { first = false; name = VariantName(look, item, name); }
                 bool attached = !string.IsNullOrEmpty((string)asset.Attribute("targetnode")) || (string)asset.Attribute("replace") == "1";
-                if (name.TrimEnd().EndsWith(".nif", StringComparison.Ordinal)) ListNif(p, name);
+                int had = p.Models.Count;
+                bool nif = name.TrimEnd().EndsWith(".nif", StringComparison.Ordinal);
+                if (nif) ListNif(p, name);
                 else if (attached) ListKfm(p, name);
+                if (item.Slot is EquipSlot.HR or EquipSlot.CP)
+                    p.Morphed.Add((item, nif ? NifKey(name).Key : null, p.Models.Count > had ? p.Models[^1] : null));
                 foreach (var a in slot.Elements("asset"))
                     if (a != asset && (string)a.Attribute("pony") == "1" && ForGender(a, gender)) ListKfm(p, (string)a.Attribute("name") ?? "");
             }
@@ -241,6 +290,24 @@ public sealed partial class EquipApplier
         if (Array.IndexOf(mb.TextureArchives, archive) < 0) mb.TextureArchives = [.. mb.TextureArchives, archive];
         Ref(p, gearModels[key] = new GearModel { Key = key, Archive = archive, Entry = entry });
     }
+
+    void ListBody(GearPrep p)
+    {
+        string entry = p.Body.Dir + "/" + p.Body.Nif, key = ModelBuilder.ModelArchive + "/" + entry;
+        if (nifs.ContainsKey(key) || !p.Listed.Add(key) || !packs.Exists(ModelBuilder.ModelArchive, entry)) return;
+        if (!gearModels.TryGetValue(key, out var m))
+            gearModels[key] = m = new GearModel { Key = key, Archive = ModelBuilder.ModelArchive, Entry = entry, Body = p.Body.Dir, BodyActs = p.Body.Acts };
+        Ref(p, m);
+    }
+
+    /// <summary>The player model a taken prep read (<see cref="Prepare"/>'s body), with the clips read with it; null for one none
+    /// read. The clips are given once.</summary>
+    public ModelData BodyOf(string dir, string nif, out List<(string Key, ModelBuilder.ClipSamples Samples)> clips)
+    {
+        bodyClips.Remove(dir, out clips);
+        return nifs.GetValueOrDefault(ModelBuilder.ModelArchive + "/" + dir + "/" + nif);
+    }
+    readonly Dictionary<string, List<(string Key, ModelBuilder.ClipSamples Samples)>> bodyClips = new();
 
     void ListKfm(GearPrep p, string name)
     {
@@ -294,6 +361,59 @@ public sealed partial class EquipApplier
         return p.Models.Count > had;
     }
 
+    /// <summary>The meshes of the worn hair and cap at the player's own weights (<see cref="WeightHair"/>, <see cref="PlaceCap"/>), those no
+    /// player had yet: a worker makes them, for the dress to take (<see cref="MorphMesh"/>). The models are read.</summary>
+    void ListMorphs(GearPrep p)
+    {
+        List<(ModelMesh Mesh, float Weight, TaskCompletionSource<ModelMesh> Done)> make = null;
+        foreach (var (item, key, gear) in p.Morphed)
+        {
+            if ((key == null ? null : nifs.GetValueOrDefault(key) ?? gearModels.GetValueOrDefault(key)?.Data) is not { } md && (md = gear?.Data) == null) continue;
+            foreach (var m in md.Meshes)
+            {
+                float w;
+                if (item.Slot == EquipSlot.HR && m.HairMorph != null)
+                {
+                    var (w0, w1) = HairWeights(item);
+                    w = HairMorphMath.PartOf(m.FileName) == 1 ? w1 : w0;
+                }
+                else if (item.Slot == EquipSlot.CP && m.CapMorph != null && CapPlacementMath.AttachMode(FindItem(item.Id)?.Element("customize")) == 0) w = CapPlacementMath.MorphWeight(item.Appearance);
+                else continue;
+                if (morphMeshes.ContainsKey((m, w))) continue;
+                if (morphWork.TryGetValue((m, w), out var running)) { p.Morphs.Add(running); continue; }
+                if (morphWork.Count >= MorphMeshesKept) morphWork.Clear();
+                var done = new TaskCompletionSource<ModelMesh>(TaskCreationOptions.RunContinuationsAsynchronously);
+                morphWork[(m, w)] = done.Task;
+                p.Morphs.Add(done.Task);
+                (make ??= new()).Add((m, w, done));
+            }
+        }
+        p.Morphed.Clear();
+        if (make != null) Task.Run(() => MakeMorphs(make));
+    }
+
+    /// <summary>The morph meshes workers make or made for a dress that has not taken them, by mesh and weight (main thread).</summary>
+    readonly Dictionary<(ModelMesh, float), Task<ModelMesh>> morphWork = new();
+    /// <summary>Morph meshes the workers made, and those the main thread made itself (for logs and checks).</summary>
+    public static int MorphWorkerMade, MorphMainMade;
+
+    /// <summary>The worker's morph meshes: each a copy at its weight, its engine mesh made with it. One that fails is left to the dress.</summary>
+    static void MakeMorphs(List<(ModelMesh Mesh, float Weight, TaskCompletionSource<ModelMesh> Done)> batch)
+    {
+        foreach (var (m, w, done) in batch)
+        {
+            ModelMesh copy = null;
+            try
+            {
+                copy = m.WithPositions(CapPlacementMath.MorphedPositions(m.HairMorph ?? m.CapMorph, w));
+                ModelBuilder.MeshAhead(copy);
+                System.Threading.Interlocked.Increment(ref MorphWorkerMade);
+            }
+            catch (Exception ex) { copy = null; EngineCalls.Warn($"gear prep: morph of {m.Name}: {ex.Message}"); }
+            finally { done.SetResult(copy); }
+        }
+    }
+
     static void Ref(GearPrep p, GearModel m) { m.Refs++; p.Models.Add(m); }
 
     /// <summary>Moves a prep's workers on: false while a read or decode it needs runs (<paramref name="wait"/> waits for
@@ -313,7 +433,7 @@ public sealed partial class EquipApplier
                     }
                     if (ListTables(p)) continue;
                     ListGear(p);
-                    p.Stage = p.Models.Count == 0 ? 3 : 0;
+                    p.Stage = p.Models.Count == 0 && p.Morphed.Count == 0 ? 3 : 0;
                     continue;
                 case 0:
                     // the models no worker reads yet are this prep's batch
@@ -327,6 +447,7 @@ public sealed partial class EquipApplier
                 case 1:
                     if (!Done(p.Models, wait, p)) return false;
                     if (ListEffectNifs(p)) { p.Stage = 0; continue; }
+                    ListMorphs(p);
                     p.Stage = 2;
                     // the textures no cache holds and no worker decodes yet are this prep's batch; the others are waited for
                     List<GearTexture> decode = null;
@@ -353,9 +474,15 @@ public sealed partial class EquipApplier
                     continue;
                 case 2:
                     if (!Done(p.Textures, wait, p)) return false;
+                    foreach (var t in p.Morphs) if (!t.IsCompleted) { if (!wait) return false; t.Wait(); }
                     p.Stage = 3;
                     continue;
                 default:
+                    if (p.Also is { IsCompleted: false } also)
+                    {
+                        if (!wait) return false;
+                        try { also.Wait(); } catch (AggregateException) { }   // read again by the spawn, which throws
+                    }
                     return true;
             }
         }
@@ -378,7 +505,7 @@ public sealed partial class EquipApplier
     }
 
     /// <summary>The worker's models: each kfm read for its nif, each nif read and parsed as <see cref="Nif"/> reads it, and
-    /// the texture files their meshes name looked up (no engine call). A model every prep let go meanwhile is skipped.</summary>
+    /// the texture files their meshes name looked up; their shaders are translated here too (ModelBuilder.ReadyShaders). A model every prep let go meanwhile is skipped.</summary>
     void ReadGear(List<GearModel> batch)
     {
 #if MS2_TESTHOOKS
@@ -422,6 +549,7 @@ public sealed partial class EquipApplier
                 m.Data = mb.ReadModelOff(m.Archive, m.Entry, warnings);
                 if (warnings.Count > 0) m.Warnings = warnings;
                 NativeMeshes.Ahead(m.Data);
+                ModelBuilder.ReadyShaders(m.Data, plain: true, baked: Posed);
                 System.Threading.Interlocked.Increment(ref GearWorkerReads);
                 (names ??= new(StringComparer.OrdinalIgnoreCase)).Clear();
                 (keys ??= new(StringComparer.Ordinal)).Clear();
@@ -431,6 +559,7 @@ public sealed partial class EquipApplier
                     if (mb.FindQuiet(n) is { Entry: not null } at && ModelBuilder.TextureKey(at.Archive, at.Entry) is var key && keys.Add(key))
                         textures.Add((key, at.Archive, at.Entry));
                 m.Textures = textures;
+                if (m.Body != null) m.BodyClips = Movement.ActionAnims.ReadAhead(packs, mb, m.Data, m.Body, m.BodyActs);
                 m.Read = true;
             }
             catch (Exception ex) { m.Error = ex.Message; m.Data = null; m.Kfm = null; m.Fx = null; m.Mount = null; m.Read = true; }
@@ -485,6 +614,7 @@ public sealed partial class EquipApplier
                 {
                     nifs[m.Key] = m.Data == null ? null : mb.Adopt(m.Archive, m.Entry, m.Data);
                     if (m.Data != null) GearReadOff++;
+                    if (m.BodyClips != null) { bodyClips[m.Body] = m.BodyClips; m.BodyClips = null; }
                 }
             }
             Unref(m);

@@ -8,7 +8,7 @@ namespace Ms2Godot;
 /// parameters the material has set), without asking the rendering server each time. <c>Resource.Duplicate</c> walks the
 /// material's property list: the shader's uniform list (<c>get_shader_parameter_list</c>) and each uniform's default
 /// (<c>shader_get_parameter_default</c>). Both return a value, so with a separate render thread each one waits for the
-/// render thread to finish the frame before: one NPC bake made 16 such waits per material, and the warp into a town of
+/// render thread to finish the frame before: one npc model made 16 such waits per material, and the warp into a town of
 /// NPCs held one frame for 3 s. Here the uniform names are asked once per shader and kept; a copy sets the parameters
 /// the source holds (<see cref="ShaderMaterial.GetShaderParameter"/> reads the material's own cache, no server call).
 /// </summary>

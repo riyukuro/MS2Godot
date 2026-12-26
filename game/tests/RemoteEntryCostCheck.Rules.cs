@@ -12,7 +12,8 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// The rules of other players coming into view (res://tests/remote_entry.tscn, both data sets):
 /// <list type="bullet">
-/// <item>the first entry of players in new gear, on mounts, reads no item table, gear model or mount model on the main thread;</item>
+/// <item>the first entry of players in new gear, on mounts, reads no item table, gear model or mount model and
+/// decodes no texture on the main thread;</item>
 /// <item>what the workers read draws the same as what the main thread reads (every mesh, its vertices, textures, colours);</item>
 /// <item>players ready together are dressed over the frames in the order they came, one a frame when the time is spent,
 /// with their own packets after them; all at once behind a loading cover;</item>
@@ -27,20 +28,28 @@ public partial class RemoteEntryCostCheck
         for (int i = 0; i < 5; i++) await Frame();
         Check(rides.Count > 0, "no riding row for the riders");
 
-        // the bodies stay on their skeletons: when a player takes the baked route is not what this compares
-        Settings.BakedRemoteAnimation = false;
         // new gear, new mounts, nothing kept: the workers read it all
         NifCache.Clear();
         var g = Group(10);
         int tables0 = EquipApplier.TableMainReads, gear0 = EquipApplier.GearMainReads, mounts0 = Mount.ModelsRead, forced0 = RemoteLayer.GearForcedTakes;
         int data0 = EquipApplier.ItemDataMainReads, mountsOff0 = Mount.ModelsReadOff, late0 = RemoteLayer.GearHoldTimeouts;
+        int morphs0 = EquipApplier.MorphMainMade, morphsOff0 = EquipApplier.MorphWorkerMade;
+        mb.DecodedKeys = new();
         g.ForEach(Send);
         await Shown(g);
+        // every texture of them is the workers', the mounts' too: they are built after the dress
+        var decoded = mb.DecodedKeys.Where(k => !k.Contains("/item_face/")).ToList();
+        mb.DecodedKeys = null;
+        Check(decoded.Count == 0, $"{decoded.Count} textures decoded on the main thread (0 expected), first {decoded.FirstOrDefault()}");
         int tables = EquipApplier.TableMainReads - tables0, gear = EquipApplier.GearMainReads - gear0, mounts = Mount.ModelsRead - mounts0, data = EquipApplier.ItemDataMainReads - data0;
         GD.Print($"remote entry: {g.Count} players, main thread reads: {tables} item tables, {data} item data, {gear} gear models, {mounts} mounts; workers {EquipApplier.TableReadsOff} tables, " +
             $"{Mount.ModelsReadOff - mountsOff0} mounts, {EquipApplier.GearFxReadOff} item effects; {RemoteLayer.GearHoldTimeouts - late0} preps past their time");
         Check(tables == 0 && data == 0 && gear == 0 && mounts == 0, $"main thread reads: {tables} item tables, {data} item data, {gear} gear models, {mounts} mounts (0 expected)");
         Check(Mount.ModelsReadOff > mountsOff0, "no mount was read by a worker");
+        // the hair and cap meshes at each player's own weights
+        int morphs = EquipApplier.MorphMainMade - morphs0, morphsOff = EquipApplier.MorphWorkerMade - morphsOff0;
+        GD.Print($"remote entry: {morphs} hair and cap morph meshes made on the main thread, {morphsOff} by workers");
+        Check(morphs == 0 && morphsOff > 0, $"{morphs} morph meshes made on the main thread (0 expected), {morphsOff} by workers (some expected)");
         var off = Signature();
         await Gone(g);
 

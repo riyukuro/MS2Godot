@@ -1,0 +1,341 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 08:01:29 -0600
+Subject: [PATCH] Module ms2_pose: a body with its own list of bones and binds
+
+A model has one list of palette entries, so everything that hangs on its bones has to be a part of the model. A dressed player
+wears other things than the next one. get_body_api adds a slot with a list of its own: the meshes' tables one after another, each
+beginning at a multiple of 8 entries, so that a mesh is drawn with the row's code plus the place of its table. The model, its
+clips and the state stay as they are, and a game that does not ask for the new method sees no difference.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ modules/ms2_pose/ms2_pose_core.cpp   | 17 +++--
+ modules/ms2_pose/ms2_pose_core.h     |  4 ++
+ modules/ms2_pose/ms2_pose_server.cpp | 92 ++++++++++++++++++++++++----
+ modules/ms2_pose/ms2_pose_server.h   | 23 +++++++
+ 4 files changed, 119 insertions(+), 17 deletions(-)
+
+diff --git a/modules/ms2_pose/ms2_pose_core.cpp b/modules/ms2_pose/ms2_pose_core.cpp
+index 3827972..cb66097 100644
+--- a/modules/ms2_pose/ms2_pose_core.cpp
++++ b/modules/ms2_pose/ms2_pose_core.cpp
+@@ -365,6 +365,7 @@ struct Model {
+ };
+ 
+ int entry_count(const Model *model) { return int(model->entries.size()); }
++int bone_count(const Model *model) { return int(model->bones.size()); }
+ 
+ static Model *model_create(const BoneDesc *bones, int32_t bone_count, const char *names, const EntryDesc *entries, int32_t entry_count) {
+ 	Model *m = new Model;
+@@ -622,11 +623,14 @@ static inline void entry_pose(const Pose &g, const EntryDesc &e, Pose &o) {
+ 	compose(g, bind, o);
+ }
+ 
+-static void palette(const State *s, double now, float *o) {
+-	const Model *m = s->model;
+-	Pose *g = scratch(2, m->bones.size());
++void palette_of(const State *s, double now, const EntryDesc *entries, int32_t entry_count, float *o) {
++	Pose *g = scratch(2, s->model->bones.size());
+ 	pose_bones(s, now, g);
+-	for (const EntryDesc &e : m->entries) {
++	for (int32_t i = 0; i < entry_count; i++, o += 8) {
++		const EntryDesc &e = entries[i];
++		if (size_t(e.bone) >= s->model->bones.size()) { // -1: an unused place
++			continue;
++		}
+ 		Pose p;
+ 		entry_pose(g[e.bone], e, p);
+ 		bounded(p);
+@@ -637,10 +641,11 @@ static void palette(const State *s, double now, float *o) {
+ 		o[5] = p.t[1];
+ 		o[6] = p.t[2];
+ 		o[7] = p.s * 0.5f + 0.5f;
+-		o += 8;
+ 	}
+ }
+ 
++static void palette(const State *s, double now, float *o) { palette_of(s, now, s->model->entries.data(), int32_t(s->model->entries.size()), o); }
++
+ static void clip_bounds(const Model *m, const Clip *clip, const float *boxes, int32_t boxes_count, int32_t samples, float *o) {
+ 	State s = {};
+ 	s.model = const_cast<Model *>(m);
+@@ -657,7 +662,7 @@ static void clip_bounds(const Model *m, const Clip *clip, const float *boxes, in
+ 		pose_bones(&s, samples > 1 ? clip->duration * i / (samples - 1) : 0, g.data());
+ 		for (int e = 0; e < n; e++) {
+ 			const float *b = boxes + e * 6;
+-			if (b[0] > b[3]) {
++			if (b[0] > b[3] || size_t(m->entries[e].bone) >= nb) {
+ 				continue;
+ 			}
+ 			Pose p;
+diff --git a/modules/ms2_pose/ms2_pose_core.h b/modules/ms2_pose/ms2_pose_core.h
+index 5ee705b..103b522 100644
+--- a/modules/ms2_pose/ms2_pose_core.h
++++ b/modules/ms2_pose/ms2_pose_core.h
+@@ -137,5 +137,9 @@ const Api *api();
+ 
+ // How many entries the model's palette has.
+ int entry_count(const Model *model);
++int bone_count(const Model *model);
++
++// The palette of a body with entries of its own (what it wears) in place of the model's; an entry of no bone (-1) is left as it is.
++void palette_of(const State *state, double now, const EntryDesc *entries, int32_t entry_count, float *out);
+ 
+ } // namespace ms2pose
+diff --git a/modules/ms2_pose/ms2_pose_server.cpp b/modules/ms2_pose/ms2_pose_server.cpp
+index ef59b01..8cca4e0 100644
+--- a/modules/ms2_pose/ms2_pose_server.cpp
++++ b/modules/ms2_pose/ms2_pose_server.cpp
+@@ -38,6 +38,7 @@
+ 
+ void MS2PoseServer::_bind_methods() {
+ 	ClassDB::bind_static_method(get_class_static(), D_METHOD("get_api"), &MS2PoseServer::get_api);
++	ClassDB::bind_static_method(get_class_static(), D_METHOD("get_body_api"), &MS2PoseServer::get_body_api);
+ 	ClassDB::bind_static_method(get_class_static(), D_METHOD("get_texture"), &MS2PoseServer::get_texture);
+ 	ClassDB::bind_static_method(get_class_static(), D_METHOD("set_camera", "camera"), &MS2PoseServer::set_camera);
+ 	ClassDB::bind_static_method(get_class_static(), D_METHOD("get_stats"), &MS2PoseServer::get_stats);
+@@ -50,6 +51,11 @@ int64_t MS2PoseServer::get_api() {
+ 	return int64_t(uintptr_t(&singleton->api));
+ }
+ 
++int64_t MS2PoseServer::get_body_api() {
++	get_api();
++	return int64_t(uintptr_t(&singleton->body_api));
++}
++
+ Ref<Texture2D> MS2PoseServer::get_texture() {
+ 	ERR_FAIL_NULL_V(singleton, Ref<Texture2D>());
+ 	return singleton->texture;
+@@ -73,17 +79,16 @@ void MS2PoseServer::finish() {
+ 	}
+ }
+ 
+-int32_t MS2PoseServer::_slot_add(MS2PoseServer *p_server, ms2pose::Model *p_model, float *r_code, int32_t *r_width) {
+-	MS2PoseServer &s = *p_server;
+-	const int entries = ms2pose::entry_count(p_model);
+-	// rows are shared by palettes of one width: rounded up so that few widths are in use
+-	const int w = MAX(16, (entries * 2 + 15) & ~15);
+-	if (entries == 0 || w > BLOCK_ROWS || (s.free_slots.is_empty() && s.high >= MAX_SLOTS)) {
++// A free state with a place of p_width texels in one of the first p_max_rows rows; -1 when there is none.
++int MS2PoseServer::_place(ms2pose::Model *p_model, int p_width, int p_max_rows) {
++	MS2PoseServer &s = *this;
++	const int w = p_width;
++	if (w > BLOCK_ROWS || (s.free_slots.is_empty() && s.high >= MAX_SLOTS)) {
+ 		return -1;
+ 	}
+ 	int row = -1, spare = -1;
+ 	for (uint32_t i = 0; i < s.rows.size() && row < 0; i++) {
+-		if (s.rows[i].width == w && s.rows[i].used < int(s.rows[i].taken.size())) {
++		if (s.rows[i].width == w && s.rows[i].used < int(s.rows[i].taken.size()) && int(i) < p_max_rows) {
+ 			row = i;
+ 		} else if (s.rows[i].width == 0 && spare < 0) {
+ 			spare = i;
+@@ -91,7 +96,7 @@ int32_t MS2PoseServer::_slot_add(MS2PoseServer *p_server, ms2pose::Model *p_mode
+ 	}
+ 	if (row < 0) {
+ 		row = spare >= 0 ? spare : int(s.rows.size());
+-		if (!s._grow(MAX(w, s.width), row + 1)) {
++		if (row >= p_max_rows || !s._grow(MAX(w, s.width), row + 1)) {
+ 			return -1;
+ 		}
+ 		if (row == int(s.rows.size())) {
+@@ -125,12 +130,54 @@ int32_t MS2PoseServer::_slot_add(MS2PoseServer *p_server, ms2pose::Model *p_mode
+ 	st.column = column * w;
+ 	st.row = row;
+ 	s.live++;
++	if (s.entries.size() <= uint32_t(slot)) {
++		s.entries.resize_initialized(slot + 1);
++	}
++	return slot;
++}
++
++int32_t MS2PoseServer::_slot_add(MS2PoseServer *p_server, ms2pose::Model *p_model, float *r_code, int32_t *r_width) {
++	const int count = ms2pose::entry_count(p_model);
++	if (count == 0) {
++		return -1;
++	}
++	// rows are shared by palettes of one width: rounded up so that few widths are in use
++	const int w = MAX(16, (count * 2 + 15) & ~15);
++	const int slot = p_server->_place(p_model, w, BLOCK_ROWS);
++	if (slot < 0) {
++		return -1;
++	}
++	const ms2pose::State &st = p_server->states[slot];
+ 	// the shader's row number holds the block of columns and the row in it; times 4 with the loop mode in the low bits
+-	*r_code = float((int64_t(column) * BLOCK_ROWS + row) * 4);
++	*r_code = float((int64_t(st.column / w) * BLOCK_ROWS + st.row) * 4);
+ 	*r_width = w;
+ 	return slot;
+ }
+ 
++int32_t MS2PoseServer::_body_add(MS2PoseServer *p_server, ms2pose::Model *p_model, const ms2pose::EntryDesc *p_entries, int32_t p_count, float *r_code) {
++	if (!p_model || !p_entries || p_count <= 0 || p_count > BLOCK_ROWS / 2) {
++		return -1;
++	}
++	const int bones = ms2pose::bone_count(p_model);
++	for (int32_t i = 0; i < p_count; i++) {
++		if (p_entries[i].bone < -1 || p_entries[i].bone >= bones) {
++			return -1;
++		}
++	}
++	// wider steps than a model's: bodies differ in what they wear, and a place left by one should fit the next
++	const int slot = p_server->_place(p_model, (p_count * 2 + 127) & ~127, BODY_ROWS);
++	if (slot < 0) {
++		return -1;
++	}
++	Entries *e = memnew(Entries);
++	e->list.resize(p_count);
++	memcpy(e->list.ptr(), p_entries, sizeof(ms2pose::EntryDesc) * p_count);
++	p_server->entries[slot] = e;
++	const ms2pose::State &st = p_server->states[slot];
++	*r_code = float((int64_t(st.column / BODY_BLOCK) * BODY_ROWS + st.row) * 4);
++	return slot;
++}
++
+ void MS2PoseServer::_slot_free(MS2PoseServer *p_server, int32_t p_slot) {
+ 	MS2PoseServer &s = *p_server;
+ 	ERR_FAIL_INDEX(p_slot, s.high);
+@@ -144,6 +191,13 @@ void MS2PoseServer::_slot_free(MS2PoseServer *p_server, int32_t p_slot) {
+ 	st = ms2pose::State();
+ 	s.free_slots.push_back(p_slot);
+ 	s.live--;
++	if (Entries *&e = s.entries[p_slot]) {
++		s.dying_entries.push_back(e);
++		e = nullptr;
++		if (!s.pending.load(std::memory_order_acquire)) {
++			s._free_models();
++		}
++	}
+ }
+ 
+ void MS2PoseServer::_model_free(MS2PoseServer *p_server, ms2pose::Model *p_model) {
+@@ -159,11 +213,15 @@ void MS2PoseServer::_free_models() {
+ 		ms2pose::api()->model_free(m);
+ 	}
+ 	dying.clear();
++	for (Entries *e : dying_entries) {
++		memdelete(e);
++	}
++	dying_entries.clear();
+ }
+ 
+ // Room for p_rows rows: a new texture under the same Texture2D. What it held is written again by the next frame.
+ bool MS2PoseServer::_grow(int p_width, int p_rows) {
+-	int w = MAX(width, 1024), h = MAX(height, 8);
++	int w = MAX(width, 1024), h = MAX(height, 32); // few steps up to a full field: a new texture costs every user of it a new binding
+ 	while (w < p_width) {
+ 		w *= 2;
+ 	}
+@@ -201,7 +259,12 @@ void MS2PoseServer::_pose(void *p_self, uint32_t p_index) {
+ 	MS2PoseServer *s = static_cast<MS2PoseServer *>(p_self);
+ 	const uint64_t from = OS::get_singleton()->get_ticks_usec();
+ 	const Job &j = s->jobs[p_index];
+-	ms2pose::api()->palette(&j.state, s->jobs_clock, reinterpret_cast<float *>(s->pixels_w) + j.offset);
++	float *to = reinterpret_cast<float *>(s->pixels_w) + j.offset;
++	if (j.entries) {
++		ms2pose::palette_of(&j.state, s->jobs_clock, j.entries->list.ptr(), j.entries->list.size(), to);
++	} else {
++		ms2pose::api()->palette(&j.state, s->jobs_clock, to);
++	}
+ 	s->eval_usec.fetch_add(OS::get_singleton()->get_ticks_usec() - from, std::memory_order_relaxed);
+ }
+ 
+@@ -252,6 +315,7 @@ void MS2PoseServer::_frame() {
+ 		}
+ 		Job j;
+ 		j.state = st;
++		j.entries = entries[i];
+ 		j.offset = (st.row * width + st.column) * 4;
+ 		jobs.push_back(j);
+ 	}
+@@ -278,6 +342,7 @@ MS2PoseServer::MS2PoseServer() {
+ 	texture.instantiate();
+ 	texture->get_rid(); // made here, not at a first use while the render thread sets it
+ 	api = { ms2pose::api(), states, &clock, this, _slot_add, _slot_free, _model_free };
++	body_api = { 1, BODY_BLOCK, BODY_ROWS, _body_add };
+ 	RS::get_singleton()->connect(SNAME("frame_pre_draw"), callable_mp(this, &MS2PoseServer::_frame));
+ }
+ 
+@@ -289,6 +354,11 @@ MS2PoseServer::~MS2PoseServer() {
+ 			RS::get_singleton()->call_on_render_thread(callable_mp_static(+[](RID p_old) { RD::get_singleton()->free_rid(p_old); }).bind(texture_rd));
+ 		}
+ 	}
++	for (Entries *e : entries) {
++		if (e) {
++			dying_entries.push_back(e);
++		}
++	}
+ 	_free_models();
+ 	free(states);
+ }
+diff --git a/modules/ms2_pose/ms2_pose_server.h b/modules/ms2_pose/ms2_pose_server.h
+index cb343f0..7bc3fef 100644
+--- a/modules/ms2_pose/ms2_pose_server.h
++++ b/modules/ms2_pose/ms2_pose_server.h
+@@ -65,9 +65,26 @@ public:
+ 		void (*model_free)(MS2PoseServer *server, ms2pose::Model *model);
+ 	};
+ 
++	// Bodies with palette entries of their own: a player's, one table for each thing it wears, one after another. The meshes keep
++	// the numbers of their own table, so one mesh serves every body that wears it, and each instance says where its table starts.
++	// Such a body's place is counted in blocks of BODY_BLOCK texels and BODY_ROWS rows (the shader's bake_width and bake_block_rows).
++	static constexpr int BODY_BLOCK = 16;
++	static constexpr int BODY_ROWS = 1024;
++	struct BodyApi {
++		int32_t version;
++		int32_t block, rows; // BODY_BLOCK, BODY_ROWS
++		// As slot_add, with a copy of `entries`. The table that starts at entry n (a multiple of BODY_BLOCK / 2) has the clip value
++		// *code + n / (BODY_BLOCK / 2) * BODY_ROWS * 4. slot_free gives it back.
++		int32_t (*slot_add)(MS2PoseServer *server, ms2pose::Model *model, const ms2pose::EntryDesc *entries, int32_t entry_count, float *code);
++	};
++
+ private:
++	struct Entries {
++		LocalVector<ms2pose::EntryDesc> list;
++	};
+ 	struct Job {
+ 		ms2pose::State state;
++		const Entries *entries = nullptr; // null: the model's
+ 		int32_t offset = 0; // floats from the start of the row memory
+ 	};
+ 	struct Row {
+@@ -79,7 +96,9 @@ private:
+ 	static inline MS2PoseServer *singleton = nullptr;
+ 
+ 	ServerApi api;
++	BodyApi body_api;
+ 	ms2pose::State *states = nullptr;
++	LocalVector<Entries *> entries; // by slot, null where the model's are used
+ 	double clock = 0;
+ 	int high = 0; // slots in use lie below this one
+ 	LocalVector<int> free_slots;
+@@ -99,6 +118,7 @@ private:
+ 	int posed = 0, live = 0;
+ 	double last_eval_usec = 0;
+ 	LocalVector<ms2pose::Model *> dying;
++	LocalVector<Entries *> dying_entries;
+ 	ObjectID camera;
+ 
+ 	void _frame();
+@@ -108,7 +128,9 @@ private:
+ 	bool _grow(int p_width, int p_rows);
+ 	static void _pose(void *p_self, uint32_t p_index);
+ 
++	int _place(ms2pose::Model *p_model, int p_width, int p_max_rows);
+ 	static int32_t _slot_add(MS2PoseServer *p_server, ms2pose::Model *p_model, float *r_code, int32_t *r_width);
++	static int32_t _body_add(MS2PoseServer *p_server, ms2pose::Model *p_model, const ms2pose::EntryDesc *p_entries, int32_t p_count, float *r_code);
+ 	static void _slot_free(MS2PoseServer *p_server, int32_t p_slot);
+ 	static void _model_free(MS2PoseServer *p_server, ms2pose::Model *p_model);
+ 
+@@ -117,6 +139,7 @@ protected:
+ 
+ public:
+ 	static int64_t get_api();
++	static int64_t get_body_api();
+ 	static Ref<Texture2D> get_texture();
+ 	static void set_camera(Camera3D *p_camera);
+ 	static PackedFloat64Array get_stats();
+-- 
+2.56.1
+

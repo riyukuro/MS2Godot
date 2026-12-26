@@ -33,6 +33,17 @@ public partial class ShaderCompileCheck : Node
     const int SettleFrames = 6;
     const double LimitSeconds = 600;
 
+    /// <summary>SHADERCHECK_PART=k/n: only every n-th batch, from the k-th: n runs side by side check all forms.</summary>
+    static readonly (int K, int N) Part = PartOf(System.Environment.GetEnvironmentVariable("SHADERCHECK_PART"));
+
+    static (int, int) PartOf(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return (1, 1);
+        var at = s.Split('/');
+        if (at.Length == 2 && int.TryParse(at[0], out int k) && int.TryParse(at[1], out int n) && k >= 1 && k <= n) return (k, n);
+        throw new ArgumentException($"SHADERCHECK_PART={s}: not k/n with 1 <= k <= n");
+    }
+
     /// <summary>SHADERCHECK_MODE=parse: set every form on a material and let the engine build it, but draw nothing. The shader
     /// language's errors (parse errors, too many varyings, a missing include) are logged by that build, so this catches the
     /// failures a shader's source can have in a fraction of the time; what only a draw shows (a driver refusing the built
@@ -287,6 +298,7 @@ public partial class ShaderCompileCheck : Node
             SetUpViews();
             await Frames(3);
             capture.Claim(0, false);   // what the set-up logged is not a form's
+            int batches = 0, taken = 0;
             foreach (var type in new[] { "spatial", "canvas_item", "sky" })
             {
                 var of = forms.Where(f => f.Type == type).ToList();
@@ -298,6 +310,8 @@ public partial class ShaderCompileCheck : Node
                         GD.Print($"SHADER COMPILE CHECK: past the {LimitSeconds:0} s limit after {i} of {of.Count} {type} forms, check unfinished");
                         return;
                     }
+                    if (batches++ % Part.N != Part.K - 1) continue;
+                    taken += Math.Min(step, of.Count - i);
                     await Draw(of.GetRange(i, Math.Min(step, of.Count - i)));
                 }
             }
@@ -308,7 +322,8 @@ public partial class ShaderCompileCheck : Node
             ReportLate();
             foreach (var l in failLines) GD.Print(l);
             GD.Print("forms per shader: " + string.Join(", ", forms.GroupBy(f => f.Group).Select(g => $"{g.Key} {g.Count()}")));
-            GD.Print($"SHADER COMPILE CHECK: {forms.Count} forms, {failing} failing, {(DateTime.UtcNow - started).TotalSeconds:0.0} s, peak {StatusMb("VmHWM")} MB process");
+            string part = Part.N == 1 ? "" : $", part {Part.K} of {Part.N} of {forms.Count} forms";
+            GD.Print($"SHADER COMPILE CHECK: {taken + other.Count} forms, {failing} failing{part}, {(DateTime.UtcNow - started).TotalSeconds:0.0} s, peak {StatusMb("VmHWM")} MB process");
             code = failing == 0 ? 0 : 1;
         }
         catch (Exception e)

@@ -40,6 +40,7 @@ public partial class BuffMountCheck : Node3D
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
         AddChild(field);
+        RemoteLayer.GearPrepOff = true;   // a mount is there with its packet (the wait for its model: remote_ride_on)
         var layer = new RemoteLayer(field, builder, 1);
         var table = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional;
         uint Find(System.Func<AdditionalLevelData, bool> want, params uint[] ids) =>

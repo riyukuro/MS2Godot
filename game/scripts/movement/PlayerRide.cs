@@ -150,6 +150,19 @@ public sealed partial class Mount
         public readonly Dictionary<string, Animation> Clips = new(StringComparer.Ordinal);
         /// <summary>The sequences a worker sampled (<see cref="ReadOff"/>) that no mount has played yet, by the same key.</summary>
         public readonly Dictionary<string, ModelBuilder.ClipSamples> Sampled = new(StringComparer.Ordinal);
+        /// <summary>The posed mounts' clips, which move no bone, and the kfs a worker read for them, by the same key.</summary>
+        public readonly Dictionary<string, Animation> PoseClips = new(StringComparer.Ordinal);
+        public readonly Dictionary<string, KfAnimation> Read = new(StringComparer.Ordinal);
+        /// <summary>The engine's form, made once: by the worker that read the model, or by the first mount on it.</summary>
+        internal AnimBake Live;
+        internal bool LiveAsked;
+
+        internal AnimBake LiveForm(PackSet packs, string archive, string kfmEntry)
+        {
+            if (LiveAsked) return Live;
+            LiveAsked = true;
+            return Live = LiveOf(packs, Spec, archive, kfmEntry, Kfm, Md);
+        }
     }
 
     /// <summary>Mount models read (a miss of the cache); read by the checks.</summary>
@@ -212,14 +225,10 @@ public sealed partial class Mount
         m.kfm = m.shared.Kfm;
         m.md = m.shared.Md;
         if (m.kfm != null) nifEntry = KfmNif(m.kfmEntry, m.kfm);
-        m.Visual = BuildVisual(mb, m.shared);
+        m.BuildBody(nifArchive, nifEntry);
         m.BaseScale = d.Scale;
         m.Visual.Scale = Vector3.One * d.Scale;
-        m.Anim = m.Visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
-        FreeControllers.PlayOn(m.Visual, packs, mb.Spec, nifArchive, m.folder, nifEntry, m.kfm, m.md);   // the ugc jaguar's objects on their paths
-        m.Skeleton = m.Visual.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}");
         m.SeatBone = string.IsNullOrEmpty(d.RideBone) ? -1 : ModelBuilder.FindBone(m.Skeleton, d.RideBone);
-        m.model = m.Visual.GetNodeOrNull<Node3D>("Model");
         m.SeatDummy = m.SeatBone < 0 && !string.IsNullOrEmpty(d.RideBone) && EffectDummyTable.Find(d.EffectDummies, d.RideBone) != null;
 
         m.actions = Actions(packs);
@@ -263,17 +272,15 @@ public sealed partial class Mount
         m.kfm = m.shared.Kfm;
         m.md = m.shared.Md;
         string nifEntry = KfmNif(m.kfmEntry, m.kfm);
-        m.Visual = BuildVisual(mb, m.shared);
+        m.BuildBody(m.archive, nifEntry);
         m.BaseScale = scale;
         m.Visual.Scale = Vector3.One * scale;
-        m.Anim = m.Visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");   // perf-ok: once per model load
-        FreeControllers.PlayOn(m.Visual, packs, mb.Spec, m.archive, m.folder, nifEntry, m.kfm, m.md);
-        m.Skeleton = m.Visual.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}");
-        m.model = m.Visual.GetNodeOrNull<Node3D>("Model");   // perf-ok: once per model load
         m.actions = Actions(packs);
         return m;
     }
 
+    /// <summary>The seconds a mount's sequence blends in over.</summary>
+    const float Blend = 0.15f;
     readonly Dictionary<string, StringName> animNames = new(StringComparer.Ordinal);
     StringName AnimName(string key) => animNames.TryGetValue(key, out var sn) ? sn : animNames[key] = key;
 
@@ -285,10 +292,11 @@ public sealed partial class Mount
         if (key == null) return false;
         bool same = key == Current;
         if (same && !restart) return false;
-        Anim.Play(AnimName(key), 0.15, speed);
+        Anim.Play(AnimName(key), Blend, speed);
         Anim.SpeedScale = 1f;
         if (restart && same) Anim.Seek(0, true);
         Current = key;
+        Begun(key, Blend);
         return true;
     }
 
@@ -305,10 +313,11 @@ public sealed partial class Mount
         if (key == null) return false;
         bool same = key == Current;
         if (same && !restart) return true;
-        Anim.Play(AnimName(key), 0.15, speed);
+        Anim.Play(AnimName(key), Blend, speed);
         Anim.SpeedScale = 1f;
         if (restart && same) Anim.Seek(0, true);
         Current = key;
+        Begun(key, Blend);
         return true;
     }
 
@@ -395,10 +404,11 @@ public sealed partial class Mount
     public void PlayCast(string key, float speed, bool forced = false)
     {
         bool again = key == Current;
-        Anim.Play(key, forced ? 0 : 0.15, speed);
+        Anim.Play(key, forced ? 0 : Blend, speed);
         if (again) Anim.Seek(0, true);
         Anim.SpeedScale = 1f;
         Current = key;
+        Begun(key, forced ? 0 : Blend);
     }
     readonly Dictionary<string, List<(double time, string text)>> textKeys = new(StringComparer.Ordinal);
     /// <summary>The text keys by "kfm entry/key", kept for every mount of the kfm: the keys are the kf's and the kfm's
@@ -409,7 +419,7 @@ public sealed partial class Mount
     /// <summary>The companion xml's keys by kf name: under the &lt;ms2&gt; root, the first element of each name, matched
     /// case-sensitively as TinyXML's FirstChildElement does in FUN_1414a90c0 (ms2animationservice.cpp:349-405), the
     /// reader the client installs (NiTextKeyExtraData::MS2SetTextKeyReader); keys without text skipped
-    /// (<see cref="KfCompanionKeys.Parse"/>).</summary>
+    /// (<see cref="KfCompanionKeys.Load"/>).</summary>
     Dictionary<string, List<(double, string)>> XmlKeys()
     {
         string x = KfCompanionKeys.XmlEntry(kfmEntry);
@@ -418,7 +428,7 @@ public sealed partial class Mount
     }
 
     static Dictionary<string, List<(double, string)>> ReadXmlKeys(PackSet packs, string archive, string x) =>
-        packs.Exists(archive, x) ? KfCompanionKeys.Parse(PackXml.Parse(packs.Read(archive, x))) : new(StringComparer.Ordinal);
+        KfCompanionKeys.Load(packs, archive, x) ?? new(StringComparer.Ordinal);
 
     string LoadSequence(string seq)
     {
@@ -426,29 +436,38 @@ public sealed partial class Mount
         var lib = Anim.GetAnimationLibrary("");
         if (lib.HasAnimation(key)) return key;
         string clipKey = kfmEntry + "/" + key;
-        if (shared.Clips.TryGetValue(clipKey, out var made)) { lib.AddAnimation(key, made); return key; }
-        if (shared.Sampled.Remove(clipKey, out var sampled)) made = ClipCache.Build(sampled, md);
-        else
+        var clips = posed != null ? shared.PoseClips : shared.Clips;
+        if (!clips.TryGetValue(clipKey, out var made))
         {
-            if (ReadSequence(packs, mb.Spec, archive, kfmEntry, kfm, md, seq, XmlKeys()) is not { } s) return null;
-            if (s.Keys.Count > 0) KeyCache[clipKey] = s.Keys;
-            made = ClipCache.Build(s.Kf, md);
+            if (posed == null && shared.Sampled.Remove(clipKey, out var sampled)) made = ClipCache.Build(sampled, md);
+            else if (posed != null && shared.Read.Remove(clipKey, out var read)) made = ClipCache.Build(read, md, bones: false);
+            else
+            {
+                if (ReadSequence(packs, mb.Spec, archive, kfmEntry, kfm, md, seq, XmlKeys(), posed?.Bake) is not { } s) return null;
+                if (s.Keys.Count > 0) KeyCache[clipKey] = s.Keys;
+                made = ClipCache.Build(s.Kf, md, bones: posed == null);
+            }
+            clips[clipKey] = made;
         }
-        lib.AddAnimation(key, shared.Clips[clipKey] = made);
+        lib.AddAnimation(key, made);
+        if (posed != null) poseSeqs[key] = (kfm.ByName(seq).Id, LoopOf(made));
         return key;
     }
 
     /// <summary>A kfm sequence's kf on the model and its text keys (the kf's, then the companion xml's); null when the kfm or
     /// the pack lacks it. Any thread.</summary>
+    /// <param name="live">the engine's form of the model, which takes the sequence too; null for none</param>
     static (KfAnimation Kf, List<(double time, string text)> Keys)? ReadSequence(PackSet packs, NifSpec spec, string archive, string kfmEntry,
-        KfmFile kfm, ModelData md, string seq, Dictionary<string, List<(double, string)>> xmlKeys)
+        KfmFile kfm, ModelData md, string seq, Dictionary<string, List<(double, string)>> xmlKeys, AnimBake live = null)
     {
         var s = kfm.ByName(seq);
         if (s == null) return null;
         string kfName = Path.GetFileName(s.KfPath.Replace('\\', '/'));
         string entry = $"{kfmEntry[..kfmEntry.LastIndexOf('/')]}/{kfName.ToLowerInvariant()}";
         if (!packs.Exists(archive, entry)) return null;
-        var kf = KfAnimation.Read(spec, packs.Read(archive, entry), s.Name).On(md, kfm.Root);
+        var file = packs.Read(archive, entry);
+        var kf = KfAnimation.Read(spec, file, s.Name).On(md, kfm.Root);
+        live?.AddClip(s.Id, file, s.Name);
         var keys = new List<(double time, string text)>(kf.TextKeys);
         // the kf's keys, then the xml's, unsorted (NiTextKeyExtraData.cpp:69-72); the xml element is named like the kf file
         if (xmlKeys.TryGetValue(Path.GetFileNameWithoutExtension(kfName), out var extra)) keys.AddRange(extra);
@@ -488,7 +507,7 @@ public sealed partial class Mount
     Xform? BoneClientWorld(string name)
     {
         int b = ModelBuilder.FindBone(Skeleton, name);
-        return b < 0 ? null : World.DummyAnchor.ClientWorld(Skeleton.GlobalTransform * Skeleton.GetBoneGlobalPose(b));
+        return b < 0 ? null : World.DummyAnchor.ClientWorld(BoneWorld(b));
     }
 
     static readonly Basis ToGodot = new(Vector3.Right, -Mathf.Pi / 2), ToClient = ToGodot.Inverse();   // MS2 (Z-up) <-> Godot
@@ -508,8 +527,8 @@ public sealed partial class Mount
     }
 
     /// <summary>The Godot world transform of a skeleton bone, the model's root for -1.</summary>
-    public Transform3D BoneWorld(int bone) =>
-        bone >= 0 ? Skeleton.GlobalTransform * Skeleton.GetBoneGlobalPose(bone) : Visual.GlobalTransform;
+    public Transform3D BoneWorld(int bone) => bone < 0 ? Visual.GlobalTransform
+        : Skeleton.GlobalTransform * (posed != null ? posed.BoneGlobal(bone, AnimClock.Now) : Skeleton.GetBoneGlobalPose(bone));
 
     readonly Dictionary<string, int> bones = new(StringComparer.Ordinal);
     (int Bone, string Name)[] rideBones;

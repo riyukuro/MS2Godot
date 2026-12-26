@@ -631,12 +631,6 @@
   <data name="$s_ms2godot_setup_images" xml:space="preserve">
     <value>正在读取界面图片</value>
   </data>
-  <data name="$s_ms2godot_setup_players" xml:space="preserve">
-    <value>正在准备角色动作</value>
-  </data>
-  <data name="$s_ms2godot_setup_lamps" xml:space="preserve">
-    <value>正在读取路灯</value>
-  </data>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>完成</value>
   </data>

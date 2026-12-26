@@ -169,17 +169,27 @@ public static class Settings
     static bool? nativeMeshes;
 
     /// <summary>
-    /// Other players' bodies draw the action clips from a pose texture baked once per install per body (RemoteBakes) while
-    /// they play one of them; a clip outside the bake (a skill, an emote) or a part that cannot follow the bake puts that
-    /// body back on the skeleton until it is quiet again. On by default; MS2_REMOTE_BAKE=0, or [render]
-    /// baked_remote_animation=false in res://local.cfg or user://settings.cfg, turns it off. Read once.
+    /// The engine poses the other players from the client's keyframe files (<see cref="Net.RemotePoses"/>), with nothing baked or
+    /// prepared; a part that cannot leave the skeleton, or an effect on it, keeps that body on the skeleton. It needs an engine with
+    /// the module, else the skeletons play. On by default; MS2_NATIVE_PLAYER_POSES=0, or [render] native_player_poses=false in
+    /// res://local.cfg or user://settings.cfg, turns it off. Read once.
     /// </summary>
-    public static bool BakedRemoteAnimation
+    public static bool NativePlayerPoses
     {
-        get => bakedRemote ??= Flag("MS2_REMOTE_BAKE", "render", "baked_remote_animation", true);
-        set => bakedRemote = value;
+        get => nativePlayerPoses ??= Flag("MS2_NATIVE_PLAYER_POSES", "render", "native_player_poses", true);
+        set => nativePlayerPoses = value;
     }
-    static bool? bakedRemote;
+    static bool? nativePlayerPoses;
+
+    /// <summary>
+    /// Characters are drawn from shared tables, many pieces in one call, while a crowd is in view (<see cref="DrawTables"/>), where
+    /// the engine and the device can. [render] character_draw_tables=false in res://local.cfg or user://settings.cfg, or
+    /// MS2_DRAW_TABLES=0, turns it off; 1 draws them so always (the checks), 2 as by default. Read once.
+    /// </summary>
+    public static Ms2.Formats.Options.DrawTablesChoice.Mode CharacterDrawTables => drawTables ??=
+        Ms2.Formats.Options.DrawTablesChoice.FromText(System.Environment.GetEnvironmentVariable("MS2_DRAW_TABLES"))
+        ?? (Flag("MS2_DRAW_TABLES", "render", "character_draw_tables", true) ? Ms2.Formats.Options.DrawTablesChoice.Mode.Crowds : Ms2.Formats.Options.DrawTablesChoice.Mode.Off);
+    static Ms2.Formats.Options.DrawTablesChoice.Mode? drawTables;
 
     /// <summary>
     /// The ray traced sun shadow (<see cref="RtSunShadow"/>) for the field's static casters, on a device with ray queries; the
@@ -2163,7 +2173,8 @@ public static class Settings
         var prevPadPromptStyle = PadPromptStyle;
         nativeNpc = null;
         nativeMeshes = null;
-        bakedRemote = null;
+        nativePlayerPoses = null;
+        drawTables = null;
         rtShadows = null;
         rtAo = null;
         pathTracingNext = null;
