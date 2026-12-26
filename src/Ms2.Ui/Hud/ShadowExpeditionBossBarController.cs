@@ -109,7 +109,7 @@ public sealed class ShadowExpeditionBossBarController : UiController, IScoreBoar
         }
         int percent = Math.Clamp(unchecked(Cur * 100) / Max, 0, 100);        // FUN_140f1ffe0 clamp; nCur * 100 is a 32 bit product in the client
         string progress = ClientFormat.Format(Model.Tables.Common(ProgressStringId) ?? "", percent.ToString());
-        if (Native != null) { Native.Show((double)Cur / Max, progress); return; }
+        if (Native != null) { Native.Show((double)Cur / Max, Title, progress); return; }
         Host.Invoke(gaugeBar, "setValue", Cur, Max, true);
         SetText("m_title", Title);
         SetText("m_progressText", progress);

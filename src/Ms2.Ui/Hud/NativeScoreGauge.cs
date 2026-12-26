@@ -17,9 +17,9 @@ public sealed class NativeScoreGauge : NativeHudPart
     [Flags]
     public enum Marks { None = 0, Fill = 1, Texts = 2, All = 3 }
 
-    public string Title { get; }
-    /// <summary>The gauge with a title has another plate, and stands further to the left.</summary>
-    public bool Titled => Title.Length > 0;
+    public string Title { get; private set; }
+    /// <summary>The gauge with a title has another plate, and stands further to the left: chosen once, as it opens.</summary>
+    public bool Titled { get; }
     public string Percent { get; private set; } = "";
     public SteadyFill Fill { get; } = new();
     public Marks Marked { get; private set; } = Marks.All;
@@ -36,16 +36,17 @@ public sealed class NativeScoreGauge : NativeHudPart
     public NativeScoreGauge(UiHost host, string title) : base(host, host.Entity)
     {
         Title = title;
+        Titled = title.Length > 0;
         Fill.Set(1);        // it comes full and runs to where it is
         HitsChanged();
     }
 
-    public void Show(double share, string percent)
+    public void Show(double share, string title, string percent)
     {
         Fill.Go(share);
-        if (percent == Percent) return;
-        Percent = percent;
-        Mark(Marks.Texts);
+        bool same = percent == Percent && (title == Title || !Titled);
+        (Title, Percent) = (title, percent);
+        if (!same) Mark(Marks.Texts);
     }
 
     public void Step(double ms) { if (Fill.Step(ms)) Mark(Marks.Fill); }

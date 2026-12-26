@@ -104,12 +104,15 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
         if (!loaded) OpenRequested?.Invoke();
     }
 
-    /// <summary>OnLoadComplete (@0x140c5f1d0): UIObject's, then OpenShieldBar.</summary>
+    /// <summary>OnLoadComplete (@0x140c5f1d0): UIObject's, then OpenShieldBar. Ours: the bar that changes its view in the middle of its
+    /// end ends in the new one too.</summary>
     public override void OnLoadComplete()
     {
         loaded = true;
         Native = PartHost == null ? null : new NativeShieldBar(Host) { Gone = Hide };
+        bool ends = ended && !pending;
         OpenShieldBar();
+        if (ends) PlayEnd();
     }
 
     /// <summary>vfunc_3 (@0x140c5f5b0): UIHeadUpDisplay::vfunc_3 (unloaded), no effect, and the reward notify's
@@ -126,7 +129,7 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
     /// OpenShieldBar (@0x140c5fbd0): m_bImpending and m_bEnded cleared, m_tick started; with an effect, the skill slot bound
     /// as <see cref="BindName"/> (SkillSlot(name, 0, uiTypeValue, 0, 0), fixed), open(shield value, the level's hpValue,
     /// the time left, the binding), and when the level lets skills be used (attackPossibleSkillIDs) the reward notify's
-    /// s_lapenshard_skill_possible_msg with the first skill's name; m_nPending cleared.
+    /// s_lapenshard_skill_possible_msg with the first skill's name; m_nPending cleared. Another view of the same bar (ours) does not say it again.
     /// </summary>
     void OpenShieldBar()
     {
@@ -142,7 +145,7 @@ public sealed class LapenshardShieldBarController : UiController, ILapenshardShi
             ShowValue();
         }
         else Host.Invoke(Host.Entity, "open", (double)buff.Shield, (double)(level?.ShieldHpValue ?? 0), RemainText(), bind);
-        if (level?.AttackPossibleSkillIds is { Length: > 0 } skills)
+        if (pending && level?.AttackPossibleSkillIds is { Length: > 0 } skills)
         {
             uint skill = skills[0];
             string msg = ClientFormat.Format(Model.Tables.Common("s_lapenshard_skill_possible_msg") ?? "", Model.Tables.SkillName(skill));

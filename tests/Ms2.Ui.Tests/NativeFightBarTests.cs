@@ -87,6 +87,25 @@ public class NativeFightBarTests
         SameHits(rigs[0].H, rigs[1].H, NativeScoreGauge.Width, NativeScoreGauge.Height);
     }
 
+    /// <summary>A field game that names itself anew while its gauge is open: the movie writes the title at every refresh, but keeps the
+    /// plate it was loaded with.</summary>
+    [Test, GameData]
+    public void TheGaugeTakesANewTitle([Values("", "The title")] string title)
+    {
+        var c = new ShadowExpeditionBossBarController();
+        c.SetCurMax(500, 1000);
+        c.SetTitle(title);
+        Host(c, NativeScoreGauge.NewHost(c));
+        var part = c.Native;
+        part.TakeMarks();
+        c.Refresh();
+        Assert.That(part.TakeMarks(), Is.EqualTo(NativeScoreGauge.Marks.None), "nothing new");
+        c.SetTitle("Another");
+        c.Refresh();
+        Assert.That((part.Title, part.Titled), Is.EqualTo(("Another", title.Length > 0)));
+        Assert.That(part.TakeMarks(), Is.EqualTo(title.Length > 0 ? NativeScoreGauge.Marks.Texts : NativeScoreGauge.Marks.None));
+    }
+
     // ---- the duel
 
     sealed class Duel
@@ -259,6 +278,45 @@ public class NativeFightBarTests
         foreach (var r in rigs) r.C.PlayEnd();
         Run(200, "breaks");
         Assert.That(hidden, Is.EqualTo(new[] { 1, 1 }));
+    }
+
+    /// <summary>The option "Original windows" changed while the bar is open: it goes on where it was, also in the middle of its end, and
+    /// the skill's message is not said again.</summary>
+    [Test, GameData]
+    public void TheShieldBarGoesOnInItsOtherView([Values] bool toMovie, [Values] bool ending)
+    {
+        uint now = 1000, server = 500_000;
+        var tables = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en");
+        var list = new AdditionalBuffList(tables.Additional.GetLevel) { OwnerIsNpc = true, ServerTick = () => server };
+        list.Apply(new Net.Packets.BuffPacket(Net.Packets.BuffPacket.Add, 30, 7, 30, 0, new Net.Packets.BuffState(server, server + 15_000, 62100016, 1, 1, 1), 95_000));
+        int hidden = 0, said = 0;
+        var c = new LapenshardShieldBarController { NowMs = () => now, ServerTick = () => server };
+        UiHost View(bool movie) { c.PartHost = null; return Host(c, movie ? null : NativeShieldBar.NewHost(c)); }
+        UiHost host = null;
+        c.SkillMessage = (_, _) => said++;
+        c.OpenRequested = () => host = View(!toMovie);
+        c.CloseRequested = () => hidden++;
+        c.SetBuff(list.ShieldBuff);
+        int first = said;
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames && hidden == 0; i++)
+            {
+                now += 17;
+                server += 17;
+                c.Process();
+                host.Player.Tick();
+                c.Native?.Step(Frame);
+            }
+        }
+        Run(30);
+        if (ending) { c.PlayEnd(); Run(3); }
+        Assert.That(hidden, Is.Zero);
+        host.Unload();
+        host = View(toMovie);
+        Assert.That((c.Native == null, c.Ended, said), Is.EqualTo((toMovie, ending, first)));
+        Run(200);
+        Assert.That(hidden, Is.EqualTo(ending ? 1 : 0));
     }
 
     // ---- what it costs

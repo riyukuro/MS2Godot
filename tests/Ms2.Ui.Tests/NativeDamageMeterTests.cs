@@ -311,4 +311,24 @@ public class NativeDamageMeterTests
         m.Touch = false;
         Assert.That(m.Listed, Is.EqualTo(kind == "own" ? 0 : 10));
     }
+
+    /// <summary>The clock stands in the title of a meter: it goes on while that title shows, also over the folded meter of a phone.</summary>
+    [Test]
+    [GameData]
+    public void TheClockGoesOnWhereverItShows([Values("party", "own")] string kind, [Values] bool touch, [Values] bool open)
+    {
+        var r = new Rig(kind, true);
+        var m = r.Meter;
+        m.Touch = touch;
+        if (open)
+        {
+            r.H.Player.MouseMove(44, 465);
+            r.H.Player.Tick();
+            if (touch) { r.H.Player.MouseButton(true); r.H.Player.Tick(); r.H.Player.MouseButton(false); r.H.Player.Tick(); }
+        }
+        m.TakeMarks();
+        m.SetTime(61_000);
+        Assert.That((m.TakeMarks() & NativeDamageMeter.Marks.Time) != 0, Is.EqualTo(m.Titled));
+        if (kind == "own" || open) Assert.That(m.Titled);
+    }
 }

@@ -30,7 +30,9 @@ public partial class HudScene
         meter.Resized = MeasureTouchPlacesAgain;
         meter.Opened = () =>
         {
-            foreach (var other in new[] { partyDps?.Native, chaosDps?.Native, individualDps?.Native }) if (other != meter) other?.Fold();
+            FoldFor(meter, partyDps?.Native);
+            FoldFor(meter, chaosDps?.Native);
+            FoldFor(meter, individualDps?.Native);
         };
         var view = m.View;
         view.AddNative(meter.Root, () => new Native.DamageMeterCanvas(meter, look.Movie, assets, art, view.ResolveImage, what =>
@@ -40,6 +42,9 @@ public partial class HudScene
         }));
         return m;
     }
+
+    /// <summary>One meter is open at a time on a phone.</summary>
+    static void FoldFor(NativeDamageMeter opened, NativeDamageMeter other) { if (other != opened) other?.Fold(); }
 
     NativeDamageMeter TouchMeter(TouchHudPart part) => part == TouchHudPart.OwnMeter ? individualDps?.Native : ChaosDpsOpen ? chaosDps.Native : partyDps?.Native;
 

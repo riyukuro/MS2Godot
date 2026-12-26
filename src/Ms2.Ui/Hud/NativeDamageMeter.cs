@@ -229,7 +229,7 @@ public sealed class NativeDamageMeter : NativeDockPart
 
     public void SetTime(uint ms)
     {
-        if (Time.SetClock(ms) && Open) Mark(Marks.Time);
+        if (Time.SetClock(ms) && Titled) Mark(Marks.Time);
     }
 
     /// <summary>How many members the ranking lists.</summary>
