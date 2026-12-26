@@ -9,6 +9,7 @@ using Ms2.Avm2.Flash;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Quest;
+using Ms2.Ui.Accessibility;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2Godot.Ui;
@@ -139,7 +140,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
     }
 
     /// <summary>The word on the button, seen on the screen: halfway down the button, and with its middle at <paramref name="middle"/>
-    /// across (0: anywhere). The original movie has a word that fits its field at 39.</summary>
+    /// across (0: anywhere; larger text is free to move). The original movie has a word that fits its field at 39.</summary>
     async Task Label(int middle)
     {
         const double High = 42, Left = 6, Right = 80, Top = 5, Bottom = 37;   // of the button; its price begins right of that
@@ -161,7 +162,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         double across = Left + (Right - Left) * ((left + right + 1) / 2.0 - from.X) / (to.X - from.X);
         double down = Top + (Bottom - Top) * ((top + bottom + 1) / 2.0 - from.Y) / (to.Y - from.Y);
         GD.Print(FormattableString.Invariant($"the word on the button: {across:0.0} across, {down:0.0} down"));
-        if (middle > 0) Check(Math.Abs(across - middle) < 3, FormattableString.Invariant($"the word on the button stands at {across:0.0}, not at {middle}"));
+        if (middle > 0 && Settings.TextSize <= TextSizePolicy.DefaultPercent) Check(Math.Abs(across - middle) < 3, FormattableString.Invariant($"the word on the button stands at {across:0.0}, not at {middle}"));
         Check(Math.Abs(down - High / 2) < 3, FormattableString.Invariant($"the word on the button stands at {down:0.0} of {High} down"));
     }
 

@@ -396,7 +396,7 @@ public partial class BreakWindowDriver : Node
                     for (int n = 0; n < Num(1); n++, await Frames(1))
                         GD.Print($"   lights: film {(Desk?.Frame ?? (Movie.Host.Child("m_breakMovie") as AsMovieClip)?.currentFrame ?? 0)}: " + string.Join(" ", Lights(Movie.Host.Entity as AsContainer)));
                     break;
-                case "align": if (Phone != null) await Measured(); else await Align(); break;
+                case "align": if (Phone != null) { Away(); await Frames(3); await Measured(); } else await Align(); break;
                 case "cost": await Cost(a[1]); break;
                 default: Check(false, "unknown step " + line); break;
             }
@@ -484,7 +484,7 @@ public partial class BreakWindowDriver : Node
                 Same($"slot {i}, top", shift.Position.Y, kept.Value.Position.Y);
             }
         }
-        Inside("title", Ink("title", 80, 21, 272, 22, 100), 79, 274);
+        Inside("title", Ink("title", 80, 21, 272, 22, 100), 78, 275);      // it begins at 80, its black line a little before
         var desc = donation ? new Rect2(62, 93, 316, 100) : new Rect2(14, 62, 400, 84);
         Inside("what to do", Ink("what to do", desc.Position.X, desc.Position.Y, desc.Size.X, desc.Size.Y, 50), desc.Position.X - 1, desc.Size.X + 2);
         if (Desk is { ButtonShown: false }) return;

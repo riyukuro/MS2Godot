@@ -365,7 +365,7 @@ public partial class LapenshardWindowDriver : Node
     /// <summary>The steps of each page (--page 0..1).</summary>
     static readonly string[] Survey =
     {
-        "0 open 0, wait 1, shot equip-empty, wear 3 5, wait 1, shot equip-worn, item 4, answer ok, wait 0.5, shot equip-put, take 0, answer ok, wait 0.5, looks, twice, over",
+        "0 open 0, wait 1, shot equip-empty, wear 3 5, wait 1, shot equip-worn, item 4, puton, answer ok, wait 0.5, shot equip-put, take 0, answer ok, wait 0.5, looks, twice, over",
         "1 open 1, wait 1, shot fuse-start, item 0, answer ok, wait 1, shot fuse-chosen, second 0, wait 0.5, shot fuse-ready, press, paid 1, answer ok, wait 0.6, shot fuse-film, wait 0.9, shot fuse-light, wait 2.5, shot fuse-done",
         "1 open 1, wait 1, item 0, answer ok, wait 1, second 0, press, answer fail, wait 0.6, shot fuse-fail-film, wait 3, shot fuse-failed, looks, over",
     };
@@ -397,7 +397,7 @@ public partial class LapenshardWindowDriver : Node
                         await Click(wx + LapenshardWindow.TakeX + 8, wy + LapenshardWindow.TakeY + 8);
                     }
                     break;
-                case "puton": await Tap(Phone.Materials, "equip"); break;      // on a phone the item picked is put on by a button
+                case "puton": if (Fingers) await Tap(Phone.Materials, "equip"); break;      // on a phone the item picked is put on by a button
                 case "press":
                     if (Fingers) await Tap(Phone.Materials, "submit", (int)Num(1));
                     else await Click(LapenshardWindow.ButtonX + 84, LapenshardWindow.ButtonY + 27, (int)Num(1));
@@ -444,7 +444,7 @@ public partial class LapenshardWindowDriver : Node
                     GD.Print("MEMBERS " + a[1] + " " + Window.SlotMembers(a[1], set) + " " + string.Join(" ", set.Select(m => m.Item1 + "=" + m.Item2)));
                     break;
                 case "language":        // the game's from here on; the window has to be opened again for it
-                    Window.Close();
+                    Window?.Close();
                     await Seconds(0.3);
                     Check(EnchantWindowCheck.Speak((int)Num(1)), "the data has no language " + a[1]);
                     break;
