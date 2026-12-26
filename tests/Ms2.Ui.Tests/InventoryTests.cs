@@ -2679,6 +2679,24 @@ public partial class InventoryTests
         Assert.That(boxes, Is.Empty, "the name offered is found");
     }
 
+    /// <summary>The movie's search field, its list and the tooltip of a row read no tags in a name a player wrote, also after a
+    /// search that found nothing, whose clearing turns the field's html mode on.</summary>
+    [Test]
+    [GameData]
+    public void TheMoviesSearchShowsANameWithTagsAsItWasTyped([Values] bool cleared, [Values] bool cut)
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        int pet = Enumerable.Range(60000001, 400).FirstOrDefault(i => model.Tables.Items.Get(i) is { IsPetItem: true });
+        if (pet == 0) Assert.Ignore("no pet item in this data");
+        var item = Bag(pet, 64, 0, 1);
+        item.PetName = MovieSearchText.Tagged(cut);
+        var (h, c) = DragBag(model, item);
+        c.ShowBox = _ => { };
+        MovieSearchText.Check(h, c.FindMatchingItemNames, c.OnCallback, cleared, cut);
+    }
+
     static string Name(UiModel model, InventoryController c, long uid) => new ItemTooltip(model, 0).Name(c.FindItem(uid));
 
     /// <summary>A-Z of a text upper-cased (what MakeLower undoes).</summary>

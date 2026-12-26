@@ -21,13 +21,19 @@ public interface IItemSearchField
     void TakeCandidate() { }
 }
 
-/// <summary>A movie's search field: its AutoCompleteTextInput child (GetChild&lt;ASTextInput&gt;).</summary>
+/// <summary>A movie's search field: its AutoCompleteTextInput child (GetChild&lt;ASTextInput&gt;). It and the rows of its list
+/// show their text as it is; only the tooltip over a row that is cut reads html (<see cref="UiHost.IsPlainTooltip"/>).</summary>
 public sealed class MovieSearchField : IItemSearchField
 {
     readonly UiHost host;
     readonly object input;
+    IReadOnlyList<string> offered = Array.Empty<string>();
 
-    MovieSearchField(UiHost host, object input) { this.host = host; this.input = input; }
+    MovieSearchField(UiHost host, object input)
+    {
+        this.host = host; this.input = input;
+        host.IsPlainTooltip = text => offered.Contains(text);
+    }
 
     /// <summary>The field of that name with its change handler (ASTextInput::AddChangeHandler, the "change" event); null
     /// without such a child.</summary>
@@ -54,6 +60,7 @@ public sealed class MovieSearchField : IItemSearchField
     /// <summary>m_rowCount = min(5, their count), then setCandidates of the rows ({label: name}).</summary>
     public void SetCandidates(IReadOnlyList<string> names)
     {
+        offered = names;
         host.Set(input, "m_rowCount", Math.Min(ItemSearch.MaxRows, names.Count));
         var rows = host.RT.Construct(host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
         foreach (var n in names) host.Invoke(rows, "push", host.Obj(("label", n)));

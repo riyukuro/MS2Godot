@@ -335,6 +335,17 @@ public partial class StoreDialogTests
     }
 
     /// <summary>A record of a pet the player named: the pet's own name is what the search compares.</summary>
+    /// <summary>For <see cref="StoreMovieSearchTests"/>, which runs alone.</summary>
+    internal static void CheckMovieSearch(bool cleared, bool cut)
+    {
+        var w = Rig();
+        int pet = Enumerable.Range(60000001, 400).FirstOrDefault(i => w.Model.Tables.Items.Get(i) is { IsPetItem: true });
+        if (pet == 0) Assert.Ignore("no pet item in this data");
+        w.Book.Apply(new StorageMessage.Add(0, Pet(pet, 1, 0, MovieSearchText.Tagged(cut))));
+        var h = Load(w.C, w.Model);
+        MovieSearchText.Check(h, w.C.FindMatchingItemNames, w.C.OnCallback, cleared, cut);
+    }
+
     static EquipItem Pet(int id, long uid, short slot, string name) { var e = Item(id, uid, slot); e.PetName = name; return e; }
 
     /// <summary>Names of one length in a language the client's code page lacks were all equal ("??"), so a search marked
