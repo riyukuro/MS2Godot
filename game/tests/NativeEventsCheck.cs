@@ -285,6 +285,16 @@ public partial class NativeEventsCheck : Node
         c.Clock(20, 2); clocks.Step(20.1); Is("twice as fast", Told(c), "b");
         c.Clock(20.1, 1, 0.1); clocks.Step(20.2); Is("a loop taken back ends its pass", Told(c), "end start");
         c.Play(null, 21); clocks.Step(30); Is("no sequence", Told(c), "");
+        c.Play(loop.Keys, 40); clocks.Step(40.3); c.Clear();
+        c.Play(once.Keys, 40.3, 1, 0, 0.72); clocks.Step(40.35); Is("a fade begins", Told(c), "start");
+        c.Clock(40.4, 0); clocks.Step(45); Is("a pause in a fade", Told(c), "");
+        c.Clock(45, 1); clocks.Step(45.2); Is("both go on after the pause", Told(c), "~b a");
+        clocks.Step(46); Is("the rest of the fade", Told(c), "~end ~start b end");
+        c.Play(loop.Keys, 50); clocks.Step(50.1); c.Clear();
+        c.Clock(50.1, 0); c.Play(once.Keys, 50.2, 0, 0, 0.5); clocks.Step(51); Is("played in a pause", Told(c), "");
+        c.Clock(51, 1); clocks.Step(51.3); Is("its fade after the pause", Told(c), "~a start a");
+        c.Play(loop.Keys, 60); clocks.Step(60.1); c.Clear();
+        c.Clock(60.1, 0); c.Play(once.Keys, 61, 1, 0, 0.5); clocks.Step(61.3); Is("a play that ends the pause", Told(c), "~a start a");
 
         // lists are given back when nothing plays them
         var gone = new WeakReference(null);
