@@ -45,7 +45,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         "open takeback", "wait 0.8", "measure", "shot takeback0", "tap items items 1", "wait 0.4", "measure", "shot takeback1", "cost rest", "taptwice materials use", "sent 1", "shot takeback2",
     ] :
     [
-        "open takeback", "wait 0.6", "shot takeback0", "put 0", "wait 0.6", "shot takeback1", "cost rest", "press", "sent 1", "shot takeback2",
+        "open takeback", "wait 0.6", "label 39", "shot takeback0", "put 0", "wait 0.6", "label 39", "shot takeback1", "cost rest", "press", "sent 1", "shot takeback2",
     ];
 
     Item Add(long uid, int id, int rarity)
@@ -138,6 +138,33 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         if (depth < most && o is AsContainer c) for (int i = 0; i < c.numChildren; i++) Tree(c.getChildAt(i) as AsDisplayObject, depth + 1, most);
     }
 
+    /// <summary>The word on the button, seen on the screen: halfway down the button, and with its middle at <paramref name="middle"/>
+    /// across (0: anywhere). The original movie has a word that fits its field at 39.</summary>
+    async Task Label(int middle)
+    {
+        const double High = 42, Left = 6, Right = 80, Top = 5, Bottom = 37;   // of the button; its price begins right of that
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        var b = window.Plan.Button;
+        Vector2I from = (Vector2I)At(b.X + Left, b.Y + Top), to = (Vector2I)At(b.X + Right, b.Y + Bottom);
+        float ground = image.GetPixelv(from).Luminance, darkest = 1;
+        for (int y = from.Y; y < to.Y; y++)
+            for (int x = from.X; x < to.X; x++) darkest = Math.Min(darkest, image.GetPixel(x, y).Luminance);
+        int left = to.X, right = from.X, top = to.Y, bottom = from.Y;
+        for (int y = from.Y; y < to.Y; y++)
+            for (int x = from.X; x < to.X; x++)
+                if (image.GetPixel(x, y).Luminance < (ground + darkest) / 2)
+                {
+                    (left, right) = (Math.Min(left, x), Math.Max(right, x));
+                    (top, bottom) = (Math.Min(top, y), Math.Max(bottom, y));
+                }
+        double across = Left + (Right - Left) * ((left + right + 1) / 2.0 - from.X) / (to.X - from.X);
+        double down = Top + (Bottom - Top) * ((top + bottom + 1) / 2.0 - from.Y) / (to.Y - from.Y);
+        GD.Print(FormattableString.Invariant($"the word on the button: {across:0.0} across, {down:0.0} down"));
+        if (middle > 0) Check(Math.Abs(across - middle) < 3, FormattableString.Invariant($"the word on the button stands at {across:0.0}, not at {middle}"));
+        Check(Math.Abs(down - High / 2) < 3, FormattableString.Invariant($"the word on the button stands at {down:0.0} of {High} down"));
+    }
+
     protected override async Task<bool> Step(string name, string[] a)
     {
         switch (name)
@@ -147,6 +174,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
             case "press": var b = window.Plan.Button; await Click(b.X + b.Width / 2, b.Y + b.Height / 2, Int(a, 0)); break;
             case "over": var o = window.Plan.Button; Move(At(o.X + o.Width / 2, o.Y + o.Height / 2)); break;
             case "slot": var s = window.Plan.Slots[Int(a, 0, 0)].Box; Move(At(s.X + 30, s.Y + 30)); break;
+            case "label": await Label(Int(a, 0, 0)); break;
             case "sent": Check(sent == Int(a, 0), $"{sent} requests were sent"); break;
             case "close": window?.Close(); break;
             case "tree": Tree(a.Length > 0 ? (AsDisplayObject)Movie.Host.Child(a[0]) : (AsDisplayObject)Movie.Host.Entity, 0, a.Length > 0 ? 6 : 1); break;
