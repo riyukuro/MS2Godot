@@ -35,6 +35,29 @@ public interface IEffectBalloonSign : IPopupSign
     void Open(string image);
 }
 
+/// <summary>A text over a place (a portal's countdown, the name of a placed cube), drawn without the uicubeugchead movie.</summary>
+public interface ILabelSign
+{
+    /// <summary>setData(name, guild) and setFontColor: the large line and the small one over it. Both are html, and break where the text does.</summary>
+    void Show(string name, string guild, int color);
+    void SetVisible(bool visible);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void Free();
+}
+
+/// <summary>What lies in a piece of furniture, as <see cref="BootyPopupController"/> works it.</summary>
+public interface IBootySign
+{
+    void SetText(string name, string description);
+    /// <summary>setShow: it comes from its first frame, or goes.</summary>
+    void SetShow(bool show);
+    void SetVisible(bool visible);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void Free();
+}
+
 /// <summary>
 /// What a balloon or a profile picture shows from frame to frame when no movie runs it: it comes, stands, goes, and is not seen after
 /// that. Frames count from 0 and are those of the movie's symbol, which the picture is drawn from.
@@ -43,10 +66,11 @@ public interface IEffectBalloonSign : IPopupSign
 /// <param name="stand">The frame it stands at.</param>
 /// <param name="close">The first frame of the going.</param>
 /// <param name="last">The one that shows nothing any more.</param>
-public sealed class PopupSteps(int open, int stand, int close, int last, bool closesAgain = false)
+public sealed class PopupSteps(int open, int stand, int close, int last, bool closesAgain = false, bool closesAnyTime = false)
 {
     public static PopupSteps Balloon() => new(1, 14, 15, 25);
     public static PopupSteps Profile() => new(10, 21, 22, 31, closesAgain: true);
+    public static PopupSteps Booty() => new(0, 17, 28, 43, closesAnyTime: true);
     /// <summary>There at once.</summary>
     public static PopupSteps Effect() => new(0, 1, 1, 2);
 
@@ -63,10 +87,10 @@ public sealed class PopupSteps(int open, int stand, int close, int last, bool cl
     public void Open() => (Frame, Visible, Running) = (open, true, true);
 
     /// <summary>It goes; nothing happens before it ever came and when it is gone. One that is going goes on, or begins to go
-    /// again (<c>closesAgain</c>, the profile pictures).</summary>
+    /// again (<c>closesAgain</c>, the profile pictures). <c>closesAnyTime</c>: the going begins at every call.</summary>
     public void Close()
     {
-        if (Frame < open || Frame >= close && !(closesAgain && Visible)) return;
+        if (!closesAnyTime && (Frame < open || Frame >= close && !(closesAgain && Visible))) return;
         (Frame, Running) = (close, true);
     }
 

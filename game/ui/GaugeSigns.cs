@@ -22,6 +22,7 @@ public abstract class GaugeSigns : HeadSigns
     public float Scale { get; private set; } = 1;
     /// <summary>Whether the controller draws through the signs now.</summary>
     public bool Drawn => started && Native;
+    public bool Started => started;
     public int Signs => signs.Count;
     /// <summary>What the pictures could not express, null when nothing.</summary>
     internal abstract string Gap { get; }

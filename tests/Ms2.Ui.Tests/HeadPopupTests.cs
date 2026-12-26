@@ -148,4 +148,26 @@ public class HeadPopupTests
         Assert.That(made[0].Did[^1], Is.EqualTo("free"));
         Assert.That(made[1].Did, Has.Member("open b.png|True|0.5"));
     }
+
+    [Test, GameData]
+    public void ABoxGoesThroughTheMoviesFrames()
+    {
+        var host = Load(new BootyPopupController(new BootyPopup { ItemId = 1 }));
+        var own = PopupSteps.Booty();
+        host.Invoke(host.Entity, "setText", "Name", "Text");
+        var wrong = new StringBuilder();
+        foreach (var (show, then) in new[] { (true, 40), (false, 60), (true, 6), (false, 5), (true, 30), (false, 60) })
+        {
+            host.Invoke(host.Entity, "setShow", show);
+            if (show) { host.SetVisible(host.Entity, true); own.Open(); }   // the movie hid itself at the end of its close
+            else own.Close();
+            for (int i = 1; i <= then; i++)
+            {
+                host.Player.Tick();
+                own.Step();
+                if (own.Visible && Frame(host, host.Entity) != own.Frame) wrong.AppendLine($"{show}, {i} frames later: the movie {Frame(host, host.Entity)}, ours {own.Frame}");
+            }
+        }
+        Assert.That(wrong.ToString(), Is.Empty);
+    }
 }

@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using Ms2.Formats.Pack;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using Ms2Godot.Ui;
+using Ms2Godot.World;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// The texts over places and the boxes over furniture drawn by the engine beside their movies (<see cref="LabelSigns"/>,
+/// <see cref="BootySigns"/>), worked by the same controllers with the same calls.
+/// Arguments: --out &lt;dir&gt; saves movie, engine and difference (four times as strong) one above the other;
+/// --sizes=1280x720,1920x1080; --allow &lt;pixels&gt; per picture (default 60).
+/// </summary>
+public sealed partial class PlaceSignLookCheck : Node
+{
+    readonly List<string> fails = new();
+    PackSet packs;
+    UiAssets assets;
+    GameTables tables;
+
+    static string Arg(string name)
+    {
+        var args = OS.GetCmdlineUserArgs();
+        for (int i = 0; i < args.Length; i++)
+            if (args[i] == name && i + 1 < args.Length) return args[i + 1];
+            else if (args[i].StartsWith(name + "=")) return args[i][(name.Length + 1)..];
+        return null;
+    }
+
+    public override async void _Ready()
+    {
+        try { await Run(); }
+        catch (Exception e) { fails.Add(e.ToString()); }
+        foreach (var f in fails) GD.Print("place sign look: FAIL " + f);
+        GD.Print($"place sign look: {(fails.Count == 0 ? "ALL OK" : "FAIL")}");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    async Task Run()
+    {
+        Settings.OriginalInventory = false;
+        packs = PackSet.Shared(Settings.DataDir);
+        assets = FieldContents.Ui(packs);
+        tables = GameTables.Shared(packs, GameOptions.StringLanguage);
+        var back = new CanvasLayer { Layer = -5 };
+        back.AddChild(new ColorRect { Color = new Color(0.32f, 0.45f, 0.36f), Size = new Vector2(8000, 5000) });
+        AddChild(back);
+        foreach (string s in (Arg("--sizes") ?? "1280x720,1920x1080").Split(','))
+        {
+            var n = s.Split('x').Select(int.Parse).ToArray();
+            GetWindow().ContentScaleMode = Window.ContentScaleModeEnum.Disabled;   // the window's own pixels, as in the game
+            GetWindow().Size = new Vector2I(n[0], n[1]);
+            await Frames(3);
+            var window = GetViewport().GetVisibleRect().Size;
+            if (window != new Vector2(n[0], n[1])) fails.Add($"the window is {window}, not {s}");
+            await Both(s + "-labels", window, LabelPage);
+            await Both(s + "-boxes", window, BootyPage);
+        }
+    }
+
+    // each page: puts the gauges on the layer in one of the two forms and brings them to the frame that is compared
+    async Task Both(string name, Vector2 window, Func<CanvasLayer, Vector2, bool, IEnumerable<int>> page)
+    {
+        var pictures = new Image[2];
+        for (int form = 0; form < 2; form++)
+        {
+            var layer = new CanvasLayer { Offset = UiScale.MovieOrigin };
+            AddChild(layer);
+            foreach (int frames in page(layer, window, form == 1)) await Frames(frames);
+            pictures[form] = await Drawn();
+            RemoveChild(layer);
+            layer.QueueFree();
+            await Frames(2);
+        }
+        var (apart, lines, picture) = TargetBarLookDriver.Compare(pictures[0], pictures[1], true);
+        int moved = name.EndsWith("labels") ? Beyond(pictures[0], pictures[1]) : apart;
+        GD.Print($"place sign look: {name}: {apart} pixels differ clearly, {lines} in lines one pixel wide; {moved} by more than a pixel's shift");
+        // a line wider than its field stands up to 0.75 of a pixel beside the movie's: thin strokes of it leave the range at a few places
+        if (moved > (int.TryParse(Arg("--allow"), out int allow) ? allow : name.EndsWith("labels") ? 300 : 60)) fails.Add($"{name}: {moved} pixels differ");
+        if (Arg("--out") is { } dir) picture.SavePng(Path.Combine(dir, name + ".png"));
+        picture.Dispose();
+        foreach (var p in pictures) p.Dispose();
+    }
+
+    /// <summary>The pixels of either picture outside the range the other one has within a pixel of the place: what a shift by less than
+    /// a pixel does not explain.</summary>
+    static int Beyond(Image one, Image two)
+    {
+        int w = one.GetWidth(), h = one.GetHeight(), count = 0;
+        byte[] a = one.GetData(), b = two.GetData();
+        bool Outside(byte[] p, byte[] q, int x, int y)
+        {
+            for (int c = 0; c < 3; c++)
+            {
+                int low = 255, high = 0;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int v = q[((y + dy) * w + x + dx) * 3 + c];
+                        (low, high) = (Math.Min(low, v), Math.Max(high, v));
+                    }
+                int at = p[(y * w + x) * 3 + c];
+                if (at < low - 40 || at > high + 40) return true;
+            }
+            return false;
+        }
+        for (int y = 1; y < h - 1; y++)
+            for (int x = 1; x < w - 1; x++)
+            {
+                int i = (y * w + x) * 3;
+                if (Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]) > 40 && (Outside(a, b, x, y) || Outside(b, a, x, y))) count++;
+            }
+        return count;
+    }
+
+    static readonly string[] Texts =
+    {
+        "Hi", "Party room\n00:59", "One\nTwo\nThree\nFour", "a<b> &amp; \"c\" <font color='#ff0000'>red</font>",
+        "\uc548\ub155\ud558\uc138\uc694 \ubaa8\ud5d8\uac00\ub2d8, \uc624\ub298\uc740 \ub0a0\uc528\uac00 \ucc38 \uc88b\ub124\uc694.",
+        "\u5192\u9669\u5c9b\u73a9\u5bb6\u4f60\u597d\uff0c\u4eca\u5929\u5929\u6c14\u771f\u4e0d\u9519\u3002", "\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35 J\u00f6rg \u00c9lan\u00e7on",
+        "One line of a text that is much wider than the box was made for",
+    };
+
+    // the names of placed cubes over their numbers, in both colours, some over their neighbours
+    IEnumerable<int> LabelPage(CanvasLayer layer, Vector2 window, bool engine)
+    {
+        float u = UiScale.For(window);
+        var stage = window / u;
+        int columns = (int)(stage.X / 330);
+        var all = Enumerable.Range(0, 32).Select(i =>
+        {
+            var head = new CubeUgcHead(i * 7919, new(200 + i % columns * 330.35f, 100 + i / columns * 82.15f + (i % 9 == 0 ? 30 : 0), 0), Texts[i % Texts.Length], 1, i % 2 == 0, true);
+            head.Show(head.CellKey);
+            return new CubeUgcHeadController(head);
+        }).ToArray();
+        LabelSigns signs = null;
+        if (engine)
+        {
+            signs = new LabelSigns(layer, assets, native => { foreach (var c in all) c.Draw(native ? signs.New() : null); });
+            signs.Start();
+            // the size comes after the texts: they are drawn again for it
+            signs.Rescale(u);
+            if (!signs.Drawn) fails.Add("the engine's way is not taken");
+        }
+        else
+            foreach (var c in all)
+            {
+                layer.AddChild(new MovieDialog(assets, c, new UiModel(tables), window));
+                while (c.Host?.Entity == null) yield return 1;
+            }
+        for (int tick = 0; tick < 3; tick++)
+        {
+            foreach (var c in all) c.SyncFrame(true, false, At, 1);
+            yield return 1;
+        }
+        if (signs?.Gap is { } gap) fails.Add("labels: " + gap);
+        yield return 45;
+    }
+
+    static bool At(System.Numerics.Vector3 at, out float x, out float y)
+    {
+        (x, y) = (at.X, at.Y);
+        return true;
+    }
+
+    // boxes that began one after the other: coming, standing and going, with texts of every length
+    IEnumerable<int> BootyPage(CanvasLayer layer, Vector2 window, bool engine)
+    {
+        float u = UiScale.For(window);
+        var stage = window / u;
+        int columns = (int)(stage.X / 270);
+        const int Boxes = 40;
+        var popups = Enumerable.Range(0, Boxes).Select(i => new BootyPopup { Point = new(135 + i % columns * 265.35f, 130 + i / columns * 71.15f, 0), ItemId = i }).ToArray();
+        var all = popups.Select(static p => new BootyPopupController(p)).ToArray();
+        var movies = new List<MovieDialog>();
+        BootySigns signs = null;
+        if (engine)
+        {
+            signs = new BootySigns(layer, assets, native => { foreach (var c in all) c.Draw(native ? signs.New() : null); });
+            signs.Rescale(u);
+            signs.Start();
+            if (!signs.Drawn) fails.Add("the engine's way is not taken");
+        }
+        else
+            foreach (var c in all)
+            {
+                var movie = new MovieDialog(assets, c, new UiModel(tables), window) { FrameSpeed = 0 };
+                layer.AddChild(movie);
+                movies.Add(movie);
+                while (c.Host?.Entity == null) yield return 1;
+            }
+        for (int tick = 0; tick < 60; tick++)
+        {
+            for (int i = 0; i < Boxes; i++)
+            {
+                var p = popups[i];
+                if (tick == 0) p.Show();
+                // the first twenty come, the others go; one goes before it has come
+                if (tick == (i < 20 ? 59 - i : 20)) p.SetTextShown(true, static id => (Texts[(id * 3 + 1) % Texts.Length], Texts[id % Texts.Length]));
+                if (i >= 20 && tick == (i == 39 ? 25 : 59 - (i - 20))) p.SetTextShown(false, null);
+                var (w, h) = all[i].Size();
+                p.Frame(true, static at => new System.Numerics.Vector2(at.X, at.Y), 1, w, h);
+                all[i].SetVisible(p.Visible);
+                if (movies.Count > 0) movies[i].Visible = p.Visible;
+                if (p.Visible) all[i].Place(p.Position.X, p.Position.Y);
+            }
+            foreach (var m in movies) m.Step(1);
+            signs?.Advance(1 / 60.0 + 1e-9);
+        }
+        if (signs?.Gap is { } gap) fails.Add("boxes: " + gap);
+        yield return 45;
+    }
+
+    async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+
+    async Task<Image> Drawn()
+    {
+        await Frames(2);
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var all = GetViewport().GetTexture().GetImage();
+        all.Convert(Image.Format.Rgb8);
+        return all;
+    }
+}

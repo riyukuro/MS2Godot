@@ -27,13 +27,17 @@ public sealed partial class CubeUgcHeadLayer : CanvasLayer
     TriggerEditor editor;
     Vector2 size = new(1280, 720);
     float invScale = 1f;
+    LabelSigns signs;
     bool debugShowAll;
 
     struct Entry
     {
         public CubeUgcHead Head;
         public CubeUgcHeadController Controller;
+        /// <summary>Null while the engine draws the text.</summary>
         public MovieDialog Movie;
+        public LabelSign Sign;
+        public readonly void Free() { Movie?.QueueFree(); Sign?.Free(); }
     }
 
     /// <summary>The local player whose placed cube map is tracked.</summary>
@@ -73,7 +77,7 @@ public sealed partial class CubeUgcHeadLayer : CanvasLayer
         for (int i = 0; i < entries.Count; i++)
         {
             var h = entries[i].Head;
-            sb.Append($" [0x{h.CellKey:x} {h.IdText} #{h.FontColor:x6} shown {h.Shown} visible {h.Visible} movie {entries[i].Movie.Visible}]");
+            sb.Append($" [0x{h.CellKey:x} {h.IdText} #{h.FontColor:x6} shown {h.Shown} visible {h.Visible} {(entries[i].Movie == null ? "sign" : "movie")} {entries[i].Movie?.Visible ?? h.Visible}]");
         }
         return sb.ToString();
     }
@@ -86,6 +90,8 @@ public sealed partial class CubeUgcHeadLayer : CanvasLayer
         Layer = MovieLayerHost.WorldCanvasLayer(CommonDepth.NameTag);
         MovieLayerHost.Bind(this, CommonDepth.NameTag);   // UICubeUGCHead ctor (uicubeugchead.cpp:37-40): m_2c = 2; LoadSwf(2, 1, 0)
         project = TryProject;
+        Offset = UiScale.MovieOrigin;
+        signs = new LabelSigns(this, assets, Draw);
     }
 
     public CubeUgcHeadLayer() { project = TryProject; }
@@ -118,7 +124,7 @@ public sealed partial class CubeUgcHeadLayer : CanvasLayer
     {
         if (heads == null) return;
         heads.Dispose();
-        for (int i = 0; i < entries.Count; i++) entries[i].Movie.QueueFree();
+        for (int i = 0; i < entries.Count; i++) entries[i].Free();
         entries.Clear();
         heads = null;
         cells = null;
@@ -129,15 +135,32 @@ public sealed partial class CubeUgcHeadLayer : CanvasLayer
     {
         for (int i = 0; i < entries.Count; i++)
             if (ReferenceEquals(entries[i].Head, h)) return;
+        entries.Add(new Entry { Head = h, Controller = new CubeUgcHeadController(h) });
+        // the first gives all of them what draws them
+        if (signs.Started) entries[^1] = Dressed(entries[^1], signs.Drawn);
+        else signs.Start();
+    }
+
+    /// <summary>Gives every text what draws it: a sign, or its movie.</summary>
+    void Draw(bool native)
+    {
+        for (int i = 0; i < entries.Count; i++) entries[i] = Dressed(entries[i], native);
+    }
+
+    Entry Dressed(Entry e, bool native)
+    {
+        e.Free();
+        (e.Movie, e.Sign) = (null, native ? signs.New() : null);
+        e.Controller.Draw(e.Sign);
+        if (native) return e;
         try
         {
-            var c = new CubeUgcHeadController(h);
-            var m = new MovieDialog(assets, c, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720)) { Visible = false };
-            AddChild(m);
-            m.Relayout(size);
-            entries.Add(new Entry { Head = h, Controller = c, Movie = m });
+            e.Movie = new MovieDialog(assets, e.Controller, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720)) { Visible = false };
+            AddChild(e.Movie);
+            e.Movie.Relayout(size);
         }
-        catch (Exception e) { GD.PushWarning("cube ugc head movie: " + e.Message); }
+        catch (Exception x) { GD.PushWarning("cube ugc head movie: " + x.Message); }
+        return e;
     }
 
     void Drop(CubeUgcHead h)
@@ -145,7 +168,7 @@ public sealed partial class CubeUgcHeadLayer : CanvasLayer
         for (int i = 0; i < entries.Count; i++)
         {
             if (!ReferenceEquals(entries[i].Head, h)) continue;
-            entries[i].Movie.QueueFree();
+            entries[i].Free();
             entries.RemoveAt(i);
             return;
         }
@@ -177,7 +200,8 @@ public sealed partial class CubeUgcHeadLayer : CanvasLayer
         size = GetViewport().GetVisibleRect().Size;
         float u = UiScale.For(size);
         invScale = u > 0f ? 1f / u : 1f;
-        for (int i = 0; i < entries.Count; i++) entries[i].Movie.Relayout(size);
+        signs?.Rescale(u);
+        for (int i = 0; i < entries.Count; i++) entries[i].Movie?.Relayout(size);
     }
 
     /// <summary>Runs only while a label can show (<see cref="Refresh"/>).</summary>

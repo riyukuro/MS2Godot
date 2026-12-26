@@ -21,10 +21,11 @@ public sealed class PaintStyle
     public readonly float Grown = 1;
     /// <summary>The extra space between lines the field's format sets, null for the font's own; and whether long lines break.</summary>
     public readonly float? Leading;
-    public readonly bool Multiline, Wrap;
+    public readonly bool Wrap;
+    public bool Multiline { get; private init; }
     /// <summary>A field the player types in; the text size option has a rule of its own for these.</summary>
     public bool Input { get; private init; }
-    PaintStyle input, wrapped, unbroken;
+    PaintStyle input, wrapped, unbroken, lines;
 
     public PaintStyle(JsonNode def, JsonNode filters)
     {
@@ -83,6 +84,8 @@ public sealed class PaintStyle
     public PaintStyle OfSize(float size) => new(this, Color, 1, Wrap, size);
     /// <summary>The style with long lines broken at the field's width.</summary>
     public PaintStyle Wrapped() => Wrap ? this : wrapped ??= new(this, Color, Grown, true);
+    /// <summary>The style of a field whose text the movie breaks where the text itself says so.</summary>
+    public PaintStyle OfLines() => Multiline ? this : lines ??= new(this, Color, Grown) { Multiline = true };
     /// <summary>The style with no line broken.</summary>
     public PaintStyle Unbroken() => Wrap ? unbroken ??= new(this, Color, Grown, false) : this;
 }

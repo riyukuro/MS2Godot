@@ -32,6 +32,8 @@ public class NativeArtSiteTests
         ["HpBarArt.Ask"] = "always shown: the health bars over the heads of the player, the others and the npcs",
         ["BalloonSignArt.Ask"] = "always shown: the chat balloons over the heads",
         ["ProfileSignArt.Ask"] = "always shown: the profile pictures over the heads",
+        ["LabelSignArt.Ask"] = "always shown: the texts over portals and placed cubes",
+        ["BootySignArt.Ask"] = "always shown: the boxes over furniture that holds an item",
         ["EffectBalloonArt.Ask"] = "always shown: the icons of effects over the heads",
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
