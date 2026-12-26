@@ -108,4 +108,7 @@ public class BossRewardWindowTests
         Assert.That(b.C.IsClosed, Is.False);
         Assert.That(b.Model.StepBack(), Is.False);
     }
+
+    [Test, GameData]
+    public void TheWindowIsWholeOnEveryStage() => Open(false).StaysWhole();
 }

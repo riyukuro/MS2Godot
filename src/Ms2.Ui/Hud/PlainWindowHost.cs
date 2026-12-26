@@ -16,6 +16,7 @@ public abstract class PlainWindowHost<TWindow, TModel> : NativeWindowHost where 
     {
         (Controller, Window) = (controller, window);
         window.Model.Opening = Build;
+        window.Model.Fitted = TakeFit;
         PlainWindow plain = window;
         plain.CloseAsked = () => Send("onCloseDialog");
         plain.WindowDrag = StartWindowDrag;
@@ -37,6 +38,11 @@ public abstract class PlainWindowHost<TWindow, TModel> : NativeWindowHost where 
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
         (Window.Extent.Width, Window.Extent.Height, Window.BarExtent.Width, Window.BarExtent.Height);
+    void TakeFit() { if (Entity != null) Entity.scaleX = Entity.scaleY = Window.Model.Fit; }
+    protected override void Built(Ms2.Avm2.Flash.AsMovieClip entity) => TakeFit();
+    // what the window is dragged, kept on the stage and put beside others by
+    protected override (double Width, double Height)? OuterSize => (Window.Extent.Width * Window.Model.Fit, Window.Extent.Height * Window.Model.Fit);
+    protected override double PartScale => Window.Model.Fit;
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == PlainWindow.Bar;
     protected override string SlotAt(double x, double y) => Window.SlotOf(Window.HitTest(x, y));
 

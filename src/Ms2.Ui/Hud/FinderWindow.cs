@@ -144,8 +144,8 @@ public enum FinderPart
 public sealed class FinderWindow : PlainWindow<FinderModel>
 {
     public const double Width = 1375.1, Height = 1035.9, ListX = 11;
-    /// <summary>The picture beside the title stands out above the window, and the window is placed with it.</summary>
-    public const double PlacedHeight = 1044.9;
+    /// <summary>The picture beside the title stands out above the window, which the movie counts for its place.</summary>
+    public const double SignHeight = 9;
     const double BarX = 1337, BarWidth = 24, BarArrow = 25;
 
     static readonly ChatRect CloseBox = new(1336, 16, 26, 27), LevelTabBox = new(11, 177, 288, 52), EventTabBox = new(299, 177, 273, 46),
@@ -162,6 +162,7 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
     public FinderWindow(FinderModel model = null, bool info = true) : base(model, new ListScroll())
     {
         HasInfo = info;
+        Model.Above = SignHeight;
         LayOut(true);
         lit = FirstMedium();
     }

@@ -399,6 +399,9 @@ public class FinderWindowTests
             Assert.That((k.Sent.Count, again.Sent.Count), Is.EqualTo((0, 1)));
         }
     }
+
+    [Test, GameData]
+    public void TheWindowIsWholeOnEveryStage() => Make(false).B.StaysWhole();
 }
 
 static class ChatRectEdges

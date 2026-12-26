@@ -234,4 +234,7 @@ public class PopupRewardWindowTests
         Assert.That(k.B.Model.StepBack(), Is.True, "Back closes the details first");
         Assert.That(k.B.C.IsClosed, Is.False);
     }
+
+    [Test, GameData]
+    public void TheWindowIsWholeOnEveryStage() => Make(false).B.StaysWhole();
 }

@@ -613,4 +613,7 @@ public class RoomWindowTests
             Assert.That(first.Sent, Is.Empty);
         }
     }
+
+    [Test, GameData]
+    public void TheWindowIsWholeOnEveryStage() => Make(false, Room(static _ => true, "a room")).B.StaysWhole();
 }

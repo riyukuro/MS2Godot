@@ -37,8 +37,28 @@ public abstract class PlainModel
     public Func<UiHost, AsObject> Opening;
     /// <summary>The size the window is put in the middle by.</summary>
     public Func<(double Width, double Height)> Size = static () => (0, 0);
+    /// <summary>What stands out over the window's upper edge; the window is placed with it.</summary>
+    public double Above;
     /// <summary>A phone's page that fills the screen.</summary>
     public bool CoversStage { get; set; }
+    /// <summary>Ours: on a stage smaller than the window (a small screen, a large interface) the original's hides its title or its last
+    /// rows. This one is drawn as much smaller as it has to be.</summary>
+    public double Fit { get; private set; } = 1;
+    /// <summary><see cref="Fit"/> is another one.</summary>
+    public Action Fitted;
+    const double FitMargin = 4;
+
+    /// <summary>Takes the size for a stage; whether it is another one than before.</summary>
+    public bool FitTo(double stageW, double stageH)
+    {
+        var (w, h) = Size();
+        double now = CoversStage || stageW <= 0 || stageH <= 0 || w <= 0 || h <= 0 ? 1
+            : Math.Min(1, Math.Min(stageW / (w + 2 * FitMargin), stageH / (h + Above + 2 * Math.Max(Above, FitMargin))));
+        if (now == Fit) return false;
+        Fit = now;
+        Fitted?.Invoke();
+        return true;
+    }
     public Action<PlainDirty> Changed = static _ => { };
     /// <summary>The back key's step inside the window; false when only the window itself is left to close.</summary>
     public Func<bool> StepBack = static () => false;
@@ -60,13 +80,22 @@ public abstract class PlainController<TModel> : UiController where TModel : Plai
         if (Native == null) return base.AlignEntity(stageW, stageH);
         if (Native.CoversStage) { SetPositionInt(0, 0); return true; }
         var (w, h) = Native.Size();
-        PlaceNative(stageW, stageH, w, h);
+        SetPlace((stageW - w * Native.Fit) / 2, (stageH - (h + Native.Above) * Native.Fit) / 2);
         return true;
     }
 
-    /// <summary>The drawn window's place on the stage: its middle.</summary>
-    protected virtual void PlaceNative(double stageW, double stageH, double width, double height) =>
-        SetPlace((stageW - width) / 2, (stageH - height) / 2);
+    /// <summary>A window that is drawn smaller to fit the stage stays whole on it, also where the player left it.</summary>
+    public override void Layout(double stageW, double stageH)
+    {
+        bool other = Native?.FitTo(stageW, stageH) == true;
+        base.Layout(stageW, stageH);
+        if (Native is not { CoversStage: false } n || Host?.Entity == null || n.Fit == 1 && !other) return;
+        var (w, h) = n.Size();
+        var (x, y) = Position();
+        double top = n.Above * n.Fit;
+        var (nx, ny) = (Math.Clamp(x, 0, Math.Max(0, stageW - w * n.Fit)), Math.Clamp(y, top, Math.Max(top, stageH - h * n.Fit)));
+        if (nx != x || ny != y) SetPlace(nx, ny);
+    }
 
     /// <summary>A slot's picture, for the drawn window.</summary>
     public virtual bool SlotMembers(string binding, List<(string Name, object Value)> members) =>

@@ -221,10 +221,6 @@ public sealed class DungeonControlCenterController : PlainController<FinderModel
         Native.OpenRoom = id => OpenRoomDialog(id);
     }
 
-    /// <summary>The picture beside the title stands out above the window and counts for its place, as in the movie.</summary>
-    protected override void PlaceNative(double stageW, double stageH, double width, double height) =>
-        base.PlaceNative(stageW, stageH, width, CoversStage ? height : FinderWindow.PlacedHeight);
-
     void BindCloseButton(string name)
     {
         if (Host.Child(name) is not { } b) { Host.RT.NoteMissing("dungeon control center: " + name); return; }
