@@ -503,6 +503,8 @@ namespace Ms2.Avm2.Flash
         // where PlaceChild puts the next timeline object: before this child of replaceParent (null: at the end)
         AsContainer replaceParent;
         AsDisplayObject replaceBefore;
+        int replaceBuild;   // the BuildFrame it is for
+        int builds;         // counts them (AsDisplayObject.PlacedIn)
 
         /// <summary>Puts a timeline object into its parent: where the object it replaces was, else in depth order.</summary>
         void PlaceChild(AsContainer parent, AsDisplayObject d)
@@ -512,7 +514,10 @@ namespace Ms2.Avm2.Flash
                 replaceParent = null;
                 int idx = replaceBefore == null ? -1 : parent.Children.IndexOf(replaceBefore);
                 replaceBefore = null;
-                parent.Children.Insert(idx < 0 ? parent.Children.Count : idx, d);
+                if (idx < 0) idx = parent.Children.Count;
+                // what the same jump has put in here from above it, while the replaced object was away
+                while (idx > 0 && parent.Children[idx - 1] is var o && o.PlacedIn == replaceBuild && o.Depth > d.Depth) idx--;
+                parent.Children.Insert(idx, d);
                 d.Parent = parent;
                 return;
             }
@@ -526,6 +531,8 @@ namespace Ms2.Avm2.Flash
         /// So a script-added child (Depth -1 in the client, int.MinValue here) that went above the old object stays above
         /// the new one: RankIcon's grade frames swap the depth-1 background below the m_icon its constructor added.
         /// Without the replaced object (script removed it) the new one goes in by depth, as AddDisplayObject does.
+        /// There the old object is in the list until then. Here it is gone first, so a jump that also places objects above it
+        /// (a mask: a disabled button's hatch would lie behind it, and be cut away) has them in its place already.
         /// </summary>
         void BuildFrame(AsMovieClip mc, int f)
         {
@@ -542,7 +549,7 @@ namespace Ms2.Avm2.Flash
             // constructor that builds another clip's frame), taken at the frame's first removal and cleared on the way out.
             Dictionary<int, AsDisplayObject> removedAt = null;
             Dictionary<AsDisplayObject, AsDisplayObject> removedNext = null;
-            int level = buildLevel++;
+            int level = buildLevel++, build = ++builds;
             RT.TimelineDepth++;
             try
             {
@@ -557,13 +564,13 @@ namespace Ms2.Avm2.Flash
                         {
                             replaceBefore = removedNext[gone];
                             while (replaceBefore != null && removedNext.TryGetValue(replaceBefore, out var next)) replaceBefore = next;
-                            replaceParent = mc;
+                            replaceParent = mc; replaceBuild = build;
                         }
                         AsShape spare = null;
                         if (mc.Spares != null && mc.Spares.Remove(pl, out spare)) spare.SpareOf = null;
                         var o = spare != null && spare.Parent == null && !spare.Seen ? PlaceAgain(mc, spare, pl) : Instantiate(mc, pl, mc.TL.Scope);
                         replaceParent = null; replaceBefore = null;
-                        if (o != null) { live[i] = o; ApplyMoves(o, pl, tr, f, MoveSpan.New); if (mc.OnStage) EnterStage(o); }
+                        if (o != null) { live[i] = o; o.PlacedIn = build; ApplyMoves(o, pl, tr, f, MoveSpan.New); if (mc.OnStage) EnterStage(o); }
                     }
                     else if (alive) ApplyMoves(cur, pl, tr, f, f < prev ? MoveSpan.Rewind : f > prev ? prev : MoveSpan.Same);
                     else if (cur != null)
