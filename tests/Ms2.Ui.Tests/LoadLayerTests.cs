@@ -203,13 +203,14 @@ public class LoadLayerTests
     };
 
     /// <summary>Windows with no class in the client this port follows: our own Design Lab windows over the client's list and mail
-    /// windows, the survival windows, which follow a later client's data, and the field rewards of a server with extensions.
+    /// windows, the survival windows, which follow a later client's data, the field rewards of a server with extensions and the house page of
+    /// phones.
     /// They keep the dialogs' layer.</summary>
     static readonly Type[] WithoutAClientClass =
     {
         typeof(DesignLabBrowseController), typeof(DesignLabEditorController), typeof(MapleSurvivalBuyBundleDialogController),
         typeof(MapleSurvivalDialogController), typeof(MapleSurvivalPassDialogController), typeof(MapleSurvivalSkinDialogController),
-        typeof(RewardDashboardDialogController), typeof(StormBarController), typeof(SurvivalGameResultDialogController), typeof(SurvivalKillLogDialogController),
+        typeof(PhoneHouseController), typeof(RewardDashboardDialogController), typeof(StormBarController), typeof(SurvivalGameResultDialogController), typeof(SurvivalKillLogDialogController),
         typeof(SurvivalObserverDialogController),
     };
 

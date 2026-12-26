@@ -48,6 +48,7 @@ public partial class HudScene
             {
                 SetTouchOpen(TouchOpen.None);
                 phoneChat?.Close();
+                ClosePhoneHousePage();
             };
         }
         if (!compactOn)

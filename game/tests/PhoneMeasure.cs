@@ -187,9 +187,19 @@ public sealed class PhoneMeasure
                 if (s.Part.Kind is PhoneKind.Button or PhoneKind.Tab or PhoneKind.Slot && s.Part.Look != PhoneLook.None) free.Add((s.Part, new Rect2(s.Box.X, s.Box.Y, s.Box.W, s.Box.H)));
                 else if (s.Part.Kind == PhoneKind.Text) foreach (var t in s.Part.Texts)
                     if (!string.IsNullOrWhiteSpace(t.Text)) free.Add((s.Part, ink.Where(t with { X = t.X + s.Dx, Y = t.Y + s.Dy }).Box));
+            // a line the list cuts is not measured, but what is seen of it is not the next one's
+            if (a.List is { } cut)
+                foreach (var p in cut.Parts)
+                {
+                    int dx = cut.View.X, dy = cut.View.Y - cut.Scroll.Offset;
+                    var box = p.Box.Moved(dx, dy);
+                    if (p.Kind != PhoneKind.Text || p.Box.Empty || cut.View.Has(box)) continue;      // tall letters are seen of a line whose box begins under the view
+                    foreach (var t in p.Texts)
+                        if (!string.IsNullOrWhiteSpace(t.Text)) free.Add((p, ink.Where(t with { X = t.X + dx, Y = t.Y + dy }).Box));
+                }
             lined.Clear();
             foreach (var s in parts) Measure(s);
-            Lines();
+            Lines(a);
             Row(a, parts);
             Overlaps(a, parts);
             AtRest(a, parts);
@@ -209,6 +219,8 @@ public sealed class PhoneMeasure
         void Other(double l, double t, double r, double b, bool text = false)
         {
             if (text && r + 1 <= left - 1) r++;      // the soft edge of a letter, or the ground would be taken from it
+            if (text && b + 1 <= top - 1) b++;      // and of the line above or below
+            if (text && t - 1 >= bottom + 1) t--;
             // on the side it is farthest away: a tail that hangs a pixel into this line at the row's other end cuts nothing above it
             double over = top - b, under = t - bottom, before = left - r, after = l - right;
             double most = Math.Max(Math.Max(over, under), Math.Max(before, after));
@@ -225,9 +237,23 @@ public sealed class PhoneMeasure
             Other(e.Position.X, e.Position.Y, e.End.X, e.End.Y, true);
         }
         var self = s.Part;
-        foreach (var (part, b) in free) if (part != self) Other(b.Position.X, b.Position.Y, b.End.X, b.End.Y);
+        foreach (var (part, b) in free) if (part != self) Other(b.Position.X, b.Position.Y, b.End.X, b.End.Y, part.Kind == PhoneKind.Text);
         foreach (var i in s.Part.Icons) if (PhoneArt.Owns(i.Name)) Other(i.Box.X + s.Dx, i.Box.Y + s.Dy, i.Box.Right + s.Dx, i.Box.Bottom + s.Dy);
         return new PhoneRect(start, from, end - start, to - from);
+    }
+
+    /// <summary>Where a text's letters are looked for. The lines of a picture it stands on are close to it, so there nothing farther than three pixels.</summary>
+    PhoneRect Around(in Seen s, PhoneRect room, Rect2 e)
+    {
+        var r = Between(s, room, e.Position.X, e.Position.Y, e.End.X, e.End.Y);
+        var close = new PhoneRect((int)e.Position.X - 3, (int)e.Position.Y - 3, (int)Math.Ceiling(e.Size.X) + 7, (int)Math.Ceiling(e.Size.Y) + 7);
+        foreach (var i in s.Part.Icons)
+            if (PhoneArt.Owns(i.Name) && i.Box.Moved(s.Dx, s.Dy).Has(new PhoneRect(close.X + 3, close.Y + 3, close.W - 6, close.H - 6)))
+            {
+                int x = Math.Max(r.X, close.X), y = Math.Max(r.Y, close.Y);
+                return new PhoneRect(x, y, Math.Min(r.Right, close.Right) - x, Math.Min(r.Bottom, close.Bottom) - y);
+            }
+        return r;
     }
 
     void Measure(in Seen s)
@@ -313,13 +339,13 @@ public sealed class PhoneMeasure
             cap = ink.Cap(t.Size);
             if (t.Text.Contains("$s_") || t.Text.Contains("</") || t.Text.Contains("{0}")) Fault(a, NameOf(p), $"\"{t.Text}\" is a key or markup, not a text");
             if (t.Size < m.Least) Fault(a, NameOf(p), $"text of {t.Size} is too small to read");
-            var seen = Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Between(s, room, e.Position.X, e.Position.Y, e.End.X, e.End.Y), t.Color);
+            var seen = Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color);
             bool Beside((double X, double Y, double Right, double Bottom) d) => Math.Abs(d.X - e.Position.X) > Thin || Math.Abs(d.Right - e.End.X) > Thin
                 || Math.Abs(d.Y - e.Position.Y) > Thin || Math.Abs(d.Bottom - e.End.Y) > Thin + 0.25;      // the tail of a small letter fades out
             if (seen is not { } d) Fault(a, NameOf(p), $"\"{t.Text}\" is not drawn");
             else
             {
-                if (Beside(d) && !(Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Between(s, room, e.Position.X, e.Position.Y, e.End.X, e.End.Y), t.Color, faint: true) is { } f && !Beside(f)))
+                if (Beside(d) && !(Drawn(e.Position.X, e.Position.Y, e.End.X, e.End.Y, Around(s, room, e), t.Color, faint: true) is { } f && !Beside(f)))
                     Fault(a, NameOf(p), $"\"{t.Text}\" is drawn at {d}, not at ({e.Position.X:0.0}, {e.Position.Y:0.0}, {e.End.X:0.0}, {e.End.Y:0.0})");
                 Hold(e.Position.X, middle - cap / 2, e.End.X, middle + cap / 2, d.X, d.Right);
             }
@@ -348,9 +374,14 @@ public sealed class PhoneMeasure
     /// <summary>The buttons of the area whose contents begin at the same place, with the room at both sides.</summary>
     readonly List<(Seen Part, double Left, double Right)> lined = new();
 
-    void Lines()
+    void Lines(PhoneArea of)
     {
         if (lined.Count == 0) return;
+        // the widest one can be scrolled away or be cut by the view
+        if (of.List is { } list)
+            foreach (var p in list.Parts)
+                if (p.Lined && p.Icons.Count > 0 && p.Texts.Count > 0 && lined.All(l => l.Part.Part != p))
+                    lined.Add((new Seen(of, p, p.Box, 0, 0), p.Icons[0].Box.X - p.Box.X, p.Box.Right - p.Texts.Max(t => ink.Where(t).Box.End.X)));
         var wide = lined.MinBy(l => l.Right);
         if (Math.Abs(wide.Left - wide.Right) > 2 * Off) Fault(wide.Part.Area, NameOf(wide.Part.Part), $"not in the middle across: {wide.Left:0.0} left, {wide.Right:0.0} right");
         foreach (var l in lined)
@@ -555,6 +586,9 @@ public sealed class PhoneMeasure
         if (right == m.Gap && solid.All(s => s.Box.Y == solid[0].Box.Y) && parts.Any(s => s.Part.Kind == PhoneKind.Text && s.Box.X < solid.Min(b => b.Box.X)
             && s.Box.Y < solid[0].Box.Bottom && s.Box.Bottom > solid[0].Box.Y)) return;
         if (right == m.Gap && solid.All(s => s.Box.Right == a.Box.Right - m.Gap)) return;       // the button at the end of a heading, and those at the ends of the lines
+        // a heading whose words begin as far from its left edge as its last button ends from the right one
+        if (solid.All(s => s.Box.Y == solid[0].Box.Y) && parts.Any(s => s.Part.Kind == PhoneKind.Text && Math.Abs(s.Box.X - a.Box.X - right) <= 1
+            && s.Box.Y < solid[0].Box.Bottom && s.Box.Bottom > solid[0].Box.Y)) return;
         // words left of the buttons at the foot: they end the line there
         if (right == m.Gap && left > right && parts.Any(s => s.Part.Kind == PhoneKind.Text && s.Box.Right <= a.Box.X + left && s.Box.Y < solid[0].Box.Bottom && s.Box.Bottom > solid[0].Box.Y)) return;
         if (open ? right < left - 1 : Math.Abs(left - right) > 1 && !middle) Fault(a, NameOf(first), $"margins of {left} left and {right} right");
