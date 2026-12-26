@@ -468,4 +468,18 @@ public class RevivalWindowTests
         c.Update(13_001);
         Assert.That(c.IsClosed);
     }
+
+    [Test, GameData]
+    public void ADrawingThatTakesTheOthersPlaceShowsTheSecondAtOnce()
+    {
+        var (c, _) = Countdown(true);
+        c.Update(6_500);
+        Assert.That(((AutoReviveHost)c.Native).Bar.Number, Is.EqualTo(7));
+        c.Native = null;                // the original windows and back, within the same second
+        HostOf(MovieOf(c), c);
+        c.Update(6_600);
+        var bar = new AutoReviveHost(c);
+        HostOf(bar.Player, c);
+        Assert.That(bar.Bar.Number, Is.EqualTo(7));
+    }
 }
