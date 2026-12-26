@@ -64,14 +64,14 @@ static class MovieSearchText
         string shown = rowField.text;
         Assert.That(shown, Is.EqualTo(name), "the row");
         var tips = new Tips();
-        UiHost.Tooltips = tips;
+        UiHost.Tooltips = tips;   // parallel-ok: both fixtures that call this are [NonParallelizable]
         try
         {
             var at = ((AsDisplayObject)row).GetBounds(null);
             h.Player.MouseMove(at.X + at.W * 0.5, at.Y + at.H * 0.5);
             Tick();
         }
-        finally { UiHost.Tooltips = null; }
+        finally { UiHost.Tooltips = null; }   // parallel-ok: both fixtures that call this are [NonParallelizable]
         Assert.That(tips.Texts, cut ? Is.Not.Empty.And.All.EqualTo(PlayerText.Escape(name)) : Is.Empty, "the tooltip of a row that is cut reads html");
         h.Set(list, "selectedIndex", 0);
         h.Invoke(input, "processEnterKey");
