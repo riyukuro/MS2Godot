@@ -137,7 +137,10 @@ public sealed class ShieldBarController : UiController
     public override void OnLoadComplete() { }
 
     /// <summary>The root stays where the movie put it, shown.</summary>
-    public override void Layout(double stageW, double stageH) => Host.SetVisible(Host.Entity, true);
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Host?.Entity != null) Host.SetVisible(Host.Entity, true);
+    }
 
     /// <summary>vfunc_7 (@0x140e85cf0): m_shield plays "_hide" (the clip itself stays visible).</summary>
     void Close(Entity e)
