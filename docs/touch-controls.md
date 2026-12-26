@@ -315,7 +315,7 @@ the compact controls a phone shows one thing of its own in their place; tablets,
 |---|---|
 | the card | a small one at the top with the first words of the owner's message, for the owner and for guests, without anything opened. A tap opens the page |
 | the page | "Tools" (the buttons of the home menu), "House" (the message, the address, the score, and the buttons of the house's window) and "Points" (the grade, the points of the day, the size of the house). A guest has one page with the message, vote, visitors' book, report, leave, free camera and screenshot |
-| the build row | in the build mode, in place of the card: the page, then place, pick up, rotate, up, down, next piece, the home action and the help, which were keys only. The furnishing window stays below it |
+| the build row | in the build mode, in place of the card: the page, then place, pick up, rotate, up, down, next piece, the home action and the help, which were keys only. The furnishing list (below) keeps clear of it |
 
 - Which buttons there are, which are grey and what a tap does is asked of the client's own windows (`HomeMenuDialogController`,
   `HomeInfoDialogController`, `HousingPointDialogController`, `HomeResizeDialogController`); a tap calls the method the original's
@@ -324,9 +324,31 @@ the compact controls a phone shows one thing of its own in their place; tablets,
   hands. The player walks on beside it. The cross, the back key, the menu and the large map close it.
 - Furnishing, the free camera and the screenshot close the page: they need the view. The screenshot has the card on it, not the page.
 - While a blueprint is looked at the card shows its name, and the page its maker and size with the way out.
-- By touch still not there: turning the pages of the furnishing list by a key, and the key sets of F1 to F3.
+- By touch still not there: the key sets of F1 to F3.
 
 `res://tests/phone_home.tscn` plays all of it with a finger (`--part walk`) and measures every form in each language (`--part looks --langs en,de`).
+
+## The furnishing list on a phone
+
+In the build mode a phone shows a list of its own in place of the original's window (`PhoneFurnitureWindow`), with the full controls too.
+Tablets, computers and "Original windows" keep the original's.
+
+| what | when |
+|---|---|
+| the strip | while something is built: the piece in the hand with its name and what is left of it or what it costs, the pieces placed last, and the button of the list. It lies at the lower edge where nothing else stands, on the side of the thumb with the buttons, and the middle of the screen stays free |
+| the list | after a tap on the piece or on the button: the kinds of pieces, their categories, the order, "usable" and "owned", the search, both purses, and the chosen piece with its details. "Use" goes back to the house with the piece in the hand |
+
+- The original's controller (`UgcCubePaletteDialogController`) fills it and takes every tap, by the methods that the clicks in the
+  original's window call. Which kinds, categories, amounts and buttons there are, for the owner, for a helper in somebody else's house
+  and for a planned house, is decided there. There is no second set of rules.
+- As in the original a piece is bought by placing it: with the same question, once, however often the place button is tapped.
+- Pieces are at least 9 mm wide. Only the rows in sight are laid out, and only their pictures are made.
+- The back key leaves the search, then a menu, then the list, and only then the building. The menu, the large map, the chat and the
+  house's page each take the list's place.
+- Another text size or screen makes the list anew with what was chosen in it.
+
+`res://tests/phone_furniture.tscn` plays all of it with a finger (`--part walk`) and measures every form in each language
+(`--part looks --langs en,de`); `--part pc --touch 0` takes pictures of the window that computers keep.
 
 The note of a first start about the interface size has the sizes for fingers on a phone too (`res://tests/phone_first_start.tscn`).
 
