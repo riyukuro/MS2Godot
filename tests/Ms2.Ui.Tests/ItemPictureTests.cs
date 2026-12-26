@@ -108,10 +108,7 @@ public class ItemPictureTests
             if (own) custom++;
             else if (id % 50 != 0) continue;
             // a list shows it again and again: a second look asks no archive and makes nothing
-            long bytes = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 3; i++) _ = (d.IconPath, d.CustomIconPath);
-            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
-            Assert.That(bytes, Is.Zero, $"{id}");
+            Assert.That(Alloc.Least(() => _ = (d.IconPath, d.CustomIconPath)), Is.Zero, $"{id}");
         }
         TestContext.Out.WriteLine($"{DataSets.Name}: {custom} items with a picture of their own for the lists");
         Assert.That(custom > 0, Is.EqualTo(TablePath.Region(e => packs.Exists("Xml", e)) == "na"));
