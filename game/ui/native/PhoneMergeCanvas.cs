@@ -12,7 +12,6 @@ sealed partial class PhoneMergeCanvas(PhoneMergeHost host, UiAssets assets, Phon
 
     public PhoneMergeWindow Window { get; } = host.Window;
     readonly Func<string, string> words = assets.Str;
-    readonly Func<string, Texture2D> pictures = image;
 
     public override void _Ready()
     {
@@ -20,7 +19,7 @@ sealed partial class PhoneMergeCanvas(PhoneMergeHost host, UiAssets assets, Phon
         base._Ready();
     }
 
-    protected override IUpgradeFilm NewFilm() => new MergeFilm(this, clips, words, pictures, Window.State, whole: false);
+    protected override IUpgradeFilm NewFilm() => new MergeFilm(this, clips, words, Window.State, whole: false);
     protected override Vector2 FilmCorner => new((float)-MergeWindow.Scene.X, (float)-MergeWindow.Scene.Y);
     /// <summary>The film's items are pictures without a slot.</summary>
     protected override int FilmSlots => 0;

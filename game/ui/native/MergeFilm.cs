@@ -8,7 +8,7 @@ namespace Ms2Godot.Ui.Native;
 /// comes down, opens and shows the item with its value. The clips are the movie's own, stepped by <see cref="MergeWindowState"/>; what
 /// moves without end in them (the arrow of an empty mould, the breathing notice) is played by the renderer.
 /// </summary>
-sealed class MergeFilm(NativeWindowCanvas canvas, NativePictures pics, Func<string, string> words, Func<string, Texture2D> image, MergeWindowState win, bool whole = true) : IUpgradeFilm
+sealed class MergeFilm(NativeWindowCanvas canvas, NativePictures pics, Func<string, string> words, MergeWindowState win, bool whole = true) : IUpgradeFilm
 {
     public const string Dialog = "UIItemMergeOptionDialog", ValueButton = Dialog + "_btn_itemoption";
     const string Forge = Dialog + "/m_movie", Preview = Dialog + "/m_optionPreview", New = Dialog + "/m_mold", NewLight = New + "/m_eff1", NewIcon = New + "/iconLayer",
@@ -213,18 +213,10 @@ sealed class MergeFilm(NativeWindowCanvas canvas, NativePictures pics, Func<stri
         DrawNotice();
     }
 
-    void DrawIcon(DrawLayer l, string path)
-    {
-        l.Clear();
-        if (string.IsNullOrEmpty(path) || image(path) is not { } icon) return;
-        l.Pages.Add(icon);
-        RenderingServer.CanvasItemAddTextureRect(l.Id, IconBox, icon.GetRid());
-    }
-
     /// <summary>The items in the moulds; one or two of what the merge takes stand in the middle.</summary>
     public void DrawMoulds()
     {
-        DrawIcon(moulds[0].Icon, win.ShownIcon);
+        canvas.DrawIcon(moulds[0].Icon, IconBox, win.ShownIcon);
         int count = win.ShownNeeds.Count, held = Math.Max(1, count);
         var first = pics.PlaceOf(NeedsBody, "ingredient0") ?? Vector2.Zero;
         var field = pics.Get(Need).Texts;
@@ -233,7 +225,7 @@ sealed class MergeFilm(NativeWindowCanvas canvas, NativePictures pics, Func<stri
             RenderingServer.CanvasItemSetVisible(m.Root.Id, i < held);
             Put(m.Root, first + At(MergeWindow.NeedPlace(i, held).X - MergeWindow.NeedPlace(0, MergeWindowState.MostNeeds).X, 0));
             m.Name.Clear();
-            DrawIcon(m.Icon, i < count ? win.ShownNeeds[i].Icon : null);
+            canvas.DrawIcon(m.Icon, IconBox, i < count ? win.ShownNeeds[i].Icon : null);
             if (i < count && field.Count > 0) canvas.DrawRich(m.Name, field[0], win.ShownNeeds[i].Count, Vector2.Zero, shrinks: true);
         }
     }
@@ -244,7 +236,7 @@ sealed class MergeFilm(NativeWindowCanvas canvas, NativePictures pics, Func<stri
         foreach (var n in names) n.Layer.Clear();
         foreach (var (l, _, _) in lines) l.Clear();
         if (win.Outcome is not { } o) return;
-        DrawIcon(newIcon, o.Icon);
+        canvas.DrawIcon(newIcon, IconBox, o.Icon);
         foreach (var (l, field) in names) canvas.DrawRich(l, field, o.Name, Vector2.Zero, shrinks: true);
         foreach (var (l, field, line) in lines)
         {

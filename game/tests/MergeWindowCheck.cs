@@ -53,7 +53,7 @@ public partial class MergeWindowDriver : WorkWindowDriver
     ] :
     [
         "open", "shot empty", "second 0", "info", "wait 0.8", "second 0", "shot ready", "pick 0", "materials 6", "wait 1", "second 1", "shot picked", "crystal 0", "preview", "wait 1", "shot crystal",
-        "cost rest", "merge", "series merge 12 4", "result 0", "series result 30 6", "shot result",
+        "cost rest", "icons crystal 10", "merge", "series merge 12 4", "result 0", "series result 30 6", "shot result",
     ];
 
     void Fill()

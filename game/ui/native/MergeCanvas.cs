@@ -80,7 +80,7 @@ sealed partial class MergeCanvas : NativeWindowCanvas
     protected override void Make()
     {
         var back = NewLayer();
-        film = new MergeFilm(this, pics, assets.Str, image, win);
+        film = new MergeFilm(this, pics, assets.Str, win);
         film.Make(null, Vector2.Zero);
         var words = NewLayer();
         DrawPicture(words, Bag(pics, "m_itemBag"), Vector2.Zero);
@@ -187,6 +187,18 @@ sealed partial class MergeCanvas : NativeWindowCanvas
         if (!look.Empty && win.MergedAt(binding)) DrawPicture(slots[slot], Only(pics, SlotOf, Rim), Vector2.Zero);
     }
     protected override BagSlotLook ShownLook(int slot) => win.BindingOf(HitOf(slot)) is { } binding ? win.Read(binding, look) : null;
+
+    protected override void AskNear()
+    {
+        NearRowsOf(MergePart.Item);
+        if (win.CrystalsShown) NearRowsOf(MergePart.Crystal);
+    }
+    void NearRowsOf(MergePart part)
+    {
+        int first = win.TopRow(part) * MergeWindowState.Columns;
+        for (int i = 0; i < MergeWindowState.Columns; i++) { NearSlot(new(part, first - MergeWindowState.Columns + i)); NearSlot(new(part, first + Shown + i)); }
+    }
+    void NearSlot(MergeHit hit) { if (win.BindingOf(hit) is { } binding) Near(win.Read(binding, look).Icon); }
 
     void DrawMark(Part p)
     {

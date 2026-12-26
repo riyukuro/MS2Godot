@@ -99,6 +99,15 @@ public class NativeArtSiteTests
         Assert.That(bad, Is.Empty, "it draws item slots (DrawSlotLook)");
     }
 
+    /// <summary>A film draws its items through NativeWindowCanvas.DrawIcon or a slot's look: an icon it fetched itself would be read and decoded in the frame.</summary>
+    [Test]
+    public void NoFilmFetchesAnIconItself()
+    {
+        var films = Sources().Where(s => s.File.StartsWith("ui/native/") && s.File.EndsWith("Film.cs")).ToList();
+        Assert.That(films, Has.Count.GreaterThan(5));
+        Assert.That(films.Where(s => Regex.IsMatch(s.Text, @"\bimage\(|\bImageFile(?:Uncached)?\(")).Select(s => s.File), Is.Empty);
+    }
+
     static IEnumerable<(string File, string Text)> Sources()
     {
         var game = GameDir();

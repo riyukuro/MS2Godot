@@ -211,10 +211,11 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             Animate(delta);
             LookForLatePictures(delta);
             LookForReadIcons();
+            LookForLooseIcons();
             TellMissing();
         }
         // a hidden window's animations wait: being shown wakes it
-        if (!Hosted && (!IsVisibleInTree() || (late | soon) == 0 && running.Count == 0 && glowFrame < 0 && !Moves)) SetProcess(false);
+        if (!Hosted && (!IsVisibleInTree() || (late | soon) == 0 && looseWaits.Count == 0 && running.Count == 0 && glowFrame < 0 && !Moves)) SetProcess(false);
     }
 
     bool Hosted => shell != null && shell.Running;
@@ -756,7 +757,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     bool slotsDrawn;
 
     /// <summary>The shown slots all have their icons (checks).</summary>
-    internal bool IconsShown => soon == 0;
+    internal bool IconsShown => soon == 0 && looseWaits.Count == 0;
 
     void LookForReadIcons()
     {
@@ -772,6 +773,38 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             }
         }
         finally { TextPainter.End(); }
+    }
+
+    // icons outside the slots that the readers have not finished
+    readonly List<(DrawLayer Layer, Rect2 Box, string Icon)> looseWaits = new();
+    int looseSeen;
+
+    /// <summary>Fills a layer with an item's icon that is no slot, as in a film. One the readers have not finished is drawn when they have.</summary>
+    protected internal void DrawIcon(DrawLayer l, Rect2 box, string path)
+    {
+        l.Clear();
+        for (int i = looseWaits.Count - 1; i >= 0; i--) if (looseWaits[i].Layer == l) looseWaits.RemoveAt(i);
+        if (string.IsNullOrEmpty(path)) return;
+        if (!assets.ImageReady(As3View.PackImage(path)))
+        {
+            looseWaits.Add((l, box, path));
+            Wake();
+            return;
+        }
+        if (image(path) is not { } icon) return;
+        l.Pages.Add(icon);
+        RenderingServer.CanvasItemAddTextureRect(l.Id, box, icon.GetRid());
+    }
+
+    void LookForLooseIcons()
+    {
+        if (looseWaits.Count == 0 || looseSeen == assets.ImagesRead) return;
+        looseSeen = assets.ImagesRead;      // before they ask, as with the slots
+        for (int i = looseWaits.Count - 1; i >= 0; i--)
+        {
+            var (l, box, path) = looseWaits[i];
+            if (assets.ImageReady(As3View.PackImage(path))) DrawIcon(l, box, path);
+        }
     }
 
     /// <summary>An icon a scroll is about to show.</summary>
