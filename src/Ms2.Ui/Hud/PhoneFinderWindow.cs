@@ -145,7 +145,7 @@ public sealed class PhoneFinderWindow : PhonePlainWindow<FinderModel>
                 var tile = Kit.Button("room " + flat, box, null, () => Model.OpenRoom(room.Id), PhoneLook.Cell);
                 tile.Key = room.Id.ToString();
                 if (room.Banner.Length > 0) tile.Icons.Add(new PhoneIcon(room.Banner, new PhoneRect(box.X + rim, box.Y + rim, wide - 2 * rim, banner)));
-                Kit.Put(tile, PhoneMarkup.Text(room.Title), size, PhoneKit.InkOn(tile.Look), box.X + wide / 2, box.Bottom - rim - line / 2, wide - 2 * g, align: PhoneAlign.Middle);
+                Kit.Put(tile, PhoneMarkup.Text(room.Title), size, PhoneKit.InkOn(tile.Look), box.X + wide / 2, box.Bottom - rim - line / 2, wide - 2 * M.S(20), align: PhoneAlign.Middle);
                 list.Parts.Add(tile);
             }
             y += (group.Rooms.Count + columns - 1) / columns * (high + g) + g;
