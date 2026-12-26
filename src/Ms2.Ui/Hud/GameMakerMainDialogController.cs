@@ -148,9 +148,6 @@ public sealed class GameMakerMainDialogController : UiController
         Host.Align(Host.Entity, 6, -5, QuestGuideController.TopOffset - 5 - (int)(HasRow ? frameHeight : Ms2.Avm2.Rt.ToNumber(Host.Get(Host.Entity, "height"))));
     }
 
-    /// <summary>How much of the stage's right side the console takes, with a gap; 0 before it is placed.</summary>
-    public double TakenRight => IsClosed || stage.W <= 0 || Host?.Entity is not { } e ? 0 : Math.Max(0, stage.W - Ms2.Avm2.Rt.ToNumber(Host.Get(e, "x")) + 5);
-
     // ---- our project row -----------------------------------------------------------------------------------------
 
     /// <summary>The widest name the server keeps (UgdProjectRules): the name box takes no more.</summary>

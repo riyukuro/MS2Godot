@@ -208,3 +208,6 @@ public partial class HudScene
 
     bool PhoneCardAt(Vector2 at) => PhoneCardBox is { Size.X: > 0f } box && box.HasPoint(at);
 }
+    /// <summary>The part of the screen's width it takes, from the right.</summary>
+    float LabConsoleTaken => LabConsoleBox is { Size.X: > 0f } box && GetViewport().GetVisibleRect().Size.X is > 0f and var width ? Mathf.Clamp(1f - box.Position.X / width, 0f, 1f) : 0f;
+

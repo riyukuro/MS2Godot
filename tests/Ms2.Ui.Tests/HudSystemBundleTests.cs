@@ -127,17 +127,16 @@ public class HudSystemBundleTests
         var console = new GameMakerMainDialogController();
         var m = HudTests.Load(console, HudTests.Model());
         console.Layout(m.Player.StageW, m.Player.StageH);
-        taken = console.TakenRight;
+        taken = 1 - Rt.ToNumber(m.Get(m.Entity, "x")) / m.Player.StageW;
         c.Layout(h.Player.StageW, h.Player.StageH);
         double x = Rt.ToNumber(h.Get(h.Entity, "x")), w = Rt.ToNumber(h.Get(h.Entity, "width")), left = Rt.ToNumber(m.Get(m.Entity, "x"));
         Assert.That(x + w, Is.LessThan(left).And.GreaterThan(left - 12), "right beside it");
-        c.Layout(taken + w - 60, 600);
+        taken = 0.9;
+        c.Layout(w + 60, 600);
         Assert.That(Rt.ToNumber(h.Get(h.Entity, "x")), Is.GreaterThanOrEqualTo(0));
         taken = 0;
         c.Layout(h.Player.StageW, h.Player.StageH);
         Assert.That(Rt.ToNumber(h.Get(h.Entity, "x")), Is.EqualTo((int)h.Player.StageW - (int)w - 300), "the original's place without it");
-        console.Close();
-        Assert.That(console.TakenRight, Is.Zero);
     }
 
     // vfunc_43 (:117-119): no cube map service, no placement

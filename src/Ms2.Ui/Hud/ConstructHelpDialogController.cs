@@ -39,8 +39,8 @@ public sealed class ConstructHelpDialogController : UiController
     /// <summary>The cube map service is there (vfunc_43 returns before the placement without it, :117-119).</summary>
     public Func<bool> ServiceReady = () => false;
 
-    /// <summary>Ours: how much of the stage's right side is taken by the Design Lab's project window
-    /// (<see cref="GameMakerMainDialogController.TakenRight"/>), which the original has at the bottom, clear of this list; 0 without it.</summary>
+    /// <summary>Ours: the part of the screen's width, from the right, that the Design Lab's project window takes, which the original has at
+    /// the bottom, clear of this list; 0 without it. A part, for a phone draws that window larger than this list.</summary>
     public Func<double> TakenRight = () => 0;
 
     /// <summary>OnGameExit (FUN_1418fc760, uichatballoon.cpp:463): the quit message box 0x288.</summary>
@@ -51,9 +51,8 @@ public sealed class ConstructHelpDialogController : UiController
     /// <summary>What setMode last got (for tests and the host); null before the invoke.</summary>
     public bool? Mode { get; private set; }
 
-    /// <summary>The (dx, dy) vfunc_43 adds to the top right place (vfunc_2(6, dx, dy)): (0, 0x21) or (-300, 0); beside the
-    /// project window while that is open.</summary>
-    public (int Dx, int Dy) Placement => TakenRight() is > 0 and var taken ? (-(int)Math.Ceiling(taken), 0) : OwnHomeWithoutVisitors() ? (0, 0x21) : (-300, 0);
+    /// <summary>The (dx, dy) vfunc_43 adds to the top right place (vfunc_2(6, dx, dy)): (0, 0x21) or (-300, 0).</summary>
+    public (int Dx, int Dy) Placement => OwnHomeWithoutVisitors() ? (0, 0x21) : (-300, 0);
 
     /// <summary>vfunc_43 (@0x1419061b0): UIDialog's layout first, then with the service and the movie entity the entity goes top
     /// right by <see cref="Placement"/>.</summary>
@@ -62,7 +61,8 @@ public sealed class ConstructHelpDialogController : UiController
         base.Layout(stageW, stageH);
         if (!ServiceReady() || Host?.Entity is not { } e) return;
         var (dx, dy) = Placement;
-        if (TakenRight() > 0) dx = Math.Max(dx, -(int)Math.Max(0, stageW - Ms2.Avm2.Rt.ToNumber(Host.Get(e, "width"))));      // whole on a narrow stage
+        if (TakenRight() is > 0 and var taken)      // beside the project window; whole on a narrow stage
+            (dx, dy) = (-(int)Math.Clamp(Math.Ceiling(taken * stageW) + 5, 0, Math.Max(0, stageW - Ms2.Avm2.Rt.ToNumber(Host.Get(e, "width")))), 0);
         Host.Align(e, 6, dx, dy);
     }
 
