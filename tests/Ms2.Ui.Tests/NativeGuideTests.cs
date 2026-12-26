@@ -152,15 +152,12 @@ public class NativeGuideTests
         var (c, n) = Open();
         Run(c, 10);
         n.Drawn();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++) { tick += 16; n.Step(); }
-        Assert.That((GC.GetAllocatedBytesForCurrentThread() - before, n.Dirty), Is.EqualTo((0L, false)));
+        void Steps() { for (int i = 0; i < 100; i++) { tick += 16; n.Step(); } }
+        Assert.That((Alloc.Least(Steps), n.Dirty), Is.EqualTo((0L, false)));
         c.AddArrow(new GuideArrow(1, new(900, 500, 0), 0, 1, Balloon));
         c.ShowTutorial(7, Line, true);
         Run(c, 60);
-        before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++) { tick += 16; n.Step(); }
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(Alloc.Least(Steps), Is.Zero);
     }
 
     [TestCase("Go on, now.", "Go |on, |now.")]

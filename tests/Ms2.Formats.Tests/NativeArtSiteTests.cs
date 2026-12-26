@@ -20,6 +20,8 @@ public class NativeArtSiteTests
         ["CastBarCanvas.Ask"] = "its dialog is made with the HUD, and the first cast shows it at once",
         ["SystemTextCanvas.Ask"] = "the field's name comes up with the first frames of a field",
         ["NoticeDialogCanvas.Ask"] = "the tab's handle stands at the edge from the first frame of a field",
+        ["GuideCanvas.Ask"] = "a tutorial's line may come with the first frames of a field",
+        ["EventWidgetCanvas.Ask"] = "the widgets of running events open as a field is entered",
         ["MinimapCanvas.Ask"] = "always shown",
         ["MainBarCanvas.AskBar"] = "always shown: values, slots and buttons",
         ["ExpBarCanvas.AskExp"] = "always shown",

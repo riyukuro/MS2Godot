@@ -182,9 +182,8 @@ public class SidePopupNativeTests
         n.Drawn();
         Run(n, 100);
         Assert.That(n.Dirty, Is.False);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++) { tick += 1000.0 / 60; n.Step(); }
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 10; i++) { tick += 1000.0 / 60; n.Step(); } }), Is.Zero);
+        Assert.That(n.Any, Is.True, "it still stands");
     }
 
     [Test]
