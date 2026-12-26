@@ -88,6 +88,12 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
         return f;
     }
 
+    sealed class OneFile(string text) : ICharacterFolder
+    {
+        public string Read(string file) => text;
+        public void Write(string file, string to) { }
+    }
+
     /// <summary>On every stage, those of a small screen and of a large interface too, the whole window is seen, with what stands out
     /// above it, also where the player left it at an edge; its parts take the mouse where they are drawn, and a stage with room for it has
     /// it in its own size.</summary>
@@ -128,7 +134,16 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
                 if (Model.Fit < 1) Whole("left at an edge");
             }
         }
+        // where the player left it on a large stage, opened on a small one: more than half of it on the stage is a place the client keeps
+        var saved = new DialogSettings(C.TypeName);
+        DialogTransform.Write(saved, 500, 340, false, 1280, 720);
+        C.Host.Folder = new OneFile(saved.ToString());
         Size(1280, 720);
+        (C.Host.ClientStageW, C.Host.ClientStageH) = (1280, 720);
+        C.LoadTransform();
+        C.Layout(1280, 720);
+        if (Model.Fit < 1) Whole("opened at its saved place");
+        Settle();
         Under(cx, cy);
         p.MouseButton(true); p.MouseButton(false);
         Settle();
