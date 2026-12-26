@@ -15,7 +15,7 @@ public sealed class NameSigns : HeadSigns
 {
     readonly UiAssets assets;
     readonly List<NameSign> signs = new();
-    readonly Action flush;
+    readonly Action flush, came;
     readonly NameSignArt art;
     MovieClipNode kept;             // never drawn: holds the shared textures while the field has no sign (after a load)
     UiMovie movie;
@@ -26,6 +26,7 @@ public sealed class NameSigns : HeadSigns
     {
         this.assets = assets;
         flush = Flush;
+        came = Came;
         if (assets != null) art = NameSignArt.Of(assets);
         Begin();
     }
@@ -49,8 +50,32 @@ public sealed class NameSigns : HeadSigns
 
     protected override int Count => signs.Count;
     protected override bool Usable => art is { Usable: true };
-    protected override void OpenArt() => art.Opened();
-    protected override void CloseArt() => art.Closed();
+    protected override void OpenArt()
+    {
+        art.Opened();
+        art.Came += came;
+    }
+    protected override void CloseArt()
+    {
+        art.Came -= came;
+        art.Closed();
+    }
+
+    void Came()
+    {
+        foreach (var s in signs) s.Arrived();
+        Queue();
+    }
+
+    /// <summary>Every symbol and background is made and shown (for the checks).</summary>
+    internal bool Settled
+    {
+        get
+        {
+            foreach (var s in signs) if (s.Visible && (s.Dirty || s.Waits)) return false;
+            return true;
+        }
+    }
 
     /// <summary>A sign, hidden until it is placed. Null when the packs have no name tag at all.</summary>
     public NameSign Add(string name, string guild, Color color)
@@ -96,6 +121,12 @@ public sealed class NameSigns : HeadSigns
         else kept ??= Movie is { } m ? NpcPresence.BuildTag(m, 1, " ", " ", Colors.White) : null;
     }
 
+    /// <summary>How long one frame may take over the signs' pictures. Letters no text had before are made by the font when they are drawn first,
+    /// which only the main thread does; when a crowd comes into view the signs after that come with the next frames.</summary>
+    internal static double FrameMs = 4;
+    ulong frame;
+    double spent;
+
     // several changes of one frame are one picture, issued before the frame is drawn
     internal void Queue()
     {
@@ -104,18 +135,31 @@ public sealed class NameSigns : HeadSigns
         Callable.From(flush).CallDeferred();
     }
 
+    // a deferred call would still run in this frame
+    void Later()
+    {
+        if (queued) return;
+        queued = true;
+        Layer.GetTree().Connect(SceneTree.SignalName.ProcessFrame, Callable.From(flush), (uint)GodotObject.ConnectFlags.OneShot);
+    }
+
     void Flush()
     {
         queued = false;
         if (!Showing) return;
         bool any = false;
+        if (frame != Engine.GetProcessFrames()) (frame, spent) = (Engine.GetProcessFrames(), 0);
+        double before = spent;
+        long from = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (var s in signs)
         {
             if (!s.Dirty || !s.Visible || s.Drawn == null) continue;
+            if (spent > FrameMs) { Later(); break; }
             if (!any) art.Begin(Host);
             any = true;
             s.Paint(art, scale);
             Paints++;
+            spent = before + System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
         if (any) art.End();
     }
@@ -142,6 +186,8 @@ public sealed class NameSign
     public MovieClipNode Node { get; private set; }
     internal NameSignArt.Layers Drawn { get; private set; }
     internal bool Dirty { get; private set; }
+    /// <summary>Its symbol or background is still being made: it is drawn again when one comes.</summary>
+    internal bool Waits { get; set; }
 
     internal NameSign(NameSigns on, string name, string guild, Color color)
     {
@@ -179,6 +225,7 @@ public sealed class NameSign
         Node = null;
         Drawn?.Free();
         Drawn = null;
+        Waits = false;
         width = float.NaN;
     }
 
@@ -189,6 +236,8 @@ public sealed class NameSign
         Dirty = true;
         if (Visible) on.Queue();
     }
+
+    internal void Arrived() => Dirty |= Waits;
 
     internal void Paint(NameSignArt art, float scale)
     {

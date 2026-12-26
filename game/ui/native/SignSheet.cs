@@ -55,17 +55,40 @@ public static class SignSheet
     static readonly Callable FlushCall = Callable.From(Flush);
 
     /// <summary>Where the texels <paramref name="region"/> of a texture lie in a page. No page: the piece is to be drawn from its own.
-    /// An atlas is known by its <paramref name="file"/>: it is let go and loaded again as signs come and go.</summary>
-    public static Slot Take(Texture2D texture, Rect2 region, string file = null)
+    /// An atlas is known by its <paramref name="file"/>: it is let go and loaded again as signs come and go. With
+    /// <paramref name="shift"/> the texels are read that far from their place: from the page they went to before.</summary>
+    public static Slot Take(Texture2D texture, Rect2 region, string file = null, Vector2I shift = default)
     {
-        var from = new Rect2I((Vector2I)region.Position.Floor(), Vector2I.Zero);
-        from.End = (Vector2I)region.End.Ceil();
+        var from = Texels(region);
         if (from.Size.X <= 0 || from.Size.Y <= 0 || from.Size.X > Largest || from.Size.Y > Largest) return default;
         var key = (file, file == null ? texture.GetRid() : default, from);
         if (pieces.TryGetValue(key, out var slot)) return slot;
         var (page, to) = Room(from.Size);
-        copies.Add(new Copy(page, to, from, texture, default, 0, 0));
+        copies.Add(new Copy(page, to, new Rect2I(from.Position + shift, from.Size), texture, default, 0, 0));
         return pieces[key] = new Slot(page, to - from.Position);
+    }
+
+    static Rect2I Texels(Rect2 region)
+    {
+        var from = new Rect2I((Vector2I)region.Position.Floor(), Vector2I.Zero);
+        from.End = (Vector2I)region.End.Ceil();
+        return from;
+    }
+
+    /// <summary>Where the texels of an atlas lie when they were copied before: the atlas itself is not needed then.</summary>
+    public static Slot Held(Rect2 region, string file) => pieces.TryGetValue((file, default, Texels(region)), out var slot) ? slot : default;
+    public static bool Holds(Rect2 region, string file) => pieces.ContainsKey((file, default, Texels(region)));
+
+    /// <summary>Goes up when the pages are begun anew.</summary>
+    internal static int Edition { get; private set; }
+
+    /// <summary>Begins the pages anew. What waits to be copied still goes to the page it was promised.</summary>
+    internal static void Anew()
+    {
+        pages.Clear();
+        pieces.Clear();
+        glyphs.Clear();
+        Edition++;
     }
 
     static (DrawableTexture2D Page, Vector2I At) Room(Vector2I size)
@@ -77,7 +100,7 @@ public static class SignSheet
         if (page == null)
         {
             // full: start over. What is drawn keeps its page (DrawLayer.Pages) until it is drawn again
-            if (pages.Count == MaxPages) { pages.Clear(); pieces.Clear(); glyphs.Clear(); }
+            if (pages.Count == MaxPages) Anew();
             pages.Add(page = new Page());
             page.Place(size, out at);
         }
@@ -140,7 +163,7 @@ public static class SignSheet
 
     static ShaderMaterial copy;
     /// <summary>Texel for texel: the constant holds the first texel and the size.</summary>
-    static ShaderMaterial Texels => copy ??= new() { Shader = new Shader { Code = """
+    static ShaderMaterial Copier => copy ??= new() { Shader = new Shader { Code = """
         shader_type texture_blit;
         render_mode blend_disabled;
         uniform sampler2D source : hint_blit_source0;
@@ -159,24 +182,27 @@ public static class SignSheet
     {
         GlyphShadow.Flush();      // shadows are copied from their pages
         var ts = TextServerManager.GetPrimaryInterface();
-        var material = Texels.GetRid();
+        var material = Copier.GetRid();
         Rid page = default, texture = default;
         Godot.Collections.Array<Rid> to = null, source = null;
-        foreach (var c in copies)
+        try
         {
-            var from = c.From.Grow(1);
-            var toRid = c.Page.GetRid();
-            var sourceRid = c.Font.IsValid ? ts.FontGetGlyphTextureRid(c.Font, new Vector2I(c.Ramp, 0), c.Index) : c.Texture.GetRid();
-            if (to == null || toRid != page) to = One(page = toRid);
-            if (source == null || sourceRid != texture) source = One(texture = sourceRid);
-            RenderingServer.TextureDrawableBlitRect(to, new Rect2I(c.To - Vector2I.One, from.Size), material,
-                new Color(from.Position.X, from.Position.Y, from.Size.X, from.Size.Y), source);
+            foreach (var c in copies)
+            {
+                var from = c.From.Grow(1);
+                var toRid = c.Page.GetRid();
+                var sourceRid = c.Font.IsValid ? ts.FontGetGlyphTextureRid(c.Font, new Vector2I(c.Ramp, 0), c.Index) : c.Texture.GetRid();
+                if (to == null || toRid != page) to = One(page = toRid);
+                if (source == null || sourceRid != texture) source = One(texture = sourceRid);
+                RenderingServer.TextureDrawableBlitRect(to, new Rect2I(c.To - Vector2I.One, from.Size), material,
+                    new Color(from.Position.X, from.Position.Y, from.Size.X, from.Size.Y), source);
+            }
         }
-        copies.Clear();
+        finally { copies.Clear(); }     // the next asker calls for a flush only when nothing waits
     }
 
     static Godot.Collections.Array<Rid> One(Rid rid) => new() { rid };
 
-    /// <summary>For the checks: how many pages and pieces there are.</summary>
-    internal static (int Pages, int Pieces) Held => (pages.Count, pieces.Count + glyphs.Count);
+    /// <summary>For the checks: how many pages, pieces and glyphs there are.</summary>
+    internal static (int Pages, int Pieces, int Glyphs) Count => (pages.Count, pieces.Count, glyphs.Count);
 }

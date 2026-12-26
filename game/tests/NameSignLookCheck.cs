@@ -26,6 +26,7 @@ public sealed partial class NameSignLookCheck : HeadSignLook
     protected override int Shown => signs.All.Count;
     protected override int Paints => signs.Paints;
     protected override bool AnyClip => signs.All.Any(s => s.Node != null);
+    protected override bool Settled => signs.Settled;
     protected override string Gap => signs.Art.Gap;
     // the original way leaves the moving parts at their first frame
     static int Frame => int.TryParse(Arg("--frame"), out int k) ? k : 0;
@@ -90,6 +91,22 @@ public sealed partial class NameSignLookCheck : HeadSignLook
         s.SetVisible(true);
         s.SetPosition(UiScale.StagePoint(stage * u, u));
         return s;
+    }
+
+    /// <summary>A crowd that comes in one frame is drawn over the next ones: with no time to spend, one sign a frame.</summary>
+    protected override async Task After()
+    {
+        NameSigns.FrameMs = 0;
+        for (int i = 0; i < 6; i++) Put("Crowd" + i, "", Colors.White, new Vector2(200, 100 + 40 * i), 1);
+        int most = 0, frames = 0;
+        for (int had = signs.Paints; !signs.Settled && frames < 60; frames++, had = signs.Paints)
+        {
+            await Frames(1);
+            most = Math.Max(most, signs.Paints - had);
+        }
+        NameSigns.FrameMs = 4;
+        if (!signs.Settled || most != 1 || signs.All.Count != 6) Fail($"a crowd: {most} names in one frame, {frames} frames, all drawn: {signs.Settled}");
+        Clear();
     }
 
     static IEnumerable<MovieClipNode> Under(Node node)

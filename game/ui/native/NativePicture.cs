@@ -13,8 +13,9 @@ public struct PictureQuad
     /// <summary>The atlas page the piece lies in, for a piece found before its texture is asked for.</summary>
     public string File;
     public Rect2 Src, Dst;
-    /// <summary>How far <see cref="Src"/> was moved to its place in a page of <see cref="SignSheet"/>.</summary>
+    /// <summary>How far <see cref="Src"/> was moved to its place in a page of <see cref="SignSheet"/>, when it is <see cref="Paged"/>.</summary>
     internal Vector2 Moved;
+    internal bool Paged;
     public Transform2D Xf;
     /// <summary><see cref="Grey"/>: the movie takes its colours out; a canvas that shows such a state draws it with a material.</summary>
     public bool Turned, Add, Grey;
@@ -96,6 +97,9 @@ public sealed class NativePicture
     /// <summary>Drawn from the signs' pages (<see cref="SignSheet"/>): its pieces go there when it is drawn first.</summary>
     internal bool OnSheet;
     bool moved;
+    int sheet;          // the sheet its pieces went to
+    /// <summary>The signs' pages were begun anew since its pieces went there: they go to the new ones when it is drawn next.</summary>
+    bool Stale => moved && sheet != SignSheet.Edition;
     /// <summary>It has a whole image as a piece, whose size only the texture tells.</summary>
     internal bool NeedsTexture;
     /// <summary>Whether the symbol had a child the picture was to show.</summary>
@@ -108,13 +112,26 @@ public sealed class NativePicture
         for (int i = 0; i < Quads.Count; i++)
         {
             var q = Quads[i];
-            if (q.Tex == null && q.File != null && (q.Tex = page(q.File)) == null) { Left.Add("no bitmap"); Drop(kept); continue; }
+            if (!Take(ref q, page)) { Left.Add("no bitmap"); Drop(kept); continue; }
             Quads[kept++] = q;
         }
         if (kept < Quads.Count) Quads.RemoveRange(kept, Quads.Count - kept);
         foreach (var quads in Moving())
             for (int i = 0; i < quads.Length; i++)
-                if (quads[i].Tex == null && quads[i].File != null && (quads[i].Tex = page(quads[i].File)) == null) { Left.Add("no bitmap"); quads[i].Mul = default; }
+                if (!Take(ref quads[i], page)) { Left.Add("no bitmap"); quads[i].Mul = default; }
+    }
+
+    // a piece that lies in the signs' pages already needs no atlas
+    bool Take(ref PictureQuad q, Func<string, Texture2D> page) =>
+        q.Tex != null || q.File == null || OnSheet && ToSheet(ref q, true) || (q.Tex = page(q.File)) != null;
+
+    /// <summary>The atlases <see cref="TakeTextures"/> would ask for.</summary>
+    internal List<string> FilesToTake()
+    {
+        var files = new List<string>();
+        foreach (var q in AllQuads())
+            if (q.Tex == null && !string.IsNullOrEmpty(q.File) && !files.Contains(q.File) && !(OnSheet && q.Outline == null && SignSheet.Holds(q.Src, q.File))) files.Add(q.File);
+        return files;
     }
 
     void Drop(int at)
@@ -144,7 +161,7 @@ public sealed class NativePicture
     {
         q.Tex = null;
         q.Src.Position -= q.Moved;
-        q.Moved = default;
+        (q.Moved, q.Paged) = (default, false);
     }
 
     /// <summary>The quads as they are drawn, in the signs' pages when the picture is drawn from there: for who draws them on their own.</summary>
@@ -157,27 +174,40 @@ public sealed class NativePicture
         }
     }
 
-    void ToSheet()
+    /// <summary>Its pieces go to the signs' pages, when it is drawn from there.</summary>
+    internal void ToSheet()
     {
-        if (moved || !Ready) return;
-        moved = true;
+        if (!OnSheet || !Ready || moved && !Stale) return;
+        (moved, sheet) = (true, SignSheet.Edition);
         for (int i = 0; i < Quads.Count; i++)
         {
             var q = Quads[i];
-            ToSheet(ref q);
+            if (!Again(ref q)) ToSheet(ref q, false);
             Quads[i] = q;
         }
         foreach (var quads in Moving())
-            for (int i = 0; i < quads.Length; i++) ToSheet(ref quads[i]);
+            for (int i = 0; i < quads.Length; i++) if (!Again(ref quads[i])) ToSheet(ref quads[i], false);
     }
 
-    static void ToSheet(ref PictureQuad q)
+    // a piece in a page is copied on from there: its atlas may be gone
+    static bool Again(ref PictureQuad q)
     {
-        if (q.Tex == null || q.Outline != null || string.IsNullOrEmpty(q.File)) return;
-        if (SignSheet.Take(q.Tex, q.Src, q.File) is not { Page: { } page } slot) return;
+        if (!q.Paged) return false;
+        var place = new Rect2(q.Src.Position - q.Moved, q.Src.Size);
+        if (SignSheet.Take(q.Tex, place, q.File, (Vector2I)q.Moved) is not { Page: { } page } slot) return true;
+        (q.Tex, q.Src, q.Moved) = (page, new Rect2(place.Position + slot.Shift, place.Size), slot.Shift);
+        return true;
+    }
+
+    // with held only when the piece lies there already
+    static bool ToSheet(ref PictureQuad q, bool held)
+    {
+        if (q.Paged || q.Tex == null && !held || q.Outline != null || string.IsNullOrEmpty(q.File)) return false;
+        if ((held ? SignSheet.Held(q.Src, q.File) : SignSheet.Take(q.Tex, q.Src, q.File)) is not { Page: { } page } slot) return false;
         q.Tex = page;
         q.Src.Position += slot.Shift;
-        q.Moved = slot.Shift;
+        (q.Moved, q.Paged) = (slot.Shift, true);
+        return true;
     }
 
     public bool HasAdd
@@ -337,9 +367,15 @@ public sealed partial class NativePictures
             else if (p.NeedsTexture) return p;      // the main thread flattens it when it is first drawn
             cache[key] = p;
         }
-        if (!p.Ready && !preparing) p.TakeTextures(Page);
+        Textured(p);
         if (p.Left.Count > 0) Fail(symbol + ": " + p.Left[0]);
         return p;
+    }
+
+    void Textured(NativePicture p)
+    {
+        if (preparing) return;
+        if (!p.Ready) p.TakeTextures(Page);
     }
 
     /// <summary>The first thing the window needs that the player's UI packs do not have, null when nothing was missed so far. A
@@ -388,7 +424,7 @@ public sealed partial class NativePictures
     }
 
     IEnumerable<NativePicture> AllPictures() =>
-        cache.Values.Concat(StretchedPictures()).Concat(sweeps.Values.Concat(tracks.Values).SelectMany(s => s.Parts.Where(q => q.Pictures != null).SelectMany(q => q.Pictures)));
+        cache.Values.Concat(StretchedPictures()).Concat(MadeLater()).Concat(sweeps.Values.Concat(tracks.Values).SelectMany(s => s.Parts.Where(q => q.Pictures != null).SelectMany(q => q.Pictures)));
 
     /// <summary>The files of the pages the pictures hold now.</summary>
     internal List<string> HeldFiles() => pages.Keys.ToList();
@@ -622,7 +658,7 @@ public sealed partial class NativePictures
             stretched[symbol] = new Stretched(part, -1 - frame, w, h, p, last);
             stretchedCount++;
         }
-        if (!p.Ready && !preparing) p.TakeTextures(Page);
+        Textured(p);
         if (p.Left.Count > 0) Fail(symbol + ": " + p.Left[0]);
         return p;
     }
@@ -637,7 +673,7 @@ public sealed partial class NativePictures
         for (var s = last; s != null; s = s.Next)
             if (s.W == width && s.H == 0 && s.Part == symbol)
             {
-                if (!s.Picture.Ready && !preparing) s.Picture.TakeTextures(Page);
+                Textured(s.Picture);
                 return s.Picture;
             }
         if (stretchedCount >= MaxStretched) { stretched.Clear(); stretchedCount = 0; last = null; }
@@ -657,7 +693,7 @@ public sealed partial class NativePictures
         else Walk(walker, f.Scope, f.Id, 0, new Transform2D(new Vector2(sx, 0), new Vector2(0, 1), Vector2.Zero) * inner);
         stretched[content] = new Stretched(symbol, 0, width, 0, p, last);
         stretchedCount++;
-        if (!preparing) p.TakeTextures(Page);
+        Textured(p);
         if (p.Left.Count > 0) Fail(content + ": " + p.Left[0]);
         return p;
     }
@@ -677,7 +713,7 @@ public sealed partial class NativePictures
             stretched[symbol] = new Stretched(child, frame, size.X, size.Y, p, last);
             stretchedCount++;
         }
-        if (!p.Ready && !preparing) p.TakeTextures(Page);
+        Textured(p);
         if (p.Left.Count > 0) Fail(symbol + ": " + p.Left[0]);
         return p;
     }

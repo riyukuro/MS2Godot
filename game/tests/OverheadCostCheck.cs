@@ -23,6 +23,8 @@ namespace Ms2Godot.Tests;
 /// GPU time and the bytes the main thread allocated; then the same with the signs away, and the nodes they are made of. "arrive" is
 /// the frame in which all of them appear, and the thirty after it.
 /// MS2_OVERHEAD_SECONDS (default 1) for each of MS2_OVERHEAD_ROUNDS turns (default 5), the medians are printed.
+/// MS2_OVERHEAD_ARRIVE=1: only that. MS2_OVERHEAD_LETTERS=1: names of Korean, Chinese and Japanese letters and emoji that no other name had.
+/// It fails when the main thread reads a picture file for signs that come after the first ones.
 /// MS2_OVERHEAD_SHOT=prefix: a picture of each. --window-ui=classic|native after -- picks the way they are drawn, as for the windows.
 /// </summary>
 public partial class OverheadCostCheck : Node
@@ -41,7 +43,15 @@ public partial class OverheadCostCheck : Node
     Player player;
     readonly List<(Node3D Root, PcHpBar Bar)> players = new();
     readonly List<(FieldNpcs.Placed Npc, NpcHpBar Bar)> mobs = new();
-    int tick;
+    int tick, letter;
+
+    // six letters that were not drawn yet, one of them an emoji
+    string Fresh()
+    {
+        var s = new System.Text.StringBuilder();
+        for (int i = 0; i < 5; i++, letter++) s.Append((char)((letter % 3) switch { 0 => 0xac00 + letter * 23 % 11000, 1 => 0x4e00 + letter * 29 % 20000, _ => 0x30a1 + letter % 80 }));
+        return s.Append(char.ConvertFromUtf32(0x1f600 + letter / 5 % 80)).ToString();
+    }
 
     public override void _Ready() => _ = Guarded();
 
@@ -70,7 +80,7 @@ public partial class OverheadCostCheck : Node
         foreach (var n in Env("MS2_OVERHEAD_CASES", "1,30,60").Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)))
         {
             await Arrive(n);
-            foreach (var state in new[] { "rest", "walk", "fight" }) await Measure(n, state);
+            if (Env("MS2_OVERHEAD_ARRIVE", "") != "1") foreach (var state in new[] { "rest", "walk", "fight" }) await Measure(n, state);
             Leave();
             for (int i = 0; i < 5; i++) await Frame();
         }
@@ -103,7 +113,7 @@ public partial class OverheadCostCheck : Node
             var add = new FieldAddUser
             {
                 ObjectId = i + 1, Title = i % 2 == 0 ? 10000001 + i : 0,
-                User = new UserBlock { CharacterId = 100 + i, Name = "Player" + i, GuildName = i % 3 == 0 ? "Guild" + i / 3 : null, Level = 50 },
+                User = new UserBlock { CharacterId = 100 + i, Name = Env("MS2_OVERHEAD_LETTERS", "") == "1" ? Fresh() : "Player" + i, GuildName = i % 3 == 0 ? "Guild" + i / 3 : null, Level = 50 },
             };
             tags.AddPc(root, (Node3D)root.GetChild(0), "Model", add, false);
             if (i % 2 == 0) tags.SetSymbol(root, table.Ids[i % table.Ids.Count], true);
@@ -123,10 +133,12 @@ public partial class OverheadCostCheck : Node
     async Task Arrive(int count)
     {
         var k = new Clock();
+        bool first = tags == null;
         k.Begin();
         Enter(count);
         k.End();
         double main = 0, render = 0, sumMain = 0, sumRender = 0;
+        int read = UiAssets.AtlasMainReads;
         for (int i = 0; i < 30; i++)
         {
             var frame = new Clock();
@@ -137,6 +149,7 @@ public partial class OverheadCostCheck : Node
             sumMain += frame.MainMs; sumRender += frame.RenderMs;
         }
         GD.Print(FormattableString.Invariant($"overhead [{count} arrive] setting up {k.MainMs:F1} ms; the dearest of 30 frames main {main:F1} render {render:F1} ms, all together {sumMain:F1} and {sumRender:F1} ms"));
+        if (!first && !Settings.OriginalInventory && UiAssets.AtlasMainReads != read) fails.Add($"{count} arrive: the main thread read {UiAssets.AtlasMainReads - read} atlases ({UiAssets.AtlasMainUnnamedLast})");
     }
 
     void Leave()
@@ -208,7 +221,7 @@ public partial class OverheadCostCheck : Node
             alone.Add(FormattableString.Invariant($"{only.GetType().Name} {Info(view, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)}"));
         }
         foreach (var l in Layers) l.Visible = true;
-        GD.Print($"overhead [{count} {state}] draws of each alone: {string.Join(", ", alone)}; {Ui.Native.SignSheet.Held}");
+        GD.Print($"overhead [{count} {state}] draws of each alone: {string.Join(", ", alone)}; {Ui.Native.SignSheet.Count}");
         for (int p = 0; p < 2; p++)
             GD.Print(FormattableString.Invariant($"overhead [{count} {state}] {(p == 0 ? "signs" : "none ")}: {draws[p, 0]:F0} draws {draws[p, 1]:F0} items, main {Middle(runs[p], k => k.MainMs):F3} render {Middle(runs[p], k => k.RenderMs):F3} gpu {Middle(runs[p], k => k.GpuMs):F3} ms, {Middle(runs[p], k => k.Bytes):F0} B, {(p == 0 ? nodes : 0)} nodes"));
         if (Env("MS2_OVERHEAD_SHOT", "") is { Length: > 0 } shot)

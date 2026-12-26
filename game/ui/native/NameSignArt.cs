@@ -97,6 +97,8 @@ public sealed class NameSignArt : HeadSignArt
         public readonly double Start = Time.GetTicksMsec() / 1000.0;
 
         public Layers(Rid parent, int index) => All = new DrawLayer(parent, index);
+        /// <summary>The background it shows; it stays while the one for a new name's width is made.</summary>
+        public (NativePicture Picture, string Class, float Width) Skin;
         public DrawLayer SkinLights => over[0] ??= Light(0);
         public DrawLayer Lines => over[1] ??= new DrawLayer(All.Id, 1);
         public DrawLayer SymbolLights => over[2] ??= Light(2);
@@ -126,6 +128,9 @@ public sealed class NameSignArt : HeadSignArt
         }
     }
 
+    /// <summary>A symbol or background a sign waits for is there (<see cref="NameSign.Waits"/>).</summary>
+    internal event Action Came { add => Art.Pictures.Came += value; remove => Art.Pictures.Came -= value; }
+
     void Show(NativePicture picture, DrawLayer layer, DrawLayer lights, Vector2 at, double start)
     {
         double fps = Art.Pictures.Rate;
@@ -137,6 +142,7 @@ public sealed class NameSignArt : HeadSignArt
     internal void Paint(NameSign s, Layers sign, float zoom)
     {
         sign.Clear();
+        s.Waits = false;
         bool tint = false;
         var layer = sign.All;
         var pics = Art.Pictures;
@@ -144,10 +150,18 @@ public sealed class NameSignArt : HeadSignArt
         if (s.NameOn && hasSkin && s.Skin.Length > 0)
         {
             // NameTag.setSkin, with the label's auto-sized place (NameTagSkin)
-            float tw = NameWidth(s.Name, zoom) * nameX, width = tw + NameTagSkin.Extra;
-            float x = nameCentre - MathF.Ceiling(tw + 5) * 0.5f + (tw - width) * 0.5f + 3;
-            if (pics.Through(tag + "/" + SkinClip, "m_bg", NameTagSkin.ClassOf(s.Skin), width) is { } skin)
+            float tw = NameWidth(s.Name, zoom) * nameX;
+            string cls = NameTagSkin.ClassOf(s.Skin), clip = tag + "/" + SkinClip;
+            if (pics.Later(cls, Transform2D.Identity, tw + NameTagSkin.Extra, p => p.Through(clip, "m_bg", cls, tw + NameTagSkin.Extra) is { } skin ? [skin] : [], out var made))
+                sign.Skin = (made.Length > 0 ? made[0] : null, cls, tw + NameTagSkin.Extra);
+            else
             {
+                s.Waits = true;
+                if (sign.Skin.Class != cls) sign.Skin = default;
+            }
+            if (sign.Skin is { Picture: { } skin, Width: var width })
+            {
+                float x = nameCentre - MathF.Ceiling(tw + 5) * 0.5f + (tw - width) * 0.5f + 3;
                 bool lit = skin.HasAdd;
                 tint = skin.HasTint;
                 Show(skin, layer, lit ? sign.SkinLights : null, new Vector2(x, skinY), sign.Start);
@@ -164,9 +178,16 @@ public sealed class NameSignArt : HeadSignArt
         {
             var at = new Transform2D(symbol.X, symbol.Y, new Vector2(symbol.Origin.X, s.Symbol.Y ?? symbol.Origin.Y));
             // a line whose class the movies lack shows what the clip was authored with
-            var picture = s.Symbol.Mark is { } cls ? pics.Playing(cls, at * mark) : pics.Get(tag + "/" + SymbolClip, 0, at);
-            Show(picture, layer, picture.HasAdd ? sign.SymbolLights : null, Vector2.Zero, sign.Start);
-            if (s.Symbol.MarkText.Length > 0 && picture.Texts.Count > 0)
+            NativePicture picture = null;
+            if (s.Symbol.Mark is not { } cls) picture = pics.Get(tag + "/" + SymbolClip, 0, at);
+            else
+            {
+                var place = at * mark;
+                s.Waits |= !pics.Later(cls, place, 0, p => [p.Playing(cls, place)], out var made);
+                if (made.Length > 0) picture = made[0];
+            }
+            if (picture != null) Show(picture, layer, picture.HasAdd ? sign.SymbolLights : null, Vector2.Zero, sign.Start);
+            if (s.Symbol.MarkText.Length > 0 && picture?.Texts.Count > 0)
             {
                 var t = picture.Texts[0];
                 Art.Text.Draw(layer.Id, t.Style, s.Symbol.MarkText, t.Rect, t.Start, t.Scale, t.Style.Color, layer.Pages);

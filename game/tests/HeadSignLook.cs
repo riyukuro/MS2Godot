@@ -43,6 +43,12 @@ public abstract partial class HeadSignLook : Node
     /// <summary>Whether level lines one pixel high count apart, as upright ones do.</summary>
     protected virtual bool Rows => false;
 
+    /// <summary>Whether everything the signs show is made: some of it is made on a worker.</summary>
+    protected virtual bool Settled => true;
+
+    /// <summary>What else is to be looked at, with no sign standing. The engine's way is on.</summary>
+    protected virtual Task After() => Task.CompletedTask;
+
     protected void Fail(string what) => fails.Add(what);
 
     protected static string Arg(string name)
@@ -97,6 +103,8 @@ public abstract partial class HeadSignLook : Node
             }
         }
         if (pages == 0) fails.Add("no page");
+        Settings.OriginalInventory = false;
+        await After();
     }
 
     /// <summary>Puts entries in rows, as many as the stage holds.</summary>
@@ -120,6 +128,18 @@ public abstract partial class HeadSignLook : Node
         await Frames(3);
         if (Gap is { } gap) fails.Add($"{name}: {gap}");
         if (Paints != paints) fails.Add($"{name}: {Paints - paints} paints at rest");
+        // the shared pages are full and begun anew: what is drawn next is copied there again, and looks as before
+        int pieces = Ui.Native.SignSheet.Count.Pieces;
+        Ui.Native.SignSheet.Anew();
+        Clear();
+        fill();
+        using (var d = await Drawn())
+        {
+            var (off, _, third) = TargetBarLookDriver.Compare(b, d);
+            third.Dispose();
+            if (off > 0) fails.Add($"{name}: {off} pixels differ after the shared pages were begun anew");
+            if (pieces > 0 && Ui.Native.SignSheet.Count.Pieces == 0) fails.Add(name + ": nothing left the old pages");
+        }
         Way(true);
         await Original();
         using var c = await Drawn();
@@ -144,6 +164,9 @@ public abstract partial class HeadSignLook : Node
     async Task<Image> Drawn()
     {
         await Frames(2);
+        for (int i = 0; i < 600 && !Settled; i++) await Frames(1);
+        if (!Settled) fails.Add("a part of the signs never came");
+        await Frames(1);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         return SeenPicture.Of(GetViewport());
     }
