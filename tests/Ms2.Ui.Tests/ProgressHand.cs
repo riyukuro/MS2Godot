@@ -97,6 +97,7 @@ sealed class ProgressHand
     }
 
     public void Close() => unload();
+    public void Reopen(bool phone) => Open(phone);
 
     public void Run(double seconds)
     {

@@ -583,9 +583,9 @@ public sealed partial class MasteryController : UiController, IMessageBoxListene
     /// <summary>AddLevelGuide (@0x140eb0bf0): a grade pushed into the guide bar (a reward was received).</summary>
     public void AddLevelGuide(int type, int index)
     {
+        claims.End(MasteryRecipeTable.MakeID(type, index));
         if (Shows)
         {
-            claims.End(MasteryRecipeTable.MakeID(type, index));
             if (type == CurrentType()) FillNativePath(type, true);
             return;
         }
@@ -697,7 +697,7 @@ public sealed partial class MasteryController : UiController, IMessageBoxListene
     /// and category list when slot 8 is selected.</summary>
     public void UpdateHousing()
     {
-        if (Shows) claims.Clear();      // the housing packet that comes here is the answer to a reward, too
+        claims.Clear(static key => key < 0);      // the housing packet that comes here is the answer to a reward of housing, too
         if (Host?.Entity == null || CurrentSlot() != 8) return;
         UpdateHousingLevelControl();
         UpdateHousingList();

@@ -248,6 +248,35 @@ public class ProgressWindowTests
         Assert.That((r.Lit(), r.Sent.Count), Is.EqualTo((false, 1)), "the answer comes twice");
     }
 
+    /// <summary>The answer comes while the window is closed: the window that opens next waits for nothing.</summary>
+    [GameData]
+    [Test]
+    public void AnAnswerToAClosedWindowCounts([ValueSource(nameof(Kinds))] Kind kind, [Values] bool phone)
+    {
+        var r = Rig.Of(kind, phone);
+        r.Press();
+        Assert.That(r.Claims.Any, Is.True);
+        r.C.Close();
+        r.Hand.Close();
+        r.Frame = static () => { };      // a closed window has no frames
+        r.Yes();
+        r.Hand.Reopen(phone);
+        Assert.That(r.Claims.Any, Is.False);
+    }
+
+    /// <summary>What the server says about housing does not answer a reward of another mastery.</summary>
+    [GameData]
+    [Test]
+    public void AWordAboutHousingAnswersHousingAlone([Values] bool open)
+    {
+        var r = Rig.Of(Kind.Mastery, false);
+        r.Press();
+        r.Claims.Begin(-3);
+        if (!open) { r.C.Close(); r.Hand.Close(); }
+        ((MasteryController)r.C).UpdateHousing();
+        Assert.That((r.Claims.Any, r.Claims.Out(-3)), Is.EqualTo((true, false)));
+    }
+
     /// <summary>What the server refuses, or says nothing to, can be asked for again, once for each press; an answer that comes later still counts.</summary>
     [GameData]
     [Test]
@@ -349,6 +378,29 @@ public class ProgressWindowTests
         Assert.That(most, Is.GreaterThan(100));
     }
 
+    /// <summary>A trophy that changes while the last ones are read leaves the finger's place alone.</summary>
+    [GameData]
+    [Test]
+    public void AChangedTrophyLeavesTheSummaryWhereItIs()
+    {
+        var r = Rig.Of(Kind.Trophy, true, BoardHand.Screens[2]);
+        var c = (AchieveController)r.C;
+        var page = (PhoneAchieveWindow)r.Hand.Page;
+        c.Native.PickTab(0);
+        r.Hand.Run(0.2);
+        Assert.That(c.Native.OnSummary, Is.True);
+        page.List.List.Scroll.Jump(40);
+        r.Hand.Run(0.2);
+        int at = page.List.List.Scroll.Offset;
+        Assert.That(at, Is.GreaterThan(0));
+        r.Yes();
+        r.Hand.Run(0.2);
+        Assert.That(page.List.List.Scroll.Offset, Is.EqualTo(at));
+        c.Native.PickTab(2);
+        r.Hand.Run(0.2);
+        Assert.That(page.List.List.Scroll.Offset, Is.Zero, "another page begins at its top");
+    }
+
     // ---- the abilities' reset, which costs mesos
 
     [GameData]
@@ -364,7 +416,11 @@ public class ProgressWindowTests
         Assert.That(r.Sent, Is.Empty, "no");
         r.Later();
         Reset();
+        var told = TraitChange.None;
+        var moved = c.Native.Moved;
+        c.Native.Moved = what => { told |= what; moved(what); };
         c.OnMessageBox(null, 0, "OnMesoReset");
+        Assert.That((told, c.Native.CanReset), Is.EqualTo((TraitChange.Reset, false)), "the button is shown switched off");
         c.OnMessageBox(null, 0, "OnMesoReset");
         r.Hand.Run(1);
         Reset();
@@ -372,6 +428,51 @@ public class ProgressWindowTests
         c.Data.Apply(new CharacterAbilityMessage.Loaded([], DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 3), _ => true);
         c.OnLoaded();
         Assert.That((c.Native.AnyLearned, c.Native.Cooling, r.Claims.Any), Is.EqualTo((false, true, false)), "it is done");
+    }
+
+    /// <summary>A window that is kept and opens for a character without the abilities shows none of the last one's.</summary>
+    [GameData]
+    [Test]
+    public void AbilitiesThatAreShutShowNoRows([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Ability, phone);
+        var c = (CharacterAbilityController)r.C;
+        Assert.That(c.Native.Kinds, Is.Not.Empty);
+        c.IsQuestRewarded = static _ => false;
+        c.OnLoadComplete();
+        Assert.That(c.Native.Kinds, Is.Empty);
+    }
+
+    // ---- what the windows have room for
+
+    [GameData]
+    [Test]
+    public void EveryAbilityHasItsPlace()
+    {
+        var d = ProgressData.Of;
+        var table = CharacterAbilityTable.Load(d.Table("characterabilitycategory"), d.Table("characterability"), d.Available, key => d.Tables.Common(key));
+        Assert.That(table.Categories, Has.Count.LessThanOrEqualTo(CharacterAbilityWindow.MostKinds));
+        Assert.That(table.Categories.Select(k => k.Abilities.Count).DefaultIfEmpty().Max(), Is.LessThanOrEqualTo(CharacterAbilityWindow.MostInRow));
+    }
+
+    [GameData]
+    [Test]
+    public void EveryRecipeFitsItsPage()
+    {
+        var d = ProgressData.Of;
+        var over = Enumerable.Range(0, 12).SelectMany(d.Tables.MasteryRecipes.Recipes).Where(r => Math.Max(r.Ingredients.Count, r.Rewards.Count) > MasteryWindow.MostSlots).Select(r => $"recipe {r.Id}: {r.Ingredients.Count} {r.Rewards.Count}").ToList();
+        var scrolls = d.Tables.EnchantScrolls;
+        int runes = 0;
+        for (int type = 0; type < 12; type++)
+            for (int slot = 0; slot < 32; slot++)
+                for (int rank = 0; rank < 8; rank++)
+                {
+                    var found = scrolls.FindRecipes(type, slot, rank);
+                    runes += found.Count;
+                    over.AddRange(found.Where(r => Math.Max(r.Ingredients.Count, r.Rewards.Count + 1) > MasteryWindow.MostSlots).Select(r => $"rune {r.Id}: {r.Ingredients.Count} {r.Rewards.Count + 1}"));
+                }
+        Assert.That(over, Is.Empty);
+        Assert.That(runes, Is.EqualTo(scrolls.RecipeCount), "each rune was looked at");
     }
 
     // ---- the trophies' box of kinds

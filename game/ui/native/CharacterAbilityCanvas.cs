@@ -12,8 +12,7 @@ public sealed partial class CharacterAbilityCanvas : PlacedCanvas
         Slot = "UICharacterAbilityDialog_Slot", Learn = "UICharacterAbilityDialog_AbilityAddButton", Info = "export_btn_info", Reset = "export_btn_type_d_b", Wait = "export_btn_type_d";
     /// <summary>The frames of an ability, and how the kinds' follow each other: one that shines and one at rest for each.</summary>
     const int Fresh = 0, Learned = 20, Locked = 30, KindRest = 10, KindStep = 20;
-    /// <summary>As many abilities as a row has room for, and where the line behind them begins in its row.</summary>
-    const int MostInRow = 11;
+    /// <summary>Where the line behind a row's abilities begins, and how wide it is.</summary>
     const double LineX = -387.9, LineWide = 350;
     const double ResetWide = 70, WaitWide = 52;
     static readonly StringName NodeName = "CharacterAbilityCanvas";
@@ -46,7 +45,7 @@ public sealed partial class CharacterAbilityCanvas : PlacedCanvas
         AskCommon(p, null, 0);
         Frame(p, Dialog);
         for (int k = 0; k < CharacterAbilityWindow.MostKinds; k++) { p.Get(Kind, SignOf(k, true)); p.Get(Kind, SignOf(k, false)); }
-        for (int n = 1; n <= MostInRow; n++) LineOf(p, n);
+        for (int n = 1; n <= CharacterAbilityWindow.MostInRow; n++) LineOf(p, n);
         GroundOf(p); CheckOf(p); LevelOf(p);
         p.Get("export_slot_up"); Only(p, Slot, "m_lockIcon");
         Only(p, Dialog, "m_disabled"); Only(p, Dialog, "m_bottomDescText"); Only(p, Dialog, "m_bottomPointText");
@@ -70,7 +69,7 @@ public sealed partial class CharacterAbilityCanvas : PlacedCanvas
     {
         var kind = view.Kinds[k];
         var row = At(CharacterAbilityWindow.RowX, CharacterAbilityWindow.RowY(k));
-        if (kind.Traits.Count > 0) DrawPicture(back, LineOf(pics, Math.Min(kind.Traits.Count, MostInRow)), row);
+        if (kind.Traits.Count > 0) DrawPicture(back, LineOf(pics, Math.Min(kind.Traits.Count, CharacterAbilityWindow.MostInRow)), row);
         bool open = false;
         foreach (var t in kind.Traits) open |= !t.Locked;
         var sign = pics.Get(Kind, SignOf(k, open));

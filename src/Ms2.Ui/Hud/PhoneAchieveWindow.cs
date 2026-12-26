@@ -34,6 +34,7 @@ public sealed class PhoneAchieveWindow : PhoneProgressWindow
     public override void Start() { SetTitle(T("$s_achieve_title"), TitlePicture); SearchHint = T("$s_achieve_search"); MarkAll(); }
 
     int filled = -1;
+    bool summary;
 
     void Changes(AchieveChange what)
     {
@@ -41,12 +42,12 @@ public sealed class PhoneAchieveWindow : PhoneProgressWindow
         if ((what & (AchieveChange.Page | AchieveChange.Rows)) != 0)
         {
             tops = null;
-            if (filled != View.Filled || View.OnSummary)
+            if (filled != View.Filled || summary != View.OnSummary)
             {
                 if (PopupName != null) ClosePopup();
                 list.List.Scroll.Jump(0);
             }
-            filled = View.Filled;
+            (filled, summary) = (View.Filled, View.OnSummary);
         }
         if ((what & AchieveChange.Kinds) != 0) ShowKinds();
         if ((what & (AchieveChange.Page | AchieveChange.Filter)) != 0)
