@@ -3,7 +3,7 @@ using Godot;
 namespace Ms2Godot.Tests;
 
 /// <summary>What a viewport shows, as the eyes get it: also with its 2D in linear light (HDR), whose picture comes back linear.</summary>
-static class ScreenShot
+static class SeenPicture
 {
     /// <summary>Puts the 2D of the window in linear light, as a display in HDR does.</summary>
     public static void Linear(Node of)

@@ -77,7 +77,7 @@ public abstract partial class HeadSignLook : Node
         {
             var n = s.Split('x').Select(int.Parse).ToArray();
             GetWindow().ContentScaleMode = Window.ContentScaleModeEnum.Disabled;   // the window's own pixels, as in the game
-            if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--hdr") >= 0) ScreenShot.Linear(this);
+            if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--hdr") >= 0) SeenPicture.Linear(this);
             GetWindow().Size = new Vector2I(n[0], n[1]);
             await Frames(3);
             var window = GetViewport().GetVisibleRect().Size;
@@ -145,6 +145,6 @@ public abstract partial class HeadSignLook : Node
     {
         await Frames(2);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        return ScreenShot.Of(GetViewport());
+        return SeenPicture.Of(GetViewport());
     }
 }
