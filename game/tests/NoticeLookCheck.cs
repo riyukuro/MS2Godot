@@ -134,20 +134,37 @@ public partial class NoticeLookDriver : Node
         if (!Asked(name)) return;
         if (Costs) { if (Timed.Contains(name)) await Cost(p, name, say); return; }
         var seen = new List<Image>();
+        var spared = new bool[at.Length];
         foreach (bool classic in new[] { true, false })
         {
             Fresh(p, classic);
             await Frames(1);
             int now = 0;
-            foreach (int f in at)
+            for (int i = 0; i < at.Length; i++)
             {
-                for (; now < f; now++) { say(now); Step(p, 1); }
+                for (int f = at[i]; now < f; now++) { say(now); Step(p, 1); }
                 if (p.Late && DialogOf(p) != null && p.Native() == classic) Fail($"{p.Name}: shown in the other form (original {classic})");
                 seen.Add(await Drawn(p));
+                if (!classic) spared[i] = Spared(p, $"{name}-{at[i]:000}");
             }
         }
-        for (int i = 0; i < at.Length; i++) Judge($"{name}-{at[i]:000}", seen[i], seen[i + at.Length], EdgesOnly(name, at[i]));
+        for (int i = 0; i < at.Length; i++) Judge($"{name}-{at[i]:000}", seen[i], seen[i + at.Length], EdgesOnly(name, at[i]), spared[i]);
         foreach (var s in seen) s.Dispose();
+    }
+
+    /// <summary>Whether a line of ours is drawn smaller to keep the words the movie leaves out. No line may lose any; only the letter's
+    /// text, which keeps its size beside its picture, may be cut as in the movie.</summary>
+    bool Spared(Part p, string name)
+    {
+        if (DialogOf(p) is not { } dialog || PhoneNoticeDriver.Canvas(dialog) is not { } canvas) return false;
+        bool any = false;
+        foreach (var s in canvas.Now())
+        {
+            if (s.Alpha <= 0) continue;
+            any |= s.Spared;
+            if (!s.Whole && s.Type != Ms2.Ui.Hud.SystemTextController.Letter) Fail($"{name}: the field does not hold the whole of \"{s.Said}\"");
+        }
+        return any;
     }
 
     static readonly bool Costs = OS.GetCmdlineUserArgs().Contains("--cost");
@@ -244,6 +261,26 @@ public partial class NoticeLookDriver : Node
         return (apart, lines);
     }
 
+    /// <summary>
+    /// The letters the game's fonts lack come from the system's font. The engine lowers the movie's whole line for one of them; ours
+    /// stands where a line without one does. So these are not compared pixel by pixel: the movie's line may stand lower, never higher,
+    /// and what is drawn must have the same colours (<see cref="Net"/>).
+    /// </summary>
+    static bool MovieLowered(string name) => name.Split('-') is var w && (w.Contains("ja") || w.Contains("zh") || w.Contains("th") || w.Contains("de") || w.Contains("font"));
+    const int MostLowered = 6;
+    const double MostNet = 12;
+
+    /// <summary>How much brighter or darker one picture is than the other, per pixel that differs: next to nothing for a line that only moved.</summary>
+    static double Net(byte[] p, byte[] q, int apart)
+    {
+        Span<long> sum = stackalloc long[3];
+        for (int i = 0; i < p.Length; i++) sum[i % 3] += q[i] - p[i];
+        return Math.Max(Math.Abs(sum[0]), Math.Max(Math.Abs(sum[1]), Math.Abs(sum[2]))) / (double)Math.Max(1, apart);
+    }
+
+    /// <summary>An edge of ours that stands higher by no more than the engine's lowering stands right.</summary>
+    static int Upward(int off) => Math.Max(off, Math.Min(0, off + MostLowered));
+
     /// <summary>The box of what is drawn over the plain ground.</summary>
     static Rect2I Ink(byte[] p, int w, int h)
     {
@@ -293,17 +330,24 @@ public partial class NoticeLookDriver : Node
         // letters the other font lacks stand on the line of its own here, and two pixels under it in the movie
         || name is "side-war-font" or "side-wedding-font" || name.StartsWith("guide-") && name.EndsWith("-font");
 
-    void Judge(string name, Image movie, Image ours, bool edgesOnly)
+    void Judge(string name, Image movie, Image ours, bool edgesOnly, bool spared)
     {
         int allow = int.TryParse(Arg("--allow"), out int n) ? n : 60;
         var size = movie.GetSize();
         if (size != ours.GetSize()) { Fail($"{name}: {size} and {ours.GetSize()}"); return; }
         byte[] p = movie.GetData(), q = ours.GetData(), d = new byte[p.Length];
         var (apart, lines) = Differ(p, q, d);
+        bool lowered = apart > allow && MovieLowered(name);
+        double net = lowered ? Net(p, q, apart) : 0;
         Rect2I a = Ink(p, size.X, size.Y), b = Ink(q, size.X, size.Y);
         var off = new[] { b.Position.X - a.Position.X, b.Position.Y - a.Position.Y, b.End.X - a.End.X, b.End.Y - a.End.Y };
-        Say($"{name}: {apart} pixels differ clearly, {lines} in lines one pixel wide; drawn {a.Size.X}x{a.Size.Y} at {a.Position}, edges off by {string.Join(" ", off)}");
-        if (apart > allow && !edgesOnly) Fail($"{name}: {apart} pixels differ");
+        Say($"{name}: {apart} pixels differ clearly, {lines} in lines one pixel wide; drawn {a.Size.X}x{a.Size.Y} at {a.Position}, edges off by {string.Join(" ", off)}{(lowered ? $", brighter or darker by {net:0.0}" : "")}");
+        if (lowered)
+        {
+            (off[1], off[3]) = (Upward(off[1]), Upward(off[3]));
+            if (net > MostNet && !edgesOnly) Fail($"{name}: brighter or darker by {net:0.0}");
+        }
+        else if (apart > allow && !edgesOnly) Fail($"{name}: {apart} pixels differ");
         // the movie keeps the emergency text's room of the plain size, so a larger text breaks out of the band: ours stays in it
         if (name.StartsWith("emergency-text")) off = [off[0], off[1], off[2], Math.Max(0, off[3])];
         // the movie's notes keep the plain size's width and height too
@@ -314,7 +358,8 @@ public partial class NoticeLookDriver : Node
         if (name == "side-talk-190" && apart == 0) off = [0, 0, 0, 0];
         // letters at parts of a pixel add up over a line as long as the stage is wide
         int slack = name.StartsWith("toast-item-long") ? 2 : 1;
-        if (a.HasArea() && b.HasArea() && off.Any(o => Math.Abs(o) > slack)) Fail($"{name}: an edge stands off");
+        // the movie shows only the rows its field has room for, so the edges of the two are those of different words
+        if (!spared && a.HasArea() && b.HasArea() && off.Any(o => Math.Abs(o) > slack)) Fail($"{name}: an edge stands off");
         if (a.HasArea() != b.HasArea()) Fail($"{name}: drawn {a.Size} and {b.Size}");
         if (Arg("--out") is not { } dir) return;
         var room = a.HasArea() ? b.HasArea() ? a.Merge(b) : a : b;
