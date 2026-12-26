@@ -65,11 +65,10 @@ public sealed partial class AchieveController
     List<AchieveClear> LastClears()
     {
         var clears = new List<AchieveClear>();
-        foreach (var (_, id, grade) in ClearRecords(Book))
+        foreach (var (_, id, grade) in ClearRecords(Book, AchieveView.MostClears))
         {
             if (Book.Find(id) is not { Data: not null } a) continue;
             clears.Add(new(a.Id, grade, a.Data.IconPath, AchieveTexts.RecordedDate(a, grade), Texts.Name(a.Id), Formats.World.ReservedWords.StripTags(DescOf(a, grade))));
-            if (clears.Count >= AchieveView.MostClears) break;
         }
         return clears;
     }

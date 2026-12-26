@@ -17,7 +17,7 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone, --size WxH,
+/// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone, --cost (only what an opening costs), --size WxH,
 /// --text PERCENT, --shot-dir DIR; for a phone the density and the safe edges come from MS2_TOUCH_DPI and MS2_TOUCH_SAFE): a window of the
 /// player's progress in a HudScene without a session, over state of the check's own, taken through its states with real presses: what is
 /// sent and how often, that it rests, the option "Original windows" and closing and opening in one frame. The page of a phone is measured
@@ -25,6 +25,7 @@ namespace Ms2Godot.Tests;
 /// </summary>
 public partial class ProgressWindowCheck : Node
 {
+    public static bool CostOnly => OS.GetCmdlineUserArgs().Contains("--cost");
     public static bool Phone => OS.GetCmdlineUserArgs().Contains("--phone");
     public static string Arg(string name) => OS.GetCmdlineUserArgs().SkipWhile(a => a != name).Skip(1).FirstOrDefault();
 
@@ -47,6 +48,8 @@ public abstract class ProgressCase
     public abstract string MovieField { get; }
     public abstract string ControllerField { get; }
     public abstract Type Page { get; }
+    /// <summary>The state of the check's own, made once before the first open, so that it is no part of what an open costs.</summary>
+    public abstract void Prepare();
     public abstract void Open();
     /// <summary>What was sent since <see cref="ProgressDriver.Sent"/> was emptied goes there.</summary>
     public virtual void Listen() { }
@@ -54,6 +57,8 @@ public abstract class ProgressCase
     public abstract Task Pictures();
     public abstract Task Mouse(PlacedWindow window);
     public abstract Task Fingers(PhoneWindow page);
+    /// <summary>The place of the PC window over which a light runs all the time, if it has one.</summary>
+    public virtual Rect2? Light => null;
 }
 
 public partial class ProgressDriver : Node
@@ -267,14 +272,17 @@ public partial class ProgressDriver : Node
         it = window;
         it.D = this;
         await Cost();
+        if (ProgressWindowCheck.CostOnly) return;
         await OpenIt();
         await Seconds(1);
         Check(ProgressWindowCheck.Phone ? Page != null : Settings.OriginalInventory ? Original : Window != null, "the window has the form that is chosen");
         if (Page != null) foreach (var name in ((PhonePageCanvas)Movie.View.Native).Set.Art.Missing) Check(false, "no picture for " + name);
         await it.Pictures();
+        if (Settings.OriginalInventory && it.Light is { } there) await Shines(there);
         if (Settings.OriginalInventory) return;
         if (Page != null) await it.Fingers(Page); else await it.Mouse(Window);
         await Resting();
+        if (Page == null && it.Light is { } light) await Shines(light);
         await Switch();
         await SameFrame();
     }
@@ -289,8 +297,16 @@ public partial class ProgressDriver : Node
         Sent.Clear();
     }
 
+    /// <summary>What a frame of an opening may allocate on the game's thread at most (KB).</summary>
+    const long MostOfAFrame = 16 * 1024;
+
+    /// <summary>What an opening costs the game's thread: the call itself, and the longest frame of the next ones, in which the window makes
+    /// its textures and draws. The machine's own speed is printed beside it: the longest frame with nothing open.</summary>
     async Task Cost()
     {
+        it.Prepare();
+        await Seconds(1);
+        var quiet = await Longest();
         var times = new List<string>();
         for (int i = 0; i < 5; i++)
         {
@@ -299,24 +315,65 @@ public partial class ProgressDriver : Node
             var w = Stopwatch.StartNew();
             it.Open();
             double open = w.Elapsed.TotalMilliseconds;
-            long made = GC.GetAllocatedBytesForCurrentThread() - bytes;
-            await Frames(2);
-            times.Add(FormattableString.Invariant($"{open:0.0} ms {made / 1024} KB"));
+            long made = (GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024;
+            var next = await Longest();
+            times.Add(FormattableString.Invariant($"{open:0.0} ms {made} KB then {next.Ms:0.0} ms {next.KB} KB"));
+            Check(Original || made <= MostOfAFrame && next.KB <= MostOfAFrame, $"opening {i + 1} allocates {made} KB and {next.KB} KB in one frame");
             Controller.CloseAtOnce();
             await Seconds(0.2);
         }
-        GD.Print("   cost of opening: " + string.Join(", ", times));
+        GD.Print(FormattableString.Invariant($"   cost of opening (a frame at rest {quiet.Ms:0.0} ms): ") + string.Join(", ", times));
+    }
+
+    /// <summary>The longest and the most allocating of the next frames.</summary>
+    async Task<(double Ms, long KB)> Longest()
+    {
+        (double ms, long most) = (0, 0);
+        for (int i = 0; i < 8; i++)
+        {
+            long bytes = GC.GetAllocatedBytesForCurrentThread(), from = Stopwatch.GetTimestamp();
+            await Frames(1);
+            ms = Math.Max(ms, Stopwatch.GetElapsedTime(from).TotalMilliseconds);
+            most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - bytes);
+        }
+        return (ms, most / 1024);
     }
 
     async Task Resting()
     {
         await Aside();
         for (int i = 0; i < 600 && Page is { } p && (p.Counting || !p.Note.Hidden); i++) await Frames(1);
-        await Seconds(1);
+        await Seconds(OnceEach.Waits + 1);     // the requests sent into nothing are given up by then, and each draws its button once more
         int drawn = 0;
         var canvas = (Node)Movie.View.Native;
         for (int i = 0; i < 60; i++) { await Frames(1); if ((Window?.Dirty ?? Page.Dirty) || canvas.IsProcessing()) drawn++; }
         Check(drawn == 0, $"{drawn} of 60 frames work though nothing changes");
+    }
+
+    /// <summary>The light moves though the window draws nothing: pictures of its place, a quarter of a second apart, side by side in one file.</summary>
+    async Task Shines(Rect2 place)
+    {
+        const int Shots = 16;
+        var from = At(place.Position.X, place.Position.Y).Floor();
+        var part = new Rect2I((Vector2I)from, (Vector2I)(At(place.End.X, place.End.Y).Ceil() - from));
+        using var strip = Image.CreateEmpty(part.Size.X * Shots, part.Size.Y, false, Image.Format.Rgba8);
+        var seen = new HashSet<string>();
+        int drawn = 0;
+        for (int i = 0; i < Shots; i++)
+        {
+            await Seconds(0.25);
+            if (Window is { } w && (w.Dirty || ((Node)Movie.View.Native).IsProcessing())) drawn++;
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var image = GetViewport().GetTexture().GetImage();
+            using var cut = image.GetRegion(part);
+            cut.Convert(Image.Format.Rgba8);
+            seen.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(cut.GetData())));
+            strip.BlitRect(cut, new Rect2I(Vector2I.Zero, part.Size), new Vector2I(i * part.Size.X, 0));
+        }
+        if (shotDir != null) strip.SavePng(Path.Combine(shotDir, $"{windowName}-{(Original ? "movie" : "own")}-light.png"));
+        GD.Print($"   the light: {seen.Count} different pictures of {Shots}");
+        Check(seen.Count > 4, "a light runs over the sign");
+        Check(drawn == 0, $"the light makes the window work in {drawn} of {Shots} looks");
     }
 
     async Task Switch()
@@ -356,18 +413,15 @@ sealed class AchieveCase : ProgressCase
     public override string ControllerField => "achieve";
     public override Type Page => typeof(PhoneAchieveWindow);
     AchieveController C => (AchieveController)D.Controller;
-    bool set;
 
-    public override void Open()
+    public override void Prepare()
     {
-        if (!set)
-        {
-            var order = new List<AchieveData>();
-            D.Set("offlineAchieves", AchieveShotState.Played(AchieveData.LoadAll(D.Field<UiAssets>("assets").Packs, order), order));
-            set = true;
-        }
-        D.Call("OpenAchieve");
+        var order = new List<AchieveData>();
+        var assets = D.Field<UiAssets>("assets");
+        D.Set("offlineAchieves", AchieveShotState.Played(AchieveData.LoadAll(assets.Packs, order), order));
+        TextTables.Achieves.Get(assets.Packs, assets.Language);      // a session reads them on a worker while the hud loads
     }
+    public override void Open() => D.Call("OpenAchieve");
     public override void Listen() => C.Send = D.Sent.Add;
 
     /// <summary>The tab that shows most trophies, by the callback the movie and the window report it with.</summary>

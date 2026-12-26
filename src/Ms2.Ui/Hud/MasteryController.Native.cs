@@ -43,7 +43,9 @@ public sealed partial class MasteryController
     {
         Native.Model = Model;
         Native.HasRunes = Model.IsFeatureEnabled(0x5a);
-        Native.SetFilter(DefaultWeaponSlot() - 1 is >= 0 and var slot ? slot : 0, 0);
+        var (slot, grade) = keptFilter ?? (DefaultWeaponSlot() - 1, 0);
+        keptFilter = null;
+        Native.SetFilter(Math.Max(0, slot), grade);
         ShowTab(Native.HasTab(mainTab) ? mainTab : 0);
         UpdateMainTabRewards();
     }

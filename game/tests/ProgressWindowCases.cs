@@ -15,14 +15,6 @@ namespace Ms2Godot.Tests;
 /// <summary>What the windows over quests, levels and tables have in common: state of the check's own, given before the first open.</summary>
 abstract class TableCase : ProgressCase
 {
-    bool set;
-    protected abstract void Prepare();
-    protected abstract void Show();
-    public override void Open()
-    {
-        if (!set) { set = true; Prepare(); }
-        Show();
-    }
     protected UiModel Model => D.Field<UiModel>("hudModel");
     protected QuestTable Quests { get { D.Call("QuestLogSource"); return D.Field<QuestTable>("questTable"); } }
     /// <summary>A character of a level, in the middle of the guide quests.</summary>
@@ -57,14 +49,15 @@ sealed class DailyCase : TableCase
     public override string MovieField => "dailyMissionMovie";
     public override string ControllerField => "dailyMission";
     // both versions' tables have the window switched off
-    protected override void Prepare()
+    public override void Prepare()
     {
         var on = Model.FeatureEnabledByName;
         Model.FeatureEnabledByName = f => f == "DailyMission" || on(f);
         Guides(70, 60);
     }
-    protected override void Show() => D.Call("OpenDailyMission");
+    public override void Open() => D.Call("OpenDailyMission");
     public override Type Page => typeof(PhoneDailyMissionWindow);
+    public override Godot.Rect2? Light => new Godot.Rect2(739, 114, 110, 110);
     DailyMissionController C => (DailyMissionController)D.Controller;
     bool listening;
     public override void Listen() { if (!listening) C.SendGuideReward += id => D.Sent.Add(id); listening = true; }
@@ -117,7 +110,7 @@ sealed class AdventureCase : TableCase
 {
     public override string MovieField => "adventureLevelMovie";
     public override string ControllerField => "adventureLevel";
-    protected override void Prepare()
+    public override void Prepare()
     {
         var p = Model.Player;
         (p.Level, p.AdventureLevel, p.AdventureExp) = (70, 24, 9000);
@@ -126,7 +119,7 @@ sealed class AdventureCase : TableCase
         int i = 0;
         foreach (uint id in Enumerable.Range(1, 100000).Select(n => (uint)n)) if (table.GetMission(id) is var m && !ReferenceEquals(m, Ms2.Ui.Hud.AdventureLevelTable.EmptyMission) && i < 6) { i++; p.AdventureMissions[id] = (i % 3 == 1 ? m.Count : m.Count / 2, i % 3 == 0); }
     }
-    protected override void Show()
+    public override void Open()
     {
         D.Call("OpenAdventureLevel", new object[] { null });
         ((AdventureLevelController)D.Controller).HasEnabledBuff = static (_, _) => true;
@@ -200,7 +193,7 @@ sealed class AbilityCase : TableCase
 {
     public override string MovieField => "characterAbilityMovie";
     public override string ControllerField => "characterAbility";
-    protected override void Prepare()
+    public override void Prepare()
     {
         Model.Player.Level = 60;
         var c = (CharacterAbilityController)D.Controller;
@@ -210,6 +203,7 @@ sealed class AbilityCase : TableCase
     void Learned(int count, long reset = 0) => C.Data.Apply(new CharacterAbilityMessage.Loaded([.. C.Table.Abilities.Take(count).Select(a => a.Id)], reset, 3), _ => true);
     CharacterAbilityController C => (CharacterAbilityController)D.Controller;
     public override Type Page => typeof(PhoneCharacterAbilityWindow);
+    public override Godot.Rect2? Light => new Godot.Rect2((float)CharacterAbilityWindow.KindX, (float)(CharacterAbilityWindow.RowY(0) + CharacterAbilityWindow.KindDown), (float)CharacterAbilityWindow.KindWidth, (float)CharacterAbilityWindow.KindHeight);
     bool listening;
     public override void Listen()
     {
@@ -232,12 +226,12 @@ sealed class AbilityCase : TableCase
         await D.Frames(5);
     }
 
-    int Open => C.Table.Abilities.First(a => !C.Data.IsLearned(a.Id) && a.RequireLevel <= 60).Id;
+    int Free => C.Table.Abilities.First(a => !C.Data.IsLearned(a.Id) && a.RequireLevel <= 60).Id;
 
     public override async Task Mouse(PlacedWindow window)
     {
         await States();
-        int id = Open;
+        int id = Free;
         await D.Click(TraitSpot.Learn, id, 2);
         D.Once<int>("two presses on an ability learn once");
         await D.Look("asked");
@@ -270,7 +264,7 @@ sealed class AbilityCase : TableCase
     {
         var w = (PhoneCharacterAbilityWindow)page;
         await States();
-        int id = Open;
+        int id = Free;
         await D.Tap(w.List, $"ability {id}");
         await D.Look("ability");
         D.Nothing("a tap on an ability");
@@ -283,7 +277,7 @@ sealed class AbilityCase : TableCase
         D.Check(w.PopupName == null && D.IsOpen, "Back shuts the panel alone");
         await Reset(() => D.Tap(w.List, "reset"));
     }
-    protected override void Show() => D.Call("OpenCharacterAbility");
+    public override void Open() => D.Call("OpenCharacterAbility");
     public override async Task Pictures()
     {
         await D.Look("first");
@@ -297,7 +291,7 @@ sealed class MasteryCase : TableCase
 {
     public override string MovieField => "masteryMovie";
     public override string ControllerField => "mastery";
-    protected override void Prepare()
+    public override void Prepare()
     {
         Model.Player.Level = 60;
         var c = (MasteryController)D.Controller;
@@ -309,7 +303,7 @@ sealed class MasteryCase : TableCase
         house.Apply(new ResponseCubeHousingGrade(true, 0, 9, 300, [1, 2, 3]));
         c.Housing = () => house;
     }
-    protected override void Show() => D.Call("OpenMastery");
+    public override void Open() => D.Call("OpenMastery");
     public override Type Page => typeof(PhoneMasteryWindow);
     MasteryController C => (MasteryController)D.Controller;
     bool listening;
@@ -395,8 +389,8 @@ sealed class GuideCase : TableCase
 {
     public override string MovieField => "levelUpGuideMovie";
     public override string ControllerField => "levelUpGuide";
-    protected override void Prepare() => Guides(40, 60);
-    protected override void Show() => D.Call("OpenLevelUpGuide");
+    public override void Prepare() => Guides(40, 60);
+    public override void Open() => D.Call("OpenLevelUpGuide");
     public override Type Page => typeof(PhoneLevelUpGuideWindow);
     LevelUpGuideController C => (LevelUpGuideController)D.Controller;
     bool listening;
@@ -489,13 +483,13 @@ sealed class LearningCase : TableCase
 {
     public override string MovieField => "learningQuestMovie";
     public override string ControllerField => "learningQuest";
-    protected override void Prepare()
+    public override void Prepare()
     {
         Model.Player.Level = 60;
         D.Set("progressQuests", QuestShotState.Played(Quests, 60));
         if (D.Controller is LearningQuestController c) c.State = QuestShotState.Played(Quests, 60);
     }
-    protected override void Show() => D.Call("OpenLearningQuest");
+    public override void Open() => D.Call("OpenLearningQuest");
     public override Type Page => typeof(PhoneLearningQuestWindow);
     LearningQuestController C => (LearningQuestController)D.Controller;
     bool listening;
@@ -563,7 +557,7 @@ sealed class PackageCase : TableCase
 {
     public override string MovieField => "levelUpPackageMovie";
     public override string ControllerField => "levelUpPackage";
-    protected override void Prepare()
+    public override void Prepare()
     {
         var state = Guides(40, 60);
         static long Level(QuestData q) => q.Conditions[0].Target.FirstValue;
@@ -587,7 +581,7 @@ sealed class PackageCase : TableCase
         rule.Apply(new GameEventMessage(1, [], [], false) { LevelUpPackageEvents = [new LevelUpPackageEvent(1, 1, string.Join(",", ids))] });
         D.Set("levelUpPackageShot", rule);
     }
-    protected override void Show() => D.Call("OpenLevelUpPackage");
+    public override void Open() => D.Call("OpenLevelUpPackage");
     public override Type Page => typeof(PhoneLevelUpPackageWindow);
     LevelUpPackageController C => (LevelUpPackageController)D.Controller;
     bool listening;
@@ -645,8 +639,8 @@ sealed class DictionaryCase : TableCase
 {
     public override string MovieField => "gameDictionaryMovie";
     public override string ControllerField => "gameDictionary";
-    protected override void Prepare() => Model.Player.Level = 60;
-    protected override void Show() => D.Call("OpenGameDictionary", -1, null);
+    public override void Prepare() => Model.Player.Level = 60;
+    public override void Open() => D.Call("OpenGameDictionary", -1, null);
     public override Type Page => typeof(PhoneGameDictionaryWindow);
     GameDictionaryController C => (GameDictionaryController)D.Controller;
     static readonly string[] tabs = ["all", "npcs", "monsters", "items"];
@@ -744,7 +738,7 @@ sealed class FishingCase : TableCase
 {
     public override string MovieField => "fishingBookMovie";
     public override string ControllerField => "fishingBook";
-    protected override void Prepare()
+    public override void Prepare()
     {
         var fish = Model.Tables.Fish;
         var caught = new List<FishingMessage.Record>();
@@ -756,7 +750,7 @@ sealed class FishingCase : TableCase
         Model.Player.FishingMastery = low + (high - low) * 17 / 20;       // the end of the bar stands clear of the words on it
     }
     List<FishingMessage.Record> offline;
-    protected override void Show()
+    public override void Open()
     {
         if (D.Field<FishingBookController>("fishingBook") == null) { D.Call("FishingBookSide"); D.Field<FishingBookController>("fishingBook").Data.Apply(new FishingMessage.List(offline), true); }
         D.Call("OpenFishingBook");

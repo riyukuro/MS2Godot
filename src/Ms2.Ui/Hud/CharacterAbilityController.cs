@@ -98,6 +98,7 @@ public sealed partial class CharacterAbilityController : UiController, IMessageB
         base.OnLoadComplete();
         if (Native == null) BindCloseButton("m_close");
         built = false;
+        Native?.SetShut("");
         UpdateDisabledText();
         if (!Model.HasLocalPlayer) return;
         if (!IsOpen((ushort)Pc.Level)) return;
@@ -202,7 +203,7 @@ public sealed partial class CharacterAbilityController : UiController, IMessageB
                 SystemNotice?.Invoke(NoMesoKey);
                 return true;
             }
-            if (learning.Begin(ResetOut)) SendReset?.Invoke();
+            if (learning.Begin(ResetOut)) { SendReset?.Invoke(); Native?.Again(TraitChange.Reset); }
         }
         NextBox();
         return true;
