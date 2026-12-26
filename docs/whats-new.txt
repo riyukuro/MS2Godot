@@ -7,6 +7,8 @@
 [2026-12-26]
 en: The moves of your character, its gear and animated things on the map follow the game's files exactly and take less time to load.
 ko: \uB0B4 \uCE90\uB9AD\uD130\uC640 \uC7A5\uBE44, \uB9F5\uC5D0\uC11C \uC6C0\uC9C1\uC774\uB294 \uBB3C\uAC74\uC758 \uB3D9\uC791\uC774 \uAC8C\uC784 \uD30C\uC77C\uACFC \uB611\uAC19\uC774 \uC7AC\uC0DD\uB418\uACE0, \uBD88\uB7EC\uC624\uB294 \uC2DC\uAC04\uB3C4 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
+en: With a swim badge on, your own character swims in the badge's style too, as others already saw it.
+ko: \uC218\uC601 \uD718\uC7A5\uC744 \uB2EC\uBA74 \uB0B4 \uCE90\uB9AD\uD130\uB3C4 \uB0A8\uB4E4\uC774 \uBCF4\uB294 \uAC83\uACFC \uAC19\uC740 \uC218\uC601 \uB3D9\uC791\uC744 \uD569\uB2C8\uB2E4.
 
 [2026-12-25.8]
 en: Global servers: the wedding mark in another player's character window tells how many days the couple has been married.

@@ -3848,27 +3848,10 @@ public sealed class RemotePcStates
     /// (-1) in cube mode (IsInCubeMode, :3170 and :3156), else the field's climb.</summary>
     int FindClimb(Vector3 feet, int kind, bool rope, float height) => pc.InCubeMode ? -1 : Climbs.Find(feet, kind, rope, height);
 
-    string swimKf, swimIdleName, swimRunName, swimDashName;
+    readonly SwimSequences swimNames = new();
 
-    /// <summary>
-    /// PC::GetSwimAnimName (@0x14165e2a0, pc.cpp:3509-3527), which StateIdle's water idle, StateSwim and StateSwimDash ask of
-    /// any PC (FUN_1417b8370): with a swim gem (<see cref="IRemotePc.SwimKf"/>) its CGemSwimData name, GetIdleAnimName
-    /// "SwimIdle_{kf}" for 0x30, GetDashAnimName "SwimDash_{kf}" for 0x32, GetRunAnimName "SwimRun_{kf}" for any other
-    /// (itemgempropertytable.cpp:193-209); null without one. The names are built once per gem.
-    /// </summary>
-    internal string SwimSequence(int action)
-    {
-        string kf = pc.SwimKf;
-        if (kf == null) return null;
-        if (!ReferenceEquals(kf, swimKf))
-        {
-            swimKf = kf;
-            swimIdleName = "SwimIdle_" + kf;
-            swimRunName = "SwimRun_" + kf;
-            swimDashName = "SwimDash_" + kf;
-        }
-        return action == ActWaterIdle ? swimIdleName : action == ActWaterDash ? swimDashName : swimRunName;
-    }
+    /// <summary>PC::GetSwimAnimName of this pc's swim gem (<see cref="IRemotePc.SwimKf"/>, <see cref="SwimSequences"/>).</summary>
+    internal string SwimSequence(int action) => swimNames.Name(pc.SwimKf, action);
 
     /// <summary>StateLadder::FUN_1417d8b20 (@0x1417d8b20, stateladder.cpp:347-367): the ladder 90 over (side 1) or 75 under
     /// (side 2) the feet, -1 for none or for another one turned otherwise than the held one.</summary>

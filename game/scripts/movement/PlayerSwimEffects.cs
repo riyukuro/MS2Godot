@@ -13,6 +13,26 @@ public partial class Player
     /// StateSwim, whose vfunc_5 stopped their effects.</summary>
     public Func<bool> ServerStateRuns;
 
+    /// <summary>The worn swim gem's "kf" (PC::GetSwimGem with its data), null without one; the live session sets it.</summary>
+    public Func<string> SwimKfOf;
+    readonly SwimSequences swimNames = new();
+
+    /// <summary>
+    /// The water idle, the swim and the swim dash (StateIdle::PlayBoreWaitAnimation, stateidle.cpp:581-592; StateSwim::vfunc_9,
+    /// stateswim.cpp:244-258; StateSwimDash::vfunc_9, stateswimdash.cpp:171-186): the swim gem's sequence by its name
+    /// (PC::GetSwimAnimName, the weapon prefix first as every PlayAnimation), without a gem the action's own. A gem's name the
+    /// body lacks plays nothing. True when it started.
+    /// </summary>
+    bool PlaySwim(Movement.ActionAnims.Act act, float speed = 1f)
+    {
+        if (swimNames.Name(SwimKfOf?.Invoke(), (int)act) is not { } name) return PlayAct(act, speed);
+        if (SkillSequencePlaying()) return false;
+        string key = Anims.Played(name, WeaponPrefix);
+        if (key == null || key == CurrentAnim) return false;
+        PlaySequence(key, speed, restart: false);
+        return true;
+    }
+
     int swimFxState;        // the client state the effects last saw entered (0: none of the body's)
     bool swimActPlayed;     // this frame's UpdateAnimation started the water idle or swim sequence again
 
