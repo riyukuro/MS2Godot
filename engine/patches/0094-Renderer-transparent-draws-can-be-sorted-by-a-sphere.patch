@@ -1,0 +1,505 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 08:53:36 -0600
+Subject: [PATCH] Renderer: transparent draws can be sorted by a sphere of
+ their own
+
+Transparent draws are sorted by the distance to the centre of their box. A game that sorts by
+another rule had to turn it into a sorting offset for every draw and every camera, each frame.
+
+instance_set_sort_sphere() gives an instance a sphere in its own space. Its depth is then the
+sphere's centre along the view less its radius, less the sorting offset, worked out where the
+lists are filled, so it is exact for every camera. For an orthogonal one it counts from the near
+plane, as the depth of every other instance does there.
+instance_set_sort_bones() gives spheres on the binds of a skin instead: they are moved by the
+skeleton and merged into one when the instance's box is.
+
+An instance with no sphere is sorted as before, and pays one test. A sphere whose depth is not
+finite falls back to the distance, which the list's own check covers.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/gles3/rasterizer_scene_gles3.cpp      | 23 +++--
+ .../rendering/renderer_geometry_instance.cpp  |  6 ++
+ .../rendering/renderer_geometry_instance.h    | 19 ++++
+ .../render_forward_clustered.cpp              | 23 +++--
+ .../forward_mobile/render_forward_mobile.cpp  | 23 +++--
+ servers/rendering/renderer_scene_cull.cpp     | 92 +++++++++++++++++++
+ servers/rendering/renderer_scene_cull.h       | 11 +++
+ servers/rendering/rendering_method.h          |  4 +
+ servers/rendering/rendering_server.h          |  4 +
+ servers/rendering/rendering_server_default.h  |  2 +
+ servers/rendering/sort_sphere.h               | 83 +++++++++++++++++
+ 11 files changed, 260 insertions(+), 30 deletions(-)
+ create mode 100644 servers/rendering/sort_sphere.h
+
+diff --git a/drivers/gles3/rasterizer_scene_gles3.cpp b/drivers/gles3/rasterizer_scene_gles3.cpp
+index 5bb63e2..de15fea 100644
+--- a/drivers/gles3/rasterizer_scene_gles3.cpp
++++ b/drivers/gles3/rasterizer_scene_gles3.cpp
+@@ -1341,20 +1341,23 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
+ 
+ 	//fill list
+ 
++	const float sort_sphere_start = p_render_data->cam_orthogonal ? p_render_data->cam_projection.get_z_near() : 0.0f;
+ 	for (int i = 0; i < (int)p_render_data->instances->size(); i++) {
+ 		GeometryInstanceGLES3 *inst = static_cast<GeometryInstanceGLES3 *>((*p_render_data->instances)[i]);
+ 
+-		Vector3 center = inst->transform.origin;
+-		if (p_render_data->cam_orthogonal) {
+-			if (inst->use_aabb_center) {
+-				center = inst->transformed_aabb.get_support(-near_plane.normal);
+-			}
+-			inst->depth = near_plane.distance_to(center) - inst->sorting_offset;
+-		} else {
+-			if (inst->use_aabb_center) {
+-				center = inst->transformed_aabb.position + (inst->transformed_aabb.size * 0.5);
++		if (!inst->update_sort_sphere_depth(p_render_data->cam_transform, sort_sphere_start)) {
++			Vector3 center = inst->transform.origin;
++			if (p_render_data->cam_orthogonal) {
++				if (inst->use_aabb_center) {
++					center = inst->transformed_aabb.get_support(-near_plane.normal);
++				}
++				inst->depth = near_plane.distance_to(center) - inst->sorting_offset;
++			} else {
++				if (inst->use_aabb_center) {
++					center = inst->transformed_aabb.position + (inst->transformed_aabb.size * 0.5);
++				}
++				inst->depth = p_render_data->cam_transform.origin.distance_to(center) - inst->sorting_offset;
+ 			}
+-			inst->depth = p_render_data->cam_transform.origin.distance_to(center) - inst->sorting_offset;
+ 		}
+ 		if (unlikely(!Math::is_finite(inst->depth))) {
+ 			// The sorts below read past the start of the list when a depth is NaN, as NaN compares false with everything.
+diff --git a/servers/rendering/renderer_geometry_instance.cpp b/servers/rendering/renderer_geometry_instance.cpp
+index bf8ffa6..b67a2aa 100644
+--- a/servers/rendering/renderer_geometry_instance.cpp
++++ b/servers/rendering/renderer_geometry_instance.cpp
+@@ -85,6 +85,12 @@ void RenderGeometryInstanceBase::set_pivot_data(float p_sorting_offset, bool p_u
+ 	use_aabb_center = p_use_aabb_center;
+ }
+ 
++void RenderGeometryInstanceBase::set_sort_sphere(bool p_enable, const Vector3 &p_center, float p_radius) {
++	use_sort_sphere = p_enable;
++	sort_center = p_center;
++	sort_radius = p_radius;
++}
++
+ void RenderGeometryInstanceBase::set_lod_bias(float p_lod_bias) {
+ 	lod_bias = p_lod_bias;
+ }
+diff --git a/servers/rendering/renderer_geometry_instance.h b/servers/rendering/renderer_geometry_instance.h
+index 55fea39..bdf2e85 100644
+--- a/servers/rendering/renderer_geometry_instance.h
++++ b/servers/rendering/renderer_geometry_instance.h
+@@ -50,6 +50,7 @@ public:
+ 	virtual void set_mesh_instance(RID p_mesh_instance) = 0;
+ 	virtual void set_transform(const Transform3D &p_transform, const AABB &p_aabb, const AABB &p_transformed_aabb) = 0;
+ 	virtual void set_pivot_data(float p_sorting_offset, bool p_use_aabb_center) = 0;
++	virtual void set_sort_sphere(bool p_enable, const Vector3 &p_center, float p_radius) {}
+ 	virtual void set_lod_bias(float p_lod_bias) = 0;
+ 	virtual void set_layer_mask(uint32_t p_layer_mask) = 0;
+ 	virtual void set_fade_range(bool p_enable_near, float p_near_begin, float p_near_end, bool p_enable_far, float p_far_begin, float p_far_end) = 0;
+@@ -103,6 +104,9 @@ public:
+ 	float lod_bias = 0.0;
+ 	float sorting_offset = 0.0;
+ 	bool use_aabb_center = true;
++	bool use_sort_sphere = false; // sort by the nearest point of a sphere along the view, not by the distance to a point
++	Vector3 sort_center; // in the instance's space
++	float sort_radius = 0.0;
+ 
+ 	uint32_t layer_mask = 1;
+ 	bool rt_shadow_caster = true; // RendererSceneCull::is_shadow_cast_by(..., SHADOW_RENDERER_PATH_TRACER).
+@@ -150,6 +154,21 @@ public:
+ 	virtual void set_mesh_instance(RID p_mesh_instance) override;
+ 	virtual void set_transform(const Transform3D &p_transform, const AABB &p_aabb, const AABB &p_transformed_aabb) override;
+ 	virtual void set_pivot_data(float p_sorting_offset, bool p_use_aabb_center) override;
++	virtual void set_sort_sphere(bool p_enable, const Vector3 &p_center, float p_radius) override;
++
++	// Sets the depth from the sort sphere: how far its centre is along the view, less its radius and the sorting offset.
++	// The radius is scaled by the length of the instance's x axis, and counts the other way in a mirrored one.
++	// p_start: how far along the view the caller counts its other depths from, its near plane for an orthogonal camera.
++	// False when there is no sphere or the depth is not finite: the depth is then the caller's to set.
++	_FORCE_INLINE_ bool update_sort_sphere_depth(const Transform3D &p_cam_transform, float p_start) {
++		if (likely(!use_sort_sphere)) {
++			return false;
++		}
++		const float scale = transform.basis.get_column(Vector3::AXIS_X).length();
++		const Vector3 to_center = transform.xform(sort_center) - p_cam_transform.origin;
++		depth = -p_cam_transform.basis.get_column(Vector3::AXIS_Z).dot(to_center) - (mirror ? -scale : scale) * sort_radius - p_start - sorting_offset;
++		return likely(Math::is_finite(depth));
++	}
+ 	virtual void set_lod_bias(float p_lod_bias) override;
+ 	virtual void set_layer_mask(uint32_t p_layer_mask) override;
+ 	virtual void set_fade_range(bool p_enable_near, float p_near_begin, float p_near_end, bool p_enable_far, float p_far_begin, float p_far_end) override;
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+index 2b64671..400a29c 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+@@ -1196,20 +1196,23 @@ void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, con
+ 
+ 	//fill list
+ 
++	const float sort_sphere_start = p_render_data->scene_data->cam_orthogonal ? p_render_data->scene_data->cam_projection.get_z_near() : 0.0f;
+ 	for (int i = 0; i < (int)p_render_data->instances->size(); i++) {
+ 		GeometryInstanceForwardClustered *inst = static_cast<GeometryInstanceForwardClustered *>((*p_render_data->instances)[i]);
+ 
+-		Vector3 center = inst->transform.origin;
+-		if (p_render_data->scene_data->cam_orthogonal) {
+-			if (inst->use_aabb_center) {
+-				center = inst->transformed_aabb.get_support(-near_plane.normal);
+-			}
+-			inst->depth = near_plane.distance_to(center) - inst->sorting_offset;
+-		} else {
+-			if (inst->use_aabb_center) {
+-				center = inst->transformed_aabb.position + (inst->transformed_aabb.size * 0.5);
++		if (!inst->update_sort_sphere_depth(p_render_data->scene_data->cam_transform, sort_sphere_start)) {
++			Vector3 center = inst->transform.origin;
++			if (p_render_data->scene_data->cam_orthogonal) {
++				if (inst->use_aabb_center) {
++					center = inst->transformed_aabb.get_support(-near_plane.normal);
++				}
++				inst->depth = near_plane.distance_to(center) - inst->sorting_offset;
++			} else {
++				if (inst->use_aabb_center) {
++					center = inst->transformed_aabb.position + (inst->transformed_aabb.size * 0.5);
++				}
++				inst->depth = p_render_data->scene_data->cam_transform.origin.distance_to(center) - inst->sorting_offset;
+ 			}
+-			inst->depth = p_render_data->scene_data->cam_transform.origin.distance_to(center) - inst->sorting_offset;
+ 		}
+ 		if (unlikely(!Math::is_finite(inst->depth))) {
+ 			// The sorts below read past the start of the list when a depth is NaN, as NaN compares false with everything.
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+index cb6ec47..5b94e97 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+@@ -2224,20 +2224,23 @@ void RenderForwardMobile::_fill_render_list(RenderListType p_render_list, const
+ 
+ 	//fill list
+ 
++	const float sort_sphere_start = p_render_data->scene_data->cam_orthogonal ? p_render_data->scene_data->cam_projection.get_z_near() : 0.0f;
+ 	for (int i = 0; i < (int)p_render_data->instances->size(); i++) {
+ 		GeometryInstanceForwardMobile *inst = static_cast<GeometryInstanceForwardMobile *>((*p_render_data->instances)[i]);
+ 
+-		Vector3 center = inst->transform.origin;
+-		if (p_render_data->scene_data->cam_orthogonal) {
+-			if (inst->use_aabb_center) {
+-				center = inst->transformed_aabb.get_support(-near_plane.normal);
+-			}
+-			inst->depth = near_plane.distance_to(center) - inst->sorting_offset;
+-		} else {
+-			if (inst->use_aabb_center) {
+-				center = inst->transformed_aabb.position + (inst->transformed_aabb.size * 0.5);
++		if (!inst->update_sort_sphere_depth(p_render_data->scene_data->cam_transform, sort_sphere_start)) {
++			Vector3 center = inst->transform.origin;
++			if (p_render_data->scene_data->cam_orthogonal) {
++				if (inst->use_aabb_center) {
++					center = inst->transformed_aabb.get_support(-near_plane.normal);
++				}
++				inst->depth = near_plane.distance_to(center) - inst->sorting_offset;
++			} else {
++				if (inst->use_aabb_center) {
++					center = inst->transformed_aabb.position + (inst->transformed_aabb.size * 0.5);
++				}
++				inst->depth = p_render_data->scene_data->cam_transform.origin.distance_to(center) - inst->sorting_offset;
+ 			}
+-			inst->depth = p_render_data->scene_data->cam_transform.origin.distance_to(center) - inst->sorting_offset;
+ 		}
+ 		if (unlikely(!Math::is_finite(inst->depth))) {
+ 			// The sorts below read past the start of the list when a depth is NaN, as NaN compares false with everything.
+diff --git a/servers/rendering/renderer_scene_cull.cpp b/servers/rendering/renderer_scene_cull.cpp
+index c62555f..e959bb4 100644
+--- a/servers/rendering/renderer_scene_cull.cpp
++++ b/servers/rendering/renderer_scene_cull.cpp
+@@ -824,6 +824,7 @@ void RendererSceneCull::instance_set_base(RID p_instance, RID p_base) {
+ 				geom->geometry_instance->set_transform(instance->transform, instance->aabb, instance->transformed_aabb);
+ 				geom->geometry_instance->set_layer_mask(instance->layer_mask);
+ 				geom->geometry_instance->set_pivot_data(instance->sorting_offset, instance->use_aabb_center);
++				geom->geometry_instance->set_sort_sphere(instance->use_sort_sphere, instance->sort_center, instance->sort_radius);
+ 				geom->geometry_instance->set_lod_bias(instance->lod_bias);
+ 				geom->geometry_instance->set_transparency(instance->transparency);
+ 				geom->geometry_instance->set_use_baked_light(instance->baked_light);
+@@ -1067,6 +1068,94 @@ void RendererSceneCull::instance_set_pivot_data(RID p_instance, float p_sorting_
+ 	}
+ }
+ 
++void RendererSceneCull::_set_sort_sphere(Instance *p_instance, bool p_enable, const Vector3 &p_center, float p_radius) const {
++	p_instance->use_sort_sphere = p_enable;
++	p_instance->sort_center = p_center;
++	p_instance->sort_radius = p_radius;
++
++	if ((1 << p_instance->base_type) & RSE::INSTANCE_GEOMETRY_MASK && p_instance->base_data) {
++		InstanceGeometryData *geom = static_cast<InstanceGeometryData *>(p_instance->base_data);
++		ERR_FAIL_NULL(geom->geometry_instance);
++		geom->geometry_instance->set_sort_sphere(p_enable, p_center, p_radius);
++	}
++}
++
++void RendererSceneCull::instance_set_sort_sphere(RID p_instance, bool p_enable, const Vector3 &p_center, float p_radius) {
++	Instance *instance = instance_owner.get_or_null(p_instance);
++	if (!instance) {
++		return; // Freed since: the sphere of a moving body is set from its last pose.
++	}
++
++	memdelete(instance->sort_bones);
++	instance->sort_bones = nullptr;
++	_set_sort_sphere(instance, p_enable, p_center, p_radius);
++}
++
++bool RendererSceneCull::instance_get_sort_sphere(RID p_instance, Vector3 &r_world_center, float &r_world_radius, float &r_sorting_offset) {
++	Instance *instance = instance_owner.get_or_null(p_instance);
++	if (!instance) {
++		return false;
++	}
++	update_dirty_instances(); // As before a draw.
++
++	const SortSphere at = SortSphere{ instance->sort_center, instance->sort_radius }.xform(instance->transform);
++	r_world_center = at.center;
++	r_world_radius = at.radius;
++	r_sorting_offset = instance->sorting_offset;
++	return instance->use_sort_sphere;
++}
++
++// p_spheres: 8 floats for each bind. The center of its bone's sphere and the bone's x axis, both as the bind's inverse leaves
++// them, the radius, and -1 for a bind that mirrors, else 1.
++void RendererSceneCull::instance_set_sort_bones(RID p_instance, const Vector<int32_t> &p_binds, const Vector<float> &p_spheres, const Transform3D &p_frame) {
++	Instance *instance = instance_owner.get_or_null(p_instance);
++	if (!instance) {
++		return;
++	}
++	ERR_FAIL_COND(p_binds.is_empty() || p_spheres.size() != p_binds.size() * 8);
++
++	if (!instance->sort_bones) {
++		instance->sort_bones = memnew(SortBones);
++	}
++	instance->sort_bones->frame = p_frame;
++	instance->sort_bones->bones.resize(p_binds.size());
++	const float *f = p_spheres.ptr();
++	for (int i = 0; i < p_binds.size(); i++, f += 8) {
++		SortBones::Bone &bone = instance->sort_bones->bones[i];
++		bone.index = p_binds[i];
++		bone.sphere = { Vector3(f[0], f[1], f[2]), f[6] };
++		bone.axis = Vector3(f[3], f[4], f[5]);
++		bone.sign = f[7];
++	}
++	_instance_queue_update(instance, true);
++}
++
++void RendererSceneCull::_update_sort_bones(Instance *p_instance) const {
++	const SortBones &sort = *p_instance->sort_bones;
++	const int count = p_instance->skeleton.is_valid() ? RSG::mesh_storage->skeleton_get_bone_count(p_instance->skeleton) : 0;
++
++	SortSphere all;
++	bool first = true;
++	for (const SortBones::Bone &bone : sort.bones) {
++		if (bone.index < 0 || bone.index >= count) {
++			_set_sort_sphere(p_instance, false, Vector3(), 0); // Not the skeleton the bones are of (or not yet).
++			return;
++		}
++		// The skeleton holds pose * bind; the spheres are given behind the bind.
++		const Transform3D pose = RSG::mesh_storage->skeleton_bone_get_transform(p_instance->skeleton, bone.index);
++		const float scale = pose.basis.xform(bone.axis).length() * (pose.basis.determinant() < 0 ? -bone.sign : bone.sign);
++		const SortSphere at = { pose.xform(bone.sphere.center), scale * bone.sphere.radius };
++		if (first) {
++			all = at;
++			first = false;
++		} else {
++			all.merge(at);
++		}
++	}
++	all = all.xform(sort.frame);
++	_set_sort_sphere(p_instance, true, all.center, all.radius);
++}
++
+ void RendererSceneCull::instance_geometry_set_transparency(RID p_instance, float p_transparency) {
+ 	Instance *instance = instance_owner.get_or_null(p_instance);
+ 	ERR_FAIL_NULL(instance);
+@@ -4378,6 +4467,9 @@ void RendererSceneCull::render_particle_colliders() {
+ void RendererSceneCull::_update_dirty_instance(Instance *p_instance) const {
+ 	if (p_instance->update_aabb) {
+ 		_update_instance_aabb(p_instance);
++		if (p_instance->sort_bones) {
++			_update_sort_bones(p_instance); // A skeleton that moved updates the AABB too.
++		}
+ 	}
+ 
+ 	if (p_instance->update_dependencies) {
+diff --git a/servers/rendering/renderer_scene_cull.h b/servers/rendering/renderer_scene_cull.h
+index 6a7505f..2aff7ad 100644
+--- a/servers/rendering/renderer_scene_cull.h
++++ b/servers/rendering/renderer_scene_cull.h
+@@ -45,6 +45,7 @@
+ #include "servers/rendering/rendering_method.h"
+ #include "servers/rendering/rendering_server_globals.h"
+ #include "servers/rendering/rendering_server_types.h"
++#include "servers/rendering/sort_sphere.h"
+ #include "servers/rendering/storage/utilities.h"
+ 
+ class RenderingLightCuller;
+@@ -494,6 +495,10 @@ public:
+ 		// sorting
+ 		float sorting_offset = 0.0;
+ 		bool use_aabb_center = true;
++		bool use_sort_sphere = false;
++		float sort_radius = 0.0;
++		Vector3 sort_center;
++		SortBones *sort_bones = nullptr; // The sort sphere follows the skeleton.
+ 
+ 		Vector<Color> lightmap_target_sh; //target is used for incrementally changing the SH over time, this avoids pops in some corner cases and when going interior <-> exterior
+ 
+@@ -629,6 +634,7 @@ public:
+ 		~Instance() {
+ 			memdelete(base_data);
+ 			memdelete(custom_aabb);
++			memdelete(sort_bones);
+ 		}
+ 	};
+ 
+@@ -1062,6 +1068,11 @@ public:
+ 	virtual void instance_set_scenario(RID p_instance, RID p_scenario);
+ 	virtual void instance_set_layer_mask(RID p_instance, uint32_t p_mask);
+ 	virtual void instance_set_pivot_data(RID p_instance, float p_sorting_offset, bool p_use_aabb_center);
++	virtual void instance_set_sort_sphere(RID p_instance, bool p_enable, const Vector3 &p_center, float p_radius);
++	virtual void instance_set_sort_bones(RID p_instance, const Vector<int32_t> &p_binds, const Vector<float> &p_spheres, const Transform3D &p_frame);
++	virtual bool instance_get_sort_sphere(RID p_instance, Vector3 &r_world_center, float &r_world_radius, float &r_sorting_offset);
++	void _set_sort_sphere(Instance *p_instance, bool p_enable, const Vector3 &p_center, float p_radius) const;
++	void _update_sort_bones(Instance *p_instance) const;
+ 	virtual void instance_set_transform(RID p_instance, const Transform3D &p_transform);
+ 	virtual void instance_attach_object_instance_id(RID p_instance, ObjectID p_id);
+ 	virtual void instance_set_blend_shape_weight(RID p_instance, int p_shape, float p_weight);
+diff --git a/servers/rendering/rendering_method.h b/servers/rendering/rendering_method.h
+index 44c48fe..8b9c8e6 100644
+--- a/servers/rendering/rendering_method.h
++++ b/servers/rendering/rendering_method.h
+@@ -91,6 +91,10 @@ public:
+ 	virtual void instance_set_scenario(RID p_instance, RID p_scenario) = 0;
+ 	virtual void instance_set_layer_mask(RID p_instance, uint32_t p_mask) = 0;
+ 	virtual void instance_set_pivot_data(RID p_instance, float p_sorting_offset, bool p_use_aabb_center) = 0;
++	virtual void instance_set_sort_sphere(RID p_instance, bool p_enable, const Vector3 &p_center, float p_radius) = 0;
++	virtual void instance_set_sort_bones(RID p_instance, const Vector<int32_t> &p_binds, const Vector<float> &p_spheres, const Transform3D &p_frame) = 0;
++	// On the render thread: what the instance is sorted by now. False when it has no sort sphere.
++	virtual bool instance_get_sort_sphere(RID p_instance, Vector3 &r_world_center, float &r_world_radius, float &r_sorting_offset) = 0;
+ 	virtual void instance_set_transform(RID p_instance, const Transform3D &p_transform) = 0;
+ 	virtual void instance_attach_object_instance_id(RID p_instance, ObjectID p_id) = 0;
+ 	virtual void instance_set_blend_shape_weight(RID p_instance, int p_shape, float p_weight) = 0;
+diff --git a/servers/rendering/rendering_server.h b/servers/rendering/rendering_server.h
+index 17f84ad..8d721ee 100644
+--- a/servers/rendering/rendering_server.h
++++ b/servers/rendering/rendering_server.h
+@@ -756,6 +756,10 @@ public:
+ 	virtual void instance_set_scenario(RID p_instance, RID p_scenario) = 0;
+ 	virtual void instance_set_layer_mask(RID p_instance, uint32_t p_mask) = 0;
+ 	virtual void instance_set_pivot_data(RID p_instance, float p_sorting_offset, bool p_use_aabb_center) = 0;
++	// Sorts the instance by a sphere in its own space (see RenderGeometryInstanceBase). Not bound to scripts.
++	virtual void instance_set_sort_sphere(RID p_instance, bool p_enable, const Vector3 &p_center, float p_radius) = 0;
++	// The sphere is merged from one for each bone, whenever the skeleton moves (renderer_scene_cull.cpp). Until instance_set_sort_sphere.
++	virtual void instance_set_sort_bones(RID p_instance, const Vector<int32_t> &p_binds, const Vector<float> &p_spheres, const Transform3D &p_frame) = 0;
+ 	virtual void instance_set_transform(RID p_instance, const Transform3D &p_transform) = 0;
+ 	virtual void instance_attach_object_instance_id(RID p_instance, ObjectID p_id) = 0;
+ 	virtual void instance_set_blend_shape_weight(RID p_instance, int p_shape, float p_weight) = 0;
+diff --git a/servers/rendering/rendering_server_default.h b/servers/rendering/rendering_server_default.h
+index 17bbc64..c0b081e 100644
+--- a/servers/rendering/rendering_server_default.h
++++ b/servers/rendering/rendering_server_default.h
+@@ -958,6 +958,8 @@ public:
+ 	FUNC2(instance_set_scenario, RID, RID)
+ 	FUNC2(instance_set_layer_mask, RID, uint32_t)
+ 	FUNC3(instance_set_pivot_data, RID, float, bool)
++	FUNC4(instance_set_sort_sphere, RID, bool, const Vector3 &, float)
++	FUNC4(instance_set_sort_bones, RID, const Vector<int32_t> &, const Vector<float> &, const Transform3D &)
+ 	FUNC2(instance_set_transform, RID, const Transform3D &)
+ 	FUNC2(instance_attach_object_instance_id, RID, ObjectID)
+ 	FUNC3(instance_set_blend_shape_weight, RID, int, float)
+diff --git a/servers/rendering/sort_sphere.h b/servers/rendering/sort_sphere.h
+new file mode 100644
+index 0000000..3ed4c65
+--- /dev/null
++++ b/servers/rendering/sort_sphere.h
+@@ -0,0 +1,83 @@
++/**************************************************************************/
++/*  sort_sphere.h                                                           */
++/**************************************************************************/
++/*                         This file is part of:                          */
++/*                             GODOT ENGINE                               */
++/*                        https://godotengine.org                         */
++/**************************************************************************/
++/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
++/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
++/*                                                                        */
++/* Permission is hereby granted, free of charge, to any person obtaining  */
++/* a copy of this software and associated documentation files (the        */
++/* "Software"), to deal in the Software without restriction, including    */
++/* without limitation the rights to use, copy, modify, merge, publish,    */
++/* distribute, sublicense, and/or sell copies of the Software, and to     */
++/* permit persons to whom the Software is furnished to do so, subject to  */
++/* the following conditions:                                              */
++/*                                                                        */
++/* The above copyright notice and this permission notice shall be         */
++/* included in all copies or substantial portions of the Software.        */
++/*                                                                        */
++/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
++/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
++/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
++/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
++/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
++/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
++/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
++/**************************************************************************/
++
++#pragma once
++
++#include "core/math/transform_3d.h"
++#include "core/templates/local_vector.h"
++
++// The sphere a transparent instance is sorted by (RenderingServer::instance_set_sort_sphere), and its making from one sphere
++// for each bone that moves the instance.
++struct SortSphere {
++	Vector3 center;
++	float radius = 0;
++
++	// The size of a transform with one scale for all axes, below 0 when it mirrors.
++	static _FORCE_INLINE_ float scale_of(const Basis &p_basis) {
++		const float scale = p_basis.get_column(Vector3::AXIS_X).length();
++		return p_basis.determinant() < 0 ? -scale : scale;
++	}
++
++	_FORCE_INLINE_ SortSphere xform(const Transform3D &p_transform) const {
++		return { p_transform.xform(center), scale_of(p_transform.basis) * radius };
++	}
++
++	// The smallest sphere around this one and p_other. The result depends on the order several are merged in.
++	void merge(const SortSphere &p_other) {
++		const Vector3 between = center - p_other.center;
++		const float distance_squared = between.length_squared();
++		const float larger = p_other.radius - radius;
++		if (larger * larger >= distance_squared) { // One holds the other.
++			if (larger >= 0) {
++				*this = p_other;
++			}
++			return;
++		}
++		const float distance = Math::sqrt(distance_squared);
++		if (distance > 1e-6f) {
++			center = p_other.center + between * ((distance - larger) / (2.0f * distance));
++		}
++		radius = 0.5f * (p_other.radius + distance + radius);
++	}
++};
++
++// The spheres of an instance's bones, each in the space of its bone, merged in their order; `frame` takes the result to the
++// space of the instance.
++struct SortBones {
++	struct Bone {
++		int32_t index = 0; // On a skeleton: the skin's bind.
++		SortSphere sphere;
++		// On a skeleton: the bone's x axis before the bind and whether the bind mirrors, for the bone's own scale.
++		Vector3 axis = Vector3(1, 0, 0);
++		float sign = 1;
++	};
++	LocalVector<Bone> bones;
++	Transform3D frame;
++};
+-- 
+2.56.1
+

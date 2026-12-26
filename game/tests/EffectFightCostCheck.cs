@@ -414,7 +414,7 @@ public partial class EffectFightCostCheck : Node
                 if (m == 1) Walk(screen, n => { if (n is EffectInstance) noneLive++; });
                 long pb = combat.Pool?.Built ?? 0, pr = combat.Pool?.Reused ?? 0; int p0 = played;
                 EffectInstance.CountTicks = EffectInstance.CountBytes = EffectInstance.CountInstances = 0; EffectInstance.Count = m == 0;
-                long k0 = EffectInstance.KeyTicks;
+                long k0 = EffectInstance.KeyWrites;
                 double gpu = 0;
                 var k = new CpuClock();
                 for (; k.Frames < Window; k.Frames++) await Step(true);
@@ -424,7 +424,7 @@ public partial class EffectFightCostCheck : Node
                 {
                     ownFrames += Window;
                     own += EffectInstance.CountTicks * 1000.0 / Stopwatch.Frequency; ownBytes += EffectInstance.CountBytes; steps += EffectInstance.CountInstances;
-                    keys += (EffectInstance.KeyTicks - k0) * 1000.0 / Stopwatch.Frequency;
+                    keys += EffectInstance.KeyWrites - k0;
                     starts += (combat.Pool?.Built ?? 0) - pb + (combat.Pool?.Reused ?? 0) - pr; hitsPlayed += played - p0;
                 }
                 // outside the window: reading the GPU time waits for the render thread
@@ -454,7 +454,7 @@ public partial class EffectFightCostCheck : Node
         GD.Print(F($"fight [{name}] {layer.CastsPlayed} player casts played of {cast}, {hitsPlayed / ownFrames * 60:F1} hit effects/s, {starts / ownFrames * 60:F1} pooled effect starts/s; live {liveFx / samples:F0} effects of {nodesLive / samples:F0} nodes, {particles / samples:F0} particles, {lights / samples:F1} lights; left in \"no effects\" {noneLive / Math.Max(1, rounds)}"));
         GD.Print(F($"fight [{name}] nodes (drawn): ") + string.Join(", ", Enumerable.Range(0, 6).Select(i => F($"{Modes[i + 2][8..]} {kinds[i] / samples:F0} ({shownKinds[i] / samples:F0})"))));
         GD.Print(F($"fight [{name}] {shownMeshes / samples:F0} shown meshes of the effects' own, {clear / samples:F0} of them clear, not drawn; {quads / samples:F0} quad systems with particles, {clearQuads / samples:F0} of them at material alpha 0"));
-        GD.Print(F($"fight [{name}] effects' own step {own / ownFrames:F3} ms wall, {steps / ownFrames:F0} steps, {ownBytes / ownFrames:F0} B a frame; alpha keys {keys / ownFrames:F3} ms"));
+        GD.Print(F($"fight [{name}] effects' own step {own / ownFrames:F3} ms wall, {steps / ownFrames:F0} steps, {ownBytes / ownFrames:F0} B a frame; {keys / ownFrames:F1} sort bounds given"));
         for (int m = 0; m < Modes.Length && rounds > 0; m++)
         {
             if (!ran.Contains(m)) continue;
