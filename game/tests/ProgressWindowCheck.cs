@@ -342,7 +342,7 @@ public partial class ProgressDriver : Node
     {
         await Aside();
         for (int i = 0; i < 600 && Page is { } p && (p.Counting || !p.Note.Hidden); i++) await Frames(1);
-        await Seconds(1);
+        await Seconds(OnceEach.Waits + 1);     // the requests sent into nothing are given up by then, and each draws its button once more
         int drawn = 0;
         var canvas = (Node)Movie.View.Native;
         for (int i = 0; i < 60; i++) { await Frames(1); if ((Window?.Dirty ?? Page.Dirty) || canvas.IsProcessing()) drawn++; }

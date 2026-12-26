@@ -189,6 +189,15 @@ public class PlacedWindowTests
     }
 
     [Test]
+    public void UnderABoxThatStandsAloneNothingScrolls()
+    {
+        var w = new Small();
+        w.Show(Box.Alone);
+        Assert.That((w.ListAt(50, 80), w.Wheel(50, 80, -1)), Is.EqualTo((-1, false)));
+        Assert.That((w.Closed, w.Open, w.Lists[Small.List].Bar.First), Is.EqualTo((0, Box.Alone, 0)));
+    }
+
+    [Test]
     public void AListInABoxScrollsAndTheBoxStays([Values(false, true)] bool alone, [Values(false, true)] bool lines)
     {
         var w = new Small { Lines = lines };
