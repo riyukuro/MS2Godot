@@ -13,7 +13,7 @@ namespace Ms2.Ui.Tests;
 [DataFixture]
 public class RevivalWindowTests
 {
-    enum Form { Movie, Window, Phone }
+    public enum Form { Movie, Window, Phone }
 
     const string Free = "Revival:00", Paid = "Revival:0200", WithCoupon = "Revival:0201", Merat = "Revival:0100";
 
@@ -45,7 +45,7 @@ public class RevivalWindowTests
     {
         public readonly RevivalDialogController C;
         public readonly List<string> Sent = new();
-        public readonly List<MessageBoxData> Boxes = new();
+        public readonly List<MessageBoxData> Boxes = new(), Closed = new();
         public readonly UiHost Host;
         public readonly NativeWindowHost Stage;
         public RevivalWindow Pc => ((RevivalWindowHost)Stage).Window;
@@ -71,6 +71,7 @@ public class RevivalWindowTests
             e.CanPayMerat = _ => true;
             e.Send = p => Sent.Add($"{p.Op}:{Convert.ToHexString(RevivalDialogTests.Bytes(p))}");
             e.ShowBox = Boxes.Add;
+            e.CloseBox = Closed.Add;
             e.Notice = _ => { };
             e.NoticeById = _ => { };
             Player p;
@@ -123,6 +124,25 @@ public class RevivalWindowTests
     }
 
     static (double X, double Y) At(UiHost h) => h.Entity is AsDisplayObject e ? (e.Matrix.Tx, e.Matrix.Ty) : default;
+
+    /// <summary>Another player revives this one while a question is open: the dialog closes and takes its question with it. The leave
+    /// question counts down and would take a living player out of the dungeon.</summary>
+    [Test, GameData]
+    public void TheDialogTakesItsQuestionWithIt([Values] Form form, [Values("return", "leave", "merat", "too few mesos")] string question)
+    {
+        var b = new Bench(form, coupon: false, away: question == "return", left: question == "too few mesos" ? 2 : 0) { Meso = 0 };
+        if (question == "leave")
+        {
+            b.C.Env.Room = () => new RevivalRoom(false, false, 3);
+            b.C.Env.RoomRevivalsUsed = () => 3;
+            b.C.Refresh();
+        }
+        b.C.OnRevival(question is "return" or "leave" ? 1 : 2);
+        Assert.That((b.Boxes.Count, b.Closed.Count), Is.EqualTo((1, 0)));
+        b.C.Close();
+        Assert.That(b.Closed, Is.EqualTo(b.Boxes));
+        Assert.That(b.Sent, Is.Empty);
+    }
 
     [Test, GameData]
     public void ItStandsWhereTheMoviesStands([Values] bool paid)

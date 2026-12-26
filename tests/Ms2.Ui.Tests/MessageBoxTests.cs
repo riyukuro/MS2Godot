@@ -235,6 +235,35 @@ public partial class MessageBoxTests
         return (h, c);
     }
 
+    /// <summary>The price in the revival dialog's merat question changes while it is open, and while another box lies over it: the
+    /// question has the new price each time and comes once. The dialog's end takes it off the screen and leaves the other box.</summary>
+    [Test, GameData]
+    public void TheRevivalQuestionShowsANewPriceAndGoesWithTheDialog()
+    {
+        var s = Drawn();
+        int overlap = 0;
+        var c = new RevivalDialogController { CommonById = _ => "price {0}", CommonByKey = k => k };
+        c.Env.Field = () => new RevivalField(0, 1, false, false);
+        c.Env.MeratRateCap = () => 1f;
+        c.Env.RevivalOverlapCount = () => overlap;
+        Assert.That(new UiHost(new RevivalWindowHost(c).Player, c, s.Movie.Model).Load(), Is.True);
+        c.OnRevival(2);
+        var question = MessageBoxQueue.Current();
+        Assert.That(s.Window.Box.Message, Is.EqualTo("price 20"));
+        Assert.That(question.Msg, Is.EqualTo("price 20"));
+        overlap = 1;
+        c.Update(5000);
+        Assert.That((MessageBoxQueue.Current() == question, MessageBoxQueue.Count, question.Msg), Is.EqualTo((true, 0, "price 30")));
+        Assert.That(s.Window.Box.Message, Is.EqualTo("price 30"));
+
+        var other = MessageBoxQueue.ShowWithCallback("other", 1, (_, _) => true);
+        overlap = 2;
+        c.Update(10000);
+        Assert.That((MessageBoxQueue.Current() == other, MessageBoxQueue.Count, question.Msg), Is.EqualTo((true, 1, "price 40")));
+        c.Close();
+        Assert.That((MessageBoxQueue.Current() == other, MessageBoxQueue.Count), Is.EqualTo((true, 0)));
+    }
+
     Func<string, string> commonByKeyBefore;
 
     [SetUp]
