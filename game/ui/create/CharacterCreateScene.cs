@@ -34,7 +34,16 @@ public partial class CharacterCreateScene : LobbyFieldScene
     // ---- entry and exit (the game flow's API; stable) ----
 
     /// <summary>The outgoing field frame to crossfade out over the new create/select field (set by GameFlow or SwitchTo).</summary>
-    public static ImageTexture EnterFrom;
+    public static Texture2D EnterFrom
+    {
+        get => enterFrom;
+        set
+        {
+            if (enterFrom != value) KeptFrame.Drop(enterFrom);
+            enterFrom = value;
+        }
+    }
+    static Texture2D enterFrom;
     const double CrossfadeSeconds = 0.4;
     bool switching;
 
@@ -210,29 +219,13 @@ public partial class CharacterCreateScene : LobbyFieldScene
         AddChild(layer);
         if (page == Page.Select) BuildSelect();
         else BuildCreate();
-        var fade = AddCrossfade(EnterFrom);
-        EnterFrom = null;
+        var fade = KeptFrame.Over(this, layer.Layer - 1, EnterFrom);
+        enterFrom = null;   // the fade gives it back
         if (fade != null) StartCrossfade(fade);
         // the client sizes every movie to the back buffer: on a window resize the open dialogs align again
         // (UIDialog::vfunc_43 -> alignment), as on the login screen and the character list
         GetViewport().SizeChanged += QueueRelayout;
         UiScale.Changed += QueueRelayout;
-    }
-
-    TextureRect AddCrossfade(ImageTexture from)
-    {
-        if (from == null) return null;
-        var top = new CanvasLayer { Name = "Crossfade", Layer = layer.Layer - 1 };
-        var rect = new TextureRect
-        {
-            Texture = from, Size = GetViewport().GetVisibleRect().Size,
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        rect.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);     // it follows the window's size
-        top.AddChild(rect);
-        AddChild(top);
-        return rect;
     }
 
     async void StartCrossfade(TextureRect fade)
@@ -536,9 +529,9 @@ public partial class CharacterCreateScene : LobbyFieldScene
     {
         if (switching) return;
         switching = true;
-        var image = await CharacterListScene.CaptureField(this);
-        if (!IsInstanceValid(this) || !IsInsideTree()) return;
-        EnterFrom = image != null ? ImageTexture.CreateFromImage(image) : null;
+        var picture = await KeptFrame.OfField(this);
+        if (!IsInstanceValid(this) || !IsInsideTree()) { KeptFrame.Drop(picture); return; }
+        EnterFrom = picture;
         page = next;
         CallDeferred(MethodName.Reload);
     }

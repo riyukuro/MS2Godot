@@ -567,25 +567,15 @@ public partial class GameFlow : Node
     async void EnterLobbyFrom(Ui.LoginScene login, int gen)
     {
         var backdrop = await login.CaptureBackdrop();
-        if (gen != transitionGen || Current != State.Lobby || !IsInstanceValid(this) || !IsInsideTree()) return;
+        if (gen != transitionGen || Current != State.Lobby || !IsInstanceValid(this) || !IsInsideTree()) { Ui.KeptFrame.Drop(backdrop); return; }
         Ui.CharacterListScene.EnterFrom = backdrop;
         Change(LobbyScene);
     }
 
     async void EnterLobbyFromScene(Node fromScene, int gen)
     {
-        ImageTexture tex = null;
-        if (World.FieldContents.CoverUp && DisplayServer.WindowCanDraw())
-        {
-            var img = fromScene.GetViewport()?.GetTexture()?.GetImage();
-            if (img != null) tex = ImageTexture.CreateFromImage(img);
-        }
-        else
-        {
-            var img = await Ui.CharacterListScene.CaptureField(this);
-            if (img != null) tex = ImageTexture.CreateFromImage(img);
-        }
-        if (gen != transitionGen || Current != State.Lobby || !IsInstanceValid(this) || !IsInsideTree()) return;
+        var tex = await (World.FieldContents.CoverUp ? Ui.KeptFrame.OfScreen(this) : Ui.KeptFrame.OfField(this));
+        if (gen != transitionGen || Current != State.Lobby || !IsInstanceValid(this) || !IsInsideTree()) { Ui.KeptFrame.Drop(tex); return; }
         Ui.CharacterListScene.EnterFrom = tex;
         Change(LobbyScene);
     }
@@ -598,9 +588,9 @@ public partial class GameFlow : Node
     async void EnterCreateFromScene(Node fromScene, int startJob, int gen)
     {
         if (!await LanguageReady(gen)) return;
-        var img = await Ui.CharacterListScene.CaptureField(this);
-        if (gen != transitionGen || Current != State.Create || !IsInstanceValid(this) || !IsInsideTree()) return;
-        CharacterCreateScene.EnterFrom = img != null ? ImageTexture.CreateFromImage(img) : null;
+        var tex = await Ui.KeptFrame.OfField(this);
+        if (gen != transitionGen || Current != State.Create || !IsInstanceValid(this) || !IsInsideTree()) { Ui.KeptFrame.Drop(tex); return; }
+        CharacterCreateScene.EnterFrom = tex;
         CharacterCreateScene.Enter(GetTree(), startJob);
     }
 
@@ -1143,7 +1133,7 @@ public partial class GameFlow : Node
         loadingMove = Travel.Pending;
         GD.Print($"flow: loading map {map} ({xblock ?? "default field"}), screenshot of the select scene");
         // the screenshot is the 3D scene without the UI (GetScreenshotBuffer(1), uiloadingprogress.cpp:304-325): rendered
-        // into an offscreen SubViewport (CharacterListScene.CaptureField) so live UI canvas layers never blink out
+        // into an offscreen viewport (KeptFrame.OfField) so live UI canvas layers never blink out
         if (pendingCapture != null)
         {
             pendingCapture();
@@ -1156,11 +1146,11 @@ public partial class GameFlow : Node
 
     async void CaptureLoadingScreenshot(Func<bool> isCancelled)
     {
-        var image = await Ui.CharacterListScene.CaptureField(this);
-        if (isCancelled() || !IsInstanceValid(this) || !IsInsideTree()) return;
+        var shot = await Ui.KeptFrame.OfField(this);
+        if (isCancelled() || !IsInstanceValid(this) || !IsInsideTree()) { Ui.KeptFrame.Drop(shot); return; }
         pendingCapture = null;
-        var shot = image != null ? ImageTexture.CreateFromImage(image) : null;
-        if (Travel.Pending != null) World.FieldContents.CoverLoad(PackSet.Shared(Settings.DataDir), this, shot);
+        if (Travel.Pending == null) Ui.KeptFrame.Drop(shot);
+        else World.FieldContents.CoverLoad(PackSet.Shared(Settings.DataDir), this, shot);
         loadingFrames = 0;                       // the cover draws for a few frames before the scene change blocks
     }
 

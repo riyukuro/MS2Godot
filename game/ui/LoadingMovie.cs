@@ -43,6 +43,7 @@ public partial class LoadingMovie : Node2D
             if (!state.FadeEnded()) return;
             if (view != null) view.MaxAdvanceDelta = 0;
             Closed?.Invoke();
+            if (!Active) ScreenShot = null;   // a start from Closed has its own
         };
     }
 
@@ -128,7 +129,21 @@ public partial class LoadingMovie : Node2D
     /// "img://" + getID + ":screenShot", which UILoadingProgress::vfunc_25 (uiloadingprogress.cpp:215-232) binds to the
     /// screenshot's render texture.
     /// </summary>
-    public Texture2D ScreenShot;
+    public Texture2D ScreenShot
+    {
+        get => screenShot;
+        private set
+        {
+            if (screenShot != value) KeptFrame.Drop(screenShot);
+            screenShot = value;
+        }
+    }
+    Texture2D screenShot;
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete) ScreenShot = null;
+    }
 
     Texture2D Lookup(string url) =>
         ScreenShot != null && string.Equals(url, "img://" + Dialog.Host.Id + ":screenShot", System.StringComparison.OrdinalIgnoreCase) ? ScreenShot : null;

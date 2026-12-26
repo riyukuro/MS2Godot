@@ -278,8 +278,11 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         bool popup = !reselect && (shotDir == null || enterShots);
         PreviewSelected();
         if (!popup) BuildList(reselect, false);
-        var fade = AddCrossfade(reselect ? null : EnterFrom);
-        EnterFrom = null;
+        // the previous map or the login backdrop over the new field, under the dialog
+        var from = fadeFrom ?? (reselect ? null : EnterFrom);
+        fadeFrom = null;
+        if (from == enterFrom) enterFrom = null; else EnterFrom = null;
+        var fade = KeptFrame.Over(this, layer.Layer - 1, from);
         StartAfterFirstFrame(popup, fade);
         // the client sizes every movie to the back buffer: on a window resize the open dialogs align again
         // (UIDialog::vfunc_43 -> alignment), as on the login screen
@@ -556,10 +559,19 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     }
 
     /// <summary>The frame on screen when the map changes; the next scene fades it out over its own first frames.</summary>
-    static ImageTexture fadeFrom;
+    static Texture2D fadeFrom;
     static bool reselecting;
     /// <summary>The login backdrop the select scene is entered from (set by the flow); the new field fades in over it.</summary>
-    public static ImageTexture EnterFrom;
+    public static Texture2D EnterFrom
+    {
+        get => enterFrom;
+        set
+        {
+            if (enterFrom != value) KeptFrame.Drop(enterFrom);
+            enterFrom = value;
+        }
+    }
+    static Texture2D enterFrom;
     /// <summary>Crossfade length, from the restored client's 10 fps strip of a job change (about 0.4-0.5 s).</summary>
     const double CrossfadeSeconds = 0.45;
 
@@ -572,30 +584,45 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     {
         int transition = Flow.GameFlow.Transition;
         if (hold) Flow.GameFlow.SceneLeaving = true;
-        Image image = null;
+        Texture2D picture = null;
         bool here;
-        try { image = await CaptureField(this); }
+        try { picture = await KeptFrame.OfField(this); }
         finally
         {
             here = Flow.GameFlow.Transition == transition;
             if (hold && here) Flow.GameFlow.SceneLeaving = false;
         }
         // freed or left during the wait (DrawnFrame.Next), or on the way into another scene, which a reload would replace
-        if (!here || !IsInstanceValid(this) || !IsInsideTree()) return;
-        fadeFrom = image != null ? ImageTexture.CreateFromImage(image) : null;
+        if (!here || !IsInstanceValid(this) || !IsInsideTree()) { KeptFrame.Drop(picture); return; }
+        KeptFrame.Drop(fadeFrom);
+        fadeFrom = picture;
         reselecting = true;
         Reload();
     }
 
     /// <summary>
-    /// The field alone as the camera sees it: the dialog stays on screen over the crossfade, so the kept frame must not
-    /// hold it (a frame with the dialog showed through the new, translucent dialog: the old row's swap arrows stayed as
-    /// a faint pair). One render of the same world through a copy of the camera, in a viewport the size of the window,
-    /// made under <paramref name="host"/>; null when no frame could be drawn.
+    /// The field alone as the camera sees it, read into memory (a screenshot's file, a check); a picture that is only shown again is kept with
+    /// <see cref="KeptFrame"/>. Null when no frame could be drawn.
     /// </summary>
     internal static async Task<Image> CaptureField(Node host)
     {
-        var vp = host.GetViewport();
+        if (AddFieldView(host, host.GetViewport()) is not { } sub) return null;
+        // read once a frame queued after the viewport was made is drawn (DrawnFrame): at the next post-draw signal the
+        // viewport had never been drawn, and its texture held old video memory (GitHub issue #172); none drawn, no picture
+        bool drawn = await DrawnFrame.Next(host.GetTree());
+        // a viewport out of the tree is inactive (SubViewport's exit-tree turns it off) and was not drawn
+        var image = drawn && IsInstanceValid(sub) && sub.IsInsideTree() ? sub.GetTexture().GetImage() : null;
+        if (IsInstanceValid(sub)) sub.QueueFree();
+        return image;
+    }
+
+    /// <summary>
+    /// One render of <paramref name="vp"/>'s world through a copy of its camera, in a viewport the size of the window made under
+    /// <paramref name="under"/>: the dialog stays on screen over the crossfade, so the kept frame must not hold it (a frame with the dialog
+    /// showed through the new, translucent dialog: the old row's swap arrows stayed as a faint pair). Null without a camera.
+    /// </summary>
+    internal static SubViewport AddFieldView(Node under, Viewport vp)
+    {
         if (vp.GetCamera3D() is not { } cam) return null;
         var sub = new SubViewport
         {
@@ -617,16 +644,10 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
             foreach (var node in vp.FindChildren("*", nameof(CanvasLayer), true, false))
                 if (node is CanvasLayer { Visible: true } bg && bg.Layer <= env.BackgroundCanvasMaxLayer && bg.GetViewport() == vp)
                     sub.AddChild(bg.Duplicate());
-        host.AddChild(sub);
+        under.AddChild(sub);
         copy.GlobalTransform = cam.GlobalTransform;
         copy.Current = true;
-        // read once a frame queued after the viewport was made is drawn (DrawnFrame): at the next post-draw signal the
-        // viewport had never been drawn, and its texture held old video memory (GitHub issue #172); none drawn, no fade
-        bool drawn = await DrawnFrame.Next(host.GetTree());
-        // a viewport out of the tree is inactive (SubViewport's exit-tree turns it off) and was not drawn
-        var image = drawn && IsInstanceValid(sub) && sub.IsInsideTree() ? sub.GetTexture().GetImage() : null;
-        if (IsInstanceValid(sub)) sub.QueueFree();
-        return image;
+        return sub;
     }
 
     /// <summary>Ours: a language switch from the options builds the scene again in the new language, the selection kept and
@@ -644,28 +665,6 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     }
 
     double fadeStart = -1;
-    /// <summary>
-    /// The kept frame (the previous map, or the login backdrop) over the new field, under the dialog: the restored client
-    /// crossfades the old map or the login background into the new map with no black frame.
-    /// </summary>
-    TextureRect AddCrossfade(ImageTexture enter)
-    {
-        var from = fadeFrom ?? enter;
-        fadeFrom = null;
-        if (from == null) return null;
-        var top = new CanvasLayer { Name = "Crossfade", Layer = layer.Layer - 1 };
-        var rect = new TextureRect
-        {
-            Texture = from, Size = GetViewport().GetVisibleRect().Size,
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        rect.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);     // it follows the window's size
-        top.AddChild(rect);
-        AddChild(top);
-        return rect;
-    }
-
     /// <summary>
     /// The popup and the crossfade start once the new scene has been drawn: the frame that builds the field takes long,
     /// and its time would otherwise be taken off the start of both.

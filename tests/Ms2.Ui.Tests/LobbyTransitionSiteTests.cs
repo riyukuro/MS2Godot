@@ -77,13 +77,13 @@ public class LobbyTransitionSiteTests
         var enterFromLogin = Block(flow, "async void EnterLobbyFrom(");
         Assert.That(enterFromLogin, Does.Contain("gen != transitionGen"), "EnterLobbyFrom must check transitionGen after await");
         var enterLobby = Block(flow, "async void EnterLobbyFromScene(");
-        Assert.That(enterLobby, Does.Contain("Ui.CharacterListScene.EnterFrom = tex;").And.Contain("CaptureField(this)").And.Contain("gen != transitionGen"));
+        Assert.That(enterLobby, Does.Contain("Ui.CharacterListScene.EnterFrom = tex;").And.Contain("KeptFrame.OfField(this)").And.Contain("gen != transitionGen"));
         var enterCreate = Block(flow, "async void EnterCreateFromScene(");
-        Assert.That(enterCreate, Does.Contain("CharacterCreateScene.EnterFrom =").And.Contain("CaptureField(this)").And.Contain("gen != transitionGen"));
+        Assert.That(enterCreate, Does.Contain("CharacterCreateScene.EnterFrom =").And.Contain("KeptFrame.OfField(this)").And.Contain("gen != transitionGen"));
 
         var create = File.ReadAllText(Path.Combine(GameDir(), "ui", "create", "CharacterCreateScene.cs"));
-        Assert.That(create, Does.Contain("public static ImageTexture EnterFrom;"));
-        Assert.That(Block(create, "protected override void OnFieldBuilt("), Does.Contain("AddCrossfade(EnterFrom)"));
-        Assert.That(Block(create, "async void SwitchTo("), Does.Contain("CaptureField(this)").And.Contain("EnterFrom ="));
+        Assert.That(create, Does.Contain("public static Texture2D EnterFrom"));
+        Assert.That(Block(create, "protected override void OnFieldBuilt("), Does.Contain("KeptFrame.Over(this, layer.Layer - 1, EnterFrom)"));
+        Assert.That(Block(create, "async void SwitchTo("), Does.Contain("KeptFrame.OfField(this)").And.Contain("EnterFrom ="));
     }
 }
