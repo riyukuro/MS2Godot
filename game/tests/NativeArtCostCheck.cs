@@ -111,6 +111,7 @@ public partial class NativeArtCostCheck : Node
         ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
     ];
 
+    /// <summary>(The announcement is one line of text: it alone has no pictures.)</summary>
     public override void _Ready()
     {
         var fails = new List<string>();
