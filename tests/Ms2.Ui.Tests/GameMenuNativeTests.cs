@@ -131,6 +131,29 @@ public partial class GameMenuTests
         To("other group", f.Middle("contentsgroup"));
         o.Add($"open {f.Pos("charactergroup", "inven") != "none"}, worldmap at {f.Pos("contentsgroup", "worldmap")}");
         To("away", out_);
+        // a press let go on another part is no press of either; the part's tooltip comes under the held button in the movie, after it in ours
+        string Lists() => string.Concat(f.C.Table.TopItems().Select(i => (Group: f.C.Table.Find(i.Id)?.Name, Row: i.Children.Select(c => f.C.Table.Find(c.Id)?.Name).FirstOrDefault(n => n != null)))
+            .Where(i => i.Row != null && f.Pos(i.Group, i.Row) != "none").Select(i => " " + i.Group));
+        void Drag(string what, (double X, double Y) from, (double X, double Y) to)
+        {
+            To("over " + what, from); Down("down " + what);
+            f.P.MouseMove(to.X, to.Y); f.Run(20);
+            string held = Lists();
+            f.P.MouseButton(false); f.Run(3);
+            string shown = string.Join(",", f.Said.Where(s => s.StartsWith("tooltip ") && s != "tooltip away").Distinct());
+            f.Said.RemoveAll(s => s.StartsWith("tooltip"));
+            Note($"{what} let go on another, which shows {shown}, lists held{held} then{Lists()}");
+            To("away", out_);
+        }
+        To("group", f.Middle("charactergroup"));
+        Drag("row 1", f.Row("charactergroup", 1), f.Row("charactergroup", 0));
+        Drag(top[0].Name, f.Middle(top[0].Name), f.Middle(top[1].Name));
+        Drag("camera", In(38, 169), In(64, 169));
+        // a pick shuts the list until the mouse left the button
+        To("group", f.Middle("charactergroup")); Down("down"); Up("up");
+        var still = f.Middle("charactergroup");
+        To("a step on the button, lists" + Lists(), (still.X + 3, still.Y)); o.Add("then" + Lists());
+        To("away", out_); To("group again", still); o.Add("then" + Lists()); To("away", out_);
         bool Lies() => f.Pos("charactergroup", "inven") != "none";
         foreach (var (what, act) in new (string, Action)[]
         {
@@ -289,6 +312,8 @@ public partial class GameMenuTests
             To(f.Middle(group)); See("  open");
             // the lowest row is lit from the opening on; the movie takes that light away when the mouse comes to it straight from the button, ours keeps it
             To(f.Row(group, 1)); f.Run(3); To(f.Row(group, 0)); See("  row 0"); f.P.MouseButton(true); f.Run(3); f.P.MouseButton(false); See("  pressed"); To((40, 40)); See("  away");
+            // the group's own button, while its first row is off
+            To(f.Middle(group)); f.Run(15); f.P.MouseButton(true); f.Run(3); f.P.MouseButton(false); See("  group pressed"); To((40, 40)); See("  away again");
             o.Add($"on {g.Enabled}, open {g.Expanded}, sent {f.Heard()}");
         }
         foreach (var (any, epic) in new[] { (true, false), (true, true), (false, true) }) { v.SetQuest(any, epic); See($"quest {any} {epic}"); }
@@ -402,7 +427,6 @@ public partial class GameMenuTests
         Assert.That(Stand(), Is.EqualTo(home));
     }
 
-    /// <summary>Nothing runs while nothing changes, and a call that changes nothing asks for no drawing.</summary>
     /// <summary>An icon with a timeline of its own (premium's holds a picture of every menu) stays with the first picture, which is the
     /// one ours draws; only clips inside an icon run.</summary>
     [Test, GameData]
@@ -424,6 +448,7 @@ public partial class GameMenuTests
         Assert.That(seen, Is.Not.Empty.And.All.EqualTo(face + "vip10"));
     }
 
+    /// <summary>Nothing runs while nothing changes, and a call that changes nothing asks for no drawing.</summary>
     [Test, GameData]
     public void OurMenuRests()
     {
