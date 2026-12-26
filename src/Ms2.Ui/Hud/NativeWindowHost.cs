@@ -54,7 +54,7 @@ public interface IDrawnWindow : INativeWindow, IDrawn { }
 /// (what <see cref="UiController"/> places, layers, drags and hits) and the dragged item's picture. The mouse goes from that stage
 /// to the <see cref="INativeWindow"/>; what the window reports reaches its controller as the movie's callbacks do.
 /// </summary>
-public abstract partial class NativeWindowHost : INativeWindowHost
+public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuidePlaces
 {
     /// <summary>Movie frames a second of the player (its text caret and drags).</summary>
     public const int Fps = 60;
@@ -104,6 +104,9 @@ public abstract partial class NativeWindowHost : INativeWindowHost
     /// <summary>What a finger finds at a place of the window: what a tap takes, what a drag scrolls, and which other clicks it has.
     /// Null for a window made for fingers: it gets them as the mouse and finds its parts itself.</summary>
     protected abstract WindowLook? Finds(double x, double y);
+    /// <summary>Where a guide's arrow finds a control of the movie in this window, by the movie's name for it
+    /// (<see cref="Guide.IGuidePlaces"/>); null for one that does not show.</summary>
+    public virtual (double X, double Y, double Width)? GuidePlace(string name) => null;
     /// <summary>A link of a text lies at a place of the window.</summary>
     protected virtual bool LinkAt(double x, double y) => false;
 
@@ -171,6 +174,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost
     protected AsObject Build(UiHost host)
     {
         Host = host;
+        host.GuidePlaces = this;
         if (Entity != null) return Entity;
         var e = Entity = Make<AsMovieClip>("flash.display.MovieClip");
         ((AsContainer)Player.Root).addChild(e);

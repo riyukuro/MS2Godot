@@ -9,7 +9,7 @@ namespace Ms2.Ui.Hud;
 /// method; the window draws the text while nobody types. What the window reports reaches <see cref="InventoryController"/> as the
 /// movie's callbacks do, so the bag's rules and its packets are the same ones.
 /// </summary>
-public sealed class PhoneBagHost : PhoneWindowHost
+public sealed class PhoneBagHost : PhoneWindowHost, Guide.IGuideSlots
 {
     public readonly PhoneBagWindow Window;
     public AsTextField Search { get; private set; }
@@ -37,6 +37,25 @@ public sealed class PhoneBagHost : PhoneWindowHost
         if (on) Search.visible = true;
         Player.SetFocus(on ? Search : null, null);
     }
+
+    protected override string GuidePart(string name) => name switch
+    {
+        "m_itemEnchant" => "change " + nameof(BagChange.Enchant),
+        "m_itemOption" => name,
+        "m_itemSocketAndGem" => "change " + nameof(BagChange.Sockets),
+        _ => null,
+    };
+    public (double X, double Y)? SlotTop(int slot)
+    {
+        if (!Window.Popup.Hidden) return null;
+        foreach (var p in Window.Grid.List.Parts)
+            if (p.Slot == slot) return PhoneWindow.Seen(Window.Grid, p) is { } at && OnStage(at) is var (x, y, w) ? (x + w / 2, y) : null;
+        return null;
+    }
+    /// <summary>The upper left corner of a category's button, null while it is not seen.</summary>
+    public (double X, double Y)? KindAt(int tab) =>
+        Window.Popup.Hidden && (uint)tab < (uint)Window.Kinds.List.Parts.Count && PhoneWindow.Seen(Window.Kinds, Window.Kinds.List.Parts[tab]) is { } at && OnStage(at) is var (x, y, _) ? (x, y) : null;
+    protected override string GuideMenu(string name) => name == "m_itemOption" ? "bag more" : null;
 
     protected override void Built(AsMovieClip e)
     {

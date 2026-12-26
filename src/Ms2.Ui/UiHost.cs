@@ -89,6 +89,9 @@ public sealed class UiHost
     /// <summary>What sets the mouse cursor over this dialog, null where its movie does that itself or has none.</summary>
     public CursorDelegate Cursor { get; internal set; }
 
+    /// <summary>The dialog's window when it has no movie: it knows where the controls are that a guide's arrow names.</summary>
+    public Guide.IGuidePlaces GuidePlaces { get; internal set; }
+
     /// <summary>Timing marks of <see cref="Load"/>'s steps (null: none).</summary>
     public Action<string> Mark;
 
@@ -239,6 +242,7 @@ public sealed class UiHost
         Model.Changed -= OnStatus;   // a movie freed without an unload (a scene change) is still subscribed
         Model.ItemSlotUnregistered -= ClearBinding;
         Entity = null;
+        GuidePlaces = null;          // the native window goes with its movie
         bindings.Clear();
         tooltipIds?.Clear();
         Cursor = null;               // it holds the player

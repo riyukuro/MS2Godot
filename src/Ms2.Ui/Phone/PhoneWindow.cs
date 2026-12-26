@@ -25,6 +25,28 @@ public abstract partial class PhoneWindow : IDrawnWindow
     readonly List<PhoneArea> areas = new();
     /// <summary>The areas as they lie over each other, the popup and the note last.</summary>
     public IReadOnlyList<PhoneArea> Areas => areas;
+
+    /// <summary>Where a part of an area's list is on the screen, null while it is scrolled away.</summary>
+    public static PhoneRect? Seen(PhoneArea area, PhonePart part)
+    {
+        var v = area.List.View;
+        var at = new PhoneRect(v.X + part.Box.X, v.Y + part.Box.Y - (int)area.List.Scroll.Offset, part.Box.W, part.Box.H);
+        return at.Y + at.H / 2 >= v.Y && at.Y + at.H / 2 < v.Bottom ? at : null;
+    }
+
+    /// <summary>Where a part is on the screen, null for one that is not there, is scrolled away or lies behind a popup.</summary>
+    public PhoneRect? Seen(string name)
+    {
+        for (int i = areas.Count - 1; i >= 0; i--)
+        {
+            var a = areas[i];
+            if (a.Hidden) continue;
+            for (int k = 0; k < a.Parts.Count; k++) if (a.Parts[k].Name == name) return a.Parts[k].Box;
+            if (a.List?.Find(name) is { } p) return Seen(a, p);
+            if (a.Popup) return null;
+        }
+        return null;
+    }
     public PhoneArea Frame { get; } = new("frame") { Look = PhoneLook.None };
     public PhoneArea Bar { get; } = new("title bar") { Look = PhoneLook.None };
     public PhoneArea Popup { get; } = new("popup", list: true) { Hidden = true, Popup = true };

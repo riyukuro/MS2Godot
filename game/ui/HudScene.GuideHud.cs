@@ -19,6 +19,21 @@ public partial class HudScene : Ms2Godot.Net.IGuideHudState
     public int? InventoryTab =>
         inventory != null && inventoryMovie != null && !inventory.IsClosed ? inventory.SelectedTab : null;
 
+    /// <summary>Port extension, not in the client: where a dialog's stage lies on the guide's, and how large, when it is drawn at another
+    /// size or place than a PC's (a phone's); null for one that is not. An arrow of the guide counts its place in the dialog's units.</summary>
+    (double Scale, double X, double Y)? GuideDialogPlace(GuideDialog dialog)
+    {
+        if (guideEvent?.View is not { } guide || dialog is not GuideControllerDialog { Controller: { } c }) return null;
+        foreach (var m in MovieDialog.Open)
+        {
+            if (m.Host?.Controller != c) continue;
+            if (m.Fitted == null && m.StageScale == 0f || m.View is not { } view) return null;
+            var at = guide.GetGlobalTransformWithCanvas().AffineInverse() * view.GetGlobalTransformWithCanvas();
+            return (at.X.X, at.Origin.X, at.Origin.Y);
+        }
+        return null;
+    }
+
     /// <summary>CGuideConditionCanObserveMode::vfunc_3 (unit_1413a9df0.cpp:404-410): UIPartyDialog::IsObserveModeAvailable.</summary>
     public bool? CanObserveMode => party?.IsObserveModeAvailable();
 

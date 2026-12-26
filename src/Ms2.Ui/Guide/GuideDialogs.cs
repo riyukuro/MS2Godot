@@ -22,6 +22,8 @@ public sealed class GuideControllerDialog : GuideDialog
     public static GuideControllerDialog Of(UiController controller) =>
         controller == null ? null : controller.GuideDialog is { } g && g.host == controller.Host ? g : controller.GuideDialog = new GuideControllerDialog(controller);
 
+    public UiController Controller => controller;
+
     /// <summary>GetTypeName: what the guide's name lookups match (the client's FindObjectByName compares it).</summary>
     public override string TypeName => controller?.TypeName;
 
@@ -154,8 +156,13 @@ public sealed class GuideObjectNode : GuideNode
             foreach (var k in c.Children)
                 if (k.InstanceName == name) return Node(name, k);
         var m = host.Child(name, obj);
-        return m == null || Rt.IsNullish(m) ? null : Node(name, m);
+        if (m != null && !Rt.IsNullish(m)) return Node(name, m);
+        // a window without a movie says itself where the control of the name is
+        if (disp == null || host.GuidePlaces is not { } window || !ReferenceEquals(obj, host.Entity)) return null;
+        return place?.Name == name ? place : place = new GuidePlaceNode(window, disp, name);
     }
+
+    GuidePlaceNode place;
 
     // the child nodes handed out, by name: the arrows walk the same path every frame, and a name that still answers the
     // same object gets the same node back (a node holds nothing but its host and object)
