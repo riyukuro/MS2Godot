@@ -123,7 +123,15 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
     /// <summary>How much further down the window goes than the original's empty one, for its texts.</summary>
     public double Taller { get; private set; }
     /// <summary>The window has to go on to <paramref name="end"/>.</summary>
-    public void Grow(double end) => Taller = Math.Max(0, end - ScrollPlan.FlowEnd);
+    public void Grow(double end)
+    {
+        double more = Math.Max(0, end - ScrollPlan.FlowEnd);
+        if (more == Taller) return;
+        Taller = more;
+        Grown?.Invoke();
+    }
+    /// <summary>The window has another height: what takes the mouse follows.</summary>
+    public Action Grown;
 
     public ScrollHit HitTest(double x, double y)
     {

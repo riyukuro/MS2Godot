@@ -94,6 +94,13 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         return false;
     }
 
+    /// <summary>A named field of a slot's clip; null for the kinds whose slots have none.</summary>
+    static NativePicture FieldOf(NativePictures p, string clip, string name)
+    {
+        foreach (var part in p.Tracks(clip).Parts) if (part.Name == name) return Only(p, clip, name);
+        return null;
+    }
+
     /// <summary>Names every picture the window draws, so that they are read ahead off the main thread.</summary>
     public static void Ask(NativePictures p, ScrollPlan plan)
     {
@@ -104,8 +111,8 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
                 string clip = part.Symbol;
                 foreach (var child in p.Tracks(clip).Parts) if (Runs(p, clip, child)) { p.Tracks(clip + "/" + child.Name); p.Sweep(clip + "/" + child.Name); }
                 p.Sweep(clip);
-                Only(p, clip, HolderName);
-                Only(p, clip, HolderLevel);
+                FieldOf(p, clip, HolderName);
+                FieldOf(p, clip, HolderLevel);
             }
         if (plan.NeedsY > 0) Only(p, plan.Inner + "/" + ScrollPlan.NeedClip, HolderName);
         if (plan.Counts)
@@ -286,8 +293,8 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
             string clip = plan.SlotRoot + "/" + (own ? plan.Slots[i].Clip : ScrollPlan.NeedClip);
             var box = plan.SlotAt(i, win.Board.Slots.Count);
             var at = own ? HolderAt(i) : At(box.X - ScrollPlan.NeedInset, box.Y);
-            foreach (var field in Only(pics, clip, HolderName).Texts) DrawRich(names, field, slot.Name, at, shrinks: true);
-            if (slot.Level.Length > 0) foreach (var field in Only(pics, clip, HolderLevel).Texts) DrawRich(names, field, slot.Level, at, shrinks: true);
+            if (FieldOf(pics, clip, HolderName) is { } name) foreach (var field in name.Texts) DrawRich(names, field, slot.Name, at, shrinks: true);
+            if (slot.Level.Length > 0 && FieldOf(pics, clip, HolderLevel) is { } level) foreach (var field in level.Texts) DrawRich(names, field, slot.Level, at, shrinks: true);
         }
     }
 

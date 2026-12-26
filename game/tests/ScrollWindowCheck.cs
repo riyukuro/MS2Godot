@@ -17,7 +17,7 @@ using Ms2Godot.Ui;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Display check (res://tests/scroll_window.tscn; args after `--`: --size WxH, --window-ui=classic|native, --shot-dir DIR, --phone, --text N,
+/// Display check (res://tests/scroll_window.tscn, phone_scroll.tscn; args after `--`: --size WxH, --window-ui=classic|native, --shot-dir DIR, --phone, --text N,
 /// --scale N, --steps FILE): the windows scrolls open, of a HudScene without a session; the server's answers are steps. The same steps run
 /// in either look, each leaving a shot. Quits with 0 when every step holds.
 /// </summary>
@@ -33,6 +33,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
     ScrollDialogController window;
     object stage;
     int sent;
+    bool? own;
 
     protected override string What => "scroll window";
     protected override MovieDialog Movie => stage?.GetType().GetField("Movie")!.GetValue(stage) as MovieDialog;
@@ -40,12 +41,20 @@ public partial class ScrollWindowDriver : WorkWindowDriver
     protected override PhoneUpgradeWindow Page => Phone?.Window;
     private protected override PhoneSet PageSet => Phone?.Set;
 
-    protected override string[] Steps => OnPhone ?
+    /// <summary>Each kind and how many requests its button sends at once; the others ask first.</summary>
+    static readonly (string Name, int Sends)[] All =
+        [("takeback", 1), ("repack", 1), ("socket", 1), ("extract", 0), ("pets", 0), ("enchant2", 1), ("exchange3", 1), ("trading", 1), ("remake", 1), ("remakepet", 1)];
+
+    protected override string[] Steps =>
     [
-        "open takeback", "wait 0.8", "measure", "shot takeback0", "tap items items 1", "wait 0.4", "measure", "shot takeback1", "cost rest", "taptwice materials use", "sent 1", "shot takeback2",
-    ] :
-    [
-        "open takeback", "wait 0.6", "shot takeback0", "put 0", "wait 0.6", "shot takeback1", "cost rest", "press", "sent 1", "shot takeback2",
+        .. All.SelectMany(k => new[]
+        {
+            "open " + k.Name, "wait 0.6", "away", OnPhone ? "measure" : "wait 0", $"shot {k.Name}0", "put 0", "wait 0.6", OnPhone ? "measure" : "wait 0", $"shot {k.Name}1", k.Name is "enchant2" or "exchange3" or "remake" ? "cost rest" : "wait 0",
+            OnPhone ? "taptwice materials use" : "press", "wait 0.3", "sent " + k.Sends, $"shot {k.Name}2", "close", "wait 0.5",
+        }),
+        // another look goes on with the roll that is out and with the choice
+        "open remake", "put 0", "wait 0.6", OnPhone ? "tap materials use" : "press", "windows other", "answer 2", "wait 0.6", "shot other", "windows own", "wait 0.6", "away",
+        OnPhone ? "measure" : "wait 0", "shot own", "sent 1",
     ];
 
     Item Add(long uid, int id, int rarity)
@@ -146,7 +155,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
     {
         var c = new ItemRepackingScrollDialogController
         {
-            TakeOver = held, ScrollUid = held.Scroll, Send = Sent, FindItem = Bag, BagItems = () => bag.Values, CountItem = _ => 9, ServerTime = () => 0, Store = Store,
+            TakeOver = held, ScrollUid = held.Scroll, Send = Sent, FindItem = Bag, BagItems = () => bag.Values, CountItem = _ => 999, ServerTime = () => 0, Store = Store,
         };
         c.NoticeText += Said;
         Use("itemRepackingScrollStage");
@@ -232,7 +241,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
     void OpenEnchant(int type)
     {
         book.OpenRequested += () => OpenEnchant(new ItemScrollController.Held(Scroll));
-        book.Apply(new EnchantScrollMessage.Open(Scroll, type, type == 2, type == 5 ? 3 : 10, type == 1 ? 30u : 0u, 50, 70, [13, 14, 20, 32], [3, 4], 6, 11));
+        book.Apply(new EnchantScrollMessage.Open(Scroll, type, type == 2, type == 5 ? 3 : 10, type == 1 ? 30u : 100u, 50, 70, [13, 14, 20, 32], [3, 4], 6, 11));
     }
 
     void OpenEnchant(ItemScrollController.Held held)
@@ -402,15 +411,26 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         }
     }
 
+    /// <summary>How much further down the button stands than in the window without its texts.</summary>
+    double Grown => window.Native is ScrollWindowState { } drawn ? (drawn as ScrollWindow)?.Taller ?? 0
+        : Movie.Host.Child(window.Plan.Submit) is AsDisplayObject { } button ? button.y - window.Plan.Button.Y : 0;
+
     protected override async Task<bool> Step(string name, string[] a)
     {
         switch (name)
         {
             case "open": await Opened(a[0]); break;
             case "put": window.Pick(First + Int(a, 0, 0)); break;
-            case "press": var b = window.Plan.Button; await Click(b.X + b.Width / 2, b.Y + b.Height / 2, Int(a, 0)); break;
+            case "press": var b = window.Plan.Button; await Click(b.X + b.Width / 2, b.Y + b.Height / 2 + Grown, Int(a, 0)); break;
             case "over": var o = window.Plan.Button; Move(At(o.X + o.Width / 2, o.Y + o.Height / 2)); break;
             case "slot": var s = window.Plan.Slots[Int(a, 0, 0)].Box; Move(At(s.X + 30, s.Y + 30)); break;
+            case "windows":
+                bool first = own ??= Settings.OriginalInventory;
+                Settings.OriginalInventory = first ^ a[0] == "other";
+                typeof(HudScene).GetMethod("ShowNativeParts", Private)!.Invoke(Hud, null);
+                await Frames(2);
+                Check(window.Native == null == Settings.OriginalInventory, "the window is drawn as it is set");
+                break;
             case "sent": Check(sent == Int(a, 0), $"{sent} requests were sent"); break;
             case "answer": Answer(Int(a, 0)); break;
             case "keepers": keepers = Int(a, 0, 0); break;

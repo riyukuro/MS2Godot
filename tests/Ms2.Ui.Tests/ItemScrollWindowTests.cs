@@ -449,6 +449,23 @@ public partial class ItemScrollWindowTests
         Assert.That(r.Leaving, Is.True, "refused, and without a scroll");
     }
 
+    /// <summary>Long texts push the button down, and the mouse has to reach it there.</summary>
+    [GameData]
+    [Test]
+    public void TheButtonOfAGrownWindowTakesTheMouse([Values(0, 40)] double more)
+    {
+        var r = New(ScrollKind.Repack).Start(BoardLook.Desktop);
+        r.Pick(1);
+        var pc = r.Hand.Pc;
+        pc.Window.Grow(ScrollPlan.FlowEnd + more);
+        for (int i = 0; i < 60; i++) pc.Advance(1 / 60.0);
+        var b = pc.Window.BoxOf(new(ItemScrollPart.Submit));
+        var (x, y) = pc.Entity.LocalToGlobal(b.X + b.Width / 2, b.Y + b.Height - 8);
+        Assert.That(y, Is.LessThan(pc.Player.StageH), "the button is on the stage");
+        pc.Player.Click(x, y);
+        Assert.That(r.Sent, Is.EqualTo(Once(r)));
+    }
+
     [GameData]
     [Test]
     public void AnotherLookTakesOverTheItemAndTheAnswer([ValueSource(nameof(Ending))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook from, [Values] BoardLook to)
