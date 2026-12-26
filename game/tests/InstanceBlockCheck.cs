@@ -14,7 +14,7 @@ namespace Ms2Godot.Tests;
 /// 3) all freed and made again: the colours are right and the buffers did not grow again;
 /// 4) what else reads the table (a global shader value in a sky, a particle's process, fog and a canvas item, and a canvas
 ///    item's own instance value) is right before the table grows and after it.
-/// Any error the engine reports fails the check. Quits with 0 when every check holds, else 1.
+/// With --rendering-method mobile and gl_compatibility too, without the fog. Any error the engine reports fails the check. Quits with 0 when every check holds, else 1.
 /// </summary>
 public partial class InstanceBlockCheck : Node
 {
@@ -40,6 +40,8 @@ public partial class InstanceBlockCheck : Node
 
     readonly Errors errors = new();
     readonly List<Rid> instances = new();
+    readonly bool fogged = RenderingServer.GetCurrentRenderingMethod() == "forward_plus";   // the only one with volumetric fog
+    readonly bool gl = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
     int fails;
     SubViewport grid, others, foggy;
     QuadMesh quad;
@@ -81,7 +83,7 @@ public partial class InstanceBlockCheck : Node
         GD.Print($"instance block: buffers at the start {Buffers()} B");
         RenderingServer.GlobalShaderParameterAdd(Global, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(1, 0, 0, 1));
         MakeOthers();
-        MakeFog();
+        if (fogged) MakeFog();
         await Frames(40);
         Others(0, "before the table grows");
         NoErrors("before the table grows");
@@ -255,15 +257,17 @@ public partial class InstanceBlockCheck : Node
     void Colours(int round, string what)
     {
         using var img = grid.GetTexture().GetImage();
-        int wrong = 0, first = -1;
+        int wrong = 0, first = -1, off = 0;
         for (int i = 0; i < Count; i++)
         {
             Color got = img.GetPixel(i % Across * Cell + Cell / 2, i / Across * Cell + Cell / 2), want = ColourOf(i, round);
-            if (Math.Abs(got.R8 - want.R8) <= 2 && Math.Abs(got.G8 - want.G8) <= 2 && Math.Abs(got.B8 - want.B8) <= 2) continue;
+            int by = Math.Max(Math.Abs(got.R8 - want.R8), Math.Max(Math.Abs(got.G8 - want.G8), Math.Abs(got.B8 - want.B8)));
+            off = Math.Max(off, by);
+            if (by <= (gl ? 6 : 2)) continue;   // the Compatibility renderer's own rounding, up to 5
             wrong++;
             if (first < 0) first = i;
         }
-        Expect(wrong == 0, $"{what}: {wrong} wrong{(first >= 0 ? $", the first is {first}" : "")}");
+        Expect(wrong == 0, $"{what}: {wrong} wrong{(first >= 0 ? $", the first is {first}" : "")}, at most {off} of 255 off");
     }
 
     void MakeOthers()
@@ -305,12 +309,13 @@ public partial class InstanceBlockCheck : Node
     void Others(int c, string when)
     {
         using var img = others.GetTexture().GetImage();
-        using var fog = foggy.GetTexture().GetImage();
         bool Is(Color got, int channel) => got[channel] > 0.98f && got[(channel + 1) % 3] < 0.02f && got[(channel + 2) % 3] < 0.02f;
         Expect(Is(img.GetPixel(32, 32), c), $"a sky with a global value {when}: {img.GetPixel(32, 32)}");
         Expect(Is(img.GetPixel(12, 12), (c + 2) % 3), $"a particle's process {when}: {img.GetPixel(12, 12)}");
         Expect(Is(img.GetPixel(12, 52), (c + 1) % 3), $"a canvas item {when}: {img.GetPixel(12, 52)}");
         Expect(img.GetPixel(52, 52).IsEqualApprox(new Color(1, 0, 1)), $"a canvas item's own value {when}: {img.GetPixel(52, 52)}");
+        if (!fogged) return;
+        using var fog = foggy.GetTexture().GetImage();
         var f = fog.GetPixel(32, 32);
         Expect(f[c] > 0.2f && f[(c + 1) % 3] < 0.05f && f[(c + 2) % 3] < 0.05f, $"fog {when}: {f}");
     }
