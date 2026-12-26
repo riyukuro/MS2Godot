@@ -282,7 +282,7 @@ public sealed partial class SettingsBackupDialog : CanvasLayer
             {
                 fileDialog.Title = OwnWords.Of("Export Settings Archive");
                 fileDialog.FileMode = FileDialog.FileModeEnum.SaveFile;
-                fileDialog.AddFilter("*.zip ; MS2Godot Settings Archive");
+                fileDialog.AddFilter("*.zip ; " + OwnWords.Of("MS2Godot Settings Archive"));
                 fileDialog.CurrentFile = "ms2godot-settings.zip";
             }
             else
@@ -297,7 +297,7 @@ public sealed partial class SettingsBackupDialog : CanvasLayer
             {
                 fileDialog.Title = OwnWords.Of("Choose Settings Archive (.zip)");
                 fileDialog.FileMode = FileDialog.FileModeEnum.OpenFile;
-                fileDialog.AddFilter("*.zip ; MS2Godot Settings Archive");
+                fileDialog.AddFilter("*.zip ; " + OwnWords.Of("MS2Godot Settings Archive"));
             }
             else
             {

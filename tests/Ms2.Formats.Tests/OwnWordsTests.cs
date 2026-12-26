@@ -142,6 +142,38 @@ public class OwnWordsTests
         Assert.That(missing, Is.Empty, "each needs a row in OwnWordsText and in every Own<Language>Text");
     }
 
+    /// <summary>What reaches the lookup from a list and not as a sentence in the call.</summary>
+    [Test]
+    public void EveryNameOfAKeyAndAPadStyleHasARow()
+    {
+        var names = PadPromptOptions.Labels.Concat(Enumerable.Range(WheelKeys.FirstId, WheelKeys.Count).Select(WheelKeys.Name)).Concat(GameStrings.OwnCommonText.Values).ToList();
+        Assert.That(names.Where(n => !Known(n)), Is.Empty, "each needs a row in OwnWordsText and in every Own<Language>Text");
+    }
+
+    /// <summary>Our stand-ins for rows of the game's string table are in the language of the game too.</summary>
+    [TestCase("de"), TestCase("es"), TestCase("pt"), TestCase("fr"), TestCase("jp"), TestCase("cn"), TestCase("kr")]
+    public void ALineThatStandsInForAMissingOneOfTheGameIsTranslated(string folder)
+    {
+        OwnWords.Tables = Rows(folder).GetValueOrDefault;
+        var common = GameStrings.Common(new(), new());
+        foreach (var (key, english) in GameStrings.OwnCommonText)
+        {
+            Assert.That(common(key), Is.Not.EqualTo(english).And.Not.Empty, key);
+            Assert.That(common(key).Contains("{0}", StringComparison.Ordinal), Is.EqualTo(english.Contains("{0}", StringComparison.Ordinal)), key);
+        }
+    }
+
+    /// <summary>The system's file dialogs show a filter by its name.</summary>
+    [Test]
+    public void NoFileDialogNamesItsFilterInEnglishOnly()
+    {
+        var english = new List<string>();
+        var filter = new Regex("""\bAddFilter\("[^";]*;\s*[^"\s][^"]*\x22""");
+        foreach (string file in Directory.EnumerateFiles(Path.Combine(OwnTranslationTests.RepoRoot(), "game", "ui"), "*.cs", SearchOption.AllDirectories))
+            english.AddRange(filter.Matches(File.ReadAllText(file)).Select(m => Path.GetFileName(file) + ": " + m.Value));
+        Assert.That(english, Is.Empty);
+    }
+
     sealed class Store : IExperimentalStore
     {
         public bool Get(string key) => false;

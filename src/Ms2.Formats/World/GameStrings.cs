@@ -503,7 +503,7 @@ public sealed class GameStrings
     /// <summary>
     /// Our own English for common strings the client asks for that a data set's tables lack or hold in Korean only: the auto
     /// gathering buff pushes' boxes (smartpush.cpp:1375-1455) have rows in the KMS kr folder alone, and the GMS2 data has none.
-    /// Written here, not copied from a data set. A row of the data wins (<see cref="Common(Dictionary{string, string}, Dictionary{string, string}, bool)"/>).
+    /// Written here, not copied from a data set, and read in the language of the game (<see cref="OwnWords"/>). A row of the data wins (<see cref="Common(Dictionary{string, string}, Dictionary{string, string}, bool)"/>).
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string> OwnCommonText = new Dictionary<string, string>
     {
@@ -520,7 +520,7 @@ public sealed class GameStrings
     public static Func<string, string> Common(Dictionary<string, string> common, Dictionary<string, string> keys, bool koreanGivesWay = false) => id =>
     {
         bool has = common.TryGetValue(id, out var s) && s != null;
-        if ((!has || koreanGivesWay && IsKorean(s)) && OwnCommonText.TryGetValue(id, out var own)) return own;
+        if ((!has || koreanGivesWay && IsKorean(s)) && OwnCommonText.TryGetValue(id, out var own)) return OwnWords.Of(own);
         if (!has) return null;
         return ReplaceKeys(TouchWords.Shown(id, s, null), keys).Replace("\\n", "\n");
     };
