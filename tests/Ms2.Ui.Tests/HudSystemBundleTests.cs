@@ -132,8 +132,11 @@ public class HudSystemBundleTests
         double x = Rt.ToNumber(h.Get(h.Entity, "x")), w = Rt.ToNumber(h.Get(h.Entity, "width")), left = Rt.ToNumber(m.Get(m.Entity, "x"));
         Assert.That(x + w, Is.LessThan(left).And.GreaterThan(left - 12), "right beside it");
         taken = 0.9;
-        c.Layout(w + 60, 600);
-        Assert.That(Rt.ToNumber(h.Get(h.Entity, "x")), Is.GreaterThanOrEqualTo(0));
+        double whole = h.Player.StageW;
+        h.Player.StageW = (int)w + 60;
+        c.Layout(h.Player.StageW, h.Player.StageH);
+        Assert.That(Rt.ToNumber(h.Get(h.Entity, "x")), Is.InRange(0, 60), "whole on a narrow stage");
+        h.Player.StageW = whole;
         taken = 0;
         c.Layout(h.Player.StageW, h.Player.StageH);
         Assert.That(Rt.ToNumber(h.Get(h.Entity, "x")), Is.EqualTo((int)h.Player.StageW - (int)w - 300), "the original's place without it");

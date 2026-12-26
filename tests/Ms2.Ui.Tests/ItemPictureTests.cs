@@ -103,9 +103,15 @@ public class ItemPictureTests
         int custom = 0;
         foreach (int id in items.Ids())
         {
-            if (items.Get(id) is not { } d || d.CustomIconPath == d.IconPath) continue;
-            Assert.That(d.CustomIconPath, Is.SameAs(d.CustomIconPath), $"{id}");
-            custom++;
+            if (items.Get(id) is not { } d) continue;
+            bool own = d.CustomIconPath != d.IconPath;
+            if (own) custom++;
+            else if (id % 50 != 0) continue;
+            // a list shows it again and again: a second look asks no archive and makes nothing
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 3; i++) _ = (d.IconPath, d.CustomIconPath);
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            Assert.That(bytes, Is.Zero, $"{id}");
         }
         TestContext.Out.WriteLine($"{DataSets.Name}: {custom} items with a picture of their own for the lists");
         Assert.That(custom > 0, Is.EqualTo(TablePath.Region(e => packs.Exists("Xml", e)) == "na"));
