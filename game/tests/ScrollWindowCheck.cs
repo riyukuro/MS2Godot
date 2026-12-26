@@ -55,6 +55,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         // another look goes on with the roll that is out and with the choice
         "open remake", "put 0", "wait 0.6", OnPhone ? "tap materials use" : "press", "windows other", "answer 2", "wait 0.6", "shot other", "windows own", "wait 0.6", "away",
         OnPhone ? "measure" : "wait 0", "shot own", "sent 1",
+        .. OnPhone ? new[] { "close", "wait 0.5", "bag", "wait 1", "bagpage", "open enchant2", "wait 0.6", "bagpage", "shot overbag", "close", "wait 0.5", "bagpage", "shot bag" } : [],
     ];
 
     Item Add(long uid, int id, int rarity)
@@ -441,6 +442,8 @@ public partial class ScrollWindowDriver : WorkWindowDriver
                 (window as ItemScrollController)?.BagChanged(); break;
             case "used": bag.Remove(Scroll); (window as ItemScrollController)?.BagChanged(); break;
             case "close": window.Close(); break;
+            case "bag": typeof(HudScene).GetMethod("OpenInventory", Private)!.Invoke(Hud, null); break;
+            case "bagpage": Check(Field<object>("phoneBag") != null, "the bag keeps the phone's form behind the page"); break;
             case "count": GD.Print("   count " + CountShown()); break;
             case "type": foreach (char ch in a[0]) await Hit(ch); break;
             case "tree": Tree(a.Length > 0 ? (AsDisplayObject)Movie.Host.Child(a[0]) : (AsDisplayObject)Movie.Host.Entity, 0, a.Length > 0 ? 6 : 1); break;
