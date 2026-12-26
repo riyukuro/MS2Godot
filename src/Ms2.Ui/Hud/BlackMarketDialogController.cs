@@ -606,10 +606,9 @@ public sealed partial class BlackMarketDialogController : UiController, IBlackMa
         g.Name = ColoredName(item);
         g.Level = item.Data.LevelLimit;
         (g.Count, g.Each) = (e.Remain, e.Product.UnitPrice);
-        g.Price = Grp(e.Product.PriceFor(e.Remain));
+        g.Price = PriceText(e);
         if (item.Data.SlotMax > 1) g.UnitPrice = ClientFormat.Format(Common(0x91b), Grp(e.Product.UnitPrice));
-        // of what others sell, a listing with nothing left is as good as one that was just bought up
-        g.State = !manage && e.Remain <= 0 ? 4 : e.GetState(manage, ServerTime());
+        g.State = e.GetState(manage, ServerTime());
         if (manage)
         {
             g.ListedTime = e.Product.ListedTime;
@@ -622,6 +621,9 @@ public sealed partial class BlackMarketDialogController : UiController, IBlackMa
         else g.Mine = e.Product.SellerAccountId == OwnAccountId();
         return g;
     }
+
+    /// <summary>The price of what remains; of a listing with nothing left the price of one, where the original's row shows 0.</summary>
+    static string PriceText(BlackMarketEntry e) => Grp(e.Product.PriceFor(Math.Max(1, e.Remain)));
 
     /// <summary>The row as the movie's object; false for no entry or item.</summary>
     bool Row(Dictionary<string, object> obj, BlackMarketEntry e, bool manage)
@@ -1698,7 +1700,7 @@ public sealed partial class BlackMarketDialogController : UiController, IBlackMa
             Host.Invoke("updateItem", new Dictionary<string, object>
             {
                 ["marketSN"] = ((ulong)e.Id).ToString(CultureInfo.InvariantCulture), ["saleState"] = StateName(st),
-                ["price"] = Grp(e.Product.PriceFor(e.Remain)),
+                ["price"] = PriceText(e),
                 ["slotData"] = new Dictionary<string, object> { ["count"] = e.Item.Count },
             }, e.Row);
         }
@@ -1713,7 +1715,7 @@ public sealed partial class BlackMarketDialogController : UiController, IBlackMa
             {
                 if (d.Book.FindSearchProduct(value) is not { } e) return;
                 if (result == 0x17) { e.StateA = true; UpdateItem(e, 4); }
-                else if (result == 0x1b) UpdateItem(e, 3);
+                else if (result == 0x1b) { e.Ended = true; UpdateItem(e, 3); }
             }
             else if (type == 4)
             {
@@ -1741,9 +1743,7 @@ public sealed partial class BlackMarketDialogController : UiController, IBlackMa
             if (d.Book.FindSearchProduct(id) is not { Item: not null } e) return;
             int st = e.GetState(false, d.ServerTime());
             if (!string.Equals(state, StateName(st), StringComparison.OrdinalIgnoreCase)) UpdateItem(e, st);
-            // the drawn window shows a listing with nothing left as sold out, so a press says the same
-            if (st == 4 || d.Native != null && e.Remain <= 0) { d.Notice(d.Common(0x87)); return; }
-            if (st == 3) { d.Notice(d.CommonKey("s_blackmarket_error_buy_expired")); return; }
+            if (Over(e)) return;
             if (e.Product.SellerAccountId == d.OwnAccountId())
             {
                 d.ShowText(d.CommonKey("s_blackmarket_error_cannot_buy_ownProduct"));
@@ -1751,6 +1751,16 @@ public sealed partial class BlackMarketDialogController : UiController, IBlackMa
             }
             if (d.Book.Mesos() < e.Product.PriceFor(1)) { d.Notice(d.Common(0x34)); return; }
             AskBuyCount(e);
+        }
+
+        /// <summary>The listing is sold out or its sale is over: the player is told. Looked at once more before a purchase is sent, since
+        /// that can happen while a question stands.</summary>
+        bool Over(BlackMarketEntry e)
+        {
+            int st = e.GetState(false, d.ServerTime());
+            if (st == 4) d.Notice(d.Common(0x87));
+            else if (st == 3) d.Notice(d.CommonKey("s_blackmarket_error_buy_expired"));
+            return st is 3 or 4;
         }
 
         /// <summary>AskBuyCount: a count box (0x12) when more than one is listed, else the confirm of one.</summary>
@@ -1777,6 +1787,7 @@ public sealed partial class BlackMarketDialogController : UiController, IBlackMa
             long id = box.ArgLong(0, 0);
             int n = MessageBoxData.WToI(parts[1]);
             if (d.Book.FindSearchProduct(id) is not { Item: not null } e) return true;
+            if (Over(e)) return true;
             // others may have bought of it while the count was asked for
             if (n < 1 || n > e.Remain) d.ShowText(d.CommonKey("s_blackmarket_error_purchase_count"));
             else Confirm(e, n);
@@ -1819,6 +1830,7 @@ public sealed partial class BlackMarketDialogController : UiController, IBlackMa
         void BuyProduct(long id, int n, long agreed)
         {
             if (d.Book.FindSearchProduct(id) is not { Item: not null } e) return;
+            if (Over(e)) return;
             // the listing changed while the question stood: the player agreed to another price, or to pieces that are gone
             if (n > e.Remain) { d.ShowText(d.CommonKey("s_blackmarket_error_purchase_count")); return; }
             if (e.Product.PriceFor(n) != agreed) { Confirm(e, n); return; }

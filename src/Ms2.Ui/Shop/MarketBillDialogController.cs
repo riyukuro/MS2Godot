@@ -395,7 +395,11 @@ public sealed class MarketBillDialogController : ModalDialogController
                 if (args != null && args.Length >= 2) UpdateTotalPrice((int)Rt.ToNumber(args[1]));
                 return true;
             case "onchangemode":
-                if (args != null && args.Length > 0) ChangeMode(Rt.ToBoolean(args[0]));
+                if (args == null || args.Length == 0) return true;
+                ChangeMode(Rt.ToBoolean(args[0]));
+                // DEVIATION: the gift page is higher than the page the window was centred with and grows downwards, so on a low
+                // stage (1920x1080 at 150 %) its button would be cut by the screen's lower edge
+                KeepWholeOnStage(Host.Player.StageW, Host.Player.StageH, highToTop: true);
                 return true;
         }
         return false;

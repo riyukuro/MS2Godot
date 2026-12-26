@@ -219,6 +219,34 @@ public class GuideEventTests
         Assert.That(c.TutorialShowing, Is.False, "hideTutorial went to the hide label");
     }
 
+    /// <summary>GuideTextTip.init makes the panel as high as the words it measures: with the larger text size the last lines stood below it.</summary>
+    [GameData]
+    [Test]
+    public void ATipsPanelHoldsItsWordsAtEveryTextSize([Values(100, 125, 150)] int percent)
+    {
+        Model();
+        var strings = GuideStrings.Load(packs, "en");
+        var c = new GuideEventController { Strings = strings, TextPercent = () => percent };
+        var h = Load(c);
+        double Down(AsDisplayObject o, double y) => o.LocalToGlobal(0, y).Item2;
+        foreach (uint id in new uint[] { 5, 10591, strings.Ids.Where(i => strings.Text(i).Length < 260).MaxBy(i => strings.Text(i).Length) })
+        {
+            c.QueueOrShowTextTip((int)id, (int)id);
+            for (int i = 0; i < 60; i++) h.Player.Tick();
+            var tip = (AsDisplayObject)h.Get(h.Entity, "guideTextTip");
+            var field = (AsTextField)h.FindNamed("textField", tip);
+            var panel = (AsDisplayObject)h.Get(tip, "m_bg");
+            // what the view draws: the field's own lines, enlarged there unless the words came in the chosen size
+            double words = field.textHeight * (field.HasChosenSize ? 1 : percent / 100.0);
+            double end = Down(field, words), bottom = Down(panel, Rt.ToNumber(h.Get(panel, "height")) / Rt.ToNumber(h.Get(panel, "scaleY")));
+            TestContext.Out.WriteLine($"{id} at {percent} %: {field.numLines} lines of {field.FontSize}, the words end at {end:0.#}, the panel at {bottom:0.#}");
+            Assert.That(end, Is.LessThanOrEqualTo(bottom), $"text {id}");
+            Assert.That(Down(panel, 0), Is.GreaterThanOrEqualTo(0), $"text {id}: the panel grows upwards");
+            c.SkipTextTip();
+            for (int i = 0; i < 40; i++) h.Player.Tick();
+        }
+    }
+
     [Test]
     [GameData]
     public void TextTipsShowQueueAdvanceAndClose()

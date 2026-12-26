@@ -162,17 +162,22 @@ public sealed partial class ItemTooltip
     /// Static entry point for <see cref="Name(Item)"/> (CItem::FUN_140527b10, item.cpp:2264) so callers that only need the
     /// formatted name do not allocate a throwaway <see cref="ItemTooltip"/> and <see cref="AsTooltip"/> dictionary.
     /// </summary>
-    public static string FormatName(GameTables tables, Item item)
+    public static string FormatName(GameTables tables, Item item) => FormatName(tables, item, false);
+
+    /// <summary><see cref="FormatName(GameTables, Item)"/> with the players' parts as they typed them, for a field that reads no
+    /// markup: a name searched for or offered in a list.</summary>
+    public static string PlainName(GameTables tables, Item item) => FormatName(tables, item, true);
+
+    static string FormatName(GameTables tables, Item item, bool plain)
     {
-        static string P(string s) => PlayerText.Escape(s);
         var d = item.Data;
         var rec = item.Record;
         string name = tables.ItemName(d.Id);
-        if (rec?.HasUgc == true && rec.Ugc != null) return UgcItemName(tables, rec.Ugc, name);
-        if (d.IsScoreItem) return MusicTitle(item, name);
+        if (rec?.HasUgc == true && rec.Ugc != null) return plain ? PlainUgcItemName(tables, rec.Ugc, name) : UgcItemName(tables, rec.Ugc, name);
+        if (d.IsScoreItem) return MusicTitle(item, name, plain);
         if (d.IsPetItem)
         {
-            if (!string.IsNullOrEmpty(rec?.PetName)) name = P(rec.PetName);         // m_strB8
+            if (!string.IsNullOrEmpty(rec?.PetName)) name = plain ? rec.PetName : PlayerText.Escape(rec.PetName);   // m_strB8
             return tables.Pets.TypeOf((uint)d.PetId) switch
             {
                 1 => Format(tables.Common(0xcd6), name),                            // FormatStringId(0xcd6, name)
@@ -212,12 +217,12 @@ public sealed partial class ItemTooltip
     /// gives the block's title when the block is not empty (CItemCustomMusicScore::IsEmpty: m_str20 empty), else the name
     /// OnItemInventory mode 7 set (m_strE0) when there is one; every other case the string table name.
     /// </summary>
-    internal static string MusicTitle(Item item, string name)
+    internal static string MusicTitle(Item item, string name, bool plain = false)
     {
         if (item.Record is { HasMusic: true } rec)
         {
-            if (!string.IsNullOrEmpty(rec.MusicWriter)) return PlayerText.Escape(rec.MusicTitle);
-            if (!string.IsNullOrEmpty(rec.NotifiedName)) return PlayerText.Escape(rec.NotifiedName);
+            if (!string.IsNullOrEmpty(rec.MusicWriter)) return plain ? rec.MusicTitle ?? "" : PlayerText.Escape(rec.MusicTitle);
+            if (!string.IsNullOrEmpty(rec.NotifiedName)) return plain ? rec.NotifiedName : PlayerText.Escape(rec.NotifiedName);
         }
         return name;
     }
