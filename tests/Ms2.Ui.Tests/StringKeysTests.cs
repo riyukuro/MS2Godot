@@ -251,10 +251,25 @@ public class StringKeysTests
                 GameStrings.FlashKeys(packs.Read("Xml", entry), locale, attr, expect);
             }
             // our own words in the folder's language come before any other language's: Korean where the kr folder is mostly in Korean
-            // (the kr folder of a translated data set can be in another language), the phone windows' texts in the others
-            if (l == "kr" && expect.Values.Count(GameStrings.IsKorean) * 2 > expect.Count) GameStrings.FillMissing(expect, OwnKoreanText.Rows);
-            if (OwnPhoneText.Languages.TryGetValue(l, out var ours)) GameStrings.FillMissing(expect, ours);
-            // a row left as the localisation marker takes the kr folder's text, from its whole map (FillUntranslated)
+            // (the kr folder of a translated data set can be in another language), the phone windows' texts in the others; a row left as
+            // the localisation marker is no text, so ours stands there too
+            var ours = l == "kr" && expect.Values.Count(GameStrings.IsKorean) * 2 > expect.Count ? OwnKoreanText.Rows : OwnPhoneText.Languages.GetValueOrDefault(l);
+            if (ours != null)
+            {
+                GameStrings.FillUntranslated(expect, ours);
+                GameStrings.FillMissing(expect, ours);
+            }
+            // then every other folder's table takes the en folder's text (its three files) for a marker and for a key it lacks
+            if (l != "en" && Languages(packs).Contains("en"))
+            {
+                var en = new Dictionary<string, string>();
+                foreach (var (file, attr) in new[] { ("korflash.xml", "value"), ("usmsubtitletext.xml", "name"), ("stringmovie.xml", "name") })
+                    if (packs.List("Xml").FirstOrDefault(e => string.Equals(e, $"string/en/{file}", StringComparison.OrdinalIgnoreCase)) is { } enEntry)
+                        GameStrings.FlashKeys(packs.Read("Xml", enEntry), locale, attr, en);
+                GameStrings.FillUntranslated(expect, en);
+                GameStrings.FillMissing(expect, en);
+            }
+            // a row still left as the marker takes the kr folder's text, from its whole map (FillUntranslated)
             // (a data set without the kr folder's table, the GMS2 data, has nothing to fill from)
             var kr = packs.List("Xml").FirstOrDefault(e => string.Equals(e, "string/kr/korflash.xml", StringComparison.OrdinalIgnoreCase));
             // and takes the kr rows for the keys it lacks (FillMissing): the merge option choice button is kr only in the restored data
@@ -264,16 +279,8 @@ public class StringKeysTests
                 GameStrings.FillUntranslated(expect, krTable);
                 GameStrings.FillMissing(expect, krTable, skipHangul: true);   // but not a kr row in Hangul
             }
-            // the kr folder's table takes the en folder's rows (its three files) for the keys it lacks (FillMissing)
-            if (l == "kr" && Languages(packs).Contains("en"))
-            {
-                var en = new Dictionary<string, string>();
-                foreach (var (file, attr) in new[] { ("korflash.xml", "value"), ("usmsubtitletext.xml", "name"), ("stringmovie.xml", "name") })
-                    if (packs.List("Xml").FirstOrDefault(e => string.Equals(e, $"string/en/{file}", StringComparison.OrdinalIgnoreCase)) is { } enEntry)
-                        GameStrings.FlashKeys(packs.Read("Xml", enEntry), locale, attr, en);
-                GameStrings.FillMissing(expect, en);
-            }
             // and last our own English for the keys no table holds (OwnFlashText)
+            GameStrings.FillUntranslated(expect, GameStrings.OwnFlashText);
             GameStrings.FillMissing(expect, GameStrings.OwnFlashText);
             Assert.That(table, Is.EqualTo(expect), l);
             Assert.That(table.Count, Is.GreaterThan(GameStrings.FlashKeys(packs.Read("Xml", $"string/{l}/korflash.xml"), locale).Count),
