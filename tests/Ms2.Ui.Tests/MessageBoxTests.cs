@@ -1400,6 +1400,32 @@ public partial class MessageBoxTests
         Assert.That(GiftBox.Show(null, _ => "", sent.Add), Is.Null);
     }
 
+    /// <summary>However the gift question goes, one answer is sent: Escape, a second click on yes, a change of map.</summary>
+    [TestCase("escape", false)]
+    [TestCase("twice", true)]
+    [TestCase("cleared", false)]
+    [GameData]
+    public void TheGiftQuestionIsAnsweredOnce(string way, bool taken)
+    {
+        var sent = new List<Ms2.Net.Wire.IOutPacket>();
+        var (h, c) = Load();
+        GiftBox.Show(new Ms2.Net.Packets.GiftAsk.Merets(77, "Big Pack"), _ => "", sent.Add);
+        h.Player.Tick();
+        switch (way)
+        {
+            case "escape": c.ProcessKey("escape"); break;
+            case "twice":
+                var b = ((AsDisplayObject)h.Child("m_button0", Box(h))).GetBounds(null);
+                for (int i = 0; i < 2; i++) h.Player.Click(b.X + b.W / 2, b.Y + b.H / 2);
+                break;
+            case "cleared": MessageBoxQueue.Clear(1); break;
+        }
+        for (int i = 0; i < 40; i++) h.Player.Tick();
+        MessageBoxQueue.Clear(1);
+        for (int i = 0; i < 40; i++) h.Player.Tick();
+        Assert.That(sent, Is.EqualTo(new Ms2.Net.Wire.IOutPacket[] { new Ms2.Net.Packets.MeretGiftAnswer(77, taken) }));
+    }
+
     [Test]
     [GameData]
     public void TheStickerPackItemBoxYesUsesItsItem()
