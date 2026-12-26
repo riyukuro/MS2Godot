@@ -116,7 +116,7 @@ public sealed partial class EnchantScrollDialogController
         string type = Book.Type switch { 2 => "restore", 3 => "random", _ => "enchant" };
         var board = new ScrollBoard
         {
-            Title = "$s_enchantscroll_title_" + type, Label = "$s_enchantscroll_ok", Slots = [new(Slot)], Waiting = Holding,
+            Title = "$s_enchantscroll_title_" + type, Label = "$s_enchantscroll_ok", Slots = [new(Slot)], Waiting = Holding, Longest = LimitText(),
         };
         var item = said == null || SlotItem == null ? null : Book.Find(said.ItemUid);
         string desc = ScrollDescription(scroll);

@@ -466,6 +466,36 @@ public partial class ItemScrollWindowTests
         Assert.That(r.Sent, Is.EqualTo(Once(r)));
     }
 
+    /// <summary>A window can't get higher than the stage: its button would be out of reach. Its canvas makes the texts smaller then.</summary>
+    [GameData]
+    [Test]
+    public void AWindowGrowsOnlyAsFarAsTheStageGoes([Values(ScrollKind.Repack, ScrollKind.Enchant)] ScrollKind kind)
+    {
+        var r = New(kind).Start(BoardLook.Desktop);
+        r.Pick(1);
+        var pc = r.Hand.Pc;
+        pc.Window.GrowBy(5000);
+        for (int i = 0; i < 60; i++) pc.Advance(1 / 60.0);
+        Assert.That(pc.Window.Taller, Is.GreaterThan(0).And.EqualTo(pc.Window.Room));
+        var b = pc.Window.BoxOf(new(ItemScrollPart.Submit));
+        var (x, y) = pc.Entity.LocalToGlobal(b.X + b.Width / 2, b.Y + b.Height - 8);
+        Assert.That(y, Is.LessThan(pc.Player.StageH), "the button is on the stage");
+        pc.Player.Click(x, y);
+        Assert.That(r.Sent, Is.EqualTo(Once(r)));
+    }
+
+    /// <summary>The list of the types a scroll takes makes the window higher. The window stays so with an item in, when the list is not out.</summary>
+    [GameData]
+    [Test]
+    public void TheEnchantWindowKeepsTheHeightOfItsList([ValueSource(nameof(Drawn))] BoardLook look)
+    {
+        var r = New(ScrollKind.Enchant).Start(look);
+        string list = r.Hand.State.Board.TextOf(ScrollPlan.Enchant.Grows);
+        Assert.That(list, Is.Not.Empty.And.EqualTo(r.Hand.State.Board.Longest));
+        r.Pick(1);
+        Assert.That((r.Hand.State.Board.TextOf(ScrollPlan.Enchant.Grows), r.Hand.State.Board.Longest), Is.EqualTo(("", list)));
+    }
+
     [GameData]
     [Test]
     public void AnotherLookTakesOverTheItemAndTheAnswer([ValueSource(nameof(Ending))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook from, [Values] BoardLook to)

@@ -254,8 +254,9 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         texts.Clear();
         coming.Clear();
         names.Clear();
-        double under = 0;
+        double under = 0, less = FlowFit();
         namesDrawn.Clear();
+        if (plan.Grows != null) win.GrowBy(LongerBy());
         var parts = PartsOf(pics, plan, win.Board.Page);
         foreach (var part in plan.Flow.Count == 0 ? parts : parts.OrderBy(c => plan.Flow.IndexOf(c.Name)))
         {
@@ -274,12 +275,14 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
                 {
                     // each stands under the one before it, as high as its text is
                     if (text.Length == 0) continue;
-                    double top = under > 0 ? under : place.Rect.Position.Y, high = BlockOf(field, text).Height + 4;
+                    double top = under > 0 ? under : place.Rect.Position.Y, high = HighOf(field, text) * less;
                     place = field with { Rect = new Rect2(field.Rect.Position.X, (float)top, field.Rect.Size.X, (float)high) };
                     under = top + high + ScrollPlan.FlowGap;
                 }
+                if (win.Taller > 0 && part.Name != null && part.Name == plan.Grows) place = field with { Rect = new Rect2(field.Rect.Position, new Vector2(field.Rect.Size.X, HighOf(field, text) - (float)(LongerBy() - win.Taller))) };
+                double down = part.Name != null && part.Name == plan.Sinks ? win.Taller : plan.MovedBy(win.Board.Page, part.Name);
                 if (PulseOf(pics, part) is { } pulse) DrawPulsing(coming, place, text, pulse);
-                else DrawRich(texts, place, text, At(0, plan.MovedBy(win.Board.Page, part.Name)), shrinks: true);
+                else DrawRich(texts, place, text, At(0, down), shrinks: true, freely: part.Name != null && (part.Name == plan.Grows || plan.Flow.Contains(part.Name)));
             }
         }
         if (plan.Flow.Count > 0) win.Grow(under);
@@ -296,6 +299,31 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
             if (FieldOf(pics, clip, HolderName) is { } name) foreach (var field in name.Texts) DrawRich(names, field, slot.Name, at, shrinks: true);
             if (slot.Level.Length > 0 && FieldOf(pics, clip, HolderLevel) is { } level) foreach (var field in level.Texts) DrawRich(names, field, slot.Level, at, shrinks: true);
         }
+    }
+
+    /// <summary>What the texts under each other are made smaller to, so that the window and its button stay on the stage.</summary>
+    double FlowFit()
+    {
+        double texts = 0, first = 0;
+        int count = 0;
+        foreach (string name in plan.Flow)
+        {
+            if (FieldOf(pics, plan.Root, name)?.Texts[0] is not { } field || Says(win.Board.TextOf(name) ?? field.Initial) is not { Length: > 0 } text) continue;
+            if (count++ == 0) first = field.Rect.Position.Y;
+            texts += HighOf(field, text);
+        }
+        return count == 0 ? 1 : Math.Min(1, (ScrollPlan.FlowEnd + win.Room - first - count * ScrollPlan.FlowGap) / texts);
+    }
+
+    float HighOf(PictureText field, string text) => BlockOf(field, text).Height + 4;
+
+    /// <summary>How much further down the text under the growing one stands, measured in the running movie.</summary>
+    double LongerBy()
+    {
+        var field = FieldOf(pics, plan.Root, plan.Grows)?.Texts[0];
+        string text = Says(win.Board.Longest);
+        if (field == null || text.Length == 0 || HighOf(field, text) is var high && high <= field.Rect.Size.Y) return 0;
+        return field.Rect.Position.Y + high + ScrollPlan.GrowGap - FieldOf(pics, plan.Root, plan.Sinks).Texts[0].Rect.Position.Y;
     }
 
     void DrawRow(string symbol, Vector2 at, ScrollChange change)

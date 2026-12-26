@@ -45,6 +45,11 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
     public IReadOnlyList<string> Grounds { get; init; } = [];
     /// <summary>What is between two of those texts and under the last, and where the first ground ends.</summary>
     public const double FlowGap = 10, FlowEnd = 620;
+    /// <summary>A text that takes the height it needs, and the one under it, which goes down with it and with <see cref="Grounds"/> and the button.</summary>
+    public string Grows { get; init; }
+    public string Sinks { get; init; }
+    /// <summary>What is between them once the first has more lines than the layout has room for.</summary>
+    public const double GrowGap = 15;
 
     /// <summary>The clips that show a value of the item as it is and as it will be, one each.</summary>
     public IReadOnlyList<string> Rows { get; init; } = [];
@@ -152,6 +157,7 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
         [new("m_slot", Slot(169, 130)) { Child = "enchantItem" }], [0], NoRooms)
     {
         EmptyField = "m_putonMsg", ItemFields = ["m_prop", "m_resultItemName"], TaskFields = ["m_failDesc", "m_limit", "m_desc"], Rows = ["m_resultStat1", "m_resultStat2"],
+        Grows = "m_limit", Sinks = "m_desc", Grounds = ["m_bg", "m_bg2"],
     };
 
     /// <summary>Items are made of others, as many as the player says.</summary>

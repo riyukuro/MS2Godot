@@ -55,7 +55,9 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         // another look goes on with the roll that is out and with the choice
         "open remake", "put 0", "wait 0.6", OnPhone ? "tap materials use" : "press", "windows other", "answer 2", "wait 0.6", "shot other", "windows own", "wait 0.6", "away",
         OnPhone ? "measure" : "wait 0", "shot own", "sent 1",
-        .. OnPhone ? new[] { "close", "wait 0.5", "bag", "wait 1", "bagpage", "open enchant2", "wait 0.6", "bagpage", "shot overbag", "close", "wait 0.5", "bagpage", "shot bag" } : [],
+        .. OnPhone ? new[] { "close", "wait 0.5", "bag", "wait 1", "bagpage", "open enchant2", "wait 0.6", "bagpage", "shot overbag", "close", "wait 0.5", "bagpage", "shot bag" }
+            // a scroll for every type: the window is as much higher as its list, and the button is reached there
+            : ["close", "wait 0.5", "types 25", "open enchant2", "wait 0.6", "away", "grown", "shot long0", "put 0", "wait 0.6", "grown", "shot long1", "press", "wait 0.3", "sent 1", "close", "types 0"],
     ];
 
     Item Add(long uid, int id, int rarity)
@@ -119,6 +121,9 @@ public partial class ScrollWindowDriver : WorkWindowDriver
     ItemData ScrollFor(string function, Func<ItemData, bool> has) => Tables.Items.Ids().Select(Tables.Items.Get)
         .FirstOrDefault(d => d?.FunctionName == function && has(d) && !string.IsNullOrEmpty(Tables.ItemName(d.Id)));
 
+    int MostTypes(string function, Func<ItemData, uint[]> of) => Tables.Items.Ids().Select(Tables.Items.Get)
+        .Where(d => d?.FunctionName == function && !string.IsNullOrEmpty(Tables.ItemName(d.Id))).Max(d => of(d)?.Length ?? 0);
+
     /// <summary>The scroll and up to <paramref name="most"/> items it takes.</summary>
     void Fill(ItemData scroll, int rarity, Func<ItemData, bool> kind, Func<Item, bool> made, int most = 24)
     {
@@ -166,7 +171,8 @@ public partial class ScrollWindowDriver : WorkWindowDriver
     void FillSocket()
     {
         ItemSocketScrollData RowOf(ItemData d) => Tables.SocketScroll(d.FunctionArgInt(0, 0));
-        var scroll = ScrollFor("ItemSocketScroll", d => RowOf(d) != null);
+        int most = types == 0 ? 0 : MostTypes("ItemSocketScroll", d => RowOf(d)?.Slots);
+        var scroll = ScrollFor("ItemSocketScroll", d => RowOf(d) is { } r && r.Slots.Length >= most);
         var row = scroll == null ? null : RowOf(scroll);
         Fill(scroll, row == null ? 4 : (int)row.Ranks[^1], static d => true, item =>
         {
@@ -239,10 +245,14 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         book.Apply(new EnchantScrollMessage.Preview(uid, book.Type, true, book.Type != 5, low, [new(0x1b, 456, 0), new(0x1c, 456, 0)]));
     }
 
+    /// <summary>How many item types the scroll names, 0 for the usual one; a socket or remake scroll is then the one that names the most.</summary>
+    int types;
+    static readonly int[] AllTypes = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 30, 31, 32, 33, 34, 40, 41, 50, 51, 52, 53, 54, 55, 56];
+
     void OpenEnchant(int type)
     {
         book.OpenRequested += () => OpenEnchant(new ItemScrollController.Held(Scroll));
-        book.Apply(new EnchantScrollMessage.Open(Scroll, type, type == 2, type == 5 ? 3 : 10, type == 1 ? 30u : 100u, 50, 70, [13, 14, 20, 32], [3, 4], 6, 11));
+        book.Apply(new EnchantScrollMessage.Open(Scroll, type, type == 2, type == 5 ? 3 : 10, type == 1 ? 30u : 100u, 50, 70, types > 0 ? AllTypes[..Math.Min(types, AllTypes.Length)] : [13, 14, 20, 32], [3, 4], 6, 11));
     }
 
     void OpenEnchant(ItemScrollController.Held held)
@@ -308,8 +318,9 @@ public partial class ScrollWindowDriver : WorkWindowDriver
     void FillRemake(bool pet, bool main)
     {
         ItemRemakeScrollData RowOf(ItemData d) => Tables.RemakeScroll(d.FunctionArgInt(0, 0));
-        var scroll = ScrollFor("ItemRemakeScroll", d => RowOf(d) is { } r && r.PetKind != 0 == pet && r.Items.Length == 0 && (pet || r.Slots.Contains(main ? 0x20u : 0xdu) && r.LockOption != 0 && r.LevelMin <= 60 && (r.LevelMax == 0 || r.LevelMax >= 50)))
-            ?? ScrollFor("ItemRemakeScroll", d => RowOf(d) is { } r && r.PetKind != 0 == pet && (!main || r.Slots.Contains(0x20u)));
+        int most = types == 0 || pet ? 0 : MostTypes("ItemRemakeScroll", d => RowOf(d) is { Items.Length: 0 } r ? r.Slots : null);
+        var scroll = ScrollFor("ItemRemakeScroll", d => RowOf(d) is { } r && r.Slots.Length >= most && r.PetKind != 0 == pet && r.Items.Length == 0 && (pet || r.Slots.Contains(main ? 0x20u : 0xdu) && r.LockOption != 0 && r.LevelMin <= 60 && (r.LevelMax == 0 || r.LevelMax >= 50)))
+            ?? ScrollFor("ItemRemakeScroll", d => RowOf(d) is { } r && r.Slots.Length >= most && r.PetKind != 0 == pet && (!main || r.Slots.Contains(0x20u)));
         var row = scroll == null ? null : RowOf(scroll);
         foreach (int feature in new[] { 0x86, 0x87, 0x88, 0x89, 0x8a, 0x8b, 0x9b }) Field<UiModel>("hudModel").Features.Add(feature);
         keepers = 1;
@@ -421,6 +432,11 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         switch (name)
         {
             case "open": await Opened(a[0]); break;
+            case "grown":
+                Check(Grown > 30, "the window is higher for its long list");
+                Check(At(0, window.Plan.Button.Y + window.Plan.Button.Height * 0.7 + Grown).Y <= GetViewport().GetVisibleRect().Size.Y, "its button is on the stage");
+                break;
+            case "types": types = Int(a, 0, 0); break;
             case "put": window.Pick(First + Int(a, 0, 0)); break;
             case "press": var b = window.Plan.Button; await Click(b.X + b.Width / 2, b.Y + b.Height / 2 + Grown, Int(a, 0)); break;
             case "over": var o = window.Plan.Button; Move(At(o.X + o.Width / 2, o.Y + o.Height / 2)); break;

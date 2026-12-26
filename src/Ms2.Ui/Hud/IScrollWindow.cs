@@ -51,6 +51,8 @@ public sealed record ScrollBoard
     public IReadOnlyList<ScrollSlot> Slots { get; init; } = [];
     /// <summary>The texts by the names of the movie's fields. A field without one keeps what its layout says.</summary>
     public IReadOnlyList<(string Field, string Text)> Texts { get; init; } = [];
+    /// <summary>The text of <see cref="ScrollPlan.Grows"/>, also while it is not out: the window keeps the height it has from it.</summary>
+    public string Longest { get; init; } = "";
     /// <summary>What the scroll changes of the item, a value each.</summary>
     public IReadOnlyList<ScrollChange> Changes { get; init; } = [];
     public ScrollValues Values { get; init; }

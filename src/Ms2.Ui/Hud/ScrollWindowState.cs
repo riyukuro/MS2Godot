@@ -59,7 +59,7 @@ public abstract class ScrollWindowState : IScrollWindow
         Board = board;
         var what = ScrollDirty.None;
         if (was.Page != board.Page || ReferenceEquals(was, ScrollBoard.Empty)) what |= ScrollDirty.Page | ScrollDirty.Texts | ScrollDirty.Slots;
-        if (was.Title != board.Title || was.ItemName != board.ItemName || !was.Texts.SequenceEqual(board.Texts)) what |= ScrollDirty.Texts;
+        if (was.Title != board.Title || was.ItemName != board.ItemName || was.Longest != board.Longest || !was.Texts.SequenceEqual(board.Texts)) what |= ScrollDirty.Texts;
         // the same item can look different: its lock, its count
         what |= ScrollDirty.Slots;
         if (was.Label != board.Label || was.Price != board.Price || was.On != board.On || was.Waiting != board.Waiting) what |= ScrollDirty.Button;
