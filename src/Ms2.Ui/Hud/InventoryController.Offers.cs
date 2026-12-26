@@ -10,7 +10,7 @@ public enum BagMain
 }
 
 /// <summary>What can be done to change an item.</summary>
-public enum BagChange { Enchant, Attributes, Sockets, Empower, Transfer, LimitBreak }
+public enum BagChange { Enchant, Attributes, Sockets, Empower, Transfer, LimitBreak, Lapenshard }
 
 /// <summary>
 /// The answer to "what can be done with this item now", for a window that has buttons where the PC has the right click, the double
@@ -124,6 +124,7 @@ public sealed partial class InventoryController
         if (Feature(0x10d) && d.UnlimitedEnchantMaxGrade != 0 && item.UnlimitedEnchantLevel != d.UnlimitedEnchantMaxGrade
             && (item.UnlimitedEnchantLevel != 0 || Model.Tables.ItemOptions.IsMaxGrade(item)))
             into.Add(BagChange.LimitBreak);
+        if (Feature(LapenshardSystemController.FeatureId) && d.IsLapenshard) into.Add(BagChange.Lapenshard);
     }
 
     /// <summary>The option group Change Attributes rolls, as its dialog asks for it.</summary>
@@ -148,6 +149,7 @@ public sealed partial class InventoryController
         BagChange.Sockets => "$s_inventory_item_socket_and_gemstone",
         BagChange.Empower => "$s_inventory_item_merge",
         BagChange.Transfer => "$s_inventory_item_enchant_transform",
+        BagChange.Lapenshard => LapenshardWindowState.TitleKey,
         _ => "$s_inventory_unlimited_enchant",
     });
 
@@ -159,6 +161,7 @@ public sealed partial class InventoryController
         BagChange.Sockets => "onClickItemSocketAndGem",
         BagChange.Empower => "onClickItemMerge",
         BagChange.Transfer => "onClickItemEnchantTransform",
+        BagChange.Lapenshard => "onClickLapenshard",
         _ => "onClickUnlimitedEnchant",
     };
 

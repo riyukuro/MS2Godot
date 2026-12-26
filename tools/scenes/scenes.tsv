@@ -29,6 +29,7 @@ enchant_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OP
 board_window	-		--options-file @OPTS@ --window-ui=native --window limit ;; --options-file @OPTS@ --window-ui=classic --window limit ;; --options-file @OPTS@ --window-ui=native --window transfer ;; --options-file @OPTS@ --window-ui=classic --window transfer	420
 break_window	-		--options-file @OPTS@ --window-ui=native --window dismantle ;; --options-file @OPTS@ --window-ui=classic --window dismantle ;; --options-file @OPTS@ --window-ui=native --window donation ;; --options-file @OPTS@ --window-ui=classic --window donation	420
 socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
+lapenshard_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
 quest_window	-		--options-file @OPTS@ ;; --options-file @OPTS@ --part align,texts,life	420
 community_window	-		--options-file @OPTS@ ;; --options-file @OPTS@ --part align,texts,reopen ;; --options-file @OPTS@ --part sounds	600
 guild_window	-		--options-file @OPTS@ --size 1280x720 --part align ;; --options-file @OPTS@ --size 1920x1080 --part house ;; --options-file @OPTS@ ;; --options-file @OPTS@ --window-ui=native --text 150 --old-guilds	900

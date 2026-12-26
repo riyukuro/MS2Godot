@@ -31,6 +31,7 @@ public partial class HudScene
         Prepare(limitBreakLook);
         Prepare(transferLook);
         Prepare(socketLook);
+        Prepare(lapenshardLook);
         Prepare(dismantleLook);
         Prepare(donationLook);
         void Prepare(DrawnLook look)
@@ -95,6 +96,7 @@ public partial class HudScene
         if (PhoneLimitBreak != null) reopenUnlimitedEnchant?.Invoke();
         if (PhoneTransfer != null) reopenEnchantTransform?.Invoke();
         if (PhoneSocket != null) reopenItemSocketSystem?.Invoke();
+        if (PhoneLapenshard != null) reopenLapenshard?.Invoke();
         if (PhoneBreak != null) reopenItemBreak?.Invoke();
     }
 
@@ -104,6 +106,7 @@ public partial class HudScene
         if (UnlimitedEnchantOpen && (unlimitedEnchant.Native != null) == Settings.OriginalInventory) reopenUnlimitedEnchant?.Invoke();
         if (EnchantTransformOpen && (enchantTransform.Native != null) == Settings.OriginalInventory) reopenEnchantTransform?.Invoke();
         if (ItemSocketSystemOpen && (itemSocketSystem.Native != null) == Settings.OriginalInventory) reopenItemSocketSystem?.Invoke();
+        if (LapenshardOpen && (lapenshard.Native != null) == Settings.OriginalInventory) reopenLapenshard?.Invoke();
         ShowBreakWindow();
     }
 }

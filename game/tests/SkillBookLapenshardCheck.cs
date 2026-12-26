@@ -27,6 +27,7 @@ public partial class SkillBookLapenshardCheck : Node
     public override void _Ready()
     {
         GetTree().Root.Size = new Vector2I(1280, 720);   // a headless window is 64x64
+        Settings.OriginalInventory = true;               // the steps look for the button in the movies
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new SkillBookLapenshardDriver());
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
     }

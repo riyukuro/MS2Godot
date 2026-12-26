@@ -149,7 +149,7 @@ public partial class HudScene
         optionView?.Watch(PhoneScreenSeconds);
         var quests = PhoneQuests;
         var skills = PhoneSkills;
-        PhoneWindow enchant = PhoneEnchant ?? PhoneRemake ?? PhoneEnchantSelect ?? PhoneBoard ?? PhoneWork ?? (PhoneWindow)PhoneSocket;
+        PhoneWindow enchant = PhoneEnchant ?? PhoneRemake ?? PhoneEnchantSelect ?? PhoneBoard ?? PhoneWork ?? (PhoneWindow)PhoneSocket ?? PhoneLapenshard;
         var goods = PhoneShop;
         var market = PhoneMarket;
         var map = PhoneMapPage?.Window;

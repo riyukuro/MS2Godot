@@ -194,10 +194,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     {
         var room = ContentOf(materials);
         int cell = MaterialCell(places), most = M.Text(34), pitch = PhoneKit.LinePitch(most), letters = most;
-        // with room to spare every material stands in the middle of its share; else they fill the row
-        int share = room.W / places, first = cell + 2 * M.Gap <= share ? (share - cell) / 2 : 0, step = (room.W - cell - 2 * first) / (places - 1);
-        // the count keeps clear of its neighbour, and of the edge
-        int wider = Math.Min(step - M.Gap, cell + 2 * first - 2 * M.Gap);
+        var (first, step, wider) = Shares(places, cell);
         // the count keeps its colours, which tell what is missing
         var counts = new PhoneRun[taken.Count][];
         // as one text: the space between two colours counts too
@@ -219,6 +216,22 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
             if (counts[i].Length > 0)
                 materials.Parts.Add(Kit.Line(name + " count", counts[i], letters, box.X + (int)Math.Round((cell - Wide(counts[i])) / 2), box.Bottom, pitch));
         }
+    }
+
+    /// <summary>Where the first of <paramref name="places"/> materials stands, how far it is to the next, and how wide a count may be.</summary>
+    (int First, int Step, int Wider) Shares(int places, int cell)
+    {
+        // with room to spare every material stands in the middle of its share; else they fill the row
+        int wide = ContentOf(materials).W, share = wide / places, first = cell + 2 * M.Gap <= share ? (share - cell) / 2 : 0, step = (wide - cell - 2 * first) / (places - 1);
+        // the count keeps clear of its neighbour, and of the edge
+        return (first, step, Math.Min(step - M.Gap, cell + 2 * first - 2 * M.Gap));
+    }
+
+    /// <summary>These counts can be read under <paramref name="places"/> materials in a row.</summary>
+    protected bool CountsFit(int places, IEnumerable<string> counts)
+    {
+        int wider = Shares(places, MaterialCell(places)).Wider;
+        return counts.All(c => Kit.Width(PhoneMarkup.Text(c ?? ""), M.Least) <= wider);
     }
 
     /// <summary>From one row of materials to the next.</summary>
