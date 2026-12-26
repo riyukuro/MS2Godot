@@ -7,6 +7,8 @@ Subject: [PATCH] Renderer: the table of per-instance shader values grows with
 Every instance with a shader value of its own took sixteen places in a table of fixed size, set for the worst case: 4 MB on
 the graphics card and 5 MB beside it for 16384 instances, and past that an error and wrong colours. An instance takes as many
 places as its materials declare now, none if they declare none, and the table starts at 64 KB and doubles when it is full.
+A block of each size looks for room from where the last one of that size found it, so holes that are too small cost no search.
+The end is 128 MB, half a million instances with sixteen values each: one line says so, and the ones past it have no values.
 The sets of fog, sky and particles that hold the buffer are made again after it grew. The project setting for the size counts
 only for the Compatibility renderer, which keeps its fixed table.
 
@@ -18,17 +20,17 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
  .../dummy/storage/material_storage.h          |   2 +-
  servers/rendering/instance_uniforms.cpp       |  15 ++-
  servers/rendering/instance_uniforms.h         |   2 +
- .../rendering/renderer_rd/environment/fog.cpp |  37 ++++--
+ .../rendering/renderer_rd/environment/fog.cpp |  37 +++--
  .../rendering/renderer_rd/environment/fog.h   |   1 +
  .../rendering/renderer_rd/environment/sky.cpp |   8 ++
  .../rendering/renderer_rd/environment/sky.h   |   1 +
  .../forward_clustered/render_raytracing.cpp   |   2 +-
- .../storage_rd/material_storage.cpp           | 115 ++++++++++++------
- .../renderer_rd/storage_rd/material_storage.h |  18 ++-
+ .../storage_rd/material_storage.cpp           | 127 +++++++++++++-----
+ .../renderer_rd/storage_rd/material_storage.h |  21 ++-
  .../storage_rd/particles_storage.cpp          |  38 ++++--
  .../storage_rd/particles_storage.h            |   1 +
  servers/rendering/storage/material_storage.h  |   3 +-
- 16 files changed, 182 insertions(+), 75 deletions(-)
+ 16 files changed, 195 insertions(+), 77 deletions(-)
 
 diff --git a/doc/classes/ProjectSettings.xml b/doc/classes/ProjectSettings.xml
 index 83d14ee..e405f38 100644
@@ -293,7 +295,7 @@ index 2a719d3..b6adc7e 100644
  		const bool reuse = p_kept.instance_uniforms != 0 && p_kept.instance_uniforms_version == p_view.instance_uniforms_version;
  		if (first + count <= values.size()) {
 diff --git a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
-index 119e86a..4aa5dfc 100644
+index 119e86a..e45cac5 100644
 --- a/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
 +++ b/servers/rendering/renderer_rd/storage_rd/material_storage.cpp
 @@ -1606,13 +1606,9 @@ MaterialStorage::MaterialStorage() {
@@ -313,7 +315,7 @@ index 119e86a..4aa5dfc 100644
  }
  
  MaterialStorage::~MaterialStorage() {
-@@ -1646,31 +1642,65 @@ bool MaterialStorage::free(RID p_rid) {
+@@ -1646,31 +1642,73 @@ bool MaterialStorage::free(RID p_rid) {
  /* GLOBAL SHADER UNIFORM API */
  
  int32_t MaterialStorage::_global_shader_uniform_allocate(uint32_t p_elements) {
@@ -331,7 +333,9 @@ index 119e86a..4aa5dfc 100644
 -
 -			if (!valid) {
 -				continue; //if not valid, idx is in new position
-+	uint32_t idx = global_shader_uniforms.buffer_first_free;
++	ERR_FAIL_COND_V(p_elements == 0 || p_elements > GlobalShaderUniforms::BUFFER_MAX_ELEMENTS, -1);
++	uint32_t &first = global_shader_uniforms.buffer_first_free[p_elements];
++	uint32_t idx = first;
 +	while (idx + p_elements <= global_shader_uniforms.buffer_size || _global_shader_uniform_grow(idx + p_elements)) {
 +		// The first element in use of the range, if any.
 +		uint32_t i = 0;
@@ -339,26 +343,32 @@ index 119e86a..4aa5dfc 100644
 +			i++;
 +		}
 +		if (i == p_elements) {
-+			if (idx == global_shader_uniforms.buffer_first_free) {
-+				global_shader_uniforms.buffer_first_free += p_elements;
++			first = idx + p_elements;
++			for (i = 0; i < p_elements; i++) {
++				global_shader_uniforms.buffer_usage[idx + i].elements = p_elements - i;
  			}
 -
  			return idx;
 -		} else {
 -			idx += global_shader_uniforms.buffer_usage[idx].elements;
  		}
-+		if (i == 0 && idx == global_shader_uniforms.buffer_first_free) {
-+			global_shader_uniforms.buffer_first_free += global_shader_uniforms.buffer_usage[idx].elements;
-+		}
 +		idx += i + global_shader_uniforms.buffer_usage[idx + i].elements;
  	}
  
++	first = idx;
  	return -1;
  }
  
 +void MaterialStorage::_global_shader_uniform_release(int32_t p_index) {
-+	global_shader_uniforms.buffer_usage[p_index].elements = 0;
-+	global_shader_uniforms.buffer_first_free = MIN(global_shader_uniforms.buffer_first_free, uint32_t(p_index));
++	const uint32_t elements = global_shader_uniforms.buffer_usage[p_index].elements;
++	for (uint32_t i = 0; i < elements; i++) {
++		global_shader_uniforms.buffer_usage[p_index + i].elements = 0;
++	}
++	// A block that fits now can start in free elements before the released ones.
++	for (uint32_t i = 1; i <= GlobalShaderUniforms::BUFFER_MAX_ELEMENTS; i++) {
++		const uint32_t start = uint32_t(p_index) - MIN(uint32_t(p_index), i - 1);
++		global_shader_uniforms.buffer_first_free[i] = MIN(global_shader_uniforms.buffer_first_free[i], start);
++	}
 +}
 +
 +bool MaterialStorage::_global_shader_uniform_grow(uint32_t p_min_size) {
@@ -396,16 +406,17 @@ index 119e86a..4aa5dfc 100644
  void MaterialStorage::_global_shader_uniform_store_in_buffer(int32_t p_index, RSE::GlobalShaderParameterType p_type, const Variant &p_value) {
  	switch (p_type) {
  		case RSE::GLOBAL_VAR_TYPE_BOOL: {
-@@ -1924,7 +1954,7 @@ void MaterialStorage::global_shader_parameter_add(const StringName &p_name, RSE:
+@@ -1924,8 +1962,7 @@ void MaterialStorage::global_shader_parameter_add(const StringName &p_name, RSE:
  
  		//is vector, allocate in buffer and update index
  		gv.buffer_index = _global_shader_uniform_allocate(gv.buffer_elements);
 -		ERR_FAIL_COND_MSG(gv.buffer_index < 0, vformat("Failed allocating global variable '%s' out of buffer memory. Consider increasing it in the Project Settings.", String(p_name)));
+-		global_shader_uniforms.buffer_usage[gv.buffer_index].elements = gv.buffer_elements;
 +		ERR_FAIL_COND_MSG(gv.buffer_index < 0, vformat("Failed allocating global variable '%s' out of buffer memory.", String(p_name)));
- 		global_shader_uniforms.buffer_usage[gv.buffer_index].elements = gv.buffer_elements;
  		_global_shader_uniform_store_in_buffer(gv.buffer_index, gv.type, gv.value);
  		_global_shader_uniform_mark_buffer_dirty(gv.buffer_index, gv.buffer_elements);
-@@ -1942,7 +1972,7 @@ void MaterialStorage::global_shader_parameter_remove(const StringName &p_name) {
+ 
+@@ -1942,7 +1979,7 @@ void MaterialStorage::global_shader_parameter_remove(const StringName &p_name) {
  	const GlobalShaderUniforms::Variable &gv = global_shader_uniforms.variables[p_name];
  
  	if (gv.buffer_index >= 0) {
@@ -414,7 +425,7 @@ index 119e86a..4aa5dfc 100644
  		global_shader_uniforms.must_update_buffer_materials = true;
  	} else {
  		global_shader_uniforms.must_update_texture_materials = true;
-@@ -2152,13 +2182,14 @@ int32_t MaterialStorage::global_shader_uniform_get_buffer_index(const StringName
+@@ -2152,13 +2189,17 @@ int32_t MaterialStorage::global_shader_uniform_get_buffer_index(const StringName
  	return v->buffer_index;
  }
  
@@ -425,16 +436,19 @@ index 119e86a..4aa5dfc 100644
 -	global_shader_uniforms.instance_buffer_pos[p_instance] = pos; //save anyway
 +	ERR_FAIL_COND_V(p_elements <= 0 || p_elements > ShaderLanguage::MAX_INSTANCE_UNIFORM_INDICES, -1);
 +	int32_t pos = _global_shader_uniform_allocate(p_elements);
-+	ERR_FAIL_COND_V_MSG(pos < 0, -1, "Too many instances using shader instance variables.");
++	if (pos < 0) {
++		// Said once: every instance made from here on comes to this.
++		ERR_PRINT_ONCE("Too many instances using shader instance variables. The ones made last are drawn without theirs.");
++		return -1;
++	}
 +	global_shader_uniforms.instance_buffer_pos[p_instance] = pos;
-+	global_shader_uniforms.buffer_usage[pos].elements = p_elements;
  	global_shader_uniforms.instance_version++;
 -	ERR_FAIL_COND_V_MSG(pos < 0, -1, "Too many instances using shader instance variables. Increase buffer size in Project Settings.");
 -	global_shader_uniforms.buffer_usage[pos].elements = ShaderLanguage::MAX_INSTANCE_UNIFORM_INDICES;
  	return pos;
  }
  
-@@ -2166,7 +2197,7 @@ void MaterialStorage::global_shader_parameters_instance_free(RID p_instance) {
+@@ -2166,7 +2207,7 @@ void MaterialStorage::global_shader_parameters_instance_free(RID p_instance) {
  	ERR_FAIL_COND(!global_shader_uniforms.instance_buffer_pos.has(p_instance));
  	int32_t pos = global_shader_uniforms.instance_buffer_pos[p_instance];
  	if (pos >= 0) {
@@ -443,7 +457,7 @@ index 119e86a..4aa5dfc 100644
  	}
  	global_shader_uniforms.instance_buffer_pos.erase(p_instance);
  	global_shader_uniforms.instance_version++;
-@@ -2181,7 +2212,7 @@ void MaterialStorage::global_shader_parameters_instance_update(RID p_instance, i
+@@ -2181,7 +2222,7 @@ void MaterialStorage::global_shader_parameters_instance_update(RID p_instance, i
  	if (pos < 0) {
  		return; //again, not allocated, ignore
  	}
@@ -452,7 +466,7 @@ index 119e86a..4aa5dfc 100644
  
  	Variant::Type value_type = p_value.get_type();
  	ERR_FAIL_COND_MSG(p_value.get_type() > Variant::COLOR, "Unsupported variant type for instance parameter: " + Variant::get_type_name(value_type)); //anything greater not supported
-@@ -2235,10 +2266,26 @@ void MaterialStorage::global_shader_parameters_instance_update(RID p_instance, i
+@@ -2235,10 +2276,26 @@ void MaterialStorage::global_shader_parameters_instance_update(RID p_instance, i
  	global_shader_uniforms.instance_version++;
  }
  
@@ -481,21 +495,31 @@ index 119e86a..4aa5dfc 100644
  			// 25% of regions dirty, just update all buffer
  			RD::get_singleton()->buffer_update(global_shader_uniforms.buffer, 0, sizeof(GlobalShaderUniforms::Value) * global_shader_uniforms.buffer_size, global_shader_uniforms.buffer_values);
 diff --git a/servers/rendering/renderer_rd/storage_rd/material_storage.h b/servers/rendering/renderer_rd/storage_rd/material_storage.h
-index c7e70bf..b2da46b 100644
+index c7e70bf..a7db22a 100644
 --- a/servers/rendering/renderer_rd/storage_rd/material_storage.h
 +++ b/servers/rendering/renderer_rd/storage_rd/material_storage.h
-@@ -223,7 +223,9 @@ private:
+@@ -223,7 +223,10 @@ private:
  
  	struct GlobalShaderUniforms {
  		enum {
 -			BUFFER_DIRTY_REGION_SIZE = 1024
 +			BUFFER_DIRTY_REGION_SIZE = 1024,
 +			BUFFER_START_SIZE = 4 * BUFFER_DIRTY_REGION_SIZE,
++			BUFFER_MAX_ELEMENTS = ShaderLanguage::MAX_INSTANCE_UNIFORM_INDICES, // Of one block.
 +			BUFFER_MAX_SIZE = 1 << 23, // 128 MiB, the storage buffer range every Vulkan device allows.
  		};
  		struct Variable {
  			HashSet<RID> texture_materials; // materials using this
-@@ -271,7 +273,10 @@ private:
+@@ -259,7 +262,7 @@ private:
+ 		};
+ 
+ 		struct ValueUsage {
+-			uint32_t elements = 0;
++			uint32_t elements = 0; // From here to the end of the block in use, 0 when free.
+ 		};
+ 
+ 		List<RID> materials_using_buffer;
+@@ -271,7 +274,10 @@ private:
  		bool *buffer_dirty_regions = nullptr;
  		uint32_t buffer_dirty_region_count = 0;
  
@@ -503,11 +527,11 @@ index c7e70bf..b2da46b 100644
 +		// In elements. The CPU copy doubles when an allocation finds no room; the GPU buffer follows in the next update.
 +		uint32_t buffer_size = 0;
 +		uint32_t gpu_buffer_size = 0;
-+		uint32_t buffer_first_free = 0; // Every element before it is in use.
++		uint32_t buffer_first_free[BUFFER_MAX_ELEMENTS + 1] = {}; // By a block's size: no block of that size fits at an earlier element.
  
  		bool must_update_texture_materials = false;
  		bool must_update_buffer_materials = false;
-@@ -281,6 +286,9 @@ private:
+@@ -281,6 +287,9 @@ private:
  	} global_shader_uniforms;
  
  	int32_t _global_shader_uniform_allocate(uint32_t p_elements);
@@ -517,7 +541,7 @@ index c7e70bf..b2da46b 100644
  	void _global_shader_uniform_store_in_buffer(int32_t p_index, RSE::GlobalShaderParameterType p_type, const Variant &p_value);
  	void _global_shader_uniform_mark_buffer_dirty(int32_t p_index, int32_t p_elements);
  
-@@ -494,12 +502,16 @@ public:
+@@ -494,12 +503,16 @@ public:
  	virtual void global_shader_parameters_load_settings(bool p_load_textures = true) override;
  	virtual void global_shader_parameters_clear() override;
  
