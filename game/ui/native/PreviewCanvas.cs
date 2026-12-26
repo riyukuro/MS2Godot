@@ -102,7 +102,7 @@ sealed partial class PreviewCanvas : RewardCanvas
     void DrawWords()
     {
         words.Clear();
-        if (win.Board.Message.Length > 0) DrawRich(words, Field(Only(pics, Dialog, "m_message")), Escaped(win.Board.Message), Vector2.Zero, bottom: true);
+        if (win.Board.Message.Length > 0) DrawRich(words, Field(Only(pics, Dialog, "m_message")), Plain(win.Board.Message), Vector2.Zero, bottom: true);
     }
 
     void DrawSkins()

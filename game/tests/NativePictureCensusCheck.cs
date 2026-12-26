@@ -16,7 +16,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless census (res://tests/native_picture_census.tscn) of everything the native windows (bag, skill book, character, bank, storage cube,
 /// shop, black market, world map, quest journal, friends and their question, quest tracker, party frames, target bar, own buffs, item tooltip, npc talk, minimap, main bar, experience bars,
-/// chat, group chats and their bar, phone chat, message boxes, options)
+/// chat, group chats and their bar, phone chat, message boxes, options, system lines, announcement, ticker, whisper notes)
 /// draw from the player's UI packs. A picture that lacks a part closes the native window for the session and the original one opens
 /// (<see cref="NativePictures.Broken"/>), so nothing the shipped packs hold may be missing:
 /// <list type="bullet">
@@ -89,6 +89,10 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, TargetBarCanvas.Movie, TargetBarCanvas.Ask, typeof(TargetBarCanvas));
         Walk(set, assets, KillCountCanvas.Movie, KillCountCanvas.Ask, typeof(KillCountCanvas));
         Walk(set, assets, CastBarCanvas.Movie, CastBarCanvas.Ask, typeof(CastBarCanvas));
+        Walk(set, assets, SystemTextCanvas.Movie, SystemTextCanvas.Ask, typeof(SystemTextCanvas));
+        Walk(set, assets, TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, typeof(TopLayerNotifyCanvas));
+        Walk(set, assets, CommunityPopupCanvas.Movie, CommunityPopupCanvas.Ask, typeof(CommunityPopupCanvas));
+        Walk(set, assets, WhisperNotifyCanvas.Movie, WhisperNotifyCanvas.Ask, typeof(WhisperNotifyCanvas));
         Walk(set, assets, PartyCanvas.Movie, PartyCanvas.Ask, typeof(PartyCanvas));
         Walk(set, assets, QuestGuideCanvas.Movie, QuestGuideCanvas.Ask, typeof(QuestGuideCanvas));
         Walk(set, assets, "CommonTooltip", ItemTooltipCanvas.Ask, typeof(ItemTooltipCanvas), typeof(ItemTooltipLayout));
@@ -168,7 +172,7 @@ public partial class NativePictureCensusCheck : Node
         var layouts = new NativeArt(assets);
         var pics = new NativePictures(layouts, movie);
         var left_ = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        int frames = 0, quads = 0;
+        int frames = 0, quads = 0, texts = 0;
         var seen = new HashSet<(string, int)>();
         var queue = new Queue<string>(symbols.Where(s => s.Length > 0).OrderBy(s => s, StringComparer.Ordinal));
         pics.Prepare(p =>
@@ -179,7 +183,7 @@ public partial class NativePictureCensusCheck : Node
                 for (int f = Math.Max(1, p.Timeline(symbol).Frames) - 1; f >= 0; f--)
                 {
                     var pic = p.Get(symbol, f, Transform2D.Identity, f);
-                    frames++; quads += pic.Quads.Count;
+                    frames++; quads += pic.Quads.Count; texts += pic.Texts.Count;
                     foreach (string what in pic.Left)
                         if (!NeverShown(movie, what) && !Stepped(movie, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
                             left_.TryAdd($"{symbol}: {what}", $"frame {f}, children {string.Join(" ", (found.Scope.Symbol(found.Id)?["timeline"]?["children"] as JsonArray)?.Select(c => (string)c["name"] ?? "-").Distinct() ?? [])}");
@@ -192,7 +196,8 @@ public partial class NativePictureCensusCheck : Node
         foreach (var (what, where) in left_) fails.Add($"{at}: {what} ({where})");
         foreach (string file in pics.AtlasFiles().Concat(art.Pictures.AtlasFiles()).Distinct())
             if (assets.Packs.FindByFileName("Resource/Gfx", file) == null) fails.Add($"{at}: no atlas {file}");
-        if (seen.Count == 0 || quads == 0) fails.Add($"{at}: nothing walked");
-        GD.Print($"native picture census: {at}: {symbols.Count} names, {seen.Count} symbols, {frames} frames, {quads} pieces, {left_.Count} not whole");
+        // the announcement is a text and nothing else
+        if (seen.Count == 0 || (movie == TopLayerNotifyCanvas.Movie ? texts : quads) == 0) fails.Add($"{at}: nothing walked");
+        GD.Print($"native picture census: {at}: {symbols.Count} names, {seen.Count} symbols, {frames} frames, {quads} pieces, {texts} texts, {left_.Count} not whole");
     }
 }

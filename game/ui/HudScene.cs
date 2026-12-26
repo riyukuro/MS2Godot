@@ -182,6 +182,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareBuffArt();
         PrepareTargetBarArt();
         PrepareKillCastArt();
+        PrepareSystemTextArt();
         PrepareChatArt();
         PrepareGroupChatArt();
         PreparePhoneChatArt();
@@ -1980,7 +1981,7 @@ public partial class HudScene : Node, IUiStageHost
         SlotCanvas("SystemTextLayer", UiCanvasOrder.SystemText, systemTextSlot);
         topLayerSlot = new DepthSlot { Name = "uitoplayernotify", Layer = Ms2.Ui.CommonDepth.TopLayerNotify, MouseFilter = Control.MouseFilterEnum.Ignore };
         SlotCanvas("TopLayerNotifyLayer", UiCanvasOrder.TopLayerNotify, topLayerSlot);
-        TopLayer ??= new Ms2.Ui.Hud.TopLayerNotifyController { LoadMovie = LoadTopLayer, UnloadMovie = UnloadTopLayer };
+        TopLayer ??= new Ms2.Ui.Hud.TopLayerNotifyController { LoadMovie = LoadTopLayer, UnloadMovie = UnloadTopLayer, TickMs = () => (uint)Time.GetTicksMsec() };
         CommunityPopupSlot(ui);
         if (SystemText != null) return;     // unloaded by a field move: loaded again at the new field's load complete
         SystemText = new Ms2.Ui.Hud.SystemTextController
@@ -2076,7 +2077,7 @@ public partial class HudScene : Node, IUiStageHost
     void LoadTopLayer()
     {
         if (topLayer != null || topLayerSlot == null || !IsInstanceValid(topLayerSlot)) return;
-        topLayer = new MovieDialog(assets, TopLayer, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        topLayer = NewTopLayer();
         topLayerSlot.AddChild(topLayer);
     }
 
@@ -2094,9 +2095,7 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>UISystemText::vfunc_2 (via UIHeadUpDisplay): its movie loads; OnLoadComplete replays a parked line.</summary>
     void LoadSystemText()
     {
-        systemText = new MovieDialog(assets, SystemText, NewModel(hudModel), ScreenMode.PixelSize(GetWindow()))   // $MyPCName reads the local player
-            { PlacedByOwner = true };
-        systemText.View.Ticked = TickPhoneNotices;
+        systemText = NewSystemText();
         systemTextSlot.AddChild(systemText);
     }
 
@@ -7106,6 +7105,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareGroupWindowArt();
         PreparePartyWindowArt();
         PrepareCommunityArt();
+        PrepareNoticeArts();
         World.NpcTalk.PrepareArt(assets);
         MessageBoxLayer.Instance?.PrepareArt();
         if (phoneArtIn > 0 && --phoneArtIn == 0) PhoneUi.Prepare(assets, GetWindow());
@@ -8320,6 +8320,8 @@ public partial class HudScene : Node, IUiStageHost
         TickPhotoMode();                                      // client-only Photo Mode exit guards
         ChatLog.Process();                                    // UIMessengerBrowser::vfunc_15
         if (CommunityPopup is { IsOpen: true }) CommunityPopup.Tick(delta);   // UICommunityPopup::vfunc_15
+        TickNativeTicker();
+        TickNativeWhisperNotes();
         foreach (var (_, c) in messengers) c.Process();      // UIMessenger::vfunc_15
         groupBrowser?.Process();                              // UIGroupMessengerBrowser::vfunc_15
         TickPhoneChat(delta);
@@ -8423,6 +8425,10 @@ public partial class HudScene : Node, IUiStageHost
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
         SystemText?.HideFieldName(PhoneWindows.Covers);
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry
+        TopLayer?.Native?.Step();
+        TickNativeAnnouncement();            // before the lines, which stand under it on a phone
+        SystemText?.Native?.Step();
+        TickNativeNotices();
         mastery?.Process(Godot.Time.GetTicksMsec());
         CastingBar?.Process();               // UICastingBar::vfunc_15: an expired cast finishes
         GuideEvent?.Process();                // UIGuideEvent::vfunc_15: the arrows, the summary's expiry

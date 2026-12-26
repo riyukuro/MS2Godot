@@ -27,6 +27,7 @@ public partial class HudScene
             LoadMovie = LoadCommunityPopup,
             UnloadMovie = UnloadCommunityPopup,
             OpenUrl = NavigatePopup,   // UIWebBrowserPopup (0x4f40) Navigate(url, 1)
+            TickMs = () => (uint)Time.GetTicksMsec(),
         };
         if (communityPopup != null && !IsInstanceValid(communityPopup)) communityPopup = null;
         if (CommunityPopup.IsOpen && communityPopup == null) LoadCommunityPopup();
@@ -45,7 +46,7 @@ public partial class HudScene
     void LoadCommunityPopup()
     {
         if (communityPopup != null || communityPopupSlot == null || !IsInstanceValid(communityPopupSlot)) return;
-        communityPopup = new MovieDialog(assets, CommunityPopup, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        communityPopup = NewCommunityPopup();
         communityPopupSlot.AddChild(communityPopup);
     }
 

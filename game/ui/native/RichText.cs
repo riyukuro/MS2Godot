@@ -74,13 +74,13 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
     public string Text { get; internal set; } = "";
     internal Link[] Links = System.Array.Empty<Link>();
 
-    /// <summary>Where its last line with room in <paramref name="height"/> ends. A text field draws a line only whole, half a
+    /// <summary>How many of its lines have room in <paramref name="height"/>. A text field draws a line only whole, half a
     /// gutter over its room at most; its first line always shows.</summary>
-    internal float WholeLines(float height)
+    internal int WholeLines(float height)
     {
         int n = 1;
         while (n < Lines.Length && Lines[n].Bottom <= height + 1) n++;
-        return Lines[n - 1].Bottom;
+        return n;
     }
 
     /// <summary>The line at <paramref name="y"/> under the block's top, the nearest one beside it; -1 without lines.</summary>
@@ -439,9 +439,10 @@ public sealed partial class TextPainter
     /// the text's room, <paramref name="lower"/> moves them down; <paramref name="stretch"/> is the field's own scale, which
     /// stretches the block as a whole. <paramref name="top"/> is where the item's own top is on the screen, in its pixels, when that is
     /// not a whole one: an underline is one row of the screen. <paramref name="partOfMore"/>: the
-    /// block is one of several the movie has in one field, which places one line as it places many.</summary>
+    /// block is one of several the movie has in one field, which places one line as it places many. <paramref name="rows"/>: only its
+    /// first so many lines.</summary>
     public void Draw(Rid ci, PaintStyle style, RichText block, Rect2 field, Vector2 start, Color color, List<Texture2D> pages,
-        HorizontalAlignment? align = null, float shrink = 1, float lower = 0, Vector2? stretch = null, float top = 0, bool partOfMore = false)
+        HorizontalAlignment? align = null, float shrink = 1, float lower = 0, Vector2? stretch = null, float top = 0, bool partOfMore = false, int rows = int.MaxValue)
     {
         if (block.Lines.Length == 0) return;
         int ramp = (int)TextNode.CachedSize(style.Size * Scale, false);
@@ -464,13 +465,14 @@ public sealed partial class TextPainter
         if (whole) at = at with { At = at.At + new Vector2(Slack(block.Lines[0], to, inner, 0) * at.Size.X, 0) };
         float Start(RichText.Line line) => whole ? 0 : Slack(line, to, inner, exact ? 0 : k);
         var ts = TextServerManager.GetPrimaryInterface();
+        var shown = block.Lines.AsSpan(0, Math.Min(rows, block.Lines.Length));
         if (shadow)
         {
-            foreach (var line in block.Lines)
+            foreach (var line in shown)
                 Pass(ts, at, block, line, style, Start(line), style.ShadowColor, true);
             block.Shadowed = true;
         }
-        foreach (var line in block.Lines)
+        foreach (var line in shown)
             Pass(ts, at, block, line, style, Start(line), color, false);
         RenderingServer.CanvasItemAddSetTransform(ci, Transform2D.Identity);
     }

@@ -41,8 +41,11 @@ also while playing. A part whose pictures are not in the player's files falls ba
 - The canvases are in this folder: `BuffIconCanvas`, `TargetBarCanvas`, `CastBarCanvas`, `KillCountCanvas`, `ExpBarCanvas`, and for
   the main bar `MainInfoCanvas` (HP, SP, EP, mount, message line), `SlotRow` (any set of slots, also without the bar), `MainBarCanvas`
   (buttons and page), `PadCanvas` (the gamepad's pictures) and `DragIcon`.
+- Lines and notices that come, stand and go by a timeline of the movie (`SystemTextCanvas`, `TopLayerNotifyCanvas`, the light of `CommunityPopupCanvas`, `WhisperNotifyCanvas`) are played by `NoticeFilm`: it reads the clip's
+  layers and frames from the player's movie, the canvas writes the texts. It draws only the frame that changed, and nothing at rest.
 - `tests/kill_cast_look.tscn` and `tests/target_bar_look.tscn` step a movie and its canvas by one clock and compare the pixels.
   `tests/main_bar_look.tscn` puts both forms into the same state and compares the pictures (`--only a,b`, `--out DIR`, `--allow N`).
+  `tests/notice_look.tscn` does the same for the lines and notices, frame by frame.
   `tests/main_bar_cost.tscn` counts what a change draws again, and the time and the memory of a frame.
 
 ## A window and the gamepad
