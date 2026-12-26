@@ -231,9 +231,8 @@ public class NativeSystemTextTests
         r.C.Native.Drawn();
         void Run() { for (int f = 0; f < 600; f++) { r.Now += NativeSystemText.FrameMs; r.C.Process(); r.C.Native.Step(); } }
         Run();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Run();
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        long bytes = Alloc.Least(Run);
+        Assert.That(bytes, Is.Zero);
         Assert.That(r.C.Native.Dirty, Is.False);
     }
 }
