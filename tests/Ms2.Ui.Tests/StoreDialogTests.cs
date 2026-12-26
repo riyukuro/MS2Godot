@@ -375,6 +375,25 @@ public partial class StoreDialogTests
         return w;
     }
 
+    /// <summary>A name a player wrote with an angle bracket is searched for and offered as it was typed, not with the codes a
+    /// field that draws markup needs.</summary>
+    [Test]
+    [GameData]
+    public void ANameWithAnAngleBracketIsOfferedAsItWasTyped()
+    {
+        var w = Rig();
+        int pet = Enumerable.Range(60000001, 400).FirstOrDefault(i => w.Model.Tables.Items.Get(i) is { IsPetItem: true });
+        if (pet == 0) Assert.Ignore("no pet item in this data");
+        const string typed = "<3 Rex & \"Co\" >";
+        w.Book.Apply(new StorageMessage.Add(0, Pet(pet, 1, 0, typed)));
+        var h = Load(w.C, w.Model);
+        var offered = w.C.FindMatchingItemNames(Ms2.Formats.Text.JamoSearchText.Of("<3 rex"));
+        Assert.That(offered, Has.Count.EqualTo(1));
+        Assert.That(offered[0], Does.Contain(typed));
+        w.C.OnCallback("OnItemSearch", new object[] { offered[0] });
+        Assert.That((SearchMark(h, w.C, 0), w.Boxes.Count), Is.EqualTo((true, 0)));
+    }
+
     /// <summary>Every key typed looks at every stored item. The text form of a name is made once, so a key costs what reading
     /// the items costs and no string per item.</summary>
     [Test]

@@ -2647,6 +2647,30 @@ public partial class InventoryTests
         Assert.That(SearchOn(h, c, 1), Is.False);
     }
 
+    /// <summary>A name a player wrote with an angle bracket is searched for and offered as it was typed, not with the codes a
+    /// field that draws markup needs.</summary>
+    [Test]
+    [GameData]
+    public void ANameWithAnAngleBracketIsOfferedAsItWasTyped()
+    {
+        Packs();
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        int pet = Enumerable.Range(60000001, 400).FirstOrDefault(i => model.Tables.Items.Get(i) is { IsPetItem: true });
+        if (pet == 0) Assert.Ignore("no pet item in this data");
+        const string typed = "<3 Rex & \"Co\" >";
+        var item = Bag(pet, 64, 0, 1);
+        item.PetName = typed;
+        var (_, c) = DragBag(model, item);
+        var boxes = new List<MessageBoxData>();
+        c.ShowBox = boxes.Add;
+        var offered = c.FindMatchingItemNames(Ms2.Formats.Text.JamoSearchText.Of("<3 rex"));
+        Assert.That(offered, Has.Count.EqualTo(1));
+        Assert.That(offered[0], Does.Contain(typed));
+        c.Search(offered[0]);
+        Assert.That(boxes, Is.Empty, "the name offered is found");
+    }
+
     static string Name(UiModel model, InventoryController c, long uid) => new ItemTooltip(model, 0).Name(c.FindItem(uid));
 
     /// <summary>A-Z of a text upper-cased (what MakeLower undoes).</summary>
