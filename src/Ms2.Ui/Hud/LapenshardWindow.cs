@@ -28,7 +28,9 @@ public readonly record struct LapenHit(LapenPart Part, int Index = 0)
 public sealed class LapenshardWindow : LapenshardWindowState, IDrawnWindow
 {
     public const double Width = 930, Height = 648, BarHeight = 54;
-    public override (double Width, double Height) CentredSize => (Width, Height);
+    /// <summary>What the original centres its window by: its movie is higher than the picture of it.</summary>
+    public const double High = 657;
+    public override (double Width, double Height) CentredSize => (Width, High);
     public const double CloseX = 890, CloseY = 16, CloseWidth = 26, CloseHeight = 27;
     public const double TabX = 12, TabY = 63, TabStep = 120, TabWidth = 119, TabHeight = 31;
     public const double SlotSize = 60, SlotStep = 63;

@@ -154,6 +154,17 @@ public class LapenshardDrawnTests
     }).ToArray();
     static void SentIs(Rig r, params IOutPacket[] want) => Assert.That(Hexes(r.Sent), Is.EqualTo(Hexes(want)));
 
+    /// <summary>The window opens where the original's does: that one is centred by the height of its movie, which is more than its picture.</summary>
+    [GameData]
+    [Test]
+    public void TheWindowOpensWhereTheOriginalDoes()
+    {
+        var (x, y) = new Rig(BoardLook.Movie, null).C.OpenPosition();
+        var (ourX, ourY) = new Rig(BoardLook.Desktop, null).C.OpenPosition();
+        Assert.That(ourY, Is.EqualTo(y).Within(0.6), "from the top");
+        Assert.That(ourX, Is.EqualTo(x).Within(0.6), "from the left");
+    }
+
     [GameData]
     [Test]
     public void ADoubleClickOnTheButtonPaysOnce([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
