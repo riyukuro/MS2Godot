@@ -596,7 +596,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         return board with
         {
             Lines = rows, Fee = FeeText(fee), Sale = SaleDesc(sale),
-            EquipBinding = IngredientEquipName, EquipNeed = TakesEquipment(selected) ? need : 0, EquipCount = PickedText(),
+            EquipBinding = IngredientEquipName, EquipNeed = TakesEquipment(selected) ? need : 0, NoPieces = !TakesEquipment(selected), EquipCount = PickedText(),
         };
     }
 
@@ -640,7 +640,7 @@ public sealed class SocketUnlockPage : ItemSocketSystemPage
         SetBoard(new SocketBoard
         {
             Moment = p.Valid ? SocketMoment.Success : SocketMoment.Fail, Uid = selected.Uid, Binding = SelectedName, Name = ColoredName(selected),
-            Holes = SocketRows(selected), Opening = p.Valid ? p.Slot : -1,
+            Holes = SocketRows(selected), Opening = p.Valid ? p.Slot : -1, NoPieces = !TakesEquipment(selected),
         });
         ClearListSelection(ingredientControl);
         ClearSourceSelection();

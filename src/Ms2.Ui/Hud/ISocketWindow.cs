@@ -28,6 +28,8 @@ public sealed record SocketBoard
     public string EquipBinding { get; init; } = "";
     public string EquipCount { get; init; } = "";
     public int EquipNeed { get; init; }
+    /// <summary>The unlock uses up materials alone, no second piece.</summary>
+    public bool NoPieces { get; init; }
     public IReadOnlyList<BoardLine> Lines { get; init; } = Array.Empty<BoardLine>();
     public IReadOnlyList<SocketHole> Holes { get; init; } = Array.Empty<SocketHole>();
     /// <summary>The socket an unlock opens or opened (-1: none).</summary>

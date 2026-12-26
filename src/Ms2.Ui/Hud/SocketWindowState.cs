@@ -162,9 +162,10 @@ public abstract partial class SocketWindowState : ISocketWindow
     public int ListCount => Owner.ListCount;
     public SocketList List(int list) => lists[list];
 
-    /// <summary>The second list stands there once an item is put in; before and after, its place holds the page's help.</summary>
+    /// <summary>The second list stands there once an item is put in that takes something from it; before, after and for any other item its
+    /// place holds the page's help.</summary>
     public bool ListShown(int list) => list < ListCount
-        && (list == 0 || Board.Moment == SocketMoment.Chosen || Tab == Swap && Board.Moment == SocketMoment.Success);
+        && (list == 0 || (Tab == Unlock ? EquipShown : Board.Moment == SocketMoment.Chosen) || Tab == Swap && Board.Moment == SocketMoment.Success);
     public bool HelpShown => ListCount > 1 && !ListShown(1);
 
     /// <summary>How an item of a list is marked. A click marks its item at once, before the answer.</summary>

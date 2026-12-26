@@ -531,6 +531,55 @@ public partial class ItemSocketSystemDialogTests
         h.PartsFit("done");
     }
 
+    /// <summary>The first piece put in brings the chance in place of the request, also while another one is missing; taken out again,
+    /// the page asks again.</summary>
+    [GameData]
+    [Test]
+    public void TheChanceComesWithTheFirstPiece([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = new Rig(Unlock, look, r => { r.Model.Features.Add(0xfd); Fill(r, Unlock); });
+        r.Hand.Pick(0, 41);
+        Stage(r, Unlock, 41);
+        r.Hand.Run(2);
+        Assert.That((r.C.Board.EquipNeed, r.Hand.State.Asks), Is.EqualTo((2, true)), "none put in");
+        r.Hand.Pick(1, 42);
+        Assert.That(r.Hand.State.Asks, Is.False, "one of two");
+        r.Hand.Pick(1, 43);
+        Assert.That(r.Hand.State.Asks, Is.False, "both");
+        r.Hand.Pick(1, 42);
+        r.Hand.Pick(1, 43);
+        Assert.That(r.Hand.State.Asks, Is.True, "both out again");
+    }
+
+    /// <summary>An item that takes no second piece, and one with every socket open, has no empty list of pieces: the page says why.</summary>
+    [GameData]
+    [Test]
+    public void AnUnlockWithoutPiecesHasNoListOfThem([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = new Rig(Unlock, look, r =>
+        {
+            r.Equip(41, max: 2, open: 2);
+            r.Equip(42, max: 2, open: 0).Data.SkinType = 1;
+            foreach (long uid in new[] { 43, 44 }) r.Equip(uid, max: 2, open: 0);
+        });
+        const string help = "$s_itemsocketsystem_socketunlock_msg_ingredient_slots";
+        var state = r.Hand.State;
+        Assert.That((state.ListShown(1), state.HelpNow), Is.EqualTo((false, help)), "nothing chosen");
+        r.Hand.Pick(0, 41);
+        r.Hand.Run(2);
+        Assert.That((r.C.Board.Notice.Length > 0, state.ListShown(1), state.HelpNow), Is.EqualTo((true, false, help)), "every socket open");
+        r.Hand.Pick(0, 42);
+        Stage(r, Unlock, 42);
+        r.Hand.Run(2);
+        Assert.That((state.ListShown(1), state.HelpNow, state.Asks), Is.EqualTo((false, help + "_no", false)), "materials alone");
+        var texts = Ms2.Formats.World.GameStrings.FlashTable(packs, "en", LobbyFeatures.LocaleOf(packs));
+        Assert.That(texts, Does.ContainKey(help + "_no"), "the data knows the key; its text is empty, so the place stays empty");
+        r.Hand.Pick(0, 43);
+        Stage(r, Unlock, 43);
+        r.Hand.Run(2);
+        Assert.That((state.ListShown(1), state.HelpNow), Is.EqualTo((true, (string)null)), "a piece is needed");
+    }
+
     /// <summary>With two pieces to an unlock, the next one starts with none put in and takes two again, of the items that have
     /// as many open sockets as the item has now.</summary>
     [GameData]
