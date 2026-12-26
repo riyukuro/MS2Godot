@@ -173,14 +173,13 @@ public sealed class PhoneAchieveWindow : PhoneProgressWindow
         int at = list.List.Scroll.Offset, view = list.List.View.H;
         return (RowAt(Math.Max(0, at - view)), RowAt(at + 2 * view));
     }
-    public override void Advance(double dt)
+    /// <summary>The list moved, by itself or under the finger: the next rows are laid out before the last of them comes into the view.</summary>
+    protected override void Rolled(PhoneArea area)
     {
-        base.Advance(dt);
-        if (View.OnSummary || list.Stale || View.Count == 0) return;
+        if (area != list || View.OnSummary || list.Stale || View.Count == 0) return;
         int at = list.List.Scroll.Offset, half = list.List.View.H / 2;
         if ((firstRow == 0 || at - half >= Tops()[firstRow]) && (lastRow == View.Count - 1 || at + list.List.View.H + half <= Tops()[lastRow + 1])) return;
         Mark(list);
-        Settle();
     }
 
     void BuildList()

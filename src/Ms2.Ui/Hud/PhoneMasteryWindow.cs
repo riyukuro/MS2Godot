@@ -233,7 +233,7 @@ public sealed class PhoneMasteryWindow : PhoneProgressWindow
             {
                 var need = ItemAt("need " + Id(i), new PhoneRect(i * (slot + 2 * g), y, slot, slot), p.Needs[i].Item, page, "needs");
                 l.Parts.Add(need);
-                l.Parts.Add(Kit.Text("have " + Id(i), PhoneMarkup.Text(p.Needs[i].Count).Replace('\n', ' '), M.S(36), p.Needs[i].Enough ? PhoneKit.White : 0xff7f7f, need.Box.X + slot / 2, y + slot + M.S(28), PhoneAlign.Middle, slot));
+                l.Parts.Add(Kit.Text("have " + Id(i), PhoneMarkup.Text(p.Needs[i].Count).Replace('\n', ' '), M.S(36), p.Needs[i].Enough ? PhoneKit.White : 0xff7f7f, need.Box.X, y + slot + M.S(28), width: slot + g));
             }
             y += slot + M.S(56) + g;
         }
