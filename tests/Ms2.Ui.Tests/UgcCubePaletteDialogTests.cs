@@ -808,9 +808,14 @@ public class UgcCubePaletteDialogTests
         sel.Track(entry);
         r.Craft.CurrentItemSelected += sel.CraftItemSelected;
 
-        // the build entry: FUN_1410b50d0 selects the first cube the space allows
+        // the build entry: FUN_1410b50d0 selects the first cube the space allows; the global client selects it when the craft takes it
         var first = entry.SelectFirstAllowed();
         Assert.That(first, Is.Not.Null);
+        if (r.Ctx.Tables.Locale == "NA")
+        {
+            Assert.That(sel.ItemId, Is.Zero);
+            Assert.That(r.Craft.SetCraftItem(first), Is.True);
+        }
         Assert.That(sel.ItemId, Is.EqualTo(first.ItemId));
 
         // the palette opens with a new holder that selects nothing: no 0 before its first selection
