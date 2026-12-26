@@ -151,7 +151,9 @@ public partial class LiveSession
                     check($"{step}: {name} did something, and sent it once", (opened.Count > 0 || sent.Count > 0 || hud.ShownBoxScripted() != null) && sent.GroupBy(p => p.ToString()).All(g => g.Count() == 1));
                     for (int i = 0; i < 4 && (hud.ShownBoxScripted() != null || hud.ShownWindowsScripted().Overlaps(opened)); i++)
                     {
-                        GetTree().Root.PropagateNotification((int)NotificationWMGoBackRequest);
+                        // the safe asks before it closes: a back key answers no
+                        if (name == "bank" && hud.ShownBoxScripted() != null) hud.MessageBoxClickScripted(0, null);
+                        else GetTree().Root.PropagateNotification((int)NotificationWMGoBackRequest);
                         await frames(40);
                     }
                 }
