@@ -508,6 +508,23 @@ public class GameMakerProjectTests
         return rig;
     }
 
+    /// <summary>No button of the console lies on another, those of the movie and ours.</summary>
+    [TestCaseSource(nameof(Sets))]
+    [GameData]
+    public void NoButtonOfTheConsoleLiesOnAnother(string set)
+    {
+        var rig = new Rig();
+        var all = new[] { "m_buttonOpen", "m_buttonExecute", "m_buttonPlay", "m_inputCommand" }.Select(n => (n, rig.H.Child(n)))
+            .Concat(new[] { "Save", "Load", "Start", "Stop", GameMakerText.Editor, GameMakerText.Browse }.Select(n => (n, rig.Button(n))))
+            .Select(b => (Name: b.Item1, Box: ((AsDisplayObject)b.Item2).GetBounds(null))).ToArray();
+        for (int i = 0; i < all.Length; i++)
+            for (int k = i + 1; k < all.Length; k++)
+            {
+                var (a, b) = (all[i].Box, all[k].Box);
+                Assert.That(a.X + a.W <= b.X || b.X + b.W <= a.X || a.Y + a.H <= b.Y || b.Y + b.H <= a.Y, Is.True, $"{all[i].Name} {a} and {all[k].Name} {b}");
+            }
+    }
+
     [TestCaseSource(nameof(Sets))]
     [GameData]
     public void ScriptAndBrowseOpenTheirDialogs(string set)
