@@ -131,6 +131,20 @@ public partial class GameMenuTests
         To("other group", f.Middle("contentsgroup"));
         o.Add($"open {f.Pos("charactergroup", "inven") != "none"}, worldmap at {f.Pos("contentsgroup", "worldmap")}");
         To("away", out_);
+        bool Lies() => f.Pos("charactergroup", "inven") != "none";
+        foreach (var (what, act) in new (string, Action)[]
+        {
+            ("wheel", () => f.P.Wheel(1)), ("wheel beside", () => f.P.WheelStage(1)), ("letter", () => { f.P.Key(65, 65, true); f.P.Key(65, 0, false); }),
+            ("escape", () => { f.P.Key(27, 0, true); f.P.Key(27, 0, false); }), ("press beside", () => { f.P.MouseMove(300, 300); f.P.MouseButton(true); f.P.MouseButton(false); }),
+            ("another window over it", () => f.P.MouseMove(f.Middle("charactergroup").X, f.Middle("charactergroup").Y, covered: true)),
+        })
+        {
+            To("group", f.Middle("charactergroup"));
+            bool lay = Lies();
+            act(); f.Run(20);
+            Note($"{what}, open {lay} then {Lies()}");
+            To("away", out_);
+        }
         foreach (var (part, x, y) in new[] { ("camera", 38.0, 169.0), ("directory", 64, 169), ("portrait", 88, 100), ("petInfo", 20, 145), ("petAttack", -3, 150) })
         {
             To("over " + part, In(x, y)); Down("down " + part); Up("up " + part); To("away", out_);
@@ -149,6 +163,7 @@ public partial class GameMenuTests
             TestContext.WriteLine(m == n ? "  = " + m : $"  M {m}\n  O {n}");
         }
         Assert.That(movie.Count(l => l.EndsWith(": ")), Is.LessThan(movie.Count / 2));
+        Assert.That(movie.Count(l => l.Contains(", open True then")), Is.EqualTo(6));
         Assert.That(own, Is.EqualTo(movie));
     }
 
