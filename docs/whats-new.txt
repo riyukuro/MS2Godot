@@ -4,6 +4,12 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-26.3]
+en: The menu at the bottom right is drawn by the game itself now: quicker, and its lists follow the text size option.
+ko: \uC624\uB978\uCABD \uC544\uB798 \uBA54\uB274\uB97C \uC774\uC81C \uAC8C\uC784\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uB354 \uBE68\uB77C\uC84C\uACE0, \uBAA9\uB85D \uAE00\uC790\uAC00 \uAE00\uC790 \uD06C\uAE30 \uC124\uC815\uC744 \uB530\uB985\uB2C8\uB2E4.
+en: The menu on another player, a friend or a pet is drawn by the engine and opens faster.
+ko: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4, \uCE5C\uAD6C, \uD3AB\uC744 \uB20C\uB800\uC744 \uB54C \uB098\uC624\uB294 \uBA54\uB274\uB97C \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB824 \uB354 \uBE68\uB9AC \uC5F4\uB9BD\uB2C8\uB2E4.
+
 [2026-12-26.2]
 en: The moves of your character, its gear and animated things on the map follow the game's files exactly and take less time to load.
 ko: \uB0B4 \uCE90\uB9AD\uD130\uC640 \uC7A5\uBE44, \uB9F5\uC5D0\uC11C \uC6C0\uC9C1\uC774\uB294 \uBB3C\uAC74\uC758 \uB3D9\uC791\uC774 \uAC8C\uC784 \uD30C\uC77C\uACFC \uB611\uAC19\uC774 \uC7AC\uC0DD\uB418\uACE0, \uBD88\uB7EC\uC624\uB294 \uC2DC\uAC04\uB3C4 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
@@ -25,10 +31,6 @@ en: A revival question closes when someone revives you first, and shows a price 
 ko: \uBD80\uD65C \uD655\uC778 \uCC3D\uC740 \uADF8\uC0AC\uC774 \uB2E4\uB978 \uC0AC\uB78C\uC774 \uBD80\uD65C\uC2DC\uCF1C \uC8FC\uBA74 \uC800\uC808\uB85C \uB2EB\uD788\uACE0, \uBC14\uB010 \uAC00\uACA9\uC744 \uBC14\uB85C \uBCF4\uC5EC \uC90D\uB2C8\uB2E4. Esc \uBA54\uB274\uC5D0\uC11C \uB450 \uBC88 \uB20C\uB7EC\uB3C4 \uCC44\uB110 \uBCC0\uACBD\uC740 \uD55C \uBC88\uB9CC \uC694\uCCAD\uD569\uB2C8\uB2E4.
 
 [2026-12-26]
-en: The menu at the bottom right is drawn by the game itself now: quicker, and its lists follow the text size option.
-ko: \uC624\uB978\uCABD \uC544\uB798 \uBA54\uB274\uB97C \uC774\uC81C \uAC8C\uC784\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uB354 \uBE68\uB77C\uC84C\uACE0, \uBAA9\uB85D \uAE00\uC790\uAC00 \uAE00\uC790 \uD06C\uAE30 \uC124\uC815\uC744 \uB530\uB985\uB2C8\uB2E4.
-en: The menu on another player, a friend or a pet is drawn by the engine and opens faster.
-ko: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4, \uCE5C\uAD6C, \uD3AB\uC744 \uB20C\uB800\uC744 \uB54C \uB098\uC624\uB294 \uBA54\uB274\uB97C \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB824 \uB354 \uBE68\uB9AC \uC5F4\uB9BD\uB2C8\uB2E4.
 en: On phones and with a gamepad, the bag's main button uses a mount. On phones an item's text says to tap it and names the button to press.
 ko: \uD734\uB300\uD3F0\uACFC \uAC8C\uC784\uD328\uB4DC\uC5D0\uC11C \uAC00\uBC29\uC758 \uAE30\uBCF8 \uBC84\uD2BC\uC73C\uB85C \uD0C8\uAC83\uC744 \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uC544\uC774\uD15C \uC124\uBA85\uC774 \uC544\uC774\uD15C\uC744 \uB204\uB978 \uB2E4\uC74C \uC5B4\uB5A4 \uBC84\uD2BC\uC744 \uB20C\uB7EC\uC57C \uD558\uB294\uC9C0 \uC54C\uB824 \uC90D\uB2C8\uB2E4.
 en: The Lapenshard window is drawn anew. On phones it fills the screen, and a lapenshard in the bag opens it to be equipped. A double click pays only once.
