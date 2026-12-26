@@ -15,7 +15,6 @@ public sealed class NativeFilm
     public int Frames;
     public double Fps;
 
-
     /// <summary>One of its pictures has parts that are added to what lies under them: they need a layer that adds.</summary>
     public bool Adds => Steps.Exists(static s => s.Picture.HasAdd);
 

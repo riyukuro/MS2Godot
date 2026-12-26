@@ -107,7 +107,6 @@ public sealed partial class PlayerMenuCanvas : NativeWindowCanvas
         for (int i = 0; i < lines.Count; i++)
         {
             if (i >= win.Lines.Count) { Hide(lines[i]); lights[i].Clear(); continue; }
-            if (win.Frame == 0) lines[i].State = null;       // another menu's words
             Show(lines[i], win.StateOf(i));
         }
     }
