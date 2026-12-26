@@ -127,7 +127,7 @@ public static class OwnPhoneText
             "Desliza sobre las habilidades para pasar de página.", "Mantén pulsado el botón de poción para el segundo objeto.", "Toca el icono del menú para todo lo demás.", "Interfaz ajustada al {0} % para tu pantalla ({1} -> {2}).", "Conservar", "Usar 100 %",
             "Comprobando el código de la interfaz", "Creando la interfaz con los archivos de tu juego (primer inicio con estos archivos)...", "Leyendo las animaciones de la interfaz", "Convirtiendo el código de la interfaz", "Compilando el código de la interfaz", "Compilando el código de la interfaz para este dispositivo",
             "Leyendo los diseños de la interfaz", "Leyendo las imágenes de la interfaz", "Preparando las animaciones de los personajes", "Leyendo las farolas", "Listo", "Preparando los gráficos para este dispositivo (solo una vez)...", "Abriendo las ventanas del juego", "Cargando el mapa", "Compilando los gráficos del mapa: {0} fotogramas hasta ahora",
-            "Disponible cuando entres en el juego", "Accesibilidad", "Cancelar", "\u00BFRestablecer esta opci\u00F3n a su valor inicial?", "Resultados de la b\u00FAsqueda", "Sin resultados", "1 resultado",
+            "Disponible cuando entres en el juego", "Accesibilidad", "Cancelar", "\u00BFRestablecer esta opci\u00F3n a su valor inicial?", "Resultados", "Sin resultados", "1 resultado",
             "{0} resultados", "Ir al primer resultado", "Filtrar teclas...", "Borrar el filtro", "Quitar la tecla", "Algunos cambios se aplican en el pr\u00F3ximo mapa.", "No se pudieron guardar los ajustes. Se perder\u00E1n cuando cierres el juego.")),
         ["cn"] = new(() => Rows(OwnChineseText.Rows,
             "蘑菇币", "更多", "请选择道具", "此道具", "已装备",
