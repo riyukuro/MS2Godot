@@ -150,7 +150,16 @@ public sealed partial class TextPainter
         return s > 0 ? s : 1;
     }
 
-    void Clear() { fonts.Clear(); kept = 0; blocks.Clear(); blockCount = 0; }
+    readonly Dictionary<(string FontClass, int Ramp), LetterLine> letterLines = new();
+
+    /// <summary>The line of a font at a size, found once: a text shaped later asks the engine nothing for it.</summary>
+    LetterLine LineOf(string fontClass, int ramp, Font font)
+    {
+        if (!letterLines.TryGetValue((fontClass, ramp), out var line)) letterLines[(fontClass, ramp)] = line = LetterLine.Of(font, ramp);
+        return line;
+    }
+
+    void Clear() { letterLines.Clear(); fonts.Clear(); kept = 0; blocks.Clear(); blockCount = 0; }
 
     Run Shape(string text, string fontClass, int ramp, Font font)
     {
@@ -162,7 +171,7 @@ public sealed partial class TextPainter
         if (lines != null && lines.Runs.TryGetValue(text, out run)) return run;
         if (kept >= MaxRuns) { Clear(); lines = null; }
         if (lines == null) fonts.Add(lines = new Lines { FontClass = fontClass, Ramp = ramp });
-        var line = LetterLine.Of(font, ramp);
+        var line = LineOf(fontClass, ramp, font);
         run = new Run { Baseline = line.Baseline, Half = line.Half };
         using (var shaped = new TextLine())
         {

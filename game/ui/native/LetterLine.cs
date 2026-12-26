@@ -7,7 +7,8 @@ namespace Ms2Godot.Ui.Native;
 /// and Portuguese accents, all of Japanese and Chinese): the system's font gives them. The engine puts a line with one of them lower,
 /// for that font's higher ascent, and a word with such a letter stood under its neighbours; and the game's fonts have the feet of
 /// their letters a little under or over the line itself, where the system's has them on it. Here the font of the text alone says where
-/// the line is, and a letter of another font is moved onto the feet of its own ones. It is found once for a shaped text.
+/// the line is, and a letter of another font is moved onto the feet of its own ones. A painter finds
+/// it once for a font and size and keeps it. Main thread only.
 /// </summary>
 readonly struct LetterLine
 {

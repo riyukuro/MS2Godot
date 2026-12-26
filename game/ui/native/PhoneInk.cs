@@ -22,13 +22,14 @@ public sealed class PhoneInk(UiAssets assets, Func<string, double> shape) : IPho
 
     readonly Dictionary<(string Text, int Size), Line> lines = new();
     readonly Dictionary<(Rid Font, long Glyph), Rect2> outlines = new();
+    readonly Dictionary<int, LetterLine> letterLines = new();     // by size
     double cap, drop;
     int revision = -1;
 
     void Follow()
     {
         if (revision == Settings.UiFontRevision && lines.Count < MostLines) return;
-        if (revision != Settings.UiFontRevision) { outlines.Clear(); cap = 0; }
+        if (revision != Settings.UiFontRevision) { outlines.Clear(); letterLines.Clear(); cap = 0; }
         revision = Settings.UiFontRevision;
         lines.Clear();
     }
@@ -42,7 +43,7 @@ public sealed class PhoneInk(UiAssets assets, Func<string, double> shape) : IPho
         var font = assets.FontFor(Face, false, 0, UiAssets.HalfSubpixel(size));
         line.AddString(s, font, size);
         l.Glyphs = ShapedGlyphs.Read(TextServerManager.GetPrimaryInterface(), line.GetRid()).ToArray();
-        var own = LetterLine.Of(font, size);
+        if (!letterLines.TryGetValue(size, out var own)) letterLines[size] = own = LetterLine.Of(font, size);
         foreach (ref var g in l.Glyphs.AsSpan()) g.Offset.Y += own.Shift(g.FontRid, g.Index, size);
         double pen = 0;
         bool any = false;

@@ -276,7 +276,7 @@ public sealed partial class TextPainter
         int[] chars = System.Array.Empty<int>();
         float[] advances = System.Array.Empty<float>(), widths = advances;
         float fontHeight = font.GetHeight(ramp);
-        var own = LetterLine.Of(font, ramp);
+        var own = LineOf(style.FontClass, ramp, font);
         bool sized = false, formatted = false;
         for (int i = 0; i < text.Length && i < formats.Length; i++)
         {
