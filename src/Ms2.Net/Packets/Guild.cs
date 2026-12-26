@@ -88,7 +88,7 @@ static class GuildGms2Lists {
         EitherForm.Read(r, x => ReadList(x, GuildJoinRequest.Read), x => ReadList(x, y => GuildJoinRequest.Read(y, withExp: false)));
 
     /// <summary>i32 count, then per entry u8 has and, when set, the entry.</summary>
-    public static List<T> ReadList<T>(ByteReader r, Func<ByteReader, T> read) {
+    internal static List<T> ReadList<T>(ByteReader r, Func<ByteReader, T> read) {
         int n = r.ReadInt();
         var list = new List<T>();
         for (int i = 0; i < n; i++) if (r.ReadByte() != 0) list.Add(read(r));
