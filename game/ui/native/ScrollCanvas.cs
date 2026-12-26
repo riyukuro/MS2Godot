@@ -13,6 +13,8 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     const string CountGround = "UIItemExchangeScrollDialog_input_cnt", CountStep = "UIItemExchangeScrollDialog_bnt_cnt";
     static readonly string[] CountStates = ["default", "over", "focused", "disabled"], StepWords = ["Min", "+1", "+10", "+100", "Max"];
 
+    const int MostLocks = 8;
+
     static Vector2 At(double x, double y) => new((float)x, (float)y);
     static void Put(DrawLayer l, Vector2 at) => RenderingServer.CanvasItemSetTransform(l.Id, new Transform2D(0, at));
 
@@ -20,7 +22,9 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     readonly ScrollPlan plan;
     readonly BagSlotLook look = new();
     readonly DrawLayer[] slots, holders;
-    DrawLayer page, texts, coming, names, typed;
+    DrawLayer page, texts, coming, names, typed, values, valuesText;
+    readonly DrawLayer[] setTexts = new DrawLayer[2], setLights = new DrawLayer[2];
+    readonly Part[] sets = new Part[2], locks;
     NativeFieldView field;
     readonly Part[] steps;
     Part count;
@@ -37,6 +41,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         slots = new DrawLayer[plan.Slots.Count + (plan.NeedsY > 0 ? ScrollPlan.MostNeeds : 0)];
         steps = new Part[plan.Counts ? ScrollPlan.CountSteps.Length : 0];
         holders = new DrawLayer[plan.Slots.Count];
+        locks = new Part[plan.ShowsValues ? MostLocks : 0];
         Name = NodeName;
     }
 
@@ -52,7 +57,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
     /// <summary>What the page has of the movie, from the back to the front.</summary>
     static IEnumerable<Piece> PartsOf(NativePictures p, ScrollPlan plan, int page)
     {
-        foreach (var part in PartsIn(p, plan, plan.Root, plan.Pages[page])) yield return part;
+        foreach (var part in PartsIn(p, plan, plan.Root, plan.Pages[page])) if (!plan.Hides(page, part.Name) && (part.Name == null || !plan.OwnClips.Contains(part.Name))) yield return part;
         if (plan.Inner != null) foreach (var part in PartsIn(p, plan, plan.Inner, plan.InnerPages[page])) yield return part;
     }
 
@@ -74,6 +79,9 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         var size = Only(p, plan.Root, ground).Bounds.Size;
         return p.Stretch(plan.Root + "/" + ground, size.X, size.Y + more);
     }
+
+    static NativePicture ValuesOf(NativePictures p, ScrollPlan plan) => Only(p, plan.Root + "/" + plan.ValuesClip, "stat");
+    static PictureText ValuesField(NativePictures p, ScrollPlan plan) => Only(p, plan.SetSymbol, "textField").Texts[0];
 
     static NativePicture EmptyOf(NativePictures p) => Only(p, "export_slot", "m_defaultSlotBg");
 
@@ -105,6 +113,14 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
             Rests(p, CountStep);
             foreach (string state in CountStates) CountPicture(p, plan, state);
         }
+        if (plan.ShowsValues)
+        {
+            ValuesOf(p, plan);
+            ValuesField(p, plan);
+            p.Sweep(plan.Root + "/" + plan.ValuesClip);
+            Rests(p, plan.SetSymbol);
+            Rests(p, plan.LockSymbol);
+        }
         foreach (string box in plan.Boxes) p.Get(plan.Root + "/" + box);
         if (plan.Boxes.Count > 0) { p.Get(Ground); p.Get(plan.Root + "/" + plan.Arrow); }
         foreach (string row in plan.Rows) p.Get(plan.Root + "/" + row);
@@ -134,6 +150,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         }
         names = NewLayer();                                  // a count stands on its item
         if (plan.Counts) MakeCount();
+        if (plan.ShowsValues) MakeValues();
         MakeGlow();
         button = NewPart(plan.Root + "/" + plan.Submit, 0, DrawButton);
         Put(button.Layer, At(plan.Button.X, plan.Button.Y));
@@ -188,6 +205,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         if ((d & ScrollDirty.Texts) != 0) DrawTexts();
         if ((d & ScrollDirty.Page) != 0 || taller != win.Taller) DrawPage();
         if ((d & ScrollDirty.Count) != 0 && plan.Counts) ShowCount();
+        if ((d & (ScrollDirty.Values | ScrollDirty.Page)) != 0 && plan.ShowsValues) ShowValues();
         if ((d & ScrollDirty.Slots) != 0) for (int i = 0; i < slots.Length; i++) DrawSlot(i);
         if ((d & ScrollDirty.Button) != 0) ShowButton();
         if ((d & ScrollDirty.Close) != 0 && StateOf(new(ItemScrollPart.Close)) is var state && close.State != state) Show(close, state);
@@ -202,7 +220,14 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         (pageShown, taller) = (win.Board.Page, win.Taller);
         Put(button.Layer, At(win.BoxOf(new(ItemScrollPart.Submit)).X, win.BoxOf(new(ItemScrollPart.Submit)).Y));
         page.Clear();
-        for (int i = 0; i < holders.Length; i++) RenderingServer.CanvasItemSetVisible(holders[i].Id, false);
+        for (int i = 0; i < holders.Length; i++)
+        {
+            RenderingServer.CanvasItemSetVisible(holders[i].Id, false);
+            if (plan.Moved.Count == 0) continue;
+            Put(holders[i], At(0, plan.MovedBy(pageShown, plan.Slots[i].Clip)));
+            var box = win.BoxOf(new(ItemScrollPart.Slot, i));
+            Put(slots[i], At(box.X, box.Y));
+        }
         foreach (var part in PartsOf(pics, plan, pageShown))
         {
             if (part.Name != null && Holds(plan, part.Name))
@@ -213,7 +238,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
             var pic = Placed(pics, part);
             // the grounds go down with the texts on them
             if (taller > 0 && part.Name is { } name && plan.Grounds.Contains(name)) DrawPicture(page, Taller(pics, plan, name, (float)taller), pics.PlaceOf(plan.Root, name) ?? Vector2.Zero);
-            else DrawPicture(page, pic, Vector2.Zero);
+            else DrawPicture(page, pic, At(0, plan.MovedBy(pageShown, part.Name)));
         }
     }
 
@@ -247,7 +272,7 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
                     under = top + high + ScrollPlan.FlowGap;
                 }
                 if (PulseOf(pics, part) is { } pulse) DrawPulsing(coming, place, text, pulse);
-                else DrawRich(texts, place, text, Vector2.Zero, shrinks: true);
+                else DrawRich(texts, place, text, At(0, plan.MovedBy(win.Board.Page, part.Name)), shrinks: true);
             }
         }
         if (plan.Flow.Count > 0) win.Grow(under);
@@ -323,6 +348,97 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
         var on = win.Hover;
         bool lit = on.Part == ItemScrollPart.Slot;
         GlowOn(lit ? on.Index : -1, lit ? At(win.BoxOf(on).X, win.BoxOf(on).Y) : Vector2.Zero);
+    }
+
+    // ---- the values
+
+    void MakeValues()
+    {
+        values = NewLayer();
+        DrawPicture(values, ValuesOf(pics, plan), Vector2.Zero);
+        for (int i = 0; i < sets.Length; i++) sets[i] = NewPart(plan.SetSymbol, i, DrawSet);
+        valuesText = NewLayer();
+        // the light that breathes over the box and its text
+        var clip = pics.Sweep(plan.Root + "/" + plan.ValuesClip);
+        foreach (var part in clip.Parts) if (part is { Name: null, Add: true }) clip.Draw(valuesLight = NewLayer(true), only: part);
+        for (int i = 0; i < setTexts.Length; i++)
+        {
+            var at = At(plan.Values.X, plan.Values.Y + i * plan.SetStep);
+            Put(sets[i].Layer, at);
+            Put(setTexts[i] = NewLayer(), at);
+            Put(setLights[i] = NewLayer(true), at);
+        }
+        for (int i = 0; i < locks.Length; i++) locks[i] = NewPart(plan.LockSymbol, i, DrawOnly);
+    }
+
+    void DrawOnly(Part p) => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), Vector2.Zero);
+
+    void DrawSet(Part p)
+    {
+        DrawOnly(p);
+        setLights[p.Index].Clear();
+        DrawPicture(setLights[p.Index], pics.Get(p.Symbol, p.Frame), Vector2.Zero, true);
+    }
+
+    DrawLayer valuesLight;
+    ScrollValues valuesDrawn;
+    ScrollChoice choiceDrawn;
+
+    void ShowValues()
+    {
+        var (own, choice) = (win.Board.Values, win.Board.Choice);
+        var box = win.ValuesAt;
+        RenderingServer.CanvasItemSetVisible(values.Id, own != null);
+        Put(values, At(box.X, box.Y));
+        Put(valuesText, At(box.X, box.Y));
+        if (valuesLight != null)
+        {
+            RenderingServer.CanvasItemSetVisible(valuesLight.Id, own != null);
+            Put(valuesLight, At(box.X, box.Y));
+        }
+        if (valuesDrawn?.Text != own?.Text || valuesDrawn?.Count != own?.Count)
+        {
+            valuesText.Clear();
+            if (own != null)
+            {
+                var (first, step) = DrawRows(valuesText, own.Text, own.Count);
+                win.RowsDrawn(first + step, step);
+            }
+        }
+        valuesDrawn = own;
+        for (int i = 0; i < locks.Length; i++)
+        {
+            if (own is not { Open: true } || i >= own.Count) { if (locks[i].State != null) Hide(locks[i]); continue; }
+            var at = win.BoxOf(new(ItemScrollPart.Keep, i));
+            Put(locks[i].Layer, At(at.X + 1, at.Y + 1));
+            string state = (own.Keeps(i) ? "selected_" : "") + StateOf(new(ItemScrollPart.Keep, i));
+            if (locks[i].State != state) Show(locks[i], state);
+        }
+        if (choiceDrawn?.Before != choice?.Before || choiceDrawn?.After != choice?.After)
+        {
+            foreach (var l in setTexts) l.Clear();
+            if (choice != null)
+            {
+                DrawRows(setTexts[0], choice.Before, choice.BeforeCount);
+                DrawRows(setTexts[1], choice.After, choice.AfterCount);
+            }
+        }
+        choiceDrawn = choice;
+        for (int i = 0; i < sets.Length; i++)
+        {
+            if (choice == null) { if (sets[i].State != null) { Hide(sets[i]); setLights[i].Clear(); } continue; }
+            string state = (choice.Chosen == i ? "selected_" : "") + StateOf(new(ItemScrollPart.Set, i));
+            if (sets[i].State != state) Show(sets[i], state);
+        }
+    }
+
+    /// <summary>The values under the line that says what they are. Returns the middle of the first row, that line's, from the box's top and
+    /// the way from row to row.</summary>
+    (float First, float Step) DrawRows(DrawLayer l, string html, int count)
+    {
+        var field = ValuesField(pics, plan);
+        var (first, step) = DrawLines(l, field, html, count + 1, Vector2.Zero);
+        return (field.Rect.Position.Y + first, step);
     }
 
     // ---- how many

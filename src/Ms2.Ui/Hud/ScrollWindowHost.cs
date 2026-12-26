@@ -47,6 +47,8 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
         state.Submit = controller.Press;
         state.Picked = controller.Pick;
         state.Counted = controller.SetCount;
+        state.Kept = controller.ToggleLock;
+        state.Chose = controller.Choose;
         state.Asked = () => controller.Asking;
     }
 
@@ -64,6 +66,7 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
         // they spend or close: a finger beside them means something else
         { Part: ItemScrollPart.Submit } => new(Window.ButtonOn ? FingerHit.Risky : FingerHit.None, FingerSpot.Plain, Off: !Window.ButtonOn),
         { Part: ItemScrollPart.Count or ItemScrollPart.CountStep } => new(Window.CanCount ? FingerHit.Target : FingerHit.None, FingerSpot.Plain, Off: !Window.CanCount),
+        { Part: ItemScrollPart.Keep or ItemScrollPart.Set } => new(Window.CanChange ? FingerHit.Target : FingerHit.None, FingerSpot.Plain, Off: !Window.CanChange),
         { Part: ItemScrollPart.Close } => new(FingerHit.Risky, FingerSpot.Plain),
         _ => new(FingerHit.None, FingerSpot.Plain),
     };
@@ -74,6 +77,7 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
         if (!NextTooltip(from == to, name != null ? ItemIn(name) : 0)) return;
         var box = Window.BoxOf(to);
         if (name != null && controller.TipOf(name) is { } tip) Tooltip(Host.ToAs(tip), box.X, box.Y, box.Width, box.Height);
+        else if (Window.TextIn(to) is { Length: > 0 } text && Window.TextBox(to) is var over) TextTooltip(text, over.X, over.Y, over.Width, over.Height, 1);
     }
 
     public override void Release()

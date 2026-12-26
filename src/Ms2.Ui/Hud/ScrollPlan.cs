@@ -87,6 +87,30 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
 
     public ScrollRect CountStepAt(int i) => CountStep with { X = CountStep.X + i * CountPitch };
 
+    // ---- a window that shows the item's values, and two sets of them to choose from
+
+    /// <summary>What the pages of the movie have in them and don't show.</summary>
+    public IReadOnlyList<IReadOnlyList<string>> Hidden { get; init; } = [];
+    public bool Hides(int page, string name) => name != null && page < Hidden.Count && Hidden[page].Contains(name);
+    /// <summary>The page on which some of the parts stand further down than the movie has them, and by how much.</summary>
+    public int MovedPage { get; init; } = -1;
+    public IReadOnlyDictionary<string, double> Moved { get; init; } = new Dictionary<string, double>();
+    public double MovedBy(int page, string name) => page == MovedPage && name != null ? Moved.GetValueOrDefault(name) : 0;
+
+    /// <summary>The box with the values, its clip, the symbol of a set and of a lock; the second set stands <see cref="SetStep"/> under the first.</summary>
+    public ScrollRect Values { get; init; }
+    public bool ShowsValues => Values.Width > 0;
+    public string ValuesClip { get; init; }
+    public string SetSymbol { get; init; }
+    public string LockSymbol { get; init; }
+    public double SetStep { get; init; }
+    /// <summary>The clips the window draws by itself.</summary>
+    public IReadOnlyList<string> OwnClips { get; init; } = [];
+    /// <summary>A lock stands before its value; its picture is a pixel larger on the left and at the top.</summary>
+    public const double LockSize = 24, LockX = 16.35, LockHigh = 22;
+    /// <summary>The second slot is for something that goes in with the item, not for what comes of it.</summary>
+    public bool Beside { get; init; }
+
     static ScrollRect Slot(double x, double y) => new(x, y, SlotSize, SlotSize);
     static ScrollRect Exit(double x) => new(x, 11, 26, 27);
 
@@ -150,5 +174,23 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
         Inner = "UIItemExchangeScrollDialog_scroll_upgrade", InnerPages = [0, 10], NeedsY = 300, EmptyField = "m_notify", TaskFields = ["m_warning", "m_event"], Warnings = ["m_warning"],
     };
 
-    public static readonly List<ScrollPlan> All = [TakeBack, Repack, Socket, Extract, PetExtract, Enchant, Exchange, Alone, Upgrade];
+    const string Keeper = "m_ingredientSlot";
+    /// <summary>An item's attributes are rolled anew, and the player chooses between the old and the new ones. The last page is that of a pet,
+    /// which has a slot for what keeps some of them.</summary>
+    public static readonly ScrollPlan Remake = new(ScrollKind.Remake, "uiitemremakescrolldialog", "UIItemRemakeScrollDialog", 398, 677, 677, Exit(361), "m_confirm", new(106, 626, 186, 54),
+        [new("m_slot", Slot(169, 130)), new(Keeper, Slot(170, 258))], [0, 5, 10, 15, 5], NoRooms)
+    {
+        Hidden =
+        [
+            ["m_itemName", "m_topNotice", Keeper], ["m_noticePuton", "m_limit", Keeper], ["m_noticePuton", "m_limit", "m_desc", Keeper], ["m_noticePuton", "m_limit", "m_desc", Keeper],
+            ["m_noticePuton", "m_limit"],
+        ],
+        MovedPage = PetPage, Moved = new Dictionary<string, double> { ["m_slot"] = -30, ["m_itemName"] = -30, ["m_topNotice"] = -25, ["m_option"] = 52 },
+        Values = new(8, 282, 382, 148), SetStep = 142, ValuesClip = "m_option", OwnClips = ["m_option", "__id1_", "__id2_"], Beside = true,
+        SetSymbol = "UIItemRemakeScrollDialog_btn_itemoption_scroll", LockSymbol = "UIItemRemakeScrollDialog_btn_unlock",
+        EmptyField = "m_noticePuton", TaskFields = ["m_topNotice", "m_limit", "m_desc", "m_bottomNotice"],
+    };
+    public const int PetPage = 4;
+
+    public static readonly List<ScrollPlan> All = [TakeBack, Repack, Socket, Extract, PetExtract, Enchant, Exchange, Alone, Upgrade, Remake];
 }

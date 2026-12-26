@@ -22,6 +22,21 @@ public sealed record ScrollCount(int Value, int Least, int Most, bool Open);
 /// <summary>A value of the item as it is and as it will be.</summary>
 public readonly record struct ScrollChange(string Name, string Before, string After);
 
+/// <summary>The values of the item in one text, under a line that says what they are; each can be kept as it is where <paramref name="Open"/>.</summary>
+public sealed record ScrollValues(string Text, int Count, IReadOnlyList<int> Kept, bool Open)
+{
+    public bool Keeps(int row)
+    {
+        foreach (int kept in Kept) if (kept == row) return true;
+        return false;
+    }
+    public bool Equals(ScrollValues o) => o != null && Text == o.Text && Count == o.Count && Open == o.Open && Kept.SequenceEqual(o.Kept);
+    public override int GetHashCode() => HashCode.Combine(Text, Count, Open);
+}
+
+/// <summary>The values as they were and as they would be: the player takes one of them.</summary>
+public sealed record ScrollChoice(string Before, int BeforeCount, string After, int AfterCount, int Chosen);
+
 /// <summary>All a window shows, made anew by its controller whenever something changes.</summary>
 public sealed record ScrollBoard
 {
@@ -38,6 +53,8 @@ public sealed record ScrollBoard
     public IReadOnlyList<(string Field, string Text)> Texts { get; init; } = [];
     /// <summary>What the scroll changes of the item, a value each.</summary>
     public IReadOnlyList<ScrollChange> Changes { get; init; } = [];
+    public ScrollValues Values { get; init; }
+    public ScrollChoice Choice { get; init; }
     /// <summary>How many; null for a scroll that is used once.</summary>
     public ScrollCount Count { get; init; }
     /// <summary>The button's text and, where the scroll is not all it costs, the price on it.</summary>
@@ -98,16 +115,24 @@ public abstract class ScrollDialogController : UiController
 
     /// <summary>The large button.</summary>
     public abstract void Press();
-    /// <summary>The button asks before it does anything.</summary>
+    /// <summary>The button asks before it does anything, or what it does now costs nothing.</summary>
     public virtual bool AsksFirst => false;
+    /// <summary>The player leaves the window.</summary>
+    public virtual void Leave() => Close();
     /// <summary>An item of the bag is put in, or taken out again when it is in already.</summary>
     public abstract void Pick(long uid);
     /// <summary>The slot's item goes back into the bag.</summary>
     public abstract void TakeOut(string binding);
     /// <summary>How many are made at once.</summary>
     public virtual void SetCount(int count) { }
+    /// <summary>A value is kept as it is, or no longer.</summary>
+    public virtual void ToggleLock(int row) { }
+    /// <summary>The values as they were, 0, or as they would be, 1, are the ones to take.</summary>
+    public virtual void Choose(int set) { }
     /// <summary>The scroll can be used on the item.</summary>
     protected abstract bool Fits(Item item);
+    /// <summary>The item stands before the others in the list of what can go in.</summary>
+    protected virtual bool ListedFirst(Item item) => false;
     /// <summary>The bag's items of the tab the scroll's items are in.</summary>
     public Func<IEnumerable<Item>> BagItems = static () => [];
 
@@ -121,7 +146,11 @@ public abstract class ScrollDialogController : UiController
     {
         if (Native == null || IsClosed || Host?.Entity == null || Board() is not { } board) return;
         choices.Clear();
-        if (Native.ListsBag) foreach (var item in BagItems()) if (Fits(item)) choices[ChoiceSlot(item.Uid)] = item;
+        if (Native.ListsBag)
+        {
+            foreach (var item in BagItems()) if (ListedFirst(item)) choices[ChoiceSlot(item.Uid)] = item;
+            foreach (var item in BagItems()) if (!ListedFirst(item) && Fits(item)) choices[ChoiceSlot(item.Uid)] = item;
+        }
         Native.Show(board with { Choices = [.. choices.Keys] });
     }
 
@@ -174,6 +203,8 @@ public abstract class ScrollDialogController : UiController
     {
         var box = question;
         question = null;
-        if (box != null && BoxShown(box)) CloseBox(box);
+        if (box == null) return;
+        box.Callback = static (_, _) => true;
+        if (BoxShown(box)) CloseBox(box);
     }
 }

@@ -19,7 +19,9 @@ public enum ScrollDirty
     Close = 64,
     /// <summary>How many: the field and its steps.</summary>
     Count = 128,
-    All = 255,
+    /// <summary>The item's values, their locks and the two sets of them.</summary>
+    Values = 256,
+    All = 511,
 }
 
 /// <summary>The rules of a scroll's window, the same for every layout: what it shows, and what a press does and when.</summary>
@@ -34,6 +36,8 @@ public abstract class ScrollWindowState : IScrollWindow
     public Action<long> Picked;
     /// <summary>The player wants this many.</summary>
     public Action<int> Counted;
+    /// <summary>A value is kept or let go; one of the two sets is marked.</summary>
+    public Action<int> Kept, Chose;
     /// <summary>A question is on the screen.</summary>
     public Func<bool> Asked = static () => false;
 
@@ -60,6 +64,7 @@ public abstract class ScrollWindowState : IScrollWindow
         what |= ScrollDirty.Slots;
         if (was.Label != board.Label || was.Price != board.Price || was.On != board.On || was.Waiting != board.Waiting) what |= ScrollDirty.Button;
         if (was.Count != board.Count || was.Waiting != board.Waiting) what |= ScrollDirty.Count;
+        if (was.Values != board.Values || was.Choice != board.Choice || was.Waiting != board.Waiting) what |= ScrollDirty.Values;
         if (ListsBag && (was.Item != board.Item || was.Waiting != board.Waiting || !was.Choices.SequenceEqual(board.Choices))) what |= ScrollDirty.Choices;
         Mark(what);
         Showed();
@@ -79,6 +84,12 @@ public abstract class ScrollWindowState : IScrollWindow
     }
 
     public void Pick(long uid) { if (uid != 0 && CanChange && !Asked()) Picked?.Invoke(uid); }
+
+    // ---- the values
+
+    public bool CanKeep => Board.Values is { Open: true } && CanChange;
+    public void Keep(int row) { if (CanKeep && (uint)row < (uint)Board.Values.Count && !Asked()) Kept?.Invoke(row); }
+    public void Choose(int set) { if (Board.Choice != null && set is 0 or 1 && CanChange && !Asked()) Chose?.Invoke(set); }
 
     // ---- how many
 

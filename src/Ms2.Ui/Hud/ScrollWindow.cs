@@ -3,7 +3,7 @@ using Ms2.Ui.Items;
 namespace Ms2.Ui.Hud;
 
 /// <summary>The parts of a scroll's window under the mouse.</summary>
-public enum ItemScrollPart { None, Body, Bar, Close, Slot, Submit, Count, CountStep }
+public enum ItemScrollPart { None, Body, Bar, Close, Slot, Submit, Count, CountStep, Values, Keep, Set }
 
 /// <summary>A part and which one of its kind.</summary>
 public readonly record struct ScrollHit(ItemScrollPart Part, int Index = 0)
@@ -82,13 +82,43 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
 
     public ScrollRect BoxOf(ScrollHit h) => h.Part switch
     {
-        ItemScrollPart.Slot => Plan.SlotAt(h.Index, Board.Slots.Count),
+        ItemScrollPart.Slot => SlotAt(h.Index),
+        ItemScrollPart.Values => ValuesAt,
+        ItemScrollPart.Set => Plan.Values with { Y = Plan.Values.Y + h.Index * Plan.SetStep },
+        ItemScrollPart.Keep => LockAt(h.Index),
         ItemScrollPart.Count => Plan.CountField,
         ItemScrollPart.CountStep => Plan.CountStepAt(h.Index),
         ItemScrollPart.Submit => Plan.Button with { Y = Plan.Button.Y + Taller },
         ItemScrollPart.Close => Plan.Close,
         _ => default,
     };
+
+    ScrollRect SlotAt(int slot)
+    {
+        var box = Plan.SlotAt(slot, Board.Slots.Count);
+        return slot < Plan.Slots.Count && Plan.MovedBy(Board.Page, Plan.Slots[slot].Clip) is not 0 and var by ? box with { Y = box.Y + by } : box;
+    }
+
+    // ---- the values
+
+    public ScrollRect ValuesAt => Plan.Values with { Y = Plan.Values.Y + Plan.MovedBy(Board.Page, Plan.ValuesClip) };
+
+    /// <summary>Where the item's values were drawn, from the box's top: the middle of the first one, and the way from one to the next. The
+    /// original's locks stand further apart than its lines; here each stands beside its own.</summary>
+    public void RowsDrawn(double first, double step) { if (step > 0) (firstRow, rowStep) = (first, step); }
+    double firstRow = 44, rowStep = 20;
+    ScrollRect LockAt(int row) => new(Plan.Values.X + ScrollPlan.LockX - 1, ValuesAt.Y + firstRow + row * rowStep - ScrollPlan.LockSize / 2, ScrollPlan.LockSize, Math.Min(ScrollPlan.LockSize, rowStep));
+
+    /// <summary>The original centres the text over the box's left part, whose right end the values seldom reach.</summary>
+    const double TipWidth = 258;
+    /// <summary>The whole text of a box.</summary>
+    public string TextIn(ScrollHit h) => h.Part switch
+    {
+        ItemScrollPart.Values => Board.Values?.Text,
+        ItemScrollPart.Set => h.Index == 0 ? Board.Choice?.Before : Board.Choice?.After,
+        _ => null,
+    };
+    public ScrollRect TextBox(ScrollHit h) => BoxOf(h) with { Width = TipWidth };
 
     /// <summary>How much further down the window goes than the original's empty one, for its texts.</summary>
     public double Taller { get; private set; }
@@ -107,19 +137,27 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
             if (Plan.CountField.Has(x, y)) return new(ItemScrollPart.Count);
             for (int i = 0; i < ScrollPlan.CountSteps.Length; i++) if (Plan.CountStepAt(i).Has(x, y)) return new(ItemScrollPart.CountStep, i);
         }
+        // the second one lies over the end of the first
+        if (Board.Choice != null) for (int i = 1; i >= 0; i--) if (BoxOf(new(ItemScrollPart.Set, i)).Has(x, y)) return new(ItemScrollPart.Set, i);
+        if (Board.Values is { } values)
+        {
+            if (values.Open) for (int i = 0; i < values.Count; i++) if (BoxOf(new(ItemScrollPart.Keep, i)).Has(x, y)) return new(ItemScrollPart.Keep, i);
+            if (ValuesAt.Has(x, y)) return new(ItemScrollPart.Values);
+        }
         return new(ItemScrollPart.Body);
     }
 
     public bool Enabled(ScrollHit h) => h.Part switch
     {
         ItemScrollPart.Submit => ButtonOn,
-        ItemScrollPart.Count or ItemScrollPart.CountStep => CanChange,
+        ItemScrollPart.Count or ItemScrollPart.CountStep or ItemScrollPart.Keep or ItemScrollPart.Set => CanChange,
         _ => true,
     };
 
     static readonly PressSounds PartSounds = PressSounds.Of(
         (ItemScrollPart.None, "no part"), (ItemScrollPart.Body, "the window's picture"), (ItemScrollPart.Bar, "the title bar"),
-        (ItemScrollPart.Slot, "an item slot; its item sounds by itself"), (ItemScrollPart.Count, "a text field"));
+        (ItemScrollPart.Slot, "an item slot; its item sounds by itself"), (ItemScrollPart.Count, "a text field"),
+        (ItemScrollPart.Values, "a box that only shows"));
     public PressSounds Sounds => PartSounds;
     public string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? PartSounds[(int)h.Part] : null;
 
@@ -129,6 +167,7 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
         ItemScrollPart.Submit => ScrollDirty.Button,
         ItemScrollPart.Close => ScrollDirty.Close,
         ItemScrollPart.Count or ItemScrollPart.CountStep => ScrollDirty.Count,
+        ItemScrollPart.Keep or ItemScrollPart.Set => ScrollDirty.Values,
         _ => ScrollDirty.None,
     };
 
@@ -217,6 +256,8 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
         if (h.Part == ItemScrollPart.Close) CloseAsked?.Invoke();
         else if (h.Part == ItemScrollPart.Submit) Press();
         else if (h.Part == ItemScrollPart.CountStep) { EndTyping(); StepCount(h.Index); }
+        else if (h.Part == ItemScrollPart.Keep) Keep(h.Index);
+        else if (h.Part == ItemScrollPart.Set) Choose(h.Index);
     }
 
     /// <summary>The slot's item goes back into the bag.</summary>

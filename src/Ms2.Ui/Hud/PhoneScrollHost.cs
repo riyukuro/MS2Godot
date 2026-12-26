@@ -15,7 +15,7 @@ public sealed class PhoneScrollHost : PhoneWindowHost
         window.Translate = Localize;
         window.Tip = binding => controller.TipOf(binding) as IReadOnlyDictionary<string, object>;
         window.ItemAt = controller.ItemAt;
-        window.CloseAsked = controller.Close;
+        window.CloseAsked = controller.Leave;
         window.State.Opening = host =>
         {
             var e = Build(host);

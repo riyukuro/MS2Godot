@@ -289,14 +289,16 @@ public partial class ItemScrollWindowTests
     }
 
     static readonly BoardLook[] Drawn = { BoardLook.Desktop, BoardLook.Phone };
-    static readonly ScrollKind[] Kinds = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Enchant, ScrollKind.Upgrade };
+    static readonly ScrollKind[] Kinds = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Enchant, ScrollKind.Upgrade, ScrollKind.Remake };
+    /// <summary>The kinds whose window ends with the answer.</summary>
+    static readonly ScrollKind[] Ending = [.. Kinds.Where(static k => k != ScrollKind.Remake)];
     /// <summary>The kinds whose answer names its item.</summary>
     static readonly ScrollKind[] Named = { ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract, ScrollKind.PetExtract, ScrollKind.Enchant };
 
     static Rig New(ScrollKind kind) => kind switch
     {
         ScrollKind.Repack => new Packing(), ScrollKind.Socket => new Sockets(), ScrollKind.Extract => new Looks(), ScrollKind.PetExtract => new PetLooks(),
-        ScrollKind.Enchant => new Enchanting(), ScrollKind.Upgrade => new Upgrading(),
+        ScrollKind.Enchant => new Enchanting(), ScrollKind.Upgrade => new Upgrading(), ScrollKind.Remake => new Rolling(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -449,7 +451,7 @@ public partial class ItemScrollWindowTests
 
     [GameData]
     [Test]
-    public void AnotherLookTakesOverTheItemAndTheAnswer([ValueSource(nameof(Kinds))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook from, [Values] BoardLook to)
+    public void AnotherLookTakesOverTheItemAndTheAnswer([ValueSource(nameof(Ending))] ScrollKind kind, [ValueSource(nameof(Drawn))] BoardLook from, [Values] BoardLook to)
     {
         var r = New(kind).Start(from);
         r.Pick(1);
@@ -528,7 +530,7 @@ public partial class ItemScrollWindowTests
 
     [GameData]
     [Test]
-    public void ThePadAsksBeforeItSpends([Values(ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Enchant, ScrollKind.Upgrade)] ScrollKind kind)
+    public void ThePadAsksBeforeItSpends([Values(ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Enchant, ScrollKind.Upgrade, ScrollKind.Remake)] ScrollKind kind)
     {
         var r = New(kind).Start(BoardLook.Desktop);
         r.Pick(1);

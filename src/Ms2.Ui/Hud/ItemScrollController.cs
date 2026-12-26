@@ -57,7 +57,8 @@ public abstract class ItemScrollController : ScrollDialogController
     }
 
     /// <summary>The bag gives an item: a second click leaves it in.</summary>
-    public void Give(long uid) { if (uid != Inside?.Uid) Pick(uid); }
+    public void Give(long uid) { if (!Has(uid)) Pick(uid); }
+    protected virtual bool Has(long uid) => uid == Inside?.Uid;
 
     /// <summary>What the bag says of a right click on an item for this window, by its key of the common strings; null for nothing.</summary>
     public virtual string GiveHint => null;

@@ -290,6 +290,58 @@ public partial class ScrollWindowDriver : WorkWindowDriver
         Show(c, "ShowItemExchangeScroll", (Action<ItemScrollController.Held>)OpenExchange);
     }
 
+    // ---- the attributes rolled anew: the server's answers are steps
+
+    ItemRemakeScrollDialogController remake;
+    int keepers;
+
+    void FillRemake(bool pet, bool main)
+    {
+        ItemRemakeScrollData RowOf(ItemData d) => Tables.RemakeScroll(d.FunctionArgInt(0, 0));
+        var scroll = ScrollFor("ItemRemakeScroll", d => RowOf(d) is { } r && r.PetKind != 0 == pet && r.Items.Length == 0 && (pet || r.Slots.Contains(main ? 0x20u : 0xdu) && r.LockOption != 0 && r.LevelMin <= 60 && (r.LevelMax == 0 || r.LevelMax >= 50)))
+            ?? ScrollFor("ItemRemakeScroll", d => RowOf(d) is { } r && r.PetKind != 0 == pet && (!main || r.Slots.Contains(0x20u)));
+        var row = scroll == null ? null : RowOf(scroll);
+        foreach (int feature in new[] { 0x86, 0x87, 0x88, 0x89, 0x8a, 0x8b, 0x9b }) Field<UiModel>("hudModel").Features.Add(feature);
+        keepers = 1;
+        Fill(scroll, row == null ? 4 : (int)row.Ranks[^1], static d => d.IsPetItem || d.Type == 1, item =>
+        {
+            if (pet || main)
+                for (int stat = 0; stat < 60 && item.Record.Options.Stat[2].Count < (main ? 3 : 4); stat++)
+                {
+                    if (Tables.ItemOptions.RandomHas(item.Data, item.Rarity, stat, 0) == true) item.Record.Options.Stat[2][stat] = 10 + stat;
+                    if (Tables.ItemOptions.RandomHas(item.Data, item.Rarity, -1, stat) == true) item.Record.Options.Special[2][stat] = 50;
+                }
+            else foreach (int stat in new[] { 4, 16, 1 }) item.Record.Options.Stat[2][stat] = 10 + stat;
+            if (main) item.Record.Options.Stat[0][0x1b] = item.Record.Options.Stat[0][0x1c] = 1000;
+            return ItemRemakeScroll.Check(item, row, Tables.ItemOptions) == ItemRemakeScroll.Ok;
+        });
+        if (pet && ScrollFor(ItemRemakeScrollDialogController.LockPetFunction, static _ => true) is { } keeper) Add(First + 50, keeper.Id, keeper.Rank);
+    }
+
+    void OpenRemake(ItemScrollController.Held held)
+    {
+        var c = remake = new ItemRemakeScrollDialogController
+        {
+            TakeOver = held, ScrollUid = held.Scroll, Send = Sent, FindItem = Bag, BagItems = () => bag.Values, CountByTag = (_, _) => keepers, Store = Store,
+        };
+        c.NoticeText += Said;
+        Use("itemRemakeScrollStage");
+        Show(c, "ShowItemRemakeScroll", (Action<ItemScrollController.Held>)OpenRemake);
+    }
+
+    /// <summary>The server's answer to what is out: 2 a new roll, 3 it is taken, 4 refused.</summary>
+    void Answer(int type)
+    {
+        var item = remake.Target;
+        remake.OnPacket(new ChangeAttributesScrollPacket((byte)type) { Uid = item.Uid, HasBody = true, Code = (byte)(type == 4 ? 0xc : 0) }, held =>
+        {
+            var e = new EquipItem { Id = held.Id, Uid = held.Uid, Rarity = held.Rarity, Options = new ItemOptions() };
+            if (item.Data.IsPetItem || !item.Record.Options.Stat[2].ContainsKey(1)) { foreach (var (stat, _) in held.Options.Stat[2]) e.Options.Stat[2][stat] = 40 + stat; foreach (var (kind, _) in held.Options.Special[2]) e.Options.Special[2][kind] = 70; }
+            else foreach (int stat in new[] { 4, 16, 0 }) e.Options.Stat[2][stat] = 20 + stat;
+            return e;
+        });
+    }
+
     async Task Opened(string kind)
     {
         if (window is { IsClosed: false } before) { before.Close(); await Seconds(0.4); }
@@ -305,6 +357,7 @@ public partial class ScrollWindowDriver : WorkWindowDriver
             "enchant1" or "enchant2" or "enchant3" or "enchant5" => (FillEnchant, () => OpenEnchant(kind[^1] - '0')),
             "exchange5" or "exchange3" or "exchange1" or "exchange0" => (() => FillExchange(ItemExchangeScroll.TypeExchange, kind[^1] - '0'), () => OpenExchange(new(Scroll))),
             "trading" => (() => FillExchange(ItemExchangeScroll.TypeTrading, -1), () => OpenExchange(new(Scroll))),
+            "remake" or "remakepet" or "remakemain" => (() => FillRemake(kind == "remakepet", kind == "remakemain"), () => OpenRemake(new(Scroll))),
             "upgrade" => (() => FillExchange(ItemExchangeScroll.TypeUpgrade, -1), () => OpenExchange(new(Scroll))),
             _ => throw new ArgumentException("no window " + kind),
         };
@@ -359,6 +412,14 @@ public partial class ScrollWindowDriver : WorkWindowDriver
             case "over": var o = window.Plan.Button; Move(At(o.X + o.Width / 2, o.Y + o.Height / 2)); break;
             case "slot": var s = window.Plan.Slots[Int(a, 0, 0)].Box; Move(At(s.X + 30, s.Y + 30)); break;
             case "sent": Check(sent == Int(a, 0), $"{sent} requests were sent"); break;
+            case "answer": Answer(Int(a, 0)); break;
+            case "keepers": keepers = Int(a, 0, 0); break;
+            case "change":
+                bag[First] = bag[First].Clone();
+                bag[First].Record = bag[First].Record.Clone();
+                foreach (int stat in bag[First].Record.Options.Stat[2].Keys.ToArray()) bag[First].Record.Options.Stat[2][stat] = 3;
+                (window as ItemScrollController)?.BagChanged(); break;
+            case "used": bag.Remove(Scroll); (window as ItemScrollController)?.BagChanged(); break;
             case "close": window.Close(); break;
             case "count": GD.Print("   count " + CountShown()); break;
             case "type": foreach (char ch in a[0]) await Hit(ch); break;

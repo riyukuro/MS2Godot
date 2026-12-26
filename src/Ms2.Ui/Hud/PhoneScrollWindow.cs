@@ -34,9 +34,9 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
     void Take(ScrollDirty what)
     {
         if (title != table.Board.Title) SetTitle(PhoneMarkup.Text(T(title = table.Board.Title)), null);
-        if ((what & (ScrollDirty.Page | ScrollDirty.Texts | ScrollDirty.Slots)) != 0) { Mark(item); Mark(materials); }
+        if ((what & (ScrollDirty.Page | ScrollDirty.Texts | ScrollDirty.Slots | ScrollDirty.Values)) != 0) { Mark(item); Mark(materials); }
         if ((what & (ScrollDirty.Button | ScrollDirty.Count)) != 0) Mark(materials);
-        if ((what & ScrollDirty.Choices) != 0 || Makes && (what & (ScrollDirty.Slots | ScrollDirty.Count)) != 0) Mark(items);
+        if ((what & ScrollDirty.Choices) != 0 || (what & (ScrollDirty.Page | ScrollDirty.Values)) != 0 && plan.ShowsValues || (Makes || plan.Beside) && (what & (ScrollDirty.Slots | ScrollDirty.Count)) != 0) Mark(items);
         Wake();
     }
 
@@ -73,7 +73,15 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
             SheetLines(item, values, under);
             return;
         }
+        // while the player chooses between two sets, the rest of the item is there to compare
+        if (Board.Choice != null && TipOf(Board.Slots[0].Binding) is { } tip) ItemSheet.Fill(values, tip, "", "");
         var room = Head(Board.ItemName, Board.Slots[0].Binding);
+        if (Board.Values is { } own)
+        {
+            var lines = PhoneMarkup.Plain(own.Text, PhoneKit.White, PhoneLineKind.Main);
+            if (own.Open) { LockRows(room, lines, Math.Max(0, lines.Count - own.Count), [], own.Keeps, table.Keep); return; }
+            values.Lines.AddRange(lines);
+        }
         foreach (string field in plan.ItemFields) Tell(values, SaidIn(field));
         TellLevels();
         bool first = true;
@@ -87,7 +95,7 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
         SheetLines(item, values, room);
     }
 
-    bool ShowsMade => plan.Slots.Count > 1 && Board.Slots.Count > 1 && Board.Slots[1] is var made && (ItemAt(made.Binding) != 0 || made.Name.Length > 0);
+    bool ShowsMade => !plan.Beside && plan.Slots.Count > 1 && Board.Slots.Count > 1 && Board.Slots[1] is var made && (ItemAt(made.Binding) != 0 || made.Name.Length > 0);
     int MadeHeight => M.Button + 2 * M.Gap;
     PhoneRect Made(PhoneRect room) => Becomes(room, 0, Board.Slots[1].Name, Board.Slots[1].Binding);
 
@@ -160,7 +168,18 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
     }
     readonly List<(int Slot, PhoneRun[] Runs, int Wide)> needs = new();
 
-    protected override void BuildItems() { if (Makes) BuildNeeds(); else Bag(Board.Choices, table.Pick, uid => Board.Item == uid); }
+    protected override void BuildItems()
+    {
+        if (Makes) BuildNeeds();
+        else if (Board.Choice is { } choice) SetCards(choice.Before, choice.After, choice.Chosen, table.Choose);
+        else Bag(Board.Choices, table.Pick, IsIn);
+    }
+
+    bool IsIn(long uid)
+    {
+        foreach (var slot in Board.Slots) if (ItemAt(slot.Binding) == uid) return true;
+        return false;
+    }
 
     protected override void BuildMaterials()
     {
@@ -175,6 +194,13 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
             int places = Math.Max(4, Board.Slots.Count - plan.Slots.Count);
             MaterialRow(places, [.. Board.Slots.Skip(plan.Slots.Count).Select((n, i) => ("material " + i, i, new EnchantSlotLine(n.Binding, n.Name)))]);
             int high = CostHeight(places) - M.Text(56) + M.Gap;
+            room = room with { Y = room.Y + high, H = room.H - high };
+        }
+        // the item that lets values be kept, where they can be
+        if (plan.Beside && Board.Slots.Count > 1 && (Board.Values is { Open: true } || ItemAt(Board.Slots[1].Binding) != 0))
+        {
+            MaterialRow(4, [("beside", 0, new EnchantSlotLine(Board.Slots[1].Binding, ""))]);
+            int high = CostHeight(4) - M.Text(56) + M.Gap;
             room = room with { Y = room.Y + high, H = room.H - high };
         }
         if (Board.Count is { } count)
