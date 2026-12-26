@@ -150,28 +150,32 @@ public static class SignSheet
         }
         """ } };
 
-    /// <summary>One pair for every copy: the page drawn into and the texture read.</summary>
-    static readonly Godot.Collections.Array<Rid> blitTo = new() { default }, blitFrom = new() { default };
-
     /// <summary>
     /// Copies what was asked for since the last frame: a deferred call of the first asker, so after everything was drawn and before the frame
-    /// renders. The glyphs of a frame are in their atlas by then, which is uploaded once.
+    /// renders. The glyphs of a frame are in their atlas by then, which is uploaded once. The render thread reads the two arrays of a copy
+    /// later, from the same memory: an array once handed over is never written again. Copies in a row with the same texture share theirs.
     /// </summary>
     static void Flush()
     {
         GlyphShadow.Flush();      // shadows are copied from their pages
         var ts = TextServerManager.GetPrimaryInterface();
         var material = Texels.GetRid();
+        Rid page = default, texture = default;
+        Godot.Collections.Array<Rid> to = null, source = null;
         foreach (var c in copies)
         {
             var from = c.From.Grow(1);
-            blitTo[0] = c.Page.GetRid();
-            blitFrom[0] = c.Font.IsValid ? ts.FontGetGlyphTextureRid(c.Font, new Vector2I(c.Ramp, 0), c.Index) : c.Texture.GetRid();
-            RenderingServer.TextureDrawableBlitRect(blitTo, new Rect2I(c.To - Vector2I.One, from.Size), material,
-                new Color(from.Position.X, from.Position.Y, from.Size.X, from.Size.Y), blitFrom);
+            var toRid = c.Page.GetRid();
+            var sourceRid = c.Font.IsValid ? ts.FontGetGlyphTextureRid(c.Font, new Vector2I(c.Ramp, 0), c.Index) : c.Texture.GetRid();
+            if (to == null || toRid != page) to = One(page = toRid);
+            if (source == null || sourceRid != texture) source = One(texture = sourceRid);
+            RenderingServer.TextureDrawableBlitRect(to, new Rect2I(c.To - Vector2I.One, from.Size), material,
+                new Color(from.Position.X, from.Position.Y, from.Size.X, from.Size.Y), source);
         }
         copies.Clear();
     }
+
+    static Godot.Collections.Array<Rid> One(Rid rid) => new() { rid };
 
     /// <summary>For the checks: how many pages and pieces there are.</summary>
     internal static (int Pages, int Pieces) Held => (pages.Count, pieces.Count + glyphs.Count);
