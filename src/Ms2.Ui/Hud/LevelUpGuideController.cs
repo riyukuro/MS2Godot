@@ -408,9 +408,10 @@ public sealed partial class LevelUpGuideController : UiController
     {
         if (!Model.HasLocalPlayer) return null;
         QuestRewardItem reward = null;
+        // the last one that fits counts, so they are asked from the end: each stands in another item file
         if (q.GuideType is 1 or 2)
-            foreach (var item in q.Complete.ChoiceRewards)
-                if (item.ItemId != 0 && Model.Tables.Items.Get(item.ItemId) is { } d && d.IsJobRecommended(Pc.JobGroup))
+            for (int i = q.Complete.ChoiceRewards.Count - 1; i >= 0 && reward == null; i--)
+                if (q.Complete.ChoiceRewards[i] is { ItemId: not 0 } item && Model.Tables.Items.Get(item.ItemId) is { } d && d.IsJobRecommended(Pc.JobGroup))
                     reward = item;
         if (reward == null || Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank) is not { } made) return null;     // FUN_14052b130
         made.SetCountClamped(reward.Count);

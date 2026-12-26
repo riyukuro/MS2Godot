@@ -23,8 +23,26 @@ namespace Ms2.Ui.Hud;
 public sealed partial class GameDictionaryController : UiController
 {
     /// <summary>UIGameDictionaryDialog::Entry (@0x140f47d70): the list row of an npc (type 1), monster (2) or item (3).
-    /// <see cref="LevelOrGrade"/> is a monster's level (GameDictionaryManager::SetMobLevel: the npc's class) or an item's grade.</summary>
-    public sealed record Entry(string Name, int Id, int Type, int LevelOrGrade, int InvisibleLevel, int FieldId);
+    /// <see cref="LevelOrGrade"/> is a monster's level (GameDictionaryManager::SetMobLevel: the npc's class) or an item's grade. The level is
+    /// asked for when an entry first shows: it takes the monster's data, and few of the hundreds of monsters are looked at.</summary>
+    public sealed class Entry(string name, int id, int type, int grade, int invisibleLevel, int fieldId, Func<int, int> level = null)
+    {
+        public string Name => name;
+        public int Id => id;
+        public int Type => type;
+        public int InvisibleLevel => invisibleLevel;
+        public int FieldId => fieldId;
+        public int LevelOrGrade
+        {
+            get
+            {
+                if (level is { } of) { level = null; grade = of(id); }
+                return grade;
+            }
+        }
+        public bool Same(Entry e) => e != null && (e.Id, e.Type) == (id, type);
+        public override string ToString() => $"{type} {id} {name}";
+    }
 
     public override string TypeName => "GameDictionaryDialog";      // GetTypeName (@0x140f44900)
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uigamedictionarydialog.cpp:158)
@@ -54,7 +72,8 @@ public sealed partial class GameDictionaryController : UiController
     int tab;                                   // m_178 (ctor 0)
     int selectFirst;                           // m_17c (ctor 0)
     string search = "";                        // m_180 (ctor "")
-    readonly List<Entry> entries = new();      // m_188
+    IReadOnlyList<Entry> entries = [];         // m_188
+    (Ms2.Quest.ReservedWords Words, GameTables Tables) listed;     // what the entries were made from
 
     /// <summary>The list rows (m_188) as CollectEntries made them.</summary>
     public IReadOnlyList<Entry> Entries => entries;
@@ -163,23 +182,28 @@ public sealed partial class GameDictionaryController : UiController
     /// <summary>
     /// CollectEntries (@0x140f452e0): GetAll(1), (2) and (3) in id order, an npc or monster named by FUN_1401aa6a0 (title and
     /// name), an item by string table 1; an entry without a name is left out. Then std::list::sort (stable) by
-    /// Entry::operator&lt; (@0x140f48150), CStringW::Compare: ordinal.
+    /// Entry::operator&lt; (@0x140f48150), CStringW::Compare: ordinal. Made once for the tables, which do not change: a later open has the
+    /// same list.
     /// </summary>
     void CollectEntries()
     {
-        entries.Clear();
-        if (Words == null) return;
         var t = Model.Tables;
-        foreach (var d in Words.DictionaryNpcs)
-            if (t.NpcNameWithTitle(d.Id) is { Length: > 0 } name) entries.Add(new Entry(name, d.Id, 1, 0, 0, 0));
-        foreach (var d in Words.DictionaryMobs)
-            if (t.NpcNameWithTitle(d.Id) is { Length: > 0 } name)
-                entries.Add(new Entry(name, d.Id, 2, MobLevel(d.Id), d.InvisibleLevel, d.FieldId));
-        foreach (var d in Words.DictionaryItems)
-            if (t.ItemNameInFiles(d.Id) is { Length: > 0 } name) entries.Add(new Entry(name, d.Id, 3, d.Grade, 0, 0));
-        var sorted = entries.OrderBy(e => e.Name, StringComparer.Ordinal).ToList();
-        entries.Clear();
-        entries.AddRange(sorted);
+        if (listed == (Words, t)) return;
+        listed = (Words, t);
+        var list = new List<Entry>();
+        if (Words != null)
+        {
+            Func<int, int> level = MobLevel;
+            foreach (var d in Words.DictionaryNpcs)
+                if (t.NpcNameWithTitle(d.Id) is { Length: > 0 } name) list.Add(new Entry(name, d.Id, 1, 0, 0, 0));
+            foreach (var d in Words.DictionaryMobs)
+                if (t.NpcNameWithTitle(d.Id) is { Length: > 0 } name) list.Add(new Entry(name, d.Id, 2, 0, d.InvisibleLevel, d.FieldId, level));
+            foreach (var d in Words.DictionaryItems)
+                if (t.ItemNameInFiles(d.Id) is { Length: > 0 } name) list.Add(new Entry(name, d.Id, 3, d.Grade, 0, 0));
+            // of one name the one that was put in first, which the kinds and the numbers say
+            list.Sort(static (a, b) => string.CompareOrdinal(a.Name, b.Name) is not 0 and var c ? c : a.Type != b.Type ? a.Type - b.Type : a.Id.CompareTo(b.Id));
+        }
+        entries = list;
     }
 
     /// <summary>GameDictionaryData m_level: 0, set by SetMobLevel (@0x1403b7d30) to the npc's m_nClass when its npcdata loads
@@ -197,7 +221,7 @@ public sealed partial class GameDictionaryController : UiController
     void Fill()
     {
         chosen = null;
-        if (Native != null) { Native.SetRows(tab, [.. Found()]); return; }
+        if (Native != null) { Native.SetRows(tab, search.Length == 0 && TabTypeMask(tab) == 7 ? entries : [.. Found()]); return; }
         if (Host.Child("m_items") is not { } list) return;
         var dp = Host.Get(list, "dataProvider");
         if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");       // ASCoreList FUN_1422dd1d0

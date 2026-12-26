@@ -38,7 +38,7 @@ sealed partial class PhonePageCanvas : PhoneCanvas
     readonly List<(string Name, object Value)> members = new();
     protected override BagSlotLook LookOf(PhoneArea area, PhonePart part)
     {
-        if (part.Shows is not ItemInfoSlot item || (Page as PhoneProgressWindow)?.Shown is not { } view) return null;
+        if ((part.Shows as ItemInfoSlot ?? (part.Shows as PathReward)?.Reward) is not { } item || (Page as PhoneProgressWindow)?.Shown is not { } view) return null;
         look.Read(view.Members(item, members) ? members : null);
         return look;
     }

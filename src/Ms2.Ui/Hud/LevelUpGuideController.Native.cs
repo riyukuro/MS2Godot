@@ -56,7 +56,6 @@ public sealed partial class LevelUpGuideController
     PathReward RewardRow(QuestData q)
     {
         var state = RowState(q.Id) switch { "active" => PathState.Ready, "inactive" => PathState.Taken, _ => PathState.Locked };
-        var slot = RewardOf(q, TypeName);
-        return new(q.Id, state, QuestLevel(q), LevelText(QuestLevel(q)), slot, slot == null ? "" : Model.Tables.ItemName(slot.Item.Data.Id));
+        return new(q.Id, state, QuestLevel(q), LevelText(QuestLevel(q)), () => RewardOf(q, TypeName));
     }
 }

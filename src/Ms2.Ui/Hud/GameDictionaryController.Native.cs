@@ -46,6 +46,6 @@ public sealed partial class GameDictionaryController
         if (kept is not { } e) return;
         kept = null;
         if (Native == null) return;
-        for (int i = 0; i < Native.Rows.Count; i++) if (Native.Rows[i] == e) { Native.PickRow(i); return; }
+        for (int i = 0; i < Native.Rows.Count; i++) if (e.Same(Native.Rows[i])) { Native.PickRow(i); return; }
     }
 }

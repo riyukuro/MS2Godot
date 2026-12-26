@@ -172,7 +172,12 @@ public abstract class PhoneProgressWindow : PhoneWindow
             Kit.Put(p, PhoneMarkup.Text(r.Label), M.S(42), r.State == PathState.Locked ? PhoneKit.White : PhoneKit.Gold, x, y + g + M.S(26), room);
             l.Parts.Add(p);
             if (r.State != PathState.Taken) Gauge(l.Parts, Id(r.Id), new PhoneRect(x, p.Box.Bottom - g - M.S(42), room - button - g, M.S(42)), path.PartOf(i), "");
-            if (r.Reward != null) l.Parts.Add(ItemAt("item " + Id(r.Id), new PhoneRect(g, y + (high - slot) / 2, slot, slot), r.Reward, a));
+            if (!r.Bare)
+            {
+                var gift = Kit.SlotAt("item " + Id(r.Id), 0, new PhoneRect(g, y + (high - slot) / 2, slot, slot), () => { if (r.Reward is { } item) ShowItem(item, a); });
+                gift.Shows = r;        // its item is made when it comes into sight
+                l.Parts.Add(gift);
+            }
             string why = can(i) ? null : r.State == PathState.Ready ? T(WaitLabel) : PhoneMarkup.Text(r.Label);
             var box = new PhoneRect(view.W - button - g, p.Box.Bottom - g - M.Tap, button, M.Tap);
             if (r.State == PathState.Taken) Kit.Put(p, "\u2713", M.S(60), Good, box.X + button / 2, box.Y + box.H / 2, button, align: PhoneAlign.Middle);

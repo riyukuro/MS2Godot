@@ -47,8 +47,7 @@ public sealed partial class LevelUpPackageController
         {
             if (Table?.Quest((int)id) is not { Conditions.Count: > 0 } q) continue;
             var state = RowState(q.Id) switch { "active" => PathState.Ready, "inactive" => PathState.Taken, _ => PathState.Locked };
-            var slot = RewardOf(q, TypeName);
-            list.Add(new(q.Id, state, QuestLevel(q), LevelText(QuestLevel(q)), slot, slot == null ? "" : Model.Tables.ItemName(slot.Item.Data.Id)));
+            list.Add(new(q.Id, state, QuestLevel(q), LevelText(QuestLevel(q)), () => RewardOf(q, TypeName)));
         }
         Native.SetPath(list, (ushort)Pc.Level);
     }

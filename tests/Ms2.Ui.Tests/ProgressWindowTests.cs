@@ -489,6 +489,56 @@ public class ProgressWindowTests
         Assert.That(most, Is.GreaterThan(100));
     }
 
+    /// <summary>A way makes the items of the rewards that show and no others, and each is the last one of the quest that fits the job.</summary>
+    [GameData]
+    [Test]
+    public void AWayMakesOnlyTheItemsThatShow([Values(Kind.Guide, Kind.Package)] Kind kind)
+    {
+        var r = Rig.Of(kind, false);
+        var (rows, path) = r.C is LevelUpGuideController g ? (((LevelUpGuideWindow)r.Hand.Pc).Path, g.Native.Path)
+            : (((LevelUpPackageWindow)r.Hand.Pc).Path, ((LevelUpPackageController)r.C).Native.Path);
+        r.Hand.Run(0.2);
+        _ = r.Hand.Pc.Places;
+        int made = path.Rewards.Count(static x => x.Made), show = rows.End - rows.First;
+        TestContext.Out.WriteLine($"{made} of {path.Count} made, {show} rows show");
+        Assert.That(made, Is.LessThanOrEqualTo(show));
+        if (kind != Kind.Guide) return;
+        Assert.That(made, Is.LessThan(path.Count / 2));
+        var guide = (LevelUpGuideController)r.C;
+        var model = r.Hand.Model;
+        foreach (int job in new[] { 1, 10, 30, 80, 110 })
+        {
+            model.Player.JobGroup = job;
+            guide.OnQuestUpdated(path[0].Id);      // fills the way anew
+            foreach (var x in path.Rewards)
+            {
+                var fits = guide.Table.Quest(x.Id).Complete.ChoiceRewards.LastOrDefault(c => c.ItemId != 0 && model.Tables.Items.Get(c.ItemId)?.IsJobRecommended(job) == true);
+                Assert.That(x.Reward?.Item.ItemId ?? 0, Is.EqualTo(fits?.ItemId ?? 0), $"quest {x.Id}, job {job}");
+            }
+        }
+    }
+
+    /// <summary>Opening the dictionary asks for no monster's data, and a later opening has the list of the first.</summary>
+    [GameData]
+    [Test]
+    public void TheDictionaryAsksForAMonstersLevelWhenItShows()
+    {
+        var d = ProgressData.Of;
+        var c = new GameDictionaryController { Words = d.Quests.Words, Meta = d.Meta };
+        var hand = new ProgressHand(c, d.Model(60), false, () => { var h = new GameDictionaryWindowHost(c); return (h, h.Window); }, kit => { var page = new PhoneGameDictionaryWindow(kit); return (page, new PhoneGameDictionaryHost(c, page)); });
+        var all = c.Entries;
+        var sorted = all.OrderBy(static e => e.Type).ThenBy(static e => e.Id).OrderBy(static e => e.Name, StringComparer.Ordinal);
+        Assert.That(all.SequenceEqual(sorted), "by name, and of one name in the order of the tables");
+        // the data comes only now: a level that was asked for before stays 0
+        c.Npcs = d.Npcs;
+        var mobs = all.Where(static e => e.Type == 2).ToList();
+        foreach (var e in mobs) Assert.That(e.LevelOrGrade, Is.EqualTo(d.Npcs.Find(e.Id) is { Friendly: <= 0 } n ? n.Class : 0), e.ToString());
+        Assert.That(mobs.Max(static e => e.LevelOrGrade), Is.GreaterThan(1));
+        hand.Switch(true, c.Keep);
+        Assert.That(c.Entries, Is.SameAs(all));
+        Assert.That(c.Native.Rows, Is.SameAs(all), "all of them without a search are the list itself");
+    }
+
     /// <summary>The rows are there while a finger pulls the list, however far and however fast.</summary>
     [GameData]
     [Test]
