@@ -182,17 +182,6 @@ public sealed class ItemBook {
 
     public EquipItem Get(long uid) => items.TryGetValue(uid, out var i) ? i : null;
 
-    /// <summary>gms2_SetItemTitleCount (GMS2 item.cpp:3878) and the options after it: the bag item takes the count, at most
-    /// <paramref name="max"/>, and the packet's options; null when the uid is not in the bag.</summary>
-    public EquipItem SetTitleCount(ItemTitleCountMessage m, int max)
-    {
-        if (!items.TryGetValue(m.ItemUid, out var it)) return null;
-        it.TitleCount = (int)Math.Min((uint)m.Count, (uint)max);
-        it.Options = m.Options;
-        Changed?.Invoke(m.ItemUid);
-        return it;
-    }
-
     /// <summary>CItem::SetUgcLook for g_143ab2a90.FindItemByUid (ugcmanager_4.cpp:3661, :3690): the bag item's new look; null when
     /// the uid is not in the bag.</summary>
     public EquipItem SetUgcLook(long uid, UgcLook look)

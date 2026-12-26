@@ -64,18 +64,19 @@ public class GlobalOnlyPacketTests {
         Assert.That(m.Options.MergeIds, Is.EqualTo(Enumerable.Range(100, 9)));
     }
 
+    /// <summary>The original looks the item up among the worn ones only (PC::GetEquipByUid), equips and outfits.</summary>
     [Test]
-    public void TheBagItemTakesTheCountUpToItsRowsMaximumAndTheOptions() {
-        var bag = new ItemBook();
-        bag.Apply(new ItemMessage.Add(new EquipItem { Id = 20000001, Uid = 0x55 }));
-        long told = 0;
-        bag.Changed += uid => told = uid;
+    public void TheWornItemTakesTheCountUpToItsRowsMaximumAndTheOptions() {
+        var me = new MyCharacter { Equips = [new EquipItem { Id = 15000001, Uid = 0x55 }], Outfit2 = [new EquipItem { Id = 11300001, Uid = 0x66 }] };
+        int told = 0;
+        me.Changed += () => told++;
         var m = ItemTitleCountMessage.Read(R(w => { w.WriteLong(0x55); w.WriteInt(12); Options(w); }));
-        Assert.That(bag.SetTitleCount(m, 10).TitleCount, Is.EqualTo(10), "not above the maximum");
-        Assert.That((bag.Get(0x55).Options, told), Is.EqualTo((m.Options, 0x55L)));
-        Assert.That(bag.SetTitleCount(m, 100).TitleCount, Is.EqualTo(12));
-        Assert.That(bag.SetTitleCount(m, 0).TitleCount, Is.Zero, "a row without a maximum counts nothing");
-        Assert.That(bag.SetTitleCount(m with { ItemUid = 1 }, 10), Is.Null, "not in the bag");
+        Assert.That(me.SetTitleCount(m, 10).TitleCount, Is.EqualTo(10), "not above the maximum");
+        Assert.That((me.EquipByUid(0x55).TitleCount, me.EquipByUid(0x55).Options, told), Is.EqualTo((10, m.Options, 1)), "the worn item itself, and its listeners are told");
+        Assert.That(me.SetTitleCount(m, 100).TitleCount, Is.EqualTo(12));
+        Assert.That(me.SetTitleCount(m, 0).TitleCount, Is.Zero, "a row without a maximum counts nothing");
+        Assert.That(me.SetTitleCount(m with { ItemUid = 0x66 }, 100).TitleCount, Is.EqualTo(12), "an outfit too");
+        Assert.That((me.SetTitleCount(m with { ItemUid = 1 }, 10), told), Is.EqualTo(((EquipItem) null, 4)), "not worn: nothing changes");
     }
 
     /// <summary>The achieve packet has the modes 0 to 2 in both clients; nothing is made of another one.</summary>
