@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using Ms2Godot.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
@@ -75,6 +76,14 @@ public partial class LiveSession
                 shot("furnish_room.png");
                 check($"{step}: the blueprint designer is entered and the phone has the house's page there", CubeMap?.PlotMode == 3 && house() != null);
                 if (CubeMap?.PlotMode != 3 || house() == null) return;
+                // the real estate agent's offer of a first housing quest lies over the room until it is closed
+                if ((GetTree().GetFirstNodeInGroup(FieldContents.Group) as FieldContents)?.Talk is { Open: true } offer)
+                {
+                    await Back();
+                    await until(() => !offer.Open, 60 * 5);
+                    check($"{step}: the back key closes the offer over the room", !offer.Open && house() != null);
+                    await frames(60);
+                }
             }
             if (lab)
             {

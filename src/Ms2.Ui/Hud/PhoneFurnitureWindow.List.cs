@@ -338,7 +338,8 @@ public sealed partial class PhoneFurnitureWindow
         return true;
     }
 
-    // ---- the guide's arrows
+    // ---- the guide's arrows. A phone's guide waits while a window has the whole screen (HudScene.GuideWaits): with the list open the
+    // places are right, but its arrows and words are not drawn
 
     /// <summary>The middle of a type's cell; nothing while the list is closed. The arrow comes from the left with its words: at the
     /// strip's button they would lie on the piece's name.</summary>
