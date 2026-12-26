@@ -148,6 +148,37 @@ public class PhoneHouseWindowTests
         Assert.That(Names(), Does.Not.Contain("book"));
     }
 
+    /// <summary>In every state the page has the parts of the frame the panel of the movie shows: the owner's words, the services, the
+    /// guest's buttons, the blueprint's name, and the money for building.</summary>
+    [Test, GameData]
+    public void TheHousesPartsAreTheOnesOfTheMoviesFrame([Values(0, 1, 2)] int plot, [Values] bool building, [Values] bool own, [Values] bool delegated)
+    {
+        var (c, _, _) = HomeInfoDialogTests.Open(new HomeInfoDialogTests.Env
+            { CubeMap = HomeInfoDialogTests.House(own ? 42 : 77, plotMode: (byte)plot), InCubeMode = building, InOwnersHouse = delegated });
+        var panel = c.Host.Child("m_homeInfoPanel");
+        bool Has(string name, object of = null) => c.Host.Child(name, of ?? panel) is AsDisplayObject { Parent: not null } o && Rt.ToBoolean(c.Host.Get(o, "visible"));
+        var frame = Has("m_itemName") ? HomeInfoDialogController.Form.Preview : Has("m_bank") ? HomeInfoDialogController.Form.Self
+            : Has("m_recommend") ? HomeInfoDialogController.Form.Other : HomeInfoDialogController.Form.Construct;
+        Assert.That(c.Shown, Is.EqualTo(frame));
+        Assert.That(c.BuildPartShown, Is.EqualTo(Has("m_homeConvenientPanel")), "the money for building");
+        Assert.That(c.Building, Is.EqualTo(building));
+
+        var w = Window();
+        var host = HostOf(own ? "default" : "other");
+        (host.InCubeMode, host.PlotMode, host.InOwnersHouse) = (building, plot, delegated);
+        w.Follow(MenuOf(host), c, null);
+        w.Settle();
+        Assert.That((w.BuildRow.Hidden, w.Card.Hidden), Is.EqualTo((!building, building)), "the build keys are there in the build mode only");
+        if (frame == HomeInfoDialogController.Form.Construct) Assert.That(w.CardWords, Is.EqualTo(PhoneHouseWindow.HouseKey), "no owner's words in this frame");
+        w.OpenPage(true);
+        foreach (var tab in w.Tabs.ToArray())
+        {
+            w.Choose(tab);
+            w.Settle();
+            Assert.That(w.Page.List.Parts, Is.Not.Empty, $"{tab} is an empty page");
+        }
+    }
+
     [Test, GameData]
     public void TheOwnersPageHasTheOwnersButtonsAndTheHelpers()
     {

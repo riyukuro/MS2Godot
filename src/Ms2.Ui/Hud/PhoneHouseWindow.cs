@@ -117,7 +117,7 @@ public sealed class PhoneHouseWindow : PhoneWindow
 
     bool InfoLive => info is { Live: true };
     HomeInfoDialogController.Form Form => InfoLive ? info.Shown : HomeInfoDialogController.Form.Other;
-    bool Building => InfoLive && Form == HomeInfoDialogController.Form.Construct || menu?.IsCraftMode() == true;
+    bool Building => InfoLive && info.Building || menu?.IsCraftMode() == true;
     /// <summary>One's own house has tabs. A guest has one page: the owner's words, what a guest can do, and the menu's two tools.</summary>
     bool Tabbed => size != null || menu != null && HomeMenuDialogController.ToolsOf(menu.GetStateFrameName()).Count > 2;
 
@@ -166,6 +166,7 @@ public sealed class PhoneHouseWindow : PhoneWindow
 
     /// <summary>What the card says: the owner's words, or the name of the blueprint that is looked at.</summary>
     public string CardWords => !InfoLive ? Words(HouseKey)
+        : Form == HomeInfoDialogController.Form.Construct ? Words(HouseKey)
         : Form == HomeInfoDialogController.Form.Preview ? info.PreviewLines.Name is { Length: > 0 } name ? name : Words(HouseKey)
         : (info.NoticeText() ?? "").ReplaceLineEndings(" ").Trim() is { Length: > 0 } words ? words : Words(HouseKey);
 
@@ -226,7 +227,8 @@ public sealed class PhoneHouseWindow : PhoneWindow
         if (Tabbed)
         {
             if (menu != null) tabs.Add(Tab.Tools);
-            if (InfoLive) tabs.Add(Tab.House);
+            // the build mode and the planner have only the part with the money, and not every house has that
+            if (InfoLive && (Form != HomeInfoDialogController.Form.Construct || info.BuildPartShown)) tabs.Add(Tab.House);
             if (size != null) tabs.Add(Tab.Points);
         }
         else tabs.Add(Tab.House);

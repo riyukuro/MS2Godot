@@ -475,10 +475,12 @@ public class HomeInfoDialogController : UiController
     /// <summary>Something the panel shows is new.</summary>
     public Action Changed;
 
-    /// <summary>The panel's frames, by what <see cref="Fill"/> gives setMyHome: the build mode's, a blueprint's preview, the own house, another's.</summary>
+    /// <summary>The panel's frames, by what <see cref="Fill"/> gives setMyHome: a blueprint's preview, the build mode's and the decor
+    /// planner's, the own house, another's.</summary>
     public enum Form { Self, Other, Construct, Preview }
 
-    public Form Shown => host.InCubeMode ? Form.Construct : host.CubeMap?.PlotMode == 2 ? Form.Preview : Owns ? Form.Self : Form.Other;
+    public Form Shown => host.CubeMap?.PlotMode == 2 ? Form.Preview : host.InCubeMode || host.CubeMap?.PlotMode == 1 ? Form.Construct : Owns ? Form.Self : Form.Other;
+    public bool Building => host.InCubeMode;
 
     /// <summary>The panel is loaded and in a house.</summary>
     public bool Live => !ClosedNow && host.HasLocalPlayer && host.InHomeField;
@@ -492,7 +494,7 @@ public class HomeInfoDialogController : UiController
     public (uint BankMs, uint DoctorMs) CallsWait =>
         Owns && host.HasLocalPlayer ? (host.Cooldowns.BankRemainingMs(host.ServerTime), host.Cooldowns.DoctorRemainingMs(host.ServerTime)) : default;
     /// <summary>The part with the money for building and the helpers shows (<see cref="UpdateHelpers"/>).</summary>
-    public bool BuildPartShown => Shown != Form.Preview && host.CubeMap is { } m && (m.Helpers.Count > 0 || host.InOwnersHouse);
+    public bool BuildPartShown => host.CubeMap is { } m && (m.Helpers.Count > 0 || host.InOwnersHouse);
     public (string Meso, string Merat) BalanceLines => (AchieveTexts.Group(host.CubeMap?.BalanceMeso ?? 0), AchieveTexts.Group(host.CubeMap?.BalanceMerat ?? 0));
     /// <summary>The merat amount has the red merat's picture.</summary>
     public bool RedMerat => host.FeatureFlag(0x61);
