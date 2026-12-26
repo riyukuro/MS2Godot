@@ -85,6 +85,19 @@ are 22 to 42 % shorter. That is why the tables begin above 30.
 **40 and 50 players**, standing, in turns in one process on a busy PC: median frame 7.67 -> 4.82 and 2.99 -> 2.59 ms (KMS2),
 2.45 -> 1.96 and 3.32 -> 2.44 ms (GMS2).
 
+**60 walking players, posed by the engine** ([native-poses.md](native-poses.md)), the middle of five rounds in turn in ms,
+KMS2. One round was on a quiet PC; it reads 2.99, 3.07, 3.09 and 2.78 for the median frame.
+
+| | median frame | main thread | render thread | other threads | graphics card |
+| --- | --- | --- | --- | --- | --- |
+| before: engine and game without all this | 3.04 | 2.66 | 2.96 | 0.43 | 1.48 |
+| the same game on the new engine | 3.19 | 2.75 | 3.18 | 0.43 | 1.48 |
+| posed by the engine, no tables | 3.35 | 2.76 | 3.28 | 1.62 | 1.43 |
+| posed by the engine, tables by crowd size | 2.98 | 2.71 | 2.87 | 1.54 | 1.52 |
+
+**10 walking players:** nothing is in the tables, and the switch itself costs nothing that can be measured: median frame
+1.34 to 1.39 ms with it, 1.36 to 1.49 ms without, the graphics card 0.63 ms both ways.
+
 **Render thread, 60 players:** 6.8 -> 3.3 ms standing and 6.8 -> 3.8 ms fighting on KMS2 data, 6.6 -> 4.2 and 7.0 -> 4.8 on
 GMS2 data, on a busy PC. Faster in all 60 pairs of runs. The main thread does the same work as before.
 
