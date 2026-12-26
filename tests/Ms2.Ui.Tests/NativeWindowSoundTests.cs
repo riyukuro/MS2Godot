@@ -35,6 +35,8 @@ public class NativeWindowSoundTests
         [nameof(TradeWindow)] = new[] { "None", "Body", "DragBar", "Slot", "Meso" },
         [nameof(PartySearchWindow)] = new[] { "None", "Body", "DragBar", "Search", "Row", "Leader" },
         [nameof(SystemMenuWindow)] = new[] { "None", "Body" },
+        [nameof(RevivalWindow)] = new[] { "None", "Body" },
+        [nameof(AutoReviveBar)] = new[] { "None" },
         [nameof(PartyRegisterWindow)] = new[] { "None", "Body", "DragBar", "Title" },
         [nameof(TalkWindow)] = new[] { "None", "Panel", "Item", "ScrollTrack" },
         [nameof(MessageBoxWindow)] = new[] { "None", "Panel", "Slot", "Needed", "ScrollTrack", "Input" },

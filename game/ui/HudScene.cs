@@ -722,6 +722,7 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneGuild();
         RelayoutPhoneGuildHouse();
         RelayoutPhoneSystemMenu();
+        RelayoutPhoneRevival();
         RelayoutPhoneMarket();
         RelayoutPhoneTrade();
         RelayoutPhonePartySearch();
@@ -7092,6 +7093,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareGuildArt();
         PrepareGuildHouseArt();
         PrepareSystemMenuArt();
+        PrepareRevivalArt();
         PrepareMarketArt();
         PrepareTradeArt();
         PreparePartySearchArt();

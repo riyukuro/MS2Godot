@@ -145,6 +145,7 @@ public partial class HudScene
         // the edges can change while the size stays: a device turned from one side to the other, a bar that comes or goes
         if ((phoneScreenWait -= delta) > 0) return;
         phoneScreenWait = PhoneScreenSeconds;
+        if (phoneArtIn == 0) PhoneUi.Follow(assets, GetWindow());
         WatchPhoneMenu();
         optionView?.Watch(PhoneScreenSeconds);
         RelayoutPhoneHouse();
@@ -155,7 +156,8 @@ public partial class HudScene
         var market = PhoneMarket;
         var map = PhoneMapPage?.Window;
         if (phoneBag == null && quests == null && skills == null && goods == null && market == null && map == null && enchant == null && PhoneMail == null && PhoneMailSend == null
-            && PhoneCommunity == null && PhoneCommunityQuery == null && PhoneGuild == null && PhoneGuildHouse == null && PhoneTrade == null && PhonePartySearch == null) return;
+            && PhoneCommunity == null && PhoneCommunityQuery == null && PhoneGuild == null && PhoneGuildHouse == null && PhoneTrade == null && PhonePartySearch == null
+            && PhoneSystemMenu == null && PhoneRevival == null) return;
         var screen = PhoneUi.ScreenOf(GetWindow());
         var layout = screen.Layout;
         if (phoneBag != null && layout != phoneBag.M.Screen.Layout) RelayoutPhoneBag();
@@ -167,6 +169,7 @@ public partial class HudScene
         if (PhoneGuild is { } guild && layout != guild.M.Screen.Layout) RelayoutPhoneGuild();
         if (PhoneGuildHouse is { } house && layout != house.M.Screen.Layout) RelayoutPhoneGuildHouse();
         if (PhoneSystemMenu is { } menu && layout != menu.M.Screen.Layout) RelayoutPhoneSystemMenu();
+        if (PhoneRevival is { } revive && layout != revive.M.Screen.Layout) RelayoutPhoneRevival();
         if (PhoneCommunityQuery is { } question && layout != question.M.Screen.Layout) RelayoutPhoneCommunityQuery();
         if (map != null && layout != map.M.Screen.Layout) RelayoutPhoneMap();
         if (enchant != null && layout != enchant.M.Screen.Layout) RelayoutPhoneEnchant();

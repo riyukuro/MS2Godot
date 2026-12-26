@@ -76,7 +76,7 @@ public partial class HudScene
     CompactSpot TouchSpotAt(Vector2 at)
     {
         if (PhoneHelpAt(at) is var keys && keys != CompactSpot.None) return keys;
-        if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneChatAt(at) || PhoneHouseAt(at)) return CompactSpot.None;
+        if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneChatAt(at) || PhoneCardAt(at)) return CompactSpot.None;
         if (touchHelpBox.HasPoint(at)) return CompactSpot.Help;
         if (touchMenuBox.HasPoint(at)) return CompactSpot.Menu;
         if (minimapSide?.Native is { Forced: false } map && MovieDialog.IsViewShown(minimap))
@@ -309,7 +309,7 @@ public partial class HudScene
             float unit = touchFloor.Unit, gap = TouchHudPlaces.Gap * unit;
             float y = place switch
             {
-                0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneHouseBox is { Size.X: > 0f } house ? house.End.Y + gap : 0f),
+                0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneCardBox is { Size.X: > 0f } card ? card.End.Y + gap : 0f),
                 1 => touchLayout.InsetTop + gap,
                 _ => (touchPlaces.Width(TouchHudPart.CastBar) > 0f ? touchPlaces.Y(TouchHudPart.CastBar) : touchLayout.Height * .75f) - gap - size.Y,
             };
@@ -319,7 +319,7 @@ public partial class HudScene
 
     bool TouchHelpFree(Rect2 r)
     {
-        if (PhoneHouseBox is { Size.X: > 0f } house && house.Intersects(r)) return false;
+        if (PhoneCardBox is { Size.X: > 0f } card && card.Intersects(r)) return false;
         for (var part = TouchHudPart.StatBar; (int)part < TouchParts; part++)
         {
             // a cast is short, the kill combo is a fight's, and an entrance is measured before it shows: their places are kept while they show nothing

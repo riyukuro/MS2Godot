@@ -37,6 +37,7 @@ public partial class PhoneSystemMenuDriver : WindowDriver
     protected override async Task Walk()
     {
         await Seconds(5);       // the name of the map stands over every window for a while
+        await Pictures();
         await Cost(() => Open(false, 14), () => Menu.CloseAtOnce());
         Open(false, 14);
         await Seconds(0.8);

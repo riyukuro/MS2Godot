@@ -40,7 +40,7 @@ static class PhoneUi
         (PhoneMailWindow.LayoutWidth, PhoneMailWindow.Pictures), (PhoneMailSendWindow.LayoutWidth, PhoneMailSendWindow.Pictures),
         (PhonePlayerTradeWindow.LayoutWidth, PhonePlayerTradeWindow.Pictures),
         (PhonePartySearchWindow.LayoutWidth, PhonePartySearchWindow.Pictures), (PhonePartyRegisterWindow.LayoutWidth, PhonePartyRegisterWindow.Pictures),
-        (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures),
+        (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures), (PhoneRevivalWindow.LayoutWidth, PhoneRevivalWindow.Pictures),
     };
 
     static readonly Dictionary<double, Task<PhoneArt>> started = new();
@@ -74,12 +74,27 @@ static class PhoneUi
     public static PhoneMetrics MetricsFor(Window window, int width) => new(ScreenOf(window), width, Settings.TextSize / 100.0);
 
     /// <summary>Starts the pictures of every phone window on workers, when these windows are the chosen ones. What is chosen or
-    /// changes later (the option, the text size, the screen) is made at the next open.</summary>
+    /// changes later is followed by <see cref="Follow"/>.</summary>
     public static void Prepare(UiAssets assets, Window window)
     {
         if (assets == null || !Chosen(window)) return;
         foreach (var (width, _) in Windows) Begin(assets, MetricsFor(window, width));
         code ??= Task.Run(CompileShop);
+    }
+
+    static (Vector2I Size, int Text, TouchOptions.Mode Windows, bool Original) made, asked;
+
+    /// <summary>Twice a second, once the first pictures were due: the text size, the screen or the windows' options are others than
+    /// those the pictures were made for, and stay so until the next look. Without it the next window opened waits for all of them,
+    /// a second and more on a busy processor.</summary>
+    public static void Follow(UiAssets assets, Window window)
+    {
+        var now = (ScreenMode.PixelSize(window), Settings.TextSize, Settings.TouchWindows, Settings.OriginalInventory);
+        bool stays = now == asked;
+        asked = now;
+        if (!stays || now == made) return;
+        made = now;
+        Prepare(assets, window);
     }
 
     // the shop is the largest of these windows; its code and that of the shared parts was a third of its first open

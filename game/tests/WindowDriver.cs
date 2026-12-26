@@ -61,6 +61,8 @@ public abstract partial class WindowDriver : Node
     {
         try
         {
+            // before the game's screen is in: it makes the phone windows' pictures ahead only when they are the chosen ones
+            if (Fingers) (Settings.OriginalInventory, Settings.TouchWindows) = (false, TouchOptions.Mode.On);
             await Enter(null);
             var have = ScreenMode.PixelSize(GetWindow());
             Check((int)have.X == wanted.X && (int)have.Y == wanted.Y, $"the window is {have}, not {wanted}");
@@ -79,6 +81,14 @@ public abstract partial class WindowDriver : Node
         for (int i = 0; i < 1200 && Field<UiModel>("hudModel")?.ItemSlotSources == null; i++) await Frames(1);
         await Seconds(1.5);
         GetViewport().Disable3D = true;
+    }
+
+    /// <summary>Takes away what stands behind or over the window for a while and changes: the name of the field with its light, and
+    /// what the npcs say. A check that measures drawn letters or pictures would find these too.</summary>
+    protected void Quiet()
+    {
+        if (Field<MovieDialog>("systemText") is { } name) name.Visible = false;
+        foreach (var said in GetTree().Root.FindChildren("*", nameof(CanvasLayer), true, false).OfType<World.NpcEmoticons>()) said.Visible = false;       // perf-ok: once, in a check
     }
 
     /// <summary>The window in one language after the other, each with a HUD of its own: the languages the data has no choice
@@ -129,6 +139,7 @@ public abstract partial class WindowDriver : Node
         return done();
     }
     protected T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private)?.GetValue(hud) as T;
+    protected void SetField(string name, object value) => typeof(HudScene).GetField(name, Private)!.SetValue(hud, value);
     protected object Call(string name, params object[] args) => typeof(HudScene).GetMethod(name, Private | BindingFlags.Public)!.Invoke(hud, args);
 
     /// <summary>The field is one that has a way out (a dungeon), or not.</summary>
@@ -197,6 +208,9 @@ public abstract partial class WindowDriver : Node
         image?.SavePng(Path.Combine(shotDir, $"{(Fingers ? "phone" : Settings.OriginalInventory ? "movie" : "own")}-{++shot:00}-{tag}{name}-{Settings.TextSize}.png"));
     }
 
+    /// <summary>The window is a card somewhere on the screen: the check looks itself where it stands.</summary>
+    protected virtual bool IsCard => false;
+
     /// <summary>A phone's window as it is drawn: its picture is kept and every part of it measured.</summary>
     internal async Task Look(string name, PhoneWindow win, PhoneSet set)
     {
@@ -206,7 +220,8 @@ public abstract partial class WindowDriver : Node
         using var image = await Picture();
         var c = PhoneMeasure.Of(win, set.Ink, set.Art, image);
         GD.Print($"   {tag}{name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
-        foreach (var f in c.Faults.Where(f => win.Note.Hidden || !f.Contains("something of it shows"))) Check(false, $"{name}: {f}");
+        foreach (var f in c.Faults.Where(f => (win.Note.Hidden || !f.Contains("something of it shows"))
+            && !(IsCard && (f.Contains("/ area: begins at") || f.Contains("/ area: ends at"))))) Check(false, $"{name}: {f}");
     }
 
     /// <summary>Where a place of a window stands on the screen.</summary>
@@ -238,7 +253,17 @@ public abstract partial class WindowDriver : Node
 
     // ---- what it costs
 
-    /// <summary>What opening costs, the first time and again.</summary>
+    /// <summary>How long this thread has worked and how long it stood in line for a processor, in ms (Linux; elsewhere nothing).</summary>
+    static (double Worked, double InLine) Thread()
+    {
+        const string stat = "/proc/thread-self/schedstat";
+        if (!File.Exists(stat)) return default;
+        var n = File.ReadAllText(stat).Split(' ');
+        return (double.Parse(n[0]) / 1e6, double.Parse(n[1]) / 1e6);
+    }
+
+    /// <summary>What opening costs, the first time and again. A slow one says where its time went: work, a busy PC, or a wait for another
+    /// thread or the disk.</summary>
     protected async Task Cost(Action open, Action close, int times = 6)
     {
         var all = new List<string>();
@@ -246,14 +271,29 @@ public abstract partial class WindowDriver : Node
         {
             await Seconds(0.3);
             long bytes = GC.GetAllocatedBytesForCurrentThread();
+            var before = Thread();
             var w = Stopwatch.StartNew();
             open();
-            all.Add(FormattableString.Invariant($"{w.Elapsed.TotalMilliseconds:0.0} ms {(GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024} KB"));
+            double ms = w.Elapsed.TotalMilliseconds;
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            var (worked, inLine) = (Thread().Worked - before.Worked, Thread().InLine - before.InLine);
+            string where = ms < 5 ? "" : FormattableString.Invariant($" (work {worked:0.0}, in line {inLine:0.0}, waiting {Math.Max(0, ms - worked - inLine):0.0})");
+            all.Add(FormattableString.Invariant($"{ms:0.0} ms {bytes / 1024} KB{where}"));
             await Seconds(0.3);
             close();
             await Seconds(0.2);
         }
         GD.Print("   cost: " + string.Join(", ", all));
+    }
+
+    /// <summary>Waits until the phone windows' pictures are made, which a worker does behind the first pictures of the field, and
+    /// says how long that took from here: a window opened before waits for them.</summary>
+    protected async Task Pictures()
+    {
+        var w = Stopwatch.StartNew();
+        bool made = await Until(() => PhoneUi.Made && !PhoneUi.Working, 60);
+        Check(made, "the phone windows' pictures are made without a window that asks for them");
+        GD.Print(FormattableString.Invariant($"   the phone windows' pictures: ready after {w.Elapsed.TotalSeconds:0.0} s more"));
     }
 
     /// <summary>An open window that nobody touches does not work and draws nothing.</summary>

@@ -593,4 +593,44 @@ public partial class PadWindowsDriver
         await Seconds(0.5);
         Check(MessageBoxQueue.IsIdle && Focus.Window == null, "and no goes back to the game: " + Where);
     }
+
+    /// <summary>The revival dialog: it comes in a fight, so no press revives at once, and where the game itself asks nobody asks twice.</summary>
+    async Task Revival()
+    {
+        var sent = new List<IOutPacket>();
+        int home = 2000001;
+        bool dead = true;
+        Set("ownPlayerDead", (Func<bool>)(() => dead));
+        var c = new RevivalDialogController();
+        var e = c.Env;
+        e.FieldId = () => 2000001;
+        e.FieldName = id => Field<UiModel>("hudModel").Tables.MapName(id);
+        e.Field = () => new RevivalField(home, 1, false, false);
+        e.RevivalBlocked = e.HasCoupon = e.MeratRevivalOff = () => false;
+        e.MesoRevivalRemaining = () => 3;
+        e.Level = () => 60;
+        e.Meso = () => 10_000_000;
+        e.Send = sent.Add;
+        Call("ShowRevival", c);
+        Check(await Until(In<RevivalWindowHost>), "the revival dialog has the focus: " + Where);
+        if (Focus.Window is not RevivalWindowHost) return;
+        await Seconds(0.5);
+        await Shot("revival");
+        await Sweep("revival");
+        await AskedOnce("revive for meso", () => sent.Count, RevivalSpot.Paid);
+        await Seconds(10.5);
+        await AskedOnce("revive here", () => sent.Count, RevivalSpot.Free);
+        await Seconds(2.5);
+        home = 2000062;
+        int before = sent.Count;
+        await On(RevivalSpot.Free);
+        await Press(South);
+        await Seconds(0.6);
+        Check(In<MessageBoxWindowHost>() && !Focus.Menu.Open && sent.Count == before, "the way to another map has one question: " + Where);
+        await Press(East);
+        await Seconds(0.5);
+        Check(MessageBoxQueue.IsIdle && In<RevivalWindowHost>() && sent.Count == before, "and no sends nothing: " + Where);
+        dead = false;
+        Check(await Until(() => Focus.Window == null), "alive again, the dialog is gone: " + Where);
+    }
 }

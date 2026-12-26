@@ -39,6 +39,7 @@ public sealed class PhoneArt
         ["arrow"] = "component_v1#export_btn_page_next:alpha", ["down"] = "component_v1#export_btn_page_next:alpha/down", ["back"] = "component_v1#export_lobbyicon_prev2:alpha", ["gear"] = "component_v1#export_lobbyicon_option:alpha",
         // the signs of the money inside the texts
         ["export_common_icon_meso"] = "component_v1#export_icon_meso", ["export_common_icon_meso_h21"] = "component_v1#export_icon_meso", ["export_common_icon_merat"] = "component_v1#export_icon_merat",
+        ["icon_merat22.png"] = "component_v1#export_icon_merat",
     };
 
     /// <summary>An engine call the worker makes too: not beside the quit, and none after it.</summary>

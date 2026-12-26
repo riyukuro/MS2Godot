@@ -61,6 +61,8 @@ public partial class NativeArtCostCheck : Node
         ("party search", PartySearchCanvas.Movie, PartySearchCanvas.Ask, 3000),
         ("party register", PartyRegisterCanvas.Movie, PartyRegisterCanvas.Ask, 3000),
         ("system menu", SystemMenuCanvas.Movie, SystemMenuCanvas.Ask, 3000),
+        ("revival", RevivalCanvas.Movie, RevivalCanvas.Ask, 3000),
+        ("revival countdown", AutoReviveCanvas.Movie, AutoReviveCanvas.Ask, 3000),
         ("world map", WorldMapCanvas.Movie, WorldMapCanvas.Ask, 3900),
         ("phone world map", WorldMapCanvas.Movie, PhoneMapCanvas.Ask, 1950),
         ("quest tracker", QuestGuideCanvas.Movie, QuestGuideCanvas.Ask, 600),

@@ -5,6 +5,8 @@
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
 [2026-12-26]
+en: The revival dialog and its countdown open faster. Phones get a revival card with large buttons that leaves the field in view.
+ko: \uBD80\uD65C \uCC3D\uACFC \uBD80\uD65C \uCE74\uC6B4\uD2B8\uB2E4\uC6B4\uC774 \uB354 \uBE68\uB9AC \uC5F4\uB9BD\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uB294 \uD544\uB4DC\uAC00 \uBCF4\uC774\uB294, \uBC84\uD2BC\uC774 \uD070 \uBD80\uD65C \uCC3D\uC774 \uB098\uC635\uB2C8\uB2E4.
 en: The notice buttons over the bottom bar are drawn by the engine and cost nothing while nothing on them changes.
 ko: \uD654\uBA74 \uC544\uB798\uCABD \uB9C9\uB300 \uC704\uC758 \uC54C\uB9BC \uBC84\uD2BC\uC744 \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB824, \uBC14\uB00C\uB294 \uAC83\uC774 \uC5C6\uC744 \uB54C\uB294 \uC131\uB2A5\uC744 \uC4F0\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: The Esc menu is drawn by the engine: it opens faster. On phones it is a full page with big buttons, and one tap changes the channel.

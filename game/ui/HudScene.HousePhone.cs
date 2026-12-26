@@ -158,5 +158,8 @@ public partial class HudScene
 
     static Rect2 Of(PhoneRect r) => new(r.X, r.Y, r.W, r.H);
 
-    bool PhoneHouseAt(Vector2 at) => PhoneHouseBox is { Size.X: > 0f } box && box.HasPoint(at);
+    /// <summary>The card that stands over the field, of the revival or of the house: what else is shown there keeps beside it.</summary>
+    Rect2 PhoneCardBox => PhoneRevivalBox is { Size.X: > 0f } revival ? revival : PhoneHouseBox;
+
+    bool PhoneCardAt(Vector2 at) => PhoneCardBox is { Size.X: > 0f } box && box.HasPoint(at);
 }
