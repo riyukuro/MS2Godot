@@ -46,8 +46,14 @@ public static class OwnWords
     public static string GameWord(string game, string ownKey, string own) =>
         string.IsNullOrEmpty(game) || GameStrings.OwnFlashText.TryGetValue(ownKey, out string english) && game == english ? own : game;
 
-    /// <summary>The same with values in it: {0}, {1} and so on.</summary>
-    public static string Of(string english, params object[] values) => string.Format(CultureInfo.InvariantCulture, Of(english), values);
+    /// <summary>The same with values in it: {0}, {1} and so on. A text of a player's translation file that asks for others gives way to the
+    /// English.</summary>
+    public static string Of(string english, params object[] values)
+    {
+        string text = Of(english);
+        try { return string.Format(CultureInfo.InvariantCulture, text, values); }
+        catch (FormatException) when (text != english) { return string.Format(CultureInfo.InvariantCulture, english, values); }
+    }
 
     /// <summary>A tooltip of ours: what it does, and in yellow below that its default. Each of the two is a row.</summary>
     public static string Tip(string english)

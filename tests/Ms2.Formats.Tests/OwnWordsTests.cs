@@ -166,4 +166,17 @@ public class OwnWordsTests
         Assert.That(languages.Select(l => l.Value["key"]), Is.EquivalentTo(new[] { "de", "fr", "jp" }));
         Assert.That(OwnPhoneText.Languages, Is.TypeOf<OwnPhoneText.OnFirstUse>());
     }
+
+    /// <summary>A translation file is a player's own: a text of it with a value that is not there leaves the English, not an error.</summary>
+    [TestCase("{1} da")]
+    [TestCase("{0 da")]
+    public void ABrokenTextOfATranslationFileLeavesTheEnglish(string broken)
+    {
+        try
+        {
+            OwnWords.Tables = _ => broken;
+            Assert.That(OwnWords.Of("Pin {0}", 3), Is.EqualTo("Pin 3"));
+        }
+        finally { OwnWords.Tables = null; }
+    }
 }
