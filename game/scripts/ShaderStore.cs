@@ -63,23 +63,6 @@ internal sealed class ShaderStore
     /// after <see cref="Ready"/>, between <see cref="EngineCalls.Enter"/> and <see cref="EngineCalls.Leave"/>.</summary>
     public static void Draws(List<(Shader Shader, ulong Format)> pairs)
     {
-        FirstsBegin();
-        try { DrawsOf(pairs); }
-        finally { FirstsEnd(); }
-    }
-
-    /// <summary>A worker reads models something waits for, and will ask <see cref="Draws"/> for them: what waits in
-    /// <see cref="Later"/> stays there until <see cref="FirstsEnd"/>.</summary>
-    public static void FirstsBegin() => Interlocked.Increment(ref firsts);
-
-    public static void FirstsEnd()
-    {
-        Volatile.Write(ref firstsDone, System.Diagnostics.Stopwatch.GetTimestamp());
-        Interlocked.Decrement(ref firsts);
-    }
-
-    static void DrawsOf(List<(Shader Shader, ulong Format)> pairs)
-    {
         List<(Shader Shader, ulong Format)> mine = null;
         List<ManualResetEventSlim> others = null;
         foreach (var pair in pairs)
@@ -96,56 +79,6 @@ internal sealed class ShaderStore
         }
         if (others != null)
             foreach (var sign in others) sign.Wait();
-    }
-
-    // what may draw later (the forms of a fade), by who asks: compiled only while nobody waits for what draws first
-    static readonly ConcurrentQueue<Func<List<(Shader Shader, ulong Format)>>> later = new();
-    static int firsts, laterRuns;
-    static long firstsDone;   // when the last of them ended (Stopwatch)
-    const int LaterAtOnce = 4, LaterLookMs = 20;
-    // so long nobody waited: the main thread has dressed who did, with the driver to itself
-    const double LaterQuietMs = 1000;
-    // where players keep coming there is no such moment: a few of them all the same, before their fades draw
-    internal const double LaterMostMs = 5000;
-
-    /// <summary>Has the pairs of <paramref name="ask"/> (a worker calls it) compiled once no <see cref="Draws"/> has been
-    /// under way for a moment, a few at a time where that takes too long. The driver takes them in the order they come: put
-    /// behind each model at once, the fades of the first players of a crowd were compiled before what the next ones wait for.</summary>
-    public static void Later(Func<List<(Shader Shader, ulong Format)>> ask)
-    {
-        later.Enqueue(ask);
-        if (Interlocked.CompareExchange(ref laterRuns, 1, 0) == 0) System.Threading.Tasks.Task.Run(RunLater);
-    }
-
-    static async System.Threading.Tasks.Task RunLater()
-    {
-        static double Since(long at) => System.Diagnostics.Stopwatch.GetElapsedTime(at).TotalMilliseconds;
-        long last = System.Diagnostics.Stopwatch.GetTimestamp();   // the last look that took some
-        do
-        {
-            try
-            {
-                while (!later.IsEmpty && !EngineCalls.Closed)
-                {
-                    bool waited = Volatile.Read(ref firsts) > 0 || Since(Volatile.Read(ref firstsDone)) < LaterQuietMs;
-                    if (waited && Since(last) < LaterMostMs)
-                    {
-                        await System.Threading.Tasks.Task.Delay(LaterLookMs).ConfigureAwait(false);
-                        continue;
-                    }
-                    last = System.Diagnostics.Stopwatch.GetTimestamp();
-                    var pairs = new List<(Shader Shader, ulong Format)>();
-                    for (int i = 0; i < LaterAtOnce && later.TryDequeue(out var ask); i++) if (ask() is { } more) pairs.AddRange(more);
-                    if (pairs.Count == 0 || !EngineCalls.Enter()) continue;
-                    try { DrawsOf(pairs); }
-                    finally { EngineCalls.Leave(); }
-                }
-            }
-            catch (Exception e) { EngineCalls.WarnOnce("later shaders", $"shaders compiled ahead: {e.Message}"); }
-            finally { Volatile.Write(ref laterRuns, 0); }
-        }
-        // one asked for after the last look, before the flag was down
-        while (!later.IsEmpty && !EngineCalls.Closed && Interlocked.CompareExchange(ref laterRuns, 1, 0) == 0);
     }
 
     static void Compile(List<(Shader Shader, ulong Format)> pairs)

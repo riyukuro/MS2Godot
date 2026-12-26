@@ -2546,16 +2546,13 @@ public sealed class ModelBuilder
     /// </summary>
     /// <param name="plain">the forms posed by a skeleton</param>
     /// <param name="baked">the forms posed from a pose texture (<see cref="BakedForm"/>)</param>
-    /// <param name="draws">takes what draws first instead of having it compiled: a reader of several models hands it to
-    /// <see cref="ReadyDraws"/> after the last, so that the driver compiles for all of them at once</param>
-    internal static void ReadyShaders(ModelData md, bool plain, bool baked, List<(Shader, ulong)> draws = null)
+    internal static void ReadyShaders(ModelData md, bool plain, bool baked)
     {
         // what draws first, then what may draw later: the body waits for the first alone
-        var first = ReadyShaders(md, plain, baked, late: false);
-        if (first == null) return;
-        if (draws == null) ReadyDraws(first);
-        else foreach (var d in first) if (!draws.Contains(d)) draws.Add(d);
-        ShaderStore.Later(() => ReadyShaders(md, plain, baked, late: true));
+        var draws = ReadyShaders(md, plain, baked, late: false);
+        if (draws == null) return;
+        ReadyDraws(draws);
+        System.Threading.Tasks.Task.Run(() => ReadyDraws(ReadyShaders(md, plain, baked, late: true)));
     }
 
     /// <summary><see cref="ShaderStore.Draws"/> as engine work of a worker.</summary>

@@ -508,18 +508,10 @@ public sealed partial class EquipApplier
     /// the texture files their meshes name looked up; their shaders are translated here too (ModelBuilder.ReadyShaders). A model every prep let go meanwhile is skipped.</summary>
     void ReadGear(List<GearModel> batch)
     {
-        ShaderStore.FirstsBegin();
-        try { ReadGearModels(batch); }
-        finally { ShaderStore.FirstsEnd(); }
-    }
-
-    void ReadGearModels(List<GearModel> batch)
-    {
 #if MS2_TESTHOOKS
         ReadHook?.Invoke();
 #endif
         HashSet<string> names = null, keys = null;
-        List<(Shader, ulong)> draws = null;
         foreach (var m in batch)
         {
             if (m.Dropped) continue;
@@ -557,7 +549,7 @@ public sealed partial class EquipApplier
                 m.Data = mb.ReadModelOff(m.Archive, m.Entry, warnings);
                 if (warnings.Count > 0) m.Warnings = warnings;
                 NativeMeshes.Ahead(m.Data);
-                ModelBuilder.ReadyShaders(m.Data, plain: true, baked: Posed, draws ??= new());
+                ModelBuilder.ReadyShaders(m.Data, plain: true, baked: Posed);
                 System.Threading.Interlocked.Increment(ref GearWorkerReads);
                 (names ??= new(StringComparer.OrdinalIgnoreCase)).Clear();
                 (keys ??= new(StringComparer.Ordinal)).Clear();
@@ -572,7 +564,6 @@ public sealed partial class EquipApplier
             }
             catch (Exception ex) { m.Error = ex.Message; m.Data = null; m.Kfm = null; m.Fx = null; m.Mount = null; m.Read = true; }
         }
-        ModelBuilder.ReadyDraws(draws);
     }
 
     /// <summary>The worker's pixels (<see cref="ModelBuilder.DecodeOffThread"/>), each set on its texture under the gate; a
