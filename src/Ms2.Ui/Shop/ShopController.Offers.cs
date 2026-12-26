@@ -128,7 +128,7 @@ public sealed partial class ShopController
         };
         name = Host?.Player.Translate?.Invoke(name) ?? name;
         // a token's text is its tooltip: the name in a colour of its own, then what it is for
-        if (currency is >= 4 and not (0xb or 0xf)) name = Ms2.Ui.Phone.PhoneMarkup.Plain(name, 0) is [{ Runs: [var first, ..] }, ..] ? first.Text.Trim() : "";
+        if (currency is >= 4 and not (0xb or 0xf)) name = PhoneTokenPocketWindow.NameOf(name);
         return new(currency, itemId, icon, name, HaveOf(currency, itemId));
     }
 
