@@ -656,7 +656,7 @@ Push a piece of equipment past its enchant cap.</value>
   </data>
   <data name="$s_ms2godot_guide_tap_menu" xml:space="preserve">
     <value>Tap menu</value>
-    <comment>The arrow of a guide at the folded menu's icon, on a phone: tap the menu (the client's own says click).</comment>
+    <comment>Tutorial on a phone: beside an arrow that points at the menu icon in the corner. "Tap" = touch with a finger; do not say "click".</comment>
   </data>
   <data name="$s_ms2godot_touch_main" xml:space="preserve">
     <value>Main action</value>
@@ -672,7 +672,7 @@ Push a piece of equipment past its enchant cap.</value>
   </data>
   <data name="$s_ms2godot_option_go_there" xml:space="preserve" weblate-flags="max-length:22">
     <value>Accessibility</value>
-    <comment>Options on a phone: button of the text size row; it opens the page Accessibility. That page has an English name in every language, so this stays English too.</comment>
+    <comment>Options on a phone: button in the row for the text size; it opens the page Accessibility. Use the word that page has in your language (the text "Accessibility" of the page names).</comment>
   </data>
   <data name="$s_ms2godot_option_keep" xml:space="preserve" weblate-flags="max-length:22">
     <value>Cancel</value>
@@ -924,7 +924,7 @@ Push a piece of equipment past its enchant cap.</value>
   </data>
   <data name="$s_ms2godot_bag_trade" xml:space="preserve" weblate-flags="max-length:22">
     <value>Trade</value>
-    <comment>Bag on a phone: the main button of a chosen item.</comment>
+    <comment>Bag on a phone: the main button of a chosen item while a trade is open: put it on the player's side.</comment>
   </data>
   <data name="$s_ms2godot_bag_sell" xml:space="preserve" weblate-flags="max-length:22">
     <value>Sell</value>
@@ -940,23 +940,23 @@ Push a piece of equipment past its enchant cap.</value>
   </data>
   <data name="$s_ms2godot_bag_store" xml:space="preserve" weblate-flags="max-length:22">
     <value>Store</value>
-    <comment>Bag on a phone: the main button of a chosen item.</comment>
+    <comment>Bag on a phone: the main button of a chosen item while the storage is open: put it in.</comment>
   </data>
   <data name="$s_ms2godot_bag_dress" xml:space="preserve" weblate-flags="max-length:22">
     <value>Put on</value>
-    <comment>Bag on a phone: the main button of a chosen item.</comment>
+    <comment>Bag on a phone: the main button of a chosen item while the mannequin's window is open: the mannequin wears it.</comment>
   </data>
   <data name="$s_ms2godot_bag_add" xml:space="preserve" weblate-flags="max-length:22">
     <value>Add</value>
-    <comment>Bag on a phone: the main button of a chosen item.</comment>
+    <comment>Bag on a phone: the main button of a chosen item while another window takes items (to donate, to take apart, to lock, a music score to play): put it in there.</comment>
   </data>
   <data name="$s_ms2godot_bag_register" xml:space="preserve" weblate-flags="max-length:22">
     <value>Register</value>
-    <comment>Bag on a phone: the main button of a chosen item.</comment>
+    <comment>Bag on a phone: the main button of a chosen item while the market between players is open: offer it for sale there.</comment>
   </data>
   <data name="$s_ms2godot_bag_name" xml:space="preserve" weblate-flags="max-length:22">
     <value>Name it</value>
-    <comment>Bag on a phone: the main button of a chosen pet.</comment>
+    <comment>Bag on a phone: the main button of a chosen pet: give it a name.</comment>
   </data>
   <data name="$s_ms2godot_bag_open" xml:space="preserve" weblate-flags="max-length:22">
     <value>Open</value>
@@ -984,11 +984,11 @@ Push a piece of equipment past its enchant cap.</value>
   </data>
   <data name="$s_ms2godot_bag_no_dress" xml:space="preserve">
     <value>The mannequin cannot wear this item.</value>
-    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+    <comment>Bag on a phone: why the main button is grey while the mannequin's window is open.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_donate" xml:space="preserve">
     <value>This item cannot be donated.</value>
-    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+    <comment>Bag on a phone: why the main button is grey while items are donated.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_dismantle" xml:space="preserve">
     <value>You can't dismantle this item.</value>
@@ -1000,15 +1000,15 @@ Push a piece of equipment past its enchant cap.</value>
   </data>
   <data name="$s_ms2godot_bag_no_register" xml:space="preserve">
     <value>This item cannot be registered.</value>
-    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+    <comment>Bag on a phone: why the main button is grey while the market between players is open: the item cannot be offered there.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_play" xml:space="preserve">
     <value>This item cannot be played here.</value>
-    <comment>Bag on a phone: said on the main button when it cannot be used.</comment>
+    <comment>Bag on a phone: why the main button is grey while the window for playing music is open: it takes music scores only.</comment>
   </data>
   <data name="$s_ms2godot_bag_merets" xml:space="preserve" weblate-flags="max-length:22">
     <value>Merets</value>
-    <comment>Bag on a phone: the list behind the meret amount.</comment>
+    <comment>Bag on a phone: heading of the list that opens at the amount of merets, the game's paid money. Use the game's word for it.</comment>
   </data>
   <data name="$s_ms2godot_bag_more" xml:space="preserve" weblate-flags="max-length:22">
     <value>More</value>
@@ -1076,39 +1076,39 @@ Push a piece of equipment past its enchant cap.</value>
   </data>
   <data name="$s_ms2godot_bag_no_points" xml:space="preserve">
     <value>No attribute points left</value>
-    <comment>Bag on a phone: the character's attribute points.</comment>
+    <comment>Bag on a phone: said on the button that spends attribute points (points for strength, luck and so on) when none is left.</comment>
   </data>
   <data name="$s_ms2godot_bag_reset" xml:space="preserve" weblate-flags="max-length:22">
     <value>Reset</value>
-    <comment>Bag on a phone: the character's attribute points.</comment>
+    <comment>Bag on a phone: button that takes back all spent attribute points.</comment>
   </data>
   <data name="$s_ms2godot_bag_no_reset" xml:space="preserve">
     <value>No attribute points to reset</value>
-    <comment>Bag on a phone: the character's attribute points.</comment>
+    <comment>Bag on a phone: said on the button that takes back the spent attribute points when none was spent.</comment>
   </data>
   <data name="$s_ms2godot_bag_title" xml:space="preserve" weblate-flags="max-length:22">
     <value>Title</value>
-    <comment>Bag on a phone: the menu behind Character.</comment>
+    <comment>Bag on a phone: menu row: choose the title that stands at the character's name (such as "Dragon Slayer").</comment>
   </data>
   <data name="$s_ms2godot_bag_motto" xml:space="preserve" weblate-flags="max-length:22">
     <value>Motto</value>
-    <comment>Bag on a phone: the menu behind Character.</comment>
+    <comment>Bag on a phone: menu row: write the character's motto, a short line of the player's own that others can read.</comment>
   </data>
   <data name="$s_ms2godot_bag_insignia" xml:space="preserve" weblate-flags="max-length:22">
     <value>Insignia</value>
-    <comment>Bag on a phone: the menu behind Character.</comment>
+    <comment>Bag on a phone: menu row: choose the insignia, a small emblem above the character's head.</comment>
   </data>
   <data name="$s_ms2godot_bag_news" xml:space="preserve" weblate-flags="max-length:22">
     <value>News</value>
-    <comment>Bag on a phone: the menu behind Character.</comment>
+    <comment>Bag on a phone: menu row: open the news about the character.</comment>
   </data>
   <data name="$s_ms2godot_bag_wedding" xml:space="preserve" weblate-flags="max-length:22">
     <value>Wedding</value>
-    <comment>Bag on a phone: the menu behind Character.</comment>
+    <comment>Bag on a phone: menu row: open the page about the character's marriage.</comment>
   </data>
   <data name="$s_ms2godot_bag_guide" xml:space="preserve" weblate-flags="max-length:22">
     <value>Guide</value>
-    <comment>Bag on a phone: the menu behind Character.</comment>
+    <comment>Bag on a phone: menu row: open the guide, a help page.</comment>
   </data>
   <data name="$s_ms2godot_skill_put" xml:space="preserve" weblate-flags="max-length:22">
     <value>Put in a slot</value>
@@ -1200,19 +1200,19 @@ Push a piece of equipment past its enchant cap.</value>
   </data>
   <data name="$s_ms2godot_trade_open" xml:space="preserve">
     <value>Not locked yet</value>
-    <comment>Phone trade page: the ground at my name while my side is not locked.</comment>
+    <comment>Trade page on a phone: beside the player's own name, as long as the player's side is not locked.</comment>
   </data>
   <data name="$s_ms2godot_trade_changed" xml:space="preserve">
     <value>Changed. Look again</value>
-    <comment>Phone trade page: at the partner's name after the partner changed something while my side was locked.</comment>
+    <comment>Trade page on a phone: beside the partner's name, after the partner changed something while the player's side was locked.</comment>
   </data>
   <data name="$s_ms2godot_trade_they_changed" xml:space="preserve">
     <value>Their offer has changed. Please look again before you trade.</value>
-    <comment>Phone trade page: note when the partner changes something while my side is locked.</comment>
+    <comment>Trade page on a phone: note when the partner changes something while the player's side is locked.</comment>
   </data>
   <data name="$s_ms2godot_trade_mine_locked" xml:space="preserve">
     <value>Your offer is locked.</value>
-    <comment>Phone trade page: why nothing can be moved, and the lock button, while my side is locked.</comment>
+    <comment>Trade page on a phone, while the player's own side is locked: on the lock button, and as the answer to why nothing can be moved.</comment>
   </data>
   <data name="$s_ms2godot_trade_both_first" xml:space="preserve">
     <value>Both sides must lock their offer first.</value>
@@ -1228,7 +1228,7 @@ Push a piece of equipment past its enchant cap.</value>
   </data>
   <data name="$s_ms2godot_trade_take_back" xml:space="preserve" weblate-flags="max-length:22">
     <value>Take back</value>
-    <comment>Phone trade page: the button of an item on my side.</comment>
+    <comment>Trade page on a phone: button at an item the player offered; it goes back to the bag.</comment>
   </data>
   <data name="$s_ms2godot_trade_is_in" xml:space="preserve">
     <value>This item is in the trade already.</value>
@@ -1284,7 +1284,7 @@ Push a piece of equipment past its enchant cap.</value>
   </data>
   <data name="$s_ms2godot_shop_recipe" xml:space="preserve" weblate-flags="max-length:22">
     <value>Recipe</value>
-    <comment>Shop on a phone: button that opens the recipe list of a maid's product.</comment>
+    <comment>Shop on a phone: button that opens the list of ingredients of an item a maid (a servant in the player's house) makes.</comment>
   </data>
   <data name="$s_ms2godot_shop_empty" xml:space="preserve">
     <value>Nothing here.</value>
@@ -1553,7 +1553,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_on_off_the_originals_fade" xml:space="preserve">
     <value>Default: On. Off = the original's fade timing.</value>
-    <comment>Options, page Camera: last line of the hover text of "Quick see-through props". The original = the game's first client.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Quick see-through props". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_smooth_scene_camera_switches" xml:space="preserve">
     <value>Smooth scene camera switches</value>
@@ -1565,7 +1565,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_on_off_the_originals_hard_cut" xml:space="preserve">
     <value>Default: On. Off = the original's hard cut.</value>
-    <comment>Options, page Camera: last line of the hover text of "Smooth scene camera switches". The original = the game's first client.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Smooth scene camera switches". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_ease_out_of_scene_cameras" xml:space="preserve">
     <value>Ease out of scene cameras</value>
@@ -1577,7 +1577,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_instant" xml:space="preserve">
     <value>Default: Off. Off = the original's instant jump back.</value>
-    <comment>Options, page Camera: last line of the hover text of "Ease out of scene cameras". The original = the game's first client.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Ease out of scene cameras". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_mount_and_glide_framing" xml:space="preserve">
     <value>Mount and glide framing</value>
@@ -1589,7 +1589,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_framing" xml:space="preserve">
     <value>Default: Off. Off = the original's framing.</value>
-    <comment>Options, page Camera: last line of the hover text of "Mount and glide framing". The original = the game's first client.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Mount and glide framing". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_void_fall_fade" xml:space="preserve">
     <value>Void fall fade</value>
@@ -1601,7 +1601,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_original_no_fade" xml:space="preserve">
     <value>Default: Off. Off = the original, no fade.</value>
-    <comment>Options, page Camera: last line of the hover text of "Void fall fade". The original = the game's first client.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Void fall fade". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_smooth_wall_collision" xml:space="preserve">
     <value>Smooth wall collision</value>
@@ -1613,7 +1613,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_snap_in" xml:space="preserve">
     <value>Default: Off. Off = the original's snap in at walls.</value>
-    <comment>Options, page Camera: last line of the hover text of "Smooth wall collision". The original = the game's first client.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Smooth wall collision". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_smooth_follow" xml:space="preserve">
     <value>Smooth follow</value>
@@ -1625,7 +1625,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_follow" xml:space="preserve">
     <value>Default: Off. Off = the original's follow.</value>
-    <comment>Options, page Camera: last line of the hover text of "Smooth follow". The original = the game's first client.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Smooth follow". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_zoom_out_in_one_go" xml:space="preserve">
     <value>Zoom out in one go</value>
@@ -1637,7 +1637,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_stop" xml:space="preserve">
     <value>Default: Off. Off = the original's stop.</value>
-    <comment>Options, page Camera: last line of the hover text of "Zoom out in one go". The original = the game's first client.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Zoom out in one go". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_invert_mouse_y" xml:space="preserve">
     <value>Invert mouse Y</value>
@@ -1649,7 +1649,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off" xml:space="preserve">
     <value>Default: Off.</value>
-    <comment>Options, page Camera: last line of the hover text of "Invert mouse Y" and of 28 more.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Invert mouse Y", and of 28 other options.</comment>
   </data>
   <data name="$s_ms2godot_opt_field_of_view" xml:space="preserve">
     <value>Field of view</value>
@@ -1661,7 +1661,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_0_the_originals_angle_range" xml:space="preserve">
     <value>Default: 0 (the original's angle). Range -15 to +45.</value>
-    <comment>Options, page Camera: last line of the hover text of "Field of view". The original = the game's first client.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Field of view". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_max_zoom_out" xml:space="preserve">
     <value>Max zoom-out</value>
@@ -1673,7 +1673,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_100_the_originals_range" xml:space="preserve">
     <value>Default: 100% (the original's range).</value>
-    <comment>Options, page Camera: last line of the hover text of "Max zoom-out". The original = the game's first client.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Max zoom-out". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_mouse_camera_speed" xml:space="preserve">
     <value>Mouse camera speed</value>
@@ -1685,7 +1685,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_100_the_originals_speed" xml:space="preserve">
     <value>Default: 100% (the original's speed).</value>
-    <comment>Options, page Camera: last line of the hover text of "Mouse camera speed". The original = the game's first client.</comment>
+    <comment>Options, page Camera: last line of the hover text of "Mouse camera speed". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_display" xml:space="preserve">
     <value>Display</value>
@@ -1701,7 +1701,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_on_off_the_original_drawn_at" xml:space="preserve">
     <value>Default: On. Off = the original, drawn at 1280x720 and stretched.</value>
-    <comment>Options, page Interface: last line of the hover text of "Sharp UI at screen resolution". The original = the game's first client.</comment>
+    <comment>Options, page Interface: last line of the hover text of "Sharp UI at screen resolution". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_classic_system_banners" xml:space="preserve">
     <value>Classic system banners</value>
@@ -1737,7 +1737,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_on_the_original_off" xml:space="preserve">
     <value>Default: Off. On = the original. Off = repeats are counted in one pop-up.</value>
-    <comment>Options, page Interface: last line of the hover text of "Original reward toasts". The original = the game's first client.</comment>
+    <comment>Options, page Interface: last line of the hover text of "Original reward toasts". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_original_windows" xml:space="preserve">
     <value>Original windows</value>
@@ -1749,7 +1749,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_on_the_original_chat" xml:space="preserve">
     <value>Default: Off. On = the original. Chat, minimap, buffs and the target bar change at once, the rest the next time you open it.</value>
-    <comment>Options, page Interface: last line of the hover text of "Original windows". The original = the game's first client.</comment>
+    <comment>Options, page Interface: last line of the hover text of "Original windows". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_system_cursor" xml:space="preserve">
     <value>System cursor</value>
@@ -1761,7 +1761,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_game_draws_it_as" xml:space="preserve">
     <value>Default: Off. Off = the game draws it, as the original.</value>
-    <comment>Options, page Interface: last line of the hover text of "System cursor". The original = the game's first client.</comment>
+    <comment>Options, page Interface: last line of the hover text of "System cursor". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_hud_aspect_limit" xml:space="preserve">
     <value>HUD aspect limit</value>
@@ -1821,7 +1821,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_original" xml:space="preserve">
     <value>Default: Off. Off = the original.</value>
-    <comment>Options, page Battle: last line of the hover text of "Spread rapid damage numbers". The original = the game's first client.</comment>
+    <comment>Options, page Battle: last line of the hover text of "Spread rapid damage numbers". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_add_up_meso_pickups" xml:space="preserve">
     <value>Add up meso pickups</value>
@@ -1833,7 +1833,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_original_one" xml:space="preserve">
     <value>Default: Off. Off = the original, one number per pickup.</value>
-    <comment>Options, page Battle: last line of the hover text of "Add up meso pickups". The original = the game's first client.</comment>
+    <comment>Options, page Battle: last line of the hover text of "Add up meso pickups". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_damage_number_format" xml:space="preserve">
     <value>Damage number format</value>
@@ -2065,7 +2065,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_pause" xml:space="preserve">
     <value>Default: Off. Off = the original's pause.</value>
-    <comment>Options, page Sound: last line of the hover text of "Shorter pause between songs". The original = the game's first client.</comment>
+    <comment>Options, page Sound: last line of the hover text of "Shorter pause between songs". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_gamepad" xml:space="preserve">
     <value>Gamepad</value>
@@ -2089,7 +2089,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_on_the_original" xml:space="preserve">
     <value>Default: Off. On = the original.</value>
-    <comment>Options, page Gamepad Settings: last line of the hover text of "Per-axis stick dead zone". The original = the game's first client.</comment>
+    <comment>Options, page Gamepad Settings: last line of the hover text of "Per-axis stick dead zone". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_pad_radial_menu" xml:space="preserve">
     <value>Pad radial menu</value>
@@ -2173,7 +2173,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_font" xml:space="preserve">
     <value>Default: Off. Off = the original's font.</value>
-    <comment>Options, page Accessibility: last line of the hover text of "Readable UI font". The original = the game's first client.</comment>
+    <comment>Options, page Accessibility: last line of the hover text of "Readable UI font". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_ui_text_size" xml:space="preserve">
     <value>UI text size</value>
@@ -2301,43 +2301,43 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_output" xml:space="preserve">
     <value>Output</value>
-    <comment>Options, page SoundOutput: heading over a group of options.</comment>
+    <comment>Options, page Output (under Sound): heading over a group of options.</comment>
   </data>
   <data name="$s_ms2godot_opt_mono_audio" xml:space="preserve">
     <value>Mono audio</value>
-    <comment>Options, page SoundOutput: name of an option. What it does: Plays both stereo channels in each ear.</comment>
+    <comment>Options, page Output (under Sound): name of an option. What it does: Plays both stereo channels in each ear.</comment>
   </data>
   <data name="$s_ms2godot_opt_plays_both_stereo_channels_in_each" xml:space="preserve">
     <value>Plays both stereo channels in each ear.</value>
-    <comment>Options, page SoundOutput: hover text of "Mono audio".</comment>
+    <comment>Options, page Output (under Sound): hover text of "Mono audio".</comment>
   </data>
   <data name="$s_ms2godot_opt_output_device" xml:space="preserve">
     <value>Output device</value>
-    <comment>Options, page SoundOutput: name of an option. What it does: Speakers or headphones the game plays on.</comment>
+    <comment>Options, page Output (under Sound): name of an option. What it does: Speakers or headphones the game plays on.</comment>
   </data>
   <data name="$s_ms2godot_opt_speakers_or_headphones_the_game_plays" xml:space="preserve">
     <value>Speakers or headphones the game plays on.</value>
-    <comment>Options, page SoundOutput: hover text of "Output device".</comment>
+    <comment>Options, page Output (under Sound): hover text of "Output device".</comment>
   </data>
   <data name="$s_ms2godot_opt_default_your_systems_output" xml:space="preserve">
     <value>Default: your system's output.</value>
-    <comment>Options, page SoundOutput: last line of the hover text of "Output device".</comment>
+    <comment>Options, page Output (under Sound): last line of the hover text of "Output device".</comment>
   </data>
   <data name="$s_ms2godot_opt_headphones" xml:space="preserve">
     <value>Headphones</value>
-    <comment>Options, page SoundOutput: heading over a group of options.</comment>
+    <comment>Options, page Output (under Sound): heading over a group of options.</comment>
   </data>
   <data name="$s_ms2godot_opt_headphone_spatial_audio" xml:space="preserve">
     <value>Headphone spatial audio</value>
-    <comment>Options, page SoundOutput: name of an option. What it does: 3D sound for headphones: you hear where sounds come from.</comment>
+    <comment>Options, page Output (under Sound): name of an option. What it does: 3D sound for headphones: you hear where sounds come from.</comment>
   </data>
   <data name="$s_ms2godot_opt_3d_sound_for_headphones_you_hear" xml:space="preserve">
     <value>3D sound for headphones: you hear where sounds come from.</value>
-    <comment>Options, page SoundOutput: hover text of "Headphone spatial audio".</comment>
+    <comment>Options, page Output (under Sound): hover text of "Headphone spatial audio".</comment>
   </data>
   <data name="$s_ms2godot_opt_default_off_use_it_with_headphones" xml:space="preserve">
     <value>Default: Off. Use it with headphones only.</value>
-    <comment>Options, page SoundOutput: last line of the hover text of "Headphone spatial audio".</comment>
+    <comment>Options, page Output (under Sound): last line of the hover text of "Headphone spatial audio".</comment>
   </data>
   <data name="$s_ms2godot_opt_movement" xml:space="preserve">
     <value>Movement</value>
@@ -2353,7 +2353,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_on_off_the_originals_hops" xml:space="preserve">
     <value>Default: On. Off = the original's hops.</value>
-    <comment>Options, page Movement: last line of the hover text of "Stick to stairs and slopes". The original = the game's first client.</comment>
+    <comment>Options, page Movement: last line of the hover text of "Stick to stairs and slopes". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_bounce_off_low_ceilings" xml:space="preserve">
     <value>Bounce off low ceilings</value>
@@ -2365,7 +2365,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_original_which" xml:space="preserve">
     <value>Default: Off. Off = the original, which slides along the ceiling.</value>
-    <comment>Options, page Movement: last line of the hover text of "Bounce off low ceilings". The original = the game's first client.</comment>
+    <comment>Options, page Movement: last line of the hover text of "Bounce off low ceilings". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_smooth_stair_steps" xml:space="preserve">
     <value>Smooth stair steps</value>
@@ -2377,7 +2377,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_on_off_the_originals_step" xml:space="preserve">
     <value>Default: On. Off = the original's step pops.</value>
-    <comment>Options, page Movement: last line of the hover text of "Smooth stair steps". The original = the game's first client.</comment>
+    <comment>Options, page Movement: last line of the hover text of "Smooth stair steps". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_opposite_keys_last_pressed_wins" xml:space="preserve">
     <value>Opposite keys: last pressed wins</value>
@@ -2389,7 +2389,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_original_where" xml:space="preserve">
     <value>Default: Off. Off = the original, where the keys cancel out.</value>
-    <comment>Options, page Movement: last line of the hover text of "Opposite keys: last pressed wins". The original = the game's first client.</comment>
+    <comment>Options, page Movement: last line of the hover text of "Opposite keys: last pressed wins". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_crisp_diagonal_release" xml:space="preserve">
     <value>Crisp diagonal release</value>
@@ -2401,7 +2401,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_50_ms" xml:space="preserve">
     <value>Default: Off. Off = the original's 50 ms hold.</value>
-    <comment>Options, page Movement: last line of the hover text of "Crisp diagonal release". The original = the game's first client.</comment>
+    <comment>Options, page Movement: last line of the hover text of "Crisp diagonal release". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_responsive_rope" xml:space="preserve">
     <value>Responsive rope</value>
@@ -2413,7 +2413,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_rope" xml:space="preserve">
     <value>Default: Off. Off = the original's rope handling.</value>
-    <comment>Options, page Movement: last line of the hover text of "Responsive rope". The original = the game's first client.</comment>
+    <comment>Options, page Movement: last line of the hover text of "Responsive rope". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_combat" xml:space="preserve">
     <value>Combat</value>
@@ -2461,7 +2461,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_flat" xml:space="preserve">
     <value>Default: Off. Off = the original's flat decals.</value>
-    <comment>Options, page Combat: last line of the hover text of "Projected enemy AoE telegraphs". The original = the game's first client.</comment>
+    <comment>Options, page Combat: last line of the hover text of "Projected enemy AoE telegraphs". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_distinct_unusable_quickslot_cues" xml:space="preserve">
     <value>Distinct unusable quickslot cues</value>
@@ -2473,7 +2473,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_one" xml:space="preserve">
     <value>Default: Off. Off = the original's one grey.</value>
-    <comment>Options, page Combat: last line of the hover text of "Distinct unusable quickslot cues". The original = the game's first client.</comment>
+    <comment>Options, page Combat: last line of the hover text of "Distinct unusable quickslot cues". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_off_bar_cooldown_tracker" xml:space="preserve">
     <value>Off-bar cooldown tracker</value>
@@ -2537,7 +2537,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_compact_raw_the_original" xml:space="preserve">
     <value>Default: Compact + %. Raw = the original.</value>
-    <comment>Options, page Combat: last line of the hover text of "Boss HP format". The original = the game's first client.</comment>
+    <comment>Options, page Combat: last line of the hover text of "Boss HP format". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_compact" xml:space="preserve">
     <value>Compact + %</value>
@@ -2645,7 +2645,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_original_which_2" xml:space="preserve">
     <value>Default: Off. Off = the original, which resets them.</value>
-    <comment>Options, page Windows: last line of the hover text of "Remember utility panel state". The original = the game's first client.</comment>
+    <comment>Options, page Windows: last line of the hover text of "Remember utility panel state". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_toggle_large_minimap_with_tab" xml:space="preserve">
     <value>Toggle large minimap with Tab</value>
@@ -2657,7 +2657,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_original_key" xml:space="preserve">
     <value>Default: Off. Off = the original key.</value>
-    <comment>Options, page Windows: last line of the hover text of "Toggle large minimap with Tab". The original = the game's first client.</comment>
+    <comment>Options, page Windows: last line of the hover text of "Toggle large minimap with Tab". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_mouse_wheel_zooms_minimap" xml:space="preserve">
     <value>Mouse wheel zooms minimap</value>
@@ -2685,7 +2685,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_on_off_the_originals_jump" xml:space="preserve">
     <value>Default: On. Off = the original's jump.</value>
-    <comment>Options, page Windows: last line of the hover text of "World map zoom animation". The original = the game's first client.</comment>
+    <comment>Options, page Windows: last line of the hover text of "World map zoom animation". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_message_box_close_fade" xml:space="preserve">
     <value>Message box close fade</value>
@@ -2697,7 +2697,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_on_off_the_original_which" xml:space="preserve">
     <value>Default: On. Off = the original, which closes at once.</value>
-    <comment>Options, page Windows: last line of the hover text of "Message box close fade". The original = the game's first client.</comment>
+    <comment>Options, page Windows: last line of the hover text of "Message box close fade". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_message_box_key_hints" xml:space="preserve">
     <value>Message box key hints</value>
@@ -2717,7 +2717,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_classic_the_originals_delay" xml:space="preserve">
     <value>Default: Classic (the original's delay).</value>
-    <comment>Options, page Windows: last line of the hover text of "Tooltip delay". The original = the game's first client.</comment>
+    <comment>Options, page Windows: last line of the hover text of "Tooltip delay". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_classic" xml:space="preserve">
     <value>Classic</value>
@@ -2741,7 +2741,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_classic_240_ms_the_original" xml:space="preserve">
     <value>Default: Classic (240 ms, the original).</value>
-    <comment>Options, page Windows: last line of the hover text of "Window animation". The original = the game's first client.</comment>
+    <comment>Options, page Windows: last line of the hover text of "Window animation". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_classic_240_ms" xml:space="preserve">
     <value>Classic (240 ms)</value>
@@ -2765,7 +2765,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_classic_1_line_the_original" xml:space="preserve">
     <value>Default: Classic (1 line, the original).</value>
-    <comment>Options, page Windows: last line of the hover text of "UI scroll speed". The original = the game's first client.</comment>
+    <comment>Options, page Windows: last line of the hover text of "UI scroll speed". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_classic_1_line" xml:space="preserve">
     <value>Classic (1 line)</value>
@@ -2801,7 +2801,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_select" xml:space="preserve">
     <value>Default: Off. Off = the original's select, then confirm.</value>
-    <comment>Options, page Windows: last line of the hover text of "Single-click talk choices". The original = the game's first client.</comment>
+    <comment>Options, page Windows: last line of the hover text of "Single-click talk choices". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_fast_npc_talk" xml:space="preserve">
     <value>Fast NPC talk</value>
@@ -3205,7 +3205,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_100_the_originals_distance" xml:space="preserve">
     <value>Default: 100% (the original's distance). Further costs GPU time.</value>
-    <comment>Options, page Performance: last line of the hover text of "View distance". The original = the game's first client.</comment>
+    <comment>Options, page Performance: last line of the hover text of "View distance". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_default_100_2" xml:space="preserve">
     <value>Default (100%)</value>
@@ -3477,7 +3477,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_auto_on_for_a_phone_off_for_a" xml:space="preserve">
     <value>Default: Auto (on for a phone, off for a tablet). Off = the original's places and sizes.</value>
-    <comment>Options, page Touch: last line of the hover text of "Compact quests and party". The original = the game's first client.</comment>
+    <comment>Options, page Touch: last line of the hover text of "Compact quests and party". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_compact_controls" xml:space="preserve">
     <value>Compact controls</value>
@@ -3513,7 +3513,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_auto_on_for_a_phone_off_for_a_2" xml:space="preserve">
     <value>Default: Auto (on for a phone, off for a tablet). Off = the original's chat windows.</value>
-    <comment>Options, page Touch: last line of the hover text of "Compact chat". The original = the game's first client.</comment>
+    <comment>Options, page Touch: last line of the hover text of "Compact chat". The original = the game as its makers released it.</comment>
   </data>
   <data name="$s_ms2godot_opt_item_button_1" xml:space="preserve">
     <value>Item button 1</value>
@@ -3701,7 +3701,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_on_off_the_originals_raw_mix" xml:space="preserve">
     <value>Default: On. Off = the original's raw mix.</value>
-    <comment>Options, page Sound: last line of the hover text of "Loud sound limiter". The original = the game's first client; it has no limiter.</comment>
+    <comment>Options, page Sound: last line of the hover text of "Loud sound limiter". The original = the game as its makers released it; it has no limiter.</comment>
   </data>
   <data name="$s_ms2godot_opt_makes_the_low_volume_steps_quieter_so" xml:space="preserve">
     <value>Makes the low volume steps quieter, so each step changes the loudness more evenly. Step 0 stays silent and step 10 is as loud as before. Your saved steps do not change.</value>
@@ -3709,7 +3709,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
     <value>Default: Off. Off = the original's straight line.</value>
-    <comment>Options, page Sound: last line of the hover text of "Softer low volume steps". The original = the game's first client; there every step adds the same amount.</comment>
+    <comment>Options, page Sound: last line of the hover text of "Softer low volume steps". The original = the game as its makers released it; there every step of the slider adds the same amount.</comment>
   </data>
   <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
     <value>Check the trade before you confirm.</value>
