@@ -28,6 +28,10 @@ public class NativeArtSiteTests
         ["QuestGuideCanvas.Ask"] = "the tracker is made with the HUD and shows the character's quests",
         ["PartyCanvas.Ask"] = "a player who is in a party already has its frames open (else it is started as a window)",
         ["PhoneChatCanvas.Ask"] = "the phone's chat, always shown in place of the chat windows",
+        ["NameSignArt.Ask"] = "always shown: the names over the heads of the player, the others and the npcs",
+        ["HpBarArt.Ask"] = "always shown: the health bars over the heads of the player, the others and the npcs",
+        ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
+        ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
     };
 

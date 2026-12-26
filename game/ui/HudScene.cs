@@ -891,6 +891,7 @@ public partial class HudScene : Node, IUiStageHost
             Dead = () => Ms2Godot.Net.LiveSession.Instance?.Me.Dead == true,
             RevivalBlocked = () => Ms2Godot.Net.LiveSession.Instance?.OwnRevivalBlocked == true,
         });
+        nameTag.TombBar = tombBar;
         AddChild(damageText = new DamageText(assets, constants, window));                // UIDamageText
         WatchDamageNumbers();
         WatchMinimapPings();

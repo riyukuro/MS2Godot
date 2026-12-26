@@ -82,6 +82,10 @@ public sealed partial class TombGaugeBar : CanvasLayer, IMovieLayer
 
     /// <summary>The clip shown (for the checks): null before the first show.</summary>
     public MovieClipNode Clip => clip;
+    /// <summary>The bar is up (UIHudEntity::Entity::FUN_140f48d40): the PC's name tag takes its height over the tomb then.</summary>
+    public bool Shown => clip is { Visible: true };
+    /// <summary>Where the tomb stands, null without one.</summary>
+    public Vector3? TombAt => tomb != null && IsInstanceValid(tomb) ? tomb.GlobalPosition : null;
     /// <summary>The last label played (for the checks).</summary>
     public string LastLabel { get; private set; }
 

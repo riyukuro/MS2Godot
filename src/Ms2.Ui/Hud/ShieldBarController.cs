@@ -63,6 +63,8 @@ public sealed class ShieldBarController : UiController
         internal ShieldBarController Owner;
         public Actor Actor;          // m_1c
         public object Clip;          // m_38
+        /// <summary>What stands for the clip while the bars are drawn without the movie (<see cref="Make"/>).</summary>
+        public IShieldSign Sign;
         /// <summary>m_a0 / m_a8: the shield's current and maximum value.</summary>
         public long Cur, Max;
         /// <summary>m_b0 (FUN_140e85ed0): the shield is shown; vfunc_8 hides the bar without it.</summary>
@@ -126,6 +128,8 @@ public sealed class ShieldBarController : UiController
 
     /// <summary>The entities by actor id, for the shots and tests.</summary>
     public IReadOnlyDictionary<int, Entity> Entities => entities;
+    /// <summary>Makes the drawing of a bar; null while the movie's clips show the bars.</summary>
+    public Func<IShieldSign> Make;
     /// <summary>The clips made by createEntity so far.</summary>
     public int ClipsMade { get; private set; }
 
@@ -138,6 +142,7 @@ public sealed class ShieldBarController : UiController
     /// <summary>vfunc_7 (@0x140e85cf0): m_shield plays "_hide" (the clip itself stays visible).</summary>
     void Close(Entity e)
     {
+        if (e.Sign != null) { e.Sign.Close(); e.Hides++; return; }
         if (e.Clip == null || Host.Get(e.Clip, "m_shield") is not { } shield || Ms2.Avm2.Rt.IsNullish(shield)) return;
         Host.Invoke(shield, "gotoAndPlay", "_hide");
         e.Hides++;
@@ -147,6 +152,7 @@ public sealed class ShieldBarController : UiController
     void SetClipVisible(Entity e, bool visible)
     {
         e.ClipVisible = visible;
+        e.Sign?.SetVisible(visible);
         if (e.Clip != null) Host.SetVisible(e.Clip, visible);
     }
 
@@ -180,11 +186,53 @@ public sealed class ShieldBarController : UiController
     {
         SetClipVisible(e, true);
         e.Reopen = false;
+        if (e.Sign != null)
+        {
+            e.Opens++;
+            e.GaugeWidth = e.Sign.Open(e.Cur, e.Max);
+            e.HalfWidth = -1;
+            return;
+        }
         if (e.Clip == null) return;
         e.Opens++;
         Host.Invoke(e.Clip, "open", (double)e.Cur, (double)e.Max);
         if (GaugeOf(e).Bar is { } bar) e.GaugeWidth = (int)Math.Ceiling(Ms2.Avm2.Rt.ToNumber(Host.Get(bar, "width")));
         e.HalfWidth = -1;
+    }
+
+    /// <summary>The entity's clip, or what is drawn for it, hidden (the Entity ctor's FUN_140f48dc0(0)).</summary>
+    bool Raise(Entity e)
+    {
+        if (Make != null) e.Sign = Make();
+        else
+        {
+            if (Host?.Entity == null) return false;
+            // the flag IsUpperTargetId gives is overwritten with false before the call
+            var clip = Host.Invoke(Host.Entity, "createEntity", (double)e.Actor.ObjectId, EntityClass, false);
+            if (Ms2.Avm2.Rt.IsNullish(clip)) return false;
+            ClipsMade++;
+            // the client's next render event (stage.invalidate -> validateNow, UiHost's open note) runs the new clip's configUI
+            // (visible = false, m_shield.visible = false) before the first vfunc_5 can open it; our player runs it on its next
+            // tick, which can come after an open in this frame and hide the opened bar, so the clip is validated here
+            if (!Ms2.Avm2.Rt.ToBoolean(Host.Get(clip, "initialized"))) Host.Invoke(clip, "validateNow");
+            e.Clip = clip;
+        }
+        SetClipVisible(e, false);
+        return true;
+    }
+
+    /// <summary>The bars drawn anew in the way <see cref="Make"/> names now: one that shows opens again on the next frame.</summary>
+    public void Redraw()
+    {
+        pool.Clear();
+        foreach (var e in entities.Values)
+        {
+            (e.Clip, e.GaugeClip, e.GaugeBar) = (null, null, null);
+            e.Sign = null;
+            e.Placed = false;
+            Raise(e);
+            if (e.Active) e.Reopen = true;
+        }
     }
 
     /// <summary>
@@ -195,7 +243,7 @@ public sealed class ShieldBarController : UiController
     /// </summary>
     public Entity GetEntity(Actor a)
     {
-        if (Host?.Entity == null || a == null) return null;       // IsActorGone
+        if (a == null || Make == null && Host?.Entity == null) return null;       // IsActorGone
         Release(a.ObjectId);
         Entity e;
         if (pool.First is { } node)
@@ -206,24 +254,20 @@ public sealed class ShieldBarController : UiController
             if (a.ObjectId != old)
             {
                 bool upper = IsUpperTarget(a.ObjectId);
-                if ((IsUpperTarget(old) || upper) && e.Clip != null) Host.Invoke(Host.Entity, "updateEntity", e.Clip, upper);
+                if (IsUpperTarget(old) || upper)
+                {
+                    if (e.Sign != null) e.Sign.SetUpper(upper);
+                    else if (e.Clip != null) Host.Invoke(Host.Entity, "updateEntity", e.Clip, upper);
+                }
             }
             e.Actor = a;               // FUN_140f48ce0
             entities[a.ObjectId] = e;
         }
         else
         {
-            // the flag IsUpperTargetId gives is overwritten with false before the call
-            var clip = Host.Invoke(Host.Entity, "createEntity", (double)a.ObjectId, EntityClass, false);
-            if (Ms2.Avm2.Rt.IsNullish(clip)) return null;
-            ClipsMade++;
-            // the client's next render event (stage.invalidate -> validateNow, UiHost's open note) runs the new clip's configUI
-            // (visible = false, m_shield.visible = false) before the first vfunc_5 can open it; our player runs it on its next
-            // tick, which can come after an open in this frame and hide the opened bar, so the clip is validated here
-            if (!Ms2.Avm2.Rt.ToBoolean(Host.Get(clip, "initialized"))) Host.Invoke(clip, "validateNow");
-            e = new Entity { Owner = this, Actor = a, Clip = clip };
+            e = new Entity { Owner = this, Actor = a };
+            if (!Raise(e)) return null;
             entities[a.ObjectId] = e;
-            SetClipVisible(e, false);                // the Entity ctor's FUN_140f48dc0(0)
         }
         if (e.Clip != null) { Host.Set(e.Clip, "scaleX", 1.0); Host.Set(e.Clip, "scaleY", 1.0); }
         return e;
@@ -300,7 +344,7 @@ public sealed class ShieldBarController : UiController
     /// </summary>
     public void Process(Func<Actor, (float X, float Y, float Shift)?> project)
     {
-        if (Host?.Entity == null) return;
+        if (Make == null && Host?.Entity == null) return;
         foreach (var e in entities.Values)
         {
             if (e.Actor == null || !e.Active) continue;
@@ -325,21 +369,27 @@ public sealed class ShieldBarController : UiController
     void Place(Entity e, (float X, float Y, float Shift) pt)
     {
         var (gauge, bar) = GaugeOf(e);
-        if (bar == null) return;
+        if (bar == null && e.Sign == null) return;
         if (e.Changed)
         {
             float rate = (float)e.Cur / (float)e.Max;
-            Host.Set(bar, "width", (double)(int)(rate * (float)e.GaugeWidth));
-            Host.Invoke(gauge, "gotoAndPlay", "defence");
+            int width = (int)(rate * (float)e.GaugeWidth);
+            if (e.Sign != null) e.Sign.Defend(width);
+            else
+            {
+                Host.Set(bar, "width", (double)width);
+                Host.Invoke(gauge, "gotoAndPlay", "defence");
+            }
             e.Changed = false;
             e.HalfWidth = -1;
         }
-        if (e.HalfWidth < 0) e.HalfWidth = (int)Math.Ceiling(Ms2.Avm2.Rt.ToNumber(Host.Get(e.Clip, "width"))) / 2;
+        if (e.HalfWidth < 0) e.HalfWidth = (e.Sign?.Width ?? (int)Math.Ceiling(Ms2.Avm2.Rt.ToNumber(Host.Get(e.Clip, "width")))) / 2;
         float y = pt.Y + (e.Actor.Offset + OffsetY);
         y += pt.Shift;
         float x = pt.X - e.HalfWidth;
         if (e.Placed && x == e.X && y == e.Y) return;
         e.X = x; e.Y = y; e.Placed = true;
+        if (e.Sign != null) { e.Sign.Place(x, y); return; }
         Host.Set(e.Clip, "x", (double)x);
         Host.Set(e.Clip, "y", (double)y);
     }

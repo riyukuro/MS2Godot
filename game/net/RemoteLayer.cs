@@ -982,6 +982,8 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 : users.TryGetValue(id, out var u) ? u.PetItem?.Rarity : null,
             PcHidden = (id, buffHidden) => users.TryGetValue(id, out var u) && u.Pc is { } pc
                 ? Ms2.Ui.Hud.PcNameTagRules.Hidden(pc.States.Cur, pc.States.Dead, pc.BarCulled, buffHidden) : buffHidden,
+            BuffAlpha = (id, npc) => (npc ? npcBuffs.TryGetValue(id, out var b) ? b : null : users.TryGetValue(id, out var u) ? u.Buffs : null)?.ComputeAlphaBlending() ?? 1f,
+            GlobalTags = LiveSession.Instance?.FieldId is int fieldId && FieldData.FindById(packs, fieldId)?.GlobalNameTag == true,
             SurvivalKind = SurvivalKind,
             PcSight = id => users.TryGetValue(id, out var u) && u.Pc is { } pc ? (pc.States.Cur, pc.HasHideReason(Ms2.Ui.FieldSightBand.HideReason)) : default,
         });
@@ -1723,6 +1725,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 && r.Ridee.Mount?.EffectPoint("Eff_UI") is { } onRidee
             ? onRidee : World.DummyAnchor.Point(dummies, "Eff_UI", model, md.RootName) ?? root.GlobalPosition;
         tags.SetAnchor(root, r.Anchor);
+        tags.SetTomb(root, () => r.Death.TombAt, () => r.Death.BarShown);
         r.FootAnchor = () => Ms2.Ui.Hud.PcHudState.AnchorOnRidee(r.Pc.IsHidden, r.Ridee != null)
                 && r.Ridee.Mount?.EffectPoint(Ms2.Ui.Hud.BannerController.Node) is { } footOnRidee
             ? footOnRidee : World.DummyAnchor.Point(dummies, Ms2.Ui.Hud.BannerController.Node, model, md.RootName) ?? root.GlobalPosition;

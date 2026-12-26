@@ -63,6 +63,8 @@ public sealed class FieldData
     /// <summary>&lt;property checkFly&gt; (CFieldData default 0), &lt;ui useEPSkill useRidee usePet&gt; (CFieldDataCli, default 1;
     /// fielddatacli.cpp:228-230). useRidee is the map test of WorldService::FUN_141bcb210 (worldservice_1.cpp:5476).</summary>
     public bool CheckFly, UseEPSkill = true, UseRidee = true, UsePet = true;
+    /// <summary>m_nGlobalNameTag (&lt;ui globalNameTag&gt;, fielddatacli.cpp:231): the name tags do not fade with the distance.</summary>
+    public bool GlobalNameTag;
     /// <summary>&lt;ui fallDamage&gt; (CFieldDataCli m_nFallDamage, fielddatacli.cpp:227; default 1): where it is 0
     /// PCBase::SendFallDamage sends no StateFallDamage (pcbase.cpp:4357).</summary>
     public bool FallDamage = true;
@@ -314,6 +316,7 @@ public sealed class FieldData
         o.UseRidee = QueryInt(ui, "useRidee", 1) != 0;
         o.FallDamage = QueryInt(ui, "fallDamage", 1) != 0;
         o.UsePet = QueryInt(ui, "usePet", 1) != 0;
+        o.GlobalNameTag = QueryInt(ui, "globalNameTag", 0) != 0;
         o.ShowHitEffect = QueryInt(ui, "showHitEffect", 1) != 0;
         o.FieldNameId = QueryInt(ui, "fieldName", 1);
         o.AutoFindTaxiStation = QueryInt(ui, "autoFindTaxiStation", 1) != 0;

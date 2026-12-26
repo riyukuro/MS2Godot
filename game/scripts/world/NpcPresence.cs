@@ -26,19 +26,18 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
     /// <summary>CNpc::vfunc_126: the body's PhysX collision group, 4 (5 with capsule ignore, which gets no body here).</summary>
     public const int NpcGroup = 4;
 
-    sealed class Tag { public FieldNpcs.Placed Npc; public MovieClipNode Node; public Vector2 Size; }
+    sealed class Tag { public FieldNpcs.Placed Npc; public NameSign Sign; }
 
     readonly List<Tag> tags = new();
+    NameSigns signs;                     // the tags' drawing, made by the build
+    HpBarSigns barSigns;                 // the bars' drawing, over the tags'
     readonly Dictionary<FieldNpcs.Placed, NpcHpBar> bars = new();
     /// <summary>The bar anchors: each npc's Eff_UI row and model node looked up once, the point per frame.</summary>
     readonly Dictionary<FieldNpcs.Placed, Func<Vector3>> barAnchor = new();
-    /// <summary>ReleaseEntity's free list (UIHpBar's m_78): a bar whose npc left is kept for the next one.</summary>
-    readonly Stack<MovieClipNode> barPool = new();
     readonly ClientConstants constants;
     float tagOffset, barOffset;
     Field field;
     float u = 1;                         // the movies' draw scale (UiScale)
-    float tagScale = 1;                  // u * accessibility text scale for built name tags
     int fontRev = Settings.UiFontRevision;
     Camera3D camera;
     /// <summary>The local player: the fade distance is measured from it (the sandbox camera sits further back than the client's).</summary>
@@ -81,7 +80,7 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
         if (bars.TryGetValue(n, out var b)) b.Dead = true;
         var color = TagColor(constants, n.Row, true);
         foreach (var t in tags)
-            if (t.Npc == n) Recolor(t.Node, color);
+            if (t.Npc == n) t.Sign.SetColor(color);
     }
 
     /// <summary>
@@ -140,9 +139,11 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
         return pct > Ms2.Ui.Accessibility.TextSizePolicy.DefaultPercent ? u * (pct / 100f) : u;
     }
 
-    internal static MovieClipNode BuildTag(UiMovie movie, float u, string name, string guild, Color color)
+    internal static MovieClipNode BuildTag(UiMovie movie, float u, string name, string guild, Color color) => BuildTag(movie, name, guild, color, TagScale(u));
+
+    /// <summary>The movie's name tag at the scale <paramref name="ts"/>, without a symbol and a skin.</summary>
+    internal static MovieClipNode BuildTag(UiMovie movie, string name, string guild, Color color, float ts)
     {
-        float ts = TagScale(u);
         var node = movie.BuildClass("NameTag", ts) ?? movie.BuildClass("UINameTag", ts);
         if (node == null) return null;
         foreach (var hide in new[] { "m_symbol", "m_bgSkin" }) node.SetNamedVisible(hide, false);
@@ -173,25 +174,15 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
     public void Resize(Vector2 window)
     {
         u = UiScale.For(window);
-        float next = TagScale(u);
-        float factor = tagScale > 0f ? next / tagScale : 1f;
-        tagScale = next;
-        foreach (var t in tags) { TextNode.RescaleTree(t.Node, factor); t.Node.Scale = new Vector2(tagScale, tagScale); }
-        foreach (var b in bars.Values) b.Rescale(u);
+        signs?.Rescale(TagScale(u));
+        barSigns?.Rescale(u);
     }
 
     void RefreshTagFonts()
     {
         fontRev = Settings.UiFontRevision;
-        float next = TagScale(u);
-        float factor = tagScale > 0f ? next / tagScale : 1f;
-        tagScale = next;
-        bool scaled = MathF.Abs(factor - 1f) > 1e-4f;
-        foreach (var t in tags)
-        {
-            TextNode.RefreshFontTree(t.Node);
-            if (scaled) { TextNode.RescaleTree(t.Node, factor); t.Node.Scale = new Vector2(tagScale, tagScale); }
-        }
+        signs?.RefreshFonts();
+        signs?.Rescale(TagScale(u));
     }
     public NpcPresence() { }
 
@@ -206,11 +197,11 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
         tagOffset = constants.Float("OffsetNpcNametag", 260);   // the defaults are the client's constants block
         barOffset = constants.Float("OffsetNpcHpbar", 120);
         if (IsInsideTree()) u = UiScale.For(GetViewport().GetVisibleRect().Size);
-        tagScale = TagScale(u);
+        signs ??= new NameSigns(this, ui);
+        signs.Rescale(TagScale(u));
         fontRev = Settings.UiFontRevision;
-        UiMovie movie = null, barMovie = null;
-        try { movie = new UiMovie(ui, "uinametag"); } catch (Exception e) { GD.PushWarning("name tag movie: " + e.Message); }
-        try { barMovie = new UiMovie(ui, "uihpbar"); } catch (Exception e) { GD.PushWarning("hp bar movie: " + e.Message); }
+        barSigns ??= new HpBarSigns(this, ui);
+        barSigns.Rescale(u);
         var list = npcs as IList<FieldNpcs.Placed> ?? npcs.ToList();
         int step = 0;
         foreach (var n in list)
@@ -219,14 +210,14 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
             // CNpc::BuildCollision ends with NxTerrainPhsyx (:1688) whatever the capsule ignore; the terrain actor stays where
             // the npc was made (an actor, not a child of the model)
             if (TerrainBody(n.Row, n.Root.Position, n.Body?.Rotation.Y ?? 0) is { } box) n.Root.GetParent()?.AddChild(box);
-            if (n.Row.Nametag && movie != null && !string.IsNullOrEmpty(n.Row.Name)) AddTag(n, movie, TagColor(constants, n.Row, false));
+            if (n.Row.Nametag && !string.IsNullOrEmpty(n.Row.Name)) AddTag(n, TagColor(constants, n.Row, false));
             yield return ++step;
         }
         // the bars after the tags: which of the two the client draws on top is not known (both are separate movies)
         foreach (var n in list)
-            if (n.Row.HpBar && barMovie != null)
+            if (n.Row.HpBar && barSigns.Add(Vector2.One) is { } bar)
             {
-                bars[n] = new NpcHpBar(n, barMovie, u, this, pool: barPool);
+                bars[n] = new NpcHpBar(n, bar);
                 // the point is memoized per model while the npc stands still (DummyMemo)
                 barAnchor[n] = () => Dummy(n, "Eff_UI") ?? n.Root.GlobalPosition;
                 yield return ++step;
@@ -295,13 +286,12 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
         body.SetMeta(FieldBuilder.GroupMeta, group);
     }
 
-    void AddTag(FieldNpcs.Placed n, UiMovie movie, Color color)
+    void AddTag(FieldNpcs.Placed n, Color color)
     {
         // setData {name, guild = CNpc::GetTitle (the function name, string table 10), visibleSymbol false, fontSize 18, fontColor}: no symbol or skin for npcs
-        var node = BuildTag(movie, u, n.Row.Name, n.Row.NameTagGuild, color);
-        if (node == null) return;
-        AddChild(node);
-        tags.Add(new Tag { Npc = n, Node = node });
+        var sign = signs.Add(n.Row.Name, n.Row.NameTagGuild, color);
+        if (sign == null) return;
+        tags.Add(new Tag { Npc = n, Sign = sign });
         NameTags++;
     }
 
@@ -339,12 +329,12 @@ public sealed partial class NpcPresence : CanvasLayer, IMovieLayer
             var head = Anchor(t.Npc);
             float d = eye.DistanceTo(t.Npc.Root.GlobalPosition);
             bool on = tagLayer && NameShown(t.Npc.Row) && InRange(d) && !camera.IsPositionBehind(head);
-            t.Node.Visible = on;
+            t.Sign.SetVisible(on);
             if (!on) continue;
-            t.Node.Modulate = new Color(1, 1, 1, TagAlpha(d));
+            t.Sign.SetAlpha(TagAlpha(d));
             var p = camera.UnprojectPosition(head);
             p.Y += (tagOffset + Shift(head)) * u;
-            t.Node.Position = UiScale.StagePoint(p, u);
+            t.Sign.SetPosition(UiScale.StagePoint(p, u));
         }
         foreach (var b in bars.Values)
         {

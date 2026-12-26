@@ -104,6 +104,10 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, OptionCanvas.Movie, OptionCanvas.Ask, typeof(OptionCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ServerCanvas.Movie, ServerCanvas.Ask, typeof(ServerCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, typeof(ServerCanvas));
+        Walk(set, assets, NameSignArt.Movie, NameSignArt.Ask, typeof(NameSignArt));
+        Walk(set, assets, HpBarArt.Movie, HpBarArt.Ask, typeof(HpBarArt));
+        Walk(set, assets, ShieldSignArt.Movie, ShieldSignArt.Ask, typeof(ShieldSignArt));
+        Walk(set, assets, EpSignArt.Movie, EpSignArt.Ask, typeof(EpSignArt));
     }
 
     /// <summary>The two white boxes over a row of the quest tracker: the movie keeps them hidden through everything that happens to a row
@@ -165,7 +169,7 @@ public partial class NativePictureCensusCheck : Node
         var layouts = new NativeArt(assets);
         var pics = new NativePictures(layouts, movie);
         var left_ = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        int frames = 0, quads = 0;
+        int frames = 0, quads = 0, texts = 0;
         var seen = new HashSet<(string, int)>();
         var queue = new Queue<string>(symbols.Where(s => s.Length > 0).OrderBy(s => s, StringComparer.Ordinal));
         pics.Prepare(p =>
@@ -176,7 +180,7 @@ public partial class NativePictureCensusCheck : Node
                 for (int f = Math.Max(1, p.Timeline(symbol).Frames) - 1; f >= 0; f--)
                 {
                     var pic = p.Get(symbol, f, Transform2D.Identity, f);
-                    frames++; quads += pic.Quads.Count;
+                    frames++; quads += pic.Quads.Count; texts += pic.Texts.Count;
                     foreach (string what in pic.Left)
                         if (!NeverShown(movie, what) && !Stepped(movie, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
                             left_.TryAdd($"{symbol}: {what}", $"frame {f}, children {string.Join(" ", (found.Scope.Symbol(found.Id)?["timeline"]?["children"] as JsonArray)?.Select(c => (string)c["name"] ?? "-").Distinct() ?? [])}");
@@ -189,7 +193,7 @@ public partial class NativePictureCensusCheck : Node
         foreach (var (what, where) in left_) fails.Add($"{at}: {what} ({where})");
         foreach (string file in pics.AtlasFiles().Concat(art.Pictures.AtlasFiles()).Distinct())
             if (assets.Packs.FindByFileName("Resource/Gfx", file) == null) fails.Add($"{at}: no atlas {file}");
-        if (seen.Count == 0 || quads == 0) fails.Add($"{at}: nothing walked");
+        if (seen.Count == 0 || quads + texts == 0) fails.Add($"{at}: nothing walked");
         GD.Print($"native picture census: {at}: {symbols.Count} names, {seen.Count} symbols, {frames} frames, {quads} pieces, {left_.Count} not whole");
     }
 }
