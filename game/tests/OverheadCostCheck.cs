@@ -20,7 +20,8 @@ namespace Ms2Godot.Tests;
 /// MS2_OVERHEAD_CASES (default 1,30,60) in a 1920x1080 viewport, in three states: "rest" (nothing moves), "walk" (the camera turns,
 /// so every sign moves in every frame) and "fight" (that, twelve mobs beside the players, every bar on and changing, a hit's number
 /// in every frame). Printed per frame: the draws and items of the canvas, the CPU time of the main and the render thread, the
-/// GPU time and the bytes the main thread allocated; then the same with the signs away, and the nodes they are made of.
+/// GPU time and the bytes the main thread allocated; then the same with the signs away, and the nodes they are made of. "arrive" is
+/// the frame in which all of them appear, and the thirty after it.
 /// MS2_OVERHEAD_SECONDS (default 1) for each of MS2_OVERHEAD_ROUNDS turns (default 5), the medians are printed.
 /// MS2_OVERHEAD_SHOT=prefix: a picture of each. --window-ui=classic|native after -- picks the way they are drawn, as for the windows.
 /// </summary>
@@ -68,7 +69,7 @@ public partial class OverheadCostCheck : Node
         screen.AddChild(camera = new Camera3D { Current = true, Position = new Vector3(0, 260, 900), Near = 1, Far = 20000 });
         foreach (var n in Env("MS2_OVERHEAD_CASES", "1,30,60").Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)))
         {
-            Enter(n);
+            await Arrive(n);
             foreach (var state in new[] { "rest", "walk", "fight" }) await Measure(n, state);
             Leave();
             for (int i = 0; i < 5; i++) await Frame();
@@ -116,6 +117,26 @@ public partial class OverheadCostCheck : Node
             var npc = new FieldNpcs.Placed { Row = row, Root = root, Body = (Node3D)root.GetChild(0), Mob = true, ObjectId = 5000 + i };
             mobs.Add((npc, bars.AddNpc(npc, () => root.GlobalPosition, 1000, 1000)));
         }
+    }
+
+    /// <summary>All come in the same frame: what that frame and the thirty after it cost.</summary>
+    async Task Arrive(int count)
+    {
+        var k = new Clock();
+        k.Begin();
+        Enter(count);
+        k.End();
+        double main = 0, render = 0, sumMain = 0, sumRender = 0;
+        for (int i = 0; i < 30; i++)
+        {
+            var frame = new Clock();
+            frame.Begin();
+            await Step("rest", false);
+            frame.End();
+            main = Math.Max(main, frame.MainMs); render = Math.Max(render, frame.RenderMs);
+            sumMain += frame.MainMs; sumRender += frame.RenderMs;
+        }
+        GD.Print(FormattableString.Invariant($"overhead [{count} arrive] setting up {k.MainMs:F1} ms; the dearest of 30 frames main {main:F1} render {render:F1} ms, all together {sumMain:F1} and {sumRender:F1} ms"));
     }
 
     void Leave()
