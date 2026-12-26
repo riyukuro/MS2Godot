@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: riyukuro <68317883+riyukuro@users.noreply.github.com>
-Date: Fri, 25 Dec 2026 19:10:17 -0600
+Date: Fri, 25 Dec 2026 23:05:36 -0600
 Subject: [PATCH] Renderer: a bit for shaders still compiled; WorkerThreadPool:
  a pump task keeps its mark
 
@@ -8,18 +8,23 @@ Subject: [PATCH] Renderer: a bit for shaders still compiled; WorkerThreadPool:
   a shader ahead and use it when no frame has to wait for it.
 - A pump task keeps its mark while its thread works on another task and after that. Without it the thread could take a second
   pump task while the first waits, and the first would never go on.
+- The size of the pipeline cache is asked before the device lock is taken. The driver can let that wait while other threads
+  compile pipelines, and the frame waited for the lock.
+- At the end the save that still runs is waited for without the lock, which that save takes.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
  core/object/worker_thread_pool.cpp            |  6 +-
  doc/classes/RenderingServer.xml               |  3 +
+ .../vulkan/rendering_device_driver_vulkan.cpp |  7 +-
  .../renderer_rd/renderer_scene_render_rd.cpp  |  3 +
  servers/rendering/renderer_rd/shader_rd.cpp   | 21 ++++-
  servers/rendering/renderer_rd/shader_rd.h     | 12 +++
+ servers/rendering/rendering_device.cpp        | 32 +++++---
  servers/rendering/rendering_server.cpp        |  1 +
  servers/rendering/rendering_server_enums.h    |  1 +
  .../core/threads/test_worker_thread_pool.cpp  | 80 +++++++++++++++++++
- 8 files changed, 124 insertions(+), 3 deletions(-)
+ 10 files changed, 149 insertions(+), 17 deletions(-)
 
 diff --git a/core/object/worker_thread_pool.cpp b/core/object/worker_thread_pool.cpp
 index 24e2864..0bf852b 100644
@@ -66,6 +71,31 @@ index 24efde0..9f5af6d 100644
  		<constant name="PIPELINE_SOURCE_CANVAS" value="0" enum="PipelineSource">
  			Pipeline compilation that was triggered by the 2D canvas renderer.
  		</constant>
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index e7adaa0..1521331 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -5716,15 +5716,18 @@ size_t RenderingDeviceDriverVulkan::pipeline_cache_query_size() {
+ 	// FIXME:
+ 	// We're letting the cache grow unboundedly. We may want to set at limit and see if implementations use LRU or the like.
+ 	// If we do, we won't be able to assume any longer that the cache is dirty if, and only if, it has grown.
+-	VkResult err = vkGetPipelineCacheData(vk_device, pipelines_cache.vk_cache, &pipelines_cache.current_size, nullptr);
++	// Any thread may ask, also while another one serializes: nothing is kept here.
++	size_t size = 0;
++	VkResult err = vkGetPipelineCacheData(vk_device, pipelines_cache.vk_cache, &size, nullptr);
+ 	ERR_FAIL_COND_V_MSG(err, 0, vformat("Couldn't get Vulkan pipeline cache data (VkResult error %d).", err));
+ 
+-	return pipelines_cache.current_size;
++	return size;
+ }
+ 
+ Vector<uint8_t> RenderingDeviceDriverVulkan::pipeline_cache_serialize() {
+ 	DEV_ASSERT(pipelines_cache.vk_cache);
+ 
++	pipelines_cache.current_size = pipeline_cache_query_size();
+ 	pipelines_cache.buffer.resize(pipelines_cache.current_size + sizeof(PipelineCacheHeader));
+ 
+ 	VkResult err = vkGetPipelineCacheData(vk_device, pipelines_cache.vk_cache, &pipelines_cache.current_size, pipelines_cache.buffer.ptrw() + sizeof(PipelineCacheHeader));
 diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
 index 0237a8c..9eae643 100644
 --- a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
@@ -169,6 +199,74 @@ index 8158f39..21ab55d 100644
  	// Vector will have the size of SHADER_STAGE_MAX and unused stages will have empty strings.
  	void _compile_variant(uint32_t p_variant, CompileData p_data);
  
+diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
+index 8320f55..eb5b732 100644
+--- a/servers/rendering/rendering_device.cpp
++++ b/servers/rendering/rendering_device.cpp
+@@ -5842,15 +5842,15 @@ RID RenderingDevice::raytracing_pipeline_create(Span<PipelineShader> p_raygen_sh
+ 	pipeline.miss_shader_count = p_miss_shaders.size();
+ 	pipeline.hit_group_count = p_hit_groups.size();
+ 
++	if (pipeline_cache_enabled) {
++		update_pipeline_cache();
++	}
++
+ 	// ===== Region 3: locked RID registration =====
+ 	RID id;
+ 	{
+ 		_THREAD_SAFE_METHOD_
+ 
+-		if (pipeline_cache_enabled) {
+-			update_pipeline_cache();
+-		}
+-
+ 		id = raytracing_pipeline_owner.make_rid(pipeline);
+ #ifdef DEV_ENABLED
+ 		set_resource_name(id, "RID:" + itos(id.get_id()));
+@@ -9351,18 +9351,23 @@ Vector<uint8_t> RenderingDevice::_load_pipeline_cache() {
+ void RenderingDevice::update_pipeline_cache(bool p_closing) {
+ 	ERR_FAIL_COND(!pipeline_cache_enabled);
+ 
++	if (p_closing && pipeline_cache_save_task != WorkerThreadPool::INVALID_TASK_ID) {
++		// Waited for without the lock, which the task takes. No other thread makes pipelines anymore.
++		WorkerThreadPool::get_singleton()->wait_for_task_completion(pipeline_cache_save_task);
++		pipeline_cache_save_task = WorkerThreadPool::INVALID_TASK_ID;
++	}
++
++	// Asked before the lock is taken: the driver can let this wait while other threads compile pipelines, and a frame waits for
++	// whoever holds the lock.
++	const size_t new_pipelines_cache_size = driver->pipeline_cache_query_size();
++
+ 	_THREAD_SAFE_METHOD_
+ 
+ 	{
+ 		bool still_saving = pipeline_cache_save_task != WorkerThreadPool::INVALID_TASK_ID && !WorkerThreadPool::get_singleton()->is_task_completed(pipeline_cache_save_task);
+ 		if (still_saving) {
+-			if (p_closing) {
+-				WorkerThreadPool::get_singleton()->wait_for_task_completion(pipeline_cache_save_task);
+-				pipeline_cache_save_task = WorkerThreadPool::INVALID_TASK_ID;
+-			} else {
+-				// We can't save until the currently running save is done. We'll retry next time; worst case, we'll save when exiting.
+-				return;
+-			}
++			// We can't save until the currently running save is done. We'll retry next time; worst case, we'll save when exiting.
++			return;
+ 		}
+ 	}
+ 
+@@ -9371,8 +9376,11 @@ void RenderingDevice::update_pipeline_cache(bool p_closing) {
+ 	}
+ 
+ 	{
+-		size_t new_pipelines_cache_size = driver->pipeline_cache_query_size();
+ 		ERR_FAIL_COND(!new_pipelines_cache_size);
++		if (new_pipelines_cache_size <= pipeline_cache_size) {
++			// Nothing new, or another thread asked later and was here first.
++			return;
++		}
+ 		if (new_pipelines_cache_size > pipeline_cache_max_size) {
+ 			// The driver cache is never pruned; serializing past 2 GiB overflows the cache format.
+ 			pipeline_cache_full = true;
 diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
 index 02bdd96..c9bb876 100644
 --- a/servers/rendering/rendering_server.cpp
