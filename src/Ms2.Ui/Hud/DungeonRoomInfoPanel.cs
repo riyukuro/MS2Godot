@@ -112,6 +112,11 @@ public sealed class DungeonRoomInfoPanel
     /// <summary>GetBanner (m_strBanner): the party status tooltip text.</summary>
     public string Banner => strBanner;
 
+    /// <summary>Everything the window shows, worked out before a clip of the movie is touched.</summary>
+    public readonly RoomBoard Board = new();
+    /// <summary>The window is the engine's own: there are no clips, only the board.</summary>
+    bool Native => info == null;
+
     /// <summary>The packets this panel sends and the boxes it shows (as in <see cref="PartyController"/>).</summary>
     public Action<IOutPacket> Send = _ => { };
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
@@ -129,6 +134,9 @@ public sealed class DungeonRoomInfoPanel
     {
         this.owner = owner;
         this.info = info;
+        rank = new RankPanel(this, info == null ? null : Host.Child("m_subPanel3", Contents(info)));
+        season = new SeasonRankReward(this, info == null ? null : Host.Child("m_subPanel4", Contents(info)));
+        if (info == null) return;
         object Need(string name, int code, object parent = null)
         {
             var c = Host.Child(name, parent ?? info);
@@ -182,8 +190,6 @@ public sealed class DungeonRoomInfoPanel
         if (requireCondition != null && Host.Child("textField", requireCondition) is { } requireText)
             Host.SetTextVerticalAlign(requireText, 2);                                  // FUN_140d01340(textField, 2, 2)
         if (limitText != null && subPanels[1] != null) limits = new LimitTextGroup(Host, subPanels[1], limitText);
-        rank = new RankPanel(this, subPanels.Length > 3 ? subPanels[3] : null);
-        season = new SeasonRankReward(this, subPanels.Length > 4 ? subPanels[4] : null);
 
         for (int i = 0; i < SubCount; i++)
         {
@@ -211,6 +217,8 @@ public sealed class DungeonRoomInfoPanel
         }
     }
 
+    object Contents(object panel) => Host.Child("m_dungeonScrollInfo", panel) is { } s ? Host.Child("m_contents", s) : null;
+
     internal UiHost UiHost => Host;
     internal string Text(string key) => Common(key);
     internal DungeonRoomDialogController Owner => owner;
@@ -230,6 +238,9 @@ public sealed class DungeonRoomInfoPanel
     object Field(object o) => o == null ? null : Host.Has(o, "htmlText") ? o : Host.Child("textField", o);
     void SetText(object o, string text) { if (Field(o) is { } f) Host.Set(f, "text", text); }
     void SetHtml(object o, string text) { if (Field(o) is { } f) Host.Set(f, "htmlText", text); }
+    void Tip(object o, string text) { if (o != null) Host.SetTooltipText(o, text); }
+    void Enable(object o, bool on) { if (o != null) Host.Set(o, "enabled", on); }
+    void Label(object o, string text) { if (o != null) Host.Set(o, "label", text); }
     void Show(object o, bool visible) { if (o != null) Host.SetVisible(o, visible); }
     void SetPos(object o, double x, double y) { if (o == null) return; Host.Set(o, "x", x); Host.Set(o, "y", y); }
     double Num(object o, string member) => o == null ? 0 : Rt.ToNumber(Host.Get(o, member));
@@ -258,16 +269,21 @@ public sealed class DungeonRoomInfoPanel
     {
         if (Room == null || Host?.Entity == null) return;
         var room = Room;
-        LoadBanner(room.DungeonBanner);
-        SetText(title, owner.GetRoomListText(room, false));
+        Board.Banner = room.DungeonBanner ?? "";
+        Board.Title = owner.GetRoomListText(room, false);
+        Board.Description = Model.Tables.StringTableText(0x15, room.Id) ?? "";
+        Board.Cooldown = IsCooldown();
+        Board.Favourite = Records.IsSeasonRoom(room.Id);
+        LoadBanner(Board.Banner);
+        SetText(title, Board.Title);
         if (desc != null)
         {
             // :631: m_dungeonDesc->SetTextHTMLW(CStringTable::FUN_141811980(0x15, room id)), then the height from the text
-            SetHtml(desc, Model.Tables.StringTableText(0x15, room.Id));
+            SetHtml(desc, Board.Description);
             Host.Set(desc, "height", Num(Field(desc), "textHeight") + 0x14);
         }
-        Show(cooldownIcon, IsCooldown());
-        if (favorite != null) Host.Set(favorite, "selected", Records.IsSeasonRoom(room.Id));
+        Show(cooldownIcon, Board.Cooldown);
+        if (favorite != null) Host.Set(favorite, "selected", Board.Favourite);
         RefreshSubTabVisibility();
         RefreshLimits();
         RefreshFindHelper();
@@ -300,12 +316,13 @@ public sealed class DungeonRoomInfoPanel
     void RefreshSubTabVisibility()
     {
         if (Room == null) return;
-        Show(subTabs[3], FeatureOn(0x71) && Room.HasMissions);
-        Show(subPanels[3], FeatureOn(0x71) && Room.HasMissions);
-        bool seasonRank = Room.SeasonRankRewardId != 0;
+        Board.Tabs[3] = FeatureOn(0x71) && Room.HasMissions;
+        Show(subTabs[3], Board.Tabs[3]);
+        Show(subPanels[3], Board.Tabs[3]);
+        bool seasonRank = Board.Tabs[4] = Room.SeasonRankRewardId != 0;
         Show(subTabs[4], seasonRank);
         Show(subPanels[4], seasonRank);
-        if (seasonRank) Host.SetTooltipText(subTabs[4], SeasonRankTooltip());   // :671
+        if (seasonRank) Tip(subTabs[4], Board.SeasonTip = SeasonRankTooltip());   // :671
     }
 
     /// <summary>The season rank tab's tooltip: the common text; the global version (GMS2 uidungeonroomdialog.cpp:697-703) puts the
@@ -329,7 +346,7 @@ public sealed class DungeonRoomInfoPanel
     {
         var room = Room;
         var me = owner.LocalPlayer();
-        if (room == null || me == null || limitText == null) return;
+        if (room == null || me == null || !Native && limitText == null) return;
         var sb = new StringBuilder();
         void Line(string text, int? color = null) => sb.Append(color is { } c ? Colored(text, c) : text).Append('\n');
         const int Met = 0xffffff, NotMet = 0xff0000;
@@ -359,12 +376,23 @@ public sealed class DungeonRoomInfoPanel
                 Line(F("s_dungeonRoom_limit_time", rt.ToString()));
             }
         }
-        Host.Set(Field(limitText), "htmlText", sb.ToString());
-        double y = Num(limitText, "y");
-        double nY = Num(Field(limitText), "textHeight") + y + 5;
-        Host.Set(limitText, "height", nY);
-        limits.Clear();
-        limits.SetPosition(Num(limitText, "x"), nY);
+        Board.Limits = sb.ToString();
+        Board.Labels.Clear();
+        Board.Condition = null;
+        double nY = 0;
+        if (limitText != null)
+        {
+            Host.Set(Field(limitText), "htmlText", Board.Limits);
+            nY = Num(Field(limitText), "textHeight") + Num(limitText, "y") + 5;
+            Host.Set(limitText, "height", nY);
+            limits.Clear();
+            limits.SetPosition(Num(limitText, "x"), nY);
+        }
+        void AddLabel(string text, int color, string tooltip)
+        {
+            Board.Labels.Add(new(text, color, tooltip));
+            limits?.AddText(text, color, tooltip);
+        }
         foreach (var id in room.LimitAdditionalEffects)
         {
             // :747-749: the name is FUN_141812290(id, 1, "name") (the level 1 additional description), the tooltip string table 0x4c;
@@ -372,39 +400,30 @@ public sealed class DungeonRoomInfoPanel
             if (Hooks.AdditionalEffectActive?.Invoke(id) is not { } active) continue;
             int color = active ? Met : NotMet;
             string name = Model.Tables.AdditionalDescription(id, 1, "name") ?? "";
-            limits.AddText(Colored(F("s_dungeonRoom_limit_additionalEffect", name), color), color, Model.Tables.StringTableText(0x4c, id) ?? "");
+            AddLabel(Colored(F("s_dungeonRoom_limit_additionalEffect", name), color), color, Model.Tables.StringTableText(0x4c, id) ?? "");
         }
         if (room.OpenPeriodDateLocal != 0 && Now < room.OpenPeriodDateLocal)
-            limits.AddText(F("s_dungeonRoom_limit_open_period_upcoming", YearMonthDayHour(room.OpenPeriodDateLocal)), NotMet, "");
+            AddLabel(F("s_dungeonRoom_limit_open_period_upcoming", YearMonthDayHour(room.OpenPeriodDateLocal)), NotMet, "");
         else if (!string.IsNullOrEmpty(room.OpenPeriodTag) && Hooks.OpenPeriod != null)
         {
             // :761-768: GetPeriod found → the begin and end dates (FUN_14083bab0 with "/") in white, else the closed text in red
             if (Hooks.OpenPeriod(room.OpenPeriodTag) is { } period)
-                limits.AddText(F("s_dungeonRoom_limit_open_period", DateText(period.Begin), DateText(period.End)), Met, "");
-            else limits.AddText(Common("s_dungeonRoom_limit_open_period_closed"), NotMet, "");
+                AddLabel(F("s_dungeonRoom_limit_open_period", DateText(period.Begin), DateText(period.End)), Met, "");
+            else AddLabel(Common("s_dungeonRoom_limit_open_period_closed"), NotMet, "");
         }
-        nY = limits.Bottom;
+        if (room.LimitAchieveId != 0)
+            Board.Condition = new(Hooks.AchieveName?.Invoke(room.LimitAchieveId) ?? "", Hooks.AchieveCompleted?.Invoke(room.LimitAchieveId), "achieve");
+        else if (room.LimitVip) Board.Condition = new(Common("s_dungeonRoom_limit_VIP") ?? "", Hooks.IsVip?.Invoke(), "VIP");
         if (requireCondition == null) return;
+        nY = limits?.Bottom ?? 0;
         Show(requireCondition, false);
         SetPos(requireCondition, Num(requireCondition, "x"), 0);
-        if (room.LimitAchieveId != 0)
-        {
-            Show(requireCondition, true);
-            SetPos(requireCondition, Num(requireCondition, "x"), nY + 10);
-            SetText(requireCondition, Hooks.AchieveName?.Invoke(room.LimitAchieveId) ?? "");
-            bool? done = Hooks.AchieveCompleted?.Invoke(room.LimitAchieveId);
-            if (done != null) SetColor(requireCondition, done.Value ? Met : NotMet);
-            Frame(Host.Child("icon", requireCondition), "achieve");
-        }
-        else if (room.LimitVip)
-        {
-            Show(requireCondition, true);
-            SetPos(requireCondition, Num(requireCondition, "x"), nY + 10);
-            SetText(requireCondition, Common("s_dungeonRoom_limit_VIP"));
-            bool? vip = Hooks.IsVip?.Invoke();
-            if (vip != null) SetColor(requireCondition, vip.Value ? Met : NotMet);
-            Frame(Host.Child("icon", requireCondition), "VIP");
-        }
+        if (Board.Condition is not { } condition) return;
+        Show(requireCondition, true);
+        SetPos(requireCondition, Num(requireCondition, "x"), nY + 10);
+        SetText(requireCondition, condition.Text);
+        if (condition.Met is { } met) SetColor(requireCondition, met ? Met : NotMet);
+        Frame(Host.Child("icon", requireCondition), condition.Icon);
     }
 
     /// <summary>FormatDayOfWeekList (@0x140b8f550, clientdatetimehelpers.cpp:195): the names of the set days 1..7 joined with ", ".</summary>
@@ -451,39 +470,52 @@ public sealed class DungeonRoomInfoPanel
     {
         var room = Room;
         if (room == null || owner.LocalPlayer() == null) return;
-        foreach (var o in new[] { findHelper, findMember, helpEvent, helpCoinInfo, changeExpert }) Show(o, false);
-        SetHtml(findHelperStatus, "");
+        FillFindHelper(room);
+        if (Native) return;
+        Show(findHelper, Board.FindHelper);
+        Show(findMember, Board.FindMember);
+        Show(helpEvent, Board.HelpEvent);
+        Show(helpCoinInfo, Board.HelpCoin);
+        Show(changeExpert, Board.ChangeExpert);
+        SetHtml(findHelperStatus, Board.HelpStatus);
+        Show(clearCount, Board.ClearCount != null);
+        if (Board.ClearCount != null) SetHtml(clearCount, Board.ClearCount);
+        if (Board.FindHelper) Tip(findHelper, Board.FindHelperTip);
+        if (Board.FindMember) Tip(findMember, Board.FindMemberTip);
+        if (!Board.HelpCoin) return;
+        var rewardCount = Host.Child("rewardCount", helpCoinInfo);
+        SetHtml(rewardCount, Board.HelpCoins);
+        var icon = Host.Child("m_dungeonHelperIcon", helpCoinInfo);
+        if (icon != null && rewardCount != null) SetPos(icon, (int) (Num(rewardCount, "x") + Num(Field(rewardCount), "textWidth") + 10), 0);
+    }
+
+    void FillFindHelper(DungeonRoomData room)
+    {
+        var b = Board;
+        b.FindHelper = b.FindMember = b.HelpEvent = b.HelpCoin = b.ChangeExpert = false;
+        b.HelpStatus = "";
         int clears = Records.GetRoomValue5c(room.Id);
-        if (room.IsSingleRound) { Show(clearCount, true); SetHtml(clearCount, F("s_dungeonRoom_clear_count", clears)); }
-        else Show(clearCount, false);
+        b.ClearCount = room.IsSingleRound ? F("s_dungeonRoom_clear_count", clears) : null;
         if (!FeatureOn(0x93)) return;
-        bool canClaim = Records.CanClaimHelperReward(room.Id);
         int need = room.DungeonHelperRequireClearCount;
-        if (need == 0) SetHtml(findHelperStatus, F("s_dungeonRoom_findHelper_dont_use"));
-        else if (!canClaim)
+        if (need == 0) b.HelpStatus = F("s_dungeonRoom_findHelper_dont_use");
+        else if (!Records.CanClaimHelperReward(room.Id))
         {
-            Show(findHelper, true);
+            b.FindHelper = true;
             // :832; the global client sets none, and the movie's own text there is a key that no string table has: shown empty, not as the key
-            Host.SetTooltipText(findHelper, room.IsGlobal ? "" : F("s_dungeonRoom_findHelper_button_tooltip", need));
-            SetHtml(findHelperStatus, F("s_dungeonRoom_findHelper_status_beginner"));
-            Show(changeExpert, clears >= need && (!room.IsGlobal || room.DungeonHelperManualChange));
+            b.FindHelperTip = room.IsGlobal ? "" : F("s_dungeonRoom_findHelper_button_tooltip", need);
+            b.HelpStatus = F("s_dungeonRoom_findHelper_status_beginner");
+            b.ChangeExpert = clears >= need && (!room.IsGlobal || room.DungeonHelperManualChange);
         }
         else
         {
-            Show(helpCoinInfo, true);
-            Show(helpEvent, Hooks.HelperBonus?.Invoke() is int bonus && bonus != 0);   // (unsigned)GetBonus() > 0: any bonus but 0
+            b.HelpCoin = true;
+            b.HelpEvent = Hooks.HelperBonus?.Invoke() is int bonus && bonus != 0;   // (unsigned)GetBonus() > 0: any bonus but 0
+            b.HelpCoins = F("s_dungeonRoom_helper_reward_count", WeeklyRewardCountText(0x3eb));
             // the find member button and the helper reward count belong to the claimable branch only (:843-860)
-            if (!room.IsGlobal || room.IsUseFindMember)
-            {
-                var helperRoom = owner.Table.GetRoom1004();
-                if (helperRoom == null) return;
-                Show(findMember, true);
-                Host.SetTooltipText(findMember, F("s_dungeonRoom_findMember_button_tooltip", (int) helperRoom.RewardCount));   // :848
-            }
-            var rewardCount = Host.Child("rewardCount", helpCoinInfo);
-            SetHtml(rewardCount, F("s_dungeonRoom_helper_reward_count", WeeklyRewardCountText(0x3eb)));
-            var icon = Host.Child("m_dungeonHelperIcon", helpCoinInfo);
-            if (icon != null && rewardCount != null) SetPos(icon, (int) (Num(rewardCount, "x") + Num(Field(rewardCount), "textWidth") + 10), 0);
+            if (room.IsGlobal && !room.IsUseFindMember || owner.Table.GetRoom1004() is not { } helperRoom) return;
+            b.FindMember = true;
+            b.FindMemberTip = F("s_dungeonRoom_findMember_button_tooltip", (int) helperRoom.RewardCount);   // :848
         }
     }
 
@@ -518,33 +550,42 @@ public sealed class DungeonRoomInfoPanel
         return F("s_dungeonRoom_party_status_tooltip", name, text);
     }
 
+    void HideMember(int i)
+    {
+        Board.Marks[i] = null;
+        Show(partyMembers[i], false);
+    }
+
     void SetMember(int i, int? state, string name)
     {
-        if (i >= PartyMemberCount || partyMembers[i] is not { } m) return;
+        if (i >= PartyMemberCount) return;
+        var m = partyMembers[i];
+        if (m == null && !Native) return;
+        Board.Marks[i] = state is { } known ? CountColor(known) : null;
         if (state is not { } s) { Show(m, false); return; }
         Show(m, true);
         Frame(m, CountColor(s));
-        strBanner += PartyStatusTooltip(s, Model.ShownName(name));
+        Board.MarksTip = strBanner += PartyStatusTooltip(s, Model.ShownName(name));
     }
 
     /// <summary>RefreshSoloStatus (@0x1412b3180): status text 0x9af, the first member icon with the player's state, the rest hidden.</summary>
     void RefreshSoloStatus()
     {
-        if (owner.LocalPlayer() == null || partyMembersClip == null) return;
-        SetText(enterStatus, Block(0x9af));
-        strBanner = "";
-        for (int i = 1; i < PartyMemberCount; i++) Show(partyMembers[i], false);
+        if (owner.LocalPlayer() == null || partyMembersClip == null && !Native) return;
+        SetText(enterStatus, Board.EnterStatus = Block(0x9af));
+        Board.MarksTip = strBanner = "";
+        for (int i = 1; i < PartyMemberCount; i++) HideMember(i);
         SetMember(0, Hooks.ClearState?.Invoke(Room.Id), Hooks.LocalName?.Invoke() ?? "");
     }
 
     /// <summary>RefreshPartyStatus (@0x1412b3430): status text 0x9b0, each party member's icon and banner line; a slot without a member hidden.</summary>
     void RefreshPartyStatus()
     {
-        strBanner = "";
-        SetText(enterStatus, Block(0x9b0));
+        Board.MarksTip = strBanner = "";
+        SetText(enterStatus, Board.EnterStatus = Block(0x9b0));
         for (int i = 0; i < PartyMemberCount; i++)
         {
-            if (i >= Party.Members.Count) { Show(partyMembers[i], false); continue; }
+            if (i >= Party.Members.Count) { HideMember(i); continue; }
             var m = Party.Members[i];
             SetMember(i, Hooks.MemberClearState?.Invoke(m.User.CharacterId, Room.Id), m.User.Name);
         }
@@ -554,9 +595,8 @@ public sealed class DungeonRoomInfoPanel
     void RefreshResetButton()
     {
         if (Room == null) return;
-        Show(reset, false);
-        if (Hooks.EnterBlocked?.Invoke() == true) return;
-        Show(reset, InParty && Room.MaxUserCount > 1 && Party.Matchmaking && Party.DungeonId == (int) Room.Id && IsLeader);
+        Board.Reset = Hooks.EnterBlocked?.Invoke() != true && InParty && Room.MaxUserCount > 1 && Party.Matchmaking && Party.DungeonId == (int) Room.Id && IsLeader;
+        Show(reset, Board.Reset);
     }
 
     /// <summary>RefreshHelper (@0x1412b3850): the button enabling, the layout and the searching indicator.</summary>
@@ -571,21 +611,19 @@ public sealed class DungeonRoomInfoPanel
     void RefreshEnterEnabled()
     {
         var room = Room;
-        Host.Set(enterSolo, "enabled", false);
-        Host.Set(enterParty, "enabled", false);
-        if (room == null || Hooks.EnterBlocked?.Invoke() == true) return;
-        if (room.MinUserCount == 0 || Hooks.SoloAllowed?.Invoke() == true) Host.Set(enterSolo, "enabled", true);
-        if (!InParty || room.MaxUserCount <= 1) return;
-        if (Party.Matchmaking && Party.DungeonId == (int) room.Id)
+        Board.SoloOn = Board.PartyOn = false;
+        if (room != null && Hooks.EnterBlocked?.Invoke() != true)
         {
-            Host.Set(enterParty, "enabled", true);
-            Host.Set(enterParty, "label", Common("s_dungeonRoom_enterButton_already_enter"));
+            Board.SoloOn = room.MinUserCount == 0 || Hooks.SoloAllowed?.Invoke() == true;
+            if (InParty && room.MaxUserCount > 1)
+            {
+                bool matched = Party.Matchmaking && Party.DungeonId == (int) room.Id;
+                Board.PartyOn = matched || IsLeader;
+                if (Board.PartyOn) Label(enterParty, Board.PartyLabel = Common(matched ? "s_dungeonRoom_enterButton_already_enter" : "s_dungeonRoom_enterButton_party_enter"));
+            }
         }
-        else if (IsLeader)
-        {
-            Host.Set(enterParty, "enabled", true);
-            Host.Set(enterParty, "label", Common("s_dungeonRoom_enterButton_party_enter"));
-        }
+        Enable(enterSolo, Board.SoloOn);
+        Enable(enterParty, Board.PartyOn);
     }
 
     /// <summary>LayoutEnterButtons (@0x1412b3b40): the visible buttons spread over the left (8), centre (0x7e) and right (0xfc) places.</summary>
@@ -593,8 +631,10 @@ public sealed class DungeonRoomInfoPanel
     {
         var room = Room;
         if (room == null) return;
+        bool solo = Board.Solo = !room.IsPartyOnly && room.MinUserCount == 0 || Hooks.SoloAllowed?.Invoke() == true;
+        Board.Search = room.IsUseRandomMatch;
+        if (Native) { RefreshPartySearchButton(); return; }
         var list = new List<object>();
-        bool solo = !room.IsPartyOnly && room.MinUserCount == 0 || Hooks.SoloAllowed?.Invoke() == true;
         Show(enterSolo, solo);
         if (solo) list.Add(enterSolo);
         Show(partySearch, room.IsUseRandomMatch);
@@ -608,8 +648,10 @@ public sealed class DungeonRoomInfoPanel
     /// <summary>RefreshPartySearchButton (@0x1412b3e90): selected with the cancel label while the room's group is being searched.</summary>
     public void RefreshPartySearchButton()
     {
-        if (partySearch == null || Room == null || Host.Get(partySearch, "visible") is false) return;
-        bool on = Searching(Room);
+        if (Room == null) return;
+        Board.Searching = Searching(Room);
+        if (partySearch == null || Host.Get(partySearch, "visible") is false) return;
+        bool on = Board.Searching;
         Host.Set(partySearch, "selected", on);
         Host.Set(partySearch, "label", on ? "$s_dungeonSearch_cancel_button" : "$s_dungeonSearch_find_button");
     }
@@ -617,9 +659,9 @@ public sealed class DungeonRoomInfoPanel
     /// <summary>RefreshSearchingIndicator (@0x1412b3fe0): the "searching" indicator while a random match for the room's group is running.</summary>
     public void RefreshSearchingIndicator()
     {
-        if (searching == null || Room == null) return;
-        if (!Room.IsUseRandomMatch) { Show(searching, false); return; }
-        bool on = Searching(Room);
+        if (Room == null) return;
+        bool on = Board.SearchSign = Room.IsUseRandomMatch && Searching(Room);
+        if (searching == null) return;
         if (on) LayoutSearching();
         Show(searching, on);
     }
@@ -682,26 +724,24 @@ public sealed class DungeonRoomInfoPanel
         if (rr == null) return;
         if (rr.SubRewardCount > 0)
         {
-            SetText(rewardText1, ClientFormat.Format("{0} {1}", Common("s_dungeonRoom_reward_daily") + (rr.IsAccountReward ? Common("s_dungeonRoom_reward_account") : ""), DailyRewardCountText(rr.Id)));
-            Host.SetTooltipText(rewardIcon1, Block(0x9b1) + UnionInfo(room, rr));   // :894
-            SetText(rewardText2, ClientFormat.Format("{0} {1}", Common("s_dungeonRoom_reward_weekly") + (rr.IsAccountReward ? Common("s_dungeonRoom_reward_account") : ""), WeeklyRewardCountText(rr.Id)));
-            Show(rewardIcon2, true);
-            Host.SetTooltipText(rewardIcon2, RewardCooldownTooltip(rr.Id) + UnionInfo(room, rr));   // :904
+            SetText(rewardText1, Board.Reward1 = ClientFormat.Format("{0} {1}", Common("s_dungeonRoom_reward_daily") + (rr.IsAccountReward ? Common("s_dungeonRoom_reward_account") : ""), DailyRewardCountText(rr.Id)));
+            Tip(rewardIcon1, Board.RewardTip1 = Block(0x9b1) + UnionInfo(room, rr));   // :894
+            SetText(rewardText2, Board.Reward2 = ClientFormat.Format("{0} {1}", Common("s_dungeonRoom_reward_weekly") + (rr.IsAccountReward ? Common("s_dungeonRoom_reward_account") : ""), WeeklyRewardCountText(rr.Id)));
+            Show(rewardIcon2, Board.SecondReward = true);
+            Tip(rewardIcon2, Board.RewardTip2 = RewardCooldownTooltip(rr.Id) + UnionInfo(room, rr));   // :904
         }
         else
         {
-            SetText(rewardText1, ClientFormat.Format("{0} {1}", Period(rr), WeeklyRewardCountText(rr.Id)));
-            SetText(rewardText2, "");
-            Host.SetTooltipText(rewardIcon1, RewardCooldownTooltip(rr.Id) + UnionInfo(room, rr));   // :917
-            Show(rewardIcon2, false);
+            SetText(rewardText1, Board.Reward1 = ClientFormat.Format("{0} {1}", Period(rr), WeeklyRewardCountText(rr.Id)));
+            SetText(rewardText2, Board.Reward2 = "");
+            Tip(rewardIcon1, Board.RewardTip1 = RewardCooldownTooltip(rr.Id) + UnionInfo(room, rr));   // :917
+            Show(rewardIcon2, Board.SecondReward = false);
         }
-        if (rr.HasExtraRewardTicket)
-        {
-            Show(addExtra, true);
-            int max = owner.Table.CouponMaxExtraCount(rr);
-            Host.Set(addExtra, "label", max == 0 ? "$s_dungeon_room_addExtraRewardCount" : F("s_dungeonRoom_addExtraRewardCount", Records.GetRoomBonusCount(rr.Id), max));
-        }
-        else Show(addExtra, false);
+        Board.Extra = !rr.HasExtraRewardTicket ? null
+            : owner.Table.CouponMaxExtraCount(rr) is var max && max == 0 ? "$s_dungeon_room_addExtraRewardCount"
+            : F("s_dungeonRoom_addExtraRewardCount", Records.GetRoomBonusCount(rr.Id), max);
+        Show(addExtra, Board.Extra != null);
+        if (Board.Extra != null) Label(addExtra, Board.Extra);
     }
 
     /// <summary>RefreshRoundReward (@0x1412b1d50): the round clear count of the reward room's record.</summary>
@@ -712,10 +752,11 @@ public sealed class DungeonRoomInfoPanel
         if (rr == null) return;
         var r = Records.Peek(rr.Id);
         if (r == null) return;
-        SetText(rewardText1, F("s_dungeonRoom_reward_round", Records.BonusRewardCountNow(r), Records.MaxCount(r)));
-        SetText(rewardText2, "");
-        Host.SetTooltipText(rewardIcon1, RewardCooldownTooltip(rr.Id) + UnionInfo(room, rr));   // :959
-        Show(rewardIcon2, false);
+        SetText(rewardText1, Board.Reward1 = F("s_dungeonRoom_reward_round", Records.BonusRewardCountNow(r), Records.MaxCount(r)));
+        SetText(rewardText2, Board.Reward2 = "");
+        Tip(rewardIcon1, Board.RewardTip1 = RewardCooldownTooltip(rr.Id) + UnionInfo(room, rr));   // :959
+        Show(rewardIcon2, Board.SecondReward = false);
+        Board.Extra = null;
         Show(addExtra, false);
     }
 
@@ -752,15 +793,22 @@ public sealed class DungeonRoomInfoPanel
         for (int i = 0; i < rewardItems.Length; i++)
         {
             var slot = rewardItems[i];
-            if (slot == null) continue;
-            if (i >= items.Count) { Host.Invoke(slot, "setData", ""); continue; }
+            if (slot == null && !Native) continue;
+            if (i >= items.Count)
+            {
+                Board.Preview[i] = "";
+                if (slot != null) Host.Invoke(slot, "setData", "");
+                continue;
+            }
             var item = Item.Create(tables.Items, items[i].ItemId, items[i].Rank);
             if (item == null) continue;                         // FUN_14052b130 gave none: the slot stays as it was
             if (items[i].Tradable && !gms2) item.MadeTransferCount = 0;  // :1040 SetTransferCount(0)
             if (items[i].Tag == RewardPreviewItemTag.New) item.IsNew = true;
             else if (items[i].Tag == RewardPreviewItemTag.Event) item.IsEvent = true;
+            Board.Preview[i] = slotBinder.BindItem(item);
+            if (slot == null) continue;
             Host.SetVisible(slot, true);
-            Host.Invoke(slot, "setData", slotBinder.BindItem(item));
+            Host.Invoke(slot, "setData", Board.Preview[i]);
         }
     }
 
@@ -844,9 +892,28 @@ public sealed class DungeonRoomInfoPanel
             var sb = new StringBuilder(Common("s_dungeonRoom_missionBar_tooltip"));
             for (int i = 0; i < req.Count; i++)
                 sb.Append(F("s_dungeonRoom_missionBar_tooltip_item", RankName(i + 1), (int) req.GetScore(i)));
-            Host.SetTooltipText(subTabs[3], sb.ToString());   // :1071
+            Tip(subTabs[3], Board.MissionTip = sb.ToString());   // :1071
         }
-        rank.Refresh(room);
+        if (!FeatureOn(0x71)) return;
+        FillRank(room);
+        rank.Refresh();
+    }
+
+    void FillRank(DungeonRoomData room)
+    {
+        var b = Board;
+        (b.RankFrame, b.Best, b.Season, b.NoMissions) = ("rank_unknown", "0", "0", null);
+        b.Missions.Clear();
+        foreach (var id in room.Missions())
+            b.Missions.Add(Hooks.Mission?.Invoke(id) is { } m ? new(m.Name, m.MaxScore.ToString()) : default);
+        if (b.Missions.Count == 0) { b.NoMissions = Common("s_room_dungeon_empty_mission"); return; }
+        short best = Records.GetRoomScore60(room.Id), season = Records.GetRoomScore68(room.Id);
+        if (best >= 0)
+        {
+            b.RankFrame = DungeonRewardDialogController.RankName(owner.Table.GetRank(room, best));   // GetRankName (@0x14031c9d0, dungeonroom.cpp:272)
+            b.Best = RankPanel.ScoreText(best);
+        }
+        if (season >= 0) b.Season = RankPanel.ScoreText(season);
     }
 
     // ---- layout, tabs ----
@@ -855,14 +922,17 @@ public sealed class DungeonRoomInfoPanel
     /// out again; a selected tab is a collapsed section.</summary>
     void OnSubTab(int tab)
     {
-        if (tab < 0 || tab >= SubCount || subTabs[tab] == null) return;
-        Host.Set(subTabs[tab], "selected", Host.Get(subTabs[tab], "selected") is not true);
+        if (tab < 0 || tab >= SubCount) return;
+        if (Native) { Board.Folded[tab] ^= true; return; }
+        if (subTabs[tab] == null) return;
+        Host.Set(subTabs[tab], "selected", Board.Folded[tab] = Host.Get(subTabs[tab], "selected") is not true);
         LayoutSubPanels();
     }
 
     /// <summary>LayoutSubPanels (:1599): a column of tab buttons (0x22 high) each followed by its panel unless the tab is selected (collapsed).</summary>
     void LayoutSubPanels()
     {
+        if (Native) return;
         double y = 0;
         for (int i = 0; i < SubCount; i++)
         {
@@ -1081,60 +1151,42 @@ public sealed class DungeonRoomInfoPanel
 
         /// <summary>Refresh (@0x1412a78a0, uidungeonroomdialog.cpp:316-357): feature 0x71; the mission labels, then the room's best score and
         /// rank, then the season score (GetRoomScore68 as a short, :353-355).</summary>
-        public void Refresh(DungeonRoomData room)
+        public void Refresh()
         {
-            if (panel == null || !p.FeatureOn(0x71)) return;
-            Reset();
-            var missions = room.Missions();
-            int n = Math.Max(1, missions.Count);
+            if (panel == null) return;
+            var b = p.Board;
+            foreach (var l in labels) p.Show(l, false);
+            int n = Math.Max(1, b.Missions.Count);
             AddLabels(n);
-            if (summary != null) p.SetPos(summary, 0x88, n * 0x18 + 5);
-            if (missions.Count == 0)
+            p.Frame(icon, b.RankFrame);
+            if (summary != null)
+            {
+                p.SetPos(summary, 0x88, n * 0x18 + 5);
+                p.SetText(Host.Child("highScore", summary), b.Best);
+                p.SetText(Host.Child("seasonScore", summary), b.Season);
+            }
+            if (b.NoMissions != null)
             {
                 p.Show(labels[0], true);
-                p.SetText(Host.Child("titleText", labels[0]), p.Common("s_room_dungeon_empty_mission"));
+                p.SetText(Host.Child("titleText", labels[0]), b.NoMissions);
                 return;
             }
-            for (int i = 0; i < missions.Count; i++)
+            for (int i = 0; i < b.Missions.Count; i++)
             {
                 var l = labels[i];
                 p.Show(l, true);
                 p.SetPos(l, 0x88, i * 0x18 + 5);
-                if (p.Hooks.Mission?.Invoke(missions[i]) is { } m)
-                {
-                    p.SetText(Host.Child("titleText", l), m.Name);
-                    p.SetText(Host.Child("scoreText", l), m.MaxScore.ToString());
-                }
+                if (b.Missions[i].Name == null) continue;
+                p.SetText(Host.Child("titleText", l), b.Missions[i].Name);
+                p.SetText(Host.Child("scoreText", l), b.Missions[i].Score);
             }
-            short best = p.Records.GetRoomScore60(room.Id);
-            if (best >= 0)
-            {
-                int r = p.Owner.Table.GetRank(room, best);
-                p.Frame(icon, DungeonRewardDialogController.RankName(r));   // GetRankName (@0x14031c9d0, dungeonroom.cpp:272)
-                p.SetText(Host.Child("highScore", summary), ScoreText(best));
-            }
-            short seasonScore = p.Records.GetRoomScore68(room.Id);
-            if (seasonScore >= 0) p.SetText(Host.Child("seasonScore", summary), ScoreText(seasonScore));
         }
 
-        /// <summary>FUN_140719b50 (@0x140719b50, stringconversionhelpers.cpp:204): "{0}" of the short.</summary>
         internal static string ScoreText(short v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         UiHost Host => p.Host;
 
         /// <summary>Reset (@0x1412a81d0).</summary>
-        void Reset()
-        {
-            p.Frame(icon, "rank_unknown");
-            foreach (var l in labels) p.Show(l, false);
-            if (summary != null)
-            {
-                p.SetText(Host.Child("highScore", summary), "0");
-                p.SetText(Host.Child("seasonScore", summary), "0");
-            }
-        }
-
-        /// <summary>AddMissionLabels (@0x1412a83e0): one "UIDungeonRoom_MissionLabel" clip per missing label.</summary>
         void AddLabels(int n)
         {
             while (labels.Count < n)
@@ -1232,26 +1284,38 @@ public sealed class DungeonRoomInfoPanel
         /// </summary>
         public void Refresh(DungeonRoomData room)
         {
-            if (!built || !p.FeatureOn(0x71) || room.SeasonRankRewardId == 0) return;
+            if (!p.FeatureOn(0x71) || room.SeasonRankRewardId == 0) return;
             var reward = p.Owner.Table.GetRankReward(room.SeasonRankRewardId);
             if (reward == null || reward.MaxRank <= 0) return;
-            int max = reward.MaxRank;
-            int left = max < 5 ? 0x21 : 0x13, step = max < 5 ? 0x72 : 0x5f;
-            double rewardY = p.Num(rewards[0], "y"), rankY = p.Num(ranks[0], "y");
+            var list = p.Board.SeasonRewards;
+            list.Clear();
             int count = p.Records.GetRankRewardCount(room.SeasonRankRewardId);
+            for (int n = 1; n <= Math.Min(5, reward.MaxRank); n++)
+            {
+                int itemId = (int)reward.GetItemId(n);
+                list.Add(new(itemId, ItemTooltip.ItemRank(p.Model.Tables.Items, itemId), n <= count));
+            }
+            if (built) Draw(list);
+        }
+
+        /// <summary>Where the cells stand: four or fewer are spread wider (:1130).</summary>
+        internal static (int Left, int Step) PlacesOf(int count) => count < 5 ? (0x21, 0x72) : (0x13, 0x5f);
+
+        void Draw(List<RoomSeasonReward> list)
+        {
+            var (left, step) = PlacesOf(list.Count);
+            double rewardY = p.Num(rewards[0], "y"), rankY = p.Num(ranks[0], "y");
             for (int i = 0; i < 5; i++)
             {
-                if (i > max - 1) { p.Show(rewards[i], false); p.Show(ranks[i], false); continue; }
-                p.Show(rewards[i], true);
-                p.Show(ranks[i], true);
+                p.Show(rewards[i], i < list.Count);
+                p.Show(ranks[i], i < list.Count);
+                if (i >= list.Count) continue;
                 p.SetPos(rewards[i], left + step * i, rewardY);
                 p.SetPos(ranks[i], left + step * i + 0xe, rankY);
-                int n = i + 1;
-                int itemId = (int)reward.GetItemId(n);
-                SetItem(i, itemId, ItemTooltip.ItemRank(p.Model.Tables.Items, itemId));
-                p.Frame(rewards[i], n <= count ? "complete" : "normal");
-                p.Frame(ranks[i], "enable" + n);
-                p.Show(p.Host.Child("isComplete", ranks[i]), n <= count);
+                SetItem(i, list[i].ItemId, list[i].Rank);
+                p.Frame(rewards[i], list[i].Done ? "complete" : "normal");
+                p.Frame(ranks[i], "enable" + (i + 1));
+                p.Show(p.Host.Child("isComplete", ranks[i]), list[i].Done);
             }
         }
     }
