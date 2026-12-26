@@ -206,7 +206,13 @@ public partial class NoticeLookDriver : Node
         // the light that runs over the pressed button is a sixtieth of a second apart
         || name.StartsWith("book-goes") && frame == 205
         // the movie's book is larger than this window, and what ends the page lies below it: ours is made as large as fits
-        || name.StartsWith("book") && name.Contains("-scale150");
+        || name.StartsWith("book") && name.Contains("-scale150")
+        // the guide's balloon centres its words by a width of the movie's own measure, and its plates grow, shrink and carry words at a
+        // part of a pixel; so does the line on a screen of another scale
+        || name.StartsWith("guide-arrows") && name != "guide-arrows-plain" || name == "guide-sum" && frame is not (22 or 26 or 40)
+        // the last row of a tip's ground falls on half a pixel while it grows
+        || name.StartsWith("guide-tip") && frame is > 10 and < 30
+        || name.StartsWith("guide-line") && name.Contains("-scale150");
 
     void Judge(string name, Image movie, Image ours, bool edgesOnly)
     {
@@ -399,6 +405,7 @@ public partial class NoticeLookDriver : Node
         await Rewards(how, all);
         await SideTalk(how, all);
         await ChapterPage(how, all);
+        await Guides(how, all);
     }
 
     async Task Run()

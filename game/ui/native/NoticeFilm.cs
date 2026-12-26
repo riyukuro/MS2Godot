@@ -193,7 +193,13 @@ sealed class NoticeFilm
     {
         if (part.Name != null && Array.IndexOf(rules.Holes, name) >= 0) return Kind.Hole;
         if (Array.IndexOf(rules.States, name) >= 0 && pics.Timeline(path).Labels.Count > 0) return Kind.State;
-        if (pics.HasGrid(path)) return Kind.Grid;
+        if (pics.HasGrid(path))
+        {
+            // a box with words that is never stretched is a picture like any other: the words of a stretched one are not the film's
+            foreach (var (xf, _) in part.Frames) if (xf.Basis() != Transform2D.Identity) return Kind.Grid;
+            if (pics.Get(path).Texts.Count == 0) return Kind.Grid;
+            return Kind.Still;
+        }
         if (part.Pictures != null && !Below(name, rules)) return Kind.Still;
         if (pics.IsText(path)) return Kind.Words;
         // the shared lights are clips of their own movie; a mask cuts what the sweep shows

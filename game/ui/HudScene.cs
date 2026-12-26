@@ -182,6 +182,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareBuffArt();
         PrepareTargetBarArt();
         PrepareKillCastArt();
+        PrepareGuideArt();
         PrepareSystemTextArt();
         PrepareChatArt();
         PrepareGroupChatArt();
@@ -1745,6 +1746,7 @@ public partial class HudScene : Node, IUiStageHost
             // camera projection and the gates
             DialogOfName = FindGuideDialog,
             DialogOfId = FindGuideDialogOf,
+            DialogPlace = GuideDialogPlace,
             ArrowBlocked = GuidePopupOrBoxOpen,
             DialogArrowBlocked = GuideCinematicOrBox,
             TopDialogName = () => Ms2.Ui.Hud.DialogGates.TopEntity(MovieDialog.Live, 4)?.TypeName,
@@ -1800,9 +1802,7 @@ public partial class HudScene : Node, IUiStageHost
         guideEventLayer = new CanvasLayer { Layer = GuideEventCanvasLayer, Offset = UiScale.MovieOrigin };
         MovieLayerHost.Bind(guideEventLayer, Ms2.Ui.CommonDepth.GuideEvent);
         AddChild(guideEventLayer);
-        // the HUD's model: the key table (the bindings a key token names, CKeyTable::GetActionKeyName, uiguideeventarrow.cpp:389-460)
-        // and the own player's name (ReplaceValueWords); a model of its own had the empty key table, so each keyAction key drew blank
-        guideEvent = new MovieDialog(assets, GuideEvent, hudModel, ScreenMode.PixelSize(GetWindow()));
+        guideEvent = NewGuideEvent();
         guideEventLayer.AddChild(guideEvent);
         if (Ms2Godot.Net.LiveSession.Instance is { } live)
         {
@@ -1891,6 +1891,7 @@ public partial class HudScene : Node, IUiStageHost
                 !(it.ExpiryTime > 0 && it.ExpiryTime <= now)));      // FUN_140528980: not expired
         }
         guideInventory.Items = guideItems;
+        guideInventory.Slots = inventoryMovie.PhoneBag;
         if (NativeBag is { } bag) { guideInventory.ScrollPage = bag.FirstRow; return guideInventory; }
         var host = inventoryMovie.Host;
         var list = host.Child("m_itemBagEx");
@@ -1916,6 +1917,7 @@ public partial class HudScene : Node, IUiStageHost
         for (int i = 0; i < inv.Tabs.Count; i++)
             if (string.Equals(inv.Tabs[i].Name, name, StringComparison.Ordinal)) { index = i; break; }
         if (index < 0) return null;
+        if (inventoryMovie.PhoneBag is { } bag) return bag.KindAt(index) is { } kind ? (kind.X, kind.Y, 0, 0) : null;
         if (NativeBag != null) return (Ms2.Ui.Hud.BagWindow.TabX, Ms2.Ui.Hud.BagWindow.TabY, 0, index * Ms2.Ui.Hud.BagWindow.TabStep);
         var host = inventoryMovie.Host;
         var bar = host.Child("m_tab");
@@ -1929,7 +1931,7 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>UIGuideEventArrowDialog::vfunc_2's gates (uiguideeventarrow.cpp:569-575): the cinematic sub scene or a
     /// shown message box.</summary>
     bool GuideCinematicOrBox() =>
-        Ms2Godot.Net.LiveSession.Instance?.Guide?.World.SubSceneId == 0x6200041 || MessageBoxLayer.Instance?.Shown == true || PhoneWindows.HasScreen;
+        Ms2Godot.Net.LiveSession.Instance?.Guide?.World.SubSceneId == 0x6200041 || MessageBoxLayer.Instance?.Shown == true || PhoneWindows.HasScreen && GuideEvent?.Native == null;
 
     /// <summary>
     /// UIGuideEventArrow::vfunc_2's projection (@0x14195dee0): the camera's place of the point (FUN_140af0700) at the
@@ -8331,11 +8333,12 @@ public partial class HudScene : Node, IUiStageHost
         TickPhoneHouse(delta);
         TickPhoneHelps();
         TickPhoneTalk();
+        TickPhoneSidePopup();
+        TickPhoneGuide();
         if (ChatEmoticonOpen) chatEmoticon.Process();          // UIChatEmoticonDialog::vfunc_15
         if (FittingDollOpen) fittingDoll.Update();             // UIFittingDollDialog::vfunc_15 (@0x141933a90)
         if (ItemMultiOpenOpen) itemMultiOpen.Tick();                          // UIItemMultiOpenBoxDialog::vfunc_15
         if (itemBreak is { IsClosed: false }) itemBreak.Tick();               // UIItemBreakDialog::vfunc_15
-        TickPhoneSidePopup();
         if (itemLock is { IsClosed: false }) itemLock.Tick();                 // UIItemLockDialog::vfunc_15 (uiitemlockdialog.cpp:333)
         TickPartySearch();                                                   // UIPartySearchDialog::vfunc_15
         TickPartyDps();                                                      // UIPartyDPSDialog::vfunc_72

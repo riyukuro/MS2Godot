@@ -162,6 +162,13 @@ public partial class HudScene
             FoldTouchMovies();
         }
         bool away = GuideWaits();
+        // the engine's own arrows find their control in a window over the phone's screen, and nothing else of the guide lies over it
+        if (GuideEvent?.Native is { } drawn)
+        {
+            bool pointed = away && PhoneWindows.HasScreen && !(phoneChatOpen || phoneHouse is { Open: true } || phoneMenuFor != null && popupMenu is { IsClosed: false });
+            drawn.OnlyArrows = pointed;
+            if (pointed && drawn.Points) away = false;
+        }
         if (guideEvent != null && guideEvent.Folded != away) FoldTouchMovie(guideEvent, away);
     }
 
@@ -367,6 +374,7 @@ public partial class HudScene
     /// icon instead, which goes with the controls while a text is typed), or the help for a keyboard.</summary>
     bool TouchGuideTargetAway(Ms2.Ui.Guide.GuideDialogArrow arrow)
     {
+        if (PhoneWindows.HasScreen && Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, arrow.DialogName) is var target && (target == null || PhoneWindows.Front?.Host?.Controller != target)) return true;
         if (!TouchHudFolds()) return false;
         if (string.Equals(arrow.DialogName, "GameMenuDialog", StringComparison.OrdinalIgnoreCase)) return !touchUp;
         if (arrow.ChildPath is { Count: > 0 } path && path[path.Count - 1] == "m_keyboardGuideButton") return true;
