@@ -410,7 +410,7 @@ public partial class TouchHudDriver : Node, ICastingEventListener
         long all = GC.GetAllocatedBytesForCurrentThread() - before;
         Say($"a tick takes {took / (double)n:0.00} us");
         var place = (Action)Delegate.CreateDelegate(typeof(Action), hud, typeof(HudScene).GetMethod("PlaceTouchParts", Private)!);
-        var shown = (Func<uint>)Delegate.CreateDelegate(typeof(Func<uint>), hud, typeof(HudScene).GetMethod("TouchPartsShown", Private)!);
+        var shown = (Func<ulong>)Delegate.CreateDelegate(typeof(Func<uint>), hud, typeof(HudScene).GetMethod("TouchPartsShown", Private)!);
         var guide = (QuestGuideController)Get("questGuideSide");
         Cost("a placing round", place);
         Cost("a look at what shows", () => shown());
