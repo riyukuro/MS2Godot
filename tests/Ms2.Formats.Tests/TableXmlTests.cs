@@ -72,6 +72,77 @@ public class TableXmlTests
         return e.HasElements && e.Nodes().OfType<XText>().Any(t => !string.IsNullOrWhiteSpace(t.Value)) && n.Value != e.Value ? $"<{e.Name}> mixed text" : null;
     }
 
+    /// <summary>The first difference between the list's rows and those read one by one, with their places, or null.</summary>
+    static string RowsDiffer(byte[] data, TableXml x)
+    {
+        using var rows = TableXml.Rows(new Drops(data));
+        int i = 0;
+        List<(int, int)> places = [];
+        List<string> texts = [];
+        var want = x.Root.Elements().GetEnumerator();
+        while (rows.Next())
+        {
+            if (!x.Plain) { i++; continue; }
+            if (!want.MoveNext()) return $"row {i}: one more";
+            var e = want.Current.ToXElement();
+            if (Differs(e, rows.Row) is { } d) return $"row {i}: {d}";
+            // the places of the first rows and of some later ones, not next to each other
+            if (i++ % 7 == 0 && places.Count < 40) { places.Add((rows.Start, rows.Length)); texts.Add(e.ToString()); }
+        }
+        if (rows.NotPlain == x.Plain) return x.Plain ? $"the rows end at {i}" : "the rows end as if the file were plain";
+        if (!x.Plain) return null;
+        if (want.MoveNext()) return $"row {i}: missing";
+        if (rows.Next()) return "a row after the end";
+        if (places.Count == 0) return null;
+        foreach (var file in new Stream[] { new Drops(data), new MemoryStream(data) })
+        {
+            using var parts = TableXml.Parts(file, places);
+            if (!parts.Plain) return "the rows' text is not plain";
+            if (!parts.Root.Elements().ToList().Select(r => r.ToXElement().ToString()).SequenceEqual(texts)) return "the rows at their places";
+        }
+        return null;
+    }
+
+    /// <summary>A file that comes in small, uneven pieces and cannot be read from a place on, like an archive's.</summary>
+    sealed class Drops(byte[] data) : Stream
+    {
+        int at, turn;
+        public override int Read(Span<byte> to)
+        {
+            int n = Math.Min(Math.Min(to.Length, data.Length - at), data.Length < 400 ? 1 : 1 + turn++ * 7919 % 9000);
+            data.AsSpan(at, n).CopyTo(to);
+            at += n;
+            return n;
+        }
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>Rows larger than the reader's window, characters and tags across its edge, and a file that breaks after its first window.</summary>
+    [Test]
+    public void RowsReadOneByOneFromALargeFile()
+    {
+        string Row(int i) => $"\n<e id=\"{i}\" n=\"{new string('\uAC00', i % 50)}\"><v x='&lt;{i}'/>t{i}</e>" + (i % 9 == 0 ? "<!-- between -->" : "") + (i % 11 == 0 ? "\uB098" : "");
+        string body = string.Concat(Enumerable.Range(0, 6000).Select(Row));
+        string big = "<e id=\"big\">" + string.Concat(Enumerable.Range(0, 9000).Select(i => $"<v n=\"{i}\"/>\uAC00")) + "</e>";
+        string head = "\uFEFF<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- first -->\n<ms2 a=\"1\">";
+        Assert.That(Compare(Encoding.UTF8.GetBytes(head + body + big + body + "</ms2>\n<!-- last -->\n"), out bool plain), Is.Null);
+        Assert.That(plain, Is.True);
+        foreach (var end in new[] { "<e>", "<e a=\"1\" a=\"2\"/></ms2>", "</ms2><ms2/>", "</ms2>text", "", "\u0001</ms2>", "</other>" })
+        {
+            Assert.That(Compare(Encoding.UTF8.GetBytes(head + body + end), out plain), Is.Null, end);
+            Assert.That(plain, Is.False, end);
+        }
+    }
+
     static string Compare(byte[] data, out bool plain)
     {
         plain = false;
@@ -81,7 +152,7 @@ public class TableXmlTests
         {
             using var x = TableXml.Read(data);
             plain = x.Plain;
-            return doc == null ? "read, where PackXml.Parse throws" : Differs(doc.Root, x.Root);
+            return doc == null ? "read, where PackXml.Parse throws" : Differs(doc.Root, x.Root) ?? RowsDiffer(data, x);
         }
         catch (System.Xml.XmlException) { return doc == null ? null : "throws, where PackXml.Parse reads"; }
     }

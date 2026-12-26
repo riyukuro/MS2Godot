@@ -16,7 +16,7 @@ namespace Ms2.Formats.Text;
 /// everything else (a document type, a namespace, a name outside ASCII, whatever an XML reader refuses) to PackXml.Parse
 /// and lists its tree in the same form. Dispose gives the arrays back; no <see cref="Node"/> may be used after it.
 /// </summary>
-public sealed class TableXml : IDisposable
+public sealed partial class TableXml : IDisposable
 {
     // an element, or a text of its parent (NameLength is then -1 less the text's length)
     struct Item
@@ -173,49 +173,70 @@ public sealed class TableXml : IDisposable
 
     static ushort HashOf(string n) => (ushort)(n.Length * 0x9E5 ^ (byte)n[0] * 0x1F ^ (byte)n[n.Length >> 1] * 0x3D1 ^ (byte)n[^1] * 0x6B);
 
+    // text of characters XML allows, in UTF-8
+    static bool Checked(ReadOnlySpan<byte> s) => !s.ContainsAny(Control) && s.IndexOf("\uFFFE"u8) < 0 && s.IndexOf("\uFFFF"u8) < 0 && Utf8.IsValid(s);
+
     // true: every element is listed as PackXml.Parse reads it; false: the text is not plain, nothing listed counts
     bool Scan(int length)
     {
         ReadOnlySpan<byte> s = text.AsSpan(0, length);
         int p = 0;
         while (s[p..].StartsWith("\uFEFF"u8)) p += 3;
-        if (s.ContainsAny(Control) || s.IndexOf("\uFFFE"u8) >= 0 || s.IndexOf("\uFFFF"u8) >= 0 || !Utf8.IsValid(s)) return false;
-        ref byte cls = ref Class[0];
-        if (s[p..].StartsWith("<?xml"u8))
-        {
-            int e = s[p..].IndexOf("?>"u8);
-            if (e < 0 || !PlainDeclaration(s.Slice(p + 5, e - 5))) return false;
-            p += e + 2;
-        }
-        Span<int> open = stackalloc int[64], last = stackalloc int[64];   // per depth: the open element, and its last child (0 = none yet)
+        if (!Checked(s)) return false;
+        if (!SkipDeclaration(s, ref p)) return false;
         int depth = 0;
         bool ended = false;
+        return Pass(s, ref p, stackalloc int[Deepest], stackalloc int[Deepest], ref depth, ref ended, rows: false) == Got.End;
+    }
+
+    const int Deepest = 64;
+
+    static bool SkipDeclaration(ReadOnlySpan<byte> s, ref int p)
+    {
+        if (!s[p..].StartsWith("<?xml"u8)) return true;
+        int e = s[p..].IndexOf("?>"u8);
+        if (e < 0 || !PlainDeclaration(s.Slice(p + 5, e - 5))) return false;
+        p += e + 2;
+        return true;
+    }
+
+    enum Got { NotPlain, End, Row }
+
+    // The pass from a place on: to the end of the text, or with rows to where the root's start tag or one of its children ends
+    // (Row; the place, the depth and whether the root is closed are then those to go on from).
+    // open and last hold per depth the open element, and its last child (0 = none yet).
+    Got Pass(ReadOnlySpan<byte> s, ref int place, Span<int> open, Span<int> last, ref int level, ref bool closed, bool rows)
+    {
+        ref byte cls = ref Class[0];
+        int p = place, depth = level, length = s.Length;
+        bool ended = closed;
         while (true)
         {
             int lt = s[p..].IndexOf((byte)'<');
             var between = lt < 0 ? s[p..] : s.Slice(p, lt);
             if (between.Length > 0 && !Blank(between))
             {
-                if (depth == 0 || between.IndexOf("]]>"u8) >= 0) return false;
+                if (depth == 0 || between.IndexOf("]]>"u8) >= 0) return Got.NotPlain;
                 int kind = Decodes(between);
-                if (kind < 0) return false;
+                if (kind < 0) return Got.NotPlain;
                 if (kind == 0 || !BlankWithEntities(between)) AddText(p, between.Length, kind, open, last, depth);
             }
-            if (lt < 0) return ended && depth == 0;
+            if (lt < 0) return ended && depth == 0 ? Got.End : Got.NotPlain;
             p += lt + 1;
-            if (p >= length) return false;
+            if (p >= length) return Got.NotPlain;
             byte c = s[p];
             if (c == '/')
             {
-                if (depth == 0) return false;
+                if (depth == 0) return Got.NotPlain;
                 ref readonly var o = ref items[open[depth - 1]];
                 p++;
-                if (length - p <= o.NameLength || !s.Slice(p, o.NameLength).SequenceEqual(s.Slice(o.Name, o.NameLength))) return false;
+                if (length - p <= o.NameLength || !s.Slice(p, o.NameLength).SequenceEqual(s.Slice(o.Name, o.NameLength))) return Got.NotPlain;
                 p += o.NameLength;
                 while (p < length && (Unsafe.Add(ref cls, s[p]) & Space) != 0) p++;
-                if (p >= length || s[p] != '>') return false;
+                if (p >= length || s[p] != '>') return Got.NotPlain;
                 p++;
                 if (--depth == 0) ended = true;
+                else if (rows && depth == 1) break;
                 continue;
             }
             if (c == '!')
@@ -223,25 +244,25 @@ public sealed class TableXml : IDisposable
                 if (s[p..].StartsWith("!--"u8))
                 {
                     int e = s[(p + 3)..].IndexOf("--"u8);
-                    if (e < 0 || p + 5 + e >= length || s[p + 5 + e] != '>') return false;   // "--" inside a comment is refused
+                    if (e < 0 || p + 5 + e >= length || s[p + 5 + e] != '>') return Got.NotPlain;   // "--" inside a comment is refused
                     p += e + 6;
                     continue;
                 }
                 if (depth > 0 && s[p..].StartsWith("![CDATA["u8))
                 {
                     int e = s[(p + 8)..].IndexOf("]]>"u8);
-                    if (e < 0) return false;
-                    if (s.Slice(p + 8, e).IndexOf((byte)'\r') >= 0) return false;
+                    if (e < 0) return Got.NotPlain;
+                    if (s.Slice(p + 8, e).IndexOf((byte)'\r') >= 0) return Got.NotPlain;
                     AddText(p + 8, e, 0, open, last, depth);
                     p += e + 11;
                     continue;
                 }
-                return false;
+                return Got.NotPlain;
             }
-            if ((Unsafe.Add(ref cls, c) & NameStart) == 0 || (depth == 0 && ended)) return false;   // a processing instruction too
+            if ((Unsafe.Add(ref cls, c) & NameStart) == 0 || (depth == 0 && ended)) return Got.NotPlain;   // a processing instruction too
             int name = p;
             while (p < length && (Unsafe.Add(ref cls, s[p]) & NamePart) != 0) p++;
-            if (p >= length) return false;
+            if (p >= length) return Got.NotPlain;
             int at = AddItem(depth, open, last);
             int nameLength = p - name, first = attrCount;
             ElementCount++;
@@ -251,46 +272,46 @@ public sealed class TableXml : IDisposable
             {
                 int gap = p;
                 while (p < length && (Unsafe.Add(ref cls, s[p]) & Space) != 0) p++;
-                if (p >= length) return false;
+                if (p >= length) return Got.NotPlain;
                 c = s[p];
                 if (c == '>') { p++; empty = false; break; }
                 if (c == '/')
                 {
-                    if (++p >= length || s[p] != '>') return false;
+                    if (++p >= length || s[p] != '>') return Got.NotPlain;
                     p++; empty = true; break;
                 }
-                if (gap == p || (Unsafe.Add(ref cls, c) & NameStart) == 0) return false;
+                if (gap == p || (Unsafe.Add(ref cls, c) & NameStart) == 0) return Got.NotPlain;
                 int an = p;
                 while (p < length && (Unsafe.Add(ref cls, s[p]) & NamePart) != 0) p++;
                 int al = p - an;
                 while (p < length && (Unsafe.Add(ref cls, s[p]) & Space) != 0) p++;
-                if (p >= length || s[p] != '=') return false;
+                if (p >= length || s[p] != '=') return Got.NotPlain;
                 p++;
                 while (p < length && (Unsafe.Add(ref cls, s[p]) & Space) != 0) p++;
-                if (p >= length) return false;
+                if (p >= length) return Got.NotPlain;
                 byte quote = s[p];
-                if (quote != '"' && quote != '\'' || al > 255) return false;
+                if (quote != '"' && quote != '\'' || al > 255) return Got.NotPlain;
                 int v = ++p;
                 bool decode = false;
                 while (true)
                 {
                     while (p < length && (Unsafe.Add(ref cls, s[p]) & Stop) == 0) p++;
-                    if (p >= length) return false;
+                    if (p >= length) return Got.NotPlain;
                     c = s[p];
                     if (c == quote) break;
-                    if (c == '<') return false;
+                    if (c == '<') return Got.NotPlain;
                     if (c is (byte)'"' or (byte)'\'') { p++; continue; }
                     decode = true;
-                    if (c == '&') { int e = Entity(s[p..], out _); if (e == 0) return false; p += e; }
+                    if (c == '&') { int e = Entity(s[p..], out _); if (e == 0) return Got.NotPlain; p += e; }
                     else p++;
                 }
                 var nm = s.Slice(an, al);
-                if (nm.SequenceEqual("xmlns"u8)) return false;
+                if (nm.SequenceEqual("xmlns"u8)) return Got.NotPlain;
                 ushort hash = HashOf(nm);
                 ulong bit = 1ul << ((hash ^ hash >> 6) & 63);
                 if ((seen & bit) != 0)
                     for (int i = first; i < attrCount; i++)
-                        if (attrs[i].Hash == hash && s.Slice(attrs[i].Name, attrs[i].NameLength).SequenceEqual(nm)) return false;
+                        if (attrs[i].Hash == hash && s.Slice(attrs[i].Name, attrs[i].NameLength).SequenceEqual(nm)) return Got.NotPlain;
                 seen |= bit;
                 if (attrCount == attrs.Length) Grow(ref attrs, attrCount);
                 attrs[attrCount++] = new Attr { Name = an, NameLength = (ushort)al, Hash = hash, Value = v, ValueLength = decode ? p - v | Escaped : p - v };
@@ -300,10 +321,13 @@ public sealed class TableXml : IDisposable
             if (empty) { if (depth == 0) ended = true; }
             else
             {
-                if (depth == open.Length) return false;
+                if (depth == open.Length) return Got.NotPlain;
                 open[depth] = at; last[depth] = 0; depth++;
             }
+            if (rows && depth == 1) break;
         }
+        (place, level, closed) = (p, depth, ended);
+        return Got.Row;
     }
 
     static bool Blank(ReadOnlySpan<byte> s)
