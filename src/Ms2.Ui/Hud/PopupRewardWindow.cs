@@ -50,55 +50,44 @@ public sealed record PopupRewardPlaces(double Width, double Height, double BarHe
     public ChatRect Slot(double x) => new(StepsX + ClipX + x + SlotX, StepsY + ClipY + SlotY, SlotGrid.Slot, SlotGrid.Slot);
 }
 
-public enum PopupRewardPart { None, Panel, Bar, Close, ScrollUp, ScrollDown, ScrollThumb, ScrollTrack, Reset, Info, Slot }
+public enum PopupRewardPart { None, Body, Bar, Close, Up, Down, Thumb, Track, Reset, Info, Slot }
 
 /// <summary>The detail window of the finder's weekly reward (uidungeonpopuprewarddialog): the counts, the gauge and the steps with their
 /// items, and the button that starts the week's count again.</summary>
-public sealed class PopupRewardWindow(PopupRewardPlaces places, PopupRewardModel model = null) : PlainWindow<PopupRewardModel>(model)
+public sealed class PopupRewardWindow : PlainWindow<PopupRewardModel>
 {
-    public readonly PopupRewardPlaces At = places;
-    public override (double Width, double Height) Extent => (At.Width, At.Height);
-    public override (double Width, double Height) BarExtent => (At.Width, At.BarHeight);
+    public readonly PopupRewardPlaces At;
+
+    public PopupRewardWindow(PopupRewardPlaces places, PopupRewardModel model = null) : base(model)
+    {
+        At = places;
+        Model.CentredSize = (Width, Height);
+    }
+
+    public override double Width => At?.Width ?? 0;
+    public override double Height => At?.Height ?? 0;
+    public override double BarHeight => At.BarHeight;
     public ChatRect SlotBox(int i) => At.Slot(Model.Steps[i].X);
 
-    public override PlainHit HitTest(double x, double y)
+    protected override void Lay(PlaceList into)
     {
-        if (x < 0 || y < 0 || x >= At.Width || y >= At.Height) return default;
-        if (At.Close.Has(x, y)) return new(Close);
-        if (y < At.BarHeight) return new(Bar);
-        if (Model.ResetVisible && At.Reset.Has(x, y)) return new((int)PopupRewardPart.Reset);
-        if (At.Info.Has(x, y)) return new((int)PopupRewardPart.Info);
-        for (int i = 0; i < Model.Steps.Count; i++)
-            if (SlotBox(i).Has(x, y)) return new((int)PopupRewardPart.Slot, i);
-        return new(Panel);
+        for (int i = 0; i < Model.Steps.Count; i++) Put(into, (int)PopupRewardPart.Slot, i, SlotBox(i));
+        if (At.Info.W > 0) Put(into, (int)PopupRewardPart.Info, 0, At.Info, pad: false);
+        if (Model.ResetVisible) Put(into, (int)PopupRewardPart.Reset, 0, At.Reset, !Model.ResetEnabled);
+        Put(into, (int)PopupRewardPart.Close, 0, At.Close);
     }
 
-    protected override bool TakesOwn(PlainHit hit) =>
-        hit.Part == (int)PopupRewardPart.Reset && Model.ResetVisible && Model.ResetEnabled || hit.Part == (int)PopupRewardPart.Info;
-    protected override void Click(PlainHit hit) { if (hit.Part == (int)PopupRewardPart.Reset) Model.AskReset(); }
-    public override string SlotOf(PlainHit hit) =>
+    protected override void Click(PlaceHit hit, bool shift) { if (hit.Part == (int)PopupRewardPart.Reset) Model.AskReset(); }
+    public override string SlotOf(PlaceHit hit) =>
         hit.Part == (int)PopupRewardPart.Slot && hit.Index < Model.Steps.Count ? Model.Steps[hit.Index].Binding : null;
-    protected override void Refreshed(PlainDirty what) { if ((what & (PlainDirty.Rows | PlainDirty.Values)) != 0) HoverAgain(); }
 
-    static readonly PressSounds PartSounds = PressSounds.Of((PopupRewardPart.None, "no part"), (PopupRewardPart.Panel, "the window's picture"),
-        (PopupRewardPart.Bar, "the title bar"), (PopupRewardPart.ScrollUp, "no list"), (PopupRewardPart.ScrollDown, "no list"),
-        (PopupRewardPart.ScrollThumb, "no list"), (PopupRewardPart.ScrollTrack, "no list"), (PopupRewardPart.Slot, "an item that is only looked at"));
-    public override PressSounds Sounds => PartSounds;
+    static readonly PressSounds sounds = PressSounds.Of((PopupRewardPart.None, "no part"), (PopupRewardPart.Body, "the window's picture"),
+        (PopupRewardPart.Bar, "the title bar"), (PopupRewardPart.Up, "no list"), (PopupRewardPart.Down, "no list"),
+        (PopupRewardPart.Thumb, "no list"), (PopupRewardPart.Track, "no list"), (PopupRewardPart.Slot, "an item that is only looked at"));
+    public override PressSounds Sounds => sounds;
 
-    public override void PadPlaces(PadParts into)
-    {
-        into.Begin();
-        into.Add(PopupRewardPart.Close, 0, At.Close.X, At.Close.Y, At.Close.W, At.Close.H);
-        if (Model.ResetVisible) into.Add(PopupRewardPart.Reset, 0, At.Reset.X, At.Reset.Y, At.Reset.W, At.Reset.H);
-        if (At.Info.W > 0) into.Add(PopupRewardPart.Info, 0, At.Info.X, At.Info.Y, At.Info.W, At.Info.H);
-        for (int i = 0; i < Model.Steps.Count; i++)
-            if (SlotBox(i) is var b) into.Add(PopupRewardPart.Slot, i, b.X, b.Y, b.W, b.H);
-    }
-    public override PlainHit PadFirst => Model.Steps.Count > 0 ? new((int)PopupRewardPart.Slot) : new(Close);
+    public override (int Part, int Index) PadFirst => (Model.Steps.Count > 0 ? (int)PopupRewardPart.Slot : WindowPart.Close, 0);
 }
 
 public sealed class PopupRewardWindowHost(DungeonPopupRewardController controller, PopupRewardPlaces places, PopupRewardModel model = null)
-    : PlainWindowHost<PopupRewardWindow, PopupRewardModel>(controller, new(places, model))
-{
-    protected override ChatRect SlotBox(PlainHit hit) => Window.SlotBox(hit.Index);
-}
+    : PlainWindowHost<PopupRewardWindow, PopupRewardModel>(controller, new(places, model));

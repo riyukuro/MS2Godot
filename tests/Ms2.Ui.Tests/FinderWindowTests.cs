@@ -49,9 +49,9 @@ public class FinderWindowTests
         (double X, double Y) Where(FinderPart part, int index)
         {
             var (x0, y0, x1, y1) = (double.MaxValue, double.MaxValue, 0.0, 0.0);
-            for (double y = 1; y < FinderWindow.Height; y += 4)
-                for (double x = 1; x < FinderWindow.Width; x += 4)
-                    if (B.Pc.HitTest(x, y) == new PlainHit((int)part, index)) (x0, y0, x1, y1) = (Math.Min(x0, x), Math.Min(y0, y), Math.Max(x1, x), Math.Max(y1, y));
+            for (double y = 1; y < FinderWindow.H; y += 4)
+                for (double x = 1; x < FinderWindow.W; x += 4)
+                    if (B.Pc.HitTest(x, y) == new PlaceHit((int)part, index)) (x0, y0, x1, y1) = (Math.Min(x0, x), Math.Min(y0, y), Math.Max(x1, x), Math.Max(y1, y));
             Assert.That(x1, Is.GreaterThan(0), $"nothing hits {part} {index}");
             return ((x0 + x1) / 2, (y0 + y1) / 2);
         }
@@ -318,7 +318,7 @@ public class FinderWindowTests
         var k = Make(false);
         var w = k.B.Pc;
         int count = k.M.Groups.Sum(static g => g.Rooms.Count), first = k.M.Groups.Where(static g => g.Recommended).Sum(static g => g.Rooms.Count);
-        string Chosen() => string.Join(",", Enumerable.Range(0, count).Where(i => w.StateOf(new((int)FinderPart.Tile, i)).StartsWith("selected")));
+        string Chosen() => string.Join(",", Enumerable.Range(0, count).Where(i => w.Chosen(new((int)FinderPart.Tile, i))));
         Assert.That(Chosen(), Is.EqualTo($"{first}"));
         Assert.That(first, Is.GreaterThan(0), "a list with recommended rooms");
         k.Do(FinderPart.Tile, 0);

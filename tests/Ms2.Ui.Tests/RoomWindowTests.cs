@@ -42,10 +42,10 @@ public class RoomWindowTests
                 }, times);
                 return;
             }
-            var hit = new PlainHit((int)part, index);
+            var hit = new PlaceHit((int)part, index);
             if (part == RoomPart.MenuRow) Do(RoomPart.Combo);
-            if (part == RoomPart.Room) B.Pc.Scroll.MoveTo(index);
-            if (RoomWindow.InText((int)part)) B.Pc.Second.MoveTo((int)B.Pc.ContentBoxOf(hit).Y);
+            if (part == RoomPart.Room) B.Pc.List.Bar.MoveTo((int)(index * RoomWindow.RowHeight));
+            if (part is RoomPart.Tab or RoomPart.Condition or RoomPart.Label or RoomPart.Preview or RoomPart.Season) B.Pc.Text.Bar.MoveTo((int)B.Pc.ContentBoxOf(hit).Y);
             var box = B.Pc.BoxOf(hit);
             Assert.That(B.Pc.HitTest(box.X + box.W / 2, box.Y + box.H / 2), Is.EqualTo(hit), "the part is where it is drawn");
             B.Press(box, times);
@@ -446,8 +446,8 @@ public class RoomWindowTests
         var room = Showing(CanGoAlone, "a way in alone");
         var k = Make(false, room);
         k.Do(RoomPart.Solo);
-        Assert.That(k.B.Pc.Takes(new PlainHit((int)RoomPart.Close, 0)), Is.True);
-        Assert.That(k.B.Pc.Takes(new PlainHit((int)RoomPart.Solo, 0)), Is.False);
+        Assert.That(k.B.Pc.Enabled(new PlaceHit((int)RoomPart.Close, 0)), Is.True);
+        Assert.That(k.B.Pc.Enabled(new PlaceHit((int)RoomPart.Solo, 0)), Is.False);
     }
 
     // ---- the desktop's window
@@ -496,9 +496,9 @@ public class RoomWindowTests
         {
             var k = Make(false, room, DungeonRoomPanelTests.PartyOf(1, (int)room.Id, true));
             var w = k.B.Pc;
-            Assert.That(w.Second.Last, Is.EqualTo(Math.Max(0, w.ContentHeight - RoomWindow.View.H)).Within(1.01), "room " + room.Id);
+            Assert.That(w.Text.Bar.Last, Is.EqualTo(Math.Max(0, w.ContentHeight - RoomWindow.View.H)).Within(1.01), "room " + room.Id);
             var shown = new[] { RoomPart.Solo, RoomPart.Search, RoomPart.Party, RoomPart.Reset, RoomPart.Extra, RoomPart.Cooldown, RoomPart.FindHelper }
-                .Where(w.Shows).Select(p => (Part: p, Box: w.BoxOf(new PlainHit((int)p, 0)))).ToArray();
+                .Where(w.Shows).Select(p => (Part: p, Box: w.BoxOf(new PlaceHit((int)p, 0)))).ToArray();
             for (int i = 0; i < shown.Length; i++)
                 for (int j = i + 1; j < shown.Length; j++)
                 {
@@ -521,7 +521,7 @@ public class RoomWindowTests
     {
         var k = Make(false, Room(static r => RowsOf(r) > RoomWindow.RowsShown, "a long list"));
         var f = PadWalk.On(k.B.Host);
-        k.B.Pc.Scroll.MoveTo(0);
+        k.B.Pc.List.Bar.MoveTo(0);
         int last = k.M.Rooms.Count - 1;
         Assert.That(f.StandOn((int)RoomPart.Room, 0), Is.True);
         for (int i = 1; i <= last; i++) { f.Move(0, 1); Assert.That((f.At.Kind, f.At.Index), Is.EqualTo(((int)RoomPart.Room, i))); }
@@ -555,7 +555,7 @@ public class RoomWindowTests
         var k = Make(false, room);
         for (int i = 0; i < k.Board.SeasonRewards.Count; i++)
         {
-            string slot = k.B.Pc.SlotOf(new PlainHit((int)RoomPart.Season, i));
+            string slot = k.B.Pc.SlotOf(new PlaceHit((int)RoomPart.Season, i));
             Assert.That(slot, Is.EqualTo(DungeonRoomDialogController.SeasonSlot + i));
             Assert.That(k.B.C.GetSlotTooltip(slot), Is.Not.Null);
         }

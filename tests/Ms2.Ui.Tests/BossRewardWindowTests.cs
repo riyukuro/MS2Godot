@@ -63,7 +63,7 @@ public class BossRewardWindowTests
         int closed = 0;
         b.Pc.CloseAsked += () => closed++;
         b.Pc.MouseDown(399, 23);
-        b.Pc.MouseUp(200, 300);
+        b.Pc.MouseUp(200, 300, false);
         Assert.That(closed, Is.Zero, "let go beside it");
         b.Press(BossRewardWindow.CloseBox);
         Assert.That((closed, b.C.IsClosed, b.C.NpcId), Is.EqualTo((1, true, 0)));

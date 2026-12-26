@@ -291,12 +291,12 @@ public partial class DungeonWindowsDriver : Node
         if (Of(c).PadWindow is RoomWindowHost room)
         {
             var w = room.Window;
-            foreach (var (name, first) in new[] { ("middle", w.Second.Last / 2), ("end", w.Second.Last) })
+            foreach (var (name, first) in new[] { ("middle", w.Text.Bar.Last / 2), ("end", w.Text.Bar.Last) })
             {
-                w.Second.MoveTo(first);
+                w.Text.Bar.MoveTo(first);
                 using (await Picture($"room-{name}")) { }
             }
-            w.Second.MoveTo(0);
+            w.Text.Bar.MoveTo(0);
             var combo = w.BoxOf(new((int)RoomPart.Combo, 0));
             await Click(At(Of(c), combo.X + combo.W / 2, combo.Y + combo.H / 2));
             using (await Picture("room-menu")) { }

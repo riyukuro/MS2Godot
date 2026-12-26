@@ -72,8 +72,8 @@ public abstract class PhonePlainWindow<TModel> : PhonePlainWindow where TModel :
         Model = model ?? new TModel();
         PlainModel plain = Model;
         plain.CoversStage = true;
-        plain.Size = () => (M.Screen.Width, M.Screen.Height);
-        plain.StepBack = StepBack;
+        plain.CentredSize = (M.Screen.Width, M.Screen.Height);
+        plain.Back = StepBack;
         plain.Changed = Refreshed;
     }
 

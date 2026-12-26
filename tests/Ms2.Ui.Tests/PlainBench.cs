@@ -35,11 +35,11 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
         Settle();
     }
 
-    public void Settle() { for (int i = 0; i < 10; i++) Host.Advance(0.05); Phone?.Settle(); Pc?.TakeDirty(); }
+    public void Settle() { for (int i = 0; i < 10; i++) Host.Advance(0.05); Phone?.Settle(); Pc?.TakeMarks(); }
 
     public void Press(double x, double y, int times = 1)
     {
-        for (int i = 0; i < times; i++) { Pc.MouseDown(x, y); Pc.MouseUp(x, y); }
+        for (int i = 0; i < times; i++) { Pc.MouseDown(x, y); Pc.MouseUp(x, y, false); }
     }
     public void Press(in ChatRect r, int times = 1) => Press(r.X + r.W / 2, r.Y + r.H / 2, times);
 
@@ -100,7 +100,7 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
     public void StaysWhole()
     {
         var p = Host.Player;
-        var (w, h) = Pc.Extent;
+        var (w, h) = (Pc.Width, Pc.Height);
         void Whole(string when)
         {
             var (l, t) = Host.Entity.LocalToGlobal(0, -Model.Above);
@@ -108,7 +108,7 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
             Assert.That(l >= -.01 && t >= -.01 && r <= p.StageW + .01 && b <= p.StageH + .01, Is.True, $"{when}: {l:F1},{t:F1} to {r:F1},{b:F1} on {p.StageW:F0}x{p.StageH:F0}");
         }
         void Size(double sw, double sh) { var (ow, oh) = (p.StageW, p.StageH); (p.StageW, p.StageH) = (sw, sh); C.Resize(ow, oh, sw, sh); Settle(); }
-        PlainHit Under(double x, double y)
+        PlaceHit Under(double x, double y)
         {
             var (sx, sy) = Host.Entity.LocalToGlobal(x, y);
             p.MouseMove(sx, sy);
@@ -119,14 +119,14 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
         Assert.That(Model.Fit, Is.EqualTo(1), "the original's size on a full HD stage");
         Whole("opened");
         var (cx, cy) = (0.0, 0.0);
-        for (double y = 1; y < h && cx == 0; y += 4) for (double x = 1; x < w; x += 4) if (Pc.HitTest(x + 8, y + 8).Part == PlainWindow.Close) { (cx, cy) = (x + 8, y + 8); break; }
+        for (double y = 1; y < h && cx == 0; y += 4) for (double x = 1; x < w; x += 4) if (Pc.HitTest(x + 8, y + 8).Part == WindowPart.Close) { (cx, cy) = (x + 8, y + 8); break; }
         // full HD and 2560x1440 at 150 and 200 %, small screens, and one that is too narrow alone
         foreach (var (sw, sh) in new[] { (1280.0, 720.0), (960, 540), (2560 / 1.5, 960), (640, 360), (1024, 768), (1200, 1080), (1920, 1080), (3840, 2160) })
         {
             Size(sw, sh);
             Assert.That(Model.Fit, sw >= w + 8 && sh >= h + 3 * Model.Above + 8 ? Is.EqualTo(1) : sw < w || sh < h ? Is.LessThan(1) : Is.LessThanOrEqualTo(1), $"{sw:F0}x{sh:F0}");
             Whole("on the new stage");
-            Assert.That(Under(cx, cy).Part, Is.EqualTo(PlainWindow.Close), "the mouse finds the close button where it is drawn");
+            Assert.That(Under(cx, cy).Part, Is.EqualTo(WindowPart.Close), "the mouse finds the close button where it is drawn");
             foreach (double edge in new[] { -5000.0, 5000 })
             {
                 (Host.Entity.x, Host.Entity.y) = (edge, edge);

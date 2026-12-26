@@ -7,10 +7,10 @@ namespace Ms2Godot.Ui.Native;
 
 /// <summary>The picture of the dungeon room window (<see cref="RoomWindow"/>): the group and the list of rooms, the banner, the sections
 /// that scroll below it and the buttons that go in, with the pictures of the player's own <c>uidungeonroomdialog</c>.</summary>
-public sealed partial class RoomCanvas : PlainCanvas
+public sealed partial class RoomCanvas : PlacedCanvas
 {
     public const string Movie = "uidungeonroomdialog";
-    const string Dialog = "UIDungeonRoomDialog", In = Dialog + "_fla.", Info = In + "UIDungeonRoomDialogInfo_12", Contents = In + "DungeonContents_18",
+    const string Dialog = "UIDungeonRoomDialog", Scroller = "export_scroll", In = Dialog + "_fla.", Info = In + "UIDungeonRoomDialogInfo_12", Contents = In + "DungeonContents_18",
         Of = "UIDungeonRoom_", Tab = Of + "TitleBarButton", Star = Of + "favorite", Summary = Of + "SeasonSummary", Gauge = Of + "Gauge1", Mission = Of + "MissionLabel",
         LimitLabel = "UIDungeonRoomLimitLabel", Mark = In + "icon_enterReady_35", Enter = "UIDungeonRoomDialogButton",
         RankIcon = In + "RankIcon_29", RankMark = In + "RankRewardSlotNormal_31", RewardCell = In + "RankRewardSlot_33", ConditionIcon = In + "staticIcon_24",
@@ -18,7 +18,7 @@ public sealed partial class RoomCanvas : PlainCanvas
         Busy = Sign + "/searchIcon", BusyArrow = Busy + "/@3,0", BusyPulse = Busy + "/@9,0",
         Grey = "export_btn_type_d_a", Yellow = "export_btn_type_d_b", InfoIcon = "export_btn_info", Row = "export_renderer_category_multiline",
         ListTrack = "UIMeratMarketDialog_scroll_tab", ListThumb = "UIMeratMarketDialog_scroll_tab_thumb",
-        DropDown = "export_dropdown_ani", MenuRow = "export_renderer_dropdown", MenuGround = "export_scrollinglist_black", Done = "isComplete";
+        Done = "isComplete";
     const double RowWidth = 137, ButtonWidth = 70, ButtonHeight = 31, EnterWidth = 240, ThumbTall = 32;
     const int PreviewCells = DungeonRoomInfoPanel.RewardItemCount, SeasonCells = DungeonRoomInfoPanel.SubCount;
     static readonly StringName NodeName = "RoomCanvas";
@@ -36,14 +36,12 @@ public sealed partial class RoomCanvas : PlainCanvas
     readonly RoomWindowHost host;
     public RoomWindow Window => win;
 
-    DrawLayer back, banner, info, summary, bar, view, content, panels, over, texts, bubble, sign, signText, busy, busyArrow, busyPulse, menu;
-    Part combo, thumb, star, reset, extra, expert, findHelper, findMember, solo, search, party;
-    readonly Part[] rows = new Part[RoomWindow.RowsShown], tabs = new Part[DungeonRoomInfoPanel.SubCount];
-    readonly List<Part> menuRows = new();
+    DrawLayer bubble, sign, signText, busy, busyArrow, busyPulse;
+    Part thumb;
     LayerTrack bubbleTrack, signTrack;
-    int bubbleFrames, signFrames, first, list;
+    int bubbleFrames, signFrames;
     double moved, thumbY, thumbTall;
-    bool bubbleOn, signOn, menuOn;
+    bool bubbleOn, signOn;
 
     public RoomCanvas(RoomWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(Movie, host, host.Window, assets, art, image, missing)
@@ -81,9 +79,9 @@ public sealed partial class RoomCanvas : PlainCanvas
         Only(p, RankMark, Done);
         Rests(p, RewardCell, f => Own(p, RewardCell, f));
         Track(p);
-        foreach (string symbol in new[] { Row, Grey, Yellow, Enter, DropDown, MenuRow }) Rests(p, symbol);
+        foreach (string symbol in new[] { Row, Grey, Yellow, Enter, DropDown, ListRow }) Rests(p, symbol);
         Rests(p, Row, f => p.Get(Row, f, Scaled(RoomWindow.ListBox.W / RowWidth, 1)));
-        Rests(p, DropDown, f => p.Get(DropDown, f, Scaled(RoomWindow.ComboBox.W / 90, 1)));
+        Rests(p, DropDown, f => p.Get(DropDown, f, Scaled(RoomWindow.ComboBox.W / DropDownWide, 1)));
         p.Tracks(Bubble);
         p.Tracks(SignText);
         Own(p, Sign);
@@ -91,47 +89,54 @@ public sealed partial class RoomCanvas : PlainCanvas
         p.Get(Busy, 0, Scaled(0.6, 0.6));
         p.Sweep(BusyArrow);
         p.Sweep(BusyPulse);
-        AskClose(p);
-        AskBar(p);
-        AskSlots(p);
+        p.Stretch(ListGround, (float)RoomWindow.ComboBox.W + 2, (float)RoomWindow.ComboBox.H + 2);
+        Rests(p, Exit);
+        AskBar(p, Scroller, RoomWindow.ContentBarWidth, RoomWindow.ContentBarTrack);
+        AskSlots(p); AskSlotLight(p);
     }
+
+    const int Rooms = 0, Text = 1;
+    /// <summary>The list of rooms has a bar without arrows, which is drawn here.</summary>
+    protected override string BarOf(int list) => list == Rooms ? null : Scroller;
+    protected override bool HasLight => false;
+    protected override int? LitSlots => Text;
+    /// <summary>A row's frame begins one line above the row.</summary>
+    protected override double RimOf(int list) => list == Rooms ? 1 : 0;
 
     protected override void Make()
     {
-        (back, banner, info, summary) = (NewLayer(), NewLayer(), NewLayer(), NewLayer());
-        for (int i = 0; i < rows.Length; i++) rows[i] = NewPart(Row, i, DrawRow);
-        bar = NewLayer();
-        thumb = NewPart(ListThumb, 0, p => DrawPicture(p.Layer, pics.Get(ListThumb, p.Frame, Scaled(1, win.Scroll.ThumbHeight / ThumbTall)), At(RoomWindow.ListBarX, win.Scroll.ThumbY)));
-
-        view = NewLayer();
-        var v = RoomWindow.View;
-        RenderingServer.CanvasItemSetCustomRect(view.Id, true, new Rect2((float) v.X, (float) v.Y, (float) v.W, (float) v.H));
-        RenderingServer.CanvasItemSetClip(view.Id, true);
-        content = NewLayer(false, view);
-        panels = NewLayer(false, content);
-        for (int i = 0; i < tabs.Length; i++) tabs[i] = NewPart(Tab, i, DrawTab, NewLayer(false, content));
-        MakeSlots(PreviewCells + SeasonCells, content);
-        over = NewLayer(false, content);
-        MakeBar(true);
-
-        texts = NewLayer();
-        star = NewPart(Star, 0, p => DrawPicture(p.Layer, pics.Get(Star, p.Frame), Corner(RoomPart.Favourite)));
-        reset = NewPart(Grey, 0, p => DrawButton(p, RoomPart.Reset, RoomWindow.ResetLabel));
-        extra = NewPart(Grey, 0, p => DrawButton(p, RoomPart.Extra, win.Model.Board.Extra));
-        expert = NewPart(Yellow, 0, p => DrawButton(p, RoomPart.Expert, RoomWindow.ChangeExpertLabel));
-        findHelper = NewPart(Yellow, 0, p => DrawButton(p, RoomPart.FindHelper, win.Model.Board.FindHelperLabel));
-        findMember = NewPart(Yellow, 0, p => DrawButton(p, RoomPart.FindMember, RoomWindow.FindMemberLabel));
-        solo = NewPart(Enter, 0, p => DrawButton(p, RoomPart.Solo, "$s_dungeon_room_solo_enter"));
-        search = NewPart(Enter, 0, p => DrawButton(p, RoomPart.Search, win.Model.Board.Searching ? "$s_dungeonSearch_cancel_button" : "$s_dungeonSearch_find_button"));
-        party = NewPart(Enter, 0, p => DrawButton(p, RoomPart.Party, win.Model.Board.PartyLabel));
+        base.Make();
+        thumb = NewPart(ListThumb, 0, p => DrawPicture(p.Layer, pics.Get(ListThumb, p.Frame, Scaled(1, win.List.Bar.ThumbHeight / ThumbTall)), At(RoomWindow.ListBarX, win.List.Bar.ThumbY)));
         bubble = NewLayer();
         (sign, signText, busy, busyArrow, busyPulse) = (NewLayer(), NewLayer(), NewLayer(), NewLayer(), NewLayer());
-
-        combo = NewPart(DropDown, 0, DrawCombo);
-        menu = NewLayer();
-        MakeClose(RoomWindow.CloseBox.X, RoomWindow.CloseBox.Y);
         win.Measure = TextHeight;
     }
+
+    protected override Face? FaceOf(in Place p)
+    {
+        var (m, b) = (win.Model, win.Model.Board);
+        Face Small(string symbol, string label) => new(symbol, label) { Wide = ButtonWidth, High = ButtonHeight, Wraps = true, Middle = true };
+        Face Go(string label) => new(Enter, label) { Wide = EnterWidth, Wraps = true, Middle = true };
+        switch ((RoomPart)p.Part)
+        {
+            case RoomPart.Close: return new(Exit);
+            case RoomPart.Favourite: return new(Star);
+            case RoomPart.Reset: return Small(Grey, RoomWindow.ResetLabel);
+            case RoomPart.Extra: return Small(Grey, b.Extra);
+            case RoomPart.Expert: return Small(Yellow, RoomWindow.ChangeExpertLabel);
+            case RoomPart.FindHelper: return Small(Yellow, b.FindHelperLabel);
+            case RoomPart.FindMember: return Small(Yellow, RoomWindow.FindMemberLabel);
+            case RoomPart.Solo: return Go("$s_dungeon_room_solo_enter");
+            case RoomPart.Search: return Go(b.Searching ? "$s_dungeonSearch_cancel_button" : "$s_dungeonSearch_find_button");
+            case RoomPart.Party: return Go(b.PartyLabel);
+            case RoomPart.Room: return new(Row, m.Rooms[p.Index]) { Wide = RowWidth, Wraps = true, Middle = true };
+            case RoomPart.Tab: return new(Tab, TabLabels[p.Index]) { Part = Unnamed_, Grows = true };
+            case RoomPart.Combo: return new(DropDown, m.Group >= 0 && m.Group < m.Groups.Count ? m.Groups[m.Group] : null) { Wide = DropDownWide, Room = FieldRoom(DropDown, p.Width - 34) };
+            case RoomPart.MenuRow: return new(ListRow, m.Groups[p.Index]) { Wide = ListRowWide, Room = FieldRoom(ListRow, p.Width - Named(pics.Get(ListRow), TextField).Rect.Position.X) };
+            default: return null;
+        }
+    }
+    Rect2 FieldRoom(string symbol, double width) => Named(pics.Get(symbol), TextField).Rect is var r ? r with { Size = new Vector2((float)width, r.Size.Y) } : default;
 
     // ---- texts ----
 
@@ -150,139 +155,54 @@ public sealed partial class RoomCanvas : PlainCanvas
         : BlockOf(what switch { RoomText.Description => Description, RoomText.Limits => Limits, _ => LimitLine }, html).Height;
 
     void Html(DrawLayer l, PictureText t, string html, Vector2 at) => DrawBlock(l, t, BlockOf(t, html), at);
-    string Words(string s) => s is { Length: > 0 } && s[0] == '$' ? assets.Str(s) : s ?? "";
-
-    static PlainHit Hit(RoomPart part, int index = 0) => new((int) part, index);
-    Vector2 Corner(RoomPart part, int index = 0) => win.BoxOf(Hit(part, index)) is var b ? At(b.X, b.Y) : default;
-
-    /// <summary>A button drawn to the size of its place. Its label keeps its own letters: only the field is stretched.</summary>
-    void DrawButton(Part p, RoomPart part, string label)
-    {
-        var b = win.BoxOf(Hit(part));
-        bool enter = p.Symbol == Enter;
-        Face(p, b, enter ? EnterWidth : ButtonWidth, enter ? b.H : ButtonHeight, Words(label));
-    }
-
-    void Face(Part p, in ChatRect b, double width, double height, string label)
-    {
-        var by = new Vector2((float) (b.W / width), (float) (b.H / height));
-        DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, Scaled(by.X, by.Y)), At(b.X, b.Y));
-        var t = Named(pics.Get(p.Symbol, p.Frame), TextField);
-        Lines(p.Layer, t with { Rect = t.Rect with { Size = t.Rect.Size * by } }, label, At(b.X, b.Y) + t.Rect.Position * (by - Vector2.One), middle: true);
-    }
-
-    void DrawRow(Part p)
-    {
-        int room = win.Scroll.First + p.Index;
-        var b = RoomWindow.ListBox;
-        Face(p, new(b.X, b.Y + p.Index * RoomWindow.RowHeight, b.W, RoomWindow.RowHeight), RowWidth, RoomWindow.RowHeight, room < win.Model.Rooms.Count ? win.Model.Rooms[room] : "");
-    }
-
-    void DrawTab(Part p)
-    {
-        var b = win.ContentBoxOf(Hit(RoomPart.Tab, p.Index));
-        var picture = Own(pics, Tab, p.Frame);
-        DrawPicture(p.Layer, picture, At(b.X, b.Y));
-        One(p.Layer, Named(picture, TextField), assets.Str(TabLabels[p.Index]), At(b.X, b.Y));
-        if (p.Index >= 2) DrawPicture(p.Layer, Only(pics, Tab, "infoIcon"), At(b.X, b.Y));
-    }
-
-    void DrawCombo(Part p)
-    {
-        var b = RoomWindow.ComboBox;
-        DrawPicture(p.Layer, pics.Get(DropDown, p.Frame, Scaled(b.W / 90, 1)), At(b.X, b.Y));
-        var m = win.Model;
-        if (m.Group < 0 || m.Group >= m.Groups.Count) return;
-        var t = Named(pics.Get(DropDown, p.Frame), TextField);
-        DrawTextWithin(p.Layer, t with { Rect = t.Rect with { Size = new Vector2((float) b.W - 34, t.Rect.Size.Y) } }, m.Groups[m.Group], At(b.X, b.Y), (float) b.W - 38);
-    }
-
-    void DrawMenuRow(Part p)
-    {
-        var b = win.MenuRowBox(p.Index);
-        DrawPicture(p.Layer, pics.Get(MenuRow, p.Frame, Scaled(b.W / 171, 1)), At(b.X, b.Y));
-        var t = Named(pics.Get(MenuRow, p.Frame), TextField);
-        float wide = (float) b.W - t.Rect.Position.X;
-        DrawTextWithin(p.Layer, t with { Rect = t.Rect with { Size = new Vector2(wide, t.Rect.Size.Y) } }, win.Model.Groups[p.Index], At(b.X, b.Y), wide - 4);
-    }
-
+    static PlaceHit Hit(RoomPart part, int index = 0) => new((int) part, index);
     // ---- drawing ----
-
-    protected override (int Slot, ChatRect Box) Lit => (RoomPart) win.Hover.Part switch
-    {
-        RoomPart.Preview => (win.Hover.Index, win.ContentBoxOf(win.Hover)),
-        RoomPart.Season => (PreviewCells + win.Hover.Index, win.ContentBoxOf(win.Hover)),
-        _ => (-1, default),
-    };
 
     protected override void Fill()
     {
-        bool all = !Filled;
-        if (all) win.LayOut();
-        var d = win.TakeDirty();
-        var m = win.Model;
-        if (all)
-        {
-            d = PlainDirty.All;
-            (bubbleOn, signOn, menuOn) = (false, false, false);
-            Ground(back, Dialog, Vector2.Zero);
-            bar.Clear();
-            DrawPicture(bar, Track(pics), At(RoomWindow.ListBarX, RoomWindow.ListBarY));
-        }
-        bool board = (d & (PlainDirty.Content | PlainDirty.Values)) != 0, lists = (d & (PlainDirty.Rows | PlainDirty.Content)) != 0;
-        if (m.Board is { } b)
-        {
-            if (board) { DrawInfo(b); DrawSummary(b); DrawContent(b); }
-            ShowParts(b, board);
-            ShowBubble(b.HelpEvent);
-            ShowSign(b.SearchSign);
-        }
-        ShowList(all || (d & PlainDirty.Content) != 0);
-        if (lists || board) Put(content, new Transform2D(0, At(RoomWindow.ContentX, RoomWindow.ContentY - win.Second.First)));
-        ShowMenu(board);
-        ShowBar(lists);
-        ShowClose();
-        LightSlot();
+        // the first time the letters are there to measure the texts with
+        if (!Filled) { (bubbleOn, signOn) = (false, false); win.LayOut(); }
+        base.Fill();
     }
 
-    void ShowList(bool again)
+    protected override void DrawGround(DrawLayer back, DrawLayer front)
     {
-        again |= first != win.Scroll.First || list != win.Model.List;
-        (first, list) = (win.Scroll.First, win.Model.List);
-        for (int i = 0; i < rows.Length; i++)
-            ShowAgain(rows[i], first + i < win.Model.Rooms.Count ? win.StateOf(Hit(RoomPart.Room, first + i)) : "disabled", again);
-        if (win.Scroll.Last <= 0) { Hide(thumb); return; }
-        bool other = thumbY != win.Scroll.ThumbY || thumbTall != win.Scroll.ThumbHeight;
-        (thumbY, thumbTall) = (win.Scroll.ThumbY, win.Scroll.ThumbHeight);
-        ShowAgain(thumb, win.StateOf(Hit(RoomPart.ScrollThumb)), other || again);
+        Ground(back, Dialog, Vector2.Zero);
+        DrawPicture(back, Track(pics), At(RoomWindow.ListBarX, RoomWindow.ListBarY));
+        var (at, by) = (RoomWindow.ListBox, Scaled(RoomWindow.ListBox.W / RowWidth, 1));
+        for (int i = win.Model.Rooms.Count; i < RoomWindow.RowsShown; i++) DrawPicture(back, pics.Get(Row, FrameOf(pics, Row, "disabled"), by), At(at.X, at.Y + i * RoomWindow.RowHeight));
+        if (win.Model.Board is not { } b) return;
+        DrawInfo(b, back, front);
+        DrawSummary(b, back);
     }
 
-    void ShowParts(RoomBoard b, bool again)
+    protected override void DrawRow(int list, int row, RowView view)
     {
-        void Button(Part p, RoomPart part)
-        {
-            if (win.Shows(part)) ShowAgain(p, win.StateOf(Hit(part)), again);
-            else Hide(p);
-        }
-        Button(star, RoomPart.Favourite);
-        Button(reset, RoomPart.Reset);
-        Button(extra, RoomPart.Extra);
-        Button(expert, RoomPart.Expert);
-        Button(findHelper, RoomPart.FindHelper);
-        Button(findMember, RoomPart.FindMember);
-        Button(solo, RoomPart.Solo);
-        Button(search, RoomPart.Search);
-        Button(party, RoomPart.Party);
-        for (int i = 0; i < tabs.Length; i++)
-            if (b.Tabs[i]) ShowAgain(tabs[i], win.StateOf(Hit(RoomPart.Tab, i)), again);
-            else Hide(tabs[i]);
+        if (list == Text && win.Model.Board is { } b) DrawContent(b, view);
     }
 
-    void DrawInfo(RoomBoard b)
+    /// <summary>The ground of the open menu; its rows are places.</summary>
+    protected override void DrawBox(DrawLayer back, DrawLayer front)
     {
-        foreach (var l in new[] { banner, info, texts }) l.Clear();
-        if (b.Banner.Length > 0) DrawImage(banner, "img://icon:" + b.Banner, InfoAt, 500, 163);
-        Ground(info, Info, InfoAt);
+        var b = win.MenuBox;
+        DrawPicture(back, pics.Stretch(ListGround, (float)b.W + 2, (float)b.H + 2), At(b.X - 1, b.Y - 1));
+    }
+
+    protected override void FillMore(PlacedMarks m)
+    {
+        ShowBubble(win.Model.Board is { HelpEvent: true });
+        ShowSign(win.Model.Board is { SearchSign: true });
+        var bar = win.List.Bar;
+        if (bar.Last <= 0) { Hide(thumb); return; }
+        bool other = thumbY != bar.ThumbY || thumbTall != bar.ThumbHeight;
+        (thumbY, thumbTall) = (bar.ThumbY, bar.ThumbHeight);
+        ShowAgain(thumb, BarState(WindowPart.Thumb, Rooms), other || (m & PlacedMarks.Content) != 0);
+    }
+
+    void DrawInfo(RoomBoard b, DrawLayer back, DrawLayer texts)
+    {
+        if (b.Banner.Length > 0) DrawImage(back, "img://icon:" + b.Banner, InfoAt, 500, 163);
+        Ground(back, Info, InfoAt);
         One(texts, Info, "m_title", b.Title, InfoAt);
         One(texts, Info, "m_subTitle", b.SubTitle, InfoAt);
         if (b.ClearCount != null)
@@ -292,8 +212,8 @@ public sealed partial class RoomCanvas : PlainCanvas
             DrawRich(texts, Named(count, TextField), b.ClearCount, InfoAt, shrinks: true);
         }
         DrawRich(texts, Field(Info, "m_findHelperStatus"), b.HelpStatus, InfoAt, shrinks: true);
-        Reward("m_rewardIcon1", "m_rewardText1", b.Reward1);
-        if (b.SecondReward) Reward("m_rewardIcon2", "m_rewardText2", b.Reward2);
+        Reward(texts, "m_rewardIcon1", "m_rewardText1", b.Reward1);
+        if (b.SecondReward) Reward(texts, "m_rewardIcon2", "m_rewardText2", b.Reward2);
         One(texts, Info, "m_enterStatusText", b.EnterStatus, InfoAt);
         if (b.Cooldown) DrawPicture(texts, Only(pics, Info, "m_cooldownIcon"), InfoAt);
         for (int i = 0; i < b.Marks.Length; i++)
@@ -309,16 +229,15 @@ public sealed partial class RoomCanvas : PlainCanvas
         }
     }
 
-    void Reward(string icon, string field, string text)
+    void Reward(DrawLayer texts, string icon, string field, string text)
     {
         if (text.Length == 0) return;
         DrawPicture(texts, Only(pics, Info, icon), InfoAt);
         One(texts, Info, field, text, InfoAt);
     }
 
-    void DrawSummary(RoomBoard b)
+    void DrawSummary(RoomBoard b, DrawLayer summary)
     {
-        summary.Clear();
         if (!b.Summary) return;
         Ground(summary, Summary, SummaryAt);
         var gauge = Own(pics, Gauge);
@@ -328,47 +247,45 @@ public sealed partial class RoomCanvas : PlainCanvas
         One(summary, Named(gauge, TextField), $"{b.SummaryValue}/{b.SummaryMost}", GaugeAt);
     }
 
-    void DrawContent(RoomBoard b)
+    static Vector2 ContentAt => At(RoomWindow.ContentX - RoomWindow.View.X, RoomWindow.ContentY - RoomWindow.View.Y);
+
+    void DrawContent(RoomBoard b, RowView view)
     {
-        panels.Clear();
-        over.Clear();
-        for (int i = 0; i < PreviewCells + SeasonCells; i++) SetSlot(i, null, default);
+        var panels = view.Under;
         foreach (var s in win.Sections)
         {
+            // what the sections after the second say has a sign for more
+            if (s.Tab >= 2) DrawPicture(view.Over, Only(pics, Tab, "infoIcon"), ContentAt + At(0, s.Y));
             if (!s.Open) continue;
-            var at = At(0, s.PanelY);
+            var at = ContentAt + At(0, s.PanelY);
             if (HasGround(s.Tab)) DrawPicture(panels, Own(pics, Contents, within: Panels[s.Tab]), at - PlaceOf(s.Tab));
             switch (s.Tab)
             {
                 case 0: Html(panels, Description, b.Description, at); break;
-                case 1: DrawLimits(b, at); break;
-                case 2:
-                    for (int i = 0; i < PreviewCells; i++)
-                    {
-                        var box = win.ContentBoxOf(Hit(RoomPart.Preview, i));
-                        DrawPicture(panels, EmptySlot(pics), At(box.X, box.Y));
-                        SetSlot(i, b.Preview[i], box);
-                    }
-                    break;
-                case 3: DrawMissions(b, at); break;
-                case 4: DrawSeason(b, at); break;
+                case 1: DrawLimits(b, panels, at); break;
+                case 2: for (int i = 0; i < PreviewCells; i++) NamedSlot(view, InText(RoomPart.Preview, i), b.Preview[i], Hit(RoomPart.Preview, i)); break;
+                case 3: DrawMissions(b, panels, at); break;
+                case 4: DrawSeason(b, view, at); break;
             }
         }
     }
 
-    void DrawLimits(RoomBoard b, Vector2 at)
+    /// <summary>The corner of a part of the text in its row.</summary>
+    Vector2 InText(RoomPart part, int index = 0) => win.ContentBoxOf(Hit(part, index)) is var b ? ContentAt + At(b.X, b.Y) : default;
+
+    void DrawLimits(RoomBoard b, DrawLayer panels, Vector2 at)
     {
         if (b.Limits.Length > 0) Html(panels, Limits, b.Limits, at);
         for (int i = 0; i < b.Labels.Count; i++) Html(panels, LimitLine, win.LabelText(i), at + At(14, win.Labels[i]));
         if (b.Condition is not { } c) return;
-        var place = win.ContentBoxOf(Hit(RoomPart.Condition));
-        DrawPicture(panels, pics.Get(ConditionIcon, FrameOf(pics, ConditionIcon, c.Icon)), At(place.X, place.Y));
+        var place = InText(RoomPart.Condition);
+        DrawPicture(panels, pics.Get(ConditionIcon, FrameOf(pics, ConditionIcon, c.Icon)), place);
         var own = Inner(pics, 1, "m_requireCondition");
         var corner = PlaceOf(1) + (pics.PlaceOf(Contents + "/" + Panels[1], "m_requireCondition") ?? Vector2.Zero);
-        DrawRich(panels, Condition, win.ConditionText, At(place.X, place.Y) - corner, middle: true, shrinks: true);
+        DrawRich(panels, Condition, win.ConditionText, place - corner, middle: true, shrinks: true);
     }
 
-    void DrawMissions(RoomBoard b, Vector2 at)
+    void DrawMissions(RoomBoard b, DrawLayer panels, Vector2 at)
     {
         DrawPicture(panels, pics.Get(RankIcon, FrameOf(pics, RankIcon, b.RankFrame)), at + At(2, -2));
         void Line(int i, string name, string score)
@@ -387,14 +304,15 @@ public sealed partial class RoomCanvas : PlainCanvas
             One(panels, t, t.Name switch { "highScore" => b.Best, "seasonScore" => b.Season, _ => assets.Str(t.Initial) }, to);
     }
 
-    void DrawSeason(RoomBoard b, Vector2 at)
+    void DrawSeason(RoomBoard b, RowView view, Vector2 at)
     {
+        var over = view.Over;
         for (int i = 0; i < b.SeasonRewards.Count && i < SeasonCells; i++)
         {
             var r = b.SeasonRewards[i];
-            var box = win.ContentBoxOf(Hit(RoomPart.Season, i));
-            DrawPicture(over, Own(pics, RewardCell, FrameOf(pics, RewardCell, r.Done ? "complete" : "normal")), At(box.X, box.Y));
-            SetSlot(PreviewCells + i, win.SlotOf(Hit(RoomPart.Season, i)), box);
+            var box = InText(RoomPart.Season, i);
+            DrawPicture(over, Own(pics, RewardCell, FrameOf(pics, RewardCell, r.Done ? "complete" : "normal")), box);
+            NamedSlot(view, box, win.SlotOf(Hit(RoomPart.Season, i)), Hit(RoomPart.Season, i), ground: false);
             var mark = At(box.X + 0xe, at.Y + 110);
             DrawPicture(over, Own(pics, RankMark, FrameOf(pics, RankMark, "enable" + (i + 1))), mark);
             if (r.Done) DrawPicture(over, Only(pics, RankMark, Done), mark);
@@ -461,28 +379,5 @@ public sealed partial class RoomCanvas : PlainCanvas
         const int Rate = 60;
         if (bubbleOn && bubbleFrames > 0) bubbleTrack.Show((int) (moved * Rate % bubbleFrames));
         if (signOn && signFrames > 0) signTrack.Show((int) (moved * Rate % signFrames));
-    }
-
-    // ---- the open menu ----
-
-    void ShowMenu(bool board)
-    {
-        ShowAgain(combo, win.StateOf(Hit(RoomPart.Combo)), board);
-        bool on = win.Menu;
-        if (on && (!menuOn || board))
-        {
-            menu.Clear();
-            var b = win.MenuBox;
-            DrawPicture(menu, pics.Stretch(MenuGround, (float) b.W + 2, (float) b.H + 2), At(b.X - 1, b.Y - 1));
-        }
-        else if (!on && menuOn) menu.Clear();
-        int shown = on ? win.Model.Groups.Count : 0;
-        for (int i = 0; i < shown; i++)
-        {
-            if (i == menuRows.Count) menuRows.Add(NewPart(MenuRow, i, DrawMenuRow, NewLayer(false, menu)));
-            ShowAgain(menuRows[i], win.StateOf(Hit(RoomPart.MenuRow, i)), board || !menuOn);
-        }
-        for (int i = shown; i < menuRows.Count; i++) Hide(menuRows[i]);
-        menuOn = on;
     }
 }
