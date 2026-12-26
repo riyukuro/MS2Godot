@@ -62,8 +62,11 @@ public sealed class GachaBoxTable
     /// <summary>GetBox(boxId)->m_saleEndDate as year, month, day, hour, minute, second; null for no box or no end.</summary>
     public int[] SaleEnd(int boxId) => Boxes().TryGetValue(boxId, out var b) ? b.SaleEnd : null;
 
-    /// <summary>IsCoinItem (:285).</summary>
-    public bool IsCoinItem(int itemId) => Boxes().Values.Any(b => b.CoinItemId == itemId);
+    HashSet<int> coins;
+
+    /// <summary>IsCoinItem (:285). Every item name asks it (ItemTooltip.FormatName), a search in the bag thousands of times: the
+    /// boxes' coins are kept as a set, built whole and published by one write as the boxes are.</summary>
+    public bool IsCoinItem(int itemId) => (coins ??= Boxes().Values.Select(b => b.CoinItemId).ToHashSet()).Contains(itemId);
     /// <summary>GetRandomBoxIdByCoinItem (:234): the first box (by id) with that coin, else 0.</summary>
     public int RandomBoxIdByCoinItem(int itemId) => Boxes().Values.FirstOrDefault(b => b.CoinItemId == itemId)?.Id ?? 0;
     /// <summary>ItemGachaBoxTable::GetCoinItemIdByShopId (called at uishopdialog.cpp:635, :844, :866; its body is not in the
