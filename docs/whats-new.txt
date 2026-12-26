@@ -4,6 +4,12 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-26.2]
+en: The moves of your character, its gear and animated things on the map follow the game's files exactly and take less time to load.
+ko: \uB0B4 \uCE90\uB9AD\uD130\uC640 \uC7A5\uBE44, \uB9F5\uC5D0\uC11C \uC6C0\uC9C1\uC774\uB294 \uBB3C\uAC74\uC758 \uB3D9\uC791\uC774 \uAC8C\uC784 \uD30C\uC77C\uACFC \uB611\uAC19\uC774 \uC7AC\uC0DD\uB418\uACE0, \uBD88\uB7EC\uC624\uB294 \uC2DC\uAC04\uB3C4 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
+en: With a swim tube badge on, your own character swims in the badge's style too, as others already saw it.
+ko: \uC218\uC601 \uD29C\uBE0C \uBC30\uC9C0\uB97C \uB2EC\uBA74 \uB0B4 \uCE90\uB9AD\uD130\uB3C4 \uB0A8\uB4E4\uC774 \uBCF4\uB294 \uAC83\uACFC \uAC19\uC740 \uC218\uC601 \uB3D9\uC791\uC744 \uD569\uB2C8\uB2E4.
+
 [2026-12-26]
 en: On phones and with a gamepad, the bag's main button uses a mount. On phones an item's text says to tap it and names the button to press.
 ko: \uD734\uB300\uD3F0\uACFC \uAC8C\uC784\uD328\uB4DC\uC5D0\uC11C \uAC00\uBC29\uC758 \uAE30\uBCF8 \uBC84\uD2BC\uC73C\uB85C \uD0C8\uAC83\uC744 \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uC544\uC774\uD15C \uC124\uBA85\uC774 \uC544\uC774\uD15C\uC744 \uB204\uB978 \uB2E4\uC74C \uC5B4\uB5A4 \uBC84\uD2BC\uC744 \uB20C\uB7EC\uC57C \uD558\uB294\uC9C0 \uC54C\uB824 \uC90D\uB2C8\uB2E4.

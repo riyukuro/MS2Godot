@@ -395,7 +395,7 @@ public sealed class FieldProps
         model.AddChild(skel);
         ModelBuilder.AddBones(skel, md);
         ModelBuilder.SetRests(skel, md);
-        var meshPaths = new Dictionary<string, string>(StringComparer.Ordinal);
+        var meshNodes = new List<NativeClips.Node>();     // the rigid meshes, the first of each name
         for (int mi = 0; mi < md.Meshes.Count; mi++)
         {
             var m = md.Meshes[mi];
@@ -419,13 +419,13 @@ public sealed class FieldProps
                 skel.AddChild(att);
                 inst.Transform = ModelBuilder.ToGodot(m.Local);
                 att.AddChild(inst);
-                meshPaths.TryAdd(m.Name ?? "", $"{ModelBuilder.SkeletonName}/a{mi}/m{mi}");
+                Rigid(m, $"{ModelBuilder.SkeletonName}/a{mi}/m{mi}");
             }
             else
             {
                 inst.Transform = ModelBuilder.ToGodot(m.Local);
                 skel.AddChild(inst);
-                meshPaths.TryAdd(m.Name ?? "", $"{ModelBuilder.SkeletonName}/m{mi}");
+                Rigid(m, $"{ModelBuilder.SkeletonName}/m{mi}");
             }
             builder.AddGlowTwin(inst, m, m.Skinned ? skin : null, frozen ? freezeAt : -1f);
             built.Add(new PropMesh(inst, m, skel));
@@ -434,39 +434,22 @@ public sealed class FieldProps
         model.AddChild(player);
         player.RootNode = "..";
         var lib = new AnimationLibrary();
-        var a = Anim(md, kf, meshPaths);
+        void Rigid(ModelMesh m, string path)
+        {
+            if (!meshNodes.Exists(n => n.Name == (m.Name ?? ""))) meshNodes.Add(new(m.Name ?? "", path, m.Local));
+        }
+        var a = Anim(md, kf, meshNodes);
         if (a != null) lib.AddAnimation("ctrl", a);
         player.AddAnimationLibrary("", lib);
         return root;
     }
 
-    Godot.Animation Anim(ModelData md, KfAnimation kf, Dictionary<string, string> meshPaths)
+    Godot.Animation Anim(ModelData md, KfAnimation kf, List<NativeClips.Node> meshNodes)
     {
         if (anims.TryGetValue(kf, out var a)) return a;
-        a = ClipCache.Build(kf, md);
-        // controllers on rigid meshes: node tracks on the mesh instance (its transform relative to the parent node)
-        int nfr = Math.Max(2, (int)Math.Round(kf.Duration * 30) + 1);
-        foreach (var (target, ch) in kf.Channels)
-        {
-            if (md.BoneIndex(target) >= 0 || !meshPaths.TryGetValue(target, out var path)) continue;
-            var np = new NodePath(path);
-            if (ch.T != null) { int tr = a.AddTrack(Godot.Animation.TrackType.Position3D); a.TrackSetPath(tr, np); for (int f = 0; f < nfr; f++) { double t = kf.Duration * f / (nfr - 1); var v = ch.T(t); a.PositionTrackInsertKey(tr, t, new Vector3((float)v.X, (float)v.Y, (float)v.Z)); } }
-            if (ch.R != null)
-            {
-                int tr = a.AddTrack(Godot.Animation.TrackType.Rotation3D); a.TrackSetPath(tr, np);
-                Quaternion? prev = null;
-                for (int f = 0; f < nfr; f++)
-                {
-                    double t = kf.Duration * f / (nfr - 1); var r = ch.R(t);
-                    var q = new Quaternion((float)r.X, (float)r.Y, (float)r.Z, (float)r.W).Normalized();
-                    if (prev is Quaternion p && p.Dot(q) < 0) q = -q;
-                    prev = q;
-                    a.RotationTrackInsertKey(tr, t, q);
-                }
-            }
-            if (ch.S != null) { int tr = a.AddTrack(Godot.Animation.TrackType.Scale3D); a.TrackSetPath(tr, np); for (int f = 0; f < nfr; f++) { double t = kf.Duration * f / (nfr - 1); float s = (float)ch.S(t); a.ScaleTrackInsertKey(tr, t, new Vector3(s, s, s)); } }
-        }
-        if (a.GetTrackCount() == 0) a = null;
+        a = ClipCache.Build(kf, md, bones: false);
+        using (var file = NativeClips.Read(kf, md, meshNodes)) file?.AddTo(a);
+        if (a.GetTrackCount() == 0) { a.Dispose(); a = null; }
         return anims[kf] = a;
     }
 

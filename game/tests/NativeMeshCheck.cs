@@ -14,7 +14,8 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// The engine's reader of the model files (<see cref="NativeMeshes"/>) against <see cref="ModelData.Load"/>: every model of the archives in
-/// MS2_MESH_ARCHIVES (npcs and items), each MS2_MESH_STEP-th, read both ways. Every array, bind, count and flag of a mesh is equal, and the
+/// MS2_MESH_ARCHIVES (all of Resource/Model), each MS2_MESH_STEP-th, read both ways. Every array, bind, count and flag of a mesh is equal, one with
+/// a morph has the same targets and weights and the same copies at other weights (<see cref="ModelMesh.AtWeight"/>), and the
 /// engine mesh each makes has the same surface to the byte (format, vertex, attribute, skin and index data, box), in the vertex format
 /// the workers have pipelines compiled for (<see cref="ModelBuilder.FormOf"/>). Needs an engine
 /// with the module; runs headless. Exit code 0 when all agree.
@@ -63,6 +64,41 @@ public partial class NativeMeshCheck : Node
         return !Same(a.Joints, b.Joints) ? "joints" : !Same(a.Indices, b.Indices) ? "index" : null;
     }
 
+    static readonly float[] AtWeights = { 0, 0.0004f, 0.37f, 1, -0.6f };
+
+    // the morph's targets as the drawing code asks for them, and the copies drawn at another weight
+    string MorphDiffers(ModelMesh a, ModelMesh b, ref int copies)
+    {
+        foreach (var of in new Func<ModelMesh, MorphAnim>[] { m => m.Morph, m => m.AnyMorph, m => m.CapMorph, m => m.HairMorph })
+        {
+            MorphAnim x = of(a), y = of(b);
+            if ((x == null) != (y == null)) return "morph on one side only";
+            if (x == null) continue;
+            if (!Same(x.Static, y.Static)) return "morph weights";
+            if ((x.Base == null) != (y.Base == null) || !Same(x.Base, y.Base)) return "morph base";
+            if (x.Deltas.Length != y.Deltas.Length || x.Deltas.Where((d, t) => !Same(d, y.Deltas[t])).Any()) return "morph targets";
+            if (x.Start != y.Start || x.Stop != y.Stop || x.Frequency != y.Frequency || x.Phase != y.Phase || x.Clamp != y.Clamp ||
+                x.Weights.Length != y.Weights.Length || x.Weights.Where((k, t) => !Same(k?.Times, y.Weights[t]?.Times) || !Same(k?.Values, y.Weights[t]?.Values)).Any()) return "morph keys";
+        }
+        if (a.CapMorph == null && a.HairMorph == null) return null;
+        foreach (float w in AtWeights)
+        {
+            ModelMesh x = a.AtWeight(w), y = b.AtWeight(w);
+            if (y.Geometry == null) return $"copy at {w} made in the game";
+            if (y.CapMorph != null || y.HairMorph != null) return "a copy with a morph";
+            bool uv2 = ModelBuilder.DetailOnUv2(x);
+            using var arrays = ModelBuilder.MeshArrays(x, out _, uv2: uv2);
+            using var ours = new ArrayMesh();
+            ours.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            using var theirs = NativeMeshes.Make(y, y.Skinned ? NativeMeshes.JointMapOf(y, null) : null, uv2);
+            if (theirs == null) return $"no mesh at {w}";
+            if (SurfaceDiffers(ours, theirs) is { } s) return $"at {w}: surface {s}";
+            if (Differs(x, y) is { } d) return $"at {w}: {d}";
+            copies++;
+        }
+        return null;
+    }
+
     static readonly string[] SurfaceParts = { "vertex_data", "attribute_data", "skin_data", "index_data" };
 
     static string SurfaceDiffers(ArrayMesh a, ArrayMesh b)
@@ -94,8 +130,10 @@ public partial class NativeMeshCheck : Node
         if (!NativeMeshes.Use(true)) { Fail("this engine has no MS2NifServer"); return; }
         var packs = PackSet.Shared(Settings.DataDir);
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
-        int step = int.Parse(Env("MS2_MESH_STEP", "1"), CultureInfo.InvariantCulture), files = 0, meshes = 0, made = 0, here = 0, refused = 0;
-        foreach (var archive in Env("MS2_MESH_ARCHIVES", "Resource/Model/Npc,Resource/Model/Item").Split(','))
+        int step = int.Parse(Env("MS2_MESH_STEP", "1"), CultureInfo.InvariantCulture), files = 0, meshes = 0, made = 0, here = 0, refused = 0, morphs = 0, copies = 0;
+        string[] archives = Env("MS2_MESH_ARCHIVES", "") is { Length: > 0 } given ? given.Split(',')
+            : Directory.GetFiles(Path.Combine(Settings.DataDir, "Resource", "Model"), "*.m2d").Select(f => "Resource/Model/" + Path.GetFileNameWithoutExtension(f)).Order(StringComparer.Ordinal).ToArray();
+        foreach (var archive in archives)
         {
             var nifs = packs.List(archive).Where(e => e.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).Where((_, i) => i % step == 0).ToArray();
             for (int from = 0; from < nifs.Length && fails.Count < 20; from += 64)
@@ -127,7 +165,8 @@ public partial class NativeMeshCheck : Node
                         var (p, q) = (a.Meshes[k], b.Meshes[k]);
                         meshes++;
                         if (q.Geometry == null) { here++; continue; }
-                        if (k == 0 || made < 4000)
+                        bool morph = p.AnyMorph != null || p.CapMorph != null || p.HairMorph != null;
+                        if (k == 0 || made < 4000 || morph)
                         {
                             bool uv2 = ModelBuilder.DetailOnUv2(p);
                             using var arrays = ModelBuilder.MeshArrays(p, out _, uv2: uv2);
@@ -140,12 +179,15 @@ public partial class NativeMeshCheck : Node
                             made++;
                         }
                         if (Differs(p, q) is { } d) Fail($"{at} {q.Name}: {d}");
+                        if (morph) morphs++;
+                        if (MorphDiffers(p, q, ref copies) is { } g) Fail($"{at} {q.Name}: {g}");
                     }
                 }
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             }
         }
-        GD.Print($"native meshes: {files} models, {meshes} meshes ({here} with a morph, read in the game), {made} surfaces compared, {refused} files neither side reads");
+        GD.Print($"native meshes: {files} models, {meshes} meshes ({here} read in the game), {morphs} with a morph and {copies} copies at a weight, {made} surfaces compared, {refused} files neither side reads");
         if (files == 0) Fail("no model read");
+        if (here > 0) Fail($"{here} meshes read in the game");
     }
 }

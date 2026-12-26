@@ -20,11 +20,16 @@ public static class CheckProfile
     {
 #if MS2_TESTHOOKS
         if (OS.GetName() != "Linux" || !string.IsNullOrEmpty(OS.GetEnvironment("XDG_DATA_HOME"))) return false;
-        return Array.Exists(OS.GetCmdlineArgs(), IsCheck) || IsCheck(OS.GetEnvironment("MS2_CHECK_SCENE"));
+        return IsCheckRun;
 #else
         return false;
 #endif
     }
+
+#if MS2_TESTHOOKS
+    /// <summary>Whether this run is a check scene.</summary>
+    public static bool IsCheckRun => Array.Exists(OS.GetCmdlineArgs(), IsCheck) || IsCheck(OS.GetEnvironment("MS2_CHECK_SCENE"));
+#endif
 
     static bool IsCheck(string scene) => scene.EndsWith(".tscn", StringComparison.Ordinal)
         && (scene.StartsWith("res://tests/", StringComparison.Ordinal) || scene.StartsWith("tests/", StringComparison.Ordinal));

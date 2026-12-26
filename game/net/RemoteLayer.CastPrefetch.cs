@@ -6,7 +6,7 @@ using Ms2Godot.Movement;
 namespace Ms2Godot.Net;
 
 // Another player's first cast, made ready at its spawn: the casts it can make (CastPrefetch.Casts: its normal attacks and the
-// skills its book lists) have their body sequences read and sampled on a worker, their effect files queued in the field's effect
+// skills its book lists) have their body sequences read on a worker, their effect files queued in the field's effect
 // preload and their effect sounds decoded on the pool threads, so the first cast takes them ready instead of reading them in its
 // frame.
 public sealed partial class RemoteLayer
@@ -34,7 +34,7 @@ public sealed partial class RemoteLayer
     /// <see cref="RemoteSkillsPerPlayer"/> of the skills its tab lists, the highest levelled first (tab order between equal
     /// levels), while the field's <see cref="RemoteSeqBudget"/> sequences and <see cref="RemoteFileBudget"/> files last: a
     /// crowded field's players do not queue every skill of every job. Per cast: each motion's body sequence goes to
-    /// <see cref="ActionAnims.Prefetch"/> (read, parsed and sampled on a worker, taken by <see cref="SkillAnim"/>), the skill
+    /// <see cref="ActionAnims.Prefetch"/> (read on a worker, taken by <see cref="SkillAnim"/>), the skill
     /// to the field's effect preload as another player's (<see cref="EffectPreload.AddSkill"/>: its effect files and those of
     /// the skills it chains to and the additional effects it gives, their textures and flipbook frames decoded on the
     /// preload's workers and built in its budgeted main-thread step, as for an npc's), and the files' effect sounds to

@@ -208,7 +208,7 @@ public partial class PtFieldDriver : Node
         }
     }
 
-    int compiling, rasterized, encodedBefore;
+    int pipelines, shaderSources, hitShaders, compiling, rasterized, encodedBefore;
 
     /// <summary>120 frames with new blended shaders on every 10th up to the 100th; true when they are over.</summary>
     bool Compile()
@@ -216,11 +216,17 @@ public partial class PtFieldDriver : Node
         if (frames == 0) { restartsBefore = PtEncode.Restarts; encodedBefore = PtEncode.Encoded; }
         if (frames % 10 == 0 && frames < 100)
             for (int i = 0; i < 8; i++) AddBlendedShader(i);
-        if (PathTracer.PipelinesCompiling) compiling++;
+        // what a new material has compiled depends on the engine: on a traced frame its hit shaders, on others its source and then
+        // its pipelines. Any of them is the state the step is about, a frame traced while something compiles
+        int notReady = PathTracer.NotReady();
+        if ((notReady & PathTracer.PipelineCompilation) != 0) pipelines++;
+        if ((notReady & PathTracer.ShaderCompilation) != 0) shaderSources++;
+        if ((notReady & PathTracer.RtShaderCompilation) != 0) hitShaders++;
+        if ((notReady & (PathTracer.PipelineCompilation | PathTracer.ShaderCompilation | PathTracer.RtShaderCompilation)) != 0) compiling++;
         if (PathTracer.Read(GetViewport(), PathTracer.Counter.Traced) != 1) rasterized++;
         if (++frames < 120) return false;
         int stopped = PtEncode.Restarts - restartsBefore, encoded = PtEncode.Encoded - encodedBefore;
-        GD.Print($"pt field: compile seen on {compiling} of {frames} frames, {rasterized} rasterized, {encoded} encoded (not ready {PathTracer.NotReady()}), encode started again {stopped} times");
+        GD.Print($"pt field: compile seen on {compiling} of {frames} frames (pipelines {pipelines}, sources {shaderSources}, hit shaders {hitShaders}), {rasterized} rasterized, {encoded} encoded (not ready {PathTracer.NotReady()}), encode started again {stopped} times");
         if (compiling == 0) Fail("compile: no compile was seen, the step proves nothing");
         if (rasterized > 0) Fail($"compile: {rasterized} frames were rasterized");
         if (encoded < frames - rasterized - 2) Fail($"compile: {frames - rasterized} frames were traced and {encoded} encoded");

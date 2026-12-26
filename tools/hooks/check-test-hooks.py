@@ -28,6 +28,7 @@ CALLS_OK = {
     "game/scripts/Precompiled.cs": {"GetEnvironmentVariable"},       # MS2_R2R
     "game/scripts/UiCode.cs": {"GetEnvironmentVariable"},            # MS2_GC_LATENCY, MS2_GC_COMPACT_ON_LOAD
     "game/scripts/GameOptions.cs": {"GetCmdlineUserArgs"},           # --options-file, --language
+    "game/scripts/EngineNeeds.cs": {"GetCmdlineUserArgs"},           # --engine-check
     "game/net/LiveSession.cs": {"GetCmdlineArgs", "GetCmdlineUserArgs"},  # LaunchArgs: the launcher's --ticket/--ip/--port
     "game/scripts/RunFiles.cs": {"GetCmdlineArgs", "GetCmdlineUserArgs", "GetCommandLineArgs"},  # --server-start: a start with a server's own game files; its arguments go on to the next client
     "game/ui/WebHost.cs": {"GetEnvironmentVariable"},               # XDG_RUNTIME_DIR: where the page frame files go
@@ -37,7 +38,7 @@ CALLS_OK = {
 # names a player or a packager may set (the file's own literal reads them), allowed in any file
 NAMES_OK = {
     "MS2_DATA", "MS2_NIFXML", "MS2_NATIVE_POSES", "MS2_NATIVE_MESHES", "MS2_NATIVE_PLAYER_POSES", "MS2_DRAW_TABLES", "MS2_RT_SHADOWS", "MS2_RT_AO", "MS2_ANISOTROPIC", "MS2_SCREEN_AA", "MS2_FSR", "MS2_FSR_SHARPNESS", "MS2_DAY_NIGHT", "MS2_NIGHT_BRIGHTNESS", "MS2_LAMP_SHADOWS", "MS2_PATH_TRACING", "MS2_PT_RAY_RECONSTRUCTION", "MS2_PT_RR_UPSCALE", "MS2_R2R", "MS2_GC_LATENCY", "MS2_GC_COMPACT_ON_LOAD", "MS2_UICACHE",
-    "--options-file", "--language", "--targetos", "--targetarch",
+    "--options-file", "--language", "--targetos", "--targetarch", "--engine-check",
     "MS2_PT_EFFECT_GLOW", "MS2_DAMAGE_TEXT_SCALE", "MS2_COLOUR_BLIND", "MS2_SCREENSHOT_PNG", "MS2_SCREENSHOT_DETAILS", "MS2_SCREENSHOT_MAP_NAME", "MS2_SCREENSHOT_SHIFT_NO_UI", "MS2_AOE_TELEGRAPH_PROJECTION",
     "MS2_HDR_OUTPUT", "MS2_HDR_PEAK_NITS", "MS2_HDR_PAPER_WHITE_NITS", "MS2_UI_NATIVE_RES",
     "MS2_CAMERA_SHAKE_STRENGTH",

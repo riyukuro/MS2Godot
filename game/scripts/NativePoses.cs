@@ -52,7 +52,7 @@ public static unsafe class NativePoses
         public delegate* unmanaged<BoneDesc*, int, byte*, EntryDesc*, int, nint> ModelCreate;
         public delegate* unmanaged<nint, void> ModelFree;
         public delegate* unmanaged<nint, byte*, long, byte*, ClipInfo*, byte*, int, nint> ClipRead;
-        public delegate* unmanaged<nint, Pose*, byte*, int, double, int, nint> ClipSampled;
+        public delegate* unmanaged<nint, byte*, long, NativeClips.Controller*, int, double, int, ClipInfo*, byte*, int, nint> ClipOwn;
         public delegate* unmanaged<nint, nint, void> ClipFill;
         public delegate* unmanaged<nint, nint, void> ClipFree;
         public delegate* unmanaged<State*, double, Pose*, void> PoseBones;
@@ -82,7 +82,7 @@ public static unsafe class NativePoses
         public delegate* unmanaged<nint, nint, EntryDesc*, int, float*, int> SlotAdd;
     }
 
-    const int CoreVersion = 2, BodyVersion = 1;
+    const int CoreVersion = 3, BodyVersion = 1;
     static readonly StringName ClassName = "MS2PoseServer", GetApi = "get_api", GetBodyApi = "get_body_api", GetTexture = "get_texture", SetCamera = "set_camera", GetStats = "get_stats";
     static Server* server;
     static BodyServer* bodies;
@@ -270,12 +270,20 @@ public static unsafe class NativePoses
         /// <summary>A body none of whose clips so far has keys for a part has it as the first frame of this clip.</summary>
         public void Fill(nint clip) { server->Core->ClipFill(Own.Pointer, clip); GC.KeepAlive(this); }
 
-        /// <summary>The clip of the nif's own controllers from <paramref name="frames"/> poses of every bone.</summary>
-        public void Free(Pose[] poses, byte[] mask, int frames, double duration, int loop)
+        /// <summary>The nif's own <paramref name="controllers"/> as the clip that plays beside every sequence, of <paramref name="duration"/>
+        /// seconds; false when the engine cannot read them, with why.</summary>
+        public bool Free(byte[] nif, ReadOnlySpan<NativeClips.Controller> controllers, double duration, int loop, out string why)
         {
-            fixed (Pose* p = poses) fixed (byte* m = mask)
-                server->Core->ClipFree(Own.Pointer, server->Core->ClipSampled(Own.Pointer, p, m, frames, duration, loop));
+            var err = stackalloc byte[160];
+            err[0] = 0;
+            ClipInfo info;
+            nint c;
+            fixed (byte* p = nif) fixed (NativeClips.Controller* l = controllers)
+                c = server->Core->ClipOwn(Own.Pointer, p, nif.Length, l, controllers.Length, duration, loop, &info, err, 160);
+            if (c != 0) server->Core->ClipFree(Own.Pointer, c);
             GC.KeepAlive(this);
+            why = c == 0 ? Marshal.PtrToStringUTF8((nint)err) : null;
+            return c != 0;
         }
 
         /// <summary>The box the entries' boxes stay in over the clip.</summary>

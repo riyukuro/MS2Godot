@@ -214,14 +214,18 @@ public partial class TriggerMeshAnimationCheck : Node
         foreach (var node in fb.World.FindChildren(TriggerFade.CopyName + "*", "MultiMeshInstance3D", true, false).OfType<MultiMeshInstance3D>())
         {
             if (node.IsQueuedForDeletion()) continue;   // an earlier fade's
-            if (Held(node.MaterialOverride) == 0f) n++;
+            if (Held(Drawn(node.MaterialOverride, node.Multimesh.Mesh)) == 0f) n++;
         }
         int want = draws.Values.Sum(d => d.Count);
         Is(n == want, $"{what}: {n} of {want} fading copies held at time 0");
         foreach (var (id, e) in animated)
             foreach (var pm in props.MeshesOf(e))
-                if (pm.Mesh.HasOwnControllers) Is(Held(pm.Node.MaterialOverride) == 0f, $"{what}: {id} fading prop mesh {pm.Mesh.Name} held at {Held(pm.Node.MaterialOverride)}");
+                if (pm.Mesh.HasOwnControllers) { float held = Held(Drawn(pm.Node.MaterialOverride, pm.Node.Mesh)); Is(held == 0f, $"{what}: {id} fading prop mesh {pm.Mesh.Name} held at {held}"); }
     }
+
+    /// <summary>The material a fading mesh draws with: the fade's copy, or its own when the fade leaves it (SetNodeAlpha skips a
+    /// mesh whose alpha its own controller drives, alphaanimation.cpp:497).</summary>
+    static Material Drawn(Material over, Mesh mesh) => over ?? mesh.SurfaceGetMaterial(0);
 
     void Hidden(string what)
     {

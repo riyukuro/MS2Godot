@@ -1914,7 +1914,7 @@ public partial class Player : CharacterBody3D
                 // in battle stance on land, IDLE (Idle_A) otherwise
                 // StateIdle::vfunc_9 (stateidle.cpp:320-334): on land, cube mode 1 takes substate 9 (UGC_CRAFT_IDLE,
                 // FUN_1417ced70) and a held lift substate 8 (CRAFT_IDLE, FUN_1417ceca0), before the battle stance
-                bool idlePlayed = PlayAct(OnWater ? Act.WaterIdle : Craft.CubeMode1 ? Act.UgcCraftIdle : Craft.HoldsLift ? Act.CraftIdle
+                bool idlePlayed = OnWater ? PlaySwim(Act.WaterIdle) : PlayAct(Craft.CubeMode1 ? Act.UgcCraftIdle : Craft.HoldsLift ? Act.CraftIdle
                     : InBattle ? Act.BattleIdle : Act.Idle);
                 swimActPlayed = idlePlayed && OnWater;
                 break;
@@ -1940,7 +1940,7 @@ public partial class Player : CharacterBody3D
             case MoveState.Swim:
                 // StateSwim::vfunc_9 (stateswim.cpp:255-257): the rate vfunc_10(vfunc_95, swim speed, walk speed), taken when
                 // the sequence starts; vfunc_115 with nFlag 0 multiplies it by vfunc_97, the scale rate (pc.cpp:4354)
-                swimActPlayed = PlayAct(Act.WaterSwim, speed: ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.SwimSpeed, MoveConfig.WalkSpeed,
+                swimActPlayed = PlaySwim(Act.WaterSwim, ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.SwimSpeed, MoveConfig.WalkSpeed,
                     Ms2.Net.Replay.RemotePcStates.ScaleRate(BuffScaleA8, 1f), out _));
                 break;
             case MoveState.Jump:

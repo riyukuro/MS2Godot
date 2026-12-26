@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Ms2.Formats.Nif;
 
 namespace Ms2.Formats.Model;
@@ -90,6 +91,8 @@ public sealed partial class KfAnimation
     public string Name;
     public double Duration;
     public Dictionary<string, KfChannel> Channels = new();
+    /// <summary>The file the channels' keys are in; null when they are not from one.</summary>
+    public KfSource Source;
     /// <summary>
     /// The NiMaterialProperty alpha that the sequence's NiAlphaController evaluators give, by the name of the object that
     /// holds the property. Playing the sequence binds each one to that object's NiAlphaController
@@ -166,11 +169,11 @@ public sealed partial class KfAnimation
     /// <summary>
     /// An estimate of the managed bytes the sequence keeps: its channels' key arrays (<see cref="KfChannel.KeyBytes"/>),
     /// 160 bytes per channel for the channel object, its curve closures and its map entry, 96 per material alpha or texture
-    /// flip curve (their keys are not counted, few sequences have them), and its text keys with their strings.
+    /// flip curve (their keys are not counted, few sequences have them), its text keys with their strings, and the file.
     /// </summary>
     public long EstimatedBytes()
     {
-        long b = 0;
+        long b = Source?.File.Length ?? 0;
         foreach (var ch in Channels.Values) b += ch.KeyBytes + 160;
         b += 96L * (MaterialAlpha.Count + TextureFlip.Count + TextureTransforms.Count + ParticleEmits.Count + ParticleForceActives.Count + ParticleEmitterFloats.Count);
         for (int i = 0; i < TextKeys.Count; i++) b += 48 + 2L * (TextKeys[i].text?.Length ?? 0);
@@ -423,7 +426,7 @@ public sealed partial class KfAnimation
     static double[] VecConv(object o) => V3((NifStruct)o);
 
     /// <summary>Open uniform cubic B-spline with nq control points (rows of cps, dim wide), t in [0,1].</summary>
-    static void BSpline(double[] cps, int nq, double t01, int dim, Span<double> o)
+    static void BSpline(in SplinePoints cps, int nq, double t01, int dim, Span<double> o)
     {
         const int deg = 3;
         int qmd = nq - deg;
@@ -458,6 +461,34 @@ public sealed partial class KfAnimation
         o[..dim].Clear();
         for (int k = 0; k <= deg; k++)
             for (int d = 0; d < dim; d++) o[d] += val[k] * cps[(imin + k) * dim + d];
+    }
+
+    /// <summary>A B-spline part's control points: in an array, or left in the bytes of the file the sequence keeps anyway
+    /// (<see cref="KfSource.File"/>), where they take a quarter (compact) or half (float) of it.</summary>
+    readonly struct SplinePoints
+    {
+        readonly double[] values;
+        readonly byte[] file;
+        readonly int at;
+        readonly bool compact;
+        readonly double offset, half;
+
+        public SplinePoints(double[] values) : this() => this.values = values;
+
+        /// <summary>16-bit steps over <paramref name="half"/> to both sides of <paramref name="offset"/>, from byte <paramref name="at"/>.</summary>
+        public SplinePoints(byte[] file, int at, double offset, double half) : this() { this.file = file; this.at = at; compact = true; this.offset = offset; this.half = half; }
+
+        /// <summary>Floats, from byte <paramref name="at"/>.</summary>
+        public SplinePoints(byte[] file, int at) : this() { this.file = file; this.at = at; }
+
+        /// <summary>The part has none: it keeps the constant pose value.</summary>
+        public bool None => values == null && file == null;
+        /// <summary>The bytes kept for it alone.</summary>
+        public long Bytes => 8L * (values?.Length ?? 0);
+
+        public double this[int i] => values != null ? values[i]
+            : compact ? offset + half * BinaryPrimitives.ReadInt16LittleEndian(file.AsSpan(at + 2 * i, 2)) / 32767.0
+            : BinaryPrimitives.ReadSingleLittleEndian(file.AsSpan(at + 4 * i, 4));
     }
 
     /// <summary>A compact B-spline channel's control points: <paramref name="n"/> shorts from <paramref name="handle"/>, as
@@ -602,22 +633,22 @@ public sealed partial class KfAnimation
 
     /// <summary>The curves of a B-spline transform channel, on either reader: each part's control points (null for an
     /// invalid handle, which keeps the constant pose value) over [t0, t1].</summary>
-    static void BSplineChannel(KfChannel ch, int nq, double t0, double t1, in Pose x, bool tOn, bool rOn, bool sOn, double[] cpT, double[] cpR, double[] cpS)
+    static void BSplineChannel(KfChannel ch, int nq, double t0, double t1, in Pose x, bool tOn, bool rOn, bool sOn, in SplinePoints cpT, in SplinePoints cpR, in SplinePoints cpS)
     {
         double span = t1 - t0 == 0 ? 1.0 : t1 - t0;
         if (tOn)
         {
-            if (cpT != null) { var cp = cpT; ch.KeyBytes += 8L * cp.Length; ch.T = t => { Span<double> a = stackalloc double[3]; BSpline(cp, nq, (t - t0) / span, 3, a); return new Vec3(a[0], a[1], a[2]); }; }
+            if (!cpT.None) { var cp = cpT; ch.KeyBytes += cp.Bytes; ch.T = t => { Span<double> a = stackalloc double[3]; BSpline(cp, nq, (t - t0) / span, 3, a); return new Vec3(a[0], a[1], a[2]); }; }
             else if (Math.Abs((double)x.Tx) < FltMax) { var cv = new Vec3(x.Tx, x.Ty, x.Tz); ch.T = _ => cv; }
         }
         if (rOn)
         {
-            if (cpR != null) { var cp = cpR; ch.KeyBytes += 8L * cp.Length; ch.R = t => { Span<double> a = stackalloc double[4]; BSpline(cp, nq, (t - t0) / span, 4, a); return new Quat(a[0], a[1], a[2], a[3]).Normalized(); }; }
+            if (!cpR.None) { var cp = cpR; ch.KeyBytes += cp.Bytes; ch.R = t => { Span<double> a = stackalloc double[4]; BSpline(cp, nq, (t - t0) / span, 4, a); return new Quat(a[0], a[1], a[2], a[3]).Normalized(); }; }
             else if (Math.Abs((double)x.Rw) < FltMax) { var q = new Quat(x.Rw, x.Rx, x.Ry, x.Rz); ch.R = _ => q; }
         }
         if (sOn)
         {
-            if (cpS != null) { var cp = cpS; ch.KeyBytes += 8L * cp.Length; ch.S = t => { Span<double> a = stackalloc double[1]; BSpline(cp, nq, (t - t0) / span, 1, a); return a[0]; }; }
+            if (!cpS.None) { var cp = cpS; ch.KeyBytes += cp.Bytes; ch.S = t => { Span<double> a = stackalloc double[1]; BSpline(cp, nq, (t - t0) / span, 1, a); return a[0]; }; }
             else
             {
                 double s = x.S;
@@ -643,12 +674,12 @@ public sealed partial class KfAnimation
             long di = e.Int("Data"), bi = e.Int("Basis Data");
             var data = di >= 0 ? B[(int)di] : null;
             int nq = bi >= 0 ? (int)B[(int)bi].Int("Num Control Points") : 0;
-            double[] Mk(bool on, string handleKey, int dim, string offKey, string halfKey)
+            SplinePoints Mk(bool on, string handleKey, int dim, string offKey, string halfKey)
             {
                 long handle;
-                if (!on || (handle = e.Int(handleKey)) == Invalid) return null;
-                return comp ? CompCps(data.Ints("Compact Control Points"), handle, nq * dim, e.Float(offKey), e.Float(halfKey))
-                    : FloatCps(data.Floats("Float Control Points"), handle, nq * dim);
+                if (!on || (handle = e.Int(handleKey)) == Invalid) return default;
+                return new(comp ? CompCps(data.Ints("Compact Control Points"), handle, nq * dim, e.Float(offKey), e.Float(halfKey))
+                    : FloatCps(data.Floats("Float Control Points"), handle, nq * dim));
             }
             var cpT = Mk(ct[0] != 0, "Translation Handle", 3, "Translation Offset", "Translation Half Range");
             var cpR = Mk(ct[1] != 0, "Rotation Handle", 4, "Rotation Offset", "Rotation Half Range");
@@ -1001,9 +1032,9 @@ public sealed partial class KfAnimation
                 long h = e.Int("Handle"), di = e.Int("Data"), bi = e.Int("Basis Data");
                 if (h == Invalid || di < 0 || bi < 0) return null;
                 int nq = (int)B[(int)bi].Int("Num Control Points");
-                var cp = e.Type == "NiBSplineCompFloatEvaluator"
+                var cp = new SplinePoints(e.Type == "NiBSplineCompFloatEvaluator"
                     ? CompCps(B[(int)di].Ints("Compact Control Points"), h, nq, e.Float("Offset"), e.Float("Half Range"))
-                    : FloatCps(B[(int)di].Floats("Float Control Points"), h, nq);
+                    : FloatCps(B[(int)di].Floats("Float Control Points"), h, nq));
                 beginTime = e.Float("Start Time"); endTime = e.Float("End Time");
                 return BSplineFloat(cp, nq, beginTime, endTime);
             }
@@ -1039,7 +1070,7 @@ public sealed partial class KfAnimation
         return step && keys.Step ? t => StepAt(keys, t) : t => Lerp1(keys, t);
     }
 
-    static Func<double, double> BSplineFloat(double[] cp, int nq, double t0, double t1)
+    static Func<double, double> BSplineFloat(SplinePoints cp, int nq, double t0, double t1)
     {
         double span = t1 - t0 == 0 ? 1.0 : t1 - t0;
         return t => { Span<double> a = stackalloc double[1]; BSpline(cp, nq, (t - t0) / span, 1, a); return a[0]; };
@@ -1058,7 +1089,8 @@ public sealed partial class KfAnimation
             ? B.FirstOrDefault(b => b.Type == "NiSequenceData" && string.Equals(kf.StrField(b, "Name"), sequenceName, StringComparison.Ordinal))
               ?? B.FirstOrDefault(b => b.Type == "NiSequenceData" && string.Equals(kf.StrField(b, "Name"), sequenceName, StringComparison.OrdinalIgnoreCase))
             : null) ?? B.First(b => b.Type == "NiSequenceData");
-        var anim = new KfAnimation { Name = kf.StrField(seq, "Name"), Duration = seq.Float("Duration"), Cycle = (int)seq.IntOr("Cycle Type", 0) };
+        var anim = new KfAnimation { Name = kf.StrField(seq, "Name"), Duration = seq.Float("Duration"), Cycle = (int)seq.IntOr("Cycle Type", 0),
+            Source = kf.Raw != null ? new KfSource { File = kf.Raw, Sequence = sequenceName } : null };
         foreach (var ei in seq.Ints("Evaluators"))
         {
             if (ei < 0) continue;
@@ -1183,7 +1215,8 @@ public sealed partial class KfAnimation
         }
         if (ctrls.Count == 0) return null;
         double start = ctrls.Min(x => x.tc.Start), stop = ctrls.Max(x => x.tc.Stop), span = stop - start;
-        var anim = new KfAnimation { Name = "controllers" };
+        var timed = new Dictionary<string, KfController>(StringComparer.Ordinal);
+        var anim = new KfAnimation { Name = "controllers", Source = new KfSource { File = nif.Raw, Controllers = timed } };
         anim.AppInit = ctrls.Any(x => x.tc.AppInit);
         anim.Cycle = loopWhenAnyLoops && ctrls[0].tc.Cycle == 2 && ctrls.Any(x => x.tc.Cycle != 2) ? 0 : ctrls[0].tc.Cycle;
         bool Short(TimeCtl t) => t.Cycle != 2 && t.Stop - t.Start < span - 1e-4;
@@ -1214,6 +1247,9 @@ public sealed partial class KfAnimation
             }
             if (ch.T == null && ch.R == null && ch.S == null) continue;
             anim.Channels[target] = ch;
+            timed[target] = period > 0 ? new((int)c.Int("Interpolator"), phase, freq, tc.Start, tc.Stop, period - 1e-4, tc.Cycle is 0 or 1 ? tc.Cycle : 2)
+                : wrap ? new((int)c.Int("Interpolator"), freq * start + phase, freq * g, tc.Start, tc.Stop, 0, tc.Cycle is 0 or 1 ? tc.Cycle : 2)
+                : new((int)c.Int("Interpolator"), start * freq + phase, freq, 0, 0, 0, -1);
             if (mesh) anim.MeshTargets.Add(target);
         }
         return anim.Channels.Count == 0 ? null : anim;

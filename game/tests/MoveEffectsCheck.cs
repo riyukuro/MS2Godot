@@ -200,6 +200,26 @@ public partial class MoveEffectsCheck : Node3D
         Steps(0.5f);
         Expect(tubes.Count >= 2 && tubes[0] == $"stop {run}" && tubes[1] == "start 30", $"swim to water idle: {string.Join(", ", tubes)}");
 
+        // with a swim gem the water idle and the swim are the gem's sequences by name, and so is the way back without it
+        // (PC::GetSwimAnimName, pc.cpp:3509-3527)
+        void Swims(string gem, string idleSeq, string runSeq)
+        {
+            pc.SwimKfOf = () => gem;
+            Drop(Water);
+            Steps(0.5f);
+            Expect(pc.CurrentAnim == idleSeq && pc.Anim.CurrentAnimation == idleSeq, $"gem {gem ?? "none"}: the water idle plays {pc.CurrentAnim}, not {idleSeq}");
+            pc.Input2 = new Vector2(0, 1);
+            Steps(0.5f);
+            Expect(pc.CurrentAnim == runSeq && pc.Anim.CurrentAnimation == runSeq, $"gem {gem ?? "none"}: the swim plays {pc.CurrentAnim}, not {runSeq}");
+            int starts = tubes.Count;
+            Steps(1f);
+            Expect(tubes.Count == starts, $"gem {gem ?? "none"}: the swim started again while it played");
+            pc.Input2 = Vector2.Zero;
+            Steps(0.5f);
+        }
+        Swims("B", "swimidle_b", "swimrun_b");
+        Swims(null, "swimidle_a", "swimrun_a");
+
         // on a mount the rider is in StateRide and the ridee's StateIdle and StateSwim start nothing (state.cpp:789-792):
         // the ride on stops the water idle effect, the mount's idle and runs on water start none, the ride off starts it again
         tubes.Clear();

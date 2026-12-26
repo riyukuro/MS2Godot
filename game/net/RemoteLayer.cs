@@ -1567,7 +1567,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         byte gender = u.User.Gender;
         string dir = BodyDir(gender);
         bodies.TryGetValue(gender, out var body);
-        List<(string Key, ModelBuilder.ClipSamples Samples)> clips = null;
+        List<(string Key, ModelBuilder.ClipKeys Keys)> clips = null;
         var md = body.md ??= equip.BodyOf(dir, BodyNif(gender), out clips) ?? builder.LoadModel($"{dir}/{BodyNif(gender)}");
         if (!bodyMeshes.TryGetValue(gender, out var meshes)) bodyMeshes[gender] = meshes = new BuilderMeshes();
         var visual = builder.Build(md, gender == 0 ? "Male" : "Female", meshes.For(builder));

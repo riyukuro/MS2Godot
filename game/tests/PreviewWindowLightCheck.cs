@@ -24,7 +24,8 @@ namespace Ms2Godot.Tests;
 /// - no mesh the view's camera draws takes the field's light (its shader reads the field's globals and the own lights are off);
 /// - the picture is the same under a bright day and a dark, foggy, tinted night;
 /// - an effect's lit mesh in the view takes the view's own directional light from the direction the model takes it from.
-/// Needs a display, MS2_DATA and MS2_NIFXML. PREVIEW_OUT: a folder for the pictures. Quits with 0 when every check holds, else 1.
+/// Needs a display, MS2_DATA and MS2_NIFXML. PREVIEW_OUT: a folder for the pictures; PREVIEW_AT: the
+/// second every animation in them stands at (two runs' pictures can be compared). Quits with 0 when every check holds, else 1.
 /// </summary>
 public partial class PreviewWindowLightCheck : Node3D
 {
@@ -94,6 +95,10 @@ public partial class PreviewWindowLightCheck : Node3D
         var skin = new SkinColor(new Rgba(0xC8, 0xD2, 0xE6, 0xFF), new Rgba(0xC8, 0xD2, 0xE6, 0xFF));
         var (items, _) = Look.StarterLook.Build(packs, 0, 10, new Dictionary<string, int>(), 0);
         for (int i = 0; i < items.Count; i++) if (items[i].Uid == 0) items[i].Uid = 2001 + i;
+        // a hair without data rolls its size anew in each launch: for pictures of two runs, a uid that rolls the first entries
+        if (OS.GetEnvironment("PREVIEW_AT") is { Length: > 0 })
+            foreach (var hair in items.Where(i => i.Slot == Ms2.Net.Packets.EquipSlot.HR))
+                while (Ms2.Formats.Model.HairPlacement.Pick.ForItem(hair.Uid, hair.Id) is var k && (k.Custom % 60 != 0 || k.Scale % 60 != 0 || k.Scale1 % 60 != 0)) hair.Uid++;
         var look = new CharacterLook(3, "preview", 0, 0, items, skin);
         AvatarView Doll() => AvatarView.Create(packs, Settings.NifXml, Size, control, other: look);
         void Play(AvatarView v) => v.PlayInstrument(held.InstrumentItemId, held.Instrument, tables.CommonResource);
@@ -144,6 +149,7 @@ public partial class PreviewWindowLightCheck : Node3D
     {
         var port = view.FindChildren("*", "SubViewport", true, false).OfType<SubViewport>().First();
         var cam = port.GetCamera3D();
+        Hold(view);
         view.ProcessMode = ProcessModeEnum.Disabled;
         var shader = new Shader { Code = EffectInstance.ShaderForms().First(f => f.Name.StartsWith("effect mesh [") && f.Name.Contains("cull_disabled") && f.Name.EndsWith("mix morph0")).Code };
         var normals = new[] { Vector3.Right, Vector3.Left, Vector3.Up, Vector3.Down, Vector3.Back, Vector3.Forward, Vector3.Zero };
@@ -209,6 +215,7 @@ public partial class PreviewWindowLightCheck : Node3D
         meshes += lit;
         // the same picture under two field lights far apart, with the clocks and the view's own work standing still
         Engine.TimeScale = 0;
+        Hold(view);
         view.ProcessMode = ProcessModeEnum.Disabled;
         await Frames(3);
         var day = Shot(port, name, "day");
@@ -261,6 +268,33 @@ public partial class PreviewWindowLightCheck : Node3D
             do await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             while (Engine.GetProcessFrames() == f);
         }
+    }
+
+    /// <summary>With PREVIEW_AT, every animation of the view at that second, and its bones' places in poses.txt.</summary>
+    static void Hold(Node view)
+    {
+        if (OS.GetEnvironment("PREVIEW_AT") is not { Length: > 0 } at) return;
+        double t = double.Parse(at, System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var n in view.FindChildren("*", "AnimationPlayer", true, false))
+            if (n is AnimationPlayer p && p.CurrentAnimation.ToString() is { Length: > 0 } name)
+            {
+                p.Stop(true);
+                p.Play(name, 0);
+                p.Seek(t % Math.Max(0.01, p.CurrentAnimationLength), true);
+            }
+        if (OS.GetEnvironment("PREVIEW_OUT") is not { Length: > 0 } dir) return;
+        using var f = new System.IO.StreamWriter(System.IO.Path.Combine(dir, "poses.txt"), true);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        foreach (var n in view.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>())
+            f.WriteLine(string.Format(inv, "P {0} {1} {2:F4} {3:F4}", view.GetPathTo(n), n.CurrentAnimation, n.CurrentAnimation.ToString().Length > 0 ? n.CurrentAnimationPosition : -1, n.CurrentAnimation.ToString().Length > 0 ? n.CurrentAnimationLength : -1));
+        foreach (var k in view.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>())
+            for (int b = 0; b < k.GetBoneCount(); b++)
+            {
+                var x = k.GetBoneGlobalPose(b);
+                var q = x.Basis.GetRotationQuaternion();
+                f.WriteLine(string.Format(inv, "B {0}:{1} {2:F4} {3:F4} {4:F4} {5:F7} {6:F7} {7:F7} {8:F7}", view.GetPathTo(k), k.GetBoneName(b).ToString().Replace(' ', '_'), x.Origin.X, x.Origin.Y, x.Origin.Z, q.X, q.Y, q.Z, q.W));
+            }
+        f.WriteLine("=");
     }
 
     static Image Shot(SubViewport v, string name, string tag)

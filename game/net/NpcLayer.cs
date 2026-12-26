@@ -473,7 +473,7 @@ public sealed partial class NpcLayer
 
     /// <summary>The model's clip of <paramref name="seqId"/>, built once from its kf with the sequence's end, keys, loop keys
     /// and reach; null when the model lacks it. <paramref name="baked"/>: for a body the engine poses, the clip with no bone
-    /// track (<see cref="PoseFree"/>); while the model has no full clip of it, only that one is built and no bone is sampled
+    /// track (<see cref="PoseFree"/>); while the model has no full clip of it, only that one is built and no bone is read
     /// (the engine poses the body).</summary>
     Godot.Animation Anim(Model m, int seqId, bool baked = false)
     {
