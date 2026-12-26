@@ -41,7 +41,7 @@ public class OwnTextFilesTests
         {
             string before = string.Join("\n", Encoding.UTF8.GetString(file).Split('\n').Take(e.LineNumber));
             string key = Regex.Matches(before, "<data name=\"([^\"]*)\"").LastOrDefault()?.Groups[1].Value;
-            faults.Add($"{At(language, key)} the file cannot be read from here on. {e.Message}");
+            faults.Add($"{At(language, key)} {(Encoding.UTF8.GetString(file).Contains("<!DOCTYPE", StringComparison.OrdinalIgnoreCase) ? "the file has a DOCTYPE, which is not allowed; take that line out" : "the file cannot be read from here on. " + e.Message)}");
             return null;
         }
         var rows = new List<Entry>();
@@ -70,7 +70,7 @@ public class OwnTextFilesTests
 
     // ---- the checks ----
 
-    static readonly Regex place = new(@"\{[^{}]*\}?|\}"), tag = new(@"<[^<>]*>?"), fontTag = new(@"^</?(?:font|img)(?: [a-z]+='[^'<>]*')* ?>$", RegexOptions.IgnoreCase);
+    static readonly Regex place = new(@"\{[^{}]*\}?|\}"), tag = new(@"<[^<>]*>?"), fontTag = new(@"^</?(?:font|img)(?: [a-z]+='[^'<>]*')* ?>$", RegexOptions.IgnoreCase), sign = new("&(?:[a-z]+|#[0-9]+|#x[0-9a-f]+);", RegexOptions.IgnoreCase);
     static string Same(IEnumerable<string> parts) => string.Join(" ", parts.Order(StringComparer.Ordinal));
     static string Places(string text) => Same(place.Matches(text).Select(m => m.Value));
     static string Tags(string text) => Same(tag.Matches(text).Select(m => m.Value.ToLowerInvariant()));
@@ -145,12 +145,13 @@ public class OwnTextFilesTests
             foreach (string fault in Faults(row.Text, ours.Flags)) Say(row.Key, fault);
             if (row.Text != row.Text.Trim() && ours.Text == ours.Text.Trim()) Say(row.Key, "begins or ends with a space or a line break");
             if (Letters(row.Text) > Longest(ours.Text)) Say(row.Key, $"is {Letters(row.Text)} letters long, more than twice the English text; no field has room for that");
+            if (sign.Match(row.Text) is { Success: true } code && !sign.IsMatch(ours.Text)) Say(row.Key, $"has {code.Value} in the text; write the sign itself");
             if (Foreign(language, row.Text, ours.Text) is { } letter) Say(row.Key, $"has the letter {letter} (U+{letter.Value:X4}), which the language is not written with");
             if (Places(row.Text) != Places(ours.Text)) Say(row.Key, $"has the placeholders {Told(Places(row.Text))}; the English text has {Told(Places(ours.Text))}");
             if (Tags(row.Text) != Tags(ours.Text)) Say(row.Key, $"has the markup {Told(Tags(row.Text))}; the English text has {Told(Tags(ours.Text))}");
             int lines = row.Text.Count(c => c == '\n'), wanted = ours.Text.Count(c => c == '\n');
             // a field of the game that does not wrap is broken where the words of the language need it (OwnTextFieldFitTests measures them)
-            if (lines != wanted && !ours.Flags.Split(',', StringSplitOptions.TrimEntries).Contains("ignore-newline-count")) Say(row.Key, $"has {lines} line breaks; the English text has {wanted}");
+            if (lines != wanted && !ours.Flags.Split(',', StringSplitOptions.TrimEntries).Contains("ignore-newline-count")) Say(row.Key, $"has {lines} line break{(lines == 1 ? "" : "s")}; the English text has {wanted}");
             // a word can be the same in two languages, and an abbreviation is one everywhere (BGM); a sentence is one that was not translated
             if (row.Text == ours.Text ? ours.Text.Count(c => c == ' ') > 2 : row.Text.Any(char.IsLower) && !InItsLetters(language, row.Text)) Say(row.Key, "is not in the language; leave it empty until it is translated");
         }
@@ -205,8 +206,11 @@ public class OwnTextFilesTests
     {
         Assert.That(Names.Keys, Is.EquivalentTo(OwnTexts.Languages.Select(l => l.File)));
         foreach (var (file, folder) in OwnTexts.Languages)
+        {
+            if (file != "en" && Problems(file, english.Value.Rows, Bytes(file), Kept(file)).Count > 0) continue;   // told by the test of its texts
             Assert.That(OwnTexts.Of(folder).Concat(folder == "en" ? OwnTexts.EnglishCommon : OwnTexts.CommonOf(folder)).ToDictionary(e => e.Key, e => e.Value),
                 Is.EqualTo((ReadFile(file, Bytes(file), []) ?? []).Where(e => !string.IsNullOrWhiteSpace(e.Text)).DistinctBy(e => e.Key).ToDictionary(e => e.Key, e => e.Text)), At(file) + " the game has other texts than the file");
+        }
         Assert.That(OwnTexts.Of("it"), Is.Null, "a language the game has no folder for");
         Assert.That(OwnTexts.Of(null), Is.Null);
     }
@@ -266,6 +270,10 @@ public class OwnTextFilesTests
     [TestCase("{0}\nzwei\U000E0041", "de.resx (German), $a: has the invisible character U+E0041")]
     [TestCase("{0}\n\u05d0\u05d1", "de.resx (German), $a: has the letter \u05d0 (U+05D0), which the language is not written with")]
     [TestCase("H\u0430llo {0}\nzwei", "de.resx (German), $a: has the letter \u0430 (U+0430), which the language is not written with")]
+    [TestCase("Hallo {0} &nbsp;!\nzwei", "de.resx (German), $a: has &nbsp; in the text; write the sign itself")]
+    [TestCase("{0} & du;\nzwei", null)]
+    [TestCase("Hallo {0}\n&lt;b&gt;", "de.resx (German), $a: has &lt; in the text; write the sign itself")]
+    [TestCase("Hallo {0}\nzwei\ndrei", "de.resx (German), $a: has 2 line breaks; the English text has 1")]
     [TestCase("Hallo {0}\nzwei ", "de.resx (German), $a: begins or ends with a space or a line break")]
     [TestCase(" \n ", "de.resx (German), $a: is only spaces; leave it empty until it is translated")]
     [TestCase("{0}\nviel zu lang f\u00fcr hier", "de.resx (German), $a: is 25 letters long, and there is room for 16 (a Korean, Japanese or Chinese letter counts as two)")]
@@ -334,8 +342,8 @@ public class OwnTextFilesTests
         yield return Case("an end tag missing", Utf8(Resx(Row("$a", "eins {0}") + Row("$b", "zwei").Replace("</value>", ""))), [B + Cut], first);
         yield return Case("a bare &", Utf8(Resx(Row("$a", "eins {0}") + Row("$b", "zwei & drei"))), [B + Cut], first);
         yield return Case("an HTML entity", Utf8(Resx(Row("$a", "eins {0}") + Row("$b", "f&uuml;nf"))), [B + Cut], first);
-        yield return Case("a DOCTYPE", Utf8(Resx(good).Replace("<root>", "<!DOCTYPE root [<!ENTITY x \"y\">]>\n<root>")), [File + Cut], none);
-        yield return Case("an outside entity", Utf8(Resx(Row("$a", "eins {0}") + Row("$b", "&x;")).Replace("<root>", "<!DOCTYPE root [<!ENTITY x SYSTEM \"file:///etc/hostname\">]>\n<root>")), [File + Cut], none);
+        yield return Case("a DOCTYPE", Utf8(Resx(good).Replace("<root>", "<!DOCTYPE root [<!ENTITY x \"y\">]>\n<root>")), [File + "the file has a DOCTYPE, which is not allowed"], none);
+        yield return Case("an outside entity", Utf8(Resx(Row("$a", "eins {0}") + Row("$b", "&x;")).Replace("<root>", "<!DOCTYPE root [<!ENTITY x SYSTEM \"file:///etc/hostname\">]>\n<root>")), [File + "the file has a DOCTYPE, which is not allowed"], none);
         yield return Case("numbers for letters", Utf8(Resx(Row("$a", "eins {0}") + Row("$b", "f&#252;nf &amp; mehr"))), [], new() { ["$a"] = "eins {0}", ["$b"] = "f\u00fcnf & mehr" });
         yield return Case("a control character as a number", Utf8(Resx(Row("$a", "eins {0}") + Row("$b", "zw&#13;ei"))), [B + "has the invisible character U+000D"], null);
         yield return Case("CDATA and a comment inside", Utf8(Resx(Row("$a", "ei<!-- x --><![CDATA[ns ]]>{0}") + Row("$b", "zwei"))), [], both);
@@ -359,7 +367,7 @@ public class OwnTextFilesTests
         var warnings = new List<string>();
         OwnTexts.ReadOrWarn(file == null ? null : new MemoryStream(file), "de", rows, warnings.Add);
         if (read != null) Assert.That(rows, Is.EqualTo(read));
-        Assert.That(warnings.Count, Is.EqualTo(problems.Any(p => p.Contains("cannot be read") || p.Contains("not there")) ? 1 : 0));
+        Assert.That(warnings.Count, Is.EqualTo(problems.Any(p => p.Contains("cannot be read") || p.Contains("DOCTYPE") || p.Contains("not there")) ? 1 : 0));
         Assert.That(warnings, Is.All.StartsWith("translations/de.resx: "));
     }
 
