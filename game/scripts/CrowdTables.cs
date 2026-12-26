@@ -174,13 +174,13 @@ static class CrowdTables
             if (tableOf.ContainsKey(making.Own)) { Ask(); return; }
             string code = making.Own.Code;
             // read and translated where it is made: 10 to 20 ms, not on the main thread
-            form = Task.Run(() => { var s = new Shader { Code = DrawTables.TableCode(code) }; s.GetRid(); return s; });
+            form = Task.Run(() => MakeForm(code));
             busy = -1;
             return;
         }
         if (form != null)
         {
-            if (!form.IsCompleted) return;
+            if (!form.IsCompleted || form.Result == null) return;
             tableOf[making.Own] = form.Result;
             form = null;
             Ask();
@@ -219,6 +219,14 @@ static class CrowdTables
         piece = look = default;
         asked.Remove((making.Own, making.Format));
         making = null;
+    }
+
+    // on a worker; none once the quit has closed the engine calls, which waits for one that is being made
+    static Shader MakeForm(string code)
+    {
+        if (!EngineCalls.Enter()) return null;
+        try { var s = new Shader { Code = DrawTables.TableCode(code) }; s.GetRid(); return s; }
+        finally { EngineCalls.Leave(); }
     }
 
     // what the render thread answered: -1 not yet, else the compiles in flight (PathTracer.NotReady)

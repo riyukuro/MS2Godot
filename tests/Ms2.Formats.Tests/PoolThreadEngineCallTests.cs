@@ -280,6 +280,9 @@ public class PoolThreadEngineCallTests
         new("net/RemoteLayer.GearPrep.cs", "EmotionGroup(face, gender); Ms2.Formats.World.EffectDummyTable.Load(packs);", null,
             "the tables an entering player's spawn asks: the worn face's emotions (FaceTexture.ItemGroup, a table behind its lock) and " +
             "the body's effect points (Ms2.Formats; PackSet reads, no engine)"),
+        new("scripts/CrowdTables.cs", "Task.Run(() => MakeForm(code))", null,
+            "a character shader's form for the shared draw tables: its text rewritten (DrawTables.TableCode) and the shader made of it between " +
+            "EngineCalls.Enter and Leave, which the quit waits for; the main thread gives it to materials only once the task completed"),
         new("scripts/ModelBuilder.cs", "Task.Run(() => DecodeOffThread(archive, entry, true))", null,
             "a texture entry an actor waits for (an npc face's emotion frames, TextureEntryLoaded): ModelBuilder.DecodeOffThread " +
             "reads the entry, then builds and loads the Image under EngineCalls.Gate while the quit has not closed it; the main " +
