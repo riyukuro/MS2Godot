@@ -752,6 +752,8 @@ sealed class FishingCase : TableCase
             foreach (uint id in fish.IdsByHabitat(habitat, true)) if (id % 3 != 0 && caught.TrueForAll(c => c.Id != id)) caught.Add(new(id, (int)(id % 40) + 1, (int)(id % 4), 30 + id % 90));
         D.Field<FishingBookController>("fishingBook")?.Data.Apply(new FishingMessage.List(caught), true);
         offline = caught;
+        uint low = Model.Tables.Fishing.Value(2), high = Model.Tables.Fishing.Value(3);
+        Model.Player.FishingMastery = low + (high - low) * 17 / 20;       // the end of the bar stands clear of the words on it
     }
     List<FishingMessage.Record> offline;
     protected override void Show()

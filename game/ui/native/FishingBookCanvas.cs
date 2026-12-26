@@ -44,7 +44,7 @@ public sealed partial class FishingBookCanvas : PlacedCanvas
     {
         AskCommon(p, Bar, FishingBookWindow.BarWide, FishingBookWindow.BarHigh - 2 * FishingBookWindow.Arrow);
         Frame(p, Dialog); TextsOf(p); TileOf(p); BigOf(p); p.Get(New); p.Get("export_label_title");
-        p.Part(Way, "ground", bare, 0, Transform2D.Identity); p.Fitted(Way, "gauge", 0, At(GaugeWide, GaugeHigh), "gauge");
+        p.Part(Way, "ground", bare, 0, Transform2D.Identity); p.Fitted(Way, "gauge", 0, At(GaugeWide, GaugeHigh));
         Rests(p, Tab, f => p.Part(Tab, "face", words, f, Transform2D.Identity));
         Rests(p, Tile, f => p.Part(Tile, "face", bare, f, Transform2D.Identity, from: Light));
         Rests(p, Before); Rests(p, After);
@@ -71,7 +71,7 @@ public sealed partial class FishingBookCanvas : PlacedCanvas
         DrawText(back, Named(t, "m_fisherTitle"), f.Title, Vector2.Zero);
         var way = At(FishingBookWindow.GaugeX, FishingBookWindow.GaugeY);
         DrawPicture(back, pics.Part(Way, "ground", bare, 0, Transform2D.Identity), way);
-        if (f.Part > 0) DrawPicture(back, pics.Fitted(Way, "gauge", 0, At(GaugeWide * f.Part, GaugeHigh), "gauge"), way + At(2.5, 3));
+        if (f.Part > 0) DrawPicture(back, pics.Fitted(Way, "gauge", 0, At(Math.Max(1, GaugeWide * f.Part), GaugeHigh)), way + At(2.5, 3));
         DrawText(back, Named(t, "m_fisherGrade"), f.Grade, Vector2.Zero);
         DrawText(back, Named(t, "m_page"), (view.Page + 1).ToString(CultureInfo.InvariantCulture), Vector2.Zero);
         for (int i = 0; i < FishingBookView.Tabs; i++)
