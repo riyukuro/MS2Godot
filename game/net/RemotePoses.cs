@@ -431,7 +431,7 @@ public sealed partial class RemotePoses : Node
         s.Key = key;
         if (s.Player == null) return;
         if (HasClip(s.Body, key, out _)) { s.MirrorDue = true; s.MirrorFade = blend; s.ResyncFrames = 2; }
-        // a clip the engine cannot read: the player's blend from the posed clip needs its bone tracks, so the skeleton route
+        // a clip the pose module cannot play: the player blends from the posed clip's bone tracks, so the skeleton route
         // takes over before the player processes
         else Unbake(s);
     }

@@ -390,7 +390,23 @@ public sealed class PhoneMeasure
         if (p.Icons.Count > 0 && p.Texts.Count > 0 && !column)
         {
             var i = p.Icons[0].Box.Moved(s.Dx, s.Dy);
-            Middle(s, "its picture", i.Y, i.Bottom);
+            // a picture among words stands in the middle of its line, and all the lines in the middle of the button
+            double at = (i.Y + i.Bottom) / 2.0 - s.Dy;
+            var line = p.Texts.MinBy(t => Math.Abs(t.Y - at));
+            // one that stands before all the lines, a box to tick, is beside them and not in one of them
+            bool beside = p.Texts.All(t => t.X >= p.Icons[0].Box.Right);
+            if (beside && p.Texts.Any(t => t.Y != p.Texts[0].Y))
+            {
+                Middle(s, "its picture", i.Y, i.Bottom);
+                Middle(s, "its lines", (p.Texts.Min(t => t.Y) + p.Texts.Max(t => t.Y)) / 2.0 + s.Dy);
+            }
+            else if (p.Texts.Any(t => t.Y != p.Texts[0].Y))
+            {
+                double off = (i.Y + i.Bottom) / 2.0 - ink.Where(line with { Y = line.Y + s.Dy }).Middle;
+                if (Math.Abs(off) > Off) Fault(a, NameOf(p), $"its picture is {off:+0.0;-0.0} from the middle of its line");
+                Middle(s, "its lines", (p.Texts.Min(t => t.Y) + p.Texts.Max(t => t.Y)) / 2.0 + s.Dy);
+            }
+            else Middle(s, "its picture", i.Y, i.Bottom);
             if (p.Texts.Count == 1) Middle(s, "its text", ink.Where(p.Texts[0] with { Y = p.Texts[0].Y + s.Dy }).Middle);
         }
         else Middle(s, "its content", top, bottom);
