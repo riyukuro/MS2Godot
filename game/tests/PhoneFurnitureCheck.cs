@@ -21,7 +21,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>The build mode's palette on a phone (<see cref="PhoneFurnitureWindow"/>) in the player's own house: the strip that is clear of the
 /// controls, and the list, with real touches; its drawn parts measured (<see cref="PhoneMeasure"/>), its opens and a swipe timed.
-/// <c>--size WxH --text 100..150 --part walk|looks|pc|cost --langs en,de --shot-dir D</c>; "looks" opens every form in each language, "pc" takes
+/// <c>--size WxH --dpi N --safe l,t,r,b --text 100..150 --part walk|looks|pc|cost --langs en,de --shot-dir D</c>; "looks" opens every form in each language, "pc" takes
 /// pictures of the movie, which a PC and a tablet keep (<c>--touch 0|1</c>), "cost" swipes to the list's end and back and opens it many times.</summary>
 public partial class PhoneFurnitureCheck : Node
 {
@@ -76,6 +76,9 @@ public partial class PhoneFurnitureDriver : Node
     public override void _Ready()
     {
         shotDir = MailWindowCheck.Arg("--shot-dir");
+        // a run of another size in the same row of scenes.tsv: the same phone with fewer pixels
+        if (MailWindowCheck.Arg("--dpi") is { } dpi) System.Environment.SetEnvironmentVariable("MS2_TOUCH_DPI", dpi);
+        if (MailWindowCheck.Arg("--safe") is { } safe) System.Environment.SetEnvironmentVariable("MS2_TOUCH_SAFE", safe);
         _ = Guarded();
     }
 
@@ -606,7 +609,7 @@ public partial class PhoneFurnitureDriver : Node
         async Task To(bool end)
         {
             var (from, to) = end ? (low, high) : (high, low);
-            for (int swipe = 0; swipe < 400 && list.Scroll.Offset != (end ? list.Scroll.Max : 0); swipe++)
+            for (int swipe = 0; swipe < 700 && list.Scroll.Offset != (end ? list.Scroll.Max : 0); swipe++)
             {
                 Finger(0, x, from, true); await Frames(1);
                 for (int i = 1; i <= 4; i++) { Drag(x, from + (to - from) * i / 4, (to - from) / 4); await Frames(1); }
