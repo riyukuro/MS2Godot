@@ -7,7 +7,10 @@ namespace Ms2.Formats.World;
 /// </summary>
 public static class OwnJapaneseText
 {
-    public static readonly IReadOnlyDictionary<string, string> Rows = new Dictionary<string, string>
+    // in parts: one method with every row has a stack frame too large for a phone (docs/stack-frames.md)
+    public static readonly IReadOnlyDictionary<string, string> Rows = OwnWords.Joined(Rows1(), Rows2(), Rows3(), Rows4());
+
+    static Dictionary<string, string> Rows1() => new()
     {
         ["$s_wedding_affinity_title"] = "親密度",
         ["$s_wedding_affinity_info_tab"] = "親密度の上げ方",
@@ -303,6 +306,10 @@ public static class OwnJapaneseText
         ["$s_ms2godot_opt_original_windows"] = "原作のウィンドウ",
         ["$s_ms2godot_opt_draws_the_bag_the_character_window"] = "カバン、キャラクター情報、スキル、ショップ、倉庫、クエスト、NPCとの会話、チャット、アイテム情報、ミニマップ、自分のバフ、ターゲットバーを原作のウィンドウで表示します。表示には時間がかかります。",
         ["$s_ms2godot_opt_default_off_on_the_original_chat"] = "初期値：オフ。オン＝原作。チャット、ミニマップ、バフ、ターゲットバーはすぐに、ほかは次に開いたときに変わります。",
+    };
+
+    static Dictionary<string, string> Rows2() => new()
+    {
         ["$s_ms2godot_opt_system_cursor"] = "システムカーソル",
         ["$s_ms2godot_opt_your_system_draws_the_game_cursor_so"] = "ゲームのカーソルをシステムが描くので、マウスの動きに遅れません。",
         ["$s_ms2godot_opt_default_off_off_the_game_draws_it_as"] = "初期値：オフ。オフ＝原作どおりゲームが描きます。",
@@ -595,6 +602,10 @@ public static class OwnJapaneseText
         ["$s_ms2godot_opt_alert_on_whisper"] = "ささやき",
         ["$s_ms2godot_opt_alerts_on_whispers"] = "ささやきが届くと知らせます。",
         ["$s_ms2godot_opt_default_on_needs_a_taskbar_or_desktop"] = "初期値：オン。タスクバーの点滅かデスクトップ通知が必要です。",
+    };
+
+    static Dictionary<string, string> Rows3() => new()
+    {
         ["$s_ms2godot_opt_alert_on_party_invite"] = "パーティの招待",
         ["$s_ms2godot_opt_alerts_on_party_invites"] = "パーティに招待されると知らせます。",
         ["$s_ms2godot_opt_alert_on_trade_request"] = "取引の申請",
@@ -888,6 +899,10 @@ public static class OwnJapaneseText
         ["$s_ms2godot_say_pin_n0"] = "ピン{0}",
         ["$s_ms2godot_say_map_pins_2"] = "マップのピン",
         ["$s_ms2godot_say_no_pins_on_this_map_yet"] = "このマップにはまだピンがありません。",
+    };
+
+    static Dictionary<string, string> Rows4() => new()
+    {
         ["$s_ms2godot_say_choose_a_pin_first"] = "先にピンを選んでください。",
         ["$s_ms2godot_say_shift_click_on_the_minimap_sets_a_pin"] = "ミニマップをShift+クリックすると、そこにピンが付きます。",
         ["$s_ms2godot_say_choose_a_pin_to_rename_or_remove_it"] = "ピンを選ぶと、名前の変更や削除ができます。",

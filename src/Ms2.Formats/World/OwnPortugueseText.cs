@@ -7,7 +7,10 @@ namespace Ms2.Formats.World;
 /// </summary>
 public static class OwnPortugueseText
 {
-    public static readonly IReadOnlyDictionary<string, string> Rows = new Dictionary<string, string>
+    // in parts: one method with every row has a stack frame too large for a phone (docs/stack-frames.md)
+    public static readonly IReadOnlyDictionary<string, string> Rows = OwnWords.Joined(Rows1(), Rows2(), Rows3(), Rows4());
+
+    static Dictionary<string, string> Rows1() => new()
     {
         ["$s_wedding_affinity_title"] = "Afinidade",
         ["$s_wedding_affinity_info_tab"] = "Aumentar a afinidade",
@@ -303,6 +306,10 @@ public static class OwnPortugueseText
         ["$s_ms2godot_opt_original_windows"] = "Janelas originais",
         ["$s_ms2godot_opt_draws_the_bag_the_character_window"] = "Mostra o inventário, a janela do personagem, as habilidades, a loja, o armazém, o diário de missões, a conversa com NPCs, o bate-papo, as dicas de itens, o minimapa, seus efeitos e a barra do alvo como as janelas do original, o que demora mais.",
         ["$s_ms2godot_opt_default_off_on_the_original_chat"] = "Padrão: desligado. Ligado = o original. Bate-papo, minimapa, efeitos e barra do alvo mudam na hora; o resto, na próxima vez que você abrir.",
+    };
+
+    static Dictionary<string, string> Rows2() => new()
+    {
         ["$s_ms2godot_opt_system_cursor"] = "Cursor do sistema",
         ["$s_ms2godot_opt_your_system_draws_the_game_cursor_so"] = "Seu sistema desenha o cursor do jogo, para ele nunca ficar atrás do mouse.",
         ["$s_ms2godot_opt_default_off_off_the_game_draws_it_as"] = "Padrão: desligado. Desligado = o jogo o desenha, como no original.",
@@ -595,6 +602,10 @@ public static class OwnPortugueseText
         ["$s_ms2godot_opt_alert_on_whisper"] = "Sussurro",
         ["$s_ms2godot_opt_alerts_on_whispers"] = "Avisa sobre sussurros.",
         ["$s_ms2godot_opt_default_on_needs_a_taskbar_or_desktop"] = "Padrão: ligado. Precisa do aviso na barra de tarefas ou na área de trabalho.",
+    };
+
+    static Dictionary<string, string> Rows3() => new()
+    {
         ["$s_ms2godot_opt_alert_on_party_invite"] = "Convite de equipe",
         ["$s_ms2godot_opt_alerts_on_party_invites"] = "Avisa sobre convites de equipe.",
         ["$s_ms2godot_opt_alert_on_trade_request"] = "Pedido de troca",
@@ -888,6 +899,10 @@ public static class OwnPortugueseText
         ["$s_ms2godot_say_pin_n0"] = "Marca {0}",
         ["$s_ms2godot_say_map_pins_2"] = "Marcas do mapa",
         ["$s_ms2godot_say_no_pins_on_this_map_yet"] = "Ainda não há marcas neste mapa.",
+    };
+
+    static Dictionary<string, string> Rows4() => new()
+    {
         ["$s_ms2godot_say_choose_a_pin_first"] = "Escolha uma marca primeiro.",
         ["$s_ms2godot_say_shift_click_on_the_minimap_sets_a_pin"] = "Shift+clique no minimapa coloca uma marca ali.",
         ["$s_ms2godot_say_choose_a_pin_to_rename_or_remove_it"] = "Escolha uma marca para renomear ou remover.",

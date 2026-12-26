@@ -7,7 +7,10 @@ namespace Ms2.Formats.World;
 /// </summary>
 public static class OwnGermanText
 {
-    public static readonly IReadOnlyDictionary<string, string> Rows = new Dictionary<string, string>
+    // in parts: one method with every row has a stack frame too large for a phone (docs/stack-frames.md)
+    public static readonly IReadOnlyDictionary<string, string> Rows = OwnWords.Joined(Rows1(), Rows2(), Rows3(), Rows4());
+
+    static Dictionary<string, string> Rows1() => new()
     {
         ["$s_wedding_affinity_title"] = "Zuneigung",
         ["$s_wedding_affinity_info_tab"] = "Zuneigung steigern",
@@ -303,6 +306,10 @@ public static class OwnGermanText
         ["$s_ms2godot_opt_original_windows"] = "Originale Fenster",
         ["$s_ms2godot_opt_draws_the_bag_the_character_window"] = "Zeigt Inventar, Charakterfenster, Fähigkeiten, Shop, Lager, Questtagebuch, NSC-Gespräch, Chat, Tooltips, Minikarte, eigene Buffs und Zielleiste als die Fenster des Originals. Das dauert länger.",
         ["$s_ms2godot_opt_default_off_on_the_original_chat"] = "Standard: Aus. An = das Original. Chat, Minikarte, Buffs und Zielleiste wechseln sofort, der Rest beim nächsten Öffnen.",
+    };
+
+    static Dictionary<string, string> Rows2() => new()
+    {
         ["$s_ms2godot_opt_system_cursor"] = "Systemmauszeiger",
         ["$s_ms2godot_opt_your_system_draws_the_game_cursor_so"] = "Dein System zeichnet den Mauszeiger des Spiels, damit er nie hinter der Maus zurückbleibt.",
         ["$s_ms2godot_opt_default_off_off_the_game_draws_it_as"] = "Standard: Aus. Aus = das Spiel zeichnet ihn, wie im Original.",
@@ -595,6 +602,10 @@ public static class OwnGermanText
         ["$s_ms2godot_opt_alert_on_whisper"] = "Flüsternachricht",
         ["$s_ms2godot_opt_alerts_on_whispers"] = "Meldet Flüsternachrichten.",
         ["$s_ms2godot_opt_default_on_needs_a_taskbar_or_desktop"] = "Standard: An. Benötigt eine der beiden Benachrichtigungen oben.",
+    };
+
+    static Dictionary<string, string> Rows3() => new()
+    {
         ["$s_ms2godot_opt_alert_on_party_invite"] = "Gruppeneinladung",
         ["$s_ms2godot_opt_alerts_on_party_invites"] = "Meldet Einladungen in eine Gruppe.",
         ["$s_ms2godot_opt_alert_on_trade_request"] = "Handelsanfrage",
@@ -888,6 +899,10 @@ public static class OwnGermanText
         ["$s_ms2godot_say_pin_n0"] = "Marke {0}",
         ["$s_ms2godot_say_map_pins_2"] = "Kartenmarken",
         ["$s_ms2godot_say_no_pins_on_this_map_yet"] = "Auf dieser Karte ist noch keine Marke.",
+    };
+
+    static Dictionary<string, string> Rows4() => new()
+    {
         ["$s_ms2godot_say_choose_a_pin_first"] = "Wähle zuerst eine Marke.",
         ["$s_ms2godot_say_shift_click_on_the_minimap_sets_a_pin"] = "Shift+Klick auf die Minikarte setzt dort eine Marke.",
         ["$s_ms2godot_say_choose_a_pin_to_rename_or_remove_it"] = "Wähle eine Marke, um sie umzubenennen oder zu entfernen.",

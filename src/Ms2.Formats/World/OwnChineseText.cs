@@ -7,7 +7,10 @@ namespace Ms2.Formats.World;
 /// </summary>
 public static class OwnChineseText
 {
-    public static readonly IReadOnlyDictionary<string, string> Rows = new Dictionary<string, string>
+    // in parts: one method with every row has a stack frame too large for a phone (docs/stack-frames.md)
+    public static readonly IReadOnlyDictionary<string, string> Rows = OwnWords.Joined(Rows1(), Rows2(), Rows3(), Rows4());
+
+    static Dictionary<string, string> Rows1() => new()
     {
         ["$s_ms2godot_bag_trade"] = "\u4EA4\u6613",
         ["$s_ms2godot_bag_sell"] = "\u51FA\u552E",
@@ -304,6 +307,10 @@ public static class OwnChineseText
         ["$s_ms2godot_opt_original_windows"] = "\u539F\u7248\u7A97\u53E3",
         ["$s_ms2godot_opt_draws_the_bag_the_character_window"] = "\u80CC\u5305\u3001\u89D2\u8272\u4FE1\u606F\u3001\u6280\u80FD\u3001\u5546\u5E97\u3001\u4ED3\u5E93\u3001\u4EFB\u52A1\u3001NPC \u5BF9\u8BDD\u3001\u804A\u5929\u3001\u9053\u5177\u8BF4\u660E\u3001\u5C0F\u5730\u56FE\u3001\u81EA\u8EAB\u589E\u76CA\u548C\u76EE\u6807\u8840\u6761\u4F7F\u7528\u539F\u7248\u7A97\u53E3\u663E\u793A\uFF0C\u6253\u5F00\u4F1A\u66F4\u6162\u3002",
         ["$s_ms2godot_opt_default_off_on_the_original_chat"] = "\u9ED8\u8BA4\uFF1A\u5173\u95ED\u3002\u5F00\u542F = \u539F\u7248\u3002\u804A\u5929\u3001\u5C0F\u5730\u56FE\u3001\u589E\u76CA\u548C\u76EE\u6807\u8840\u6761\u7ACB\u5373\u5207\u6362\uFF0C\u5176\u4F59\u5728\u4E0B\u6B21\u6253\u5F00\u65F6\u5207\u6362\u3002",
+    };
+
+    static Dictionary<string, string> Rows2() => new()
+    {
         ["$s_ms2godot_opt_system_cursor"] = "\u7CFB\u7EDF\u5149\u6807",
         ["$s_ms2godot_opt_your_system_draws_the_game_cursor_so"] = "\u7531\u7CFB\u7EDF\u7ED8\u5236\u6E38\u620F\u5149\u6807\uFF0C\u4E0D\u4F1A\u843D\u540E\u4E8E\u9F20\u6807\u3002",
         ["$s_ms2godot_opt_default_off_off_the_game_draws_it_as"] = "\u9ED8\u8BA4\uFF1A\u5173\u95ED\u3002\u5173\u95ED = \u4E0E\u539F\u7248\u4E00\u6837\u7531\u6E38\u620F\u7ED8\u5236\u3002",
@@ -596,6 +603,10 @@ public static class OwnChineseText
         ["$s_ms2godot_opt_alert_on_whisper"] = "\u6084\u6084\u8BDD",
         ["$s_ms2godot_opt_alerts_on_whispers"] = "\u6536\u5230\u6084\u6084\u8BDD\u65F6\u63D0\u9192\u3002",
         ["$s_ms2godot_opt_default_on_needs_a_taskbar_or_desktop"] = "\u9ED8\u8BA4\uFF1A\u5F00\u542F\u3002\u9700\u8981\u4EFB\u52A1\u680F\u6216\u684C\u9762\u63D0\u9192\u3002",
+    };
+
+    static Dictionary<string, string> Rows3() => new()
+    {
         ["$s_ms2godot_opt_alert_on_party_invite"] = "\u7EC4\u961F\u9080\u8BF7",
         ["$s_ms2godot_opt_alerts_on_party_invites"] = "\u6536\u5230\u7EC4\u961F\u9080\u8BF7\u65F6\u63D0\u9192\u3002",
         ["$s_ms2godot_opt_alert_on_trade_request"] = "\u4EA4\u6613\u8BF7\u6C42",
@@ -889,6 +900,10 @@ public static class OwnChineseText
         ["$s_ms2godot_say_pin_n0"] = "\u6807\u8BB0 {0}",
         ["$s_ms2godot_say_map_pins_2"] = "\u5730\u56FE\u6807\u8BB0",
         ["$s_ms2godot_say_no_pins_on_this_map_yet"] = "\u8FD9\u5F20\u5730\u56FE\u8FD8\u6CA1\u6709\u6807\u8BB0\u3002",
+    };
+
+    static Dictionary<string, string> Rows4() => new()
+    {
         ["$s_ms2godot_say_choose_a_pin_first"] = "\u8BF7\u5148\u9009\u62E9\u6807\u8BB0\u3002",
         ["$s_ms2godot_say_shift_click_on_the_minimap_sets_a_pin"] = "\u5728\u5C0F\u5730\u56FE\u4E0A Shift+\u70B9\u51FB\u5373\u53EF\u8BBE\u7F6E\u6807\u8BB0\u3002",
         ["$s_ms2godot_say_choose_a_pin_to_rename_or_remove_it"] = "\u9009\u62E9\u6807\u8BB0\u5373\u53EF\u91CD\u547D\u540D\u6216\u79FB\u9664\u3002",

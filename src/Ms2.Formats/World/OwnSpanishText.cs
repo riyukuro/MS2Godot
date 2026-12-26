@@ -7,7 +7,10 @@ namespace Ms2.Formats.World;
 /// </summary>
 public static class OwnSpanishText
 {
-    public static readonly IReadOnlyDictionary<string, string> Rows = new Dictionary<string, string>
+    // in parts: one method with every row has a stack frame too large for a phone (docs/stack-frames.md)
+    public static readonly IReadOnlyDictionary<string, string> Rows = OwnWords.Joined(Rows1(), Rows2(), Rows3(), Rows4());
+
+    static Dictionary<string, string> Rows1() => new()
     {
         ["$s_wedding_affinity_title"] = "Afecto",
         ["$s_wedding_affinity_info_tab"] = "Ganar afecto",
@@ -303,6 +306,10 @@ public static class OwnSpanishText
         ["$s_ms2godot_opt_original_windows"] = "Ventanas originales",
         ["$s_ms2godot_opt_draws_the_bag_the_character_window"] = "Muestra el inventario, la ventana del personaje, las habilidades, la tienda, el almacén, el diario de misiones, la charla con NPC, el chat, las descripciones, el minimapa, tus efectos y la barra del objetivo como las ventanas del original, lo que tarda más.",
         ["$s_ms2godot_opt_default_off_on_the_original_chat"] = "Predeterminado: desactivado. Activado = el original. Chat, minimapa, efectos y barra del objetivo cambian al momento; el resto, la próxima vez que lo abras.",
+    };
+
+    static Dictionary<string, string> Rows2() => new()
+    {
         ["$s_ms2godot_opt_system_cursor"] = "Cursor del sistema",
         ["$s_ms2godot_opt_your_system_draws_the_game_cursor_so"] = "Tu sistema dibuja el cursor del juego, así nunca va por detrás del ratón.",
         ["$s_ms2godot_opt_default_off_off_the_game_draws_it_as"] = "Predeterminado: desactivado. Desactivado = lo dibuja el juego, como el original.",
@@ -595,6 +602,10 @@ public static class OwnSpanishText
         ["$s_ms2godot_opt_alert_on_whisper"] = "Susurro",
         ["$s_ms2godot_opt_alerts_on_whispers"] = "Avisa de los susurros.",
         ["$s_ms2godot_opt_default_on_needs_a_taskbar_or_desktop"] = "Predeterminado: activado. Necesita el aviso de la barra de tareas o del escritorio.",
+    };
+
+    static Dictionary<string, string> Rows3() => new()
+    {
         ["$s_ms2godot_opt_alert_on_party_invite"] = "Invitación a grupo",
         ["$s_ms2godot_opt_alerts_on_party_invites"] = "Avisa de las invitaciones a grupo.",
         ["$s_ms2godot_opt_alert_on_trade_request"] = "Petición de intercambio",
@@ -888,6 +899,10 @@ public static class OwnSpanishText
         ["$s_ms2godot_say_pin_n0"] = "Marca {0}",
         ["$s_ms2godot_say_map_pins_2"] = "Marcas del mapa",
         ["$s_ms2godot_say_no_pins_on_this_map_yet"] = "Aún no hay marcas en este mapa.",
+    };
+
+    static Dictionary<string, string> Rows4() => new()
+    {
         ["$s_ms2godot_say_choose_a_pin_first"] = "Elige primero una marca.",
         ["$s_ms2godot_say_shift_click_on_the_minimap_sets_a_pin"] = "Mayús+clic en el minimapa pone una marca ahí.",
         ["$s_ms2godot_say_choose_a_pin_to_rename_or_remove_it"] = "Elige una marca para cambiarle el nombre o quitarla.",

@@ -6,7 +6,10 @@ namespace Ms2.Formats.World;
 /// </summary>
 public static class OwnKoreanText
 {
-    public static readonly IReadOnlyDictionary<string, string> Rows = new Dictionary<string, string>
+    // in parts: one method with every row has a stack frame too large for a phone (docs/stack-frames.md)
+    public static readonly IReadOnlyDictionary<string, string> Rows = OwnWords.Joined(Rows1(), Rows2(), Rows3(), Rows4());
+
+    static Dictionary<string, string> Rows1() => new()
     {
         ["$s_ms2godot_bag_trade"] = "\uAC70\uB798",
         ["$s_ms2godot_bag_sell"] = "\uD310\uB9E4",
@@ -333,6 +336,10 @@ public static class OwnKoreanText
         ["$s_ms2godot_server_up"] = "\uC628\uB77C\uC778",
         ["$s_ms2godot_server_down"] = "\uC751\uB2F5 \uC5C6\uC74C",
         ["$s_ms2godot_server_ms"] = "{0} ms",
+    };
+
+    static Dictionary<string, string> Rows2() => new()
+    {
         ["$s_ms2godot_server_last"] = "\uCD5C\uADFC \uC811\uC18D",
         ["$s_ms2godot_server_empty"] = "\uC544\uC9C1 \uC11C\uBC84\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4",
         ["$s_ms2godot_server_empty_hint"] = "\uC774\uB984\uACFC \uC8FC\uC18C\uB85C \uC11C\uBC84\uB97C \uCD94\uAC00\uD558\uAC70\uB098 \uD63C\uC790 \uD50C\uB808\uC774\uD558\uC138\uC694.",
@@ -657,6 +664,10 @@ public static class OwnKoreanText
         ["$s_ms2godot_opt_window_edge_snapping"] = "\uCC3D \uAC00\uC7A5\uC790\uB9AC \uBD99\uC774\uAE30",
         ["$s_ms2godot_opt_windows_snap_to_screen_edges_and_to"] = "\uCC3D\uC774 \uD654\uBA74 \uAC00\uC7A5\uC790\uB9AC\uC640 \uB2E4\uB978 \uCC3D\uC5D0 \uBD99\uC2B5\uB2C8\uB2E4. Alt\uB97C \uB204\uB974\uACE0 \uB04C\uBA74 \uC790\uC720\uB86D\uAC8C \uC6C0\uC9C1\uC785\uB2C8\uB2E4.",
         ["$s_ms2godot_opt_world_map_zoom_animation"] = "\uC6D4\uB4DC\uB9F5 \uD655\uB300 \uC560\uB2C8\uBA54\uC774\uC158",
+    };
+
+    static Dictionary<string, string> Rows3() => new()
+    {
         ["$s_ms2godot_opt_the_world_map_glides_between_zoom"] = "\uC6D4\uB4DC\uB9F5\uC774 \uD655\uB300 \uB2E8\uACC4 \uC0AC\uC774\uB97C \uBD80\uB4DC\uB7FD\uAC8C \uC6C0\uC9C1\uC785\uB2C8\uB2E4.",
         ["$s_ms2godot_opt_default_on_off_the_originals_jump"] = "\uAE30\uBCF8\uAC12: \uCF1C\uC9D0. \uB044\uBA74 \uC6D0\uC791\uCC98\uB7FC \uBC14\uB85C \uBC14\uB01D\uB2C8\uB2E4.",
         ["$s_ms2godot_opt_message_box_close_fade"] = "\uBA54\uC2DC\uC9C0 \uCC3D \uC11C\uC11C\uD788 \uB2EB\uAE30",
@@ -980,6 +991,10 @@ public static class OwnKoreanText
         ["$s_ms2godot_say_n0_entries_of_the_file_were_left_out"] = "\uD30C\uC77C\uC758 \uD56D\uBAA9 {0}\uAC1C\uB97C \uC81C\uC678\uD588\uC2B5\uB2C8\uB2E4.",
         ["$s_ms2godot_say_n0_attached_cube_hangs_on_a_cube_the"] = "\uBD99\uC5B4 \uC788\uB294 \uD050\uBE0C {0}\uAC1C\uAC00 \uD30C\uC77C\uC5D0 \uC5C6\uB294 \uD050\uBE0C\uC5D0 \uB2EC\uB824 \uC788\uC2B5\uB2C8\uB2E4 (\uC9D1\uC5D0 \uC6D0\uB798 \uC788\uB358 \uAC83\uC77C \uC218 \uC788\uC2B5\uB2C8\uB2E4).",
         ["$s_ms2godot_say_n0_attached_cubes_hang_on_a_cube_the"] = "\uBD99\uC5B4 \uC788\uB294 \uD050\uBE0C {0}\uAC1C\uAC00 \uD30C\uC77C\uC5D0 \uC5C6\uB294 \uD050\uBE0C\uC5D0 \uB2EC\uB824 \uC788\uC2B5\uB2C8\uB2E4 (\uC9D1\uC5D0 \uC6D0\uB798 \uC788\uB358 \uAC83\uC77C \uC218 \uC788\uC2B5\uB2C8\uB2E4).",
+    };
+
+    static Dictionary<string, string> Rows4() => new()
+    {
         ["$s_ms2godot_say_your_furnishing_storage_holds_every"] = "\uB354 \uD544\uC694\uD55C \uC544\uC774\uD15C\uC774 \uAC74\uC124 \uBCF4\uAD00\uD568\uC5D0 \uBAA8\uB450 \uC788\uC2B5\uB2C8\uB2E4.",
         ["$s_ms2godot_say_missing_items"] = "\uC5C6\uB294 \uC544\uC774\uD15C:",
         ["$s_ms2godot_say_and_n0_more_see_the_chat_log"] = "\uC678 {0}\uAC1C (\uCC44\uD305\uCC3D \uCC38\uACE0)",

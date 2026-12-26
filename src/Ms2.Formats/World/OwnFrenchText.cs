@@ -7,7 +7,10 @@ namespace Ms2.Formats.World;
 /// </summary>
 public static class OwnFrenchText
 {
-    public static readonly IReadOnlyDictionary<string, string> Rows = new Dictionary<string, string>
+    // in parts: one method with every row has a stack frame too large for a phone (docs/stack-frames.md)
+    public static readonly IReadOnlyDictionary<string, string> Rows = OwnWords.Joined(Rows1(), Rows2(), Rows3(), Rows4());
+
+    static Dictionary<string, string> Rows1() => new()
     {
         ["$s_wedding_affinity_title"] = "Affection",
         ["$s_wedding_affinity_info_tab"] = "Gagner de l'affection",
@@ -303,6 +306,10 @@ public static class OwnFrenchText
         ["$s_ms2godot_opt_original_windows"] = "Fenêtres d'origine",
         ["$s_ms2godot_opt_draws_the_bag_the_character_window"] = "Affiche l'inventaire, la fenêtre du personnage, les compétences, la boutique, l'entrepôt, le journal de quêtes, les dialogues de PNJ, le chat, les infobulles, la mini-carte, tes bonus et la barre de cible avec les fenêtres de l'original, ce qui est plus lent.",
         ["$s_ms2godot_opt_default_off_on_the_original_chat"] = "Par défaut : désactivé. Activé = l'original. Chat, mini-carte, bonus et barre de cible changent aussitôt, le reste à la prochaine ouverture.",
+    };
+
+    static Dictionary<string, string> Rows2() => new()
+    {
         ["$s_ms2godot_opt_system_cursor"] = "Curseur système",
         ["$s_ms2godot_opt_your_system_draws_the_game_cursor_so"] = "Ton système dessine le curseur du jeu, qui ne traîne donc jamais derrière la souris.",
         ["$s_ms2godot_opt_default_off_off_the_game_draws_it_as"] = "Par défaut : désactivé. Désactivé = le jeu le dessine, comme l'original.",
@@ -595,6 +602,10 @@ public static class OwnFrenchText
         ["$s_ms2godot_opt_alert_on_whisper"] = "Murmure",
         ["$s_ms2godot_opt_alerts_on_whispers"] = "Avertit des murmures.",
         ["$s_ms2godot_opt_default_on_needs_a_taskbar_or_desktop"] = "Par défaut : activé. Nécessite l'alerte de la barre des tâches ou du bureau.",
+    };
+
+    static Dictionary<string, string> Rows3() => new()
+    {
         ["$s_ms2godot_opt_alert_on_party_invite"] = "Invitation de groupe",
         ["$s_ms2godot_opt_alerts_on_party_invites"] = "Avertit des invitations de groupe.",
         ["$s_ms2godot_opt_alert_on_trade_request"] = "Demande d'échange",
@@ -888,6 +899,10 @@ public static class OwnFrenchText
         ["$s_ms2godot_say_pin_n0"] = "Repère {0}",
         ["$s_ms2godot_say_map_pins_2"] = "Repères de carte",
         ["$s_ms2godot_say_no_pins_on_this_map_yet"] = "Pas encore de repère sur cette carte.",
+    };
+
+    static Dictionary<string, string> Rows4() => new()
+    {
         ["$s_ms2godot_say_choose_a_pin_first"] = "Choisis d'abord un repère.",
         ["$s_ms2godot_say_shift_click_on_the_minimap_sets_a_pin"] = "Maj+clic sur la mini-carte y pose un repère.",
         ["$s_ms2godot_say_choose_a_pin_to_rename_or_remove_it"] = "Choisis un repère pour le renommer ou le supprimer.",

@@ -23,6 +23,15 @@ public static class OwnWords
         return map;
     }
 
+    /// <summary>One table of the parts of a large one, in their order.</summary>
+    internal static Dictionary<string, string> Joined(params Dictionary<string, string>[] parts)
+    {
+        var all = new Dictionary<string, string>(parts.Sum(p => p.Count));
+        foreach (var part in parts)
+            foreach (var (key, text) in part) all[key] = text;
+        return all;
+    }
+
     /// <summary>Whether the text is one of ours with a row (for the tests).</summary>
     public static bool Has(string english) => english != null && keyOf.ContainsKey(english);
 

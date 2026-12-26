@@ -7,7 +7,10 @@ namespace Ms2.Formats.World;
 /// </summary>
 public static class OwnWordsText
 {
-    public static readonly IReadOnlyDictionary<string, string> Rows = new Dictionary<string, string>
+    // in parts: one method with every row has a stack frame too large for a phone (docs/stack-frames.md)
+    public static readonly IReadOnlyDictionary<string, string> Rows = OwnWords.Joined(Rows1(), Rows2(), Rows3());
+
+    static Dictionary<string, string> Rows1() => new()
     {
         // the option pages: names, choices and tooltips
         ["$s_ms2godot_opt_camera"] = "Camera",
@@ -319,6 +322,10 @@ public static class OwnWordsText
         ["$s_ms2godot_opt_default_classic_1_line_the_original"] = "Default: Classic (1 line, the original).",
         ["$s_ms2godot_opt_classic_1_line"] = "Classic (1 line)",
         ["$s_ms2godot_opt_n0_lines"] = "{0} lines",
+    };
+
+    static Dictionary<string, string> Rows2() => new()
+    {
         ["$s_ms2godot_opt_map_pins"] = "Map pins...",
         ["$s_ms2godot_opt_sets_names_and_removes_your_own_marks"] = "Sets, names and removes your own marks on this map's minimap.",
         ["$s_ms2godot_opt_shift_click_on_the_minimap_sets_one"] = "Shift+click on the minimap sets one there.",
@@ -629,6 +636,10 @@ public static class OwnWordsText
         ["$s_ms2godot_say_party_invite_from_n0"] = "Party invite from {0}.",
         ["$s_ms2godot_say_you_received_a_party_invite"] = "You received a party invite.",
         ["$s_ms2godot_say_trade_request"] = "Trade request",
+    };
+
+    static Dictionary<string, string> Rows3() => new()
+    {
         ["$s_ms2godot_say_trade_request_from_n0"] = "Trade request from {0}.",
         ["$s_ms2godot_say_you_received_a_trade_request"] = "You received a trade request.",
         ["$s_ms2godot_say_ready_check"] = "Ready check",
