@@ -18,6 +18,9 @@ public readonly record struct PlaceHit(int Part, int Index = 0)
     public bool Any => Part != WindowPart.None;
 }
 
+/// <summary>Where a link of a text stands. The window learns it from whoever lays the text out.</summary>
+public readonly record struct LinkBox(string Address, double X, double Y, double Width, double Height);
+
 /// <summary>Where a part is now, in the window's units, and what is on it.</summary>
 public struct Place
 {

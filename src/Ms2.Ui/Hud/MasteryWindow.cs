@@ -92,7 +92,6 @@ public sealed class MasteryWindow : PlacedWindow
 
     // ---- the links of the page, which stand where its text puts them
 
-    public readonly record struct LinkBox(string Address, double X, double Y, double Width, double Height);
     IReadOnlyList<LinkBox> links = [];
     /// <summary>Said by whoever lays the page's text out.</summary>
     public void SetLinks(IReadOnlyList<LinkBox> now)

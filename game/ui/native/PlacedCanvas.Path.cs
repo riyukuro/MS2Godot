@@ -11,9 +11,13 @@ public abstract partial class PlacedCanvas
     /// <summary>The symbols of a window's way: a reward with its piece of the way, the whole bar, and where the parts stand.</summary>
     protected sealed record PathArt(string Entity, string Way, PathLook Look)
     {
+        /// <summary>The goal of the beginning, null when it has none.</summary>
+        public string First { get; init; }
         internal string Level, Take, Begin;
         /// <summary>The item of a reward that is not reached is under a dark sheet.</summary>
         public bool Locks { get; init; }
+        /// <summary>The word on the button that takes a reward, null for one with a check.</summary>
+        public string TakeLabel { get; init; }
         internal void Read(NativePictures p) => (Level, Take, Begin) = (p.ClassOf(Entity, "m_level") ?? "", p.ClassOf(Entity, "m_receive") ?? "", p.ClassOf(Way, "m_starting") ?? "");
     }
 
@@ -21,6 +25,8 @@ public abstract partial class PlacedCanvas
     const int LockedPiece = 0, TakenPiece = 10;
     const int WayDepth = 1;
     const double GaugeHigh = 2;
+    /// <summary>How wide the button with a word is by itself.</summary>
+    const double TakeWide = 52;
     /// <summary>From where on in the button the check lies that is only faint while the button is off.</summary>
     protected const int CheckMark = 2;
     static readonly Func<string, string, bool> unnamed = static (n, _) => n == null;
@@ -36,7 +42,8 @@ public abstract partial class PlacedCanvas
         if (a.Locks) Only(p, a.Entity, "m_lock");
         Only(p, a.Entity, "m_point"); Only(p, a.Way, "m_pc");
         p.Fitted(a.Entity, "m_gauge", 0, At(a.Look.WayWide, GaugeHigh));
-        AskCheck(p, a.Take); Rests(p, a.Level);
+        if (a.TakeLabel == null) AskCheck(p, a.Take); else AskStretched(p, a.Take, PathLook.TakeWidth / TakeWide);
+        Rests(p, a.Level);
         AskSlots(p);
     }
 
@@ -82,6 +89,6 @@ public abstract partial class PlacedCanvas
     }
 
     /// <summary>The picture of the button that takes a reward, or of its goal.</summary>
-    protected static Face TakeFace(PathArt a) => new(a.Take) { Fades = CheckMark };
-    protected static Face GoalFace(PathArt a, RewardPath path, int i, bool selected = false) => new(a.Level, path[i].Label) { Selected = selected, Off = At(0, PathLook.Drop + 132 - PathLook.LevelY) };
+    protected static Face TakeFace(PathArt a) => a.TakeLabel == null ? new(a.Take) { Fades = CheckMark } : new(a.Take, a.TakeLabel) { Wide = TakeWide };
+    protected static Face GoalFace(PathArt a, RewardPath path, int i, bool selected = false) => new(a.Level, i < 0 ? a.First : path[i].Label) { Selected = selected, Off = At(0, PathLook.Drop + 132 - PathLook.LevelY) };
 }

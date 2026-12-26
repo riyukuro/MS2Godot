@@ -26,6 +26,7 @@ public sealed class RewardPath
     /// <summary>How much of the way from the reward before to this one is done.</summary>
     public double PartOf(int i)
     {
+        for (int n = 0; n < i; n++) if (rewards[n].Goal > Reached) return 0;        // the way ends at the first goal that is not reached, whatever comes after it
         int from = i > 0 ? rewards[i - 1].Goal : 0, to = rewards[i].Goal;
         return to <= from ? Reached >= to ? 1 : 0 : Math.Clamp((double)(Reached - from) / (to - from), 0, 1);
     }
@@ -75,10 +76,12 @@ public sealed record PathLook(double SlotX, double Lead, int Page = 0)
     }
 
     /// <summary>The places of the rewards that show, with the window's numbers for the item, the button that takes it and the goal under it
-    /// (0: the goal is only a text). <paramref name="pick"/>: a press on the goal does something, so the pad stops there too.</summary>
-    public void Lay(PlaceList into, int list, RowList rows, RewardPath path, int slot, int take, int level, Func<int, bool> can, bool pick = false)
+    /// (0: the goal is only a text). <paramref name="pick"/>: a press on the goal does something, so the pad stops there too.
+    /// <paramref name="first"/>: the beginning has a goal of its own, numbered -1.</summary>
+    public void Lay(PlaceList into, int list, RowList rows, RewardPath path, int slot, int take, int level, Func<int, bool> can, bool pick = false, bool first = false)
     {
         into.Begin(list);
+        if (first && rows.First == 0 && rows.Count > 0) { into.In(0); into.Add(level, -1, rows.XOf(0) + Lead, rows.Y + LevelY, LevelWidth, LevelHeight, -1, pad: pick); }
         for (int row = Math.Max(1, rows.First); row < rows.End; row++)
         {
             into.In(row);
@@ -92,4 +95,11 @@ public sealed record PathLook(double SlotX, double Lead, int Page = 0)
 
     /// <summary>Moves the way until reward <paramref name="i"/> stands where the way begins, as the original opens.</summary>
     public void ShowFrom(RowList list, int i) => list.Bar.MoveTo((int)((i + 1) * Step));
+    /// <summary>The reward before the first one the player is not beyond stands first.</summary>
+    public void ShowBefore(RowList list, RewardPath path)
+    {
+        int i = 0;
+        while (i < path.Count && path[i].Goal < path.Reached) i++;
+        ShowFrom(list, i - 1);
+    }
 }

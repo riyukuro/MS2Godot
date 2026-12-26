@@ -21,6 +21,19 @@ sealed partial class PhonePageCanvas : PhoneCanvas
         Name = NodeName;
     }
 
+    WindowFilm film;
+    /// <summary>The movie that plays (checks).</summary>
+    internal VideoPlayerNode Film => film?.Player;
+
+    protected override void Fill()
+    {
+        base.Fill();
+        var plays = (Page as PhoneProgressWindow)?.Film;
+        if (plays == null && film == null) return;
+        film ??= new WindowFilm(this, assets.Packs);
+        if (plays is { } f && Above(f.Area) is { } over) film.Show(over, new Rect2(f.Box.X, f.Box.Y, f.Box.W, f.Box.H), f.Movie); else film.Show(null, default, "");
+    }
+
     readonly BagSlotLook look = new();
     readonly List<(string Name, object Value)> members = new();
     protected override BagSlotLook LookOf(PhoneArea area, PhonePart part)

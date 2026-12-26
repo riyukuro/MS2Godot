@@ -198,11 +198,16 @@ public abstract class PlacedWindow : IDrawnWindow
 
     public void MouseMove(double x, double y)
     {
+        var (byX, byY) = (x - mouseX, y - mouseY);
         (mouseX, mouseY, lit) = (x, y, default);
+        if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
         if (Field is { Dragging: true } f) { f.Drag(x - FieldX); return; }
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
     }
+
+    /// <summary>The mouse moved while a part is held.</summary>
+    protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
 
     public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = default; }
 

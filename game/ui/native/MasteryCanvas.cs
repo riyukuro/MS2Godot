@@ -16,6 +16,8 @@ public sealed partial class MasteryCanvas : PlacedCanvas
     const int Runes = 10, AllSlots = 10, OtherJob = 10;
     /// <summary>The depth from which a row has its light, a cell its own.</summary>
     const int RowLight = 7, CellLight = 5;
+    /// <summary>Where a tab's word begins, the room behind it and the width of the sign of a waiting reward.</summary>
+    const double TabTextX = 13, GiftGap = 5, GiftWide = 25;
     const double GaugeWide = 540, GaugeHigh = 24;
     const float FadedRow = 0.4f;
     static readonly StringName NodeName = "MasteryCanvas";
@@ -92,7 +94,10 @@ public sealed partial class MasteryCanvas : PlacedCanvas
             if (!view.HasTab(i)) continue;
             var at = At(MasteryWindow.TabX + i * MasteryWindow.TabWidth, MasteryWindow.TabY);
             DrawPicture(Over, pics.Get(Icon(pics), 10 * i), at + (pics.PlaceOf(Tab, "icon") ?? At(132, 8)));
-            if (view.Waits(i)) DrawPicture(Over, pics.Get(Gift(pics), 0), at + (pics.PlaceOf(Tab, "reward") ?? At(53, 18)));
+            if (!view.Waits(i)) continue;
+            // the sign of a waiting reward stands behind the word
+            var t = Named(pics.Part(Tab, "face", words, 0, Transform2D.Identity, to: TabLight - 1), TextField);
+            DrawPicture(Over, pics.Get(Gift(pics), 0), at + At(Math.Min(TabTextX + DrawnWidth(t, assets.Str(TabWord(i))) + GiftGap, MasteryWindow.TabWidth - GiftWide), 18));
         }
         // the note that rewards may hold chances, in the languages whose table has it
         if (assets.Str(Chance) is var note && note != Chance)
@@ -121,7 +126,7 @@ public sealed partial class MasteryCanvas : PlacedCanvas
 
     // ---- the page
 
-    readonly List<MasteryWindow.LinkBox> links = new();
+    readonly List<LinkBox> links = new();
 
     void DrawPage(DrawLayer back, DrawLayer l)
     {
@@ -137,7 +142,11 @@ public sealed partial class MasteryCanvas : PlacedCanvas
         var at = At(MasteryWindow.PageX, win.PageY);
         var ground = PageOf(pics, symbol, frame);
         DrawPicture(back, ground, at);
-        foreach (var t in ground.Texts) if (t.Initial is ['$', ..]) DrawWrapped(l, t, assets.Str(t.Initial), at);
+        foreach (var t in ground.Texts) if (t.Initial is ['$', ..] && assets.Str(t.Initial) is var word)
+        {
+            // one of them brings its colour in the global version
+            if (word.Contains('<')) DrawRich(l, t, word, at, shrinks: true); else DrawWrapped(l, t, word, at);
+        }
         var icon = at + At(18, p.Kind == MasteryPageKind.Craft ? 15 : 21);
         if (BagSlotLook.GradeSymbol(p.Rank) is { } rank) DrawPicture(back, pics.Get(rank), icon);
         GroundIcon(new Rect2(icon, At(60, 60)), p.Icon);
@@ -174,12 +183,7 @@ public sealed partial class MasteryCanvas : PlacedCanvas
     {
         var block = BlockOf(t, html);
         DrawBlock(l, t, block, at);
-        var corner = at + t.Rect.Position + new Vector2(TextPainter.Gutter, TextPainter.Gutter);
-        foreach (var link in block.Links)
-        {
-            var line = block.Lines[link.Line];
-            if (line.Top < t.Rect.Size.Y) links.Add(new(link.Url, corner.X + link.From, corner.Y + line.Top, link.To - link.From, line.Height));
-        }
+        AddLinks(links, block, t, at);
     }
 
     // ---- the parts

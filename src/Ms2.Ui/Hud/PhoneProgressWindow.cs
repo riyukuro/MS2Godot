@@ -19,6 +19,9 @@ public abstract class PhoneProgressWindow : PhoneWindow
 
     protected PhoneProgressWindow(PhoneKit kit) : base(kit) { }
 
+    /// <summary>The movie that plays on the page and where, null for none.</summary>
+    public virtual (PhoneArea Area, PhoneRect Box, string Movie)? Film => null;
+
     /// <summary>The page covers the screen and Back closes its innermost box.</summary>
     protected void Take(WindowView view)
     {
@@ -69,6 +72,23 @@ public abstract class PhoneProgressWindow : PhoneWindow
         var l = a.List;
         l.Bar = l.Content > l.View.H ? new PhoneRect(a.Box.Right - M.S(11), l.View.Y, M.S(6), l.View.H) : default;
         l.Sized();
+    }
+
+    /// <summary>The places and the persons a text names, as buttons below the lines of the area's list.</summary>
+    protected void AddLinks(PhoneArea a, string html, Action<string> follow)
+    {
+        var links = PhoneQuestWindow.Links(html);
+        if (links.Count == 0) return;
+        var l = a.List;
+        int g = M.Gap, y = l.Content + 2 * g, half = (l.View.W - g) / 2;
+        for (int i = 0; i < links.Count; i++)
+        {
+            string address = links[i].Address;
+            l.Parts.Add(Kit.Button("link " + Id(i), new PhoneRect(i % 2 * (half + g), y + i / 2 * (M.Tap + g), links.Count == 1 ? l.View.W : half, M.Tap), PhoneMarkup.Text(links[i].Name), () => follow(address), size: M.S(38)));
+        }
+        l.Content = y + (links.Count + 1) / 2 * (M.Tap + g) - g;
+        l.Row = M.Tap + g;
+        Barred(a);
     }
 
     // ---- the panel of an item
@@ -123,16 +143,25 @@ public abstract class PhoneProgressWindow : PhoneWindow
 
     // ---- the rewards on a way
 
-    /// <summary>The rewards from the top to the bottom, each with its goal, how far the player is on the way to it, and its button.</summary>
-    protected void BuildPath(PhoneArea a, PhoneRect view, RewardPath path, Func<int, bool> can, Action<int> take, string takeLabel, Action<int> look = null)
+    /// <summary>The rewards from the top to the bottom, each with its goal, how far the player is on the way to it, and its button.
+    /// <paramref name="first"/>: the goal of the beginning, numbered -1, when it has one.</summary>
+    protected void BuildPath(PhoneArea a, PhoneRect view, RewardPath path, Func<int, bool> can, Action<int> take, string takeLabel, Action<int> look = null, Func<int, bool> chosen = null, string first = null)
     {
         var l = a.List;
-        int g = M.Gap, slot = Math.Max(M.S(150), M.Tap), high = Rows(l, view, Math.Max(slot + 2 * g, M.Tap + M.S(60) + 3 * g), path.Count), button = Math.Max(M.S(270), M.Tap);
+        int g = M.Gap, slot = Math.Max(M.S(150), M.Tap), high = Rows(l, view, Math.Max(slot + 2 * g, M.Tap + M.S(60) + 3 * g), path.Count + (first != null ? 1 : 0)), button = Math.Max(M.S(270), M.Tap);
+        if (first != null)
+        {
+            var p = Card("goal start", new PhoneRect(0, 0, view.W, high), () => look(-1), chosen(-1) ? PhoneLook.CardOn : PhoneLook.Card);
+            p.Chosen = chosen(-1);
+            Kit.Put(p, PhoneMarkup.Text(first), M.S(42), PhoneKit.Gold, 2 * g + slot, high / 2, view.W - slot - 4 * g);
+            l.Parts.Add(p);
+        }
         for (int i = 0; i < path.Count; i++)
         {
             int n = i;
             var r = path[i];
-            var p = Card("goal " + Id(r.Id), new PhoneRect(0, i * l.Row, view.W, high), look == null ? null : () => look(n), r.State == PathState.Ready ? PhoneLook.CardOn : PhoneLook.Card);
+            var p = Card("goal " + Id(r.Id), new PhoneRect(0, (first != null ? i + 1 : i) * l.Row, view.W, high), look == null ? null : () => look(n), (chosen?.Invoke(i) ?? r.State == PathState.Ready) ? PhoneLook.CardOn : PhoneLook.Card);
+            p.Chosen = chosen?.Invoke(i) == true;
             p.Key = Id(r.Id);
             int x = 2 * g + slot, y = p.Box.Y, room = view.W - x - 2 * g;
             Kit.Put(p, PhoneMarkup.Text(r.Label), M.S(42), r.State == PathState.Locked ? PhoneKit.White : PhoneKit.Gold, x, y + g + M.S(26), room);
@@ -147,12 +176,29 @@ public abstract class PhoneProgressWindow : PhoneWindow
         Barred(a);
     }
 
-    /// <summary>Puts the reward the player is at in sight.</summary>
-    protected static void ShowNext(PhoneArea a, RewardPath path)
+    /// <summary>Items under each other, each a card with its name; a tap tells about it.</summary>
+    protected void BuildItems(PhoneArea a, PhoneRect view, IReadOnlyList<ItemInfoSlot> items, int slot)
+    {
+        var l = a.List;
+        int g = M.Gap, high = Rows(l, view, slot + 2 * g, items.Count);
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            var p = Card("card " + Id(i), new PhoneRect(0, i * l.Row, view.W, high), () => ShowItem(item, a));
+            string name = Shown.Model.Tables.ItemName(item.Item?.Data.Id ?? 0) ?? "";
+            Kit.Put(p, PhoneMarkup.Text(name), M.S(42), PhoneKit.White, 2 * g + slot, p.Box.Y + high / 2, view.W - slot - 4 * g, cut: true);
+            l.Parts.Add(p);
+            l.Parts.Add(ItemAt("item " + Id(i), new PhoneRect(g, p.Box.Y + (high - slot) / 2, slot, slot), item, a));
+        }
+        Barred(a);
+    }
+
+    /// <summary>Puts the reward the player is at in sight. <paramref name="before"/>: so many cards stand before the first one.</summary>
+    protected static void ShowNext(PhoneArea a, RewardPath path, int before = 0)
     {
         if (path.Count == 0) return;
         // whole cards show, the one of the reward among the first
-        int shown = Math.Max(1, (a.List.View.H + a.List.Row / 2) / a.List.Row), first = Math.Clamp(path.Next - shown / 2, 0, Math.Max(0, path.Count - shown));
+        int shown = Math.Max(1, (a.List.View.H + a.List.Row / 2) / a.List.Row), first = Math.Clamp(path.Next + before - shown / 2, 0, Math.Max(0, path.Count + before - shown));
         a.List.Scroll.Jump(first * a.List.Row);
     }
 }

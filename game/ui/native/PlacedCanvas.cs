@@ -127,11 +127,15 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     protected virtual string BarOf(int list) => WoodBar;
     /// <summary>The bar of a list that has nothing to scroll shows all the same.</summary>
     protected virtual bool BarStays(int list) => true;
+    /// <summary>The list is in the box that lies over the window, over what <see cref="DrawBox"/> puts behind.</summary>
+    protected virtual bool InBox(int list) => false;
     /// <summary>The words an empty text field shows.</summary>
     protected virtual string EntryHint => null;
     protected virtual Color HintColor => new(0xaaaaaaff);
     protected virtual string EntrySymbol => Entry;
     protected virtual float LightY => TitleLightY;
+    /// <summary>A light goes over the title bar.</summary>
+    protected virtual bool HasLight => true;
 
     // ---- the pictures
 
@@ -148,9 +152,10 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         foreach (double h in heights) p.Fitted(bar, "track", 0, At(width, h));
     }
     /// <summary>The states of a symbol at the size a place gives it, and at its own for its text.</summary>
-    protected static void AskStretched(NativePictures p, string symbol, double by, double byHeight = 1)
+    protected static void AskStretched(NativePictures p, string symbol, double by, double byHeight = 1, Func<string, string, bool> part = null)
     {
         var size = Scaled(by, byHeight);
+        if (part != null) { Rests(p, symbol, f => { p.Part(symbol, "face", part, f, size); p.Part(symbol, "face", part, f, Transform2D.Identity); }); return; }
         Rests(p, symbol, f => { p.Get(symbol, f, size); p.Get(symbol, f); });
     }
 
@@ -165,6 +170,17 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     /// <summary>A frame of a child that has no class of its own, where the symbol has the child in its frame <paramref name="outer"/>.</summary>
     protected static NativePicture ChildAt(NativePictures p, string symbol, string child, int frame, int outer = 0) => p.Part(symbol, child, anyOf, frame, Transform2D.Identity, within: child, outer: outer);
 
+    /// <summary>The links of a laid out text, as far as its field shows them.</summary>
+    protected static void AddLinks(List<LinkBox> into, RichText block, PictureText t, Vector2 at)
+    {
+        var corner = at + t.Rect.Position + new Vector2(TextPainter.Gutter, TextPainter.Gutter);
+        foreach (var link in block.Links)
+        {
+            var line = block.Lines[link.Line];
+            if (line.Top < t.Rect.Size.Y) into.Add(new(link.Url, corner.X + link.From, corner.Y + line.Top, link.To - link.From, line.Height));
+        }
+    }
+
     /// <summary>A text that may be a "$key".</summary>
     protected string Words(string s) => s is ['$', ..] ? assets.Str(s) : s;
 
@@ -176,33 +192,41 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         lists = new ListView[win.Lists.Count];
         for (int i = 0; i < lists.Length; i++)
         {
-            var v = lists[i] = new ListView { List = win.Lists[i], Cut = NewLayer() };
-            v.Moved = NewLayer(inside: v.Cut);
+            if (!InBox(i)) MakeList(i);
         }
         iconRoot = NewLayer();
         onGround.Root = NewLayer();
         front = NewLayer();
-        onWindow = new Group { Root = NewLayer() };
-        over = NewLayer();
-        for (int i = 0; i < lists.Length; i++)
-        {
-            var v = lists[i];
-            v.Bar = BarOf(i);
-            v.Track = NewLayer();
-            int list = i;
-            v.Up = NewPart(v.Bar + "/upArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y)));
-            v.Down = NewPart(v.Bar + "/downArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y + v.List.Bar.Arrow + v.List.Bar.Track)));
-            v.Thumb = NewPart(v.Bar + "/thumb", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, Scaled(1, v.List.Bar.ThumbHeight / pics.Get(p.Symbol).Bounds.Size.Y)), At(v.List.Bar.X, v.List.Bar.ThumbY)));
-        }
         if (win.Field != null)
         {
             line = NewPart(EntrySymbol, 0, DrawEntry);
             entry = NewLayer();
             field = NewField(entry, win.Field);
         }
+        // a button may stand on the line that is written in
+        onWindow = new Group { Root = NewLayer() };
+        over = NewLayer();
+        for (int i = 0; i < lists.Length; i++) if (!InBox(i)) MakeBar(i);
         boxBack = NewLayer();
+        for (int i = 0; i < lists.Length; i++) if (InBox(i)) { MakeList(i); MakeBar(i); }
         onBox = new Group { Root = NewLayer() };
         boxFront = NewLayer();
+    }
+
+    void MakeList(int i)
+    {
+        var v = lists[i] = new ListView { List = win.Lists[i], Cut = NewLayer() };
+        v.Moved = NewLayer(inside: v.Cut);
+    }
+
+    void MakeBar(int i)
+    {
+        var v = lists[i];
+        v.Bar = BarOf(i);
+        v.Track = NewLayer();
+        v.Up = NewPart(v.Bar + "/upArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y)));
+        v.Down = NewPart(v.Bar + "/downArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y + v.List.Bar.Arrow + v.List.Bar.Track)));
+        v.Thumb = NewPart(v.Bar + "/thumb", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, Scaled(1, v.List.Bar.ThumbHeight / pics.Get(p.Symbol).Bounds.Size.Y)), At(v.List.Bar.X, v.List.Bar.ThumbY)));
     }
 
     protected override void Fill()
@@ -211,7 +235,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         if ((m & PlacedMarks.Content) != 0)
         {
             back.Clear(); sweep.Clear(); front.Clear(); over.Clear(); boxBack.Clear(); boxFront.Clear();
-            DrawTitleLight(back, sweep, LightY);
+            if (HasLight) DrawTitleLight(back, sweep, LightY);
             onGround.Used = iconsUsed = 0;
             DrawGround(back, front);
             RestEmpty(onGround);
@@ -292,11 +316,12 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     }
 
     /// <summary>An icon in a row, between what is under and over its buttons.</summary>
-    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null)
+    /// <param name="cut">A picture wider than its box loses its sides.</param>
+    protected void RowIcon(RowView r, Rect2 box, string path, Color? tone = null, bool cut = false)
     {
         if (r.IconsUsed == r.Icons.Count) r.Icons.Add(NewLayer(inside: r.IconRoot));
         RenderingServer.CanvasItemSetSelfModulate(r.Icons[r.IconsUsed].Id, tone ?? Colors.White);
-        DrawIcon(r.Icons[r.IconsUsed++], box, path);
+        DrawIcon(r.Icons[r.IconsUsed++], box, path, cut);
     }
 
     /// <summary>All of a row shows as a shade of itself.</summary>
@@ -307,9 +332,10 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     }
 
     /// <summary>An icon on the window itself (<see cref="DrawGround"/>), under what is drawn in front.</summary>
-    protected void GroundIcon(Rect2 box, string path)
+    protected void GroundIcon(Rect2 box, string path, Color? tone = null)
     {
         if (iconsUsed == icons.Count) icons.Add(NewLayer(inside: iconRoot));
+        RenderingServer.CanvasItemSetSelfModulate(icons[iconsUsed].Id, tone ?? Colors.White);
         DrawIcon(icons[iconsUsed++], box, path);
     }
 

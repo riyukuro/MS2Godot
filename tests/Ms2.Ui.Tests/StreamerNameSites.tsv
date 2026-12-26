@@ -377,6 +377,8 @@ src/Ms2.Ui/Hud/PhonePartyRegisterWindow.cs	name	1	not a name: the label of a lin
 src/Ms2.Ui/Hud/PhonePartySearchWindow.cs	r.Leader	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhonePlayerTradeWindow.cs	tip.TryGetValue("tooltip", out object name) ? name : null	-	game data
 src/Ms2.Ui/Hud/PhoneProgressWindow.cs	"far " + name	1	not drawn: the part's own name
+src/Ms2.Ui/Hud/PhoneProgressWindow.cs	links[i].Name	-	game data
+src/Ms2.Ui/Hud/PhoneProgressWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneQuestWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneRevivalWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneSystemMenuWindow.cs	name	-	game data
