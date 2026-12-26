@@ -571,6 +571,7 @@ public sealed class ItemPreviewController : UiController
             case "onavatarmousemove":
             case "onavatarskincolor":
             case "onavatarclickpose":
+                Picked(name, args);
                 if (AvatarEvent != null && AvatarEvent(name, args)) return true;
                 if (Avatar == AvatarKind.Pet && PetAvatar != null) return PetAvatar.OnCallback(name, args);
                 if (AvatarControl == null) return false;
@@ -580,13 +581,27 @@ public sealed class ItemPreviewController : UiController
         }
     }
 
+    /// <summary>What the movie's lists picked, kept for the window that may be drawn in its place.</summary>
+    void Picked(string name, object[] args)
+    {
+        if (Avatar != AvatarKind.Pc || args.Length == 0) return;
+        if (name.Equals("OnAvatarClickPose", StringComparison.OrdinalIgnoreCase)) Pose = Math.Clamp(AvatarControl.Int(args[0]), 0, PreviewBoard.PoseCount - 1);
+        else if (name.Equals("OnAvatarSkinColor", StringComparison.OrdinalIgnoreCase))
+        {
+            var (color0, color1) = (AvatarControl.UInt(args[0]), args.Length > 1 ? AvatarControl.UInt(args[1]) : 0);
+            bool Is(int i) => i < skins.Count && skins[i].Color0 == color0 && skins[i].Color1 == color1;
+            if (Is(Skin)) return;       // two of the list may be the same colour
+            for (int i = 0; i < skins.Count; i++) if (Is(i)) { Skin = i; return; }
+        }
+    }
+
     /// <summary>vfunc_26 / vfunc_67: the render target released, the preview cleared.</summary>
     public override void Close()
     {
         if (closing) return;
         closing = true;
         UnloadRenderTarget();
-        if (Native != null) model?.UnregisterItemSlot(TypeName);
+        model?.UnregisterItemSlot(TypeName);      // also when the movie took the drawn window's place
         Source = Shown = null;
         resolvedData = null;
         PackageActionData = null;

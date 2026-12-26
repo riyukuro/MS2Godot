@@ -168,6 +168,34 @@ public class ItemPreviewDrawnTests
 
     [GameData]
     [Test]
+    public void WhatWasPickedInTheMovieIsPickedInTheDrawnWindow()
+    {
+        var r = new Rig(BoardLook.Movie, OtherGender);
+        int own = r.C.SkinColors.Count - 1;
+        r.C.OnCallback("onAvatarSkinColor", [(double)r.C.SkinColors[own].Color0, (double)r.C.SkinColors[own].Color1]);
+        r.C.OnCallback("onAvatarClickPose", [2.0]);
+        r.Switch(BoardLook.Desktop);
+        Assert.That((r.Board.Pose, r.Board.Skin), Is.EqualTo((2, own)));
+        r.Figure.Clear();
+        r.C.Dressed();
+        Assert.That(r.Figure, Is.EqualTo(new[] { $"skin {Skin0:X} {Skin1:X}", "pose 2" }));
+        r.Pose(0);
+        Assert.That(r.Figure[^1], Is.EqualTo("pose 0"), "the first pose can be picked again");
+    }
+
+    [GameData]
+    [Test]
+    public void AWindowClosedAsTheMovieLeavesNoSlotOfTheDrawnOne()
+    {
+        var r = new Rig(BoardLook.Desktop, OtherGender);
+        Assert.That(r.Model.ItemSlots, Does.ContainKey(r.C.TypeName));
+        r.Switch(BoardLook.Movie);
+        r.C.Close();
+        Assert.That(r.Model.ItemSlots, Does.Not.ContainKey(r.C.TypeName));
+    }
+
+    [GameData]
+    [Test]
     public void TheFigureTurnsAndComesNearer([ValueSource(nameof(Looks))] BoardLook look)
     {
         var r = new Rig(look, static d => d.IsEquip && d.IsGenderAllowed(0));

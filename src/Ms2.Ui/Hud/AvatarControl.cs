@@ -310,13 +310,13 @@ public sealed class AvatarControl
         if (pose > 0) PoseChanged?.Invoke(pose);
     }
 
-    static uint UInt(object o) => o switch
+    internal static uint UInt(object o) => o switch
     {
         uint u => u, int i => (uint)i, double d => (uint)(long)d, float f => (uint)(long)f, long l => (uint)l,
         string s when uint.TryParse(s, out uint n) => n, _ => 0u,
     };
 
-    static int Int(object o) => o switch
+    internal static int Int(object o) => o switch
     {
         int i => i, uint u => (int)u, double d => (int)d, float f => (int)f, long l => (int)l, bool b => b ? 1 : 0,
         string s when int.TryParse(s, out int n) => n, _ => 0,
