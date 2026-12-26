@@ -61,6 +61,9 @@ gate="$root/tools/PerfGate/bin/Debug/net8.0/PerfGate.dll"
 libs=$(dotnet "$gate" images "$root/game/.godot/mono/temp/bin/Debug") || exit 2
 echo "perfgate: $libs libraries, each with an image of its build"
 cd "$root/game"
+# an engine without the patches the game needs plays no animation: every number would be too good
+timeout 120 "$godot" --headless --audio-driver Dummy --path . -- --engine-check > "$scratch/engine.log" 2>&1 \
+  || { grep -a -m1 '^engine: ' "$scratch/engine.log" >&2; echo "perfgate: $godot is not the engine this tree needs ($scratch/engine.log)" >&2; exit 2; }
 # setup: stops at its first "flow:" line (the launcher), as a player's first launch would go on to log in.
 # It gets the launch arguments too: data with several languages asks for one first, which only --language answers here
 timeout 600 "$godot" --headless --audio-driver Dummy --path . res://setup.tscn -- ${PERFGATE_ARGS-} > "$scratch/setup.log" 2>&1 & p=$!

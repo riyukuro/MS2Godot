@@ -1326,11 +1326,12 @@ public sealed partial class FieldBuilder
             {
                 // A triangle's front is its PhysX normal (v1 - v0) x (v2 - v0); Godot takes Plane(v0, v1, v2), the
                 // opposite, so each triangle goes in as (v0, v2, v1). The CCT's triangle sweeps test a triangle from
-                // its front only unless it carries TCF_DOUBLE_SIDED (NxUtilLib.h:17-24, the flags getTriangle fills,
-                // CharacterControllerCallbacks.cpp:173), and no MS2 NiPhysXMeshDesc sets NX_MESH_DOUBLE_SIDED (Mesh
-                // Flags 0), so a triangle mesh is one-sided: a capsule inside a closed prop's volume touches none of
-                // it. A convex shape's hull triangles go to the sweeps with edge flags 7 and no TCF_DOUBLE_SIDED
-                // (outputConvexToStream, CharacterControllerCallbacks.cpp:367), so they are one-sided too.
+                // its front only unless the mesh is double-sided (in the published PhysX 4.1, whose licence is in
+                // NxController.cs: PxMeshGeometryFlag::eDOUBLE_SIDED, PxTriangleMeshGeometry.h:57, and the sweeps' hit
+                // flags without eMESH_BOTH_SIDES, CctCharacterController.cpp:71-79), and no MS2 NiPhysXMeshDesc sets that
+                // flag (Mesh Flags 0), so a triangle mesh is one-sided: a capsule inside a closed prop's volume touches
+                // none of it. A convex shape goes to the sweeps as its hull's triangles (outputConvexToStream,
+                // CctCharacterControllerCallbacks.cpp:772), one-sided too.
                 var faces = new Vector3[cm.Triangles.Length];
                 for (int i = 0; i < faces.Length; i++)
                 {

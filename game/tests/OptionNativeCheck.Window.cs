@@ -51,7 +51,7 @@ public partial class OptionNativeDriver
     /// </summary>
     async Task Switching()
     {
-        Settings.OriginalInventory = false;     // a run before this one may have saved it
+        Settings.OriginalInventory = Settings.ScreenReader = false;     // a run before this one may have saved it
         await Open();
         if (await Reach("m_originalInventory") is not { } original) return;
         int page = PageNow;
@@ -73,6 +73,24 @@ public partial class OptionNativeDriver
         Check(Window != null && Host is { IsClosed: false }, "without the option the new window is back at once");
         Check(PageNow == page, $"the new window shows page {PageNow}, not {page}");
         await Reopened("native");
+
+        // the screen reader reads the movie: ticked in the window itself, as the option above
+        Host.ShowTab(page);
+        if (await Reach("m_screenReader") is not { } reader) return;
+        page = PageNow;
+        await Press(Window.BoxOf(reader), .05);
+        await Press(OptionWindow.ApplyBox);
+        await Frames(20);
+        Check(Settings.ScreenReader && Window == null && View.Movie != null && Host is { IsClosed: false }, "with the screen reader the window it can read is there at once");
+        Check(PageNow == page, $"it shows page {PageNow}, not {page}");
+        await Reopened("original");
+        Settings.ScreenReader = false;
+        ScreenReaderLayer.Sync();
+        View.DrawingChanged();
+        await Frames(20);
+        Check(Window != null && Host is { IsClosed: false }, "without it the new window is back at once");
+        Host.ShowTab(page);
+        await Frames(5);
 
         // a list that is open: its place, and that Escape takes it first
         var (name, number) = Window.Form.Groups.SelectMany(g => g.Sheets).Where(s => s.Listed).Select(s => Host.ShowTab(s.Index) && !Window.OnKeys

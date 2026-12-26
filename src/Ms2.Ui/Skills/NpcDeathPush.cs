@@ -57,7 +57,7 @@ public static class NpcDeathPush
     /// bool to false and every one of the 32x32 group pair flags to 1, and the pair filter (@0x180012060) collides when
     /// ((G0 AND K0) AND (G1 AND K1)) != 0 equals that bool: 0 == false, so every pair collides whatever the groupsMask. The
     /// box's s_aDeadGroupMask bit (:217, :1760) filters nothing: the boxes bump each other, and every controller's kinematic
-    /// capsule (the CCT's proxy actor, NxCharacter CapsuleController.cpp, collision kept on for dynamic shapes) pushes them.
+    /// capsule (the controller's proxy actor, Controller::createProxyActor in the published PhysX 4.1, CctController.cpp:201) pushes them.
     /// </summary>
     public const uint BoxMask = 0x7FF;
 

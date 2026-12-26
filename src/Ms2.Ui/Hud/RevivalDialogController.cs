@@ -93,8 +93,10 @@ public sealed class RevivalEnvironment
     public Action NextBox = MessageBoxQueue.Next;
     /// <summary>FUN_140d73c60(box).</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
-    /// <summary>A box's tag change on the shown box (ShowOrReplaceByTag).</summary>
-    public Action<MessageBoxData> ReplaceBox = MessageBoxQueue.Show;
+    /// <summary>The open question has a new text (ShowOrReplaceByTag).</summary>
+    public Action<MessageBoxData> ReplaceBox = MessageBoxQueue.Renew;
+    /// <summary>Takes one box back unanswered (the client leaves it on the screen).</summary>
+    public Action<MessageBoxData> CloseBox = MessageBoxQueue.Withdraw;
 
     // ---- HUD layout coordination (client improvement over uirevivaldialog.cpp:250-254) ----
     /// <summary>True while a boss UIUpperHpBar is visible; false keeps the original alignment.</summary>
@@ -134,6 +136,53 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
 
     public RevivalEnvironment Env { get; } = new();
 
+    /// <summary>The dialog drawn by the engine (null: the movie draws it).</summary>
+    public IRevivalWindow Native { get; set; }
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+
+    // ---- one press, one request (the client has no such guard)
+    //
+    // One press is one request: a button waits after its own, so that a second press asks for nothing more. A refused revive can
+    // stay without any answer, so the wait ends by itself. The dialog is a new one at the next death.
+
+    /// <summary>How long a button waits for the revive after its request: a refused one can be tried again.</summary>
+    public const uint FreeWaitMs = 2000, PaidWaitMs = 10000;
+    public Func<uint> Now = static () => (uint)Environment.TickCount;
+    uint? sentAt;
+    /// <summary>A revive was asked for and the button (1 free, 2 paid) does not ask again yet.</summary>
+    public bool Waits(int button) => sentAt is { } at && Now() - at < (button == 2 ? PaidWaitMs : FreeWaitMs);
+
+    void Ask(IOutPacket revive)
+    {
+        sentAt = Now();
+        Env.Send(revive);
+        ShowWaiting();
+    }
+
+    // ---- the dialog's own question (the client leaves it on the screen when the dialog closes)
+    //
+    // A player another one revives while it is open is asked nothing any more: its answer would send a living player to the
+    // return point, and the leave question's countdown would take them out of the dungeon.
+
+    MessageBoxData question;
+
+    void ShowQuestion(MessageBoxData box)
+    {
+        CloseQuestion();
+        question = box;
+        Env.ShowBox(box);
+    }
+
+    void CloseQuestion()
+    {
+        if (question is not { } box) return;
+        question = null;
+        if (ConfirmBox == box) ConfirmBox = null;       // a new price would show it again
+        Env.CloseBox(box);
+    }
+
+    void ShowWaiting() => Native?.SetWaiting(Waits(1), Waits(2));
+
     /// <summary>Default stage-space bottom Y of a visible boss UpperHpBar (m_boss posY 45 + height ~90).</summary>
     public const double DefaultBossBarBottom = 136.0;
     /// <summary>Upper cap on boss bar bottom clearance so tall debuff strips never push the dialog onto MainPlayerInfo.</summary>
@@ -169,7 +218,8 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     public override void Layout(double stageW, double stageH)
     {
         lastStageH = stageH;
-        if (Host.Player.FindOwner("alignment") is { } al) Host.Invoke(al, "alignment");
+        if (Native != null) Native.Place(stageW, stageH);
+        else if (Host.Player.FindOwner("alignment") is { } al) Host.Invoke(al, "alignment");
         ApplyBossBarPlacement(stageH);
     }
 
@@ -189,7 +239,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         bool shown = Env.BossBarShown();
         lastBossBarShown = shown;
         lastBossBarVersion = shown ? Env.BossBarVersion() : 0;
-        if (!shown) return;
+        if (!shown || Native is { PlacesItself: true }) return;
         double baseY = Rt.ToNumber(Host.Get(Host.Entity, "y"));
         double height = DialogHeight();
         double y = ComputeBossSafeY(baseY, height, stageH > 0 ? stageH : Host.Player.StageH, true, Env.BossBarBottom());
@@ -199,6 +249,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     double DialogHeight()
     {
         if (Host?.Entity == null) return 0;
+        if (Native != null) return Native.Height;
         if (Host.Child("m_bg") is { } bg)
         {
             double h = Rt.ToNumber(Host.Get(bg, "height"));
@@ -257,6 +308,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     {
         base.Close();
         ConfirmBox = null;
+        CloseQuestion();
         MeratCost = -1;
         MesoCost = 0;
     }
@@ -272,6 +324,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     /// <summary>vfunc_72 (@0x141abace0): every 1000 ms the paid button is recomputed (the debuff stack and the ability rate change).</summary>
     public void Update(uint nowMs)
     {
+        ShowWaiting();
         if (nowMs - lastCheck < 1000) return;
         lastCheck = nowMs;
         RefreshPaidButton();
@@ -280,15 +333,25 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     /// <summary>FUN_141abad30 (@0x141abad30): button 1 = the free revive, button 2 = the paid one for the mode.</summary>
     public void OnRevival(int button)
     {
-        if (buttonLock > 0) return;
+        if (buttonLock > 0 || Waits(button)) return;
         switch (button)
         {
             case 1: FreeRevive(); break;
             case 2:
+                if (CouponIsGone()) break;
                 if (PaidMode == 2) MesoRevive();
                 else if (PaidMode == 1) MeratRevive();
                 break;
         }
+    }
+
+    /// <summary>The ticked coupon was used up or ran out since the last second's look at the bag: the tick goes and this press asks
+    /// for nothing (the client sends the request, the server refuses it, and the button would wait for the answer).</summary>
+    bool CouponIsGone()
+    {
+        if (!CouponChecked() || Env.HasCoupon()) return false;
+        UpdateCoupon();
+        return true;
     }
 
     // ---- the message box answers ----
@@ -311,7 +374,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     {
         if (result == 0)
         {
-            Env.Send(new RevivalRequest(0));
+            if (Env.IsDead() && !Waits(1)) Ask(new RevivalRequest(0));
             Env.NextBox();
         }
         return true;
@@ -320,11 +383,11 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     /// <summary>SendRevivalMode1 (@0x141abaa30): the answer 0 of the merat / meso box sends [1, coupon] while dead, else notice 0x284.</summary>
     bool SendMode1(int result, MessageBoxData box)
     {
-        bool coupon = CouponChecked();
+        bool coupon = CouponChecked() && Env.HasCoupon();
         if (result == 0)
         {
             if (!Env.HasPlayer()) return false;
-            if (Env.IsDead()) Env.Send(new RevivalRequest(1, coupon));
+            if (Env.IsDead()) { if (!Waits(2)) Ask(new RevivalRequest(1, coupon)); }
             else Env.NoticeById(0x284);
         }
         ConfirmBox = null;
@@ -333,6 +396,9 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     }
 
     // ---- the buttons ----
+
+    /// <summary>The first button shows a question of its own first: it leaves the dungeon, or the way back is another field.</summary>
+    internal bool FreeAsks => FirstButtonLeaves || Env.Field() is { ReturnId: not 0 } field && field.ReturnId != Env.FieldId();
 
     /// <summary>FUN_141abb600 (@0x141abb600): the first button.</summary>
     void FreeRevive()
@@ -343,7 +409,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
             var box = MessageBoxQueue.Create(0, ClientFormat.Format(Key("s_room_exit_msg_default_revival_limit_dungeon"), Env.DungeonName()), this, "leaveInField");
             box.SetButtonLabelIds(0x476, 0, 0);
             box.SetTimer(Env.LeaveBoxSeconds(), 1, Id(0x2b8));
-            Env.ShowBox(box);
+            ShowQuestion(box);
             return;
         }
         var field = Env.Field();
@@ -354,9 +420,9 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         {
             var box = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Id(0x287), ReturnFieldName(to)), 1, SendMode0);
             box.SetButtonPreset(2);
-            Env.ShowBox(box);
+            ShowQuestion(box);
         }
-        else Env.Send(new RevivalRequest(0));
+        else Ask(new RevivalRequest(0));
     }
 
     string ReturnFieldName(int id) => Env.FieldName(id) ?? "";
@@ -373,13 +439,15 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         bool hasCoupon = coupon && Env.HasCoupon();
         if (!hasCoupon && !canPay) { Env.PaymentShort(); return; }
         if (!field.InfiniteMeratRevival && Env.PaidReviveStopped()) { Env.NoticeById(0x281); return; }
-        if (coupon) { Env.Send(new RevivalRequest(1, true)); return; }
+        if (coupon) { Ask(new RevivalRequest(1, true)); return; }
         ConfirmBox = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Id(0x283), FormatCost(MeratCost)), 1, SendMode1);
         ConfirmBox.Extra = "revival_merat";             // FUN_141a01540 (the box tag)
-        Env.ShowBox(ConfirmBox);
+        ShowQuestion(ConfirmBox);
     }
 
-    /// <summary>FUN_141abc080 (@0x141abc080): the meso button.</summary>
+    /// <summary>FUN_141abc080 (@0x141abc080): the meso button. With too few mesos it asks for a merat revive instead; the client
+    /// names the price without the revives already paid for (overlap 0) and asks though the debuff stops one, here the question has the
+    /// price the server takes and does not come for a revive it refuses.</summary>
     void MesoRevive()
     {
         if (!Env.HasPlayer() || !Env.PaidRevivalWired()) return;
@@ -390,16 +458,17 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         bool hasCoupon = coupon && Env.HasCoupon();
         if (!hasCoupon && Env.Meso() < MesoCost)
         {
-            long cost = ScaleValue(CalcMerat(Env.Level(), 0, Env.Locale()), 1f - Math.Min(Env.MeratRateCap(), Env.MeratAbilityRate()));
+            long cost = ScaleValue(CalcMerat(Env.Level(), Env.RevivalOverlapCount(), Env.Locale()), 1f - Math.Min(Env.MeratRateCap(), Env.MeratAbilityRate()));
             if (cost < 0) cost = 0;
             if (!MeratRevivalAllowed() || !Env.CanPayMerat(cost)) { Env.NoticeById(0x34); return; }
+            if (!field.InfiniteMeratRevival && Env.PaidReviveStopped()) { Env.NoticeById(0x281); return; }
             ConfirmBox = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Key("s_msg_revival_meso_cannot_merat_msg_box"), FormatCost(cost)), 1, SendMode1);
             ConfirmBox.Extra = "revival_merat";             // FUN_141a01540 (the box tag)
-            Env.ShowBox(ConfirmBox);
+            ShowQuestion(ConfirmBox);
             return;
         }
         if (!field.InfiniteMeratRevival && Env.PaidReviveStopped()) { Env.NoticeById(0x281); return; }
-        Env.Send(new RevivalRequest(2, coupon));
+        Ask(new RevivalRequest(2, coupon));
     }
 
     /// <summary>FUN_141abdab0 (@0x141abdab0): the field and the buffs allow a revive here.</summary>
@@ -417,13 +486,13 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     /// as the client's missing m_coupon does (:609-611).</summary>
     bool CouponChecked()
     {
-        if (Host?.Entity != null)
+        if (Native == null && Host?.Entity != null)
             return CouponBox() is { } box && Rt.ToBoolean(Host.Get(box, "enabled")) && Rt.ToBoolean(Host.Get(box, "selected"));
         return CouponEnabled && CouponSelected;
     }
 
     /// <summary>The m_coupon child of the entity (the btn2 frame's check box), null without the movie or the frame.</summary>
-    object CouponBox() => Host?.Entity != null ? Host.Child("m_coupon") : null;
+    object CouponBox() => Native == null && Host?.Entity != null ? Host.Child("m_coupon") : null;
 
     // ---- the mode and the costs ----
 
@@ -533,7 +602,8 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         if (!Env.HasPlayer()) return;
         SetLabel(1, FirstButtonLabel());
         PickMode();
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "gotoAndStop", PaidMode == 0 ? "btn1" : "btn2");   // vfunc_13 (ASGameEntity goto label)
+        if (Native != null) Native.SetPaid(PaidMode != 0);
+        else if (Host?.Entity != null) Host.Invoke(Host.Entity, "gotoAndStop", PaidMode == 0 ? "btn1" : "btn2");   // vfunc_13 (ASGameEntity goto label)
         RefreshPaidButton();
     }
 
@@ -564,7 +634,8 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
         if (field != null && field.ReturnId != Env.FieldId())
             msg += "\n" + ClientFormat.Format(Id(0x27d), ReturnFieldName(field.ReturnId));
         DeathMessage = msg;
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "setData", msg, Env.RevivalBlocked() ? 1 : 0);
+        if (Native != null) Native.SetMessage(msg, Env.RevivalBlocked());
+        else if (Host?.Entity != null) Host.Invoke(Host.Entity, "setData", msg, Env.RevivalBlocked() ? 1 : 0);
     }
 
     /// <summary>FUN_141abd640 (@0x141abd640, uirevivaldialog.cpp:747-768): the coupon check box is on and enabled only with a
@@ -585,6 +656,7 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     {
         CouponSelected = selected;
         CouponEnabled = enabled;
+        Native?.SetCoupon(selected, enabled);
         if (box == null) return;
         Host.Set(box, "selected", selected);
         Host.Set(box, "enabled", enabled);
@@ -595,12 +667,14 @@ public sealed class RevivalDialogController : UiController, IMessageBoxListener,
     {
         if (!CouponEnabled) return;
         CouponSelected = selected;
+        Native?.SetCoupon(selected, true);
         if (CouponBox() is { } box) Host.Set(box, "selected", selected);
     }
 
     void SetLabel(int button, string text)
     {
         if (button == 1) Label1 = text; else Label2 = text;
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "setButtonLabel", button, text);
+        if (Native != null) Native.SetLabel(button, text);
+        else if (Host?.Entity != null) Host.Invoke(Host.Entity, "setButtonLabel", button, text);
     }
 }

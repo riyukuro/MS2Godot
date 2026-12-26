@@ -88,4 +88,10 @@ bl=$(ls -td "$eng"/editor_data/mono/build_logs/*"$conf"* 2> /dev/null | head -1)
 case "$platform:${MS2_GC:-}" in android:*|*:stock) want="GC: stock " ;; *) want="GC: Satori " ;; esac
 grep -a "GC: " "$logs/msbuild_log.txt" | head -1
 grep -qa "$want" "$logs/msbuild_log.txt" || { echo "export.sh: the publish did not name '$want' ($logs/msbuild_log.txt)" >&2; exit 1; }
+# the game that was built, on the engine it was built with: an engine release older than engine/release.txt asks for plays no animation
+if [ "$platform" != android ]; then
+    (cd "$out" && "./$exe" --headless --audio-driver Dummy --log-file "$(native "$logs/engine-check.log")" -- --engine-check) > "$logs/engine-check.out" 2>&1 \
+        || { echo "export.sh: the client does not start on the engine it was exported with ($logs/engine-check.out)" >&2; tail -n 5 "$logs/engine-check.out" >&2; exit 1; }
+    grep -a -h -m1 '^engine: ok' "$logs/engine-check.out" "$logs/engine-check.log" | head -1
+fi
 echo "export.sh: done: $out"

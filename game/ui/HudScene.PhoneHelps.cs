@@ -75,7 +75,7 @@ public partial class HudScene
         Take(touchMenuBox);
         helpNeeded = helpTaken.Count;
         foreach (var part in BesideNotices) if (part is not (TouchHudPart.ChatLine or TouchHudPart.Minimap)) Take(TouchPlaceBox(part));
-        Take(PhoneHouseBox);
+        Take(PhoneCardBox);
         Take(PhoneFurnitureBox);
         Take(LabConsoleBox);
         float r = touchLayout.StickRadius;

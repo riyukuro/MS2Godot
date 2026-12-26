@@ -203,5 +203,8 @@ public partial class HudScene
     /// <summary>The client's own list of the build mode's keys, which the full controls keep.</summary>
     Rect2 BuildKeysHelpBox => ConstructHelpOpen ? buildKeysHelp.On(constructHelpMovie) : default;
 
-    bool PhoneHouseAt(Vector2 at) => PhoneHouseBox is { Size.X: > 0f } box && box.HasPoint(at);
+    /// <summary>The card that stands over the field, of the revival or of the house: what else is shown there keeps beside it.</summary>
+    Rect2 PhoneCardBox => PhoneRevivalBox is { Size.X: > 0f } revival ? revival : PhoneHouseBox;
+
+    bool PhoneCardAt(Vector2 at) => PhoneCardBox is { Size.X: > 0f } box && box.HasPoint(at);
 }
