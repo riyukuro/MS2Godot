@@ -449,7 +449,8 @@ public sealed class FieldProps
         if (anims.TryGetValue(kf, out var a)) return a;
         a = ClipCache.Build(kf, md, bones: false);
         using (var file = NativeClips.Read(kf, md, meshNodes)) file?.AddTo(a);
-        return anims[kf] = a.GetTrackCount() == 0 ? null : a;
+        if (a.GetTrackCount() == 0) { a.Dispose(); a = null; }
+        return anims[kf] = a;
     }
 
     /// <summary>The field mesh with the entity's material colour as the vertex COLOR (field_lit reads the material from COLOR);

@@ -58,6 +58,8 @@ public static unsafe class NativeClips
     {
         public readonly nint At = at;
         ~Handle() => ((Api*)Core)->TargetsFree(At);
+        /// <summary>No read of these targets runs or comes.</summary>
+        public void Free() { GC.SuppressFinalize(this); ((Api*)Core)->TargetsFree(At); }
     }
 
     /// <summary>What the clips of one model can move, in the engine: its bones, then <see cref="Node"/>s.</summary>
@@ -102,6 +104,9 @@ public static unsafe class NativeClips
             fixed (NativePoses.BoneDesc* b = bones) fixed (byte* n = names.ToArray()) fixed (byte* p = paths.ToArray())
                 engine = new(((Api*)Core)->TargetsCreate(b, count, n, p));
         }
+
+        /// <summary>For targets one read asked for (a clip keeps none of them).</summary>
+        public void Free() => engine.Free();
 
         public Clip Read(KfAnimation kf, out string why)
         {
@@ -176,8 +181,10 @@ public static unsafe class NativeClips
     public static Clip Read(KfAnimation kf, ModelData md, IReadOnlyList<Node> nodes = null)
     {
         if (kf.Source == null || Core == 0) return null;
-        var t = nodes is { Count: > 0 } ? new Targets(md, nodes) : targets.GetValue(md, m => new Targets(m, null));
+        bool own = nodes is { Count: > 0 };
+        var t = own ? new Targets(md, nodes) : targets.GetValue(md, m => new Targets(m, null));
         var c = t.Read(kf, out string why);
+        if (own) t.Free();
         if (c == null) EngineCalls.Warn($"native clips: {kf.Name}: {why}");
         return c;
     }
