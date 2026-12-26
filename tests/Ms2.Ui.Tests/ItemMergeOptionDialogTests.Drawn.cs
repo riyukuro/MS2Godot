@@ -301,6 +301,35 @@ public partial class ItemMergeOptionDialogTests
         Assert.That((r.State.Board.Item, r.State.Board.Crystal, r.State.Board.Crystals.Count, r.Lit), Is.EqualTo((1L, 0L, 1, false)));
     }
 
+    /// <summary>A merge and a take-back are refused by the same answer: no merge goes out while a take-back waits.</summary>
+    [GameData]
+    [Test]
+    public void NothingIsMergedWhileATakeBackWaits([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look).Ready();
+        bool other = true;
+        r.C.OtherInFlight = () => other;
+        r.C.ClickMerge();
+        Assert.That(r.Merges, Is.Empty);
+        other = false;
+        r.C.ClickMerge();
+        Assert.That(r.Merges, Is.EqualTo(new[] { "1 11" }));
+    }
+
+    /// <summary>A press that comes before the price of the crystal that is in pays nothing: the button still told another's.</summary>
+    [GameData]
+    [Test]
+    public void ACrystalWithoutItsPriceIsNotPaid([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look).Ready();
+        r.PickCrystal(12);
+        r.C.ClickMerge();
+        Assert.That(r.Merges, Is.Empty);
+        r.Price(5);
+        r.C.ClickMerge();
+        Assert.That(r.Merges, Is.EqualTo(new[] { "1 12" }));
+    }
+
     /// <summary>A crystal's price is never paid with another crystal's merge, in whatever order the server's answers come.</summary>
     [GameData]
     [Test]
@@ -330,7 +359,7 @@ public partial class ItemMergeOptionDialogTests
     public void AMergedItemIsAskedAboutAndYesCountsOnce([ValueSource(nameof(Looks))] BoardLook look)
     {
         var r = new Drawn(look).Ready(3);
-        r.Press(); r.Press(); r.Run(1); r.Press();
+        r.Press(); r.Press(); r.Run(1); r.Press(); r.C.ClickMerge();
         Assert.That((r.Boxes.Count, r.Merges.Length), Is.EqualTo((1, 0)), "one question");
         r.PickItem(1); r.PickCrystal(12);
         Assert.That(r.Sent, Is.Empty, "nothing changes under it");

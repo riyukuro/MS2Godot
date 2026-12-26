@@ -181,6 +181,23 @@ public partial class ItemBreakDialogTests
         Assert.That(r.Starts, Is.EqualTo(1));
     }
 
+    /// <summary>A second press while the question is out asks no second one, and one yes starts it once.</summary>
+    [GameData]
+    [Test]
+    public void ASecondPressAsksNoSecondQuestion([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look);
+        r.Inv[2].Rarity = 4;
+        r.List(2);
+        r.C.ClickBreak();
+        r.C.ClickBreak();
+        Assert.That((r.Boxes.Count, r.Starts), Is.EqualTo((1, 0)));
+        r.Answer(0);
+        r.C.ClickBreak();
+        r.Hand.Run(3);
+        Assert.That((r.Boxes.Count, r.Starts), Is.EqualTo((1, 1)));
+    }
+
     /// <summary>Another look (the original, a phone that is turned) goes on with the list, the choices, the running break and its answer.</summary>
     [GameData]
     [Test]

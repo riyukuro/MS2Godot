@@ -165,6 +165,7 @@ public class LapenshardDrawnTests
         r.Now = 3_600_000;
         r.Hand.Run(2);
         r.Hand.Press();
+        Assert.That(r.Page.SendMode3(r.Bag[^1]), Is.False, "nothing else goes in while the fusion is out");
         SentIs(r, Paid(r));
         Assert.That((r.C.Waits, r.Hand.Lit, r.Hand.State.IsResult), Is.EqualTo((BoardWait.Pay, false, false)), "it waits, and shows no result");
     }
@@ -425,6 +426,7 @@ public class LapenshardDrawnTests
         r.Hand.Run(1);
         r.Hand.PutOn(22);
         r.Hand.TakeOff(0);
+        Assert.That(r.C.SendLapenshard(2, 22), Is.False, "one request at a time");
         SentIs(r, new LapenshardEquip(3, 21));
         r.Model.Player.Lapenshards.Apply(new LapenshardMessage.Equipped(3, OfKind(r.Tables, 2)));
         r.Bag.RemoveAll(i => i.Uid == 21);
