@@ -332,6 +332,25 @@ public class OpenBoxDrawnTests
         Assert.That(r.Closes, Is.Zero);
     }
 
+    [GameData]
+    [Test]
+    public void TheMachineRollsOnInEveryLook()
+    {
+        var r = new Rig(OpenBoxKind.Capsule, BoardLook.Desktop);
+        var c = (ItemGachaBoxDialogController)r.C;
+        var rolls = new HashSet<long>();
+        long last = 1;      // the rig's first look plays as 1
+        rolls.Add(last);
+        c.PlaySound = s => { if (s != ItemGachaBoxDialogController.RollingSound) return 0; rolls.Add(++last); return last; };
+        c.StopSound = id => rolls.Remove(id);
+        foreach (var look in new[] { BoardLook.Phone, BoardLook.Movie, BoardLook.Desktop, BoardLook.Phone, BoardLook.Desktop })
+        {
+            r.Switch(look);
+            if (look != BoardLook.Movie) Assert.That(rolls, Is.EqualTo(new[] { last }), look.ToString());
+        }
+        c.Unload();
+        Assert.That(rolls, Is.Empty);
+    }
 
     [GameData]
     [Test]
