@@ -145,6 +145,43 @@ public partial class ItemMergeRevertDialogTests
         Assert.That(r.Sent.Select(Hex), Is.EqualTo(Once));
     }
 
+    /// <summary>A bag change during a merge darkens the button; the end of the merge lights it with no other bag change.</summary>
+    [GameData]
+    [Test]
+    public void TheEndOfAMergeGivesTheButtonBack([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = new Drawn(look);
+        r.Pick(1);
+        r.Other = true;
+        r.C.OtherEnded();
+        r.Hand.Run(1);
+        Assert.That(r.Hand.Lit, Is.False, "a merge is out");
+        r.Other = false;
+        r.C.OtherEnded();
+        r.Hand.Run(1);
+        Assert.That(r.Hand.Lit, Is.True);
+        r.Hand.Press();
+        r.C.OtherEnded();
+        r.Hand.Run(1);
+        Assert.That((r.Sent.Count, r.Hand.Lit), Is.EqualTo((1, false)), "its own request still waits");
+    }
+
+    /// <summary>The answer for an item that has left the bag closes the window, and only the answer that is waited for.</summary>
+    [GameData]
+    [Test]
+    public void AnAnswerForAnItemThatIsGoneEndsTheWait([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = new Drawn(look);
+        r.Pick(1);
+        r.C.RevertedGone(1);
+        r.Hand.Press();
+        r.Inv.Remove(1);
+        r.C.RevertedGone(2);
+        Assert.That((r.Closed, r.C.InFlight), Is.EqualTo((0, true)));
+        r.C.RevertedGone(1);
+        Assert.That((r.Closed, r.Done.Count), Is.EqualTo((1, 0)));
+    }
+
     /// <summary>The price on the button is the server's for the item that is in, with its thousands apart, and what is shown to be lost is what
     /// the item has.</summary>
     [GameData]

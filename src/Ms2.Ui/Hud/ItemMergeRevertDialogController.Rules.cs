@@ -52,6 +52,19 @@ public sealed partial class ItemMergeRevertDialogController
         else if (item != Picked) ShowItem(item);
     }
 
+    /// <summary>The merge window's request has ended, or that window has gone: the button is this window's again.</summary>
+    public void OtherEnded()
+    {
+        BagChanged();
+        if (!closing && !IsClosed) Refresh();
+    }
+
+    /// <summary>The item was taken back but is not in the bag any more: there is nothing left to show, and nothing to wait for.</summary>
+    public void RevertedGone(long uid)
+    {
+        if (!closing && InFlight && asked == uid) Close();
+    }
+
     // ---- drawn by the engine
 
     public override ScrollPlan Plan => ScrollPlan.TakeBack;
