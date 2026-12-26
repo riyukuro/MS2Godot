@@ -67,6 +67,25 @@ public partial class CommunityQuestionTests
         public void Answer(byte protocol, int result, string name = "") => C.OnPacket(new BuddyMessage(protocol) { Result = result, Name = name });
     }
 
+    /// <summary>A long text makes the window higher in its first frame, while it still slides in from below: it ends in its
+    /// place, or as far up as its lower end needs.</summary>
+    [TestCase(240)]
+    [TestCase(320)]
+    public void AWindowThatGrowsWhileItOpensEndsInItsPlace(double more)
+    {
+        var place = new Run().Open(1).N.Entity;
+        var r = new Run();
+        r.C.OnQuery(0, 1, "", "");
+        Assert.That(new UiHost(r.N.Player, r.C, r.Model).Load(), Is.True);
+        r.N.Advance(0.01);
+        Assert.That(r.N.Entity.y, Is.GreaterThan(place.y), "it slides in");
+        r.N.Window.Fit(more, 0);
+        for (int i = 0; i < 60 && r.N.Running; i++) r.N.Advance(0.05);
+        double high = r.N.Window.Ground.H * place.scaleY, room = r.N.Player.StageH - place.y;
+        Assert.That(high > room, Is.EqualTo(more > 300), "the first height has room, the second has not");
+        Assert.That((r.N.Entity.x, r.N.Entity.y), Is.EqualTo((place.x, Math.Min(place.y, r.N.Player.StageH - high))));
+    }
+
     [Test]
     public void ARequestGoesOutOnceUntilItIsAnswered([Values] bool enter)
     {

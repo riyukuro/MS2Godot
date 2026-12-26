@@ -290,6 +290,20 @@ public class PhoneOptionWindowTests
         Assert.That(c.Row("m_touchLeftHanded").Selected, Is.EqualTo(was));
     }
 
+    /// <summary>The number box has the client's word for the largest number, in the player's language.</summary>
+    [Test, GameData]
+    public void TheNumberBoxSaysTheClientsWordForTheMost()
+    {
+        var c = new Win(words: k => k == PhoneOptionWindow.MostText ? "Tout" : k);
+        c.Page("m_customInput");
+        var hide = c.Row("m_optimalHide");
+        if (hide.Index == 0) { c.Tap("m_optimalHide"); c.Tap("choice 1"); }
+        c.Tap("m_showCustom");
+        Assert.That(c.Row("m_customInput").Takes, Is.True);
+        c.Tap("m_customInput");
+        Assert.That(c.Part("max").Texts.Select(t => t.Text), Is.EqualTo(new[] { "Tout" }));
+    }
+
     [Test, GameData]
     public void TheSearchLeadsToARowAndBack()
     {

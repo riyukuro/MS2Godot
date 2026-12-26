@@ -346,6 +346,25 @@ public sealed class PhoneKit
         list.Sized();
     }
 
+    /// <summary>The lines of a text; what stands in brackets, the range of an attribute, is not divided where it has room in one line.</summary>
+    public List<PhoneRun[]> WrapRanges(IReadOnlyList<PhoneRun> runs, int size, double width)
+    {
+        const char kept = '\u00a0';
+        var whole = new PhoneRun[runs.Count];
+        for (int i = 0; i < whole.Length; i++)
+        {
+            whole[i] = runs[i];
+            if (runs[i].Text is not { } text || text.IndexOf('(') is not (>= 0 and var from) || text.IndexOf(')', from) is not (> 0 and var to)) continue;
+            string range = text[from..(to + 1)];
+            if (Advance(range.Replace(' ', kept), size) <= width) whole[i] = runs[i] with { Text = text[..from] + range.Replace(' ', kept) + text[(to + 1)..] };
+        }
+        var lines = Wrap(whole, size, width);
+        foreach (var line in lines)
+            for (int i = 0; i < line.Length; i++)
+                if (line[i].Text != null) line[i] = line[i] with { Text = line[i].Text.Replace(kept, ' ') };
+        return lines;
+    }
+
     /// <summary>Lines of a wrapped text: at its spaces, and inside a word that is wider than the room (or has no spaces, as Chinese).</summary>
     /// <param name="signsHold">A sign takes the word before it along to the next line: a price stays beside its sign.</param>
     public List<PhoneRun[]> Wrap(IReadOnlyList<PhoneRun> runs, int size, double width, bool signsHold = false)
@@ -381,6 +400,26 @@ public sealed class PhoneKit
             if (cut == 0) line.RemoveAt(line.Count - 1); else line[^1] = new PhoneRun(last.Text[..cut], last.Color);
             return new PhoneRun(word, last.Color);
         }
+        // a mark that closes what stands before it does not begin a line: the last letter or word goes with it
+        (int From, double Room) Taken(string next)
+        {
+            if (line.Count == 0 || line[^1].Icon != null || !Closing.Contains(next[0])) return (-1, 0);
+            string last = line[^1].Text;
+            if (last[^1] == ' ') return (-1, 0);
+            int from = last.Length - 1;
+            while (from > 0 && (Closing.Contains(last[from]) || KindOf(last[from]) == 0 && KindOf(last[from - 1]) == 0 && last[from - 1] != ' ')) from--;
+            double room = Advance(last[from..], size);
+            return from == 0 && line.Count == 1 || room + Advance(next[..1], size) > width ? (-1, 0) : (from, room);
+        }
+        void Break(string next)
+        {
+            var (from, _) = Taken(next);
+            if (from < 0) { End(); return; }
+            var last = line[^1];
+            if (from == 0) line.RemoveAt(line.Count - 1); else line[^1] = new PhoneRun(last.Text[..from], last.Color);
+            End();
+            Add(last.Text[from..], last.Color);
+        }
         foreach (var run in runs)
         {
             if (run.Icon != null)
@@ -400,10 +439,10 @@ public sealed class PhoneKit
             {
                 if (line.Count == 0 && word.Trim().Length == 0) continue;
                 if (Fits(word.TrimEnd())) { Add(word, run.Color); continue; }
-                if (Advance(word.TrimEnd(), size) <= width) { End(); Add(word, run.Color); continue; }
+                if (Taken(word).Room + Advance(word.TrimEnd(), size) <= width) { Break(word); Add(word, run.Color); continue; }
                 foreach (var letter in Letters(word))
                 {
-                    if (line.Count > 0 && !Fits(letter)) End();
+                    if (line.Count > 0 && !Fits(letter)) Break(letter);
                     Add(letter, run.Color);
                 }
             }
@@ -473,6 +512,10 @@ public sealed class PhoneKit
             if (s[i] == ' ' && (i + 1 == s.Length || s[i + 1] != ' ')) { yield return s[from..(i + 1)]; from = i + 1; }
         if (from < s.Length) yield return s[from..];
     }
+
+    /// <summary>The marks that never stand at the start of a line, those of Chinese and Japanese texts and the small kana with them.</summary>
+    const string Closing = ",.;:!?)]}\u3001\u3002\uff0c\uff0e\uff1a\uff1b\uff01\uff1f\u300d\u300f\uff09\u3011\u300b\u3009\u3015\u2026\u30fc"
+        + "\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u30a1\u30a3\u30a5\u30a7\u30a9\u30c3\u30e3\u30e5\u30e7";
 
     static IEnumerable<string> Letters(string s)
     {

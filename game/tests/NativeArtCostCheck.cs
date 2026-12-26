@@ -26,7 +26,7 @@ namespace Ms2Godot.Tests;
 public partial class NativeArtCostCheck : Node
 {
     static readonly (string Name, string Movie, Action<NativePictures> Ask, double CapKb)[] Arts =
-    {
+    [
         ("buffs", BuffStripCanvas.Movie, BuffStripCanvas.Ask, 60),
         ("target bar", TargetBarCanvas.Movie, TargetBarCanvas.Ask, 380),
         ("main bar", MainInfoCanvas.Movie, MainBarCanvas.AskBar, 2250),
@@ -53,7 +53,7 @@ public partial class NativeArtCostCheck : Node
         ("dismantle", BreakCanvas.DismantleMovie, BreakCanvas.AskDismantle, 1800),
         ("donation", BreakCanvas.DonationMovie, BreakCanvas.AskDonation, 800),
         ("item merge", MergeCanvas.Movie, MergeCanvas.Ask, 2100),
-        ("merge take-back", ScrollPlan.TakeBack.Movie, static p => ScrollCanvas.Ask(p, ScrollPlan.TakeBack), 600),
+        .. ScrollPlan.All.Select(static plan => ("scroll " + plan.Kind + (plan == ScrollPlan.Alone ? " alone" : ""), plan.Movie, (Action<NativePictures>)(p => ScrollCanvas.Ask(p, plan)), 700)),
         ("black market", BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, 4900),
         ("quest journal", QuestCanvas.Movie, QuestCanvas.Ask, 1350),
         ("options", OptionCanvas.Movie, OptionCanvas.Ask, 1120),
@@ -82,7 +82,7 @@ public partial class NativeArtCostCheck : Node
         ("phone chat button", PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, 20),
         ("server list", ServerCanvas.Movie, ServerCanvas.Ask, 920),
         ("server list boxes", ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, 30),
-    };
+    ];
 
     public override void _Ready()
     {

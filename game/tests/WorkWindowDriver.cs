@@ -118,8 +118,11 @@ public abstract partial class WorkWindowDriver : Node
                 case "tap" or "taptwice":
                     await Tap(a[1] switch { "item" => Page.Item, "items" => Page.Items, "popup" => Page.Popup, _ => Page.Materials }, string.Join(' ', a[2..]), a[0] == "tap" ? 1 : 2);
                     break;
+                case "look": await Look(a[1..]); break;
+                case "measure" when Page == null: break;
                 case "measure": await Measured(); break;
                 case "cost": await Cost(a[1]); break;
+                case "twenty": await Twenty(a[1..]); break;
                 case "icons": Away(); await Frames(3); if (!OnPhone && !Settings.OriginalInventory) await IconsAgain.Check(Movie, Field<UiAssets>("assets"), a[1], Int(a, 2), Frames, Check); break;
                 case "leak": await WindowLeak.Run(GetTree().Root, Seconds, () => Step("open", a[1..]), () => _ = Step("close", []), () => [Shown, Movie, Movie?.View?.Native], Check); break;
                 default: Check(await Step(a[0], a[1..]), "unknown step " + line); break;
@@ -201,6 +204,15 @@ public abstract partial class WorkWindowDriver : Node
         for (int i = 0; i < times; i++) { Button(MouseButton.Left, true); await Frames(1); Button(MouseButton.Left, false); await Frames(2); }
     }
 
+    /// <summary>Another screen size, text size and window scale (percent): "look 1280x720 100 150".</summary>
+    async Task Look(string[] a)
+    {
+        if (a[0].Split('x') is [var w, var h]) ScreenMode.ApplyRequest(new Ms2.Formats.Options.WindowRequest(false, false, int.Parse(w), int.Parse(h)));
+        (Settings.TextSize, Settings.UiScale) = (Int(a, 1, 100), Int(a, 2, 100));
+        UiScale.SetExtraScale(Settings.UiScale);
+        await Seconds(1);
+    }
+
     async Task Measured()
     {
         for (int i = 0; i < 300 && Page.Counting && Page.Note.Hidden; i++) await Frames(1);
@@ -212,13 +224,72 @@ public abstract partial class WorkWindowDriver : Node
         foreach (var fault in c.Faults) Check(false, fault);
     }
 
+    // ---- what stays behind
+
+    /// <summary>Opens and closes a window twenty times, in turn a while apart and in one frame: no node, picture or handler stays.</summary>
+    async Task Twenty(string[] open)
+    {
+        async Task Opened(bool rests)
+        {
+            Check(await Step("open", open), "it does not open");
+            if (rests) await Seconds(0.3);
+            await Step("put", ["0"]);
+            await Step("close", []);
+            if (rests) await Seconds(0.5);
+        }
+        async Task<(double Nodes, double Orphans, double Pictures, int Handlers)> Left()
+        {
+            await Seconds(1);
+            for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); await Seconds(0.2); }
+            return (Performance.GetMonitor(Performance.Monitor.ObjectNodeCount), Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount),
+                Performance.GetMonitor(Performance.Monitor.RenderTextureMemUsed), Handlers());
+        }
+        // the hud loads the last of its own things some seconds after the start: that is not the window's
+        double nodes = -1;
+        for (int same = 0, i = 0; same < 6 && i < 40; i++)
+        {
+            await Seconds(1);
+            double now = Performance.GetMonitor(Performance.Monitor.ObjectNodeCount);
+            same = now == nodes ? same + 1 : 0;
+            nodes = now;
+        }
+        await Opened(true);
+        await Opened(false);
+        var before = await Left();
+        for (int i = 0; i < 20; i++) await Opened(i % 2 == 0);
+        var after = await Left();
+        GD.Print($"   twenty {string.Join(' ', open)}: nodes {before.Nodes} > {after.Nodes}, orphans {before.Orphans} > {after.Orphans}, textures {before.Pictures / 1024:0} > {after.Pictures / 1024:0} KB, handlers {before.Handlers} > {after.Handlers}");
+        Check(after.Nodes <= before.Nodes, "nodes stay behind");
+        Check(after.Orphans <= before.Orphans, "nodes without a tree stay behind");
+        Check(after.Pictures <= before.Pictures, "textures stay behind");
+        Check(after.Handlers <= before.Handlers, "handlers stay behind");
+    }
+
+    /// <summary>Who listens to the hud and to what it holds.</summary>
+    int Handlers()
+    {
+        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        int Of(object o, int deep)
+        {
+            if (o == null || !seen.Add(o)) return 0;
+            int n = 0;
+            for (var t = o.GetType(); t != null && t.Namespace?.StartsWith("Ms2") == true; t = t.BaseType)
+                foreach (var f in t.GetFields(Private | BindingFlags.Public | BindingFlags.DeclaredOnly))
+                    if (typeof(Delegate).IsAssignableFrom(f.FieldType)) n += (f.GetValue(o) as Delegate)?.GetInvocationList().Length ?? 0;
+                    else if (deep > 0 && f.FieldType.IsClass && f.FieldType.Namespace?.StartsWith("Ms2") == true) n += Of(f.GetValue(o), deep - 1);
+            return n;
+        }
+        return Of(Hud, 2);
+    }
+
     // ---- the cost at rest
 
     async Task Cost(string name)
     {
         Away();
         for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); await Seconds(0.3); }
-        var canvas = Movie.View.Native as Node;
+        var view = Movie?.View;
+        var canvas = view?.Native as Node;
         int ran = 0;
         long start = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 240; i++)
@@ -226,7 +297,7 @@ public abstract partial class WorkWindowDriver : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (canvas?.IsProcessing() == true) ran++;
         }
-        GD.Print($"   cost {name}: {(canvas == null ? "the original window" : $"ran in {ran} of 240 frames")}, {(GC.GetAllocatedBytesForCurrentThread() - start) / 240} B a frame");
+        GD.Print($"   cost {name}: {(view == null ? "no window" : canvas == null ? "the original window" : $"ran in {ran} of 240 frames")}, {(GC.GetAllocatedBytesForCurrentThread() - start) / 240} B a frame");
         if (canvas != null) Check(ran == 0, $"the resting window ran in {ran} of 240 frames");
     }
 }

@@ -475,6 +475,16 @@ public abstract partial class NativeWindowHost : INativeWindowHost
         }
     }
 
+    /// <summary>The window has another height: the mouse follows it, and its lower end stays on the stage. Measured where it
+    /// stands without its motion, or one that grows while it opens would stay higher than its place.</summary>
+    protected void Fit(double height)
+    {
+        if (Entity == null) return;
+        Resize();
+        double over = Rest.Y + height * Entity.scaleY - Player.StageH;
+        if (over > 0) Rest = (Rest.X, Math.Max(0, Rest.Y - over));
+    }
+
     static double EaseOut(double t) => 1 - (1 - t) * (1 - t);
 
     void Step(double dt)

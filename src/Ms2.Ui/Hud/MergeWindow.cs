@@ -173,7 +173,7 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
         }
     }
 
-    public bool BarShown(int bar) => bar != PreviewBar || !Merging && PreviewShown;
+    public bool BarShown(int bar) => bar switch { ItemBar => true, CrystalBar => CrystalsShown, _ => !Merging && PreviewShown };
 
     /// <summary>The item or the crystal of a slot is the picked one.</summary>
     public bool Marked(MergeHit h) => BindingOf(h) is { } name && ItemAt(name) is not 0 and var uid && uid == (h.Part == MergePart.Crystal ? Board.Crystal : Board.Item);

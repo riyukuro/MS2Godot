@@ -14,7 +14,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     ItemRemakeScrollDialogController itemRemakeScroll;   // from open until the close
-    MovieDialog itemRemakeScrollMovie;                   // the movie, from open until the unload
+    readonly ScrollStage itemRemakeScrollStage = new();  // its view, from open until the unload
     Action unwatchItemRemakeScroll;
 
     bool ItemRemakeScrollOpen => itemRemakeScroll != null && !itemRemakeScroll.IsClosed;
@@ -38,7 +38,7 @@ public partial class HudScene
             if (p.Type == 0)
             {
                 if (ScrollItem(live, p.Uid) == null) return;
-                OpenItemRemakeScroll(live, p.Uid);
+                OpenItemRemakeScroll(live, new(p.Uid));
             }
             else if (p.Type == 4 && ItemRemakeScrollDialogController.ErrorText(hudModel.Tables, 0, p.Flag, p.Code) is { } text)
                 SystemNoticeText(text);
@@ -49,7 +49,7 @@ public partial class HudScene
             live.ChangeAttributesScrollReceived -= On;
             if (ItemRemakeScrollOpen) itemRemakeScroll.Close();
             itemRemakeScroll = null;
-            if (itemRemakeScrollMovie != null) { itemRemakeScrollMovie.Host.Unload(); itemRemakeScrollMovie.QueueFree(); itemRemakeScrollMovie = null; }
+            itemRemakeScrollStage.Drop?.Invoke();
         };
     }
 
@@ -58,13 +58,14 @@ public partial class HudScene
         live.Items.Get(uid) is { } e ? InventoryController.ToItem(e, hudModel.Tables.Items) : null;
 
     /// <summary>CUIService::OpenDialog(0x4f09): the movie loads, and its OnLoadComplete reads the scroll's row.</summary>
-    void OpenItemRemakeScroll(Ms2Godot.Net.LiveSession live, long scrollUid)
+    void OpenItemRemakeScroll(Ms2Godot.Net.LiveSession live, ItemScrollController.Held held)
     {
-        if (itemRemakeScrollMovie != null) { itemRemakeScrollMovie.Host.Unload(); itemRemakeScrollMovie.QueueFree(); itemRemakeScrollMovie = null; }
         var table = hudModel.Tables.Items;
         var c = new ItemRemakeScrollDialogController
         {
-            ScrollUid = scrollUid,
+            TakeOver = held,
+            ScrollUid = held.Scroll,
+            BagItems = () => BagOf(live, GearPetOrKeeper),
             Send = live.SendChangeAttributesScroll,
             FindItem = uid => ScrollItem(live, uid),
             CountByTag = (tag, rarity) => (int)Ms2.Ui.Shop.ShopController.CountItemsByTag(live.Items.All, table, tag, itemUse.Error, rarity),
@@ -74,16 +75,14 @@ public partial class HudScene
             ReplaceWords = SidePopupWords(),
         };
         c.NoticeText += SystemNoticeText;
-        c.Unloaded += () =>
-        {
-            itemRemakeScrollMovie?.Host.Unload(); itemRemakeScrollMovie?.QueueFree(); itemRemakeScrollMovie = null;
-        };
-        itemRemakeScroll = c;
-        BindBoxAnswers();
-        itemRemakeScrollMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"item remake scroll: load={itemRemakeScrollMovie.Loaded}");
-        uiRoot.AddChild(itemRemakeScrollMovie);
+        ShowItemRemakeScroll(c, now => OpenItemRemakeScroll(live, now));
     }
+
+    static bool GearPetOrKeeper(Ms2Godot.Net.LiveSession live, EquipItem e, ItemData d) =>
+        GearOrPet(live, e, d) || d.FunctionName == ItemRemakeScrollDialogController.LockPetFunction;
+
+    void ShowItemRemakeScroll(ItemRemakeScrollDialogController c, Action<ItemScrollController.Held> again) =>
+        ShowItemScroll(itemRemakeScrollStage, itemRemakeScroll = c, again);
 
     /// <summary>HandleRemakeOptionScrollBindPetButton's yes (uimessagebox.cpp:1809) on the last window controller.</summary>
     bool ItemRemakeScrollBindPet(int button, long itemUid, long arg) =>
@@ -94,7 +93,7 @@ public partial class HudScene
     // ---- the scripted live run's hooks (LiveSession.CombatRun's remake scroll steps) ---------------------------------
 
     /// <summary>The window is open with its movie loaded.</summary>
-    public bool ItemRemakeScrollOpenScripted() => ItemRemakeScrollOpen && itemRemakeScrollMovie?.Loaded == true;
+    public bool ItemRemakeScrollOpenScripted() => ItemRemakeScrollOpen && itemRemakeScrollStage.Movie?.Loaded == true;
 
     /// <summary>The bag item <paramref name="uid"/> dropped on the window's item slot (OnTargetSlotDrop).</summary>
     public bool ItemRemakeScrollDropScripted(long uid)
@@ -105,18 +104,20 @@ public partial class HudScene
     }
 
     /// <summary>A movie command as the movie raises it (onClickConfirm, GetEnableLockOption, notifyslotuse).</summary>
-    public bool ItemRemakeScrollCallScripted(params object[] call)
-    {
-        if (!ItemRemakeScrollOpenScripted()) return false;
-        itemRemakeScrollMovie.Player.External?.Invoke(itemRemakeScrollMovie.Host.Id, call);
-        return true;
-    }
+    public bool ItemRemakeScrollCallScripted(params object[] call) =>
+        ItemRemakeScrollOpenScripted() && CallScroll(itemRemakeScrollStage, itemRemakeScroll, call);
 
     /// <summary>The movie's onClickConfirm, with the option pick (selectedOptionIndex) for the new roll's step.</summary>
     public bool ItemRemakeScrollConfirmScripted(int pick)
     {
         if (!ItemRemakeScrollOpenScripted()) return false;
-        var h = itemRemakeScrollMovie.Host;
+        if (itemRemakeScroll.Native != null)
+        {
+            itemRemakeScroll.Choose(pick);
+            itemRemakeScroll.Press();
+            return true;
+        }
+        var h = itemRemakeScrollStage.Movie.Host;
         return ItemRemakeScrollCallScripted("onClickConfirm", h.Obj(("selectedOptionIndex", pick)));
     }
 

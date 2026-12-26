@@ -17,7 +17,9 @@ public class TimelinePlacedOrderTests
     static JsonObject Place(string name, int depth, int first) =>
         new() { ["id"] = 2, ["depth"] = depth, ["first"] = first, ["name"] = name };
 
-    static (Player P, AsMovieClip Root) Clip()
+    static (Player P, AsMovieClip Root) Clip() => Clip(new(Place("a", 3, 0), Place("b", 1, 2), Place("c", 2, 1), Place("d", 4, 3)));
+
+    static (Player P, AsMovieClip Root) Clip(JsonArray children)
     {
         var layout = new JsonObject
         {
@@ -26,7 +28,7 @@ public class TimelinePlacedOrderTests
             ["root"] = new JsonObject
             {
                 ["frames"] = 6,
-                ["children"] = new JsonArray(Place("a", 3, 0), Place("b", 1, 2), Place("c", 2, 1), Place("d", 4, 3)),
+                ["children"] = children,
             },
         };
         var rt = new Runtime();
@@ -99,6 +101,39 @@ public class TimelinePlacedOrderTests
         Assert.That((root.Frame, Names(root), string.Join(" ", removed)), Is.EqualTo((0, "a", "b c d")));
         for (int i = 0; i < 5; i++) p.Tick();
         Assert.That(Names(root), Is.EqualTo("b c a d"), "played round again: every placement, in depth order");
+    }
+
+    /// <summary>A placement that replaces the object at its depth stands where that one was, below what the same jump places
+    /// above it: the client swaps the entry in the list (DisplayList::ReplaceDisplayObject @0x1425fab10), whichever way the
+    /// clip comes to the frame. A child a script put above the old object stays above the new one.</summary>
+    [Test]
+    public void AReplacedChildStandsBelowWhatTheSameJumpPlacesAboveIt([Values] bool play, [Values] bool added, [Values] bool above)
+    {
+        JsonObject New(string name, int depth, int first, bool replace = false, int? last = null)
+        {
+            var pl = Place(name, depth, first);
+            if (replace) pl["replace"] = true;
+            if (last is int l) pl["last"] = l;
+            return pl;
+        }
+        var children = new JsonArray(New("low", 1, 0), New("old", 2, 0, last: 2));
+        if (above) children.Add(New("top", 9, 0));
+        children.Add(New("under", 0, 1));
+        children.Add(New("mask", 3, 1));
+        children.Add(New("over", 4, 2));
+        children.Add(New("new", 2, 3, replace: true));
+        var (p, root) = Clip(children);
+        string top = above ? " top" : "";
+        Assert.That(Names(root), Is.EqualTo("low old" + top));
+        if (added)
+        {
+            var mine = (AsDisplayObject)root.RT.GetClass("flash.display.Sprite").Construct();
+            mine.name = "mine";
+            root.addChildAt(mine, 2);
+        }
+        if (play) { root.play(); for (int i = 0; i < 3; i++) p.Tick(); root.stop(); }
+        else root.gotoAndStop(4);
+        Assert.That((root.Frame, Names(root)), Is.EqualTo((3, "under low new" + (added ? " mine" : "") + " mask over" + top)));
     }
 
     /// <summary>A clip given another timeline (no runtime path does; tests and hand-made clips may) forgets the placed objects

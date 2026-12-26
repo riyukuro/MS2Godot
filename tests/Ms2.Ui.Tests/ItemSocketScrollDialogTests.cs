@@ -102,8 +102,9 @@ public class ItemSocketScrollDialogTests
         public void Action() => C.OnCallback("onClickAction", Array.Empty<object>());
     }
 
-    static (int, ItemSocketScrollData) FindRow(GameTables t)
+    internal static (int, ItemSocketScrollData) FindRow(GameTables t)
     {
+        Packs();
         var path = TablePath.Resolve(packs, "itemsocketscroll.xml");
         Assert.That(path, Is.Not.Null, "itemsocketscroll.xml");
         var root = GameStrings.Parse(packs.Read("Xml", path)).Root!;

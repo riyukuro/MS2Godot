@@ -26,16 +26,18 @@ public sealed class PhoneArt
         [PhoneLook.Slot] = new("component_v1#export_renderer_edititem/m_bg", 8, 8, 14, 14),
     };
 
-    /// <summary>How an icon's shape is found: its dark or light strokes on a ground, or what is not transparent.</summary>
-    enum Cut { Own, Dark, Light, Alpha, Key }
+    /// <summary>How an icon's shape is found: its dark or light strokes on a ground, what is not transparent, or what is coloured inside a black line.</summary>
+    enum Cut { Own, Dark, Light, Alpha, Key, Face }
 
     /// <summary>The icons the windows' shared parts use. Any other name is a sprite's (<see cref="Sprite"/>), with ":dark", ":light" or ":alpha" when
-    /// only its shape is wanted, ":key" for the sign on a key, or ":all" when it is made of several that lie on each other (a box and its tick), ":still" for those without the
+    /// only its shape is wanted, ":key" for the sign on a key, ":face" for a sign without its black line, or ":all" when it is made of several that lie on each other (a box and its tick), ":still" for those without the
     /// lights that shine over them, and "/down" after
     /// it for a shape that points right and has to point down.</summary>
     static readonly Dictionary<string, string> Names = new()
     {
         ["close"] = "component_v1#export_btn_close_40x40@9:dark", ["search"] = "component_v1#export_btn_search:dark", ["lock"] = "component_v1#export_slot_condition_lock:light",
+        // the bag's two padlocks, a pair of one size: what can be locked, and what is
+        ["unlocked"] = "component_v1#export_common_icon_unlock:face", ["locked"] = "component_v1#export_common_icon_lock:face",
         ["arrow"] = "component_v1#export_btn_page_next:alpha", ["down"] = "component_v1#export_btn_page_next:alpha/down", ["back"] = "component_v1#export_lobbyicon_prev2:alpha", ["gear"] = "component_v1#export_lobbyicon_option:alpha",
         // the signs of the money inside the texts
         ["export_common_icon_meso"] = "component_v1#export_icon_meso", ["export_common_icon_meso_h21"] = "component_v1#export_icon_meso", ["export_common_icon_merat"] = "component_v1#export_icon_merat",
@@ -216,8 +218,9 @@ public sealed class PhoneArt
         if (Signs(symbol))
         {
             // one of the client's signs for its currencies is a picture by itself; a text can do without the sign
-            if (assets.ExportedImageRegion(movie, null, symbol) is not (var sheet, var place) || Page(sheet) is not { } whole) return null;
-            return whole.Crop((int)Math.Round(place.Position.X), (int)Math.Round(place.Position.Y), (int)Math.Round(place.Size.X), (int)Math.Round(place.Size.Y));
+            if (assets.ExportedImageRegion(movie, null, symbol) is not (var sheet, var place)) return null;
+            // (one that is a sprite instead has no sheet here, and is looked for like the others)
+            if (sheet != null) return Page(sheet)?.Crop((int)Math.Round(place.Position.X), (int)Math.Round(place.Position.Y), (int)Math.Round(place.Size.X), (int)Math.Round(place.Size.Y));
         }
         if (!movies.TryGetValue(movie, out var pics)) movies[movie] = pics = new NativePictures(layouts, movie);
         NativePicture pic = null;
@@ -393,7 +396,7 @@ public sealed class PhoneArt
         if (turned) s = s[..^5];
         int colon = s.IndexOf(':');
         string how = colon < 0 ? "" : s[(colon + 1)..];
-        var cut = how switch { "" or "all" or "still" => Cut.Own, "dark" => Cut.Dark, "light" => Cut.Light, "key" => Cut.Key, _ => Cut.Alpha };
+        var cut = how switch { "" or "all" or "still" => Cut.Own, "dark" => Cut.Dark, "light" => Cut.Light, "key" => Cut.Key, "face" => Cut.Face, _ => Cut.Alpha };
         p = Sprite(colon < 0 ? s : s[..colon], how is "all" or "still", how == "still");
         if (p != null) p = cut == Cut.Own ? p.Trim(64) : Shaped(p, cut).Trim(64);
         if (turned) p = p?.Turned();
@@ -417,6 +420,13 @@ public sealed class PhoneArt
             double most = 1;
             for (int i = 0; i < off.Length; i++) most = Math.Max(most, off[i] = Math.Abs(s.Light(4 * i) - s.Light(4 * (i - i % s.W))));
             for (int i = 0; i < off.Length; i++) s.D[4 * i + 3] = (byte)(255 * off[i] / most);
+        }
+        else if (cut == Cut.Face)
+        {
+            double most = 1;
+            double Face(int i) => Math.Max(s.D[i], Math.Max(s.D[i + 1], s.D[i + 2])) * s.D[i + 3] / 255.0;
+            for (int i = 0; i < s.D.Length; i += 4) most = Math.Max(most, Face(i));
+            for (int i = 0; i < s.D.Length; i += 4) s.D[i + 3] = (byte)(255 * Face(i) / most);
         }
         else if (cut != Cut.Alpha)
         {
