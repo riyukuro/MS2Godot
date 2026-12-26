@@ -21,7 +21,7 @@ public partial class HudScene
     enum TouchOpen : byte { None, Menu, Map, Buffs }
 
     /// <summary>What a tap on the compact controls' own pieces does.</summary>
-    enum CompactSpot : byte { None, Menu, Map, Buffs, Help }
+    enum CompactSpot : byte { None, Menu, Map, Buffs, Help, BuildKeys, CameraKeys }
 
     /// <summary>Stage units: the small map, its bar comes on top of its height with the menu.</summary>
     const float TouchMapW = 268f, TouchMapH = 180f, TouchMapBar = (float)NativeMinimap.PanelY;
@@ -75,6 +75,7 @@ public partial class HudScene
     /// <summary>What of the compact controls' own lies under a finger; buttons and windows were asked before.</summary>
     CompactSpot TouchSpotAt(Vector2 at)
     {
+        if (PhoneHelpAt(at) is var keys && keys != CompactSpot.None) return keys;
         if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneChatAt(at) || PhoneHouseAt(at)) return CompactSpot.None;
         if (touchHelpBox.HasPoint(at)) return CompactSpot.Help;
         if (touchMenuBox.HasPoint(at)) return CompactSpot.Menu;
@@ -94,6 +95,8 @@ public partial class HudScene
     void TapTouchSpot(CompactSpot spot)
     {
         if (spot == CompactSpot.Help) Settings.SaveTouchHelpRead();
+        else if (spot == CompactSpot.BuildKeys) SetConstructHelp(false);
+        else if (spot == CompactSpot.CameraKeys) SetCameraModeHelp(false);
         else
         {
             var open = spot switch { CompactSpot.Menu => TouchOpen.Menu, CompactSpot.Map => TouchOpen.Map, _ => TouchOpen.Buffs };

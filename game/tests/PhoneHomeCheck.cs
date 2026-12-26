@@ -21,7 +21,8 @@ namespace Ms2Godot.Tests;
 /// <summary>The house on a phone (<see cref="PhoneHouseWindow"/>) in place of the windows the client opens by itself in a house: the
 /// owner's words on a card that is clear of everything else, the page with its tabs, the build mode's row, for the owner, a guest and a
 /// looked at blueprint, with real touches; and the drawn parts measured (<see cref="PhoneMeasure"/>).
-/// <c>--size WxH --text 100..150 --part walk|looks --shot-dir D --hands</c>; "looks" opens every form in each language the data has.</summary>
+/// <c>--size WxH --text 100..150 --part walk|looks|keys --shot-dir D --hands</c>; "looks" opens every form in each language the data has,
+/// "keys" the lists of keys of the build mode and the free camera.</summary>
 public partial class PhoneHomeCheck : Node
 {
     public override void _Ready()
@@ -92,7 +93,7 @@ public partial class PhoneHomeDriver : Node
                     if (await Enter()) await Looks(name);
                 }
             }
-            else if (await Enter()) await Walk();
+            else if (await Enter()) await (MailWindowCheck.Arg("--part") == "keys" ? Keys() : Walk());
         }
         catch (Exception e) { Check(false, e.ToString()); }
         Check(shots > 0, "nothing was looked at");
@@ -482,6 +483,107 @@ public partial class PhoneHomeDriver : Node
         Expect("left", true, "gameMenuMovie");
         await Controls(0);
         Expect("left", false, "gameMenuMovie");
+    }
+
+    // ---- the two lists of keys
+
+    Rect2 Seen(string movie) => Movie(movie) is { } m && Drawn(m) && m.Host?.Entity is Ms2.Avm2.Flash.AsDisplayObject e
+        ? (Rect2)typeof(HudScene).GetMethod("TouchRect", BindingFlags.Static | BindingFlags.NonPublic, [typeof(MovieDialog), typeof(Ms2.Avm2.Flash.AsDisplayObject)])!.Invoke(null, [m, e])! : default;
+
+    /// <summary>One of them stands whole on the screen, its letters are readable, and it is clear of the chat's button, the minimap and the menu.</summary>
+    async Task Clear(string when, string movie, float units)
+    {
+        await Seconds(0.6);
+        var box = Seen(movie);
+        Check(box.Size.X > 0f, when + ": it is not there");
+        if (box.Size.X <= 0f) return;
+        float mm = box.Size.X / units * 15f / Field<TouchLayout>("touchLayout").PxPerMm;
+        GD.Print($"phone home {when}: {box}, letters {mm:0.00} mm");
+        Check(mm >= 1.25f, $"{when}: its letters have {mm:0.00} mm");
+        Check(new Rect2(Vector2.Zero, Wanted).Encloses(box), $"{when}: {box} is not whole on the screen");
+        foreach (var part in new[] { TouchHudPart.ChatLine, TouchHudPart.Minimap })
+            Check(Call("TouchPlaceBox", part) is Rect2 p && !p.Intersects(box), $"{when}: {part} lies under it");
+        Check(!Field<Rect2>("touchMenuBox").Intersects(box), when + ": the menu lies under it");
+        await Look(when.Replace(' ', '-'), false);
+    }
+
+    async Task Keys()
+    {
+        bool BuildList() => Field<ConstructHelpDialogController>("constructHelp") is { IsClosed: false };
+        bool CameraList() => Field<CameraModeHelpDialogController>("cameraModeHelp") is { IsClosed: false };
+        void Question() => Field<UgcCubePaletteDialogController>("cubePalette").ToggleConstructHelp();
+        foreach (bool left in new[] { false, true })
+        {
+            string hand = left ? "left " : "";
+            Settings.TouchLeftHanded = left;
+            await Seconds(0.8);
+            await Build(true);
+            await Expect(hand + "building", Shows.Row);
+            Free(hand + "building", House.BuildRow.Box, false);
+            Check(!BuildList(), hand + "building: the list of keys is open by itself");
+            if (BuildList()) Question();
+            await Frames(4);
+            Question();
+            await Clear(hand + "build keys", "constructHelpMovie", 302f);
+            var at = Seen("constructHelpMovie").GetCenter();
+            Finger(1, at.X, at.Y, true); await Frames(3);
+            Input.ParseInputEvent(new InputEventScreenDrag { Index = 1, Position = Event(at.X + 200, at.Y), Relative = Vector2.One }); await Frames(3);
+            Finger(1, at.X + 200, at.Y, false); await Frames(4);
+            Check(BuildList(), hand + "build keys: a finger that turns the camera closes the list");
+            await Tap(at.X, at.Y);
+            Check(!BuildList(), hand + "build keys: a tap does not close the list");
+            await Expect(hand + "building after the list", Shows.Row);
+
+            // one key for a tap, a double one and a held one
+            var given = new List<int>();
+            var real = House.BuildTapped;
+            House.BuildTapped = given.Add;
+            foreach (var part in House.BuildRow.Parts.Where(q => q.Tap != null && q.Name != "house").ToArray())
+            {
+                given.Clear();
+                var (x, y) = (part.Box.X + part.Box.W / 2.0, part.Box.Y + part.Box.H / 2.0);
+                await Tap(x, y, 0.02);
+                await Tap(x, y, 0.45);
+                int twice = given.Count;
+                given.Clear();
+                Finger(0, x, y, true); await Seconds(0.8);
+                Finger(0, x, y, false); await Seconds(0.45);
+                GD.Print($"phone home {hand}key {part.Name}: {twice} for two quick taps, {given.Count} for a held one");
+                Check(twice <= 2 && given.Count <= 1, $"{hand}key {part.Name}: {twice} and {given.Count}");
+            }
+            House.BuildTapped = real;
+
+            // the controls with everything on the screen while building, and the small ones again
+            var compact = Settings.TouchCompactControls;
+            Settings.TouchCompactControls = TouchOptions.Mode.Off;
+            await Seconds(0.8);
+            Check(BuildList() && Movie("constructHelpMovie").Fitted == null, hand + "full controls while building: the list is not at the original's place");
+            Check(House == null, hand + "full controls while building: the row is there");
+            Settings.TouchCompactControls = compact;
+            await Seconds(0.8);
+            Check(!BuildList(), hand + "small controls while building: the list stays");
+            await Expect(hand + "small controls while building", Shows.Row);
+            Question();
+            await Seconds(0.4);
+            await Build(false);
+            Check(!BuildList(), hand + "the build mode is over: the list stays");
+
+            hud.SetCameraModeHelp(true);
+            await Clear(hand + "camera keys", "cameraModeHelpMovie", 302f);
+            var card = House.Card.Box;
+            Check(!Seen("cameraModeHelpMovie").Intersects(new Rect2(card.X, card.Y, card.W, card.H)), hand + "camera keys: the card lies under it");
+            var tick = (Action)typeof(HudScene).GetMethod("TickPhoneHelps", Private)?.CreateDelegate(typeof(Action), hud) ?? (() => { });
+            for (int i = 0; i < 50; i++) tick();
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) tick();
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            GD.Print($"phone home {hand}keys at rest: {bytes} bytes");
+            Check(bytes == 0, $"{hand}camera keys at rest: {bytes} bytes in 100 frames");
+            at = Seen("cameraModeHelpMovie").GetCenter();
+            await Tap(at.X, at.Y);
+            Check(!CameraList(), hand + "camera keys: a tap does not close the list");
+        }
+        Settings.TouchLeftHanded = false;
     }
 
     /// <summary>At rest the open page makes nothing and draws nothing.</summary>

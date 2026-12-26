@@ -24,6 +24,37 @@ public class WindowFitTests
         Assert.That(at.Bottom, Is.LessThanOrEqualTo(area.Bottom + 1f));
     }
 
+    /// <summary>A box among others gets the largest place that is clear of them, at the right of equal ones, and none where nothing is left.</summary>
+    [Test]
+    public void ABoxFindsTheLargestClearPlace()
+    {
+        var area = new FitBox(100, 20, 2000, 1000);
+        var tall = new FitBox(-7, 5, 300, 650);
+        Assert.That(WindowFit.Clear(tall, area, [], 10, 1f)?.Of(tall), Is.EqualTo(new FitBox(1800, 20, 300, 650)), "alone: at the wanted size, top right");
+        FitBox map = new(1700, 20, 400, 300), row = new(700, 20, 800, 150), skills = new(1500, 600, 600, 420);
+        FitBox[] taken = [map, row, skills];
+        var at = WindowFit.Clear(tall, area, taken, 10, 9f)!.Value.Of(tall);
+        Inside(at, area);
+        foreach (var t in taken) Assert.That(at.Common(new FitBox(t.X - 9, t.Y - 9, t.W + 18, t.H + 18)), Is.Zero, $"{at} lies on {t}");
+        Assert.That(at.H, Is.EqualTo(1000).Within(1), "beside the row there is the whole height");
+        Assert.That(WindowFit.Clear(tall, area, [area], 10, 1f), Is.Null, "nothing is free");
+
+        // no other place is larger: every one on a grid is tried
+        var random = new Random(4);
+        for (int n = 0; n < 60; n++)
+        {
+            var some = Enumerable.Range(0, 6).Select(_ => new FitBox(random.Next(100, 1900), random.Next(20, 900), random.Next(50, 500), random.Next(50, 300))).ToArray();
+            float best = WindowFit.Clear(tall, area, some, 0, 9f)?.Scale ?? 0f;
+            for (float x = area.X; x < area.Right; x += 50)
+                for (float y = area.Y; y < area.Bottom; y += 50)
+                {
+                    float s = best * 1.02f + .001f;
+                    var box = new FitBox(x, y, tall.W * s, tall.H * s);
+                    Assert.That(!box.Leaves(area, 0f) && some.All(t => t.Common(box) == 0f), Is.False, $"{n}: {box} is free and larger");
+                }
+        }
+    }
+
     [Test]
     public void TheFormFollowsTheOptionAndTheScreen()
     {

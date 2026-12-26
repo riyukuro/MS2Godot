@@ -80,7 +80,7 @@ public partial class HudScene
     {
         if (phoneHouse == null) return;
         var m = phoneHouseMovie;
-        (phoneHouse, phoneHouseMovie, houseHelp) = (null, null, null);
+        (phoneHouse, phoneHouseMovie) = (null, null);
         if (IsInstanceValid(m) && !m.Released)
         {
             m.Host.Unload();
@@ -108,18 +108,6 @@ public partial class HudScene
         return new PhoneRect(x, y, Mathf.CeilToInt(r.End.X) - x, Mathf.CeilToInt(r.End.Y) - y);
     }
 
-    MovieDialog houseHelp;
-    Rect2 houseHelpBox;
-    long houseHelpAt = -1;
-
-    /// <summary>What the help of the build mode covers; measured again only after a movie changed something.</summary>
-    Rect2 HouseHelpBox(MovieDialog help)
-    {
-        if (help == houseHelp && Ms2.Avm2.Flash.AsDisplayObject.Changes == houseHelpAt) return houseHelpBox;
-        (houseHelp, houseHelpAt) = (help, Ms2.Avm2.Flash.AsDisplayObject.Changes);
-        return houseHelpBox = help?.Host.Entity is Ms2.Avm2.Flash.AsDisplayObject { Parent: not null } e ? TouchRect(help, e) : default;
-    }
-
     void PlacePhoneHouse(PhoneHouseWindow house)
     {
         var m = house.M;
@@ -139,7 +127,6 @@ public partial class HudScene
             var box = fit.Of(palette.Box);
             Take(new Rect2(box.X, box.Y, box.W, box.H));
         }
-        Take(HouseHelpBox(ConstructHelpOpen ? constructHelpMovie : null));
         float foot = touchLayout.Height;
         foreach (var under in LargeMapOver) if (touchPlaces.Width(under) > 0f) foot = Mathf.Min(foot, touchPlaces.Y(under));
         int top = Math.Max(m.SafeTop, Mathf.CeilToInt(Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom))) + m.Gap;
