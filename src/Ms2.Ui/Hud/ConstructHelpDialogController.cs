@@ -39,6 +39,10 @@ public sealed class ConstructHelpDialogController : UiController
     /// <summary>The cube map service is there (vfunc_43 returns before the placement without it, :117-119).</summary>
     public Func<bool> ServiceReady = () => false;
 
+    /// <summary>Ours: the part of the screen's width, from the right, that the Design Lab's project window takes, which the original has at
+    /// the bottom, clear of this list; 0 without it. A part, for a phone draws that window larger than this list.</summary>
+    public Func<double> TakenRight = () => 0;
+
     /// <summary>OnGameExit (FUN_1418fc760, uichatballoon.cpp:463): the quit message box 0x288.</summary>
     public event Action GameExit;
     /// <summary>OnGameOption (FUN_1418fc760): the options dialog.</summary>
@@ -57,6 +61,8 @@ public sealed class ConstructHelpDialogController : UiController
         base.Layout(stageW, stageH);
         if (!ServiceReady() || Host?.Entity is not { } e) return;
         var (dx, dy) = Placement;
+        if (TakenRight() is > 0 and var taken)      // beside the project window; whole on a narrow stage
+            (dx, dy) = (-(int)Math.Clamp(Math.Ceiling(taken * stageW) + 5, 0, Math.Max(0, stageW - Ms2.Avm2.Rt.ToNumber(Host.Get(e, "width")))), 0);
         Host.Align(e, 6, dx, dy);
     }
 

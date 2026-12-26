@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Godot.Collections;
 
@@ -146,13 +147,17 @@ public partial class GlyphShadow : Node2D
     }
 
     /// <summary>Draws one glyph's shadow into a canvas item made without a node, from the rasters the fields share.
-    /// <paramref name="scale"/> is canvas units per shadow raster pixel; <paramref name="pages"/> keeps the pages drawn.</summary>
-    internal static void DrawOn(Rid canvas, Rid font, int ramp, long glyph, float blurKey, float strength, Vector2 at, float scale, Color color, List<Texture2D> pages)
+    /// <paramref name="scale"/> is canvas units per shadow raster pixel; <paramref name="pages"/> keeps the pages drawn. With
+    /// <paramref name="sheet"/> it is drawn from the signs' pages.</summary>
+    internal static void DrawOn(Rid canvas, Rid font, int ramp, long glyph, float blurKey, float strength, Vector2 at, float scale, Color color, List<Texture2D> pages,
+        bool sheet = false)
     {
         var e = Get(Key(font, ramp, glyph, blurKey, strength));
         if (e.Texture == null) return;
-        e.Texture.DrawRectRegion(canvas, new Rect2(at + e.Origin * scale, e.Size * scale), e.Region, color);
-        if (pages.Count == 0 || pages[^1] != e.Texture) pages.Add(e.Texture);
+        var (page, region) = (e.Texture, e.Region);
+        if (sheet && Native.SignSheet.Take(page, region) is { Page: { } shared } slot) (page, region.Position) = (shared, region.Position + slot.Shift);
+        page.DrawRectRegion(canvas, new Rect2(at + e.Origin * scale, e.Size * scale), region, color);
+        Native.SignSheet.Keep(pages, page);
     }
 
     /// <summary>Gives back the font atlas images <see cref="DrawOn"/> read.</summary>
@@ -281,7 +286,7 @@ public partial class GlyphShadow : Node2D
     /// Uploads every page written this frame, once. It is a deferred call queued by the frame's first write, so it runs after
     /// the queued redraws that wrote it and before the frame renders.
     /// </summary>
-    static void Flush()
+    internal static void Flush()
     {
         for (int i = 0; i < dirtyPages.Count; i++) dirtyPages[i].Upload();
         dirtyPages.Clear();
@@ -313,6 +318,26 @@ public partial class GlyphShadow : Node2D
         return cache[key] = Rasterize(key.Item1, key.Item2, key.Item3, key.Item4, key.Item5);
     }
 
+    static float[] work = [];
+    static readonly float[] Gamma = Gammas();   // Ras.SetGamma2(0.4)
+
+    static float[] Gammas()
+    {
+        var of = new float[256];
+        for (int a = 1; a < 256; a++) of[a] = (int)(MathF.Pow(a / 255f, 0.4f) * 255 + 0.5f);
+        return of;
+    }
+
+    // a glyph's alpha in the font's atlas, read in one piece: a call of the engine for every pixel was most of a new letter's cost
+    static byte[] Coverage(Image atlas, Rect2I at, out int step, out int first)
+    {
+        using var part = atlas.GetRegion(at);
+        if (part.GetFormat() is not (Image.Format.La8 or Image.Format.Rgba8)) part.Convert(Image.Format.Rgba8);
+        step = part.GetFormat() == Image.Format.La8 ? 2 : 4;
+        first = step - 1;
+        return part.GetData();
+    }
+
     static Entry Rasterize(Rid font, int ramp, long glyph, float rb, float strength)
     {
         var ts = TextServerManager.GetPrimaryInterface();
@@ -331,52 +356,41 @@ public partial class GlyphShadow : Node2D
         if (w <= 0 || h <= 0) return default;
 
         // the glyph's coverage, cut to its inked box (the rasterizer's cell bounds)
-        var cov = new byte[w * h];
+        byte[] cov = Coverage(atlas, new Rect2I(x0, y0, w, h), out int step, out int first);
         int bx0 = w, by0 = h, bx1 = -1, by1 = -1;
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
+        for (int y = 0, i = first; y < h; y++)
+            for (int x = 0; x < w; x++, i += step)
             {
-                byte a = (byte)Math.Clamp((int)MathF.Round(atlas.GetPixel(x0 + x, y0 + y).A * 255), 0, 255);
-                cov[y * w + x] = a;
-                if (a == 0) continue;
+                if (cov[i] == 0) continue;
                 bx0 = Math.Min(bx0, x); bx1 = Math.Max(bx1, x); by0 = Math.Min(by0, y); by1 = Math.Max(by1, y);
             }
         if (bx1 < 0) return default;
 
         int pad = SlotPadding + (int)MathF.Ceiling(rb);
         int W = bx1 - bx0 + 1 + 2 * pad, H = by1 - by0 + 1 + 2 * pad;
-        var buf = new float[W * H];
+        if (work.Length < W * H) work = new float[Math.Max(W * H, 4096)];
+        var buf = work.AsSpan(0, W * H);
+        buf.Clear();
         for (int y = by0; y <= by1; y++)
-            for (int x = bx0; x <= bx1; x++)
-            {
-                int a = cov[y * w + x];
-                if (a > 0) buf[(y - by0 + pad) * W + (x - bx0 + pad)] = (int)(MathF.Pow(a / 255f, 0.4f) * 255 + 0.5f);   // Ras.SetGamma2(0.4)
-            }
+        {
+            int i = first + (y * w + bx0) * step, o = (y - by0 + pad) * W + pad;
+            for (int x = bx0; x <= bx1; x++, i += step) buf[o++] = Gamma[cov[i]];
+        }
 
         // recursiveBlur: rows, then columns, BlurY = BlurX
-        var line = new float[W];
-        for (int y = 0; y < H; y++)
-        {
-            System.Array.Copy(buf, y * W, line, 0, W);
-            System.Array.Copy(TextNode.Blur(line, rb), 0, buf, y * W, W);
-        }
-        var col = new float[H];
-        for (int x = 0; x < W; x++)
-        {
-            for (int y = 0; y < H; y++) col[y] = buf[y * W + x];
-            var o = TextNode.Blur(col, rb);
-            for (int y = 0; y < H; y++) buf[y * W + x] = o[y];
-        }
+        var blur = new GlyphBlur(rb);
+        for (int y = 0; y < H; y++) blur.Run(buf[(y * W)..], 1, W);
+        for (int x = 0; x < W; x++) blur.Run(buf[x..], W, H);
 
         // strengthenImage
         int bias = strength <= 1 ? 0 : 8;
         var data = new byte[W * H * 2];
-        for (int p = 0; p < W * H; p++)
+        for (int p = 0, o = 0; p < buf.Length; p++)
         {
             int v = (int)buf[p];
             if (strength != 1) v = (int)((v - bias) * strength + 0.5f) + bias;
-            data[2 * p] = 255;
-            data[2 * p + 1] = (byte)Math.Clamp(v, 0, 255);
+            data[o++] = 255;
+            data[o++] = (byte)Math.Clamp(v, 0, 255);
         }
         var origin = gofs + new Vector2(bx0 - pad, by0 - pad);
         if (W + 1 > Page.Width || H + 1 > Page.Height)

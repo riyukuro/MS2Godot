@@ -8,6 +8,8 @@ namespace Ms2.Ui.Hud;
 /// and its points; and in the build mode a row with what the palette's keys do. What there is, what is grey and what is on comes from the
 /// controllers of those windows, which stay open behind it, and a tap calls what the click in their movie calls
 /// (<see cref="UiController.OnCallback"/>): there is no rule of its own here.
+/// Where none of those windows gives way to it (<see cref="BuildRoom"/>: a Design Lab room, a plot, the full controls of a tablet) there is no page:
+/// the card begins the build mode, and the row's first button ends it.
 /// </summary>
 public sealed class PhoneHouseWindow : PhoneWindow
 {
@@ -23,6 +25,8 @@ public sealed class PhoneHouseWindow : PhoneWindow
 
     /// <summary>What can stand before a name on the tab of the house: all names there begin behind the widest of them.</summary>
     static readonly string[] HousePictures = [Bank, Doctor, Book, Leave, LeavePreview, Vote, Report, Edit, .. HomeMenuDialogController.ToolsOf("other").Select(t => ToolPicture(t, false, false))];
+
+    static readonly HomeMenuDialogController.Tool Craft = HomeMenuDialogController.AllTools[0];
 
     internal static string ToolPicture(in HomeMenuDialogController.Tool tool, bool on, bool off) => MenuMovie + tool.Picture + (off ? "@disabled:all" : on ? "@selected_up:all" : "@up:all");
 
@@ -73,6 +77,44 @@ public sealed class PhoneHouseWindow : PhoneWindow
     public Func<string, string> Words = key => key;
     /// <summary>A key of the build mode was tapped.</summary>
     public Action<int> BuildTapped = _ => { };
+    /// <summary>The button of the build mode without the page: on or off. One tap asks once: the server's answer changes the form.</summary>
+    public Action CraftTapped = () => { };
+
+    /// <summary>So long a tap for the build mode waits for its answer before another one asks again.</summary>
+    const double AnswerTime = 1.5;
+    /// <summary>A tap so soon after the form changed under the finger was meant for the form before.</summary>
+    const double FreshTime = 0.35;
+    double craftAsked = double.NegativeInfinity, formSince = double.NegativeInfinity;
+    bool Fresh => Clock() - formSince < FreshTime;
+
+    void AskCraft()
+    {
+        if (Fresh || Clock() - craftAsked < AnswerTime) return;
+        craftAsked = Clock();
+        CraftTapped();
+    }
+
+    void AskBuild(int dik)
+    {
+        if (buildRoom == null || !Fresh) BuildTapped(dik);
+    }
+
+    /// <summary>There is only the build mode: null for a house with its page, else whether the mode is on.</summary>
+    public bool? BuildRoom
+    {
+        get => buildRoom;
+        set
+        {
+            if (buildRoom == value) return;
+            if (buildRoom != null && value != null) formSince = Clock();
+            buildRoom = value;
+            craftAsked = double.NegativeInfinity;
+            if (value != null) OpenPage(false);
+            Renew();
+        }
+    }
+    bool? buildRoom;
+
     /// <summary>The page opened or closed.</summary>
     public Action OpenChanged = () => { };
 
@@ -117,7 +159,7 @@ public sealed class PhoneHouseWindow : PhoneWindow
 
     bool InfoLive => info is { Live: true };
     HomeInfoDialogController.Form Form => InfoLive ? info.Shown : HomeInfoDialogController.Form.Other;
-    bool Building => InfoLive && info.Building || menu?.IsCraftMode() == true;
+    bool Building => buildRoom ?? InfoLive && info.Building || menu?.IsCraftMode() == true;
     /// <summary>One's own house has tabs. A guest has one page: the owner's words, what a guest can do, and the menu's two tools.</summary>
     bool Tabbed => size != null || menu != null && HomeMenuDialogController.ToolsOf(menu.GetStateFrameName()).Count > 2;
 
@@ -166,10 +208,11 @@ public sealed class PhoneHouseWindow : PhoneWindow
     int CardMost => (int)Math.Round(44 / PhoneMetrics.TapMm * M.Tap);
     int CardHeight => Math.Max(M.Button, 2 * CardLine + 2 * M.TextMargin);
     int CardIcon => Math.Min(M.S(104), CardHeight - 2 * M.Gap);
-    int CardText => 3 * M.Gap + (int)Math.Ceiling(CardIcon * Math.Max(Kit.Font.Shape(House), 1));
+    int CardText => 3 * M.Gap + (int)Math.Ceiling(CardIcon * Math.Max(Kit.Font.Shape(CardPicture), 1));
+    string CardPicture => buildRoom != null ? ToolPicture(Craft, false, false) : House;
 
     /// <summary>What the card says: the owner's words, or the name of the blueprint that is looked at.</summary>
-    public string CardWords => !InfoLive ? Words(HouseKey)
+    public string CardWords => buildRoom != null ? First(Craft.TextKey) : !InfoLive ? Words(HouseKey)
         : Form == HomeInfoDialogController.Form.Construct ? Words(HouseKey)
         : Form == HomeInfoDialogController.Form.Preview ? info.PreviewLines.Name is { Length: > 0 } name ? name : Words(HouseKey)
         : (info.NoticeText() ?? "").ReplaceLineEndings(" ").Trim() is { Length: > 0 } words ? words : Words(HouseKey);
@@ -203,8 +246,8 @@ public sealed class PhoneHouseWindow : PhoneWindow
         else if (!Open && !Away)
         {
             int letters = (int)Math.Ceiling(Kit.Width(CardWords, CardLetters));
-            // two lines are as wide as half of the words and the longest word that may fall between them
-            int most = Math.Min(CardMost, CardText + 2 * M.Gap + (letters <= M.S(480) ? letters + M.Gap : Math.Max(M.S(480), letters * 5 / 8)));
+            // an owner's words may be long and are cut, a button's are not; two lines are as wide as half of the words and the longest word that may fall between them
+            int most = Math.Min(buildRoom != null ? int.MaxValue : CardMost, CardText + 2 * M.Gap + (letters <= M.S(480) ? letters + M.Gap : Math.Max(Math.Max(M.S(480), letters * 5 / 8), Halves() + M.Gap)));
             int least = Math.Min(most, CardHeight + CardText);
             cardBox = PhoneHouseRoom.Free(cardRoom, taken, CardHeight, least, most, M.Gap);
             if (cardBox.Empty && needed < taken.Count) cardBox = PhoneHouseRoom.Free(cardRoom, Kept(needed), CardHeight, least, most, M.Gap);
@@ -223,6 +266,16 @@ public sealed class PhoneHouseWindow : PhoneWindow
         Put(build, rowBox);
         Put(page, Open ? pageRoom : default);
         if (Touched != before) TouchedChanged?.Invoke();
+
+        // the width of the better pair of lines the words can be parted into
+        int Halves()
+        {
+            string s = CardWords.Trim();
+            double best = double.MaxValue;
+            for (int at = s.IndexOf(' '); at > 0; at = s.IndexOf(' ', at + 1))
+                best = Math.Min(best, Math.Max(Kit.Width(s[..at], CardLetters), Kit.Width(s[(at + 1)..], CardLetters)));
+            return best == double.MaxValue ? 0 : (int)Math.Ceiling(best);
+        }
 
         IReadOnlyList<PhoneRect> Kept(int count) => count < taken.Count ? taken.GetRange(0, count) : taken;
 
@@ -260,9 +313,9 @@ public sealed class PhoneHouseWindow : PhoneWindow
     void BuildCard()
     {
         var b = card.Box;
-        var p = new PhonePart { Name = "card", Kind = PhoneKind.Button, Look = PhoneLook.Clear, Box = b, Tap = () => OpenPage(true) };
-        int high = CardIcon, wide = (int)Math.Round(high * Math.Max(Kit.Font.Shape(House), .1)), x = b.X + 2 * M.Gap, text = b.X + CardText, size = CardLetters;
-        p.Icons.Add(new PhoneIcon(House, new PhoneRect(x, b.Y + (b.H - high) / 2, wide, high)));
+        var p = new PhonePart { Name = "card", Kind = PhoneKind.Button, Look = PhoneLook.Clear, Box = b, Tap = () => { if (buildRoom != null) AskCraft(); else OpenPage(true); } };
+        int high = CardIcon, wide = (int)Math.Round(high * Math.Max(Kit.Font.Shape(CardPicture), .1)), x = b.X + 2 * M.Gap, text = b.X + CardText, size = CardLetters;
+        p.Icons.Add(new PhoneIcon(CardPicture, new PhoneRect(x, b.Y + (b.H - high) / 2, wide, high)));
         var lines = cardLines;
         int step = CardLine, middle = b.Y + b.H / 2 - (lines.Count - 1) * step / 2;
         for (int i = 0; i < lines.Count; i++) p.Texts.Add(new PhoneText(lines[i], size, PhoneKit.White, text, middle + i * step));
@@ -288,9 +341,16 @@ public sealed class PhoneHouseWindow : PhoneWindow
         {
             var box = new PhoneRect(b.X + g + i % across * (side + g), b.Y + g + i / across * (side + g), side, side);
             string row = "build " + i / across;
+            if (i == 0 && buildRoom != null)
+            {
+                var end = Kit.Button("craft", box, null, AskCraft, PhoneLook.CellOn, icon: ToolPicture(Craft, true, false), iconHeight: M.S(96), row: row);
+                end.Hold = () => Say(First(Craft.TextKey));
+                build.Parts.Add(end);
+                continue;
+            }
             if (i == 0) { build.Parts.Add(Kit.Button("house", box, null, () => OpenPage(true), PhoneLook.Cell, icon: House, iconHeight: M.S(96), row: row)); continue; }
             var key = BuildKeys[i - 1];
-            var p = Kit.Button(key.TextKey, box, null, () => BuildTapped(key.Dik), PhoneLook.Cell, icon: key.Picture, iconHeight: M.S(72), row: row);
+            var p = Kit.Button(key.TextKey, box, null, () => AskBuild(key.Dik), PhoneLook.Cell, icon: key.Picture, iconHeight: M.S(72), row: row);
             p.Icons[0] = p.Icons[0] with { Color = PhoneKit.Gold };
             p.Hold = () => Say(First(key.TextKey));
             // each tap of a step counts

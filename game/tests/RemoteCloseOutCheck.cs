@@ -45,6 +45,7 @@ public partial class RemoteCloseOutCheck : Node3D
     public override void _Ready()
     {
         packs = PackSet.Shared(Settings.DataDir);
+        Settings.OriginalInventory = true;   // the text fields below are the original signs' own
         RemoteLayer.GearPrepOff = true;   // a mount is there with its packet (the wait for its model: remote_ride_on)
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var field = new FieldStub(packs);
@@ -319,9 +320,7 @@ public partial class RemoteCloseOutCheck : Node3D
         Check(tags.TitleReads == reads + 2, "an npc with no maid read a title");
         tags.TitleOnShow(plain);
         Check(tags.ShownGuild(plain) == "Fn", $"an npc with no maid shows '{tags.ShownGuild(plain)}', want its function name");
-        var all = (IDictionary)typeof(LiveNameTags).GetField("tags", Private).GetValue(tags);
-        foreach (var t in all.Values)
-            Kinds("an npc tag", (Node)t.GetType().GetField("Node").GetValue(t));
+        foreach (var npc in new[] { a, plain }) Kinds("an npc tag", tags.TagNode(npc));
     }
 
     /// <summary>Every text field under the node is plain and takes a new scale in place: RescaleTree keeps none.</summary>

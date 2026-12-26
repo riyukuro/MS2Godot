@@ -70,6 +70,21 @@ public partial class HudScene
         row.SizeFor(unit > 0f ? TouchLayout.MinOtherMm * touchLayout.PxPerMm / unit : 0, unit > 0f ? HighlightCastRoom : 0);
     }
 
+    /// <summary>Where the notice buttons are, in the window's pixels; empty without one, and for the movie's own ones.</summary>
+    Rect2 NoticeButtonsBox
+    {
+        get
+        {
+            if (highlightMenu?.Native is not HighlightBarHost { Bar: { Count: > 0 } bar } || !IsInstanceValid(highlightMenuMovie)
+                || highlightMenuMovie.View is not { } view || highlightMenuMovie.Host.Entity is not Ms2.Avm2.Flash.AsDisplayObject row) return default;
+            var (at, panel) = (view.GetGlobalTransformWithCanvas(), bar.Panel);
+            var (x, y) = row.LocalToGlobal(panel.X, panel.Y);
+            var (right, foot) = row.LocalToGlobal(panel.X + panel.W, panel.Y + panel.H);
+            var from = at * new Vector2((float)x, (float)y);
+            return new Rect2(from, at * new Vector2((float)right, (float)foot) - from);
+        }
+    }
+
     /// <summary>Gives the buttons to the canvas or back to the movie, by the option.</summary>
     void ShowHighlightMenu()
     {

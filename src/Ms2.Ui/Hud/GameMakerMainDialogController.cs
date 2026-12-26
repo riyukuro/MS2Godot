@@ -154,8 +154,9 @@ public sealed class GameMakerMainDialogController : UiController
     public const int MaxNameChars = 30;
     /// <summary>The y of the first row under the movie's own parts, and the gap between rows.</summary>
     const double RowTop = 134, RowH = 34, ListRowH = 30, Pad = 8, NameBoxWidth = 125;
-    /// <summary>The y of Script and Browse: the movie's icon row (its Play and Console icons at y 60), between the Open button and the command box.</summary>
-    const double IconRowTop = 58;
+    /// <summary>The y of Script and Browse: in the middle of the movie's icon row (its Play and Console icons), clear of the Open button over them and of
+    /// the Run button under them.</summary>
+    const double IconRowTop = 46;
     /// <summary>The description box's width (the command box's look) and the list label's text width, left of the row's four buttons.</summary>
     const double DescriptionBoxWidth = 315, ListLabelWidth = 230;
     /// <summary>The highest the open console reaches: under the minimized minimap's bar (33 high).</summary>
@@ -171,6 +172,13 @@ public sealed class GameMakerMainDialogController : UiController
     /// <summary>The movie's console height (the background's bounds): the extra rows grow it from here.</summary>
     double baseHeight;
     bool HasRow => bg != null && baseHeight > 0;
+
+    /// <summary>With the grown frame: the clip's own height is still the movie's.</summary>
+    public override DialogRect ShownBounds()
+    {
+        var b = base.ShownBounds();
+        return HasRow && b.Width > 0f ? new DialogRect(b.X, b.Y, b.Width, Math.Max(b.Height, (float)frameHeight)) : b;
+    }
 
     /// <summary>The confirm box of the client (a host stand-in): asks, then answers true for OK. Without a host it answers OK.</summary>
     public Action<string, Action<bool>> Confirm = (_, answer) => answer(true);

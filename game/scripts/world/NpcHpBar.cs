@@ -14,7 +14,7 @@ namespace Ms2Godot.World;
 /// <see cref="Ms2Godot.Ui.PlayerHpBar"/>), it goes only with the npc's death or removal, or while its anchor is behind the
 /// camera.</item>
 /// <item>Shown (m_b8) once the local player damages the npc (PCBase::vfunc_112); others' hits never show it.</item>
-/// <item>Drawn by <see cref="HpBarClip"/>: rank = the row's class (10 with big_hp_bar), label friendly for rows with
+/// <item>Drawn by <see cref="HpBarSign"/>: rank = the row's class (10 with big_hp_bar), label friendly for rows with
 /// friendly 1, else hostile.</item>
 /// <item>Place: the npc's Eff_UI point on screen, plus OffsetNpcHpbar and the camera shift in stage units, the same
 /// anchor and shift as the npc's name tag (<see cref="NpcPresence"/> places both).</item>
@@ -26,19 +26,15 @@ public sealed class NpcHpBar
     public bool Active, Shown, Dead;
     long cur, max;
     bool dirty;
-    readonly HpBarClip clip;
+    readonly HpBarSign sign;
 
-    /// <summary>The viewport scale after a resize (<see cref="Ms2Godot.Ui.IMovieLayer"/>).</summary>
-    public void Rescale(float u) => clip.Rescale(u);
+    /// <summary><see cref="HpBarSign.Stretch"/>.</summary>
+    public Vector2 Stretch { get => sign.Stretch; set => sign.Stretch = value; }
 
-    /// <summary><see cref="HpBarClip.Stretch"/>.</summary>
-    public Vector2 Stretch { get => clip.Stretch; set => clip.Stretch = value; }
-
-    public NpcHpBar(FieldNpcs.Placed npc, UiMovie movie, float u, Node parent, long? spawnCur = null, long? spawnMax = null,
-        System.Collections.Generic.Stack<MovieClipNode> pool = null)
+    public NpcHpBar(FieldNpcs.Placed npc, HpBarSign sign, long? spawnCur = null, long? spawnMax = null)
     {
         Npc = npc;
-        clip = new HpBarClip(movie, u, parent, pool);
+        this.sign = sign;
         // CNpc::vfunc_12 (@0x14108f710): a property tag 2 npc's bar is shown and set from its HP stat (current, max) at spawn.
         // Those stats come with the server's FieldAddNpc; the offline stand-in spawns the npc whole, at its row's stat hp.
         if (npc.Row.AlwaysDisplayHpBar) { Shown = true; Activate(spawnCur ?? npc.Row.Hp, spawnMax ?? npc.Row.Hp); }
@@ -72,14 +68,14 @@ public sealed class NpcHpBar
     {
         if (!Active) return;
         if (!Shown || Dead || !Npc.Row.AlwaysDisplayHpBar && Ms2.Ui.Hud.PcHpBarRules.BaseHidden(far, culled, buffHidden) || screen == null)
-        { clip.Hide(); return; }
-        clip.Draw(screen.Value, Rank, Npc.Row.Friendly == 1, cur, max, ref dirty);
+        { sign.Hide(); return; }
+        sign.Draw(screen.Value, Rank, Npc.Row.Friendly == 1, cur, max, ref dirty);
     }
 
     /// <summary>The npc left the world (ReleaseEntity).</summary>
     public void Release()
     {
-        clip.Free();
+        sign.Free();
         Active = Shown = false;
     }
 }

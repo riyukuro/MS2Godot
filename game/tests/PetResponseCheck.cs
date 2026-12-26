@@ -47,7 +47,7 @@ public partial class PetResponseCheck : Node3D
         {
             var w = new ByteWriter();
             w.WriteByte(0x11); w.WriteInt(Owner); w.WriteLong(uid); w.WriteByte(4);
-            ItemReader.WriteEmptyBody(w, 2);
+            ItemReader.WriteEmptyBody(w, 2, petLevel: 9);     // a pet's body holds its name and level
             return live.ReadPetResponse(new ByteReader(w.ToArray()), ProtocolProfile.Kms2525);
         }
         Check(Read(Uid + 1).Item == null && changed.Count == 0, "an item the bag lacks was read");
@@ -55,6 +55,7 @@ public partial class PetResponseCheck : Node3D
         var held = live.Items.Get(Uid);
         Check(r.Item?.Item != null && ReferenceEquals(r.Item.Item, held), "the bag's pet was not found");
         Check(held.Rarity == 4 && held.Amount == 2, $"the bag's pet has rarity {held.Rarity}, amount {held.Amount}, want 4 and 2");
+        Check(held.PetLevel == 9, $"the bag's pet has level {held.PetLevel}, want 9");
         Check(changed.Count == 1 && changed[0] == Uid, $"the bag was told {changed.Count} times");
     }
 
