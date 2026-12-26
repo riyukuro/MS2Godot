@@ -84,6 +84,7 @@ public partial class NativeArtCostCheck : Node
         ("texts over places", LabelSignArt.Movie, LabelSignArt.Ask, 100),
         ("boxes over furniture", BootySignArt.Movie, BootySignArt.Ask, 100),
         ("marks of gathering nodes", MarkSignArt.Movie, MarkSignArt.Ask, 100),
+        ("marks of the quest guide", QuestArrowSignArt.Movie, QuestArrowSignArt.Ask, 1500),
         ("profile pictures", ProfileSignArt.Movie, ProfileSignArt.Ask, 100),
         ("effect balloons", EffectBalloonArt.Movie, EffectBalloonArt.Ask, 100),
         ("shield gauges", ShieldSignArt.Movie, ShieldSignArt.Ask, 100),

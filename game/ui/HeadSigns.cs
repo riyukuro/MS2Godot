@@ -11,7 +11,7 @@ namespace Ms2Godot.Ui;
 /// </summary>
 public abstract class HeadSigns
 {
-    protected readonly CanvasLayer Layer;
+    protected readonly Node Layer;
     /// <summary>Both ways draw in here, so the place among the layer's other parts stays.</summary>
     protected internal readonly Node2D Host;
     bool opened;
@@ -19,7 +19,7 @@ public abstract class HeadSigns
 
     static readonly HashSet<HeadSigns> live = new();
 
-    protected HeadSigns(CanvasLayer layer)
+    protected HeadSigns(Node layer)
     {
         Layer = layer;
         Host = new Node2D { Name = "signs" };

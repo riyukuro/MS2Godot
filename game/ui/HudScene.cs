@@ -727,6 +727,7 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneFurniture();
         optionDialog?.RefreshScaleRange();      // an open Interface tab: the UI scale slider's range follows the window
         damageEffect?.Align(window);
+        questArrowSigns?.Rescale(u);
         playerNameTag?.Resize(window);
         playerBar?.Resize(window);
         epGauge?.Resize(window);
@@ -773,6 +774,7 @@ public partial class HudScene : Node, IUiStageHost
             ChatLog.RestackWindows((int)stage.StageW, (int)stage.StageH, StageMargins.BottomOfStage(hudModel.IsFeatureEnabled(StageMargins.AdventureLevelFeature)));
         var window = ScreenMode.PixelSize(GetWindow());
         damageEffect?.Align(window);
+        questArrowSigns?.Rescale(u);
         playerNameTag?.Resize(window);
         playerBar?.Resize(window);
         epGauge?.Resize(window);

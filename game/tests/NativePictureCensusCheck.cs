@@ -110,6 +110,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, LabelSignArt.Movie, LabelSignArt.Ask, typeof(LabelSignArt));
         Walk(set, assets, BootySignArt.Movie, BootySignArt.Ask, typeof(BootySignArt));
         Walk(set, assets, MarkSignArt.Movie, MarkSignArt.Ask, typeof(MarkSignArt));
+        Walk(set, assets, QuestArrowSignArt.Movie, QuestArrowSignArt.Ask, typeof(QuestArrowSignArt));
         Walk(set, assets, ProfileSignArt.Movie, ProfileSignArt.Ask, typeof(ProfileSignArt));
         Walk(set, assets, EffectBalloonArt.Movie, EffectBalloonArt.Ask, typeof(EffectBalloonArt));
         Walk(set, assets, ShieldSignArt.Movie, ShieldSignArt.Ask, typeof(ShieldSignArt));
@@ -154,6 +155,8 @@ public partial class NativePictureCensusCheck : Node
     /// the canvas draws as plain bars.</summary>
     static readonly string[] GuildAreas = { "hitarea", "m_hitarea", "m_mask", "m_imgaeMask", "m_slider", "track", "m_statusBar" };
 
+    readonly HashSet<string> sized = new();
+
     void Walk(string set, UiAssets assets, string movie, Action<NativePictures> ask, params Type[] naming)
     {
         string at = $"{set} {movie}";
@@ -163,6 +166,10 @@ public partial class NativePictureCensusCheck : Node
         foreach (string left in art.Pictures.Missing) fails.Add($"{at}: asked for, not whole: {left}");
         // the parts of a balloon's skin are told apart by their depth, and the plain skins have none under the text
         foreach (string part in art.Pictures.Unknown.Where(p => movie != BalloonSignArt.Movie || !p.EndsWith(" under") && !p.EndsWith(" between"))) fails.Add($"{at}: asked for, not in the symbol: {part}");
+
+        // a worker cuts turned and masked pieces by the page's size in the layout
+        foreach (var (file, size) in art.Pictures.PageSizes)
+            if (sized.Add(file) && assets.Atlas(file)?.GetSize() is { } real && real != size) fails.Add($"{at}: {file} is {real}, the layout says {size}");
 
         // the names the window's code holds beside the ones it asked for: what is drawn later only (a colour, "#0000FF", is no name)
         var symbols = new HashSet<string>(art.Pictures.Made.Select(m => m.Name.Split(' ')[0]));

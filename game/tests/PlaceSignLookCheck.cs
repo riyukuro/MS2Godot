@@ -5,9 +5,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Pack;
+using Ms2.Quest;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 using Ms2Godot.World;
 
 namespace Ms2Godot.Tests;
@@ -63,6 +65,7 @@ public sealed partial class PlaceSignLookCheck : Node
             await Both(s + "-labels", window, LabelPage);
             await Both(s + "-boxes", window, BootyPage);
             await Both(s + "-marks", window, MarkPage);
+            await Both(s + "-arrows", window, ArrowPage);
         }
     }
 
@@ -271,6 +274,62 @@ public sealed partial class PlaceSignLookCheck : Node
         if (signs?.Gap is { } gap) fails.Add("marks: " + gap);
         GD.Print("place sign look: marks " + string.Join(" ", c.Nodes.Values.Select(static m => $"{m.Type}/{m.Status}/{m.Prop}/{m.Enabled}{m.Shown}").Distinct()));
         yield return 45;
+    }
+
+    // the quest guide: the distance over the player, arrows in full and at half, one over another, and the portal
+    IEnumerable<int> ArrowPage(CanvasLayer layer, Vector2 window, bool engine)
+    {
+        float u = UiScale.For(window);
+        const int Field = 1, Npcs = 24;
+        var c = new QuestNavigationController
+        {
+            FieldId = static () => Field,
+            CanShowBeam = static () => true,
+            PlayerPosition = static () => new(400, 400, 0),
+            NpcDead = static _ => false,
+            NpcAnchor = static id => new(60 + id % 12 * 31.35f, 120 + id / 12 * 70.15f, 0),
+            PortalPosition = static _ => new(560, 300, 200),
+            PortalShown = static _ => true,
+            Project = static p => (p.X, p.Y, 0),
+        };
+        var wide = new TraceContext { MapId = Field };
+        var near = new TraceContext { MapId = Field };
+        c.CompleteMyPc();
+        for (int i = 0; i < Npcs; i++)
+        {
+            c.AddNpc(i, 11000001 + i);
+            wide.NpcIds.Add(11000001 + i);
+            if (i % 2 == 0) near.NpcIds.Add(11000001 + i);
+        }
+        c.AddPortal(1);
+        MovieDialog movie = null;
+        QuestArrowSigns signs = null;
+        if (engine)
+        {
+            signs = new QuestArrowSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
+            signs.Rescale(u);
+            signs.Start();
+            if (!signs.Drawn) fails.Add("the engine's way is not taken");
+            NameSignArt.Still = 2;         // the clip over the portal stands where two steps bring the movie
+        }
+        else
+        {
+            movie = new MovieDialog(assets, c, new UiModel(tables) { HasLocalPlayer = true }, window) { FrameSpeed = 0 };
+            layer.AddChild(movie);
+            while (c.Host?.Entity == null) yield return 1;
+        }
+        foreach (string text in new[] { "7m", "128m" })
+        {
+            c.Tick(new TraceResult { Kind = TraceKind.Portal, X = 560, Y = 300, Z = 200, Context = near, DistanceText = text }, wide);
+            movie?.Step(1);
+            signs?.Advance(1 / 60.0 + 1e-9);
+            yield return 2;
+        }
+        GD.Print($"place sign look: arrows {c.Markers.Count(static m => m.Shown)} of {c.Markers.Count()} shown");
+        if (signs?.Gap is { } gap) fails.Add("arrows: " + gap);
+        if (c.Markers.Any(static m => m.Kind == QuestNavigationController.Kind.Portal && !m.Shown)) fails.Add("arrows: the portal's is not shown");
+        yield return 45;
+        NameSignArt.Still = -1;
     }
 
     async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }

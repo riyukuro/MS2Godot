@@ -16,7 +16,7 @@ public abstract class GaugeSigns : HeadSigns
     double time;
 
     /// <param name="give">Gives the controller what it draws with: signs of this layer when true, else the movie.</param>
-    protected GaugeSigns(CanvasLayer layer, Action<bool> give) : base(layer) => this.give = give;
+    protected GaugeSigns(Node layer, Action<bool> give) : base(layer) => this.give = give;
 
     /// <summary>The viewport's scale (<see cref="UiScale.For"/>).</summary>
     public float Scale { get; private set; } = 1;

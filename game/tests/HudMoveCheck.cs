@@ -148,9 +148,11 @@ public partial class HudMoveDriver : Node
         damage?.OnPlayer(100, 0);           // a number over the own PC, which the move clears
         if (DamageCount(damage) == 0) Fail("no damage number was shown before the move");
         movesAtSwapCheck = Moves;
+        questNavigation = hud.QuestNavigationState.Controller;
         questNavigationMovie = hud.QuestNavigationState.Movie;
     }
 
+    object questNavigation;
     Node questNavigationMovie;
 
     void StartMove()
@@ -179,10 +181,11 @@ public partial class HudMoveDriver : Node
         // the quest navigation is made again for the new field, with none of the old field's npcs or portals
         var qn = hud.QuestNavigationState;
         int portals = GetTree().GetFirstNodeInGroup(FieldContents.Group) is FieldContents { Portals: { } fp } ? fp.All.Select(p => p.Id).Distinct().Count() : -1;
-        if (!qn.Opened || qn.Movie == null || ReferenceEquals(qn.Movie, questNavigationMovie))
+        if (!qn.Opened || qn.Controller == null || ReferenceEquals(qn.Controller, questNavigation) || (qn.Movie != null) != Settings.OriginalInventory)
             Fail($"move {n}: the quest navigation was not opened again");
         if (questNavigationMovie != null && IsInstanceValid(questNavigationMovie) && !questNavigationMovie.IsQueuedForDeletion())
             Fail($"move {n}: the old field's quest navigation movie was kept");
+        if (qn.Signs != (Settings.OriginalInventory ? 0 : qn.Controller?.Markers.Count() ?? 0)) Fail($"move {n}: the engine draws {qn.Signs} marks of the quest navigation, it has {qn.Controller?.Markers.Count()}");
         if (qn.FreedNpcs != 0) Fail($"move {n}: the quest navigation holds {qn.FreedNpcs} freed npcs");
         if (qn.Portals != portals) Fail($"move {n}: the quest navigation holds {qn.Portals} portals, the field {portals}");
         GD.Print($"hud move: move {n} checked, field {Get(hud, "xblock")}");

@@ -115,3 +115,18 @@ public sealed class PopupSteps(int open, int stand, int close, int last, bool cl
         else if (Frame == last) Visible = Running = false;
     }
 }
+
+/// <summary>A mark of the quest guide (the arrow over a target, the one over a portal, the distance over the player), as
+/// <see cref="QuestNavigationController"/> works it.</summary>
+public interface INavigationSign
+{
+    /// <summary>addChild and removeChild: the one shown last stands over the others.</summary>
+    void SetShown(bool shown);
+    void SetVisible(bool visible);
+    /// <summary>0 to 1.</summary>
+    void SetAlpha(float alpha);
+    void SetDistance(string text);
+    /// <summary>Stage units.</summary>
+    void Place(float x, float y);
+    void Free();
+}
