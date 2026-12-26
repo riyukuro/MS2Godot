@@ -24,7 +24,8 @@ namespace Ms2Godot.Tests;
 /// - The ladder, the rope, being held, reviving and a cut scene's emotion place the body themselves: no push.
 /// - Standing, walking, falling, jumping, dashing, gliding, swimming, being hit, an emotion and a mount: one push a frame; dead: none.
 /// - A cast: one push a frame, two with a moving key's second move, none while its hit pause holds it (FUN_1417edc20,
-///   stateskill.cpp:2844-2878, returns before the move, so gravity does not act either) or with magicControl.
+///   stateskill.cpp:2844-2878, returns before the move, so gravity does not act either) or with magicControl. The fall timer, a clock, runs
+///   on through both: let go in the air, the body falls as after the whole time.
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class ForceStatesCheck : Node3D
@@ -327,7 +328,8 @@ public partial class ForceStatesCheck : Node3D
     {
         void Cast(int moveType, bool magicControl, Vector3 at)
         {
-            Stand(at, settle: at.Z > 10 ? 0 : 10);
+            // a body put in the air starts its fall timer with its first move, which a magicControl cast never makes
+            Stand(at, settle: at.Z <= 10 ? 10 : magicControl ? 2 : 0);
             var m = SkillTable.For(packs).Motion(ShieldRush, 1, 0);
             // the sequence of a skill that stands: no key moves it
             var move = new CastMove(0, 0, 0, 0, moveType, false, magicControl, new System.Numerics.Vector3(0, -1, 0), 0);
@@ -343,16 +345,22 @@ public partial class ForceStatesCheck : Node3D
         Part("casting with magicControl", () => Cast(0, true, OnFloor), X, Vector3.Zero, null, n: N);
         Part("casting, held by its hit pause", () => Paused(OnFloor), X, Vector3.Zero, null, n: N);
         Released();
-        var high = Go(() => Paused(OnFloor + 2000 * Z), X, 0, default, N);
-        GD.Print($"force states: a cast in the air held by its hit pause moved {high.Moved:0.##}");
-        Expect(high.Moved.Length() < 0.1f, $"a cast in the air held by its hit pause moved {high.Moved:0.##}: the state makes no move at all");
-        // the fall timer is a clock: once the pause is over the body falls as after the whole time
-        Released();
-        float before = Feet.Z;
-        Steps(1);
-        float fell = before - Feet.Z, clock = -pc.Gravity * ((N + 2) * Dt + Dt / 2) * Dt;
-        GD.Print($"force states: the first frame after the pause fell {fell:0.##} (the clock's {clock:0.##})");
-        Expect(Mathf.Abs(fell - clock) < clock / 10, $"after the pause the body fell {fell:0.##} in a frame, not {clock:0.##}: the fall timer runs on through the pause");
+        InTheAir("held by its hit pause", () => Paused(OnFloor + 2000 * Z), N + 2, Released);
+        InTheAir("with magicControl", () => Cast(0, true, OnFloor + 2000 * Z), N + 2, pc.CancelSkillSequence);
         pc.CancelSkillSequence();
+
+        // the fall timer is a clock: once the hold is over the body falls as after the whole time
+        void InTheAir(string what, Action start, int held, Action free)
+        {
+            var high = Go(start, X, 0, default, N);
+            GD.Print($"force states: a cast in the air {what} moved {high.Moved:0.##}");
+            Expect(high.Moved.Length() < 0.1f, $"a cast in the air {what} moved {high.Moved:0.##}: the state makes no move at all");
+            free();
+            float before = Feet.Z;
+            Steps(1);
+            float fell = before - Feet.Z, clock = -pc.Gravity * (held * Dt + Dt / 2) * Dt;
+            GD.Print($"force states: the first frame after it fell {fell:0.##} (the clock's {clock:0.##})");
+            Expect(Mathf.Abs(fell - clock) < clock / 10, $"after a cast in the air {what} the body fell {fell:0.##} in a frame, not {clock:0.##}: the fall timer runs on");
+        }
     }
 }

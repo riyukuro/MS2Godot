@@ -83,7 +83,8 @@ public static class RendererSettings
     /// <summary>Turns the 8-bit transparent pass (project setting rendering/transparency/saturate_each_blend: each blend clamps to
     /// [0, 1] as in the client's A8R8G8B8 target) on or off for one viewport; it is on by default. The engine's
     /// RenderingServer.viewport_set_saturate_each_blend is called by name, so an engine without it skips this. The setting
-    /// itself stays as the project file has it, which keeps its pipelines precompiled.</summary>
+    /// itself stays as the project file has it. A viewport with it off has the pipelines of the see-through surfaces on its
+    /// camera's layers made for its own format (engine patch 0064).</summary>
     public static void SetSaturateEachBlend(Rid viewport, bool enable)
     {
         var rs = RenderingServer.Singleton;
