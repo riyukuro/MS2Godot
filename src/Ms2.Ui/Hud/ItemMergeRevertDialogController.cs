@@ -18,7 +18,7 @@ namespace Ms2.Ui.Hud;
 /// host's <see cref="DoneNotice"/>. A drag off the slot onto no slot follows the cursor's UI hit (<see cref="SlotDropUnresolved"/>);
 /// the dialog redraws no inventory slot itself (the dragged slot's DragSlot::vfunc_10 is <see cref="SlotDroppedOn"/>'s).</para>
 /// </summary>
-public sealed class ItemMergeRevertDialogController : UiController, IItemScrollSlotOwner
+public sealed partial class ItemMergeRevertDialogController : ScrollDialogController, IItemScrollSlotOwner
 {
     public override string Movie => "uiitemmergerevertdialog";
     protected override bool TweenEnabled => true;   // UIItemMergeRevertDialog ctor: SetTweenEnabled(1) (uiitemmergerevertdialog.cpp:99)
@@ -93,7 +93,9 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        ShowEmpty();
+        asked = TakeOver?.Asked ?? 0;
+        if (TakeOver is { Item: not 0 } held && Find(held.Item) is { } item) ShowItem(item);
+        else ShowEmpty();
     }
 
     /// <summary>vfunc_67: the scroll forgotten, the slot released.</summary>
@@ -143,6 +145,7 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
     /// <summary>InvenSlot use mode 17 (the right-click, invenslot.cpp:1080): a refused item is its notice, else it is put in the slot.</summary>
     public void UseFromInventory(Item item)
     {
+        if (InFlight) return;                              // what was sent is about the item that is in the slot
         int error = CheckItem(item);
         if (error != CheckOk) ShowErrorMessage(error);
         else ShowItem(item);
@@ -154,6 +157,7 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
         Picked = null;
         LastPrice = 0;
         if (Host?.Entity == null || closing) return;
+        if (Native != null) { Refresh(); return; }
         Host.Push(TypeName);
         Host.Invoke(Host.Entity, "setData", Host.Obj(("isReady", 1), ("binding", TypeName), ("price", 0)));
     }
@@ -163,9 +167,10 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
     {
         Picked = item;
         if (Host?.Entity == null || closing || Model == null) return;
-        Host.Push(TypeName);
         string text = OptionText = Ms2.Formats.World.ReservedWords.StripTags(ClientFormat.Format("{0}{1}", T("s_tooltip_itemoption_kinds_merge"), OptionDescription(item)));
         long price = LastPrice = RevertMeso(item.Rarity, item.Data.EquipSubtype);
+        if (Native != null) { Refresh(); return; }
+        Host.Push(TypeName);
         Host.Invoke(Host.Entity, "setData", Host.Obj(
             ("isReady", 0), ("binding", TypeName), ("name", ColoredName(item)), ("optionStr", text),
             ("enabled", CheckItem(item) == CheckOk), ("itemGUID", item.Uid.ToString(CultureInfo.InvariantCulture)),
@@ -188,15 +193,15 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
         if (!name.Equals("onOk", StringComparison.OrdinalIgnoreCase)) return false;
         if (args == null || args.Length == 0) return true;
         long uid = args[0] is string s ? (long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out long v) ? v : 0) : args[0] == null ? 0 : (long)Rt.ToNumber(args[0]);
-        if (Find(uid) is not { } item || CheckItem(item) != CheckOk) return true;
-        Send(ItemMergeRequest.Revert(ScrollUid, item.Uid));
+        SendRevert(uid);
         return true;
     }
 
     /// <summary>FUN_140e4cda0 (OnItemFusion mode 6): the item's refreshed, the notice with its name, the close.</summary>
     public void ShowReverted(Item item)
     {
-        if (closing || item == null) return;
+        if (closing || item == null || (InFlight ? asked : Picked?.Uid ?? item.Uid) != item.Uid) return;      // of a window before this one
+        asked = 0;
         DoneNotice(ClientFormat.Format(T("s_item_merge_option_revert"), NameOf(item)));
         Close();
     }
@@ -244,7 +249,7 @@ public sealed class ItemMergeRevertDialogController : UiController, IItemScrollS
     }
 
     /// <summary>ItemScrollSlot::vfunc_14 / vfunc_17 (the remove action): the slot emptied and OnItemRemoved's FUN_140e4c440.</summary>
-    public void RemoveFromSlot() => ShowEmpty();
+    public void RemoveFromSlot() { if (!InFlight) ShowEmpty(); }
 
     /// <summary>OnItemDropped: an inventory slot's item that the inventory has not is the invalid-item notice; a refused item its
     /// notice; else it is shown. The dragged slot is refreshed either way (DragSlot::vfunc_10).</summary>

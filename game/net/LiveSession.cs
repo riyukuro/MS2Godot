@@ -3965,6 +3965,7 @@ public partial class LiveSession : Node
             if (!string.IsNullOrEmpty(text)) SystemNoticeSink?.Invoke(text);
             FieldAudio.Instance?.PlayUi(Ms2.Ui.Skills.CastNotice.NotThisPlaceSound);
         };
+        player.SwimKfOf = () => SwimGemOf(selfObject)?.Kf;   // PC::GetSwimAnimName (pc.cpp:3509-3527)
         player.SwimTubes.Start = StartOwnSwimEffect;
         player.SwimTubes.Stop = StopKeptEffect;
         player.SwimTubes.Scope = OwnSwimEffectScope;
@@ -4597,6 +4598,7 @@ public partial class LiveSession : Node
         {
             var idp = ItemDismantlePacket.Read(p.Reader());   // CItemBreakManager::OnItemDismantlePacket (itembreakmanager.cpp:373)
             GD.Print($"live: item dismantle mode {idp.Mode}");
+            BreakManager.OnPacket(idp);                      // also without a window: it knows which answer is nobody's
             ItemDismantleReceived?.Invoke(idp);
         }
         else if (game.Is(p, Inbound.SystemShop))

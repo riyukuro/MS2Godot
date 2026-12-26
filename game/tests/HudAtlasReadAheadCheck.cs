@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Ms2.Formats.Cache;
 using Ms2.Formats.Pack;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
@@ -17,8 +16,7 @@ namespace Ms2Godot.Tests;
 /// first balloon and the first mark made later read none of their atlases on the main thread (<see cref="UiAssets.AtlasMainReads"/>
 /// counts 0 over the show), taking the read ones instead. Before, the first balloon read and decoded three atlases (886x319,
 /// 996x991, 1024x1023) in its frame, and the first mark one (990x150).
-/// The movies' atlas files are written first if missing (the setup step's files: same key, same bytes). Quits with 0 when all
-/// hold, else 1.
+/// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class HudAtlasReadAheadCheck : Node
 {
@@ -41,7 +39,7 @@ public partial class HudAtlasReadAheadCheck : Node
 
             var balloons = new ChatBalloonController { ProgressiveLoading = false, Duration = 60_000 };
             ChatBalloonController.Entity shown = null;
-            await Check(packs, assets, model, balloons, [ChatBalloonController.EntityClass, ChatBalloonController.PlainSkinClass], () =>
+            await Check(assets, model, balloons, [ChatBalloonController.EntityClass, ChatBalloonController.PlainSkinClass], () =>
             {
                 var actor = new ChatBalloonController.Actor { ObjectId = 1, IsNpc = true, ActorAdded = true };
                 var e = balloons.NpcBalloon(actor) ?? throw new InvalidOperationException("no balloon entity");
@@ -66,7 +64,7 @@ public partial class HudAtlasReadAheadCheck : Node
                 TickMs = () => 0, PcPosition = () => pc, Project = _ => (640f, 520f), IconState = _ => (1, 0), SaleState = _ => (4, 1000),
                 Address = _ => new HouseMarkController.AddressArgs(0, "Map", "", "1,000", "", "For sale"), PlaySound = _ => { },
             };
-            await Check(packs, assets, model, marks, [HouseMarkController.MarkClass], () => { marks.Add(5, new Ms2.Formats.Model.Vec3(300, 0, 1000), true); marks.Tick(); });
+            await Check(assets, model, marks, [HouseMarkController.MarkClass], () => { marks.Add(5, new Ms2.Formats.Model.Vec3(300, 0, 1000), true); marks.Tick(); });
         }
         catch (Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
@@ -74,7 +72,7 @@ public partial class HudAtlasReadAheadCheck : Node
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
-    async System.Threading.Tasks.Task Check(PackSet packs, UiAssets assets, UiModel model, UiController c, string[] classes, Action show, Action after = null)
+    async System.Threading.Tasks.Task Check(UiAssets assets, UiModel model, UiController c, string[] classes, Action show, Action after = null)
     {
         Is(c.ReadAheadClasses != null && c.ReadAheadClasses.SequenceEqual(classes), $"{c.Movie}: reads ahead the atlases of {string.Join(", ", classes)}");
         var movie = new MovieDialog(assets, c, model, new Vector2(1280, 720));
@@ -82,14 +80,6 @@ public partial class HudAtlasReadAheadCheck : Node
         AddChild(movie);
         var files = movie.ClassAtlases(classes);
         Is(files.Count > 0, $"{c.Movie}: its classes draw no atlas");
-        // the setup step's atlas files for this movie
-        var (store, config) = AtlasCache.StoreOf(packs);
-        Is(store != null, "the pack set has an atlas store");
-        if (store == null) return;
-        var entries = files.Select(f => packs.FindByFileName("Resource/Gfx", f)).Where(e => e != null).ToList();
-        ImageCache.BuildAll(store, entries, AtlasCache.Piece, n => AtlasCache.KeyOf(n, config), n => packs.Read("Resource/Gfx", n), null,
-            (n, e) => fails.Add($"{n}: not built ({e.Message})"));
-
         // the readers read while frames go on (at most AtlasesWaiting of the movie's wait for a frame to take them)
         UiAssets.AtlasReads reads = null;
         for (int i = 0; i < 600; i++)

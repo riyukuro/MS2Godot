@@ -153,9 +153,22 @@ sealed partial class BoardCanvas : NativeWindowCanvas
     {
         var layer = slot < BagSlots ? slots[slot] : film.Slot(slot - FirstBoardSlot);
         if (layer == null) return;
-        string binding = slot < BagSlots ? win.ItemBinding(slot) : BoardFilm.BindingOf(win, slot - FirstBoardSlot);
+        string binding = BindingAt(slot);
         if (binding != null) win.Read(binding, look); else look.Clear();
         DrawSlotLook(layer, slot, look, false);
+    }
+
+    /// <summary>What stands in a slot, of the list or of the board; null for an empty one.</summary>
+    string BindingAt(int slot) => slot < BagSlots ? win.ItemBinding(slot) : BoardFilm.BindingOf(win, slot - FirstBoardSlot);
+    protected override BagSlotLook ShownLook(int slot) => BindingAt(slot) is { } binding ? win.Read(binding, look) : null;
+
+    protected override void AskNear()
+    {
+        for (int i = 0; i < BoardWindow.Columns; i++) { NearSlot(i - BoardWindow.Columns); NearSlot(i + BagSlots); }
+    }
+    void NearSlot(int slot)
+    {
+        if (win.ItemBinding(slot) is { } binding) Near(win.Read(binding, look).Icon);
     }
 
     void DrawBag()

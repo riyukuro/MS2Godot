@@ -503,6 +503,8 @@ public class LapenshardItemBagTests
     public void TheDragAndTheSendsPlayTheItemsMaterialSound()
     {
         var r = Load(t => new[] { (1, Pick(t, 1).Id) }, t => new[] { Make(t, Pick(t, 2).Id, 71) });
+        long now = 0;
+        r.C.Clock = () => now;
         var heard = new List<int>();
         r.C.ItemSound += it => heard.Add(it.ItemId);
         int worn = Pick(r.Model.Tables, 1).Id, bag = r.Bag[0].ItemId;
@@ -514,6 +516,7 @@ public class LapenshardItemBagTests
         r.C.SlotDragDone("LapenshardItemSlotBag.0");
         Assert.That(heard, Is.EqualTo(new[] { bag, bag, bag }));
         heard.Clear();
+        now += LapenshardSystemController.EquipMs + 1;   // the first request got no answer and no longer holds the next
         Assert.That(r.C.OnCallback("notifySlotUse", new object[] { "LapenshardItemSlotBag.0", 1 }), Is.True);
         Assert.That(heard, Is.EqualTo(new[] { bag }), "bag right click");
         heard.Clear();

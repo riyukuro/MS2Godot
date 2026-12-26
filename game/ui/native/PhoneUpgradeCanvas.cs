@@ -4,7 +4,7 @@ using Ms2.Ui.Phone;
 
 namespace Ms2Godot.Ui.Native;
 
-/// <summary>Draws the phone windows for enchanting, for changing attributes, for the limit break and for the transfer (<see cref="PhoneUpgradeWindow"/>). The result's film is
+/// <summary>Draws the phone windows for enchanting, for changing attributes, for merging, for the limit break and for the transfer (<see cref="PhoneUpgradeWindow"/>). The result's film is
 /// the desktop window's own (<see cref="IUpgradeFilm"/>), larger, over the item's half.</summary>
 abstract partial class PhoneUpgradeCanvas : PhoneCanvas
 {

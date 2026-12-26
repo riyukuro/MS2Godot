@@ -17,6 +17,13 @@ public class LobbyFeaturesTests
         return root;
     }
 
+    /// <summary>The lobby's server line names the channel, except in the global client.</summary>
+    [TestCase(0, 3, "Aria <font size='15'>| CH.3</font>")]
+    [TestCase(0, 0, "Aria <font size='15'>| CH.1</font>")]
+    [TestCase(2, 3, "Aria")]
+    public void TheServerLineNamesTheChannelOutsideTheGlobalClient(int region, int channel, string line) =>
+        Assert.That(LobbyFeatures.ServerLine("Aria", channel, region), Is.EqualTo(line));
+
     /// <summary>
     /// table/feature.xml's names that are off: a level above the Live server type's, or one left at zero (which
     /// CFeatureManager::LoadFeature skips, featuremanager.cpp:804). The HUD's feature filter uses this set (StubHudData), so

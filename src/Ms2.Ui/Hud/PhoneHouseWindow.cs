@@ -24,7 +24,7 @@ public sealed class PhoneHouseWindow : PhoneWindow
     /// <summary>What can stand before a name on the tab of the house: all names there begin behind the widest of them.</summary>
     static readonly string[] HousePictures = [Bank, Doctor, Book, Leave, LeavePreview, Vote, Report, Edit, .. HomeMenuDialogController.ToolsOf("other").Select(t => ToolPicture(t, false, false))];
 
-    static string ToolPicture(in HomeMenuDialogController.Tool tool, bool on, bool off) => MenuMovie + tool.Picture + (off ? "@disabled:all" : on ? "@selected_up:all" : "@up:all");
+    internal static string ToolPicture(in HomeMenuDialogController.Tool tool, bool on, bool off) => MenuMovie + tool.Picture + (off ? "@disabled:all" : on ? "@selected_up:all" : "@up:all");
 
     /// <summary>A key of the build palette: its code, its picture without the key it lies on, and its name.</summary>
     readonly record struct BuildKey(int Dik, string Picture, string TextKey);

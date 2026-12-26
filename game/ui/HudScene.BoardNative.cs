@@ -31,6 +31,11 @@ public partial class HudScene
         Prepare(limitBreakLook);
         Prepare(transferLook);
         Prepare(socketLook);
+        Prepare(lapenshardLook);
+        Prepare(dismantleLook);
+        Prepare(donationLook);
+        Prepare(mergeLook);
+        foreach (var look in scrollLooks) Prepare(look);
         void Prepare(DrawnLook look)
         {
             if (!look.Broken && look.Art == null && look.Started == null) look.Started = Native.NativeWindowArt.Start(assets, look.Movie, look.Ask);
@@ -93,6 +98,10 @@ public partial class HudScene
         if (PhoneLimitBreak != null) reopenUnlimitedEnchant?.Invoke();
         if (PhoneTransfer != null) reopenEnchantTransform?.Invoke();
         if (PhoneSocket != null) reopenItemSocketSystem?.Invoke();
+        if (PhoneLapenshard != null) reopenLapenshard?.Invoke();
+        if (PhoneBreak != null) reopenItemBreak?.Invoke();
+        if (PhoneMerge != null) reopenItemMerge?.Invoke();
+        RelayoutPhoneScrolls();
     }
 
     /// <summary>"Original windows" was switched: an open window changes at once.</summary>
@@ -101,5 +110,9 @@ public partial class HudScene
         if (UnlimitedEnchantOpen && (unlimitedEnchant.Native != null) == Settings.OriginalInventory) reopenUnlimitedEnchant?.Invoke();
         if (EnchantTransformOpen && (enchantTransform.Native != null) == Settings.OriginalInventory) reopenEnchantTransform?.Invoke();
         if (ItemSocketSystemOpen && (itemSocketSystem.Native != null) == Settings.OriginalInventory) reopenItemSocketSystem?.Invoke();
+        if (LapenshardOpen && (lapenshard.Native != null) == Settings.OriginalInventory) reopenLapenshard?.Invoke();
+        ShowBreakWindow();
+        ShowMergeWindow();
+        ShowScrollWindows();
     }
 }

@@ -105,8 +105,9 @@ public class ItemRepackingScrollDialogTests
         }
     }
 
-    static (int, ItemRepackingScrollData) FindRow(GameTables t)
+    internal static (int, ItemRepackingScrollData) FindRow(GameTables t)
     {
+        Packs();
         var path = TablePath.Resolve(packs, "itemrepackingscroll.xml");
         Assert.That(path, Is.Not.Null, "itemrepackingscroll.xml");
         var root = GameStrings.Parse(packs.Read("Xml", path)).Root!;

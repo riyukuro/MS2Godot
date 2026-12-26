@@ -207,6 +207,7 @@ public sealed partial class StoreCanvas : NativeWindowCanvas
 
     protected override void DrawSlot(int shown) => DrawSlotLook(slots[shown], shown, win.ReadSlot(shown), win.Dragged >= 0 && win.Dragged == win.SlotAt(shown));
     protected override BagSlotLook ShownLook(int shown) => win.Look(shown);
+    protected override void AskNear() => NearRows(win.Scroll.First * StoreWindow.Columns, win.ShownSlots, win.SlotCount, StoreWindow.Columns, win.IconOf);
     protected override BagSlotLook DraggedLook => host.DragSlot is >= 0 and var slot ? win.LookOf(slot) : null;
 
     void DrawClocks()

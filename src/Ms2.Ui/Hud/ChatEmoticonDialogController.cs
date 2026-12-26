@@ -86,6 +86,9 @@ public sealed class ChatEmoticonDialogController : UiController
         BuildItem();
     }
 
+    /// <summary>The global client's order of the tabs, of each tab's emoticons and of the favorites: the last entry first.</summary>
+    public bool NewestFirst;
+
     /// <summary>The state's dialog calls (FindChatEmoticonDialog finds the registered dialog, open or not): the refresh, the
     /// clear and AddNewGroup. Once per controller; <see cref="Detach"/> when the scene goes.</summary>
     public void Attach()
@@ -139,6 +142,7 @@ public sealed class ChatEmoticonDialogController : UiController
     /// The model rebuild (@0x140bd1fc0): the tab, new-tab and emoticon lists cleared; per owned pack in order, the pack's
     /// emoticons (new when the pack is marked) go under their category (a category first seen is added to the tabs, and to
     /// the new tabs when the pack is new); then the favorites list (-1) takes the favorite ids whose emoticon exists.
+    /// The global client puts every entry at the front of its list (GMS2 @0x1406353d0), the newest first.
     /// </summary>
     void BuildModel()
     {
@@ -152,17 +156,19 @@ public sealed class ChatEmoticonDialogController : UiController
                 if (!emoticons.TryGetValue(cat, out var list))
                 {
                     emoticons[cat] = list = new List<(bool, uint)>();
-                    tabs.Add(cat);
+                    Put(tabs, cat);
                 }
                 if (isNew) newTabs.Add(cat);
-                list.Add((isNew, e.Id));
+                Put(list, (isNew, e.Id));
             }
         }
         var fav = new List<(bool, uint)>();
         foreach (uint id in state.Favorites)
-            if (state.Table.GetEmoticon(id) != null) fav.Add((false, id));
+            if (state.Table.GetEmoticon(id) != null) Put(fav, (false, id));
         emoticons[FavoritesTab] = fav;
     }
+
+    void Put<T>(List<T> list, T entry) => list.Insert(NewestFirst ? 0 : list.Count, entry);
 
     /// <summary>buildTab (@0x140bd1720): the favorites tab, then a tab per known category.</summary>
     void BuildTab()

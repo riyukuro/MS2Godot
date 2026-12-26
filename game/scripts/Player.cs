@@ -262,6 +262,10 @@ public partial class Player : CharacterBody3D
     public bool StandsOnLiveBreakable => hitBreakable != null && Platforms?.Find(hitBreakable) is { SyncA: not 0 };
     NxController nx;
     NxController.Hit nxHit;               // GameObjectController m_nCollisionFlags of the last move
+    double frameClock;                    // the frames' own clock, ms
+    long fallFrom;                        // its whole ms when the fall timer started
+    /// <summary>GetFallTime (@0x141240ef0): the fall timer in the clock's whole milliseconds.</summary>
+    long FallMs => fallTimerRunning ? (long)frameClock - fallFrom : 0;
     bool fallTimerRunning;                // GameObjectController m_kFallTimer is running (airTime is its elapsed time)
     bool snapDown;                        // ours: this frame's first move may stick to the ground below (Settings.GroundSnap)
     bool moveShapeHit;                    // GameObjectControllerHitReport m_bHit: ClearHit before the move, set by onShapeHit
@@ -548,6 +552,7 @@ public partial class Player : CharacterBody3D
 
     void Step(double delta)
     {
+        frameClock += delta * 1000;
         // WorldService::OnTick (worldservice_1.cpp:9679-9703) passes the scheduler's game-time delta with no clamp in the
         // client source; only a frame longer than a quarter second (a field load) is cut to it
         float dt = (float)Math.Min(delta, MaxStepDt);
@@ -1322,7 +1327,7 @@ public partial class Player : CharacterBody3D
         else
         {
             // FUN_1412407f0: dz = g * fallTime * dt + g dt^2 / 2
-            v.Y = Gravity * airTime + 0.5f * Gravity * dt;
+            v.Y = Gravity * (FallMs / 1000f) + 0.5f * Gravity * dt;
             // and m_kVelocity * dt only when bMove = vfunc_99(0) && the state's move is ZERO (pcbase.cpp:1782): StateFall
             // moves by ZERO (statefall.cpp:158-159), so it drifts only after 100 ms of falling, more than 0.3 m above the
             // ground and not touching down (pcbase.cpp:2544-2556). StopJump's timer reset holds a warp's first frames.
@@ -1500,7 +1505,11 @@ public partial class Player : CharacterBody3D
             }
             if (nx.IgnoreGroups == 0 && !onController) stop = true;                 // :278-283
         }
-        else fallTimerRunning = true;                                               // :287-288, StartInfinite if not running
+        else if (!fallTimerRunning)                                                 // :287-288, StartInfinite if not running
+        {
+            fallTimerRunning = true;
+            fallFrom = (long)frameClock;
+        }
         if (stop)
         {
             // StopJump (@0x141240730): the jump ends, m_kVelocity and the fall timer are cleared (StateJump then goes to StateLand)
@@ -1914,7 +1923,7 @@ public partial class Player : CharacterBody3D
                 // in battle stance on land, IDLE (Idle_A) otherwise
                 // StateIdle::vfunc_9 (stateidle.cpp:320-334): on land, cube mode 1 takes substate 9 (UGC_CRAFT_IDLE,
                 // FUN_1417ced70) and a held lift substate 8 (CRAFT_IDLE, FUN_1417ceca0), before the battle stance
-                bool idlePlayed = PlayAct(OnWater ? Act.WaterIdle : Craft.CubeMode1 ? Act.UgcCraftIdle : Craft.HoldsLift ? Act.CraftIdle
+                bool idlePlayed = OnWater ? PlaySwim(Act.WaterIdle) : PlayAct(Craft.CubeMode1 ? Act.UgcCraftIdle : Craft.HoldsLift ? Act.CraftIdle
                     : InBattle ? Act.BattleIdle : Act.Idle);
                 swimActPlayed = idlePlayed && OnWater;
                 break;
@@ -1940,7 +1949,7 @@ public partial class Player : CharacterBody3D
             case MoveState.Swim:
                 // StateSwim::vfunc_9 (stateswim.cpp:255-257): the rate vfunc_10(vfunc_95, swim speed, walk speed), taken when
                 // the sequence starts; vfunc_115 with nFlag 0 multiplies it by vfunc_97, the scale rate (pc.cpp:4354)
-                swimActPlayed = PlayAct(Act.WaterSwim, speed: ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.SwimSpeed, MoveConfig.WalkSpeed,
+                swimActPlayed = PlaySwim(Act.WaterSwim, ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.SwimSpeed, MoveConfig.WalkSpeed,
                     Ms2.Net.Replay.RemotePcStates.ScaleRate(BuffScaleA8, 1f), out _));
                 break;
             case MoveState.Jump:

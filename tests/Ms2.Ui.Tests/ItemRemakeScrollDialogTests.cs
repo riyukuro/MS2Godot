@@ -35,7 +35,7 @@ public class ItemRemakeScrollDialogTests
     static string Hex(IOutPacket p) { var w = new ByteWriter(); p.Write(w); return Convert.ToHexString(w.Buffer.AsSpan(0, w.Length).ToArray()); }
 
     /// <summary>A level 50 armour item (equip subtype 0xd) of the KMS data whose random option holds the plain stats 4 and 16 (and 0, 1, 3 of the exclusive group).</summary>
-    const int ArmourId = 11300073;
+    internal const int ArmourId = 11300073;
     const long ScrollUid = 900, LockUid = 950;
 
     sealed class Rig
@@ -135,8 +135,9 @@ public class ItemRemakeScrollDialogTests
         public void Applied(long uid, params (int, int)[] stats) => C.OnPacket(new ChangeAttributesScrollPacket(3) { Uid = uid, HasBody = true }, Body(stats));
     }
 
-    static (int, ItemRemakeScrollData) FindRow(GameTables t, Func<ItemRemakeScrollData, bool> ok)
+    internal static (int, ItemRemakeScrollData) FindRow(GameTables t, Func<ItemRemakeScrollData, bool> ok)
     {
+        Packs();
         var path = TablePath.Resolve(packs, "itemremakescroll.xml");
         Assert.That(path, Is.Not.Null, "itemremakescroll.xml");
         var root = GameStrings.Parse(packs.Read("Xml", path)).Root!;
@@ -257,6 +258,7 @@ public class ItemRemakeScrollDialogTests
         r.Inv.Remove(41);
         r.Confirm();
         Assert.That((r.Notices.Last(), r.Sent.Count), Is.EqualTo((r.T("s_itemremake_scroll_error_invalid_target"), 0)), "the item gone");
+        Assert.That((r.C.State, r.C.TargetSlotItem), Is.EqualTo((1, (Item)null)), "it leaves the window");
         r.C.StartRemake(41, 0);
         r.C.SendRemakeRequest(41, 0);
         Assert.That((r.Sent.Count, r.C.InputEnabled, Stats(it)), Is.EqualTo((0, true, "4=10,16=12")));
@@ -382,6 +384,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That((r.C.State, r.C.OptionCount), Is.EqualTo((2, 3)), "two rows and the main one");
         r.Lock(0);
         r.C.SendRemakeRequest(41, 0);
+        r.C.OnPacket(new ChangeAttributesScrollPacket(4) { Code = 0xc }, null);
         r.Lock(2);   // the movie keeps one lock: the last one
         r.C.SendRemakeRequest(41, 0);
         Assert.That(r.Sent.Select(Hex), Is.EqualTo(new[]
@@ -417,8 +420,13 @@ public class ItemRemakeScrollDialogTests
         r.Confirm();
         r.Inv.Remove(41);
         r.Roll(41, (1, 20));
-        Assert.That((r.Boxes.Last().Msg, r.C.State, r.C.InputEnabled), Is.EqualTo((r.T("s_itemremake_scroll_error_have_not_item"), 2, true)), "the item gone");
+        // ours: an item that is gone does not stay in the window
+        Assert.That((r.Boxes.Last().Msg, r.C.State, r.C.InputEnabled), Is.EqualTo((r.T("s_itemremake_scroll_error_have_not_item"), 1, true)), "the item gone");
         r.Inv[41] = it;
+        r.C.DropTarget(41);
+        r.Roll(41, (1, 20));
+        Assert.That(r.C.State, Is.EqualTo(2), "nothing was asked for");
+        r.Confirm();
         r.Roll(41, (1, 20));
         Assert.That((r.C.State, Stats(r.C.Option), Stats(r.C.Target), r.Stored.Count, Stats(it)), Is.EqualTo((3, "1=20", "4=10,16=12", 0, "4=10,16=12")));
     }
@@ -438,7 +446,7 @@ public class ItemRemakeScrollDialogTests
         Assert.That((r.Notices.Last(), r.Sent.Count, r.Stored.Count, r.C.State), Is.EqualTo((r.T("s_itemremake_scroll_error_invalid_selected_option"), 0, 0, 3)));
         r.Inv.Remove(41);
         r.Confirm(("selectedOptionIndex", 1));
-        Assert.That((r.Boxes.Last().Msg, r.Sent.Count, r.Stored.Count, r.C.State), Is.EqualTo((r.T("s_itemremake_scroll_error_have_not_item"), 0, 0, 3)));
+        Assert.That((r.Boxes.Last().Msg, r.Sent.Count, r.Stored.Count, r.C.State), Is.EqualTo((r.T("s_itemremake_scroll_error_have_not_item"), 0, 0, 1)));
         Assert.That(Stats(it), Is.EqualTo("4=10,16=12"));
     }
 
@@ -446,7 +454,8 @@ public class ItemRemakeScrollDialogTests
     [Test]
     public void PickingTheNewRollSendsKindThreeThenTheAnswerEnds()
     {
-        // ApplySelectedOption stores the pick before the send (as the client does); FUN_140f5a9c0 (:542) and ShowComplete (:846)
+        // ApplySelectedOption: the client stores the pick before the send, ours when the server has taken it; FUN_140f5a9c0 (:542) and
+        // ShowComplete (:846)
         var r = new Rig();
         r.AddGood(41);
         r.C.DropTarget(41);
@@ -455,9 +464,9 @@ public class ItemRemakeScrollDialogTests
         r.Sent.Clear();
         r.Confirm(("selectedOptionIndex", 1));
         Assert.That(r.Sent.Select(Hex).Single(), Is.EqualTo("03" + "2900000000000000"));
-        Assert.That((Stats(r.Stored.Single()), r.C.State, r.C.InputEnabled), Is.EqualTo(("1=20", 3, false)));
+        Assert.That((r.Stored.Count, r.C.State, r.C.InputEnabled), Is.EqualTo((0, 3, false)));
         r.Applied(42, (1, 30));
-        Assert.That((r.C.State, r.Stored.Count), Is.EqualTo((3, 1)), "another uid: nothing");
+        Assert.That((r.C.State, r.Stored.Count, r.C.InputEnabled), Is.EqualTo((3, 0, false)), "another uid: nothing");
         r.Applied(41, (1, 30));
         Assert.That((r.C.State, Stats(r.Stored.Last()), r.C.Final, Stats(r.C.Target), Stats(r.C.TargetSlotItem)), Is.EqualTo((4, "1=30", true, "1=30", "1=30")));
         r.Confirm();
@@ -476,7 +485,7 @@ public class ItemRemakeScrollDialogTests
         r.Sent.Clear();
         r.Inv.Remove(ScrollUid);
         r.Confirm(("selectedOptionIndex", 0));
-        Assert.That((r.Sent.Count, r.Stored.Single(), r.C.State, r.C.Final, r.C.Target), Is.EqualTo((0, it, 4, false, (Item)null)));
+        Assert.That((r.Sent.Count, r.Stored.Count, r.C.State, r.C.Final, r.C.Target), Is.EqualTo((0, 0, 4, false, (Item)null)));
         r.Confirm();
         Assert.That(r.ClosedCount, Is.EqualTo(1), "the scroll used up: the end closes");
     }

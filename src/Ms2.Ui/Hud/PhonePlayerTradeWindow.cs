@@ -285,11 +285,7 @@ public sealed class PhonePlayerTradeWindow : PhoneWindow, IPhoneBagPage
     void ShowBagItem(int at)
     {
         if (Bag?.Controller is not { } bag || bag.ShownUidAt(at) is not (not 0 and var uid) || bag.FindItem(uid) is not { } item) return;
-        IReadOnlyDictionary<string, object> tip = bag.GetSlotTooltip(InventoryController.SlotName(at)) as IReadOnlyDictionary<string, object>;
-        string how = tip != null ? ItemTooltipLayout.Text(tip.TryGetValue("tooltip", out object name) ? name : null) : null;
-        // compared with what is worn, or a book beside its skill: the sheet is the item's
-        if (how == "export_common_tooltip_tooltipCompare") tip = ItemTooltipLayout.Map(tip, "rhsTooltip");
-        else if (how == ItemTooltip.CompareSkill) tip = ItemTooltipLayout.Map(tip, "lhsTooltip");
+        var tip = PhoneShopBag.Alone(bag.GetSlotTooltip(InventoryController.SlotName(at)) as IReadOnlyDictionary<string, object>);
         (shown, shownSlot, shownItem) = (BagKey, at, uid);
         sheet.Clear();
         head ??= new ItemTooltip(controller.Model, 0x200);
@@ -337,15 +333,7 @@ public sealed class PhonePlayerTradeWindow : PhoneWindow, IPhoneBagPage
     {
         Kinds.List.Clear();
         if (Bag == null) return;
-        var cells = new List<PhoneKit.Cell>();
-        for (int i = 0; i < Bag.Tabs.Count; i++)
-        {
-            int n = i;
-            string icon = PhoneBagWindow.CategoryPicture(Bag.Tabs[i].Tab);
-            cells.Add(new("category " + i, T(Bag.Tabs[i].Label), () => { if (Bag != null && n != Bag.Tab) Bag.Pick(n); }, Icon: icon != null && Kit.Font.Shape(icon) > 0 ? icon : null));
-        }
-        Kit.Column(Kinds, "categories", Kinds.Box.Less(M.CellGap), M.S(204), cells, Bag.Tab);
-        for (int i = 0; i < Kinds.List.Parts.Count && i < cells.Count; i++) Kinds.List.Parts[i].Dot = Bag.IsNew(i);
+        Bag.BuildKinds(Kit, Kinds, T, n => { if (Bag != null && n != Bag.Tab) Bag.Pick(n); });
     }
 
     void BuildBag()

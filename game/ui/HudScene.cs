@@ -192,6 +192,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareMainBarArt();
         PreparePartyArt();
         PrepareQuestGuideArt();
+        PrepareHighlightArt();
 
         xblock = World.FieldContents.PendingXBlock ?? ArgField() ?? Field.StartFieldOf(assets.Packs);   // as Field picks it; the field scene consumes the move
         xblockFieldId = XblockFieldId();
@@ -724,10 +725,13 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneGuild();
         RelayoutPhoneGuildHouse();
         RelayoutPhoneTokenPocket();
+        RelayoutPhoneSystemMenu();
+        RelayoutPhoneRevival();
         RelayoutPhoneMarket();
         RelayoutPhoneTrade();
         RelayoutPhonePartySearch();
         RelayoutPhoneHouse();
+        RelayoutPhoneFurniture();
         optionDialog?.RefreshScaleRange();      // an open Interface tab: the UI scale slider's range follows the window
         damageEffect?.Align(window);
         playerNameTag?.Resize(window);
@@ -1148,7 +1152,6 @@ public partial class HudScene : Node, IUiStageHost
     void OpenSystemMenu()
     {
         CloseAllDialogs();
-        if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the system menu runs interpreted");
         menuModel ??= NewModel();
         var c = new SystemMenuController
         {
@@ -1178,14 +1181,17 @@ public partial class HudScene : Node, IUiStageHost
         c.LeaveHome += LeaveHome;
         c.OpenGameOption += OpenGameOption;
         if (systemMenuLayer == null) AddChild(systemMenuLayer = new CanvasLayer { Layer = UiCanvasOrder.Dialogs });
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        MovieDialog m = null;
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (systemMenuMovie == m) { systemMenuMovie = null; systemMenu = null; }
+            // the drawing it has now: the option of the original windows and a turned phone make another one while it is open
+            var last = systemMenu == c ? systemMenuMovie : m;
+            last.Host.Unload();
+            last.QueueFree();
+            if (systemMenu == c) { systemMenuMovie = null; systemMenu = null; }
             gameMenu?.OnDialogClosed(0x4e21);
         };
+        m = NewSystemMenuView(c);
         systemMenu = c; systemMenuMovie = m;
         systemMenuLayer.AddChild(m);
         gameMenu?.OnDialogOpened(0x4e21);
@@ -1237,7 +1243,7 @@ public partial class HudScene : Node, IUiStageHost
         // uichatballoon.cpp:543-547: with no closable dialog open, fishing takes Esc first (ToggleFishing(0): SendFishingMode1)
         if (Ms2Godot.Net.LiveSession.Instance is { Fishing.Fishing: true } fishing) { fishing.FishingStop(); return; }
         if (systemMenu == null || systemMenu.IsClosed) OpenSystemMenu();
-        else systemMenu.Close();
+        else if (!systemMenu.StepBack()) systemMenu.Close();
     }
 
     /// <summary>FUN_141274ff0: a closable dialog (one without flag 1, so not the system menu) is open: the HUD's own
@@ -1335,6 +1341,7 @@ public partial class HudScene : Node, IUiStageHost
             RememberUtilityPanelsChanged = ApplyRememberUtilityPanels,
             OriginalRewardToastsChanged = on => { if (rewardNotify != null) rewardNotify.OriginalToasts = on; },
             OriginalWindowsChanged = () => { ShowNativeParts(); ReplaceShopView(); },
+            ScreenReaderChanged = () => { ShowSystemMenuWindow(); optionView?.DrawingChanged(); },
             WorldMapZoomGlideChanged = _ => ApplyWorldMapZoomGlide(),
             MenuButtonLabelsDefault = MenuButtonLabelsDataDefault,
             CloseOptions = () => { optionDialog?.DropAllChanges(); optionDialog?.Close(); },
@@ -1449,7 +1456,13 @@ public partial class HudScene : Node, IUiStageHost
 
     /// <summary>A scripted click on one of the system menu movie's named children (the centre of its bounds), for proof
     /// runs; <paramref name="row"/> clicks that row of a list's renderers instead.</summary>
-    public void ClickSystemMenu(string name, int row = -1) => ClickMovie(systemMenuMovie, name, row);
+    public void ClickSystemMenu(string name, int row = -1)
+    {
+        if (systemMenu?.Native == null) { ClickMovie(systemMenuMovie, name, row); return; }
+        if (SystemMenuPlace(name, row) is not { } at) { GD.PushWarning($"shot click: no {name} {row}"); return; }
+        systemMenuMovie.Player.Click(at.X, at.Y);
+        systemMenuMovie.Player.MouseMove(0, 0);
+    }
 
     /// <summary>The open options window for the option shots, null (with a warning) when it is not open.</summary>
     GameOptionController OptionShot(string shot)
@@ -1991,7 +2004,7 @@ public partial class HudScene : Node, IUiStageHost
             UpperHpBar = TargetBar,
             TickMs = () => (uint)Time.GetTicksMsec(),
             IsClassicBanners = () => Settings.ClassicSystemBanners,
-            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhonePartySearch(text),
+            SaidByWindow = text => SayInPhoneShop(text) || SayInPhoneTrade(text) || SayInPhoneWork(text) || SayInPhoneMerge(text) || SayInPhoneScroll(text) || SayInPhonePartySearch(text),
         };
         SystemText.SystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound (the emergency line's "emergency_notice")
         SystemText.MessageShown += GameTts.SpeakNotice;      // opt-in accessibility TTS across all system notice paths
@@ -4745,8 +4758,11 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>CUIService::ToggleDialog(0x4f6d): the skill book's lapenshard button and the game menu entry.</summary>
     void ToggleLapenshard()
     {
-        if (lapenshardMovie != null && lapenshard?.IsClosed == false) lapenshard.Close();
-        else OpenLapenshard();
+        if (GivesItem(LapenshardOpen ? lapenshard : null, uid => lapenshard.Pick(uid))) return;
+        long item = ChangeItem;
+        if (LapenshardOpen) { lapenshard.Close(); return; }
+        OpenLapenshard();
+        if (item != 0 && LapenshardOpen) lapenshard.Pick(item);
     }
 
     /// <summary>The inventory's items of a tab as the bag's copies, by inventory slot.</summary>
@@ -4794,7 +4810,8 @@ public partial class HudScene : Node, IUiStageHost
     {
         if (lapenshard == null || lapenshardMovie == null) return;
         var h = lapenshardMovie.Host;
-        h.Set(h.Child("m_buttonBar"), "selectedIndex", 1);     // perf-ok: shot hook, runs once
+        if (lapenshard.Native != null) lapenshard.ChooseTab(1);
+        else h.Set(h.Child("m_buttonBar"), "selectedIndex", 1);     // perf-ok: shot hook, runs once
         foreach (var tab in lapenshard.Tabs)
             if (tab is Ms2.Ui.Hud.LapenshardUpgradeTabPage up)
             {
@@ -4825,11 +4842,20 @@ public partial class HudScene : Node, IUiStageHost
     void OpenLapenshard(bool offlineShot = false)
     {
         if (GuideRefusesOpen("LapenshardSystemDialog")) return;
-        if (lapenshardMovie != null) { unwatchLapenshard?.Invoke(); unwatchLapenshard = null; lapenshardMovie.Host.Unload(); lapenshardMovie.QueueFree(); lapenshardMovie = null; }
-        var live = Ms2Godot.Net.LiveSession.Instance;
-        var c = new Ms2.Ui.Hud.LapenshardSystemController();
+        if (lapenshardMovie != null) { unwatchLapenshard?.Invoke(); unwatchLapenshard = null; UnloadLapenshard(); }
         if (!hudModel.IsFeatureEnabled(Ms2.Ui.Hud.LapenshardSystemController.FeatureId)) return;
-        if (!offlineShot && LapenshardRefusesOpen(live)) return;
+        if (!offlineShot && LapenshardRefusesOpen(Ms2Godot.Net.LiveSession.Instance)) return;
+        OpenLapenshardWith(null);
+    }
+
+    /// <summary>Opens the window; <paramref name="old"/> is the same window drawn another way, whose pages and requests it takes over.</summary>
+    void OpenLapenshardWith(Ms2.Ui.Hud.LapenshardSystemController old)
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        var c = new Ms2.Ui.Hud.LapenshardSystemController
+        {
+            Later = (ms, act) => GetTree().CreateTimer(ms / 1000.0).Timeout += act,   // perf-ok: once per fusion that is sent
+        };
         c.AddTab(new Ms2.Ui.Hud.LapenshardEquipTabPage());
         var upgrade = new Ms2.Ui.Hud.LapenshardUpgradeTabPage
         {
@@ -4863,20 +4889,25 @@ public partial class HudScene : Node, IUiStageHost
         c.ItemSound += item => PlayItemSound(item?.Data);                    // LapenshardSlot's drag and send sounds
         Action<Ms2.Net.Packets.LapenshardMessage> onMsg = c.OnPacket;
         Action<Ms2.Net.Packets.EquipItem, bool> onItem = (it, moved) => c.OnItemEvent(it.Id, moved);   // vfunc_65 FUN_1419cae20
-        if (live != null) { live.LapenshardReceived += onMsg; live.Items.Removed += onItem; }
-        Action unwatch = () => { if (live != null) { live.LapenshardReceived -= onMsg; live.Items.Removed -= onItem; } };   // vfunc_67 FUN_1419caeb0
-        unwatchLapenshard = unwatch;
-        c.Unloaded += () =>
+        // a drawn window keeps its lists as the bag is and hears when the crystals of a fusion cost less
+        Action<Ms2.Net.Packets.EquipItem> onAdded = it => c.OnBagChanged(it.Id);
+        Action<long> onChanged = uid => { if (live.Items.Get(uid) is { } it) c.OnBagChanged(it.Id); };
+        Action<int, string, int> onEvent = (_, _, _) => c.OnSaleChanged();
+        if (live != null)
         {
-            unwatch();
-            if (unwatchLapenshard == unwatch) unwatchLapenshard = null;
-            lapenshardMovie?.Host.Unload();
-            lapenshardMovie?.QueueFree();
-            lapenshardMovie = null;
+            live.LapenshardReceived += onMsg; live.Items.Removed += onItem;
+            live.Items.Added += onAdded; live.Items.Changed += onChanged; live.EventStates.Changed += onEvent;
+        }
+        Action unwatch = () =>                                              // vfunc_67 FUN_1419caeb0
+        {
+            if (live == null) return;
+            live.LapenshardReceived -= onMsg; live.Items.Removed -= onItem;
+            live.Items.Added -= onAdded; live.Items.Changed -= onChanged; live.EventStates.Changed -= onEvent;
         };
-        lapenshard = c;
-        lapenshardMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        uiRoot.AddChild(lapenshardMovie);
+        c.Gone += () => { unwatch(); if (unwatchLapenshard == unwatch) unwatchLapenshard = null; };
+        if (old != null) c.TakeOver(old);
+        unwatchLapenshard = unwatch;
+        ShowLapenshard(c, OpenLapenshardWith);
     }
 
     // ---- adventure level: uiadventureleveldialog run by its own ActionScript, UIAdventureLevelDialog's C++ side as AdventureLevelController
@@ -5851,6 +5882,7 @@ public partial class HudScene : Node, IUiStageHost
             AdventureBarCount = () => Ms2Godot.Net.LiveSession.Instance?.AdventurerBarCount ?? 0,
             SkyFortressEnabled = SkyFortressMenuEnabled,
             PostboxQuests = PostboxQuests, QuestType = PostboxQuestType,
+            OnGlobalSurvivalField = () => Ms2Godot.Net.LiveSession.Instance is { GlobalSurvivalKind: not 0 },
             MenuTexts = GameMenuPopupTexts,
         };
         // Live, the menu opens at the own MyPC (GameSceneHudOpen), after CharacterAbility() ran at the HUD build: it takes the
@@ -7084,6 +7116,8 @@ public partial class HudScene : Node, IUiStageHost
         PrepareGuildArt();
         PrepareGuildHouseArt();
         PrepareTokenPocketArt();
+        PrepareSystemMenuArt();
+        PrepareRevivalArt();
         PrepareMarketArt();
         PrepareTradeArt();
         PreparePartySearchArt();
@@ -7136,6 +7170,7 @@ public partial class HudScene : Node, IUiStageHost
         if (PhoneShop is { } goods) { ShowShopBag(c, goods); return; }
         if (PhoneMarket is { } market) { ShowShopBag(c, market); return; }
         if (PhoneTrade is { } offers) { ShowShopBag(c, offers); return; }
+        if (PhoneWork is { } work) { ShowShopBag(c, work); return; }
         BindBoxAnswers();
         if (PhoneBagSet() is { } phone) { ShowPhoneBag(c, phone); return; }
         // the window the player chose, read at each open: the movie, or the same controller in the window drawn without one
@@ -7219,6 +7254,7 @@ public partial class HudScene : Node, IUiStageHost
             {
                 case "onclickunlimitedenchant": InventoryUnlimitedEnchant(); break;
                 case "onclickitemenchanttransform": InventoryEnchantTransform(); break;
+                case "onclicklapenshard": ToggleLapenshard(); break;        // the button of an item's sheet, not one of the movie
                 case "onclickitemmerge": InventoryItemMerge(); break;
                 case "onclickitemremakeoption": InventoryItemRemake(); break;
                 default: GD.Print($"inventory: {name} is not sent (display only)"); break;
@@ -7233,6 +7269,7 @@ public partial class HudScene : Node, IUiStageHost
         c.Shop = () => ShopOpen ? shop : null;
         c.InstrumentDialog = () => InstrumentOpen ? instrumentDialog : null;
         c.ExtractionDrop = uid => { if (ItemExtractionScrollOpen) itemExtractionScroll.Drop(uid); };
+        c.ScrollFor = ScrollFor;
         c.HoldsCubeLift = () => Ms2Godot.Net.LiveSession.Instance?.CubeCraft.Current is { HoldsLift: true };
         c.ConfirmCubePlacement = () => Ms2Godot.Net.LiveSession.Instance?.ConfirmPlacement();
         c.BankAllowed = item => store?.Storable(item) ?? true;       // the open bank heads the right-click dialogs (0x4e47)
@@ -8396,7 +8433,7 @@ public partial class HudScene : Node, IUiStageHost
         houseMark?.Tick();                   // UIHouseMark::vfunc_15 (@0x14198c900): each mark's place, icon and popup
         TickBirdHead();                      // CConstructionGuideObject::vfunc_53: the guide's item names and UIBirdHead::vfunc_15
         TickHouseDemolish(delta * 1000.0);   // CubeMapInformationService::OnTick's FUN_1410ca170, UIHouseDemolishDialog::vfunc_15
-        TickCubePalette();                   // FUN_140ef4330's open test, UIUGCCubePaletteDialog::vfunc_15
+        TickCubePalette(delta);                 // FUN_140ef4330's open test, UIUGCCubePaletteDialog::vfunc_15
         if (homeOpenListPending && hudModel.HasLocalPlayer)
         {
             homeOpenListPending = false;

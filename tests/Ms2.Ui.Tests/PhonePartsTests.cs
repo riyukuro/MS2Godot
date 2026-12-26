@@ -930,6 +930,28 @@ public class PhonePartsTests
                 Assert.That(kit.Advance(line.Single().Text, 36), Is.LessThanOrEqualTo(width), $"{width}: {line.Single().Text}");
     }
 
+    /// <summary>A full stop, a comma or a small kana never begins a line, also where a new colour begins with it: what stands before it
+    /// goes with it, a letter in Chinese and Japanese, the word in Latin letters.</summary>
+    [TestCase("\u5f37\u5316\u30b9\u30af\u30ed\u30fc\u30eb\u3092\u4f7f\u7528\u3057\u307e\u3059\u3002\u6210\u529f\u7387\u306f100%\u3067\u3059\u3002\u30c1\u30e3\u30f3\u30b9\u306f10\u3002", "\u3002\u7d42\u308f\u308a\u3001\u4ee5\u4e0a\u3067\u3059\u3002")]
+    [TestCase("\u4f7f\u7528\u5f37\u5316\u5377\u8ef8\uff0c\u6210\u529f\u7387\u70ba100%\u3002\u7269\u54c1\u7b49\u7d1a50", "\uff0c\u5373\u53ef\u4f7f\u7528\u3002")]
+    [TestCase("Weapons, armor and rings of level 50 to 99", ", rank Epic or Legendary")]
+    public void AClosingMarkDoesNotBeginALine(string text, string coloured)
+    {
+        var kit = Kit(Phone);
+        for (int width = 300; width < 900; width += 3)
+        {
+            var lines = kit.Wrap(new PhoneRun[] { new(text, 1), new(coloured, 2) }, 40, width);
+            var read = lines.Select(l => string.Concat(l.Select(r => r.Text))).ToArray();
+            foreach (string line in read)
+            {
+                Assert.That(",.\u3001\u3002\uff0c\u30fc\u30e3".Contains(line[0]), Is.False, $"{width}: {line}");
+                Assert.That(kit.Advance(line, 40), Is.LessThanOrEqualTo(width), $"{width}: {line}");
+            }
+            Assert.That(string.Concat(read).Replace(" ", ""), Is.EqualTo((text + coloured).Replace(" ", "")), $"{width}");
+            Assert.That(string.Concat(lines.SelectMany(l => l).Where(r => r.Color == 2).Select(r => r.Text)).Replace(" ", ""), Is.EqualTo(coloured.Replace(" ", "")), $"{width}: the colour");
+        }
+    }
+
     [Test]
     public void APictureInALineWrapsAsAWord()
     {
@@ -940,6 +962,31 @@ public class PhonePartsTests
         var cut = kit.Wrap(runs, 40, kit.Advance("aa ", 40) + 1);
         Assert.That(cut.Count, Is.GreaterThan(1));
         Assert.That(cut.SelectMany(l => l).Count(r => r.Icon == "coin"), Is.EqualTo(1), "it is neither lost nor doubled");
+    }
+
+    /// <summary>Letters that end where the next one begins.</summary>
+    sealed class NoRoomBetween : IPhoneInk
+    {
+        public double Cap(int size) => size * 0.7;
+        public double Drop(int size) => 0;
+        public (double Left, double Right) Ink(string text, int size) => (0, text.Length * size * 0.57);
+        public double Shape(string icon) => 1;
+    }
+
+    /// <summary>A coin right after its amount does not touch the last digit, and what follows keeps its place.</summary>
+    [Test]
+    public void APictureInALineKeepsClearOfTheLetterBeforeIt([Values(15, 16, 17, 21, 25, 36, 40)] int size)
+    {
+        var kit = new PhoneKit(new PhoneMetrics(Phone, Width), new NoRoomBetween());
+        for (int digits = 1; digits < 12; digits++)
+        {
+            string amount = new('8', digits);
+            var p = kit.Line("line", [new(amount, 1), new("", 1, "coin"), new("/30", 1)], size, 10, 0, 30);
+            double ends = p.Texts[0].X + kit.Width(amount, size);
+            Assert.That(p.Icons[0].Box.X - ends, Is.GreaterThanOrEqualTo(1.5), $"{digits} digits: their soft edges do not meet");
+            Assert.That(p.Texts[1].X - p.Icons[0].Box.Right, Is.GreaterThanOrEqualTo(2), $"{digits} digits: what follows");
+            Assert.That(p.Texts[1].X, Is.EqualTo(10 + kit.Advance(amount, size) + kit.SignWidth("coin", size) + PhoneKit.SignGap(size)).Within(1));
+        }
     }
 
     /// <summary>A Japanese word too long for its button stands in two lines like the words of a language with spaces, not cut off; no line

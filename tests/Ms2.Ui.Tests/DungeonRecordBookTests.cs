@@ -46,11 +46,14 @@ public class DungeonRecordBookTests
         return RoomDungeonReply.Read(new ByteReader(ms.ToArray()), profile);
     }
 
-    static void WriteRecord(BinaryWriter w, DungeonRoomRecord r)
+    static void WriteRecord(BinaryWriter w, DungeonRoomRecord r, bool global = false)
     {
         w.Write(r.RoomId); w.Write(r.UnionCooldown); w.Write(r.UnionClears); w.Write(r.UnionSubClears); w.Write(r.UnionSubCooldown);
         w.Write(r.ExtraSubClears); w.Write(r.ExtraClears); w.Write(r.ClearTime); w.Write(r.TotalClears); w.Write(r.LifetimeRecord);
-        w.Write(r.Cooldown); w.Write(r.CurrentRecord); w.Write(r.Flags);
+        if (global) w.Write(r.Cooldown);
+        w.Write(r.CurrentRecord);
+        if (!global) w.Write(r.Cooldown);
+        w.Write(r.Flags);
     }
 
     [Test]
@@ -131,17 +134,15 @@ public class DungeonRecordBookTests
     }
 
     [Test]
-    public void TheTimedValueIsReadTheClientsWayFromTheTenBytesAfterTheLifetimeRecord()
+    public void TheSeasonScoreIsReadFromThePacketInTheOrderOfItsClient([Values] bool global)
     {
-        // The client reads a u16 value then an i64 expiry; the wire reader holds the same ten bytes as an i64 cooldown and an i16.
         ushort value = 1234;
         long expire = Now + 100;
-        var bytes = new byte[10];
-        BitConverter.GetBytes(value).CopyTo(bytes, 0);
-        BitConverter.GetBytes(expire).CopyTo(bytes, 2);
-        long cooldown = BitConverter.ToInt64(bytes, 0);
-        short current = BitConverter.ToInt16(bytes, 8);
-        var r = Rec(1, cooldown: cooldown, current: current);
+        var book = Book(x => x.Apply(Wire(global ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525,
+            w => { w.Write((byte) 6); WriteRecord(w, Rec(1, cooldown: expire, current: 1234, flags: 2), global); })));
+        book.Global = () => global;
+        Assert.That((book.GetRoomScore68(1), book.IsSeasonRoom(1)), Is.EqualTo(((short) 1234, true)));
+        var r = book.Peek(1);
         Assert.That(DungeonRecordBook.Raw68(r), Is.EqualTo(value));
         Assert.That(DungeonRecordBook.Expire68(r), Is.EqualTo(expire));
         Assert.That(DungeonRecordBook.Get68(r, Now), Is.EqualTo(value));
@@ -152,11 +153,11 @@ public class DungeonRecordBookTests
     public void OnTheGlobalClientAnUnsetSeasonScoreIsMinusOneAndAScoreOfZeroCounts()
     {
         static DungeonRoomRecord Timed(uint room, ushort value, long expire) =>
-            Rec(room, cooldown: value | (expire << 16), current: (short)(expire >> 48));
+            Rec(room, cooldown: expire, current: (short)value);
         var b = Book(x => x.Apply(Wire(ProtocolProfile.Gms2, w =>
         {
             w.Write((byte) 6);
-            WriteRecord(w, Rec(1, cooldown: 0, current: -1));
+            WriteRecord(w, Rec(1, cooldown: 0, current: -1), global: true);
         })));
         b.Global = () => true;
         Assert.That(b.GetRoomScore68(1), Is.EqualTo(-1), "unset");
@@ -166,7 +167,7 @@ public class DungeonRecordBookTests
         Assert.That(DungeonRecordBook.Global68(Timed(1, 0, Now + 100), Now), Is.EqualTo(0), "a score of 0 is one");
         Assert.That(DungeonRecordBook.Global68(Timed(1, 1234, Now), Now), Is.EqualTo(-1), "run out");
         Assert.That(DungeonRecordBook.Global68(Timed(1, 1234, 0), Now), Is.EqualTo(-1), "no expiry");
-        var zero = Book(x => x.Apply(Wire(ProtocolProfile.Gms2, w => { w.Write((byte) 6); WriteRecord(w, Timed(1, 0, Now + 100)); })));
+        var zero = Book(x => x.Apply(Wire(ProtocolProfile.Gms2, w => { w.Write((byte) 6); WriteRecord(w, Timed(1, 0, Now + 100), global: true); })));
         Assert.That(zero.GetScoredRecords(), Is.Empty, "the Korean client");
         zero.Global = () => true;
         Assert.That(zero.GetScoredRecords(), Has.Count.EqualTo(1));
@@ -178,7 +179,7 @@ public class DungeonRecordBookTests
         // gms2 recording: the ten bytes are 00.. FFFF as written for an unset record (cooldown 0, current record -1).
         var r = Rec(1, cooldown: 0, current: -1);
         Assert.That(DungeonRecordBook.Get68(r, Now), Is.EqualTo(0));
-        var b = Book(x => x.Apply(Wire(ProtocolProfile.Gms2, w => { w.Write((byte) 6); WriteRecord(w, r); })));
+        var b = Book(x => x.Apply(Wire(ProtocolProfile.Gms2, w => { w.Write((byte) 6); WriteRecord(w, r, global: true); })));
         Assert.That(b.GetRoomScore68(1), Is.EqualTo(0));
         Assert.That(b.GetRoomScore60(1), Is.EqualTo(-1));
         Assert.That(b.GetScoredRecords(), Is.Empty);

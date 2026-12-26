@@ -531,6 +531,9 @@ public partial class BagWindowDriver : Node
 
         await CheckNewMarks();
 
+        if (Field<Ms2.Ui.Hud.InventoryController>("inventory")?.Native != null)
+            await CheckIcons(At(BagWindow.TabX + 40, BagWindow.TabY + BagWindow.TabStep + 14), At(BagWindow.TabX + 40, BagWindow.TabY + 14), At(SlotAt(10).X, SlotAt(10).Y));
+
         // the full tab, its scroll bar
         await Click(At(BagWindow.TabX + 40, BagWindow.TabY + BagWindow.TabStep + 14));
         Move(new Vector2(5, 5)); await Seconds(0.4);

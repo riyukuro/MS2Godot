@@ -104,10 +104,12 @@ public class EnchantScrollDialogTests
 
         public void Recv(byte[] b) => Book.Apply(EnchantScrollMessage.Read(new ByteReader(b), Book.Context));
 
+        /// <summary>The scroll is one for the gear of this bag.</summary>
         public void Open(int type, int target = 5, bool disableBreak = false) => Recv(Of(w =>
         {
+            var gear = Wrap(Inv[Gear]).Data;
             w.WriteByte(0); w.WriteLong(Scroll); w.WriteShort((short)type); w.WriteBool(disableBreak); w.WriteInt(target); w.WriteInt(3000);
-            w.WriteShort(1); w.WriteShort(10); w.WriteInt(2); w.WriteInt(1); w.WriteInt(8); w.WriteInt(2); w.WriteInt(3); w.WriteInt(4);
+            w.WriteShort(1); w.WriteShort((short)Math.Max(10, gear.LevelLimit)); w.WriteInt(2); w.WriteInt(gear.Subtype); w.WriteInt(8); w.WriteInt(2); w.WriteInt(3); w.WriteInt(4);
             if (type == 3) { w.WriteInt(2); w.WriteInt(6); }
         }));
 
@@ -245,8 +247,11 @@ public class EnchantScrollDialogTests
         Assert.That(r.C.OnCallback("onEnchant", Array.Empty<object>()), Is.False);
         Assert.That(r.Sent, Is.Empty);
         r.C.OnCallback("onEnchant", new object[] { Gear.ToString() });
+        Assert.That(r.Sent, Is.Empty, "ours: it is not in the window");
+        r.Preview(Gear, 1, new[] { (0x1b, 40) });
+        r.C.OnCallback("onEnchant", new object[] { Gear.ToString() });
         Assert.That(Bytes(r.Sent.Single()), Is.EqualTo(Req(2, Scroll, Gear)));
-        Assert.That((r.Inv[Gear].Enchant.Level, r.Stored.Count, r.Book.SlotItemUid), Is.EqualTo((3, 0, 0L)));
+        Assert.That((r.Inv[Gear].Enchant.Level, r.Stored.Count, r.Book.SlotItemUid), Is.EqualTo((3, 0, Gear)));
     }
 
     /// <summary>FUN_140f3bd10: the preview registers the slot with the item and fills the window (ready 1); a preview of an
@@ -274,6 +279,9 @@ public class EnchantScrollDialogTests
         Assert.That(Bytes(r.Sent.Single()), Is.EqualTo(Req(2, Scroll, Gear)), "the movie's m_guid");
         // the right button takes the item off (vfunc_14 -> vfunc_17): the empty slot and the limits again, nothing sent
         r.Sent.Clear();
+        r.C.OnCallback("notifySlotUse", new object[] { EnchantScrollDialogController.Slot, 1 });
+        Assert.That(r.Book.SlotItemUid, Is.EqualTo(Gear), "ours: not while the scroll is being used on it");
+        r.Recv(Of(w => { w.WriteByte(3); w.WriteShort(3); }));
         r.C.OnCallback("notifySlotUse", new object[] { EnchantScrollDialogController.Slot, 1 });
         Assert.That((r.Book.SlotRegistered, r.Book.SlotItemUid), Is.EqualTo((true, 0L)));
         Assert.That(Rt.ToBoolean(r.Field("m_limit", "visible")), Is.True);

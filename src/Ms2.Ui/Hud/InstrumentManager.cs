@@ -719,6 +719,9 @@ public sealed partial class InstrumentManager
         return dur > 0 ? start + dur : 0;
     }
 
+    /// <summary>Global data: a score's Y and I commands are not played (<see cref="MmlParser.NoControllers"/>).</summary>
+    public bool NoMmlControllers;
+
     /// <summary>
     /// ParseLine @0x140d08660 (instrumentmanager.cpp:787-867): parses one MML line into MIDI events (NoteOn, NoteOff,
     /// sustain CC 0x40 except GM programs 0x40..0x4f, PitchBend) and motion/tempo events on the first line.
@@ -730,7 +733,7 @@ public sealed partial class InstrumentManager
         double cursor = time;
         if (percussion != 0 && !first) return (uint)cursor;
 
-        var parser = new MmlParser(mml);
+        var parser = new MmlParser(mml) { NoControllers = NoMmlControllers };
         parser.Parse();
         var tokens = parser.Tokens;
         bool noteSeen = false;

@@ -13,7 +13,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     ItemExtractionScrollDialogController itemExtractionScroll;   // from open until the close
-    MovieDialog itemExtractionScrollMovie;                       // the movie, from open until the unload
+    readonly ScrollStage itemExtractionScrollStage = new();      // its view, from open until the unload
     Action unwatchItemExtractionScroll;
 
     bool ItemExtractionScrollOpen => itemExtractionScroll != null && !itemExtractionScroll.IsClosed;
@@ -32,16 +32,8 @@ public partial class HudScene
             live.ItemExtractionReceived -= On;
             if (ItemExtractionScrollOpen) itemExtractionScroll.Close();
             itemExtractionScroll = null;
-            UnloadItemExtractionScroll();
+            itemExtractionScrollStage.Drop?.Invoke();
         };
-    }
-
-    void UnloadItemExtractionScroll()
-    {
-        if (itemExtractionScrollMovie == null) return;
-        itemExtractionScrollMovie.Host.Unload();
-        itemExtractionScrollMovie.QueueFree();
-        itemExtractionScrollMovie = null;
     }
 
     /// <summary>The use handler's SetScrollUid and FUN_141924680 (the open). Offline the window opens on the bag item with no
@@ -49,30 +41,36 @@ public partial class HudScene
     void OpenItemExtractionScroll(Item scroll)
     {
         if (scroll == null) return;
-        UnloadItemExtractionScroll();
         var live = Ms2Godot.Net.LiveSession.Instance;
+        OpenItemExtractionScroll(live, uid => live != null ? ScrollItem(live, uid) : uid == scroll.Uid ? scroll : null, new(scroll.Uid));
+    }
+
+    void OpenItemExtractionScroll(Ms2Godot.Net.LiveSession live, Func<long, Item> find, ItemScrollController.Held held)
+    {
         var c = new ItemExtractionScrollDialogController
         {
+            TakeOver = held,
             Send = p => live?.SendItemExtractionScroll(p),
-            FindItem = uid => live != null ? ScrollItem(live, uid) : uid == scroll.Uid ? scroll : null,
+            FindItem = find,
+            BagItems = () => live == null ? [] : BagOf(live, Gear),
             // the client edits the shared CItem; here the inventory's record is replaced and redraws
             Store = item => { if (live != null && item?.Record is { } record && live.Items.Get(item.Uid) != null) live.Items.Apply(new ItemMessage.Update(item.Uid, record)); },
         };
         c.NoticeText += (text, log) => SystemNoticeText(text, SystemTextController.Warning, log);
+        c.SetScrollUid(held.Scroll);
+        ShowItemExtractionScroll(c, now => OpenItemExtractionScroll(live, find, now));
+    }
+
+    void ShowItemExtractionScroll(ItemExtractionScrollDialogController c, Action<ItemScrollController.Held> again)
+    {
         c.InventoryRefresh += InventoryButtonsAndFlags;
-        c.Unloaded += UnloadItemExtractionScroll;
-        itemExtractionScroll = c;
-        BindBoxAnswers();
-        c.SetScrollUid(scroll.Uid);
-        itemExtractionScrollMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"item extraction scroll: load={itemExtractionScrollMovie.Loaded} scroll={c.ScrollUid}");
-        uiRoot.AddChild(itemExtractionScrollMovie);
+        ShowItemScroll(itemExtractionScrollStage, itemExtractionScroll = c, again);
     }
 
     // ---- the scripted live run's hooks ----------------------------------------------------------------------------------
 
     /// <summary>The window is open with its movie loaded.</summary>
-    public bool ItemExtractionScrollOpenScripted() => ItemExtractionScrollOpen && itemExtractionScrollMovie?.Loaded == true;
+    public bool ItemExtractionScrollOpenScripted() => ItemExtractionScrollOpen && itemExtractionScrollStage.Movie?.Loaded == true;
 
     /// <summary>The bag item <paramref name="uid"/> dropped on the window's slot (FUN_140e4a920).</summary>
     public bool ItemExtractionScrollDropScripted(long uid)
@@ -85,9 +83,7 @@ public partial class HudScene
     /// <summary>A movie command as the movie raises it (onOk).</summary>
     public bool ItemExtractionScrollCallScripted(params object[] call)
     {
-        if (!ItemExtractionScrollOpenScripted()) return false;
-        itemExtractionScrollMovie.Player.External?.Invoke(itemExtractionScrollMovie.Host.Id, call);
-        return true;
+        return ItemExtractionScrollOpenScripted() && CallScroll(itemExtractionScrollStage, itemExtractionScroll, call);
     }
 
     /// <summary>The window's state for the run's log: open, the scroll, the target and the made item's id.</summary>

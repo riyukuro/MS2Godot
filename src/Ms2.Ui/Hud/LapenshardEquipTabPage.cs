@@ -78,6 +78,7 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
     /// bagId and its slots.</summary>
     void BuildItemBag()
     {
+        if (Drawn != null) { CollectBagItems(); return; }
         var itemBag = host?.Get(root, "m_itemBag");
         if (itemBag == null) return;
         CollectBagItems();
@@ -110,7 +111,7 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
     void Build()
     {
         if (host == null || root == null || Owner?.Model == null || !Owner.Model.HasLocalPlayer) return;
-        for (int i = 1; i <= Slots; i++)
+        for (int i = 1; i <= Slots && Drawn == null; i++)
         {
             var slot = host.Get(root, $"m_equipSlot{i}");
             if (slot == null) continue;
@@ -119,12 +120,14 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
         }
         BuildItemBag();
         SetEquipEffect(Owner.SelectedKind != 0);
+        Drawn?.ListsChanged();
     }
 
     /// <summary>SetEquipEffect (@0x140c5d9c0): m_equipEffect of the slots of the selected kind.</summary>
     void SetEquipEffect(bool on)
     {
         if (host == null || root == null) return;
+        if (Drawn is { } drawn) { drawn.LightsChanged(); return; }
         for (int i = 1; i <= Slots; i++)
         {
             if (host.Get(root, $"m_equipSlot{i}") is not { } slot) continue;
@@ -162,11 +165,38 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
             return Owner != null && Owner.Model != null && Owner.Model.HasLocalPlayer && RightClickSlot(sn);   // no local player: vfunc_14 returns 0
         if (!Is(name, UnmountEquipSlotCall)) return false;
         if (Owner?.Model == null || !Owner.Model.HasLocalPlayer) return false;   // vfunc_6 returns 0 without a local player
-        if (!Owner.CanUse()) return true;
-        int slot = args is { Length: > 0 } ? (int)Rt.ToUint32(args[0]) : 0;
-        if (Owner.WornItemId(slot) != 0) Owner.Send?.Invoke(new LapenshardUnequip(slot));
+        TakeOff(args is { Length: > 0 } ? (int)Rt.ToUint32(args[0]) : 0);
         return true;
     }
+
+    /// <summary>The use check, then the request for a slot that has a lapenshard worn.</summary>
+    internal void TakeOff(int slot)
+    {
+        if (Owner.CanUse() && Owner.WornItemId(slot) != 0) Owner.Ask(new LapenshardUnequip(slot));
+    }
+
+    /// <summary>What a right click on a lapenshard of the bag does.</summary>
+    internal void PutOn(long uid)
+    {
+        int i = bagItems.FindIndex(it => it.Uid == uid);
+        if (uid != 0 && i >= 0 && Owner.Model is { HasLocalPlayer: true }) RightClickSlot(ItemSlotName(i));
+    }
+
+    /// <summary>What dropping a lapenshard of the bag on a slot does.</summary>
+    internal void PutInto(long uid, int slot)
+    {
+        int i = bagItems.FindIndex(it => it.Uid == uid);
+        if (uid != 0 && i >= 0) SlotDroppedOn(SlotName(slot - 1), ItemSlotName(i), Owner);
+    }
+
+    internal int KindOf(long uid) => uid != 0 && Owner?.Model != null && bagItems.Find(it => it.Uid == uid) is { } item ? KindOf(item) : 0;
+
+    /// <summary>What a right click on a worn lapenshard does.</summary>
+    internal void UseWorn(int slot) { if (Owner.Model is { HasLocalPlayer: true }) RightClickEquipSlot(slot); }
+
+    internal override LapenList List(int list) => list == 0 ? new(ItemBag, bagItems.Count, -1, Array.Empty<int>()) : default;
+    internal override Item ItemAt(string binding) => Owner?.Model == null ? null : SlotItem(binding);
+    internal override void BagChanged(bool shard) { if (shard) Build(); }
 
     public override IEnumerable<string> GetBagSlotBindings(string bag) =>
         bag == Bag ? Enumerable.Range(0, Slots).Select(SlotName)
@@ -179,7 +209,13 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
 
     public override object GetBinding(string name)
     {
-        if (Owner?.Model == null) return null;
+        var slot = new List<(string, object)>();
+        return SlotMembers(name, slot) ? host?.Obj(slot.ToArray()) : null;
+    }
+
+    internal override bool SlotMembers(string name, List<(string, object)> slot)
+    {
+        if (Owner?.Model == null) return false;
         Item item;
         int flags, worn = 0;
         if (ParseItemSlot(name, out int bi)) { item = ItemAtBag(bi); flags = BagSlotFlags; }
@@ -188,11 +224,10 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
             item = WornItem(i); worn = i + 1;
             flags = WornSlotFlags | WornSlotShadowFlags | (TargetKind(worn) != 1 ? WornSlotNotRedFlags : 0);
         }
-        else return null;
-        if (item == null) return null;
-        var slot = new List<(string, object)>();
+        else return false;
+        if (item == null) return false;
         var m = Owner.Model;
-        if (!ItemSlot.Build(slot, item, m.HasLocalPlayer, flags, m, m.ItemSlotSources)) return null;
+        if (!ItemSlot.Build(slot, item, m.HasLocalPlayer, flags, m, m.ItemSlotSources)) return false;
         if (worn == 0)
         {
             // vfunc_8: the count, disable, seal and equip marks of a bag item
@@ -207,7 +242,7 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
             slot.RemoveAll(p => p.Item1 == "itemGrade");
             slot.Add(("itemGrade", 0));                                          // SetItemGrade(0)
         }
-        return host?.Obj(slot.ToArray());
+        return true;
     }
 
     public override IDictionary<string, object> GetSlotTooltip(string name)
@@ -241,7 +276,7 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
 
     public override bool IsDragSlot(string name) => ParseSlot(name, out _) || ParseItemSlot(name, out _);
 
-    public override void RefreshSlot(string name) { if (host != null && IsDragSlot(name)) host.Push(name); }
+    public override void RefreshSlot(string name) { if (host == null || !IsDragSlot(name)) return; if (Drawn is { } drawn) drawn.SlotChanged(name); else host.Push(name); }
 
     /// <summary>LapenshardSlot::vfunc_20 (@0x140a6f1b0): the slot's item (bag or worn) plays its material sound, then a bag slot
     /// with a kind lights the equip slots of that kind (SelectSlot).</summary>
@@ -259,11 +294,11 @@ public sealed class LapenshardEquipTabPage : LapenshardTabPage
         Owner.ReleaseSlot();
     }
 
-    /// <summary>GetEquipMask of the item (0 for an id without a row).</summary>
     /// <summary>FUN_140a6f880 of the target slot: the worn item's EquipMask when the slot holds one (a mask can have several bits),
     /// else the slot's own part (red 1, blue 2, green 4).</summary>
     int TargetKind(int slot) => Owner.WornItemId(slot) is not 0 and var w ? (int)(Owner.Model.Tables.Lapenshards.Mask(w) ?? 0) : KindOfSlot(slot);
 
+    /// <summary>GetEquipMask of the item (0 for an id without a row).</summary>
     int KindOf(Item it) => (int)(Owner.Model.Tables.Lapenshards.Mask(it.ItemId) ?? 0);
 
     /// <summary>The same-group refusal both the drop and the right-click make before the send: a lapenshard of the group is

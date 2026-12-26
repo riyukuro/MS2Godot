@@ -30,11 +30,12 @@ public partial class HudScene
     PhoneSet PhoneBagSet() => !phoneBagBroken && assets != null && PhoneUi.Chosen(GetWindow()) && !BagTakerOpen()
         ? PhoneUi.For(assets, GetWindow(), PhoneBagWindow.LayoutWidth) : null;
 
-    /// <summary>A window that takes items from the bag is open (<see cref="BagPartners"/>): the two are used side by side.</summary>
+    /// <summary>A window that takes items from the bag is open (<see cref="BagPartners"/>): the two are used side by side. A page over
+    /// the whole screen has its items inside and wants no bag beside it.</summary>
     static bool BagTakerOpen()
     {
         foreach (var d in MovieDialog.Open)
-            if (!d.Released && d.Host?.Controller is { IsDialogEntity: true, IsClosed: false } c && BagPartners.Has(c.GetType())) return true;
+            if (!d.Released && d.Host?.Controller is { IsDialogEntity: true, IsClosed: false, CoversStage: false } c && BagPartners.Has(c.GetType())) return true;
         return false;
     }
 
@@ -145,17 +146,20 @@ public partial class HudScene
         // the edges can change while the size stays: a device turned from one side to the other, a bar that comes or goes
         if ((phoneScreenWait -= delta) > 0) return;
         phoneScreenWait = PhoneScreenSeconds;
+        if (phoneArtIn == 0) PhoneUi.Follow(assets, GetWindow());
         WatchPhoneMenu();
         optionView?.Watch(PhoneScreenSeconds);
         RelayoutPhoneHouse();
+        RelayoutPhoneFurniture();
         var quests = PhoneQuests;
         var skills = PhoneSkills;
-        PhoneWindow enchant = PhoneEnchant ?? PhoneRemake ?? PhoneEnchantSelect ?? PhoneBoard ?? (PhoneWindow)PhoneSocket;
+        PhoneWindow enchant = PhoneEnchant ?? PhoneRemake ?? PhoneEnchantSelect ?? PhoneBoard ?? PhoneWork ?? PhoneMerge ?? PhoneScroll ?? (PhoneWindow)PhoneSocket ?? PhoneLapenshard;
         var goods = PhoneShop;
         var market = PhoneMarket;
         var map = PhoneMapPage?.Window;
         if (phoneBag == null && quests == null && skills == null && goods == null && market == null && map == null && enchant == null && PhoneMail == null && PhoneMailSend == null
-            && PhoneCommunity == null && PhoneCommunityQuery == null && PhoneGuild == null && PhoneGuildHouse == null && PhoneTokenPocket == null && PhoneTrade == null && PhonePartySearch == null) return;
+            && PhoneCommunity == null && PhoneCommunityQuery == null && PhoneGuild == null && PhoneGuildHouse == null && PhoneTokenPocket == null && PhoneTrade == null && PhonePartySearch == null
+            && PhoneSystemMenu == null && PhoneRevival == null) return;
         var screen = PhoneUi.ScreenOf(GetWindow());
         var layout = screen.Layout;
         if (phoneBag != null && layout != phoneBag.M.Screen.Layout) RelayoutPhoneBag();
@@ -167,6 +171,8 @@ public partial class HudScene
         if (PhoneGuild is { } guild && layout != guild.M.Screen.Layout) RelayoutPhoneGuild();
         if (PhoneGuildHouse is { } house && layout != house.M.Screen.Layout) RelayoutPhoneGuildHouse();
         if (PhoneTokenPocket is { } pocket && layout != pocket.M.Screen.Layout) RelayoutPhoneTokenPocket();
+        if (PhoneSystemMenu is { } menu && layout != menu.M.Screen.Layout) RelayoutPhoneSystemMenu();
+        if (PhoneRevival is { } revive && layout != revive.M.Screen.Layout) RelayoutPhoneRevival();
         if (PhoneCommunityQuery is { } question && layout != question.M.Screen.Layout) RelayoutPhoneCommunityQuery();
         if (map != null && layout != map.M.Screen.Layout) RelayoutPhoneMap();
         if (enchant != null && layout != enchant.M.Screen.Layout) RelayoutPhoneEnchant();

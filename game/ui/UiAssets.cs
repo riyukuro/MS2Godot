@@ -728,10 +728,11 @@ public sealed class UiAssets
 
     /// <summary>
     /// The atlases one dialog's open reads ahead (<see cref="ReadAtlases"/>): the shared readers (<see cref="AtlasReaders"/>)
-    /// read and decode their cache files in the order the first sync takes them, while the frame goes on; that sync takes
+    /// read and decode them (<see cref="AtlasCache"/>) in the order the first sync takes them, while the frame goes on; that sync takes
     /// them (<see cref="Atlas"/>: only the image and the texture are made there), and the ones no frame took are let go at
-    /// <see cref="DropAtlasReads"/>. At most <see cref="AtlasesWaiting"/> read atlases of one dialog wait for the main thread
-    /// at a time (each holds a set of read buffers), and one reader at a time reads a dialog's; they go on as they are taken.
+    /// <see cref="DropAtlasReads"/>. At most <see cref="AtlasesWaiting"/> atlases of one dialog are being read or wait for the
+    /// main thread at a time (each holds a set of read buffers); the readers go on as they are taken. All readers may read for
+    /// one dialog: an atlas from the archive takes one reader about three times as long as a cache file did.
     /// </summary>
     public sealed class AtlasReads
     {
@@ -739,8 +740,10 @@ public sealed class UiAssets
         internal readonly string Name;
         internal readonly List<AtlasRead> Files = new();
         internal int Next, Waiting;
-        /// <summary>A reader is reading one of them; the dialog is in the readers' queue.</summary>
-        internal bool Reading, Queued, Dropped;
+        /// <summary>How many of them readers read now.</summary>
+        internal int Reading;
+        /// <summary>The dialog is in the readers' queue; it is let go.</summary>
+        internal bool Queued, Dropped;
         /// <summary>MS2_PERF: the atlases read on a reader and the ones of them a frame took.</summary>
         internal int Read, Taken;
         /// <summary>Called on the main thread after a frame took one of them (read ahead or still queued), outside the
@@ -788,12 +791,12 @@ public sealed class UiAssets
     /// most read at once: the read-ahead check counts them.</summary>
     public static int AtlasReadsNamed, AtlasReadsLetGo, AtlasReadsPeak;
 
-    /// <summary>The read atlases of one dialog that may wait for the main thread at once (see <see cref="AtlasReads"/>).</summary>
-    public const int AtlasesWaiting = 3;
+    /// <summary>The atlases of one dialog that may be read and wait for the main thread at once (see <see cref="AtlasReads"/>).</summary>
+    public const int AtlasesWaiting = 4;
 
     /// <summary>The readers every dialog's read-ahead shares: a burst of opens (the HUD's, under the loading screen) reads
     /// on this many pool threads, not one per open.</summary>
-    public const int AtlasReaders = 2;
+    public const int AtlasReaders = 4;
 
     // the atlases being read ahead, by file name, per pack set, the dialogs with atlases to read in open order, and the
     // readers running; every list and state change is under readGate
@@ -804,13 +807,13 @@ public sealed class UiAssets
 
     /// <summary>
     /// Starts reading ahead the atlases of <paramref name="files"/> (the ones a dialog's first sync draws:
-    /// As3View.DrawnAtlases) that this pack set has not made yet, on the shared readers: the cache file read and its decode
-    /// leave the main thread (see <see cref="AtlasReads"/>). Null when there is none to read or the cache is not in use
-    /// (MS2_UICACHE off or check: the atlases read as before). <paramref name="name"/> names the dialog in the perf line.
+    /// As3View.DrawnAtlases) that this pack set has not made yet, on the shared readers: the read and the decode
+    /// leave the main thread (see <see cref="AtlasReads"/>). Null when there is none to read, or with MS2_UICACHE off or check
+    /// (each atlas is read when it is asked for). <paramref name="name"/> names the dialog in the perf line.
     /// </summary>
     public AtlasReads ReadAtlases(IReadOnlyList<string> files, string name)
     {
-        if (files == null || files.Count == 0 || !AtlasCache.ReadsCache(Packs)) return null;
+        if (files == null || files.Count == 0 || !AtlasCache.ReadsAhead(Packs)) return null;
         var shared = SharedAtlases;
         var reads = new AtlasReads(Packs, name);
         lock (shared)
@@ -835,7 +838,7 @@ public sealed class UiAssets
     static bool Readable(AtlasReads reads)
     {
         while (reads.Next < reads.Files.Count && reads.Files[reads.Next].State != 0) reads.Next++;
-        return !reads.Dropped && reads.Waiting < AtlasesWaiting && reads.Next < reads.Files.Count;
+        return !reads.Dropped && reads.Waiting + reads.Reading < AtlasesWaiting && reads.Next < reads.Files.Count;
     }
 
     // under readGate: the dialog joins the readers' queue, and a reader starts when fewer than AtlasReaders run
@@ -843,12 +846,15 @@ public sealed class UiAssets
     {
         if (!Readable(reads)) return;
         if (!reads.Queued) { reads.Queued = true; readQueue.Add(reads); }
-        if (readers >= AtlasReaders) return;
-        readers++;
-        System.Threading.Tasks.Task.Run(RunReads);
+        for (int n = Math.Min(AtlasesWaiting - reads.Waiting - reads.Reading, reads.Files.Count - reads.Next); n > 0 && readers < AtlasReaders; n--)
+        {
+            readers++;
+            System.Threading.Tasks.Task.Run(RunReads);
+        }
     }
 
-    // a reader: the next queued atlas of the first dialog in the queue that no reader is on, until none is left to read
+    // a reader: the next queued atlas of the dialog in the queue that the fewest readers are on (the first of them), until none is
+    // left to read: a burst of opens goes on side by side, and one alone has them all
     static void RunReads()
     {
         while (true)
@@ -857,16 +863,16 @@ public sealed class UiAssets
             AtlasReads reads = null;
             lock (readGate)
             {
-                for (int i = 0; i < readQueue.Count && reads == null; i++)
+                for (int i = 0; i < readQueue.Count; i++)
                 {
                     var q = readQueue[i];
                     if (!Readable(q)) { q.Queued = false; readQueue.RemoveAt(i--); }   // back in at a take (StartReads)
-                    else if (!q.Reading) reads = q;
+                    else if (reads == null || q.Reading < reads.Reading) reads = q;
                 }
                 if (reads == null) { readers--; return; }
                 r = reads.Files[reads.Next++];
                 r.State = 1;
-                reads.Reading = true;
+                reads.Reading++;
                 if (++inFlight > AtlasReadsPeak) AtlasReadsPeak = inFlight;
             }
             AtlasCache.Pixels px = null;
@@ -875,7 +881,7 @@ public sealed class UiAssets
             lock (readGate)
             {
                 inFlight--;
-                reads.Reading = false;
+                reads.Reading--;
                 reads.Read++;
                 if (reads.Dropped)
                 {
@@ -976,6 +982,7 @@ public sealed class UiAssets
             if (known != null) Use(entry, known, t);
             return t;
         }
+        if (TakeIcon(entry, out t)) return t;
         Texture2D tex = Decode(entry, out long bytes);
         var r = tex == null ? null : new ImageRef(tex, bytes);
         images[entry] = r;
@@ -1026,6 +1033,162 @@ public sealed class UiAssets
     /// <summary>The locale folder of the data (g_strLocaleDir, <see cref="TablePath.Region"/>): "kr" or "na".</summary>
     string ImageRegion => imageRegion ??= TablePath.Region(e => Packs.Exists("Xml", e));
     string imageRegion;
+
+    // ---- the item icons of the slots, read and decoded by readers of their own
+
+    /// <summary>One icon the readers have been asked for, until the main thread takes it.</summary>
+    sealed class IconRead
+    {
+        public string Entry, Region, Language;
+        public bool Near;           // for a row beside the page, not asked for by a slot yet
+        public bool Done;           // the four below: under iconGate
+        public bool Reading, Left;
+        public Image Decoded;       // null once taken, and for a file that is absent or broken
+    }
+
+    /// <summary>How many icons are read at the same time.</summary>
+    internal const int IconReaders = 4;
+    /// <summary>The most icons waiting before one for a row beside the page is refused, and the most decoded ones nobody took that are kept.</summary>
+    internal const int IconsWaiting = 128, IconsKept = 64;
+
+    readonly Dictionary<string, IconRead> icons = new(StringComparer.OrdinalIgnoreCase);     // asked for and not taken; main thread
+    readonly object iconGate = new();
+    readonly LinkedList<IconRead> iconsShown = new(), iconsNear = new();                     // waiting for a reader, the shown ones first
+    readonly Queue<IconRead> iconsDone = new();
+    int iconReaders, imagesRead;
+
+    /// <summary>Goes up with each icon the readers finish: a slot that waits for one asks again when it has changed.</summary>
+    public int ImagesRead => System.Threading.Volatile.Read(ref imagesRead);
+    /// <summary>The icons asked for that nobody has taken yet (checks).</summary>
+    internal int IconsPending => icons.Count;
+
+    /// <summary>
+    /// Whether <see cref="ImageFile"/> gives the entry without reading or decoding it: it is loaded, known to be absent, or a reader
+    /// has just finished it, and then its texture is made here. Else a reader is asked for it and the caller asks again once
+    /// <see cref="ImagesRead"/> has changed. <paramref name="near"/>: it is not in sight yet, so the ones in sight are read first and
+    /// it is refused while many wait. Main thread.
+    /// </summary>
+    public bool ImageReady(string entry, bool near = false)
+    {
+        if (string.IsNullOrEmpty(entry)) return true;
+        if (KnownImage(entry, out var tex, out var known))
+        {
+            if (known != null) Use(entry, known, tex);
+            if (icons.Count > 0 && icons.Remove(entry, out var late)) Leave(late);       // something else loaded it meanwhile
+            return true;
+        }
+        if (TakeIcon(entry, out _)) return true;
+        AskIcon(entry, near);
+        return false;
+    }
+
+    /// <summary>Has the readers fetch an icon that is about to be shown, a row beside the page. Its texture is made when a slot asks for it.</summary>
+    public void ImageNear(string entry)
+    {
+        if (!string.IsNullOrEmpty(entry) && !icons.ContainsKey(entry) && !KnownImage(entry, out _, out _)) AskIcon(entry, true);
+    }
+
+    // a finished icon becomes a texture and one of the recent images
+    bool TakeIcon(string entry, out Texture2D tex)
+    {
+        tex = null;
+        if (icons.Count == 0 || !icons.TryGetValue(entry, out var r)) return false;
+        Image img;
+        lock (iconGate)
+        {
+            if (!r.Done) return false;
+            (img, r.Decoded) = (r.Decoded, null);
+        }
+        icons.Remove(entry);
+        var made = img == null ? null : new ImageRef(tex = ImageTexture.CreateFromImage(img), img.GetDataSize());
+        images[entry] = made;
+        if (made != null) Use(entry, made, tex);
+        img?.Dispose();         // the texture copied the pixels
+        return true;
+    }
+
+    void AskIcon(string entry, bool near)
+    {
+        if (icons.TryGetValue(entry, out var r))
+        {
+            if (near || !r.Near) return;
+            r.Near = false;
+            lock (iconGate) if (!r.Reading) { iconsNear.Remove(r); iconsShown.AddLast(r); }
+            return;
+        }
+        bool start;
+        lock (iconGate)
+        {
+            if (near && iconsShown.Count + iconsNear.Count >= IconsWaiting) return;
+            icons[entry] = r = new IconRead { Entry = entry, Region = ImageRegion, Language = Language, Near = near };
+            (near ? iconsNear : iconsShown).AddLast(r);
+            while (iconsDone.Count > IconsKept)
+            {
+                var old = iconsDone.Dequeue();
+                old.Decoded?.Dispose();                 // null: it was taken, or the file is absent
+                old.Decoded = null;
+                if (icons.TryGetValue(old.Entry, out var asked) && asked == old) icons.Remove(old.Entry);
+            }
+            if (start = iconReaders < IconReaders) iconReaders++;
+        }
+        if (start) System.Threading.Tasks.Task.Run(ReadIcons);
+    }
+
+    // nobody needs it any more: a waiting one is not read, a decoded one is freed
+    void Leave(IconRead r)
+    {
+        lock (iconGate)
+        {
+            r.Left = true;
+            if (!r.Reading) (r.Near ? iconsNear : iconsShown).Remove(r);
+            r.Decoded?.Dispose();
+            r.Decoded = null;
+        }
+    }
+
+    // one of the readers: until nothing waits
+    void ReadIcons()
+    {
+        while (true)
+        {
+            IconRead r;
+            lock (iconGate)
+            {
+                var from = iconsShown.Count > 0 ? iconsShown : iconsNear;
+                if (from.First is not { } first || EngineCalls.Closed) { iconReaders--; return; }
+                from.RemoveFirst();
+                (r = first.Value).Reading = true;
+            }
+            ReadIcon(r);
+            System.Threading.Interlocked.Increment(ref imagesRead);
+        }
+    }
+
+    // the read outside the gate, the decode inside it
+    void ReadIcon(IconRead r)
+    {
+        string name = null;
+        byte[] file = null;
+        Image img = null;
+        try
+        {
+            name = ImageName(r.Entry, r.Region, r.Language);
+            if (name != null) file = Packs.Read("Resource/Image", name);
+        }
+        catch (Exception e) { EngineCalls.Warn($"image {r.Entry}: {e.Message}"); }
+        lock (EngineCalls.Gate)
+        {
+            if (EngineCalls.Closed) return;
+            try { if (file != null) img = ImageOf(name, file); }
+            catch (Exception e) { EngineCalls.Warn($"image {r.Entry}: {e.Message}"); }
+            lock (iconGate)
+            {
+                r.Done = true;
+                if (r.Left) img?.Dispose();
+                else { r.Decoded = img; iconsDone.Enqueue(r); }
+            }
+        }
+    }
 
     /// <summary>One image a worker reads and decodes for <see cref="ImageSoon"/>, until it arrives or its owner lets it go
     /// (<see cref="DropImage"/>).</summary>

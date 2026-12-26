@@ -175,7 +175,7 @@ public sealed class ActionAnims
     /// <summary>
     /// <see cref="Prefetch"/> of every entry of the action's list, by the name the table gives (the key <see cref="Played"/>
     /// takes without a prefix). The own body's BORE (<see cref="Act.Bore"/>, loaded on demand) at field entry: the idle picks
-    /// one at random every BoreWaitingTickMs, so its first play would otherwise read and sample its kf in that frame.
+    /// one at random every BoreWaitingTickMs, so its first play would otherwise read its kf in that frame.
     /// </summary>
     public int PrefetchAct(Act a) => lists.TryGetValue(a, out var list) ? Prefetch(list) : 0;
 
@@ -248,8 +248,8 @@ public sealed class ActionAnims
     /// companion xml's keys appended, shared by every ActionAnims of the pack set: the own player of each field,
     /// each remote body, the avatar and portrait views. A bore the own player read, a remote body of the same gender plays
     /// without reading and parsing its kf again. A kept kf is read only. The least recently used leave once the kept ones'
-    /// <see cref="KfAnimation.EstimatedBytes"/> pass <see cref="KfShareCapBytes"/> (a body kf is ~60 KB, 210 KB at the 90th
-    /// percentile). The entry is the lower-case sequence name's, and that name in any case picks the same sequence of the kf
+    /// <see cref="KfAnimation.EstimatedBytes"/> pass <see cref="KfShareCapBytes"/> (a body kf is ~90 KB with its file's bytes,
+    /// 280 KB at the 90th percentile). The entry is the lower-case sequence name's, and that name in any case picks the same sequence of the kf
     /// (exact match first, then any case; no body kf of either data set has two sequences whose names differ only in case),
     /// so the name a caller gives does not split the share. Any thread.
     /// </summary>
@@ -508,30 +508,30 @@ public sealed class ActionAnims
         return kfs.Put(entry, kf);
     }
 
-    /// <summary>The first sequences of <paramref name="acts"/> read and sampled by the worker that read the body's model
+    /// <summary>The first sequences of <paramref name="acts"/> read by the worker that read the body's model
     /// <paramref name="md"/>, before the body has an <see cref="ActionAnims"/>, with the action table and the body's own files
     /// (<see cref="ReadBody"/>) that its load asks for; <see cref="Adopt"/> takes them.</summary>
-    public static List<(string Key, ModelBuilder.ClipSamples Samples)> ReadAhead(PackSet packs, ModelBuilder builder, ModelData md, string bodyDir, Act[] acts)
+    public static List<(string Key, ModelBuilder.ClipKeys Keys)> ReadAhead(PackSet packs, ModelBuilder builder, ModelData md, string bodyDir, Act[] acts)
     {
         var body = ReadBody(packs, bodyDir);
         var kfs = perPacks.GetValue(packs, _ => new PackData()).Kfs;
-        var made = new List<(string, ModelBuilder.ClipSamples)>();
+        var made = new List<(string, ModelBuilder.ClipKeys)>();
         foreach (var a in acts)
         {
             if (ActionSequence(packs, a) is not { } seq || seq.ToLowerInvariant() is var key && made.Exists(m => m.Item1 == key)) continue;
-            if (SharedKf(kfs, builder, bodyDir, body.XmlKeys, key, seq) is { } kf) made.Add((key, ModelBuilder.SampleBones(kf, md)));
+            if (SharedKf(kfs, builder, bodyDir, body.XmlKeys, key, seq) is { } kf) made.Add((key, ModelBuilder.ReadClip(kf, md)));
         }
         return made;
     }
 
     /// <summary>Takes what <see cref="ReadAhead"/> read for this body's model: a first play finds them as it does a
     /// <see cref="Prefetch"/>'s.</summary>
-    public void Adopt(List<(string Key, ModelBuilder.ClipSamples Samples)> read)
+    public void Adopt(List<(string Key, ModelBuilder.ClipKeys Keys)> read)
     {
         if (lib == null || prefetchDropped || read == null) return;
         foreach (var (key, s) in read)
         {
-            if (!prefetched.TryAdd(key, new Prefetched { Samples = s })) continue;
+            if (!prefetched.TryAdd(key, new Prefetched { Keys = s })) continue;
             Interlocked.Add(ref prefetchHeld, s.Bytes);
         }
     }
@@ -661,11 +661,11 @@ public sealed class ActionAnims
         return kf;
     }
 
-    /// <summary>A prefetched sequence: its kf (the companion keys appended) and its bone tracks, published by the worker under
+    /// <summary>A prefetched sequence: its kf (the companion keys appended) and its bones' keys, published by the worker under
     /// its own lock; an entry the main thread gave up on (<see cref="Abandoned"/>) is not published.</summary>
     sealed class Prefetched
     {
-        public ModelBuilder.ClipSamples Samples;
+        public ModelBuilder.ClipKeys Keys;
         public bool Failed, Abandoned;
     }
 
@@ -674,18 +674,18 @@ public sealed class ActionAnims
     Task prefetchWork;
     volatile bool prefetchDropped;
 
-    /// <summary>Prefetched sequences read and sampled by the workers, taken by a first play, and found not ready at it (all
+    /// <summary>Prefetched sequences read by the workers, taken by a first play, and found not ready at it (all
     /// bodies, for the checks).</summary>
     public static int PrefetchRead, PrefetchTaken, PrefetchLate;
     /// <summary>Prefetched sequences not read because the held bytes were at <see cref="PrefetchCapBytes"/> (all bodies): their
     /// first play reads them as before.</summary>
     public static int PrefetchCapped;
-    /// <summary>The bytes of the prefetched sequences published and not taken yet (all bodies): the packed key floats and an
-    /// estimate of the kf each keeps (<see cref="ModelBuilder.ClipSamples.Bytes"/>), the memory the prefetch holds. A worker
+    /// <summary>The bytes of the prefetched sequences published and not taken yet (all bodies): the engine's keys and an
+    /// estimate of the kf each keeps (<see cref="ModelBuilder.ClipKeys.Bytes"/>), the memory the prefetch holds. A worker
     /// reads no further sequence while this is over <see cref="PrefetchCapBytes"/>.</summary>
     public static long PrefetchHeldBytes => Interlocked.Read(ref prefetchHeld);
     static long prefetchHeld;
-    /// <summary>The bytes the workers allocated reading, parsing and sampling the prefetched sequences (all bodies).</summary>
+    /// <summary>The bytes the workers allocated reading the prefetched sequences (all bodies).</summary>
     public static long PrefetchWorkerBytes => Interlocked.Read(ref prefetchWorkerBytes);
     static long prefetchWorkerBytes;
     public const long PrefetchCapBytes = 32L << 20;
@@ -699,9 +699,9 @@ public sealed class ActionAnims
     }
 
     /// <summary>
-    /// Reads, parses and samples the body's &lt;seq&gt;.kf of each of <paramref name="seqs"/> on a pool thread
-    /// (<see cref="ModelBuilder.SampleBones"/>; no engine call), one sequence after another in the order given, so a first
-    /// play takes the ready kf and tracks (<see cref="TakePrefetched"/>) instead of reading and sampling the kf in its frame.
+    /// Reads the body's &lt;seq&gt;.kf of each of <paramref name="seqs"/> on a pool thread
+    /// (<see cref="ModelBuilder.ReadClip"/>; no engine call), one sequence after another in the order given, so a first
+    /// play takes the ready kf and keys (<see cref="TakePrefetched"/>) instead of reading the kf in its frame.
     /// A sequence already in the library, queued or known missing is skipped. Main thread; returns the count queued.
     /// </summary>
     public int Prefetch(IEnumerable<string> seqs)
@@ -727,11 +727,11 @@ public sealed class ActionAnims
             {
                 if (prefetchDropped) return;
                 if (Interlocked.Read(ref prefetchHeld) >= PrefetchCapBytes) { lock (p) p.Failed = true; Interlocked.Increment(ref PrefetchCapped); continue; }
-                ModelBuilder.ClipSamples s = null;
+                ModelBuilder.ClipKeys s = null;
                 long at = GC.GetAllocatedBytesForCurrentThread();
                 try
                 {
-                    if (SharedKf(key, seq) is { } kf) s = ModelBuilder.SampleBones(kf, m);
+                    if (SharedKf(key, seq) is { } kf) s = ModelBuilder.ReadClip(kf, m);
                 }
                 catch (Exception) { }   // the play reads it again as before and keeps the miss (noKf)
                 Interlocked.Add(ref prefetchWorkerBytes, GC.GetAllocatedBytesForCurrentThread() - at);
@@ -739,7 +739,7 @@ public sealed class ActionAnims
                 {
                     if (s == null) { p.Failed = true; continue; }
                     if (p.Abandoned) continue;
-                    p.Samples = s;
+                    p.Keys = s;
                     Interlocked.Increment(ref PrefetchRead);
                     Interlocked.Add(ref prefetchHeld, s.Bytes);
                 }
@@ -750,25 +750,25 @@ public sealed class ActionAnims
         return work.Count;
     }
 
-    /// <summary>The prefetched kf and bone tracks of <paramref name="seq"/> when its worker finished it (<see cref="Prefetch"/>);
+    /// <summary>The prefetched kf and bone keys of <paramref name="seq"/> when its worker finished it (<see cref="Prefetch"/>);
     /// false when it was not queued, failed or is still being read: the caller then reads the kf in this frame as before (no
     /// wait). The sequence leaves the queue either way. Main thread.</summary>
-    public bool TakePrefetched(string seq, out ModelBuilder.ClipSamples samples)
+    public bool TakePrefetched(string seq, out ModelBuilder.ClipKeys keys)
     {
-        samples = null;
+        keys = null;
         if (prefetched.Count == 0 || !prefetched.Remove(seq.ToLowerInvariant(), out var p)) return false;
         lock (p)
         {
-            samples = p.Samples;
-            if (samples == null)
+            keys = p.Keys;
+            if (keys == null)
             {
                 if (!p.Failed) PrefetchLate++;
                 p.Abandoned = true;
                 return false;
             }
-            p.Samples = null;
+            p.Keys = null;
         }
-        Interlocked.Add(ref prefetchHeld, -samples.Bytes);
+        Interlocked.Add(ref prefetchHeld, -keys.Bytes);
         PrefetchTaken++;
         return true;
     }
@@ -785,8 +785,8 @@ public sealed class ActionAnims
         foreach (var p in prefetched.Values)
             lock (p)
             {
-                if (p.Samples != null) Interlocked.Add(ref prefetchHeld, -p.Samples.Bytes);
-                p.Samples = null;
+                if (p.Keys != null) Interlocked.Add(ref prefetchHeld, -p.Keys.Bytes);
+                p.Keys = null;
                 p.Abandoned = true;
             }
         prefetched.Clear();

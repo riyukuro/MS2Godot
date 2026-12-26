@@ -19,6 +19,7 @@ public class MeshGeometryTests
         public override int Count(MeshArray part) => part switch { MeshArray.Position => 9, MeshArray.Weights => 12, MeshArray.Joints => 12, MeshArray.Index => 3, _ => 0 };
         public override void Copy(MeshArray part, Span<float> to) { Copies++; (part == MeshArray.Position ? Pos : W).CopyTo(to); }
         public override void Copy(MeshArray part, Span<int> to) { Copies++; (part == MeshArray.Joints ? J : Ix).CopyTo(to); }
+        public override MeshGeometry Weighted(float weight) => new Fake { Pos = { [0] = weight } };
         public override void Joints(Span<byte> used) { for (int i = 0; i < J.Length; i++) if (W[i] != 0) used[J[i]] = 1; }
     }
 
@@ -47,6 +48,27 @@ public class MeshGeometryTests
         Assert.That(m.Weights, Is.EqualTo(g.W));
         Assert.That(m.Indices, Is.EqualTo(new[] { 2, 1, 0 }));
         Assert.That(m.VertexCount, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void ACopyAtAWeightIsTheReadersAndHasNoMorph()
+    {
+        var g = new Fake();
+        var m = new ModelMesh { Name = "HR:0", Geometry = g, HairMorph = new MorphAnim() };
+        var kept = m.Positions;
+        var c = m.AtWeight(0.25f);
+        Assert.That(c.Geometry, Is.Not.Null.And.Not.SameAs(g));
+        Assert.That((c.Name, c.HairMorph, c.Positions[0]), Is.EqualTo(("HR:0", (MorphAnim) null, 0.25f)));
+        Assert.That((m.Geometry, m.Positions, m.HairMorph != null), Is.EqualTo(((MeshGeometry) g, kept, true)), "the mesh itself stays");
+    }
+
+    [Test]
+    public void ACopyAtAWeightOfAMeshReadHereSumsItsTargets()
+    {
+        var morph = new MorphAnim { Base = new[] { 1f, 2, 3 }, Deltas = new[] { new[] { 2f, 0, 0 }, new[] { 0f, 4, 0 } }, Static = new float[2] };
+        var m = new ModelMesh { Positions = new[] { 9f, 9, 9 }, HairMorph = morph };
+        Assert.That(m.AtWeight(0.5f).Positions, Is.EqualTo(new[] { 2f, 4, 3 }));
+        Assert.That(m.Positions, Is.EqualTo(new[] { 9f, 9, 9 }));
     }
 
     [Test]

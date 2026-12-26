@@ -64,7 +64,7 @@ public class DungeonPopupRewardTests
         { Key = DungeonUnitedReward.WeeklyRecordRoom };
         book.Apply(Wire(w => { w.Write((byte)6); w.Write(r.RoomId); w.Write(r.UnionCooldown); w.Write(r.UnionClears); w.Write(r.UnionSubClears); w.Write(r.UnionSubCooldown);
             w.Write(r.ExtraSubClears); w.Write(r.ExtraClears); w.Write(r.ClearTime); w.Write(r.TotalClears); w.Write(r.LifetimeRecord);
-            w.Write(r.Cooldown); w.Write(r.CurrentRecord); w.Write(r.Flags); }));
+            w.Write(r.CurrentRecord); w.Write(r.Cooldown); w.Write(r.Flags); }));
     }
 
     static Env Make(ushort level = 60, Func<int, bool> features = null, int weekly = 0)

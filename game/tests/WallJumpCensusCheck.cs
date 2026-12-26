@@ -23,7 +23,7 @@ namespace Ms2Godot.Tests;
 /// (MakeNxBoxController, breakableobject.cpp:656-705). Each box gets the same runs; a box run leaks when a capsule sphere
 /// goes more than CrateJumpCheck.MaxDepth into the box where it stands that frame. A frame whose move starts with the
 /// capsule already in the box (the marker moved into the pc before its move) is counted apart and not judged: the client's
-/// sweep passes a box it starts inside (SweepCapsuleBox's d == 0, CharacterController.cpp:366-374; NxController.IgnoreBody),
+/// sweep passes a box it starts inside (NxController.IgnoreBody),
 /// and the ride carries the pc only from the second frame on the same marker (PCBase::vfunc_68 kEntId == m_unk_ae0,
 /// pcbase.cpp:1806), so a fast marker's first frame under a landing pc, or one coming down on a pc touching it from below,
 /// puts the pc into its box in the client too.

@@ -884,13 +884,15 @@ public sealed partial class GameTables
     /// CItemData::GetSellPrice (@0x14053ea00, itemdata.cpp:1508), what one item of <paramref name="rarity"/> sells for: the item's own
     /// price; an equipment item without a skin and without a price takes its rank's constant (<see cref="SellPriceMax"/>) from level
     /// 57, and every equipment price is multiplied by the rank's rate in float and cut. No stat of the seller is in it.
+    /// The GMS2 client (GMS2 @0x140339c00, @0x1403450b0) takes the constant from level 57 whatever the price is, and only a priceCustom
+    /// of the rank goes before it.
     /// </summary>
     public long SellPrice(Items.ItemData data, int rarity)
     {
         if (data == null) return 0;
         long price = data.PropertySellPrice(rarity);
         if (!data.IsEquipItem) return price;
-        if (price == 0 && !data.HasSkinType && (ushort)data.LevelLimit >= 0x39) price = SellPriceMax(rarity);
+        if ((data.IsGms2File ? !data.CustomSellRanks.Contains(rarity) : price == 0) && !data.HasSkinType && (ushort)data.LevelLimit >= 0x39) price = SellPriceMax(rarity);
         return (long)(price * EquipmentSellRate(rarity));
     }
     /// <summary>Table/itemGemstoneUpgrade.xml (CItemGemStoneUpgradeTable); empty without data.</summary>
@@ -1702,13 +1704,35 @@ public sealed partial class GameTables
         if (t < 0) return "";
         long key = (long)id << 3 | (uint)t;
         lock (itemDescTexts)
-            if (itemDescTexts.TryGetValue(key, out var kept)) return TouchWords.Shown(ReservedWords.ReplaceGenderForms(kept));
+            if (itemDescTexts.TryGetValue(key, out var kept)) return ForAFinger(id, t, ReservedWords.ReplaceGenderForms(kept));
         var up = updated;
-        string text = (up != null && up.Items.TryGetValue(id, out var row) ? row.GetValueOrDefault(tag) : ItemDescriptions.Text(id, t)) ?? "";
+        string text = RowOf(up, id, t);
         if (text.Contains('$')) text = ReservedWords.ReplaceObjectWords(text);
         lock (itemDescTexts) if (up == updated && !itemDescTexts.TryAdd(key, text)) text = itemDescTexts[key];
-        return TouchWords.Shown(ReservedWords.ReplaceGenderForms(text));
+        return ForAFinger(id, t, ReservedWords.ReplaceGenderForms(text));
     }
+
+    string RowOf(UpdatedStrings up, int id, int tag) =>
+        (up != null && up.Items.TryGetValue(id, out var row) ? row.GetValueOrDefault(Ms2.Ui.Items.ItemDescriptionTable.Tags[tag]) : ItemDescriptions.Text(id, tag)) ?? "";
+
+    /// <summary>An item's text for the screen. After a finger, the text of an item that the bag's main button uses says to tap it, and a line of
+    /// ours below names the button: once per item, in the first of the texts the tooltip shows that asks for the click.</summary>
+    string ForAFinger(int id, int tag, string text)
+    {
+        if (!TouchWords.On || text.Length == 0) return text;
+        if (!TouchWords.OfItem(text, out var tap)) return tap;
+        var act = Hud.InventoryController.UsualAct(Items.Get(id));
+        if (act == Hud.BagMain.None) return TouchWords.Swapped(text);
+        foreach (int t in howTags)
+        {
+            if (t == tag) return tap + "\n" + OwnWords.Row(HowKey).Replace("{0}", Hud.InventoryController.UsualLabel(act, Common), StringComparison.Ordinal);
+            if (TouchWords.OfItem(RowOf(updated, id, t), out _)) break;
+        }
+        return tap;
+    }
+    const string HowKey = Hud.InventoryController.OfferKey + "how";
+    // the guide's text stands last in the tooltip
+    static readonly int[] howTags = Array.ConvertAll(new[] { "guideDescription", "tooltipDescription", "mainDescription" }, t => Array.IndexOf(Ms2.Ui.Items.ItemDescriptionTable.Tags, t));
     readonly Dictionary<long, string> itemDescTexts = new();
     Ms2.Ui.Items.ItemDescriptionTable itemDescriptions;
     /// <summary>Gives these tables the item descriptions to use before the first read, for the tests (a table of their

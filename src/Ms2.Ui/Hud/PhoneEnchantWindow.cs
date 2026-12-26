@@ -13,7 +13,6 @@ public sealed class PhoneEnchantWindow : PhoneUpgradeWindow
 {
     /// <summary>The places of the attempt's materials: up to three kinds and the equipment put in.</summary>
     public const int MaterialPlaces = 4;
-    const uint Gain = 0x7ED321;
 
     /// <summary>The rules of the window, whose changes mark the areas that show them.</summary>
     sealed class Table(PhoneEnchantWindow w) : EnchantWindowState, IEnchantWindow

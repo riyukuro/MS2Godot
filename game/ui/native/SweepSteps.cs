@@ -1,3 +1,5 @@
+using Godot;
+
 namespace Ms2Godot.Ui.Native;
 
 /// <summary>
@@ -8,6 +10,7 @@ public sealed class SweepSteps
 {
     readonly NativeSweep clip;
     readonly DrawLayer[] layers;
+    readonly ShaderMaterial[] maps;         // of the parts that add to their colours; each has a layer of its own
     int shown = -1;
 
     public int Frames => clip.Frames;
@@ -17,8 +20,17 @@ public sealed class SweepSteps
     {
         this.clip = clip;
         layers = new DrawLayer[clip.Parts.Count];
+        maps = new ShaderMaterial[layers.Length];
         for (int i = 0; i < layers.Length; i++)
-            layers[i] = i > 0 && (add || clip.Parts[i].Add == clip.Parts[i - 1].Add) ? layers[i - 1] : canvas.NewLayer(under, add || clip.Parts[i].Add);
+        {
+            var part = clip.Parts[i];
+            bool adds = add || part.Add;
+            if (i > 0 && part.Adds == null && maps[i - 1] == null && (add || part.Add == clip.Parts[i - 1].Add)) { layers[i] = layers[i - 1]; continue; }
+            layers[i] = canvas.NewLayer(under, adds);
+            if (part.Adds == null) continue;
+            maps[i] = new ShaderMaterial { Shader = ColorMap.ShaderOf(adds ? 1 : 0) };
+            RenderingServer.CanvasItemSetMaterial(layers[i].Id, maps[i].GetRid());
+        }
     }
 
     /// <summary>Shows one frame, and nothing for a frame the clip does not have.</summary>
@@ -33,7 +45,10 @@ public sealed class SweepSteps
         for (int i = 0; i < layers.Length; i++)
         {
             var part = clip.Parts[i];
-            if (frame < part.Frames.Length) NativeSweep.DrawPart(layers[i], part, frame, part.At(frame));
+            if (frame >= part.Frames.Length) continue;
+            if (maps[i] != null && part.Adds[frame] is var plus)      // the picture is drawn with what multiplies it already
+                ColorMap.Set(maps[i], new ColorMap(new(1, 0, 0, 0), new(0, 1, 0, 0), new(0, 0, 1, 0), new(0, 0, 0, 1), new(plus.R, plus.G, plus.B, plus.A)));
+            NativeSweep.DrawPart(layers[i], part, frame, part.At(frame));
         }
     }
 }

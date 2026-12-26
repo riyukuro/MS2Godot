@@ -133,6 +133,7 @@ public partial class VoidFallFadeCheck : Node3D
         pc.ServerMoveByPortal(new Vector3(overVoid ? 3000 : 0, 0, 1000), 0f);
         pc.Input2 = Vector2.Zero;
         pc.JumpHeld = false;
+        MovementReferenceCheck.StartClock(pc);      // both falls count the same milliseconds
         step(dt);
         layer.Tick(dt);
         int warps = pc.PortalWarps;

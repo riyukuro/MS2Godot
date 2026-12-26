@@ -13,6 +13,8 @@ static class OptionArt
     static Native.NativeWindowArt art;                 // kept from the first open for the next ones
     static Task<Native.NativeWindowArt> started;
     static bool broken;
+    /// <summary>The player asked for the original window, or for a screen reader, which reads the movie's (<see cref="ScreenReaderLayer"/>).</summary>
+    public static bool MovieChosen => Settings.OriginalInventory || Settings.ScreenReader;
     static Task<Native.NativeWindowArt> pages;     // the movie's layout alone, for the window that draws none of its pictures
 
     static void For(UiAssets assets)
@@ -25,7 +27,7 @@ static class OptionArt
     /// <summary>Lays the pictures out on a worker, so the first open only draws.</summary>
     public static void Prepare(UiAssets assets, bool phone)
     {
-        if (assets == null || Settings.OriginalInventory) return;
+        if (assets == null || MovieChosen) return;
         For(assets);
         if (phone) { pages ??= ReadPages(assets); return; }
         if (art == null && started == null && !broken) started = Native.NativeWindowArt.Start(assets, Native.OptionCanvas.Movie, Native.OptionCanvas.Ask);
@@ -35,7 +37,7 @@ static class OptionArt
     public static Native.NativeWindowArt Finish(UiAssets assets)
     {
         For(assets);
-        if (Settings.OriginalInventory || broken) return null;
+        if (MovieChosen || broken) return null;
         try { art ??= Native.NativeWindowArt.Finish(started, assets, Native.OptionCanvas.Movie, Native.OptionCanvas.Ask); }
         catch (Exception e) { Refuse(e.Message); }
         started = null;
@@ -78,7 +80,7 @@ sealed class OptionView(UiAssets assets, GameOptionHost host, GameOptionDialog d
     bool phoneBroken;
 
     PhoneSet PhoneArt(Node by) =>
-        !phoneBroken && PhoneUi.Chosen(by.GetWindow()) ? PhoneUi.For(assets, by.GetWindow(), PhoneOptionWindow.LayoutWidth) : null;
+        !phoneBroken && !OptionArt.MovieChosen && PhoneUi.Chosen(by.GetWindow()) ? PhoneUi.For(assets, by.GetWindow(), PhoneOptionWindow.LayoutWidth) : null;
 
     /// <summary>The window for a phone while it is open.</summary>
     public PhoneOptionWindow Phone => Movie?.View?.Native is Native.PhoneOptionCanvas c ? c.Window : null;
@@ -183,7 +185,7 @@ sealed class OptionView(UiAssets assets, GameOptionHost host, GameOptionDialog d
     /// <summary>The option "Original windows" was saved: the open dialog changes its window in the next frame, when the save is over.</summary>
     public void DrawingChanged() => Callable.From(() =>
     {
-        if (Movie != null && host.Movie is { } c && (c.Form == null) != Settings.OriginalInventory) Replace();
+        if (Movie != null && host.Movie is { } c && (c.Form == null) != OptionArt.MovieChosen) Replace();
     }).CallDeferred();
 
     /// <summary>The open dialog in the window that is chosen now, on the page it shows.</summary>

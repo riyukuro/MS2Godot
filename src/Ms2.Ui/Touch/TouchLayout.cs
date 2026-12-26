@@ -138,6 +138,8 @@ public sealed class TouchLayout
     public float InsetTop { get; private set; }
     public float InsetRight { get; private set; }
     public float InsetBottom { get; private set; }
+    /// <summary>Where the experience bars begin along the bottom; the screen's end while the stage's size is not known.</summary>
+    public float BarsY { get; private set; }
     /// <summary>What the interface leaves free at either side (<see cref="TouchFloor.Side"/>); the side insets are never less.</summary>
     public float HudSide { get; private set; }
     /// <summary>The arc's pivot (the large button's centre) and the radius the arc's own area reaches to.</summary>
@@ -181,6 +183,7 @@ public sealed class TouchLayout
         (InsetLeft, InsetTop, InsetRight, InsetBottom) = (MathF.Max(insetLeft, HudSide), insetTop, MathF.Max(insetRight, HudSide), insetBottom);
         int percent = Math.Clamp(sizePercent, SizeMin, SizeMax);
         float unit = floor.Unit, gap = TouchHudPlaces.Gap * unit;
+        BarsY = height - BarsTop * unit;
         float map = unit > 0f ? insetTop + floor.MapBottom * unit + gap : 0f, line = map + ChatLineH * PxPerMm + gap;
         var places = compact ? Compact : floor.ByStick ? Corner : Default;
         PlaceStick(Fit(compact ? Compact : Default, PivotX, PivotY, 0f, percent), unit, map, line);

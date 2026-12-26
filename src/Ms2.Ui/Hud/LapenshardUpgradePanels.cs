@@ -53,10 +53,10 @@ public sealed partial class LapenshardUpgradeTabPage
 
     void OnPanelEvent(int ev)
     {
-        // source panel vfunc_5
-        if (ev is 2 or 8 or 0xc && State != 3) BuildSourceBag();
+        // source panel vfunc_5; while a fusion is paid for the lists keep what went into it, the client's change under it
+        if (ev is 2 or 8 or 0xc && State != 3 && !Pays) BuildSourceBag();
         // ingredient panel vfunc_5
-        if (ev is 2 or 3 or 8 or 9 or 0xc) { if (State != 3) BuildIngredientBag(); }
+        if (ev is 2 or 3 or 8 or 9 or 0xc) { if (State != 3 && !Pays) BuildIngredientBag(); }
         else if (ev is 6 or 7) ClearIngredientBag();
         // upgrade slot panel vfunc_5
         SlotPanelEvent(ev);
@@ -121,6 +121,7 @@ public sealed partial class LapenshardUpgradeTabPage
 
     void PushBag(string bag, int count)
     {
+        if (Drawn is { } drawn) { drawn.ListsChanged(); return; }
         for (int i = 0; i < count; i++) { var n = Idx(bag, i); pushed.Add(n); host.Push(n); }
     }
 
@@ -137,15 +138,22 @@ public sealed partial class LapenshardUpgradeTabPage
     void BuildSourceBag()
     {
         if (host == null || root == null || Owner?.Model == null || !Owner.Model.HasLocalPlayer) return;
-        var bag = host.Get(root, "m_sourceItemBag");
-        if (bag == null) return;
-        host.Invoke(bag, "resetRenderer");
-        host.Set(bag, "selectedIndex", -1);
+        var bag = ListPart("m_sourceItemBag");
+        if (bag == null && Drawn == null) return;
         DropBag(SourceBag);
         sourceItems.Clear();
         sourceItems.AddRange(Collect(false, true, true, true, 0, 0));
-        host.Set(bag, "bagId", SourceBag);
+        if (bag != null) host.Set(bag, "bagId", SourceBag);
         PushBag(SourceBag, sourceItems.Count);
+    }
+
+    /// <summary>A tile list of the movie, emptied; null for a drawn window.</summary>
+    object ListPart(string name)
+    {
+        if (Drawn != null || host.Get(root, name) is not { } bag) return null;
+        host.Invoke(bag, "resetRenderer");
+        host.Set(bag, "selectedIndex", -1);
+        return bag;
     }
 
     /// <summary>SelectSourceItem (@0x140c63bb0).</summary>
@@ -175,10 +183,8 @@ public sealed partial class LapenshardUpgradeTabPage
         var row = Owner.Model.Tables.Lapenshards.Get(Source.ItemId);
         if (row == null || row.MinCount <= 0) return;
         ingredientBagName = IngredientBag;
-        var bag = host.Get(root, "m_ingredientItemBag");
-        if (bag == null) return;
-        host.Invoke(bag, "resetRenderer");
-        host.Set(bag, "selectedIndex", -1);
+        var bag = ListPart("m_ingredientItemBag");
+        if (bag == null && Drawn == null) return;
         ingredientItems.AddRange(Collect(false, false, false, false, row.Group, Source.Uid));
         var copy = Source.Clone();
         if (!IsBound(copy))
@@ -190,7 +196,7 @@ public sealed partial class LapenshardUpgradeTabPage
                 ingredientItems.Add(copy);
             }
         }
-        host.Set(bag, "bagId", ingredientBagName);
+        if (bag != null) host.Set(bag, "bagId", ingredientBagName);
         PushBag(IngredientBag, ingredientItems.Count);
     }
 
@@ -216,16 +222,20 @@ public sealed partial class LapenshardUpgradeTabPage
             ToggleIngredient(index, -(int)Math.Min(item.Count, (uint)need));
             return;
         }
-        int srcId = Source.ItemId;
-        Owner.ShowBox(MessageBoxQueue.CreateWithCallback(Owner.Model.Tables.Common("s_lapenshard_upgraded_item"), 1,
-            (button, _) => { if (button == 0) UpgradedItemConfirmed(index, srcId, need); return true; }));
+        var (source, uid) = (LapenshardSystemController.KeyOf(Source), item.Uid);
+        Owner.Question(MessageBoxQueue.CreateWithCallback(Owner.Model.Tables.Common("s_lapenshard_upgraded_item"), 1,
+            (button, _) => { if (button == 0) UpgradedItemConfirmed(uid, source); return true; }));
     }
 
-    /// <summary>The message box's callback (FUN_140c64bc0, result 0): the count of the item at the index, up to the need.</summary>
-    void UpgradedItemConfirmed(int index, int sourceId, int need)
+    /// <summary>The message box's callback (FUN_140c64bc0, result 0): the count of the item, up to the need. The client counts the need and
+    /// the item's place in the list from before the question; the bag can have changed under it, so ours looks both up again.</summary>
+    void UpgradedItemConfirmed(long uid, long source)
     {
-        if (index < 0 || index >= ingredientItems.Count || Owner.Model.Tables.Lapenshards.Get(sourceId) == null) return;   // the client's table row check of the source
-        ToggleIngredient(index, -(int)Math.Min(ingredientItems[index].Count, (uint)need));
+        int index = ingredientItems.FindIndex(i => i.Uid == uid);
+        if (root == null || State != StateSelect || index < 0 || LapenshardSystemController.KeyOf(Source) != source || ingredientItems[index].HasFlags(2)) return;
+        if (Owner.Model.Tables.Lapenshards.Get(Source.ItemId) is not { } row) return;
+        int need = Math.Max(0, row.MinCount - IngredientTotal);
+        if (need > 0) ToggleIngredient(index, -(int)Math.Min(ingredientItems[index].Count, (uint)need));
     }
 
     /// <summary>FUN_140c64960 (@0x140c64960): the tab's count moves by -n, the item's by +n, the selected mark toggles, the
@@ -234,8 +244,15 @@ public sealed partial class LapenshardUpgradeTabPage
     {
         var item = ingredientItems[index];
         ChangeIngredientCount(item.Uid, -n);
+        MarkIngredient(index, n);
+    }
+
+    void MarkIngredient(int index, int n)
+    {
+        var item = ingredientItems[index];
         item.SetCountClamped((int)item.Count + n);
         item.Flags ^= 2;
+        if (Drawn is { } drawn) { drawn.ListsChanged(); return; }
         host.Push(Idx(IngredientBag, index));
         host.Invoke(root, "toggleIngredientSelectItem", index);
     }
@@ -250,6 +267,7 @@ public sealed partial class LapenshardUpgradeTabPage
         {
             case 3 or 8: BuildSlotPanel(); break;
             case 2: if (State is 0 or 1) BuildSlotPanel(); break;
+            case 5 when Drawn != null: SetBoard(false); break;
             case 5:
                 host.Invoke(root, "setSuccessProb", ClientFormat.Format(Owner.Model.Tables.Common("s_lapenshard_tabname_upgrade_success_prob"), SuccessRate / 100f));
                 break;
@@ -264,10 +282,17 @@ public sealed partial class LapenshardUpgradeTabPage
     void BuildSlotPanel()
     {
         if (host == null || Owner?.Model == null || !Owner.Model.HasLocalPlayer) return;
-        body = host.Get(root, "m_body");
-        if (body == null) return;
-        ShowFillIngredientDebug();
+        body = Drawn != null ? null : host.Get(root, "m_body");
+        if (body == null && Drawn == null) return;
+        if (body != null) ShowFillIngredientDebug();
+        bool other = LapenshardSystemController.KeyOf(panelSource) != LapenshardSystemController.KeyOf(Source);
         panelSource = Source;
+        if (Drawn != null)
+        {
+            if (State == StateSelect && panelSource != null) ReadOffer();
+            SetBoard(other || State is not (StateResult or StateDone) && Board.Moment is (LapenMoment.Success or LapenMoment.Fail));
+            return;
+        }
         if (State == 0) host.Invoke(body, "gotoAndPlay", "start");
         else if (State == 1 && panelSource != null)
         {
@@ -290,11 +315,23 @@ public sealed partial class LapenshardUpgradeTabPage
     {
         host.Invoke(body, "gotoAndPlay", "select");
         UpdateSourceAndResultSlots();
-        var row = Owner.Model.Tables.Lapenshards.Get(panelSource.ItemId);
+        var row = offer = Owner.Model.Tables.Lapenshards.Get(panelSource.ItemId);
         if (row == null || row.Next == 0) return;
-        var data = host.Obj(Array.Empty<(string, object)>());
-        BuildIngredientList(row, data);
+        BuildIngredientList(row);
+        var data = host.Obj(("ingredient", IngredientRows()));
+        if (row.Meso > 0) host.Set(data, "requireMeso", MoneyText(row.Meso));
         host.Invoke(root, "selectItem", data);
+    }
+
+    /// <summary>What the lapenshard put in takes and becomes, read for a drawn window.</summary>
+    void ReadOffer()
+    {
+        UpdateSaleRate();
+        UpdateSourceAndResultSlots();
+        slotItems.Clear();
+        slotKinds.Clear();
+        offer = Owner.Model.Tables.Lapenshards.Get(panelSource.ItemId);
+        if (offer is { Next: not 0 }) BuildIngredientList(offer);
     }
 
     /// <summary>The coloured name of a grade: FUN_14183e9c0.</summary>
@@ -324,6 +361,7 @@ public sealed partial class LapenshardUpgradeTabPage
         if (res != null) res.Count = 0;
         SetInfoSlot(SourceSlot, src);
         SetInfoSlot(ResultSlot, res);
+        if (Drawn != null) return;
         foreach (var (child, name) in new[] { ("m_sourceSlot", SourceSlot), ("m_resultSlot", ResultSlot) })
             if (host.Get(body, child) is { } c) host.Invoke(c, "setData", host.Obj(("bindID", name)));
         host.Push(SourceSlot);
@@ -340,8 +378,8 @@ public sealed partial class LapenshardUpgradeTabPage
     }
 
     /// <summary>FUN_140c65540 (@0x140c65540): the item list (the group's first item for the minimum count, then the sale-rate
-    /// scaled ingredients), its bag, and the rows out.ingredient, requireMeso.</summary>
-    void BuildIngredientList(LapenshardTable.Row row, object data)
+    /// scaled ingredients) and its bag; the rows out.ingredient and requireMeso are the caller's.</summary>
+    void BuildIngredientList(LapenshardTable.Row row)
     {
         var m = Owner.Model;
         slotItems.Clear();
@@ -364,8 +402,6 @@ public sealed partial class LapenshardUpgradeTabPage
         }
         DropBag(SlotBag);
         for (int i = 0; i < slotItems.Count; i++) pushed.Add(Idx(SlotBag, i));
-        host.Set(data, "ingredient", IngredientRows());
-        if (row.Meso > 0) host.Set(data, "requireMeso", MoneyText(row.Meso));
     }
 
     List<object> IngredientRows()
@@ -374,11 +410,14 @@ public sealed partial class LapenshardUpgradeTabPage
         for (int i = 0; i < slotItems.Count; i++)
         {
             var it = slotItems[i];
-            int have = it.Data.IsLapenshard ? 0 : HaveOf(it, slotKinds[i]);
-            rows.Add(host.Obj(("binding", Idx(SlotBag, i)), ("countText", GetIngredientCountText(have, (int)it.Count))));
+            rows.Add(host.Obj(("binding", Idx(SlotBag, i)), ("countText", LineCount(i, 0))));
         }
         return rows;
     }
+
+    /// <summary>How much there is of a line and how much it takes; <paramref name="given"/>: the lapenshards given so far.</summary>
+    string LineCount(int i, int given) =>
+        GetIngredientCountText(slotItems[i].Data.IsLapenshard ? given : HaveOf(slotItems[i], slotKinds[i]), (int)slotItems[i].Count);
 
     /// <summary>FUN_140c69670: the tag's count, else the item's at its grade.</summary>
     int HaveOf(Item it, int tag) => tag != 0 ? CountByTag(tag) : CountItems(it.ItemId, it.Rarity);
@@ -399,6 +438,7 @@ public sealed partial class LapenshardUpgradeTabPage
         if (panelSource == null || State is not (0 or 1) || slotItems.Count == 0) return;
         var row = Owner.Model.Tables.Lapenshards.Get(panelSource.ItemId);
         if (row == null || row.MinCount <= 0) return;
+        if (Drawn != null) { SetBoard(false); return; }
         host.Invoke(root, "setIngredientLapenshardCount", GetIngredientCountText(IngredientTotal, row.MinCount));
     }
 
@@ -406,6 +446,7 @@ public sealed partial class LapenshardUpgradeTabPage
     void UpdateIngredientData()
     {
         if (slotItems.Count == 0 || slotKinds.Count == 0) return;
+        if (Drawn != null) { SetBoard(false); return; }
         host.Invoke(root, "setIngredientData", host.Obj(("ingredient", IngredientRows())));
         UpdateIngredientCount();
     }
@@ -413,7 +454,14 @@ public sealed partial class LapenshardUpgradeTabPage
     /// <summary>ShowUpgradeResult: the "result" frame and the movie's upgradeComplete, then the source is dropped.</summary>
     void ShowUpgradeResult(bool success)
     {
-        if (body == null || panelSource == null) { return; }
+        if (body == null && Drawn == null || panelSource == null) return;
+        if (Drawn != null)
+        {
+            Ended(success);
+            Drawn.Show(Board, true);
+            return;
+        }
+        Board = LapenBoard.Empty;
         host.Invoke(body, "gotoAndPlay", "result");
         var m = Owner.Model;
         var row = m.Tables.Lapenshards.Get(panelSource.ItemId);
@@ -461,12 +509,19 @@ public sealed partial class LapenshardUpgradeTabPage
 
     public override object GetBinding(string name)
     {
-        if (Owner?.Model == null) return null;
-        var item = Resolve(name, out int style, out _);
-        if (item == null) return null;
-        var m = Owner.Model;
         var slot = new List<(string, object)>();
-        if (!ItemSlot.Build(slot, item, m.HasLocalPlayer, style, m, m.ItemSlotSources)) return null;
+        return SlotMembers(name, slot) ? host?.Obj(slot.ToArray()) : null;
+    }
+
+    internal override Item ItemAt(string binding) => Owner?.Model == null ? null : Resolve(binding, out _, out _);
+
+    internal override bool SlotMembers(string name, List<(string, object)> slot)
+    {
+        if (Owner?.Model == null) return false;
+        var item = Resolve(name, out int style, out _);
+        if (item == null) return false;
+        var m = Owner.Model;
+        if (!ItemSlot.Build(slot, item, m.HasLocalPlayer, style, m, m.ItemSlotSources)) return false;
         bool bag = style == BagSlotFlags;
         if (bag)
         {
@@ -478,7 +533,7 @@ public sealed partial class LapenshardUpgradeTabPage
             if (item.IsEquipped) slot.Add(("itemEquip", 1));
         }
         else if (infoSlots.ContainsKey(name) && item.IsEquipped) slot.Add(("itemEquip", 1));      // SlotFn: uid 0 is SetItemEquip(1)
-        return host?.Obj(slot.ToArray());
+        return true;
     }
 
     public override IDictionary<string, object> GetSlotTooltip(string name)

@@ -860,7 +860,7 @@ public sealed class GuideEventController : UiController, IGuideEventPane
     {
         var text = Strings?.Text(id) ?? "";
         if (text.Length == 0) return text;
-        return Model.Tables.ReservedWords.ReplaceValueWords(Ms2.Formats.World.TouchWords.GuideShown(text, actionCaption ??= name => Model.Keys.ActionName(GuideNames.ActionId(name))), Model.ShownSelfName);
+        return Model.Tables.ReservedWords.ReplaceValueWords(Ms2.Formats.World.TouchWords.GuideShown(id, text, actionCaption ??= name => Model.Keys.ActionName(GuideNames.ActionId(name))), Model.ShownSelfName);
     }
 
     Func<string, string> actionCaption;

@@ -3,6 +3,7 @@
 // uicommon.cpp FUN_141901d20 / FUN_141901f70).
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Ui.Items;
@@ -294,6 +295,8 @@ public sealed class CubePaletteContext
     public Func<int, long, int> PlacedByIdAndOwner;
     /// <summary>CubeMapInformationService::FUN_1410b9d80 (cubemapinformationservice_3.cpp): 1 when a placed cube has the uid.</summary>
     public Func<long, int> PlacedByUid;
+    /// <summary>Counts every change of what is placed, for a reader that keeps the numbers above.</summary>
+    public Func<long> PlacedRevision;
     /// <summary>WorldService::GetFieldData(), null for none.</summary>
     public Func<FieldData> Field;
     /// <summary>CAchieveManager::IsGradeCleared(trophy id, grade).</summary>
@@ -308,6 +311,10 @@ public sealed class CubePaletteContext
     public Func<long, Item> BagItemByUid;
     /// <summary>HousingState::FUN_140930c50: the player is in a house and it has an owner.</summary>
     public Func<bool> InOwnersHouse;
+    /// <summary>What the owner gave the home for building (CubeMapInfo's balance), out of which a helper's pieces are paid.</summary>
+    public Func<(long Mesos, long Merats)> BuildBudget;
+    /// <summary>HousingState::FUN_140930ce0: the server named a second owner (cube answer 0x3c).</summary>
+    public Func<bool> HasSecondOwner;
 
     public ItemData Data(int itemId) => itemId == 0 ? null : Tables?.Items?.Get(itemId);
     public HousingTable.Row Housing(int itemId) => Tables?.Housing?.Get(itemId);
@@ -518,36 +525,38 @@ public sealed class CubePalette
     public const int RecentBox = 0x65;
 
     readonly CubePaletteContext ctx;
-    List<int> mapItems;
     /// <summary>s_mapBoxes, the session's (<see cref="CubePaletteContext.Boxes"/>).</summary>
     CubeBoxes boxes => ctx.Boxes;
 
     public CubePalette(CubePaletteContext ctx) => this.ctx = ctx;
 
     /// <summary>FUN_140df2250 (@0x140df2250, :758-772): the item-name ids whose data is an install item with a housing row.
-    /// The client's hash map walks in bucket order; the list is sorted after, so the name-id order is kept here.</summary>
-    IReadOnlyList<int> MapItems
+    /// The client's hash map walks in bucket order; the list is sorted after, so the name-id order is kept here. An item without a
+    /// price is never listed (<see cref="Usage.TableOk"/>), so the price table is asked first: where every item has a file of its
+    /// own (GMS2) the rest would be tens of thousands of files.</summary>
+    IReadOnlyList<int> SoldItems => ctx.Tables == null ? Array.Empty<int>() : listsOf.GetValue(ctx.Tables, static t => new Lists(t)).Sold;
+
+    /// <summary>The build mode makes a palette each time a lift was put down; the table's items are the same for all of them.</summary>
+    static readonly ConditionalWeakTable<GameTables, Lists> listsOf = new();
+
+    sealed class Lists
     {
-        get
+        public readonly List<int> Sold = new();
+        public readonly HashSet<int> Named = new();
+
+        public Lists(GameTables tables)
         {
-            if (mapItems != null) return mapItems;
-            mapItems = new List<int>();
-            if (ctx.Tables == null) return mapItems;
-            foreach (int id in ctx.Tables.ItemNameIds())
+            foreach (int id in tables.ItemNameIds())
             {
-                var d = ctx.Data(id);
-                if (d == null || !d.IsInstallItem || ctx.Housing(id) == null) continue;
-                mapItems.Add(id);
+                if (id == 0) continue;
+                Named.Add(id);
+                if (tables.Housing?.IsSold(id) == true && tables.Items?.Get(id) is { IsInstallItem: true } && tables.Housing.Get(id) != null) Sold.Add(id);
             }
-            return mapItems;
         }
     }
 
-    bool InMapItems(int id)
-    {
-        foreach (int x in MapItems) if (x == id) return true;
-        return false;
-    }
+    /// <summary>The item is one of FUN_140df2250's.</summary>
+    bool InMapItems(int id) => ctx.Tables is { } t && listsOf.GetValue(t, static t => new Lists(t)).Named.Contains(id) && ctx.Data(id) is { IsInstallItem: true } && ctx.Housing(id) != null;
 
     /// <summary>FUN_140df1e90: <see cref="CubeBoxes.AddHead"/>.</summary>
     public void AddHead(int box, int itemId) => boxes.AddHead(box, itemId);
@@ -606,7 +615,7 @@ public sealed class CubePalette
                 outList.Add(new UgcCube(ctx, s.ItemId, s.Uid, s.Count, s.Look));
         }
         if (filter.OwnedOnly) return;
-        foreach (int id in MapItems)
+        foreach (int id in SoldItems)
         {
             var d = ctx.Data(id);
             if (d == null || Skip(field, d, filter)) continue;
@@ -666,16 +675,16 @@ public sealed class CubePalette
     {
         if (type is >= 1 and <= 5 && cubes.Count > 1)
         {
-            var keyed = new List<(UgcCube c, int i)>(cubes.Count);
-            for (int i = 0; i < cubes.Count; i++) keyed.Add((cubes[i], i));
-            keyed.Sort((x, y) =>
+            var keyed = new Key[cubes.Count];
+            for (int i = 0; i < keyed.Length; i++) keyed[i] = new Key(cubes[i], i, type is 3 or 4);
+            Array.Sort(keyed, (x, y) =>
             {
-                bool xy = Before(type, x.c, y.c), yx = Before(type, y.c, x.c);
+                bool xy = Before(type, x, y), yx = Before(type, y, x);
                 if (xy && !yx) return -1;
                 if (yx && !xy) return 1;
-                return x.i.CompareTo(y.i);
+                return x.At.CompareTo(y.At);
             });
-            for (int i = 0; i < cubes.Count; i++) cubes[i] = keyed[i].c;
+            for (int i = 0; i < keyed.Length; i++) cubes[i] = keyed[i].Cube;
         }
         for (int i = 0; i < cubes.Count; i++) cubes[i].Index = i + 1;
     }
@@ -683,7 +692,19 @@ public sealed class CubePalette
     /// <summary>The sort predicates FUN_140df04d0 (1: price high first), FUN_140df0710 (2: price low first), FUN_140df0950
     /// (3: name A-Z), FUN_140df0cf0 (4: name Z-A), FUN_140df1090 (5: VIP, then category index) (:402-525). All put unlocked
     /// first and end on the unsigned item id with the filter-0x5b owned-after-table rule.</summary>
-    public static bool Before(int type, UgcCube a, UgcCube b)
+    public static bool Before(int type, UgcCube a, UgcCube b) => Before(type, new Key(a, 0, true), new Key(b, 0, true));
+
+    /// <summary>What the predicates ask of a cube, asked once for a sort.</summary>
+    sealed class Key(UgcCube c, int at, bool named)
+    {
+        public readonly UgcCube Cube = c;
+        public readonly int At = at, PriceCount = c.PriceCount, CategoryIndex = c.CategoryIndex, ItemId = c.ItemId, Filter = c.Filter;
+        public readonly bool VipOk = c.VipOk, IsLocked = c.IsLocked;
+        public readonly long SalePrice = c.SalePrice, InstanceId = c.InstanceId;
+        public readonly string Name = named ? c.Name : null;
+    }
+
+    static bool Before(int type, Key a, Key b)
     {
         if (type == 5)
         {
@@ -738,11 +759,15 @@ public sealed class CubePalette
     sealed class Usage
     {
         readonly CubePaletteContext ctx;
-        readonly List<int> ids = new();
-        readonly List<long> instances = new();
-        readonly List<(int id, long ugc)> ugc = new();
+        readonly HashSet<int> ids = new(), stored = new();
+        readonly HashSet<long> instances = new();
+        readonly HashSet<(int id, long ugc)> ugc = new();
 
-        public Usage(CubePaletteContext ctx) => this.ctx = ctx;
+        public Usage(CubePaletteContext ctx)
+        {
+            this.ctx = ctx;
+            foreach (var s in ctx.Stock.StorageItems) stored.Add(s.ItemId);
+        }
 
         /// <summary>FUN_140df13e0 (@0x140df13e0, :559-575): a table item is listed unless priceless, a UGC mesh, already taken or
         /// in the storage; a maid always.</summary>
@@ -755,7 +780,7 @@ public sealed class CubePalette
             if (d.HasCubeTextureMesh) return false;
             if (d.HasMaidId) return true;
             if (ids.Contains(itemId)) return false;
-            if (ctx.Stock.FindStoredById(itemId) != null) return false;
+            if (stored.Contains(itemId)) return false;
             return true;
         }
 
@@ -816,13 +841,19 @@ public sealed class CubeHolder
     }
 
     /// <summary>FUN_1410b50d0 (@0x1410b50d0, :72-88): clears the selection, loads the default list when empty, and selects the
-    /// first cube the space allows.</summary>
+    /// first cube the space allows. The global client (GMS2 @0x14091ded0) only returns that cube: its selection stays as it is
+    /// until the craft takes the item.</summary>
     public CubeItemInfo SelectFirstAllowed()
     {
-        Selected = null;
+        bool select = ctx.Tables?.Locale != "NA";
+        if (select) Selected = null;
         if (cubes.Count == 0) LoadCubes(new CubePaletteFilter());
         foreach (var c in cubes)
-            if (IsItemAllowedInCurrentSpace(c.ItemId)) { Selected = c; return c.Info; }
+        {
+            if (!IsItemAllowedInCurrentSpace(c.ItemId)) continue;
+            if (select) Selected = c;
+            return c.Info;
+        }
         return null;
     }
 
@@ -849,8 +880,7 @@ public sealed class CubeHolder
     public UgcCube FindByIndex(int index)
     {
         if (index == 0) return null;
-        foreach (var c in cubes) if (c.Index == index) return c;
-        return null;
+        return (uint)(index - 1) < (uint)cubes.Count ? cubes[index - 1] : null;      // Sort numbers them from 1 in their order
     }
 
     /// <summary>FindByItemId (@0x1410b5930).</summary>

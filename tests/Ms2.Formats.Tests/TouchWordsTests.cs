@@ -162,6 +162,44 @@ public class TouchWordsTests
         Assert.That(least, Is.Zero);
     }
 
+    /// <summary>In the bag a tap picks the item and the main button uses it: a sentence that names the bag asks for a tap.</summary>
+    [TestCase("You can use a mount by double-clicking on it in your inventory, or by adding it to a quickslot.", "You can use a mount by tapping it in your inventory, or by adding it to a quickslot.")]
+    [TestCase("Double-click a pet in your inventory to summon it.", "Tap a pet in your inventory to summon it.")]
+    [TestCase("Right-click the lever. It is not in your inventory.", "Touch and hold the lever. It is not in your inventory.")]
+    [TestCase("Double-click to move to the inventory.", "Touch and hold to move to the inventory.")]
+    [TestCase("Doppelklicke in deinem Inventar auf den Gegenstand.", "Tippe in deinem Inventar auf den Gegenstand.")]
+    [TestCase("Durch Doppelklick kommst du ins Inventar.", "Durch langes Tippen kommst du ins Inventar.")]
+    [TestCase("Clique duas vezes no mascote em seu inventário para invocá-lo.", "Toque no mascote em seu inventário para invocá-lo.")]
+    [TestCase("Clique duas vezes no item em seu inventário para arrastá-lo.", "Toque e segure no item em seu inventário para arrastá-lo.")]
+    [TestCase("インベントリでダブルクリックするとペットを召喚できます。", "インベントリでタップするとペットを召喚できます。")]
+    [TestCase("ダブルクリックでインベントリに移動できます。", "長押しでインベントリに移動できます。")]
+    [TestCase("在背包中双击，即可召唤宠物。", "在背包中点击，即可召唤宠物。")]
+    [TestCase("右击，将道具放回背包。", "长按，将道具放回背包。")]
+    [TestCase("\uC18C\uC9C0\uD488 \uCC3D\uC5D0\uC11C \uB354\uBE14\uD074\uB9AD\uD558\uC2DC\uBA74", "\uC18C\uC9C0\uD488 \uCC3D\uC5D0\uC11C \uB204\uB974\uC2DC\uBA74")]
+    public void ASentenceAboutTheBagAsksForATap(string text, string want) => Assert.That(TouchWords.Swapped(text), Is.EqualTo(want));
+
+    /// <summary>The text of an item with a main button asks for a tap everywhere, but not on a character or an emote.</summary>
+    [TestCase("Double-click to open.", "Tap to open.", true)]
+    [TestCase("<font color=\"#fff\">Double-click</font> this scroll.", "<font color=\"#fff\">Tap</font> this scroll.", true)]
+    [TestCase("Double-click to learn it. Then right-click the character you want to act with.", "Tap to learn it. Then touch and hold the character you want to act with.", true)]
+    [TestCase("Right-click their character, then double-click an emote.", "Touch and hold their character, then touch and hold an emote.", false)]
+    [TestCase("Doppelklicken, um den Inhalt zu erhalten.", "Tippen, um den Inhalt zu erhalten.", true)]
+    [TestCase("Klicke mit rechts auf seinen Charakter.", "Tippe lange auf seinen Charakter.", false)]
+    [TestCase("Clique duas vezes para usar.", "Toque para usar.", true)]
+    [TestCase("ダブルクリックして使用する。", "タップして使用する。", true)]
+    [TestCase("双击即可获得与角色性别相符的道具。", "点击即可获得与角色性别相符的道具。", true)]
+    [TestCase("右击想要一起做动作的角色", "长按想要一起做动作的角色", false)]
+    [TestCase("\uB354\uBE14\uD074\uB9AD\uD558\uBA74", "\uB204\uB974\uBA74", true)]
+    [TestCase("A sword.", "A sword.", false)]
+    public void AnItemsTextAsksForATap(string text, string want, bool promised)
+    {
+        for (int again = 0; again < 2; again++)
+        {
+            Assert.That(TouchWords.OfItem(text, out var shown), Is.EqualTo(promised));
+            Assert.That(shown, Is.EqualTo(want));
+        }
+    }
+
     // what a table's reader puts in later, and the tags: the same before and after
     static readonly Regex Marks = new(@"\{\d+\}|\[\[[^\]]*\]\]|\$(?!key:)[A-Za-z]+(?::[^$]*)?\$|<[^<>]*>");
     static readonly string[] Tables = { "korflash", "stringcommon", "koritemdescription", "loadingdescription", "stringguide", "stringmail", "script" };
@@ -243,6 +281,16 @@ public class TouchWordsSwitchTests
         Assert.That(TouchWords.GuideShown(text, _ => "Jump"), Is.EqualTo("Press the [[keyText:Jump]] button to jump."));
         TouchWords.On = false;
         Assert.That(TouchWords.GuideShown(text, _ => "Jump"), Is.SameAs(text));
+    }
+
+    [Test]
+    public void AGuideAtABagItemAsksForATap()
+    {
+        const string text = "Double-click to summon or desummon your mount";
+        Assert.That(TouchWords.GuideShown(10112, text, _ => ""), Is.SameAs(text));
+        TouchWords.On = true;
+        Assert.That(TouchWords.GuideShown(10112, text, _ => ""), Is.EqualTo("Tap to summon or desummon your mount"));
+        Assert.That(TouchWords.GuideShown(10522, text, _ => ""), Is.EqualTo("Touch and hold to summon or desummon your mount"));
     }
 
     [Test]

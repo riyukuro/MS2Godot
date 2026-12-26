@@ -20,6 +20,7 @@ public class NativeWindowSoundTests
         [nameof(GroupChatWindow)] = new[] { "None", "Panel", "Bar", "Log", "ScrollThumb", "ScrollTrack", "MemberThumb", "MemberTrack",
             "Resize", "Input", "Member", "Preview" },
         [nameof(GroupChatBar)] = new[] { "None", "Ground", "Grip" },
+        [nameof(HighlightBar)] = new[] { "None" },
         [nameof(PhoneChat)] = new[] { "None", "Panel", "Log", "Field", "List", "Line" },
         [nameof(StoreWindow)] = new[] { "None", "Body", "DragBar", "Slot", "Track", "CandidateTrack", "Count", "Search" },
         [nameof(ShopWindow)] = new[] { "None", "Body", "DragBar", "Track", "Search", "Truck", "Coins", "Figure", "Worn" },
@@ -34,6 +35,9 @@ public class NativeWindowSoundTests
         [nameof(OptionWindow)] = new[] { "None", "Body", "DragBar", "Name", "Filter", "Search", "BarTrack", "Menu", "MenuTrack" },
         [nameof(TradeWindow)] = new[] { "None", "Body", "DragBar", "Slot", "Meso" },
         [nameof(PartySearchWindow)] = new[] { "None", "Body", "DragBar", "Search", "Row", "Leader" },
+        [nameof(SystemMenuWindow)] = new[] { "None", "Body" },
+        [nameof(RevivalWindow)] = new[] { "None", "Body" },
+        [nameof(AutoReviveBar)] = new[] { "None" },
         [nameof(PartyRegisterWindow)] = new[] { "None", "Body", "DragBar", "Title" },
         [nameof(TalkWindow)] = new[] { "None", "Panel", "Item", "ScrollTrack" },
         [nameof(MessageBoxWindow)] = new[] { "None", "Panel", "Slot", "Needed", "ScrollTrack", "Input" },
@@ -43,6 +47,10 @@ public class NativeWindowSoundTests
         [nameof(BoardWindow)] = new[] { "None", "Body", "Item", "ItemTrack", "Chosen", "Result", "Line" },
         [nameof(SocketWindow)] = new[] { "None", "Body", "Bar", "Item", "Second", "ItemTrack", "SecondTrack", "Chosen", "Other", "Equip",
             "Line", "Hole" },
+        [nameof(LapenshardWindow)] = new[] { "None", "Body", "Bar", "Item", "Second", "ItemTrack", "SecondTrack", "Worn", "Source", "Next", "Line", "Result" },
+        [nameof(BreakWindow)] = new[] { "None", "Body", "DragBar", "Info", "Item", "Result", "Preview", "BarTrack" },
+        [nameof(MergeWindow)] = new[] { "None", "Body", "Item", "Crystal", "Picked", "Need", "Info", "BarTrack" },
+        [nameof(ScrollWindow)] = new[] { "None", "Body", "Bar", "Slot", "Count", "Values" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Attack", "MissionPanel", "RewardSlot" },
     };
 

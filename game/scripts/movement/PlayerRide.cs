@@ -148,8 +148,8 @@ public sealed partial class Mount
         public readonly BuilderMeshes Meshes = new();
         /// <summary>The clips by "kfm entry/key", as <see cref="KeyCache"/>.</summary>
         public readonly Dictionary<string, Animation> Clips = new(StringComparer.Ordinal);
-        /// <summary>The sequences a worker sampled (<see cref="ReadOff"/>) that no mount has played yet, by the same key.</summary>
-        public readonly Dictionary<string, ModelBuilder.ClipSamples> Sampled = new(StringComparer.Ordinal);
+        /// <summary>The sequences a worker read for a clip (<see cref="ReadOff"/>) that no mount has played yet, by the same key.</summary>
+        public readonly Dictionary<string, ModelBuilder.ClipKeys> Keys = new(StringComparer.Ordinal);
         /// <summary>The posed mounts' clips, which move no bone, and the kfs a worker read for them, by the same key.</summary>
         public readonly Dictionary<string, Animation> PoseClips = new(StringComparer.Ordinal);
         public readonly Dictionary<string, KfAnimation> Read = new(StringComparer.Ordinal);
@@ -439,7 +439,7 @@ public sealed partial class Mount
         var clips = posed != null ? shared.PoseClips : shared.Clips;
         if (!clips.TryGetValue(clipKey, out var made))
         {
-            if (posed == null && shared.Sampled.Remove(clipKey, out var sampled)) made = ClipCache.Build(sampled, md);
+            if (posed == null && shared.Keys.Remove(clipKey, out var keys)) made = ClipCache.Build(keys, md);
             else if (posed != null && shared.Read.Remove(clipKey, out var read)) made = ClipCache.Build(read, md, bones: false);
             else
             {

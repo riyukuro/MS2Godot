@@ -1,3 +1,5 @@
+using Ms2.Avm2;
+
 namespace Ms2.Ui.Hud;
 
 /// <summary>
@@ -20,6 +22,10 @@ public sealed class AutoReviveCountDownController : UiController
     /// unloads at once (FUN_141924330, uidialog.cpp:393) and a following OpenDialog loads it again.</summary>
     protected override bool TweenEnabled => false;
 
+    /// <summary>The engine's own countdown in the movie's place (ours).</summary>
+    public IAutoReviveView Native { get; set; }
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+
     uint endTime;                       // m_nEndTime (ms tick)
     uint remainSec;                     // m_nRemainSec
 
@@ -33,11 +39,28 @@ public sealed class AutoReviveCountDownController : UiController
         remainSec = (uint)durationMs / 1000 + 1;
     }
 
+    /// <summary>The drawing that takes the place of another while the time runs shows the second it stands at.</summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        if (told) Tell();
+    }
+
+    bool told;
+
+    void Tell()
+    {
+        told = true;
+        if (Native != null) Native.ShowSeconds(remainSec);
+        else Host.Invoke(Host.Entity, "setTime", remainSec);
+    }
+
     /// <summary>vfunc_43 (@0x141284c50): UIDialog's, then the entity at align (0, 0, 0x118).</summary>
     public override void Layout(double stageW, double stageH)
     {
         base.Layout(stageW, stageH);                    // UIDialog::vfunc_43 (uiautorevivecountdowndialog.cpp:57)
-        Host.Align(Host.Entity, 0, 0, 0x118);
+        if (Native == null) Host.Align(Host.Entity, 0, 0, 0x118);
+        else Host.Align(Host.Entity, 0, 0, 0x118, (int)AutoReviveBar.Width, AutoReviveBar.PlacedHeight);
     }
 
     /// <summary>
@@ -59,6 +82,6 @@ public sealed class AutoReviveCountDownController : UiController
         if (Host?.Entity == null || IsClosed) return;
         long step = Step(nowMs);
         if (step < 0) Close();
-        else if (step > 0) Host.Invoke(Host.Entity, "setTime", (uint)step);
+        else if (step > 0) Tell();
     }
 }

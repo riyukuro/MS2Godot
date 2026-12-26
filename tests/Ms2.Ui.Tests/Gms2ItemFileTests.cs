@@ -182,6 +182,41 @@ public class Gms2ItemFileTests
         Assert.That(lists, Is.GreaterThan(30000));
         Assert.That(custom, Is.GreaterThan(1000));
     }
+
+    /// <summary>
+    /// What every GMS2 equipment item sells for at every rank it has a price or the constant for, from the file's own text: priceCustom,
+    /// else the rank's constant (no skin, level 57), else the price, times the rank's rate. Before, the constant was used only without
+    /// a price.
+    /// </summary>
+    [Test]
+    [GameData("gms2")]
+    public void EveryGms2EquipmentSellsAtTheConstantFromLevel57UnlessItHasAPriceCustom()
+    {
+        var t = Gms2();
+        int prices = 0, atConstant = 0, overPrice = 0;
+        var wrong = new List<string>();
+        foreach (var (id, entry) in ItemDataTable.PerItemIndex(gms2Packs.List("Xml")))
+        {
+            var env = FeatureElements.SelectEnvironment(gms2Packs, GameStrings.Parse(gms2Packs.Read("Xml", entry)).Root);
+            if (t.Items.Get(id) is not { IsEquipItem: true } d) continue;
+            var sell = env?.Element("property")?.Element("sell");
+            long[] List(string name) => ((string)sell?.Attribute(name) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(v => (long)ItemData.Atoi(v)).ToArray();
+            long[] price = List("price"), own = List("priceCustom");
+            for (int rank = 1; rank <= 6; rank++)
+            {
+                long plain = rank <= price.Length ? Math.Max(0, price[rank - 1]) : 0, custom = rank <= own.Length ? Math.Max(0, own[rank - 1]) : 0;
+                bool constant = custom == 0 && !d.HasSkinType && d.LevelLimit >= 57;
+                long expect = (long)((float)(constant ? t.SellPriceMax(rank) : custom > 0 ? custom : plain) * t.EquipmentSellRate(rank));
+                prices++;
+                if (constant) atConstant++;
+                if (constant && plain > 0 && plain != t.SellPriceMax(rank)) overPrice++;
+                if (t.SellPrice(d, rank) is var got && got != expect) wrong.Add($"{id} rank {rank}: {expect}, not {got}");
+            }
+        }
+        TestContext.Out.WriteLine($"{prices} prices, {atConstant} at the constant, {overPrice} of them with another price in the file; {wrong.Count} wrong");
+        Assert.That(atConstant, Is.GreaterThan(1000));
+        Assert.That(wrong.Take(5), Is.Empty, $"{wrong.Count} prices");
+    }
     /// <summary>
     /// The GMS2 random option range (<see cref="ItemOptionTables.Gms2RollRange"/>): 15000001 (a level 10 weapon, randomMakeType 1, grade 2
     /// multiply_factor 2) takes the first three columns of itemoptionvariation_weapon.xml, as every item under level 50: str 4 to 6 times 2,

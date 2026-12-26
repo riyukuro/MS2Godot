@@ -243,8 +243,11 @@ public partial class WorldMapWindowDriver : Node
         await Frames(5);
         // the field moves behind the frame's edges, which are half transparent
         GetViewport().Disable3D = true;
-        // so do the balloons of who talks in it
-        if (Ms2Godot.World.NpcEmoticons.Live is { } talk) talk.Visible = false;
+        // so do the balloons of who talks in it (the sandbox's field has no live layer: the one in the tree is asked for)
+        int layers = 0;
+        foreach (var layer in GetTree().Root.FindChildren("*", nameof(CanvasLayer), true, false))
+            if (layer is Ms2Godot.World.NpcEmoticons talk) { talk.Visible = false; layers++; }
+        Check(layers > 0, "the balloons of who talks in the field are held off the pictures");
         bool was = Settings.OriginalInventory;
         int text = Settings.TextSize;
         try

@@ -42,13 +42,20 @@ public partial class HudScene
     {
         if (ItemMergeOpen) { itemMerge.Close(); return; }
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("item merge: needs the live session"); return; }
-        if (itemMergeMovie != null) { itemMergeMovie.Host.Unload(); itemMergeMovie.QueueFree(); itemMergeMovie = null; }
+        OpenItemMergeWith(live, null);
+        GD.Print($"item merge: load={itemMergeMovie.Loaded}");
+    }
+
+    /// <summary>Opens the window; <paramref name="held"/> is what the same window drawn another way leaves it.</summary>
+    void OpenItemMergeWith(Ms2Godot.Net.LiveSession live, ItemMergeOptionDialogController.Held held)
+    {
         var tables = hudModel.Tables;
         EquipItem Raw(long uid) => live.Items.Get(uid) ?? live.Me.Equips?.FirstOrDefault(e => e.Uid == uid);
         Item ItemOf(EquipItem e) => e == null ? null : InventoryController.ToItem(e, tables.Items);
         var c = new ItemMergeOptionDialogController
         {
-            FirstItem = TakeItemToChange(),
+            FirstItem = held == null ? TakeItemToChange() : 0,
+            TakeOver = held,
             TalkWindow = () => Ms2Godot.World.NpcTalk.Current is { } talk ? (talk.LowerCutGlobalY, talk.IllustGlobalX) : null,
             Send = p => live.SendItemMerge(p),
             Find = uid => ItemOf(Raw(uid)),                              // FUN_1419be700: inventory or equipped
@@ -67,15 +74,44 @@ public partial class HudScene
             TalkNpcId = () => live.TalkNpcDataId,                        // GetTalkNpcId @0x141b212f0: the npc data id or m_nSpecialNpc
             IsGms2 = live.GameProfile.IsGms2,
         };
-        c.Unloaded += () =>
+        ShowItemMerge(c, now => OpenItemMergeWith(live, now));
+    }
+
+    Action dropItemMerge, reopenItemMerge;      // the window off the stage at once; the open one once more, drawn the way that is chosen now
+
+    /// <summary>Shows the window of <paramref name="c"/>; <paramref name="again"/> opens it once more with what it leaves.</summary>
+    void ShowItemMerge(ItemMergeOptionDialogController c, Action<ItemMergeOptionDialogController.Held> again)
+    {
+        dropItemMerge?.Invoke();
+        MovieDialog m = null;
+        bool gone = false;
+        void Drop()
         {
-            itemMergeMovie?.Host.Unload(); itemMergeMovie?.QueueFree(); itemMergeMovie = null;
-        };
+            if (gone) return;
+            gone = true;
+            if (dropItemMerge == Drop) dropItemMerge = null;
+            if (itemMergeMovie == m) itemMergeMovie = null;
+            m?.Host.Unload();
+            m?.QueueFree();
+        }
+        dropItemMerge = Drop;
+        c.Unloaded += Drop;
+        c.Closed += WatchBag(c.BagChanged);
+        c.OtherInFlight = () => ItemRevertOpen && itemRevert.InFlight;
+        c.Closed += () => { if (ItemRevertOpen) itemRevert.OtherEnded(); };
         itemMerge = c;
         BindBoxAnswers();
-        itemMergeMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"item merge: load={itemMergeMovie.Loaded}");
-        uiRoot.AddChild(itemMergeMovie);
+        reopenItemMerge = () =>
+        {
+            if (itemMerge != c || c.IsClosed || itemMergeMovie == null) return;
+            var held = c.Unanswered;
+            c.Redrawn = true;
+            c.Close();
+            Drop();
+            again(held);
+        };
+        itemMergeMovie = m = NewMergeView(c, () => { if (itemMerge == c) reopenItemMerge?.Invoke(); });
+        uiRoot.AddChild(m);
     }
 
     Action unwatchItemMerge;
@@ -92,10 +128,21 @@ public partial class HudScene
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         void On(ItemMergePacket p, Maple2.PacketLib.Tools.ByteReader r)
         {
+            Take(p, r);
+            if (ItemRevertOpen) itemRevert.OtherEnded();
+        }
+        void Take(ItemMergePacket p, Maple2.PacketLib.Tools.ByteReader r)
+        {
             var items = hudModel.Tables.Items;
             if (p.IsResult)
             {
-                if (p.Error != 0) { if (ItemMergeOpen) itemMerge.ShowMergeError(p.Error); return; }
+                if (p.Error != 0)
+                {
+                    // a refused take-back comes as a refused merge does; only one of the two is ever under way
+                    if (ItemRevertOpen && itemRevert.InFlight) itemRevert.ShowRefused(p.Error);
+                    else if (ItemMergeOpen) itemMerge.ShowMergeError(p.Error);
+                    return;
+                }
                 if ((live.Items.Get(p.Uid) ?? live.Me.Equips?.FirstOrDefault(x => x.Uid == p.Uid)) is { } e)
                 {
                     ItemReader.ReadBodyInto(r, e, live.GameProfile);
@@ -111,6 +158,7 @@ public partial class HudScene
                     ItemReader.ReadBodyInto(r, inv, live.GameProfile);
                     if (ItemRevertOpen) itemRevert.ShowReverted(InventoryController.ToItem(inv, items));
                 }
+                else if (ItemRevertOpen) itemRevert.RevertedGone(p.Uid);
                 return;
             }
             if (ItemMergeOpen) itemMerge.OnPacket(p);
@@ -155,6 +203,7 @@ public partial class HudScene
     /// after a result the reset that picks the same item again).</summary>
     public bool ItemMergePressScripted()
     {
+        if (ItemMergeOpenScripted() && itemMerge.Native is MergeWindowState drawn) { drawn.Press(); return true; }
         if (!ItemMergeOpenScripted() || itemMergeMovie.Host.Child("m_merge") is not { } button) return false;
         var h = itemMergeMovie.Host;
         h.Invoke(button, "dispatchEvent", h.RT.Construct(h.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
@@ -166,6 +215,7 @@ public partial class HudScene
     public bool ItemMergeChooseScripted(bool keepNew)
     {
         if (!ItemMergeOpenScripted()) return false;
+        if (itemMerge.Native is MergeWindowState { CanDecide: var can } drawn) { drawn.PickValue(keepNew); return can; }
         var h = itemMergeMovie.Host;
         var radio = h.Get(h.Get(h.Get(h.Entity, "m_mold"), "fusionOptionSelect"), keepNew ? "newOption" : "oldOption");
         if (Ms2.Avm2.Rt.IsNullish(radio)) return false;
@@ -175,7 +225,7 @@ public partial class HudScene
 
     /// <summary>The movie's m_merging: set by onMerge, cleared when the result animation ends (onShowResult).</summary>
     public bool ItemMergeBusyScripted() =>
-        ItemMergeOpenScripted() && Ms2.Avm2.Rt.ToBoolean(itemMergeMovie.Host.Get(itemMergeMovie.Host.Entity, "m_merging"));
+        ItemMergeOpenScripted() && (itemMerge.Native is MergeWindowState drawn ? drawn.Phase == MergePhase.Film : Ms2.Avm2.Rt.ToBoolean(itemMergeMovie.Host.Get(itemMergeMovie.Host.Entity, "m_merging")));
 
     /// <summary>The window's state for the run's log: open, the phase, the picked item and material, the mode 1 material uids,
     /// the preview's meso and ingredient count, and whether the picked item holds merged options.</summary>

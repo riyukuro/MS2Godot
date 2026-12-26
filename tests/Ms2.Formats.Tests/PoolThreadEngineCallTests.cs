@@ -127,10 +127,15 @@ public class PoolThreadEngineCallTests
             "decode and the CallDeferred back to the main thread under EngineCalls.Gate while EngineCalls.Closed is unset; the " +
             "region and language are taken on the main thread first, the texture is made there (Arrive), a load let go meanwhile " +
             "disposes its Image under the load's lock, and the warnings go through EngineCalls"),
+        new("ui/UiAssets.cs", "Task.Run(ReadIcons)", null,
+            "ReadIcons, one of the IconReaders readers of the item icons (ImageReady): the queue and the states under iconGate, the archive lookup and " +
+            "read (PackSet, no engine) outside the gate, then the Image decode under EngineCalls.Gate while EngineCalls.Closed is unset; the " +
+            "region and language are taken on the main thread first, the texture is made there (TakeIcon), an icon let go meanwhile disposes its " +
+            "Image under iconGate, and the warnings go through EngineCalls"),
         new("ui/UiAssets.cs", "Task.Run(RunReads)", null,
             "RunReads, one of the AtlasReaders shared readers of the dialogs' read-ahead queue (ReadAtlases): AtlasCache.ReadPixels " +
-            "(the CacheStore read and the ImageBlob LZ4 decode into ImageCache.Buffers, no engine; the store and its config are made " +
-            "on the main thread by ReadsCache first), the queue and states under readGate; the entries are found on the main thread, " +
+            "(PackSet and the DdsPixels swizzle, or the CacheStore read and the ImageBlob LZ4 decode, into ImageCache.Buffers, no engine; the " +
+            "store and its config are made on the main thread by ReadsAhead first), the queue and states under readGate; the entries are found on the main thread, " +
             "and the images and textures are made there (UiAssets.Atlas)"),
         new("video/VideoPlayerNode.cs", "Task.Run(() => Read(read, packs, archive, entry, inTurn))", null,
             "a movie's file read: the wait for its turn (a semaphore), the archive read and XOR (PackSet; a tooltip's film opens as a stream its decoder thread reads on) and the usm demux and decoder setup (Ms2.Video, no engine); " +
@@ -178,7 +183,7 @@ public class PoolThreadEngineCallTests
         new("scripts/movement/ActionAnims.cs", "Task.Run(Run)", null,
             "Prefetch, a body's cast sequences read ahead of their first play: BodySequences.Entry (Ms2.Formats), ModelBuilder.LoadKf " +
             "(PackSet read, NifFile, KfAnimation: no engine), the companion xml keys (a dictionary built with the body and only read " +
-            "after) and ModelBuilder.SampleBones (arrays of floats, no engine objects); each sequence's state is under its own lock " +
+            "after) and ModelBuilder.ReadClip (the pose module reads the file's keys into its own memory, no engine object); each sequence's state is under its own lock " +
             "and the counters are Interlocked; it stops once DropPrefetch sets prefetchDropped, and the clip is built on the main " +
             "thread (TakePrefetched, ClipCache.Build)"),
         new("scripts/movement/ActionAnims.cs", ".ContinueWith(_ => Run(), TaskScheduler.Default)", null,
@@ -252,8 +257,8 @@ public class PoolThreadEngineCallTests
             "the same way; the main thread only reads a model after the task ends; the engine meshes (NativeMeshes.Ahead) and shaders " +
             "(ModelBuilder.ReadyShaders, EffectInstance.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
         new("net/EquipApplier.Prep.cs", "Task.Run(() => MakeMorphs(make))", null,
-            "a worn hair's and cap's meshes at the player's own weights: ModelMesh.WithPositions and CapPlacementMath (Ms2.Formats, " +
-            "arrays), then ModelBuilder.MeshAhead (its ArrayMesh made of the arrays under EngineCalls.Enter); the count is Interlocked, a " +
+            "a worn hair's and cap's meshes at the player's own weights: ModelMesh.AtWeight (Ms2.Formats arrays, or " +
+            "the engine reader's own memory), then NativeMeshes.Ahead (its ArrayMesh made under EngineCalls.Enter); the count is Interlocked, a " +
             "failure's line goes through EngineCalls, and the main thread takes the finished copy (MorphMesh)"),
         new("net/EquipApplier.Prep.cs", "Task.Run(read)", null,
             "the item table files of entering players' gear ahead of the models' list, each file once for every prep that needs it: " +
@@ -333,7 +338,7 @@ public class PoolThreadEngineCallTests
             "SwfMovie; no engine), published through Lazy entries; the engine's fonts are made of them on the main thread"),
         new("ui/LauncherScene.cs", "new UiMovie(assets, movie)", null,
             "the backdrop of the page before the login: the movie's layout (UiAssets.LoadLayout, a copy of its own; JSON, no engine) and the " +
-            "names of its atlases, given to the readers' queue (ReadAtlases: pack lookups under its locks; AtlasCache.ReadsCache was asked on " +
+            "names of its atlases, given to the readers' queue (ReadAtlases: pack lookups under its locks; AtlasCache.ReadsAhead was asked on " +
             "the main thread first); the nodes and textures are made on the main thread from the task's result"),
         new("ui/LauncherScene.cs", "Task.Run(CompileBackdrop)", null,
             "code compiled ahead of its first run (CodeAhead: RuntimeHelpers.PrepareMethod only, which calls none of it and runs no " +
@@ -400,6 +405,11 @@ public class PoolThreadEngineCallTests
         new("tests/OptionNativeCheck.cs", "copy.SavePng(path)", null,
             "the options window check: packs a picture into its file from a copy of the bytes that only the worker has; the check " +
             "waits for all of them before it quits, and one that could not be written fails it"),
+        new("tests/ClipKeysCheck.cs", "Kfm(packs, spec, w.Archive, w.Entry)", null,
+            "the sweep's readers: PackSet reads, KfmFile, KfAnimation and ModelData (no engine), the curves of SampledClip, and " +
+            "NativeClips.Read, whose calls into the pose module make no engine object; the clips it puts on an Animation are its own"),
+        new("tests/WornMotionCheck.cs", "row.Descendants(\"slot\")", null,
+            "which item models name a nif with controllers: PackSet reads, NifFile and KfAnimation.FromControllers, no engine"),
     };
 
     static readonly Regex Entry = new(

@@ -13,6 +13,8 @@ public sealed record PhoneLine(PhoneLineKind Kind, IReadOnlyList<PhoneRun> Runs,
     public uint? Paint2 { get; init; }
     /// <summary>A line is drawn above it, as above a heading.</summary>
     public bool Parted { get; init; }
+    /// <summary>What it has in brackets, the range of an attribute, stays in one line.</summary>
+    public bool Ranged { get; init; }
 }
 
 /// <summary>What a details panel shows: the picture and names of a thing, its lines, and what can be done with it.</summary>
@@ -92,8 +94,11 @@ public abstract partial class PhoneWindow
         a.Parts.Add(new PhonePart { Name = a.Name + " picture", Kind = PhoneKind.Slot, Look = PhoneLook.Slot, Box = new PhoneRect(box.X, box.Y, box.H, box.H), Slot = sheet.Slot, Binding = sheet.Binding });
         int x = box.X + box.H + M.Gap, w = box.Right - M.Gap - x, under = M.S(36);
         var texts = new List<(string Text, int Size, uint Color)>();
-        var (names, size) = Kit.Fit(sheet.Name, M.Big, w, box.H, 1);
-        if (names[0].EndsWith('\u2026') || size < M.S(40)) (names, size) = Kit.Fit(sheet.Name, M.S(40), w, box.H - 2 * under, 2);
+        // with nothing under it the name has the whole height, and is as large as the names of the rows below it
+        bool alone = sheet.Under.Length == 0 && sheet.Limit.Length == 0;
+        var (names, size) = Kit.Fit(sheet.Name, alone ? Math.Max(M.Big, M.Text(44)) : M.Big, w, box.H, 1);
+        if (names[0].EndsWith('\u2026') || size < (alone ? M.Text(40) : M.S(40)))
+            (names, size) = alone ? Kit.Fit(sheet.Name, M.Text(44), w, box.H, 2) : Kit.Fit(sheet.Name, M.S(40), w, box.H - 2 * under, 2);
         foreach (var n in names) texts.Add((n, size, sheet.NameColor));
         if (sheet.Under.Length > 0) texts.Add((sheet.Under, under, sheet.UnderColor));
         // three lines have room: with a name of two and a line under it, the limit is the first of the lines
@@ -137,7 +142,7 @@ public abstract partial class PhoneWindow
         int g = M.Gap, pitch = Math.Max(M.S(60), M.Text(60)), head = M.Text(42), main = M.Text(40), small = M.Text(36), socket = M.S(52);
         int whole = Math.Max(1, room.H / pitch);
         var list = a.List;
-        list.View = new PhoneRect(room.X, room.Y + (room.H - whole * pitch) / 2, room.W, whole * pitch);
+        list.View = new PhoneRect(room.X, room.Y, room.W, whole * pitch);      // what is left over is below: the first lines of the areas stand at one height
         list.Row = pitch;
         int y = 0, n = 0;
         IEnumerable<PhoneLine> lines = sheet.Lines;
@@ -167,7 +172,7 @@ public abstract partial class PhoneWindow
                 list.Parts.Add(p);
                 right = p.Box.X - g;
             }
-            foreach (var runs in Kit.Wrap(line.Runs, size, right - x))
+            foreach (var runs in line.Ranged ? Kit.WrapRanges(line.Runs, size, right - x) : Kit.Wrap(line.Runs, size, right - x))
             {
                 list.Parts.Add(Kit.Line(a.Name + " line " + n++, runs, size, x, y, pitch));
                 y += pitch;

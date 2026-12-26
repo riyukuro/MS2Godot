@@ -13,7 +13,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     EnchantScrollDialogController enchantScroll;    // from open until the close
-    MovieDialog enchantScrollMovie;                  // the movie, from open until the unload
+    readonly ScrollStage enchantScrollStage = new(); // its view, from open until the unload
     bool enchantScrollWatched;
     Action unwatchEnchantScroll;                     // removed as the HUD leaves the tree
 
@@ -31,7 +31,8 @@ public partial class HudScene
         var results = new EnchantScrollResults(book)
         {
             Model = hudModel,
-            FindItem = uid => live.Items.Get(uid) is { } e ? InventoryController.ToItem(e, hudModel.Tables.Items) : null,
+            FindItem = uid => ScrollItem(live, uid),
+            Window = () => EnchantScrollOpen ? enchantScroll : null,
         };
         results.NoticeText += SystemNoticeText;
         results.InventorySlotRefresh += uid => inventory?.RefreshItemSlot(uid);
@@ -44,7 +45,7 @@ public partial class HudScene
             // book's IsOpen clears, so the next scroll use opens the window again (FUN_140f3b920's OpenDialog, :199).
             if (EnchantScrollOpen) enchantScroll.Close();
             enchantScroll = null;
-            if (enchantScrollMovie != null) { enchantScrollMovie.Host.Unload(); enchantScrollMovie.QueueFree(); enchantScrollMovie = null; }
+            enchantScrollStage.Drop?.Invoke();
             enchantScrollWatched = false;
         };
     }
@@ -62,31 +63,25 @@ public partial class HudScene
     /// <summary>CUIService::OpenDialog(0x4ee0): the movie loads, and its OnLoadComplete runs UpdateScrollInfo.</summary>
     void OpenEnchantScroll()
     {
-        if (EnchantScrollOpen) return;
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
-        if (enchantScrollMovie != null) { enchantScrollMovie.Host.Unload(); enchantScrollMovie.QueueFree(); enchantScrollMovie = null; }
-        var book = live.ScrollBook;   // its sends, item lookup and store are the session's (set with each packet)
-        var c = new EnchantScrollDialogController
-        {
-            Book = book,
-            FindItem = uid => live.Items.Get(uid) is { } e ? InventoryController.ToItem(e, hudModel.Tables.Items) : null,
-            ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
-            ReplaceValueWords = t => hudModel.Tables.ReservedWords.ReplaceValueWords(t, hudModel.ShownSelfName),
-        };
-        c.Unloaded += () =>
-        {
-            enchantScrollMovie?.Host.Unload(); enchantScrollMovie?.QueueFree(); enchantScrollMovie = null;
-        };
-        enchantScroll = c;
-        enchantScrollMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"enchant scroll: load={enchantScrollMovie.Loaded}");
-        uiRoot.AddChild(enchantScrollMovie);
+        if (!EnchantScrollOpen && Ms2Godot.Net.LiveSession.Instance is { } live) OpenEnchantScroll(live, new(live.ScrollBook.ScrollUid));
     }
+
+    void OpenEnchantScroll(Ms2Godot.Net.LiveSession live, ItemScrollController.Held held) => ShowEnchantScroll(new EnchantScrollDialogController
+    {
+        TakeOver = held,
+        Book = live.ScrollBook,   // its sends, item lookup and store are the session's (set with each packet)
+        BagItems = () => BagOf(live, Gear),
+        FindItem = uid => ScrollItem(live, uid),
+        ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
+        ReplaceValueWords = t => hudModel.Tables.ReservedWords.ReplaceValueWords(t, hudModel.ShownSelfName),
+    }, now => OpenEnchantScroll(live, now));
+
+    void ShowEnchantScroll(EnchantScrollDialogController c, Action<ItemScrollController.Held> again) => ShowItemScroll(enchantScrollStage, enchantScroll = c, again);
 
     // ---- the scripted live run's hooks (LiveSession.CombatRun's scroll steps) ----------------------------------------
 
     /// <summary>The scroll window is open with its movie loaded.</summary>
-    public bool EnchantScrollOpenScripted() => EnchantScrollOpen && enchantScrollMovie?.Loaded == true;
+    public bool EnchantScrollOpenScripted() => EnchantScrollOpen && enchantScrollStage.Movie?.Loaded == true;
 
     /// <summary>The bag item <paramref name="itemId"/> dragged from its bag slot onto the window's slot (the movie's notifySlotDrop on
     /// "EnchantScrollDialog" with the bag as the source, the controller's SlotDroppedOn); false without the window or the item.</summary>
@@ -100,8 +95,10 @@ public partial class HudScene
     /// <summary>A click on the window's enchant button (m_enchant's CLICK, the movie's onEnchant with its m_guid).</summary>
     public bool EnchantScrollPressScripted()
     {
-        if (!EnchantScrollOpenScripted() || enchantScrollMovie.Host.Child("m_enchant") is not { } button) return false;
-        var h = enchantScrollMovie.Host;
+        if (!EnchantScrollOpenScripted()) return false;
+        if (enchantScroll.Native != null) { enchantScroll.Press(); return true; }
+        var h = enchantScrollStage.Movie.Host;
+        if (h.Child("m_enchant") is not { } button) return false;
         h.Invoke(button, "dispatchEvent", h.RT.Construct(h.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));
         return true;
     }

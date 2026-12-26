@@ -73,14 +73,15 @@ public abstract partial class PhoneWindow
     }
 
     /// <summary>Buttons one over the other, over an area: they end above its last row, at its right side.</summary>
-    protected void ShowMenu(string name, PhoneArea over, IReadOnlyList<PhoneKit.Cell> cells, int width = 0, int right = 0)
+    /// <param name="under">They begin below this button instead, at its left edge.</param>
+    protected void ShowMenu(string name, PhoneArea over, IReadOnlyList<PhoneKit.Cell> cells, int width = 0, int right = 0, PhoneRect? under = null)
     {
         OpenPopup(name, over.Box, () =>
         {
             int w = Math.Min(width > 0 ? width : M.S(500), over.Box.W), pitch = M.Button + M.Gap;
-            int bottom = FootTop - M.Gap, room = bottom - Inside.Y - M.Gap;
+            int bottom = under == null ? FootTop - M.Gap : Inside.Bottom - M.Gap, room = bottom - (under is { } b ? b.Bottom + M.Gap : Inside.Y + M.Gap);
             int whole = Math.Min(cells.Count, Math.Max(1, (room - M.Gap) / pitch)), h = whole * pitch + M.Gap;
-            var inside = PopupPanel((right > 0 ? right : over.Box.Right - M.Gap) - w, bottom - h, w, h);
+            var inside = under is { } from ? PopupPanel(Math.Min(from.X, Inside.Right - w), from.Bottom + M.Gap, w, h) : PopupPanel((right > 0 ? right : over.Box.Right - M.Gap) - w, bottom - h, w, h);
             var to = cells.Count > whole ? Popup.List.Parts : Popup.Parts;
             bool list = cells.Count > whole;
             var lined = new List<PhonePart>();
@@ -134,6 +135,35 @@ public abstract partial class PhoneWindow
 
     /// <summary>The label of the button for the largest number.</summary>
     protected string MostLabel { get; set; } = "Max";
+
+    /// <summary>Fewer, the amount (a tap asks for the number), more, and the most that goes through, in one row.</summary>
+    /// <param name="allowed">The largest amount that can be asked for.</param>
+    /// <param name="most">The largest amount that goes through.</param>
+    protected void AmountRow(List<PhonePart> parts, PhoneRect box, int count, int allowed, int most, string title, string yes, string no, Action<int> set)
+    {
+        int g = M.Gap, step = M.Button, wide = Math.Max(M.S(190), M.Button);
+        const string row = "amount";
+        void To(int n)
+        {
+            n = Math.Clamp(n, 1, allowed);
+            if (n != count) set(n);
+        }
+        PhonePart Step(string name, string label, int x, int by)
+        {
+            var p = Kit.Button(name, new PhoneRect(x, box.Y, step, box.H), label, () => To(count + by), size: M.Big, row: row);
+            p.Again = true;
+            return p;
+        }
+        parts.Add(Step("fewer", "\u2212", box.X, -1));
+        var value = new PhonePart
+        {
+            Name = "amount", Kind = PhoneKind.Field, Look = PhoneLook.Field, Box = new PhoneRect(box.X + step + g, box.Y, box.W - 2 * step - wide - 3 * g, box.H), Row = row,
+            Tap = () => AskNumber(new PhoneNumberAsk(title, 1, allowed, count, yes, no, n => To((int)n))),
+        };
+        parts.Add(Kit.Face(value, Shown(count), M.Big, PhoneKit.White));
+        parts.Add(Step("one more", "+", value.Box.Right + g, 1));
+        parts.Add(Kit.Button("most", new PhoneRect(box.Right - wide, box.Y, wide, box.H), MostLabel, () => To(most), size: M.Big, row: row));
+    }
 
     sealed class Number { public PhoneNumberAsk Ask; public long Value; public bool Typed; }
     Number number;

@@ -139,8 +139,8 @@ public static class GuildModes {
         [35] = 0x23,    // OnPacketMemberAchievement, up Achievement
         [38] = 0x26,    // FUN_1413c23d0
         [51] = 0x35,    // FUN_1413c2590, up GuildContribution
-        [72] = 0x4a,    // OnPacketPvpHistory (GMS2 handler @0x140aa1580; entry layout unchecked, GuildMessage.Gms2UncheckedLayouts)
-        [73] = 0x4b,    // OnPacketPvpSeasonHistory (GMS2 handler @0x140aa17b0; entry layout unchecked, GuildMessage.Gms2UncheckedLayouts)
+        [72] = 0x4a,    // OnPacketPvpHistory (GMS2 handler @0x140aa1580; entry @0x14030b510, as KMS)
+        [73] = 0x4b,    // OnPacketPvpSeasonHistory (GMS2 handler @0x140aa17b0; entry @0x1403189c0, as KMS)
         [80] = 0x52,    // FUN_1413c5360, up SendApplication
         [81] = 0x53,    // FUN_1413c5440, up CancelApplication
         [82] = 0x54,    // OnPacketJoinRequestAnswer, up RespondApplication
@@ -148,7 +148,7 @@ public static class GuildModes {
         [84] = 0x56,    // FUN_1413c5840, up ListAppliedGuilds
         [85] = 0x57,    // OnPacketSearchResults, up ListGuilds
         [106] = 0x6d,   // OnPacketStorageGiftResult (GMS2 case: u8, then a string only for 0, as KMS)
-        [109] = 0x70,   // OnPacketStorageHistory (GMS2 handler @0x140aa2370; line layout unchecked, GuildMessage.Gms2UncheckedLayouts)
+        [109] = 0x70,   // OnPacketStorageHistory (GMS2 handler @0x140aa2370: count, then two parties @0x14030a750, the item @0x14023d450 and an i64, as KMS)
         [48] = 0x30,    // OnPacketMyJoinRequestRemoved, up NotifyApplicant
         [47] = 0x2f,    // FUN_1413c6180, up NotifyApplication
         [45] = 0x2d,    // OnPacketJoinRequestReceived, up ReceiveApplication

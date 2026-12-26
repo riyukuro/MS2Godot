@@ -1,5 +1,6 @@
 using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
 using Ms2.Ui.Touch;
 
 namespace Ms2.Ui.Shop;
@@ -37,6 +38,31 @@ public sealed class PhoneShopBag : IBagWindow
     public int Slots { get; private set; }
     public bool IsNew(int tab) => (uint)tab < (uint)news.Length && news[tab];
     public (float Remain, float Total) Cooldown(int slot) => cooldowns.GetValueOrDefault(slot);
+
+    /// <summary>The categories in a column of their own, with a dot at those that have new things.</summary>
+    public void BuildKinds(Phone.PhoneKit kit, Phone.PhoneArea area, Func<string, string> words, Action<int> pick)
+    {
+        var cells = new List<Phone.PhoneKit.Cell>();
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            int n = i;
+            string icon = PhoneBagWindow.CategoryPicture(tabs[i].Tab);
+            cells.Add(new("category " + i, words(tabs[i].Label), () => pick(n), Icon: icon != null && kit.Font.Shape(icon) > 0 ? icon : null));
+        }
+        kit.Column(area, "categories", area.Box.Less(kit.M.CellGap), kit.M.S(204), cells, Tab);
+        for (int i = 0; i < area.List.Parts.Count && i < cells.Count; i++)
+        {
+            area.List.Parts[i].Dot = IsNew(i);
+            if (IsNew(i) && area.List.Parts[i].Box.Bottom > area.List.View.H && area.Find("categories next") is { } next) next.Dot = true;
+        }
+    }
+
+    /// <summary>The item alone, where the bag's tooltip compares it with what is worn, or shows a book beside its skill.</summary>
+    public static IReadOnlyDictionary<string, object> Alone(IReadOnlyDictionary<string, object> tip)
+    {
+        string how = tip != null && tip.TryGetValue("tooltip", out object name) ? ItemTooltipLayout.Text(name) : null;
+        return how == "export_common_tooltip_tooltipCompare" ? ItemTooltipLayout.Map(tip, "rhsTooltip") : how == ItemTooltip.CompareSkill ? ItemTooltipLayout.Map(tip, "lhsTooltip") : tip;
+    }
 
     bool IBagWindow.CoversStage => true;
     bool IBagWindow.Inside => true;

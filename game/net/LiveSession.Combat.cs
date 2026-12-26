@@ -8268,6 +8268,12 @@ public partial class LiveSession
                         long u = await Give(shard, "");
                         Check("lapenshard: the window opened", hud.OpenLapenshardScripted());
                         await frames(90);
+                        for (int slot = 1; slot <= Ms2.Ui.Hud.LapenshardEquipTabPage.Slots; slot++)      // what an earlier run left on: one of the same group refuses the new one
+                            if (hud.WornLapenshardScripted(slot) != 0 && hud.UnmountLapenshardScripted(slot))
+                            {
+                                await until(() => hud.WornLapenshardScripted(slot) == 0, 60 * 5); await frames(70);
+                                Check($"lapenshard: slot {slot} taken off", hud.WornLapenshardScripted(slot) == 0);
+                            }
                         int bare = red.Id != 0 ? hud.OwnSkillLevelScripted(red.Skill) : 0;
                         GD.Print($"live: combat lapenshard equip {u}: {(hud.EquipLapenshardScripted(u) ? "right clicked" : "not in the bag list")}");
                         int Worn() { for (int s = 1; s <= Ms2.Ui.Hud.LapenshardEquipTabPage.Slots; s++) if (hud.WornLapenshardScripted(s) == shard) return s; return 0; }
@@ -8276,6 +8282,39 @@ public partial class LiveSession
                         Check($"lapenshard: {shard} worn (slot {Worn()})", Worn() != 0);
                         if (red.Id != 0) Check($"lapenshard: skill {red.Skill} level {bare} -> {hud.OwnSkillLevelScripted(red.Skill)}, the item's {red.Level}", hud.OwnSkillLevelScripted(red.Skill) == red.Level && bare != red.Level);
                         Shot("enh_lapen_on.png");
+                        break;
+                    }
+                    case "enhfuse":      // enhfuse:<shard>:<made>: the drawn window's fusion page; shard, fodder and crystals given, the button pressed twice at once, which pays once, and once more on the result
+                    {
+                        int shard = int.Parse(a[1]), made = int.Parse(a[2]);
+                        long u = await Give(shard, " --amount 12");
+                        foreach (int crystal in new[] { 40100001, 40100002, 40100003, 40100021, 40100024 }) await Give(crystal, " --amount 2000");
+                        Check("fusion: the window opened", hud.OpenLapenshardScripted());
+                        Check("fusion: its page is shown", hud.LapenshardWindowScripted("page", 1)); await frames(60);
+                        hud.LapenshardWindowScripted("source", u);
+                        await until(() => hud.LapenshardBoardScripted().StartsWith("Chosen"), 60 * 5); await frames(30);
+                        foreach (long other in live.Items.All.Where(e => e.Id == shard).OrderBy(e => e.Uid == u).Select(e => e.Uid).ToList())      // the source's own pile last
+                        {
+                            if (hud.LapenshardFusableScripted()) break;
+                            hud.LapenshardWindowScripted("fodder", other); await until(() => hud.LapenshardFusableScripted() || hud.ShownBoxScripted() != null, 60 * 3);
+                            if (hud.ShownBoxScripted() != null) { await AnswerBox("confirm"); await until(() => hud.LapenshardFusableScripted(), 60 * 3); }      // an improved one is given only after its question
+                        }
+                        Check("fusion: all it takes is there", hud.LapenshardFusableScripted()); await frames(40);
+                        GD.Print("live: combat fusion board: " + hud.LapenshardBoardScripted());
+                        Shot("enh_fuse_ready.png");
+                        (long m0, long s0, long n0, long c0) = (hud.WalletMeso, Count(shard), Count(made), Count(40100001) + Count(40100002) + Count(40100003) + Count(40100021) + Count(40100024));
+                        hud.LapenshardWindowScripted("press"); hud.LapenshardWindowScripted("press");
+                        await until(() => Count(made) > n0, 60 * 8); await frames(30); Shot("enh_fuse_film.png");
+                        await frames(240);
+                        long paid = m0 - hud.WalletMeso;
+                        GD.Print($"live: combat fusion result: {hud.LapenshardBoardScripted()}; shards {s0} -> {Count(shard)}, made {n0} -> {Count(made)}, meso paid {paid}, crystals {c0} -> {Count(40100001) + Count(40100002) + Count(40100003) + Count(40100021) + Count(40100024)}");
+                        Check($"fusion: one {made} made and paid for once ({paid})", Count(made) == n0 + 1 && paid > 0 && hud.LapenshardBoardScripted().StartsWith("Success"));
+                        Shot("enh_fuse_done.png");
+                        long s1 = Count(shard);
+                        hud.LapenshardWindowScripted("press"); hud.LapenshardWindowScripted("press"); await frames(120);
+                        Check($"fusion: the button on the result pays nothing", Count(shard) == s1 && m0 - hud.WalletMeso == paid);
+                        GD.Print("live: combat fusion again: " + hud.LapenshardBoardScripted());
+                        Shot("enh_fuse_again.png");
                         break;
                     }
                     case "enhclear":      // the GM inventory clear of one tab (a test character's full gear tab refuses the gives)

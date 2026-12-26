@@ -16,7 +16,8 @@ namespace Ms2Godot.Net;
 /// once, logs and shoots what it opened, and closes it with the phone's back key (the tools that move the field are answered and
 /// taken back); homephone:house:&lt;button&gt;+&lt;button&gt; does so with these of the
 /// page's house tab; homephone:edit:&lt;message&gt; opens the owner's edit window from the page and gives it the message; homephone:read:&lt;message&gt;
-/// checks that the card says it and opens the page.
+/// checks that the card says it and opens the page. homephone:furnish builds with the list for fingers: a search, the cheapest piece for
+/// mesos bought and placed once with a double tap, turned, taken up again, the list closed and opened, and the building ended.
 /// </summary>
 public partial class LiveSession
 {
@@ -61,6 +62,7 @@ public partial class LiveSession
         string State() => $"plot mode {CubeMap?.PlotMode}, building {CubeCraft.InCubeMode}, box '{hud.ShownBoxScripted()?.Msg}'";
 
         var a = step.Split(':', 3);
+        if (a[1] == "lab") { await PhoneFurnishStep(step, hud, House, frames, until, shot, check); return; }
         await until(() => House() is { Card.Hidden: false }, 60 * 20);
         await Talked();
         check($"{step}: the card shows", House() is { Card.Hidden: false });
@@ -173,6 +175,9 @@ public partial class LiveSession
                 break;
             case "read":
                 break;
+            case "furnish":
+                await PhoneFurnishStep(step, hud, House, frames, until, shot, check);
+                return;
         }
         GD.Print($"live: phone house: owner {CubeMap?.Owner}, own account {OwnAccountId}, message '{CubeMap?.Message}', card '{House()?.CardWords}'");
         shot($"phone_{a[1]}_words.png");

@@ -9,10 +9,14 @@ files itself, what each costs, and what is left to do.
   ([below](#the-engines-own-route)). Nothing is sampled or stored ahead. `[render] native_npc_poses=false` (`MS2_NATIVE_POSES=0`) and
   `native_player_poses=false` (`MS2_NATIVE_PLAYER_POSES=0`) turn it off.
 
-* **Skeleton.** The kf is sampled at 30 frames a second into a Godot `Animation`, an `AnimationPlayer` poses a `Skeleton3D`,
-  the renderer skins the mesh. Every body costs its tracks and bones on the main thread and one skinning dispatch per mesh.
-  Taken by a model with nothing to skin, by a billboard part of any model, by the own player and props, and by everyone in an engine build without
-  the module or on OpenGL (the log says so at the first field).
+* **Skeleton.** An `AnimationPlayer` poses a `Skeleton3D` and the renderer skins the mesh. The clip is a Godot `Animation`
+  whose tracks hold no keys: each names a node of the kf file, and the engine reads the file's own curve at the asked time
+  (patches 0090, 0091 and 0093). Nothing is sampled, so a pose is exact at every time and a clip costs no time to build.
+  Every body costs its tracks and bones on the main thread and one skinning dispatch per mesh. Taken by a model with nothing
+  to skin, by a billboard part of any model, by the own player and props, and by everyone on OpenGL (the log says so at the
+  first field). An engine build without the module plays neither, and characters and props stand still: the first line of the
+  game's log says so and names the engine release wanted (`engine/release.txt`); a check scene and the perf gate stop there with 3, and
+  `-- --engine-check` only answers (0 or 3).
 
 ## What the skeleton's route costs
 
@@ -118,8 +122,8 @@ shader and no skinning pass, so phones can take the same route: their share is t
 
 What is left:
 
-* **Players: the skeleton's half.** A player is still dressed onto a skeleton first and moved onto the poses after it, and its clips are
-  still made as Godot `Animation`s for the times it goes back. Dressing it straight into the posed form takes both away.
+* **Players: the skeleton's half.** A player is still dressed onto a skeleton first and moved onto the poses after it, and a clip of
+  tracks is put together for the times it goes back. Dressing it straight into the posed form takes both away.
 * **Pets** are npcs.
 * **Outline and shadow passes** draw the same instances: nothing to add.
 * **Hair and capes** that swing are moved by the game on the skeleton. They need the pose before the swing and their own bones after:
@@ -135,12 +139,13 @@ exists in C# any more, unless code asks for one (`ModelMesh.Positions` and the o
 
 * **What stays in C#**: the pack read (the engine gets plain bytes), the block tree, materials, controllers, tags and every rule
   of the game about them. These read a few numbers of a file, not its bulk.
-* **What a check compares**: every array of every mesh of every nif of two data sets (57,604 files, 185,698 meshes): none
-  refused, none different, but for 6,579 meshes with a morph modifier, which stay on the C# path; and the finished surfaces of the
-  npc and item models against those `ModelBuilder` makes (`tests/native_mesh_check.tscn`).
-* **Meshes with a morph** are read by the C# reader, on the same worker, which makes the engine's mesh of them there too. The worn hair and
-  cap take a morph at each player's own weights (the hair's part scales, the cap's height), so nearly every player has a mesh of
-  their own: the workers make it before the player is dressed.
+* **What a check compares**: every array of every mesh of every nif of two data sets (about 58,000 files, 186,000 meshes): none
+  refused, none different; and finished surfaces against those `ModelBuilder` makes, for every mesh with a morph and up to 4,000 others
+  an archive, plus the first of each file (`tests/native_mesh_check.tscn`).
+* **Meshes with a morph**: C# works out from the block tree which weights hold and whether something moves them; the engine sums the
+  targets. It keeps the targets beside the mesh only where a weight moves. The worn hair and cap take a morph at each player's own
+  weights (the hair's part scales, the cap's height), so nearly every player has a mesh of their own: the engine makes it on a worker
+  before the player is dressed (`ModelMesh.AtWeight`), with new positions and every other array shared.
 * **Lamps**: where a lamp model's light sits, its size and what its own housing shuts in come with the model's read when the field has
   the day and night cycle (`FieldBuilder.LampCentre`), and stay with the model. No list of the lamps is made at the setup.
 * **What it saves**: 97 npc models read and built take 0.5 to 0.6 ms of the main thread each (median) instead of 0.95 and make 85 KB

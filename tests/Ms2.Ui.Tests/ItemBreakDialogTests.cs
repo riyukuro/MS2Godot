@@ -15,7 +15,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>The item break dialogs (uiitembreakdialog, uiitembreakdonationdialog) over the manager (needs MS2_DATA): the movie's
 /// children, the sends on load / close / break, the rarity confirms, the result and preview rows, the slot paths.</summary>
 [DataFixture]
-public class ItemBreakDialogTests
+public partial class ItemBreakDialogTests
 {
     static PackSet packs { get => packsBySet.Value; set => packsBySet.Value = value; }
     static readonly PerDataSet<PackSet> packsBySet = new();

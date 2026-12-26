@@ -694,6 +694,9 @@
   <data name="$s_ms2godot_bag_learn" xml:space="preserve">
     <value>学习</value>
   </data>
+  <data name="$s_ms2godot_bag_how" xml:space="preserve">
+    <value>在背包中：先点击它，再点击“{0}”。</value>
+  </data>
   <data name="$s_ms2godot_bag_no_trade" xml:space="preserve">
     <value>此道具无法交易。</value>
   </data>
@@ -909,6 +912,15 @@
   </data>
   <data name="$s_ms2godot_house_piece" xml:space="preserve">
     <value>家具设置</value>
+  </data>
+  <data name="$s_ms2godot_furniture_use" xml:space="preserve">
+    <value>使用此家具</value>
+  </data>
+  <data name="$s_ms2godot_furniture_counts" xml:space="preserve">
+    <value>已放置 / 拥有</value>
+  </data>
+  <data name="$s_ms2godot_furniture_design" xml:space="preserve">
+    <value>制作设计</value>
   </data>
   <data name="$s_ms2godot_shop_not_now" xml:space="preserve">
     <value>现在无法进行。</value>
