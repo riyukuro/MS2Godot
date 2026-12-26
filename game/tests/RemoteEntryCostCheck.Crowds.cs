@@ -50,7 +50,7 @@ public partial class RemoteEntryCostCheck
             }
             c.End();
             int on = layer.Poses?.PosedNow ?? 0;
-            GD.Print(string.Create(ci, $"pose cost [{count} players {(layer.Poses == null ? "skeleton" : "native")}] {c}, {draws / c.Frames:F0} draws, {on} of {g.Count} on the poses, their own step on the main thread {(RemotePoses.ProcessMs - own) / Math.Max(1, RemotePoses.ProcessFrames - ownFrames):F3} ms/frame"));
+            GD.Print(string.Create(ci, $"pose cost [{count} players {(layer.Poses == null ? "skeleton" : "native")}] {c}, {draws / c.Frames:F0} draws, {on} of {g.Count} on the poses, their own step on the main thread {(RemotePoses.ProcessMs - own) / Math.Max(1, RemotePoses.ProcessFrames - ownFrames):F3} ms/frame, {CrowdTables.Moved} materials in the tables"));
             Check(layer.Poses == null || on > 0, $"{count} players: none on the poses");
             await Leave(g, false, "gone");
         }
