@@ -12,15 +12,18 @@ namespace Ms2Godot.Tests;
 /// 1) handed: threads give one shader to materials of their own, read it back and drop the material, so that the shader's
 ///    last native reference comes and goes on every thread; each read must give the object the check holds;
 /// 2) loaded: threads load the same cached shader at the same moment and drop it while the collector runs, so that they
-///    meet a native object whose C# object was collected; all threads of a round must get one object, and the right one.
+///    meet a native object whose C# object was collected; all threads of a round must get one object, and the right one;
+/// 3) scripted: as handed, for a class of our own on a counted one, whose C# object the script instance holds; the collector
+///    runs beside it, as its handle must be strong again whenever native code references the object.
 /// An engine that wraps the object twice stops the process here (the handle check of the engine's C# module) or hands out
 /// a second object. Quits with 0 when all checks pass, else 1.
-/// `-- --loaded` runs the second part alone. `-- --cost` measures instead: ns of a read whose C# object exists (a shader,
-/// a node) and of a last native reference given and taken, one thread, the fastest and the median round.
+/// `-- --loaded` runs the second part alone, `-- --scripted` the third. `-- --cost` measures instead: ns of a read whose C#
+/// object exists (a shader, a node, a class of our own on a shader) and of a last native reference given and taken, one
+/// thread, the fastest and the median round.
 /// </summary>
 public partial class WrapperRaceCheck : Node
 {
-    const int Threads = 8, HandedSeconds = 8, LoadedSeconds = 8;
+    const int Threads = 8, HandedSeconds = 8, LoadedSeconds = 8, ScriptedSeconds = 8;
     const string Code = "shader_type spatial;\nvoid fragment() { ALBEDO = vec3(0.5); }\n";
 
     public override void _Ready()
@@ -29,8 +32,10 @@ public partial class WrapperRaceCheck : Node
         {
             if (OS.GetCmdlineUserArgs().Contains("--cost")) { Cost(); GetTree().Quit(0); return; }
             var fails = new List<string>();
-            if (!OS.GetCmdlineUserArgs().Contains("--loaded")) Handed(fails);
-            Loaded(fails);
+            bool loaded = OS.GetCmdlineUserArgs().Contains("--loaded"), scripted = OS.GetCmdlineUserArgs().Contains("--scripted");
+            if (!loaded && !scripted) Handed(fails);
+            if (!scripted) Loaded(fails);
+            if (!loaded) Scripted(fails);
             foreach (var f in fails) GD.PrintErr("FAIL ", f);
             GD.Print(fails.Count == 0 ? "wrapper_race: OK" : $"wrapper_race: {fails.Count} FAILED");
             GetTree().Quit(fails.Count == 0 ? 0 : 1);
@@ -146,6 +151,52 @@ public partial class WrapperRaceCheck : Node
         DirAccess.RemoveAbsolute(path);
     }
 
+    /// <summary>A class of our own on a counted one: the engine holds its C# object in the script instance, not in a binding.</summary>
+    partial class OwnShader : Shader { }
+
+    static void Scripted(List<string> fails)
+    {
+        // two threads to an object: with more its count seldom falls to the C# object's own reference
+        var own = Enumerable.Range(0, Threads / 2).Select(_ => new OwnShader { Code = Code }).ToArray();
+        long reads = 0, nulls = 0, others = 0, thrown = 0;
+        string first = null;
+        bool collecting = true;
+        var collector = new Thread(() =>
+        {
+            while (Volatile.Read(ref collecting)) { GC.Collect(0); Thread.Sleep(1); }
+        }) { IsBackground = true };
+        collector.Start();
+        var clock = Stopwatch.StartNew();
+        Run(n =>
+        {
+            var shader = own[n / 2];
+            using var m = new ShaderMaterial();
+            while (clock.Elapsed.TotalSeconds < ScriptedSeconds)
+            {
+                try
+                {
+                    m.Shader = shader;
+                    var got = m.Shader;
+                    m.Shader = null;
+                    Interlocked.Increment(ref reads);
+                    if (got == null) Interlocked.Increment(ref nulls);
+                    else if (!ReferenceEquals(got, shader)) Interlocked.Increment(ref others);
+                }
+                catch (Exception e)
+                {
+                    Interlocked.Increment(ref thrown);
+                    Interlocked.CompareExchange(ref first, e.ToString(), null);
+                }
+            }
+        });
+        Volatile.Write(ref collecting, false);
+        collector.Join();
+        GD.Print($"scripted: {reads} reads, {nulls} null, {others} another object, {thrown} exceptions");
+        if (nulls + others + thrown > 0) fails.Add($"scripted: {nulls} null, {others} another object, {thrown} exceptions; {first}");
+        if (reads < 1000) fails.Add($"scripted: only {reads} reads");
+        GC.KeepAlive(own);
+    }
+
     void Cost()
     {
         const int rounds = 15, n = 400_000;
@@ -153,6 +204,9 @@ public partial class WrapperRaceCheck : Node
         using var material = new ShaderMaterial { Shader = shader };
         var alone = new Shader { Code = Code };
         using var other = new ShaderMaterial();
+        var own = new OwnShader { Code = Code };
+        using var owned = new ShaderMaterial { Shader = own };
+        var ownAlone = new OwnShader { Code = Code };
         string Ns(Action body)
         {
             var t = new double[rounds];
@@ -169,6 +223,8 @@ public partial class WrapperRaceCheck : Node
         string read = Ns(() => { for (int i = 0; i < n; i++) _ = material.Shader; });
         string node = Ns(() => { for (int i = 0; i < n; i++) _ = GetParent(); });
         string turn = Ns(() => { for (int i = 0; i < n; i++) { other.Shader = alone; other.Shader = null; } });
-        GD.Print($"wrapper cost ns: shader {read} node {node} last reference {turn}");
+        string ownRead = Ns(() => { for (int i = 0; i < n; i++) _ = owned.Shader; });
+        string ownTurn = Ns(() => { for (int i = 0; i < n; i++) { other.Shader = ownAlone; other.Shader = null; } });
+        GD.Print($"wrapper cost ns: shader {read} node {node} last reference {turn} own class {ownRead} its last reference {ownTurn}");
     }
 }

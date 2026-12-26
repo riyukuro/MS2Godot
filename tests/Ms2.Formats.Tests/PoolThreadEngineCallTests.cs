@@ -416,6 +416,8 @@ public class PoolThreadEngineCallTests
             "none is left at the quit"),
         new("tests/WrapperRaceCheck.cs", "GC.Collect(); collections++", null,
             "the same check's collector, garbage collections only, no engine; joined before the check goes on"),
+        new("tests/WrapperRaceCheck.cs", "GC.Collect(0)", null,
+            "the collector beside the same check's third part, garbage collections only, no engine; joined before the check goes on"),
     };
 
     static readonly Regex Entry = new(
