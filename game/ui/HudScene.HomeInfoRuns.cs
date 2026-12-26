@@ -60,7 +60,7 @@ public partial class HudScene
     {
         var names = new HashSet<string>();
         foreach (var child in uiRoot.GetChildren())
-            if (child is MovieDialog { Released: false, Folded: false } m && m.IsVisibleInTree() && m.Host?.Controller?.Movie is { } name) names.Add(name);
+            if (child is MovieDialog { Folded: false } m && MovieDialog.IsViewShown(m) && m.Host?.Controller?.Movie is { } name) names.Add(name);
         return names;
     }
 
