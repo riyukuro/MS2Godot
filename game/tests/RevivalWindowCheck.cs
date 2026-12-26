@@ -104,6 +104,8 @@ public partial class RevivalWindowDriver : RevivalDriver
         bool native = !Settings.OriginalInventory;
         Quiet();
         await Cost(() => Open(Meso), () => Dialog.Close());
+        await LeavesNothing("revival", () => { Open(Meso); return Dialog; }, () => Dialog.Close());
+        await LeavesNothing("countdown", () => { Call("OpenAutoRevive", 9000); return Auto; }, () => Auto.Close());
         foreach (var (name, how) in new (string, Action)[] { ("meso", Meso), ("merat", Merat), ("coupon", WithCoupon), ("free", FreeOnly) })
         {
             Open(how);

@@ -82,6 +82,7 @@ public partial class PhoneRevivalDriver : RevivalDriver
         await Pictures();
         await Follows();
         await Cost(() => Open(Meso), () => Dialog.Close());
+        await LeavesNothing("revival", () => { Open(Meso); return Dialog; }, () => Dialog.Close());
         await Forms(("meso", Meso), ("merat", Merat), ("coupon", WithCoupon), ("free", FreeOnly));
         if (Fails > 0 && Win == null) return;
         Open(Meso);

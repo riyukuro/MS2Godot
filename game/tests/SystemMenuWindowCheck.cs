@@ -50,6 +50,7 @@ public partial class SystemMenuDriver : WindowDriver
     {
         bool native = !Settings.OriginalInventory;
         await Cost(() => Open(), () => Menu.CloseAtOnce());
+        await LeavesNothing("Esc menu", () => { Open(); return Menu; }, () => Menu.Close());
         Open();
         Check(Menu.Native != null == native, "the window is the chosen one");
         await Seconds(0.8);

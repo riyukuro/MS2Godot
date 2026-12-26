@@ -286,6 +286,51 @@ public abstract partial class WindowDriver : Node
         GD.Print("   cost: " + string.Join(", ", all));
     }
 
+    /// <summary>Opened and closed twenty times a window leaves nothing behind: no node in the tree or out of it, no texture, and no controller
+    /// that a handler still holds.</summary>
+    protected async Task LeavesNothing(string what, Func<UiController> open, Action close)
+    {
+        const int times = 20;
+        long Of(Performance.Monitor m) => (long)Performance.GetMonitor(m);
+        async Task<(long Windows, long Orphans, long Resources, long Texture)> Kept()
+        {
+            await Seconds(0.8);     // a window that fades is gone by then
+            for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); await Frames(2); }
+            return (Count(GetTree().Root), Of(Performance.Monitor.ObjectOrphanNodeCount),
+                Of(Performance.Monitor.ObjectResourceCount), Of(Performance.Monitor.RenderTextureMemUsed) / 1024);
+        }
+        static long Count(Node n)
+        {
+            long windows = n is MovieDialog ? 1 : 0;
+            for (int i = 0; i < n.GetChildCount(); i++) windows += Count(n.GetChild(i));
+            return windows;
+        }
+        var seen = new List<WeakReference>();
+        async Task Turn(int i)
+        {
+            seen.Add(new WeakReference(open()));
+            await Frames(i % 4 == 0 ? 0 : 3 * i % 11);
+            close();
+            await Frames(i % 3);
+        }
+        for (int i = 0; i < 4; i++) await Turn(i);
+        // the game around it makes a picture of its own now and then: what the window leaves grows in every round
+        var (before, after) = (default((long Windows, long Orphans, long Resources, long Texture)), await Kept());
+        bool grew = true;
+        for (int round = 0; grew && round < 3; round++)
+        {
+            before = after;
+            seen.Clear();
+            for (int i = 0; i < times; i++) await Turn(i);
+            after = await Kept();
+            grew = after.Windows != before.Windows || after.Orphans > before.Orphans || after.Resources - before.Resources >= times || after.Texture - before.Texture >= 512;
+        }
+        int held = seen.Count(w => w.IsAlive);
+        GD.Print($"   {what}, {times} times more: {before} then {after} (windows, nodes without a tree, resources, KB of textures), {held} controllers held");
+        Check(!grew, $"{what}: nodes, textures or other resources are left, {before} then {after}");
+        Check(held <= 2, $"{what}: {held} closed ones are still held");
+    }
+
     /// <summary>Waits until the phone windows' pictures are made, which a worker does behind the first pictures of the field, and
     /// says how long that took from here: a window opened before waits for them.</summary>
     protected async Task Pictures()

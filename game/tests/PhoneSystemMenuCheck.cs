@@ -39,6 +39,7 @@ public partial class PhoneSystemMenuDriver : WindowDriver
         await Seconds(5);       // the name of the map stands over every window for a while
         await Pictures();
         await Cost(() => Open(false, 14), () => Menu.CloseAtOnce());
+        await LeavesNothing("Esc menu", () => { Open(false, 14); return Menu; }, () => Menu.Close());
         Open(false, 14);
         await Seconds(0.8);
         Check(Win != null, "the phone's page opens");
