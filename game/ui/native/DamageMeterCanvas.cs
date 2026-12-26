@@ -83,7 +83,8 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
         var n = Of(movie);
         Only(pics, n.Body, "m_bg");
         pics.Get(n.Mine, 0);
-        Bar(pics, n.Mine, 1);
+        Bar(pics, n.Mine, 0);
+        if (movie != OwnMovie) Bar(pics, n.Mine, 1);
         foreach (string button in n.Buttons) Rests(pics, button);
         pics.Get(n.Timer, 0);
         if (movie == OwnMovie) return;
