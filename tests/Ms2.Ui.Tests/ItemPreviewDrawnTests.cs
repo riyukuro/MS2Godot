@@ -196,6 +196,30 @@ public class ItemPreviewDrawnTests
 
     [GameData]
     [Test]
+    public void AClosedPreviewTakesNoPick()
+    {
+        var r = new Rig(BoardLook.Desktop, OtherGender);
+        int other = r.C.Skin == 0 ? 1 : 0;
+        int closed = 0;
+        r.C.Closed += () => closed++;
+        r.Figure.Clear();
+        r.C.Close();
+        Assert.DoesNotThrow(() => { r.C.PickPose(r.C.Pose == 1 ? 2 : 1); r.C.PickSkin(other); }, "a press while it fades away");
+        r.C.OnCallback("onEndClose", []);
+        Assert.That(r.C.IsClosed, Is.True);
+        other = r.C.Skin == 0 ? 1 : 0;
+        var before = (r.C.Pose, r.C.Skin);
+        r.Figure.Clear();
+        r.C.PickPose(before.Pose == 1 ? 2 : 1);
+        r.C.PickSkin(other);
+        Assert.That((r.C.Pose, r.C.Skin), Is.EqualTo(before));
+        Assert.That(r.Figure, Is.Empty);
+        r.C.Close();
+        Assert.That(closed, Is.EqualTo(1), "closed a second time");
+    }
+
+    [GameData]
+    [Test]
     public void TheFigureTurnsAndComesNearer([ValueSource(nameof(Looks))] BoardLook look)
     {
         var r = new Rig(look, static d => d.IsEquip && d.IsGenderAllowed(0));
@@ -236,6 +260,8 @@ public class ItemPreviewDrawnTests
             var r = new Rig(look, which);
             Assert.That((r.Board.Figure, r.Board.Poses), Is.EqualTo((figure, poses)), name);
             Assert.That(r.Board.Slot, Is.EqualTo(r.C.TypeName), name);
+            r.C.PickPose(1);
+            Assert.That(r.C.Pose, Is.Zero, name + " has no poses to pick");
             if (r.Pc != null) Assert.That(r.Pc.Window.HitTest(230, 300).Part, Is.EqualTo(figure ? RewardPart.Figure : RewardPart.Body), name);
             else Assert.That(r.Page.Window.Figure.Empty, Is.EqualTo(!figure), name);
         }
