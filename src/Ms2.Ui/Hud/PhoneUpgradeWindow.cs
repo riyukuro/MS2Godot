@@ -211,7 +211,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
             for (int i = 0; i < lines.Count + sale.Count; i++)
             {
                 bool own = i >= first && i < lines.Count;
-                rows.Add(Wrap((i < lines.Count ? lines[i] : sale[i - lines.Count]).Runs, size, own ? text : room.W - 2 * g));
+                rows.Add(Kit.WrapRanges((i < lines.Count ? lines[i] : sale[i - lines.Count]).Runs, size, own ? text : room.W - 2 * g));
                 whole += own ? High(i) + g : rows[i].Count * Pitch();
             }
             if (whole <= room.H || size <= least) break;
@@ -253,25 +253,6 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         foreach (var runs in lines) { p.Texts.AddRange(Kit.Line(p.Name, runs, size, x, y, pitch).Texts); y += pitch; }
     }
 
-    /// <summary>The lines of a text; what stands in brackets, the range of an attribute, is not divided where it has room in one line.</summary>
-    List<PhoneRun[]> Wrap(IReadOnlyList<PhoneRun> runs, int size, int width)
-    {
-        const char kept = '\u00a0';
-        var whole = new PhoneRun[runs.Count];
-        for (int i = 0; i < whole.Length; i++)
-        {
-            whole[i] = runs[i];
-            if (runs[i].Text is not { } text || text.IndexOf('(') is not (>= 0 and var from) || text.IndexOf(')', from) is not (> 0 and var to)) continue;
-            string range = text[from..(to + 1)];
-            if (Kit.Width(range, size) < width - size) whole[i] = runs[i] with { Text = text[..from] + range.Replace(' ', kept) + text[(to + 1)..] };
-        }
-        var lines = Kit.Wrap(whole, size, width);
-        foreach (var line in lines)
-            for (int i = 0; i < line.Length; i++)
-                if (line[i].Text != null) line[i] = line[i] with { Text = line[i].Text.Replace(kept, ' ') };
-        return lines;
-    }
-
     /// <summary>A text in the largest letters that let all of it stand in its room.</summary>
     protected (List<PhoneRun[]> Lines, int Size) Largest(string html, int width, int height)
     {
@@ -280,7 +261,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         for (int size = M.Text(42); ; size -= 2)
         {
             lines.Clear();
-            foreach (var line in text) lines.AddRange(Wrap(line.Runs, size, width));
+            foreach (var line in text) lines.AddRange(Kit.WrapRanges(line.Runs, size, width));
             if (lines.Count * PhoneKit.LinePitch(size) <= height || size <= M.S(30)) return (lines, size);
         }
     }

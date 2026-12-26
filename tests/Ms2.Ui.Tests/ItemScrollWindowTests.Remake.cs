@@ -401,6 +401,24 @@ public partial class ItemScrollWindowTests
         Assert.That(r.Sent, Is.EqualTo(new[] { r.Request(1), Rolling.Apply }));
     }
 
+    /// <summary>A pet's talents, before something to keep them is in: "( 1 - 5" with the bracket's other half alone in the next line reads badly.</summary>
+    [GameData]
+    [Test]
+    public void TheRangeOfAnAttributeStaysInOneLine([Values(0, 1, 2)] int screen, [Values("item", "pet", "a pet of a game without the lock")] string of)
+    {
+        // some size has a range at the end of the line, whatever the language; above 1.9 one can be wider than the row beside its padlock
+        for (double text = 1; text < 1.92; text += 0.05)
+        {
+            var r = new Rolling { Pet = of != "item", PetsKeep = of == "pet" };
+            r.Start(BoardLook.Phone, BoardHand.Screens[screen], text);
+            r.Pick(1);
+            r.Hand.Run(0.5);
+            var lines = r.Hand.Page.Window.Item.List.Parts.SelectMany(static p => p.Texts.GroupBy(static t => t.Y).Select(static g => string.Concat(g.Select(static t => t.Text)))).ToList();
+            Assert.That(lines.Count(static l => l.Contains('(')), Is.GreaterThanOrEqualTo(3));
+            Assert.That(lines.Where(static l => l.Contains('(') != l.Contains(')')), Is.Empty, $"{text:0.00}");
+        }
+    }
+
     [GameData]
     [Test]
     public void ThePagesOfARollFitThePhoneAndRest([Values(0, 1, 2)] int screen, [Values(1, 1.5)] double text, [Values] bool pet)

@@ -346,6 +346,25 @@ public sealed class PhoneKit
         list.Sized();
     }
 
+    /// <summary>The lines of a text; what stands in brackets, the range of an attribute, is not divided where it has room in one line.</summary>
+    public List<PhoneRun[]> WrapRanges(IReadOnlyList<PhoneRun> runs, int size, double width)
+    {
+        const char kept = '\u00a0';
+        var whole = new PhoneRun[runs.Count];
+        for (int i = 0; i < whole.Length; i++)
+        {
+            whole[i] = runs[i];
+            if (runs[i].Text is not { } text || text.IndexOf('(') is not (>= 0 and var from) || text.IndexOf(')', from) is not (> 0 and var to)) continue;
+            string range = text[from..(to + 1)];
+            if (Advance(range.Replace(' ', kept), size) <= width) whole[i] = runs[i] with { Text = text[..from] + range.Replace(' ', kept) + text[(to + 1)..] };
+        }
+        var lines = Wrap(whole, size, width);
+        foreach (var line in lines)
+            for (int i = 0; i < line.Length; i++)
+                if (line[i].Text != null) line[i] = line[i] with { Text = line[i].Text.Replace(kept, ' ') };
+        return lines;
+    }
+
     /// <summary>Lines of a wrapped text: at its spaces, and inside a word that is wider than the room (or has no spaces, as Chinese).</summary>
     public List<PhoneRun[]> Wrap(IReadOnlyList<PhoneRun> runs, int size, double width)
     {

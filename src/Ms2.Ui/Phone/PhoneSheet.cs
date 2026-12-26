@@ -13,6 +13,8 @@ public sealed record PhoneLine(PhoneLineKind Kind, IReadOnlyList<PhoneRun> Runs,
     public uint? Paint2 { get; init; }
     /// <summary>A line is drawn above it, as above a heading.</summary>
     public bool Parted { get; init; }
+    /// <summary>What it has in brackets, the range of an attribute, stays in one line.</summary>
+    public bool Ranged { get; init; }
 }
 
 /// <summary>What a details panel shows: the picture and names of a thing, its lines, and what can be done with it.</summary>
@@ -167,7 +169,7 @@ public abstract partial class PhoneWindow
                 list.Parts.Add(p);
                 right = p.Box.X - g;
             }
-            foreach (var runs in Kit.Wrap(line.Runs, size, right - x))
+            foreach (var runs in line.Ranged ? Kit.WrapRanges(line.Runs, size, right - x) : Kit.Wrap(line.Runs, size, right - x))
             {
                 list.Parts.Add(Kit.Line(a.Name + " line " + n++, runs, size, x, y, pitch));
                 y += pitch;

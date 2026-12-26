@@ -87,7 +87,7 @@ public sealed class PhoneScrollWindow : PhoneUpgradeWindow
         {
             var lines = PhoneMarkup.Plain(own.Text, PhoneKit.White, PhoneLineKind.Main);
             if (own.Open) { LockRows(room, lines, Math.Max(0, lines.Count - own.Count), [], own.Keeps, table.Keep); return; }
-            values.Lines.AddRange(lines);
+            values.Lines.AddRange(lines.Select(static l => l with { Ranged = true }));
         }
         foreach (string field in plan.ItemFields) Tell(values, SaidIn(field));
         TellLevels();
