@@ -143,7 +143,7 @@ sealed class NoticeFilm
                     break;
                 case Kind.Words: words.Add(child.Words = new Words { Name = name, Layer = canvas.NewLayer(child.Layer), Field = pics.FieldAt(symbol, part.Depth, part.First), At = part.Frames[part.First].Xf.Origin }); break;
                 case Kind.Lights:
-                    child.Lights = new SweepSteps(canvas, child.Layer, pics.Sweep(path), added);
+                    child.Lights = new SweepSteps(canvas, child.Layer, pics.Sweep(path), added, moves: true);
                     runs |= child.Lights.Frames > 1;
                     break;
                 case Kind.Clip:
