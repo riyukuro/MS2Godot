@@ -126,6 +126,17 @@ public partial class HudScene
         (itemRemakeScrollStage, itemRemakeScroll),
     ];
 
+    /// <summary>The HUD leaves the tree: every one of these windows goes with it, and with it what it hears from the session and the bag,
+    /// which stay.</summary>
+    void CloseScrollWindows()
+    {
+        foreach (var (stage, window) in Scrolls)
+        {
+            if (window is { IsClosed: false }) window.Close();
+            stage.Drop?.Invoke();
+        }
+    }
+
     ItemScrollController ScrollFor(Item item) => ItemScrollController.For(item, Scrolls.Select(s => s.Window));
 
     /// <summary>The window of a scroll for fingers while it is open.</summary>

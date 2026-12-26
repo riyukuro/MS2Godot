@@ -198,6 +198,24 @@ public class HudTeardownCensusTests
             Assert.That(text, Does.Contain(hook), "WireUserChat sets " + hook);
     }
 
+    /// <summary>The windows of scrolls hear the session's answers and the bag until they are unloaded: each one is in the list the HUD's
+    /// teardown closes and takes off the stage.</summary>
+    [Test]
+    public void EveryScrollWindowIsClosedAtTheTeardown()
+    {
+        var texts = Directory.GetFiles(UiDir(), "HudScene*.cs").Select(File.ReadAllText).ToList();
+        var stages = texts.SelectMany(t => Regex.Matches(t, @"readonly ScrollStage (\w+) = new\(\);")).Select(m => m.Groups[1].Value).ToList();
+        Assert.That(stages.Count, Is.GreaterThanOrEqualTo(8), "the census found the windows");
+        string native = File.ReadAllText(Path.Combine(UiDir(), "HudScene.ScrollNative.cs"));
+        string list = Regex.Match(native, @"> Scrolls =>\s*\[(.*?)\];", RegexOptions.Singleline).Groups[1].Value;
+        Assert.That(stages.Where(s => !Regex.IsMatch(list, @"\(" + s + @",")), Is.Empty, "windows that are not in the list");
+        string close = Regex.Match(native, @"void CloseScrollWindows\(\)\s*\{(.*?)\n    \}", RegexOptions.Singleline).Groups[1].Value;
+        Assert.That(close, Does.Contain("in Scrolls)").And.Contain("window.Close()").And.Contain("stage.Drop?.Invoke()"));
+        string leftovers = File.ReadAllText(Path.Combine(UiDir(), "HudScene.Teardown.cs"));
+        Assert.That(leftovers, Does.Contain("CloseScrollWindows();"), "the teardown closes them");
+        Assert.That(File.ReadAllText(Path.Combine(UiDir(), "HudScene.cs")), Does.Contain("UnwatchSessionLeftovers();"));
+    }
+
     static string UiDir()
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
