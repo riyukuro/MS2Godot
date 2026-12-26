@@ -410,6 +410,12 @@ public class PoolThreadEngineCallTests
             "NativeClips.Read, whose calls into the pose module make no engine object; the clips it puts on an Animation are its own"),
         new("tests/WornMotionCheck.cs", "row.Descendants(\"slot\")", null,
             "which item models name a nif with controllers: PackSet reads, NifFile and KfAnimation.FromControllers, no engine"),
+        new("tests/WrapperRaceCheck.cs", "body(n)", null,
+            "the wrappers' race check: eight threads that make engine calls on purpose (a shader material's shader read back, one " +
+            "shader file loaded), as the race between them is what it tests; Run joins every thread before the check goes on, so " +
+            "none is left at the quit"),
+        new("tests/WrapperRaceCheck.cs", "GC.Collect(); collections++", null,
+            "the same check's collector, garbage collections only, no engine; joined before the check goes on"),
     };
 
     static readonly Regex Entry = new(
