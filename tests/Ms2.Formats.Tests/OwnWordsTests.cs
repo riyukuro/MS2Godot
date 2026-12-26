@@ -165,6 +165,16 @@ public class OwnWordsTests
         }
     }
 
+    /// <summary>The German and the Japanese game have a name of their own for mesos, and our French says tu to the player: the texts of
+    /// every list of ours keep to it.</summary>
+    [TestCase("de", @"\bmesos?\b"), TestCase("jp", "\u30E1\u30BD"), TestCase("fr", @"\b(?:vous (?:n'avez|avez|n'êtes|êtes|devez|pouvez)|veuillez)\b")]
+    public void OurTextsUseTheWordsOfTheGame(string folder, string not)
+    {
+        var wrong = OwnPhoneText.Languages[folder].Concat(OwnCommonWords.Of(folder))
+            .Where(r => Regex.IsMatch(r.Value, not, RegexOptions.IgnoreCase)).Select(r => r.Key + ": " + r.Value).ToList();
+        Assert.That(wrong, Is.Empty);
+    }
+
     /// <summary>The system's file dialogs show a filter by its name.</summary>
     [Test]
     public void NoFileDialogNamesItsFilterInEnglishOnly()
