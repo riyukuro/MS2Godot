@@ -122,7 +122,7 @@ public sealed partial class BalloonLookCheck : Node
         }
         var (apart, lines, picture) = TargetBarLookDriver.Compare(pictures[0], pictures[1], true);
         GD.Print($"balloon look: {name}: {apart} pixels differ clearly, {lines} in lines one pixel wide");
-        if (apart > (int.TryParse(Arg("--allow"), out int allow) ? allow : 60 + moving * window.X * window.Y / (1280 * 720))) fails.Add($"{name}: {apart} pixels differ");
+        if (apart > (int.TryParse(Arg("--allow"), out int allow) ? allow : (60 + moving * window.X * window.Y / (1280 * 720)) * UiScale.ExtraScalePercent / 100)) fails.Add($"{name}: {apart} pixels differ");
         if (Arg("--out") is { } dir) picture.SavePng(Path.Combine(dir, name + ".png"));
         picture.Dispose();
         foreach (var p in pictures) p.Dispose();
@@ -138,7 +138,7 @@ public sealed partial class BalloonLookCheck : Node
         if (engine)
         {
             signs = new BalloonSigns(layer, assets, native => { c.Make = native ? signs.New : null; c.Redraw(); });
-            signs.Rescale(u * 0.7f);
+            signs.Rescale(crowd ? u : u * 0.7f);     // the crowd's are of every age: their clips could not be painted again at one frame
             signs.Start();
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
         }

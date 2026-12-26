@@ -129,6 +129,8 @@ public sealed partial class HeadGaugeLookCheck : Node
                 int age = tick - i;
                 if (age == 0)
                 {
+                    // the local player gets the bar of one who left: only that brings it over the others
+                    if (i + 1 == Over) { c.GetEntity(new ShieldBarController.Actor { ObjectId = 900 }); c.Release(900); }
                     bars[i] = c.BarOf(new ShieldBarController.Actor { ObjectId = i + 1 }, true);
                     bars[i].Set(100 - i, 100);
                     bars[i].SetShown(true);

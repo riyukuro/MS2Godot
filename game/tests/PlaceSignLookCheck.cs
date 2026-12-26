@@ -111,7 +111,7 @@ public sealed partial class PlaceSignLookCheck : Node
         int moved = texts ? Beyond(pictures[0], pictures[1]) : apart;
         GD.Print($"place sign look: {name}: {apart} pixels differ clearly, {lines} in lines one pixel wide; {moved} by more than a pixel's shift");
         // a line wider than its field stands up to 0.75 of a pixel beside the movie's: thin strokes of it leave the range at a few places
-        if (moved > (int.TryParse(Arg("--allow"), out int allow) ? allow : texts ? 300 : 60)) fails.Add($"{name}: {moved} pixels differ");
+        if (moved > (int.TryParse(Arg("--allow"), out int allow) ? allow : texts && !name.EndsWith("arrows") ? 300 : 60)) fails.Add($"{name}: {moved} pixels differ");
         if (Arg("--out") is { } dir) picture.SavePng(Path.Combine(dir, name + ".png"));
         picture.Dispose();
         foreach (var p in pictures) p.Dispose();
@@ -268,8 +268,9 @@ public sealed partial class PlaceSignLookCheck : Node
             Table = table, Data = data,
             PlayerPosition = static () => (0, 0, 0),
             FindNode = n => nodes.GetValueOrDefault(n),
-            // every fifth is out of sight for a while in its coming, and goes on from there
-            Project = n => behind || n.RowId % 5 == 1 && tick - (Marks - 1 - n.RowId) is > 3 and < 15 ? null : new MasteryObjectMarkController.Screen(80 + n.RowId % columns * 145.35f, 130 + n.RowId / columns * 131.15f, 0),
+            // those without a box are out of sight from their third frame almost to the end, and go on from there (the movie leaves a box where
+            // it was, here it goes with its mark)
+            Project = n => behind || n.X == 500 && tick - (Marks - 1 - n.RowId) > 2 && tick < 59 ? null : new MasteryObjectMarkController.Screen(80 + n.RowId % columns * 145.35f, 130 + n.RowId / columns * 131.15f, 0),
             Insufficient = id => id == ids[2] || id == ids[8],
             Gathered = () => ids.Where((_, i) => i % 4 != 0).ToDictionary(static id => id, id => (int)(table.Find(id).HighPropLimit + (Array.IndexOf(ids, id) % 4 - 1) * table.Find(id).NormalPropLimit)),
             // every fourth a letter longer than the one before it, about the width the box is made for
@@ -312,14 +313,15 @@ public sealed partial class PlaceSignLookCheck : Node
     {
         float u = UiScale.For(window);
         const int Field = 1, Npcs = 24;
-        int late = 5;      // comes after the others and stands over both neighbours
+        const int Late = 6;
+        int late = Late;      // comes after the others and stands over one of them
         var c = new QuestNavigationController
         {
             FieldId = static () => Field,
             CanShowBeam = static () => true,
             PlayerPosition = static () => new(400, 400, 0),
             NpcDead = id => id == late,
-            NpcAnchor = static id => new(60 + id % 12 * 31.35f + (id == 5 ? 15 : 0), 120 + id / 12 * 70.15f, 0),
+            NpcAnchor = static id => new(60 + id % 12 * 31.35f + (id == Late ? 50 : 0), 120 + id / 12 * 70.15f, 0),
             PortalPosition = static _ => new(560, 300, 200),
             PortalShown = static _ => true,
             Project = static p => (p.X, p.Y, 0),

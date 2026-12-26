@@ -163,7 +163,7 @@ public abstract partial class HeadSignLook : Node
         var (again, _, second) = TargetBarLookDriver.Compare(a, c);
         second.Dispose();
         GD.Print($"{Title}: {name}: {Shown} signs, {apart} pixels differ clearly, {lines} in lines one pixel wide");
-        if (Judged && apart > (int.TryParse(Arg("--allow"), out int n) ? n : 60)) fails.Add($"{name}: {apart} pixels differ");
+        if (Judged && apart > (int.TryParse(Arg("--allow"), out int n) ? n : 60 * UiScale.ExtraScalePercent / 100)) fails.Add($"{name}: {apart} pixels differ");
         if (again > 0) fails.Add($"{name}: {again} pixels differ after switching there and back");
         if (Arg("--out") is { } dir) picture.SavePng(Path.Combine(dir, name + ".png"));
         picture.Dispose();

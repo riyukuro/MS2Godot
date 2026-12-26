@@ -83,6 +83,14 @@ public partial class OverheadCostCheck : Node
             if (Env("MS2_OVERHEAD_ARRIVE", "") != "1") foreach (var state in new[] { "rest", "walk", "fight" }) await Measure(n, state);
             Leave();
             for (int i = 0; i < 5; i++) await Frame();
+            if (Env("MS2_OVERHEAD_ARRIVE", "") != "1") continue;
+            // another field, and the shared pages were filled up meanwhile: the next crowd's symbols come from their atlases again,
+            // which nobody holds any more
+            Ui.Native.SignSheet.Anew();
+            FieldContents.Ui(packs).ReleaseKeptAtlases();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            await Frame();
         }
     }
 
