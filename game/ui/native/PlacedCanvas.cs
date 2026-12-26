@@ -125,6 +125,8 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     protected virtual void DrawBox(DrawLayer back, DrawLayer front) { }
     /// <summary>The symbol of a list's bar, whose children are the arrows, the thumb and the track.</summary>
     protected virtual string BarOf(int list) => WoodBar;
+    /// <summary>The icons of a list's rows stand on the rows' buttons, which are the grounds of them.</summary>
+    protected virtual bool IconsOnButtons(int list) => false;
     /// <summary>The bar of a list that has nothing to scroll shows all the same.</summary>
     protected virtual bool BarStays(int list) => true;
     /// <summary>The list is in the box that lies over the window, over what <see cref="DrawBox"/> puts behind.</summary>
@@ -306,9 +308,12 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     {
         foreach (var free in v.Rows) if (free.Row < 0) return free;
         var root = NewLayer(inside: v.Moved);
-        var r = new RowView { Root = root, Under = NewLayer(inside: root), IconRoot = NewLayer(inside: root) };
+        var r = new RowView { Root = root, Under = NewLayer(inside: root) };
+        bool above = IconsOnButtons(Array.IndexOf(lists, v));
+        if (!above) r.IconRoot = NewLayer(inside: root);
         r.Slots.Root = NewLayer(inside: root);
         r.Buttons = new Group { Root = NewLayer(inside: root) };
+        if (above) r.IconRoot = NewLayer(inside: root);
         r.Add = NewLayer(true, root);
         r.Over = NewLayer(inside: root);
         v.Rows.Add(r);

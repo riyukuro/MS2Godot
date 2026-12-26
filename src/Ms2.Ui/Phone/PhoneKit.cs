@@ -325,6 +325,26 @@ public sealed class PhoneKit
 
     public PhonePart Divider(int x, int y, int width) => new() { Name = "line", Kind = PhoneKind.Line, Look = PhoneLook.Divider, Box = new PhoneRect(x, y, width, M.S(3)) };
 
+    /// <summary>A slider that stands at <paramref name="share"/>; without <paramref name="slide"/> it is off. The knob stands inside the track
+    /// at both ends, and the finger may be anywhere over the box.</summary>
+    public void Slider(List<PhonePart> into, string name, PhoneRect box, double share, Action<double> slide)
+    {
+        bool on = slide != null;
+        int knob = M.S(60), high = M.S(88), thick = M.S(28), middle = box.Y + box.H / 2;
+        var track = new PhoneRect(box.X, middle - thick / 2, box.W, thick);
+        int at = track.X + (int)Math.Round((track.W - knob) * Math.Clamp(share, 0, 1));
+        into.Add(new PhonePart { Name = "track " + name, Kind = PhoneKind.Line, Look = PhoneLook.Field, Box = track });
+        if (on && at + knob / 2 - track.X > thick)
+            into.Add(new PhonePart { Name = "share " + name, Kind = PhoneKind.Line, Look = PhoneLook.Yellow, Box = track with { W = at + knob / 2 - track.X } });
+        into.Add(new PhonePart { Name = "knob " + name, Kind = PhoneKind.Line, Look = on ? PhoneLook.Grey : PhoneLook.Off, Box = new PhoneRect(at, middle - high / 2, knob, high) });
+        double edge = knob / 2.0 / track.W;
+        into.Add(new PhonePart
+        {
+            Name = "slider " + name, Kind = PhoneKind.Field, Look = PhoneLook.None, Box = box,
+            Slide = on ? v => slide(Math.Clamp((v - edge) / (1 - 2 * edge), 0, 1)) : null,
+        });
+    }
+
     public PhonePart SlotAt(string name, int slot, PhoneRect box, Action tap, string row = null) =>
         new() { Name = name, Kind = PhoneKind.Slot, Look = PhoneLook.Slot, Box = box, Slot = slot, Tap = tap, Row = row };
 

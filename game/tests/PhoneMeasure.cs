@@ -751,6 +751,21 @@ public sealed class PhoneMeasure
         return found && x == area.Right + m.Gap;
     }
 
+    /// <summary>Whether the part is one of those that follow each other, a gap apart, to the end of a panel at one side of the screen: it is too
+    /// narrow for a field as wide as an area and the title beside it.</summary>
+    bool Follows(PhoneRect area, PhoneRect part)
+    {
+        if (window.Inside is var all && (all.Right != area.Right || all.X == m.SafeLeft && all.Right == m.SafeRight)) return false;
+        int x = area.Right;
+        foreach (var b in window.Bar.Parts.Where(p => p.Kind is PhoneKind.Field or PhoneKind.Button && p.Look != PhoneLook.None).Select(p => p.Box).OrderByDescending(b => b.X))
+        {
+            if (b.Right != x) return false;
+            if (b == part) return true;
+            x = b.X - m.Gap;
+        }
+        return false;
+    }
+
     /// <summary>What stands in the title bar has the edges of the areas below it, and as much bar above it as below.</summary>
     void TitleBar(List<PhoneArea> areas)
     {
@@ -768,7 +783,7 @@ public sealed class PhoneMeasure
                 if (!stacked)
                 {
                 bool begins = below.Any(a => a.Box.X == b.X) || p.Name == "close" && b.W == m.S(248);
-                if ((!begins || !below.Any(a => a.Box.Right == b.Right)) && !below.Any(a => Shares(a, b))) Fault(window.Bar, NameOf(p), $"{b.X} to {b.Right} are not the edges of an area");
+                if ((!begins || !below.Any(a => a.Box.Right == b.Right)) && !below.Any(a => Shares(a, b) || Follows(a.Box, b))) Fault(window.Bar, NameOf(p), $"{b.X} to {b.Right} are not the edges of an area");
                 }
                 if (b.Y - bar.Y != bar.Bottom - b.Bottom) Fault(window.Bar, NameOf(p), $"{b.Y - bar.Y} above and {bar.Bottom - b.Bottom} below");
             }

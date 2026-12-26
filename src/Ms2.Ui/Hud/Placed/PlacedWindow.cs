@@ -139,6 +139,8 @@ public abstract class PlacedWindow : IDrawnWindow
     PlaceHit hover, pressed;
     long pressedThing, hoverThing;
     double mouseX, mouseY;
+    /// <summary>Where the mouse is, for a part that is dragged along its own way.</summary>
+    protected double MouseX => mouseX;
     bool barTaken;
     PlaceHit rightOn;
     long rightThing;
@@ -201,6 +203,7 @@ public abstract class PlacedWindow : IDrawnWindow
         var (byX, byY) = (x - mouseX, y - mouseY);
         (mouseX, mouseY, lit) = (x, y, default);
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
+        if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { SetPressed(default); return; }
         if (Field is { Dragging: true } f) { f.Drag(x - FieldX); return; }
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
@@ -208,6 +211,12 @@ public abstract class PlacedWindow : IDrawnWindow
 
     /// <summary>The mouse moved while a part is held.</summary>
     protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
+    /// <summary>A part was pulled away from where it was pressed: whether the window took it up as a dragged slot, which ends the press.</summary>
+    protected virtual bool PulledAway(PlaceHit part) => false;
+    const double DragStart = 4;
+    double pressX, pressY;
+    /// <summary>The mouse goes down on a part, or beside the window (no part), before anything else is done.</summary>
+    protected virtual void PressBegins(PlaceHit on) { }
 
     public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = default; }
 
@@ -221,11 +230,13 @@ public abstract class PlacedWindow : IDrawnWindow
         WindowDrop?.Invoke();
     }
 
-    public void PressedOutside() { CloseOver(); EndTyping(); }
+    public void PressedOutside() { PressBegins(default); CloseOver(); EndTyping(); }
 
     public void MouseDown(double x, double y)
     {
         MouseMove(x, y);
+        (pressX, pressY) = (x, y);
+        PressBegins(hover);
         if (hover.Part != FieldPart || Field == null) EndTyping();
         // a press beside an open box closes it and does nothing else; the window can still be moved with it
         if (Places.Over != int.MaxValue && (Places.Find(hover) is var on && (on < 0 || on < places.Over)) && CloseOver() && hover.Part != WindowPart.Bar) return;

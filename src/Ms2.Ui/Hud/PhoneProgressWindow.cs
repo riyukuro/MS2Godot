@@ -18,14 +18,16 @@ public abstract class PhoneProgressWindow : PhoneWindow
     public Func<string, string> Translate = static k => k;
 
     protected PhoneProgressWindow(PhoneKit kit) : base(kit) { }
+    /// <summary>A panel at one side of the screen, which leaves the rest to the game (<see cref="PhoneWindow"/>).</summary>
+    protected PhoneProgressWindow(PhoneKit kit, (int X, int Width) across) : base(kit, dims: false, across: across) { }
 
     /// <summary>The movie that plays on the page and where, null for none.</summary>
     public virtual (PhoneArea Area, PhoneRect Box, string Movie)? Film => null;
 
-    /// <summary>The page covers the screen and Back closes its innermost box.</summary>
+    /// <summary>The page lies on the screen's own place and Back closes its innermost box.</summary>
     protected void Take(WindowView view)
     {
-        int close = M.S(CloseWidth);
+        int close = Dims ? M.S(CloseWidth) : M.Button;
         CloseEdges = new PhoneRect(Inside.Right - close, 0, close, M.Button);
         view.CentredSize = (M.Screen.Width, M.Screen.Height);
         view.CoversStage = true;
@@ -42,6 +44,14 @@ public abstract class PhoneProgressWindow : PhoneWindow
     protected static string Id(int n) => n.ToString(CultureInfo.InvariantCulture);
 
     protected static PhonePart Card(string name, PhoneRect box, Action tap, PhoneLook look = PhoneLook.Card) => new() { Name = name, Kind = PhoneKind.Field, Look = look, Box = box, Tap = tap, Clicks = tap != null };
+
+    /// <summary>A switch, or one of a choice with the dots for <paramref name="yes"/> and <paramref name="no"/>.</summary>
+    protected PhonePart Tick(string name, PhoneRect box, string key, bool on, Action tap, string yes = PhoneOptionWindow.BoxOn, string no = PhoneOptionWindow.BoxOff, PhoneLook look = PhoneLook.Cell)
+    {
+        var p = Kit.Button(name, box, T(key), tap, look, size: M.S(40), icon: on ? yes : no, iconHeight: M.S(56));
+        p.Key = on ? "on" : "off";
+        return p;
+    }
 
     /// <summary>A line that is full as far as the player is, with a text over it.</summary>
     protected void Gauge(List<PhonePart> into, string name, PhoneRect bar, double part, string text)

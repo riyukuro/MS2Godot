@@ -14,6 +14,8 @@ public abstract class WindowView
     public AsObject Open(UiHost host) => Opening?.Invoke(host);
     /// <summary>The size the window is centred by.</summary>
     public (double Width, double Height) CentredSize;
+    /// <summary>It opens at the left edge of the stage, halfway down.</summary>
+    public bool AtLeft;
     /// <summary>It fills the screen: nothing centres or drags it.</summary>
     public bool CoversStage;
     /// <summary>Closes the innermost box that is open over it; whether there was one.</summary>
@@ -34,11 +36,11 @@ public abstract class WindowView
     }
     public IDictionary<string, object> TipOf(ItemInfoSlot slot) => Model != null && slot?.Tooltip(Model) is { Count: > 0 } tip ? tip : null;
 
-    /// <summary>Centres the window on the stage of the dialogs.</summary>
+    /// <summary>Puts the window in its place on the stage of the dialogs, its middle unless it says otherwise.</summary>
     public bool Align(UiHost host, double stageW, double stageH)
     {
         if (CoversStage) return true;
-        host.Set(host.Entity, "x", (stageW - CentredSize.Width) / 2);
+        host.Set(host.Entity, "x", AtLeft ? 0 : (stageW - CentredSize.Width) / 2);
         host.Set(host.Entity, "y", (stageH - CentredSize.Height) / 2);
         return true;
     }
