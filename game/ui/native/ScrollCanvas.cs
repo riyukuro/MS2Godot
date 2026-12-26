@@ -280,6 +280,11 @@ sealed partial class ScrollCanvas : NativeWindowCanvas
                     under = top + high + ScrollPlan.FlowGap;
                 }
                 if (win.Taller > 0 && part.Name != null && part.Name == plan.Grows) place = field with { Rect = new Rect2(field.Rect.Position, new Vector2(field.Rect.Size.X, HighOf(field, text) - (float)(LongerBy() - win.Taller))) };
+                if (part.In == plan.Root && plan.IsTitle(part.Name, field.Rect.Position.Y))
+                {
+                    var (left, wide) = plan.TitleRoom(field.Rect.Position.X, field.Rect.Size.X);
+                    place = field with { Rect = new Rect2((float)left, field.Rect.Position.Y, (float)wide, field.Rect.Size.Y) };
+                }
                 double down = part.Name != null && part.Name == plan.Sinks ? win.Taller : plan.MovedBy(win.Board.Page, part.Name);
                 if (PulseOf(pics, part) is { } pulse) DrawPulsing(coming, place, text, pulse);
                 else DrawRich(texts, place, text, At(0, down), shrinks: true, freely: part.Name != null && (part.Name == plan.Grows || plan.Flow.Contains(part.Name)));

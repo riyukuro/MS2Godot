@@ -449,6 +449,20 @@ public partial class ItemScrollWindowTests
         Assert.That(r.Leaving, Is.True, "refused, and without a scroll");
     }
 
+    [Test]
+    public void ALongTitleEndsBeforeTheCloseButton()
+    {
+        foreach (var plan in ScrollPlan.All)
+        {
+            var (left, width) = plan.TitleRoom(10, plan.Width - 20);
+            Assert.That(left + width, Is.LessThan(plan.Close.X), plan.Kind.ToString());
+            Assert.That(left + width / 2, Is.EqualTo(plan.Width / 2).Within(1e-6), plan.Kind + ": the middle stays");
+            Assert.That(plan.IsTitle(ScrollPlan.TitleName, 0) && plan.IsTitle(null, plan.Close.Y), Is.True, plan.Kind + ": the extraction windows' title has no name");
+            Assert.That(plan.IsTitle(null, plan.Close.Y + plan.Close.Height) || plan.IsTitle("m_desc", 0), Is.False, plan.Kind + ": other texts are no title");
+            Assert.That(plan.TitleRoom(100, 200), Is.EqualTo((100d, 200d)), plan.Kind + ": a field beside the button stays as it is");
+        }
+    }
+
     /// <summary>Long texts push the button down, and the mouse has to reach it there.</summary>
     [GameData]
     [Test]

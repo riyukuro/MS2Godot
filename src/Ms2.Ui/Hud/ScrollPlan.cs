@@ -31,6 +31,17 @@ public sealed record ScrollPlan(ScrollKind Kind, string Movie, string Root, doub
     /// <summary>The names of the parts every one of the windows has.</summary>
     public const string CloseName = "m_close", BarName = "m_dragBar", TitleName = "m_title";
 
+    /// <summary>The room for the title in its field: as far as the close button, and as much shorter on the other side. A long title is
+    /// made smaller there and does not go on under the button; the middle, and with it a short title, stays where it is.</summary>
+    public (double Left, double Width) TitleRoom(double left, double width)
+    {
+        double over = Math.Max(0, left + width - (Close.X - TitleGap));
+        return (left + over, width - 2 * over);
+    }
+    public const double TitleGap = 2;
+    /// <summary>Whether a field of the window's own clip is its title: some of the movies do not name it, and it begins beside the close button.</summary>
+    public bool IsTitle(string name, double top) => name == TitleName || name == null && top < Close.Y + Close.Height;
+
     /// <summary>What a layout without the movie's places says before an item is in, about the item, and about what the scroll does.</summary>
     public string EmptyField { get; init; }
     public IReadOnlyList<string> ItemFields { get; init; } = [];
