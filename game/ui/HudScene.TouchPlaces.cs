@@ -852,7 +852,7 @@ public partial class HudScene
     /// <summary>Whether the quests or a chat window lie under a point, and there the chat's lines.</summary>
     TouchPiece TouchPieceAt(Vector2 at)
     {
-        if (PhoneChatAt(at) || PhoneHouseAt(at) || PhoneFurnitureAt(at)) return TouchPiece.Taps;
+        if (PhoneChatAt(at) || PhoneCardAt(at) || PhoneFurnitureAt(at)) return TouchPiece.Taps;
         if (questGuide is { } quests && IsInstanceValid(quests) && MovieDialog.IsViewShown(quests) && quests.View.HitsShapesAt(at)) return TouchPiece.Taps;
         if (CompactPanelAt(at)) return TouchPiece.Taps;
         if (TouchBuffAt(at)) return TouchPiece.Taps;      // held, it shows its tooltip

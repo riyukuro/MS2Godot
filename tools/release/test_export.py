@@ -21,7 +21,13 @@ done
 case "$out" in *.apk) log=1_ExportDebug; gc=stock ;; *) log=1_ExportRelease; gc=Satori ;; esac
 mkdir -p "$eng/editor_data/mono/build_logs/$log"
 echo "GC: $gc stand-in" > "$eng/editor_data/mono/build_logs/$log/msbuild_log.txt"
-echo exe > "$out"
+cat > "$out" <<'EXE'
+#!/bin/sh
+echo "game $*" >> "$(dirname "$0")/../eng/calls"
+[ "$GAME_RC" = 0 ] && echo "engine: ok (stand-in)" || echo "engine: WRONG BUILD: stand-in"
+exit "$GAME_RC"
+EXE
+chmod +x "$out"
 """
 PRESETS = '[preset.0]\n\nname="Linux"\n\n[preset.0.options]\n\ncustom_template/debug=""\ncustom_template/release=""\n'
 
@@ -48,12 +54,12 @@ class ExportTest(unittest.TestCase):
         for n in ("godot.linuxbsd.template_release.x86_64.mono", "android_debug.apk", "._sc_"):
             open(os.path.join(self.eng, n), "w").close()
 
-    def export(self, import_rc, platform="linux"):
+    def export(self, import_rc, platform="linux", game_rc=0):
         env = {k: v for k, v in os.environ.items() if k not in ("MS2_GC", "MS2_ANDROID_MODE")}
         r = subprocess.run(["bash", os.path.join(self.root, "tools", "release", "export.sh"), platform, self.eng, self.out],
-                           capture_output=True, text=True, env={**env, "IMPORT_RC": str(import_rc)})
+                           capture_output=True, text=True, env={**env, "IMPORT_RC": str(import_rc), "GAME_RC": str(game_rc)})
         with open(os.path.join(self.eng, "calls")) as f:
-            calls = f.read().split()
+            calls = [c.split()[0] for c in f.read().splitlines()]
         with open(self.presets) as f:
             self.assertEqual(PRESETS, f.read(), "the export preset is put back")
         return r, calls
@@ -61,8 +67,15 @@ class ExportTest(unittest.TestCase):
     def test_an_export_goes_through(self):
         r, calls = self.export(0)
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
-        self.assertEqual(["import", "export"], calls)
+        self.assertEqual(["import", "export", "game"], calls)
         self.assertTrue(os.path.isfile(os.path.join(self.out, "MS2Godot.x86_64")))
+        self.assertIn("engine: ok", r.stdout)
+
+    def test_a_client_on_an_engine_it_cannot_use_is_not_an_export(self):
+        r, calls = self.export(0, game_rc=3)
+        self.assertEqual(1, r.returncode, r.stdout + r.stderr)
+        self.assertEqual("game", calls[-1])
+        self.assertIn("engine: WRONG BUILD", r.stderr)
 
     def test_a_failed_import_stops_the_export(self):
         for rc in (1, 139):   # an error, a crash

@@ -103,7 +103,7 @@ public partial class Player
     /// starts the dash effect again (FUN_1417fbec0).</summary>
     void SwimDashAnimation()
     {
-        if (PlayAct(Act.WaterDash, speed: ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.SwimSpeed, MoveConfig.WalkSpeed,
+        if (PlaySwim(Act.WaterDash, ActionAnims.GaitRate(RatedSpeed(baseSpeed), MoveConfig.SwimSpeed, MoveConfig.WalkSpeed,
             Ms2.Net.Replay.RemotePcStates.ScaleRate(BuffScaleA8, 1f), out _)))
             SwimDashEffectStart?.Invoke();
     }

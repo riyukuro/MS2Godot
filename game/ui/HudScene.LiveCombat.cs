@@ -42,6 +42,40 @@ public partial class HudScene
     /// <summary>The revival dialog's "onRevival(button)" callback, as its movie raises it. False without the dialog.</summary>
     public bool ReviveScripted(int button) => RevivalOpen && revival.OnCallback("onRevival", new object[] { button });
 
+    /// <summary>What draws the open revival dialog: "phone", "window" or "movie"; null without it.</summary>
+    public string RevivalShapeScripted() => !RevivalOpen ? null : PhoneRevival != null ? "phone" : revival.Native != null ? "window" : "movie";
+
+    /// <summary>The viewport point of the open revival dialog's "free", "paid" or "coupon"; null when it does not show that.</summary>
+    public Vector2? RevivalPointScripted(string name)
+    {
+        if (!RevivalOpen || !IsInstanceValid(revivalMovie)) return null;
+        if (PhoneRevival is { } card)
+            return card.Card.Find(name)?.Box is { } b ? GetWindow().GetFinalTransform().AffineInverse() * new Vector2(b.X + b.W / 2f, b.Y + b.H / 2f) : null;
+        if (revival.Native is not Ms2.Ui.Hud.RevivalWindow w || revivalMovie.Host.Entity is not Ms2.Avm2.Flash.AsDisplayObject entity
+            || name == "paid" && !w.Paid || name == "coupon" && !w.CouponEnabled) return null;
+        var box = name == "coupon" ? w.CouponBox : w.ButtonBox(name == "free" ? 1 : 2);
+        var at = entity.LocalToGlobal(box.X + box.Width / 2, box.Y + box.Height / 2);
+        return revivalMovie.View.GetGlobalTransformWithCanvas() * new Vector2((float)at.Item1, (float)at.Item2);
+    }
+
+    /// <summary>The open revival dialog's coupon is ticked.</summary>
+    public bool RevivalTickedScripted() => (PhoneRevival?.State ?? revival?.Native as Ms2.Ui.Hud.RevivalState) is { CouponOn: true };
+
+    /// <summary>What draws the open Esc menu: "phone", "window" or "movie"; null without it.</summary>
+    public string SystemMenuShapeScripted() => !SystemMenuOpen ? null : PhoneSystemMenu != null ? "phone" : systemMenu.Native != null ? "window" : "movie";
+
+    /// <summary>The channel the open Esc menu shows as the player's, -1 without it.</summary>
+    public int SystemMenuChannelScripted() =>
+        SystemMenuOpen && (PhoneSystemMenu?.Menu ?? systemMenu.Native as Ms2.Ui.Hud.SystemMenuState) is { } m && (uint)m.Chosen < (uint)m.Channels.Count ? m.Channels[m.Chosen].Id : -1;
+
+    /// <summary>The row of <paramref name="channel"/> in the open Esc menu's channels, -1 without it.</summary>
+    public int SystemMenuRowScripted(int channel)
+    {
+        var rows = (PhoneSystemMenu?.Menu ?? systemMenu?.Native as Ms2.Ui.Hud.SystemMenuState)?.Channels;
+        for (int i = 0; i < rows?.Count; i++) if (rows[i].Id == channel) return i;
+        return -1;
+    }
+
     /// <summary>The inventory's equip action on the bag item <paramref name="itemId"/> (the right click's put on, <see cref="InventoryController.PutOn"/>:
     /// a skin item goes out with its skin layer).
     /// False without the item or the inventory.</summary>

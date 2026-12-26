@@ -13,8 +13,11 @@ public sealed class BottomCenterAlignManager
     public HighlightGameMenuController Menu;
     public RecallScrollNotifyController Recall;
 
+    /// <summary>The menu's: more with buttons made larger for a finger.</summary>
+    int MenuStep => Menu is { IsActive: true } ? Step + (int)Math.Ceiling(Menu.Native?.Raise ?? 0) : 0;
+
     /// <summary>The height all active ones take together.</summary>
-    public int Height => (Menu is { IsActive: true } ? Step : 0) + (Recall is { IsActive: true } ? Step : 0);
+    public int Height => MenuStep + (Recall is { IsActive: true } ? Step : 0);
 
     /// <summary>
     /// FUN_140bc1730 (@0x140bc1730, :51): the offset starts at 0; an active menu takes <see cref="Step"/>; an active recall
@@ -23,8 +26,7 @@ public sealed class BottomCenterAlignManager
     /// </summary>
     public void Restack()
     {
-        int offset = 0;
-        if (Menu != null && Menu.IsActive) offset -= Step;
+        int offset = -MenuStep;
         if (Recall != null && Recall.IsActive)
         {
             Recall.SetOffset(offset);

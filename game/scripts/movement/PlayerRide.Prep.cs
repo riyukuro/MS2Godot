@@ -10,7 +10,7 @@ namespace Ms2Godot;
 
 /// <summary>
 /// A mount's model read ahead by a worker (another player who comes into view on it): the files <see cref="Load"/> and the
-/// first played sequences would read are read, parsed and sampled there, and the load only makes the nodes and the clips.
+/// first played sequences would read are read there, and the load only makes the nodes and the clips.
 /// </summary>
 public sealed partial class Mount
 {
@@ -67,10 +67,10 @@ public sealed partial class Mount
             {
                 if (!actions.TryGetValue(type, out var seq) || string.IsNullOrEmpty(seq)) continue;
                 string clip = kfmEntry + "/" + seq.ToLowerInvariant();
-                if (a.Model.Sampled.ContainsKey(clip) || a.Model.Read.ContainsKey(clip)) continue;
+                if (a.Model.Keys.ContainsKey(clip) || a.Model.Read.ContainsKey(clip)) continue;
                 if (ReadSequence(packs, mb.Spec, archive, kfmEntry, kfm, md, seq, a.XmlKeys, live) is not { } s) continue;
                 if (live != null) a.Model.Read[clip] = s.Kf;
-                else a.Model.Sampled[clip] = ModelBuilder.SampleBones(s.Kf, md);
+                else a.Model.Keys[clip] = ModelBuilder.ReadClip(s.Kf, md);
                 if (s.Keys.Count > 0) a.TextKeys.Add((clip, s.Keys));
             }
         }

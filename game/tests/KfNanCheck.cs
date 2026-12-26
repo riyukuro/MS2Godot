@@ -11,7 +11,7 @@ namespace Ms2Godot.Tests;
 /// (Ms2.Formats.Tests MagicClawEffectTests.EveryNonFiniteAnimationKey, the same seven in the KMS and the GMS2 data): the scale of
 /// npc 02010040's Bottle_Point01 in its talk and chat up (317 skinned vertices), of 21803600's Point04 in its idles (17 rigid
 /// meshes), and the scale, translation and rotation of the seesaw's Apple_Point01 (1 rigid mesh). Each is built on its model
-/// (ModelBuilder.BuildAnimation) and played; then every key of the animation, every bone's global pose and every mesh's global
+/// (ModelBuilder.BuildAnimation) and played; then every track's value at each frame, every bone's global pose and every mesh's global
 /// transform are finite (no NaN reaches the renderer as a skeleton, attachment or sort box), and the NaN node is collapsed to a
 /// point (zero scale), drawing nothing as the client draws its NaN vertices. Quits with 0 when all hold, else 1.
 /// </summary>
@@ -43,15 +43,22 @@ public partial class KfNanCheck : Node3D
             var md = builder.LoadModel(c.Archive, c.Nif);
             var kf = KfAnimation.Load(NifFile.Load(ModelBuilder.SharedSpec(Settings.NifXml), packs.Read(c.Archive, c.Kf)));
             var anim = ModelBuilder.BuildAnimation(kf, md);
-            int keys = 0;
+            int values = 0, nfr = ModelBuilder.FrameCount(kf);
             for (int tr = 0; tr < anim.GetTrackCount(); tr++)
-                for (int k = 0; k < anim.TrackGetKeyCount(tr); k++, keys++)
+            {
+                var type = anim.TrackGetType(tr);
+                if (type is not (Animation.TrackType.Position3D or Animation.TrackType.Rotation3D or Animation.TrackType.Scale3D)) continue;
+                for (int f = 0; f < nfr; f++, values++)
                 {
-                    var v = anim.TrackGetKeyValue(tr, k);
-                    bool ok = v.VariantType == Variant.Type.Quaternion ? float.IsFinite(v.AsQuaternion().X + v.AsQuaternion().Y + v.AsQuaternion().Z + v.AsQuaternion().W)
-                            : Finite(v.AsVector3());
-                    if (!ok) { fails.Add($"{c.Kf}: track {anim.TrackGetPath(tr)} key {k} is {v}"); break; }
+                    double t = kf.Duration * f / (nfr - 1);
+                    var q = type == Animation.TrackType.Rotation3D ? anim.RotationTrackInterpolate(tr, t) : Quaternion.Identity;
+                    var v = type == Animation.TrackType.Position3D ? anim.PositionTrackInterpolate(tr, t) : type == Animation.TrackType.Scale3D ? anim.ScaleTrackInterpolate(tr, t) : Vector3.Zero;
+                    if (float.IsFinite(q.X + q.Y + q.Z + q.W) && Finite(v)) continue;
+                    fails.Add($"{c.Kf}: track {anim.TrackGetPath(tr)} at {t:F3} is {(type == Animation.TrackType.Rotation3D ? q : v)}");
+                    break;
                 }
+            }
+            if (values == 0) fails.Add($"{c.Kf}: no value on any track");
             var root = builder.Build(md, c.Kf.Replace('/', '_'));
             AddChild(root);
             var player = root.GetNode<AnimationPlayer>("Model/AnimationPlayer");
@@ -59,7 +66,7 @@ public partial class KfNanCheck : Node3D
             player.Play("clip");
             var skel = root.GetNode<Skeleton3D>("Model/" + ModelBuilder.SkeletonName);
             built.Add((c.Kf, root, skel, skel.FindBone(c.Bone)));
-            GD.Print($"kf nan: {c.Kf}: {anim.GetTrackCount()} tracks, {keys} keys");
+            GD.Print($"kf nan: {c.Kf}: {anim.GetTrackCount()} tracks, {values} values");
         }
     }
 
