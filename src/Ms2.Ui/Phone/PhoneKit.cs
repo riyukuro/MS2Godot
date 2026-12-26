@@ -405,18 +405,24 @@ public sealed class PhoneKit
     {
         var p = new PhonePart { Name = name, Kind = PhoneKind.Text, Look = PhoneLook.None, LabelSize = size };
         double at = x, first = 0;       // where the pen is, and how far the line's first letter is from it
+        double? drawn = null;           // where the last letter ends
         foreach (var run in runs)
         {
             if (run.Icon != null)
             {
                 int high = SignHeight(size), wide = SignWidth(run.Icon, size);
-                p.Icons.Add(new PhoneIcon(run.Icon, new PhoneRect((int)Math.Round(at), y + (pitch - high) / 2, wide, high)));
+                int left = (int)Math.Round(at);
+                // clear of the letter before it; the room after it gives what that takes
+                if (drawn is { } end) left = Math.Clamp((int)Math.Ceiling(end) + 1 + size / 20, left, left + SignGap(size) - 1);
+                p.Icons.Add(new PhoneIcon(run.Icon, new PhoneRect(left, y + (pitch - high) / 2, wide, high)));
+                drawn = null;
                 at += wide + SignGap(size);
                 continue;
             }
             if (run.Text.Length == 0) continue;
-            double ink = Font.Ink(run.Text, size).Left;
+            var (ink, last) = Font.Ink(run.Text, size);
             if (p.Label == null && p.Icons.Count == 0) first = ink;
+            drawn = (int)Math.Round(at + ink - first) + last - ink;
             p.Texts.Add(new PhoneText(run.Text, size, run.Color, (int)Math.Round(at + ink - first), y + pitch / 2));
             p.Label += run.Text;
             at += Advance(run.Text, size);
