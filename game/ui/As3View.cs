@@ -2387,12 +2387,12 @@ public partial class GraphicsNode : Node2D
     Rid[] partTex = Array.Empty<Rid>();
     static readonly int[] noIndices = Array.Empty<int>();
 
-    /// <summary>A gradient's decoded texture, its image and its texels (RGBA rows), kept while the drawing still uses the
+    /// <summary>A gradient's decoded texture and its texels (RGBA rows), kept while the drawing still uses the
     /// gradient; a redraw that changes a gradient decodes into a texture of the same size the last build no longer uses.</summary>
-    sealed record GradientTex(ImageTexture Tex, Image Img, byte[] Texels, int W, int H);
+    sealed record GradientTex(ImageTexture Tex, byte[] Texels, int W, int H);
     readonly GradientTextures<GradientTex> gradients = new();
     static readonly byte[] ramp = new byte[256 * 4];
-    static readonly Action<GradientTex> dispose = t => { t.Tex.Dispose(); t.Img.Dispose(); };
+    static readonly Action<GradientTex> dispose = t => t.Tex.Dispose();
 
     /// <summary>Queues a draw when the drawing changed since the last one.</summary>
     public void RedrawIfChanged() { if (g.Drawing.Version != drawn) QueueRedraw(); }
@@ -2406,15 +2406,16 @@ public partial class GraphicsNode : Node2D
         if (gradients.TakeFree(w, h, out t))
         {
             gd.Decode(t.Texels, ramp);
-            t.Img.SetData(w, h, false, Image.Format.Rgba8, t.Texels);
-            t.Tex.Update(t.Img);
+            // an Image of its own: the render thread reads it later
+            using var img = Image.CreateFromData(w, h, false, Image.Format.Rgba8, t.Texels);
+            t.Tex.Update(img);
         }
         else
         {
             var texels = new byte[w * h * 4];
             gd.Decode(texels, ramp);
-            var img = Image.CreateFromData(w, h, false, Image.Format.Rgba8, texels);
-            t = new GradientTex(ImageTexture.CreateFromImage(img), img, texels, w, h);
+            using var img = Image.CreateFromData(w, h, false, Image.Format.Rgba8, texels);
+            t = new GradientTex(ImageTexture.CreateFromImage(img), texels, w, h);
         }
         gradients.Add(gd, w, h, t);
         return t;
