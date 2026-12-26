@@ -125,9 +125,31 @@ public partial class UnlimitedEnchantDialogTests
         var s = r.Hand.State.Shown;
         Assert.That((s.Uid, s.Lines.Count), Is.EqualTo((1L, 1)));
         Assert.That(r.C.Fee, Is.EqualTo(2_500_000));
-        // global data from before the limit break has no words for its price
-        if (r.T(global ? "s_unlimited_enchant_fee" : "s_itemenchant_fee") != "") Assert.That(s.Fee, Does.Contain("2,500,000"));
+        Assert.That(s.Fee, Does.Contain("2,500,000"), "the price is on the board, with global data too");
         Assert.That(s.Lines[0].Text, Does.Contain("4,000").Or.Contain("4000"));
+    }
+
+    /// <summary>A limit break item keeps its name and every refusal has words, with data that has no text for either too.</summary>
+    [GameData]
+    [Test]
+    public void ALimitBreakItemHasANameAndARefusalHasWords([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look)
+    {
+        var r = Drawn(look, chosen: false);
+        r.Inv[1].UnlimitedEnchantLevel = 1;
+        string plain = r.Model.Tables.ItemName(r.Id);
+        r.Hand.Pick(1);
+        r.Answer(0, 1);
+        r.Hand.Run(1);
+        var s = r.Hand.State.Shown;
+        Assert.That(plain, Is.Not.Empty);
+        Assert.That(s.Name, Does.Contain("*1 " + plain));
+        Assert.That(s.ResultName, Does.Contain(plain));
+        foreach (short code in new short[] { 1, 2, 3, 5, 4 })
+        {
+            r.Notices.Clear();
+            r.Refuse(code);
+            Assert.That(r.Notices, Has.Count.EqualTo(1).And.All.Not.Empty, "refusal " + code);
+        }
     }
 
     /// <summary>A phone's page stays at the screen's corner while the talk that opened it goes on; the desktop's window stands beside the talk.</summary>

@@ -245,23 +245,28 @@ public partial class BoardWindowDriver : Node
         Check(OnPhone == (Phone != null) || Settings.OriginalInventory, $"{when}: the window for fingers is {(Phone == null ? "not " : "")}there");
     }
 
-    /// <summary>The price of the chosen item, or with <paramref name="mode"/> 1 the item after the break.</summary>
+    /// <summary>The price of the chosen item, or with <paramref name="mode"/> 1 the item after the break. With global data the answer is
+    /// the global server's: its own price before the materials, and its numbers for their kinds.</summary>
     void Answer(byte mode, int materials = 4)
     {
+        bool global = !Field<UiAssets>("assets").Packs.Exists("Xml", "string/kr/stringcommon.xml");
+        var profile = Limit.Profile = global ? Ms2.Net.ProtocolProfile.Gms2 : Ms2.Net.ProtocolProfile.Kms2525;
+        int Wire(int tag) => global ? Enumerable.Range(1, 400).First(t => ItemTags.FromWire(t, true) == tag) : tag;
         var w = new ByteWriter();
         w.WriteByte(mode); w.WriteLong(picked);
         if (mode == 0)
         {
+            if (global) w.WriteLong(1_171_000);
             var tags = new List<int>();
             foreach (string tag in new[] { "Onix", "ChaosOnix", "CrystalPiece" }) tags.Add(ItemTags.ByName(tag));
             tags.Add(UnlimitedEnchantDialogController.MesoTag);
             tags = tags.TakeLast(materials).ToList();
             w.WriteByte((byte)tags.Count);
-            foreach (int tag in tags) { w.WriteInt(0); w.WriteInt(tag); w.WriteInt(tag == UnlimitedEnchantDialogController.MesoTag ? 4000 : 1200 + tag % 7); }
+            foreach (int tag in tags) { w.WriteInt(0); w.WriteInt(Wire(tag)); w.WriteInt(tag == UnlimitedEnchantDialogController.MesoTag ? 4000 : 1200 + tag % 7); }
         }
         w.WriteBytes(new byte[600]);   // an item without values
         var r = new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray());
-        Limit.OnPacket(LimitBreakPacket.Read(r), r);
+        Limit.OnPacket(LimitBreakPacket.Read(r, profile), r);
     }
 
     void Refuse()
