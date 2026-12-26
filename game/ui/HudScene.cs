@@ -1181,16 +1181,15 @@ public partial class HudScene : Node, IUiStageHost
         MovieDialog m = null;
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
+            // the drawing it has now: the option of the original windows and a turned phone make another one while it is open
+            var last = systemMenu == c ? systemMenuMovie : m;
+            last.Host.Unload();
+            last.QueueFree();
             if (systemMenu == c) { systemMenuMovie = null; systemMenu = null; }
             gameMenu?.OnDialogClosed(0x4e21);
         };
         m = NewSystemMenuView(c);
         systemMenu = c; systemMenuMovie = m;
-        // the option of the original windows and a turned phone make another drawing while it is open: the menu unloads the one it has
-        // then, also when the next menu is already open
-        keepSystemMenuView = next => m = systemMenuMovie = next;
         systemMenuLayer.AddChild(m);
         gameMenu?.OnDialogOpened(0x4e21);
     }
@@ -7265,6 +7264,7 @@ public partial class HudScene : Node, IUiStageHost
         c.Shop = () => ShopOpen ? shop : null;
         c.InstrumentDialog = () => InstrumentOpen ? instrumentDialog : null;
         c.ExtractionDrop = uid => { if (ItemExtractionScrollOpen) itemExtractionScroll.Drop(uid); };
+        c.ScrollFor = ScrollFor;
         c.HoldsCubeLift = () => Ms2Godot.Net.LiveSession.Instance?.CubeCraft.Current is { HoldsLift: true };
         c.ConfirmCubePlacement = () => Ms2Godot.Net.LiveSession.Instance?.ConfirmPlacement();
         c.BankAllowed = item => store?.Storable(item) ?? true;       // the open bank heads the right-click dialogs (0x4e47)

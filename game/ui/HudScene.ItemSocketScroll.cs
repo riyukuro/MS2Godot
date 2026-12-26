@@ -13,7 +13,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     ItemSocketScrollDialogController itemSocketScroll;   // from open until the close
-    MovieDialog itemSocketScrollMovie;                   // the movie, from open until the unload
+    readonly ScrollStage itemSocketScrollStage = new();  // its view, from open until the unload
     Action unwatchItemSocketScroll;
 
     bool ItemSocketScrollOpen => itemSocketScroll != null && !itemSocketScroll.IsClosed;
@@ -37,7 +37,7 @@ public partial class HudScene
             if (p.Type == 0)
             {
                 if (ScrollItem(live, p.ScrollUid) == null) return;
-                OpenItemSocketScroll(live, p.ScrollUid, p.Count, (int)(p.Value / 100));
+                OpenItemSocketScroll(live, new(p.ScrollUid), p.Count, (int)(p.Value / 100));
             }
             else if (p.Type == 3 && ItemSocketScrollDialogController.ErrorText(hudModel.Tables, p.ErrorType, p.Code) is { } text)
                 SystemNoticeText(text);
@@ -48,17 +48,18 @@ public partial class HudScene
             live.ItemSocketScrollReceived -= On;
             if (ItemSocketScrollOpen) itemSocketScroll.Close();
             itemSocketScroll = null;
-            if (itemSocketScrollMovie != null) { itemSocketScrollMovie.Host.Unload(); itemSocketScrollMovie.QueueFree(); itemSocketScrollMovie = null; }
+            itemSocketScrollStage.Drop?.Invoke();
         };
     }
 
     /// <summary>CUIService::OpenDialog(0x4f10): the movie loads, and its OnLoadComplete reads the scroll's row.</summary>
-    void OpenItemSocketScroll(Ms2Godot.Net.LiveSession live, long scrollUid, int count, int prob)
+    void OpenItemSocketScroll(Ms2Godot.Net.LiveSession live, ItemScrollController.Held held, int count, int prob)
     {
-        if (itemSocketScrollMovie != null) { itemSocketScrollMovie.Host.Unload(); itemSocketScrollMovie.QueueFree(); itemSocketScrollMovie = null; }
         var c = new ItemSocketScrollDialogController
         {
-            ScrollUid = scrollUid,
+            TakeOver = held,
+            ScrollUid = held.Scroll,
+            BagItems = () => BagOf(live, GearOrPet),
             Count = count,
             Prob = prob,
             Send = live.SendItemSocketScroll,
@@ -68,21 +69,16 @@ public partial class HudScene
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
         };
         c.NoticeText += SystemNoticeText;
-        c.Unloaded += () =>
-        {
-            itemSocketScrollMovie?.Host.Unload(); itemSocketScrollMovie?.QueueFree(); itemSocketScrollMovie = null;
-        };
-        itemSocketScroll = c;
-        BindBoxAnswers();
-        itemSocketScrollMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"item socket scroll: load={itemSocketScrollMovie.Loaded}");
-        uiRoot.AddChild(itemSocketScrollMovie);
+        ShowItemSocketScroll(c, now => OpenItemSocketScroll(live, now, count, prob));
     }
+
+    void ShowItemSocketScroll(ItemSocketScrollDialogController c, Action<ItemScrollController.Held> again) =>
+        ShowItemScroll(itemSocketScrollStage, itemSocketScroll = c, again);
 
     // ---- the scripted live run's hooks ----------------------------------------------------------------------------------
 
     /// <summary>The window is open with its movie loaded.</summary>
-    public bool ItemSocketScrollOpenScripted() => ItemSocketScrollOpen && itemSocketScrollMovie?.Loaded == true;
+    public bool ItemSocketScrollOpenScripted() => ItemSocketScrollOpen && itemSocketScrollStage.Movie?.Loaded == true;
 
     /// <summary>The bag item <paramref name="uid"/> dropped on the window's slot (FUN_140f65130).</summary>
     public bool ItemSocketScrollDropScripted(long uid)
@@ -95,9 +91,7 @@ public partial class HudScene
     /// <summary>A movie command as the movie raises it (onClickAction, notifyslotuse).</summary>
     public bool ItemSocketScrollCallScripted(params object[] call)
     {
-        if (!ItemSocketScrollOpenScripted()) return false;
-        itemSocketScrollMovie.Player.External?.Invoke(itemSocketScrollMovie.Host.Id, call);
-        return true;
+        return ItemSocketScrollOpenScripted() && CallScroll(itemSocketScrollStage, itemSocketScroll, call);
     }
 
     /// <summary>The window's state for the run's log: open, the item, the count, the chance.</summary>

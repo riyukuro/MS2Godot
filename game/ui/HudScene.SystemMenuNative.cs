@@ -66,8 +66,7 @@ public partial class HudScene
             ReplaceSystemMenu();
     }
 
-    System.Action<MovieDialog> keepSystemMenuView;
-    void ReplaceSystemMenu() => keepSystemMenuView(systemMenuMovie.ReplacedBy(() => NewSystemMenuView(systemMenu)));
+    void ReplaceSystemMenu() => systemMenuMovie = systemMenuMovie.ReplacedBy(() => NewSystemMenuView(systemMenu));
 
     /// <summary>The line the movie calls <paramref name="name"/>, or the box of the channels.</summary>
     static SystemMenuEntry? SystemMenuLine(string name) => name switch

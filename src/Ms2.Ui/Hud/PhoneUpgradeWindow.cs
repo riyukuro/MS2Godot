@@ -27,6 +27,8 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     public Func<string, IReadOnlyDictionary<string, object>> Tip = static _ => null;
     protected string T(string key) => Translate(key);
 
+    /// <summary>A value that rises.</summary>
+    protected const uint Gain = 0x7ED321;
     protected readonly PhoneSheet values = new();
     readonly PhoneSheet details = new();
 
@@ -136,17 +138,18 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     }
 
     /// <summary>A slot of the item's half and the text beside it, in two lines where one would be small; the slot.</summary>
-    protected PhonePart SlotRow(string row, int number, PhoneRect box, string binding, string text, int right)
+    protected PhonePart SlotRow(string row, int number, PhoneRect box, string binding, string text, int right, PhoneArea area = null)
     {
+        var parts = (area ?? item).Parts;
         var slot = Kit.SlotAt(row, number, box, null);
         if (!string.IsNullOrEmpty(binding)) Holds(slot, binding, tapped: true);
-        item.Parts.Add(slot);
+        parts.Add(slot);
         var line = PhoneMarkup.Plain(text ?? "", PhoneKit.White);
         uint color = line.Count > 0 && line[0].Runs.Count > 0 ? line[0].Runs[0].Color : PhoneKit.White;
         int x = box.Right + M.Gap, wide = right - x;
         var (names, letters) = Kit.Fit(PhoneMarkup.Text(text ?? ""), M.Text(44), wide, box.H, 2);
         for (int i = 0; i < names.Length; i++)
-            item.Parts.Add(Kit.Text($"{row} name {i}", names[i], letters, color, x, box.Y + (int)Math.Round((i + .5) * box.H / names.Length), width: wide));
+            parts.Add(Kit.Text($"{row} name {i}", names[i], letters, color, x, box.Y + (int)Math.Round((i + .5) * box.H / names.Length), width: wide));
         return slot;
     }
 
@@ -186,6 +189,100 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         p.Binding = binding;
         p.Hold = () => ShowDetails(binding);
         if (tapped) p.Tap = p.Hold;
+    }
+
+    // ---- the attributes of an item
+
+    /// <summary>The attributes as rows to tap: the one with the golden closed lock stays as it is in the change, the others show an open one.</summary>
+    protected void LockRows(PhoneRect room, List<PhoneLine> lines, int first, List<PhoneLine> sale, Func<int, bool> kept, Action<int> tap)
+    {
+        // the open lock is the wider one, as its shackle stands aside
+        int g = M.Gap, sign = M.S(60), text = room.W - 5 * g - Math.Max(Wide("unlocked"), Wide("locked"));
+        int Wide(string icon) => (int)Math.Round(sign * Kit.Font.Shape(icon));
+        int size = M.Text(40), least = Math.Min(size, M.S(36));
+        var rows = new List<List<PhoneRun[]>>();
+        int Pitch() => PhoneKit.LinePitch(size);
+        int High(int row) => Math.Max(M.Button, rows[row].Count * Pitch() + 2 * g);
+        int whole;
+        while (true)
+        {
+            rows.Clear();
+            whole = 0;
+            for (int i = 0; i < lines.Count + sale.Count; i++)
+            {
+                bool own = i >= first && i < lines.Count;
+                rows.Add(Kit.WrapRanges((i < lines.Count ? lines[i] : sale[i - lines.Count]).Runs, size, own ? text : room.W - 2 * g));
+                whole += own ? High(i) + g : rows[i].Count * Pitch();
+            }
+            if (whole <= room.H || size <= least) break;
+            size = Math.Max(least, size - 2);
+        }
+        var list = item.List;
+        list.View = room;
+        list.Row = M.Button + g;
+        int y = 0;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (i < first || i >= lines.Count)
+            {
+                foreach (var runs in rows[i]) { list.Parts.Add(Kit.Line("item line " + list.Parts.Count, runs, size, g, y, Pitch())); y += Pitch(); }
+                continue;
+            }
+            int n = i - first, high = High(i);
+            bool on = kept(n);
+            var p = new PhonePart
+            {
+                Name = "lock " + n, Kind = PhoneKind.Slot, Look = on ? PhoneLook.CardOn : PhoneLook.Card, Box = new PhoneRect(0, y, room.W, high),
+                Tap = () => tap(n),
+            };
+            Lines(p, rows[i], size, 2 * g, y + (high - rows[i].Count * Pitch()) / 2);
+            string icon = on ? "locked" : "unlocked";
+            p.Icons.Add(new PhoneIcon(icon, new PhoneRect(room.W - 2 * g - Wide(icon), y + (high - sign) / 2, Wide(icon), sign), on ? PhoneKit.Gold : PhoneKit.Quiet));
+            list.Parts.Add(p);
+            y += high + g;
+        }
+        list.Content = Math.Max(0, y - (sale.Count == 0 ? g : 0));
+        list.Sized();
+        if (list.Content > room.H) list.Bar = new PhoneRect(item.Box.Right - M.S(13), room.Y, M.S(6), room.H);
+    }
+
+    /// <summary>Lines of a text as a part's own.</summary>
+    protected void Lines(PhonePart p, List<PhoneRun[]> lines, int size, int x, int y)
+    {
+        int pitch = PhoneKit.LinePitch(size);
+        foreach (var runs in lines) { p.Texts.AddRange(Kit.Line(p.Name, runs, size, x, y, pitch).Texts); y += pitch; }
+    }
+
+    /// <summary>A text in the largest letters that let all of it stand in its room.</summary>
+    protected (List<PhoneRun[]> Lines, int Size) Largest(string html, int width, int height)
+    {
+        var text = PhoneMarkup.Plain(html ?? "", PhoneKit.White, PhoneLineKind.Main);
+        var lines = new List<PhoneRun[]>();
+        for (int size = M.Text(42); ; size -= 2)
+        {
+            lines.Clear();
+            foreach (var line in text) lines.AddRange(Kit.WrapRanges(line.Runs, size, width));
+            if (lines.Count * PhoneKit.LinePitch(size) <= height || size <= M.S(30)) return (lines, size);
+        }
+    }
+
+    /// <summary>The two sets of attributes to choose from, in the place of the bag's items, which do nothing until one is kept.</summary>
+    protected void SetCards(string before, string after, int chosen, Action<int> tap)
+    {
+        NoList(items);
+        int g = M.Gap;
+        var room = Whole(items);
+        int high = (room.H - g) / 2;
+        for (int i = 0; i < 2; i++)
+        {
+            int n = i;
+            bool on = chosen == n;
+            var box = new PhoneRect(room.X, i == 0 ? room.Y : room.Bottom - high, room.W, high);
+            var p = new PhonePart { Name = "set " + n, Kind = PhoneKind.Slot, Look = on ? PhoneLook.CardOn : PhoneLook.Card, Box = box, Row = "sets", Chosen = on, Tap = () => tap(n) };
+            var (lines, size) = Largest(n == 0 ? before : after, box.W - 4 * g, box.H - 2 * g);
+            Lines(p, lines, size, box.X + 2 * g, box.Y + (box.H - lines.Count * PhoneKit.LinePitch(size)) / 2);
+            items.Parts.Add(p);
+        }
     }
 
     int MaterialCell(int places) => Math.Min(M.S(176), (ContentOf(materials).W - (places - 1) * M.Gap) / places);

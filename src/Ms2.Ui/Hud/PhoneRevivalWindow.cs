@@ -192,7 +192,8 @@ public sealed class PhoneRevivalWindow : PhoneWindow
     {
         var p = Kit.Button(name, box, "", () => form.Revive(button), look, form.Takes(button) ? null : "", plan.LabelSize);
         var lines = plan.Labels[button - 1];
-        int size = plan.LabelSize, pitch = PhoneKit.LinePitch(size), y = box.Y + (box.H - lines.Count * pitch) / 2;
+        int size = plan.LabelSize, pitch = PhoneKit.LinePitch(size);
+        int y = (int)Math.Round(box.Y + (box.H - (lines.Count - 1) * pitch) / 2.0) - pitch / 2;       // a line's letters stand at half its pitch
         uint ink = PhoneKit.InkOn(p.Look);
         foreach (var runs in lines)
         {

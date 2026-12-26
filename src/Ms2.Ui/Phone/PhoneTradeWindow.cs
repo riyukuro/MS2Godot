@@ -272,30 +272,8 @@ public abstract class PhoneTradeWindow : PhoneWindow, IPhoneBagPage
     protected int LayAmount(int bottom, int count, int allowed, int most, string title, string yes, Action<int> set)
     {
         var c = ContentOf(SheetArea);
-        int g = M.Gap, step = M.Button, wide = Math.Max(M.S(190), M.Button);
-        const string row = "amount";
         bottom -= M.Button;
-        var box = new PhoneRect(c.X, bottom, c.W, M.Button);
-        void To(int n)
-        {
-            n = Math.Clamp(n, 1, allowed);
-            if (n != count) set(n);
-        }
-        PhonePart Step(string name, string label, int x, int by)
-        {
-            var p = Kit.Button(name, new PhoneRect(x, box.Y, step, box.H), label, () => To(count + by), size: M.Big, row: row);
-            p.Again = true;
-            return p;
-        }
-        SheetArea.Parts.Add(Step("fewer", "\u2212", box.X, -1));
-        var value = new PhonePart
-        {
-            Name = "amount", Kind = PhoneKind.Field, Look = PhoneLook.Field, Box = new PhoneRect(box.X + step + g, box.Y, box.W - 2 * step - wide - 3 * g, box.H), Row = row,
-            Tap = () => AskNumber(new PhoneNumberAsk(title, 1, allowed, count, yes, No, n => To((int)n))),
-        };
-        SheetArea.Parts.Add(Kit.Face(value, Shown(count), M.Big, PhoneKit.White));
-        SheetArea.Parts.Add(Step("one more", "+", value.Box.Right + g, 1));
-        SheetArea.Parts.Add(Kit.Button("most", new PhoneRect(box.Right - wide, box.Y, wide, box.H), MostLabel, () => To(most), size: M.Big, row: row));
-        return bottom - g;
+        AmountRow(SheetArea.Parts, new PhoneRect(c.X, bottom, c.W, M.Button), count, allowed, most, title, yes, No, set);
+        return bottom - M.Gap;
     }
 }

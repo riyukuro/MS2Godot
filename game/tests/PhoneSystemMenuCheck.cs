@@ -39,6 +39,7 @@ public partial class PhoneSystemMenuDriver : WindowDriver
         await Seconds(5);       // the name of the map stands over every window for a while
         await Pictures();
         await Cost(() => Open(false, 14), () => Menu.CloseAtOnce());
+        await LeavesNothing("Esc menu", () => { Open(false, 14); return Menu; }, () => Menu.Close());
         Open(false, 14);
         await Seconds(0.8);
         Check(Win != null, "the phone's page opens");
@@ -66,6 +67,11 @@ public partial class PhoneSystemMenuDriver : WindowDriver
         }
         Check(Win?.Menu.Channels.Count == 60, "with all its channels");
         await Look("again", Win, Canvas.Set);
+        Settings.StreamerMode = true;
+        await Seconds(0.5);
+        await Look("streamer", Win, Canvas.Set);
+        Settings.StreamerMode = false;
+        await Seconds(0.5);
         await Tap(Win, Win.Lines, "Resume");
         Check(await Until(() => Menu == null), "back to the game closes it");
         Open(false, 3);

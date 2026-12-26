@@ -82,6 +82,7 @@ public partial class PhoneRevivalDriver : RevivalDriver
         await Pictures();
         await Follows();
         await Cost(() => Open(Meso), () => Dialog.Close());
+        await LeavesNothing("revival", () => { Open(Meso); return Dialog; }, () => Dialog.Close());
         await Forms(("meso", Meso), ("merat", Merat), ("coupon", WithCoupon), ("free", FreeOnly));
         if (Fails > 0 && Win == null) return;
         Open(Meso);
@@ -159,5 +160,9 @@ public partial class PhoneRevivalDriver : RevivalDriver
         await Seconds(0.2);
     }
 
-    protected override Task Looks() => Forms(("meso", Meso), ("coupon", WithCoupon));
+    protected override Task Looks()
+    {
+        Quiet();        // the name of the map, which every language's new HUD shows again
+        return Forms(("meso", Meso), ("coupon", WithCoupon));
+    }
 }

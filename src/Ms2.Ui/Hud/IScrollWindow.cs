@@ -8,7 +8,34 @@ namespace Ms2.Ui.Hud;
 public enum ScrollKind { TakeBack, Enchant, Exchange, Upgrade, Extract, PetExtract, Remake, Repack, Socket }
 
 /// <summary>What lies in one of the window's slots: the stage's name of the slot, the text the movie has under it.</summary>
-public readonly record struct ScrollSlot(string Binding, string Name = "");
+public readonly record struct ScrollSlot(string Binding, string Name = "")
+{
+    /// <summary>The second text under it: the level its item is for.</summary>
+    public string Level { get; init; } = "";
+    /// <summary>The slot shows what an item is that nobody has yet; its name where a layout has room for it.</summary>
+    public string Shows { get; init; }
+}
+
+/// <summary>How many the scroll is used for at once, and between what the player can choose.</summary>
+public sealed record ScrollCount(int Value, int Least, int Most, bool Open);
+
+/// <summary>A value of the item as it is and as it will be.</summary>
+public readonly record struct ScrollChange(string Name, string Before, string After);
+
+/// <summary>The values of the item in one text, under a line that says what they are; each can be kept as it is where <paramref name="Open"/>.</summary>
+public sealed record ScrollValues(string Text, int Count, IReadOnlyList<int> Kept, bool Open)
+{
+    public bool Keeps(int row)
+    {
+        foreach (int kept in Kept) if (kept == row) return true;
+        return false;
+    }
+    public bool Equals(ScrollValues o) => o != null && Text == o.Text && Count == o.Count && Open == o.Open && Kept.SequenceEqual(o.Kept);
+    public override int GetHashCode() => HashCode.Combine(Text, Count, Open);
+}
+
+/// <summary>The values as they were and as they would be: the player takes one of them.</summary>
+public sealed record ScrollChoice(string Before, int BeforeCount, string After, int AfterCount, int Chosen);
 
 /// <summary>All a window shows, made anew by its controller whenever something changes.</summary>
 public sealed record ScrollBoard
@@ -24,6 +51,14 @@ public sealed record ScrollBoard
     public IReadOnlyList<ScrollSlot> Slots { get; init; } = [];
     /// <summary>The texts by the names of the movie's fields. A field without one keeps what its layout says.</summary>
     public IReadOnlyList<(string Field, string Text)> Texts { get; init; } = [];
+    /// <summary>The text of <see cref="ScrollPlan.Grows"/>, also while it is not out: the window keeps the height it has from it.</summary>
+    public string Longest { get; init; } = "";
+    /// <summary>What the scroll changes of the item, a value each.</summary>
+    public IReadOnlyList<ScrollChange> Changes { get; init; } = [];
+    public ScrollValues Values { get; init; }
+    public ScrollChoice Choice { get; init; }
+    /// <summary>How many; null for a scroll that is used once.</summary>
+    public ScrollCount Count { get; init; }
     /// <summary>The button's text and, where the scroll is not all it costs, the price on it.</summary>
     public string Label { get; init; } = "";
     public string Price { get; init; }
@@ -82,14 +117,24 @@ public abstract class ScrollDialogController : UiController
 
     /// <summary>The large button.</summary>
     public abstract void Press();
-    /// <summary>The button asks before it does anything.</summary>
+    /// <summary>The button asks before it does anything, or what it does now costs nothing.</summary>
     public virtual bool AsksFirst => false;
+    /// <summary>The player leaves the window.</summary>
+    public virtual void Leave() => Close();
     /// <summary>An item of the bag is put in, or taken out again when it is in already.</summary>
     public abstract void Pick(long uid);
     /// <summary>The slot's item goes back into the bag.</summary>
     public abstract void TakeOut(string binding);
+    /// <summary>How many are made at once.</summary>
+    public virtual void SetCount(int count) { }
+    /// <summary>A value is kept as it is, or no longer.</summary>
+    public virtual void ToggleLock(int row) { }
+    /// <summary>The values as they were, 0, or as they would be, 1, are the ones to take.</summary>
+    public virtual void Choose(int set) { }
     /// <summary>The scroll can be used on the item.</summary>
     protected abstract bool Fits(Item item);
+    /// <summary>The item stands before the others in the list of what can go in.</summary>
+    protected virtual bool ListedFirst(Item item) => false;
     /// <summary>The bag's items of the tab the scroll's items are in.</summary>
     public Func<IEnumerable<Item>> BagItems = static () => [];
 
@@ -103,7 +148,11 @@ public abstract class ScrollDialogController : UiController
     {
         if (Native == null || IsClosed || Host?.Entity == null || Board() is not { } board) return;
         choices.Clear();
-        if (Native.ListsBag) foreach (var item in BagItems()) if (Fits(item)) choices[ChoiceSlot(item.Uid)] = item;
+        if (Native.ListsBag)
+        {
+            foreach (var item in BagItems()) if (ListedFirst(item)) choices[ChoiceSlot(item.Uid)] = item;
+            foreach (var item in BagItems()) if (!ListedFirst(item) && Fits(item)) choices[ChoiceSlot(item.Uid)] = item;
+        }
         Native.Show(board with { Choices = [.. choices.Keys] });
     }
 
@@ -111,16 +160,20 @@ public abstract class ScrollDialogController : UiController
     string ChoiceSlot(long uid) => TypeName + "_Choice." + uid.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The item in one of the window's own slots, null for none.</summary>
-    protected abstract Item SlotItem(string binding);
+    protected abstract Item ItemIn(string binding);
     /// <summary>What an item's slot and its tooltip show (ItemScrollSlot's flags, ASTooltip's).</summary>
     protected abstract (int Slot, int Tooltip) ItemFlags { get; }
 
-    Item InSlot(string binding) => binding == null ? null : choices.TryGetValue(binding, out var item) ? item : SlotItem(binding);
+    Item InSlot(string binding) => binding == null ? null : choices.TryGetValue(binding, out var item) ? item : ItemIn(binding);
     public long ItemAt(string binding) => InSlot(binding)?.Uid ?? 0;
 
     /// <summary>The members of a slot's object; false for an empty slot.</summary>
     public virtual bool SlotMembers(string binding, List<(string, object)> members) =>
-        Model != null && InSlot(binding) is { } item && ItemSlot.Build(members, item, Model.HasLocalPlayer, ItemFlags.Slot, Model, Model.ItemSlotSources);
+        Model != null && InSlot(binding) is { } item
+        && ItemSlot.Build(members, item, Model.HasLocalPlayer, choices.ContainsKey(binding) ? ItemFlags.Slot & ~WearerFlag : ItemFlags.Slot, Model, Model.ItemSlotSources);
+
+    /// <summary>ASSlot's mark of gear the player cannot wear. In the phone's list it would say that the scroll cannot be used on it.</summary>
+    const int WearerFlag = 4;
 
     /// <summary>What a slot says about its item, null for nothing.</summary>
     public virtual IDictionary<string, object> TipOf(string binding)
@@ -137,6 +190,8 @@ public abstract class ScrollDialogController : UiController
     MessageBoxData question;
     /// <summary>A question of this window is on the screen, or waits behind another one: nothing is asked or sent beside it.</summary>
     public bool Asking => question != null && BoxShown(question);
+    /// <summary>The item the open question is about; 0 for none.</summary>
+    protected long AskedAbout => Asking ? question.ItemUid : 0;
     public Func<MessageBoxData, bool> BoxShown = MessageBoxQueue.Contains;
     /// <summary>Takes back the box of this window.</summary>
     public Action<MessageBoxData> CloseBox = MessageBoxQueue.Withdraw;
@@ -152,6 +207,8 @@ public abstract class ScrollDialogController : UiController
     {
         var box = question;
         question = null;
-        if (box != null && BoxShown(box)) CloseBox(box);
+        if (box == null) return;
+        box.Callback = static (_, _) => true;
+        if (BoxShown(box)) CloseBox(box);
     }
 }

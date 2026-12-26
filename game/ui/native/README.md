@@ -157,4 +157,7 @@ and its button are; everything else is taken from the movie's layout by the name
 
 - A controller derives from `ScrollDialogController` and makes one `ScrollBoard`. `ScrollWindowState` has the rules of the button,
   `ScrollWindow` and `PhoneScrollWindow` the two layouts, `ScrollCanvas` draws any of them.
-- A new kind needs a plan in `ScrollPlan.All`, a `ScrollStage` in the hud and a step in `scroll_window`.
+- `ItemScrollController` has the rules of spending: `Begins` before a request, `Answered` or `Refused` after it, `Unanswered` for the
+  look that comes next. A controller sends nothing without them.
+- Texts under each other (`ScrollPlan.Flow`) push the button down; `ScrollWindow.Taller` says by how much.
+- A new kind needs a plan in `ScrollPlan.All`, a `ScrollStage` in the hud, a rig in `ItemScrollWindowTests` and a step in `scroll_window`.

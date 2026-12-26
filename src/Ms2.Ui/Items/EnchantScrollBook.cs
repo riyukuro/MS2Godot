@@ -66,6 +66,10 @@ public sealed class EnchantScrollBook
     public event Action<long> Succeeded;
     /// <summary>FUN_141275260(id, 1, 1): a result code's notice id.</summary>
     public event Action<int> Notice;
+    /// <summary>The server has not done what it was asked: a code, or 0 when the item it speaks of is gone.</summary>
+    public event Action<int> Refused;
+    /// <summary>Whether the window still waits for what the server says of an item; without one every answer is shown.</summary>
+    public Func<long, bool> Expects { get; set; }
     /// <summary>vfunc_67: the window closes (code 1, or the box's OK).</summary>
     public event Action CloseRequested;
     /// <summary>The source slot or this slot needs a redraw (DragSlot::vfunc_10).</summary>
@@ -115,6 +119,7 @@ public sealed class EnchantScrollBook
     /// again with the item, then the setData.</summary>
     void Preview(EnchantScrollMessage.Preview p)
     {
+        if (Expects?.Invoke(p.ItemUid) == false) return;
         ItemUid = p.ItemUid;
         if (!p.Shown) return;
         Register(p.ItemUid);
@@ -127,13 +132,14 @@ public sealed class EnchantScrollBook
     {
         if (r.Code == 0)
         {
-            if (r.Item == null) return;     // :277
+            if (r.Item == null) { Refused?.Invoke(0); return; }     // :277
             StoreItem?.Invoke(r.Item);
             SlotChanged?.Invoke();
             Succeeded?.Invoke(r.ItemUid);
             return;
         }
         if (r.Code is >= 1 and <= 8) Notice?.Invoke(FirstNotice + r.Code - 1);
+        Refused?.Invoke(r.Code);
         if (r.Code == 1) Close();
     }
 

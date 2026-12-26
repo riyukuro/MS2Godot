@@ -116,6 +116,7 @@ public sealed class PhoneBreakWindow : PhoneWorkWindow
     /// <summary>How many pieces of a stack go in, asked over the bag.</summary>
     public bool AskCount(Item item, Action<int> done)
     {
+        MostLabel = Word("s_common_max_size", MostLabel);
         AskNumber(new PhoneNumberAsk(PhoneMarkup.Text(Word("s_msg_item_break", "")), 1, item.Count, item.Count,
             Word("s_word_ok", T("$s_ms2godot_shop_take")), Word("s_word_cancel", ""), n => done((int)n)));
         return true;

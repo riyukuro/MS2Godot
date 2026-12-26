@@ -1266,6 +1266,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         if (mode == 13 && InstrumentDialog?.Invoke() is { } play) { AddScoreFromBag(play, item); return; }   // case 13 (:1030-1055)
         if (mode == 15) { OpenItemRename(item); return; }                          // case 15 (:1068): FUN_141405440
         if (mode == 18) { if (Feature(0x8f) && ExtractionDrop != null) ExtractionDrop(item.Uid); return; }   // case 18 (:1009-1015)
+        if (mode == ScrollMode) { ScrollFor(item)?.Give(item.Uid); return; }
         if (mode == 14 && PetBagPut != null) { PetBagPut(item); return; }          // case 14 (:1056-1066): into the pet bag
         if (mode == 16)                                                   // case 16 (:1071-1078): no local player 0; a pet item is used
         {
@@ -2496,6 +2497,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         // 0x4f38, the pet dialog (:2015-2021): 16 for a pet item, else 14 while the pet inventory has slots
         if (head == PetDialogId && item.Data.IsPetItem) return 16;
         if (head == PetDialogId && PetBagSlots() > 0) return 14;
+        if (ScrollFor?.Invoke(item) != null) return ScrollMode;
         // 0x2711 (:2032-2039): 5 for an equip item with a skin on the codi tab (1) of the open dialog, feature 0x8e
         if (head == MyInfoDialogId && Feature(0x8e) && item.Data.Type == 1 && item.Data.HasSkinType && FindMyInfoDialog?.Invoke() is { Tab: 1 }) return 5;
         var d = item.Data;
@@ -2505,6 +2507,11 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
         if (d.IsGemItem) return 12;
         return 0;
     }
+
+    /// <summary>Ours: the item goes into the drawn window of a scroll that is open and can be used on it.</summary>
+    const int ScrollMode = 19;
+    /// <summary>That window (<see cref="ItemScrollController.For"/>), null for none.</summary>
+    public Func<Item, ItemScrollController> ScrollFor;
 
     /// <summary>The open window that the bag's items go to (<see cref="UseMode"/>), by its dialog id; 0 while there is none.</summary>
     public int ItemsGoTo => HeadDialog() is var head && (head == TradeBook.DialogId || head == Ms2.Ui.Shop.ShopController.UiId
@@ -2548,6 +2555,7 @@ public sealed partial class InventoryController : UiController, IInventoryBindin
             case 13: return Model.Tables.Common(0x761);
             case 17: return Common("s_msg_rclick_item_merge_revert");
             case 18: return Common("s_msg_rclick_item_extraction");
+            case ScrollMode: return ScrollFor(item)?.GiveHint is { } said ? Common(said) : "";
         }
         return "";
     }

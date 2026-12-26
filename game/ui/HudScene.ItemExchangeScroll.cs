@@ -13,18 +13,19 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     ItemExchangeScrollDialogController itemExchangeScroll;   // from open until the close
-    MovieDialog itemExchangeScrollMovie;                     // the movie, from open until the unload
+    readonly ScrollStage itemExchangeScrollStage = new();
     Action unwatchItemExchangeScroll;
 
     bool ItemExchangeScrollOpen => itemExchangeScroll != null && !itemExchangeScroll.IsClosed;
 
-    /// <summary>UIItemExchangeScrollDialog::vfunc_79 (@0x140f51360), the dialog's RecvOp entry: the loaded window only.</summary>
+    /// <summary>UIItemExchangeScrollDialog::vfunc_79 (@0x140f51360), the dialog's RecvOp entry: the loaded window; a closed one only counts
+    /// what it had asked for.</summary>
     void WatchItemExchangeScroll()
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         void On(ItemExchangePacket p)
         {
-            if (ItemExchangeScrollOpen) itemExchangeScroll.OnPacket(p);
+            itemExchangeScroll?.OnPacket(p);
         }
         live.ItemExchangeReceived += On;
         unwatchItemExchangeScroll = () =>
@@ -32,16 +33,8 @@ public partial class HudScene
             live.ItemExchangeReceived -= On;
             if (ItemExchangeScrollOpen) itemExchangeScroll.Close();
             itemExchangeScroll = null;
-            UnloadItemExchangeScroll();
+            itemExchangeScrollStage.Drop?.Invoke();
         };
-    }
-
-    void UnloadItemExchangeScroll()
-    {
-        if (itemExchangeScrollMovie == null) return;
-        itemExchangeScrollMovie.Host.Unload();
-        itemExchangeScrollMovie.QueueFree();
-        itemExchangeScrollMovie = null;
     }
 
     /// <summary>The use handler's SetScrollItem and CUIService::OpenDialog(0x4f14): the movie loads, and its OnLoadComplete
@@ -49,14 +42,22 @@ public partial class HudScene
     void OpenItemExchangeScroll(Item scroll)
     {
         if (scroll == null) return;
-        UnloadItemExchangeScroll();
         var live = Ms2Godot.Net.LiveSession.Instance;
+        OpenItemExchangeScroll(live, uid => live != null ? ScrollItem(live, uid) : uid == scroll.Uid ? scroll : null, new(scroll.Uid));
+    }
+
+    void OpenItemExchangeScroll(Ms2Godot.Net.LiveSession live, Func<long, Item> find, ItemScrollController.Held held)
+    {
         var c = new ItemExchangeScrollDialogController
         {
+            TakeOver = held,
             IsGms2 = live?.GameProfile.IsGms2 == true,
-            ScrollUid = scroll.Uid,
+            ScrollUid = held.Scroll,
             Send = p => live?.SendItemExchangeScroll(p),
-            FindItem = uid => live != null ? ScrollItem(live, uid) : uid == scroll.Uid ? scroll : null,
+            FindItem = find,
+            BagItems = () => live == null ? [] : BagOf(live, Gear),
+            ServerTime = () => live.ServerTime,
+            Rows = hudModel.Tables.ExchangeScroll,
             CountById = BagCountUnlocked,   // GetItemCountByFilter with m_extra 1 (uiitemexchangescrolldialog.cpp:266, :343, :400, :418)
             CountByTag = BagCountOfTag,
             Money = () => hudModel.HasLocalPlayer ? hudModel.Player.Mesos : 0,
@@ -66,25 +67,28 @@ public partial class HudScene
             ShiftHeld = () => Input.IsKeyPressed(Key.Shift),
         };
         c.NoticeText += SystemNoticeText;
-        c.Unloaded += UnloadItemExchangeScroll;
-        itemExchangeScroll = c;
-        BindBoxAnswers();
-        itemExchangeScrollMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        GD.Print($"item exchange scroll: load={itemExchangeScrollMovie.Loaded} row={c.Row?.Id ?? 0} type={c.Row?.Type ?? 0}");
-        uiRoot.AddChild(itemExchangeScrollMovie);
+        ShowItemExchangeScroll(c, now => OpenItemExchangeScroll(live, find, now));
+    }
+
+    void ShowItemExchangeScroll(ItemExchangeScrollDialogController c, Action<ItemScrollController.Held> again)
+    {
+        // a window that is still open leaves first, and what it had asked for is still answered
+        if (ItemExchangeScrollOpen) itemExchangeScroll.Close();
+        if (c.TakeOver?.More == null) c.Owed = itemExchangeScroll?.Owed ?? 0;
+        ShowItemScroll(itemExchangeScrollStage, itemExchangeScroll = c, again);
+        GD.Print($"item exchange scroll: load={itemExchangeScrollStage.Movie?.Loaded} row={c.Row?.Id ?? 0} type={c.Row?.Type ?? 0}");
     }
 
     // ---- the scripted live run's hooks ----------------------------------------------------------------------------------
 
     /// <summary>The window is open with its movie loaded.</summary>
-    public bool ItemExchangeScrollOpenScripted() => ItemExchangeScrollOpen && itemExchangeScrollMovie?.Loaded == true;
+    public bool ItemExchangeScrollOpenScripted() => ItemExchangeScrollOpen && itemExchangeScrollStage.Movie?.Loaded == true;
 
     /// <summary>A movie command as the movie raises it (onOk with a count).</summary>
     public bool ItemExchangeScrollCallScripted(params object[] call)
     {
         if (!ItemExchangeScrollOpenScripted()) return false;
-        itemExchangeScrollMovie.Player.External?.Invoke(itemExchangeScrollMovie.Host.Id, call);
-        return true;
+        return CallScroll(itemExchangeScrollStage, itemExchangeScroll, call);
     }
 
     /// <summary>The window's state for the run's log: open, the row, its type, the target and the ok button.</summary>

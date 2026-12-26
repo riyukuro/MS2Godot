@@ -30,6 +30,8 @@ public sealed class AutoReviveBar : IDrawnWindow
     public bool Dirty { get; private set; } = true;
     /// <summary>The figure over the band, 0 for none.</summary>
     public int Number { get; private set; }
+    /// <summary>The frame, from 0, that has a figure in the movie's clip of figures: it goes from nine down.</summary>
+    public static int FrameOf(int number) => (int)MostShown - number;
 
     public void Show(uint seconds)
     {

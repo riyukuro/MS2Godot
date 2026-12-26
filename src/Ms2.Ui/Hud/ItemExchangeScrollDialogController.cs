@@ -15,7 +15,7 @@ namespace Ms2.Ui.Hud;
 /// an upgrade row takes an equip dropped on its slot (ItemExchangeSlot, the server answering with the ingredients). onOk sends
 /// the count; the server's result closes the window on success.
 /// </summary>
-public sealed class ItemExchangeScrollDialogController : UiController, IItemScrollSlotOwner
+public sealed partial class ItemExchangeScrollDialogController : ItemScrollController, IItemScrollSlotOwner
 {
     public override string Movie => "uiitemexchangescrolldialog";
     protected override bool TweenEnabled => true;   // UIItemExchangeScrollDialog ctor: SetTweenEnabled(1) (uiitemexchangescrolldialog.cpp:122)
@@ -51,6 +51,8 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     public Func<long, Item> FindItem = _ => null;
     /// <summary>GetItemCountByFilter (an item id) and GetItemCountByTag (a tag) of the inventory.</summary>
     public Func<int, int> CountById = _ => 0, CountByTag = _ => 0;
+    /// <summary>The rows by their numbers: which window opens is asked before it has its tables.</summary>
+    public Func<int, ItemExchangeScrollData> Rows;
     /// <summary>DAT_143ab2898: the held meso.</summary>
     public Func<long> Money = () => 0;
     /// <summary>CGameEventValueExchangeScrollSale::Get: the sale rate (per 10000) of a row id.</summary>
@@ -72,7 +74,6 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     readonly List<string> infoKeys = new();
     readonly Dictionary<string, (long Target, Item Item)> dragKeys = new();
     readonly List<string> dragOrder = new();
-    bool closing;
 
     string T(string key) => Model?.Tables.Common(key) ?? "";
     string Fmt(string key, params object[] a) => ClientFormat.Format(T(key), a);
@@ -89,8 +90,11 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
         base.OnLoadComplete();
         if (Host?.Entity == null) return;
         Row = FindRow();
+        GoOn();
         SetData();
+        if (TargetUid != 0) WriteTarget();
         BindDebugButtons();
+        Resume();
     }
 
     /// <summary>FUN_140f53a70 (@0x140f53a70): the row of the scroll's first function argument when its function is
@@ -99,7 +103,7 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     {
         var d = FindItem(ScrollUid)?.Data;
         if (d == null || d.FunctionName != "ItemExchangeScroll") return null;
-        return Model?.Tables.ExchangeScroll(d.FunctionArgInt(0, 0));
+        return Rows != null ? Rows(d.FunctionArgInt(0, 0)) : Model?.Tables.ExchangeScroll(d.FunctionArgInt(0, 0));
     }
 
     /// <summary>vfunc_26 (@0x140f50f80): the info and drag slots destroyed, the uids and rows reset, the status listener off.</summary>
@@ -107,6 +111,7 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     {
         if (closing) return;
         closing = true;
+        LeaveOwed();
         ClearSlots();
         ScrollUid = 0;
         TargetUid = 0;
@@ -161,14 +166,17 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     /// </summary>
     public void SendExchange(int count)
     {
+        if (!Ready) return;
         if (count == 0) { Notice(ItemExchangeScroll.CountCheck); return; }
         int err = ErrorCode((uint)count);
         if (err != 0) { Notice(err); return; }
-        Send(new ItemExchangeScrollRequest(ScrollUid, TargetUid, count));
+        if (Begins(TargetUid != 0 ? TargetUid : ScrollUid)) Send(new ItemExchangeScrollRequest(ScrollUid, TargetUid, count));
     }
 
-    /// <summary>GetExchangeErrorCode (@0x140f52520).</summary>
-    public int ErrorCode(uint n) => ItemExchangeScroll.Check(Row, Sale, Money(), CountById, CountByTag, n);
+    /// <summary>GetExchangeErrorCode (@0x140f52520). Ours: the original leaves what the server asks for an upgrade to the server, which
+    /// refuses with the same code; the window shows what is missing, so it is not asked for.</summary>
+    public int ErrorCode(uint n) => ItemExchangeScroll.Check(Row, Sale, Money(), CountById, CountByTag, n) is var code && code == ItemExchangeScroll.Ok && Row.Type == ItemExchangeScroll.TypeUpgrade
+        && Ingredients is { } asked && asked.Any(i => ItemExchangeScroll.Have(i, CountById, CountByTag) < i.Count * n) ? ItemExchangeScroll.CountInvalid : code;
 
     /// <summary>CanExchange (@0x140f524d0).</summary>
     public bool CanExchange(uint n) => ErrorCode(n) == 0;
@@ -193,11 +201,12 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     /// (FUN_140f55670; 0 closes), 3 the ingredient counts again (UpdateIngredientCounts).</summary>
     public void OnPacket(ItemExchangePacket p)
     {
+        if (ForAWindowBefore(p) || closing) return;
         switch (p.Kind)
         {
-            case 0: OnTarget(p); break;
-            case 2: if (!Notice(p.Result)) Close(); break;
-            case 3: UpdateIngredientCounts(); break;
+            case 0: if (Expected(p.TargetUid)) OnTarget(p); break;
+            case 2: OnResult(p.Result); break;
+            case 3: UpdateIngredientCounts(); Refresh(); break;
         }
     }
 
@@ -210,16 +219,23 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     {
         Ingredients = p.Ingredients.Select(i => new MasteryRecipeTable.Ingredient(i.ItemId, i.Count, ItemTags.FromWire(i.Tag, IsGms2))).ToList();
         if (FindItem(p.ScrollUid) == null) return;
-        if (FindItem(p.TargetUid) is not { } target) return;
+        if (FindItem(p.TargetUid) == null) return;
         if (Row == null || Host?.Entity == null) return;
+        TargetUid = p.TargetUid;
+        WriteTarget();
+        BindDebugButtons();
+        Refresh();
+    }
+
+    void WriteTarget()
+    {
+        if (Native != null || Ingredients == null || FindItem(TargetUid) is not { } target) return;
         var obj = new List<(string, object)> { ("type", "upgrade"), ("isReady", 0), ("price", NumberText.MesoText(TotalMeso(1).ToString(CultureInfo.InvariantCulture))) };
         WriteRefSlot(Row.RequireEquip, "recipe", obj, 0xc, 1, target);
         WriteRefSlot(Row.Exchange, "exchange", obj, 6, 1, target);
         for (int i = 0; i < Ingredients.Count; i++) WriteIngredientSlot(Ingredients[i], $"require{i + 1}", obj, 1, 1);
         Host.Invoke("setData", Host.Obj(obj.ToArray()));
         SetOk(CanExchange(1));
-        TargetUid = p.TargetUid;
-        BindDebugButtons();
     }
 
     /// <summary>
@@ -229,7 +245,7 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     /// </summary>
     public void UpdateIngredientCounts()
     {
-        if (Host?.Entity == null || Row == null) return;
+        if (Native != null || Host?.Entity == null || Row == null) return;
         if (ScrollClip is not { } scroll) return;
         var list = Row.Type == ItemExchangeScroll.TypeUpgrade ? Ingredients : Row.Require;
         if (list == null) return;
@@ -255,14 +271,16 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     /// <summary>vfunc_oa0_11 (@0x140f51460): the status listener (the meso changed) runs FUN_140f56180.</summary>
     public override void OnStatus(StatusEvent e)
     {
-        if (StatusRegistered && e == StatusEvent.Meso) RefreshMax();
+        if (e != StatusEvent.Meso) return;
+        if (Native != null) Refresh();
+        else if (StatusRegistered) RefreshMax();
     }
 
     /// <summary>FUN_140f56180 (@0x140f56180): m_scroll.updateData({itemMaxCount: max(GetMaxMakeCount, 1)}), ok =
     /// CanExchange(GetMakeCount()).</summary>
     public void RefreshMax()
     {
-        if (Host?.Entity == null || ScrollClip is not { } scroll) return;
+        if (Native != null || Host?.Entity == null || ScrollClip is not { } scroll) return;
         Host.Invoke(scroll, "updateData", Host.Obj(("itemMaxCount", Math.Max(MaxMakeCount(), 1))));
         SetOk(CanExchange((uint)MakeCount()));
     }
@@ -277,7 +295,7 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     /// </summary>
     public void SetData()
     {
-        if (Row == null || Host?.Entity == null) return;
+        if (Native != null || Row == null || Host?.Entity == null) return;
         var obj = new List<(string, object)>();
         bool enable = false;
         string title = "";
@@ -299,12 +317,13 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
                 break;
         }
         int sale = Sale;
-        obj.Add(("event", sale != 0 ? Fmt("s_itemslot_exchange_money_sale_desc", (float)(uint)sale / 100.0f) : ""));
+        obj.Add(("event", SaleText(sale)));
         Host.Invoke("setData", Host.Obj(obj.ToArray()));
         SetOk(enable);
         if (Host.Child("m_title") is { } t) Host.Set(t, "text", Localize(title));
     }
 
+    string SaleText(int sale) => sale != 0 ? Fmt("s_itemslot_exchange_money_sale_desc", (float)(uint)sale / 100.0f) : "";
     string Localize(string s) => Host?.Player?.Translate?.Invoke(s) ?? s;
 
     /// <summary>The count the window opens with: 1; an exchange that costs no meso opens with the most. The GMS2 client
@@ -320,7 +339,7 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     void WriteCounted(List<(string, object)> obj, string type, bool exchangeDefault)
     {
         int max = Math.Max(MaxMakeCount(), 1), min = 1;
-        int def = DefaultCount(IsGms2, exchangeDefault, TotalMeso(1), max);
+        int def = made > 0 ? Math.Min(made, max) : DefaultCount(IsGms2, exchangeDefault, TotalMeso(1), max);
         obj.Add(("type", type));
         WriteRefSlot(Row.Receipe, "recipe", obj, 0x11, def, null);
         WriteRefSlot(Row.Exchange, "exchange", obj, 2, def, null);
@@ -346,11 +365,15 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
         obj.Add(("price", NumberText.MesoText(TotalMeso(1).ToString(CultureInfo.InvariantCulture))));
         WriteRefSlot(Row.RequireEquip, "recipe", obj, 0xc, 1, null);
         WriteRefSlot(Row.Exchange, "exchange", obj, 6, 1, null);
-        string notify = Fmt("s_itemslot_exchange_upgrade_notify", Model.Tables.ItemName(Row.RequireEquip.Id));
+        obj.Add(("warning", WarningText()));
+        obj.Add(("notify", NotifyText()));
+    }
+
+    string WarningText() => Fmt("s_itemslot_exchange_upgrade_warning", Row.MaxGrade);
+    string NotifyText()
+    {
         var words = Model.Tables.ReservedWords;
-        notify = words.ReplaceValueWords(words.ReplaceObjectWords(notify), PlayerName());
-        obj.Add(("warning", Fmt("s_itemslot_exchange_upgrade_warning", Row.MaxGrade)));
-        obj.Add(("notify", notify));
+        return words.ReplaceValueWords(words.ReplaceObjectWords(Fmt("s_itemslot_exchange_upgrade_notify", Model.Tables.ItemName(Row.RequireEquip.Id))), PlayerName());
     }
 
     /// <summary>
@@ -537,9 +560,8 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     /// (FUN_140f52c80), the slot pushed.</summary>
     public void ClearSlot(string slot)
     {
-        if (!dragKeys.TryGetValue(slot, out var s)) return;
-        dragKeys[slot] = (s.Target, null);
-        SetData();
+        if (Holding || !IsDragSlot(slot)) return;
+        Empty();
         Host?.Push(slot);
     }
 
@@ -563,7 +585,7 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
         return tip.Fill(s.Item) ? tip.Data : new AsTooltip();
     }
 
-    public bool IsDragSlot(string name) => name != null && dragKeys.ContainsKey(name);
+    public bool IsDragSlot(string name) => name != null && (Native != null ? name == TargetSlot && Upgrades : dragKeys.ContainsKey(name));
     public void RefreshSlot(string name) { if (IsDragSlot(name)) Host?.Push(name); }
     public void SlotDragStarted(string name) { }
     public bool ScrollSlotDroppedOnBag(string source)
@@ -579,9 +601,9 @@ public sealed class ItemExchangeScrollDialogController : UiController, IItemScro
     /// slot's scroll and the item; the source pushed.</summary>
     public void SlotDroppedOn(string name, string source, IDragSlotOwner sourceOwner)
     {
-        if (dragKeys.TryGetValue(name, out var s) && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid
+        if (IsDragSlot(name) && sourceOwner is IInvenSlotOwner inv && inv.InvenSlotUid(source) is long uid
             && FindItem(uid) is { } item)
-            Send(new ItemExchangeTargetRequest(s.Target, item.Uid));
+            Offer(item.Uid);
         sourceOwner?.RefreshSlot(source);
     }
 }

@@ -177,6 +177,8 @@ public class PetExtractionScrollDialogTests
         r.Make(PetUid, r.PetItemId);
         var record = new EquipItem { Id = (int)r.Model.Tables.GemPetSkinBaseItemID, Uid = BadgeUid, GemType = 11 };
         var badge = r.Make(BadgeUid, record.Id, record);
+        r.C.DropPet(PetUid);
+        r.C.OnConfirmUseScroll(0);
         r.C.OnResult(new PetSkinBadge(PetSkinBadge.Extracted, PetUid, BadgeUid, (int)r.Pet.Id));
         Assert.That(record.GemPetId, Is.EqualTo((int)r.Pet.Id), "CGemPetSkin::vfunc_3");
         Assert.That(r.Notices, Is.EqualTo(new[] { "made item" + badge.ItemId }));
@@ -189,12 +191,18 @@ public class PetExtractionScrollDialogTests
         foreach (var (result, key) in new[] { (2, "s_petextraction_inventoryfull"), (3, "s_petextraction_invalid"), (9, "s_petextraction_invalid") })
         {
             var r = new Rig();
+            r.Make(PetUid, r.PetItemId);
+            r.C.DropPet(PetUid);
+            r.C.OnConfirmUseScroll(0);
             r.C.OnResult(new PetSkinBadge((byte)result, 0, 0, 0));
             Assert.That(r.Notices, Is.EqualTo(new[] { key }), "result " + result);
             Assert.That(r.WasClosed, Is.True);
         }
         // a made badge the inventory has not: no notice, still the close
         var q = new Rig();
+        q.Make(PetUid, q.PetItemId);
+        q.C.DropPet(PetUid);
+        q.C.OnConfirmUseScroll(0);
         q.C.OnResult(new PetSkinBadge(0, PetUid, BadgeUid, 1));
         Assert.That((q.Notices.Count, q.WasClosed), Is.EqualTo((0, true)));
     }

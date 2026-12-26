@@ -260,8 +260,26 @@ public partial class MessageBoxTests
         overlap = 2;
         c.Update(10000);
         Assert.That((MessageBoxQueue.Current() == other, MessageBoxQueue.Count, question.Msg), Is.EqualTo((true, 1, "price 40")));
+        Assert.That(s.Window.Box.Message, Is.EqualTo("other"), "the box over it keeps its own text");
         c.Close();
         Assert.That((MessageBoxQueue.Current() == other, MessageBoxQueue.Count), Is.EqualTo((true, 0)));
+    }
+
+    /// <summary>The second press of a double click on a way back is no answer to the question the first one brought.</summary>
+    [Test, GameData]
+    public void TheRevivalQuestionTakesNoSecondPressOfADoubleClick()
+    {
+        var s = Drawn();
+        MessageBoxQueue.Layer.PlayerInputNow = () => true;
+        var c = new RevivalDialogController { CommonById = _ => "price {0}", CommonByKey = k => k };
+        c.Env.Field = () => new RevivalField(0, 1, false, false);
+        var stage = new RevivalWindowHost(c);
+        Assert.That(new UiHost(stage.Player, c, s.Movie.Model).Load(), Is.True);
+        var (x, y, w, h) = stage.Window.ButtonBox(2);
+        stage.Window.MouseDown(x + w / 2, y + h / 2);
+        stage.Window.MouseUp(x + w / 2, y + h / 2, false);
+        Assert.That((MessageBoxQueue.Current() != null, MessageBoxQueue.Layer.InputGuarded), Is.EqualTo((true, true)));
+        c.Close();
     }
 
     Func<string, string> commonByKeyBefore;

@@ -368,6 +368,19 @@ public sealed partial class ModelMesh
         c.HairMorph = null;
         return c;
     }
+
+    /// <summary>A copy of a mesh with a <see cref="CapMorph"/> or <see cref="HairMorph"/> with every target at <paramref name="weight"/>
+    /// (<see cref="CapPlacementMath.MorphedPositions"/>), as <see cref="WithPositions"/>; an outside reader that holds the mesh makes it.</summary>
+    public ModelMesh AtWeight(float weight)
+    {
+        if (Geometry?.Weighted(weight) is not { } made) return WithPositions(CapPlacementMath.MorphedPositions(HairMorph ?? CapMorph, weight));
+        var c = (ModelMesh)MemberwiseClone();
+        c.Geometry = made;
+        c.positions = null;
+        c.CapMorph = null;
+        c.HairMorph = null;
+        return c;
+    }
     public string Material;               // active Gamebryo material name (MS2CharacterSkinMaterial, ...), or null
     /// <summary>The client swaps this mesh to MS2AlphaBoostMaterial when the model of a Mesh or Actor entity loads
     /// (<see cref="ModelData.AlphaBoost"/>; FUN_141567000 @0x141567000, unit_141567000.cpp:112-124): field statics and
@@ -509,10 +522,64 @@ public sealed class MorphAnim
 {
     public float Start, Stop, Frequency = 1f, Phase;
     public bool Clamp;
-    public float[][] Deltas;     // per target 1..: xyz offset per vertex, the mesh's own space
-    public float[] Base;         // target 0 when the mesh's Positions are not it (ModelMesh.AnyMorph of a baked morph), else null
+    /// <summary>Per target 1..: xyz offset per vertex, the mesh's own space.</summary>
+    public float[][] Deltas { get => deltas ?? Out(); set => deltas = value; }
+    /// <summary>Target 0 when the mesh's Positions are not it (<see cref="ModelMesh.AnyMorph"/> of a baked morph), else null.</summary>
+    public float[] Base { get { if (first == null && held != null && !firstIsMesh) Out(); return first; } set => first = value; }
     public float[] Static;       // per target 1..: its weight where Weights has no keys
     public FloatAnim[] Weights;  // per target 1..: its keys (KeyType, Times, Values, tangents; time fields unused), or null
+
+    float[][] deltas;
+    float[] first;
+    MeshGeometry held;
+    bool firstIsMesh;
+
+    /// <summary>Takes the targets as an outside reader holds them: <see cref="Deltas"/> and <see cref="Base"/> copy them out when
+    /// something asks, once.</summary>
+    /// <param name="firstIsMesh">the mesh's Positions are target 0</param>
+    internal void Hold(MeshGeometry geometry, bool firstIsMesh)
+    {
+        (held, this.firstIsMesh) = (geometry, firstIsMesh);
+        var w = new float[geometry.Count(MeshArray.TargetWeights)];
+        geometry.Copy(MeshArray.TargetWeights, w);
+        Static = w[1..];
+    }
+
+    // two threads may ask at once: both copies are equal
+    float[][] Out()
+    {
+        if (held == null) return null;
+        var all = new float[held.Count(MeshArray.Targets)];
+        held.Copy(MeshArray.Targets, all);
+        int n = all.Length / (Static.Length + 1);
+        if (!firstIsMesh) first = all[..n];
+        var d = new float[Static.Length][];
+        for (int t = 0; t < d.Length; t++) d[t] = all[((t + 1) * n)..((t + 2) * n)];
+        return deltas = d;
+    }
+}
+
+/// <summary>What a mesh's NiMorphMeshModifier and its controller say of its targets (ModelData.MorphOf); the targets themselves are the
+/// reader's of the vertex arrays to take.</summary>
+public sealed class MorphRule
+{
+    /// <summary>The morph the mesh gets, without its targets and fixed weights.</summary>
+    internal MorphAnim Anim;
+    /// <summary>One for each target (the first of no use): its fixed weight, not a number where the file's own MORPHWEIGHTS holds.</summary>
+    public float[] Weights { get; init; }
+    /// <summary>The positions are target 0 alone: the shader adds the others by their keys. Else the fixed weights are in them.</summary>
+    public bool FirstOnly { get; init; }
+    internal bool Keyed, Cap, Hair;
+    /// <summary>The mesh keeps its targets: something draws them at other weights.</summary>
+    public bool Kept => Keyed || Cap || Hair;
+
+    internal void Give(ModelMesh mesh)
+    {
+        if (Cap) mesh.CapMorph = Anim;
+        else if (Hair) mesh.HairMorph = Anim;
+        else mesh.AnyMorph = Anim;
+        if (FirstOnly) mesh.Morph = Anim;
+    }
 }
 
 /// <summary>A looping float controller's time mapping and NiFloatData keys (see <see cref="AlphaAnim"/>).</summary>
@@ -1260,29 +1327,22 @@ public sealed class ModelData
     /// STILL-OPEN: absolute targets, morphed normals (FLAG_UPDATENORMALS), skinned morphs, TCB or other key types: none
     /// in the field or effect data (EffectMorphSweepTests); they keep the stored POSITION.
     /// </summary>
-    static void ReadMorph(NifFile nif, NifStruct mb, Dictionary<string, (double[] v, int n)> s, bool skinned, ModelMesh mesh, bool started)
+    static MorphRule MorphOf(NifFile nif, NifStruct mb, bool skinned, string fileName, bool started)
     {
         var B = nif.Blocks;
         NifStruct mod = null;
         foreach (var m in mb.Ints("Modifiers"))
             if (m >= 0 && B[(int)m].Type == "NiMorphMeshModifier") { mod = B[(int)m]; break; }
-        if (mod == null || skinned) return;
+        if (mod == null || skinned) return null;
         long flags = mod.IntOr("Flags", 0);
         int nt = (int)mod.IntOr("Num Targets", 0);
         var el = mod.Structs("Elements");
-        if ((flags & 1) == 0 || (flags & 2) != 0 || nt < 2 || el.Length != 1) return;
+        if ((flags & 1) == 0 || (flags & 2) != 0 || nt < 2 || el.Length != 1) return null;
         var sem = el[0].Struct("Semantic");
-        if (nif.StrField(sem, "Name") != "POSITION" || sem.Int("Index") != 0) return;
-        int nv = mesh.Positions.Length / 3;
-        var targets = new double[nt][];
-        for (int t = 0; t < nt; t++)
-        {
-            if (!s.TryGetValue(t == 0 ? "MORPH_POSITION" : "MORPH_POSITION" + t, out var ts) || ts.n != 3 || ts.v.Length != nv * 3) return;
-            targets[t] = ts.v;
-        }
-        if (!s.TryGetValue("MORPHWEIGHTS", out var ws) || ws.v.Length < nt) return;
-        var anim = new MorphAnim { Deltas = new float[nt - 1][], Static = new float[nt - 1], Weights = new FloatAnim[nt - 1] };
-        for (int t = 1; t < nt; t++) anim.Static[t - 1] = (float)ws.v[t];
+        if (nif.StrField(sem, "Name") != "POSITION" || sem.Int("Index") != 0) return null;
+        var anim = new MorphAnim { Weights = new FloatAnim[nt - 1] };
+        var weights = new float[nt];
+        Array.Fill(weights, float.NaN);
         for (long c = mb.IntOr("Controller", -1), guard = 0; c >= 0 && guard < 16; guard++)
         {
             var cb = B[(int)c];
@@ -1300,37 +1360,49 @@ public sealed class ModelData
                 if (ips[t] < 0 || B[(int)ips[t]].Type != "NiFloatInterpolator") continue;
                 var ib = B[(int)ips[t]];
                 if (FloatKeys(nif, ib) is { } k) anim.Weights[t - 1] = k;
-                else if (ib.IntOr("Data", -1) < 0 && ib.Float("Value") != -float.MaxValue) anim.Static[t - 1] = ib.Float("Value");
+                else if (ib.IntOr("Data", -1) < 0 && ib.Float("Value") != -float.MaxValue) weights[t] = ib.Float("Value");
             }
             break;
         }
         bool keyed = anim.Weights.Any(w => w != null);
-        bool gpu = keyed && nt <= 4 && anim.Weights.All(w => w == null || w.Times.Length <= 32);
+        // CEquipment::FUN_1411e5c10 (equipment.cpp:2829-2834) rewrites the weights of a cap's "Editable Mesh" (CapMorph), and
+        // CNifModel::vfunc_10 (nifmodel.cpp:202-204) those of a hair's "HR:0", "HR0:0" and "HR1:1" (HairMorph)
+        return new MorphRule
+        {
+            Anim = anim, Weights = weights, Keyed = keyed,
+            FirstOnly = keyed && nt <= 4 && anim.Weights.All(w => w == null || w.Times.Length <= 32),
+            Cap = !keyed && fileName == CapPlacementMath.MorphMeshName, Hair = !keyed && HairMorphMath.PartOf(fileName) >= 0,
+        };
+    }
+
+    /// <summary>The morph <paramref name="rule"/> on a mesh whose arrays are read here (<paramref name="s"/>, its streams). A mesh that
+    /// has not every target, or no weights, keeps its stored positions.</summary>
+    static void ReadMorph(MorphRule rule, Dictionary<string, (double[] v, int n)> s, ModelMesh mesh)
+    {
+        int nv = mesh.Positions.Length / 3, nt = rule.Weights.Length;
+        var targets = new double[nt][];
+        for (int t = 0; t < nt; t++)
+        {
+            if (!s.TryGetValue(t == 0 ? "MORPH_POSITION" : "MORPH_POSITION" + t, out var ts) || ts.n != 3 || ts.v.Length != nv * 3) return;
+            targets[t] = ts.v;
+        }
+        if (!s.TryGetValue("MORPHWEIGHTS", out var ws) || ws.v.Length < nt) return;
+        var fix = rule.Anim.Static = new float[nt - 1];
+        for (int t = 1; t < nt; t++) fix[t - 1] = float.IsNaN(rule.Weights[t]) ? (float)ws.v[t] : rule.Weights[t];
         var pos = new float[nv * 3];
         for (int q = 0; q < pos.Length; q++)
         {
             double v = targets[0][q];
-            if (!gpu)
+            if (!rule.FirstOnly)
                 for (int t = 1; t < nt; t++)
-                    if (Math.Abs(anim.Static[t - 1]) >= 0.001f) v += anim.Static[t - 1] * targets[t][q];
+                    if (Math.Abs(fix[t - 1]) >= 0.001f) v += fix[t - 1] * targets[t][q];
             pos[q] = (float)v;
         }
         mesh.Positions = pos;
-        // CEquipment::FUN_1411e5c10 (equipment.cpp:2829-2834) rewrites the weights of a cap's "Editable Mesh" (CapMorph), and
-        // CNifModel::vfunc_10 (nifmodel.cpp:202-204) those of a hair's "HR:0", "HR0:0" and "HR1:1" (HairMorph)
-        bool cap = !keyed && mesh.FileName == CapPlacementMath.MorphMeshName;
-        bool hair = !keyed && HairMorphMath.PartOf(mesh.FileName) >= 0;
-        if (!keyed && !cap && !hair) return;
-        for (int t = 1; t < nt; t++) anim.Deltas[t - 1] = targets[t].Select(x => (float)x).ToArray();
-        if (cap || hair)
-        {
-            anim.Base = targets[0].Select(x => (float)x).ToArray();
-            if (cap) mesh.CapMorph = anim; else mesh.HairMorph = anim;
-            return;
-        }
-        if (!gpu) anim.Base = targets[0].Select(x => (float)x).ToArray();
-        else mesh.Morph = anim;
-        mesh.AnyMorph = anim;
+        if (!rule.Kept) return;
+        rule.Anim.Deltas = Array.ConvertAll(targets[1..], t => Array.ConvertAll(t, x => (float)x));
+        if (!rule.FirstOnly) rule.Anim.Base = Array.ConvertAll(targets[0], x => (float)x);
+        rule.Give(mesh);
     }
 
     /// <summary>An NiFloatInterpolator's linear (1) or Bezier (2) keys as in ReadFloatAnim, or null.</summary>
@@ -1851,12 +1923,12 @@ public sealed class ModelData
                 if (si < 0 && B[(int)m].Type == "NiSkinningMeshModifier") si = (int)m;
                 morphs |= B[(int)m].Type == "NiMorphMeshModifier";
             }
-            // a morph's targets are read here only
+            var rule = morphs ? MorphOf(nif, b, si >= 0 && Semantics(nif, i).Contains("BLENDINDICES"), nif.Name(i), started) : null;
             MeshGeometry geometry = null;
             Xform? skinToRoot = null;
             bool noFace = false, sharedVertices = false;
             HashSet<string> semantics = null;
-            if (native != null && !morphs)
+            if (native != null)
             {
                 semantics = Semantics(nif, i);
                 bool bound = si >= 0 && semantics.Contains("BLENDINDICES");
@@ -1866,7 +1938,7 @@ public sealed class ModelData
                     joints = Array.ConvertAll(B[si].Ints("Bones"), x => boneOf.TryGetValue((int)x, out int at) ? at : -1);
                     if (SkinToRoot(md, boneOf, B[si]) is var to && !IsIdentity(to)) skinToRoot = to;
                 }
-                geometry = native.Read(i, bound, joints, skinToRoot, out noFace, out sharedVertices);
+                geometry = native.Read(i, bound, joints, skinToRoot, rule, out noFace, out sharedVertices);
             }
             var s = geometry == null ? MeshStreams(nif, i) : null;
             bool Has(string key) => s?.ContainsKey(key) ?? semantics.Contains(key);
@@ -1915,7 +1987,8 @@ public sealed class ModelData
             ReadMaterial(nif, b, mesh);
             mesh.AlphaBoost = AlphaBoost(nif, i);
             ReadTextureControllers(nif, b, mesh, started);
-            if (geometry == null) ReadMorph(nif, b, s, skinned, mesh, started);
+            if (geometry == null) { if (rule != null) ReadMorph(rule, s, mesh); }
+            else if (rule is { Kept: true } && geometry.Has(MeshArray.TargetWeights)) { rule.Anim.Hold(geometry, rule.FirstOnly); rule.Give(mesh); }
             // the submeshes (skin partitions): each draws its own INDEX region over its own vertex region
             int submeshes = (int)b.IntOr("Num Submeshes", 1);
             var vertexRegions = SubmeshRegions(nif, i, positionKey, submeshes, nv);
@@ -2063,7 +2136,7 @@ public sealed class ModelData
     }
 
     /// <summary>What reads the meshes' vertex, skin and index arrays in place of this class, or null (none). Set once at the start,
-    /// before a model is read. It gives the same values; a mesh it refuses, and one with a morph, is read here.</summary>
+    /// before a model is read. It gives the same values; a mesh it refuses is read here.</summary>
     public static IMeshReader MeshReader;
 
     /// <summary>The names of an NiMesh's data stream components, as <see cref="MeshStreams"/> keys them.</summary>

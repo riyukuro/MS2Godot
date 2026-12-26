@@ -50,6 +50,7 @@ public partial class SystemMenuDriver : WindowDriver
     {
         bool native = !Settings.OriginalInventory;
         await Cost(() => Open(), () => Menu.CloseAtOnce());
+        await LeavesNothing("Esc menu", () => { Open(); return Menu; }, () => Menu.Close());
         Open();
         Check(Menu.Native != null == native, "the window is the chosen one");
         await Seconds(0.8);
@@ -134,6 +135,11 @@ public partial class SystemMenuDriver : WindowDriver
         Check(Window.ListOpen && Window.RowsShown == 4 && !Window.HasBar, "four channels need no bar");
         await Seconds(0.4);
         await Shot("short-list");
+        Settings.StreamerMode = true;
+        await Seconds(0.4);
+        await Shot("streamer");
+        Settings.StreamerMode = false;
+        await Seconds(0.4);
         hud.Escape();
         Check(!Window.ListOpen && Window.BoxOpen, "Escape closes the list");
         hud.Escape();

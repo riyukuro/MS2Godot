@@ -253,6 +253,48 @@ public class RevivalWindowTests
         Assert.That(b.Take(), Is.Empty);
     }
 
+    /// <summary>What is off or waits takes no press, looks it, and forgets one that began before.</summary>
+    [Test, GameData]
+    public void AButtonThatWaitsTakesNoPress([Values] bool phone)
+    {
+        var b = new Bench(phone ? Form.Phone : Form.Window);
+        var s = (RevivalState)b.C.Native;
+        var asked = new List<string>();
+        s.ReviveAsked = i => asked.Add("way " + i);
+        s.CouponAsked = on => asked.Add("coupon " + on);
+        var parts = new[] { "free", "paid", "coupon" };
+        (double X, double Y) Place(string part)
+        {
+            if (!phone) return Bench.Middle(part == "coupon" ? b.Pc.CouponBox : b.Pc.ButtonBox(part == "free" ? 1 : 2));
+            var box = b.Part(part).Box;
+            return (box.X + box.W / 2.0, box.Y + box.H / 2.0);
+        }
+        void Down((double X, double Y) at) { if (phone) b.Ph.MouseDown(at.X, at.Y); else b.Pc.MouseDown(at.X, at.Y); }
+        void Up((double X, double Y) at) { if (phone) b.Ph.MouseUp(at.X, at.Y, false); else b.Pc.MouseUp(at.X, at.Y, false); }
+        void Off(bool off) { s.SetWaiting(off, off); s.SetCoupon(s.CouponOn, !off); }
+        foreach (var part in parts)
+        {
+            var at = Place(part);
+            Down(at);
+            Off(true);
+            Up(at);
+            b.Later(1000);
+            Off(true);
+            Down(at);
+            if (phone) Assert.That(b.Part(part).Look, Is.EqualTo(PhoneLook.Off), part);
+            else Assert.That(b.Pc.Pressed, Is.EqualTo(RevivalSpot.None), part);
+            Up(at);
+            b.Later(1000);
+            Off(false);
+            Assert.That(asked, Is.Empty, part);
+            Down(at);
+            Up(at);
+            Assert.That(asked, Has.Count.EqualTo(1), part);
+            asked.Clear();
+            b.Later(1000);
+        }
+    }
+
     [Test, GameData]
     public void TheGroundMovesItAndTheButtonsDoNot()
     {
@@ -284,6 +326,10 @@ public class RevivalWindowTests
         Assert.That(b.Pc.OnStage(200), Is.Zero, "higher than the screen: its top is kept");
         b.Pc.TextHeight = _ => 400;
         Assert.That(b.Pc.OnStage(300) + b.Pc.WholeHeight, Is.EqualTo(720).Within(0.001));
+        b.Pc.TextHeight = _ => 100.2;
+        b.Host.Set(b.Host.Entity, "y", 720 - b.Pc.WholeHeight);         // the player dragged it to the lower edge
+        b.Pc.TextHeight = _ => 200;
+        Assert.That(At(b.Host).Y + b.Pc.WholeHeight, Is.EqualTo(720).Within(0.06), "it goes up as it grows");
     }
 
     [Test, GameData]
@@ -296,6 +342,8 @@ public class RevivalWindowTests
         b.Left = 2;
         b.Later(1000);
         Assert.That(b.Pc.TakeDirty(), Is.EqualTo(RevivalState.Dirty.Paid));
+        b.C.Native.SetCoupon(b.Pc.CouponOn, b.Pc.CouponEnabled);
+        Assert.That(b.Pc.TakeDirty(), Is.EqualTo(RevivalState.Dirty.None));
         b.PressCoupon();
         Assert.That(b.Pc.TakeDirty() & (RevivalState.Dirty.Free | RevivalState.Dirty.Message | RevivalState.Dirty.Panel), Is.EqualTo(RevivalState.Dirty.None));
     }
@@ -424,6 +472,49 @@ public class RevivalWindowTests
         Assert.That(Lines(true, 345), Is.EqualTo(new[] { "Revive", "60,000 $ (3", "left)" }));
         Assert.That(Lines(true, 160)[1], Is.EqualTo("60,000"), "no line holds both");
         Assert.That(Lines(true, 1000), Is.EqualTo(new[] { "Revive 60,000 $ (3 left)" }));
+        // a text without spaces: the number goes along, or the letter before the sign
+        runs = [new("\u305d\u306e\u5834\u3067\u5fa9\u6d3b20 ", 1), new(null, 1, "coin")];
+        Assert.That(Lines(false, 200), Is.EqualTo(new[] { "\u305d\u306e\u5834\u3067\u5fa9\u6d3b20", "$" }));
+        Assert.That(Lines(true, 200), Is.EqualTo(new[] { "\u305d\u306e\u5834\u3067\u5fa9\u6d3b", "20 $" }));
+        runs = [new("\u305d\u306e\u5834\u3067\u5fa9\u6d3b", 1), new(null, 1, "coin")];
+        Assert.That(Lines(true, 160), Is.EqualTo(new[] { "\u305d\u306e\u5834\u3067\u5fa9", "\u6d3b$" }));
+    }
+
+    /// <summary>The words of a way back stand in the middle of its button on every screen, one line or two.</summary>
+    [Test, GameData]
+    public void TheWordsOfAWayBackStandInTheMiddle()
+    {
+        var off = new List<string>();
+        var counts = new HashSet<int>();
+        foreach (int dpi in Enumerable.Range(0, 24).Select(i => 240 + 9 * i))
+        {
+            var b = new Bench(Form.Phone, coupon: false, screen: new PhoneScreen(2560, 1600, dpi));
+            foreach (string label in new[] { "Revive", "Revive in a safe place", "Revive in a place that is safe for you" })
+            {
+                b.C.Native.SetLabel(1, label);
+                var part = b.Part("free");
+                counts.Add(part.Texts.Count);
+                double at = part.Texts.Average(t => t.Y) - part.Box.Y - part.Box.H / 2.0;
+                if (Math.Abs(at) > 0.5) off.Add($"{dpi} dpi, {part.Texts.Count} lines: {at:+0.0;-0.0}");
+            }
+        }
+        Assert.That(counts, Is.SupersetOf(new[] { 1, 2 }));
+        Assert.That(off, Is.Empty);
+    }
+
+    /// <summary>However long the words before it are, a price's sign on a way back never begins a line of its own.</summary>
+    [Test, GameData]
+    public void TheSignOfAPriceStaysOnItsLine()
+    {
+        var b = new Bench(Form.Phone, coupon: false);
+        for (int n = 1; n < 40; n++)
+        {
+            b.C.Native.SetLabel(2, new string('w', n) + " 60,000 <img src=\"coin\"> (3)");
+            var part = b.Part("paid");
+            Assert.That(part.Icons, Has.Count.EqualTo(1), n.ToString());
+            var sign = part.Icons[0].Box;
+            Assert.That(part.Texts.Any(t => t.Text.TrimEnd().EndsWith("60,000") && t.X < sign.X && Math.Abs(t.Y - (sign.Y + sign.H / 2.0)) < sign.H), $"{n}: {string.Join(" / ", part.Texts.Select(t => $"{t.Text} {t.X},{t.Y}"))}, the sign {sign}");
+        }
     }
 
     // ---- the countdown
@@ -463,10 +554,34 @@ public class RevivalWindowTests
         Assert.That(shown, Is.EqualTo(new[] { 0, 9, 8, 7, 6, 5, 4, 3, 2, 1 }));
         Assert.That(c.IsClosed, Is.False);
         bar.TakeDirty();
+        bar.Show(1);
         c.Update(13_000);
         Assert.That(bar.Dirty, Is.False, "the same second draws nothing");
         c.Update(13_001);
         Assert.That(c.IsClosed);
+    }
+
+    /// <summary>Every second has the figure that the movie shows for it.</summary>
+    [Test, GameData]
+    public void TheFigureIsTheMovies()
+    {
+        var movie = Countdown(false);
+        var own = Countdown(true);
+        var bar = ((AutoReviveHost)own.C.Native).Bar;
+        var seen = new List<int>();
+        for (uint now = 1500; now < 13_000; now += 1000)
+        {
+            movie.C.Update(now);
+            own.C.Update(now);
+            movie.H.Player.Tick();
+            object times = movie.H.Get(movie.H.Entity, "m_times");
+            Assert.That(bar.Number > 0, Is.EqualTo(movie.H.Get(times, "visible")), $"{movie.C.RemainSeconds} seconds");
+            if (bar.Number == 0) continue;
+            foreach (string clip in new[] { "m_number", "m_numberOutline" })
+                Assert.That(AutoReviveBar.FrameOf(bar.Number), Is.EqualTo(Convert.ToInt32(movie.H.Get(movie.H.Get(times, clip), "currentFrame")) - 1), $"{clip}, {movie.C.RemainSeconds} seconds");
+            seen.Add(bar.Number);
+        }
+        Assert.That(seen, Is.EqualTo(new[] { 9, 8, 7, 6, 5, 4, 3, 2, 1 }));
     }
 
     [Test, GameData]

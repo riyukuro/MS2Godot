@@ -56,6 +56,10 @@
       <SourceRevisionId Condition="'$(Ms2GitStatus)' != ''">$(Ms2GitSha)-dirty</SourceRevisionId>
     </PropertyGroup>
   </Target>
+  <!-- The engine release this build is for, named in the log when the game runs on an older engine (scripts/EngineNeeds.cs). -->
+  <ItemGroup>
+    <EmbeddedResource Include="../engine/release.txt" LogicalName="engine-release.txt" />
+  </ItemGroup>
   <!-- Stamp public repo owner/name (read from ../README.md) and commit unix time for the daily update check (scripts/UpdateCheckHost.cs). -->
   <Target Name="Ms2UpdateMetadata" BeforeTargets="GetAssemblyAttributes">
     <Exec Command="git show -s --format=%ct HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" WorkingDirectory="$(MSBuildProjectDirectory)">

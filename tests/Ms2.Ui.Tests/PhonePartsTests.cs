@@ -930,6 +930,28 @@ public class PhonePartsTests
                 Assert.That(kit.Advance(line.Single().Text, 36), Is.LessThanOrEqualTo(width), $"{width}: {line.Single().Text}");
     }
 
+    /// <summary>A full stop, a comma or a small kana never begins a line, also where a new colour begins with it: what stands before it
+    /// goes with it, a letter in Chinese and Japanese, the word in Latin letters.</summary>
+    [TestCase("\u5f37\u5316\u30b9\u30af\u30ed\u30fc\u30eb\u3092\u4f7f\u7528\u3057\u307e\u3059\u3002\u6210\u529f\u7387\u306f100%\u3067\u3059\u3002\u30c1\u30e3\u30f3\u30b9\u306f10\u3002", "\u3002\u7d42\u308f\u308a\u3001\u4ee5\u4e0a\u3067\u3059\u3002")]
+    [TestCase("\u4f7f\u7528\u5f37\u5316\u5377\u8ef8\uff0c\u6210\u529f\u7387\u70ba100%\u3002\u7269\u54c1\u7b49\u7d1a50", "\uff0c\u5373\u53ef\u4f7f\u7528\u3002")]
+    [TestCase("Weapons, armor and rings of level 50 to 99", ", rank Epic or Legendary")]
+    public void AClosingMarkDoesNotBeginALine(string text, string coloured)
+    {
+        var kit = Kit(Phone);
+        for (int width = 300; width < 900; width += 3)
+        {
+            var lines = kit.Wrap(new PhoneRun[] { new(text, 1), new(coloured, 2) }, 40, width);
+            var read = lines.Select(l => string.Concat(l.Select(r => r.Text))).ToArray();
+            foreach (string line in read)
+            {
+                Assert.That(",.\u3001\u3002\uff0c\u30fc\u30e3".Contains(line[0]), Is.False, $"{width}: {line}");
+                Assert.That(kit.Advance(line, 40), Is.LessThanOrEqualTo(width), $"{width}: {line}");
+            }
+            Assert.That(string.Concat(read).Replace(" ", ""), Is.EqualTo((text + coloured).Replace(" ", "")), $"{width}");
+            Assert.That(string.Concat(lines.SelectMany(l => l).Where(r => r.Color == 2).Select(r => r.Text)).Replace(" ", ""), Is.EqualTo(coloured.Replace(" ", "")), $"{width}: the colour");
+        }
+    }
+
     [Test]
     public void APictureInALineWrapsAsAWord()
     {

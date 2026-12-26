@@ -92,10 +92,8 @@ public sealed partial class CommunityQueryWindowHost : NativeWindowHost
     void Follow()
     {
         if (Entity == null) return;
-        Resize();
         PlaceFields();
-        double over = Entity.y + Window.Ground.H * Entity.scaleY - Player.StageH;
-        if (over > 0) Entity.y = Math.Max(0, Entity.y - over);
+        Fit(Window.Ground.H);
     }
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y) == CommunityQueryPart.Bar;

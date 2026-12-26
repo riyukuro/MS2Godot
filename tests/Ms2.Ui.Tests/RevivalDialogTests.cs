@@ -189,6 +189,23 @@ public class RevivalDialogTests
         Assert.That(r.Sent, Is.EqualTo(new[] { meso ? "Revival:0200" : "Revival:0100" }));
     }
 
+    /// <summary>The coupon ticked while the merat question is open goes with the yes, and only while it is there: a request with a coupon
+    /// that is gone is refused.</summary>
+    [Test]
+    public void TheMeratAnswerSpendsOnlyACouponThatIsThere([Values] bool gone)
+    {
+        var r = new Rig();
+        bool coupon = true;
+        r.C.Env.HasCoupon = () => coupon;
+        r.C.Refresh();
+        r.C.SetCouponSelected(false);
+        r.C.OnRevival(2);
+        r.C.SetCouponSelected(true);
+        coupon = !gone;
+        r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That(r.Sent, Is.EqualTo(new[] { gone ? "Revival:0100" : "Revival:0101" }));
+    }
+
     /// <summary>With too few mesos the merat price in the question is the one the server takes: the revives already paid for count.
     /// While the debuff stops a paid revive there is no question, only the notice.</summary>
     [Test]

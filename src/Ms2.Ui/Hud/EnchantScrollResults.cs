@@ -15,6 +15,8 @@ public sealed class EnchantScrollResults
 {
     public EnchantScrollBook Book { get; }
     public UiModel Model;
+    /// <summary>The scroll's window, null while it is shut: the box of what it asked for closes it, and no other box does.</summary>
+    public Func<EnchantScrollDialogController> Window;
     public Action<MessageBoxData> ShowData = d => MessageBoxQueue.Show(d);
     /// <summary>The inventory item of a uid as the UI item (the box's item entry); null when unknown.</summary>
     public Func<long, Item> FindItem = _ => null;
@@ -51,6 +53,7 @@ public sealed class EnchantScrollResults
     {
         InventorySlotRefresh?.Invoke(uid);
         if (Model == null || FindItem(uid) is not { } item) return;
-        ShowData(EnchantScrollDialogController.ResultBox(Model, item, Book.Close));
+        var box = EnchantScrollDialogController.ResultBox(Model, item, () => { if (Window?.Invoke() is not { IsClosed: false }) Book.Close(); });
+        if (Window?.Invoke()?.Done(uid, box) != true) ShowData(box);
     }
 }

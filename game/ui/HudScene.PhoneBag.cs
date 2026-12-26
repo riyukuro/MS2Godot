@@ -30,11 +30,12 @@ public partial class HudScene
     PhoneSet PhoneBagSet() => !phoneBagBroken && assets != null && PhoneUi.Chosen(GetWindow()) && !BagTakerOpen()
         ? PhoneUi.For(assets, GetWindow(), PhoneBagWindow.LayoutWidth) : null;
 
-    /// <summary>A window that takes items from the bag is open (<see cref="BagPartners"/>): the two are used side by side.</summary>
+    /// <summary>A window that takes items from the bag is open (<see cref="BagPartners"/>): the two are used side by side. A page over
+    /// the whole screen has its items inside and wants no bag beside it.</summary>
     static bool BagTakerOpen()
     {
         foreach (var d in MovieDialog.Open)
-            if (!d.Released && d.Host?.Controller is { IsDialogEntity: true, IsClosed: false } c && BagPartners.Has(c.GetType())) return true;
+            if (!d.Released && d.Host?.Controller is { IsDialogEntity: true, IsClosed: false, CoversStage: false } c && BagPartners.Has(c.GetType())) return true;
         return false;
     }
 

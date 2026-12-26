@@ -16,7 +16,7 @@ namespace Ms2.Ui.Hud;
 /// <para>STILL-OPEN: a drag source that is not an inventory slot (the client casts any MS2DragSlot to InvenSlot; only
 /// inventory slots count here).</para>
 /// </summary>
-public sealed class ItemSocketScrollDialogController : UiController, IItemScrollSlotOwner
+public sealed partial class ItemSocketScrollDialogController : ItemScrollController, IItemScrollSlotOwner
 {
     public override string Movie => "uiitemsocketscrolldialog";
     protected override bool TweenEnabled => true;   // UIItemSocketScrollDialog ctor: SetTweenEnabled(1) (uiitemsocketscrolldialog.cpp:164)
@@ -58,7 +58,7 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
     public event Action<string> NoticeText;
     public event Action Closed;
 
-    bool slotRegistered, closing;
+    bool slotRegistered;
 
     string T(string key) => Model?.Tables.Common(key) ?? "";
     string Fmt(string key, params object[] a) => ClientFormat.Format(T(key), a);
@@ -79,6 +79,7 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
         if (Host?.Entity == null) return;
         HasItem = false;
         slotRegistered = true;                                                    // FUN_140d42540
+        if (Native != null) { Resume(); return; }
         string notice = "", desc = "";
         var scroll = FindItem(ScrollUid);
         if (scroll?.Data != null)
@@ -88,6 +89,7 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
             desc = Description(scroll, row);
         }
         Host.Invoke("initData", Host.Obj(("bindSlotId", Slot), ("notice", notice), ("desc", desc)));
+        Resume();
     }
 
     /// <summary>vfunc_67 (@0x140f64990): the slot unregistered, the scroll uid, the item flag, the item, the chance and the count
@@ -96,6 +98,7 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
     {
         if (closing) return;
         closing = true;
+        DropBox();
         slotRegistered = false;                                                   // FUN_140d42630
         SlotItem = null;
         ScrollUid = 0;
@@ -149,7 +152,8 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
 
     public void RemoveFromSlot(string slot)
     {
-        if (slot != Slot) return;
+        if (slot != Slot || Holding) return;
+        DropBox();
         SlotItem = null;
         OnRemoved();
         Host?.Push(slot);
@@ -163,7 +167,7 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
     /// </summary>
     void OnClickAction()
     {
-        if (!slotRegistered || SlotItem == null) return;                          // vfunc_25
+        if (!slotRegistered || SlotItem == null || Holding || Asking) return;     // vfunc_25
         long uid = SlotItem.Uid;
         var target = FindItem(uid);
         if (target == null) { PlainBox(T("s_itemsocket_scroll_error_have_not_item")); return; }
@@ -171,6 +175,7 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
         if (scroll?.Data == null) { PlainBox(T("s_itemsocket_scroll_error_have_not_scroll")); return; }
         var row = Row(scroll);
         if (row == null) return;
+        if (ItemSocketScroll.Check(target, row, Model.IsFeatureEnabled) is not ItemSocketScroll.Ok and var why) { ShowError(why); BagChanged(); return; }
         if (row.Type == ItemSocketScroll.TypeUnlock && Prob == 100)
         {
             // STILL-OPEN: the client reads the target's socket without a null check (a crash); an item without one sends here
@@ -180,9 +185,9 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
                 {
                     var ask = MessageBoxQueue.CreateWithCallback(
                         Fmt("s_itemsocket_scroll_ask_continue_socket_unlock", (uint)Count, (uint)socket.MaxSlot, (uint)socket.MaxSlot), 1,
-                        (b, box) => { if (b == 0) SendRequest(box.ItemUid); return true; });
+                        (b, box) => { if (b == 0 && SlotItem?.Uid == box.ItemUid) SendRequest(box.ItemUid); return true; });
                     ask.ItemUid = uid;
-                    ShowData(ask);
+                    Ask(ask, ShowData);
                     return;
                 }
                 if (!ItemSocketScroll.CanExpandSlotsTo(socket, Count))
@@ -196,7 +201,7 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
     }
 
     /// <summary>SendItemSocketScroll (@0x140f670e0, :519): u8 1, the item and the scroll.</summary>
-    void SendRequest(long uid) => Send(new ItemSocketScrollRequest(uid, ScrollUid));
+    void SendRequest(long uid) { if (Begins(uid)) Send(new ItemSocketScrollRequest(uid, ScrollUid)); }
 
     // ---- the answers ------------------------------------------------------------------------------------------------
 
@@ -209,7 +214,7 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
     public void OnPacket(ItemSocketScrollPacket p, Func<long, ItemSocketScrollUsed> readUsed)
     {
         if (p.Type == 2) { if (!IsClosed) OnUsed(readUsed); }
-        else if (p.Type == 3) { if (Model != null && ErrorText(Model.Tables, p.ErrorType, p.Code) is { } text) NoticeText?.Invoke(text); }
+        else if (p.Type == 3) { if (Model != null && ErrorText(Model.Tables, p.ErrorType, p.Code) is { } text) NoticeText?.Invoke(text); Refused(); }
     }
 
     /// <summary>
@@ -234,19 +239,15 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
             if (SlotItem?.Uid == n.Uid) SlotItem = n;
             Store(n);
         }
+        bool mine = InFlight ? Answered(used.Uid) : !Finished && Target?.Uid == used.Uid;
         var item = FindItem(used.Uid);
-        if (item == null) return;
+        if (!mine) return;                                                       // of a window before this one
+        if (item == null) { BagChanged(); Refresh(); return; }
         var box = MessageBoxQueue.Create(UsedBoxType, Fmt("s_itemsocket_scroll_complete_use", (uint)used.Count), null, "");
         box.EnterAllowed = false;
         box.SetItemEntry(item, Tip.Name(item), 1, 0, -1, -1, 1, Model.Tables.Items.TextColor);
         box.SetButtonLabelIds(UsedButton, 0, 0);
-        box.Callback = (button, _) =>
-        {
-            if (Target == null) return true;
-            if (button == 0) Close();
-            return true;
-        };
-        ShowData(box);
+        Finish(box, ShowData);
     }
 
     /// <summary>
@@ -359,7 +360,6 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
         return Colored(name, (int)rank);
     }
 
-    string Colored(string name, int rank) => $"<FONT color='#{Model.Tables.Items.TextColor(rank):x}'>{name}</FONT>";
     /// <summary>CItem::FUN_140528160: the item's name in its rarity's colour.</summary>
     string ColoredName(Item item) => Colored(Tip.Name(item), item.Rarity);
 
@@ -370,8 +370,8 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
     {
         if (Host?.Entity == null) return;
         Target = null;
-        Host.Invoke("selectItem");
         HasItem = false;
+        if (Native != null) Refresh(); else Host.Invoke("selectItem");
     }
 
     /// <summary>
@@ -382,7 +382,7 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
     /// </summary>
     public void Drop(long uid)
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || Holding) return;
         if (ScrollUid == 0) { PlainBox(T("s_itemsocket_scroll_error_have_not_scroll")); return; }
         if (FindItem(uid) is not { } target) { PlainBox(T("s_itemsocket_scroll_error_have_not_item")); return; }
         var scroll = FindItem(ScrollUid);
@@ -390,19 +390,30 @@ public sealed class ItemSocketScrollDialogController : UiController, IItemScroll
         var row = Row(scroll);
         int err = ItemSocketScroll.Check(target, row, Model.IsFeatureEnabled);
         if (err != ItemSocketScroll.Ok) { ShowError(err); return; }
+        DropBox();
+        PutIn(target);
+    }
+
+    protected override void PutIn(Item target)
+    {
+        if (Host?.Entity == null || Row(FindItem(ScrollUid)) is not { } row) return;
         Target = target;
         SlotItem = target;
         Host.Push(Slot);                                                          // SetItem, vfunc_10
         string prob = "", result = "";
-        if (row.Type == ItemSocketScroll.TypeUnlock)
+        if (row.Type == ItemSocketScroll.TypeUnlock && target.Record?.Socket != null)
         {
             prob = Fmt("s_itemsocket_scroll_success_prob", (uint)Prob);
             var socket = target.Record.Socket;                                    // Check proved it is there
             int max = socket.MaxSlot;
             result = Fmt("s_itemsocket_scroll_result", (uint)Math.Min(max, Count), (uint)socket.Gems.Count, (uint)max);
         }
-        Host.Invoke("selectItem", Host.Obj(("itemName", ColoredName(target)), ("successProb", prob), ("result", result)));
+        // a question about its sockets as they were is not one about these
+        if (said.Result != result) DropBox();
+        said = (prob, result);
         HasItem = true;
+        if (Native != null) { Refresh(); return; }
+        Host.Invoke("selectItem", Host.Obj(("itemName", ColoredName(target)), ("successProb", prob), ("result", result)));
     }
 
     public override IEnumerable<string> GetBagSlotBindings(string bag) => Array.Empty<string>();

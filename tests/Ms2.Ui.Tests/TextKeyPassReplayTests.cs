@@ -10,7 +10,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>
 /// The old per-actor key passes (OldTextKeyPasses.cs) and the shared pass (<see cref="TextKeyReader"/>) over the text keys of
-/// every sequence of the first 12 hostile mob models (the AnimKeysCheck set: npc 21000000 to 21099999, one per kfm), joined with
+/// every sequence of the first 12 hostile mob models (npc 21000000 to 21099999, one per kfm), joined with
 /// the kfm's companion xml's keys as NpcLayer loads them: the same keys in the same order for each actor kind, at several frame
 /// rates, from the start and from a later position, with a restart in the middle.
 /// </summary>

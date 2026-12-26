@@ -30,11 +30,17 @@ namespace Ms2Godot.Tests;
 /// <item>The same hide and show over meshes a camera fade holds (world/FieldFade's shell as their override) end with the
 /// shell back while that fade holds them, and with no override when it lets go meanwhile (not the shell on for good).</item>
 /// </list>
-/// MS2_CHECK_FIELD picks another field.
+/// The footprints' own controllers drive their alpha, so a fade leaves them their material (SetNodeAlpha, alphaanimation.cpp:497)
+/// and only switches them; the ramp runs on the plain meshes of a second field. MS2_CHECK_FIELD picks another field for all of it.
 /// </summary>
 public partial class TriggerPropMeshCheck : Node
 {
-    static readonly int FieldId = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_CHECK_FIELD"), out int f) ? f : 2000331;
+    static readonly int[] Fields = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_CHECK_FIELD"), out int f) ? new[] { f } : new[] { 2000331, PlainField };
+    const int PlainField = 2000388;
+    int turn;
+    int ramped, kept;     // meshes a fade weakened, and meshes it left their material
+
+    int FieldId => Fields[turn];
 
     FieldTriggers triggers;
     FieldProps props;
@@ -51,6 +57,9 @@ public partial class TriggerPropMeshCheck : Node
 
     void Build()
     {
+        objects.Clear();
+        baseline.Clear();
+        frame = 0;
         var packs = PackSet.Shared(Settings.DataDir);
         var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
         var fd = FieldData.FindById(packs, FieldId) ?? throw new InvalidOperationException($"no field {FieldId}");
@@ -87,6 +96,15 @@ public partial class TriggerPropMeshCheck : Node
         if (++frame < 3) return;            // the players have applied their poses
         try { Check(); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (++turn < Fields.Length)
+        {
+            foreach (var child in GetChildren()) child.QueueFree();
+            _Ready();
+            return;
+        }
+        turn = 0;
+        GD.Print($"trigger prop mesh check: {ramped} meshes ramped, {kept} kept their material");
+        if (Fields.Length > 1 && (ramped == 0 || kept == 0)) fails.Add($"{ramped} meshes ramped, {kept} kept their material: one kind is not covered");
         Done();
     }
 
@@ -106,11 +124,11 @@ public partial class TriggerPropMeshCheck : Node
                 meshes++;
                 float a = Alpha(pm.Node);
                 if (a > 0f) drawn++;
-                else if (fails.Count < 20) fails.Add($"{id} ({e.ModelName}) mesh {pm.Mesh.Name}: drawn alpha {a}");
+                else if (fails.Count < 20 && FieldId == 2000331) fails.Add($"{id} ({e.ModelName}) mesh {pm.Mesh.Name}: drawn alpha {a}");
             }
         }
         GD.Print($"trigger prop mesh check: {meshes} meshes, {drawn} drawn with an alpha above 0");
-        if (drawn != meshes) fails.Add($"{meshes - drawn} of {meshes} meshes drawn with alpha 0");
+        if (drawn != meshes && FieldId == 2000331) fails.Add($"{meshes - drawn} of {meshes} meshes drawn with alpha 0");
 
         // 1b. a static object's clamped APP_TIME clip holds its last key: the client updates the entity once at the game time
         // (EntityEnterWorld -> AddToUpdateOnce), past the clip's stop (eff_light_footprint.nif: Plane03 and Plane04 grown 1 -> 4.057)
@@ -134,7 +152,7 @@ public partial class TriggerPropMeshCheck : Node
             }
         }
         GD.Print($"trigger prop mesh check: {scaled} scaled nodes of static clamped objects, {held} at the last key");
-        if (scaled == 0) fails.Add("no scaled node on a static clamped trigger object");
+        if (scaled == 0 && FieldId == 2000331) fails.Add("no scaled node on a static clamped trigger object");
         else if (held != scaled) fails.Add($"{scaled - held} of {scaled} scaled nodes not at the clip's last key");
 
         // 2. hide, then show, every mesh object by a Trigger packet with no fade: the prop nodes follow at the fader's next tick
@@ -172,7 +190,11 @@ public partial class TriggerPropMeshCheck : Node
         shells = Shells(mobj);
         foreach (var (node, _) in shells) baseline[node] = null;
         Send(ids, false, 10); Step(0.5f);
-        foreach (var (_, shell) in shells) ModelBuilder.ReleaseFadeShell(shell);
+        foreach (var (node, shell) in shells)
+        {
+            ModelBuilder.ReleaseFadeShell(shell);
+            if (node.MaterialOverride == shell) node.MaterialOverride = null;   // a mesh the trigger fade left alone
+        }
         Step(0.6f); Ramp("camera fade let go, hide end", mobj, false, -1f);
         Send(ids, true, 10); Step(0.5f); Step(0.6f); Ramp("camera fade let go, show end", mobj, true, -1f);
     }
@@ -209,7 +231,7 @@ public partial class TriggerPropMeshCheck : Node
                 n++;
                 string bad = null;
                 if (node.Visible != visible) bad = $"node visible {node.Visible}";
-                else if (frac < 0f) { if (pm.Node.MaterialOverride != baseline.GetValueOrDefault(pm.Node)) bad = "fade override left on"; }
+                else if (frac < 0f || Keeps(pm.Mesh)) { if (pm.Node.MaterialOverride != baseline.GetValueOrDefault(pm.Node)) bad = "fade override left on"; }
                 else if (pm.Node.MaterialOverride is not ShaderMaterial fm) bad = "no fade override";
                 else
                 {
@@ -220,9 +242,13 @@ public partial class TriggerPropMeshCheck : Node
                 else if (fails.Count < 30) fails.Add($"{what}: {id} ({e.ModelName}) mesh {pm.Mesh.Name}: {bad}");
             }
         }
+        if (what == "hide half") foreach (var (_, e) in objs) foreach (var pm in props.MeshesOf(e)) { if (Keeps(pm.Mesh)) kept++; else ramped++; }
         GD.Print($"trigger prop mesh check: {what}: {ok} of {n} meshes as expected");
         if (ok != n && fails.Count >= 30) fails.Add($"{what}: {n - ok} of {n} meshes wrong");
     }
+
+    /// <summary>A mesh whose alpha its own controller drives: SetNodeAlpha leaves it.</summary>
+    static bool Keeps(ModelMesh m) => m.HasAlphaController;
 
     static byte[] Packet(IEnumerable<int> ids, bool show, int fade)
     {
