@@ -153,6 +153,24 @@ public partial class ItemScrollWindowTests
         Assert.That(r.In, Is.EqualTo(2));
     }
 
+    /// <summary>The good answer finds its item gone, or what was made of it: no word of it, and the window is free for the next item.</summary>
+    [GameData]
+    [Test]
+    public void AnAnswerWhoseItemIsGoneFreesTheWindow([Values(ScrollKind.Repack, ScrollKind.Socket, ScrollKind.Extract)] ScrollKind kind, [Values] BoardLook look, [Values] bool made)
+    {
+        if (made && kind != ScrollKind.Extract) return;
+        var r = New(kind).Start(look);
+        PutInAndPress(r);
+        r.Inv.Remove(made ? 50 : 1);
+        r.C.BagChanged();
+        r.Done(1);
+        Assert.That((r.Leaving, r.C.InFlight, r.Shown.Count, r.In), Is.EqualTo((false, false, 0, made ? 1L : 0L)));
+        r.C.Pick(2);
+        PressIt(r);
+        if (r.Asks) r.Answer(0);
+        Assert.That(r.Sent, Is.EqualTo(new[] { r.Request(1), r.Request(2) }));
+    }
+
     static MessageBoxData AskAbout(Rig r)
     {
         if (r is Sockets s) s.W.Count = 4;
