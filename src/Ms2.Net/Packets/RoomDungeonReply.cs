@@ -31,10 +31,8 @@ public enum RoomDungeonKind
 /// <summary>
 /// One DungeonRecord (operator>> @0x14031bc00, dungeonrecord.cpp:200), 49 bytes: u32 room id, i64 union cooldown, u8 union clears,
 /// u8 union sub clears, i64 union sub cooldown, u8 extra sub clears, u8 extra clears, i64 clear time, i32 total clears, i16 lifetime
-/// record, i64 cooldown, i16 current record, u8 flag. The order is the recorded one (every recorded record decodes with it, with
-/// -1 in both record fields when unset).
-/// <para>STILL-OPEN: the client's decomp reads the timed 16-bit field as value then expire time, which does not fit the wire
-/// (the i64 comes between the two shorts); the field names follow the wire, not the client's member offsets.</para>
+/// record, i16 current record (the season score), i64 cooldown (its end), u8 flag. The GMS2 client (GMS2 @0x14027fd40) reads the
+/// season score's end first, then the score.
 /// </summary>
 public sealed record DungeonRoomRecord(
     uint RoomId, long UnionCooldown, byte UnionClears, byte UnionSubClears, long UnionSubCooldown,
@@ -47,11 +45,17 @@ public sealed record DungeonRoomRecord(
     /// <summary>The key the record table stored it under (ReadRecordMap, @0x140b22f40: the u32 before the record); 0 for a record from AddRecord.</summary>
     public uint Key { get; init; }
 
-    public static DungeonRoomRecord Read(ByteReader r) => new(
-        (uint) r.ReadInt(), r.ReadLong(), r.ReadByte(), r.ReadByte(), r.ReadLong(),
-        r.ReadByte(), r.ReadByte(), r.ReadLong(),
-        r.ReadInt(), (short) r.ReadShort(), r.ReadLong(), (short) r.ReadShort(),
-        r.ReadByte());
+    public static DungeonRoomRecord Read(ByteReader r, ProtocolProfile profile)
+    {
+        var rec = new DungeonRoomRecord(
+            (uint) r.ReadInt(), r.ReadLong(), r.ReadByte(), r.ReadByte(), r.ReadLong(),
+            r.ReadByte(), r.ReadByte(), r.ReadLong(),
+            r.ReadInt(), (short) r.ReadShort(), 0, 0, 0);
+        long end = profile.IsGms2 ? r.ReadLong() : 0;
+        short score = (short) r.ReadShort();
+        if (!profile.IsGms2) end = r.ReadLong();
+        return rec with { Cooldown = end, CurrentRecord = score, Flags = r.ReadByte() };
+    }
 }
 
 /// <summary>One DungeonRankReward (operator>> @0x14031be60): u32 id, i32 value, i64 time. In the table it follows its u32 key (the id again).</summary>
@@ -164,14 +168,14 @@ public sealed record RoomDungeonReply(
                 for (int i = 0; i < count; i++)
                 {
                     uint key = (uint) r.ReadInt();   // the table key, the record's own room id follows
-                    list.Add(DungeonRoomRecord.Read(r) with { Key = key });
+                    list.Add(DungeonRoomRecord.Read(r, profile) with { Key = key });
                 }
                 r.ExpectEnd("RoomDungeon records");
                 return Of(kind, mode) with { Records = list };
             }
             case RoomDungeonKind.AddRecord:
             {
-                var rec = DungeonRoomRecord.Read(r);
+                var rec = DungeonRoomRecord.Read(r, profile);
                 r.ExpectEnd("RoomDungeon add record");
                 return Of(kind, mode) with { Record = rec };
             }
