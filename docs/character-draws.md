@@ -33,8 +33,9 @@ The first crowd after an install brings some 15 forms that no cache has yet. Tha
 13 such runs with 45 players on a busy PC one had a frame over 100 ms (117 ms), the others stayed under 70 ms.
 Before patch 0088 asked for the size of the pipeline cache without the device's lock it was 3 of 17 runs, and the longest frame
 lasted 1.7 s. So long frames became shorter, but the first change can still be felt once. With filled caches the change takes 3 to
-5 seconds, and its longest frame was 11 to 33 ms in five runs; frames without any change took up to 35 ms there. An engine that
-was just updated starts with an empty pipeline cache: one frame of 351 ms was seen in the first run after that.
+5 seconds, and its longest frame was 11 to 33 ms in five runs; frames without any change took up to 35 ms there. Not
+explained: on a new engine build, with other caches filled, one frame of a change took 351 ms, nearly all of it waiting. It did
+not come back in three runs that would have shown it.
 
 ## Which devices can
 
