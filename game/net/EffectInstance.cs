@@ -114,6 +114,9 @@ public sealed partial class EffectInstance : Node3D
         public Vector3 GivenC; public float GivenR = float.NaN;
         // drawn at copies (SetCopies): the copies' culling box, the MultiMesh's CustomAabb (DrawCopies); the key's bound, the
         // merged sphere of the system's bound at every copy (HasCopyKey once one is made, in this effect's space)
+#if MS2_TESTHOOKS
+        public Basis KeyAxes = Basis.Identity;
+#endif
         public Aabb CopyBox; public bool HasCopyBox, HasCopyKey; public Vector3 CopyKeyC; public float CopyKeyR;
         // sequence-driven KFM actor particle overrides (EffectInstance.Sequence.cs): allocated once on BindSequence, null for regular effects
         public KfParticleEmit[] SeqEmits;
@@ -2424,15 +2427,7 @@ void fragment() {
     static void GiveMesh(MeshState ms)
     {
         var b = ms.Def.Mesh.Bound;
-        var c = new Vector3(b[0], b[1], b[2]);
-        float r = b[3];
-        // drawn at its node times the skin frame, its bound is at the node (NiBound::Update)
-        if (ms.HasSkinFrame)
-        {
-            var back = ms.SkinFrame.AffineInverse();
-            (c, r) = (back * c, back.Basis.Column0.Length() * r);
-        }
-        NativeSort.Sphere(ms.Node.GetInstance(), c, r);
+        NativeSort.Sphere(ms.Node.GetInstance(), new Vector3(b[0], b[1], b[2]), b[3]);
     }
 
     static void GiveBones(MeshState ms, Skin skin)
@@ -2470,9 +2465,9 @@ void fragment() {
         {
             if (!ms.Keyed || !ms.Drawn) return;
             var (c, r) = ms.Bones ? SkinBound(ms.Def) : (new Vector3(ms.Def.Mesh.Bound[0], ms.Def.Mesh.Bound[1], ms.Def.Mesh.Bound[2]), ms.Def.Mesh.Bound[3]);
-            into.Add((ms.Node, zg * (ms.BoundFrame * c), ms.BoundFrame.Basis.Column0.Length() * r * zs, kind, ms.Def.Mesh.Bound));
+            into.Add((ms.Node, zg * (ms.BoundFrame * c), CharacterAlphaSort.ScaleX(ms.BoundFrame.Basis) * r * zs, kind, ms.Def.Mesh.Bound));
         }
-        foreach (var ms in meshes) Mesh(ms, ms.Skel != null ? "mesh on bones" : ms.Bones ? "skin" : ms.HasSkinFrame ? "mesh skin frame" : "mesh");
+        foreach (var ms in meshes) Mesh(ms, ms.Skel != null ? "mesh on bones" : ms.Bones ? "skin" : "mesh");
         foreach (var ps in systems)
         {
             if (ps.Clones != null)
@@ -2505,6 +2500,13 @@ void fragment() {
                 each.Add((zg * (copies[k] * ps.KeyC), copies[k].Basis.Column0.Length() * ps.KeyR * zs));
             into.Add((ps.Node, zg * ps.CopyKeyC, ps.CopyKeyR * zs, each));
         }
+    }
+
+    /// <summary>What turns this effect's space to the axes a quad system's bound is made in (QuadBound; checks).</summary>
+    internal Basis BoundAxes(GeometryInstance3D node)
+    {
+        foreach (var ps in systems) if (ps.Node == node) return ps.KeyAxes;
+        return Basis.Identity;
     }
 
     /// <summary>Whether a quad system's quads take the client's key (PSys.Keyed), and its file name (checks).</summary>
@@ -2617,7 +2619,7 @@ void fragment() {
                 ms.BoundFrame = w * ri;
 #endif
                 var (c, r) = SkinBound(ms.Def);
-                c = ri * c; r *= ri.Basis.Column0.Length();
+                c = ri * c; r *= CharacterAlphaSort.ScaleX(ri.Basis);
                 if (NativeSort.On && (c != ms.GivenC || r != ms.GivenR))
                 {
                     ms.GivenC = c; ms.GivenR = r;
@@ -2653,11 +2655,7 @@ void fragment() {
         ms.Node.Skeleton = ParentBones;                  // the skeleton is the parent (a new MeshInstance3D's path is empty: no skinning)
         ms.Skel = skel;
         ms.BoneLast = new Transform3D[em.SkinNodes.Length];
-        if (ms.Keyed && NativeSort.On)
-        {
-            if (ms.Bones) GiveBones(ms, skin);
-            else NativeSort.Sphere(ms.Node.GetInstance(), new Vector3(em.Mesh.Bound[0], em.Mesh.Bound[1], em.Mesh.Bound[2]), em.Mesh.Bound[3]);
-        }
+        if (ms.Bones && NativeSort.On) GiveBones(ms, skin);
     }
 
     /// <summary>Place for a mesh drawn on its bones (FollowBones): the skeleton's frame and its bones' poses this frame.
@@ -2721,7 +2719,7 @@ void fragment() {
         {
             var bw = World(nodes[k], t, camLocalFx);
             var bc = bw * new Vector3(sp[k * 4], sp[k * 4 + 1], sp[k * 4 + 2]);
-            float br = bw.Basis.Column0.Length() * sp[k * 4 + 3];
+            float br = CharacterAlphaSort.ScaleX(bw.Basis) * sp[k * 4 + 3];   // below 0 where a key turns the scale over (NiBound::Update)
             if (k == 0) { c = bc; r = br; }
             else (c, r) = AlphaSort.Merge(c, r, bc, br);
         }
@@ -3539,6 +3537,9 @@ void fragment() {
         if (ProbeOn) seg[4] += System.Diagnostics.Stopwatch.GetTimestamp() - qd;
         long qb = ProbeOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         if (ps.Count > 0 && copies == null) ps.MM.Buffer = buf;
+#if MS2_TESTHOOKS
+        ps.KeyAxes = kRot ? kf : Basis.Identity;
+#endif
         if (key) QuadBound(ps, kf, kRot, k0, k1);
         else if (ps.Keyed && !d.HasBoundUpdater && Usable(sysWorld))
         {

@@ -32,9 +32,9 @@ public partial class EffectAlphaSortCheck : Node3D
     {
         "eff_jump_default.nif", "eff_jump_water.nif", "eff_com_water_splash.nif", "eff_co_smoke_haze_01.nif",
         "eff_additional_burn_keep_01.nif", "eff_additional_poison_keep_01.nif", "eff_additional_burn_invoke_01.nif",
-        "eff_blueluke_attack_d_charge.nif",
+        "eff_blueluke_attack_d_charge.nif", "interact_lens_01.nif",
     };
-    static readonly string[] Forms = { "mesh", "clone", "mesh on bones", "local quads", "world quads", "world quads stored bound" };
+    static readonly string[] Forms = { "mesh", "clone", "skin", "mesh on bones", "local quads", "world quads", "world quads stored bound" };
     /// <summary>Effects only the KMS data holds, each with the forms only it supplies: GMS2 data has no quad system keyed on
     /// its file's bound (no bound updater; EffectAlphaSortCensusTests). On GMS2 data these are skipped, not failed; any
     /// other missing effect still fails.</summary>
@@ -130,7 +130,7 @@ public partial class EffectAlphaSortCheck : Node3D
             {
                 var gx = node.GlobalTransform;
                 var bc = gx * new Vector3(bound[0], bound[1], bound[2]);
-                float br = gx.Basis.Column0.Length() * bound[3];
+                float br = gx.Basis.Scale.X * bound[3];      // below 0 with the node's scale (NiBound::Update)
                 rigid++;
                 if (!Near(bc, c, 1e-3f) || MathF.Abs(br - r) > 1e-3f * MathF.Max(1f, br))
                     fails.Add($"{at}: bound {c} r {r}, the model bound at the node gives {bc} r {br}");
@@ -138,7 +138,7 @@ public partial class EffectAlphaSortCheck : Node3D
             // a facing quad system's bound: its drawn quads' box in world axes (NiPSBoundUpdater), read off the buffer
             if (node is MultiMeshInstance3D mmi && !kind.Contains("aligned") && !kind.Contains("stored"))
             {
-                var (qc, qr, n) = QuadBox(mmi, kind.StartsWith("world", StringComparison.Ordinal));
+                var (qc, qr, n) = QuadBox(mmi, kind.StartsWith("world", StringComparison.Ordinal) ? null : EffectOf(node).BoundAxes(node));
                 if (n == 0) return;
                 quadBoxes++;
                 if (!Near(qc, c, 1e-2f) || MathF.Abs(qr - r) > 1e-2f * MathF.Max(1f, qr))
@@ -159,16 +159,22 @@ public partial class EffectAlphaSortCheck : Node3D
         if (rigid == 0 || quadBoxes == 0 || noSort == 0) fails.Add("a bound check did not run");
     }
 
+    static EffectInstance EffectOf(Node n)
+    {
+        while (n is not EffectInstance) n = n.GetParent();
+        return (EffectInstance)n;
+    }
+
     /// <summary>The client's bound of a facing quad system read off its drawn buffer: the box of each quad's centre +- its size
     /// (the length of its x axis, the camera's right times the size) in the system's axes, world ones for a world-space
-    /// system, its middle and half its diagonal, in world space. The local systems here are not turned under the effect.</summary>
-    static (Vector3 c, float r, int n) QuadBox(MultiMeshInstance3D mmi, bool world)
+    /// system (<paramref name="local"/> null), its middle and half its diagonal, in world space.</summary>
+    static (Vector3 c, float r, int n) QuadBox(MultiMeshInstance3D mmi, Basis? local)
     {
         var mm = mmi.Multimesh;
         int n = mm.VisibleInstanceCount >= 0 ? mm.VisibleInstanceCount : mm.InstanceCount;
         if (n == 0) return (default, 0, 0);
         var gx = mmi.GlobalTransform;
-        var axes = world ? gx.Basis.Orthonormalized() : Basis.Identity;
+        var axes = local ?? gx.Basis.Orthonormalized();
         float scale = gx.Basis.Column0.Length();
         var buf = mm.Buffer;
         int stride = buf.Length / mm.InstanceCount;

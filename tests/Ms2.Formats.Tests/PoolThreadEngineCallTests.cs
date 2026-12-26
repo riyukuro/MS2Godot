@@ -410,6 +410,13 @@ public class PoolThreadEngineCallTests
             "NativeClips.Read, whose calls into the pose module make no engine object; the clips it puts on an Animation are its own"),
         new("tests/WornMotionCheck.cs", "row.Descendants(\"slot\")", null,
             "which item models name a nif with controllers: PackSet reads, NifFile and KfAnimation.FromControllers, no engine"),
+        new("tests/SortOrderCheck.cs", "NativeSort.Sphere(ids[i]", null,
+            "the draw order's check: four tasks that give sort spheres on purpose while the renderer draws, as the client's workers " +
+            "may (the renderer queues the call, and an instance that is gone is left out); awaited before the draws are freed, so none is " +
+            "left at the quit"),
+        new("tests/CharacterAlphaSortCheck.cs", "CharacterAlphaSort.SpheresOf(m, skin)", null,
+            "the check of two bodies built side by side: eight threads ask for one mesh's spheres, which read the bind poses of a skin " +
+            "nothing else holds (Skin.GetBindPose, no scene tree); joined before the check goes on, so none is left at the quit"),
         new("tests/WrapperRaceCheck.cs", "body(n)", null,
             "the wrappers' race check: eight threads that make engine calls on purpose (a shader material's shader read back, one " +
             "shader file loaded), as the race between them is what it tests; Run joins every thread before the check goes on, so " +

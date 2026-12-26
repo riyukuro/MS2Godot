@@ -29,6 +29,7 @@ public partial class CharacterAlphaSortCheck : Node3D
     {
         try
         {
+            Together();
             if (NativeSort.On) await Run();
             else fails.Add("this engine has no sort key of the client's");
         }
@@ -46,6 +47,40 @@ public partial class CharacterAlphaSortCheck : Node3D
         foreach (var s in seen.Where(s => !s.Right)) fails.Add($"{what}: {s}");
         if (SortSpheres.Drawing && seen.Count < least) fails.Add($"{what}: {seen.Count} meshes sorted, not {least}: nothing to check");
         return seen;
+    }
+
+    /// <summary>A model mesh's spheres asked for by eight threads at once, as two bodies built side by side do: one answer, whole.</summary>
+    void Together()
+    {
+        const int bones = 60;
+        using var skin = new Skin();
+        for (int i = 0; i < bones; i++) skin.AddBind(i, new Transform3D(Basis.Identity, new Vector3(i, 0, 0)));
+        for (int round = 0; round < 300; round++)
+        {
+            var m = new ModelMesh { Name = "one", BoneBounds = Enumerable.Range(0, bones).Select(i => (i, new float[] { i, 0, 0, 1 })).ToList() };
+            var got = new CharacterAlphaSort.Spheres[8];
+            var threads = new System.Threading.Thread[got.Length];
+            var wrong = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            using var go = new System.Threading.Barrier(got.Length);
+            for (int t = 0; t < got.Length; t++)
+            {
+                int at = t;
+                (threads[t] = new System.Threading.Thread(() =>
+                {
+                    go.SignalAndWait();
+                    try
+                    {
+                        var s = got[at] = CharacterAlphaSort.SpheresOf(m, skin);
+                        for (int i = 0; i < bones; i++)
+                            if (s.Binds[i] != i || s.OnBinds[i * NativeSort.BindFloats + 6] != 1f || s.OnBones[i * 4 + 3] != 1f) { wrong.Enqueue($"bone {i} is not filled in"); break; }
+                    }
+                    catch (Exception e) { wrong.Enqueue(e.Message); }
+                })).Start();
+            }
+            foreach (var t in threads) t.Join();
+            if (got.Distinct().Count() != 1) wrong.Enqueue("not one answer");
+            if (wrong.TryDequeue(out string what)) { fails.Add($"spheres asked for by {got.Length} threads, round {round}: {what}"); return; }
+        }
     }
 
     async Task Run()

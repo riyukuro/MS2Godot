@@ -9,7 +9,8 @@ another rule had to turn it into a sorting offset for every draw and every camer
 
 instance_set_sort_sphere() gives an instance a sphere in its own space. Its depth is then the
 sphere's centre along the view less its radius, less the sorting offset, worked out where the
-lists are filled, so it is exact for every camera, orthogonal ones too.
+lists are filled, so it is exact for every camera. For an orthogonal one it counts from the near
+plane, as the depth of every other instance does there.
 instance_set_sort_bones() gives spheres on the binds of a skin instead: they are moved by the
 skeleton and merged into one when the instance's box is.
 
@@ -18,25 +19,29 @@ finite falls back to the distance, which the list's own check covers.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- drivers/gles3/rasterizer_scene_gles3.cpp      | 22 +++--
+ drivers/gles3/rasterizer_scene_gles3.cpp      | 23 +++--
  .../rendering/renderer_geometry_instance.cpp  |  6 ++
- .../rendering/renderer_geometry_instance.h    | 18 ++++
- .../render_forward_clustered.cpp              | 22 +++--
- .../forward_mobile/render_forward_mobile.cpp  | 22 +++--
+ .../rendering/renderer_geometry_instance.h    | 19 ++++
+ .../render_forward_clustered.cpp              | 23 +++--
+ .../forward_mobile/render_forward_mobile.cpp  | 23 +++--
  servers/rendering/renderer_scene_cull.cpp     | 92 +++++++++++++++++++
  servers/rendering/renderer_scene_cull.h       | 11 +++
  servers/rendering/rendering_method.h          |  4 +
  servers/rendering/rendering_server.h          |  4 +
  servers/rendering/rendering_server_default.h  |  2 +
  servers/rendering/sort_sphere.h               | 83 +++++++++++++++++
- 11 files changed, 256 insertions(+), 30 deletions(-)
+ 11 files changed, 260 insertions(+), 30 deletions(-)
  create mode 100644 servers/rendering/sort_sphere.h
 
 diff --git a/drivers/gles3/rasterizer_scene_gles3.cpp b/drivers/gles3/rasterizer_scene_gles3.cpp
-index 5bb63e2..284ecea 100644
+index 5bb63e2..de15fea 100644
 --- a/drivers/gles3/rasterizer_scene_gles3.cpp
 +++ b/drivers/gles3/rasterizer_scene_gles3.cpp
-@@ -1344,17 +1344,19 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
+@@ -1341,20 +1341,23 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
+ 
+ 	//fill list
+ 
++	const float sort_sphere_start = p_render_data->cam_orthogonal ? p_render_data->cam_projection.get_z_near() : 0.0f;
  	for (int i = 0; i < (int)p_render_data->instances->size(); i++) {
  		GeometryInstanceGLES3 *inst = static_cast<GeometryInstanceGLES3 *>((*p_render_data->instances)[i]);
  
@@ -49,7 +54,7 @@ index 5bb63e2..284ecea 100644
 -		} else {
 -			if (inst->use_aabb_center) {
 -				center = inst->transformed_aabb.position + (inst->transformed_aabb.size * 0.5);
-+		if (!inst->update_sort_sphere_depth(p_render_data->cam_transform)) {
++		if (!inst->update_sort_sphere_depth(p_render_data->cam_transform, sort_sphere_start)) {
 +			Vector3 center = inst->transform.origin;
 +			if (p_render_data->cam_orthogonal) {
 +				if (inst->use_aabb_center) {
@@ -84,7 +89,7 @@ index bf8ffa6..b67a2aa 100644
  	lod_bias = p_lod_bias;
  }
 diff --git a/servers/rendering/renderer_geometry_instance.h b/servers/rendering/renderer_geometry_instance.h
-index 55fea39..d49be3e 100644
+index 55fea39..bdf2e85 100644
 --- a/servers/rendering/renderer_geometry_instance.h
 +++ b/servers/rendering/renderer_geometry_instance.h
 @@ -50,6 +50,7 @@ public:
@@ -105,7 +110,7 @@ index 55fea39..d49be3e 100644
  
  	uint32_t layer_mask = 1;
  	bool rt_shadow_caster = true; // RendererSceneCull::is_shadow_cast_by(..., SHADOW_RENDERER_PATH_TRACER).
-@@ -150,6 +154,20 @@ public:
+@@ -150,6 +154,21 @@ public:
  	virtual void set_mesh_instance(RID p_mesh_instance) override;
  	virtual void set_transform(const Transform3D &p_transform, const AABB &p_aabb, const AABB &p_transformed_aabb) override;
  	virtual void set_pivot_data(float p_sorting_offset, bool p_use_aabb_center) override;
@@ -113,24 +118,29 @@ index 55fea39..d49be3e 100644
 +
 +	// Sets the depth from the sort sphere: how far its centre is along the view, less its radius and the sorting offset.
 +	// The radius is scaled by the length of the instance's x axis, and counts the other way in a mirrored one.
++	// p_start: how far along the view the caller counts its other depths from, its near plane for an orthogonal camera.
 +	// False when there is no sphere or the depth is not finite: the depth is then the caller's to set.
-+	_FORCE_INLINE_ bool update_sort_sphere_depth(const Transform3D &p_cam_transform) {
++	_FORCE_INLINE_ bool update_sort_sphere_depth(const Transform3D &p_cam_transform, float p_start) {
 +		if (likely(!use_sort_sphere)) {
 +			return false;
 +		}
 +		const float scale = transform.basis.get_column(Vector3::AXIS_X).length();
 +		const Vector3 to_center = transform.xform(sort_center) - p_cam_transform.origin;
-+		depth = -p_cam_transform.basis.get_column(Vector3::AXIS_Z).dot(to_center) - (mirror ? -scale : scale) * sort_radius - sorting_offset;
++		depth = -p_cam_transform.basis.get_column(Vector3::AXIS_Z).dot(to_center) - (mirror ? -scale : scale) * sort_radius - p_start - sorting_offset;
 +		return likely(Math::is_finite(depth));
 +	}
  	virtual void set_lod_bias(float p_lod_bias) override;
  	virtual void set_layer_mask(uint32_t p_layer_mask) override;
  	virtual void set_fade_range(bool p_enable_near, float p_near_begin, float p_near_end, bool p_enable_far, float p_far_begin, float p_far_end) override;
 diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
-index 2b64671..e018bec 100644
+index 2b64671..400a29c 100644
 --- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
 +++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
-@@ -1199,17 +1199,19 @@ void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, con
+@@ -1196,20 +1196,23 @@ void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, con
+ 
+ 	//fill list
+ 
++	const float sort_sphere_start = p_render_data->scene_data->cam_orthogonal ? p_render_data->scene_data->cam_projection.get_z_near() : 0.0f;
  	for (int i = 0; i < (int)p_render_data->instances->size(); i++) {
  		GeometryInstanceForwardClustered *inst = static_cast<GeometryInstanceForwardClustered *>((*p_render_data->instances)[i]);
  
@@ -143,7 +153,7 @@ index 2b64671..e018bec 100644
 -		} else {
 -			if (inst->use_aabb_center) {
 -				center = inst->transformed_aabb.position + (inst->transformed_aabb.size * 0.5);
-+		if (!inst->update_sort_sphere_depth(p_render_data->scene_data->cam_transform)) {
++		if (!inst->update_sort_sphere_depth(p_render_data->scene_data->cam_transform, sort_sphere_start)) {
 +			Vector3 center = inst->transform.origin;
 +			if (p_render_data->scene_data->cam_orthogonal) {
 +				if (inst->use_aabb_center) {
@@ -161,10 +171,14 @@ index 2b64671..e018bec 100644
  		if (unlikely(!Math::is_finite(inst->depth))) {
  			// The sorts below read past the start of the list when a depth is NaN, as NaN compares false with everything.
 diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
-index cb6ec47..3ce477e 100644
+index cb6ec47..5b94e97 100644
 --- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
 +++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
-@@ -2227,17 +2227,19 @@ void RenderForwardMobile::_fill_render_list(RenderListType p_render_list, const
+@@ -2224,20 +2224,23 @@ void RenderForwardMobile::_fill_render_list(RenderListType p_render_list, const
+ 
+ 	//fill list
+ 
++	const float sort_sphere_start = p_render_data->scene_data->cam_orthogonal ? p_render_data->scene_data->cam_projection.get_z_near() : 0.0f;
  	for (int i = 0; i < (int)p_render_data->instances->size(); i++) {
  		GeometryInstanceForwardMobile *inst = static_cast<GeometryInstanceForwardMobile *>((*p_render_data->instances)[i]);
  
@@ -177,7 +191,7 @@ index cb6ec47..3ce477e 100644
 -		} else {
 -			if (inst->use_aabb_center) {
 -				center = inst->transformed_aabb.position + (inst->transformed_aabb.size * 0.5);
-+		if (!inst->update_sort_sphere_depth(p_render_data->scene_data->cam_transform)) {
++		if (!inst->update_sort_sphere_depth(p_render_data->scene_data->cam_transform, sort_sphere_start)) {
 +			Vector3 center = inst->transform.origin;
 +			if (p_render_data->scene_data->cam_orthogonal) {
 +				if (inst->use_aabb_center) {

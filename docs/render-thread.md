@@ -634,11 +634,14 @@ fills its lists, for each camera, from the bound, the place it draws the instanc
 - **Particle systems** give a bound when a step changes it, beside the upload of their quads.
 - **An offset stays an offset**: it is taken from the key, for the fixed steps between the parts of one object.
 - **A draw that gives nothing** is sorted as before; it costs one test of a flag in the fill.
-- **An engine without the patches** draws in Godot's own order, with one line in the log.
+- **A camera without perspective** counts from its near plane, as Godot does for the draws that give nothing.
+- **An engine without the patches** draws in Godot's own order: the first line of the log says so, and a check scene and the perf
+  gate stop there (`EngineNeeds`).
 
 `game/scripts/NativeSort.cs` is the only door to it: a table of functions, no new method of the public C# API. The checks
 (`char_alpha_sort`, `effect_alpha_sort`, `placed_alpha_sort`, `anim_bake`) read the engine's bounds back and compare them with
-the client's rule.
+the client's rule; `trigger_mesh_animation` does so for the copies that stop moving. `sort_order` reads from the picture which of
+two draws is on top, on any of the three renderers.
 
 Against the offsets, on the editor build: the old and the new way ran at the same time on one PC, six pairs of each, medians
 over the pairs, 600 frames each. Main and render are the threads' own time in ms per frame; the PC was busy (load 15 to 32).
