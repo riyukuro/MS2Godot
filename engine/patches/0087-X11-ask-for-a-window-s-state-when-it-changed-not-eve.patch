@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 17:58:13 -0600
+Subject: [PATCH] X11: ask for a window's state when it changed, not every
+ frame
+
+The main loop asks twice a frame whether a window can be drawn, and the X11 display server answered by reading the window's
+_NET_WM_STATE from the X server: four requests a frame on the main thread, each waiting for its answer.
+
+The X server already says when that property changes, and the display server listens to it. It now keeps the answer until then.
+window_get_mode() still asks, so scripts see what they saw.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ platform/linuxbsd/x11/display_server_x11.cpp | 20 +++++++++++++++++---
+ platform/linuxbsd/x11/display_server_x11.h   |  3 +++
+ 2 files changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/platform/linuxbsd/x11/display_server_x11.cpp b/platform/linuxbsd/x11/display_server_x11.cpp
+index 4690299..5fc077f 100644
+--- a/platform/linuxbsd/x11/display_server_x11.cpp
++++ b/platform/linuxbsd/x11/display_server_x11.cpp
+@@ -2960,6 +2960,16 @@ bool DisplayServerX11::_window_minimize_check(DisplayServerEnums::WindowID p_win
+ 	return false;
+ }
+ 
++// The same answer, asked of the X server only when the property changed since (each window listens to its properties).
++bool DisplayServerX11::_window_hidden(DisplayServerEnums::WindowID p_window) const {
++	const WindowData &wd = windows[p_window];
++	if (!wd.hidden_known) {
++		wd.hidden = _window_minimize_check(p_window);
++		wd.hidden_known = true;
++	}
++	return wd.hidden;
++}
++
+ bool DisplayServerX11::_window_fullscreen_check(DisplayServerEnums::WindowID p_window) const {
+ 	ERR_FAIL_COND_V(!windows.has(p_window), false);
+ 	const WindowData &wd = windows[p_window];
+@@ -3536,15 +3546,18 @@ bool DisplayServerX11::window_is_focused(DisplayServerEnums::WindowID p_window)
+ }
+ 
+ bool DisplayServerX11::window_can_draw(DisplayServerEnums::WindowID p_window) const {
+-	//this seems to be all that is provided by X11
+-	return window_get_mode(p_window) != DisplayServerEnums::WINDOW_MODE_MINIMIZED;
++	_THREAD_SAFE_METHOD_
++
++	ERR_FAIL_COND_V(!windows.has(p_window), true);
++	// Asked every frame: a question to the X server waits for its answer.
++	return !_window_hidden(p_window);
+ }
+ 
+ bool DisplayServerX11::can_any_window_draw() const {
+ 	_THREAD_SAFE_METHOD_
+ 
+ 	for (const KeyValue<DisplayServerEnums::WindowID, WindowData> &E : windows) {
+-		if (window_get_mode(E.key) != DisplayServerEnums::WINDOW_MODE_MINIMIZED) {
++		if (!_window_hidden(E.key)) {
+ 			return true;
+ 		}
+ 	}
+@@ -5383,6 +5396,7 @@ void DisplayServerX11::process_events() {
+ 
+ 			case PropertyNotify: {
+ 				if (event.xproperty.atom == XInternAtom(x11_display, "_NET_WM_STATE", False)) {
++					windows[window_id].hidden_known = false;
+ 					_update_wm_state_hints(window_id);
+ 				}
+ 			} break;
+diff --git a/platform/linuxbsd/x11/display_server_x11.h b/platform/linuxbsd/x11/display_server_x11.h
+index 0550840..d2fec88 100644
+--- a/platform/linuxbsd/x11/display_server_x11.h
++++ b/platform/linuxbsd/x11/display_server_x11.h
+@@ -186,6 +186,8 @@ class DisplayServerX11 : public DisplayServer {
+ 		bool focused = true;
+ 		bool minimized = false;
+ 		bool maximized = false;
++		mutable bool hidden_known = false; // Until the next PropertyNotify of _NET_WM_STATE.
++		mutable bool hidden = false;
+ 		bool is_popup = false;
+ 		bool layered_window = false;
+ 		bool mpass = false;
+@@ -343,6 +345,7 @@ class DisplayServerX11 : public DisplayServer {
+ 	bool _window_maximize_check(DisplayServerEnums::WindowID p_window, const char *p_atom_name) const;
+ 	bool _window_fullscreen_check(DisplayServerEnums::WindowID p_window) const;
+ 	bool _window_minimize_check(DisplayServerEnums::WindowID p_window) const;
++	bool _window_hidden(DisplayServerEnums::WindowID p_window) const;
+ 	void _validate_fullscreen_on_map(DisplayServerEnums::WindowID p_window);
+ 	void _update_size_hints(DisplayServerEnums::WindowID p_window);
+ 	void _update_motif_wm_hints(DisplayServerEnums::WindowID p_window);
+-- 
+2.56.1
+

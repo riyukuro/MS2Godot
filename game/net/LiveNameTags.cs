@@ -50,6 +50,7 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
         public byte Team, PvpMode; public int PvpPoint;      // players: m_unk_af8 and the PvP info (FieldAddUser)
         public readonly NameTagSymbolLine Symbol = new();   // players: m_symbol
         public readonly NameTagSkin SkinLine = new(); public string Skin = "";   // players: m_bgSkin and the name tag gem's skin id
+        public bool On; public float Alpha = float.NaN; public Vector2 At = new(float.NaN, float.NaN);   // what the node has: written only when it changes
         public (int Level, int Rarity)? BestEnchant;   // players: best qualifying shown game-layer item (the enchant symbol)
     }
 
@@ -609,15 +610,20 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
             Ms2.Ui.Skills.SurvivalFieldRules.SquadMate(kind, inParty), outOfSight, t.Foe);
     }
 
+    /// <summary>How often a tag's place, alpha or visibility was written (name_tag_still counts them).</summary>
+    public int Writes;
+
     public override void _Process(double delta)
     {
         if (fontRev != Settings.UiFontRevision) RefreshTagFonts();
         RefreshSymbols();
+        if (tags.Count == 0) return;
         camera ??= GetViewport().GetCamera3D();
         if (camera == null) return;
         field ??= GetTree().GetFirstNodeInGroup(Field.Group) as Field;
         if (Viewer == null || !IsInstanceValid(Viewer)) Viewer = GetTree().GetFirstNodeInGroup(Player.Group) as Node3D;
         var eye = Viewer != null && IsInstanceValid(Viewer) ? Viewer.GlobalPosition : camera.GlobalPosition;
+        var view = new CameraScreen(camera);
         bool layer = MovieLayerHost.Layers.IsVisible(CommonDepth.NameTag);
         int survival = SurvivalKind?.Invoke() ?? 0;
         List<Node3D> gone = null;
@@ -648,18 +654,23 @@ public sealed partial class LiveNameTags : CanvasLayer, IMovieLayer
                     : NpcPresence.TagColor(constants, t.Row, false, true);
                 NpcPresence.Recolor(t.Node, t.Color);
             }
-            var head = t.Anchor();
-            float d = eye.DistanceTo(t.Root.GlobalPosition);
+            // where the actor is, is asked only while its tag can show
+            float d = 0;
+            Vector3 head = default;
             bool on = layer && (survival != 0 ? SurvivalShown(t, survival, inParty)
-                : !t.Hidden && Shown(t) && t.Ride is not { NameTagHide: true } && NpcPresence.InRange(d) && !StateHidden(t)) && !camera.IsPositionBehind(head);
-            bool wasOn = t.Node.Visible;
-            t.Node.Visible = on;
+                : !t.Hidden && Shown(t) && t.Ride is not { NameTagHide: true } && NpcPresence.InRange(d = eye.DistanceTo(t.Root.GlobalPosition)) && !StateHidden(t));
+            if (on) on = !view.Behind(head = t.Anchor());
+            bool wasOn = t.On;
+            if (on != wasOn) { t.Node.Visible = t.On = on; Writes++; }
             if (!on) continue;
             OnDrawn(t, wasOn);
-            t.Node.Modulate = new Color(1, 1, 1, NpcPresence.TagAlpha(d));
-            var p = camera.UnprojectPosition(head);
+            if (survival != 0) d = eye.DistanceTo(t.Root.GlobalPosition);
+            float alpha = NpcPresence.TagAlpha(d);
+            if (alpha != t.Alpha) { t.Alpha = alpha; Writes++; t.Node.Modulate = new Color(1, 1, 1, alpha); }
+            var p = view.Point(head);
             p.Y += (t.Offset + t.Extra + (t.PetId != 0 ? PetRowOffset(t) : 0) + (t.Ride?.NameTagOffsetY ?? 0) + (field == null ? 0 : PlayerNameTag.PitchShift(field, head))) * u;
-            t.Node.Position = UiScale.StagePoint(p, u);
+            p = UiScale.StagePoint(p, u);
+            if (p != t.At) { t.At = p; Writes++; t.Node.Position = p; }
         }
         if (gone != null) foreach (var r in gone) if (tags.Remove(r, out var t)) t.Node.QueueFree();
     }
