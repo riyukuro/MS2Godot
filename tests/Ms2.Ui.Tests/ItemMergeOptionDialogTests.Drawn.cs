@@ -145,6 +145,20 @@ public partial class ItemMergeOptionDialogTests
 
     static readonly BoardLook[] Looks = { BoardLook.Desktop, BoardLook.Phone };
 
+    /// <summary>While the merge is out no other crystal is asked about and the page is not emptied: its answer is about what is in.</summary>
+    [GameData]
+    [Test]
+    public void WhatIsInStaysUntilTheAnswer([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look).Ready();
+        r.Press();
+        r.Sent.Clear();
+        r.C.SelectMaterial(12);
+        r.C.ResetDialog();
+        r.C.ClickMerge();
+        Assert.That((r.Sent.Count, r.C.ItemUid, r.C.MaterialUid), Is.EqualTo((0, 1L, 11L)));
+    }
+
     [GameData]
     [Test]
     public void ADoublePressMergesOnceAndNoTimeGivesTheButtonBack([ValueSource(nameof(Looks))] BoardLook look)

@@ -219,6 +219,27 @@ public class LapenshardDrawnTests
         Assert.That(r.Hand.State.Board.Moment, Is.EqualTo(LapenMoment.Start), "again is an empty page");
     }
 
+    /// <summary>While the fusion is out and while its film runs, nothing that comes into the bag and no choice moves the page.</summary>
+    [GameData]
+    [Test]
+    public void NothingMovesThePageUntilTheFilmHasTold([Values(BoardLook.Desktop, BoardLook.Phone)] BoardLook look, [Values] bool success, [Values] bool answered)
+    {
+        var r = Drawn(look);
+        r.Give(Rows(r.Tables).Source, 14);
+        Ready(r);
+        r.Hand.Press();
+        if (answered) { r.C.OnPacket(Done(r, success)); r.Hand.Run(.5); }
+        r.Sent.Clear();
+        var board = r.Hand.State.Board;
+        r.C.ChooseItem(0, 14);
+        r.Give(Rows(r.Tables).Source, 15);
+        r.Changed(Rows(r.Tables).Source);
+        Assert.That((r.Sent.Count, r.Hand.State.Board), Is.EqualTo((0, board)));
+        if (!answered) r.C.OnPacket(Done(r, success));
+        r.Hand.Run(4.5);
+        Assert.That((r.Hand.State.Told, r.Hand.State.Board.Moment), Is.EqualTo((true, success ? LapenMoment.Success : LapenMoment.Fail)));
+    }
+
     /// <summary>A server that refuses without a word: the button comes back, and the wait of the first request does not end the second.</summary>
     [GameData]
     [Test]

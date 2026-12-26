@@ -257,6 +257,18 @@ public partial class ItemMergeRevertDialogTests
         Assert.That((r.Closed, r.Done.Count), Is.EqualTo((1, 1)));
     }
 
+    /// <summary>Whatever presses beside the button, one take-back goes out until its answer is there.</summary>
+    [GameData]
+    [Test]
+    public void ASecondYesBeforeTheAnswerSendsNothing([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Drawn(look);
+        r.Pick(1);
+        if (r.Hand != null) r.Hand.Press(); else r.C.OnCallback("onOk", new object[] { "1" });
+        r.C.OnCallback("onOk", new object[] { "1" });
+        Assert.That(r.Sent.Select(Hex).ToArray(), Is.EqualTo(Once));
+    }
+
     /// <summary>A click with the right button on the slot takes the item out again; not while its answer is out.</summary>
     [GameData]
     [Test]

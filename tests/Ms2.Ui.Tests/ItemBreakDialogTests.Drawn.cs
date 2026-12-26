@@ -142,6 +142,23 @@ public partial class ItemBreakDialogTests
         Assert.That(r.Starts, Is.EqualTo(1), "and the next one goes once");
     }
 
+    /// <summary>A stack that has fewer than were listed is taken off the list by the press, which then asks nothing and takes nothing apart.</summary>
+    [GameData]
+    [Test]
+    public void APressOnAListThatHasChangedOnlyTakesTheChangedOnesOff([ValueSource(nameof(Looks))] BoardLook look, [Values] bool donation)
+    {
+        var r = new Drawn(look, donation);
+        r.Stack(7, 10);
+        r.Inv[2].Rarity = 4;
+        r.List(2, 7);
+        r.Inv[7].Count = 3;
+        r.Sent.Clear();
+        r.C.ClickBreak();
+        r.Hand.Run(3);
+        Assert.That((r.Starts, r.Boxes.Count, r.Out.Length), Is.EqualTo((0, 0, 1)), string.Join(", ", r.Out));
+        Assert.That(((ItemDismantleRequest)r.Sent[0]).Uid, Is.EqualTo(7));
+    }
+
     /// <summary>A question comes for good items; no sends nothing, yes given twice counts once.</summary>
     [GameData]
     [Test]
