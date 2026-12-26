@@ -83,6 +83,15 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
         return Lines[n - 1].Bottom;
     }
 
+    /// <summary>The lines from the first one on that have room in <paramref name="height"/>, as the movie's field shows them.</summary>
+    internal RichText Within(float height)
+    {
+        int n = 1;
+        while (n < Lines.Length && Lines[n].Bottom <= height + 1) n++;
+        if (n >= Lines.Length) return this;
+        return new RichText { Lines = Lines[..n], Width = Width, Height = Lines[n - 1].Bottom, LineHeight = LineHeight, Text = Text, Formatted = Formatted, Sized = Sized, Uneven = Uneven };
+    }
+
     /// <summary>The line at <paramref name="y"/> under the block's top, the nearest one beside it; -1 without lines.</summary>
     public int LineAt(float y)
     {
@@ -431,9 +440,11 @@ public sealed partial class TextPainter
     /// the text's room, <paramref name="lower"/> moves them down; <paramref name="stretch"/> is the field's own scale, which
     /// stretches the block as a whole. <paramref name="top"/> is where the item's own top is on the screen, in its pixels, when that is
     /// not a whole one: an underline is one row of the screen. <paramref name="partOfMore"/>: the
-    /// block is one of several the movie has in one field, which places one line as it places many.</summary>
+    /// block is one of several the movie has in one field, which places one line as it places many. <paramref name="twips"/>: how wide a unit of
+    /// the field is when only the field, not its text, is stretched; lines are placed to a twentieth of it.</summary>
     public void Draw(Rid ci, PaintStyle style, RichText block, Rect2 field, Vector2 start, Color color, List<Texture2D> pages,
-        HorizontalAlignment? align = null, float shrink = 1, float lower = 0, Vector2? stretch = null, float top = 0, bool partOfMore = false)
+        HorizontalAlignment? align = null, float shrink = 1, float lower = 0, Vector2? stretch = null, float top = 0, bool partOfMore = false,
+        float twips = 1)
     {
         if (block.Lines.Length == 0) return;
         int ramp = (int)TextNode.CachedSize(style.Size * Scale, false);
@@ -453,8 +464,8 @@ public sealed partial class TextPainter
         float inner = (field.Size.X / own.X - 2 * Gutter) / shrink;
         // the movie moves the label of a single line as a whole (TextNode's lineShift): its glyphs keep their steps from each other
         bool whole = block.Lines.Length == 1 && !byLine;
-        if (whole) at = at with { At = at.At + new Vector2(Slack(block.Lines[0], to, inner, 0) * at.Size.X, 0) };
-        float Start(RichText.Line line) => whole ? 0 : Slack(line, to, inner, exact ? 0 : k);
+        if (whole) at = at with { At = at.At + new Vector2(Slack(block.Lines[0], to, inner, 0, twips) * at.Size.X, 0) };
+        float Start(RichText.Line line) => whole ? 0 : Slack(line, to, inner, exact ? 0 : k, twips);
         var ts = TextServerManager.GetPrimaryInterface();
         if (shadow)
         {
@@ -487,12 +498,12 @@ public sealed partial class TextPainter
 
     /// <summary>A line's x: to the twip as the client places it (TextNode.ClientLineX), or in whole raster pixels
     /// (<paramref name="k"/>) as a label places the lines of a text with a hard shadow.</summary>
-    static float Slack(RichText.Line line, HorizontalAlignment align, float inner, float k)
+    static float Slack(RichText.Line line, HorizontalAlignment align, float inner, float k, float twips = 1)
     {
         if (align is not (HorizontalAlignment.Center or HorizontalAlignment.Right)) return 0;
         float slack = inner - line.Shown;
         if (align == HorizontalAlignment.Center) slack /= 2;
-        return Math.Max(0, k > 0 ? (int)(slack / k) * k : MathF.Round(slack * 20) / 20);
+        return Math.Max(0, k > 0 ? (int)(slack / k) * k : MathF.Round(slack / twips * 20) / 20 * twips);
     }
 
     /// <summary>
@@ -508,6 +519,9 @@ public sealed partial class TextPainter
 
     /// <summary>How much of a text's own opacity is drawn, whatever colours its markup names.</summary>
     public float Fade = 1;
+
+    /// <summary>Every char is drawn in the field's colour, whatever colours its markup names (a colour set on the field after its text).</summary>
+    public bool OneColor;
 
     void Pass(TextServer ts, in Placed to, RichText block, RichText.Line line, PaintStyle style, float x, Color color, bool shadow)
     {
@@ -525,7 +539,7 @@ public sealed partial class TextPainter
                 Image(to, image, x + g.X, y, color);
                 continue;
             }
-            var ink = shadow ? color : g.Color ?? color;
+            var ink = shadow || OneColor ? color : g.Color ?? color;
             if (Fade != 1) ink.A *= Fade;
             if (g.Underline && !shadow)
             {
@@ -539,15 +553,15 @@ public sealed partial class TextPainter
             if (set != g.K) Units(set = g.K);
             // the row too: a sum that is a hair under one counts as that one
             var at = new Vector2(OnGrid((x + g.X + g.OffsetX) / g.K), OnGrid((y + g.OffsetY) / g.K));
-            if (!shadow) { ts.FontDrawGlyph(g.Font, ci, g.Raster, at + g.Faux, g.Index, ink, Oversampling); continue; }
+            if (!shadow) { Glyph(ts, g.Font, ci, g.Raster, at + g.Faux, g.Index, ink, to.Pages); continue; }
             var offset = style.ShadowOffset / g.K;
-            if (style.Blur <= 0) { ts.FontDrawGlyph(g.Font, ci, g.Raster, at + offset + g.Faux, g.Index, ink, Oversampling); continue; }
+            if (style.Blur <= 0) { Glyph(ts, g.Font, ci, g.Raster, at + offset + g.Faux, g.Index, ink, to.Pages); continue; }
             float screen = g.Size * Scale;
             int shadowRamp = (int)TextNode.ShadowRampSize(screen);
             float blur = TextRescale.ShadowBlurKey(style.Blur * Scale, shadowRamp, screen);
             if (!block.Shadowed) GlyphShadow.Prepare(g.Font, shadowRamp, g.Index, blur, style.Strength);
             GlyphShadow.DrawOn(ci, g.Font, shadowRamp, g.Index, blur, style.Strength, new Vector2(at.X, MathF.Floor(at.Y)) + offset + g.Faux,
-                (float)g.Raster / shadowRamp, ink, to.Pages);
+                (float)g.Raster / shadowRamp, ink, to.Pages, Sheet);
         }
     }
 

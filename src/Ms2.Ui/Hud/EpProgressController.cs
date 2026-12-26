@@ -100,6 +100,18 @@ public sealed class EpProgressController : UiController
     bool placed;
     double widthCeil = -1;               // ASDisplayObject GetWidthCeil of the entity
 
+    IEpSign sign;
+
+    /// <summary>Draws the gauge without the movie, or with null by the movie's entity; what shows now shows on in the new way,
+    /// an animation that is running ends there.</summary>
+    public void DrawWith(IEpSign with)
+    {
+        sign = with;
+        widthCeil = -1;
+        placed = false;
+        SetEntityShown(EntityShown);
+    }
+
     /// <summary>The root stays where the movie put it.</summary>
     public override void Layout(double stageW, double stageH) { }
 
@@ -127,7 +139,8 @@ public sealed class EpProgressController : UiController
     void SetEntityShown(bool shown)
     {
         EntityShown = shown;
-        if (Host?.Entity != null) Host.SetVisible(Host.Entity, shown);
+        if (sign != null) sign.SetVisible(shown);
+        else if (Host?.Entity != null) Host.SetVisible(Host.Entity, shown);
     }
 
     /// <summary>UIStatusEventListener: the EP event (vfunc_oa0_5) with the own PC's EP and its max.</summary>
@@ -165,9 +178,10 @@ public sealed class EpProgressController : UiController
     /// <summary>FUN_141931d80: the entity's setEP with three uints.</summary>
     void CallSetEp(uint old, uint ep, uint max)
     {
-        if (Host?.Entity == null) return;
+        if (sign == null && Host?.Entity == null) return;
         SetEpCalls++;
         LastSetEp = (old, ep, max);
+        if (sign != null) { sign.SetEp(old, ep, max); return; }
         Host.Invoke(Host.Entity, "setEP", old, ep, max);
     }
 
@@ -195,7 +209,7 @@ public sealed class EpProgressController : UiController
     {
         if (!Active) return;
         if (HideTest() || !f.Projected) { Stop(); return; }
-        if (Reopen && Host?.Entity != null) { SetEntityShown(true); Reopen = false; }
+        if (Reopen && (sign != null || Host?.Entity != null)) { SetEntityShown(true); Reopen = false; }
         Place(f);
     }
 
@@ -207,7 +221,7 @@ public sealed class EpProgressController : UiController
     void Place(in Frame f)
     {
         var entity = Host?.Entity;
-        if (entity == null) return;
+        if (sign == null && entity == null) return;
         float x = f.X, y = f.Y + f.Offset + f.Shift;
         if (f.TagVisible)
         {
@@ -217,6 +231,7 @@ public sealed class EpProgressController : UiController
         y -= Lift;
         if (placed && x == X && y == Y) return;
         X = x; Y = y; placed = true;
+        if (sign != null) { sign.Place(x, y); return; }
         // on DisplayObject's own x / y (EpProgress does not override them): Host.Set boxes each value and makes a closure, and
         // this runs on every frame the PC moves while the gauge runs (mode 1 keeps it running for m_90 after the field entry)
         if (entity is Ms2.Avm2.Flash.AsDisplayObject d) { d.x = x; d.y = y; return; }
@@ -227,6 +242,7 @@ public sealed class EpProgressController : UiController
     /// <summary>GetWidthCeil of the entity: read once, the six gauges keep their bounds on every frame of the timeline.</summary>
     double WidthCeil()
     {
+        if (sign != null) return sign.Width;
         if (widthCeil < 0 && Host?.Entity is { } e) widthCeil = Math.Ceiling(Ms2.Avm2.Rt.ToNumber(Host.Get(e, "width")));
         return widthCeil < 0 ? 0 : widthCeil;
     }

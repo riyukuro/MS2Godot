@@ -24,14 +24,18 @@ public partial class ShieldBarReleaseCheck : Node
         bars.Resolve = id => id == self ? new LiveShieldBars.Target(root, null, 0, () => default, () => 0) : null;
         AddChild(bars);
         var c = bars.Controller;
-        Is(c != null, "no shield bar movie");
-        for (int i = 0; i < 300 && c?.Host?.Entity == null; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        Is(c?.Host?.Entity != null, "the movie did not load");
+        Is(c != null, "no shield bars");
+        if (Ms2Godot.Settings.OriginalInventory)
+        {
+            for (int i = 0; i < 300 && c?.Host?.Entity == null; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Is(c?.Host?.Entity != null, "the movie did not load");
+        }
         if (fails.Count == 0)
         {
             Is(GetViewport().GetCamera3D() == null, "the check needs a viewport without a camera");
             Is(bars.Of(self) != null, "no bar for the local player");
             Is(c.Entities.ContainsKey(self), "the bar's entity is not held");
+            Is(bars.Signs.Drawn == !Ms2Godot.Settings.OriginalInventory, "the bar is drawn in the other way");
             root.QueueFree();
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

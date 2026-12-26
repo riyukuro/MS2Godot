@@ -21,10 +21,11 @@ public sealed class PaintStyle
     public readonly float Grown = 1;
     /// <summary>The extra space between lines the field's format sets, null for the font's own; and whether long lines break.</summary>
     public readonly float? Leading;
-    public readonly bool Multiline, Wrap;
+    public readonly bool Wrap;
+    public bool Multiline { get; private init; }
     /// <summary>A field the player types in; the text size option has a rule of its own for these.</summary>
     public bool Input { get; private init; }
-    PaintStyle input, wrapped, unbroken;
+    PaintStyle input, wrapped, unbroken, lines;
 
     public PaintStyle(JsonNode def, JsonNode filters)
     {
@@ -83,6 +84,8 @@ public sealed class PaintStyle
     public PaintStyle OfSize(float size) => new(this, Color, 1, Wrap, size);
     /// <summary>The style with long lines broken at the field's width.</summary>
     public PaintStyle Wrapped() => Wrap ? this : wrapped ??= new(this, Color, Grown, true);
+    /// <summary>The style of a field whose text the movie breaks where the text itself says so.</summary>
+    public PaintStyle OfLines() => Multiline ? this : lines ??= new(this, Color, Grown) { Multiline = true };
     /// <summary>The style with no line broken.</summary>
     public PaintStyle Unbroken() => Wrap ? unbroken ??= new(this, Color, Grown, false) : this;
 }
@@ -130,6 +133,16 @@ public sealed partial class TextPainter
     /// <summary>Glyph raster pixels per screen unit: a label gets it from the engine while it is drawn, a canvas filled outside
     /// of that gives it with every glyph.</summary>
     public float Oversampling { get; private set; } = 1;
+    /// <summary>The texts are drawn from the signs' pages (<see cref="SignSheet"/>), where the viewport has no oversampling.</summary>
+    public bool FromSheet;
+    bool Sheet => FromSheet && Oversampling == 1;
+
+    void Glyph(TextServer ts, Rid font, Rid ci, int ramp, Vector2 at, long index, Color color, List<Texture2D> pages)
+    {
+        if (Sheet) SignSheet.DrawGlyph(ts, font, ci, ramp, at, index, color, pages);
+        else ts.FontDrawGlyph(font, ci, ramp, at, index, color, Oversampling);
+    }
+
     /// <summary>Screen pixels per unit.</summary>
     public float Unit => screen;
 
@@ -219,9 +232,9 @@ public sealed partial class TextPainter
         {
             var offset = style.ShadowOffset * (ramp / style.Size);
             if (style.Blur > 0) Soft(ci, run, style, ramp, screen, offset, scale.Y, pages);
-            else Face(ts, ci, run, ramp, offset, style.ShadowColor);
+            else Face(ts, ci, run, ramp, offset, style.ShadowColor, pages);
         }
-        Face(ts, ci, run, ramp, Vector2.Zero, color);
+        Face(ts, ci, run, ramp, Vector2.Zero, color, pages);
         RenderingServer.CanvasItemAddSetTransform(ci, Transform2D.Identity);
     }
 
@@ -289,12 +302,12 @@ public sealed partial class TextPainter
 
     static float WholePixels(float width) => MathF.Ceiling(width - 1e-3f);
 
-    void Face(TextServer ts, Rid ci, Run run, int ramp, Vector2 offset, Color color)
+    void Face(TextServer ts, Rid ci, Run run, int ramp, Vector2 offset, Color color, List<Texture2D> pages)
     {
         float pen = 0;
         foreach (ref readonly var g in run.Glyphs.AsSpan())
             for (int r = 0; r < g.Repeat; r++, pen += g.Advance)
-                if (g.Index != 0) ts.FontDrawGlyph(g.FontRid, ci, ramp, new Vector2(pen, run.Half) + g.Offset + offset, g.Index, color, Oversampling);
+                if (g.Index != 0) Glyph(ts, g.FontRid, ci, ramp, new Vector2(pen, run.Half) + g.Offset + offset, g.Index, color, pages);
     }
 
     void Soft(Rid ci, Run run, PaintStyle style, int ramp, float screen, Vector2 offset, float scaleY, List<Texture2D> pages)
@@ -312,7 +325,7 @@ public sealed partial class TextPainter
             for (int r = 0; r < g.Repeat; r++, pen += g.Advance)
                 if (g.Index != 0)
                     GlyphShadow.DrawOn(ci, g.FontRid, shadowRamp, g.Index, blur, style.Strength,
-                        new Vector2(pen + g.Offset.X, MathF.Floor(g.Offset.Y)) + offset, k, style.ShadowColor, pages);
+                        new Vector2(pen + g.Offset.X, MathF.Floor(g.Offset.Y)) + offset, k, style.ShadowColor, pages, Sheet);
     }
 
     /// <summary>Ends a batch of <see cref="Draw"/> calls: the font atlas images read for new shadow glyphs are given back.</summary>

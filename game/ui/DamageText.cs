@@ -138,7 +138,12 @@ public sealed partial class DamageText : CanvasLayer
 
     sealed class Clip
     {
-        public readonly Node2D Wrap = new() { Name = "wrapper", Visible = false };
+        public DamageSign Sign;       // the engine draws it: none of the nodes below
+        public bool Shown;            // placed since it was made, and not hidden
+        public Vector2 At;            // where, in the window's pixels
+        public float Size = 1;        // the window's pixels per movie pixel, by its distance
+        Node2D wrap;
+        public Node2D Wrap => wrap ??= new Node2D { Name = "wrapper", Visible = false };
         public AniSet Set;
         public MovieClipNode Ani;
         public int[] Remove;
@@ -159,6 +164,38 @@ public sealed partial class DamageText : CanvasLayer
         public float Scale, Alpha;
         public int Gen;               // bumped on release: an entry holding an older generation sees its clip gone
         public bool Gone;
+
+        public int Last => (Sign != null ? Sign.Ani.Sweep.Frames : Ani.FrameCount) - 1;
+        /// <summary>The frame of the ani's "_next" label, below zero without one.</summary>
+        public int Next => Sign != null ? Sign.Ani.Next : Ani.Labels.TryGetValue("_next", out int f) ? f : -1;
+
+        /// <summary>Drawn at <see cref="At"/> from now on.</summary>
+        public void Place()
+        {
+            Shown = true;
+            if (Sign != null) { Sign.Place(At, Size, Scale); return; }
+            var w = Wrap;
+            w.Visible = true;
+            w.Position = At;
+            w.Scale = new Vector2(Size, Size);     // x the wrapper's own scale (m_fScale), 1
+        }
+
+        public void Hide()
+        {
+            Shown = false;
+            Sign?.Hide();
+            if (wrap != null) wrap.Visible = false;
+        }
+
+        /// <summary>The ani at a frame, its slot clips at the clip's age.</summary>
+        public void Goto(int frame)
+        {
+            if (Sign != null) { Sign.Show(frame); return; }
+            Ani.GotoFrame(frame);
+            Loop(Loop1, Age); Loop(Loop2, Age); Loop(Loop3, Age);
+        }
+
+        public void FreeWrap() { wrap?.Free(); wrap = null; }
     }
 
     sealed class Entry : DamageInfo
@@ -171,10 +208,10 @@ public sealed partial class DamageText : CanvasLayer
         public bool Live => Clip.Gen == Gen && !Clip.Gone;
     }
 
-    readonly UiMovie movie;
+    UiMovie movie;
     /// <summary>commondamagefont: the critical texts, the Miss / Block / Exp glyphs and every gem font's Miss, Block and
     /// critical text (DamageTextFactory's loadSwf("CommonDamageFont.swf"), see <see cref="Resolve"/>).</summary>
-    readonly UiMovie common;
+    UiMovie common;
     float u = 1;
     float buildScale = 1;              // u * max(1, EffectiveScaleStep / 100): rasterization scale for crisp vector/text glyphs up to 200%
     int lastScaleStep = 100;
@@ -216,9 +253,6 @@ public sealed partial class DamageText : CanvasLayer
     readonly char[] text = new char[32];
     // Pooled compact suffix/decimal Labels indexed by charIndex (0='.',1='K',2='M',3='B',4='T') * 5 + styleIndex (0..4):
     // plain array of stacks avoids tuple dictionary keys and allocates 0 bytes per hit once warm.
-    static readonly StringName FontColorOverride = "font_color", FontOutlineColorOverride = "font_outline_color",
-        FontSizeOverride = "font_size", OutlineSizeOverride = "outline_size";
-    static readonly string[] SuffixTexts = [".", "K", "M", "B", "T"];
     readonly Stack<SuffixGlyph>[] suffixPool = new Stack<SuffixGlyph>[25];
     /// <summary>
     /// A movie's pooled glyph nodes by class, and the classes it does not have. Keyed by reference types only, so the
@@ -249,15 +283,30 @@ public sealed partial class DamageText : CanvasLayer
     // OwnHit..Miss), allocated once and reused by every clip of that grade (zero per-hit allocation, zero material duplication).
     static readonly StringName CbDarkParam = "cb_dark", CbLightParam = "cb_light", CbOutlineParam = "cb_outline_boost";
     static Shader gradeShader;
+    // The colour goes out multiplied. Red below zero marks added light, as in the shader of DamageSigns.
     const string GradeShaderCode = @"shader_type canvas_item;
+render_mode blend_premul_alpha;
+global uniform float ms2_hdr_2d;
 uniform vec3 cb_dark = vec3(1.0);
 uniform vec3 cb_light = vec3(1.0);
 uniform float cb_outline_boost = 0.0;
+varying flat float light;
+void vertex() {
+    light = step(COLOR.r, -1e-6);
+    if (light > 0.5) {
+        float r = -COLOR.r;
+        if (ms2_hdr_2d > 0.5) {
+            r *= 12.92;
+            r = r <= 0.04045 ? r / 12.92 : pow((r + 0.055) / 1.055, 2.4);
+        }
+        COLOR.r = r;
+    }
+}
 void fragment() {
     vec4 tex = texture(TEXTURE, UV);
     vec4 c = tex * COLOR;
     if (c.a <= 0.001) {
-        COLOR = c;
+        COLOR = vec4(0.0);
     } else {
         float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
         float outline_mask = smoothstep(0.12, 0.30, lum);
@@ -265,13 +314,14 @@ void fragment() {
         vec3 graded = mix(cb_dark, cb_light, smoothstep(0.20, 0.85, lum));
         graded = mix(graded, vec3(1.0), hi_mask * 0.45);
         vec3 dark_edge = c.rgb * (1.0 - cb_outline_boost * 0.75);
-        COLOR = vec4(mix(dark_edge, graded, outline_mask), c.a);
+        COLOR = vec4(mix(dark_edge, graded, outline_mask) * c.a, light > 0.5 ? 0.0 : c.a);
     }
 }";
     /// <summary>Every shader form built by this class, for the compile check.</summary>
     internal static IEnumerable<(string Name, string Code)> ShaderForms()
     {
         yield return ("damage grade", GradeShaderCode);
+        yield return ("damage numbers", DamageSigns.ShaderCode);
     }
 
     readonly ShaderMaterial[] gradeMats = new ShaderMaterial[6];
@@ -342,6 +392,7 @@ void fragment() {
 
     void ApplyGradeMaterial(Clip c)
     {
+        if (c.Sign != null) { Paint(c); return; }
         var mat = GradeMaterial(c.GradeBucket);
         if (c.Number != null) SetRootMaterial(c.Number.Node, mat);
         if (c.Copy != null) SetRootMaterial(c.Copy.Node, mat);
@@ -370,19 +421,56 @@ void fragment() {
         u = UiScale.For(window);
         lastScaleStep = EffectiveScaleStep();
         buildScale = u * MathF.Max(1f, lastScaleStep / 100f);
+        signs = new DamageSigns(this, ui, DropNumbers, RaiseNumbers) { Scale = buildScale };
+        if (!signs.Expected) { Classic(); Warm(); }     // else warm once the pictures are read
+        OnLoaderCall("loadComplete", "uidamagetext");
+        cbMode = Settings.ColourBlind;
+        if (cbMode != ReadabilityOptions.ColourBlindMode.Off) OnColourBlindChanged(cbMode);
+    }
+
+    readonly DamageSigns signs;
+    bool classicRead, warm;
+
+    /// <summary>There is something to draw the numbers with.</summary>
+    bool Drawable => signs != null && (signs.Expected || movie != null);
+
+    /// <summary>The movies the numbers are made of when they are nodes ("Original windows"), read at the first use. False without them.</summary>
+    bool Classic()
+    {
+        if (classicRead) return movie != null;
+        classicRead = true;
         // DamageTextFactory's containers in their draw order (DamageLook.ListNormal .. MyCritical)
         string[] names = ["m_listNormal", "m_listCritical", "m_myDamageNormal", "m_myDamageCritical"];
         for (int i = 0; i < containers.Length; i++) AddChild(containers[i] = new Node2D { Name = names[i] });
-        try { movie = new UiMovie(ui, "uidamagetext"); } catch (Exception e) { GD.PushWarning("damage text movie: " + e.Message); }
+        try { movie = new UiMovie(assets, "uidamagetext"); } catch (Exception e) { GD.PushWarning("damage text movie: " + e.Message); }
+        if (movie == null) return false;
         // DamageTextFactory() loads CommonDamageFont.swf into a Loader child once (loadSwf, then onLoadCompleSwf runs
         // DamageTextCommon.init: initNumbers, initAni, initMovieClip, initImageText); its classes are then found by name
         // like the factory's own (getnerateMovieClipFromString's getDefinitionByName)
-        if (movie != null)
-            try { common = new UiMovie(ui, "commondamagefont"); } catch (Exception e) { GD.PushWarning("damage text font movie: " + e.Message); }
-        Warm();
-        if (movie != null) OnLoaderCall("loadComplete", "uidamagetext");
-        cbMode = Settings.ColourBlind;
-        if (cbMode != ReadabilityOptions.ColourBlindMode.Off) OnColourBlindChanged(cbMode);
+        try { common = new UiMovie(assets, "commondamagefont"); } catch (Exception e) { GD.PushWarning("damage text font movie: " + e.Message); }
+        ReadFonts();
+        return true;
+    }
+
+    /// <summary>The numbers go off the stage and what draws them is let go: the other way of drawing them takes over, or the layer leaves the tree.</summary>
+    void DropNumbers()
+    {
+        DropPools();
+        foreach (var c in clips)
+        {
+            if (c.Sign != null) { signs.Give(c.Sign); c.Sign = null; continue; }
+            Strip(c);
+            if (c.Container >= 0) { containers[c.Container].RemoveChild(c.Wrap); c.Container = -1; }
+            c.FreeWrap();
+        }
+        foreach (var c in clipPool) c.FreeWrap();
+    }
+
+    /// <summary>The numbers that are on, back on the stage where they were.</summary>
+    void RaiseNumbers()
+    {
+        ReadFonts();
+        foreach (var c in clips) if (!c.Gone) Rebuild(c);
     }
 
     // s_arrSavedFontIds (0x143abb070, gfxmoviedamage.cpp:31): the gem fonts the last damage text held when it went, static
@@ -399,7 +487,7 @@ void fragment() {
     /// </summary>
     void OnLoaderCall(string call, string loaded)
     {
-        if (!call.Equals("loadComplete", StringComparison.OrdinalIgnoreCase) || movie == null) return;   // "loadInit": nothing more
+        if (!call.Equals("loadComplete", StringComparison.OrdinalIgnoreCase) || !Drawable) return;   // "loadInit": nothing more
         if (loaded.StartsWith("uidamagefont_", StringComparison.OrdinalIgnoreCase)) return;
         if (savedFontIds.Count == 0) return;
         var ids = savedFontIds.ToArray();
@@ -414,7 +502,8 @@ void fragment() {
     /// </summary>
     public void Warm()
     {
-        if (movie == null) return;
+        warm = true;
+        if (!Drawable) return;
         WarmLook(false, 0);
         WarmLook(false, 1);
         WarmLook(true, 0);
@@ -438,7 +527,7 @@ void fragment() {
     {
         get
         {
-            int n = numPool.Count + clipPool.Count;
+            int n = numPool.Count + clipPool.Count + (signs?.Kept ?? 0);
             foreach (var st in keptClips.Values) n += st.Count;
             foreach (var mp in nodePool.Values) foreach (var st in mp.Nodes.Values) n += st.Count;
             foreach (var st in aniPool.Values) n += st.Count;
@@ -452,7 +541,8 @@ void fragment() {
         if (what != NotificationPredelete) return;
         // GFxMovieDamage::vfunc_11 (@0x140b61190, gfxmoviedamage.cpp:126), from its destructor: SaveLoadedFontIds before
         // the fonts go, so the next damage text movie's loadComplete loads them again
-        if (movie != null) fonts.SaveIds(savedFontIds);
+        if (Drawable) fonts.SaveIds(savedFontIds);
+        signs?.End();
         FreePools();
     }
 
@@ -466,7 +556,7 @@ void fragment() {
         foreach (var st in aniPool.Values) while (st.TryPop(out var set)) set.Ani.Free();
         aniPool.Clear();
         while (numPool.TryPop(out var n)) n.Node.Free();
-        while (clipPool.TryPop(out var c)) c.Wrap.Free();
+        while (clipPool.TryPop(out var c)) c.FreeWrap();
         FreeSuffixPool();
         FreeGradeMaterials();
     }
@@ -514,13 +604,19 @@ void fragment() {
 
     void RebuildAll()
     {
-        // the pooled nodes were built at the old scale: dropped, and the shown ones are freed when they are released
+        DropPools();
+        if (signs != null) signs.Scale = buildScale;
+        for (int i = 0; i < clips.Count; i++) if (!clips[i].Gone) Rebuild(clips[i]);
+    }
+
+    /// <summary>The pooled nodes were built at the old scale: dropped, and the shown ones are freed when they are released.</summary>
+    void DropPools()
+    {
         epoch++;
         foreach (var mp in nodePool.Values) mp.Free();
         foreach (var st in aniPool.Values) while (st.TryPop(out var set)) set.Ani.Free();
         foreach (var st in keptClips.Values) while (st.TryPop(out var c)) Discard(c);
         FreeSuffixPool();
-        for (int i = 0; i < clips.Count; i++) if (!clips[i].Gone) Rebuild(clips[i]);
     }
 
     /// <summary>
@@ -529,17 +625,18 @@ void fragment() {
     /// </summary>
     void Rebuild(Clip c)
     {
+        bool shown = c.Shown;
         Strip(c);
         if (!Assemble(c)) { Kill(c); return; }
-        c.Ani.GotoFrame(Math.Min((int)c.Frame, c.Ani.FrameCount - 1));
-        Loop(c.Loop1, c.Age); Loop(c.Loop2, c.Age); Loop(c.Loop3, c.Age);
+        c.Goto(Math.Min((int)c.Frame, c.Last));
+        if (shown) c.Place();
     }
 
     /// <summary>The floating numbers and how many of them were built at the current scale, for the checks.</summary>
     public (int Live, int AtScale) LiveClips()
     {
         int live = 0, at = 0;
-        foreach (var c in clips) if (!c.Gone) { live++; if (c.Epoch == epoch && c.Set?.Epoch == epoch) at++; }
+        foreach (var c in clips) if (!c.Gone) { live++; if (c.Epoch == epoch && (c.Sign != null || c.Set?.Epoch == epoch)) at++; }
         return (live, at);
     }
 
@@ -556,6 +653,7 @@ void fragment() {
         foreach (var c in clips)
         {
             if (c.Gone) continue;
+            if (c.Sign != null) { into.Add(new ClipLook(buildScale, buildScale, buildScale, 0, (int)c.Frame, c.Shown, null, true)); continue; }
             double min = double.MaxValue, max = 0;
             int glyphs = c.Number?.Parts.Count ?? 0;
             for (int i = 0; i < glyphs; i++)
@@ -575,9 +673,9 @@ void fragment() {
         foreach (var c in clips)
         {
             if (c.Gone) continue;
-            c.Frame = Math.Min(frame, c.Ani.FrameCount - 1);
-            c.Ani.GotoFrame((int)c.Frame);
-            c.Wrap.Visible = true;
+            c.Frame = Math.Min(frame, c.Last);
+            c.Goto((int)c.Frame);
+            c.Place();
         }
     }
 
@@ -585,7 +683,7 @@ void fragment() {
     /// <paramref name="pc"/>; <paramref name="gradeName"/> replaces the grade's own name (RecoverCritical). False when it is not built.</summary>
     public bool FloatForCheck(int grade = 0, bool pc = false, string gradeName = null, long value = 12345, float scale = 1f)
     {
-        if (movie == null) return false;
+        if (!Drawable) return false;
         int len = DamageTextNames.ValueChars(value, grade, text, Settings.DamageNumberFormat);
         string kind = DamageTextNames.ValueKind(grade);
         var look = looks.Get(kind, DamageTextNames.TargetKindName(DamageTextNames.TargetKind(pc), true), gradeName ?? DamageTextNames.GradeName(grade), null, true);
@@ -593,14 +691,24 @@ void fragment() {
         return Build(look, text.AsSpan(0, len), DamageLook.IsNumber(kind), "", null, scale, -1, bucket) != null;
     }
 
+    /// <summary>One number of <paramref name="look"/> kept floating with the text as given, for the checks. False when it is not built.</summary>
+    internal bool FloatForCheck(DamageLook look, string value, string grade = "", string icon = null, float scale = 1, float alpha = -1,
+        ReadabilityOptions.DamageGradeBucket bucket = ReadabilityOptions.DamageGradeBucket.None) =>
+        Drawable && Build(look, value.AsSpan(), DamageLook.IsNumber(value), grade, icon, scale, alpha, bucket) != null;
+
+    /// <summary>The colours of <paramref name="mode"/> without the setting, for the checks.</summary>
+    internal void ColourBlindForCheck(ReadabilityOptions.ColourBlindMode mode) => OnColourBlindChanged(mode);
+    /// <summary>What the engine's way could not draw, for the checks; null when nothing.</summary>
+    internal string GapForCheck => signs.Gap;
+
     /// <summary>Floating number <paramref name="index"/> shown at <paramref name="at"/> on <paramref name="frame"/> of its ani, for the shots.</summary>
     public void PoseForCheck(int index, int frame, Vector2 at)
     {
         var c = clips[index];
-        c.Frame = Math.Min(frame, c.Ani.FrameCount - 1);
-        c.Ani.GotoFrame((int)c.Frame);
-        c.Wrap.Position = at;
-        c.Wrap.Visible = true;
+        c.Frame = Math.Min(frame, c.Last);
+        c.Goto((int)c.Frame);
+        c.At = at;
+        c.Place();
     }
 
     /// <summary>
@@ -612,7 +720,8 @@ void fragment() {
         var clip = Build(look, value.AsSpan(), DamageLook.IsNumber(value), grade, null, 1, -1);
         if (clip == null) return null;
         var l = new List<string>();
-        for (int i = 0; i < clip.Number.Parts.Count; i++) l.Add(clip.Number.Parts[i].Movie.Name + "/" + clip.Number.Parts[i].Class);
+        if (clip.Sign != null) signs.NamesOf(clip.Sign, l);
+        else for (int i = 0; i < clip.Number.Parts.Count; i++) l.Add(clip.Number.Parts[i].Movie.Name + "/" + clip.Number.Parts[i].Class);
         for (int i = 0; i < clip.Parts.Count; i++) l.Add(clip.Parts[i].Movie.Name + "/" + clip.Parts[i].Class);
         clips.Remove(clip);
         Kill(clip);
@@ -661,21 +770,35 @@ void fragment() {
     /// </summary>
     public void LoadDamageFont(int id)
     {
-        if (movie == null) return;
-        var r = fonts.Load(id, ServerTime());
-        if (r != DamageFonts.LoadResult.Loaded) return;
-        string name = fonts.Name(id), movieName = "uidamagefont_" + name;
-        try { fontMovies[name] = new UiMovie(assets, movieName); }
-        catch (Exception e) { GD.PushWarning("damage font " + name + ": " + e.Message); return; }
-        OnLoaderCall("loadComplete", movieName);
+        if (!Drawable || fonts.Load(id, ServerTime()) != DamageFonts.LoadResult.Loaded) return;
+        string name = fonts.Name(id);
+        if (ReadFont(name)) OnLoaderCall("loadComplete", "uidamagefont_" + name);
+    }
+
+    // the engine's pictures of it are read beside the game: its numbers have the plain look until then
+    bool ReadFont(string name)
+    {
+        if (signs.Expected) { signs.LoadFont(name); return true; }
+        if (movie == null || fontMovies.ContainsKey(name)) return false;
+        try { fontMovies[name] = new UiMovie(assets, "uidamagefont_" + name); return true; }
+        catch (Exception e) { GD.PushWarning("damage font " + name + ": " + e.Message); return false; }
+    }
+
+    void ReadFonts()
+    {
+        var ids = new List<int>();
+        fonts.SaveIds(ids);
+        foreach (int id in ids) ReadFont(fonts.Name(id));
     }
 
     /// <summary>The gem font is loaded and its movie read: a number may use it.</summary>
-    public bool FontLoaded(int id) => fonts.Loaded(id) && fontMovies.ContainsKey(fonts.Name(id));
+    public bool FontLoaded(int id) => fonts.Loaded(id) &&
+        (signs.Expected ? signs.FontReady(fonts.Name(id)) : fontMovies.ContainsKey(fonts.Name(id)));
 
     /// <summary>UIDamageText::UnloadFont / unloadDamageFont: the font's movie and the glyphs pooled from it go.</summary>
     void UnloadFont(string name)
     {
+        signs?.UnloadFont(name);
         if (!fontMovies.Remove(name, out var m)) return;
         if (nodePool.Remove(m, out var mp)) mp.Free();
     }
@@ -788,7 +911,7 @@ void fragment() {
 
     bool Ready()
     {
-        if (movie == null) return false;
+        if (!Drawable) return false;
         camera ??= GetViewport().GetCamera3D();
         field ??= GetTree().GetFirstNodeInGroup(Field.Group) as Field;
         player ??= GetTree().GetFirstNodeInGroup(Player.Group) as Player;
@@ -896,8 +1019,10 @@ void fragment() {
         ReadabilityOptions.DamageGradeBucket gradeBucket = ReadabilityOptions.DamageGradeBucket.None)
     {
         if (look.Glyphs == null) return null;
+        bool engine = signs.Engine;
+        if (!engine && !Classic()) return null;
         Clip clip;
-        if (keptClips.TryGetValue((look.Ani.Class, look.Container), out var kept) && kept.TryPop(out clip))
+        if (!engine && keptClips.TryGetValue((look.Ani.Class, look.Container), out var kept) && kept.TryPop(out clip))
             containers[look.Container].MoveChild(clip.Wrap, -1);    // drawn over the older numbers, as a new one added last
         else
         {
@@ -909,6 +1034,7 @@ void fragment() {
         value.CopyTo(clip.Value);
         clip.ValueLen = value.Length;
         clip.Gone = false; clip.Frame = 0; clip.Age = 0;
+        clip.Shown = false; clip.At = Vector2.Zero; clip.Size = 1;
         if (!Assemble(clip)) { Discard(clip); return null; }
         clips.Add(clip);
         return clip;
@@ -918,6 +1044,16 @@ void fragment() {
     bool Assemble(Clip clip)
     {
         var look = clip.Look;
+        if (signs.Engine)
+        {
+            if ((clip.Sign ??= signs.Take(look.Ani.Class, look.Container)) == null) return false;    // perf-ok: the signs' own pool, not LINQ
+            if (!Paint(clip)) { signs.Give(clip.Sign); clip.Sign = null; return false; }
+            clip.Epoch = epoch;
+            clip.Remove = look.Ani.Remove;
+            clip.Sign.Show(0);
+            return true;
+        }
+        if (!Classic()) return false;
         var value = new ReadOnlySpan<char>(clip.Value, 0, clip.ValueLen);
         bool isNumber = clip.IsNumber;
         string grade = clip.GradeName, iconPath = clip.IconPath;
@@ -1002,6 +1138,9 @@ void fragment() {
         return true;
     }
 
+    bool Paint(Clip c) => signs.Paint(c.Sign, c.Look, new ReadOnlySpan<char>(c.Value, 0, c.ValueLen), c.IsNumber, c.GradeName, c.IconPath,
+        c.Alpha, GradeMaterial(c.GradeBucket));
+
     /// <summary>A slot's placeholder (child 0) hidden and the number added.</summary>
     static void Fill(MovieClipNode slot, Node2D number)
     {
@@ -1078,9 +1217,17 @@ void fragment() {
     /// </summary>
     void Release(Clip c)
     {
+        if (c.Sign != null)
+        {
+            signs.Give(c.Sign);
+            c.Sign = null;
+            c.Gen++;
+            clipPool.Push(c);
+            return;
+        }
         bool keep = c.Container >= 0 && c.Set != null && c.Set.Epoch == epoch;
         Strip(c, keep);
-        c.Wrap.Visible = false;
+        c.Hide();
         c.Gen++;
         if (keep)
         {
@@ -1098,7 +1245,7 @@ void fragment() {
     {
         Strip(c);
         if (c.Container >= 0) { containers[c.Container].RemoveChild(c.Wrap); c.Container = -1; }
-        c.Wrap.Visible = false;
+        c.Hide();
         clipPool.Push(c);
     }
 
@@ -1138,56 +1285,13 @@ void fragment() {
         numPool.Push(n);
     }
 
-    static int SuffixCharIndex(char c) => c switch { '.' => 0, 'K' => 1, 'M' => 2, 'B' => 3, 'T' => 4, _ => -1 };
-
-    static int SuffixStyleIndex(DamageLook look)
+    SuffixGlyph TakeSuffix(int letter, int style)
     {
-        string g = look.Glyphs;
-        if (g == null) return 4;
-        if (g is "MonsterCri" or "Cri") return 1;
-        if (g is "Monster" or "Nor") return 0;
-        if (g is "User" or "UserCri") return 2;
-        if (g is "Recover" or "RecoverCri") return 3;
-        return 4;
-    }
-
-    static Color SuffixFillColor(int style) => style switch
-    {
-        0 => new Color(1.00f, 0.80f, 0.24f),   // MonsterNormal warm gold
-        1 => new Color(1.00f, 0.90f, 0.30f),   // MonsterCritical bright gold-yellow
-        2 => new Color(1.00f, 0.42f, 0.42f),   // User incoming red-coral
-        3 => new Color(0.45f, 1.00f, 0.52f),   // Recover green
-        _ => Colors.White,
-    };
-
-    SuffixGlyph TakeSuffix(int charIdx, int style)
-    {
-        int slot = charIdx * 5 + style;
-        var st = suffixPool[slot];
-        if (st != null && st.TryPop(out var g)) return g;
-        bool isDot = charIdx == 0;
-        bool isCrit = style == 1;
-        float moviePx = isCrit ? (isDot ? 38f : 38f) : (isDot ? 32f : 30f);
-        int fontPx = Math.Max(12, (int)MathF.Round(moviePx * buildScale));
-        int outlinePx = Math.Max(3, (int)MathF.Round((isCrit ? 7f : 5f) * buildScale));
-        var lbl = new Label
-        {
-            Text = SuffixTexts[charIdx],
-            UseParentMaterial = true,
-            Scale = new Vector2(1f / buildScale, 1f / buildScale),
-        };
-        lbl.AddThemeFontSizeOverride(FontSizeOverride, fontPx);
-        lbl.AddThemeConstantOverride(OutlineSizeOverride, outlinePx);
-        lbl.AddThemeColorOverride(FontColorOverride, SuffixFillColor(style));
-        lbl.AddThemeColorOverride(FontOutlineColorOverride, Colors.Black);
-        var minSz = lbl.GetMinimumSize();
-        return new SuffixGlyph
-        {
-            Node = lbl,
-            Width = minSz.X / buildScale,
-            Height = minSz.Y / buildScale,
-            Slot = slot,
-        };
+        int slot = letter * DamageNumberLayout.Styles + style;
+        if (suffixPool[slot] is { } st && st.TryPop(out var g)) return g;
+        var label = DamageSigns.SuffixLabel(letter, style, buildScale);
+        var size = label.GetMinimumSize() / buildScale;
+        return new SuffixGlyph { Node = label, Width = size.X, Height = size.Y, Slot = slot };
     }
 
     void GiveSuffix(SuffixGlyph g, int builtAt)
@@ -1200,106 +1304,66 @@ void fragment() {
         (suffixPool[g.Slot] ??= new Stack<SuffixGlyph>()).Push(g);
     }
 
-    /// <summary>
-    /// DamageMovie.init: numberText for a number, else the one image glyph (Miss, Block); centred on its bounds. numberText
-    /// starts at getStartPosX / getStartPosY (the Item icon's width - 10 and (height - 24) x 0.5), puts preGradeText's Exp
-    /// glyph first (the digits from its right edge - 2), each glyph advancing by its right edge plus the movie's spacing,
-    /// then gradeText (Meso: its glyph at x - numberLetterSpacing - 2, moved to child 0; Item: the icon added); a leading
-    /// "+" (child 0) is moved to the text's length - 1. The pcBang glyphs are never made (FUN_141914490 returns 0).
-    /// Null when an exp number's Exp glyph is in no loaded movie (the init throws).
-    /// </summary>
+    /// <summary>DamageMovie.init (<see cref="DamageNumberLayout"/>) as nodes. Null when a glyph it cannot do without is in no loaded movie.</summary>
     Num Number(DamageLook look, UiMovie m, ReadOnlySpan<char> value, bool isNumber, string grade, string iconPath, out float h)
     {
         var num = numPool.TryPop(out var pooled) ? pooled : new Num();
-        var number = num.Node;
-        float x = 0, y = 0;
-        h = 0;
-        MovieClipNode icon = grade == DamageTextNames.Item ? ItemIcon(iconPath) : null;
-        num.Icon = icon;
-        if (icon != null)
+        glyphNodes ??= new GlyphNodes(this);
+        (glyphNodes.To, glyphNodes.From) = (num, m);
+        bool laid = numberLayout.Lay(look, value, isNumber, grade, iconPath, glyphNodes);
+        h = numberLayout.Height;
+        if (!laid) { FreeNum(num, epoch); return null; }
+        for (int i = 0; i < numberLayout.Count; i++)
         {
-            float iw = icon.Bounds.Size.X * icon.Scale.X, ih = icon.Bounds.Size.Y * icon.Scale.Y;
-            x = iw - 10;
-            y = (ih - 24) * 0.5f;
-        }
-        if (!isNumber)
-        {
-            int key = value.SequenceEqual(DamageTextNames.Miss.AsSpan()) ? DamageLook.MissKey : DamageLook.BlockKey;
-            if (Add(num, m, look.Glyph(key)) is { } g) h = g.Bounds.End.Y;
-        }
-        else
-        {
-            if (grade == DamageTextNames.Exp)
+            ref readonly var piece = ref numberLayout[i];
+            if (piece.Kind == DamagePieceKind.Suffix)
             {
-                // preGradeText reads the Exp glyph's x and width without a test: initImageText's ExpExp (commondamagefont);
-                // were it missing, the DamageMovie's init would throw and damageText would add nothing
-                if (Add(num, m, look.Glyph(DamageLook.ExpKey)) is not { } exp) { FreeNum(num, epoch); return null; }
-                exp.Position = new Vector2(x, 0);
-                x = exp.Position.X + exp.Bounds.Size.X - 2;
-                h = Math.Max(h, exp.Bounds.End.Y);
+                var label = num.Suffixes[piece.Source].Node;
+                label.Position = piece.At;
+                num.Node.AddChild(label);
+                continue;
             }
-            int suffixStyle = -1;
-            bool lastWasSprite = false;
-            foreach (char ch in value)
-            {
-                if (ch == ',')
-                {
-                    // Grouped format: crisp triad gap using the look's own digit sprites (works on every gem font)
-                    x += 12f;
-                    lastWasSprite = false;
-                    continue;
-                }
-                int key = DamageLook.GlyphIndex(ch);
-                if (key >= 0)
-                {
-                    if (Add(num, m, look.Glyph(key)) is not { } g) continue;
-                    g.Position = new Vector2(x, y);
-                    x += g.Bounds.End.X + (key < 10 ? look.NumberSpacing : look.SignSpacing);
-                    h = Math.Max(h, y + g.Bounds.End.Y);
-                    lastWasSprite = true;
-                    continue;
-                }
-                int sIdx = SuffixCharIndex(ch);
-                if (sIdx < 0) continue;
-                if (suffixStyle < 0) suffixStyle = SuffixStyleIndex(look);
-                var sg = TakeSuffix(sIdx, suffixStyle);
-                // Undo the negative shadow-overlap spacing left by the preceding SWF digit sprite
-                if (lastWasSprite && look.NumberSpacing < 0) x -= look.NumberSpacing * (sIdx == 0 ? 0.45f : 0.65f);
-                float refH = h > 0 ? h : sg.Height;
-                float sy = y + Math.Max(0f, refH - sg.Height) * (sIdx == 0 ? 0.15f : 0.28f);
-                sg.Node.Position = new Vector2(x, sy);
-                number.AddChild(sg.Node);
-                num.Suffixes.Add(sg);
-                x += sIdx == 0 ? MathF.Max(4f, sg.Width - 4f) : sg.Width;
-                h = Math.Max(h, sy + sg.Height);
-                lastWasSprite = false;
-            }
-            if (grade == DamageTextNames.Meso && Add(num, m, look.Glyph(DamageLook.MesoKey)) is { } meso)
-            {
-                meso.Position = new Vector2(x - look.NumberSpacing - 2, 0);
-                number.MoveChild(meso, 0);
-                h = Math.Max(h, meso.Bounds.End.Y);
-            }
-            if (icon != null) { number.AddChild(icon); h = Math.Max(h, icon.Position.Y + icon.Bounds.End.Y * icon.Scale.Y); }
-            if (value.Length > 0 && value[0] == '+' && number.GetChildCount() > 0)
-                number.MoveChild(number.GetChild(0), Math.Min(value.Length - 1, number.GetChildCount() - 1));
+            var node = piece.Kind == DamagePieceKind.Icon ? num.Icon : num.Parts[piece.Source].Node;
+            node.Position = piece.At;
+            num.Node.AddChild(node);
         }
-        float w = 0;
-        for (int i = 0; i < num.Parts.Count; i++) { var g = num.Parts[i].Node; w = Math.Max(w, g.Position.X + g.Bounds.End.X * g.Scale.X); }
-        for (int i = 0; i < num.Suffixes.Count; i++) { var sg = num.Suffixes[i]; w = Math.Max(w, sg.Node.Position.X + sg.Width); }
-        if (icon != null) w = Math.Max(w, icon.Position.X + icon.Bounds.End.X * icon.Scale.X);
-        number.Position = new Vector2(-w / 2, -h / 2);
+        num.Node.Position = numberLayout.Origin;
         return num;
     }
 
-    /// <summary>A glyph of the class added to the number (and tracked), found as <see cref="Resolve"/> does; null when no
-    /// loaded movie has the class.</summary>
-    MovieClipNode Add(Num num, UiMovie m, string cls)
+    readonly DamageNumberLayout numberLayout = new();
+    GlyphNodes glyphNodes;
+
+    /// <summary>The glyphs of a number as nodes, given to it as the layout asks for them.</summary>
+    sealed class GlyphNodes(DamageText owner) : IDamageGlyphs
     {
-        if (cls == null || Resolve(m, cls, out var from) is not { } g) return null;
-        num.Node.AddChild(g);
-        num.Parts.Add(new Part(from, cls, g));
-        return g;
+        public Num To;
+        public UiMovie From;
+
+        public int Glyph(string cls, out Rect2 bounds)
+        {
+            bounds = default;
+            if (cls == null || owner.Resolve(From, cls, out var from) is not { } g) return -1;
+            To.Parts.Add(new Part(from, cls, g));
+            bounds = g.Bounds;
+            return To.Parts.Count - 1;
+        }
+
+        public int Suffix(int letter, int style, out Vector2 size)
+        {
+            var g = owner.TakeSuffix(letter, style);
+            To.Suffixes.Add(g);
+            size = new Vector2(g.Width, g.Height);
+            return To.Suffixes.Count - 1;
+        }
+
+        public bool Icon(string path, out Vector2 at, out Rect2 bounds, out float scale)
+        {
+            (at, bounds, scale) = (default, default, 1);
+            if ((To.Icon = owner.ItemIcon(path)) is not { } icon) return false;
+            (at, bounds, scale) = (icon.Position, icon.Bounds, icon.Scale.X);
+            return true;
+        }
     }
 
     /// <summary>
@@ -1315,7 +1379,7 @@ void fragment() {
         if (icon != null)
         {
             host.RemoveChild(icon);
-            if (IconTexture(iconPath) is { } tex && tex.GetWidth() > 0)
+            if (IconTexture(assets, iconPath) is { } tex && tex.GetWidth() > 0)
             {
                 float k = icon.Bounds.Size.X * icon.Scale.X / tex.GetWidth();
                 icon.Scale = new Vector2(k, k);
@@ -1326,7 +1390,7 @@ void fragment() {
         return icon;
     }
 
-    Texture2D IconTexture(string path)
+    internal static Texture2D IconTexture(UiAssets assets, string path)
     {
         if (string.IsNullOrEmpty(path)) return null;
         string entry = path.ToLowerInvariant();
@@ -1347,18 +1411,19 @@ void fragment() {
     {
         if (c.Gone) return;
         c.Gone = true;
-        c.Wrap.Visible = false;
+        c.Hide();
     }
 
     public override void _Process(double delta)
     {
-        if (movie == null) return;
+        if (!Drawable) return;
+        if (!warm && signs.Read) Warm();
         double real = GameClock.Real(delta);                          // UIDamageText runs on real time (GFx + GetTickCountMs2), not GameTimeClock
         clock += real * 1000;
         camera ??= GetViewport().GetCamera3D();
         if (camera == null) return;
         // the clips play on their own and dispatch RemoveAni at their script frames; the slot clips loop
-        double step = real * movie.Fps;
+        double step = real * (signs.Expected ? signs.Fps : movie.Fps);
         int kept = 0;
         for (int i = 0; i < clips.Count; i++)
         {
@@ -1367,13 +1432,12 @@ void fragment() {
             {
                 int before = (int)c.Frame;
                 c.Frame += step;
-                int after = Math.Min((int)c.Frame, c.Ani.FrameCount - 1);
+                int after = Math.Min((int)c.Frame, c.Last);
                 for (int f = before + 1; f <= after && !c.Gone; f++) if (Array.IndexOf(c.Remove, f) >= 0) Kill(c);
                 if (!c.Gone)
                 {
-                    c.Ani.GotoFrame(after);
                     c.Age += step;
-                    Loop(c.Loop1, c.Age); Loop(c.Loop2, c.Age); Loop(c.Loop3, c.Age);
+                    c.Goto(after);
                 }
             }
             if (!c.Gone) clips[kept++] = c;
@@ -1448,7 +1512,7 @@ void fragment() {
                 else if (e.State == 0)
                 {
                     e.State = 3;
-                    if (e.Live) e.Clip.Wrap.Visible = false;
+                    if (e.Live) e.Clip.Hide();
                     e.CanJump = false;
                 }
             }
@@ -1480,13 +1544,13 @@ void fragment() {
                     e.Begin(now);
                     if (!WithinShowDistance(t))
                     {
-                        if (e.Live) e.Clip.Wrap.Visible = false;
+                        if (e.Live) e.Clip.Hide();
                         remove = true;
                     }
                     else
                     {
                         var p = t.Point();
-                        if (camera.IsPositionBehind(p)) { if (e.Live) e.Clip.Wrap.Visible = false; }
+                        if (camera.IsPositionBehind(p)) { if (e.Live) e.Clip.Hide(); }
                         else
                         {
                             var stage = camera.UnprojectPosition(p);
@@ -1505,16 +1569,15 @@ void fragment() {
     void Show(Clip c, Vector2 stage, float scale)
     {
         if (c.Gone) return;
-        var w = c.Wrap;
-        w.Visible = true;
-        w.Position = UiScale.StagePoint(stage, u);
-        w.Scale = new Vector2(scale * u, scale * u);     // x the wrapper's own scale (m_fScale), 1
+        c.At = UiScale.StagePoint(stage, u);
+        c.Size = scale * u;
+        c.Place();
     }
 
     /// <summary>gotoAndPlay("_next") on the ani (a no-op on an ani without that label: the clip plays on), state 1, no more jumping.</summary>
     void Jump(Entry e)
     {
-        if (e.Live && e.Clip.Ani.Labels.TryGetValue("_next", out int f)) e.Clip.Frame = f;
+        if (e.Live && e.Clip.Next is >= 0 and var next) e.Clip.Frame = next;
         e.State = 1;
         e.CanJump = false;
     }

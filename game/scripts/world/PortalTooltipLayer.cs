@@ -31,12 +31,16 @@ public sealed partial class PortalTooltipLayer : CanvasLayer
     Viewport sizeSource;
     Vector2 size = new(1280, 720);
     float invScale = 1f;
+    LabelSigns signs;
 
     struct Entry
     {
         public PortalTooltip Tooltip;
         public PortalTooltipController Controller;
+        /// <summary>Null while the engine draws the text.</summary>
         public MovieDialog Movie;
+        public LabelSign Sign;
+        public readonly void Free() { Movie?.QueueFree(); Sign?.Free(); }
     }
 
     /// <summary>Active portal countdown movies on the field now.</summary>
@@ -50,7 +54,7 @@ public sealed partial class PortalTooltipLayer : CanvasLayer
         for (int i = 0; i < entries.Count; i++)
         {
             var t = entries[i].Tooltip;
-            sb.Append($" [portal {t.Portal.Id} type {t.Portal.Type} '{t.Text}' shown {t.Shown} visible {t.Visible} movie {entries[i].Movie.Visible}]");
+            sb.Append($" [portal {t.Portal.Id} type {t.Portal.Type} '{t.Text}' shown {t.Shown} visible {t.Visible} {(entries[i].Movie == null ? "sign" : "movie")} {entries[i].Movie?.Visible ?? t.Visible}]");
         }
         return sb.ToString();
     }
@@ -66,6 +70,8 @@ public sealed partial class PortalTooltipLayer : CanvasLayer
         Layer = MovieLayerHost.WorldCanvasLayer(CommonDepth.NameTag);
         MovieLayerHost.Bind(this, CommonDepth.NameTag);   // UIDebugTooltip ctor (uidebugtooltip.cpp:32): m_2c = 2
         project = TryProject;
+        Offset = UiScale.MovieOrigin;
+        signs = new LabelSigns(this, assets, Draw);
     }
 
     public PortalTooltipLayer() { project = TryProject; }
@@ -89,7 +95,7 @@ public sealed partial class PortalTooltipLayer : CanvasLayer
     {
         if (tooltips == null) return;
         tooltips.Dispose();
-        for (int i = 0; i < entries.Count; i++) entries[i].Movie.QueueFree();
+        for (int i = 0; i < entries.Count; i++) entries[i].Free();
         entries.Clear();
         tooltips = null;
         boundPortals = null;
@@ -101,16 +107,33 @@ public sealed partial class PortalTooltipLayer : CanvasLayer
     {
         for (int i = 0; i < entries.Count; i++)
             if (ReferenceEquals(entries[i].Tooltip, t)) return;
+        entries.Add(new Entry { Tooltip = t, Controller = new PortalTooltipController(t) });
+        // the first gives all of them what draws them
+        if (signs.Started) entries[^1] = Dressed(entries[^1], signs.Drawn);
+        else signs.Start();
+        SetProcess(true);
+    }
+
+    /// <summary>Gives every text what draws it: a sign, or its movie.</summary>
+    void Draw(bool native)
+    {
+        for (int i = 0; i < entries.Count; i++) entries[i] = Dressed(entries[i], native);
+    }
+
+    Entry Dressed(Entry e, bool native)
+    {
+        e.Free();
+        (e.Movie, e.Sign) = (null, native ? signs.New() : null);
+        e.Controller.Draw(e.Sign);
+        if (native) return e;
         try
         {
-            var c = new PortalTooltipController(t);
-            var m = new MovieDialog(assets, c, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720)) { Visible = false };
-            AddChild(m);
-            m.Relayout(size);
-            entries.Add(new Entry { Tooltip = t, Controller = c, Movie = m });
-            SetProcess(true);
+            e.Movie = new MovieDialog(assets, e.Controller, StreamerView.Model(new UiModel(tables)), new Vector2(1280, 720)) { Visible = false };
+            AddChild(e.Movie);
+            e.Movie.Relayout(size);
         }
-        catch (Exception e) { GD.PushWarning("portal tooltip movie: " + e.Message); }
+        catch (Exception x) { GD.PushWarning("portal tooltip movie: " + x.Message); }
+        return e;
     }
 
     void Drop(PortalTooltip t)
@@ -118,7 +141,7 @@ public sealed partial class PortalTooltipLayer : CanvasLayer
         for (int i = 0; i < entries.Count; i++)
         {
             if (!ReferenceEquals(entries[i].Tooltip, t)) continue;
-            entries[i].Movie.QueueFree();
+            entries[i].Free();
             entries.RemoveAt(i);
             SetProcess(entries.Count > 0);
             return;
@@ -151,7 +174,8 @@ public sealed partial class PortalTooltipLayer : CanvasLayer
         size = GetViewport().GetVisibleRect().Size;
         float u = UiScale.For(size);
         invScale = u > 0f ? 1f / u : 1f;
-        for (int i = 0; i < entries.Count; i++) entries[i].Movie.Relayout(size);
+        signs?.Rescale(u);
+        for (int i = 0; i < entries.Count; i++) entries[i].Movie?.Relayout(size);
     }
 
     /// <summary>Runs only while at least one timed portal is registered on the field.</summary>
@@ -164,7 +188,7 @@ public sealed partial class PortalTooltipLayer : CanvasLayer
         {
             var e = entries[i];
             e.Controller.SyncFrame(now, project, invScale);
-            if (e.Movie.Visible != e.Tooltip.Visible) e.Movie.Visible = e.Tooltip.Visible;
+            if (e.Movie != null && e.Movie.Visible != e.Tooltip.Visible) e.Movie.Visible = e.Tooltip.Visible;
         }
     }
 

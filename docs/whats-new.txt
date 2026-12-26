@@ -19,6 +19,14 @@ en: Design Lab: Browse no longer lies on Run, and the list of keys and the chat 
 ko: \uB514\uC790\uC778 \uB7A9: \uCC3E\uC544\uBCF4\uAE30 \uBC84\uD2BC\uC774 \uC2E4\uD589 \uBC84\uD2BC\uC744 \uAC00\uB9AC\uC9C0 \uC54A\uACE0, \uB2E8\uCD95\uD0A4 \uBAA9\uB85D\uACFC \uCC44\uD305\uC774 \uD504\uB85C\uC81D\uD2B8 \uCC3D\uACFC \uACB9\uCE58\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: A player's menu closes when a window opens. It used to stay on top and take the first Esc or back key.
 ko: \uD50C\uB808\uC774\uC5B4 \uBA54\uB274\uB97C \uC5F0 \uCC44 \uB2E4\uB978 \uCC3D\uC744 \uC5F4\uBA74 \uBA54\uB274\uAC00 \uB2EB\uD799\uB2C8\uB2E4. \uC804\uC5D0\uB294 \uBA54\uB274\uAC00 \uC704\uC5D0 \uB0A8\uC544 \uCCAB Esc\uB098 \uB4A4\uB85C \uAC00\uAE30\uB97C \uAC00\uB85C\uCC58\uC2B5\uB2C8\uB2E4.
+en: Names, health bars, chat balloons, marks and damage numbers over heads take far less work to draw, most of all in crowds and big fights.
+ko: \uBA38\uB9AC \uC704\uC758 \uC774\uB984, \uCCB4\uB825 \uBC14, \uB9D0\uD48D\uC120, \uD45C\uC2DC, \uD53C\uD574 \uC22B\uC790\uB97C \uADF8\uB9AC\uB294 \uBD80\uB2F4\uC774 \uD06C\uAC8C \uC904\uC5C8\uC2B5\uB2C8\uB2E4. \uC0AC\uB78C\uC774 \uB9CE\uC740 \uACF3\uACFC \uD070 \uC804\uD22C\uC5D0\uC11C \uD2B9\uD788 \uC88B\uC544\uC9D1\uB2C8\uB2E4.
+en: Homes: the box over placed furniture with a function shows again.
+ko: \uC9D1: \uC124\uCE58\uD55C \uAE30\uB2A5\uC131 \uAC00\uAD6C \uC704\uC758 \uC0C1\uC790\uAC00 \uB2E4\uC2DC \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: The frames of the health bars over elite and boss monsters have the right size and place again.
+ko: \uC815\uC608\uC640 \uBCF4\uC2A4 \uBAAC\uC2A4\uD130 \uBA38\uB9AC \uC704 \uCCB4\uB825 \uBC14\uC758 \uD14C\uB450\uB9AC\uAC00 \uB2E4\uC2DC \uC62C\uBC14\uB978 \uD06C\uAE30\uC640 \uC704\uCE58\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: Colour-blind modes: MISS and BLOCK no longer stand on a black bar.
+ko: \uC0C9\uAC01 \uBCF4\uC870 \uBAA8\uB4DC: MISS\uC640 BLOCK \uB4A4\uC5D0 \uAC80\uC740 \uB760\uAC00 \uB354 \uC774\uC0C1 \uB098\uD0C0\uB098\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2026-12-26.2]
 en: The moves of your character, its gear and animated things on the map follow the game's files exactly and take less time to load.

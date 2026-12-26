@@ -140,6 +140,7 @@ public partial class MoveBlendCheck : Node
 
     public override void _Ready()
     {
+        Settings.OriginalInventory = true;      // reads the numbers' nodes
         var args = OS.GetCmdlineUserArgs();
         int i = Array.IndexOf(args, "--shot");
         if (i >= 0 && i + 1 < args.Length) shot = args[i + 1];

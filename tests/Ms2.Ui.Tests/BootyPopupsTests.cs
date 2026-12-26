@@ -216,7 +216,46 @@ public class BootyPopupsTests
         TestContext.Progress.WriteLine($"{DataSets.Var}: popup {w}x{hgt}");
         c.Place(100, 50);
         Assert.That(Ms2.Avm2.Rt.ToNumber(h.Get(h.Entity, "x")), Is.EqualTo(100));
+        Assert.That(Ms2.Avm2.Rt.ToBoolean(h.Get(h.Entity, "visible")), Is.False, "the load leaves the root hidden");
+        c.SetVisible(true);
+        Assert.That(Ms2.Avm2.Rt.ToBoolean(h.Get(h.Entity, "visible")), Is.True);
+        c.SetVisible(false);
+        Assert.That(Ms2.Avm2.Rt.ToBoolean(h.Get(h.Entity, "visible")), Is.False);
         popup.SetTextShown(false, null);
         Assert.That(rt.Errors, Is.Empty);
+    }
+
+    sealed class Sign : IBootySign
+    {
+        public readonly List<string> Did = new();
+        public void SetText(string name, string description) => Did.Add($"text {name}|{description}");
+        public void SetShow(bool on) => Did.Add("show " + on);
+        public void SetVisible(bool visible) => Did.Add("visible " + visible);
+        public void Place(float x, float y) => Did.Add($"at {x} {y}");
+        public void Free() => Did.Add("free");
+    }
+
+    /// <summary>A box that is drawn without its movie is told the same, has the movie's size to centre by, and one that is up comes
+    /// again when the way it is drawn changes.</summary>
+    [Test]
+    public void ABoxWithoutItsMovieIsToldTheSame()
+    {
+        var popup = new BootyPopup { ItemId = 70 };
+        var c = new BootyPopupController(popup);
+        var first = new Sign();
+        c.Draw(first);
+        Assert.That(first.Did, Is.Empty, "nothing to show yet");
+        popup.SetTextShown(true, _ => ("Name 70", "Buff text"));
+        c.SetVisible(true);
+        c.Place(100, 50);
+        Assert.That(first.Did, Is.EqualTo(new[] { "text Name 70|Buff text", "show True", "visible True", "at 100 50" }));
+        Assert.That(c.Size(), Is.EqualTo((257, 91)));
+        var second = new Sign();
+        c.Draw(second);
+        Assert.That(second.Did, Is.EqualTo(new[] { "text Name 70|Buff text", "show True" }));
+        popup.SetTextShown(false, null);
+        Assert.That(second.Did[^1], Is.EqualTo("show False"));
+        c.Draw(null);
+        Assert.DoesNotThrow(() => { popup.SetTextShown(true, _ => ("a", "b")); c.SetVisible(true); c.Place(1, 2); }, "no movie yet: nothing to draw in");
     }
 }

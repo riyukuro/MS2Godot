@@ -103,11 +103,11 @@ public partial class SurvivalHeadsCheck : Node3D
         for (int i = 0; i < 30; i++) await Frame();
     }
 
-    bool TagOn(int id) => tags.TagNode(Part(id, "Root") as Node3D) is { Visible: true };
+    bool TagOn(int id) => tags.SignOf(Part(id, "Root") as Node3D) is { Visible: true };
     bool BarOn(int id)
     {
         if (Part(id, "Bar") is not PcHpBar bar) return false;
-        return ((Ms2Godot.Ui.HpBarClip)typeof(PcHpBar).GetField("clip", Any)!.GetValue(bar)).Drawn;
+        return bar.Drawn;
     }
 
     /// <summary>The players whose tag and whose bar is drawn, against the wanted ones.</summary>
@@ -156,7 +156,7 @@ public partial class SurvivalHeadsCheck : Node3D
         var blob = ridee.Body.GetNodeOrNull<BlobShadow>(FieldShadows.ShadowNode);
         Check(blob != null, $"{what}: player {id}'s mount has no simple shadow");
         Check(blob?.Off == !shown, $"{what}: the shadow of player {id}'s mount is {(blob?.Off == true ? "off" : "on")}");
-        bool drawn = Part(id, "RideeBar") is PcHpBar b && ((Ms2Godot.Ui.HpBarClip)typeof(PcHpBar).GetField("clip", Any)!.GetValue(b)).Drawn;
+        bool drawn = Part(id, "RideeBar") is PcHpBar b && b.Drawn;
         Check(drawn == bar, $"{what}: the bar of player {id}'s mount is {(drawn ? "on" : "off")}");
         if (string.IsNullOrEmpty(ShotDir)) return;
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);

@@ -32,8 +32,9 @@ public partial class PlayerHpBarCheck : Node3D
 {
     static MovieClipNode ClipOf(PlayerHpBar bar)
     {
-        for (int i = 0; i < bar.GetChildCount(); i++)
-            if (bar.GetChild(i) is MovieClipNode mc) return mc;
+        foreach (var host in bar.GetChildren())
+            foreach (var c in host.GetChildren())
+                if (c is MovieClipNode mc) return mc;
         return null;
     }
 
@@ -41,6 +42,7 @@ public partial class PlayerHpBarCheck : Node3D
 
     public override async void _Ready()
     {
+        Settings.OriginalInventory = true;   // the clip of the original signs is what this check reads
         var fails = new List<string>();
         int checks = 0;
         void Check(bool ok, string what) { checks++; if (!ok) fails.Add(what); }
@@ -188,7 +190,7 @@ public partial class PlayerHpBarCheck : Node3D
 
             // 10. The own tag's options: DisplayMyName hides the name, guild and skin lines, the tag stays while DisplayPlayerSymbol
             // is on; a global Mushking Royale field reads neither
-            var tagClip = tag.GetChildren().OfType<MovieClipNode>().First();
+            var tagClip = tag.TagNode;
             void SetNames(bool name, bool symbol)
             {
                 var next = GameOptions.Current.StatusOption.Clone();
