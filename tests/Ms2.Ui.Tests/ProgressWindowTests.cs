@@ -207,6 +207,7 @@ public class ProgressWindowTests
             };
             Lit = () => c.Native.CanClaim(at);
             No = () => c.OnServerResult(1);
+            BeforeSwitch = c.Keep;
             Yes = () => { c.Data.MarkReceived(id); c.AddLevelGuide(id / 1000, id % 1000); };
             return this;
         }
@@ -275,6 +276,26 @@ public class ProgressWindowTests
         if (!open) { r.C.Close(); r.Hand.Close(); }
         ((MasteryController)r.C).UpdateHousing();
         Assert.That((r.Claims.Any, r.Claims.Out(-3)), Is.EqualTo((true, false)));
+    }
+
+    /// <summary>The kind and the grade of the runes stay chosen when the window changes its form; a new open starts from the job's own.</summary>
+    [GameData]
+    [Test]
+    public void TheChosenRunesStayInTheOtherForm([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Mastery, phone);
+        var c = (MasteryController)r.C;
+        if (!c.Native.HasRunes) Assert.Ignore("the data has no runes");
+        c.Show(MasteryView.RuneTab, 0);
+        int first = c.Native.Slot, slot = first == 2 ? 1 : 2, grade = Enumerable.Range(1, MasteryView.Grades - 1).FirstOrDefault(c.Native.HasGrade);
+        c.Native.PickSlot(slot);
+        c.Native.PickGrade(grade);
+        r.Hand.Switch(!phone, r.BeforeSwitch);
+        Assert.That((c.Native.Tab, c.Native.Slot, c.Native.Grade), Is.EqualTo((MasteryView.RuneTab, slot, grade)));
+        r.C.Close();
+        r.Hand.Close();
+        r.Hand.Reopen(phone);
+        Assert.That((c.Native.Tab, c.Native.Slot, c.Native.Grade), Is.EqualTo((MasteryView.RuneTab, first, 0)), "a new open");
     }
 
     /// <summary>What the server refuses, or says nothing to, can be asked for again, once for each press; an answer that comes later still counts.</summary>
