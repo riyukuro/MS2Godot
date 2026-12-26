@@ -139,7 +139,7 @@ public abstract partial class PhoneWindow
         int g = M.Gap, pitch = Math.Max(M.S(60), M.Text(60)), head = M.Text(42), main = M.Text(40), small = M.Text(36), socket = M.S(52);
         int whole = Math.Max(1, room.H / pitch);
         var list = a.List;
-        list.View = new PhoneRect(room.X, room.Y + (room.H - whole * pitch) / 2, room.W, whole * pitch);
+        list.View = new PhoneRect(room.X, room.Y, room.W, whole * pitch);      // what is left over is below: the first lines of the areas stand at one height
         list.Row = pitch;
         int y = 0, n = 0;
         IEnumerable<PhoneLine> lines = sheet.Lines;

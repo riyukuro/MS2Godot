@@ -727,4 +727,17 @@ public partial class ItemScrollWindowTests
             Assert.That(r.Hand.Counting, Is.False, when);
         }
     }
+
+    /// <summary>What is left over of the room of whole lines stands under them: the text beside the bag begins at one height, with a price or a count below it or not.</summary>
+    [GameData]
+    [Test]
+    public void ThePhonesTextBeginsAtTheTopOfItsArea([ValueSource(nameof(Kinds))] ScrollKind kind, [Values(0, 1, 2)] int screen, [Values(1, 1.5)] double text)
+    {
+        var r = New(kind).Start(BoardLook.Phone, BoardHand.Screens[screen], text);
+        r.Pick(1);
+        r.Hand.Run(2);
+        var area = r.Hand.Page.Window.Materials;
+        int top = area.Parts.Where(static p => p.Name.StartsWith("material") || p.Name.StartsWith("beside")).Select(static p => p.Box.Bottom).DefaultIfEmpty(area.Box.Y).Max();
+        Assert.That(area.List.View.Y - top, Is.InRange(0, 2 * r.Hand.Page.Window.M.Gap));
+    }
 }
