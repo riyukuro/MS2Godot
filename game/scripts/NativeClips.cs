@@ -33,11 +33,12 @@ public static unsafe class NativeClips
     const int Version = 1;
     static readonly Lazy<nint> api = new(Look);
 
+    static readonly StringName Class = "MS2PoseServer", GetApi = "get_clip_api";
+
     static nint Look()
     {
-        StringName cls = "MS2PoseServer", get = "get_clip_api";
-        if (!ClassDB.ClassExists(cls) || !ClassDB.ClassHasMethod(cls, get)) { EngineCalls.Print("animation: this engine build cannot play the client's keyframe files in an AnimationPlayer; the clips are sampled"); return 0; }
-        var a = (Api*)(nint)ClassDB.ClassCallStatic(cls, get).AsInt64();
+        if (!ClassDB.ClassExists(Class) || !ClassDB.ClassHasMethod(Class, GetApi)) { EngineCalls.Print("animation: this engine build cannot play the client's keyframe files in an AnimationPlayer; the clips are sampled"); return 0; }
+        var a = (Api*)(nint)ClassDB.ClassCallStatic(Class, GetApi).AsInt64();
         if (a->Version == Version && a->ControllerSize == sizeof(Controller)) return (nint)a;
         EngineCalls.Warn($"native clips: the engine's module is version {a->Version}, a controller {a->ControllerSize} bytes; the game's {Version}, {sizeof(Controller)}");
         return 0;

@@ -400,6 +400,11 @@ public class PoolThreadEngineCallTests
         new("tests/OptionNativeCheck.cs", "copy.SavePng(path)", null,
             "the options window check: packs a picture into its file from a copy of the bytes that only the worker has; the check " +
             "waits for all of them before it quits, and one that could not be written fails it"),
+        new("tests/ClipKeysCheck.cs", "Kfm(packs, spec, w.Archive, w.Entry)", null,
+            "the sweep's readers: PackSet reads, KfmFile, KfAnimation and ModelData (no engine), the curves the game samples, and " +
+            "NativeClips.Read, whose calls into the pose module make no engine object; the clips it puts on an Animation are its own"),
+        new("tests/WornMotionCheck.cs", "row.Descendants(\"slot\")", null,
+            "which item models name a nif with controllers: PackSet reads, NifFile and KfAnimation.FromControllers, no engine"),
     };
 
     static readonly Regex Entry = new(
