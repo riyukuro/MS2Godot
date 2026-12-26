@@ -286,6 +286,10 @@ public static class CharacterAlphaSort
         public float Offset = float.NaN;  // the SortingOffset last written
         public bool Swapped;              // an opaque mesh NodeFade swaps: listed only while its fade is on
         public bool Listed;               // in the list Update walks
+        public bool Culled;               // Box is the instance's custom one: nothing of the mesh is drawn outside it
+        public bool Under;                // a skinned mesh right under its skeleton, at Place from it (nothing moves it there)
+        public Transform3D Place;
+        public bool Placed;               // Under and Place are read
     }
 
     /// <summary>One skeleton's bone poses and transform as read in this <see cref="Update"/>: each read once per frame, however
@@ -297,12 +301,62 @@ public static class CharacterAlphaSort
         public readonly int[] Read;       // the frame each pose was read in
         public Transform3D Global;
         public int GlobalRead;
+        public int SeenRead;              // the frame Still was read in
+        public bool Shown;                // in the tree and visible
+        public Viewport View;             // its viewport, kept until it leaves the tree
+        public bool Still;                // skeleton and camera are where the last keys were made
+        Transform3D stillCamera, stillGlobal;
+        bool following, looked;           // told when its visibility may have changed; Shown and View stand until then
         public Poses(Skeleton3D skel)
         {
             Skel = skel;
             Pose = new Transform3D[skel.GetBoneCount()];
             Read = new int[Pose.Length];
         }
+
+        /// <summary>Whether the skeleton is in the tree and visible, and its viewport. Both are asked again only after the
+        /// skeleton or a node above it was shown or hidden (Node3D tells every visible node below,
+        /// Node3D::_propagate_visibility_changed) or it came into or left the tree.</summary>
+        public bool Seen()
+        {
+            SeenRead = frame;
+            if (looked) return Shown;
+            if (!following)
+            {
+                following = true;
+                Skel.VisibilityChanged += LookAgain;
+                Skel.TreeEntered += LookAgain;
+                Skel.TreeExiting += Gone;
+            }
+            looked = true; SeenAsks++;
+            Shown = Skel.IsVisibleInTree();
+            if (Shown) View ??= Skel.GetViewport();
+            return Shown;
+        }
+        void LookAgain() => looked = false;
+        void Gone() { View = null; Shown = false; looked = true; }
+
+        /// <summary>No longer told of its skeleton; the next <see cref="Seen"/> asks and follows again.</summary>
+        public void Unfollow()
+        {
+            if (following)
+            {
+                Skel.VisibilityChanged -= LookAgain;
+                Skel.TreeEntered -= LookAgain;
+                Skel.TreeExiting -= Gone;
+            }
+            following = looked = false;
+            View = null;
+        }
+
+        /// <summary>Notes whether the skeleton and the camera (at <paramref name="cameraNow"/>) are where they were at its last keys.</summary>
+        public void Compare(in Transform3D cameraNow)
+        {
+            var g = SkelGlobal();
+            Still = g == stillGlobal && cameraNow == stillCamera;
+            stillGlobal = g; stillCamera = cameraNow;
+        }
+
         BakedPlayer baked;
         int bakedRead;
         public Transform3D BonePose(int bone)
@@ -346,10 +400,12 @@ public static class CharacterAlphaSort
     static Viewport cameraViewport;
     static Camera3D camera;
     static Transform3D cameraXf;
+    static Vector3 cameraForward;
+    static readonly Plane[] cameraPlanes = new Plane[5];   // the sides and the far end of its view, in the world, facing out
 
     /// <summary>What <see cref="Update"/> has read and written so far (checks): bone poses, skeleton transforms, viewport cameras
-    /// looked up, and offsets written.</summary>
-    public static int PoseReads, SkeletonReads, CameraReads, OffsetWrites;
+    /// looked up, skeletons asked whether they are visible, and offsets written.</summary>
+    public static int PoseReads, SkeletonReads, CameraReads, SeenAsks, OffsetWrites;
 
     /// <summary>Registered mesh <paramref name="i"/> (in the list's order) and its skeleton with the bones its bound reads (checks).</summary>
     internal static (MeshInstance3D node, Skeleton3D skel, int[] bones) At(int i) => (items[i].Node, items[i].Skel, items[i].Bones);
@@ -457,17 +513,20 @@ public static class CharacterAlphaSort
         if (!hooked) { RenderingServer.FramePreDraw += Update; hooked = true; }
     }
 
-    /// <summary>A listed skinned or bone-moved mesh's poses: its skeleton's, shared with the listed meshes of that skeleton.
-    /// Made again for a skeleton that is not the one cached (a posed body moved a rigid mesh onto its skeleton).</summary>
+    // each skeleton's poses, kept while it lives: a body that fades again and again must not follow its skeleton once more each time
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Skeleton3D, Poses> posesOf = new();
+
+    /// <summary>A listed skinned or bone-moved mesh's poses: its skeleton's, shared with the other meshes of that skeleton.
+    /// Made again for a skeleton that is not the one cached (a posed body moved a rigid mesh onto its skeleton) or has other bones now.</summary>
     static void SharePoses(Item it)
     {
         if (it.Skel == null) { it.Poses = null; return; }
         if (it.Poses != null && it.Poses.Skel == it.Skel) return;
-        it.Poses = null;
-        int boneCount = it.Skel.GetBoneCount();
-        for (int i = items.Count - 1; i >= 0 && it.Poses == null; i--)
-            if (items[i].Skel == it.Skel && items[i].Poses?.Skel == it.Skel && items[i].Poses.Pose.Length == boneCount) it.Poses = items[i].Poses;
-        it.Poses ??= new Poses(it.Skel);
+        if (!posesOf.TryGetValue(it.Skel, out it.Poses) || it.Poses.Pose.Length != it.Skel.GetBoneCount())
+        {
+            it.Poses?.Unfollow();
+            posesOf.AddOrUpdate(it.Skel, it.Poses = new Poses(it.Skel));
+        }
     }
 
     /// <summary>The box Godot sorts a listed mesh by, read now: its custom one, a skinned mesh's posed box, or its mesh's.</summary>
@@ -475,6 +534,8 @@ public static class CharacterAlphaSort
     {
         it.Box = GodotBox(it.Node);
         it.Skin = it.Node.CustomAabb.Size == Vector3.Zero && it.Model != null ? SkinBoxOf(it.Node, it.Model, it.Skel, BoxesOf(it.Model)) : null;
+        it.Culled = it.Node.CustomAabb.Size != Vector3.Zero;
+        it.Placed = false;
         it.Offset = float.NaN;
     }
 
@@ -627,7 +688,68 @@ public static class CharacterAlphaSort
         if (it.Bones != null) return SkinnedBound(it.Poses, it.ToSkel, it.Bones, it.BoneCenters, it.BoneRadii);
         var x = it.Bone >= 0 ? it.Poses.SkelGlobal() * it.Poses.BonePose(it.Bone) * it.Local
             : it.Skel != null ? it.Poses.SkelGlobal() * it.ToSkel : it.Node.GlobalTransform;
-        return (x * it.Center, x.Basis.Scale.X * it.Radius);
+        return (x * it.Center, ScaleX(x.Basis) * it.Radius);
+    }
+
+    /// <summary><c>Basis.Scale.X</c>, the same sums without the indexers.</summary>
+    static float ScaleX(in Basis b)
+    {
+        Vector3 a = b.Row0, m = b.Row1, z = b.Row2;
+        float det = a.X * (m.Y * z.Z - m.Z * z.Y) + a.Y * (m.Z * z.X - m.X * z.Z) + a.Z * (m.X * z.Y - m.Y * z.X);
+        return Mathf.Sign(det) * new Vector3(a.X, m.X, z.X).Length();
+    }
+
+    /// <summary><c>(m * box).GetCenter()</c>, the same sums without the indexers.</summary>
+    static Vector3 BoxCenter(in Transform3D m, in Aabb box)
+    {
+        Vector3 lo = box.Position, hi = box.Position + box.Size;
+        Vector3 min = m.Origin, max = m.Origin;
+        Ends(m.Basis.Row0, lo, hi, ref min.X, ref max.X);
+        Ends(m.Basis.Row1, lo, hi, ref min.Y, ref max.Y);
+        Ends(m.Basis.Row2, lo, hi, ref min.Z, ref max.Z);
+        return min + (max - min) * 0.5f;
+    }
+
+    static void Ends(in Vector3 row, in Vector3 lo, in Vector3 hi, ref float min, ref float max)
+    {
+        float e = row.X * lo.X, f = row.X * hi.X;
+        if (e < f) { min += e; max += f; } else { min += f; max += e; }
+        e = row.Y * lo.Y; f = row.Y * hi.Y;
+        if (e < f) { min += e; max += f; } else { min += f; max += e; }
+        e = row.Z * lo.Z; f = row.Z * hi.Z;
+        if (e < f) { min += e; max += f; } else { min += f; max += e; }
+    }
+
+    /// <summary>Reads the camera of <paramref name="vp"/>, when it is another than the last one's.</summary>
+    static void LookThrough(Viewport vp)
+    {
+        if (vp == cameraViewport) return;
+        cameraViewport = vp;
+        camera = vp?.GetCamera3D();
+        CameraReads++;
+        if (camera == null) return;
+        cameraXf = camera.GlobalTransform;
+        cameraForward = -cameraXf.Basis.Z.Normalized();
+        var projection = camera.GetCameraProjection();
+        var eye = camera.GetCameraTransform();   // where Godot draws from: the node's place and the camera's own offsets
+        for (int k = 0; k < cameraPlanes.Length; k++) cameraPlanes[k] = eye * projection.GetProjectionPlane(SidePlanes[k]);
+    }
+
+    static readonly Projection.Planes[] SidePlanes =
+        { Projection.Planes.Left, Projection.Planes.Right, Projection.Planes.Top, Projection.Planes.Bottom, Projection.Planes.Far };
+
+    /// <summary>Whether <paramref name="box"/> moved by <paramref name="m"/> lies wholly past one side of the camera's view, by more
+    /// than one unit (a hundred and fiftieth of a block): Godot draws nothing of an instance with that box.</summary>
+    static bool PastView(in Transform3D m, in Aabb box)
+    {
+        Vector3 h = box.Size * 0.5f, c = m * (box.Position + h);
+        for (int k = 0; k < cameraPlanes.Length; k++)
+        {
+            var n = cameraPlanes[k].Normal;
+            float reach = Mathf.Abs(n.Dot(m.Basis.Column0)) * h.X + Mathf.Abs(n.Dot(m.Basis.Column1)) * h.Y + Mathf.Abs(n.Dot(m.Basis.Column2)) * h.Z;
+            if (n.Dot(c) - cameraPlanes[k].D > reach + 1f) return true;
+        }
+        return false;
     }
 
     /// <summary><see cref="SkinnedBound(Skeleton3D, Transform3D, int[], Vector3[], float[])"/> with the poses read once per frame.</summary>
@@ -638,12 +760,12 @@ public static class CharacterAlphaSort
         {
             var pose = poses.BonePose(bones[i]);
             var bc = pose * centres[i];
-            float br = pose.Basis.Scale.X * radii[i];
+            float br = ScaleX(pose.Basis) * radii[i];
             if (i == 0) { c = bc; r = br; }
             else (c, r) = AlphaSort.Merge(c, r, bc, br);
         }
         var w = poses.SkelGlobal() * toSkel;
-        return (w * c, w.Basis.Scale.X * r);
+        return (w * c, ScaleX(w.Basis) * r);
     }
 
     /// <summary>
@@ -669,7 +791,9 @@ public static class CharacterAlphaSort
     }
 
     /// <summary>Sets each live mesh's SortingOffset so Godot's depth is the client's key; drops freed meshes. Each viewport's
-    /// camera and each skeleton's poses are read once per call, and an offset is written only when it changed.</summary>
+    /// camera and each skeleton's transform, poses and visibility are read once per call, and an offset is written only when it
+    /// changed. A mesh nothing is drawn of (hidden, or its custom box past the camera's view) has none: the draw this runs
+    /// before is the first to need one again. An offset left alone stays the last written.</summary>
     public static void Update()
     {
         if (++frame == 0) frame = 1;
@@ -685,22 +809,40 @@ public static class CharacterAlphaSort
                 it.Poses = null;
                 continue;
             }
-            if (!it.Node.IsInsideTree()) continue;
-            var vp = it.Node.GetViewport();
-            if (vp != cameraViewport)
+            var p = it.Poses;
+            Transform3D at;
+            if (p != null)
             {
-                cameraViewport = vp;
-                camera = vp?.GetCamera3D();
-                if (camera != null) cameraXf = camera.GlobalTransform;
-                CameraReads++;
+                bool first = p.SeenRead != frame;
+                if (!p.Seen()) continue;
+                LookThrough(p.View);
+                if (camera == null) continue;
+                if (first) p.Compare(cameraXf);
+                if (!it.Placed)
+                {
+                    it.Placed = true;
+                    it.Under = it.Model != null && it.Node.GetParent() == it.Skel;
+                    if (it.Under) it.Place = it.Node.Transform;
+                }
+                // its key follows the skeleton and the camera only, and neither moved since it was made
+                if (p.Still && it.Under && it.Bones == null && it.Skin == null && !float.IsNaN(it.Offset)) continue;
+                if (!it.Under && !it.Node.IsInsideTree()) continue;   // taken out while its skeleton stays
+                at = it.Under ? p.SkelGlobal() * it.Place : it.Node.GlobalTransform;
             }
-            if (camera == null) continue;
+            else
+            {
+                if (!it.Node.IsVisibleInTree()) continue;
+                LookThrough(it.Node.GetViewport());
+                if (camera == null) continue;
+                at = it.Node.GlobalTransform;
+            }
+            // as the client's list holds only what its culling lets through; a key left alone is made anew on the way back in
+            if (it.Culled && PastView(at, it.Box)) { it.Offset = float.NaN; continue; }
             var cam = cameraXf.Origin;
-            var fwd = -cameraXf.Basis.Z.Normalized();
-            var (c, r) = WorldBound(it);
-            var box = it.Skin != null ? PosedBox(it.Skin, it.Poses, it.Box) : it.Box;
-            var godotCenter = (it.Node.GlobalTransform * box).GetCenter();
-            float offset = AlphaSort.Finite(cam.DistanceTo(godotCenter) - ((c - cam).Dot(fwd) - r), it.Node);
+            var (c, r) = p != null ? WorldBound(it) : (at * it.Center, ScaleX(at.Basis) * it.Radius);
+            var box = it.Skin != null ? PosedBox(it.Skin, p, it.Box) : it.Box;
+            var godotCenter = BoxCenter(at, box);
+            float offset = AlphaSort.Finite(cam.DistanceTo(godotCenter) - ((c - cam).Dot(cameraForward) - r), it.Node);
             if (offset != it.Offset) { it.Node.SortingOffset = offset; it.Offset = offset; OffsetWrites++; }
         }
         cameraViewport = null; camera = null;

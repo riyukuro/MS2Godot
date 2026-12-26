@@ -377,7 +377,7 @@ public sealed partial class EquipApplier
                     var (w0, w1) = HairWeights(item);
                     w = HairMorphMath.PartOf(m.FileName) == 1 ? w1 : w0;
                 }
-                else if (item.Slot == EquipSlot.CP && m.CapMorph != null && !CapAttach(FindItem(item.Id)?.Element("customize"))) w = CapPlacementMath.MorphWeight(item.Appearance);
+                else if (item.Slot == EquipSlot.CP && m.CapMorph != null && CapPlacementMath.AttachMode(FindItem(item.Id)?.Element("customize")) == 0) w = CapPlacementMath.MorphWeight(item.Appearance);
                 else continue;
                 if (morphMeshes.ContainsKey((m, w))) continue;
                 if (morphWork.TryGetValue((m, w), out var running)) { p.Morphs.Add(running); continue; }

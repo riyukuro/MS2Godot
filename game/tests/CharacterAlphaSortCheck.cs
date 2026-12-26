@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using Godot;
+using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
 
 namespace Ms2Godot.Tests;
@@ -21,7 +22,11 @@ namespace Ms2Godot.Tests;
 /// <item>each skinned mesh's sort box is the box the rendering server makes for the instance at the pose (its surface's bone
 /// boxes moved by the skin's bone matrices), not the mesh's rest box (on a display only);</item>
 /// <item>a fade (NodeFade) on one look: its opaque meshes swapped into the blended form are listed with the offsets their inputs
-/// give, and the restore takes them out with offset 0 (GitHub issue #226).</item>
+/// give, and the restore takes them out with offset 0 (GitHub issue #226);</item>
+/// <item>a look that is hidden, or whose boxes lie past the camera's view, gets no offsets, and has the right ones in the
+/// frame it is back, also with the camera's own offsets (<see cref="Camera3D.HOffset"/>);</item>
+/// <item>a body that fades again and again follows its skeleton once; a mesh taken out of the tree while its skeleton stays is
+/// left alone.</item>
 /// </list>
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when it holds, else 1.
 /// </summary>
@@ -160,6 +165,9 @@ public partial class CharacterAlphaSortCheck : Node3D
         if (held != 0) fails.Add($"{held} offsets written over 5 frames with nothing moving");
         if (Drawn) GodotSkinBoxes(fails); else GD.Print("char alpha sort: posed godot box: not compared, the headless server keeps no skeletons");
 
+        await NothingDrawn(fails, visuals, camera);
+        await OneMesh(fails, camera);
+
         // unstarted BakedPlayer (cur == null before Play/Mirror, as when entering a field with baked mount NPCs):
         // BonePose falls back to the skeleton's pose instead of throwing
         var unstartedSkel = skels.First();
@@ -202,6 +210,7 @@ public partial class CharacterAlphaSortCheck : Node3D
             if (!swapped.Contains(node)) continue;
             listed++;
             float want = CharacterAlphaSort.FreshOffset(i), got = node.SortingOffset;
+            if (got == 0f && !node.IsVisibleInTree()) continue;   // the hair's other form, off under this look
             if (got != want) fails.Add($"faded: {node.Name} offset {got}, its inputs give {want}");
         }
         GD.Print($"char alpha sort: fade: {listed} of {swapped.Count} swapped meshes sorted");
@@ -275,6 +284,151 @@ public partial class CharacterAlphaSortCheck : Node3D
 
     int preDraws;
     void CountPreDraw() => preDraws++;
+
+    /// <summary>
+    /// A mesh nothing is drawn of gets no key: with the first look hidden, and then with its boxes behind the camera, a moving
+    /// camera writes the other look's offsets only; back in view it has the offsets its inputs give in the same frame.
+    /// </summary>
+    async System.Threading.Tasks.Task NothingDrawn(List<string> fails, List<Node3D> visuals, Camera3D camera)
+    {
+        List<(int i, MeshInstance3D node)> Of(Node3D look)
+        {
+            var list = new List<(int, MeshInstance3D)>();
+            for (int i = 0; i < CharacterAlphaSort.Count; i++)
+                if (CharacterAlphaSort.At(i).node is { } m && look.IsAncestorOf(m)) list.Add((i, m));
+            return list;
+        }
+        async System.Threading.Tasks.Task Moved(string what, bool drawn)
+        {
+            var (mine, other) = (Of(visuals[0]), Of(visuals[1]));
+            var before = mine.ConvertAll(m => m.node.SortingOffset);
+            camera.Position += new Vector3(2f, 0.5f, 1f);
+            int writes = CharacterAlphaSort.OffsetWrites;
+            await Frames(1);
+            writes = CharacterAlphaSort.OffsetWrites - writes;
+            int kept = 0, right = 0;
+            for (int k = 0; k < mine.Count; k++)
+            {
+                if (mine[k].node.SortingOffset == before[k]) kept++;
+                if (mine[k].node.SortingOffset == CharacterAlphaSort.FreshOffset(mine[k].i)) right++;
+            }
+            GD.Print($"char alpha sort: {what}: {writes} offsets written, {kept} of the look's {mine.Count} left alone, {right} right");
+            if (mine.Count == 0 || other.Count == 0) fails.Add($"{what}: a look has no sorted mesh, nothing is checked");
+            if (drawn && right != mine.Count) fails.Add($"{what}: {mine.Count - right} of {mine.Count} offsets are not what their inputs give");
+            if (!drawn && (kept != mine.Count || writes > other.Count)) fails.Add($"{what}: {mine.Count - kept} of {mine.Count} offsets written for nobody ({writes} in all)");
+            foreach (var (i, m) in other)
+                if (m.SortingOffset != CharacterAlphaSort.FreshOffset(i)) fails.Add($"{what}: the other look's {m.Name} is wrong");
+        }
+        await Moved("both drawn", true);
+        visuals[0].Visible = false;
+        await Moved("the look hidden", false);
+        visuals[0].Visible = true;
+        await Moved("the look shown again", true);
+        int asks = CharacterAlphaSort.SeenAsks;
+        for (int i = 0; i < 3; i++) await Moved("still shown", true);
+        if (CharacterAlphaSort.SeenAsks != asks) fails.Add($"{CharacterAlphaSort.SeenAsks - asks} skeletons asked whether they are visible though nothing was shown or hidden");
+        // hidden by a node above it, and out of the tree and back
+        var (above, at) = (new Node3D(), visuals[0].GetIndex());
+        AddChild(above);
+        visuals[0].Reparent(above, false);
+        await Moved("the look under another node", true);
+        above.Visible = false;
+        await Moved("the node above hidden", false);
+        above.Visible = true;
+        await Moved("the node above shown", true);
+        above.RemoveChild(visuals[0]);
+        await Frames(1);
+        AddChild(visuals[0]);
+        MoveChild(visuals[0], at);
+        above.QueueFree();
+        await Moved("the look back in the tree", true);
+        // bodies on the bake have a box of their own, which holds every pose
+        foreach (var (_, m) in Of(visuals[0]))
+        {
+            m.CustomAabb = new Aabb(new Vector3(-100, -100, -100), new Vector3(200, 200, 200));
+            CharacterAlphaSort.Rebox(m);
+        }
+        await Moved("the look with its own boxes", true);
+        var home = visuals[0].Position;
+        foreach (var (what, away) in new[] { ("behind the camera", new Vector3(0, 0, 900)), ("past the left side", new Vector3(-900, 0, 0)), ("past the far end", new Vector3(0, 0, -5600)) })
+        {
+            visuals[0].Position = home + away;
+            await Moved($"the look {what}", false);
+            visuals[0].Position = home;
+            await Moved("the look back in view", true);
+        }
+        // the camera's own offsets move its view, not its node: what they bring into view is keyed
+        visuals[0].Position = home + new Vector3(-900, 0, 0);
+        camera.HOffset = -900;
+        await Moved("the look where the camera's offset shows it", true);
+        camera.HOffset = 900;
+        visuals[0].Position = home;
+        await Moved("the look where the camera's offset looks away", false);
+        camera.HOffset = 0;
+        await Moved("the look back without the offset", true);
+        // at the edge of the view the box reaches in: keyed as before
+        visuals[0].Position = camera.Position + new Vector3(0, -90, 60);
+        await Moved("the look around the camera", true);
+        visuals[0].Position = home;
+        foreach (var (_, m) in Of(visuals[0]))
+        {
+            m.CustomAabb = default;
+            CharacterAlphaSort.Rebox(m);
+        }
+        await Moved("the look without them", true);
+    }
+
+    /// <summary>One mesh on a skeleton of its own, so that no other mesh of a look keeps the skeleton followed.</summary>
+    async System.Threading.Tasks.Task OneMesh(List<string> fails, Camera3D camera)
+    {
+        var skel = new Skeleton3D();
+        skel.AddBone("root");
+        AddChild(skel);
+        MeshInstance3D Mesh(BlendForm blend)
+        {
+            var mi = new MeshInstance3D { Mesh = new BoxMesh() };
+            if (blend == BlendForm.Opaque) mi.SetMeta(NodeFade.Swap, true);
+            skel.AddChild(mi);
+            CharacterAlphaSort.Register(mi, new ModelMesh { Name = "one", Bound = new float[] { 0, 0, 0, 1 }, AlphaFlags = blend == BlendForm.Opaque ? 0 : 237 }, skel, b => b);
+            CharacterAlphaSort.Rebox(mi, skel, 0, Transform3D.Identity);   // rigid, moved by the bone
+            return mi;
+        }
+        var fading = Mesh(BlendForm.Opaque);
+        int followed = -1;
+        for (int k = 0; k < 5; k++)
+        {
+            CharacterAlphaSort.Join(fading);
+            await Frames(1);
+            if (fading.SortingOffset == 0f) fails.Add($"one mesh: fade {k} gives it no offset");
+            CharacterAlphaSort.Leave(fading);
+            int now = skel.GetSignalConnectionList(Node3D.SignalName.VisibilityChanged).Count + skel.GetSignalConnectionList(Node.SignalName.TreeEntered).Count
+                + skel.GetSignalConnectionList(Node.SignalName.TreeExiting).Count;
+            if (k == 0) followed = now;
+            else if (now != followed) { fails.Add($"one mesh: its skeleton is followed {now} times after fade {k + 1}, {followed} after the first"); break; }
+        }
+        GD.Print($"char alpha sort: one mesh: {followed} connections to its skeleton");
+
+        // hidden, shown and moved between two fades
+        skel.Visible = false;
+        CharacterAlphaSort.Join(fading);
+        await Frames(1);
+        if (fading.SortingOffset != 0f) fails.Add("one mesh: an offset though its skeleton is hidden");
+        skel.Visible = true;
+        await Frames(1);
+        if (fading.SortingOffset == 0f) fails.Add("one mesh: no offset in the frame its skeleton is shown");
+        CharacterAlphaSort.Leave(fading);
+
+        var worn = Mesh(BlendForm.Mix);
+        await Frames(1);
+        skel.RemoveChild(worn);
+        camera.Position += new Vector3(1f, 2f, 3f);
+        float had = worn.SortingOffset;
+        await Frames(1);
+        if (had == 0f || worn.SortingOffset != had) fails.Add($"one mesh: out of the tree its offset went from {had} to {worn.SortingOffset}");
+        worn.Free();
+        skel.QueueFree();
+        await Frames(1);
+    }
 
     /// <summary>Runs <paramref name="count"/> frames, each with exactly one <see cref="CharacterAlphaSort.Update"/>: on a display
     /// the frame's own (FramePreDraw), counted on the main thread and waited for by the next frame's process, which comes before

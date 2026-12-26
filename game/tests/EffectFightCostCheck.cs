@@ -26,18 +26,19 @@ namespace Ms2Godot.Tests;
 /// not drawn. In turn, MS2_FIGHT_ROUNDS times (default 5), 360 frames each after they settled:
 /// - all: everything drawn; - no effects: the same casts from a skill table without effect files, no hits;
 /// - without quads, mesh particles, meshes, ground, trails, glow: the nodes of that kind go on but are not drawn;
-/// - with clear meshes: a mesh at alpha 0 that shows nothing then is drawn too, which it is not in "all" (EffectInstance.Draw).
+/// - with clear meshes: a mesh at alpha 0 that shows nothing then is drawn too, which it is not in "all" (EffectInstance.Draw);
+/// - undrawn values written: a mesh or system that is not drawn sets its material's values too, which it does not in "all" (EffectInstance.Idle).
 /// MS2_FIGHT_MODES=0,8: only these, by their place in this list. Every turn starts the same casts over, so all see the same fight.
 /// Printed: the medians of main and render thread CPU time and GPU time and their difference to "all", the live effects by kind,
 /// the time and bytes of the effects' own step, the starts. MS2_FIGHT_HOLD=seconds: then "all" runs on that long between two
-/// marker lines, for a profiler outside. MS2_FIGHT_SHOT=prefix: a picture of each case. MS2_FIGHT_PIXELS=n: instead, at n
+/// marker lines, for a profiler outside. MS2_FIGHT_FRAMES=seconds: instead, whole frames uncapped (WholeFrames). MS2_FIGHT_SHOT=prefix: a picture of each case. MS2_FIGHT_PIXELS=n: instead, at n
 /// stopped moments, how many pixels the clear meshes change (must be 0: they show nothing). Quits with 0 when casts and hits played.
 /// </summary>
 public partial class EffectFightCostCheck : Node
 {
     const int Self = 1, Bean = 101, Rook = 102, Window = 360, CastEvery = 45, HitAfter = 15, BossEvery = 150;
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
-    static readonly string[] Modes = { "all", "no effects", "without quads", "without mesh particles", "without meshes", "without ground", "without trails", "without glow", "with clear meshes" };
+    static readonly string[] Modes = { "all", "no effects", "without quads", "without mesh particles", "without meshes", "without ground", "without trails", "without glow", "with clear meshes", "undrawn values written" };
 
     readonly List<string> fails = new();
     readonly List<(int Due, string File, int Boss, bool Npc)> hits = new();
@@ -314,6 +315,7 @@ public partial class EffectFightCostCheck : Node
     void SetMode(int m)
     {
         if (mode >= 2) { if (mode < 8) GetTree().NodeAdded -= OnAdded; foreach (var (g, l) in layers) if (IsInstanceValid(g)) g.Layers = l; layers.Clear(); }
+        EffectInstance.WriteIdle = m == 9;
         if (m == 8 || mode == 8) ClearMeshes.DrawClear(Live(), m == 8);
         mode = m;
         typeof(RemoteLayer).GetField("skillMotions", Private).SetValue(layer, m == 1 ? bare : real);
@@ -347,10 +349,54 @@ public partial class EffectFightCostCheck : Node
         }
     }
 
+    /// <summary>
+    /// Whole frames with nothing to hold them back: drawn, not presented, the bodies too, the fight by the clock (60 steps a
+    /// second), so a faster run gets no more casts. Windows of <paramref name="seconds"/> seconds, the undrawn values not written and
+    /// written in turn, MS2_FIGHT_ROUNDS pairs; the time between frames is the slowest of main thread, render thread and GPU.
+    /// </summary>
+    async Task WholeFrames(string name, int seconds)
+    {
+        int cap = Engine.MaxFps;
+        Engine.MaxFps = 0;
+        for (int r = 0; r < Num("MS2_FIGHT_ROUNDS", 5) * 2; r++)
+        {
+            SetMode(r % 4 is 1 or 2 ? 9 : 0);
+            long since = Stopwatch.GetTimestamp();
+            async Task Next()
+            {
+                for (int due = (int)(Stopwatch.GetElapsedTime(since).TotalSeconds * 60) - tick; due > 0; due--) { tick++; Fight(); }
+                await Frame();
+                RenderingServer.ForceDraw(false, GetProcessDeltaTime());
+            }
+            while (Stopwatch.GetElapsedTime(since).TotalSeconds < 3) await Next();
+            GC.Collect();
+            for (int i = 0; i < 10; i++) await Next();
+            var frames = new List<double>(1 << 14);
+            var k = new CpuClock();
+            long start = Stopwatch.GetTimestamp(), last = start;
+            while (Stopwatch.GetElapsedTime(start).TotalSeconds < seconds)
+            {
+                await Next();
+                long now = Stopwatch.GetTimestamp();
+                frames.Add((now - last) * 1000.0 / Stopwatch.Frequency);
+                last = now;
+                k.Frames++;
+            }
+            k.End();
+            for (int i = 0; i < 8; i++) { await Next(); k.GpuMs += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view) / 8; }
+            frames.Sort();
+            double At(double part) => frames[Math.Min(frames.Count - 1, (int)(frames.Count * part))];
+            GD.Print(F($"fight FRAMES [{name}] {Modes[mode]}: median {At(0.5):F3} p95 {At(0.95):F3} p99 {At(0.99):F3} ms, {frames.Count} frames; main {k.MainMs:F3} render {k.RenderMs:F3} gpu {k.GpuMs:F3} ms"));
+        }
+        SetMode(0);
+        Engine.MaxFps = cap;
+    }
+
     async Task Measure(string name)
     {
         SetMode(0);
         for (int i = 0; i < 600; i++) await Step(true);   // every motion once: the first plays are the first load check's
+        if (Num("MS2_FIGHT_FRAMES", 0) is > 0 and var each) { await WholeFrames(name, each); return; }
         HideBodies();
         if (Num("MS2_FIGHT_PIXELS", 0) is > 0 and var shots) { await Pixels(name, shots); return; }
         int rounds = Num("MS2_FIGHT_ROUNDS", 5);

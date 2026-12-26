@@ -70,12 +70,43 @@ default mode instead. The GC recorder header names the mode (`latency LowLatency
 ## Compaction under the loading screen
 
 Low latency mode leaves the heap's free gaps where they are, so a long play holds more and more memory: 2 GB more in the
-last hour of a run. In that mode every field load ends with one blocking collection that moves objects (Satori never
+last hour of a run. In that mode a field load can end with one blocking collection that moves objects (Satori never
 moves large objects, 32 KB and up, which have their own regions) while the loading screen still covers the field
 (`gc: compacted under the loading screen of <field> in <ms> ms: ...` in the log). It takes 120 to 260 ms (median 130)
-and stops every thread, but no frame of play is drawn then; the loading screen stays up that much longer on every field
-load.
-`MS2_GC_COMPACT_ON_LOAD=0` turns it off, and the game then keeps Satori's default mode too: low latency mode without the
+and stops every thread, but no frame of play is drawn then; the loading screen stays up that much longer.
+
+It runs when there is something to give back (`Ms2.Ui.LoadMemory`):
+
+- at the first load, and always when little RAM is left (less than an eighth of it, or than 2 GB on a machine with more
+  than 16) and on phones and tablets with up to 8 GB;
+- when the heap has grown by a sixteenth of the free RAM (at least 256 MB, at most 512) over the least a collection has
+  left, or the whole process by twice that. The least, not the last: what a collection leaves goes up a little each
+  time (objects that wait for their finalizer), and the level would go up with it.
+
+Free RAM is what programs could still take without swapping: the available physical memory on Windows, `MemAvailable` of
+`/proc/meminfo` on Linux and Android. Godot's `OS.get_memory_info()["available"]` is neither: on Windows it is the commit limit
+(RAM and page file, taken or not, so never short), on Linux and Android the unused RAM plus the swap, without the file cache.
+
+Every other load (the log says `gc: not compacted ...` with the numbers) starts a full collection in the background at the same place.
+It moves nothing and stops the threads for a few ms at a time. Without it the garbage of several loads lies there together, with the
+textures and buffers its dead objects hold, which show neither in the heap nor, on a graphics card with memory of its own, in the
+process.
+
+Fifteen changes between five towns, three runs of each case (42 loads, the first of a run left out):
+
+| data | collection | load ms mean (median) | gc pause per load ms | peak of the process MB | peak of the heap MB | blocking collections per run |
+|---|---|---|---|---|---|---|
+| KMS | blocking at every load | 1204 (983) | 306 | 2833 to 3400 | 626 to 632 | 15 |
+| KMS | the rule above | 980 (838) | 117 | 2934 to 3003 | 589 to 594 | 1 |
+| GMS2 | blocking at every load | 1146 (1053) | 307 | 2812 to 2869 | 632 to 637 | 15 |
+| GMS2 | the rule above | 993 (912) | 114 | 2939 to 2982 | 590 to 626 | 1 |
+
+The same rule without the background collection, six runs: median peak of the process 3423 (KMS) and 3386 MB (GMS2) against 2902 and 2909,
+of the heap about 1000 against 585, of the video memory about 395 against 325; its loads are 40 to 110 ms shorter on average.
+In the 120 frames after a load a pause was seen in 4 of 280 loads with it (17, 18 and 21 ms, and 108 ms on a busy machine) and in 2 of 112
+without it (42 and 55 ms). Started once the load has ended instead, 41 of 84 loads had pauses, up to 77 ms. `game/tests/load_memory` fails when the garbage of several loads lies together.
+
+`MS2_GC_COMPACT_ON_LOAD=always` runs it at every load. `MS2_GC_COMPACT_ON_LOAD=0` turns it off, and the game then keeps Satori's default mode too: low latency mode without the
 compaction is the one that grows.
 
 The stock GC (the fallback, and the mobile builds) runs the same collection under the loading screen. Its full
