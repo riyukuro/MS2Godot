@@ -125,9 +125,7 @@ public class PlayerMenuWindowTests
         var w = Opened(true, 16);
         Finish(w); w.TakeDirty();
         for (int i = 0; i < 100; i++) w.Advance(1 / 60.0);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) w.Advance(1 / 60.0);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 1000; i++) w.Advance(1 / 60.0); }), Is.Zero);
         Assert.That((w.Dirty, w.Counting), Is.EqualTo((false, false)));
     }
 }

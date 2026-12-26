@@ -335,10 +335,10 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         var style = StyleOf(t);
         if (!whole && !style.Input)
         {
-            if (s.Contains('\n')) { DrawRich(l, t, Plain(s), at, color, middle, shrinks: true); return 0; }
+            if (s.Contains('\n')) { DrawRich(l, t, Unmarked(s), at, color, middle, shrinks: true); return 0; }
             if (!full && DrawnWidth(t, s) > TextPainter.TextRect(t.Rect, t.Scale).Size.X + 0.01f)
             {
-                var (block, size) = LaidOut(style, Plain(s), t.Rect.Size.X / t.Scale.X, t.Rect.Size / t.Scale - new Vector2(4, 4), true);
+                var (block, size) = LaidOut(style, Unmarked(s), t.Rect.Size.X / t.Scale.X, t.Rect.Size / t.Scale - new Vector2(4, 4), true);
                 // one smaller line stays in the middle of the one it would have been
                 DrawBlock(l, t, style, block, size, at, color, middle || block.Count > 1 ? null : (1 - size) / 2 * block.Height);
                 return block.Count > 1 ? 0 : block.Width * size * t.Scale.X;
@@ -353,7 +353,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     /// <summary>A text without markup, for the calls that read markup.</summary>
-    static string Plain(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;");
+    protected static string Unmarked(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;");
 
     /// <summary><see cref="DrawText"/> for a field that breaks long lines: the words that find no room go to the next line, and only
     /// the lines the field has the height for show.</summary>
@@ -361,7 +361,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         var style = StyleOf(t);
         if (!style.Wrap || t.Scale != Vector2.One || TextWidth(t, s) <= t.Rect.Size.X - 4) { DrawText(l, t, s, at); return; }
-        var block = text.Rich(style, Plain(s), t.Rect.Size.X, static _ => default);
+        var block = text.Rich(style, Unmarked(s), t.Rect.Size.X, static _ => default);
         var field = new Rect2(t.Rect.Position + at, t.Rect.Size);
         var room = TextPainter.TextRect(field, t.Scale);
         room.Size = new Vector2(room.Size.X, Math.Max(1, MathF.Floor(room.Size.Y / block.LineHeight)) * block.LineHeight);
@@ -369,7 +369,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     /// <summary>The height of a text whose lines break in its field.</summary>
-    protected float WrappedHeight(PictureText t, string s) => text.Rich(StyleOf(t), Plain(s), t.Rect.Size.X, static _ => default).Height;
+    protected float WrappedHeight(PictureText t, string s) => text.Rich(StyleOf(t), Unmarked(s), t.Rect.Size.X, static _ => default).Height;
 
     /// <summary><see cref="DrawText"/>, the letters made smaller when the text is wider than <paramref name="room"/>, but not smaller
     /// than the movies make them (then it is cut at its field); <paramref name="middle"/>: halfway down its field;
@@ -384,7 +384,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (t.Scale == Vector2.One)
         {
             // the line is laid out at its own size and made smaller as a whole, as the movie's text is
-            var block = text.Rich(style, Plain(s), OneLine, static _ => default);
+            var block = text.Rich(style, Unmarked(s), OneLine, static _ => default);
             float lower = middle ? Math.Max(0, (t.Rect.Size.Y - 4 - MathF.Floor(block.Height * size * 20 + 1e-4f) / 20) / 2) : 0;
             text.Draw(item, style, block, field, t.Start, color ?? style.Color, l.Pages, null, size, lower);
             return;
@@ -554,7 +554,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         if (string.IsNullOrEmpty(s)) return;
         var style = StyleOf(t with { Style = t.Style.Wrapped() });
-        string html = marked ? s : Plain(s);
+        string html = marked ? s : Unmarked(s);
         var own = t.Rect.Size / t.Scale;
         var block = text.Rich(style, html, own.X, static _ => default);
         while (block.Height > own.Y - 3 && style.Grown > 1)

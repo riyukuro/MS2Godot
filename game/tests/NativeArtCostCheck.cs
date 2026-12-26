@@ -78,6 +78,7 @@ public partial class NativeArtCostCheck : Node
         ("group chat", GroupChatCanvas.Movie, GroupChatCanvas.Ask, 600),
         ("group chat bar", GroupChatBarCanvas.Movie, GroupChatBarCanvas.Ask, 100),
         ("notice buttons", HighlightCanvas.Movie, HighlightCanvas.Ask, 100),
+        ("game menu", GameMenuCanvas.Movie, GameMenuCanvas.Ask, 3000),
         ("phone chat", ChatCanvas.Movie, PhoneChatCanvas.Ask, 800),
         ("message box", MessageBoxCanvas.Movie, MessageBoxCanvas.Ask, 5000),
         ("phone chat button", PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, 20),

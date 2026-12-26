@@ -382,14 +382,19 @@ public sealed class PhoneMeasure
         if (p.Icons.Count > 0 && p.Texts.Count > 0 && !column)
         {
             var i = p.Icons[0].Box.Moved(s.Dx, s.Dy);
-            // a picture among words stands in the middle of its line, and all the lines in the middle of the button
+            // a picture among words stands in the middle of its line, one beside all the words in the middle of them all; and all the lines stand
+            // in the middle of the button
             double at = (i.Y + i.Bottom) / 2.0 - s.Dy;
             var line = p.Texts.MinBy(t => Math.Abs(t.Y - at));
             if (p.Texts.Any(t => t.Y != p.Texts[0].Y))
             {
                 double off = (i.Y + i.Bottom) / 2.0 - ink.Where(line with { Y = line.Y + s.Dy }).Middle;
-                if (Math.Abs(off) > Off) Fault(a, NameOf(p), $"its picture is {off:+0.0;-0.0} from the middle of its line");
-                Middle(s, "its lines", (p.Texts.Min(t => t.Y) + p.Texts.Max(t => t.Y)) / 2.0 + s.Dy);
+                int moved = s.Dx;
+                bool beside = p.Texts.All(t => ink.Where(t with { X = t.X + moved }).Box is var word && (word.End.X <= i.X || word.Position.X >= i.Right));
+                double lines = (p.Texts.Min(t => t.Y) + p.Texts.Max(t => t.Y)) / 2.0 + s.Dy;
+                if (Math.Abs(off) > Off && !(beside && Math.Abs((i.Y + i.Bottom) / 2.0 - lines) <= Off))
+                    Fault(a, NameOf(p), $"its picture is {off:+0.0;-0.0} from the middle of its line, {(i.Y + i.Bottom) / 2.0 - lines:+0.0;-0.0} from the middle of its lines");
+                Middle(s, "its lines", lines);
             }
             else Middle(s, "its picture", i.Y, i.Bottom);
             if (p.Texts.Count == 1) Middle(s, "its text", ink.Where(p.Texts[0] with { Y = p.Texts[0].Y + s.Dy }).Middle);

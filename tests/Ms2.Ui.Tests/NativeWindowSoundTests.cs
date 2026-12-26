@@ -36,6 +36,7 @@ public class NativeWindowSoundTests
         [nameof(PartySearchWindow)] = new[] { "None", "Body", "DragBar", "Search", "Row", "Leader" },
         [nameof(SystemMenuWindow)] = new[] { "None", "Body" },
         [nameof(RevivalWindow)] = new[] { "None", "Body" },
+        [nameof(GameMenuWindow)] = new[] { "None", "List", "Portrait" },
         [nameof(PlayerMenuWindow)] = new[] { "None", "Body" },
         [nameof(AutoReviveBar)] = new[] { "None" },
         [nameof(PartyRegisterWindow)] = new[] { "None", "Body", "DragBar", "Title" },

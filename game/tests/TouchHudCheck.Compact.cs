@@ -299,6 +299,65 @@ public partial class TouchHudDriver
             }
     }
 
+    /// <summary>The open menu's small buttons and the rows of its lists are as large as a finger, and all of them are on the screen.</summary>
+    IEnumerable<int> CompactMenuButtons()
+    {
+        var movie = (MovieDialog)Get("gameMenuMovie");
+        if (((GameMenuController)Get("gameMenu")).Native is not GameMenuHost own) { Say("no native menu"); yield break; }
+        var insets = (Vector4)Get("touchInsets");
+        float finger = LeastTouchMm * layout.PxPerMm - 1f;
+        Rect2 At(ChatRect r)
+        {
+            var e = (AsDisplayObject)movie.Host.Entity;
+            var view = movie.View.GetGlobalTransformWithCanvas();
+            var ((x0, y0), (x1, y1)) = (e.LocalToGlobal(r.X, r.Y), e.LocalToGlobal(r.X + r.W, r.Y + r.H));
+            var from = view * new Vector2((float)x0, (float)y0);
+            return new Rect2(from, view * new Vector2((float)x1, (float)y1) - from);
+        }
+        void Fits(string name, Rect2 r, float least)
+        {
+            Say($"box menu {name} {r.Position.X:0.0} {r.Position.Y:0.0} {r.Size.X:0.0} {r.Size.Y:0.0} touch");
+            Check(Mathf.Min(r.Size.X, r.Size.Y) >= least, $"{name} takes a finger on {r.Size.X / layout.PxPerMm:0.0} x {r.Size.Y / layout.PxPerMm:0.0} mm only");
+            Check(r.Position.X >= insets.X - 1f && r.Position.Y >= insets.Y - 1f && r.End.X <= layout.Width - insets.Z + 1f && r.End.Y <= layout.Height + 1f, $"{name} leaves the screen: {r}");
+        }
+        IGameMenuView view = own;
+        view.SetPetInfo(true, 1, 0);
+        view.SetQuest(true, false);
+        yield return Settle(600);
+        CheckCompact("menu");
+        foreach (var part in new[] { GameMenuPart.Quest, GameMenuPart.PetInfo, GameMenuPart.PetAttack, GameMenuPart.Camera, GameMenuPart.Upload }) Fits(part.ToString(), At(own.Menu.PlaceOf(part)), finger);
+        Shot("compact-menu-pet");
+        yield return 1;
+        foreach (var e in own.Menu.Entries)
+        {
+            if (e.Rows == null) continue;
+            foreach (int w in Tap(At(e.Area).GetCenter())) yield return w;
+            yield return Settle(500);
+            Check(own.Menu.Open == e, $"a tap on {e.Name} opens no list");
+            if (own.Menu.Open != e) continue;
+            // all rows of a long list have to be on a low screen: they share its height then
+            float room = (layout.Height - insets.Y) / layout.PxPerMm;
+            float least = Mathf.Min(finger, (At(e.Area).Position.Y - insets.Y) / e.Rows.Count * .96f);
+            for (int i = 0; i < e.Rows.Count; i++) Fits($"{e.Name} {e.Rows[i].Name} of {e.Rows.Count} in {room:0} mm", At(own.Menu.RowBox(e, i)), least);
+            Shot("compact-menu-" + e.Name);
+            yield return 1;
+            foreach (int w in Tap(At(e.Area).GetCenter())) yield return w;
+            yield return Settle(500);
+            Check(own.Menu.Open == null, $"a second tap on {e.Name} does not close its list");
+        }
+        int clicks = 0;
+        void Count(GameMenuPart part) { if (part == GameMenuPart.PetInfo) clicks++; }
+        own.Menu.Clicked += Count;
+        foreach (int w in Tap(At(own.Menu.PlaceOf(GameMenuPart.PetInfo)).GetCenter())) yield return w;
+        own.Menu.Clicked -= Count;
+        Check(clicks == 1, $"a tap on the pet button counts {clicks} times");
+        view.SetPetInfo(false, 0, 0);
+        view.SetQuest(false, false);
+        yield return Settle(400);
+        if (Open == "None") foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
+        yield return Settle(400);
+    }
+
     /// <summary>What the menu folds away, by its movie.</summary>
     IEnumerable<MovieDialog> InMenu() => new[] { "gameMenuMovie", "upperHud", "notice" }.Select(f => Get(f) as MovieDialog).Where(m => m is { Released: false });
 
@@ -524,6 +583,7 @@ public partial class TouchHudDriver
         CheckCompact("menu");
         Shot("compact-menu");
         yield return 1;
+        foreach (int w in CompactMenuButtons()) yield return w;
         foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
         Check(Open == "None", "a second tap on the icon does not close the menu");
         var free = new Vector2(layout.Width * .5f, layout.Height * .42f);

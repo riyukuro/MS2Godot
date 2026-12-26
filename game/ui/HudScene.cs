@@ -191,6 +191,7 @@ public partial class HudScene : Node, IUiStageHost
         PreparePartyArt();
         PrepareQuestGuideArt();
         PrepareHighlightArt();
+        PrepareGameMenuArt();
 
         xblock = World.FieldContents.PendingXBlock ?? ArgField() ?? Field.StartFieldOf(assets.Packs);   // as Field picks it; the field scene consumes the move
         xblockFieldId = XblockFieldId();
@@ -1338,7 +1339,7 @@ public partial class HudScene : Node, IUiStageHost
             RememberUtilityPanelsChanged = ApplyRememberUtilityPanels,
             OriginalRewardToastsChanged = on => { if (rewardNotify != null) rewardNotify.OriginalToasts = on; },
             OriginalWindowsChanged = () => { ShowNativeParts(); ReplaceShopView(); },
-            ScreenReaderChanged = () => { ShowSystemMenuWindow(); optionView?.DrawingChanged(); },
+            ScreenReaderChanged = () => { ShowGameMenu(); ShowSystemMenuWindow(); optionView?.DrawingChanged(); },
             WorldMapZoomGlideChanged = _ => ApplyWorldMapZoomGlide(),
             MenuButtonLabelsDefault = MenuButtonLabelsDataDefault,
             CloseOptions = () => { optionDialog?.DropAllChanges(); optionDialog?.Close(); },
@@ -5904,9 +5905,7 @@ public partial class HudScene : Node, IUiStageHost
         Settings.MenuButtonLabelsChanged += ApplyMenuButtonLabels;
         if (portrait == null && (portrait = PortraitView.Create(assets.Packs, Settings.NifXml)) != null) AddChild(portrait);
         // AddChild, not slot.AddSibling: add_sibling moves the node after it is parented, undoing the layer insert (DialogLayerOrder.Added).
-        slot.GetParent().AddChild(gameMenuMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow())));
-        string face = "img://" + gameMenuMovie.Host.Id + ":faceView/";
-        if (gameMenuMovie.View is { } v) v.ImageLookup = url => url.StartsWith(face, StringComparison.OrdinalIgnoreCase) ? portrait?.Image : null;
+        slot.GetParent().AddChild(gameMenuMovie = NewGameMenuView(c));
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"game menu: opened, jobchange {(c.Listed.Contains(54) ? "listed" : "not listed")}");
     }
 
@@ -8310,6 +8309,7 @@ public partial class HudScene : Node, IUiStageHost
         TickClickedKeys();                                    // WorldService::OnTick's FUN_141bcd960: the clicked keys injected
         TickWheelKey();                                       // a wheel key held through a frame and a physics step goes up (HudScene.MouseKeys)
         TickTouch(delta);                                     // the touch controls (HudScene.Touch), idle while they are off
+        RaiseMenuList();
         TickPad(delta);                                       // MS2InputService::OnTick + the pad keys' presses (HudScene.Pad)
         TickOwnQueued();                                      // StateSkill::FUN_1417f11d0: the queued press
         TickOwnPause();                                       // StateSkill::vfunc_3's UpdatePause (stateskill.cpp:624)

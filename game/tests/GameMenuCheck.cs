@@ -1,0 +1,171 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using Ms2.Ui.Hud;
+using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>Display check (res://tests/game_menu.tscn, args as <see cref="WindowDriver"/>): the menu in the corner of a HudScene without
+/// a session, ours and the original in the same states (<c>--window-ui=classic</c>).</summary>
+public partial class GameMenuCheck : Node
+{
+    public override void _Ready() => WindowDriver.Start(this, new GameMenuDriver { Name = "GameMenuDriver" }, "1280x720");
+}
+
+public partial class GameMenuDriver : WindowDriver
+{
+    protected override string Title => "game menu";
+    readonly List<string> asked = new();
+    GameMenuController Menu => Field<GameMenuController>("gameMenu");
+    MovieDialog Movie => Field<MovieDialog>("gameMenuMovie");
+    GameMenuWindow Win => (Menu.Native as GameMenuHost)?.Menu;
+    IGameMenuView View => (IGameMenuView)Menu.Native ?? new GameMenuMovie(Menu.Host);
+    GameMenuCanvas Canvas => Movie?.View?.Native as GameMenuCanvas;
+
+    /// <summary>The top entries as the last build listed them, each with its rows, the lowest first.</summary>
+    List<(GameMenuItem Item, string Name, List<string> Rows)> Entries() => Menu.Table.TopItems().Where(i => Menu.Listed.Contains(i.Id))
+        .Select(i => (i, NameOf(i.Id), i.Children.Where(c => Menu.Listed.Contains(c.Id)).Select(c => NameOf(c.Id)).ToList())).ToList();
+    string NameOf(int id) => (string)typeof(GameMenuController).GetMethod("MenuName", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(Menu, new object[] { id });
+
+    /// <summary>The middle of an entry's picture: the same in the movie.</summary>
+    Vector2 Icon(GameMenuItem i) => At(Movie, GameMenuWindow.MenusX + i.Col * GameMenuWindow.ColumnStep + 25,
+        GameMenuWindow.MenusY + GameMenuWindow.BottomRowY - i.Row * GameMenuWindow.RowStep + 28);
+
+    /// <summary>The middle of an open list's row, counted from below.</summary>
+    Vector2 Row(GameMenuItem i, int row) => Icon(i) + At(Movie, 0, -(28 + GameMenuWindow.ListGap + GameMenuWindow.ListRim + (row + 0.5) * GameMenuWindow.ListRow)) - At(Movie, 0, 0);
+
+    async Task Held(Vector2 at, string name)
+    {
+        Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = true, ButtonMask = MouseButtonMask.Left });
+        await Seconds(0.4);
+        await Shot(name);
+        await Away();
+        Input.ParseInputEvent(new InputEventMouseButton { Position = new(5, 5), GlobalPosition = new(5, 5), ButtonIndex = MouseButton.Left });
+        await Seconds(0.3);
+    }
+
+    /// <summary>Every entry in the enabled state, without a mark.</summary>
+    void Fresh() { Menu.RefreshMenu(); View.SetPetInfo(false, 0, 0); View.SetQuest(false, false); }
+
+    protected override async Task Walk()
+    {
+        bool native = !Settings.OriginalInventory;
+        Check(Menu.Native != null == native, "the menu is the chosen one");
+        Menu.MenuAction += def => asked.Add(def.Name);
+        await Cost(Menu.RefreshMenu, () => { });
+        var entries = Entries();
+        GD.Print("   entries: " + string.Join("; ", entries.Select(e => $"{e.Name} {e.Item.Row},{e.Item.Col} [{string.Join(" ", e.Rows)}]")));
+        var groups = entries.Where(e => e.Rows.Count > 0).ToList();
+        var plain = entries.First(e => e.Rows.Count == 0);
+        Fresh();
+        await Away();
+        await Seconds(1.5);                                                // the character's picture
+        await Shot("rest");
+        View.SetPetInfo(true, 1, 0);
+        View.SetQuest(true, true);
+        await Seconds(0.5);
+        await Shot("pet and quest");
+        await Move(At(Movie, GameMenuWindow.Quest.X + 20, GameMenuWindow.Quest.Y + 25));
+        await Seconds(0.7);
+        await Shot("quest marked");
+        View.SetPetInfo(true, 1, 1);
+        await Move(At(Movie, GameMenuWindow.PetInfo.X + 10, GameMenuWindow.PetInfo.Y + 12));
+        await Seconds(0.7);
+        await Shot("pet marked");
+        await Move(At(Movie, GameMenuWindow.Camera.X + 13, GameMenuWindow.Camera.Y + 15));
+        await Seconds(0.7);
+        await Shot("camera marked");
+        View.SetPetInfo(false, 0, 0);
+        View.SetQuest(false, false);
+        float grownRows = 1;
+        foreach (var e in groups)
+        {
+            await Move(Icon(e.Item));
+            await Seconds(0.7);
+            await Shot("list " + e.Name);
+            if (native && Settings.TextSize > 100) GD.Print($"   {e.Name}: rows written at {Canvas.RowGrown * 100:0} %");
+            if (native && Settings.TextSize > 100) grownRows = Math.Max(grownRows, Canvas.RowGrown);
+        }
+        if (native && Settings.TextSize > 100) Check(grownRows > 1, "a list's texts grow with the text size option");
+        var g = groups.MaxBy(e => e.Rows.Count);
+        await Move(Icon(g.Item));
+        await Seconds(0.4);
+        await Move(Row(g.Item, 1));
+        await Seconds(0.6);
+        await Shot("row marked");
+        await Held(Row(g.Item, 1), "row held");
+        Check(asked.Count == 0, "a row let go beside it asks nothing: " + string.Join(", ", asked));
+        await Move(Icon(plain.Item));
+        await Seconds(0.7);
+        await Shot("entry marked");
+        await Held(Icon(plain.Item), "entry held");
+        Check(asked.Count == 0, "an entry let go beside it asks nothing: " + string.Join(", ", asked));
+
+        // every mark, on an entry, a group and its rows
+        View.Button(plain.Name).SetNotifyCount(plain.Name, 7);
+        for (int i = 0; i < groups.Count; i++)
+        {
+            var b = View.Button(groups[i].Name);
+            string row = groups[i].Rows[0], next = groups[i].Rows[^1];
+            if (i == 0) { b.SetNotifyCount(row, 3); b.SetNotifyUp(next, true); }
+            if (i == 1) { b.SetNotifyNew(next, true); b.SetNotifyCount(row, 128); }
+            if (i == 2) { b.SetNotifyRedCircle(next, true); b.SetEventPopup(row, "Event"); }
+            if (i == 3) b.SetEventPopup(next, "A longer word about an event");
+        }
+        await Away();
+        await Seconds(0.8);
+        await Shot("signs");
+        for (int i = 0; i < Math.Min(4, groups.Count); i++)
+        {
+            await Move(Icon(groups[i].Item));
+            await Seconds(0.7);
+            await Shot("signs " + groups[i].Name);
+        }
+        Fresh();
+        View.Button(plain.Name).SetMenuEnable(plain.Name, false);
+        View.Button(g.Name).SetMenuEnable(g.Rows[1], false);
+        View.Button(groups[0].Name).SetMenuEnable(groups[0].Name, false);
+        View.Button(groups[1].Name).SetFocused(true);
+        await Move(Icon(g.Item));
+        await Seconds(0.7);
+        await Shot("off");
+        await Away();
+        Fresh();
+        if (!native) return;
+        await Seconds(1);
+        await Rests((Node)Movie.View.Native, () => ((IDrawn)Win).Dirty);
+        await Click(Icon(plain.Item));
+        await Seconds(0.3);
+        Check(asked.Count == 1, "one click asks once: " + string.Join(", ", asked));
+        asked.Clear();
+        Settings.OriginalInventory = true;
+        Call("ShowNativeParts");
+        await Seconds(1);
+        Check(Menu.Native == null && Movie.View.Native == null, "the option brings the original menu at once");
+        Check(Entries().Count == entries.Count, "with the same entries");
+        await Shot("original");
+        Settings.OriginalInventory = false;
+        Call("ShowNativeParts");
+        await Seconds(0.5);
+        Check(Win is { Entries.Count: > 0 } && Win.Entries.Count == entries.Count, "and ours is back with its entries");
+        Settings.ScreenReader = true;
+        Call("ShowGameMenu");
+        await Seconds(0.5);
+        Check(Menu.Native == null, "a screen reader gets the original menu, whose texts it can read");
+        Settings.ScreenReader = false;
+        Call("ShowGameMenu");
+        await Seconds(0.5);
+        void Reader(bool on) { Settings.ScreenReader = on; Call("ShowGameMenu"); }
+        GD.Print("   the whole menu made, the original's and then ours:");
+        await Cost(() => Reader(true), () => Reader(false), 3);
+        Reader(true);
+        await Cost(() => Reader(false), () => Reader(true), 3);
+        Reader(false);
+        await Seconds(0.5);
+        await Shot("back");
+    }
+}
