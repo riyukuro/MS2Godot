@@ -73,7 +73,7 @@ public sealed class NativeRewardNotify : NativeHudPart
     public bool Hovered { get; private set; }
     public bool Held { get; private set; }
 
-    protected override int TooltipId => -12;
+    protected override int TooltipId => -24;
 
     public NativeRewardNotify(UiHost host, AsDisplayObject clip, Func<uint> now) : base(host, clip)
     {

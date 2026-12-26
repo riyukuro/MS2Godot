@@ -42,7 +42,7 @@ public sealed class NativeNoticeDialog : NativeHudPart
     /// <summary>The page has another size.</summary>
     public Action Resized;
 
-    protected override int TooltipId => -13;
+    protected override int TooltipId => -25;
 
     public NativeNoticeDialog(UiHost host, AsDisplayObject clip, Func<uint> now) : base(host, clip)
     {
