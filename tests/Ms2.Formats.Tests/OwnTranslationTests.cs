@@ -85,8 +85,6 @@ public class OwnTranslationTests
         Assert.That(Fill(null, false), Is.EqualTo("en"), "a kr folder in another language keeps it");
     }
 
-    /// <summary>Every text of ours stands in every language a player can choose: a new key without one of them fails here. Only a text
-    /// without a letter (12:00) reads the same everywhere and needs no row.</summary>
     /// <summary>Texts in fields of the game's windows that do not wrap: each language breaks them where its own words need it
     /// (OwnTextFieldFitTests measures them).</summary>
     static readonly string[] BrokenByHand =
@@ -94,6 +92,8 @@ public class OwnTranslationTests
         "$s_wedding_affinity_info_desc1", "$s_wedding_affinity_info_desc3", "$s_weddinghall_reservation_public", "$s_mentoring_buff_desc",
     };
 
+    /// <summary>Every text of ours stands in every language a player can choose: a new key without one of them fails here. Only a text
+    /// without a letter (12:00) reads the same everywhere and needs no row.</summary>
     [Test]
     public void EveryTextOfOursIsThereInEveryLanguage()
     {

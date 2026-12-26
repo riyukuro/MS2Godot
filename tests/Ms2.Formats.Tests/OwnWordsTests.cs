@@ -146,7 +146,8 @@ public class OwnWordsTests
     [Test]
     public void EveryNameOfAKeyAndAPadStyleHasARow()
     {
-        var names = PadPromptOptions.Labels.Concat(Enumerable.Range(WheelKeys.FirstId, WheelKeys.Count).Select(WheelKeys.Name)).Concat(GameStrings.OwnCommonText.Values).ToList();
+        var names = PadPromptOptions.Labels.Concat(Enumerable.Range(WheelKeys.FirstId, WheelKeys.Count).Select(WheelKeys.Name))
+            .Concat(GameStrings.OwnCommonText.Where(r => !OwnCommonWords.Rows["de"].ContainsKey(r.Key)).Select(r => r.Value)).ToList();
         Assert.That(names.Where(n => !Known(n)), Is.Empty, "each needs a row in OwnWordsText and in every Own<Language>Text");
     }
 
@@ -155,10 +156,11 @@ public class OwnWordsTests
     public void ALineThatStandsInForAMissingOneOfTheGameIsTranslated(string folder)
     {
         OwnWords.Tables = Rows(folder).GetValueOrDefault;
-        var common = GameStrings.Common(new(), new());
+        var common = GameStrings.Common(new(), new(), ours: OwnCommonWords.Of(folder));
         foreach (var (key, english) in GameStrings.OwnCommonText)
         {
-            Assert.That(common(key), Is.Not.EqualTo(english).And.Not.Empty, key);
+            // the name of a limit break item is its places alone, the same in every language
+            if (english.Replace("{0}", "").Any(char.IsLetter)) Assert.That(common(key), Is.Not.EqualTo(english).And.Not.Empty, key);
             Assert.That(common(key).Contains("{0}", StringComparison.Ordinal), Is.EqualTo(english.Contains("{0}", StringComparison.Ordinal)), key);
         }
     }

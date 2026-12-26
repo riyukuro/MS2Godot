@@ -17,6 +17,8 @@ public sealed class BagSlotLook
     public bool Empty = true, NoDrag;
     /// <summary>The colour of the glow around the icon (0xRRGGBB), null = none.</summary>
     public uint? Glow;
+    /// <summary>The sign over the slot's upper left corner (worn, called, event), null = none.</summary>
+    public BagSlotLayer? Ribbon;
     /// <summary>The cooldown the slot was built with (0 = none), and its unit texts.</summary>
     public float Remain, Total;
     public string Sec = "", Min = "", Hour = "", Day = "";
@@ -24,7 +26,7 @@ public sealed class BagSlotLook
     public void Clear()
     {
         Under.Clear(); Over.Clear();
-        Icon = null; IconAt = 0; IconSize = 60; Glow = null; Empty = true; NoDrag = false; Remain = Total = 0;
+        Icon = null; IconAt = 0; IconSize = 60; Glow = null; Ribbon = null; Empty = true; NoDrag = false; Remain = Total = 0;
     }
 
     static readonly string[] Grades = { null, null, "export_slot_rank_02", "export_slot_rank_03", "export_slot_rank_04", "export_slot_rank_05", "export_slot_rank_06" };
@@ -46,7 +48,8 @@ public sealed class BagSlotLook
         ("itemIconUnLock", "export_common_icon_unlock", 38, 1),
         ("itemPiece", "export_common_icon_piece", 42, 3),
     };
-    /// <summary>The covers over the whole slot and the corner signs over them: of each list only the last one that is on shows.</summary>
+    /// <summary>The covers over the whole slot, of which the last set member decides, and the corner signs over them, of which the last one that
+    /// is on shows.</summary>
     static readonly (string Member, string Symbol, double X, double Y)[] Covers =
     {
         ("itemLock", "export_slot_lock", 0, 0),
@@ -58,6 +61,7 @@ public sealed class BagSlotLook
     {
         ("itemNew", "export_icon_new", 0, 0),
         ("itemEquip", "export_icon_equip", -1, -1),
+        ("itemEquip2", "export_icon_equip2", -1, -1),
         ("itemSummon", "export_icon_summon", -1, -1),
         ("itemEvent", "export_icon_event", 0, 0),
     };
@@ -95,7 +99,7 @@ public sealed class BagSlotLook
         if (unlimited > 0) Over.Add(Badge("export_icon_unlimited", "*", unlimited));
         if (Find(members, "itemCount", out var c) && Convert.ToString(c, System.Globalization.CultureInfo.InvariantCulture) is { Length: > 0 } count && count != "0") Over.Add(new("export_slot_itemcount", 0, 39, 1, count));
         if (Text(members, "itemSeason") is { Length: > 0 } season) Over.Add(new("export_icon_item_season", 0, 44, 1, season));
-        AddLast(members, Covers);
+        AddCover(members);
         if (On(members, "updateIconSearchOn")) Over.Add(new("export_slot_search_on", 0, 0));
         if (pet > 0 && pet < PetGrades.Length) Over.Add(new(PetGrades[pet], 0, 0));
         if (On(members, "itemPetSkin")) Over.Add(new("export_slot_pet_skin_frame", 0, 0, NeedsIcon: true));
@@ -121,10 +125,24 @@ public sealed class BagSlotLook
                 Over.Add(new(symbol, x, y));
     }
 
+    // one place for all covers: a member that is set takes it, one that is cleared empties it
+    void AddCover(List<(string Name, object Value)> members)
+    {
+        for (int i = members.Count - 1; i >= 0; i--)
+            foreach (var (member, symbol, x, y) in Covers)
+                if (members[i].Name == member) { if (On(members[i].Value)) Over.Add(new(symbol, x, y)); return; }
+    }
+
     void AddLast(List<(string, object)> members, (string Member, string Symbol, double X, double Y)[] table)
     {
         for (int i = table.Length - 1; i >= 0; i--)
-            if (On(members, table[i].Member)) { Over.Add(new(table[i].Symbol, table[i].X, table[i].Y)); return; }
+            if (On(members, table[i].Member))
+            {
+                var sign = new BagSlotLayer(table[i].Symbol, table[i].X, table[i].Y);
+                Over.Add(sign);
+                if (table[i].Member != "itemNew") Ribbon = sign;
+                return;
+            }
     }
 
     // the last set of a member counts, as it does on the slot object

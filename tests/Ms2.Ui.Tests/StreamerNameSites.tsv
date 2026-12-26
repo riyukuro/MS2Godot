@@ -36,6 +36,10 @@ game/ui/HudScene.cs	target	-	game data
 game/ui/MessageBoxLayer.cs	name	1	the name the user typed: the refused name in the rename box
 game/ui/PadRadialView.cs	name	-	game data
 game/ui/create/CharacterCreateController.cs	s.Name ?? ""	-	game data
+game/ui/native/BoardFilm.cs	name	-	game data
+game/ui/native/BoardFilm.cs	s?.Name	-	game data
+game/ui/native/BoardFilm.cs	resultName	-	game data
+game/ui/native/BoardFilm.cs	s?.ResultName	-	game data
 game/ui/native/CommunityCanvas.cs	look.Name	1	not a name of a player: the text style of the name line
 game/ui/native/CommunityCanvas.cs	row.Name	1	masked before: the row holds what ShownName gave
 game/ui/native/GuildCanvas.Pages.cs	win.MasterName	1	masked before: the controller gives the window the shown name and finds the real one for the request
@@ -206,6 +210,7 @@ src/Ms2.Ui/Hud/ItemColoringDialogController.cs	row.Name	-	game data
 src/Ms2.Ui/Hud/ItemColoringPayload.cs	strName	-	game data
 src/Ms2.Ui/Hud/ItemEnchantDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/ItemEnchantTransformDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/ItemEnchantTransformDialogController.cs	info.Name	-	game data
 src/Ms2.Ui/Hud/ItemEventOpenBoxController.cs	name	-	game data
 src/Ms2.Ui/Hud/ItemRemakeScrollDialogController.cs	LockItemText(lockId, LockLevel(Target))	-	game data
 src/Ms2.Ui/Hud/ItemRemakeScrollDialogController.cs	MainRow(Target) + Tip.RemakeOptionText(Target, 2, true, out _)	-	game data
@@ -216,12 +221,20 @@ src/Ms2.Ui/Hud/ItemSocketScrollDialogController.cs	ColoredName(target)	-	game da
 src/Ms2.Ui/Hud/ItemSocketSystemDialogController.cs	Idx(name, i)	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemGemStoneManagePage.cs	SelectedName	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemGemStoneManagePage.cs	target + 1	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemGemStoneManagePage.cs	b.Name	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemGemStoneSwapPage.cs	TargetName	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemGemStoneSwapPage.cs	side.Name	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemGemStoneUpgradePage.cs	NextName	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemGemStoneUpgradePage.cs	SelectedName	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemGemStoneUpgradePage.cs	b.Name	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemGemStoneUpgradePage.cs	b.OtherName	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemSocketTransferPage.cs	ColoredName(target)	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemSocketTransferPage.cs	TargetName	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemSocketTransferPage.cs	b.Name	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemSocketTransferPage.cs	b.OtherName	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemSocketTransferPage.cs	Board.OtherName	-	game data
 src/Ms2.Ui/Hud/ItemSocketSystemSocketUnlockPage.cs	SelectedName	-	game data
+src/Ms2.Ui/Hud/ItemSocketSystemSocketUnlockPage.cs	b.Name	-	game data
 src/Ms2.Ui/Hud/ItemTreasureMapDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/KeySettingSelectController.cs	name	-	game data
 src/Ms2.Ui/Hud/KeySettingSelectController.cs	target	-	game data
@@ -318,6 +331,7 @@ src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	data.TryGetValue("tooltip", out object 
 src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	data.TryGetValue("tooltip", out name) ? name : null	-	game data
 src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	p.Name	-	game data
 src/Ms2.Ui/Hud/PhoneBagWindow.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneBoardWindow.cs	name ?? ""	-	game data
 src/Ms2.Ui/Hud/PhoneChat.cs	[g.Header.Name]	2	masked where it is drawn: the value is the shown name, the controller finds the real one
 src/Ms2.Ui/Hud/PhoneChat.cs	group.Member(index).Name	1	masked where it is drawn: the value is the shown name, the controller finds the real one
 src/Ms2.Ui/Hud/PhoneChatPage.cs	name	1	not drawn: the name of a callback of the window
@@ -438,6 +452,8 @@ src/Ms2.Ui/Hud/WeddingHallReservationDialogController.cs	bride	1	masked where it
 src/Ms2.Ui/Hud/WeddingHallReservationDialogController.cs	groom	1	masked where it is drawn: the value is the shown name
 src/Ms2.Ui/Hud/SurvivalKillLogDialogController.cs	target	1	masked where it is drawn: the value is the shown name
 src/Ms2.Ui/Hud/SurvivalKillLogDialogController.cs	weapon.Length != 0 ? target + " (" + weapon + ")" : target	1	masked where it is drawn: the value is the shown name
+src/Ms2.Ui/Hud/UnlimitedEnchantDialogController.cs	info.Name	-	game data
+src/Ms2.Ui/Hud/UnlimitedEnchantDialogController.cs	info.ResultName	-	game data
 src/Ms2.Ui/Hud/WeddingHallReservationDialogController.cs	proxy == null ? DefaultPortrait : Portrait(proxy.Bride)	1	not drawn: the portrait of the couple
 src/Ms2.Ui/Hud/WeddingHallReservationDialogController.cs	proxy == null ? DefaultPortrait : Portrait(proxy.Groom)	1	not drawn: the portrait of the couple
 src/Ms2.Ui/Hud/WhisperNotifyController.cs	name	-	game data

@@ -119,7 +119,7 @@ public sealed partial class InventoryController
         var d = item.Data;
         if (Model.Tables.ItemOptions.CanEnchant(item)) into.Add(BagChange.Enchant);
         if (ItemTooltip.CanRemakeOption(item, BonusAttributes)) into.Add(BagChange.Attributes);
-        if (Feature(0x2e) && ItemSocketScroll.CanUseSocket(item, Feature)) into.Add(BagChange.Sockets);
+        if (Feature(0x2e) && (d.IsGemstone || ItemSocketScroll.CanUseSocket(item, Feature))) into.Add(BagChange.Sockets);
         if (Feature(0x6f) && d.Fusionable != 0) into.Add(BagChange.Empower);
         if (Feature(0xa6) && Model.Tables.EnchantTransform.CanTransform(item, Now)) into.Add(BagChange.Transfer);
         if (Feature(0x10d) && d.UnlimitedEnchantMaxGrade != 0 && item.UnlimitedEnchantLevel != d.UnlimitedEnchantMaxGrade
