@@ -49,6 +49,20 @@ public partial class GameMenuDriver : WindowDriver
     }
 
     /// <summary>Every entry in the enabled state, without a mark.</summary>
+    /// <summary>Whether a line of the text ends inside a word.</summary>
+    static bool BreaksAWord(RichText block, string text)
+    {
+        int at = 0;
+        foreach (string word in Ms2.Avm2.Flash.WordWrapRules.Unbreakable(text))
+        {
+            int from = block.Text.IndexOf(word, at, StringComparison.Ordinal);
+            if (from < 0) return true;
+            at = from + word.Length;
+            foreach (var line in block.Lines) if (line.From > from && line.From < at) return true;
+        }
+        return false;
+    }
+
     void Fresh() { Menu.RefreshMenu(); View.SetPetInfo(false, 0, 0); View.SetQuest(false, false); }
 
     protected override async Task Walk()
@@ -136,6 +150,20 @@ public partial class GameMenuDriver : WindowDriver
         await Away();
         Fresh();
         if (!native) return;
+        // the names under the entries, which the global data shows on phones only: in this language every word has its line
+        Settings.MenuButtonLabels = true;
+        Menu.RefreshMenu();
+        await Seconds(0.4);
+        Check(Win.Entries.All(e => e.Caption.Length > 0), "every entry has its name under it: " + string.Join(", ", Win.Entries.Select(e => e.Caption)));
+        foreach (var e in Win.Entries)
+        {
+            var block = Canvas.CaptionBlock(e.Caption);
+            Check(block.Width <= 56 && !BreaksAWord(block, e.Caption), $"no word of the name is broken: {e.Caption}, {block.Count} lines of {block.LineHeight:0.#}, {block.Width:0.#} wide");
+        }
+        await Shot("names");
+        Settings.MenuButtonLabels = null;
+        Menu.RefreshMenu();
+        Fresh();
         await Seconds(1);
         await Rests((Node)Movie.View.Native, () => ((IDrawn)Win).Dirty);
         await Click(Icon(plain.Item));

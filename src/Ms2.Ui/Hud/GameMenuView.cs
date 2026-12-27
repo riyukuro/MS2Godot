@@ -59,6 +59,8 @@ public static class GameMenuCaptions
 {
     /// <summary>The smallest caption size <see cref="Fit"/> gives.</summary>
     public const double Least = 9;
+    /// <summary>The smallest size of a caption alone, whose word does not fit its line at <see cref="Least"/> either.</summary>
+    public const double LeastAlone = 6;
 
     /// <summary>
     /// Ours: a caption stands in a 56 px two-line field at 13 px made for the kr captions. A word wider than the line is broken
@@ -70,13 +72,14 @@ public static class GameMenuCaptions
     /// characters.
     /// </summary>
     /// <param name="width">The width of a word at a size.</param>
-    public static double Fit(string caption, double size, double line, Func<double, string, double> width)
+    /// <param name="least">The size it stops at.</param>
+    public static double Fit(string caption, double size, double line, Func<double, string, double> width, double least = Least)
     {
         double fit = size;
         foreach (var word in WordWrapRules.Unbreakable(caption))
         {
             double w = size;
-            while (w > Least && width(w, word) > line) w--;
+            while (w > least && width(w, word) > line) w--;
             fit = Math.Min(fit, w);
         }
         return fit;

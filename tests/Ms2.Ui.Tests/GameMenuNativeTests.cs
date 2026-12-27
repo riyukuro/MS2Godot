@@ -608,4 +608,15 @@ public partial class GameMenuTests
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 1000; i++) Same(); }), Is.Zero);
         Assert.That(drawings, Is.Zero);
     }
+
+    [TestCase("Menu", 13, 13)]
+    [TestCase("Community", 11, 11)]
+    [TestCase("Himmelsfestung betreten", 9, 7)]
+    [TestCase("Donaudampfschifffahrtsgesellschaft", 9, 6)]
+    public void ANameTooLongForTheSharedSizeIsSmallerAlone(string caption, double shared, double alone)
+    {
+        static double Width(double size, string word) => size * word.Length / 2;
+        Assert.That(GameMenuCaptions.Fit(caption, 13, 52, Width), Is.EqualTo(shared), "with the others");
+        Assert.That(GameMenuCaptions.Fit(caption, shared, 52, Width, GameMenuCaptions.LeastAlone), Is.EqualTo(alone), "alone");
+    }
 }

@@ -300,7 +300,7 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
             look.Caption = NewLayer(root);
             looks.Add(look);
         }
-        float size = CaptionSize(entries);
+        captionSize = CaptionSize(entries);
         for (int i = 0; i < looks.Count; i++)
         {
             var look = looks[i];
@@ -318,7 +318,7 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
             var e = entries[i];
             Put(look.Root, new Transform2D(0, Vector2.One * (float)e.Scale, 0, new Vector2((float)e.X, (float)e.Y)));
             Order(look.Root, entries.Count - i);
-            var key = new EntryKey(e, menu.StateOf(e), e.Face, e.Caption, size, e.ShowsCount ? e.Count : 0, e.ShowsNew, e.Circle, e.Up, e.Popup);
+            var key = new EntryKey(e, menu.StateOf(e), e.Face, e.Caption, captionSize, e.ShowsCount ? e.Count : 0, e.ShowsNew, e.Circle, e.Up, e.Popup);
             if (key == look.Key) continue;
             look.Key = key;
             if (look.Entry != e)
@@ -332,10 +332,10 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
             Show(look.Button, key.State);
             look.Marks.Clear();
             DrawMarks(look.Marks, look.Button.Symbol, e, 0, ButtonOf(e));
-            if (look.Caption0 == e.Caption && look.Size0 == size) continue;
-            (look.Caption0, look.Size0) = (e.Caption, size);
+            if (look.Caption0 == e.Caption && look.Size0 == captionSize) continue;
+            (look.Caption0, look.Size0) = (e.Caption, captionSize);
             look.Caption.Clear();
-            DrawCaption(look.Caption, e.Caption, size);
+            DrawCaption(look.Caption, e.Caption);
         }
     }
 
@@ -426,16 +426,31 @@ public sealed partial class GameMenuCanvas : NativeWindowCanvas
     {
         float own = tag.Style.Size, size = own * base.StyleOf(tag).Grown / tag.Style.Grown;
         foreach (var e in entries)
-            size = (float)GameMenuCaptions.Fit(e.Caption ?? "", size, CaptionLine, (s, word) => TextWidth(tag with { Style = tag.Style.Sized((float)s / own) }, word));
+            size = FittingSize(e.Caption, size, GameMenuCaptions.Least);
         return size / own;
     }
 
+    float captionSize = 1;
+
+    float FittingSize(string caption, float size, double least) =>
+        (float)GameMenuCaptions.Fit(caption ?? "", size, CaptionLine, (s, word) => TextWidth(tag with { Style = tag.Style.Sized((float)s / tag.Style.Size) }, word), least);
+
+    /// <summary>A caption as it is drawn. It has the size of all captions; one with a word too long for that is smaller alone, so
+    /// that no word is broken ("Himmelsfestung").</summary>
+    public RichText CaptionBlock(string caption) => BlockOf(CaptionText(caption), Unmarked(caption));
+
+    PictureText CaptionText(string caption)
+    {
+        float own = tag.Style.Size;
+        var t = tag with { Style = tag.Style.Sized(FittingSize(caption, captionSize * own, GameMenuCaptions.LeastAlone) / own) };
+        return GameMenuCaptions.OneWord(caption) ? t : t with { Style = t.Style.Wrapped() };
+    }
+
     /// <summary>The caption stands on the foot of its field.</summary>
-    void DrawCaption(DrawLayer l, string caption, float size)
+    void DrawCaption(DrawLayer l, string caption)
     {
         if (string.IsNullOrEmpty(caption)) return;
-        var t = tag with { Style = tag.Style.Sized(size) };
-        if (!GameMenuCaptions.OneWord(caption)) t = t with { Style = t.Style.Wrapped() };
+        var t = CaptionText(caption);
         var block = BlockOf(t, Unmarked(caption));
         DrawBlock(l, t, block, new Vector2(0, t.Rect.Size.Y - 2 * Rim - block.Height));
     }
