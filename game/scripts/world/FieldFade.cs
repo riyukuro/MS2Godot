@@ -447,8 +447,8 @@ public partial class FieldFade : Node
         t.OuterCentre = c; t.OuterRadius = r;
     }
 
-    // the fade's passes already built for a mesh format: (additive form, culling, vertex format, prop copy), which give
-    // the two passes' shaders (ModelBuilder.FadeForm) and so their pipelines
+    // the fade's passes already built for a mesh format: (additive form, culling, MAP_MODES form, vertex format, prop copy),
+    // which give the two passes' shaders (ModelBuilder.FadeForm, HasMapModes) and so their pipelines
     readonly HashSet<(bool, string, bool, ulong, bool)> warmed = new();
     /// <summary>The hidden copies <see cref="Warm"/> and <see cref="WarmProps"/> (or a test taking a prop target first) made.</summary>
     public int Warmed { get; private set; }

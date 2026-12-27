@@ -15,12 +15,17 @@ namespace Ms2Godot.Tests;
 /// character_lit only in its ENV_MAP form. A material that carries such a mode in a plain form would draw its map wrapped and
 /// trilinear, or without its reflection, with no error; a material without one in the long form costs the graphics card for
 /// nothing. Known models of both kinds and every <see cref="Step"/>th model of the archives are built as a field mesh and as a
-/// character mesh, with their glow, fade, shell, shadow and own-light copies, and every material's values are held against its code.
+/// character mesh, with their glow, fade, shell, shadow and own-light copies, and every material's values are held against its code,
+/// as is the code of every form a shader is swapped for later (posed from a texture, per-instance values, a clip's texture
+/// transform, a fading glow): the values stay on the material, so a form that lost the code would lose them without an error.
+/// Each of these forms is one the shader check (shader_compile) builds.
+/// "-- --step N" takes every Nth model instead, "--forms FILE" writes the forms they drew in.
 /// Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class MapModesCheck : Node
 {
     const int Step = 97;
+    static int step = Step;
     static readonly string[] Archives = { "Resource/Model/Map", "Resource/Model/Item", "Resource/Model/Effect", "Resource/Model/Npc", "Resource/Model/Character" };
     static readonly (string Archive, string Nif)[] Known =
     {
@@ -37,20 +42,27 @@ public partial class MapModesCheck : Node
     const int CharacterClamp = 0x3 | 0x3 << 4, CharacterFilter = 0x3 | 0x3 << 4 | 0x3 << 10 | 0x3 << 12 | 0x3 << 14 | 0x3 << 16;
 
     readonly List<string> fails = new();
-    int models, unread, materials, longModes, longEnv, ownLights;
+    int models, unread, materials, longModes, longEnv, ownLights, swapped;
 
     public override void _Ready()
     {
         var clock = Stopwatch.StartNew();
+        var args = OS.GetCmdlineUserArgs();
+        int given = Array.IndexOf(args, "--step");
+        if (given >= 0 && given + 1 < args.Length) step = Math.Max(1, args[given + 1].ToInt());
+        given = Array.IndexOf(args, "--forms");
+        if (given >= 0 && given + 1 < args.Length) formsFile = args[given + 1];
         try { Sweep(); }
         catch (Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         if (materials < 1000) fails.Add($"only {materials} materials looked at");
         if (longModes == 0 || longModes == materials) fails.Add($"{longModes} of {materials} materials in the MAP_MODES form: the sweep holds one kind only");
         if (longEnv == 0) fails.Add("no character material with an environment map or glass in the sweep");
+        if (swapped == 0) fails.Add("no shader with a form to swap to in the sweep");
         if (ownLights == 0) fails.Add("no own-light copy in the sweep");
         for (int i = 0; i < fails.Count && i < 40; i++) GD.PrintErr("map modes: FAIL " + fails[i]);
         GD.Print($"map modes: {(fails.Count == 0 ? "PASS" : $"FAIL ({fails.Count})")}: {models} models ({unread} not read), {materials} materials, "
-            + $"{longModes} MAP_MODES, {longEnv} ENV_MAP, {ownLights} own-light copies, {clock.Elapsed.TotalSeconds:F1} s");
+            + $"{longModes} MAP_MODES, {longEnv} ENV_MAP, {ownLights} own-light copies, {swapped} swapped forms, {clock.Elapsed.TotalSeconds:F1} s");
+        if (formsFile != null) System.IO.File.WriteAllLines(formsFile, forms.OrderBy(static f => f.Key, StringComparer.Ordinal).Select(static f => $"{f.Key}\t{f.Value.Count}\t{f.Value.At}"));
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
@@ -66,7 +78,7 @@ public partial class MapModesCheck : Node
         {
             var files = packs.List(archive).Where(static f => f.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).OrderBy(static f => f, StringComparer.Ordinal).ToArray();
             int from = materials, modes = longModes;
-            for (int i = 0; i < files.Length; i += Step) Model(packs, spec, builder, archive, files[i]);
+            for (int i = 0; i < files.Length; i += step) Model(packs, spec, builder, archive, files[i]);
             GD.Print($"map modes: {archive}: {longModes - modes} of {materials - from} materials in the MAP_MODES form");
         }
     }
@@ -80,7 +92,7 @@ public partial class MapModesCheck : Node
         foreach (var m in md.Meshes)
         {
             string at = $"{nif} {m.Name}";
-            if (builder.CharacterMaterial(m) is ShaderMaterial character) Character(character, at + " character");
+            if (builder.CharacterMaterial(m) is ShaderMaterial character) Character(character, m, at + " character");
             Field(builder.GlowMaterial(m, m.HasUvs1, field: false), at + " character glow", Glow, Glow);
             Field(builder.GlowMaterial(m, m.HasUvs1), at + " glow", Glow, Glow);
 
@@ -105,26 +117,72 @@ public partial class MapModesCheck : Node
             Modes(sm, pass == 0 ? at : $"{at} pass {pass}", clampMaps, filterMaps);
     }
 
-    void Character(ShaderMaterial first, string at)
+    void Character(ShaderMaterial first, ModelMesh m, string at)
     {
+        int detail = ModelBuilder.HasStandardDetail(m) ? 0x3 << 8 : 0;
         for (var sm = first; sm != null; sm = sm.NextPass as ShaderMaterial)
         {
-            // the detail map's modes count where the form reads one, which the material does not say: left out here
-            Modes(sm, at, CharacterClamp, CharacterFilter, 0x3 << 8);
-            bool env = sm.GetShaderParameter(ShaderParam.HasEnv).AsBool() || sm.GetShaderParameter(ShaderParam.Glass).AsBool();
+            Modes(sm, at, CharacterClamp | detail, CharacterFilter | detail);
+            // a model whose environment map is not in the data keeps the form it asks for, with has_env false
+            bool env = sm.GetShaderParameter(ShaderParam.HasEnv).AsBool() || sm.GetShaderParameter(ShaderParam.Glass).AsBool() || m.EnvMap != null;
             bool form = sm.Shader.Code.Contains(ModelBuilder.EnvMapDefine);
             if (form) longEnv++;
-            if (env && !form) fails.Add($"{at}: environment map or glass in a form without ENV_MAP");
+            if (env != form) fails.Add($"{at}: {(env ? "environment map or glass in a form without ENV_MAP" : "the ENV_MAP form without environment map or glass")}");
         }
     }
 
-    void Modes(ShaderMaterial sm, string at, int clampMaps, int filterMaps, int either = 0)
+    void Modes(ShaderMaterial sm, string at, int clampMaps, int filterMaps)
     {
         materials++;
         int clamp = sm.GetShaderParameter(ShaderParam.UvClamp).AsInt32(), filter = sm.GetShaderParameter(ShaderParam.UvFilter).AsInt32();
         bool want = (clamp & clampMaps) != 0 || (filter & filterMaps) != 0, form = sm.Shader.Code.Contains(ModelBuilder.MapModesDefine);
         if (form) longModes++;
-        if (want == form || form && ((clamp | filter) & either) != 0) return;
-        fails.Add($"{at}: uv_clamp 0x{clamp:x}, uv_filter 0x{filter:x} {(form ? "in the MAP_MODES form" : "in a form without MAP_MODES")}");
+        want |= sm.Shader.Code.Contains("#define OWN_LIGHTS\n");   // a window's copy: one form for both (ModelBuilder.OwnLightsVariant)
+        if (want != form) fails.Add($"{at}: uv_clamp 0x{clamp:x}, uv_filter 0x{filter:x} {(form ? "in the MAP_MODES form" : "in a form without MAP_MODES")}");
+        Swaps(sm.Shader, at);
+        if (formsFile == null) return;
+        var code = sm.Shader.Code;
+        int nl = code.IndexOf('\n', code.IndexOf("shader_type", StringComparison.Ordinal)) + 1;
+        var defines = new List<string>();
+        for (; code.AsSpan(nl).StartsWith("#define "); nl = code.IndexOf('\n', nl) + 1) defines.Add(code[(nl + 8)..code.IndexOf('\n', nl)]);
+        int mode = code.IndexOf("\nrender_mode ", StringComparison.Ordinal) + 1;
+        var key = $"{System.Text.RegularExpressions.Regex.Match(at, "(character|character glow|glow|field|caster|shell|fade|fade shell|own lights)( pass \\d)?$").Value}\t{string.Join(' ', defines)}\t{code[mode..code.IndexOf('\n', mode)]}";
+        forms[key] = forms.TryGetValue(key, out var seen) ? (seen.Count + 1, seen.At) : (1, at);
+    }
+
+    // "-- --forms FILE" writes the forms the models drew in, how many materials in each and the first of them
+    string formsFile;
+    readonly Dictionary<string, (int Count, string At)> forms = new();
+
+    readonly HashSet<Shader> looked = new();
+    HashSet<string> tested;
+
+    /// <summary>shader_compile builds this form.</summary>
+    void Tested(string code, string at)
+    {
+        tested ??= ShaderCompileCheck.FormKeys();
+        var key = ShaderCompileCheck.FormKey(code);
+        if (!tested.Contains(key)) fails.Add($"{at}: the shader check does not build the form {key}");
+    }
+
+    /// <summary>The forms a drawn shader is swapped for in play keep its map code, and the shader check builds them all.</summary>
+    void Swaps(Shader shader, string at)
+    {
+        if (!looked.Add(shader)) return;
+        Tested(shader.Code, at);
+        foreach (var (what, to) in new[]
+        {
+            ("per-instance", ModelBuilder.InstanceForm(shader)), ("posed", ModelBuilder.BakedForm(shader)), ("texture transform", ModelBuilder.SeqUvForm(shader)),
+            ("fading glow", ModelBuilder.GlowFadeForm(shader, false)), ("fading glow with depth", ModelBuilder.GlowFadeForm(shader, true)),
+            ("posed fading glow", ModelBuilder.GlowFadeForm(ModelBuilder.BakedForm(shader), false)),
+            ("posed texture transform", ModelBuilder.SeqUvForm(ModelBuilder.BakedForm(shader))),
+        })
+        {
+            if (to == null || to == shader) continue;
+            swapped++;
+            Tested(to.Code, $"{at}, {what}");
+            foreach (var define in new[] { ModelBuilder.MapModesDefine, ModelBuilder.EnvMapDefine })
+                if (to.Code.Contains(define) != shader.Code.Contains(define)) fails.Add($"{at}: the {what} form {(to.Code.Contains(define) ? "gains" : "loses")} {define.Trim()}");
+        }
     }
 }
