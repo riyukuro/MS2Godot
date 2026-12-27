@@ -14,7 +14,7 @@ public sealed partial class ChapterBookCanvas : NativeWindowCanvas
     public const string Movie = "uichapterbook";
     static readonly StringName NodeName = "ChapterBook";
     const string Page = "UIChapterBook", Ground = Page + "/m_bg", Name_ = Page + "/m_prologue", Epilogue = Page + "/m_epilogue", Book = Epilogue + "/book";
-    const string Illust = "illust", Story = "story", Ok = "ok", Bar = "scrollBar", Row = "reward", Heading = "$s_chapter_book_title", RewardHeading = "$s_chapter_book_reward", OkLabel = "$s_chapter_book_ok";
+    const string Illust = "illust", Story = "story", Ok = "ok", Bar = "scrollBar", Row = "reward", Heading = "$s_chapter_book_title", RewardName = "rewardName", RewardHeading = "$s_chapter_book_reward", OkLabel = "$s_chapter_book_ok";
     const string OkButton = "export_btn_type_b_168_54", ScrollBar = "export_scroll_gold", UpArrow = ScrollBar + "/upArrow", DownArrow = ScrollBar + "/downArrow", Thumb = ScrollBar + "/thumb";
     const string SlotCount = "export_slot_itemcount";
     const int Rows = 3;
@@ -206,8 +206,7 @@ public sealed partial class ChapterBookCanvas : NativeWindowCanvas
         if (reward == null) { DrawIcon(icons[i], default, null); return; }
         string symbol = Book + "/" + Row + i;
         DrawPicture(rows[i], pics.Get(symbol), Vector2.Zero);
-        var words = Named(pics.Get(symbol), "rewardName");
-        DrawRich(rows[i], words, reward.Name, Vector2.Zero, middle: true, shrinks: true, freely: true);
+        DrawRich(rows[i], RewardField(i), reward.Name, Vector2.Zero, middle: true, shrinks: true, freely: true);
         DrawIcon(icons[i], new Rect2(Vector2.Zero, IconSize), reward.Icon);
         if (reward.Count.Length > 0) DrawText(counts[i], pics.Get(SlotCount).Texts[0], reward.Count, CountAt);
     }
@@ -218,6 +217,18 @@ public sealed partial class ChapterBookCanvas : NativeWindowCanvas
         pics.Fail($"no text {name}");
         return new PictureText(name, new Rect2(0, 0, 1, 1), default, Vector2.One, new PaintStyle(null, null), "");
     }
+
+    protected override bool HasRoom(PictureText t) => t.Name == RewardName;
+
+    /// <summary>The field of a reward's name: a larger text has the whole height of the picture beside it.</summary>
+    PictureText RewardField(int i)
+    {
+        var t = Named(pics.Get(Book + "/" + Row + i), RewardName);
+        return LargeText ? t with { Rect = new Rect2(t.Rect.Position.X, 0, t.Rect.Size.X, IconSize.Y) } : t;
+    }
+
+    /// <summary>How large a reward's name is drawn, 1 being the movie's size.</summary>
+    internal float RewardSize(int i, string name) => Grown(RewardField(i)) * LaidOut(RewardField(i), name, true, true).Size;
 
     void DrawOk(Part p)
     {

@@ -2,6 +2,7 @@ using Godot;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 using Spot = Ms2.Ui.Hud.NativeChapterBook.Spot;
 
 namespace Ms2Godot.Tests;
@@ -66,6 +67,12 @@ public partial class FieldTalkDriver
             var ok = Box(part, Spot.Ok);
             Say($"book {name}: scale {part.Seat.Scale:0.00}, button {ok}, story lines {part.Scroll.Last} further");
             Check(screen.Encloses(ok), $"book {name}: its button {ok} leaves the screen");
+            for (int i = 0; i < part.Shown.Rewards.Count; i++)
+            {
+                float size = CanvasOf<ChapterBookCanvas>(Dialog())?.RewardSize(i, part.Shown.Rewards[i].Name) ?? 0;
+                Say($"book {name}: reward {i} is drawn {size:0.00} times as large");
+                Check(size >= Math.Min(TextGrown, 1.2f), $"book {name}: the name of reward {i} does not follow the text size");
+            }
             if (!Phone) return;
             float press = ok.Size.Y * (float)(NativeChapterBook.PhoneOkPress.H / part.Box(Spot.Ok).H) / Layout.PxPerMm;
             Say($"book {name}: its button is {ok.Size / Layout.PxPerMm} mm, and {press:0.0} mm high for a finger");

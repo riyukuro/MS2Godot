@@ -420,7 +420,7 @@ public sealed partial class SidePopupCanvas : NativeWindowCanvas
             case Kind.FieldWar:
                 sheet.Words.Clear();
                 string bubble = War + "/" + Message + "/box";
-                var says = Words(pics, bubble);
+                var says = WarField;
                 float more = Grows(says, p.Text);
                 DrawPlate(sheet.Plate, bubble + "/bg", PlateHeight * .803f + more + (phone ? PhoneWarTaller : 0), PlaceIn(bubble, "bg").Y - more);
                 part.Measured(Kind.FieldWar, more, FieldWidth(EnterWords(1), assets.Str(EnterLabel(Spot.WarEnter))) + 30);
@@ -448,6 +448,11 @@ public sealed partial class SidePopupCanvas : NativeWindowCanvas
     }
 
     const float PlateHeight = 203;
+    const string Growing = "growing";       // a text whose plate grows with it
+    protected override bool HasRoom(PictureText t) => t.Name == Growing;
+    /// <summary>How large the line of the field war is drawn, 1 being the movie's size.</summary>
+    internal float WarSize(string words) => Grown(WarField) * LaidOut(Higher(WarField, Grows(WarField, words)), words, true, true).Size;
+    PictureText WarField => Words(pics, War + "/" + Message + "/box") with { Name = Growing };
 
     /// <summary>How much more height than its field a text needs.</summary>
     float Grows(PictureText t, string words) => Math.Clamp(MathF.Ceiling(BlockOf(t, words).Height * t.Scale.Y) + 5 - t.Rect.Size.Y, 0, MostGrown);

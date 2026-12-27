@@ -3,6 +3,7 @@ using Ms2.Avm2.Flash;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Touch;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 using Kind = Ms2.Ui.Hud.NativeSidePopup.Kind;
 using Spot = Ms2.Ui.Hud.NativeSidePopup.Spot;
 
@@ -57,6 +58,8 @@ public partial class FieldTalkDriver
             await Seconds(1.6);
             if (c.Native is not { } part || part.Shown(kind) == null) { Fail($"side {kind}: it does not show"); continue; }
             using (var all = await Shot()) Save(all, $"side-{kind}");
+            if (kind == Kind.FieldWar)
+                Check(CanvasOf<SidePopupCanvas>(SideDialog)?.WarSize(part.Shown(kind).Text) >= TextGrown * .99f, "side FieldWar: its line does not follow the text size");
             using (var alone = await Drawn(SideDialog))
             {
                 var ink = Ink(alone);

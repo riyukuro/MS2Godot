@@ -660,6 +660,9 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     /// <summary>Whether a text that no longer fits its row at a larger size goes on in the next one instead of staying smaller.</summary>
     protected virtual bool GrowsByWrapping(PictureText t) => false;
 
+    /// <summary>Whether the window makes the room a larger text needs, so that it takes the whole of the text size option.</summary>
+    protected virtual bool HasRoom(PictureText t) => false;
+
     /// <summary>The style a field's text is drawn with at the text size the player chose.</summary>
     protected virtual PaintStyle StyleOf(PictureText t)
     {
@@ -667,7 +670,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (grown.TryGetValue(t.Style, out var s)) return s;
         s = t.Style;
         var size = t.Rect.Size / t.Scale;
-        float k = TextSizePolicy.ComputeScale(textPercent, s.Size, size.X, size.Y, assets.LineRatios(s.FontClass).Height, s.Multiline, GrowsByWrapping(t), false, s.Input,
+        float k = HasRoom(t) ? Math.Min(textPercent, TextSizePolicy.MaxPercent) / 100f : TextSizePolicy.ComputeScale(textPercent, s.Size, size.X, size.Y, assets.LineRatios(s.FontClass).Height, s.Multiline, GrowsByWrapping(t), false, s.Input,
             t.Name, movie, 1);
         return grown[t.Style] = k > 1.001f ? s.Sized(s.Grown * k) : s;
     }

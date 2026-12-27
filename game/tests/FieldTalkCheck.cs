@@ -4,6 +4,7 @@ using Godot;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
 using Ms2.Ui;
+using Ms2.Ui.Accessibility;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using Ms2.Ui.Touch;
@@ -230,6 +231,9 @@ public partial class FieldTalkDriver : Node
         for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
             if (l.Radius(b) is > 0f and var at && new Rect2(l.X(b) - at, l.Y(b) - at, 2 * at, 2 * at).Intersects(box)) Fail($"{name}: it lies on the button {b}");
     }
+
+    static T CanvasOf<T>(Node n) where T : Node => n as T ?? n?.GetChildren(true).Select(CanvasOf<T>).FirstOrDefault(c => c != null);
+    static float TextGrown => Math.Min(Settings.TextSize, TextSizePolicy.MaxPercent) / 100f;
 
     static Rect2 OnScreen(MovieDialog m, double x, double y, double w, double h) => m.View.GetGlobalTransformWithCanvas() * new Rect2((float)x, (float)y, (float)w, (float)h);
 
