@@ -22,7 +22,7 @@ public static class Settings
     public static Ms2.Ui.Launch.DataFolderSource CommonDataSource => CommonData().Source;
 
     // Read all over the game, from worker threads too: the disk is asked once for each set of paths, so a run keeps the folder it
-    // began with. Replaced as a whole; Save drops it.
+    // began with. Replaced as a whole; Save and ReloadFromDisk drop it.
     sealed record FoundData(string Env, string Local, string Saved, string ExeDir, string Path, Ms2.Ui.Launch.DataFolderSource Source);
     static volatile FoundData foundData;
 
@@ -2197,6 +2197,7 @@ public static class Settings
         bool prevStreamer = StreamerMode;
         int prevMonitor = Monitor;
         var prevPadPromptStyle = PadPromptStyle;
+        foundData = null;
         nativeNpc = null;
         nativeMeshes = null;
         nativePlayerPoses = null;
