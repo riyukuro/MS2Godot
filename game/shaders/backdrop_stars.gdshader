@@ -5,6 +5,8 @@
 shader_type canvas_item;
 
 global uniform float ms2_hdr_2d;
+global uniform float ms2_display_colours;   // as in backdrop.gdshader
+uniform bool float_buffer = false;
 uniform float stars = 0.0;
 // the moon disc (FieldBackdrop.Moon): its centre in picture UV, its radius in picture texels, its strength (0: none); drawn
 // from the game's own moon texture, turned pale, behind the picture's painted scenery (the same sky mask as the stars)
@@ -64,6 +66,6 @@ void fragment() {
 			g += MOON_TONE * (HALO * moon.w * behind * (1.0 - smoothstep(0.9, 2.6, r)));
 		}
 	}
-	if (ms2_hdr_2d > 0.5) COLOR.rgb = g;
+	if (ms2_hdr_2d > 0.5 || (ms2_display_colours > 0.5 && !float_buffer)) COLOR.rgb = g;
 	else COLOR.rgb = mix(g * 12.92, 1.055 * pow(g, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), g));
 }

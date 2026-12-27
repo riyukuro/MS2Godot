@@ -850,3 +850,7 @@ ms2_hdr_2d={
 "type": "float",
 "value": 0.0
 }
+ms2_display_colours={
+"type": "float",
+"value": 0.0
+}

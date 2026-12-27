@@ -668,6 +668,33 @@ over the pairs, 600 frames each. Main and render are the threads' own time in ms
 Every frame of both maps is the same picture as before with both data sets (`--fixed-fps 60 --write-movie`), outside the box
 around the player, whose hair differs between two runs of one build too.
 
+## The scene in the colours of the screen (patch 0106)
+
+The client draws its scene into a target with 8 bits a channel, in the values the screen shows, unless the player turns HDR on.
+The shaders here write the same values. The engine took them for linear light in a 16-bit buffer, so every frame made a round trip
+over the whole picture: a copy to 8 bits for the see-through draws, the copy back, a pass from display values to linear light and
+the tonemapper's pass back to display values.
+
+A viewport can be asked for display colours now (`viewport_set_use_display_colors`). Its scene is drawn in 8 bits from the start,
+opaque and see-through, and where nothing is left to do to the picture it is drawn into the viewport's own texture: no pass
+follows. `RendererSettings.SetDisplayColours` is the only door to it, and an engine without the patch keeps the old way.
+
+| Case | Way |
+|---|---|
+| HDR off, plain, also with item outlines and ray traced sun or ambient shadow | into the viewport's texture |
+| MSAA | 8-bit samples, resolved into the viewport's texture |
+| SMAA, FSR 1 | an 8-bit scene, which the filter reads itself |
+| Brightness, contrast or a colour correction of the environment | an 8-bit scene, a copy and the one pass that does it |
+| FXAA, a 3D scale without FSR | the 16-bit buffer, as before: these filters mixed linear light |
+| The HDR option with its bloom, HDR output, path tracing | the 16-bit buffer, as before |
+| Character windows, portraits, the views of glow, shimmer and outlines | the 16-bit buffer, as before |
+
+The engine chooses by itself when an option changes in play (`RenderSceneBuffersRD::configure`). An effect that writes the colour
+buffer tells the two apart by the format of the texture (`Ms2Bloom`); a shader of the background by `ms2_display_colours`.
+
+Check: `tests/scene_colours_check.tscn` stops a field, takes each picture old, new and old again, and compares the levels per
+channel. With `--switch` it goes through all options in turn and compares each picture with the one the option showed before.
+
 ## Cost in the game
 
 Measured on 4.7.2 with its patches. `tools/perfgate/census.sh` on one release export of the game with the patched

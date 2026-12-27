@@ -831,14 +831,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
         sub.AddChild(clone);
         // FieldBackdrop draws the sky on a low CanvasLayer referenced by WorldEnvironment (BGMode.Canvas);
         // duplicate those background canvas layers into sub so the offscreen capture shows the same sky as the page.
-        if ((cam.Environment ?? main.World3D?.Environment) is { BackgroundMode: Godot.Environment.BGMode.Canvas } env)
-        {
-            var raw = main.FindChildren("*", nameof(CanvasLayer), true, false); // perf-ok: once per profile shot
-            using var own = (Godot.Collections.Array)raw;
-            for (int i = 0; i < raw.Count; i++)
-                if (raw[i] is CanvasLayer { Visible: true } bg && bg.Layer <= env.BackgroundCanvasMaxLayer && bg.GetViewport() == main)
-                    sub.AddChild(bg.Duplicate());
-        }
+        FieldBackdrop.CopyLayers(main, sub, cam.Environment ?? main.World3D?.Environment);
         tree.Root.AddChild(sub);
         clone.GlobalTransform = cam.GlobalTransform;
         clone.Current = true;
