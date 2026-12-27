@@ -432,13 +432,23 @@ public class GameFilesTests
         var p = Open(l => { l.Add("Twin", "192.0.2.1:6553", out _); l.Add("Solo", "192.0.2.9:6553", out _); });
         var gone = new List<string>();
         p.B.Forgotten = (host, port) => gone.Add(host + ":" + port);
-        var word = new TaskCompletionSource<ServerAnswer>();
-        p.B.Probe = (_, _, _) => word.Task;
+        // one word per row: several rows waiting for the same one would go on beside the test, on threads of the pool (the game has its main thread for them)
+        var answer = new ServerAnswer(true, 5, ServerKind.Korean, WebLogin: true);
+        var words = new List<TaskCompletionSource<ServerAnswer>>();
+        bool said = false;
+        Task<ServerAnswer> Word()
+        {
+            if (said) return Task.FromResult(answer);
+            words.Add(new TaskCompletionSource<ServerAnswer>());
+            return words[^1].Task;
+        }
+        p.B.Probe = (_, _, _) => Word();
         void At(string name) => p.B.Choose(Enumerable.Range(0, p.B.Count).First(i => p.B.NameOf(i) == name));
         p.B.Refresh();
         At("S0");
         p.B.AskEdit();
-        word.SetResult(new ServerAnswer(true, 5, ServerKind.Korean, WebLogin: true));
+        said = true;
+        foreach (var word in words) word.SetResult(answer);
         Assert.That(p.B.HasWeb, Is.False);
         p.B.No();
         p.B.AskEdit();
