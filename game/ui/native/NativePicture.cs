@@ -582,7 +582,8 @@ public sealed partial class NativePictures
     {
         if (Found(symbol) is { } f)
             foreach (var k in f.Scope.Read(f.Id)?.Children ?? [])
-                if (k.Name == child && k.First == 0 && k.Id >= 0) return NativeArt.Matrix(k.Place) * NativeArt.Box(f.Scope.Read(k.Id)?.Bounds);
+                if (k.Name == child && k.First == 0 && (k.Id >= 0 ? (f.Scope, k.Id) : FoundClass(k.Class)) is { } c)   // a child of the shared library has only its class
+                    return NativeArt.Matrix(k.Place) * NativeArt.Box(c.Item1.Read(c.Item2)?.Bounds);
         return null;
     }
 

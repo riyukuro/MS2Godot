@@ -552,6 +552,12 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_guild_choose" xml:space="preserve">
     <value>Wähle etwas aus der Liste.</value>
   </data>
+  <data name="$s_ms2godot_finder_choose" xml:space="preserve">
+    <value>Dungeons wählen</value>
+  </data>
+  <data name="$s_ms2godot_finder_steps" xml:space="preserve">
+    <value>Belohnungsstufen</value>
+  </data>
   <data name="$s_ms2godot_guild_none" xml:space="preserve">
     <value>Hier ist noch nichts.</value>
   </data>

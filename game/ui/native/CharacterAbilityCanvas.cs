@@ -8,7 +8,7 @@ namespace Ms2Godot.Ui.Native;
 public sealed partial class CharacterAbilityCanvas : PlacedCanvas
 {
     public const string Movie = "uicharacterabilitydialog";
-    const string Dialog = "UICharacterAbilityDialog", Row = "UICharacterAbilityDialog_Category", Kind = "UICharacterAbilityDialog_CategoryIcon", One = "UICharacterAbilityDialog_Ability",
+    const string Dialog = "UICharacterAbilityDialog", Row = "UICharacterAbilityDialog_Category", Kind = "UICharacterAbilityDialog_CategoryIcon", AbilityFace = "UICharacterAbilityDialog_Ability",
         Slot = "UICharacterAbilityDialog_Slot", Learn = "UICharacterAbilityDialog_AbilityAddButton", Info = "export_btn_info", Reset = "export_btn_type_d_b", Wait = "export_btn_type_d";
     /// <summary>The frames of an ability, and how the kinds' follow each other: one that shines and one at rest for each.</summary>
     const int Fresh = 0, Learned = 20, Locked = 30, KindRest = 10, KindStep = 20;
@@ -30,9 +30,9 @@ public sealed partial class CharacterAbilityCanvas : PlacedCanvas
     }
 
     static readonly Func<string, string, bool> bare = static (n, _) => n == null;
-    static NativePicture GroundOf(NativePictures p) => p.Part(One, "ground", bare, Fresh, Transform2D.Identity, to: 1);
-    static NativePicture CheckOf(NativePictures p) => p.Part(One, "check", bare, Learned, Transform2D.Identity, from: 2);
-    static NativePicture LevelOf(NativePictures p) => p.Part(One, "level", static (n, _) => n == "m_requireLevel", Locked, Transform2D.Identity);
+    static NativePicture GroundOf(NativePictures p) => p.Part(AbilityFace, "ground", bare, Fresh, Transform2D.Identity, to: 1);
+    static NativePicture CheckOf(NativePictures p) => p.Part(AbilityFace, "check", bare, Learned, Transform2D.Identity, from: 2);
+    static NativePicture LevelOf(NativePictures p) => p.Part(AbilityFace, "level", static (n, _) => n == "m_requireLevel", Locked, Transform2D.Identity);
 
     /// <summary>The line behind the abilities of a kind ends behind the last of them.</summary>
     static NativePicture LineOf(NativePictures p, int abilities)

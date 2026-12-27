@@ -21,7 +21,7 @@ public partial class HudScene
     UiModel dungeonModel;
     Action unwatchDungeonControlCenter;
 
-    bool DungeonControlCenterOpen => dungeonControlCenter != null && !dungeonControlCenter.IsClosed;
+    bool DungeonControlCenterOpen => dungeonControlCenter != null && dungeonControlCenterMovie != null && !dungeonControlCenter.IsClosed;
 
     /// <summary>The 0x53 and 0x1a feeds; once per scene (the client registers them in OnLoadComplete and drops them at close).</summary>
     void WatchDungeonControlCenter()
@@ -39,13 +39,26 @@ public partial class HudScene
             if (DungeonSearchOpen) dungeonSearch.OnRewardPacket(cmd);
             if (DungeonPopupRewardOpen) dungeonPopupReward.OnRewardPacket(cmd);
         };
+        Action resetRefused = () =>
+        {
+            if (DungeonSearchOpen) dungeonSearch.OnResetRefused();
+            if (DungeonPopupRewardOpen) dungeonPopupReward.OnResetRefused();
+        };
+        Action<DungeonMatchError> matchRefused = _ => { if (DungeonControlCenterOpen) dungeonControlCenter.OnMatchRefused(); };
+        Action<int, int> roomRefused = (_, _) => { if (DungeonControlCenterOpen) dungeonControlCenter.OnRoomRefused(); };
         var book = partyBook;
         if (book != null) book.Applied += applied;
+        if (live != null) { live.DungeonMatchErrorReceived += matchRefused; live.RoomDungeonErrorReceived += roomRefused; }
+        if (live != null) live.DungeonResetRefused += resetRefused;
         if (live != null) live.DungeonRoomPacket += roomPacket;
         unwatchDungeonControlCenter = () =>
         {
             if (book != null) book.Applied -= applied;
-            if (live != null) live.DungeonRoomPacket -= roomPacket;
+            if (live != null) 
+            {
+                live.DungeonRoomPacket -= roomPacket; live.DungeonResetRefused -= resetRefused;
+                live.DungeonMatchErrorReceived -= matchRefused; live.RoomDungeonErrorReceived -= roomRefused;
+            }
             if (DungeonControlCenterOpen) dungeonControlCenter.Close();
             if (DungeonSearchOpen) dungeonSearch.Close();
             if (DungeonSearchSelectOpen) dungeonSearchSelect.Close();
@@ -70,10 +83,7 @@ public partial class HudScene
     void OpenDungeonControlCenter()
     {
         if (GuideRefusesOpen("DungeonControlCenter")) return;
-        if (dungeonControlCenterMovie != null)
-        {
-            dungeonControlCenterMovie.Host.Unload(); dungeonControlCenterMovie.QueueFree(); dungeonControlCenterMovie = null;
-        }
+        CloseDungeonControlCenterMovie();
         WatchDungeonControlCenter();
         dungeonModel ??= NewModel(hudModel);
         var tables = dungeonModel.Tables;
@@ -100,16 +110,19 @@ public partial class HudScene
             OpenBookmarkRoomDialog = () => OpenDungeonRoom(d => { d.ResetGroup(); return true; }),
             OpenRoomDialog = id => OpenDungeonRoom(d => { d.OpenRoom(id); return true; }),
         };
-        var m = new MovieDialog(assets, c, dungeonModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
-        {
-            m.Host.Unload();
-            m.QueueFree();
-            if (dungeonControlCenterMovie == m) dungeonControlCenterMovie = null;
-        };
-        dungeonControlCenter = c; dungeonControlCenterMovie = m;
-        GD.Print($"dungeon finder: load={m.Loaded}");
-        uiRoot.AddChild(m);
+        c.Unloaded += CloseDungeonControlCenterMovie;
+        dungeonControlCenter = c;
+        dungeonControlCenterMovie = FinderView.New(c);
+        GD.Print($"dungeon finder: load={dungeonControlCenterMovie.Loaded}");
+        uiRoot.AddChild(dungeonControlCenterMovie);
+    }
+
+    void CloseDungeonControlCenterMovie()
+    {
+        if (dungeonControlCenterMovie is not { } m) return;
+        dungeonControlCenterMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
     }
 
     DungeonSearchController dungeonSearch;
@@ -269,7 +282,7 @@ public partial class HudScene
     DungeonPopupRewardController dungeonPopupReward;
     MovieDialog dungeonPopupRewardMovie;
 
-    bool DungeonPopupRewardOpen => dungeonPopupReward != null && !dungeonPopupReward.IsClosed;
+    bool DungeonPopupRewardOpen => dungeonPopupReward != null && dungeonPopupRewardMovie != null && !dungeonPopupReward.IsClosed;
 
     /// <summary>What the united reward panel of the popup and the search dialog reads: the record book, the player, the send, the chat.</summary>
     DungeonRewardEnv NewDungeonRewardEnv()
@@ -289,28 +302,28 @@ public partial class HudScene
         };
     }
 
+    void CloseDungeonPopupRewardMovie()
+    {
+        if (dungeonPopupRewardMovie is not { } m) return;
+        dungeonPopupRewardMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
+    }
+
     /// <summary>ToggleDialog(0x4f85): the detail popup of the weekly reward component.</summary>
     void ToggleDungeonPopupReward()
     {
         if (DungeonPopupRewardOpen) { dungeonPopupReward.Close(); return; }
         if (GuideRefusesOpen("DungeonPopupRewardDialog")) return;
-        if (dungeonPopupRewardMovie != null)
-        {
-            dungeonPopupRewardMovie.Host.Unload(); dungeonPopupRewardMovie.QueueFree(); dungeonPopupRewardMovie = null;
-        }
+        CloseDungeonPopupRewardMovie();
         WatchDungeonControlCenter();
         dungeonModel ??= NewModel(hudModel);
         var c = new DungeonPopupRewardController(NewDungeonRewardEnv());
-        var m = new MovieDialog(assets, c, dungeonModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
-        {
-            m.Host.Unload();
-            m.QueueFree();
-            if (dungeonPopupRewardMovie == m) dungeonPopupRewardMovie = null;
-        };
-        dungeonPopupReward = c; dungeonPopupRewardMovie = m;
-        GD.Print($"dungeon popup reward: load={m.Loaded}");
-        uiRoot.AddChild(m);
+        c.Unloaded += CloseDungeonPopupRewardMovie;
+        dungeonPopupReward = c;
+        dungeonPopupRewardMovie = PopupRewardView.New(c);
+        GD.Print($"dungeon popup reward: load={dungeonPopupRewardMovie.Loaded}");
+        uiRoot.AddChild(dungeonPopupRewardMovie);
     }
 
     /// <summary>Scripted runs: the popup toggled; the state afterwards.</summary>
