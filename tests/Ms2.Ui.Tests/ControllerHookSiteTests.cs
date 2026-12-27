@@ -90,7 +90,7 @@ public class ControllerHookSiteTests
             "PopupProfileImageMan.InParty IntroMovie.GoToScene"),
         ("A dialog the guide finds here is open already.", "GuideControllerDialog.OnOpen"),
         ("A platform, a region or a device this client does not run as.",
-            "CashMarketState.PickedUp KeyTable.ActionKeyMapsRebuilt NewsNotificationRouter.TokenRequested UgcManager.IsRegionCn"),
+            "CashMarketState.PickedUp NewsNotificationRouter.TokenRequested UgcManager.IsRegionCn"),
         ("Not ported: a vibrating entity keeps the field's model.", "FieldVibrates.ModelSet"),
     };
 
