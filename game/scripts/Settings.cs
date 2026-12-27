@@ -1252,7 +1252,8 @@ public static class Settings
     /// <summary>
     /// "Show button labels": the captions under the game menu's buttons (bottom right). Null while neither res://local.cfg
     /// nor user://settings.cfg has [ui] menu_button_labels: the loaded data set decides, as the client does (feature
-    /// MainMenuText, uigamemenudialog.cpp:1636-1664: on in KMS data, off in GMS2 data). Saving the data set's own value
+    /// MainMenuText, uigamemenudialog.cpp:1636-1664: on in KMS data, off in GMS2 data), and on a phone they show with
+    /// either (<see cref="Ms2Godot.Ui.ExperimentalOptions.MenuButtonLabelsShownHere"/>). Saving that value
     /// clears the key again (<see cref="SetMenuButtonLabels"/>), so a reset follows whichever data set is loaded.
     /// </summary>
     public static bool? MenuButtonLabels
