@@ -310,8 +310,8 @@ public partial class HudScene
             if (i >= 0) touchHelpAt = i;
             return r;
         }
-        // no place is free: rather over a part of the HUD than under the buttons of a house, the strip of its pieces or the Design Lab's
-        // window, and under notice buttons only where nothing else is left. Where every place is, it comes when they are gone
+        // no place is free: rather over a part of the HUD than under the buttons of a house, the strip of its pieces, the Design Lab's
+        // window, a fight's meter or a bar of it, and under notice buttons only where nothing else is left. Where every place is, it comes when they are gone
         for (int n = 0; n < 8; n++)
         {
             int i = n & 3;
@@ -337,7 +337,11 @@ public partial class HudScene
     }
 
     bool TouchHelpUnder(Rect2 r) => PhoneCardBox is { Size.X: > 0f } card && card.Intersects(r)
+        || fightBarsBox.Size.X > 0f && fightBarsBox.Intersects(r) || UnderMeter(TouchHudPart.Meter, r) || UnderMeter(TouchHudPart.OwnMeter, r)
         || PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r) || LabConsoleBox is { Size.X: > 0f } console && console.Intersects(r);
+
+    /// <summary>A fight meter is drawn over the help, which would be there and not be read.</summary>
+    bool UnderMeter(TouchHudPart part, Rect2 r) => TouchPlaceBox(part).Intersects(r) && MovieDialog.IsViewShown(TouchPartMovie(part));
 
     bool UnderNotices(Rect2 r) => NoticeButtonsBox is { Size.X: > 0f } notices && notices.Intersects(r);
 

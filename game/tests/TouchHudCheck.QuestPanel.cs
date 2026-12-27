@@ -238,11 +238,36 @@ public partial class TouchHudDriver
         Check(MeterOpen("ChaosDpsOpen") && !Seen("chaosDpsMovie"), "meters: both show in one place");
         Shot("quests-meters");
         yield return 1;
+        HelpKeepsClearOfTheFight();
         Call("TogglePartyDps");
         yield return Settle(500);
         Check(!MeterOpen("PartyDpsOpen") && Seen("chaosDpsMovie"), "meters: the chaos meter does not come back");
         ShowChaos(false);
         yield return Settle(300);
+    }
+
+    /// <summary>The help of the first use is drawn under a meter and a fight's bars: of any size it has a place clear of them, or waits.</summary>
+    void HelpKeepsClearOfTheFight()
+    {
+        var size = GetTree().Root.Size;
+        var meter = (Rect2)Call("TouchPlaceBox", TouchHudPart.Meter);
+        Check(meter.Size.X > 0f, "meters: the party's meter has no place");
+        Clear("the meter", meter);
+        var had = Get("fightBarsBox");
+        var bars = new Rect2(size.X * .3f, size.Y * .14f, size.X * .4f, size.Y * .1f);
+        Set("fightBarsBox", bars);
+        Clear("the fight's bars", bars);
+        Set("fightBarsBox", had);
+
+        void Clear(string what, Rect2 box)
+        {
+            foreach (float wide in new[] { .3f, .6f, .95f })
+                for (float high = .1f; high < .8f; high += .1f)
+                {
+                    var help = (Rect2)Call("TouchHelpPlace", new Vector2(size.X * wide, size.Y * high));
+                    Check(!help.Intersects(box), $"meters: the help at {help} lies under {what} at {box}");
+                }
+        }
     }
 
     static IEnumerable<AsTextField> Texts(AsContainer c)
