@@ -216,6 +216,12 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     /// under way. A list that is leaving, or that waits for its next scene, stays: that scene opens the chosen one.</summary>
     void DrawingChanged()
     {
+        ListAgain();
+        NoticeAgain();
+    }
+
+    void ListAgain()
+    {
         if (!IsInsideTree() || layer == null || controller is not { Occupied: false } old || dialog == null || !IsInstanceValid(dialog)) return;
         if (!LobbyArt.Outdated(dialog, WindowLook, GetWindow())) return;
         bool input = old.InputOn;
@@ -328,7 +334,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         if (!IsInsideTree()) return;
         var window = GetViewport().GetVisibleRect().Size;
         dialog?.Relayout(window);
-        if (loginNotice != null && IsInstanceValid(loginNotice)) loginNotice.Relayout(window);
+        loginNotice?.Relayout(window);
         DrawingChanged();       // a phone's page is laid out for one screen
     }
 
@@ -393,7 +399,8 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         dialog.View.Blocked = () => c.Host?.Entity != null && !c.InputOn;
         layer.AddChild(dialog);
         if (!popupPlays) dialog.Step(PopupFrames);
-        if (LoginNoticeRunning()) OpenLoginNotice();   // OnLoadComplete (uicharacterlistdialog.cpp:709-710)
+        if (loginNotice != null) layer.MoveChild(loginNotice, -1);      // it stands over the list, also over one built anew
+        else if (!noticeShown && LoginNoticeRunning()) OpenLoginNotice();   // OnLoadComplete (uicharacterlistdialog.cpp:709-710)
         if (pendingBurningPopup is long pick)
         {
             pendingBurningPopup = null;
@@ -406,6 +413,8 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     void OnBurningLevelupPicked(long id) => controller?.OnBurningLevelupRewardTaken(id);
 
     MovieDialog loginNotice;
+    /// <summary>The notice comes once with the list: one the player closed stays closed when the list is only drawn another way.</summary>
+    bool noticeShown;
 
     /// <summary>IsBurningLevelupEventRunning (@0x1418ed650): the lobby holds the login notice event and the attend table's kind 900 is not true.</summary>
     static bool LoginNoticeRunning() =>
@@ -414,15 +423,16 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
 
     /// <summary>CUIService::OpenDialog(0x4f2a): one notice at a time (an open dialog is not loaded again). Its create button opens the
     /// character create (0x4eea) as the list's own Create does, and its load sends NoticeDialog to the login server.</summary>
-    void OpenLoginNotice()
+    void OpenLoginNotice(bool again = false)
     {
-        if (loginNotice != null && IsInstanceValid(loginNotice)) return;
-        var c = new Ms2.Ui.Hud.LoginNoticeController { Send = pk => Net.LiveSession.Instance?.SendLobby(pk) };
+        if (loginNotice != null) return;
+        var c = new Ms2.Ui.Hud.LoginNoticeController();
+        if (!again) c.Send = pk => Net.LiveSession.Instance?.SendLobby(pk);
         c.OpenDialog += id =>
         {
             if (id == Ms2.Ui.Hud.LoginNoticeController.CreateDialogId) UiBridge.Raise(UICharacterListDialogContract.Movie, UICharacterListDialogContract.ToHost.OnCreatePC);
         };
-        var m = new MovieDialog(assets, c, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), GetViewport().GetVisibleRect().Size);
+        var m = LobbyArt.Open(NoticeLook, assets, c, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), GetViewport().GetVisibleRect().Size, GetWindow(), NoticeAgain);
         c.Unloaded += () =>
         {
             m.Host.Unload();
@@ -430,7 +440,29 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
             if (loginNotice == m) loginNotice = null;
         };
         loginNotice = m;
+        noticeShown = true;
         layer.AddChild(m);
+    }
+
+    /// <summary>The notice's window: the engine's, the phone's page, or the client's movie.</summary>
+    internal static readonly LobbyLook NoticeLook = new(Native.LoginNoticeCanvas.Movie, Native.LoginNoticeCanvas.Ask, Ms2.Ui.Hud.PhoneLoginNoticeWindow.LayoutWidth,
+        static (c, d) =>
+        {
+            var host = new Ms2.Ui.Hud.LoginNoticeWindowHost((Ms2.Ui.Hud.LoginNoticeController)c);
+            d.Show = (image, missing) => new Native.LoginNoticeCanvas(host, d.Assets, d.Art, image, missing);
+            return host;
+        },
+        static (c, kit) => Ms2.Ui.Hud.PhoneLoginNoticeWindow.For((Ms2.Ui.Hud.LoginNoticeController)c, kit));
+
+    /// <summary>The open notice in another window: the player's choice or the screen changed, or a picture was missing. The server hears of
+    /// one notice only.</summary>
+    void NoticeAgain()
+    {
+        if (!IsInsideTree() || loginNotice is not { } old || !LobbyArt.Outdated(old, NoticeLook, GetWindow())) return;
+        loginNotice = null;
+        old.Host.Unload();
+        old.QueueFree();
+        OpenLoginNotice(again: true);
     }
 
     FrontEndOptions options;
@@ -724,6 +756,13 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     {
         FrontEndPadWatch.OnInput(this, e);
         if (controller == null) return;
+        // the open notice is closed by Escape, as every dialog of the client is; a box over it takes the key first
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && loginNotice is { } notice && MovieDialog.IsViewShown(notice)
+            && MessageBoxLayer.Instance?.Drawn != true && notice.Host.Controller is Ms2.Ui.Hud.LoginNoticeController n && n.EscapeKey())
+        {
+            GetViewport()?.SetInputAsHandled();
+            return;
+        }
         TurnPreviewInput(e);   // GitHub issue #54
         // the answer may change the scene at once (OnCreatePC / OnGameStart): this one is then out of the tree
         var vp = GetViewport();

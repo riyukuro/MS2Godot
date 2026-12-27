@@ -15,7 +15,7 @@ namespace Ms2Godot.Ui.Create;
 /// A category has no camera of its own: FUN_1418de980 only turns the character to its spawn yaw (<see cref="FaceAsked"/>). The
 /// weapon pose 0x54 never comes up, as the page lists no weapons. The guide movie (0x4ea7) is the host's (<see cref="GuideAsked"/>).
 /// </summary>
-public sealed class CharacterCreateController : UiController, IItemDragEdit, IItemDragListener
+public sealed partial class CharacterCreateController : UiController, IItemDragEdit, IItemDragListener
 {
     public override string Movie => "uicharactercreatedialog";
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uicameraeditdialog.cpp:1248)
@@ -91,18 +91,25 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
     public override void OnLoadComplete()
     {
         customize = true;
-        Array.Clear(loaded);
+        ResetLoaded();      // a new window has none of what an earlier one was given
         PoseAsked?.Invoke(0);   // the state 0xe is entered here (uicameraeditdialog.cpp:1277), before the page is filled
         changedMask |= 1 << Look.Gender;
-        var init = Server is { } s ? Host.Obj(("name", s.Name ?? ""), ("iconPath", s.IconPath ?? "")) : Host.Obj();
-        Host.Invoke(Host.Entity, "initData", Look.Gender, init);
+        if (Native != null) FillPage();
+        else
+        {
+            var init = Server is { } s ? Host.Obj(("name", s.Name ?? ""), ("iconPath", s.IconPath ?? "")) : Host.Obj();
+            Host.Invoke(Host.Entity, "initData", Look.Gender, init);
+        }
         if (NoCharacters && !guideOpened)
         {
             GuideAsked?.Invoke();
             guideOpened = true;
         }
-        openTime = Clock();
-        state = 1;
+        // a page opened again in its other form goes on: its time, and a request that is out
+        if (state == 0) openTime = Clock();
+        if (state != 3) state = 1;
+        if (Native != null) StartPage();
+        else if (state == 3) Host.Invoke(Host.Entity, "requestCreate");
     }
 
     static int Int(object[] a, int i) => i < a.Length ? (int)Rt.ToNumber(a[i]) : 0;
@@ -128,6 +135,7 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
             case "onchangeposition": if (args.Length > 0) OnChangePosition(Int(args, 0)); return true;
             case "onchangesize": if (args.Length > 0) OnChangeSize(Int(args, 0), args.Length > 1 ? (float)Rt.ToNumber(args[1]) : 0f); return true;
             case "onendpopdown": Back?.Invoke(); return true;
+            case "onendclose" when Native != null: Back?.Invoke(); return true;
             case "onclickguide": GuideAsked?.Invoke(); return true;
         }
         return false;
@@ -146,7 +154,8 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
     public bool OnEnterKey()
     {
         if (state != 1 || Host?.Entity == null) return false;
-        Host.Invoke(Host.Entity, "onEnterKey");
+        if (Native is { } n) n.Create();
+        else Host.Invoke(Host.Entity, "onEnterKey");
         return true;
     }
 
@@ -159,7 +168,9 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
     void Popdown()
     {
         StopDrag();
-        if (Host.Entity != null) Host.Invoke(Host.Entity, "popdown");
+        if (Host.Entity == null) return;
+        Native?.SetLeaving();
+        Host.Invoke(Host.Entity, Native != null ? "startClose" : "popdown");
     }
 
     void OnCreate()
@@ -185,15 +196,17 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
         var packet = Look.Packet(name, (int)elapsed);
         CreateRequested?.Invoke(packet);
         state = 3;
-        Host.Invoke(Host.Entity, "requestCreate");
+        if (Native is { } n) n.SetBusy(true);
+        else Host.Invoke(Host.Entity, "requestCreate");
         return true;
     }
 
     /// <summary>OnCreateCharacterAnswer after the message (the host shows it): failCreate, and the page takes input again.</summary>
     public void CreateRefused()
     {
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "failCreate");
         state = 1;
+        if (Native is { } n) n.SetBusy(false);
+        else if (Host?.Entity != null) Host.Invoke(Host.Entity, "failCreate");
     }
 
     /// <summary>The 0xc answer with 1 (FUN_14151f200, then the page closes): state 4 and popdown.</summary>
@@ -240,8 +253,10 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
         customize = true;
         editItem = 0; editSlot = null;
         ResetLoaded();
+        Native?.NewCharacter(Look.Gender);
         BuildCurrentItems();
-        Host.Invoke(Host.Entity, "onChangeGenderComplete");
+        if (Native is { } n) n.ShowAgain();
+        else Host.Invoke(Host.Entity, "onChangeGenderComplete");
     }
 
     /// <summary>FUN_1418e4750.</summary>
@@ -344,7 +359,9 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
     /// <summary>vfunc_1 (@0x1418e33e0): the page's preset choice is cleared (the call's spelling is the movie's).</summary>
     void IItemDragListener.OnPartDragStarted(int itemId)
     {
-        if (PartIsEdited(itemId)) Host.Invoke(Host.Entity, "startChangeCutomPosition");
+        if (!PartIsEdited(itemId)) return;
+        if (Native is { } n) n.Freed();
+        else Host.Invoke(Host.Entity, "startChangeCutomPosition");
     }
 
     /// <summary>vfunc_2 (@0x1418e34c0): the slider follows a size, shown from the other end for a reversed range.</summary>
@@ -352,6 +369,7 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
     {
         if (!PartIsEdited(itemId)) return;
         var c = Look.Customize(itemId);
+        if (Native is { } n) { n.Sized(index, c.RangeAt(index).Display(value)); return; }
         Host.Invoke(Host.Entity, "changeCustomSize", (double)c.RangeAt(index).Display(value), Math.Max(0, c.SliderCount - index - 1));
     }
 
@@ -362,6 +380,12 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
         if (!PartIsEdited(itemId)) return;
         int d = (int)degrees;
         if (d < 0) d += 360;
+        if (Native is { } n)
+        {
+            n.Turned(d % 360);
+            OnChangeDegree(d % 360);
+            return;
+        }
         Host.Invoke(Host.Entity, "changeCustomDegree", d % 360);
     }
 
@@ -416,6 +440,7 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
     /// <summary>BuildItems: buildItems(rows, the index of the worn item; the skin row 0, else -1).</summary>
     void BuildItems(int t, int c)
     {
+        if (Native != null) { FillItems(c); return; }
         if (rows.Count == 0) return;
         int select = c == 3 ? 0 : -1;
         var list = new List<object>();
@@ -456,6 +481,14 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
     void BuildCurrentItems()
     {
         if (Host.Entity == null || !customize) return;
+        if (Native != null)
+        {
+            foreach (var (slot, id) in Look.Items)
+                if (CategoryOf(id) != -1) items[id] = (Look.RowOf(slot), Look.ValuesOf(id).Clone());
+            FillLines();
+            currentBuilt = true;
+            return;
+        }
         var list = new List<object>();
         foreach (var (slot, id) in Look.Items.OrderBy(kv => (int)kv.Key))
         {
@@ -512,6 +545,7 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
     void BuildColors(int id)
     {
         var list = new List<object>();
+        var seen = new List<uint>();
         int select = 0;
         var (pal, _) = Look.Palette(Look.PaletteOwner(id));
         if (pal > 0)
@@ -523,11 +557,13 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
             for (int i = 0; i < palette.Count; i++)
             {
                 int real = CreateLook.Argb(palette[i].c0);
-                list.Add(Host.Obj(("realColor", (double)(uint)real), ("visibleColor", (double)(uint)CreateLook.Argb(Look.Visible(pal, i)))));
+                if (Native != null) seen.Add((uint)CreateLook.Argb(Look.Visible(pal, i)) & 0xffffff);
+                else list.Add(Host.Obj(("realColor", (double)(uint)real), ("visibleColor", (double)(uint)CreateLook.Argb(Look.Visible(pal, i)))));
                 if (real == cur) select = i;
             }
         }
-        Host.Invoke(Host.Entity, "buildColors", list, select);
+        if (Native is { } n) n.SetColors(seen, select);
+        else Host.Invoke(Host.Entity, "buildColors", list, select);
     }
 
     int Real(int pal, int row) => row >= 0 && row < Look.PaletteRows(pal).Count ? CreateLook.Argb(Look.PaletteRows(pal)[row].c0) : 0;
@@ -535,6 +571,7 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
     /// <summary>BuildCustom: the edit item's sliders (sizedata in reverse, reversed ranges flipped), angle and positions.</summary>
     void BuildCustom(int id)
     {
+        if (Native != null) { FillCustom(id); return; }
         if (!customize || id == 0 || id == CreateLook.SkinItem) return;
         var c = Look.Customize(id);
         if (!c.HasController) return;
@@ -580,6 +617,7 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
         // Customize::EditItems::ApplyColor: the edit item's palette row (the skin row for the avatar colour item)
         if (!Look.ApplyColor(editItem, editSlot, index)) return;
         LookChanged?.Invoke();
+        if (Native != null) FillLines();
         curItemId = editItem;
     }
 
@@ -630,6 +668,7 @@ public sealed class CharacterCreateController : UiController, IItemDragEdit, IIt
     void UpdateCurrentItem(int id)
     {
         if (Host.Entity == null) return;
+        if (Native != null) { FillLines(); return; }
         int sub = Look.Subtype(id);
         if (sub is not (0xe or 0xf or 0x16)) return;
         int other = category == 4 ? 5 : 4;

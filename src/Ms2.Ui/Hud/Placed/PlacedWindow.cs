@@ -208,6 +208,9 @@ public abstract class PlacedWindow : IDrawnWindow
         SetHover(HitTest(x, y));
     }
 
+    /// <summary>The mouse went down on a part that takes presses: a slider goes there at once.</summary>
+    protected virtual void Taken(PlaceHit part, double x, double y) { }
+
     /// <summary>The mouse moved while a part is held.</summary>
     protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
 
@@ -241,6 +244,7 @@ public abstract class PlacedWindow : IDrawnWindow
             case WindowPart.Thumb: Hold(ScrollPart.Thumb); break;
             case WindowPart.Track: Hold(ScrollPart.Track); break;
             case var part when part == FieldPart && Field is { } f: f.Press(x - FieldX, ShiftDown(), Now()); break;
+            case > WindowPart.Track when Enabled(pressed): Taken(pressed, x, y); break;
         }
         void Hold(ScrollPart part)
         {

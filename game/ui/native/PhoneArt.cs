@@ -31,7 +31,7 @@ public sealed class PhoneArt
 
     /// <summary>The icons the windows' shared parts use. Any other name is a sprite's (<see cref="Sprite"/>), with ":dark", ":light" or ":alpha" when
     /// only its shape is wanted, ":key" for the sign on a key, ":face" for a sign without its black line, or ":all" when it is made of several that lie on each other (a box and its tick), ":still" for those without the
-    /// lights that shine over them, and "/down" after
+    /// lights that shine over them, ":top" for the shape of the last of them (a sign that lies on its key as a picture of its own), and "/down" after
     /// it for a shape that points right and has to point down ("/up": up).</summary>
     static readonly Dictionary<string, string> Names = new()
     {
@@ -208,7 +208,7 @@ public sealed class PhoneArt
     /// <summary>A sprite of the client: "movie#symbol", "movie#symbol@frame" or "movie#symbol@state" (a button's state at rest), the symbol by its class, or a
     /// child of it as "class/child"
     /// (the classes are the same in every data set, the sprites' numbers are not).</summary>
-    Pixels Sprite(string name, bool all = false, bool still = false)
+    Pixels Sprite(string name, bool all = false, bool still = false, bool top = false)
     {
         int at = name.IndexOf('#'), end = name.IndexOf('@');
         string movie = name[..at], symbol = end < 0 ? name[(at + 1)..] : name[(at + 1)..end];
@@ -232,6 +232,11 @@ public sealed class PhoneArt
             if (Together(still ? pic.Quads.Where(q => !q.Add).ToList() : pic.Quads) is { } whole) return whole;
             Missing.Add(name);       // a layer of it alone would show the wrong thing
             return null;
+        }
+        if (top)
+        {
+            var q = pic.Quads[^1];
+            return Page(q.File)?.Crop((int)Math.Round(q.Src.Position.X), (int)Math.Round(q.Src.Position.Y), (int)Math.Round(q.Src.Size.X), (int)Math.Round(q.Src.Size.Y));
         }
         // a symbol with a grid gives its sprite in parts, which lie to each other in the picture as they do in the file
         var (src, first) = (pic.Quads[0].Src, pic.Quads[0]);
@@ -397,7 +402,7 @@ public sealed class PhoneArt
         int colon = s.IndexOf(':');
         string how = colon < 0 ? "" : s[(colon + 1)..];
         var cut = how switch { "" or "all" or "still" => Cut.Own, "dark" => Cut.Dark, "light" => Cut.Light, "key" => Cut.Key, "face" => Cut.Face, _ => Cut.Alpha };
-        p = Sprite(colon < 0 ? s : s[..colon], how is "all" or "still", how == "still");
+        p = Sprite(colon < 0 ? s : s[..colon], how is "all" or "still", how == "still", how == "top");
         if (p != null) p = cut == Cut.Own ? p.Trim(64) : Shaped(p, cut).Trim(64);
         for (int i = 0; i < turns; i++) p = p?.Turned();
         return icons[name] = p;

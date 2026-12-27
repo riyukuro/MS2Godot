@@ -296,6 +296,25 @@ public sealed class PhoneKit
         return p;
     }
 
+    /// <summary>A slider: its knob stands inside the track at both ends, and the finger may be anywhere in the box.</summary>
+    /// <param name="slide">Gets the new share, 0 to 1; null while it is off.</param>
+    public void Slider(List<PhonePart> into, string name, PhoneRect box, double share, Action<double> slide)
+    {
+        int knob = M.S(60), high = M.S(88), thick = M.S(28), middle = box.Y + box.H / 2;
+        var track = new PhoneRect(box.X, middle - thick / 2, box.W, thick);
+        int at = track.X + (int)Math.Round((track.W - knob) * Math.Clamp(share, 0, 1));
+        into.Add(new PhonePart { Name = "track " + name, Kind = PhoneKind.Line, Look = PhoneLook.Field, Box = track });
+        if (slide != null && at + knob / 2 - track.X > thick)
+            into.Add(new PhonePart { Name = "share " + name, Kind = PhoneKind.Line, Look = PhoneLook.Yellow, Box = track with { W = at + knob / 2 - track.X } });
+        into.Add(new PhonePart { Name = "knob " + name, Kind = PhoneKind.Line, Look = slide != null ? PhoneLook.Grey : PhoneLook.Off, Box = new PhoneRect(at, middle - high / 2, knob, high) });
+        double edge = knob / 2.0 / track.W;
+        into.Add(new PhonePart
+        {
+            Name = "slider " + name, Kind = PhoneKind.Field, Look = PhoneLook.None, Box = box,
+            Slide = slide != null ? v => slide(Math.Clamp((v - edge) / (1 - 2 * edge), 0, 1)) : null,
+        });
+    }
+
     /// <summary>A line in a part, smaller or cut when it is longer than its room; <paramref name="cut"/>: only cut. The width it takes.</summary>
     public double Put(PhonePart p, string s, int size, uint color, int x, int middle, double room, bool cut = false, PhoneAlign align = PhoneAlign.Left)
     {

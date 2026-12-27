@@ -112,7 +112,11 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, typeof(PhoneChatCanvas));
         Walk(set, assets, OptionCanvas.Movie, OptionCanvas.Ask, typeof(OptionCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ServerCanvas.Movie, ServerCanvas.Ask, typeof(ServerCanvas), typeof(NativeWindowCanvas));
-        Walk(set, assets, CharacterListCanvas.Movie, CharacterListCanvas.Ask, typeof(CharacterListCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, CharacterListCanvas.Movie, CharacterListCanvas.Ask, typeof(CharacterListCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, LoginNoticeCanvas.Movie, LoginNoticeCanvas.Ask, typeof(LoginNoticeCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, GuideMovieCanvas.Movie, GuideMovieCanvas.Ask, typeof(GuideMovieCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, JobChoiceCanvas.Movie, JobChoiceCanvas.Ask, typeof(JobChoiceCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, CreateCanvas.Movie, CreateCanvas.Ask, typeof(CreateCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, typeof(ServerCanvas));
         Walk(set, assets, NameSignArt.Movie, NameSignArt.Ask, typeof(NameSignArt));
         Walk(set, assets, HpBarArt.Movie, HpBarArt.Ask, typeof(HpBarArt));

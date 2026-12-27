@@ -29,6 +29,8 @@ public abstract partial class WindowDriver : Node
     /// <summary>The windows for fingers are the ones looked at.</summary>
     protected virtual bool Fingers => false;
     protected abstract Task Walk();
+    /// <summary>The scene the window is opened in.</summary>
+    protected virtual string Scene => "res://ui/hud.tscn";
 
     protected HudScene hud;
     readonly List<string> fails = new();
@@ -45,7 +47,7 @@ public abstract partial class WindowDriver : Node
         Settings.UiScale = int.Parse(Arg("--ui") ?? "100");
         ScreenMode.ApplyRequest(new WindowRequest(false, false, driver.wanted.X, driver.wanted.Y));
         check.GetTree().Root.CallDeferred(Node.MethodName.AddChild, driver);
-        check.GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
+        check.GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, driver.Scene);
     }
 
     public static string Arg(string name) => OS.GetCmdlineUserArgs().SkipWhile(a => a != name).Skip(1).FirstOrDefault();
@@ -75,7 +77,8 @@ public abstract partial class WindowDriver : Node
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
-    async Task Enter(Node before)
+    /// <summary>Waits until the scene stands that comes after this one, or the first one.</summary>
+    protected virtual async Task Enter(Node before)
     {
         for (int i = 0; i < 6000 && ((hud = GetTree().CurrentScene as HudScene) == null || hud == before); i++) await Frames(1);
         for (int i = 0; i < 1200 && Field<UiModel>("hudModel")?.ItemSlotSources == null; i++) await Frames(1);
@@ -106,7 +109,7 @@ public abstract partial class WindowDriver : Node
             if (!only.Contains("all") && !only.Contains(name) || !GameOptions.CanSwitchLanguage(i)) continue;
             GameOptions.SwitchLanguageNow(i);
             var before = GetTree().CurrentScene;
-            GetTree().ChangeSceneToFile("res://ui/hud.tscn");
+            GetTree().ChangeSceneToFile(Scene);
             await Enter(before);
             string was = tag;
             tag = name + "-";
@@ -211,6 +214,9 @@ public abstract partial class WindowDriver : Node
     /// <summary>The window is a card somewhere on the screen: the check looks itself where it stands.</summary>
     protected virtual bool IsCard => false;
 
+    /// <summary>A fault that says nothing of this window: the rules of columns in a frame, asked of a page that has neither.</summary>
+    protected virtual bool Accepted(string fault) => false;
+
     /// <summary>A phone's window as it is drawn: its picture is kept and every part of it measured.</summary>
     internal async Task Look(string name, PhoneWindow win, PhoneSet set)
     {
@@ -220,7 +226,7 @@ public abstract partial class WindowDriver : Node
         using var image = await Picture();
         var c = PhoneMeasure.Of(win, set.Ink, set.Art, image);
         GD.Print($"   {tag}{name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
-        foreach (var f in c.Faults.Where(f => (win.Note.Hidden || !f.Contains("something of it shows"))
+        foreach (var f in c.Faults.Where(f => !Accepted($"{name}: {f}") && (win.Note.Hidden || !f.Contains("something of it shows"))
             && !(IsCard && (f.Contains("/ area: begins at") || f.Contains("/ area: ends at"))))) Check(false, $"{name}: {f}");
     }
 

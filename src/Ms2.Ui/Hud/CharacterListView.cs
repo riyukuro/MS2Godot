@@ -58,10 +58,11 @@ public sealed class CharacterListView : WindowView
 
     /// <summary><see cref="Server"/> without its markup.</summary>
     public string ServerPlain { get; private set; } = "";
+    internal static string PlainName(string name) => System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(name, "<[^>]*>", ""));
     public void SetServer(string name, string icon)
     {
         (Server, ServerIcon) = (name ?? "", icon ?? "");
-        ServerPlain = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(Server, "<[^>]*>", ""));
+        ServerPlain = PlainName(Server);
         Moved(CharacterListChange.List, -1);
     }
 

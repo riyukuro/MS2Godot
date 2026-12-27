@@ -41,7 +41,7 @@ static class LobbyArt
     static readonly Dictionary<string, Entry> entries = new();
     static bool phoneBroken;
 
-    static LobbyLook[] Lobby => [CharacterListScene.WindowLook];
+    static LobbyLook[] Lobby => [CharacterListScene.WindowLook, CharacterListScene.NoticeLook, Create.CharacterCreateScene.JobLook, Create.CharacterCreateScene.LookPage, Create.CharacterCreateScene.GuideLook];
 
     /// <summary>The one art of the lobby's scenes for these packs and the language in use.</summary>
     public static UiAssets Assets(PackSet packs)

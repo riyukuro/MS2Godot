@@ -1,3 +1,5 @@
+using Ms2.Avm2;
+
 namespace Ms2.Ui.Hud;
 
 /// <summary>
@@ -23,10 +25,10 @@ public sealed class GuideMovieDialogController : ModalDialogController
 
     /// <summary>m_58 = 0 (the constructor, :31-35): the entity starts hidden. initData then sets the movie's visible, whose show event pops
     /// the dialog up and starts the video (a shown entity would have popped up before the path was known and lost it).</summary>
-    public override bool VisibleOnLoad => false;
+    public override bool VisibleOnLoad => Native != null;
 
     /// <summary>UIDialog's load step shows nothing here: the movie shows itself in initData.</summary>
-    protected override bool ShownByDialogLoad => false;
+    protected override bool ShownByDialogLoad => Native != null;
 
     /// <summary>m_80 = 0 (:34): the dialog saves and loads no transform (uidialog.cpp:263, :281).</summary>
     public override void SaveTransform() { }
@@ -42,11 +44,44 @@ public sealed class GuideMovieDialogController : ModalDialogController
     {
         base.OnLoadComplete();            // UIModalDialog::OnLoadComplete
         Path = MoviePath() ?? "";
-        Host.Invoke(Host.Entity, "initData", Path);   // m_30->Invoke("initData", strMovie)
+        if (Native != null) Native.Play(Path);
+        else Host.Invoke(Host.Entity, "initData", Path);   // m_30->Invoke("initData", strMovie)
+    }
+
+    /// <summary>The film's caption changed (VideoProviderNetStream::SendSubtitle @0x140025990 runs the stream's client object's onSubtitle with
+    /// the cue's key): the window shows its text; the movie's player takes it into its own field.</summary>
+    public void Subtitle(string key)
+    {
+        if (Native != null) { Native.Say(key); return; }
+        if (Host?.Entity == null || Host.Get(Host.Entity, "m_moviePlayer") is not { } player || Rt.IsNullish(player)) return;
+        var client = Host.Get(Host.Invoke(player, "getNetStream"), "client");
+        if (!Rt.IsNullish(client)) Host.Invoke(client, "onSubtitle", key.Length == 0 || Host.Player.Translate?.Invoke(key) is { } t && t != key ? key : "");
+    }
+
+    // ---- the engine's window or the phone's page in place of the movie
+
+    public GuideMovieView Native { get; set; }
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    public override bool CoversStage => Native is { CoversStage: true };
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native is not { } n) return base.AlignEntity(stageW, stageH);
+        if (n.CoversStage) return true;
+        double r = GuideMovieWindow.Scale(stageW, stageH);
+        Host.Set(Host.Entity, "scaleX", r);
+        Host.Set(Host.Entity, "scaleY", r);
+        Host.Set(Host.Entity, "x", 0.0);
+        Host.Set(Host.Entity, "y", 0.0);
+        n.SetStage(stageW / r, stageH / r);
+        return true;
     }
 
     /// <summary>vfunc_69 (@0x1412c3c20): onEscapeKey on the movie; the movie closes itself by its OnCloseDialog callback.</summary>
-    public override void EscapeClose() => Host.Invoke(Host.Entity, "onEscapeKey");
+    public override void EscapeClose()
+    {
+        if (Native is not { } n) Host.Invoke(Host.Entity, "onEscapeKey");
+        else if (!n.StepBack()) n.Leave();
+    }
 
     /// <summary>vfunc_13 (@0x1412c3d60): UIDialog's keys (Esc), then key 0x1c (Enter) is taken without an action, so the key
     /// does not reach the scene under the video.</summary>

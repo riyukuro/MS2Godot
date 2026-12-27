@@ -99,6 +99,15 @@ public partial class VideoPlayerNode : Node2D
     /// <summary>The subtitle text now (a key of the usm subtitle table) on the movie's first subtitle channel, "" between cues and for a movie
     /// without subtitles. The movies' VideoPlayer selects track 1 (<c>subtitleTrack = 1</c>, the client's channel is the track minus one, @0x140028700).</summary>
     public string Subtitle => Video?.File.SubtitleAt(0, clock) ?? "";
+    /// <summary><see cref="Subtitle"/> changed while the movie plays ("" when a cue ends or the movie is stopped).</summary>
+    public event Action<string> SubtitleChanged;
+    string told = "";
+    void TellSubtitle(string now)
+    {
+        if (now == told) return;
+        told = now;
+        SubtitleChanged(now);
+    }
     /// <summary>The movie name last passed to <see cref="Play(PackSet, string, bool)"/>.</summary>
     public string MovieName { get; private set; }
     /// <summary>The warning the last <see cref="Play(PackSet, string, bool)"/> pushed (a missing or broken file), null when none.</summary>
@@ -301,6 +310,7 @@ public partial class VideoPlayerNode : Node2D
         playback = null;
         ownMovie = false;
         clock = 0;              // the next movie's time stands at 0 while its file is read
+        if (SubtitleChanged != null) TellSubtitle("");
         picW = picH = 0;
         // the last frame's planes (a luma texture of the movie's size and two chroma ones) are let go with the picture;
         // the material's references go too, so a stopped player holds no texture until the next movie's first frame; the
@@ -336,6 +346,7 @@ public partial class VideoPlayerNode : Node2D
         if (playback == null || Hold && HasFrame) return;
         clock += delta;
         FeedSound();
+        if (SubtitleChanged != null) TellSubtitle(Subtitle);
         var f = playback.Update(clock);
         if (f != null)
         {

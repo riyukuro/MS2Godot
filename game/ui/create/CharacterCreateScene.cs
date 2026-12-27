@@ -6,6 +6,7 @@ using Ms2Godot.Look;
 using Ms2Godot.World;
 using Ms2Godot.Ui.Contracts;
 using Ms2.Ui;
+using Ms2.Ui.Hud;
 
 namespace Ms2Godot.Ui.Create;
 
@@ -97,7 +98,12 @@ public partial class CharacterCreateScene : LobbyFieldScene
     /// <summary>Scripted runs: the job the job page shows now (0 when the page is not up).</summary>
     public static int ShownJobScripted => current?.select != null && page == Page.Select ? current.select.ShownJob : 0;
     /// <summary>Scripted runs: the job page's back button (CharacterCreateSelectDialog.onClickPrev), as a click on it.</summary>
-    public static void ClickPrevScripted() { if (page == Page.Select && current?.selectDialog?.Host is { } h) h.Invoke(h.Entity, "onClickPrev", (object)null); }
+    public static void ClickPrevScripted()
+    {
+        if (page != Page.Select || current?.selectDialog?.Host is not { } h) return;
+        if (current.select.Native is { } n) n.Leave();
+        else h.Invoke(h.Entity, "onClickPrev", (object)null);
+    }
     public static bool OnCreatePage => current != null && page == Page.Create && current.create?.State == 1;
     /// <summary>Scripted runs: the job the look page creates (SelectCreateJob's job; 0 when the look page is not up).</summary>
     public static int CreateJobScripted => current != null && page == Page.Create ? job : 0;
@@ -254,6 +260,9 @@ public partial class CharacterCreateScene : LobbyFieldScene
         selectDialog?.Relayout(window);
         createDialog?.Relayout(window);
         guideMovieDialog?.Relayout(window);
+        OpenSelectAgain();
+        OpenCreateAgain();
+        OpenGuideAgain();       // a phone's page is laid out for one screen
     }
 
     /// <summary>The window in pixels (LobbyLayout.UseWindowPixels), its UI scale and movie stage (LobbyLayout).</summary>
@@ -288,11 +297,17 @@ public partial class CharacterCreateScene : LobbyFieldScene
         }
         catch (Exception ex) { GD.PushWarning("character list: " + ex.Message); }
 
-        select = new CharacterCreateSelectController { Rng = rng, KeepJob = job };
+        OpenSelect(window, 0);
+    }
+
+    /// <param name="kept">The job the page showed before it was made anew, 0 at the first time: its music and its line go on.</param>
+    void OpenSelect(Vector2 window, int kept)
+    {
+        var c = select = new CharacterCreateSelectController { Rng = rng, KeepJob = kept != 0 ? kept : job };
         select.Load(uiPacks ?? packs, assets.Language);
         select.SelectCreateJob += j => { job = j; gender = rng.Next(2); SwitchTo(Page.Create); };
-        select.PlayMusic += cue => WithAudio(a => a.PlayBgm(cue));
-        select.PlayVoice += voice => WithAudio(a => PlayJobVoice(a, voice));
+        select.PlayMusic += cue => { if (!Said()) WithAudio(a => a.PlayBgm(cue)); };
+        select.PlayVoice += voice => { if (!Said()) WithAudio(a => PlayJobVoice(a, voice)); };
         select.StopMusic += () => WithAudio(a => a.PlayMapBgm(FieldAudio.FieldBgm(packs, fieldXBlock)));
         select.Closed += () =>
         {
@@ -300,11 +315,42 @@ public partial class CharacterCreateScene : LobbyFieldScene
             if (Audio is { } a && IsInstanceValid(a)) a.CarryVoice(jobVoice);   // the list is on the same map: the line goes on
             Cancelled?.Invoke();
         };
-        selectDialog = new MovieDialog(assets, select, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), window);
+        selectDialog = LobbyArt.Open(JobLook, assets, select, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), window, GetWindow(), OpenSelectAgain);
         layer.AddChild(selectDialog);
+        selectVideo = null;
+        if (select.Native != null) return;
         selectVideo = new MovieVideo(selectDialog, uiPacks ?? packs, () =>
             selectDialog.Host.Get(selectDialog.Host.Entity, "m_content") is { } content ? selectDialog.Host.Get(content, "m_moviePlayer") : null);
         selectDialog.AddChild(selectVideo);
+
+        bool Said()
+        {
+            if (kept != c.ShownJob) kept = 0;
+            return kept != 0;
+        }
+    }
+
+    /// <summary>The job page's window: the engine's, the phone's page, or the client's movie.</summary>
+    internal static readonly LobbyLook JobLook = new(Native.JobChoiceCanvas.Movie, Native.JobChoiceCanvas.Ask, PhoneJobChoiceWindow.LayoutWidth,
+        static (c, d) =>
+        {
+            var host = new JobChoiceWindowHost((CharacterCreateSelectController)c);
+            d.Show = (image, missing) => new Native.JobChoiceCanvas(host, d.Assets, d.Art, image, missing);
+            return host;
+        },
+        static (c, kit) => PhoneJobChoiceWindow.For((CharacterCreateSelectController)c, kit));
+
+    /// <summary>The job page in another window with the same job shown: the player's choice or the screen changed, or a picture was missing.</summary>
+    void OpenSelectAgain()
+    {
+        if (!IsInsideTree() || select == null || select.Leaving || selectDialog == null || !LobbyArt.Outdated(selectDialog, JobLook, GetWindow())) return;
+        var old = selectDialog;
+        int at = old.GetIndex(), shown = select.ShownJob;
+        old.Host.Unload();
+        layer.RemoveChild(old);
+        old.QueueFree();
+        OpenSelect(Screen().Window, shown);
+        layer.MoveChild(selectDialog, at);
     }
 
     string fieldXBlock;
@@ -335,7 +381,8 @@ public partial class CharacterCreateScene : LobbyFieldScene
     /// <summary>The page's Create button (CharacterCreateSelectContent.onClickCreate), as a click on it.</summary>
     void ClickCreate()
     {
-        if (selectDialog?.Host is { } h && h.Get(h.Entity, "m_content") is { } content) h.Invoke(content, "onClickCreate", (object)null);
+        if (select?.Native is { } n) n.Create();
+        else if (selectDialog?.Host is { } h && h.Get(h.Entity, "m_content") is { } content) h.Invoke(content, "onClickCreate", (object)null);
     }
 
     /// <summary>The tab renderers of m_tab and m_tab2 (CLIK ButtonBar), in arrTab order: even indices in m_tab when there are more than six.</summary>
@@ -367,6 +414,12 @@ public partial class CharacterCreateScene : LobbyFieldScene
     /// <summary>The tab of arrTab index <paramref name="index"/>, clicked through the mouse.</summary>
     void ClickTab(int index)
     {
+        if (select.Native is { } n)
+        {
+            if (selectDialog.View?.Native is Native.JobChoiceCanvas canvas && index >= 0 && index < select.Jobs.Count) ClickAt(canvas.TabPoint(index));
+            else n.Pick(index);
+            return;
+        }
         var tabs = Tabs();
         if (index < 0 || index >= tabs.Count || tabs[index] is not Ms2.Avm2.Flash.AsDisplayObject t) return;
         var b = t.GetBounds(null);
@@ -421,7 +474,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
         if (page != Page.Create || create?.State != 1 || createDialog?.Host == null || delta == 0) return false;
         int next = FrontEndPad.StepCategoryIndex(create.Category, padCategory, delta, 7);
         padCategory = next;
-        ClickCategory(next);
+        if (create.Native is { } n) n.Open(next); else ClickCategory(next);
         return true;
     }
 
@@ -455,13 +508,57 @@ public partial class CharacterCreateScene : LobbyFieldScene
         create.Back += () => SwitchTo(Page.Select);
         create.GuideAsked += OpenGuideMovie;   // OpenDialog(0x4ea7)
         RebuildPreview();
-        createDialog = new MovieDialog(assets, create, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), window);
+        OpenCreate(window);
+    }
+
+    void OpenCreate(Vector2 window)
+    {
+        createDialog = NewCreate(window);
         layer.AddChild(createDialog);
+        ShowCreateFilms();
+    }
+
+    MovieDialog NewCreate(Vector2 window) =>
+        LobbyArt.Open(LookPage, assets, create, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), window, GetWindow(), OpenCreateAgain);
+
+    void ShowCreateFilms()
+    {
+        createVideo = null;
+        if (create.Native != null) return;
         // CustomOption.playMovie: the open category's m_custom VideoPlayer (in m_moviedummy)
         createVideo = new MovieVideo(createDialog, uiPacks ?? packs, () =>
             CurrentContent() is { } content && createDialog.Host.Get(content, "m_custom") is Ms2.Avm2.AsObject custom
                 ? createDialog.Host.Get(custom, "m_moviePlayer") : null);
         createDialog.AddChild(createVideo);
+    }
+
+    /// <summary>The look page in its three forms.</summary>
+    internal static readonly LobbyLook LookPage = new(Native.CreateCanvas.Movie, Native.CreateCanvas.Ask, PhoneCreateWindow.LayoutWidth,
+        static (c, d) =>
+        {
+            var create = (CharacterCreateController)c;
+            var view = new CreateView();
+            var host = new CreateWindowHost(Native.CreateCanvas.Movie, view, () => { if (create.Native == view) create.Native = null; });
+            create.Native = view;
+            d.Show = (image, missing) => new Native.CreateCanvas(host, d.Assets, d.Art, image, missing);
+            return host;
+        },
+        static (c, kit) =>
+        {
+            var create = (CharacterCreateController)c;
+            var view = new CreateView();
+            var opened = PhoneCreateWindow.For(Native.CreateCanvas.Movie, view, () => { if (create.Native == view) create.Native = null; }, kit);
+            create.Native = view;
+            return opened;
+        });
+
+    /// <summary>The look page in another window with the same character: the player's choice or the screen changed, or a picture was missing.
+    /// The character, the open category and a request that is out belong to the controller and go on.</summary>
+    void OpenCreateAgain()
+    {
+        if (!IsInsideTree() || create == null || create.State is not (1 or 3) || createDialog == null || !LobbyArt.Outdated(createDialog, LookPage, GetWindow())) return;
+        createDialog = createDialog.ReplacedBy(() => NewCreate(Screen().Window));
+        ShowCreateFilms();
     }
 
     /// <summary>The next preview is a new character (the first one, a job, gender or random change): it is not turned.</summary>
@@ -559,6 +656,14 @@ public partial class CharacterCreateScene : LobbyFieldScene
             if (IsInstanceValid(vp)) vp.SetInputAsHandled();
             return;
         }
+        // the original's look page has no Escape; a phone's back key is one, and it leaves a phone's page as the page's own button does
+        if (page == Page.Create && create?.Native is { } looks && createDialog?.View.Native is Native.PhonePageCanvas
+            && e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
+        {
+            looks.Leave();
+            if (IsInstanceValid(vp)) vp.SetInputAsHandled();
+            return;
+        }
         if (create != null) TurnPreviewInput(e);   // GitHub issue #54: UICharacterCreateDialog's m_pCamera (UICameraEditDialog) turns the preview; the job page has none
         if (e is InputEventKey { Pressed: true, Echo: false } k && k.Keycode == Key.Enter && MovieDialog.IsViewShown(createDialog) && create?.OnEnterKey() == true)
             if (IsInstanceValid(vp)) vp.SetInputAsHandled();
@@ -596,12 +701,12 @@ public partial class CharacterCreateScene : LobbyFieldScene
             if (frame is 59 or 89 or 349 or 399) { createVideo?.Sync(); createVideo?.Player.ShowFirstFrame(); }
             if (frame == 60) Save($"create_page_{job}.png");
             if (frame == 60) _ = SaveProfileShot($"create_profile_{job}.png");
-            if (frame == 61) { var hair = Renderer("m_editItemList", hairIndex); ClickObj(hair); }
-            if (frame == 66) ClickObj(Renderer("m_colorList", 3));
+            if (frame == 61) ClickItem(hairIndex);
+            if (frame == 66) ClickColor(3);
             if (frame == 90) { Save($"create_hair_{job}.png"); }
-            if (frame == 91) ClickObj(Content(create.Look.Gender == 0 ? "m_female" : "m_male"));
+            if (frame == 91) ClickPart(create.Look.Gender == 0 ? "m_female" : "m_male", create.Look.Gender == 0 ? CreateSpot.Female : CreateSpot.Male);
             if (frame == 120) Save($"create_gender_{job}.png");
-            if (frame == 121) ClickObj(Content("m_random"));
+            if (frame == 121) ClickPart("m_random", CreateSpot.Random);
             if (frame == 150) Save($"create_random_{job}.png");
             for (int c = 1; c < 7; c++)
             {
@@ -614,7 +719,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
             if (frame == 351) ClickCategory(0);
             if (frame == 371) PickEditable();
             if (frame == 400) Save($"create_custom_hair_{job}.png");
-            if (frame == 401) ClickObj(Content("m_create"));
+            if (frame == 401) ClickPart("m_create", CreateSpot.Create);
             if (frame == 420) { Save($"create_name_prompt_{job}.png"); SubmitName("Tester01"); }
             // the answer refusing the request: a name refusal (kind 1) keeps the box with its error; another kind (6) closes it
             if (frame == 425) RefuseScripted(1);
@@ -638,7 +743,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
             else ClickCategory(2);
         }
         if (frame == 65 && page == Page.Create) PickEditable();
-        if (frame == 80 && page == Page.Create) ClickObj(Content("m_create"));
+        if (frame == 80 && page == Page.Create) ClickPart("m_create", CreateSpot.Create);
         if (frame == 90) Save($"{name}_before.png");
         if (frame == 91) GetWindow().Size = to;
         if (frame == 150) { Save($"{name}_resized_{to.X}x{to.Y}.png"); packs.Dispose(); GetTree().Quit(0); }
@@ -677,9 +782,31 @@ public partial class CharacterCreateScene : LobbyFieldScene
         ClickAt(UiScale.MovieOrigin + new Vector2((float)(b.X + b.W / 2), (float)(b.Y + b.H / 2)) * s);
     }
 
+    /// <summary>A click on a part of the page the engine draws; a phone's page takes it from its view.</summary>
+    void ClickNative(CreateSpot spot, int index = 0)
+    {
+        if ((createDialog.View?.Native as Native.CreateCanvas)?.PointOf(spot, index) is { } at) { ClickAt(at); return; }
+        var n = create.Native;
+        switch (spot)
+        {
+            case CreateSpot.Category: n.Open(index); break;
+            case CreateSpot.Item: n.Pick(index); break;
+            case CreateSpot.Color: n.PickColor(index); break;
+            case CreateSpot.Male: n.PickGender(0); break;
+            case CreateSpot.Female: n.PickGender(1); break;
+            case CreateSpot.Random: n.Random(); break;
+            case CreateSpot.Create: n.Create(); break;
+        }
+    }
+
+    void ClickItem(int index) { if (create.Native != null) ClickNative(CreateSpot.Item, index); else ClickObj(Renderer("m_editItemList", index)); }
+    void ClickColor(int index) { if (create.Native != null) ClickNative(CreateSpot.Color, index); else ClickObj(Renderer("m_colorList", index)); }
+    void ClickPart(string child, CreateSpot spot) { if (create.Native != null) ClickNative(spot); else ClickObj(Content(child)); }
+
     /// <summary>The category button <paramref name="index"/> of m_page (its ButtonGroup), clicked.</summary>
     void ClickCategory(int index)
     {
+        if (create.Native != null) { ClickNative(CreateSpot.Category, index); return; }
         var h = createDialog.Host;
         var group = h.Get(h.Get(h.Get(h.Entity, "m_content"), "m_page"), "m_categoryGroup");
         ClickObj(group == null ? null : h.Invoke(group, "getButtonAt", index));
@@ -688,12 +815,27 @@ public partial class CharacterCreateScene : LobbyFieldScene
     /// <summary>Scripted runs: the open category's first editable item, preferring one with position presets, clicked.</summary>
     void PickEditable()
     {
+        if (create.Native is { } n)
+        {
+            var items = n.Items;
+            int first = -1, placed = -1;
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (!items[i].Editable) continue;
+                if (first < 0) first = i;
+                if (create.Look.Customize(items[i].Id).Positions.Count > 0) { placed = i; break; }
+            }
+            int at = placed < 0 ? first : placed;
+            GD.Print($"create shots: editable item {at} of {items.Count}");
+            if (at >= 0) ClickItem(at);
+            return;
+        }
         var h = createDialog.Host;
         var content = CurrentContent();
         var dp = content == null ? null : h.Get(h.Get(content, "m_editItemList"), "dataProvider");
-        int n = dp == null ? 0 : (int)Ms2.Avm2.Rt.ToNumber(h.Get(dp, "length"));
+        int count = dp == null ? 0 : (int)Ms2.Avm2.Rt.ToNumber(h.Get(dp, "length"));
         int pick = -1, fallback = -1;
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < count; i++)
         {
             var row = h.Get(dp, i.ToString());
             if (!Ms2.Avm2.Rt.ToBoolean(h.Get(row, "editable"))) continue;
@@ -702,7 +844,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
             if (create.Look.Customize(id).Positions.Count > 0) { pick = i; break; }
         }
         if (pick < 0) pick = fallback;
-        GD.Print($"create shots: editable row {pick} of {n}");
+        GD.Print($"create shots: editable row {pick} of {count}");
         if (pick >= 0) ClickObj(Renderer("m_editItemList", pick));
     }
 
