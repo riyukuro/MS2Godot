@@ -728,8 +728,10 @@ its bloom could read and write the 8-bit scene, this option kept the 16-bit buff
 | The bloom's passes | 1.40 -> 1.03 | 1.39 -> 1.02 |
 | Sum of all passes | 14.35 -> 12.21 | 16.88 -> 14.83 |
 
-The bloom then starts from a scene rounded to 8 bits, as the client's does. Against the float buffer the picture differs by 7 of 255
-levels at most, by more than 2 in 0.2 % of it.
+The bloom then starts from a scene rounded to 8 bits, as the client's does. In most views that moves the picture by 1 or 2 of 255
+levels, by more than 2 in 0.2 % of it. An even, bright area that lies just at the threshold of the bright pass can fall on the other
+side of it: a pale cloud of field 02000010 lost 9 levels of its green (1.5 % of that view by more than 2). Dark parts moved by 2
+levels at most, and nothing over white is lost, because the bright pass and the final mix cut the scene at white before too.
 
 The 3060 needs a second program that keeps it busy to hold its clock, and that program shows up in the times: slices of 0.25 ms in
 single passes on Vulkan, in every pass on Direct3D 12, the empty ones too. Compare pass by pass, never the sums on Direct3D 12. The
