@@ -118,7 +118,7 @@ public class FinderWindowTests
             Assert.That(t.Box.X >= FinderWindow.ListX && t.Box.Right() <= 1337, Is.True, t.ToString());
     }
 
-    /// <summary>The global version's file has the info sign too small to see: nothing answers there then.</summary>
+    /// <summary>A file may have the info sign too small to see: nothing answers there then.</summary>
     [Test]
     public void AnInfoSignThatIsNotShownTakesNoMouse()
     {
