@@ -4219,9 +4219,7 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
 Es kann 7 Tage lang zurückgegeben werden, solange es dort liegt.</value>
   </data>
   <data name="$s_cashshop_refund" xml:space="preserve">
-    <value>Selbst Gekauftes, das noch im Cash-Lager liegt,
-kannst du &lt;font color='#FF5F5F'&gt;innerhalb von 7 Tagen&lt;/font&gt; &lt;font color='#FF5F5F'&gt;zurückgeben&lt;/font&gt;.
-&lt;font color='#C0C0C0'&gt;(Nicht mehr, sobald es in deiner Tasche ist.)&lt;/font&gt;</value>
+    <value>Selbst Gekauftes im Lager: &lt;font color='#FF5F5F'&gt;Rückgabe&lt;/font&gt; &lt;font color='#FF5F5F'&gt;binnen 7 Tagen&lt;/font&gt; möglich.</value>
   </data>
   <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
     <value>Bitte lies das, bevor du den Design-Shop benutzt.</value>

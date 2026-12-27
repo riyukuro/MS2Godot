@@ -167,10 +167,8 @@ public class MeratMarketPageTests
             case "home": r.View.PickTab(MeratMarketView.Home); r.Home(); break;
             case "early":
                 r.View.PickGender(1); r.Market.Run(0.1);
-                r.View.PickCategory(Enumerable.Range(0, r.View.Page.Categories.Count).Last(i => !MeratMarketDialogController.IsShopCategory(r.View.Page.Categories[i].Id)));
-                list = r.View.Page.CategoryId.ToString();
-                r.Market.Run(0.1);
-                r.View.PickTab(MeratMarketView.Own); r.Market.Run(0.1);
+                r.View.PickTab(new[] { MeratMarketView.Own, MeratMarketView.Saved, MeratMarketView.Basket }.First(t => r.View.TabOf(t) is { Visible: true })); r.Market.Run(0.1);
+                Assert.That(r.View.Tab, Is.Not.EqualTo(MeratMarketView.Blue));
                 Answer(r, 1);
                 break;
             case "basket":

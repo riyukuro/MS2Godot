@@ -4218,9 +4218,7 @@
 受け取られていなければ、7日以内は取り消せます。</value>
   </data>
   <data name="$s_cashshop_refund" xml:space="preserve">
-    <value>自分で購入し、キャッシュ倉庫にあるアイテムは
-&lt;font color='#FF5F5F'&gt;7日以内&lt;/font&gt;なら&lt;font color='#FF5F5F'&gt;返品&lt;/font&gt;できます。
-&lt;font color='#C0C0C0'&gt;（カバンに移すと返品できません。）&lt;/font&gt;</value>
+    <value>ここに残る自分の購入品は&lt;font color='#FF5F5F'&gt;7日以内&lt;/font&gt;なら&lt;font color='#FF5F5F'&gt;返品&lt;/font&gt;できます。</value>
   </data>
   <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
     <value>デザインショップを使う前にお読みください。</value>

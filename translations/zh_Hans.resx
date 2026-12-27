@@ -4217,9 +4217,7 @@
 对方未领取时，7天内可以退回。</value>
   </data>
   <data name="$s_cashshop_refund" xml:space="preserve">
-    <value>自己购买且仍在现金仓库中的物品，
-&lt;font color='#FF5F5F'&gt;7天内&lt;/font&gt;可以&lt;font color='#FF5F5F'&gt;退货&lt;/font&gt;。
-&lt;font color='#C0C0C0'&gt;（移入背包后不可退货。）&lt;/font&gt;</value>
+    <value>仍在此处的自购物品&lt;font color='#FF5F5F'&gt;7天内&lt;/font&gt;可以&lt;font color='#FF5F5F'&gt;退货&lt;/font&gt;。</value>
   </data>
   <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
     <value>使用设计商店前请先阅读。</value>

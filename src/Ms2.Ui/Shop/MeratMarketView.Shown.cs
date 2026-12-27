@@ -163,7 +163,7 @@ public sealed partial class MeratMarketView
     {
         if (Search.Trim().Length == 0 && pages[Found] == null) return;
         if (Tab != Found) ShowTab(Found, false);
-        if (Page is { } p) (asked = p).Clear();
+        if (Page is { } p) { (asked, waits) = (p, true); p.Clear(); }
         Moved(MarketChange.Page);
     }
 
@@ -184,6 +184,7 @@ public sealed partial class MeratMarketView
                 return MarketChange.Categories;
             case "buildItemList":
                 turns.Clear();
+                if (p == asked) waits = false;
                 if (a.Length > 3 && !p.Best)
                 {
                     var info = Bag(a[3]);
@@ -199,6 +200,7 @@ public sealed partial class MeratMarketView
                 }
                 return MarketChange.Page;
             case "buildHomeItemList":
+                if (p == asked) waits = false;
                 var both = Bag(a[0]);
                 p.SetWhole(Offers(both.GetValueOrDefault("arr")), Offers(both.GetValueOrDefault("arr1")));
                 return MarketChange.Page;

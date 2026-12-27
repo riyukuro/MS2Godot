@@ -71,14 +71,15 @@ public sealed partial class MeratMarketView : WindowView
         var p = pages[tab] ??= new MarketPage(tab, t.Kind);
         Moved(MarketChange.Tabs | MarketChange.Page | MarketChange.Categories | MarketChange.Choices);
         Tell("onChangeTab", tab);
-        if (tab == Home) asked = p;     // its offers are asked for each time it opens
-        else if (was && asks && (asked != p || !p.Filled)) Reask(p);     // an answer that came while another page was up is not shown
+        if (tab == Home) (asked, waits) = (p, false);     // its offers are asked for each time it opens
+        else if (was && asks && (asked != p || waits)) Reask(p);     // an answer that came while another page was up is not shown
     }
 
     /// <summary>The page whose list was asked for last. The client holds the offers of that one list: the rows of a page that was left for
     /// another list still show, and their prices would find nothing to sell.</summary>
     MarketPage asked;
-    void Ask(MarketPage p, string name, params object[] a) { asked = p; Tell(name, a); }
+    bool waits;     // and its answer did not come yet
+    void Ask(MarketPage p, string name, params object[] a) { (asked, waits) = (p, true); Tell(name, a); }
 
     /// <summary>A page that comes back after another list was asked for gets its own again, from the first of the pages it had.</summary>
     void Reask(MarketPage p)

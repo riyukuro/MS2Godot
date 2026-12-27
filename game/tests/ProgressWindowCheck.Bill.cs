@@ -116,6 +116,12 @@ sealed class BillCase : ProgressCase
         await D.Seconds(0.6);
         D.Check(!D.IsOpen && bought == 1, "Esc closes the bill and buys nothing");
         await Now(() => Bill(1, 1, true));
+        // the next price is pressed while a bill is still open, under the market it may be out of sight
+        next = () => Bill(3, 3, false);
+        Open();
+        await D.Seconds(1.2);
+        D.Check(D.IsOpen && C.Param.Rows.Count == 3 && View.Rows.Count == 3 && bought == 1, $"the next bill takes the place of an open one: {View?.Rows.Count} rows, {bought} bought");
+        await Now(() => Bill(1, 1, true));
         w = (MarketBillWindow)D.Window;
         await D.Click(BillSpot.Gift);
         await D.Seconds(0.3);

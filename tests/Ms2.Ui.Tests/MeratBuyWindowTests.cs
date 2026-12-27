@@ -131,7 +131,7 @@ public class MeratBuyWindowTests
         /// <summary>Turns the bill to its gift page, writes a name and presses "give".</summary>
         public void Give(string name, string message = "")
         {
-            if (!BillView.Gifting) { if (Bill.Page != null) Bill.Tap("gift"); else Bill.Click(BillSpot.Gift); Bill.Run(0.5); }
+            if (!BillView.Gifting) { Bill.Run(0.7); if (Bill.Page != null) Bill.Tap("gift"); else Bill.Click(BillSpot.Gift); Bill.Run(0.5); }
             BillView.Of(BillField.Name).text = name;
             BillView.Of(BillField.Message).text = message;
             Bill.Run(0.7);
@@ -412,7 +412,7 @@ public class MeratBuyWindowTests
         r.Price(0);
         if (name.Length == 0 && phone)
         {
-            r.Bill.Tap("gift"); r.Bill.Run(0.7);
+            r.Bill.Run(0.7); r.Bill.Tap("gift"); r.Bill.Run(0.7);
             if (r.Bill.Part("give").Why == null) r.Bill.Tap("give");
             else r.BillView.PickGive();
         }
@@ -514,7 +514,7 @@ public class MeratBuyWindowTests
         r.Price(1);
         r.Market.PartsFit("an offer");
         r.Bill.PartsFit("the bill");
-        r.Bill.Tap("gift"); r.Bill.Run(0.5);
+        r.Bill.Run(0.7); r.Bill.Tap("gift"); r.Bill.Run(0.5);
         r.Bill.PartsFit("the gift");
     }
 
@@ -532,7 +532,7 @@ public class MeratBuyWindowTests
         r.View.PickTab(MeratMarketView.Home); r.Market.Run(0.5);
         r.Price(1);
         r.Bill.PadReachesAll();
-        r.Bill.Click(BillSpot.Gift); r.Bill.Run(0.5);
+        r.Bill.Run(0.7); r.Bill.Click(BillSpot.Gift); r.Bill.Run(0.5);
         r.Bill.PadReachesAll();
     }
 

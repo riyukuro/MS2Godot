@@ -4219,9 +4219,7 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
 Ele pode ser devolvido por 7 dias enquanto não for retirado.</value>
   </data>
   <data name="$s_cashshop_refund" xml:space="preserve">
-    <value>O que você comprou e ainda está no depósito de cash
-pode ser &lt;font color='#FF5F5F'&gt;devolvido&lt;/font&gt; &lt;font color='#FF5F5F'&gt;em até 7 dias&lt;/font&gt;.
-&lt;font color='#C0C0C0'&gt;(Não depois de passar para a sua bolsa.)&lt;/font&gt;</value>
+    <value>Suas compras ainda aqui podem ser &lt;font color='#FF5F5F'&gt;devolvidas&lt;/font&gt; &lt;font color='#FF5F5F'&gt;em até 7 dias&lt;/font&gt;.</value>
   </data>
   <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
     <value>Leia isto antes de usar a loja de designs.</value>

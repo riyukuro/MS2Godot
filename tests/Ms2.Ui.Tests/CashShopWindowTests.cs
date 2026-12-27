@@ -129,6 +129,7 @@ public class CashShopWindowTests
     {
         var r = new Rig(phone);
         r.Price(2);
+        r.Bill.Run(0.7);
         if (phone) r.Bill.Tap("gift"); else r.Bill.Click(BillSpot.Gift);
         r.Bill.Run(0.5);
         r.BillView.Of(BillField.Name).text = "Friend";

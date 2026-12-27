@@ -5664,10 +5664,8 @@ It can be returned for 7 days while they have not taken it out.</value>
     <comment>Bill of the cash shop, gift page: notice under the fields. Two lines.</comment>
   </data>
   <data name="$s_cashshop_refund" xml:space="preserve">
-    <value>What you bought yourself and still keep in the cash storage
-can be &lt;font color='#FF5F5F'&gt;returned&lt;/font&gt; &lt;font color='#FF5F5F'&gt;within 7 days&lt;/font&gt;.
-&lt;font color='#C0C0C0'&gt;(Not once it was moved to your bag.)&lt;/font&gt;</value>
-    <comment>Cash shop, storage page: notice about returning bought items. Three lines.</comment>
+    <value>Your purchases still kept here can be &lt;font color='#FF5F5F'&gt;returned&lt;/font&gt; &lt;font color='#FF5F5F'&gt;within 7 days&lt;/font&gt;.</value>
+    <comment>Cash shop, storage page: notice about returning bought items. One sentence, three narrow lines at most.</comment>
   </data>
   <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
     <value>Please read this before you use the design shop.</value>
