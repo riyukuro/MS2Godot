@@ -42,7 +42,7 @@ public sealed class ChatTabWindow : PlacedWindow
     {
         View = view;
         // the picture that stands over the title counts
-        view.CentredSize = (Wide, High + EmoteWindow.OverTitle);
+        view.CentredSize = (Wide, 652);       // as high as the movie says it is
         view.Moved = Fill;
         List.Place(Left, ListY, ListWide, ListHigh);
         List.Bar.Place(BarX, BarY, EmoteWindow.BarWide, EmoteWindow.Arrow, BarHigh - 2 * EmoteWindow.Arrow);

@@ -317,23 +317,26 @@ public class SelfActingWindowTests
 
     // ---- what holds for each of them
 
-    /// <summary>The window stands in the middle of the screen as the movie does, to the pixel of a full HD screen.</summary>
+    /// <summary>Closes the window, opens its movie and tells when that stands elsewhere on a full HD screen: half a pixel is seen.</summary>
+    internal static string Astray(string name, ProgressHand hand, UiController c, WindowView view, UiModel model)
+    {
+        var (w, h) = view.CentredSize;
+        hand.Close();
+        if (!DataMovie(c.Movie)) return null;
+        var movie = HudTests.Load(c, model);
+        c.Layout(1920, 1080);
+        var e = (AsDisplayObject)movie.Entity;
+        var own = (X: (1920 - w) / 2, Y: (1080 - h) / 2);
+        return Math.Abs(own.X - e.x) > .01 || Math.Abs(own.Y - e.y) > .01 ? $"{name}: {own} instead of {e.x}, {e.y}; the movie is {movie.Get(e, "width")} x {movie.Get(e, "height")}" : null;
+    }
+
+    /// <summary>The window stands in the middle of the screen as the movie does.</summary>
     [Test, GameData]
     public void EachStandsWhereItsMovieDoes()
     {
         var model = ProgressData.Of.Model(50);
         var wrong = new List<string>();
-        void Same<TView>(string name, ProgressHand hand, UiController c, TView view) where TView : WindowView
-        {
-            var (w, h) = view.CentredSize;
-            hand.Close();
-            if (!DataMovie(c.Movie)) return;
-            var movie = HudTests.Load(c, model);
-            c.Layout(1920, 1080);
-            var e = (AsDisplayObject)movie.Entity;
-            var own = (X: (1920 - w) / 2, Y: (1080 - h) / 2);
-            if (Math.Abs(own.X - e.x) > 1 || Math.Abs(own.Y - e.y) > 1) wrong.Add($"{name}: {own} instead of {e.x}, {e.y}");
-        }
+        void Same(string name, ProgressHand hand, UiController c, WindowView view) { if (Astray(name, hand, c, view, model) is { } one) wrong.Add(one); }
         var loot = new Loot(false);
         Same("loot", loot.Hand, loot.C, loot.View);
         foreach (int n in new[] { 1, 2, 3 }) { var presets = new Presets(false, n); Same(n + " presets", presets.Hand, presets.C, presets.C.Native); }

@@ -20,7 +20,7 @@ public sealed class SuperChatWindow : PlacedWindow
     public SuperChatWindow(SuperChatView view) : base(1)
     {
         View = view;
-        view.CentredSize = (Wide, High);
+        view.CentredSize = (Wide, 392.95);       // as high as the movie says it is
         view.Moved = Fill;
         Grid.Place(ListX, ListY, Step * Columns, ListHigh);
         Grid.Bar.Place(BarX, ListY, EmoteWindow.BarWide, EmoteWindow.Arrow, ListHigh - 2 * EmoteWindow.Arrow);

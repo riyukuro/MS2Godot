@@ -49,6 +49,18 @@ public partial class HudTests
         "m_systemAll", "m_event", "m_notice"];
 
     [Test, GameData]
+    public void TheTabsSettingsStandWhereTheirMovieDoes()
+    {
+        var own = new TabHand(false);
+        var movie = new TabRig();
+        movie.Window.AddAdditiveTab();
+        movie.Dialog.Layout(1920, 1080);
+        var e = (AsDisplayObject)movie.DialogHost.Entity;
+        var (w, h) = own.View.CentredSize;
+        Assert.That(((1920 - w) / 2, (1080 - h) / 2), Is.EqualTo((e.x, e.y)).Within(.01), $"the movie is {movie.DialogHost.Get(e, "width")} x {movie.DialogHost.Get(e, "height")}");
+    }
+
+    [Test, GameData]
     public void TheSwitchesOfATabMoveTogetherAsTheOriginals([Values] bool phone)
     {
         var movie = new TabRig();

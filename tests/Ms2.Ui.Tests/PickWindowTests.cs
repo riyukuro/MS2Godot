@@ -207,6 +207,15 @@ public class PickWindowTests
     // ---- all of them
 
     [Test, GameData]
+    public void EachStandsWhereItsMovieDoes()
+    {
+        var symbols = new Symbols(false);
+        var items = new WorldChat(false, 40, 0);
+        Assert.That((SelfActingWindowTests.Astray("symbols", symbols.Hand, symbols.C, symbols.View, ProgressData.Of.Model(70)),
+            SelfActingWindowTests.Astray("items", items.Hand, items.C, items.View, ProgressData.Of.Model(50))), Is.EqualTo(((string)null, (string)null)));
+    }
+
+    [Test, GameData]
     public void AtRestTheyCostNothingAndAGamepadReachesAll([Values] bool phone)
     {
         foreach (var hand in new[] { new Emoticons(phone).Hand, new Symbols(phone).Hand, new WorldChat(phone, 30, 0).Hand })

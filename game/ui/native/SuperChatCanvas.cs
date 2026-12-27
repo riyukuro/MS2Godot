@@ -7,7 +7,9 @@ namespace Ms2Godot.Ui.Native;
 public sealed partial class SuperChatCanvas : PlacedCanvas
 {
     public const string Movie = "uiselectsuperworldchatdialog";
-    const string Dialog = "UISelectSuperWorldChatDialog", Tile = "UISelectSuperWorldChatDialog_ItemRenderer", Bar = "export_scroll", Accept = "export_btn_type_b_186", Note = "m_selectNotice";
+    /// <summary>The free ground above and below the note.</summary>
+    const float NoteMore = 26;
+    const string Dialog = "UISelectSuperWorldChatDialog", Tile = "UISelectSuperWorldChatDialog_ItemRenderer", Bar = "export_scroll_dark", Accept = "export_btn_type_b_186", Note = "m_selectNotice";
     static readonly StringName NodeName = "SuperChatCanvas";
 
     readonly SuperChatWindow win;
@@ -42,7 +44,8 @@ public sealed partial class SuperChatCanvas : PlacedCanvas
         var frame = Frame(pics, Dialog);
         DrawPicture(back, frame, Vector2.Zero);
         foreach (var t in frame.Texts) if (string.IsNullOrEmpty(t.Name)) DrawText(back, t, assets.Str("$s_selectsuperworldchat_title"), Vector2.Zero);
-        DrawWhole(back, Named(Only(pics, Dialog, Note), Note), assets.Str("$s_selectsuperworldchat_use_coupon"), Vector2.Zero);
+        // the note has one line of room in the movie, on a ground with place for more
+        DrawWhole(back, Named(Only(pics, Dialog, Note), Note), assets.Str("$s_selectsuperworldchat_use_coupon"), Vector2.Zero, more: NoteMore);
     }
 
     protected override void DrawRow(int list, int row, RowView v)

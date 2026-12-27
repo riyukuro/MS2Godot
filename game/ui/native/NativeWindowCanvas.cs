@@ -370,21 +370,23 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     /// <summary><see cref="DrawWrapped"/> for a sentence of which all has to show. At the movie's size it stands as there. One the text
     /// size option made too long is given smaller letters and broken anew until its field holds it, so that its lines keep the field's
-    /// whole width; <paramref name="middle"/>: halfway down the field.</summary>
-    protected void DrawWhole(DrawLayer l, PictureText t, string s, Vector2 at, bool middle = false)
+    /// whole width; <paramref name="middle"/>: halfway down the field;
+    /// <paramref name="more"/>: the free room above and below the field, for more lines than it has.</summary>
+    protected void DrawWhole(DrawLayer l, PictureText t, string s, Vector2 at, bool middle = false, float more = 0)
     {
         var style = StyleOf(t);
         var room = t.Rect.Size / t.Scale - new Vector2(4, 4);
         float grown = style.Grown;
         var block = grown <= 1 || string.IsNullOrEmpty(s) ? null : text.Rich(style, Plain(s), t.Rect.Size.X / t.Scale.X, box);
         if (block == null || block.Height <= room.Y && block.Width <= room.X) { if (middle) DrawText(l, t, s, at); else DrawWrapped(l, t, s, at); return; }
+        if (more > 0) (t, middle, room.Y) = (t with { Rect = t.Rect.GrowIndividual(0, more, 0, more) }, true, room.Y + 2 * more / t.Scale.Y);
         while (grown > LeastGrown && (block.Height > room.Y || block.Width > room.X))
         {
             grown = Math.Max(LeastGrown, grown - .05f);
             style = style.Sized(grown);
             block = text.Rich(style, Plain(s), t.Rect.Size.X / t.Scale.X, box);
         }
-        DrawBlock(l, t, style, block, SizeOf(style, block, room, true), at, null, middle && block.Count > 1 ? null : 0);
+        DrawBlock(l, t, style, block, SizeOf(style, block, room, true), at, null, middle && (block.Count > 1 || more > 0) ? null : 0);
     }
     /// <summary>The smallest letters a sentence is broken anew for, as a share of the movie's.</summary>
     const float LeastGrown = .7f;
