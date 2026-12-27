@@ -66,7 +66,7 @@ PLATFORM=android ANDROID_ARCHS="arm64 x86_64" engine/build.sh <work> templates
 
 makes `android_release.apk` and `android_debug.apk` in `<work>/godot/bin`; copy them into the engine folder. It fetches
 the NDK, Gradle and the rest in `engine/android-sdk.txt` by itself, and Gradle takes only files whose SHA-256 is in
-`engine/gradle-verification.xml`. One processor type and one target take about 12 GB of disk with the tools. The
+`engine/gradle-verification.xml`. One processor type and one target take about 10 GB of disk with the tools. The
 libraries with their debug symbols stay in `<work>/godot/platform/android/java/lib/libs`. After a change of the engine
 version, `gradle --write-verification-metadata sha256 generateGodotMonoTemplates` in `platform/android/java`, with an empty
 `GRADLE_USER_HOME`, writes the list again (`gradle/verification-metadata.xml` there).

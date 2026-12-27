@@ -1,6 +1,7 @@
 # What the Android templates and the APK export are built with: every download with its SHA-256 (engine/android-sdk.sh). The
 # versions are the ones Godot 4.8 asks for (platform/android/java/app/config.gradle, misc/scripts/install_*.py). Google
-# publishes SHA-1 sums (repository2-3.xml), Eclipse Temurin and Gradle SHA-256 ones: each archive was compared with those.
+# publishes SHA-1 sums (repository2-3.xml), Eclipse Temurin, Gradle and AccessKit's release SHA-256 ones: each archive was
+# compared with those. Swappy's release has none.
 # Fields: <set: export = needed to export and sign, build = needed for the templates too> <name> <folder> <folder inside the
 # archive, or -> <address> <sha256>
 export jdk            jdk                        jdk-17.0.21.1+2 https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz 0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4
