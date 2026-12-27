@@ -5,7 +5,7 @@ namespace Ms2.Ui;
 /// (scaleform.ms2.controls.dialog.LoginDialog). What the client does with the answers (the login request, the connect)
 /// is the host's: <see cref="Connect"/>, <see cref="EndPopdown"/>.
 /// </summary>
-public sealed class LoginDialogController : UiController
+public sealed partial class LoginDialogController : UiController
 {
     public override string Movie => "uilogindialog";
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uilogindialog.cpp:170)
@@ -51,11 +51,16 @@ public sealed class LoginDialogController : UiController
     /// </summary>
     public override void OnLoadComplete()
     {
-        if (Host.Get(Host.Entity, "m_inputPW") is { } pw) Host.Set(pw, "displayAsPassword", true);
+        if (Native == null && Host.Get(Host.Entity, "m_inputPW") is { } pw) Host.Set(pw, "displayAsPassword", true);
         var kept = Kept;
         Kept = null;
         SaveId = kept?.SaveId ?? SavedId.Length > 0;
         SaveIdChanged?.Invoke(SaveId);
+        if (Native != null)
+        {
+            Native.Fill(kept?.Id ?? SavedId, kept?.Password ?? "", SaveId);
+            return;
+        }
         Host.Invoke(Host.Entity, "initData", kept?.Id ?? SavedId, SaveId, true, RegionCode);
         if (kept is not { } input) return;
         SetInputText("m_inputID", input.Id);
@@ -107,20 +112,28 @@ public sealed class LoginDialogController : UiController
     /// <summary>FUN_1419e2690 (uilogindialog.cpp:476-482): m_chkLocaledName selected again.</summary>
     public void SelectLocaleName()
     {
-        if (Host.Get(Host.Entity, "m_chkLocaledName") is { } box) Host.Set(box, "selected", true);
+        if (Native != null) Native.SelectLocaleName();
+        else if (Host.Get(Host.Entity, "m_chkLocaledName") is { } box) Host.Set(box, "selected", true);
     }
 
     /// <summary>vfunc_13 (uilogindialog.cpp:310-327): Enter -> onEnterKey.</summary>
-    public void EnterKey() => Host.Invoke(Host.Entity, "onEnterKey");
+    public void EnterKey()
+    {
+        if (Native != null) Native.Enter(); else Host.Invoke(Host.Entity, "onEnterKey");
+    }
 
     /// <summary>vfunc_13 (uilogindialog.cpp:310-327): Tab -> onTabKey.</summary>
-    public void TabKey() => Host.Invoke(Host.Entity, "onTabKey");
+    public void TabKey()
+    {
+        if (Native != null) Native.Tab(); else Host.Invoke(Host.Entity, "onTabKey");
+    }
 
     /// <summary>ShowConnectFailure (uilogindialog.cpp:500-507): failConnect, popup, only with the dialog's movie loaded (m_30).</summary>
     public void ShowConnectFailure()
     {
         Connecting = false;
         if (Host?.Entity == null) return;
+        if (Native != null) { Native.Popup(); return; }
         Host.Invoke(Host.Entity, "failConnect");
         Host.Invoke(Host.Entity, "popup");
     }
@@ -132,17 +145,18 @@ public sealed class LoginDialogController : UiController
     /// </summary>
     public void Popdown()
     {
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "popdown");
+        if (Host?.Entity == null) return;
+        if (Native != null) Native.Popdown(); else Host.Invoke(Host.Entity, "popdown");
     }
 
     /// <summary>FUN_1419e2370 (uilogindialog.cpp:438-446): m_inputID's text.</summary>
-    public string Id => InputText("m_inputID");
+    public string Id => Native != null ? Native.Id?.Text ?? "" : InputText("m_inputID");
 
     /// <summary>FUN_1419e2450 (uilogindialog.cpp:449-457): m_inputPW's text.</summary>
-    public string Password => InputText("m_inputPW");
+    public string Password => Native != null ? Native.Password?.Text ?? "" : InputText("m_inputPW");
 
     /// <summary>The locale name box's state (SendLoginRequest, uilogindialog.cpp:208-216: m_chkLocaledName->IsSelected()).</summary>
-    public bool LocaleName => Host?.Entity != null && Host.Get(Host.Entity, "m_chkLocaledName") is { } box && Host.Get(box, "selected") is true;
+    public bool LocaleName => Native != null ? Native.LocaleName : Host?.Entity != null && Host.Get(Host.Entity, "m_chkLocaledName") is { } box && Host.Get(box, "selected") is true;
 
     string InputText(string member) =>
         Host?.Entity != null && Host.Get(Host.Entity, member) is { } input && Host.Get(input, "text") is string s ? s : "";

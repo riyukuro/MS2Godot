@@ -3965,4 +3965,10 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>Systemfehler {0}</value>
   </data>
+  <data name="$s_ms2godot_login_save_name" xml:space="preserve">
+    <value>Namen merken</value>
+  </data>
+  <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
+    <value>Mit Regionsnamen anmelden (z. B. userKR)</value>
+  </data>
 </root>

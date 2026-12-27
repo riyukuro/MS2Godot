@@ -3965,4 +3965,10 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>Erreur système {0}</value>
   </data>
+  <data name="$s_ms2godot_login_save_name" xml:space="preserve">
+    <value>Garder le nom</value>
+  </data>
+  <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
+    <value>Connexion par nom régional (ex. userKR)</value>
+  </data>
 </root>

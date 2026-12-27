@@ -66,8 +66,8 @@ public partial class LoginScene : Control, ILanguageScene
         RenderingServer.SetDefaultClearColor(clear);
 
         MouseFilter = MouseFilterEnum.Ignore;   // the movie view takes the mouse as unhandled input
+        StartArts();
         AddBackground(window, args.Contains(Flag.FLOW_SHOTS) || shotDir != null);
-        if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the login movies run interpreted");
         Controller.RegionCode = Ms2.Formats.Options.GameOptionLocale.RegionCode(LobbyFeatures.RegionOf(packs));
         Controller.Connect += () => GD.Print("login: OnConnect");
         // UILoginDialog::OnConnect: the scene's movie and the dialog fade and pop down; the dialog's popdown end connects
@@ -109,8 +109,8 @@ public partial class LoginScene : Control, ILanguageScene
     {
         if (on && dialog != null && Controller.Host?.Entity != null)
         {
-            var idField = Controller.Host.Child("m_inputID");
-            if (idField != null) Controller.Host.Set(idField, "text", "");
+            if (Controller.Native is { } form) form.Id.SetText("");
+            else if (Controller.Host.Child("m_inputID") is { } idField) Controller.Host.Set(idField, "text", "");
         }
         if (ServerList != null && !ServerList.IsClosed) ServerList.BuildServerList();
     }
@@ -132,6 +132,7 @@ public partial class LoginScene : Control, ILanguageScene
         if (background != null) LoginBackground.Fit(background, window, backgroundSize);
         sceneMovie?.Relayout(window);
         dialog?.Relayout(window);
+        RelayoutPhone();
         serverListDialog?.Relayout(window);
     }
 
@@ -169,7 +170,7 @@ public partial class LoginScene : Control, ILanguageScene
     {
         if (options == null)
         {
-            AddChild(options = new FrontEndOptions(assets, global::Ms2Godot.Flow.GameFlow.SceneIdFor(global::Ms2Godot.Flow.GameFlow.State.Login)));
+            AddChild(options = new FrontEndOptions(assets, global::Ms2Godot.Flow.GameFlow.SceneIdFor(global::Ms2Godot.Flow.GameFlow.State.Login)) { WindowsChanged = DrawingChanged });
         }
         options.Open();
     }
@@ -225,6 +226,7 @@ public partial class LoginScene : Control, ILanguageScene
         if (Scene.Passport) Scene.EndPopdown += PassportConnect;
         Scene.Enter();
         if (background != null) Scene.BackgroundLoaded();
+        NeedMovieCode();
         sceneMovie = new MovieDialog(assets, Scene, model, window);
         AddChild(sceneMovie);
         if (background != null) Scene.SceneShown();
@@ -274,8 +276,7 @@ public partial class LoginScene : Control, ILanguageScene
         Controller.SavedId = Ms2.Formats.Options.StreamerMode.LoginSavedId(GameOptions.Current.ConnectOption.UserName ?? "", Settings.StreamerMode);   // OnLoadComplete: no id given at start-up, so GameOption's saved id
         Controller.Kept = kept;
         kept = null;
-        dialog = new MovieDialog(assets, Controller, model, window);
-        AddChild(dialog);
+        AddChild(dialog = NewLoginDialog());
     }
 
     /// <summary>OnGameExit (FUN_1418fc760, uichatballoon.cpp:467): FUN_140d73bc0(0x288 s_msg_game_over, 0x17, 0, "gameexit");
@@ -319,6 +320,7 @@ public partial class LoginScene : Control, ILanguageScene
                 + "; DirectQuestFindParty " + (LobbyFeatures.IsEnabled(assets.Packs, FeatureTable.Names[0xdc - 1]) ? "on" : "off"));
         ServerList = c;
         if (dialog != null) dialog.Visible = false;
+        NeedMovieCode();
         serverListDialog = new MovieDialog(assets, c, model, GetViewportRect().Size);
         AddChild(serverListDialog);
         return c;
@@ -396,6 +398,7 @@ public partial class LoginScene : Control, ILanguageScene
     {
         TitleEvents();
         Scene.Tick();       // UISceneLogin::vfunc_15
+        FollowKeyboard();
         if (shotDir == null) return;
         frames++;
         if (frames == 90) Save("login_default.png");
