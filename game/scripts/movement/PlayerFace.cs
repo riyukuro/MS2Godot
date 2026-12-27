@@ -106,7 +106,8 @@ public partial class Player
     /// </summary>
     void BodyTextKeys(double dt)
     {
-        bodyKeys.NewStep();
+        if (!keysTold) { bodyKeys.NewStep(); Mount?.Keys.NewStep(); }   // what ended when an input asked is this step's too
+        keysTold = false;
         MountTextKeys();
         if (Anims == null || Anim == null || string.IsNullOrEmpty(CurrentAnim)) return;
         if (faceKeyAnim != CurrentAnim) { faceKeyAnim = CurrentAnim; EffectKeys.Activated(CurrentAnim); }   // PCBase::AnimActivated
@@ -134,6 +135,20 @@ public partial class Player
         double ago = gameTime - playedAt - (playedSpeed > 0 ? bodyKeys.EndTime / playedSpeed : 0);
         sequenceEndedAt = gameTime - Math.Clamp(ago, bodyKeys.EndAgo, bodyKeys.EndAgo + dt);
     }
+
+    /// <summary>
+    /// The keys that wait are told now and not first by the next step: in the original a frame's keys are told in that frame, so an
+    /// input of the next one, such as a press that casts another skill, never comes before them. Without this the attack point of
+    /// the frame before the press was lost with the cast it belongs to.
+    /// </summary>
+    public void TellWaitingKeys()
+    {
+        if (bodyKeys.Taking || !bodyKeys.Any && Mount is not { Keys: { Any: true, Taking: false } }) return;
+        BodyTextKeys(0);
+        keysTold = true;
+    }
+
+    bool keysTold;   // TellWaitingKeys ran since the last step
 
     /// <summary>StateSkill's part of a key (stateskill.cpp:778-1048): only the cast's own sequence has one. The live session's handler
     /// takes it whole (<see cref="SkillKey"/>), else the body's skill moves do.</summary>
@@ -164,7 +179,6 @@ public partial class Player
     void MountTextKeys()
     {
         var m = Mount;
-        m?.Keys.NewStep();
         if (m?.Anim == null || string.IsNullOrEmpty(m.Current)) { mountKeyAnim = null; return; }
         if (mountKeyAnim != m.Current) { mountKeyAnim = m.Current; MountEffectKeys.Activated(m.Current); }
         if (!m.Keys.Any) return;
