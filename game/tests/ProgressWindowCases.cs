@@ -29,7 +29,7 @@ abstract class TableCase : ProgressCase
     protected async Task Walk(params (string Name, double X, double Y, bool Press)[] steps)
     {
         await D.Look("first");
-        if (!Settings.OriginalInventory) return;
+        if (!D.WalksAlong) return;
         foreach (var (name, x, y, press) in steps)
         {
             await D.On(x, y, press);
@@ -281,9 +281,10 @@ sealed class AbilityCase : TableCase
     public override async Task Pictures()
     {
         await D.Look("first");
-        if (!Settings.OriginalInventory) return;
+        if (!D.WalksAlong) return;
         await States();
-        await Walk(("ability-tip", 184, 123, false), ("add-over", 184, 172, false), ("kind-tip", 90, 120, false), ("info-tip", 744, 752, false));
+        // the emblem's box is left out: it stands over the emblem here, beside it in the movie
+        await Walk(("ability-tip", 184, 123, false), ("add-over", 184, 172, false), ("info-tip", 744, 752, false));
     }
 }
 
