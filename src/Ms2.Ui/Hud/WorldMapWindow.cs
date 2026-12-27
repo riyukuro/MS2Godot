@@ -253,7 +253,7 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
 
     /// <summary>The state a part of the window is drawn in, by the name of the picture's own part.</summary>
     public string StateOf(WorldMapHit h, bool enabled = true) => !enabled ? "disabled"
-        : pressed == h && h.Part is (WorldMapSpot.ListThumb or WorldMapSpot.MissionToggle) ? "down"
+        : pressed == h && h.Part == WorldMapSpot.ListThumb ? "down"
         : hover != h ? "up" : pressed == h && !strayed ? "down" : h == changed ? "up" : "over";
     public string StateOf(WorldMapHit h, bool selected, bool enabled) => (selected ? "selected_" : "") + (selected && h.Part == WorldMapSpot.Island
         ? hover == h && pressed == h ? "down" : hover == h || h.Index == warmTab ? "over" : "up" : StateOf(h, enabled));

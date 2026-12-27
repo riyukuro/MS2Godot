@@ -875,10 +875,64 @@ public partial class WorldMapTests
         foreach (var a in new[] { movie, window }) { var (x, y, w, h) = window.W.Box(new(WorldMapSpot.Settings)); a.Click(x + w / 2, y + h / 2); }
         Play(WorldMapSpot.Filter, 0);
         // the plain buttons
-        foreach (var part in new[] { WorldMapSpot.Settings, WorldMapSpot.MissionToggle, WorldMapSpot.RewardNext, WorldMapSpot.RewardPrev }) Play(part, 0);
+        foreach (var part in new[] { WorldMapSpot.Settings, WorldMapSpot.RewardNext, WorldMapSpot.RewardPrev }) Play(part, 0);
         TestContext.Out.WriteLine(string.Join("\n", rows));
         Assert.That(rows.Count(r => r.Contains("movie none")), Is.Zero, "the movie's parts were found");
         Assert.That(rows.Where(r => r[0] == '!'), Is.Empty);
+    }
+
+    /// <summary>The button that shows and hides the exploration plays its press to the end, let go early, left or come back to; only then
+    /// it takes the look of the moment, and a new press starts anew: here as in the movie, which gains a tick with each move or click.</summary>
+    [Test]
+    [GameData]
+    public void TheExplorationButtonPlaysItsPressToTheEnd()
+    {
+        var (movie, window) = Both();
+        foreach (var a in new[] { movie, window }) { a.C.OnWorldmap(Signs()); a.Drain(); a.Pass(120); }
+        var hit = new WorldMapHit(WorldMapSpot.MissionToggle);
+        var b = window.W.Box(hit);
+        double x = b.X + b.Width / 2, y = b.Y + b.Height / 2;
+        void All(Action<Atlas> act) { act(movie); act(window); }
+        All(a => { a.Move(x, y); a.Pass(40); });
+        AsMovieClip button = null;
+        for (var d = movie.P.MouseTarget(movie.Entity.x + x, movie.Entity.y + y); d != null && button == null; d = d.Parent)
+            if (d is AsMovieClip { totalFrames: > 10 } m && StateName.IsMatch(m.currentLabel ?? "")) button = m;
+        Assert.That(button, Is.Not.Null, "the movie's button");
+        // how long a press plays: a held one
+        int press = 0;
+        All(a => a.P.MouseButton(true));
+        for (int i = 1, at = -1; i <= 80; i++) { All(a => a.Pass(1)); if (button.currentFrame != at) (press, at) = (i, button.currentFrame); }
+        All(a => a.P.MouseButton(false));
+        Assert.That(press, Is.InRange(20, 60), "ticks a press plays");
+
+        var (play, shown, last, since, wrong, tick, apart, most) = (new PressPlay(), "up", "", 0, new List<string>(), 0, 0, 0);
+        void Begin(string state) { if (state != null && (state != shown || state == "down")) (shown, since) = (state, 0); }
+        void Do(string what, int ticks, Action<Atlas> act)
+        {
+            for (int i = 0; i < ticks; i++, tick++)
+            {
+                if (i == 0) All(act); else All(a => a.Pass(1));
+                string asked = window.W.StateOf(hit);
+                if (asked != last) Begin(play.Ask(last = asked, shown == "down" && since < press));
+                else if (++since == press && shown == "down") Begin(play.Ended());
+                string movies = button.currentLabel == "release" ? "down" : button.currentLabel;
+                if (movies != shown) wrong.Add($"{what}, tick {i}: movie {movies}, window {shown}");
+                most = Math.Max(most, apart = movies != shown ? apart + 1 : 0);
+            }
+        }
+        void Away(int ticks) => Do("away", ticks, a => a.To(400, 700));
+        void On(int ticks) => Do("on it", ticks, a => a.To(x, y));
+        void Down(int ticks) => Do("pressed", ticks, a => { a.P.MouseButton(true); a.Pass(1); });
+        void Up(int ticks) => Do("let go", ticks, a => { a.P.MouseButton(false); a.Pass(1); });
+        Away(80); On(40); Down(60); Up(60); Away(60);   // held long
+        On(40); Down(5); Away(60); On(60); Up(60); Away(60);   // left while held, come back
+        On(40); Down(5); Away(60); Up(60);   // left while held, let go beside it
+        On(40); Down(5); Away(5); On(60); Up(60); Away(60);   // gone and back while it plays
+        On(40); Down(4); Up(4); Away(60); On(40);   // a quick click, gone at once
+        Down(4); Up(40); Away(60); On(5);   // a quick click, gone later
+        Down(4); Up(4); Down(4); Up(60);   // two clicks
+        TestContext.Out.WriteLine($"a press plays {press} ticks, {tick} looked at, not the same: {wrong.Count}");
+        Assert.That(most, Is.LessThan(4), string.Join("\n", wrong));
     }
 
     /// <summary>The fields of the island in the sky throw a shadow where the movie's do; the clouds round it throw none.</summary>

@@ -373,7 +373,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         DrawFitted(missions, Named(own, "m_rate"), win.MissionRate, MissionsAt);
         DrawFitted(missions, Named(own, "m_count"), win.MissionCount, MissionsAt);
         DrawRich(missions, Named(own, "m_desc"), win.MissionText, MissionsAt, null, false, true);
-        Show(toggle, StateOf(new(WorldMapSpot.MissionToggle)));
+        ShowPress(toggle, StateOf(new(WorldMapSpot.MissionToggle)));
         Show(prev, StateOf(new(WorldMapSpot.RewardPrev), win.HasPrev));
         Show(next, StateOf(new(WorldMapSpot.RewardNext), win.HasNext));
         bool reward = win.RewardSlot.Length > 0;
