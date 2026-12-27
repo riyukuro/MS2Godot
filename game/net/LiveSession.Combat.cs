@@ -5627,6 +5627,7 @@ public partial class LiveSession
                 int n = int.Parse(step[11..]), frame = 0, packets = 0;
                 var seen = new List<string>();
                 var plays0 = new Dictionary<int, int>();
+                var plays = new Dictionary<int, int>();   // the last count seen: the other client may leave before the frames are over
                 live.OtherSkillUseSeen = u =>
                 {
                     packets++;
@@ -5638,11 +5639,13 @@ public partial class LiveSession
                 for (; frame < n; frame++)
                 {
                     await frames(1);
+                    foreach (int id in plays0.Keys)
+                        if (live.remote?.PcOf(id) is { } seenPc) plays[id] = seenPc.SkillPlays;
                     if (frame % 20 == 0) Shot($"watch_{frame:D4}.png");
                 }
                 live.OtherSkillUseSeen = null;
                 int played = 0;
-                foreach (var (id, p0) in plays0) played += (live.remote?.PcOf(id)?.SkillPlays ?? p0) - p0;
+                foreach (var (id, p0) in plays0) played += plays.GetValueOrDefault(id, p0) - p0;
                 GD.Print($"live: combat {step}: {packets} SkillUse packets of others, {played} casts played by their PCs (from the first packet on), " +
                     $"skills {string.Join(' ', seen)}");
                 continue;
