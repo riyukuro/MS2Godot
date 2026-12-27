@@ -330,7 +330,6 @@ public sealed partial class NativePictures
 {
     readonly NativeArt art;
     readonly string movie;
-    internal string Movie => movie;
     /// <summary>The data is the global client's.</summary>
     public bool Global => Ms2.Ui.LobbyFeatures.RegionOf(art.Assets.Packs) == 2;
     readonly Dictionary<(string Symbol, int Frame, Transform2D Place, int Nested, string Part, string Within, int Outer), NativePicture> cache = new();
