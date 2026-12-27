@@ -595,8 +595,23 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
     public bool AvatarShown { get; private set; }
     /// <summary>The hints for turning and zooming show while the mouse is on the picture's field.</summary>
     public bool AvatarHints => AvatarShown && (turning || hover.Part == CharacterSpot.Avatar);
-    void ICharacterWindow.ShowAvatar(bool on) { AvatarShown = on; turning = false; Mark(CharacterDirty.Avatar); }
+    void ICharacterWindow.ShowAvatar(bool on) { AvatarShown = on; Turn(false); Mark(CharacterDirty.Avatar); }
     bool turning;
+    void Turn(bool on)
+    {
+        turning = on;
+        PointAt();
+    }
+
+    // the movie shows the turning cursor for either button on the picture, though the left one turns nothing
+    bool turnCursor;
+    void PointAt()
+    {
+        bool on = turning || pressed.Part == CharacterSpot.Avatar && AvatarShown;
+        if (on == turnCursor) return;
+        turnCursor = on;
+        CursorDelegate.Turns(on);
+    }
 
     // ---- the window
 
@@ -777,6 +792,7 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
         if (to == pressed) return;
         Mark(PartDirty(pressed) | PartDirty(to));
         pressed = to;
+        PointAt();
     }
 
     public void MouseMove(double x, double y)
@@ -823,7 +839,7 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
     public void MouseGone()
     {
         var from = pressed;
-        turning = false;
+        Turn(false);
         SetHover(CharacterHit.None);
         Mark(CharacterDirty.Avatar);
         DropBar();
@@ -981,7 +997,8 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
         rightPressed = at.Part == CharacterSpot.Slot ? slots[at.Index].Binding : null;
         rightPressedItem = rightPressed != null ? ItemAt(rightPressed) : 0;
         if (at.Part != CharacterSpot.Avatar || !AvatarShown) return;
-        turning = true; turnX = x; turnY = y;
+        (turnX, turnY) = (x, y);
+        Turn(true);
         Hovered?.Invoke(hover, hover);
         Report?.Invoke("onAvatarMouseDown", new object[] { 1 });
     }
@@ -993,7 +1010,7 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
         rightPressed = null;
         if (turning)
         {
-            turning = false;   // it stays as the last mouse move left it, also when let go beside the window
+            Turn(false);   // it stays as the last mouse move left it, also when let go beside the window
             MouseMove(x, y);
             Mark(CharacterDirty.Avatar);
             return;
