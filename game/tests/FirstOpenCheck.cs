@@ -17,7 +17,7 @@ namespace Ms2Godot.Tests;
 /// worked (the rest it waited), and the longest frame of the next 20.
 /// <para>It fails when a table of the windows (<see cref="WindowTables"/>) was not read when the loading screen went: the open would
 /// wait for it. The times are only written down, they depend on what else the PC does.</para>
-/// <para>Args after `--`: --field XBLOCK; --window-ui=native|classic.</para>
+/// <para>Args after `--`: --field XBLOCK; --window-ui=native|classic; --load-only ends when the field is there.</para>
 /// </summary>
 public partial class FirstOpenCheck : Node
 {
@@ -81,6 +81,7 @@ public partial class FirstOpenDriver : Node
         bool read = reads.IsCompletedSuccessfully;
         GD.Print($"first open: field ready after {Godot.Time.GetTicksMsec() - start} ms, the windows' tables are {(read ? "read" : "NOT read")}");
 
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--load-only") >= 0) return read;
         var toggle = typeof(HudScene).GetMethod("GameMenuToggle", Private)!;
         var ids = GameMenuBindings.BoundUiIds.OrderBy(i => i == WorldMapController.UiId ? 0 : 1).ThenBy(i => i).ToArray();
         foreach (int id in ids)
