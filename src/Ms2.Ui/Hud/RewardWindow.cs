@@ -72,7 +72,7 @@ public abstract class RewardWindow : IDrawnWindow
     public bool Pressing => pressed.Part != RewardPart.None || Grip is { Held: true };
     /// <summary>Turns the character of a window that shows one.</summary>
     protected FigureGrip Grip;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool TooltipWaits => Grip is { Held: true } || pressed.Part != RewardPart.None && !strayed && hover == pressed;
     public virtual bool Counting => List is { Repeating: true };
     public virtual bool Idles => false;
 
@@ -235,11 +235,10 @@ public abstract class RewardWindow : IDrawnWindow
 
     public void MouseUp(double x, double y, bool shift = false)
     {
-        var (from, held, slot) = (pressed, hover, pressedSlot);
+        var (from, slot) = (pressed, pressedSlot);
         LetGo();
         MouseMove(x, y);
         if (from.Part == RewardPart.None) return;
-        if (hover == held && hover != from && hover.Part != RewardPart.None) Hovered?.Invoke(hover, hover);
         // another item can have come into the slot between press and release
         if (hover != from || BindingOf(from) != slot) return;
         if (shift && slot != null) SlotLinked?.Invoke(slot);

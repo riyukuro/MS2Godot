@@ -56,7 +56,8 @@ static class HeldTooltips
         found.Select((f, i) => (f, To: found[(i + 1) % found.Count])).Select(w => ($"{w.f.X:0},{w.f.Y:0} to {w.To.X:0},{w.To.Y:0}", (w.f.X, w.f.Y), (w.To.X, w.To.Y))).ToArray();
 
     /// <summary>With the button held the parts of the two windows explain themselves at the same steps.</summary>
-    public static void AreTheMovies(UiHost movie, UiHost native, NativeWindowHost window, double width, double height)
+    /// <param name="round">Goes back from the last part to the first at the end.</param>
+    public static void AreTheMovies(UiHost movie, UiHost native, NativeWindowHost window, double width, double height, bool round = true)
     {
         void Pass(UiHost h, NativeWindowHost w, int n) { for (int i = 0; i < n; i++) { h.Player.Tick(); w?.Advance(1 / 60.0); } }
         Action<int> onMovie = n => Pass(movie, null, n), onNative = n => Pass(native, window, n);
@@ -71,6 +72,8 @@ static class HeldTooltips
         TestContext.Out.WriteLine("movie:\n" + string.Join("\n", inMovie) + "\nnative:\n" + string.Join("\n", found));
         Assert.That(found, Is.Not.Empty, "the native window explains something");
         var walks = Pairs(found);
+        if (!round) walks = walks[..^1];
+        Assert.That(walks, Is.Not.Empty);
         var (own, theirs) = (Walk(native, w, onNative, walks), Walk(movie, m, onMovie, walks));
         Assert.That(own.Zip(theirs).Where(s => s.First != s.Second).Select(s => $"{s.Second}in the movie, natively {s.First[(s.First.LastIndexOf(':') + 2)..]}"), Is.Empty);
     }
