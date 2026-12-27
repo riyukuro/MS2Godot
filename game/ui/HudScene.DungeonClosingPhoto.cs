@@ -140,6 +140,9 @@ public partial class HudScene
         m.SetStageScale((float)PhoneStageScale(laid.Screen));
     }
 
+    /// <summary>The window was made for another screen: another phone's, or a phone's and there is none now, or the other way round.</summary>
+    internal static bool OtherSizes(PhoneMetrics laid, PhoneMetrics now) => now == null || laid == null ? now != laid : !now.Same(laid);
+
     PhoneMetrics ClosingPhotoMetrics() => PhoneUi.Chosen(GetWindow()) ? PhoneUi.MetricsFor(GetWindow(), (int)ClosingPhotoLayout.Width) : null;
 
     Texture2D ClosingPhotoPicture(DungeonClosingPhotoDialogController c, string url)
@@ -177,8 +180,8 @@ public partial class HudScene
 
         public override void Relayout(PhoneScreen? now)
         {
-            if (Laid == null || !Hud.ClosingPhotoOpen || Hud.closingPhotoMovie == null || Hud.closingPhoto.Native == null) return;
-            if (Hud.ClosingPhotoMetrics()?.Same(Laid) == false) Replace();
+            if (!Hud.ClosingPhotoOpen || Hud.closingPhotoMovie == null || Hud.closingPhoto.Native == null) return;
+            if (OtherSizes(Laid, Hud.ClosingPhotoMetrics())) Replace();
         }
 
         void Replace() => Hud.closingPhotoMovie = Hud.closingPhotoMovie.ReplacedBy(() => Hud.NewClosingPhotoView(Hud.closingPhoto));

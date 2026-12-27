@@ -228,6 +228,22 @@ public partial class DungeonWindowsDriver : Node
             Check(look.GetValue(view) is Ms2Godot.Net.CharacterLook l && l.CharacterId == i + 1, $"{c.Name}: figure {i} is {look.GetValue(view) ?? "the own character"}");
     }
 
+    /// <summary>The photo and the result follow the phone windows' option while they are open: letters and buttons for a finger, or a mouse's.</summary>
+    async Task OtherForm(Case c)
+    {
+        bool was = Of(c).PlacedByOwner;
+        foreach (bool phone in new[] { !Phone, Phone })
+        {
+            Settings.TouchWindows = phone ? TouchOptions.Mode.On : TouchOptions.Mode.Off;
+            Call("RelayoutPhonePlain", new object[] { null });
+            await Seconds(0.8);
+            Check(Of(c) is { } m && Drawn(m) != null && m.PlacedByOwner == phone, $"{c.Name} keeps its form when the option for {(phone ? "fingers" : "a mouse")} is chosen");
+            using (await Picture($"{c.Name}-form-{(phone ? "phone" : "pc")}")) { }
+            if (c.Movie == "closingPhotoMovie") Figures(c, int.Parse(c.Name["photo".Length..]));
+        }
+        Check(was == Phone, $"{c.Name} opens in the other form");
+    }
+
     readonly WorldTimer fieldTimer = new();
     /// <summary>The server's clock, which stands: a timer at rest shows one time.</summary>
     int tick = 1000;
@@ -447,6 +463,7 @@ public partial class DungeonWindowsDriver : Node
         if (c.Shown && c.Name != "lobby") await Timers(c, "native");
         if (c.Movie == "closingPhotoMovie") Figures(c, int.Parse(c.Name["photo".Length..]));
         if (DungeonWindowsCheck.Has("--quick")) { c.Shut(); await Frames(3); return; }
+        if (c.OwnPlace) await OtherForm(c);
 
         // "Original windows" while it is open, both ways
         Settings.OriginalInventory = true;

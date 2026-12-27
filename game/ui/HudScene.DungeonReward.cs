@@ -144,8 +144,8 @@ public partial class HudScene
 
         public override void Relayout(PhoneScreen? now)
         {
-            if (Laid == null || !Hud.DungeonRewardOpen || Hud.dungeonRewardMovie == null || Hud.dungeonReward.Native == null) return;
-            if (Hud.ClosingPhotoMetrics()?.Same(Laid) == false) Replace();
+            if (!Hud.DungeonRewardOpen || Hud.dungeonRewardMovie == null || Hud.dungeonReward.Native == null) return;
+            if (OtherSizes(Laid, Hud.ClosingPhotoMetrics())) Replace();
         }
 
         void Replace() => Hud.dungeonRewardMovie = Hud.dungeonRewardMovie.ReplacedBy(() => Hud.NewDungeonRewardView(Hud.dungeonReward));
