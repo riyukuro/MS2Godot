@@ -2090,11 +2090,18 @@ public sealed partial class FieldBuilder
     /// 275k): 12000 sends 679k, 207k and 200k for 62, 50 and 17 more MultiMeshes; one MultiMesh per 3000-unit cell sends 234k,
     /// 52k and 179k but adds 850 nodes to Tria's load, 8000 adds 126 there for 577k, 32000 adds 14 for 988k.</summary>
     public const long DrawSplit = 12000;
+    /// <summary>A group from this many triangles on is also split while its copies' positions lie further apart than
+    /// <see cref="DrawSpread"/>: a mesh of few triangles laid all over the field is in view from everywhere, for a copy or two of
+    /// it. By the boxes in the default view (tests/DrawCensusCheck.cs) <see cref="DrawSplit"/> alone sends 623k triangles at
+    /// Tria and 283k at Kerning, of which 24k and 39k belong to copies in view.</summary>
+    public const long DrawSplitWide = 1500;
+    /// <summary>The spread in world units a group of <see cref="DrawSplitWide"/> triangles may have.</summary>
+    public const double DrawSpread = 3000;
 
     /// <summary>The colour draws of one opaque mesh of a group: its copies split in compact groups (<see cref="KdSplit"/>), one
     /// MultiMesh each. A MultiMesh is culled as a whole by its box, so one that spans the field sends every copy through the
     /// vertex stage whatever the camera sees; a group's box is culled on its own. A mesh whose copies hold fewer than
-    /// <see cref="DrawSplit"/> triangles stays one MultiMesh. Opaque only: a blended mesh keeps one draw for its alpha sort key.
+    /// <see cref="DrawSplitWide"/> triangles stays one MultiMesh. Opaque only: a blended mesh keeps one draw for its alpha sort key.
     /// The copies keep their transform, colour, fade, trigger and shadow casters (<see cref="AddShadowCells"/>, over every copy
     /// of the mesh, as before); a fade or trigger reaches a copy through its own group's MultiMesh and index.</summary>
     void AddDrawCells(Node3D parent, List<FieldEntity> ents, ModelMesh mesh, Transform3D local, float freezeAt, bool noRecv, uint lightOff, string name,
@@ -2187,27 +2194,52 @@ public sealed partial class FieldBuilder
     public Texture2D BaseTexture(ModelMesh m) => m.Textures.TryGetValue("base", out var n) ? builder.Texture(n) : null;
 
     /// <summary>Splits copies of a mesh of <paramref name="tris"/> triangles at the median of their widest position extent,
-    /// again in each half, until a group holds one copy or fewer than <see cref="DrawSplit"/> triangles.</summary>
+    /// again in each half, until a group holds one copy, fewer than <see cref="DrawSplitWide"/> triangles, or fewer than
+    /// <see cref="DrawSplit"/> within <see cref="DrawSpread"/>.</summary>
     static void KdSplit(List<FieldEntity> l, long tris, List<List<FieldEntity>> outp)
     {
-        if (l.Count < 2 || tris * l.Count < DrawSplit) { outp.Add(l); return; }
-        double x0 = double.MaxValue, y0 = x0, z0 = x0, x1 = double.MinValue, y1 = x1, z1 = x1;
-        foreach (var e in l)
-        {
-            var p = e.Position;
-            x0 = Math.Min(x0, p.X); y0 = Math.Min(y0, p.Y); z0 = Math.Min(z0, p.Z);
-            x1 = Math.Max(x1, p.X); y1 = Math.Max(y1, p.Y); z1 = Math.Max(z1, p.Z);
-        }
-        double dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
-        Func<FieldEntity, double> key = dx >= dy && dx >= dz ? e => e.Position.X : dy >= dz ? e => e.Position.Y : e => e.Position.Z;
-        var sorted = l.OrderBy(key).ToList();
-        int h = sorted.Count / 2;
-        KdSplit(sorted.GetRange(0, h), tris, outp);
-        KdSplit(sorted.GetRange(h, sorted.Count - h), tris, outp);
+        if (l.Count < 2 || tris * l.Count < DrawSplitWide) { outp.Add(l); return; }
+        // every position once: FieldEntity.Position looks its property up by name on every read
+        var at = new (FieldEntity E, Vec3 P)[l.Count];
+        for (int i = 0; i < at.Length; i++) at[i] = (l[i], l[i].Position);
+        KdSplit(at, tris, outp);
     }
 
-    static (int, int, int) CellKey(FieldEntity e) =>
-        ((int)Math.Floor(e.Position.X / ShadowCell), (int)Math.Floor(e.Position.Y / ShadowCell), (int)Math.Floor(e.Position.Z / ShadowCell));
+    static void KdSplit((FieldEntity E, Vec3 P)[] l, long tris, List<List<FieldEntity>> outp)
+    {
+        long all = tris * l.Length;
+        double dx = 0, dy = 0, dz = 0;
+        bool whole = l.Length < 2 || all < DrawSplitWide;
+        if (!whole)
+        {
+            double x0 = double.MaxValue, y0 = x0, z0 = x0, x1 = double.MinValue, y1 = x1, z1 = x1;
+            foreach (var (_, p) in l)
+            {
+                x0 = Math.Min(x0, p.X); y0 = Math.Min(y0, p.Y); z0 = Math.Min(z0, p.Z);
+                x1 = Math.Max(x1, p.X); y1 = Math.Max(y1, p.Y); z1 = Math.Max(z1, p.Z);
+            }
+            dx = x1 - x0; dy = y1 - y0; dz = z1 - z0;
+            whole = all < DrawSplit && Math.Max(dx, Math.Max(dy, dz)) <= DrawSpread;
+        }
+        if (whole)
+        {
+            var group = new List<FieldEntity>(l.Length);
+            foreach (var (e, _) in l) group.Add(e);
+            outp.Add(group);
+            return;
+        }
+        Func<(FieldEntity E, Vec3 P), double> key = dx >= dy && dx >= dz ? c => c.P.X : dy >= dz ? c => c.P.Y : c => c.P.Z;
+        var sorted = l.OrderBy(key).ToArray();
+        int h = sorted.Length / 2;
+        KdSplit(sorted[..h], tris, outp);
+        KdSplit(sorted[h..], tris, outp);
+    }
+
+    static (int, int, int) CellKey(FieldEntity e)
+    {
+        var p = e.Position;
+        return ((int)Math.Floor(p.X / ShadowCell), (int)Math.Floor(p.Y / ShadowCell), (int)Math.Floor(p.Z / ShadowCell));
+    }
 
     /// <summary>When a field loads with shadows off: runtime-drawn entities (triggers, cubes, breakables, interacts) build
     /// hidden shadow cells now so their runtime draw lists stay wired; purely static entities defer until shadows turn on.</summary>
