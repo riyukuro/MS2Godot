@@ -279,4 +279,30 @@ public class NativeSystemTextTests
             Assert.That(r.Shown(), Is.EqualTo(movie.Shown()), "frame " + i);
         }
     }
+
+    /// <summary>When the last warning and quest text are gone the clock that rolls them stands still: nothing is drawn any more.</summary>
+    [Test, GameData]
+    public void AfterTheLastLineNothingIsDrawn()
+    {
+        var r = new Rig(true, false);
+        var lines = r.C.Native;
+        r.C.ShowMessage("a warning", Warning, 0);
+        r.C.ShowMessage("a quest", SystemTextController.Quest, 0);
+        for (int i = 0; i < 3000; i++) r.Frame();
+        Assert.That(r.Shown(), Is.Empty);
+        lines.Drawn();
+        for (int i = 0; i < 1000; i++) { r.Frame(); Assert.That(lines.Dirty, Is.False, "frame " + i); }
+    }
+
+    /// <summary>From a phone's places back to the client's every text is written again, once.</summary>
+    [Test, GameData]
+    public void BackToTheClientsPlacesTheTextsAreWrittenAgain()
+    {
+        var lines = new Rig(true, false).C.Native;
+        lines.TakeAnew();
+        lines.PhoneRoom = new Ms2.Ui.Phone.NoticeRoom();
+        Assert.That(lines.TakeAnew(), Is.False);
+        lines.PhoneRoom = null;
+        Assert.That((lines.TakeAnew(), lines.TakeAnew()), Is.EqualTo((true, false)));
+    }
 }

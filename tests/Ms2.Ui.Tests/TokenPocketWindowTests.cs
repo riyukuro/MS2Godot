@@ -315,6 +315,10 @@ public class TokenPocketWindowTests
         Assert.That((drags, b.Pc.Pressed.Part), Is.EqualTo((0, default(TokenPocketHit).Part)), "a row is not held");
         b.Pc.MouseUp(x, y);
         Assert.That((drags, drops), Is.EqualTo((0, 0)));
+        var close = TokenPocketWindow.Close;
+        b.Pc.MouseDown(close.X + close.W / 2, close.Y + close.H / 2);
+        b.Pc.MouseGone();
+        Assert.That((drags, drops), Is.EqualTo((0, 0)), "nor does the close button");
         b.Pc.MouseDown(40, 12);
         b.Pc.MouseUp(40, 12);
         b.Pc.MouseUp(40, 12);
@@ -338,6 +342,7 @@ public class TokenPocketWindowTests
             if (b.Row(currency) == null) continue;
             var name = b.Row(currency).Texts[^1];
             nameAt.Add(name.X);
+            foreach (var sign in b.Row(currency).Icons) Assert.That(name.X, Is.GreaterThanOrEqualTo(sign.Box.Right), "beside its sign");
             b.Row(currency).Tap();
             b.Phone.Settle();
             Assert.That(b.Phone.Opened, Is.EqualTo(currency));
@@ -347,5 +352,29 @@ public class TokenPocketWindowTests
         }
         Assert.That(told, Is.Positive);
         Assert.That((places.Distinct().Count(), nameAt.Distinct().Count()), Is.EqualTo((1, 1)), string.Join(", ", places) + " / " + string.Join(", ", nameAt));
+    }
+
+    /// <summary>A screen with room below the rows: the panel stands as with its longest text open, stays there and never leaves the screen.</summary>
+    [Test, GameData]
+    public void APanelWithRoomBelowKeepsItsPlaceWhenARowOpens()
+    {
+        int taller = 0;
+        for (int height = 1080; height <= 2600; height += 40)
+        {
+            var b = new Bench(phone: true, features: [], starPoint: false, screen: new PhoneScreen(3120, height, 512));
+            b.Phone.Settle();
+            var shut = b.Phone.Popup.Box;
+            foreach (int currency in AllCurrencies)
+            {
+                if (b.Row(currency) == null) continue;
+                b.Row(currency).Tap();
+                b.Phone.Settle();
+                var box = b.Phone.Popup.Box;
+                Assert.That(box.Y, Is.EqualTo(shut.Y), $"{height} open {currency}");
+                Assert.That(box.Bottom, Is.LessThanOrEqualTo(b.Phone.M.SafeBottom - b.Phone.M.Gap), $"{height} open {currency}");
+                if (box.H > shut.H) taller++;
+            }
+        }
+        Assert.That(taller, Is.Positive);
     }
 }
