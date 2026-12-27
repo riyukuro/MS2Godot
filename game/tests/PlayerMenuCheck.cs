@@ -258,6 +258,36 @@ public partial class PlayerMenuDriver : WindowDriver
             await Seconds(0.8);
             Check(IsOpen && Canvas == null == original, "and the next one opens in the chosen form");
             await Shot("switched");
+            await Signs(original);
         }
+    }
+
+    readonly System.Collections.Generic.Dictionary<string, double> movieSigns = new();
+    /// <summary>The job's sign and the trophy's stand as far left of a name and a number as in the movie, whatever their length.</summary>
+    async Task Signs(bool original)
+    {
+        foreach (var (name, number) in new[] { ("Al", 7), ("Adventurer", 1234), (LongName, 1234567) })
+        {
+            Player(name, 500, number);
+            await Away();
+            await Seconds(0.8);
+            var (at, (ink, near)) = (Corner(), await Drawn(Movie));
+            await Shot("signs " + name);
+            foreach (var (what, top, high) in new[] { ("job sign", 147.0, 14.0), ("trophy sign", 163.0, PlayerMenuWindow.ProfileHead - 163) })
+            {
+                double sign = ink($"{name} {what}", at.X + 3, at.Y + top, PlayerMenuWindow.Width - 6, high, 60).Position.X - at.X;
+                GD.Print(FormattableString.Invariant($"   {(original ? "movie" : "own")} {name}: the {what} at {sign:0.0}"));
+                if (original) movieSigns[name + what] = sign;
+                else Same($"{name}: the {what} beside its text as in the movie", sign, movieSigns[name + what], near + 0.6);
+            }
+        }
+    }
+
+    /// <summary>The menu's corner on its stage, in both forms.</summary>
+    Vector2 Corner()
+    {
+        if (Win is { } w) return new((float)w.X, (float)w.Y);
+        var b = ((AsDisplayObject)Menu.ShownList).GetBounds(null);
+        return new((float)b.X, (float)b.Y);
     }
 }

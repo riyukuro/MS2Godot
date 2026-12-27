@@ -23,7 +23,7 @@ public sealed partial class PlayerMenuCanvas : NativeWindowCanvas
     /// <summary>The movie's measures: a line's picture is this much wider than drawn; the words of a line begin so far in; the
     /// picture's box; the middle the name and the trophies stand on, with a sign so far left of them.</summary>
     const float LineScale = 187f / 107, TextX = 3, TextWidthOfLine = 181, PictureX = 46, PictureY = 21, PictureSize = 107;
-    const float NameMiddle = 107, SignLeft = 19, NameY = 140, JobY = 147, HeadRoom = 164;
+    const float NameMiddle = 107, SignLeft = 21, NameY = 140, JobY = 147, HeadRoom = 164;
     static readonly Transform2D LineSize = new(new Vector2(LineScale, 0), new Vector2(0, 1), Vector2.Zero);
 
     readonly PlayerMenuWindow win;
@@ -153,7 +153,10 @@ public sealed partial class PlayerMenuCanvas : NativeWindowCanvas
         DrawCentred(trophy with { Rect = new Rect2(trophy.Rect.Position - new Vector2(0, over), trophy.Rect.Size) }, h.Trophy);
     }
 
-    float SignX(PictureText t, string s) => MathF.Round(NameMiddle - Math.Min(TextWidth(t, s), HeadRoom) / 2) - SignLeft;
+    /// <summary>Where a text's sign stands: by the width the movie lays the text out with, or by the letters' own when they are
+    /// larger; a half goes to the left.</summary>
+    float SignX(PictureText t, string s) =>
+        MathF.Ceiling(NameMiddle - Math.Min(Math.Max(TextWidth(t, s), (float)LaidOut(t, s)), HeadRoom) / 2 - .5f) - SignLeft;
     void DrawCentred(PictureText t, string s) =>
         DrawTextWithin(head, t with { Rect = new Rect2(NameMiddle - HeadRoom / 2 - 2, t.Rect.Position.Y, HeadRoom + 4, t.Rect.Size.Y) }, s, Vector2.Zero, HeadRoom);
 
