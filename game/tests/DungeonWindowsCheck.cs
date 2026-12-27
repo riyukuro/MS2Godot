@@ -49,7 +49,7 @@ public partial class DungeonWindowsDriver : Node
     const double LeastMm = 7;
 
     /// <summary>One window: how it opens, the field its movie stands in, and where its entity stands beside the movie's (window units).</summary>
-    sealed record Case(string Name, string Movie, Action Open, Action Shut, double Dx = 0, double Dy = 0, bool Shown = false);
+    sealed record Case(string Name, string Movie, Action Open, Action Shut, double Dx = 0, double Dy = 0, bool Shown = false, bool OwnPlace = false);
 
     public Vector2I Wanted;
     public bool Phone;
@@ -150,6 +150,25 @@ public partial class DungeonWindowsDriver : Node
             Call("OpenTriggerTimer", fieldTimer);
             Field<TriggerTimerDialogController>("triggerTimer").ServerTick = () => tick;
         }, () => Call("CloseTriggerTimer"), Shown: true);
+        foreach (int members in new[] { 4, 10, 1 })
+            yield return new("photo" + members, "closingPhotoMovie", () => Photo(members), () => Call("CloseClosingPhotoAtOnce"), OwnPlace: true);   // the movie counts its ground, which reaches over the stage's edges
+        foreach (var c in Rewards()) yield return c;
+    }
+
+    /// <summary>The names and lines of the photo's members: short, long, and none.</summary>
+    static readonly string[] names = ["Ayla", "WWWWWWWWWWWW", "Mister Longname", "Bo", "Sunflower", "Q", "Nightingale", "Trianglehat", "Penguin", "Marshmallow"];
+    static readonly int[] jobs = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+    /// <summary>The server's photo of a dungeon's members, whose time does not run out.</summary>
+    void Photo(int members)
+    {
+        var w = (DungeonClosingPhotoWindow)Call("ClosingPhotoWindow");
+        w.NowMs = static () => 1000;
+        w.FindPlayer = static id => new ClosingActor(id, names[id - 1], jobs[id - 1]);
+        w.OpenReward = static () => { };
+        w.Refused = static () => { };
+        Call("OnDungeonClosingPhoto", (byte)0,
+            Enumerable.Range(1, members).Select(static i => new ClosingPhotoEntry(i, i - 2, i % 8, i == 4 ? 0 : 1234567L * i)).ToList());
     }
 
     readonly WorldTimer fieldTimer = new();
@@ -165,6 +184,9 @@ public partial class DungeonWindowsDriver : Node
         Field<RoomTimerManager>("roomTimer").Dispatch(new RoomTimerMessage(type == 0 ? RoomTimerMessage.Stop : RoomTimerMessage.Start)
             { Type = (byte)type, Duration = seconds * 1000 });
     }
+
+    /// <summary>What a window that darkens the stage leaves of the field beside it.</summary>
+    static Color Ground(Image shot) => shot.GetPixel(shot.GetWidth() / 48, shot.GetHeight() * 13 / 25);
 
     /// <summary>The clock turns, shines and beats; the bar fills and an icon shines.</summary>
     async Task Timers(Case c, string way)
@@ -245,7 +267,7 @@ public partial class DungeonWindowsDriver : Node
             }
             foreach (var c in Cases().Where(c => only == null || only.Contains(c.Name)))
             {
-                try { await (Phone && !c.Shown ? OnPhone(c) : OnPc(c)); }
+                try { await (Phone && !c.Shown && !c.OwnPlace ? OnPhone(c) : OnPc(c)); }
                 catch (Exception e) { Check(false, $"{c.Name}: {e}"); }
                 if (Of(c) != null) c.Shut();
                 await Seconds(0.4);
@@ -326,16 +348,28 @@ public partial class DungeonWindowsDriver : Node
         if (Fill(c)) await Seconds(1.5);   // its pictures are read
         if (Of(c) is not { } m) { Check(false, $"{c.Name} does not open"); return; }
         Check(Drawn(m) != null, $"{c.Name} is not drawn by the engine");
-        if (Drawn(m) == null) return;
+        if (Drawn(m) == null)
+        {
+            using (await Picture($"{c.Name}-only-movie")) { }
+            await Seconds(3);
+            using (await Picture($"{c.Name}-only-movie-later")) { }
+            return;
+        }
         await Move(new Vector2(3, 3));
         await Seconds(0.8);
-        using (await Picture($"{c.Name}-native")) { }
+        Color ground;
+        using (var shot = await Picture($"{c.Name}-native")) ground = Ground(shot);
         var place = Place(m, c.Name + " native");
         Whole(m, c.Name);
         bool ran = false, smaller = ((AsDisplayObject)m.Host.Entity).scaleX < 1;   // drawn to fit a small stage: not where the movie stands
+        var stage = new Vector2((float)m.Host.Player.StageW, (float)m.Host.Player.StageH);
+        // the results come in one after the other: the rank's clip ends last
+        if (c.Name.StartsWith("reward")) for (int i = 0; i < 25 && Drawn(Of(c)).IsProcessing(); i++) await Seconds(0.2);
         for (int i = 0; i < 60; i++) { ran |= Drawn(Of(c)).IsProcessing(); await Frames(1); }
         Check(!ran || DungeonWindowsCheck.Arg("--state") == "most" && c.Name == "room", $"{c.Name} works while it rests");   // the sign of its event sways
         await Lists(c);
+        if (Phone && Of(c).PadWindow is ClosingPhotoHost photo) Fingers(c, photo.Window);
+        if (Phone && Of(c).PadWindow is DungeonResultHost result) Fingers(c, result.Window);
         if (c.Shown && c.Name != "lobby") await Timers(c, "native");
         if (DungeonWindowsCheck.Has("--quick")) { c.Shut(); await Frames(3); return; }
 
@@ -348,9 +382,14 @@ public partial class DungeonWindowsDriver : Node
         {
             if (DungeonWindowsCheck.Arg("--state") == "most" && c.Name == "room") DungeonWindowsStates.EventOfMovie(movie, Field<DungeonRoomDialogController>("dungeonRoom"));
             if (c.Name == "finder") await Seconds(3);   // the original fades its tiles in as their pictures come
-            using (await Picture($"{c.Name}-movie")) { }
+            using (var shot = await Picture($"{c.Name}-movie"))
+                // on a phone the movie is a window drawn larger, which darkens the screen once more
+                if (!Phone && c.Movie == "closingPhotoMovie") Check(Mathf.Abs(Ground(shot).G - ground.G) < 0.1f, $"{c.Name} lies on {ground}, its movie on {Ground(shot)}");
             if (c.Shown && c.Name != "lobby") await Timers(c, "movie");
             var its = Place(movie, c.Name + " movie");
+            // a movie as large as its ground, which covers the stage, stands around the middle; a phone's own stage is not the movie's
+            if (c.OwnPlace) its = (stage - new Vector2((float)ClosingPhotoLayout.Width, (float)ClosingPhotoLayout.Height)) / 2;
+            if (c.Movie == RewardMovie) Words(movie);
             // the room's movie counts what its panel scrolls away as part of its height, so on a stage with room for all of it it stands too high
             var off = (place - its - new Vector2((float)c.Dx, (float)c.Dy)).Abs();
             Check(smaller || off.X < 1.5f && (off.Y < 1.5f || c.Name == "room" && place.Y > its.Y), $"{c.Name} stands at {place}, its movie at {its}");
@@ -424,6 +463,23 @@ public partial class DungeonWindowsDriver : Node
         var e = (AsDisplayObject)m.Host.Entity;
         GD.Print($"dungeon windows {what}: {e.x:0.0},{e.y:0.0} {e.width:0.0}x{e.height:0.0} on {m.Host.Player.StageW}x{m.Host.Player.StageH}");
         return new((float)e.x, (float)e.y);
+    }
+
+    /// <summary>Each button of the photo is large enough for a finger, and whole on the screen.</summary>
+    void Fingers(Case c, ClosingPhotoBoard photo)
+    {
+        double mm = PhoneUi.ScreenOf(GetWindow()).Dpi / 25.4;
+        int asked = 0;
+        for (int i = 0; i < photo.View.Cards.Length; i++)
+        {
+            if (!photo.View.Cards[i].CanAsk) continue;
+            asked++;
+            if (photo.PlaceOf(new((int)ClosingPhotoSpot.AddFriend, i)) is not { } b) { Check(false, $"{c.Name}: card {i} has no button"); continue; }
+            Vector2 from = At(Of(c), b.X, b.Y), to = At(Of(c), b.X + b.Width, b.Y + b.Height);
+            Check(Math.Min(to.X - from.X, to.Y - from.Y) / mm >= LeastMm - 0.02, $"{c.Name}: button {i} is {(to - from) / (float)mm} mm");
+            Check(from.X >= 0 && from.Y >= 0 && to.X <= Wanted.X && to.Y <= Wanted.Y, $"{c.Name}: button {i} leaves the screen, {from} to {to}");
+        }
+        GD.Print($"dungeon windows {c.Name}: {asked} buttons for a finger");
     }
 
     /// <summary>The lists taken to their middle and their end, the room's menu opened, each with a picture.</summary>

@@ -47,7 +47,7 @@ public class DungeonRewardRankTests
     static ByteReader R(Action<ByteWriter> f) { var w = new ByteWriter(); f(w); return new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()); }
 
     /// <summary>A stage whose missions are 1 (PlayTime, max 30) and 2 (DeathCount, max 20) with the scores.</summary>
-    static RoomStageDungeonCli StageWith(short s1, short s2, bool missions = true)
+    internal static RoomStageDungeonCli StageWith(short s1, short s2, bool missions = true)
     {
         var s = new RoomStageDungeonCli(21001001, 0, true, Rooms(), Missions());
         if (missions)

@@ -71,6 +71,8 @@ public partial class NativeArtCostCheck : Node
         ("time gauge", TimerGaugeCanvas.Movie, TimerGaugeCanvas.Ask, 100),
         ("boss rewards", BossRewardCanvas.Movie, BossRewardCanvas.Ask, 800),
         ("weekly reward", PopupRewardCanvas.Movie, PopupRewardCanvas.Ask, 800),
+        ("closing photo", ClosingPhotoCanvas.Movie, ClosingPhotoCanvas.Ask, 800),
+        ("dungeon result", DungeonResultCanvas.Movie, DungeonResultCanvas.Ask, 1800),
         ("dungeon finder", FinderCanvas.Movie, FinderCanvas.Ask, 2200),
         ("dungeon room", RoomCanvas.Movie, RoomCanvas.Ask, 1500),
         ("mailbox", MailCanvas.Movie, MailCanvas.Ask, 1600),

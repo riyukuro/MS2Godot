@@ -87,6 +87,8 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, TimerGaugeCanvas.Movie, TimerGaugeCanvas.Ask, typeof(TimerGaugeCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, BossRewardCanvas.Movie, BossRewardCanvas.Ask, typeof(BossRewardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, PopupRewardCanvas.Movie, PopupRewardCanvas.Ask, typeof(PopupRewardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, ClosingPhotoCanvas.Movie, ClosingPhotoCanvas.Ask, typeof(ClosingPhotoCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, DungeonResultCanvas.Movie, DungeonResultCanvas.Ask, typeof(DungeonResultCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, FinderCanvas.Movie, FinderCanvas.Ask, typeof(FinderCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, RoomCanvas.Movie, RoomCanvas.Ask, typeof(RoomCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, MailCanvas.Movie, MailCanvas.Ask, typeof(MailCanvas), typeof(NativeWindowCanvas));

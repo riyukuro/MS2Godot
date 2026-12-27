@@ -19,6 +19,8 @@ public sealed class ClosingEntry
     public AvatarControl Avatar;
     /// <summary>m_char{n}, set by OnLoadComplete.</summary>
     public object Clip;
+    /// <summary>The request to be friends went out from this photo.</summary>
+    public bool Asked;
 }
 
 /// <summary>

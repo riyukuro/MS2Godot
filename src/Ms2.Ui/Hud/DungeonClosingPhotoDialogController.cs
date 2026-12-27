@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// texts filled (FUN_140e0f790); the close timer is set. The movie's add friend button calls "onAddFriend" with the slot (OnAddFriend @0x140e104d0).
 /// There is no close button: the photo closes by its timer, Esc or the scene's leave.
 /// </summary>
-public sealed class DungeonClosingPhotoDialogController : UiController
+public sealed partial class DungeonClosingPhotoDialogController : UiController
 {
     public const int UiId = DungeonClosingPhotoWindow.UiId;
 
@@ -63,6 +63,12 @@ public sealed class DungeonClosingPhotoDialogController : UiController
         var entries = Window.Entries;
         int n = Math.Min(entries.Count, DungeonClosingPhotoWindow.MaxEntries);
         Shown = n;
+        if (Native != null)
+        {
+            ShowNative();
+            Window.StartCloseTimer(n);
+            return;
+        }
         for (int i = 0; i < entries.Count; i++)
         {
             var e = entries[i];
@@ -91,7 +97,8 @@ public sealed class DungeonClosingPhotoDialogController : UiController
     /// <summary>Streamer mode switched: the members' names again.</summary>
     public override void OnStreamerModeChanged()
     {
-        if (!IsClosed && Host?.Entity != null) FillEntries();
+        if (IsClosed || Host?.Entity == null) return;
+        if (Native != null) ShowNative(); else FillEntries();
     }
 
     /// <summary>FUN_140e0f790 (@0x140e0f790): per member the name, the job movie's frame, the rank frame and the record text.</summary>
@@ -126,7 +133,7 @@ public sealed class DungeonClosingPhotoDialogController : UiController
         if (btn == null) return;
         bool show = Window.CanAddFriend(e);
         Host.SetVisible(btn, show);
-        Host.Set(btn, "enabled", show);
+        Host.Set(btn, "enabled", show && !e.Asked);   // asked already: the photo was shown another way since
     }
 
     /// <summary>LoadEntryRenderTarget (@0x140e0f4c0): the clip's loadRenderTarget with the entry's 0-based index.</summary>
@@ -141,7 +148,7 @@ public sealed class DungeonClosingPhotoDialogController : UiController
     /// <summary>UnloadAllRenderTargets: the clips' unloadRenderTarget.</summary>
     void UnloadAllRenderTargets()
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || Native != null) return;
         foreach (var e in Window.Entries)
             if (e.Clip != null) Host.Invoke(e.Clip, "unloadRenderTarget");
     }
@@ -155,6 +162,8 @@ public sealed class DungeonClosingPhotoDialogController : UiController
         if (!name.Equals("onAddFriend", StringComparison.OrdinalIgnoreCase)) return false;
         if (args is { Length: > 0 } && Window.AddFriend((int)Rt.ToInt32(args[0])) is { } e)
         {
+            e.Asked = true;
+            if (Native != null) { Native.Asked((int)Rt.ToInt32(args[0]) - 1); return true; }
             var info = Host.Child("m_characterInfo", e.Clip);
             if (info != null && Host.Child("m_addFriend", info) is { } btn) Host.Set(btn, "enabled", false);
         }

@@ -17,6 +17,8 @@ public class NativeWindowSoundTests
         [nameof(RoomWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Cooldown", "Summary", "Marks",
             "Reward1", "Reward2", "Label", "Preview", "Season" },
         [nameof(BagWindow)] = new[] { "None", "Body", "DragBar", "Slot", "Track", "CandidateTrack", "Count", "Search" },
+        [nameof(ClosingPhotoBoard)] = new[] { "None", "Body", "Bar", "Close", "Up", "Down", "Thumb", "Track" },
+        [nameof(DungeonResultBoard)] = new[] { "None", "Body", "Bar", "Mark", "Item" },
         [nameof(CharacterWindow)] = new[] { "None", "Body", "DragBar", "News", "Wedding", "Slot", "Avatar", "TitleTrack", "StatTrack",
             "StatPoint", "PointsLeft", "StatLine", "ItemLevel", "Attack", "Defense", "Job", "Level", "Trophies" },
         [nameof(CommunityWindow)] = new[] { "None", "Panel", "Bar", "ScrollTrack" },

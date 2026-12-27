@@ -50,7 +50,7 @@ public class DungeonRewardDialogTests
         return r;
     }
 
-    static int AnItemId()
+    internal static int AnItemId()
     {
         foreach (int id in new[] { 20000001, 20000002, 30000001, 30000002, 40100001, 11000001, 90000001, 20300001 })
             if (Tables().Items.Get(id) != null) return id;
@@ -58,7 +58,7 @@ public class DungeonRewardDialogTests
         return 0;
     }
 
-    static void Info(ByteWriter w, (byte key, int value)[] rewards, (int id, int count, int rank)[] items)
+    internal static void Info(ByteWriter w, (byte key, int value)[] rewards, (int id, int count, int rank)[] items)
     {
         w.WriteInt(rewards.Length);
         foreach (var (key, value) in rewards) { w.WriteByte(key); w.WriteInt(value); }
@@ -76,7 +76,7 @@ public class DungeonRewardDialogTests
         return DungeonRewardPacket.Read(new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()));
     }
 
-    static DungeonRewardPacket Mode(byte mode, Action<ByteWriter> body = null)
+    internal static DungeonRewardPacket Mode(byte mode, Action<ByteWriter> body = null)
     {
         var w = new ByteWriter();
         w.WriteByte(mode);

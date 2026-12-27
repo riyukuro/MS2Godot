@@ -46,10 +46,12 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public Color? Color { get; init; }
         /// <summary>How much lower the text stands than the symbol has it.</summary>
         public float Lower { get; init; }
+        /// <summary>How much larger its letters are than the symbol's.</summary>
+        public float Grown { get; init; } = 1;
         /// <summary>Where the picture stands from the place's corner.</summary>
         public Vector2 Off { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Grown == o.Grown && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -143,6 +145,11 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     protected virtual float LightY => TitleLightY;
     /// <summary>A light goes over the title bar.</summary>
     protected virtual bool HasLight => true;
+    /// <summary>The layer the lists with their bars, or the window's own buttons, are drawn in, for a window whose parts come in one
+    /// after the other; null for the window itself. It is made before <see cref="Make"/> of this class runs.</summary>
+    protected virtual DrawLayer ListsIn => null;
+    /// <inheritdoc cref="ListsIn"/>
+    protected virtual DrawLayer ButtonsIn => null;
     /// <summary>The slots with a light under the mouse: <see cref="OnWindow"/> for those of the window, or a list of one row; null for none.</summary>
     protected virtual int? LitSlots => null;
     protected const int OnWindow = -1;
@@ -214,8 +221,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
             field = NewField(entry, win.Field);
         }
         // a button may stand on the line that is written in
-        onWindow = new Group { Root = NewLayer() };
-        over = NewLayer();
+        onWindow = new Group { Root = NewLayer(inside: ButtonsIn) };
+        over = NewLayer(inside: ButtonsIn);
         for (int i = 0; i < lists.Length; i++) if (!InBox(i)) MakeBar(i);
         boxBack = NewLayer();
         for (int i = 0; i < lists.Length; i++) if (InBox(i)) { MakeList(i); MakeBar(i); }
@@ -225,7 +232,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
 
     void MakeList(int i)
     {
-        var v = lists[i] = new ListView { List = win.Lists[i], Cut = NewLayer() };
+        var v = lists[i] = new ListView { List = win.Lists[i], Cut = NewLayer(inside: ListsIn) };
         v.Moved = NewLayer(inside: v.Cut);
     }
 
@@ -233,10 +240,10 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     {
         var v = lists[i];
         if ((v.Bar = BarOf(i)) == null) return;
-        v.Track = NewLayer();
-        v.Up = NewPart(v.Bar + "/upArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y)));
-        v.Down = NewPart(v.Bar + "/downArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y + v.List.Bar.Arrow + v.List.Bar.Track)));
-        v.Thumb = NewPart(v.Bar + "/thumb", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, Scaled(1, v.List.Bar.ThumbHeight / pics.Get(p.Symbol).Bounds.Size.Y)), At(v.List.Bar.X, v.List.Bar.ThumbY)));
+        v.Track = NewLayer(inside: ListsIn);
+        v.Up = NewPart(v.Bar + "/upArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y)), NewLayer(inside: ListsIn));
+        v.Down = NewPart(v.Bar + "/downArrow", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(v.List.Bar.X, v.List.Bar.Y + v.List.Bar.Arrow + v.List.Bar.Track)), NewLayer(inside: ListsIn));
+        v.Thumb = NewPart(v.Bar + "/thumb", i, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame, Scaled(1, v.List.Bar.ThumbHeight / pics.Get(p.Symbol).Bounds.Size.Y)), At(v.List.Bar.X, v.List.Bar.ThumbY)), NewLayer(inside: ListsIn));
     }
 
     protected override void Fill()
@@ -568,6 +575,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         if (face.Room is { } room) t = t with { Rect = room };
         else if (!own) t = t with { Rect = new Rect2(t.Rect.Position, t.Rect.Size + new Vector2(b.Size.X - (float)(face.Wide > 0 ? face.Wide : b.Size.X), 0)) };
         if (face.Lower != 0) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(0, face.Lower), t.Rect.Size) };
+        if (face.Grown != 1) t = t with { Style = t.Style.Sized(t.Style.Grown * face.Grown) };
         string s = Words(face.Label);
         float wide = t.Rect.Size.X - 4;
         DrawTextWithin(part.Layer, t, s, at, wide, face.Color, middle: face.Middle || TextWidth(t, s) > wide || LargeText);

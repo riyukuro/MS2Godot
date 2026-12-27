@@ -1,12 +1,13 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Ms2.Net.Packets;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 
 namespace Ms2Godot.Tests;
 
-/// <summary>The dungeon windows under the pad: the finder, the room, the week's rewards and a boss's rewards.</summary>
+/// <summary>The dungeon windows under the pad: the finder, the room, the week's rewards, a boss's rewards, the closing photo and the result.</summary>
 public partial class PadWindowsDriver
 {
     async Task Dungeons()
@@ -18,6 +19,20 @@ public partial class PadWindowsDriver
         {
             var previews = Field<UiModel>("hudModel").Tables.RewardPreviews;
             Call("OpenBossRewardPreview", previews.BossIds.OrderByDescending(id => previews.GetBoss(id).Count).ThenBy(static id => id).First());
+        });
+        await Dungeon<ClosingPhotoHost>("the closing photo", "dungeon-photo", () =>
+        {
+            var photo = (DungeonClosingPhotoWindow)Call("ClosingPhotoWindow");
+            photo.NowMs = static () => 1000;        // its time does not run out
+            photo.FindPlayer = static id => new ClosingActor(id, "Member " + id, 10);
+            photo.OpenReward = photo.Refused = static () => { };
+            Call("OnDungeonClosingPhoto", (byte)0, Enumerable.Range(1, 4).Select(static i => new ClosingPhotoEntry(i, i, 3, 1000L * i)).ToList());
+        });
+        await Dungeon<DungeonResultHost>("the dungeon's result", "dungeon-result", () =>
+        {
+            var tables = Field<UiModel>("hudModel").Tables;
+            var room = tables.DungeonRooms.RoomList.First(static r => r.GroupType != 6 && !r.IsLeaveAfterCloseReward);
+            Call("OnDungeonReward", DungeonWindowsDriver.Packet("reward", (int)room.Id, tables));
         });
     }
 
