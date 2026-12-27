@@ -35,17 +35,22 @@ public sealed partial class PetSystemCanvas : PlacedCanvas
         AskSlots(p);
         AskInfo(p);
         AskAlbum(p);
+        AskCards(p);
+        AskRemake(p);
     }
 
-    protected override string BarOf(int list) => Bar;
+    protected override string BarOf(int list) => list >= PetSystemWindow.CardList ? DarkBar : Bar;
 
     protected override void DrawGround(DrawLayer back, DrawLayer front)
     {
         switch (win.Page)
         {
             case PetCollectPage.Frame: DrawAlbum(back); break;
+            case PetComposePage.Frame or PetEvolutionPage.Frame: DrawCards(back); break;
+            case PetRemakeOptionPage.Frame: DrawRemake(back); break;
             default: DrawInfo(back, front); break;
         }
+        DrawChoices();
         DrawPicture(back, Part(pics, Dialog), Vector2.Zero);
         DrawText(back, Named(pics.Get("export_label_title"), TextField), assets.Str(view.Title), pics.PlaceOf(Dialog, "m_title") ?? At(78, 19));
     }
@@ -55,6 +60,7 @@ public sealed partial class PetSystemCanvas : PlacedCanvas
         PetSpot.Close => new(Exit),
         PetSpot.Tab => new(TabButton, view.Tabs[p.Index].Label) { Wide = TabWide, Part = words, Selected = p.Index == view.Tab },
         PetSpot.Group => AlbumFace(p),
+        PetSpot.Submit or PetSpot.Lock or PetSpot.Choice => win.Page == PetRemakeOptionPage.Frame ? RemakeFace(p) : CardFace(p),
         _ => InfoFace(p),
     };
 
@@ -63,6 +69,8 @@ public sealed partial class PetSystemCanvas : PlacedCanvas
         switch (win.Page)
         {
             case PetCollectPage.Frame: AlbumRow(list, index, v); break;
+            case PetComposePage.Frame or PetEvolutionPage.Frame: CardRow(list, index, v); break;
+            case PetRemakeOptionPage.Frame: RemakeRow(list, index, v); break;
             default: InfoRow(list, index, v); break;
         }
     }
@@ -75,13 +83,13 @@ public sealed partial class PetSystemCanvas : PlacedCanvas
     protected override bool IsDragged(ItemInfoSlot item) => win.DraggedSlot is { } dragged && item.Name == dragged;
     protected override BagSlotLook DraggedLook => win.DraggedSlot is { } dragged ? LookIn(dragged) : null;
 
-    void RowCells(RowView v, IReadOnlyList<PetCell> cells, int row, int inRow)
+    void RowCells(RowView v, IReadOnlyList<PetCell> cells, int row, int inRow, bool bare = false)
     {
         for (int i = 0; i < inRow && row * inRow + i < cells.Count; i++)
         {
             var c = cells[row * inRow + i];
             var at = At(i * PetSystemWindow.CellStep, 0);
-            RowSlot(v, at, PetSystemWindow.SlotSize, view, c.Slot);
+            RowSlot(v, at, PetSystemWindow.SlotSize, view, c.Slot, bare);
             if (c.Remain > 0) DrawClock(v.Over, at, clock, c.Remain, c.Total);
         }
     }

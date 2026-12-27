@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ms2.Avm2;
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Quest;
 using Ms2.Ui.Items;
@@ -92,7 +93,9 @@ public sealed class PetRemakeOptionPage : PetSystemTab
         BoardLabels();
         SetState(0);
         c.SetInputEnabled(false);
+        c.BeginAsk(OpenAsk);
         if (c.Send(ChangeAttributesRequest.PetOpened())) return;
+        c.EndAsk(OpenAsk);
         // GMS2 does not take ChangeAttributes 6, so no answer comes: the cards are open at once (the item dialog's state 1 there).
         c.SetInputEnabled(true);
         SetState(1);
@@ -102,6 +105,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     public override void Notify(int ev)
     {
         if (root == null) return;
+        c.DropAsk();
         if (ev is 1 or 2)
         {
             RebuildPetCards();
@@ -116,6 +120,8 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     /// <summary>vfunc_4 (@0x140b94860): state 0, both uids cleared, the lists emptied, each part's vfunc_2.</summary>
     public override void Leave()
     {
+        c.DropAsk();
+        c.EndAsk(OpenAsk); c.EndAsk(RemakeAsk);
         SetState(0);
         uidPet = uidIngredient = 0;
         cards.Clear();
@@ -128,6 +134,8 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     /// <summary>vfunc_1 (@0x140b94710): each part's vfunc_1, the root and the picks cleared.</summary>
     public override void Destroy()
     {
+        c.DropAsk();
+        c.EndAsk(OpenAsk); c.EndAsk(RemakeAsk);
         DropBags();
         root = null;
         uidPet = uidIngredient = 0;
@@ -299,6 +307,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     void SetState(int s)
     {
         state = s;
+        if (s != 4) shown = false;
         IngredientEnable();
     }
 
@@ -423,6 +432,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
         int sale = ItemRemakeOptionDialogController.Sale(c.SaleRate(item.Data), rate, out uint discount);
         long fee = 0;
         bool enough = true;
+        price.Clear();
         var list = new List<object>();
         for (int i = 0; i < cost.Count; i++)
         {
@@ -432,7 +442,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
             var it = Item.Create(Model.Tables.Items, itemId, ItemTooltip.ItemRank(Model.Tables.Items, itemId));
             if (it?.Data == null) continue;
             it.Count = (uint)need;
-            string key = TargetBag + ".ingredient." + i.ToString(CultureInfo.InvariantCulture);
+            string key = PriceSlot(i);
             string binding = BindItemToSlot(it, key);
             int have = HaveOf(it);
             int count = sale != 0 ? ItemRemakeOptionDialogController.DiscountedIngredientCount(need, discount, Model.Tables.IngredientFeeReduceLimit) : need;
@@ -443,19 +453,18 @@ public sealed class PetRemakeOptionPage : PetSystemTab
                 if (c.Meso() < fee) enough = false;
             }
             list.Add(Host.Obj(("binding", binding), ("countText", IngredientCountText(have, count))));
+            price.Add((key, Math.Min(have, count), IngredientCountText(have, count)));
         }
         obj.Add(("ingredient", list));
-        obj.Add(("remakeFee", Fmt("s_itemenchant_fee", AchieveTexts.Group(fee))));
-        if (Part("m_petRemakeOptionBoard") is { } board && Host.Child("m_saleDesc", board) is { } desc)
+        feeText = Fmt("s_itemenchant_fee", AchieveTexts.Group(fee));
+        obj.Add(("remakeFee", feeText));
+        saleText = sale switch
         {
-            string text = sale switch
-            {
-                1 => Fmt("s_pet_remake_sale_desc", discount * 0.01f),
-                2 => Fmt("s_pet_remake_sa_sale_desc", discount * 0.01f),
-                _ => "",
-            };
-            Host.Set(desc, "htmlText", text);
-        }
+            1 => Fmt("s_pet_remake_sale_desc", discount * 0.01f),
+            2 => Fmt("s_pet_remake_sa_sale_desc", discount * 0.01f),
+            _ => "",
+        };
+        if (Part("m_petRemakeOptionBoard") is { } board && Host.Child("m_saleDesc", board) is { } desc) Host.Set(desc, "htmlText", saleText);
         return enough;
     }
 
@@ -464,7 +473,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     {
         Model.UnregisterItemSlot(key);
         Model.ItemSlots[key] = new ItemInfoSlot(key, item, 0, SlotFlags, TipFlags);
-        names.Add(key);
+        if (!names.Contains(key)) names.Add(key);
         return key;
     }
 
@@ -496,6 +505,8 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     /// options, remakeStat1 the new ones, selectedStatIndex 0}; the submit reads apply.</summary>
     void ShowRemakeResult(Item cur, Item next)
     {
+        shown = true;
+        c.Native?.Play("");
         if (Part("m_petRemakeOptionBoard") is not { } board) return;
         Host.Invoke(board, "setRemakeResult", Host.Obj(
             ("itemName", ColoredName(cur)),
@@ -511,7 +522,8 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     /// submit reads retry.</summary>
     void ApplySelection(int select)
     {
-        if (Part("m_petRemakeOptionBoard") is not { } board) return;
+        var board = Part("m_petRemakeOptionBoard");
+        if (board == null && c.Native == null) return;
         var picked = select == 0 ? pet : petNext;
         if (picked == null) return;
         if (ReferenceEquals(picked, petNext)) c.Send(ChangeAttributesRequest.Apply(picked.Uid));
@@ -520,7 +532,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
             ("remakeStatFinal", Tip.RemakeOptionText(picked, 2, true, out _)),
             ("remakeCount", Fmt("s_pet_remake_option_count", RemakeCount(picked)))));
         ApplyRemadeItem(picked);
-        SubmitLabel(board, "s_pet_remake_option_retry");
+        if (board != null) SubmitLabel(board, "s_pet_remake_option_retry");
     }
 
     // ---- the remake -------------------------------------------------------------------------------------------------------
@@ -555,7 +567,8 @@ public sealed class PetRemakeOptionPage : PetSystemTab
                 AskThenRemake(Fmt("s_pet_remake_ask_have_not_lock", ColoredName(ingredient)));   // FUN_140b964c0
                 return;
             }
-            SendRemakeRequest();
+            if (c.Native != null && UsedText(item) is { Length: > 0 } used) AskThenRemake(OwnWords.Of("Use {0} now?", used));
+            else SendRemakeRequest();
             return;
         }
         if (c.FindItem(uidIngredient) is not { } lockItem) return;
@@ -568,8 +581,11 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     }
 
     /// <summary>ShowYesNoMessageBox: the yes (0) sends the remake.</summary>
-    void AskThenRemake(string ask) =>
-        c.ShowBox(MessageBoxQueue.CreateWithCallback(ask, 1, (b, _) => { if (b == 0) SendRemakeRequest(); return true; }));
+    void AskThenRemake(string ask)
+    {
+        if (c.Native != null) c.AskFirst(ask, uidPet, SendRemakeRequest);
+        else c.ShowBox(MessageBoxQueue.CreateWithCallback(ask, 1, (b, _) => { if (b == 0) SendRemakeRequest(); return true; }));
+    }
 
     /// <summary>
     /// SendRemakeRequest (@0x140b95f90): a pet that can not be remade gives s_pet_remake_error_server_impossible. Locks need the
@@ -597,6 +613,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
             foreach (int i in locked)
                 if (tip.RemakeOptionLock(item, 2, i, out int index, out int value)) locks.Add(new RemakeLock((byte)index, (short)value));
         }
+        if (!c.BeginAsk(RemakeAsk)) return;
         c.Send(ChangeAttributesRequest.PetRemake(uidPet, uidIngredient, locks.ToArray()));
         SetState(4);
         c.SetInputEnabled(false);
@@ -606,7 +623,8 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     List<int> LockedIndexes()
     {
         var list = new List<int>();
-        if (Part("m_petRemakeOptionBoard") is { } board && Host.Invoke(board, "getLockOptionIndex") is AsArray a)
+        if (c.Native is { } view) list.AddRange(view.Locks);
+        else if (Part("m_petRemakeOptionBoard") is { } board && Host.Invoke(board, "getLockOptionIndex") is AsArray a)
             foreach (var v in a.Items) list.Add(Rt.ToInt32(v));
         return list;
     }
@@ -686,7 +704,15 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     public void OnPacket(ChangeAttributesPacket p, Func<EquipItem, EquipItem> readBody)
     {
         if (root == null) return;
+        c.DropAsk();
+        c.EndAsk(OpenAsk); c.EndAsk(RemakeAsk);
         c.SetInputEnabled(true);
+        Answer(p, readBody);
+        c.FillNative();
+    }
+
+    void Answer(ChangeAttributesPacket p, Func<EquipItem, EquipItem> readBody)
+    {
         if (p.IsGms2)
         {
             switch (p.Kind)
@@ -752,6 +778,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     {
         if (pet == null) return;
         petNext = Remade(pet, readBody);
+        if (c.Native != null) SetState(4);   // an answer that came late still has to be chosen from
         ShowNext(p.ApplyUid);
     }
 
@@ -807,4 +834,73 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     }
 
     public override IEnumerable<string> BagSlotBindings(string bag) => null;
+
+    // ---- the page drawn by the engine
+
+    const int OpenAsk = 2, RemakeAsk = 3;
+    /// <summary>The old and the new talents show, to choose from.</summary>
+    bool shown;
+    readonly List<(string Slot, int Used, string Count)> price = new();
+    string feeText = "", saleText = "";
+    static string PriceSlot(int i) => TargetBag + ".ingredient." + i.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>No answer came: the page can be used again.</summary>
+    public override void AskExpired()
+    {
+        if (root == null || shown || state is not (0 or 4)) return;
+        SetState(state == 4 && uidPet != 0 ? 2 : 1);
+        c.SetInputEnabled(true);
+    }
+
+    /// <summary>What one change uses up, by name.</summary>
+    string UsedText(Item item)
+    {
+        FillIngredientList([], item);
+        return string.Join(", ", price.Where(p => p.Used > 0).Select(p => ColoredName(Model.ItemSlots[p.Slot].Item) + (p.Used > 1 ? " ×" + p.Used : "")));
+    }
+
+    public override void FillNative(PetSystemView v)
+    {
+        c.ReleaseBag(CardBag, false);
+        c.ReleaseBag(IngredientBag, true);
+        c.CreateBag(CardBag, false, cards.Select(u => (u, 1)).ToList());
+        if (HasIngredientPart) c.CreateBag(IngredientBag, true, ingredients);
+        var look = new PetRemakeLook
+        {
+            Cards = c.NativeCards(CardBag), HasFood = HasIngredientPart, Food = HasIngredientPart ? c.NativeCards(IngredientBag) : [],
+            FoodMark = uidIngredient == 0 ? -1 : ingredients.FindIndex(i => i.Uid == uidIngredient), Button = c.T("s_pet_remake_option_submit"),
+        };
+        if (HasPlayer && uidPet != 0 && state is not (0 or 1) && c.FindItem(uidPet) is { } item)
+        {
+            c.ReleaseBag(TargetBag, false);
+            c.CreateBag(TargetBag, false, new[] { (uidPet, 1) });
+            look = look with { Mark = cards.IndexOf(uidPet), Target = c.NativeCards(TargetBag)[0], Name = state < 5 ? Tip.Name(item) : ColoredName(item) };
+            if (state == 4 && shown)
+                look = look with
+                {
+                    Phase = PetRemakeLook.Choosing, Count = Fmt("s_pet_remake_option_count", RemakeCount(pet)), CanSubmit = true, Button = c.T("s_pet_remake_option_apply"),
+                    Options = Tip.RemakeOptionText("s_pet_remake_cur_random_option", pet, 2, true, out _),
+                    NewOptions = Tip.RemakeOptionText("s_pet_remake_new_random_option", petNext, 2, true, out _),
+                };
+            else if (state == 5)
+                look = look with
+                {
+                    Phase = PetRemakeLook.Chosen, Count = Fmt("s_pet_remake_option_count", RemakeCount(pet)), CanSubmit = true, Button = c.T("s_pet_remake_option_retry"),
+                    Options = Tip.RemakeOptionText(pet, 2, true, out _),
+                };
+            else
+            {
+                bool enough = FillIngredientList([], item) || c.DebugMode();
+                string options = Tip.RemakeOptionText(item, 2, true, out int count);
+                look = look with
+                {
+                    Phase = PetRemakeLook.Picked, Count = Fmt("s_pet_remake_option_count", RemakeCount(item)), CanSubmit = enough && !c.Asked, Options = options, OptionCount = count,
+                    Price = [.. price.Select(p => (new PetCell(p.Slot, Model.ItemSlots.GetValueOrDefault(p.Slot)), p.Count))], Fee = feeText, Sale = saleText,
+                    CanLock = HasIngredientPart && ItemRemakeOptionDialogController.CanLockOptions(item, Model.Tables.ItemModels, Model.IsFeatureEnabled),
+                    MaxLock = uidIngredient != 0 && c.FindItem(uidIngredient) is { } holds && count > 0 ? Math.Min((uint)(count - 1), (uint)Math.Max(0, MaxLockOf(holds))) : 0,
+                };
+            }
+        }
+        v.SetRemake(look);
+    }
 }

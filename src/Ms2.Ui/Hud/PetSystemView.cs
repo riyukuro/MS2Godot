@@ -30,8 +30,6 @@ public sealed record PetInfoLook(bool Has)
     public PetCell Slot;
     public IReadOnlyList<PetTalent> Talents = [];
     public IReadOnlyList<PetCell> Bag = [];
-    /// <summary>What the row of the slot with the pet says when no pet is out.</summary>
-    public string Hint = "";
 }
 
 /// <summary>The pet window without its movie: the own pet with its talents and its bag, the fusion, the evolution, the talents'

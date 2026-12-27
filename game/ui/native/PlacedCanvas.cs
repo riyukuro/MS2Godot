@@ -367,16 +367,16 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     }
 
     /// <summary>An item in a row, over the row's icons and under its buttons.</summary>
-    protected void RowSlot(RowView r, Vector2 at, double size, WindowView view, ItemInfoSlot item) => PutSlot(r.Slots, at, size, view, item);
+    protected void RowSlot(RowView r, Vector2 at, double size, WindowView view, ItemInfoSlot item, bool bare = false) => PutSlot(r.Slots, at, size, view, item, bare);
     /// <summary>An item on the window itself (<see cref="DrawGround"/>).</summary>
-    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item) => PutSlot(onGround, at, size, view, item);
+    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item, bool bare = false) => PutSlot(onGround, at, size, view, item, bare);
 
     /// <summary>The slot's item is on its way with the mouse: the slot shows it as the bag does.</summary>
     protected virtual bool IsDragged(ItemInfoSlot item) => false;
     /// <summary>What the slot of that name shows, null when none is drawn.</summary>
     protected BagSlotLook LookIn(string slot) => slots.Find(s => s.Shown && s.Name == slot)?.Look;
 
-    void PutSlot(SlotGroup g, Vector2 at, double size, WindowView view, ItemInfoSlot item)
+    void PutSlot(SlotGroup g, Vector2 at, double size, WindowView view, ItemInfoSlot item, bool bare = false)
     {
         if (g.Used == g.Slots.Count)
         {
@@ -390,7 +390,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         RenderingServer.CanvasItemSetTransform(s.Ground.Id, new Transform2D(new Vector2(by, 0), new Vector2(0, by), at));
         (s.Shown, s.Name, s.Dragged) = (true, item?.Name, item != null && IsDragged(item));
         s.Ground.Clear();
-        DrawPicture(s.Ground, Only(pics, "export_slot", "m_defaultSlotBg"), Vector2.Zero);
+        if (!bare) DrawPicture(s.Ground, Only(pics, "export_slot", "m_defaultSlotBg"), Vector2.Zero);
         s.Look.Read(item != null && view.Members(item, members) ? members : null);
         DrawSlot(i);
     }

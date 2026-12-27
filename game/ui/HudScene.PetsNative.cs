@@ -48,7 +48,7 @@ public partial class HudScene
             },
             kit =>
             {
-                var page = new PhonePetWindow(kit);
+                var page = new PhonePetWindow(kit) { FigureOf = (w, h) => made is { } m ? FormattableString.Invariant($"img://{m.Host.Id}:avatar/{w}/{h}") : null };
                 c.Native = page.View;
                 return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
             }));

@@ -76,6 +76,7 @@ class PetCase : TableCase
         c.SummonUid = () => Out;
         c.CollectCount = id => id % 3;
         c.Meso = () => 5_000_000_000;
+        c.CountByTag = (_, _) => 500;
         c.Send = p => { D.Sent.Add(p); return true; };
         c.Unsummon = uid => D.Sent.Add("away " + uid);
         c.Summon = uid => D.Sent.Add("out " + uid);
@@ -112,7 +113,7 @@ class PetCase : TableCase
             await D.On(72 + 121 * i, 80, true);
             await D.Seconds(1);
             await D.Look("page" + i, aside: true);
-            if (C.Native == null && i != 4) await Movie(i);
+            if (i != 4) await Movie(i);
         }
     }
 
@@ -141,7 +142,141 @@ class PetCase : TableCase
         await Press(566 + 30, food, "food again");
         await D.Look("page" + i + "-food", aside: true);
         if (i != 3) await Press(18 + 72 + 30, i == 1 ? 390 : 417, "a chosen one");
-        Tree();
+        if (C.Current is PetRemakeOptionPage talents) { await Talents(talents, Press); return; }
+        if (C.Native == null) { Tree(); return; }
+        // the button shows what would go first; a no leaves everything, a yes sends once
+        await Press(203 + 84, 592, "the button");
+        await D.Look("page" + i + "-ask", aside: true);
+        C.NotifyPage(i == 1 ? 0xc : PetEvolutionPage.PointUp);
+        await D.Seconds(0.4);
+        await D.Look("page" + i + "-said", aside: true);
+        if (i != 2) return;
+        C.NotifyPage(PetEvolutionPage.Evolved);
+        await D.Seconds(0.3);
+        await D.Look("page" + i + "-evolved", aside: true);
+        await D.Seconds(3);
+        C.NotifyPage(1);
+    }
+
+    /// <summary>Two locks, the change, and the choice between the old talents and the new ones.</summary>
+    async Task Talents(PetRemakeOptionPage page, Func<double, double, string, Task> press)
+    {
+        await press(101, 443, "the first lock");
+        await press(101, 465, "the second lock");
+        await D.Look("page3-refused", aside: true);
+        await D.Press(Godot.Key.Escape);
+        await D.Seconds(0.2);
+        await D.Look("page3-locked", aside: true);
+        if (C.Native != null)
+        {
+            await press(287, 592, "the button");
+            await D.Look("page3-ask", aside: true);
+            await D.Press(Godot.Key.Escape);
+            await D.Seconds(0.2);
+        }
+        page.OnPacket(new Ms2.Net.Packets.ChangeAttributesPacket(1) { ApplyUid = page.UidPet, HasBody = true }, r => r);
+        await D.Seconds(0.3);
+        await D.Look("page3-light", aside: true);
+        await D.Seconds(1.5);
+        await press(280, 480, "the new talents");
+        await D.Look("page3-choice", aside: true);
+        await press(287, 592, "the button");
+        await D.Look("page3-chosen", aside: true);
+        await press(287, 592, "once more");
+    }
+
+    /// <summary>The pages under a finger: a tap picks and tells, one press of a button that uses something up asks first.</summary>
+    public override async Task Fingers(PhoneWindow page)
+    {
+        var w = (PhonePetWindow)page;
+        if (w.View.Tabs.Count < 2) { await Turned(w); return; }
+        Out = Carrier;
+        C.NotifyPage(1);
+        await D.Seconds(0.8);
+        await D.Tap(w.List, "list 1");
+        await D.Look("bag");
+        await D.Tap(w.List, "item 2");
+        await D.Look("bag-item");
+        await D.Press(Godot.Key.Escape);
+        D.Check(w.PopupName == null && D.IsOpen, "Back shuts the panel alone");
+        await Turned(w);
+        for (int i = 1; i < w.View.Tabs.Count; i++)
+        {
+            if (w.View.Page == PetRemakeOptionPage.Frame) break;
+            int tab = i == 3 ? w.View.Tabs.Count - 1 : i == w.View.Tabs.Count - 1 ? 3 : i;
+            D.Sent.Clear();
+            await D.Tap(w.Pages, "page " + tab);
+            await D.Seconds(0.5);
+            string name = "tab" + tab;
+            await D.Look(name);
+            if (w.View.Page == PetCollectPage.Frame)
+            {
+                await D.Tap(w.List, "pet " + w.View.GroupPets[^1].Pet);
+                await D.Look(name + "-pet");
+                await D.Tap(w.List, "groups");
+                await D.Look(name + "-groups");
+                await D.Press(Godot.Key.Escape);
+                int group = w.View.Group;
+                await D.Tap(w.List, "next");
+                D.Check(w.View.Group == group + 1, "the next group is shown");
+                D.Nothing("looking about");
+                continue;
+            }
+            if (C.Current is PetRemakeOptionPage talents) { await Talents(w, talents); return; }
+            await D.Tap(w.List, "card 1");
+            D.Check(w.Second && w.View.Work.Target != null, "a picked pet leads to what it needs");
+            await D.Tap(w.List, "food 0");
+            await D.Tap(w.List, "food 0");
+            await D.Look(name + "-food");
+            await D.Tap(w.Pet, "put 0");
+            D.Nothing("picking");
+            await D.Tap(w.Pet, "submit", 2);
+            D.Nothing("two taps on the button only ask");
+            await D.Look(name + "-ask");
+            await D.Press(Godot.Key.Escape);
+            await D.Seconds(0.3);
+            D.Nothing("a no");
+            D.Check(D.IsOpen, "the pets stay open after a no");
+        }
+    }
+
+    async Task Turned(PhonePetWindow w)
+    {
+        if (w.View.Avatar == null) return;
+        var part = w.Pet.Parts.Find(p => p.Name == "figure");
+        D.Check(part != null, "the pet stands on the page");
+        await D.Tap(w.Pet, "figure");
+        await D.Look("turned");
+    }
+
+    async Task Talents(PhonePetWindow w, PetRemakeOptionPage page)
+    {
+        page.OnPacket(new Ms2.Net.Packets.ChangeAttributesPacket(6), null);
+        await D.Tap(w.List, "card 1");
+        if (w.View.Remake.HasFood)
+        {
+            await D.Tap(w.List, "list 1");
+            await D.Tap(w.List, "food 0");
+            await D.Look("talents-food");
+            if (w.View.Remake.CanLock) await D.Tap(w.Pet, "lock 0");
+        }
+        D.Sent.Clear();
+        await D.Look("talents-locked");
+        await D.Tap(w.Pet, "submit", 2);
+        D.Nothing("two taps on the button only ask");
+        await D.Look("talents-ask");
+        await D.Press(Godot.Key.Escape);
+        await D.Seconds(0.3);
+        D.Nothing("a no");
+        page.OnPacket(new Ms2.Net.Packets.ChangeAttributesPacket(1) { ApplyUid = page.UidPet, HasBody = true }, r => r);
+        await D.Seconds(2);
+        await D.Look("talents-choice");
+        await D.Tap(w.List, "choice 1");
+        D.Nothing("choosing");
+        await D.Look("talents-new");
+        await D.Tap(w.List, "submit", 2);
+        D.Once<object>("two taps on the choice send once");
+        await D.Look("talents-chosen");
     }
 
     /// <summary>What code has made of the movie: its parts with their classes and places.</summary>

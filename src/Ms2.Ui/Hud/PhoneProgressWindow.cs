@@ -22,6 +22,10 @@ public abstract class PhoneProgressWindow : PhoneWindow
     /// <summary>The movie that plays on the page and where, null for none.</summary>
     public virtual (PhoneArea Area, PhoneRect Box, string Movie)? Film => null;
 
+    /// <summary>Where a figure that the engine renders stands under the parts of an area, null for none, and its picture's address by its size.</summary>
+    public virtual (PhoneArea Area, PhoneRect Box)? Figure => null;
+    public Func<int, int, string> FigureOf = static (_, _) => null;
+
     /// <summary>The page covers the screen and Back closes its innermost box.</summary>
     protected void Take(WindowView view)
     {

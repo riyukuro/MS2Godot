@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
 using Ms2.Ui.Hud;
@@ -19,12 +20,9 @@ public sealed partial class PetSystemCanvas
     static NativePicture Part(NativePictures p, string symbol, int frame = 0) => p.Part(symbol, "ground", bare, frame, Transform2D.Identity);
     static NativePicture Back(NativePictures p, int grade) => p.Part(Preview, "ground", words, PreviewFrame(grade), Transform2D.Identity);
     static NativePicture Text(NativePictures p, string symbol, string field, int frame = 0) => p.Part(symbol, field, Fields(field), frame, Transform2D.Identity);
-    static readonly Dictionary<string, Func<string, string, bool>> fields = new();
-    static Func<string, string, bool> Fields(string field)
-    {
-        if (!fields.TryGetValue(field, out var f)) fields[field] = f = (n, _) => n == field;
-        return f;
-    }
+    /// <summary>The own window and the other player's ask for their pictures at the same time, on two threads.</summary>
+    static readonly ConcurrentDictionary<string, Func<string, string, bool>> fields = new();
+    static Func<string, string, bool> Fields(string field) => fields.GetOrAdd(field, static f => (n, _) => n == f);
 
     static void AskInfo(NativePictures p)
     {

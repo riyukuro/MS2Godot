@@ -1,0 +1,137 @@
+using Ms2.Ui.Phone;
+
+namespace Ms2.Ui.Hud;
+
+/// <summary>The pages that use pets or items up: the fusion, the evolution and the change of the talents.</summary>
+public sealed partial class PhonePetWindow
+{
+    const int PutColumns = 5;
+
+    // ---- fusion and evolution
+
+    void BuildWork(bool evolution)
+    {
+        figure = default;
+        pet.List.Clear();
+        var w = View.Work;
+        if (w.Target == null) { Nothing(pet, T(evolution ? "$s_petsystem_evolution_selected" : "$s_petsystem_compose_selected")); return; }
+        var c = ContentOf(pet);
+        int g = M.Gap, y = Head(w.Target, w.Name, evolution ? "" : w.Note, ColorOf(w.Target), c.Y);
+        if (evolution && w.Result != null) y = Head(w.Result, w.ResultName, w.Note, ColorOf(w.Result), y, "result");
+        Gauge(pet.Parts, "level", new PhoneRect(c.X, y, c.W, M.S(42)), w.Full ? 1 : w.Part, w.Full ? "MAX" : PhoneMarkup.Text(w.BarText));
+        y += M.S(42) + g;
+        y = Lines(pet, "message", w.Message, M.S(38), PhoneKit.Gold, c.X, y, c.W);
+        if (w.Done) return;
+        int cell = (c.W + g) / PutColumns - g;
+        for (int i = 0; i < w.Put.Count; i++)
+        {
+            int n = i;
+            var put = w.Put[i];
+            var p = CellAt("put " + Id(i), new PhoneRect(c.X + i % PutColumns * (cell + g), y + i / PutColumns * (cell + g), cell, cell), put, put.Slot == null ? null : () => View.TakeBack(n), "put");
+            p.Key = put.Binding;
+            if (put.Slot != null) p.Hold = () => TellOf(put, pet);
+            pet.Parts.Add(p);
+        }
+        int foot = FootTop - M.S(44);
+        string cost = T(evolution ? "$s_petsystem_evolution_cost" : "$s_petsystem_compose_cost") + " " + PhoneMarkup.Text(w.Cost);
+        pet.Parts.Add(Kit.Text("cost", cost, M.S(42), PhoneKit.White, c.X, foot, width: c.W));
+        if (PhoneMarkup.Text(w.Sale) is { Length: > 0 } sale) pet.Parts.Add(Kit.Text("sale", sale, M.S(36), Good, c.X, foot - M.S(58), width: c.W));
+        Act(pet, T(evolution ? "$s_petsystem_evolution_button" : "$s_petsystem_compose_button"), w.CanSubmit, "", View.Submit);
+    }
+
+    /// <summary>The pets to work on and what is used up for it. A picked pet leads on to what it needs.</summary>
+    void BuildCards(string cards, string food)
+    {
+        var w = View.Work;
+        var view = Two(T(cards), T(food));
+        if (Second) Cells(view, "food", w.Food, -1, i => View.PickFood(i));
+        else Cells(view, "card", w.Cards, w.Mark, i => { View.PickCard(i); if (View.Work.Target != null) ShowList(true); });
+    }
+
+    // ---- the talents
+
+    void BuildTalentWork()
+    {
+        figure = default;
+        pet.List.Clear();
+        var r = View.Remake;
+        if (r.Phase == PetRemakeLook.Nothing || r.Target == null) { Nothing(pet, T("$s_petsystem_remakeoption_msg") + "\n" + T("$s_petsystem_remakeoption_selected")); return; }
+        var c = ContentOf(pet);
+        int g = M.Gap, y = Head(r.Target, r.Name, r.Count, ColorOf(r.Target), c.Y);
+        if (r.Phase == PetRemakeLook.Choosing) { Lines(pet, "hint", T("$s_petsystem_remakeoption_select_option"), M.S(40), Soft, c.X, y, c.W, 4); return; }
+        int n = 0;
+        foreach (var line in PhoneMarkup.Paragraphs(r.Options, PhoneKit.White))
+        {
+            int i = n++;
+            if (r.CanLock && i < r.OptionCount)
+            {
+                bool on = Locked(i);
+                var p = Card("lock " + Id(i), new PhoneRect(c.X, y, c.W, M.Tap), () => View.PressLock(i), on ? PhoneLook.CardOn : PhoneLook.Card);
+                p.Key = on ? "on" : "off";
+                int pic = M.S(64);
+                p.Icons.Add(new PhoneIcon(on ? "locked" : "unlocked", new PhoneRect(p.Box.Right - pic - g, y + (M.Tap - pic) / 2, pic, pic)));
+                var (lines, size) = Kit.Fit(Joined(line), M.S(38), c.W - pic - 4 * g, M.S(110), 2);
+                int step = PhoneKit.LinePitch(size);
+                for (int k = 0; k < lines.Length; k++) Kit.Put(p, lines[k], size, on ? PhoneKit.Gold : PhoneKit.White, p.Box.X + g, y + M.Tap / 2 + (2 * k - lines.Length + 1) * step / 2, c.W - pic - 4 * g);
+                pet.Parts.Add(p);
+                y += M.Tap + g;
+            }
+            else y = Kit.Paragraph(pet.Parts, "talent " + Id(i), line, M.S(38), c.X + g, y, c.W - 2 * g);
+        }
+        if (r.Phase == PetRemakeLook.Picked)
+        {
+            int line = M.S(60), slot = M.Tap, at = FootTop - g - line - slot, cell = r.Price.Count == 0 ? c.W : (c.W + g) / Math.Max(2, r.Price.Count) - g;
+            for (int i = 0; i < r.Price.Count; i++)
+            {
+                var (item, count) = r.Price[i];
+                int x = c.X + i * (cell + g);
+                pet.Parts.Add(CellAt("price " + Id(i), new PhoneRect(x, at, slot, slot), item, () => TellOf(item, pet), "price"));
+                pet.Parts.Add(Kit.Text("price count " + Id(i), PhoneMarkup.Text(count), M.S(40), PhoneKit.White, x + slot + g, at + slot / 2, width: cell - slot - g));
+            }
+            int foot = FootTop - M.S(38);
+            string sale = PhoneMarkup.Text(r.Sale);
+            pet.Parts.Add(Kit.Text("fee", PhoneMarkup.Text(r.Fee), M.S(42), PhoneKit.White, c.X, foot, width: sale.Length > 0 ? c.W / 2 - g : c.W));
+            if (sale.Length > 0) pet.Parts.Add(Kit.Text("sale", sale, M.S(36), Good, c.Right, foot, PhoneAlign.Right, c.W / 2 - g));
+        }
+        Act(pet, PhoneMarkup.Text(r.Button), r.CanSubmit, "", View.ChangeTalents);
+    }
+    bool Locked(int i) { foreach (int n in View.Locks) if (n == i) return true; return false; }
+    static string Joined(List<PhoneRun> runs) => string.Concat(runs.Select(static r => r.Text));
+
+    void BuildRemakeCards()
+    {
+        var r = View.Remake;
+        PhoneRect view;
+        if (r.HasFood) view = Two(T("$s_petsystem_remakeoption_title1"), T("$s_petsystem_remakeoption_title2"));
+        else
+        {
+            var c = ContentOf(list);
+            list.Parts.Add(Kit.Text("heading", T("$s_petsystem_remakeoption_title1"), M.S(46), PhoneKit.Gold, c.X + M.Gap, c.Y + M.S(40), width: c.W - 2 * M.Gap));
+            view = Under(c, M.S(80));
+        }
+        if (r.HasFood && Second) Cells(view, "food", r.Food, r.FoodMark, i => View.PickLockItem(i));
+        else Cells(view, "card", r.Cards, r.Mark, i => View.PickRemade(i));
+    }
+
+    /// <summary>The old and the new talents side by side; the picked ones stay. The button is not where the last tap was.</summary>
+    void BuildChoice()
+    {
+        var r = View.Remake;
+        list.List.Clear();
+        Barred(list);
+        var c = ContentOf(list);
+        int g = M.Gap, wide = (c.W - g) / 2;
+        for (int i = 0; i < 2; i++)
+        {
+            int n = i;
+            bool on = View.Choice == i;
+            var box = new PhoneRect(c.X + i * (wide + g), c.Y, wide, c.H);
+            var p = Card("choice " + Id(i), box, () => View.Choose(n), on ? PhoneLook.CardOn : PhoneLook.Card);
+            (p.Chosen, p.Row, p.Key) = (on, "choices", on ? "on" : "off");
+            list.Parts.Add(p);
+            int y = box.Y + 2 * g, line = 0;
+            foreach (var text in PhoneMarkup.Paragraphs(i == 0 ? r.Options : r.NewOptions, PhoneKit.White)) y = Kit.Paragraph(list.Parts, "choice " + Id(i) + " line " + Id(line++), text, M.S(40), box.X + 2 * g, y, wide - 4 * g);
+        }
+        Act(list, PhoneMarkup.Text(r.Button), r.CanSubmit, "", View.ChangeTalents);
+    }
+}

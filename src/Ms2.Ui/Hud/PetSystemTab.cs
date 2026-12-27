@@ -30,6 +30,8 @@ public abstract class PetSystemTab
     public virtual void Notify(int ev) { }
     /// <summary>All the page shows, for the window drawn by the engine; told again after everything that can change it.</summary>
     public virtual void FillNative(PetSystemView v) { }
+    /// <summary>A request got no answer in time.</summary>
+    public virtual void AskExpired() { }
     /// <summary>vfunc_4: the page left.</summary>
     public virtual void Leave() => root = null;
     /// <summary>vfunc_1: the root dropped.</summary>

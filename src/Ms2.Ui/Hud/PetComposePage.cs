@@ -84,6 +84,8 @@ public sealed class PetComposePage : PetSystemTab
     public override void Notify(int ev)
     {
         if (root == null) return;
+        c.DropAsk();
+        if (ev == FusionCount) c.EndAsk();
         if (ev is 1 or 2 or FusionCount)
         {
             BuildLists();
@@ -106,6 +108,7 @@ public sealed class PetComposePage : PetSystemTab
     /// m_ui until vfunc_1; ours drops the root here so an answer after the tab change writes nothing into the old tab's clip.</summary>
     public override void Leave()
     {
+        c.DropAsk();
         gainBase = gainBonus = 0;
         uidPet = 0;
         cards.Clear();
@@ -119,6 +122,7 @@ public sealed class PetComposePage : PetSystemTab
     /// <summary>vfunc_1 (@0x140cb4050): each part's bags dropped (vfunc_1 -> vfunc_2), m_ui = 0, the gains 0.</summary>
     public override void Destroy()
     {
+        c.DropAsk();
         DropBags();
         root = null;
         gainBase = gainBonus = 0;
@@ -277,7 +281,10 @@ public sealed class PetComposePage : PetSystemTab
     /// <summary>SendComposeRequest (@0x140cb48a0): the pet, a selection and the player; without the bind ok a pet that binds on
     /// use asks first (box 0x11 "composeBindPet", answered by <see cref="MessageBoxController.ComposeBindPet"/>); else the
     /// selected counts summed per uid in ascending uid order go out and the gains are kept for the success text.</summary>
-    public void SendComposeRequest(bool bindOk)
+    public void SendComposeRequest(bool bindOk) => SendComposeRequest(bindOk, false);
+
+    /// <param name="sure">What is used up was looked at: the window of the engine shows it before it goes.</param>
+    void SendComposeRequest(bool bindOk, bool sure)
     {
         if (PetItem is not { } pet) return;
         if (selected.Count == 0) return;
@@ -292,6 +299,12 @@ public sealed class PetComposePage : PetSystemTab
             c.ShowBox(InventoryEquip.BindBox(Model, pet, BindPetKey, BindPetTag));
             return;
         }
+        if (c.Native != null && !sure)
+        {
+            c.AskUse(selected, uidPet, () => SendComposeRequest(true, true));
+            return;
+        }
+        if (!c.BeginAsk()) return;
         var counts = new SortedDictionary<ulong, int>();          // CRBMap<unsigned __int64, int>
         foreach (var (id, n) in selected)
             counts[(ulong)id] = (counts.TryGetValue((ulong)id, out int s) ? s : 0) + n;
@@ -432,6 +445,11 @@ public sealed class PetComposePage : PetSystemTab
     /// bonus, meso 0, petExp, bagId}; the click sound.</summary>
     void EnchantTarget()
     {
+        if (c.Native != null)
+        {
+            if (HasPlayer && PetItem != null) c.SystemSound(ClickSound);
+            return;
+        }
         if (!HasPlayer || Part("m_petEnchant") is not { } part || PetItem is not { } pet) return;
         c.CreateBag(TargetBag, false, new List<(long, int)> { (uidPet, 1) });
         Host.Invoke(part, "selectPetCard", Host.Obj(
@@ -464,6 +482,11 @@ public sealed class PetComposePage : PetSystemTab
     /// <summary>FUN_140cb34b0: selectPetIngredient{sale (the rate as s_pet_compose_cost_sale when above 0), meso}; the click sound.</summary>
     void EnchantCost()
     {
+        if (c.Native != null)
+        {
+            if (PetItem != null) c.SystemSound(ClickSound);
+            return;
+        }
         if (Part("m_petEnchant") is not { } part || PetItem == null) return;
         var obj = new List<(string, object)>();
         uint sale = (uint)((float)(c.ComposeSaleRate() / 100) + 0.5f);
@@ -476,9 +499,49 @@ public sealed class PetComposePage : PetSystemTab
     /// <summary>OnComposeSuccess (@0x140cb3a30): selectPetEnchant{bonus, successMsg s_pet_compose_compose_success(base, bonus)}.</summary>
     void EnchantSuccess()
     {
+        if (c.Native is { } view)
+        {
+            if (HasPlayer && PetItem != null) view.Play(ClientFormat.Format(c.T("s_pet_compose_compose_success"), gainBase, gainBonus));
+            return;
+        }
         if (!HasPlayer || Part("m_petEnchant") is not { } part || PetItem == null) return;
         Host.Invoke(part, "selectPetEnchant", Host.Obj(
             ("bonus", ClientFormat.Format(c.T("s_pet_compose_exp_bonus"), BonusLeft())),
             ("successMsg", ClientFormat.Format(c.T("s_pet_compose_compose_success"), gainBase, gainBonus))));
+    }
+
+    // ---- the page drawn by the engine
+
+    public override void FillNative(PetSystemView v)
+    {
+        c.ReleaseBag(CardBag, false);
+        c.ReleaseBag(IngredientBag, true);
+        c.ReleaseBag(EnchantBag, true);
+        c.ReleaseBag(TargetBag, false);
+        c.CreateBag(CardBag, false, cards.Select(u => (u, 1)).ToList());
+        c.CreateBag(IngredientBag, true, pool.ToList());
+        c.CreateBag(EnchantBag, true, selected.ToList());
+        var look = new PetWorkLook
+        {
+            Cards = c.NativeCards(CardBag), Food = c.NativeCards(IngredientBag), Put = c.NativeCards(EnchantBag),
+            Mark = cards.IndexOf(uidPet), Cost = Meso(TotalCost()),
+        };
+        if (HasPlayer && PetItem is { } pet)
+        {
+            c.CreateBag(TargetBag, false, new List<(long, int)> { (uidPet, 1) });
+            var (level, exp) = Projected();
+            bool full = level >= MaxLevel;
+            long need = full ? 0 : Tables.PetExp.Need(level, pet.Rarity, (ushort)pet.Data.LevelLimit);
+            uint sale = (uint)((float)(c.ComposeSaleRate() / 100) + 0.5f);
+            look = look with
+            {
+                Target = c.NativeCards(TargetBag)[0], Name = new ItemTooltip(Model, 0).Name(pet),
+                Note = ClientFormat.Format(c.T("s_pet_compose_exp_bonus"), BonusLeft()),
+                Full = full, BarText = full ? "" : BarText(level, exp, need), Part = need > 0 ? (double)exp / need : 0,
+                CanSubmit = Level(pet) < MaxLevel && selected.Count > 0 && !c.Asked,
+                Sale = sale > 0 ? ClientFormat.Format(c.T("s_pet_compose_cost_sale"), sale) : "",
+            };
+        }
+        v.SetWork(look);
     }
 }

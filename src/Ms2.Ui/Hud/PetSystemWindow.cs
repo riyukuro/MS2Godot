@@ -8,6 +8,7 @@ public enum PetSpot
 {
     None, Body, Bar, Close, Up, Down, Thumb, Track,
     Tab, Pet, Rename, Slot, Talent, TalentIcon, Cell, Group, Kind,
+    Card, Food, Put, Target, Result, Submit, Price, Lock, Choice,
 }
 
 /// <summary>
@@ -20,11 +21,12 @@ public sealed partial class PetSystemWindow : PlacedWindow
     public const double TabX = 12, TabY = 63, TabStep = 121, TabWidth = 120, TabHeight = 41;
     /// <summary>A gold bar of the window: how wide it is and how high its arrows.</summary>
     public const double BarWide = 22, Arrow = 22;
-    public const int ListCount = 3;
+    public const int ListCount = 5;
 
     static readonly PressSounds sounds = PressSounds.Of(
         (PetSpot.None, "nothing"), (PetSpot.Body, "the panel"), (PetSpot.Bar, "the title bar"), (PetSpot.Track, "the bar's groove"),
-        (PetSpot.Pet, "the pet, which the right button turns"), (PetSpot.TalentIcon, "tells what the talent does"), (PetSpot.Slot, "an item slot"), (PetSpot.Cell, "an item slot"));
+        (PetSpot.Pet, "the pet, which the right button turns"), (PetSpot.TalentIcon, "tells what the talent does"), (PetSpot.Slot, "an item slot"), (PetSpot.Cell, "an item slot"),
+        (PetSpot.Card, "an item slot"), (PetSpot.Food, "an item slot"), (PetSpot.Put, "an item slot"), (PetSpot.Target, "an item slot"), (PetSpot.Result, "an item slot"));
 
     public PetSystemView View { get; }
 
@@ -58,6 +60,8 @@ public sealed partial class PetSystemWindow : PlacedWindow
         switch (Page)
         {
             case PetCollectPage.Frame: AlbumLists(); break;
+            case PetComposePage.Frame or PetEvolutionPage.Frame: CardLists(); break;
+            case PetRemakeOptionPage.Frame: RemakeLists(); break;
             default: InfoLists(); break;
         }
     }
@@ -66,8 +70,10 @@ public sealed partial class PetSystemWindow : PlacedWindow
     {
         bool turned = placed != Page;
         PlaceLists();
-        if (turned) cooling = false;
+        if (turned) { cooling = false; Hush(); }
         if (Page == PetCollectPage.Frame) MovedAlbum(turned);
+        else if (CardPage) MovedCards(turned);
+        else if (RemakePage) MovedRemake(turned);
         else if (turned || (what & (PetChange.Page | PetChange.Slots)) != 0) MovedInfo(turned);
         Relay(PlacedMarks.All & ~PlacedMarks.Own);
         Filled();
@@ -86,6 +92,8 @@ public sealed partial class PetSystemWindow : PlacedWindow
         switch (Page)
         {
             case PetCollectPage.Frame: LayAlbum(into); break;
+            case PetComposePage.Frame or PetEvolutionPage.Frame: LayCards(into); break;
+            case PetRemakeOptionPage.Frame: LayRemake(into); break;
             default: LayInfo(into); break;
         }
         into.Begin();
@@ -98,6 +106,9 @@ public sealed partial class PetSystemWindow : PlacedWindow
         {
             case PetSpot.Tab: View.PickTab(hit.Index); break;
             case PetSpot.Group or PetSpot.Kind: ClickAlbum(hit); break;
+            case PetSpot.Card or PetSpot.Food or PetSpot.Put or PetSpot.Submit or PetSpot.Lock or PetSpot.Choice:
+                if (RemakePage) ClickRemake(hit); else ClickCards(hit);
+                break;
             default: ClickInfo(hit); break;
         }
     }
@@ -105,7 +116,7 @@ public sealed partial class PetSystemWindow : PlacedWindow
     // ---- the item slots of all pages
 
     /// <summary>The cell a slot shows, null for another part.</summary>
-    public PetCell CellOf(PlaceHit hit) => InfoCell(hit);
+    public PetCell CellOf(PlaceHit hit) => RemakePage ? RemakeCell(hit) : InfoCell(hit) ?? CardCell(hit);
 
     /// <summary>The clock of the clicks, in milliseconds.</summary>
     public Func<long> Clock = static () => Environment.TickCount64;
@@ -123,7 +134,7 @@ public sealed partial class PetSystemWindow : PlacedWindow
     protected override void RightClick(PlaceHit hit, double x, double y) { if (HasRightClick(hit)) View.UseSlot(CellOf(hit), 1); }
 
     /// <summary>The slots of this page are used by the player: another player's pet is only looked at.</summary>
-    bool UsesSlots => View.Own;
+    bool UsesSlots => View.Own && !CardPage && !RemakePage;
 
     // an item is dragged out of the pet's bag, or the pet out of its slot
 
@@ -168,13 +179,17 @@ public sealed partial class PetSystemWindow : PlacedWindow
 
     // ---- the clocks of cooling items run down here, the controller tells only their start and end
 
-    protected override bool Runs => cooling;
+    protected override bool Runs => cooling || Saying >= 0;
     bool cooling;
-    protected override void Run(double dt) => RunInfo((float)dt);
+    protected override void Run(double dt)
+    {
+        if (cooling) RunInfo((float)dt);
+        RunSaying(dt);
+    }
 
     // ---- the pad
 
-    public override (int Part, int Index) PadFirst => Page == PetCollectPage.Frame ? ((int)PetSpot.Group, View.Group) : InfoFirst;
+    public override (int Part, int Index) PadFirst => Page == PetCollectPage.Frame ? ((int)PetSpot.Group, View.Group) : CardPage ? CardFirst : RemakePage ? RemakeFirst : InfoFirst;
     static readonly Dictionary<string, object> pages = new();
     public override object PadPage { get { if (!pages.TryGetValue(Page, out var p)) pages[Page] = p = new(); return p; } }
     public override bool HasTabs => View.Tabs.Count > 1;
@@ -186,7 +201,7 @@ public sealed partial class PetSystemWindow : PlacedWindow
     }
     public override string PadWord(PlaceHit hit) => (PetSpot)hit.Part switch
     {
-        PetSpot.Pet or PetSpot.TalentIcon or PetSpot.Slot or PetSpot.Cell => null,
+        PetSpot.Pet or PetSpot.TalentIcon or PetSpot.Slot or PetSpot.Cell or PetSpot.Target or PetSpot.Result => null,
         _ => "ok",
     };
 }
@@ -207,6 +222,10 @@ public sealed class PetSystemWindowHost : PlacedWindowHost
         window.SlotDrag = StartSlotDrag;
         window.Filled = CheckDragged;
     }
+
+    /// <summary>The button uses up what was put in.</summary>
+    protected override WindowLook? Finds(double x, double y) =>
+        Window.HitTest(x, y) is var h && (PetSpot)h.Part == PetSpot.Submit ? new(FingerHit.Risky, FingerSpot.Plain) : base.Finds(x, y);
 
     protected override string SlotAt(double x, double y) => Window.CellOf(Window.HitTest(x, y))?.Binding;
     protected override long ItemIn(string binding) => Window.View.ItemIn(binding);
