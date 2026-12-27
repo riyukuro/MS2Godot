@@ -41,10 +41,12 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         public Color? Color { get; init; }
         /// <summary>How much lower the text stands than the symbol has it.</summary>
         public float Lower { get; init; }
+        /// <summary>How much further right the text stands, and so much less room it has.</summary>
+        public float TextX { get; init; }
         /// <summary>Where the picture stands from the place's corner.</summary>
         public Vector2 Off { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Off == o.Off && Part == o.Part && State == o.State && Middle == o.Middle && Fades == o.Fades;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -87,7 +89,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         public int Version = -1;
         public Part Up, Down, Thumb;
         public string Bar;
-        public double BarHeight = -1;
+        public double BarHeight = -1, ThumbY, ThumbHeight;
     }
 
     readonly PlacedWindow win;
@@ -139,7 +141,8 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
 
     // ---- the pictures
 
-    protected static NativePicture Frame(NativePictures p, string dialog) => p.Part(dialog, "frame", static (n, _) => n == null, 0, Transform2D.Identity);
+    /// <summary>What a dialog's symbol shows by itself: its pieces without a name, and the ground some give one.</summary>
+    protected static NativePicture Frame(NativePictures p, string dialog) => p.Part(dialog, "frame", static (n, _) => n is null or "m_bg", 0, Transform2D.Identity);
 
     /// <summary>What every such window shows. The heights are those of its bars.</summary>
     protected static void AskCommon(NativePictures p, string bar, double width, params double[] heights)
@@ -188,6 +191,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
 
     protected override void Make()
     {
+        pics.PlaysAs(SlotOver, "over");
         back = NewLayer(); sweep = NewLayer(true);
         lists = new ListView[win.Lists.Count];
         for (int i = 0; i < lists.Length; i++)
@@ -360,14 +364,24 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     {
         Only(p, "export_slot", "m_defaultSlotBg");
         foreach (string s in BagSlotLook.Symbols) p.Get(s, 0);
+        AskSlotLight(p, SlotSize);
     }
+    /// <summary>The light of the slots that are so large.</summary>
+    protected static void AskSlotLight(NativePictures p, double size)
+    {
+        for (int f = p.Timeline(SlotOver).Frames - 1; f >= 0; f--)
+            if (size == SlotSize) p.Get(SlotOver, f); else p.Get(SlotOver, f, Scaled(size / SlotSize, size / SlotSize));
+    }
+    /// <summary>What an item's place shows itself: the light while the mouse is on it.</summary>
+    protected Face? SlotFace(in Place p) => StateOf(p.Hit) is "over" or "down" ? new(SlotOver) { Wide = SlotSize, High = SlotSize, State = "over" } : null;
 
     /// <summary>An item in a row, over the row's icons and under its buttons.</summary>
     protected void RowSlot(RowView r, Vector2 at, double size, WindowView view, ItemInfoSlot item) => PutSlot(r.Slots, at, size, view, item);
     /// <summary>An item on the window itself (<see cref="DrawGround"/>).</summary>
-    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item) => PutSlot(onGround, at, size, view, item);
+    /// <param name="ground">What is under the item, null for the ground of the slots.</param>
+    protected void GroundSlot(Vector2 at, double size, WindowView view, ItemInfoSlot item, NativePicture ground = null) => PutSlot(onGround, at, size, view, item, ground);
 
-    void PutSlot(SlotGroup g, Vector2 at, double size, WindowView view, ItemInfoSlot item)
+    void PutSlot(SlotGroup g, Vector2 at, double size, WindowView view, ItemInfoSlot item, NativePicture under = null)
     {
         if (g.Used == g.Slots.Count)
         {
@@ -381,7 +395,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         RenderingServer.CanvasItemSetTransform(s.Ground.Id, new Transform2D(new Vector2(by, 0), new Vector2(0, by), at));
         s.Shown = true;
         s.Ground.Clear();
-        DrawPicture(s.Ground, Only(pics, "export_slot", "m_defaultSlotBg"), Vector2.Zero);
+        DrawPicture(s.Ground, under ?? Only(pics, "export_slot", "m_defaultSlotBg"), Vector2.Zero);
         s.Look.Read(view.Members(item, members) ? members : null);
         DrawSlot(i);
     }
@@ -414,7 +428,12 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         }
         if (!shows) { Hide(v.Up); Hide(v.Down); Hide(v.Thumb); return; }
         ShowBar(v.Up, WindowPart.Up); ShowBar(v.Down, WindowPart.Down);
-        if (bar.Last > 0) Show(v.Thumb, BarState(WindowPart.Thumb, v.Up.Index)); else Hide(v.Thumb);
+        if (bar.Last <= 0) Hide(v.Thumb);
+        else if (BarState(WindowPart.Thumb, v.Up.Index) is var held && (content || v.Thumb.State != held || v.ThumbY != bar.ThumbY || v.ThumbHeight != bar.ThumbHeight))
+        {
+            (v.ThumbY, v.ThumbHeight) = (bar.ThumbY, bar.ThumbHeight);
+            Show(v.Thumb, held);
+        }
         void ShowBar(Part p, int part) { if (BarState(part, p.Index) is var state && (content || p.State != state)) Show(p, state); }
     }
 
@@ -455,6 +474,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
             (b.Fresh, b.At, b.Size) = (false, at, size);
             if (b.Face.Symbol != face.Symbol) (b.Part.Symbol, b.Part.State) = (face.Symbol, null);
             b.Face = face;
+            b.Part.Enters = face.Symbol == SlotOver;
             Show(b.Part, state);
         }
         End(onWindow); End(onBox);
@@ -515,10 +535,17 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         var t = Named(own ? pic : face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, Transform2D.Identity, from: face.From, to: face.To) : pics.Get(part.Symbol, part.Frame), TextField);
         if (face.Room is { } room) t = t with { Rect = room };
         else if (!own) t = t with { Rect = new Rect2(t.Rect.Position, t.Rect.Size + new Vector2(b.Size.X - (float)(face.Wide > 0 ? face.Wide : b.Size.X), 0)) };
-        if (face.Lower != 0) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(0, face.Lower), t.Rect.Size) };
+        if (face.TextX != 0) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(face.TextX, 0), t.Rect.Size - new Vector2(face.TextX, 0)) };
         string s = Words(face.Label);
         float wide = t.Rect.Size.X - 4;
-        DrawTextWithin(part.Layer, t, s, at, wide, face.Color, middle: face.Middle || TextWidth(t, s) > wide || LargeText);
+        bool middle = face.Middle || TextWidth(t, s) > wide || LargeText;
+        if (face.Lower != 0)
+        {
+            // a smaller or larger line keeps the middle of the one that stands so much lower
+            float free = middle ? TextPainter.TextRect(t.Rect, t.Scale).Size.Y - assets.LineRatios(t.Style.FontClass).Height * t.Style.Size * t.Scale.Y : 0;
+            t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(0, face.Lower - free / 2), t.Rect.Size) };
+        }
+        DrawTextWithin(part.Layer, t, s, at, wide, face.Color, middle: middle);
     }
 
     // ---- the text field

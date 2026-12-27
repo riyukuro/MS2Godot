@@ -87,6 +87,8 @@ public partial class AdventureLevelController
 
     string LevelText(uint level) => ClientFormat.Format(Model.Tables.Common("s_adventure_level_level") ?? "", level);
 
+    string LevelLine(uint level) => Model.Tables.Global ? LevelText(level) : "Lv. " + level.ToString(CultureInfo.InvariantCulture);
+
     void FillNativeAbilities() =>
         Native.SetAbilities([.. AbilityRows().Select(a => new AdventureAbility(a.Id, a.Icon, a.Locked, a.Percent, a.Level is { } l ? LevelText(l) : ""))]);
 

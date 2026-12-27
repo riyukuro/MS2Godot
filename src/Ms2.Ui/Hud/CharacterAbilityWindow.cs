@@ -14,6 +14,8 @@ public sealed class CharacterAbilityWindow : PlacedWindow
     /// <summary>The kinds: how far the first is from the top, and the next from it.</summary>
     static readonly double[] rows = [137.05, 268.05, 400.05, 532.05, 665.05];
     public static int MostKinds => rows.Length;
+    /// <summary>The abilities a row has room for.</summary>
+    public const int MostInRow = 11;
     public static double RowY(int kind) => rows[kind];
     public const double RowX = 512.05, KindX = RowX - 452, KindDown = -48.05, KindWidth = 68, KindHeight = 80;
     /// <summary>An ability from its row's beginning, its picture and its button.</summary>
