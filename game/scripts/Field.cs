@@ -1474,10 +1474,12 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         // and its soft filter samples a disk of ShadowBlur times the quality radius in texels. FitSunBlur sets the blur from
         // that texel so the disk is SunPcfRadius units, whatever the fov: the radius whose edge rises from 10% to 90% over the
         // client's 4.69 units across the sun's ground direction and 4.69 / |sun.y| along it (tests/SunShadowFootprintCheck.cs,
-        // a standing player at Tria, HDR off: 2.6 units, blur 0.50 at fov 40; the former fixed blur 2/3, 3.5 units, rose over
+        // a standing player at Tria, HDR off: 2.6 units, blur 0.74 at fov 40 with 8 samples; the former fixed blur 2/3, 3.5 units, rose over
         // 5.96 across and 6.97 along at Tria, 5.69 and 8.43 at Lith Harbor).
         // The filter quality is global (RenderingServer), so it is set once for every scene in project.godot
-        // (rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality = 4, Soft High), not here.
+        // (rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality = 3, Soft Medium), not here:
+        // 8 samples. On the edge its grain is 5 of 255 colour steps from the finest filter's at the default zoom, 16 samples 3
+        // (tests/SunFilterNoiseCheck.cs), which the eye does not tell apart; an old card reads half as much per pixel.
         var sun = sunLight = new DirectionalLight3D { LightColor = sunColor, LightEnergy = sunDim, ShadowEnabled = sunCasts && FieldShadows.MapObjects, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal, DirectionalShadowMaxDistance = Ms2.Formats.Options.ViewDistanceOptions.ScaleShadowDistance(4000f, Settings.ViewDistance), ShadowReverseCullFace = sunBackfaces };
         AddChild(sun);
         FitSunBlur();

@@ -50,14 +50,7 @@ public static class GameOptionReapply
     {
         var g = host.Options.GraphicOption;
         if (g.ScreenMode != prev.ScreenMode || g.ResolutionIndex != prev.ResolutionIndex || g.Width != prev.Width || g.Height != prev.Height)
-        {
-            var req = host.Modes.Switch(g, prev.ScreenMode, prev.ResolutionIndex, out _);
-            if (req != null) host.ApplyWindow(req.Value);
-        }
-        g.ScreenMode = prev.ScreenMode;
-        g.ResolutionIndex = prev.ResolutionIndex;
-        g.Width = prev.Width;
-        g.Height = prev.Height;
+            host.ApplyWindow(host.Modes.Back(g, prev.ScreenMode, prev.ResolutionIndex, prev.Width, prev.Height));
         host.SaveGameSettings();
     }
 

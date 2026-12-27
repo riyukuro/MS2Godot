@@ -11,6 +11,11 @@ public class NativeWindowSoundTests
     /// <summary>The parts that make no sound of their own in the movies' windows either (compared in the windows' own tests).</summary>
     static readonly Dictionary<string, string[]> Silent = new()
     {
+        [nameof(BossRewardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
+        [nameof(PopupRewardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
+        [nameof(FinderWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
+        [nameof(RoomWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Cooldown", "Summary", "Marks",
+            "Reward1", "Reward2", "Label", "Preview", "Season" },
         [nameof(BagWindow)] = new[] { "None", "Body", "DragBar", "Slot", "Track", "CandidateTrack", "Count", "Search" },
         [nameof(CharacterWindow)] = new[] { "None", "Body", "DragBar", "News", "Wedding", "Slot", "Avatar", "TitleTrack", "StatTrack",
             "StatPoint", "PointsLeft", "StatLine", "ItemLevel", "Attack", "Defense", "Job", "Level", "Trophies" },
@@ -50,6 +55,11 @@ public class NativeWindowSoundTests
             "Line", "Hole" },
         [nameof(LapenshardWindow)] = new[] { "None", "Body", "Bar", "Item", "Second", "ItemTrack", "SecondTrack", "Worn", "Source", "Next", "Line", "Result" },
         [nameof(BreakWindow)] = new[] { "None", "Body", "DragBar", "Info", "Item", "Result", "Preview", "BarTrack" },
+        [nameof(AchieveWindow)] = new[] { "None", "Body", "Bar", "Track", "Search", "Reward", "Color" },
+        [nameof(DailyMissionWindow)] = new[] { "None", "Body", "Bar", "Track", "Mission", "Item", "PathItem", "Points", "Exp", "Info" },
+        [nameof(MasteryWindow)] = new[] { "None", "Body", "Bar", "Track", "Goal", "PathItem", "Need", "Result", "Thing" },
+        [nameof(CharacterAbilityWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Trait", "Kind", "Info" },
+        [nameof(AdventureLevelWindow)] = new[] { "None", "Body", "Bar", "Track", "PathItem", "Item", "Ability", "Goal" },
         [nameof(MergeWindow)] = new[] { "None", "Body", "Item", "Crystal", "Picked", "Need", "Info", "BarTrack" },
         [nameof(ScrollWindow)] = new[] { "None", "Body", "Bar", "Slot", "Count", "Values" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Attack", "MissionPanel", "RewardSlot" },

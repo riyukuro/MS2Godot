@@ -265,6 +265,26 @@ public class ServerBrowserTests
         Assert.That((p.B.Note, p.Done.Count), Is.EqualTo((LaunchText.Choose, 0)), "without a server the button says what to do");
     }
 
+    /// <summary>The keys may still stand on the row that was removed, or on the list of a page that starts without a server.</summary>
+    [Test]
+    public void TheArrowsWorkOnAnEmptyList()
+    {
+        foreach (int by in new[] { -1, 1 })
+        {
+            Assert.That(Open(0).B.Step(by), Is.False);
+            var empty = Window(0);
+            Assert.DoesNotThrow(() => empty.W.Arrow(0, by));
+            var last = Window(1);
+            last.P.B.AskRemove(); last.P.B.Yes();
+            Assert.DoesNotThrow(() => last.W.Arrow(0, by));
+            var (p, phone) = Phone(1);
+            phone.Arrow(0, 1);
+            Assert.That(phone.Focus, Is.EqualTo("server 0"));
+            p.B.AskRemove(); p.B.Yes();
+            Assert.DoesNotThrow(() => phone.Arrow(0, by));
+        }
+    }
+
     [Test]
     public void BackIsOneStepAndTheLastOneAsks()
     {

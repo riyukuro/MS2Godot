@@ -1,6 +1,8 @@
 # The engine release main builds and exports with: the GitHub release made by .github/workflows/engine.yml from
 # engine/build.sh, and the SHA-256 of each archive in it. engine/fetch.sh downloads and checks these; the client
 # workflow (.github/workflows/client.yml) exports with them. A new engine release changes these lines.
+# The android line (the export template for the APK) is there from the first release that has one: without it the client workflow
+# makes no APK and says so.
 # Fields: tag <release tag> | <platform> <archive> <sha256>
 tag engine-4.8-stable-ms13
 linux godot-4.8-stable-ms2-linux-x86_64.tar.xz f8a1656569a2eff57c7d60a0ac1793067702c57b99b584caf425401caa67da79

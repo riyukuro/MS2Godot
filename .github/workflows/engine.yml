@@ -1,5 +1,6 @@
 # Builds the patched Godot 4.8-stable mono engine (engine/build.sh, docs/render-thread.md): the .NET editor and the release
-# export template for Linux x86_64 and Windows x86_64, one archive per platform (workflow artifacts, kept 14 days).
+# export template for Linux x86_64 and Windows x86_64, and the release export template for Android arm64 (docs/android.md), one
+# archive per platform (workflow artifacts, kept 14 days).
 # Runs by hand (Actions > Engine > Run workflow) and on pushes to main that change engine/. Pushing a tag
 # engine-4.8-stable-msN, or running it by hand with a release tag, also publishes the archives and their SHA-256 sums as a
 # GitHub Release under that tag.
@@ -211,10 +212,63 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  android:
+    # Only the release export template: the Linux editor exports with it, so this job waits for no other. The JDK, SDK, NDK and
+    # Gradle are fetched at the versions and hashes in engine/android-sdk.txt, not taken from the runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    env:
+      SCONS_CACHE_LIMIT: "2"    # the caches of all three platforms share the repository's 10 GB
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: SCons
+        run: python -m pip install scons==4.11.1 zstandard==0.25.0
+      - name: Restore scons cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.SCONS_CACHE_DIR }}
+          key: engine-android-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+          restore-keys: |
+            engine-android-${{ hashFiles('engine/patches/**') }}-
+            engine-android-
+      - name: Release export template
+        run: PLATFORM=android engine/build.sh "$WORK" templates
+      - name: Save scons cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.SCONS_CACHE_DIR }}
+          key: engine-android-${{ hashFiles('engine/patches/**') }}-${{ github.run_id }}
+      - name: Package
+        # The symbols are the library before gradle strips its copy in the template.
+        run: |
+          df -h /
+          mkdir -p dist
+          tar -C "$WORK/godot/bin" -cJf dist/godot-4.8-stable-ms2-android-arm64.tar.xz android_release.apk
+          XZ_OPT=-T0 tar -C "$WORK/godot/platform/android/java/lib/libs/release/arm64-v8a" --transform='s/$/.debugsymbols/' \
+            -cJf dist/godot-4.8-stable-ms2-symbols-android-arm64.tar.xz libgodot_android.so
+          ls -l dist
+      - name: Upload engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-4.8-stable-ms2-android-arm64
+          path: dist/godot-4.8-stable-ms2-*android-arm64.tar.xz
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
   release:
-    # Publishes the two archives, their symbols and SHA256SUMS.txt as a GitHub Release: on a pushed engine-* tag, or by hand from main
-    # with a release tag (the tag is then made on the commit that was built).
-    needs: [linux, windows]
+    # Publishes the three archives, their symbols and SHA256SUMS.txt as a GitHub Release: on a pushed engine-* tag, or by hand from main
+    # with a release tag (the tag is then made on the commit that was built). A release needs all three: after a failed job, "Re-run
+    # failed jobs" builds only that one again.
+    needs: [linux, windows, android]
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/engine-')) ||
       (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/main')
@@ -244,8 +298,11 @@ jobs:
           built by engine/build.sh from commit $GITHUB_SHA. It runs the game with the separate render thread;
           see [docs/render-thread.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/render-thread.md).
 
-          Each archive holds the .NET editor (with its GodotSharp folder) and the release export template.
-          Check the downloads against SHA256SUMS.txt. The two symbols archives are not needed to run anything: they turn
+          The Linux and Windows archives each hold the .NET editor (with its GodotSharp folder) and the release export template.
+          The Android archive holds only the release export template (android_release.apk, 64-bit ARM): the Linux editor makes
+          the APK of the game with it; see [docs/android.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/android.md).
+          It is not an app to install.
+          Check the downloads against SHA256SUMS.txt. The three symbols archives are not needed to run anything: they turn
           the addresses of a crash report into function names (engine/crash-names.py).
           EOF
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \

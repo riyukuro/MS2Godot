@@ -14,6 +14,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     MovieDialog levelUpPackageMovie;
+    LevelUpPackageRule levelUpPackageShot = null;         // a scene check's own package, without a session
     LevelUpPackageController levelUpPackage;       // kept between opens, as the client keeps the dialog
 
     bool LevelUpPackageOpen => levelUpPackage != null && !levelUpPackage.IsClosed && levelUpPackageMovie != null;
@@ -45,7 +46,7 @@ public partial class HudScene
 
     void OpenLevelUpPackage()
     {
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
+        if ((Ms2Godot.Net.LiveSession.Instance?.LevelUpPackage ?? levelUpPackageShot) is not { } rule) return;
         if (levelUpPackageMovie != null) { levelUpPackageMovie.Host.Unload(); levelUpPackageMovie.QueueFree(); levelUpPackageMovie = null; }
         var log = QuestLogSource();
         if (log == null) return;
@@ -64,7 +65,7 @@ public partial class HudScene
         }
         levelUpPackage.Table = questTable;
         levelUpPackage.State = log.State;
-        levelUpPackage.Rule = live.LevelUpPackage;
+        levelUpPackage.Rule = rule;
         levelUpPackageMovie = new MovieDialog(assets, levelUpPackage, hudModel, ScreenMode.PixelSize(GetWindow()));
         uiRoot.AddChild(levelUpPackageMovie);
         gameMenu?.OnDialogOpened(0x4f2f);

@@ -550,6 +550,12 @@
   <data name="$s_ms2godot_guild_choose" xml:space="preserve">
     <value>请从列表中选择。</value>
   </data>
+  <data name="$s_ms2godot_finder_choose" xml:space="preserve">
+    <value>选择副本</value>
+  </data>
+  <data name="$s_ms2godot_finder_steps" xml:space="preserve">
+    <value>奖励阶段</value>
+  </data>
   <data name="$s_ms2godot_guild_none" xml:space="preserve">
     <value>这里还没有内容。</value>
   </data>
@@ -928,6 +934,9 @@
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
     <value>此道具已锁定。</value>
   </data>
+  <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
+    <value>目前还没有可领取的奖励。</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>请稍候。</value>
   </data>
@@ -1145,6 +1154,66 @@
   </data>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>游戏无法自动重新启动。</value>
+  </data>
+  <data name="$s_ms2godot_register_title" xml:space="preserve">
+    <value>创建账号</value>
+  </data>
+  <data name="$s_ms2godot_register_id" xml:space="preserve">
+    <value>账号</value>
+  </data>
+  <data name="$s_ms2godot_register_password" xml:space="preserve">
+    <value>密码</value>
+  </data>
+  <data name="$s_ms2godot_register_again" xml:space="preserve">
+    <value>确认密码</value>
+  </data>
+  <data name="$s_ms2godot_register_send" xml:space="preserve">
+    <value>创建</value>
+  </data>
+  <data name="$s_ms2godot_register_id_rule" xml:space="preserve">
+    <value>{0}至{1}个英文字母、数字、- 或 _</value>
+  </data>
+  <data name="$s_ms2godot_register_password_rule" xml:space="preserve">
+    <value>{0}至{1}个字母、数字或符号，不能与账号相同</value>
+  </data>
+  <data name="$s_ms2godot_register_sending" xml:space="preserve">
+    <value>正在创建账号...</value>
+  </data>
+  <data name="$s_ms2godot_register_made" xml:space="preserve">
+    <value>账号已创建，现在可以登录了。</value>
+  </data>
+  <data name="$s_ms2godot_register_taken" xml:space="preserve">
+    <value>这个账号已被使用，请换一个。</value>
+  </data>
+  <data name="$s_ms2godot_register_id_length" xml:space="preserve">
+    <value>账号需要{0}至{1}个字符。</value>
+  </data>
+  <data name="$s_ms2godot_register_id_letters" xml:space="preserve">
+    <value>账号只能使用英文字母、数字、- 和 _。</value>
+  </data>
+  <data name="$s_ms2godot_register_password_length" xml:space="preserve">
+    <value>密码需要{0}至{1}个字符。</value>
+  </data>
+  <data name="$s_ms2godot_register_password_letters" xml:space="preserve">
+    <value>密码可以使用英文字母、数字和英文键盘上的符号，首尾不能有空格。</value>
+  </data>
+  <data name="$s_ms2godot_register_password_is_id" xml:space="preserve">
+    <value>密码不能与账号相同。</value>
+  </data>
+  <data name="$s_ms2godot_register_not_the_same" xml:space="preserve">
+    <value>两次输入的密码不一致。</value>
+  </data>
+  <data name="$s_ms2godot_register_not_allowed" xml:space="preserve">
+    <value>服务器不接受这个账号或密码。</value>
+  </data>
+  <data name="$s_ms2godot_register_limited" xml:space="preserve">
+    <value>您的网络尝试次数或新建账号过多，请稍后再试。</value>
+  </data>
+  <data name="$s_ms2godot_register_closed" xml:space="preserve">
+    <value>此服务器目前不接受新账号。</value>
+  </data>
+  <data name="$s_ms2godot_register_failed" xml:space="preserve">
+    <value>服务器没有回应。请重试；如果提示账号已被使用，可能已经创建成功，请尝试登录。</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>镜头</value>

@@ -20,7 +20,7 @@ namespace Ms2.Ui.Hud;
 /// STILL-OPEN: the client's GetCurrent() is dereferenced without a check; with no current ability (no level 1 effect of
 /// eventBuffType 3) every ability without an enabled buff is locked here.
 /// </remarks>
-public class AdventureLevelController : UiController
+public partial class AdventureLevelController : UiController
 {
     public override string TypeName => "AdventureLevelDialog";      // GetTypeName (@0x140ba2ba0)
     public override string Movie => "uiadventureleveldialog";
@@ -163,6 +163,7 @@ public class AdventureLevelController : UiController
     void FillLevelGuide()
     {
         if (Host?.Entity == null) return;
+        if (Native != null) { FillNativePath(); return; }
         foreach (uint l in Table.Levels)
         {
             ushort level = (ushort)l;
@@ -178,6 +179,7 @@ public class AdventureLevelController : UiController
     {
         if (Host?.Entity == null || !Model.HasLocalPlayer) return;
         float ratio = (float)Pc.AdventureExp / (float)Model.Tables.AdventureLevelLvUpExp;
+        if (Native != null) { Native.SetLevel((int)Level, Math.Clamp(ratio, 0, 1), LevelLine(Level)); return; }
         Host.Invoke("setLevelAndExp", Level, ratio);
     }
 
@@ -190,8 +192,21 @@ public class AdventureLevelController : UiController
     void FillAbilityList()
     {
         if (Host?.Entity == null || !Model.HasLocalPlayer) return;
+        if (Native != null) { FillNativeAbilities(); return; }
         if (Host.Child("m_abilityList") is not { } list) return;
         var dp = Reset(list);
+        foreach (var a in AbilityRows())
+        {
+            var obj = new List<(string, object)> { ("id", a.Id), ("isLock", a.Locked), ("imgPath", a.Icon), ("abilityStatus", a.Percent) };
+            if (a.Level is { } level) obj.Add(("level", level));
+            if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", ObjOf(obj));     // AddItem
+        }
+        Validate(list);
+    }
+
+    /// <summary>The abilities the list shows. The level is the required one of a locked ability, else that at which its step began; none for the last step.</summary>
+    IEnumerable<(uint Id, string Icon, bool Locked, float Percent, uint? Level)> AbilityRows()
+    {
         uint level = Level;
         foreach (uint id in Table.AbilityIds)
         {
@@ -201,15 +216,8 @@ public class AdventureLevelController : UiController
             if (attr == null) continue;
             bool locked = level < a.RequireLevel;
             if (!HasEnabledBuff(a.EffectId, step) && a.EffectId != (Table.Current?.EffectId ?? 0)) locked = true;
-            var obj = new List<(string, object)>
-            {
-                ("id", a.EffectId), ("isLock", locked), ("imgPath", attr.Icon ?? ""), ("abilityStatus", a.GetPercent(level)),
-            };
-            if (locked) obj.Add(("level", a.RequireLevel));
-            else if (step < a.MaxCount) obj.Add(("level", (uint)a.GetLevelOfCount(level)));
-            if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", ObjOf(obj));     // AddItem
+            yield return (a.EffectId, attr.Icon ?? "", locked, a.GetPercent(level), locked ? a.RequireLevel : step < a.MaxCount ? (uint)a.GetLevelOfCount(level) : null);
         }
-        Validate(list);
     }
 
     /// <summary>
@@ -220,6 +228,7 @@ public class AdventureLevelController : UiController
     void FillMissionList()
     {
         if (Host?.Entity == null || !Model.HasLocalPlayer) return;
+        if (Native != null) { FillNativeMissions(); return; }
         if (Host.Child("m_missionList") is not { } list) return;
         var dp = Reset(list);
         foreach (var (id, data) in Pc.AdventureMissions)
@@ -228,13 +237,15 @@ public class AdventureLevelController : UiController
             if (ReferenceEquals(m, AdventureLevelTable.EmptyMission)) continue;
             var obj = new List<(string, object)> { ("id", id) };
             BindMissionReward(obj, id);
-            obj.Add(("missionName", ClientFormat.Format(Model.Tables.Common("s_adventure_level_mission_NameKey") ?? "", m.Count)));
+            obj.Add(("missionName", MissionText(m)));
             obj.Add(("received", data.Complete));
             obj.Add(("completed", data.Progress >= m.Count));
             if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", ObjOf(obj));
         }
         Validate(list);
     }
+
+    string MissionText(AdventureLevelTable.Mission m) => ClientFormat.Format(Model.Tables.Common("s_adventure_level_mission_NameKey") ?? "", m.Count);
 
     /// <summary>A level row's state (FUN_140ba3d60): "active", "inactive" when its reward is claimed, "lock" above the
     /// player's adventure level.</summary>
@@ -256,7 +267,7 @@ public class AdventureLevelController : UiController
         obj.Add(("id", level));
         obj.Add(("state", GuideState(Pc, level)));
         obj.Add(("level", Math.Max(level, 1u)));
-        obj.Add(("levelStr", ClientFormat.Format(Model.Tables.Common("s_adventure_level_level") ?? "", level)));
+        obj.Add(("levelStr", LevelText(level)));
         return true;
     }
 
@@ -266,14 +277,10 @@ public class AdventureLevelController : UiController
     /// </summary>
     bool BindItemReward(List<(string, object)> obj, uint level)
     {
-        var r = Table.GetReward(level);
-        if (ReferenceEquals(r, AdventureLevelTable.EmptyReward) || r.Type != 1) return false;
-        if (!Model.HasLocalPlayer) return false;
-        var item = Item.Create(Model.Tables.Items, (int)r.Id, r.Rank);     // FUN_14052b130(id, rank, 0)
-        if (item == null) return false;
-        item.SetCountClamped(r.Value);
+        if (Table.GetReward(level).Type != 1) return false;
         string bind = NextBind();
-        Model.ItemSlots[bind] = new ItemInfoSlot(bind, item, 0, 0x415, 0x800);
+        if (LevelReward(level, bind) is not { } slot) return false;
+        Model.ItemSlots[bind] = slot;
         obj.Add(("binding", bind));
         binds.Add(bind);
         return true;
@@ -287,15 +294,11 @@ public class AdventureLevelController : UiController
     /// </summary>
     bool BindStatReward(List<(string, object)> obj, uint level)
     {
-        var r = Table.GetReward(level);
-        if (ReferenceEquals(r, AdventureLevelTable.EmptyReward) || r.Type != 2) return false;
-        if (!Model.HasLocalPlayer) return false;
-        if (level <= Level) SetMember(obj, "state", "inactive");
-        if ((ushort)Pc.Level < (ushort)Model.Tables.AdventureLevelStartLevel) SetMember(obj, "state", "lock");
+        if (Table.GetReward(level).Type != 2) return false;
         string bind = NextBind();
-        Model.ItemSlots[bind] = new ItemInfoSlot(bind, Model.Tables.CommonResource(StatPointIconKey),
-            ClientFormat.Format(Model.Tables.Common("s_adventure_level_stat_reward") ?? "", r.Value), 1, 4,
-            r.Value.ToString(CultureInfo.InvariantCulture));       // Unk_SocketFormat("{0}", value)
+        if (LevelReward(level, bind) is not { } slot) return false;
+        SetMember(obj, "state", RewardState(level));
+        Model.ItemSlots[bind] = slot;
         obj.Add(("binding", bind));
         binds.Add(bind);
         return true;
@@ -310,17 +313,20 @@ public class AdventureLevelController : UiController
     /// </summary>
     void BindMissionReward(List<(string, object)> obj, uint missionId)
     {
-        var m = Table.GetMission(missionId);
-        if (ReferenceEquals(m, AdventureLevelTable.EmptyMission) || m.One != 1) return;
-        if (!Model.HasLocalPlayer) return;
-        var item = Item.Create(Model.Tables.Items, (int)m.ItemId, m.ItemRank);
-        if (item == null) return;
-        item.SetCountClamped(m.ItemCount);
         string bind = NextBind();
-        Model.ItemSlots[bind] = new ItemInfoSlot(bind, item, 0, 0x415, 0x800);
+        if (MissionReward(Table.GetMission(missionId), bind) is not { } slot) return;
+        Model.ItemSlots[bind] = slot;
         obj.Add(("binding", bind));
-        obj.Add(("slotName", RankColored(Model.Tables.ItemName(item.Data.Id), item.Rarity)));
+        obj.Add(("slotName", RankColored(Model.Tables.ItemName(slot.Item.Data.Id), slot.Item.Rarity)));
         binds.Add(bind);
+    }
+
+    ItemInfoSlot MissionReward(AdventureLevelTable.Mission m, string bind)
+    {
+        if (ReferenceEquals(m, AdventureLevelTable.EmptyMission) || m.One != 1 || !Model.HasLocalPlayer) return null;
+        if (Item.Create(Model.Tables.Items, (int)m.ItemId, m.ItemRank) is not { } item) return null;
+        item.SetCountClamped(m.ItemCount);
+        return new ItemInfoSlot(bind, item, 0, 0x415, 0x800);
     }
 
     /// <summary>FUN_14183e9c0 (texttohtml.cpp:327) through FUN_14183e930: &lt;FONT color='#%x'&gt;text&lt;/FONT&gt; with the
@@ -333,6 +339,7 @@ public class AdventureLevelController : UiController
     {
         var r = Table.GetReward(level);
         if (ReferenceEquals(r, AdventureLevelTable.EmptyReward) || r.Type == 2) return;
+        if (Native != null && !claims.Begin((int)level)) return;
         SendClaimLevel?.Invoke((int)level);
     }
 
@@ -344,6 +351,7 @@ public class AdventureLevelController : UiController
         if (ReferenceEquals(m, AdventureLevelTable.EmptyMission)) return;
         if (!Pc.AdventureMissions.TryGetValue(id, out var data)) return;
         if (data.Complete || data.Progress < m.Count) return;
+        if (Native != null && !missionClaims.Begin((int)id)) return;
         SendClaimMission?.Invoke((int)id);
     }
 

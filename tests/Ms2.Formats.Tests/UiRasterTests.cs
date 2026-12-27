@@ -66,6 +66,14 @@ public class UiRasterTests
         Assert.That(UiRaster.RootTarget(1024, 576, 0.8f, 0.8f), Is.EqualTo((1024, 576)));
     }
 
+    // picture, chosen resolution (0: a framed window), file
+    [TestCase(1440, 1080, 1024, 768, 1024, 768, TestName = "a screenshot of a 4:3 picture on a 16:9 screen has the chosen size")]
+    [TestCase(1365, 768, 1280, 720, 1280, 720, TestName = "a screenshot of a rounded stretch has the chosen size")]
+    [TestCase(1024, 768, 1024, 768, 1024, 768, TestName = "a screenshot of the chosen size stays")]
+    [TestCase(1280, 720, 0, 0, 1280, 720, TestName = "a screenshot of a framed window has the window's size")]
+    public void AScreenshotHasTheChosenResolution(int w, int h, int contentW, int contentH, int fileW, int fileH)
+        => Assert.That(UiRaster.SavedSize(w, h, contentW, contentH), Is.EqualTo((fileW, fileH)));
+
     [Test]
     public void DrawsNativeOnlyOnAWindowLargerThanTheContent()
     {
