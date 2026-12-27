@@ -271,6 +271,16 @@ public partial class NativeEventsCheck : Node
         player.Play("once"); player.Seek(0.4, true); player.Advance(0.2); Is("begun further in", Told(t), "start b a");
         var s = t.State;
         if (!s.Playing || Math.Abs(s.Position - 0.6) > 1e-5 || s.Length != 1 || s.Loops || s.Speed != 1 || s.Animation != once.Animation.GetInstanceId()) fails.Add($"state: {s.Playing} {s.Position} {s.Length} {s.Loops} {s.Speed}");
+        // a copy of the clip put in its place while it plays (a posed player's clips without bone tracks): the same pass goes on
+        using (var copies = new AnimationLibrary())
+        {
+            copies.AddAnimation("once", (Animation)once.Animation.Duplicate());
+            void Put(AnimationLibrary l) { player.RemoveAnimationLibrary(""); player.AddAnimationLibrary("", l); }
+            player.Stop(); t.Clear();
+            player.Play("once"); player.Seek(0, true); Put(copies); player.Advance(0.3); Is("a copy before the first step", Told(t), "start a");
+            Put(library); player.Advance(0.3); Is("the clip itself again", Told(t), "b");
+            player.Stop();
+        }
         player.Play("twice"); player.Advance(0.3); Is("equal texts", Told(t), "start start a a a A");
         player.Advance(1); Is("equal texts, the rest", Told(t), "a a a b end end");
         t.Follow(null);
