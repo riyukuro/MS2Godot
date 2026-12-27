@@ -373,7 +373,8 @@ public class DungeonControlCenterTests
         var text = s.ToString().Replace(string.Concat(ids.Select(i => i + ",")), string.Concat(ids.Select(i => i + ",")) + "4,junk,");
         var back = Make(load: false);
         InvokeProtected(back.C, "LoadSettings", DialogSettings.Parse("DungeonControlCenter", text));
-        Assert.That(back.C.Bookmarks, Is.EqualTo(ids), "ids that are no room (4, junk) are dropped");
+        bool global = rooms.RoomList.Any(static r => r.IsGlobal);
+        Assert.That(back.C.Bookmarks, Is.EqualTo(global ? ids.Append(4u).OrderBy(static i => i) : ids), "an id that is no room is dropped, the global client keeps it");
         var empty = new DialogSettings("DungeonControlCenter");
         InvokeProtected(back.C, "LoadSettings", empty);
         Assert.That(back.C.Bookmarks, Is.Empty, "a file without the attribute clears the set");

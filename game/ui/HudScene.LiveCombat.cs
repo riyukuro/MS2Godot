@@ -654,11 +654,7 @@ public partial class HudScene
         var table = mastery.HousingItems() ?? hudModel.Tables.Housing;
         var row = table?.Rows.FirstOrDefault(r => r.ItemId == itemId);
         if (row == null) return "no housing row";
-        var host = masteryMovie.Host;
-        host.Invoke(host.Child("m_mainTab"), "setSelectedButtonByIndex", 2);
-        mastery.OnCallback("onSelectCategory", new object[] { 2 });
-        host.Set(host.Child("m_subTab"), "selectedIndex", 0);
-        mastery.OnCallback("onSelectMastery", new object[] { 0 });
+        mastery.Show(2, 0);
         mastery.OnCallback("onSelectList", new object[] { row.CategoryIndex });
         var ids = mastery.HousingPageRows(row.CategoryIndex)?.Select(r => r.ItemId).ToList() ?? new System.Collections.Generic.List<int>();
         listed = ids.Contains(itemId);
@@ -671,11 +667,7 @@ public partial class HudScene
     {
         if (!MasteryOpen) OpenMastery();
         if (mastery == null || masteryMovie?.Loaded != true) return "not loaded";
-        var host = masteryMovie.Host;
-        host.Invoke(host.Child("m_mainTab"), "setSelectedButtonByIndex", 0);
-        mastery.OnCallback("onSelectCategory", new object[] { 0 });
-        host.Set(host.Child("m_subTab"), "selectedIndex", subTab);
-        mastery.OnCallback("onSelectMastery", new object[] { subTab });
+        mastery.Show(0, subTab);
         return string.Join(" | ", mastery.RecipeStateTexts(type, 3));
     }
 

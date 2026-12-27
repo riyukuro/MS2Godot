@@ -48,7 +48,9 @@ public static class FeatureElements
     }
 
     /// <summary>IsElementAvailable of an element read from the file's bytes.</summary>
-    public static bool IsAvailable(PackSet packs, TableXml.Node e) => IsAvailable(packs, LocaleOf(e), FeatureOf(e));
+    public static bool IsAvailable(PackSet packs, TableXml.Node e) =>
+        (!e.TryGet("locale", out var locale) || locale.Length == 0 || System.Text.Ascii.Equals(locale, LobbyFeatures.LocaleOf(packs)))
+        && (!e.TryGet("feature", out var feature) || feature.Length == 0 || LobbyFeatures.IsEnabledByName(packs, FeatureOf(e)));
 
     static readonly Func<TableXml.Node, string> LocaleOf = e => e["locale"] ?? "", FeatureOf = e => e["feature"] ?? "";
 

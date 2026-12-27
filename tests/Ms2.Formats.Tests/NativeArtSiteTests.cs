@@ -55,7 +55,8 @@ public class NativeArtSiteTests
     static readonly string[] Shared = { "RewardPainter.Ask", "TalkScenery.Ask", "MainInfoCanvas.Ask", "SlotRow.Ask", "MainBarCanvas.Ask", "PadCanvas.Ask", "MapPainter.Ask",
         "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask", "LapenshardFilm.Ask", "BreakCanvas.Ask", "BreakFilm.Ask", "MergeFilm.Ask",
         "MergeCanvas.Ask", "ScrollCanvas.Ask", "NoticeFilm.Ask",
-        "OpenBoxArt.Ask", "PetCards.Ask", "PetCards.AskCards" };
+        "OpenBoxArt.Ask", "PetCards.Ask", "PetCards.AskCards",
+        "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask" };
 
     [Test]
     public void EveryPartOfTheHudIsListed()

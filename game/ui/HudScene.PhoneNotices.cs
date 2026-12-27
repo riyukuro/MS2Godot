@@ -29,7 +29,7 @@ public partial class HudScene
             return;
         }
         if (phoneNotices.Idle(entity)) return;
-        m.FitTo(phoneNotices.Place(entity, NoticeRoomNow(m, out _)));
+        m.FitTo(phoneNotices.Place(entity, NoticeRoomNow(m, LineTop, out _)));
     }
 
     /// <summary>The same for the lines the engine draws, after their step and before they are drawn.</summary>
@@ -43,7 +43,7 @@ public partial class HudScene
             return;
         }
         if (!NativePhoneNotices.Showing(part)) return;
-        var room = NoticeRoomNow(m, out _);
+        var room = NoticeRoomNow(m, LineTop, out _);
         part.PhoneRoom = room;
         m.FitTo(NativePhoneNotices.Place(room, at.x, at.y));
     }
@@ -63,7 +63,7 @@ public partial class HudScene
             return;
         }
         var screen = PhoneUi.ScreenOf(GetWindow());
-        var room = NoticeRoomNow(m, out float over).Announcement(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over);
+        var room = NoticeRoomNow(m, LobbyFoot, out float over).Announcement(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over);
         part.PhoneRoom = room;
         m.FitTo(NoticeFit.AnnouncementPlace(room, at.x, at.y));
     }
@@ -159,8 +159,14 @@ public partial class HudScene
         return new(b.Position.X, b.Position.Y, b.Size.X, b.Size.Y);
     }
 
-    /// <summary>The lowest pixel of the announcement on a phone, 0 without one: the lines stand under it.</summary>
+    /// <summary>The lowest pixel of the announcement on a phone, 0 without one.</summary>
     float AnnouncementFoot => TopLayer?.Native is { Frame: >= 0, PhoneRoom: { } room } part ? room.Top + (float)part.High * room.Scale : 0f;
+
+    /// <summary>The lowest pixel of the title of the room before a dungeon on a phone, 0 without one.</summary>
+    float LobbyFoot => DungeonLobbyOpen ? phoneLobbyBottom : 0f;
+
+    /// <summary>What the lines stand under: the title, and the announcement, which itself stands under the title.</summary>
+    float LineTop => Mathf.Max(LobbyFoot, AnnouncementFoot);
 
     /// <summary>How far the parts at both sides of the upper edge leave the middle free.</summary>
     void BesideMiddle(float middle, ref float left, ref float right)
@@ -174,12 +180,15 @@ public partial class HudScene
         }
     }
 
-    NoticeRoom NoticeRoomNow(MovieDialog m, out float over)
+    NoticeRoom NoticeRoomNow(MovieDialog m, float above, out float over) => NoticeRoomNow(m, Settings.TextSize / 100.0, above, out over);
+
+    /// <param name="above">The lowest pixel of the scene's own parts at the middle of the upper edge that stand above this one.</param>
+    /// <param name="over">The lowest pixel of all that is above it.</param>
+    NoticeRoom NoticeRoomNow(MovieDialog m, double textScale, float above, out float over)
     {
         var screen = PhoneUi.ScreenOf(GetWindow());
-        float left = screen.Left, right = screen.Width - screen.Right;
-        over = Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom);
-        float floor = screen.Height - TouchDisplay.Keyboard(GetViewport());
+        float left = screen.Left, right = screen.Width - screen.Right, floor = screen.Height - TouchDisplay.Keyboard(GetViewport());
+        over = Mathf.Max(above, Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom));
         if (touchPlaced && !PhoneWindows.Covers)    // a phone's window hides them all
         {
             BesideMiddle(screen.Width * .5f, ref left, ref right);
@@ -189,6 +198,6 @@ public partial class HudScene
             over = Mathf.Max(over, fightBarsFoot);
             if (TouchPlaceBox(TouchHudPart.Buttons) is { Size.X: > 0f } buttons) floor = Mathf.Min(floor, buttons.Position.Y);
         }
-        return NoticeRoom.Of(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, m == topLayer ? over : Mathf.Max(over, AnnouncementFoot), floor, left, right);
+        return NoticeRoom.Of(screen, textScale, m.PcPlace.Scale, over, floor, left, right);
     }
 }

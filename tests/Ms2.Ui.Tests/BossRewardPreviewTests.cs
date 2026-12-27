@@ -193,7 +193,7 @@ public class BossRewardPreviewTests
         Assert.That(r.Visible("m_mesoIcon"), Is.False);
         // the bag: 18 slots "BossRewardPreviewDialog.<i>", the valid items in the data's order, empty past them
         var expect = RewardPreviewTable.GetValid(row, job, level).Select(e => Item.Create(r.Model.Tables.Items, e.ItemId, e.Rank))
-            .Where(i => i != null).Select(i => (i.ItemId, i.Rarity)).ToList();
+            .Where(i => i != null).Select(i => (i.ItemId, i.Rarity)).Take(BossRewardPreviewDialogController.SlotCount).ToList();
         Assert.That(expect, Is.Not.Empty);
         Assert.That(r.C.Items.Select(i => (i.ItemId, i.Rarity)), Is.EqualTo(expect));
         Assert.That(r.C.Slots, Is.EqualTo(Enumerable.Range(0, BossRewardPreviewDialogController.SlotCount).Select(i => $"BossRewardPreviewDialog.{i}")));
@@ -221,6 +221,23 @@ public class BossRewardPreviewTests
         Assert.That(r.Model.ItemSlots.ContainsKey("BossRewardPreviewDialog.0"), Is.False);
     }
 
+    /// <summary>Making an item reads its row: a boss with four times as many rewards as slots makes one item per slot, the first ones.</summary>
+    [Test]
+    [GameData]
+    public void NoItemIsMadeWithoutASlot()
+    {
+        const int slots = BossRewardPreviewDialogController.SlotCount;
+        var (npc, job, level) = tables.RewardPreviews.BossIds.Select(id => (id, ValidFor(tables.RewardPreviews.GetBoss(id))))
+            .Select(b => (b.id, b.Item2.Item1, b.Item2.Item2))
+            .MaxBy(b => RewardPreviewTable.GetValid(tables.RewardPreviews.GetBoss(b.id), b.Item2, b.Item3).Count);
+        var valid = RewardPreviewTable.GetValid(tables.RewardPreviews.GetBoss(npc), job, level);
+        if (valid.Count <= slots) Assert.Ignore($"no boss of this data has more than {slots} rewards for one character (most: {valid.Count})");
+        var r = new Rig(npc, Model(job, level));
+        Assert.That(r.C.Items, Has.Count.EqualTo(slots), $"boss {npc} has {valid.Count}");
+        Assert.That(r.C.Items.Select(i => i.ItemId), Is.EqualTo(valid.Take(slots).Select(i => i.ItemId)));
+        Assert.That(r.C.ItemIds(r.Model), Is.EqualTo(r.C.Items.Select(i => i.ItemId)), "what the opener has read first");
+    }
+
     [Test]
     [GameData]
     public void TheBagIsEmptyWithoutALocalPlayer()
@@ -228,6 +245,7 @@ public class BossRewardPreviewTests
         // SlotBag FUN_140f25400 returns before GetBoss without a local player: 18 empty slots
         var r = new Rig(FirstBoss(), Model(player: false));
         Assert.That(r.C.Items, Is.Empty);
+        Assert.That(r.C.ItemIds(r.Model), Is.Empty);
         Assert.That(r.C.Slots, Has.Count.EqualTo(BossRewardPreviewDialogController.SlotCount));
         Assert.That(r.C.Slots.Select(s => r.Model.ItemSlots[s].Item), Is.All.Null);
     }

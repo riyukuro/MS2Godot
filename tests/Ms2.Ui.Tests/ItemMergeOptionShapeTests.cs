@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Ms2.Formats.Text;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2.Ui.Items;
@@ -17,7 +18,7 @@ public class ItemMergeOptionShapeTests
     static readonly Dictionary<string, int> Stats = new() { ["pap"] = 4, ["pen"] = 9 };
     static int Stat(string n) => Stats.TryGetValue(n, out int v) ? v : -1;
     static int Special(string n) => n == "sgi_boss" ? 21 : 0;
-    static IEnumerable<XElement> All(XElement p, string c, string k) => p.Elements(c);
+    static IEnumerable<TableXml.Node> All(TableXml.Node p, string c, string k) => p.Elements(c).ToList();
 
     static ItemData Equip(int subtype) => new() { Type = 1, Subtype = subtype };
     static ItemData Material(int id, int subtype, int param1 = 0) => new() { Id = id, Type = 0x13, Subtype = subtype, Param1 = param1 };
