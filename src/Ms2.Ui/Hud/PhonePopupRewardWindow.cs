@@ -42,7 +42,7 @@ public sealed class PhonePopupRewardWindow : PhonePlainWindow<PopupRewardModel>
                 y + line / 2 + M.Gap + PhoneKit.LinePitch(M.Text(40)) / 2, PhoneAlign.Middle, c.W));
         if (foot > 0)
             area.Parts.Add(Kit.Button("reset", new PhoneRect(c.X, c.Bottom - M.Foot, c.W, M.Foot), PhoneMarkup.Text(T("$s_dungeon_popup_reward_reset")), Model.AskReset,
-                why: Model.ResetEnabled ? null : ""));
+                why: Model.ResetEnabled ? null : "", size: M.Text(40)));
     }
 
     void Steps(PhoneArea area, PhoneRect c)

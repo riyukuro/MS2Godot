@@ -79,17 +79,21 @@ public sealed class PhoneFinderWindow : PhonePlainWindow<FinderModel>
         Beside("exp", r.Exp, PhoneKit.White);
         Beside("meso", r.Meso, PhoneKit.White);
         y += block + g;
-        area.Parts.Add(Kit.Button("steps", new PhoneRect(c.X, y, c.W, M.Button), PhoneMarkup.Text(T(Own + "steps")), () => Model.Detail()));
+        // the buttons one over the other have one size of letters, the one the longest words need
+        int label = M.Text(40);
+        foreach (string word in new[] { PhoneMarkup.Text(T(Own + "steps")), PhoneMarkup.Text(T(Own + "choose")), Word("find"), Word("match"), Word("find_cancel") })
+            label = Math.Min(label, Kit.Fit(word, label, c.W - 2 * M.TextMargin, M.Button - 2 * M.TextMargin).Size);
+        area.Parts.Add(Kit.Button("steps", new PhoneRect(c.X, y, c.W, M.Button), PhoneMarkup.Text(T(Own + "steps")), () => Model.Detail(), size: label));
 
         var foot = FootOf(area);
         string off = Model.FindEnabled ? null : "", waits = Model.FindEnabled && !Model.MatchWaits ? null : "";
         area.Parts.Add(Model.Matching
-            ? Kit.Button("cancel match", foot, Word("find_cancel"), () => { if (Model.Matching && Model.FindEnabled && !Model.MatchWaits) Model.CancelMatch(); }, why: waits)
-            : Kit.Button("match", foot, Word("match"), () => { if (!Model.Matching && Model.FindEnabled && !Model.MatchWaits) Model.Match(); }, PhoneLook.Yellow, waits));
+            ? Kit.Button("cancel match", foot, Word("find_cancel"), () => { if (Model.Matching && Model.FindEnabled && !Model.MatchWaits) Model.CancelMatch(); }, why: waits, size: label)
+            : Kit.Button("match", foot, Word("match"), () => { if (!Model.Matching && Model.FindEnabled && !Model.MatchWaits) Model.Match(); }, PhoneLook.Yellow, waits, label));
         foot = foot with { Y = foot.Y - g - M.Button, H = M.Button };
-        area.Parts.Add(Kit.Button("search", foot, Word("find"), () => { if (Model.SearchEnabled) Model.Search(); }, why: Model.SearchEnabled ? null : ""));
+        area.Parts.Add(Kit.Button("search", foot, Word("find"), () => { if (Model.SearchEnabled) Model.Search(); }, why: Model.SearchEnabled ? null : "", size: label));
         foot = foot with { Y = foot.Y - g - M.Button };
-        area.Parts.Add(Kit.Button("setting", foot, PhoneMarkup.Text(T(Own + "choose")), () => { if (Model.FindEnabled) Model.Setting(); }, why: off));
+        area.Parts.Add(Kit.Button("setting", foot, PhoneMarkup.Text(T(Own + "choose")), () => { if (Model.FindEnabled) Model.Setting(); }, why: off, size: label));
     }
 
     void Rooms(PhoneArea area, PhoneRect c)
@@ -100,7 +104,7 @@ public sealed class PhoneFinderWindow : PhonePlainWindow<FinderModel>
             new("tab levels", Word("tab_scenario"), () => { if (Model.Tab != FinderModel.LevelTab) Model.AskTab(FinderModel.LevelTab); }),
             new("tab events", Word("tab_etc"), () => { if (Model.Tab != FinderModel.EventTab) Model.AskTab(FinderModel.EventTab); }),
         }, Model.Tab, M.Text(40));
-        area.Parts.Add(Kit.Button("bookmarks", new PhoneRect(c.Right - marks, y, marks, M.Button), Word("bookmark"), () => Model.Bookmarks()));
+        area.Parts.Add(Kit.Button("bookmarks", new PhoneRect(c.Right - marks, y, marks, M.Button), Word("bookmark"), () => Model.Bookmarks(), size: M.Text(40)));
         y += M.Button + g;
         if (Model.Tab == FinderModel.LevelTab && Model.Levels.Count > 0)
         {
@@ -133,7 +137,7 @@ public sealed class PhoneFinderWindow : PhonePlainWindow<FinderModel>
             if (group.HasLobby)
             {
                 var part = Kit.Button("lobby " + n, new PhoneRect(view.W - button, y, button, head), Word("dungeon_lobby"),
-                    () => { if (!Model.LobbyWaits) Model.AskLobby((int)group.GroupType); }, why: Model.LobbyWaits ? "" : null);
+                    () => { if (!Model.LobbyWaits) Model.AskLobby((int)group.GroupType); }, why: Model.LobbyWaits ? "" : null, size: M.Text(38));
                 part.Key = group.Name;
                 list.Parts.Add(part);
             }

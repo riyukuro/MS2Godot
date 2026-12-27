@@ -366,6 +366,24 @@ public class FinderWindowTests
         }
     }
 
+    /// <summary>With larger texts the words on the buttons are larger too, not only those of the tabs beside them.</summary>
+    [Test, GameData]
+    public void TheButtonsFollowTheTextSize()
+    {
+        static int[] Sizes(double text, Func<string, string> words)
+        {
+            var page = Make(true, text: text).B;
+            if (words != null) { page.Phone.Translate = words; page.Phone.MarkAll(); page.Phone.Settle(); }
+            return new[] { "steps", "search", "setting", "match", "bookmarks", "tab levels" }.Select(name => page.Find(name).Value.Part.Texts[0].Size).ToArray();
+        }
+        var (small, large) = (Sizes(1, static _ => "Go"), Sizes(1.3, static _ => "Go"));
+        Assert.That(small, Is.All.EqualTo(small[5]));
+        Assert.That(large, Is.All.EqualTo(large[5]));
+        Assert.That(large[0], Is.GreaterThan(small[0]));
+        // long words make the letters of the whole column smaller
+        foreach (double text in new[] { 1, 1.3, 2 }) Assert.That(Sizes(text, null).Take(4).Distinct().Count(), Is.EqualTo(1), "text " + text);
+    }
+
     [Test, GameData]
     public void ThePageFitsEveryPhone()
     {

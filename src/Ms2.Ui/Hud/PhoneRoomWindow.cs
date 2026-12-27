@@ -179,7 +179,7 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
             {
                 y += g;
                 var box = new PhoneRect(0, y, w, M.Button);
-                l.Parts.Add(Kit.Button("condition", box, PhoneMarkup.Text(T(need.Text)), () => Model.Condition(), need.Met == false ? PhoneLook.Yellow : PhoneLook.Grey));
+                l.Parts.Add(Kit.Button("condition", box, PhoneMarkup.Text(T(need.Text)), () => Model.Condition(), need.Met == false ? PhoneLook.Yellow : PhoneLook.Grey, size: M.Text(40)));
                 y += M.Button;
             }
         }
@@ -211,7 +211,7 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
     PhonePart Star(PhoneRect box)
     {
         bool on = Board.Favourite;
-        var part = Kit.Button("favourite", box, on ? "★" : "☆", () => { if (Free(RoomAsk.Favourite)) Model.Favourite(); }, PhoneLook.Grey, Free(RoomAsk.Favourite) ? null : "");
+        var part = Kit.Button("favourite", box, on ? "★" : "☆", () => { if (Free(RoomAsk.Favourite)) Model.Favourite(); }, PhoneLook.Grey, Free(RoomAsk.Favourite) ? null : "", M.Big);
         part.Chosen = on;
         return part;
     }
@@ -291,7 +291,7 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
         {
             y += g;
             int room = string.IsNullOrEmpty(tip) ? w : w - row - g;
-            l.Parts.Add(Kit.Button(name, new PhoneRect(0, y, room, row), PhoneMarkup.Text(T(label)), () => { if (Free(what)) act(); }, PhoneLook.Grey, Free(what) ? null : ""));
+            l.Parts.Add(Kit.Button(name, new PhoneRect(0, y, room, row), PhoneMarkup.Text(T(label)), () => { if (Free(what)) act(); }, PhoneLook.Grey, Free(what) ? null : "", M.Text(40)));
             if (room != w) l.Parts.Add(Kit.Button(name + " tip", new PhoneRect(w - row, y, row, row), "?", () => Say(tip)));
             y += row;
         }
