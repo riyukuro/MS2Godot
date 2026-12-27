@@ -143,7 +143,7 @@ public sealed partial class PlayerMenuCanvas : NativeWindowCanvas
         // a job the signs have no frame for keeps the first, as in the movie
         if (pics.TransformOf(Head, JobIcon) is { } sign)
             DrawPicture(head, pics.Get(Jobs, pics.FrameOf(Jobs, "_" + h.Job), new Transform2D(sign.X, sign.Y, Vector2.Zero)), new Vector2(SignX(name, h.Name), JobY));
-        DrawCentred(Middle(name), h.Name);
+        DrawCentred(name, h.Name, middle: true);
         if (h.Trophy.Length == 0) return;
         var trophy = Named(texts, TrophyField);
         if (pics.PlaceOf(Head, TrophyIcon) is { } icon) DrawPicture(head, Only(pics, Head, TrophyIcon), new Vector2(SignX(trophy, h.Trophy) - icon.X, 0));
@@ -157,8 +157,8 @@ public sealed partial class PlayerMenuCanvas : NativeWindowCanvas
     /// larger; a half goes to the left.</summary>
     float SignX(PictureText t, string s) =>
         MathF.Ceiling(NameMiddle - Math.Min(Math.Max(TextWidth(t, s), (float)LaidOut(t, s)), HeadRoom) / 2 - .5f) - SignLeft;
-    void DrawCentred(PictureText t, string s) =>
-        DrawTextWithin(head, t with { Rect = new Rect2(NameMiddle - HeadRoom / 2 - 2, t.Rect.Position.Y, HeadRoom + 4, t.Rect.Size.Y) }, s, Vector2.Zero, HeadRoom);
+    void DrawCentred(PictureText t, string s, bool middle = false) =>
+        DrawTextWithin(head, t with { Rect = new Rect2(NameMiddle - HeadRoom / 2 - 2, t.Rect.Position.Y, HeadRoom + 4, t.Rect.Size.Y) }, s, Vector2.Zero, HeadRoom, middle: middle);
 
     void DrawPortrait()
     {

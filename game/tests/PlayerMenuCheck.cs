@@ -227,6 +227,21 @@ public partial class PlayerMenuDriver : WindowDriver
         Check(IsOpen && large > small, $"the open menu's trophy number grows with the text size (a line's field has no room to): {small:0.0} to {large:0.0}");
         await Align("text 150");
         await Shot("text 150");
+        // a name made smaller to fit stands on the same middle as one with room
+        async Task<(double Middle, double Near)> Middle(string name)
+        {
+            Player(name, 500, 1234);
+            await Seconds(0.8);
+            var (w, (ink, near)) = (Win, await Drawn(Movie));
+            var letters = ink("name " + name, w.X + PlayerMenuWindow.Width / 2 - 30, w.Y + 141, 60, 21, 60);
+            return (letters.GetCenter().Y - (float)w.Y, near);
+        }
+        var (roomy, close) = await Middle("WWW");
+        var (tight, _) = await Middle(LongName);
+        await Shot("text 150 longest");
+        Check(Math.Abs(tight - roomy) <= close + 0.3, $"the longest name stands as high as a short one: {tight:0.0}, {roomy:0.0}");
+        Player();
+        await Seconds(0.8);
         Settings.TextSize = 100;
         float again = await Letters();
         Check(Math.Abs(again - small) < 0.6, $"and go back: {again:0.0}");
