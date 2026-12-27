@@ -43,7 +43,7 @@ public partial class PhoneNoticeDriver
     }
 
     /// <summary>What would be said by the system's voice.</summary>
-    sealed class Said : ITtsBackend
+    sealed class Voice : ITtsBackend
     {
         public readonly System.Collections.Generic.List<string> Lines = [];
         public bool Available => true;
@@ -55,7 +55,7 @@ public partial class PhoneNoticeDriver
     async Task Switch(string[] texts, bool phone)
     {
         bool was = Settings.OriginalInventory;
-        var said = new Said();
+        var said = new Voice();
         GameTts.SetBackendForCheck(said);
         (Settings.Tts, Settings.TtsNotices, Settings.TtsChat) = (true, true, false);
         if (Part == null) Choose(false);
