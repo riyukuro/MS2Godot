@@ -239,6 +239,44 @@ public class CharacterListNativeTests
 
     [Test]
     [GameData]
+    public void ACharacterThatWaitsForItsDeletionNeitherStartsNorIsDeletedAgain([Values] bool phone)
+    {
+        // every character waits and no place is free, so none can be picked in its place
+        var r = new Rig(phone, [Row("A", "11"), Row("B", "12", 1_000_000 + 900)], c => c.CharacterLimit = 2);
+        r.C.OnBeginDelete("11", 0, r.Now + 90);
+        r.Run(0.5);
+        Assert.That((r.View.Character, r.View.CanStart, r.View.CanDelete), Is.EqualTo(((CharacterRow)null, false, false)));
+        r.Since();
+        r.View.Start();
+        r.View.Delete();
+        r.Run(1);
+        Assert.That(r.Since(), Does.StartWith("limit ").And.Not.Contains("start").And.Not.Contains("delete"), "the button makes a new one, for which there is no place");
+    }
+
+    [Test]
+    [GameData]
+    public void NothingElseIsTakenWhileACharacterIsBroughtIn([Values] bool phone)
+    {
+        var r = new Rig(phone, three) { Answers = false };
+        r.Since();
+        r.PickRow(1);
+        Assert.That(r.Since(), Is.EqualTo("select 12"));
+        r.View.Pick(2);
+        r.View.Step(1);
+        r.View.Delete();
+        r.View.Move(1);
+        r.View.Exit();
+        r.View.Options();
+        r.Run(0.5);
+        Assert.That((r.Since(), r.View.Picked, Names(r.View)), Is.EqualTo(("", 1, "ABC")));
+        r.C.Previewed("12");
+        r.C.FadeInComplete();
+        r.View.Delete();
+        Assert.That(r.Since(), Is.EqualTo("delete?"), "and all of it again once the character stands");
+    }
+
+    [Test]
+    [GameData]
     public void InStreamerModeNoNameIsDrawn([Values] bool phone)
     {
         var r = new Rig(phone, [Row("Ara", "11"), Row("Bra", "12", 1_000_000 + 90_000), Row("Cra", "13")]);
