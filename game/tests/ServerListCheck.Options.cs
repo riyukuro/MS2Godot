@@ -185,6 +185,8 @@ public partial class ServerListCheck
             await CloseOptions("a new page");
             await PageTakes("the new page");
 
+            await Sizes();
+
             // options that cannot be opened
             page.Options.GetNode("GameOptionLayer").Free();
             await Press(ServerSpot.Options, "options");
@@ -244,5 +246,39 @@ public partial class ServerListCheck
         await Frames(5);
         Check(!IsInstanceValid(backup) || !backup.IsInsideTree() || backup.IsQueuedForDeletion(), $"the backup window's button {text} closes it");
         await PageTakes("after the backup window");
+    }
+
+    /// <summary>Another resolution while the options are open: a full window's content alone, then a framed window's.</summary>
+    async Task Sizes()
+    {
+        // sizes the options offer; a phone has its own
+        var others = page.Page is ServerPhonePage ? new Vector2I[] { new(size.X * 3 / 4, size.Y * 3 / 4), size } : new Vector2I[] { new(1024, 768), new(1600, 900), size };
+        foreach (bool full in new[] { true, false })
+        {
+            ScreenMode.ApplyRequest(new WindowRequest(false, full, size.X, size.Y));
+            await LiveWait.Frames(GetTree(), 30);
+            await OpenOptions();
+            foreach (var to in others)
+            {
+                var had = GetWindow().Size;
+                ScreenMode.ApplyRequest(new WindowRequest(false, full, to.X, to.Y));
+                await LiveWait.Frames(GetTree(), 60);
+                string when = $"{(full ? "full window" : "window")} {to.X}x{to.Y}";
+                GD.Print($"server list: {when}: the window {had} is now {GetWindow().Size}, the picture {ScreenMode.PixelSize(GetWindow())}, the options {Dialog?.View?.GetGlobalTransformWithCanvas()}");
+                Check(Dialog.Fits(ScreenMode.PixelSize(GetWindow())), when + ": the options are placed for the size before");
+                if (OnDesktop != null)
+                {
+                    var middle = InWindow(new OptionBox(0, 0, OptionWindow.CentredWidth, OptionWindow.CentredHeight));
+                    var wanted = GetViewport().GetVisibleRect().GetCenter();
+                    Check((middle - wanted).Length() < 3, $"{when}: the options stand around {middle}, not {wanted}");
+                }
+                await Picture($"options-{(full ? "full" : "framed")}-{to.X}");
+                await UseOptions(when);
+            }
+            await CloseOptions(full ? "full window" : "window");
+        }
+        ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
+        await LiveWait.Frames(GetTree(), 30);
+        await PageTakes("after the other sizes");
     }
 }
