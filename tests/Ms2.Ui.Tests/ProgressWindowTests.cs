@@ -228,6 +228,7 @@ public class ProgressWindowTests
             if (ids.Count < 3) Assert.Ignore("the data has no package");
             var state = QuestShotState.Guides(d.Quests, 40, 60);
             state.Rewards(ids, 3);
+            Quests = state;
             var rule = new LevelUpPackageRule();
             rule.Apply(new GameEventMessage(1, [], [], false) { LevelUpPackageEvents = [new LevelUpPackageEvent(1, 1, string.Join(",", ids))] });
             var c = new LevelUpPackageController { Table = d.Quests, State = state, Rule = rule };
@@ -828,6 +829,37 @@ public class ProgressWindowTests
         Assert.That((Way().Pressed, Way().IsAt(1, Way()[1].Goal)), Is.EqualTo((id, true)));
     }
 
+    /// <summary>A quest that is no longer complete by the time its reward is pressed, which the window has not heard of yet, sends nothing.</summary>
+    [GameData]
+    [Test]
+    public void ARewardThatIsGoneIsNotAskedFor([Values(Kind.Guide, Kind.Package)] Kind kind, [Values] bool phone)
+    {
+        var r = Rig.Of(kind, phone);
+        var way = r.C is LevelUpGuideController g ? g.Native.Path : ((LevelUpPackageController)r.C).Native.Path;
+        r.Quests.Reward(way[Enumerable.Range(0, way.Count).First(way.Ready)].Id);
+        Assert.That(r.Lit(), Is.True, "it looks as before");
+        r.Press();
+        Assert.That((r.Sent.Count, r.Claims.Any), Is.EqualTo((0, false)));
+        r.Hand.Model.Player.JobGroup = 1;
+        r.Later();
+        r.Press();
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 0)), "a beginner is not even asked");
+    }
+
+    /// <summary>The kinds of contents that were unticked stay so in the other form of the guide.</summary>
+    [GameData]
+    [Test]
+    public void TheKindsOfTheGuideStayChosenInTheOtherForm([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Guide, phone);
+        var c = (LevelUpGuideController)r.C;
+        int kind = c.Native.Contents[0].Kind;
+        c.Native.PickKind(kind);
+        int left = c.Native.Contents.Count;
+        r.Hand.Switch(!phone, r.BeforeSwitch);
+        Assert.That((c.Native.Shows(kind), c.Native.Contents.Count, c.Native.Contents.Any(x => x.Kind == kind)), Is.EqualTo((false, left, false)));
+    }
+
     /// <summary>Whoever answers the beginner's question after the guide was closed gets the reward asked for all the same.</summary>
     [GameData]
     [Test]
@@ -1027,7 +1059,48 @@ public class ProgressWindowTests
         Assert.That((v.Filled, v.Detail), Is.EqualTo((filled, told)), "and the chosen entry stays");
     }
 
+    /// <summary>What was searched for, and the list it left, stay in the other form of the window.</summary>
+    [GameData]
+    [Test]
+    public void TheSearchStaysInTheOtherForm([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Dictionary, phone);
+        var c = (GameDictionaryController)r.C;
+        string word = c.Native.Rows[5].Name;
+        int all = c.Native.Rows.Count;
+        c.Native.SetSearch(word);
+        c.Native.PickSearch();
+        int found = c.Native.Rows.Count;
+        Assert.That(found, Is.LessThan(all));
+        r.Hand.Switch(!phone, r.BeforeSwitch);
+        Assert.That((c.Native.Search, c.Native.Rows.Count), Is.EqualTo((word, found)));
+        c.Native.SetSearch("\u0001");
+        r.Hand.Switch(phone, r.BeforeSwitch);
+        Assert.That((c.Native.Search, c.Native.Rows.Count), Is.EqualTo(("\u0001", 0)), "written, but not searched for yet");
+    }
+
     // ---- the fishing book
+
+    /// <summary>A fish caught for the first time is marked, with its habitat, until the book is closed.</summary>
+    [GameData]
+    [Test]
+    public void AFirstCatchIsMarkedUntilTheBookCloses([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Fishing, phone);
+        var c = (FishingBookController)r.C;
+        c.Native.PickTab(1);
+        Assert.That((c.Native.Fish.Any(f => f.New), c.Native.News.Any(n => n)), Is.EqualTo((false, false)));
+        uint fish = c.Native.Fish.First(f => !f.Known).Id;
+        c.Data.Apply(new FishingMessage.Result(fish, 50, true, false, new FishingMessage.Record(fish, 1, 0, 50)), true);
+        c.RefreshCurrentTab();
+        Assert.That(c.Native.Fish.Where(f => f.New).Select(f => f.Id), Does.Contain(fish));
+        Assert.That(c.Native.News, Is.EqualTo(new[] { false, true, false, false }));
+        r.C.Close();
+        r.Hand.Close();
+        r.Hand.Reopen(phone);
+        c.Native.PickTab(1);
+        Assert.That((c.Native.Fish.Any(f => f.New), c.Native.News.Any(n => n), c.Native.Fish.First(f => f.Id == fish).Known), Is.EqualTo((false, false, true)));
+    }
 
     /// <summary>A fish beyond the first page that was chosen on a phone shows on its own page of the window.</summary>
     [GameData]

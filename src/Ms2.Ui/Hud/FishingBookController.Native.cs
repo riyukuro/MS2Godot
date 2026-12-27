@@ -44,7 +44,6 @@ public sealed partial class FishingBookController
         int place = 0;
         for (int i = 0; i < PageSize; i++) if (Native.At(i)?.Id == fish) place = i;
         Native.PickPlace(place);
-        if (fish != 0 && shown != fish) SetFish(fish);
     }
 
     void FillNative(List<uint> ids)
