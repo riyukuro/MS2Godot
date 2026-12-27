@@ -99,7 +99,7 @@ public sealed class MarketBillWindow : PlacedWindow
 
     void Moved(BillChange what)
     {
-        var m = PlacedMarks.States | PlacedMarks.Content;
+        var m = what == BillChange.Buttons ? PlacedMarks.States : PlacedMarks.States | PlacedMarks.Content;
         if ((what & BillChange.Page) != 0) { Dropped = -1; Fill(); m |= PlacedMarks.Scrolled; }
         if ((what & (BillChange.Page | BillChange.Sums)) != 0) Measure();
         if ((what & BillChange.Rows) != 0) { Rows.MarkAll(); Packs.MarkAll(); m |= PlacedMarks.Scrolled; }
@@ -120,8 +120,14 @@ public sealed class MarketBillWindow : PlacedWindow
 
     public Place? PlaceOf(BillSpot part, int index = 0) => PlaceOf(new PlaceHit((int)part, index));
 
-    /// <summary>What a press on a buying button is for: the prices that show. After a change of them a held mouse means nothing.</summary>
-    long Priced => View.Rows.Aggregate(View.Gifting ? 1L : 0, static (h, r) => HashCode.Combine(h, r.SerialId, r.Option, r.Price));
+    /// <summary>What a press on a buying button is for: the prices that show, on a button that is on. After a change of them a held mouse means nothing.</summary>
+    long Priced => View.Rows.Aggregate(HashCode.Combine(View.Gifting, View.Waits), static (h, r) => HashCode.Combine(h, r.SerialId, r.Option, r.PayType, r.Price));
+
+    protected override bool Runs => View.Waits;
+    protected override void Run(double dt) => View.Run(dt);
+    /// <summary>The button cannot be pressed yet.</summary>
+    public bool Late(int part) => View.Waits && (BillSpot)part is (BillSpot.Buy or BillSpot.Gift or BillSpot.Give);
+    public override string PressSound(double x, double y) => Late(HitTest(x, y).Part) ? null : base.PressSound(x, y);
 
     void Put(PlaceList into, BillSpot part, int index, double x, double y, double w, double h, long thing = 0, bool pad = true, bool finger = true) =>
         into.Add((int)part, index, x, y, w, h, thing, finger: finger ? FingerHit.Target : FingerHit.None, pad: pad);
@@ -152,7 +158,7 @@ public sealed class MarketBillWindow : PlacedWindow
         else
         {
             Put(into, BillSpot.Buy, 0, x, ButtonY + Lower, ButtonWidth, ButtonHeight, Priced);
-            if (View.CanGift) Put(into, BillSpot.Gift, 0, W - x - ButtonWidth, ButtonY + Lower, ButtonWidth, ButtonHeight);
+            if (View.CanGift) Put(into, BillSpot.Gift, 0, W - x - ButtonWidth, ButtonY + Lower, ButtonWidth, ButtonHeight, View.Waits ? 1 : 0);
         }
         Put(into, BillSpot.Close, 0, 441, 21, 26, 27);
         if (Chances) Put(into, BillSpot.Chances, 0, InfoX, ChancesY, InfoWide, InfoHigh, pad: false, finger: false);

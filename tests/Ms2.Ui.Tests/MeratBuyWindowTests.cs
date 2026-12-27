@@ -87,6 +87,7 @@ public class MeratBuyWindowTests
             static bool Copy(MeratPremiumProduct m, MeratPremiumProduct n)
             {
                 (n.Price, n.SalePrice, n.EndDate, n.BuyLimit, n.BuyLimitMax, n.BuyCount, n.Giftable, n.Type) = (m.Price, m.SalePrice, m.EndDate, m.BuyLimit, m.BuyLimitMax, m.BuyCount, m.Giftable, m.Type);
+                n.Subs.AddRange(m.Subs);
                 return true;
             }
         }
@@ -102,12 +103,10 @@ public class MeratBuyWindowTests
             };
             B.SetParam(p);
             var c = B;
-            Bill = null;        // a new bill has its own time
-            Bill = new ProgressHand(c, model, Phone, () => { var h = new MarketBillWindowHost(c); h.Window.View.Clock = BillTime; return (h, h.Window); },
-                kit => { var page = new PhoneMarketBillWindow(kit); page.View.Clock = BillTime; return (page, new PhoneMarketBillHost(c, page)); }, screen, text);
+            Bill = new ProgressHand(c, model, Phone, () => { var h = new MarketBillWindowHost(c); return (h, h.Window); },
+                kit => { var page = new PhoneMarketBillWindow(kit); return (page, new PhoneMarketBillHost(c, page)); }, screen, text);
         }
 
-        double BillTime() => Bill?.Now ?? 0;
         string Oid(int i) => MeratMarketRows.Key(new MeratKey(Goods[i].Id, 0));
 
         /// <summary>Presses the price of an offer, which opens its bill.</summary>
@@ -180,23 +179,97 @@ public class MeratBuyWindowTests
         Assert.That(r.Sent.Count, Is.EqualTo(1));
     }
 
+    /// <summary>A frame that takes long, as the first with a new window does, is no look at the bill: the second press of a quick two waits
+    /// behind it and comes at once after it.</summary>
+    [Test, GameData]
+    public void ASlowFrameIsNoLookAtTheBill([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(0);
+        r.Bill.Frame(1.5);
+        r.BuyAtOnce();
+        Assert.That((r.Sent.Count, r.B.IsClosed), Is.EqualTo((0, false)));
+        r.Buy();
+        Assert.That(r.Sent.Count, Is.EqualTo(1));
+    }
+
+    /// <summary>Who presses calmly again and again is heard: a press too early does not put the bill off for as long as a new one.</summary>
+    [Test, GameData]
+    public void CalmPressesAreHeard([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(0);
+        int presses = 0;
+        while (r.Sent.Count == 0 && presses < 6) { r.Bill.Run(0.5); r.BuyAtOnce(); presses++; }
+        Assert.That((r.Sent.Count, presses), Is.EqualTo((1, 2)));
+    }
+
+    /// <summary>The second press of a quick two on a pack falls on the button under the list of packs, where a new price has just come.</summary>
+    [Test, GameData]
+    public void AQuickSecondPressOnAPackDoesNotBuyIt([Values] bool phone)
+    {
+        var r = new Rig(phone, static g => g[0].Subs.Add(new MeratPremiumProduct { Id = First + 50, ParentId = First, ItemId = Item, Grade = 1, Currency = 1, Price = 700, SalePrice = 700, Quantity = 10 }));
+        r.Price(0);
+        r.Bill.Run(0.7);
+        r.BillView.PickPack(0, 1);
+        Assert.That(r.BillView.Rows[0].Price, Is.EqualTo(700), "the other pack is picked");
+        r.Bill.Run(0.1);
+        r.BuyAtOnce();
+        Assert.That(r.Sent.Count, Is.Zero);
+        r.Buy();
+        Assert.That(r.Sent.Select(static b => b.Price), Is.EqualTo(new[] { 700L }));
+    }
+
     /// <summary>Nor does it pick another pack or turn to the gift's page.</summary>
     [Test]
     public void AQuickSecondPressPicksNoOtherPack()
     {
-        double now = 10;
         var picked = new List<int>();
-        var view = new MarketBillView { Clock = () => now, Chose = (_, pack) => picked.Add(pack) };
+        var view = new MarketBillView { Chose = (_, pack) => picked.Add(pack) };
         var row = new MarketBillRow { Option = 1, EnableGift = true };
         for (int i = 1; i <= 3; i++) row.Options.Add(new MarketBillOption(i, i + " pcs", "", 10 * i, 10 * i, "", 0));
         var p = new MarketBillParam { Type = 1, Gift = true };
         p.Rows.Add(row);
         view.Show(p, "", "", "");
-        for (int i = 0; i < 5; i++) { now += 0.2; view.PickPack(0, 1); view.PickGift(); }
+        for (int i = 0; i < 5; i++) { Pass(view, 0.2); view.PickPack(0, 1); view.PickGift(); }
         Assert.That((picked.Count, view.Gifting), Is.EqualTo((0, false)));
-        now += 0.7;
+        Pass(view, 0.7);
         view.PickPack(0, 1); view.PickPack(0, 2);
         Assert.That(picked, Is.EqualTo(new[] { 1, 2 }));
+    }
+    static void Pass(MarketBillView view, double seconds) { for (double t = 0; t < seconds - 1e-9; t += 0.05) view.Run(0.05); }
+
+    /// <summary>The button says when it takes a press: off with the new bill and after a pack was picked, on after a look. A press begun while
+    /// it is off does nothing when it is on by the time the finger leaves.</summary>
+    [Test, GameData]
+    public void TheButtonIsOffUntilItTakesAPress([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(0);
+        Assert.That((Off(), r.BillView.Waits), Is.EqualTo((true, true)));
+        r.Bill.Run(0.4);
+        Assert.That(Off(), Is.True);
+        r.Bill.Hold("buy", BillSpot.Buy, 0.4);
+        Assert.That((Off(), r.BillView.Waits), Is.EqualTo((false, false)));
+        Assert.That(r.Sent.Count, Is.Zero, "the press began on a button that was off");
+        r.Bill.Run(0.4);        // a phone takes a tap at the same place sooner for the second of two
+        r.BuyAtOnce();
+        Assert.That(r.Sent.Count, Is.EqualTo(1));
+
+        bool Off() => phone ? r.Bill.Part("buy").Look == PhoneLook.Off : ((MarketBillWindow)r.Bill.Pc).Late((int)BillSpot.Buy);
+    }
+
+    /// <summary>The pad's confirm waits as a click does.</summary>
+    [Test, GameData]
+    public void ThePadsConfirmWaitsToo()
+    {
+        var r = new Rig(false);
+        r.Price(0);
+        for (int i = 0; i < 8; i++) { r.Bill.Pc.Press(new PlaceHit((int)BillSpot.Buy, 0)); r.Bill.Run(0.1); }
+        Assert.That(r.Sent.Count, Is.Zero);
+        r.Bill.Run(0.7);
+        r.Bill.Pc.Press(new PlaceHit((int)BillSpot.Buy, 0));
+        Assert.That(r.Sent.Count, Is.EqualTo(1));
     }
 
     [Test, GameData]

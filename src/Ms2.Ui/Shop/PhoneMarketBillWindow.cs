@@ -47,17 +47,22 @@ public sealed class PhoneMarketBillWindow : PhoneProgressWindow
             Mark(Bar);
         }
         if ((what & BillChange.Rows) != 0) { Mark(goods); Mark(Bar); }
+        if (View.Gifting && (what & BillChange.Buttons) != 0) Mark(Bar);
         if ((what & (BillChange.Page | BillChange.Fields)) != 0) Place();
         Mark(side);
     }
 
-    /// <summary>What a press on a buying button is for: the prices that show. When they change under the finger, it does nothing.</summary>
-    string Priced => string.Join(' ', View.Rows.Select(static r => FormattableString.Invariant($"{r.SerialId}:{r.Option}:{r.PayType}:{r.Price}")));
+    public override bool Counting => View.Waits || base.Counting;
+    public override void Advance(double dt) { base.Advance(dt); View.Run(dt); }
+    PhoneLook LookOf(PhoneLook look) => View.Waits ? PhoneLook.Off : look;
+
+    /// <summary>What a press on a buying button is for: the prices that show, on a button that is on. When they change under the finger, it does nothing.</summary>
+    string Priced => (View.Waits ? "late " : "") + string.Join(' ', View.Rows.Select(static r => FormattableString.Invariant($"{r.SerialId}:{r.Option}:{r.PayType}:{r.Price}")));
 
     protected override void BuildOwn(PhoneRect box)
     {
         if (!View.Gifting) return;
-        var give = Kit.Button("give", box, T("$s_marketbill_btn_gift"), View.PickGive, PhoneLook.Yellow, null, M.Big, row: "title bar");
+        var give = Kit.Button("give", box, T("$s_marketbill_btn_gift"), View.PickGive, LookOf(PhoneLook.Yellow), null, M.Big, row: "title bar");
         give.Key = Priced;
         Bar.Parts.Add(give);
     }
@@ -233,10 +238,10 @@ public sealed class PhoneMarketBillWindow : PhoneProgressWindow
         if (View.Gifting) cells.Add(new("back", T("$s_marketbill_title_buy"), () => View.LeaveGift()));
         else
         {
-            if (View.CanGift) cells.Add(new("gift", T("$s_marketbill_btn_gift"), View.PickGift));
+            if (View.CanGift) cells.Add(new("gift", T("$s_marketbill_btn_gift"), View.PickGift, Look: LookOf(PhoneLook.Grey), Key: View.Waits ? "late" : null));
             var (coin, text) = View.Rows.Count == 1 && View.Kind != 4 ? PhonePrice.Of(View.PriceOf(View.Rows[0].PayType, View.Rows[0].Price), Kit) : (null, "");
             string buy = T(View.Kind == 4 ? "$s_marketbill_btn_basket" : "$s_marketbill_btn_buy");
-            cells.Add(new("buy", text.Length > 0 ? buy + "  " + text : buy, View.PickBuy, Icon: coin, Look: PhoneLook.Yellow, Key: Priced));
+            cells.Add(new("buy", text.Length > 0 ? buy + "  " + text : buy, View.PickBuy, Icon: coin, Look: LookOf(PhoneLook.Yellow), Key: Priced));
         }
         Kit.ButtonRow(side.Parts, "buttons", FootOf(side), cells, M.Big);
     }

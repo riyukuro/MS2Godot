@@ -5,7 +5,7 @@ namespace Ms2.Ui.Shop;
 
 /// <summary>What of the bill changed.</summary>
 [Flags]
-public enum BillChange { None = 0, Rows = 1, Sums = 2, Page = 4, Fields = 8, All = 15 }
+public enum BillChange { None = 0, Rows = 1, Sums = 2, Page = 4, Fields = 8, Buttons = 16, All = 31 }
 
 /// <summary>The two texts of a gift.</summary>
 public enum BillField { None, Name, Message }
@@ -37,7 +37,7 @@ public sealed class MarketBillView : WindowView
         (Kind, Rows, CanGift, Count, Extra) = (p.Type, p.Rows, p.Type == 1 && p.Gift, count, p.Extra);
         (this.notice, this.giftNotice) = (notice, giftNotice);
         Gifting = false;
-        shown = Clock();
+        (unseen, restless) = (Seen, 0);
         Moved(BillChange.All);
     }
 
@@ -70,8 +70,11 @@ public sealed class MarketBillView : WindowView
     }
     public void PickPack(int row, int pack)
     {
-        if ((uint)row >= (uint)Rows.Count || (uint)pack >= (uint)Rows[row].Options.Count || PackOf(Rows[row]) == pack || !Meant()) return;
+        if ((uint)row >= (uint)Rows.Count || (uint)pack >= (uint)Rows[row].Options.Count || PackOf(Rows[row]) == pack) return;
+        if (unseen > 0) { Meant(); return; }
+        restless = Quiet;
         Chose(row, pack);
+        Moved(BillChange.Buttons);
     }
     /// <summary>The picture of what a row buys, empty for none.</summary>
     public static string IconOf(MarketBillRow r)
@@ -83,17 +86,27 @@ public sealed class MarketBillView : WindowView
     /// <summary>A row that nobody can be given is greyed out on the gift's page.</summary>
     public bool Greyed(MarketBillRow r) => Gifting && !r.EnableGift;
 
-    /// <summary>The seconds that go by.</summary>
-    public Func<double> Clock = static () => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
-    const double Seen = 0.6;
-    double shown;
-    /// <summary>A press belongs to this page and is not the second of a quick two, the first of which opened it. Each press too early waits anew.</summary>
+    // ---- a press belongs to what shows, and is not the second of a quick two, the first of which opened the page or picked the pack
+
+    const double Seen = 0.6, Quiet = 0.35, LongestStep = 0.1;
+    double unseen, restless;
+    /// <summary>The buttons are off: the page or its price has just come, or the last press on them was too early.</summary>
+    public bool Waits => unseen > 0 || restless > 0;
+    /// <summary>Lets time pass while <see cref="Waits"/>. A long frame counts little: nobody saw the page meanwhile, and the presses made in it
+    /// come after it.</summary>
+    public void Run(double dt)
+    {
+        if (!Waits) return;
+        dt = Math.Min(dt, LongestStep);
+        (unseen, restless) = (Math.Max(0, unseen - dt), Math.Max(0, restless - dt));
+        if (!Waits) Moved(BillChange.Buttons);
+    }
+    /// <summary>Whether a press counts. One too early keeps the buttons off until the hand rests, so quick presses never pay.</summary>
     bool Meant()
     {
-        double now = Clock();
-        if (now - shown >= Seen) return true;
-        shown = now;
-        return false;
+        if (unseen > 0) unseen = Math.Max(unseen, Quiet);
+        else if (restless > 0) restless = Quiet;
+        return !Waits;
     }
 
     public void PickBuy() { if (!Gifting && Meant()) Tell("onClickBuy"); }
@@ -110,7 +123,7 @@ public sealed class MarketBillView : WindowView
     void Turn(bool gift)
     {
         Leave();
-        (Gifting, shown) = (gift, Clock());
+        (Gifting, unseen, restless) = (gift, Seen, 0);
         // the window has its height before the controller asks whether it stands on the stage
         Moved(BillChange.All);
         Tell("onChangeMode", gift);

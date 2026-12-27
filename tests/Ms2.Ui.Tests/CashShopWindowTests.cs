@@ -48,9 +48,9 @@ public class CashShopWindowTests
                         ShowBox = b => { Asks = b; Boxes.Add(b.Msg); },
                     };
                     c.SetParam(p);
-                    Bill = null;        // a new bill has its own time
-                    Bill = new ProgressHand(c, model, phone, () => { var h = new MarketBillWindowHost(c); h.Window.View.Clock = () => Bill?.Now ?? 0; return (h, h.Window); },
-                        kit => { var page = new PhoneMarketBillWindow(kit); page.View.Clock = () => Bill?.Now ?? 0; return (page, new PhoneMarketBillHost(c, page)); }, screen, text);
+                    Bill = null;
+                    Bill = new ProgressHand(c, model, phone, () => { var h = new MarketBillWindowHost(c); return (h, h.Window); },
+                        kit => { var page = new PhoneMarketBillWindow(kit); return (page, new PhoneMarketBillHost(c, page)); }, screen, text);
                 },
             };
             Shop = new ProgressHand(C, model, phone, () => { var h = new CashShopWindowHost(C); return (h, h.Window); },

@@ -117,6 +117,16 @@ sealed class ProgressHand
         Page?.Settle();
     }
 
+    /// <summary>One frame that takes long, as the one that loads a window does.</summary>
+    public void Frame(double seconds)
+    {
+        now += seconds;
+        player.Tick();
+        Each?.Invoke();
+        if (((NativeWindowHost)PcHost ?? pageHost) is { Running: true } drawn) drawn.Advance(seconds);
+        Page?.Settle();
+    }
+
     // ---- presses
 
     /// <summary>Clicks a place of the drawn window, which has to be on the screen, whether it is lit or not.</summary>
@@ -163,6 +173,17 @@ sealed class ProgressHand
         Page.MouseUp(b.X + b.W / 2.0, b.Y + b.H / 2.0, false);
         now += 0.02;
         Page.Settle();
+    }
+
+    /// <summary>A press that is held for some seconds on a place, or on the page's part of a name.</summary>
+    public void Hold(string name, Enum spot, double seconds)
+    {
+        double x, y;
+        if (Page != null) { var b = Part(name).Box; (x, y) = (b.X + b.W / 2.0, b.Y + b.H / 2.0); Page.MouseDown(x, y); }
+        else { var p = Pc.PlaceOf(new(Convert.ToInt32(spot), 0)).Value; (x, y) = (p.X + p.Width / 2, p.Y + p.Height / 2); Pc.MouseDown(x, y); }
+        Run(seconds);
+        if (Page != null) Page.MouseUp(x, y, false); else Pc.MouseUp(x, y, false);
+        Page?.Settle();
     }
 
     /// <summary>Taps the first part whose name begins so.</summary>

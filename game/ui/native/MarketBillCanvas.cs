@@ -221,13 +221,14 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
 
     protected override Face? FaceOf(in Place p)
     {
+        string off = win.Late(p.Part) ? "disabled" : null;
         int i = p.Index;
         switch ((BillSpot)p.Part)
         {
             case BillSpot.Close: return new Face(Exit);
-            case BillSpot.Buy: return new Face(BuyButton, view.Kind == 4 ? "$s_marketbill_btn_basket" : "$s_marketbill_btn_buy");
-            case BillSpot.Gift: return new Face(GiftButton, "$s_marketbill_btn_gift");
-            case BillSpot.Give: return new Face(GiveButton, "$s_common_confirm");
+            case BillSpot.Buy: return new Face(BuyButton, view.Kind == 4 ? "$s_marketbill_btn_basket" : "$s_marketbill_btn_buy") { State = off };
+            case BillSpot.Gift: return new Face(GiftButton, "$s_marketbill_btn_gift") { State = off };
+            case BillSpot.Give: return new Face(GiveButton, "$s_common_confirm") { State = off };
             case BillSpot.Option:
                 var o = view.Rows[0].Options[i];
                 return new Face(Radio, o.Label) { Selected = i == view.PackOf(view.Rows[0]), Off = At(16, 7), Room = Box(24, 2, o.SaleText.Length > 0 ? 92 : 184, 26) };

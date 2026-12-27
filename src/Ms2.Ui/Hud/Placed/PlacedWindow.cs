@@ -206,7 +206,7 @@ public abstract class PlacedWindow : IDrawnWindow
         Mark(PlacedMarks.States);
     }
 
-    public string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? Sounds[h.Part] : null;
+    public virtual string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? Sounds[h.Part] : null;
 
     public void MouseMove(double x, double y)
     {
