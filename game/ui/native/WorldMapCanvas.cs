@@ -189,8 +189,8 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
 
     public override void _ExitTree() => map?.Release();
 
-    string StateOf(WorldMapHit h, bool enabled = true) => !enabled ? "disabled" : win.Hover != h ? win.Pressed == h && h.Part == WorldMapSpot.ListThumb ? "down" : "up" : win.Pressed == h ? "down" : "over";
-    string StateOf(WorldMapHit h, bool selected, bool enabled) => (selected ? "selected_" : "") + StateOf(h, enabled);
+    string StateOf(WorldMapHit h, bool enabled = true) => win.StateOf(h, enabled);
+    string StateOf(WorldMapHit h, bool selected, bool enabled) => win.StateOf(h, selected, enabled);
 
     // ---- the frame
 

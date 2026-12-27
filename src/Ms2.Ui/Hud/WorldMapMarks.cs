@@ -101,8 +101,9 @@ public sealed class MapField
             int all = Number(stars, "total"), done = Number(stars, "clear");
             (f.Stars, f.StarsDone, f.StarsTip, f.allStars) = (Math.Min(WorldMapMarks.MostStars, all), done, Text(stars, "tooltip"), all > 0 && done >= all);
         }
-        // an event without words lights its field and has no tag
-        if ((f.EventLit = Yes(o, "eventField")) && Text(o, "eventIcon") is { Length: > 0 } icon && Text(o, "eventStr") is { Length: > 0 } words && WorldMapMarks.EventLooks.ContainsKey(icon))
+        // an event without words lights its field and has no tag; a picture such as the sea takes no light
+        f.EventLit = Yes(o, "eventField") && !f.Scenery;
+        if (Yes(o, "eventField") && Text(o, "eventIcon") is { Length: > 0 } icon && Text(o, "eventStr") is { Length: > 0 } words && WorldMapMarks.EventLooks.ContainsKey(icon))
         {
             (f.Event, f.EventText) = (icon, words);
             (f.EventX, f.EventY) = (Number(o, "eventTagOffsetX"), Number(o, "eventTagOffsetY"));

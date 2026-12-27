@@ -237,6 +237,19 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
     public bool Pressing => pressed.Part != WorldMapSpot.None;
     public bool Counting => Moving;
 
+    // the held part looks pressed only until the mouse leaves it; one that a click has just switched on or off is not lit
+    // before the mouse comes to it anew or presses it again
+    bool strayed;
+    WorldMapHit changed = WorldMapHit.None;
+    // the chosen tab keeps the mouse's light from a press on
+    int warmTab = -1;
+
+    /// <summary>The state a part of the window is drawn in, by the name of the picture's own part.</summary>
+    public string StateOf(WorldMapHit h, bool enabled = true) => !enabled ? "disabled"
+        : hover != h ? pressed == h && h.Part == WorldMapSpot.ListThumb ? "down" : "up" : pressed == h && !strayed ? "down" : h == changed ? "up" : "over";
+    public string StateOf(WorldMapHit h, bool selected, bool enabled) => (selected ? "selected_" : "") + (selected && h.Part == WorldMapSpot.Island
+        ? hover == h && pressed == h ? "down" : hover == h || h.Index == warmTab ? "over" : "up" : StateOf(h, enabled));
+
     static WorldMapDirty PartDirty(WorldMapHit h) => h.Part switch
     {
         WorldMapSpot.Close or WorldMapSpot.Settings or WorldMapSpot.Locate => WorldMapDirty.Buttons,
@@ -262,6 +275,8 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
         if (to == hover) return;
         var from = hover;
         hover = to;
+        strayed |= from == pressed;
+        changed = WorldMapHit.None;
         MarkPart(from);
         MarkPart(to);
         Hovered?.Invoke(from, to);
@@ -273,6 +288,8 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
         MarkPart(pressed);
         MarkPart(to);
         pressed = to;
+        strayed = false;
+        changed = WorldMapHit.None;
     }
 
     /// <summary>What is under the resting mouse may be another part now.</summary>
@@ -325,7 +342,7 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
         (WorldMapSpot.None, "no part"), (WorldMapSpot.Panel, "the settings' picture"), (WorldMapSpot.MissionPanel, "the exploration panel's picture"),
         (WorldMapSpot.RewardSlot, "an item's slot"), (WorldMapSpot.Attack, "a line that tells how many attacks are left"), (WorldMapSpot.DragBar, "the title bar"),
         (WorldMapSpot.Map, "the map; its fields and signs are heard by what they do"), (WorldMapSpot.Tickets, "the ticket count"),
-        (WorldMapSpot.Search, "a text field"), (WorldMapSpot.ListTrack, "a scroll bar's track"), (WorldMapSpot.Body, "the window's picture"));
+        (WorldMapSpot.Search, "a text field"), (WorldMapSpot.Locate, "silent in the movie too"), (WorldMapSpot.ListTrack, "a scroll bar's track"), (WorldMapSpot.Body, "the window's picture"));
     public PressSounds Sounds => PartSounds;
     public string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? PartSounds[(int)h.Part] : null;
 
@@ -346,6 +363,7 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
         switch (hover.Part)
         {
             case WorldMapSpot.Search: if (!SearchFocused) FocusSearch(true); break;
+            case WorldMapSpot.Island: warmTab = hover.Index; break;
             case WorldMapSpot.DragBar: barTaken = true; WindowDrag?.Invoke(); break;
             case WorldMapSpot.ListThumb: List.Press(ScrollPart.Thumb, y); break;
             case WorldMapSpot.ListTrack: List.Press(ScrollPart.Track, y); break;
@@ -374,10 +392,10 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
         switch (from.Part)
         {
             case WorldMapSpot.Close: CloseAsked?.Invoke(); break;
-            case WorldMapSpot.Filter: PickFilter(from.Index); break;
+            case WorldMapSpot.Filter: PickFilter(from.Index); changed = from; break;
             case WorldMapSpot.FilterOk: SaveSettings(); break;
             case WorldMapSpot.Settings: ToggleSettings(); break;
-            case WorldMapSpot.Mode: PickMode(from.Index); break;
+            case WorldMapSpot.Mode: if (from.Index != Mode) changed = from; PickMode(from.Index); break;
             case WorldMapSpot.Locate: LocateAsked?.Invoke(); break;
             case WorldMapSpot.MissionToggle: ToggleMissions(); break;
             case WorldMapSpot.RewardPrev: StepReward(-1); break;
@@ -387,7 +405,7 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
             case WorldMapSpot.World: PickWorld(); break;
             case WorldMapSpot.Island: PickIsland(from.Index); break;
             case WorldMapSpot.SearchButton: Search(); break;
-            case WorldMapSpot.Row: PickRow(from.Index); break;
+            case WorldMapSpot.Row: PickRow(from.Index); changed = from; break;
             case WorldMapSpot.RowButton: PickRowButton(from.Index); break;
             case WorldMapSpot.Map: ClickField(FieldOf(from), from.Mark); break;
         }
@@ -424,10 +442,13 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
 
     // ---- tooltips
 
+    /// <summary>The part the button was pressed on explains itself no more until the mouse has left it; nothing does while the map is moved.</summary>
+    public bool TooltipWaits => Pressing && (!strayed && hover == pressed || View.Dragging);
+
     /// <summary>How wide a row's text is; unknown without fonts.</summary>
     public Func<string, double> RowTextWidth;
-    /// <summary>The room a row's text has.</summary>
-    public const double RowRoom = 338;
+    /// <summary>The room a row's text has in the movie: one that is wider explains itself.</summary>
+    public const double RowRoom = 363;
 
     /// <summary>The text a part explains itself with, null for a part without one. The fields' come from <see cref="WorldMapTips"/>.</summary>
     public string TooltipText(WorldMapHit h) => h.Part switch

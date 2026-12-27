@@ -328,7 +328,13 @@ public class WorldMapState : IWorldMapWindow
     }
     /// <summary>The player typed.</summary>
     public void SearchChanged(string text) { searchText = text ?? ""; Mark(WorldMapDirty.Search); }
-    public void SearchFocusChanged(bool on) { SearchFocused = on; Mark(WorldMapDirty.Search); }
+    /// <summary>The field came to or lost the focus; a new search begins with an empty field.</summary>
+    public void SearchFocusChanged(bool on)
+    {
+        if (on && !SearchFocused) SearchText = "";
+        SearchFocused = on;
+        Mark(WorldMapDirty.Search);
+    }
     public void FocusSearch(bool on) => SearchFocus?.Invoke(on);
 
     /// <summary>The magnifier: what Enter in the field does.</summary>
@@ -387,7 +393,7 @@ public class WorldMapState : IWorldMapWindow
     public void PickRow(int row)
     {
         if ((uint)row >= (uint)rows.Count || rows[row].Line != MapLine.Row) return;
-        ChosenRow = row;
+        ChosenRow = ChosenRow == row ? -1 : row;   // a second click takes the mark away again, and asks all the same
         Mark(WorldMapDirty.List);
         if (rows[row].Field != 0) Tell("onClickSearchInfo", rows[row].Field);
     }
