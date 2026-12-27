@@ -6,7 +6,7 @@ namespace Ms2.Ui.Launch;
 /// Which login servers took passwords over https at any time (server extension WebLogin), and at which https host. A later hello without
 /// that, or with another host, may be the server's own change, or somebody else's on the way, so the player is asked before a password
 /// goes out like that (<see cref="PasswordConsent"/>). A host that is known stays until the player lets it be forgotten.
-/// The entries of the server list keep it (<see cref="ServerEntry.WebLogin"/>); a server without an entry is known for this run only.
+/// The server list's file keeps it, in the server's entry (<see cref="ServerEntry.WebLogin"/>) or beside them for a server that has none.
 /// All of it on the game's own thread.
 /// </summary>
 public static class WebLoginMemory

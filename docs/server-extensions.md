@@ -96,8 +96,8 @@ one-use ticket, and only the ticket goes into the login packet.
   usually has its certificate on a domain name.
 - The game socket is plain, so someone on the path can drop bit 8 and get the password form, or leave the bit and put another
   https address in its place. The client therefore remembers per server that it once offered bit 8, and the host of the https
-  address that first gave a ticket (`WebLoginMemory`, in the server list's file; an address without an entry until the client
-  is closed). When such a server comes without the bit, or with another host, the player is asked before the password goes out;
+  address that first gave a ticket (`WebLoginMemory`, in the server list's file; an address without an entry, which a server's own
+  launcher named, stands there beside the list, and an entry added for it takes the word over). When such a server comes without the bit, or with another host, the player is asked before the password goes out;
   the first button and Escape keep it, and "yes" counts for that login only (a yes to another host is for that host, not for a
   password without protection). It never refuses for good, for an owner may have turned the web login off or moved it:
   "forget" in the server's window, or another address there, ends the question. Another port or path on the same host is the same.

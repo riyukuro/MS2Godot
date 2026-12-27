@@ -101,6 +101,45 @@ public class ServerListTests
         Assert.That(list.WebLoginOf("example.test", 6553), Is.EqualTo("one.test"), "the entry that was moved there");
     }
 
+    /// <summary>A server that a launcher of its own named has no entry: the file keeps its web login too, beside the others.</summary>
+    [Test]
+    public void AServerThatIsNotInTheListKeepsItsWebLogin()
+    {
+        var first = new ServerList();
+        first.Add("A", "192.0.2.1:6553", out _);
+        Assert.That((first.LearnWebLogin("Example.test", 6553), first.LearnWebLogin("example.test", 6553, "one.test"), first.LearnWebLogin("example.test", 6553, "two.test"), first.LearnWebLogin("example.test", 6553)),
+            Is.EqualTo((true, true, false, false)));
+        first.Save(StorePath, out _);
+        var loaded = ServerList.Load(StorePath);
+        Assert.That((loaded.WebLoginOf("EXAMPLE.test", 6553), loaded.WebLoginOf("example.test", 6554), loaded.Count), Is.EqualTo(("one.test", (string)null, 1)));
+
+        // another client writes at the same time
+        var second = ServerList.Load(StorePath);
+        second.LearnWebLogin("other.test", 6553, "o.test");
+        second.Save(StorePath, out _);
+        loaded.ForgetWebLogin("example.test", 6553);
+        loaded.LearnWebLogin("third.test", 6553);
+        loaded.Save(StorePath, out _);
+        loaded = ServerList.Load(StorePath);
+        Assert.That(new[] { "example.test", "other.test", "third.test" }.Select(h => loaded.WebLoginOf(h, 6553)), Is.EqualTo(new[] { null, "o.test", "" }));
+
+        // an entry takes it over, and it goes with that
+        loaded.Add("O", "Other.test:6553", out _);
+        loaded.Edit(0, "T", "third.test:6553", out _);
+        Assert.That(loaded.Entries.Select(e => (e.WebLogin, e.WebHost)), Is.EqualTo(new[] { (true, (string)null), (true, "o.test") }));
+        loaded.RemoveAt(1);
+        loaded.ForgetWebLogin("third.test", 6553);
+        Assert.That((loaded.WebLoginOf("other.test", 6553), loaded.WebLoginOf("third.test", 6553)), Is.EqualTo(((string)null, (string)null)));
+        loaded.Save(StorePath, out _);
+        Assert.That(File.ReadAllText(StorePath), Does.Not.Contain("web_"));
+
+        File.WriteAllText(StorePath, """{"servers":[],"web_logins":{"a":1}}""");
+        loaded = ServerList.Load(StorePath);
+        loaded.Add("A", "192.0.2.1:6553", out _);
+        loaded.Save(StorePath, out _);
+        Assert.That(File.ReadAllText(StorePath), Does.Contain("web_logins").And.Contain("\"a\": 1"), "another version's form of it stays");
+    }
+
     /// <summary>The https host is kept with it: the first one stays until it is forgotten, also when two clients write the file.</summary>
     [Test]
     public void TheHttpsHostIsKeptByAddress()

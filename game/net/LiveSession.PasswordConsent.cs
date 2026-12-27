@@ -31,6 +31,7 @@ public partial class LiveSession
         WebLoginMemory.Keep = (host, port, web) =>
         {
             var list = ServerList.Load(path);
+            if (list.Lost) return;      // a file that did not read is the server page's to tell and to write again
             if (list.LearnWebLogin(host, port, web) && !list.Save(path, out string problem)) GD.PushWarning("live: the server list is not written: " + problem);
         };
     }

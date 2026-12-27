@@ -115,7 +115,15 @@ public sealed class ServerList
     public sealed class FileFormat
     {
         [JsonPropertyName("servers")] public List<JsonElement> Servers { get; set; }
+        [JsonPropertyName(AloneName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Alone { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
+    }
+
+    /// <summary>The web login of a server that is not in the list.</summary>
+    public sealed class FileAlone
+    {
+        [JsonPropertyName("address")] public string Address { get; set; }
+        [JsonPropertyName(WebHostName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string WebHost { get; set; }
     }
 
     public sealed class FileEntry
@@ -132,13 +140,18 @@ public sealed class ServerList
         [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
     }
 
-    const string FilesName = "files", AnyFilesName = "any_files", WebLoginName = "web_login", WebHostName = "web_host";
+    const string FilesName = "files", AnyFilesName = "any_files", WebLoginName = "web_login", WebHostName = "web_host", AloneName = "web_logins";
 
     static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
     readonly List<ServerEntry> entries = new();
     public IReadOnlyList<ServerEntry> Entries => entries;
     public int Count => entries.Count;
+
+    /// <summary>What <see cref="WebLoginOf"/> says of servers without an entry: the player came there by a launcher of the server's own.
+    /// An entry that is made for one takes it over.</summary>
+    Dictionary<(string Host, int Port), string> alone = new(), knownAlone = new();
+    static (string, int) Key(string host, int port) => ((host ?? "").ToLowerInvariant(), port);
 
     /// <summary>What the file holds beside the servers that this version does not know: a newer one's, written back.</summary>
     Dictionary<string, JsonElement> unknown;
@@ -167,7 +180,7 @@ public sealed class ServerList
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return list;
             list.knownText = File.ReadAllText(path);
             if (!list.Read(list.knownText)) list.damagedPath = path;
-            list.known = new(list.entries);
+            (list.known, list.knownAlone) = (new(list.entries), new(list.alone));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { list.unreadPath = path; }
         return list;
@@ -181,6 +194,15 @@ public sealed class ServerList
         catch (Exception e) when (e is JsonException or NotSupportedException) { }
         if (file?.Servers == null) return false;
         unknown = file.Unknown;
+        if (file.Alone is { } rows)
+        {
+            try
+            {
+                foreach (var row in rows.Deserialize<List<FileAlone>>() ?? new())
+                    if (row != null && ServerAddress.TryParse(row.Address, out var host, out int port, out _)) alone[Key(host, port)] = row.WebHost?.ToLowerInvariant() ?? "";
+            }
+            catch (Exception e) when (e is JsonException or NotSupportedException) { (unknown ??= new())[AloneName] = rows; }
+        }
         foreach (var given in file.Servers)
         {
             FileEntry row = null;
@@ -226,12 +248,13 @@ public sealed class ServerList
                 var other = new ServerList();
                 if (other.Read(now)) { Join(other); damagedPath = null; } else damagedPath = path;
             }
-            var file = new FileFormat { Unknown = unknown, Servers = entries.Select(e => JsonSerializer.SerializeToElement(RowOf(e))).Concat(unread).ToList() };
+            var others = alone.Select(a => new FileAlone { Address = new ServerEntry("", a.Key.Host, a.Key.Port).Address, WebHost = a.Value.Length > 0 ? a.Value : null }).ToList();
+            var file = new FileFormat { Unknown = Without(unknown, AloneName, others.Count > 0), Alone = others.Count > 0 ? JsonSerializer.SerializeToElement(others) : null, Servers = entries.Select(e => JsonSerializer.SerializeToElement(RowOf(e))).Concat(unread).ToList() };
             if (path == damagedPath && now != null) Ms2.Formats.Options.AtomicFile.KeepDamaged(path);
             string text = JsonSerializer.Serialize(file, WriteOptions);
             Ms2.Formats.Options.AtomicFile.Write(path, text);
             damagedPath = null;
-            (knownText, known) = (text, new(entries));
+            (knownText, known, knownAlone) = (text, new(entries), new(alone));
             return true;
         }
         catch (Exception e)
@@ -292,6 +315,10 @@ public sealed class ServerList
         }
         foreach (var added in theirs) entries.Add(added with { Id = ids++ });
         (unknown, unread) = (other.unknown, other.unread);
+        foreach (var was in knownAlone) if (!alone.ContainsKey(was.Key)) other.alone.Remove(was.Key);
+        foreach (var mine in alone)
+            if (!knownAlone.TryGetValue(mine.Key, out string was) || was != mine.Value) other.alone[mine.Key] = WebLoginMemory.Either(other.alone.GetValueOrDefault(mine.Key), mine.Value);
+        alone = other.alone;
     }
 
     static bool SameServer(ServerEntry a, ServerEntry b) => a.Port == b.Port && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase);
@@ -327,13 +354,19 @@ public sealed class ServerList
     }
 
     /// <summary>Every entry at this address keeps that the server took passwords over https, and at which host when <paramref name="web"/> says so and none
-    /// was known; false when they knew or there is none.</summary>
-    public bool LearnWebLogin(string host, int port, string web = "") => SetWebLogin(host, port, true, string.IsNullOrEmpty(web) ? null : web);
+    /// was known, or the file does beside them when there is none; false when it was known.</summary>
+    public bool LearnWebLogin(string host, int port, string web = "")
+    {
+        if (entries.Exists(e => At(e, host, port))) return SetWebLogin(host, port, true, string.IsNullOrEmpty(web) ? null : web);
+        string was = WebLoginOf(host, port), all = WebLoginMemory.Either(was, web ?? "");
+        alone[Key(host, port)] = all;
+        return was != all;
+    }
     /// <summary>The player says to forget it: every entry at this address does.</summary>
-    public bool ForgetWebLogin(string host, int port) => SetWebLogin(host, port, false, null);
+    public bool ForgetWebLogin(string host, int port) => alone.Remove(Key(host, port)) | SetWebLogin(host, port, false, null);
     /// <summary>As <see cref="WebLoginMemory.Of"/>: null, the https host, or "" while that is not known.</summary>
     public string WebLoginOf(string host, int port) =>
-        entries.Where(e => e.WebLogin && At(e, host, port)).Select(e => e.WebHost ?? "").Aggregate((string)null, WebLoginMemory.Either);
+        entries.Where(e => e.WebLogin && At(e, host, port)).Select(e => e.WebHost ?? "").Aggregate(alone.GetValueOrDefault(Key(host, port)), WebLoginMemory.Either);
 
     bool SetWebLogin(string host, int port, bool had, string web)
     {
@@ -371,6 +404,7 @@ public sealed class ServerList
     {
         if (!TryEntry(name, address, out var entry, out problem)) return false;
         entries.Add(Known(entry) with { Id = ids++ });
+        alone.Remove(Key(entry.Host, entry.Port));
         return true;
     }
 
@@ -383,17 +417,20 @@ public sealed class ServerList
         // another address is another server: what was learned of the old one goes
         var old = entries[index];
         entries[index] = SameServer(old, entry) ? old with { Name = entry.Name, Host = entry.Host } : Known(entry) with { Unknown = old.Unknown, Id = old.Id, Files = old.Files };
+        alone.Remove(Key(entry.Host, entry.Port));
         return true;
     }
 
-    /// <summary>With what the other entries at its address know of the web login.</summary>
+    /// <summary>With what is known of the web login at its address.</summary>
     ServerEntry Known(ServerEntry entry) => WebLoginOf(entry.Host, entry.Port) is { } web ? entry with { WebLogin = true, WebHost = web.Length > 0 ? web : null } : entry;
 
     /// <summary>Drops the entry at <paramref name="index"/>; false when it is not there any more.</summary>
     public bool RemoveAt(int index)
     {
         if (index < 0 || index >= entries.Count) return false;
+        var gone = entries[index];
         entries.RemoveAt(index);
+        if (!entries.Exists(e => SameServer(e, gone))) alone.Remove(Key(gone.Host, gone.Port));
         return true;
     }
 
