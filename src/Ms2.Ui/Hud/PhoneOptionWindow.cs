@@ -50,7 +50,7 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
     readonly PhoneArea pages, rows;
     public OptionForm Form { get; }
     public PhoneArea Pages => pages;
-    public PhoneArea Rows => rows;
+    public new PhoneArea Rows => rows;
     public Func<UiHost, Ms2.Avm2.AsObject> Opening;
     /// <summary>The keyboard opens for the search field, or goes.</summary>
     public Action<bool> SearchFocus;

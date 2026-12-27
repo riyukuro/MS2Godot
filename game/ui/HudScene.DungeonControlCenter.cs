@@ -44,8 +44,8 @@ public partial class HudScene
             if (DungeonSearchOpen) dungeonSearch.OnResetRefused();
             if (DungeonPopupRewardOpen) dungeonPopupReward.OnResetRefused();
         };
-        Action<DungeonMatchError> matchRefused = _ => { if (DungeonControlCenterOpen) dungeonControlCenter.OnMatchRefused(); };
-        Action<int, int> roomRefused = (_, _) => { if (DungeonControlCenterOpen) dungeonControlCenter.OnRoomRefused(); };
+        Action<DungeonMatchError> matchRefused = _ => { if (DungeonControlCenterOpen) dungeonControlCenter.OnMatchRefused(); if (DungeonSearchOpen) dungeonSearch.OnMatchRefused(); };
+        Action<int, int> roomRefused = (_, _) => { if (DungeonControlCenterOpen) dungeonControlCenter.OnRoomRefused(); if (DungeonSearchOpen) dungeonSearch.OnRoomRefused(); };
         var book = partyBook;
         if (book != null) book.Applied += applied;
         if (live != null) { live.DungeonMatchErrorReceived += matchRefused; live.RoomDungeonErrorReceived += roomRefused; }
@@ -130,6 +130,15 @@ public partial class HudScene
     /// <summary>The room sets of the search dialog's pages: the client's dialog object keeps them between opens and field scenes until the game starts (NotifyGameStart: RefreshPages clears both pages; <see cref="DungeonSearchRooms.GameStart"/>).</summary>
     static readonly DungeonSearchRooms dungeonSearchRooms = new();
 
+    PlainView<DungeonSearchController, DungeonSearchModel> searchView;
+    PlainView<DungeonSearchController, DungeonSearchModel> SearchView => searchView ??= new()
+    {
+        Hud = this, Model = () => dungeonModel ??= NewModel(hudModel), Art = new(Native.DungeonSearchCanvas.Movie, Native.DungeonSearchCanvas.Ask),
+        Desktop = static (c, art) => new DungeonSearchWindowHost(c, Native.DungeonSearchCanvas.PlacesOf(art.Pictures)), Page = static kit => new PhoneDungeonSearchWindow(kit),
+        Draws = (host, art, image, missing) => new Native.DungeonSearchCanvas((DungeonSearchWindowHost)host, assets, art, image, missing),
+        Open = () => (dungeonSearch, dungeonSearchMovie), Keep = m => dungeonSearchMovie = m,
+    };
+
     bool DungeonSearchOpen => dungeonSearch != null && !dungeonSearch.IsClosed;
 
     /// <summary>OpenDialog(0x4f1c): UIDungeonSearchDialog.</summary>
@@ -146,6 +155,7 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         var c = new DungeonSearchController(partyBook, NewDungeonRewardEnv(), dungeonSearchRooms)
         {
+            IsGms2 = live?.GameProfile?.IsGms2 == true,
             LocalPlayer = () => hudModel.HasLocalPlayer ? ((ushort, uint)?)((ushort)hudModel.Player.Level, live?.Me.GearScore ?? 0u) : null,
             SelfCharacterId = () => live?.CharacterId ?? PartyFixture.SelfCharacterId,
             ClearState = id => live?.DungeonEnterStateOf((int)id),                              // CMyCharacter::GetDungeonEnterState
@@ -155,20 +165,28 @@ public partial class HudScene
             OpenSelect = OpenDungeonSearchSelect,
             OpenRoomGroup = group => OpenDungeonRoom(d => { d.SetGroupType(group); return true; }),
         };
-        var m = new MovieDialog(assets, c, dungeonModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
+            if (dungeonSearch != c || dungeonSearchMovie is not { } m) return;   // the option to see the original window may have put another in its place
+            dungeonSearchMovie = null;
             m.Host.Unload();
             m.QueueFree();
-            if (dungeonSearchMovie == m) dungeonSearchMovie = null;
         };
-        dungeonSearch = c; dungeonSearchMovie = m;
-        GD.Print($"dungeon search: load={m.Loaded}");
-        uiRoot.AddChild(m);
+        dungeonSearch = c; dungeonSearchMovie = SearchView.New(c);
+        GD.Print($"dungeon search: load={dungeonSearchMovie.Loaded}");
+        uiRoot.AddChild(dungeonSearchMovie);
     }
 
     DungeonSearchSelectController dungeonSearchSelect;
     MovieDialog dungeonSearchSelectMovie;
+    PlainView<DungeonSearchSelectController, RoomPickModel> selectPickView;
+    PlainView<DungeonSearchSelectController, RoomPickModel> SelectPickView => selectPickView ??= new()
+    {
+        Hud = this, Model = () => dungeonModel ??= NewModel(hudModel), Art = new(Native.RoomPickCanvas.Select.Name, Native.RoomPickCanvas.Select.Ask),
+        Desktop = static (c, _) => new RoomPickWindowHost(c), Page = static kit => new PhoneRoomPickWindow(kit),
+        Draws = (host, art, image, missing) => new Native.RoomPickCanvas(Native.RoomPickCanvas.Select, (RoomPickWindowHost)host, assets, art, image, missing),
+        Open = () => (dungeonSearchSelect, dungeonSearchSelectMovie), Keep = m => dungeonSearchSelectMovie = m,
+    };
 
     bool DungeonSearchSelectOpen => dungeonSearchSelect != null && !dungeonSearchSelect.IsClosed;
 
@@ -188,16 +206,16 @@ public partial class HudScene
             ApplyRooms = (n, ids) => DungeonSearchOpen && dungeonSearch.SetPageRooms(n, ids),
         };
         c.InitSelection(page, offered, picked);
-        var m = new MovieDialog(assets, c, dungeonModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
+            if (dungeonSearchSelect != c || dungeonSearchSelectMovie is not { } m) return;   // the option to see the original window may have put another in its place
+            dungeonSearchSelectMovie = null;
             m.Host.Unload();
             m.QueueFree();
-            if (dungeonSearchSelectMovie == m) dungeonSearchSelectMovie = null;
         };
-        dungeonSearchSelect = c; dungeonSearchSelectMovie = m;
-        GD.Print($"dungeon search select: load={m.Loaded}");
-        uiRoot.AddChild(m);
+        dungeonSearchSelect = c; dungeonSearchSelectMovie = SelectPickView.New(c);
+        GD.Print($"dungeon search select: load={dungeonSearchSelectMovie.Loaded}");
+        uiRoot.AddChild(dungeonSearchSelectMovie);
     }
 
     /// <summary>UIDungeonSearchSelectDialog's per-frame look at its list.</summary>
@@ -341,6 +359,14 @@ public partial class HudScene
 
     DungeonSearchSettingController dungeonSearchSetting;
     MovieDialog dungeonSearchSettingMovie;
+    PlainView<DungeonSearchSettingController, RoomPickModel> settingPickView;
+    PlainView<DungeonSearchSettingController, RoomPickModel> SettingPickView => settingPickView ??= new()
+    {
+        Hud = this, Model = () => dungeonModel ??= NewModel(hudModel), Art = new(Native.RoomPickCanvas.Setting.Name, Native.RoomPickCanvas.Setting.Ask),
+        Desktop = static (c, _) => new RoomPickWindowHost(c), Page = static kit => new PhoneRoomPickWindow(kit),
+        Draws = (host, art, image, missing) => new Native.RoomPickCanvas(Native.RoomPickCanvas.Setting, (RoomPickWindowHost)host, assets, art, image, missing),
+        Open = () => (dungeonSearchSetting, dungeonSearchSettingMovie), Keep = m => dungeonSearchSettingMovie = m,
+    };
 
     bool DungeonSearchSettingOpen => dungeonSearchSetting != null && !dungeonSearchSetting.IsClosed;
 
@@ -362,16 +388,16 @@ public partial class HudScene
             ApplyBookmarks = ids => { if (DungeonControlCenterOpen) dungeonControlCenter.SetBookmarks(ids); },
         };
         c.SetSelected(bookmarks);
-        var m = new MovieDialog(assets, c, dungeonModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
+            if (dungeonSearchSetting != c || dungeonSearchSettingMovie is not { } m) return;   // the option to see the original window may have put another in its place
+            dungeonSearchSettingMovie = null;
             m.Host.Unload();
             m.QueueFree();
-            if (dungeonSearchSettingMovie == m) dungeonSearchSettingMovie = null;
         };
-        dungeonSearchSetting = c; dungeonSearchSettingMovie = m;
-        GD.Print($"dungeon search setting: load={m.Loaded}");
-        uiRoot.AddChild(m);
+        dungeonSearchSetting = c; dungeonSearchSettingMovie = SettingPickView.New(c);
+        GD.Print($"dungeon search setting: load={dungeonSearchSettingMovie.Loaded}");
+        uiRoot.AddChild(dungeonSearchSettingMovie);
     }
 
     /// <summary>UIDungeonSearchSettingDialog's per-frame look at its list.</summary>

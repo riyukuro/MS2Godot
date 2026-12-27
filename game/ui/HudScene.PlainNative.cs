@@ -22,7 +22,7 @@ public partial class HudScene
     }
 
     /// <summary>The window of a controller of type <typeparamref name="C"/>: how its two forms are made, and where the scene keeps it.</summary>
-    sealed class PlainView<C, TModel> : PlainView where C : PlainController<TModel> where TModel : PlainModel, new()
+    sealed class PlainView<C, TModel> : PlainView where C : UiController, IPlainOwner<TModel> where TModel : PlainModel, new()
     {
         public HudScene Hud;
         public MailPictures Art;
@@ -128,7 +128,7 @@ public partial class HudScene
     }
 
     PlainView[] plainViews;
-    PlainView[] PlainViews => plainViews ??= new PlainView[] { BossRewardView, LobbyView, PopupRewardView, FinderView, RoomView, ClockView, TriggerClockView, GaugeView, ClosingPhotoView, RewardView };
+    PlainView[] PlainViews => plainViews ??= [.. new PlainView[] { BossRewardView, LobbyView, PopupRewardView, FinderView, RoomView, ClockView, TriggerClockView, GaugeView, ClosingPhotoView, RewardView, SettingPickView, SelectPickView, SearchView }, .. FieldRewardsThere ? new PlainView[] { FieldRewardsView } : []];
 
     void PreparePlainArts() { foreach (var v in PlainViews) v.Prepare(); }
     void ShowPlainWindows() { foreach (var v in PlainViews) v.Show(); }

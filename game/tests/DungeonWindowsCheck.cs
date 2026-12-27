@@ -139,6 +139,19 @@ public partial class DungeonWindowsDriver : Node
             Call("OpenBossRewardPreview", npc);
         }, () => Call("CloseBossRewardPreviewMovie"));
         yield return new("popup", "dungeonPopupRewardMovie", () => Call("ToggleDungeonPopupReward"), () => Call("CloseDungeonPopupRewardMovie"));
+        if (FieldRewardsCanvas.In(Field<UiAssets>("assets")))
+            yield return new("fields", "fieldRewardsMovie", () => Call("FieldRewardsShot"), () => Call("CloseFieldRewardsMovie"));
+        yield return new("bookmarks", "dungeonSearchSettingMovie", () =>
+        {
+            Call("OpenDungeonSearchSetting", new object[] { Array.Empty<uint>() });
+            Rooms(Field<DungeonSearchSettingController>("dungeonSearchSetting"));
+        }, () => Field<DungeonSearchSettingController>("dungeonSearchSetting").Close());
+        yield return new("search", "dungeonSearchMovie", () => Call("OpenDungeonSearch"), () => Field<DungeonSearchController>("dungeonSearch").Close());
+        yield return new("searchrooms", "dungeonSearchSelectMovie", () =>
+        {
+            Call("OpenDungeonSearchSelect", 1, SomeRooms(), Array.Empty<uint>());
+            Rooms(Field<DungeonSearchSelectController>("dungeonSearchSelect"));
+        }, () => Field<DungeonSearchSelectController>("dungeonSearchSelect").Close());
         yield return new("finder", "dungeonControlCenterMovie", () => Call("OpenDungeonControlCenter"), () => Call("CloseDungeonControlCenterMovie"));
         yield return new("room", "dungeonRoomMovie", () => Call("OpenDungeonRoom", (Func<DungeonRoomDialogController, bool>)null), () => Call("CloseDungeonRoomMovie"));
         yield return new("lobby", "dungeonLobbyMovie", () => Call("OnDungeonWaiting", new DungeonWaiting(LobbyRoom(), 4)), () => Call("CloseDungeonLobby"), Shown: true);
@@ -228,6 +241,23 @@ public partial class DungeonWindowsDriver : Node
         await At("low", 0.3);
         Set(754);
         await Seconds(1.5);
+    }
+
+    uint[] SomeRooms() => [.. Field<UiModel>("hudModel").Tables.DungeonRooms.RoomList.Select(static r => (uint)r.Id).Distinct().Take(24)];
+
+    /// <summary>A character of the check's own: one room in three is closed to it.</summary>
+    static void Rooms(DungeonSearchSettingController c)
+    {
+        c.HasLocalPlayer = static () => true;
+        c.CanEnterRoom = static id => id % 3 != 0;
+        c.UpdateListCount();
+    }
+
+    static void Rooms(DungeonSearchSelectController c)
+    {
+        c.HasLocalPlayer = static () => true;
+        c.CanEnterRoom = static id => id % 3 != 0;
+        c.UpdateListCount();
     }
 
     int LobbyRoom() => (int)Field<UiModel>("hudModel").Tables.DungeonRooms.RoomList[0].Id;

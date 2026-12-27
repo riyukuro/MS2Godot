@@ -70,9 +70,13 @@ public partial class NativeArtCostCheck : Node
         ("trigger clock", TimerCanvas.Trigger.Movie, static p => TimerCanvas.Ask(p, TimerCanvas.Trigger), 100),
         ("time gauge", TimerGaugeCanvas.Movie, TimerGaugeCanvas.Ask, 100),
         ("boss rewards", BossRewardCanvas.Movie, BossRewardCanvas.Ask, 800),
+        ("room bookmarks", RoomPickCanvas.Setting.Name, RoomPickCanvas.Setting.Ask, 800),
+        ("rooms to search", RoomPickCanvas.Select.Name, RoomPickCanvas.Select.Ask, 800),
+        ("dungeon search", DungeonSearchCanvas.Movie, DungeonSearchCanvas.Ask, 2000),
         ("weekly reward", PopupRewardCanvas.Movie, PopupRewardCanvas.Ask, 800),
         ("closing photo", ClosingPhotoCanvas.Movie, ClosingPhotoCanvas.Ask, 800),
         ("dungeon result", DungeonResultCanvas.Movie, DungeonResultCanvas.Ask, 1800),
+        ("field rewards", FieldRewardsCanvas.Movie, FieldRewardsCanvas.Ask, 800),
         ("dungeon finder", FinderCanvas.Movie, FinderCanvas.Ask, 2200),
         ("dungeon room", RoomCanvas.Movie, RoomCanvas.Ask, 1500),
         ("mailbox", MailCanvas.Movie, MailCanvas.Ask, 1600),
@@ -121,6 +125,7 @@ public partial class NativeArtCostCheck : Node
             var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
             foreach (var art in Arts)
             {
+                if (art.Movie == FieldRewardsCanvas.Movie && !FieldRewardsCanvas.In(assets)) continue;
                 Make(assets, art.Movie, art.Ask);
                 Collect();
                 var (line, first, again, anything) = Make(assets, art.Movie, art.Ask);

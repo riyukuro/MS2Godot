@@ -8,7 +8,7 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>A plain window over its controller, as the desktop's or as the phone's page, pressed as a player presses it.</summary>
 sealed class PlainBench<TController, TWindow, TPhone, TModel>
-    where TController : PlainController<TModel> where TWindow : PlainWindow<TModel> where TPhone : PhonePlainWindow<TModel> where TModel : PlainModel, new()
+    where TController : UiController, IPlainOwner<TModel> where TWindow : PlainWindow<TModel> where TPhone : PhonePlainWindow<TModel> where TModel : PlainModel, new()
 {
     public readonly TController C;
     public readonly TWindow Pc;
@@ -118,8 +118,11 @@ sealed class PlainBench<TController, TWindow, TPhone, TModel>
 
         Assert.That(Model.Fit, Is.EqualTo(1), "the original's size on a full HD stage");
         Whole("opened");
-        var (cx, cy) = (0.0, 0.0);
-        for (double y = 1; y < h && cx == 0; y += 4) for (double x = 1; x < w; x += 4) if (Pc.HitTest(x + 8, y + 8).Part == WindowPart.Close) { (cx, cy) = (x + 8, y + 8); break; }
+        // the middle of the close button: an edge may be a hair off on a stage that draws the window smaller
+        var (cx, cy, found) = (0.0, 0.0, 0);
+        for (double y = 1; y < h; y += 4) for (double x = 1; x < w; x += 4) if (Pc.HitTest(x, y).Part == WindowPart.Close) { cx += x; cy += y; found++; }
+        Assert.That(found, Is.GreaterThan(0), "it has a close button");
+        (cx, cy) = (cx / found, cy / found);
         // full HD and 2560x1440 at 150 and 200 %, small screens, and one that is too narrow alone
         foreach (var (sw, sh) in new[] { (1280.0, 720.0), (960, 540), (2560 / 1.5, 960), (640, 360), (1024, 768), (1200, 1080), (1920, 1080), (3840, 2160) })
         {

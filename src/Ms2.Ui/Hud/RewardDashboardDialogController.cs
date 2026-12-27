@@ -11,7 +11,7 @@ namespace Ms2.Ui.Hud;
 /// left and items with their amounts on the right. The movie is a boss reward preview (BossRewardPreviewDialog) with the list
 /// added, so its bag is <see cref="BossRewardPreviewDialogController"/>'s. The game menu's "fieldrewards" entry toggles it.
 /// </summary>
-public sealed class RewardDashboardDialogController : UiController
+public sealed class RewardDashboardDialogController : PlainController<FieldRewardsModel>
 {
     public const string Name = "RewardDashboardDialog";
     public const string MovieName = "uirewarddashboarddialog";
@@ -65,6 +65,7 @@ public sealed class RewardDashboardDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null) (Native.SecondsLeft, Native.Picked) = (() => Book?.SecondsLeft ?? 0, ShowField);
         Watch(Book);
         FillList();
     }
@@ -95,23 +96,32 @@ public sealed class RewardDashboardDialogController : UiController
         for (int i = 0; i < items.Count; i++)
             foreach (var e in f.Items)
                 if (e.ItemId == items[i].ItemId) amounts[i] = e.Amount;
-        Host.Invoke(Host.Entity, "setAmounts", amounts);
+        ShowAmounts();
     }
 
     /// <summary>setFieldList: a heading row (id -1) per band, then its maps, and the picked map. The movie picks that map, or the first
-    /// one, and calls OnSelectField back.</summary>
+    /// one, and calls OnSelectField back; for the own window that is done here.</summary>
     void FillList()
     {
         if (Host?.Entity == null) return;
-        var rows = new List<object>();
-        (int, int)? band = null;
+        var rows = new List<FieldRewardsModel.Row>();
+        (int Min, int Max)? band = null;
         foreach (var (field, b) in Listed())
         {
-            if (band != b) rows.Add(Row(("id", -1), ("levelMin", b.Min), ("levelMax", b.Max)));
+            if (band != b) rows.Add(new(-1, "", b.Min, b.Max));
             band = b;
-            rows.Add(Row(("id", field.MapId), ("label", Model.Tables.MapName(field.MapId) ?? "")));
+            rows.Add(new(field.MapId, Model.Tables.MapName(field.MapId) ?? "", b.Min, b.Max));
         }
-        Host.Invoke(Host.Entity, "setFieldList", rows, SelectedMap);
+        if (Native != null)
+        {
+            int at = rows.FindIndex(r => !r.Head && r.MapId == SelectedMap);
+            int map = at >= 0 ? SelectedMap : rows.Count > 1 ? rows[1].MapId : -1;
+            Native.SetRows(rows, map);
+            if (map >= 0) ShowField(map);
+        }
+        else
+            Host.Invoke(Host.Entity, "setFieldList", rows.Select(static r => (object)(r.Head
+                ? Row(("id", -1), ("levelMin", r.Min), ("levelMax", r.Max)) : Row(("id", r.MapId), ("label", r.Label)))).ToList(), SelectedMap);
         if (rows.Count > 0) return;
         SelectedMap = -1;
         ClearField();
@@ -129,12 +139,18 @@ public sealed class RewardDashboardDialogController : UiController
         SetInfo(f, level);
         FillBag(f.Items);
         bagMap = mapId;
-        Host.Invoke(Host.Entity, "setAmounts", amounts);
+        ShowAmounts();
+    }
+
+    void ShowAmounts()
+    {
+        if (Native != null) Native.SetAmounts(amounts); else Host.Invoke(Host.Entity, "setAmounts", amounts);
     }
 
     void SetInfo(FieldRewardField f, int level)
     {
         var band = Band(level);
+        if (Native != null) { Native.Show(f.MapId, Model.Tables.MapName(f.MapId) ?? "", band.Min, band.Max, f.DropsLeft); return; }
         Host.Invoke(Host.Entity, "setFieldInfo", Row(("mapId", f.MapId), ("name", Model.Tables.MapName(f.MapId) ?? ""),
             ("levelMin", band.Min), ("levelMax", band.Max), ("secondsLeft", Book.SecondsLeft), ("dropsLeft", f.DropsLeft),
             ("nextRefillSeconds", Book.NextRefillSeconds), ("refills", Book.Refills), ("refilled", Book.Refilled)));
@@ -142,7 +158,7 @@ public sealed class RewardDashboardDialogController : UiController
 
     void ClearField()
     {
-        Host.Invoke(Host.Entity, "clearField");
+        if (Native != null) Native.ShowNothing(SelectedMap); else Host.Invoke(Host.Entity, "clearField");
         FillBag(Array.Empty<FieldRewardItem>());
     }
 
@@ -165,7 +181,7 @@ public sealed class RewardDashboardDialogController : UiController
                 BossRewardPreviewDialogController.IconType, BossRewardPreviewDialogController.Flags);
             slots.Add(name);
         }
-        Host.Set(Host.Entity, "rewardId", Name);
+        if (Native != null) Native.SetItems(slots.GetRange(0, Math.Min(items.Count, slots.Count))); else Host.Set(Host.Entity, "rewardId", Name);
     }
 
     void ClearBag()
@@ -178,6 +194,9 @@ public sealed class RewardDashboardDialogController : UiController
     }
 
     public override IEnumerable<string> GetBagSlotBindings(string bag) => bag == Name ? slots : Array.Empty<string>();
+
+    /// <summary>The time left goes on in the own window.</summary>
+    public void Tick() => Native?.Tick();
 
     public override bool OnCallback(string name, object[] args)
     {

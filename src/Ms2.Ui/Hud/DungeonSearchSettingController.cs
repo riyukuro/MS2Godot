@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// centred when the movie has it; the client never fills it (no other reference in the dialog). STILL-OPEN: the redraws the list makes on
 /// its own besides a scroll are not followed (<see cref="Tick"/>).
 /// </summary>
-public sealed class DungeonSearchSettingController : ModalDialogController
+public sealed class DungeonSearchSettingController : RoomPickController
 {
     public const int UiId = 0x4f86;                     // vfunc_48
     public override int TypeId => UiId;
@@ -23,7 +23,8 @@ public sealed class DungeonSearchSettingController : ModalDialogController
     /// <summary>The dropdown's rows: all, then the two dungeon groups (<see cref="SelectGroup"/>).</summary>
     public const int GroupRows = 3;
 
-    public override string Movie => "uidungeonsearchsettingdialog";
+    public const string MovieName = "uidungeonsearchsettingdialog";
+    public override string Movie => MovieName;
     protected override string EntityMethod => "alignment";
     public override string TypeName => "DungeonSearchSettingDialog";
     protected override bool TweenEnabled => true;
@@ -80,6 +81,15 @@ public sealed class DungeonSearchSettingController : ModalDialogController
     {
         base.OnLoadComplete();
         BindDragBar();   // BindDragBar("m_dragBar")
+        if (Native != null)
+        {
+            page = null;
+            Listen(selected, OnOk);
+            Native.GroupAsked = OnGroupChanged;
+            Native.SetTitle("$s_dungeon_search_setting_title", "$s_dungeon_search_setting_group");
+            OnGroupChanged(group);
+            return;
+        }
         BindCloseButton("m_closeButton");
         var dropdown = Host.Child("m_groupDropdown");
         page = Host.Child("m_customPage");
@@ -100,7 +110,7 @@ public sealed class DungeonSearchSettingController : ModalDialogController
             Host.Invoke(dp, "push", new Dictionary<string, object> { ["label"] = GroupName(2) });
         }
         Host.Set(dropdown, "menuRowCount", (uint)GroupRows);
-        Host.Set(dropdown, "selectedIndex", 0);
+        Host.Set(dropdown, "selectedIndex", group);
         Array.Clear(roomOfRow);
 
         Func<object[], object> onOk = _ => { Host.RT.Guard("dungeon search setting ok", OnOk); return null; };
@@ -170,6 +180,7 @@ public sealed class DungeonSearchSettingController : ModalDialogController
     {
         if (index < 0) return;
         SelectGroup(index);
+        Native?.SetGroups([Common("s_dungeon_search_setting_group_none"), GroupName(1), GroupName(2)], group);
         UpdateListCount();
     }
 
@@ -179,6 +190,7 @@ public sealed class DungeonSearchSettingController : ModalDialogController
     /// </summary>
     public void UpdateListCount()
     {
+        if (Native != null) { ShowRooms(rooms, CanEnterRoom, HasLocalPlayer()); return; }
         if (Host?.Entity == null || page == null || Host.Child("m_customList", page) is not { } list) return;
         var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
         for (int i = 0; i < rooms.Count; i++) Host.Invoke(dp, "push", new Dictionary<string, object>());
@@ -191,6 +203,7 @@ public sealed class DungeonSearchSettingController : ModalDialogController
     /// <summary>OK (FUN_140c113c0): the control center takes the ticked ids as its bookmarks, then the dialog closes (vfunc_67).</summary>
     public void OnOk()
     {
+        if (IsClosed || CloseRuns) return;   // a second press while the window goes would give the emptied selection
         ApplyBookmarks(selected);
         Close();
     }
@@ -257,8 +270,16 @@ public sealed class DungeonSearchSettingController : ModalDialogController
     }
 
     /// <summary>A click on the row's check box, for checks and scripted runs: the state flips and the select handler runs.</summary>
-    public bool Toggle(int row)
+    public override bool Toggle(int row)
     {
+        if (Native != null)
+        {
+            if (row < 0 || row >= rooms.Count) return false;
+            uint id = rooms[row].Id;
+            if (!selected.Remove(id)) selected.Add(id);
+            Native.Look();
+            return true;
+        }
         if (page == null || Host.Child("m_listItem" + (row + 1), page) is not { } item || Host.Child("m_checkBox", item) is not { } check) return false;
         Host.Set(check, "selected", !Rt.ToBoolean(Host.Get(check, "selected")));
         return true;

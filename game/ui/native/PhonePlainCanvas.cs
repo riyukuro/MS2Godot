@@ -25,7 +25,7 @@ sealed partial class PhonePlainCanvas : PhoneCanvas
     {
         if (part.Binding == null) return null;
         members.Clear();
-        look.Read(Window.Members(part.Binding, members) ? members : null);
+        look.Read(Window.ShownOn(part.Binding, members) ? members : null);
         return look;
     }
 }

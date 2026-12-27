@@ -335,7 +335,11 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
 
     void DrawInside(DrawLayer l, PhonePart p, Vector2 at)
     {
-        foreach (var i in p.Icons) DrawIcon(l, i.Name, i.Box, i.Color, at, i.Cut);
+        foreach (var i in p.Icons)
+        {
+            if (PhonePainter.IsTick(i.Name)) painter.Tick(l, i with { Box = i.Box.Moved((int)at.X, (int)at.Y) });
+            else DrawIcon(l, i.Name, i.Box, i.Color, at, i.Cut);
+        }
         foreach (var t in p.Texts) Ink.Draw(l.Id, t, at, oversampling);
     }
 

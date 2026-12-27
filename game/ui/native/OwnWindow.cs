@@ -232,7 +232,7 @@ public sealed partial class OwnWindow : CanvasLayer
         view.Mark();
     }
 
-    static bool IsTick(string icon) => icon is SmallWindow.TickOn or SmallWindow.TickOff;
+    static bool IsTick(string icon) => PhonePainter.IsTick(icon);
 
     double Shape(string icon) => IsTick(icon) ? 1 : pictures?.Shape(icon) is { } s && s > 0 ? s : icon == "close" ? 1 : 0;
 
@@ -306,7 +306,7 @@ public sealed partial class OwnWindow : CanvasLayer
         if (!painter.Look(l, p.Look, p.Box)) RenderingServer.CanvasItemAddRect(l.Id, PhonePainter.R(p.Box), Plain(p.Look), false);
         foreach (var i in p.Icons)
         {
-            if (IsTick(i.Name)) DrawTick(l, i);
+            if (IsTick(i.Name)) painter.Tick(l, i);
             else if (pictures != null && pictures.Shape(i.Name) > 0) PhonePainter.Icon(l, pictures.Icon(i.Name, i.Box.W, i.Box.H), i.Box, i.Color, Vector2.Zero);
             else if (i.Name == "close") DrawCross(l, i);
         }
@@ -319,16 +319,6 @@ public sealed partial class OwnWindow : CanvasLayer
         PhoneLook.Grey => PhoneArt.Rgb(0xc4cad1), PhoneLook.Yellow or PhoneLook.CellOn => PhoneArt.Rgb(0xffd200), PhoneLook.Off => PhoneArt.Rgb(0x4a4f57),
         PhoneLook.Cell => PhoneArt.Rgb(0x2c2f34), PhoneLook.Field => PhoneArt.Rgb(0x14181e), PhoneLook.Panel => PhoneArt.Rgb(0x1d232c), _ => new Color(0, 0, 0, 0),
     };
-
-    void DrawTick(DrawLayer l, in PhoneIcon i)
-    {
-        painter.Look(l, PhoneLook.Field, i.Box);
-        if (i.Name != SmallWindow.TickOn) return;
-        var at = new Vector2(i.Box.X, i.Box.Y);
-        float s = i.Box.W;
-        var line = new[] { at + new Vector2(0.24f, 0.52f) * s, at + new Vector2(0.43f, 0.70f) * s, at + new Vector2(0.76f, 0.31f) * s };
-        RenderingServer.CanvasItemAddPolyline(l.Id, line, new[] { PhoneArt.Rgb(PhoneKit.Yellow) }, Math.Max(2, s * 0.12f), true);
-    }
 
     static void DrawCross(DrawLayer l, in PhoneIcon i)
     {

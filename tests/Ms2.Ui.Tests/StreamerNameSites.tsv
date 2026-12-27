@@ -578,3 +578,5 @@ src/Ms2.Ui/UiController.cs	target	-	game data
 src/Ms2.Ui/UiHost.cs	target	-	game data
 src/Ms2.Ui/UiModel.cs	name	-	game data
 src/Ms2.Ui/UiSound.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneFieldRewardsWindow.cs	Model.Name	-	game data
+src/Ms2.Ui/Hud/PhoneFieldRewardsWindow.cs	name	1	not drawn: a part's own name

@@ -43,8 +43,9 @@ public partial class NativeRateCheck : Node
             }
         }
         // everything on the stage of a native window runs at the window's movie's rate
-        foreach (var movie in new[] { "uiinventorydialog", SystemMenuCanvas.Movie, RevivalCanvas.Movie, AutoReviveCanvas.Movie, BossRewardCanvas.Movie, ClosingPhotoCanvas.Movie, DungeonResultCanvas.Movie, DungeonLobbyCanvas.Movie, TimerCanvas.Room.Movie, TimerCanvas.Trigger.Movie, TimerGaugeCanvas.Movie, PopupRewardCanvas.Movie, FinderCanvas.Movie, RoomCanvas.Movie, ShopCanvas.Movie, BlackMarketCanvas.Movie, StoreCanvas.BankMovie, StoreCanvas.CubeMovie, SkillCanvas.Movie, CharacterCanvas.Movie, MailCanvas.Movie, MailSendCanvas.Movie, GuildCanvas.Movie, GuildHouseCanvas.Movie, TradeCanvas.Movie, PartySearchCanvas.Movie, PartyRegisterCanvas.Movie })
+        foreach (var movie in new[] { "uiinventorydialog", SystemMenuCanvas.Movie, RevivalCanvas.Movie, AutoReviveCanvas.Movie, BossRewardCanvas.Movie, ClosingPhotoCanvas.Movie, DungeonResultCanvas.Movie, RoomPickCanvas.Setting.Name, RoomPickCanvas.Select.Name, DungeonSearchCanvas.Movie, DungeonLobbyCanvas.Movie, TimerCanvas.Room.Movie, TimerCanvas.Trigger.Movie, TimerGaugeCanvas.Movie, PopupRewardCanvas.Movie, FinderCanvas.Movie, RoomCanvas.Movie, ShopCanvas.Movie, BlackMarketCanvas.Movie, StoreCanvas.BankMovie, StoreCanvas.CubeMovie, SkillCanvas.Movie, CharacterCanvas.Movie, MailCanvas.Movie, MailSendCanvas.Movie, GuildCanvas.Movie, GuildHouseCanvas.Movie, TradeCanvas.Movie, PartySearchCanvas.Movie, PartyRegisterCanvas.Movie })
         {
+            if (movie == FieldRewardsCanvas.Movie && !FieldRewardsCanvas.In(assets)) continue;
             seen++;
             if (new NativePictures(art, movie).Rate is var rate && rate != 60) fails.Add($"{movie}: the window runs at {rate}, not 60");
         }

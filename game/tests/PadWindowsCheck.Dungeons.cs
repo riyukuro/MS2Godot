@@ -4,6 +4,8 @@ using System.Threading.Tasks;
 using Ms2.Net.Packets;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
 
@@ -15,6 +17,14 @@ public partial class PadWindowsDriver
         await Dungeon<FinderWindowHost>("the dungeon finder", "dungeon-finder", () => Call("OpenDungeonControlCenter"));
         await Dungeon<RoomWindowHost>("the dungeon room", "dungeon-room", () => Call("OpenDungeonRoom", new object[] { null }));
         await Dungeon<PopupRewardWindowHost>("the week's dungeon rewards", "dungeon-week", () => Call("ToggleDungeonPopupReward"));
+        if (FieldRewardsCanvas.In(Field<UiAssets>("assets"))) await Dungeon<FieldRewardsWindowHost>("the field rewards", "field-rewards", () => Call("FieldRewardsShot"));
+        await Dungeon<DungeonSearchWindowHost>("the dungeon search", "dungeon-search", () => Call("OpenDungeonSearch"));
+        await Dungeon<RoomPickWindowHost>("the finder's bookmarks", "dungeon-bookmarks", () => Call("OpenDungeonSearchSetting", new object[] { Array.Empty<uint>() }));
+        await Dungeon<RoomPickWindowHost>("the rooms to search", "dungeon-search-rooms", () =>
+        {
+            var rooms = Field<UiModel>("hudModel").Tables.DungeonRooms.RoomList.Select(static r => (uint)r.Id).Take(12).ToArray();
+            Call("OpenDungeonSearchSelect", 1, rooms, Array.Empty<uint>());
+        });
         await Dungeon<BossRewardWindowHost>("a boss's rewards", "dungeon-boss", () =>
         {
             var previews = Field<UiModel>("hudModel").Tables.RewardPreviews;

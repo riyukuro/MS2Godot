@@ -27,6 +27,12 @@ en: Windows: no black terminal window opens any more while the game prepares its
 ko: Windows: \uAC8C\uC784\uC744 \uCC98\uC74C \uC2E4\uD589\uD558\uAC70\uB098 \uC5C5\uB370\uC774\uD2B8\uD55C \uB4A4 \uC900\uBE44\uD558\uB294 \uB3D9\uC548 \uAC80\uC740 \uD130\uBBF8\uB110 \uCC3D\uC774 \uB354 \uC774\uC0C1 \uC5F4\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: Dungeon clocks and the time bar are drawn sharp at every size. On phones they stand whole at the top, clear of the notices and the buffs.
 ko: \uB358\uC804\uC758 \uC2DC\uACC4\uC640 \uC2DC\uAC04 \uB9C9\uB300\uAC00 \uC5B4\uB5A4 \uD06C\uAE30\uC5D0\uC11C\uB3C4 \uC120\uBA85\uD558\uAC8C \uADF8\uB824\uC9D1\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74 \uC704\uCABD\uC5D0 \uC54C\uB9BC\uACFC \uBC84\uD504\uB97C \uAC00\uB9AC\uC9C0 \uC54A\uACE0 \uC804\uBD80 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: The photo at the end of a dungeon and the result window are drawn anew: they open faster and stay sharp at every size.
+ko: \uB358\uC804 \uC644\uB8CC \uAE30\uB150\uC0AC\uC9C4\uACFC \uACB0\uACFC \uCC3D\uC744 \uC0C8\uB85C \uADF8\uB824 \uB354 \uBE68\uB9AC \uC5F4\uB9AC\uACE0 \uBAA8\uB4E0 \uD654\uBA74 \uD06C\uAE30\uC5D0\uC11C \uC120\uBA85\uD558\uAC8C \uBCF4\uC785\uB2C8\uB2E4.
+en: On phones the dungeon photo and result have larger letters and buttons. Asking to be friends or leaving the party goes out once.
+ko: \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uB358\uC804 \uAE30\uB150\uC0AC\uC9C4\uACFC \uACB0\uACFC \uCC3D\uC758 \uAE00\uC790\uC640 \uBC84\uD2BC\uC774 \uB354 \uCEE4\uC84C\uC2B5\uB2C8\uB2E4. \uCE5C\uAD6C \uC2E0\uCCAD\uACFC \uD30C\uD2F0 \uB098\uAC00\uAE30\uB294 \uD55C \uBC88\uB9CC \uCC98\uB9AC\uB429\uB2C8\uB2E4.
+en: The dungeon search with its bookmarks and lists and the field rewards are drawn anew too, as full pages on phones. A search is asked for once.
+ko: \uB358\uC804 \uAC80\uC0C9\uACFC \uBD81\uB9C8\uD06C, \uB358\uC804 \uC120\uD0DD, \uD544\uB4DC \uBCF4\uC0C1 \uCC3D\uB3C4 \uC0C8\uB85C \uADF8\uB838\uC73C\uBA70 \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74\uC744 \uCC44\uC6C1\uB2C8\uB2E4. \uB358\uC804 \uCC3E\uAE30 \uC694\uCCAD\uC740 \uD55C \uBC88\uB9CC \uBCF4\uB0C5\uB2C8\uB2E4.
 
 [2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.
