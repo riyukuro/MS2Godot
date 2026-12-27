@@ -54,7 +54,7 @@ public partial class HudScene
         unwatchDungeonControlCenter = () =>
         {
             if (book != null) book.Applied -= applied;
-            if (live != null) 
+            if (live != null)
             {
                 live.DungeonRoomPacket -= roomPacket; live.DungeonResetRefused -= resetRefused;
                 live.DungeonMatchErrorReceived -= matchRefused; live.RoomDungeonErrorReceived -= roomRefused;
