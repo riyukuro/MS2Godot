@@ -97,6 +97,11 @@ public sealed partial class BalloonLookCheck : Node
             // pixel in the two forms, which is allowed for on this page and the next
             await Both(s + "-ages", window, (l, w, e) => Balloons(l, w, e, i => ("", "Age", images[0], i < 15 ? i + 1 : 60, i < 15 ? 0 : i - 14)), 300);
             await Both(s + "-crowd", window, (l, w, e) => Balloons(l, w, e, i => (skins[i % skins.Length], Texts[i % Texts.Length], images[i % images.Length], 60 - i, 0), true), 2600);
+            // emoticons said in the chat, alone and after words
+            var said = tables.ChatEmoticonData.Emoticons.OrderBy(e => e.Id).Take(12).Select((e, i) =>
+                $"{(i % 3 == 1 ? "Look " : "")}<img src='img://emoticon:{e.Id}' vspace='{e.VSpace}' {(e.Width != 0 || e.Height != 0 ? $"width='{e.Width}' height='{e.Height}'" : "")} />").ToArray();
+            if (said.Length == 0) fails.Add("no emoticons");
+            else await Both(s + "-emoticons", window, (l, w, e) => Balloons(l, w, e, i => i < said.Length ? ("", said[i], images[i % images.Length], 40, 0) : null));
             await Both(s + "-profiles", window, Profiles);
             await Both(s + "-effects", window, Effects);
             await Held();
