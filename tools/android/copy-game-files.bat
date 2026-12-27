@@ -1,0 +1,102 @@
+@echo off
+rem Copies the game files of your own MapleStory 2 client onto a phone with MS2Godot, over a USB cable (Linux and Mac:
+rem copy-game-files.sh). It needs adb and USB debugging turned on on the phone. docs/android.md has the steps.
+rem
+rem   copy-game-files.bat <client folder> [--no-films]      or drop the client's folder Data onto this file
+rem
+rem Files that are on the phone already are left alone, so after a break start it again. Nothing on this PC is changed.
+rem With more than one phone set ANDROID_SERIAL (adb devices).
+setlocal EnableExtensions DisableDelayedExpansion
+set "APP=org.ms2godot.client"
+if defined MS2_APP set "APP=%MS2_APP%"
+set "FROM=%~1"
+set "FILMS=1"
+if /i "%~2"=="--no-films" set "FILMS="
+if /i "%~1"=="--no-films" (set "FILMS=" & set "FROM=%~2")
+if not defined FROM set /p "FROM=The client's folder Data: "
+if not defined FROM goto :end
+set "FROM=%FROM:"=%"
+
+set "DATA="
+if exist "%FROM%\Data\Data\Xml.m2d" set "DATA=%FROM%\Data\Data"
+if exist "%FROM%\Data\Xml.m2d" set "DATA=%FROM%\Data"
+if exist "%FROM%\Xml.m2d" set "DATA=%FROM%"
+if not defined DATA (set "WHY=No game files there: the folder Data of a MapleStory 2 client has Xml.m2d in it." & goto :failed)
+
+if exist "%~dp0adb.exe" set "PATH=%~dp0;%PATH%"
+if exist "%~dp0platform-tools\adb.exe" set "PATH=%~dp0platform-tools;%PATH%"
+if defined LOCALAPPDATA set "PATH=%PATH%;%LOCALAPPDATA%\Android\Sdk\platform-tools"
+adb version >nul 2>&1
+if errorlevel 1 (set "WHY=adb is missing. It is in Google's SDK Platform-Tools (developer.android.com/tools/releases/platform-tools): unpack them beside this file." & goto :failed)
+
+set "STATE="
+for /f "delims=" %%S in ('adb get-state 2^>nul') do set "STATE=%%S"
+if not "%STATE%"=="device" (set "WHY=No phone to copy to. Connect it, turn on USB debugging in its developer options and allow this PC on its screen." & goto :failed)
+set "THERE="
+for /f "delims=" %%S in ('adb shell pm path %APP% 2^>nul') do set "THERE=%%S"
+if not defined THERE (set "WHY=MS2Godot is not on this phone. Install it first." & goto :failed)
+
+rem The app makes its folder at its first start: one made from here it could not read.
+set "FILES=/sdcard/Android/data/%APP%/files"
+adb shell monkey -p %APP% -c android.intent.category.LAUNCHER 1 >nul 2>&1
+set /a TRIES=0
+:wait
+set "THERE="
+for /f "delims=" %%S in ('adb shell "ls -d %FILES% 2>/dev/null"') do set "THERE=%%S"
+if defined THERE goto :ready
+set /a TRIES+=1
+if %TRIES% geq 60 (set "WHY=MS2Godot did not make its folder. Start it once on the phone, then start this again." & goto :failed)
+ping -n 2 127.0.0.1 >nul
+goto :wait
+:ready
+
+rem Each list after its data and the first file the game looks for last: a copy that was broken off never looks whole.
+set /a COPIED=0
+for %%N in (Exported Gfx Image asset-web-metadata Model/Camera Model/Character Model/Effect Model/Item Model/Map Model/Npc Model/Path Model/Textures Model/Tool) do (
+    call :copy "Resource/%%N.m2d" || goto :failed
+    call :copy "Resource/%%N.m2h" || goto :failed
+)
+if defined FILMS for %%N in (Common Emotion Item) do if exist "%DATA%\Resource\Movie\%%N.m2d" (
+    call :copy "Resource/Movie/%%N.m2d" || goto :failed
+    call :copy "Resource/Movie/%%N.m2h" || goto :failed
+)
+for %%F in ("%DATA%\Sound\*.fsb" "%DATA%\Sound\*.fev") do call :copy "Sound/%%~nxF" || goto :failed
+call :copy "Xml.m2d" || goto :failed
+call :copy "Xml.m2h" || goto :failed
+adb shell chmod -R a+rX %FILES%/Data >nul 2>&1
+echo Done, %COPIED% files copied. On the phone press Start the game.
+goto :end
+
+:copy
+rem %1: a file under Data, with forward slashes
+set "NAME=%~1"
+set "LOCAL=%DATA%\%NAME:/=\%"
+set "SIZE="
+for %%S in ("%LOCAL%") do set "SIZE=%%~zS"
+if not defined SIZE (set "WHY=Not in the client's folder: %NAME%" & exit /b 1)
+call :there
+if "%HAVE%"=="%SIZE%" exit /b 0
+echo %NAME%
+rem adb makes the folders on the way
+adb push "%LOCAL%" "%FILES%/Data/%NAME%"
+if errorlevel 1 (set "WHY=The copy ended early: no room on the phone, or the cable. Start this again: it goes on with this file." & exit /b 1)
+call :there
+if not "%HAVE%"=="%SIZE%" (set "WHY=%NAME% did not come over whole. Start this again." & exit /b 1)
+set /a COPIED+=1
+exit /b 0
+
+:there
+set "HAVE="
+for /f "delims=" %%S in ('adb shell "stat -c %%s %FILES%/Data/%NAME% 2>/dev/null"') do set "HAVE=%%S"
+exit /b 0
+
+:failed
+echo %WHY%
+echo.
+pause
+endlocal
+exit /b 1
+:end
+echo.
+pause
+endlocal
