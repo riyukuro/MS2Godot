@@ -95,6 +95,7 @@ public partial class LoginScene : Control, ILanguageScene
             MessageBoxLayer.Ensure(this);
             MessageBoxQueue.ShowWithCallback("You must log in with a locale account.", 0, (_, _) => { Controller.SelectLocaleName(); return true; });
         };
+        Controller.Failed += DrawingChanged;
         model = StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language)));
         AddScene();
         FrontEndPadWatch.Attach(this);
@@ -299,7 +300,9 @@ public partial class LoginScene : Control, ILanguageScene
     void OpenLoginDialog()
     {
         if (dialog != null) return;
-        Controller.SavedId = Ms2.Formats.Options.StreamerMode.LoginSavedId(GameOptions.Current.ConnectOption.UserName ?? "", Settings.StreamerMode);   // OnLoadComplete: no id given at start-up, so GameOption's saved id
+        string saved = GameOptions.Current.ConnectOption.UserName ?? "";   // OnLoadComplete: no id given at start-up, so GameOption's saved id
+        Controller.SavedId = Ms2.Formats.Options.StreamerMode.LoginSavedId(saved, Settings.StreamerMode);
+        Controller.SavedIdHidden = Controller.SavedId != saved;
         Controller.Kept = kept;
         kept = null;
         AddChild(dialog = NewLoginDialog());

@@ -24,6 +24,9 @@ public sealed partial class LoginDialogController : UiController
 
     /// <summary>The id initData gets: DAT_143af37a0 (an id given at start-up), else GameOption's saved id.</summary>
     public string SavedId = "";
+    /// <summary>Ours: an id is stored but not shown (streamer mode). The save id box is on all the same, else the next login would clear
+    /// the stored one.</summary>
+    public bool SavedIdHidden;
     /// <summary>GetRegionCode(GetRegion()), initData's fourth argument.</summary>
     public string RegionCode = "KR";
 
@@ -54,7 +57,7 @@ public sealed partial class LoginDialogController : UiController
         if (Native == null && Host.Get(Host.Entity, "m_inputPW") is { } pw) Host.Set(pw, "displayAsPassword", true);
         var kept = Kept;
         Kept = null;
-        SaveId = kept?.SaveId ?? SavedId.Length > 0;
+        SaveId = kept?.SaveId ?? (SavedIdHidden || SavedId.Length > 0);
         SaveIdChanged?.Invoke(SaveId);
         if (Native != null)
         {
@@ -133,10 +136,17 @@ public sealed partial class LoginDialogController : UiController
     {
         Connecting = false;
         if (Host?.Entity == null) return;
-        if (Native != null) { Native.Popup(); return; }
-        Host.Invoke(Host.Entity, "failConnect");
-        Host.Invoke(Host.Entity, "popup");
+        if (Native != null) Native.Popup();
+        else
+        {
+            Host.Invoke(Host.Entity, "failConnect");
+            Host.Invoke(Host.Entity, "popup");
+        }
+        Failed?.Invoke();
     }
+
+    /// <summary>Ours: the dialog is back after a login that failed; what had to wait for that (<see cref="Connecting"/>) is made up for.</summary>
+    public event Action Failed;
 
     /// <summary>
     /// FUN_1419e28a0 (uilogindialog.cpp:510-514): popdown, only with the dialog's movie loaded (m_30). The movie's

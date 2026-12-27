@@ -124,13 +124,15 @@ public partial class LoginScene
         dialog = dialog.ReplacedBy(NewLoginDialog);
     }
 
-    /// <summary>"Original windows" or the screen reader was switched: the screen changes at once.</summary>
+    /// <summary>"Original windows" or the screen reader was switched, or the phone turned: the screen changes at once, and while a login is
+    /// on its way as soon as that has failed.</summary>
     internal void DrawingChanged() => Callable.From(() =>
     {
         if (!IsInsideTree()) return;
         StartArts();
         if (sceneMovie != null && (Scene.Native == null) != OptionArt.MovieChosen) ReplaceTitle();
         if (dialog != null && (Controller.Native == null) != OptionArt.MovieChosen) ReplaceLoginDialog();
+        else RelayoutPhone();
     }).CallDeferred();
 
     /// <summary>The keyboard covers the lower part of a phone's screen: the form stands above it.</summary>
