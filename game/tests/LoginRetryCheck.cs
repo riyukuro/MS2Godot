@@ -101,6 +101,7 @@ public partial class LoginRetryDriver : Node
         foreach (var (field, text) in new[] { ("m_inputID", user), ("m_inputPW", password) })
             if (c.Host.Get(c.Host.Entity, field) is { } input) c.Host.Set(input, "text", text);
         await Frames(5);
+        Memory("the login screen");
         Key(Godot.Key.Enter);
         StartShots($"login{++logins}");
         // the scene's movie fades and the dialog pops down; the popdown's end connects (UILoginDialog::OnEndPopdown); then the answer
@@ -109,7 +110,16 @@ public partial class LoginRetryDriver : Node
         if (!await Until(() => live.Busy || Flow.Current == GameFlow.State.Lobby, 300)) { Fail("no login went out after Enter"); return false; }
         await Until(() => !live.Busy, 1800);
         if (Flow.Current == GameFlow.State.Login && live.LastLoginRefusal != null) StartShots($"refused{logins}");   // the refusal's fade back in
-        return Flow.Current == GameFlow.State.Lobby || await Until(() => Flow.Current == GameFlow.State.Lobby, 60);
+        if (!await Until(() => Flow.Current == GameFlow.State.Lobby, 60)) return false;
+        if (await Until(() => GetTree().CurrentScene is CharacterListScene { ListReady: true }, 1800)) { await Frames(60); Memory("character select"); }
+        return true;
+    }
+
+    /// <summary>What the pictures and the code's own things hold now.</summary>
+    static void Memory(string where)
+    {
+        long own = System.GC.GetTotalMemory(true);
+        GD.Print($"login retry: memory at {where}: pictures {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TextureMemUsed) >> 20} MB, buffers {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed) >> 20} MB, code {own >> 20} MB");
     }
 
     /// <summary>After a refusal: the box is up, the flow stays on the login, and the box is answered (OK).</summary>
