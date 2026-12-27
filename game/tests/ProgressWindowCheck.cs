@@ -351,6 +351,10 @@ public partial class ProgressDriver : Node
         it.Prepare();
         await OpenIt();
         await Seconds(1);
+        // the first look at a list takes its "new" marks away: they are gone before the pictures, not between two of them
+        Controller.CloseAtOnce();
+        it.Open();
+        await Seconds(1);
         Vector2I[] sizes = ProgressWindowCheck.Phone ? [new(2400, 1080), new(2560, 1440), new(3120, 1440)] : [new(1280, 720), new(2560, 1440), new(3840, 2160), new(1280, 900)];
         foreach (var size in sizes)
         {
@@ -491,7 +495,7 @@ public partial class ProgressDriver : Node
         GD.Print(FormattableString.Invariant($"   cost of opening (a frame at rest {quiet.Ms:0.0} ms): ") + string.Join(", ", times));
         GivenBack(held, await Held(), $"openings 4 to {Openings}");
         await Seconds(1);
-        (closedBytes, closedMemory) = (await RestBytes(), Memory());
+        ((closedBytes, closedMiddle), closedMemory) = (await RestBytes(), Memory());
         if (!ProgressWindowCheck.CostOnly || Original || it.Roll == null) return;
         it.Open();
         await Seconds(0.5);
@@ -535,12 +539,12 @@ public partial class ProgressDriver : Node
     }
 
     /// <summary>What a frame allocates and what memory the pictures take with the window closed, after it was open.</summary>
-    long closedBytes, closedMemory;
+    long closedBytes, closedMiddle, closedMemory;
 
     static long Memory() => (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TextureMemUsed) / 1024;
 
-    /// <summary>The bytes an ordinary frame allocates on the game's thread: the one in the middle of many.</summary>
-    async Task<long> RestBytes()
+    /// <summary>The bytes a quiet frame allocates on the game's thread, and the one in the middle of many: the game has work of its own every few frames, which at slow frames is every other one.</summary>
+    async Task<(long Quiet, long Middle)> RestBytes()
     {
         var each = new long[121];
         for (int i = 0; i < each.Length; i++)
@@ -550,7 +554,7 @@ public partial class ProgressDriver : Node
             each[i] = GC.GetAllocatedBytesForCurrentThread() - bytes;
         }
         Array.Sort(each);
-        return each[each.Length / 2];
+        return (each[each.Length / 4], each[each.Length / 2]);
     }
 
     /// <summary>The time and the bytes of an answer of a server, and the longest of the frames after it.</summary>
@@ -597,9 +601,20 @@ public partial class ProgressDriver : Node
         var canvas = (Node)Movie.View.Native;
         for (int i = 0; i < 60; i++) { await Frames(1); if ((Window?.Dirty ?? Page.Dirty) || canvas.IsProcessing()) drawn++; }
         Check(drawn == 0, $"{drawn} of 60 frames work though nothing changes");
-        long open = await RestBytes();
+        // a film is no rest: every frame of it hands its three planes to the engine. It is held for the window's own bytes, and has a limit of its own
+        var film = canvas.GetNodeOrNull<VideoPlayerNode>("Film");
+        if (film != null)
+        {
+            long playing = (await RestBytes()).Middle;
+            GD.Print($"   a frame with the film allocates {playing} bytes, {closedMiddle} with the window closed");
+            Check(playing <= closedMiddle + 2048, $"a frame with the film allocates {playing - closedMiddle} bytes more than with the window closed");
+            film.Hold = true;
+        }
+        var (open, middle) = await RestBytes();
+        if (film != null) film.Hold = false;
         GD.Print($"   a frame at rest allocates {open} bytes, {closedBytes} with the window closed");
         Check(open <= closedBytes + 64, $"a frame at rest allocates {open - closedBytes} bytes more than with the window closed");
+        Check(middle <= closedMiddle + 256, $"every other frame at rest allocates {middle - closedMiddle} bytes more than with the window closed");
     }
 
     /// <summary>The light moves though the window draws nothing: pictures of its place, a quarter of a second apart, side by side in one file.</summary>
