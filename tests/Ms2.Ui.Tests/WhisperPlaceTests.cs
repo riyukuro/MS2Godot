@@ -56,6 +56,20 @@ public class WhisperPlaceTests
         Assert.That((under.X, under.Y > kills.Y + kills.H), Is.EqualTo((place.X, true)), "or under it");
     }
 
+    /// <summary>The camera's hole at the right side moves the chat line in: there is less room beside it, but none under the ticker.</summary>
+    [Test]
+    public void StandsBesideTheChatLineWithTheSafeEdgeAtItsSide()
+    {
+        var screen = new PhoneScreen(2400, 1080, 405, 0, 0, 110, 0);
+        RectD chat = new(1808, 182, 478, 112), ticker = new(1808, 306, 478, 100), buttons = new(1445, 423, 835, 601);
+        foreach (var kills in new[] { default, new RectD(1008, 145, 384, 114) })
+        {
+            var place = WhisperPlace.Of(screen, 1, 1, chat, ticker, default, buttons, kills);
+            Assert.That((place.X < chat.X, place.Y + place.High < buttons.Y), Is.EqualTo((true, true)), $"{place}");
+            Assert.That(place.Wide, Is.GreaterThan(200 * place.Scale));
+        }
+    }
+
     /// <summary>A left-handed player's stick is under the chat line, the buttons are at the other side: the notes end above the stick.</summary>
     [Test]
     public void EndsAboveALeftHandedPlayersStick()

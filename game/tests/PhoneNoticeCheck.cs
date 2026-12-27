@@ -368,7 +368,7 @@ public partial class PhoneNoticeDriver : Node
             GD.Print("phone notice " + at);
             Check(part.Frame == NativeActionTooltip.Standing, $"{at}: it stands, frame {part.Frame}");
             Check(!part.HasKey, at + ": no key for a finger");
-            Check(letters >= 1.7 * screen.Dpi / 25.4 - 1, at + ": large enough to read");
+            Check(letters >= 34 * PhoneMetrics.ScaleFor(screen, 0), at + ": large enough to read");
             Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
             foreach (var other in Enum.GetValues<TouchHudPart>())
             {
@@ -423,7 +423,7 @@ public partial class PhoneNoticeDriver : Node
                 string at = $"offer \"{b.Text}\" {box}, letters {15 * scale:0} pixels";
                 GD.Print("phone notice " + at);
                 Check(box.Size.X >= least && box.Size.Y >= least, at + ": large enough for a finger");
-                Check(15 * scale >= 1.7 * screen.Dpi / 25.4 - 1, at + ": large enough to read");
+                Check(15 * scale >= 34 * PhoneMetrics.ScaleFor(screen, 0), at + ": large enough to read");
                 Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
                 foreach (var other in Enum.GetValues<TouchHudPart>())
                 {
