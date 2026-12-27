@@ -17,10 +17,10 @@ public sealed class CharacterAbilityWindowHost : PlacedWindowHost
 
     protected override void ShowTooltip(in Place at)
     {
-        // the sign's words stand over its left edge, not over its middle
+        // the sign's words stand over its left edge, not over its middle (the movie's "topLeft"), and go after five seconds
         if ((TraitSpot)at.Part == TraitSpot.Info)
         {
-            TextTooltip(Localize("$s_characterability_point_info"), at.X, at.Y, at.Width, at.Height, 7);
+            TextTooltip(Localize("$s_characterability_point_info"), at.X, at.Y, at.Width, at.Height, 5, 5000);
             return;
         }
         var tip = (TraitSpot)at.Part switch
