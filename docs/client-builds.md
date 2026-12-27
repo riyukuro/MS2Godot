@@ -95,18 +95,19 @@ a line does not fit the form. Take old versions out at the end of the file when 
 
 - By hand: Actions > Client > Run workflow. `publish` is off by default. The archives then stay workflow artifacts
   (`client-linux`, `client-windows`, 14 days) and nothing goes public. With `publish` on, a run from `main`
-  publishes, but only when CI passed on a push of the same commit (`tools/release/ci-passed.sh`). If CI failed or had
-  not finished, the release job fails and nothing is published; after CI passed on that commit, "Re-run failed jobs"
-  publishes the archives already made.
+  publishes, but only when CI passed on a push of the same commit (the job `ci`, `tools/release/ci-passed.sh`). If CI failed or had
+  not finished, that job fails and nothing is signed or published; after CI passed on that commit, "Re-run failed jobs"
+  signs and publishes what was already made.
 - After CI passes on a push to `main`, only while the repository variable `CLIENT_AUTO_PUBLISH` is `true`
-  (Settings > Secrets and variables > Actions > Variables): the workflow then exports both platforms, checks them and
+  (Settings > Secrets and variables > Actions > Variables): the workflow then exports each platform, checks the packages and
   publishes the release. The variable is not set at first, so a CI run starts no build; set it once the hand-made
   builds have been checked, and delete it (or set any other value) to stop the automatic releases. Pull requests and
   forks never start a build.
 - The APK of a run that does not publish is the artifact `android-unsigned`. It has no signature, so sign it with a key of
   your own to install it.
 
-One build runs at a time. A newer push replaces an older one that is still waiting; a running build finishes.
+One build runs at a time. A newer push replaces an older one that is still waiting; a running build finishes. A run that is started
+again after a newer commit's release is out publishes nothing: Android would refuse its APK over the newer one.
 
 ## How a build is made
 
@@ -119,7 +120,8 @@ For Linux and Windows (for Android see below):
    the archive and the release notes then say so.
 3. `tools/release/export.sh <platform> <engine dir> <out dir>` imports the project and exports the release build.
    If the import fails it stops there with the end of the import log: the export would go through without the files that
-   were not imported.
+   were not imported. The C# project is built once before it: the import takes the list of our `[GlobalClass]` types from that build,
+   and without one the package ships an empty list.
    Each platform exports on its own system. The export ships the ReadyToRun compiler of the machine that exports
    (`crossgen2/`), and the game uses it to compile the per-install UI code. A Windows build exported on Linux would
    ship the Linux compiler and could not run that step. The machine code of `MS2Godot.dll`, `GodotSharp.dll` and
@@ -156,7 +158,7 @@ python3 tools/release/package-check.py --platform linux --package --repo . ../di
 
 ## The Android app
 
-The jobs `android` and `sign` of `client.yml` run beside the other two platforms and never stop them: if one fails, or while
+The jobs `android` and `sign` of `client.yml` never stop the other two platforms: if one fails, or while
 the engine release in `engine/release.txt` has no `android` line, Linux and Windows are published without an APK and the
 notes say so. "Re-run failed jobs" cannot add an APK to a release that is out already; the next one has it again.
 
@@ -166,7 +168,8 @@ notes say so. "Re-run failed jobs" cannot add an APK to a release that is out al
    The version name is the short commit, the version code the number of commits in its history
    (`tools/release/version-code.sh`): the same for the same commit, and higher for each later commit of `main`.
 3. `package.py android` adds `assets/licences/` with the two licence files, `package-check.py --platform android` checks it.
-4. `sign` runs only for a run that publishes from `main`. It is the one job in the environment `android-signing`, which only the
+4. `sign` runs only for a run that publishes from `main`, after the exports for Linux and Windows and the check that CI passed. It
+   takes only the file with the SHA-256 that `package-check.py` passed in the job before. It is the one job in the environment `android-signing`, which only the
    main branch can use and which holds the keystore and its password (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`).
    It runs one script, `tools/release/sign-apk.sh`, whose SHA-256 is written in `client.yml`, so a change of the script
    changes that line too. The script gets apksigner by its own pinned hash, keeps the key in the runner's temp folder only
@@ -174,8 +177,8 @@ notes say so. "Re-run failed jobs" cannot add an APK to a release that is out al
 5. The release job checks the signed APK once more (`--package`) and leaves it out if it fails.
 
 `package-check.py` allows what the engine's template, the .NET publish and the pack put into the APK, and nothing else: no
-desktop-only parts (the denoiser, the Satori GC, the page renderer), 64-bit ARM only, libraries that load on 16 KB pages, not
-debuggable, only the permissions the client needs, the version of the commit, no signature before the sign job and the
+desktop-only parts (the denoiser, the Satori GC, the page renderer), 64-bit ARM only, libraries that load on 16 KB pages and have no debug
+symbols, no folder of a developer's machine named in our own code, Android 10 or newer, not debuggable, only the permissions the client needs, the version of the commit, no signature before the sign job and the
 release key's after it. A new permission or file goes on its list in the same commit.
 
 The engine workflow (`engine.yml`) builds the template in its own job. An engine release needs all three platforms; after a

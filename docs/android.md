@@ -8,9 +8,18 @@ own to the phone.
 
 The client pre-releases on [Releases](https://github.com/riyukuro/MS2Godot/releases) carry
 `MS2Godot-<commit>-android-arm64.apk`, from the first engine release with an Android template on. A pre-release whose APK could
-not be made says so in its notes; take an older one then. Download the file on the phone and open it (Android asks once
-whether the browser may install apps), or use `adb install -r <file>`. Then copy the game data:
+not be made says so in its notes; take an older one then. Download the file on the phone and open it, or use
+`adb install -r <file>` from a PC. Then copy the game data:
 [Put it on the phone with your own game data](#put-it-on-the-phone-with-your-own-game-data).
+
+- **Android warns**, as for every app that does not come from its store. It asks once whether the browser (or the file manager)
+  may install apps; you can take that back afterwards in the settings. Play Protect may add that it does not know the app, and offer
+  to scan it. Neither says that something was found. What to check is that the file is the one from this page: its SHA-256
+  is in `SHA256SUMS.txt` beside it.
+- **Where the phone refuses it** because its maker is not registered with Google: this app is not. Google asks for that
+  since September 2026 in Brazil, Indonesia, Singapore and Thailand, and plans it for all countries in 2027
+  ([Google's page](https://developer.android.com/developer-verification/guides)). `adb install` still works then, and so does
+  Android's own way for such apps (the "advanced flow" in its settings).
 
 - **An update** goes over the installed app and keeps the game data and the settings. Android refuses an older build
   over a newer one: every build has a higher number than the ones before.
@@ -18,7 +27,8 @@ whether the browser may install apps), or use `adb install -r <file>`. Then copy
   certificate SHA-256 `07b278b57c1f02844da50113a048868fd7ebc107940d985f916159aa834f8716`. Do not install one that shows another.
 - **An app you built yourself** has your own key, and Android does not install the release over it. Uninstalling it deletes
   the game data in the app's folder: copy that away first.
-- **Licences** are in the APK, which is a zip file: `assets/licences/`.
+- **Licences**: [LICENSE](../LICENSE) and [THIRD-PARTY-NOTICES.txt](../tools/release/THIRD-PARTY-NOTICES.txt). The APK holds both
+  too, in `assets/licences/` (it is a zip file).
 
 What works: login, character select, towns and fields, windows, touch controls ([touch-controls.md](touch-controls.md)), the
 phone's own keyboard, a real keyboard and a game pad. What does not yet: some windows are still the desktop's own, small for a

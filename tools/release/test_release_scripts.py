@@ -22,6 +22,11 @@ def read(*path):
         return f.read()
 
 
+def links_of(page):
+    """The files a page of the repository links to, as it writes them."""
+    return {m.split("#")[0] for m in re.findall(r"\]\(([^)\s]+)\)", read(REPO, page)) if "://" not in m} - {""}
+
+
 def write(path, text, mode=0o644):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
@@ -111,6 +116,12 @@ class AndroidToolsTest(Case):
         build = read(REPO, "engine", "build.sh")
         self.assertIn('\n    cp "$here/gradle-verification.xml" platform/android/java/gradle/verification-metadata.xml\n', build)
         self.assertIn('\n    "$here/android-sdk.sh" "$tools" build\n', build)
+
+    def test_the_pages_a_player_reads_lead_somewhere(self):
+        """Every file they link to is there; the Android page has the licences as pages, not only inside the APK."""
+        for page in ("README.md", "docs/android.md", "docs/client-builds.md"):
+            self.assertEqual([], [n for n in sorted(links_of(page)) if not os.path.exists(os.path.join(REPO, os.path.dirname(page), n))], page)
+        self.assertLessEqual({"../LICENSE", "../tools/release/THIRD-PARTY-NOTICES.txt"}, links_of("docs/android.md"))
 
     def test_the_template_keeps_the_texture_converter(self):
         """A phone whose GPU reads no desktop textures shows none without it (docs/android.md, Textures)."""
