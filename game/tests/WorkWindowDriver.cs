@@ -35,7 +35,10 @@ public abstract partial class WorkWindowDriver : Node
     /// <summary>The controller of the open window.</summary>
     protected virtual object Shown => null;
     protected virtual double Fit => 1;
-    protected virtual PhoneUpgradeWindow Page => null;
+    /// <summary>Nothing in the open window moves by itself.</summary>
+    protected virtual bool Rests => true;
+    protected virtual PhoneWindow Page => null;
+    PhoneArea AreaOf(string name) => Page is not PhoneUpgradeWindow page || name == "popup" ? Page.Popup : name switch { "item" => page.Item, "items" => page.Items, _ => page.Materials };
     private protected virtual PhoneSet PageSet => null;
     /// <summary>What a check does before its first step.</summary>
     protected virtual Task Begin() => Task.CompletedTask;
@@ -67,6 +70,11 @@ public abstract partial class WorkWindowDriver : Node
 
     protected async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
     protected async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+
+    protected double longest;
+    /// <summary>The time the frames took since it was last set to 0: on a busy machine more than the steps waited.</summary>
+    protected double Passed;
+    public override void _Process(double delta) => (longest, Passed) = (Math.Max(longest, delta), Passed + delta);
     protected T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private)!.GetValue(Hud) as T;
     protected object Call(string name, params object[] args) => typeof(HudScene).GetMethod(name, Private)!.Invoke(Hud, args);
     protected Ms2.Ui.GameTables Tables => Field<Ms2.Ui.UiModel>("hudModel").Tables;
@@ -92,7 +100,7 @@ public abstract partial class WorkWindowDriver : Node
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
-    static double Num(string[] a, int i, double none = 1) => a.Length > i ? double.Parse(a[i], CultureInfo.InvariantCulture) : none;
+    protected static double Num(string[] a, int i, double none = 1) => a.Length > i ? double.Parse(a[i], CultureInfo.InvariantCulture) : none;
     protected static int Int(string[] a, int i, int none = 1) => (int)Num(a, i, none);
 
     async Task RunSteps(string[] lines)
@@ -101,6 +109,7 @@ public abstract partial class WorkWindowDriver : Node
         {
             var a = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             Asked.Clear();
+            (FirstUseCensus.Step, StallRecorder.Step) = (line, line);
             if (Ends(a[0])) return;
             switch (a[0])
             {
@@ -114,21 +123,26 @@ public abstract partial class WorkWindowDriver : Node
                 case "series": await Series(a[1], Int(a, 2), Int(a, 3)); break;
                 case "away": Away(); break;
                 case "click": await Click(Num(a, 1), Num(a, 2)); break;
+                case "wheel": await Wheel(Num(a, 1), Num(a, 2), Int(a, 3)); break;
+                case "end": await ToTheEnd(a[1]); break;
                 case "point": Move(At(Num(a, 1), Num(a, 2))); break;
                 case "tap" or "taptwice":
-                    await Tap(a[1] switch { "item" => Page.Item, "items" => Page.Items, "popup" => Page.Popup, _ => Page.Materials }, string.Join(' ', a[2..]), a[0] == "tap" ? 1 : 2);
+                    await Tap(AreaOf(a[1]), string.Join(' ', a[2..]), a[0] == "tap" ? 1 : 2);
                     break;
                 case "look": await Look(a[1..]); break;
-                case "measure" when Page == null: break;
+                case "measure" when Page == null: OnScreen(); break;
                 case "measure": await Measured(); break;
                 case "cost": await Cost(a[1]); break;
+                case "frames": await FrameCost(a[1]); break;
+                case "hide" or "unhide": Movie.Visible = a[0] == "unhide"; break;
                 case "twenty": await Twenty(a[1..]); break;
                 case "icons": Away(); await Frames(3); if (!OnPhone && !Settings.OriginalInventory) await IconsAgain.Check(Movie, Field<UiAssets>("assets"), a[1], Int(a, 2), Frames, Check); break;
                 case "leak": await WindowLeak.Run(GetTree().Root, Seconds, () => Step("open", a[1..]), () => _ = Step("close", []), () => [Shown, Movie, Movie?.View?.Native], Check); break;
                 default: Check(await Step(a[0], a[1..]), "unknown step " + line); break;
             }
             if (a[0] is not ("wait" or "shot" or "series")) await Frames(4);
-            GD.Print("STEP " + line + (Asked.Count > 0 ? "   " + string.Join("; ", Asked) : ""));
+            GD.Print("STEP " + line + (Asked.Count > 0 ? "   " + string.Join("; ", Asked) : "") + (longest > 0.05 ? $"   (a frame of {longest * 1000:0} ms)" : ""));
+            longest = 0;
         }
     }
 
@@ -189,6 +203,24 @@ public abstract partial class WorkWindowDriver : Node
         for (int i = 0; i < times; i++) { Button(with, true); await Frames(2); Button(with, false); await Frames(2); }
     }
 
+    async Task Wheel(double x, double y, int steps)
+    {
+        Move(At(x, y)); await Frames(3);
+        var b = steps > 0 ? MouseButton.WheelDown : MouseButton.WheelUp;
+        for (int i = Math.Abs(steps); i > 0; i--) { Button(b, true); Button(b, false); await Frames(1); }
+    }
+
+    /// <summary>A phone page's list, shown from its last row.</summary>
+    async Task ToTheEnd(string area)
+    {
+        if (!OnPhone) return;
+        Page.Settle();
+        var of = AreaOf(area);
+        if (of.List.Parts.Count > 0) of.List.Show(of.List.Parts.MaxBy(static p => p.Box.Bottom));
+        Page.Mark(of);
+        await Frames(3);
+    }
+
     protected void Away() => Move(OnPhone ? new Vector2(3, GetViewport().GetVisibleRect().Size.Y - 2) : new Vector2(3, 3));
 
     // ---- the finger
@@ -212,6 +244,9 @@ public abstract partial class WorkWindowDriver : Node
         UiScale.SetExtraScale(Settings.UiScale);
         await Seconds(1);
     }
+
+    /// <summary>"measure" for a window that is no page: that all of it that can be pressed is on the screen.</summary>
+    protected virtual void OnScreen() { }
 
     async Task Measured()
     {
@@ -258,6 +293,14 @@ public abstract partial class WorkWindowDriver : Node
         var before = await Left();
         for (int i = 0; i < 20; i++) await Opened(i % 2 == 0);
         var after = await Left();
+        // a page the engine makes once (its glyphs', its own buffers') may come late: what stays behind grows every time
+        if (after.Pictures > before.Pictures)
+        {
+            GD.Print($"   textures {before.Pictures / 1024:0} > {after.Pictures / 1024:0} KB: twenty more");
+            before.Pictures = after.Pictures;
+            for (int i = 0; i < 20; i++) await Opened(i % 2 == 0);
+            after = await Left();
+        }
         GD.Print($"   twenty {string.Join(' ', open)}: nodes {before.Nodes} > {after.Nodes}, orphans {before.Orphans} > {after.Orphans}, textures {before.Pictures / 1024:0} > {after.Pictures / 1024:0} KB, handlers {before.Handlers} > {after.Handlers}");
         Check(after.Nodes <= before.Nodes, "nodes stay behind");
         Check(after.Orphans <= before.Orphans, "nodes without a tree stay behind");
@@ -284,6 +327,33 @@ public abstract partial class WorkWindowDriver : Node
 
     // ---- the cost at rest
 
+    /// <summary>What a whole frame takes with no limit on them, the drawing on the processor and on the graphics card with it.</summary>
+    async Task FrameCost(string name)
+    {
+        Away();
+        var root = GetViewport().GetViewportRid();
+        var (vsync, most) = (DisplayServer.WindowGetVsyncMode(), Engine.MaxFps);
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        Engine.MaxFps = 0;
+        RenderingServer.ViewportSetMeasureRenderTime(root, true);
+        await Seconds(0.5);
+        var (frame, cpu, gpu) = (new double[600], new double[600], new double[600]);
+        long last = System.Diagnostics.Stopwatch.GetTimestamp();
+        for (int i = 0; i < frame.Length; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            (frame[i], last) = ((now - last) * 1000.0 / System.Diagnostics.Stopwatch.Frequency, now);
+            (cpu[i], gpu[i]) = (RenderingServer.ViewportGetMeasuredRenderTimeCpu(root), RenderingServer.ViewportGetMeasuredRenderTimeGpu(root));
+        }
+        double calls = Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame);
+        RenderingServer.ViewportSetMeasureRenderTime(root, false);
+        DisplayServer.WindowSetVsyncMode(vsync);
+        Engine.MaxFps = most;
+        foreach (var times in new[] { frame, cpu, gpu }) Array.Sort(times);
+        GD.Print(FormattableString.Invariant($"   frames {name}: {frame[300]:0.00} ms in the middle, {frame[570]:0.00} at 95 %, {frame[599]:0.0} the longest; drawing {cpu[300]:0.00} ms on the processor, {gpu[300]:0.00} on the card; {calls} draw calls"));
+    }
+
     async Task Cost(string name)
     {
         Away();
@@ -291,13 +361,30 @@ public abstract partial class WorkWindowDriver : Node
         var view = Movie?.View;
         var canvas = view?.Native as Node;
         int ran = 0;
-        long start = GC.GetAllocatedBytesForCurrentThread();
+        var frames = new long[240];   // each by itself: a picture that arrives in one of them is not what the window costs
+        long start = GC.GetAllocatedBytesForCurrentThread(), last = start;
         for (int i = 0; i < 240; i++)
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (canvas?.IsProcessing() == true) ran++;
+            long now = GC.GetAllocatedBytesForCurrentThread();
+            (frames[i], last) = (now - last, now);
         }
-        GD.Print($"   cost {name}: {(view == null ? "no window" : canvas == null ? "the original window" : $"ran in {ran} of 240 frames")}, {(GC.GetAllocatedBytesForCurrentThread() - start) / 240} B a frame");
-        if (canvas != null) Check(ran == 0, $"the resting window ran in {ran} of 240 frames");
+        Array.Sort(frames);
+        GD.Print($"   cost {name}: {(view == null ? "no window" : canvas == null ? "the original window" : $"ran in {ran} of 240 frames")}, {(GC.GetAllocatedBytesForCurrentThread() - start) / 240} B a frame, {frames[120]} B in the middle one, {frames[239]} B in the largest");
+        if (canvas != null && Rests) Check(ran == 0, $"the resting window ran in {ran} of 240 frames");
+        else if (canvas != null)
+        {
+            // what the screen around it makes is not the window's: its own frames alone
+            var own = new long[60];
+            for (int i = 0; i < own.Length; i++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                canvas._Process(1 / 60.0);
+                own[i] = GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+            Array.Sort(own);
+            Check(own[30] == 0, $"the moving window makes {own[30]} bytes in a frame");
+        }
     }
 }

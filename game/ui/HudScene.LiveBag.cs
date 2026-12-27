@@ -1,6 +1,7 @@
 using System.Linq;
 using Godot;
 using Ms2.Avm2.Flash;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 
 namespace Ms2Godot.Ui;
@@ -127,6 +128,7 @@ public partial class HudScene
     public bool BagBoxAnswerScripted(Ms2.Ui.Hud.MessageBoxData box, int button, string tag)
     {
         if (box == null || MessageBoxLayer.Instance?.Controller is not { } boxes) return false;
+        box.ClickedTag = tag ?? "";   // SetClickedTag comes before the click (vfunc_28 @0x1419f7980): the count and name boxes read their answer from it
         boxes.OnClick(button, box.Id, tag, boxes.MovieBox());   // the real click hands the callback the movie's box (GetInputText reads its m_textInput)
         return true;
     }
@@ -257,6 +259,7 @@ public partial class HudScene
     public bool SelectItemBoxPickScripted(int row)
     {
         if (!SelectItemBoxOpen || selectItemBoxMovie?.Host is not { } host) return false;
+        if (selectItemBox.Native != null) { selectItemBox.Pick(row); return true; }
         var renderer = host.Invoke(host.Child("m_selectItemList"), "getRendererAt", row);
         if (Ms2.Avm2.Rt.IsNullish(renderer)) return false;
         host.Set(renderer, "selected", true);
@@ -283,6 +286,20 @@ public partial class HudScene
     /// <summary>The open gacha machine: its box item, sent, the result slots bound; null when it is not open.</summary>
     public (int Box, bool Sent, int Slots)? GachaBoxScripted() => GachaBoxOpen ? (gachaBox.BoxItemId, gachaBox.Sent, gachaBox.SlotBinds.Count) : null;
 
+    /// <summary>The window that opens a stack of boxes: how many are opened and how many there are; null when it is not open.</summary>
+    public (int Used, int Total)? StackWindowScripted() => ItemMultiOpenOpen ? itemMultiOpen.State.CountText : null;
+
+    /// <summary>The open bag's preview of a held item, as its menu starts it.</summary>
+    public bool BagPreviewScripted(int itemId)
+    {
+        if (inventory is not { IsClosed: false } || BagFirstById(itemId) is not { } item || !inventory.OffersPreview(item)) return false;
+        inventory.PreviewItem(item);
+        return true;
+    }
+
+    /// <summary>The item preview's close button.</summary>
+    public void ItemPreviewCloseScripted() { if (ItemPreviewOpen) itemPreview.Close(); }
+
     /// <summary>The capsule machine item of a gacha item's function (its second argument), 0 when none.</summary>
     public int GachaMachineScripted(int itemId) => hudModel.Tables.Items.Get(itemId)?.FunctionArgInt(1, 0) ?? 0;
 
@@ -291,6 +308,7 @@ public partial class HudScene
     public bool GachaBoxOpenScripted(bool multi)
     {
         if (!GachaBoxOpen) return false;
+        if (gachaBox.Native != null) return PressTwiceScripted(gachaBox.Native, multi);
         gachaBox.OnCallback("onCanOpenBox", new object[] { multi });
         return true;
     }
@@ -319,7 +337,30 @@ public partial class HudScene
     public bool LulluBoxOpenScripted(int mode)
     {
         if (!LulluBoxOpen) return false;
+        if (lulluBox.Native != null) return PressTwiceScripted(lulluBox.Native, mode == 1);
         lulluBox.OnSelectMode(mode);
+        return true;
+    }
+
+    /// <summary>The drawn window's open button, pressed twice in a row as an impatient hand does: one opening goes out.</summary>
+    static bool PressTwiceScripted(object window, bool ten)
+    {
+        if (window is not IDrawnWindow drawn) return false;
+        double x, y;
+        if (window is PhoneOpenBoxWindow phone)
+        {
+            phone.Settle();
+            if (phone.Materials.Find(ten ? "ten" : "one") is not { } part) return false;
+            (x, y) = (part.Box.X + part.Box.W / 2.0, part.Box.Y + part.Box.H / 2.0);
+        }
+        else if (window is OpenBoxWindow open)
+        {
+            var at = open.BoxOf(new(RewardPart.Button, ten ? OpenBoxWindow.Ten : OpenBoxWindow.One));
+            (x, y) = (at.X + at.Width / 2, at.Y + at.Height / 2);
+        }
+        else return false;
+        drawn.MouseMove(x, y);
+        for (int i = 0; i < 2; i++) { drawn.MouseDown(x, y); drawn.MouseUp(x, y, false); }
         return true;
     }
 

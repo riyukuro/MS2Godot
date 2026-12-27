@@ -680,6 +680,7 @@ public sealed class BuffEffectManager
     public void Clear()
     {
         foreach (var key in effects.Keys.ToList()) RemoveEffect(key);
+        effects.Clear();        // an emptied table fills its gaps backwards; a cleared one keeps the order again
         if (badgeA != null) badgeA.SetVisible(false);
         if (pillA != null) pillA.SetVisible(false);
         if (badgeB != null) badgeB.SetVisible(false);

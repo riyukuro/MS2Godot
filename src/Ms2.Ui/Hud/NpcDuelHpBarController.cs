@@ -31,16 +31,18 @@ public sealed class NpcDuelHpBarController : UiController, Skills.IDuelBuffPanel
 
     /// <summary>The local player as the dialog reads it (PC): vfunc_77 the name, GetSubJob, the profile image path
     /// (FUN_141028be0(id, picture, 1, "")) and stat 4 (FUN_141670a00 the current, FUN_141670a30 the max).</summary>
-    public sealed record Player(string Name, int SubJob, string Profile, long Hp, long MaxHp);
+    public readonly record struct Player(string Name, int SubJob, string Profile, long Hp, long MaxHp);
 
     /// <summary>The duel npc as the dialog reads it (CNpc, WorldService::FindNpcById): GetNpcId, its CNpcData's race and
     /// m_strPortrait, vfunc_78 the level and stat 4.</summary>
-    public sealed record Npc(int NpcId, int Race, string Portrait, int Level, long Hp, long MaxHp);
+    public readonly record struct Npc(int NpcId, int Race, string Portrait, int Level, long Hp, long MaxHp);
 
     /// <summary>WorldService::GetLocalPlayer; null without one.</summary>
-    public Func<Player> LocalPlayer = () => null;
+    public Func<Player?> LocalPlayer = () => null;
+    /// <summary>The same player's stat 4 alone, asked for every frame; null = <see cref="LocalPlayer"/> says it.</summary>
+    public Func<(long Hp, long Max)?> LocalHp;
     /// <summary>WorldService::FindNpcById by object id; null when the field has none.</summary>
-    public Func<int, Npc> FindNpc = _ => null;
+    public Func<int, Npc?> FindNpc = _ => null;
     /// <summary>GetTickCountMs2.</summary>
     public Func<uint> NowMs = () => (uint)Environment.TickCount;
     /// <summary>FUN_141924680: the host loads the movie when it is not (the open of UIDialog, uidialog.cpp:445).</summary>
@@ -62,8 +64,15 @@ public sealed class NpcDuelHpBarController : UiController, Skills.IDuelBuffPanel
         Unloaded += Reset;
     }
 
+    /// <summary>The bar the engine draws in place of the movie (<see cref="UiController.PartHost"/>), null with the movie.</summary>
+    public NativeDuelBar Native { get; private set; }
+
     public int ObjectId => objectId;
     public int BarCount => barCount;
+    /// <summary>What is left of the duel's time.</summary>
+    public int LeftMs => Math.Max(0, unchecked((int)(endTick - NowMs())));
+    /// <summary>The font of the effect icons' texts: a bar without a movie has no icon to take it from.</summary>
+    public string IconFont;
 
     /// <summary>vfunc_67 (@0x140e6b8f0): UIDialog's, then the duel forgotten (object 0, end tick 0, one bar, no effects).</summary>
     void Reset()
@@ -72,6 +81,7 @@ public sealed class NpcDuelHpBarController : UiController, Skills.IDuelBuffPanel
         endTick = 0;
         barCount = 1;
         effects = null;
+        Native = null;
     }
 
     /// <summary>
@@ -81,13 +91,15 @@ public sealed class NpcDuelHpBarController : UiController, Skills.IDuelBuffPanel
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Native = PartHost == null ? null : new NativeDuelBar(Host);
         if (Host.RT.GetClass("flash.display.MovieClip") is { } cls)
         {
             object clip = null;
             Host.RT.Guard("create MovieClip", () => clip = Host.RT.Construct(cls, Array.Empty<object>()));
             if (clip != null)
             {
-                effects = new BuffEffectManager(Host, Model, clip) { TickMs = () => NowMs(), IsUpperTargetId = id => IsUpperTargetId(id) };
+                effects = new BuffEffectManager(Host, Model, clip) { TickMs = () => NowMs(), IsUpperTargetId = id => IsUpperTargetId(id), IconFont = IconFont };
+                if (Native != null) effects.SetStrip(Native.Strip);
                 effects.SetPosA(0x2c4, 0x3c);
                 effects.SetPosB(0x2c4, 0x69);
                 Host.Invoke(Host.Entity, "addChild", clip);
@@ -144,7 +156,8 @@ public sealed class NpcDuelHpBarController : UiController, Skills.IDuelBuffPanel
     public override void OnStreamerModeChanged()
     {
         if (IsClosed || Host?.Entity == null) return;
-        if (objectId != 0 && LocalPlayer() is { } pc) Host.SetChildText("m_leftName", ShownName(pc.Name, true));
+        if (objectId == 0 || LocalPlayer() is not { } pc) return;
+        if (Native != null) Native.Rename(ShownName(pc.Name, true)); else Host.SetChildText("m_leftName", ShownName(pc.Name, true));
     }
 
     /// <summary>
@@ -158,19 +171,27 @@ public sealed class NpcDuelHpBarController : UiController, Skills.IDuelBuffPanel
         if (objectId == 0) return;
         if (LocalPlayer() is { } pc)
         {
-            Host.SetChildText("m_leftName", ShownName(pc.Name, true));
-            if (Host.FindNamed("m_leftJobIcon") is { } icon)       // FUN_140cffca0: gotoAndStop the child by the label
-                Host.Invoke(icon, "gotoAndStop", "_" + pc.SubJob.ToString(CultureInfo.InvariantCulture));
-            Host.Invoke(Host.Entity, "setLeftProfile", pc.Profile ?? "");
+            if (Native != null) Native.SetLeft(ShownName(pc.Name, true), pc.SubJob, pc.Profile);
+            else
+            {
+                Host.SetChildText("m_leftName", ShownName(pc.Name, true));
+                if (Host.FindNamed("m_leftJobIcon") is { } icon)       // FUN_140cffca0: gotoAndStop the child by the label
+                    Host.Invoke(icon, "gotoAndStop", "_" + pc.SubJob.ToString(CultureInfo.InvariantCulture));
+                Host.Invoke(Host.Entity, "setLeftProfile", pc.Profile ?? "");
+            }
             UpdatePlayerHpBar();
         }
         if (FindNpc(objectId) is { } npc)
         {
             string name = ClientFormat.Format(Model.Tables.Common("s_npc_duelhpbar_dialog_right_name") ?? "",
                 Model.Tables.NpcNameWithTitle(npc.NpcId), Model.Tables.RaceName(npc.Race) ?? "");
-            if (Host.FindNamed("m_rightName") is { } rn) Host.Set(rn, "htmlText", name);
-            Host.SetChildText("m_rightLevel", npc.Level.ToString(CultureInfo.InvariantCulture));
-            Host.Invoke(Host.Entity, "setRightProfile", npc.Portrait ?? "");
+            if (Native != null) Native.SetRight(name, npc.Level, npc.Portrait);
+            else
+            {
+                if (Host.FindNamed("m_rightName") is { } rn) Host.Set(rn, "htmlText", name);
+                Host.SetChildText("m_rightLevel", npc.Level.ToString(CultureInfo.InvariantCulture));
+                Host.Invoke(Host.Entity, "setRightProfile", npc.Portrait ?? "");
+            }
             UpdateNpcHpBar();
             effects?.Clear();
             if (NpcBuffs(objectId) is { } buffs)
@@ -221,7 +242,8 @@ public sealed class NpcDuelHpBarController : UiController, Skills.IDuelBuffPanel
     }
 
     /// <summary>The "%02d%02d" text setTime got last, for checks.</summary>
-    public string ShownTime { get; private set; } = "";
+    public string ShownTime => $"{shownMin:00}{shownSec:00}";
+    uint shownMin, shownSec;
     /// <summary>The last setHpBarRight arguments (left in the bar, one bar's hp, the bar shown), for checks.</summary>
     public (long Left, long PerBar, int Bar) RightBar { get; private set; }
 
@@ -236,15 +258,20 @@ public sealed class NpcDuelHpBarController : UiController, Skills.IDuelBuffPanel
             min = left / 60;
             sec = left % 60;
         }
-        ShownTime = $"{min:00}{sec:00}";
-        Host.Invoke(Host.Entity, "setTime", ShownTime);
+        (shownMin, shownSec) = (min, sec);
+        if (Native != null) Native.SetTime((int)Math.Min(min, 99), (int)sec);
+        else Host.Invoke(Host.Entity, "setTime", ShownTime);
     }
 
     /// <summary>UpdatePlayerHpBar (@0x140e6c900): setHpBarLeft(hp, max hp) of the local player.</summary>
     void UpdatePlayerHpBar()
     {
-        if (LocalPlayer() is not { } pc) return;
-        Host.Invoke(Host.Entity, "setHpBarLeft", (double)pc.Hp, (double)pc.MaxHp);
+        (long hp, long max) = (0, 0);
+        if (LocalHp != null) { if (LocalHp() is { } now) (hp, max) = now; else return; }
+        else if (LocalPlayer() is { } pc) (hp, max) = (pc.Hp, pc.MaxHp);
+        else return;
+        if (Native != null) Native.SetLeftHp(max <= 0 ? 0 : (double)hp / max);
+        else Host.Invoke(Host.Entity, "setHpBarLeft", (double)hp, (double)max);
     }
 
     /// <summary>
@@ -267,12 +294,16 @@ public sealed class NpcDuelHpBarController : UiController, Skills.IDuelBuffPanel
         if (rest < 0) rest = 0;
         if (rest > perBar) rest = perBar;
         RightBar = (rest, perBar, bar);
+        if (Native != null) { Native.SetRightHp((double)rest / perBar, bar, countText ??= CountText); return; }
         Host.Invoke(Host.Entity, "setHpBarRight", (double)rest, (double)perBar, (uint)bar);
         if (bar <= 1) Host.SetChildVisible("m_rightBarCount", false);
         else
         {
             Host.SetChildVisible("m_rightBarCount", true);
-            Host.SetChildText("m_rightBarCount", ClientFormat.Format(Model.Tables.Common("s_npc_duelhpbar_dialog_barCount") ?? "", bar));
+            Host.SetChildText("m_rightBarCount", CountText(bar));
         }
     }
+
+    Func<int, string> countText;
+    string CountText(int bar) => ClientFormat.Format(Model.Tables.Common("s_npc_duelhpbar_dialog_barCount") ?? "", bar);
 }

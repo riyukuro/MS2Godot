@@ -18,6 +18,7 @@ public partial class HudScene
     ItemGachaBoxDialogController gachaBox;
     MovieDialog gachaBoxMovie;
     Action<ItemScriptBoxResult> gachaAnswer;
+    Action<ItemBoxResult> gachaRefused;
 
     bool GachaBoxOpen => gachaBox != null && !gachaBox.IsClosed;
 
@@ -52,8 +53,9 @@ public partial class HudScene
         gachaBox = c;
         Action<ItemScriptBoxResult> answer = r => c.OnResult(r);
         gachaAnswer = answer;
-        if (live != null) live.ItemScriptBoxResulted += answer;
-        gachaBoxMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        gachaRefused = c.OnItemBox;
+        if (live != null) { live.ItemScriptBoxResulted += answer; live.ItemBoxResulted += gachaRefused; }
+        gachaBoxMovie = NewGachaBoxView(c);
         GD.Print($"gacha box: item {item.ItemId} load={gachaBoxMovie.Loaded}");
         uiRoot.AddChild(gachaBoxMovie);
     }
@@ -61,8 +63,8 @@ public partial class HudScene
     void CloseGachaBoxMovie()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
-        if (live != null && gachaAnswer != null) live.ItemScriptBoxResulted -= gachaAnswer;
-        gachaAnswer = null;
+        if (live != null && gachaAnswer != null) { live.ItemScriptBoxResulted -= gachaAnswer; live.ItemBoxResulted -= gachaRefused; }
+        (gachaAnswer, gachaRefused) = (null, null);
         if (gachaBoxMovie == null) return;
         gachaBox?.Unload();
         var m = gachaBoxMovie;

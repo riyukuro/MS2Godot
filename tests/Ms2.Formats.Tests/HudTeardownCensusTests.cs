@@ -144,8 +144,8 @@ public class HudTeardownCensusTests
         Assert.That(teardownText, Does.Contain("unwatchMyInfo?.Invoke()"), "MyInfo session subscriptions must unwatch on HUD teardown");
         Assert.That(teardownText, Does.Contain("ClosetTabName = null"), "ClosetTabName must be cleared on HUD teardown");
         Assert.That(closetText, Does.Contain("unwatchCloset"), "Closet live subscriptions must unwatch on HUD teardown");
-        Assert.That(previewText, Does.Contain("if (itemPreview == c)"), "ItemPreview Unloaded must guard against stale controller");
-        Assert.That(previewText, Does.Contain("if (itemPreviewMovie == m)"), "ItemPreview Unloaded must guard against stale movie");
+        // the option can change the view of an open preview, so the window that unloads is known by its controller alone
+        Assert.That(previewText, Does.Match(@"if \(itemPreview == c\)\s*\{[^}]*itemPreview = null;[^}]*itemPreviewMovie = null;\s*\}"), "ItemPreview Unloaded must guard its view and its controller against a stale one");
     }
 
     [Test]

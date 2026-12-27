@@ -174,6 +174,18 @@ public partial class HudScene
     /// <summary>What the lines stand under: the title, and the announcement, which itself stands under the title.</summary>
     float LineTop => Mathf.Max(LobbyFoot, AnnouncementFoot);
 
+    /// <summary>How far the parts at both sides of the upper edge leave the middle free.</summary>
+    void BesideMiddle(float middle, ref float left, ref float right)
+    {
+        foreach (var part in BesideNotices)
+        {
+            var box = TouchPlaceBox(part);
+            if (box.Size.X <= 0f) continue;
+            if (box.GetCenter().X < middle) left = Mathf.Max(left, box.End.X);
+            else right = Mathf.Min(right, box.Position.X);
+        }
+    }
+
     NoticeRoom NoticeRoomNow(MovieDialog m, float above, out float over) => NoticeRoomNow(m, Settings.TextSize / 100.0, above, out over);
 
     /// <param name="above">The lowest pixel of the scene's own parts at the middle of the upper edge that stand above this one.</param>
@@ -194,16 +206,11 @@ public partial class HudScene
         over = Mathf.Max(over, Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom));
         if (touchPlaced && !PhoneWindows.Covers)    // a phone's window hides them all
         {
-            foreach (var part in BesideNotices)
-            {
-                var box = TouchPlaceBox(part);
-                if (box.Size.X <= 0f) continue;
-                if (box.GetCenter().X < screen.Width * .5f) left = Mathf.Max(left, box.End.X);
-                else right = Mathf.Min(right, box.Position.X);
-            }
+            BesideMiddle(screen.Width * .5f, ref left, ref right);
             if (PhoneCardBox is { Size.X: > 0f } card) over = Mathf.Max(over, card.End.Y);
             if (PhoneFurnitureBox is { Size.X: > 0f } strip) floor = Mathf.Min(floor, strip.Position.Y);
             if (TouchPlaceBox(TouchHudPart.BossBar) is { Size.X: > 0f } bar) over = Mathf.Max(over, bar.End.Y);
+            over = Mathf.Max(over, fightBarsFoot);
             if (TouchPlaceBox(TouchHudPart.Buttons) is { Size.X: > 0f } buttons) floor = Mathf.Min(floor, buttons.Position.Y);
         }
         return (left, right, over, floor);
