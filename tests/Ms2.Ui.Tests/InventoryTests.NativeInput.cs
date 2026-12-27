@@ -261,7 +261,7 @@ public partial class InventoryTests
         var thumb = (BagWindow.ScrollX + 12.0, (double)BagWindow.ScrollY + BagWindow.ArrowHeight + 10);
         var edge = (400.0, 90.0);
         var steps = new List<string>();
-        void On((double X, double Y) at) { var (gx, gy) = e.LocalToGlobal(at.X, at.Y); p.MouseMove(gx, gy); p.MouseMove(gx + 1, gy); }
+        void On((double X, double Y) at) { var (gx, gy) = e.LocalToGlobal(at.X, at.Y); Ms2.Ui.Tests.HeldTooltips.Slide(p, gx, gy, Tick); p.MouseMove(gx + 1, gy); }
         void Say(string what) { Tick(15); steps.Add($"{what}: {shown} {asked}"); asked = ""; }
         void Held(string name, (double, double) from, (double, double) to)
         {
@@ -291,6 +291,8 @@ public partial class InventoryTests
             On(Slot(0)); p.MouseButton(true); On(Slot(30)); On(Slot(to)); Tick(15); asked = "";
             p.MouseButton(false); Say(name + ", let go");
             book.Apply(new ItemMessage.Move(lay, 0, 60, to)); Say(name + ", moved by the server");
+            p.MouseMove(p.MouseX + 1, p.MouseY); Say(name + AndTheMouseMoves);
+            p.MouseMove(p.MouseX + 1, p.MouseY); Say(name + AndTheMouseMoves + " on");
             book.Apply(new ItemMessage.Move(lay, to, 60, 0)); Tick(15);
         }
         Dropped("an item dropped on an empty slot", 20, 0);
@@ -305,10 +307,16 @@ public partial class InventoryTests
         Packs();
         var movie = HeldTooltips(false);
         var native = HeldTooltips(true);
-        // the movie shows the target's tooltip once beside a dragged item, because it starts the drag a moment later; ours shows none there
-        Assert.That(native.Where(s => !BesideADraggedItem(s)), Is.EqualTo(movie.Where(s => !BesideADraggedItem(s))));
+        // the older client's movie explains the item that was let go only when the mouse comes back to it: ours follows the newer one in both
+        if (!NewModel().Tables.Global)
+        {
+            Assert.That(native.Where(OnceDropped), Has.All.Contains(": 60x60@"));
+            (movie, native) = (movie.FindAll(s => !OnceDropped(s)), native.FindAll(s => !OnceDropped(s)));
+        }
+        Assert.That(native, Is.EqualTo(movie));
     }
-    static bool BesideADraggedItem(string step) => step.StartsWith("an item to") && step.Contains(", moved to the other:");
+    const string AndTheMouseMoves = ", and the mouse moves";
+    static bool OnceDropped(string step) => step.Contains(AndTheMouseMoves);
 
     [Test, GameData]
     public void TheArrowKeysMarkTheFoundNamesAsTheMovieDoes([Values(3, 8)] int names)

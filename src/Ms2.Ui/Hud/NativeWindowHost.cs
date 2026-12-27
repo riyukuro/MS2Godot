@@ -271,6 +271,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost
     {
         if (padOn || DragBinding != null && !HoversInDrag) return;
         if (!Over(ev) && !window.Pressing) { window.MouseGone(); return; }
+        if (dropSeen) { dropSeen = false; window.MouseGone(); }   // what lies there now explains itself with the mouse's next move
         var (x, y) = At();
         window.MouseMove(x, y);
     }
@@ -364,6 +365,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost
         if (HoversInDrag) window.MouseGone();
         if (Player.MouseTarget(Player.MouseX, Player.MouseY) != null) window.MouseMove(x, y);
         dropped = false;
+        dropSeen = true;
     }
 
     void ClearDrag()
@@ -385,6 +387,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost
     bool tooltipShown;
     long hoverUid;   // the item the mouse came to
     bool dropped;    // an item was just let go here: the part under it lights without a tooltip, also when it is filled now
+    bool dropSeen;   // the mouse has not moved since then
 
     /// <summary>The mouse came to another part (or the part under it changed): the old tooltip goes. Returns whether a new one may
     /// come: a slot filled again under the mouse shows its tooltip anew, but not for another item that took the place of the one
