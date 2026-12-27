@@ -347,6 +347,7 @@ public partial class DungeonWindowsDriver : Node
     void Whole(MovieDialog m, string what)
     {
         if (Drawn(m) is FinderCanvas f) Check(f.RewardHeadEnd <= FinderWindow.InfoBox.X, $"{what}: the heading ends at {f.RewardHeadEnd:0.0}, under the info sign at {FinderWindow.InfoBox.X}");
+        if (Drawn(m) is RoomCanvas r) for (int tab = 0; tab < 5; tab++) Check(r.HeadingGap(tab) >= 2, $"{what}: heading {tab} ends {r.HeadingGap(tab):0.0} before its info sign");
         if (m.PadWindow is not NativeWindowHost) return;
         var (a, b) = (At(m, 0, 0), At(m, ((AsDisplayObject)m.Host.Entity).width / ((AsDisplayObject)m.Host.Entity).scaleX, ((AsDisplayObject)m.Host.Entity).height / ((AsDisplayObject)m.Host.Entity).scaleY));
         Check(a.X >= -1 && a.Y >= -1 && b.X <= Wanted.X + 1 && b.Y <= Wanted.Y + 1, $"{what} is drawn from {a} to {b}");

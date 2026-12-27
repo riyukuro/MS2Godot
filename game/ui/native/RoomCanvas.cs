@@ -132,7 +132,7 @@ public sealed partial class RoomCanvas : PlacedCanvas
             case RoomPart.Search: return Go(b.Searching ? "$s_dungeonSearch_cancel_button" : "$s_dungeonSearch_find_button");
             case RoomPart.Party: return Go(b.PartyLabel);
             case RoomPart.Room: return new(Row, m.Rooms[p.Index]) { Wide = RowWidth, Wraps = true, Middle = true };
-            case RoomPart.Tab: return new(Tab, TabLabels[p.Index]) { Part = Unnamed_, Grows = true };
+            case RoomPart.Tab: return new(Tab, TabLabels[p.Index]) { Part = Unnamed_, Grows = true, Most = p.Index >= FirstInfo ? HeadingRoom : 0 };
             case RoomPart.Combo: return new(DropDown, m.Group >= 0 && m.Group < m.Groups.Count ? m.Groups[m.Group] : null) { Wide = DropDownWide, Room = FieldRoom(DropDown, p.Width - 34) };
             case RoomPart.MenuRow: return new(ListRow, m.Groups[p.Index]) { Wide = ListRowWide, Room = FieldRoom(ListRow, p.Width - Named(pics.Get(ListRow), TextField).Rect.Position.X) };
             default: return null;
@@ -145,6 +145,16 @@ public sealed partial class RoomCanvas : PlacedCanvas
     PictureText description, limits, limitLine, condition;
     PictureText Description => description ??= Shifted(0, Inner(pics, 0, "m_dungeonDesc").Texts[0], RoomWindow.DescriptionWidth);
     PictureText Limits => limits ??= Shifted(1, Inner(pics, 1, "m_limitText").Texts[0], RoomWindow.LimitsWidth);
+    /// <summary>The first of the sections that have an info sign at the end of their heading.</summary>
+    const int FirstInfo = 2;
+    PictureText headingLine;
+    PictureText HeadingLine => headingLine ??= Own(pics, Tab).Texts is { Count: > 0 } own ? own[0] : null;
+    double InfoX => Only(pics, Tab, "infoIcon").Bounds.Position.X;
+    /// <summary>What a heading has before that sign: large letters would run up to it.</summary>
+    double HeadingRoom => HeadingLine is { } t ? Math.Max(1, InfoX - t.Rect.Position.X - 8) : 0;
+    /// <summary>What is left between a section's heading and its info sign.</summary>
+    internal double HeadingGap(int tab) => tab < FirstInfo || HeadingLine is not { } t ? double.MaxValue : InfoX - t.Rect.Position.X - 2 - WidthOf(t, assets.Str(TabLabels[tab]), HeadingRoom);
+
     PictureText LimitLine => limitLine ??= Named(pics.Get(LimitLabel), TextField) is var t ? t with { Style = t.Style.Wrapped() } : null;
     PictureText Condition => condition ??= Named(Inner(pics, 1, "m_requireCondition"), TextField);
 
@@ -247,7 +257,10 @@ public sealed partial class RoomCanvas : PlacedCanvas
     void DrawSummary(RoomBoard b, DrawLayer summary)
     {
         if (!b.Summary) return;
-        Ground(summary, Summary, SummaryAt);
+        var ground = Own(pics, Summary);
+        DrawPicture(summary, ground, SummaryAt);
+        // the field is high enough for a second line, which would lie on the banner: a long heading is one smaller line
+        foreach (var t in ground.Texts) One(summary, t, assets.Str(t.Initial), SummaryAt);
         var gauge = Own(pics, Gauge);
         DrawPicture(summary, gauge, GaugeAt);
         float part = b.SummaryMost > 0 ? Math.Clamp((float) b.SummaryValue / b.SummaryMost, 0, 1) : 0;
@@ -263,7 +276,7 @@ public sealed partial class RoomCanvas : PlacedCanvas
         foreach (var s in win.Sections)
         {
             // what the sections after the second say has a sign for more
-            if (s.Tab >= 2) DrawPicture(view.Over, Only(pics, Tab, "infoIcon"), ContentAt + At(0, s.Y));
+            if (s.Tab >= FirstInfo) DrawPicture(view.Over, Only(pics, Tab, "infoIcon"), ContentAt + At(0, s.Y));
             if (!s.Open) continue;
             var at = ContentAt + At(0, s.PanelY);
             if (HasGround(s.Tab)) DrawPicture(panels, Own(pics, Contents, within: Panels[s.Tab]), at - PlaceOf(s.Tab));
@@ -340,7 +353,12 @@ public sealed partial class RoomCanvas : PlacedCanvas
         var still = Only(pics, Info, "m_dungeonHelpEvent");
         var at = InfoAt - tracks.Parts[0].Frames[0].Xf.Origin;
         DrawPicture(bubble, still, at);
-        foreach (var t in still.Texts) Lines(bubble, t, assets.Str(t.Initial), at);
+        foreach (var t in still.Texts)
+        {
+            // the field is higher than its sign, below which a second line would stand: a long text is smaller
+            float line = assets.LineRatios(t.Style.FontClass).Height * t.Style.Size * t.Scale.Y;
+            Lines(bubble, t with { Rect = new Rect2(t.Rect.Position, At(t.Rect.Size.X, Math.Min(t.Rect.Size.Y, line * 1.25f + 4))) }, assets.Str(t.Initial), at);
+        }
         (bubbleTrack, bubbleFrames) = (new LayerTrack(bubble, tracks.Parts[0]), tracks.Frames);
         ShowMoves();
         Wake();
