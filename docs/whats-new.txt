@@ -41,8 +41,6 @@ en: Reward toasts: a long name is drawn smaller instead of being cut at the edge
 ko: \uBCF4\uC0C1 \uC54C\uB9BC: \uAE34 \uC774\uB984\uC740 \uB05D\uC774 \uC798\uB9AC\uC9C0 \uC54A\uACE0 \uC791\uC740 \uAE00\uC790\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-27]
-en: Sounds, effects and shakes that belong to an animation come at their exact moment, also at low frame rates and with many players around.
-ko: \uC560\uB2C8\uBA54\uC774\uC158\uC5D0 \uB538\uB9B0 \uC18C\uB9AC, \uD6A8\uACFC, \uD654\uBA74 \uD754\uB4E4\uB9BC\uC774 \uD504\uB808\uC784\uC774 \uB0AE\uAC70\uB098 \uC8FC\uBCC0\uC5D0 \uD50C\uB808\uC774\uC5B4\uAC00 \uB9CE\uC544\uB3C4 \uC815\uD655\uD55C \uC21C\uAC04\uC5D0 \uB098\uC635\uB2C8\uB2E4.
 en: The dungeon finder, the room before a dungeon, the weekly rewards and a boss's rewards are drawn anew and open faster.
 ko: \uB358\uC804 \uCC3E\uAE30, \uB358\uC804 \uC785\uC7A5 \uBC29, \uC8FC\uAC04 \uBCF4\uC0C1, \uBCF4\uC2A4 \uBCF4\uC0C1 \uBBF8\uB9AC\uBCF4\uAE30 \uCC3D\uC744 \uC0C8\uB85C \uADF8\uB824 \uB354 \uBE68\uB9AC \uC5F4\uB9BD\uB2C8\uB2E4.
 en: On phones the dungeon finder and the room are full pages: pick a dungeon by its picture, enter with one large button.
