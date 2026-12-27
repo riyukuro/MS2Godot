@@ -117,7 +117,11 @@ public sealed partial class PetSystemCanvas
             }
         foreach (var t in texts)
             if (t.Name is not (null or ""))
-                DrawRich(l, t.Inside, text, price ? board + new Vector2(Math.Max(0, wordEnd + Between - t.Inside.Rect.Position.X), 0) : board, shrinks: !price);
+            {
+                // a price ends at the right edge of its field
+                float right = price ? Math.Max(0, wordEnd + Between - (t.Inside.Rect.End.X - 2 - BlockOf(t.Inside, text).Width)) : 0;
+                DrawRich(l, t.Inside, text, board + new Vector2(right, 0), shrinks: !price);
+            }
     }
 
     void DrawLevel(DrawLayer l, PetWorkLook w, Vector2 at)

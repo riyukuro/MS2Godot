@@ -98,9 +98,14 @@ public sealed partial class PetSystemCanvas
                 var block = BlockOf(t, view.Info.Options);
                 float high = block.Height + 4;
                 var top = -t.Rect.Position;
-                // the word for a pet without values stands in the middle
-                if (view.Info.Bare) top.X += Math.Max(0, (t.Rect.Size.X - 4 - block.Width) / 2);
-                DrawBlock(v.Over, Taller(t, high - t.Rect.Size.Y), block, top);
+                // the word for a pet without values stands in the middle of the list, each of its lines too
+                if (view.Info.Bare)
+                {
+                    float room = Math.Max(high, (float)PetSystemWindow.OptionHeight);
+                    DrawLaid(v.Over, Taller(t, high - t.Rect.Size.Y), block, top + new Vector2(0, (room - high) / 2), align: HorizontalAlignment.Center);
+                    high = room;
+                }
+                else DrawBlock(v.Over, Taller(t, high - t.Rect.Size.Y), block, top);
                 win.SetOptions(high);
                 break;
             case 1 when index < view.Info.Talents.Count:
