@@ -132,6 +132,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, EffectBalloonArt.Movie, EffectBalloonArt.Ask, typeof(EffectBalloonArt));
         Walk(set, assets, ShieldSignArt.Movie, ShieldSignArt.Ask, typeof(ShieldSignArt));
         Walk(set, assets, EpSignArt.Movie, EpSignArt.Ask, typeof(EpSignArt));
+        Walk(set, assets, TamingSignArt.Movie, TamingSignArt.Ask, typeof(TamingSignArt));
     }
 
     /// <summary>The two white boxes over a row of the quest tracker: the movie keeps them hidden through everything that happens to a row

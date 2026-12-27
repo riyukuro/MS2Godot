@@ -197,7 +197,7 @@ The windows of the player's progress have no film and no frames to count: a list
 
 ## Signs over heads and places
 
-Names, health bars, shields, stamina, balloons, profile pictures, effect icons, texts over portals, gathering marks, quest arrows and damage
+Names, health bars, shields, stamina, taming gauges, balloons, profile pictures, effect icons, texts over portals, gathering marks, quest arrows and damage
 numbers. The rule classes are the same for both ways; only what draws is swapped.
 
 - **`HeadSigns`** is the drawing side of one kind: it picks the way at the start and when "Original windows" changes, drops every sign of

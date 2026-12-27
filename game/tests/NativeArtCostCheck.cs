@@ -106,6 +106,7 @@ public partial class NativeArtCostCheck : Node
         ("effect balloons", EffectBalloonArt.Movie, EffectBalloonArt.Ask, 100),
         ("shield gauges", ShieldSignArt.Movie, ShieldSignArt.Ask, 100),
         ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
+        ("taming gauges", TamingSignArt.Movie, TamingSignArt.Ask, 100),
     ];
 
     public override void _Ready()

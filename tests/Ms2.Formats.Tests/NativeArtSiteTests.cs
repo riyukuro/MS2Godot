@@ -43,6 +43,7 @@ public class NativeArtSiteTests
         ["EffectBalloonArt.Ask"] = "always shown: the icons of effects over the heads",
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
+        ["TamingSignArt.Ask"] = "in play: the gauge over a pet of the field, when the player begins to tame it",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
     };
 
