@@ -1,0 +1,9 @@
+# Differences between a native window and the original's movie that were decided: window, kind (call, sound, tooltip, state, picture, change, time), subject, step, reason. The middle three are patterns for the whole text.
+*	sound	.*button_over.*	.*	The movie asks for it when the mouse comes over a button, but its row in the sound table names no sound: nothing is heard in either.
+bag	tooltip	movie	drag slot .*	Beside the item that is dragged the movie still shows the tooltip of the slot it was taken from. The native window shows none.
+bag	picture|change	slot \d+|search	wheel found .*	After the wheel the name that came under the mouse lights at once. The movie lights it with the next move of the mouse.
+world_map	state	typing	key Enter|over .*|out|click .*	After Enter the movie's search field looks left but still takes letters. The native one has really left it.
+bag@KR	tooltip	native	drag slot .*	The dropped item explains itself with the next move of the mouse, as in the newer movie. The older movie waits until the mouse has left the slot.
+bag@KR	picture	slot \d+	drag slot .*	The slot an item was dropped on is lit, as in the newer movie. The older movie lights it only when the mouse comes back.
+bag@KR	tooltip	native	wheel slot .*	After the wheel the slot that came under the mouse explains itself at once, as in the newer movie. The older movie waits for the next move.
+bag@KR	picture	slot \d+	wheel slot .*	After the wheel the slot that came under the mouse is lit at once, as in the newer movie. The older movie waits for the next move.

@@ -171,4 +171,5 @@ place_sign_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 damage_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 overhead_cost	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg MS2_OVERHEAD_CASES=1,30	--window-ui=native	300
 phone_files	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 200 --shot-dir @TMP@	300	
+window_behaviour	-		--options-file @OPTS@ --walks 0 --window bag ;; --options-file @OPTS@ --walks 0 --window world_map --part 1/2 ;; --options-file @OPTS@ --walks 0 --window world_map --part 2/2	900	--fixed-fps 60
 window_first_open	-		--options-file @OPTS@ --field 02000001_tw_tria --no-npcs --window-ui=native	600
