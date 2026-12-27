@@ -172,11 +172,18 @@ uniform bool has_gloss = false;
 uniform sampler2D glow_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_glow = false;
 uniform float glow_scale = 1.0;
+// ENV_MAP: the mesh has an environment map or is MS2GlassMaterial (ModelBuilder.CharacterForm). Glass tests its alpha after
+// the light, so a shader that can be glass runs the whole light in the depth and shadow passes too; the others leave it out.
+#ifdef ENV_MAP
 uniform sampler2D env_tex : filter_linear_mipmap, repeat_disable;
 uniform bool has_env = false;
 uniform vec3 env_u = vec3(1.0, 0.0, 0.0);
 uniform vec3 env_v = vec3(0.0, 1.0, 0.0);
 uniform bool glass = false;   // MS2GlassMaterial (ms2glassmaterial.cpp:48-82, CalculateDiffuseOnlyAlpha)
+#else
+const bool has_env = false;
+const bool glass = false;
+#endif
 uniform bool alpha_test = false;
 uniform float mat_alpha = 1.0;   // the NiMaterialProperty alpha (1 without a material)
 // The MAP_UV form (ModelBuilder.CharacterForm: a mesh with a detail map, or a texture transform or running uv controller on
@@ -533,6 +540,7 @@ void fragment() {
 	// NiStandardMaterial does not tint).
 	vec3 env_spec = vec3(0.0);
 	bool env_tinted = chr || (!nis && has_normal);
+#ifdef ENV_MAP
 	if (has_env) {
 		vec3 eu = normalize((MODEL_MATRIX * vec4(env_u, 0.0)).xyz);
 		vec3 ev = normalize((MODEL_MATRIX * vec4(env_v, 0.0)).xyz);
@@ -558,6 +566,7 @@ void fragment() {
 	if (has_env && !env_tinted && !own) {
 		spec += env_spec * (ms2_env_tone - vec3(1.0));
 	}
+#endif
 
 	// the vertex colour replaces the terms it stands in for; LIGHTING_E keeps the emissive alone (NiStandardMaterial.cpp:3719-3723)
 	vec3 emi = vc_emissive ? COLOR.rgb : emissive;

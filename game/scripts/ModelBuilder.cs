@@ -1948,6 +1948,7 @@ public sealed class ModelBuilder
     {
         string uv = !MapUv(m) ? "" : (UvClamp(m) & CharacterClampBits) != 0 || (UvFilter(m) & CharacterFilterBits) != 0
             || HasStandardDetail(m) && ((UvClamp(m) | UvFilter(m)) & 0x3 << 8) != 0 ? MapUvDefine + MapModesDefine : MapUvDefine;
+        if (m.EnvMap != null || m.ActiveMaterial == "MS2GlassMaterial") uv += EnvMapDefine;
         if (blend == BlendForm.Opaque)
             return (CullMode(m), uv);
         return (BlendModes(blend, Net.EffectInstance.RenderModes(m)), BlendDefines(blend) + uv);
@@ -1956,6 +1957,10 @@ public sealed class ModelBuilder
     /// <summary>The define of character_lit's MAP_UV form: the base and glow maps through their texture transforms, and the
     /// detail map (<see cref="MapUv"/>).</summary>
     internal const string MapUvDefine = "#define MAP_UV\n";
+
+    /// <summary>The define of character_lit's ENV_MAP form: a mesh with an environment map, or MS2GlassMaterial, whose alpha
+    /// test takes the light's highlight. Every other mesh's depth and shadow draws leave the light out.</summary>
+    internal const string EnvMapDefine = "#define ENV_MAP\n";
 
     /// <summary>
     /// Whether a character-path mesh draws its detail map as an NiStandardMaterial / MS2StandardMaterial diffuse multiplier

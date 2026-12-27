@@ -117,6 +117,10 @@ public partial class ShaderCompileCheck : Node
         ["field_lit.gdshader"] = new[] { "OWN_LIGHTS", "CHARACTER", "DYE" },
     };
 
+    /// <summary>Names that pick how the maps are read and never the render state (ModelBuilder.MapModesDefine, EnvMapDefine): a
+    /// form with one is taken in one cull and depth state for each blend define, not crossed with all of them.</summary>
+    static readonly string[] MapNames = { "MAP_MODES", "ENV_MAP" };
+
     /// <summary>The names a source's conditionals test: #ifdef and #ifndef names, defined(NAME) terms, and every other word of an
     /// #if or #elif line (a bare NAME is true when it is defined, as 1).</summary>
     internal static IEnumerable<string> TestedNames(string expanded)
@@ -164,8 +168,11 @@ public partial class ShaderCompileCheck : Node
                 var defs = string.Concat(on.Select(n => $"#define {n}\n"));
                 // RT is never defined by the game: the engine adds it for the path tracer's hit shaders, which this check does not
                 // build, so a form with it is that branch parsed as a raster shader
-                bool rt = on.Contains("RT");
-                foreach (var (mode, formDefs) in character)
+                bool rt = on.Contains("RT"), maps = on.Any(MapNames.Contains);
+                if (maps && (on.Contains("CULL_FRONT") || on.Contains("CULL_NONE"))) continue;
+                // a character mesh takes MAP_MODES with MAP_UV alone (ModelBuilder.CharacterForm)
+                if (file == "character_lit.gdshader" && on.Contains("MAP_MODES") && !on.Contains("MAP_UV")) continue;
+                foreach (var (mode, formDefs) in maps ? character.DistinctBy(static c => c.Defines) : character)
                 {
                     var code = mode == null ? (defs.Length == 0 ? src : src.Insert(at, defs)) : ModelBuilder.CharacterCode(src, mode, formDefs + defs);
                     var label = string.Join(" ", on.Append(mode == null ? null : mode + (formDefs.Length == 0 ? "" : " " + formDefs.Replace("#define ", "").Replace("\n", " ").Trim())).Where(x => x != null));
