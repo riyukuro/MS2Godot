@@ -220,15 +220,17 @@ public partial class PlayerMenuDriver : WindowDriver
             var (w, (ink, _)) = (Win, await Drawn(Movie));
             return ink("trophy number", w.X + PlayerMenuWindow.Width / 2, w.Y + 163, 40, PlayerMenuWindow.ProfileHead - 163, 60).Size.Y;
         }
+        Settings.TextSize = 100;
         float small = await Letters();
         Settings.TextSize = 150;
         float large = await Letters();
         Check(IsOpen && large > small, $"the open menu's trophy number grows with the text size (a line's field has no room to): {small:0.0} to {large:0.0}");
         await Align("text 150");
         await Shot("text 150");
-        Settings.TextSize = was;
+        Settings.TextSize = 100;
         float again = await Letters();
         Check(Math.Abs(again - small) < 0.6, $"and go back: {again:0.0}");
+        Settings.TextSize = was;
         Call("EnsureOptionHost");
         var options = Field<ExperimentalOptions>("ownOptions");
         foreach (bool on in new[] { true, false })
