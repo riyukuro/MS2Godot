@@ -23,6 +23,10 @@ en: Linux: the interface is sharp at once after a change to full screen or full 
 ko: Linux: \uB354 \uD070 \uD654\uBA74\uC5D0\uC11C \uC804\uCCB4 \uD654\uBA74\uC774\uB098 \uC804\uCCB4 \uCC3D \uBAA8\uB4DC\uB85C \uBC14\uAFB8\uBA74 \uC778\uD130\uD398\uC774\uC2A4\uAC00 \uBC14\uB85C \uC120\uBA85\uD558\uAC8C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: The sun's shadows cost the graphics card less; their edges look the same.
 ko: \uD0DC\uC591 \uADF8\uB9BC\uC790\uB97C \uADF8\uB9AC\uB294 \uADF8\uB798\uD53D \uCE74\uB4DC \uBD80\uB2F4\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4. \uADF8\uB9BC\uC790 \uAC00\uC7A5\uC790\uB9AC\uC758 \uBAA8\uC2B5\uC740 \uADF8\uB300\uB85C\uC785\uB2C8\uB2E4.
+en: Your character's portrait on the main screen is drawn at most 60 times a second, however fast the game runs.
+ko: \uAC8C\uC784\uC774 \uC544\uBB34\uB9AC \uBE60\uB974\uAC8C \uC2E4\uD589\uB418\uC5B4\uB3C4 \uBA54\uC778 \uD654\uBA74\uC758 \uCE90\uB9AD\uD130 \uCD08\uC0C1\uD654\uB294 \uCD08\uB2F9 \uCD5C\uB300 60\uBC88\uB9CC \uADF8\uB824\uC9D1\uB2C8\uB2E4.
+en: Maps are drawn in smaller parts, so the graphics card has less to work on outside your view.
+ko: \uB9F5\uC744 \uB354 \uC791\uC740 \uB2E8\uC704\uB85C \uB098\uB204\uC5B4 \uADF8\uB824, \uD654\uBA74 \uBC16\uC5D0 \uC788\uB294 \uBD80\uBD84\uC744 \uADF8\uB798\uD53D \uCE74\uB4DC\uAC00 \uB35C \uCC98\uB9AC\uD569\uB2C8\uB2E4.
 en: Phones and tablets: a signed Android app (APK) will come with the test builds on GitHub, beginning with one of the next builds.
 ko: \uD734\uB300\uD3F0\uACFC \uD0DC\uBE14\uB9BF: \uACE7 \uB098\uC62C GitHub \uD14C\uC2A4\uD2B8 \uBE4C\uB4DC\uBD80\uD130 \uC11C\uBA85\uB41C \uC548\uB4DC\uB85C\uC774\uB4DC \uC571(APK)\uC744 \uD568\uAED8 \uB0B4\uB824\uBC1B\uC744 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 en: Phones and tablets: the first page helps you bring your own game files onto the device, by cable, from a folder or from an SD card.
