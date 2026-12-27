@@ -69,7 +69,9 @@ sealed class OpenBoxArt : IUpgradeFilm
         lights = new() { Free = true, Loops = [Special], Moved = [Special], Holes = [Slots] },
         ground = new() { Holes = [OneItem, .. Enumerable.Range(1, OpenBoxBoard.MostResults).Select(static i => FormattableString.Invariant($"m_multi{i}"))] };
 
-    static NoticeFilm.Rules MachineOf(int look) => machines[Math.Clamp(look, 1, machines.Length) - 1];
+    /// <summary>The look a machine of the table shows: one the movie does not have shows the nearest.</summary>
+    public static int LookOf(int look) => Math.Clamp(look, 1, machines.Length);
+    static NoticeFilm.Rules MachineOf(int look) => machines[LookOf(look) - 1];
     static string StripOf(OpenBoxKind kind) => kind switch { OpenBoxKind.Capsule => Machine, OpenBoxKind.Lullu => "UIItemLulluBoxDialog", _ => Pet } + "/" + Strip;
 
     /// <summary>The box of a theme with its place on the window; a theme the movie has no box for shows the first.</summary>
@@ -81,12 +83,11 @@ sealed class OpenBoxArt : IUpgradeFilm
         return (FormattableString.Invariant($"{Group}/@{part.Depth},{part.First}"), part.Frames[frame].Xf);
     }
 
-    /// <summary>Asks for the pictures of all a box of this kind and theme shows.</summary>
-    public static void Ask(NativePictures pics, OpenBoxKind kind, string theme)
+    /// <summary>Asks for the pictures of all a box of this kind and theme shows, or the machine with one of its looks.</summary>
+    public static void Ask(NativePictures pics, OpenBoxKind kind, string theme, int look = 1)
     {
         string body = kind == OpenBoxKind.Capsule ? Machine : BoxOf(pics, kind, theme).Symbol;
-        if (kind != OpenBoxKind.Capsule) NoticeFilm.Ask(pics, body, box);
-        else foreach (var look in machines) NoticeFilm.Ask(pics, body, look);
+        NoticeFilm.Ask(pics, body, kind == OpenBoxKind.Capsule ? MachineOf(look) : box);
         NoticeFilm.Ask(pics, FiresOf(kind, body));
         string strip = StripOf(kind);
         NoticeFilm.Ask(pics, strip, ground);

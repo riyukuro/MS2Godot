@@ -80,6 +80,8 @@ public sealed class ItemGachaBoxDialogController : UiController, IOpenBox
     long rolling;                                  // m_sndRolling
 
     public int BoxItemId => boxItemId;
+    /// <summary>The machine's look (m_uiType).</summary>
+    public int Look => uiType;
     public IReadOnlyList<string> SlotBinds => slotBinds;
 
     // ---- the machine drawn by the engine

@@ -12,9 +12,19 @@ public partial class HudScene
 {
     readonly DrawnLook selectBoxLook = new(Native.SelectBoxCanvas.Movie, Native.SelectBoxCanvas.Ask),
         multiOpenLook = new(Native.MultiOpenCanvas.Movie, Native.MultiOpenCanvas.Ask), previewLook = new(Native.PreviewCanvas.Movie, Native.PreviewCanvas.Ask),
-        capsuleLook = new(Native.CapsuleCanvas.Movie, Native.CapsuleCanvas.Ask), petBoxLook = new(Native.OpenBoxArt.PetMovie, Native.LulluCanvas.AskPet);
+        petBoxLook = new(Native.OpenBoxArt.PetMovie, Native.LulluCanvas.AskPet);
     /// <summary>The Lullu boxes by their theme: each has its own box with its own lights. The usual one is prepared, the others when one opens.</summary>
     readonly Dictionary<string, DrawnLook> lulluLooks = new();
+
+    /// <summary>The capsule machines by their look, likewise: each has its own emblem, balls and base.</summary>
+    readonly Dictionary<int, DrawnLook> capsuleLooks = new();
+
+    DrawnLook CapsuleLook(int uiType)
+    {
+        int machine = Native.OpenBoxArt.LookOf(uiType);
+        if (!capsuleLooks.TryGetValue(machine, out var look)) capsuleLooks[machine] = look = new(Native.CapsuleCanvas.Movie, pics => Native.CapsuleCanvas.Ask(pics, machine));
+        return look;
+    }
 
     DrawnLook LulluLook(string theme)
     {
@@ -22,7 +32,7 @@ public partial class HudScene
         return look;
     }
 
-    DrawnLook[] BoxLooks => boxLooks ??= [selectBoxLook, multiOpenLook, previewLook, capsuleLook, LulluLook("default"), petBoxLook];
+    DrawnLook[] BoxLooks => boxLooks ??= [selectBoxLook, multiOpenLook, previewLook, CapsuleLook(1), LulluLook("default"), petBoxLook];
     DrawnLook[] boxLooks;
 
     /// <summary>A view of one of these windows: for fingers, drawn as on the desktop, or its movie. A part that turns out to be missing while
@@ -78,7 +88,7 @@ public partial class HudScene
         return m;
     }
 
-    MovieDialog NewGachaBoxView(ItemGachaBoxDialogController c) => NewOpenBoxView(c, c, capsuleLook, ReplaceGachaBox);
+    MovieDialog NewGachaBoxView(ItemGachaBoxDialogController c) => NewOpenBoxView(c, c, CapsuleLook(c.Look), ReplaceGachaBox);
     MovieDialog NewLulluBoxView(ItemLulluBoxDialogController c) => NewOpenBoxView(c, c, LulluLook(ItemLulluBoxDialogController.ThemeOf(hudModel.Tables.Items.Get(c.BoxItemId))), ReplaceLulluBox);
     MovieDialog NewPetBoxView(ItemPetBoxDialogController c)
     {

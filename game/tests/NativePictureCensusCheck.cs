@@ -72,7 +72,8 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, SelectBoxCanvas.Movie, SelectBoxCanvas.Ask, typeof(SelectBoxCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, MultiOpenCanvas.Movie, MultiOpenCanvas.Ask, typeof(MultiOpenCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, PreviewCanvas.Movie, PreviewCanvas.Ask, typeof(PreviewCanvas), typeof(RewardCanvas), typeof(NativeWindowCanvas));
-        Walk(set, assets, CapsuleCanvas.Movie, CapsuleCanvas.Ask, typeof(CapsuleCanvas), typeof(OpenBoxCanvas), typeof(OpenBoxArt), typeof(RewardCanvas), typeof(NativeWindowCanvas));
+        for (int machine = 1; machine <= 4; machine++)
+            Walk(set, assets, CapsuleCanvas.Movie, p => CapsuleCanvas.Ask(p, machine), typeof(CapsuleCanvas), typeof(OpenBoxCanvas), typeof(OpenBoxArt), typeof(RewardCanvas), typeof(NativeWindowCanvas));
         foreach (string theme in new[] { "default", "luxury01", "jewel01", "stylebox" })
             Walk(set, assets, OpenBoxArt.LulluMovie, p => LulluCanvas.AskLullu(p, theme), typeof(LulluCanvas), typeof(OpenBoxCanvas), typeof(OpenBoxArt), typeof(RewardCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, OpenBoxArt.PetMovie, LulluCanvas.AskPet, typeof(LulluCanvas), typeof(PetCards), typeof(OpenBoxCanvas), typeof(OpenBoxArt), typeof(RewardCanvas), typeof(NativeWindowCanvas));

@@ -126,8 +126,8 @@ sealed partial class CapsuleCanvas : OpenBoxCanvas
 
     static NativePicture BackOf(NativePictures pics) => pics.Part(Dialog, "back", static (n, _) => n == null, 0, Transform2D.Identity);
 
-    /// <summary>Names every picture the window draws, so that they are read ahead off the main thread.</summary>
-    public static void Ask(NativePictures pics)
+    /// <summary>Names every picture the window draws with a look of the machine, so that they are read ahead off the main thread.</summary>
+    public static void Ask(NativePictures pics, int look)
     {
         BackOf(pics);
         TextOf(pics, Dialog, Title);
@@ -135,7 +135,7 @@ sealed partial class CapsuleCanvas : OpenBoxCanvas
         pics.Sweep(Timer);
         foreach (string s in new[] { Exit, Open, CoinShop, Check }) Rests(pics, s);
         AskCommon(pics);
-        OpenBoxArt.Ask(pics, OpenBoxKind.Capsule, null);
+        OpenBoxArt.Ask(pics, OpenBoxKind.Capsule, null, look);
     }
 
     protected override void Make()
