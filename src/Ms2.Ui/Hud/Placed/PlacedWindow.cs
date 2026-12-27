@@ -245,12 +245,14 @@ public abstract class PlacedWindow : IDrawnWindow
         DropFigure();
         (figureButton, figureX, figureY) = (button, mouseX, mouseY);
         FigureHeld(button);
+        CursorDelegate.Turns(true);
     }
     void DropFigure()
     {
         if (figureButton < 0) return;
         figureButton = -1;
         FigureFreed();
+        CursorDelegate.Turns(false);
     }
 
     public void MouseGone() { lit = default; SetHover(default); LetGo(); rightOn = default; }

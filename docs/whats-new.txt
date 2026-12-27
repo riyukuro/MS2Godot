@@ -4,6 +4,10 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-27.5]
+en: Holding a character in a window (character, item preview, shop, market, rewards) shows the turning cursor again (#264).
+ko: \uCC3D(\uCE90\uB9AD\uD130, \uC544\uC774\uD15C \uBBF8\uB9AC\uBCF4\uAE30, \uC0C1\uC810, \uB9C8\uCF13, \uBCF4\uC0C1)\uC5D0\uC11C \uCE90\uB9AD\uD130\uB97C \uB204\uB974\uACE0 \uC788\uC73C\uBA74 \uD68C\uC804 \uCEE4\uC11C\uAC00 \uB2E4\uC2DC \uD45C\uC2DC\uB429\uB2C8\uB2E4(#264).
+
 [2026-12-27.4]
 en: The key guide (keyboard, mouse, gamepad) is drawn by the engine, opens at once and shows the keys you set yourself.
 ko: \uD0A4 \uC548\uB0B4(\uD0A4\uBCF4\uB4DC, \uB9C8\uC6B0\uC2A4, \uAC8C\uC784\uD328\uB4DC)\uB97C \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uBC14\uB85C \uC5F4\uB9AC\uACE0, \uC9C1\uC811 \uBC14\uAFBC \uD0A4\uB3C4 \uADF8\uB300\uB85C \uBCF4\uC5EC \uC90D\uB2C8\uB2E4.
