@@ -352,6 +352,7 @@ public partial class HudScene
         Rect2 BesideChat(Rect2 r, float gap)
         {
             var under = r;
+            float edge = r.Position.X;
             if (UnderChatLine(r))
             {
                 var line = TouchPlaceBox(TouchHudPart.ChatLine);
@@ -364,9 +365,14 @@ public partial class HudScene
                     if (Readable(aside)) return aside;
                 }
                 under.Position = under.Position with { Y = Mathf.Ceil(line.End.Y + gap) };
+                edge = Mathf.Floor(touchLayout.Width - touchLayout.InsetRight - gap - r.Size.X);      // with the skills on the other side there is room
             }
-            under = BelowQuests(under);
-            return under.End.Y <= touchLayout.Height * .75f && Readable(under) ? under : r;
+            foreach (float x in (ReadOnlySpan<float>)[r.Position.X, edge])
+            {
+                var at = BelowQuests(new(new Vector2(x, under.Position.Y), r.Size));
+                if (at.End.Y <= touchLayout.Height * .75f && Readable(at)) return at;
+            }
+            return r;
 
             Rect2 BelowQuests(Rect2 at) => CompactBox.Intersects(at) ? new(new Vector2(at.Position.X, Mathf.Ceil(CompactBox.End.Y + gap)), at.Size) : at;
         }
