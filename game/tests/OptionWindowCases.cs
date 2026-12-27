@@ -253,7 +253,8 @@ sealed class SkillSetCase : TableCase
         await D.Look("removed");
     }
 
-    const Key TakenKey = Key.F12;     // sitting down, in both versions' own key tables
+    /// <summary>Sitting down in the Korean version, whose key is free in the global one: the world map there.</summary>
+    Key TakenKey => Model.Tables.Locale == "NA" ? Key.M : Key.F12;
     static int OwnSkill(SkillSetView v) { for (int i = 0; i < v.Skills.Count; i++) if (v.Skills[i].Learnt) return i; return 0; }
 }
 
