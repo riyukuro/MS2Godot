@@ -74,6 +74,16 @@ public class StartupBackdropSiteTests
             "cube updates shared motion clock live so PipelineWarmup inherits elapsed pose while SetupScreen is still in-tree");
     }
 
+    /// <summary>QuickSetup adds itself to the root, which takes no child while the main scene is entering: opened from _Ready it
+    /// never showed, and the game stayed on the cover.</summary>
+    [Test]
+    public void AStartWithTheQuickSetupLeftOpenDefersIt()
+    {
+        string setup = Read("scripts/SetupScreen.cs");
+        Assert.That(setup, Does.Contain("else if (quick) CallDeferred(nameof(QuickSetupThenUiCode));"));
+        Assert.That(setup, Does.Not.Contain("else if (quick) ThenQuickSetup("));
+    }
+
     [Test]
     public void SetupScreenReloadsGameOptionsAfterSavingFirstRunSettings()
     {

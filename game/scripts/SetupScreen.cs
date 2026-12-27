@@ -73,7 +73,7 @@ public partial class SetupScreen : Control
             backdrop = new StartupBackdrop(showProgress: !ask && !quick);
             AddChild(backdrop);
             if (ask) ShowLanguagePick(() => ThenQuickSetup(() => PrepareUiCode(false)));
-            else if (quick) ThenQuickSetup(() => PrepareUiCode(false));
+            else if (quick) CallDeferred(nameof(QuickSetupThenUiCode));      // the root takes no new child while this node is entering
             else CallDeferred(nameof(PrepareUiCode), false);
             return;
         }
@@ -231,6 +231,9 @@ public partial class SetupScreen : Control
         if (!QuickSetupDue()) { next(); return; }
         Ui.QuickSetup.Open(next);
     }
+
+    /// <summary>A start whose quick setup was left open in the last run.</summary>
+    void QuickSetupThenUiCode() => ThenQuickSetup(() => PrepareUiCode(false));
 
     /// <summary>The language pick over the backdrop; the choice is saved with the data set (GameOptions.ConfirmLanguage), then <paramref name="next"/>.</summary>
     void ShowLanguagePick(System.Action next)
