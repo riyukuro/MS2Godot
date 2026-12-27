@@ -41,9 +41,14 @@ public partial class SkillPointNoticeDriver : Node
     Ms2.Ui.Hud.SkillBookTreeController Book() => (Ms2.Ui.Hud.SkillBookTreeController)hud.GetType().GetField("skillBook", Private).GetValue(hud);
     bool BookUp() => Book() is { IsClosed: false };
 
-    /// <summary>The movie's skill point button, or null while the toast is not up.</summary>
+    /// <summary>The toast's skill point button (the movie's, or the place on the one the engine draws), or null while the toast is not up.</summary>
     object Button()
     {
+        if (rn.Native is { } part)
+        {
+            var b = Ms2.Ui.Hud.NativeRewardNotify.Button;
+            return part.At(b.X + b.W / 2, b.Y + b.H / 2);
+        }
         var host = rn.Host;
         var button = host.Get(host.Get(host.Entity, "m_notify"), "m_levelUp");
         return Ms2.Avm2.Rt.IsNullish(button) ? null : button;
@@ -53,6 +58,7 @@ public partial class SkillPointNoticeDriver : Node
     bool Press()
     {
         if (Button() is not { } button) return false;
+        if (rn.Native is { } part) { part.Press(button); return true; }
         var host = rn.Host;
         host.Invoke(button, "dispatchEvent", host.RT.Construct(host.RT.GetClass("scaleform.clik.events.ButtonEvent"), new object[] { "buttonClick" }));
         host.Invoke(button, "dispatchEvent", host.RT.Construct(host.RT.GetClass("flash.events.MouseEvent"), new object[] { "click" }));

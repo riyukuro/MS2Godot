@@ -181,6 +181,7 @@ public partial class PhoneWindows
             if (!window || TouchDisplay.Keyboard(GetViewport()) > 0f) return;
         }
         if (CloseOverTalk()) return;
+        if ((front == null || Gone(front)) && HudScene.NoticeBack?.Invoke() == true) return;
         SendKey(true);
         SendKey(false);
     }

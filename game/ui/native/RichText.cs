@@ -28,6 +28,7 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
         public float Width, Baseline;      // the baseline under the first line's top
         public float Bottom;               // where it ends under the first line's top, without its leading
         public float Drop;                 // how much lower a field that draws its lines itself puts the baseline
+        public float Sunk;                 // how much lower a label puts it: only with LetterLine.AsTheMovies
         public float Shown;                // the width a centred or right-aligned line is placed by: no spaces at its end
         public float Top, Height;          // its place in the block, without the room under it
         public int From, To;               // its chars in the block's text
@@ -54,7 +55,7 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
 
     /// <summary>How much lower than a plain line the first line is drawn: a field that draws its lines itself keeps the half pixel a label rounds away.</summary>
     internal float Lower(PaintStyle style) =>
-        Lines.Length > 0 && ByLine(style.Shadow && style.ShadowColor.A > 0 && style.Blur <= 0, style.Align == HorizontalAlignment.Left, false) ? Lines[0].Drop : 0;
+        Lines.Length == 0 ? 0 : ByLine(style.Shadow && style.ShadowColor.A > 0 && style.Blur <= 0, style.Align == HorizontalAlignment.Left, false) ? Lines[0].Drop : 0;
 
     public int Count => Lines.Length;
     int Ms2.Ui.Hud.ILaidText.LineCount => Lines.Length;
@@ -74,13 +75,13 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
     public string Text { get; internal set; } = "";
     internal Link[] Links = System.Array.Empty<Link>();
 
-    /// <summary>Where its last line with room in <paramref name="height"/> ends. A text field draws a line only whole, half a
+    /// <summary>How many of its lines have room in <paramref name="height"/>. A text field draws a line only whole, half a
     /// gutter over its room at most; its first line always shows.</summary>
-    internal float WholeLines(float height)
+    internal int WholeLines(float height)
     {
         int n = 1;
         while (n < Lines.Length && Lines[n].Bottom <= height + 1) n++;
-        return Lines[n - 1].Bottom;
+        return n;
     }
 
     /// <summary>The lines from the first one on that have room in <paramref name="height"/>, as the movie's field shows them.</summary>
@@ -414,16 +415,16 @@ public sealed partial class TextPainter
                             });
                     if (text[at] != ' ') shown = pen;
                 }
-                float stands = drop;
+                float stands = drop, sunk = 0;
                 if (LetterLine.AsTheMovies)
                 {
                     using var plain = new TextLine();
                     if (sized) plain.AddString(text.Substring(from, Math.Max(0, to - from)), font, ramp);
                     var (lower, half) = own.Lowered(ts, sized ? plain.GetRid() : line, fontHeight);
-                    stands = (lower + half) * k;
+                    (stands, sunk) = ((lower + half) * k, lower * k);
                 }
                 ts.FreeRid(line);
-                lines.Add(new RichText.Line { Glyphs = TakeGlyphs(), Width = pen, Shown = shown, Drop = stands, Baseline = top + asc / 20 - fieldAscent,
+                lines.Add(new RichText.Line { Glyphs = TakeGlyphs(), Width = pen, Shown = shown, Drop = stands, Sunk = sunk, Baseline = top + asc / 20 - fieldAscent,
                     Top = top, Height = height / 20, Bottom = top + height / 20, From = from, To = to });
                 widest = Math.Max(widest, pen);
                 bottom = top + height / 20;
@@ -449,10 +450,11 @@ public sealed partial class TextPainter
     /// stretches the block as a whole. <paramref name="top"/> is where the item's own top is on the screen, in its pixels, when that is
     /// not a whole one: an underline is one row of the screen. <paramref name="partOfMore"/>: the
     /// block is one of several the movie has in one field, which places one line as it places many. <paramref name="twips"/>: how wide a unit of
-    /// the field is when only the field, not its text, is stretched; lines are placed to a twentieth of it.</summary>
+    /// the field is when only the field, not its text, is stretched; lines are placed to a twentieth of it.
+    /// <paramref name="rows"/>: only its first so many lines.</summary>
     public void Draw(Rid ci, PaintStyle style, RichText block, Rect2 field, Vector2 start, Color color, List<Texture2D> pages,
         HorizontalAlignment? align = null, float shrink = 1, float lower = 0, Vector2? stretch = null, float top = 0, bool partOfMore = false,
-        float twips = 1)
+        float twips = 1, int rows = int.MaxValue)
     {
         if (block.Lines.Length == 0) return;
         int ramp = (int)TextNode.CachedSize(style.Size * Scale, false);
@@ -470,18 +472,19 @@ public sealed partial class TextPainter
         var own = stretch ?? Vector2.One;
         var at = new Placed(ci, field.Position + (room + (label - room) * shrink + new Vector2(0, lower)) * own, shrink * own, engine, byLine, top, pages);
         float inner = (field.Size.X / own.X - 2 * Gutter) / shrink;
-        // the movie moves the label of a single line as a whole (TextNode's lineShift): its glyphs keep their steps from each other
-        bool whole = block.Lines.Length == 1 && !byLine;
+        // the movie moves the label of a single line as a whole (TextNode's lineShift), also when it draws the glyphs itself: they keep their steps from each other
+        bool whole = block.Lines.Length == 1 && !partOfMore;
         if (whole) at = at with { At = at.At + new Vector2(Slack(block.Lines[0], to, inner, 0, twips) * at.Size.X, 0) };
         float Start(RichText.Line line) => whole ? 0 : Slack(line, to, inner, exact ? 0 : k, twips);
         var ts = TextServerManager.GetPrimaryInterface();
+        var shown = block.Lines.AsSpan(0, Math.Min(rows, block.Lines.Length));
         if (shadow)
         {
-            foreach (var line in block.Lines)
+            foreach (var line in shown)
                 Pass(ts, at, block, line, style, Start(line), style.ShadowColor, true);
             block.Shadowed = true;
         }
-        foreach (var line in block.Lines)
+        foreach (var line in shown)
             Pass(ts, at, block, line, style, Start(line), color, false);
         RenderingServer.CanvasItemAddSetTransform(ci, Transform2D.Identity);
     }
@@ -534,7 +537,7 @@ public sealed partial class TextPainter
     void Pass(TextServer ts, in Placed to, RichText block, RichText.Line line, PaintStyle style, float x, Color color, bool shadow)
     {
         var ci = to.Item;
-        float set = 0, y = to.Baseline + line.Baseline + (to.ByLine ? line.Drop : 0);                      // set: the scale the item's transform holds now
+        float set = 0, y = to.Baseline + line.Baseline + (to.ByLine ? line.Drop : line.Sunk);    // set: the scale the item's transform holds now
         Vector2 corner = to.At, size = to.Size;
         void Units(float units) => RenderingServer.CanvasItemAddSetTransform(ci, new Transform2D(new Vector2(units * size.X, 0), new Vector2(0, units * size.Y), corner));
         foreach (ref readonly var g in line.Glyphs.AsSpan())
