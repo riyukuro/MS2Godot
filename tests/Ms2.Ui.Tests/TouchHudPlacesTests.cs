@@ -474,6 +474,24 @@ public class TouchHudPlacesTests
         foreach (var o in new[] { P.ChatLine, P.QuestStrip, P.SidePopup }) Assert.That(Overlap(p, P.Notice, o), Is.False, $"at {p.Y(P.Notice):0} it lies on {o}");
     }
 
+    /// <summary>As wide as a finger, the handle reaches over the resting stick's edge: it stands there beside the open menu, as the stick
+    /// starts wherever a thumb lands, and still on no quest and no icon.</summary>
+    [TestCase(3120, 1440, 512, 1f, 141.1f, 228.8f, false), TestCase(2400, 1080, 405, 1.5f, 111.6f, 171.6f, false), TestCase(1280, 720, 210, 1.4f, 57.9f, 114.4f, false)]
+    [TestCase(3120, 1440, 512, 1f, 141.1f, 228.8f, true), TestCase(2400, 1080, 405, 1.5f, 111.6f, 171.6f, true), TestCase(1280, 720, 210, 1.4f, 57.9f, 114.4f, true)]
+    public void The_notices_handle_as_wide_as_a_finger_has_a_place(int width, int height, int dpi, float unit, float w, float h, bool left)
+    {
+        var s = new Screen("a phone with its camera at the left", width, height, dpi, unit, L: 145, Side: 145);
+        var l = new TouchLayout();
+        l.Resolve(s.W, s.H, s.Dpi, s.Size, left, s.L, 0, s.R, 0, new TouchFloor(s.Unit, true, s.Side, 268f, 210f), compact: true);
+        var p = new TouchHudPlaces();
+        // the open menu puts the side talk away, and for a left hand the quests, which stand right over its buttons
+        Round(p, l, s, boss: false, free: true, compact: true, outer: true, popupW: 0f, strip: left ? 0f : 28f);
+        p.Set(P.Notice, 145.3f, (height - h) / 2f, w, h);
+        p.Resolve(l, unit);
+        Assert.That(p.HasPlace(P.Notice), Is.True, "it is folded away");
+        foreach (var o in new[] { P.ChatLine, P.QuestStrip, P.SidePopup, P.MenuIcons, P.MenuRow }) Assert.That(Overlap(p, P.Notice, o), Is.False, $"at {p.Y(P.Notice):0} it lies on {o}");
+    }
+
     /// <summary>The two phones the fault was seen on have the room.</summary>
     [TestCase(2400, 1080), TestCase(1280, 720)]
     public void The_right_hand_has_room_for_the_side_talk(int width, int height)

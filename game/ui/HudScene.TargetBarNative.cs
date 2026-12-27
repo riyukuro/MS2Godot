@@ -83,6 +83,12 @@ public partial class HudScene
         ShowKillCount();
         ShowRandomCoupon();
         ShowCastBar();
+        ShowSystemText();
+        ShowTopLayer();
+        ShowCommunityPopup();
+        ShowWhisperNotify();
+        ShowRewardNotify();
+        ShowNotice();
         ShowChat();
         ShowMinimap();
         ShowExpBars();
@@ -93,6 +99,8 @@ public partial class HudScene
         ShowMailWindows();
         ShowGuildWindow();
         ShowGuildHouseWindow();
+        ShowTokenPocket();
+        ShowKeySettingSelect();
         ShowPlainWindows();
         ShowSystemMenuWindow();
         ShowRevivalWindows();

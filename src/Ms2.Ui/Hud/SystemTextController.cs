@@ -71,12 +71,10 @@ public sealed class SystemTextController : UiController
     readonly SortedDictionary<int, uint> timed = new();     // m_88: type -> expiry tick (std::map<int, unsigned int>)
     readonly List<int> expiredTimed = new();
 
-    // Cached movie clips, slots, and private AS3 hooks (populated once on OnLoadComplete for zero-allocation per-frame Process).
-    AsTimer movieTimer;
-    AsMovieClip warnClip, questClip, infoClip, info2Clip, warn2Clip, letterClip;
-    AsArray warnQueueArr, infoQueueArr, info2QueueArr, warn2QueueArr, letterQueueArr;
-    int rollingCompleteSlot = -1, warnStep1Slot = -1, warnStep2Slot = -1;
-    MethodImpl onWarningTimerMethod;
+    /// <summary>What shows the lines; null while nothing is loaded.</summary>
+    ISystemLines lines;
+    /// <summary>The lines drawn without the movie; null while the movie shows them.</summary>
+    public NativeSystemText Native => lines as NativeSystemText;
     bool lastClassic;
 
     // Independent warning state (enhanced mode).
@@ -96,34 +94,6 @@ public sealed class SystemTextController : UiController
     bool backlogActive;
 
     bool UseClassic => IsClassicBanners?.Invoke() ?? ClassicBanners;
-
-    static int SlotOf(AsObject ent, string name) =>
-        ent?.Traits?.FindAny(name) is { Kind: BindingKind.Slot } b ? b.Slot : -1;
-
-    static object ReadSlot(AsObject ent, string name)
-    {
-        int slot = SlotOf(ent, name);
-        return slot >= 0 && ent.Slots != null && slot < ent.Slots.Length ? ent.Slots[slot] : null;
-    }
-
-    static MethodImpl MethodOf(AsObject ent, string name) =>
-        ent?.Traits?.FindAny(name) is { Kind: BindingKind.Method } b ? b.Method : null;
-
-    bool IsRollingComplete
-    {
-        get
-        {
-            if (Host?.Entity is AsObject ent && rollingCompleteSlot >= 0 && ent.Slots != null && rollingCompleteSlot < ent.Slots.Length)
-                return Rt.ToBoolean(ent.Slots[rollingCompleteSlot]);
-            return questClip == null || !questClip.Playing;
-        }
-    }
-
-    void InvokeOnWarningTimer()
-    {
-        if (onWarningTimerMethod != null && Host?.Entity != null)
-            onWarningTimerMethod.Invoke(Host.Entity, Array.Empty<object>());
-    }
 
     /// <summary>
     /// Formats a warning with an <c>xN</c> repeat suffix when <paramref name="count"/> exceeds 1.
@@ -206,11 +176,6 @@ public sealed class SystemTextController : UiController
 
     void ResetEnhancedState()
     {
-        movieTimer = null;
-        warnClip = questClip = infoClip = info2Clip = warn2Clip = letterClip = null;
-        warnQueueArr = infoQueueArr = info2QueueArr = warn2QueueArr = letterQueueArr = null;
-        rollingCompleteSlot = warnStep1Slot = warnStep2Slot = -1;
-        onWarningTimerMethod = null;
         warningQueue.Clear();
         activeWarningRaw = null;
         activeWarningCount = 0;
@@ -222,32 +187,94 @@ public sealed class SystemTextController : UiController
         backlogActive = false;
     }
 
-    void CacheMovieRefs()
+    void TakeLines()
     {
-        ResetEnhancedState();
-        lastClassic = UseClassic;
-        if (!Loaded || Host.Entity is not AsObject ent) return;
-        movieTimer = ReadSlot(ent, "m_timer") as AsTimer;
-        warnClip = Host.Child("m_gameWarnMessage") as AsMovieClip;
-        questClip = Host.Child("m_questMessage") as AsMovieClip;
-        infoClip = Host.Child("m_gameInfoMessage") as AsMovieClip;
-        info2Clip = Host.Child("m_gameInfoMessage2") as AsMovieClip;
-        warn2Clip = Host.Child("m_gameWarnMessage2") as AsMovieClip;
-        letterClip = Host.Child("m_letterMessage") as AsMovieClip;
-        warnQueueArr = ReadSlot(ent, "m_queueGameWarning") as AsArray;
-        infoQueueArr = ReadSlot(ent, "m_queueGameInfo") as AsArray;
-        info2QueueArr = ReadSlot(ent, "m_queueGameInfo2") as AsArray;
-        warn2QueueArr = ReadSlot(ent, "m_queueGameWarning2") as AsArray;
-        letterQueueArr = ReadSlot(ent, "m_queueLetter") as AsArray;
-        rollingCompleteSlot = SlotOf(ent, "m_rollingComplete");
-        warnStep1Slot = SlotOf(ent, "m_strWarningStep1");
-        warnStep2Slot = SlotOf(ent, "m_strWarningStep2");
-        onWarningTimerMethod = MethodOf(ent, "onWarningTimer");
+        var kept = carried;
+        carried = null;
+        if (kept == null) { ResetEnhancedState(); lastClassic = UseClassic; }
+        lines = null;
+        if (!Loaded || Host.Entity is not AsObject) return;
+        lines = PartHost == null ? new MovieSystemLines(Host) : new NativeSystemText(Host, PartHost.Entity, () => TickMs());
+        if (kept != null) SayAgain(kept);
     }
 
-    string ReadWarnSlot(int slot) =>
-        Host?.Entity is AsObject ent && slot >= 0 && ent.Slots != null && slot < ent.Slots.Length
-            ? Rt.ToString(ent.Slots[slot]) : "";
+    /// <summary>What was said of each type and has not gone yet, the oldest first: the one that shows and those that wait.</summary>
+    readonly List<string>[] said = Enumerable.Range(0, AiWarning + 1).Select(static _ => new List<string>()).ToArray();
+    int emergencyOption;
+    /// <summary>The lines on the way from the movie to the native part or back: the texts, and the frame the first one is at.</summary>
+    List<(int Type, string Text, int Frame)> carried;
+
+    void Say(int type, string text, int option = 0)
+    {
+        bool plays = Plays(type);
+        int waited = lines.Waiting(type);
+        // the news end the field's name, unless it waits for them
+        if (type == Info && !plays) said[FieldName].Clear();
+        lines.Say(type, text, option);
+        if (type == Emergency) emergencyOption = option;
+        var all = said[type];
+        // the one that shows does not take turns: a new one is in its place
+        if (type is Gm or Interact or Emergency or FieldName or Quest) all.Clear();
+        else if (plays && lines.Waiting(type) == waited) return;        // the same again
+        all.Add(text);
+        KeepLast(all, lines.Waiting(type) + 1);
+    }
+
+    static void KeepLast(List<string> all, int n)
+    {
+        if (all.Count > n) all.RemoveRange(0, all.Count - n);
+    }
+
+    /// <summary>
+    /// Ours: the lines are about to change between the movie and the native part, by the option: what shows and what waits goes on
+    /// there after the load, from where it is, without its sound and without being told again. A field's unload keeps nothing.
+    /// </summary>
+    public void KeepLines()
+    {
+        if (!Loaded || lines == null) return;
+        carried = new();
+        for (int type = Warning; type <= AiWarning; type++)
+        {
+            if (type is Warning or Quest) continue;
+            bool plays = Plays(type);
+            var all = said[type];
+            KeepLast(all, lines.Waiting(type) + (plays || type == FieldName && Plays(Info) ? 1 : 0));
+            for (int i = 0; i < all.Count; i++) carried.Add((type, all[i], i == 0 && plays ? lines.Frame(type) : 0));
+        }
+        if (activeWarningRaw != null) carried.Add((Warning, FormatRepeatWarning(activeWarningRaw, activeWarningCount), lines.Frame(Warning)));
+        else if (lastClassic)
+        {
+            var waiting = lines.TakeWarnings();
+            if (lines.WarningNow.Length > 0) carried.Add((Warning, lines.WarningNow, lines.Frame(Warning)));
+            foreach (string w in waiting) carried.Add((Warning, w, 0));
+        }
+        else warningStep2Active = warnTimerActive = false;      // it was leaving
+        if (Plays(Quest) && lines.QuestNow is { Length: > 0 } quest)
+        {
+            carried.Add((Quest, quest, lines.Frame(Quest)));
+            // while they roll one more waits, the last that was said
+            if (!lines.QuestRolled && said[Quest].Count > 0 && said[Quest][^1] is { Length: > 0 } waits && waits != quest) carried.Add((Quest, waits, 0));
+        }
+        else questActive = false;
+    }
+
+    // the frames in which a warning and a quest's line come to a stand, and the loop of the AI warning
+    const int WarningStandsAt = 15, QuestStandsAt = 21;
+
+    void SayAgain(List<(int Type, string Text, int Frame)> kept)
+    {
+        foreach (var (type, text, frame) in kept)
+        {
+            lines.Say(type, text, type == Emergency ? emergencyOption : 0);
+            if (!lastClassic && (type is Warning or Quest)) lines.StopClock();
+            // a line that stands does so again by coming to its last frame
+            int from = type switch { Warning => Math.Min(frame, WarningStandsAt - 1), Quest => Math.Min(frame, QuestStandsAt - 1), _ => frame };
+            if (from > 2) lines.PlayFrom(type, from);
+        }
+        if (fieldNameHidden) lines.ShowFieldName(false);
+    }
+
+    bool Plays(int type) => lines.Frame(type) > 1;
 
     void SyncBannerMode()
     {
@@ -265,15 +292,12 @@ public sealed class SystemTextController : UiController
             questActive = false;
             backlogActive = false;
             lastWarning2Text = null;
-            bool warnPlaying = warnClip != null && warnClip.Frame + 1 > 1;
-            bool questPlaying = questClip != null && questClip.Frame + 1 > 1;
-            if (warnPlaying || questPlaying) movieTimer?.start();
+            if (Plays(Warning) || Plays(Quest)) lines.StartClock();
             return;
         }
-        StopMovieTimer();
+        lines.StopClock();
         uint now = TickMs();
-        string step1 = ReadWarnSlot(warnStep1Slot);
-        string step2 = ReadWarnSlot(warnStep2Slot);
+        string step1 = lines.WarningNow, step2 = lines.WarningBefore;
         if (step1.Length > 0)
         {
             activeWarningRaw = step1;
@@ -282,7 +306,7 @@ public sealed class SystemTextController : UiController
             warnTimerActive = true;
             warnDeadlineMs = unchecked(now + WarningHoldMs);
         }
-        else if (step2.Length > 0 || (warnClip != null && warnClip.Frame + 1 > 1))
+        else if (step2.Length > 0 || Plays(Warning))
         {
             activeWarningRaw = null;
             activeWarningCount = 0;
@@ -290,11 +314,10 @@ public sealed class SystemTextController : UiController
             warnTimerActive = true;
             warnDeadlineMs = unchecked(now + WarningFadeHoldMs);
         }
-        if (warnQueueArr != null && warnQueueArr.Items.Count > 0)
+        if (lines.TakeWarnings() is { Count: > 0 } waiting)
         {
-            for (int i = 0; i < warnQueueArr.Items.Count; i++)
+            foreach (string queued in waiting)
             {
-                string queued = Rt.ToString(warnQueueArr.Items[i]);
                 if (queued.Length == 0 || queued == activeWarningRaw) continue;
                 bool dup = false;
                 for (int j = 0; j < warningQueue.Count; j++)
@@ -302,22 +325,16 @@ public sealed class SystemTextController : UiController
                 if (!dup && warningQueue.Count < MaxWarningQueue)
                     warningQueue.Add(queued);
             }
-            warnQueueArr.Items.Clear();
             if (warningQueue.Count > 0 && !warnTimerActive)
             {
                 warnTimerActive = true;
                 warnDeadlineMs = now;
             }
         }
-        questActive = questClip != null && questClip.Frame + 1 > 1;
+        questActive = Plays(Quest);
         if (questActive) questDeadlineMs = unchecked(now + QuestHoldMs);
-        backlogActive = (infoClip != null && infoClip.Frame + 1 > 1)
-            || (letterClip != null && letterClip.Frame + 1 > 1)
-            || (info2Clip != null && info2Clip.Frame + 1 > 1)
-            || (warn2Clip != null && warn2Clip.Frame + 1 > 1);
+        backlogActive = Plays(Info) || Plays(Letter) || Plays(Info2) || Plays(Warning2);
     }
-
-    void StopMovieTimer() => movieTimer?.stop();
 
     /// <summary>
     /// vfunc_3 (@0x141b15e80, uisystemtext.cpp:225) after UIHeadUpDisplay::vfunc_3's unload: the parked message is
@@ -329,6 +346,10 @@ public sealed class SystemTextController : UiController
         parkedText = "";
         parkedType = 0;
         ResetEnhancedState();
+        // ours: a timed line of the old field would take the first one of the new field with it
+        timed.Clear();
+        carried = null;
+        foreach (var all in said) all.Clear();
     }
 
     /// <summary>The parked message (m_70, m_78), for the tests.</summary>
@@ -348,8 +369,8 @@ public sealed class SystemTextController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        CacheMovieRefs();
-        fieldNameHidden = false;        // a new movie shows it
+        if (carried == null) fieldNameHidden = false;        // a new movie shows it
+        TakeLines();
         if (parkedType == 0) return;
         if (parkedType == AiWarning)
         {
@@ -370,7 +391,7 @@ public sealed class SystemTextController : UiController
     /// </summary>
     public void Process()
     {
-        if (!Loaded) return;
+        if (!Loaded || lines == null) return;
         SyncBannerMode();
         bool hasTimed = timed.Count > 0;
         bool hasEnhanced = !lastClassic && (warnTimerActive || questActive || questQueue.Count > 0 || backlogActive);
@@ -385,7 +406,7 @@ public sealed class SystemTextController : UiController
             for (int i = 0; i < expiredTimed.Count; i++)
             {
                 int type = expiredTimed[i];
-                if (type == AiWarning) Host.Invoke("onAiWarningMessage");
+                if (type == AiWarning) lines.EndAiWarning();
                 timed.Remove(type);
             }
         }
@@ -405,13 +426,13 @@ public sealed class SystemTextController : UiController
         {
             string next = warningQueue[0];
             warningQueue.RemoveAt(0);
-            bool hadStep1 = ReadWarnSlot(warnStep1Slot).Length > 0;
+            bool hadStep1 = lines.WarningNow.Length > 0;
             activeWarningRaw = next;
             activeWarningCount = 1;
             warningStep2Active = hadStep1;
-            Host.Invoke(Host.Entity, "appendWarningMessage", next);
-            StopMovieTimer();
-            if (hadStep1) InvokeOnWarningTimer();
+            Say(Warning, next);
+            lines.StopClock();
+            if (hadStep1) lines.RollWarnings();
             warnDeadlineMs = unchecked(now + (warningQueue.Count > 0 ? WarningBacklogHoldMs : WarningHoldMs));
             if (next.Length > 0) MessageShown?.Invoke(next);
             return;
@@ -421,7 +442,7 @@ public sealed class SystemTextController : UiController
             activeWarningRaw = null;
             activeWarningCount = 0;
             warningStep2Active = true;
-            InvokeOnWarningTimer();
+            lines.RollWarnings();
             warnDeadlineMs = unchecked(now + WarningFadeHoldMs);
             return;
         }
@@ -430,8 +451,8 @@ public sealed class SystemTextController : UiController
             warningStep2Active = false;
             warnTimerActive = false;
             // First tick clears step2 text; second sees emptyWarning() == true and stops m_gameWarnMessage on frame 1.
-            InvokeOnWarningTimer();
-            InvokeOnWarningTimer();
+            lines.RollWarnings();
+            lines.RollWarnings();
         }
         else
         {
@@ -442,48 +463,44 @@ public sealed class SystemTextController : UiController
     void AdvanceQuest(uint now)
     {
         if (questQueue.Count == 0 && (!questActive || !TickReached(now, questDeadlineMs))) return;
-        if (!IsRollingComplete) return;
+        if (!lines.QuestRolled) return;
         if (questQueue.Count > 0)
         {
             string next = questQueue[0];
             questQueue.RemoveAt(0);
-            Host.Invoke(Host.Entity, "appendQuestMessage", next);
-            StopMovieTimer();
+            Say(Quest, next);
+            lines.StopClock();
             questActive = true;
             questDeadlineMs = unchecked(now + QuestHoldMs);
             if (next.Length > 0) MessageShown?.Invoke(next);
             return;
         }
         if (!questActive || !TickReached(now, questDeadlineMs)) return;
-        Host.Invoke(Host.Entity, "appendQuestMessage", "", true);
-        StopMovieTimer();
-        int frame = questClip != null ? questClip.Frame + 1 : 1;
-        if (frame <= 1) questActive = false;
+        lines.RollQuests();
+        lines.StopClock();
+        if (!Plays(Quest)) questActive = false;
         else questDeadlineMs = unchecked(now + QuestFadeHoldMs);
     }
 
     void AccelerateBacklogs()
     {
         bool any = false;
-        any |= CheckBacklogClip(infoClip, infoQueueArr, InfoHoldBacklog2, InfoHoldBacklog1, InfoFadeFrame);
-        any |= CheckBacklogClip(letterClip, letterQueueArr, LetterHoldBacklog2, LetterHoldBacklog1, LetterFadeFrame);
-        any |= CheckBacklogClip(info2Clip, info2QueueArr, Info2HoldBacklog2, Info2HoldBacklog1, Info2FadeFrame);
-        bool warn2Playing = CheckBacklogClip(warn2Clip, warn2QueueArr, Warn2HoldBacklog2, Warn2HoldBacklog1, Warn2FadeFrame);
+        any |= CheckBacklog(Info, InfoHoldBacklog2, InfoHoldBacklog1, InfoFadeFrame);
+        any |= CheckBacklog(Letter, LetterHoldBacklog2, LetterHoldBacklog1, LetterFadeFrame);
+        any |= CheckBacklog(Info2, Info2HoldBacklog2, Info2HoldBacklog1, Info2FadeFrame);
+        bool warn2Playing = CheckBacklog(Warning2, Warn2HoldBacklog2, Warn2HoldBacklog1, Warn2FadeFrame);
         if (!warn2Playing) lastWarning2Text = null;
         any |= warn2Playing;
         if (!any) backlogActive = false;
     }
 
-    bool CheckBacklogClip(AsMovieClip clip, AsArray queue, int holdAt2, int holdAt1, int fadeFrame)
+    bool CheckBacklog(int type, int holdAt2, int holdAt1, int fadeFrame)
     {
-        if (clip == null) return false;
-        int frame = clip.Frame + 1;
+        int frame = lines.Frame(type);
         if (frame <= 1) return false;
-        int pending = queue?.Length ?? 0;
-        if (pending >= 2 && frame >= holdAt2 && frame < fadeFrame)
-            Host.Invoke(clip, "gotoAndPlay", fadeFrame);
-        else if (pending == 1 && frame >= holdAt1 && frame < fadeFrame)
-            Host.Invoke(clip, "gotoAndPlay", fadeFrame);
+        int pending = lines.Waiting(type);
+        if (pending >= 2 && frame >= holdAt2 && frame < fadeFrame || pending == 1 && frame >= holdAt1 && frame < fadeFrame)
+            lines.PlayFrom(type, fadeFrame);
         return true;
     }
 
@@ -494,34 +511,8 @@ public sealed class SystemTextController : UiController
         if (activeWarningRaw != null && activeWarningRaw == filtered)
         {
             activeWarningCount++;
-            string display = FormatRepeatWarning(filtered, activeWarningCount);
-            if (warnClip != null)
-            {
-                string plainStep1 = display;
-                var step1 = Host.Child("step1", warnClip) as AsDisplayObject;
-                if (step1 != null)
-                {
-                    var tf1 = Host.Child("textField", step1);
-                    if (tf1 != null)
-                    {
-                        Host.Set(tf1, "htmlText", display);
-                        if (tf1 is AsTextField asTf) plainStep1 = asTf.Text ?? "";
-                    }
-                }
-                var step2 = Host.Child("step2", warnClip) as AsDisplayObject;
-                if (step2 != null)
-                {
-                    var tf2 = Host.Child("textField", step2);
-                    if (tf2 != null) Host.Set(tf2, "htmlText", "");
-                }
-                if (Host.Entity is AsObject ent && ent.Slots != null)
-                {
-                    if (warnStep1Slot >= 0 && warnStep1Slot < ent.Slots.Length) ent.Slots[warnStep1Slot] = plainStep1;
-                    if (warnStep2Slot >= 0 && warnStep2Slot < ent.Slots.Length) ent.Slots[warnStep2Slot] = "";
-                }
-                Host.Invoke(warnClip, "gotoAndPlay", 2);
-            }
-            StopMovieTimer();
+            lines.RenewWarning(FormatRepeatWarning(filtered, activeWarningCount));
+            lines.StopClock();
             warningStep2Active = false;
             warnTimerActive = true;
             if (warningQueue.Count == 0)
@@ -533,8 +524,8 @@ public sealed class SystemTextController : UiController
             activeWarningRaw = filtered;
             activeWarningCount = 1;
             warningStep2Active = false;
-            Host.Invoke(Host.Entity, "appendWarningMessage", filtered);
-            StopMovieTimer();
+            Say(Warning, filtered);
+            lines.StopClock();
             warnTimerActive = true;
             warnDeadlineMs = unchecked(now + WarningHoldMs);
             MessageShown?.Invoke(filtered);
@@ -552,10 +543,10 @@ public sealed class SystemTextController : UiController
     void ShowQuestEnhanced(string filtered)
     {
         uint now = TickMs();
-        if (IsRollingComplete && questQueue.Count == 0)
+        if (lines.QuestRolled && questQueue.Count == 0)
         {
-            Host.Invoke(Host.Entity, "appendQuestMessage", filtered);
-            StopMovieTimer();
+            Say(Quest, filtered);
+            lines.StopClock();
             questActive = true;
             questDeadlineMs = unchecked(now + QuestHoldMs);
             if (filtered.Length > 0) MessageShown?.Invoke(filtered);
@@ -602,9 +593,9 @@ public sealed class SystemTextController : UiController
     /// </summary>
     public void HideFieldName(bool hide)
     {
-        if (hide == fieldNameHidden || !Loaded || Host.Child("m_fieldMessage") is not { } clip) return;
+        if (hide == fieldNameHidden || lines == null) return;
         fieldNameHidden = hide;
-        Host.Set(clip, "visible", !hide);
+        lines.ShowFieldName(!hide);
     }
 
     /// <summary>
@@ -645,19 +636,11 @@ public sealed class SystemTextController : UiController
             parkedText = text;
             return;
         }
-        string method = type switch
-        {
-            Info => "appendInfoMessage", Info2 => "appendInfoMessage2",
-            Warning => "appendWarningMessage", Warning2 => "appendWarningMessage2",
-            Quest => "appendQuestMessage", Gm => "setGmMessage", FieldName => "setFieldName",
-            Letter => "appendLetterMessage", Emergency => "appendEmergencyMessage",
-            Interact => "appendInteractMessage", GuildMegaphone => "appendGuildMegaphone",
-            _ => "",
-        };
         // Scaleform's Invoke("", ...) returns false silently (chatemoticoncli.cpp:235, scenestategame.cpp:9340 pass type 0 for chat-only notices).
-        if (method.Length == 0) return;
+        if (type is < Warning or > GuildMegaphone) return;
         string filtered = ReplaceValueWords(text);
         if (type == Warning && filtered.Length > 0 && SaidByWindow?.Invoke(filtered) == true) { MessageShown?.Invoke(filtered); return; }
+        if (lines == null) TakeLines();
         SyncBannerMode();
         if (!lastClassic)
         {
@@ -665,17 +648,16 @@ public sealed class SystemTextController : UiController
             if (type == Quest) { ShowQuestEnhanced(filtered); return; }
             if (type == Warning2)
             {
-                bool playing = warn2Clip != null && warn2Clip.Frame + 1 > 1;
-                if (playing && lastWarning2Text == filtered) return;
+                if (Plays(Warning2) && lastWarning2Text == filtered) return;
                 lastWarning2Text = filtered;
-                Host.Invoke(Host.Entity, method, filtered);
+                Say(type, filtered);
                 backlogActive = true;
                 if (filtered.Length > 0) MessageShown?.Invoke(filtered);
                 return;
             }
             if (type is Info or Info2 or Letter)
             {
-                Host.Invoke(Host.Entity, method, filtered);
+                Say(type, filtered);
                 backlogActive = true;
                 if (filtered.Length > 0) MessageShown?.Invoke(filtered);
                 return;
@@ -683,10 +665,10 @@ public sealed class SystemTextController : UiController
         }
         if (type == Emergency)
         {
-            Host.Invoke(Host.Entity, method, filtered, option);
+            Say(type, filtered, option);
             SystemSound?.Invoke("emergency_notice");
         }
-        else Host.Invoke(Host.Entity, method, filtered);
+        else Say(type, filtered);
         if (filtered.Length > 0) MessageShown?.Invoke(filtered);
     }
 
@@ -708,11 +690,12 @@ public sealed class SystemTextController : UiController
         }
         if (type != AiWarning) return;
         string filtered = ReplaceValueWords(text);
-        Host.Invoke(Host.Entity, "appendAiWarningMessage", filtered);
+        if (lines == null) TakeLines();
+        Say(AiWarning, filtered);
         if (filtered.Length > 0) MessageShown?.Invoke(filtered);
         if (timed.ContainsKey(type))
         {
-            Host.Invoke("onAiWarningMessage");      // it->first == 0xc
+            lines.EndAiWarning();      // it->first == 0xc
             timed.Remove(type);
         }
         timed[type] = expiry;

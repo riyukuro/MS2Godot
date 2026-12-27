@@ -16,6 +16,7 @@ game/net/LiveSession.cs	poster.Name	1	not drawn: a log line or a lookup by the r
 game/net/NpcLayer.cs	i.PetOwner	1	not drawn: the owner's object id
 game/net/RemoteLayer.cs	gone.Name ?? ""	1	not drawn: the key of the leaving player
 game/net/RemoteLayer.cs	old.Name ?? ""	1	not drawn: the key of the leaving player
+game/scripts/AndroidFiles.cs	name	1	not a name of a player: the name of a Java class
 game/scripts/GcRecorder.cs	"# error " + ex.GetType().Name + ": " + ex.Message	1	not drawn: an exception's type in a log
 game/scripts/SkySight.cs	name	-	game data
 game/scripts/movement/PadPoll.cs	name	-	game data
@@ -39,6 +40,7 @@ game/ui/LobbyServerInfo.cs	name	-	game data
 game/ui/MessageBoxLayer.cs	name	1	the name the user typed: the refused name in the rename box
 game/ui/PadRadialView.cs	name	-	game data
 game/ui/create/CharacterCreateController.cs	s.Name ?? ""	-	game data
+game/ui/launch/PhoneFilesPage.cs	AppName	1	not a name of a player: the app's package name, in the path of its folder
 game/ui/native/BoardFilm.cs	name	-	game data
 game/ui/native/BoardFilm.cs	s?.Name	-	game data
 game/ui/native/BoardFilm.cs	resultName	-	game data
@@ -53,6 +55,7 @@ game/ui/native/NGameMenu.cs	name	-	game data
 game/ui/native/NMenuButton.cs	(Big ? "export_common_menu_big_" : "export_common_menu_") + name	-	game data
 game/ui/native/NameSignArt.cs	name	1	not a name of a player: the text field the line is drawn in
 game/ui/native/NameSignArt.cs	s.Name	1	masked before: the name tags give the sign what StreamerMode.NameTagPlayer gave
+game/ui/native/NoticeFilm.cs	name	-	game data
 game/ui/native/PhoneChatCanvas.cs	target	1	not drawn: the layer the chosen target's label is drawn on
 game/ui/native/RoomCanvas.cs	b.Missions[i].Name ?? ""	-	game data
 game/ui/native/ServerCanvas.cs	part == ServerSpot.Name ? LaunchText.Name : LaunchText.Address	1	not a name: the label of a field

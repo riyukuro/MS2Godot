@@ -239,6 +239,7 @@ public partial class QuestWindowDriver : Node
             if (args[i] == "--part") part = args[i + 1];
         }
         if (shotDir != null) DirAccess.MakeDirRecursiveAbsolute(shotDir);
+        Ui.Native.LetterLine.AsTheMovies = part == null;
         _ = Guarded();
     }
 

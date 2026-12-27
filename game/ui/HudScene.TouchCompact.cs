@@ -70,6 +70,7 @@ public partial class HudScene
             ClosePhoneFurniture();
         }
         if (open == TouchOpen.Menu) gameMenu?.EntriesSeen();
+        if (touchOpen == TouchOpen.Menu) FoldNotice();
         (touchOpen, touchMapLarge, touchPlaceLayout) = (open, null, -1);    // the parts are placed again
     }
 
@@ -77,7 +78,7 @@ public partial class HudScene
     CompactSpot TouchSpotAt(Vector2 at)
     {
         if (PhoneHelpAt(at) is var keys && keys != CompactSpot.None) return keys;
-        if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneChatAt(at) || PhoneCardAt(at) || PhoneFurnitureAt(at)) return CompactSpot.None;
+        if (!touchPlaced || !touchLayout.IsCompact || TouchListAt(at) || PhoneNoticeAt(at) || PhoneChatAt(at) || PhoneCardAt(at) || PhoneFurnitureAt(at)) return CompactSpot.None;
         if (touchHelpBox.HasPoint(at)) return CompactSpot.Help;
         if (touchMenuBox.HasPoint(at)) return CompactSpot.Menu;
         if (minimapSide?.Native is { Forced: false } map && MovieDialog.IsViewShown(minimap))
@@ -124,9 +125,9 @@ public partial class HudScene
         if (!compact) touchAway = 0;
         touchFolding = compact || phoneChatOpen || windowOver || page;
         bool menu = compact && touchOpen != TouchOpen.Menu, map = compact && touchOpen == TouchOpen.Map;
-        FoldTouchMovie(gameMenuMovie, menu);
-        FoldTouchMovie(upperHud, menu);
-        FoldTouchMovie(notice, menu || TouchAway(TouchHudPart.Notice));
+        FoldTouchMovie(gameMenuMovie, menu || noticeOver);
+        FoldTouchMovie(upperHud, menu || noticeOver);
+        FoldTouchMovie(notice, menu || !noticeOver && TouchAway(TouchHudPart.Notice));
         if (eventWidgets != null) foreach (var m in eventWidgets) FoldTouchMovie(m, menu);
         // at home: the owner's words, the house's tools and its points stand where a PC has room; here that is over the quests and the chat.
         // The page for fingers has all of it
@@ -142,11 +143,11 @@ public partial class HudScene
         FoldTouchMovie(targetBar, map || compact && TouchBossAway);
         FoldTouchMovie(killCount, map);
         FoldTouchMovie(survivalKillLogMovie, map);
-        FoldTouchMovie(partyMovie, map || TouchAway(TouchHudPart.Party));
-        FoldTouchMovie(questGuide, map || phoneChatOpen || TouchAway(TouchHudPart.Quests));
+        FoldTouchMovie(partyMovie, map || noticeOver || TouchAway(TouchHudPart.Party));
+        FoldTouchMovie(questGuide, map || phoneChatOpen || noticeOver || TouchAway(TouchHudPart.Quests));
         FoldTouchMovie(globalPortalMovie, phoneChatOpen || windowOver);       // the event's entrance stands over a left-handed chat's line
-        FoldTouchMovie(groupMessenger, map || TouchAway(TouchHudPart.GroupChat));
-        foreach (var m in messengers) FoldTouchMovie(m.Movie, map || TouchAway(TouchHudPart.Chat));
+        FoldTouchMovie(groupMessenger, map || noticeOver && Settings.TouchLeftHanded || TouchAway(TouchHudPart.GroupChat));
+        foreach (var m in messengers) FoldTouchMovie(m.Movie, map || noticeOver && Settings.TouchLeftHanded || TouchAway(TouchHudPart.Chat));
     }
 
     /// <summary>The phone's chat, a window over a phone's screen, the map's page or the player menu for fingers is open: the guide waits
@@ -271,8 +272,9 @@ public partial class HudScene
         if (touchCorner == null) return;
         // an open window is drawn over the help and gets its taps; the open chat has the place to itself, and a notice, the
         // field's name or the guide's line crosses it: the help comes when that is over
-        touchHelpBox = compact && !phoneNotices.Showing && GuideEvent is not { LineUp: true } && !fight && !phoneChatOpen && touchOpen == TouchOpen.None && touchPlaced && !Settings.TouchHelpRead
+        touchHelpBox = compact && !PhoneNoticeUp && GuideEvent is not { LineUp: true } && !fight && !phoneChatOpen && touchOpen == TouchOpen.None && touchPlaced && !Settings.TouchHelpRead
             ? TouchHelpPlace(touchCorner.HelpSize(touchLayout.PxPerMm, TouchHelpLines)) : default;
+        if (rewardToastBox.Size.X > 0f && rewardToastBox.Intersects(touchHelpBox)) touchHelpBox = default;     // a long title stands as high as the help
         if (touchHelpBox.Size.X <= 0f) touchCorner.HideHelp();
         else touchCorner.ShowHelp(touchHelpBox.Position);
         if (!compact || !touchPlaced || touchPlaces.Width(TouchHudPart.MenuRow) <= 0f || gameMenuMovie == null)

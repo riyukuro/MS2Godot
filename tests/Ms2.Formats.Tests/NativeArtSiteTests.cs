@@ -18,6 +18,8 @@ public class NativeArtSiteTests
         ["TargetBarCanvas.Ask"] = "a monster beside the place the character enters at is its target at once",
         ["KillCountCanvas.Ask"] = "its dialog is made with the HUD, and the first kill shows it at once",
         ["CastBarCanvas.Ask"] = "its dialog is made with the HUD, and the first cast shows it at once",
+        ["SystemTextCanvas.Ask"] = "the field's name comes up with the first frames of a field",
+        ["NoticeDialogCanvas.Ask"] = "the tab's handle stands at the edge from the first frame of a field",
         ["MinimapCanvas.Ask"] = "always shown",
         ["MainBarCanvas.AskBar"] = "always shown: values, slots and buttons",
         ["ExpBarCanvas.AskExp"] = "always shown",
@@ -53,7 +55,7 @@ public class NativeArtSiteTests
     /// <summary>An Ask that is no window's or part's own: it is called by another one, or a check scene's only.</summary>
     static readonly string[] Shared = { "RewardPainter.Ask", "TalkScenery.Ask", "MainInfoCanvas.Ask", "SlotRow.Ask", "MainBarCanvas.Ask", "PadCanvas.Ask", "MapPainter.Ask",
         "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask", "LapenshardFilm.Ask", "BreakCanvas.Ask", "BreakFilm.Ask", "MergeFilm.Ask",
-        "MergeCanvas.Ask", "ScrollCanvas.Ask",
+        "MergeCanvas.Ask", "ScrollCanvas.Ask", "NoticeFilm.Ask",
         "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask" };
 
     [Test]
