@@ -41,7 +41,7 @@ public sealed partial class UpperHudCanvas : NativeWindowCanvas
 
     readonly UpperHudController owner;
     readonly NativeUpperHud part;
-    DrawLayer ground, noticeRoot, line, row, below, above, hot, search, version;
+    DrawLayer ground, noticeRoot, noticeGround, lane, line, row, below, above, hot, search, version;
     PictureText time, meso, merat, notice, versionText, searchText, badgeCount;
     SweepSteps meratGain, tokenGain;
     DrawLayer meratGainAt, tokenGainAt;
@@ -124,8 +124,8 @@ public sealed partial class UpperHudCanvas : NativeWindowCanvas
 
         ground = NewLayer();
         noticeRoot = NewLayer();
-        DrawPicture(noticeRoot, pics.Stretch(NoticeGround, (float)NativeUpperHud.NoticeW, (float)NativeUpperHud.NoticeH), Vector2.Zero);
-        line = NewLayer(Clipped(noticeRoot, Lane));
+        DrawPicture(noticeGround = NewLayer(noticeRoot), pics.Stretch(NoticeGround, (float)NativeUpperHud.NoticeW, (float)NativeUpperHud.NoticeH), Vector2.Zero);
+        line = NewLayer(lane = Clipped(noticeRoot, Lane));
         (row, below) = (NewLayer(), NewLayer());
         (meratGainAt, tokenGainAt) = (NewLayer(), NewLayer());
         var lights = pics.Sweep(Gain);
@@ -211,7 +211,7 @@ public sealed partial class UpperHudCanvas : NativeWindowCanvas
             var laid = LayOut(versionText, part.Version);
             // below each other they would not stand in the middle of the higher row by themselves
             // where it begins is set by the movie: the field's own indent does not count
-            double top = part.Finger ? (NativeUpperHud.FingerButton - laid.Height) / 2 : (pics.PlaceOf(Root, VersionField)?.Y ?? 0) - Higher(versionText) / 2;
+            double top = part.Finger ? part.VersionY + (NativeUpperHud.FingerButton - laid.Height) / 2 : (pics.PlaceOf(Root, VersionField)?.Y ?? 0) - Higher(versionText) / 2;
             DrawText(version, versionText, laid, new Rect2(new Vector2((float)part.VersionX, (float)top + versionText.Rect.Position.Y), new Vector2(laid.Width + 8, laid.Height + 8)));
         }
 
@@ -260,6 +260,9 @@ public sealed partial class UpperHudCanvas : NativeWindowCanvas
         Stand(noticeRoot, 0, NativeUpperHud.NoticeY + part.Lower);
         line.Clear();
         if (part.NoticeRun.Length == 0) return;
+        float shorter = (float)(NativeUpperHud.NoticeW - part.NoticeLength);
+        RenderingServer.CanvasItemSetTransform(noticeGround.Id, new Transform2D(0, new Vector2(1 - shorter / (float)NativeUpperHud.NoticeW, 1), 0, Vector2.Zero));
+        RenderingServer.CanvasItemSetCustomRect(lane.Id, true, Lane with { Size = Lane.Size - new Vector2(shorter, 0) });
         float more = Higher(notice);
         noticeUp = more / 2;
         var laid = LayOut(notice, part.NoticeRun);

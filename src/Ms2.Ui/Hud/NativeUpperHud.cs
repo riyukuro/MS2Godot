@@ -64,7 +64,7 @@ public sealed class NativeUpperHud : NativeHudPart
     public const double NoticeY = 32, NoticeW = 500, NoticeH = 28;
     /// <summary>The sign of a running dungeon search.</summary>
     public const double SearchX = 1, SearchY = 64, SearchW = 212, SearchH = 34;
-    /// <summary>The most it takes on a phone: two rows of buttons, the notice's line and the sign of a search.</summary>
+    /// <summary>The most it takes on a phone: two rows, the notice's line and the sign of a search, or three rows.</summary>
     public const double Tallest = 2 * FingerButton + SearchY + SearchH - NoticeY;
     public const double HotX = -17, HotY = -11;
     /// <summary>The lights of a gain start this far before what was gained.</summary>
@@ -111,8 +111,10 @@ public sealed class NativeUpperHud : NativeHudPart
     public double End { get; private set; }
     /// <summary>Where the version's text begins: behind the row, or behind the amounts when the buttons stand below them.</summary>
     public double VersionX { get; private set; }
+    /// <summary>The row it stands in: that of the amounts, or the last one where only that has the room.</summary>
+    public double VersionY { get; private set; }
     public double GroundW { get; private set; }
-    /// <summary>The height of the row's ground: two rows when the buttons have their own.</summary>
+    /// <summary>The height of the row's ground: two rows when the buttons have their own, three when they need two.</summary>
     public double RowsH { get; private set; } = GroundH;
     /// <summary>How far the clock and the amounts stand below their place in the movie.</summary>
     public double TextDown => finger ? (FingerButton - GroundH) / 2 + 3 : 0;
@@ -122,7 +124,9 @@ public sealed class NativeUpperHud : NativeHudPart
     /// <summary>What the bar takes with all that is shown below it.</summary>
     public RectD Room => new(0, 0, GroundW, Searching ? SearchY + SearchH + Lower : NoticeRun.Length > 0 ? NoticeY + NoticeH + Lower : RowsH);
     /// <summary>The line of the running notice, shorter than the row above it.</summary>
-    public RectD NoticePlace => new(0, NoticeY + Lower, NoticeW, NoticeH);
+    public RectD NoticePlace => new(0, NoticeY + Lower, NoticeLength, NoticeH);
+    /// <summary>How long that line is: on a phone no longer than the room there is for the row.</summary>
+    public double NoticeLength => finger ? Math.Min(NoticeW, widest) : NoticeW;
 
     /// <summary>The buttons are for a finger.</summary>
     public bool Finger
@@ -305,7 +309,7 @@ public sealed class NativeUpperHud : NativeHudPart
             meratW = MeratText + merat.WidthOfPlain(Merat) + FieldMore;
             x += meratW + Gap;
         }
-        double step = finger ? FingerButton : Step32, y = finger ? 0 : ButtonY, amounts = x, more = 0;
+        double step = finger ? FingerButton : Step32, y = finger ? 0 : ButtonY, amounts = x, more = 0, end = 0;
         if (finger)
         {
             if (HasVersion) more = version.WidthOf(Version) + FieldMore + Gap;
@@ -316,11 +320,16 @@ public sealed class NativeUpperHud : NativeHudPart
         foreach (var b in buttons)
         {
             if (!b.Shown) continue;
+            // on a small phone not even the buttons alone have room side by side
+            if (finger && y > 0 && x > 0 && x + step > widest) (x, y) = (0, y + FingerButton);
             (b.X, b.Y) = (x, y);
             x += step;
+            end = Math.Max(end, x);
         }
-        End = finger ? x : x - Step32 + 30;
-        VersionX = finger && y > 0 ? amounts : End;
+        End = finger ? end : x - Step32 + 30;
+        (VersionX, VersionY) = finger && y > 0 ? (amounts, 0) : (End, 0);
+        // the last row has more room when the buttons take two
+        if (finger && y > 0 && amounts + more > widest && x + more <= widest) (VersionX, VersionY) = (x, y);
         GroundW = finger ? Math.Max(End, VersionX + more) : End + GroundMore;
         RowsH = finger ? y + FingerButton : GroundH;
         Mark(UpperHudMarks.Row | UpperHudMarks.Buttons | (finger ? UpperHudMarks.Notice : 0));

@@ -47,6 +47,23 @@ public class UpperHudPlaceTests
         Assert.That(UpperHudPlace.Of(screen, 1, [quests, chat], [new(1200, 20, 700, 120), new(1300, 160, 500, 200)]).Y, Is.GreaterThan(360));
     }
 
+    /// <summary>Where the lower place would lie between the stick and the buttons without room, the bar stays at the upper edge.</summary>
+    [Test]
+    public void StaysUpWhereTheLowerPlaceHasNoRoom()
+    {
+        PhoneScreen screen = new(1280, 720, 294, 60, 0, 60, 0);
+        RectD quests = new(63, 33, 357, 41), chat = new(871, 127, 347, 81), stick = new(117, 278, 229, 229), buttons = new(640, 269, 573, 413), kills = new(506, 101, 268, 80);
+        var free = UpperHudPlace.Of(screen, 1, [quests, chat, stick, buttons], []);
+        Assert.That(UpperHudPlace.Of(screen, 1, [quests, chat, stick, buttons], [kills]), Is.EqualTo(free));
+        Assert.That(free.X + free.Widest * free.Scale, Is.LessThanOrEqualTo(chat.X));
+        // a larger phone has the room: beside the buttons
+        var (large, _, _) = Phones[0];
+        RectD right = new(1908, 609, 1053, 759), left = new(256, 636, 443, 443);
+        var under = UpperHudPlace.Of(large, 1, [Phones[0].Quests, Phones[0].Chat, left, right], [new(1200, 20, 700, 240)]);
+        Assert.That(under.Y, Is.GreaterThan(260));
+        Assert.That(under.X + under.Widest * under.Scale, Is.LessThanOrEqualTo(right.X));
+    }
+
     /// <summary>The notice tab stands at the upper edge or under the quest strip, by the screen; what is lower does not count.</summary>
     [Test]
     public void MakesRoomForWhatItReachesDownTo()

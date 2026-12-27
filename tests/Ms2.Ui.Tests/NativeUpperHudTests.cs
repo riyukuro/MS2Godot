@@ -449,6 +449,92 @@ public class NativeUpperHudTests
         Assert.That(n.TakeMarks() & ~(UpperHudMarks.Frames | UpperHudMarks.NoticeAt), Is.EqualTo(UpperHudMarks.None), "the texts stay as they are drawn");
     }
 
+    /// <summary>A button that is off says nothing, whoever presses it: a pad reaches it without the mouse.</summary>
+    [Test, GameData]
+    public void AButtonThatIsOffIsNotPressed()
+    {
+        var r = new Rig(true);
+        var mode = r.C.Native[TopButton.KeyboardMode];
+        r.C.OnSkillSetMode(true);
+        r.C.Native.Press(mode);
+        Assert.That(r.Said, Is.Empty);
+        r.C.OnSkillSetMode(false);
+        r.C.Native.Press(mode);
+        Assert.That(r.Said, Is.EqualTo(new[] { "mode" }));
+    }
+
+    /// <summary>The tooltip of the merats says the new amount when they change under the mouse.</summary>
+    [Test, GameData]
+    public void TheAmountsTooltipFollowsTheAmount()
+    {
+        var r = new Rig(true);
+        r.Model.Player.MeratWallet[0] = r.Model.Player.Merats = 1234;
+        r.Model.Notify(StatusEvent.Merat, 0);
+        r.H.Player.MouseMove(r.Entity.x + r.C.Native.MeratX + 10, r.Entity.y + 20);
+        r.Frame();
+        Assert.That(r.Tip, Does.Contain("1,234"));
+        r.Model.Player.MeratWallet[0] = r.Model.Player.Merats = 5678;
+        r.Model.Notify(StatusEvent.Merat, 0);
+        r.Frame();
+        Assert.That(r.Tip, Does.Contain("5,678"));
+    }
+
+    /// <summary>For a finger the version's text takes part in what goes below the amounts, and a button's tooltip stands by its larger place.</summary>
+    [Test, GameData]
+    public void AVersionBesideTheButtonsCountsForAFinger()
+    {
+        var r = new Rig(true);
+        var n = r.C.Native;
+        (n.Finger, n.Widest) = (true, 5000);
+        n.SetVersion(false, "");
+        double row = n.End;
+        n.Widest = row + 5;
+        Assert.That(n.RowsH, Is.EqualTo(NativeUpperHud.FingerButton), "the buttons alone fit");
+        n.SetVersion(true, "a long version of the client");
+        Assert.That(n.RowsH, Is.EqualTo(2 * NativeUpperHud.FingerButton), "with the version they do not");
+        Assert.That(n.VersionX, Is.LessThan(row));
+        var maid = n[TopButton.MaidStatus];
+        r.H.Player.MouseMove(r.Entity.x + maid.X + 30, r.Entity.y + maid.Y + 30);
+        r.Frame();
+        Assert.That(r.TipAt.W, Is.EqualTo(n.PlaceOf(maid).W));
+    }
+
+    /// <summary>Where not even the buttons have room side by side they take two rows, all in reach and inside the ground.</summary>
+    [Test, GameData]
+    public void OnASmallPhoneTheButtonsTakeTwoRows()
+    {
+        var r = new Rig(true);
+        var n = r.C.Native;
+        (n.Finger, n.Widest) = (true, 5 * NativeUpperHud.FingerButton + 20);
+        var row = n.Buttons.Where(b => b.Shown).ToArray();
+        Assert.That(row.Length, Is.GreaterThan(5));
+        Assert.That(row.Max(b => b.X) + NativeUpperHud.FingerButton, Is.LessThanOrEqualTo(n.Widest));
+        Assert.That(row.Select(b => b.Y).Distinct(), Is.EqualTo(new[] { NativeUpperHud.FingerButton, 2 * NativeUpperHud.FingerButton }));
+        Assert.That(n.RowsH, Is.EqualTo(3 * NativeUpperHud.FingerButton));
+        Assert.That(n.End, Is.EqualTo(5 * NativeUpperHud.FingerButton));
+        foreach (var b in row) Assert.That(n.At(b.X + 30, b.Y + 30), Is.SameAs(b));
+        // a version with no room behind the amounts goes behind the last button
+        n.SetVersion(true, "0123456789");
+        n.Widest = Math.Max(5 * NativeUpperHud.FingerButton, n.MeratX + 40);
+        Assert.That((n.VersionX, n.VersionY), Is.EqualTo((row[^1].X + NativeUpperHud.FingerButton, row[^1].Y)));
+        Assert.That(n.GroundW, Is.LessThanOrEqualTo(n.Widest));
+    }
+
+    /// <summary>On a phone the notice's line ends where the room of the row does, with the mouse as on the picture; on a PC it is the movie's.</summary>
+    [Test, GameData]
+    public void TheNoticesLineEndsWithTheRoomOnAPhone()
+    {
+        var r = new Rig(true);
+        var n = r.C.Native;
+        r.C.SetNotice("A notice");
+        n.Widest = 440;
+        Assert.That(n.NoticePlace.W, Is.EqualTo(NativeUpperHud.NoticeW));
+        n.Finger = true;
+        Assert.That(n.NoticePlace.W, Is.EqualTo(440));
+        n.Widest = 900;
+        Assert.That(n.NoticePlace.W, Is.EqualTo(NativeUpperHud.NoticeW));
+    }
+
     /// <summary>Larger letters move the rest of the row along, and the notice is long enough for its line again.</summary>
     [Test, GameData]
     public void LargerLettersGetTheirRoom()
