@@ -53,6 +53,7 @@ game/ui/native/NGameMenu.cs	name	-	game data
 game/ui/native/NMenuButton.cs	(Big ? "export_common_menu_big_" : "export_common_menu_") + name	-	game data
 game/ui/native/NameSignArt.cs	name	1	not a name of a player: the text field the line is drawn in
 game/ui/native/NameSignArt.cs	s.Name	1	masked before: the name tags give the sign what StreamerMode.NameTagPlayer gave
+game/ui/native/NoticeFilm.cs	name	-	game data
 game/ui/native/PhoneChatCanvas.cs	target	1	not drawn: the layer the chosen target's label is drawn on
 game/ui/native/ServerCanvas.cs	part == ServerSpot.Name ? LaunchText.Name : LaunchText.Address	1	not a name: the label of a field
 src/Ms2.Ui/Accessibility/UiReader.cs	Get(it.Target, LabelName)	-	game data

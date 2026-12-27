@@ -347,6 +347,8 @@ public partial class TalkPhoneCheck : Node
         var small = new SortedDictionary<int, int>();
         var bad = new List<string>();
         var most = new SortedDictionary<(int, int), int>();
+        // a name may have the sign of a cut text itself, also before a space at its end
+        static string Words(string name) => string.Join(' ', name.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
         void Look(PhoneArea a, string what)
         {
             window.Settle();
@@ -363,7 +365,7 @@ public partial class TalkPhoneCheck : Node
                     var (box, _) = ink.Where(t);
                     if (box.End.X > end + 1) bad.Add($"{what}: '{t.Text}' ends at {box.End.X:0}, not before {end:0}");
                     if (p.Kind == PhoneKind.Field && (box.Position.Y < p.Box.Y + metrics.S(8) || box.End.Y > p.Box.Bottom - metrics.S(8))) bad.Add($"{what}: '{t.Text}' leaves its card");
-                    if (t.Text.EndsWith('\u2026') && now?.Id is var id && !(id is { } known && quests.QuestName(known).EndsWith('\u2026'))) bad.Add($"{what}: cut to '{t.Text}'");
+                    if (t.Text.EndsWith('\u2026') && !(now != null && Words(quests.QuestName(now.Id)).Contains(t.Text))) bad.Add($"{what}: cut to '{t.Text}'");
                 }
             }
             if (smallest == int.MaxValue) return;

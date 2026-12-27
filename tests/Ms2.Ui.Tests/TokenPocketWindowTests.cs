@@ -300,4 +300,81 @@ public class TokenPocketWindowTests
         Assert.That(b.C.Native, Is.Null);
         b.Model.Notify(StatusEvent.TokenMoney);
     }
+
+    /// <summary>The bar moves the window, a row does not; the bar is let go once.</summary>
+    [Test, GameData]
+    public void OnlyTheBarMovesTheWindow()
+    {
+        var b = new Bench();
+        int drags = 0, drops = 0;
+        b.Pc.WindowDrag += () => drags++;
+        b.Pc.WindowDrop += () => drops++;
+        var row = TokenPocketWindow.RowBox(0);
+        double x = row.X + row.W / 2, y = row.Y + row.H / 2;
+        b.Pc.MouseDown(x, y);
+        Assert.That((drags, b.Pc.Pressed.Part), Is.EqualTo((0, default(TokenPocketHit).Part)), "a row is not held");
+        b.Pc.MouseUp(x, y);
+        Assert.That((drags, drops), Is.EqualTo((0, 0)));
+        var close = TokenPocketWindow.Close;
+        b.Pc.MouseDown(close.X + close.W / 2, close.Y + close.H / 2);
+        b.Pc.MouseGone();
+        Assert.That((drags, drops), Is.EqualTo((0, 0)), "nor does the close button");
+        b.Pc.MouseDown(40, 12);
+        b.Pc.MouseUp(40, 12);
+        b.Pc.MouseUp(40, 12);
+        Assert.That((drags, drops), Is.EqualTo((1, 1)));
+        b.Pc.MouseMove(x, y);
+        b.Pc.TakeDirty();
+        b.Pc.MouseMove(x + 1, y);
+        Assert.That(b.Pc.Dirty, Is.False, "still over the same row");
+    }
+
+    /// <summary>The page keeps its place whichever row is open, the names begin at one side, and an open row does not say its name twice.</summary>
+    [Test, GameData]
+    public void ThePageStandsStillAndTheNamesInLineWhicheverRowIsOpen()
+    {
+        var b = new Bench(phone: true);
+        b.Phone.Settle();
+        List<double> places = [], nameAt = [];
+        int told = 0;
+        foreach (int currency in AllCurrencies)
+        {
+            if (b.Row(currency) == null) continue;
+            var name = b.Row(currency).Texts[^1];
+            nameAt.Add(name.X);
+            foreach (var sign in b.Row(currency).Icons) Assert.That(name.X, Is.GreaterThanOrEqualTo(sign.Box.Right), "beside its sign");
+            b.Row(currency).Tap();
+            b.Phone.Settle();
+            Assert.That(b.Phone.Opened, Is.EqualTo(currency));
+            Assert.That(b.Told, Does.Not.StartWith(name.Text), "open " + currency);
+            if (b.Told.Length > 0) told++;
+            places.Add(b.Phone.Popup.Box.Y);
+        }
+        Assert.That(told, Is.Positive);
+        Assert.That((places.Distinct().Count(), nameAt.Distinct().Count()), Is.EqualTo((1, 1)), string.Join(", ", places) + " / " + string.Join(", ", nameAt));
+    }
+
+    /// <summary>A screen with room below the rows: the panel stands as with its longest text open, stays there and never leaves the screen.</summary>
+    [Test, GameData]
+    public void APanelWithRoomBelowKeepsItsPlaceWhenARowOpens()
+    {
+        int taller = 0;
+        for (int height = 1080; height <= 2600; height += 40)
+        {
+            var b = new Bench(phone: true, features: [], starPoint: false, screen: new PhoneScreen(3120, height, 512));
+            b.Phone.Settle();
+            var shut = b.Phone.Popup.Box;
+            foreach (int currency in AllCurrencies)
+            {
+                if (b.Row(currency) == null) continue;
+                b.Row(currency).Tap();
+                b.Phone.Settle();
+                var box = b.Phone.Popup.Box;
+                Assert.That(box.Y, Is.EqualTo(shut.Y), $"{height} open {currency}");
+                Assert.That(box.Bottom, Is.LessThanOrEqualTo(b.Phone.M.SafeBottom - b.Phone.M.Gap), $"{height} open {currency}");
+                if (box.H > shut.H) taller++;
+            }
+        }
+        Assert.That(taller, Is.Positive);
+    }
 }

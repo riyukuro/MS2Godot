@@ -50,4 +50,25 @@ public class TickerPlaceTests
             Assert.That(box.Y, Is.Positive);
         }
     }
+
+    /// <summary>A wide chat line has a wide ticker under it, a larger one ends where the chat line does.</summary>
+    [Test]
+    public void IsInLineWithTheChatLineAtItsOuterEdge()
+    {
+        var wide = new RectD(2200, 182, 900, 141);
+        var box = Box(TickerPlace.Of(Large, 1, wide, default, default));
+        Assert.That((box.X, box.W), Is.EqualTo((2200d, 900d)).Using<double>((a, b) => Math.Abs(a - b) <= 1 ? 0 : 1));
+        box = Box(TickerPlace.Of(Large, 4, Chat, default, default));
+        Assert.That(box.W, Is.GreaterThan(Chat.W + 100));
+        Assert.That(box.X + box.W, Is.EqualTo(Chat.X + Chat.W).Within(1));
+    }
+
+    /// <summary>Buttons up to the upper edge do not push it off the screen.</summary>
+    [Test]
+    public void StaysOnTheScreen()
+    {
+        var place = TickerPlace.Of(Large, 1, Chat, default, new RectD(2100, 60, 1000, 1300));
+        var box = Box(place);
+        Assert.That(box.Y + box.H / 2 - place.Reach * place.Scale / 2, Is.GreaterThanOrEqualTo(-1));
+    }
 }

@@ -22,13 +22,17 @@ public partial class HudScene
     void CommunityPopupSlot(Control ui)
     {
         ui.AddChild(communityPopupSlot = new DepthSlot { Name = "uicommunitypopup", Layer = Ms2.Ui.CommonDepth.Damage, MouseFilter = Control.MouseFilterEnum.Ignore });
-        CommunityPopup ??= new Ms2.Ui.Hud.CommunityPopupController
+        if (CommunityPopup == null)
         {
-            LoadMovie = LoadCommunityPopup,
-            UnloadMovie = UnloadCommunityPopup,
-            OpenUrl = NavigatePopup,   // UIWebBrowserPopup (0x4f40) Navigate(url, 1)
-            TickMs = () => (uint)Time.GetTicksMsec(),
-        };
+            CommunityPopup = new Ms2.Ui.Hud.CommunityPopupController
+            {
+                LoadMovie = LoadCommunityPopup,
+                UnloadMovie = UnloadCommunityPopup,
+                OpenUrl = NavigatePopup,   // UIWebBrowserPopup (0x4f40) Navigate(url, 1)
+                TickMs = () => (uint)Time.GetTicksMsec(),
+            };
+            CommunityPopup.MessageShown += GameTts.SpeakNotice;
+        }
         if (communityPopup != null && !IsInstanceValid(communityPopup)) communityPopup = null;
         if (CommunityPopup.IsOpen && communityPopup == null) LoadCommunityPopup();
     }

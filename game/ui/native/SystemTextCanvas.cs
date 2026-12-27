@@ -199,7 +199,7 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas, INoticeLetter
     static bool ShrinksRows(int type, PictureText field) => field.Style.Wrap && type is not (SystemTextController.Letter or SystemTextController.FieldName);
 
     /// <summary>A text's field as a phone has it, null for the client's.</summary>
-    PictureText? FittedOf(int type, NoticeFilm.Words w)
+    PictureText FittedOf(int type, NoticeFilm.Words w)
     {
         if (lines.PhoneRoom == null || !NativePhoneNotices.IsFitted(type)) return null;
         var at = phone.Of(type, Array.IndexOf(Of(type).Texts, w), out _);
