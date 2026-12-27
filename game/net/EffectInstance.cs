@@ -19,7 +19,7 @@ static class FxParam
         HasDark = "has_dark", DarkTex = "dark_tex", DarkR0 = "dark_r0", DarkR1 = "dark_r1", DarkUv2 = "dark_uv2", DarkClamp = "dark_clamp", DarkFilter = "dark_filter",
         HasDecal = "has_decal", DecalTex = "decal_tex", DecalR0 = "decal_r0", DecalR1 = "decal_r1", DecalUv2 = "decal_uv2", DecalClamp = "decal_clamp", DecalFilter = "decal_filter",
         CbDanger = "cb_danger", OpacityGroup = "fx_opacity_group",
-        PixelLit = "pixel_lit", SpecularOn = "specular_on", MatSpecular = "mat_specular", SpecPower = "spec_power", HasNormal = "has_normal", NormalClamp = "normal_clamp", NormalFilter = "normal_filter",
+        SpecularOn = "specular_on", MatSpecular = "mat_specular", SpecPower = "spec_power", HasNormal = "has_normal", NormalClamp = "normal_clamp", NormalFilter = "normal_filter",
         HasGloss = "has_gloss", GlossR0 = "gloss_r0", GlossR1 = "gloss_r1", GlossClamp = "gloss_clamp", GlossFilter = "gloss_filter", HasHair = "has_hair", HairTex = "hair_tex",
         HasEnv = "has_env", EnvTex = "env_tex", EnvU = "env_u", EnvV = "env_v", HasCtrl = "has_ctrl", CtrlTex = "ctrl_tex", Glass = "glass", SoftDepth = "soft_depth";
     public static readonly StringName[] DyeColor = { "color0", "color1", "color2" };
@@ -544,7 +544,9 @@ void vertex() {
     surf_normal = lit_normals ? mat3(MODEL_MATRIX) * NORMAL : vec3(0.0);
     surf_tangent = mat3(MODEL_MATRIX) * TANGENT; surf_binormal = mat3(MODEL_MATRIX) * BINORMAL;
     vec3 la = vec3(0.0), ld = vec3(0.0), ls = vec3(0.0);
-    if (!pixel_lit) light_vert(fog_world, lit_normals ? normalize(surf_normal) : vec3(0.0), INV_VIEW_MATRIX[3].xyz, CAMERA_VISIBLE_LAYERS, la, ld, ls);
+#if !defined(FX_LIT_PIXEL) && !defined(FX_LIT_CHARACTER)
+    light_vert(fog_world, lit_normals ? normalize(surf_normal) : vec3(0.0), INV_VIEW_MATRIX[3].xyz, CAMERA_VISIBLE_LAYERS, la, ld, ls);
+#endif
     light_amb = la; light_dif = ld; light_spec = ls;
 }
 #else
@@ -573,8 +575,8 @@ void fragment() {
         t.rgb = mix(t.rgb, dc.rgb, dc.a);
     }
     // the texture colour times the diffuse coefficient: emissive (tint) + ambient * the ambient accumulator + diffuse * the
-    // diffuse accumulator, the lights' per vertex, or per pixel under a character material or with a normal map (pixel_lit,
-    // EffectMesh.PixelLit) (LightDecl; EffectMesh.Shade, LightForm)
+    // diffuse accumulator, the lights' per vertex, or per pixel under a character material or with a normal map (the forms
+    // FX_LIT_CHARACTER and FX_LIT_PIXEL, SurfaceForm) (LightDecl; EffectMesh.Shade, LightForm)
     // The coefficient is not saturated (EffectMesh.Shade), and the shader passes the colour on as it is
     // (HandleMS2FinalPixelOutputs @0x14274fd00, ms2standardmaterial.cpp:758-792; CompositeFinalRGBColor and CompositeFinalRGBAColor,
     // NiStandardMaterialNodeLibrary.cpp:3057-3106); the target saturates it (SceneTargetOut below).
@@ -602,10 +604,11 @@ void fragment() {
             ht = normalize(tg * d.x + bn * d.y);
         }
     }
-    if (pixel_lit) {
-        if (light_form == 3) light_char(fog_world, n, eye, -INV_VIEW_MATRIX[2].xyz, ht, CAMERA_VISIBLE_LAYERS, l_amb, l_dif, spec);
-        else light_vert(fog_world, n, eye, CAMERA_VISIBLE_LAYERS, l_amb, l_dif, spec);
-    }
+#if defined(FX_LIT_CHARACTER)
+    light_char(fog_world, n, eye, -INV_VIEW_MATRIX[2].xyz, ht, CAMERA_VISIBLE_LAYERS, l_amb, l_dif, spec);
+#elif defined(FX_LIT_PIXEL)
+    light_vert(fog_world, n, eye, CAMERA_VISIBLE_LAYERS, l_amb, l_dif, spec);
+#endif
     vec3 gloss = has_gloss ? clamp(map_tex(gloss_tex, map_uv(UV, gloss_r0, gloss_r1), gloss_clamp, gloss_filter).rgb, 0.0, 1.0) : vec3(1.0);
     spec *= mat_specular * gloss;
     if (has_env) {
@@ -1012,7 +1015,6 @@ global uniform float ms2_fx_lamp;
 global uniform vec3 ms2_sun_specular;
 global uniform vec3 ms2_fx_sun_specular;
 global uniform vec3 ms2_env_tone;
-uniform bool pixel_lit = false;
 uniform bool specular_on = false;
 uniform vec3 mat_specular = vec3(0.0);
 uniform float spec_power = 1.0;
@@ -1069,7 +1071,9 @@ vec3 light_sun_spec(uint layers) { return (layers & WINDOW_LAYER) != 0u ? vec3(0
 // the environment map's factor: the first directional light's specular where the pixel shader has the lights
 // (ms2standardmaterial.cpp:1534-1538: a character material, or MS2Light with a normal map), else the cycle's tone
 vec3 env_tint(uint layers) {
-    if (pixel_lit && light_form >= 2) return light_sun_spec(layers);
+#if defined(FX_LIT_PIXEL) || defined(FX_LIT_CHARACTER)
+    if (light_form >= 2) return light_sun_spec(layers);
+#endif
     return (layers & WINDOW_LAYER) != 0u || light_own() ? vec3(1.0) : ms2_env_tone;
 }
 float spec_vert(vec3 l, vec3 n, vec3 v) {
@@ -1258,33 +1262,54 @@ LAMPSCHAR
 
     /// <param name="morphTargets">The offset targets of the mesh's morph (EffectMorph), 0 for none: the vertex adds each
     /// one (CUSTOM0-3) times its weight (morph_w), before the fog reads the vertex.</param>
-    static Shader MeshShader(ModelMesh m, bool add, bool mirrored = false, int morphTargets = 0, bool surface = false)
+    static Shader MeshShader(ModelMesh m, bool add, bool mirrored = false, int morphTargets = 0, SurfaceForm surface = SurfaceForm.None)
     {
         if (m.Shimmer)
         {
             // the haze writes no depth (ms2_shimmer.gdshaderinc leaves it out behind the scene in fastshimmer mode 0)
             string sstate = CullMode(m.Cull.UnderWorld(mirrored)) + ", depth_draw_never, fog_disabled";
-            string skey = sstate + " shimmer" + (surface ? " surface" : "") + (morphTargets > 0 ? " morph" + morphTargets : "");
+            string skey = sstate + " shimmer" + SurfaceName(surface) + (morphTargets > 0 ? " morph" + morphTargets : "");
             return meshShaders.Of(skey, (sstate, morphTargets, surface), static f => new Shader { Code = MeshShimmerFormCode(f.sstate, f.morphTargets, f.surface) });
         }
         bool one = Unweighted(m.AlphaFlags);
-        string state = RenderModes(m, mirrored), key = state + (one ? " one" : add ? " add" : " mix") + (surface ? " surface" : "") + (morphTargets > 0 ? " morph" + morphTargets : "");
+        string state = RenderModes(m, mirrored), key = state + (one ? " one" : add ? " add" : " mix") + SurfaceName(surface) + (morphTargets > 0 ? " morph" + morphTargets : "");
         return meshShaders.Of(key, (state, add, one, morphTargets, surface), static f => new Shader { Code = MeshFormCode(f.state, f.add, f.one, f.morphTargets, f.surface) });
     }
 
     /// <summary>The shader with a form's define (null: none). FX_SURFACE is the mesh shader of the blocks with a lit surface
     /// (<see cref="EffectMesh.Surface"/>: the character materials, a normal map, a specular, an environment map), its own form so
-    /// the other meshes do not carry it.</summary>
+    /// the other meshes do not carry it; with it goes where its lights run (<see cref="SurfaceForm"/>).</summary>
     static string WithDefine(string code, string define) => define == null ? code : code.Replace("shader_type spatial;", "shader_type spatial;\n#define " + define);
 
+    /// <summary>What a mesh's shader has of a lit surface (<see cref="EffectMesh.Surface"/>), and where its lights run
+    /// (<see cref="EffectMesh.PixelLit"/>): in the vertices, per pixel, or per pixel with the character materials' light. A form
+    /// each and not a value: the loops over the field's lights are most of the shader, and one with all three in it is more
+    /// than small graphics chips take well, whatever it runs.</summary>
+    enum SurfaceForm { None, Vertex, Pixel, Character }
+
+    static SurfaceForm SurfaceFormOf(EffectMesh em) =>
+        !em.Surface ? SurfaceForm.None : em.CharacterMaterial ? SurfaceForm.Character : em.PixelLit ? SurfaceForm.Pixel : SurfaceForm.Vertex;
+
+    static string SurfaceName(SurfaceForm f) => f switch
+    {
+        SurfaceForm.None => "", SurfaceForm.Vertex => " surface", SurfaceForm.Pixel => " surface pixel", SurfaceForm.Character => " surface character",
+        _ => throw new ArgumentOutOfRangeException(nameof(f)),
+    };
+
+    static string SurfaceDefines(SurfaceForm f) => f switch
+    {
+        SurfaceForm.None => null, SurfaceForm.Vertex => "FX_SURFACE", SurfaceForm.Pixel => "FX_SURFACE\n#define FX_LIT_PIXEL",
+        SurfaceForm.Character => "FX_SURFACE\n#define FX_LIT_CHARACTER", _ => throw new ArgumentOutOfRangeException(nameof(f)),
+    };
+
     /// <summary>The code of an effect mesh's shimmer form (<see cref="MeshShader"/>).</summary>
-    static string MeshShimmerFormCode(string state, int morphTargets, bool surface) =>
-        WithShimmer(WithMorph(WithFog(WithDefine(MeshCode, surface ? "FX_SURFACE" : null)), morphTargets), false).Replace("MESHSTATE", state).Replace("BLEND", "blend_mix");
+    static string MeshShimmerFormCode(string state, int morphTargets, SurfaceForm surface) =>
+        WithShimmer(WithMorph(WithFog(WithDefine(MeshCode, SurfaceDefines(surface))), morphTargets), false).Replace("MESHSTATE", state).Replace("BLEND", "blend_mix");
 
     /// <summary>The code of an effect mesh's standard shader form (<see cref="MeshShader"/>).</summary>
-    static string MeshFormCode(string state, bool add, bool one, int morphTargets, bool surface)
+    static string MeshFormCode(string state, bool add, bool one, int morphTargets, SurfaceForm surface)
     {
-        string code = WithMorph(WithFog(WithDefine(MeshCode, surface ? "FX_SURFACE" : null)), morphTargets).Replace("MESHSTATE", state);
+        string code = WithMorph(WithFog(WithDefine(MeshCode, SurfaceDefines(surface))), morphTargets).Replace("MESHSTATE", state);
         return WithBlend(WithAlphaTest(code), add, one);
     }
 
@@ -1321,7 +1346,7 @@ LAMPSCHAR
     // an effect mesh's shader: its _HO technique's (EffectMesh.Ho), else the standard one
     static Shader ShaderOf(EffectMesh em, bool add, bool mirrored, int morphTargets) => em.Ho is { } h
         ? HoShader(h, RenderModes(em.Mesh, mirrored), false, BlendOn(em.Mesh.AlphaFlags), add, Unweighted(em.Mesh.AlphaFlags), morphTargets)
-        : MeshShader(em.Mesh, add, mirrored, morphTargets, em.Surface);
+        : MeshShader(em.Mesh, add, mirrored, morphTargets, SurfaceFormOf(em));
 
     static bool BlendOn(int alphaFlags) => alphaFlags >= 0 && (alphaFlags & 1) != 0;
 
@@ -1489,14 +1514,14 @@ void fragment() {
             foreach (var st in states)
             {
                 foreach (var (bn, add, one) in blends)
-                    foreach (var surface in new[] { false, true })
-                        yield return ($"effect mesh{(surface ? " surface" : "")} [{st}] {bn} morph{morph}", MeshFormCode(st, add, one, morph, surface));
+                    foreach (var surface in Enum.GetValues<SurfaceForm>())
+                        yield return ($"effect mesh{SurfaceName(surface)} [{st}] {bn} morph{morph}", MeshFormCode(st, add, one, morph, surface));
                 yield return ($"effect mask [{st}] opaque morph{morph}", MaskFormCode(st, false, morph));
                 yield return ($"effect mask [{st}] mix morph{morph}", MaskFormCode(st, true, morph));
             }
             foreach (var c in culls)
-                foreach (var surface in new[] { false, true })
-                    yield return ($"effect mesh shimmer{(surface ? " surface" : "")} [{c}] morph{morph}", MeshShimmerFormCode(c + ", depth_draw_never, fog_disabled", morph, surface));
+                foreach (var surface in Enum.GetValues<SurfaceForm>().Where(f => f != SurfaceForm.Character))   // a shimmer block has no character material
+                    yield return ($"effect mesh shimmer{SurfaceName(surface)} [{c}] morph{morph}", MeshShimmerFormCode(c + ", depth_draw_never, fog_disabled", morph, surface));
         }
         foreach (var c in culls)
         {
@@ -1989,7 +2014,6 @@ void fragment() {
         var mat = ms.Mat; var m = em.Mesh;
         Texture2D Map(string slot) => m.Textures.TryGetValue(slot, out var f) ? mb.Texture(f) : null;
         void Put(StringName has, StringName tex, Texture2D t) { mat.SetShaderParameter(has, true); SetTexture(mat, tex, t); }
-        if (em.PixelLit) mat.SetShaderParameter(FxParam.PixelLit, true);
         if (m.PixelLit && MapTexture(em, "normal") is { } nt)
         {
             Put(FxParam.HasNormal, FxParam.NormalTex, nt);

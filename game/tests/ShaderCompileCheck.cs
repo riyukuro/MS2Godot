@@ -117,6 +117,41 @@ public partial class ShaderCompileCheck : Node
         ["field_lit.gdshader"] = new[] { "OWN_LIGHTS", "CHARACTER", "DYE" },
     };
 
+    /// <summary>Names that pick how the maps are read and never the render state (ModelBuilder.MapModesDefine, EnvMapDefine): a
+    /// form with one is taken in one cull and depth state for each blend define, not crossed with all of them.</summary>
+    static readonly string[] MapNames = { "MAP_MODES", "ENV_MAP" };
+
+    /// <summary>Names that come with another alone, and pairs that never come together: the depth write and the blend equations of a
+    /// blended mesh (ModelBuilder.GlowVariant, FieldShader, FadeMaterial, ShellMaterial), the traced pose of a posed one
+    /// (BakedSkinDefines), the shimmer that has no colour to blend (FieldShader), and an environment map on a mesh with a clamped
+    /// or filtered map, which no model of either data set has. map_modes_check holds every form the models take against
+    /// <see cref="FormKeys"/>, so one of these that does come is reported there.</summary>
+    static readonly (string Name, string With)[] Needs =
+    {
+        ("ADD", "BLEND"), ("ZWRITE", "BLEND"), ("FADE", "BLEND"), ("SHELL", "BLEND"), ("POSE_TRACED", "BAKED_SKIN"),
+    };
+    static readonly (string A, string B)[] Apart = { ("SHIMMER", "BLEND"), ("MAP_MODES", "ENV_MAP"), ("SHELL", "CASTER"), ("SHELL", "ADD") };
+
+    static bool Occurs(string[] on, string[] tested) =>
+        !Needs.Any(n => on.Contains(n.Name) && tested.Contains(n.With) && !on.Contains(n.With)) && !Apart.Any(a => on.Contains(a.A) && on.Contains(a.B));
+
+    /// <summary>What a form is without the order of its defines, its render mode line and, with a name of <see cref="MapNames"/> or the
+    /// character light, its cull define (only the render mode line reads it): the source and the set of names.</summary>
+    internal static string FormKey(string code)
+    {
+        int at = code.IndexOf('\n', code.IndexOf("shader_type", StringComparison.Ordinal)) + 1, end = at;
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+        for (; code.AsSpan(end).StartsWith("#define "); end = code.IndexOf('\n', end) + 1) names.Add(code[(end + 8)..code.IndexOf('\n', end)].Trim());
+        if (names.Contains("CHARACTER") || MapNames.Any(names.Contains)) names.RemoveWhere(static n => n.StartsWith("CULL_", StringComparison.Ordinal));
+        var body = string.Join('\n', code[end..].Split('\n').Where(static l => !l.StartsWith("render_mode ", StringComparison.Ordinal)));
+        return $"{string.Join(' ', names)} of {System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body)))[..12]}";
+    }
+
+    /// <summary>The <see cref="FormKey"/> of each model shader form this check builds.</summary>
+    internal static HashSet<string> FormKeys() =>
+        ShaderFileForms().Select(static f => f.Code).Concat(ModelBuilder.OwnLightsShaderForms().Concat(ModelBuilder.CharacterFieldForms()).Select(static f => f.Code))
+            .Select(FormKey).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>The names a source's conditionals test: #ifdef and #ifndef names, defined(NAME) terms, and every other word of an
     /// #if or #elif line (a bare NAME is true when it is defined, as 1).</summary>
     internal static IEnumerable<string> TestedNames(string expanded)
@@ -164,8 +199,12 @@ public partial class ShaderCompileCheck : Node
                 var defs = string.Concat(on.Select(n => $"#define {n}\n"));
                 // RT is never defined by the game: the engine adds it for the path tracer's hit shaders, which this check does not
                 // build, so a form with it is that branch parsed as a raster shader
-                bool rt = on.Contains("RT");
-                foreach (var (mode, formDefs) in character)
+                bool rt = on.Contains("RT"), maps = on.Any(MapNames.Contains);
+                if (!Occurs(on, names)) continue;
+                if (maps && (on.Contains("CULL_FRONT") || on.Contains("CULL_NONE"))) continue;
+                // a character mesh takes MAP_MODES with MAP_UV alone (ModelBuilder.CharacterForm)
+                if (file == "character_lit.gdshader" && on.Contains("MAP_MODES") && !on.Contains("MAP_UV")) continue;
+                foreach (var (mode, formDefs) in maps ? character.DistinctBy(static c => c.Defines) : character)
                 {
                     var code = mode == null ? (defs.Length == 0 ? src : src.Insert(at, defs)) : ModelBuilder.CharacterCode(src, mode, formDefs + defs);
                     var label = string.Join(" ", on.Append(mode == null ? null : mode + (formDefs.Length == 0 ? "" : " " + formDefs.Replace("#define ", "").Replace("\n", " ").Trim())).Where(x => x != null));

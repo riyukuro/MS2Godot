@@ -24,6 +24,9 @@ vec4 map_lod2(sampler2D s, vec2 o, int cl, float l) {
 	return l > l0 ? mix(c, textureLod(s, map_hold(o, cl, textureSize(s, int(l0) + 1)), l0 + 1.0), l - l0) : c;
 }
 
+// The anisotropic read (fl 3) is the model shaders' MAP_MODES form's alone (field_uv.gdshaderinc): the effects' maps never
+// take it, and its taps cost a shader that carries them its size, registers and compile time, taken or not.
+#ifdef MAP_MODES
 // A clamped map on an anisotropic sampler. Where no tap of the footprint reaches a clamped edge (half the pixel's uv extent
 // plus a texel of the coarser level read, inside it), the wrapped sampler reads what the clamped one would: the sample
 // with the pixel's own derivatives, anisotropic as it is. Nearer the edge or past it, the footprint's taps are read along
@@ -60,6 +63,7 @@ vec4 map_aniso(sampler2D s, vec2 o, int cl) {
 	}
 	return acc / float(k);
 }
+#endif
 
 vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
 	if (fl == 0) {
@@ -76,10 +80,16 @@ vec4 map_tex(sampler2D s, vec2 o, int cl, int fl) {
 	// the traced stages have no textureQueryLod (engine fork bug 6: a compile error): the top level, held
 	return textureLod(s, map_hold(o, cl, textureSize(s, 0)), 0.0);
 #else
-	return fl == 3 ? map_aniso(s, o, cl) : map_lod2(s, o, cl, textureQueryLod(s, o).x);
+#ifdef MAP_MODES
+	if (fl == 3) {
+		return map_aniso(s, o, cl);
+	}
+#endif
+	return map_lod2(s, o, cl, textureQueryLod(s, o).x);
 #endif
 }
 
+#ifdef MAP_MODES
 // The same read on a layer of a texture array (the flipbooks' frames, field_lit flip_tex, character_lit and field_glow
 // flip_base_tex / flip_glow_tex, all anisotropic; fl as map_tex, 2 taken as 3): NiFlipController::UpdateValue
 // (NiFlipController.cpp:167-210) only swaps the map's texture, so the frame draws through the map's own clamp and filter
@@ -119,3 +129,4 @@ vec4 map_tex_layer(sampler2DArray s, vec3 o, int cl, int fl) {
 	return acc / float(k);
 #endif
 }
+#endif

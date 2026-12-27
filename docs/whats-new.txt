@@ -17,6 +17,8 @@ en: With the global client's files the offer buttons (auto fishing, auto play) s
 ko: \uAE00\uB85C\uBC8C \uD074\uB77C\uC774\uC5B8\uD2B8 \uD30C\uC77C\uC5D0\uC11C\uB294 \uCD94\uCC9C \uBC84\uD2BC(\uC790\uB3D9 \uB09A\uC2DC, \uC790\uB3D9 \uC5F0\uC8FC)\uC774 \uADF8 \uD074\uB77C\uC774\uC5B8\uD2B8\uCC98\uB7FC \uD654\uBA74 \uAC00\uC6B4\uB370\uC5D0 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: The action key's caption changes at once when you switch the gamepad on or off, choose other button signs or give the key another place.
 ko: \uAC8C\uC784\uD328\uB4DC\uB97C \uCF1C\uAC70\uB098 \uB044\uAC70\uB098, \uBC84\uD2BC \uADF8\uB9BC\uC744 \uBC14\uAFB8\uAC70\uB098, \uD0A4\uB97C \uBC14\uAFB8\uBA74 \uD589\uB3D9 \uD0A4 \uC548\uB0B4\uAC00 \uBC14\uB85C \uBC14\uB01D\uB2C8\uB2E4.
+en: Models and lit effects run shorter shaders on the graphics card, with the same picture. More card names, as drivers write them, are recognised.
+ko: \uBAA8\uB378\uACFC \uC870\uBA85\uC744 \uBC1B\uB294 \uC774\uD399\uD2B8\uAC00 \uB354 \uC9E7\uC740 \uC170\uC774\uB354\uB85C \uADF8\uB824\uC9D1\uB2C8\uB2E4. \uD654\uBA74\uC740 \uADF8\uB300\uB85C\uC785\uB2C8\uB2E4. \uB4DC\uB77C\uC774\uBC84\uB9C8\uB2E4 \uB2E4\uB974\uAC8C \uC4F0\uB294 \uADF8\uB798\uD53D \uCE74\uB4DC \uC774\uB984\uB3C4 \uB354 \uB9CE\uC774 \uC54C\uC544\uBD05\uB2C8\uB2E4.
 
 [2026-12-27.3]
 en: The sun's shadow map follows your character with the original game's size and sharpness; it costs the graphics card less than one over the whole view.
