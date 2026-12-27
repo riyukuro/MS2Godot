@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Threading.Tasks;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
 using Ms2.Formats.World;
@@ -11,8 +12,9 @@ namespace Ms2Godot.Ui;
 /// GameTables.ReadWindowTables), one copy per pack set and language, built on the field's loading worker
 /// (<see cref="Prefetch"/>) so that first open finds them read. The client loads them at its start, not per window:
 /// CGuildXmlData::Load (guildxmldata.cpp), LoadSystemMailContent, WorldMapManager and CFieldMissionTable.
-/// Each table is built once: a window that opens while the worker builds it waits for that build, and one that opens before
-/// the worker starts builds it on the main thread (the worker then finds it). A build that throws is not kept: the next
+/// The loading screen stays until they are read (Field.WaitForWindowTables), so no window waits for one while the game runs.
+/// Each table is built once: without a loading screen a window that opens while the worker builds it waits for that build, and
+/// one that opens before the worker starts builds it on the main thread (the worker then finds it). A build that throws is not kept: the next
 /// call builds again, as each open did before. Nothing changes the rows after the build, except the world map tiles'
 /// Distance, which the world map window sets on the main thread at its open (BuildWorldTiles).
 /// </summary>
@@ -34,6 +36,8 @@ static class WindowTables
         public readonly ConcurrentDictionary<string, Lazy<BanTextChecker>> Checkers = new();
         public readonly ConcurrentDictionary<string, Lazy<WorldMapTable>> WorldMaps = new();
         public Lazy<FieldMissionTable> Missions;
+        /// <summary>The reads ahead, by language.</summary>
+        public readonly ConcurrentDictionary<string, Task> Reads = new();
     }
 
     static readonly PackCache<Set> sets = new();
@@ -98,24 +102,32 @@ static class WindowTables
         }
     }
 
-    /// <summary>Reads the tables on a worker thread (the field's loading step): the windows' first opens find them built.
-    /// Pure pack reads, no engine calls.</summary>
-    public static void Prefetch(PackSet packs, string language)
-    {
-        System.Threading.Tasks.Task.Run(() =>
-        {
-            void Try(string what, Action a)
+    /// <summary>Reads the tables on threads of their own (the field's loading step): the windows' first opens find them built.
+    /// Pure pack reads, no engine calls. The task ends when all are read; one that fails is logged and read again at its first use.
+    /// The first field load of a pack set and language reads, a later one gets the same, finished task. Not on the thread pool: the
+    /// field's build fills it, and the tables would wait for a free thread there, a window that opens then with them.</summary>
+    public static Task Prefetch(PackSet packs, string language) => Of(packs).Reads.GetOrAdd(language ?? "", key =>
+        Task.WhenAll(
+            Read(() => Try("item tooltip", () => Ms2.Ui.GameTables.Shared(packs, language).ReadItemTooltip())),
+            Read(() =>
             {
-                try { a(); }
-                catch (Exception e) { EngineCalls.Warn($"window tables {what}: {e.Message}"); }
-            }
-            Try("world map", () => WorldMap(packs, language));
-            Try("field missions", () => Missions(packs));
-            Try("dungeon rooms", () => _ = Ms2.Ui.GameTables.Shared(packs, language).DungeonRooms);
-            Try("guild", () => GuildTables(packs, language));
-            Try("ban words", () => Checker(packs, language));
-            Try("mail", () => Ms2.Ui.MailTexts.Rows(packs, new GameStrings(packs, language).Languages, Ms2.Ui.LobbyFeatures.LocaleOf(packs)));   // as HudScene.MailTexts asks
-            Ms2.Ui.GameTables.Shared(packs, language).ReadWindowTables(Try);
-        });
+                Try("world map", () => WorldMap(packs, language));
+                Try("field missions", () => Missions(packs));
+                Try("dungeon rooms", () => _ = Ms2.Ui.GameTables.Shared(packs, language).DungeonRooms);
+            }),
+            Read(() =>
+            {
+                Try("guild", () => GuildTables(packs, language));
+                Try("ban words", () => Checker(packs, language));
+                Try("mail", () => Ms2.Ui.MailTexts.Rows(packs, new GameStrings(packs, language).Languages, Ms2.Ui.LobbyFeatures.LocaleOf(packs)));   // as HudScene.MailTexts asks
+                Ms2.Ui.GameTables.Shared(packs, language).ReadWindowTables(Try);
+            })));
+
+    static Task Read(Action tables) => Task.Factory.StartNew(tables, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    static void Try(string what, Action a)
+    {
+        try { a(); }
+        catch (Exception e) { EngineCalls.Warn($"window tables {what}: {e.Message}"); }
     }
 }
