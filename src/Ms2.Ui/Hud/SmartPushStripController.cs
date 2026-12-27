@@ -70,10 +70,12 @@ public sealed class SmartPushStripController : UiController, ISmartPushStrip
     /// <summary>True once the movie's entity exists (m_30 non-null): AddPush and RemovePush need it.</summary>
     public bool Ready => Host?.Entity != null;
 
-    /// <summary>vfunc_43 (:100): ASGameEntity::vfunc_2(7, 0x1b4, -(FUN_1418dd0d0() + 0x5a)): bottom left, 0x1b4 across.</summary>
+    /// <summary>vfunc_43 (:100): ASGameEntity::vfunc_2(7, 0x1b4, -(FUN_1418dd0d0() + 0x5a)): bottom left, 0x1b4 across. The global
+    /// client has 0 and 0x64 there: its row stands round the middle of the screen, a little higher.</summary>
     public override void Layout(double stageW, double stageH)
     {
-        if (Host?.Entity != null) Host.Align(Host.Entity, 7, 0x1b4, -(BottomInset + 0x5a));
+        bool global = Model.Tables?.Locale == "NA";
+        if (Host?.Entity != null) Host.Align(Host.Entity, 7, global ? 0 : 0x1b4, -(BottomInset + (global ? 0x64 : 0x5a)));
         Native?.Fit();
     }
 

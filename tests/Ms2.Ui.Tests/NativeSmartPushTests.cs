@@ -233,6 +233,18 @@ public class NativeSmartPushTests
         Assert.That(n.At(first.X + 5, 80), Is.SameAs(first), "a finger may press the caption");
     }
 
+    /// <summary>The Korean client has the row beside the skills, the global one over them in the middle of the screen, 10 higher.</summary>
+    [Test, GameData]
+    public void StandsWhereItsClientHasIt([Values] bool native)
+    {
+        var r = new Rig(native);
+        bool global = r.H.Model.Tables.Locale == "NA";
+        Assert.That((r.Entity.x, r.Entity.y), Is.EqualTo((global ? 0.0 : 436.0, 1080.0 - r.C.BottomInset - (global ? 100 : 90))));
+        if (r.C.Native is not { } n) return;
+        r.C.AddPush(Offers[0]);
+        Assert.That(r.Entity.x + n.Room.X + n.Room.W / 2, Is.EqualTo(global ? 960 : 1396).Within(1));
+    }
+
     /// <summary>A frame costs nothing, and a strip whose lights are out is not drawn again.</summary>
     [Test, GameData]
     public void AFrameAllocatesNothing()
