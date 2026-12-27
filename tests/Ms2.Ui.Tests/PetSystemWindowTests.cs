@@ -1,0 +1,647 @@
+using Ms2.Formats.Pack;
+using Ms2.Formats.Text;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
+using Ms2.Ui.Pad;
+using Ms2.Ui.Phone;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The pet window as the engine draws it for a mouse and as the page of a phone, over the real controller and the game's
+/// tables (needs MS2_DATA).</summary>
+[DataFixture]
+public class PetSystemWindowTests
+{
+    static readonly BoardLook[] Looks = { BoardLook.Desktop, BoardLook.Phone };
+    static readonly PhoneScreen[] Screens = { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60) };
+
+    const long PetUid = 7, OtherUid = 8, ExpUid = 9, ThirdUid = 10, BagItem = 21;
+    /// <summary>How long a request waits for its answer.</summary>
+    const double GivenUp = 5;
+
+    sealed class Rig
+    {
+        public readonly PetSystemDialogController C;
+        public readonly UiModel Model = ProgressData.Of.Model(50);
+        public readonly PetInventory Bag = new();
+        public readonly List<IOutPacket> Sent = new();
+        public readonly List<MessageBoxData> Boxes = new();
+        public readonly List<string> Notices = new(), Sounds = new(), Errors = new();
+        public readonly SortedDictionary<long, Item> Items = new();
+        public readonly ProgressHand Hand;
+        public long Summon = PetUid;
+        public string Typed = "";
+        public readonly int Max;
+        readonly PetData row;
+        long ms = 1000;
+
+        public Rig(BoardLook look, string page = null, PhoneScreen? on = null, double size = 1, int exp = 5, Action<Rig> before = null)
+        {
+            foreach (int f in new[] { 0x8d, PetEvolutionPage.Feature, PetRemakeOptionPage.Feature }) Model.Features.Add(f);
+            var t = Model.Tables;
+            Max = (int)t.PetMaxLevel;
+            row = t.Pets.Ids.Select(t.Pets.Find).FirstOrDefault(p => p.Type == 1 && t.Items.Get((int)p.GetItemId()) is { IsPetItem: true, Rank: 0 } d && d.PetId == p.Id);
+            if (row == null) Assert.Ignore("no battle pet item in this data");
+            bool evolves = page == PetEvolutionPage.Frame, talents = page == PetRemakeOptionPage.Frame;
+            foreach (long uid in new[] { PetUid, OtherUid, ThirdUid }) MakePet(uid, evolves ? Max : 3, talents ? 3 : 1, talents);
+            var food = Enumerable.Range(30000000, 100000).Select(t.Items.Get).FirstOrDefault(d => d is { IsPetExp: true } && d.FunctionArgs.Count > 0 && d.FunctionArgInt(0, 0) > 0);
+            if (food == null) Assert.Ignore("no item for a pet's experience in this data");
+            var it = Item.Create(food, 1);
+            (it.Uid, it.Count) = (ExpUid, (uint)exp);
+            it.Record = new EquipItem { Id = food.Id, Uid = ExpUid, Amount = exp };
+            Items[ExpUid] = it;
+            Bag.ResetSlots(28);
+            Bag.AddItem(new EquipItem { Id = food.Id, Uid = BagItem, Amount = 1, Rarity = 1, InventorySlot = 2 });
+
+            C = new PetSystemDialogController
+            {
+                Pet = () => Items.GetValueOrDefault(Summon),
+                Info = () => Summon != 0 ? new PetIdentity("pet", 40, 0, 3, 1, 1) : null,
+                Send = p => { Sent.Add(p); return true; },
+                ShowBox = Boxes.Add,
+                NextBox = () => { },
+                InputText = _ => Typed,
+                UpdateBoxError = Errors.Add,
+                Checker = BanTextChecker.FromPacks(ProgressData.Of.Packs, "en"),
+                TabItems = tab => tab == PetComposePage.PetTab ? Items.Values.Where(i => i.Data.IsPetItem).ToList()
+                    : tab == PetComposePage.MiscTab ? Items.Values.Where(i => !i.Data.IsPetItem).ToList() : [],
+                FindItem = uid => Items.GetValueOrDefault(uid),
+                TabSlotCount = _ => 48,
+                SummonUid = () => Summon,
+                PetBag = () => Bag,
+                ServerTime = () => 1000,
+                Notice = Notices.Add,
+                NoticeText = Notices.Add,
+                SystemSound = Sounds.Add,
+                Meso = () => 1_000_000,
+                DebugMode = () => true,                 // the talents need no items
+            };
+            C.asked.Now = () => ms;
+            before?.Invoke(this);
+            Hand = new ProgressHand(C, Model, look == BoardLook.Phone,
+                () => { var h = new PetSystemWindowHost(C); h.Window.Clock = () => ms; return (h, h.Window); },
+                kit => { var p = new PhonePetWindow(kit); C.Native = p.View; return (p, new PhoneProgressHost(C, p, () => { if (C.Native == p.View) C.Native = null; })); },
+                on, size);
+            if (page != null) Show(page);
+        }
+
+        public Item MakePet(long uid, int level, int rarity = 1, bool options = false)
+        {
+            int id = (int)row.GetItemId();
+            var it = Item.Create(Model.Tables.Items, id, rarity);
+            it.Uid = uid;
+            it.Record = new EquipItem { Id = id, Uid = uid, PetLevel = level, PetName = "pet", Rarity = rarity, RemakeCount = 2 };
+            if (options) (it.Record.Options.Special[2][0x18], it.Record.Options.Special[2][0x19]) = (10, 20);
+            return Items[uid] = it;
+        }
+
+        /// <summary>The item leaves the bag for another reason.</summary>
+        public void Lose(long uid) { var gone = Items[uid]; Items.Remove(uid); C.OnItemRemoved(gone); }
+
+        public PetSystemView View => C.Native;
+        public bool Phone => Hand.Page != null;
+
+        public void Run(double seconds) { ms += (long)(seconds * 1000); Hand.Run(seconds); C.Update(); }
+
+        /// <summary>The page of that name by its tab.</summary>
+        public void Show(string page)
+        {
+            int at = View.Tabs.ToList().FindIndex(t => t.Name == page);
+            if (at < 0) Assert.Ignore(page + " is not in this data");
+            if (View.Page != page) Do(PetSpot.Tab, at);
+            Assert.That(View.Page, Is.EqualTo(page));
+        }
+
+        static string NameOf(PetSpot spot, int i) => spot switch
+        {
+            PetSpot.Tab => "page " + i, PetSpot.Card => "card " + i, PetSpot.Food => "food " + i, PetSpot.Put => "put " + i,
+            PetSpot.Lock => "lock " + i, PetSpot.Choice => "choice " + i, PetSpot.Submit => "submit", PetSpot.Rename => "rename", PetSpot.Cell => "item " + i,
+            _ => throw new ArgumentOutOfRangeException(nameof(spot)),
+        };
+
+        /// <summary>A press on what the player sees; more than one follow at once.</summary>
+        public void Do(PetSpot spot, int index = 0, int times = 1)
+        {
+            Run(0.5);
+            if (Phone && spot is PetSpot.Card or PetSpot.Food or PetSpot.Cell && Hand.Page is PhonePetWindow p)
+            {
+                bool second = spot != PetSpot.Card;
+                if (p.Second != second && Hand.Has("list 0")) { Hand.Tap(second ? "list 1" : "list 0"); Run(0.5); }
+            }
+            for (int i = 0; i < times; i++) if (Phone) Hand.Tap(NameOf(spot, index)); else Hand.Click(spot, index);
+        }
+
+        static int At(IReadOnlyList<PetCell> cells, long uid)
+        {
+            int i = cells.ToList().FindIndex(c => c.Slot?.Item?.Uid == uid);
+            Assert.That(i, Is.GreaterThanOrEqualTo(0), $"item {uid} is offered");
+            return i;
+        }
+        public static bool Offers(IReadOnlyList<PetCell> cells, long uid) => cells.Any(c => c.Slot?.Item?.Uid == uid);
+        public static int Filled(IReadOnlyList<PetCell> cells) => cells.Count(c => c.Slot != null);
+
+        public void Card(long uid) => Do(PetSpot.Card, At(View.Page == PetRemakeOptionPage.Frame ? View.Remake.Cards : View.Work.Cards, uid));
+        public void Food(long uid, int times = 1) { for (int i = 0; i < times; i++) Do(PetSpot.Food, At(View.Work.Food, uid)); }
+        public void Submit(int times = 1) => Do(PetSpot.Submit, 0, times);
+        public bool Lit => Phone ? Hand.Has("submit") && !Hand.Part("submit").Off : Hand.Lit(PetSpot.Submit);
+        public void Answer(int button, MessageBoxData box = null) { box ??= Boxes[^1]; box.Callback(button, box); }
+        public int Count<T>() => Sent.Count(p => p is T);
+    }
+
+    // ---- the fusion
+
+    [GameData]
+    [Test]
+    public void AFusionAsksFirstAndSendsOnce([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetComposePage.Frame);
+        Assert.That(r.Lit, Is.False, "nothing is picked");
+        r.Card(PetUid);
+        Assert.That(r.Lit, Is.False, "nothing is put in");
+        r.Food(ExpUid, 2);
+        r.Food(OtherUid);
+        Assert.That((Rig.Filled(r.View.Work.Put), r.Lit), Is.EqualTo((3, true)));
+        r.Submit(2);
+        Assert.That(r.Sent, Is.Empty, "it asks first, also after a double press");
+        foreach (var old in r.Boxes.SkipLast(1).ToList()) r.Answer(0, old);
+        Assert.That(r.Sent, Is.Empty, "only the last question counts");
+        var box = r.Boxes[^1];
+        r.Answer(0, box); r.Answer(0, box); r.Answer(1, box);
+        var sent = (PetComposeRequest)r.Sent.Single();
+        Assert.That(sent.PetUid, Is.EqualTo(PetUid));
+        Assert.That(sent.Items, Is.EqualTo(new[] { (OtherUid, 1), (ExpUid, 2) }));
+        Assert.That(r.Lit, Is.False, "it waits");
+        int boxes = r.Boxes.Count;
+        r.Submit(2);
+        Assert.That((r.Boxes.Count, r.Sent.Count), Is.EqualTo((boxes, 1)), "nothing more while the answer is out");
+        r.C.NotifyPage(PetComposePage.FusionCount);
+        Assert.That((Rig.Filled(r.View.Work.Put), r.View.SaidNo, r.Sent.Count), Is.EqualTo((0, 1, 1)), "done, and said once");
+        r.Card(PetUid);
+        r.Food(ExpUid);
+        Assert.That(r.Lit, Is.True, "the next one");
+    }
+
+    [GameData]
+    [Test]
+    public void NoAndEscapeSendNothing([ValueSource(nameof(Looks))] BoardLook look, [Values(1, 2, -1)] int button)
+    {
+        var r = new Rig(look, PetComposePage.Frame);
+        r.Card(PetUid);
+        r.Food(ExpUid);
+        r.Submit();
+        r.Answer(button);
+        Assert.That((r.Sent.Count, r.Lit), Is.EqualTo((0, true)));
+        r.Submit();
+        r.Answer(0);
+        Assert.That(r.Count<PetComposeRequest>(), Is.EqualTo(1));
+    }
+
+    [GameData]
+    [Test]
+    public void ALostAnswerGivesTheButtonBackAndSendsNothing([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetComposePage.Frame);
+        r.Card(PetUid);
+        r.Food(ExpUid);
+        r.Submit(); r.Answer(0);
+        r.Run(GivenUp - 1);
+        Assert.That(r.Lit, Is.False);
+        r.Run(2);
+        Assert.That((r.Lit, r.Sent.Count), Is.EqualTo((true, 1)));
+        r.C.NotifyPage(PetComposePage.FusionCount);
+        Assert.That((Rig.Filled(r.View.Work.Put), r.Lit), Is.EqualTo((0, false)), "the late answer still counts");
+    }
+
+    /// <summary>The question names what is used up: when that changes the answer is to nothing.</summary>
+    [GameData]
+    [Test]
+    public void AnAnswerToAnOldQuestionSendsNothing([ValueSource(nameof(Looks))] BoardLook look, [Values("back", "gone", "pet gone", "less", "page", "close")] string how)
+    {
+        var r = new Rig(look, PetComposePage.Frame);
+        r.Card(PetUid);
+        r.Food(ExpUid); r.Food(OtherUid);
+        r.Submit();
+        switch (how)
+        {
+            case "back": r.Do(PetSpot.Put, 0); break;
+            case "gone": r.Lose(OtherUid); break;
+            case "pet gone": r.Lose(PetUid); break;
+            case "less": r.Items[ExpUid].Count = 0; break;
+            case "page": r.Do(PetSpot.Tab, 0); break;
+            default: r.C.Close(); break;
+        }
+        r.Answer(0);
+        Assert.That(r.Sent.Where(p => p is PetComposeRequest), Is.Empty);
+        if (how == "gone") Assert.That((Rig.Filled(r.View.Work.Put), r.Lit, Rig.Offers(r.View.Work.Cards, OtherUid)), Is.EqualTo((1, true, false)), "the rest stays");
+        if (how == "pet gone") Assert.That((r.View.Work.Target, r.Lit, Rig.Offers(r.View.Work.Cards, PetUid)), Is.EqualTo(((PetCell)null, false, false)));
+    }
+
+    [GameData]
+    [Test]
+    public void AnotherItemThatGoesKeepsTheQuestion([ValueSource(nameof(Looks))] BoardLook look, [Values] bool evolution)
+    {
+        var r = new Rig(look, evolution ? PetEvolutionPage.Frame : PetComposePage.Frame);
+        r.Card(PetUid);
+        r.Food(OtherUid);
+        r.Submit();
+        r.Lose(ThirdUid);
+        Assert.That(Rig.Offers(r.View.Work.Food, ThirdUid) || Rig.Offers(r.View.Work.Cards, ThirdUid), Is.False);
+        r.Answer(0);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+    }
+
+    [GameData]
+    [Test]
+    public void AStackGivesOneForEachPressAndNoMoreThanItHolds([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetComposePage.Frame, exp: 3);
+        r.Card(PetUid);
+        r.Food(ExpUid, 3);
+        Assert.That((Rig.Filled(r.View.Work.Put), Rig.Offers(r.View.Work.Food, ExpUid)), Is.EqualTo((3, false)), "the stack is all put in");
+        r.Do(PetSpot.Put, 0);
+        Assert.That((Rig.Filled(r.View.Work.Put), Rig.Offers(r.View.Work.Food, ExpUid)), Is.EqualTo((2, true)), "one came back");
+    }
+
+    [GameData]
+    [Test]
+    public void NoMoreGoesInThanThereArePlaces([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetComposePage.Frame, exp: 200);
+        r.Card(PetUid);
+        int places = r.View.Work.Put.Count;
+        for (int i = 0; i < places + 2 && Rig.Offers(r.View.Work.Food, ExpUid); i++) r.Food(ExpUid);
+        Assert.That(Rig.Filled(r.View.Work.Put), Is.LessThanOrEqualTo(places));
+        r.Submit(); r.Answer(0);
+        Assert.That(((PetComposeRequest)r.Sent.Single()).Items.Single(), Is.EqualTo((ExpUid, Rig.Filled(r.View.Work.Put))));
+    }
+
+    [GameData]
+    [Test]
+    public void ALockedPetAndOneWithItemsAreNotUsedUp([ValueSource(nameof(Looks))] BoardLook look, [Values] bool evolution, [Values] bool locked)
+    {
+        var r = new Rig(look, evolution ? PetEvolutionPage.Frame : PetComposePage.Frame, before: r =>
+        {
+            if (locked) r.Items[OtherUid].LockState = r.Items[OtherUid].Record.LockState = 1;
+            else r.Items[OtherUid].Record.PetHasItems = true;
+        });
+        r.Card(PetUid);
+        r.Notices.Clear();
+        r.Food(OtherUid);
+        Assert.That((Rig.Filled(r.View.Work.Put), r.Notices.Count, r.Lit), Is.EqualTo((0, 1, false)), "it says why");
+    }
+
+    [GameData]
+    [Test]
+    public void ThePetAtThePlayersSideIsNotUsedUp([ValueSource(nameof(Looks))] BoardLook look, [Values] bool evolution)
+    {
+        var r = new Rig(look, evolution ? PetEvolutionPage.Frame : PetComposePage.Frame);
+        r.Card(OtherUid);
+        Assert.That((Rig.Offers(r.View.Work.Food, PetUid), Rig.Offers(r.View.Work.Food, OtherUid), Rig.Offers(r.View.Work.Food, ThirdUid)), Is.EqualTo((false, false, true)));
+    }
+
+    /// <summary>A pet that is bound by it says so first, then comes the look at what is used up; both need their yes.</summary>
+    [GameData]
+    [Test]
+    public void APetThatBindsAsksForThatToo([ValueSource(nameof(Looks))] BoardLook look, [Values] bool evolution)
+    {
+        var r = new Rig(look, evolution ? PetEvolutionPage.Frame : PetComposePage.Frame, before: r => r.Items[PetUid].Record.Transfer = new ItemTransfer { Rule = 8 });
+        r.Card(PetUid);
+        r.Food(OtherUid);
+        r.Submit();
+        Assert.That((r.Sent.Count, r.Boxes.Count, r.Boxes[^1].Type, r.Boxes[^1].ItemUid), Is.EqualTo((0, 1, 0x11, PetUid)));
+        void Bind(int button)
+        {
+            Func<long, Item> find = uid => r.Items.GetValueOrDefault(uid);
+            if (evolution) PetSystemDialogController.AnswerBindPet<PetEvolutionPage>(r.C, find, button, PetUid, p => p.OnPetEnchant(true));
+            else PetSystemDialogController.AnswerBindPet<PetComposePage>(r.C, find, button, PetUid, p => p.SendComposeRequest(true));
+        }
+        Bind(1);
+        Assert.That((r.Sent.Count, r.Boxes.Count, r.Lit), Is.EqualTo((0, 1, true)), "no");
+        r.Submit();
+        Bind(0);
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 3)), "now what is used up");
+        r.Answer(0); r.Answer(0);
+        Assert.That((r.Sent.Count, r.Lit), Is.EqualTo((1, false)));
+    }
+
+    // ---- the evolution
+
+    [GameData]
+    [Test]
+    public void AnEvolutionAsksForPetsThatGoAndSendsOnce([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetEvolutionPage.Frame);
+        r.Card(PetUid);
+        r.Food(OtherUid);
+        r.Submit(2);
+        Assert.That(r.Sent, Is.Empty, "it asks first");
+        r.Answer(0); r.Answer(0);
+        var sent = (PetEvolutionPointRequest)r.Sent.Single();
+        Assert.That((sent.PetUid, sent.Uids.Single()), Is.EqualTo((PetUid, OtherUid)));
+        r.Submit(2);
+        Assert.That((r.Sent.Count, r.Lit), Is.EqualTo((1, false)), "it waits");
+        r.C.NotifyPage(PetEvolutionPage.PointUp);
+        Assert.That(Rig.Filled(r.View.Work.Put), Is.Zero);
+    }
+
+    [GameData]
+    [Test]
+    public void APetWithAllItsPointsEvolvesOnce([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetEvolutionPage.Frame, before: r =>
+        {
+            var pet = r.Items[PetUid];
+            int need = (int)r.Model.Tables.PetEvolution(pet.Data.LevelLimit, pet.Rarity);
+            if (need == 0) Assert.Ignore("this pet does not evolve in this data");
+            pet.Record.PetEvolutionPoint = need;
+        });
+        r.Card(PetUid);
+        Assert.That(r.Lit, Is.True);
+        r.Submit(2);
+        r.Submit();
+        Assert.That((r.Sent.Single(), r.Boxes.Count), Is.EqualTo(((IOutPacket)new PetEvolveRequest(PetUid), 0)), "nothing is used up, so nothing is asked");
+        r.Run(GivenUp + 1);
+        Assert.That(r.Lit, Is.True, "no answer came");
+    }
+
+    // ---- the talents
+
+    static void Talents(Rig r) => r.C.Remake.OnPacket(new ChangeAttributesPacket(6) { Result = 0 }, null);
+    static Func<EquipItem, EquipItem> Rolled(int count, int value) => held =>
+    {
+        var e = new EquipItem { Id = held.Id, Uid = held.Uid, PetLevel = held.PetLevel, PetName = held.PetName, Rarity = held.Rarity, RemakeCount = count };
+        (e.Options.Special[2][0x18], e.Options.Special[2][0x19]) = (value, value);
+        return e;
+    };
+
+    [GameData]
+    [Test]
+    public void NewTalentsAreAskedForOnceAndChosenOnce([ValueSource(nameof(Looks))] BoardLook look, [Values(0, 1)] int choice)
+    {
+        var r = new Rig(look, PetRemakeOptionPage.Frame);
+        Assert.That((r.Sent.Count, r.View.Waits), Is.EqualTo((1, true)), "it asks whether there is something left to choose");
+        Talents(r);
+        Assert.That(r.View.Waits, Is.False);
+        r.Sent.Clear();
+        r.Card(PetUid);
+        Assert.That(r.View.Remake.Phase, Is.EqualTo(PetRemakeLook.Picked));
+        r.Submit(2);
+        if (r.Boxes.Count > 0) { Assert.That(r.Sent, Is.Empty, "it asks first"); r.Answer(0); r.Answer(0); }
+        Assert.That((r.Sent.Count, r.View.Waits), Is.EqualTo((1, true)));
+        r.Submit(2);
+        Assert.That(r.Sent, Has.Count.EqualTo(1), "it waits");
+        r.C.Remake.OnPacket(new ChangeAttributesPacket(1) { ApplyUid = PetUid, HasBody = true }, Rolled(3, 30));
+        Assert.That((r.View.Remake.Phase, r.View.Waits), Is.EqualTo((PetRemakeLook.Choosing, false)));
+        r.Do(PetSpot.Choice, choice);
+        Assert.That((r.View.Choice, r.Sent.Count), Is.EqualTo((choice, 1)), "a choice is no answer yet");
+        r.Submit(2);
+        Assert.That(r.Sent, Has.Count.EqualTo(2), "one answer, and the second press starts nothing");
+        Assert.That(r.View.Remake.Phase, Is.EqualTo(PetRemakeLook.Chosen), "what was chosen stays to be read");
+        r.Run(1);
+        r.Submit();
+        Assert.That((r.View.Remake.Phase, r.Sent.Count), Is.EqualTo((PetRemakeLook.Picked, 2)), "a press of its own goes back to the pet");
+        r.Run(1);
+        r.Boxes.Clear();
+        r.Submit();
+        if (r.Boxes.Count > 0) r.Answer(0);
+        Assert.That(r.Sent, Has.Count.EqualTo(3), "and the next one asks for new ones");
+        Assert.That(((ChangeAttributesRequest)r.Sent[1]).Mode, Is.EqualTo(choice == 1 ? ChangeAttributesRequest.Apply(PetUid).Mode : ChangeAttributesRequest.PetKeep().Mode));
+    }
+
+    [GameData]
+    [Test]
+    public void TalentsWithoutAnAnswerCanBeAskedForAgain([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetRemakeOptionPage.Frame);
+        r.Run(GivenUp + 1);
+        Assert.That(r.View.Waits, Is.False, "the first question of the page is given up too");
+        r.Sent.Clear();
+        r.Card(PetUid);
+        r.Submit();
+        if (r.Boxes.Count > 0) r.Answer(0);
+        Assert.That((r.Sent.Count, r.View.Waits), Is.EqualTo((1, true)));
+        r.Run(GivenUp + 1);
+        Assert.That((r.Sent.Count, r.View.Waits, r.Lit), Is.EqualTo((1, false, true)));
+    }
+
+    // ---- the pet at the player's side
+
+    [GameData]
+    [Test]
+    public void TheNameIsAskedForAndSentOnce([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look);
+        Assert.That(r.View.Info.CanRename, Is.True);
+        r.Do(PetSpot.Rename);
+        Assert.That((r.Boxes.Count, r.Sent.Count), Is.EqualTo((1, 0)));
+        r.Typed = "";
+        Assert.That(r.Boxes[0].Callback(0, r.Boxes[0]), Is.False, "an empty name keeps the box");
+        r.Typed = "pet";
+        r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That((r.Boxes.Count, r.Errors.Count), Is.EqualTo((1, 1)), "the name it has");
+        r.Typed = "Sunny";
+        r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That((r.Boxes.Count, r.Sent.Count), Is.EqualTo((2, 0)), "a second look");
+        r.Boxes[1].Callback(1, r.Boxes[1]);
+        Assert.That(r.Sent, Is.Empty);
+        r.Boxes[1].Callback(0, r.Boxes[1]);
+        Assert.That(r.Sent.Single(), Is.EqualTo(new PetRenameRequest("Sunny")));
+    }
+
+    [GameData]
+    [Test]
+    public void AnItemComesOutOfThePetsBagOnce([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look);
+        Assert.That((r.View.Info.HasBag, Rig.Filled(r.View.Info.Bag)), Is.EqualTo((true, 1)));
+        if (r.Phone)
+        {
+            r.Do(PetSpot.Cell, 2, 2);
+            Assert.That(r.Sent, Is.Empty, "a tap tells what it is");
+            r.Run(0.5);
+            r.Hand.Tap("take");
+        }
+        else
+        {
+            r.Do(PetSpot.Cell, 2);
+            Assert.That(r.Sent, Is.Empty, "one click does nothing");
+            var p = r.Hand.Pc.PlaceOf(new((int)PetSpot.Cell, 2)).Value;
+            r.Hand.Pc.RightDown(p.X + 20, p.Y + 20);
+            r.Hand.Pc.RightUp(p.X + 20, p.Y + 20);
+        }
+        // with a full bag there is no slot for it, and the server says so
+        Assert.That(r.Sent.Single(), Is.EqualTo(new PetInventoryTakeRequest(BagItem, -1, 1)));
+    }
+
+    [GameData]
+    [Test]
+    public void AnItemToUseIsNotUsedOutOfThePetsBag()
+    {
+        var r = new Rig(BoardLook.Desktop, before: r =>
+        {
+            void Add(bool use, int slot)
+            {
+                int id = Enumerable.Range(20000000, 100000).First(i => r.Model.Tables.Items.Get(i) is { } d && d.IsUseType == use);
+                r.Bag.AddItem(new EquipItem { Id = id, Uid = BagItem + slot, Amount = 1, Rarity = 1, InventorySlot = (short)slot });
+            }
+            Add(true, 3);
+            Add(false, 4);
+        });
+        r.Do(PetSpot.Cell, 4, 2);
+        Assert.That(r.Boxes, Is.Empty, "the other kinds say nothing");
+        r.Run(1);
+        r.Do(PetSpot.Cell, 3, 2);
+        Assert.That((r.Boxes.Count, r.Boxes[0].Msg, r.Sent.Count), Is.EqualTo((1, r.Model.Tables.Common(0xc14), 0)), "it says where to use it");
+    }
+
+    [GameData]
+    [Test]
+    public void AFullBagShowsEveryItem([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, before: r =>
+        {
+            int id = r.Bag.All.First().Id;
+            for (short i = 0; i < r.Bag.SlotCount; i++) r.Bag.AddItem(new EquipItem { Id = id, Uid = 100 + i, Amount = 1, Rarity = 1, InventorySlot = i });
+        });
+        Assert.That(Rig.Filled(r.View.Info.Bag), Is.EqualTo(r.Bag.SlotCount));
+        r.Run(0.5);
+        if (!r.Phone) return;
+        r.Hand.Tap("list 1");
+        r.Hand.PartsFit("a full bag");
+        Assert.That(r.Hand.Has("item 0"), Is.True);
+    }
+
+    [GameData]
+    [Test]
+    public void APetPutAwayWhileTheWindowIsOpenLeavesNothingToPress([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look);
+        Assert.That(r.View.Info.Has, Is.True);
+        r.Hand.Redraws("the pet went", () => { r.Summon = 0; r.Bag.ResetSlots(0); r.C.NotifyPage(2); });
+        Assert.That((r.View.Info.Has, r.View.Info.CanRename, Rig.Filled(r.View.Info.Bag)), Is.EqualTo((false, false, 0)));
+        r.Run(1);
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 0)));
+        r.Show(PetComposePage.Frame);
+        r.Card(PetUid);
+        r.C.NotifyPage(2);
+        Assert.That(r.C.IsClosed, Is.False);
+    }
+
+    [GameData]
+    [Test]
+    public void ItClosesWhileItWaits([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, PetComposePage.Frame);
+        r.Card(PetUid);
+        r.Food(ExpUid);
+        r.Submit(); r.Answer(0);
+        Assert.That(r.C.EscapeKey(), Is.True);
+        r.Run(2);
+        Assert.That(r.C.IsClosed, Is.True);
+        r.C.NotifyPage(PetComposePage.FusionCount);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>The switch of the options and of the screen keeps the page and the request that is out.</summary>
+    [GameData]
+    [Test]
+    public void TheOtherFormKeepsThePageAndTheRequest([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        bool phone = look == BoardLook.Phone;
+        var r = new Rig(look, PetComposePage.Frame);
+        r.Card(PetUid);
+        r.Food(ExpUid);
+        r.Submit(); r.Answer(0);
+        r.Hand.Switch(!phone, r.C.Keep);
+        Assert.That((r.View.Page, r.Sent.Count), Is.EqualTo((PetComposePage.Frame, 1)));
+        r.Card(PetUid);
+        r.Food(ExpUid);
+        Assert.That(r.Lit, Is.False, "it still waits");
+        r.Hand.Switch(phone, r.C.Keep);
+        r.C.NotifyPage(PetComposePage.FusionCount);
+        r.Card(PetUid);
+        r.Food(ExpUid);
+        Assert.That((r.Sent.Count, r.Lit), Is.EqualTo((1, true)));
+    }
+
+    // ---- what holds for every page
+
+    static void Talented(Rig r) { foreach (long u in new[] { PetUid, OtherUid }) r.MakePet(u, 3, 3, true); }
+
+    static void EveryPage(Rig r, Action<string> check)
+    {
+        foreach (var (name, _) in r.View.Tabs.ToList())
+        {
+            r.Show(name);
+            if (name == PetRemakeOptionPage.Frame) Talents(r);
+            r.Run(0.5);
+            check(name);
+            if (name != PetComposePage.Frame && name != PetRemakeOptionPage.Frame) continue;
+            r.Card(PetUid);
+            check(name + ", picked");
+            if (name == PetRemakeOptionPage.Frame) continue;
+            r.Food(ExpUid, 3);
+            check(name + ", three put in");
+        }
+    }
+
+    [GameData]
+    [Test]
+    public void ThePhonePageFits([ValueSource(nameof(Screens))] PhoneScreen on, [Values(1, 1.5, 2)] double size)
+    {
+        var r = new Rig(BoardLook.Phone, null, on, size, before: Talented);
+        EveryPage(r, r.Hand.PartsFit);
+        if (r.View.Tabs.All(t => t.Name != PetRemakeOptionPage.Frame)) return;
+        r.Show(PetRemakeOptionPage.Frame);
+        Talents(r);
+        r.Card(PetUid);
+        r.Submit();
+        if (r.Boxes.Count > 0) r.Answer(0);
+        r.Hand.PartsFit("new talents, waiting");
+        r.C.Remake.OnPacket(new ChangeAttributesPacket(1) { ApplyUid = PetUid, HasBody = true }, Rolled(3, 30));
+        r.Hand.PartsFit("new talents to choose from");
+    }
+
+    [GameData]
+    [Test]
+    public void AnAlbumPetWithoutItsItemIsNotPicked()
+    {
+        var r = new Rig(BoardLook.Desktop);
+        r.Show(PetCollectPage.Frame);
+        var tip = r.View.AlbumTip;
+        int known = Enumerable.Range(0, r.View.GroupPets.Count).First(i => r.View.PetTip(i) != null);
+        uint pet = r.View.GroupPets[known].Pet;
+        r.View.AlbumTip = _ => null;
+        r.View.PickPet(known);
+        Assert.That(r.View.AlbumPet, Is.Zero, "there is nothing to say of it");
+        r.View.AlbumTip = tip;
+        r.View.PickPet(known);
+        Assert.That(r.View.AlbumPet, Is.EqualTo(pet));
+    }
+
+    [GameData]
+    [Test]
+    public void APadReachesEveryPlace()
+    {
+        var r = new Rig(BoardLook.Desktop, before: Talented);
+        // the album has more pets than the walk of a pad goes through in a test
+        EveryPage(r, name => { if (name != PetCollectPage.Frame) r.Hand.PadReachesAll(); });
+        r.Show(r.View.Tabs[0].Name);
+        r.Sent.Clear();
+        var f = PadWalk.On(r.Hand.PcHost);
+        Assert.That(f.StandOn((int)PetSpot.Cell, 2), Is.True);
+        f.Act(PadAct.Confirm);
+        Assert.That(r.Sent.Single(), Is.EqualTo(new PetInventoryTakeRequest(BagItem, -1, 1)), "a pad's press takes the item out");
+    }
+
+    [GameData]
+    [Test]
+    public void ItRestsForNothing([ValueSource(nameof(Looks))] BoardLook look)
+    {
+        var r = new Rig(look, before: Talented);
+        EveryPage(r, _ => r.Hand.RestsForNothing());
+    }
+}

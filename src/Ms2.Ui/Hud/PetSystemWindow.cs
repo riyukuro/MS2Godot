@@ -1,5 +1,6 @@
 using Ms2.Avm2;
 using Ms2.Ui.Items;
+using Ms2.Ui.Pad;
 using Ms2.Ui.Touch;
 
 namespace Ms2.Ui.Hud;
@@ -199,9 +200,12 @@ public sealed partial class PetSystemWindow : PlacedWindow
         View.PickTab((View.Tab + by + View.Tabs.Count) % View.Tabs.Count);
         return true;
     }
+    /// <summary>The pad's press takes this item out of the pet's bag, as the right button does.</summary>
+    public bool Takes(PlaceHit hit) => (PetSpot)hit.Part == PetSpot.Cell && HasRightClick(hit);
     public override string PadWord(PlaceHit hit) => (PetSpot)hit.Part switch
     {
-        PetSpot.Pet or PetSpot.TalentIcon or PetSpot.Slot or PetSpot.Cell or PetSpot.Target or PetSpot.Result => null,
+        PetSpot.Cell => Takes(hit) ? "$s_ms2godot_pad_take" : null,
+        PetSpot.Pet or PetSpot.TalentIcon or PetSpot.Slot or PetSpot.Target or PetSpot.Result => null,
         _ => "ok",
     };
 }
@@ -233,6 +237,12 @@ public sealed class PetSystemWindowHost : PlacedWindowHost
     const int TooltipAbove = 1;
     protected override bool HoversInDrag => true;
     protected override void Dragged(string binding) => Window.SetDragged(binding);
+
+    protected override void PadPress(in PadPart place, PadMenu menu)
+    {
+        var hit = new PlaceHit(place.Kind, place.Index);
+        if (Window.Takes(hit)) Window.View.UseSlot(Window.CellOf(hit), 1); else base.PadPress(place, menu);
+    }
 
     protected override void ShowTooltip(in Place at)
     {

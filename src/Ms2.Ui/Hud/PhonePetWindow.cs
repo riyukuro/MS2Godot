@@ -135,7 +135,7 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
     int Head(PetCell cell, string name, string text, uint color, int y, string part = "pet")
     {
         var c = ContentOf(pet);
-        int slot = Math.Max(M.S(HeadSlot), M.Tap), x = c.X + slot + M.Gap, room = c.W - slot - M.Gap;
+        int slot = Math.Max(M.S(HeadSlot), M.Tap), x = c.X + slot + M.Gap, room = c.W - slot - 2 * M.Gap;
         pet.Parts.Add(CellAt(part, new PhoneRect(c.X, y, slot, slot), cell, () => TellOf(cell, pet)));
         bool two = PhoneMarkup.Text(text).Length > 0;
         var (lines, size) = Kit.Fit(PhoneMarkup.Text(name), M.S(46), room, M.S(two ? 100 : 130), 2);
@@ -334,14 +334,15 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         var pets = View.GroupPets;
         int least = Math.Max(M.S(190), M.Tap), columns = Math.Max(1, (view.W + g) / (least + g)), cell = (view.W + g) / columns - g;
         Kit.Slots(list.List, view, columns, cell, pets.Count, i => "pet " + Id((int)pets[i].Pet), i => View.PickPet(i));
+        int pic = cell - M.S(70);      // the word of its grade stands below it, clear of a picture that fills its square
         for (int i = 0; i < pets.Count; i++)
         {
             var p = list.List.Parts[i];
-            p.Icons.Add(new PhoneIcon(pets[i].Icon, p.Box.Less(M.S(14)), pets[i].Grade > 0 ? PhoneKit.White : NotMet));
+            if (!string.IsNullOrEmpty(pets[i].Icon)) p.Icons.Add(new PhoneIcon(pets[i].Icon, new PhoneRect(p.Box.X + (cell - pic) / 2, p.Box.Y + M.S(8), pic, pic), pets[i].Grade > 0 ? PhoneKit.White : NotMet));
             p.Chosen = pets[i].Pet == View.AlbumPet;
             if (pets[i].Grade > 0 && GradeWord(pets[i].Grade) is { } word)
                 p.Texts.Add(new PhoneText(Kit.Fit(word, M.S(34), cell - 2 * g, M.S(48), 1).Lines[0], Kit.Fit(word, M.S(34), cell - 2 * g, M.S(48), 1).Size, ItemTooltipLayout.RowColor(pets[i].Grade) ?? PhoneKit.White,
-                    p.Box.X + p.Box.W / 2, p.Box.Bottom - M.S(30), PhoneAlign.Middle, Math.Max(1, M.S(4))));
+                    p.Box.X + p.Box.W / 2, p.Box.Bottom - M.S(28), PhoneAlign.Middle, Math.Max(1, M.S(4))));
         }
         Barred(list);
     }

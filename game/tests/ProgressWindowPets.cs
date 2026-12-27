@@ -212,7 +212,15 @@ class PetCase : TableCase
             await D.Look(name);
             if (w.View.Page == PetCollectPage.Frame)
             {
-                await D.Tap(w.List, "pet " + w.View.GroupPets[^1].Pet);
+                int last = w.View.GroupPets.Count - 1, known = last;
+                while (known > 0 && w.View.PetTip(known) == null) known--;
+                if (known < last)
+                {
+                    await D.Tap(w.List, "pet " + w.View.GroupPets[last].Pet);
+                    D.Check(w.View.AlbumPet == 0, "a pet without its item is not picked");
+                }
+                await D.Tap(w.List, "pet " + w.View.GroupPets[known].Pet);
+                D.Check(w.View.AlbumPet == w.View.GroupPets[known].Pet, "the pet is picked");
                 await D.Look(name + "-pet");
                 await D.Tap(w.List, "groups");
                 await D.Look(name + "-groups");
@@ -226,14 +234,13 @@ class PetCase : TableCase
             if (C.Current is PetRemakeOptionPage talents) { await Talents(w, talents); return; }
             await D.Tap(w.List, "card 1");
             D.Check(w.Second && w.View.Work.Target != null, "a picked pet leads to what it needs");
-            await D.Tap(w.List, "food 0");
-            await D.Tap(w.List, "food 0");
+            for (int k = 0; k < 3; k++) await D.Tap(w.List, "food 0");
             await D.Look(name + "-food");
             await D.Tap(w.Pet, "put 0");
             D.Nothing("picking");
             await D.Tap(w.Pet, "submit", 2);
             D.Nothing("two taps on the button only ask");
-            await D.Look(name + "-ask");
+            await D.Look(name + "-ask", measure: false);
             await D.Press(Godot.Key.Escape);
             await D.Seconds(0.3);
             D.Nothing("a no");
@@ -265,7 +272,7 @@ class PetCase : TableCase
         await D.Look("talents-locked");
         await D.Tap(w.Pet, "submit", 2);
         D.Nothing("two taps on the button only ask");
-        await D.Look("talents-ask");
+        await D.Look("talents-ask", measure: false);
         await D.Press(Godot.Key.Escape);
         await D.Seconds(0.3);
         D.Nothing("a no");

@@ -180,13 +180,14 @@ public sealed class PetRemakeOptionPage : PetSystemTab
         }
         if (name.Equals("OnClickApply", StringComparison.OrdinalIgnoreCase))
         {
-            if (args is { Length: > 0 }) OnClickApply(Rt.ToInt32(args[0]));
-            return false;
+            if (args is { Length: > 0 } && (c.Native == null || state == 4 && shown)) OnClickApply(Rt.ToInt32(args[0]));
+            return c.Native != null;
         }
         if (name.Equals("OnClickRetry", StringComparison.OrdinalIgnoreCase))
         {
-            OnClickRetry();
-            return false;
+            // the button that took the choice goes on to the next change: the second press of a double one is not meant for that
+            if (c.Native == null || state == 5 && c.asked.Now() - choseAt > DoublePress) OnClickRetry();
+            return c.Native != null;
         }
         if (name.Equals("OnDebug", StringComparison.OrdinalIgnoreCase))
         {
@@ -517,6 +518,10 @@ public sealed class PetRemakeOptionPage : PetSystemTab
         SubmitLabel(board, "s_pet_remake_option_apply");
     }
 
+    /// <summary>When the talents were chosen, and how long after it (ms) a press still belongs to that one.</summary>
+    long choseAt = -DoublePress;
+    const long DoublePress = 500;
+
     /// <summary>PetRemakeOptionBoard::vfunc_7 (@0x140b92740): the pick (0 the current, else the new roll); the new roll sends
     /// ChangeAttributes 2 with its uid, the current one 3 [2]; selectComplete{remakeStatFinal, remakeCount}, the pick stored, the
     /// submit reads retry.</summary>
@@ -526,6 +531,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
         if (board == null && c.Native == null) return;
         var picked = select == 0 ? pet : petNext;
         if (picked == null) return;
+        choseAt = c.asked.Now();
         if (ReferenceEquals(picked, petNext)) c.Send(ChangeAttributesRequest.Apply(picked.Uid));
         else c.Send(ChangeAttributesRequest.PetKeep());
         Host.Invoke(board, "selectComplete", Host.Obj(

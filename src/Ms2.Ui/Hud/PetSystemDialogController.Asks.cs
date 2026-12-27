@@ -35,7 +35,14 @@ public partial class PetSystemDialogController
 
     /// <summary>Shows what <paramref name="pet"/> would use up; <paramref name="yes"/> runs when that is confirmed, as long as nothing
     /// changed in the window meanwhile (<see cref="DropAsk"/>).</summary>
-    internal void AskUse(IEnumerable<(long Uid, int Count)> used, long pet, Action yes) => AskFirst(OwnWords.Of("Use {0} now?", UsedNames(used)), pet, yes);
+    internal void AskUse(IEnumerable<(long Uid, int Count)> used, long pet, Action yes)
+    {
+        var shown = used.ToList();
+        AskFirst(OwnWords.Of("Use {0} now?", UsedNames(shown)), pet, () => { if (StillThere(shown)) yes(); });
+    }
+
+    /// <summary>Whether all of it is still in the bag; a stack can get smaller while the question is open.</summary>
+    bool StillThere(List<(long Uid, int Count)> used) => used.GroupBy(u => u.Uid).All(g => FindItem(g.Key) is { } item && item.Count >= g.Sum(u => u.Count));
 
     /// <summary>The same with a text of the page.</summary>
     internal void AskFirst(string text, long pet, Action yes)
@@ -47,7 +54,7 @@ public partial class PetSystemDialogController
         {
             if (look != box) return true;
             look = null;
-            if (button == 0 && !IsClosed && !closing) yes();
+            if (button == 0 && !IsClosed && !closing) { yes(); FillNative(); }
             return true;
         };
         look = box;

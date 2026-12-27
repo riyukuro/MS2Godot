@@ -20,22 +20,24 @@ public sealed partial class PhonePetWindow
         if (evolution && w.Result != null) y = Head(w.Result, w.ResultName, w.Note, ColorOf(w.Result), y, "result");
         Gauge(pet.Parts, "level", new PhoneRect(c.X, y, c.W, M.S(42)), w.Full ? 1 : w.Part, w.Full ? "MAX" : PhoneMarkup.Text(w.BarText));
         y += M.S(42) + g;
-        y = Lines(pet, "message", w.Message, M.S(38), PhoneKit.Gold, c.X, y, c.W);
+        y = Lines(pet, "message", w.Message, M.S(38), PhoneKit.Gold, c.X + g, y, c.W - 2 * g);
         if (w.Done) return;
-        int cell = (c.W + g) / PutColumns - g;
+        // on a small screen the slots keep a finger's size and stand closer together, or one less in a row
+        int cell = Math.Max(M.Tap, (c.W + g) / PutColumns - g), columns = Math.Min(PutColumns, (c.W + g / 2) / (cell + g / 2));
+        int step = cell + Math.Min(g, (c.W - columns * cell) / (columns - 1));
         for (int i = 0; i < w.Put.Count; i++)
         {
             int n = i;
             var put = w.Put[i];
-            var p = CellAt("put " + Id(i), new PhoneRect(c.X + i % PutColumns * (cell + g), y + i / PutColumns * (cell + g), cell, cell), put, put.Slot == null ? null : () => View.TakeBack(n), "put");
+            var p = CellAt("put " + Id(i), new PhoneRect(c.X + i % columns * step, y + i / columns * step, cell, cell), put, put.Slot == null ? null : () => View.TakeBack(n), "put");
             p.Key = put.Binding;
             if (put.Slot != null) p.Hold = () => TellOf(put, pet);
             pet.Parts.Add(p);
         }
         int foot = FootTop - M.S(44);
         string cost = T(evolution ? "$s_petsystem_evolution_cost" : "$s_petsystem_compose_cost") + " " + PhoneMarkup.Text(w.Cost);
-        pet.Parts.Add(Kit.Text("cost", cost, M.S(42), PhoneKit.White, c.X, foot, width: c.W));
-        if (PhoneMarkup.Text(w.Sale) is { Length: > 0 } sale) pet.Parts.Add(Kit.Text("sale", sale, M.S(36), Good, c.X, foot - M.S(58), width: c.W));
+        pet.Parts.Add(Kit.Text("cost", cost, M.S(42), PhoneKit.White, c.X + g, foot, width: c.W - 2 * g));
+        if (PhoneMarkup.Text(w.Sale) is { Length: > 0 } sale) pet.Parts.Add(Kit.Text("sale", sale, M.S(36), Good, c.X + g, foot - M.S(58), width: c.W - 2 * g));
         Act(pet, T(evolution ? "$s_petsystem_evolution_button" : "$s_petsystem_compose_button"), w.CanSubmit, "", View.Submit);
     }
 
@@ -58,7 +60,7 @@ public sealed partial class PhonePetWindow
         if (r.Phase == PetRemakeLook.Nothing || r.Target == null) { Nothing(pet, T("$s_petsystem_remakeoption_msg") + "\n" + T("$s_petsystem_remakeoption_selected")); return; }
         var c = ContentOf(pet);
         int g = M.Gap, y = Head(r.Target, r.Name, r.Count, ColorOf(r.Target), c.Y);
-        if (r.Phase == PetRemakeLook.Choosing) { Lines(pet, "hint", T("$s_petsystem_remakeoption_select_option"), M.S(40), Soft, c.X, y, c.W, 4); return; }
+        if (r.Phase == PetRemakeLook.Choosing) { Lines(pet, "hint", T("$s_petsystem_remakeoption_select_option"), M.S(40), Soft, c.X + g, y, c.W - 2 * g, 4); return; }
         int n = 0;
         foreach (var line in PhoneMarkup.Paragraphs(r.Options, PhoneKit.White))
         {
@@ -80,18 +82,18 @@ public sealed partial class PhonePetWindow
         }
         if (r.Phase == PetRemakeLook.Picked)
         {
-            int line = M.S(60), slot = M.Tap, at = FootTop - g - line - slot, cell = r.Price.Count == 0 ? c.W : (c.W + g) / Math.Max(2, r.Price.Count) - g;
+            int line = M.S(60), slot = M.Tap, at = FootTop - g - line - slot - M.S(50), cell = r.Price.Count == 0 ? c.W : (c.W + g) / Math.Max(2, r.Price.Count) - g;
             for (int i = 0; i < r.Price.Count; i++)
             {
                 var (item, count) = r.Price[i];
                 int x = c.X + i * (cell + g);
-                pet.Parts.Add(CellAt("price " + Id(i), new PhoneRect(x, at, slot, slot), item, () => TellOf(item, pet), "price"));
-                pet.Parts.Add(Kit.Text("price count " + Id(i), PhoneMarkup.Text(count), M.S(40), PhoneKit.White, x + slot + g, at + slot / 2, width: cell - slot - g));
+                pet.Parts.Add(CellAt("price " + Id(i), new PhoneRect(x + (cell - slot) / 2, at, slot, slot), item, () => TellOf(item, pet), "price"));
+                pet.Parts.Add(Kit.Text("price count " + Id(i), PhoneMarkup.Text(count), M.S(38), PhoneKit.White, x + cell / 2, at + slot + M.S(28), PhoneAlign.Middle, cell));
             }
             int foot = FootTop - M.S(38);
             string sale = PhoneMarkup.Text(r.Sale);
-            pet.Parts.Add(Kit.Text("fee", PhoneMarkup.Text(r.Fee), M.S(42), PhoneKit.White, c.X, foot, width: sale.Length > 0 ? c.W / 2 - g : c.W));
-            if (sale.Length > 0) pet.Parts.Add(Kit.Text("sale", sale, M.S(36), Good, c.Right, foot, PhoneAlign.Right, c.W / 2 - g));
+            pet.Parts.Add(Kit.Text("fee", PhoneMarkup.Text(r.Fee), M.S(42), PhoneKit.White, c.X + g, foot, width: sale.Length > 0 ? c.W / 2 - g : c.W - 2 * g));
+            if (sale.Length > 0) pet.Parts.Add(Kit.Text("sale", sale, M.S(36), Good, c.Right - g, foot, PhoneAlign.Right, c.W / 2 - g));
         }
         Act(pet, PhoneMarkup.Text(r.Button), r.CanSubmit, "", View.ChangeTalents);
     }

@@ -9,25 +9,25 @@ public partial class HudScene
 {
     ProgressLook petSystemLook, otherPetLook;
     /// <summary>A window is being given its other form: its controller stays, so what follows its close does not happen.</summary>
-    bool petFormChanges;
+    bool formChanges;
 
     ProgressLook PetSystemLook() => petSystemLook ??= new(PetSystemCanvas.Movie, PetSystemCanvas.Ask)
     {
         Shown = () => PetSystemOpen ? petSystemMovie : null, IsNative = () => petSystem?.Native != null,
-        Again = () => { petSystem.Keep(); petSystemMovie = OtherPetForm(petSystemMovie, NewPetSystemView); },
+        Again = () => { petSystem.Keep(); petSystemMovie = OtherForm(petSystemMovie, NewPetSystemView); },
     };
 
     ProgressLook OtherPetLook() => otherPetLook ??= new(PetSystemCanvas.Movie, PetSystemCanvas.Ask)
     {
         Shown = () => OtherPetOpen ? otherPetMovie : null, IsNative = () => otherPet?.Native != null,
-        Again = () => { otherPet.Keep(); otherPetMovie = OtherPetForm(otherPetMovie, NewOtherPetView); },
+        Again = () => { otherPet.Keep(); otherPetMovie = OtherForm(otherPetMovie, NewOtherPetView); },
     };
 
-    MovieDialog OtherPetForm(MovieDialog now, Func<MovieDialog> make)
+    MovieDialog OtherForm(MovieDialog now, Func<MovieDialog> make)
     {
-        petFormChanges = true;
+        formChanges = true;
         try { return now.ReplacedBy(make); }
-        finally { petFormChanges = false; }
+        finally { formChanges = false; }
     }
 
     MovieDialog NewPetSystemView() => NewPetView(PetSystemLook(), petSystem, petSystemPicture);

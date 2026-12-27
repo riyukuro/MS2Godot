@@ -91,7 +91,7 @@ public partial class HudScene
                 c.OnItemRemoved(item);
         };
         live.Items.Removed += onItemRemoved;
-        c.Unloaded += () => { if (!petFormChanges) live.Items.Removed -= onItemRemoved; };
+        c.Unloaded += () => { if (!formChanges) live.Items.Removed -= onItemRemoved; };
         ShowPetSystem(c);
         GD.Print($"pet window: summoned {live.Pets.SummonUid} load={petSystemMovie?.Loaded}");
     }
@@ -101,7 +101,7 @@ public partial class HudScene
     {
         ClosePetSystemMovie();
         petSystem = c;
-        c.Unloaded += () => { if (!petFormChanges && petSystem == c) ClosePetSystemMovie(); };
+        c.Unloaded += () => { if (!formChanges && petSystem == c) ClosePetSystemMovie(); };
         petSystemPicture = new PetPicture(this, c);
         if ((petSystemMovie = NewPetSystemView()) != null) uiRoot.AddChild(petSystemMovie);
     }
@@ -197,7 +197,7 @@ public partial class HudScene
     {
         CloseOtherPetMovie();
         otherPet = c;
-        c.Unloaded += () => { if (!petFormChanges && otherPet == c) CloseOtherPetMovie(); };
+        c.Unloaded += () => { if (!formChanges && otherPet == c) CloseOtherPetMovie(); };
         otherPetPicture = new PetPicture(this, c);
         if ((otherPetMovie = NewOtherPetView()) != null) uiRoot.AddChild(otherPetMovie);
     }

@@ -46,7 +46,7 @@ public sealed partial class PetSystemView
 
     public void PickPet(int i)
     {
-        if ((uint)i >= (uint)GroupPets.Count) return;
+        if (PetTip(i) == null) return;   // a pet without its item: there is nothing to say of it and nothing to draw
         AlbumPet = GroupPets[i].Pet;
         Tell("OnCollectAvatar", (double)AlbumPet);
         Moved(PetChange.Slots);

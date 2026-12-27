@@ -175,6 +175,25 @@ public sealed class PetEvolutionPage : PetSystemTab
         return false;
     }
 
+    /// <summary>An item left the bag: the engine's window offers it no more, and a question about it is not so any more. The movie
+    /// shows it until the lists are built again, as the original does.</summary>
+    public override void OnItemRemoved(Item item)
+    {
+        if (c.Native == null) return;
+        long id = item.Uid;
+        cards.Remove(id);
+        pool.RemoveAll(e => e.Uid == id);
+        bool used = selected.RemoveAll(e => e.Uid == id) > 0;
+        if (id == uidPet)
+        {
+            uidPet = 0;
+            pool.Clear();
+            selected.Clear();
+            used = true;
+        }
+        if (used) c.DropAsk();
+    }
+
     // ---- the lists --------------------------------------------------------------------------------------------------------
 
     /// <summary>RebuildPetCards (@0x140acb850): the three lists emptied; the pet tab's items with a PetDataTable row of a type other
