@@ -59,7 +59,7 @@ public partial class SunBoxStateCheck : Node
         void Add(string name, bool square, Action act, bool turned = true) => steps.Add((name, act, square, turned));
         Add("follow", true, () => { });
         Add("evening", true, () => f.ForceDayNightTime(0.7));
-        Add("lock", false, () => f.TriggerCamera.SetMode(World.TriggerCamera.Lock, false));
+        Add("lock", false, () => { f.TriggerCamera.SetSetting(f.TriggerCamera.Current); f.TriggerCamera.SetMode(World.TriggerCamera.Lock, false); });
         Add("follow again", true, () => f.TriggerCamera.SetMode(World.TriggerCamera.Target, false));
         Add("free", false, () => f.SetFreeCamera(true));
         Add("after free", true, () => f.SetFreeCamera(false));

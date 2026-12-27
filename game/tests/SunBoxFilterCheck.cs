@@ -13,8 +13,9 @@ namespace Ms2Godot.Tests;
 /// - fit: with a roof over the whole view and no fixed map no pixel is lit, for one map, 2 and 4 splits (the ramp of the border
 ///   must not reach a fitted map);
 /// - refused: with a second shadowed light, or a light with a size, the fixed map stays off and the roof's shadow is whole.
-/// Prints each case's largest and mean error and a hash of the picture of the disk filter (box filter off), to hold against
-/// another engine's. Quits with 0, 1 when a case fails. An engine without the filter or the fixed map: "skipped", 0.
+/// Prints each case's largest and mean error, and a hash of the pictures with the box filter off (one map, 2 and 4 splits), to
+/// hold against another engine's. Quits with 0, 1 when a case fails. An engine without the filter or the fixed map takes only
+/// these pictures and says "skipped", 0; so does, without a picture, the Compatibility renderer.
 /// </summary>
 public partial class SunBoxFilterCheck : Node
 {
@@ -29,7 +30,7 @@ public partial class SunBoxFilterCheck : Node
     MeshInstance3D sheet, floor;
     int at = -1, wait;
     float lit;
-    bool failed;
+    bool failed, patched;
 
     readonly record struct Case(string Name, float Blur, float Width, float Fade = 0, bool Box = true, float CamX = 0,
         DirectionalLight3D.ShadowMode Mode = DirectionalLight3D.ShadowMode.Orthogonal, bool Roof = false, bool Second = false, float Angle = 0, bool Disk = false, Vector3 Center = default);
@@ -45,15 +46,17 @@ public partial class SunBoxFilterCheck : Node
         new("fit, 4 splits", 0.75f, 0, Box: false, Roof: true, Mode: DirectionalLight3D.ShadowMode.Parallel4Splits),
         new("refused, two lights", 0.75f, 0, CamX: Half, Roof: true, Second: true),
         new("refused, a light with a size", 0.75f, 0, CamX: Half, Roof: true, Angle: 1),
-        new("disk", 1f, 0, Box: false, Disk: true),
+        new("disk, one map", 1f, 0, Box: false, Disk: true),
+        new("disk, 2 splits", 1f, 0, Box: false, Disk: true, Mode: DirectionalLight3D.ShadowMode.Parallel2Splits),
+        new("disk, 4 splits", 1f, 0, Box: false, Disk: true, Mode: DirectionalLight3D.ShadowMode.Parallel4Splits),
     };
 
     public override void _Ready()
     {
-        if (!RenderingServer.Singleton.HasMethod(Method) || RenderingServer.GetRenderingDevice() == null
-            || ProjectSettings.Singleton.PropertyGetRevert(FilterKey).VariantType != Variant.Type.Bool)
+        patched = RenderingServer.Singleton.HasMethod(Method) && ProjectSettings.Singleton.PropertyGetRevert(FilterKey).VariantType == Variant.Type.Bool;
+        if (RenderingServer.GetRenderingDevice() == null)
         {
-            GD.Print("sun box filter: skipped, this engine or renderer has no box filter with a fixed map");
+            GD.Print("sun box filter: skipped, this renderer has no box filter with a fixed map");
             GetTree().Quit(0);
             return;
         }
@@ -80,10 +83,12 @@ public partial class SunBoxFilterCheck : Node
 
     void Next()
     {
-        if (++at == Cases.Length)
+        at++;
+        while (!patched && at < Cases.Length && !Cases[at].Disk) at++;
+        if (at == Cases.Length)
         {
             Use(false, 256);   // the project's own values back
-            GD.Print(failed ? "sun box filter: FAIL" : "sun box filter: ok");
+            GD.Print(!patched ? "sun box filter: skipped, this engine has no box filter with a fixed map" : failed ? "sun box filter: FAIL" : "sun box filter: ok");
             GetTree().Quit(failed ? 1 : 0);
             return;
         }
@@ -109,7 +114,7 @@ public partial class SunBoxFilterCheck : Node
             cam.Size = View; cam.Near = 1; cam.Far = 100;
             cam.LookAtFromPosition(new Vector3(c.CamX, 50, 0), new Vector3(c.CamX, 0, 0), Vector3.Forward);
         }
-        RenderingServer.Singleton.Call(Method, sun.GetBase(), c.Box, c.Center, Half, c.Fade);
+        if (patched) RenderingServer.Singleton.Call(Method, sun.GetBase(), c.Box, c.Center, Half, c.Fade);
         wait = Wait;
     }
 
@@ -153,7 +158,7 @@ public partial class SunBoxFilterCheck : Node
         if (c.Disk)
         {
             image.Convert(Image.Format.Rgbah);
-            GD.Print($"sun box filter: disk picture {System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image.GetData()))[..16]}");
+            GD.Print($"sun box filter: {c.Name}: picture {System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image.GetData()))[..16]}");
             return;
         }
         double sum = 0; float worst = 0; int bad = 0, count = 0, partial = 0;
