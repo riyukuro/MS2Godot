@@ -10,11 +10,12 @@ namespace Ms2.Formats.Tests;
 /// A read like that per frame, or per item of an open or an effect's first play, holds the main thread. Every such read
 /// outside the check scenes (game/tests/) is a viewport picture (a screenshot or a capture: once, the picture is the point)
 /// or is in the reviewed table below with why it is rare. MultiMesh instance rows are read only through InstanceRows, which
-/// keeps them as written. A ShaderMaterial is copied through MaterialCopy, never Duplicate: Duplicate reads the shader's
-/// uniform list and every uniform's default from the server (one wait each, 16 per character material).
+/// keeps them as written. A ShaderMaterial is copied through MaterialCopy, never Duplicate: Duplicate reads every
+/// uniform's default from the server (one wait each, 16 per character material). Our engine answers a shader's uniform list
+/// (patch 0097) and a new viewport's texture (0098) without a wait; the list stays in the table for engines without them.
 /// Not seen by the pattern (the names are shared with calls that make no server read, so a text match cannot tell them
-/// apart): MultiMesh.GetAabb / MultiMeshInstance3D.GetAabb (multimesh_get_aabb, a wait: AlphaSort reads it once per entry,
-/// FieldBuilder once per draw at the build), the MultiMesh.Buffer getter (multimesh_get_buffer; the game only sets it) and
+/// apart): MultiMesh.GetAabb / MultiMeshInstance3D.GetAabb (multimesh_get_aabb, a wait: AlphaSort and FieldBuilder take
+/// InstanceRows.Box instead, worked out from the kept rows), the MultiMesh.Buffer getter (multimesh_get_buffer; the game only sets it) and
 /// Viewport/RenderingServer.GetRenderingInfo. A new per-frame use of one of those needs the same review by hand.
 /// </summary>
 public class RenderThreadWaitTests
@@ -47,7 +48,7 @@ public class RenderThreadWaitTests
             "this SubViewport's own picture (its texture held in a using line before it): the system cursor option's art build, " +
             "once per cursor type (up to Tries while nothing is drawn yet) when the option is turned on or the screen scale changes, " +
             "then Finish frees the copy"),
-        new("scripts/MaterialCopy.cs", "shader.GetShaderUniformList()", "once per shader, kept in uniforms"),
+        new("scripts/MaterialCopy.cs", "shader.GetShaderUniformList()", "once per shader, kept in uniforms; no wait with engine patch 0097"),
         new("devtools/DevEndpoint.Material.cs", "shader.GetShaderUniformList()", "a dev endpoint request (material dump), not per frame"),
         new("devtools/DevEndpoint.Material.cs", "RenderingServer.ShaderGetParameterDefault(", "a dev endpoint request (material dump), not per frame"),
     };
