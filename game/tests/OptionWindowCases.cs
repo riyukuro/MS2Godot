@@ -62,7 +62,7 @@ sealed class PresetCase : TableCase
         for (int job = 10; job <= 130 && presets == null; job += 10)
             for (int sub = 0; sub < 10 && presets == null; sub++) if (table.For(job, job + sub) is { Count: > 2 } some) presets = some;
         // the Korean files have none, and there nothing opens the window
-        presets ??= [.. new[] { "s_itemopion_title", "s_common_confirm", "s_common_cancel" }.Select(n => new AutoDistributePreset(n, n, 0, [], []))];
+        presets ??= [.. new[] { "s_word_stat_str", "s_word_stat_dex", "s_word_stat_int" }.Select(n => new AutoDistributePreset(n, n, 0, [], []))];
     }
     public override void Open()
     {

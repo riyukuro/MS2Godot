@@ -260,8 +260,10 @@ sealed class EmoticonCase : TableCase
         Come();
         // the chat's two buttons: both panels lie in one place
         D.Call("ToggleDynamicAction");
+        await D.Seconds(0.5);
         D.Check(D.Field<MovieDialog>("dynamicActionMovie") != null && !D.IsOpen, "the emotes take the place of the emoticons");
         D.Call("ToggleChatEmoticon");
+        await D.Seconds(0.5);
         D.Check(D.Field<MovieDialog>("dynamicActionMovie") == null && D.IsOpen, "the emoticons take the place of the emotes");
     }
 }
