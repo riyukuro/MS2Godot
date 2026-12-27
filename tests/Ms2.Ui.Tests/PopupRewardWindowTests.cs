@@ -197,6 +197,19 @@ public class PopupRewardWindowTests
         }
     }
 
+    /// <summary>The button stands at the foot of its area as on every page, and the steps in the middle of theirs.</summary>
+    [Test, GameData]
+    public void ThePagesButtonIsAtTheFootAndTheStepsInTheMiddle()
+    {
+        var page = Make(true).B.Phone;
+        int gap = page.Kit.M.Gap;
+        var left = page.Areas.Single(static a => a.Parts.Any(static p => p.Name == "reset"));
+        Assert.That(left.Box.Bottom - left.Parts.Single(static p => p.Name == "reset").Box.Bottom, Is.EqualTo(gap));
+        var right = page.Areas.Single(static a => a.List?.Parts.Count > 0);
+        var (view, first, last) = (right.List.View, right.List.Parts.Min(static p => p.Box.Y), right.List.Parts.Max(static p => p.Box.Bottom));
+        Assert.That(view.Y + (first + last) / 2.0, Is.EqualTo(right.Box.Y + right.Box.H / 2.0).Within(2 * gap));
+    }
+
     [Test, GameData]
     public void TheCrossClosesItOnce()
     {
