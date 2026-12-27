@@ -28,7 +28,8 @@ public sealed partial class LoginNoticeCanvas : PlacedCanvas
     protected override Face? FaceOf(in Place p) => (LoginNoticeSpot)p.Part switch
     {
         LoginNoticeSpot.Create => new(CreateButton, LoginNoticeWindow.CreateWord) { Off = new Vector2(-6, -5) },
-        LoginNoticeSpot.Close => new(CloseButton),
+        // the cross's "up" has no stop of its own: it runs on into "over" and rests there, so the client's notice shows the light one always
+        LoginNoticeSpot.Close => new(CloseButton) { State = StateOf(p.Hit) == "up" ? "over" : null },
         _ => null,
     };
 }

@@ -20,20 +20,22 @@ public sealed class CreateWindow : PlacedWindow
     /// <summary>The stage the page begins with.</summary>
     public const double StageWidth = 1920, StageHeight = 1080;
     /// <summary>The panel, and the height its places are made for: it stands in the middle of a lower stage.</summary>
-    public const double PanelWidth = 470, PanelHeight = 1200;
+    public const double PanelWidth = 470, PanelHeight = 1200, PanelGap = 1;
     public const double RowX = 29, RowY = 289, RowWidth = 424, RowHeight = 44, OpenHeight = 340;
     /// <summary>In the open category, from its row's corner.</summary>
     public const double TileX = 13, TileY = 49, TilePitch = 80, TileSize = 78, ColorPitchX = 40, ColorPitchY = 38, ColorWidth = 39, ColorHeight = 36, ColorGap = 7;
     public const int TilesInRow = 5, ColorsInRow = 10;
     public const double GenderY = 213, MaleX = 129, FemaleX = 242, GenderWidth = 113, GenderHeight = 66;
-    public const double SmallY = 950, RandomX = 59, BackX = 378, SmallSize = 46, CreateX = 128, CreateY = 944, CreateWidth = 218, CreateHeight = 69;
-    public const double CornerX = 21, CornerSize = 75, CornerBelow = 20;
+    public const double SmallY = 950, RandomX = 59, BackX = 378, SmallSize = 46, CreateX = 129, CreateY = 944, CreateWidth = 218, CreateHeight = 69;
+    public const double CornerX = 20.6, CornerSize = 75, CornerBelow = 19.9;
     /// <summary>What can be changed at the shown item: its panel, from the open row's corner, and the places in it.</summary>
-    public const double CustomX = -365, CustomY = -86, CustomWidth = 347, FilmX = 16, FilmY = 133, FilmWidth = 324, FilmHeight = 204, NameY = 360, OptionX = 40, OptionY = 400, OptionPitch = 48.5, CustomTail = 14, CustomLeast = 510;
-    public const double PlaceX = 16, PlaceY = 24, PlacePitchX = 54, PlacePitchY = 60, PlaceWidth = 54, PlaceHeight = 57;
+    public const double CustomX = -365, CustomY = -86, CustomWidth = 347, FilmX = 16, FilmY = 133, FilmWidth = 324, FilmHeight = 204, NameY = 360, OptionX = 40, OptionY = 400, OptionPitch = 48.5, OptionsTail = 14;
+    /// <summary>The panel's ground without anything to change, and what each thing adds: its last line closes the options, and it fades out below.</summary>
+    public const double CustomLeast = 536, SliderAdds = 46, PlacesAdd = 20;
+    public const double PlaceX = 16, PlaceY = 24, PlaceUp = 0.45, PlacePitchX = 54, PlacePitchY = 60, PlaceWidth = 54, PlaceHeight = 57;
     public const int PlacesInRow = 5;
     /// <summary>A slider from its label's corner: the middle of the knob goes from one end of the track to the other.</summary>
-    public const double TrackX = 17.8, TrackY = 27.7, TrackWidth = 244, ThumbX = 6.4, ThumbY = 22, ThumbWidth = 22, SliderRange = 242;
+    public const double TrackX = 17.8, TrackY = 27.7, TrackWidth = 246.4, ThumbX = 6.4, ThumbY = 22, ThumbWidth = 22, SliderRange = 247.4;
     const double LeastWidth = 1200, LeastHeight = 1010;
 
     static readonly PressSounds sounds = PressSounds.Of(
@@ -54,7 +56,7 @@ public sealed class CreateWindow : PlacedWindow
     public override double BarHeight => 0;
     public override PressSounds Sounds => sounds;
 
-    public double PanelX => Width - PanelWidth;
+    public double PanelX => Width - PanelWidth - PanelGap;
     /// <summary>What the panel's places are moved by on a stage lower than they are made for.</summary>
     public double Down => Math.Round(Math.Min(0, (Height - PanelHeight) / 2));
     public double RowTop(int category) => Down + RowY + category * RowHeight + (View.Category >= 0 && category > View.Category ? OpenHeight : 0);
@@ -73,12 +75,12 @@ public sealed class CreateWindow : PlacedWindow
     /// <summary>The places to choose are the first ones; one more that no press takes tells that the hand can put the part anywhere.</summary>
     int PlaceRows => View.Custom is { Positions.Count: > 0 and var n } ? n / PlacesInRow + 1 : 0;
     public double OptionsHeight => View.Sliders * OptionPitch + (PlaceRows > 0 ? PlaceY + PlaceRows * PlacePitchY : 0);
-    public double CustomHeight => Math.Max(CustomLeast, OptionY + OptionsHeight + CustomTail);
-    /// <summary>The panel beside the open category; higher where it would reach below the stage.</summary>
-    public (double X, double Y) CustomAt => (Opened.X + CustomX, Math.Min(Opened.Y + CustomY, Height - CustomHeight));
+    public double CustomHeight => CustomLeast + View.Sliders * SliderAdds + (PlaceRows > 0 ? PlacesAdd + PlaceRows * PlacePitchY : 0);
+    /// <summary>The panel beside the open category; higher where what can be pressed would reach below the stage.</summary>
+    public (double X, double Y) CustomAt => (Opened.X + CustomX, Math.Min(Opened.Y + CustomY, Height - OptionY - OptionsHeight - OptionsTail));
     public (double X, double Y) SliderAt(int slider) => (CustomAt.X + OptionX, CustomAt.Y + OptionY + slider * OptionPitch);
     public (double X, double Y) PlacesAt => (CustomAt.X + OptionX, CustomAt.Y + OptionY + View.Sliders * OptionPitch);
-    public (double X, double Y) PositionAt(int i) => (PlacesAt.X + PlaceX + i % PlacesInRow * PlacePitchX, PlacesAt.Y + PlaceY + i / PlacesInRow * PlacePitchY);
+    public (double X, double Y) PositionAt(int i) => (PlacesAt.X + PlaceX + i % PlacesInRow * PlacePitchX, PlacesAt.Y + PlaceY - PlaceUp + i / PlacesInRow * PlacePitchY);
     public (double X, double Y) GuideAt => (CornerX, Height - CornerBelow - CornerSize);
 
     protected override void Lay(PlaceList into)

@@ -19,7 +19,7 @@ public sealed class CharacterListWindow : PlacedWindow
     public const double MoveX = -32, MoveUpY = 20, MoveDownY = 46, MoveWidth = 24, MoveHeight = 25;
     public const double LeftButtonX = 222, RightButtonX = 309, RowButtonY = 57, RowButtonWidth = 85, RowButtonHeight = 29;
     public const double DeleteX = 59, ServersX = 378, SmallY = 986, SmallSize = 46, StartX = 134, StartY = 975, StartWidth = 218, StartHeight = 69;
-    public const double CornerSize = 75, CornerStep = 82, CornerX = 21, CornerY = 20, BurningX = -145, BurningWidth = 86, BurningHeight = 96;
+    public const double CornerSize = 75, CornerStep = 82, CornerX = 20.6, CornerY = 19.9, BurningX = -145, BurningWidth = 86, BurningHeight = 96;
     /// <summary>The health advice and the three words in it that open a page, as they stand on its picture.</summary>
     public const double HealthX = 344, HealthY = 18;
     static readonly (double X, double Y, double W, double H)[] health = { (82.1, 159.4, 53.8, 9.4), (76.2, 170.9, 64.6, 9.4), (68.5, 181.8, 80.7, 9.4) };

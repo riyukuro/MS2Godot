@@ -22,7 +22,8 @@ public sealed partial class CharacterListController
     public override bool CoversStage => Native is { CoversStage: true };
 
     /// <summary>The panel stands at the right edge, in the middle of the height; the movie is as high as 1200 of the stage and a taller
-    /// stage scales it (LobbyDialog.applyScale). A stage lower than 1080 scales it too: the movie would lose its title and buttons there.</summary>
+    /// stage scales it (LobbyDialog.applyScale). A window of 1280x720 has a stage of 1028, where the movie still shows
+    /// its title and buttons; it would lose them on a lower one, which scales the list too.</summary>
     protected override bool AlignEntity(double stageW, double stageH)
     {
         if (Native is not { } n) return base.AlignEntity(stageW, stageH);
@@ -37,7 +38,7 @@ public sealed partial class CharacterListController
     }
 
     /// <summary>The heights between which the list is drawn at its own size.</summary>
-    const double LowStage = 1080, TallStage = 1200;
+    const double LowStage = 1028, TallStage = 1200;
     public static double StageScale(double height) => height > TallStage ? height / TallStage : height < LowStage ? height / LowStage : 1;
 
     void FillNative()

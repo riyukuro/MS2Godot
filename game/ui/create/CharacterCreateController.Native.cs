@@ -94,6 +94,7 @@ public sealed partial class CharacterCreateController
         });
     }
 
-    static string SizeWord(ItemCustomize c, int size) => c.Type != ItemCustomize.Kind.Hair ? "$s_charcreate_size"
+    /// <summary>Hair that only grows as a whole has a size like any other item; hair with parts of its own has their lengths.</summary>
+    static string SizeWord(ItemCustomize c, int size) => c.Type != ItemCustomize.Kind.Hair || !c.Morph ? "$s_charcreate_size"
         : c.SliderCount < 2 ? "$s_charcreate_length" : size == 0 ? "$s_charcreate_back_hair" : "$s_charcreate_front_hair";
 }

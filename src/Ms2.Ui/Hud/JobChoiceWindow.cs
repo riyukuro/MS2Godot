@@ -18,7 +18,7 @@ public sealed class JobChoiceWindow : PlacedWindow
     public const double CreateX = 851, CreateY = 873, CreateWidth = 218, CreateHeight = 69;
     /// <summary>The film of the shown job.</summary>
     public const double FilmX = 265, FilmY = 544, FilmWidth = 500, FilmHeight = 312;
-    public const double CornerX = 21, CornerSize = 75, CornerBelow = 20;
+    public const double CornerX = 20.6, CornerSize = 75, CornerBelow = 19;
     /// <summary>More jobs than these stand in two rows, one above and one below in turn.</summary>
     public const int OneRow = 6;
     /// <summary>What has to stay on a small stage.</summary>
@@ -42,7 +42,7 @@ public sealed class JobChoiceWindow : PlacedWindow
     public override PressSounds Sounds => sounds;
 
     /// <summary>Where the movie's stage begins on this one.</summary>
-    public (double X, double Y) Corner => (Math.Round((Width - StageWidth) / 2), Math.Round((Height - StageHeight) / 2));
+    public (double X, double Y) Corner => ((Width - StageWidth) / 2, (Height - StageHeight) / 2);
     public (double X, double Y) BackAt => (CornerX, Height - CornerBelow - CornerSize);
 
     /// <summary>The place of a job's tab: with few jobs they are all in the lower row.</summary>
