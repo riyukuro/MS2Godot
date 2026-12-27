@@ -104,7 +104,10 @@ public sealed class GameFiles
                     if (string.Equals(NameOf(place), "Data", StringComparison.OrdinalIgnoreCase)) found.Add(new() { Folder = id, Place = place, Closed = true });
                     continue;
                 }
-                if (items.Any(i => !i.Folder && (Is(i.Name, "Xml.m2h") || Is(i.Name, "Xml.m2d")) && !place.Split('/').Any(p => p.StartsWith('!'))))
+                // Xml may be the last file of a copy that still runs
+                bool data = items.Any(i => !i.Folder && (Is(i.Name, "Xml.m2h") || Is(i.Name, "Xml.m2d")))
+                    || Is(NameOf(place), "Data") && items.Any(i => i.Folder && (Is(i.Name, "Resource") || Is(i.Name, "Sound")));
+                if (data && !place.Split('/').Any(p => p.StartsWith('!')))
                     found.Add(Look(tree, id, place, items));
                 else
                     foreach (var i in items.Where(i => i.Folder).OrderBy(i => Is(i.Name, "Data") ? 0 : 1).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase))

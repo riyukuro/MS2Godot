@@ -89,9 +89,16 @@ public class PhoneFilesTests
         p.Changed = () => told++;
         await p.Look();
         Assert.That((p.Here, told), Is.EqualTo(((GameFiles)null, 0)));
-        Client(In("app", "Data"));
+        // the file the game reads first may come last
+        Client(In("sd", "Data"));
+        Directory.CreateDirectory(In("app", "Data"));
+        Directory.Move(In("sd", "Data", "Resource"), In("app", "Data", "Resource"));
         await p.Look();
-        Assert.That((p.CanGo, told), Is.EqualTo((true, 1)));
+        Assert.That((p.CanGo, p.CanGoWithout, told, p.State), Is.EqualTo((false, false, 1, "[part]\n[missing [more]]")));
+        Directory.Move(In("sd", "Data", "Sound"), In("app", "Data", "Sound"));
+        foreach (var x in new[] { "Xml.m2d", "Xml.m2h" }) File.Move(In("sd", "Data", x), In("app", "Data", x));
+        await p.Look();
+        Assert.That((p.CanGo, told), Is.EqualTo((true, 2)));
     }
 
     [Test]

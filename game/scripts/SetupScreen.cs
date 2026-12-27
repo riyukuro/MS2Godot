@@ -173,7 +173,8 @@ public partial class SetupScreen : Control
     /// <summary>The page that brings the game files here (<see cref="Ui.Launch.PhoneFilesPage"/>), then the start as ever.</summary>
     void ShowPhoneFiles(System.Collections.Generic.IReadOnlyList<Ms2.Ui.Launch.PhoneFiles.Store> stores)
     {
-        FirstStart(Godot.FileAccess.FileExists(Settings.UserConfig));       // before the page keeps anything of its own
+        // nothing here is new to a new install. The quick setup is not for a phone: it asks for a window's mode and size
+        if (!Godot.FileAccess.FileExists(Settings.UserConfig)) Settings.SaveNewsSeen(Ms2.Ui.Launch.WhatsNew.Newest);
         Ui.Launch.PhoneFilesPage page = null;
         page = new Ui.Launch.PhoneFilesPage(stores, second: false, text: null, done: files =>
         {
@@ -204,14 +205,6 @@ public partial class SetupScreen : Control
             catch (System.IO.IOException e) { GD.PushWarning("nif.xml: " + e.Message); return; }
         }
         Settings.InvalidateNifXml();
-    }
-
-    /// <summary>What only an install's first start stores.</summary>
-    static void FirstStart(bool hadSettings)
-    {
-        if (hadSettings) return;
-        Settings.SaveQuickSetupState(Ms2.Ui.QuickSetupPlan.StateAfterStart(hadSettings, Settings.QuickSetupState));
-        Settings.SaveNewsSeen(Ms2.Ui.Launch.WhatsNew.Newest);   // a new install has nothing that is new to it
     }
 
     void Refresh()
@@ -262,7 +255,11 @@ public partial class SetupScreen : Control
         bool hadGameOption = System.IO.File.Exists(GameOptions.FilePath);
         var err = Settings.Save(dataDir, showNifRow ? nifPath : null);
         if (err != Error.Ok) { status.Text = "Could not save the settings: " + err; return; }
-        FirstStart(hadSettings);
+        if (!hadSettings)
+        {
+            Settings.SaveQuickSetupState(Ms2.Ui.QuickSetupPlan.StateAfterStart(hadSettings, Settings.QuickSetupState));
+            Settings.SaveNewsSeen(Ms2.Ui.Launch.WhatsNew.Newest);   // a new install has nothing that is new to it
+        }
         if (DisplayServer.GetName() != "headless" && !Engine.IsEmbeddedInEditor())
         {
             int scr = GetWindow()?.CurrentScreen ?? -1;
