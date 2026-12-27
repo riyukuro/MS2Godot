@@ -357,7 +357,7 @@ public partial class FrontEndPadLayer : Node
         // South (A) on the field Steam's keyboard is already shown for opens it again (it closes itself on its Enter, its
         // close button or B) and is not also Enter; Start and the keyboard's own Enter still submit
         if (step.South && ReopenSteamKeyboard()) step.Confirm = false;
-        if (!TickWindowFocus(step, pad.Present && padSeen)) ApplyNavigation(scene, step);
+        if (!TickWindowFocus(step, pad.Present && padSeen, delta)) ApplyNavigation(scene, step);
         SyncVirtualKeyboard(pad.Present);
     }
 

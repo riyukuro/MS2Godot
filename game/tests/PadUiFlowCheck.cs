@@ -223,30 +223,62 @@ public partial class PadUiFlowDriver : Node
                 phase = 8;
                 break;
 
-            case 8:
+            case 8: // the mark goes to the row under the picked one, A picks it
                 Button(JoyButton.DpadDown, false);
+                wait = 40;
+                phase = 81;
+                break;
+
+            case 81:
+                Button(JoyButton.A, true);
+                phase = 82;
+                break;
+
+            case 82:
+                Button(JoyButton.A, false);
                 wait = 15;
                 phase = 9;
                 break;
 
-            case 9: // Wait for row step & map crossfade to settle, then step back up and press South (A) to enter field
-                if (scene is not CharacterListScene { ListReady: true } list2) return;
-                Check(list2.ListIndex == rowBefore + 1, $"D-pad Down did not step character row ({rowBefore} -> {list2.ListIndex})");
+            case 9: // Wait for row step & map crossfade to settle, then step back up, pick that row and press South (A) to enter field
+                if (scene is not CharacterListScene { ListReady: true } list2 || !Settled(delta)) return;
+                Check(list2.ListIndex == rowBefore + 1, $"D-pad Down and A did not pick the next character row ({rowBefore} -> {list2.ListIndex})");
                 Log($"character row stepped {rowBefore} -> {list2.ListIndex}; pressing D-pad Up");
-                Button(JoyButton.DpadUp, true);
+                wait = 40;
                 phase = 10;
                 break;
 
             case 10:
+                Button(JoyButton.DpadUp, true);
+                phase = 101;
+                break;
+
+            case 101:
                 Button(JoyButton.DpadUp, false);
+                wait = 40;
+                phase = 102;
+                break;
+
+            case 102:
+                Button(JoyButton.A, true);
+                phase = 103;
+                break;
+
+            case 103:
+                Button(JoyButton.A, false);
                 wait = 15;
                 phase = 11;
                 break;
 
             case 11:
-                if (scene is not CharacterListScene { ListReady: true } list3) return;
-                Check(list3.ListIndex == rowBefore, $"D-pad Up did not return to row {rowBefore} (at {list3.ListIndex})");
+                if (scene is not CharacterListScene { ListReady: true } list3 || !Settled(delta)) return;
+                Check(list3.ListIndex == rowBefore, $"D-pad Up and A did not return to row {rowBefore} (at {list3.ListIndex})");
                 Log($"back at row {list3.ListIndex}; pressing South (A) to enter field");
+                wait = 40;
+                phase = 111;
+                break;
+
+            case 111:
                 Button(JoyButton.A, true);
                 wait = 3;
                 phase = 12;

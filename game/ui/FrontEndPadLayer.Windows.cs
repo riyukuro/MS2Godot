@@ -32,7 +32,7 @@ public partial class FrontEndPadLayer
     }
 
     /// <summary>One frame of the focus. True: the step was the window's, the scene gets none of it.</summary>
-    bool TickWindowFocus(in FrontEndPad.Step s, bool padHere)
+    bool TickWindowFocus(in FrontEndPad.Step s, bool padHere, double delta)
     {
         bool boxed = MessageBoxLayer.Instance?.Drawn == true;
         var dialog = padHere && !cursorShown && !boxed ? TopWindow() : null;
@@ -56,8 +56,11 @@ public partial class FrontEndPadLayer
             ShowWindowFocus();
             return pressed;
         }
-        else if (pressed) Use(s);
-        else focus.Refresh();
+        else
+        {
+            focus.Tick(0, 0, 0, delta);     // the time a window that came by itself takes no confirm for; the steps repeat in the reader
+            if (pressed) Use(s);
+        }
         ShowWindowFocus();
         return pressed;
 
