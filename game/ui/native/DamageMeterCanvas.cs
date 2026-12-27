@@ -68,12 +68,16 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
     NoticeFilm light;
     PictureText value, ownValue, time, rank, level, name, title, timeLabel, hint;
     int lit = -1;
+    /// <summary>The chaos meter's names and values stand halfway down their fields, those of the party's meter at the top.</summary>
+    readonly bool centred;
+    (PictureText Name, PictureText Value, PictureText Own) fields;
 
     public DamageMeterCanvas(NativeDamageMeter meter, string movie, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(movie, null, meter, assets, art, image, missing)
     {
         this.meter = meter;
         names = Of(movie);
+        centred = movie == ChaosMovie;
         rows = new RowLook[meter.Single ? 0 : meter.Rows.Count];
         buttons = new Part[meter.Buttons.Count];
         Name = movie switch { PartyMovie => "PartyMeter", ChaosMovie => "ChaosMeter", _ => "OwnMeter" };
@@ -128,6 +132,7 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
             var member = pics.Get(names.Gauge, 0);
             (rank, level, name, value) = (Field(member, "m_rankText"), Field(member, "m_levelText"), Field(member, "m_nameText"), Field(member, "m_dpsText"));
             ownValue = Field(own, "m_dpsText");
+            fields = (name, value, ownValue);
             for (int f = 0; f < slide.Length; f++)
                 slide[f] = (pics.TransformAt(names.Member, "m_next", f)?.Origin.Y ?? 0, pics.TransformAt(names.Member, "m_current", f)?.Origin.Y ?? 0);
             for (int i = 0; i < rows.Length; i++)
@@ -177,7 +182,11 @@ public sealed partial class DamageMeterCanvas : NativeWindowCanvas
     protected override void Fill()
     {
         var what = meter.TakeMarks();
-        if ((what & Marks.Plate) != 0) DrawPlate();
+        if ((what & Marks.Plate) != 0)
+        {
+            if (centred) (name, value, ownValue) = (Middle(fields.Name), Middle(fields.Value), Middle(fields.Own));
+            DrawPlate();
+        }
         if ((what & (Marks.Rows | Marks.Plate)) != 0) FillRows();
         if ((what & (Marks.Title | Marks.Plate)) != 0) DrawTitle();
         if ((what & (Marks.Time | Marks.Plate)) != 0) DrawTime((what & (Marks.Plate | Marks.Title)) != 0 || what == Marks.All);

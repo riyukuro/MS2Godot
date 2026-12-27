@@ -13,7 +13,7 @@ namespace Ms2Godot.Tests;
 /// The damage meters drawn natively beside the movies' (res://tests/meter_look.tscn): the offline HUD gets the same group and the same
 /// hits in both modes, with and without the mouse over the meter, for one to ten members, in every mode of the values, at several
 /// window, interface and text sizes. <c>-- --out DIR</c> gets a picture per case (the movie's, ours, the difference). Quits with 1 when
-/// more than <c>--allow N</c> pixels (350) of a case differ clearly, when the switch of the option loses a meter or its place, when a
+/// more than <c>--allow N</c> pixels (without it each case has its own limit) of a case differ clearly, when the switch of the option loses a meter or its place, when a
 /// meter at rest keeps running, or when a fight makes garbage in it. <c>-- --phone --size WxH --text N</c>: the form for fingers
 /// instead, closed and opened, each in the safe area and clear of the buttons and the bars.
 /// </summary>
@@ -176,14 +176,24 @@ public partial class MeterLookDriver : Node
         return cut;
     }
 
+    /// <summary>Just over what is known of each case. The digits of a value stand up to half a pixel beside the movie's, which at the
+    /// largest interface is all of them; a readable font's stand-in letters may stand on the next row of pixels; a name too long for its
+    /// place is made smaller, not cut; and the chaos meter's note is wrapped at a larger text, where the movie shows its first line only.</summary>
+    static int Allowed(string name)
+    {
+        bool own = name.StartsWith("own"), chaos = name.StartsWith("chaos");
+        if (name.Contains("-scale200")) return own ? 300 : 1950;
+        if (name.Contains("-font")) return own ? 780 : chaos ? 1550 : 1150;
+        if (chaos) return name.Contains("-text") && name.EndsWith("-mouse") ? 2200 : 200;
+        return own ? 150 : name.StartsWith("party10") ? 780 : 350;
+    }
+
     void Judge(string name, Image a, Image b)
     {
-        // a value's digits stand up to half a pixel beside the movie's; letters may stand on the next row of pixels there, and a name too long for its place is made smaller, not cut
-        bool judge = !name.Contains("-font") && !name.StartsWith("chaos") && !name.StartsWith("party10");
-        int allow = int.TryParse(MeterLookCheck.Arg("--allow"), out int n) ? n : 350;
+        int allow = int.TryParse(MeterLookCheck.Arg("--allow"), out int n) ? n : Allowed(name);
         var (apart, lines, picture) = a.GetSize() == b.GetSize() ? TargetBarLookDriver.Compare(a, b) : (int.MaxValue, 0, a);
         GD.Print($"meter look: {name}: {apart} pixels differ clearly, {lines} in lines one pixel wide");
-        if (apart > allow && judge) Fail($"{name}: {apart} pixels differ");
+        if (apart > allow) Fail($"{name}: {apart} pixels differ, not {allow}");
         if (MeterLookCheck.Arg("--out") is { } dir) picture.SavePng($"{dir}/{name}.png");
     }
 
@@ -308,6 +318,58 @@ public partial class MeterLookDriver : Node
         }
     }
 
+    /// <summary>Whole frames of a fight of ten without a meter, with both of the movies and with both of ours, by turns: the middle frame's
+    /// time, everything it makes and what it draws. The time is the computer's, so it is only told.</summary>
+    async Task WholeFrames(string where)
+    {
+        if (!Asked("frames")) return;
+        bool original = Settings.OriginalInventory;
+        int most = Engine.MaxFps;
+        Engine.MaxFps = 0;
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        var hits = Enumerable.Range(1, 10).Select(i => new[] { new Hit(0, -1234L * i) }).ToArray();
+        int turn = 0;
+        var best = new Dictionary<string, (double Ms, long Bytes, long Draws)>();
+        for (int round = 0; round < 3; round++)
+            foreach (string how in new[] { "no meter", "movies", "ours" })
+            {
+                Mode(how == "movies");
+                Group(10);
+                records.StartGroup(BattleRecordGroup.Party);
+                if (how != "no meter") { Open("own"); Open("party"); }
+                async Task Go(int frames, List<double> times)
+                {
+                    for (int i = 0; i < frames; i++)
+                    {
+                        turn++;
+                        now += 16;
+                        for (int k = 1; k <= 10; k++) records.RecordDamage(k, 99, hits[(k + turn / 40) % 10]);
+                        long from = System.Diagnostics.Stopwatch.GetTimestamp();
+                        await Frames(1);
+                        times?.Add(System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds);
+                    }
+                }
+                await Seconds(1);
+                await Go(round == 0 ? 480 : 60, null);
+                var all = new List<double>(600);
+                long was = GC.GetAllocatedBytesForCurrentThread();
+                await Go(600, all);
+                long bytes = (GC.GetAllocatedBytesForCurrentThread() - was) / 600;
+                all.Sort();
+                long draws = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
+                if (!best.TryGetValue(how, out var b) || all[300] < b.Ms) best[how] = (all[300], bytes, draws);
+                if (how == "no meter") continue;
+                Close();
+                (movie, meter) = ("individualDpsMovie", (UiController)Get(hud, "individualDps"));
+                Close();
+                await Frames(5);
+            }
+        Mode(original);
+        Engine.MaxFps = most;
+        foreach (var (how, b) in best) GD.Print($"meter look: whole frames {where}: {how}: {b.Ms:0.00} ms, {b.Bytes} B, {b.Draws} draw calls");
+        if (best["ours"].Bytes > best["no meter"].Bytes + 400) Fail($"{where}: our meters make {best["ours"].Bytes - best["no meter"].Bytes} B in a frame");
+    }
+
     async Task Run()
     {
         AddChild(new CanvasLayer { Layer = 9 });
@@ -317,6 +379,7 @@ public partial class MeterLookDriver : Node
         void Scale(int percent) { Settings.UiScale = percent; UiScale.SetExtraScale(percent); }
 
         await Costs();
+        await WholeFrames("PC");
         await Switch();
         await Case("party4", "party", 4, modes: 7);
         await Case("party2", "party", 2);
@@ -342,6 +405,10 @@ public partial class MeterLookDriver : Node
             await Frames(10);
             await Some("window" + size.Y);
         }
+        Scale(200);             // the client draws its interface no larger in a window of 3840 than in one of 1920
+        await Frames(10);
+        await Some("window2160-scale200");
+        Scale(scale);
         Mode(original);
     }
 
@@ -356,20 +423,36 @@ public partial class MeterLookDriver : Node
     async Task RunPhone()
     {
         Settings.OriginalInventory = false;
+        bool hand = Settings.TouchLeftHanded;
         await Seconds(4);
-        Group(6);
+        await WholeFrames("phone");
+        foreach (int members in new[] { 6, 10 })
+            foreach (bool left in new[] { false, true })
+            {
+                Settings.TouchLeftHanded = left;
+                await Seconds(2);           // the places follow every 1.5 s
+                await PhoneGroup(members, $"{members}{(left ? "-left" : "")}-");
+            }
+        Settings.TouchLeftHanded = hand;
+    }
+
+    /// <summary>Both meters of a group, closed, and each opened by a tap, which closes the other.</summary>
+    async Task PhoneGroup(int members, string name)
+    {
+        now = 1_000_000;
+        Group(members);
         Open("own");
         var own = Native;
         var ownView = Shown;
-        Hits(6);
+        Hits(members);
         await Seconds(1.5);
-        await Whole("own");
+        await Whole(name + "own");
         Open("party");
         now += 83_000;
-        Hits(6, 7);
+        Hits(members, 7);
         await Seconds(1.5);
-        await Whole("both");
-        Places("both");
+        await Whole(name + "both");
+        Places(name + "both");
         void Tap(MovieDialog on, NativeDamageMeter of, double x, double y)
         {
             var at = of.Root.LocalToGlobal(x, y);       // the places for fingers move and size the whole movie
@@ -380,19 +463,25 @@ public partial class MeterLookDriver : Node
         Tap(Shown, Native, 60, NativeDamageMeter.FirstRow + 5);
         if (!Native.Open) Fail("a tap does not open the party's meter");
         await Seconds(1.5);
-        await Whole("party open");
-        Places("party open");
+        await Whole(name + "party open");
+        Places(name + "party open");
         Tap(ownView, own, 60, NativeDamageMeter.FirstRow + 5);
         if (!own.Open || Native.Open) Fail("a tap opens the own meter and closes the other");
         await Seconds(1.5);
-        await Whole("own open");
-        Places("own open");
+        await Whole(name + "own open");
+        Places(name + "own open");
+        Close();
+        await Frames(2);
+        (movie, meter) = ("individualDpsMovie", (UiController)Get(hud, "individualDps"));
+        Close();
+        await Frames(5);
     }
 
     void Places(string when)
     {
         var window = GetWindow().Size;
         var places = (TouchHudPlaces)Get(hud, "touchPlaces");
+        var layout = (TouchLayout)Get(hud, "touchLayout");
         for (var p = TouchHudPart.BossBar; (int)p < TouchHudPlaces.Parts; p++)
             if (places.HasPlace(p)) GD.Print($"meter look: {when}: {p} {places.X(p):0},{places.Y(p):0} {places.Width(p):0}x{places.Height(p):0} scale {places.Scale(p):0.00}");
         foreach (var part in new[] { TouchHudPart.Meter, TouchHudPart.OwnMeter })
@@ -401,7 +490,14 @@ public partial class MeterLookDriver : Node
             GD.Print($"meter look: {when}: {part} at {box}");
             if (box.Size.X <= 0) { Fail($"{when}: {part} has no place"); continue; }
             if (box.Position.X < 0 || box.Position.Y < 0 || box.End.X > window.X || box.End.Y > window.Y) Fail($"{when}: {part} leaves the screen");
-            foreach (var other in new[] { TouchHudPart.StatBar, TouchHudPart.Buffs, TouchHudPart.Debuffs, TouchHudPart.Meter, TouchHudPart.OwnMeter })
+            for (var b = TouchButton.None + 1; b < TouchButton.Cancel; b++)
+            {
+                if (!layout.Shown(b)) continue;
+                var (x, y) = (Mathf.Clamp(layout.X(b), box.Position.X, box.End.X), Mathf.Clamp(layout.Y(b), box.Position.Y, box.End.Y));
+                if (new Vector2(layout.X(b) - x, layout.Y(b) - y).Length() < layout.Radius(b)) Fail($"{when}: {part} lies under the finger's button {b}");
+            }
+            foreach (var other in new[] { TouchHudPart.StatBar, TouchHudPart.Buffs, TouchHudPart.Debuffs, TouchHudPart.MenuRow, TouchHudPart.MenuIcons, TouchHudPart.Navigator,
+                TouchHudPart.QuestStrip, TouchHudPart.ChatLine, TouchHudPart.SidePopup, TouchHudPart.Meter, TouchHudPart.OwnMeter })
                 if (other != part && (Rect2)Call("TouchPlaceBox", other) is { Size.X: > 0 } o && o.Intersects(box)) Fail($"{when}: {part} lies on {other} {o}");
         }
     }

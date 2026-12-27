@@ -14,7 +14,7 @@ namespace Ms2Godot.Tests;
 /// The bars of special fights drawn natively beside the movies' (res://tests/fight_bar_look.tscn): the field game's gauge with and
 /// without a title, the npc duel with two to seven bars and in its last seconds, and a target's shield, whole, hit, about to run out and
 /// broken, at several window, interface and text sizes. <c>-- --out DIR</c> gets a picture per case (the movie's, ours, the
-/// difference). Quits with 1 when more than <c>--allow N</c> pixels (100, four times as many in a larger interface) of a case differ clearly, when the switch of the option loses a
+/// difference). Quits with 1 when more than <c>--allow N</c> pixels (100, four times as many in a larger interface, six times in the largest) of a case differ clearly, when the switch of the option loses a
 /// bar or its state, or when a bar at rest is drawn. <c>-- --phone --size WxH --text N</c>: all of them on a phone, each
 /// in the safe area and clear of the other parts.
 /// </summary>
@@ -184,7 +184,7 @@ public partial class FightBarLookDriver : Node
     void Judge(string name, Image a, Image b, bool judge)
     {
         judge &= !name.Contains("-font") && !(name.StartsWith("duel") && name.Contains("-text"));     // letters on the next row of pixels; a long name filling its place a little better
-        int allow = (int.TryParse(FightBarLookCheck.Arg("--allow"), out int n) ? n : 100) * (name.Contains("-scale") || name.Contains("-window") ? 4 : 1);
+        int allow = (int.TryParse(FightBarLookCheck.Arg("--allow"), out int n) ? n : 100) * (name.Contains("-window2160-scale") ? 6 : name.Contains("-scale") || name.Contains("-window") ? 4 : 1);
         var (apart, lines, picture) = a.GetSize() == b.GetSize() ? TargetBarLookDriver.Compare(a, b) : (int.MaxValue, 0, a);
         GD.Print($"fight bars: {name}: {apart} pixels differ clearly, {lines} in lines one pixel wide{(judge ? "" : ", only looked at")}");
         if (apart > allow && judge) Fail($"{name}: {apart} pixels differ");
@@ -385,6 +385,10 @@ public partial class FightBarLookDriver : Node
         GetWindow().Size = new Vector2I(3840, 2160);
         await Frames(10);
         await Some("window2160");
+        Scale(200);             // the client draws its interface no larger in a window of 3840 than in one of 1920
+        await Frames(10);
+        await Some("window2160-scale200");
+        Scale(scale);
         Mode(original);
     }
 
