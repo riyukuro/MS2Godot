@@ -262,7 +262,34 @@ public partial class LobbyWindowsDriver : WindowDriver
         await See("list", Window());
         await Changes("list", "DrawingChanged", Window);
         await AtRest(Window());
+        if (!phone && Settings.TextSize == 100) await LightAtTheEdges();
         await Opening();
+    }
+
+    /// <summary>The light runs over the title and down the panel's two edges: under the rows nothing moves.</summary>
+    async Task LightAtTheEdges()
+    {
+        const int Side = 32;
+        const double Left = 1504, Top = 224, Right = 1856, Bottom = 896;       // of a stage of 1920x1080
+        var images = await Several(16);
+        double scale = images[0].GetHeight() / 1080.0;
+        int right = images[0].GetWidth(), moving = 0, edges = 0;
+        for (int y = 0; y + Side <= Bottom * scale; y += Side)
+            for (int x = (int)(right - (1920 - Left) * scale); x + Side <= right; x += Side)
+            {
+                bool rows = y >= Top * scale && x + Side <= right - (1920 - Right) * scale;
+                using var first = images[0].GetRegion(new Rect2I(x, y, Side, Side));
+                foreach (var image in images)
+                {
+                    using var now = image.GetRegion(new Rect2I(x, y, Side, Side));
+                    if ((double)now.ComputeImageMetrics(first, false)["mean"] <= 0.5) continue;
+                    if (rows) moving++; else edges++;
+                    break;
+                }
+            }
+        foreach (var image in images) image.Dispose();
+        Check(edges > 0, "list: the light runs");
+        Check(moving == 0, $"list: {moving} squares under the rows are lit by it");
     }
 
     /// <summary>What the opening of the list costs in both forms: the call, and the most this thread works in one frame of the second
