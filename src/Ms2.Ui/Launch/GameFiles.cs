@@ -64,6 +64,18 @@ public sealed class GameFiles
     /// <summary>The names, sizes and faults as one text: the same as long as nobody touched the files.</summary>
     public string Stamp => string.Join('|', Files.Where(f => f.Id != null).Select(f => f.Path + ":" + f.Size));
 
+    /// <summary>The names and sizes of all files of a folder in short, without a look into them: the same print, the same files. Null when it
+    /// does not read.</summary>
+    public static string Print(string folder)
+    {
+        try
+        {
+            var all = new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f.FullName) + ":" + f.Length).Order(StringComparer.Ordinal);
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(folder + "\n" + string.Join('\n', all))));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
+
     // ---- the search
 
     const int Deepest = 4, MostFolders = 400;

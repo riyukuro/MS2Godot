@@ -982,6 +982,162 @@
   <data name="$s_ms2godot_enchant_transfer" xml:space="preserve">
     <value>强化转移</value>
   </data>
+  <data name="$s_ms2godot_files_title" xml:space="preserve">
+    <value>你的游戏文件</value>
+  </data>
+  <data name="$s_ms2godot_files_title_second" xml:space="preserve">
+    <value>此服务器的其他游戏文件</value>
+  </data>
+  <data name="$s_ms2godot_files_intro" xml:space="preserve">
+    <value>MS2Godot 不含游戏文件。请把你自己的冒险岛2客户端的 Data 文件夹放到这部手机上，只需一次：不含影片 {0}，含影片最多 {1}。</value>
+  </data>
+  <data name="$s_ms2godot_files_cable" xml:space="preserve">
+    <value>用数据线从 Windows 电脑</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_steps" xml:space="preserve">
+    <value>1. 连接手机，在 USB 通知中选择“文件传输”。
+2. 在电脑上打开手机，进入 内部存储 &gt; Android &gt; data &gt; {0} &gt; files。
+3. 把客户端的 Data 文件夹复制进去。
+4. 回到这里，本页会显示到达的文件。</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_steps_second" xml:space="preserve">
+    <value>1. 连接手机，在 USB 通知中选择“文件传输”。
+2. 在电脑上打开手机，进入 内部存储 &gt; Android &gt; data &gt; {0} &gt; files。
+3. 把另一个客户端的 Data 文件夹以新名称（例如 Data2）复制进去。
+4. 回到这里，完整的文件夹会显示为按钮。</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_other" xml:space="preserve">
+    <value>在 Mac 或 Linux 上请使用复制脚本：见 MS2Godot 的 docs/android.md。</value>
+  </data>
+  <data name="$s_ms2godot_files_folder" xml:space="preserve">
+    <value>从这部手机上的文件夹</value>
+  </data>
+  <data name="$s_ms2godot_files_folder_text" xml:space="preserve">
+    <value>文件已经在手机、SD 卡或 U 盘上了吗？选择它们的文件夹，应用会复制到自己的文件夹。</value>
+  </data>
+  <data name="$s_ms2godot_files_folder_note" xml:space="preserve">
+    <value>Android 不允许选择 Download 文件夹本身，只能选择其中的文件夹。</value>
+  </data>
+  <data name="$s_ms2godot_files_choose" xml:space="preserve">
+    <value>选择文件夹</value>
+  </data>
+  <data name="$s_ms2godot_files_start" xml:space="preserve">
+    <value>开始游戏</value>
+  </data>
+  <data name="$s_ms2godot_files_start_without" xml:space="preserve">
+    <value>缺少文件也开始</value>
+  </data>
+  <data name="$s_ms2godot_files_checking" xml:space="preserve">
+    <value>正在检查游戏文件...</value>
+  </data>
+  <data name="$s_ms2godot_files_closed" xml:space="preserve">
+    <value>文件已在这里，但 Android 不允许应用读取：它们的文件夹是在应用首次启动之前创建的。请在电脑上删除手机里的 Data 文件夹，然后重新复制。</value>
+  </data>
+  <data name="$s_ms2godot_files_complete" xml:space="preserve">
+    <value>所需文件已齐全。如果电脑仍在复制，请等它完成。</value>
+  </data>
+  <data name="$s_ms2godot_files_part" xml:space="preserve">
+    <value>约 {1} 中已有 {0}。</value>
+  </data>
+  <data name="$s_ms2godot_files_missing" xml:space="preserve">
+    <value>缺少或尚未完整：{0}</value>
+  </data>
+  <data name="$s_ms2godot_files_more" xml:space="preserve">
+    <value>{0} 等另外 {1} 个</value>
+  </data>
+  <data name="$s_ms2godot_files_can_leave" xml:space="preserve">
+    <value>可以不放的文件</value>
+  </data>
+  <data name="$s_ms2godot_files_films" xml:space="preserve">
+    <value>影片，{0}。没有它们就不播放游戏影片。</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_english" xml:space="preserve">
+    <value>英语语音，{0}。没有它们就没有这种语言的语音。</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_korean" xml:space="preserve">
+    <value>韩语语音，{0}。没有它们就没有这种语言的语音。</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_chinese" xml:space="preserve">
+    <value>中文语音，{0}。没有它们就没有这种语言的语音。</value>
+  </data>
+  <data name="$s_ms2godot_files_uninstall" xml:space="preserve">
+    <value>卸载 MS2Godot 也会删除其文件夹中的游戏文件。</value>
+  </data>
+  <data name="$s_ms2godot_files_not_read" xml:space="preserve">
+    <value>无法读取该文件夹。请重新选择。</value>
+  </data>
+  <data name="$s_ms2godot_files_inside" xml:space="preserve">
+    <value>这个文件夹在 Data 里面。请选择 Data 文件夹本身或它的上一级。</value>
+  </data>
+  <data name="$s_ms2godot_files_nothing" xml:space="preserve">
+    <value>这个文件夹里没有游戏文件。请选择冒险岛2客户端的 Data 文件夹，或包含它的文件夹。</value>
+  </data>
+  <data name="$s_ms2godot_files_incomplete" xml:space="preserve">
+    <value>这个文件夹中缺少或未复制完整的文件：{0}</value>
+  </data>
+  <data name="$s_ms2godot_files_needed" xml:space="preserve">
+    <value>所需文件，{0}</value>
+  </data>
+  <data name="$s_ms2godot_files_move" xml:space="preserve">
+    <value>每个副本核对后删除原文件。只需 {0} 可用空间。</value>
+  </data>
+  <data name="$s_ms2godot_files_card" xml:space="preserve">
+    <value>放到 SD 卡上。可用空间 {0}。</value>
+  </data>
+  <data name="$s_ms2godot_files_room" xml:space="preserve">
+    <value>需要 {0} 可用空间，现有 {1}。</value>
+  </data>
+  <data name="$s_ms2godot_files_no_room" xml:space="preserve">
+    <value>需要 {0} 可用空间，只有 {1}：还差 {2}。请少放一些或腾出空间。</value>
+  </data>
+  <data name="$s_ms2godot_files_copy" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="$s_ms2godot_files_back" xml:space="preserve">
+    <value>返回</value>
+  </data>
+  <data name="$s_ms2godot_files_progress" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="$s_ms2godot_files_left" xml:space="preserve">
+    <value>大约还需 {0} 分钟</value>
+  </data>
+  <data name="$s_ms2godot_files_left_little" xml:space="preserve">
+    <value>大约还需 1 分钟</value>
+  </data>
+  <data name="$s_ms2godot_files_file_now" xml:space="preserve">
+    <value>正在复制 {0}</value>
+  </data>
+  <data name="$s_ms2godot_files_comparing" xml:space="preserve">
+    <value>正在将 {0} 与原文件比较</value>
+  </data>
+  <data name="$s_ms2godot_files_awake" xml:space="preserve">
+    <value>请保持 MS2Godot 打开并给手机充电；屏幕会一直亮着。中断后会从停下的地方继续。</value>
+  </data>
+  <data name="$s_ms2godot_files_stop" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="$s_ms2godot_files_go_on" xml:space="preserve">
+    <value>继续</value>
+  </data>
+  <data name="$s_ms2godot_files_stopped" xml:space="preserve">
+    <value>已停止。已复制的内容会保留，可从那里继续。</value>
+  </data>
+  <data name="$s_ms2godot_files_full" xml:space="preserve">
+    <value>存储空间已满。请腾出 {0} 后继续：不会重复复制。</value>
+  </data>
+  <data name="$s_ms2godot_files_gone" xml:space="preserve">
+    <value>无法再读取该文件夹。请重新插入存储卡或 U 盘，然后继续。</value>
+  </data>
+  <data name="$s_ms2godot_files_failed" xml:space="preserve">
+    <value>复制 {0} 失败。点“继续”会再试一次。</value>
+  </data>
+  <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
+    <value>文件已就绪。部分原文件无法删除，请自行删除。</value>
+  </data>
+  <data name="$s_ms2godot_files_use" xml:space="preserve">
+    <value>使用 {0}</value>
+  </data>
   <data name="$s_ms2godot_server_connect" xml:space="preserve">
     <value>连接</value>
   </data>

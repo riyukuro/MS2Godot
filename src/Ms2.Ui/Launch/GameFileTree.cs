@@ -25,7 +25,6 @@ public sealed class DiskTree(string root) : IFileTree
     public IReadOnlyList<TreeItem> List(string folder)
     {
         var items = new List<TreeItem>();
-        if (!Directory.Exists(folder)) return items;
         foreach (var e in new DirectoryInfo(folder).EnumerateFileSystemInfos())
         {
             // a link counts as what it leads to

@@ -1,0 +1,283 @@
+using Microsoft.Win32.SafeHandles;
+using Ms2.Ui.Launch;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>What the page that brings the game files onto a phone says and does, without its looks (<see cref="PhoneFiles"/>).</summary>
+public class PhoneFilesTests
+{
+    string root;
+    [SetUp] public void Make()
+    {
+        Directory.CreateDirectory(root = Path.Combine(Path.GetTempPath(), "ms2-phone-" + Guid.NewGuid().ToString("N")));
+        (got, kept, free) = (null, null, 100L << 30);
+    }
+    [TearDown] public void Remove() => Directory.Delete(root, true);
+
+    string In(params string[] names) => Path.Combine([root, .. names]);
+    static string Client(string dir, bool films = false, params string[] voices) => GameFilesTests.Client(dir, films, voices);
+    static string Mark(string key) => "[" + key["$s_ms2godot_files_".Length..] + (key is LaunchText.PhoneMissing or LaunchText.PhoneIncomplete or LaunchText.PhoneFull or LaunchText.PhoneNoRoom ? " {0}" : "") + "]";
+
+    GameFiles got;
+    PhoneCopy kept;
+    long free;
+
+    /// <summary>The page with one folder of the app, and a card's with <paramref name="card"/>. Its texts are their own names.</summary>
+    PhoneFiles Page(bool second = false, bool card = false)
+    {
+        Directory.CreateDirectory(In("app"));
+        var stores = new List<PhoneFiles.Store> { new(In("app"), false) };
+        if (card) { Directory.CreateDirectory(In("card")); stores.Add(new(In("card"), true)); }
+        return new PhoneFiles(stores, second)
+        {
+            Text = Mark, Free = _ => free, Keep = k => kept = k, Done = f => got = f, SameDisk = (_, _) => true,
+            Open = from => Directory.Exists(from) ? new DiskTree(from) : null,
+        };
+    }
+
+    [Test]
+    public async Task AWholeSetGoesOnWithoutAQuestion()
+    {
+        Client(In("app", "Data"));
+        await Page().Look(go: true);
+        Assert.That(got?.Folder, Is.EqualTo(In("app", "Data")));
+    }
+
+    [Test]
+    public async Task FilmsAndVoicesThatAreNotThereAreNoError()
+    {
+        Client(In("app", "Data"));
+        var p = Page();
+        await p.Look();
+        Assert.That((p.CanGo, p.CanGoWithout, p.Wrong, p.State), Is.EqualTo((true, false, false, "[complete]")));
+        Assert.That(p.Optional.Select(o => o.Text + o.Here), Is.EqualTo(new[] { "[films]False", "[voices_english]False", "[voices_korean]False" }));
+    }
+
+    [Test]
+    public async Task WhatIsMissingIsNamedAndTheGameWaits()
+    {
+        Client(In("app", "Data"));
+        File.Delete(In("app", "Data", "Resource/Model/Npc.m2d"));
+        GameFilesTests.Cut(In("app", "Data", "Resource/Image.m2d"), 1);
+        var p = Page();
+        await p.Look(go: true);
+        Assert.That(got, Is.Null);
+        Assert.That((p.Step, p.CanGo, p.State), Is.EqualTo((PhoneStep.Guide, false, "[part]\n[missing Image.m2d, Npc.m2d]")));
+        // the check every start had before lets it pass: the player may too
+        Assert.That(p.CanGoWithout);
+        p.Go();
+        Assert.That(got?.Folder, Is.EqualTo(In("app", "Data")));
+    }
+
+    [TestCase("MapleStory2/Data")]
+    [TestCase("Data/Data")]
+    [TestCase("client")]
+    public async Task AFolderCopiedOneLevelOffIsTakenWhereItIs(string at)
+    {
+        Client(In("app", at));
+        await Page().Look(go: true);
+        Assert.That(got?.Folder, Is.EqualTo(In("app", at)));
+    }
+
+    [Test]
+    public async Task ThePageSeesTheFilesArrive()
+    {
+        var p = Page();
+        await p.Look();
+        int told = 0;
+        p.Changed = () => told++;
+        await p.Look();
+        Assert.That((p.Here, told), Is.EqualTo(((GameFiles)null, 0)));
+        Client(In("app", "Data"));
+        await p.Look();
+        Assert.That((p.CanGo, told), Is.EqualTo((true, 1)));
+    }
+
+    [Test]
+    public async Task AChosenFolderIsCopiedAndTaken()
+    {
+        Client(In("sd", "game", "Data"), true, "MS2Sound_Voice_en.fsb", "MS2Sound_Voice_Kor_def.fsb");
+        var p = Page();
+        await p.Look();
+        await p.Chose(new DiskTree(In("sd")));
+        Assert.That(p.Step, Is.EqualTo(PhoneStep.Choice));
+        // the films when there is room, and the voices of one language
+        Assert.That((p.Wants(FilePart.Films), p.Wants(FilePart.EnglishVoices), p.Wants(FilePart.KoreanVoices), p.Move), Is.EqualTo((true, true, false, false)));
+        p.Want(FilePart.Films, false);
+        await p.Copy();
+        Assert.That(got?.Folder, Is.EqualTo(In("app", "Data")));
+        Assert.That((got.Complete, got.Has(FilePart.EnglishVoices), got.Has(FilePart.KoreanVoices), got.Has(FilePart.Films)), Is.EqualTo((true, true, false, false)));
+        Assert.That(GameFiles.Find(new DiskTree(In("sd"))).Has(FilePart.Films), "the originals stay");
+        Assert.That(kept, Is.Null);
+    }
+
+    [Test]
+    public async Task OriginalsAreDeletedOnlyWhenThePlayerSaysSo()
+    {
+        Client(In("sd", "Data"));
+        var p = Page();
+        await p.Look();
+        await p.Chose(new DiskTree(In("sd")));
+        p.SetMove(true);
+        await p.Copy();
+        Assert.That(got.Complete);
+        Assert.That(File.Exists(In("sd", "Data", "Xml.m2d")), Is.False);
+    }
+
+    [TestCase("Data/Resource", "[inside]")]
+    [TestCase("photos", "[nothing]")]
+    [TestCase("gone", "[not_read]")]
+    public async Task AWrongFolderIsToldAndNothingIsCopied(string at, string note)
+    {
+        Client(In("sd", "Data"));
+        Directory.CreateDirectory(In("sd", "photos"));
+        var p = Page();
+        await p.Look();
+        await p.Chose(new DiskTree(In("sd", at)));
+        Assert.That((p.Step, p.Note, p.Wrong), Is.EqualTo((PhoneStep.Guide, note, true)));
+    }
+
+    [Test]
+    public async Task AChosenFolderThatLacksAFileIsNotCopied()
+    {
+        Client(In("sd", "Data"));
+        GameFilesTests.Cut(In("sd", "Data", "Sound/MS2Sound_BGM.fsb"), 1);
+        var p = Page();
+        await p.Look();
+        await p.Chose(new DiskTree(In("sd")));
+        Assert.That((p.Step, p.Note), Is.EqualTo((PhoneStep.Guide, "[incomplete MS2Sound_BGM.fsb]")));
+    }
+
+    [Test]
+    public async Task WithoutRoomNothingIsBegun()
+    {
+        Client(In("sd", "Data"), true);
+        var p = Page();
+        await p.Look();
+        free = 1_000_000;
+        await p.Chose(new DiskTree(In("sd")));
+        Assert.That(p.Wants(FilePart.Films), Is.False, "the films are the first to stay away");
+        Assert.That(p.Short, Is.GreaterThan(0));
+        Assert.That(p.Room, Does.StartWith("[no_room"));
+        await p.Copy();
+        Assert.That((p.Step, Directory.Exists(In("app", "Data"))), Is.EqualTo((PhoneStep.Choice, false)));
+        free = 100L << 30;
+        Assert.That((p.Short, p.Room), Is.EqualTo((0L, "[room]")));
+    }
+
+    /// <summary>A disk's folder that ends the copy when it opens the named file.</summary>
+    sealed class Breaking(string root, string at, Action act) : IFileTree
+    {
+        readonly DiskTree disk = new(root);
+        public string Root => root;
+        public IReadOnlyList<TreeItem> List(string folder) => disk.List(folder);
+        public SafeFileHandle Open(string file) { if (looked && file.EndsWith(at)) act(); return disk.Open(file); }
+        public bool Delete(string file) => disk.Delete(file);
+        public bool looked;
+    }
+
+    [Test]
+    public async Task ACopyThatWasStoppedGoesOnAtTheNextStart()
+    {
+        Client(In("sd", "Data"), false, "MS2Sound_Voice_Kor_def.fsb");
+        PhoneFiles p = null;
+        var from = new Breaking(In("sd"), "Image.m2d", () => p.Stop());
+        p = Page();
+        await p.Look();
+        await p.Chose(from);
+        from.looked = true;
+        await p.Copy();
+        Assert.That((p.Step, p.Note, p.Wrong), Is.EqualTo((PhoneStep.Halted, "[stopped]", false)));
+        Assert.That(kept, Is.Not.Null);
+        Assert.That(got, Is.Null);
+        // the app was ended here: a new page with what was kept
+        var again = PhoneCopy.Of(kept.Text());
+        var q = Page();
+        await q.Look();
+        await q.Resume(again);
+        Assert.That((got?.Complete, got?.Has(FilePart.KoreanVoices)), Is.EqualTo(((bool?)true, (bool?)true)));
+        Assert.That(kept, Is.Null);
+    }
+
+    [Test]
+    public async Task ACardThatIsOutIsWaitedFor()
+    {
+        Client(In("sd", "Data"));
+        var begun = new PhoneCopy(In("sd"), In("app", "Data"), false, []);
+        Directory.Move(In("sd"), In("out"));
+        Directory.CreateDirectory(In("sd"));
+        kept = begun;
+        var p = Page();
+        await p.Look();
+        await p.Resume(begun);
+        Assert.That((p.Step, p.Note, kept), Is.EqualTo((PhoneStep.Halted, "[gone]", begun)));
+        await p.Copy();
+        Assert.That((p.Step, kept), Is.EqualTo((PhoneStep.Halted, begun)), "still out");
+        Directory.Delete(In("sd"));
+        Directory.Move(In("out"), In("sd"));
+        await p.Copy();
+        Assert.That(got?.Complete, Is.True);
+    }
+
+    [Test]
+    public async Task AFullDiskIsToldAndTheCopyGoesOnWithRoom()
+    {
+        Client(In("sd", "Data"));
+        var begun = new PhoneCopy(In("sd"), In("app", "Data"), false, []);
+        free = 1_000_000;
+        var p = Page();
+        await p.Look();
+        await p.Resume(begun);
+        Assert.That((p.Step, p.Wrong), Is.EqualTo((PhoneStep.Halted, true)));
+        Assert.That(p.Note, Does.StartWith("[full"));
+        free = 100L << 30;
+        await p.Copy();
+        Assert.That(got?.Complete, Is.True);
+    }
+
+    [Test]
+    public async Task ACardOfTheAppTakesTheFiles()
+    {
+        Client(In("sd", "Data"));
+        var p = Page(card: true);
+        await p.Look();
+        await p.Chose(new DiskTree(In("sd")));
+        Assert.That((p.HasCard, p.Card), Is.EqualTo((true, false)));
+        p.SetCard(true);
+        await p.Copy();
+        Assert.That(got?.Folder, Is.EqualTo(In("card", "Data")));
+    }
+
+    [Test]
+    public async Task AServersOwnFilesGoBesideTheOthers()
+    {
+        Client(In("app", "Data"));
+        Client(In("sd", "Data"));
+        var p = Page(second: true);
+        await p.Look(go: true);
+        Assert.That((got, p.Sets.Count, p.CanGo), Is.EqualTo(((GameFiles)null, 1, false)));
+        await p.Chose(new DiskTree(In("sd")));
+        await p.Copy();
+        Assert.That(got?.Folder, Is.EqualTo(In("app", "Data2")));
+    }
+
+    [Test]
+    public void ThePrintIsAnotherWhenAFileIs()
+    {
+        Client(In("Data"));
+        var print = GameFiles.Print(In("Data"));
+        Assert.That(GameFiles.Print(In("Data")), Is.EqualTo(print));
+        GameFilesTests.Cut(In("Data", "Resource/Image.m2d"), 1);
+        Assert.That(GameFiles.Print(In("Data")), Is.Not.EqualTo(print));
+        Assert.That(GameFiles.Print(In("none")), Is.Null);
+    }
+
+    [Test]
+    public void EveryTextOfThePageIsThere()
+    {
+        var keys = typeof(LaunchText).GetFields().Where(f => f.Name.StartsWith("Phone")).Select(f => (string)f.GetRawConstantValue()).ToList();
+        Assert.That(keys, Has.Count.GreaterThan(45));
+        Assert.That(keys.Where(k => LaunchText.Of(k) == k || string.IsNullOrWhiteSpace(LaunchText.Of(k))), Is.Empty);
+    }
+}

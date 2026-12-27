@@ -20,7 +20,7 @@ public class GameFilesTests
     static string[] Faults(GameFiles f) => f.Faults.Select(x => x.Path + " " + x.Fault).ToArray();
 
     /// <summary>A Data folder with every needed file, tiny ones with the right lists and lengths, and the films and voices asked for.</summary>
-    string Client(string dir, bool films = false, params string[] voices)
+    internal static string Client(string dir, bool films = false, params string[] voices)
     {
         using var small = new SmallPack(("a.xml", "<a/>"), ("b/c.xml", "<c>text</c>"));
         foreach (var a in GameFiles.Archives.Concat(films ? GameFiles.Films : Array.Empty<string>()))
@@ -45,7 +45,7 @@ public class GameFilesTests
         return b;
     }
 
-    static void Cut(string file, int by) { using var f = File.OpenWrite(file); f.SetLength(f.Length - by); }
+    internal static void Cut(string file, int by) { using var f = File.OpenWrite(file); f.SetLength(f.Length - by); }
 
     // ---- the check
 

@@ -984,6 +984,162 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_enchant_transfer" xml:space="preserve">
     <value>Zaubertransfer</value>
   </data>
+  <data name="$s_ms2godot_files_title" xml:space="preserve">
+    <value>Deine Spieldateien</value>
+  </data>
+  <data name="$s_ms2godot_files_title_second" xml:space="preserve">
+    <value>Andere Spieldateien für diesen Server</value>
+  </data>
+  <data name="$s_ms2godot_files_intro" xml:space="preserve">
+    <value>MS2Godot enthält keine Spieldateien. Bring die deines eigenen MapleStory-2-Clients einmal auf dieses Handy: seinen Ordner Data, {0} ohne die Filme, bis zu {1} mit ihnen.</value>
+  </data>
+  <data name="$s_ms2godot_files_cable" xml:space="preserve">
+    <value>Mit einem Kabel vom Windows-PC</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_steps" xml:space="preserve">
+    <value>1. Schließ das Handy an. Wähle in seiner USB-Meldung Dateiübertragung.
+2. Öffne am PC das Handy, dann Interner Speicher &gt; Android &gt; data &gt; {0} &gt; files.
+3. Kopiere den Ordner Data des Clients hinein.
+4. Komm hierher zurück. Diese Seite sieht die Dateien ankommen.</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_steps_second" xml:space="preserve">
+    <value>1. Schließ das Handy an. Wähle in seiner USB-Meldung Dateiübertragung.
+2. Öffne am PC das Handy, dann Interner Speicher &gt; Android &gt; data &gt; {0} &gt; files.
+3. Kopiere den Ordner Data des anderen Clients unter neuem Namen hinein, zum Beispiel Data2.
+4. Komm hierher zurück. Ein vollständiger Ordner erscheint als Knopf.</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_other" xml:space="preserve">
+    <value>Auf einem Mac oder unter Linux nimm das Kopierskript: siehe docs/android.md von MS2Godot.</value>
+  </data>
+  <data name="$s_ms2godot_files_folder" xml:space="preserve">
+    <value>Aus einem Ordner auf diesem Handy</value>
+  </data>
+  <data name="$s_ms2godot_files_folder_text" xml:space="preserve">
+    <value>Sind die Dateien schon auf diesem Handy, einer SD-Karte oder einem USB-Stick? Wähle ihren Ordner, und die App kopiert sie in ihren eigenen.</value>
+  </data>
+  <data name="$s_ms2godot_files_folder_note" xml:space="preserve">
+    <value>Android gibt den Ordner Download selbst nicht frei, nur einen Ordner darin.</value>
+  </data>
+  <data name="$s_ms2godot_files_choose" xml:space="preserve">
+    <value>Ordner wählen</value>
+  </data>
+  <data name="$s_ms2godot_files_start" xml:space="preserve">
+    <value>Spiel starten</value>
+  </data>
+  <data name="$s_ms2godot_files_start_without" xml:space="preserve">
+    <value>Ohne sie starten</value>
+  </data>
+  <data name="$s_ms2godot_files_checking" xml:space="preserve">
+    <value>Die Spieldateien werden angesehen...</value>
+  </data>
+  <data name="$s_ms2godot_files_closed" xml:space="preserve">
+    <value>Die Dateien sind da, aber Android lässt die App sie nicht lesen: Ihr Ordner entstand vor dem ersten Start der App. Lösch am PC den Ordner Data auf dem Handy und kopiere ihn noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_files_complete" xml:space="preserve">
+    <value>Alle nötigen Dateien sind da. Kopiert der PC noch, warte, bis er fertig ist.</value>
+  </data>
+  <data name="$s_ms2godot_files_part" xml:space="preserve">
+    <value>{0} von etwa {1} sind da.</value>
+  </data>
+  <data name="$s_ms2godot_files_missing" xml:space="preserve">
+    <value>Fehlt oder ist noch nicht vollständig: {0}</value>
+  </data>
+  <data name="$s_ms2godot_files_more" xml:space="preserve">
+    <value>{0} und {1} weitere</value>
+  </data>
+  <data name="$s_ms2godot_files_can_leave" xml:space="preserve">
+    <value>Kann wegbleiben</value>
+  </data>
+  <data name="$s_ms2godot_files_films" xml:space="preserve">
+    <value>Filme, {0}. Ohne sie spielen die Filme des Spiels nicht.</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_english" xml:space="preserve">
+    <value>Englische Stimmen, {0}. Ohne sie spricht niemand in dieser Sprache.</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_korean" xml:space="preserve">
+    <value>Koreanische Stimmen, {0}. Ohne sie spricht niemand in dieser Sprache.</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_chinese" xml:space="preserve">
+    <value>Chinesische Stimmen, {0}. Ohne sie spricht niemand in dieser Sprache.</value>
+  </data>
+  <data name="$s_ms2godot_files_uninstall" xml:space="preserve">
+    <value>Wer MS2Godot deinstalliert, löscht auch die Spieldateien in seinem Ordner.</value>
+  </data>
+  <data name="$s_ms2godot_files_not_read" xml:space="preserve">
+    <value>Der Ordner lässt sich nicht lesen. Wähle ihn noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_files_inside" xml:space="preserve">
+    <value>Dieser Ordner liegt in Data. Wähle den Ordner Data selbst oder den darüber.</value>
+  </data>
+  <data name="$s_ms2godot_files_nothing" xml:space="preserve">
+    <value>In diesem Ordner sind keine Spieldateien. Wähle den Ordner Data eines MapleStory-2-Clients oder einen, der ihn enthält.</value>
+  </data>
+  <data name="$s_ms2godot_files_incomplete" xml:space="preserve">
+    <value>In diesem Ordner fehlen Dateien oder wurden nicht zu Ende kopiert: {0}</value>
+  </data>
+  <data name="$s_ms2godot_files_needed" xml:space="preserve">
+    <value>Die nötigen Dateien, {0}</value>
+  </data>
+  <data name="$s_ms2godot_files_move" xml:space="preserve">
+    <value>Jedes Original löschen, sobald seine Kopie geprüft ist. Braucht nur {0} freien Platz.</value>
+  </data>
+  <data name="$s_ms2godot_files_card" xml:space="preserve">
+    <value>Auf die SD-Karte legen. Dort sind {0} frei.</value>
+  </data>
+  <data name="$s_ms2godot_files_room" xml:space="preserve">
+    <value>Braucht {0} freien Platz, {1} sind frei.</value>
+  </data>
+  <data name="$s_ms2godot_files_no_room" xml:space="preserve">
+    <value>Braucht {0} freien Platz, nur {1} sind frei: {2} zu wenig. Lass etwas weg oder schaff Platz.</value>
+  </data>
+  <data name="$s_ms2godot_files_copy" xml:space="preserve">
+    <value>Kopieren</value>
+  </data>
+  <data name="$s_ms2godot_files_back" xml:space="preserve">
+    <value>Zurück</value>
+  </data>
+  <data name="$s_ms2godot_files_progress" xml:space="preserve">
+    <value>{0} von {1}</value>
+  </data>
+  <data name="$s_ms2godot_files_left" xml:space="preserve">
+    <value>noch etwa {0} Minuten</value>
+  </data>
+  <data name="$s_ms2godot_files_left_little" xml:space="preserve">
+    <value>noch etwa eine Minute</value>
+  </data>
+  <data name="$s_ms2godot_files_file_now" xml:space="preserve">
+    <value>{0} wird kopiert</value>
+  </data>
+  <data name="$s_ms2godot_files_comparing" xml:space="preserve">
+    <value>{0} wird mit dem Original verglichen</value>
+  </data>
+  <data name="$s_ms2godot_files_awake" xml:space="preserve">
+    <value>Lass MS2Godot offen und das Handy am Strom; der Bildschirm bleibt an. Nach einer Unterbrechung geht es an derselben Stelle weiter.</value>
+  </data>
+  <data name="$s_ms2godot_files_stop" xml:space="preserve">
+    <value>Anhalten</value>
+  </data>
+  <data name="$s_ms2godot_files_go_on" xml:space="preserve">
+    <value>Weiter</value>
+  </data>
+  <data name="$s_ms2godot_files_stopped" xml:space="preserve">
+    <value>Angehalten. Was kopiert ist, bleibt, und es geht von dort weiter.</value>
+  </data>
+  <data name="$s_ms2godot_files_full" xml:space="preserve">
+    <value>Der Speicher ist voll. Schaff {0} Platz, dann geht es weiter: Nichts wird zweimal kopiert.</value>
+  </data>
+  <data name="$s_ms2godot_files_gone" xml:space="preserve">
+    <value>Der Ordner lässt sich nicht mehr lesen. Steck die Karte oder den Stick wieder ein, dann geht es weiter.</value>
+  </data>
+  <data name="$s_ms2godot_files_failed" xml:space="preserve">
+    <value>Die Kopie von {0} ist fehlgeschlagen. Weiter versucht es noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
+    <value>Die Dateien sind da. Einige Originale ließen sich nicht löschen; lösch sie selbst.</value>
+  </data>
+  <data name="$s_ms2godot_files_use" xml:space="preserve">
+    <value>{0} verwenden</value>
+  </data>
   <data name="$s_ms2godot_server_connect" xml:space="preserve">
     <value>Verbinden</value>
   </data>

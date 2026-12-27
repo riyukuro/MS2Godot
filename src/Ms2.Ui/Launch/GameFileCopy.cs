@@ -26,6 +26,7 @@ public sealed class GameFileCopy(IFileTree source, IReadOnlyList<GameFile> files
     volatile string current;
     volatile bool checking;
 
+    public string Target => target;
     /// <summary>The bytes of all files, and those that are in the app's folder.</summary>
     public long Total { get; } = files.Sum(f => f.Size);
     public long Copied => Interlocked.Read(ref copied);
