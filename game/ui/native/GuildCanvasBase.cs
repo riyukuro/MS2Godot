@@ -12,7 +12,7 @@ public abstract partial class GuildCanvasBase : NativeWindowCanvas
 
     readonly Action markAll;
 
-    protected GuildCanvasBase(string movie, NativeWindowHost host, IDrawnWindow window, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
+    protected GuildCanvasBase(string movie, NativeWindowHost host, IDrawn window, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(movie, host, window, assets, art, image, missing) => markAll = window.MarkAll;
 
     /// <summary>A scroll bar's four parts.</summary>

@@ -179,7 +179,7 @@ public partial class AdventureLevelController : UiController
     {
         if (Host?.Entity == null || !Model.HasLocalPlayer) return;
         float ratio = (float)Pc.AdventureExp / (float)Model.Tables.AdventureLevelLvUpExp;
-        if (Native != null) { Native.SetLevel((int)Level, Math.Clamp(ratio, 0, 1)); return; }
+        if (Native != null) { Native.SetLevel((int)Level, Math.Clamp(ratio, 0, 1), LevelLine(Level)); return; }
         Host.Invoke("setLevelAndExp", Level, ratio);
     }
 

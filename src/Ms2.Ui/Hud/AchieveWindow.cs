@@ -4,7 +4,7 @@ public enum AchieveSpot
 {
     None, Body, Bar, Close, Up, Down, Thumb, Track,
     Category, Clear, Kinds, Search, Magnifier, Cross, Filter, FilterRow,
-    Claim, Expand, Mark, Reward, Color, Need, Grade,
+    Claim, Expand, Mark, Reward, Color, Need, Grade, Link,
     TickAll, Tick, Ok, Cancel,
 }
 
@@ -25,7 +25,11 @@ public sealed class AchieveWindow : PlacedWindow
     public const double GoX = 774, GoY = 83, GoWidth = 24, GoHeight = 25, CrossWidth = 22;
     public const double FilterX = 433, FilterY = 80, FilterWidth = 160, FilterHeight = 30, ChoiceHeight = 26;
     /// <summary>The box of the reward kinds.</summary>
-    public const double BoxX = 251, BoxY = 134, BoxWidth = 328, BoxHeight = 378, TickX = 19, TickY = 52, TickStep = 29, TickWidth = 290, TickHeight = 27;
+    public const double BoxX = 251, BoxY = 134.5, BoxWidth = 328, TickX = 19, TickY = 52, TickStep = 29, TickWidth = 290, TickHeight = 27;
+    /// <summary>The height of the box and of the ground behind its ticks, and where its buttons stand.</summary>
+    public static double BoxHeight(int kinds) => 378 + TickStep * (kinds - 8);
+    public static double KindsGround(int kinds) => 284 + TickStep * (kinds - 8);
+    public static double BoxFoot(int kinds) => 326 + TickStep * (kinds - 8);
     /// <summary>An opened row: the ground of its details, their lines and the grades.</summary>
     public const double DetailX = 7, DetailY = 143, DetailWidth = 570, LineStep = 26, SlotSize = 61, SlotStep = 62, SlotInset = 7;
     public const int ClearColumns = 4, ClearPlaces = 12;
@@ -42,6 +46,8 @@ public sealed class AchieveWindow : PlacedWindow
     public Func<int, bool> TwoLines = static _ => false;
     /// <summary>How far the text of a reward goes, which its item's tooltip stands by.</summary>
     public Func<int, double> RewardWidth = static _ => 200;
+    /// <summary>Where the links of a row's description stand in the row.</summary>
+    public Func<int, IReadOnlyList<LinkBox>> LinksOf = static _ => [];
 
     public AchieveWindow(AchieveView view) : base(2)
     {
@@ -91,13 +97,14 @@ public sealed class AchieveWindow : PlacedWindow
 
     /// <summary>How high the details of an open row are.</summary>
     public static double DetailHeight(AchieveRow r) => 75 + (r.Lines > 0 ? 12 + LineStep * r.Lines : 0);
-    double StepOf(int row) => View.IsOpen(row) ? RowStep + 5 + DetailHeight(View.RowOf(row)) : RowStep;
+    public static double OpenStep(AchieveRow r) => RowStep + 5 + DetailHeight(r);
+    double StepOf(int row) => View.IsOpen(row) ? OpenStep(View.RowOf(row)) : RowStep;
     /// <summary>Where the grades of an open row begin, from the top of its details.</summary>
     public static double SlotsY(AchieveRow r) => r.Lines == 0 ? 8 : (r.Needs.Count > 0 ? 22 : 19) + LineStep * r.Lines;
     /// <summary>The place of the reward's line in a row.</summary>
     public static double RewardY(bool done, bool twoLines) => !done && twoLines ? 83.5 : 106;
-    /// <summary>The line of a reward: the colours it gives, then its text.</summary>
-    public const double RewardX = 113, ColorStep = 25, ColorDown = 1, ColorWidth = 22.8, ColorHeight = 21.6;
+    /// <summary>The line of a reward: the colours it gives, then its text, which stands so much lower.</summary>
+    public const double RewardX = 113, RewardDown = 2, ColorStep = 25, ColorWidth = 22.8, ColorHeight = 21.6;
     public static double RewardTextX(AchieveRow r) => RewardX + ColorStep * r.Colors.Count;
 
     /// <summary>The place of one of the last trophies on the page, and of its picture's box.</summary>
@@ -158,9 +165,14 @@ public sealed class AchieveWindow : PlacedWindow
         int first = row * InRow;
         Put(into, AchieveSpot.Mark, first, x + 518, y + 8, 28, 26, r.Id);
         Put(into, AchieveSpot.Expand, first, x + 552, y + 10, 22, 22, r.Id);
+        if (r.Links.Count > 0)
+        {
+            var links = LinksOf(row);
+            for (int i = 0; i < links.Count; i++) Put(into, AchieveSpot.Link, first + i, x + links[i].X, y + links[i].Y, links[i].Width, links[i].Height, r.Id);
+        }
         double reward = y + RewardY(r.Done, TwoLines(row)), text = x + RewardTextX(r);
-        if (r.Item != 0) Put(into, AchieveSpot.Reward, first, text, reward + 2, RewardWidth(row), 23, r.Id, pad: false, finger: false);
-        for (int i = 0; i < r.Colors.Count; i++) Put(into, AchieveSpot.Color, first + i, x + RewardX + ColorStep * i, reward + ColorDown, ColorWidth, ColorHeight, r.Id, pad: false);
+        if (r.Item != 0) Put(into, AchieveSpot.Reward, first, text, reward + RewardDown + 2, RewardWidth(row), 23, r.Id, pad: false, finger: false);
+        for (int i = 0; i < r.Colors.Count; i++) Put(into, AchieveSpot.Color, first + i, x + RewardX + ColorStep * i, reward, ColorWidth, ColorHeight, r.Id, pad: false);
         Put(into, AchieveSpot.Claim, first, x + 495, y + 104, 72, 29, r.Id, !View.CanClaim(row));
         if (!View.IsOpen(row)) return;
         double dx = x + DetailX, dy = y + DetailY, slots = dy + SlotsY(r);
@@ -171,11 +183,11 @@ public sealed class AchieveWindow : PlacedWindow
     void LayKinds(PlaceList into)
     {
         into.Above(true);
-        for (int i = 0; i <= AchieveView.KindRows.Length; i++)
+        for (int i = 0; i <= View.KindRows.Length; i++)
             Put(into, i == 0 ? AchieveSpot.TickAll : AchieveSpot.Tick, Math.Max(0, i - 1), BoxX + TickX, BoxY + TickY + TickStep * i, TickWidth, TickHeight);
         into.Begin();
-        Put(into, AchieveSpot.Ok, 0, BoxX + 58, BoxY + 326, 106, 42, off: !View.CanSetKinds);
-        Put(into, AchieveSpot.Cancel, 0, BoxX + 164, BoxY + 326, 106, 42);
+        Put(into, AchieveSpot.Ok, 0, BoxX + 58, BoxY + BoxFoot(View.KindRows.Length), 106, 42, off: !View.CanSetKinds);
+        Put(into, AchieveSpot.Cancel, 0, BoxX + 164, BoxY + BoxFoot(View.KindRows.Length), 106, 42);
     }
 
     // ---- what a press does
@@ -199,9 +211,10 @@ public sealed class AchieveWindow : PlacedWindow
                 if (View.IsOpen(row)) List.Show(row, StepOf(row));
                 break;
             case AchieveSpot.Need: View.PickNeed(row, n); break;
+            case AchieveSpot.Link when LinksOf(row) is var links && n < links.Count: View.Follow(links[n].Address); break;
             case AchieveSpot.Grade: if (shift) View.PickLink(row, View.RowOf(row).Grades[n].Grade); break;
             case AchieveSpot.TickAll: View.TickAll(); break;
-            case AchieveSpot.Tick: View.Tick(AchieveView.KindRows[hit.Index]); break;
+            case AchieveSpot.Tick: View.Tick(View.KindRows[hit.Index]); break;
             case AchieveSpot.Ok: View.SetKinds(); break;
             case AchieveSpot.Cancel: View.CloseKinds(); break;
         }

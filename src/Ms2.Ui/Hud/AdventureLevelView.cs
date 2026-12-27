@@ -30,10 +30,12 @@ public sealed class AdventureLevelView : WindowView
     public int Level { get; private set; }
     /// <summary>How much of the way to the next level is done, 0 to 1.</summary>
     public double Part { get; private set; }
-    public void SetLevel(int level, double part)
+    /// <summary>The level as it is written beside the gauge: "Lv. 24", the global client "Rank 24".</summary>
+    public string LevelLine { get; private set; } = "";
+    public void SetLevel(int level, double part, string line)
     {
-        if (level == Level && part == Part) return;
-        (Level, Part) = (level, part);
+        if (level == Level && part == Part && line == LevelLine) return;
+        (Level, Part, LevelLine) = (level, part, line);
         Moved(Path.Reach(level) ? AdventureChange.Level | AdventureChange.Path : AdventureChange.Level);
     }
 

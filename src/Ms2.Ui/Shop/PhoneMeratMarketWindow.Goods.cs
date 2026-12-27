@@ -1,4 +1,5 @@
 using Ms2.Quest;
+using Ms2.Ui.Items;
 using Ms2.Ui.Phone;
 
 namespace Ms2.Ui.Shop;

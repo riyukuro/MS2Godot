@@ -473,6 +473,7 @@ public sealed partial class GameTables
         Mentoring = r.Mentoring;
         UserConditionEvents = r.UserConditionEvents;
         MentoringShowIcon = r.Mentoring.ShowIcon;
+        Global = r.Global;
         OldGuilds = r.OldGuilds;
         guildLevels = new(balance, set => new(r.GuildAccumExp, r.GuildProperties, set));
         // UIMessengerBrowser::LoadDefaultWindows (uimessenger.cpp:3149): DefaultMessenger0..99.xml in the default option folder
@@ -507,7 +508,7 @@ public sealed partial class GameTables
         /// <summary>CUserConditionEventData (Table/userConditionEvent.xml).</summary>
         public UserConditionEventTable UserConditionEvents = new();
         public Dictionary<int, int> GuildAccumExp = new();
-        public bool OldGuilds;
+        public bool Global, OldGuilds;
         public Dictionary<int, GuildProperty> GuildProperties = new();
         public Skills.JobTable Jobs;
     }
@@ -611,7 +612,8 @@ public sealed partial class GameTables
                 r.GuildAccumExp[level] = accumExp;
                 r.GuildProperties[level] = new GuildProperty(fundMax, donationMax, capacity);
             }
-        r.OldGuilds = LobbyFeatures.RegionOf(packs) == 2 && !LobbyFeatures.IsEnabled(packs, "GuildSystem01");
+        r.Global = LobbyFeatures.RegionOf(packs) == 2;
+        r.OldGuilds = r.Global && !LobbyFeatures.IsEnabled(packs, "GuildSystem01");
         if (r.OldGuilds) r.GuildAccumExp = OldGuildLevels.Levels(Xml("table/guildexp.xml"));
         // JobTable::Load (jobtable.cpp:309): table/job.xml
         // (GMS2: and each job skill's requirements from its skill/<nn>/<id>.xml)
@@ -670,7 +672,7 @@ public sealed partial class GameTables
 
     DungeonCategoryTable dungeonCategories;
     /// <summary>The sub tabs of the dungeon finder (UIDungeonCategoryTable, Table/dungeonCategory.xml), read on the first use; empty without data.</summary>
-    public DungeonCategoryTable DungeonCategories => dungeonCategories ??= DungeonCategoryTable.Load(packs);
+    public DungeonCategoryTable DungeonCategories => Once(ref dungeonCategories, () => DungeonCategoryTable.Load(packs));
     BalanceView<VipTable> vip;
     /// <summary>CVIPTable (commonfiles/vipgoods.cpp): VIP goods, benefit items, benefit effects and goods names; empty without data.</summary>
     public VipTable Vip => packs == null ? VipTable.Empty : (vip ??= VipInUse(VipTable.Load(packs, strings?.Languages))).Value;
@@ -714,9 +716,7 @@ public sealed partial class GameTables
 
     DungeonMissionTable dungeonMissions;
     /// <summary>The dungeon mission table (DungeonMissionDataTable, Table/DungeonMission.xml), read on the first use; empty without data.</summary>
-    public DungeonMissionTable DungeonMissions => dungeonMissions ??= packs == null
-        ? new DungeonMissionTable(null, null)
-        : new DungeonMissionTable(packs);
+    public DungeonMissionTable DungeonMissions => Once(ref dungeonMissions, () => packs == null ? new(null, null) : new(packs));
 
     /// <summary>The name of a dungeon mission (string table 0x3c, dungeonMissionName.xml, by the mission id), "" when unknown.</summary>
     public string DungeonMissionName(uint id) => StringTableText(DungeonMissionData.NameTable, id);
@@ -858,7 +858,7 @@ public sealed partial class GameTables
     public readonly Items.IndividualDropTable IndividualDrops = Ms2.Ui.Items.IndividualDropTable.Empty;
 
     Ms2.Ui.Items.RewardPreviewTable rewardPreviews;
-    /// <summary>CRewardPreviewTable's dungeon rows (table/RewardPreview_dungeon.xml), read on the first use; empty without data.</summary>
+    /// <summary>CRewardPreviewTable's rows of the dungeons and the bosses, each file read on its first use; empty without data.</summary>
     public Ms2.Ui.Items.RewardPreviewTable RewardPreviews => rewardPreviews ??= packs == null ? Ms2.Ui.Items.RewardPreviewTable.Empty : new Ms2.Ui.Items.RewardPreviewTable(packs);
     /// <summary>The stat and special ability definitions, CItemOptionTable's random and variation rows and
     /// CItemEnchantLimitTable; empty without data.</summary>
@@ -1289,6 +1289,9 @@ public sealed partial class GameTables
     public SortedDictionary<int, int> GuildAccumExp => (guildLevels?.Value ?? GuildLevels.None).AccumExp;
     /// <summary>CGuildXmlData::GetProperty (by guild level): the property's fundMax (f28) and donationMax (f30).</summary>
     public Dictionary<int, GuildProperty> GuildProperties => (guildLevels?.Value ?? GuildLevels.None).Properties;
+
+    /// <summary>The data is the global client's.</summary>
+    public readonly bool Global;
 
     /// <summary>The global client without feature GuildSystem01: the older guild levels (<see cref="OldGuildLevels"/>).</summary>
     public readonly bool OldGuilds;
@@ -2267,6 +2270,8 @@ public sealed partial class GameTables
         read("npc titles", () => NpcTitle(0));
         read("name tag symbols", () => NametagSymbolTitle(0));
         read("skill presets", () => Ms2.Ui.Skills.AutoDistributeTable.Load(packs));
+        read("dungeon missions", () => _ = DungeonMissions);
+        read("dungeon categories", () => _ = DungeonCategories);
         read("number format", () => NumberLanguageFor(0));   // 0 (KR) groups by 4 digits: the case that reads the English table
     }
     /// <summary>CNametagSymbolTable (Table/nametagSymbol.xml), read on first use.</summary>
@@ -2354,7 +2359,7 @@ public sealed partial class GameTables
         1 => "itemname", 0x2f => "stringmasteryreceipename", 0x30 => "stringmasteryreceipedesc", 0x14 => "stringfieldenterance", 0x18 => "achievename", 0x1d => "stringfishname", 0x1e => "stringfishdesc", 0x1f => "stringfishdetaildesc",
         0xb => "stringinteractobjectaction", 0xe => "actionname", 0xf => "mapnameportaltooltip",
         0x3b => "petname", 0x41 => "petcollectgroupname", 0x31 => "stringrideename", 0x33 => "stringugc", 0x48 => "stringcolorpalette", 0x49 => "stringcolorpalettedesc", 0x4a => "achievecategoryname", 0x50 => "specialquesttype",
-        0x3c => "dungeonmissionname", 0x45 => "dungeongoal",
+        0x3c => "dungeonmissionname", 0x45 => "dungeongoal", 0x42 => "dungeonseasonreward",
         0x43 => "stringfamelog", 0x36 => "guildhousename", 0x37 => "stringguildhousefacilityname", 0x3f => "guildnpcname",
         0x40 => "stringboardtext",   // the scrolling notice's texts (GameEventStringBoardCli::OnStart, gameeventcli.cpp:907)
         0x22 => "stringrankduelgradename", 0x4d => "jobgroupname",   // the rank duel lobby (uirankpvpdialog.cpp:285, :373)

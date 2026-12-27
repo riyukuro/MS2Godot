@@ -29,7 +29,7 @@ public static class LaunchText
         OneColon = P + "one_colon", NoHost = P + "no_host", HostSpaces = P + "host_spaces", BadPort = P + "bad_port", Gone = P + "gone",
         NotSaved = P + "not_saved", NotRead = P + "not_read", Choose = P + "choose",
         Files = P + "files", FilesDefault = P + "files_default", FilesPick = P + "files_pick", FilesOwn = P + "files_own", FilesHint = P + "files_hint",
-        FilesChecking = P + "files_checking", FilesOf = P + "files_of", FilesNone = P + "files_none", FilesGone = P + "files_gone", FilesNoXml = P + "files_no_xml",
+        FilesChecking = P + "files_checking", FilesOf = P + "files_of", FilesNone = P + "files_none", FilesBeside = P + "files_beside", FilesInstead = P + "files_instead", FilesGone = P + "files_gone", FilesNoXml = P + "files_no_xml",
         FilesNoModel = P + "files_no_model", FilesPart = P + "files_part", FilesUnread = P + "files_unread", FilesChinese = P + "files_chinese", AskGlobal = P + "ask_global", AskKorean = P + "ask_korean", AskChinese = P + "ask_chinese",
         Restarting = P + "restarting", AskClose = P + "ask_close", NotStarted = P + "not_started";
 

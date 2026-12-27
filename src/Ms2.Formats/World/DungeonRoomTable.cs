@@ -315,7 +315,8 @@ public sealed class DungeonRoomTable
 
     /// <summary>IsSeasonRankRoom (@0x14031e480): group 3 at or above the constant DungeonSeasonRankMinLevel.</summary>
     public bool IsSeasonRankRoom(DungeonRoomData room) =>
-        room.GroupType == GroupSeason && room.LimitPlayerLevel >= constants.Int("DungeonSeasonRankMinLevel", 60);
+        room.GroupType == GroupSeason && room.LimitPlayerLevel >= SeasonRankMinLevel;
+    public int SeasonRankMinLevel => constants.Int("DungeonSeasonRankMinLevel", 60);
 
     // ---- room lists ----
 

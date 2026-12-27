@@ -79,9 +79,9 @@ public class DungeonRoomPanelTests
 
     static DungeonRoomData Any() => Room(r => r.GroupType > 0 && r.MaxUserCount > 0, "a group");
 
-    static PartyUser U(long id, short level = 50) => new() { AccountId = id + 100, CharacterId = id, Name = "n" + id, MapId = 2000001, Level = level, Channel = 1, GearScore = 100 };
+    internal static PartyUser U(long id, short level = 50) => new() { AccountId = id + 100, CharacterId = id, Name = "n" + id, MapId = 2000001, Level = level, Channel = 1, GearScore = 100 };
 
-    static PartyBook PartyOf(long leader, int dungeon = 0, bool matchmaking = false, int bits = 0, params long[] ids)
+    internal static PartyBook PartyOf(long leader, int dungeon = 0, bool matchmaking = false, int bits = 0, params long[] ids)
     {
         var book = new PartyBook();
         if (ids.Length == 0) ids = new long[] { 1, 2, 3 };
@@ -93,7 +93,7 @@ public class DungeonRoomPanelTests
         e.C.Records.Apply(new RoomDungeonReply(RoomDungeonKind.AddRecord, 6, Array.Empty<DungeonRoomRecord>(), rec, 0, 0, 0,
             Array.Empty<ClosingPhotoEntry>(), 0, 0, Array.Empty<DungeonRankRewardEntry>(), null, 0, 0));
 
-    static DungeonRoomRecord Rec(uint room, byte unionClears = 0, byte subClears = 0, long cooldown = 0) =>
+    internal static DungeonRoomRecord Rec(uint room, byte unionClears = 0, byte subClears = 0, long cooldown = 0) =>
         new(room, 0, unionClears, subClears, 0, 0, 0, 0, 0, -1, cooldown, -1, 0) { Key = room };
 
     static object Child(Env e, string name, object parent = null) => e.Host.Child(name, parent ?? e.Host.Child("m_dungeonInfo"));
@@ -606,6 +606,7 @@ public class DungeonRoomPanelTests
         Assert.That(Text(e, Child(e, "m_rewardText1")), Is.EqualTo(plain), "nothing refreshed yet");
         e.C.RefreshReward();
         string withEvent = Text(e, Child(e, "m_rewardText1"));
+        Assert.That(withEvent, Does.Not.Contain("<"), "the event's count is written with its colours, not with their marks");
         Assert.That(withEvent, Does.StartWith(plain));
         Assert.That(withEvent.Length, Is.GreaterThan(plain.Length), "the event's count follows the record's");
         events.Apply(new GameEventMessage(2, Array.Empty<ShutdownInteractObjectEvent>(), new[] { 5 }, false));

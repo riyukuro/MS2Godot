@@ -28,6 +28,10 @@ public sealed class AchieveRow
 {
     public int Id, Grade, Waiting;
     public string Name = "", Desc = "", Progress = "", Reward = "", Date = "", Icon = "";
+    /// <summary>The description without its markup.</summary>
+    public string Plain = "";
+    /// <summary>What the description leads to: a map, a dungeon, a quest.</summary>
+    public IReadOnlyList<(string Address, string Name)> Links = [];
     public long Count, Goal;
     /// <summary>Nothing of it is left to do: it shows the date in the place of the gauge.</summary>
     public bool Done;
@@ -52,6 +56,8 @@ public sealed class AchieveRow
             Id = (int)L("id"), Grade = (int)L("grade"), Waiting = (int)L("count"), Name = S("name"), Desc = S("desc"), Progress = S("progress"), Reward = S("reward"),
             Date = S("date"), Icon = S("icon"), Count = L("cur"), Goal = L("max"), Done = S("state") == "complete", Marked = L("bookmark") != 0, Item = (int)L("tooltipItem"),
         };
+        r.Plain = Ms2.Formats.World.ReservedWords.StripTags(r.Desc);
+        if (r.Plain.Length < r.Desc.Length) r.Links = PhoneQuestWindow.Links(r.Desc);
         foreach (var c in List("reqCondition")) r.Conditions.Add(new(Rt.ToString(c["condition"]), Convert.ToInt32(c["complete"]) != 0));
         foreach (var n in List("reqAchieve")) r.Needs.Add(new(Convert.ToInt32(n["id"]), Rt.ToString(n["trophy"]), Convert.ToInt32(n["complete"]) != 0, Convert.ToInt32(n["grade"])));
         foreach (var g in List("clearAchieve")) r.Grades.Add(new(Convert.ToInt32(g["grade"]), Convert.ToInt32(g["complete"]) != 0, g.TryGetValue("checked", out var m) && Convert.ToInt32(m) != 0));
@@ -70,8 +76,12 @@ public sealed class AchieveView : WindowView
 {
     /// <summary>The four choices of the list, and the one that means the category has none.</summary>
     public const int Filters = 4, NoFilter = 4;
-    /// <summary>The kinds of rewards that can be chosen, by the number the data gives them (<see cref="AchieveData.RewardTypeName"/>).</summary>
-    public static readonly int[] KindRows = [1, 2, 3, 4, 5, 6, 7, 13];
+    // the kinds of rewards that can be chosen, by the number the data gives them (AchieveData.RewardTypeName)
+    static readonly int[] koreanKinds = [1, 2, 3, 4, 5, 6, 7, 9, 13], globalKinds = [1, 2, 3, 4, 5, 6, 7, 9, 8, 10, 11, 12, 13];
+    /// <summary>The global client's window, which lists every kind.</summary>
+    public bool Global;
+    /// <summary>The kinds of rewards in the order of the box.</summary>
+    public int[] KindRows => Global ? globalKinds : koreanKinds;
     public const int SearchChars = 40, MostClears = 13;
 
     public Action<AchieveChange> Moved = static _ => { };
@@ -83,6 +93,8 @@ public sealed class AchieveView : WindowView
     public Func<int, int, IDictionary<string, object>> GradeTip = static (_, _) => null;
     public Func<AchieveColor, IDictionary<string, object>> ColorTip = static _ => null;
     public Func<int, IDictionary<string, object>> ItemTip = static _ => null;
+    /// <summary>A link of a description.</summary>
+    public Action<string> Follow = static _ => { };
 
     // ---- the categories
 
