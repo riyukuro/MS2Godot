@@ -386,8 +386,9 @@ public partial class HudScene
         return own != Key && (own != english || assets.Language == "en") ? own : "";
     }
 
-    /// <summary>The touch controls are up, or pause while a text is typed, in a layout that puts parts of the HUD away.</summary>
-    bool TouchHudFolds() => (touchUp || TouchPlays && InputBlock.TextFieldFocused()) && (touchLayout.IsCompact || TouchHudPlaces.IsPhone(touchLayout));
+    /// <summary>The touch controls are up, or pause (a text is typed, a chapter's page or a scene is in front), in a layout that puts
+    /// parts of the HUD away: they stay away until a key or a pad takes over.</summary>
+    bool TouchHudFolds() => (touchUp || TouchPlays) && (touchLayout.IsCompact || TouchHudPlaces.IsPhone(touchLayout));
 
     /// <summary>A guide's arrow points at nothing the player can see: a movie that is put away (the menu's own arrows go to its
     /// icon instead, which goes with the controls while a text is typed), or the help for a keyboard.</summary>
