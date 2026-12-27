@@ -185,8 +185,18 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
     /// <summary>To the movie's own queue (<see cref="OriginalToasts"/>).</summary>
     void Give(Waiting w)
     {
-        given.Add(w);
+        if (!Dropped(w.Reward)) given.Add(w);
         Hand(w.Reward);
+    }
+
+    /// <summary>The toasts' own queue drops this one: the same news as the toast that shows or one that waits. It is not to come back
+    /// with the other form.</summary>
+    bool Dropped(object reward)
+    {
+        string type = Text(reward, "type"), key = Text(reward, "key");
+        if (key.Length == 0) return false;
+        bool Same(Waiting w) => Text(w.Reward, "key") == key && Text(w.Reward, "type") == type;
+        return begun != null && Up() != null && Same(begun) || given.Exists(Same);
     }
 
     // ---- the change between the movie and the drawn toasts
@@ -230,6 +240,7 @@ public sealed class RewardNotifyController : UiController, IAchieveToasts
             all.Add(first);
             keptFrame = (int)FrameOf(up) - 1;
         }
+        else given.Clear();     // nothing shows, so nothing waits: a level passed over with the skill book open is left
         all.AddRange(given);
         all.AddRange(queue);
         kept = all.Select(w => new Kept(Fields.Select(f => (f, Host.Get(w.Reward, f))).Where(p => p.Item2 != null && !Rt.IsUndef(p.Item2)).ToArray(), w)).ToArray();

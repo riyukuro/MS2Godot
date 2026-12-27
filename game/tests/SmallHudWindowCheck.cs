@@ -49,13 +49,17 @@ public partial class SmallHudWindowDriver : Node
     string shotDir;
     int shot;
 
-    /// <summary>A window: the HUD's fields and method for it, and the places the mouse goes to.</summary>
+    /// <summary>A window: the HUD's fields and method for it, and the places the mouse goes to (with "held" the button is held there; without a name it only passes: the
+    /// movie leaves a column lit when the mouse jumps from its button right out of it); no taps: it is on a
+    /// computer only.</summary>
     sealed record Kind(string Name, string Movie, string Dialog, string Toggle, Func<(double W, double H)> Size, (string Name, double X, double Y)[] Over, string[] Taps);
 
     static readonly Kind[] Kinds =
     [
         new("pocket", "tokenPocketMovie", "tokenPocket", "ToggleTokenPocket", static () => (TokenPocketWindow.Width, 270),
             [("row", 60, 60), ("last", 60, 200), ("close", 161, 24)], ["token 6", "token 16"]),
+        new("presets", "keySettingSelectMovie", "keySettingSelect", "ToggleKeySettingSelect", static () => (KeySettingSelectWindow.Width, KeySettingSelectWindow.Height),
+            [("column", 60, 200), ("button", 220, 465), ("", 60, 200), ("mouse-column", 700, 300), ("mouse-button", 660, 465), ("", 700, 300), ("held", 220, 465)], null),
     ];
 
     void Check(bool ok, string what) { if (ok) return; fails.Add(what); GD.Print("small window FAIL: " + what); }
@@ -88,7 +92,7 @@ public partial class SmallHudWindowDriver : Node
             foreach (var k in Kinds)
             {
                 if (MailWindowCheck.Arg("--only") is { } only && only != k.Name) continue;
-                if (Phone) await Fingers(k); else await Desktop(k);
+                if (!Phone) await Desktop(k); else if (k.Taps != null) await Fingers(k);
             }
         }
         catch (Exception e) { Check(false, e.ToString()); }
@@ -108,11 +112,13 @@ public partial class SmallHudWindowDriver : Node
     async Task Click(Vector2 at)
     {
         await Move(at);
-        foreach (bool down in new[] { true, false })
-        {
-            Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0 });
-            await Frames(3);
-        }
+        await Button(at, true);
+        await Button(at, false);
+    }
+    async Task Button(Vector2 at, bool down)
+    {
+        Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0 });
+        await Frames(3);
     }
 
     /// <summary>A place of the window on the screen.</summary>
@@ -154,10 +160,14 @@ public partial class SmallHudWindowDriver : Node
             Check(Canvas(k) != null != original, $"{k.Name} {text} {ui}: the window that was asked for");
             foreach (var (part, x, y) in new[] { ("rest", -1.0, -1.0) }.Concat(ui == 100 ? k.Over : []))
             {
+                if (part.Length == 0) { await Move(At(k, x, y)); await Seconds(.2); continue; }
                 string name = $"{k.Name}-{text}-{ui}-{part}";
                 await Move(part == "rest" ? new Vector2(3, 3) : At(k, x, y));
-                await Seconds(part == "rest" ? .2 : .6);
+                if (part == "held") await Button(At(k, x, y), true);
+                await Seconds(part == "rest" ? .2 : part == "held" ? 1.2 : .6);
                 var all = await Drawn(name + (original ? "-movie" : ""));
+                // let go beside it, so that nothing is chosen
+                if (part == "held") { await Move(new Vector2(3, 3)); await Button(new Vector2(3, 3), false); }
                 if (!original) foreach (string cut in CutTexts.Of(Canvas(k))) Check(false, $"{name}: a text of {cut} is cut");
                 if (original) { seen[name] = all; continue; }
                 // the movie's texts keep their size where they have no room; ours grow, so larger text is only looked at

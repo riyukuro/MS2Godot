@@ -189,11 +189,17 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas, INoticeLetter
         }
         // a field of one line makes a longer text smaller; the name of the field stands in the middle of its plate
         bool one = type is SystemTextController.Warning2 or SystemTextController.Info2;
-        DrawRich(w.Layer, Roomy(w.Field), Html(type, w.Text), Vector2.Zero, null, middle: one || type == SystemTextController.FieldName, shrinks: one);
+        // the movie cuts the rows its field has no room for: here the whole text is drawn smaller, but beside the letter its picture keeps the size
+        var field = Roomy(w.Field);
+        string html = Html(type, w.Text);
+        bool rows = ShrinksRows(type, w.Field) && LosesRows(field, html);
+        DrawRich(w.Layer, field, html, Vector2.Zero, null, middle: one || type == SystemTextController.FieldName, shrinks: one || rows, freely: rows);
     }
 
+    static bool ShrinksRows(int type, PictureText field) => field.Style.Wrap && type is not (SystemTextController.Letter or SystemTextController.FieldName);
+
     /// <summary>A text's field as a phone has it, null for the client's.</summary>
-    PictureText? FittedOf(int type, NoticeFilm.Words w)
+    PictureText FittedOf(int type, NoticeFilm.Words w)
     {
         if (lines.PhoneRoom == null || !NativePhoneNotices.IsFitted(type)) return null;
         var at = phone.Of(type, Array.IndexOf(Of(type).Texts, w), out _);
@@ -235,8 +241,9 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas, INoticeLetter
     }
 
     /// <summary>A text with letters as it stands on the screen: the rows it takes, in the canvas's units the box around them and the
-    /// size of the letters, and how much of them shows.</summary>
-    internal readonly record struct Standing(int Type, int Text, string Said, int Rows, Rect2 Box, float Letters, float Alpha, bool Whole);
+    /// size of the letters, how much of them shows, whether the field holds them all, and whether they are smaller for it than the movie's,
+    /// which would leave rows out.</summary>
+    internal readonly record struct Standing(int Type, int Text, string Said, int Rows, Rect2 Box, float Letters, float Alpha, bool Whole, bool Spared);
 
     /// <summary>For the checks: all texts that show.</summary>
     internal IEnumerable<Standing> Now()
@@ -249,16 +256,23 @@ public sealed partial class SystemTextCanvas : NativeWindowCanvas, INoticeLetter
                 if (s.Texts[i] is not { Text.Length: > 0 } w || s.Film.PlaceOf(w) is not { } place) continue;
                 var field = FittedOf(s.Type, w) ?? w.Field;
                 var own = field.Rect.Size / field.Scale;
-                var block = BlockOf(field with { Rect = new(Vector2.Zero, own), Scale = Vector2.One }, Html(s.Type, w.Text));
-                var size = new Vector2(block.Width, block.Height) * field.Scale;
+                bool fitted = lines.PhoneRoom != null && NativePhoneNotices.IsFitted(s.Type), rows = !fitted && s.Type != SystemTextController.Emergency && ShrinksRows(s.Type, field);
+                bool one = s.Type is SystemTextController.Warning2 or SystemTextController.Info2;
+                if (rows || one && !fitted) own = Roomy(field).Rect.Size / field.Scale;
+                var home = field with { Rect = new(Vector2.Zero, own), Scale = Vector2.One };
+                string html = Html(s.Type, w.Text);
+                rows = rows && LosesRows(home, html);
+                var (block, smaller) = LaidOut(home, html, fitted || one || rows, rows);
+                var drawn = new Vector2(block.Width, block.Height) * smaller;
+                var size = drawn * field.Scale;
                 var at = field.Rect.Position + new Vector2((field.Rect.Size.X - size.X) / 2, 2 * field.Scale.Y);
                 if (s.Type == SystemTextController.Emergency) at = new Vector2(EmergencyTextX, Math.Max(EmergencyTop, (EmergencyHigh - block.Height - FieldRim) / 2)) - w.At + s.Moved;
                 else if (field.Scale == Vector2.One && lines.PhoneRoom != null && !NativePhoneNotices.IsFitted(s.Type)) at.Y = field.Rect.GetCenter().Y - size.Y / 2;
                 var way = s.Place * place.Xf;
                 var box = way * new Rect2(at, size);
-                yield return new(s.Type, i, w.Text, block.Count, box, StyleOf(field).Size * field.Scale.Y * way.Y.Length(), place.Alpha,
-                    // the emergency line's field grows with its text, inside its band
-                    block.Width <= own.X - 3.9f && block.Height <= (s.Type == SystemTextController.Emergency ? EmergencyHigh : own.Y) - 3.9f);
+                yield return new(s.Type, i, w.Text, block.Count, box, StyleOf(field).Size * smaller * field.Scale.Y * way.Y.Length(), place.Alpha,
+                    // the emergency line's field grows with its text, inside its band; the others draw the rows they have the height for
+                    drawn.X <= own.X - 3.9f && (s.Type == SystemTextController.Emergency ? drawn.Y <= EmergencyHigh - 3.9f : block.WholeLines((own.Y - 4) / smaller) == block.Count), rows);
             }
         }
     }

@@ -28,6 +28,7 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
         public float Width, Baseline;      // the baseline under the first line's top
         public float Bottom;               // where it ends under the first line's top, without its leading
         public float Drop;                 // how much lower a field that draws its lines itself puts the baseline
+        public float Sunk;                 // how much lower a label puts it: only with LetterLine.AsTheMovies
         public float Shown;                // the width a centred or right-aligned line is placed by: no spaces at its end
         public float Top, Height;          // its place in the block, without the room under it
         public int From, To;               // its chars in the block's text
@@ -416,16 +417,16 @@ public sealed partial class TextPainter
                             });
                     if (text[at] != ' ') shown = pen;
                 }
-                float stands = drop;
+                float stands = drop, sunk = 0;
                 if (LetterLine.AsTheMovies)
                 {
                     using var plain = new TextLine();
                     if (sized) plain.AddString(text.Substring(from, Math.Max(0, to - from)), font, ramp);
                     var (lower, half) = own.Lowered(ts, sized ? plain.GetRid() : line, fontHeight);
-                    stands = (lower + half) * k;
+                    (stands, sunk) = ((lower + half) * k, lower * k);
                 }
                 ts.FreeRid(line);
-                lines.Add(new RichText.Line { Glyphs = TakeGlyphs(), Width = pen, Shown = shown, Drop = stands, Baseline = top + asc / 20 - fieldAscent,
+                lines.Add(new RichText.Line { Glyphs = TakeGlyphs(), Width = pen, Shown = shown, Drop = stands, Sunk = sunk, Baseline = top + asc / 20 - fieldAscent,
                     Top = top, Height = height / 20, Bottom = top + height / 20, From = from, To = to });
                 widest = Math.Max(widest, pen);
                 bottom = top + height / 20;
@@ -539,7 +540,7 @@ public sealed partial class TextPainter
     void Pass(TextServer ts, in Placed to, RichText block, RichText.Line line, PaintStyle style, float x, Color color, bool shadow)
     {
         var ci = to.Item;
-        float set = 0, y = to.Baseline + line.Baseline + (to.ByLine ? line.Drop : 0);    // set: the scale the item's transform holds now
+        float set = 0, y = to.Baseline + line.Baseline + (to.ByLine ? line.Drop : line.Sunk);    // set: the scale the item's transform holds now
         Vector2 corner = to.At, size = to.Size;
         void Units(float units) => RenderingServer.CanvasItemAddSetTransform(ci, new Transform2D(new Vector2(units * size.X, 0), new Vector2(0, units * size.Y), corner));
         foreach (ref readonly var g in line.Glyphs.AsSpan())

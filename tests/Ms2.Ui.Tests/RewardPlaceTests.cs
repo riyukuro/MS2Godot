@@ -100,4 +100,33 @@ public class RewardPlaceTests
         Assert.That(RewardPlace.Of(Large, 1, 1, 100, default, default, [new(1400, 40, 300, 80), new(200, 1000, 300, 80)]).Y, Is.EqualTo(alone));
         Assert.That(RewardPlace.Of(Large, 1, 1, 100, default, default, [new(1500, 1000, 300, 80)]).Y, Is.LessThan(alone));
     }
+
+    /// <summary>A title no size makes narrow enough stands in the middle between the screen's edges, over the buttons.</summary>
+    [Test]
+    public void ATitleWiderThanAllStandsBetweenTheEdges()
+    {
+        foreach (var screen in new[] { Large, new PhoneScreen(3120, 1440, 512, 0, 0, 145, 0), new PhoneScreen(3120, 1440, 512, 0, 0, 0, 0) })
+        {
+            var place = RewardPlace.Of(screen, 1, 1, 1000, Stick, Buttons, [Globe]);
+            var box = Box(place, 1000);
+            double middle = (screen.Left + screen.Width - screen.Right) / 2.0;
+            Assert.That(box.X, Is.GreaterThanOrEqualTo(screen.Left));
+            Assert.That(box.X + box.W, Is.LessThanOrEqualTo(screen.Width - screen.Right));
+            Assert.That(box.Y + box.H, Is.LessThan(Buttons.Y));
+            var wider = Box(RewardPlace.Of(screen, 1, 1, 1600, Stick, Buttons, [Globe]), 1600);
+            Assert.That(wider.X + wider.W / 2, Is.EqualTo(middle).Within(1.5), "too wide for the screen: as much is lost at either side");
+        }
+    }
+
+    /// <summary>Without the stick and the buttons there is nothing to give way to.</summary>
+    [Test]
+    public void AHiddenStickTakesNoRoom()
+    {
+        var screen = new PhoneScreen(3120, 1440, 512, 0, 0, 0, 0);
+        foreach (double title in new double[] { 100, 700, 1300 })
+        {
+            var box = Box(RewardPlace.Of(screen, 1, 1, title, default, default, []), title);
+            Assert.That(box.X + box.W / 2, Is.EqualTo(1560).Within(1.5), "title " + title);
+        }
+    }
 }

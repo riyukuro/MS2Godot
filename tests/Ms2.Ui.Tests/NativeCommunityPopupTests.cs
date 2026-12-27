@@ -192,4 +192,71 @@ public class NativeCommunityPopupTests
         for (int i = 0; i < 400; i++) r.Frame();
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 600; i++) { r.Now += NoticeClock.FrameMs; r.C.Tick(1 / 60.0); r.C.Native.Step(); r.C.Native.Drawn(); } }), Is.Zero);
     }
+
+    /// <summary>For the reading aloud of notices: each line once, when it comes, not again at its turn or in the other form.</summary>
+    [Test, GameData]
+    public void EachLineIsToldOnce([Values] bool native)
+    {
+        var r = new Rig(native);
+        var told = new List<string>();
+        r.C.MessageShown += told.Add;
+        r.C.Show("one", "");
+        r.C.Show("two", "");
+        for (int k = 0; k < 30; k++) r.Frame();
+        r.Switch();
+        for (int k = 0; k < 30; k++) r.Frame();
+        Assert.That(r.Shown(), Does.StartWith("one"));
+        Assert.That(told, Is.EqualTo(new[] { "one", "two" }));
+    }
+
+    /// <summary>A finger finds the panel above and below it, through the player: what takes the mouse grows with the reach.</summary>
+    [Test, GameData]
+    public void AFingersReachWorksThroughTheWindow()
+    {
+        var r = new Rig(true);
+        r.C.Show("A line", "http://a");
+        r.Frame();
+        r.Press(100, -9);
+        Assert.That(r.Opened, Is.Empty);
+        r.C.Native.Reach = 65;
+        r.Press(100, -9);
+        Assert.That(r.Opened, Has.Count.EqualTo(1));
+    }
+
+    [Test, GameData]
+    public void WithoutALineThereIsNoPanel()
+    {
+        var r = new Rig(true);
+        r.C.Show("first", "");
+        r.Frame();
+        var part = r.C.Native;
+        part.Say("");
+        Assert.That(part.Root.visible, Is.False);
+        part.Say("a line");
+        Assert.That(part.Root.visible, Is.True);
+        part.Say("");
+        Assert.That(part.Root.visible, Is.False);
+    }
+
+    [Test, GameData]
+    public void TheSameAgainIsNotDrawnAgain()
+    {
+        var r = new Rig(true);
+        r.C.Show("first", "");
+        r.Frame();
+        var part = r.C.Native;
+        int resized = 0;
+        part.Resized += () => resized++;
+        part.Letters(20);   // has the line laid out again
+        part.Reach = 65;
+        part.Say("a line");
+        part.Move(12);
+        part.Drawn();
+        resized = 0;
+        part.Say("a line");
+        part.Move(12);
+        part.Letters(20);
+        part.Reach = 65;
+        Assert.That((part.Dirty, resized), Is.EqualTo((false, 0)));
+    }
 }

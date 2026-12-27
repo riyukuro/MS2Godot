@@ -101,6 +101,7 @@ public partial class HudScene
         ShowGuildWindow();
         ShowGuildHouseWindow();
         ShowTokenPocket();
+        ShowKeySettingSelect();
         ShowSystemMenuWindow();
         ShowRevivalWindows();
         ShowTradeWindow();

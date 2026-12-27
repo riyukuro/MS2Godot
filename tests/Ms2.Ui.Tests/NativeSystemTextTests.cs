@@ -231,9 +231,52 @@ public class NativeSystemTextTests
         r.C.Native.Drawn();
         void Run() { for (int f = 0; f < 600; f++) { r.Now += NativeSystemText.FrameMs; r.C.Process(); r.C.Native.Step(); } }
         Run();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Run();
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        long bytes = Alloc.Least(Run);
+        Assert.That(bytes, Is.Zero);
         Assert.That(r.C.Native.Dirty, Is.False);
+    }
+
+    /// <summary>The field's name can be hidden; it is there again when that ends.</summary>
+    [Test, GameData]
+    public void AHiddenFieldNameDoesNotShow()
+    {
+        var r = new Rig(true, false);
+        r.C.ShowMessage("a field", FieldName, 0);
+        for (int i = 0; i < 5; i++) r.Frame();
+        var lines = r.C.Native;
+        Assert.That(lines.Shows(FieldName), Is.True);
+        lines.ShowFieldName(false);
+        Assert.That(lines.Shows(FieldName), Is.False);
+        lines.ShowFieldName(true);
+        Assert.That(lines.Shows(FieldName), Is.True);
+    }
+
+    /// <summary>A line after a long pause begins at its beginning.</summary>
+    [Test, GameData]
+    public void NothingOfAPauseIsCaughtUp()
+    {
+        var r = new Rig(true, false);
+        var lines = r.C.Native;
+        for (int i = 0; i < 50; i++) { r.Now += 100; r.C.Process(); lines.Step(); }
+        r.C.ShowMessage("a line", Info, 0);
+        int first = lines.Of(Info).Frame;
+        r.Now += 17;
+        lines.Step();
+        Assert.That(lines.Of(Info).Frame - first, Is.EqualTo(1));
+    }
+
+    /// <summary>The warnings roll on together at an even time, not later with every round.</summary>
+    [Test, GameData]
+    public void TheWarningsRollAtAnEvenTime()
+    {
+        var r = new Rig(true, false);
+        var movie = new Rig(false, false);
+        for (int i = 0; i < 1500; i++)
+        {
+            if (i % 100 == 0 && i < 1000) foreach (var one in new[] { r, movie }) one.C.ShowMessage("warning " + i, Warning, 0);
+            r.Frame();
+            movie.Frame();
+            Assert.That(r.Shown(), Is.EqualTo(movie.Shown()), "frame " + i);
+        }
     }
 }

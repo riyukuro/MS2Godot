@@ -70,6 +70,7 @@ public partial class NativeArtCostCheck : Node
         ("friends", CommunityCanvas.Movie, CommunityCanvas.Ask, 1250),
         ("friends question", CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, 200),
         ("guild", GuildCanvas.Movie, GuildCanvas.Ask, 4300), ("guild house", GuildHouseCanvas.Movie, GuildHouseCanvas.Ask, 2000), ("token pocket", TokenPocketCanvas.Movie, TokenPocketCanvas.Ask, 110),
+        ("control presets", KeySettingSelectCanvas.Movie, KeySettingSelectCanvas.Ask, 300),
         ("mailbox", MailCanvas.Movie, MailCanvas.Ask, 1600),
         ("mail writing", MailSendCanvas.Movie, MailSendCanvas.Ask, 1350),
         ("trade", TradeCanvas.Movie, TradeCanvas.Ask, 3000),
@@ -108,6 +109,7 @@ public partial class NativeArtCostCheck : Node
         ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
     ];
 
+    /// <summary>(The announcement is one line of text: it alone has no pictures.)</summary>
     public override void _Ready()
     {
         var fails = new List<string>();
@@ -120,7 +122,6 @@ public partial class NativeArtCostCheck : Node
                 Collect();
                 var (line, first, again, anything) = Make(assets, art.Movie, art.Ask);
                 GD.Print($"native art cost: {art.Name}: {line}");
-                // the announcement is a text that moves: its movie has no picture
                 if (!anything && art.Movie != TopLayerNotifyCanvas.Movie) fails.Add($"{art.Name}: no pictures");
                 if (first > art.CapKb) fails.Add($"{art.Name}: {first:0} KB for its pictures, cap {art.CapKb:0}");
                 if (again > 0) fails.Add($"{art.Name}: {again} pictures made again for the same ones asked for");

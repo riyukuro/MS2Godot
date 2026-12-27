@@ -22,6 +22,7 @@ public partial class KillCastLookCheck : Node
 {
     public override void _Ready()
     {
+        Ui.Native.LetterLine.AsTheMovies = true;
         GetTree().Root.Size = new Vector2I(1280, 720);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new KillCastLookDriver());
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");

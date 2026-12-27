@@ -219,8 +219,11 @@ public class NativeWhisperNotifyTests
     public void AGiftShowsItsItem()
     {
         Rig movie = new(false), native = new(true);
-        foreach (var r in new[] { movie, native }) r.C.OnGift("Sender", 20000001, 3, 5);
-        Assume.That(native.C.Native.Rows, Has.Count.EqualTo(1), "the item is in this data");
+        var items = native.H.Model.Tables.Items;
+        int gift = new[] { 11400001, 15000001, 13100001, 13000001, 11400021, 11300451, 15400068 }
+            .First(id => Ms2.Ui.Items.Item.Create(items, id, 3) is { Rarity: 3 });   // a rank of its own comes before the packet's
+        foreach (var r in new[] { movie, native }) r.C.OnGift("Sender", gift, 3, 5);
+        Assert.That(native.C.Native.Rows, Has.Count.EqualTo(1));
         for (int frame = 0; frame < 30; frame++) { movie.Frame(); native.Frame(); }
         var row = native.C.Native.Rows[0];
         var expected = movie.Notes()[0].At;
@@ -312,5 +315,58 @@ public class NativeWhisperNotifyTests
         part.Drawn();
         Frames();
         Assert.That(part.Dirty, Is.False, "a note that stands is not drawn again");
+    }
+
+    /// <summary>For the reading aloud of notices: a boss's or a gift's note once, not again in the other form; a whisper is read as chat.</summary>
+    [Test, GameData]
+    public void ABossesNoteIsToldOnce([Values] bool native)
+    {
+        var r = new Rig(native);
+        var told = new List<string>();
+        r.C.MessageShown += told.Add;
+        r.C.AddWhisper(1, "whisper", "");
+        r.C.AddSystemWhisper("boss", "", "note");
+        r.C.OnGift("Sender", 20300327, 3, 5);
+        for (int k = 0; k < 40; k++) r.Frame();
+        r.Switch();
+        for (int k = 0; k < 5; k++) r.Frame();
+        var stands = r.Notes().Select(n => n.Text).ToList();
+        Assert.That(stands, Has.Count.GreaterThanOrEqualTo(2).And.Contains("whisper"));
+        Assert.That(told, Has.Count.EqualTo(stands.Count - 1).And.Contains("note").And.No.Contains("whisper"));
+    }
+
+    /// <summary>A gift shows the item: the sender's picture that comes late is not put in its place.</summary>
+    [Test, GameData]
+    public void ALatePictureDoesNotReplaceTheGift()
+    {
+        var r = new Rig(true);
+        r.C.OnGift("Sender", 20300327, 3, 5);
+        r.Frame();
+        var part = r.C.Native;
+        var row = part.Rows[0];
+        (string picture, int version) = (row.Picture, row.Version);
+        part.Show(row.Key, "late");
+        Assert.That((row.Picture, row.Version), Is.EqualTo((picture, version)));
+    }
+
+    [Test, GameData]
+    public void TheSameAgainIsNotDrawnAgain()
+    {
+        var r = new Rig(true);
+        var part = r.C.Native;
+        r.C.AddWhisper(1, "note", "");
+        part.Letters(20);
+        part.PhoneRoom = (300, 400, true);
+        var row = part.Rows[0];
+        part.Show(row.Key, "a");
+        for (int i = 0; i < 40; i++) r.Frame();
+        part.Drawn();
+        int version = row.Version;
+        part.Letters(20);
+        part.PhoneRoom = (300, 400, true);
+        part.Show(row.Key, "a");
+        Assert.That((part.Dirty, row.Version), Is.EqualTo((false, version)));
+        part.Show(row.Key, "b");
+        Assert.That((part.Dirty, row.Version), Is.EqualTo((true, version + 1)));
     }
 }

@@ -117,6 +117,9 @@ public class NativeRewardNotifyTests
         ("book opens", [(0, Do(Up, Item(1))), (30, BookOpen)]),
         ("book opens, nothing waits", [(0, Up), (30, BookOpen)]),
         ("book opens, a level waits", [(0, Do(Item(1), Up, Item(2))), (30, BookOpen)]),
+        ("book opens and shuts, a level waits", [(0, Do(Item(1), Up, Item(2))), (30, BookOpen), (40, BookShut)]),
+        ("book opens, a level comes, book shuts", [(0, Item(1)), (30, Do(BookOpen, Up, Item(2))), (40, BookShut)]),
+        ("book open at the last one's turn", [(0, Do(Item(1), Up)), (30, BookOpen), (400, Do(BookShut, Item(2)))]),
         ("book shut again", [(0, Do(BookOpen, BookShut, Up))]),
         ("pressed", [(0, Do(Up, Item(1))), (30, Click)]),
         ("pressed at once", [(0, Do(Up, Item(1))), (15, Click)]),
@@ -218,6 +221,50 @@ public class NativeRewardNotifyTests
         Assert.That(rig.C.Pending, Is.Zero);
     }
 
+    /// <summary>What the toasts' own queue has dropped does not come back with the other form.</summary>
+    [Test, GameData]
+    public void ADroppedToastStaysAwayInTheOtherForm([Values] bool native)
+    {
+        List<string> Rest(Rig rig)
+        {
+            var seen = new List<string>();
+            for (int f = 0; f < 1000; f++)
+            {
+                string now = rig.Shown().Split('@')[0] + " " + rig.Title();
+                if (now.Length > 1 && (seen.Count == 0 || seen[^1] != now)) seen.Add(now);
+                rig.Frame();
+            }
+            return seen;
+        }
+        Action<Rig> named(int id, string name) => r => r.C.ShowItem(id, 2, 0xffffff, name, "x.png", false);
+
+        var same = new Rig(native);
+        Do(named(1, "A"), named(1, "A"), named(2, "B"), named(2, "B"), Exp)(same);
+        for (int i = 0; i < 400 && !same.Title().Contains('B'); i++) same.Frame();
+        same.Switch();
+        var left = Rest(same);
+        Assert.That(left, Has.Count.EqualTo(2), string.Join("; ", left));
+        Assert.That(left[0], Does.StartWith("icon").And.Contains("B"));
+        Assert.That(left[1], Does.StartWith("exp"));
+
+        // passed over with the skill book open: the level that waited is news no more
+        var book = new Rig(native);
+        Do(Trophy, Up)(book);
+        book.Run(5);
+        BookOpen(book);
+        for (int i = 0; i < 400 && book.Shown().Length > 0; i++) book.Frame();
+        BookShut(book);
+        book.Switch();
+        Assert.That(Rest(book), Is.Empty);
+
+        var waits = new Rig(native);
+        Do(Trophy, Up, Item(1))(waits);
+        waits.Run(5);
+        BookOpen(waits);
+        waits.Switch();
+        Assert.That(Rest(waits).Select(s => s.Split(' ')[0]), Is.EqualTo(new[] { "achieve", "icon" }));
+    }
+
     [Test, GameData]
     public void AMessageAndACouponGoOnInTheOtherForm([Values] bool native)
     {
@@ -256,5 +303,113 @@ public class NativeRewardNotifyTests
         Assert.That(n.Root.visible, Is.False);
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) { rig.Now += 16; rig.C.Update(); n.Step(); } }), Is.Zero);
         Assert.That(marks, Is.Zero);
+    }
+
+    /// <summary>The button takes the mouse while a level toast shows, and lets it through before and after.</summary>
+    [Test, GameData]
+    public void TheButtonIsUnderTheMouseOnlyWhileItShows()
+    {
+        var rig = new Rig(native: true);
+        var n = rig.C.Native;
+        int pressed = 0;
+        n.Pressed += () => pressed++;
+        void ClickAt(double y)
+        {
+            var at = (AsDisplayObject)rig.H.Entity;
+            var p = rig.H.Player;
+            p.Tick();
+            p.MouseMove(at.x + NativeRewardNotify.Button.X + 20, at.y + y);
+            p.MouseButton(true);
+            p.MouseButton(false);
+        }
+        double middle = NativeRewardNotify.Button.Y + 15, above = NativeRewardNotify.Button.Y - 10;
+        ClickAt(middle);
+        Assert.That(pressed, Is.Zero, "nothing shows");
+        Item(20300327)(rig);
+        rig.Run(30);
+        ClickAt(middle);
+        Assert.That(pressed, Is.Zero, "a toast without the button");
+        Done(rig);
+        rig.Run(400);
+        Up(rig);
+        rig.Run(30);
+        Assert.That(n.HasButton, Is.True);
+        ClickAt(above);
+        Assert.That(pressed, Is.Zero, "above it");
+        n.Reach = 65;
+        ClickAt(above);
+        Assert.That(pressed, Is.EqualTo(1), "a finger's reach, given while it shows");
+        rig.Run(400);
+        Assert.That(n.HasButton, Is.False);
+        ClickAt(middle);
+        Assert.That(pressed, Is.EqualTo(1), "the toast is gone");
+    }
+
+    /// <summary>The press opens the skill book, which ends the toast itself: the next one waiting is not passed over.</summary>
+    [Test, GameData]
+    public void ThePressEndsOneToastAlsoWhenTheBookOpensAtOnce()
+    {
+        var rig = new Rig(native: true);
+        var n = rig.C.Native;
+        n.Pressed += () => n.SkillBook(true);
+        Up(rig);
+        Item(20300327)(rig);
+        rig.Run(30);
+        Assert.That(n.HasButton, Is.True);
+        rig.Click();
+        Assert.That(n.Shown, Is.Not.Null, "the item's toast is the next one");
+        Assert.That(n.HasButton, Is.False);
+    }
+
+    [Test, GameData]
+    public void LeavingTheButtonLetsGoOfIt()
+    {
+        var rig = new Rig(native: true);
+        var n = rig.C.Native;
+        Up(rig);
+        rig.Run(30);
+        var p = rig.H.Player;
+        var at = (AsDisplayObject)rig.H.Entity;
+        void Move(double y) => p.MouseMove(at.x + NativeRewardNotify.Button.X + 20, at.y + y);
+        p.Tick();
+        Move(NativeRewardNotify.Button.Y + 15);
+        n.Drawn();
+        Move(NativeRewardNotify.Button.Y + 17);
+        Assert.That((n.Hovered, n.Held, n.Dirty), Is.EqualTo((true, false, false)), "nothing new within it");
+        p.MouseButton(true);
+        Assert.That(n.Held, Is.True);
+        Move(-300);
+        Assert.That((n.Hovered, n.Held), Is.EqualTo((false, false)));
+        p.MouseButton(false);
+    }
+
+    /// <summary>A toast after a long pause begins at its beginning.</summary>
+    [Test, GameData]
+    public void NothingOfAPauseIsCaughtUp()
+    {
+        var rig = new Rig(native: true);
+        var n = rig.C.Native;
+        n.Step();
+        for (int i = 0; i < 50; i++) { rig.Now += 100; n.Step(); }
+        Item(20300327)(rig);
+        rig.C.Update();
+        int first = n.Shown.Frame;
+        rig.Now += 17;
+        n.Step();
+        Assert.That(n.Shown.Frame - first, Is.EqualTo(1));
+    }
+
+    [Test, GameData]
+    public void TheSameTitleAgainIsNotDrawnAgain()
+    {
+        var rig = new Rig(native: true);
+        var n = rig.C.Native;
+        Message(rig);
+        rig.Run(200);
+        n.Drawn();
+        n.Say(n.Shown.Text);
+        Assert.That(n.Dirty, Is.False);
+        n.Say("another");
+        Assert.That(n.Dirty, Is.True);
     }
 }

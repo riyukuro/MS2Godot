@@ -18,7 +18,7 @@ namespace Ms2Godot.Tests;
 /// most, the whole text, in the middle, inside the safe area, clear of the buttons, the keyboard, the corner parts and the first-run help.
 /// The texts are the longest refusals of the language's own table. <c>--size WxH --text 100..150 --language XX --shot-dir D --hand left</c>;
 /// <c>--form pc|tablet</c>: the lines keep the client's place and size. The same is measured for the lines the engine draws and, with
-/// <c>--window-ui=classic</c>, for the movie's.</summary>
+/// <c>--window-ui=classic</c>, for the movie's. <c>--part switch</c>: only the option between the two, changed while they show.</summary>
 public partial class PhoneNoticeCheck : Node
 {
     public override void _Ready()
@@ -112,7 +112,7 @@ public partial class PhoneNoticeDriver : Node
         return said;
     }
 
-    static Ms2Godot.Ui.Native.SystemTextCanvas Canvas(Node of) => Find<Ms2Godot.Ui.Native.SystemTextCanvas>(of);
+    internal static Ms2Godot.Ui.Native.SystemTextCanvas Canvas(Node of) => Find<Ms2Godot.Ui.Native.SystemTextCanvas>(of);
 
     static T Find<T>(Node of) where T : Node
     {
@@ -219,6 +219,7 @@ public partial class PhoneNoticeDriver : Node
         if (phone) Check(Help.Size.X > 0, "the first-run help shows before the notices");
         string map = LongMapName();
         GD.Print($"phone notice map name ({map.Length}): {map}");
+        if (MailWindowCheck.Arg("--part") == "switch") { await Switch(texts, phone); return; }
         foreach (var line in Lines) await One(line, line.Type == SystemTextController.FieldName ? [map] : texts, phone);
         if (!phone) return;
         TouchDisplay.TestKeyboard = Wanted.Y * .55f;
@@ -241,14 +242,16 @@ public partial class PhoneNoticeDriver : Node
     /// <summary>A line that has ended may stay with all of it faded out.</summary>
     Said[] OnScreen() => Now().Where(t => t.Alpha > .05).ToArray();
 
-    /// <summary>The lines shown before end by themselves.</summary>
+    bool NoticeUp => (bool)typeof(HudScene).GetProperty("PhoneNoticeUp", Private).GetValue(hud);
+
+    /// <summary>The lines shown before end by themselves, the announcement too.</summary>
     async Task AllGone()
     {
         if (Part == null) foreach (var line in Lines) Clip(line.Clip).visible = true;
-        for (int i = 0; i < 60 && OnScreen().Length > 0; i++) await Seconds(.25);
+        for (int i = 0; i < 60 && (OnScreen().Length > 0 || NoticeUp); i++) await Seconds(.25);
         await Seconds(.4);
         Check(OnScreen().Length == 0, "the lines end by themselves: " + string.Join("; ", OnScreen()));
-        Check(!(bool)typeof(HudScene).GetProperty("PhoneNoticeUp", Private).GetValue(hud), "no line is up any more" + Up());
+        Check(!NoticeUp, "no line is up any more" + Up());
     }
 
     /// <summary>What a player's group, a game master and a refusal say in one moment stands apart, over the buttons.</summary>
@@ -291,6 +294,8 @@ public partial class PhoneNoticeDriver : Node
         {
             await AllGone();
             hud.TopLayer.ShowMessage(text, 4000);
+            for (int i = 0; i < 20 && Help.Size.X > 0; i++) await Seconds(.05);
+            Check(Help.Size.X <= 0, what + ": the first-run help waits");
             Show(SystemTextController.Warning, texts[1]);
             await Seconds(.6);
             await Still("m_gameWarnMessage", 0);
