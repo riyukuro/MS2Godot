@@ -87,23 +87,4 @@ public sealed class PhoneFieldRewardsWindow : PhonePlainWindow<FieldRewardsModel
         for (int i = 0; i < rows.Length; i++)
             area.Parts.Add(Kit.Text("hint " + i, rows[i], size, Soft, x + w / 2, top + i * pitch + pitch / 2, PhoneAlign.Middle, w));
     }
-
-    /// <summary>Lays whole rows into a view; gives the height of one.</summary>
-    int Rows(PhoneList l, PhoneRect view, int least, int count)
-    {
-        l.Clear();
-        l.Rim = M.Rim;
-        int g = M.Gap, fit = Math.Max(1, (view.H + g) / (least + g)), high = count > fit ? (view.H + g) / fit - g : least;
-        l.Row = high + g;
-        l.View = count > fit ? new PhoneRect(view.X, view.Y, view.W, fit * l.Row - g) : view;
-        l.Content = Math.Max(0, count * l.Row - g);
-        return high;
-    }
-
-    void Barred(PhoneArea a)
-    {
-        var l = a.List;
-        l.Bar = l.Content > l.View.H ? new PhoneRect(a.Box.Right - M.S(11), l.View.Y, M.S(6), l.View.H) : default;
-        l.Sized();
-    }
 }
