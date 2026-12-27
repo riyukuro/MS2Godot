@@ -166,7 +166,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     public override void _Notification(int what)
     {
         // drawn again by the engine: also when the screen pixels per unit change without the canvas moving
-        if (what == NotificationTransformChanged || what == NotificationDraw) { if (Filled && Follow()) drawn.MarkAll(); }
+        if (what == NotificationTransformChanged || what == NotificationDraw) { if (Filled && Follow()) DrawAgain(); }
         else if (what == NotificationVisibilityChanged) { if (Filled && IsVisibleInTree()) Wake(); }
         else if (what == NotificationPredelete) Free_();
     }
@@ -193,6 +193,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (!Filled) return;
         grown.Clear();
         Follow();
+        DrawAgain();
+    }
+
+    /// <summary>All of it, the lines of text entry too: they draw themselves and look at no mark.</summary>
+    void DrawAgain()
+    {
+        foreach (var f in fields) f.Again();
         drawn.MarkAll();
     }
 
