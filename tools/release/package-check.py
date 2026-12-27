@@ -3,6 +3,7 @@
 
     python3 -I tools/release/package-check.py --platform linux|windows|android [--package] [--repo DIR] PATH...
     python3 -I tools/release/package-check.py --platform linux|windows|android --predict [--repo DIR]
+    python3 -I tools/release/package-check.py --platform android copy-game-files.bat copy-game-files.sh
 
 PATH is an export folder (tools/release/export.sh), a package folder or a package archive (.tar.xz, .tar.gz, .zip).
 An archive whose entries all sit in one top folder is read from inside that folder.
@@ -33,7 +34,9 @@ would carry but the list does not allow fails before the export does.
 --platform android takes the APK. Beside the lists and the game-file rules: a whole zip file, arm64 only, every library aligned for
 16 KB pages and without debug symbols, no folder of a developer's machine named in our own code, not debuggable, Android 10 or newer, exactly the
 permissions the client needs, the version of the commit (with --repo), and, with --package, signed with the release key and nothing
-else; without it, not signed.
+else; without it, not signed. Our own code there carries the pinned niftools nif.xml and its GPL-3.0 licence: an app has no nifxml/ folder.
+The two scripts that lie beside the APK, copy-game-files.bat and .sh, have the line ends of their system, name no folder of a
+developer's machine, and neither fetch anything nor take anything off the phone.
 --package also asks for the licence files the release archive carries. Exit code 0 when every path passes, 1 when one
 does not (each finding is printed), 2 on a usage error.
 """
@@ -613,6 +616,8 @@ APK_LIB = ["libgodot_android.so", "libc++_shared.so", "libmonosgen-2.0.so", "lib
            "libSystem.Security.Cryptography.Native.Android.dex", "libSystem.Security.Cryptography.Native.Android.jar"]
 APK_LIB_NEED = ["libgodot_android.so", "libc++_shared.so", "libmonosgen-2.0.so", "libSystem.Native.so"]
 APK_DOTNET = "assets/.godot/mono/publish/arm64/"
+# game/MS2Godot.csproj puts niftools' nif.xml and its licence into our own code on Android (game/scripts/Settings.cs keeps them in the app's folder)
+APK_NIFXML_IN = APK_DOTNET + "MS2Godot.dll"
 APK_DOTNET_EXTRA = [".dotnet-publish-manifest", "libSystem.Security.Cryptography.Native.Android.jar"]
 # the licence files tools/release/package.py puts in
 APK_LICENCES = ["assets/licences/LICENSE.txt", "assets/licences/THIRD-PARTY-NOTICES.txt"]
@@ -628,6 +633,13 @@ LINKED_NOTICE_ANDROID = {
 # what we build ourselves names no folder of the machine it was built on, but GitHub's own (/home/runner) and
 # the one of Google's compiler, which the linker writes down; the packages of others name their makers' folders and stay as they are
 OWN_FOLDER = re.compile(rb"(?:/home/(?!runner/)[\w.-]+/|/Users/|/mnt/(?!disks/build-disk/)|/media/|/root/|[A-Za-z]:\\\\?Users\\\\?)[ -~]{1,80}")
+# tools/android: what copies a player's own game files onto the phone, published beside the APK -> its line end
+COPY_SCRIPTS = {"copy-game-files.bat": b"\r\n", "copy-game-files.sh": b"\n"}
+# a script that is only to copy: nothing that fetches, and no adb command but these
+FETCHES = re.compile(rb"(?i)\b(curl|wget|bitsadmin|certutil|powershell|pwsh|iwr|Invoke-\w+|ftp|nc|git)\b")
+ADB_COMMAND = re.compile(rb"""(?im)(?:(?:^|['&|;])[ \t]*adb|"\$adb")[ \t]+([a-z][\w-]*)""")   # not the word in a message
+ADB_COMMANDS = {b"version", b"get-state", b"shell", b"push"}
+REMOVES = re.compile(rb"(?i)(?:^|[\s\"'&|;(@])(?:rm|rmdir|rd|del|erase|unlink|uninstall)(?:[ \t]|$)", re.M)
 SIGNATURE_BLOCKS = {0x7109871A: "v2", 0xF05368C0: "v3", 0x1B93AD61: "v3.1"}
 
 
@@ -732,6 +744,35 @@ def elf_symbols(data):
     return [n for n in found if n == ".symtab" or n.startswith((".debug_", ".zdebug_"))]
 
 
+def embedded_nifxml(data):
+    """The nif.xml among the resources of a .NET assembly (its length stands before each), or None."""
+    at = data.rfind(b"<?xml", 0, max(data.find(b"<!DOCTYPE niftoolsxml>"), 0))
+    return data[at:at + struct.unpack_from("<I", data, at - 4)[0]] if at >= 4 else None
+
+
+def check_copy_script(path):
+    """(findings, 1) of one of COPY_SCRIPTS."""
+    with open(path, "rb") as f:
+        data = f.read()
+    end = COPY_SCRIPTS[os.path.basename(path)]
+    bad = []
+    if not data.endswith(end) or data.count(b"\n") != data.count(end) or data.count(b"\r") != end.count(b"\r") * data.count(end):
+        bad.append(f"its lines do not all end with {end!r}, as its system wants them")
+    if not data.isascii():
+        bad.append("not plain ASCII: a command prompt shows other letters wrong")
+    own = OWN_FOLDER.search(data)
+    if own:
+        bad.append(f"names a folder of a developer's machine ({own[0].decode()})")
+    code = re.sub(rb"(?im)^[ \t]*(?:#|rem\b).*$", b"", data)
+    fetches = FETCHES.search(code)
+    if fetches:
+        bad.append(f"fetches something ({fetches[1].decode()}): it only copies the player's own files")
+    if REMOVES.search(code):
+        bad.append("deletes something: it only copies")
+    bad += [f"adb {c.decode()}: not one of the commands it needs" for c in sorted(set(ADB_COMMAND.findall(code)) - ADB_COMMANDS)]
+    return bad, 1
+
+
 def check_apk(path, package, tracked, expected=None, version=None):
     """apk_findings, and one finding for a file that is no whole APK."""
     try:
@@ -776,6 +817,12 @@ def apk_findings(path, package, tracked, expected=None, version=None):
         own = OWN_FOLDER.search(body()) if base in OURS or base == "libgodot_android.so" else None
         if own:
             bad.append(f"{name}: names a folder of the machine that built it ({own[0].decode()})")
+        if name == APK_NIFXML_IN:
+            nif = embedded_nifxml(body())
+            if nif is None or hashlib.sha256(nif).hexdigest() != NIFXML_SHA256:
+                bad.append(f"{name}: {'no' if nif is None else 'not the pinned'} nif.xml in it (game/MS2Godot.csproj; the external/nifxml submodule)")
+            if not all(p.encode() in body() for p in NIFXML_LICENSE_TEXT):
+                bad.append(f"{name}: no GPL-3.0 text of nif.xml in it (game/MS2Godot.csproj)")
         if name.startswith("lib/"):
             parts = name.split("/")
             if len(parts) != 3 or parts[1] != APK_ABI:
@@ -856,7 +903,7 @@ def apk_findings(path, package, tracked, expected=None, version=None):
     elif deps is not None:
         bad.append(f"{deps.path}: no targets with the files of the publish")
     if notices is not None:
-        for part, phrases in {"SIL OFL 1.1": OFL_NOTICE, **LINKED_NOTICE, **LINKED_NOTICE_ANDROID}.items():
+        for part, phrases in {"SIL OFL 1.1": OFL_NOTICE, "nifxml GPL-3.0": NIFXML_NOTICE, **LINKED_NOTICE, **LINKED_NOTICE_ANDROID}.items():
             if not all(" ".join(p.split()) in notices for p in phrases):
                 bad.append(f"assets/licences/THIRD-PARTY-NOTICES.txt: no {part} licence text (the build holds it)")
     if "AndroidManifest.xml" in seen:
@@ -1073,7 +1120,9 @@ def main():
         expected = {name: body for name, _, body in pack}
     rc = 0
     for p in a.paths:
-        if a.platform == "android":
+        if a.platform == "android" and os.path.basename(p) in COPY_SCRIPTS:
+            bad, n = check_copy_script(p)
+        elif a.platform == "android":
             bad, n = check_apk(p, a.package, tracked, expected, commit_version(a.repo) if a.repo else None)
         else:
             bad, n = check(p, a.platform, a.package, tracked, expected)

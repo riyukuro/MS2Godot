@@ -434,6 +434,10 @@ public class PoolThreadEngineCallTests
             "none is left at the quit"),
         new("tests/WrapperRaceCheck.cs", "GC.Collect(); collections++", null,
             "the same check's collector, garbage collections only, no engine; joined before the check goes on"),
+        new("scripts/AndroidFiles.cs", "work.GetConsumingEnumerable()", null,
+            "the one thread that speaks to Android's Java classes through the engine's bridge (JavaClassWrapper): each piece of work, a " +
+            "folder listed, a file opened or deleted, runs between EngineCalls.Enter and Leave, which the quit waits for, and none " +
+            "begins once the quit has closed the engine calls (Ask); the copy itself reads by file descriptors, no engine"),
         new("tests/WrapperRaceCheck.cs", "GC.Collect(0)", null,
             "the collector beside the same check's third part, garbage collections only, no engine; joined before the check goes on"),
     };
