@@ -420,8 +420,6 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
         MouseMove(x, y);
         rightId = hover.Part == MailSpot.Sender ? Rows[hover.Index].Id : 0;
     }
-    /// <summary>The menu opens this far beside the mouse.</summary>
-    const double MenuRight = 7;
     // one pressed beside the window is told as let go at (-1, -1)
     public void RightUp(double x, double y)
     {
@@ -431,7 +429,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
         MouseMove(x, y);
         if (hover.Part != MailSpot.Sender || Rows[hover.Index].Id != id) return;
         var (sx, sy) = OnStage(x, y);
-        PickSender(hover.Index, sx + MenuRight, sy);
+        PickSender(hover.Index, sx, sy);
     }
 
     bool OnText(double x, double y) => TextPlace is { Height: > 0 } t && In(x, y, PageX + TextX, PageY + t.Y, TextBar.X + TextBarWidth - TextX, t.Height);

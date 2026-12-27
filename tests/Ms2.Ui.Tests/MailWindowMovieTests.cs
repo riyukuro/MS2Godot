@@ -73,6 +73,25 @@ public partial class MailWindowMovieTests
         HeldTooltips.AreTheMovies(movie.H, own.H, own.Native, MailWindow.Width, MailWindow.Height);
     }
 
+    [Test, GameData]
+    public void TheSendersMenuOpensWhereTheMovieHasIt([Values(35, 60, 100, 140)] int inRow)
+    {
+        var letter = new MailInfo { Kind = 1, Id = 900, SenderId = 1400, Sender = "Mapler", Title = "A letter", Content = "Hello", SentTime = 900, ExpireTime = 900_000 };
+        var said = new List<string>();
+        foreach (bool native in new[] { false, true })
+        {
+            var w = Mails.Open(native, letter);
+            w.C.SenderMenuRequested += (name, x, y) => said.Add($"{name} {x - w.Entity.x:0.#} {y - w.Entity.y:0.#}");
+            w.Click(MailWindow.TabX + MailWindow.TabWidth * 1.5, MailWindow.TabY + 15);
+            w.Move(MailWindow.ListX + inRow, MailWindow.ListY + 17);
+            w.P.MouseButton(true, Player.RightButton); w.Pass(2);
+            w.P.MouseButton(false, Player.RightButton); w.Pass(2);
+        }
+        TestContext.Out.WriteLine(string.Join("; ", said));
+        Assert.That(said, Has.Count.EqualTo(2));
+        Assert.That(said[1], Is.EqualTo(said[0]));
+    }
+
     static bool Looks(MailHit h) => h.Part is >= MailSpot.Close and <= MailSpot.MarkAll or MailSpot.Tab or MailSpot.TextUp or MailSpot.TextDown or MailSpot.TextThumb or MailSpot.Act or MailSpot.Remove
         || h.Part is MailSpot.Row or MailSpot.Mark && h.Index is 1 or 3;
 
