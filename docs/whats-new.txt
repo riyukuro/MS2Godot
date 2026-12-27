@@ -59,6 +59,12 @@ en: Bag: the wheel scrolls the slots only over them and their scroll bar, and th
 ko: \uAC00\uBC29: \uD720\uC740 \uC2AC\uB86F\uACFC \uC2A4\uD06C\uB864 \uBC14 \uC704\uC5D0\uC11C\uB9CC \uC2AC\uB86F\uC744 \uC6C0\uC9C1\uC774\uBA70, \uAC80\uC0C9\uCC3D\uC740 \uB9C8\uC6B0\uC2A4\uAC00 \uC62C\uB77C\uAC00\uB3C4 \uBC1D\uC544\uC9C0\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: World map: an island's tab shows only when the game's files have a map of that island.
 ko: \uC6D4\uB4DC\uB9F5: \uAC8C\uC784 \uD30C\uC77C\uC5D0 \uC9C0\uB3C4\uAC00 \uC788\uB294 \uC12C\uC758 \uD0ED\uB9CC \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: World map: the names of fields where players may fight each other are red again, with the sign beside them in its place.
+ko: \uC6D4\uB4DC\uB9F5: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4\uC640 \uC2F8\uC6B8 \uC218 \uC788\uB294 \uC9C0\uC5ED\uC758 \uC774\uB984\uC774 \uB2E4\uC2DC \uBE68\uAC04\uC0C9\uC73C\uB85C \uD45C\uC2DC\uB418\uACE0, \uC606\uC758 \uD45C\uC2DC\uB3C4 \uC81C\uC790\uB9AC\uC5D0 \uC788\uC2B5\uB2C8\uB2E4.
+en: World map: the chains round the hard dungeons' signs turn again, and a field's rank stands in front of its event banner.
+ko: \uC6D4\uB4DC\uB9F5: \uC5B4\uB824\uC6B4 \uB358\uC804 \uD45C\uC2DC\uB97C \uB458\uB7EC\uC2FC \uC0AC\uC2AC\uC774 \uB2E4\uC2DC \uB3CC\uACE0, \uC9C0\uC5ED\uC758 \uC21C\uC704\uAC00 \uC774\uBCA4\uD2B8 \uBC30\uB108 \uC55E\uC5D0 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: World map: tooltips of the ticket count and of long lines in the list appear as in the original.
+ko: \uC6D4\uB4DC\uB9F5: \uC785\uC7A5\uAD8C \uC218\uC640 \uBAA9\uB85D\uC758 \uAE34 \uC904\uC5D0 \uB300\uD55C \uD234\uD301\uC774 \uC6D0\uC791\uCC98\uB7FC \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: Bag: with game files whose bag has fewer buttons, only those buttons show, each in its own place.
 ko: \uAC00\uBC29: \uAC8C\uC784 \uD30C\uC77C\uC758 \uAC00\uBC29\uC5D0 \uBC84\uD2BC\uC774 \uB354 \uC801\uC73C\uBA74 \uADF8 \uBC84\uD2BC\uB9CC \uC81C\uC790\uB9AC\uC5D0 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: Opening the world map, guild, mail, shop, market, character or skill window right after entering a map no longer stops the game.
