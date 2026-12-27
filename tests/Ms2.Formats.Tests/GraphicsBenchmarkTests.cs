@@ -146,6 +146,34 @@ public class GraphicsBenchmarkTests
             Assert.That(GraphicsBenchmark.StartsWithHdrBloom(chip, bench, GpuDeviceKind.Integrated, phone: true), Is.True, "a phone's preset is as before");
     }
 
+    /// <summary>One card has several driver names: with and without "Graphics", "Series" or "(TM)", and with Mesa's "(RADV ...)" at the
+    /// end. Each of them gets the card's own level; a card outside the table and a chip inside a processor keep level 1.</summary>
+    [Test, GameData]
+    public void EveryDriverNameOfACardGetsItsLevel()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var bench = PackXml.Parse(packs.Read("Xml", "table/benchmark.xml"));
+        var benchOpt = PackXml.Parse(packs.Read("Xml", "table/benchmarkoption.xml"));
+        int Level(string name, GpuDeviceKind kind) => GraphicsBenchmark.Evaluate(0, name, bench, benchOpt, deviceKind: kind);
+
+        foreach (var (card, level) in new[] { ("RX 470", 3), ("RX 480", 3), ("RX 570", 3), ("RX 580", 3), ("RX 460", 2), ("RX 550", 1), ("RX 560", 1) })
+            foreach (var maker in new[] { "", "AMD " })
+                foreach (var radeon in new[] { "Radeon ", "Radeon (TM) ", "Radeon(TM) " })
+                    foreach (var end in new[] { "", " Graphics", " Series", " 8GB", " Graphics (RADV POLARIS10)", " Series (RADV POLARIS10)" })
+                    {
+                        string name = maker + radeon + card + end;
+                        Assert.That(Level(name, GpuDeviceKind.Discrete), Is.EqualTo(level), name);
+                        Assert.That(GraphicsBenchmark.StartsWithHdrBloom(name, bench, GpuDeviceKind.Discrete), Is.False, name);
+                    }
+
+        foreach (var name in new[]
+        {
+            "AMD Radeon(TM) Graphics", "AMD Radeon Graphics (RADV RAPHAEL)", "AMD Radeon 780M Graphics", "AMD Radeon 780M Graphics (RADV PHOENIX)",
+            "AMD Radeon(TM) R5 Graphics", "AMD Radeon(TM) R7 Graphics", "Intel(R) UHD Graphics", "Intel(R) HD Graphics 630",
+        })
+            Assert.That(Level(name, GpuDeviceKind.Integrated), Is.EqualTo(1), name);
+    }
+
     /// <summary>A stored options file keeps its HDR option on every card.</summary>
     [TestCase(true)]
     [TestCase(false)]
