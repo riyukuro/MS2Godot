@@ -271,7 +271,7 @@ public sealed partial class StoreWindow : IStoreWindow, IDrawnWindow
     /// <summary>The cooldown a slot shows, (0, 0) when none runs.</summary>
     public (float Remain, float Total) Cooldown(int slot) => cooldowns.TryGetValue(slot, out var c) ? (c.Remain, c.Total) : default;
     public bool Pressing => pressed.Part != StorePart.None;
-    public bool TooltipWaits => Pressing && !(strayed && hover == pressed);
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed && pressed.Part != StorePart.Count;
     /// <summary>Time has to pass for what the window shows.</summary>
     public bool Counting => cooldowns.Count > 0 || Scroll.Repeating || List.Repeating;
 
@@ -308,12 +308,36 @@ public sealed partial class StoreWindow : IStoreWindow, IDrawnWindow
     public IReadOnlyList<string> Candidates { get; private set; } = Array.Empty<string>();
     public int CandidateRows => Math.Min(ShownCandidates, Candidates.Count);
     void IItemSearchField.SetCandidates(IReadOnlyList<string> names) => SetCandidateList(names);
+    /// <summary>The name the arrow keys marked, -1 for none; the mouse lights a row beside it.</summary>
+    public int MarkedCandidate { get; private set; } = -1;
+    bool IItemSearchField.StepCandidate(int by)
+    {
+        if (Candidates.Count == 0) return false;
+        (int marked, int first) = ItemSearch.Step(MarkedCandidate, by, Candidates.Count, List.First, CandidateRows);
+        if (marked == MarkedCandidate) return true;
+        MarkedCandidate = marked;
+        List.MoveTo(first);
+        Mark(StoreDirty.Candidates);
+        Rehover();
+        return true;
+    }
+    void IItemSearchField.TakeCandidate()
+    {
+        if (MarkedCandidate >= 0)
+        {
+            string name = Candidates[MarkedCandidate];
+            SearchChanged(name);
+            SearchTextSet?.Invoke(name);
+        }
+        SetCandidateList(Array.Empty<string>());
+    }
     void IItemSearchField.ClearSearch() { SearchTextSet?.Invoke(""); SearchChanged(""); MarkSlots(); }
 
     void SetCandidateList(IReadOnlyList<string> names)
     {
         if (names.Count == 0 && Candidates.Count == 0) return;
         Candidates = names.ToArray();
+        MarkedCandidate = -1;
         List.Release();
         List.SetRows(0, 1);   // from the first name again
         List.Place(CandidateBarX, CandidateY, ScrollWidth, ArrowHeight, Math.Max(0, CandidateRows * CandidateHeight - 2 * ArrowHeight));
@@ -448,7 +472,7 @@ public sealed partial class StoreWindow : IStoreWindow, IDrawnWindow
     public void MouseMove(double x, double y)
     {
         mouseX = x; mouseY = y;
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
+        if (Scroll.Dragging) { Scroll.Drag(y); SetHover(HitTest(x, y)); return; }   // a part beside the bar shows its tooltip with the thumb still held
         if (List.Dragging) { List.Drag(y); return; }
         if (pressed.Part == StorePart.Slot && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
         {
@@ -501,14 +525,11 @@ public sealed partial class StoreWindow : IStoreWindow, IDrawnWindow
     public void MouseUp(double x, double y, bool shift)
     {
         var from = pressed;
-        var held = hover;
         Scroll.Release();
         List.Release();
         SetPressed(StoreHit.None);
         DropBar();
         MouseMove(x, y);
-        // the button was let go on another part than it was pressed on: that part's tooltip was held back until now
-        if (from.Part != StorePart.None && hover == held && hover != from && hover.Part != StorePart.None) Hovered?.Invoke(hover, hover);
         if (from.Part != StorePart.None && hover == from && (from.Part != StorePart.Slot || ItemAt(from.Index) == pressedItem)) Click(from, shift);
     }
 

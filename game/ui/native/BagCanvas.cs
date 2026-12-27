@@ -9,6 +9,7 @@ namespace Ms2Godot.Ui.Native;
 /// </summary>
 public sealed partial class BagCanvas : NativeWindowCanvas
 {
+    static readonly Color MarkedName = Color.Color8(255, 191, 19);   // the name the arrow keys marked
     const string Dialog = "inven_dialog", Tab = "inven_renderer_category", Field = "inven_textinput_autocomplete", Row = "export_renderer_dropdown";
     const string Expand = "UIInventoryDialog_fla.effInfoTopMC02_25";
 
@@ -318,8 +319,7 @@ public sealed partial class BagCanvas : NativeWindowCanvas
         if (win.SearchFocused) DrawPulse(search, searchAdd, Field, SearchPlace, at);
         else
         {
-            bool over = win.Hover.Part == BagPart.Search;
-            var pic = pics.Get(Field, pics.State(Field, over ? "over" : "default").End, SearchPlace);
+            var pic = pics.Get(Field, pics.State(Field, "default").End, SearchPlace);     // no light under the mouse
             DrawPicture(search, pic, at);
             if (string.IsNullOrEmpty(win.SearchText))
             {
@@ -355,6 +355,6 @@ public sealed partial class BagCanvas : NativeWindowCanvas
         var t = pics.Get(Row, p.Frame).Texts;
         int i = win.FirstCandidate + p.Index;
         if (t.Count > 0 && i < win.Candidates.Count)
-            DrawText(p.Layer, t[0] with { Rect = new Rect2(5, 3, (float)BagWindow.CandidateWidth - 30, t[0].Rect.Size.Y) }, win.Candidates[i], at);
+            DrawText(p.Layer, t[0] with { Rect = new Rect2(5, 3, (float)BagWindow.CandidateWidth - 30, t[0].Rect.Size.Y) }, win.Candidates[i], at, i == win.MarkedCandidate ? MarkedName : null);
     }
 }

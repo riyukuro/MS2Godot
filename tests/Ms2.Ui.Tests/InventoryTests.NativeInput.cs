@@ -162,7 +162,13 @@ public partial class InventoryTests
         var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 48 };
         book.Apply(new ItemMessage.LoadTab(2, new[] { Bag(ids[0], 60, 0, 5), Bag(ids[1], 61, 1, 5), Bag(ids[2], 62, 2, 1) }));
         Player p; AsDisplayObject e; InventoryController c; BagWindowHost n = null;
-        if (native) { (n, _, c) = LoadNative(model, book); p = n.Player; e = n.Entity; }
+        if (native)
+        {
+            (n, _, c) = LoadNative(model, book); p = n.Player; e = n.Entity;
+            var stage = new UiStage();
+            stage.Add(c.Host, () => (p.MouseX, p.MouseY), () => 0);
+            n.Join(stage);
+        }
         else { (var h, c, _) = Load(model, book); p = h.Player; e = (AsDisplayObject)h.Entity; }
         c.ShowTab(2);
         void Tick(int k) { for (int i = 0; i < k; i++) { p.Tick(); c.Process(); n?.Advance(0.033); } }
@@ -213,6 +219,139 @@ public partial class InventoryTests
     {
         Packs();
         Assert.That(TooltipSteps(true), Is.EqualTo(TooltipSteps(false)));
+    }
+
+    /// <summary>Opens the bag as the movie or as the native window, holds the button on one part, moves it to another, back or into the
+    /// space between, and says at each step which tooltips were asked for and which one is up
+    /// (its place within 4 pixels).</summary>
+    static List<string> HeldTooltips(bool native)
+    {
+        var model = NewModel();
+        model.HasLocalPlayer = true;
+        var ids = Named(model, 3);
+        var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 120 };
+        book.Apply(new ItemMessage.LoadTab(2, new[] { Bag(ids[0], 60, 0, 5), Bag(ids[1], 61, 1, 5), Bag(ids[2], 62, 2, 1) }));
+        Player p; AsDisplayObject e; InventoryController c; BagWindowHost n = null;
+        if (native)
+        {
+            (n, _, c) = LoadNative(model, book); p = n.Player; e = n.Entity;
+            var stage = new UiStage();
+            stage.Add(c.Host, () => (p.MouseX, p.MouseY), () => 0);
+            n.Join(stage);
+        }
+        else { (var h, c, _) = Load(model, book); p = h.Player; e = (AsDisplayObject)h.Entity; }
+        c.ShowTab(2);
+        void Tick(int k) { for (int i = 0; i < k; i++) { p.Tick(); c.Process(); n?.Advance(0.033); } }
+        Tick(30);
+        string shown = "none", asked = "";
+        var ext = p.External;
+        p.External = (id, args) =>
+        {
+            if (id == "Tooltip")
+            {
+                shown = "none";
+                if ((string)args[0] == "createTooltip") { var at = args[3]; shown = $"{Rt.ToNumber(c.Host.Get(at, "width")):0}x{Rt.ToNumber(c.Host.Get(at, "height")):0}@{Math.Round((Rt.ToNumber(c.Host.Get(at, "y")) - e.y) / 4) * 4}"; asked += "+"; }
+            }
+            return ext(id, args);
+        };
+        var look = new BagWindow();
+        (double, double) Slot(int s) { var (x, y) = look.SlotPlace(s); return (x + 30, y + 30); }
+        (double, double) Tab(int t) => (BagWindow.TabX + 20, BagWindow.TabY + t * BagWindow.TabStep + 10);
+        var close = (BagWindow.CloseX + BagWindow.CloseWidth / 2, BagWindow.CloseY + BagWindow.CloseHeight / 2);
+        var thumb = (BagWindow.ScrollX + 12.0, (double)BagWindow.ScrollY + BagWindow.ArrowHeight + 10);
+        var edge = (400.0, 90.0);
+        var steps = new List<string>();
+        void On((double X, double Y) at) { var (gx, gy) = e.LocalToGlobal(at.X, at.Y); p.MouseMove(gx, gy); p.MouseMove(gx + 1, gy); }
+        void Say(string what) { Tick(15); steps.Add($"{what}: {shown} {asked}"); asked = ""; }
+        void Held(string name, (double, double) from, (double, double) to)
+        {
+            p.MouseMove(1, 1); Tick(5); asked = "";
+            On(from); Say(name + ", on it");
+            p.MouseButton(true); Say(name + ", pressed");
+            On(to); Say(name + ", moved to the other");
+            On(from); Say(name + ", back");
+            On(to); Say(name + ", on the other again");
+            p.MouseButton(false); Say(name + ", let go");
+        }
+        Held("a tab to a tab", Tab(1), Tab(0));
+        Held("a tab to an item", Tab(1), Slot(1));
+        Held("a tab to an empty slot", Tab(1), Slot(20));
+        Held("an empty slot to an item", Slot(20), Slot(1));
+        Held("an empty slot to a tab", Slot(20), Tab(1));
+        Held("an item to another", Slot(0), Slot(1));
+        Held("an item to a tab", Slot(0), Tab(1));
+        Held("an item to an empty slot", Slot(0), Slot(20));
+        Held("the title to an item", edge, Slot(1));
+        Held("the close button to an item", close, Slot(1));
+        Held("the thumb to an item", thumb, Slot(1));
+        Held("the count to an item", (BagWindow.CountX + BagWindow.CountWidth / 2.0, BagWindow.CountY + BagWindow.CountHeight / 2.0), Slot(1));
+        void Dropped(string name, short to, long lay)
+        {
+            p.MouseMove(1, 1); Tick(5); asked = "";
+            On(Slot(0)); p.MouseButton(true); On(Slot(30)); On(Slot(to)); Tick(15); asked = "";
+            p.MouseButton(false); Say(name + ", let go");
+            book.Apply(new ItemMessage.Move(lay, 0, 60, to)); Say(name + ", moved by the server");
+            book.Apply(new ItemMessage.Move(lay, to, 60, 0)); Tick(15);
+        }
+        Dropped("an item dropped on an empty slot", 20, 0);
+        Dropped("an item dropped on another", 1, 61);
+        return steps;
+    }
+
+    /// <summary>With the button held the part it was pressed on loses its tooltip, and the next part the mouse comes to shows its own at once.</summary>
+    [Test, GameData]
+    public void TheNativeBagsTooltipsWithAHeldButtonAreTheMovies()
+    {
+        Packs();
+        var movie = HeldTooltips(false);
+        var native = HeldTooltips(true);
+        // the movie shows the target's tooltip once beside a dragged item, because it starts the drag a moment later; ours shows none there
+        Assert.That(native.Where(s => !BesideADraggedItem(s)), Is.EqualTo(movie.Where(s => !BesideADraggedItem(s))));
+    }
+    static bool BesideADraggedItem(string step) => step.StartsWith("an item to") && step.Contains(", moved to the other:");
+
+    [Test, GameData]
+    public void TheArrowKeysMarkTheFoundNamesAsTheMovieDoes([Values(3, 8)] int names)
+    {
+        Packs();
+        List<string> Walk(bool native)
+        {
+            var model = NewModel();
+            model.HasLocalPlayer = true;
+            var book = new ItemBook { TabOf = i => i / 10000000, BaseSlots = _ => 48 };
+            if (!native) { var (h, m, _) = Load(model, book); return FoundListKeys.Walk(h.Player, m.Process, m.SearchField, null, null, names); }
+            var (n, _, c) = LoadNative(model, book);
+            var w = n.Window;
+            return FoundListKeys.Walk(n.Player, c.Process, c.SearchField, c.StepCandidate, () => FoundListKeys.Shown(w.Candidates, w.FirstCandidate, w.CandidateRows, w.MarkedCandidate), names);
+        }
+        Assert.That(Walk(true), Is.EqualTo(Walk(false)));
+    }
+
+    /// <summary>After a click the sort button takes no other for a second, the rest of the buttons do.</summary>
+    [Test, GameData]
+    public void TheNativeBagsButtonsRestAsTheMoviesDo()
+    {
+        Packs();
+        List<string> Walk(bool native)
+        {
+            var model = NewModel();
+            model.HasLocalPlayer = true;
+            var (n, _, c) = LoadNative(model);
+            var names = n.Window.Buttons.Where(b => b is { Hidden: false, Enabled: true }).ToList();
+            if (native)
+            {
+                long frames = 0;
+                n.Window.Clock = () => frames * 1000 / 60;      // two clicks on one slot
+                return ButtonRest.Walk(n.Player, k => { for (int i = 0; i < k; i++) { frames++; n.Player.Tick(); n.Advance(1 / 60.0); c.Process(); } },
+                    names.Select(b => (b.Name, new Func<(double, double)>(() => { var (x, y) = n.Window.ButtonPlace(b); return n.Entity.LocalToGlobal(x + 12, y + 12); }), b.Callback)));
+            }
+            var (h, m, _) = Load(model);
+            return ButtonRest.Walk(h.Player, k => { for (int i = 0; i < k; i++) { h.Player.Tick(); m.Process(); } },
+                names.Select(b => (b.Name, new Func<(double, double)>(() => ((AsDisplayObject)h.Child(b.Name)).LocalToGlobal(12, 12)), b.Callback)));
+        }
+        var movie = Walk(false);
+        Assert.That(movie, Has.Some.Contains("m_range: 1 0 1"));
+        Assert.That(Walk(true), Is.EqualTo(movie));
     }
 
     [Test, GameData]

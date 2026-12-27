@@ -63,7 +63,7 @@ public sealed partial class BagWindowHost : NativeWindowHost
         e.addChild(f);
         const double Margin = 2;   // of a text field around its text
         f.x = BagWindow.SearchX + BagWindow.SearchTextX - Margin; f.y = BagWindow.SearchY + BagWindow.SearchTextY - Margin;
-        f.width = BagWindow.SearchWidth - 2 * BagWindow.SearchTextX; f.height = BagWindow.SearchHeight - BagWindow.SearchTextY;
+        f.width = BagWindow.GoX - f.x; f.height = BagWindow.SearchHeight - BagWindow.SearchTextY;
         Listen(f, "change", _ => { Window.SearchChanged(f.text); controller.OnSearchTextChanged(); });
         Listen(f, "focusIn", _ => Window.SearchFocusChanged(true));
         Listen(f, "focusOut", _ => Window.SearchFocusChanged(false));

@@ -27,6 +27,95 @@ public partial class StoreDialogTests
 
     [Test]
     [GameData]
+    public void TheArrowKeysMarkTheFoundNamesAsTheMovieDoes([Values(3, 8)] int names)
+    {
+        List<string> Walk(bool native)
+        {
+            var w = Rig();
+            var c = w.C;
+            if (!native) return FoundListKeys.Walk(Load(c, w.Model).Player, c.Process, c.SearchField, null, null, names);
+            var n = LoadNative(c, w.Model).N;
+            return FoundListKeys.Walk(n.Player, c.Process, c.SearchField, c.StepCandidate,
+                () => FoundListKeys.Shown(n.Window.Candidates, n.Window.List.First, n.Window.CandidateRows, n.Window.MarkedCandidate), names);
+        }
+        Assert.That(Walk(true), Is.EqualTo(Walk(false)));
+    }
+
+    /// <summary>Which of the bank's buttons take no second click for a while.</summary>
+    [Test]
+    [GameData]
+    public void TheNativeBanksButtonsRestAsTheMoviesDo()
+    {
+        List<string> Walk(bool native)
+        {
+            var w = Rig();
+            var names = new StoreWindow().Buttons;
+            if (!native)
+            {
+                var h = Load(w.C, w.Model);
+                return ButtonRest.Walk(h.Player, k => { for (int i = 0; i < k; i++) { h.Player.Tick(); w.C.Process(); } },
+                    names.Select(b => (b.Name, new Func<(double, double)>(() => ((AsDisplayObject)h.Child(b.Name)).LocalToGlobal(12, 12)), b.Callback)));
+            }
+            var (nh, n) = LoadNative(w.C, w.Model);
+            return ButtonRest.Walk(n.Player, k => { for (int i = 0; i < k; i++) { n.Player.Tick(); n.Advance(1 / 60.0); w.C.Process(); } },
+                names.Select(b => (b.Name, new Func<(double, double)>(() => { return On(nh, b.X + 12, StoreWindow.ButtonY + 12); }), b.Callback)));
+        }
+        var movie = Walk(false);
+        Assert.That(movie, Has.All.EndsWith(": 1 1 1"));
+        Assert.That(Walk(true), Is.EqualTo(movie));
+    }
+
+    /// <summary>What tooltip stands after each step with a held button, on the movie and on the native bank: the pressed part loses
+    /// its own, the next part the mouse comes to shows its own at once, and nothing is shown anew at the release.</summary>
+    [Test]
+    [GameData]
+    public void TheNativeBanksTooltipsWithAHeldButtonAreTheMovies()
+    {
+        List<string> Walk(bool native)
+        {
+            var w = Rig();
+            int id = RealId(w.Model);
+            for (short i = 0; i < 3; i++) w.Book.Apply(new StorageMessage.Add(0, Item(id, i + 1, i)));
+            UiHost h; StoreWindowHost n = null;
+            if (native) (h, n) = LoadNative(w.C, w.Model); else h = Load(w.C, w.Model);
+            var p = h.Player;
+            void Tick(int k) { for (int i = 0; i < k; i++) { p.Tick(); w.C.Process(); n?.Advance(0.033); } }
+            Tick(30);
+            string shown = "none", asked = "";
+            var ext = p.External;
+            p.External = (what, args) =>
+            {
+                if (what == "Tooltip")
+                {
+                    shown = "none";
+                    if ((string)args[0] == "createTooltip") { shown = $"{Rt.ToNumber(h.Get(args[3], "width")):0} wide"; asked += "+"; }
+                }
+                return ext(what, args);
+            };
+            (double, double) Slot(int s) => (StoreWindow.SlotX + s % 6 * StoreWindow.SlotStep + 30, 103 + s / 6 * StoreWindow.SlotStep + 30);
+            var steps = new List<string>();
+            void To((double X, double Y) at) { var (x, y) = On(h, at.X, at.Y); p.MouseMove(x, y); p.MouseMove(x + 1, y); }
+            void Say(string what) { Tick(15); steps.Add($"{what}: {shown} {asked}"); asked = ""; }
+            void Held(string name, (double, double) from, (double, double) to)
+            {
+                p.MouseMove(1, 1); Tick(5); asked = "";
+                To(from); Say(name + ", on it");
+                p.MouseButton(true); Say(name + ", pressed");
+                To(to); Say(name + ", moved to the other");
+                To(from); Say(name + ", back");
+                To(to); Say(name + ", on the other again");
+                p.MouseButton(false); Say(name + ", let go");
+            }
+            Held("an empty slot to an item", Slot(20), Slot(1));
+            Held("the title to an item", (200, 26), Slot(1));
+            Held("the count to an item", (60, 500), Slot(1));
+            return steps;
+        }
+        Assert.That(Walk(true), Is.EqualTo(Walk(false)));
+    }
+
+    [Test]
+    [GameData]
     public void NativeWindow_IsFilledFromTheStore()
     {
         var w = Rig(1234567);
