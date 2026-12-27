@@ -36,6 +36,7 @@ public sealed class NativeSidePopup : NativeHudPart
         public string Number { get; init; } = "";
         public string Hall { get; init; } = "";
         public string Date { get; init; } = "";
+        /// <summary>The couple as they were given; <see cref="NameOf"/> says how they are shown.</summary>
         public string Groom { get; init; } = "";
         public string Bride { get; init; } = "";
         public string Npc { get; init; } = "";
@@ -119,6 +120,9 @@ public sealed class NativeSidePopup : NativeHudPart
     /// <summary>A popup came: who speaks and what is heard, by its kind.</summary>
     internal Action<Popup> Came = static _ => { };
     internal Action<Kind> Gone = static _ => { };
+    /// <summary>A player's name as it is shown: the streamer mode has another one, also for a popup that is folded meanwhile.</summary>
+    public string NameOf(string name) => ShownName(name);
+    internal Func<string, string> ShownName = static name => name;
     internal Action EnterWar = static () => { };
     /// <summary>The number of the wedding, empty for the list.</summary>
     internal Action<string> EnterWedding = static _ => { };
@@ -177,6 +181,26 @@ public sealed class NativeSidePopup : NativeHudPart
         if (HasFold(p.Kind) && FoldOf(p.Kind) is { Leaving: false } fold) fold.Leaves = fold.Age;
         Came(p);
         Changes();
+    }
+
+    /// <summary>A folded popup comes again. It never lies over another one in the place they share: that one goes first.</summary>
+    void Open(Popup p)
+    {
+        if (main is not { } kind || kind == p.Kind)
+        {
+            main = p.Kind;
+            Start(p);
+            return;
+        }
+        // a newer one of its kind that waits stands for it
+        int newer = waiting.FindIndex(w => w.Kind == p.Kind);
+        if (newer >= 0)
+        {
+            p = waiting[newer];
+            waiting.RemoveAt(newer);
+        }
+        waiting.Insert(0, p);
+        Leave(shown[(int)kind]);
     }
 
     /// <param name="inTurn">In the frame that is being made; else from the next one on.</param>
@@ -443,8 +467,8 @@ public sealed class NativeSidePopup : NativeHudPart
                 break;
             case Spot.WarFold: Leave(shown[(int)Kind.FieldWar]); break;
             case Spot.WeddingFold: Leave(shown[(int)Kind.Wedding]); break;
-            case Spot.WarOpen: Start(folds[0].Of); break;
-            case Spot.WeddingOpen: Start(folds[1].Of); break;
+            case Spot.WarOpen: Open(folds[0].Of); break;
+            case Spot.WeddingOpen: Open(folds[1].Of); break;
         }
     }
 

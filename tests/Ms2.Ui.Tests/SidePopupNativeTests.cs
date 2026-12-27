@@ -147,6 +147,49 @@ public class SidePopupNativeTests
 
     [Test]
     [GameData]
+    public void AFoldedPopupComesAgainInItsTurn()
+    {
+        var (c, n) = Open();
+        c.ShowPopup(P(4, "W", 500));
+        Run(n, 60);
+        c.ShowPopup(P(0, "A", 60000));
+        Run(n, 20);
+        Click(c, n, NativeSidePopup.Spot.WarOpen);
+        for (int i = 0; i < 40; i++)
+        {
+            Assert.That(n.Shown(NativeSidePopup.Kind.FieldWar) != null && n.Shown(NativeSidePopup.Kind.Talk) != null, Is.False, "both at one place");
+            Run(n, 1);
+        }
+        Assert.That(n.Shown(NativeSidePopup.Kind.FieldWar)?.Text, Is.EqualTo("W"), "it does not wait for the talk's end");
+        c.ShowPopup(P(0, "B"));
+        Assert.That((n.Shown(NativeSidePopup.Kind.Talk), n.Waiting), Is.EqualTo(((NativeSidePopup.Popup)null, 1)), "what comes meanwhile waits");
+        Run(n, 60);
+        Assert.That(n.Shown(NativeSidePopup.Kind.Talk)?.Text, Is.EqualTo("B"));
+        Assert.That(n.Waiting, Is.Zero);
+    }
+
+    [Test]
+    [GameData]
+    public void AFoldedWeddingHidesTheNamesOfNow()
+    {
+        var (c, n) = Open();
+        c.Host.Model.HasLocalPlayer = true;
+        c.Host.Model.Player.Name = "G";
+        c.ShowPopup(P(5, "M"));
+        Run(n, 60 + 12);
+        var folded = n.FoldOf(NativeSidePopup.Kind.Wedding).Of;
+        Assert.That((n.NameOf(folded.Groom), n.NameOf(folded.Bride)), Is.EqualTo(("G", "B")));
+        n.Drawn();
+        n.Anew = false;
+        c.Host.Model.StreamerMode = () => true;
+        c.OnStreamerModeChanged();
+        Assert.That(n.Anew, Is.True, "written again");
+        Assert.That(n.NameOf(folded.Groom), Is.Not.EqualTo("G"));
+        Assert.That(n.NameOf(folded.Groom), Is.EqualTo(c.Host.Model.ShownName("G")));
+    }
+
+    [Test]
+    [GameData]
     public void AWeddingSendsItsNumberAndSeveralOpenTheList()
     {
         var (c, n) = Open();

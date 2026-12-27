@@ -324,7 +324,7 @@ public sealed partial class SidePopupTalkController : UiController
         Keep(p, msg);
         if (Native != null)
         {
-            if (PopupOf(members) is { } popup) Native.Add(popup);
+            if (PopupOf(members, p) is { } popup) Native.Add(popup);
             if (p.Kind == 1) MinimapAndQuestGuideVisible?.Invoke(false);
             return;
         }

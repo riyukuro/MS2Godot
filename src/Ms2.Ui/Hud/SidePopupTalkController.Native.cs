@@ -13,12 +13,13 @@ public sealed partial class SidePopupTalkController
             if (p.Sound.Length > 0) SystemSound?.Invoke(p.Sound);
         },
         Gone = kind => HideComplete((int)kind),
+        ShownName = ShownName,
         EnterWar = () => EnterFieldWar?.Invoke(),
         EnterWedding = EnterWedding,
     };
 
     /// <summary>What a popup shows, from the same members its movie gets; null for a kind the movie does not know.</summary>
-    static NativeSidePopup.Popup PopupOf(Dictionary<string, object> members)
+    static NativeSidePopup.Popup PopupOf(Dictionary<string, object> members, SidePopupTalkParam given)
     {
         var kind = (NativeSidePopup.Kind)(int)members["type"];
         if (kind is < NativeSidePopup.Kind.Talk or > NativeSidePopup.Kind.Wedding) return null;
@@ -30,14 +31,21 @@ public sealed partial class SidePopupTalkController
             Picture = illust.Length == 0 ? "" : $"img://icon:Data\\Resource\\Image\\{Folder(kind)}\\{illust}.png",
             Tile = Text("mapTile") is { Length: > 0 } tile ? "img://icon:" + tile : "",
             Volume = members.TryGetValue("volume", out object v) ? (double)v : 0,
-            Expire = Text("expire"), Number = Text("userValue"), Hall = Text("hall"), Date = Text("date"), Groom = Text("groom"), Bride = Text("bride"), Npc = Text("npc"),
+            Expire = Text("expire"), Number = Text("userValue"), Hall = Text("hall"), Date = Text("date"), Groom = Extra("groom"), Bride = Extra("bride"), Npc = Text("npc"),
             Several = Text("weddingType") == "2",
             // a movie without a time goes on to its end
             Lasts = kind == NativeSidePopup.Kind.Movie && lasts <= 0 ? null : Math.Max(0, lasts),
         };
 
         string Text(string name) => members.TryGetValue(name, out object v) ? v as string ?? "" : "";
+        string Extra(string name)
+        {
+            foreach (var (key, value) in given.Extra) if (key == name) return value ?? "";
+            return "";
+        }
     }
+
+    public override void OnStreamerModeChanged() => Native?.MarkAll();
 
     static string Folder(NativeSidePopup.Kind kind) => kind switch
     {

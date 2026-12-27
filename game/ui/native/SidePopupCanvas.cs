@@ -419,8 +419,8 @@ public sealed partial class SidePopupCanvas : NativeWindowCanvas
                 if (p.Several) break;
                 Say("hall", p.Hall);
                 Say("date", p.Date);
-                Say("groom", p.Groom);
-                Say("bride", p.Bride);
+                Say("groom", part.NameOf(p.Groom));
+                Say("bride", part.NameOf(p.Bride));
                 DrawText(sheet.Words, Words(pics, box, index: 1), Words(pics, box, index: 1).Initial, at);
                 void Say(string name, string text) => DrawText(sheet.Words, Words(pics, box, name), text, at);
                 break;
@@ -451,8 +451,13 @@ public sealed partial class SidePopupCanvas : NativeWindowCanvas
 
     void ShowButtons(Sheet sheet, Spot enter, Spot fold, bool again)
     {
-        foreach (var (p, spot) in ((Part, Spot)[])[(sheet.Enter, enter), (sheet.Fold, fold)])
+        One(sheet.Enter, enter);
+        One(sheet.Fold, fold);
+
+        void One(Part p, Spot spot)
+        {
             if (part.LookOf(spot) is var look && (again || p.State != look)) Show(p, look);
+        }
     }
 
     void DrawButton(Sheet sheet, Part p, Vector2 size)
