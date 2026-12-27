@@ -324,6 +324,7 @@ esac
 
 class PublishTest(Case):
     """tools/release/publish.sh with a stand-in gh."""
+    SCRIPTS = ("copy-game-files.bat", "copy-game-files.sh")
     GH = r"""#!/bin/bash
 case "$1 $2" in
   "release view") [ -e "$LISTS/out" ] ;;
@@ -338,7 +339,11 @@ esac
     def setUp(self):
         super().setUp()
         os.makedirs(self.path("repo/tools/release"))
-        shutil.copy(os.path.join(HERE, "publish.sh"), self.path("repo/tools/release"))
+        os.makedirs(self.path("repo/tools/android"))
+        for name in ("publish.sh", "package.py", "package-check.py"):
+            shutil.copy(os.path.join(HERE, name), self.path("repo/tools/release"))
+        for name in self.SCRIPTS:
+            shutil.copy(os.path.join(REPO, "tools", "android", name), self.path("repo/tools/android"))
         write(self.path("repo/engine/release.txt"), "tag engine-4.8-stable-ms1\n")
         self.git("init", "-q")
         self.git("add", "-A")
@@ -369,11 +374,31 @@ esac
         for text in ("test build", "Android 10 or newer", self.name + "android-arm64.apk", f"/blob/{self.sha}/docs/android.md", "THIRD-PARTY-NOTICES.txt"):
             self.assertIn(text, line)
 
+    def test_the_copy_scripts_go_out_beside_the_apk(self):
+        """A player copies the game files with them and needs nothing else of the repository."""
+        write(self.path("dist", self.name + "android-arm64.apk"), "apk")
+        calls, notes, sums = self.publish()
+        for name in self.SCRIPTS:
+            self.assertIn(f"/dist/{name} ", calls[0])
+            self.assertIn(f"{sha256(os.path.join(REPO, 'tools', 'android', name))}  {name}\n", sums)
+            self.assertEqual(1, sum(f"`{name}`" in x for x in notes.splitlines()))
+            self.assertIn(f"`{name}`", read(REPO, "docs", "android.md"))
+        self.assertIn("docs/android.md#put-it-on-the-phone-with-your-own-game-data", notes)
+        self.assertIn("\n## Put it on the phone with your own game data\n", read(REPO, "docs", "android.md"))
+
+    def test_copy_scripts_that_do_not_pass_stop_no_release(self):
+        write(self.path("dist", self.name + "android-arm64.apk"), "apk")
+        write(self.path("repo/tools/android/copy-game-files.sh"), "curl -O https://example.org/x\n")
+        calls, notes, sums = self.publish()
+        self.assertIn(self.name + "android-arm64.apk", calls[0])
+        self.assertNotIn("copy-game-files", calls[0] + notes + sums)
+
     def test_without_an_apk_the_other_two_are_published_and_the_notes_say_so(self):
         write(self.path("dist", self.name + "android-arm64-unsigned.apk"), "apk")    # never published
         calls, notes, sums = self.publish()
         self.assertIn(self.name + "linux-x86_64.tar.xz", calls[0])
         self.assertNotIn("android", calls[0] + sums)
+        self.assertNotIn("copy-game-files", calls[0] + sums + notes)
         self.assertIn("this build has no APK", notes)
 
     def publishes_nothing(self, rc):

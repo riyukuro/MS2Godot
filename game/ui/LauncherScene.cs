@@ -300,10 +300,18 @@ public partial class LauncherScene : Control, ILanguageScene
     }
 
     FileDialog folders;
+    PhoneFilesPage files;
 
     void PickFiles()
     {
-        if (folders != null) return;
+        if (folders != null || files != null) return;
+        if (SetupScreen.PhoneStores() is { } stores)        // a phone's way: they have to come onto it first
+        {
+            files = new PhoneFilesPage(stores, second: true, servers.Text, found => { PickDone(); servers.ChoseFiles(found.Folder); }, PickDone);
+            AddChild(files);
+            Cover();
+            return;
+        }
         folders = Settings.DataFolderDialog();
         folders.DirSelected += dir => { PickDone(); servers.ChoseFiles(dir); };
         folders.Canceled += PickDone;
@@ -313,6 +321,12 @@ public partial class LauncherScene : Control, ILanguageScene
 
     void PickDone()
     {
+        if (files != null)
+        {
+            files.QueueFree();
+            files = null;
+            Cover();
+        }
         if (folders == null) return;
         folders.QueueFree();
         folders = null;
@@ -326,7 +340,7 @@ public partial class LauncherScene : Control, ILanguageScene
     /// While the options are open the page takes no mouse and no finger. Its Controls fill the screen and would get every press first:
     /// the options are a movie, which gets only what no Control took, whatever layer it is on.
     /// </summary>
-    void Cover() => page.MouseBehaviorRecursive = options is { IsOpen: true } ? MouseBehaviorRecursiveEnum.Disabled : MouseBehaviorRecursiveEnum.Inherited;
+    void Cover() => page.MouseBehaviorRecursive = options is { IsOpen: true } || files != null ? MouseBehaviorRecursiveEnum.Disabled : MouseBehaviorRecursiveEnum.Inherited;
 
     void OpenOptions()
     {
@@ -368,7 +382,7 @@ public partial class LauncherScene : Control, ILanguageScene
     // ---- keys
 
     /// <summary>Something else over the page has the keys: the options, the choice of a folder, a message box.</summary>
-    bool Covered => options is { IsOpen: true } || folders != null || Ms2.Ui.Hud.MessageBoxQueue.Current() != null;
+    bool Covered => options is { IsOpen: true } || folders != null || files != null || Ms2.Ui.Hud.MessageBoxQueue.Current() != null;
 
     public override void _Input(InputEvent e)
     {
@@ -381,6 +395,7 @@ public partial class LauncherScene : Control, ILanguageScene
     /// when something over the page is to take it.</summary>
     internal bool GoBack()
     {
+        if (files != null) { files.GoBack(); return true; }
         if (servers == null || !IsInsideTree() || Covered) return false;
         if (TouchDisplay.Keyboard(GetViewport()) > 0f && GetViewport().GuiGetFocusOwner() is LineEdit field) field.ReleaseFocus();
         else servers.Back();
