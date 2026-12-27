@@ -30,6 +30,8 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         public bool Runs;
         /// <summary>It comes in with its film each time it shows; the others are there at once and play only from state to state.</summary>
         public bool Enters;
+        /// <summary>For a button whose press plays to its end (<see cref="ShowPress"/>), else null.</summary>
+        public PressPlay Press;
         /// <summary>Whose pictures it shows, null for the canvas's own.</summary>
         public NativePictures Of;
     }
@@ -252,18 +254,19 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     const int PulseFrames = 80;
-    /// <summary>The light round the box that has the keys. The renderer plays its frames, nothing is drawn again for them: what is
-    /// drawn into the same layers later shows with the last frame only.</summary>
+    /// <summary>The light round the box that has the keys, from its first frame when the box gets them. The renderer plays its frames,
+    /// nothing is drawn again for them: what is drawn into the same layers later shows with the last frame only.</summary>
     protected void DrawPulse(DrawLayer l, DrawLayer add, string symbol, Transform2D place, Vector2 at)
     {
         int frame = pics.State(symbol, "focused").End;
+        double since = l.PulseSince(symbol, place, at);
         for (int f = 0; f < PulseFrames; f++)
         {
             var pic = pics.Get(symbol, frame, place, f);
-            RenderingServer.CanvasItemAddAnimationSlice(l.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps);
+            RenderingServer.CanvasItemAddAnimationSlice(l.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps, since);
             pic.Draw(l.Id, at, Colors.White);
             if (!pic.HasAdd) continue;
-            RenderingServer.CanvasItemAddAnimationSlice(add.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps);
+            RenderingServer.CanvasItemAddAnimationSlice(add.Id, PulseFrames / Fps, f / Fps, (f + 1) / Fps, since);
             pic.Draw(add.Id, at, Colors.White, true);
         }
     }
@@ -298,6 +301,16 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         p.Draw(p);
     }
 
+    /// <summary><see cref="Show"/> for a button whose picture lets "down" run on into "release".</summary>
+    protected internal void ShowPress(Part p, string state)
+    {
+        p.Press ??= new PressPlay();
+        if (p.Press.Ask(state, p.Runs && p.State == "down") is not { } next) { Show(p, p.State ?? state); return; }
+        if (next == "down" && p.State == "down") p.State = "";   // pressed again while it plays: from its start
+        Show(p, next);
+        if (next == "down") p.Rest = (p.Of ?? pics).State(p.Symbol, "release").End;
+    }
+
     protected internal static void Hide(Part p) { p.Layer.Clear(); p.State = null; p.Rest = p.Frame; }
 
     void Animate(double delta)
@@ -309,7 +322,10 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
             p.Time += delta;
             int f = Math.Min(p.Rest, p.First + (int)(p.Time * Fps));
             if (f != p.Frame && p.State != null) { p.Frame = f; p.Layer.Clear(); p.Draw(p); drew = true; }
-            if (f >= p.Rest || p.State == null) { p.Runs = false; running.RemoveAt(i); }
+            if (f < p.Rest && p.State != null) continue;
+            p.Runs = false;
+            running.RemoveAt(i);
+            if (p.State != null && p.Press?.Ended() is { } next) { Show(p, next); drew = true; }
         }
         if (glowFrame >= 0)
         {

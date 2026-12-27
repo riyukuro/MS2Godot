@@ -135,8 +135,10 @@ public sealed partial class WorldMapWindowHost : NativeWindowHost
         // the original's tooltips stand at what these parts show, which is a little smaller or larger than what takes the mouse
         if (to.Part == WorldMapSpot.Locate) (width, height) = (20, 26);
         else if (to.Part == WorldMapSpot.Tickets) (width, height) = (402, 49);
+        else if (to.Part == WorldMapSpot.Filter && Window.FilterShown(to.Index) is > 0 and var shown) (x, width) = (WorldMapWindow.CheckX, shown);
         var (align, stay) = Window.TooltipSide(to);
-        TextTooltip(text, x, y, width, height, align, stay);
+        // a line of the list names no times of its own
+        TextTooltip(text, x, y, width, height, align, stay, to.Part is WorldMapSpot.Row ? null : 300);
     }
 
     void FieldTooltip(MapField f, MapMark mark)

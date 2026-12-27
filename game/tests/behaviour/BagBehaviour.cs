@@ -117,8 +117,8 @@ public sealed class BagBehaviour : BehaviourWindow
         get
         {
             yield return new("close", -1, Box(BagWindow.CloseX, BagWindow.CloseY, BagWindow.CloseWidth, BagWindow.CloseHeight));
-            yield return new("title", -1, Box(0, 0, BagWindow.BarWidth, BagWindow.BarHeight), Runs: true);      // a light runs along it
-            yield return new("search", -1, Box(BagWindow.SearchX, BagWindow.SearchY, BagWindow.SearchWidth, BagWindow.SearchHeight));
+            yield return new("title", -1, Box(0, 0, BagWindow.BarWidth, BagWindow.BarHeight + 8), Runs: true);  // a light runs along it, and a little below
+            yield return new("search", -1, Box(BagWindow.SearchX, BagWindow.SearchY, BagWindow.SearchWidth, BagWindow.SearchHeight), Lit: true);   // its text cursor blinks
             for (int i = 0; i < 15; i++) yield return new("tab", i, Box(BagWindow.TabX, BagWindow.TabY + i * BagWindow.TabStep, BagWindow.TabWidth, BagWindow.TabStep));
             for (int i = 0; i < Shown; i++)
                 yield return new("slot", i, Box(BagWindow.SlotX + i % BagWindow.Columns * BagWindow.SlotStep, BagWindow.SlotY + i / BagWindow.Columns * BagWindow.SlotStep, BagWindow.SlotStep, BagWindow.SlotStep));

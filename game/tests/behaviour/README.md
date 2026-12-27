@@ -18,10 +18,22 @@ never read: nothing here, in a report or in a test may come from its ActionScrip
 | `--out DIR` | `report.txt` and a picture pair (movie, native) for each new difference; `full.txt` has every step with its times and all its differences |
 
 With `--fixed-fps 60` the times are counted in the game's frames, so they are the same on a busy PC. The clocks the controllers
-and windows read (`FrameClock.cs`) follow those frames too, and so does the renderer's own time.
+and windows read (`FrameClock.cs`) follow those frames too, and so do the renderer's own time and the movie's look at the mouse.
 
-The rest of the screen (bars, pointer, tooltips) is hidden while a picture is taken. A square of the picture that changes eight
+Everything but the window (the world, bars, name tags, pointer, tooltips) is hidden while a picture is taken: a window's edge lets
+some of it through. A square of the picture that changes eight
 times or more in one step moves by itself (a pulse, a caret): only whether it moves is compared then, not how it looks.
+
+Rules of the comparison:
+
+- The second form is looked at for at least as long as the first was, so what ends late in one (a button's rest) is seen in both.
+- What moves by itself, a part marked `Runs` or `Lit` and what is no part ("the rest") are not asked when it is measured how long a change
+  took, nor are the 32 pixels round a part that `Runs`. In "the rest" a change also has to be larger to count: the rims of lit parts
+  reach into it.
+- Whether a part moves by itself is judged over the whole script: a light that starts a step later in one form is the same light.
+- Whether a step changes something is not asked where something moved by itself in the step before: the two stopped at different
+  moments of it. The pictures at the end of the step are compared there too.
+- The second form is compared in the places the first one's parts had at that step: on a map the parts move with it.
 
 In an exported game the scene must be the export's main scene: the release build takes no scene from the command line.
 
@@ -29,7 +41,7 @@ After every step it waits until the picture stands still and compares: what was 
 order), the sounds, the tooltips and what they are for, the state, the picture by the window's parts, whether a part changed at
 all, and how long it took. A walk's new difference is shortened to the fewest steps that still show it. The check passes when
 only wanted differences are left; those stand in `wanted.tsv`, each with its reason. `bag@KR` in its first column is the bag with
-the data of that locale only. A script that cannot be played (a part that is not there) is reported as NOT PLAYED and fails the
+the data of that locale only, `bag@text150` the bag with the text at 150 percent. A script that cannot be played (a part that is not there) is reported as NOT PLAYED and fails the
 check; the others still run.
 
 ## The steps
@@ -47,6 +59,9 @@ pixels a frame; else it jumps there.
    - `Askers`: the objects whose delegates are the window's requests. They are recorded by themselves; name in `Done` those
      that need their real handler and in `Ignored` those that are no request.
    - `Area` and `Parts`: the window's boxes in its own units. A part marked `Runs` moves all the time and is not compared.
+     One marked `Lit` has a slow light that goes along it without an end: its picture is compared, but not when it stands still.
+     One marked `Through` lets what lies under it show: a change in it has to be as large as in "the rest" to count. The first part
+     whose box holds a square's middle has it, so small parts come before large ones; leave a few pixels at a clipped edge out.
    - `Place`: where a part is taken. Set `PlacesMove` when that depends on what is shown (the map's fields); the native window is
      then played first and the movie is given the same places.
    - `State`: what the controller knows (tab, texts, counts) if the picture alone does not say it.

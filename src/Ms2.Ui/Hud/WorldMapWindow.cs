@@ -32,8 +32,13 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
     public const double TicketX = 1278, TicketY = 67, TicketWidth = 400, TicketHeight = 45;
     public const double ModeY = 173, ModeWidth = 159.9, ModeHeight = 47, FirstMode = 294;
     public const double SettingsX = 1239, SettingsY = 183, SettingsWidth = 28, SettingsHeight = 29;
-    public const double PanelX = 1023.5, PanelY = 222, PanelWidth = 252, PanelHeight = 124, FilterX = PanelX + 5, FilterY = PanelY + 16, FilterStep = 33.1,
+    public const double PanelX = 1023.5, PanelY = 222, PanelWidth = 252, PanelHeight = 124, FilterX = PanelX + 5, CheckX = PanelX + 10, FilterY = PanelY + 16, FilterStep = 33.1,
         FilterWidth = 237, FilterHeight = 35, OkX = PanelX + 91, OkY = PanelY + 82, OkWidth = 70, OkHeight = 31;
+    readonly double[] filterShown = new double[Filters];
+    /// <summary>How far a filter's box and its words reach from <see cref="CheckX"/>, 0 before they were drawn: its tooltip stands over
+    /// what it shows. Only the canvas knows it (<see cref="PlaceFilter"/>).</summary>
+    public double FilterShown(int i) => filterShown[i];
+    public void PlaceFilter(int i, double width) => filterShown[i] = Math.Round(width);
     public const double LocateX = 1240.33, LocateY = 228, LocateWidth = 25, LocateHeight = 33;
     public const double MissionX = 27, MissionY = 172, MissionWidth = 236, MissionHeight = 382;
     public const double ToggleX = MissionX + 55.5, ToggleY = MissionY + 191, ToggleWidth = 125, ToggleHeight = 42;
@@ -248,7 +253,8 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
 
     /// <summary>The state a part of the window is drawn in, by the name of the picture's own part.</summary>
     public string StateOf(WorldMapHit h, bool enabled = true) => !enabled ? "disabled"
-        : hover != h ? pressed == h && h.Part == WorldMapSpot.ListThumb ? "down" : "up" : pressed == h && !strayed ? "down" : h == changed ? "up" : "over";
+        : pressed == h && h.Part == WorldMapSpot.ListThumb ? "down"
+        : hover != h ? "up" : pressed == h && !strayed ? "down" : h == changed ? "up" : "over";
     public string StateOf(WorldMapHit h, bool selected, bool enabled) => (selected ? "selected_" : "") + (selected && h.Part == WorldMapSpot.Island
         ? hover == h && pressed == h ? "down" : hover == h || h.Index == warmTab ? "over" : "up" : StateOf(h, enabled));
 
@@ -400,8 +406,8 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
             case WorldMapSpot.Mode: if (from.Index != Mode) changed = from; PickMode(from.Index); break;
             case WorldMapSpot.Locate: LocateAsked?.Invoke(); break;
             case WorldMapSpot.MissionToggle: ToggleMissions(); break;
-            case WorldMapSpot.RewardPrev: StepReward(-1); break;
-            case WorldMapSpot.RewardNext: StepReward(1); break;
+            case WorldMapSpot.RewardPrev: StepReward(-1); changed = from; break;
+            case WorldMapSpot.RewardNext: StepReward(1); changed = from; break;
             case WorldMapSpot.RewardTake: TakeReward(); break;
             case WorldMapSpot.Fortress: ToggleFortress(); break;
             case WorldMapSpot.World: PickWorld(); break;
@@ -409,7 +415,7 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
             case WorldMapSpot.SearchButton: Search(); break;
             case WorldMapSpot.Row: PickRow(from.Index); changed = from; break;
             case WorldMapSpot.RowButton: PickRowButton(from.Index); break;
-            case WorldMapSpot.Map: ClickField(FieldOf(from), from.Mark); break;
+            case WorldMapSpot.Map: ClickField(FieldOf(from), from.Mark); if (from.Mark == MapMark.AirTaxi) changed = from; break;
         }
     }
 
@@ -444,8 +450,9 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
 
     // ---- tooltips
 
-    /// <summary>The part the button was pressed on explains itself no more until the mouse has left it; nothing does while the map is moved.</summary>
-    public bool TooltipWaits => Pressing && (!strayed && hover == pressed || View.Dragging);
+    /// <summary>The part the button was pressed on explains itself no more until the mouse has left it (but for the ticket count, which is
+    /// only a text, and the air taxi's sign); nothing does while the map is moved.</summary>
+    public bool TooltipWaits => Pressing && (!strayed && hover == pressed && pressed.Part != WorldMapSpot.Tickets && pressed.Mark != MapMark.AirTaxi || View.Dragging);
 
     /// <summary>How wide a row's text is; unknown without fonts.</summary>
     public Func<string, double> RowTextWidth;

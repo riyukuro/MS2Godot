@@ -116,6 +116,7 @@ public partial class WorldMapTests
             ["m_mypcIcon"] = MapMark.Self, ["m_shadowgateIcon"] = MapMark.Gate, ["m_myhouseIcon"] = MapMark.House, ["m_bossIcon"] = MapMark.Boss, ["m_portalIcon"] = MapMark.Portal,
             ["m_ranking"] = MapMark.Ranking, ["m_functionNpcIcon"] = MapMark.Npc,
         };
+        public static MapMark MarkOf(string part) => part != null && Parts.TryGetValue(part, out var mark) ? mark : MapMark.None;
         static string N(double v) => (Math.Round(v * 2) / 2).ToString(CultureInfo.InvariantCulture);
 
         /// <summary>Every field that stands on the ground with its corner on the map and its marks at their places from there.</summary>
@@ -593,6 +594,57 @@ public partial class WorldMapTests
         Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
     }
 
+    /// <summary>The name of a field where players may fight is red and has a sign beside it, at the height of its first line.</summary>
+    [Test]
+    [GameData]
+    public void AFieldForFightsIsNamedAsInTheMovie()
+    {
+        var (movie, window) = Both();
+        var wrong = new List<string>();
+        int fights = 0;
+        foreach (var f in window.W.Fields.Where(f => f.ShowName && f.Name.Length > 0))
+        {
+            if (TileAndCell(movie.H, f.Field).Tile is not { } tile) continue;
+            var name = (AsTextField)movie.H.Get(tile, "m_fieldName");
+            uint color = f.Pvp ? WorldMapMarks.PvpName : 0xffffff;
+            if (Rt.ToNumber(name.textColor) != color) wrong.Add($"{f.Name}: name {name.textColor:x} in the movie, {color:x} in the window");
+            var sign = tile.Children.FirstOrDefault(c => c.Class?.Name.ToString() == "worldmapicon_pvp");
+            if (sign != null != f.Pvp) wrong.Add($"{f.Name}: the movie {(sign == null ? "has no" : "has a")} sign");
+            if (sign == null) continue;
+            fights++;
+            double x = name.x + name.width / 2 - name.textWidth / 2 - WorldMapMarks.PvpGap, y = WorldMapMarks.PvpY[f.Look];
+            if (Math.Abs(sign.x - x) > 1.5 || Math.Abs(sign.y - y) > 0.5) wrong.Add($"{f.Name} (look {f.Look}): sign at {sign.x:0.0},{sign.y:0.0} in the movie, {x:0.0},{y:0.0} in the window");
+        }
+        Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
+        Assert.That(fights, Is.Positive);
+    }
+
+    /// <summary>Of two signs on one field the same one lies in front: a field's rank covers the banner of its event.</summary>
+    [Test]
+    [GameData]
+    public void TheSignsOfAFieldLieOverEachOtherAsInTheMovie()
+    {
+        var (movie, window) = Both();
+        foreach (var a in new[] { movie, window })
+        {
+            a.C.OnWorldmap(Signs());
+            a.C.OnCallback("onRadioBtn", new object[] { 1 });
+            a.C.OnWorldmap(new Worldmap(1, null, null, Ranks()));
+            a.Drain();
+        }
+        var pairs = new HashSet<(MapMark Below, MapMark Above)>();
+        foreach (var f in window.W.Fields)
+        {
+            if (TileAndCell(movie.H, f.Field).Tile is not { } tile) continue;
+            var marks = tile.Children.Where(c => c.visible).Select(c => c.Class?.Name.ToString() == "UIWorldMapDialog_eventtag_event" ? MapMark.Event : Atlas.MarkOf(c.name)).Where(m => m != MapMark.None).ToList();
+            for (int i = 0; i < marks.Count; i++)
+                for (int k = i + 1; k < marks.Count; k++) pairs.Add((marks[i], marks[k]));
+        }
+        Assert.That(pairs, Does.Contain((MapMark.Event, MapMark.Ranking)));
+        var wrong = pairs.Where(p => Array.IndexOf(WorldMapMarks.Drawn, p.Below) >= Array.IndexOf(WorldMapMarks.Drawn, p.Above)).ToList();
+        Assert.That(wrong, Is.Empty, string.Join(", ", wrong));
+    }
+
     /// <summary>The light an event puts on its field is there on the fields the movie lights and on no other: not on a picture nobody can
     /// go to, such as the pieces of the sea, which all carry the number of one field.</summary>
     [Test]
@@ -697,13 +749,13 @@ public partial class WorldMapTests
             for (int i = 0; i < WorldMapWindow.ListHeight / WorldMapWindow.RowHeight && seen + i < window.W.Rows.Count; i++)
             {
                 if (window.W.Rows[seen + i].Line != MapLine.Row) continue;
-                bool Explains(Atlas a)
+                string Explains(Atlas a)
                 {
                     double x = WorldMapWindow.ListX + 100, y = WorldMapWindow.ListY + (i + 0.5) * WorldMapWindow.RowHeight;
                     a.Hover(x, y);
                     a.To(x + 1, y);
                     a.Pass(3);
-                    return a.Take().Contains("tooltip ");
+                    return string.Join(" ", a.Said.Where(t => t.StartsWith("tooltip ")));
                 }
                 string text = window.W.Rows[seen + i].Text;
                 var (m, w) = (Explains(movie), Explains(window));
@@ -754,7 +806,7 @@ public partial class WorldMapTests
         Assert.That(rows.Where(r => r[0] == '!'), Is.Empty);
     }
 
-    static readonly System.Text.RegularExpressions.Regex StateName = new("^(selected_)?(up|over|down|disabled)$");
+    static readonly System.Text.RegularExpressions.Regex StateName = new("^(selected_)?(up|over|down|release|disabled)$");
 
     /// <summary>How the parts that can be chosen look under a mouse that rests, presses, chooses, moves on, leaves and comes back.</summary>
     [Test]
@@ -773,7 +825,7 @@ public partial class WorldMapTests
                 if (d is AsMovieClip m && StateName.IsMatch(m.currentLabel ?? "") && movie.H.Invoke(d, "getBounds", movie.Entity) is { } r)
                 {
                     double x = Rt.ToNumber(movie.H.Get(r, "x")), w = Rt.ToNumber(movie.H.Get(r, "width")), y = Rt.ToNumber(movie.H.Get(r, "y")) + Rt.ToNumber(movie.H.Get(r, "height")) / 2;
-                    if (x > b.X - 12 && x < b.X + b.Width / 2 && x + w < b.X + b.Width + 12 && y > b.Y && y < b.Y + b.Height && w > wide) (best, wide) = (m.currentLabel, w);
+                    if (x > b.X - 12 && x < b.X + b.Width / 2 && x + w < b.X + b.Width + 12 && y > b.Y && y < b.Y + b.Height && w > wide) (best, wide) = (m.currentLabel == "release" ? "over" : m.currentLabel, w);
                 }
                 if (d is AsContainer c) foreach (var k in c.Children.ToArray()) Walk(k);
             }
@@ -791,8 +843,9 @@ public partial class WorldMapTests
                 movie.Take(); window.Take();
                 act(movie); act(window);
                 var (told, tells) = (movie.Take(), window.Take());
-                bool on = part switch { WorldMapSpot.Mode => window.W.Mode == i, WorldMapSpot.Island => window.W.ShownIsland == i, WorldMapSpot.Filter => window.W.Filter(i), _ => window.W.ChosenRow == i };
-                var (m, w) = ($"{Movies(b)} {told}", $"{window.W.StateOf(h, on, true)} {tells}");
+                bool on = part switch { WorldMapSpot.Mode => window.W.Mode == i, WorldMapSpot.Island => window.W.ShownIsland == i, WorldMapSpot.Filter => window.W.Filter(i), WorldMapSpot.Row => window.W.ChosenRow == i, _ => false };
+                bool can = part switch { WorldMapSpot.RewardPrev => window.W.HasPrev, WorldMapSpot.RewardNext => window.W.HasNext, _ => true };
+                var (m, w) = ($"{Movies(b)} {told}", $"{window.W.StateOf(h, on, can)} {tells}");
                 rows.Add($"{(m == w ? "  " : "! ")}{part} {i} {what}: movie {m} | window {w}");
             }
             Do("before", a => { a.Move(1690, 985); a.Pass(20); });
@@ -821,9 +874,175 @@ public partial class WorldMapTests
         Play(WorldMapSpot.Island, 0);
         foreach (var a in new[] { movie, window }) { var (x, y, w, h) = window.W.Box(new(WorldMapSpot.Settings)); a.Click(x + w / 2, y + h / 2); }
         Play(WorldMapSpot.Filter, 0);
+        // the plain buttons
+        foreach (var part in new[] { WorldMapSpot.Settings, WorldMapSpot.RewardNext, WorldMapSpot.RewardPrev }) Play(part, 0);
         TestContext.Out.WriteLine(string.Join("\n", rows));
         Assert.That(rows.Count(r => r.Contains("movie none")), Is.Zero, "the movie's parts were found");
         Assert.That(rows.Where(r => r[0] == '!'), Is.Empty);
+    }
+
+    /// <summary>The button that shows and hides the exploration plays its press to the end, let go early, left or come back to; only then
+    /// it takes the look of the moment, and a new press starts anew: here as in the movie, which gains a tick with each move or click.</summary>
+    [Test]
+    [GameData]
+    public void TheExplorationButtonPlaysItsPressToTheEnd()
+    {
+        var (movie, window) = Both();
+        foreach (var a in new[] { movie, window }) { a.C.OnWorldmap(Signs()); a.Drain(); a.Pass(120); }
+        var hit = new WorldMapHit(WorldMapSpot.MissionToggle);
+        var b = window.W.Box(hit);
+        double x = b.X + b.Width / 2, y = b.Y + b.Height / 2;
+        void All(Action<Atlas> act) { act(movie); act(window); }
+        All(a => { a.Move(x, y); a.Pass(40); });
+        AsMovieClip button = null;
+        for (var d = movie.P.MouseTarget(movie.Entity.x + x, movie.Entity.y + y); d != null && button == null; d = d.Parent)
+            if (d is AsMovieClip { totalFrames: > 10 } m && StateName.IsMatch(m.currentLabel ?? "")) button = m;
+        Assert.That(button, Is.Not.Null, "the movie's button");
+        // how long a press plays: a held one
+        int press = 0;
+        All(a => a.P.MouseButton(true));
+        for (int i = 1, at = -1; i <= 80; i++) { All(a => a.Pass(1)); if (button.currentFrame != at) (press, at) = (i, button.currentFrame); }
+        All(a => a.P.MouseButton(false));
+        Assert.That(press, Is.InRange(20, 60), "ticks a press plays");
+
+        var (play, shown, last, since, wrong, tick, apart, most) = (new PressPlay(), "up", "", 0, new List<string>(), 0, 0, 0);
+        void Begin(string state) { if (state != null && (state != shown || state == "down")) (shown, since) = (state, 0); }
+        void Do(string what, int ticks, Action<Atlas> act)
+        {
+            for (int i = 0; i < ticks; i++, tick++)
+            {
+                if (i == 0) All(act); else All(a => a.Pass(1));
+                string asked = window.W.StateOf(hit);
+                if (asked != last) Begin(play.Ask(last = asked, shown == "down" && since < press));
+                else if (++since == press && shown == "down") Begin(play.Ended());
+                string movies = button.currentLabel == "release" ? "down" : button.currentLabel;
+                if (movies != shown) wrong.Add($"{what}, tick {i}: movie {movies}, window {shown}");
+                most = Math.Max(most, apart = movies != shown ? apart + 1 : 0);
+            }
+        }
+        void Away(int ticks) => Do("away", ticks, a => a.To(400, 700));
+        void On(int ticks) => Do("on it", ticks, a => a.To(x, y));
+        void Down(int ticks) => Do("pressed", ticks, a => { a.P.MouseButton(true); a.Pass(1); });
+        void Up(int ticks) => Do("let go", ticks, a => { a.P.MouseButton(false); a.Pass(1); });
+        Away(80); On(40); Down(60); Up(60); Away(60);   // held long
+        On(40); Down(5); Away(60); On(60); Up(60); Away(60);   // left while held, come back
+        On(40); Down(5); Away(60); Up(60);   // left while held, let go beside it
+        On(40); Down(5); Away(5); On(60); Up(60); Away(60);   // gone and back while it plays
+        On(40); Down(4); Up(4); Away(60); On(40);   // a quick click, gone at once
+        Down(4); Up(40); Away(60); On(5);   // a quick click, gone later
+        Down(4); Up(4); Down(4); Up(60);   // two clicks
+        TestContext.Out.WriteLine($"a press plays {press} ticks, {tick} looked at, not the same: {wrong.Count}");
+        Assert.That(most, Is.LessThan(4), string.Join("\n", wrong));
+    }
+
+    /// <summary>The fields of the island in the sky throw a shadow where the movie's do; the clouds round it throw none.</summary>
+    [Test]
+    [GameData]
+    public void OnlyFieldsThrowAShadowNoClouds()
+    {
+        static List<string> Movies(Atlas a)
+        {
+            var layer = (AsContainer)Layer(a.H, "m_shadow");
+            return Enumerable.Range(0, layer.numChildren).Select(i => (AsDisplayObject)layer.getChildAt(i))
+                .Where(o => o.Class?.Name.ToString().Contains("Shadow_tile") == true).Select(o => $"{o.x:F0},{o.y:F0}").Order().ToList();
+        }
+        var (movie, native) = (Atlas.Open(false, null), Atlas.Open(true, null));
+        int seen = 0;
+        for (int i = 0; i < native.W.Islands; i++)
+        {
+            var b = native.W.Box(new(WorldMapSpot.Island, i));
+            foreach (var a in new[] { movie, native }) { a.Click(b.X + b.Width / 2, b.Y + b.Height / 2); a.Drain(); }
+            var shadows = native.W.Fields.Where(f => f.Throws).Select(f => $"{f.X:F0},{f.Y:F0}").Order().ToList();
+            Assert.That(shadows, Is.EqualTo(Movies(movie)), "island " + i);
+            seen += shadows.Count;
+            if (shadows.Count > 0) Assert.That(native.W.Fields.Any(f => f.Cloud), "there are clouds beside them");
+        }
+        Assert.That(seen, Is.Positive);
+    }
+
+    /// <summary>The signs on the map that are buttons in the movie light up, go down and rest here at the same moments; the others stay
+    /// as they are in both.</summary>
+    [Test]
+    [GameData]
+    public void TheSignsOnTheMapAnswerTheMouseAsTheMoviesDo()
+    {
+        var (movie, window) = (Atlas.Open(false, Travelled), Atlas.Open(true, Travelled));
+        foreach (var a in new[] { movie, window }) { a.C.OnWorldmap(Signs()); a.Drain(); }
+        var rows = new List<string>();
+        var seen = new HashSet<string>();
+        // the state of the button in a sign, "up" for one that has none
+        static string State(AsDisplayObject d) => d is AsMovieClip m && StateName.IsMatch(m.currentLabel ?? "") ? m.currentLabel == "release" ? "over" : m.currentLabel
+            : d is AsContainer c ? c.Children.Where(k => k.visible).Select(State).FirstOrDefault(s => s != "up") ?? "up" : "up";
+        foreach (var f in window.W.Fields.Where(f => !f.Scenery))
+        {
+            if (TileAndCell(movie.H, f.Field).Tile is not { } tile) continue;
+            foreach (var mark in WorldMapMarks.Drawn.Where(f.Has))
+            {
+                string kind = $"{(f.Flies ? "flying " : "")}{mark}";
+                if (mark is MapMark.Self or MapMark.Taxi || seen.Contains(kind)) continue;
+                if (tile.Children.FirstOrDefault(c => c.InstanceName != null && Atlas.MarkOf(c.InstanceName) == mark) is not { visible: true } sign) continue;
+                var b = sign.GetBounds(null);
+                bool Mine(double x, double y)
+                {
+                    for (var t = movie.P.MouseTarget(x, y) as AsDisplayObject; t != null; t = t.Parent) if (t == sign) return true;
+                    return false;
+                }
+                var (x, y) = (b.X + b.W / 2, b.Y + b.H / 2);
+                if (!Mine(x, y)) continue;
+                void Do(string what, Action<Atlas> act)
+                {
+                    act(movie); act(window);
+                    var h = window.W.Hover;
+                    var (m, w) = (State(sign), h.Mark == mark && WorldMapMarks.Answers(f, mark) ? window.W.StateOf(h) : "up");
+                    rows.Add($"{(m == w ? "  " : "! ")}{kind} of {f.Field} {what}: movie {m} | window {w}");
+                }
+                void Go(Atlas a, double tx, double ty) { a.P.MouseMove(tx - 1, ty); a.Pass(1); a.P.MouseMove(tx, ty); a.Pass(20); }
+                Do("before", a => Go(a, 1690, 985));
+                Do("under the mouse", a => Go(a, x, y));
+                if (window.W.Hover.Mark != mark) { rows.RemoveRange(rows.Count - 2, 2); continue; }   // another sign lies over it here
+                seen.Add(kind);
+                Do("held", a => { a.P.MouseButton(true); a.Pass(20); });
+                Do("held, the mouse beside", a => Go(a, 1690, 985));
+                Do("let go there", a => { a.P.MouseButton(false); a.Pass(30); });
+            }
+        }
+        TestContext.Out.WriteLine(string.Join("\n", rows));
+        Assert.That(seen, Does.Contain("Dungeon"));
+        Assert.That(rows.Where(r => r[0] == '!'), Is.Empty);
+    }
+
+    /// <summary>With the button held the parts of the window's upper edge explain themselves as in the movie: the ticket count is only a
+    /// text and goes on with it, the button beside the map does not.</summary>
+    [Test]
+    [GameData]
+    public void PartsExplainThemselvesWithAHeldButtonAsTheMoviesDo()
+    {
+        var (movie, window) = Both();
+        (double, double) Middle(WorldMapSpot part) { var (x, y, w, h) = window.W.Box(new(part)); return (x + w / 2, y + h / 2); }
+        var (tickets, locate) = (Middle(WorldMapSpot.Tickets), Middle(WorldMapSpot.Locate));
+        List<string> Walk(Atlas a) => HeldTooltips.Walk(a.H, a.Entity, a.Pass, ("tickets", tickets, locate), ("locate", locate, tickets));
+        var (told, tells) = (Walk(movie), Walk(window));
+        TestContext.Out.WriteLine(string.Join("\n", told));
+        Assert.That(told.Any(t => t.Contains("tickets, pressed: 4")), "the movie's count explains itself with the button held");
+        Assert.That(tells, Is.EqualTo(told));
+    }
+
+    /// <summary>The tooltips of the settings' check boxes stand where the movie's do.</summary>
+    [Test]
+    [GameData]
+    public void TheFiltersExplainThemselvesBesideTheMoviesPlace()
+    {
+        var (movie, window) = Both();
+        var gear = window.W.Box(new(WorldMapSpot.Settings));
+        foreach (var a in new[] { movie, window }) { a.Click(gear.X + gear.Width / 2, gear.Y + gear.Height / 2); a.Pass(30); a.Take(); }
+        for (int i = 0; i < 2; i++)
+        {
+            var b = window.W.Box(new(WorldMapSpot.Filter, i));
+            string Tips(Atlas a) { a.Hover(b.X + 60, b.Y + b.Height / 2); a.Pass(40); return a.Take(); }
+            var (told, tells) = (Tips(movie), Tips(window));
+            Assert.That(told, Does.Contain("tooltip "), "the movie explains filter " + i);
+            Assert.That(tells, Is.EqualTo(told), "filter " + i);
+        }
     }
 
     /// <summary>What stands in the search field and whether it has the focus, after each thing the player does with it.</summary>
@@ -1023,6 +1242,43 @@ public partial class WorldMapTests
         a.Said.Clear();
         a.Press(1); a.Press(4);
         Assert.That(a.Said.Count(s => s == ask), Is.LessThanOrEqualTo(2), "two presses are two presses, not a third for the double click");
+    }
+
+    /// <summary>The air taxi's sign grows under the mouse, also a held one, and its tooltip stands further off than those of the other
+    /// signs. After a click it is small until the mouse comes to it anew; the tooltip stays.</summary>
+    [Test]
+    [GameData]
+    public void TheAirTaxisSignActsAsTheMoviesDoes()
+    {
+        var (movie, window) = Both();
+        var f = window.W.Fields.First(f => !f.Scenery && f.Has(MapMark.AirTaxi) && !f.Has(MapMark.Self) && window.W.View.WindowPoint(f.X + f.Width, f.Y + f.Height) is { Y: < 960 });
+        var (on, p) = (window.W.View.WindowPoint(f.X + f.Width / 2, f.Y + f.Height / 2), WorldMapMarks.Place(f, MapMark.AirTaxi));
+        var sign = window.W.View.WindowPoint(f.X + p.X + 2, f.Y + p.Y + 1);
+        string Movies() => Atlas.Find(TileAndCell(movie.H, (uint)f.Field).Tile, "m_cashtaxiIcon") is AsMovieClip { IsVisible: true } m ? m.currentLabel == "enabled" ? "small" : "grown" : "none";
+        string Windows() => window.W.FieldOf(window.W.Hover) != f ? "none" : window.W.Hover.Mark == MapMark.AirTaxi && window.W.StateOf(window.W.Hover) != "up" ? "grown" : "small";
+        List<string> Walk(Atlas a, Func<string> look)
+        {
+            var (rows, tips) = (new List<string>(), new List<string>());
+            a.P.External = (what, args) =>
+            {
+                if (args.Length > 0 && args[0] is string call && call.EndsWith("ooltip"))
+                    tips.Add(call + string.Concat(args.OfType<AsObject>().Take(1).SelectMany(o => new[] { "tooltip", "offsetX", "offsetY", "tooltipAlign" }.Select(n => $" {n}={a.H.Get(o, n)}"))));
+                return null;
+            };
+            void Do(string what, Action act) { tips.Clear(); act(); a.Pass(30); rows.Add($"{what}: {look()} {string.Join(", ", tips.Distinct())}"); }
+            Do("on the field", () => a.Move(on.X, on.Y));
+            Do("on the sign", () => a.Move(sign.X, sign.Y));
+            Do("held", () => a.P.MouseButton(true));
+            Do("let go", () => a.P.MouseButton(false));
+            Do("moved on it", () => a.To(sign.X + 1, sign.Y));
+            Do("beside it", () => a.Move(on.X, on.Y));
+            Do("back", () => a.Move(sign.X, sign.Y));
+            return rows;
+        }
+        var wanted = Walk(movie, Movies);
+        TestContext.Out.WriteLine(string.Join("\n", wanted));
+        Assert.That(wanted[1], Does.Contain(": grown ").And.Contain("export_common_tooltip_tooltipText"));
+        Assert.That(Walk(window, Windows), Is.EqualTo(wanted));
     }
 
     [Test]

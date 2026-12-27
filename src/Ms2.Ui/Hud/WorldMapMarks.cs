@@ -2,7 +2,7 @@ using Ms2.Avm2;
 
 namespace Ms2.Ui.Hud;
 
-/// <summary>What stands on a field of the map, from the back to the front.</summary>
+/// <summary>What stands on a field of the map; of two that take the mouse the later one lies in front.</summary>
 public enum MapMark
 {
     None, Party, Buddy, Dungeon, Quest, Taxi, Self, Gate, House, Boss, Portal, Npc, Stars, Ranking, Found,
@@ -49,6 +49,8 @@ public sealed class MapField
     public double EventX, EventY, EventScale = 1;
     // the radio button's part
     public bool Progress, Marked;
+    /// <summary>A field of the island in the sky throws a shadow; the clouds round it throw none.</summary>
+    public bool Throws => Shadow && !Cloud;
     public string Ranking, RankingChannel = "";
 
     static readonly string[] None = Array.Empty<string>();
@@ -194,8 +196,18 @@ public static class WorldMapMarks
     /// <summary>The field its name stands in.</summary>
     public static readonly (double X, double Y, double Width)[] Name = { (-20, 40, 140), (30, 80, 140), (73, 120, 150), (73, 120, 150), (140, 160, 124) };
     /// <summary>How high the sign of a field for fights stands; it is left of the name.</summary>
-    public static readonly double[] PvpY = { 38, 38, 78, 78, 118 };
+    public static readonly double[] PvpY = { 38, 78, 118, 118, 158 };
     public const double PvpGap = 23;
+    /// <summary>The colour of such a field's name; the others are white.</summary>
+    public const uint PvpName = 0xff3737;
+
+    /// <summary>The signs as they are drawn, from the back to the front: a field's rank stands before the banner of its event. (The air
+    /// taxi's sign comes only under the mouse.)</summary>
+    public static readonly MapMark[] Drawn =
+    {
+        MapMark.Party, MapMark.Buddy, MapMark.Dungeon, MapMark.Quest, MapMark.Taxi, MapMark.Self, MapMark.Gate, MapMark.House, MapMark.Boss,
+        MapMark.Portal, MapMark.Npc, MapMark.Stars, MapMark.Found, MapMark.Progress, MapMark.Event, MapMark.Ranking,
+    };
 
     static readonly (double X, double Y)[]
         AirTaxi = { (74.5, 31.35), (142, 68), (247, 77), (245, 85), (314, 123) },
@@ -292,6 +304,10 @@ public static class WorldMapMarks
         var a = Area(f, mark);
         return mark switch { MapMark.Quest => (0, 0, 18, 24), MapMark.Boss => (0, 0, 22, 17), _ => (0, 0, a.Width, a.Height) };
     }
+
+    /// <summary>The signs that hold a button in the movie: they light up under the mouse and go down with it. A station does when it
+    /// takes a passenger.</summary>
+    public static bool Answers(MapField f, MapMark mark) => mark is MapMark.Dungeon or MapMark.Boss || mark == MapMark.Taxi && WorldMapState.TakesTaxi(f);
 
     /// <summary>What flies over the map takes the mouse here, from its place.</summary>
     public static (double X, double Y, double Width, double Height) FlyingArea(int type) => type == 1 ? (-123.95, -57, 253, 166) : (-120, -73, 240, 160);

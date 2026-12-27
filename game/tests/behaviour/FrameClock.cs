@@ -19,8 +19,12 @@ public static class FrameClock
 
     public static long Now => begin + (long)Engine.GetProcessFrames() * 1000 / 60;
 
-    /// <summary>Every movie opened from now on counts its time by it.</summary>
-    public static void Movies() => Ms2.Avm2.Flash.Player.TestClock = _ => () => Now;
+    /// <summary>Every movie opened from now on counts its time by it, and the game asks by it what the mouse is over.</summary>
+    public static void Movies()
+    {
+        Ms2.Avm2.Flash.Player.TestClock = _ => () => Now;
+        Ms2Godot.Ui.As3View.MouseTestClock = () => (ulong)Now;
+    }
 
     /// <summary>The clocks of a controller or window, and of what it holds itself, read it.</summary>
     public static void Give(object o) => Give(o, 2, new HashSet<object>(ReferenceEqualityComparer.Instance));

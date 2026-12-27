@@ -401,9 +401,11 @@ public abstract partial class NativeWindowHost : INativeWindowHost
     }
 
     /// <param name="offDelay">How long it stays in ms; null: as long as the tooltip layer keeps one by itself.</param>
-    protected void TextTooltip(string text, double x, double y, double width, double height, int align, int? offDelay = 60000)
+    /// <param name="onDelay">How long the mouse must rest in ms; null: the tooltip layer's own time.</param>
+    protected void TextTooltip(string text, double x, double y, double width, double height, int align, int? offDelay = 60000, int? onDelay = 300)
     {
-        var tip = Host.Obj(("tooltip", "export_common_tooltip_tooltipText"), ("text", text), ("offsetX", 0), ("offsetY", 0), ("onDelay", 300), ("tooltipAlign", align));
+        var tip = Host.Obj(("tooltip", "export_common_tooltip_tooltipText"), ("text", text), ("offsetX", 0), ("offsetY", 0), ("tooltipAlign", align));
+        if (onDelay is { } wait) tip.SetDynamic("onDelay", wait);
         if (offDelay is { } ms) tip.SetDynamic("offDelay", ms);
         Tooltip(tip, x, y, width, height);
     }
