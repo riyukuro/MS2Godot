@@ -8,7 +8,7 @@ public sealed class SkillSetView : WindowView
 {
     public const int Most = SkillCompactControlController.MaxTabs;
     const string Key = "$s_compact_control_";
-    public const string TitleLabel = Key + "title", KeyLabel = Key + "setting_hot_key", HelpLabel = Key + "tooltip", ResetLabel = Key + "hotkey_reset", AllLabel = Key + "hotkey_select_all",
+    public const string TitleLabel = Key + "title", KeyLabel = Key + "setting_hot_key", HelpLabel = Key + "tooltip", KeyHint = Key + "hotkey_tooltip", ResetLabel = Key + "hotkey_reset", AllLabel = Key + "hotkey_select_all",
         RenameLabel = "$s_ms2godot_skillset_rename", RemoveLabel = "$s_ms2godot_skillset_remove", AddLabel = "$s_ms2godot_skillset_add";
 
     /// <summary>What the window shows is other; true with other skills in the list.</summary>

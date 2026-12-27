@@ -186,6 +186,7 @@ sealed class SkillSetCase : TableCase
         await Step("skill-over", 50, 155, false);
         await Step("skill", 50, 155, true);
         await Step("check", 68, 137, true);
+        await Step("key-over", 175, 100, false);
         await Step("key", 175, 100, true);
         await Step("key-again", 175, 100, true);
         await Step("add", 288, 66, true);

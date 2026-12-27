@@ -17,9 +17,11 @@ public sealed class SkillSetWindowHost : PlacedWindowHost
         Join(window.View, released);
     }
 
+    const int TipOverLeft = 5;
     protected override void ShowTooltip(in Place at)
     {
         if ((SkillSetSpot)at.Part == SkillSetSpot.Skill && Window.View.TipOfSkill(Window.View.Skills[at.Index].Id) is { } tip) Tooltip(Host.ToAs(tip), at.X, at.Y, at.Width, at.Height);
+        if ((SkillSetSpot)at.Part == SkillSetSpot.Key) TextTooltip(Localize(SkillSetView.KeyHint), at.X, at.Y, at.Width, at.Height, TipOverLeft);
     }
 
     protected override bool PadHasLines(in PadPart p) => (SkillSetSpot)p.Kind == SkillSetSpot.Tab;
