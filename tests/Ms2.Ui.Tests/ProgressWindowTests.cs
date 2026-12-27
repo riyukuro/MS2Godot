@@ -465,6 +465,24 @@ public class ProgressWindowTests
         Assert.That((r.Boxes.Count, r.Sent.Count), Is.EqualTo((1, 0)));
     }
 
+    /// <summary>The phone's page shows what the window shows: an ability above the player's level is locked, learned or not, and the button
+    /// that only tells how long to wait is not the golden one.</summary>
+    [GameData]
+    [Test]
+    public void ThePhoneShowsALockedAbilityAndTheWaitAsTheWindowDoes()
+    {
+        var r = Rig.Of(Kind.Ability, true);
+        var c = (CharacterAbilityController)r.C;
+        Assert.That(r.Hand.Part("reset").Look, Is.EqualTo(PhoneLook.Yellow));
+        c.Model.Player.Level = 53;
+        c.ServerTime = static () => 1_000_000;
+        c.Data.Apply(new CharacterAbilityMessage.Loaded([.. c.Table.Abilities.Select(a => a.Id)], 1_000_000 - 60, 3), _ => true);
+        c.OnLoaded();
+        foreach (var a in c.Table.Abilities)
+            Assert.That(r.Hand.Part("ability " + a.Id).Look, Is.EqualTo(a.RequireLevel > 53 ? PhoneLook.Cell : PhoneLook.CardOn), "level " + a.RequireLevel);
+        Assert.That((c.Native.Cooling, r.Hand.Part("reset").Look), Is.EqualTo((true, PhoneLook.Grey)));
+    }
+
     /// <summary>A window that is kept and opens for a character without the abilities shows none of the last one's.</summary>
     [GameData]
     [Test]
