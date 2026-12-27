@@ -89,7 +89,8 @@ public partial class NoteWindowCheck : Node
         var own = open(true);
         Check(own.View.Native != null, name + ": the movie opens, not the own window");
         var picture = await Shown(own, name, then);
-        if (movie != null) Compare(name, movie, picture);
+        // the movie cuts larger letters off at the note's edge, the engine makes them as large as there is room
+        if (movie != null && (Settings.TextSize == 100 || name != "event")) Compare(name, movie, picture);
         var canvas = own.View.Native as Node;
         Check(canvas?.IsProcessing() == false, name + ": it still runs at rest");
         var e = (AsDisplayObject)own.Host.Entity;
