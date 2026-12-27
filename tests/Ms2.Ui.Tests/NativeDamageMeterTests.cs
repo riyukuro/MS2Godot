@@ -293,6 +293,47 @@ public class NativeDamageMeterTests
 
     [Test]
     [GameData]
+    public void AThirdMemberInASlideTakesTheSecondsPlace()
+    {
+        var r = new Rig("party", true);
+        for (int i = 1; i <= 4; i++) r.Hit(i, 100 * i);
+        r.Rank();
+        r.Frames(80);
+        r.Hit(1, 1000);
+        r.Rank();
+        r.Frames(3);
+        r.Hit(2, 5000);
+        r.Rank();
+        var top = r.Meter.Rows[0];
+        Assert.That((top.Slides, top.Now.Id, top.Next.Id), Is.EqualTo((true, 1L, 2L)));
+        r.Frames(NativeDamageMeter.SlideFrames);
+        Assert.That((top.Slides, top.Now.Id, top.Now.Value.ToString()), Is.EqualTo((false, 2L, "5,200")));
+    }
+
+    [Test, GameData, NonParallelizable]   // sets UiSound.Requested
+    public void AButtonClicksAndTheRestIsSilent([Values("party", "chaos", "own")] string kind)
+    {
+        var r = new Rig(kind, true);
+        var (p, m) = (r.H.Player, r.Meter);
+        double x = Rt.ToNumber(r.H.Get(r.H.Entity, "x")), y = Rt.ToNumber(r.H.Get(r.H.Entity, "y"));
+        void Move(double tx, double ty) { p.MouseMove(tx, ty); p.Tick(); }
+        var got = new List<string>();
+        UiSound.Requested = (n, _) => got.Add(n);
+        try
+        {
+            Move(x + 40, y + 65);
+            p.MouseButton(true); p.Tick(); p.MouseButton(false); p.Tick();
+            Assert.That(got.Count(n => n == UiSound.ButtonClick), Is.Zero);
+            var b = m.Buttons.Single(b => b.Is == MeterButton.Mode);
+            Move(x + b.X + 8, y + b.Y + 8);
+            p.MouseButton(true); p.Tick(); p.MouseButton(false); p.Tick();
+            Assert.That(got.Count(n => n == UiSound.ButtonClick), Is.EqualTo(1));
+        }
+        finally { UiSound.Requested = null; }
+    }
+
+    [Test]
+    [GameData]
     public void ASmallerPartyHasFewerRows()
     {
         var r = new Rig("party", true, 6);
@@ -346,7 +387,9 @@ public class NativeDamageMeterTests
         foreach (var (tx, ty, x, y) in new[] { (900.0, 500.0, 840.0, 430.0), (3000, 3000, 1919, 1061), (-900, -900, 0, 0) })
         {
             Move(X() + 60, Y() + 70);
-            p.MouseButton(true); Move(tx, ty); p.MouseButton(false); p.Tick();
+            p.MouseButton(true); Move(tx, ty);
+            Assert.That(m.Open, "a held meter stays open where the mouse has left it");
+            p.MouseButton(false); p.Tick();
             Assert.That((X(), Y()), Is.EqualTo((x, y)));
         }
         Assert.That(r.C.IsClosed, Is.False);
