@@ -738,9 +738,12 @@ public partial class NoticeLookDriver : Node
         Settings.ReadableFont = !font;
         await All("-font", false);
         Settings.ReadableFont = font;
-        Scale(150);
-        await Frames(10);
-        await All("-scale150", false);
+        foreach (int percent in new[] { 80, 150 })
+        {
+            Scale(percent);
+            await Frames(10);
+            await All("-scale" + percent, false);
+        }
         Scale(scale);
         foreach (var size in new[] { new Vector2I(1920, 1080), new Vector2I(2400, 1080), new Vector2I(3840, 2160) })
         {
