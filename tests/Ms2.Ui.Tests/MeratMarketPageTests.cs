@@ -136,6 +136,34 @@ public class MeratMarketPageTests
         Assert.That(r.Bills, Is.EqualTo(1));
     }
 
+    /// <summary>A design whose picture is still on its way shows the one that stands for it, and its own when that has come, whatever page shows meanwhile.</summary>
+    [Test, GameData]
+    public void ADesignsPictureTakesItsPlaceWhenItHasCome([Values] bool phone, [Values] bool elsewhere)
+    {
+        var r = new MeratBuyWindowTests.Rig(phone);
+        if (r.View.TabOf(MeratMarketView.Designers) is not { Visible: true }) Assert.Ignore("this version has no such shop");
+        var asked = new List<(int Kind, string Key, string File)>();
+        var here = new HashSet<string>();
+        var icons = new UgcProductIcons { Host = "http://ugc.example", DefaultIconPath = "stand_in.png", Exists = (_, f) => here.Contains(f) };
+        icons.DownloadRequested += (kind, key, _, file) => asked.Add((kind, key, file));
+        r.C.ProductIcons = icons;
+        r.View.PickTab(MeratMarketView.Designers); r.Market.Run(0.5);
+        PickList(r); r.Market.Run(0.1);
+        var d = Design(77, "A shirt");
+        d.Ugc.Look = new UgcLook { Uid = 77, Flag30 = 1, Url = "item/ms2/01/11400003/77.m2u" };
+        Come();
+        Assert.That((asked.Count, r.View.Page.At(0).Icon), Is.EqualTo((1, "stand_in.png")));
+        string price = r.View.Page.At(0).Price;
+        if (elsewhere) { r.View.PickTab(MeratMarketView.Blue); r.Market.Run(0.5); }
+        here.Add(asked[0].File);
+        icons.Downloaded(asked[0].Kind, asked[0].Key, true); r.Market.Run(0.5);
+        if (elsewhere) { r.View.PickTab(MeratMarketView.Designers); r.Market.Run(0.5); PickList(r); r.Market.Run(0.1); Come(); }
+        Assert.That((r.View.Page.At(0).Icon, r.View.Page.At(0).Price), Is.EqualTo((UgcProductIcons.MoviePath(asked[0].Kind, asked[0].File), price)));
+        Assert.That(asked, Has.Count.EqualTo(1), "it is loaded once");
+
+        void Come() { r.Held.Apply(new MeretMarketBrowse { Mode = 0x1b, Page = 1, Count = 1, Total = 1, PerPage = 18, Products = { d } }); r.Market.Run(0.5); }
+    }
+
     /// <summary>The home's offers bring no name: a phone's row takes it from the thing, worn ones too, and the price before a sale is struck through on both pages.</summary>
     [Test, GameData]
     public void AHomeRowOfAPhoneTellsWhatItSells([Values] bool compared)

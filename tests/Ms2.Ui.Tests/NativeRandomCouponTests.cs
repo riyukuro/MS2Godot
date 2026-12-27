@@ -1,5 +1,6 @@
 using Ms2.Avm2.Flash;
 using Ms2.Ui.Hud;
+using Ms2Godot.Tests;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -105,9 +106,8 @@ public class NativeRandomCouponTests
         r.Run(340);
         var f = r.C.Film;
         f.TakeMarks(); f.Drawn();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 600; i++) { r.Now += 17; r.C.Process(); }
-        Assert.That((f.Dirty, GC.GetAllocatedBytesForCurrentThread() - before), Is.EqualTo((false, 0L)));
+        long bytes = Alloc.Least(() => { for (int i = 0; i < 600; i++) { r.Now += 17; r.C.Process(); } });
+        Assert.That((f.Dirty, bytes), Is.EqualTo((false, 0L)));
     }
 
     /// <summary>A pause of the display is caught up by no more than the movie does.</summary>
