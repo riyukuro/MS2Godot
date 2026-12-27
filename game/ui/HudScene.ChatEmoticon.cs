@@ -129,6 +129,6 @@ public partial class HudScene
         if (chatEmoticonMovie != null) { chatEmoticonMovie.Host.Unload(); chatEmoticonMovie.QueueFree(); chatEmoticonMovie = null; }
         chatEmoticonMovie = NewEmoticonView();
         uiRoot.AddChild(chatEmoticonMovie);
-        OnePhonePanel(EmoticonLook());
+        OnePhonePanel(EmoticonLook(), chatEmoticonMovie);
     }
 }

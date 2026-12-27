@@ -99,6 +99,6 @@ public partial class HudScene
         dynamicAction.Opened();                 // vfunc_65
         dynamicActionMovie = NewEmoteView();
         uiRoot.AddChild(dynamicActionMovie);
-        OnePhonePanel(EmoteLook());
+        OnePhonePanel(EmoteLook(), dynamicActionMovie);
     }
 }

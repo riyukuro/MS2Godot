@@ -14,14 +14,14 @@ public partial class HudScene
     {
         Shown = () => DynamicActionOpen ? dynamicActionMovie : null,
         IsNative = () => dynamicAction?.Native != null,
-        Again = () => { dynamicActionMovie = dynamicActionMovie.ReplacedBy(NewEmoteView); OnePhonePanel(emoteLook); },
+        Again = () => { dynamicActionMovie = dynamicActionMovie.ReplacedBy(NewEmoteView); OnePhonePanel(emoteLook, dynamicActionMovie); },
     };
 
     ProgressLook CoupleEmoteLook() => coupleEmoteLook ??= new(Native.EmoteCanvas.CoupleMovie, Native.EmoteCanvas.AskTwo)
     {
         Shown = () => CoupleActionOpen ? coupleActionMovie : null,
         IsNative = () => coupleAction?.Native != null,
-        Again = () => { coupleActionMovie = coupleActionMovie.ReplacedBy(NewCoupleEmoteView); OnePhonePanel(coupleEmoteLook); },
+        Again = () => { coupleActionMovie = coupleActionMovie.ReplacedBy(NewCoupleEmoteView); OnePhonePanel(coupleEmoteLook, coupleActionMovie); },
     };
 
     MovieDialog NewEmoteView()
@@ -71,7 +71,7 @@ public partial class HudScene
     {
         Shown = () => ChatEmoticonOpen ? chatEmoticonMovie : null,
         IsNative = () => chatEmoticon?.Native != null,
-        Again = () => { chatEmoticon.ShowAgain(); chatEmoticonMovie = chatEmoticonMovie.ReplacedBy(NewEmoticonView); OnePhonePanel(emoticonLook); },
+        Again = () => { chatEmoticon.ShowAgain(); chatEmoticonMovie = chatEmoticonMovie.ReplacedBy(NewEmoticonView); OnePhonePanel(emoticonLook, chatEmoticonMovie); },
     };
 
     MovieDialog NewEmoticonView()
@@ -212,9 +212,10 @@ public partial class HudScene
     }
 
     /// <summary>The panels lie in one place on a phone: the one that opens closes the one that was there.</summary>
-    void OnePhonePanel(ProgressLook opened)
+    /// <param name="made">Its dialog: the window itself counts as open only when that is ready.</param>
+    void OnePhonePanel(ProgressLook opened, MovieDialog made)
     {
-        if (opened.Page is not PhonePickPanel) return;
+        if (made?.View?.Native is not Native.PhonePageCanvas { Page: PhonePickPanel }) return;
         if (opened != EmoteLook() && emoteLook.Page is PhonePickPanel) dynamicAction.Close();
         if (opened != CoupleEmoteLook() && coupleEmoteLook.Page is PhonePickPanel) coupleAction.Close();
         if (opened != EmoticonLook() && emoticonLook.Page is PhonePickPanel) chatEmoticon.Close();
