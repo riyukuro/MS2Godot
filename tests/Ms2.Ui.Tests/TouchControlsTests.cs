@@ -569,6 +569,28 @@ public class TouchControlsTests
         Assert.That(reader.Pressed(TouchButton.Slot1), Is.True, "another finger's lift leaves the skill held");
     }
 
+    /// <summary>A thumb that slides far off keeps a full lean its way, and the stick does not come after it: back on the first place
+    /// it is centred again, and the next touch puts it somewhere else.</summary>
+    [Test]
+    public void TheStickStaysWhereItsFingerCameDown()
+    {
+        reader.Down(0, 300, 600, 0);
+        for (int i = 1; i <= 6; i++)
+        {
+            reader.Move(0, 300 + layout.StickRadius * i, 600, i * 16);
+            Assert.That((reader.StickBaseX, reader.StickBaseY), Is.EqualTo((300f, 600f)), $"{i} radii to the side");
+        }
+        Assert.That((reader.StickX, reader.StickY, reader.StickLean), Is.EqualTo((1f, 0f, 1f)));
+        reader.Move(0, 300, 600 + layout.StickRadius * 3, 120);
+        Assert.That((reader.StickBaseX, reader.StickBaseY), Is.EqualTo((300f, 600f)), "far below");
+        Assert.That((reader.StickX, reader.StickY, reader.StickLean), Is.EqualTo((0f, -1f, 1f)));
+        reader.Move(0, 300, 600, 140);
+        Assert.That(reader.StickLean, Is.Zero, "back on its place");
+        reader.Up(0, 300, 600, 160);
+        reader.Down(0, 200, 500, 200);
+        Assert.That((reader.StickBaseX, reader.StickBaseY), Is.EqualTo((200f, 500f)), "the next touch");
+    }
+
     [Test]
     public void AFingerKeepsTheControlItBeganOn()
     {
