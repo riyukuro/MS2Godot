@@ -20,7 +20,7 @@ namespace Ms2Godot.Tests;
 /// <item>--case kicked: log in, Start, and wait in the game until another client's login with the account ends it (up to
 /// --stay N seconds, default 90): the login screen must come back, empty of the password, and take the login again.</item>
 /// </list>
-/// --size WxH is the window's size (default 1280x720). With --fade-shots DIR (not --shots: the login scene reads that one and quits after its own frames) each login's Enter and
+/// --size WxH is the window's size (default 1280x720), --phone draws the phone's form. With --fade-shots DIR (not --shots: the login scene reads that one and quits after its own frames) each login's Enter and
 /// each refusal save frames of the login scene (DIR/&lt;tag&gt;_&lt;frame&gt;.png) and print the scene movie's alpha and the
 /// dialog's label with the ms since then: the Login button's fade (UISceneLogin::FUN_141acfad0) and the refusal's fade back
 /// in (FUN_141acf470).
@@ -31,9 +31,8 @@ public partial class LoginRetryCheck : Node
     public override void _Ready()
     {
         var args = OS.GetCmdlineUserArgs();
-        int at = System.Array.IndexOf(args, "--size");
-        var size = at >= 0 && at + 1 < args.Length ? args[at + 1].Split('x') : ["1280", "720"];
-        GetTree().Root.Size = new Vector2I(int.Parse(size[0]), int.Parse(size[1]));
+        TouchDisplay.TestDevice = System.Array.IndexOf(args, "--phone") >= 0;
+        if (TouchDisplay.TestDevice && !OS.HasEnvironment("MS2_TOUCH_DPI")) System.Environment.SetEnvironmentVariable("MS2_TOUCH_DPI", "400");
         // the --ip/--port server as the in-client launcher's pick (LiveSession.UseServer): the live mode with the typed id and
         // password (MS2_LIVE_ACCOUNT would replace them, and the address alone starts the offline mode)
         var a = Net.LiveSession.LaunchArgs();
@@ -100,6 +99,8 @@ public partial class LoginRetryDriver : Node
         var c = ((LoginScene)GetTree().CurrentScene).Controller;
         foreach (var (field, text) in new[] { ("m_inputID", user), ("m_inputPW", password) })
             if (c.Host.Get(c.Host.Entity, field) is { } input) c.Host.Set(input, "text", text);
+        if (TouchDisplay.TestDevice && ((LoginScene)GetTree().CurrentScene).PhoneForm == null) Fail("a phone without the phone's form");
+        c.Native?.Password.Focus(true);   // a player writes it last
         await Frames(5);
         Memory("the login screen");
         Key(Godot.Key.Enter);
@@ -134,6 +135,12 @@ public partial class LoginRetryDriver : Node
         Key(Godot.Key.Enter);   // the box's OK, as a player answers it
         if (!await Until(() => Ms2.Ui.Hud.MessageBoxQueue.IsIdle, 60)) { GD.Print("login retry: NOTE Enter did not answer the box; closed with OK"); Ms2.Ui.Hud.MessageBoxQueue.Clear(0); }
         await Frames(30);
+        if (TouchDisplay.TestDevice && (GetTree().CurrentScene as LoginScene)?.Controller.Native is { } phone && (phone.Id.Focused || phone.Password.Focused))
+            Fail("a line has the keys on a phone before a finger touched it");
+        // what was written last has the keys again, and what is typed next takes its place
+        if ((GetTree().CurrentScene as LoginScene)?.Controller.Native?.Password is Ms2.Ui.Hud.NativeTextField line
+            && !(line.Focused && line.Selected.From == 0 && line.Selected.To == line.Text.Length))
+            Fail($"after the box the password has the keys: {line.Focused}, chosen {line.Selected.From} to {line.Selected.To}");
         if (shotDir != null && GetTree().CurrentScene is LoginScene s)
         {
             GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(shotDir, $"answered{logins}.png"));
@@ -157,7 +164,12 @@ public partial class LoginRetryDriver : Node
         var acct = (System.Environment.GetEnvironmentVariable("MS2_RETRY_ACCOUNT") ?? "").Split(':', 2);
         user = acct[0]; pass = acct.Length > 1 ? acct[1] : "";
         if (!await Until(() => Flow?.Current == GameFlow.State.Login && GetTree().CurrentScene is LoginScene, 3000)) { Done("no login scene"); return; }
-        await Frames(60);
+        // over the size of the options file, which the start applies
+        var size = (MailWindowCheck.Arg("--size") ?? "1280x720").Split('x');
+        var asked = new Vector2I(int.Parse(size[0]), int.Parse(size[1]));
+        ScreenMode.ApplyRequest(new Ms2.Formats.Options.WindowRequest(false, false, asked.X, asked.Y));
+        await Frames(120);
+        if (GetViewport().GetTexture().GetSize() != asked) Fail($"the picture has {GetViewport().GetTexture().GetSize()}, not {asked}");
         switch (mode)
         {
             case "password":

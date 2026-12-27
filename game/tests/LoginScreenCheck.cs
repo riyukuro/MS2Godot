@@ -124,6 +124,12 @@ public partial class LoginScreenDriver : Node
             }
             var own = Shot(tag);
             looked++;
+            // and as a player sees it, over the picture that moves
+            Of<LoginBackdrop>("background").Visible = true;
+            await Frames(4);
+            Shot(tag + " whole");
+            Of<LoginBackdrop>("background").Visible = false;
+            await Frames(4);
             var line = scene.PhoneForm != null ? default : LocaleLine();
             Inside(tag, own.GetSize());
             if (looked == 1) await Runs(tag);
