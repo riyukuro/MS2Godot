@@ -2398,10 +2398,10 @@ public partial class LiveSession : Node
             gameRanking?.Clear();
             ResetBalance();
             WebLoginOnFile();
-            consent ??= AskPlainPassword();
+            var word = PasswordConsent.Last(ref consent, AskPlainPassword);
             // the same server under both names: the list may tell an address of its own
             string webBefore = Ms2.Ui.Launch.WebLoginMemory.Either(Ms2.Ui.Launch.WebLoginMemory.Of(host, port), Ms2.Ui.Launch.WebLoginMemory.Of(serverHost, serverPort));
-            var o = await consent.Run(webBefore, async before =>
+            var o = await word.Run(webBefore, async before =>
             {
                 login?.Dispose();
                 UseLogin(new TcpTransport());

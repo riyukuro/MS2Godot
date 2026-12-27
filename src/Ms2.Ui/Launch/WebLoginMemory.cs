@@ -51,6 +51,15 @@ public sealed class PasswordConsent(Func<string, Task<bool>> ask)
     bool plain;
     string host;
 
+    /// <summary>The word of the login whose last connection starts now, taken away with it: whatever connects after that asks again, as another
+    /// try after a refusal. A login that has none gets a new one.</summary>
+    public static PasswordConsent Last(ref PasswordConsent kept, Func<PasswordConsent> fresh)
+    {
+        var word = kept ?? fresh();
+        kept = null;
+        return word;
+    }
+
     /// <param name="before">What is known of the server's web login (<see cref="WebLoginMemory.Of"/>).</param>
     /// <param name="send">Connects and sends; told what the password's way is held against, null = it goes whatever the way.</param>
     public async Task<T> Run<T>(string before, Func<string, Task<T>> send)

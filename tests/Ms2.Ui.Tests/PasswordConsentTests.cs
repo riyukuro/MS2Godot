@@ -50,6 +50,19 @@ public class PasswordConsentTests
         Assert.That(s.Asked(), Is.Zero);
     }
 
+    [Test]
+    public async Task AfterTheLastConnectionOfALoginAnotherTryAsksAgain()
+    {
+        var s = Server(true);
+        var kept = s.Consent;
+        await kept.Run("", s.Send);
+        await PasswordConsent.Last(ref kept, () => null).Run("", s.Send);
+        Assert.That(s.Asked(), Is.EqualTo(1));
+        var next = Server(true);
+        await PasswordConsent.Last(ref kept, () => next.Consent).Run("", next.Send);
+        Assert.That((next.Asked(), kept), Is.EqualTo((1, (PasswordConsent)null)));
+    }
+
     /// <summary>A yes to one other https host is no yes to a third one, nor to a password without protection.</summary>
     [Test]
     public async Task AYesToAnotherHostIsForThatHostOnly()
