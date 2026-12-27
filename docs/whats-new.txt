@@ -49,6 +49,8 @@ en: Esc or the gamepad's back button presses OK on a chapter page.
 ko: \uCC55\uD130 \uD654\uBA74\uC5D0\uC11C Esc \uD0A4\uB098 \uAC8C\uC784\uD328\uB4DC\uC758 \uB4A4\uB85C \uBC84\uD2BC\uC73C\uB85C \uD655\uC778\uC744 \uB204\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 en: Tutorial arrows find the emoticon button of the chat, and on phones the tabs of the bag and the title.
 ko: \uD29C\uD1A0\uB9AC\uC5BC \uD654\uC0B4\uD45C\uAC00 \uCC44\uD305\uCC3D\uC758 \uC774\uBAA8\uD2F0\uCF58 \uBC84\uD2BC\uC744, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uAC00\uBC29\uC758 \uD0ED\uACFC \uCE6D\uD638\uB3C4 \uAC00\uB9AC\uD0B5\uB2C8\uB2E4.
+en: The tutorial's guides are no longer empty in a language your game files do not have: they show in English.
+ko: \uAC8C\uC784 \uD30C\uC77C\uC5D0 \uC5C6\uB294 \uC5B8\uC5B4\uB97C \uC120\uD0DD\uD574\uB3C4 \uD29C\uD1A0\uB9AC\uC5BC \uC548\uB0B4\uAC00 \uBE44\uC5B4 \uC788\uC9C0 \uC54A\uACE0 \uC601\uC5B4\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: A small npc talk that begins just as another one closes is no longer lost, and an event popup opened again waits for the talk that shows.
 ko: \uC791\uC740 NPC \uB300\uD654\uAC00 \uB2EB\uD788\uB294 \uC21C\uAC04 \uC2DC\uC791\uB41C \uB2E4\uC74C \uB300\uD654\uAC00 \uC0AC\uB77C\uC9C0\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC5F0 \uC774\uBCA4\uD2B8 \uCC3D\uC740 \uD45C\uC2DC \uC911\uC778 \uB300\uD654\uAC00 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 \uAE30\uB2E4\uB9BD\uB2C8\uB2E4.
 en: Streamer mode switched while a small talk, a wedding popup or a chapter page shows hides the player's name in it at once.
@@ -57,8 +59,6 @@ en: Read notices aloud: announcements, the scrolling line, gifts and notes of bo
 ko: \uC54C\uB9BC \uC77D\uC5B4 \uC8FC\uAE30: \uACF5\uC9C0, \uD750\uB974\uB294 \uD55C \uC904 \uC54C\uB9BC, \uC120\uBB3C\uACFC \uBCF4\uC2A4\uC758 \uCABD\uC9C0\uB3C4 \uC77D\uC5B4 \uC90D\uB2C8\uB2E4.
 en: Reward toasts: a long name is drawn smaller instead of being cut at the edge.
 ko: \uBCF4\uC0C1 \uC54C\uB9BC: \uAE34 \uC774\uB984\uC740 \uB05D\uC774 \uC798\uB9AC\uC9C0 \uC54A\uACE0 \uC791\uC740 \uAE00\uC790\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
-en: The tutorial's guides are no longer empty in a language your game files do not have: they show in English.
-ko: \uAC8C\uC784 \uD30C\uC77C\uC5D0 \uC5C6\uB294 \uC5B8\uC5B4\uB97C \uC120\uD0DD\uD574\uB3C4 \uD29C\uD1A0\uB9AC\uC5BC \uC548\uB0B4\uAC00 \uBE44\uC5B4 \uC788\uC9C0 \uC54A\uACE0 \uC601\uC5B4\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-27]
 en: The dungeon finder, the room before a dungeon, the weekly rewards and a boss's rewards are drawn anew and open faster.
