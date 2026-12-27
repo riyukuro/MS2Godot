@@ -577,13 +577,13 @@ public partial class FrontEndPadLayer : Node
         // 1. Modal message box always has top priority (UIMessageBox::vfunc_13).
         if (MessageBoxLayer.Instance?.Drawn == true)
         {
-            if (s.NavX < 0) SendKey(Key.Left);
-            else if (s.NavX > 0) SendKey(Key.Right);
-            if (s.NavY < 0) SendKey(Key.Up);
-            else if (s.NavY > 0) SendKey(Key.Down);
-            if (s.TabNext) SendKey(Key.Tab);
-            if (s.Confirm) SendKey(Key.Enter);
-            if (s.Cancel) SendKey(Key.Escape);
+            if (s.NavX < 0) SendBoxKey(Key.Left);
+            else if (s.NavX > 0) SendBoxKey(Key.Right);
+            if (s.NavY < 0) SendBoxKey(Key.Up);
+            else if (s.NavY > 0) SendBoxKey(Key.Down);
+            if (s.TabNext) SendBoxKey(Key.Tab);
+            if (s.Confirm) SendBoxKey(Key.Enter);
+            if (s.Cancel) SendBoxKey(Key.Escape);
             return;
         }
 
@@ -664,10 +664,15 @@ public partial class FrontEndPadLayer : Node
         else { c.Unlock(); c.ChangeType(MouseCursorController.Hand); }
     }
 
-    static void SendKey(Key k)
+    /// <summary>A key for the message box in front: without the mark of the pad's keys, which a box leaves to the window under it.</summary>
+    static void SendBoxKey(Key k) => SendKey(k, 0);
+
+    static void SendKey(Key k) => SendKey(k, HudScene.PadKeyDevice);
+
+    static void SendKey(Key k, int device)
     {
-        Input.ParseInputEvent(new InputEventKey { Device = HudScene.PadKeyDevice, Keycode = k, PhysicalKeycode = k, Pressed = true });
-        Input.ParseInputEvent(new InputEventKey { Device = HudScene.PadKeyDevice, Keycode = k, PhysicalKeycode = k, Pressed = false });
+        Input.ParseInputEvent(new InputEventKey { Device = device, Keycode = k, PhysicalKeycode = k, Pressed = true });
+        Input.ParseInputEvent(new InputEventKey { Device = device, Keycode = k, PhysicalKeycode = k, Pressed = false });
     }
 
     static void SendMouseButton(MouseButton b, bool down, Vector2 at)
