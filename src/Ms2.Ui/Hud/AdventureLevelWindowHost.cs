@@ -4,7 +4,7 @@ namespace Ms2.Ui.Hud;
 /// <see cref="AdventureLevelController"/> as the movie's callbacks do.</summary>
 public sealed class AdventureLevelWindowHost : PlacedWindowHost
 {
-    const double AbilityWidth = 80;
+    const double AbilityWidth = 70;
 
     public readonly AdventureLevelWindow Window;
 
