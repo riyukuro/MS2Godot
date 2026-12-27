@@ -9,7 +9,10 @@
 #   engine/build.sh <work dir> [editor|glue|templates|all]   (default: all)
 #
 # Environment:
-#   PLATFORM         linuxbsd (default) or windows (cross-built on Linux with MinGW-w64, as the official builds are)
+#   PLATFORM         linuxbsd (default), windows (cross-built on Linux with MinGW-w64, as the official builds are) or android
+#                    (export templates only: the editor and the C# glue are the Linux build's)
+#   ANDROID_SDK      android only: the folder engine/android-sdk.sh <folder> build has filled (default: <work dir>/android-sdk,
+#                    filled here when it is missing); ANDROID_ARCHS the processors (default: arm64; x86_64 is for emulators)
 #   TEMPLATES        export templates to build (default: "template_release template_debug")
 #   JOBS             scons -j (default: number of cores)
 #   SCONS_CACHE_DIR  scons cache directory (default: none); SCONS_CACHE_LIMIT its size in GiB (default: 4)
@@ -19,6 +22,8 @@
 # <work dir> gets the Godot source (godot/, the release's commit fetched from godotengine/godot) and the outputs in godot/bin:
 #   linuxbsd: godot.linuxbsd.editor.x86_64.mono (+ GodotSharp/ next to it), godot.linuxbsd.template_release.x86_64.mono,
 #             godot.linuxbsd.template_debug.x86_64.mono
+#   android:  android_release.apk, android_debug.apk (the .NET templates), and the libraries with their debug symbols in
+#             platform/android/java/lib/libs/<release|debug>/<abi>/libgodot_android.so of the source
 #   windows:  godot.windows.editor.x86_64.mono.exe (+ .console.exe, GodotSharp/), godot.windows.template_*.x86_64.mono.exe
 # Needs: git, python3 with the zstandard module (pip install zstandard; Python 3.14+ has it built in), scons 4 (pip install scons),
 # a C++ toolchain, the .NET 10 SDK (GodotSharp 4.8 targets net10.0), the X11/Wayland/ALSA/Pulse/udev development
@@ -45,9 +50,11 @@ export GODOT_VERSION_STATUS=stable
 export UseSharedCompilation=false MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0
 jobs=${JOBS:-$(nproc)}
 case "$what" in editor|glue|templates|all) ;; *) echo "build.sh: unknown step $what" >&2; exit 2 ;; esac
-case "$platform" in linuxbsd|windows) ;; *) echo "build.sh: unknown PLATFORM $platform" >&2; exit 2 ;; esac
+case "$platform" in linuxbsd|windows|android) ;; *) echo "build.sh: unknown PLATFORM $platform" >&2; exit 2 ;; esac
+[ "$platform" != android ] || [ "$what" = templates ] || { echo "build.sh: PLATFORM=android builds templates only" >&2; exit 2; }
 
 mkdir -p "$work"
+work=$(cd "$work" && pwd)
 src="$work/godot"
 if [ ! -d "$src/.git" ]; then
     git init -q "$src"
@@ -76,10 +83,42 @@ fi
 # Prebuilt libraries as in the official builds, into bin/build_deps (LOCALAPPDATA unset: the scripts then use bin/):
 # AccessKit (screen reader support) for both; ANGLE, the Direct3D 12 SDK and Mesa NIR for Windows (4.8 needs no WinRT headers).
 deps() { env -u LOCALAPPDATA -u MSYSTEM python3 "misc/scripts/$1" "${@:2}"; }
-[ -d bin/build_deps/accesskit ] || deps install_accesskit.py
+[ "$platform" = android ] || [ -d bin/build_deps/accesskit ] || deps install_accesskit.py
 if [ "$platform" = windows ]; then
     [ -d bin/build_deps/angle-x86_64-gcc ] || deps install_angle.py
     [ -d bin/build_deps/agility_sdk ] || deps install_d3d12_sdk_windows.py
+fi
+
+if [ "$platform" = android ]; then
+    # every download of this build has its SHA-256 in engine/: the tools in android-sdk.txt, what Gradle loads from the Maven
+    # repositories in gradle-verification.xml (gradle stops at a file that is not in it)
+    tools=${ANDROID_SDK:-$work/android-sdk}
+    "$here/android-sdk.sh" "$tools" build
+    tools=$(cd "$tools" && pwd)
+    export ANDROID_HOME=$tools/sdk JAVA_HOME=$tools/jdk PATH=$tools/jdk/bin:$PATH
+    for abi in arm64-v8a armeabi-v7a x86 x86_64; do    # scons looks for all four
+        mkdir -p "thirdparty/swappy-frame-pacing/$abi"
+        cp "$tools/swappy/$abi/libswappy_static.a" "thirdparty/swappy-frame-pacing/$abi/"
+    done
+    cp "$here/gradle-verification.xml" platform/android/java/gradle/verification-metadata.xml
+    read -r -a archs <<< "${ANDROID_ARCHS:-arm64}"
+    # etcpak: textures the game converts on the phone (docs/android.md). The symbols stay in the library gradle strips a copy of
+    opts=(platform=android production=yes debug_symbols=yes debug_paths_relative=yes module_mono_enabled=yes
+          etcpak_export_templates=yes swappy=yes accesskit_sdk_path="$tools/accesskit")
+    [ -n "${SCONS_CACHE_DIR:-}" ] && opts+=(cache_path="$SCONS_CACHE_DIR" cache_limit="${SCONS_CACHE_LIMIT:-4}")
+    for t in "${templates[@]}"; do
+        for a in "${archs[@]}"; do
+            scons -j"$jobs" verbose=no warnings=no progress=no "${opts[@]}" arch="$a" target="$t"
+        done
+    done
+    export GRADLE_USER_HOME=${GRADLE_USER_HOME:-$work/gradle}
+    (cd platform/android/java && "$tools/gradle/bin/gradle" --no-daemon --console=plain generateGodotMonoTemplates)
+    for t in "${templates[@]}"; do
+        n=${t#template_}
+        mv "bin/android_mono${n^}.apk" "bin/android_$n.apk"
+    done
+    ls -la bin/android_*.apk
+    exit 0
 fi
 
 opts=(platform="$platform" arch=x86_64 production=yes debug_symbols=yes separate_debug_symbols=yes
