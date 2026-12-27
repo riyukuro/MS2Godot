@@ -19,7 +19,7 @@ public sealed partial class PartyRegisterCanvas : NativeWindowCanvas
 
     readonly PartyRegisterWindow win;
     readonly Part[] counts = new Part[MostCounts];
-    DrawLayer back, typed, list;
+    DrawLayer back, typed, list, entryLight;
     Part entry, chosen, check, exit, act;
     NativeFieldView field;
 
@@ -64,7 +64,8 @@ public sealed partial class PartyRegisterCanvas : NativeWindowCanvas
     protected override void Make()
     {
         back = NewLayer();
-        entry = NewPart(Entry, 0, p => DrawPicture(p.Layer, pics.Get(Entry, p.Frame, EntrySize), At(PartyRegisterWindow.Box(RegisterSpot.Title))));
+        entry = NewPart(Entry, 0, p => DrawEntry(p, At(PartyRegisterWindow.Box(RegisterSpot.Title))));
+        entryLight = NewLayer(true);
         typed = NewLayer();
         field = NewField(typed, win.Input);
         chosen = NewPart(DropDown, 0, DrawChosen);
@@ -118,9 +119,16 @@ public sealed partial class PartyRegisterCanvas : NativeWindowCanvas
         }
     }
 
+    void DrawEntry(Part p, Vector2 at)
+    {
+        entryLight.Clear();
+        if (p.State == "focused" && p.Frame == pics.State(Entry, "focused").End) DrawPulse(p.Layer, entryLight, Entry, EntrySize, at);
+        else DrawPicture(p.Layer, pics.Get(Entry, p.Frame, EntrySize), at);
+    }
+
     void DrawTitle()
     {
-        Show(entry, win.Listed && pics.Timeline(Entry).Labels.ContainsKey("disabled") ? "disabled" : win.Input.Focused || win.Hover.Part == RegisterSpot.Title && !win.Listed ? "over" : "default");
+        Show(entry, win.Listed && pics.Timeline(Entry).Labels.ContainsKey("disabled") ? "disabled" : win.Input.Focused ? "focused" : win.Hover.Part == RegisterSpot.Title && !win.Listed ? "over" : "default");
         var style = StyleOf(Named(pics.Get(Entry), TextField)).AsInput();
         var (x, y, _, _) = PartyRegisterWindow.Box(RegisterSpot.Title);
         field.Place(style, new Rect2(At(x + PartyRegisterWindow.TextX, y + PartyRegisterWindow.TextY), At(PartyRegisterWindow.TextWidth, PartyRegisterWindow.TextHeight)), assets.LineRatios(style.FontClass).Height * style.Size);

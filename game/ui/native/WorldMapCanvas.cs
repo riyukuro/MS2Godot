@@ -24,7 +24,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     readonly WorldMapWindow win;
     readonly WorldMapWindowHost host;
     readonly Part[] tabs = new Part[3], radios = new Part[Radios], rows = new Part[WorldMapWindow.ShownRows], rowButtons = new Part[WorldMapWindow.ShownRows], checks = new Part[WorldMapState.Filters];
-    DrawLayer back, view, light, lightSweep, front, world, worldLight, modes, tickets, search, field, listTrack, missions, slot, missionLight, attack, fortress, popup;
+    DrawLayer back, view, light, lightSweep, front, world, worldLight, modes, tickets, search, field, fieldLight, listTrack, missions, slot, missionLight, attack, fortress, popup;
     Part settings, locate, close, magnifier, thumb, toggle, prev, next, take, attackSign, fortressButton, ok;
     MapPainter map;
 
@@ -131,6 +131,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         for (int i = 0; i < rows.Length; i++) rowButtons[i] = NewPart(RowTaxi, i, DrawRowButton);
         thumb = NewPart(ListThumb, 0, p => DrawPicture(p.Layer, pics.Get(ListThumb, p.Frame), At(WorldMapWindow.ListX + 384.7, win.List.ThumbY)));
         field = NewLayer();
+        fieldLight = NewLayer(true);
         magnifier = Button(Magnifier, WorldMapSpot.SearchButton);
         missions = NewLayer();
         toggle = NewPart(Toggle, 0, DrawToggle);
@@ -289,9 +290,11 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     void DrawSearch()
     {
         field.Clear();
+        fieldLight.Clear();
         if (!win.SearchShown) { Hide(magnifier); return; }
         var at = At(WorldMapWindow.SearchX, WorldMapWindow.SearchY);
-        DrawPicture(field, pics.Get(Field, pics.State(Field, win.SearchFocused ? "focused" : win.Hover.Part == WorldMapSpot.Search ? "over" : "default").End, FieldPlace), at);
+        if (win.SearchFocused) DrawPulse(field, fieldLight, Field, FieldPlace, at);
+        else DrawPicture(field, pics.Get(Field, pics.State(Field, win.Hover.Part == WorldMapSpot.Search ? "over" : "default").End, FieldPlace), at);
         if (win.SearchText.Length == 0 && !win.SearchFocused)
         {
             var t = Named(pics.Get(Field), "textField");
