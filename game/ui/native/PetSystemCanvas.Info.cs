@@ -42,7 +42,7 @@ public sealed partial class PetSystemCanvas
 
     void Words(DrawLayer l, NativePicture p, Vector2 at)
     {
-        foreach (var t in p.Texts) if (t.Name is null or "" or TextField) DrawWrapped(l, t, assets.Str(t.Initial), at);
+        foreach (var t in p.Texts) if (t.Name is null or "" or TextField) DrawWrapped(l, t, assets.Str(t.Initial), at, whole: true);
     }
 
     void Whole(DrawLayer l, NativePicture p, Vector2 at) { DrawPicture(l, p, at); Words(l, p, at); }
@@ -66,7 +66,7 @@ public sealed partial class PetSystemCanvas
         if (!info.HasBag)
         {
             Whole(back, Part(pics, NoBag), At(350, 443));
-            DrawWrapped(back, Named(Text(pics, NoBag, TextField), TextField), info.NoBag, At(350, 443));
+            DrawWrapped(back, Named(Text(pics, NoBag, TextField), TextField), info.NoBag, At(350, 443), whole: true);
             return;
         }
         Whole(back, Part(pics, Inventory), At(311, 419));
