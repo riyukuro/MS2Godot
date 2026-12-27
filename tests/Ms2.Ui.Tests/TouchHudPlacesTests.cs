@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Touch;
 using NUnit.Framework;
 using P = Ms2.Ui.Touch.TouchHudPart;
@@ -62,12 +64,13 @@ public class TouchHudPlacesTests
     }
 
     /// <summary>One placing round: every part is measured and placed again.</summary>
-    internal static void Round(TouchHudPlaces p, TouchLayout layout, Screen s, bool party = true, float mission = Bars, bool boss = true, float partyH = 224f, float mapH = 311f, bool free = false, bool compact = false, bool quest = false, float strip = 28f, float popupW = 66f, bool panel = false, bool entrance = false, bool outer = false)
+    internal static void Round(TouchHudPlaces p, TouchLayout layout, Screen s, bool party = true, float mission = Bars, bool boss = true, float partyH = 224f, float mapH = 311f, bool free = false, bool compact = false, bool quest = false, float strip = 28f, float popupW = 66f, bool panel = false, bool entrance = false, bool outer = false, float meter = 0f, float own = 0f, (float X, float Y, float W, float H) bars = default)
     {
         float u = s.Unit, from = s.Side, to = s.W - s.Side;
         void Set(P part, float x, float y, float w, float h, float min = 0) => p.Set(part, x, y, w * u, h * u, min * u);
         p.Clear();
         if (boss) Set(P.BossBar, s.W / 2 - 372 * u, 40 * u, 744, 100);
+        p.Set(P.FightBars, bars.X, bars.Y, bars.W, bars.H);
         Set(P.StatBar, s.W / 2 - 69 * u, s.H - 230 * u, 140, 200);
         if (free)
         {
@@ -106,6 +109,9 @@ public class TouchHudPlacesTests
         Set(P.SidePopup, from, 699 * u, popupW, 103);
         if (entrance) Set(P.EventEntrance, to - 464 * u, s.H - 430 * u, 464, 220);
         Set(P.KillCount, to - 681 * u, s.H * .525f, 384, 114);
+        float read = NativeDamageMeter.UnitMm * layout.PxPerMm;
+        if (meter > 0f) p.SetNew(P.Meter, 298 * read, meter * read, Math.Min(meter, 233) * read, Math.Min(meter, 183) * read);
+        if (own > 0f) p.SetNew(P.OwnMeter, 298 * read, own * read);
         p.Resolve(layout, u);
     }
 
@@ -412,6 +418,26 @@ public class TouchHudPlacesTests
         Assert.That(p.Y(P.KillCount) + p.Height(P.KillCount), Is.LessThan(s.H * .75f));
     }
 
+    /// <summary>A shield's bar or a gauge under the boss bar: the combo, an entrance and the meters go out of its way, nothing else moves.</summary>
+    [Test]
+    public void What_comes_in_a_fight_keeps_clear_of_the_bars_under_the_boss([ValueSource(nameof(Screens))] Screen s, [Values] bool left, [Values] bool boss)
+    {
+        var l = Layout(s, left, false);
+        if (!TouchHudPlaces.IsPhone(l)) return;
+        P[] late = [P.KillCount, P.EventEntrance, P.Meter, P.OwnMeter];
+        var p = new TouchHudPlaces();
+        Round(p, l, s, boss: boss, free: true, compact: true, entrance: true, meter: 233);
+        var before = Moves.Except(late).Select(m => (m, p.X(m), p.Y(m))).ToArray();
+        float u = s.Unit, wide = Math.Min(608 * u, s.W * .42f);
+        var bars = (s.W / 2 - wide / 2, (boss ? 150 : 20) * u, wide, 68 * u);
+        Round(p, l, s, boss: boss, free: true, compact: true, entrance: true, meter: 233, bars: bars);
+        Assert.That(before.Select(b => (b.m, p.X(b.m), p.Y(b.m))), Is.EqualTo(before));
+        foreach (var part in late)
+            // an entrance is as large as a window: with the boss's bar as well it may have to lie on what only shows something
+            if (p.HasPlace(part) && (part != P.EventEntrance || !boss)) Assert.That(Overlap(p, part, P.FightBars), Is.False, $"{part} at {p.X(part):0},{p.Y(part):0}");
+        Assert.That(p.HasPlace(P.KillCount), Is.True);
+    }
+
     /// <summary>The entrance of a field event has the client's place on the skill buttons: it is under no thumb and on no other part of
     /// the HUD, and moves none of them when it comes.</summary>
     [Test]
@@ -435,6 +461,35 @@ public class TouchHudPlacesTests
             if (o == P.EventEntrance || o == P.KillCount && s.Unit >= 1.5f || !compact && o is P.KillCount or P.Quests or P.Chat or P.GroupChat) continue;
             Assert.That(Overlap(p, P.EventEntrance, o), Is.False, $"at {p.X(P.EventEntrance):0},{p.Y(P.EventEntrance):0} it lies on {o} at {p.X(o):0},{p.Y(o):0}");
         }
+    }
+
+    /// <summary>The fight meters of a phone: on nothing else, under no thumb, and nothing moves for them; open or closed.</summary>
+    [Test]
+    public void The_fight_meters_are_beside_the_rest([ValueSource(nameof(AlsoLarge))] Screen s, [Values] bool left, [Values] bool byStick, [Values] bool boss, [Values(125, 258, 408)] int high)
+    {
+        var l = Layout(s, left, byStick);
+        if (!TouchHudPlaces.IsPhone(l)) return;
+        var p = new TouchHudPlaces();
+        Round(p, l, s, boss: boss, free: true, compact: true);
+        var meters = new[] { P.Meter, P.OwnMeter };
+        var on = new List<string>();
+        var before = Moves.Except(meters).Select(m => (m, p.X(m), p.Y(m))).ToArray();
+        Round(p, l, s, boss: boss, free: true, compact: true, meter: high, own: high == 125 ? 148 : 90);
+        Assert.That(before.Select(b => (b.m, p.X(b.m), p.Y(b.m))), Is.EqualTo(before));
+        foreach (var part in meters)
+        {
+            on.AddRange(Moves.Where(o => o != part && Overlap(p, part, o)).Select(o => $"{part} {high}: {o}"));
+            TestContext.Out.WriteLine($"{part} {p.X(part):0},{p.Y(part):0} {p.Width(part):0}x{p.Height(part):0} scale {p.Scale(part):0.00} room {p.Room(part):0}");
+            Assert.That(p.Width(part), Is.GreaterThan(0f), $"{part} has no place");
+            Assert.That(p.X(part) >= s.Left && p.X(part) + p.Width(part) <= s.Right && p.Y(part) + p.Height(part) <= s.H, Is.True, $"{part} is not in the safe area");
+            for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++) Assert.That(Meets(p, part, l, b), Is.False, $"{part} meets {b}");
+            float dx = l.StickX - Math.Clamp(l.StickX, p.X(part), p.X(part) + p.Width(part)), dy = l.StickY - Math.Clamp(l.StickY, p.Y(part), p.Y(part) + p.Height(part));
+            Assert.That(dx * dx + dy * dy, Is.GreaterThanOrEqualTo(l.StickRadius * l.StickRadius), $"{part} lies on the stick");
+            foreach (var o in new[] { P.BossBar, P.StatBar, P.Buffs, P.Debuffs, P.CastBar, P.Meter, P.OwnMeter }) if (o != part) Assert.That(Overlap(p, part, o), Is.False, $"{part} lies on {o}");
+            // what a finger opens something with
+            foreach (var o in new[] { P.MenuRow, P.MenuIcons, P.Navigator, P.QuestStrip, P.ChatLine, P.SidePopup, P.Notice, P.EventEntrance }) Assert.That(Overlap(p, part, o), Is.False, $"{part} lies on {o}");
+        }
+        TestContext.Out.WriteLine("ON " + string.Join(", ", on));
     }
 
     /// <summary>An npc's side talk opens right under a phone's strip of quests; where that has no room (the left hand's buttons stand there), or

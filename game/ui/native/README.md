@@ -28,7 +28,7 @@ These scenes do not touch the Flash UI path (`LoginScene`, `HudScene`).
 ## Parts of the main display
 
 These are in the game itself and take the place of a whole movie: the own buffs, the target bar, the minimap, the exp bars, the main
-bar, the cast bar, the kill counter, the quest tracker and the party frames. The option "Original windows" shows the movies again,
+bar, the cast bar, the kill counter, the quest tracker, the party frames, the notices, the fight meters and the bars under a boss's. The option "Original windows" shows the movies again,
 also while playing. A part whose pictures are not in the player's files falls back to its movie by itself.
 
 - What is shown is worked out without Godot in `src/Ms2.Ui/Hud/Native*.cs`, by the client's own controller, which is the same for
@@ -44,9 +44,13 @@ also while playing. A part whose pictures are not in the player's files falls ba
 - Lines and notices that come, stand and go by a timeline of the movie (`SystemTextCanvas`, `TopLayerNotifyCanvas`, the light of `CommunityPopupCanvas`, `WhisperNotifyCanvas`, `RewardNotifyCanvas`) are played by `NoticeFilm`: it reads the clip's
   layers and frames from the player's movie, the canvas writes the texts. It draws only the frame that changed, and nothing at rest.
   The tab of the notice page (`NoticeDialogCanvas`) only slides: its layers move and nothing is drawn again.
+- The fight meters are one canvas (`DamageMeterCanvas`: the party's, the own and the global version's chaos meter), the bars under the boss's
+  bar three (`ShieldBarCanvas`, `ScoreGaugeCanvas`, `DuelBarCanvas`). Numbers that change many times a second are `LiveText`: letters in a
+  buffer of their own, drawn by `DrawLive` letter by letter, so that a fight makes no text objects. A bar's front and trail are a `SteadyFill`.
 - `tests/kill_cast_look.tscn` and `tests/target_bar_look.tscn` step a movie and its canvas by one clock and compare the pixels.
   `tests/main_bar_look.tscn` puts both forms into the same state and compares the pictures (`--only a,b`, `--out DIR`, `--allow N`).
   `tests/notice_look.tscn` does the same for the lines and notices, frame by frame.
+  `tests/meter_look.tscn` and `tests/fight_bar_look.tscn` do it for the fight meters and bars, `--phone` shows the form of a phone.
   `tests/main_bar_cost.tscn` counts what a change draws again, and the time and the memory of a frame.
 
 ## A window and the gamepad

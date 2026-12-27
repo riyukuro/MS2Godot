@@ -97,6 +97,8 @@ public sealed class UiAssets
     sealed class FontSet
     {
         public readonly Dictionary<string, Font> Fonts = new();
+        /// <summary>The fonts on the half grid by their class: every line of text asks for one, and no key is made for it.</summary>
+        public readonly Dictionary<string, Font> Halves = new();
         /// <summary>Per class: the FontFile that holds the TTF, never drawn with (null: not in gfxfontlib).</summary>
         public readonly Dictionary<string, FontFile> Bases = new();
         public SystemFont Fallback;
@@ -212,6 +214,7 @@ public sealed class UiAssets
         }
         if (string.IsNullOrEmpty(fontClass)) return Fallback;
         var set = Fonts;
+        if (!readable && halfSubpixel && set.Halves.TryGetValue(fontClass, out var half)) return half;
         string key = readable ? fontClass + "#readable" + oversampling.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
             : halfSubpixel ? fontClass + "#half" : fontClass;
         if (set.Fonts.TryGetValue(key, out var f)) return f;
@@ -229,6 +232,7 @@ public sealed class UiAssets
             else if (halfSubpixel) ff.SubpixelPositioning = TextServer.SubpixelPositioning.OneHalf;
             result = ff;
         }
+        if (!readable && halfSubpixel) set.Halves[fontClass] = result;
         return set.Fonts[key] = result;
     }
 

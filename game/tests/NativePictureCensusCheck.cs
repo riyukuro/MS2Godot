@@ -133,6 +133,11 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, ChatCanvas.Movie, PhoneChatCanvas.Ask, typeof(PhoneChatCanvas));
         Walk(set, assets, MessageBoxCanvas.Movie, MessageBoxCanvas.Ask, typeof(MessageBoxCanvas), typeof(MessageBoxLayout));
         Walk(set, assets, PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, typeof(PhoneChatCanvas));
+        Walk(set, assets, ScoreGaugeCanvas.Movie, ScoreGaugeCanvas.Ask, typeof(ScoreGaugeCanvas));
+        Walk(set, assets, DuelBarCanvas.Movie, DuelBarCanvas.Ask, typeof(DuelBarCanvas));
+        Walk(set, assets, ShieldBarCanvas.Movie, ShieldBarCanvas.Ask, typeof(ShieldBarCanvas));
+        foreach (string movie in new[] { DamageMeterCanvas.PartyMovie, DamageMeterCanvas.OwnMovie, DamageMeterCanvas.ChaosMovie })
+            Walk(set, assets, movie, p => DamageMeterCanvas.Ask(movie, p), typeof(DamageMeterCanvas));
         Walk(set, assets, OptionCanvas.Movie, OptionCanvas.Ask, typeof(OptionCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ServerCanvas.Movie, ServerCanvas.Ask, typeof(ServerCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, typeof(ServerCanvas));

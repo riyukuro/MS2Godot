@@ -21,6 +21,9 @@ public enum TouchHudPart : sbyte
     Buttons,
     BigButton, Slot2,
     BossBar, StatBar,
+    /// <summary>What hangs in the middle under the boss bar in special fights: a target's shield, a field game's gauge. Only what comes in a
+    /// fight goes out of its way.</summary>
+    FightBars,
     /// <summary>The menu's bottom row of icons; <see cref="MenuIcons"/> are the ones above it.</summary>
     MenuRow,
     Party, Minimap,
@@ -38,9 +41,12 @@ public enum TouchHudPart : sbyte
     KillLog,
     /// <summary>The kill combo: comes and goes in a fight, so it moves nothing else.</summary>
     KillCount,
-    /// <summary>The buttons of a field event's entrance, which the client has in the skill buttons' corner. Last: they come in the
-    /// middle of a fight and move nothing, not even the combo.</summary>
+    /// <summary>The buttons of a field event's entrance, which the client has in the skill buttons' corner. After the others: they come
+    /// in the middle of a fight and move nothing, not even the combo.</summary>
     EventEntrance,
+    /// <summary>The fight meters: the party's or the chaos meter, and the player's own. They come when the player asks for them, move
+    /// nothing and are made smaller where a large interface leaves less room.</summary>
+    Meter, OwnMeter,
 }
 
 /// <summary>The class of screen a place is for: a phone's short side is under <see cref="TouchOptions.PhoneShortSideMm"/>.</summary>
@@ -65,6 +71,8 @@ public enum TouchWhen : ushort
     Compact = 128,
     /// <summary>That shape shows every one of them (<see cref="TouchHudPlaces.AllBuffs"/>).</summary>
     AllBuffs = 256,
+    /// <summary>For a fight meter that finds no free place: it may lie on some parts, and at the top, where a boss's bar comes.</summary>
+    Crowded = 512,
 }
 
 /// <summary>One axis of a place: the point <paramref name="At"/> along the anchor (0 left or top, 1 right or bottom), which the point
@@ -85,7 +93,7 @@ public readonly record struct TouchHudPlace(TouchHudPart Part, TouchScreen Scree
 /// </summary>
 public sealed class TouchHudPlaces
 {
-    public const int Parts = (int)TouchHudPart.EventEntrance + 1;
+    public const int Parts = (int)TouchHudPart.OwnMeter + 1;
     public const TouchHudPart FirstPlaced = TouchHudPart.MenuRow;
     /// <summary>The room between two parts, and between a part and a button, in stage units.</summary>
     public const float Gap = 3f;
@@ -99,9 +107,9 @@ public sealed class TouchHudPlaces
     static readonly TouchAnchor Stay = A(TouchHudPart.Home, 0f, 0f), Safe = A(TouchHudPart.Safe, 0f, 0f), Across = A(TouchHudPart.Across, 0f, 0f);
 
     /// <summary>The standard table.</summary>
-    public static readonly TouchHudPlace[] Default = [.. Default1(), .. Default2(), .. Default3()];
+    public static readonly TouchHudPlace[] Default = [.. Default1(), .. Default2(), .. Default3(), .. Meters(TouchHudPart.Meter), .. Meters(TouchHudPart.OwnMeter)];
 
-    // Default in 3 parts: one method with all of it has a stack frame Mono on ARM64 may not handle (docs/stack-frames.md)
+    // Default in parts: one method with all of it has a stack frame Mono on ARM64 may not handle (docs/stack-frames.md)
     static TouchHudPlace[] Default1() => new TouchHudPlace[]
     {
         // the menu's bottom row: in the stick's corner or the skill buttons', at the window's edge as in the original; the icons above
@@ -258,6 +266,8 @@ public sealed class TouchHudPlaces
         // the kill combo: over the player's head, under the boss bar's place
         new(TouchHudPart.KillCount, TouchScreen.Any, TouchSide.Fixed, Stay, Stay),
         new(TouchHudPart.KillCount, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Screen, .5f, .5f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
+        new(TouchHudPart.KillCount, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Screen, .5f, .5f), A(TouchHudPart.FightBars, 1f, 0f, 4f)),
+        new(TouchHudPart.KillCount, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.Buttons, 0f, 1f, -4f), A(TouchHudPart.FightBars, 1f, 0f, 4f)),
         new(TouchHudPart.KillCount, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.Buttons, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
         new(TouchHudPart.KillCount, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.Quests, 1f, 0f, 4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
         new(TouchHudPart.KillCount, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.Quests, 1f, 0f, 4f), A(TouchHudPart.Screen, 0f, 0f, 245f)),
@@ -286,6 +296,28 @@ public sealed class TouchHudPlaces
         new(TouchHudPart.EventEntrance, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Quests, 0f, 1f, -4f), A(TouchHudPart.KillCount, 1f, 0f, 4f)),
         new(TouchHudPart.EventEntrance, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.Buttons, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 145f), TouchWhen.Held),
     };
+    // the fight meters: beside the quests or the party, under the boss bar; else beside the stick, or on the minimap's side
+    static TouchHudPlace[] Meters(TouchHudPart part) => new TouchHudPlace[]
+    {
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Meter, 0f, 0f), A(TouchHudPart.Meter, 1f, 0f, 4f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.QuestStrip, 1f, 0f, 4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Party, 1f, 0f, 4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Screen, 0f, 0f, 3f), A(TouchHudPart.QuestStrip, 1f, 0f, 4f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Minimap, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.ChatLine, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Screen, 1f, 1f, -3f), A(TouchHudPart.ChatLine, 1f, 0f, 4f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Screen, 1f, 1f, -3f), A(TouchHudPart.Minimap, 1f, 0f, 4f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Screen, 0f, 0f, 3f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Screen, 0f, 0f, 3f), A(TouchHudPart.Stick, 0f, 1f, -4f)),
+        new(part, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.Stick, 1f, 0f, 4f), A(TouchHudPart.ChatText, 0f, 1f, -4f)),
+        new(part, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.Stick, 1f, 0f, 4f), A(TouchHudPart.CastBar, 0f, 1f, -4f)),
+        new(part, TouchScreen.Any, TouchSide.Follows, A(TouchHudPart.Buttons, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Quests, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Quests, 1f, 0f, 4f), A(TouchHudPart.Screen, 0f, 0f, 145f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Meter, 1f, 0f, 4f), A(TouchHudPart.Meter, 0f, 0f)),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.Minimap, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 3f), TouchWhen.Crowded),
+        new(part, TouchScreen.Any, TouchSide.Fixed, A(TouchHudPart.ChatLine, 0f, 1f, -4f), A(TouchHudPart.Screen, 0f, 0f, 3f), TouchWhen.Crowded),
+    };
 
     /// <summary>The order the parts are placed in: each keeps clear of the ones before it. The menu's icons have their corner; the
     /// cast bar is over the player's feet before the chat and the quests take the room beside it.</summary>
@@ -294,7 +326,7 @@ public sealed class TouchHudPlaces
         TouchHudPart.MenuRow, TouchHudPart.MenuIcons, TouchHudPart.Minimap, TouchHudPart.Navigator, TouchHudPart.Party,
         TouchHudPart.Portrait, TouchHudPart.Buffs, TouchHudPart.Debuffs, TouchHudPart.CastBar, TouchHudPart.KillLog, TouchHudPart.ChatLine, TouchHudPart.ChatText, TouchHudPart.QuestStrip,
         TouchHudPart.Chat, TouchHudPart.Quests, TouchHudPart.GroupChat, TouchHudPart.SidePopup, TouchHudPart.Notice, TouchHudPart.KillCount,
-        TouchHudPart.EventEntrance,
+        TouchHudPart.EventEntrance, TouchHudPart.Meter, TouchHudPart.OwnMeter,
     };
 
     struct Box
@@ -308,7 +340,7 @@ public sealed class TouchHudPlaces
     struct Placed
     {
         public Box Home;
-        public float MinH, Room;
+        public float MinH, Room, LeastH;
         public bool Moved, Homeless;
         public Grid Grid;
         public int Columns, Rows;
@@ -323,7 +355,7 @@ public sealed class TouchHudPlaces
     {
         public int Row;
         public float X, Y, W, H, Scale;
-        public bool Close;
+        public bool Close, Over;
     }
 
     readonly Box[] box = new Box[Parts];
@@ -381,10 +413,12 @@ public sealed class TouchHudPlaces
     }
 
     /// <summary>A part of our own, with no place in the client's HUD: where no row has room for it its <see cref="Width"/> is 0. With
-    /// <paramref name="minH"/> it needs that much and may grow to <paramref name="h"/> (<see cref="Room"/>).</summary>
-    public void SetNew(TouchHudPart part, float w, float h, float minH = 0f)
+    /// <paramref name="minH"/> it needs that much and may grow to <paramref name="h"/> (<see cref="Room"/>); a fight meter that lies on
+    /// other parts makes do with <paramref name="leastH"/>.</summary>
+    public void SetNew(TouchHudPart part, float w, float h, float minH = 0f, float leastH = 0f)
     {
         Set(part, 0f, 0f, w, h, minH);
+        placed[(int)part].LeastH = leastH;
         placed[(int)part].Homeless = true;
     }
 
@@ -466,7 +500,7 @@ public sealed class TouchHudPlaces
 
     TouchWhen Not => (layout.Mirrored ? TouchWhen.RightHanded : TouchWhen.LeftHanded)
         | (layout.MenuByStick ? TouchWhen.MenuBySkills : TouchWhen.MenuByStick) | (free ? TouchWhen.MovieBuffs : TouchWhen.FreeBuffs)
-        | (layout.IsCompact ? 0 : TouchWhen.Compact) | (AllBuffs ? 0 : TouchWhen.AllBuffs);
+        | (layout.IsCompact ? 0 : TouchWhen.Compact) | (AllBuffs ? 0 : TouchWhen.AllBuffs) | (over ? 0 : TouchWhen.Crowded);
 
     /// <summary>The compact controls show every buff now.</summary>
     public bool AllBuffs { get; set; }
@@ -510,15 +544,18 @@ public sealed class TouchHudPlaces
         int had = kept[(int)part].Row - 1;
         bool close = kept[(int)part].Close;
         float scale = kept[(int)part].Scale;
+        over = kept[(int)part].Over;
         if (had < 0 || !(Take(part, had, true, close, scale) || Take(part, had, false, close, scale)))
         {
             kept[(int)part].Row = 0;
+            over = false;
             if (!TakeClear(part, phone) && !TakeFirst(part, phone, false) && !TakeFirst(part, phone, true) && p.Homeless)   // side by side is better than under a thumb
             {
                 b = default;
                 return;
             }
         }
+        over = false;
         b.Shown = HasPlace(part) || !layout.IsCompact || !MayGoAway(part);
         if (part == TouchHudPart.Navigator) WithMinimap(ref p, ref b);
     }
@@ -527,6 +564,18 @@ public sealed class TouchHudPlaces
     /// a stance when the interface is large: it takes the first place clear of both, and is made smaller where that needs it.</summary>
     bool TakeClear(TouchHudPart part, bool phone)
     {
+        if (part is TouchHudPart.Meter or TouchHudPart.OwnMeter)
+        {
+            bool took = false;
+            for (int turn = 0; turn < 5 && !took; turn++)
+            {
+                (high, over, read) = (turn == 0, turn >= 2, turn is 2 or 3);
+                for (int percent = 100; percent >= (high ? MeterLeastHigh : turn >= 3 ? MeterLeastOver : MeterLeast) && !took; percent -= 5)
+                    took = TakeFirst(part, phone, false, percent * .01f);
+            }
+            high = over = read = false;
+            return took;
+        }
         if (part != TouchHudPart.Chat || !layout.IsCompact) return false;
         for (int percent = 100; percent >= ChatLeast; percent -= 5)
             if (TakeFirst(part, phone, false, percent * .01f)) return true;
@@ -534,6 +583,20 @@ public sealed class TouchHudPlaces
     }
     /// <summary>The smallest the chat is made, in percent. It is for a large interface: its text is then about the usual size.</summary>
     const int ChatLeast = 75;
+    /// <summary>The same for a fight meter.</summary>
+    const int MeterLeast = 75, MeterLeastOver = 40, MeterLeastHigh = 80;
+    /// <summary>A fight meter looks for a place away from the stick first, a little smaller if it must: closed and opened it is in the
+    /// same place then, and a tap does not send it across the screen.</summary>
+    bool high;
+    /// <summary>A fight meter without a free place may lie on what it leaves readable again when it is closed: the map, the chat's last
+    /// lines, what comes and goes. It never lies on the health, the effects, a boss's bar or the other meter.</summary>
+    bool over;
+    /// <summary>But not on what a finger opens something with, whose words would stand on the meter's too: only where even the smallest
+    /// meter has no other place.</summary>
+    bool read;
+    bool UnderMeter(TouchHudPart part) => !(read && part is TouchHudPart.ChatLine or TouchHudPart.QuestStrip or TouchHudPart.Navigator or TouchHudPart.MenuRow or TouchHudPart.MenuIcons
+        or TouchHudPart.SidePopup or TouchHudPart.Notice or TouchHudPart.EventEntrance) && part is not (TouchHudPart.BossBar or TouchHudPart.StatBar or TouchHudPart.FightBars or TouchHudPart.Buffs or TouchHudPart.Debuffs
+        or TouchHudPart.CastBar or TouchHudPart.Meter or TouchHudPart.OwnMeter);
 
     /// <summary>With all the buttons on the screen the chat window is made smaller only where no place has room for it, a large
     /// interface on a phone: at home it would be under the buttons. The kill count, there for some seconds, can lose its place to it.</summary>
@@ -629,7 +692,7 @@ public sealed class TouchHudPlaces
         {
             ref readonly var row = ref Default[i];
             if (row.Part != part || (row.Screen == TouchScreen.Phone && !phone) || (row.Screen == TouchScreen.Tablet && phone)) continue;
-            if ((row.When & not) != 0) continue;
+            if ((row.When & not) != 0 || high && (row.X.Part == TouchHudPart.Stick || row.Y.Part == TouchHudPart.Stick)) continue;
             if (Take(part, i, false, close, scale)) return true;
         }
         return false;
@@ -645,21 +708,22 @@ public sealed class TouchHudPlaces
         ref var was = ref kept[(int)part];
         var home = p.Home;
         if (scale > 0f) (home.W, home.H) = (home.W * scale, home.H * scale);
+        float cut = scale > 0f && part is TouchHudPart.Meter or TouchHudPart.OwnMeter ? scale : 1f;
         bool mirror = row.Side == TouchSide.Follows && layout.Mirrored;
-        float need = p.MinH > 0f ? p.MinH : home.H, ownX = mirror ? 1f - row.X.Own : row.X.Own;
+        float need = over && p.LeastH > 0f ? p.LeastH * cut : p.MinH > 0f ? p.MinH * cut : home.H, ownX = mirror ? 1f - row.X.Own : row.X.Own;
         if (!Along(row.X, mirror, home, home.W, true, out float x) && !stay) return false;
         if (!Along(row.Y, false, home, need, false, out float y) && !stay) return false;
         bool ownPlaceX = AtHome(row.X), ownPlaceY = AtHome(row.Y);
         if (stay && !ownPlaceX) x = was.X + ownX * (was.W - home.W);     // the same size: the same place to the bit
         if (stay && !ownPlaceY) y = was.Y + row.Y.Own * (was.H - need);
         var at = new Box { X = x, Y = y, W = home.W, H = need };
-        if ((row.When & TouchWhen.Held) == 0 && (!Inside(at, row, close) || !Free(at, close || (ownPlaceX && ownPlaceY) ? 0f : Gap * unit - .05f, close, OverStick(part, close)))) return false;
+        if ((row.When & TouchWhen.Held) == 0 && (!Inside(at, row, close) || !Free(at, close || (ownPlaceX && ownPlaceY) ? 0f : Gap * unit - .05f, close, OverStick(part, close), InFight(part)))) return false;
         // on what only shows something it goes last of all
         if (part == TouchHudPart.EventEntrance && ((row.When & TouchWhen.Held) != 0 ? !close : Overlap(at, Player))) return false;
         if (layout.IsCompact && MayGoAway(part) && (Overlap(at, Player) || part == TouchHudPart.GroupChat && Overlap(at, Gauge))) return false;
         if (scale > 0f && (Overlap(at, Gauge) || Overlap(at, Timer))) return false;
         if (part == TouchHudPart.Portrait && layout.IsCompact && (row.When & TouchWhen.Held) == 0 && OnName(at)) return false;
-        was = new Kept { Row = index + 1, X = x, Y = y, W = at.W, H = need, Close = close, Scale = scale };
+        was = new Kept { Row = index + 1, X = x, Y = y, W = at.W, H = need, Close = close, Over = over, Scale = scale };
         if (p.MinH > 0f)
         {
             p.Room = RoomBelow(at);
@@ -776,7 +840,7 @@ public sealed class TouchHudPlaces
 
     /// <summary>Clear of the buttons, by <paramref name="between"/> of the stick and the other parts, and by the gap of a part that was
     /// moved: what the client itself puts side by side needs none, nor does a part that is taken <paramref name="close"/>.</summary>
-    bool Free(in Box at, float between, bool close, bool overStick = false)
+    bool Free(in Box at, float between, bool close, bool overStick = false, bool inFight = false)
     {
         float gap = Gap * unit;
         for (var i = TouchButton.Slot1; i < TouchButton.Cancel; i++)   // shown or not: a page or an item may bring one back
@@ -786,11 +850,15 @@ public sealed class TouchHudPlaces
         for (var i = TouchHudPart.BossBar; (int)i < Parts; i++)
         {
             ref readonly var b = ref box[(int)i];
+            if (over && UnderMeter(i) || i == TouchHudPart.FightBars && !inFight) continue;
             float room = placed[(int)i].Moved && !close ? gap - .05f : between;
             if (b.Shown && at.X < b.Right + room && at.Right + room > b.X && at.Y < b.Bottom + room && at.Bottom + room > b.Y) return false;
         }
         return true;
     }
+
+    /// <summary>What comes in a fight, and keeps clear of the bars that do too.</summary>
+    static bool InFight(TouchHudPart part) => part is TouchHudPart.KillCount or TouchHudPart.EventEntrance or TouchHudPart.Meter or TouchHudPart.OwnMeter;
 
     /// <summary>Whether a circle reaches into a box.</summary>
     static bool Meets(in Box b, float x, float y, float r)
@@ -806,7 +874,7 @@ public sealed class TouchHudPlaces
         Under(at, box[(int)TouchHudPart.Stick], gap, ref end);
         Under(at, Player, gap, ref end);
         Under(at, outer, gap, ref end);
-        for (var i = TouchHudPart.BossBar; (int)i < Parts; i++) Under(at, box[(int)i], gap, ref end);
+        for (var i = TouchHudPart.BossBar; (int)i < Parts; i++) if (i != TouchHudPart.FightBars && (!over || !UnderMeter(i))) Under(at, box[(int)i], gap, ref end);
         return end - at.Y;
     }
 

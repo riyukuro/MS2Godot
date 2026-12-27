@@ -37,6 +37,8 @@ public partial class HudScene
         Prepare(mergeLook);
         foreach (var look in scrollLooks) Prepare(look);
         foreach (var look in BoxLooks) Prepare(look);
+        foreach (var look in MeterLooks) Prepare(look);
+        foreach (var look in BarLooks) Prepare(look);
         PrepareProgressArts(Prepare);
         void Prepare(DrawnLook look)
         {

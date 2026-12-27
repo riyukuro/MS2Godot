@@ -27,7 +27,7 @@ sealed class NoticeFilm
         public string[] Holes = [];
         /// <summary>Children the canvas moves: <see cref="Hole"/> is then a layer around them.</summary>
         public string[] Moved = [];
-        /// <summary>Children that are not there.</summary>
+        /// <summary>Children that are not there; <c>@19</c> is the one without a name at that depth.</summary>
         public string[] Without = [];
         /// <summary>Looks: a clip that has one of these labels stands at it.</summary>
         public string[] Looks = [];
@@ -141,7 +141,7 @@ sealed class NoticeFilm
         {
             if (!Within(part, look)) continue;
             string path = PathOf(symbol, part), name = NameOf(way, part);
-            if (Array.IndexOf(rules.Without, name) >= 0) continue;
+            if (Out(rules, way, part, name)) continue;
             bool added = add || part.Add;
             var around = under;
             if (part.Name != null && Array.IndexOf(rules.Moved, name) >= 0) holes[name] = around = canvas.NewLayer(under);
@@ -285,7 +285,7 @@ sealed class NoticeFilm
         {
             if (!Within(part, look)) continue;
             string path = PathOf(symbol, part), name = NameOf(way, part);
-            if (Array.IndexOf(rules.Without, name) >= 0) continue;
+            if (Out(rules, way, part, name)) continue;
             switch (KindOf(pics, part, path, name, rules, look))
             {
                 case Kind.Still when part.Pictures == null: pics.Get(path); break;
@@ -352,6 +352,9 @@ sealed class NoticeFilm
 
     /// <summary>The layer of a child the canvas draws; null when the clip has none.</summary>
     public DrawLayer Hole(string name) => holes.GetValueOrDefault(name);
+
+    static bool Out(Rules rules, string way, NativeSweep.Part part, string name) => rules.Without.Length > 0 && (Array.IndexOf(rules.Without, name) >= 0
+        || part.Name == null && Array.IndexOf(rules.Without, Join(way, "@" + part.Depth)) >= 0);
 
     static bool Turns(Rules rules, string way, NativeSweep.Part part, string name) => Array.IndexOf(rules.Loops, name) >= 0
         || part.Name == null && Array.IndexOf(rules.Loops, Join(way, "@" + part.Depth)) >= 0;
