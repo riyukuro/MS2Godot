@@ -26,7 +26,7 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
     readonly string coverSymbol, sealSymbol;
     readonly DrawLayer[] slots = new DrawLayer[TradeState.AllSlots], itemNames = new DrawLayer[TradeState.AllSlots];
     readonly DrawLayer[] covers = new DrawLayer[2], coverLights = new DrawLayer[2];
-    DrawLayer back, sweep, rows, mesoLight, mesoFront, typed, partnerMeso, fees, front, names, profiles, seal, sealLight, latches;
+    DrawLayer back, sweep, rows, mesoLight, mesoPulse, mesoFront, typed, partnerMeso, fees, front, names, profiles, seal, sealLight, latches;
     Part meso, lockButton, confirm, cancel, close;
     NativeFieldView field;
 
@@ -108,7 +108,7 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
         MakeGlow();
         partnerMeso = NewLayer();
         meso = NewPart(MyMeso, 0, DrawMeso);
-        mesoLight = NewLayer(); mesoFront = NewLayer();
+        mesoLight = NewLayer(); mesoPulse = NewLayer(true); mesoFront = NewLayer();
         typed = NewLayer();
         field = NewField(typed, win.Meso);
         fees = NewLayer();
@@ -231,8 +231,9 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
 
     void DrawMeso(Part p)
     {
-        mesoLight.Clear(); mesoFront.Clear();
+        mesoLight.Clear(); mesoPulse.Clear(); mesoFront.Clear();
         var at = At(TradeWindow.MyX, TradeWindow.MesoY);
+        if (win.Meso.Focused) { DrawPulse(mesoLight, mesoPulse, p.Symbol, MesoSize, at); return; }
         DrawPicture(p.Layer, MesoGround(pics, p.Symbol, 0), at);
         if (p.State != "default") DrawPicture(mesoLight, MesoLight(pics, p.Symbol), at);
         DrawPicture(mesoFront, MesoFront(pics, p.Symbol), at);
