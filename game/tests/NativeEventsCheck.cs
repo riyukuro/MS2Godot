@@ -281,6 +281,10 @@ public partial class NativeEventsCheck : Node
             Put(library); player.Advance(0.3); Is("the clip itself again", Told(t), "b");
             player.Stop();
         }
+        player.Play("loop"); player.Advance(0.3); player.Pause(); t.Clear(); player.Play(); player.Advance(0.3); Is("played on after a pause", Told(t), "b");
+        player.Pause(); player.Stop(); player.Play("loop"); player.Advance(0.1); Is("stopped, then played", Told(t), "start");
+        player.Play("once", 0, 0f); player.Advance(0.1); player.Advance(0.5); Is("held at its first frame", Told(t), "start");
+        player.Play("once", 0, 1f); player.Seek(0, true); player.Advance(0.3); Is("let go", Told(t), "a");
         player.Play("twice"); player.Advance(0.3); Is("equal texts", Told(t), "start start a a a A");
         player.Advance(1); Is("equal texts, the rest", Told(t), "a a a b end end");
         t.Follow(null);

@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 18:39:26 -0600
+Subject: [PATCH] ms2_pose: a clip played on after a pause goes on with its
+ event keys
+
+AnimationPlayer marks a paused clip that is played again as started, as it
+does a new play. The keys then came a second time from the clip's start. A
+clip that goes on exactly where it was held keeps its pass now; one that was
+stopped, or held at its first frame, begins a new one as before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ modules/ms2_pose/ms2_pose_events.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/modules/ms2_pose/ms2_pose_events.cpp b/modules/ms2_pose/ms2_pose_events.cpp
+index 37c67a3..1905f2d 100644
+--- a/modules/ms2_pose/ms2_pose_events.cpp
++++ b/modules/ms2_pose/ms2_pose_events.cpp
+@@ -139,6 +139,9 @@ void MS2EventTrack::animation_stepped(const Step &p_step) {
+ 	const bool other = known[0].animation != p_step.animation->get_instance_id();
+ 	const MS2EventKeys *keys = keys_of(p_step.animation, true);
+ 	if (p_step.started) {
++		if (!other && !first && p_step.from == mark && mark > p_step.start) { // paused there, and played on
++			return;
++		}
+ 		first = true;
+ 		mark = p_step.start;
+ 		return;
+-- 
+2.56.1
+
