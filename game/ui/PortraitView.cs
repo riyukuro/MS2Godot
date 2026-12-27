@@ -74,7 +74,7 @@ public sealed partial class PortraitView : Node
         pv.image = new SubViewport
         {
             Size = new Vector2I(ImageWidth, ImageHeight), TransparentBg = true, Disable3D = true,
-            RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Once,   // then DrawAt60
         };
         pv.image.AddChild(new Sprite2D
         {
@@ -97,7 +97,7 @@ public sealed partial class PortraitView : Node
             view = new SubViewport
             {
                 Size = new Vector2I(RenderWidth, ImageHeight), TransparentBg = true, OwnWorld3D = true,
-                RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+                RenderTargetUpdateMode = SubViewport.UpdateMode.Once,   // then DrawAt60
             };
             AddChild(view);
             AlphaSortGuard.Attach(view);
@@ -312,5 +312,24 @@ public sealed partial class PortraitView : Node
         var target = (skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(head)).Origin + new Vector3(0, HeadRaise, 0);
         var forward = copy.GlobalBasis.Z.Normalized();          // the model faces +Z (MS2 -Y)
         camera.LookAtFromPosition(target + forward * Distance, target, Vector3.Up);
+        DrawAt60(delta);
     }
+
+    double sinceDraw = DrawStep;
+    const double DrawStep = 1 / 60.0, DrawEarly = 0.002;
+
+    /// <summary>The two views draw 60 times a second, and with every frame below that: drawing both took the render thread
+    /// 0.4 to 0.6 ms a picture. A frame that comes up to <see cref="DrawEarly"/> too early still draws, so a game that runs at 60
+    /// keeps one picture a frame; the early part is taken off the next one.</summary>
+    void DrawAt60(double delta)
+    {
+        sinceDraw += delta;
+        if (sinceDraw < DrawStep - DrawEarly) return;
+        sinceDraw = Math.Clamp(sinceDraw - DrawStep, -DrawEarly, DrawStep);
+        Draws++;
+        view.RenderTargetUpdateMode = image.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+    }
+
+    /// <summary>How often the picture was drawn (tests).</summary>
+    public int Draws { get; private set; }
 }
