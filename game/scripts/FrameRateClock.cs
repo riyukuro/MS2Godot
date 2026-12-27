@@ -19,6 +19,12 @@ public partial class FrameRateClock : Node
         ProcessPriority = int.MinValue;
         if (StallRecorder.Enabled) AddChild(new StallRecorder());     // diagnostic, off unless MS2_STALL is set
         if (FirstUseCensus.Enabled) AddChild(new FirstUseCensus());     // diagnostic, off unless MS2_FIRSTUSE is set
+        if (OperatingSystem.IsWindows() && DisplayServer.GetName() != "headless")
+        {
+            var screens = new Godot.Timer { WaitTime = 1, Autostart = true, IgnoreTimeScale = true };
+            screens.Timeout += ScreenMode.FollowScreen;                 // nothing else tells the game that a monitor changed
+            AddChild(screens);
+        }
         GcRecorder.Start();                                             // diagnostic, off unless MS2_GCLOG is set
         if (MemProbe.Enabled) AddChild(new MemProbe());                 // diagnostic, off unless MS2_MEMPROBE is set
     }

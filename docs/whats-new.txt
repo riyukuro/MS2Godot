@@ -4,6 +4,10 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-27]
+en: Windows: full screen and full window no longer change the resolution of your desktop. The picture is scaled to the screen instead.
+ko: Windows: \uC804\uCCB4 \uD654\uBA74\uACFC \uC804\uCCB4 \uCC3D \uBAA8\uB4DC\uAC00 \uB354 \uC774\uC0C1 \uBC14\uD0D5 \uD654\uBA74\uC758 \uD574\uC0C1\uB3C4\uB97C \uBC14\uAFB8\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB300\uC2E0 \uD654\uBA74\uC744 \uBAA8\uB2C8\uD130 \uD06C\uAE30\uC5D0 \uB9DE\uCDB0 \uD45C\uC2DC\uD569\uB2C8\uB2E4.
+
 [2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.
 ko: \uAC8C\uC784 \uD30C\uC77C\uC5D0 \uADF8\uB9BC\uC774 \uC5C6\uB294 \uC544\uC774\uD15C\uC774 \uC774\uC81C \uBE48 \uCE78\uC73C\uB85C \uBCF4\uC774\uC9C0 \uC54A\uACE0 \uAE30\uBCF8 \uADF8\uB9BC\uC73C\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.

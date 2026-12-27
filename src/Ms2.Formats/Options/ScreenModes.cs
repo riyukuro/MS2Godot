@@ -5,8 +5,8 @@ namespace Ms2.Formats.Options;
 public readonly record struct DisplayMode(int Width, int Height, int Bpp);
 
 /// <summary>What the window service is asked to do: CWindowService::RecreateRenderer(bFullscreen, w, h) with
-/// m_bMaximize set first (FUN_1412642e0, gameoptionstruct.cpp:4049). The window goes borderless at 0,0 with the display
-/// switched to w x h when <see cref="Fullscreen"/> or <see cref="Maximize"/> is set, else it is a fixed window of w x h
+/// m_bMaximize set first (FUN_1412642e0, gameoptionstruct.cpp:4049). The client's window goes borderless at 0,0 with the
+/// display switched to w x h (here: covering the screen, the display mode left alone, <see cref="ScreenModes.Plan"/>) when <see cref="Fullscreen"/> or <see cref="Maximize"/> is set, else it is a fixed window of w x h
 /// (RecreateRenderer windowservice.cpp:257-288, ApplyWindowMode :291-375).</summary>
 public readonly record struct WindowRequest(bool Fullscreen, bool Maximize, int Width, int Height)
 {
@@ -18,7 +18,8 @@ public readonly record struct WindowRequest(bool Fullscreen, bool Maximize, int 
 /// What the game window is made into for a <see cref="WindowRequest"/> on a desktop whose display mode is not changed
 /// (<see cref="ScreenModes.Plan"/>); every field is set, so a window gets the same state whatever it was before.
 /// <paramref name="WmFullscreen"/>: the window manager's full-screen state (covers the panel and the taskbar; the window is the
-/// screen's size), the stand-in for the client's frameless popup at 0,0 of the display (windowservice.cpp:293-334).
+/// screen's size), on Linux the stand-in for the client's frameless popup at 0,0 of the display (windowservice.cpp:293-334);
+/// Windows has the popup itself.
 /// <paramref name="Width"/> x <paramref name="Height"/> is the window's client size; the content is drawn at
 /// <paramref name="ContentWidth"/> x <paramref name="ContentHeight"/> and scaled to it (0 x 0: drawn at the window's size).
 /// </summary>
@@ -148,26 +149,32 @@ public sealed class ScreenModes
     }
 
     /// <summary>
-    /// ApplyWindowMode (windowservice.cpp:291-375) on a desktop whose display mode stays as it is (Linux; the client switches it
-    /// with SetDisplayMode, :293-334, and restores it for the window, :337). Full screen (0) and full window (2) become the
-    /// window manager's full-screen state at the screen's size, which hides the panel and leaves no gap (a plain borderless
-    /// window is clamped to the work area by the window manager, so the panel stays and the content, scaled to what is left,
-    /// shows bars); the content is drawn at the requested w x h (a size equal to, lower or higher than the screen) and scaled
-    /// to the screen. Window (1) is a framed window of w x h clamped to the screen (:337-374), the content at its own size.
+    /// ApplyWindowMode (windowservice.cpp:291-375) on a desktop whose display mode stays as it is (not the client's, which
+    /// switches it with SetDisplayMode, :293-334, and restores it for the window, :337: a switch moves the desktop's
+    /// other windows, blacks out the monitor and a crash can leave it behind). Full screen (0) and full window (2) become a
+    /// window of the screen's size, the content drawn at the requested w x h (a size equal to, lower or higher than the
+    /// screen) and scaled to it. On Linux that is the window manager's full-screen state, which hides the panel and leaves no
+    /// gap (a plain borderless window is clamped to the work area by the window manager, so the panel stays and the content,
+    /// scaled to what is left, shows bars). On Windows (<paramref name="windows"/>) it is the client's own frameless popup,
+    /// topmost for the full screen and not for the full window (:293-334); on a monitor that is not the
+    /// <paramref name="primary"/> one, which the client never used, it is not topmost in either. Window (1) is a framed window of
+    /// w x h clamped to the screen (:337-374), the content at its own size.
     /// </summary>
-    public static WindowPlan Plan(WindowRequest r, int screenWidth, int screenHeight)
+    public static WindowPlan Plan(WindowRequest r, int screenWidth, int screenHeight, bool windows = false, bool primary = true)
     {
-        if (r.Borderless) return new WindowPlan(true, true, false, screenWidth, screenHeight, r.Width, r.Height);
+        if (r.Borderless) return new WindowPlan(!windows, true, windows && primary && !r.Maximize, screenWidth, screenHeight, r.Width, r.Height);
         var w = WindowedPlacement(r.Width, r.Height, screenWidth, screenHeight, 0, 0);
         return new WindowPlan(false, false, false, w.Width, w.Height, 0, 0);
     }
 
     /// <summary>
-    /// Linux deviation from <see cref="WindowedPlacement"/>: a framed window has to fit inside the work area (the screen less
-    /// its panels) with its frame, which the window manager enforces when it places a new window but not when it hands a window
-    /// back after the full-screen state: it keeps a client size of the whole screen, the frame then reaches past the screen's
-    /// edge and the compositor then runs it at about 2 frames a second (seen under kwin on XWayland, GitHub issue #10). Returns the client size clamped so that the
-    /// client plus the frame is at most the work area (at least 1 x 1).
+    /// Deviation from <see cref="WindowedPlacement"/>: a framed window has to fit inside the work area (the screen less its
+    /// panels or its task bar) with its frame. On Windows nothing else sees to it: a client size of the whole screen puts the
+    /// bottom of the game under the task bar and past the screen's edge. On Linux the window manager enforces it when it places
+    /// a new window but not when it hands a window back after the full-screen state: it keeps a client size of the whole
+    /// screen, the frame then reaches past the screen's edge and the compositor then runs it at about 2 frames a second (seen
+    /// under kwin on XWayland, GitHub issue #10). Returns the client size clamped so that the client plus the frame is at most
+    /// the work area (at least 1 x 1).
     /// </summary>
     public static (int Width, int Height) FitFramed(int width, int height, int workWidth, int workHeight, int frameWidth, int frameHeight)
         => (Math.Max(1, Math.Min(width, workWidth - frameWidth)), Math.Max(1, Math.Min(height, workHeight - frameHeight)));

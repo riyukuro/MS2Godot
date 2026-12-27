@@ -103,6 +103,7 @@ public class ScreenModesTests
     {
         Assert.That(ScreenModes.FitFramed(1920, 1080, 1920, 1080, 0, 28), Is.EqualTo((1920, 1052)));
         Assert.That(ScreenModes.FitFramed(1920, 1080, 1920, 1036, 2, 28), Is.EqualTo((1918, 1008)), "a panel takes part of the screen");
+        Assert.That(ScreenModes.FitFramed(1920, 1080, 1920, 1040, 16, 39), Is.EqualTo((1904, 1001)), "Windows: a task bar of 40 and the usual frame");
         Assert.That(ScreenModes.FitFramed(1280, 720, 1920, 1080, 0, 28), Is.EqualTo((1280, 720)));
         Assert.That(ScreenModes.FitFramed(1920, 1052, 1920, 1080, 0, 28), Is.EqualTo((1920, 1052)));
         Assert.That(ScreenModes.FitFramed(2560, 1440, 1920, 1080, 0, 28), Is.EqualTo((1920, 1052)));
@@ -139,6 +140,11 @@ public class ScreenModesTests
                 Assert.That((p.Width, p.Height), Is.EqualTo((sw, sh)), what + ": the window is the screen");
                 Assert.That((p.ContentWidth, p.ContentHeight), Is.EqualTo((r.Width, r.Height)), what + ": content at the asked size");
             }
+            // Windows: the same window and content; the client's popup in place of a window manager's state, topmost for the
+            // full screen on the primary monitor only
+            foreach (bool primary in new[] { true, false })
+                Assert.That(ScreenModes.Plan(r, sw, sh, windows: true, primary),
+                    Is.EqualTo(p with { WmFullscreen = false, TopMost = primary && ScreenModes.ModeOf(r) == 0 }), what + " on Windows");
             // from any earlier request and back: the plan is the request's alone
             foreach (var before in all)
             {

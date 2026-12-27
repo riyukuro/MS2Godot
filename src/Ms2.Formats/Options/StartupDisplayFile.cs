@@ -16,46 +16,46 @@ public static class StartupDisplayFile
 {
     /// <summary>The engine's window mode settings (DisplayServer::WindowMode): windowed and full screen.</summary>
     public const int ModeWindowed = 0, ModeFullscreen = 3;
-    /// <summary>Godot display/window/size/initial_position_type values: 1 = Center of Primary Screen, 3 = Center of Other Screen.</summary>
-    public const int PositionCenterPrimary = 1, PositionCenterOtherScreen = 3;
+    /// <summary>Godot display/window/size/initial_position_type values: 0 = Absolute (initial_position), 1 = Center of Primary Screen, 3 = Center of Other Screen.</summary>
+    public const int PositionAbsolute = 0, PositionCenterPrimary = 1, PositionCenterOtherScreen = 3;
 
     /// <summary>
     /// The file's text. <paramref name="screenMode"/> is the option's screen mode (0 full screen, 1 window, 2 full window),
     /// <paramref name="width"/> x <paramref name="height"/> its size, <paramref name="msaaIndex"/> its antialiasing index
     /// (<see cref="GraphicOptionTable.GetMultisampleValue"/>) and <paramref name="vsync"/> its vsync flag. The window is what
-    /// the game makes of the request once it runs: on Windows (<paramref name="windows"/>) the popup of w x h on the primary monitor
-    /// (topmost unless the full window, windowservice.cpp:293-334), elsewhere the plan of <see cref="ScreenModes.Plan"/> on a
-    /// screen of <paramref name="screenWidth"/> x <paramref name="screenHeight"/> (the window manager's full-screen state, or
-    /// the framed window of the size clamped to the screen and centred by the engine). <paramref name="pathTracing"/> (our own
+    /// the game makes of the request once it runs: the plan of <see cref="ScreenModes.Plan"/> on a screen of
+    /// <paramref name="screenWidth"/> x <paramref name="screenHeight"/>, which is the <paramref name="primary"/> one or not (on
+    /// Windows, <paramref name="windows"/>, the popup over the screen, elsewhere the window manager's full-screen state; or the
+    /// framed window). <paramref name="placed"/> is the client rectangle the game gives the window where it decides that itself
+    /// (Windows), in the engine's screen coordinates; without it the engine centres the window on the work area. <paramref name="pathTracing"/> (our own
     /// path tracing option) turns on the engine's path tracing switch, which the engine reads once as it starts (it makes its
     /// mesh buffers ray tracing inputs from then on); off, the file has no line for it and the engine keeps its default (off).
     /// </summary>
-    public static string Render(int screenMode, int width, int height, int msaaIndex, bool vsync, int screenWidth, int screenHeight, bool windows, bool pathTracing = false, int initialScreen = MonitorChoice.Primary)
+    public static string Render(int screenMode, int width, int height, int msaaIndex, bool vsync, int screenWidth, int screenHeight, bool windows, bool pathTracing = false, int initialScreen = MonitorChoice.Primary,
+        bool primary = true, (int X, int Y, int Width, int Height)? placed = null)
     {
         var r = new WindowRequest(screenMode == 0, screenMode == 2, width, height);
-        int mode, w, h;
-        bool borderless, top;
-        if (r.Borderless && windows)
-        {
-            (mode, w, h, borderless, top) = (ModeWindowed, r.Width, r.Height, true, !r.Maximize);
-        }
-        else
-        {
-            var plan = ScreenModes.Plan(r, screenWidth, screenHeight);
-            (mode, w, h, borderless, top) = (plan.WmFullscreen ? ModeFullscreen : ModeWindowed, plan.Width, plan.Height, plan.Borderless, plan.TopMost);
-        }
+        var plan = ScreenModes.Plan(r, screenWidth, screenHeight, windows, primary);
+        var (w, h) = placed is { } size ? (size.Width, size.Height) : (plan.Width, plan.Height);
         var inv = CultureInfo.InvariantCulture;
         var sb = new StringBuilder();
         sb.Append("; the window and renderer the game starts with, written from the saved options; the game rewrites this file\n");
         sb.Append("[display]\n\n");
-        sb.Append(inv, $"window/size/mode={mode}\n");
+        sb.Append(inv, $"window/size/mode={(plan.WmFullscreen ? ModeFullscreen : ModeWindowed)}\n");
         sb.Append(inv, $"window/size/window_width_override={w}\n");
         sb.Append(inv, $"window/size/window_height_override={h}\n");
-        sb.Append(inv, $"window/size/borderless={(borderless ? "true" : "false")}\n");
-        sb.Append(inv, $"window/size/always_on_top={(top ? "true" : "false")}\n");
-        // 1 = the middle of the primary screen (the engine's default); 3 = the middle of initial_screen (explicit monitor choice).
-        // Never an absolute position: on Windows that is relative to the top-left of the whole desktop, not the monitor's.
-        if (initialScreen >= 0)
+        sb.Append(inv, $"window/size/borderless={(plan.Borderless ? "true" : "false")}\n");
+        sb.Append(inv, $"window/size/always_on_top={(plan.TopMost ? "true" : "false")}\n");
+        // 1 = the middle of the primary screen (the engine's default); 3 = the middle of initial_screen (explicit monitor choice);
+        // the middle is the work area's, so a window the game places on the screen itself has its absolute position (relative to
+        // the top-left of the whole desktop, as the engine reports it). When the monitors changed since, the engine keeps the
+        // window on a screen that is there and the game moves it as it starts.
+        if (placed is { } at)
+        {
+            sb.Append(inv, $"window/size/initial_position_type={PositionAbsolute}\n");
+            sb.Append(inv, $"window/size/initial_position=Vector2i({at.X}, {at.Y})\n");
+        }
+        else if (initialScreen >= 0)
         {
             sb.Append(inv, $"window/size/initial_position_type={PositionCenterOtherScreen}\n");
             sb.Append(inv, $"window/size/initial_screen={initialScreen}\n");
