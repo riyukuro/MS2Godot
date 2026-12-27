@@ -115,6 +115,17 @@ public class CreatePartDragTests
         Assert.That((p.Look.ValuesOf(id).X, p.Look.ValuesOf(id).Y), Is.EqualTo((x, y)));
     }
 
+    [Test, GameData]
+    public void ARequestRefusedAtOnceLeavesThePageOpen()
+    {
+        var p = new Page();
+        p.C.CreateRequested += _ => p.C.CreateRefused();
+        Assert.That(p.C.SubmitName("Someone"), Is.True);
+        Assert.That(p.C.State, Is.EqualTo(1));
+        Assert.That(p.C.SubmitName("Someone"), Is.True, "and it can be asked for again");
+        Assert.That(p.Sent, Has.Count.EqualTo(2));
+    }
+
     /// <summary>The global client names the slot (WriteItemInfo), and its movie finds the skin's cells and hidden row by it.</summary>
     [Test, GameData]
     public void TheRowsNameTheirSlot()

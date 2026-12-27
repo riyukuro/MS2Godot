@@ -1036,20 +1036,25 @@ public partial class GameFlow : Node
         }
     }
 
-    /// <summary>OnCreateCharacterAnswer: a refusal shows the message its kind picks (the create screen stays).</summary>
+    /// <summary>OnCreateCharacterAnswer: a refusal shows the message its kind picks (the create screen stays). The page takes nothing until
+    /// the answer, so another request still in flight is waited for, and one that is never answered ends as a system error; the client's
+    /// page stays shut then.</summary>
     async void CreateLive(Net.LiveSession live, CreateCharacter request)
     {
+        while (live.Busy) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (Current != State.Create) return;
         var e = await live.CreateAsync(request);
         if (e == null)
         {
-            if (live.LastRefusal is { } r)
+            var r = live.LastRefusal;
+            if (r != null || !LostWithLogin(live))
             {
-                var text = Net.CreateRefusalText.For(r.Kind, r.Message, CommonStrings(), live.CharacterLimit > 0 ? live.CharacterLimit : 6,
+                int kind = r?.Kind ?? 0;
+                var text = Net.CreateRefusalText.For(kind, r?.Message ?? "", CommonStrings(), live.CharacterLimit > 0 ? live.CharacterLimit : 6,
                     live.CharacterCount.Limit);
                 // the page answers first (failCreate, state 1, a name error into the name box); other refusals: a message box
-                if (!CharacterCreateScene.CreateFailed(r.Kind, text)) ShowNotice(text);
+                if (!CharacterCreateScene.CreateFailed(kind, text)) ShowNotice(text);
             }
-            else LostWithLogin(live);
             return;
         }
         Ms2.Ui.Hud.MessageBoxQueue.Next();   // vfunc_79: the create answer closes the name box (FUN_14151f200)
@@ -1093,7 +1098,7 @@ public partial class GameFlow : Node
         {
             // UICharacterCreateDialog::OnCreate / FUN_1418e6430 return at once unless m_nState == 1; the request sets it to 3
             // until the answer (uicameraeditdialog.cpp:1719, 2123, 2141), so a second click while one is pending does nothing.
-            if (!live.Busy) CreateLive(live, request);
+            CreateLive(live, request);
             return;
         }
         int subJob1 = 0;

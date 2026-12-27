@@ -194,10 +194,10 @@ public sealed partial class CharacterCreateController : UiController, IItemDragE
         if (CheckName(name) is { } error) { NameError?.Invoke(error); return false; }
         drag?.Stop();   // the request and the character's picture take the look as it is
         var packet = Look.Packet(name, (int)elapsed);
-        CreateRequested?.Invoke(packet);
         state = 3;
         if (Native is { } n) n.SetBusy(true);
         else Host.Invoke(Host.Entity, "requestCreate");
+        CreateRequested?.Invoke(packet);    // last: an answer at once opens the page again
         return true;
     }
 
