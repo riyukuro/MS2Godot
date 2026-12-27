@@ -72,6 +72,13 @@ public sealed partial class TouchCorner : Node2D
 
     /// <summary>The mark's place on the menu's icon, in the entry's units; empty when the data's entries have no place for one.</summary>
     internal Rect2 MarkBox => MarkOn(menu.Button);
+    /// <summary>The room of the words under the emotes' entry, in the entry's units.</summary>
+    internal Rect2 EmoteWords()
+    {
+        if (caption == null || string.IsNullOrEmpty(emotes.Words)) return default;
+        float wide = text.WholeWidth(caption, emotes.Words);
+        return new Rect2(captionBox.GetCenter().X - wide / 2f, captionBox.Position.Y, wide, captionBox.Size.Y);
+    }
     Rect2 MarkOn(Vector2 button) => markBox.Size == default ? default : new Rect2(button + markBox.Position, markBox.Size);
 
     public void HideMenu() => menu.Hide();
@@ -82,10 +89,11 @@ public sealed partial class TouchCorner : Node2D
     {
         public readonly TouchPaint Item;
         public Vector2 Button { get; private set; }
+        public string Words { get; private set; }
         readonly TouchCorner on;
         readonly List<Texture2D> pages = new();
         NativeSkin icon;
-        string layer, words;
+        string layer;
         bool wantsLook;
 
         public Entry(TouchCorner on, string name) => (this.on, Item) = (on, new TouchPaint(name, Draw) { Visible = false });
@@ -95,10 +103,10 @@ public sealed partial class TouchCorner : Node2D
         public void Show(Vector2 at, float scale, Vector2 buttonAt, string layerName, string caption, bool sign)
         {
             if (layer != layerName) icon = string.IsNullOrEmpty(layerName) ? null : on.art.Bake(Icon, IconName + layerName);
-            bool same = Item.Visible && Item.Position == at && Item.Scale.X == scale && Button == buttonAt && layer == layerName && words == caption && wantsLook == sign;
+            bool same = Item.Visible && Item.Position == at && Item.Scale.X == scale && Button == buttonAt && layer == layerName && Words == caption && wantsLook == sign;
             if (same) return;
             (Item.Position, Item.Scale, Item.Visible) = (at, new Vector2(scale, scale), true);
-            (Button, layer, words, wantsLook) = (buttonAt, layerName, caption, sign);
+            (Button, layer, Words, wantsLook) = (buttonAt, layerName, caption, sign);
             Item.QueueRedraw();
         }
 
@@ -110,7 +118,7 @@ public sealed partial class TouchCorner : Node2D
             text.Follow(Item);
             // the entries' captions stand at the foot of their fields
             float down = caption == null ? 0f : Mathf.Max(0f, box.Size.Y - 4f - on.assets.LineRatios(caption.FontClass).Height * caption.Size);
-            if (caption != null) text.Draw(Item.GetCanvasItem(), caption, words, new Rect2(box.Position + new Vector2(0f, down), box.Size), FieldStart, Vector2.One, caption.Color, pages);
+            if (caption != null) text.Draw(Item.GetCanvasItem(), caption, Words, new Rect2(box.Position + new Vector2(0f, down), box.Size), FieldStart, Vector2.One, caption.Color, pages);
             TextPainter.End();
             if (!wantsLook) return;
             var at = on.MarkOn(Button);
