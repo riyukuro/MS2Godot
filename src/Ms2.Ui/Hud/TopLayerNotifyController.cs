@@ -46,7 +46,15 @@ public sealed class TopLayerNotifyController : UiController
     /// </summary>
     public void ShowMessage(string text, int type)
     {
-        text ??= "";
+        Begin(text ?? "", type);
+        MessageShown?.Invoke(text ?? "");
+    }
+
+    /// <summary>Ours: a new announcement, once, for the reading aloud of notices.</summary>
+    public event Action<string> MessageShown;
+
+    void Begin(string text, int type)
+    {
         if (Loaded)
         {
             (shown, shownAt, shownMs) = (text, TickMs(), type);
@@ -69,7 +77,7 @@ public sealed class TopLayerNotifyController : UiController
     {
         base.OnLoadComplete();
         Native = PartHost == null ? null : new NativeTopLayerNotify(Host, PartHost.Entity, () => TickMs()) { Gone = Hide };
-        if (pendingText.Length != 0) ShowMessage(pendingText, pendingType);
+        if (pendingText.Length != 0) Begin(pendingText, pendingType);
     }
 
     /// <summary>Before the announcement goes from the movie to the engine or back while it shows: the next load takes it up where it

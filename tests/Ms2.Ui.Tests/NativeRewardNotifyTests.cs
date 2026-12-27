@@ -304,4 +304,112 @@ public class NativeRewardNotifyTests
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) { rig.Now += 16; rig.C.Update(); n.Step(); } }), Is.Zero);
         Assert.That(marks, Is.Zero);
     }
+
+    /// <summary>The button takes the mouse while a level toast shows, and lets it through before and after.</summary>
+    [Test, GameData]
+    public void TheButtonIsUnderTheMouseOnlyWhileItShows()
+    {
+        var rig = new Rig(native: true);
+        var n = rig.C.Native;
+        int pressed = 0;
+        n.Pressed += () => pressed++;
+        void ClickAt(double y)
+        {
+            var at = (AsDisplayObject)rig.H.Entity;
+            var p = rig.H.Player;
+            p.Tick();
+            p.MouseMove(at.x + NativeRewardNotify.Button.X + 20, at.y + y);
+            p.MouseButton(true);
+            p.MouseButton(false);
+        }
+        double middle = NativeRewardNotify.Button.Y + 15, above = NativeRewardNotify.Button.Y - 10;
+        ClickAt(middle);
+        Assert.That(pressed, Is.Zero, "nothing shows");
+        Item(20300327)(rig);
+        rig.Run(30);
+        ClickAt(middle);
+        Assert.That(pressed, Is.Zero, "a toast without the button");
+        Done(rig);
+        rig.Run(400);
+        Up(rig);
+        rig.Run(30);
+        Assert.That(n.HasButton, Is.True);
+        ClickAt(above);
+        Assert.That(pressed, Is.Zero, "above it");
+        n.Reach = 65;
+        ClickAt(above);
+        Assert.That(pressed, Is.EqualTo(1), "a finger's reach, given while it shows");
+        rig.Run(400);
+        Assert.That(n.HasButton, Is.False);
+        ClickAt(middle);
+        Assert.That(pressed, Is.EqualTo(1), "the toast is gone");
+    }
+
+    /// <summary>The press opens the skill book, which ends the toast itself: the next one waiting is not passed over.</summary>
+    [Test, GameData]
+    public void ThePressEndsOneToastAlsoWhenTheBookOpensAtOnce()
+    {
+        var rig = new Rig(native: true);
+        var n = rig.C.Native;
+        n.Pressed += () => n.SkillBook(true);
+        Up(rig);
+        Item(20300327)(rig);
+        rig.Run(30);
+        Assert.That(n.HasButton, Is.True);
+        rig.Click();
+        Assert.That(n.Shown, Is.Not.Null, "the item's toast is the next one");
+        Assert.That(n.HasButton, Is.False);
+    }
+
+    [Test, GameData]
+    public void LeavingTheButtonLetsGoOfIt()
+    {
+        var rig = new Rig(native: true);
+        var n = rig.C.Native;
+        Up(rig);
+        rig.Run(30);
+        var p = rig.H.Player;
+        var at = (AsDisplayObject)rig.H.Entity;
+        void Move(double y) => p.MouseMove(at.x + NativeRewardNotify.Button.X + 20, at.y + y);
+        p.Tick();
+        Move(NativeRewardNotify.Button.Y + 15);
+        n.Drawn();
+        Move(NativeRewardNotify.Button.Y + 17);
+        Assert.That((n.Hovered, n.Held, n.Dirty), Is.EqualTo((true, false, false)), "nothing new within it");
+        p.MouseButton(true);
+        Assert.That(n.Held, Is.True);
+        Move(-300);
+        Assert.That((n.Hovered, n.Held), Is.EqualTo((false, false)));
+        p.MouseButton(false);
+    }
+
+    /// <summary>A toast after a long pause begins at its beginning.</summary>
+    [Test, GameData]
+    public void NothingOfAPauseIsCaughtUp()
+    {
+        var rig = new Rig(native: true);
+        var n = rig.C.Native;
+        n.Step();
+        for (int i = 0; i < 50; i++) { rig.Now += 100; n.Step(); }
+        Item(20300327)(rig);
+        rig.C.Update();
+        int first = n.Shown.Frame;
+        rig.Now += 17;
+        n.Step();
+        Assert.That(n.Shown.Frame - first, Is.EqualTo(1));
+    }
+
+    [Test, GameData]
+    public void TheSameTitleAgainIsNotDrawnAgain()
+    {
+        var rig = new Rig(native: true);
+        var n = rig.C.Native;
+        Message(rig);
+        rig.Run(200);
+        n.Drawn();
+        n.Say(n.Shown.Text);
+        Assert.That(n.Dirty, Is.False);
+        n.Say("another");
+        Assert.That(n.Dirty, Is.True);
+    }
 }

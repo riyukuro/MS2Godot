@@ -23,6 +23,10 @@ en: With a larger text size, whisper notes and notices grow with their text inst
 ko: \uAE00\uC790 \uD06C\uAE30\uB97C \uD0A4\uC6B0\uBA74 \uADD3\uC18D\uB9D0 \uCABD\uC9C0\uC640 \uC54C\uB9BC\uB3C4 \uAE00\uC790\uC5D0 \uB9DE\uAC8C \uCEE4\uC838\uC11C \uAE00\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: The wallet and the choice between keyboard and mouse are drawn by the engine; on phones the wallet is a list whose rows open.
 ko: \uC9C0\uAC11\uACFC \uD0A4\uBCF4\uB4DC\u00B7\uB9C8\uC6B0\uC2A4 \uC870\uC791 \uC120\uD0DD \uCC3D\uC744 \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uC9C0\uAC11\uC774 \uB20C\uB7EC\uC11C \uD3BC\uCE58\uB294 \uBAA9\uB85D\uC785\uB2C8\uB2E4.
+en: Read notices aloud: announcements, the scrolling line, gifts and notes of bosses are read too.
+ko: \uC54C\uB9BC \uC77D\uC5B4 \uC8FC\uAE30: \uACF5\uC9C0, \uD750\uB974\uB294 \uD55C \uC904 \uC54C\uB9BC, \uC120\uBB3C\uACFC \uBCF4\uC2A4\uC758 \uCABD\uC9C0\uB3C4 \uC77D\uC5B4 \uC90D\uB2C8\uB2E4.
+en: Reward toasts: a long name is drawn smaller instead of being cut at the edge.
+ko: \uBCF4\uC0C1 \uC54C\uB9BC: \uAE34 \uC774\uB984\uC740 \uB05D\uC774 \uC798\uB9AC\uC9C0 \uC54A\uACE0 \uC791\uC740 \uAE00\uC790\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.

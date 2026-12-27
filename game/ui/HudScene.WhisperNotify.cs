@@ -26,6 +26,7 @@ public partial class HudScene
                 ProfileImage = (id, picture) => images.Path(id, picture, true),     // FUN_141028be0(id, picture, 1, "")
                 ProfileImagePath = key => images.ProfileImagePath(key, false),      // GetProfileImagePath(key, 0)
             };
+            whisperNotify.MessageShown += text => { if (!Settings.StreamerMode) GameTts.SpeakNotice(text); };    // hidden then: nor is a name said
             whisperNotifyMovie = NewWhisperNotify();
         }
         ui.AddChild(whisperNotifyMovie);
