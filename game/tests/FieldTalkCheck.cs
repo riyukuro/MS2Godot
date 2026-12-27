@@ -306,6 +306,17 @@ public partial class FieldTalkDriver : Node
         talk.OnCallback("onClickEnd", []);
         await Seconds(.6);
         Check(talk.IsClosed, "small: it does not close");
+
+        // a talk that starts while the last one leaves
+        talk = await OpenSmall();
+        talk.OnCallback("onClickEnd", []);
+        await Frames(1);
+        Check(talk.CloseRuns, "small: it has no closing motion");
+        talk.StartQuestTalk(Wildflower);
+        await Seconds(1);
+        Check(SmallDialog?.SmallTalk != null && !talk.IsClosed && !talk.CloseRuns, "small: a talk started while the last one leaves is lost");
+        talk.OnCallback("onClickEnd", []);
+        await Seconds(.6);
     }
 
     static Vector2 SmallAt(PopupTalkSpot button)

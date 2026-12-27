@@ -38,6 +38,16 @@ public partial class FieldTalkDriver
         }
         await Press();
 
+        // the option switched while a page leaves: it goes, and does not come again
+        await Page("last", two, true, 4);
+        await Tap(Box(Now().Native, Spot.Ok).GetCenter());
+        Check(Now().Native?.Leaving == true, "book: a tap does not send it away");
+        Mode(true);
+        await Seconds(1.5);
+        Check(!hud.ChapterBookUp, "book: the option brings back a page that was leaving");
+        Mode(false);
+        await Seconds(.5);
+
         ChapterBookController Now() => (ChapterBookController)Get("chapterBook");
         MovieDialog Dialog() => (MovieDialog)Get("chapterBookMovie");
         Rect2 Box(NativeChapterBook part, Spot spot) => part.PlaceOf(spot) is var b ? OnScreen(Dialog(), b.X, b.Y, b.W, b.H) : default;

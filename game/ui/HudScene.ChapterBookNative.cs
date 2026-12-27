@@ -40,7 +40,7 @@ public partial class HudScene
     /// <summary>The option was switched, or the pictures are missing: the page that is up comes again in the other form.</summary>
     void ShowChapterBookForm()
     {
-        if (!ChapterBookUp || chapterBook == null) return;
+        if (!ChapterBookUp || chapterBook is null or { Native.Leaving: true }) return;     // a page on its way out goes in its own form
         if (ChapterBookArt() != null == (chapterBook.PartHost != null)) return;
         ShowChapterBook(Math.Max(chapterBook.Prologue, chapterBook.Epilogue), chapterBook.Epilogue != 0);
     }

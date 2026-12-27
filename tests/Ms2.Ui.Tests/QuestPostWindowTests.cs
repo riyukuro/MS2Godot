@@ -55,6 +55,10 @@ public class QuestPostWindowTests
         w.MouseGone();
         w.MouseUp(x, y);
         w.MouseUp(x, y);
+        w.SetRows(Quests(20));
+        w.MouseDown(x, y);
+        w.Wheel(x, y, -1);
+        w.MouseUp(x, y);
         Assert.That(picked, Is.Empty);
     }
 
