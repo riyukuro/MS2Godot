@@ -310,7 +310,8 @@ public class LoginWindowTests
                 if (p.Tap != null) Assert.That(Math.Min(p.Box.W, p.Box.H), Is.GreaterThanOrEqualTo(w.M.Tap), p.Name);
                 foreach (var t in p.Texts) Assert.That(t.X, Is.InRange(p.Box.X - 1, p.Box.Right), $"{p.Name}: {t.Text}");
             }
-            for (int i = 0; i < parts.Count; i++) for (int k = i + 1; k < parts.Count; k++)
+            Assert.That((parts[0].Kind, parts[0].Look, parts[0].Box), Is.EqualTo((PhoneKind.Panel, PhoneLook.Card, w.Card.Box)), "the words stand on a card, not on the picture behind");
+            for (int i = 1; i < parts.Count; i++) for (int k = i + 1; k < parts.Count; k++)
                 Assert.That(parts[i].Box.Meets(parts[k].Box), Is.False, $"{parts[i].Name} over {parts[k].Name}");
             Assert.That(w.PasswordBox.Bottom, Is.LessThanOrEqualTo(s.Height - keyboard), "what is written is seen");
         }

@@ -26,7 +26,7 @@ public sealed class PhoneLoginWindow : PhoneWindow
     public PhoneLoginWindow(PhoneKit kit) : base(kit, dims: false)
     {
         card = AddArea("card", 0, 0);
-        (card.Look, card.Hidden) = (PhoneLook.Card, true);
+        card.Hidden = true;
         View.Changed = what =>
         {
             if ((what & LoginMarks.Pose) != 0) { if (card.Hidden != View.Gone) Place(); Posed(); }
@@ -107,6 +107,8 @@ public sealed class PhoneLoginWindow : PhoneWindow
         if (a != card) return;
         a.Parts.Clear();
         if (a.Hidden) return;
+        // the words stand on it, not on the picture behind
+        a.Parts.Add(new PhonePart { Name = "ground", Kind = PhoneKind.Panel, Look = PhoneLook.Card, Box = card.Box });
         Field("id", IdKey, 0, View.Id, IdBox, false);
         Field("password", PasswordKey, 1, View.Password, PasswordBox, true);
         var row = Row(2);
