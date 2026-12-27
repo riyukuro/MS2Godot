@@ -27,6 +27,21 @@ public class ScreenModesTests
         Assert.That((g.ResolutionIndex, g.Width, g.Height), Is.EqualTo((3, 1280, 720)), "no usable row leaves the option");
     }
 
+    // topmost wanted, the game has the focus (null: nobody), topmost now, just restyled, an ordinary window in front
+    [TestCase(true, true, false, false, false, WindowStep.TopMost, TestName = "back in the game: above all windows again")]
+    [TestCase(true, true, true, false, false, WindowStep.Stay, TestName = "in the game and above already: nothing is touched")]
+    [TestCase(true, false, true, false, true, WindowStep.BehindActive, TestName = "another program comes in front")]
+    [TestCase(true, false, true, false, false, WindowStep.BelowTopMost, TestName = "the Windows key or the desktop: only no longer topmost")]
+    [TestCase(true, false, false, false, true, WindowStep.Stay, TestName = "behind already: nothing is touched")]
+    [TestCase(true, false, false, true, true, WindowStep.BehindActive, TestName = "a style change without the focus goes behind again")]
+    [TestCase(false, false, false, true, true, WindowStep.BehindActive, TestName = "also a window that is never topmost")]
+    [TestCase(false, false, true, false, true, WindowStep.Stay, TestName = "a window another tool made topmost stays so")]
+    [TestCase(false, true, false, false, false, WindowStep.Stay, TestName = "the full window is never topmost")]
+    [TestCase(true, null, true, false, false, WindowStep.Stay, TestName = "nobody has the focus: topmost stays")]
+    [TestCase(true, null, false, true, false, WindowStep.Stay, TestName = "nobody has the focus: it does not come up")]
+    public void TopMostOnlyWithTheFocus(bool topMost, bool? active, bool isTopMost, bool restyled, bool ordinaryFront, WindowStep step)
+        => Assert.That(ScreenModes.Stack(topMost, active, isTopMost, restyled, ordinaryFront), Is.EqualTo(step));
+
     [Test]
     public void AStoredSizeTheAdapterLacksStartsAt1024x768()
     {
@@ -88,6 +103,18 @@ public class ScreenModesTests
         Assert.That(new ScreenModes(new[] { new DisplayMode(800, 600, 32) }).Switch(g, 1, 0, out _), Is.Null);
     }
 
+    /// <summary>A display that is put back is the window a start makes of it: by its size, whatever the row says.</summary>
+    [TestCase(1, 3, 1280, 720, false, false, 1280, 720)]
+    [TestCase(0, 0, 1280, 720, true, false, 1280, 720, TestName = "Back_TheRowIsAnotherSize")]
+    [TestCase(2, 99, 1280, 720, true, true, 1280, 720, TestName = "Back_NoSuchRow")]
+    [TestCase(2, 99, 1111, 777, true, true, 1024, 768, TestName = "Back_NoSuchSize")]
+    public void ADisplayGoesBackByItsSize(int mode, int row, int w, int h, bool full, bool fullWindow, int toW, int toH)
+    {
+        var g = new GameOption.Graphic { ScreenMode = 1, ResolutionIndex = 1, Width = 1024, Height = 768 };
+        Assert.That(List().Back(g, mode, row, w, h), Is.EqualTo(new WindowRequest(full, fullWindow, toW, toH)));
+        Assert.That((g.ScreenMode, g.ResolutionIndex, g.Width, g.Height), Is.EqualTo((mode, row, w, h)), "stored as it was");
+    }
+
     [Test]
     public void WindowedPlacementClampsAndCentres()
     {
@@ -103,6 +130,7 @@ public class ScreenModesTests
     {
         Assert.That(ScreenModes.FitFramed(1920, 1080, 1920, 1080, 0, 28), Is.EqualTo((1920, 1052)));
         Assert.That(ScreenModes.FitFramed(1920, 1080, 1920, 1036, 2, 28), Is.EqualTo((1918, 1008)), "a panel takes part of the screen");
+        Assert.That(ScreenModes.FitFramed(1920, 1080, 1920, 1040, 16, 39), Is.EqualTo((1904, 1001)), "Windows: a task bar of 40 and the usual frame");
         Assert.That(ScreenModes.FitFramed(1280, 720, 1920, 1080, 0, 28), Is.EqualTo((1280, 720)));
         Assert.That(ScreenModes.FitFramed(1920, 1052, 1920, 1080, 0, 28), Is.EqualTo((1920, 1052)));
         Assert.That(ScreenModes.FitFramed(2560, 1440, 1920, 1080, 0, 28), Is.EqualTo((1920, 1052)));
@@ -139,6 +167,11 @@ public class ScreenModesTests
                 Assert.That((p.Width, p.Height), Is.EqualTo((sw, sh)), what + ": the window is the screen");
                 Assert.That((p.ContentWidth, p.ContentHeight), Is.EqualTo((r.Width, r.Height)), what + ": content at the asked size");
             }
+            // Windows: the same window and content; the client's popup in place of a window manager's state, topmost for the
+            // full screen on the primary monitor only
+            foreach (bool primary in new[] { true, false })
+                Assert.That(ScreenModes.Plan(r, sw, sh, windows: true, primary),
+                    Is.EqualTo(p with { WmFullscreen = false, TopMost = primary && ScreenModes.ModeOf(r) == 0 }), what + " on Windows");
             // from any earlier request and back: the plan is the request's alone
             foreach (var before in all)
             {

@@ -125,7 +125,8 @@ public partial class GameFlow : Node
         Ui.HudScene.SystemMenuSelectCharacter += onSelectCharacter;
 
         // UIMessageBox::HandleGameexitButton(0) (@0x1419fb480, uimessagebox.cpp:1225-1237):
-        // SendRequestQuitAndDisconnect (RequestQuit(1) + close socket), restore display mode, then exit.
+        // SendRequestQuitAndDisconnect (RequestQuit(1) + close socket), then exit; the client also
+        // restores the display mode, which this game never changes.
         onGameExit = QuitNow;
         Ui.MessageBoxLayer.GameExit += onGameExit;
         Ui.MessageBoxLayer.MaintenanceExit += onGameExit;   // HandleMaintenanceExitButton: the same quit (uimessagebox.cpp:1515-1519)
@@ -261,15 +262,14 @@ public partial class GameFlow : Node
         QuitWithoutSend();
     }
 
-    /// <summary>WM_DESTROY (windowservice.cpp:786-791): restore the display mode and post the quit message; no packet.</summary>
+    /// <summary>WM_DESTROY (windowservice.cpp:786-791): post the quit message; no packet.</summary>
     void QuitWithoutSend()
     {
         GameTts.Stop();
-        DisplayNative.RestoreDisplayMode();
         GetTree().Quit(0);
     }
 
-    /// <summary>WindowService WM_CLOSE and WM_DESTROY (windowservice.cpp:772-791): restore display mode; outside Login
+    /// <summary>WindowService WM_CLOSE and WM_DESTROY (windowservice.cpp:772-791): outside Login
     /// show the "gameexit" confirm box instead of exiting immediately.</summary>
     public override void _Notification(int what)
     {
@@ -279,12 +279,7 @@ public partial class GameFlow : Node
                 SceneIdFor(Current),
                 CommonStrings(),
                 Ui.MessageBoxLayer.Instance != null,
-                DisplayNative.RestoreDisplayMode,
                 QuitWithoutSend);
-        }
-        else if (what == NotificationPredelete)
-        {
-            DisplayNative.RestoreDisplayMode();
         }
         else if (what == NotificationApplicationFocusIn || what == NotificationApplicationFocusOut
             || what == NotificationWMWindowFocusIn || what == NotificationWMWindowFocusOut)
@@ -305,7 +300,6 @@ public partial class GameFlow : Node
         MusicController.ResetShared();   // WorldService::OnShutdown (worldservice_1.cpp:10583) -> CSoundEventMgr::ResetMusicState
         FieldAudio.ResetSession();   // and no music read ahead is kept
         SelectedLoginBgDay = null;
-        DisplayNative.RestoreDisplayMode();
         NifCache.Clear();   // CNifLoadingService::OnShutdown: ClearTextureCache, ClearNifCache (@0x141555e90)
         UiBridge.ToHost -= OnHost;
         CharacterCreateScene.CharacterCreated -= OnCreated;

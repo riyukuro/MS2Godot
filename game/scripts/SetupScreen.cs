@@ -3,7 +3,8 @@ using Godot;
 namespace Ms2Godot;
 
 /// <summary>
-/// Main scene. When the data folder and nif.xml are configured it hands over to the field scene; otherwise it asks for the
+/// Main scene. When the data folder and nif.xml are configured it hands over to the field scene; otherwise, and once
+/// for a Data folder found beside the executable, which it then names and offers to change, it asks for the
 /// client's Data folder (and for nif.xml only when neither the submodule nor the shipped copy next to the executable is
 /// found, or an explicit override is invalid) and saves the choice to user://settings.cfg. Then, when the UI code for this
 /// client's Gfx.m2d is not built yet, it builds it with a progress bar (<see cref="UiCode"/>), loads it and goes on.
@@ -64,7 +65,7 @@ public partial class SetupScreen : Control
         }
         RunFiles.Check();       // a server's own files that cannot be used: those of all servers, and the list says why
         if (PhoneStores() is { } stores && !PhoneReady(stores)) { ShowPhoneFiles(stores); return; }
-        if (Settings.Ready) { StartReady(); return; }
+        if (Settings.Ready && !AskFoundData) { StartReady(); return; }
         dataDir = Settings.CommonDataDir;       // what is chosen here is for every start
         nifPath = Settings.NifXml;
         showNifRow = Settings.BundledNifXml == null || Settings.NifProblem(nifPath) != null;
@@ -140,7 +141,7 @@ public partial class SetupScreen : Control
         backdrop = new StartupBackdrop(showProgress: !ask && !quick);
         AddChild(backdrop);
         if (ask) ShowLanguagePick(() => ThenQuickSetup(() => PrepareUiCode(false)));
-        else if (quick) ThenQuickSetup(() => PrepareUiCode(false));
+        else if (quick) CallDeferred(nameof(QuickSetupThenUiCode));      // the root takes no new child while this node is entering
         else CallDeferred(nameof(PrepareUiCode), false);
     }
 
@@ -209,16 +210,27 @@ public partial class SetupScreen : Control
         Settings.InvalidateNifXml();
     }
 
+    /// <summary>The page shows for the game files found beside the executable, with that folder filled in, until the player has started
+    /// with them. Without it they would neither see which files the game took nor have a place to take others.</summary>
+    static bool AskFoundData => RunFiles.Folder == null && Settings.AskFoundData;
+
+    bool IsFoundData => Settings.CommonDataSource == Ms2.Ui.Launch.DataFolderSource.Beside && Ms2.Ui.Launch.GameFolder.Same(dataDir, Settings.CommonDataDir);
+
     void Refresh()
     {
         var dp = Settings.DataProblem(dataDir);
         var np = Settings.NifProblem(nifPath);
         dataLabel.Text = string.IsNullOrEmpty(dataDir) ? "(not set)" : dataDir;
         if (nifLabel != null) nifLabel.Text = string.IsNullOrEmpty(nifPath) ? "(not set)" : nifPath;
-        if (pending == null) status.Text = dp != null ? "Data folder: " + dp : np != null ? "nif.xml: " + np : "Ready.";
+        if (pending == null) status.Text = dp != null ? "Data folder: " + dp : np != null ? "nif.xml: " + np
+            : IsFoundData ? FoundText() : "Ready.";
         start.Disabled = dp != null || np != null;
         if (download != null) download.Disabled = pending != null;
     }
+
+    static string FoundText() => Settings.SavedDataDir is { Length: > 0 } gone
+        ? string.Format(Ms2.Ui.Launch.LaunchText.Of(Ms2.Ui.Launch.LaunchText.FilesInstead), gone)
+        : Ms2.Ui.Launch.LaunchText.Of(Ms2.Ui.Launch.LaunchText.FilesBeside);
 
     void StartDownload()
     {
@@ -255,7 +267,8 @@ public partial class SetupScreen : Control
     {
         bool hadSettings = Godot.FileAccess.FileExists(Settings.UserConfig);
         bool hadGameOption = System.IO.File.Exists(GameOptions.FilePath);
-        var err = Settings.Save(dataDir, showNifRow ? nifPath : null);
+        var err = Settings.Save(Ms2.Ui.Launch.DataFolderLookup.ToSave(dataDir, Settings.CommonDataDir, Settings.CommonDataSource), showNifRow ? nifPath : null,
+            IsFoundData ? Ms2.Ui.Launch.DataFolderLookup.Accepted(Settings.SavedDataDir) : null);
         if (err != Error.Ok) { status.Text = "Could not save the settings: " + err; return; }
         if (!hadSettings)
         {
@@ -290,6 +303,9 @@ public partial class SetupScreen : Control
         if (!QuickSetupDue()) { next(); return; }
         Ui.QuickSetup.Open(next);
     }
+
+    /// <summary>A start whose quick setup was left open in the last run.</summary>
+    void QuickSetupThenUiCode() => ThenQuickSetup(() => PrepareUiCode(false));
 
     /// <summary>The language pick over the backdrop; the choice is saved with the data set (GameOptions.ConfirmLanguage), then <paramref name="next"/>.</summary>
     void ShowLanguagePick(System.Action next)

@@ -4,7 +4,8 @@
   engine/crash-names.py <last-crash.log or crash-<pid>.txt> <symbol file or folder>...
 
 The first file holds stack lines of the form "#3  0x00005603b2f95f85 n/a (MS2Godot.x86_64 + 0x3395f85)": the engine's
-crash record (engine patch 0051) or systemd's. The others are the engine release's *.debugsymbols files, a folder with them, or
+crash record (engine patch 0051) or systemd's. Android's own lines ("#03 pc 000000000395f85c  ...libgodot_android.so (BuildId: ...)", from
+adb logcat or a tombstone) get the name at their end. The others are the engine release's *.debugsymbols files, a folder with them, or
 any program or library with symbols. A file is used for the module with the same build id; a log that gives no build id
 (systemd's lines) takes the only symbol file given for the game's own program. Needs llvm-symbolizer or addr2line.
 """
@@ -17,6 +18,7 @@ import sys
 from pathlib import Path
 
 LINE = re.compile(r"^(\s*(?:\d{4}-\S+ \S+ )?)(#\d+|\+0x[0-9a-f]+)( +0x[0-9a-f]+ )(\S+) \((\S+) \+ 0x([0-9a-f]+)\)\s*$")
+ANDROID = re.compile(r"#\d+ pc ([0-9a-f]{8,16}) .*\(BuildId: ([0-9a-f]{16,})\)\s*$")
 MODULE = re.compile(r"^\s+(\S+) 0x[0-9a-f]+ ([0-9a-f]{16,})?(?: ?([0-9a-f]{8})-[0-9a-f]+)?\s*$")
 LIBRARY = re.compile(r"\.so(\.|$)|\.dll$|^\[", re.IGNORECASE)
 
@@ -146,12 +148,22 @@ def main():
                 print(f"{module}: no symbol file with build id {build or '(not in the log)'}", file=sys.stderr)
             continue
         names[module] = match.names(sorted(addresses))
-    if not wanted:
+    calls = {}  # build id: addresses; Android has already moved them from the return address to the call
+    for m in filter(None, map(ANDROID.search, lines)):
+        calls.setdefault(m[2], set()).add(int(m[1], 16))
+    for build, addresses in calls.items():
+        match = next((s for s in symbols if s.id == build), None)
+        calls[build] = match.names(sorted(addresses)) if match else {}
+    if calls and not any(calls.values()):
+        print(f"no symbol file for the build ids in the log: {', '.join(calls)}", file=sys.stderr)
+    if not wanted and not calls:
         print(f"{sys.argv[1]}: no stack line in it", file=sys.stderr)
     for line in lines:
         m = LINE.match(line)
         name = m and names.get(m[5], {}).get(int(m[6], 16) - (m[2] != "#0"))
-        print(f"{m[1]}{m[2]}{m[3]}{name}" if name else line)
+        a = ANDROID.search(line)
+        called = a and calls[a[2]].get(int(a[1], 16))
+        print(f"{m[1]}{m[2]}{m[3]}{name}" if name else f"{line} {called}" if called else line)
 
 
 if __name__ == "__main__":
