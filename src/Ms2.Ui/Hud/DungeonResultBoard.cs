@@ -27,7 +27,7 @@ public sealed class DungeonResultBoard : PlacedWindow
     {
         View = view;
         (this.leastText, this.leastTap) = (leastText, leastTap);
-        view.CentredSize = (Width, Height);
+        view.CentredSize = (leastText > 0 || leastTap > 0 ? 2 * DungeonResultLayout.Middle : Width, Height);
         view.Changed = Refresh;
         Refresh();
     }

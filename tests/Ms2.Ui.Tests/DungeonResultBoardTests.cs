@@ -314,6 +314,18 @@ public class DungeonResultBoardTests
         Assert.That(k.View.Stage, Is.EqualTo(((double)width, (double)height)));
     }
 
+    /// <summary>The movie is centred by a width with hidden parts in it, so a PC's title is a little left of the middle; a phone's is not.</summary>
+    [Test]
+    [GameData]
+    public void APhonesTitleStandsInTheMiddleOfTheScreen([ValueSource(nameof(Phones))] PhoneScreen screen)
+    {
+        double width = screen.Width * DungeonResultLayout.Height / screen.Height;
+        var k = Make(Of(leaves: false));
+        k.Ui.Unload();
+        k.Draw(screen, width, DungeonResultLayout.Height);
+        Assert.That(Convert.ToDouble(k.Ui.Get(k.Ui.Entity, "x")) + DungeonResultLayout.Middle, Is.EqualTo(width / 2).Within(1e-6));
+    }
+
     /// <summary>On a phone every part is as large as a finger needs, lies on the screen and over no other.</summary>
     [Test]
     [GameData]

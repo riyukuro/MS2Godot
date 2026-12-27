@@ -12,6 +12,9 @@ public sealed class DungeonResultLayout
     public const double Width = 1920, Height = 1080;
     /// <summary>The movie's stage stands this much further left than the window.</summary>
     public const double MovieX = 294;
+    /// <summary>The middle of what the window shows. The movie is centred by a width that holds hidden parts too, so on a PC it stands a
+    /// little left of the stage's middle; a phone's stands in the middle.</summary>
+    public const double Middle = 1200 - MovieX;
     /// <summary>The columns' top, and the same three's places with a rank and the two's without (@0x140e24c50).</summary>
     public const double Top = 242, AvatarRanked = 484 - MovieX, RewardRanked = 896 - MovieX, RankX = 1516 - MovieX, AvatarAlone = 714 - MovieX, RewardAlone = 1126 - MovieX;
     /// <summary>The rewards' texts and the list, from the column's own place, once they have come in.</summary>

@@ -346,7 +346,7 @@ public sealed partial class DungeonResultCanvas : PlacedCanvas
         if (stage == view.Stage) return;
         stage = view.Stage;
         var (w, h) = ((float)stage.Item1 + 2 * Reach, (float)stage.Item2 + 2 * Reach);
-        var at = At((win.Width - w) / 2, (win.Height - h) / 2);
+        var at = At((view.CentredSize.Width - w) / 2, (win.Height - h) / 2);
         var own = (pics.TransformAt(Window, "m_bg", 0) ?? Transform2D.Identity) * (pics.BoundsOf(Dark) ?? new Rect2(0, 0, 512, 512));
         var fit = new Vector2(w / own.Size.X, h / own.Size.Y);
         RenderingServer.CanvasItemSetTransform(ground.Id, new Transform2D(new Vector2(fit.X, 0), new Vector2(0, fit.Y), at - own.Position * fit));
