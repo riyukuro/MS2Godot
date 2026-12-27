@@ -18,6 +18,8 @@ public sealed partial class CharacterListCanvas : PlacedCanvas
     static readonly StringName NodeName = "CharacterListCanvas";
 
     readonly CharacterListWindow win;
+    DrawLayer ground, light;
+    bool lit;
     readonly CharacterListView view;
 
     public CharacterListCanvas(CharacterListWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
@@ -53,7 +55,7 @@ public sealed partial class CharacterListCanvas : PlacedCanvas
 
     public static void Ask(NativePictures p)
     {
-        Panel(p); TitleLines(p); TitleText(p); ServerText(p);
+        Panel(p); p.Sweep(Light(p)); TitleLines(p); TitleText(p); ServerText(p);
         foreach (string s in rowStates) { Ground(p, Row, s); Ground(p, Empty, s); EmptyText(p, s); }
         Texts(p, false); Texts(p, true); Lock(p); WaitGround(p); Only(p, Wait(p), "m_label");
         foreach (int f in new[] { Usual, Off, Picked }) ChildAt(p, Row, "m_profileBg", f);
@@ -84,11 +86,22 @@ public sealed partial class CharacterListCanvas : PlacedCanvas
 
     // ---- the panel
 
+    protected override void Make()
+    {
+        ground = NewLayer(); light = NewLayer(true);
+        base.Make();
+    }
+
+    static string Light(NativePictures p) => (p.ClassOf(Dialog, "m_content") ?? "") + "/m_eff";
+
     static readonly Color half = new(1, 1, 1, 0.5f), sign = new(1, 1, 1, 0.75f);
 
     protected override void DrawGround(DrawLayer back, DrawLayer front)
     {
-        DrawPicture(back, Panel(pics), Vector2.Zero);
+        ground.Clear();
+        DrawPicture(ground, Panel(pics), Vector2.Zero);
+        if (!lit) pics.Sweep(Light(pics)).Draw(light);
+        lit = true;
         var title = At(42, 96);
         DrawPicture(back, TitleLines(pics), title, add: true);
         DrawText(back, Named(TitleText(pics), TextField), assets.Str("$s_charselect_title"), title);

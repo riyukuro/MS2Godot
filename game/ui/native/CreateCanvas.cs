@@ -12,6 +12,8 @@ public sealed partial class CreateCanvas : PlacedCanvas
         Custom = "bg_custom_opt_mo", Tile = "export_renderer_edititem", TileGround = Tile + "/m_bg", Swatch = "charcreate_renderer_color", PlaceTile = "charcreate_btn_custompos",
         MaleButton = "charcreate_btn_male", FemaleButton = "charcreate_btn_female", RandomButton = "charcreate_btn_random", BackButton = "charcreate_btn_prev", CreateButton = "export_btn_lobby_main",
         CornerButton = "export_icon_btn_lobby", GuideSign = "charcreate_icon_guide", Label = "export_custom_label_slidertxt", Gauge = "export_slider_gauge", Track = "track", Fill = "m_statusBar", Knob = "export_btn_spread";
+    /// <summary>The faint light that runs along the panel, over all that stands on it.</summary>
+    const string PanelLight = Page + "/m_eff";
     static readonly StringName NodeName = "CreateCanvas";
 
     static readonly Func<string, string, bool> panel = static (n, _) => n == "m_bg", server = static (n, _) => n == "m_serverName", still = static (_, c) => c != "export_effect_particle1",
@@ -23,12 +25,17 @@ public sealed partial class CreateCanvas : PlacedCanvas
     static readonly Vector2 titleAt = new(42, 96), lineAt = new(0, -5), cornerOff = new(-3, -2), signAt = new(24, 12), createOff = new(-1, 0), trackAt = new(16, 22), placeIcon = new(3, 3), swatchAt = new(353, 10);
     static readonly Vector2 trackSize = new((float)CreateWindow.TrackWidth, 8.6f);
     static readonly Color faint = new(1, 1, 1, 0.75f);
+    /// <summary>How far the sheet reaches up over the open row.</summary>
+    const double SheetOver = 7.6;
+    /// <summary>The word on the free place against its text field, measured on the movie: 13 for 14.</summary>
+    const float FreeSize = 13f / 14;
     const float ServerSize = 40, FilmRim = 2, PlaceIconWidth = 48, PlaceIconHeight = 50;
 
     readonly CreateWindow win;
     readonly WindowFilm film;
     readonly List<DrawLayer> places = [];
-    DrawLayer ground, custom, gauges, placeRoot;
+    DrawLayer ground, custom, gauges, light, placeRoot;
+    bool lit;
 
     public CreateCanvas(CreateWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(Movie, host, host.Window, assets, art, image, missing)
@@ -42,6 +49,7 @@ public sealed partial class CreateCanvas : PlacedCanvas
     {
         ground = NewLayer(); custom = NewLayer(); gauges = NewLayer();
         base.Make();
+        light = NewLayer(true);
         placeRoot = NewLayer();     // the places' pictures lie on their buttons
     }
 
@@ -59,7 +67,7 @@ public sealed partial class CreateCanvas : PlacedCanvas
     static NativePicture ChosenGround(NativePictures p) => p.Part(Tile, "chosen", any, p.State(Tile, "selected_up").End, Transform2D.Identity, from: ChosenDepth, to: ChosenDepth);
     /// <summary>The cells of the last rows that hold nothing.</summary>
     static NativePicture NoItem(NativePictures p) => p.Get(TileGround, p.State(TileGround, "disabled").First);
-    static NativePicture NoColor(NativePictures p) => p.Part(Swatch, "none", any, p.State(Swatch, "disabled").End, Transform2D.Identity, from: SwatchFace);
+    static NativePicture NoColor(NativePictures p) => p.Get(Swatch, p.State(Swatch, "disabled").End);
     static NativePicture GroundOf(NativePictures p, bool skin) => p.Get(TileGround, p.State(TileGround, skin ? "skin" : "normal").First);
     static NativePicture CustomSigns(NativePictures p) => p.Part(Custom, "signs", customSigns, 0, Transform2D.Identity);
     static NativePicture CustomName(NativePictures p) => p.Part(Custom, "name", customName, 0, Transform2D.Identity);
@@ -71,7 +79,7 @@ public sealed partial class CreateCanvas : PlacedCanvas
         GroundOf(p, false); GroundOf(p, true); CustomSigns(p); CustomName(p); NoPlace(p);
         p.Fitted(Custom, "m_bg", 0, new Vector2((float)CreateWindow.CustomWidth, (float)CreateWindow.CustomLeast));
         p.Fitted(Gauge, Track, 0, trackSize);
-        p.Get(GuideSign); p.Get(Label);
+        p.Get(GuideSign); p.Get(Label); p.Sweep(PanelLight);
         Rests(p, Row, f => p.Part(Row, "face", rowFace, f, Transform2D.Identity));
         Rests(p, Tile, f => p.Part(Tile, "face", any, f, Transform2D.Identity, from: LightDepth, to: LightDepth));
         Rests(p, Swatch, f => p.Part(Swatch, "face", any, f, Transform2D.Identity, from: SwatchFace));
@@ -98,7 +106,11 @@ public sealed partial class CreateCanvas : PlacedCanvas
         float left = At(win.PanelX, 0).X, down = At(0, win.Down).Y;
         var corner = new Vector2(left, down);
         // the panel is as high as the highest stage it was made for; a higher one stretches it
-        RenderingServer.CanvasItemAddSetTransform(ground.Id, new Transform2D(0, new Vector2(1, (float)Math.Max(1, win.Height / CreateWindow.PanelHeight)), 0, corner));
+        var stretched = new Transform2D(0, new Vector2(1, (float)Math.Max(1, win.Height / CreateWindow.PanelHeight)), 0, corner);
+        RenderingServer.CanvasItemSetTransform(light.Id, stretched);
+        if (!lit) pics.Sweep(PanelLight).Draw(light);
+        lit = true;
+        RenderingServer.CanvasItemAddSetTransform(ground.Id, stretched);
         DrawPicture(ground, Panel(pics), Vector2.Zero);
         RenderingServer.CanvasItemAddSetTransform(ground.Id, Transform2D.Identity);
 
@@ -140,7 +152,9 @@ public sealed partial class CreateCanvas : PlacedCanvas
         var view = win.View;
         var (x, y) = win.Opened;
         DrawPicture(back, Sheet(pics), At(x, y));
-        DrawPicture(back, Top(pics), At(x, y));
+        // the sheet lies over the open row's lower edge too; the line at its top is there where a row is above the open one
+        Sheet(pics).Draw(Over.Cut(Box(x, y + CreateWindow.RowHeight - SheetOver, CreateWindow.RowWidth, SheetOver + CreateWindow.TileY - CreateWindow.RowHeight)), At(x, y));
+        if (view.Category > 0) DrawPicture(Over, Top(pics), At(x, y));
         if (win.ItemRows > 0)
         {
             int chosen = view.Chosen;
@@ -199,7 +213,8 @@ public sealed partial class CreateCanvas : PlacedCanvas
         var (freeX, freeY) = win.PositionAt(shown);
         var free = NoPlace(pics);
         DrawPicture(custom, free, At(freeX, freeY));
-        DrawRich(custom, Named(free, "textField"), assets.Str("$s_common_custom_btn_custom"), At(freeX, freeY), middle: true, shrinks: true);
+        var word = Named(free, "textField").Inside;
+        DrawRich(custom, word with { Scale = word.Scale * FreeSize }, assets.Str("$s_common_custom_btn_custom"), At(freeX, freeY), middle: true, shrinks: true);
     }
 
     /// <summary>The filled part of every slider's track.</summary>

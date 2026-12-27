@@ -12,6 +12,8 @@ public sealed partial class JobChoiceCanvas : PlacedCanvas
     const string Dark = "UICharacterCreateSelectDialog_fla.m_bg_innerblack_2", Content = "UICharacterCreateSelectDialog_content", Info = Content + "/m_jobInfo", Tab = "UICharacterCreateSelectDialog_tab_job",
         TabPicture = "UICharacterCreateSelectDialog_fla.tab_chsel_image_15", Portrait = "UICharacterCreateSelectDialog_fla.bg_characterimage_7", Sign = "export_job_icon_character_create_select",
         CreateButton = "export_btn_lobby_main", CornerButton = "export_icon_btn_lobby", BackSign = "UICharacterCreateSelectDialog_btn_icon_prev";
+    /// <summary>The lights that play over the chosen tab, a child without a name.</summary>
+    const string ChosenLight = Tab + "/@7,40";
     static readonly StringName NodeName = "JobChoiceCanvas";
 
     static readonly Func<string, string, bool> band = static (n, _) => n == "m_bg", words = static (n, _) => n is "m_name" or "m_desc" or "m_movieBg",
@@ -25,7 +27,8 @@ public sealed partial class JobChoiceCanvas : PlacedCanvas
 
     readonly JobChoiceWindow win;
     readonly WindowFilm film;
-    DrawLayer ground, portrait, info;
+    DrawLayer ground, portrait, info, chosen;
+    bool lit;
     int shown;
     double change = ChangeTime;
 
@@ -42,6 +45,21 @@ public sealed partial class JobChoiceCanvas : PlacedCanvas
         // under the tabs and the buttons
         ground = NewLayer(); portrait = NewLayer(); info = NewLayer();
         base.Make();
+        // over the chosen tab and under its name
+        chosen = NewLayer(Over);
+        RenderingServer.CanvasItemSetDrawBehindParent(chosen.Id, true);
+    }
+
+    /// <summary>Each part in a layer of its own: a mask of many pieces is the layer's that holds it.</summary>
+    void DrawLight()
+    {
+        var clip = pics.Sweep(ChosenLight, stencils: true);
+        foreach (var p in clip.Parts)
+        {
+            var under = chosen;
+            if (p.Stencil != null) NativeSweep.FillStencil(under = NewLayer(chosen), p.Stencil);
+            clip.Draw(NewLayer(under, p.Add), only: p);
+        }
     }
 
     static NativePicture Shade(NativePictures p) => p.Get(Dark, p.State(Dark, "show").End);
@@ -56,6 +74,7 @@ public sealed partial class JobChoiceCanvas : PlacedCanvas
         Rests(p, Tab, f => p.Part(Tab, "face", tabFace, f, Transform2D.Identity));
         foreach (string s in new[] { TabPicture, Portrait, Sign }) foreach (int f in p.Timeline(s).Labels.Values) p.Get(s, f);
         p.Get(BackSign);
+        p.Sweep(ChosenLight, stencils: true);
         Rests(p, CreateButton);
         Rests(p, CornerButton);
     }
@@ -77,6 +96,8 @@ public sealed partial class JobChoiceCanvas : PlacedCanvas
     {
         var labels = pics.Timeline(symbol).Labels;
         string label = "_" + (job * 10).ToString(CultureInfo.InvariantCulture);
+        // the beginner that is off has the clip's first picture, under whichever name the game's files give it
+        if (off && job == 1) return pics.Get(symbol, 0);
         return off && labels.TryGetValue(label + "_dis", out int f) || labels.TryGetValue(label, out f) ? pics.Get(symbol, f) : null;
     }
 
@@ -100,7 +121,7 @@ public sealed partial class JobChoiceCanvas : PlacedCanvas
             DrawPicture(info, text, corner + infoAt);
             var name = Named(text, "m_name");
             DrawTextWithin(info, name, job.Name ?? "", corner + infoAt, name.Rect.Size.X - 4);
-            DrawRich(info, Named(text, "m_desc"), job.Desc, corner + infoAt, shrinks: true);
+            DrawRich(info, Named(text, "m_desc").Inside, job.Desc, corner + infoAt, shrinks: true);
         }
         film.Show(info, Box(x + JobChoiceWindow.FilmX, y + JobChoiceWindow.FilmY, JobChoiceWindow.FilmWidth, JobChoiceWindow.FilmHeight), view.Film);
         if (shown != (job?.JobCode ?? 0))
@@ -119,6 +140,14 @@ public sealed partial class JobChoiceCanvas : PlacedCanvas
             if (OfJob(TabPicture, j.JobCode, !j.Enabled) is { } face) DrawPicture(back, face, at);
             DrawTextWithin(Over, label, j.Name ?? "", at, label.Rect.Size.X - 4);
             if (j.Event) DrawPicture(Over, Event(pics), at);
+        }
+        RenderingServer.CanvasItemSetVisible(chosen.Id, view.Chosen >= 0);
+        if (view.Chosen >= 0)
+        {
+            var (litX, litY) = win.TabAt(view.Chosen);
+            RenderingServer.CanvasItemSetTransform(chosen.Id, new Transform2D(0, At(litX, litY)));
+            if (!lit) DrawLight();
+            lit = true;
         }
         var (backX, backY) = win.BackAt;
         pics.Get(BackSign).Draw(Over.Id, At(backX, backY) + cornerOff + signAt, faint);

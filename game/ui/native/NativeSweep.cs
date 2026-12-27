@@ -34,6 +34,9 @@ public sealed class NativeSweep
         public Color[] Adds;
     }
 
+    /// <summary>A cut piece smaller than this is a sliver along the mask's edge: nothing of it shows and the renderer cannot fill it.</summary>
+    const float LeastPiece = 0.01f;
+
     public readonly List<Part> Parts = new();
     public int Frames;
     public double Fps;
@@ -77,7 +80,7 @@ public sealed class NativeSweep
             var corners = new[] { to * q.Dst.Position, to * new Vector2(q.Dst.End.X, q.Dst.Position.Y), to * q.Dst.End, to * new Vector2(q.Dst.Position.X, q.Dst.End.Y) };
             foreach (var shape in part.Mask) foreach (var piece in Geometry2D.IntersectPolygons(corners, shape))
             {
-                if (piece.Length < 3) continue;
+                if (piece.Length < 3 || NativePictures.Area(piece, 0) < LeastPiece) continue;
                 var back = to.AffineInverse();
                 var size = q.Tex.GetSize();
                 var uvs = new Vector2[piece.Length];
@@ -284,7 +287,7 @@ public sealed partial class NativePictures
         static Vector2[] Open(Vector2[] line) => line.Length > 1 && line[0] == line[^1] ? line[..^1] : line;
     }
 
-    static float Area(IReadOnlyList<Vector2> points, int first)
+    internal static float Area(IReadOnlyList<Vector2> points, int first)
     {
         float twice = 0;
         for (int i = first; i < points.Count; i++) twice += points[i].Cross(points[i + 1 < points.Count ? i + 1 : first]);
