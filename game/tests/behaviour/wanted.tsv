@@ -11,3 +11,7 @@ bag@KR	tooltip	native	drag slot .*	The dropped item explains itself with the nex
 bag@KR	picture	slot \d+	drag slot .*	The slot an item was dropped on is lit, as in the newer movie. The older movie lights it only when the mouse comes back.
 bag@KR	tooltip	native	wheel slot .*	After the wheel the slot that came under the mouse explains itself at once, as in the newer movie. The older movie waits for the next move.
 bag@KR	picture	slot \d+	wheel slot .*	After the wheel the slot that came under the mouse is lit at once, as in the newer movie. The older movie waits for the next move.
+friends	tooltip	movie	(over|click) trophy \d	The native window draws the trophies' own tooltip itself, with room for the words of every language. It shows and hides when the movie's does.
+friends	picture	row \d+|the rest	(over|click) trophy \d	The trophies' tooltip, drawn by the native window itself.
+friends	change	row \d+|the rest	(over|click) trophy \d	The trophies' tooltip, drawn by the native window itself.
+friends	sound	button_click	(click|press|double) visit \d+	The movie's button hands its press on to its row, which clicks once more. One press is one sound in the native window.

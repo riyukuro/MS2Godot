@@ -102,10 +102,15 @@ public sealed class MailBehaviour : BehaviourWindow
         yield return ("page", c.Page.ToString());
     }
 
+    static readonly MethodInfo OpenMailId = typeof(MailListController).GetMethod("OpenMailId", BindingFlags.Instance | BindingFlags.NonPublic);
+    long OpenLetter => Mail is { } c && Dialog != null ? (long)OpenMailId.Invoke(c, null) : 0;
+
     public override void Server(string what)
     {
         string[] a = what.Split(' ');
-        long id = a.Length > 1 ? long.Parse(a[1]) : 0;
+        // "open": the letter that is open, as the server only answers what was asked for
+        long id = a.Length < 2 ? 0 : a[1] == "open" ? OpenLetter : long.Parse(a[1]);
+        if (a.Length > 1 && a[1] == "open" && id == 0) return;
         MailMessage answer = a[0] switch
         {
             "read" => new MailMessage.MarkedRead(id, now),
@@ -124,7 +129,7 @@ public sealed class MailBehaviour : BehaviourWindow
     {
         "over tab 1; over row 0; over row 5; over sender 0; over left 0; over mark 0; over mark all; over page on; over page back; over read marked; over take marked; over delete marked; over write; over close; out",
         "click row 0; over slot 0; over slot 1; over act; over remove; over paper; click slot 1; click row 1; click row 3; click row 4; over act; out",
-        "click row 0; click act; server taken 1; click row 6; click act; server error 1; click row 4; click remove; server gone 5; out",
+        "click row 3; click act; server taken open; click row 6; click act; server error 16; click row 4; click remove; server gone open; out",
         "click row 5; wheel paper -1; wheel paper -4; wheel paper 2; pull text thumb by 0,60; click text track 95; click text track 5; press text down; release; click text up; click row 4; click row 5; out",
         "click page on; over row 0; click row 0; click page on; click page on; click page back; click page back; click page back; wheel row 3 -1; wheel row 3 1; out",
         "click tab 1; click row 0; over act; click act; click row 1; click act; click row 3; wheel paper -2; click tab 0; click tab 1; out",
@@ -132,10 +137,11 @@ public sealed class MailBehaviour : BehaviourWindow
         "click mark all; click mark 0; click mark all; click mark all; click page on; click mark all; click page back; click delete marked; out",
         "click tab 1; click sender 0; right sender 0; right row 0; right row 1; click left 0; double row 2; shift-click row 0; right sender 1; out",
         "click row 9; click link; over link; click row 7; click row 12; click act; out",
-        "click page on; click row 3; click row 4; click row 5; click row 6; click act; server bought 20; out",
+        "click page on; click row 3; click row 4; click row 5; click row 6; out",
+        "click row 0; click act; server bought 20; out",
         "press write; over row 2; over write; release; press row 3; over row 4; release; press mark 0; over row 5; over mark 0; release; press tab 1; over tab 0; release; out",
         "click write; click row 2; key Escape; reopen; click close; reopen; pull bar by 60,40; pull bar by -1200,0; reopen",
-        "click row 2; server read 3; server gone 3; server gone 7; click tab 1; server gone 101; out",
+        "click row 5; server read 3; server gone 3; server gone 7; click tab 1; server gone 101; out",
     };
 
     public override string Wander(Random r)
@@ -153,7 +159,7 @@ public sealed class MailBehaviour : BehaviourWindow
             11 => "over " + Pick(r, "row " + i, "sender " + i, "act", "remove", "slot 0", "mark all", "tab 1"),
             12 => "right " + Pick(r, "sender ", "row ") + i,
             13 => Pick(r, "press act", "press mark 1", "release", "out"),
-            14 => "server " + Pick(r, "read 2", "taken 1", "gone 5", "gone 102", "error 1"),
+            14 => "server " + Pick(r, "read open", "taken open", "gone open", "gone 102", "error 16"),
             _ => Pick(r, "reopen", "out"),
         };
     }

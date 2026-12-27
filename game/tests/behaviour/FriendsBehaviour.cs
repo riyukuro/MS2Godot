@@ -82,7 +82,7 @@ public sealed class FriendsBehaviour : BehaviourWindow
         "tab" => Mid(plan.TabRect(i)),
         "count" => Mid(plan.CountRect),
         "bar" => new(250, 20),
-        "row" => InRow(i, new ChatRect(230, 50, 10, 10)),
+        "row" => InRow(i, new ChatRect(330, 62, 10, 6)),      // beside the trophies, the marks and the buttons
         "picture" => InRow(i, new ChatRect(20, 20, 60, 60)),
         "visit" => InRow(i, plan.VisitRect(Row(i)?.Waiting == true)),
         "cancel" => InRow(i, plan.CancelRect),
@@ -136,10 +136,11 @@ public sealed class FriendsBehaviour : BehaviourWindow
         "click visit 0; click add; click tab 1; click visit 0; click cancel 1; click row 0; double row 0; click trophy 0; click picture 0; out",
         "right row 0; right row 1; click tab 1; right row 0; right picture 2; shift-click row 0; click tab 2; right row 0; click tab 3; right row 0; out",
         "click tab 2; click accept 0; server accepted 301; click decline 0; server declined 302; click tab 1; out",
-        "click tab 3; click memo 0; type ab; key Enter; server memo 401; click memo 1; type xyz; key Escape; click memo 1; type q; click row 3; out",
+        "click tab 3; click memo 0; type ab; key Enter; server memo 401; click memo 1; type xyz; click row 3; click memo 1; type q; key Enter; out",
         "click tab 3; click memo 0; type abc; click tab 1; click tab 3; click memo 2; key Home; type z; key End; key Backspace; wheel row 2 -1; key Enter; out",
         "click tab 1; server removed 201; server agreed 202; server cancelled 206; server request; click tab 2; wheel row 2 -5; out",
         "press visit 0; over visit 1; over visit 0; release; press close; over row 2; release; press tab 1; over tab 2; release; out",
+        "click tab 3; click memo 1; type xyz; key Escape",
         "key Escape; reopen; click close; reopen; pull bar by 80,40; pull bar by -900,0; reopen",
     };
 
@@ -151,7 +152,7 @@ public sealed class FriendsBehaviour : BehaviourWindow
             0 or 1 or 2 => "click tab " + r.Next(4),
             3 or 4 => "wheel row " + row + " " + Pick(r, "-1", "-3", "2", "6"),
             5 => "click memo " + row,
-            6 => Pick(r, "type ab", "key Enter", "key Escape", "key Backspace"),
+            6 => Pick(r, "type ab", "key Enter", "key Home", "key Backspace"),
             7 => "click " + Pick(r, "visit ", "cancel ", "accept ", "decline ") + row,
             8 => "right row " + row,
             9 => "click " + Pick(r, "add", "arrow up", "arrow down", "track 5", "track 95", "track 50"),
