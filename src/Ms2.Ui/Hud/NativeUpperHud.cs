@@ -291,6 +291,9 @@ public sealed class NativeUpperHud : NativeHudPart
         return notice.Letters(noticeSize);
     }
 
+    /// <summary>The size the clock's letters are drawn in: larger with the text size option, on a phone too.</summary>
+    public double LetterSize => time.Size;
+
     void Arrange()
     {
         double x = TimeX + time.WidthOfPlain(Time) + FieldMore + Gap;

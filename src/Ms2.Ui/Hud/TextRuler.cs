@@ -19,6 +19,8 @@ sealed class TextRuler
         field.Format = format;
     }
 
+    public double Size => size;
+
     /// <summary>The size of the letters; true when it is another one than before.</summary>
     public bool Letters(double to)
     {

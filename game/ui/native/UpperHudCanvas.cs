@@ -87,14 +87,13 @@ public sealed partial class UpperHudCanvas : NativeWindowCanvas
     int largeFor;
 
     /// <summary>The bar's own texts have no box of a fixed size: what follows moves on. The letters take what the option asks for, those
-    /// of the notice what its line has room for. A phone's are large enough by themselves.</summary>
+    /// of the notice what its line has room for.</summary>
     protected override PaintStyle StyleOf(PictureText t)
     {
         if (!LargeText || movable == null) return t.Style;
         int i = 0;
         while (i < movable.Length && !ReferenceEquals(movable[i], t)) i++;
         if (i == movable.Length) return base.StyleOf(t);
-        if (part.Finger) return t.Style;
         if (largeFor != TextPercent) { Array.Clear(large); largeFor = TextPercent; }
         if (large[i] is { } known) return known;
         float by = Math.Min(TextPercent, TextSizePolicy.MaxPercent) / 100f;
