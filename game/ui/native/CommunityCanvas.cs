@@ -283,7 +283,8 @@ public sealed partial class CommunityCanvas : NativeWindowCanvas
     void DrawCount()
     {
         count.Clear();
-        DrawRich(count, countText, win.Model.Count, Vector2.Zero, shrinks: true, bottom: true);
+        // the movie writes the whole line in the field's one colour
+        DrawRich(count, countText, Ms2.Formats.World.ReservedWords.StripTags(win.Model.Count), Vector2.Zero, shrinks: true, bottom: true);
     }
 
     void DrawScroll()
@@ -458,7 +459,7 @@ public sealed partial class CommunityCanvas : NativeWindowCanvas
             DrawPulse(box, boxLight, Memo, pics.TransformOf(BlockedRow, "m_inputMemo") ?? Transform2D.Identity, at);
             return;
         }
-        int frame = win.Hover.Part == CommunityPart.Memo && win.Model.IndexOf(row.Id) == win.Hover.Index ? pics.State(Memo, "over").End : 0;
+        int frame = win.NoteLit(win.Model.IndexOf(row.Id)) ? pics.State(Memo, "over").End : 0;
         DrawPicture(rows, pics.Stretch(Memo, (float)r.W, (float)r.H, "ground", Unnamed, frame), at + At(r));
         if (frame == 0) DrawText(rows, hintText, hintText.Initial, at);
         var t = Named(pics.Get(Memo, frame), "textField");
@@ -476,10 +477,10 @@ public sealed partial class CommunityCanvas : NativeWindowCanvas
     void DrawTrophies()
     {
         trophies.Clear();
-        if (win.Hover.Part != CommunityPart.Trophy || win.Hover.Index >= win.Model.RowCount) return;
-        if (win.Model.TrophiesOf?.Invoke(win.Model.Rows[win.Hover.Index].Id) is not { } counts) return;
+        if (win.TrophiesShown is not (>= 0 and var row)) return;
+        if (win.Model.TrophiesOf?.Invoke(win.Model.Rows[row].Id) is not { } counts) return;
         var picture = pics.Get(TrophyTip);
-        int shown = win.Hover.Index - win.Scroll.First;
+        int shown = row - win.Scroll.First;
         var cup = win.TrophyRect(shown);
         var (x, y) = win.RowAt(shown);
         var at = At(x + cup.X, y + cup.Y + cup.H);

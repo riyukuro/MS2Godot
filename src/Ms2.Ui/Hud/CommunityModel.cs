@@ -23,7 +23,7 @@ public sealed class CommunityModel : ICommunityWindow
     readonly Dictionary<string, double> asked = [];
     readonly bool[] fresh = new bool[5];
     readonly int[] counts = new int[5];
-    string refused = "";
+    string refused = "", before = "";
 
     /// <param name="homeTab">The client blocks players from the house too (a fifth tab; not in the global client).</param>
     public CommunityModel(bool homeTab) => TabCount = homeTab ? 5 : 4;
@@ -189,6 +189,7 @@ public sealed class CommunityModel : ICommunityWindow
         FinishMemo();
         Reveal?.Invoke(at);
         Editing = id;
+        if (again) rows[at] = rows[at] with { Memo = before };
         Field.SetText(again ? refused : rows[at].Memo);
         Mark(CommunityChange.Memo | CommunityChange.Rows);
         Send("OnEditBanMemoStart", id);
@@ -204,8 +205,11 @@ public sealed class CommunityModel : ICommunityWindow
     public void FinishMemo()
     {
         if (Editing is not { } id) return;
-        var row = rows[IndexOf(id)];
+        int at = IndexOf(id);
+        var row = rows[at];
         string text = refused = Field.Text;
+        before = row.Memo;
+        rows[at] = row with { Memo = text };      // the row shows it as typed; the server's answer brings the note it keeps
         EndTyping();
         if (text != row.Memo) Send("OnEditBanMemo", row.Name, text, id);
         Send("OnEditBanMemoEnd");

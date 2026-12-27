@@ -226,7 +226,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
             if (InRows(Pressed.Part) && IdAt(Pressed.Index) != pressedId) Pressed = default;
             if (InRows(rightPressed.Part) && IdAt(rightPressed.Index) != rightId) rightPressed = default;
         }
-        if ((what & CommunityChange.Memo) != 0) { PlaceField(); Mark(CommunityDirty.Memo | CommunityDirty.Rows); }
+        if ((what & CommunityChange.Memo) != 0) { noteRests = Model.Editing == null && Hover.Part is CommunityPart.Input or CommunityPart.Memo; PlaceField(); Mark(CommunityDirty.Memo | CommunityDirty.Rows); }
         if ((what & CommunityChange.Tabs) != 0) Mark(CommunityDirty.Tabs);
         if ((what & CommunityChange.Count) != 0) Mark(CommunityDirty.Count);
     }
@@ -271,13 +271,22 @@ public sealed partial class CommunityWindow : IDrawnWindow
     public bool Pressing => Pressed.Part != CommunityPart.None || barTaken || Scroll.Dragging || Model.Field?.Dragging == true;
     /// <summary>As in the movie only the held part itself has no tooltip, until the mouse has left it.</summary>
     public bool TooltipWaits => Pressing && !strayed && Hover == Pressed && Pressed.Part != CommunityPart.Memo;
-    public bool Counting => Scroll.Repeating || Model.Counting;
+    public bool Counting => Scroll.Repeating || Model.Counting || trophiesWait is > 0 and <= TrophiesDelay;
 
     public void Advance(double dt)
     {
         Scroll.Advance(dt, Hover == Pressed);
         Model.Advance(dt);
+        if (trophiesWait is > 0 and <= TrophiesDelay && (trophiesWait -= dt) <= 0) Mark(CommunityDirty.Trophies);
     }
+
+    // The canvas draws the tooltip of the trophies itself. It comes and goes like those of the tooltip layer: after the mouse
+    // has rested on the cup, and a press on the cup takes it away until the mouse comes anew.
+    const double TrophiesDelay = 0.3;
+    double trophiesWait;
+
+    /// <summary>The row whose trophies are explained; -1 without one.</summary>
+    public int TrophiesShown => Hover.Part == CommunityPart.Trophy && trophiesWait <= 0 && Hover.Index < Model.RowCount ? Hover.Index : -1;
 
     static CommunityDirty LayerOf(CommunityPart p) => p switch
     {
@@ -290,13 +299,20 @@ public sealed partial class CommunityWindow : IDrawnWindow
         _ => CommunityDirty.Rows,
     };
 
+    bool noteRests;
+
+    /// <summary>A note lights up under the mouse, but not where its typing just ended: the mouse comes back first.</summary>
+    public bool NoteLit(int row) => Hover == new CommunityHit(CommunityPart.Memo, row) && !noteRests && Model.IndexOf(Model.Editing) != row;
+
     void SetHover(CommunityHit h)
     {
         if (h == Hover) return;
         var from = Hover;
+        noteRests &= h.Part is CommunityPart.Input or CommunityPart.Memo && h.Index == from.Index;
         strayed |= from == Pressed;
         Mark(LayerOf(from.Part) | LayerOf(h.Part));
         Hover = h;
+        trophiesWait = TrophiesDelay;
         hoverId = InRows(h.Part) ? IdAt(h.Index) : null;
         Hovered?.Invoke(from, h);
     }
@@ -306,6 +322,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
         if (h == Pressed) return;
         Mark(LayerOf(Pressed.Part) | LayerOf(h.Part));
         Pressed = h;
+        if (h.Part == CommunityPart.Trophy) trophiesWait = double.PositiveInfinity;
         pressedId = InRows(h.Part) ? IdAt(h.Index) : null;
     }
 

@@ -67,6 +67,86 @@ public partial class CommunityWindowMovieTests
         HeldTooltips.AreTheMovies(movie.H, own.H, own.Native, own.Native.Window.Width, 560);
     }
 
+    [Test, GameData]
+    public void TheTrophiesAreExplainedAfterARestAndNotUnderAHeldButton()
+    {
+        var own = Friends.Open(true, CommunityModel.Nearby);
+        var w = own.Native.Window;
+        var ((x, y), cup) = (w.RowAt(0), w.TrophyRect(0));
+        (x, y) = (x + cup.X + 8, y + cup.Y + cup.H / 2);
+        own.Move(x, y);
+        Assert.That(w.HitTest(x, y), Is.EqualTo(new CommunityHit(CommunityPart.Trophy, 0)));
+        own.Pass(8);
+        Assert.That(w.TrophiesShown, Is.EqualTo(-1), "the mouse has only just come");
+        own.Pass(12);
+        Assert.That(w.TrophiesShown, Is.EqualTo(0), "after 0.3 s");
+        own.P.MouseButton(true); own.Pass(30);
+        Assert.That(w.TrophiesShown, Is.EqualTo(-1), "pressed");
+        own.P.MouseButton(false); own.Pass(30);
+        Assert.That(w.TrophiesShown, Is.EqualTo(-1), "let go");
+        own.Move(300, 40); own.Pass(5); own.Move(x, y); own.Pass(20);
+        Assert.That(w.TrophiesShown, Is.EqualTo(0), "come back");
+        own.Move(300, 40);
+        Assert.That(w.TrophiesShown, Is.EqualTo(-1), "left");
+    }
+
+    /// <summary>What a blocked row's note shows and how it is lit, while it is typed, after Enter and with the server's answer.</summary>
+    [Test, GameData]
+    public void ATypedNoteStaysInItsRowAfterEnter()
+    {
+        var lines = new List<string>[] { [], [] };
+        foreach (bool native in new[] { false, true })
+        {
+            var f = Friends.Open(native, CommunityModel.Blocked);
+            var plan = native ? f.Native.Window : new CommunityWindow(LobbyFeatures.LocaleOf(TestData.Packs(DataSets.Dir())) != "NA");
+            var (rowX, rowY) = plan.RowAt(0);
+            var r = plan.MemoRect;
+            var box = (X: rowX + r.X, Y: rowY + r.Y, Width: r.W, Height: r.H);
+            double x = Math.Floor(box.X + 150), y = Math.Floor(box.Y + 15);
+            string Typed(AsDisplayObject d)
+            {
+                if (d is AsTextField { type: "input" } t && t.GetBounds(f.Entity) is var b && b.Y > box.Y - 5 && b.Y < box.Y + 20) return t.Text;
+                return d is AsContainer c ? c.Children.Select(Typed).FirstOrDefault(s => s != null) : null;
+            }
+            string Text() => !native ? Typed(f.Entity) : plan.Model.Editing != null ? plan.Model.Field.Text : plan.Model.Rows[0].Memo;
+            string Look() => !native ? PartLooks.OfMovie(f.H, box) : plan.NoteLit(0) ? "over" : "none";
+            void Note(string step, Action act) { act(); f.Pass(30); lines[native ? 1 : 0].Add($"{step}: '{Text()}' {Look()} sent {f.Sent.Count}"); }
+            void Enter() => f.C.OnKey(true);
+            Note("open", () => { });
+            Note("over", () => f.Move(x, y));
+            Note("clicked", () => f.Click(x, y));
+            Note("typed", () => f.P.TypeText("ab"));
+            Note("entered", Enter);
+            Note("moved on it", () => f.Move(x + 6, y));
+            Note("beside", () => f.Move(x, y - 50));
+            Note("back", () => f.Move(x, y));
+            Note("the server's note", () => f.C.Book.Apply(new BuddyMessage(10) { Id = 401, Name = "Player30", Memo = "Other words" }));
+            Note("clicked again", () => f.Click(x + 3, y));
+            Note("entered as it is", Enter);
+        }
+        TestContext.Out.WriteLine(string.Join("\n", lines[0]));
+        Assert.That(string.Join("\n", lines[1]), Is.EqualTo(string.Join("\n", lines[0])));
+    }
+
+    [Test, GameData]
+    public void ARefusedNoteIsTypedAnewAndGivesWayToTheOldOne()
+    {
+        var f = Friends.Open(true, CommunityModel.Blocked);
+        var m = f.Native.Window.Model;
+        string id = m.Rows[0].Id, old = m.Rows[0].Memo;
+        m.EditMemo(id, false);
+        f.P.TypeText("ab");
+        f.C.OnKey(true);
+        Assert.That((m.Rows[0].Memo, f.Sent.Count), Is.EqualTo((old + "ab", 1)));
+        m.EditMemo(id, true);                      // the box about the refused words went
+        Assert.That((m.Field.Text, m.Rows[0].Memo), Is.EqualTo((old + "ab", old)));
+        f.C.OnKey(true);
+        Assert.That(f.Sent, Has.Count.EqualTo(2), "it is asked again, not taken as it stands");
+        m.EditMemo(id, true);
+        m.DropMemo();
+        Assert.That(m.Rows[0].Memo, Is.EqualTo(old));
+    }
+
     static readonly CommunityPart[] Looking =
     {
         CommunityPart.Close, CommunityPart.Add, CommunityPart.Tab, CommunityPart.Visit, CommunityPart.Cancel, CommunityPart.Accept, CommunityPart.Decline,
