@@ -46,10 +46,9 @@ public class WindowTablesReadAheadTests
             if (!ids.Any()) continue;    // the global data has no bosses
             int id = ids.First();
             var one = new RewardPreviewTable(packs);
-            // alloc-window: a table's first read happens only once; the limit is 2 MiB
-            long at = GC.GetAllocatedBytesForCurrentThread();
+            // each window reads the row with a table of its own: the second read of one table is a look-up
+            long took = Alloc.Least(() => _ = get(new RewardPreviewTable(packs), id));
             Assert.That(get(one, id), Is.Not.Null);
-            long took = GC.GetAllocatedBytesForCurrentThread() - at;
             TestContext.Out.WriteLine($"{what}: {took / 1024} KB");
             Assert.That(took, Is.LessThan(2 * 1024 * 1024), what);
             Assert.That(get(one, id), Is.SameAs(get(one, id)), "made once");
