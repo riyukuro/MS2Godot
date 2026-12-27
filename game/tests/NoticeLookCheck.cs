@@ -210,6 +210,7 @@ public partial class NoticeLookDriver : Node
             mean[classic ? 0 : 1] = fast.Average();
             Say($"cost {name}, {(classic ? "movie" : "ours")}: {fast.Average():0.0} us a frame, worst {fast.Max():0}, {busy / frames} bytes, of it from the middle on {fast.Skip(frames / 2).Average():0.0} us, {(busy - later) / (frames / 2)} bytes; at rest {rest / still} bytes, {turned} frames drawn");
             if (!classic && rest > 0) Fail($"{name}: {rest} bytes in {still} frames at rest");
+            if (!classic && p.Late && busy - later > 0) Fail($"{name}: {(busy - later) / (frames / 2)} bytes a frame while its light goes round");
             if (!classic && turned > 0) Fail($"{name}: our canvas ran {turned} of {still} frames at rest");
         }
         if (mean[1] > mean[0]) Fail($"{name}: ours costs more than the movie");
