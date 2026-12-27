@@ -169,7 +169,7 @@ public partial class NoticeLookDriver : Node
 
     static readonly bool Costs = OS.GetCmdlineUserArgs().Contains("--cost");
     /// <summary>The cases whose cost is taken: one of every kind of notice, and one line of each of the busy ways.</summary>
-    static readonly string[] Timed = ["warning", "news", "interact", "letter", "warnings", "announcement", "ticker", "note-whisper", "toast-item", "toast-fish", "tab-open"];
+    static readonly string[] Timed = ["warning", "news", "interact", "letter", "warnings", "announcement", "ticker", "caption", "offers", "note-whisper", "toast-item", "toast-fish", "tab-open"];
 
     /// <summary>What a notice costs the main thread from its first frame on, and what the part costs when nothing shows any more. Every
     /// round is the same frames again and a frame counts with its fastest round, so other programs on the machine do not count.</summary>
@@ -332,8 +332,10 @@ public partial class NoticeLookDriver : Node
         else if (apart > allow && !edgesOnly) Fail($"{name}: {apart} pixels differ");
         // the movie keeps the emergency text's room of the plain size, so a larger text breaks out of the band: ours stays in it
         if (name.StartsWith("emergency-text")) off = [off[0], off[1], off[2], Math.Max(0, off[3])];
-        // the movie's notes keep the plain size's width and height too
-        if (name.StartsWith("note-") && name.Contains("-text")) off = [off[0], off[1], Math.Min(0, off[2]), Math.Min(0, off[3])];
+        // the movie's notes keep the plain size's width and height too, and the action key's caption its letters
+        if ((name.StartsWith("note-") || name.StartsWith("caption-")) && name.Contains("-text")) off = [off[0], off[1], Math.Min(0, off[2]), Math.Min(0, off[3])];
+        // the movie's offers keep the plain size's plates, ours grow with the letters, to both sides as the row is centred
+        if (name.StartsWith("offers-text")) off = [Math.Max(0, off[0]), off[1], Math.Min(0, off[2]), off[3]];
         // letters at parts of a pixel add up over a line as long as the stage is wide
         int slack = name.StartsWith("toast-item-long") ? 2 : 1;
         // the movie shows only the rows its field has room for, so the edges of the two are those of different words
@@ -436,6 +438,65 @@ public partial class NoticeLookDriver : Node
         hud.SetProcess(false);      // it scrolls the line by the time of the real frames
         await Case(part, "ticker" + how, Said(Short), all ? new[] { 1, 40, 70, 95, 120, 330, 500 } : new[] { 330 });
         if (all) await Case(part, "ticker-long", Said(Marked + Long), 330, 700);
+        hud.SetProcess(true);
+    }
+
+    /// <summary>The action key's caption: it comes, stands as long as the action is there, and goes.</summary>
+    async Task Caption(string how, bool all)
+    {
+        using var said = new SaidCaption(hud);
+        var c = hud.ActionTooltip;
+        c.TickMs = () => (uint)tick;
+        var part = new Part("caption", "actionTooltip", "ShowActionTooltip", () => c.PartHost != null, () => { c.Process(); c.Native?.Step(); }, said.Take);
+        Action<int> Said(string text, string kind = "key", int key = SaidCaption.Letter) => f =>
+        {
+            if (f == 0) said.Say(text, kind, key);
+            if (f == 40) said.Take();
+        };
+        int[] life = [1, 3, 6, 10, 15, 20, 30, 41, 44, 48, 52, 56], one = [30];
+        hud.SetProcess(false);      // it steps the caption by the time of the real frames
+        await Case(part, "caption" + how, Said(Short), all ? life : one);
+        await Case(part, "caption-space" + how, Said(Marked, key: SaidCaption.Space), all ? life : one);
+        await Case(part, "caption-watch" + how, Said(Short, "watch"), one);
+        if (all)
+        {
+            await Case(part, "caption-lock", Said(Short, "lock"), life);
+            await Case(part, "caption-word", Said("Talk"), one);
+            await Case(part, "caption-wide", Said(Marked + " " + Short), one);
+            await Case(part, "caption-other", f => { if (f is 0 or 25) said.Say(f == 0 ? "Talk" : "Open", "key", f == 0 ? SaidCaption.Letter : SaidCaption.Space); }, 24, 26, 32, 50);
+        }
+        hud.SetProcess(true);
+    }
+
+    /// <summary>The offer buttons: they come in a row, sweep, light up while they are on, and carry a bubble.</summary>
+    async Task Offers(string how, bool all)
+    {
+        var c = (SmartPushStripController)Get(hud, "smartPushStrip");
+        c.TickMs = () => (uint)tick;
+        var slot = hud.GetType().GetField("smartPushMovie", Private);
+        var make = hud.GetType().GetMethod("NewSmartPush", Private, Type.EmptyTypes).CreateDelegate<Func<MovieDialog>>(hud);
+        var part = new Part("offers", "smartPushMovie", "ShowSmartPush", () => c.PartHost != null, () => c.Native?.Step(),
+            () => slot.SetValue(hud, ((MovieDialog)slot.GetValue(hud)).ReplacedBy(make)));
+        var icons = ((Ms2.Ui.UiModel)Get(hud, "hudModel")).Tables.SmartPush.All.Select(d => d.ImgPath).Where(p => p != "").Distinct().ToArray();
+        void Add(int id, string text, bool active = false, bool toggle = false, string popup = "", string movie = null, bool small = false)
+        {
+            string icon = icons[id % icons.Length];
+            c.AddPush(new() { Id = id, Text = text, Icon = icon, Active = active, IsToggle = toggle, EventPopup = popup, ActiveMovie = movie ?? icon, IsSmallActiveIcon = small });
+        }
+        int[] life = [1, 4, 8, 12, 15, 20, 30, 45, 58, 61, 90, 121, 140], one = [30];
+        hud.SetProcess(false);      // the offers of the field itself
+        await Case(part, "offers" + how, Once(() => { Add(1, Short); Add(2, "Fish"); Add(3, "Sale", popup: "50% off"); }), all ? life : one);
+        if (all)
+        {
+            await Case(part, "offers-on", Once(() => { Add(1, "Safe ride", active: true); Add(2, "Fish", active: true, movie: "UISmartPush_autofish"); Add(3, "Water", active: true, toggle: true, popup: "10% off"); Add(4, "Small", active: true, small: true); }), life);
+            await Case(part, "offers-off", f =>
+            {
+                if (f == 0) { Add(1, "Safe ride", active: true); Add(3, "Water", active: true, toggle: true); Add(4, "Mine", popup: "50% off"); }
+                if (f == 40) { Add(1, "Safe ride"); Add(3, "Water", toggle: true); Add(4, "Mine", active: true, popup: "50% off"); }
+                if (f == 60) c.RemovePush(3);
+            }, 39, 42, 70, 100);
+            await Case(part, "offers-word", Once(() => Add(5, "Go")), 30);
+        }
         hud.SetProcess(true);
     }
 
@@ -568,6 +629,8 @@ public partial class NoticeLookDriver : Node
         await Lines(how, all);
         await Announcements(how, all);
         await Ticker(how, all);
+        await Caption(how, all);
+        await Offers(how, all);
         await Notes(how, all);
         await Rewards(how, all);
         await Tab(how, all);
@@ -610,5 +673,48 @@ public partial class NoticeLookDriver : Node
             await All($"-window{size.X}x{size.Y}", false);
         }
         Settings.OriginalInventory = original;
+    }
+}
+
+/// <summary>An action under the key that is not in the field: the check says its caption, kind and key. What the scene asks is put back.</summary>
+internal sealed class SaidCaption : IDisposable
+{
+    /// <summary>The keys F and Space.</summary>
+    public const int Letter = 0x21, Space = 0x39;
+    readonly ActionTooltipController c;
+    readonly (Func<uint> Tick, Func<bool> Player, Func<bool> Enabled, Func<int> Current, Func<string> Caption, Func<string> Title, Func<string> Kind, Func<Ms2.Formats.Model.Vec3?> Target, Func<bool> Gamepad, Func<Ms2.Ui.KeyTable> Keys) was;
+    readonly Ms2.Ui.KeyTable keys = Ms2.Ui.KeyTable.CreateEmpty();
+    int action = ActionTooltipController.NoAction;
+    string text = "", kind = "key";
+
+    public SaidCaption(HudScene hud)
+    {
+        c = hud.ActionTooltip;
+        was = (c.TickMs, c.HasPlayer, c.Enabled, c.Current, c.Caption, c.Title, c.Kind, c.Target, c.Gamepad, c.Keys);
+        c.HasPlayer = c.Enabled = () => true;
+        c.Current = () => action;
+        (c.Caption, c.Title, c.Kind) = (() => text, () => "", () => kind);
+        c.Target = () => null;
+        c.Gamepad = () => false;
+        c.Keys = () => keys;
+    }
+
+    public void Say(string text, string kind = "key", int key = Letter)
+    {
+        (this.text, this.kind, action) = (text, kind, 1);
+        foreach (int k in new[] { Letter, Space }) keys.SetBinding(k, k == key ? 2 : 0, k == key ? ActionTooltipController.ActionKeyCode : 0, 0, 0);
+        c.Refresh();
+    }
+
+    public void Take()
+    {
+        action = ActionTooltipController.NoAction;
+        c.HideAction();
+    }
+
+    public void Dispose()
+    {
+        Take();
+        (c.TickMs, c.HasPlayer, c.Enabled, c.Current, c.Caption, c.Title, c.Kind, c.Target, c.Gamepad, c.Keys) = was;
     }
 }

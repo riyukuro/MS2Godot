@@ -82,6 +82,8 @@ public partial class HudScene
         ShowTargetBar();
         ShowKillCount();
         ShowCastBar();
+        ShowActionTooltip();
+        ShowSmartPush();
         ShowSystemText();
         ShowTopLayer();
         ShowCommunityPopup();
@@ -100,9 +102,9 @@ public partial class HudScene
         ShowGuildHouseWindow();
         ShowTokenPocket();
         ShowKeySettingSelect();
+        ShowKeyboardGuide();
         ShowSystemMenuWindow();
         ShowRevivalWindows();
-        ShowKeyboardGuide();
         ShowTradeWindow();
         ShowPartySearchWindows();
         ShowWorldMap();

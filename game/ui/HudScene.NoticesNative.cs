@@ -70,6 +70,8 @@ public partial class HudScene
             whisperNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.WhisperNotifyCanvas.Movie, Native.WhisperNotifyCanvas.Ask);
         if (rewardNotifyArt == null && rewardNotifyArtStarted == null && !rewardNotifyArtBroken)
             rewardNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask);
+        if (smartPushArt == null && smartPushArtStarted == null && !smartPushArtBroken)
+            smartPushArtStarted = Native.NativeWindowArt.Start(assets, Native.SmartPushCanvas.Movie, Native.SmartPushCanvas.Ask);
     }
 
     Native.NativeWindowArt TopLayerArt() =>

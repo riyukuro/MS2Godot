@@ -230,6 +230,8 @@ public partial class PhoneNoticeDriver : Node
         await Together(texts);
         if (Part != null) await Announced(texts);
         if (Part != null) await Ticker(texts[0]);
+        if (Part != null) await Caption(texts[0]);
+        if (Part != null) await Offers();
         if (Part != null) await Notes(texts);
         if (Part != null) await Rewards(texts[0]);
         if (Part != null) await Tab();
@@ -344,6 +346,96 @@ public partial class PhoneNoticeDriver : Node
         }
         hud.CommunityPopup.Close();
         await Seconds(.3);
+    }
+
+    /// <summary>The action key's caption: words of a readable size without a key, inside the safe area and off what a finger uses.</summary>
+    async Task Caption(string text)
+    {
+        using var said = new SaidCaption(hud);
+        var c = hud.ActionTooltip;
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        Check(c.Native != null, "the caption is native");
+        if (c.Native is not { } part) return;
+        foreach (var (name, words, kind) in new[] { ("word", "Talk", "key"), ("line", text[..Math.Min(text.Length, 40)], "key"), ("watch", "Talk", "watch") })
+        {
+            said.Say(words, kind);
+            await Seconds(.7);
+            await Shot("caption-" + name);
+            var to = Find<Ms2Godot.Ui.Native.ActionTooltipCanvas>(Field<MovieDialog>("actionTooltip").View).GetGlobalTransformWithCanvas();
+            var box = to * new Rect2(0, 0, (float)part.PanelW, (float)NativeActionTooltip.PanelH);
+            float letters = 15 * to.Y.Length();
+            string at = $"caption {name} {box}, letters {letters:0} pixels";
+            GD.Print("phone notice " + at);
+            Check(part.Frame == NativeActionTooltip.Standing, $"{at}: it stands, frame {part.Frame}");
+            Check(!part.HasKey, at + ": no key for a finger");
+            Check(letters >= 1.7 * screen.Dpi / 25.4 - 1, at + ": large enough to read");
+            Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
+            foreach (var other in Enum.GetValues<TouchHudPart>())
+            {
+                if (other == TouchHudPart.Screen) continue;
+                var its = Place(other);
+                if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
+            }
+        }
+        said.Take();
+        await Seconds(.5);
+        Check(part.Frame == NativeActionTooltip.Gone, "the caption goes with its action");
+    }
+
+    /// <summary>What the offers are asked from: the check fishes and plays without doing either. What the scene asks is put back.</summary>
+    sealed class SaidOffers : IDisposable
+    {
+        readonly SmartPushField field;
+        readonly (Func<bool> Fishing, Func<int> Instrument, Func<int, bool> Buff) was;
+        public bool Up, On;
+
+        public SaidOffers(SmartPushManager manager)
+        {
+            field = (SmartPushField)typeof(SmartPushManager).GetField("field", Private)!.GetValue(manager);
+            was = (field.FishingAllowed, field.Instrument, field.EventBuff);
+            field.FishingAllowed = () => Up;
+            field.Instrument = () => Up ? 1 : 0;
+            field.EventBuff = kind => On && kind == 1;
+        }
+
+        public void Dispose() => (field.FishingAllowed, field.Instrument, field.EventBuff) = was;
+    }
+
+    /// <summary>The offer buttons: large enough for a finger and to read, inside the safe area, off what a finger uses.</summary>
+    async Task Offers()
+    {
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        var strip = Field<SmartPushStripController>("smartPushStrip");
+        using var said = new SaidOffers(Field<SmartPushManager>("smartPushManager"));
+        foreach (bool on in new[] { false, true })
+        {
+            (said.Up, said.On) = (true, on);
+            await Seconds(.9);
+            await Shot(on ? "offers-on" : "offers");
+            if (strip.Native is not { } part) { Check(false, "the offers are native"); return; }
+            Check(part.Buttons.Count == 2, $"two offers, {part.Buttons.Count} there");
+            var to = Find<Ms2Godot.Ui.Native.SmartPushCanvas>(Field<MovieDialog>("smartPushMovie").View).GetGlobalTransformWithCanvas();
+            float scale = to.Y.Length(), least = (float)(PhoneMetrics.TapMm * screen.Dpi / 25.4) - 1;
+            foreach (var b in part.Buttons)
+            {
+                var its = part.PlaceOf(b);
+                var box = to * new Rect2((float)its.X, (float)its.Y, (float)its.W, (float)its.H);
+                string at = $"offer \"{b.Text}\" {box}, letters {15 * scale:0} pixels";
+                GD.Print("phone notice " + at);
+                Check(box.Size.X >= least && box.Size.Y >= least, at + ": large enough for a finger");
+                Check(15 * scale >= 1.7 * screen.Dpi / 25.4 - 1, at + ": large enough to read");
+                Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
+                foreach (var other in Enum.GetValues<TouchHudPart>())
+                {
+                    if (other == TouchHudPart.Screen) continue;
+                    var place = Place(other);
+                    if (place.Size.X > 0 && place.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {place}");
+                }
+            }
+        }
+        said.Up = false;
+        await Seconds(.5);
+        Check(strip.Native.Buttons.Count == 0, "the offers go with what they offer");
     }
 
     /// <summary>The reward toasts: over the health globe, clear of the parts beside them, and their button large enough for a finger.</summary>

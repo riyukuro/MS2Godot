@@ -100,6 +100,8 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, SystemTextCanvas.Movie, SystemTextCanvas.Ask, typeof(SystemTextCanvas));
         Walk(set, assets, TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, typeof(TopLayerNotifyCanvas));
         Walk(set, assets, CommunityPopupCanvas.Movie, CommunityPopupCanvas.Ask, typeof(CommunityPopupCanvas));
+        Walk(set, assets, ActionTooltipCanvas.Movie, ActionTooltipCanvas.Ask, typeof(ActionTooltipCanvas));
+        Walk(set, assets, SmartPushCanvas.Movie, SmartPushCanvas.Ask, typeof(SmartPushCanvas));
         Walk(set, assets, WhisperNotifyCanvas.Movie, WhisperNotifyCanvas.Ask, typeof(WhisperNotifyCanvas));
         Walk(set, assets, RewardNotifyCanvas.Movie, RewardNotifyCanvas.Ask, typeof(RewardNotifyCanvas));
         Walk(set, assets, NoticeDialogCanvas.Movie, NoticeDialogCanvas.Ask, typeof(NoticeDialogCanvas));

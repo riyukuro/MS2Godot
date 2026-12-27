@@ -56,6 +56,17 @@ public sealed class SmartPushStripController : UiController, ISmartPushStrip
     /// (CSmartPushManager::ResetPushStates).</summary>
     public event Action Hidden;
 
+    /// <summary>The clock of the strip that is drawn by the engine, in milliseconds.</summary>
+    public Func<uint> TickMs = () => 0;
+    /// <summary>Ours: the strip without its movie, null while the movie shows it.</summary>
+    public NativeSmartPush Native { get; private set; }
+
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        Native = PartHost != null ? new NativeSmartPush(Host, PartHost.Entity, () => TickMs(), id => PushClicked?.Invoke(id)) : null;
+    }
+
     /// <summary>True once the movie's entity exists (m_30 non-null): AddPush and RemovePush need it.</summary>
     public bool Ready => Host?.Entity != null;
 
@@ -63,12 +74,14 @@ public sealed class SmartPushStripController : UiController, ISmartPushStrip
     public override void Layout(double stageW, double stageH)
     {
         if (Host?.Entity != null) Host.Align(Host.Entity, 7, 0x1b4, -(BottomInset + 0x5a));
+        Native?.Fit();
     }
 
     /// <summary>AddPush (:122): the push as an object on the movie's addPush; 0 without the entity.</summary>
     public bool AddPush(SmartPushView v)
     {
         if (!Ready) return false;
+        if (Native != null) { Native.Add(v); return true; }
         Host.Invoke(Host.Entity, "addPush", Host.Obj(
             ("id", v.Id), ("text", v.Text), ("icon", v.Icon), ("isToggle", v.IsToggle), ("active", v.Active),
             ("isSmallActiveIcon", v.IsSmallActiveIcon), ("activeMovie", v.ActiveMovie), ("eventPopup", v.EventPopup)));
@@ -79,6 +92,7 @@ public sealed class SmartPushStripController : UiController, ISmartPushStrip
     public bool RemovePush(int id)
     {
         if (!Ready) return false;
+        if (Native != null) { Native.Take(id); return true; }
         Host.Invoke(Host.Entity, "removePush", id);
         return true;
     }

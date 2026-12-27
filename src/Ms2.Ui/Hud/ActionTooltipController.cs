@@ -62,6 +62,11 @@ public sealed class ActionTooltipController : UiController
     /// <summary>The two Client::Constants offsets (<see cref="OffsetXKey"/>, <see cref="OffsetYKey"/>).</summary>
     public int OffsetX = DefaultOffsetX, OffsetY = DefaultOffsetY;
 
+    /// <summary>The clock of the caption that is drawn by the engine, in milliseconds.</summary>
+    public Func<uint> TickMs = () => 0;
+    /// <summary>Ours: the caption without its movie, null while the movie shows it.</summary>
+    public NativeActionTooltip Native { get; private set; }
+
     // m_pAction (the shown action's key, -1 for none), m_strTitle, m_strText, m_kTarget
     int shownAction = -1;
     string shownTitle = "", shownText = "";
@@ -79,6 +84,15 @@ public sealed class ActionTooltipController : UiController
     public Vec3? ShownTarget => shownAction >= 0 ? target : null;
     /// <summary>The entity's last place (SetPositionInt / SetPositionFloat).</summary>
     public (float X, float Y) Place { get; private set; }
+
+    /// <summary>A display that takes over from another one has nothing on it yet: the next frame shows the action there.</summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        shownAction = -1;
+        placed = false;
+        Native = PartHost is { } host ? new NativeActionTooltip(Host, host.Entity, () => TickMs(), host.SetArea) : null;
+    }
 
     /// <summary>
     /// Unk_ActionKeyManager::Update's tooltip test (actionkeyobject.cpp:586-596), with the current action unchanged: a
@@ -172,8 +186,14 @@ public sealed class ActionTooltipController : UiController
         PlaceEntity();
         ShownKeyText = KeyHintText();
         ShownKind = Kind();
-        Host.Invoke(Host.Entity, "show", ShownKeyText, text, ShownKind);
         forFinger = TouchWords.On;
+        if (Native != null)
+        {
+            Host.SetVisible(Host.Entity, true);
+            Native.Show(ShownKeyText, text, ShownKind, forFinger);
+            return;
+        }
+        Host.Invoke(Host.Entity, "show", ShownKeyText, text, ShownKind);
         if (forFinger) HideKey();
         // ChromaSDK::OnKeySkill: no keyboard lighting here
     }
@@ -195,7 +215,8 @@ public sealed class ActionTooltipController : UiController
     {
         if (shownAction < 0) return;
         shownAction = -1;
-        if (Host?.Entity != null) Host.Invoke(Host.Entity, "hide");
+        if (Native != null) Native.Hide();
+        else if (Host?.Entity != null) Host.Invoke(Host.Entity, "hide");
         // ChromaSDK::ResetKeys: no keyboard lighting here
     }
 

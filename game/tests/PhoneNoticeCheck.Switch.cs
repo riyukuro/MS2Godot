@@ -48,11 +48,16 @@ public partial class PhoneNoticeDriver
         await Quiet();
         WhisperNotifyController notes = null;
         var toasts = Call<RewardNotifyController>("EnsureRewardNotify");
+        using var caption = new SaidCaption(hud);
+        using var offers = new SaidOffers(Field<SmartPushManager>("smartPushManager"));
+        var strip = Field<SmartPushStripController>("smartPushStrip");
         (string Name, string Movie, Action Show, Func<bool> Up)[] all =
         [
             ("lines", "systemText", () => { Show(SystemTextController.Warning2, texts[0]); Show(SystemTextController.Gm, texts[1]); }, () => OnScreen().Length > 0),
             ("announcement", "topLayer", () => hud.TopLayer.ShowMessage(texts[1], 9000), () => hud.TopLayer.Native is { Frame: >= 0 }),
             ("ticker", "communityPopup", () => hud.CommunityPopup.Show(texts[0], ""), () => hud.CommunityPopup.Native != null && hud.CommunityPopupUp),
+            ("caption", "actionTooltip", () => caption.Say(texts[0][..Math.Min(texts[0].Length, 30)]), () => hud.ActionTooltip.Native is { Frame: >= 0 and < NativeActionTooltip.Gone }),
+            ("offers", "smartPushMovie", () => offers.Up = offers.On = true, () => strip.Native is { Buttons.Count: 2 } n && n.Buttons.Any(b => b.Active)),
             ("notes", "whisperNotifyMovie", () => { notes = Field<WhisperNotifyController>("whisperNotify"); notes.AddWhisper(77100, texts[0], ""); notes.AddSystemWhisper("boss", "", texts[1]); },
                 () => notes.Native is { } n && n.Rows.Any(r => r.Alpha > .5)),
             ("toast", "rewardNotifyMovie", () => { toasts.ShowMoney(12345678, 5); toasts.ShowSkillLevelUp(); }, () => toasts.Native is { Shown: not null }),
@@ -76,6 +81,8 @@ public partial class PhoneNoticeDriver
                 Check(original ? Letters(dialog) : up(), $"switch {name}: it is still up with the option {original}");
             }
             if (name == "ticker") hud.CommunityPopup.Close();
+            if (name == "caption") caption.Take();
+            if (name == "offers") offers.Up = false;
             if (name == "toast") for (int i = 0; i < 40 && toasts.Native?.Shown != null; i++) toasts.Native.Complete();
             for (int i = 0; i < 60 && name != "ticker" && up(); i++) await Seconds(.25);
             Check(name == "ticker" || !up(), $"switch {name}: it ends by itself afterwards");

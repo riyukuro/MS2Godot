@@ -1,0 +1,244 @@
+using Ms2.Avm2;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Model;
+using Ms2.Ui.Hud;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>
+/// The action key's caption drawn by the engine beside the movie's: with the same actions the button, the caption and the panel have
+/// the same places and widths, it comes and goes in the same frames, and stands at the same point (<see cref="NativeActionTooltip"/>).
+/// </summary>
+[DataFixture]
+[NonParallelizable]     // one test sets the process-wide "a finger plays"
+public class NativeActionTooltipTests
+{
+    sealed class Rig
+    {
+        public readonly ActionTooltipController C;
+        public readonly UiModel Model = HudTests.Model();
+        public UiHost H;
+        public double Now = 100_000;
+        public int Action = ActionTooltipController.NoAction, State;
+        public string Text = "Talk";
+        public Vec3? Target;
+
+        public Rig(bool native)
+        {
+            C = new ActionTooltipController
+            {
+                TickMs = () => (uint)Now, HasPlayer = () => true, Current = () => Action, Caption = () => Text, OwnState = () => State,
+                Target = () => Target, Project = p => ((float)p.X, (float)p.Y),
+            };
+            Load(native);
+        }
+
+        void Load(bool native)
+        {
+            if (native) H = new UiHost(NativeActionTooltip.NewHost(C).Player, C, Model);
+            else
+            {
+                var (_, p) = TestData.Movies(TestData.Packs(DataSets.Dir())).Open(C.Movie, r => r.Budget = 20_000_000, C.Libraries);
+                (p.StageW, p.StageH) = (1920, 1080);
+                H = new UiHost(p, C, Model);
+            }
+            H.Player.Clock = () => Now;
+            Assert.That(H.Load(), Is.True);
+        }
+
+        /// <summary>What the option does while a caption shows.</summary>
+        public void Switch()
+        {
+            bool native = C.PartHost == null;
+            H.Unload();
+            C.PartHost?.Release();
+            Load(native);
+        }
+
+        public void Key(int code)
+        {
+            foreach (int key in Model.Keys.KeysOfAction(ActionTooltipController.ActionKeyCode).ToList()) Model.Keys.SetBinding(key, 0, 0, 0, 0);
+            Model.Keys.SetBinding(code, 1, ActionTooltipController.ActionKeyCode, 0, 0);
+        }
+
+        public void Frame()
+        {
+            Now += NoticeClock.FrameMs;
+            if (C.NeedsRefresh()) C.Refresh();
+            C.Process();
+            if (C.Native is { } n) n.Step(); else H.Player.Tick();
+        }
+
+        AsDisplayObject Find(string name) => (AsDisplayObject)H.FindNamed(name);
+
+        /// <summary>The parts' places and widths, to a tenth.</summary>
+        public string Look(double? widest = null)
+        {
+            if (C.Native is { } n)
+                return Line(n.HasKey ? n.KeyText : "", n.HasKey ? n.ButtonW : 0, n.HasKey ? n.KeyBox.X : 0, n.Text, n.NameBox.X, widest ?? n.PanelW, n.Kind);
+            bool key = Find("keyButton").visible;
+            var (keyName, name) = ((AsTextField)Find("keyName"), (AsTextField)Find("actionName"));
+            string kind = Find("watch").visible ? "watch" : Find("lock").visible ? "lock" : "key";
+            return Line(key ? C.ShownKeyText : "", key ? Find("keyButton").width : 0, key ? keyName.x : 0, name.Text.TrimEnd('\r', '\n'), name.x, Find("panel").width, kind);
+        }
+
+        static string Line(string key, double button, double keyX, string text, double textX, double panel, string kind) =>
+            $"{key} {button:0} {keyX:0} | {text} {textX:0} | {panel:0} | {kind}";
+
+        public int Current => C.Native?.Frame ?? ((AsMovieClip)H.Entity).currentFrame - 1;
+    }
+
+    /// <summary>The kinds, keys with short and long names and captions of all lengths. The movie's panel never gets narrower again
+    /// after a long caption; ours always follows the words.</summary>
+    [Test, GameData]
+    public void SameAsTheMovie()
+    {
+        Rig movie = new(false), native = new(true);
+        int[] keys = [0x39, 0x3b, 0x21, 0x36, 0x1e];
+        string[] texts = ["Talk", "Gather Ore x1", "A caption that is a good deal longer than the panel is wide, so that it grows"];
+        var seen = new HashSet<string>();
+        double widest = 0;
+        foreach (int key in keys)
+            foreach (string text in texts)
+                foreach (int action in new[] { 0x14, 4, 0x1d })
+                {
+                    foreach (var r in new[] { movie, native }) { r.Key(key); (r.Action, r.Text) = (action, text); r.C.HideAction(); }
+                    for (int i = 0; i < 24; i++) { movie.Frame(); native.Frame(); }
+                    string where = $"key {key:x} action {action:x} {text}";
+                    widest = Math.Max(widest, native.C.Native.PanelW);
+                    Assert.That(native.Look(widest), Is.EqualTo(movie.Look()), where);
+                    Assert.That(native.Current, Is.EqualTo(movie.Current).And.EqualTo(NativeActionTooltip.Standing), where);
+                    seen.Add(native.Look());
+                }
+        Assert.That(seen, Has.Count.GreaterThan(10));
+    }
+
+    /// <summary>It comes in and goes in the movie's frames, also when it is hidden on its way in.</summary>
+    [Test, GameData]
+    public void ComesAndGoesInTheSameFrames()
+    {
+        Rig movie = new(false), native = new(true);
+        var random = new Random(5);
+        var frames = new HashSet<int>();
+        for (int i = 0; i < 2000; i++)
+        {
+            if (random.Next(25) == 0)
+            {
+                int action = random.Next(2) == 0 ? ActionTooltipController.NoAction : 4, state = random.Next(3) == 0 ? 0x19 : 0;
+                foreach (var r in new[] { movie, native })
+                {
+                    (r.Action, r.State) = (action, state);
+                    r.C.Refresh();
+                }
+            }
+            movie.Frame();
+            native.Frame();
+            if (movie.C.ShownAction < 0 && frames.Count == 0) continue;     // the movie's first picture is hidden, not empty
+            Assert.That(native.C.ShownAction, Is.EqualTo(movie.C.ShownAction), $"frame {i}");
+            Assert.That(native.Current, Is.EqualTo(movie.Current), $"frame {i}");
+            frames.Add(native.Current);
+        }
+        Assert.That(frames, Is.EquivalentTo(Enumerable.Range(1, NativeActionTooltip.Gone).Where(f => f != NativeActionTooltip.Leaving)), "all but the two a frame starts from");
+    }
+
+    [Test, GameData]
+    public void StandsAtTheSamePoint()
+    {
+        Rig movie = new(false), native = new(true);
+        foreach (var target in new Vec3?[] { null, new(5000, -40, 0), new(300, 200, 0), new(1800, 1070, 0), new(-9, 4000, 0) })
+        {
+            foreach (var r in new[] { movie, native })
+            {
+                (r.Action, r.Target, r.Text) = (4, target, "Gather Ore x1");
+                r.C.Refresh();
+                for (int i = 0; i < 24; i++) r.Frame();
+            }
+            Assert.That(native.C.Place.X, Is.EqualTo(movie.C.Place.X).Within(1), $"{target}");
+            Assert.That(native.C.Place.Y, Is.EqualTo(movie.C.Place.Y).Within(1), $"{target}");
+        }
+    }
+
+    /// <summary>Under a finger there is no key to press: the caption alone, with the same edge on both sides, and the key comes back
+    /// with the first key pressed.</summary>
+    [Test, GameData]
+    public void AFingerGetsTheCaptionAlone()
+    {
+        Rig movie = new(false), native = new(true);
+        void Both()
+        {
+            foreach (var r in new[] { movie, native }) for (int i = 0; i < 24; i++) r.Frame();
+        }
+        movie.Action = native.Action = 4;
+        try
+        {
+            Ms2.Formats.World.TouchWords.On = true;
+            Both();
+            Assert.That(native.C.Native.HasKey, Is.False);
+            Assert.That(native.C.Native.NameBox.X, Is.EqualTo(((AsDisplayObject)movie.H.FindNamed("actionName")).x));
+            Assert.That(native.C.Native.PanelW, Is.LessThan(NativeActionTooltip.LeastPanel), "as wide as its words");
+        }
+        finally { Ms2.Formats.World.TouchWords.On = false; }
+        Both();
+        Assert.That(native.Look(), Is.EqualTo(movie.Look()));
+    }
+
+    /// <summary>The option switched while a caption shows: the next frame shows it in the other form.</summary>
+    [Test, GameData]
+    public void GoesOnInTheOtherForm([Values] bool native)
+    {
+        var r = new Rig(native) { Action = 4, Text = "Gather Ore x1" };
+        for (int i = 0; i < 24; i++) r.Frame();
+        string look = r.Look();
+        r.Switch();
+        Assert.That(r.C.PartHost != null, Is.Not.EqualTo(native));
+        for (int i = 0; i < 24; i++) r.Frame();
+        Assert.That(r.C.ShownAction, Is.EqualTo(4));
+        Assert.That(r.Look(), Is.EqualTo(look));
+        r.Action = ActionTooltipController.NoAction;
+        r.C.Refresh();
+        r.Switch();
+        for (int i = 0; i < 24; i++) r.Frame();
+        Assert.That(r.C.ShownAction, Is.EqualTo(-1), "nothing to show: it stays away");
+        Assert.That(r.H.Entity is AsDisplayObject { visible: true }, Is.False);
+    }
+
+    /// <summary>Larger letters make the button and the panel wider, and what the canvas laid out is always held.</summary>
+    [Test, GameData]
+    public void LargerLettersGetTheirRoom()
+    {
+        var r = new Rig(true) { Action = 4, Text = "A caption that is a good deal longer than the panel is wide" };
+        r.Key(0x39);
+        for (int i = 0; i < 24; i++) r.Frame();
+        var n = r.C.Native;
+        double button = n.ButtonW, panel = n.PanelW;
+        n.Letters(27, 22.5);
+        Assert.That(n.ButtonW, Is.GreaterThan(button));
+        Assert.That(n.PanelW, Is.GreaterThan(panel * 1.3));
+        n.Holds(300, 900);
+        Assert.That(n.KeyBox.W, Is.GreaterThanOrEqualTo(300));
+        Assert.That(n.NameBox.X, Is.GreaterThan(n.ButtonW));
+        Assert.That(n.PanelW, Is.GreaterThanOrEqualTo(n.NameBox.X + 900));
+        Assert.That(Rt.ToNumber(r.H.Get(r.H.Entity, "width")), Is.EqualTo(n.PanelW).Within(0.1), "the controller keeps this on the screen");
+        r.Target = new Vec3(5000, 200, 0);
+        r.C.Refresh();
+        Assert.That(r.C.Place.X + n.PanelW, Is.EqualTo(1920).Within(1), "the movie's own runs off the edge");
+    }
+
+    /// <summary>A frame costs nothing, neither at rest nor while it moves.</summary>
+    [Test, GameData]
+    public void AFrameAllocatesNothing()
+    {
+        var r = new Rig(true) { Action = 4 };
+        for (int i = 0; i < 24; i++) r.Frame();
+        var n = r.C.Native;
+        n.Drawn();
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) { r.Now += NoticeClock.FrameMs; n.Step(); } }), Is.Zero, "at rest");
+        Assert.That(n.Dirty, Is.False, "and draws nothing");
+        Assert.That(Alloc.Least(() =>
+        {
+            n.Show(n.KeyText, n.Text, n.Kind, false);
+            for (int i = 0; i < 20; i++) { r.Now += NoticeClock.FrameMs; n.Step(); }
+        }), Is.Zero, "coming in");
+    }
+}
