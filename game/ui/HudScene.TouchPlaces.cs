@@ -302,6 +302,8 @@ public partial class HudScene
         // drawn without a movie: a part that has nothing on its clip yet says itself what room it takes; the boss bar's is only the
         // line it is centred by, and without a target it takes none
         if (r.Size == Vector2.Zero && part != TouchHudPart.BossBar && m.Host.Controller?.PartHost is { } own) r = TouchRect(m, e, own.Area);
+        // the handle is moved inside its part, not with the loader: its home is where it stands without that
+        if (part == TouchHudPart.Notice && NativeNotice is { Away: true } handle) r.Position -= new Vector2(0f, (float)handle.HandleDown * unit);
         if (r.Size.X <= 0f || r.Size.Y <= 0f) return;
         r.Position -= shift;
         if (m.Host.Controller?.PartHost is NativePartHost { Drop: not 0 and var drop }) r.Position -= new Vector2(0f, (float)drop * unit);      // it opens or closes
