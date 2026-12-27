@@ -323,8 +323,8 @@ public abstract class PlacedWindow : IDrawnWindow
     protected virtual int FieldPart => -1;
     /// <summary>Where the field is now, null on a page without it.</summary>
     public Place? FieldPlace => FieldPart < 0 ? null : PlaceOf(new(FieldPart));
-    /// <summary>Where the text begins in the window.</summary>
-    protected virtual double FieldX => 0;
+    /// <summary>Where the text begins in the window: a movie's field has 2 units free before it.</summary>
+    double FieldX => Field.Field.x + 2;
     public NativeTextField Field { get; private set; }
     /// <summary>What is being composed in the field becomes text.</summary>
     public Action<NativeTextField> FinishTyping = static _ => { };

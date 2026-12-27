@@ -604,6 +604,29 @@ public class ProgressWindowTests
         Assert.That(moves, Is.EqualTo(1), "and rests");
     }
 
+    /// <summary>The caret goes to the edge of a letter nearest the mouse, counted from where the text is drawn, and the two windows with the same
+    /// field for a search have its text at the same height.</summary>
+    [GameData]
+    [Test]
+    public void AClickInTheSearchPutsTheCaretAtTheNearestLetter([Values(Kind.Trophy, Kind.Dictionary)] Kind kind)
+    {
+        var w = Rig.Of(kind, false).Hand.Pc;
+        var f = w.Field;
+        f.Pens = static s => Enumerable.Range(0, s.Length + 1).Select(static i => i * 10.0).ToArray();
+        f.SetText("abcdef");
+        f.Update(null);
+        double left = f.Field.x + 2, y = f.Field.y + f.Field.height / 2;   // as NativeFieldView draws it
+        foreach (var (x, caret) in new[] { (14.0, 10.0), (16, 20), (24, 20), (26, 30) })
+        {
+            w.MouseMove(left + x, y);
+            w.MouseDown(left + x, y);
+            w.MouseUp(left + x, y, false);
+            f.Update(null);
+            Assert.That(f.CaretX, Is.EqualTo(caret), $"a click {x} right of the text's begin");
+        }
+        Assert.That(GameDictionaryWindow.TextY, Is.EqualTo(AchieveWindow.TextY));
+    }
+
     /// <summary>Opening the dictionary asks for no monster's data, and a later opening has the list of the first.</summary>
     [GameData]
     [Test]
