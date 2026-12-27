@@ -93,7 +93,7 @@ public partial class HudScene : Node, IUiStageHost
     Ms2.Formats.World.DungeonRoomTable dungeonRooms => hudModel?.Tables?.DungeonRooms;     // the one room table (DungeonRoomTable::GetInstance), shared with the dungeon dialogs
     bool damageShot;                        // --damageshot: hits, exp, meso and a quest item's gain on the own player, then a
                                             // monster's critical, miss and block and the player's miss and block
-    Ms2.Quest.IQuestState progressQuests;        // a scene check's own quest state, instead of the fixture's
+    Ms2.Quest.IQuestState progressQuests = null;        // a scene check's own quest state, instead of the fixture's
     bool questFixture;                      // --questlog-fixture: the shot's quest log lists made-up quest state (QuestShotState)
 
     public override void _Ready()

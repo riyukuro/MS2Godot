@@ -109,6 +109,7 @@ public sealed partial class AchieveController : UiController
         base.OnLoadComplete();
         if (shownAgain) { ShowNativeAgain(); return; }
         expanded.Clear();
+        foreach (int id in Book.Pending) claims.End(id);      // the answers that came while the window was closed
         Book.Pending.Clear();
         SetSearchText(SearchAtLoad);
         Send(new UserEnvRequest());
@@ -440,7 +441,7 @@ public sealed partial class AchieveController : UiController
         if (Host.Child("m_summaryTrophy") is not { } s) return;
         Host.Invoke(s, "removeAll");
         byte index = 0;
-        foreach (var (_, id, grade) in ClearRecords(Book))
+        foreach (var (_, id, grade) in ClearRecords(Book, AchieveView.MostClears))
         {
             var a = Book.Find(id);
             if (a?.Data == null) continue;
@@ -462,8 +463,9 @@ public sealed partial class AchieveController : UiController
     }
 
     /// <summary>AcCollectClears (@0x1418adae0): every cleared grade (GetValue != 0, the clear time) of GetFirstList's
-    /// trophies, sorted by AcClearOrder: the time descending, then the grade descending.</summary>
-    public static List<(long Time, int Id, int Grade)> ClearRecords(AchieveBook book)
+    /// trophies, sorted by AcClearOrder: the time descending, then the grade descending. With <paramref name="most"/> only the first
+    /// ones, which saves sorting the thousands behind them.</summary>
+    public static List<(long Time, int Id, int Grade)> ClearRecords(AchieveBook book, int most = int.MaxValue)
     {
         var list = new List<(long Time, int Id, int Grade)>();
         foreach (var a in book.GetFirstList())
@@ -472,7 +474,7 @@ public sealed partial class AchieveController : UiController
                 long t = a.GetValue(g);
                 if (t != 0) list.Add((t, a.Id, g));
             }
-        return list.OrderByDescending(r => r.Time).ThenByDescending(r => r.Grade).ToList();
+        return list.OrderByDescending(r => r.Time).ThenByDescending(r => r.Grade).Take(most).ToList();
     }
 
     /// <summary>The FilterOptions of FUN_1418aa190.</summary>

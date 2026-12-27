@@ -106,18 +106,27 @@ public abstract class PlacedWindow : IDrawnWindow
     public PlaceHit HitTest(double x, double y)
     {
         var all = Places;
+        // the bar of a list in the box over the window lies over all of the window
+        if (BarOf(true, x, y) is { Any: true } over) return over;
         if (all.At(x, y, Lists) is >= 0 and var i) return all[i].Hit;
         if (x < 0 || y < 0 || x >= Width || y >= Height) return default;
         if (all.Alone) return new(WindowPart.Body);
+        if (BarOf(false, x, y) is { Any: true } bar) return bar;
+        return new(y < BarHeight ? WindowPart.Bar : WindowPart.Body);
+    }
+
+    /// <summary>The part of a list's bar at a point, of the lists in the box over the window or of the window's own.</summary>
+    PlaceHit BarOf(bool over, double x, double y)
+    {
         for (int l = 0; l < Lists.Count; l++)
-            if (!Lists[l].Hidden) switch (Lists[l].Bar.PartAt(x, y))
+            if (!Lists[l].Hidden && places.HasOver(l) == over) switch (Lists[l].Bar.PartAt(x, y))
             {
                 case ScrollPart.Up: return new(WindowPart.Up, l);
                 case ScrollPart.Down: return new(WindowPart.Down, l);
                 case ScrollPart.Thumb: return new(WindowPart.Thumb, l);
                 case ScrollPart.Track: return new(WindowPart.Track, l);
             }
-        return new(y < BarHeight ? WindowPart.Bar : WindowPart.Body);
+        return default;
     }
 
     static bool OnBar(PlaceHit h) => h.Part is >= WindowPart.Up and <= WindowPart.Track;
@@ -240,7 +249,7 @@ public abstract class PlacedWindow : IDrawnWindow
         PressBegins(hover);
         if (hover.Part != FieldPart || Field == null) EndTyping();
         // a press beside an open box closes it and does nothing else; the window can still be moved with it
-        if (Places.Over != int.MaxValue && (Places.Find(hover) is var on && (on < 0 || on < places.Over)) && CloseOver() && hover.Part != WindowPart.Bar) return;
+        if (Places.Over != int.MaxValue && !(OnBar(hover) && places.HasOver(hover.Index)) && (Places.Find(hover) is var on && (on < 0 || on < places.Over)) && CloseOver() && hover.Part != WindowPart.Bar) return;
         SetPressed(hover);
         pressedThing = ThingOf(hover);
         switch (hover.Part)
@@ -315,16 +324,22 @@ public abstract class PlacedWindow : IDrawnWindow
     /// <summary>The list a wheel turns over a place of the window, -1 for none.</summary>
     public virtual int ListAt(double x, double y)
     {
-        if (Places.Alone) return -1;
-        for (int i = Lists.Count - 1; i >= 0; i--) if (!Lists[i].Hidden && (Lists[i].Has(x, y) || Lists[i].Bar.PartAt(x, y) != ScrollPart.None)) return i;
-        return -1;
+        var all = Places;
+        return Under(true) is >= 0 and var inBox ? inBox : all.Alone ? -1 : Under(false);
+
+        int Under(bool over)
+        {
+            for (int i = Lists.Count - 1; i >= 0; i--)
+                if (!Lists[i].Hidden && all.HasOver(i) == over && (Lists[i].Has(x, y) || Lists[i].Bar.PartAt(x, y) != ScrollPart.None)) return i;
+            return -1;
+        }
     }
 
     public bool Wheel(double x, double y, int steps)
     {
         if (WheelOn(HitTest(x, y), steps)) return true;
         if (ListAt(x, y) is not (>= 0 and var i) || Lists[i].Bar.Last == 0) return false;
-        CloseOver();
+        if (!Places.HasOver(i)) CloseOver();
         Lists[i].Bar.Wheel(steps);
         Settle();
         return true;

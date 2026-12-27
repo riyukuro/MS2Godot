@@ -36,7 +36,7 @@ public sealed class DailyMissionWindow : PlacedWindow
         view.Moved = Moved;
         List.Place(ListX, ListY, RowWidth, ListHeight);
         List.Bar.Place(BarX, BarY, BarWide, Arrow, BarTrack);
-        List.Bar.MinThumb = 44;
+        List.Bar.MinThumb = List.Bar.MaxThumb = BarTrack / 2;
         Path.Place(PathX, PathY, PathWidth, PathLook.High);
     }
 

@@ -17,6 +17,12 @@ public sealed class OnceEach
     /// <summary>The answer came.</summary>
     public bool End(int id) => since.Remove(id);
     public void Clear() => since.Clear();
+    /// <summary>The answer to the requests <paramref name="which"/> names came.</summary>
+    public void Clear(Func<int, bool> which)
+    {
+        if (since.Count == 0) return;
+        foreach (int id in since.Keys.ToArray()) if (which(id)) since.Remove(id);
+    }
 
     /// <summary>Told of each request that is given up.</summary>
     public Action<int> Gone = static _ => { };

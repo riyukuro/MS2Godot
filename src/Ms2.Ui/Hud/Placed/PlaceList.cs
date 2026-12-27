@@ -60,8 +60,15 @@ public sealed class PlaceList
     /// <summary>The first place of the box that lies over the window, or the count without one. While <see cref="Alone"/> nothing else takes the mouse.</summary>
     public int Over { get; private set; } = int.MaxValue;
     public bool Alone { get; private set; }
+    /// <summary>A list belongs to that box: one of the box's areas scrolls with it, also one whose rows have no places.</summary>
+    public bool HasOver(int which)
+    {
+        for (int i = overArea; i < areas.Count; i++) if (areas[i] == which) return true;
+        return false;
+    }
+    int overArea = int.MaxValue;
 
-    public void Clear() { places.Clear(); areas.Clear(); (list, row, Over, Alone) = (-1, -1, int.MaxValue, false); }
+    public void Clear() { places.Clear(); areas.Clear(); (list, row, Over, overArea, Alone) = (-1, -1, int.MaxValue, int.MaxValue, false); }
 
     /// <summary>The places from here on are in an area of their own: a direction of the pad stays in it as long as it can.</summary>
     public PlaceList Begin() { areas.Add(-1); (list, row) = (-1, -1); return this; }
@@ -70,7 +77,7 @@ public sealed class PlaceList
     /// <summary>The places from here on move with a row of the area's list.</summary>
     public void In(int listRow) => row = listRow;
     /// <summary>The places from here on lie in a box over the window.</summary>
-    public PlaceList Above(bool alone) { (Over, Alone) = (places.Count, alone); return Begin(); }
+    public PlaceList Above(bool alone) { (Over, overArea, Alone) = (places.Count, areas.Count, alone); return Begin(); }
 
     public void Add(int part, int index, double x, double y, double width, double height, long thing = 0, bool off = false, FingerHit finger = FingerHit.Target, bool pad = true)
     {

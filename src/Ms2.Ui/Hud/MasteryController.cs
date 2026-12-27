@@ -120,6 +120,7 @@ public sealed partial class MasteryController : UiController, IMessageBoxListene
     readonly uint[] typeValue = new uint[12];          // m_310: the exp last shown per type
     int mainTab;                                       // m_nMainTab
     int scrollSlotSel, scrollGradeSel;                 // m_308, m_30c: the filters at the last scroll list
+    (int Slot, int Grade)? keptFilter;                 // of a window that is shown anew in its other form; a real open starts from the job's own
     int selected;                                      // m_nSelected: the recipe on the page
     int pendingSub, pendingList;                       // m_nPendingSub, m_nPendingList
     bool restoring;                                    // m_304
@@ -167,14 +168,16 @@ public sealed partial class MasteryController : UiController, IMessageBoxListene
             reward?.Clear(); require?.Clear(); mastery?.Clear();
             selected = 0;
             Keep();
+            keptFilter = null;
         }
         base.Close();
     }
 
-    /// <summary>What the next open shows again: the tab, and each tab's own.</summary>
+    /// <summary>What the next open shows again: the tab, and each tab's own; the window's other form also the chosen kind and grade of the runes.</summary>
     public void Keep()
     {
         if (Host?.Entity == null) return;
+        keptFilter = Native != null ? (Native.Slot, Native.Grade) : MovieFilter();
         if (Native != null) KeepList();
         else if (Host.Get(Host.Entity, "m_lastSelectedIndex") is Ms2.Avm2.AsArray last)
             for (int i = 0; i < lastSelected.Length; i++)
@@ -198,7 +201,11 @@ public sealed partial class MasteryController : UiController, IMessageBoxListene
         BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0)
         Host.Set(Host.Entity, "m_lastSelectedIndex", lastSelected.Select(i => (object)i).ToList());
         if (Host.Child("m_magicScrollControl") is { } scrollControl)
-            Host.Invoke(scrollControl, "setSelectedSlotIndex", DefaultWeaponSlot() - 1);
+        {
+            Host.Invoke(scrollControl, "setSelectedSlotIndex", keptFilter?.Slot ?? DefaultWeaponSlot() - 1);
+            if (keptFilter is { Grade: > 0 } kept) Host.Invoke(scrollControl, "setSelectedGradeIndex", kept.Grade);
+        }
+        keptFilter = null;
         if (Host.Child("m_mainTab") is { } tab) Host.Invoke(tab, "setSelectedButtonByIndex", mainTab);
         if (!Model.IsFeatureEnabled(0x5a) && Host.Child("m_magicScroll") is { } scrollTab) Host.Set(scrollTab, "visible", false);
         UpdateMainTabRewards();
@@ -583,9 +590,9 @@ public sealed partial class MasteryController : UiController, IMessageBoxListene
     /// <summary>AddLevelGuide (@0x140eb0bf0): a grade pushed into the guide bar (a reward was received).</summary>
     public void AddLevelGuide(int type, int index)
     {
+        claims.End(MasteryRecipeTable.MakeID(type, index));
         if (Shows)
         {
-            claims.End(MasteryRecipeTable.MakeID(type, index));
             if (type == CurrentType()) FillNativePath(type, true);
             return;
         }
@@ -697,7 +704,7 @@ public sealed partial class MasteryController : UiController, IMessageBoxListene
     /// and category list when slot 8 is selected.</summary>
     public void UpdateHousing()
     {
-        if (Shows) claims.Clear();      // the housing packet that comes here is the answer to a reward, too
+        claims.Clear(static key => key < 0);      // the housing packet that comes here is the answer to a reward of housing, too
         if (Host?.Entity == null || CurrentSlot() != 8) return;
         UpdateHousingLevelControl();
         UpdateHousingList();
@@ -1101,12 +1108,20 @@ public sealed partial class MasteryController : UiController, IMessageBoxListene
                 ("state", ClientFormat.Format(Common("s_mastery_magicscroll_list_state"), (uint)r.MaxLv)),
                 ("active", 1), ("icon", ScrollIcon(r)), ("grade", r.Scroll.Rank)));
         }
-        if (Host.Child("m_magicScrollControl") is { } c2)
-        {
-            if (Host.Get(c2, "m_gradeGroup") is { } gg && !Rt.IsNullish(gg)) scrollGradeSel = Rt.ToInt32(Host.Get(gg, "selectedIndex"));
-            if (Host.Get(c2, "m_slotGroup") is { } sg && !Rt.IsNullish(sg)) scrollSlotSel = Rt.ToInt32(Host.Get(sg, "selectedIndex"));
-        }
+        (scrollSlotSel, scrollGradeSel) = MovieFilter();
         RestoreListSelection();
+    }
+
+    /// <summary>The kind and the grade of the runes the movie has chosen; the last list's where it lacks the buttons.</summary>
+    (int Slot, int Grade) MovieFilter()
+    {
+        var (slot, grade) = (scrollSlotSel, scrollGradeSel);
+        if (Host.Child("m_magicScrollControl") is { } c)
+        {
+            if (Host.Get(c, "m_gradeGroup") is { } gg && !Rt.IsNullish(gg)) grade = Rt.ToInt32(Host.Get(gg, "selectedIndex"));
+            if (Host.Get(c, "m_slotGroup") is { } sg && !Rt.IsNullish(sg)) slot = Rt.ToInt32(Host.Get(sg, "selectedIndex"));
+        }
+        return (slot, grade);
     }
 
     /// <summary>OnRestoreMagicScrollSelectionMsgBox (@0x140eb4e30): the OK puts the last slot and grade back and redoes the list.</summary>

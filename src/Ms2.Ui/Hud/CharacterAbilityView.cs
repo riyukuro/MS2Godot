@@ -28,7 +28,7 @@ public sealed class CharacterAbilityView : WindowView
 
     /// <summary>What must be done before the abilities open; empty when they are open.</summary>
     public string Shut { get; private set; } = "";
-    public void SetShut(string text) { Shut = text; Moved(TraitChange.List); }
+    public void SetShut(string text) { (Shut, Kinds) = (text, []); Moved(TraitChange.List); }
 
     public IReadOnlyList<TraitKind> Kinds { get; private set; } = [];
     public void SetKinds(IReadOnlyList<TraitKind> kinds) { (Kinds, Shut) = (kinds, ""); Moved(TraitChange.List); }
