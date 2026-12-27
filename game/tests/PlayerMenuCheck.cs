@@ -278,9 +278,12 @@ public partial class PlayerMenuDriver : WindowDriver
     }
 
     readonly System.Collections.Generic.Dictionary<string, double> movieSigns = new();
-    /// <summary>The job's sign and the trophy's stand as far left of a name and a number as in the movie, whatever their length.</summary>
+    /// <summary>The job's sign and the trophy's stand as far left of a name and a number as in the movie, whatever their length.
+    /// Compared at the usual text size: the movie's letters do not grow.</summary>
     async Task Signs(bool original)
     {
+        int size = Settings.TextSize;
+        Settings.TextSize = 100;
         foreach (var (name, number) in new[] { ("Al", 7), ("Adventurer", 1234), (LongName, 1234567) })
         {
             Player(name, 500, number);
@@ -296,6 +299,7 @@ public partial class PlayerMenuDriver : WindowDriver
                 else Same($"{name}: the {what} beside its text as in the movie", sign, movieSigns[name + what], near + 0.6);
             }
         }
+        Settings.TextSize = size;
     }
 
     /// <summary>The menu's corner on its stage, in both forms.</summary>
