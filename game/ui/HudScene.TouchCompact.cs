@@ -348,11 +348,11 @@ public partial class HudScene
             return r;
         }
 
-        // the chat's line and the quests are drawn over the help's words and its close button: a long language's box moves beside the line where it can, or under them
+        // the chat's line and the quests are drawn over the help's words and its close button: a long language's box moves beside the line where it can, or
+        // under them. Where neither is free it stands beside the line on the rim of a skill's button: a tap there puts the help away
         Rect2 BesideChat(Rect2 r, float gap)
         {
-            var under = r;
-            float edge = r.Position.X;
+            Rect2 under = r, rim = r;
             if (UnderChatLine(r))
             {
                 var line = TouchPlaceBox(TouchHudPart.ChatLine);
@@ -361,23 +361,18 @@ public partial class HudScene
                 if (aside.Position.X >= touchLayout.InsetLeft + gap && aside.End.X <= touchLayout.Width - touchLayout.InsetRight - gap)
                 {
                     if (Readable(aside)) return aside;
-                    aside = BelowQuests(aside);      // the chat's line is mostly the longer of the two
+                    rim = aside = BelowQuests(aside);      // the chat's line is mostly the longer of the two
                     if (Readable(aside)) return aside;
                 }
                 under.Position = under.Position with { Y = Mathf.Ceil(line.End.Y + gap) };
-                edge = Mathf.Floor(touchLayout.Width - touchLayout.InsetRight - gap - r.Size.X);      // with the skills on the other side there is room
             }
-            foreach (float x in (ReadOnlySpan<float>)[r.Position.X, edge])
-            {
-                var at = BelowQuests(new(new Vector2(x, under.Position.Y), r.Size));
-                if (at.End.Y <= touchLayout.Height * .75f && Readable(at)) return at;
-            }
-            return r;
+            under = BelowQuests(under);
+            return under.End.Y <= touchLayout.Height * .75f && Readable(under) ? under : Readable(rim, .5f) ? rim : r;
 
             Rect2 BelowQuests(Rect2 at) => CompactBox.Intersects(at) ? new(new Vector2(at.Position.X, Mathf.Ceil(CompactBox.End.Y + gap)), at.Size) : at;
         }
 
-        bool Readable(Rect2 r) => !TouchHelpUnder(r) && !UnderNotices(r) && !UnderTouchButtons(r) && !UnderPhoneParts(r);
+        bool Readable(Rect2 r, float share = 1f) => !TouchHelpUnder(r) && !UnderNotices(r) && !UnderTouchButtons(r, share) && !UnderPhoneParts(r);
     }
 
     /// <summary>The chat's line, and what the quests fill of their room, which is mostly empty: no movie of a part has them.</summary>
@@ -385,10 +380,11 @@ public partial class HudScene
 
     bool UnderChatLine(Rect2 r) => TouchPlaceBox(TouchHudPart.ChatLine).Intersects(r);
 
-    bool UnderTouchButtons(Rect2 r)
+    /// <param name="share">How much of a button's radius counts.</param>
+    bool UnderTouchButtons(Rect2 r, float share = 1f)
     {
         for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
-            if (touchLayout.Radius(b) is > 0f and var radius && r.Grow(radius).HasPoint(new Vector2(touchLayout.X(b), touchLayout.Y(b)))) return true;
+            if (touchLayout.Radius(b) is > 0f and var radius && r.Grow(radius * share).HasPoint(new Vector2(touchLayout.X(b), touchLayout.Y(b)))) return true;
         return false;
     }
 

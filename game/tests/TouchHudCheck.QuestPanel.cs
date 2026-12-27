@@ -284,17 +284,20 @@ public partial class TouchHudDriver
         Set("compactAt", new Vector2(size.X * .2f, under.Position.Y));
         var lower = (Rect2)Call("TouchHelpPlace", beside.Size);
         Check(lower.Position.Y >= Filled.End.Y && Readable(lower), $"meters: the help at {lower} is not under the chat's line and the quests at {Filled}");
-        // the quests push it from beside the line onto a meter, which is under the line in the middle too: at the window's edge under it
+        // no room beside the line but for a skill button's rim, and none under it: the rim, not the chat's line
+        var skill = TouchButton.Slot1;
+        for (var b = TouchButton.Slot1; b <= TouchButton.Slot8; b++)
+            if (layout.Radius(b) > 0f && layout.Y(b) < layout.Y(skill)) skill = b;
+        var (sx, sy, sr) = (layout.X(skill), layout.Y(skill), layout.Radius(skill));
+        bool onRight = sx > size.X * .5f;
+        float broad = Mathf.Ceil(2f * Mathf.Abs(sx - size.X * .5f)) + 8f;
         Places.Set(TouchHudPart.Meter, 0f, size.Y * .9f, size.X * .1f, size.Y * .1f);
         Set("compactAt", new Vector2(0f, size.Y));
         Places.Set(TouchHudPart.ChatLine, 0f, size.Y * .9f, 1f, 1f);
-        var free = (Rect2)Call("TouchHelpPlace", beside.Size);
-        Places.Set(TouchHudPart.ChatLine, size.X * .6f, free.Position.Y, size.X * .2f, size.Y * .04f);
-        Places.Set(TouchHudPart.Meter, size.X * .3f, free.End.Y + 1f, size.X * .3f, size.Y * .3f);
-        Set("compactAt", new Vector2(size.X * .33f - Filled.Size.X, free.Position.Y + 4f - Filled.Size.Y));
-        var edge = (Rect2)Call("TouchHelpPlace", beside.Size);
-        Check(edge.Position.X > free.Position.X && edge.End.X <= size.X && edge.Position.Y > free.Position.Y && Readable(edge) && !edge.Intersects((Rect2)Call("TouchPlaceBox", TouchHudPart.Meter)),
-            $"meters: the help at {edge} is not at the window's edge under the chat's line");
+        float top = ((Rect2)Call("TouchHelpPlace", new Vector2(broad, 8f))).Position.Y;
+        Places.Set(TouchHudPart.ChatLine, onRight ? sx : sx - size.X * .05f, top, size.X * .05f, sr);
+        var rim = (Rect2)Call("TouchHelpPlace", new Vector2(broad, Mathf.Floor(sy - sr * .9f - top)));
+        Check(rim.Position.Y == top && rim.End.Y > sy - sr && Readable(rim), $"meters: the help at {rim} is not beside the chat's line on the rim of {skill} at {sx},{sy} r {sr}");
         Set("compactAt", panel);
         Places.Set(TouchHudPart.QuestStrip, strip.Position.X, strip.Position.Y, strip.Size.X, strip.Size.Y);
         Places.Set(TouchHudPart.ChatLine, line.Position.X, line.Position.Y, line.Size.X, line.Size.Y);
