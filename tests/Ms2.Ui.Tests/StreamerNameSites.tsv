@@ -55,6 +55,7 @@ game/ui/native/NMenuButton.cs	(Big ? "export_common_menu_big_" : "export_common_
 game/ui/native/NameSignArt.cs	name	1	not a name of a player: the text field the line is drawn in
 game/ui/native/NameSignArt.cs	s.Name	1	masked before: the name tags give the sign what StreamerMode.NameTagPlayer gave
 game/ui/native/PhoneChatCanvas.cs	target	1	not drawn: the layer the chosen target's label is drawn on
+game/ui/native/RoomCanvas.cs	b.Missions[i].Name ?? ""	-	game data
 game/ui/native/ServerCanvas.cs	part == ServerSpot.Name ? LaunchText.Name : LaunchText.Address	1	not a name: the label of a field
 src/Ms2.Ui/Accessibility/UiReader.cs	Get(it.Target, LabelName)	-	game data
 src/Ms2.Ui/AchieveNotices.cs	name	-	game data
@@ -144,9 +145,11 @@ src/Ms2.Ui/Hud/CreateWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/CurrencyFeed.cs	name	-	game data
 src/Ms2.Ui/Hud/CutSceneCinematicController.cs	name	-	game data
 src/Ms2.Ui/Hud/DungeonClosingPhotoWindow.cs	m.Name	10	masked where it is drawn: Notice puts ShownName on it
+src/Ms2.Ui/Hud/DungeonControlCenterController.cs	g.Name	-	game data
 src/Ms2.Ui/Hud/DungeonLobbyController.cs	name	-	game data
 src/Ms2.Ui/Hud/DungeonRewardDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/DungeonRoomDialogController.cs	target	-	game data
+src/Ms2.Ui/Hud/DungeonRoomInfoPanel.cs	b.Missions[i].Name	-	game data
 src/Ms2.Ui/Hud/DungeonRoomInfoPanel.cs	c.Name	-	game data
 src/Ms2.Ui/Hud/DungeonRoomInfoPanel.cs	m.Name	-	game data
 src/Ms2.Ui/Hud/DungeonRoomInfoPanel.cs	name	2	masked where it is drawn: SetMember puts ShownName on it
@@ -358,6 +361,8 @@ src/Ms2.Ui/Hud/PhoneChatPage.cs	name	1	not drawn: the name of a callback of the 
 src/Ms2.Ui/Hud/PhoneCommunityQueryWindow.cs	isName	1	not a name: which of the two fields was tapped
 src/Ms2.Ui/Hud/PhoneCommunityWindow.cs	row.Name	2	masked before: the row holds what ShownName gave
 src/Ms2.Ui/Hud/PhoneEnchantWindow.cs	o.Name ?? ""	-	game data
+src/Ms2.Ui/Hud/PhoneFinderWindow.cs	group.Name	-	game data
+src/Ms2.Ui/Hud/PhoneFinderWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneGuildHost.cs	Rt.ToString(name)	-	game data
 src/Ms2.Ui/Hud/PhoneGuildPages.cs	name	2	masked before: the controller gives the window the shown name and finds the real one for the request
 src/Ms2.Ui/Hud/PhoneGuildWindow.Pages.cs	name + " name"	1	not a name of a player: the name of a drawn part
@@ -393,6 +398,8 @@ src/Ms2.Ui/Hud/PhoneProgressWindow.cs	links[i].Name	-	game data
 src/Ms2.Ui/Hud/PhoneProgressWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneQuestWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneRevivalWindow.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneRoomWindow.cs	name + " name"	1	names of the page's parts
+src/Ms2.Ui/Hud/PhoneRoomWindow.cs	name	2	names of the page's parts
 src/Ms2.Ui/Hud/PhoneSystemMenuWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	p.Name	-	game data
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	change.Name	-	game data

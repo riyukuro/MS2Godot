@@ -120,7 +120,11 @@ public static class PrecompiledImage
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var tmp = image + ".tmp" + Environment.ProcessId;
-        var psi = new System.Diagnostics.ProcessStartInfo(compiler) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var psi = new System.Diagnostics.ProcessStartInfo(compiler)
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+            CreateNoWindow = true,   // a console program: without it Windows opens a terminal window beside the game
+        };
         foreach (var a in new[] { dll, "-o", tmp, "-O", "--targetos", TargetOs,
                      "--targetarch", System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant() })
             psi.ArgumentList.Add(a);
