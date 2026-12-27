@@ -280,7 +280,7 @@ public sealed class PhoneMeasure
         if (button && p.Look != PhoneLook.None) { Buttons++; Body(s); }
         if (p.Chosen) Ring(s);
         if (p.Kind == PhoneKind.Slot) InSlot(s);
-        if (button || p.Tap != null && p.Look != PhoneLook.None)
+        if (button || (p.Tap != null || p.Press != null) && p.Look != PhoneLook.None)
         {
             if (box.W < m.Tap || box.H < m.Tap) Fault(a, NameOf(p), $"{box.W}x{box.H} is less than 7 mm ({m.Tap})");
             var on = box.Moved(corner.X, corner.Y);

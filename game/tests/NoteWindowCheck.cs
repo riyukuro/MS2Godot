@@ -80,17 +80,20 @@ public partial class NoteWindowCheck : Node
     async Task Both(string name, Func<bool, MovieDialog> open, Action<MovieDialog> then = null)
     {
         Image movie = null;
+        Rect2I cut = default;
         if (!Phone)
         {
             var m = open(false);
             movie = await Shown(m, name + " movie", then);
+            cut = CutText(m);
             Shut(m);
         }
         var own = open(true);
         Check(own.View.Native != null, name + ": the movie opens, not the own window");
         var picture = await Shown(own, name, then);
-        // the movie cuts larger letters off at the note's edge, the engine makes them as large as there is room
-        if (movie != null && (Settings.TextSize == 100 || name != "event")) Compare(name, movie, picture);
+        // the movie cuts larger letters off at the note's edge, the engine makes them as large as there is room; so with a language
+        // whose text is too wide as it is, of which only the text is left out
+        if (movie != null && (Settings.TextSize == 100 || name != "event")) Compare(name, movie, picture, cut);
         var canvas = own.View.Native as Node;
         Check(canvas?.IsProcessing() == false, name + ": it still runs at rest");
         var e = (AsDisplayObject)own.Host.Entity;
@@ -123,10 +126,35 @@ public partial class NoteWindowCheck : Node
         return picture;
     }
 
+    /// <summary>Where on the screen the movie's text is wider than its field; nowhere when all of it fits.</summary>
+    Rect2I CutText(MovieDialog m)
+    {
+        var at = GetViewport().GetFinalTransform() * m.View.GetGlobalTransformWithCanvas();
+        return m.Host.Entity is AsDisplayObject e ? In(e) : default;
+
+        Rect2I In(AsDisplayObject o)
+        {
+            if (!o.visible) return default;
+            if (o is AsTextField t)
+            {
+                if (t.textWidth <= t.width / t.scaleX) return default;
+                var (from, to) = (t.LocalToGlobal(0, 0), t.LocalToGlobal(t.width / t.scaleX, t.height / t.scaleY));
+                var r = at * new Rect2((float)from.Item1, (float)from.Item2, (float)(to.Item1 - from.Item1), (float)(to.Item2 - from.Item2));
+                GD.Print($"   cut off by the movie: '{t.Text}' at {r}");
+                return new Rect2I((Vector2I)r.Position.Floor(), (Vector2I)r.Size.Ceil() + Vector2I.One);
+            }
+            Rect2I all = default;
+            if (o is AsContainer c)
+                for (int i = 0; i < c.numChildren; i++)
+                    if (In(c.getChildAt(i)) is { Area: > 0 } one) all = all.Area == 0 ? one : all.Merge(one);
+            return all;
+        }
+    }
+
     void Shut(MovieDialog m) { m.Host.Unload(); m.Free(); }
 
     /// <summary>The light round the button turns, so its square is left out.</summary>
-    void Compare(string name, Image a, Image b)
+    void Compare(string name, Image a, Image b, Rect2I cut)
     {
         double sum = 0;
         int most = 0, over = 0, count = 0;
@@ -138,6 +166,7 @@ public partial class NoteWindowCheck : Node
         for (int y = box.Position.Y; y < box.End.Y; y++)
             for (int x = box.Position.X; x < box.End.X; x++)
             {
+                if (cut.HasPoint(new Vector2I(x, y))) continue;
                 var (p, q) = (a.GetPixel(x, y), b.GetPixel(x, y));
                 int d = Math.Max(Math.Abs(p.R8 - q.R8), Math.Max(Math.Abs(p.G8 - q.G8), Math.Abs(p.B8 - q.B8)));
                 sum += d; count++;

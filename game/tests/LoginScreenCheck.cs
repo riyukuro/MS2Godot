@@ -112,6 +112,8 @@ public partial class LoginScreenDriver : Node
             string tag = $"{language}{size.X}x{size.Y}";
             Check(scene.Controller.Native != null && scene.Scene.Native != null, tag + ": a movie opens, not the engine's own");
             scene.Controller.Native?.Fill(Typed, Secret, false);
+            // a name that was filled in is chosen, as in the client; the movie's player here leaves that out
+            if (scene.Controller.Native?.Id is NativeTextField id) id.Select(0, 0);
             GetViewport().GuiReleaseFocus();
             await Seconds(1);
             Image ownLit = null;
@@ -125,7 +127,11 @@ public partial class LoginScreenDriver : Node
             var line = scene.PhoneForm != null ? default : LocaleLine();
             Inside(tag, own.GetSize());
             if (looked == 1) await Runs(tag);
-            if (scene.PhoneForm != null) continue;
+            if (scene.PhoneForm != null)
+            {
+                await OnPhone(tag);
+                continue;
+            }
             await Look(true);
             await Seconds(2.5);
             // the movie marks the name when its line gets the focus
@@ -136,6 +142,49 @@ public partial class LoginScreenDriver : Node
             Compare(tag, await Lit(tag + " movie", 150), own, line, 32);
             await Look(false);
         }
+    }
+
+    /// <summary>A phone's form: measured as it is drawn, with no keyboard before a finger touches a line, and over the keyboard with both
+    /// lines once one was touched.</summary>
+    async Task OnPhone(string tag)
+    {
+        await Measured(tag);
+        Check(SystemKeyboard.Calls is not { } early || !early.Any(static c => c.Show), tag + ": the keyboard was asked for before a line was touched");
+        var form = scene.PhoneForm;
+        float high = (float)Math.Round(form.M.Screen.Height * 0.55);
+        SystemKeyboard.Test(this, high);
+        foreach (bool secret in new[] { false, true })
+        {
+            var line = secret ? form.PasswordBox : form.IdBox;
+            var at = new Vector2(line.X + line.W / 2f, line.Y + line.H / 2f);
+            foreach (bool down in new[] { true, false })
+            {
+                Input.ParseInputEvent(new InputEventScreenTouch { Position = at, Pressed = down });
+                await Frames(3);
+            }
+            await Seconds(0.6);
+            Check((secret ? form.View.Password : form.View.Id) is { Focused: true }, $"{tag}: a finger at {at} did not reach the {(secret ? "password" : "name")}");
+            Check(SystemKeyboard.Calls.LastOrDefault(static c => c.Show) is { Show: true } call && call.Kind == DisplayServer.VirtualKeyboardType.Password == secret, tag + ": the keyboard is not told what the line is for");
+            int top = form.M.Screen.Height - (int)high;
+            Check(form.IdBox.Y >= form.M.SafeTop && form.PasswordBox.Bottom <= top, $"{tag}: the lines at {form.IdBox} and {form.PasswordBox} are not all over the keyboard from {top} on");
+            Check(!((SceneTitleWindow)Title.Drawn).LogoShows, tag + ": the logo stands behind the form over the keyboard");
+            Shot(tag + (secret ? " keyboard password" : " keyboard name"));
+        }
+        GetViewport().GuiReleaseFocus();
+        SystemKeyboard.Test(this, 0);
+        SystemKeyboard.Calls.Clear();
+        await Seconds(0.5);
+    }
+
+    async Task Measured(string tag)
+    {
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        var set = ((PhonePageCanvas)Of<MovieDialog>("dialog").View.Native).Set;
+        var c = PhoneMeasure.Of(scene.PhoneForm, set.Ink, set.Art, image);
+        GD.Print($"   login screen {tag}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
+        // the form is a card at the lower edge, no page that fills the screen
+        foreach (var fault in c.Faults.Where(static f => !f.StartsWith("card / area: ", StringComparison.Ordinal))) Check(false, $"{tag}: {fault}");
     }
 
     SceneTitleCanvas Title => Of<MovieDialog>("sceneMovie").View.Native as SceneTitleCanvas;
