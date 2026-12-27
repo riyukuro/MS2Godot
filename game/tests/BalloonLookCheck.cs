@@ -97,11 +97,11 @@ public sealed partial class BalloonLookCheck : Node
             // pixel in the two forms, which is allowed for on this page and the next
             await Both(s + "-ages", window, (l, w, e) => Balloons(l, w, e, i => ("", "Age", images[0], i < 15 ? i + 1 : 60, i < 15 ? 0 : i - 14)), 300);
             await Both(s + "-crowd", window, (l, w, e) => Balloons(l, w, e, i => (skins[i % skins.Length], Texts[i % Texts.Length], images[i % images.Length], 60 - i, 0), true), 2600);
-            // emoticons said in the chat, alone and after words
+            // emoticons said in the chat, alone and after words; the movie puts the picture on another part of a pixel
             var said = tables.ChatEmoticonData.Emoticons.OrderBy(e => e.Id).Take(12).Select((e, i) =>
                 $"{(i % 3 == 1 ? "Look " : "")}<img src='img://emoticon:{e.Id}' vspace='{e.VSpace}' {(e.Width != 0 || e.Height != 0 ? $"width='{e.Width}' height='{e.Height}'" : "")} />").ToArray();
             if (said.Length == 0) fails.Add("no emoticons");
-            else await Both(s + "-emoticons", window, (l, w, e) => Balloons(l, w, e, i => i < said.Length ? ("", said[i], images[i % images.Length], 40, 0) : null));
+            else await Both(s + "-emoticons", window, (l, w, e) => Balloons(l, w, e, i => i < said.Length ? ("", said[i], images[i % images.Length], 40, 0) : null), 1200);
             await Both(s + "-profiles", window, Profiles);
             await Both(s + "-effects", window, Effects);
             await Held();
@@ -153,6 +153,9 @@ public sealed partial class BalloonLookCheck : Node
             movie = new MovieDialog(assets, c, new UiModel(tables), window) { FrameSpeed = 0 };
             layer.AddChild(movie);
             while (c.Host?.Entity == null) yield return 1;
+            // the client knows the size of an img:// picture when the text is set (TextField::ProcessImageTags); our runtime takes it for 0
+            var exported = movie.Player.ExportedImageSize;
+            movie.Player.ExportedImageSize = (of, name) => assets.ProtocolImage(name) is { } picture ? (picture.GetWidth(), picture.GetHeight()) : exported?.Invoke(of, name);
         }
         int columns = Columns(window), count = columns * Rows(window) * (crowd ? 3 : 1);
         (float, float)? At(ChatBalloonController.Actor a)
