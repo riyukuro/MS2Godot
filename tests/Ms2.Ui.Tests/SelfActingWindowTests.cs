@@ -275,6 +275,21 @@ public class SelfActingWindowTests
     }
 
     [Test, GameData]
+    public void AfterAResetTheNextKeyIsNotTaken([Values] bool phone)
+    {
+        var r = new Sets(phone, names: ["Boss"]);
+        int key = Enumerable.Range(2, 80).First(k => KeyTable.IsKeyRebindable(k) && r.Model.Keys.GetKeyAction(k) == 0);
+        r.Key();
+        r.C.OnKey(key);
+        r.All();
+        r.Reset();
+        Assert.That((r.C.FindTab("Boss").KeyAction, r.View.KeyName, r.In("Boss").Count), Is.EqualTo((0L, "", 0)));
+        Assert.That((r.View.Asking, r.C.CapturingKey, r.Capture.LastOrDefault(true)), Is.EqualTo((false, false, false)), "a key to walk is no answer to anything");
+        Assert.That((r.C.OnKey(key), r.C.OnKey(1), r.Boxes.Count), Is.EqualTo((false, false, 0)));
+        r.Hand.Close();
+    }
+
+    [Test, GameData]
     public void SetsAreAddedRenamedAndRemoved([Values] bool phone)
     {
         var r = new Sets(phone, names: ["Boss", "Farm"]);

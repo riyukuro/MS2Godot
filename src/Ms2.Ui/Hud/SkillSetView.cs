@@ -98,5 +98,15 @@ public sealed class SkillSetView : WindowView
         Moved(false);
     }
     public void All() => Tell("onSelectAll");
-    public void Reset() => Tell("onResetHotKey");
+    /// <summary>
+    /// The set's skills and key go. The original goes on waiting for a key after it without showing that (onResetHotKey sets
+    /// m_cur's tab), so the next key pressed, even one to walk, was taken: here the reset ends the wait.
+    /// </summary>
+    public void Reset()
+    {
+        Asking = false;
+        Tell("onResetHotKey");
+        Tell("onHotKeyFocusOut");
+        Moved(false);
+    }
 }
