@@ -24,6 +24,8 @@ public readonly record struct WorldMapHit(WorldMapSpot Part, int Index = 0, MapM
 public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
 {
     public const double Width = 1699, Height = 993, BarHeight = 60;
+    /// <summary>What it counts when it is kept on the stage, with the band at its top that stays there.</summary>
+    public const double OuterWidth = 1700, OuterHeight = 1004, OuterBar = 65;
     public const double CloseX = 1659, CloseY = 15.5, CloseSize = 28;
     public const double WorldX = 12, WorldY = 62, WorldWidth = 288, WorldHeight = 55;
     public const double TabX = 17, TabY = 120, TabWidth = 196, TabStep = 197, TabHeight = 42;

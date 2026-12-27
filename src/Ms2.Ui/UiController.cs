@@ -642,7 +642,7 @@ public abstract class UiController
     /// asdisplayobject.cpp:539), else ASWindow::GetWindowWidth (aswindow.cpp:55: getWindowWidth() rounded up, 0 when it
     /// gives null or undefined).
     /// </summary>
-    float WindowWidth()
+    internal float WindowWidth()
     {
         if (Host.Get(Host.Entity, "m_panel") is AsObject panel)
             return (float)Math.Ceiling(Rt.ToNumber(Host.Get(panel, "width")));

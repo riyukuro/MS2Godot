@@ -1024,4 +1024,12 @@ public partial class WorldMapTests
         a.Press(1); a.Press(4);
         Assert.That(a.Said.Count(s => s == ask), Is.LessThanOrEqualTo(2), "two presses are two presses, not a third for the double click");
     }
+
+    [Test]
+    [GameData]
+    public void APulledWindowStopsWhereTheMoviesDoes()
+    {
+        static (float, float, float, float) Of(Atlas a) => (a.C.WindowWidth(), a.C.WindowClampWidth(), a.C.WindowClampHeight(), a.C.WindowTitleBarHeight());
+        Assert.That(Of(Atlas.Open(true, Travelled)), Is.EqualTo(Of(Atlas.Open(false, Travelled))));
+    }
 }

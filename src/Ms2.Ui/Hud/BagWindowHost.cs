@@ -51,6 +51,8 @@ public sealed partial class BagWindowHost : NativeWindowHost
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
         (BagWindow.Width, BagWindow.Height, BagWindow.BarWidth, BagWindow.BarHeight);
 
+    protected override (double Width, double Height)? OuterSize => (BagWindow.OuterWidth, BagWindow.OuterHeight);
+
     protected override void Built(AsMovieClip e)
     {
         var f = Search = Make<AsTextField>("flash.text.TextField");

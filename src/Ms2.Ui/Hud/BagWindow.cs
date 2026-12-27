@@ -45,6 +45,8 @@ public sealed class BagButton
 public sealed partial class BagWindow : IBagWindow, IDrawnWindow
 {
     public const double Width = 582, Height = 834;
+    /// <summary>What it counts when it is kept on the stage or put beside another window: its panel is a little larger than what it shows.</summary>
+    public const double OuterWidth = 583, OuterHeight = 835;
     public const int Columns = 6, ShownRows = 8, ShownSlots = Columns * ShownRows;
     public const double SlotX = 161, SlotY = 100, SlotStep = 63, SlotSize = 60;
     public const double TabX = 14, TabY = 64, TabWidth = 142, TabStep = 31;

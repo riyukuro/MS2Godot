@@ -50,7 +50,7 @@ public sealed partial class WorldMapWindowHost : NativeWindowHost
     }
 
     // what the window is dragged and kept on the stage by
-    protected override (double Width, double Height)? OuterSize => (WorldMapWindow.Width * Window.Fit, WorldMapWindow.Height * Window.Fit);
+    protected override (double Width, double Height)? OuterSize => (WorldMapWindow.OuterWidth * Window.Fit, WorldMapWindow.OuterHeight * Window.Fit);
 
     protected override double PartScale => Window.Fit;
 
@@ -85,7 +85,7 @@ public sealed partial class WorldMapWindowHost : NativeWindowHost
     }
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
-        (WorldMapWindow.Width, WorldMapWindow.Height, WorldMapWindow.CloseX, WorldMapWindow.BarHeight);
+        (WorldMapWindow.Width, WorldMapWindow.Height, WorldMapWindow.CloseX, WorldMapWindow.OuterBar);
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == WorldMapSpot.DragBar;
 

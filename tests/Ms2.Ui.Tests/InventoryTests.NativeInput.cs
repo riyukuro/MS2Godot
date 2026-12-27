@@ -571,4 +571,12 @@ public partial class InventoryTests
         long bytes = Alloc.Least(() => Frames(1000));
         Assert.That(bytes, Is.Zero);
     }
+
+    [Test]
+    [GameData]
+    public void APulledWindowStopsWhereTheMoviesDoes()
+    {
+        static (float, float, float, float) Of(InventoryController c) => (c.WindowWidth(), c.WindowClampWidth(), c.WindowClampHeight(), c.WindowTitleBarHeight());
+        Assert.That(Of(LoadNative().C), Is.EqualTo(Of(Load().Item2)));
+    }
 }
