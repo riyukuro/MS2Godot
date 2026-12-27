@@ -85,7 +85,7 @@ public sealed class PhoneGuideMovieWindow : PhoneWindow
     public readonly GuideMovieView View;
     /// <summary>Gives the text of a key in the player's language.</summary>
     public Func<string, string> Translate = static k => k;
-    readonly PhoneArea stage, caption;
+    readonly PhoneArea stage, caption, leave;
     readonly PhoneRect film, close;
 
     public PhoneGuideMovieWindow(PhoneKit kit, GuideMovieView view) : base(kit)
@@ -104,6 +104,9 @@ public sealed class PhoneGuideMovieWindow : PhoneWindow
         caption.Look = PhoneLook.None;
         int foot = M.S(CaptionSize) * 3;
         caption.Box = new PhoneRect(film.X, film.Bottom - foot, film.W, foot);
+        leave = AddArea("leave", 0, 0);         // over the film too, which has no room beside it on most screens
+        leave.Look = PhoneLook.None;
+        leave.Box = close;
         view.CentredSize = (M.Screen.Width, M.Screen.Height);
         view.CoversStage = true;
         view.Back = StepBack;
@@ -139,11 +142,11 @@ public sealed class PhoneGuideMovieWindow : PhoneWindow
     protected override void Build(PhoneArea area)
     {
         if (area == caption) BuildCaption();
+        if (area == leave) leave.Parts.Add(Kit.Button("close", close, null, View.Leave, icon: CloseIcon, iconHeight: M.S(56), row: "head"));
         if (area != stage) return;
         var ground = new PhonePart { Name = "ground", Kind = PhoneKind.Picture, Look = PhoneLook.None, Box = stage.Box };
         ground.Icons.Add(new PhoneIcon(PhoneIcon.Fill, stage.Box, 0x000000));
         stage.Parts.Add(ground);
-        stage.Parts.Add(Kit.Button("close", close, null, View.Leave, icon: CloseIcon, iconHeight: M.S(56), row: "head"));
     }
 }
 

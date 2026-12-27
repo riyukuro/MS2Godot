@@ -233,6 +233,7 @@ public sealed class PhoneCreateWindow : PhoneWindow
     const string Sheet = "uicharactercreatedialog#", MaleIcon = Sheet + "charcreate_btn_male:top", FemaleIcon = Sheet + "charcreate_btn_female:top", RandomIcon = Sheet + "charcreate_btn_random:key", GuideIcon = Sheet + "charcreate_icon_guide:alpha",
         BackIcon = "component_v1#export_lobbyicon_exit:alpha";
     public static readonly string[] Pictures = [MaleIcon, FemaleIcon, RandomIcon, GuideIcon, BackIcon];
+    /// <summary>The looks in a row where the screen has room for them; a small one shows as many as a finger can press.</summary>
     const int TilesInRow = 5;
     const uint SkinGround = 0xf3c9a5, TileGround = 0x4a4d52;
 
@@ -332,8 +333,8 @@ public sealed class PhoneCreateWindow : PhoneWindow
             bool on = View.Category == i;
             var box = new PhoneRect(left, from + i * pitch, tabs, pitch - g);
             var tab = new PhonePart { Name = "category " + Number(i), Kind = PhoneKind.Field, Look = on ? PhoneLook.CardOn : PhoneLook.Card, Box = box, Clicks = true, Tap = () => View.Open(category), Chosen = on, Why = Off, Row = "categories" };
-            int chip = M.S(44), inside = tabs - 3 * g - chip;
-            Kit.Put(tab, T(CreateView.Names[i]), M.S(46), on ? PhoneKit.Gold : PhoneKit.White, box.X + g, box.Y + box.H / 2, inside);
+            int chip = M.S(44), word = g + M.S(12), inside = tabs - 2 * g - word - chip;
+            Kit.Put(tab, T(CreateView.Names[i]), M.S(46), on ? PhoneKit.Gold : PhoneKit.White, box.X + word, box.Y + box.H / 2, inside);
             if (View.Line(i).Color is { } color)
             {
                 var at = new PhoneRect(box.Right - g - chip, box.Y + (box.H - chip) / 2, chip, chip);
@@ -365,13 +366,13 @@ public sealed class PhoneCreateWindow : PhoneWindow
             string name = chosen?.Name ?? View.Line(Math.Max(0, View.Category)).Name;
             if (!string.IsNullOrEmpty(name)) l.Parts.Add(Kit.Text("item name", name, size, PhoneKit.White, 0, line / 2, width: width));
             y = line + g;
-            int tile = (width - (TilesInRow - 1) * g) / TilesInRow;
+            int columns = Math.Clamp((width + g) / (M.Tap + g), 1, TilesInRow), tile = (width - (columns - 1) * g) / columns;
             for (int i = 0; i < View.Items.Count; i++)
             {
                 int index = i;
                 var item = View.Items[i];
                 bool on = i == View.Chosen;
-                var box = new PhoneRect(i % TilesInRow * (tile + g), y + i / TilesInRow * (tile + g), tile, tile);
+                var box = new PhoneRect(i % columns * (tile + g), y + i / columns * (tile + g), tile, tile);
                 var p = new PhonePart { Name = "item " + Number(i), Kind = PhoneKind.Field, Look = on ? PhoneLook.CardOn : PhoneLook.Card, Box = box, Clicks = true, Tap = () => View.Pick(index), Chosen = on, Why = Off, Row = "items" };
                 var inner = Inner(box, M.S(on ? 10 : 6));
                 p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, inner, item.SkinGround ? SkinGround : TileGround));
@@ -383,7 +384,7 @@ public sealed class PhoneCreateWindow : PhoneWindow
                 }
                 l.Parts.Add(p);
             }
-            y += (View.Items.Count + TilesInRow - 1) / TilesInRow * (tile + g) + g;
+            y += (View.Items.Count + columns - 1) / columns * (tile + g) + g;
         }
         if (View.Colors.Count > 0)
         {
