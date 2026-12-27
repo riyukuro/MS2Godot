@@ -71,6 +71,10 @@ public class FileDialogSiteTests
         Assert.That(found.Keys.Except(Reviewed.Select(r => r.File)), Is.Empty, "a file chooser outside the reviewed table");
     }
 
+    /// <summary>The reviewed one of the test below: AndroidFiles.Pick, the folder with the player's game files. It is Android's own box, and its
+    /// answer is an address, not a path, which a FileDialog node cannot begin at or give back.</summary>
+    const string AndroidFolder = "game/scripts/AndroidFiles.cs";
+
     /// <summary>The OS-level calls that open a file box without Godot's FileDialog node would escape the test above.</summary>
     [Test]
     public void NoFileBoxIsOpenedAnyOtherWay()
@@ -85,6 +89,8 @@ public class FileDialogSiteTests
                 if (other.IsMatch(code) && !Make.IsMatch(code))
                     hits.Add($"game/{Path.GetRelativePath(game, path).Replace('\\', '/')}:{i}: {line.Trim()}");
             }
+        Assert.That(hits.Count(h => h.StartsWith(AndroidFolder + ":", StringComparison.Ordinal)), Is.EqualTo(1), "the reviewed folder choice of Android");
+        hits.RemoveAll(h => h.StartsWith(AndroidFolder + ":", StringComparison.Ordinal));
         Assert.That(hits, Is.Empty, string.Join("\n", hits));
     }
 

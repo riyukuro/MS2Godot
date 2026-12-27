@@ -20,7 +20,6 @@ not be made says so in its notes; take an older one then. Download the file on t
   since September 2026 in Brazil, Indonesia, Singapore and Thailand, and plans it for all countries in 2027
   ([Google's page](https://developer.android.com/developer-verification/guides)). `adb install` still works then, and so does
   Android's own way for such apps (the "advanced flow" in its settings).
-
 - **An update** goes over the installed app and keeps the game data and the settings. Android refuses an older build
   over a newer one: every build has a higher number than the ones before.
 - **The key**: every release APK is signed with the same key. `apksigner verify --print-certs <file>` must show the
@@ -85,22 +84,46 @@ version, `gradle --write-verification-metadata sha256 generateGodotMonoTemplates
 
 ## Put it on the phone with your own game data
 
-Turn on USB debugging on the phone, connect it, and:
+The app holds no game files. You need the folder `Data` of a MapleStory 2 client of your own; there are none to download
+here. What counts:
 
-```sh
-F=/sdcard/Android/data/org.ms2godot.client/files
-adb install -r MS2Godot.apk
-adb shell am start -n org.ms2godot.client/com.godot.game.GodotAppLauncher   # the first start makes the app's folder
-adb shell am force-stop org.ms2godot.client
-adb shell mkdir -p $F/Data $F/nifxml
-adb push <your client>/Data/. $F/Data/              # 14 GB
-adb push external/nifxml/nif.xml $F/nifxml/nif.xml
-```
+| Files | Size | Without them |
+|---|---|---|
+| `Xml`, `Resource` (without `Movie`), `Sound` without the voices | about 8.4 GB | the game does not start |
+| Voices, `Sound/*Voice*` of each language | 0.5 to 0.8 GB | nobody speaks in that language |
+| Films, `Resource/Movie` | 4.8 GB | the films do not play |
 
-If the game says it finds no data although the push went through, make the files readable for it:
-`adb shell chmod -R a+rX $F/Data $F/nifxml`.
+Install the app and open it. As long as needed files are missing, the first page names them and the ways to bring them:
 
-`GfxDebug.m2d` and `.m2h` are not needed. Uninstalling the app deletes this folder, the game data included.
+1. **With a cable from a Windows PC.** Start the app once before you copy, so that it makes its folder. Connect the phone and
+   choose File transfer in its USB message. On the PC open the phone, then Internal storage > Android > data >
+   `org.ms2godot.client` > files, and copy the client's folder `Data` in there. The page sees the files arrive.
+2. **From a folder on the phone**, an SD card or a USB stick: Choose the folder. Pick `Data` or the folder above it. The page
+   checks the files, lets you leave out films and voices, and copies the rest into the app's folder, with the size and the
+   time left. After a break, a full storage or a restart it goes on where it was. The originals stay, unless you turn on
+   that each is deleted once its copy is checked, which needs less free space. Android hands out neither the folder
+   Download itself nor the top of the storage: put the files into a folder of their own.
+3. **On the SD card.** With a card in the phone the page offers to keep the game files there. The card's own folder
+   (`Android/data/org.ms2godot.client/files` on the card) works for a copy by cable too. A slow card makes loading slow.
+4. **With the copy script**, on Linux, on a Mac, or where the file transfer does not work: `copy-game-files.bat` for Windows,
+   `copy-game-files.sh` for Linux and Mac, both beside the APK on [Releases](https://github.com/riyukuro/MS2Godot/releases). It needs adb
+   from Google's [platform-tools](https://developer.android.com/tools/releases/platform-tools), unpacked beside the script, and
+   USB debugging turned on in the phone's developer options.
+   - Windows: drop the folder `Data` onto `copy-game-files.bat`, or start it in a command prompt:
+     `copy-game-files.bat "<your client>\Data" --no-films`
+   - Linux and Mac: `bash copy-game-files.sh "<your client>/Data" --no-films`
+
+   Leave `--no-films` out to copy the films too. The script starts the app, checks the free space and copies what the phone
+   does not have yet, so after a break start it again. It changes nothing on the PC and fetches nothing.
+
+A server can have game files of its own, for example the global ones beside the Korean ones: open Add or Edit in the list of
+servers and press the button for its game files. The same page opens. By cable copy them beside the first folder under a new
+name, `Data2` for example; with the copy script set `MS2_TO=Data2`.
+
+If the page says that Android does not let the app read the files, their folder was made before the app's first start:
+delete `Data` on the phone and copy it again, or run `adb shell chmod -R a+rX` on it.
+
+Uninstalling the app deletes its folder, the game files included. An update keeps them.
 
 ## Start it
 
