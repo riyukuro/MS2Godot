@@ -57,6 +57,8 @@ en: Read notices aloud: announcements, the scrolling line, gifts and notes of bo
 ko: \uC54C\uB9BC \uC77D\uC5B4 \uC8FC\uAE30: \uACF5\uC9C0, \uD750\uB974\uB294 \uD55C \uC904 \uC54C\uB9BC, \uC120\uBB3C\uACFC \uBCF4\uC2A4\uC758 \uCABD\uC9C0\uB3C4 \uC77D\uC5B4 \uC90D\uB2C8\uB2E4.
 en: Reward toasts: a long name is drawn smaller instead of being cut at the edge.
 ko: \uBCF4\uC0C1 \uC54C\uB9BC: \uAE34 \uC774\uB984\uC740 \uB05D\uC774 \uC798\uB9AC\uC9C0 \uC54A\uACE0 \uC791\uC740 \uAE00\uC790\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: The tutorial's guides are no longer empty in a language your game files do not have: they show in English.
+ko: \uAC8C\uC784 \uD30C\uC77C\uC5D0 \uC5C6\uB294 \uC5B8\uC5B4\uB97C \uC120\uD0DD\uD574\uB3C4 \uD29C\uD1A0\uB9AC\uC5BC \uC548\uB0B4\uAC00 \uBE44\uC5B4 \uC788\uC9C0 \uC54A\uACE0 \uC601\uC5B4\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-27]
 en: The dungeon finder, the room before a dungeon, the weekly rewards and a boss's rewards are drawn anew and open faster.
