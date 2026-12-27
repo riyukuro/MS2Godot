@@ -75,6 +75,17 @@ public class GameOptionReapplyTests
         Assert.That(h.Log, Does.Contain("save"));
     }
 
+    /// <summary>The stored row can be none of this computer's (an options file from another one): the window still goes back.</summary>
+    [Test]
+    public void ADisplayWithAForeignRowGoesBack()
+    {
+        var (_, h) = Setup();
+        var prev = new GraphicOptionPage.DisplayState(2, 99, 1280, 720, -1);
+        GameOptionReapply.RevertWindow(h, prev);
+        Assert.That(h.Windows.Single(), Is.EqualTo(new WindowRequest(true, true, 1280, 720)));
+        Assert.That(DisplayOf(h.Opt.GraphicOption), Is.EqualTo(prev));
+    }
+
     [Test]
     public void OnlyAVisibleDisplayChangeIsAskedAbout()
     {

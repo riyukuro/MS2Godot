@@ -156,6 +156,7 @@ public sealed partial class QuickSetup : CanvasLayer
     {
         var p = new VBoxContainer { Name = "DisplayPage" };
         p.AddThemeConstantOverride("separation", 8);
+        ScreenMode.ExpectFirstStart();
         var g = GameOptions.Current.GraphicOption;
         modeOption = Choice(p, "Mode", OwnWords.Of("Screen mode"), QuickSetupPlan.ModeLabels);
         modeOption.Select(QuickSetupPlan.IndexOfScreenMode(g.ScreenMode));
@@ -262,7 +263,8 @@ public sealed partial class QuickSetup : CanvasLayer
         var g = GameOptions.Current.GraphicOption;
         int mode = QuickSetupPlan.ScreenModeOf(modeOption.Selected);
         int row = sizeOption.Selected >= 0 && sizeOption.Selected < sizes.Count ? sizes[sizeOption.Selected].Row : g.ResolutionIndex;
-        if (mode == g.ScreenMode && row == g.ResolutionIndex) { ShowPage(1); return; }
+        bool sameSize = sizes.Exists(z => z.Row == row && z.Width == g.Width && z.Height == g.Height);   // the stored row can be another list's
+        if (mode == g.ScreenMode && (sameSize || row == g.ResolutionIndex)) { ShowPage(1); return; }
         var before = (g.ScreenMode, g.ResolutionIndex, g.Width, g.Height);
         g.ScreenMode = mode;
         g.ResolutionIndex = row;
@@ -313,12 +315,7 @@ public sealed partial class QuickSetup : CanvasLayer
     {
         if (revertTo is not { } r) return;
         revertTo = null;
-        var g = GameOptions.Current.GraphicOption;
-        g.ScreenMode = r.Mode;
-        g.ResolutionIndex = r.Row;
-        ScreenMode.Switch(r.Mode, r.Row);
-        g.Width = r.Width;
-        g.Height = r.Height;
+        ScreenMode.PutBack(r.Mode, r.Row, r.Width, r.Height);
         GameOptions.Save();
         modeOption.Select(QuickSetupPlan.IndexOfScreenMode(r.Mode));   // perf-ok: OptionButton.Select, not LINQ
         int si = QuickSetupPlan.IndexOfSize(sizes, r.Width, r.Height, r.Row);
