@@ -92,7 +92,7 @@ public sealed partial class PhonePetWindow
             }
             int foot = FootTop - M.S(38);
             string sale = PhoneMarkup.Text(r.Sale);
-            pet.Parts.Add(Kit.Text("fee", PhoneMarkup.Text(r.Fee), M.S(42), PhoneKit.White, c.X + g, foot, width: sale.Length > 0 ? c.W / 2 - g : c.W - 2 * g));
+            if (r.Fee.Length > 0) pet.Parts.Add(Kit.Text("fee", PhoneMarkup.Text(r.Fee), M.S(42), PhoneKit.White, c.X + g, foot, width: sale.Length > 0 ? c.W / 2 - g : c.W - 2 * g));
             if (sale.Length > 0) pet.Parts.Add(Kit.Text("sale", sale, M.S(36), Good, c.Right - g, foot, PhoneAlign.Right, c.W / 2 - g));
         }
         Act(pet, PhoneMarkup.Text(r.Button), r.CanSubmit, "", View.ChangeTalents);

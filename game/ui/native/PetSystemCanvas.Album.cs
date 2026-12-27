@@ -28,7 +28,7 @@ public sealed partial class PetSystemCanvas
         var page = pics.Part(AlbumPage, "words", words, 0, Transform2D.Identity);
         DrawPicture(back, page, Vector2.Zero);
         foreach (var t in page.Texts)
-            if (words(t.Name, null)) DrawRich(back, t, assets.Str(t.Initial), Vector2.Zero, freely: true);
+            if (words(t.Name, null)) DrawRich(back, t, assets.Str(t.Initial), Vector2.Zero, shrinks: true, freely: true);
         DrawText(back, Named(Text(pics, AlbumPage, "m_totalCountText"), "m_totalCountText"), view.AlbumTotal, Vector2.Zero);
         DrawPetGround(back);
         Whole(back, Part(pics, AlbumSheet), albumSheet);

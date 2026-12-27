@@ -112,6 +112,7 @@ public partial class HudScene
     {
         // False for a send the server's client never had (MapleChannel drops it), so the remake tab does not wait for its answer.
         c.Send = p => { live.SendTalk(p); return p is not Ms2.Net.Wire.IProfileOutPacket pp || pp.SentOn(live.GameProfile); };
+        c.Gms2 = live.GameProfile.IsGms2;
         c.Checker = petNameChecker ??= WindowTables.Checker(assets.Packs, assets.Language);
         c.CollectCount = live.Pets.GetCountByKey;
         c.PetFields = pet => PetMapFields().TryGetValue((int)pet, out var l) ? l.Select(f => (uint)f) : Enumerable.Empty<uint>();

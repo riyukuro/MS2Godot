@@ -422,13 +422,13 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     /// "PetRemakeOptionBoardTarget.ingredient.{i}" (binding) with its countText; the counts are cut by the sale
     /// (FUN_140616c50: the game rule's or the equipment's ability 0xad rate). A meso entry short of the held count costs 1000 per
     /// missing one (the fee), and is not held when the meso can not pay it. remakeFee is always set; m_saleDesc shows the sale. False
-    /// when an entry is not held (or the meso can not pay).
+    /// when an entry is not held (or the meso can not pay). The global version has no fee: every entry must be held.
     /// </summary>
     bool FillIngredientList(List<(string, object)> obj, Item item)
     {
         if (item?.Data == null || Model == null) return false;
         if (Model.Tables.Pets.Find((uint)item.Data.PetId) == null) return false;
-        var cost = PetFormulas.PetRemakeCost(RemakeCount(item), item.Rarity);
+        var cost = PetFormulas.PetRemakeCost(RemakeCount(item), item.Rarity, c.Gms2);
         uint rate = HasPlayer ? (uint)(long)(c.AbilityRate(0xad) * 10000.0f) : 0;
         int sale = ItemRemakeOptionDialogController.Sale(c.SaleRate(item.Data), rate, out uint discount);
         long fee = 0;
@@ -447,8 +447,9 @@ public sealed class PetRemakeOptionPage : PetSystemTab
             string binding = BindItemToSlot(it, key);
             int have = HaveOf(it);
             int count = sale != 0 ? ItemRemakeOptionDialogController.DiscountedIngredientCount(need, discount, Model.Tables.IngredientFeeReduceLimit) : need;
-            if (tag != MesoTag && have < count) enough = false;
-            if (tag == MesoTag && count > have)
+            bool paid = tag == MesoTag && !c.Gms2;
+            if (!paid && have < count) enough = false;
+            if (paid && count > have)
             {
                 fee = (long)(count - have) * ItemRemakeOptionDialogController.FeePerUnit;
                 if (c.Meso() < fee) enough = false;
@@ -457,8 +458,8 @@ public sealed class PetRemakeOptionPage : PetSystemTab
             price.Add((key, Math.Min(have, count), IngredientCountText(have, count)));
         }
         obj.Add(("ingredient", list));
-        feeText = Fmt("s_itemenchant_fee", AchieveTexts.Group(fee));
-        obj.Add(("remakeFee", feeText));
+        feeText = c.Gms2 ? "" : Fmt("s_itemenchant_fee", AchieveTexts.Group(fee));
+        if (!c.Gms2) obj.Add(("remakeFee", feeText));
         saleText = sale switch
         {
             1 => Fmt("s_pet_remake_sale_desc", discount * 0.01f),
@@ -523,7 +524,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     const long DoublePress = 500;
 
     /// <summary>PetRemakeOptionBoard::vfunc_7 (@0x140b92740): the pick (0 the current, else the new roll); the new roll sends
-    /// ChangeAttributes 2 with its uid, the current one 3 [2]; selectComplete{remakeStatFinal, remakeCount}, the pick stored, the
+    /// ChangeAttributes 2 with its uid, the current one 3 [2] (the global version sends nothing for it); selectComplete{remakeStatFinal, remakeCount}, the pick stored, the
     /// submit reads retry.</summary>
     void ApplySelection(int select)
     {
@@ -533,7 +534,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
         if (picked == null) return;
         choseAt = c.asked.Now();
         if (ReferenceEquals(picked, petNext)) c.Send(ChangeAttributesRequest.Apply(picked.Uid));
-        else c.Send(ChangeAttributesRequest.PetKeep());
+        else if (!c.Gms2) c.Send(ChangeAttributesRequest.PetKeep());
         Host.Invoke(board, "selectComplete", Host.Obj(
             ("remakeStatFinal", Tip.RemakeOptionText(picked, 2, true, out _)),
             ("remakeCount", Fmt("s_pet_remake_option_count", RemakeCount(picked)))));
@@ -892,7 +893,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
                 look = look with
                 {
                     Phase = PetRemakeLook.Chosen, Count = Fmt("s_pet_remake_option_count", RemakeCount(pet)), CanSubmit = true, Button = c.T("s_pet_remake_option_retry"),
-                    Options = Tip.RemakeOptionText(pet, 2, true, out _),
+                    Options = Tip.RemakeOptionText(pet, 2, true, out int kept), OptionCount = kept,
                 };
             else
             {

@@ -19,6 +19,7 @@ public partial class HudScene
 
     ProgressLook OtherPetLook() => otherPetLook ??= new(PetSystemCanvas.Movie, PetSystemCanvas.Ask)
     {
+        PicturesOf = PetSystemLook(),
         Shown = () => OtherPetOpen ? otherPetMovie : null, IsNative = () => otherPet?.Native != null,
         Again = () => { otherPet.Keep(); otherPetMovie = OtherForm(otherPetMovie, NewOtherPetView); },
     };

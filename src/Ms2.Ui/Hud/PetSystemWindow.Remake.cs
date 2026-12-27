@@ -11,6 +11,18 @@ public sealed partial class PetSystemWindow
         LockX = 90, LockSize = 22, OldY = 302, NewY = 431, ChoiceX = 62, ChoiceWidth = 452, ChoiceHeight = 128;
     /// <summary>The tops of the locks, each beside its line.</summary>
     public static readonly double[] LockY = [432, 454, 477, 500];
+    /// <summary>Where larger texts put the lines: the middle of the first one, and the way from one to the next (0: the movie's places).</summary>
+    double firstLine, lineStep;
+    public double LockTop(int i) => lineStep > 0 ? firstLine + i * lineStep - LockSize / 2 : LockY[i];
+
+    /// <summary>The talents were drawn: at a larger text size (<paramref name="step"/> above 0) their locks stand beside their lines.</summary>
+    public void TalentsDrawn(double first, double step)
+    {
+        if (step <= 0) first = step = 0;
+        if ((first, step) == (firstLine, lineStep)) return;
+        (firstLine, lineStep) = (first, step);
+        Relay(PlacedMarks.States);
+    }
 
     bool RemakePage => Page == PetRemakeOptionPage.Frame;
     public (double X, double Y) RemakeTargetAt => (RemakeX, View.Remake.Phase == PetRemakeLook.Nothing ? RemakeAloneY : RemakeY);
@@ -57,7 +69,7 @@ public sealed partial class PetSystemWindow
         {
             for (int i = 0; i < r.Price.Count; i++) Put(into, PetSpot.Price, i, PriceX + i * PriceStep, PriceY, SlotSize, SlotSize);
             if (r.CanLock)
-                for (int i = 0; i < Math.Min(r.OptionCount, PetRemakeLook.LockRows); i++) Put(into, PetSpot.Lock, i, LockX, LockY[i], LockSize, LockSize, off: View.Waits);
+                for (int i = 0; i < Math.Min(r.OptionCount, PetRemakeLook.LockRows); i++) Put(into, PetSpot.Lock, i, LockX, LockTop(i), LockSize, LockSize, off: View.Waits);
         }
         Put(into, PetSpot.Submit, 0, SubmitX, SubmitY, SubmitWidth, SubmitHeight, off: !r.CanSubmit || View.Waits);
     }

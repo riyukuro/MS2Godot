@@ -151,6 +151,18 @@ public class PetSystemWindowTests
         public int Count<T>() => Sent.Count(p => p is T);
     }
 
+    [GameData]
+    [Test]
+    public void TheLocksStandBesideTheLinesOfLargerTexts()
+    {
+        var w = new PetSystemWindowHost(new Rig(BoardLook.Desktop, PetRemakeOptionPage.Frame).C).Window;
+        Assert.That(w.LockTop(2), Is.EqualTo(PetSystemWindow.LockY[2]), "the movie's own places");
+        w.TalentsDrawn(440, 26);
+        Assert.That(w.LockTop(2) + PetSystemWindow.LockSize / 2, Is.EqualTo(440 + 2 * 26).Within(1e-9));
+        w.TalentsDrawn(440, 0);
+        Assert.That(w.LockTop(2), Is.EqualTo(PetSystemWindow.LockY[2]), "back at the usual size");
+    }
+
     // ---- the fusion
 
     [GameData]
@@ -379,9 +391,10 @@ public class PetSystemWindowTests
 
     [GameData]
     [Test]
-    public void NewTalentsAreAskedForOnceAndChosenOnce([ValueSource(nameof(Looks))] BoardLook look, [Values(0, 1)] int choice)
+    public void NewTalentsAreAskedForOnceAndChosenOnce([ValueSource(nameof(Looks))] BoardLook look, [Values(0, 1)] int choice, [Values] bool gms2)
     {
-        var r = new Rig(look, PetRemakeOptionPage.Frame);
+        var r = new Rig(look, PetRemakeOptionPage.Frame, before: r => r.C.Gms2 = gms2);
+        int told = gms2 && choice == 0 ? 0 : 1;     // the global version says nothing when the old ones stay
         Assert.That((r.Sent.Count, r.View.Waits), Is.EqualTo((1, true)), "it asks whether there is something left to choose");
         Talents(r);
         Assert.That(r.View.Waits, Is.False);
@@ -398,17 +411,18 @@ public class PetSystemWindowTests
         r.Do(PetSpot.Choice, choice);
         Assert.That((r.View.Choice, r.Sent.Count), Is.EqualTo((choice, 1)), "a choice is no answer yet");
         r.Submit(2);
-        Assert.That(r.Sent, Has.Count.EqualTo(2), "one answer, and the second press starts nothing");
+        Assert.That(r.Sent, Has.Count.EqualTo(1 + told), "one answer, and the second press starts nothing");
         Assert.That(r.View.Remake.Phase, Is.EqualTo(PetRemakeLook.Chosen), "what was chosen stays to be read");
+        Assert.That(r.View.Remake.OptionCount, Is.EqualTo(2), "with its number of lines");
         r.Run(1);
         r.Submit();
-        Assert.That((r.View.Remake.Phase, r.Sent.Count), Is.EqualTo((PetRemakeLook.Picked, 2)), "a press of its own goes back to the pet");
+        Assert.That((r.View.Remake.Phase, r.Sent.Count), Is.EqualTo((PetRemakeLook.Picked, 1 + told)), "a press of its own goes back to the pet");
         r.Run(1);
         r.Boxes.Clear();
         r.Submit();
         if (r.Boxes.Count > 0) r.Answer(0);
-        Assert.That(r.Sent, Has.Count.EqualTo(3), "and the next one asks for new ones");
-        Assert.That(((ChangeAttributesRequest)r.Sent[1]).Mode, Is.EqualTo(choice == 1 ? ChangeAttributesRequest.Apply(PetUid).Mode : ChangeAttributesRequest.PetKeep().Mode));
+        Assert.That(r.Sent, Has.Count.EqualTo(2 + told), "and the next one asks for new ones");
+        if (told > 0) Assert.That(((ChangeAttributesRequest)r.Sent[1]).Mode, Is.EqualTo(choice == 1 ? ChangeAttributesRequest.Apply(PetUid).Mode : ChangeAttributesRequest.PetKeep().Mode));
     }
 
     [GameData]
@@ -425,6 +439,29 @@ public class PetSystemWindowTests
         Assert.That((r.Sent.Count, r.View.Waits), Is.EqualTo((1, true)));
         r.Run(GivenUp + 1);
         Assert.That((r.Sent.Count, r.View.Waits, r.Lit), Is.EqualTo((1, false, true)));
+    }
+
+    /// <summary>What is missing of the second thing it costs is paid in mesos in one version, and refuses the change in the other.</summary>
+    [GameData]
+    [Test]
+    public void OnlyOneVersionTakesAFeeForWhatIsMissing([ValueSource(nameof(Looks))] BoardLook look, [Values] bool gms2, [Values] bool missing)
+    {
+        const int crystals = 0x60;
+        var r = new Rig(look, PetRemakeOptionPage.Frame, before: r =>
+        {
+            r.C.Gms2 = gms2;
+            r.C.DebugMode = () => false;
+            r.C.CountByTag = (tag, _) => missing && tag == crystals ? 1 : 5000;
+        });
+        if (r.Model.Tables.Items.TagItemId(crystals) == 0) Assert.Ignore("nothing of that kind in this data");
+        Talents(r);
+        r.Sent.Clear();
+        r.Card(PetUid);
+        Assert.That((r.View.Remake.Fee.Length > 0, r.View.Remake.CanSubmit), Is.EqualTo((!gms2, !(gms2 && missing))));
+        if (r.Phone) Assert.That(r.Hand.Has("fee"), Is.EqualTo(!gms2));
+        r.Submit(2);
+        if (r.Boxes.Count > 0) r.Answer(0);
+        Assert.That(r.Sent, Has.Count.EqualTo(gms2 && missing ? 0 : 1));
     }
 
     // ---- the pet at the player's side

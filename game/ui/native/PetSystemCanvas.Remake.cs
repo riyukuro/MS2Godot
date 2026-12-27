@@ -13,7 +13,7 @@ public sealed partial class PetSystemCanvas
     const int RemakePicked = 29, RemakeResult = 44;
     const string RemakeLight = RemakeBoard + "/m_eff1";
     static readonly Vector2 remakeBoard = new(57, 221);
-    static readonly string[] remakeTexts = ["m_itemName", "m_remakeCount", "m_remakeFee"];
+    static readonly string[] remakeTexts = ["m_itemName", "m_remakeCount"];
 
     static void AskRemake(NativePictures p)
     {
@@ -21,6 +21,7 @@ public sealed partial class PetSystemCanvas
         foreach (string s in new[] { Remake, RemakeCards, RemakeFood, RemakeBoard, RemakeStat, PriceSlot }) Part(p, s);
         Part(p, RemakeBoard, RemakeResult);
         foreach (string s in remakeTexts) Text(p, RemakeBoard, s, RemakePicked);
+        if (p.PlaceAt(RemakeBoard, "m_remakeFee", RemakePicked) != null) Text(p, RemakeBoard, "m_remakeFee", RemakePicked);   // the global version has no fee
         Text(p, RemakeBoard, "m_saleDesc", RemakePicked);
         Text(p, RemakeStat, "m_stat"); Text(p, RemakeStat, "m_title");
         Text(p, PriceSlot, "m_count"); Text(p, RemakeChoice, "textField");
@@ -49,7 +50,7 @@ public sealed partial class PetSystemCanvas
                 var slot = at - (pics.PlaceOf(PriceSlot, "m_iconLayer") ?? Vector2.Zero);
                 DrawPicture(back, Part(pics, PriceSlot), slot);
                 if (r.Price[i].Item.Slot is { } item) GroundSlot(at, PetSystemWindow.SlotSize, view, item, bare: true);
-                DrawRich(back, Named(Text(pics, PriceSlot, "m_count"), "m_count"), r.Price[i].Count, slot);
+                DrawRich(back, Named(Text(pics, PriceSlot, "m_count"), "m_count"), r.Price[i].Count, slot, shrinks: true);
             }
             Line(back, "m_remakeFee", r.Fee);
             Line(back, "m_saleDesc", r.Sale);
@@ -57,7 +58,9 @@ public sealed partial class PetSystemCanvas
         var stat = remakeBoard + (pics.PlaceAt(RemakeBoard, "m_currentOption", RemakePicked)?.At.Origin ?? Vector2.Zero);
         DrawPicture(back, Part(pics, RemakeStat), stat);
         DrawText(back, Named(Text(pics, RemakeStat, "m_title"), "m_title"), assets.Str(r.Phase == PetRemakeLook.Chosen ? "$s_petsystem_remakeoption_final_randomoption" : "$s_petsystem_remakeoption_cur_randomoption"), stat);
-        DrawRich(back, Named(Text(pics, RemakeStat, "m_stat"), "m_stat"), r.Options, stat);
+        var values = Named(Text(pics, RemakeStat, "m_stat"), "m_stat");
+        var (first, step) = DrawLines(back, values, r.Options, Math.Max(1, r.OptionCount), stat);
+        win.TalentsDrawn(stat.Y + values.Rect.Position.Y + first, LargeText ? step : 0);
     }
 
     void Line(DrawLayer l, string part, string text)
@@ -74,8 +77,8 @@ public sealed partial class PetSystemCanvas
         var r = view.Remake;
         if (win.Page != PetRemakeOptionPage.Frame || r.Phase != PetRemakeLook.Choosing) return;
         var t = Named(Text(pics, RemakeChoice, "textField"), "textField");
-        DrawRich(choices, t, r.Options, At(PetSystemWindow.ChoiceX, PetSystemWindow.OldY));
-        DrawRich(choices, t, r.NewOptions, At(PetSystemWindow.ChoiceX, PetSystemWindow.NewY));
+        DrawRich(choices, t, r.Options, At(PetSystemWindow.ChoiceX, PetSystemWindow.OldY), shrinks: true);
+        DrawRich(choices, t, r.NewOptions, At(PetSystemWindow.ChoiceX, PetSystemWindow.NewY), shrinks: true);
     }
 
     void RemakeRow(int list, int row, RowView v)

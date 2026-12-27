@@ -95,9 +95,10 @@ public sealed partial class PetSystemCanvas
             case 0:
                 var t = Named(Text(pics, Values, Written), Written);
                 var block = BlockOf(t, view.Info.Options);
-                t = Taller(t, block.Height + 4 - t.Rect.Size.Y);
-                DrawBlock(v.Over, t, block, -t.Rect.Position);
-                win.SetOptions(block.Height + 4);
+                // a line longer than the field makes them all smaller: its end holds the numbers
+                float size = Math.Min(1, (t.Rect.Size.X - 4) / Math.Max(1, block.Width)), high = block.Height * size + 4;
+                DrawBlock(v.Over, Taller(t, high - t.Rect.Size.Y), block, -t.Rect.Position - new Vector2(0, (1 - size) / 2 * block.Height), size: size);
+                win.SetOptions(high);
                 break;
             case 1 when index < view.Info.Talents.Count:
                 var talent = view.Info.Talents[index];

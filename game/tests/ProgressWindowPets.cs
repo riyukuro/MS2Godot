@@ -68,6 +68,7 @@ class PetCase : TableCase
 
     protected virtual void Give(PetSystemDialogController c)
     {
+        c.Gms2 = Tables.Locale == "NA";
         c.Info = () => Out == 0 ? null : new PetIdentity(Out == First ? "Momo" : "", Bag[Out].Record.PetExp, 0, (short)Bag[Out].Record.PetLevel, 1, 1);
         c.PetBag = () => own;
         c.TabItems = tab => Bag.Values.Where(i => i.Data.IsPetItem == (tab == PetSlotBag.PetTab));
@@ -162,8 +163,9 @@ class PetCase : TableCase
     /// <summary>Two locks, the change, and the choice between the old talents and the new ones.</summary>
     async Task Talents(PetRemakeOptionPage page, Func<double, double, string, Task> press)
     {
-        await press(101, 443, "the first lock");
-        await press(101, 465, "the second lock");
+        double Lock(int i) => (D.Window is PetSystemWindow w ? w.LockTop(i) : PetSystemWindow.LockY[i]) + 11;
+        await press(101, Lock(0), "the first lock");
+        await press(101, Lock(1), "the second lock");
         await D.Look("page3-refused", aside: true);
         await D.Press(Godot.Key.Escape);
         await D.Seconds(0.2);

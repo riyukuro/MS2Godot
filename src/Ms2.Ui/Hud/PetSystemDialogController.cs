@@ -65,6 +65,8 @@ public partial class PetSystemDialogController : UiController, IPetEquipSlotOwne
 
     /// <summary>GetPetManager()->GetCountByKey: the collected count (grade) of a pet id, 0 when none.</summary>
     public Func<int, int> CollectCount = _ => 0;
+    /// <summary>The global version's rules: changing a pet's talents has no fee there.</summary>
+    public bool Gms2;
     /// <summary>CFieldMetaTable::GetPetFields (fieldmetatable.cpp:389): the fields a pet is found in, in table order.</summary>
     public Func<uint, IEnumerable<uint>> PetFields = _ => Array.Empty<uint>();
     /// <summary>CGameEventValueBattlePetSpawn::GetFields (@0x140426bc0, gameeventvalue.cpp:1139): the active battle pet spawn

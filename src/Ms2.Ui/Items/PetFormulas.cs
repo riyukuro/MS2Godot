@@ -65,13 +65,15 @@ public static class PetFormulas
     /// string tag, in its order: 0x5d five stones, 0x60 (uint)(100 x 1.15^n + 1e-5) meso and 0x5c n x 20 + 100, n being the remake
     /// count up to 14; rarity 4 and up takes twice the stones, three times the meso and five times the last. The client
     /// lowers the meso by CGameRule::ApplyPetCrystalSale ("SalePetCrystal" events); the server charges the full cost (it has no
-    /// such sale), so no sale is applied here and the cost shown is the one charged.
+    /// such sale), so no sale is applied here and the cost shown is the one charged. The global version asks its script
+    /// (calcGetPetRemakeIngredient, tabcontentspetremakeoption.cpp FillIngredientList) for the same three, rounded down without the
+    /// 1e-5: one less after the first change.
     /// </summary>
-    public static IReadOnlyList<(int Tag, int Count)> PetRemakeCost(int remakeCount, int rarity)
+    public static IReadOnlyList<(int Tag, int Count)> PetRemakeCost(int remakeCount, int rarity, bool gms2 = false)
     {
         int n = Math.Min(remakeCount, 14);
         int stone = 5;
-        uint meso = (uint)(100.0 * Math.Pow(1.15, n) + 1e-05);
+        uint meso = (uint)(100.0 * Math.Pow(1.15, n) + (gms2 ? 0 : 1e-05));
         int second = n * 20 + 100;
         if (rarity >= 4)
         {
