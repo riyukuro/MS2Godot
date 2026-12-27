@@ -65,6 +65,8 @@ public abstract class ProgressCase
     public virtual Rect2? Light => null;
     /// <summary>The place of the PC window that looks unlike the movie on purpose, if there is one.</summary>
     public virtual Rect2? Unlike => null;
+    /// <summary>How far one square of the picture may be off the movie's, and how many may be a little off.</summary>
+    public virtual (double Far, int NearMost) Likeness => (20, 12);
     /// <summary>What the controller asks the server for whenever its window is made, so also when the option changes it.</summary>
     public virtual bool AsksWhenMade(object sent) => false;
 }
@@ -485,8 +487,8 @@ public partial class ProgressDriver : Node
     void Alike(Image movie, Image own, IEnumerable<Image> others, string step)
     {
         const int Side = 32;
-        const double Far = 20, Near = 8;
-        const int NearMost = 12;
+        const double Near = 8;
+        var (far, nearMost) = it.Likeness;
         movie.Convert(Image.Format.Rgba8);
         own.Convert(Image.Format.Rgba8);
         byte[] a = movie.GetData(), b = own.GetData();
@@ -508,7 +510,7 @@ public partial class ProgressDriver : Node
         worst.Sort((p, q) => q.Off.CompareTo(p.Off));
         string told = $"{near} of {worst.Count} squares differ by more than {Near}, {moving} more move, most at {string.Join(", ", worst.Take(5).Select(w => $"{w.X},{w.Y} by {w.Off:0.#}"))}";
         GD.Print($"   {step} beside the movie: {told}");
-        if (Settings.TextSize == 100) Check(worst[0].Off <= Far && near <= NearMost, $"{step}: the window does not look like the movie: {told}");
+        if (Settings.TextSize == 100) Check(worst[0].Off <= far && near <= nearMost, $"{step}: the window does not look like the movie: {told}");
 
         double Off(byte[] p, byte[] q, int x, int y)
         {

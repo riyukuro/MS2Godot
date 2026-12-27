@@ -22,6 +22,8 @@ sealed class MarketCase : ProgressCase
     public override string MovieField => "meratMarketMovie";
     public override string ControllerField => "meratMarket";
     public override Type Page => typeof(PhoneMeratMarketWindow);
+    /// <summary>The news line runs from another moment on, and the tabs show their whole names: looked at beside each other.</summary>
+    public override (double Far, int NearMost) Likeness => (36, 60);
     MeratMarketDialogController C => (MeratMarketDialogController)D.Controller;
     MeratMarketView View => C.Native;
     LiveSession session;

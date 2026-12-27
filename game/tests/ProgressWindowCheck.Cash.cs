@@ -20,6 +20,8 @@ sealed class CashCase : ProgressCase
     public override Type Page => typeof(PhoneCashShopWindow);
     /// <summary>The storage has all its thirty cells here; the movie leaves the empty ones out.</summary>
     public override Rect2? Unlike => new Rect2((float)CashShopWindow.StorageX, (float)CashShopWindow.StorageY, (float)(CashShopWindow.SlotX * CashShopWindow.SlotColumns), (float)(CashShopWindow.SlotY * CashShopWindow.SlotRows));
+    /// <summary>Its place is rounded to the other pixel, and its texts have the lines the movie cuts off: looked at beside each other.</summary>
+    public override (double Far, int NearMost) Likeness => (50, 80);
     CashShopDialogController C => (CashShopDialogController)D.Controller;
     CashShopView View => C.Native;
     readonly List<int> things = new();
