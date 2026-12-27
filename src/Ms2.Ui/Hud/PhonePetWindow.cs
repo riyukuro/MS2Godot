@@ -33,7 +33,7 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         Take(View);
     }
 
-    public override void Start() { SetTitle(PhoneMarkup.Text(View.Title), null); MarkAll(); }
+    public override void Start() { SetTitle(PhoneMarkup.Text(T(View.Title)), null); MarkAll(); }
 
     /// <summary>Without pages to choose from, as for another player's pet, the rest has the whole width.</summary>
     void Place()
@@ -51,7 +51,7 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
 
     void Changes(PetChange what)
     {
-        if ((what & PetChange.Tabs) != 0) { SetTitle(PhoneMarkup.Text(View.Title), null); Place(); MarkAll(); }
+        if ((what & PetChange.Tabs) != 0) { SetTitle(PhoneMarkup.Text(T(View.Title)), null); Place(); MarkAll(); }
         if ((what & PetChange.Page) != 0)
         {
             if (page != View.Page || group != View.Group || phase != View.Remake.Phase)
@@ -281,8 +281,8 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
             var p = Card("ability " + Id(i), new PhoneRect(0, y, view.W, high), null);
             p.Icons.Add(new PhoneIcon(t.Icon, new PhoneRect(g, y + (high - pic) / 2, pic, pic)));
             int x = pic + 3 * g, room = view.W - x - 2 * g - (t.Press != null ? M.Tap + g : 0);
-            Kit.Put(p, PhoneMarkup.Text(t.Name), M.S(44), PhoneKit.White, x, y + high / 2 - M.S(36), room);
-            var (lines, size) = Kit.Fit(PhoneMarkup.Text(t.About), M.S(36), room, M.S(88), 2);
+            Kit.Put(p, PhoneMarkup.Text(T(t.Name)), M.S(44), PhoneKit.White, x, y + high / 2 - M.S(36), room);
+            var (lines, size) = Kit.Fit(PhoneMarkup.Text(T(t.About)), M.S(36), room, M.S(88), 2);
             int step = PhoneKit.LinePitch(size);
             for (int k = 0; k < lines.Length; k++) Kit.Put(p, lines[k], size, Soft, x, y + high / 2 + M.S(14) + k * step - (lines.Length - 1) * step / 4 + M.S(14), room);
             l.Parts.Add(p);

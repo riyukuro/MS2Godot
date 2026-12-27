@@ -105,7 +105,7 @@ public sealed partial class PetSystemCanvas
                 var at = pics.PlaceOf(Row, "m_image") ?? At(12, 9);
                 DrawPicture(v.Under, Part(pics, RowIconGround), at);
                 RowIcon(v, new Rect2(at, At(60, 60)), talent.Icon, null);
-                DrawText(v.Over, Named(Text(pics, Row, "m_name"), "m_name"), assets.Str(talent.Name), At(2, 0));
+                DrawText(v.Over, Named(Text(pics, Row, "m_name"), "m_name"), Ms2.Ui.Phone.PhoneMarkup.Text(assets.Str(talent.Name)), At(2, 0));   // the text brings a colour of its own that the movie does not show
                 break;
             case 2: RowCells(v, view.Info.Bag, index, PetSystemWindow.BagInRow); break;
         }

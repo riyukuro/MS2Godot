@@ -94,6 +94,7 @@ class PetCase : TableCase
     public override async Task Pictures()
     {
         await D.Look("info", aside: true);
+        if (ProgressWindowCheck.Phone) return;       // the places pressed below are those of the desktop's window
         if (C.Native == null) { Tree(); Godot.GD.Print(new Ms2.Ui.Items.ItemTooltip(C.Model, 0).OptionDescription(Bag[Out]).Replace("\n", "|")); }
         Out = Carrier;
         C.NotifyPage(1);
@@ -190,16 +191,16 @@ class PetCase : TableCase
     {
         var w = (PhonePetWindow)page;
         if (w.View.Tabs.Count < 2) { await Turned(w); return; }
+        await Turned(w);
         Out = Carrier;
-        C.NotifyPage(1);
-        await D.Seconds(0.8);
+        await D.Tap(w.Pages, "page 1");
+        await D.Tap(w.Pages, "page 0");
         await D.Tap(w.List, "list 1");
         await D.Look("bag");
         await D.Tap(w.List, "item 2");
         await D.Look("bag-item");
         await D.Press(Godot.Key.Escape);
         D.Check(w.PopupName == null && D.IsOpen, "Back shuts the panel alone");
-        await Turned(w);
         for (int i = 1; i < w.View.Tabs.Count; i++)
         {
             if (w.View.Page == PetRemakeOptionPage.Frame) break;
