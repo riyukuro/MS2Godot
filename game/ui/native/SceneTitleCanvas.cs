@@ -125,7 +125,7 @@ public sealed partial class SceneTitleCanvas : PlacedCanvas
 
         void Pose(Coming c, Transform2D place)
         {
-            RenderingServer.CanvasItemSetVisible(c.Place.Id, view.Shown);
+            RenderingServer.CanvasItemSetVisible(c.Place.Id, view.Shown && (c != logo || win.LogoShows));
             RenderingServer.CanvasItemSetTransform(c.Place.Id, place);
             int frame = Math.Min(c.Rest, (int)view.Frame);
             if (c.Frame == frame) return;

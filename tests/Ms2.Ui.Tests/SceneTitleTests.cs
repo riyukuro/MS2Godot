@@ -220,5 +220,15 @@ public class SceneTitleTests
         Assert.That((logo.Y + SceneTitleWindow.LogoHigh * logo.Scale) * scale, Is.LessThanOrEqualTo(form), "the logo over the form");
         Assert.That(logo.Scale * scale * SceneTitleWindow.LogoHigh / dpi * 25.4, Is.GreaterThan(15), "a logo that can be seen");
         Assert.That(win.Marks.X * scale, Is.LessThanOrEqualTo(m.SafeRight));
+
+        win.FormAt = form;
+        Assert.That(win.LogoShows, Is.True, "over the form at the lower edge");
+        s.Frames(130);
+        win.TakeMarks();
+        win.FormAt = m.SafeTop;
+        Assert.That(win.LogoShows, Is.False, "the form over a keyboard stands in its place");
+        Assert.That(win.TakeMarks(), Is.EqualTo(PlacedMarks.Own), "drawn at once");
+        win.FormAt = form;
+        Assert.That(win.LogoShows, Is.True, "the keyboard went");
     }
 }

@@ -71,6 +71,21 @@ public sealed class SceneTitleWindow : PlacedWindow
         }
     }
 
+    double? formAt;
+    /// <summary>Where a phone's form begins now, in pixels: over a keyboard it stands where the logo is, and the logo makes room.</summary>
+    public double? FormAt
+    {
+        get => formAt;
+        set
+        {
+            if (formAt == value) return;
+            bool seen = LogoShows;
+            formAt = value;
+            if (seen != LogoShows) Mark(PlacedMarks.Own);
+        }
+    }
+    public bool LogoShows => Room is null || formAt is not { } top || top >= (Logo.Y + LogoHigh * Logo.Scale) * Scale;
+
     /// <summary>The upper right corner of the marks of the age.</summary>
     public (double X, double Y) Marks => Room is { } r ? ((stageW - r.Right) / Scale - Edge, r.Top / Scale + Edge) : (stageW - Math.Round(MarkEdge * Shrunk), Math.Round(MarkEdge * Shrunk));
 

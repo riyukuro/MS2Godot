@@ -135,11 +135,15 @@ public partial class LoginScene
         else RelayoutPhone();
     }).CallDeferred();
 
-    /// <summary>The keyboard covers the lower part of a phone's screen: the form stands above it.</summary>
+    /// <summary>The keyboard covers the lower part of a phone's screen: the form stands above it, and the logo makes room.</summary>
     void FollowKeyboard()
     {
-        if (PhoneForm is { } page) page.Keyboard = (int)TouchDisplay.Keyboard(GetViewport());
+        if (PhoneForm is not { } page) return;
+        page.Keyboard = (int)TouchDisplay.Keyboard(GetViewport());
+        if (Title is { } title) title.FormAt = page.Card.Hidden ? null : page.Card.Box.Y;
     }
+
+    SceneTitleWindow Title => (sceneMovie?.View?.Native as Native.SceneTitleCanvas)?.Drawn as SceneTitleWindow;
 
     /// <summary>A phone that was turned gets the form for its new screen.</summary>
     void RelayoutPhone()
