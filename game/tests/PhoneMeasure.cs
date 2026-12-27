@@ -648,6 +648,10 @@ public sealed class PhoneMeasure
         if (right == m.Gap && solid.All(s => s.Box.Y == solid[0].Box.Y) && parts.Any(s => s.Part.Kind == PhoneKind.Text && s.Box.X < solid.Min(b => b.Box.X)
             && s.Box.Y < solid[0].Box.Bottom && s.Box.Bottom > solid[0].Box.Y)) return;
         if (right == m.Gap && solid.All(s => s.Box.Right == a.Box.Right - m.Gap)) return;       // the button at the end of a heading, and those at the ends of the lines
+        // a list whose headings have a button at their end and slots between them, which have room on the right for the ring they have on the left
+        var ends = solid.Where(s => s.Part.Kind != PhoneKind.Slot).ToList();
+        if (a.List != null && ends.Count > 0 && ends.Count < solid.Count && ends.All(s => s.Box.Right == a.Box.Right - m.Gap)
+            && solid.Except(ends).All(s => ends.All(e => s.Box.Y >= e.Box.Bottom || s.Box.Bottom <= e.Box.Y) && a.Box.Right - s.Box.Right >= left - 1)) return;
         // a heading whose words begin as far from its left edge as its last button ends from the right one
         if (solid.All(s => s.Box.Y == solid[0].Box.Y) && parts.Any(s => s.Part.Kind == PhoneKind.Text && Math.Abs(s.Box.X - a.Box.X - right) <= 1
             && s.Box.Y < solid[0].Box.Bottom && s.Box.Bottom > solid[0].Box.Y)) return;
