@@ -449,7 +449,7 @@ public partial class FieldFade : Node
 
     // the fade's passes already built for a mesh format: (additive form, culling, vertex format, prop copy), which give
     // the two passes' shaders (ModelBuilder.FadeForm) and so their pipelines
-    readonly HashSet<(bool, string, ulong, bool)> warmed = new();
+    readonly HashSet<(bool, string, bool, ulong, bool)> warmed = new();
     /// <summary>The hidden copies <see cref="Warm"/> and <see cref="WarmProps"/> (or a test taking a prop target first) made.</summary>
     public int Warmed { get; private set; }
     /// <summary>The prop targets' outer spheres built (<see cref="Outer"/>): once per target, and again only when a target that
@@ -484,8 +484,7 @@ public partial class FieldFade : Node
     {
         if (!ModelData.IsStandardMaterial(d.Mesh.ActiveMaterial)) return;
         var (add, cull) = ModelBuilder.FadeForm(d.Mesh);
-        if (warmed.Contains((add, cull, Format(d.Mm.Mesh), false)) || Colour(d.Mm.Mesh) is not { } colour) return;
-        warmed.Add((add, cull, Format(d.Mm.Mesh), false));
+        if (Colour(d.Mm.Mesh) is not { } colour || !warmed.Add((add, cull, ModelBuilder.HasMapModes(colour), Format(d.Mm.Mesh), false))) return;
         var shell = ModelBuilder.FadeShell(ModelBuilder.FadeMaterial(colour, d.Mesh), d.Mesh);
         var one = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = d.Mm.Mesh, InstanceCount = 1 };
         one.SetInstanceTransform(0, InstanceRows.Transform(d.Mm, d.Index));
@@ -500,7 +499,7 @@ public partial class FieldFade : Node
         if (!ModelData.IsStandardMaterial(pk.M.Mesh.ActiveMaterial) || !GodotObject.IsInstanceValid(node) || node.GetParent() is not Node3D parent
             || Colour(node.Mesh) is not { } colour) return;
         var (add, cull) = ModelBuilder.FadeForm(pk.M.Mesh);
-        if (!warmed.Add((add, cull, Format(node.Mesh), true))) return;
+        if (!warmed.Add((add, cull, ModelBuilder.HasMapModes(colour), Format(node.Mesh), true))) return;
         var shell = ModelBuilder.FadeShell(ModelBuilder.FadeMaterial(colour, pk.M.Mesh), pk.M.Mesh);
         parent.AddChild(new MeshInstance3D { Name = "warm_pass", Mesh = node.Mesh, Transform = node.Transform, MaterialOverride = shell, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false });
         Warmed++;

@@ -1188,10 +1188,10 @@ public sealed class ModelBuilder
     static readonly ConcurrentDictionary<string, Shader> glowForms = new(StringComparer.Ordinal);
 
     /// <summary>The glow shader with the mesh's cull define (CullDefine): the glow pass culls as the colour pass does; and the
-    /// BLEND form (with ZWRITE for the z write bit) for a blended mesh.</summary>
-    static Shader GlowVariant(string cull, bool blend, bool zwrite, bool instance, bool night = false) =>
+    /// BLEND form (with ZWRITE for the z write bit) for a blended mesh; <paramref name="modes"/> is <see cref="GlowModes"/>.</summary>
+    static Shader GlowVariant(string cull, bool blend, bool zwrite, bool instance, string modes, bool night = false) =>
         GlowVariantOf((cull != null ? $"#define {cull}\n" : "") + (blend ? "#define BLEND\n" : "") + (blend && zwrite ? "#define ZWRITE\n" : "")
-            + (instance ? InstanceParamsDefine : "") + (night ? "#define NIGHT_GLOW\n" : ""));
+            + (instance ? InstanceParamsDefine : "") + (night ? "#define NIGHT_GLOW\n" : "") + modes);
 
     static Shader GlowVariantOf(string defines)
     {
@@ -1337,7 +1337,7 @@ public sealed class ModelBuilder
         // the twin of a mesh a sequence's alpha can drive takes the instance form, where its seq_alpha track lands (InstanceForm)
         // and so does the twin of one whose base or glow map a sequence's flip evaluator can set (HasSeqFlip)
         bool seqDriven = (m.HasAlphaController || HasSeqFlip(m)) && !chaos;
-        var sm = new ShaderMaterial { Shader = GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, seqDriven, night) };
+        var sm = new ShaderMaterial { Shader = GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, seqDriven, GlowModes(m), night) };
         if (night) sm.SetShaderParameter(ShaderParam.NightGlow, NightGlowParam(m));
         if (seqDriven) InstanceMaterialMade(sm.Shader, false);
         bool OnUv2(string key) => uv2 && m.Maps.TryGetValue(key, out var map) && map.UvSet == 1;
@@ -1534,7 +1534,8 @@ public sealed class ModelBuilder
     internal static IEnumerable<(string Name, string Code)> OwnLightsShaderForms()
     {
         foreach (var (forms, cull) in OwnLightsForms)
-            yield return ($"field own lights {forms.Replace("#define ", "").Replace('\n', ' ')}{cull}", FieldVariant(forms + OwnLightsDefine, cull).Code);
+            foreach (var modes in new[] { "", MapModesDefine })
+                yield return ($"field own lights {(forms + modes).Replace("#define ", "").Replace('\n', ' ')}{cull}", FieldVariant(forms + modes + OwnLightsDefine, cull).Code);
     }
 
     /// <summary>Whether <paramref name="m"/> draws in a field form with a colour of its own (not the shimmer offset, a shadow
@@ -1605,9 +1606,29 @@ public sealed class ModelBuilder
     {
         foreach (var forms in new[] { "", "#define BLEND\n", "#define BLEND\n#define ADD\n", "#define BLEND\n#define FADE\n", "#define BLEND\n#define ADD\n#define FADE\n" })
             foreach (var kind in new[] { "#define CHARACTER\n", "#define CHARACTER\n#define DYE\n" })
-                foreach (var use in new[] { "", "#define CASTER\n", OwnLightsDefine })
+                foreach (var use in new[] { "", "#define CASTER\n", OwnLightsDefine, MapModesDefine, MapModesDefine + "#define CASTER\n", MapModesDefine + OwnLightsDefine })
                     yield return ($"field {(forms + kind + use).Replace("#define ", "").Replace('\n', ' ')}", FieldVariant(forms + kind + use, null).Code);
     }
+
+    /// <summary>The define of field_uv's MAP_MODES form: the maps are read through their clamp and filter modes (uv_clamp,
+    /// uv_filter). A form without it reads every map through its sampler alone, as uv_clamp and uv_filter 0 would.</summary>
+    internal const string MapModesDefine = "#define MAP_MODES\n";
+
+    // the clamp and filter bits of the maps a shader reads through field_uv: field_lit reads the normal, colour override and
+    // hair maps (5, 7, 8) under CHARACTER alone, field_glow the base, glow and detail map alone
+    const int CharacterMaps = 0x3 << 10 | 0x3 << 14 | 0x3 << 16, GlowMaps = 0x3 | 0x3 << 4 | 0x3 << 8;
+
+    static string FieldModes(ModelMesh m) =>
+        UvClamp(m) != 0 || (UvFilter(m) & (m.TakesCharacterLight() ? ~0 : ~CharacterMaps)) != 0 ? MapModesDefine : "";
+
+    static string GlowModes(ModelMesh m) => ((UvClamp(m) | UvFilter(m)) & GlowMaps) != 0 ? MapModesDefine : "";
+
+    /// <summary>The MAP_MODES define of a field material's form, for the passes made from it: they carry its uv_clamp and uv_filter.</summary>
+    static string ModesOf(ShaderMaterial field) => HasMapModes(field) ? MapModesDefine : "";
+
+    /// <summary>Whether a field material draws in the MAP_MODES form (<see cref="MapModesDefine"/>).</summary>
+    internal static bool HasMapModes(ShaderMaterial field) =>
+        field.Shader is { } s && fieldForms.TryGetValue(s, out var forms) && forms.Contains(MapModesDefine);
 
     /// <summary>The field shader for a NiAlphaProperty: opaque, blended, or additive (destination factor ONE), with the mesh's culling.
     /// An unblended alpha property with dest ONE draws opaque here, height fog included, where the client's bAdditive reads
@@ -1616,8 +1637,8 @@ public sealed class ModelBuilder
     {
         var cull = CullDefine(m);
         // a shimmer mesh draws the heat shimmer's offset instead of its colour (field_lit SHIMMER, ms2_shimmer.gdshaderinc)
-        if (m.Shimmer) return FieldVariant("#define SHIMMER\n", cull);
-        var kind = CharacterDefines(m);
+        if (m.Shimmer) return FieldVariant("#define SHIMMER\n" + FieldModes(m), cull);
+        var kind = CharacterDefines(m) + FieldModes(m);
         if (!m.AlphaBlendOn) return FieldVariant(kind, cull);
         return FieldVariant((((m.AlphaFlags >> 5) & 15) == 0 ? "#define BLEND\n#define ADD\n" : "#define BLEND\n") + kind, cull);
     }
@@ -1707,7 +1728,7 @@ public sealed class ModelBuilder
     {
         var fade = MaterialCopy.Of(colour);
         var (add, cull) = FadeForm(m);
-        fade.Shader = FieldVariant((add ? "#define BLEND\n#define ADD\n#define FADE\n" : "#define BLEND\n#define FADE\n") + CharacterDefines(m), cull);
+        fade.Shader = FieldVariant((add ? "#define BLEND\n#define ADD\n#define FADE\n" : "#define BLEND\n#define FADE\n") + CharacterDefines(m) + ModesOf(colour), cull);
         fade.SetShaderParameter(ShaderParam.AlphaTest, m.AlphaTests);
         // the mesh's own NiVertexColorProperty is swapped for one with source mode 3 (TransparencyMaterial::FUN_141860140,
         // TransparencyStandardMaterial::vfunc_2); an inherited one is left as it is
@@ -1731,7 +1752,7 @@ public sealed class ModelBuilder
     public static ShaderMaterial FadeShell(ShaderMaterial fade, ModelMesh m)
     {
         var shell = MaterialCopy.Of(fade);
-        shell.Shader = FieldVariant("#define BLEND\n#define FADE\n#define SHELL\n", CullDefine(m));
+        shell.Shader = FieldVariant("#define BLEND\n#define FADE\n#define SHELL\n" + ModesOf(fade), CullDefine(m));
         shell.NextPass = fade;
         fadeShells.AddOrUpdate(shell, null);
         return shell;
@@ -1777,7 +1798,7 @@ public sealed class ModelBuilder
         if (mesh.GetSurfaceCount() == 0 || mesh.SurfaceGetMaterial(0) is not ShaderMaterial colour) return null;
         var shell = MaterialCopy.Of(colour);
         // the depth pass culls as its colour pass does
-        shell.Shader = FieldVariant("#define BLEND\n#define SHELL\n", colour.Shader != null && fieldCull.TryGetValue(colour.Shader, out var cull) ? cull : null);
+        shell.Shader = FieldVariant("#define BLEND\n#define SHELL\n" + ModesOf(colour), colour.Shader != null && fieldCull.TryGetValue(colour.Shader, out var cull) ? cull : null);
         return shell;
     }
 
@@ -1925,7 +1946,8 @@ public sealed class ModelBuilder
 
     static (string Modes, string Defines) CharacterForm(ModelMesh m, BlendForm blend)
     {
-        string uv = MapUv(m) ? MapUvDefine : "";
+        string uv = !MapUv(m) ? "" : (UvClamp(m) & CharacterClampBits) != 0 || (UvFilter(m) & CharacterFilterBits) != 0
+            || HasStandardDetail(m) && ((UvClamp(m) | UvFilter(m)) & 0x3 << 8) != 0 ? MapUvDefine + MapModesDefine : MapUvDefine;
         if (blend == BlendForm.Opaque)
             return (CullMode(m), uv);
         return (BlendModes(blend, Net.EffectInstance.RenderModes(m)), BlendDefines(blend) + uv);
@@ -2450,7 +2472,7 @@ public sealed class ModelBuilder
             {
                 mi.SetMeta(Net.ChaosLayers.GlowSource, new Net.ChaosGlowSource(builder, m));
                 // the twin it makes fades with the mesh (NodeFade.LinkGlow): the fade form of its chaos glow material's shader
-                if (mi.HasMeta(NodeFade.Meta)) WantGlowFadeForm(GlowFadeForm(GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, false), m.ZWrite));
+                if (mi.HasMeta(NodeFade.Meta)) WantGlowFadeForm(GlowFadeForm(GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, false, GlowModes(m)), m.ZWrite));
             }
         }
         CharacterAlphaSort.Register(mi, m, skel, skelBone);
@@ -2538,7 +2560,7 @@ public sealed class ModelBuilder
                 bool seqDriven = m.HasAlphaController || HasSeqFlip(m);
                 var own = CharacterShader(m);
                 if (seqDriven) own = InstanceForm(own);
-                var glow = HasGlowTwin(m) ? GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, seqDriven, NightGlowTwin(m)) : null;
+                var glow = HasGlowTwin(m) ? GlowVariant(CullDefine(m), m.AlphaBlendOn, m.ZWrite, seqDriven, GlowModes(m), NightGlowTwin(m)) : null;
                 if (!late)
                 {
                     Ready(own);
