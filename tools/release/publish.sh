@@ -4,9 +4,10 @@
 #   tools/release/publish.sh <dist dir>
 #
 # <dist dir> holds MS2Godot-<short sha>-linux-x86_64.tar.xz, MS2Godot-<short sha>-windows-x86_64.zip and, per platform,
-# gc-<platform>.txt (satori or stock: the GC the export ran with). The release is client-<short sha> on that commit,
-# a pre-release that is never marked Latest: the engine release named in engine/release.txt stays Latest (it is put
-# back when GitHub moved the mark). The assets are the two archives and SHA256SUMS.txt. The notes list the commits
+# gc-<platform>.txt (satori or stock: the GC the export ran with). The signed MS2Godot-<short sha>-android-arm64.apk is
+# published too when it is there; without it the notes say that this build has none (an unsigned one is never published).
+# The release is client-<short sha> on that commit, a pre-release that is never marked Latest: the engine release named in engine/release.txt stays Latest (it is put
+# back when GitHub moved the mark). The assets are the archives and SHA256SUMS.txt. The notes list the commits
 # since the previous client pre-release. Only the newest 5 client-* pre-releases are kept: older ones are deleted with
 # their tags. Other releases (engine-*, satori-*) are never changed, except that the engine release named in
 # engine/release.txt gets the Latest mark back.
@@ -29,6 +30,8 @@ change() { if [ "${DRY_RUN:-}" = 1 ]; then printf 'dry-run:'; printf ' %q' "$@";
 
 archives=("MS2Godot-$short-linux-x86_64.tar.xz" "MS2Godot-$short-windows-x86_64.zip")
 for a in "${archives[@]}"; do [ -f "$dist/$a" ] || { echo "publish.sh: $dist/$a missing" >&2; exit 1; }; done
+apk=MS2Godot-$short-android-arm64.apk
+if [ -f "$dist/$apk" ]; then archives+=("$apk"); else apk=; fi
 if gh release view "$tag" --repo "$repo" > /dev/null 2>&1; then
     echo "publish.sh: $tag is already published"
     exit 0
@@ -50,9 +53,18 @@ gc_line() {
     l=$(cat "$dist/gc-linux.txt" 2> /dev/null || echo satori)
     w=$(cat "$dist/gc-windows.txt" 2> /dev/null || echo satori)
     if [ "$l" = satori ] && [ "$w" = satori ]; then
-        echo "Both builds run on the Satori garbage collector. The GC is chosen when a build is made: these builds have no switch to the stock .NET GC, and no stock-GC build is published. Build from source with \`MS2_GC=stock\` for one ([docs/satori-gc.md](https://github.com/$repo/blob/$sha/docs/satori-gc.md))."
+        echo "The Linux and Windows builds run on the Satori garbage collector. The GC is chosen when a build is made: these builds have no switch to the stock .NET GC, and no stock-GC build is published. Build from source with \`MS2_GC=stock\` for one ([docs/satori-gc.md](https://github.com/$repo/blob/$sha/docs/satori-gc.md))."
     else
         echo "GC: Linux build $l, Windows build $w. The Satori GC files could not be fetched for the stock build; the GC is chosen when a build is made ([docs/satori-gc.md](https://github.com/$repo/blob/$sha/docs/satori-gc.md))."
+    fi
+}
+
+android_lines() {
+    local guide=https://github.com/$repo/blob/$sha/docs/android.md
+    if [ -n "$apk" ]; then
+        echo "**Android (test build):** \`$apk\` is for phones and tablets with Android 8 or newer, a 64-bit ARM processor and Vulkan 1.1. It holds no game files either: you copy your own to the phone, about 14 GB. What is needed and how to set it up: [docs/android.md]($guide). Its licences: \`assets/licences\` in the APK, and [THIRD-PARTY-NOTICES.txt](https://github.com/$repo/blob/$sha/tools/release/THIRD-PARTY-NOTICES.txt)."
+    else
+        echo "**Android:** this build has no APK; it could not be made. An earlier pre-release may have one ([docs/android.md]($guide))."
     fi
 }
 
@@ -64,11 +76,13 @@ notes=$dist/notes.md
     echo
     echo "Unpack the archive for your system and start \`MS2Godot.x86_64\` (Linux) or \`MS2Godot.exe\` (Windows). On the first run a setup screen asks for the client's \`Data\` folder (the one that holds \`Xml.m2d\`) and saves it to \`settings.cfg\` in the game's user folder (\`~/.local/share/godot/app_userdata/MS2Godot\` on Linux, \`%APPDATA%\\Godot\\app_userdata\\MS2Godot\` on Windows). niftools \`nif.xml\` is bundled in the \`nifxml/\` folder next to the executable. The environment variables \`MS2_DATA\` (the Data folder) and \`MS2_NIFXML\` (a different nif.xml file) override them."
     echo
+    android_lines
+    echo
     echo "KMS2 data plays on the [riyukuro/Maple2](https://github.com/riyukuro/Maple2) kms2525 fork, GMS2 data on upstream Maple2."
     echo
     gc_line
     echo
-    echo "Engine: Godot $engine_ver with our patches (release [$engine_tag](https://github.com/$repo/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in each archive."
+    echo "Engine: Godot $engine_ver with our patches (release [$engine_tag](https://github.com/$repo/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in the Linux and Windows archives."
     echo
     if [ -n "$prev" ]; then
         n=$(git -C "$root" rev-list --count --no-merges "$prev_sha..$sha")
@@ -88,7 +102,7 @@ echo "publish.sh: notes in $notes ($(wc -l < "$notes") lines)"
 
 change gh release create "$tag" --repo "$repo" --target "$sha" --prerelease --latest=false \
     --title "MS2Godot client $short (test build)" --notes-file "$notes" \
-    "$dist/${archives[0]}" "$dist/${archives[1]}" "$dist/SHA256SUMS.txt"
+    "${archives[@]/#/$dist/}" "$dist/SHA256SUMS.txt"
 
 # the engine release stays Latest
 latest=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2> /dev/null || true)

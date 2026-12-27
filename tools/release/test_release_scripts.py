@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Tests of the scripts the release workflows run, with stand-ins for the network, apksigner and gh:
+python3 -I tools/release/test_release_scripts.py
+
+engine/android-sdk.sh and engine/fetch.sh (pinned downloads), tools/release/version-code.sh, sign-apk.sh and publish.sh."""
+import base64
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+
+
+def read(*path):
+    with open(os.path.join(*path), encoding="utf-8") as f:
+        return f.read()
+
+
+def write(path, text, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path, mode)
+
+
+def sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="release-scripts-")
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+
+    def path(self, *p):
+        return os.path.join(self.tmp, *p)
+
+    def run_script(self, *command, cwd=None, **env):
+        return subprocess.run(["bash", *command], cwd=cwd, capture_output=True, text=True,
+                              env={"PATH": os.environ["PATH"], "HOME": self.tmp, "TMPDIR": self.tmp, **env})
+
+    def git(self, *a, repo="repo"):
+        return subprocess.run(["git", "-C", self.path(repo), "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", *a],
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+
+class AndroidToolsTest(Case):
+    """engine/android-sdk.sh takes only the archives its list names."""
+
+    def setUp(self):
+        super().setUp()
+        for n in ("a", "b"):
+            with zipfile.ZipFile(self.path(n + ".zip"), "w") as z:
+                z.writestr(f"top-{n}/file", n)
+        shutil.copy(os.path.join(REPO, "engine", "android-sdk.sh"), self.tmp)
+        self.pins(sha256(self.path("a.zip")))
+
+    def pins(self, a):
+        write(self.path("android-sdk.txt"), f"# list\nexport one sdk/one/1.0 top-a https://localhost/a.zip {a}\n"
+                                            f"build two two - https://localhost/b.zip {sha256(self.path('b.zip'))}\n")
+
+    def fetch(self, *what):
+        return self.run_script(self.path("android-sdk.sh"), self.path("out"), *what, MS2_ANDROID_ARCHIVES=self.tmp)
+
+    def test_each_set_gets_its_tools(self):
+        r = self.fetch()
+        self.assertEqual((0, f"ANDROID_HOME={self.path('out')}/sdk\nJAVA_HOME={self.path('out')}/jdk\n"), (r.returncode, r.stdout), r.stderr)
+        self.assertEqual("a", read(self.path("out/sdk/one/1.0/file")))
+        self.assertFalse(os.path.exists(self.path("out/two")))
+        self.assertEqual(0, self.fetch("build").returncode)
+        self.assertEqual("b", read(self.path("out/two/top-b/file")))
+
+    def test_another_archive_is_refused(self):
+        self.pins("0" * 64)
+        r = self.fetch()
+        self.assertEqual(3, r.returncode, r.stderr)
+        self.assertEqual("", r.stdout)
+        self.assertFalse(os.path.exists(self.path("out/sdk/one/1.0")))
+
+    def test_a_folder_of_another_version_is_not_taken(self):
+        self.assertEqual(0, self.fetch().returncode)
+        self.pins("0" * 64)
+        self.assertEqual(2, self.fetch().returncode)
+
+    def test_the_list_pins_every_tool_and_the_signing_script_the_same_build_tools(self):
+        rows = [line.split() for line in read(REPO, "engine", "android-sdk.txt").splitlines() if line and line[0] != "#"]
+        self.assertEqual({"jdk", "build-tools", "platform-tools", "platform", "build-tools-35", "ndk", "gradle", "swappy", "accesskit"}, {r[1] for r in rows})
+        for r in rows:
+            self.assertEqual(6, len(r), r)
+            self.assertIn(r[0], ("export", "build"))
+            self.assertRegex(r[4], r"^https://")
+            self.assertRegex(r[5], r"^[0-9a-f]{64}$")
+        tools = next(r for r in rows if r[1] == "build-tools")
+        script = read(HERE, "sign-apk.sh")
+        self.assertIn(f"\nTOOLS_URL={tools[4]}\nTOOLS_SHA256={tools[5]}\n", script)
+
+    def test_gradle_checks_what_it_downloads(self):
+        text = read(REPO, "engine", "gradle-verification.xml")
+        self.assertIn("<verify-metadata>true</verify-metadata>", text)
+        self.assertNotIn("<trusted-artifacts>", text)
+        self.assertGreater(text.count("<sha256 value="), 500)
+        self.assertIn("aapt2-", text)
+        self.assertIn("gradle-verification.xml", read(REPO, "engine", "build.sh"))
+
+
+class EngineFetchTest(Case):
+    """engine/fetch.sh for the Android template."""
+
+    def setUp(self):
+        super().setUp()
+        shutil.copy(os.path.join(REPO, "engine", "fetch.sh"), self.tmp)
+        write(self.path("bin/android_release.apk"), "template")
+        subprocess.run(["tar", "-C", self.path("bin"), "-cJf", self.path("e.tar.xz"), "android_release.apk"], check=True)
+
+    def fetch(self, lines):
+        write(self.path("release.txt"), "tag engine-4.8-stable-ms1\n" + lines)
+        return self.run_script(self.path("fetch.sh"), self.path("out"), "android", MS2_ENGINE_ARCHIVE=self.path("e.tar.xz"))
+
+    def test_the_template_is_checked_and_unpacked(self):
+        r = self.fetch(f"android e.tar.xz {sha256(self.path('e.tar.xz'))}\n")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertTrue(r.stdout.endswith(f"template={self.path('out')}/android_release.apk\n"), r.stdout)
+        self.assertNotIn("editor=", r.stdout)
+        self.assertEqual("template", read(self.path("out/android_release.apk")))
+
+    def test_another_archive_or_none_is_refused(self):
+        self.assertEqual(3, self.fetch(f"android e.tar.xz {'0' * 64}\n").returncode)
+        r = self.fetch("linux x y\n# android e.tar.xz 0\n")
+        self.assertEqual(2, r.returncode)
+        self.assertIn("names no android archive", r.stderr)
+        self.assertFalse(os.path.exists(self.path("out/android_release.apk")))
+
+
+class VersionCodeTest(Case):
+    def setUp(self):
+        super().setUp()
+        os.makedirs(self.path("repo/tools/release"))
+        shutil.copy(os.path.join(HERE, "version-code.sh"), self.path("repo/tools/release"))
+        self.git("init", "-q", "-b", "main")
+        self.commit()
+
+    def commit(self, message="c"):
+        self.git("commit", "-q", "--allow-empty", "-m", message)
+
+    def code(self, *a, repo="repo"):
+        r = self.run_script(self.path(repo, "tools/release/version-code.sh"), *a)
+        self.assertEqual(0, r.returncode, r.stderr)
+        return int(r.stdout)
+
+    def test_it_rises_with_every_step_of_main(self):
+        """main also moves to a merge made on a branch, where the count along the first parents falls."""
+        codes = [self.code()]
+        for _ in range(3):
+            self.commit()
+            codes.append(self.code())
+        first = int(self.git("rev-list", "--count", "--first-parent", "HEAD"))
+        self.git("checkout", "-q", "-b", "side", "HEAD~3")
+        self.commit("another one")
+        self.git("merge", "-q", "--no-ff", "-m", "main into side", "main")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "side")
+        self.assertLess(int(self.git("rev-list", "--count", "--first-parent", "HEAD")), first)
+        codes.append(self.code())
+        self.assertEqual(sorted(set(codes)), codes)
+        self.assertEqual([1, 2, 3, 4, 6], codes)
+
+    def test_the_same_commit_has_the_same_code_in_every_clone(self):
+        self.commit()
+        old = self.git("rev-parse", "HEAD")
+        self.commit()
+        subprocess.run(["git", "clone", "-q", "file://" + self.path("repo"), self.path("clone")], check=True, capture_output=True)
+        os.makedirs(self.path("clone/tools/release"))
+        shutil.copy(os.path.join(HERE, "version-code.sh"), self.path("clone/tools/release"))
+        self.assertEqual((2, 3), (self.code(old), self.code()))
+        self.assertEqual((2, 3), (self.code(old, repo="clone"), self.code(repo="clone")))
+
+    def test_a_shallow_clone_is_refused(self):
+        self.commit()
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + self.path("repo"), self.path("clone")], check=True, capture_output=True)
+        os.makedirs(self.path("clone/tools/release"))
+        shutil.copy(os.path.join(HERE, "version-code.sh"), self.path("clone/tools/release"))
+        r = self.run_script(self.path("clone/tools/release/version-code.sh"))
+        self.assertEqual((1, ""), (r.returncode, r.stdout))
+
+    def test_it_is_above_what_was_given_out_by_hand(self):
+        """APKs with the codes 2 and 3 are installed already. CI's own clone is shallow, so this looks at the rule's numbers only."""
+        r = self.run_script(os.path.join(HERE, "version-code.sh"))
+        if r.returncode == 0:
+            self.assertGreater(int(r.stdout), 14000)
+
+
+class SignTest(Case):
+    """tools/release/sign-apk.sh with a stand-in apksigner that writes down its call."""
+    PASSWORD = "pass word-1$x"
+    KEYSTORE = b"\0keystore\xff"
+    SIGNER = r"""#!/bin/bash
+echo "call $*" >> "$LOG"
+env | grep -i keystore >> "$LOG"
+case "$1" in
+  sign) while [ $# -gt 1 ]; do case "$1" in --ks) ks=$2 ;; --ks-pass) pass=$2 ;; --out) out=$2 ;; esac; shift; done
+     stat -c 'mode %a %A' "$ks" "$(dirname "$ks")" >> "$LOG"; base64 "$ks" >> "$LOG.key"
+     case "$pass" in env:*) v=${pass#env:}; printf '%s' "${!v}" > "$LOG.pass" ;; file:*) cat "${pass#file:}" > "$LOG.pass" ;; esac
+     [ -z "$FAIL" ] || { echo "Failed to load signer" >&2; exit 2; }
+     cp "$1" "$out" ;;
+  verify) [ -e "$(dirname "${@: -1}")/release.keystore" ] && echo "key still there" >> "$LOG"
+     [ -z "${MS2_APK_PASSWORD:-}" ] || echo "password still there" >> "$LOG"
+     echo "Signer #1 certificate SHA-256 digest: $CERT" ;;
+esac
+"""
+
+    def setUp(self):
+        super().setUp()
+        write(self.path("apksigner"), self.SIGNER, 0o755)
+        write(self.path("in.apk"), "apk")
+        os.mkdir(self.path("runner"))
+        self.cert = re.search(r"^CERTIFICATE=([0-9a-f]{64})$", read(HERE, "sign-apk.sh"), re.M).group(1)
+        self.assertEqual("07b278b57c1f02844da50113a048868fd7ebc107940d985f916159aa834f8716", self.cert)
+
+    def sign(self, **env):
+        secrets = {"ANDROID_KEYSTORE_BASE64": base64.b64encode(self.KEYSTORE).decode(), "ANDROID_KEYSTORE_PASSWORD": self.PASSWORD}
+        r = self.run_script(os.path.join(HERE, "sign-apk.sh"), self.path("in.apk"), self.path("out.apk"),
+                            **{"APKSIGNER": self.path("apksigner"), "RUNNER_TEMP": self.path("runner"), "LOG": self.path("log"), "CERT": self.cert,
+                               "FAIL": "", **secrets, **env})
+        log = read(self.path("log")) if os.path.exists(self.path("log")) else ""
+        self.assertEqual([], os.listdir(self.path("runner")), "the key's folder is removed")
+        for secret in (self.PASSWORD, secrets["ANDROID_KEYSTORE_BASE64"]):
+            self.assertNotIn(secret, r.stdout + r.stderr + log)
+        return r, log
+
+    def test_the_apk_is_signed_and_the_key_is_gone(self):
+        r, log = self.sign()
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual("apk", read(self.path("out.apk")))
+        self.assertEqual(self.KEYSTORE, base64.b64decode(read(self.path("log.key"))))
+        self.assertEqual(self.PASSWORD, read(self.path("log.pass")))
+        self.assertIn("mode 600", log)
+        self.assertIn("mode 700", log)
+        self.assertNotIn("still there", log)
+        self.assertNotIn("ANDROID_KEYSTORE", log)    # no program gets the secrets in its environment
+        self.assertIn("--ks-key-alias ms2godot ", log)
+        self.assertNotIn("--key-pass", log)          # apksigner would read a second line of the same file for it
+        self.assertIn("--v2-signing-enabled true --v3-signing-enabled true", log)
+
+    def test_the_key_can_be_given_as_files(self):
+        with open(self.path("ks"), "wb") as f:
+            f.write(self.KEYSTORE)
+        write(self.path("pw"), self.PASSWORD + "\n")
+        r, log = self.sign(ANDROID_KEYSTORE_BASE64="", ANDROID_KEYSTORE_PASSWORD="", ANDROID_KEYSTORE_FILE=self.path("ks"),
+                           ANDROID_KEYSTORE_PASSWORD_FILE=self.path("pw"))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertIn(f"--ks-pass file:{self.path('pw')} ", log)
+        self.assertTrue(os.path.exists(self.path("ks")))
+
+    def test_another_certificate_stops_the_apk(self):
+        for cert in ("0" * 64, "", f"{self.cert}\nSigner #2 certificate SHA-256 digest: {'0' * 64}"):
+            r, _ = self.sign(CERT=cert)
+            self.assertEqual(1, r.returncode, r.stdout)
+            self.assertFalse(os.path.exists(self.path("out.apk")))
+
+    def test_a_failure_leaves_no_key_and_no_apk(self):
+        for env in ({"FAIL": "1"}, {"ANDROID_KEYSTORE_BASE64": "%%%"}, {"ANDROID_KEYSTORE_BASE64": "", "ANDROID_KEYSTORE_PASSWORD": ""}):
+            r, _ = self.sign(**env)
+            self.assertNotEqual(0, r.returncode, env)
+            self.assertFalse(os.path.exists(self.path("out.apk")))
+
+
+class PublishTest(Case):
+    """tools/release/publish.sh with a stand-in gh."""
+    GH = r"""#!/bin/bash
+case "$1 $2" in
+  "release view") exit 1 ;;
+  "release list") cat "$LISTS/$(case "$*" in *isPrerelease*) echo pre ;; *) echo all ;; esac)" ;;
+  "api repos/o/r/releases/latest") echo engine-4.8-stable-ms1 ;;
+  "api "*) exit 1 ;;
+  *) echo "gh $*" >> "$LISTS/calls" ;;
+esac
+"""
+
+    def setUp(self):
+        super().setUp()
+        os.makedirs(self.path("repo/tools/release"))
+        shutil.copy(os.path.join(HERE, "publish.sh"), self.path("repo/tools/release"))
+        write(self.path("repo/engine/release.txt"), "tag engine-4.8-stable-ms1\n")
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "first")
+        self.sha = self.git("rev-parse", "HEAD")
+        self.name = f"MS2Godot-{self.sha[:9]}-"
+        write(self.path("bin/gh"), self.GH, 0o755)
+        write(self.path("all"), "")
+        write(self.path("pre"), "".join(f"client-{i}00000000\n" for i in range(1, 8)))
+        for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
+            write(self.path("dist", self.name + a), a)
+
+    def publish(self):
+        r = self.run_script(self.path("repo/tools/release/publish.sh"), self.path("dist"), PATH=self.path("bin") + ":" + os.environ["PATH"],
+                            LISTS=self.tmp, SHA=self.sha, GITHUB_REPOSITORY="o/r")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        return read(self.path("calls")).splitlines(), read(self.path("dist/notes.md")), read(self.path("dist/SHA256SUMS.txt"))
+
+    def test_an_apk_is_published_beside_the_other_two(self):
+        write(self.path("dist", self.name + "android-arm64.apk"), "apk")
+        calls, notes, sums = self.publish()
+        for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip", "android-arm64.apk"):
+            self.assertIn(self.name + a, calls[0])
+            self.assertIn(self.name + a, sums)
+        line = next(x for x in notes.splitlines() if x.startswith("**Android"))
+        for text in ("test build", "Android 8", self.name + "android-arm64.apk", f"/blob/{self.sha}/docs/android.md", "THIRD-PARTY-NOTICES.txt"):
+            self.assertIn(text, line)
+
+    def test_without_an_apk_the_other_two_are_published_and_the_notes_say_so(self):
+        write(self.path("dist", self.name + "android-arm64-unsigned.apk"), "apk")    # never published
+        calls, notes, sums = self.publish()
+        self.assertIn(self.name + "linux-x86_64.tar.xz", calls[0])
+        self.assertNotIn("android", calls[0] + sums)
+        self.assertIn("this build has no APK", notes)
+
+    def test_the_newest_five_are_kept(self):
+        write(self.path("dist", self.name + "android-arm64.apk"), "apk")
+        calls, _, _ = self.publish()
+        self.assertEqual([f"gh release delete client-{i}00000000 --repo o/r --cleanup-tag --yes" for i in (5, 6, 7)], calls[1:])
+
+
+if __name__ == "__main__":
+    unittest.main()

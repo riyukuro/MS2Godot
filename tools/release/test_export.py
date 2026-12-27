@@ -69,31 +69,43 @@ class ExportTest(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "tools", "release"))
         os.makedirs(os.path.join(self.root, "game"))
         os.makedirs(self.eng)
-        for n in ("export.sh", "android-preset.cfg", "godotsharp-check.py"):
+        for n in ("export.sh", "android-preset.cfg", "godotsharp-check.py", "version-code.sh"):
             shutil.copy(os.path.join(HERE, n), os.path.join(self.root, "tools", "release"))
         self.presets = os.path.join(self.root, "game", "export_presets.cfg")
         with open(self.presets, "w") as f:
             f.write(PRESETS)
-        for a in (["init", "-q"], ["add", "-A"]):
+        for a in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", "commit", "-qm", "1"]):
             subprocess.run(["git", "-C", self.root, *a], check=True, capture_output=True)
         editor = os.path.join(self.eng, "godot.linuxbsd.editor.x86_64.mono")
         with open(editor, "w") as f:
             f.write(EDITOR)
         os.chmod(editor, 0o755)
-        for n in ("godot.linuxbsd.template_release.x86_64.mono", "android_debug.apk", "._sc_"):
+        for n in ("godot.linuxbsd.template_release.x86_64.mono", "._sc_"):
             open(os.path.join(self.eng, n), "w").close()
+        for n in ("android_debug.apk", "android_release.apk"):
+            self.template(n, "arm64-v8a", "x86_64")
+        self.tools = {"ANDROID_HOME": os.path.join(tmp.name, "sdk"), "JAVA_HOME": os.path.join(tmp.name, "jdk")}
+        os.makedirs(os.path.join(tmp.name, "sdk", "build-tools"))
+        os.makedirs(os.path.join(tmp.name, "jdk", "bin"))
+        shutil.copy(editor, os.path.join(tmp.name, "jdk", "bin", "java"))
         self.sharp = os.path.join(self.eng, "GodotSharp", "Api", "Release", "GodotSharp.dll")
         os.makedirs(os.path.dirname(self.sharp))
         self.write(self.sharp, dll(ENGINE))
         self.write(os.path.join(self.eng, "stock.dll"), dll(STOCK))
+
+    def template(self, name, *abis):
+        with zipfile.ZipFile(os.path.join(self.eng, name), "w") as z:
+            for a in abis:
+                z.writestr(f"lib/{a}/libgodot_android.so", b"")
 
     @staticmethod
     def write(path, data):
         with open(path, "wb") as f:
             f.write(data)
 
-    def export(self, import_rc, platform="linux", game_rc=0, ships="engine"):
-        env = {k: v for k, v in os.environ.items() if k not in ("MS2_GC", "MS2_ANDROID_MODE", "MS2_GODOTSHARP")}
+    def export(self, import_rc, platform="linux", game_rc=0, ships="engine", **more):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("MS2_", "GODOT_ANDROID_")) and k not in ("ANDROID_HOME", "JAVA_HOME")}
+        env.update(self.tools if platform == "android" else {}, **more)
         r = subprocess.run(["bash", os.path.join(self.root, "tools", "release", "export.sh"), platform, self.eng, self.out],
                            capture_output=True, text=True, env={**env, "IMPORT_RC": str(import_rc), "GAME_RC": str(game_rc), "SHIPS": ships})
         with open(os.path.join(self.eng, "calls")) as f:
@@ -181,6 +193,54 @@ class ExportTest(unittest.TestCase):
             used = f.read()
         self.assertIn('name="Android"', used)
         self.assertIn(f'[preset.2.options]\n\ncustom_template/debug="{self.eng}/android_debug.apk"'.replace("\n\n", "\n"), used)
+
+    def preset(self, **more):
+        """The options of the Android preset an export ran with, by name."""
+        r, _ = self.export(0, "android", **more)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        shutil.rmtree(self.out)
+        with open(os.path.join(self.eng, "presets.used")) as f:
+            return dict(line.split("=", 1) for line in f.read().split("[preset.2.options]", 1)[1].splitlines() if "=" in line)
+
+    def git(self, *a):
+        return subprocess.run(["git", "-C", self.root, "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", *a],
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def test_an_apk_has_the_version_of_its_commit(self):
+        for count in (1, 2):
+            p = self.preset()
+            self.assertEqual((str(count), f'"{self.git("rev-parse", "--short=9", "HEAD")}"'), (p["version/code"], p["version/name"]))
+            self.git("commit", "-q", "--allow-empty", "-m", "next")
+        self.assertEqual("7", self.preset(MS2_ANDROID_VERSION_CODE="7")["version/code"])
+        for bad in ("0", "x", "-1", "1 2"):
+            r, calls = self.export(0, "android", MS2_ANDROID_VERSION_CODE=bad)
+            self.assertEqual(2, r.returncode, r.stdout + r.stderr)
+
+    def test_a_release_apk_has_no_signature_unless_a_key_is_named(self):
+        self.assertEqual("true", self.preset()["package/signed"])
+        self.assertEqual("false", self.preset(MS2_ANDROID_MODE="release")["package/signed"])
+        self.assertEqual("true", self.preset(MS2_ANDROID_MODE="release", GODOT_ANDROID_KEYSTORE_RELEASE_PATH="/x")["package/signed"])
+
+    def test_an_apk_holds_the_processors_of_its_template(self):
+        self.template("android_debug.apk", "arm64-v8a")
+        p = self.preset()
+        self.assertEqual(("true", "false", "false", "false"), tuple(p[f"architectures/{a}"] for a in ("arm64-v8a", "x86_64", "x86", "armeabi-v7a")))
+        self.template("android_debug.apk")
+        r, _ = self.export(0, "android")
+        self.assertEqual(2, r.returncode)
+        self.assertIn("is not an Android template", r.stderr)
+
+    def test_an_android_export_needs_its_tools(self):
+        open(os.path.join(self.eng, "calls"), "w").close()
+        r, _ = self.export(0, "android", JAVA_HOME="/nonexistent")
+        self.assertEqual(2, r.returncode)
+        self.assertIn("engine/android-sdk.sh", r.stderr)
+        self.preset()
+        with open(os.path.join(self.eng, "editor_data", "editor_settings-4.8.tres")) as f:
+            settings = f.read()
+        for k, v in (("android_sdk_path", "ANDROID_HOME"), ("java_sdk_path", "JAVA_HOME")):
+            self.assertIn(f'export/android/{k} = "{self.tools[v]}"\n', settings)
+        self.preset(JAVA_HOME="/nonexistent")   # the settings that are there keep their own paths
 
     def test_the_shared_list_has_desktop_presets_only(self):
         """The editor's Export All is off for everybody who cannot export every preset of the list."""

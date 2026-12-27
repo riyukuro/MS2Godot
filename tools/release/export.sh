@@ -12,13 +12,18 @@
 # Run the Windows export on Windows (Git Bash): the per-install UI code compiler the export ships (crossgen2/) is the
 # one of the machine that exports.
 #
-# Android (a pilot, not a release): <engine dir> holds the Linux editor and the Android .NET templates built from the patched
-# engine (android_debug.apk, android_release.apk: scons platform=android module_mono_enabled=yes for arm64 and x86_64, then
-# gradle generateGodotMonoTemplates); its editor_data/editor_settings-4.8.tres names the Android SDK, the JDK 17 and the debug
-# keystore. The preset is tools/release/android-preset.cfg, added for the run. MS2_ANDROID_MODE=debug (default) signs with the debug keystore and keeps the test hooks; release needs the
-# GODOT_ANDROID_KEYSTORE_RELEASE_* variables. The game data is never in the APK (Settings.cs: the app's external files folder).
+# Android (docs/android.md): <engine dir> holds the Linux editor and the Android .NET template of the engine release
+# (android_release.apk; android_debug.apk for a debug build), both from engine/fetch.sh or from engine/build.sh. The tools are the ones
+# ANDROID_HOME and JAVA_HOME name (engine/android-sdk.sh); an editor_data/editor_settings-4.8.tres that is there already keeps
+# its own paths. The preset is tools/release/android-preset.cfg, added for the run. MS2_ANDROID_MODE=release (the client workflow)
+# makes an APK without a signature, for tools/release/sign-apk.sh, or a signed one when the GODOT_ANDROID_KEYSTORE_RELEASE_* variables
+# name a key; debug (default) signs with the debug keystore and keeps the test hooks. The APK holds the processors the template has.
+# Its version name is the short commit, its version code the number of commits in the history of HEAD (tools/release/version-code.sh),
+# for every build: MS2_ANDROID_VERSION_CODE sets another. The game data is never in the APK (Settings.cs: the app's external files
+# folder).
 #
-# Environment: MS2_GC, MS2_SATORI_DIR (the Satori files, engine/satori/fetch.sh), passed on to the publish; MS2_ANDROID_MODE.
+# Environment: MS2_GC, MS2_SATORI_DIR (the Satori files, engine/satori/fetch.sh), passed on to the publish; MS2_ANDROID_MODE,
+# MS2_ANDROID_VERSION_CODE.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 platform=${1:?usage: export.sh <linux|windows|android> <engine dir> <out dir> [log dir]}
@@ -59,7 +64,36 @@ trap restore EXIT
 py=python3; "$py" -c '' 2> /dev/null || py=python
 # the Android preset is not in the shared list: there it turns off the editor's Export All for everyone without the Android SDK
 [ "$platform" != android ] || { echo; grep -v '^;' "$root/tools/release/android-preset.cfg"; } >> "$presets" || exit 2
-"$py" -I - "$presets" "[$section.options]" "$(native "$eng/$template")" <<'PY' || exit 2
+options=()
+if [ "$platform" = android ]; then
+    code=${MS2_ANDROID_VERSION_CODE:-$("$root/tools/release/version-code.sh")} || exit 2
+    [[ "$code" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "export.sh: the version code must be a number above 0: $code" >&2; exit 2; }
+    name=$(git -C "$root" rev-parse --short=9 HEAD) || exit 2
+    options=("version/code=$code" "version/name=\"$name\"")
+    [ "$mode" = debug ] || [ -n "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ] || options+=("package/signed=false")
+    # the processors the template was built for: the export stops at one the preset names and the template has not
+    abis=$("$py" -I -c 'import re, sys, zipfile
+print(*sorted({m[1] for n in zipfile.ZipFile(sys.argv[1]).namelist() if (m := re.fullmatch(r"lib/([^/]+)/libgodot_android\.so", n))}))' "$eng/$template") \
+        && [ -n "$abis" ] || { echo "export.sh: $eng/$template is not an Android template" >&2; exit 2; }
+    for a in armeabi-v7a arm64-v8a x86 x86_64; do
+        case " $abis " in *" $a "*) options+=("architectures/$a=true") ;; *) options+=("architectures/$a=false") ;; esac
+    done
+    echo "export.sh: version $name ($code), $abis"
+    if ! [ -f "$eng/editor_data/editor_settings-4.8.tres" ]; then
+        [ -x "${JAVA_HOME:-}/bin/java" ] && [ -d "${ANDROID_HOME:-}/build-tools" ] || { echo "export.sh: ANDROID_HOME and JAVA_HOME must name the Android SDK and a JDK (engine/android-sdk.sh)" >&2; exit 2; }
+        # the editor makes this debug keystore itself when it is missing; an APK without a signature does not use it
+        mkdir -p "$eng/editor_data"
+        cat > "$eng/editor_data/editor_settings-4.8.tres" <<EOF
+[gd_resource type="EditorSettings" format=3]
+
+[resource]
+export/android/android_sdk_path = "$ANDROID_HOME"
+export/android/java_sdk_path = "$JAVA_HOME"
+export/android/shutdown_adb_on_exit = false
+EOF
+    fi
+fi
+"$py" -I - "$presets" "[$section.options]" "$(native "$eng/$template")" "${options[@]}" <<'PY' || exit 2
 import re, sys
 path, head, tp = sys.argv[1:4]
 s = open(path, newline="").read()
@@ -67,6 +101,11 @@ i = s.index(head + "\n") + len(head) + 1
 j = s.find("\n[", i)
 j = len(s) if j < 0 else j + 1
 body = re.sub(r'(?m)^custom_template/(debug|release)=.*\n', "", s[i:j])
+for option in sys.argv[4:]:
+    key = option.split("=", 1)[0]
+    body, n = re.subn(rf'(?m)^{re.escape(key)}=.*$', lambda m: option, body)
+    if n != 1:
+        sys.exit(f"export.sh: {n} lines of {key} in {head}")
 s = s[:i] + f'custom_template/debug="{tp}"\ncustom_template/release="{tp}"\n' + body + s[j:]
 open(path, "w", newline="").write(s)
 PY
