@@ -229,6 +229,7 @@ public partial class PhoneNoticeDriver : Node
         TouchDisplay.TestKeyboard = 0;
         await Together(texts);
         if (Part != null) await Announced(texts);
+        if (Part != null) await Lobby(texts);
         if (Part != null) await Ticker(texts[0]);
         if (Part != null) await Notes(texts);
         if (Part != null) await Rewards(texts[0]);
@@ -324,6 +325,41 @@ public partial class PhoneNoticeDriver : Node
         float after = await Alone();
         Check(Mathf.Abs(after - before) <= 1 && before <= under + 1 && (Settings.TextSize > 100 || before < under - 16 * k),
             $"the line makes room for the announcement and goes back: {before}, {under}, {after}");
+    }
+
+    /// <summary>The room before a dungeon: its title, the announcement and a refusal stand one under the other, and none pushes another.</summary>
+    async Task Lobby(string[] texts)
+    {
+        await AllGone();
+        int room = (int)Field<Ms2.Ui.UiModel>("hudModel").Tables.DungeonRooms.RoomList[0].Id;
+        typeof(HudScene).GetMethod("OnDungeonWaiting", Private).Invoke(hud, [new Ms2.Net.Packets.DungeonWaiting(room, 4)]);
+        await Seconds(.5);
+        var movie = Field<MovieDialog>("dungeonLobbyMovie");
+        Check(movie != null && Find<Ms2Godot.Ui.Native.DungeonLobbyCanvas>(movie.View) != null, "lobby: the engine draws the title");
+        if (movie == null || Find<Ms2Godot.Ui.Native.DungeonLobbyCanvas>(movie.View) is not { } title) return;
+        Rect2 Band() => title.GetGlobalTransformWithCanvas() * new Rect2(0, 0, (float)NativeLobbyTitle.Wide, (float)NativeLobbyTitle.High);
+        Rect2 Announcement() { var c = Find<Ms2Godot.Ui.Native.TopLayerNotifyCanvas>(Field<MovieDialog>("topLayer").View); return c.GetGlobalTransformWithCanvas() * c.Now().Item2; }
+        var alone = Band();
+        hud.TopLayer.ShowMessage(texts[1], 4000);
+        Show(SystemTextController.Warning, texts[1]);
+        await Seconds(.6);
+        await Still("m_gameWarnMessage", 0);
+        await Arrived();
+        var (band, box, line) = (Band(), Announcement(), OnScreen());
+        for (int i = 0; i < 10; i++)
+        {
+            await Frames(1);
+            Check(Band() == band && Announcement().Position.IsEqualApprox(box.Position), $"lobby: the title moved from {band} to {Band()}, the announcement from {box} to {Announcement()}");
+        }
+        await Shot("lobby");
+        string at = $"lobby: title {band}, announcement {box}, line {string.Join("; ", line.Select(l => l.Box))}";
+        GD.Print("phone notice " + at);
+        Check(band == alone, at + $": the title was at {alone} before the announcement");
+        Check(box.Position.Y >= band.End.Y - 1, at + ": the announcement stands under the title");
+        Check(line.Length == 1 && line[0].Box.Position.Y >= box.End.Y, at + ": the line stands under the announcement");
+        typeof(HudScene).GetMethod("CloseDungeonLobby", Private).Invoke(hud, null);
+        await Frames(3);
+        Check(Announcement().Position.Y < box.Position.Y, $"lobby: without the title the announcement stands higher again, {Announcement()} after {box}");
     }
 
     /// <summary>The ticker: under the chat line, as wide, clear of all the parts beside it, and large enough for a finger.</summary>
