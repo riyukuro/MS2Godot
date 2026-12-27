@@ -100,12 +100,24 @@ public sealed partial class PetSystemCanvas
         DrawLevel(back, w, board + (pics.PlaceAt(EvolveBoard, "m_pointBar", frame)?.At.Origin ?? Vector2.Zero));
     }
 
-    /// <summary>The texts of a named part of a board: its field shows <paramref name="text"/>, the word beside it itself.</summary>
+    /// <summary>The texts of a named part of a board: its field shows <paramref name="text"/>, the word beside it itself. A price
+    /// makes room for a word that is longer than the movie's place for it.</summary>
     void Say(DrawLayer l, string symbol, string part, int frame, string text)
     {
-        foreach (var t in Text(pics, symbol, part, frame).Texts)
-            if (t.Name is null or "") DrawText(l, t.Inside, assets.Str(t.Initial), board);
-            else DrawRich(l, t.Inside, text, board, shrinks: part != "m_cost");
+        const float Between = 4;
+        bool price = part == "m_cost";
+        float wordEnd = float.MinValue;
+        var texts = Text(pics, symbol, part, frame).Texts;
+        foreach (var t in texts)
+            if (t.Name is null or "")
+            {
+                string word = assets.Str(t.Initial);
+                DrawText(l, t.Inside, word, board);
+                wordEnd = Math.Max(wordEnd, t.Inside.Rect.Position.X + Math.Min(TextWidth(t.Inside, word), t.Inside.Rect.Size.X));
+            }
+        foreach (var t in texts)
+            if (t.Name is not (null or ""))
+                DrawRich(l, t.Inside, text, price ? board + new Vector2(Math.Max(0, wordEnd + Between - t.Inside.Rect.Position.X), 0) : board, shrinks: !price);
     }
 
     void DrawLevel(DrawLayer l, PetWorkLook w, Vector2 at)
