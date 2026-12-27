@@ -128,7 +128,7 @@ public partial class HudScene : Ms2Godot.Net.IGuideHudState
         10 => party,
         11 => GuideMessengerWindow(),
         12 => cubePalette,
-        _ => (arrow.DialogId != 0 ? (FindGuideDialogOf(arrow.DialogId) as GuideControllerDialog)?.Controller : null) ?? Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, arrow.DialogName),
+        _ => (((arrow.DialogId != 0 ? FindGuideDialogOf(arrow.DialogId) : null) ?? FindGuideDialog(arrow.DialogName)) as GuideControllerDialog)?.Controller,
     };
 
     /// <summary>GetCubeTypePosition (@0x14195f5a0, uiguideeventarrow.cpp:863-871): UIUGCCubePaletteDialog::GetCubeTypeRowPosition.</summary>
