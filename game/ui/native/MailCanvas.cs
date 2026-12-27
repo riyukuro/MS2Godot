@@ -69,8 +69,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
     static Vector2 At(double x, double y) => new((float)x, (float)y);
     static Transform2D Scaled(double x, double y) => new(new Vector2((float)x, 0), new Vector2(0, (float)y), Vector2.Zero);
 
-    string StateOf(MailHit hit, bool enabled = true) => !enabled ? "disabled" : win.Hover != hit ? "up" : win.Pressed == hit ? "down" : "over";
-    string StateOf(MailHit hit, bool selected, bool enabled) => selected ? "selected_" + StateOf(hit, enabled) : StateOf(hit, enabled);
+    void Look(Part p, MailSpot part, int index = 0) => Show(p, win.LookOf(new MailHit(part, index)));
 
     // ---- the pictures
 
@@ -186,6 +185,8 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         if ((d & (MailDirty.Page | MailDirty.Buttons)) != 0) DrawButtons();
         if ((d & MailDirty.Page) != 0) DrawPageNumber();
         if ((d & MailDirty.Letter) != 0) DrawLetter();
+        else if ((d & MailDirty.Slots) != 0)
+            for (int i = 0; i < slots.Length; i++) DrawSlot(i);
         if ((d & (MailDirty.Letter | MailDirty.LetterPlace)) != 0) PlaceText();
         if ((d & (MailDirty.Letter | MailDirty.Actions)) != 0) DrawPageButtons();
         if ((d & (MailDirty.Letter | MailDirty.Motion)) != 0)
@@ -209,11 +210,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
 
     void DrawButtons()
     {
-        foreach (var b in buttons)
-        {
-            var hit = new MailHit((MailSpot)b.Index);
-            Show(b, StateOf(hit, win.Enabled(hit)));
-        }
+        foreach (var b in buttons) Look(b, (MailSpot)b.Index);
     }
 
     void DrawButton(Part p)
@@ -253,7 +250,7 @@ public sealed partial class MailCanvas : NativeWindowCanvas
 
     void DrawTabs()
     {
-        for (int i = 0; i < tabs.Length; i++) Show(tabs[i], StateOf(new MailHit(MailSpot.Tab, i), i == win.Tab, true));
+        for (int i = 0; i < tabs.Length; i++) Look(tabs[i], MailSpot.Tab, i);
     }
 
     void DrawTab(Part p)
@@ -279,18 +276,15 @@ public sealed partial class MailCanvas : NativeWindowCanvas
 
     // ---- the list
 
-    static bool OnRow(MailHit h, int row) => h.Index == row && h.Part is MailSpot.Row or MailSpot.Mark or MailSpot.Sender or MailSpot.Left;
-
     void DrawRows()
     {
         for (int i = 0; i < rows.Length; i++)
         {
             if (i >= win.Rows.Count) { Hide(rows[i]); Hide(marks[i]); continue; }
-            var hit = OnRow(win.Hover, i) ? win.Hover : new MailHit(MailSpot.Row, i);
-            Show(rows[i], StateOf(hit, win.Rows[i].Id == win.OpenId, true));
-            if (win.CanMark(i)) Show(marks[i], StateOf(new MailHit(MailSpot.Mark, i), win.Rows[i].Checked, true)); else Hide(marks[i]);
+            Look(rows[i], MailSpot.Row, i);
+            if (win.CanMark(i)) Look(marks[i], MailSpot.Mark, i); else Hide(marks[i]);
         }
-        Show(markAll, StateOf(new MailHit(MailSpot.MarkAll), win.AllMarked, win.CanMarkAny));
+        Look(markAll, MailSpot.MarkAll);
     }
 
     PictureText RowField(string symbol, string label) => Named(pics.Get(symbol, pics.FrameOf(symbol, label)), TextField);
@@ -388,12 +382,13 @@ public sealed partial class MailCanvas : NativeWindowCanvas
 
     protected override void DrawSlot(int shown)
     {
-        DrawSlotLook(slots[shown], shown, looks[shown], false);
+        DrawSlotLook(slots[shown], shown, looks[shown], win.DraggedSlot == shown);
         if (looks[shown].Empty) return;
         // behind what the slot shows: an item of the lowest grade has no ground of its own
         grounds[shown].Clear();
         DrawPicture(grounds[shown], Only(pics, SlotSymbol, SlotGround), Vector2.Zero);
     }
+    protected override BagSlotLook DraggedLook => win.DraggedSlot is >= 0 and var i && i < slots.Length ? looks[i] : null;
     protected override BagSlotLook ShownLook(int shown) => shown < slots.Length ? looks[shown] : null;
 
     const float MoneyGap = 3;
@@ -444,11 +439,11 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         var bar = win.Text;
         // a bar with nowhere to go has no ground
         if (bar.Last > 0) DrawPicture(track, pics.Fitted(Bar, Track, 0, TrackSize(win.TextBar.Height)), At(bar.X, bar.Y + bar.Arrow));
-        Show(up, StateOf(new MailHit(MailSpot.TextUp), bar.First > 0));
-        Show(down, StateOf(new MailHit(MailSpot.TextDown), bar.First < bar.Last));
+        Look(up, MailSpot.TextUp);
+        Look(down, MailSpot.TextDown);
         // the thumb stays down while it is dragged away from
         if (bar.Last == 0) Hide(thumb);
-        else Show(thumb, win.Pressed.Part == MailSpot.TextThumb ? "down" : win.Hover.Part == MailSpot.TextThumb ? "over" : "up");
+        else Look(thumb, MailSpot.TextThumb);
     }
 
     void DrawPageButtons()
@@ -465,8 +460,8 @@ public sealed partial class MailCanvas : NativeWindowCanvas
             DrawPicture(note, pic, at);
             DrawFitted(note, Named(pic, TextField), assets.Str(said), at);
         }
-        else Show(act, StateOf(new MailHit(MailSpot.Act), win.ActEnabled));
-        Show(remove, StateOf(new MailHit(MailSpot.Remove), win.RemoveEnabled));
+        else Look(act, MailSpot.Act);
+        Look(remove, MailSpot.Remove);
 
         static void Face(Part p, string symbol) { if (p.Symbol != symbol) (p.Symbol, p.State) = (symbol, null); }
     }

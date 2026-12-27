@@ -71,7 +71,8 @@ static class HeldTooltips
         TestContext.Out.WriteLine("movie:\n" + string.Join("\n", inMovie) + "\nnative:\n" + string.Join("\n", found));
         Assert.That(found, Is.Not.Empty, "the native window explains something");
         var walks = Pairs(found);
-        Assert.That(Walk(native, w, onNative, walks), Is.EqualTo(Walk(movie, m, onMovie, walks)));
+        var (own, theirs) = (Walk(native, w, onNative, walks), Walk(movie, m, onMovie, walks));
+        Assert.That(own.Zip(theirs).Where(s => s.First != s.Second).Select(s => $"{s.Second}in the movie, natively {s.First[(s.First.LastIndexOf(':') + 2)..]}"), Is.Empty);
     }
 
     /// <summary>Moves the mouse as a hand does, a few pixels at a time: a drag begins on the way, not at its end.</summary>

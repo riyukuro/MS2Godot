@@ -49,6 +49,10 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     /// <summary>A place of the window on the stage.</summary>
     public Func<double, double, (double X, double Y)> OnStage = static (x, y) => (x, y);
     public Action WindowDrag, WindowDrop;
+    /// <summary>An item of the letter is picked up. No window takes it, so letting it go does nothing.</summary>
+    public Action<string> SlotDrag;
+    /// <summary>The letter's page was filled again.</summary>
+    public Action Filled;
     public Action Changed { get; set; }
 
     public override (double Width, double Height) CentredSize => (CentredWidth, CentredHeight);
@@ -75,6 +79,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
         if (first) Changed?.Invoke();
         if ((what & MailDirty.Letter) == 0) return;
         KeepPress();
+        Filled?.Invoke();
         Place();
         var over = hover;
         Moved();
@@ -220,6 +225,8 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     public MailHit Pressed => pressed;
     public bool Pressing => pressed.Part != MailSpot.None;
     public bool Counting => Text.Repeating;
+    /// <summary>As in the movie only the held part itself has no tooltip, until the mouse has left it; a letter keeps its own.</summary>
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed && !OnRow(pressed);
 
     static bool OnRow(MailHit h) => h.Part is MailSpot.Row or MailSpot.Mark or MailSpot.Sender or MailSpot.Left;
 
@@ -241,6 +248,8 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     {
         if (to == hover) return;
         var from = hover;
+        strayed |= from == pressed;
+        switched = MailHit.None;
         hover = to;
         Mark(PartDirty(from) | PartDirty(to));
         Hovered?.Invoke(from, to);
@@ -257,7 +266,28 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     {
         (mouseX, mouseY) = (x, y);
         if (Text.Dragging) { Text.Drag(y); return; }
+        if (grabbed is { } binding && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
+        {
+            LetGo();
+            ReadSlot(binding, dragLook);
+            if (dragLook is { Empty: false, NoDrag: false }) SlotDrag?.Invoke(binding);
+        }
         SetHover(HitTest(x, y));
+    }
+
+    string grabbed;   // the item slot the button went down on
+    double pressX, pressY;
+    readonly BagSlotLook dragLook = new();
+
+    /// <summary>The item slot whose item is under way with the mouse, -1 for none.</summary>
+    public int DraggedSlot { get; private set; } = -1;
+    public void SetDragged(string binding)
+    {
+        int slot = -1;
+        for (int i = 0; binding != null && i < SlotCount; i++) if (Binding(i) == binding) slot = i;
+        if (slot == DraggedSlot) return;
+        DraggedSlot = slot;
+        Mark(MailDirty.Slots);
     }
 
     // what the pressed part stood for when the button went down: a letter, and what its button did
@@ -273,6 +303,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
 
     void LetGo()
     {
+        grabbed = null;
         SetPressed(MailHit.None);
         Text.Release();
         if (!barTaken) return;
@@ -307,8 +338,11 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     public void MouseDown(double x, double y)
     {
         MouseMove(x, y);
+        strayed = false;
+        switched = MailHit.None;
         SetPressed(hover);
         (pressedId, pressedAct) = Meaning(pressed);
+        (grabbed, pressX, pressY) = (Binding(hover), x, y);
         switch (hover.Part)
         {
             case MailSpot.DragBar: barTaken = true; WindowDrag?.Invoke(); break;
@@ -324,7 +358,12 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
         var from = pressed;
         LetGo();
         MouseMove(x, y);
-        if (from.Part != MailSpot.None && hover == from) Click(from, from.Part == MailSpot.Link ? LinkUnder(x, y) : null);
+        if (from.Part != MailSpot.None && hover == from)
+        {
+            bool was = Chosen(from);
+            Click(from, from.Part == MailSpot.Link ? LinkUnder(x, y) : null);
+            if (hover == from && Chosen(from) != was) { switched = from; Mark(PartDirty(from)); }
+        }
     }
 
     /// <param name="link">The address under the mouse, for a link.</param>
@@ -347,6 +386,32 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
             case MailSpot.Remove: PickRemove(); break;
             case MailSpot.Link: if (link is { Length: > 0 }) LinkAsked?.Invoke(link); break;
         }
+    }
+
+    // the held button left the pressed part once, and the part the last click turned on or off
+    bool strayed;
+    MailHit switched = MailHit.None;
+
+    bool Chosen(MailHit h) => h.Part switch
+    {
+        MailSpot.Tab => h.Index == Tab,
+        MailSpot.Row or MailSpot.Sender or MailSpot.Left => (uint)h.Index < (uint)Rows.Count && Rows[h.Index].Id == OpenId,
+        MailSpot.Mark => (uint)h.Index < (uint)Rows.Count && Rows[h.Index].Checked,
+        MailSpot.MarkAll => AllMarked,
+        _ => false,
+    };
+
+    /// <summary>The frame of the part's picture. As in the movie a part the held button has left only lights up when it comes back
+    /// (the button for a new letter and the thumb stay down), and one a click has turned on or off stays without light until the
+    /// mouse comes anew. A row is lit wherever the mouse is on it.</summary>
+    public string LookOf(MailHit h)
+    {
+        bool On(MailHit at) => at == h || h.Part == MailSpot.Row && OnRow(at) && at.Index == h.Index;
+        string look = !Enabled(h) ? "disabled"
+            : pressed == h && h.Part is (MailSpot.Write or MailSpot.TextThumb) ? "down"
+            : !On(hover) || On(switched) ? "up"
+            : pressed == hover && !strayed ? "down" : "over";
+        return Chosen(h) ? "selected_" + look : look;
     }
 
     long rightId;
@@ -401,5 +466,5 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
 
     /// <summary>The part a text tooltip stands at, on which side of it, and how long it stays.</summary>
     public (double X, double Y, double Width, double Height, int Align, int? StayMs) TooltipPlace(MailHit h) =>
-        (ListX + (h.Part == MailSpot.Left ? LeftX : TitleX), ListY + h.Index * RowHeight + 7, h.Part == MailSpot.Left ? LeftWidth : TitleWidth, 22, TooltipAlign, TooltipMs);
+        (ListX + (h.Part == MailSpot.Left ? LeftX : TitleX), ListY + h.Index * RowHeight + 8, h.Part == MailSpot.Left ? LeftWidth : TitleWidth, 22, TooltipAlign, TooltipMs);
 }
