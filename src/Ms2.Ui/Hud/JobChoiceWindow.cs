@@ -218,13 +218,15 @@ public sealed class PhoneJobChoiceWindow : PhoneWindow
         var l = words.List;
         var b = words.Box;
         l.Clear();
-        l.Rim = M.Rim;
+        l.Rim = 0;      // lines have no frames that reach out of the view
         int inset = M.S(32);
         l.View = new PhoneRect(b.X + inset, b.Y + inset, b.W - 2 * inset, b.H - 2 * inset);
         int size = M.Text(42), y = 0, n = 0;
         foreach (var runs in PhoneMarkup.Paragraphs(View.Job?.Desc ?? "", Soft))
             y = Kit.Paragraph(l.Parts, "words " + (n++).ToString(CultureInfo.InvariantCulture), runs, size, 0, y, l.View.W);
         l.Row = PhoneKit.LinePitch(size);
+        // whole lines at rest; a last one may take half of the margin at the foot
+        if (y > l.View.H) l.View = l.View with { H = (l.View.H + inset / 2) / l.Row * l.Row };
         l.Content = y;
         l.Bar = y > l.View.H ? new PhoneRect(b.Right - M.S(16), l.View.Y, M.S(6), l.View.H) : default;
         l.Sized();
