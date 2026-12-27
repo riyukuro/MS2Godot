@@ -28,7 +28,7 @@ public sealed class DungeonResultLayout
     public const double ButtonWidth = 168, ButtonHeight = 54, CloseX = 916 + 200 - MovieX, LeaveX = 916 + 376.95 - MovieX, ButtonY = 887;
     /// <summary>The rows of items the window shows at once.</summary>
     public const int ShownRows = 2;
-    const double MostButton = 1.6, ButtonGap = 24, ColumnMiddle = 300, BandGap = 12;
+    const double MostButton = 1.6, ButtonGap = 24, BandGap = 12;
     /// <summary>Between which parts of its height the button's picture is filled; the rest is its shadow.</summary>
     public const double FaceTop = 1 / 54.0, FaceEnd = 47 / 54.0;
 
@@ -74,10 +74,10 @@ public sealed class DungeonResultLayout
         Mark = (x + MarkX + MarkSize / 2 - tap / 2, y + MarkY + MarkSize / 2 - tap / 2, tap / 2 + BonusWidth, tap);
         double height = Math.Max(ButtonHeight, leastTap);
         ButtonScale = Math.Clamp(height / ButtonHeight, 1, MostButton);
-        double width = Math.Max(leastTap, ButtonWidth * ButtonScale), top = ListY + ListHeight - StepY + Cell + 2 * BandGap, middle = x + ColumnMiddle;
+        double width = Math.Max(leastTap, ButtonWidth * ButtonScale), top = ListY + ListHeight - StepY + Cell + 2 * BandGap;
         (LineY, BandEnd) = (top + height * FaceTop - BandGap, top + height * FaceEnd + BandGap);
-        Close = (party ? middle - ButtonGap / 2 - width : middle - width / 2, top, width, height);
-        Leave = (middle + ButtonGap / 2, top, width, height);
+        Close = (party ? Middle - ButtonGap / 2 - width : Middle - width / 2, top, width, height);
+        Leave = (Middle + ButtonGap / 2, top, width, height);
     }
 
     /// <summary>How much larger than the movie's letters of <paramref name="size"/> are drawn.</summary>

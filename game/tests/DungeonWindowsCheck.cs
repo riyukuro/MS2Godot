@@ -421,7 +421,9 @@ public partial class DungeonWindowsDriver : Node
             if (c.OwnPlace) its = (stage - new Vector2((float)ClosingPhotoLayout.Width, (float)ClosingPhotoLayout.Height)) / 2;
             if (c.Movie == RewardMovie) Words(movie);
             // the room's movie counts what its panel scrolls away as part of its height, so on a stage with room for all of it it stands too high
-            var off = (place - its - new Vector2((float)c.Dx, (float)c.Dy)).Abs();
+            // a phone's result stands with its middle on the screen's, its movie with all its hidden parts
+            float middle = Phone && c.Movie == RewardMovie ? (float)(DungeonResultLayout.Width / 2 - DungeonResultLayout.Middle) : 0;
+            var off = (place - its - new Vector2((float)c.Dx + middle, (float)c.Dy)).Abs();
             Check(smaller || off.X < 1.5f && (off.Y < 1.5f || c.Name == "room" && place.Y > its.Y), $"{c.Name} stands at {place}, its movie at {its}");
         }
         Settings.OriginalInventory = false;

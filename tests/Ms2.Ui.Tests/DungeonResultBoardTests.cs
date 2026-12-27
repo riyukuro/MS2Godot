@@ -336,6 +336,8 @@ public class DungeonResultBoardTests
         double tap = Least(screen).Tap;
         var parts = new List<PlaceBox> { k.Of(ResultSpot.Close), k.Of(ResultSpot.Mark) };
         if (party) parts.Add(k.Of(ResultSpot.Leave));
+        var last = party ? parts[^1] : parts[0];
+        Assert.That((parts[0].X + last.Right) / 2, Is.EqualTo(DungeonResultLayout.Middle).Within(1e-6), "the buttons stand under the title");
         for (int i = 0; i < k.Board.Layout.PerRow * DungeonResultLayout.ShownRows; i++) parts.Add(k.Of(ResultSpot.Item, i));
         foreach (var p in parts)
         {
