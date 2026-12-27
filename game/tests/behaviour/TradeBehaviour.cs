@@ -100,7 +100,7 @@ public sealed class TradeBehaviour : BehaviourWindow
     {
         if (Trade is not { } c || Dialog == null) yield break;
         yield return ("locked", $"{c.MineLatched} {c.PartnerLatched}");
-        yield return ("typing", ((bool)Call("AnyChatInputActive")).ToString());
+        yield return ("keys held back", ((bool)Call("AnyChatInputActive")).ToString());
     }
 
     public override void Server(string what)
