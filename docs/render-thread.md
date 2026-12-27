@@ -753,6 +753,16 @@ Three engine patches take waits and a limit away for every caller:
   an instance takes as much of it as its materials declare. It was a fixed 4 MB on the graphics card and 5 MB beside it.
   It ends at 128 MB (half a million instances of sixteen values): one log line, and the instances past it have no values.
 
+Patch 0110 is about the graphics card: with `directional_shadow/box_filter` the sun's shadow is read with four gathers
+instead of the 8 single reads of the soft medium filter, as the even ramp the client's own filter draws (`Field.FitSunBlur`).
+Patch 0111 lets the game place the sun's map: `light_directional_set_shadow_fixed_box` holds it to a square of the world in
+place of the sphere around the whole view, of which the ground on screen is 7 to 18 %. `Field.PlaceSunBox` gives it the
+client's square (4000 units, ahead of the camera's target), so that a 2048 map has the client's texel. Cameras that leave the
+target and larger view distances keep the fit and the 4096 map.
+What lies outside the square has no sun shadow: ground well above or below the target at the far zoom, or beside a camera
+turned to a side. `tests/sun_box_shots.tscn` counts those pixels, and the edges that swim as the square moves. The patch also
+gives a light's RID to `Light3D.get_base()`, which was empty.
+
 Checks: `tests/render_waits.tscn` holds the render thread and asks each question; `tests/instance_block.tscn` draws 20,000
 instances with a colour each. In play after a load the game makes no such wait (the measuring of check scenes and of the perf
 gate does: a viewport's measured render times are asked from the renderer).

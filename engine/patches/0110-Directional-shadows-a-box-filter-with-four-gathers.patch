@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 23:45:22 -0600
+Subject: [PATCH] Directional shadows: a box filter with four gathers
+
+rendering/lights_and_shadows/directional_shadow/box_filter (off by default)
+replaces the disk of random samples by a box: each texel of the map counts by
+its overlap with a square of up to 3 texels around the point. The edge is an
+even ramp without noise, as a fixed-function era 4x4 PCF draws it, and costs
+four gathers per pixel instead of a rotation and 8 single reads (medium
+quality).
+It is a value of the existing sample count constant (63), so no shader variant
+or uniform is added, and it can be switched by setting the quality again.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ doc/classes/ProjectSettings.xml               |  5 ++++
+ .../renderer_rd/renderer_scene_render_rd.cpp  |  2 ++
+ .../renderer_rd/renderer_scene_render_rd.h    |  5 +++-
+ .../shaders/scene_forward_lights_inc.glsl     | 29 +++++++++++++++++++
+ servers/rendering/rendering_server.cpp        |  1 +
+ 5 files changed, 41 insertions(+), 1 deletion(-)
+
+diff --git a/doc/classes/ProjectSettings.xml b/doc/classes/ProjectSettings.xml
+index e405f38..070c017 100644
+--- a/doc/classes/ProjectSettings.xml
++++ b/doc/classes/ProjectSettings.xml
+@@ -3200,6 +3200,11 @@
+ 		<member name="rendering/lights_and_shadows/directional_shadow/16_bits" type="bool" setter="" getter="" default="true">
+ 			Use 16 bits for the directional shadow depth map. Enabling this results in shadows having less precision and may result in shadow acne, but can lead to performance improvements on some devices.
+ 		</member>
++		<member name="rendering/lights_and_shadows/directional_shadow/box_filter" type="bool" setter="" getter="" default="false">
++			If [code]true[/code], the constant blur of [DirectionalLight3D] shadows is a box instead of a disk of random samples: every texel of the shadow map counts by its overlap with a square around the point. The edge is an even ramp without noise, and four texture reads replace the samples of [member rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality]. Half the width of the square is the radius the disk would have, at least half a texel and at most 1.5 texels. The [b]Hard[/b] quality and lights with an angular size keep their own filter.
++			[b]Note:[/b] Read when the quality is set, on startup or with [method RenderingServer.directional_soft_shadow_filter_set_quality].
++			[b]Note:[/b] Only supported in the Forward+ and Mobile renderers, not Compatibility.
++		</member>
+ 		<member name="rendering/lights_and_shadows/directional_shadow/size" type="int" setter="" getter="" default="4096">
+ 			The directional shadow's size in pixels. Higher values will result in sharper shadows, at the cost of performance. The value is rounded up to the nearest power of 2.
+ 		</member>
+diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+index 9eae643..1ac17d6 100644
+--- a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
++++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+@@ -1283,6 +1283,8 @@ void RendererSceneRenderRD::positional_soft_shadow_filter_set_quality(RSE::Shado
+ void RendererSceneRenderRD::directional_soft_shadow_filter_set_quality(RSE::ShadowQuality p_quality) {
+ 	ERR_FAIL_INDEX_MSG(p_quality, RSE::SHADOW_QUALITY_MAX, "Shadow quality too high, please see RenderingServer's ShadowQuality enum");
+ 
++	directional_shadow_box_filter = GLOBAL_GET("rendering/lights_and_shadows/directional_shadow/box_filter");
++
+ 	if (directional_shadow_quality != p_quality) {
+ 		directional_shadow_quality = p_quality;
+ 
+diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.h b/servers/rendering/renderer_rd/renderer_scene_render_rd.h
+index 23943fa..29ed149 100644
+--- a/servers/rendering/renderer_rd/renderer_scene_render_rd.h
++++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.h
+@@ -145,6 +145,8 @@ private:
+ 	bool lightmap_filter_bicubic = false;
+ 	int directional_penumbra_shadow_samples = 0;
+ 	int directional_soft_shadow_samples = 0;
++	static constexpr int DIRECTIONAL_SHADOW_BOX_FILTER = 63; // The sample count that stands for the box filter in the shaders (scene_forward_lights_inc.glsl).
++	bool directional_shadow_box_filter = false; // rendering/lights_and_shadows/directional_shadow/box_filter, read when the quality is set.
+ 	int penumbra_shadow_samples = 0;
+ 	int soft_shadow_samples = 0;
+ 	RSE::DecalFilter decals_filter = RSE::DECAL_FILTER_LINEAR_MIPMAPS;
+@@ -316,7 +318,8 @@ public:
+ 		return lightmap_filter_bicubic;
+ 	}
+ 	_FORCE_INLINE_ int directional_soft_shadow_samples_get() const {
+-		return directional_soft_shadow_samples;
++		// The hard quality (0 samples) stays hard.
++		return directional_shadow_box_filter && directional_soft_shadow_samples > 0 ? DIRECTIONAL_SHADOW_BOX_FILTER : directional_soft_shadow_samples;
+ 	}
+ 	_FORCE_INLINE_ int penumbra_shadow_samples_get() const {
+ 		return penumbra_shadow_samples;
+diff --git a/servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl b/servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl
+index 657ba3f..ffbe884 100644
+--- a/servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl
+@@ -309,10 +309,39 @@ float quick_hash(vec2 pos) {
+ 	return fract(magic.z * fract(dot(pos, magic.xy)));
+ }
+ 
++// RendererSceneRenderRD::DIRECTIONAL_SHADOW_BOX_FILTER: this sample count stands for the box filter.
++#define DIRECTIONAL_SHADOW_BOX_FILTER 63
++
++// The share of a square around the point that is lit: each shadow texel counts by its overlap with the square, so the edge
++// is an even ramp without noise. Four gathers read the 4x4 texels a square of up to 3 texels can touch.
++half sample_directional_box_shadow(texture2D shadow, vec2 shadow_pixel_size, vec2 pos, float depth) {
++	vec2 texel = scene_data_block.data.directional_shadow_pixel_size;
++	float half_width = clamp(shadow_pixel_size.x / texel.x, 0.5, 1.5);
++
++	// Texel "base" holds the point or is the one before it; the columns and rows read are base - 1 to base + 2.
++	vec2 p = pos / texel - 0.5;
++	vec2 base = floor(p);
++	vec2 f = p - base;
++	vec4 wx = clamp(half_width + 0.5 - abs(vec4(-1.0, 0.0, 1.0, 2.0) - f.x), 0.0, 1.0);
++	vec4 wy = clamp(half_width + 0.5 - abs(vec4(-1.0, 0.0, 1.0, 2.0) - f.y), 0.0, 1.0);
++
++	// A gather at a texel corner returns the four texels around it: (0, 1), (1, 1), (1, 0), (0, 0).
++	float lit = dot(textureGather(sampler2DShadow(shadow, shadow_sampler), base * texel, depth), wx.xyyx * wy.yyxx);
++	lit += dot(textureGather(sampler2DShadow(shadow, shadow_sampler), (base + vec2(2.0, 0.0)) * texel, depth), wx.zwwz * wy.yyxx);
++	lit += dot(textureGather(sampler2DShadow(shadow, shadow_sampler), (base + vec2(0.0, 2.0)) * texel, depth), wx.xyyx * wy.wwzz);
++	lit += dot(textureGather(sampler2DShadow(shadow, shadow_sampler), (base + vec2(2.0, 2.0)) * texel, depth), wx.zwwz * wy.wwzz);
++
++	return half(lit / (4.0 * half_width * half_width));
++}
++
+ half sample_directional_pcf_shadow(texture2D shadow, vec2 shadow_pixel_size, vec4 coord, float taa_frame_count) {
+ 	vec2 pos = coord.xy;
+ 	float depth = coord.z;
+ 
++	if (sc_directional_soft_shadow_samples() == DIRECTIONAL_SHADOW_BOX_FILTER) {
++		return sample_directional_box_shadow(shadow, shadow_pixel_size, pos, depth);
++	}
++
+ 	//if only one sample is taken, take it from the center
+ 	if (sc_directional_soft_shadow_samples() == 0) {
+ 		return half(textureProj(sampler2DShadow(shadow, shadow_sampler), vec4(pos, depth, 1.0)));
+diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
+index c9bb876..5f533ed 100644
+--- a/servers/rendering/rendering_server.cpp
++++ b/servers/rendering/rendering_server.cpp
+@@ -3771,6 +3771,7 @@ void RenderingServer::init() {
+ 	GLOBAL_DEF("rendering/lights_and_shadows/directional_shadow/size.mobile", 2048);
+ 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality", PROPERTY_HINT_ENUM, "Hard (Fastest),Soft Very Low (Faster),Soft Low (Fast),Soft Medium (Average),Soft High (Slow),Soft Ultra (Slowest)"), 2);
+ 	GLOBAL_DEF("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile", 0);
++	GLOBAL_DEF("rendering/lights_and_shadows/directional_shadow/box_filter", false);
+ 	GLOBAL_DEF("rendering/lights_and_shadows/directional_shadow/16_bits", true);
+ 
+ 	GLOBAL_DEF_RST(PropertyInfo(Variant::BOOL, "rendering/lights_and_shadows/multi_bounce_occlusion/enabled"), false);
