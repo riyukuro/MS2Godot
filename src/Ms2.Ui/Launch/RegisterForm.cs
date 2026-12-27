@@ -54,7 +54,7 @@ public sealed class RegisterForm
         Changed?.Invoke();
     }
 
-    /// <summary>A field is as the rules want it: for the mark beside it.</summary>
+    /// <summary>A field is as the rules want it.</summary>
     public bool Good(RegisterField field) => field switch
     {
         // each by itself: the other one is a text that breaks no rule
@@ -63,6 +63,9 @@ public sealed class RegisterForm
         RegisterField.Again => Again.Length > 0 && Again == Password,
         _ => false,
     };
+
+    /// <summary>The mark stands beside a field: as the rules want it, and the server has said nothing else about it.</summary>
+    public bool Marked(RegisterField field) => Done || (Good(field) && Wrong != field);
 
     /// <summary>More than the rule's line under the field allows: the line says so by its colour.</summary>
     public bool TooLong(RegisterField field) => field switch { RegisterField.Id => Id.Length > IdRoom, RegisterField.Password => Password.Length > PasswordRoom, _ => false };

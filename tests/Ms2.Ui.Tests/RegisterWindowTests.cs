@@ -274,6 +274,20 @@ public class RegisterWindowTests
         Assert.That((h.A.Sent.Count, h.Closes), Is.EqualTo((1, 1)));
     }
 
+    [TestCase(RegisterStatus.Taken, RegisterRule.None, "id", "password")]
+    [TestCase(RegisterStatus.NotAllowed, RegisterRule.PasswordLength, "password", "id")]
+    public void WhatTheServerRefusedHasNoTickUntilItIsWrittenAnew(RegisterStatus status, RegisterRule rule, string wrong, string other)
+    {
+        var h = new Hand(filled: true);
+        bool Ticked(string name) { h.W.Settle(); return h.W.Page.List.Parts.Any(p => p.Name == name + " good"); }
+        Assert.That((Ticked(wrong), Ticked(other)), Is.EqualTo((true, true)));
+        h.Tap("send");
+        h.A.Say(status, rule);
+        Assert.That((Ticked(wrong), Ticked(other), h.A.Form.Ready), Is.EqualTo((false, true, true)), "it can be sent again as it is");
+        h.A.Form.Type(wrong == "id" ? RegisterField.Id : RegisterField.Password, "another1");
+        Assert.That(Ticked(wrong), Is.True);
+    }
+
     [Test]
     public void TheEyeIsOffAtFirstAndShowsBothPasswords()
     {

@@ -154,7 +154,7 @@ public sealed class RegisterPhoneWindow : PhoneWindow
                 list.Parts.Add(show);
             }
             fields[i] = new PhoneRect(box.X + 2 * M.TextMargin, y, box.W - 4 * M.TextMargin - eye, high);
-            if (Form.Done || Form.Good(RegisterField.Id + i))
+            if (Form.Marked(RegisterField.Id + i))
             {
                 int s = M.S(52);
                 var tick = new PhonePart { Name = Names[i] + " good", Kind = PhoneKind.Picture, Box = new PhoneRect(box.Right + g + (mark - s) / 2, y + (high - s) / 2, s, s) };
