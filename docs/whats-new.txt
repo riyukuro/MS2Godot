@@ -11,6 +11,8 @@ en: On a touch screen the movement stick stays where your thumb first touched, h
 ko: \uD130\uCE58 \uD654\uBA74\uC5D0\uC11C \uC774\uB3D9 \uC2A4\uD2F1\uC740 \uC190\uAC00\uB77D\uC744 \uBA40\uB9AC \uBC00\uC5B4\uB3C4 \uCC98\uC74C \uB2FF\uC740 \uC790\uB9AC\uC5D0 \uADF8\uB300\uB85C \uC788\uC2B5\uB2C8\uB2E4.
 en: The options opened from the server list take mouse clicks and taps, and stay in place when you choose another resolution there.
 ko: \uC11C\uBC84 \uBAA9\uB85D\uC5D0\uC11C \uC5F0 \uC635\uC158 \uCC3D\uC5D0\uC11C \uB9C8\uC6B0\uC2A4 \uD074\uB9AD\uACFC \uD130\uCE58\uAC00 \uC815\uC0C1\uC801\uC73C\uB85C \uC791\uB3D9\uD558\uBA70, \uD574\uC0C1\uB3C4\uB97C \uBC14\uAFD4\uB3C4 \uCC3D\uC774 \uC81C\uC790\uB9AC\uC5D0 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: Phones and tablets: the first page helps you bring your own game files onto the device, by cable, from a folder or from an SD card.
+ko: \uD734\uB300\uD3F0\uACFC \uD0DC\uBE14\uB9BF: \uCCAB \uD654\uBA74\uC5D0\uC11C \uB0B4 \uAC8C\uC784 \uD30C\uC77C\uC744 \uCF00\uC774\uBE14, \uD3F4\uB354 \uB610\uB294 SD \uCE74\uB4DC\uB85C \uAE30\uAE30\uC5D0 \uC62E\uAE38 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 
 [2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.
