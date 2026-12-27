@@ -8404,7 +8404,7 @@ public partial class LiveSession : Node
                 async Task TapMeter()
                 {
                     async Task Tap(Vector2 at) { Instance.FightFinger(0, at, true); await Frames(4); Instance.FightFinger(0, at, false); await Frames(20); }
-                    long other = pl.FieldUsers().FirstOrDefault(u => u.CharacterId != Instance.Me.User?.CharacterId && ph.TouchMemberScripted(u.CharacterId) != null)?.CharacterId ?? 0;
+                    long other = pl.Party.Members.FirstOrDefault(m => m.CharacterId != pl.CharacterId && ph.TouchMemberScripted(m.CharacterId) != null)?.CharacterId ?? 0;   // one who left the game too
                     if (ph.TouchMemberScripted(other) is not { } row) { GD.Print($"live: party {role}: no member's row to tap"); return; }
                     await Tap(row);
                     await Until(() => ph.TouchMeterEntryScripted() != null, 60 * 10);

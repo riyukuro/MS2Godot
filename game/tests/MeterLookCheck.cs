@@ -431,6 +431,8 @@ public partial class MeterLookDriver : Node
         Settings.OriginalInventory = false;
         bool hand = Settings.TouchLeftHanded;
         await Seconds(4);
+        // without a phone's density the screen counts as a tablet, whose bars and meters stand as on a PC
+        if (PhoneWindows.Form != WindowForm.Phone) { Fail($"the form is {PhoneWindows.Form}: MS2_TOUCH_DPI gives a phone's density"); return; }
         await WholeFrames("phone");
         foreach (int members in new[] { 6, 10 })
             foreach (bool left in new[] { false, true })
