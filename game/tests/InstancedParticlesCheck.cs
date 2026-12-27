@@ -96,7 +96,7 @@ public partial class InstancedParticlesCheck : Node
     float edgeReach; double edgeAt;
     long boxWrites0 = -1, boxChanges; int boxSteps0;
     readonly Dictionary<MultiMeshInstance3D, Aabb> lastBoxes = new();
-    readonly List<(MultiMeshInstance3D node, float offset)> offsets = new();
+    long keyWrites0;
     bool done;
 
     public override void _Ready()
@@ -285,33 +285,30 @@ public partial class InstancedParticlesCheck : Node
                 }
                 break;
             }
-            case 5:   // every footprint hidden: nothing drawn, no copies key, no offset written for the systems
+            case 5:   // every footprint hidden: nothing drawn, no copies key, no bound given for the systems
                 if (phaseFrames == 3)
                 {
                     var b = batches.First(x => x.Effect != null);
                     if (b.Drawn != 0) fails.Add($"all hidden: {b.Drawn} copies drawn");
-                    offsets.Clear();
-                    foreach (var (node, _, _, _) in b.Effect.QuadSystems()) offsets.Add((node, node.SortingOffset));
+                    keyWrites0 = EffectInstance.KeyWrites;
                 }
                 else if (phaseFrames == 4)
                 {
-                    // a camera move: a system still keyed would take a new offset
+                    // a frame on: a system still keyed would have a bound
                     var b = batches.First(x => x.Effect != null);
                     cam.GlobalPosition += new Vector3(spread * 0.1f, spread * 0.05f, 0);
-                    EffectInstance.AlphaKeys();
                     var parts = new List<(GeometryInstance3D node, Vector3 c, float r, List<(Vector3 c, float r)> copies)>();
                     b.Effect.CopyKeyParts(parts);
                     if (parts.Count > 0) fails.Add($"all hidden: {parts.Count} systems still keyed at the copies");
-                    var keyed = new List<(GeometryInstance3D node, Vector3 c, float r, Vector3 sortAt, string kind, float[] bound)>();
+                    var keyed = new List<(GeometryInstance3D node, Vector3 c, float r, string kind, float[] bound)>();
                     b.Effect.KeyedDraws(keyed);
                     if (keyed.Count(k => k.node is MultiMeshInstance3D) > 0) fails.Add($"all hidden: {keyed.Count(k => k.node is MultiMeshInstance3D)} systems still keyed");
-                    foreach (var (node, before) in offsets)
-                        if (node.SortingOffset != before) fails.Add($"all hidden: {node.Name} offset written ({before} -> {node.SortingOffset})");
+                    if (EffectInstance.KeyWrites != keyWrites0) fails.Add($"all hidden: {EffectInstance.KeyWrites - keyWrites0} sort bounds given");
                     int hiddenQuads = 0;
                     foreach (var (node, _, _, _) in b.Effect.QuadSystems())
                         if (node.Multimesh is { } mm) hiddenQuads += mm.VisibleInstanceCount >= 0 ? Math.Min(mm.VisibleInstanceCount, mm.InstanceCount) : mm.InstanceCount;
                     if (hiddenQuads != 0) fails.Add($"all hidden: {hiddenQuads} quads drawn");
-                    GD.Print($"instanced particles check: all hidden: {b.Drawn} copies, {hiddenQuads} quads, {parts.Count} copies keys, {offsets.Count} systems' offsets kept");
+                    GD.Print($"instanced particles check: all hidden: {b.Drawn} copies, {hiddenQuads} quads, {parts.Count} copies keys");
                     long boxWrites = EffectInstance.CopyBoxWrites - boxWrites0;
                     if (boxWrites != boxChanges) fails.Add($"{boxWrites} culling box writes at the copies, {boxChanges} changed a box");
                     GD.Print($"instanced particles check: culling boxes: {boxWrites} writes, {boxChanges} changes, {batches.Sum(x => x.Steps) - boxSteps0} steps");
@@ -499,11 +496,9 @@ public partial class InstancedParticlesCheck : Node
     }
 
     // the copies' keys: the merged bound, restated here from NiBound::Update and NiBound::Merge (NiBound_Win32.cpp:26-67), and
-    // the offset the frame's key update writes for it
+    // the bound the engine has for it
     void CheckCopyKeys(List<FieldInstancedParticles> batches)
     {
-        EffectInstance.AlphaKeys();
-        var x = cam.GlobalTransform; var eye = x.Origin; var fwd = -x.Basis.Z.Normalized();
         var parts = new List<(GeometryInstance3D node, Vector3 c, float r, List<(Vector3 c, float r)> copies)>();
         foreach (var b in batches) b.Effect?.CopyKeyParts(parts);
         if (parts.Count == 0) { fails.Add("no keyed system drawn at the copies"); return; }
@@ -523,11 +518,8 @@ public partial class InstancedParticlesCheck : Node
             float tol = 1e-3f * Math.Max(1f, mr);
             if (c.DistanceTo(mc) > tol || Math.Abs(r - mr) > tol)
                 fails.Add($"{node.Name}: copies key bound {c} r {r:0.###}, merged bound of its {each.Count} copies {mc} r {mr:0.###}");
-            float key = (mc - eye).Dot(fwd) - mr;
-            var sortAt = node.GlobalTransform * ((MultiMeshInstance3D)node).Multimesh.CustomAabb.GetCenter();
-            float depth = eye.DistanceTo(sortAt) - node.SortingOffset;
-            if (Math.Abs(depth - key) > 1e-2f * Math.Max(1f, Math.Abs(key)))
-                fails.Add($"{node.Name}: sort depth {depth:0.###} for key {key:0.###}");
+            var seen = new SortSpheres.Seen(new(node, mc, mr), SortSpheres.Read(node));
+            if (!(seen.Off <= tol)) fails.Add(seen.ToString());
             copyKeys++;
         }
     }
@@ -543,7 +535,6 @@ public partial class InstancedParticlesCheck : Node
     // system after the plane, against the order the shared keys give now (larger key first, as Godot's depth)
     void PerCopyOrder()
     {
-        EffectInstance.AlphaKeys();
         var x = cam.GlobalTransform; var eye = x.Origin; var fwd = -x.Basis.Z.Normalized();
         var parts = new List<(GeometryInstance3D node, Vector3 c, float r, List<(Vector3 c, float r)> copies)>();
         foreach (var b in perfBatches) b.Effect?.CopyKeyParts(parts);
@@ -631,8 +622,6 @@ public partial class InstancedParticlesCheck : Node
     // plane split into one node per copy, its sorting offset giving that copy's own key, the shared draws hidden.
     void SplitPerCopy(bool systems, bool planes)
     {
-        EffectInstance.AlphaKeys();
-        var x = cam.GlobalTransform; var eye = x.Origin; var fwd = -x.Basis.Z.Normalized();
         var parts = new List<(GeometryInstance3D node, Vector3 c, float r, List<(Vector3 c, float r)> copies)>();
         foreach (var b in perfBatches) b.Effect?.CopyKeyParts(parts);
         int nodes = 0;
@@ -642,7 +631,7 @@ public partial class InstancedParticlesCheck : Node
             int shown = mm.VisibleInstanceCount < 0 ? mm.InstanceCount : mm.VisibleInstanceCount, n = shown / each.Count;
             if (n == 0) continue;
             var list = new List<MultiMeshInstance3D>();
-            for (int k = 0; k < each.Count; k++) list.Add(Part(mmi, k * n, n, each[k].c, each[k].r, eye, fwd));
+            for (int k = 0; k < each.Count; k++) list.Add(Part(mmi, k * n, n, each[k].c, each[k].r));
             split.Add((mmi, list)); nodes += list.Count;
         }
         foreach (var e in planes ? alphaEntries : new())
@@ -654,7 +643,7 @@ public partial class InstancedParticlesCheck : Node
             for (int i = 0; i < n; i++)
             {
                 var t = g * mm.GetInstanceTransform(i);
-                list.Add(Part(mmi, i, 1, t * c0, t.Basis.Scale.X * e.Bound[3], eye, fwd));
+                list.Add(Part(mmi, i, 1, t * c0, t.Basis.Scale.X * e.Bound[3]));
             }
             split.Add((mmi, list)); nodes += list.Count;
         }
@@ -663,7 +652,7 @@ public partial class InstancedParticlesCheck : Node
     }
 
     // instances [from, from + count) of a multimesh node as a node of their own, sorted on the bound sphere (c, r) in world space
-    MultiMeshInstance3D Part(MultiMeshInstance3D source, int from, int count, Vector3 c, float r, Vector3 eye, Vector3 fwd)
+    MultiMeshInstance3D Part(MultiMeshInstance3D source, int from, int count, Vector3 c, float r)
     {
         var mm = source.Multimesh;
         float[] buf = mm.Buffer;
@@ -685,11 +674,11 @@ public partial class InstancedParticlesCheck : Node
             var name = (string)p["name"];
             if (name.StartsWith("instance_shader_parameters/")) node.Set(name, source.Get(name));
         }
-        // culled by a box holding the sphere, sorted at its centre with the offset that makes the depth the sphere's key
+        // culled by a box holding the sphere, sorted on the sphere
         var inv = node.GlobalTransform.AffineInverse();
         float scale = node.GlobalTransform.Basis.Scale.X, half = scale > 0 ? r / scale : r;
         node.CustomAabb = new Aabb(inv * c - new Vector3(half, half, half), new Vector3(2 * half, 2 * half, 2 * half));
-        node.SortingOffset = eye.DistanceTo(c) - ((c - eye).Dot(fwd) - r);
+        AlphaSort.Give(node, inv * c, half);
         return node;
     }
 

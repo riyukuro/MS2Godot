@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 12:05:41 -0600
+Subject: [PATCH] Shader: its uniform list is read without a wait on the
+ renderer
+
+A new shader is translated on the thread that makes it, so its list of uniforms is complete when the call returns.
+Asking for the list went through the render thread all the same and waited for whatever that was doing, up to half a second
+at a map load. The list is now read directly; after the code of a shader is set again it is asked for the old way.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ scene/resources/shader.cpp                   | 7 ++++++-
+ scene/resources/shader.h                     | 2 ++
+ servers/rendering/rendering_server.h         | 4 ++++
+ servers/rendering/rendering_server_default.h | 9 +++++++++
+ 4 files changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/scene/resources/shader.cpp b/scene/resources/shader.cpp
+index 0f0d866..dfd2ed0 100644
+--- a/scene/resources/shader.cpp
++++ b/scene/resources/shader.cpp
+@@ -151,6 +151,7 @@ void Shader::set_code(const String &p_code) {
+ 	}
+ 
+ 	if (shader_rid.is_valid()) {
++		code_set_again = true;
+ 		RenderingServer::get_singleton()->shader_set_code(shader_rid, preprocessed_code);
+ 		if (_pathtracing_enabled()) {
+ 			RenderingServer::get_singleton()->shader_set_code_rt(shader_rid, preprocessed_code_rt);
+@@ -180,7 +181,11 @@ void Shader::get_shader_uniform_list(List<PropertyInfo> *p_params, bool p_get_gr
+ 	_check_shader_rid();
+ 
+ 	List<PropertyInfo> local;
+-	RenderingServer::get_singleton()->get_shader_parameter_list(shader_rid, &local);
++	if (shader_rid.is_valid() && !code_set_again) {
++		RenderingServer::get_singleton()->shader_get_created_parameter_list(shader_rid, &local);
++	} else {
++		RenderingServer::get_singleton()->get_shader_parameter_list(shader_rid, &local);
++	}
+ 
+ #ifdef TOOLS_ENABLED
+ 	DocData::ClassDoc class_doc;
+diff --git a/scene/resources/shader.h b/scene/resources/shader.h
+index ca38ced..5fd065e 100644
+--- a/scene/resources/shader.h
++++ b/scene/resources/shader.h
+@@ -58,6 +58,8 @@ private:
+ 	// Same source preprocessed with `RT=1`; consumed by ray-tracing pipelines.
+ 	mutable String preprocessed_code_rt;
+ 	mutable Mutex shader_rid_mutex;
++	// The server's shader got new code after it was made; that goes through the command queue.
++	bool code_set_again = false;
+ 
+ 	Mode mode = MODE_SPATIAL;
+ 	HashSet<Ref<ShaderInclude>> include_dependencies;
+diff --git a/servers/rendering/rendering_server.h b/servers/rendering/rendering_server.h
+index 8d721ee..b8e761a 100644
+--- a/servers/rendering/rendering_server.h
++++ b/servers/rendering/rendering_server.h
+@@ -171,6 +171,10 @@ public:
+ 	virtual void shader_set_path_hint(RID p_shader, const String &p_path) = 0;
+ 	virtual String shader_get_code(RID p_shader) const = 0;
+ 	virtual void get_shader_parameter_list(RID p_shader, List<PropertyInfo> *p_param_list) const = 0;
++	// The same list without waiting for the render thread where the renderer translates a shader on the thread that creates it.
++	// Only for a shader made with `shader_create_from_code` whose code was not set again since: `shader_set_code` is queued, and
++	// this call does not see what the queue still holds.
++	virtual void shader_get_created_parameter_list(RID p_shader, List<PropertyInfo> *p_param_list) const = 0;
+ 	virtual Variant shader_get_parameter_default(RID p_shader, const StringName &p_param) const = 0;
+ 
+ 	virtual void shader_set_default_texture_parameter(RID p_shader, const StringName &p_name, RID p_texture, int p_index = 0) = 0;
+diff --git a/servers/rendering/rendering_server_default.h b/servers/rendering/rendering_server_default.h
+index c0b081e..1cc5fec 100644
+--- a/servers/rendering/rendering_server_default.h
++++ b/servers/rendering/rendering_server_default.h
+@@ -316,6 +316,15 @@ public:
+ 
+ 	FUNC2SC(get_shader_parameter_list, RID, List<PropertyInfo> *)
+ 
++	virtual void shader_get_created_parameter_list(RID p_shader, List<PropertyInfo> *p_param_list) const override {
++		if (Thread::get_caller_id() != server_thread && RSG::rasterizer->can_create_resources_async()) {
++			// `shader_create_from_code` set the code before it returned, and only `shader_set_code` changes the uniforms after that.
++			RSG::material_storage->get_shader_parameter_list(p_shader, p_param_list);
++		} else {
++			get_shader_parameter_list(p_shader, p_param_list);
++		}
++	}
++
+ 	FUNC4(shader_set_default_texture_parameter, RID, const StringName &, RID, int)
+ 	FUNC3RC(RID, shader_get_default_texture_parameter, RID, const StringName &, int)
+ 	FUNC2RC(Variant, shader_get_parameter_default, RID, const StringName &)
+-- 
+2.56.1
+

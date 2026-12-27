@@ -225,29 +225,6 @@ public static unsafe class NativeMeshes
         return true;
     }
 
-    /// <summary>Each skin bind's box of the vertices weighted to it, as <see cref="CharacterAlphaSort"/> has them (an unused bind's size
-    /// -1; null for a mesh with none), without taking an array out; false when the engine does not hold its arrays.</summary>
-    public static bool BindBoxes(ModelMesh m, out Aabb[] boxes)
-    {
-        boxes = null;
-        if (m.Geometry is not Held || !m.Skinned || m.SkinJoints is not { } map) return false;
-        var raw = new float[map.Used.Length * 6];
-        var any = new byte[map.Used.Length];
-        if (!Boxes(m, JointMapOf(m, null), raw, any)) return false;
-        int n = any.Length;
-        while (n > 0 && any[n - 1] == 0) n--;
-        if (n == 0) return true;
-        boxes = new Aabb[n];
-        for (int b = 0; b < n; b++)
-        {
-            if (any[b] == 0) { boxes[b].Size = new Vector3(-1, -1, -1); continue; }
-            var lo = new Vector3(raw[b * 6], raw[b * 6 + 1], raw[b * 6 + 2]);
-            var size = new Vector3(raw[b * 6 + 3], raw[b * 6 + 4], raw[b * 6 + 5]) - lo;
-            boxes[b] = new Aabb(lo, size.Max(new Vector3(1e-5f, 1e-5f, 1e-5f)));
-        }
-        return true;
-    }
-
     /// <summary>The map of <see cref="Make"/> for a skinned mesh: each of the model's bones to what <paramref name="slots"/> has at its place
     /// in the skin's list of used bones (<see cref="SkinJointMap"/>), or to that place itself.</summary>
     public static int[] JointMapOf(ModelMesh m, int[] slots)
