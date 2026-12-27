@@ -120,4 +120,26 @@ public class NativeRandomCouponTests
         r.Now += 5000; r.C.Process();
         Assert.That(r.C.Film.Frame - at, Is.InRange(1, 4));
     }
+
+    /// <summary>The film leaves only by a press after the button has come, and only once.</summary>
+    [Test, GameData]
+    public void TheFilmLeavesOnceAndNotBeforeItsButton()
+    {
+        var r = new Rig(true, RandomCouponController.PaybackMode, 1);
+        var film = r.C.Film;
+        while (film.Frame < 100) r.Frame();
+        film.Leave();
+        Assert.That((film.Frame, film.Leaving), Is.EqualTo((100, false)));
+        while (film.Frame < NativeRandomCoupon.ReadyFrame - 1) r.Frame();
+        film.Leave();
+        Assert.That((film.Frame, film.Leaving), Is.EqualTo((NativeRandomCoupon.ReadyFrame - 1, false)), "the button is still coming");
+        while (film.Frame < NativeRandomCoupon.ReadyFrame) r.Frame();
+        film.Leave();
+        Assert.That((film.Frame, film.Leaving), Is.EqualTo((NativeRandomCoupon.LeaveFrame, true)));
+        r.Run(10);
+        int at = film.Frame;
+        Assert.That(at, Is.GreaterThan(NativeRandomCoupon.LeaveFrame));
+        film.Leave();
+        Assert.That(film.Frame, Is.EqualTo(at), "a second press does not start the leaving anew");
+    }
 }

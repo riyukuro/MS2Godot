@@ -275,6 +275,38 @@ public class MarketBillDialogTests
         Assert.That((off.Bought, off.Boxes.Count), Is.EqualTo((1, 0)), "without feature 0xec the buy goes at once");
     }
 
+    /// <summary>The question outlives the bill: once the bill is gone, its yes buys nothing.</summary>
+    [GameData]
+    [Test]
+    public void AYesAfterTheBillWasClosedBuysNothing()
+    {
+        int blueprint = ItemOfType(0x16);
+        var r = new Rig(configure: p => p.Rows[1].ItemId = blueprint);
+        r.C.FeatureOn = id => id == 0xec;
+        r.C.OnCallback("onClickBuy", Array.Empty<object>());
+        r.C.Close();
+        r.Boxes[0].InvokeCallback(0, null);
+        Assert.That(r.Bought, Is.Zero, "closing");
+        r.Settle();
+        r.Boxes[0].InvokeCallback(0, null);
+        Assert.That((r.Bought, r.C.IsClosed), Is.EqualTo((0, true)));
+    }
+
+    /// <summary>The yes of the gift counts once, also when the giving itself brings the same answer again.</summary>
+    [GameData]
+    [Test]
+    public void TheYesOfAGiftCountsOnce()
+    {
+        var r = new Rig(configure: static p => (p.Type, p.Gift, p.Rows[0].EnableGift, p.DialogId) = (1, true, true, 0x4ec1));
+        int given = 0;
+        r.Param.GiftBuy = (_, _, _, _) => { given++; if (given < 3) r.Boxes[^1].InvokeCallback(0, null); };
+        r.C.OnCallback("onClickGiftOk", new object[] { "Friend", "hello" });
+        Assert.That((given, r.Boxes.Count), Is.EqualTo((0, 1)));
+        r.Boxes[^1].InvokeCallback(0, null);
+        r.Boxes[^1].InvokeCallback(0, null);
+        Assert.That(given, Is.EqualTo(1));
+    }
+
     // FUN_140eaad30 :1038-1063: no home + a UGCMapPackage row -> box 0x6eb; the bill closes, the yes buys.
     [GameData]
     [Test]

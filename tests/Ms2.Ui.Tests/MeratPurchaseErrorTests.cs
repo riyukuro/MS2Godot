@@ -73,6 +73,21 @@ public class MeratPurchaseErrorTests
         MeretMarketPacket.Read(new Maple2.PacketLib.Tools.ByteReader(MeretMarketPacket.WriteFailed(buy, error)));
 
     [Test]
+    public void AnAnswerForAnotherOfferLeavesTheRunGoing()
+    {
+        var q = Queue();
+        var sent = new List<MeretMarketBuy>();
+        q.Send = b => { sent.Add(b); return true; };
+        q.Queue(new MeratPurchaseQueue.Pending { Buy = new MeretMarketBuy { PremiumId = 500, Price = 100, PayType = 1 }, Name = "Hat", PayType = 1 }, 4);
+        q.Start(4);
+        Assert.That((sent.Count, q.Running), Is.EqualTo((1, true)));
+        q.OnAnswer(Failed(new MeretMarketBuy { PremiumId = 501, Index = sent[0].Index, Total = sent[0].Total, Price = 100, PayType = 1 }, 0x88));
+        Assert.That(q.Running, Is.True);
+        q.OnAnswer(Failed(sent[0], 0x88));
+        Assert.That(q.Running, Is.False);
+    }
+
+    [Test]
     public void TheFinishBoxShowsOnlyInTheFieldSceneAndTheQueueClearsEither()
     {
         foreach (bool field in new[] { true, false })

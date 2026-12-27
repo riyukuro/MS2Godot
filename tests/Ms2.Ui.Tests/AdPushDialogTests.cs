@@ -570,6 +570,35 @@ public sealed class AdPushDialogTests
         return new MeratProduct { Kind = 0, Key = new MeratKey(id, 0), Premium = prem };
     }
 
+    /// <summary>The bundle's bill says yes: what can no longer be paid or bought by then is not sent.</summary>
+    [GameData]
+    [Test]
+    public void AdPushLimitedBuyFlow_ChecksMoneyAndBuyerAgainWhenTheBillSaysYes()
+    {
+        var sent = new List<MeretMarketBuy>();
+        MarketBillParam bill = null;
+        long blue = 1000;
+        int level = 50;
+        var flow = new AdPushLimitedBuyFlow
+        {
+            Model = HudTests.Model(),
+            Buyer = new MeratBuyer { HasPlayer = () => true, Level = () => level, LevelCap = () => 99, JobGroup = () => 10, ServerTime = () => 1000 },
+            Purchases = new MeratPurchaseQueue { Send = b => { sent.Add(b); return true; }, Notice = _ => { } },
+            BlueBalance = () => blue, RedBalance = () => 0, MesoBalance = () => 0, IsStarPointEventActive = () => true,
+            OpenMarketBill = p => bill = p, ItemTab = _ => 0, EmptySlotCount = _ => 5, InventoryTabName = _ => "Equip", Notice = _ => { }, ShowMessageBox = _ => { },
+        };
+        var product = MakeLimitedBundle(5001, salePrice: 500, currency: 1, minLevel: 10, subItemIds: new[] { 11300001 });
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, product)), Is.True);
+        Assert.That((flow.ConfirmFixedPurchase(bill, new Dictionary<int, long> { [3] = -1 }), sent.Count), Is.EqualTo((false, 0)), "a sum below zero");
+        blue = 499;
+        Assert.That((flow.ConfirmFixedPurchase(bill, null), sent.Count), Is.EqualTo((false, 0)), "too few merets, and the bill names no sum");
+        blue = 500;
+        level = 9;
+        Assert.That((flow.ConfirmFixedPurchase(bill, new Dictionary<int, long> { [3] = 500 }), sent.Count), Is.EqualTo((false, 0)), "the buyer may not have it");
+        level = 10;
+        Assert.That((flow.ConfirmFixedPurchase(bill, new Dictionary<int, long> { [3] = 500 }), sent.Count), Is.EqualTo((true, 1)));
+    }
+
     [Test, GameData]
     public void AdPushLimitedBuyFlow_PaidBundleRequiresConfirmNoDoubleClickAndMatchesClientBytes()
     {

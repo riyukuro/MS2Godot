@@ -89,6 +89,7 @@ public partial class MeratBuyWindowTests
             {
                 (n.Price, n.SalePrice, n.EndDate, n.BuyLimit, n.BuyLimitMax, n.BuyCount, n.Giftable, n.Type) = (m.Price, m.SalePrice, m.EndDate, m.BuyLimit, m.BuyLimitMax, m.BuyCount, m.Giftable, m.Type);
                 (n.ItemId, n.Currency, n.RandomSale, n.RandomRate, n.RandomCount, n.RandomSaleDay, n.Point) = (m.ItemId, m.Currency, m.RandomSale, m.RandomRate, m.RandomCount, m.RandomSaleDay, m.Point);
+                (n.RandomArg1, n.RandomArg2, n.LimitCount, n.HomeSoldCount) = (m.RandomArg1, m.RandomArg2, m.LimitCount, m.HomeSoldCount);
                 n.Subs.AddRange(m.Subs);
                 return true;
             }
