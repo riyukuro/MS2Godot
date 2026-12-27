@@ -15,7 +15,8 @@ namespace Ms2Godot.Tests;
 /// window, interface and text sizes. <c>-- --out DIR</c> gets a picture per case (the movie's, ours, the difference). Quits with 1 when
 /// more than <c>--allow N</c> pixels (without it each case has its own limit) of a case differ clearly, when the switch of the option loses a meter or its place, when a
 /// meter at rest keeps running, or when a fight makes garbage in it. <c>-- --phone --size WxH --text N</c>: the form for fingers
-/// instead, closed and opened, each in the safe area and clear of the buttons and the bars.
+/// instead, closed and opened, each in the safe area and clear of the buttons and the bars. <c>-- --values none|most</c>: nobody has hit
+/// yet, or all have the widest names, the highest level and tallies of a very long fight; pictures to look at, not compared.
 /// </summary>
 public partial class MeterLookCheck : Node
 {
@@ -90,7 +91,7 @@ public partial class MeterLookDriver : Node
         book = new PartyBook { BattleRecords = records };
         if (members > 0)
             book.Apply(new PartyInfo(false, 7, 1, Enumerable.Range(1, members).Select(i => new PartyInfoMember(false,
-                new PartyUser { CharacterId = i, Name = Names[i - 1], Level = (short)(i * 9), Job = Jobs[i - 1] })).ToArray(), false, 0), 1, true);
+                new PartyUser { CharacterId = i, Name = NameOf(i - 1), Level = (short)(Values == "most" ? 99 : i * 9), Job = Jobs[i - 1] })).ToArray(), false, 0), 1, true);
     }
 
     UiController meter;
@@ -130,8 +131,13 @@ public partial class MeterLookDriver : Node
         meter = null;
     }
 
+    static readonly string Values = MeterLookCheck.Arg("--values");
+    static string NameOf(int i) => Values == "most" ? new string("WMQ\uBDC1"[i % 4], 12) : Names[i];
+
     void Hits(int members, long times = 1)
     {
+        if (Values == "none") return;
+        if (Values == "most") times *= 987_654_321;
         for (int i = 1; i <= members; i++) records.RecordDamage(i, 99, [new Hit((byte)(i % 2), -(12_345L * i * (11 - i) * times)), new Hit(2, 0)]);
         for (int i = 1; i <= members; i++) records.RecordDamage(99, i, [new Hit(0, -77L * i * times)]);
     }
@@ -193,7 +199,7 @@ public partial class MeterLookDriver : Node
         int allow = int.TryParse(MeterLookCheck.Arg("--allow"), out int n) ? n : Allowed(name);
         var (apart, lines, picture) = a.GetSize() == b.GetSize() ? TargetBarLookDriver.Compare(a, b) : (int.MaxValue, 0, a);
         GD.Print($"meter look: {name}: {apart} pixels differ clearly, {lines} in lines one pixel wide");
-        if (apart > allow) Fail($"{name}: {apart} pixels differ, not {allow}");
+        if (apart > allow && Values == null) Fail($"{name}: {apart} pixels differ, not {allow}");
         if (MeterLookCheck.Arg("--out") is { } dir) picture.SavePng($"{dir}/{name}.png");
     }
 
