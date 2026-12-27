@@ -183,7 +183,7 @@ public sealed class ActionTooltipController : UiController
         shownText = text;
         target = Target();
         if (target is { } t) target = t with { Z = t.Z + TargetLift };   // the z of m_kTarget
-        PlaceEntity();
+        if (Native == null) PlaceEntity();
         ShownKeyText = KeyHintText();
         ShownKind = Kind();
         forFinger = TouchWords.On;
@@ -191,6 +191,7 @@ public sealed class ActionTooltipController : UiController
         {
             Host.SetVisible(Host.Entity, true);
             Native.Show(ShownKeyText, text, ShownKind, forFinger);
+            PlaceEntity();      // its words say how wide it is, and by that it keeps on the screen
             return;
         }
         Host.Invoke(Host.Entity, "show", ShownKeyText, text, ShownKind);
@@ -245,6 +246,7 @@ public sealed class ActionTooltipController : UiController
         if (Place == (x, y) && placed) return;
         placed = true;
         Place = (x, y);
+        if (Native != null && Host.Entity is AsDisplayObject own) { (own.x, own.y) = (x, y); return; }
         Host.Set(Host.Entity, "x", (double)x);
         Host.Set(Host.Entity, "y", (double)y);
     }

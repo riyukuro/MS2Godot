@@ -241,4 +241,31 @@ public class NativeActionTooltipTests
             for (int i = 0; i < 20; i++) { r.Now += NoticeClock.FrameMs; n.Step(); }
         }), Is.Zero, "coming in");
     }
+
+    /// <summary>A caption for a target at the right edge stands on the screen from its first frame on: its words are measured before
+    /// it is placed.</summary>
+    [Test, GameData]
+    public void AWideCaptionAtTheEdgeIsPlacedAtOnce()
+    {
+        var r = new Rig(true) { Action = 4, Target = new Vec3(5000, 200, 0) };
+        r.C.Refresh();
+        r.Text = "A caption that is a good deal longer than the panel is wide, and than the movie says";
+        r.C.Refresh();
+        double first = r.C.Place.X;
+        r.C.Process();
+        Assert.That(r.C.Native.PanelW, Is.GreaterThan(NativeActionTooltip.Reported));
+        Assert.That(first, Is.EqualTo(r.C.Place.X));
+    }
+
+    /// <summary>It follows its target while the player runs, frame after frame, for nothing.</summary>
+    [Test, GameData]
+    public void FollowingItsTargetAllocatesNothing()
+    {
+        var r = new Rig(true) { Action = 4, Target = new Vec3(500, 200, 0) };
+        for (int i = 0; i < 30; i++) r.Frame();
+        float x = 500;
+        r.C.Project = _ => (x, 200);
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) { x = x > 900 ? 500 : x + 1; r.C.Process(); } }), Is.Zero);
+        Assert.That(r.C.Place.X, Is.EqualTo(x));
+    }
 }
