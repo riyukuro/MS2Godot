@@ -308,6 +308,8 @@ public sealed partial class NativePictures
                 else if (c.Class != null && art.Assets.ExportedImageRegion(scope.MovieKey, movie, c.Class) is { File: not null } named) image = named;
                 else { Fail(symbol + ": no class " + c.Class); continue; }
             }
+            // a clip of the movie's own plays its frames too, unless it has a script or a name a script may stop it by
+            else if (c.Name == null && scope.Read(id) is { Frames: > 1, Stops: false } own) count = own.Frames;
             var pictures = new NativePicture[count];
             for (int i = 0; i < count; i++)
             {
@@ -322,7 +324,30 @@ public sealed partial class NativePictures
             bool masked = c.Depth > over && c.Depth <= until;
             s.Parts.Add(new NativeSweep.Part { Name = c.Name, Depth = c.Depth, Mask = masked ? mask : null, Spill = masked ? spill : 0, Stencil = masked ? stencil : null, Pictures = pictures, First = c.First, Add = c.Blend == 8, Multiplies = c.Blend == 3, Frames = frames, Adds = adds });
         }
+        if (s.Frames == 1) PlayWhatStands(s);
         return s;
+    }
+
+    /// <summary>A clip of one frame whose own clips play lasts as long as the longest of them; what stands in it stays. A part with a name
+    /// is one its window sets itself.</summary>
+    void PlayWhatStands(NativeSweep s)
+    {
+        foreach (var part in s.Parts) if (part.Name == null) s.Frames = Math.Max(s.Frames, part.Pictures.Length);
+        if (s.Frames == 1) return;
+        foreach (var part in s.Parts)
+        {
+            part.Frames = Repeated(part.Frames, s.Frames);
+            part.Lights = Repeated(part.Lights, s.Frames);
+            part.Adds = Repeated(part.Adds, s.Frames);
+        }
+    }
+
+    static T[] Repeated<T>(T[] one, int count)
+    {
+        if (one == null) return null;
+        var all = new T[count];
+        Array.Fill(all, one[0]);
+        return all;
     }
 
     /// <summary>The place and the colour a child has in each frame, up to its last, and what each adds to the colours

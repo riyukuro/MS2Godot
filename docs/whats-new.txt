@@ -33,6 +33,8 @@ en: At a UI size above 100% the dungeon result keeps its Close button and the ph
 ko: UI \uD06C\uAE30\uB97C 100%\uBCF4\uB2E4 \uD06C\uAC8C \uD574\uB3C4 \uB358\uC804 \uACB0\uACFC \uCC3D\uC758 \uB2EB\uAE30 \uBC84\uD2BC\uACFC \uAE30\uB150\uC0AC\uC9C4\uC774 \uD654\uBA74 \uC548\uC5D0 \uB4E4\uC5B4\uC635\uB2C8\uB2E4.
 en: With HDR on the game needs less graphics card time and memory too; the picture stays nearly the same.
 ko: HDR\uC744 \uCF1C\uB3C4 \uADF8\uB798\uD53D \uCE74\uB4DC\uC758 \uBD80\uB2F4\uACFC \uBA54\uBAA8\uB9AC \uC0AC\uC6A9\uB7C9\uC774 \uC904\uC5B4\uB4ED\uB2C8\uB2E4. \uD654\uBA74\uC740 \uAC70\uC758 \uADF8\uB300\uB85C\uC785\uB2C8\uB2E4.
+en: The yellow light behind the notice buttons over the health bar turns again, as does the one on the quest button and the dungeon time bar's marks.
+ko: \uCCB4\uB825 \uB9C9\uB300 \uC704 \uC54C\uB9BC \uBC84\uD2BC \uB4A4\uC758 \uB178\uB780 \uBE5B\uC774 \uB2E4\uC2DC \uD68C\uC804\uD569\uB2C8\uB2E4. \uD018\uC2A4\uD2B8 \uBC84\uD2BC\uACFC \uB358\uC804 \uC2DC\uAC04 \uB9C9\uB300 \uD45C\uC2DC\uC758 \uBE5B\uB3C4 \uB9C8\uCC2C\uAC00\uC9C0\uC785\uB2C8\uB2E4.
 
 [2026-12-27.3]
 en: The sun's shadow map follows your character with the original game's size and sharpness; it costs the graphics card less than one over the whole view.
