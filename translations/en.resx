@@ -4634,6 +4634,10 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Set by the handheld preset.</value>
     <comment>Options: why a row cannot be changed: handheld = a small computer with a pad, such as the Steam Deck.</comment>
   </data>
+  <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
+    <value>Costs graphics time, more on older graphics cards.</value>
+    <comment>Options, page Graphics: last line of the hover text of the game's own HDR option (the bloom).</comment>
+  </data>
   <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
     <value>Needs an NVIDIA GPU with ray tracing.</value>
     <comment>Options: why a row cannot be changed: GPU = graphics card.</comment>

@@ -3446,6 +3446,9 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>Durch die Handheld-Voreinstellung festgelegt.</value>
   </data>
+  <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
+    <value>Kostet Grafikleistung, auf älteren Grafikkarten mehr.</value>
+  </data>
   <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
     <value>Benötigt eine NVIDIA-Grafikkarte mit Raytracing.</value>
   </data>

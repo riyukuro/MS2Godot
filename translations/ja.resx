@@ -3445,6 +3445,9 @@
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>携帯ゲーム機向け設定で決まっています。</value>
   </data>
+  <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
+    <value>グラフィックカードの負担が増えます。古いカードほど大きくなります。</value>
+  </data>
   <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
     <value>レイトレーシング対応のNVIDIA GPUが必要です。</value>
   </data>

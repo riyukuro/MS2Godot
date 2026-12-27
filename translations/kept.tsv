@@ -1131,6 +1131,7 @@ $s_ms2godot_say_set_in_local_cfg	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_set_by_the_environment_n0	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_set_by_the_launch_option_n0	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_set_by_the_handheld_preset	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_needs_a_gpu_with_ray_queries	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_off_while_path_tracing_runs	de es fr ja ko pt_BR zh_Hans
