@@ -529,6 +529,55 @@ public class RoomWindowTests
         Assert.That(k.Sent, Is.Empty);
     }
 
+    [Test, GameData]
+    public void TheStickMovesTheTextWhileTheFocusIsInIt()
+    {
+        var k = Make(false, Showing(static b => b.Tabs.Count(static t => t) >= 3 && b.Preview.Length > 7, "a long text"));
+        var w = k.B.Pc;
+        Assert.That(w.Text.Bar.Last, Is.GreaterThan(40));
+        var f = PadWalk.On(k.B.Host);
+        Assert.That(f.StandOn((int)RoomPart.Tab, w.Sections[0].Tab), Is.True);
+        int rooms = w.List.Bar.First;
+        Assert.That(f.Roll(1), Is.True);
+        Assert.That((w.Text.Bar.First, w.List.Bar.First), Is.EqualTo((Math.Min(60, w.Text.Bar.Last), rooms)), "three of the text's steps, and the rooms stay");
+        Assert.That(f.StandOn((int)RoomPart.Combo, 0), Is.True);
+        Assert.That(f.Roll(1), Is.False, "nothing scrolls under the choice of the group");
+    }
+
+    [Test, GameData]
+    public void EachPartUnderTheMouseShowsItsOwnTooltip()
+    {
+        var k = Make(false, Showing(static b => b.MissionTip.Length > 0 && b.RewardTip1.Length > 0 && b.Reward1.Length > 0, "missions and a reward"));
+        var (w, host, b) = (k.B.Pc, k.B.Host, k.Board);
+        var shown = new List<(string Text, double X, double Y)>();
+        var ext = host.Player.External;
+        host.Player.External = (id, args) =>
+        {
+            if (id == "Tooltip" && "createTooltip".Equals(args[0])) shown.Add((k.B.C.Host.Get(args[2], "text") as string, Convert.ToDouble(k.B.C.Host.Get(args[3], "x")), Convert.ToDouble(k.B.C.Host.Get(args[3], "y"))));
+            return ext?.Invoke(id, args);
+        };
+        (string Text, double X, double Y) At(RoomPart part, int index = 0)
+        {
+            var hit = new PlaceHit((int)part, index);
+            if (part == RoomPart.Tab) w.Text.Bar.MoveTo((int)w.ContentBoxOf(hit).Y);
+            w.MouseMove(1, 1);
+            shown.Clear();
+            var box = w.BoxOf(hit);
+            w.MouseMove(box.X + box.W / 2, box.Y + box.H / 2);
+            Assert.That(shown, Has.Count.EqualTo(1), part + " " + index);
+            var (x, y) = host.Entity.LocalToGlobal(box.X, box.Y);
+            return (shown[0].Text, shown[0].X - x, shown[0].Y - y);
+        }
+        Assert.That(At(RoomPart.Reward1), Is.EqualTo((b.RewardTip1, 0.0, 0.0)));
+        // the client counts this one's bar as 300 further to the right
+        Assert.That(At(RoomPart.Tab, 3), Is.EqualTo((b.MissionTip, 300.0, 0.0)));
+        shown.Clear();
+        k.M.Changed(PlainDirty.Values);
+        Assert.That(shown, Has.Count.EqualTo(1), "what it says may be other now: it comes anew");
+        k.M.Changed(PlainDirty.Look);
+        Assert.That(shown, Has.Count.EqualTo(1), "another look alone says nothing new");
+    }
+
     static int RowsOf(DungeonRoomData room) => DungeonRoomPanelTests.Rooms().GetGroupRooms(room.GroupType).Count;
 
     // ---- the season
