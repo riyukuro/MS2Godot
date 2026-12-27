@@ -289,7 +289,7 @@ public sealed partial class PortraitView : Node
         }
         else if (n is GeometryInstance3D f && f.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly)
             ModelBuilder.UseOwnLights(f, sunDir, dim);   // a preset furnishing's field meshes
-        foreach (var c in n.GetChildren()) OwnLights(c, sunDir, made);
+        foreach (var c in n.Kids()) OwnLights(c, sunDir, made);
     }
 
     static bool UsesCharacterShader(GeometryInstance3D g)
