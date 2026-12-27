@@ -8,11 +8,13 @@ public abstract class NativeShownPart : NativeHudPart
 {
     protected NativeShownPart(UiHost host, object clip) : base(host, clip) { }
 
-    protected override int TooltipId => -14;     // it has none
+    /// <summary>One number for all of them: they have no tooltip.</summary>
+    protected sealed override int TooltipId => NoTooltip;
+    public const int NoTooltip = -14;
     public override void MarkAll() => Mark();
     protected override void AddHits(AsGraphics g) { }
     public override object At(double x, double y) => null;
-    public override AsTooltip TooltipOf(object hit) => null;
+    public sealed override AsTooltip TooltipOf(object hit) => null;
     public override RectD PlaceOf(object hit) => default;
 
     /// <summary>The host of such a part, which takes <paramref name="room"/> in its clip's own space.</summary>
