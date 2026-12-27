@@ -697,17 +697,18 @@ public sealed class DungeonRoomDialogController : PlainController<RoomModel>
     /// <summary>The weekly season rewards the drawn window shows are slots named by their place.</summary>
     public const string SeasonSlot = "DungeonRoomSeason_";
 
-    Item SeasonItem(string name) =>
+    RoomSeasonReward? SeasonReward(string name) =>
         Panel?.Board.SeasonRewards is { } l && name.StartsWith(SeasonSlot, StringComparison.Ordinal) &&
-        int.TryParse(name.AsSpan(SeasonSlot.Length), out int i) && i >= 0 && i < l.Count ? Item.Create(Model.Tables.Items, l[i].ItemId, l[i].Rank) : null;
+        int.TryParse(name.AsSpan(SeasonSlot.Length), out int i) && i >= 0 && i < l.Count ? l[i] : null;
 
     public override bool SlotMembers(string binding, List<(string Name, object Value)> members) =>
-        SeasonItem(binding) is { } item ? ItemSlot.Build(members, item, Model.HasLocalPlayer, 0, Model, Model.ItemSlotSources) : base.SlotMembers(binding, members);
+        SeasonReward(binding) is { } r ? ItemSlot.BuildById(members, r.ItemId, r.Rank, 0, Model, Model.ItemSlotSources) : base.SlotMembers(binding, members);
 
     /// <summary>The reward preview slots' tooltips ("DungeonRoomDialog_n", the panel's binder): the item's tooltip with the made item's trade lines.</summary>
     public override IDictionary<string, object> GetSlotTooltip(string name)
     {
-        if (SeasonItem(name) is not { } item) return Panel?.SlotTooltip(name) ?? base.GetSlotTooltip(name);
+        if (SeasonReward(name) is not { } r) return Panel?.SlotTooltip(name) ?? base.GetSlotTooltip(name);
+        if (Item.Create(Model.Tables.Items, r.ItemId, r.Rank) is not { } item) return null;
         var tip = new ItemTooltip(Model, 0x20) { Localize = k => Host?.Player.Translate?.Invoke(k) ?? k };
         return tip.Fill(item) ? tip.Data : null;
     }

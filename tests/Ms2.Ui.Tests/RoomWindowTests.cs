@@ -607,6 +607,9 @@ public class RoomWindowTests
             string slot = k.B.Pc.SlotOf(new PlaceHit((int)RoomPart.Season, i));
             Assert.That(slot, Is.EqualTo(DungeonRoomDialogController.SeasonSlot + i));
             Assert.That(k.B.C.GetSlotTooltip(slot), Is.Not.Null);
+            var members = new List<(string Name, object Value)>();
+            Assert.That(k.B.C.SlotMembers(slot, members), Is.True);
+            Assert.That(members.Find(static m => m.Name == "itemID").Value, Is.EqualTo((uint)k.Board.SeasonRewards[i].ItemId), "the slot shows no item without its number");
         }
         Assert.That(k.B.C.GetSlotTooltip(DungeonRoomDialogController.SeasonSlot + k.Board.SeasonRewards.Count), Is.Null, "past the last");
     }
