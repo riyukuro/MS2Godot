@@ -41,7 +41,7 @@ public sealed partial class MeratMarketDialogController
     void HookMusicControl()
     {
         musicPlay = musicGoStart = musicTime = musicSlider = musicPlayEff = null;
-        if (Host?.Entity == null || Host.Child("m_charView") is not { } view || Rt.IsNullish(view)) return;
+        if (Native != null || Host?.Entity == null || Host.Child("m_charView") is not { } view || Rt.IsNullish(view)) return;
         var music = Host.Get(view, "m_musicControl");
         if (Rt.IsNullish(music)) return;
         musicPlay = Child(music, "m_play");
@@ -74,6 +74,7 @@ public sealed partial class MeratMarketDialogController
     /// <summary>SetMusicInfo's slider part (:5340-5344, :5366-5370): the maximum is the length in seconds, at least 1.</summary>
     void SetMusicSliderMaximum(int seconds)
     {
+        if (Native != null) { Native.Figure.Seconds = Math.Max(1, seconds); return; }
         if (musicSlider != null) Host.Set(musicSlider, "maximum", (double)Math.Max(1, seconds));
     }
 
@@ -82,8 +83,8 @@ public sealed partial class MeratMarketDialogController
     /// already applied here.</summary>
     void OnModelCheck()
     {
-        if (Host?.Entity == null || musicPlay == null) return;
-        if (Rt.ToBoolean(Host.Get(musicPlay, "selected")))
+        if (Host?.Entity == null || Native == null && musicPlay == null) return;
+        if (Native?.Figure.Playing ?? Rt.ToBoolean(Host.Get(musicPlay, "selected")))
         {
             MusicPlaying = StartMusicPreview();
             if (MusicPlaying) ApplyMusicPose();
@@ -102,6 +103,7 @@ public sealed partial class MeratMarketDialogController
     /// <summary>OnModelReset (@0x141306ff0): moving the slider stops the preview and shows the slider's second.</summary>
     void OnModelReset()
     {
+        if (Native != null) { StopMusicPreview(false); return; }   // the window shows its slider's second itself
         if (Host?.Entity == null || musicSlider == null) return;
         StopMusicPreview(false);
         shownMusicSecond = -1;   // the dragged slider may sit inside the shown second: SetModelTime re-aligns it (:6823-6828)
@@ -138,7 +140,7 @@ public sealed partial class MeratMarketDialogController
             Notice(CommonKey("s_play_instrument_cant_while_pre_listening"));
             return false;
         }
-        int start = musicSlider == null ? 0 : (int)(float)(Rt.ToNumber(Host.Get(musicSlider, "value")) * 1000f);
+        int start = Native != null ? Native.Figure.Second * 1000 : musicSlider == null ? 0 : (int)(float)(Rt.ToNumber(Host.Get(musicSlider, "value")) * 1000f);
         bool playing, score;
         int length;
         if (d.IsScoreItem)
@@ -155,6 +157,7 @@ public sealed partial class MeratMarketDialogController
         }
         if (!playing) return false;
         SetMusicPlayTime(start, length);
+        if (Native != null) Native.Figure.Notes = score;
         if (musicPlayEff != null)
         {
             Host.SetVisible(musicPlayEff, score);
@@ -170,6 +173,7 @@ public sealed partial class MeratMarketDialogController
     {
         if (MusicPlaying) Instruments()?.StopPreview();
         MusicPlaying = false;
+        if (Native != null) { (Native.Figure.Playing, Native.Figure.Notes) = (false, false); Native.FigureMoved(); }
         if (musicPlay != null) Host.Set(musicPlay, "selected", Rt.Box(false));
         if (musicPlayEff != null)
         {
@@ -183,6 +187,7 @@ public sealed partial class MeratMarketDialogController
     void RefreshMusic(bool apply)
     {
         musicStart = musicEnd = 0;
+        if (Native != null) Native.Figure.Second = 0;
         if (musicSlider != null) Host.Set(musicSlider, "position", 0.0);
         if (musicTime != null) Host.Set(musicTime, "text", "00:00");
         shownMusicSecond = 0;
@@ -194,12 +199,13 @@ public sealed partial class MeratMarketDialogController
     /// one moving the slider; a drag (OnModelReset) forgets the shown second first.</summary>
     void SetModelTime(int ms)
     {
-        if (musicTime == null) return;
+        if (Native == null && musicTime == null) return;
         uint t = unchecked((uint)ms);
         int minutes = (int)(t / 1000 / 60), seconds = (int)(t / 1000 % 60);
         int total = minutes * 60 + seconds;
         if (total == shownMusicSecond) return;
         shownMusicSecond = total;
+        if (Native != null) { Native.Figure.Second = Math.Min(total, Native.Figure.Seconds); Native.FigureMoved(); return; }
         Host.Set(musicTime, "text", minutes.ToString("00") + ":" + seconds.ToString("00"));
         if (musicSlider != null && Rt.ToNumber(Host.Get(musicSlider, "position")) != total)
             Host.Set(musicSlider, "position", (double)total);

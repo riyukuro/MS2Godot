@@ -3528,6 +3528,7 @@ public partial class HudScene : Node, IUiStageHost
     public override void _Input(InputEvent e)
     {
         var vp = GetViewport();   // taken before the dispatches, which can change the scene
+        if (IsInstanceValid(player)) player.TellWaitingKeys();   // the last frame's text keys come before this frame's input
         PadFocusInput(e);
         if (TouchInputEvent(e, vp)) return;   // a finger on the touch controls (HudScene.Touch)
         bool padActive = e is InputEventJoypadButton { Pressed: true }
@@ -8463,6 +8464,7 @@ public partial class HudScene : Node, IUiStageHost
         LapenshardShieldBarTick();           // UILapenshardShieldBar::vfunc_15
         ScoreGaugeTick();
         PlaceFightBars();                    // before the notices, which stand under them on a phone
+        randomCoupon?.Process();             // the film of a drawn coupon
         KillCount?.Process();                // UIKillCount::vfunc_15: hidden once the combo's window passed
         GuildFlagTooltip?.Process();          // UIGuildFlagTooltip::vfunc_15: kept over its object, else taken down
         ugcCamera?.Tick();                   // UIUGCCameraDialog::vfunc_72: the snapshot two frames after the shutter

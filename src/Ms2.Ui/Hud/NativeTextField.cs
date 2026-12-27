@@ -25,6 +25,8 @@ public sealed class NativeTextField : ITextLine
     /// the on-screen keyboard, an input method's window, the screen reader.</summary>
     public AsTextField Field { get; }
 
+    public bool Secret { get => Field.displayAsPassword; set => Field.displayAsPassword = value; }
+
     /// <summary>Where the pen stands before each character of a painted text and after its last (one more than its length),
     /// in window units from the text's start. A character that shares its picture with the one before has that one's end.</summary>
     public Func<string, double[]> Pens { get; set; }

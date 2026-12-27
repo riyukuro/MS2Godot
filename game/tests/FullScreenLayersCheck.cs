@@ -122,7 +122,7 @@ public partial class FullScreenLayersDriver : Node
                 await Frames(40);
                 EnteredAt("select", 1f);
                 await Sweep("select");
-                Call(GetTree().CurrentScene, "OpenLoginNotice");
+                Call(GetTree().CurrentScene, "OpenLoginNotice", false);
                 await Frames(40);
                 if (!Dialogs().Any(m => m.Host.Controller is LoginNoticeController)) Fail("no login notice", "");
                 await Sweep("login notice");

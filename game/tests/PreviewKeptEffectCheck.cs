@@ -65,6 +65,7 @@ public partial class PreviewKeptEffectCheck : Node3D
             AddChild(bare);
             await Frames(3);
             if (bare.Effects != null || bare.LoopEffect != 0) fails.Add($"mount {plain}: an effect layer without a loopEffect");
+            Unheard($"mount {plain}", bare);
             await Gone(bare, null);
         }
 
@@ -77,6 +78,7 @@ public partial class PreviewKeptEffectCheck : Node3D
         AddChild(pet);
         await Frames(3);
         if (pet.Effects != null || pet.KeepEffect != 0) fails.Add($"pet {other}: an effect layer without a keepEffect");
+        Unheard($"pet {other}", pet);
         var kept = ids.Where(Keeps).ToList();
         GD.Print($"preview kept effect: {loops.Count} mount effects, {kept.Count} pets with a keepEffect");
         foreach (uint id in kept)
@@ -91,6 +93,15 @@ public partial class PreviewKeptEffectCheck : Node3D
         avatar.SetPet(tables.Pets.Find(other));
         if (pet.KeepEffect != 0 || (last != 0 && pet.Effects.IsKept(last))) fails.Add($"pet {other}: the last pet's effect stays on a pet without one");
         await Gone(pet, pet.Effects);
+    }
+
+    /// <summary>Nobody takes the text keys of a mount that only stands in a preview, so none may pile up for it.</summary>
+    void Unheard(string name, Node view)
+    {
+        var mount = (Mount)view.GetType().GetField("mount", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(view);
+        if (mount.Anim == null) { fails.Add($"{name}: no animation"); return; }
+        if (!mount.Anim.IsPlaying()) fails.Add($"{name}: it does not play");
+        if (mount.Keys.Track != null) fails.Add($"{name}: its text keys are kept and nobody takes them");
     }
 
     /// <summary>The effect kept and drawn: with the model and the clocks standing still, the picture with its parts differs from the one

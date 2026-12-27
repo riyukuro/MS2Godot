@@ -283,7 +283,7 @@ public partial class ForceStatesCheck : Node3D
         Part("a cut scene's emotion", () =>
         {
             Stand(OnFloor);
-            pc.EnterTriggerEmotion(new Ms2.Ui.Guide.TriggerEmotionData(Array.Empty<string>(), 0, 0, 0, false));
+            pc.EnterTriggerEmotion(new Ms2.Ui.Guide.TriggerEmotionData(Array.Empty<string>(), 1, 0, 60000, false));
         }, X, Vector3.Zero, Player.MoveState.TriggerEmotion);
         Part("dead", () => { Stand(OnFloor); pc.DeadFlag = true; }, X, Vector3.Zero, null);
         pc.DeadFlag = false;

@@ -421,6 +421,10 @@ $s_ms2godot_server_ask_chinese	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_restarting	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_ask_close	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_not_started	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_web	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_web_known	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_web_forget	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_web_goes	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_register_title	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_register_id	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_register_password	de es fr ja ko pt_BR zh_Hans
@@ -441,6 +445,11 @@ $s_ms2godot_register_not_allowed	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_register_limited	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_register_closed	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_register_failed	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_register_show	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_login_plain_ask	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_login_moved_ask	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_login_plain_no	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_login_plain_yes	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_camera	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_quick_see_through_props	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_trees_and_props_between_you_and_the	de es fr ja ko pt_BR zh_Hans
@@ -1380,3 +1389,17 @@ s_unlimited_enchant_err_lack_ingredient	de es fr ja ko pt_BR zh_Hans
 s_unlimited_enchant_err_lack_meso	de es fr ja ko pt_BR zh_Hans
 s_unlimited_enchant_err_max_unlimited_grade	de es fr ja ko pt_BR zh_Hans
 s_unlimited_enchant_err_system	de es fr ja ko pt_BR zh_Hans
+$s_meratmarket_text_random_payback_check	de es fr ja pt_BR zh_Hans
+$s_meratmarket_text_random_sale_check	de es fr ja pt_BR zh_Hans
+$s_random_coupon_payback_text	de es fr ja pt_BR zh_Hans
+$s_random_coupon_sale_text	de es fr ja pt_BR zh_Hans
+$s_meratmarket_text_changeable_comming_soon	de es fr ja pt_BR zh_Hans
+$s_meratmarket_text_changeable_extra_button_label	de es fr ja pt_BR zh_Hans
+$s_meratmarket_text_changeable_nextTime	de es fr ja pt_BR zh_Hans
+$s_meratmarket_text_changeable_remainTime	de es fr ja pt_BR zh_Hans
+$s_marketbill_notice_cashshop_gift	de es fr ja pt_BR zh_Hans
+$s_cashshop_refund	de es fr ja pt_BR zh_Hans
+$s_msgbox_ugc_shop_terms_title	de es fr ja pt_BR zh_Hans
+$s_msgbox_ugc_shop_terms_content	de es fr ja pt_BR zh_Hans
+$s_ms2godot_login_save_name	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_login_locale_name	de es fr ja ko pt_BR zh_Hans

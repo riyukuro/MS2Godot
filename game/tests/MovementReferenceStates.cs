@@ -149,8 +149,9 @@ public partial class MovementReferenceCheck
             else if (t[2] == "edge") pc.StartClimbSkill();
             else if (t[2] == "held")
             {
-                // a cut scene's emotion without a sequence: the body is held where it is until the state changes
-                pc.EnterTriggerEmotion(new Ms2.Ui.Guide.TriggerEmotionData(Array.Empty<string>(), 0, 0, 0, false));
+                // a cut scene's timed emotion without a sequence: the body is held where it is until the state changes (an untimed one
+                // would leave at the playing sequence's end, StateTriggerEmotion::EndOfSequence)
+                pc.EnterTriggerEmotion(new Ms2.Ui.Guide.TriggerEmotionData(Array.Empty<string>(), 1, 0, 60000, false));
                 heldTo = at + F(t[3]);
             }
             else if (t[2] == "hit")

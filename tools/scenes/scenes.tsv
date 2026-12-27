@@ -32,8 +32,10 @@ merge_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS
 login_picture	-		--options-file @OPTS@	300
 login_screen	-		--options-file @OPTS@ --sizes 1280x720,1920x1080,2560x1440 ;; --options-file @OPTS@ --phone --sizes 2400x1080,1280x720	200
 login_typing	-		--options-file @OPTS@ --window-ui=classic ;; --options-file @OPTS@ --window-ui=native
+register_live	live-script			
+register_window	-		--options-file @OPTS@ --sizes 1280x720,1920x1080 ;; --options-file @OPTS@ --classic ;; --options-file @OPTS@ --phone --sizes 2400x1080,1280x720 ;; --options-file @OPTS@ --looks --scales 100,150,200 --sizes 1280x720,2560x1440 ;; --options-file @OPTS@ --looks --phone --sizes 2400x1080,1280x720	400
 note_window	-		--options-file @OPTS@ --size 1280x720 ;; --options-file @OPTS@ --size 1920x1080 ;; --options-file @OPTS@ --phone --size 2400x1080
-progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=classic	600
+progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=classic ;; --options-file @OPTS@ --window market,bill,cash --window-ui=native ;; --options-file @OPTS@ --window market,bill,cash --window-ui=classic	600
 scroll_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 reward_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
@@ -95,6 +97,11 @@ worn_glow_census	-			3000
 field_lights_shot	-		--dir @TMP@
 multisample_shot	-		--dir @TMP@
 sun_shadow_footprint	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --view 400 --dir @TMP@ --label tria
+# sun_box_*: the sun's map held to the original's square: filter and border against the numbers on paper, when the field uses it, and its
+#   picture against a map fitted to the view. They say "skipped" on an engine without it.
+sun_box_filter	-		
+sun_box_state	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs	900
+sun_box_shots	-		--options-file @OPTS@ --field 02000001 --spawn -900,-900,3175 --no-npcs --dir @TMP@	900
 rt_shadow	-		--options-file @OPTS@ --dir @TMP@ --label off --rt off --shadow-level 3 ;; --options-file @OPTS@ --dir @TMP@ --label on --rt on --ref @TMP@/off --shadow-level 3
 field_steady	-		--options-file @OPTS@ --field 02020120_bf --no-npcs --object-growth 0 ;; --options-file @OPTS@ --object-growth 6 --slack 150 ;; --options-file @OPTS@ --field 02000551_bf --mobs 23000101,21000101x3 --object-growth 20 --slack 150 ;; --options-file @OPTS@ --field 02200001_dg --mobs 23000400x3 --cast-every 60 --object-growth 20 --slack 150	
 own_dash_cancel	-		--options-file @OPTS@ --no-npcs
@@ -132,8 +139,9 @@ phone_enchant	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1
 phone_break	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --window dismantle --text 150 --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window donation --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_merge	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_progress	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --text 150 --window achieve,daily,adventure,ability,mastery --options-file @OPTS@ --shot-dir @TMP@	600
+lobby_windows	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 1920x1080 --part list,notice,job --options-file @OPTS@ --shot-dir @TMP@ ;; --size 1920x1080 --part film,create --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --part list,notice,job --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --part film,create --options-file @OPTS@ --shot-dir @TMP@	600
 phone_scroll	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@	600
-phone_reward	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@	600
+phone_reward	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@	1500
 phone_board	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --window limit --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window limit --text 150 --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window transfer --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window transfer --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_quests	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@	600
 option_native	bare>=3200x1500	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg@RUN@ MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--options-file @OPTS@ --part pages,align,window --text 100,150 --size 1920x1080 --shot-dir @TMP@ ;; --options-file @OPTS@ --part phone --text 100,150 --size 3120x1440 --shot-dir @TMP@ ;; --options-file @OPTS@ --language de --part align --window-ui=native --size 1920x1080	900
@@ -182,4 +190,5 @@ balloon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 place_sign_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 damage_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 overhead_cost	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg MS2_OVERHEAD_CASES=1,30	--window-ui=native	300
+random_coupon_look	-		--options-file @OPTS@
 phone_files	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 200 --shot-dir @TMP@	300	

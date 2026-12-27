@@ -59,6 +59,7 @@ public sealed partial class LoginDialogController : UiController
         Kept = null;
         SaveId = kept?.SaveId ?? (SavedIdHidden || SavedId.Length > 0);
         SaveIdChanged?.Invoke(SaveId);
+        IdHidden = kept is { IdHidden: true };
         if (Native != null)
         {
             Native.Fill(kept?.Id ?? SavedId, kept?.Password ?? "", SaveId, kept != null);
@@ -73,13 +74,15 @@ public sealed partial class LoginDialogController : UiController
     /// <summary>Ours: what the player has entered, kept over the scene's rebuild for a language switch.</summary>
     public readonly record struct Input(string Id, string Password, bool SaveId)
     {
+        /// <summary>The id was in stars, and is so again.</summary>
+        public bool IdHidden { get; init; }
         /// <summary>Never the password: this text can reach a log.</summary>
         public override string ToString() => "login input";
     }
 
     /// <summary>What the fields hold now; before the movie is loaded what they are about to be given (<see cref="Kept"/>, null
     /// when that is the stored id).</summary>
-    public Input? Typed() => Kept ?? (Host?.Entity == null ? null : new Input(Id, Password, SaveId));
+    public Input? Typed() => Kept ?? (Host?.Entity == null ? null : new Input(Id, Password, SaveId) { IdHidden = IdHidden });
 
     /// <summary>Put into the fields in place of <see cref="SavedId"/> when the movie loads, then dropped.</summary>
     public Input? Kept { get; set; }
@@ -164,6 +167,27 @@ public sealed partial class LoginDialogController : UiController
 
     /// <summary>FUN_1419e2450 (uilogindialog.cpp:449-457): m_inputPW's text.</summary>
     public string Password => Native != null ? Native.Password?.Text ?? "" : InputText("m_inputPW");
+
+    /// <summary>Ours: the id is written in stars, as the password is. An account that was made in streamer mode logs in with it, and the
+    /// stream does not see it.</summary>
+    public bool IdHidden
+    {
+        get => idHidden;
+        set
+        {
+            idHidden = value;
+            if (Native != null) Native.HideName(value);
+            else if (Host?.Entity != null && Host.Get(Host.Entity, "m_inputID") is { } line) Host.Set(line, "displayAsPassword", value);
+        }
+    }
+    bool idHidden;
+
+    /// <summary>Each frame: once the hidden id was taken away, what is written in its place can be read.</summary>
+    public void FollowHiddenId() { if (idHidden && Id.Length == 0) IdHidden = false; }
+
+    /// <summary>The keys go into the password.</summary>
+    public bool InPassword => Native != null ? Native.Password is { Focused: true }
+        : Host?.Entity != null && Host.Get(Host.Entity, "m_inputPW") is { } line && Host.Get(line, "textField") is Avm2.Flash.AsTextField field && ReferenceEquals(Host.Player.Focus, field);
 
     /// <summary>The locale name box's state (SendLoginRequest, uilogindialog.cpp:208-216: m_chkLocaledName->IsSelected()).</summary>
     public bool LocaleName => Native != null ? Native.LocaleName : Host?.Entity != null && Host.Get(Host.Entity, "m_chkLocaledName") is { } box && Host.Get(box, "selected") is true;

@@ -365,6 +365,10 @@ public class PoolThreadEngineCallTests
         new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask)", null,
             "the same for a window that opens at once, which gives the names of its atlases to the readers' queue as well " +
             "(ReadAtlases: pack lookups under its locks)"),
+        new("ui/LobbyArt.cs", "t.Result.EndReads()", "EngineCalls.Gate",
+            "a lobby window left before its pictures were laid out: once they are, the atlases read ahead for them are let go " +
+            "(UiAssets.DropAtlasReads, under the readers' lock; its perf log line prints), under EngineCalls.Gate while the quit has " +
+            "not closed it"),
         new("ui/native/NativePictures.Later.cs", "new NativePictures(new NativeArt(art.Assets), movie)", null,
             "the symbols and backgrounds of players' names laid out when a sign first asks for them, one task after the other with a maker " +
             "of their own (NativePictures.Alone: no texture is asked for): reads the layouts as NativeWindowArt does and fills lists of " +
@@ -405,6 +409,10 @@ public class PoolThreadEngineCallTests
         new("tests/PlayerFilesCheck.cs", "using var client = listener.AcceptTcpClient()", null,
             "the web answer check's own loopback server: it accepts one connection and writes the answer (System.Net.Sockets, no " +
             "engine), and the check waits for it before it goes on"),
+        new("tests/NativeEventsCheck.cs", "var xml = KfCompanionKeys.Load(packs, archive, KfCompanionKeys.XmlEntry(e))", null,
+            "the animation event check scene's reading of the kfm and kf files: KfmFile, KfAnimation and KfCompanionKeys (Ms2.Formats, " +
+            "PackSet reads), the key texts as plain objects in a concurrent bag; the clips and the engine's players are made on the main " +
+            "thread afterwards"),
         new("tests/OptionsThreadsCheck.cs", "new Thread(() =>", null,
             "the options-threads check scene: reads the options from 8 threads on purpose and joins them before it quits"),
         new("tests/FieldMaterialFormCheck.cs", "GC.WaitForPendingFinalizers()", null,

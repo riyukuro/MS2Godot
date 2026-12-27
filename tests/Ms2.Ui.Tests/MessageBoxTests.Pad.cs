@@ -47,6 +47,18 @@ public partial class MessageBoxTests
         Assert.That(no, Is.Not.Zero);
     }
 
+    /// <summary>A question whose first answer is the safe one begins there.</summary>
+    [Test, GameData]
+    public void AQuestionWithASafeAnswerBeginsOnIt()
+    {
+        var s = Drawn();
+        var l = Ask(more: b => b.SafeFirst = true);
+        var f = PadOn(s);
+        Assert.That(((BoxSpot)f.At.Kind, f.At.Index), Is.EqualTo((BoxSpot.Button, 0)));
+        f.Act(PadAct.Confirm);
+        Assert.That(l.Answers.Select(x => x.Item1), Is.EqualTo(new[] { 0 }));
+    }
+
     /// <summary>The options' reset is a list of buttons: all pages, this page, cancel. Escape answers it with none of them.</summary>
     [Test, GameData]
     public void AListOfAnswersBeginsOnItsLastOne()

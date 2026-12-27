@@ -570,6 +570,35 @@ public sealed class AdPushDialogTests
         return new MeratProduct { Kind = 0, Key = new MeratKey(id, 0), Premium = prem };
     }
 
+    /// <summary>The bundle's bill says yes: what can no longer be paid or bought by then is not sent.</summary>
+    [GameData]
+    [Test]
+    public void AdPushLimitedBuyFlow_ChecksMoneyAndBuyerAgainWhenTheBillSaysYes()
+    {
+        var sent = new List<MeretMarketBuy>();
+        MarketBillParam bill = null;
+        long blue = 1000;
+        int level = 50;
+        var flow = new AdPushLimitedBuyFlow
+        {
+            Model = HudTests.Model(),
+            Buyer = new MeratBuyer { HasPlayer = () => true, Level = () => level, LevelCap = () => 99, JobGroup = () => 10, ServerTime = () => 1000 },
+            Purchases = new MeratPurchaseQueue { Send = b => { sent.Add(b); return true; }, Notice = _ => { } },
+            BlueBalance = () => blue, RedBalance = () => 0, MesoBalance = () => 0, IsStarPointEventActive = () => true,
+            OpenMarketBill = p => bill = p, ItemTab = _ => 0, EmptySlotCount = _ => 5, InventoryTabName = _ => "Equip", Notice = _ => { }, ShowMessageBox = _ => { },
+        };
+        var product = MakeLimitedBundle(5001, salePrice: 500, currency: 1, minLevel: 10, subItemIds: new[] { 11300001 });
+        Assert.That(flow.OnClickBuy(new AdPushEntityLimitedBundle(1, product)), Is.True);
+        Assert.That((flow.ConfirmFixedPurchase(bill, new Dictionary<int, long> { [3] = -1 }), sent.Count), Is.EqualTo((false, 0)), "a sum below zero");
+        blue = 499;
+        Assert.That((flow.ConfirmFixedPurchase(bill, null), sent.Count), Is.EqualTo((false, 0)), "too few merets, and the bill names no sum");
+        blue = 500;
+        level = 9;
+        Assert.That((flow.ConfirmFixedPurchase(bill, new Dictionary<int, long> { [3] = 500 }), sent.Count), Is.EqualTo((false, 0)), "the buyer may not have it");
+        level = 10;
+        Assert.That((flow.ConfirmFixedPurchase(bill, new Dictionary<int, long> { [3] = 500 }), sent.Count), Is.EqualTo((true, 1)));
+    }
+
     [Test, GameData]
     public void AdPushLimitedBuyFlow_PaidBundleRequiresConfirmNoDoubleClickAndMatchesClientBytes()
     {
@@ -580,7 +609,7 @@ public sealed class AdPushDialogTests
         long blue = 1000, red = 0, meso = 0;
         var queue = new MeratPurchaseQueue { Send = b => { sent.Add(b); return true; }, Notice = notices.Add };
         MarketBillParam openedBill = null;
-        bool billOpen = false;
+        int bills = 0;
         var buyer = new MeratBuyer { HasPlayer = () => true, Level = () => 50, LevelCap = () => 99, JobGroup = () => 10, ServerTime = () => 1000 };
         var flow = new AdPushLimitedBuyFlow
         {
@@ -591,8 +620,7 @@ public sealed class AdPushDialogTests
             RedBalance = () => red,
             MesoBalance = () => meso,
             IsStarPointEventActive = () => true,
-            OpenMarketBill = p => { openedBill = p; billOpen = true; },
-            IsMarketBillOpen = () => billOpen,
+            OpenMarketBill = p => { openedBill = p; bills++; },
             ItemTab = _ => 0,
             EmptySlotCount = _ => 5,
             InventoryTabName = _ => "Equip",
@@ -620,9 +648,10 @@ public sealed class AdPushDialogTests
         model.HasLocalPlayer = true;
         Assert.That(new[] { 0, 1 }.Select(i => openedBill.Tooltip(new object[] { "row", i }, openedBill)), Is.All.InstanceOf<AsTooltip>(), "each row of the bundle has its tooltip");
 
-        // Double-clicking buy while bill is open does not open a second bill or send anything.
-        Assert.That(flow.OnClickBuy(bundle), Is.False);
-        Assert.That(sent, Is.Empty);
+        // A second press shows the bill anew in place of the first, which may stand under another window: the dialog of a bill takes the
+        // new one whether it is open or not (uimeratmarketcommon.cpp OpenBuyBill). It sends nothing.
+        Assert.That(flow.OnClickBuy(bundle), Is.True);
+        Assert.That((bills, sent.Count), Is.EqualTo((2, 0)));
 
         // Confirm through the loaded uimarketbilldialog movie: sends exactly once; double-click confirm sends no repeat.
         var billCtrl = new MarketBillDialogController { Text = k => k, TextId = _ => "{0}" };
@@ -649,7 +678,6 @@ public sealed class AdPushDialogTests
         for (int i = 0; i < 60; i++) billHost.Player.Tick();
         Assert.That(billCtrl.IsClosed, Is.True);
         Assert.That(queue.Running, Is.True, "bill close tween must not cancel an in-flight purchase");
-        billOpen = false;
         Assert.That(flow.OnClickBuy(bundle), Is.False);
         Assert.That(sent, Has.Count.EqualTo(1));
 
@@ -674,7 +702,6 @@ public sealed class AdPushDialogTests
         Assert.That(queue.Running, Is.False);
 
         openedBill = null;
-        billOpen = false;
         Assert.That(flow.OnClickBuy(bundle), Is.True);
         Assert.That(openedBill, Is.Not.Null);
         var secondBill = new MarketBillDialogController { Text = k => k, TextId = _ => "{0}" };

@@ -84,14 +84,17 @@ public partial class MusicSwitchDriver : Node
         Shot("01_before.png");
         if (count < 2 || sel < 0) { Done("fewer than two characters"); return; }
 
-        // another row, clicked where the movie draws its background
+        // another row, clicked in its middle
         int other = sel == 0 ? 1 : 0;
         string otherSn = list.Controller.Characters[other].CharSN;
-        var h = list.Controller.Host;
-        var row = h.Invoke(h.Entity, "getCharacterRenderer", other);
-        if (h.Get(row, "m_bg") is not AsDisplayObject bg) { Done("the other row has no background"); return; }
-        var b = bg.GetBounds(null);
-        h.Player.MouseMove(b.X + b.W / 2, b.Y + b.H / 2); h.Player.MouseButton(true); h.Player.MouseButton(false);
+        if (list.RowPoint(other) is not { } at) { Done("the other row is not on the screen"); return; }
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = Vector2.One });
+        await Frames(2);
+        foreach (bool pressed in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = pressed, Position = at, GlobalPosition = at });
+            await Frames(1);
+        }
         if (!await Until(() => FieldAudio.Instance is { } a && a != before && GetTree().CurrentScene is CharacterListScene { ListReady: true }, 3000))
         { Done("the click did not switch the character"); return; }
         await Frames(10);

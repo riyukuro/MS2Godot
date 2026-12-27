@@ -129,8 +129,8 @@ public partial class FrontEndOptionsDriver : Node
         await Frames(30);
         var list = (CharacterListScene)GetTree().CurrentScene;
         Shot("03_select_before.png");
-        var h = list.Controller.Host;
-        h.Invoke(h.Entity, "onClickOption", (object)null);     // LobbyDialog.onClickOption -> OnGameOption
+        if (list.Controller.Native is { } own) own.Options();
+        else list.Controller.Host.Invoke(list.Controller.Host.Entity, "onClickOption", (object)null);     // LobbyDialog.onClickOption -> OnGameOption
         if (!await CheckOpen("character select", () => list.Options)) { Done(null); return; }
         Shot("04_select_options.png");
 

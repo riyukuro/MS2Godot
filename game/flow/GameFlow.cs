@@ -366,6 +366,8 @@ public partial class GameFlow : Node
         // every other screen loads a map, which cuts the voices; the character list stands where the job page did
         if (next != State.Lobby) FieldAudio.StopCarriedLine();
         Current = next;
+        if (next == State.Launcher) Ui.LobbyArt.Release();
+        else if (next == State.Lobby && !string.IsNullOrEmpty(Settings.DataDir)) Ui.LobbyArt.Prepare(PackSet.Shared(Settings.DataDir), GetWindow());
         switch (next)
         {
             case State.Launcher:
@@ -564,25 +566,15 @@ public partial class GameFlow : Node
     async void EnterLobbyFrom(Ui.LoginScene login, int gen)
     {
         var backdrop = await login.CaptureBackdrop();
-        if (gen != transitionGen || Current != State.Lobby || !IsInstanceValid(this) || !IsInsideTree()) return;
+        if (gen != transitionGen || Current != State.Lobby || !IsInstanceValid(this) || !IsInsideTree()) { Ui.KeptFrame.Drop(backdrop); return; }
         Ui.CharacterListScene.EnterFrom = backdrop;
         Change(LobbyScene);
     }
 
     async void EnterLobbyFromScene(Node fromScene, int gen)
     {
-        ImageTexture tex = null;
-        if (World.FieldContents.CoverUp && DisplayServer.WindowCanDraw())
-        {
-            var img = fromScene.GetViewport()?.GetTexture()?.GetImage();
-            if (img != null) tex = ImageTexture.CreateFromImage(img);
-        }
-        else
-        {
-            var img = await Ui.CharacterListScene.CaptureField(this);
-            if (img != null) tex = ImageTexture.CreateFromImage(img);
-        }
-        if (gen != transitionGen || Current != State.Lobby || !IsInstanceValid(this) || !IsInsideTree()) return;
+        var tex = await (World.FieldContents.CoverUp ? Ui.KeptFrame.OfScreen(this) : Ui.KeptFrame.OfField(this));
+        if (gen != transitionGen || Current != State.Lobby || !IsInstanceValid(this) || !IsInsideTree()) { Ui.KeptFrame.Drop(tex); return; }
         Ui.CharacterListScene.EnterFrom = tex;
         Change(LobbyScene);
     }
@@ -595,9 +587,9 @@ public partial class GameFlow : Node
     async void EnterCreateFromScene(Node fromScene, int startJob, int gen)
     {
         if (!await LanguageReady(gen)) return;
-        var img = await Ui.CharacterListScene.CaptureField(this);
-        if (gen != transitionGen || Current != State.Create || !IsInstanceValid(this) || !IsInsideTree()) return;
-        CharacterCreateScene.EnterFrom = img != null ? ImageTexture.CreateFromImage(img) : null;
+        var tex = await Ui.KeptFrame.OfField(this);
+        if (gen != transitionGen || Current != State.Create || !IsInstanceValid(this) || !IsInsideTree()) { Ui.KeptFrame.Drop(tex); return; }
+        CharacterCreateScene.EnterFrom = tex;
         CharacterCreateScene.Enter(GetTree(), startJob);
     }
 
@@ -670,10 +662,8 @@ public partial class GameFlow : Node
             else if (method == UICharacterListDialogContract.ToHost.OnDeletePC)
             {
                 // vfunc_28 "OnDeletePC": the confirmation box; its OK with the character's name sends the delete
-                var list = Session.List();
-                var victim = Session.SelectedIndex >= 0 && Session.SelectedIndex < list.Count ? list[Session.SelectedIndex] : null;
-                if (victim == null) return;
                 if (GetTree().CurrentScene is not CharacterListScene { Controller: { } dialog }) return;
+                if (Listed(dialog.PreviewSn) is not { } victim) return;   // MyPC, the one the request is about
                 Ui.MessageBoxLayer.Ensure(this);
                 var k = DeleteConstants();
                 FrontEndBoxes.DeleteConfirm(victim, k.Level, k.Wait, dialog);
@@ -729,7 +719,7 @@ public partial class GameFlow : Node
                             return;
                         }
                         if (live.LastVersionMismatch) return;
-                        if (live.LastWaitingTicketCancelled) { ls.ServerList?.FailConnect(); return; }
+                        if (live.LastWaitingTicketCancelled || live.LastPasswordHeld) { ls.ServerList?.FailConnect(); return; }
                         if (live.LastLoginRefusal is { } refusal)
                         {
                             Ui.MessageBoxLayer.Ensure(this);
@@ -767,7 +757,7 @@ public partial class GameFlow : Node
         }
         var scene = GetTree().CurrentScene as Ui.LoginScene;
         if (live.LastVersionMismatch) return;
-        if (live.LastWaitingTicketCancelled)
+        if (live.LastWaitingTicketCancelled || live.LastPasswordHeld)   // the player's own no: no box
         {
             if (scene is { } waitScene && waitScene.Controller != null)
                 Ms2.Ui.LoginConnectFailure.Run(waitScene.DialogOpen ? waitScene.Controller.ShowConnectFailure : null, waitScene.Scene.FailConnect);
@@ -909,6 +899,7 @@ public partial class GameFlow : Node
             case ServerListConnectEnd.Failed:
                 GD.Print("lobby: the server list's login failed; back to the login scene");
                 Go(State.Login);
+                if (live.LastPasswordHeld) break;   // the player's own no
                 Ui.MessageBoxLayer.Ensure(this);
                 if (live.LastLoginRefusal is { } r) FrontEndBoxes.LoginRefused(r);
                 else Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(Ms2.Ui.FrontEndConnection.ConnectFailedWithHint(live.LastConnectError, Ms2.Ui.Hud.MessageBoxData.Common), 0, null, "");
@@ -920,13 +911,27 @@ public partial class GameFlow : Node
         }
     }
 
+    static CharacterEntry Listed(string sn) =>
+        sn == null ? null : Session.List().FirstOrDefault(c => c.User.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture) == sn);
+
+    /// <summary>
+    /// A delete, its cancel or the final delete, and the server's answer for the list. The client sends at once; a request still in
+    /// flight here is waited for first, so none is dropped. The client's dialog stays open while a picked character's map loads, ours is
+    /// built again: an answer that comes in between waits for it.
+    /// </summary>
     async void ManageLive(CharacterIdCommand command, string sn)
     {
-        var entry = Session.List().FirstOrDefault(c => c.User.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture) == sn);
-        var live = entry != null && Net.LiveSession.Instance is { Busy: false } l ? l : null;
-        var m = live != null ? await live.ManageAsync(command, entry) : null;
+        while (Net.LiveSession.Instance is { Busy: true }) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (Current != State.Lobby) return;
+        var live = Net.LiveSession.Instance;
+        var m = live != null && Listed(sn) is { } entry ? await live.ManageAsync(command, entry) : null;
         if (m == null && live != null && LostWithLogin(live)) return;
-        if (GetTree().CurrentScene is not CharacterListScene { Controller: { } dialog }) return;
+        Ms2.Ui.CharacterListController dialog;
+        while ((dialog = (GetTree().CurrentScene as CharacterListScene)?.Controller)?.Host?.Entity == null)
+        {
+            if (Current != State.Lobby) return;
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
         if (m == null) { dialog.DeleteUnanswered(); return; }
         Ui.MessageBoxLayer.Ensure(this);
         string id = m.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -1035,20 +1040,25 @@ public partial class GameFlow : Node
         }
     }
 
-    /// <summary>OnCreateCharacterAnswer: a refusal shows the message its kind picks (the create screen stays).</summary>
+    /// <summary>OnCreateCharacterAnswer: a refusal shows the message its kind picks (the create screen stays). The page takes nothing until
+    /// the answer, so another request still in flight is waited for, and one that is never answered ends as a system error; the client's
+    /// page stays shut then.</summary>
     async void CreateLive(Net.LiveSession live, CreateCharacter request)
     {
+        while (live.Busy) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (Current != State.Create) return;
         var e = await live.CreateAsync(request);
         if (e == null)
         {
-            if (live.LastRefusal is { } r)
+            var r = live.LastRefusal;
+            if (r != null || !LostWithLogin(live))
             {
-                var text = Net.CreateRefusalText.For(r.Kind, r.Message, CommonStrings(), live.CharacterLimit > 0 ? live.CharacterLimit : 6,
+                int kind = r?.Kind ?? 0;
+                var text = Net.CreateRefusalText.For(kind, r?.Message ?? "", CommonStrings(), live.CharacterLimit > 0 ? live.CharacterLimit : 6,
                     live.CharacterCount.Limit);
                 // the page answers first (failCreate, state 1, a name error into the name box); other refusals: a message box
-                if (!CharacterCreateScene.CreateFailed(r.Kind, text)) ShowNotice(text);
+                if (!CharacterCreateScene.CreateFailed(kind, text)) ShowNotice(text);
             }
-            else LostWithLogin(live);
             return;
         }
         Ms2.Ui.Hud.MessageBoxQueue.Next();   // vfunc_79: the create answer closes the name box (FUN_14151f200)
@@ -1092,7 +1102,7 @@ public partial class GameFlow : Node
         {
             // UICharacterCreateDialog::OnCreate / FUN_1418e6430 return at once unless m_nState == 1; the request sets it to 3
             // until the answer (uicameraeditdialog.cpp:1719, 2123, 2141), so a second click while one is pending does nothing.
-            if (!live.Busy) CreateLive(live, request);
+            CreateLive(live, request);
             return;
         }
         int subJob1 = 0;
@@ -1140,7 +1150,7 @@ public partial class GameFlow : Node
         loadingMove = Travel.Pending;
         GD.Print($"flow: loading map {map} ({xblock ?? "default field"}), screenshot of the select scene");
         // the screenshot is the 3D scene without the UI (GetScreenshotBuffer(1), uiloadingprogress.cpp:304-325): rendered
-        // into an offscreen SubViewport (CharacterListScene.CaptureField) so live UI canvas layers never blink out
+        // into an offscreen viewport (KeptFrame.OfField) so live UI canvas layers never blink out
         if (pendingCapture != null)
         {
             pendingCapture();
@@ -1153,11 +1163,11 @@ public partial class GameFlow : Node
 
     async void CaptureLoadingScreenshot(Func<bool> isCancelled)
     {
-        var image = await Ui.CharacterListScene.CaptureField(this);
-        if (isCancelled() || !IsInstanceValid(this) || !IsInsideTree()) return;
+        var shot = await Ui.KeptFrame.OfField(this);
+        if (isCancelled() || !IsInstanceValid(this) || !IsInsideTree()) { Ui.KeptFrame.Drop(shot); return; }
         pendingCapture = null;
-        var shot = image != null ? ImageTexture.CreateFromImage(image) : null;
-        if (Travel.Pending != null) World.FieldContents.CoverLoad(PackSet.Shared(Settings.DataDir), this, shot);
+        if (Travel.Pending == null) Ui.KeptFrame.Drop(shot);
+        else World.FieldContents.CoverLoad(PackSet.Shared(Settings.DataDir), this, shot);
         loadingFrames = 0;                       // the cover draws for a few frames before the scene change blocks
     }
 
@@ -1209,6 +1219,7 @@ public partial class GameFlow : Node
                 loadingFrames = -1;
                 loadingMove = null;
                 Current = State.Game;
+                Ui.LobbyArt.Release();      // the lobby's scenes are gone
                 GD.Print("flow: Loading -> Game");
                 Net.LiveSession.Instance?.FieldLoaded();
             }

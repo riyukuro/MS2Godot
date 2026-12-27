@@ -269,6 +269,7 @@ public partial class LiveSession : Node
 
     public LiveSession()
     {
+        SaleEvents.Global = () => GameProfile.IsGms2;
         HomeRows = new Ms2.Ui.HomeOptionRows(fieldEntry.CubeMap);
         InitDungeonRecords();
         Movie = new Ms2.Ui.Hud.CutSceneMovie(Send) { SoundFade = Ms2Godot.FieldAudio.CutSceneSoundFade, Layers = Ms2Godot.Ui.MovieLayerHost.Layers, AutoFindPause = () => AutoFind.Pause(), AutoFindResume = () => autoFind?.Resume(), TalkToNearestNpc = () => World.FieldContents.Current?.TalkToNearestNpc(), CutSceneHoldsKeys = () => Cinematic.KeyMode };
@@ -543,9 +544,10 @@ public partial class LiveSession : Node
         bool atOnce = ownStateExit.Enter(st, Me.ObjectId);
         if (fresh && ownStateExit.State == st) OwnStateEnterPlayed = ownStateExit.Played;
         ServerStatesEntered++;
-        ServerStateExitLeft = atOnce ? 0 : ownStateExit.State == st ? ownStateExit.Left : -1;
+        ServerStateExitLeft = atOnce ? 0 : ownStateExit.State != st ? -1
+            : ownStateExit.Sequence is { } last ? OwnSequenceSeconds(last) ?? -1 : ownStateExit.Left;
         if (fresh && ownStateExit.State == st)
-            if (LiveCheck) GD.Print($"live: server state 0x{st:x} runs its own exit: {ownStateExit.Cause}{(ownStateExit.Sequence != null ? " " + ownStateExit.Sequence : "")}, {(ownStateExit.Left < 0 ? "none comes" : $"{ownStateExit.Left:0.###} s")}{(ownStateExit.Played != null ? ", plays " + ownStateExit.Played : "")}{(ownStateExit.Hidden ? ", hidden" : "")}");
+            if (LiveCheck) GD.Print($"live: server state 0x{st:x} runs its own exit: {ownStateExit.Cause}{(ownStateExit.Sequence != null ? " " + ownStateExit.Sequence : "")}, {(ServerStateExitLeft < 0 ? "no time known" : $"{ServerStateExitLeft:0.###} s")}{(ownStateExit.Played != null ? ", plays " + ownStateExit.Played : "")}{(ownStateExit.Hidden ? ", hidden" : "")}");
         int fallback = ownStateExit.TakeFallback();
         bool dash = ownStateExit.TakeDashEffect();
         if (player != null && IsInstanceValid(player)) player.SwimEffectsServerState(st);   // the body's state's vfunc_5
@@ -717,7 +719,8 @@ public partial class LiveSession : Node
         bool stunned = OwnBuffList?.IsStunned ?? false;   // FUN_1409709b0
         int st = ownStateExit.State;
         if (st == 0) return;
-        if (ownStateExit.Advance(delta, Me.State, stunned) && Me.LeaveServerState(st))
+        bool ended = player != null && IsInstanceValid(player) && player.StateSequenceEnded(ownStateExit.Plays);
+        if (ownStateExit.Advance(delta, Me.State, stunned, ended) && Me.LeaveServerState(st))
         {
             if (LiveCheck) GD.Print($"live: server state 0x{st:x} left by its own exit");
             // the own exit enters StateIdle (vfunc_59(1), StateStun's at statestun.cpp:137-170), whose vfunc_4 rests the face
@@ -2277,6 +2280,8 @@ public partial class LiveSession : Node
         LastServerListEmpty = false;
         LastVersionMismatch = false;
         LastWaitingTicketCancelled = false;
+        LastPasswordHeld = false;
+        consent = AskPlainPassword();   // a yes counts for this login: the server list and the connect that follows
         try
         {
             var args = LaunchArgs();
@@ -2299,18 +2304,27 @@ public partial class LiveSession : Node
             login?.Dispose();
             string ticket = args.HasAddress ? args.Ticket : null;
             string machinePath = ticket != null ? ProjectSettings.GlobalizePath("user://machine-id") : null;
-            ServerListAnswer listed;
-            using (var first = new TcpTransport())
+            WebLoginOnFile();
+            var listed = await consent.Run(Ms2.Ui.Launch.WebLoginMemory.Of(host, port), async before =>
             {
-                listed = await new LoginClient(first)
+                using var first = new TcpTransport();
+                bool heard = false;
+                var client = new LoginClient(first)
                 {
-                    Ticket = ticket, MachineIdPath = machinePath,
+                    Ticket = ticket, MachineIdPath = machinePath, WebLoginBefore = before,
                     OnVersionResult = ShowVersionResultBox,
                     OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, first),
-                }.ServerListAsync(host, port, user + "KR", pass, machine);
-                Ms2.Ui.Launch.RegisterOffers.Learn(host, port, first.Session.Offered);
-                if (LogPackets) GD.Print($"live: login extensions {DescribeExtensions(first.Session)}, channel load {DescribeLoad(listed.ChannelLoad)}");
-            }
+                };
+                try
+                {
+                    var answer = await client.ServerListAsync(host, port, user + "KR", pass, machine);
+                    heard = true;
+                    if (LogPackets) GD.Print($"live: login extensions {DescribeExtensions(first.Session)}, channel load {DescribeLoad(answer.ChannelLoad)}");
+                    return answer;
+                }
+                catch (PasswordHeldException) { heard = true; throw; }
+                finally { if (heard) Ms2.Ui.Launch.RegisterOffers.Learn(host, port, first.Session.Offered, client.WebLoginHost); }
+            });
             if (listed.Refusal is { } refused) { GD.PushWarning($"live: login refused, state {refused.State} {refused.Message}"); LastLoginRefusal = refused; return null; }
             var list = keptList = listed.List;
             if (listed.ChannelLoad != null) ChannelLoads.Set(listed.ChannelLoad); else ChannelLoads.Clear();
@@ -2337,6 +2351,7 @@ public partial class LiveSession : Node
             GD.PushWarning($"live: login connect failed, socket error {LastConnectError}: {ex.Message}");
             return null;
         }
+        catch (PasswordHeldException) { PasswordStays(); return null; }
         catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return null; }
         finally { Ms2.Ui.SessionBoxes.CloseWaitingTicket(); Busy = false; }
     }
@@ -2353,6 +2368,7 @@ public partial class LiveSession : Node
         LastConnectError = 0;
         LastVersionMismatch = false;
         LastWaitingTicketCancelled = false;
+        LastPasswordHeld = false;
         try
         {
             var args = LaunchArgs();
@@ -2384,14 +2400,27 @@ public partial class LiveSession : Node
             AdBanners.Clear();
             gameRanking?.Clear();
             ResetBalance();
-            login?.Dispose();
-            UseLogin(new TcpTransport());
-            var o = await new LoginClient(login)
+            WebLoginOnFile();
+            var word = Ms2.Ui.Launch.PasswordConsent.Last(ref consent, AskPlainPassword);
+            // the same server under both names: the list may tell an address of its own
+            string webBefore = Ms2.Ui.Launch.WebLoginMemory.Either(Ms2.Ui.Launch.WebLoginMemory.Of(host, port), Ms2.Ui.Launch.WebLoginMemory.Of(serverHost, serverPort));
+            var o = await word.Run(webBefore, async before =>
             {
-                Ticket = ticket, MachineIdPath = machinePath, Channel = (short)channel,
-                OnVersionResult = ShowVersionResultBox,
-                OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, login),
-            }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
+                login?.Dispose();
+                UseLogin(new TcpTransport());
+                var transport = login;
+                try
+                {
+                    return await new LoginClient(transport)
+                    {
+                        Ticket = ticket, MachineIdPath = machinePath, Channel = (short)channel, WebLoginBefore = before,
+                        OnVersionResult = ShowVersionResultBox,
+                        OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, transport),
+                    }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
+                }
+                // closed before the question: an open one the server gives up would be a lost connection
+                catch (PasswordHeldException) { transport.Dispose(); throw; }
+            });
             if (!o.Success) { GD.PushWarning($"live: login refused, state {o.Result.State} {o.Result.Message}"); LastLoginRefusal = o.Result; return false; }
             accountId = o.Result.AccountId;
             try
@@ -2440,6 +2469,7 @@ public partial class LiveSession : Node
             GD.PushWarning($"live: login connect failed, socket error {LastConnectError}: {ex.Message}");
             return false;
         }
+        catch (PasswordHeldException) { PasswordStays(); return false; }
         catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return false; }
         finally { Ms2.Ui.SessionBoxes.CloseWaitingTicket(); Busy = false; }
     }
@@ -2450,6 +2480,7 @@ public partial class LiveSession : Node
         if (again)
         {
             if (keptList == null) { GD.PushWarning("live: no server list kept to connect again"); return false; }
+            consent = null;   // a login of its own
             list = Ms2.Ui.ServerListPick.WithChannels(keptList, pickedServer, channelTabs);
         }
         else
@@ -2543,8 +2574,9 @@ public partial class LiveSession : Node
             switch (m.Command)
             {
                 case CharacterListCommand.DeleteEntry:
-                    Session.Characters.RemoveAll(c => c.User.CharacterId == id);
-                    if (Session.SelectedIndex >= Session.Characters.Count) Session.SelectedIndex = Math.Max(0, Session.Characters.Count - 1);
+                    int row = Session.Characters.FindIndex(c => c.User.CharacterId == id);
+                    if (row >= 0) Session.Characters.RemoveAt(row);
+                    Session.SelectedIndex = Ms2.Ui.CharacterListController.RowAfterRemoval(Session.SelectedIndex, row, Session.Characters.Count);
                     GD.Print($"live: character deleted: {entry.User.Name} id {id}");
                     break;
                 case CharacterListCommand.BeginDelete:
@@ -3974,9 +4006,6 @@ public partial class LiveSession : Node
         player.GlideEffectStop = StopGlideEffect;
         player.DeadExit += StopDeathEffect;     // StateDead::vfunc_5 (statedead.cpp:179-181)
         WireNurturingPlayer(player);
-        ownStateExit.SequenceLength ??= OwnSequenceSeconds;
-        ownStateExit.SequenceCycle ??= n => player != null && IsInstanceValid(player) ? player.SequenceCycle(n) : default;
-        ownStateExit.ActionLength ??= n => player != null && IsInstanceValid(player) ? player.ActionSeconds(n) : null;
         ownStateExit.ActionNameAt ??= (type, index) => player != null && IsInstanceValid(player) ? player.Anims?.NameAt((Movement.ActionAnims.Act)type, index) : null;
         ownStateExit.SummonRideeDurationMs = SummonRideeDuration;   // Client::Constants SummonRideeDuration and RecallCastingTime
         ownStateExit.RecallCastingTimeMs = Constants()?.Int("RecallCastingTime", 5000) ?? 5000;

@@ -1316,6 +1316,18 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>Le jeu n'a pas pu redémarrer.</value>
   </data>
+  <data name="$s_ms2godot_server_web" xml:space="preserve">
+    <value>Connexion sûre</value>
+  </data>
+  <data name="$s_ms2godot_server_web_known" xml:space="preserve">
+    <value>Déjà proposée</value>
+  </data>
+  <data name="$s_ms2godot_server_web_forget" xml:space="preserve">
+    <value>Oublier</value>
+  </data>
+  <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
+    <value>Oubliée à l'enregistrement</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>Créer un compte</value>
   </data>
@@ -1375,6 +1387,21 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_register_failed" xml:space="preserve">
     <value>Le serveur n'a pas répondu. Réessaie ; si l'identifiant est alors pris, ton compte est peut-être prêt : essaie de te connecter.</value>
+  </data>
+  <data name="$s_ms2godot_register_show" xml:space="preserve">
+    <value>Afficher le mot de passe</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
+    <value>Jusqu'ici, ce serveur recevait ton mot de passe par une connexion protégée. Il ne la propose pas en ce moment. Envoyer ton mot de passe sans elle, juste cette fois ?</value>
+  </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>Jusqu'ici, ce serveur recevait ton mot de passe à une autre adresse. Il en donne maintenant une nouvelle : {0}. Y envoyer ton mot de passe, juste cette fois ?</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
+    <value>Ne pas envoyer</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_yes" xml:space="preserve">
+    <value>Envoyer</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Caméra</value>
@@ -4198,5 +4225,47 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
     <value>Connexion par nom régional (ex. userKR)</value>
+  </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve">
+    <value>Voir mon bonus</value>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve">
+    <value>Voir mon prix</value>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve">
+    <value>Des merets rendus aujourd'hui !</value>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve">
+    <value>Votre remise du jour !</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve">
+    <value>Bientôt en vente</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve">
+    <value>Prochaine vente dans : {0}</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve">
+    <value>Temps restant : {0}</value>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>L'autre joueur trouve votre cadeau dans son dépôt cash.
+Il peut être rendu pendant 7 jours tant qu'il n'en est pas sorti.</value>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>Vos achats laissés ici peuvent être &lt;font color='#FF5F5F'&gt;rendus&lt;/font&gt; &lt;font color='#FF5F5F'&gt;sous 7 jours&lt;/font&gt;.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>À lire avant d'utiliser la boutique de créations.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;Qui enfreint les règles des créations peut être privé de jeu.&lt;/font&gt;
+- Ni personnages ni titres d'autres œuvres dans la création, son nom, ses tags ou son texte.
+- Ni logos ni marques d'autrui.
+- Pas de copie de ce qui fait l'identité d'une marque ou d'une œuvre.
+- Rien qui puisse blesser d'autres joueurs.
+- Rien de sexuel : on joue ici à tout âge.</value>
   </data>
 </root>

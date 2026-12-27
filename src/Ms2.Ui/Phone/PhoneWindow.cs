@@ -215,6 +215,8 @@ public abstract partial class PhoneWindow : IDrawnWindow
     public string Title { get; private set; } = "";
     public string TitleIcon { get; private set; }
     protected void SetTitle(string title, string icon) { (Title, TitleIcon) = (title, icon); Mark(Bar); }
+    /// <summary>The title's picture is an arrow that leads back: it does this, and there is no cross.</summary>
+    protected Action TitleBack;
 
     readonly List<PhoneMoney> money = new();
     /// <summary>Where the money field and the search field stand: the left and right edge of the area below; no width = none.</summary>
@@ -261,11 +263,19 @@ public abstract partial class PhoneWindow : IDrawnWindow
         if (shape > 0)
         {
             int w = (int)Math.Round(icon * shape);
+            int room = Math.Max(h, w + M.Gap);
+            if (TitleBack != null) x = M.SafeLeft + (room - w) / 2;
             var box = new PhoneRect(x, middle - icon / 2, w, icon);
             var p = new PhonePart { Name = "title picture", Kind = PhoneKind.Picture, Box = box };
             p.Icons.Add(new PhoneIcon(TitleIcon, box));
             Bar.Parts.Add(p);
-            x += w + M.Gap;
+            if (TitleBack != null)
+            {
+                var back = new PhoneRect(M.SafeLeft, y, room, h);
+                Bar.Parts.Add(new PhonePart { Name = "back", Kind = PhoneKind.Button, Look = PhoneLook.None, Box = back, Tap = TitleBack });
+                x = back.Right + M.Gap;
+            }
+            else x += w + M.Gap;
         }
         else x = Math.Max(x, TitleBar.X + 2 * M.Gap);
         int end = !OwnEdges.Empty ? OwnEdges.X : !MoneyEdges.Empty ? MoneyEdges.X : !SearchEdges.Empty ? SearchEdges.X : CloseEdges.Empty ? M.SafeRight - h : CloseEdges.X;
@@ -273,6 +283,7 @@ public abstract partial class PhoneWindow : IDrawnWindow
         if (!MoneyEdges.Empty) BuildMoney(new PhoneRect(MoneyEdges.X, y, MoneyEdges.W, h), middle);
         if (!SearchEdges.Empty) BuildSearch(middle);
         if (!OwnEdges.Empty) BuildOwn(new PhoneRect(OwnEdges.X, y, OwnEdges.W, h));
+        if (TitleBack != null) return;
         var close = CloseEdges.Empty ? new PhoneRect(M.SafeRight - h, y, h, h) : new PhoneRect(CloseEdges.X, y, CloseEdges.W, h);
         Bar.Parts.Add(Kit.Button("close", close, null, AskClose, icon: "close", iconHeight: M.S(56), row: "title bar"));
     }

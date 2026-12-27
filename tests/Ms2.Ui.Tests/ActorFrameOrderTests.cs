@@ -3,6 +3,7 @@ using Ms2.Net.Packets;
 using Ms2.Net.Replay;
 using Ms2.Ui.Skills;
 using NUnit.Framework;
+using Ms2.Tests;
 
 namespace Ms2.Ui.Tests;
 
@@ -22,7 +23,7 @@ public class ActorFrameOrderTests
     static BuffPacket Add(int key, uint id) => new(BuffPacket.Add, 5, key, 7, 0, new BuffState(0, 1000, id, 1, 1, 1), 0);
 
     /// <summary>An npc as the port runs it: its StateStun (NpcLayer.StunStep), its buff list (RemoteLayer.TickNpcBuffs) and the
-    /// "end" keys of the sequence playing on its body (NpcLayer.Inst.SeqEnd).</summary>
+    /// "end" keys of the sequence playing on its body (NpcLayer.Inst.Ended).</summary>
     sealed class Npc
     {
         public readonly StunState Stun = new() { Rand = () => 0 };
@@ -42,7 +43,7 @@ public class ActorFrameOrderTests
         {
             if (!n.InStun) return;
             double now = n.Frame * Dt;
-            if (n.Stun.Step(n.Buffs.IsStunned, n.Body, now - Dt, now, "") != StunState.StepResult.Leaves) return;
+            if (n.Stun.Step(n.Buffs.IsStunned, n.Body.Thrown(now - Dt, now), "") != StunState.StepResult.Leaves) return;
             n.InStun = false;
             n.Log.Add($"{n.Frame} leaves");
         }
@@ -127,7 +128,7 @@ public class ActorFrameOrderTests
         public void StateFrame()
         {
             int st = exit.State;
-            if (st != 0 && exit.Advance(Dt, me.State, list.IsStunned)) me.LeaveServerState(st);
+            if (st != 0 && exit.Frame(Dt, me.State, list.IsStunned)) me.LeaveServerState(st);
         }
 
         public void BuffUpdate()
@@ -147,8 +148,7 @@ public class ActorFrameOrderTests
         var u = new FieldAddUser { ObjectId = Self, User = new UserBlock { Name = "a" } };
         u.Stats[0].Health = 500; u.Stats[2].Health = 500;
         me.Apply(u);
-        var exit = new OwnStateExit { Stun = { Rand = () => 0 }, SequenceLength = n => n.Length > 0 ? 0.5 : null,
-            SequenceCycle = n => n.Length > 0 ? new EmotionPlay(true, 0.5, false, 0.5) : default };
+        var exit = new OwnStateExit { Stun = { Rand = () => 0 } }.On(n => n.Length > 0 ? (0.5, false) : null);
         me.StateEntered += st => { if (exit.Enter(st, Self)) me.LeaveServerState(st); };
         var list = new AdditionalBuffList(Level);
         list.Add(Add(1, 1));

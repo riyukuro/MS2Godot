@@ -1794,6 +1794,22 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>The game could not start itself again.</value>
     <comment>Server page: under the list, the restart failed.</comment>
   </data>
+  <data name="$s_ms2godot_server_web" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Secure Login</value>
+    <comment>Server page: name of a line in the dialog for a server. The line stands there when the server once took passwords over a protected (https) connection.</comment>
+  </data>
+  <data name="$s_ms2godot_server_web_known" xml:space="preserve" weblate-flags="max-length:34">
+    <value>Offered before</value>
+    <comment>Server page: value of that line. The server protected the password at a login before; the game asks when it no longer does.</comment>
+  </data>
+  <data name="$s_ms2godot_server_web_forget" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Forget</value>
+    <comment>Server page: button beside that line. The game forgets that the server had it and does not ask about it any more.</comment>
+  </data>
+  <data name="$s_ms2godot_server_web_goes" xml:space="preserve" weblate-flags="max-length:34">
+    <value>Forgotten once saved</value>
+    <comment>Server page: value of that line after a press on the button Forget. It is forgotten when the dialog is saved.</comment>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve" weblate-flags="max-length:24">
     <value>Create Account</value>
     <comment>Login screen: the button that opens the window for a new account, and that window's title.</comment>
@@ -1873,6 +1889,26 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_register_failed" xml:space="preserve">
     <value>The server did not answer. Try again; if the ID is taken then, your account may be ready: try to log in.</value>
     <comment>New account window: no answer came, so it is not known whether the account was made.</comment>
+  </data>
+  <data name="$s_ms2godot_register_show" xml:space="preserve">
+    <value>Show Password</value>
+    <comment>New account window on a phone: name of the button with an eye in the password field, for screen readers. It shows both passwords while it is on.</comment>
+  </data>
+  <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
+    <value>This server used to take your password over a protected connection. Right now it does not offer that. Send your password without it, just this once?</value>
+    <comment>Question before a login or before a new account is made. The server used to take the password over a protected connection and does not offer that this time.</comment>
+  </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>This server used to take your password at another address. Now it gives a new one: {0}. Send your password there, just this once?</value>
+    <comment>Question before a login or before a new account is made, when the protected connection goes to another web address than before. {0} is the new address.</comment>
+  </data>
+  <data name="$s_ms2godot_login_plain_no" xml:space="preserve" weblate-flags="max-length:16">
+    <value>Do Not Send</value>
+    <comment>The safe answer to that question: nothing is sent.</comment>
+  </data>
+  <data name="$s_ms2godot_login_plain_yes" xml:space="preserve" weblate-flags="max-length:16">
+    <value>Send Anyway</value>
+    <comment>The other answer to that question: the password is sent this once.</comment>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Camera</value>
@@ -5637,5 +5673,59 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
     <value>Login by locale name (e.g. userKR)</value>
     <comment>Login form: the box under the password. The original has it as a fixed English text.</comment>
+  </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve" weblate-flags="max-length:24">
+    <value>See my bonus</value>
+    <comment>Meret Market, home page: button of an offer whose bonus in merets is drawn by a press.</comment>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve" weblate-flags="max-length:24">
+    <value>See my price</value>
+    <comment>Meret Market, home page: button of an offer whose sale price is drawn by a press.</comment>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve" weblate-flags="max-length:40">
+    <value>Your merets back today!</value>
+    <comment>Animation of a drawn coupon: title over the number of merets the player gets back.</comment>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve" weblate-flags="max-length:40">
+    <value>Your discount today!</value>
+    <comment>Animation of a drawn coupon: title over the discount in percent.</comment>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve" weblate-flags="max-length:30">
+    <value>On sale soon</value>
+    <comment>Meret Market, home page: on an offer whose sale has not begun.</comment>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve" weblate-flags="max-length:24">
+    <value>About this item</value>
+    <comment>Meret Market, home page: button that opens the description of an offer.</comment>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve" weblate-flags="c-sharp-format, max-length:34">
+    <value>Next sale in: {0}</value>
+    <comment>Meret Market, home page: time until an offer is sold again. {0} = the time.</comment>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve" weblate-flags="c-sharp-format, max-length:34">
+    <value>Time left: {0}</value>
+    <comment>Meret Market, home page: time until the sale of an offer ends. {0} = the time.</comment>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>The other player finds your gift in their cash storage.
+It can be returned for 7 days while they have not taken it out.</value>
+    <comment>Bill of the cash shop, gift page: notice under the fields. Two lines.</comment>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>Your purchases still kept here can be &lt;font color='#FF5F5F'&gt;returned&lt;/font&gt; &lt;font color='#FF5F5F'&gt;within 7 days&lt;/font&gt;.</value>
+    <comment>Cash shop, storage page: notice about returning bought items. One sentence, three narrow lines at most.</comment>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>Please read this before you use the design shop.</value>
+    <comment>Design shop, box before the first visit: heading.</comment>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;Whoever breaks the rules for player designs can be kept from playing.&lt;/font&gt;
+- No characters or titles of other works in a design, its name, tags or text.
+- No logos or trademarks of others.
+- No copies of what makes a brand or a work its own.
+- Nothing that may offend other players.
+- Nothing sexual: people of every age play this game.</value>
+    <comment>Design shop, box before the first visit: the rules. Six lines.</comment>
   </data>
 </root>

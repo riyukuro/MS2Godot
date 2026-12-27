@@ -730,6 +730,18 @@ public class PhonePartsTests
         foreach (var t in p.Texts) Assert.That(kit.Width(t.Text, t.Size), Is.LessThanOrEqualTo(200 - 40));
     }
 
+    /// <summary>A third line only where two would be cut and a third one has room.</summary>
+    [TestCase(330, 200, 3, true), TestCase(330, 110, 2, false), TestCase(700, 200, 2, true)]
+    public void AThirdLineSavesWordsFromBeingCut(int width, int height, int lines, bool whole)
+    {
+        var kit = Kit(Phone);
+        const string label = "P\u00e1gina Inicial do Mercado de Merets";
+        var p = kit.Button("b", new PhoneRect(0, 0, width, height), label, null);
+        Assert.That(p.Texts, Has.Count.EqualTo(lines));
+        Assert.That(string.Join(' ', p.Texts.Select(t => t.Text)) == label, Is.EqualTo(whole));
+        foreach (var t in p.Texts) Assert.That((kit.Width(t.Text, t.Size) <= width - 40, t.Y - kit.Font.Cap(t.Size) / 2 >= 20, t.Y + kit.Font.Cap(t.Size) / 2 <= height - 20), Is.EqualTo((true, true, true)));
+    }
+
     [Test]
     public void LabelsOfARowAreEquallyLarge()
     {

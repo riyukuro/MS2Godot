@@ -21,8 +21,8 @@ namespace Ms2Godot.Movement;
 /// takes the gem's sequences and effects (<see cref="Tombstone.ForGem"/>). The effects the states start
 /// (<see cref="Tombstone.Effects"/>) are kept on this node (FUN_140ae0a90, breakableobject.cpp:797-809: the entity's root
 /// node, object kind 1) and stopped at once when the tomb goes (the destructor, breakableobject.cpp:146-188).
-/// The text keys of the xml beside the kfm (<see cref="KfCompanionKeys"/>) reach the tomb as the sequence passes them (vfunc_1
-/// registers it, breakableobject.cpp:248): the plain tombs' regen shakes the camera as the stone lands (<see cref="FireKeys"/>).
+/// The text keys of the kf and of the xml beside the kfm (<see cref="KfCompanionKeys"/>) reach the tomb as the engine throws them
+/// (vfunc_1 registers it, breakableobject.cpp:248): the plain tombs' regen shakes the camera as the stone lands (<see cref="TakeKeys"/>).
 /// On a window avatar (<see cref="BuildInWindow"/>) the tomb is the item preview's tomb gem: see there.
 /// </summary>
 public sealed partial class PlayerTombstone : Node3D
@@ -44,8 +44,7 @@ public sealed partial class PlayerTombstone : Node3D
     ModelData md;
     string archive, folder;
     Dictionary<string, List<(double time, string text)>> companion;   // the kfm's xml keys by kf name, none without the xml
-    List<(double time, string text)> keys;   // the playing sequence's xml keys, null once all of them fired
-    int keysFired;
+    KeyTrack keys;   // what the player threw, null without one
     readonly List<int> effectIds = new();
     /// <summary>The gems whose missing model was warned about: once per gem, not per death.</summary>
     static readonly HashSet<int> MissingGemWarned = new();
@@ -121,7 +120,7 @@ public sealed partial class PlayerTombstone : Node3D
             var body = builder.Build(md, "Body");
             t.AddChild(body);
             t.player = body.GetNodeOrNull<AnimationPlayer>("Model/AnimationPlayer");
-            if (t.player != null) t.player.AnimationFinished += t.SequenceEnded;
+            if (t.player != null) t.keys = new KeyTrack(t.player);
             FreeControllers.PlayOn(body, packs, builder.Spec, archive, folder, nif, kfm, md);   // the mushroom tomb's ghosts
             // EntityWorldManager::FUN_1411ce7c0's rotation: the gem row's (pc.cpp:4069), else zero
             if (gem?.Data is { } row && row.Rotation != System.Numerics.Vector3.Zero)
@@ -228,6 +227,8 @@ public sealed partial class PlayerTombstone : Node3D
     /// field that holds them is still the session's.</summary>
     public override void _ExitTree()
     {
+        keys?.Dispose();
+        keys = null;
         if (effectIds.Count == 0) return;
         if (window != null)
         {
@@ -256,7 +257,7 @@ public sealed partial class PlayerTombstone : Node3D
                 if (packs.Exists(archive, entry))
                 {
                     var kf = KfAnimation.Read(builder.Spec, packs.Read(archive, entry), seq.Name).On(md, kfm.Root);
-                    a = ClipCache.Build(kf, md);
+                    a = ClipCache.Tell(ClipCache.Build(kf, md), kf, KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, companion));
                     player?.GetAnimationLibrary("").AddAnimation(seq.Name, a);
                 }
             }
@@ -273,45 +274,35 @@ public sealed partial class PlayerTombstone : Node3D
         if (!force && player.CurrentAnimation == key && player.IsPlaying()) return;
         if (force) player.Stop();
         player.Play(key);
-        keys = null;
-        keysFired = 0;
-        companion?.TryGetValue(Path.GetFileNameWithoutExtension(kfm.ByName(name).KfPath.Replace('\\', '/')), out keys);
     }
 
     static readonly List<EffectPart> shakes = new();
 
     /// <summary>
-    /// The xml's text keys the playing sequence passed since the last frame (NiActorManager's text key events, on its update:
-    /// a sequence replaced before that fires none, as the initial one at the entity add). A "bgEffect_" key plays its effect
+    /// The text keys the playing sequence threw since the last frame (NiActorManager's text key events, on its update: a sequence
+    /// replaced before that throws none, as the initial one at the entity add). A "bgEffect_" key plays its effect
     /// (<see cref="BackgroundEffectKey"/>), here the camera shakes only: what the effect draws has no node and lands at the
     /// map's origin, not at the tomb. The shake reaches the players near the tomb (our own choice, see
-    /// <see cref="BackgroundEffectKey.Shakes"/>). No tomb has such a key in a looping sequence, so each fires once per play.
+    /// <see cref="BackgroundEffectKey.Shakes"/>). The "end" key is EndOfSequence (breakableobject.cpp:570), a loop's on every pass.
+    /// A state change not yet played made the ended sequence stale: the client's SetState replaced it at once, so it never ends there.
     /// </summary>
-    void FireKeys()
+    void TakeKeys()
     {
-        if (keys == null) return;
-        double at = player.IsPlaying() ? player.CurrentAnimationPosition : double.MaxValue;
-        for (; keysFired < keys.Count; keysFired++)
+        if (keys is not { Any: true }) return;
+        foreach (var key in keys.Take())
         {
-            var (time, text) = keys[keysFired];
-            if (time > at) return;
+            string text = key.Text;
+            if (text == SequenceKeys.EndText)
+            {
+                if (State.Play == null) State.EndOfSequence((long)Time.GetTicksMsec());
+                continue;
+            }
             if (BackgroundEffectKey.File(text) is not { } file) continue;
             var parts = EffectTable.For(packs).Get(file);
             if (parts == null) continue;
             foreach (var part in BackgroundEffectKey.Shakes(parts, FieldAudio.EffectSkip(packs), Ms2Godot.Net.EffectView.Client(GlobalPosition), Ms2Godot.Net.EffectView.Viewer, EffectRandom.Tick, shakes))
                 Ms2Godot.Net.CameraShakes.Play(parts, part, EffectOwner.OfKind(BackgroundEffectKey.Kind));
         }
-        keys = null;
-    }
-
-    /// <summary>
-    /// EndOfSequence (breakableobject.cpp:570): a clamped (cycle 2) sequence ended. Godot reports only non-looping ends, as the
-    /// actor manager does for clamped sequences. A state change not yet played made the ended sequence stale: the client's
-    /// SetState replaced it at once, so it never ends there.
-    /// </summary>
-    void SequenceEnded(StringName name)
-    {
-        if (State.Play == null) State.EndOfSequence((long)Time.GetTicksMsec());
     }
 
     /// <summary>Whether the model still plays its sequence; false once a clamped one ended (held on its last frame).</summary>
@@ -383,7 +374,7 @@ public sealed partial class PlayerTombstone : Node3D
             if (!State.KeepFor(pcDead) || pc == null || !IsInstanceValid(pc)) { QueueFree(); return; }
             Follow(false);
         }
-        FireKeys();
+        TakeKeys();
         State.Update((long)Time.GetTicksMsec());
         if (State.Play != null) { Play(State.Play, State.PlayForce); State.Played(); }
         if (State.Effects.Count > 0) StartEffects();

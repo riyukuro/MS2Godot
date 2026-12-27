@@ -73,7 +73,7 @@ public partial class Player
     /// that emotion's end in 0x9b shows the result (FUN_140b87e00) and moves to 0x9c; in 0x9c to 0x9d and StateIdle; without
     /// the event StateIdle.
     /// </summary>
-    void RpsUpdate(float dt)
+    void RpsUpdate()
     {
         kVel = Vector3.Zero;
         var partner = CouplePartner?.Invoke(Rps.Partner);
@@ -98,7 +98,7 @@ public partial class Player
         string anim = string.IsNullOrEmpty(Rps.Action) ? null : EmotionCast.Animation(FaceEmotion?.Group, Rps.Action, 0);
         if (anim == null) return;
         PlayEmotion(anim, false);
-        if (!EmotionSequenceEnded(dt) || Anims?.Sequence(anim) != CurrentAnim) return;
+        if (!bodyKeys.EndedNow || Anims?.Sequence(anim) != CurrentAnim) return;
         var game = RpsGame?.Invoke();
         if (game == null) { LeaveRps(); return; }
         switch (Rps.Sub)

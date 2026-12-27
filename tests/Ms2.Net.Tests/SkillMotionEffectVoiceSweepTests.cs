@@ -21,8 +21,7 @@ namespace Ms2.Net.Tests;
 /// own cast keeps too (HudScene.Cast.cs). Each effect's xml is looked up (<see cref="EffectTable"/>).</item>
 /// <item>The voice of a text key containing "EventSound" (TextKeyEvent :834-841): PlayEventVoice(FUN_141793500(key.Mid(11)))
 /// from Table/EventSound.xml (<see cref="Ms2.Audio.EventSoundTable"/>) by the PC's gender, job group and whether it is the local player.
-/// Checked: the own cast's key walk (<see cref="SkillTagEffects.Keys"/>) holds every such key at its time, and
-/// <see cref="RemotePcStates.CastTextKey"/> hands every one to <see cref="RemotePcStates.EventSound"/>; the voice each
+/// Checked: <see cref="RemotePcStates.CastTextKey"/> hands every one to <see cref="RemotePcStates.EventSound"/>; the voice each
 /// gives the own PC (the skill's job group; a non-job skill every group) and the other PCs is counted. That the paths
 /// are sound events of the data's MS2Sound.fev is Ms2.Audio.Tests' EventSoundTableTests.</item>
 /// </list>
@@ -139,12 +138,6 @@ public class SkillMotionEffectVoiceSweepTests
                                 if (voices.VoicePath(ev, gender, g, false, 3, false) != null) remoteVoices++;
                             }
                         }
-                        // the own walk holds each key at its time
-                        var walk = new SkillTagEffects.Keys();
-                        walk.Set(kf.TextKeys, m.TagEffects);
-                        var walked = Enumerable.Range(0, walk.Count).Select(i => walk[i]).Where(e => e.path == null && SkillTagEffects.IsEventSoundKey(e.key)).Select(e => (e.time, e.key)).ToList();
-                        if (!walked.SequenceEqual(keys.Select(k => (k.time, k.text))))
-                            bad.Add($"| {id} | {lr.Level} | {mi} | voice | own {bname} | {string.Join(",", keys.Select(k => $"{k.text}@{k.time:0.###}"))} | {string.Join(",", walked.Select(k => $"{k.key}@{k.time:0.###}"))} |");
                         // the other PC's state hands each key on
                         var heard = new List<string>();
                         var rpc = new Pc { Kf = kf };

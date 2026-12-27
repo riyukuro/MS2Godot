@@ -93,6 +93,26 @@ turn or place the playing sequence does not key, since what it keeps depends on 
 A mount somebody gets on in view is read by workers (`RemoteLayer.RidePrep.cs`): the ride on, and the records after it, wait the few
 frames until model, textures and the rider's sequences are here. The own mount is read while its summon runs.
 
+### Text keys
+
+A kf names moments of its sequence: a step's sound, an attack, an effect, a face, the "end". The engine tells them
+(`get_event_api`, patches 0102 to 0105; C#: `NativeEvents.cs`), by the original's rule: the keys after the last time up to the new one,
+those at 0 with an activation, a loop's rest, its whole passes and the head of the new one, however long the frame was; a sequence
+that fades out goes on telling until it is gone. No C# code follows a clip's time to find one.
+
+* **Two clocks.** A body with an `AnimationPlayer` has a `KeyTrack` that listens to it; the keys are bound to the clip
+  (`ClipCache.Tell`). Npcs, pets and animated furniture have no player: their tracks run by a clock of their own, all of them stepped in one
+  call a frame (`KeyClocks.Step`).
+* **Nothing where nothing happens.** The keys lie in shared memory: `Any` and `Take` make no call, and a body whose clip names no moment
+  costs none.
+* **Who takes them.** `SequenceKeys` says which play a key belongs to and when the sequence played last has ended; a state that ends with its
+  sequence asks for `EndedNow`, not for a length. A loop ends once a pass, as in the original. The own body takes its keys at the top of its
+  step, other players in `BodyKeys`, npcs in `NpcLayer.StepNpcKeys`, each before its state is moved on.
+* **A paused body** (`AnimationPlayer.Active = false`) tells nothing and goes on where it stood.
+* **The state of a player in one call.** `KeyTrack.State` gives clip, position, length, speed and whether it plays; the poses of mounts and other
+  players read it once a frame.
+* Checked by `tests/native_events.tscn` (the rule), `movement_states`, `remote_couple_end`, `reactor_layer` and `furniture_move` (states that end).
+
 ### Gear put on in view
 
 A player who puts something on whose model is not here goes on in the old look for the few frames the workers need
@@ -163,7 +183,8 @@ exists in C# any more, unless code asks for one (`ModelMesh.Positions` and the o
 * The pose module needs a place in the frame (after the game's step, before the draw) and a texture the render thread fills
   without a copy; the nif module packs a surface with the engine's own function. An extension reaches the first only through
   Godot's public callbacks and the second not at all.
-* Both are new folders under `modules/`: they change no line of the engine, so an engine update has nothing to merge. What can break
+* Both are new folders under `modules/`. One place of the engine calls them, a hook in `AnimationPlayer` for the text keys (patch 0102); an engine
+  update has nothing else to merge. What can break
   are the few engine functions they call, and the compiler says so.
 * Both parts that hold the formats (`ms2_pose_core`, `ms2_nif_core`) do not include any engine header; they build alone, and the checks
   against the C# readers run on them without the engine.

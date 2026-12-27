@@ -13,7 +13,7 @@ public class NpcCastLoopTests
 
     /// <summary>Runs the loop from 0 at 60 frames a second: the clock time the sequence passes <paramref name="endKey"/> with no
     /// repeat left, and the rounds it played.</summary>
-    static (double end, int rounds) Run(NpcCastLoop loop, float speed, float endKey)
+    static (double end, int rounds) Run(CastClock loop, float speed, float endKey)
     {
         int rounds = 0;
         double seqStart = 0;
@@ -28,7 +28,7 @@ public class NpcCastLoopTests
 
     [Test] public void TheLoopCountPlaysTheLoopThatManyTimesMore()
     {
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         l.Begin(2, false, 0, 0f, 1f, 0.2f, 0.6f);
         Assert.That(l.HoldsEnd, Is.True);
         var (end, rounds) = Run(l, 1f, 1f);
@@ -40,7 +40,7 @@ public class NpcCastLoopTests
     [Test] public void TheSequencesEndTurnsTheLoopOnOnceNoRepeatIsLeft()
     {
         // EndOfSequence (stateskill.cpp:1054-1070): a repeat left returns first (:1056-1060), else m_bLoop on (:1066)
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         l.Begin(1, false, 0, 0f, 1f, 0.2f, 0.6f);
         Assert.That((l.EndOfSequence(), l.Loop.Loop), Is.EqualTo((false, false)), "a repeat left");
         Run(l, 1f, 1f);
@@ -49,7 +49,7 @@ public class NpcCastLoopTests
 
     [Test] public void TheSpeedScalesTheLoop()
     {
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         l.Begin(1, false, 0, 0f, 2f, 0.2f, 0.6f);
         var (end, rounds) = Run(l, 2f, 1f);
         Assert.That(rounds, Is.EqualTo(1));
@@ -59,7 +59,7 @@ public class NpcCastLoopTests
     [Test] public void ANextRoundTakesTheSpeedOfThatTime()
     {
         // stateskill.cpp:902: the loopend branch reads GetMotionSpeedScale again; the attack speed doubled since the entry
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         l.Begin(1, false, 0, 0f, 1f, 0.2f, 0.6f);
         float to = -1f; double now = 0;
         while (to < 0f && now < 2) { now += Dt; to = l.Step(now, (uint)(long)(now * 1000), 2f); }
@@ -74,7 +74,7 @@ public class NpcCastLoopTests
 
     [Test] public void AChargingSkillLoopsTwentyTimesMoreForAnNpc()
     {
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         l.Begin(0, true, 0, 0f, 1f, 0.2f, 0.6f);
         Assert.That(l.Loop.Repeat, Is.EqualTo(0x14));
         Assert.That(Run(l, 1f, 1f).rounds, Is.EqualTo(0x14));
@@ -82,7 +82,7 @@ public class NpcCastLoopTests
 
     [Test] public void NoLoopCountPlaysTheLoopOnce()
     {
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         l.Begin(0, false, 0, 0f, 1f, 0.2f, 0.6f);
         Assert.That(l.HoldsEnd, Is.False);
         var (end, rounds) = Run(l, 1f, 1f);
@@ -92,7 +92,7 @@ public class NpcCastLoopTests
 
     [Test] public void ASequenceWithoutTheKeysHoldsTheEndWhileARepeatIsLeft()
     {
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         l.Begin(3, false, 0, 0f, 1f, -1f, -1f);
         Assert.That(Run(l, 1f, 1f).end, Is.EqualTo(-1), "the repeats are never used");
         l.Begin(3, false);
@@ -101,7 +101,7 @@ public class NpcCastLoopTests
 
     [Test] public void ALateLoopEndStartsTheNextRoundThatFarIn()
     {
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         l.Begin(1, false, 0, 0f, 1f, 0.2f, 0.6f);
         Assert.That(l.Step(0.21, 210), Is.EqualTo(-1f), "loopstart");
         Assert.That(l.Loop.InLoop, Is.True);
@@ -115,7 +115,7 @@ public class NpcCastLoopTests
 
     [Test] public void APlayThatWentOnDoesNotThrowTheKeysItPassed()
     {
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         l.Begin(1, false, 10, 0.3f, 1f, 0.2f, 0.6f);
         l.Step(10.1, 10100);
         Assert.That(l.Loop.InLoop, Is.False, "loopstart was before the position the play went on from");
@@ -149,7 +149,7 @@ public class NpcCastLoopTests
     static List<string> Walk(int loopCount, float position, double duration, float speed = 1f)
     {
         var rec = new Rec();
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         l.Begin(loopCount, false, 0, position, speed, NpcCastLoop.KeyTime(Seq, "loopstart"), NpcCastLoop.KeyTime(Seq, "loopend"),
             Seq, duration, Tags, null, rec, 7);
         Run(l, speed, 0.6f);
@@ -186,7 +186,7 @@ public class NpcCastLoopTests
 
     [Test] public void NoSinkOrNoKeysStillLoops()
     {
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         l.Begin(1, false, 0, 0f, 1f, 0.2f, 0.4f, Seq, 1.0, Tags, new[] { "fx_b" }, null, 7);
         var (_, rounds) = Run(l, 1f, 0.6f);
         Assert.That(rounds, Is.EqualTo(1));
@@ -204,10 +204,10 @@ public class NpcCastLoopTests
     }
 
     static List<(int attack, double at)> Fire(List<(double, string)> keys, string[] points, float speed = 1f, int loopCount = 0,
-        double duration = 10, bool chargingSkill = false, NpcCastLoop l = null)
+        double duration = 10, bool chargingSkill = false, CastClock l = null)
     {
         var shots = new Shots();
-        l ??= new NpcCastLoop();
+        l ??= new CastClock();
         l.Begin(loopCount, chargingSkill, 0, 0f, speed, NpcCastLoop.KeyTime(keys, "loopstart"), NpcCastLoop.KeyTime(keys, "loopend"),
             keys, duration, null, points, shots, 3);
         double seqStart = 0;
@@ -293,10 +293,10 @@ public class NpcCastLoopTests
     {
         // the attack's point sets m_bLoop only for a charging skill (m_b111) with no repeat left (:981-982); an npc's has 0x14
         var keys = new List<(double, string)> { (0.2, "Hit_01"), (0.5, "end") };
-        var l = new NpcCastLoop();
+        var l = new CastClock();
         Assert.That(Attacks(Fire(keys, new[] { "Hit_01" }, chargingSkill: true, l: l)), Is.EqualTo(new[] { 0 }));
         Assert.That(l.Loop.Loop, Is.False, "a charging skill's npc cast has its 0x14 repeats left (m_nRepeat not 0)");
-        var plain = new NpcCastLoop();
+        var plain = new CastClock();
         Assert.That(Attacks(Fire(keys, new[] { "Hit_01" }, l: plain)), Is.EqualTo(new[] { 0 }));
         Assert.That(plain.Loop.Loop, Is.False, "not a charging skill");
     }

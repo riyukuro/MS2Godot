@@ -120,6 +120,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     /// <summary>A click on row <paramref name="row"/>: the list's selectedIndex set as CLIK's itemClick sets it (INDEX_CHANGE -> onChangeCharacter).</summary>
     public void SelectRow(int row)
     {
+        if (controller?.Native is { } n) { n.Pick(row); return; }
         if (controller?.Host is not { } h || h.Get(h.Entity, "m_charlist") is not { } list) return;
         h.Set(list, "selectedIndex", row);
     }
@@ -128,6 +129,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     public bool PadStepRow(int delta)
     {
         if (!ListReady || delta == 0) return false;
+        if (controller.Native is { } n) return n.Step(Math.Sign(delta));
         int slots = controller.Characters.Count < controller.CharacterLimit
             ? controller.Characters.Count + 1
             : controller.Characters.Count;
@@ -144,10 +146,20 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     /// stage at UiScale.For of the window), for a scripted mouse click; null without that row.</summary>
     public Vector2? RowPoint(int row)
     {
+        if (controller?.Native != null)
+            return dialog?.View?.Native switch
+            {
+                Native.CharacterListCanvas c => c.RowPoint(row),
+                Native.PhonePageCanvas { Page: Ms2.Ui.Hud.PhoneCharacterListWindow p } => p.PointOf(row) is { } at ? new Vector2(at.X, at.Y) : null,
+                _ => null,
+            };
         if (controller?.Host is not { } h || h.Invoke(h.Entity, "getCharacterRenderer", row) is not Ms2.Avm2.Flash.AsDisplayObject r) return null;
         var b = r.GetBounds(null);
         return UiScale.MovieOrigin + new Vector2((float)(b.X + b.W / 2), (float)(b.Y + b.H / 2)) * UiScale.For(GetViewport().GetVisibleRect().Size);
     }
+
+    /// <summary>The window point on the picked row's arrow in the list drawn by the engine, for a scripted click; null where it cannot be pressed.</summary>
+    internal Vector2? ArrowPoint(bool down) => (dialog?.View?.Native as Native.CharacterListCanvas)?.ArrowPoint(down);
 
     /// <summary>The movie's OnGameStart for character <paramref name="sn"/>, as its Start button sends it (clickStart), for scripted
     /// runs: also while a selection is being handled, when the movie's own button takes no mouse. False while the scene has no
@@ -155,7 +167,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     public bool SendGameStart(string sn) => controller?.Host?.Entity != null && controller.OnCallback("OnGameStart", new object[] { sn });
 
     /// <summary>The movie's Start button (onClickStart), as a click on it.</summary>
-    public void ClickStart() { if (controller?.Host is { } h) h.Invoke(h.Entity, "onClickStart", (object)null); }
+    public void ClickStart() { if (controller?.Native is { } n) n.Start(); else if (controller?.Host is { } h) h.Invoke(h.Entity, "onClickStart", (object)null); }
 
     public override void _EnterTree()
     {
@@ -192,18 +204,31 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
             burningSession.LobbyMap.Changed -= OnLobbyMapChanged;
         }
         burningSession = null;
-        // the list's own art is not kept past the scene (what the HUD asks later is its own)
-        assets?.ReleaseKeptAtlases();
-        base._ExitTree();
+        base._ExitTree();       // the art stays for the lobby's next scene; the field lets go of it (LobbyArt.Release)
     }
 
-    void OnStreamerModeChanged(bool _)
+    /// <summary>The names are drawn when the rows are filled; what is picked or asked of the server stays.</summary>
+    void OnStreamerModeChanged(bool _) => ListAgain(true);
+
+    /// <summary>The option "Original windows" or the screen changed: the open list in the window that is chosen now, with everything it had
+    /// under way. A list that is leaving, or that waits for its next scene, stays: that scene opens the chosen one.</summary>
+    void DrawingChanged()
     {
-        if (!IsInsideTree() || layer == null || controller == null) return;
-        dialog?.QueueFree();
-        BuildList(false, false);
-        controller.FadeInComplete();
+        ListAgain();
+        NoticeAgain();
     }
+
+    void ListAgain(bool always = false)
+    {
+        if (!IsInsideTree() || layer == null || controller is not { Occupied: false } old || dialog == null || !IsInstanceValid(dialog)) return;
+        if (!always && !LobbyArt.Outdated(dialog, WindowLook, GetWindow())) return;
+        bool input = old.InputOn;
+        carried = old;
+        dialog.QueueFree();
+        BuildList(true, false);
+        if (input) controller.FadeInComplete();
+    }
+    void QueueDrawingChanged() => Callable.From(DrawingChanged).CallDeferred();
 
     /// <summary>UICharacterListDialog's UIUGCEventDispatcher listener (<see cref="CharacterListController.OnProfileImage"/>):
     /// the character's row gets GetProfileImagePath(key, 1).</summary>
@@ -265,7 +290,8 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         this.builder = builder;
         PlaceLobby(map);
         GD.Print($"character select: field {fieldName} (map {mapId})");
-        assets = new UiAssets(packs);
+        assets = LobbyArt.Assets(packs);
+        LobbyArt.Prepare(packs, GetWindow());
         data = new LobbyCharacterData(packs, assets.Language);
         StubCharacterList.Dress(packs, Flow.Session.List());
         layer = new CanvasLayer { Name = "UI" };
@@ -275,11 +301,15 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         // entered; a map change keeps the open dialog (only the field is loaded again)
         bool reselect = reselecting;
         reselecting = false;
-        bool popup = !reselect && (shotDir == null || enterShots);
+        // the engine's list needs no first frame to open in: it is there as soon as the characters are
+        bool popup = !reselect && (shotDir == null || enterShots) && OptionArt.MovieChosen;
         PreviewSelected();
         if (!popup) BuildList(reselect, false);
-        var fade = AddCrossfade(reselect ? null : EnterFrom);
-        EnterFrom = null;
+        // the previous map or the login backdrop over the new field, under the dialog
+        var from = fadeFrom ?? (reselect ? null : EnterFrom);
+        fadeFrom = null;
+        if (from == enterFrom) enterFrom = null; else EnterFrom = null;
+        var fade = KeptFrame.Over(this, layer.Layer - 1, from);
         StartAfterFirstFrame(popup, fade);
         // the client sizes every movie to the back buffer: on a window resize the open dialogs align again
         // (UIDialog::vfunc_43 -> alignment), as on the login screen
@@ -302,7 +332,8 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         if (!IsInsideTree()) return;
         var window = GetViewport().GetVisibleRect().Size;
         dialog?.Relayout(window);
-        if (loginNotice != null && IsInstanceValid(loginNotice)) loginNotice.Relayout(window);
+        loginNotice?.Relayout(window);
+        DrawingChanged();       // a phone's page is laid out for one screen
     }
 
     /// <summary>
@@ -315,7 +346,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     {
         controller = NewController(assets, uiPacks ?? packs, data, Flow.Session.List(), limitArg);
         SeedSaved();
-        if (reselect && carried != null) controller.CarryFrom(carried);
+        if (reselect && carried != null) controller.CarryFrom(carried, Flow.Session.SelectedIndex);
         else { controller.SavedSn = lastSn; controller.SavedName = lastName; }
         carried = null;
         controller.Previewed(previewSn);
@@ -358,7 +389,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
             controller.UserValues = live.UserValues;
             controller.BurningLevelupPick += id => Net.LiveSession.Instance?.SendLobby(new Ms2.Net.Packets.BurningLevelupPickRequest(id));
         }
-        dialog = OpenList(assets, controller, GetViewport().GetVisibleRect().Size);
+        dialog = OpenList(assets, controller, GetViewport().GetVisibleRect().Size, GetWindow(), DrawingChanged);
         // FUN_1412761e0(m_30, 0) (HidePopups, OnSelectCharacter) takes the mouse from the whole dialog; the runtime's hit test still
         // targets a mouse-enabled child under a root with mouseChildren and mouseEnabled off (as3-runtime-gaps.md), so the view
         // takes no mouse while the dialog's input is off: a row click after Start would move the list's highlight
@@ -366,7 +397,8 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         dialog.View.Blocked = () => c.Host?.Entity != null && !c.InputOn;
         layer.AddChild(dialog);
         if (!popupPlays) dialog.Step(PopupFrames);
-        if (LoginNoticeRunning()) OpenLoginNotice();   // OnLoadComplete (uicharacterlistdialog.cpp:709-710)
+        if (loginNotice != null) layer.MoveChild(loginNotice, -1);      // it stands over the list, also over one built anew
+        else if (!noticeShown && LoginNoticeRunning()) OpenLoginNotice();   // OnLoadComplete (uicharacterlistdialog.cpp:709-710)
         if (pendingBurningPopup is long pick)
         {
             pendingBurningPopup = null;
@@ -379,6 +411,8 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     void OnBurningLevelupPicked(long id) => controller?.OnBurningLevelupRewardTaken(id);
 
     MovieDialog loginNotice;
+    /// <summary>The notice comes once with the list: one the player closed stays closed when the list is only drawn another way.</summary>
+    bool noticeShown;
 
     /// <summary>IsBurningLevelupEventRunning (@0x1418ed650): the lobby holds the login notice event and the attend table's kind 900 is not true.</summary>
     static bool LoginNoticeRunning() =>
@@ -387,15 +421,16 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
 
     /// <summary>CUIService::OpenDialog(0x4f2a): one notice at a time (an open dialog is not loaded again). Its create button opens the
     /// character create (0x4eea) as the list's own Create does, and its load sends NoticeDialog to the login server.</summary>
-    void OpenLoginNotice()
+    void OpenLoginNotice(bool again = false)
     {
-        if (loginNotice != null && IsInstanceValid(loginNotice)) return;
-        var c = new Ms2.Ui.Hud.LoginNoticeController { Send = pk => Net.LiveSession.Instance?.SendLobby(pk) };
+        if (loginNotice != null) return;
+        var c = new Ms2.Ui.Hud.LoginNoticeController();
+        if (!again) c.Send = pk => Net.LiveSession.Instance?.SendLobby(pk);
         c.OpenDialog += id =>
         {
             if (id == Ms2.Ui.Hud.LoginNoticeController.CreateDialogId) UiBridge.Raise(UICharacterListDialogContract.Movie, UICharacterListDialogContract.ToHost.OnCreatePC);
         };
-        var m = new MovieDialog(assets, c, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), GetViewport().GetVisibleRect().Size);
+        var m = LobbyArt.Open(NoticeLook, assets, c, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), GetViewport().GetVisibleRect().Size, GetWindow(), NoticeAgain);
         c.Unloaded += () =>
         {
             m.Host.Unload();
@@ -403,7 +438,29 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
             if (loginNotice == m) loginNotice = null;
         };
         loginNotice = m;
+        noticeShown = true;
         layer.AddChild(m);
+    }
+
+    /// <summary>The notice's window: the engine's, the phone's page, or the client's movie.</summary>
+    internal static readonly LobbyLook NoticeLook = new(Native.LoginNoticeCanvas.Movie, Native.LoginNoticeCanvas.Ask, Ms2.Ui.Hud.PhoneLoginNoticeWindow.LayoutWidth,
+        static (c, d) =>
+        {
+            var host = new Ms2.Ui.Hud.LoginNoticeWindowHost((Ms2.Ui.Hud.LoginNoticeController)c);
+            d.Show = (image, missing) => new Native.LoginNoticeCanvas(host, d.Assets, d.Art, image, missing);
+            return host;
+        },
+        static (c, kit) => Ms2.Ui.Hud.PhoneLoginNoticeWindow.For((Ms2.Ui.Hud.LoginNoticeController)c, kit));
+
+    /// <summary>The open notice in another window: the player's choice or the screen changed, or a picture was missing. The server hears of
+    /// one notice only.</summary>
+    void NoticeAgain()
+    {
+        if (!IsInsideTree() || loginNotice is not { } old || !LobbyArt.Outdated(old, NoticeLook, GetWindow())) return;
+        loginNotice = null;
+        old.Host.Unload();
+        old.QueueFree();
+        OpenLoginNotice(again: true);
     }
 
     FrontEndOptions options;
@@ -417,6 +474,7 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         if (options == null)
         {
             AddChild(options = new FrontEndOptions(assets, global::Ms2Godot.Flow.GameFlow.SceneIdFor(global::Ms2Godot.Flow.GameFlow.State.Lobby)));
+            options.WindowsChanged = QueueDrawingChanged;
         }
         options.Open();
     }
@@ -491,12 +549,21 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         return c;
     }
 
-    /// <summary>The movie for <paramref name="controller"/>, with the translated UI code when it is built.</summary>
-    public static MovieDialog OpenList(UiAssets assets, CharacterListController controller, Vector2 window)
+    /// <summary>The list's window: the engine's, the phone's page, or the client's movie.</summary>
+    internal static readonly LobbyLook WindowLook = new(Native.CharacterListCanvas.Movie, Native.CharacterListCanvas.Ask, Ms2.Ui.Hud.PhoneCharacterListWindow.LayoutWidth,
+        static (c, d) =>
+        {
+            var host = new Ms2.Ui.Hud.CharacterListWindowHost((CharacterListController)c);
+            d.Show = (image, missing) => new Native.CharacterListCanvas(host, d.Assets, d.Art, image, missing);
+            return host;
+        },
+        static (c, kit) => Ms2.Ui.Hud.PhoneCharacterListWindow.For((CharacterListController)c, kit));
+
+    /// <summary>The dialog for <paramref name="controller"/> in the window the player chose.</summary>
+    internal static MovieDialog OpenList(UiAssets assets, CharacterListController controller, Vector2 size, Window window, Action again)
     {
-        if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the character list runs interpreted");
         var model = StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language)) { OpenExternalWeb = WebBrowser.OpenExternal });
-        return new MovieDialog(assets, controller, model, window);
+        return LobbyArt.Open(WindowLook, assets, controller, model, size, window, again);
     }
 
     /// <summary>The select preview's equipment applier. The preview is a full MyPC (unit_14107ac30_tcreatecharinfo.cpp:364-439),
@@ -556,10 +623,19 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     }
 
     /// <summary>The frame on screen when the map changes; the next scene fades it out over its own first frames.</summary>
-    static ImageTexture fadeFrom;
+    static Texture2D fadeFrom;
     static bool reselecting;
     /// <summary>The login backdrop the select scene is entered from (set by the flow); the new field fades in over it.</summary>
-    public static ImageTexture EnterFrom;
+    public static Texture2D EnterFrom
+    {
+        get => enterFrom;
+        set
+        {
+            if (enterFrom != value) KeptFrame.Drop(enterFrom);
+            enterFrom = value;
+        }
+    }
+    static Texture2D enterFrom;
     /// <summary>Crossfade length, from the restored client's 10 fps strip of a job change (about 0.4-0.5 s).</summary>
     const double CrossfadeSeconds = 0.45;
 
@@ -572,30 +648,45 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     {
         int transition = Flow.GameFlow.Transition;
         if (hold) Flow.GameFlow.SceneLeaving = true;
-        Image image = null;
+        Texture2D picture = null;
         bool here;
-        try { image = await CaptureField(this); }
+        try { picture = await KeptFrame.OfField(this); }
         finally
         {
             here = Flow.GameFlow.Transition == transition;
             if (hold && here) Flow.GameFlow.SceneLeaving = false;
         }
         // freed or left during the wait (DrawnFrame.Next), or on the way into another scene, which a reload would replace
-        if (!here || !IsInstanceValid(this) || !IsInsideTree()) return;
-        fadeFrom = image != null ? ImageTexture.CreateFromImage(image) : null;
+        if (!here || !IsInstanceValid(this) || !IsInsideTree()) { KeptFrame.Drop(picture); return; }
+        KeptFrame.Drop(fadeFrom);
+        fadeFrom = picture;
         reselecting = true;
         Reload();
     }
 
     /// <summary>
-    /// The field alone as the camera sees it: the dialog stays on screen over the crossfade, so the kept frame must not
-    /// hold it (a frame with the dialog showed through the new, translucent dialog: the old row's swap arrows stayed as
-    /// a faint pair). One render of the same world through a copy of the camera, in a viewport the size of the window,
-    /// made under <paramref name="host"/>; null when no frame could be drawn.
+    /// The field alone as the camera sees it, read into memory (a screenshot's file, a check); a picture that is only shown again is kept with
+    /// <see cref="KeptFrame"/>. Null when no frame could be drawn.
     /// </summary>
     internal static async Task<Image> CaptureField(Node host)
     {
-        var vp = host.GetViewport();
+        if (AddFieldView(host, host.GetViewport()) is not { } sub) return null;
+        // read once a frame queued after the viewport was made is drawn (DrawnFrame): at the next post-draw signal the
+        // viewport had never been drawn, and its texture held old video memory (GitHub issue #172); none drawn, no picture
+        bool drawn = await DrawnFrame.Next(host.GetTree());
+        // a viewport out of the tree is inactive (SubViewport's exit-tree turns it off) and was not drawn
+        var image = drawn && IsInstanceValid(sub) && sub.IsInsideTree() ? sub.GetTexture().GetImage() : null;
+        if (IsInstanceValid(sub)) sub.QueueFree();
+        return image;
+    }
+
+    /// <summary>
+    /// One render of <paramref name="vp"/>'s world through a copy of its camera, in a viewport the size of the window made under
+    /// <paramref name="under"/>: the dialog stays on screen over the crossfade, so the kept frame must not hold it (a frame with the dialog
+    /// showed through the new, translucent dialog: the old row's swap arrows stayed as a faint pair). Null without a camera.
+    /// </summary>
+    internal static SubViewport AddFieldView(Node under, Viewport vp)
+    {
         if (vp.GetCamera3D() is not { } cam) return null;
         var sub = new SubViewport
         {
@@ -614,16 +705,10 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         // the field backdrop (FieldBackdrop) is a canvas layer of the window, which the environment draws as the 3D
         // background; the copy viewport has its own canvas, so it gets a copy of those layers (without, the sky was the empty clear colour)
         FieldBackdrop.CopyLayers(vp, sub, cam.Environment ?? vp.World3D?.Environment);
-        host.AddChild(sub);
+        under.AddChild(sub);
         copy.GlobalTransform = cam.GlobalTransform;
         copy.Current = true;
-        // read once a frame queued after the viewport was made is drawn (DrawnFrame): at the next post-draw signal the
-        // viewport had never been drawn, and its texture held old video memory (GitHub issue #172); none drawn, no fade
-        bool drawn = await DrawnFrame.Next(host.GetTree());
-        // a viewport out of the tree is inactive (SubViewport's exit-tree turns it off) and was not drawn
-        var image = drawn && IsInstanceValid(sub) && sub.IsInsideTree() ? sub.GetTexture().GetImage() : null;
-        if (IsInstanceValid(sub)) sub.QueueFree();
-        return image;
+        return sub;
     }
 
     /// <summary>Ours: a language switch from the options builds the scene again in the new language, the selection kept and
@@ -641,28 +726,6 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     }
 
     double fadeStart = -1;
-    /// <summary>
-    /// The kept frame (the previous map, or the login backdrop) over the new field, under the dialog: the restored client
-    /// crossfades the old map or the login background into the new map with no black frame.
-    /// </summary>
-    TextureRect AddCrossfade(ImageTexture enter)
-    {
-        var from = fadeFrom ?? enter;
-        fadeFrom = null;
-        if (from == null) return null;
-        var top = new CanvasLayer { Name = "Crossfade", Layer = layer.Layer - 1 };
-        var rect = new TextureRect
-        {
-            Texture = from, Size = GetViewport().GetVisibleRect().Size,
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        rect.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);     // it follows the window's size
-        top.AddChild(rect);
-        AddChild(top);
-        return rect;
-    }
-
     /// <summary>
     /// The popup and the crossfade start once the new scene has been drawn: the frame that builds the field takes long,
     /// and its time would otherwise be taken off the start of both.
@@ -688,6 +751,13 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
     {
         FrontEndPadWatch.OnInput(this, e);
         if (controller == null) return;
+        // the open notice is closed by Escape, as every dialog of the client is; a box over it takes the key first
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && loginNotice is { } notice && MovieDialog.IsViewShown(notice)
+            && MessageBoxLayer.Instance?.Drawn != true && notice.Host.Controller is Ms2.Ui.Hud.LoginNoticeController n && n.EscapeKey())
+        {
+            GetViewport()?.SetInputAsHandled();
+            return;
+        }
         TurnPreviewInput(e);   // GitHub issue #54
         // the answer may change the scene at once (OnCreatePC / OnGameStart): this one is then out of the tree
         var vp = GetViewport();

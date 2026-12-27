@@ -64,7 +64,9 @@ public partial class RemoteSyncCheck : Node3D
             return pc;
         }
         stone = Make("Stone", new Vector3(0, 25, 0), stoneFx);
-        var castAnim = ClipCache.Build(builder.LoadKf($"female/{CastSeq}.kf"), md);   // by its kf's cycle, as the game's cast clips
+        var castKf = builder.LoadKf($"female/{CastSeq}.kf");
+        var castAnim = ClipCache.Build(castKf, md);   // by its kf's cycle and with its text keys, as the game's cast clips
+        ClipCache.Tell(castAnim, castKf);
         wet = Make("Wet", new Vector3(3000, 25, 0), wetFx);
         cast = "cast_" + CastSeq;
         wet.Anim.GetAnimationLibrary("").AddAnimation(cast, castAnim);
@@ -102,6 +104,7 @@ public partial class RemoteSyncCheck : Node3D
         frame++;
         if (frame == 3) { stone.Spawn(); wet.Spawn(); }
         if (frame < 3) return;
+        stone.TakeKeys(); wet.TakeKeys();
         stone.Tick(Dt); wet.Tick(Dt);
         RestartCheck();
         switch (frame)

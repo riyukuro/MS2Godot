@@ -279,6 +279,9 @@ public sealed partial class Mount
         return m;
     }
 
+    /// <summary>The text keys of the mount's sequences, for its body (<see cref="Player"/>'s MountTextKeys) and a cast while riding.</summary>
+    public readonly SequenceKeys Keys = new();
+
     /// <summary>The seconds a mount's sequence blends in over.</summary>
     const float Blend = 0.15f;
     readonly Dictionary<string, StringName> animNames = new(StringComparer.Ordinal);
@@ -296,8 +299,16 @@ public sealed partial class Mount
         Anim.SpeedScale = 1f;
         if (restart && same) Anim.Seek(0, true);
         Current = key;
+        Keys.Begun(Anim, key);
         Begun(key, Blend);
         return true;
+    }
+
+    /// <summary>It stands in a preview (AvatarRidee::vfunc_12, AvatarPet::vfunc_12): Idle_A, and nobody takes its text keys, so none are kept.</summary>
+    public void StandIdle()
+    {
+        PlaySequence("Idle_A");
+        Keys.Dispose();
     }
 
     /// <summary>
@@ -317,6 +328,7 @@ public sealed partial class Mount
         Anim.SpeedScale = 1f;
         if (restart && same) Anim.Seek(0, true);
         Current = key;
+        Keys.Begun(Anim, key);
         Begun(key, Blend);
         return true;
     }
@@ -408,6 +420,7 @@ public sealed partial class Mount
         if (again) Anim.Seek(0, true);
         Anim.SpeedScale = 1f;
         Current = key;
+        Keys.Begun(Anim, key);
         Begun(key, forced ? 0 : Blend);
     }
     readonly Dictionary<string, List<(double time, string text)>> textKeys = new(StringComparer.Ordinal);
@@ -439,15 +452,16 @@ public sealed partial class Mount
         var clips = posed != null ? shared.PoseClips : shared.Clips;
         if (!clips.TryGetValue(clipKey, out var made))
         {
-            if (posed == null && shared.Keys.Remove(clipKey, out var keys)) made = ClipCache.Build(keys, md);
-            else if (posed != null && shared.Read.Remove(clipKey, out var read)) made = ClipCache.Build(read, md, bones: false);
+            KfAnimation of;
+            if (posed == null && shared.Keys.Remove(clipKey, out var keys)) (made, of) = (ClipCache.Build(keys, md), keys.Kf);
+            else if (posed != null && shared.Read.Remove(clipKey, out var read)) made = ClipCache.Build(of = read, md, bones: false);
             else
             {
                 if (ReadSequence(packs, mb.Spec, archive, kfmEntry, kfm, md, seq, XmlKeys(), posed?.Bake) is not { } s) return null;
                 if (s.Keys.Count > 0) KeyCache[clipKey] = s.Keys;
-                made = ClipCache.Build(s.Kf, md, bones: posed == null);
+                made = ClipCache.Build(of = s.Kf, md, bones: posed == null);
             }
-            clips[clipKey] = made;
+            clips[clipKey] = ClipCache.Tell(made, of, KeyCache.GetValueOrDefault(clipKey));
         }
         lib.AddAnimation(key, made);
         if (posed != null) poseSeqs[key] = (kfm.ByName(seq).Id, LoopOf(made));
@@ -683,6 +697,7 @@ public partial class Player
         Mount.LoopFx.Stop(rideFx, StopRideEffect);   // ~Ridee (ridee.cpp:402-406)
         MountEffectKeys.Clear();     // the ridee's ~PCBase: FUN_141679e90, its kept ani_eff_ effects (pcbase.cpp:831)
         mountKeyAnim = null;         // the next mount's sequence is a new activation
+        Mount.Keys.Dispose();
         RemoveChild(Mount.Visual);
         Mount.Visual.QueueFree();
         Mount = null;

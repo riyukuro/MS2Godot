@@ -406,11 +406,33 @@ public sealed partial class NativePictures
 
     /// <summary>A mask's shape in convex or simple pieces: the hull of its outline, which has far fewer corners than the outline's pixel
     /// steps. A frame is taken as the four sides round its hole, a single outline that leaves much of its hull free (the plus of a pad's
-    /// cross button) as it is.</summary>
+    /// cross button) as it is, and outlines that lie apart each by itself: nothing shows between them.</summary>
     static Vector2[][] Outline(LayoutSymbol shape, Transform2D xf)
     {
-        var all = new List<Vector2>();
         var paths = shape?.Paths ?? [];
+        if (paths.Length < 2 || !Apart(paths, xf)) return Outline(paths, xf);
+        var pieces = new List<Vector2[]>();
+        foreach (var p in paths) pieces.AddRange(Outline([p], xf));
+        return pieces.ToArray();
+    }
+
+    static bool Apart(LayoutSymbol.Path[] paths, Transform2D xf)
+    {
+        var boxes = new Rect2[paths.Length];
+        for (int i = 0; i < boxes.Length; i++)
+        {
+            var line = Points(paths[i]);
+            if (line.Length == 0) return false;
+            boxes[i] = new Rect2(xf * line[0], Vector2.Zero);
+            foreach (var at in line) boxes[i] = boxes[i].Expand(xf * at);
+            for (int k = 0; k < i; k++) if (boxes[i].Intersects(boxes[k])) return false;
+        }
+        return true;
+    }
+
+    static Vector2[][] Outline(LayoutSymbol.Path[] paths, Transform2D xf)
+    {
+        var all = new List<Vector2>();
         float filled = 0;
         foreach (var p in paths)
         {
