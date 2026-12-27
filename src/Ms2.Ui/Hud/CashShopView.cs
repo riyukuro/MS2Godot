@@ -92,6 +92,8 @@ public sealed class CashShopView : WindowView
 
     public long Cash { get; private set; }
     public void ShowCash(long amount) { Cash = amount; Moved(CashChange.Cash); }
+    /// <summary>The button for more cash can be used. It is grey in the last Korean version, which sold no more; the global one has it on.</summary>
+    public bool CanCharge { get; set; }
 
     // ---- the banners
 
@@ -113,6 +115,7 @@ public sealed class CashShopView : WindowView
         if (some.Count > 0) Tell("onBuyBasketAll", string.Join(',', some.Select(static r => r.Number)));
     }
     public void PickBanner(int side) => Tell(side == 0 ? "onBannerL" : "onBannerR");
+    public void PickCharge() { if (CanCharge) Tell("onChargeCash"); }
     public void PickBefore() { if (HasBefore) Tell("onPrevPage"); }
     public void PickNext() { if (HasNext) Tell("onNextPage"); }
     /// <summary>A double click (0) or the right button (1) on what the storage holds.</summary>

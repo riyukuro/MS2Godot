@@ -30,14 +30,14 @@ public class CashShopWindowTests
         readonly UiModel model = ProgressData.Of.Model(50);
         readonly bool phone;
 
-        public Rig(bool phone, PhoneScreen? screen = null, double text = 1)
+        public Rig(bool phone, PhoneScreen? screen = null, double text = 1, int region = 0)
         {
             this.phone = phone;
-            State.Region = static () => 0;
+            State.Region = () => region;
             C = new CashShopDialogController(State)
             {
                 Send = Sent.Add, ShowBoxId = id => Boxes.Add(id.ToString("x")), ShowBox = b => { Asks = b; Boxes.Add(b.Msg); }, TextId = static id => "t" + id.ToString("x"), TextKey = static k => k,
-                ServerTime = static () => Now, Region = static () => 0,
+                ServerTime = static () => Now, Region = () => region,
                 OpenMarketBill = p =>
                 {
                     if (B is { IsClosed: false }) return;
@@ -263,6 +263,31 @@ public class CashShopWindowTests
         r.C.RefreshBasket();
         r.View.PickTab(true); r.Later();
         r.Shop.PadReachesAll();
+    }
+
+    /// <summary>The Korean version sold no more cash; the global one has the button on, and it says that the shop is closed.</summary>
+    [Test, GameData]
+    public void TheButtonForMoreCashIsOnInTheGlobalVersionAlone([Values] bool phone, [Values(0, 1)] int region)
+    {
+        var r = new Rig(phone, region: region);
+        if (phone)
+        {
+            if (region == 0) Assert.That(r.Shop.Page.Bar.Find("cash")?.Tap, Is.Null);
+            else r.Shop.Tap("cash");
+        }
+        else r.Shop.Click(CashSpot.Charge);
+        Assert.That(r.Boxes, Is.EqualTo(region == 0 ? [] : new[] { CashShopDialogController.ClosedBoxStringId.ToString("x") }));
+        Assert.That(r.Sent, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void AnEmptyStorageSaysSo()
+    {
+        var r = new Rig(true);
+        r.Shop.Tap("tab storage");
+        r.Shop.Run(0.5);
+        Assert.That(r.Shop.Has("empty"), Is.True);
+        r.Shop.PartsFit("the empty storage");
     }
 
     [Test, GameData]

@@ -51,7 +51,7 @@ public sealed class PhoneCashShopWindow : PhoneProgressWindow
         MarkAll();
     }
 
-    void ShowMoney() => SetMoney([new("cash", Coin, Number(View.Cash))]);
+    void ShowMoney() => SetMoney([new("cash", Coin, Number(View.Cash), View.CanCharge ? View.PickCharge : null)]);
 
     void Changes(CashChange what)
     {
@@ -204,7 +204,9 @@ public sealed class PhoneCashShopWindow : PhoneProgressWindow
         cell = (c.W + g) / columns - g;
         BuildTurn(goods, FootOf(goods), View.Page, View.HasBefore, View.HasNext, on => { if (on) View.PickNext(); else View.PickBefore(); }, T("$s_ms2godot_mail_first_page"), T("$s_ms2godot_mail_last_page"));
         goods.Parts.Add(Kit.Text("info", PhoneMarkup.Text(T("$s_cashshop_inven_info")), M.S(38), PhoneKit.Quiet, c.X + g, FootOf(goods).Y + FootOf(goods).H / 2, width: c.W - TurnWidth - 3 * g));
-        Kit.Slots(goods.List, c with { H = FootTop - g - c.Y }, columns, cell, View.Storage.Count, i => "slot " + Id(i), Hold);
+        var view = c with { H = FootTop - g - c.Y };
+        if (View.Storage.Count == 0) { Empty(view); return; }
+        Kit.Slots(goods.List, view, columns, cell, View.Storage.Count, i => "slot " + Id(i), Hold);
         for (int i = 0; i < goods.List.Parts.Count; i++)
         {
             var p = goods.List.Parts[i];

@@ -80,7 +80,7 @@ public sealed class CashShopWindow : PlacedWindow
         for (int i = 0; i < 2; i++) if (View.Banner(i).Length > 0) Put(into, CashSpot.Banner, i, i == 0 ? BannerX : SecondBannerX, BannerY, BannerWidth, BannerHeight);
         Put(into, CashSpot.Home, 0, HomeX, HomeY, TabWidth, TabHeight);
         Put(into, CashSpot.Basket, 0, HomeX, BasketY, TabWidth, TabHeight);
-        Put(into, CashSpot.Charge, 0, ChargeX, ChargeY, ChargeWidth, ChargeHeight, off: true);     // grey in the last Korean version, which sold no more cash
+        Put(into, CashSpot.Charge, 0, ChargeX, ChargeY, ChargeWidth, ChargeHeight, off: !View.CanCharge);
         if (View.BasketShown) LayBasket(into); else LayShelves(into);
         into.Begin(2);
         for (int i = 0; i < SlotColumns * SlotRows; i++)
@@ -146,6 +146,7 @@ public sealed class CashShopWindow : PlacedWindow
             case CashSpot.Home: View.PickTab(false); break;
             case CashSpot.Basket: View.PickTab(true); break;
             case CashSpot.Banner: View.PickBanner(i); break;
+            case CashSpot.Charge: View.PickCharge(); break;
             case CashSpot.Slot: if (twice) View.UseSlot(i, 0); break;
             case CashSpot.Before: View.PickBefore(); break;
             case CashSpot.Next: View.PickNext(); break;

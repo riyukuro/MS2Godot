@@ -9,7 +9,12 @@ public sealed partial class CashShopDialogController
 
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
     public override bool CoversStage => Native is { CoversStage: true };
-    public override Ms2.Avm2.AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    public override Ms2.Avm2.AsObject FindEntity()
+    {
+        if (Native == null) return base.FindEntity();
+        Native.CanCharge = Region() != 0;
+        return Native.Open(Host);
+    }
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
 
     void ShowNativeStorage()
