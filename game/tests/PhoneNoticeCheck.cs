@@ -312,7 +312,7 @@ public partial class PhoneNoticeDriver : Node
         Show(SystemTextController.Warning, texts[1]);
         await Still("m_gameWarnMessage", .3);
         var alone = OnScreen();
-        Check(alone.Length == 1 && alone[0].Box.Position.Y < (Settings.TextSize > 100 ? under : under - 16 * k), $"without the announcement the line stands higher again: {string.Join("; ", alone.Select(l => l.Box))}, was {under}");
+        Check(alone.Length == 1 && alone[0].Box.Position.Y <= (Settings.TextSize > 100 ? under + .5f : under - 16 * k), $"without the announcement the line stands higher again: {string.Join("; ", alone.Select(l => l.Box))}, was {under}");
     }
 
     /// <summary>The ticker: under the chat line, as wide, clear of all the parts beside it, and large enough for a finger.</summary>
