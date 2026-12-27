@@ -84,6 +84,24 @@ public sealed class RegisterPhoneWindow : PhoneWindow
     /// <summary>Both passwords can be read.</summary>
     public bool Shows => shows;
 
+    bool streaming;
+    /// <summary>Streamer mode: nothing can be read, so there is no eye.</summary>
+    public bool Streaming
+    {
+        get => streaming;
+        set
+        {
+            if (streaming == value) return;
+            streaming = value;
+            shows = false;
+            Mark(page);
+            FieldsChanged?.Invoke();
+        }
+    }
+
+    /// <summary>The app goes behind another one, whose list of apps has its picture.</summary>
+    public void HidePasswords() { if (shows) ToggleShown(); }
+
     public int High => Math.Max(M.Foot, (int)Math.Ceiling(LeastHigh * M.Screen.Dpi / 160));
     public int LineSize => M.Text(46);
     public PhoneRect View => page.List.View;
@@ -128,7 +146,7 @@ public sealed class RegisterPhoneWindow : PhoneWindow
             list.Parts.Add(Kit.Text(Names[i] + " label", T(i == 0 ? RegisterText.Id : i == 1 ? RegisterText.Password : RegisterText.Again), M.Text(42), PhoneKit.OnCell, 0, y + high / 2, width: labels - 2 * g));
             bool open = !Form.Busy && !Form.Done;
             list.Parts.Add(new PhonePart { Name = Names[i], Kind = PhoneKind.Field, Look = PhoneLook.Field, Box = box, Chosen = written == i, Press = open ? () => FieldWanted?.Invoke(n, false) : null });
-            int eye = i == 1 && !Form.Done ? high : 0;
+            int eye = i == 1 && !Form.Done && !streaming ? high : 0;
             if (eye > 0)
             {
                 var show = Kit.Button("show", new PhoneRect(box.Right - eye, y, eye, high), null, ToggleShown, shows ? PhoneLook.CellOn : PhoneLook.None, icon: "eye", iconHeight: M.S(48));

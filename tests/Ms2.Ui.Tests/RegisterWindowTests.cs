@@ -287,6 +287,24 @@ public class RegisterWindowTests
     }
 
     [Test]
+    public void OnAStreamThereIsNoEyeAndBehindAnotherAppTheWordsAreStarsAgain()
+    {
+        var h = new Hand(filled: true);
+        int told = 0;
+        h.W.FieldsChanged = () => told++;
+        h.Tap("show");
+        h.W.HidePasswords();
+        Assert.That((h.W.Shows, told), Is.EqualTo((false, 2)));
+        h.W.HidePasswords();
+        Assert.That((h.W.Shows, told), Is.EqualTo((false, 2)), "hidden words stay hidden");
+        h.Tap("show");
+        h.W.Streaming = true;
+        Assert.That((h.W.Shows, h.Part("show")), Is.EqualTo((false, (PhonePart)null)));
+        h.W.Streaming = false;
+        Assert.That((h.W.Shows, h.Part("show") != null), Is.EqualTo((false, true)));
+    }
+
+    [Test]
     public void TheFieldsAreLargeEnoughAndNothingLeavesTheScreen([ValueSource(nameof(Screens))] PhoneScreen on, [Values(1, 1.5)] double text)
     {
         var h = new Hand(on, text);

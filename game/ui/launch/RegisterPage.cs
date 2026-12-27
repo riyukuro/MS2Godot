@@ -28,7 +28,7 @@ abstract partial class RegisterPage : Control
     /// <summary>A device's back key.</summary>
     internal abstract void GoBack();
     /// <summary>The streamer mode went on or off.</summary>
-    internal void StreamingChanged() => Fields.Follow();
+    internal virtual void StreamingChanged() => Fields.Follow();
 }
 
 /// <summary>

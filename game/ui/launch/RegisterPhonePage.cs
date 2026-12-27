@@ -29,7 +29,7 @@ sealed partial class RegisterPhonePage : RegisterPage
     {
         (this.assets, Look) = (assets, set);
         Name = "RegisterPhonePage";
-        Window = new RegisterPhoneWindow(form, set.Kit()) { CloseAsked = close };
+        Window = new RegisterPhoneWindow(form, set.Kit()) { CloseAsked = close, Streaming = Settings.StreamerMode };
         canvas = new Drawing(new Host(Window), assets, set, missing) { Name = "RegisterPhoneCanvas" };
         Fields = new RegisterFields(view, form, assets, Colors.White, _ => { });
         foreach (var e in Fields.Edits)
@@ -54,6 +54,17 @@ sealed partial class RegisterPhonePage : RegisterPage
             FrontEndPadLayer.AskKeyboard();
         };
         PlaceFields();
+    }
+
+    internal override void StreamingChanged()
+    {
+        Window.Streaming = Settings.StreamerMode;
+        base.StreamingChanged();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what is (int)NotificationApplicationFocusOut or (int)NotificationApplicationPaused) Window?.HidePasswords();
     }
 
     void FocusMoved() => Callable.From(() =>
