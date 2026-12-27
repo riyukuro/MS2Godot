@@ -19,7 +19,7 @@ public class MeratMarketPageTests
         return new MeratProduct { Kind = 0, Key = new MeratKey(id, 0), Premium = m };
     }
 
-    static MeratProduct Design(long id, string name, byte state = 1) => new()
+    internal static MeratProduct Design(long id, string name, byte state = 1) => new()
     {
         Kind = 1, Key = new MeratKey(0, id),
         Ugc = new MeratUgcProduct
@@ -308,6 +308,8 @@ public class MeratMarketPageTests
         {
             r.Held.Apply(new MeretMarketBrowse { Mode = 0x16, BookMarks = [new(0, 77, "Maker", ""), new(0, 78, "<i>Other & Co</i>", "")] });
             r.Market.Run(0.5);
+            Assert.That(r.View.Page.Seller, Is.EqualTo(-1), "nobody is chosen yet");
+            Assert.That(r.Market.Has("empty 0"), Is.True, "and the page says that there is nothing");
         }
         r.Market.PartsFit("the list");
         if (tab is MeratMarketView.Saved or MeratMarketView.Own) return;

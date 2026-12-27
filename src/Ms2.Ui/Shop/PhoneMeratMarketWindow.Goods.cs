@@ -22,8 +22,8 @@ public sealed partial class PhoneMeratMarketWindow
         if (count == 0)
         {
             // before a seller is chosen nothing is on its way
-            if (p.Kind == MarketPageKind.Saved && p.Seller < 0 && p.Sellers.Count > 0) return;
-            Empty(room, !p.Filled ? T(WaitLabel) : p.Empty.Length > 0 ? T(p.Empty) : T(p.Kind == MarketPageKind.Search ? "$s_meratmarket_text_empty_search" : "$s_meratmarket_text_empty_sales"));
+            bool nobody = p.Kind == MarketPageKind.Saved && p.Seller < 0;
+            Empty(room, !p.Filled && !nobody ? T(WaitLabel) : p.Empty.Length > 0 ? T(p.Empty) : T(p.Kind == MarketPageKind.Search ? "$s_meratmarket_text_empty_search" : "$s_meratmarket_text_empty_sales"));
             return;
         }
         bool wide = p.Kind is MarketPageKind.Cards or MarketPageKind.Sets, one = wide || p.Kind is MarketPageKind.Basket or MarketPageKind.MyShop || room.W < 2 * M.S(760) + g;
