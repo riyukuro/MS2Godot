@@ -174,12 +174,27 @@ public sealed partial class FinderCanvas : PlacedCanvas
         One(p.Layer, p.Symbol, "m_title", room.Title, at);
     }
 
+    /// <summary>Where the reward box's heading ends, 0 without an info sign beside it.</summary>
+    internal double RewardHeadEnd { get; private set; }
+
     protected override void DrawGround(DrawLayer back, DrawLayer front)
     {
         DrawPicture(back, GroundPicture(pics), Vector2.Zero);
         One(back, TitlePicture(pics).Texts[0], assets.Str(Text + "title"), Vector2.Zero);
         Ground(back, Find, FindAt);
-        Ground(back, Reward, RewardAt);
+        var box = Own(pics, Reward);
+        DrawPicture(back, box, RewardAt);
+        RewardHeadEnd = 0;
+        foreach (var t in box.Texts)
+        {
+            // the heading in the middle of its field stays clear of the info sign beside it, also in the largest letters
+            var sign = FinderWindow.InfoBox;
+            double middle = RewardAt.X + t.Rect.GetCenter().X, top = RewardAt.Y + t.Rect.Position.Y;
+            bool beside = win.HasInfo && middle < sign.X && RewardAt.X + t.Rect.End.X > sign.X && top < sign.Bottom && top + t.Rect.Size.Y > sign.Y;
+            double room = beside ? 2 * (sign.X - middle) - 4 : 0;
+            Label(back, t, RewardAt, room);
+            if (beside) RewardHeadEnd = middle + WidthOf(t, assets.Str(t.Initial), room) / 2;
+        }
         if (win.LevelTab)
         {
             Ground(back, LevelPage, LevelPageAt);

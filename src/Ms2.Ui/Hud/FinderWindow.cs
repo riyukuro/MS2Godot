@@ -151,8 +151,8 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
 
     static readonly ChatRect CloseBox = new(1336, 16, 26, 27), LevelTabBox = new(11, 177, 288, 52), EventTabBox = new(299, 177, 273, 46),
         BookmarkBox = new(1261, 187, 100, 31), SearchBox = new(133, 88, 244, 70), MatchBox = new(377, 88, 243, 70), SettingBox = new(620, 88, 70, 72),
-        DetailBox = new(1331, 76, 20.8, 21.6), InfoBox = new(904, 77, 22, 22);
-    public static readonly ChatRect SlotBox = new(1116, 90, 60, 60);
+        DetailBox = new(1331, 76, 20.8, 21.6);
+    public static readonly ChatRect SlotBox = new(1116, 90, 60, 60), InfoBox = new(904, 77, 22, 22);
 
     readonly FinderLayout layout = new();
     readonly List<FinderRoom> rooms = new();
