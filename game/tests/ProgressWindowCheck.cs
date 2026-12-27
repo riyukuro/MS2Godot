@@ -646,7 +646,7 @@ sealed class AchieveCase : ProgressCase
         await D.Click(AchieveSpot.Category, 1);
         await D.Frames(3);
         int all = w.View.Count;
-        // the Korean descriptions all fit in one line at some sizes, so the text that needs two is looked for
+        // the description with the most letters is not always the widest, so one that needs two lines is looked for
         string wide = Enumerable.Range(0, all).Where(w.TwoLines).Select(i => w.View.RowOf(i).Name).FirstOrDefault(n => n.Length <= AchieveView.SearchChars);
         await D.Click(AchieveSpot.Search);
         await D.Type(Word(w.View));
