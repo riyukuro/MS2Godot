@@ -381,7 +381,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         var room = t.Rect.Size / t.Scale - new Vector2(4, 4);
         float grown = style.Grown;
         var block = grown <= 1 || string.IsNullOrEmpty(s) ? null : text.Rich(style, Plain(s), t.Rect.Size.X / t.Scale.X, box);
-        if (block == null || block.Height <= room.Y && block.Width <= room.X) { if (middle) DrawText(l, t, s, at); else DrawWrapped(l, t, s, at); return; }
+        if (block == null || block.Height <= room.Y && block.Width <= room.X) { DrawWrapped(l, t, s, at); return; }
         if (more > 0) (t, middle, room.Y) = (free, true, room.Y + 2 * more / t.Scale.Y);
         while (grown > LeastGrown && (block.Height > room.Y || block.Width > room.X))
         {

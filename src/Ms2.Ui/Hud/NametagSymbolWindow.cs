@@ -7,7 +7,7 @@ public enum SymbolSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, Symbol,
 /// <summary>The window of the name's symbols for a mouse, in the places of the original's: a list of them with OK and Cancel below.</summary>
 public sealed class NametagSymbolWindow : PlacedWindow
 {
-    public const double Wide = 484, High = 704, ListX = 9, ListY = 39, RowWide = 439, RowHigh = 76, CardHigh = 74, ListHigh = 608, BarX = 451, InfoX = 409, InfoSize = 32,
+    public const double Wide = 484, High = 704, ListX = 9, ListY = 39, RowWide = 439, RowHigh = 76, CardHigh = 74, ListHigh = 608, BarHigh = 607, BarX = 451, InfoX = 409, InfoSize = 32,
         ButtonY = 653, AcceptX = 136, CancelX = 242, ButtonWide = 106, ButtonHigh = 42;
 
     static readonly PressSounds sounds = PressSounds.Of(
@@ -22,7 +22,7 @@ public sealed class NametagSymbolWindow : PlacedWindow
         view.CentredSize = (Wide, High);
         view.Moved = Fill;
         List.Place(ListX, ListY, RowWide, ListHigh);
-        List.Bar.Place(BarX, ListY, EmoteWindow.BarWide, EmoteWindow.Arrow, ListHigh - 2 * EmoteWindow.Arrow);
+        List.Bar.Place(BarX, ListY, EmoteWindow.BarWide, EmoteWindow.Arrow, BarHigh - 2 * EmoteWindow.Arrow);
         // the original's thumb is as long for every list
         List.Bar.MinThumb = List.Bar.MaxThumb = List.Bar.Track / 2;
     }

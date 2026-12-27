@@ -32,7 +32,7 @@ public sealed partial class NametagSymbolCanvas : PlacedCanvas
 
     public static void Ask(NativePictures p)
     {
-        AskPlain(p, Bar, EmoteWindow.BarWide, NametagSymbolWindow.ListHigh - 2 * EmoteWindow.Arrow);
+        AskPlain(p, Bar, EmoteWindow.BarWide, NametagSymbolWindow.BarHigh - 2 * EmoteWindow.Arrow);
         Panel(p);
         RowOf(p, true); RowOf(p, false);
         Rests(p, Radio); Rests(p, Info); Rests(p, ButtonA);
