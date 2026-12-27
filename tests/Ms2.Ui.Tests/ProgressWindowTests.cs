@@ -510,6 +510,29 @@ public class ProgressWindowTests
         Assert.That(runes, Is.EqualTo(scrolls.RecipeCount), "each rune was looked at");
     }
 
+    [GameData]
+    [Test]
+    public void EveryRuneRecipeHasTheNameOfTheData()
+    {
+        var d = ProgressData.Of;
+        var scrolls = d.Tables.EnchantScrolls;
+        var recipes = Enumerable.Range(0, 12).SelectMany(type => Enumerable.Range(0, 32).SelectMany(slot => Enumerable.Range(0, 8).SelectMany(rank => scrolls.FindRecipes(type, slot, rank)))).ToList();
+        if (recipes.Count == 0) Assert.Ignore("the data has no recipe of a rune");
+        Assert.That(recipes.Where(r => d.Tables.StringTableText(0x35, r.Id).Length == 0).Select(r => r.Id), Is.Empty);
+    }
+
+    /// <summary>The client opens a numbered table by the name table/string.xml gives it (CStringTable::Load).</summary>
+    [GameData]
+    [Test]
+    public void ANumberedTextTableIsTheClientsFile()
+    {
+        var d = ProgressData.Of;
+        var names = d.Table("string").Root.Elements("key").ToDictionary(k => (int)k.Attribute("id"), k => ((string)k.Attribute("name")).ToLowerInvariant());
+        Assert.That(names.Keys.Where(n => GameTables.StringTableFile(n) is { } f && f != names[n]).Select(n => $"{n}: {names[n]}"), Is.Empty);
+        // the jobs, the arcade games, the guild championship's ranks, the runes, the limits of a dungeon
+        foreach (int n in new[] { 6, 0x21, 0x2d, 0x35, 0x4c }) Assert.That(GameTables.StringTableFile(n), Is.EqualTo(names[n]));
+    }
+
     // ---- the trophies' box of kinds
 
     [GameData]
