@@ -56,6 +56,24 @@ public class BossRewardWindowTests
         }
     }
 
+    /// <summary>The longest name keeps the page's margin at both sides, also in the largest letters.</summary>
+    [Test, GameData]
+    public void ALongNameKeepsThePagesMargin()
+    {
+        foreach (double text in new[] { 1, 1.5, 2 })
+        {
+            var b = Open(true, text: text);
+            for (int letters = 10; letters < 60; letters++)
+            {
+                b.Model.SetTitle(new string('m', letters));
+                b.Phone.Settle();
+                var area = b.Phone.Areas.Single(static a => a.Parts.Any(static p => p.Name == "name 0"));
+                foreach (var p in area.Parts.Where(static p => p.Name.StartsWith("name ", StringComparison.Ordinal)))
+                    Assert.That(Math.Min(p.Box.X - area.Box.X, area.Box.Right - p.Box.Right), Is.GreaterThanOrEqualTo(2 * b.Phone.Kit.M.Gap - 1), $"{letters} letters, text {text}");
+            }
+        }
+    }
+
     [Test, GameData]
     public void TheCrossClosesItOnce()
     {

@@ -309,7 +309,7 @@ public sealed class PhoneMeasure
                 Hold(at.X, at.Y, at.Right, at.Bottom, at.X, at.Right);
                 continue;
             }
-            if (!PhoneArt.Owns(i.Name) || (i.Name == PhoneIcon.Fill && i != p.Icons[0])) continue;
+            if (!PhoneArt.Owns(i.Name) || (i.Name == PhoneIcon.Fill && i != p.Icons[0] && p.Icons[0].Box.Has(i.Box))) continue;
             Pictures++;
             // what a fill stands in - a slot's frame, a chosen card's ring - may be a few pixels away
             var clear = Between(s, i.Name == PhoneIcon.Fill ? Common(room, at.Less(-3)) : room, at.X, at.Y, at.Right, at.Bottom);
@@ -373,7 +373,7 @@ public sealed class PhoneMeasure
         }
         if (!button || left > right) return;
         // a choice's arrow stands at its end, and what is chosen in the middle of the rest
-        if (p.Texts.Count > 0 && p.Icons is [{ Name: PhoneKit.Next } arrow] && box.Right - arrow.Box.Right - s.Dx == m.Gap)
+        if (p.Icons is [{ Name: PhoneKit.Next } arrow] && box.Right - arrow.Box.Right - s.Dx == m.Gap)
         {
             (left, right) = (double.MaxValue, double.MinValue);
             foreach (var t in p.Texts)
@@ -382,7 +382,7 @@ public sealed class PhoneMeasure
                 (left, right) = (Math.Min(left, word.Position.X), Math.Max(right, word.End.X));
             }
             double end = arrow.Box.X + s.Dx;
-            if (Math.Abs(left - box.X - (end - right)) > 2 * Off) Fault(a, NameOf(p), $"not in the middle beside its arrow: {left - box.X:0.0} left, {end - right:0.0} right");
+            if (p.Texts.Count > 0 && Math.Abs(left - box.X - (end - right)) > 2 * Off) Fault(a, NameOf(p), $"not in the middle beside its arrow: {left - box.X:0.0} left, {end - right:0.0} right");
         }
         else if (p.Lined) lined.Add((s, left - box.X, box.Right - right));
         else if (Math.Abs(left - box.X - (box.Right - right)) > 2 * Off) Fault(a, NameOf(p), $"not in the middle across: {left - box.X:0.0} left, {box.Right - right:0.0} right");

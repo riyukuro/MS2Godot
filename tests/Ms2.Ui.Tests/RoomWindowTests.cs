@@ -650,6 +650,55 @@ public class RoomWindowTests
         }
     }
 
+    /// <summary>The counts are what the reward lines are read for: they are never cut off, and an event's keep their colour.</summary>
+    [Test, GameData]
+    public void ThePageShowsTheRewardLinesToTheirEnd()
+    {
+        const string Said = "A long daily count of the rewards of this whole account 99 / 99 <FONT color='#FFDE4A'>| Event 999,999 / 999,998</FONT>";
+        foreach (string tip in new[] { null, "more about it" })
+        foreach (double text in new[] { 1, 2 })
+        {
+            var k = Make(true, Room(static _ => true, "a room"), text: text, screen: new PhoneScreen(1280, 720, 270));
+            (k.Board.Reward1, k.Board.RewardTip1) = (Said, tip);
+            k.M.Changed(PlainDirty.All);
+            k.B.Phone.Settle();
+            var parts = k.B.Phone.Areas.Where(static a => a.List != null).SelectMany(static a => a.List.Parts).Where(static p => p.Name.StartsWith("reward 1", StringComparison.Ordinal)).ToArray();
+            var texts = parts.SelectMany(static p => p.Texts).ToArray();
+            string at = $" tip {tip} text {text}";
+            Assert.That(string.Join(" ", texts.Select(static t => t.Text.Trim())), Is.EqualTo(PhoneMarkup.Text(Said)), "whole" + at);
+            Assert.That(texts.Where(static t => t.Text.Contains("999,99")).Select(static t => t.Color & 0xffffff), Is.Not.Empty.And.All.EqualTo(0xffde4a), "coloured" + at);
+            if (tip == null) continue;
+            var box = parts.Single().Box;
+            Assert.That(texts.Select(static t => t.Y).Average(), Is.EqualTo(box.Y + box.H / 2.0).Within(texts[0].Size), "in the middle" + at);
+            Assert.That(texts.All(t => t.Y - t.Size / 2 > box.Y && t.Y + t.Size / 2 < box.Bottom), Is.True, "inside" + at);
+            k.B.FitsFingers();
+        }
+    }
+
+    /// <summary>The rank is the best result's and stands beside it, and a reached reward's light has room under the heading.</summary>
+    [Test, GameData]
+    public void ThePageNamesTheRankAndLeavesTheSlotsRoom()
+    {
+        var k = Make(true, Room(static _ => true, "a room"));
+        var b = k.Board;
+        Array.Fill(b.Tabs, true);
+        b.NoMissions = null;
+        (b.RankName, b.Best) = ("S+", "32,767");
+        b.SeasonRewards.Clear();
+        b.SeasonRewards.Add(new(1, 1, true));
+        k.M.Changed(PlainDirty.All);
+        k.B.Phone.Settle();
+        var parts = k.B.Phone.Areas.Where(static a => a.List != null).SelectMany(static a => a.List.Parts).ToArray();
+        var best = parts.Single(static p => p.Name == "best");
+        var name = parts.Single(static p => p.Name == "best name");
+        Assert.That(best.Texts.Single().Text, Does.StartWith("S+ ").And.EndWith("32,767"));
+        Assert.That(best.Texts[0].Y, Is.EqualTo(name.Texts[0].Y));
+        var head = parts.Single(static p => p.Name == "head 4");
+        var slot = parts.Single(static p => p.Name.StartsWith("season item", StringComparison.Ordinal));
+        Assert.That(slot.Chosen, Is.True);
+        Assert.That(slot.Box.Y - head.Box.Bottom, Is.GreaterThanOrEqualTo(k.B.Phone.Kit.M.CellGap + 2));
+    }
+
     [Test, GameData]
     public void OpenedAgainInTheSameFrameItIsWhole()
     {
