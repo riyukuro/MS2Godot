@@ -24,7 +24,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     readonly WorldMapWindow win;
     readonly WorldMapWindowHost host;
     readonly Part[] tabs = new Part[3], radios = new Part[Radios], rows = new Part[WorldMapWindow.ShownRows], rowButtons = new Part[WorldMapWindow.ShownRows], checks = new Part[WorldMapState.Filters];
-    DrawLayer back, view, light, lightSweep, front, world, worldLight, modes, tickets, search, field, fieldLight, listTrack, missions, slot, missionLight, attack, fortress, popup;
+    DrawLayer back, view, light, lightSweep, front, world, modes, tickets, search, field, fieldLight, listTrack, missions, slot, missionLight, attack, fortress, popup;
     Part settings, locate, close, magnifier, thumb, toggle, prev, next, take, attackSign, fortressButton, ok;
     MapPainter map;
 
@@ -61,13 +61,17 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     static NativePicture TabOf(NativePictures p, int frame) => p.Part(Tab, "tab", static (n, _) => n != "m_new", frame, Transform2D.Identity);
     /// <summary>The sign at a row's end; what moves in it (the chains round a hard dungeon's door) goes on by itself.</summary>
     static NativePicture SignOf(NativePictures p, string symbol, int frame) => p.Get(symbol, frame, Transform2D.Identity, NativePictures.Plays);
-    static NativePicture WorldOf(NativePictures p) => p.Get(World, p.State(World, "selected_up").End, Transform2D.Identity, NativePictures.Plays);
+    const int WorldLightDepth = 3, WorldLightFrom = 40;     // the clip with the lights and their masks in the lit button
+    static NativePicture WorldOf(NativePictures p) =>
+        p.Part(World, "still", static (_, _) => true, p.State(World, "selected_up").End, Transform2D.Identity, null, int.MinValue, WorldLightDepth - 1);
+    static NativePictures.MaskedLight[] WorldLights(NativePictures p) =>
+        p.LightsIn(World, WorldLightDepth, WorldLightFrom, At(WorldMapWindow.WorldX, WorldMapWindow.WorldY));
     static NativePicture TrackOf(NativePictures p) => p.Part(Info, "track", static (n, _) => n is null, 0, Transform2D.Identity);
 
     public static void Ask(NativePictures p)
     {
         AskTitleLight(p);
-        BackOf(p); MapGround(p); FrontOf(p); ModesBack(p); SettingsBack(p); ListBack(p); WorldOf(p); PopupBack(p); MissionsBack(p); AttackBack(p); FortressBack(p); TrackOf(p);
+        BackOf(p); MapGround(p); FrontOf(p); ModesBack(p); SettingsBack(p); ListBack(p); WorldOf(p); WorldLights(p); PopupBack(p); MissionsBack(p); AttackBack(p); FortressBack(p); TrackOf(p);
         foreach (string s in new[] { "export_btn_exit", Ok, Magnifier, "worldmap_setting", ListThumb, Row, RowTaxi, Toggle, Prev, Next, AttackButton, FortressButton }) Rests(p, s);
         foreach (string s in RowSigns) Rests(p, RowSign + s, f => SignOf(p, RowSign + s, f));
         Rests(p, Tab, f => TabOf(p, f));
@@ -120,7 +124,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         front = NewLayer();
         close = Button("export_btn_exit", WorldMapSpot.Close);
         world = NewLayer();
-        worldLight = NewLayer(true);
+        worldLights = Array.ConvertAll(WorldLights(pics), _ => NewLayer(true));
         for (int i = 0; i < tabs.Length; i++) tabs[i] = NewPart(Tab, i, DrawTab);
         modes = NewLayer();
         settings = Button("worldmap_setting", WorldMapSpot.Settings);
@@ -213,14 +217,21 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         DrawPicture(listTrack, TrackOf(pics), At(WorldMapWindow.ListX, WorldMapWindow.ListY));
     }
 
+    DrawLayer[] worldLights;        // one each: a layer shows its light through one figure
+
     /// <summary>The button of the world the islands are in: it stays lit, and the lights in it play by themselves inside their outlines.</summary>
     void DrawWorlds()
     {
-        world.Clear(); worldLight.Clear();
+        world.Clear();
         var at = At(WorldMapWindow.WorldX, WorldMapWindow.WorldY);
         var pic = WorldOf(pics);
-        pic.Play(world.Id, at, Fps, 0);
-        pic.Play(worldLight.Id, at, Fps, 0, true);
+        DrawPicture(world, pic, at);
+        var lights = WorldLights(pics);
+        for (int i = 0; i < worldLights.Length; i++)
+        {
+            worldLights[i].Clear();
+            NativeMask.Play(worldLights[i], pics, lights[i], Fps);
+        }
         DrawFitted(world, Named(pic, "textField"), assets.Str("$s_worldmap_btn_normalworld"), at);
         for (int i = 0; i < tabs.Length; i++)
             if (i >= win.Islands) Hide(tabs[i]); else Show(tabs[i], StateOf(new(WorldMapSpot.Island, i), i == win.ShownIsland, true));
