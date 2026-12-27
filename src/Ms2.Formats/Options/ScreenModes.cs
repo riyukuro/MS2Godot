@@ -108,17 +108,18 @@ public sealed class ScreenModes
     /// A size the adapter does not have falls back to 1024 x 768 (:720-745). When <paramref name="fresh"/> and
     /// <paramref name="benchmarkQuality"/> is provided, applies the hardware benchmark tier (:708-711,
     /// <see cref="GraphicsBenchmark.ApplyQuality"/>). A fresh start then stores full window and the row of the size and
-    /// saves (:746-750).
+    /// saves (:746-750). Ours: <paramref name="hdrBloom"/> false starts without the HDR option
+    /// (<see cref="GraphicsBenchmark.StartsWithHdrBloom"/>); a stored file keeps its own.
     /// </summary>
     public WindowRequest Startup(GameOption.Graphic g, bool fresh, int desktopWidth, int desktopHeight, out bool save,
-        int? benchmarkQuality = null, GraphicOptionTable qualityTable = null)
+        int? benchmarkQuality = null, GraphicOptionTable qualityTable = null, bool hdrBloom = true)
     {
         bool fullscreen = !fresh && g.ScreenMode == 0;
         bool fullWindow = fresh || g.ScreenMode == 2;
         int width = fresh ? desktopWidth : g.Width, height = fresh ? desktopHeight : g.Height;
         if (fullWindow) fullscreen = true;
         if (fresh && benchmarkQuality is { } q)
-            GraphicsBenchmark.ApplyQuality(g, q, qualityTable);
+            GraphicsBenchmark.ApplyQuality(g, q, qualityTable, hdrBloom);
         (width, height) = Available(width, height);
         save = fresh;
         if (fresh)

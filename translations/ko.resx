@@ -3444,6 +3444,9 @@
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>휴대용 기기 설정으로 정해져 있습니다.</value>
   </data>
+  <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
+    <value>그래픽 카드 부담이 늘어나며, 오래된 그래픽 카드일수록 더 큽니다.</value>
+  </data>
   <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
     <value>레이 트레이싱을 지원하는 NVIDIA 그래픽 카드가 필요합니다.</value>
   </data>

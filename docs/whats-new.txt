@@ -29,6 +29,8 @@ en: The capsule machine has no black patch behind its lamps any more and shows t
 ko: \uCEA1\uC290 \uAE30\uACC4\uC758 \uB7A8\uD504 \uB4A4\uC5D0 \uAC80\uC740 \uC5BC\uB8E9\uC774 \uB354 \uC774\uC0C1 \uBCF4\uC774\uC9C0 \uC54A\uACE0, \uAE30\uACC4\uB9C8\uB2E4 \uC54C\uB9DE\uC740 \uCEA1\uC290\uC774 \uBCF4\uC785\uB2C8\uB2E4.
 en: At large interface sizes the capsule machine, Lulu's box and the pet box fit the screen: their buttons no longer lie below it.
 ko: \uC778\uD130\uD398\uC774\uC2A4\uB97C \uD06C\uAC8C \uD574\uB3C4 \uCEA1\uC290 \uAE30\uACC4, \uB8F0\uB8E8 \uC0C1\uC790, \uD3AB \uC0C1\uC790\uAC00 \uD654\uBA74 \uC548\uC5D0 \uB4E4\uC5B4\uC640 \uBC84\uD2BC\uC774 \uC544\uB798\uB85C \uBC97\uC5B4\uB098\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: New installs start without the HDR option (the bloom) on older graphics cards and built-in graphics. Your own settings stay as they are.
+ko: \uC0C8\uB85C \uC124\uCE58\uD558\uBA74 \uC624\uB798\uB41C \uADF8\uB798\uD53D \uCE74\uB4DC\uC640 \uB0B4\uC7A5 \uADF8\uB798\uD53D\uC5D0\uC11C\uB294 HDR \uC635\uC158(\uBE5B \uBC88\uC9D0)\uC774 \uAEBC\uC9C4 \uCC44\uB85C \uC2DC\uC791\uD569\uB2C8\uB2E4. \uC800\uC7A5\uB41C \uC124\uC815\uC740 \uBC14\uB00C\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2026-12-27.2]
 en: Windows: full screen and full window no longer change the resolution of your desktop. The picture is scaled to the screen instead.

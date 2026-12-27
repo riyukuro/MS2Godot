@@ -3444,6 +3444,9 @@
   <data name="$s_ms2godot_say_set_by_the_handheld_preset" xml:space="preserve">
     <value>由掌机预设设定。</value>
   </data>
+  <data name="$s_ms2godot_say_costs_graphics_time_more_on_older_graphics_cards" xml:space="preserve">
+    <value>会增加显卡负担，显卡越旧负担越大。</value>
+  </data>
   <data name="$s_ms2godot_say_needs_an_nvidia_gpu_with_ray_tracing" xml:space="preserve">
     <value>需要支持光线追踪的 NVIDIA 显卡。</value>
   </data>

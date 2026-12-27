@@ -59,7 +59,8 @@ public static class GameOptionReapply
     {
         bool save = false;
         if (fresh || was.ScreenMode != g.ScreenMode || was.ResolutionIndex != g.ResolutionIndex || was.Width != g.Width || was.Height != g.Height)
-            host.ApplyWindow(host.Modes.Startup(g, fresh, desktopWidth, desktopHeight, out save, fresh ? host.BenchmarkLevel : null, qualityTable));
+            host.ApplyWindow(host.Modes.Startup(g, fresh, desktopWidth, desktopHeight, out save, fresh ? host.BenchmarkLevel : null, qualityTable,
+                !fresh || host.HdrBloomByDefault));
         if (was.Quality != g.Quality) host.SetQuality(g, g.Quality);
         if (was.DisplayHdr != g.DisplayHdr) host.SetHdr(g, g.DisplayHdr);
         if (was.DisplayShimmer != g.DisplayShimmer) host.SetShimmer(g, g.DisplayShimmer);
