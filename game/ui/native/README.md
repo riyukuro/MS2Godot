@@ -38,7 +38,7 @@ also while playing. A part whose pictures are not in the player's files falls ba
   where it says so; the cast bar and the kill counter take none.
 - Pictures, their places, moves and text formats are read from the player's own movie when the display is made (`NativeArt`), on a
   worker. Loops that never change are played by the renderer (`NativeSweep`) and cost no frame time here.
-- The canvases are in this folder: `BuffIconCanvas`, `TargetBarCanvas`, `CastBarCanvas`, `KillCountCanvas`, `ExpBarCanvas`, and for
+- The canvases are in this folder: `BuffIconCanvas`, `TargetBarCanvas`, `CastBarCanvas`, `KillCountCanvas`, `RandomCouponCanvas`, `ExpBarCanvas`, and for
   the main bar `MainInfoCanvas` (HP, SP, EP, mount, message line), `SlotRow` (any set of slots, also without the bar), `MainBarCanvas`
   (buttons and page), `PadCanvas` (the gamepad's pictures) and `DragIcon`.
 - `tests/kill_cast_look.tscn` and `tests/target_bar_look.tscn` step a movie and its canvas by one clock and compare the pixels.
@@ -212,3 +212,6 @@ The windows of the player's progress have no film and no frames to count: a list
 | Adventure level | `AdventureLevelView` | the older window, without weekly missions, stays a movie |
 | Abilities | `CharacterAbilityView` | Korean version only; the reset asks first |
 | Masteries | `MasteryView` | rewards, lists and pages of gathering, crafting, housing and runes |
+| Meret Market | `MeratMarketView` | the pages a version has come from its tabs; the figure and the houses are the market's own views, shown in a `FigurePart` |
+| Bill | `MarketBillView` | of merets, of the shops and of the cash shop; one press is one purchase, and a price that changed under the press is none |
+| Cash shop | `CashShopView` | Korean version only |

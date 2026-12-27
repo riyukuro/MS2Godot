@@ -43,8 +43,10 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         public float Lower { get; init; }
         /// <summary>Where the picture stands from the place's corner.</summary>
         public Vector2 Off { get; init; }
+        /// <summary>It is the ground of a row: the row's icons lie over it, and all its other buttons.</summary>
+        public bool Under { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Under == o.Under;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -71,11 +73,13 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         internal DrawLayer Root, IconRoot;
         internal readonly List<DrawLayer> Icons = new();
         internal int IconsUsed;
-        internal Group Buttons;
+        internal Group Buttons, Grounds;
         internal readonly SlotGroup Slots = new();
         internal DrawLayer Light;
         internal bool Lit, Faded;
         public DrawLayer Under, Add, Over;
+        internal readonly List<DrawLayer> Turned = new();
+        internal int TurnedUsed;
     }
 
     sealed class ListView
@@ -127,6 +131,8 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     protected virtual string BarOf(int list) => WoodBar;
     /// <summary>The bar of a list that has nothing to scroll shows all the same.</summary>
     protected virtual bool BarStays(int list) => true;
+    /// <summary>Such a bar has its groove, not only its two arrows.</summary>
+    protected virtual bool TrackStays(int list) => true;
     /// <summary>The list is in the box that lies over the window, over what <see cref="DrawBox"/> puts behind.</summary>
     protected virtual bool InBox(int list) => false;
     /// <summary>The words an empty text field shows.</summary>
@@ -286,6 +292,8 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
             RenderingServer.CanvasItemSetTransform(r.Root.Id, new Transform2D(0, l.Sideways ? At(l.Top(row), 0) : At(0, l.Top(row))));
             RenderingServer.CanvasItemSetVisible(r.Root.Id, true);
             r.Under.Clear(); r.Add.Clear(); r.Over.Clear();
+            for (int i = 0; i < r.TurnedUsed; i++) r.Turned[i].Clear();
+            r.TurnedUsed = 0;
             if (r.Faded) RowFade(r, 1);
             r.IconsUsed = r.Slots.Used = 0;
             if (r.Lit) { r.Lit = false; r.Light.Clear(); }
@@ -293,6 +301,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
             RestEmpty(r.Slots);
             for (int i = r.IconsUsed; i < r.Icons.Count; i++) DrawIcon(r.Icons[i], default, null);
             foreach (var b in r.Buttons.Buttons) b.Fresh = true;
+            if (r.Grounds != null) foreach (var b in r.Grounds.Buttons) b.Fresh = true;
         }
         foreach (var r in v.Rows) if (r.Row < 0) RenderingServer.CanvasItemSetVisible(r.Root.Id, false);
     }
@@ -325,6 +334,13 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         DrawIcon(r.Icons[r.IconsUsed++], box, path, cut);
     }
 
+    /// <summary>A layer over the icons the row has so far and under its buttons.</summary>
+    protected DrawLayer RowLayer(RowView r)
+    {
+        RowIcon(r, default, null);
+        return r.Icons[r.IconsUsed - 1];
+    }
+
     /// <summary>All of a row shows as a shade of itself.</summary>
     protected static void RowFade(RowView r, float share)
     {
@@ -355,6 +371,25 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     readonly List<SlotView> slots = new();
     readonly List<(string Name, object Value)> members = new();
     const double SlotSize = 60;
+
+    /// <summary>Letters that run along a ribbon, over all else of a row: in a layer of their own that stands turned.</summary>
+    protected void DrawTurned(RowView r, PictureText t, string s, Vector2 at)
+    {
+        if (t.Turned is not { } turned) { DrawRich(r.Over, t, s, at, shrinks: true); return; }
+        if (r.TurnedUsed == r.Turned.Count) r.Turned.Add(NewLayer(inside: r.Root));
+        var l = r.Turned[r.TurnedUsed++];
+        RenderingServer.CanvasItemSetTransform(l.Id, turned.Place.Translated(at));
+        DrawRich(l, t with { Rect = turned.Box, Scale = Vector2.One }, s, Vector2.Zero, shrinks: true);
+    }
+
+    /// <summary>The line through a price of before, <paramref name="wide"/> long: it comes in steps, so that a list of prices does not make a picture for each length.</summary>
+    protected static NativePicture StrikeOf(NativePictures p, string symbol, double wide) => p.Get(symbol, 0, Scaled(StrikeWidth(wide) / StrikeWide, 1));
+    protected static double StrikeWidth(double wide) => Math.Ceiling(wide / StrikeStep) * StrikeStep;
+    protected static void AskStrikes(NativePictures p, string symbol, double most)
+    {
+        for (double w = StrikeStep; w <= most; w += StrikeStep) StrikeOf(p, symbol, w);
+    }
+    const double StrikeStep = 8, StrikeWide = 49;
 
     /// <summary>What an item slot can show, for a window that has some.</summary>
     protected static void AskSlots(NativePictures p)
@@ -411,7 +446,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         {
             v.BarHeight = shows ? bar.Track : 0;
             v.Track.Clear();
-            if (shows) DrawPicture(v.Track, pics.Fitted(v.Bar, "track", 0, At(bar.Width, bar.Track)), At(bar.X, bar.Y + bar.Arrow));
+            if (shows && (bar.Last > 0 || TrackStays(v.Up.Index))) DrawPicture(v.Track, pics.Fitted(v.Bar, "track", 0, At(bar.Width, bar.Track)), At(bar.X, bar.Y + bar.Arrow));
         }
         if (!shows) { Hide(v.Up); Hide(v.Down); Hide(v.Thumb); return; }
         ShowBar(v.Up, WindowPart.Up); ShowBar(v.Down, WindowPart.Down);
@@ -437,7 +472,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     void FillButtons(bool content)
     {
         Begin(onWindow); Begin(onBox);
-        foreach (var v in lists) foreach (var r in v.Rows) if (r.Row >= 0) Begin(r.Buttons);
+        foreach (var v in lists) foreach (var r in v.Rows) if (r.Row >= 0) { Begin(r.Buttons); Begin(r.Grounds); }
         var places = win.Places;
         for (int i = 0; i < places.Count; i++)
         {
@@ -450,7 +485,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
             {
                 if (Shown(lists[p.List], p.Row) is not { } r) continue;
                 var l = win.Lists[p.List];
-                (g, at) = (r.Buttons, At(p.X - l.XOf(p.Row), p.Y - l.YOf(p.Row)));
+                (g, at) = (face.Under ? r.Grounds ??= new Group { Root = NewLayer(inside: r.Under) } : r.Buttons, At(p.X - l.XOf(p.Row), p.Y - l.YOf(p.Row)));
             }
             var b = Take(g, p.Hit);
             var size = At(p.Width, p.Height);
@@ -464,9 +499,9 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
             Show(b.Part, state);
         }
         End(onWindow); End(onBox);
-        foreach (var v in lists) foreach (var r in v.Rows) if (r.Row >= 0) End(r.Buttons);
-        static void Begin(Group g) { foreach (var b in g.Buttons) b.Used = false; }
-        static void End(Group g) { foreach (var b in g.Buttons) if (!b.Used && b.Hit.Any) { Hide(b.Part); b.Add?.Clear(); b.Hit = default; } }
+        foreach (var v in lists) foreach (var r in v.Rows) if (r.Row >= 0) { End(r.Buttons); End(r.Grounds); }
+        static void Begin(Group g) { if (g != null) foreach (var b in g.Buttons) b.Used = false; }
+        static void End(Group g) { if (g != null) foreach (var b in g.Buttons) if (!b.Used && b.Hit.Any) { Hide(b.Part); b.Add?.Clear(); b.Hit = default; } }
     }
 
     Button Take(Group g, PlaceHit hit)

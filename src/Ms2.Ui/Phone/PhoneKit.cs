@@ -178,7 +178,14 @@ public sealed class PhoneKit
     }
 
     /// <summary>A picture of which only the shape is wanted has its label's colour; any other one keeps its own, unless its button is off.</summary>
-    static bool IsShape(string icon) => icon != null && (icon.IndexOf('#') is var movie && movie < 0 || icon.IndexOf(':', movie) >= 0 && !icon.EndsWith(":all", StringComparison.Ordinal) && !icon.EndsWith(":still", StringComparison.Ordinal));
+    static bool IsShape(string icon)
+    {
+        if (icon == null) return false;
+        int movie = icon.IndexOf('#');
+        // the movies' shared pictures, the coins among them, are coloured
+        if (movie < 0) return !icon.StartsWith("export_", StringComparison.Ordinal);
+        return icon.IndexOf(':', movie) >= 0 && !icon.EndsWith(":all", StringComparison.Ordinal) && !icon.EndsWith(":still", StringComparison.Ordinal);
+    }
 
     static readonly Action Nothing = () => { };
 

@@ -8426,6 +8426,7 @@ public partial class HudScene : Node, IUiStageHost
         upperHudSide?.Process(Time.GetTicksMsec());
         TargetBar?.Process();
         LapenshardShieldBarTick();           // UILapenshardShieldBar::vfunc_15
+        randomCoupon?.Process();             // the film of a drawn coupon
         KillCount?.Process();                // UIKillCount::vfunc_15: hidden once the combo's window passed
         GuildFlagTooltip?.Process();          // UIGuildFlagTooltip::vfunc_15: kept over its object, else taken down
         ugcCamera?.Tick();                   // UIUGCCameraDialog::vfunc_72: the snapshot two frames after the shutter

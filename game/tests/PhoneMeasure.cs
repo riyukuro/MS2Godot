@@ -742,7 +742,7 @@ public sealed class PhoneMeasure
     {
         bool found = false;
         foreach (var b in window.Bar.Parts.Where(p => p.Kind is PhoneKind.Field or PhoneKind.Button && p.Look != PhoneLook.None && p.Box.X >= x && p.Box.Right <= area.Right
-            && !window.Bar.Parts.Any(o => o.Kind == PhoneKind.Field && o != p && o.Box.X <= p.Box.X && o.Box.Right >= p.Box.Right)).Select(p => p.Box).OrderBy(b => b.X))
+            && !window.Bar.Parts.Any(o => o.Kind == PhoneKind.Field && o.Look != PhoneLook.None && o != p && o.Box.X <= p.Box.X && o.Box.Right >= p.Box.Right)).Select(p => p.Box).OrderBy(b => b.X))
         {
             if (b.X != x) return false;
             found |= b == part;

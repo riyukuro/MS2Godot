@@ -1,0 +1,508 @@
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using Ms2.Ui.Shop;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>Buying in the Meret Market as the engine draws it and on a phone's pages, over the real controllers of the market and of its
+/// bill: a press is at most one purchase, for the price that shows, whatever the server says or does not say.</summary>
+[DataFixture, NonParallelizable]
+public class MeratBuyWindowTests
+{
+    const long Now = 1_800_000_000;
+    const int Item = 11300001, First = 500;
+
+    sealed class Rig
+    {
+        public readonly MeratMarketDialogController C;
+        public readonly MeratHeldProducts Held = new();
+        public readonly MeratPurchaseQueue Purchases = new();
+        public readonly List<IOutPacket> Asked = new();
+        public readonly List<MeretMarketBuy> Sent = new();
+        public readonly List<string> Notices = new(), Boxes = new(), Results = new();
+        public readonly List<MeratPremiumProduct> Goods = new();
+        public ProgressHand Market, Bill;
+        public MarketBillDialogController B;
+        public MessageBoxData Asks;
+        public long Merets = 100_000;
+        public int Free = 10, Bills;
+        public bool Linked = true, Phone;
+        readonly UiModel model;
+        readonly PhoneScreen? screen;
+        readonly double text;
+
+        public Rig(bool phone, Action<List<MeratPremiumProduct>> goods = null, PhoneScreen? screen = null, double text = 1)
+        {
+            (this.screen, this.text) = (screen, text);
+            Phone = phone;
+            model = ProgressData.Of.Model(50);
+            for (int i = 0; i < 6; i++) Goods.Add(Product(First + i, 100 * (i + 1)));
+            goods?.Invoke(Goods);
+            Purchases.Send = b => { if (Linked) Sent.Add(b); return Linked; };
+            Purchases.Notice = Notices.Add;
+            Purchases.TextKey = static k => k;
+            Purchases.Text = static id => id == 0x9f4 ? "{0}{1}" : "{0} {1} {2}";
+            Purchases.PriceText = static (_, n) => n.ToString();
+            Purchases.ShowResult = (_, s, _) => Results.Add(s);
+            Purchases.CloseBill = () => { if (B is { IsClosed: false }) B.Close(); };
+            Purchases.MarkBasketLineBought = Held.MarkBasketLineBought;
+            Purchases.ClearBoughtBasketLines = Held.ClearBoughtBasketLines;
+            C = new MeratMarketDialogController
+            {
+                Held = Held, Purchases = Purchases, Send = Asked.Add, Notice = Notices.Add, ShowData = b => { Asks = b; Boxes.Add(b.Msg); },
+                BlueBalance = () => Merets, RedBalance = () => Merets, Feature = f => f is 0x45 or 0x47 || model.IsFeatureEnabled(f), PlayerName = static () => "Me",
+                Buyer = new MeratBuyer { Level = static () => 50, ServerTime = static () => Now },
+                ItemTab = static _ => 1, EmptySlotCount = _ => Free, InventoryTabName = static _ => "bag",
+                OpenMarketBill = Pay,
+            };
+            Held.ListsArrived += k => { if (!C.IsClosed) C.BuildItemList(k); };
+            Held.BasketAdded += (e, i) => C.OnBasketAdded(e, i);
+            Held.BasketRemoved += (k, i) => C.OnBasketRemoved(k, i);
+            Held.BasketUpdated += (e, i) => C.OnBasketUpdated(e, i);
+            Market = new ProgressHand(C, model, phone, () => { var h = new MeratMarketWindowHost(C); return (h, h.Window); },
+                kit => { var p = new PhoneMeratMarketWindow(kit); return (p, new PhoneMeratMarketHost(C, p)); }, screen, text);
+            Home();
+        }
+
+        public static MeratPremiumProduct Product(int id, long price) => new()
+        {
+            Id = id, Type = 1, ItemId = Item, Grade = 1, JobFlags = 0xfff, Currency = 1, Price = price, SalePrice = price, Quantity = 1, CategoryId = 1, Visible = true, Giftable = 1,
+        };
+
+        /// <summary>The server's page of the first tab: every product new, as an answer makes them.</summary>
+        public void Home()
+        {
+            var b = new MeretMarketBrowse { Mode = 0x65, Page = 0, HomeGroups = [new(), new(), new()] };
+            foreach (var m in Goods)
+                b.Products.Add(new MeratProduct { Kind = 0, Key = new MeratKey(m.Id, 0), Premium = Product(m.Id, m.SalePrice) is var n && Copy(m, n) ? n : null });
+            Held.Apply(b);
+            Market.Run(0.5);
+            static bool Copy(MeratPremiumProduct m, MeratPremiumProduct n)
+            {
+                (n.Price, n.SalePrice, n.EndDate, n.BuyLimit, n.BuyLimitMax, n.BuyCount, n.Giftable, n.Type) = (m.Price, m.SalePrice, m.EndDate, m.BuyLimit, m.BuyLimitMax, m.BuyCount, m.Giftable, m.Type);
+                return true;
+            }
+        }
+
+        void Pay(MarketBillParam p)
+        {
+            if (B is { IsClosed: false }) return;
+            Bills++;
+            B = new MarketBillDialogController
+            {
+                Text = static k => k, TextId = static _ => "{0}", PriceText = static (_, n) => n.ToString(), CurrencyName = static _ => "merets",
+                PlayerName = static () => "Me", ShowBox = b => { Asks = b; Boxes.Add(b.Msg); }, BlockedBuddy = static n => n == "Blocked",
+            };
+            B.SetParam(p);
+            var c = B;
+            Bill = new ProgressHand(c, model, Phone, () => { var h = new MarketBillWindowHost(c); return (h, h.Window); },
+                kit => { var page = new PhoneMarketBillWindow(kit); return (page, new PhoneMarketBillHost(c, page)); }, screen, text);
+        }
+
+        string Oid(int i) => MeratMarketRows.Key(new MeratKey(Goods[i].Id, 0));
+
+        /// <summary>Presses the price of an offer, which opens its bill.</summary>
+        public void Price(int i)
+        {
+            if (!Phone) { Market.Click(MeratSpot.Buy, i); return; }
+            // the page of an offer that was looked at before is left first
+            if (!Market.Has("offer " + Oid(i))) { Market.Page.Back(); Market.Run(0.5); }
+            Market.Tap("offer " + Oid(i));
+            Market.Run(0.5);
+            Market.Tap("buy");
+        }
+
+        /// <summary>Presses "buy" on the bill, whether the bill is still there or not.</summary>
+        public void Buy()
+        {
+            if (Bill.Page != null) Bill.Tap("buy"); else Bill.Click(BillSpot.Buy);
+        }
+
+        /// <summary>Turns the bill to its gift page, writes a name and presses "give".</summary>
+        public void Give(string name, string message = "")
+        {
+            if (!BillView.Gifting) { if (Bill.Page != null) Bill.Tap("gift"); else Bill.Click(BillSpot.Gift); Bill.Run(0.5); }
+            BillView.Of(BillField.Name).text = name;
+            BillView.Of(BillField.Message).text = message;
+            Bill.Run(0.5);
+            if (Bill.Page != null) Bill.Tap("give"); else Bill.Click(BillSpot.Give);
+        }
+        /// <summary>Answers the box that is up: 0 yes, 1 no.</summary>
+        public void Say(int button) { var b = Asks; Assert.That(b?.Callback, Is.Not.Null, "something is asked"); b.Callback(button, b); }
+
+        public MarketBillView BillView => Bill.Page is PhoneMarketBillWindow p ? p.View : ((MarketBillWindow)Bill.Pc).View;
+        public MeratMarketView View => C.Native;
+        public MarketRow Row(int i) => View.Page.Rows.First(r => r.Oid == Oid(i));
+
+        public void Refuse(int error, MeretMarketBuy of = null) => Answer(MeretMarketPacket.WriteFailed(of ?? Sent[^1], error));
+        public void Accept(MeretMarketBuy of = null) => Answer(MeretMarketPacket.WriteSucceeded(of ?? Sent[^1], 1, 1, 0, 0));
+        void Answer(byte[] b) { Purchases.OnAnswer(MeretMarketPacket.Read(new Maple2.PacketLib.Tools.ByteReader(b))); Later(); }
+
+        /// <summary>Long enough after a press that the next one is none of a double one.</summary>
+        public void Later() { Market.Run(0.5); Bill?.Run(0.5); }
+    }
+
+    [Test, GameData]
+    public void APressBuysOnceForThePriceThatShows([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(2);
+        Assert.That((r.Bills, r.Sent.Count), Is.EqualTo((1, 0)), "the price opens the bill and buys nothing");
+        Assert.That(r.BillView.Rows.Select(x => (x.SerialId, x.Price)), Is.EqualTo(new[] { (First + 2, 300L) }));
+        r.Buy();
+        Assert.That(r.Sent.Select(b => (b.PremiumId, b.Price, b.Quantity, b.Gift, b.Index, b.Total)), Is.EqualTo(new[] { (First + 2, 300L, 1, 0, 0, 1) }));
+        r.Later();
+        Assert.That(r.B.IsClosed, Is.True, "the bill is gone once it is paid");
+        r.Accept();
+        Assert.That((r.Sent.Count, r.Results.Count, r.Purchases.Running), Is.EqualTo((1, 1, false)));
+    }
+
+    [Test, GameData]
+    public void ASecondPressBuysNothingMore([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(0);
+        var bill = r.Bill;
+        r.Buy();
+        // the bill still fades out: a press on what is left of it, by the hand and by the view itself
+        if (phone) { if (bill.Has("buy")) bill.Tap("buy"); } else if (bill.Pc.PlaceOf(new PlaceHit((int)BillSpot.Buy, 0)) is not null) bill.Click(BillSpot.Buy);
+        r.BillView.PickBuy();
+        r.B.OnCallback("onClickBuy", []);
+        Assert.That(r.Sent.Count, Is.EqualTo(1));
+        r.Later();
+        r.BillView.PickBuy();
+        Assert.That(r.Sent.Count, Is.EqualTo(1), "nor after it closed");
+    }
+
+    /// <summary>While the server says nothing, another offer's bill can be opened and pressed: it buys nothing and says so.</summary>
+    [Test, GameData]
+    public void WithoutAnAnswerNothingElseIsBought([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(0); r.Buy(); r.Later();
+        for (int again = 0; again < 3; again++)
+        {
+            r.Price(1); r.Buy(); r.Market.Run(30); r.Later();
+            Assert.That(r.Sent.Select(b => b.PremiumId), Is.EqualTo(new[] { First }), "the first stays the only one");
+        }
+        Assert.That(r.Notices, Has.Count.EqualTo(3).And.All.EqualTo("s_meratmarket_error_buying"));
+        r.Accept();
+        Assert.That((r.Sent.Count, r.Purchases.Running, r.Results.Count), Is.EqualTo((1, false, 1)), "the late answer ends it and starts no other");
+        r.Accept();
+        Assert.That((r.Sent.Count, r.Results.Count), Is.EqualTo((1, 1)), "the same answer once more says nothing");
+        r.Price(1); r.Buy();
+        Assert.That(r.Sent.Select(b => b.PremiumId), Is.EqualTo(new[] { First, First + 1 }), "now the next can be bought");
+    }
+
+    /// <summary>Every refusal of the server: it is told and nothing is sent again.</summary>
+    [Test, GameData]
+    public void ARefusalIsToldAndNothingIsTriedAgain([Values] bool phone, [Values(0x88, 0x89, 0x90, 0x92, 0x94, 0x95, 0x80, 0x9f, 0xa1, 0xb1, 0xb4, 0xbf, 0x7fff)] int error)
+    {
+        var r = new Rig(phone);
+        r.Price(1); r.Buy(); r.Later();
+        r.Refuse(error);
+        r.Market.Run(20);
+        Assert.That((r.Sent.Count, r.Results.Count, r.Purchases.Running), Is.EqualTo((1, 1, false)));
+        Assert.That(r.Results[0], Does.Contain("200"), "with the price that was asked");
+    }
+
+    /// <summary>The price changes while the bill is open: the bill's old price is not sent, and neither is the new one.</summary>
+    [Test, GameData]
+    public void APriceThatChangedUnderTheBillBuysNothing([Values] bool phone, [Values(50, 5000)] long price)
+    {
+        var r = new Rig(phone);
+        r.Price(1);
+        r.Goods[1].Price = r.Goods[1].SalePrice = price;
+        r.Home();
+        Assert.That(r.BillView.Rows[0].Price, Is.EqualTo(200), "the bill still shows what was pressed");
+        r.Buy(); r.Later();
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 1)), "and says that the price is another one");
+        r.Price(1); r.Buy();
+        Assert.That(r.Sent.Select(b => (b.PremiumId, b.Price)), Is.EqualTo(new[] { (First + 1, price) }), "the next bill has the new one");
+    }
+
+    /// <summary>The price changes under a held mouse or finger: the press does nothing.</summary>
+    [Test, GameData]
+    public void APriceThatChangesUnderTheFingerOpensNothing([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        if (phone)
+        {
+            r.Market.TapFirst("offer ");
+            r.Market.Run(0.5);
+            var page = (PhoneMeratMarketWindow)r.Market.Page;
+            var b = r.Market.Part("buy").Box;
+            page.MouseDown(b.X + b.W / 2.0, b.Y + b.H / 2.0);
+            r.Goods[0].Price = r.Goods[0].SalePrice = 5000;
+            r.Home();
+            page.MouseUp(b.X + b.W / 2.0, b.Y + b.H / 2.0, false);
+        }
+        else
+        {
+            var p = r.Market.Pc.PlaceOf(new PlaceHit((int)MeratSpot.Buy, 0)).Value;
+            r.Market.Pc.MouseDown(p.X + 5, p.Y + 5);
+            r.Goods[0].Price = r.Goods[0].SalePrice = 5000;
+            r.Home();
+            r.Market.Pc.MouseUp(p.X + 5, p.Y + 5, false);
+        }
+        Assert.That(r.Bills, Is.Zero);
+        r.Later();
+        if (phone) r.Market.Tap("buy"); else r.Market.Click(MeratSpot.Buy);
+        Assert.That(r.BillView.Rows[0].Price, Is.EqualTo(5000));
+    }
+
+    public enum Case { Poor, FullBag, Ended, BoughtOut }
+
+    /// <summary>What stops a purchase before it is sent, both when the price is pressed and when it comes up under the open bill.</summary>
+    [Test, GameData]
+    public void WhatCannotBeBoughtIsToldAndNotSent([Values] bool phone, [Values] Case what)
+    {
+        var r = new Rig(phone);
+        r.Price(1);
+        Make(r, what);
+        r.Buy(); r.Later();
+        Assert.That(r.Sent, Is.Empty);
+        Assert.That(r.Notices.Count + r.Boxes.Count, Is.EqualTo(1), "told once: " + string.Join(" / ", r.Notices.Concat(r.Boxes)));
+        Assert.That(r.Purchases.Running, Is.False);
+    }
+
+    static void Make(Rig r, Case what)
+    {
+        switch (what)
+        {
+            case Case.Poor: r.Merets = 199; break;
+            case Case.FullBag: r.Free = 0; break;
+            case Case.Ended: r.Goods[1].EndDate = Now - 1; r.Home(); break;
+            case Case.BoughtOut: (r.Goods[1].BuyLimit, r.Goods[1].BuyLimitMax, r.Goods[1].BuyCount) = (1, 1, 1); r.Home(); break;
+        }
+    }
+
+    [Test, GameData]
+    public void AnOfferThatIsOverHasNoLitPrice([Values] bool phone, [Values(Case.Ended, Case.BoughtOut)] Case what)
+    {
+        var r = new Rig(phone);
+        Make(r, what);
+        if (phone)
+        {
+            r.Market.TapFirst("offer " + MeratMarketRows.Key(new MeratKey(First + 1, 0)));
+            Assert.That(r.Market.Part("buy").Why, Is.Not.Null.And.Not.Empty, "it says why");
+            r.Market.Tap("buy");
+        }
+        else if (r.Market.Pc.PlaceOf(new PlaceHit((int)MeratSpot.Buy, 1)) is not null) r.Market.Click(MeratSpot.Buy, 1);
+        Assert.That((r.Bills, r.Sent.Count), Is.EqualTo((0, 0)));
+    }
+
+    /// <summary>The line is cut: before the purchase goes out, and between it and its answer.</summary>
+    [Test, GameData]
+    public void ACutLineBuysNothingTwice([Values] bool phone)
+    {
+        var r = new Rig(phone) { Linked = false };
+        r.Price(0); r.Buy(); r.Later();
+        Assert.That((r.Sent.Count, r.Purchases.Running, r.Notices.Count), Is.EqualTo((0, false, 1)), "it is told, and nothing waits to go out later");
+        r.Linked = true;
+        r.Later();
+        Assert.That(r.Sent, Is.Empty);
+        r.Price(0); r.Buy(); r.Later();
+        r.Purchases.Cancel();
+        Assert.That((r.Sent.Count, r.Purchases.Running), Is.EqualTo((1, false)));
+        r.Accept();
+        Assert.That((r.Sent.Count, r.Results.Count), Is.EqualTo((1, 0)));
+    }
+
+    /// <summary>The window takes its other form while the bill is open, and while the server has not answered: nothing is bought by it, the
+    /// sums stay, and what is out stays the only purchase.</summary>
+    [Test, GameData]
+    public void AnotherFormOfTheWindowBuysNothing([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(1);
+        string sums = r.BillView.Fees;
+        r.Phone = !phone;
+        r.Bill.Switch(!phone);
+        r.Market.Switch(!phone, r.C.ShowAgain);
+        Assert.That((r.BillView.Fees, r.B.Total), Is.EqualTo((sums, 200L)), "not summed twice");
+        Assert.That(r.Sent, Is.Empty);
+        r.Buy(); r.Later();
+        Assert.That(r.Sent.Select(b => (b.PremiumId, b.Price)), Is.EqualTo(new[] { (First + 1, 200L) }));
+        r.Phone = phone;
+        r.Market.Switch(phone, r.C.ShowAgain);
+        r.Home();
+        r.Price(0); r.Buy(); r.Later();
+        Assert.That((r.Sent.Count, r.Notices.LastOrDefault()), Is.EqualTo((1, "s_meratmarket_error_buying")), "the first one is still out");
+    }
+
+    // ---- gifts
+
+    [Test, GameData]
+    public void AGiftGoesOnceAfterItsQuestion([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(2);
+        r.Give("Friend", "<b>for you</b>");
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 1)), "it asks first");
+        r.Say(0); r.Say(0);
+        Assert.That(r.Sent.Select(b => (b.PremiumId, b.Price, b.Gift, b.Receiver, b.Message)), Is.EqualTo(new[] { (First + 2, 300L, 1, "Friend", "<b>for you</b>") }));
+        r.Later();
+        r.BillView.PickGive();
+        Assert.That(r.Sent.Count, Is.EqualTo(1));
+    }
+
+    [Test, GameData]
+    public void NoAnswerOrANoGivesNothing([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(0);
+        r.Give("Friend");
+        r.Say(1);
+        r.Later();
+        Assert.That((r.Sent.Count, r.B.IsClosed), Is.EqualTo((0, false)), "the bill waits for another name");
+        r.Give("Other");
+        r.B.Close();
+        r.Say(0);
+        Assert.That(r.Sent, Is.Empty, "a yes to the question of a bill that was closed");
+    }
+
+    /// <summary>Without a name, to oneself, to somebody who is blocked: told, and nothing goes out.</summary>
+    [Test, GameData]
+    public void AWrongNameGetsNothing([Values] bool phone, [Values("", "Me", "ME", "Blocked")] string name)
+    {
+        var r = new Rig(phone);
+        r.Price(0);
+        if (name.Length == 0 && phone)
+        {
+            r.Bill.Tap("gift"); r.Bill.Run(0.5);
+            if (r.Bill.Part("give").Why == null) r.Bill.Tap("give");
+            else r.BillView.PickGive();
+        }
+        else r.Give(name);
+        r.Later();
+        Assert.That((r.Sent.Count, r.Boxes.Count, r.B.IsClosed), Is.EqualTo((0, 1, false)), string.Join(" / ", r.Boxes));
+    }
+
+    /// <summary>What only the server knows of a gift - nobody has that name, the mailbox is full - is told once and nothing is sent again.</summary>
+    [Test, GameData]
+    public void ARefusedGiftIsToldOnce([Values] bool phone, [Values(0x81, 0x82, 0x83, 0x84, 0x85, 0x8a, 0x8b, 0x8c, 0x96, 0x97, 0x98, 0xa0)] int error)
+    {
+        var r = new Rig(phone);
+        r.Price(1); r.Give("Nobody"); r.Say(0); r.Later();
+        r.Refuse(error);
+        r.Market.Run(5);
+        Assert.That((r.Sent.Count, r.Results.Count, r.Purchases.Running), Is.EqualTo((1, 1, false)));
+    }
+
+    [Test, GameData]
+    public void AGiftWhosePriceChangedIsNotSent([Values] bool phone, [Values] bool asked)
+    {
+        var r = new Rig(phone);
+        r.Price(1);
+        void Change() { r.Goods[1].Price = r.Goods[1].SalePrice = 5000; r.Home(); }
+        if (!asked) Change();
+        r.Give("Friend");
+        if (asked) Change();
+        r.Say(0); r.Later();
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 2)));
+    }
+
+    // ---- the basket
+
+    static void Fill(Rig r, params int[] goods)
+    {
+        foreach (int i in goods) r.Held.AddBasketLine(new MeratBasketEntry { Product = r.Held.All.FirstOrDefault(p => p.Key.PremiumId == First + i) ?? r.Held.Premium.First(p => p.Key.PremiumId == First + i), Currency = 1 });
+        r.View.PickTab(MeratMarketView.Basket);
+        r.Market.Run(0.5);
+    }
+
+    /// <summary>The ticked lines go out one after another, each only after the answer to the one before; what the server refuses stays in the
+    /// basket.</summary>
+    [Test, GameData]
+    public void TheBasketBuysOneLineAfterAnother([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        if (r.View.TabOf(MeratMarketView.Basket) == null) Assert.Ignore("this version has no basket");
+        Fill(r, 0, 1, 2);
+        r.View.PickTickAll();
+        r.View.PickBuyTicked(false);
+        Assert.That(r.Bills, Is.EqualTo(1), $"tab {r.View.Tab}, {r.View.Page.Rows.Count} lines of {r.Held.Basket.Count}: " + string.Join(" / ", r.Notices.Concat(r.Boxes)));
+        Assert.That(r.BillView.Rows.Select(x => x.Price), Is.EqualTo(new long[] { 100, 200, 300 }));
+        r.Buy(); r.Later();
+        Assert.That(r.Sent.Select(b => (b.PremiumId, b.Index, b.Total)), Is.EqualTo(new[] { (First, 0, 3) }), "one is out");
+        var first = r.Sent[0];
+        r.Accept();
+        Assert.That(r.Sent.Count, Is.EqualTo(2));
+        r.Accept(first);
+        Assert.That(r.Sent.Count, Is.EqualTo(2), "the first one's answer once more sends nothing");
+        r.Refuse(0x88);
+        r.Accept();
+        Assert.That((r.Sent.Count, r.Purchases.Running, r.Results.Count), Is.EqualTo((3, false, 1)));
+        Assert.That(r.Held.Basket.Select(l => l.Product.Key.PremiumId), Is.EqualTo(new[] { First + 1 }), "the refused one is left");
+        Assert.That(r.View.PageOf(MeratMarketView.Basket).Rows.Count, Is.EqualTo(1), "and shows");
+    }
+
+    /// <summary>The market closes in the middle of a basket: what was sent was sent, nothing follows it.</summary>
+    [Test, GameData]
+    public void ClosingTheMarketSendsNoFurtherLine([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        if (r.View.TabOf(MeratMarketView.Basket) == null) Assert.Ignore("this version has no basket");
+        Fill(r, 0, 1, 2);
+        r.View.PickTickAll();
+        r.View.PickBuyTicked(false);
+        r.Buy(); r.Later();
+        r.Purchases.MarketClosed();
+        r.Accept();
+        Assert.That((r.Sent.Count, r.Purchases.Running), Is.EqualTo((1, false)));
+    }
+
+    // ---- the windows themselves
+
+    static readonly int[] tabs = [MeratMarketView.Home, MeratMarketView.Designers, MeratMarketView.Own, MeratMarketView.Saved, MeratMarketView.Basket, MeratMarketView.Sets];
+
+    [Test, GameData]
+    public void EveryPageFitsAPhone([Range(0, 2)] int screen, [Values(1, 1.5)] double text)
+    {
+        var r = new Rig(true, null, BoardHand.Screens[screen], text);
+        foreach (int tab in tabs)
+        {
+            if (r.View.TabOf(tab) == null) continue;
+            r.View.PickTab(tab); r.Market.Run(0.5);
+            if (tab == MeratMarketView.Basket) Fill(r, 0, 1, 2);
+            r.Market.PartsFit($"tab {tab}");
+        }
+        r.View.PickTab(MeratMarketView.Home); r.Market.Run(0.5);
+        r.Price(1);
+        r.Market.PartsFit("an offer");
+        r.Bill.PartsFit("the bill");
+        r.Bill.Tap("gift"); r.Bill.Run(0.5);
+        r.Bill.PartsFit("the gift");
+    }
+
+    [Test, GameData]
+    public void APadReachesAllOfThem()
+    {
+        var r = new Rig(false);
+        foreach (int tab in tabs)
+        {
+            if (r.View.TabOf(tab) == null) continue;
+            r.View.PickTab(tab); r.Market.Run(0.5);
+            if (tab == MeratMarketView.Basket) Fill(r, 0, 1, 2);
+            r.Market.PadReachesAll();
+        }
+        r.View.PickTab(MeratMarketView.Home); r.Market.Run(0.5);
+        r.Price(1);
+        r.Bill.PadReachesAll();
+        r.Bill.Click(BillSpot.Gift); r.Bill.Run(0.5);
+        r.Bill.PadReachesAll();
+    }
+
+    [Test, GameData]
+    public void NothingRunsAtRest([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Market.RestsForNothing();
+        r.Price(1);
+        r.Bill.RestsForNothing();
+    }
+}

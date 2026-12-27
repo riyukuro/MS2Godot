@@ -77,10 +77,24 @@ public sealed class RandomCouponController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Film = PartHost == null ? null : new NativeRandomCoupon(Host, PartHost.Entity, () => TickMs(), () => OnCallback("onButtonShow", []), () => OnCallback("onHide", []));
         if (Mode != 0) PlayPick();
     }
 
-    void PlayPick() => Host.Invoke(Host.Entity, Mode == PaybackMode ? "setPaybackPick" : "setSalePick", (uint)A, (uint)Coupon, PickName);
+    /// <summary>The film the engine draws in place of the movie (<see cref="UiController.PartHost"/>), null with the movie. Loaded again
+    /// in the other form it stands where its button is up; the movie begins anew.</summary>
+    public NativeRandomCoupon Film { get; private set; }
+    /// <summary>The film's clock, in ms.</summary>
+    public Func<uint> TickMs = () => unchecked((uint)Environment.TickCount);
+
+    /// <summary>A frame of the display.</summary>
+    public void Process() => Film?.Step();
+
+    void PlayPick()
+    {
+        if (Film != null) { Film.Start(Mode == PaybackMode, (uint)A, Coupon, PickName, ButtonShown); return; }
+        Host.Invoke(Host.Entity, Mode == PaybackMode ? "setPaybackPick" : "setSalePick", (uint)A, (uint)Coupon, PickName);
+    }
 
     /// <summary>vfunc_28 @0x140bfe7e0.</summary>
     public override bool OnCallback(string name, object[] args)
@@ -106,7 +120,9 @@ public sealed class RandomCouponController : UiController
     public override bool EscapeKey()
     {
         if (Host?.Entity == null) return false;
-        if (ButtonShown) Host.Invoke(Host.Entity, "playClose");
+        if (!ButtonShown) return true;
+        if (Film != null) Film.Leave();
+        else Host.Invoke(Host.Entity, "playClose");
         return true;
     }
 

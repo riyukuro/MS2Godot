@@ -28,7 +28,7 @@ namespace Ms2.Ui.Hud;
 /// expansions (0xa5c) via <see cref="CanReceiveItem"/> and <see cref="ReceiveBlock"/>; both gift accept and gift confirm
 /// boxes carry their item slot via <see cref="MessageBoxData.SetItemEntry"/>.
 /// </summary>
-public sealed class CashShopDialogController : UiController, IMessageBoxListener
+public sealed partial class CashShopDialogController : UiController, IMessageBoxListener
 {
     public const int UiId = 0x4ebc;
     public const int ClosedBoxStringId = 0xa69;     // s_cashshop_err_closed (uigamemenudialog.cpp:1807)
@@ -282,7 +282,9 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     void OnBalanceChanged(int amount)
     {
         cash = amount;
-        if (Loaded && cashField != null)
+        if (!Loaded) return;
+        if (Native != null) Native.ShowCash(amount);
+        else if (cashField != null)
             Host.Set(cashField, "text", amount.ToString("#,0", CultureInfo.InvariantCulture));
     }
 
@@ -307,7 +309,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     /// <see cref="ShowGiftAcceptBoxes"/>.</summary>
     public void RebuildInventoryBag()
     {
-        if (!Loaded || CloseAsked || invenList is not { } list) return;
+        if (!Loaded || CloseAsked || Native == null && invenList == null) return;
         ClearInventoryBag();
         var rows = state.InventoryProducts;
         for (int i = 0; i < rows.Count && i < InventoryPageSize; i++)
@@ -320,9 +322,13 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
             };
             invSlots.Add(name);
         }
-        Host.Set(list, "bagId", TypeName);
-        Host.Invoke(list, "invalidate");
-        Host.Invoke(list, "validateNow");
+        if (Native != null) ShowNativeStorage();
+        else
+        {
+            Host.Set(invenList, "bagId", TypeName);
+            Host.Invoke(invenList, "invalidate");
+            Host.Invoke(invenList, "validateNow");
+        }
         MarkPageShown(page); // uicashshopdialog.cpp:457
         ShowGiftAcceptBoxes();
     }
@@ -335,6 +341,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     {
         if (Host?.Model is { } m) foreach (var n in invSlots) m.UnregisterItemSlot(n);
         invSlots.Clear();
+        Native?.ShowStorage([]);
     }
 
     public override IEnumerable<string> GetBagSlotBindings(string bag) =>
@@ -491,6 +498,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         {
             int next = waiting[0];
             waiting.RemoveAt(0);
+            if (!PriceStands(next, agreed.GetValueOrDefault(next))) { ResetWaiting(); return; }
             Send(CashRequest.Buy(next, 1));
         }
         else buyInFlight = false;
@@ -646,6 +654,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     void ShowBanner(string side)
     {
         if (Host?.Entity == null || string.IsNullOrEmpty(side) || !banners.TryGetValue(side, out var b)) return;
+        if (Native != null) { Native.ShowBanner(side.Equals("left", StringComparison.OrdinalIgnoreCase) ? 0 : 1, b.Path); return; }
         Host.Invoke(Host.Entity, side.Equals("left", StringComparison.OrdinalIgnoreCase) ? "setBannerL" : "setBannerR", b.Path);
     }
 
@@ -747,6 +756,18 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         return (0, -1);
     }
 
+    /// <summary>What the bill said the waiting products cost.</summary>
+    readonly Dictionary<int, long> agreed = new();
+
+    /// <summary>The request names no price (the original sends it whatever the product costs by then), so one that changed since the bill
+    /// was opened is told, and nothing is bought.</summary>
+    bool PriceStands(int productId, long price)
+    {
+        if (state.FindSaleProduct(productId) is not { } now || now.SalePrice == price) return true;
+        ShowBox(new MessageBoxData(0) { Msg = TextKey("s_meratmarket_error_result_buy_change_price") ?? "" });
+        return false;
+    }
+
     /// <summary>
     /// OnBuy (@0x1410382a0, uicashshopdialog.cpp:1058): too little cash asks to charge; a product the character cannot
     /// receive shows why and asks to buy it alone (FUN_141039ca0); a product off sale shows its error (FUN_140b06980(2));
@@ -756,6 +777,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     {
         if (Host?.Entity == null || !Loaded || CloseAsked || buyInFlight || waiting.Count > 0 || param == null ||
             param.Rows.Count == 0) return;
+        foreach (var row in param.Rows) if (!PriceStands(row.SerialId, row.Price)) return;
         if (cash < CashTotal(pay))
         {
             ShowLackBalanceAsk();
@@ -772,7 +794,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
             if (reason != 0)
             {
                 string text = tab > -1 ? ClientFormat.Format(TextId(reason) ?? "", TabName(tab) ?? "") : TextId(reason) ?? "";
-                var box = new MessageBoxData(1) { Msg = text, Callback = OnReceiveBox };
+                var box = new MessageBoxData(1) { Msg = text, Callback = (button, data) => OnReceiveBox(button, data, row.Price) };
                 box.Append(id);
                 ShowBox(box);
                 return;
@@ -789,6 +811,8 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         if (first == 0) return;
         waiting.Clear();
         waiting.AddRange(rest);
+        agreed.Clear();
+        foreach (var row in param.Rows) agreed[row.SerialId] = row.Price;
         buyInFlight = true;
         Send(CashRequest.Buy(first, 1));
     }
@@ -812,6 +836,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
             return;
         }
         if (param.Rows.Count == 0) return;
+        foreach (var row in param.Rows) if (!PriceStands(row.SerialId, row.Price)) return;
         if (cash < CashTotal(pay))
         {
             ShowLackBalanceAsk();
@@ -840,10 +865,17 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
         string giftMsg = ClientFormat.Format(TextId(GiftConfirmStringId) ?? "", recipient);
         if (Model?.Tables != null)
             giftMsg = Model.Tables.ReservedWords.ReplaceValueWords(giftMsg, Model.ShownSelfName);
+        bool answered = false;
+        long price = gift.SalePrice;
         var confirm = new MessageBoxData(0x11)
         {
             Msg = giftMsg,
-            Callback = OnGiftBox,
+            Callback = (button, data) =>
+            {
+                if (answered) return true;
+                answered = button == 0;
+                return OnGiftBox(button, data, price);
+            },
             EnterAllowed = false,
         };
         confirm.Append(gift.Id);
@@ -888,7 +920,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     }
 
     /// <summary>FUN_141039ca0 (@0x141039ca0, uicashshopdialog.cpp:1267): OK buys the one product (mode 2).</summary>
-    bool OnReceiveBox(int button, MessageBoxData data)
+    bool OnReceiveBox(int button, MessageBoxData data, long price)
     {
         if (button != 0) return true;
         if (!Loaded || CloseAsked || buyInFlight || waiting.Count > 0) return true;
@@ -899,6 +931,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
             state.ShowCommonError(2, pending);
             return false;
         }
+        if (!PriceStands(productId, price)) return true;
         waiting.Clear();
         buyInFlight = true;
         Send(CashRequest.Buy(productId, 1));
@@ -907,11 +940,11 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
 
     /// <summary>FUN_141039e80 (@0x141039e80, uicashshopdialog.cpp:1311) and SendCashMode3 (cashinventorybag.cpp:358): OK
     /// sends the gift of a still buyable product; only the KR region (CashRegionSelectA) sends mode 3.</summary>
-    bool OnGiftBox(int button, MessageBoxData data)
+    bool OnGiftBox(int button, MessageBoxData data, long price)
     {
         if (button != 0) return true;
         int productId = data.ArgInt(0, 0);
-        if (state.PendingCode(productId, ServerTime()) == 0 && Region() == 0)
+        if (state.PendingCode(productId, ServerTime()) == 0 && Region() == 0 && PriceStands(productId, price))
             Send(CashRequest.Gift(productId, 1, data.ArgString(1, ""), data.ArgString(2, "")));
         return true;
     }
@@ -943,6 +976,7 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     public void UpdatePageControls()
     {
         if (!Loaded) return;
+        if (Native != null) { Native.ShowPage(page, page > 1, state.InventoryProducts.Count == InventoryPageSize); return; }
         if (btnNext != null) Host.Set(btnNext, "enabled", state.InventoryProducts.Count == InventoryPageSize);
         if (btnPrev != null) Host.Set(btnPrev, "enabled", page > 1);
         if (pageField != null) Host.Set(pageField, "text", page.ToString(CultureInfo.InvariantCulture));
@@ -952,65 +986,63 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     public void RefreshSaleProducts()
     {
         if (!Loaded) return;
-        if (saleProductList is not { } list) return;
-        Host.Invoke(list, "resetRenderer");
-        var dp = Host.Get(list, "dataProvider");
-        if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");
-
-        var pages = new SortedDictionary<int, SortedDictionary<int, object>>
+        if (Native == null && saleProductList == null) return;
+        var pages = new SortedDictionary<int, SortedDictionary<int, CashRow>>
         {
             [1] = new(), [2] = new(), [3] = new(),
         };
         long now = ServerTime();
         foreach (var p in state.SaleProducts)
         {
-            if (state.PendingCode(p.Id, now) != 0) continue;      // FUN_140b06680 (:843)
-            var item = Model.Tables.Items.Get(p.Data.ItemId);
-            if (item == null) continue;
-            bool discounted = p.Data.Price > p.SalePrice;
-            var fields = new List<(string, object)>
-            {
-                ("productSN", p.Data.ProductSn.ToString(CultureInfo.InvariantCulture)),
-                ("itemName", Model.Tables.ItemName(p.Data.ItemId) ?? ""),
-                ("iconPath", item.IconPath ?? ""),
-                ("saleTag", (int)p.Data.SaleTag),
-                // uicashshopdialog.cpp:857: FUN_1418fec00(0, nSalePrice, 0) -> s_common_payment with export_common_icon_cash_r
-                ("salePrice", ShopController.FormatCurrencyPrice(Model.Tables, false, 0, p.SalePrice)),
-                ("originalPrice", discounted ? p.Data.Price.ToString("#,0", CultureInfo.InvariantCulture) : ""),
-                ("tooltip", 1),
-            };
-            if (p.Data.LimitType == 3)
-                fields.Add(("soldout", p.Data.LimitBought >= p.Data.LimitMax));
+            if (state.PendingCode(p.Id, now) != 0 || RowOf(p) is not { } row) continue;      // FUN_140b06680 (:843)
             if (!pages.TryGetValue(p.Data.Page, out var slots))
-                pages[p.Data.Page] = slots = new SortedDictionary<int, object>();
-            slots[p.Data.Slot] = Host.Obj(fields.ToArray());
+                pages[p.Data.Page] = slots = new SortedDictionary<int, CashRow>();
+            slots[p.Data.Slot] = row;
         }
 
-        var rows = new List<object> { null }; // leading null header (uicashshopdialog.cpp:832)
+        var rows = new List<CashRow> { null }; // leading null header (uicashshopdialog.cpp:832)
         foreach (var (pageKey, slots) in pages)
         {
             int cap = pageKey == 1 ? 5 : 6;
-            if (pageKey >= 1 && pageKey <= emptyClips.Length && emptyClips[pageKey - 1] is { } emptyClip)
-                Host.SetVisible(emptyClip, slots.Count == 0);
-            int added = 0;
-            foreach (var (_, rowObj) in slots)
+            if (pageKey >= 1 && pageKey <= emptyClips.Length)
             {
-                rows.Add(rowObj);
-                if (++added >= cap) break;
+                Native?.ShowEmpty(pageKey - 1, slots.Count == 0);
+                if (emptyClips[pageKey - 1] is { } emptyClip) Host.SetVisible(emptyClip, slots.Count == 0);
             }
-            for (int j = added; j < cap; j++) rows.Add(null);
+            rows.AddRange(slots.Values.Take(cap));
+            for (int j = slots.Count; j < cap; j++) rows.Add(null);
         }
+        if (Native != null) Native.ShowProducts(rows);
+        else Fill(saleProductList, rows, "originalPrice");
+    }
 
-        if (!Rt.IsNullish(dp))
+    /// <summary>A product's row of either list (uicashshopdialog.cpp:848-864, :910-922); null when the game has no such item.</summary>
+    CashRow RowOf(CashSaleProduct p) => Model.Tables.Items.Get(p.Data.ItemId) is not { } item ? null : new CashRow(p.Id,
+        p.Data.ProductSn.ToString(CultureInfo.InvariantCulture), Model.Tables.ItemName(p.Data.ItemId) ?? "", item.IconPath ?? "", p.Data.SaleTag,
+        // :857, :919: FUN_1418fec00(0, nSalePrice, 0) -> s_common_payment with export_common_icon_cash_r
+        ShopController.FormatCurrencyPrice(Model.Tables, false, 0, p.SalePrice),
+        p.Data.Price > p.SalePrice ? p.Data.Price.ToString("#,0", CultureInfo.InvariantCulture) : "",
+        p.Data.LimitType == 3, p.Data.LimitBought >= p.Data.LimitMax);
+
+    /// <summary>The rows in one of the movie's lists, null an empty place. <paramref name="before"/>: what it calls the price before a sale.</summary>
+    void Fill(object list, List<CashRow> rows, string before)
+    {
+        Host.Invoke(list, "resetRenderer");
+        var dp = Host.Get(list, "dataProvider");
+        bool own = Rt.IsNullish(dp);
+        if (own) dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
+        else Host.Invoke(dp, "cleanUp");
+        foreach (var r in rows)
         {
-            foreach (var r in rows) Host.Invoke(dp, "push", r);
+            if (r == null) { Host.Invoke(dp, "push", new object[] { null }); continue; }
+            var fields = new List<(string, object)>
+            {
+                ("productSN", r.Number), ("itemName", r.Name), ("iconPath", r.Icon), ("saleTag", r.SaleTag), ("salePrice", r.Price), (before, r.Before), ("tooltip", 1),
+            };
+            if (r.Limited && list == saleProductList) fields.Add(("soldout", r.SoldOut));
+            Host.Invoke(dp, "push", Host.Obj(fields.ToArray()));
         }
-        else
-        {
-            var fresh = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
-            foreach (var r in rows) Host.Invoke(fresh, "push", r);
-            Host.Set(list, "dataProvider", fresh);
-        }
+        if (own) Host.Set(list, "dataProvider", dp);
         Host.Invoke(list, "invalidate");
         Host.Invoke(list, "validateNow");
     }
@@ -1019,39 +1051,11 @@ public sealed class CashShopDialogController : UiController, IMessageBoxListener
     public void RefreshBasket()
     {
         if (!Loaded) return;
-        if (basketProductList is not { } list) return;
-        Host.Invoke(list, "resetRenderer");
-        var dp = Host.Get(list, "dataProvider");
-        if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");
-        var rows = new List<object>();
+        if (Native == null && basketProductList == null) return;
         long now = ServerTime();
-        foreach (int id in state.Basket)
-        {
-            if (state.PendingCode(id, now) != 0) continue;         // FUN_140b06680 (uicashshopdialog.cpp:905)
-            var p = state.FindSaleProduct(id);
-            if (p == null) continue;
-            var item = Model.Tables.Items.Get(p.Data.ItemId);
-            if (item == null) continue;
-            bool discounted = p.Data.Price > p.SalePrice;
-            var obj = Host.Obj(
-                ("productSN", p.Data.ProductSn.ToString(CultureInfo.InvariantCulture)),
-                ("itemName", Model.Tables.ItemName(p.Data.ItemId) ?? ""),
-                ("iconPath", item.IconPath ?? ""),
-                ("saleTag", (int)p.Data.SaleTag),
-                // uicashshopdialog.cpp:919: FUN_1418fec00(0, nSalePrice, 0) -> s_common_payment with export_common_icon_cash_r
-                ("salePrice", ShopController.FormatCurrencyPrice(Model.Tables, false, 0, p.SalePrice)),
-                ("price", discounted ? p.Data.Price.ToString("#,0", CultureInfo.InvariantCulture) : ""),
-                ("tooltip", 1));
-            if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", obj);
-            else rows.Add(obj);
-        }
-        if (Rt.IsNullish(dp))
-        {
-            var fresh = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
-            foreach (var r in rows) Host.Invoke(fresh, "push", r);
-            Host.Set(list, "dataProvider", fresh);
-        }
-        Host.Invoke(list, "invalidate");
-        Host.Invoke(list, "validateNow");
+        // FUN_140b06680 (uicashshopdialog.cpp:905): one that is not sold any more is not listed
+        var rows = state.Basket.Where(id => state.PendingCode(id, now) == 0).Select(state.FindSaleProduct).Where(p => p != null).Select(RowOf).Where(r => r != null).ToList();
+        if (Native != null) Native.ShowBasket(rows);
+        else Fill(basketProductList, rows, "price");
     }
 }

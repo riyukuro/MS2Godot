@@ -57,8 +57,12 @@ public abstract class ProgressCase
     public abstract Task Pictures();
     public abstract Task Mouse(PlacedWindow window);
     public abstract Task Fingers(PhoneWindow page);
-    /// <summary>The place of the PC window over which a light runs all the time, if it has one.</summary>
+    /// <summary>The place of the PC window over which a light runs all the time, if it has one: it is not compared with the movie.</summary>
     public virtual Rect2? Light => null;
+    /// <summary>The place of the PC window that looks unlike the movie on purpose, if there is one.</summary>
+    public virtual Rect2? Unlike => null;
+    /// <summary>What the controller asks the server for whenever its window is made, so also when the option changes it.</summary>
+    public virtual bool AsksWhenMade(object sent) => false;
 }
 
 public partial class ProgressDriver : Node
@@ -86,6 +90,9 @@ public partial class ProgressDriver : Node
         "package" => new PackageCase(),
         "dictionary" => new DictionaryCase(),
         "fishing" => new FishingCase(),
+        "market" => new MarketCase(),
+        "bill" => new BillCase(),
+        "cash" => new CashCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 
@@ -405,12 +412,13 @@ public partial class ProgressDriver : Node
         }
         int wide = own.GetWidth(), near = 0, moving = 0;
         Vector2 from = At(0, 0), to = At(Window.Width, Window.Height);
-        var light = it.Light is { } l ? new Rect2(At(l.Position.X, l.Position.Y), At(l.End.X, l.End.Y) - At(l.Position.X, l.Position.Y)) : default;
+        Rect2 light = Place(it.Light), unlike = Place(it.Unlike);
+        Rect2 Place(Rect2? of) => of is { } l ? new Rect2(At(l.Position.X, l.Position.Y), At(l.End.X, l.End.Y) - At(l.Position.X, l.Position.Y)) : default;
         var worst = new List<(double Off, int X, int Y)>();
         for (int y = (int)from.Y + 1; y + Side < to.Y; y += Side)
             for (int x = (int)from.X + 1; x + Side < to.X; x += Side)
             {
-                if (light.Intersects(new Rect2(x, y, Side, Side))) continue;
+                if (light.Intersects(new Rect2(x, y, Side, Side)) || unlike.Intersects(new Rect2(x, y, Side, Side))) continue;
                 if (later.Exists(l => Off(l, b, x, y) > 0.5)) { moving++; continue; }
                 double off = Off(a, b, x, y);
                 if (off > Near) near++;
@@ -441,6 +449,7 @@ public partial class ProgressDriver : Node
             Call("ShowNativeParts");
             await Seconds(1.2);
             Check(IsOpen && Original == original, "the option changes the open window at once");
+            Sent.RemoveAll(it.AsksWhenMade);
             Nothing("the option");
             await Look(original ? "switched" : "switched-back");
             if (original) (movie, last) = (last, null);

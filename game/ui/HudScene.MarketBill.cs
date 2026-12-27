@@ -96,7 +96,7 @@ public partial class HudScene
         };
         marketBill = c;
         BindBoxAnswers();
-        marketBillMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        marketBillMovie = NewMarketBillView(c);
         GD.Print($"merat bill: load={marketBillMovie.Loaded}");
         uiRoot.AddChild(marketBillMovie);
     }
