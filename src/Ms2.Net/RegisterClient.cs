@@ -46,23 +46,26 @@ public static class RegisterClient {
     /// <summary>
     /// Never throws but for <paramref name="ct"/>. <paramref name="id"/> is what the player typed; the login sends it with
     /// <paramref name="region"/> after it, and here the two go apart. <paramref name="http"/> null is the process's client.
+    /// <paramref name="webOnly"/>: this server had the web login before, so a connection without it sends no password.
+    /// <paramref name="heard"/> gets what this connection's hello offered.
     /// </summary>
     public static async Task<RegisterAnswer> AskAsync(string host, int port, string id, string region, string password, byte[] machineId = null,
-        HttpClient http = null, CancellationToken ct = default, int timeoutMs = TimeoutMs) {
+        HttpClient http = null, CancellationToken ct = default, int timeoutMs = TimeoutMs, bool webOnly = false, Action<ExtensionSet> heard = null) {
         machineId ??= new byte[16];
+        // one limit for each step, also for a server that goes on sending something else, or never reads or answers the post
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(timeoutMs);
         try {
             using var transport = new TcpTransport();
-            using (var connecting = CancellationTokenSource.CreateLinkedTokenSource(ct)) {
-                connecting.CancelAfter(timeoutMs);
-                await transport.ConnectAsync(host, port, connecting.Token);
-            }
+            await transport.ConnectAsync(host, port, limit.Token);
+            limit.CancelAfter(timeoutMs);
             string address = null;
-            long deadline = Environment.TickCount64 + timeoutMs;
+            bool asked = false;
             while (true) {
-                ct.ThrowIfCancellationRequested();
+                limit.Token.ThrowIfCancellationRequested();
                 if (!transport.TryNext(out var p, out bool ended)) {
-                    if (ended || Environment.TickCount64 > deadline) return new RegisterAnswer(RegisterStatus.Failed);
-                    await Task.Delay(5, ct);
+                    if (ended) return new RegisterAnswer(RegisterStatus.Failed);
+                    await Task.Delay(5, limit.Token);
                     continue;
                 }
                 var agreed = transport.Session?.Extensions ?? ExtensionSet.Empty;
@@ -72,11 +75,14 @@ public static class RegisterClient {
                         if (RegisterAnswer.Accept(agreed, p) is { } answer) return answer;
                         address = RegisterRequest.ReadAddress(agreed, p) ?? address;
                         break;
-                    case Inbound.RequestLogin:
+                    case Inbound.RequestLogin when !asked:
+                        asked = true;
+                        heard?.Invoke(transport.Session?.Offered ?? ExtensionSet.Empty);
                         if (!agreed.Has(ServerExtension.Register)) return new RegisterAnswer(RegisterStatus.Closed);
-                        if (agreed.Has(ServerExtension.WebLogin)) return await PostAsync(address, id, region, password, machineId, http, ct);
-                        await transport.SendAsync(new RegisterRequest(id, password, region, machineId), ct);
-                        deadline = Environment.TickCount64 + timeoutMs;
+                        limit.CancelAfter(timeoutMs);
+                        if (agreed.Has(ServerExtension.WebLogin)) return await PostAsync(address, id, region, password, machineId, http, limit.Token);
+                        if (webOnly) return new RegisterAnswer(RegisterStatus.Failed);
+                        await transport.SendAsync(new RegisterRequest(id, password, region, machineId), limit.Token);
                         break;
                 }
             }

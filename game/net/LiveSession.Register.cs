@@ -33,7 +33,8 @@ public partial class LiveSession
         var args = LaunchArgs();
         var (to, port) = LoginAddress(args);
         ServerDialects.Current = ServerDialects.Select(to, args.Dialect);   // as the login that follows
-        var answer = await RegisterClient.AskAsync(to, port, id, "KR", password, machine, ct: stop);
+        var answer = await RegisterOffers.Request(to, port, (webOnly, heard) =>
+            RegisterClient.AskAsync(to, port, id, "KR", password, machine, ct: stop, webOnly: webOnly, heard: heard));
         GD.Print($"live: new account: {answer.Status} {(answer.Rule == RegisterRule.None ? "" : answer.Rule)}");
         return answer;
     }

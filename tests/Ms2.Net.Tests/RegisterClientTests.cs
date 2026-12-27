@@ -29,11 +29,12 @@ public class RegisterClientTests {
     /// the first packet after the version, then ends the connection. Gives back every packet after the version answer.
     /// </summary>
     internal static async Task<(RegisterAnswer Answer, List<(ushort Op, byte[] Body)> Sent)> Ask(ExtensionSet? offer, Func<FakeServer, byte[]> answer,
-        string address = null, System.Net.Http.HttpClient http = null, bool gms2 = false, int timeoutMs = 10000) {
+        string address = null, System.Net.Http.HttpClient http = null, bool gms2 = false, int timeoutMs = 10000,
+        bool webOnly = false, Action<ExtensionSet> heard = null) {
         var srv = new FakeServer(1, 2, gms2, offer);
         var l = new TcpListener(IPAddress.Loopback, 0); l.Start();
         try {
-            var asking = RegisterClient.AskAsync("127.0.0.1", ((IPEndPoint) l.LocalEndpoint).Port, Id, "KR", Password, Machine, http, timeoutMs: timeoutMs);
+            var asking = RegisterClient.AskAsync("127.0.0.1", ((IPEndPoint) l.LocalEndpoint).Port, Id, "KR", Password, Machine, http, timeoutMs: timeoutMs, webOnly: webOnly, heard: heard);
             using var client = await l.AcceptTcpClientAsync();
             var s = client.GetStream();
             await s.WriteAsync(srv.HelloFrame);
@@ -107,6 +108,19 @@ public class RegisterClientTests {
         Assert.That(sent, Is.Empty);
     }
 
+    // a server that had the web login and does not offer it now: the hello may have been changed on the way
+    [Test] public async Task WithoutTheWebLoginTheServerHadNoPasswordGoesOut() {
+        var (answer, sent) = await Ask(Registers, srv => AnswerFrame(srv, 0), webOnly: true);
+        Assert.That(answer.Status, Is.EqualTo(RegisterStatus.Failed));
+        Assert.That(sent, Is.Empty);
+    }
+
+    [Test] public async Task TheHelloOfTheRequestIsHeard([Values] bool stock) {
+        var heard = new List<ExtensionSet>();
+        await Ask(stock ? null : Registers, srv => AnswerFrame(srv, 1), heard: heard.Add);
+        Assert.That(heard, Is.EqualTo(new[] { stock ? ExtensionSet.Empty : Registers }));
+    }
+
     [Test] public async Task AConnectionThatEndsWithoutAnAnswerIsAFailure() {
         Assert.That((await Ask(Registers, null)).Answer.Status, Is.EqualTo(RegisterStatus.Failed));
         Assert.That((await Ask(Registers, srv => srv.Frame(Inbound.Extension, w => { w.WriteByte(10); w.WriteByte(1); w.WriteByte(0); }))).Answer.Status,
@@ -119,6 +133,27 @@ public class RegisterClientTests {
         Assert.That((await RegisterClient.AskAsync("127.0.0.1", port, Id, "KR", Password, timeoutMs: 300)).Status, Is.EqualTo(RegisterStatus.Failed));
         l.Stop();
         Assert.That((await RegisterClient.AskAsync("127.0.0.1", port, Id, "KR", Password, timeoutMs: 3000)).Status, Is.EqualTo(RegisterStatus.Failed));
+    }
+
+    // a server that is busy with other packets, or asks for the login again and again, but never answers
+    [Test] public async Task AServerThatOnlyTalksIsAFailure([Values] bool asksAgain) {
+        var srv = new FakeServer(1, 2, false, Registers);
+        var l = new TcpListener(IPAddress.Loopback, 0); l.Start();
+        using var stop = new CancellationTokenSource();
+        try {
+            var asking = RegisterClient.AskAsync("127.0.0.1", ((IPEndPoint) l.LocalEndpoint).Port, Id, "KR", Password, Machine, timeoutMs: 500);
+            using var client = await l.AcceptTcpClientAsync();
+            var s = client.GetStream();
+            await s.WriteAsync(srv.HelloFrame);
+            await ReadFrame(s, srv);
+            var talking = Task.Run(async () => {
+                try { while (!stop.IsCancellationRequested) await s.WriteAsync(asksAgain ? srv.Frame(Inbound.RequestLogin) : srv.Frame(Inbound.Extension, w => { w.WriteByte(10); w.WriteByte(0); w.WriteUnicodeString(""); })); }
+                catch (IOException) { }   // the client is through
+            });
+            Assert.That((await asking.WaitAsync(TimeSpan.FromSeconds(10))).Status, Is.EqualTo(RegisterStatus.Failed));
+            stop.Cancel();
+            await talking;
+        } finally { stop.Cancel(); l.Stop(); }
     }
 
     [Test] public void ThePasswordIsInNoText() =>
@@ -175,6 +210,17 @@ public partial class WebLoginTests {
         using var web = new TicketServer(status, json, status == 302 ? "Location: https://127.0.0.1:1/\r\n" : "");
         var (answer, _) = await RegisterClientTests.Ask(RegistersByWeb, null, web.Url, http);
         Assert.That((answer.Status, answer.Rule, answer.Max), Is.EqualTo((expected, rule, max)));
+    }
+
+    // the page takes the connection and says nothing: the limit holds for the post too
+    [Test] public async Task ASilentPageIsAFailure() {
+        using var http = TrustingClient();
+        var silent = new TcpListener(IPAddress.Loopback, 0); silent.Start();
+        try {
+            var (answer, sent) = await RegisterClientTests.Ask(RegistersByWeb, null, $"https://127.0.0.1:{((IPEndPoint) silent.LocalEndpoint).Port}/login/register", http, timeoutMs: 1000);
+            Assert.That(answer.Status, Is.EqualTo(RegisterStatus.Failed));
+            Assert.That(sent, Is.Empty);
+        } finally { silent.Stop(); }
     }
 
     [Test] public async Task AnUntrustedCertificateGetsNoRequestForAnAccount() {

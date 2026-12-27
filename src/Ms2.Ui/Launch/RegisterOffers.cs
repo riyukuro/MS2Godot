@@ -1,3 +1,6 @@
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+
 namespace Ms2.Ui.Launch;
 
 /// <summary>
@@ -11,6 +14,7 @@ public static class RegisterOffers
 {
     static readonly Dictionary<(string Host, int Port), bool> known = new();
     static readonly HashSet<(string Host, int Port)> asking = new();
+    static readonly HashSet<(string Host, int Port)> web = new();
 
     static (string, int) Key(string host, int port) => ((host ?? "").ToLowerInvariant(), port);
 
@@ -23,13 +27,17 @@ public static class RegisterOffers
     /// <summary>What an asked server answered. One that is down, stayed silent or is of no known version said nothing, and the word it gave before stays.</summary>
     public static void Note(string host, int port, ServerAnswer answer)
     {
-        if (answer.Up && answer.Kind != ServerKind.Unknown) Learn(host, port, answer.Registers);
+        if (answer.Up && answer.Kind != ServerKind.Unknown) Learn(host, port, answer.Registers, answer.WebLogin);
     }
 
     /// <summary>What a server's hello said on a connection of the login.</summary>
-    public static void Learn(string host, int port, bool registers)
+    public static void Learn(string host, int port, ExtensionSet offered) =>
+        Learn(host, port, offered.Has(ServerExtension.Register), offered.Has(ServerExtension.WebLogin));
+
+    static void Learn(string host, int port, bool registers, bool webLogin)
     {
         var key = Key(host, port);
+        if (webLogin) web.Add(key);
         if (known.TryGetValue(key, out bool was) && was == registers) return;
         known[key] = registers;
         Changed?.Invoke();
@@ -44,6 +52,19 @@ public static class RegisterOffers
         finally { asking.Remove(key); }
     }
 
+    /// <summary>
+    /// A request to a server that makes accounts. <paramref name="ask"/> sends it: it is told whether the server took passwords over https
+    /// at any time since the start (a later hello without the web login may be a changed one, so no password goes out on it), and
+    /// tells what the hello of its own connection said, so an offer that is withdrawn is forgotten with the refusal.
+    /// </summary>
+    public static async Task<RegisterAnswer> Request(string host, int port, Func<bool, Action<ExtensionSet>, Task<RegisterAnswer>> ask)
+    {
+        if (!Has(host, port)) return new RegisterAnswer(RegisterStatus.Closed);
+        ExtensionSet? heard = null;
+        try { return await ask(web.Contains(Key(host, port)), offered => heard = offered); }
+        finally { if (heard is { } offered) Learn(host, port, offered); }
+    }
+
     /// <summary>For the tests: nothing is known.</summary>
-    internal static void Forget() { known.Clear(); asking.Clear(); Changed = null; }
+    internal static void Forget() { known.Clear(); asking.Clear(); web.Clear(); Changed = null; }
 }

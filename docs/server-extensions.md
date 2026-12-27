@@ -141,6 +141,10 @@ one. With this bit the player asks for it, and a server can stop making accounts
     posts `{"version": 1, "id", "region", "password", "machine"}` there, as the web login does: https only, the system's
     certificate checks, no redirects, 64 KB, 15 s. No password goes on the game connection, whatever is wrong with the
     address: the client gives up instead, and the server refuses one.
+  - **a server that had bit 8 before** and does not offer it now: the hello may have been changed on the way, so the client sends
+    no password and calls it a failure. It remembers bit 8 per address until it is closed; the login itself does not look at
+    that yet (see bit 8). The hello of the request also renews the client's word on bit 11, so an offer that was withdrawn is
+    forgotten.
 - Answer: command 10, kind 1 (`u8 1, u8 answer, u8 rule, i16 min, i16 max`), after which the server closes the connection; over
   https `{"version": 1, "status": "made" | "taken" | "not-allowed" | "closed", "rule", "min", "max"}`, HTTP 429 for too many
   tries, 404 where there is no such page (closed), anything else a failure.

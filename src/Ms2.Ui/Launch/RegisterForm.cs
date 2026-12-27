@@ -36,7 +36,7 @@ public sealed class RegisterForm
     /// <summary>What a field holds now. What was said about it before goes.</summary>
     public void Type(RegisterField field, string text)
     {
-        if (Busy || closed) return;
+        if (Busy || Done || closed) return;
         text ??= "";
         switch (field)
         {
@@ -147,6 +147,7 @@ public sealed class RegisterForm
         Password = Again = "";
         Changed = null; Made = null;
         life.Cancel();
+        life.Dispose();
     }
 }
 

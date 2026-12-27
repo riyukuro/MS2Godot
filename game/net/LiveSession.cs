@@ -2308,7 +2308,7 @@ public partial class LiveSession : Node
                     OnVersionResult = ShowVersionResultBox,
                     OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, first),
                 }.ServerListAsync(host, port, user + "KR", pass, machine);
-                Ms2.Ui.Launch.RegisterOffers.Learn(host, port, first.Session.Offered.Has(Ms2.Net.Wire.ServerExtension.Register));
+                Ms2.Ui.Launch.RegisterOffers.Learn(host, port, first.Session.Offered);
                 if (LogPackets) GD.Print($"live: login extensions {DescribeExtensions(first.Session)}, channel load {DescribeLoad(listed.ChannelLoad)}");
             }
             if (listed.Refusal is { } refused) { GD.PushWarning($"live: login refused, state {refused.State} {refused.Message}"); LastLoginRefusal = refused; return null; }

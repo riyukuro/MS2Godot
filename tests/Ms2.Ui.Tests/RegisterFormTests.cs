@@ -133,6 +133,16 @@ public class RegisterFormTests
         Assert.That((form.Note, form.Busy), Is.EqualTo((T(RegisterText.Failed), false)));
     }
 
+    [Test]
+    public async Task AWindowThatIsDoneTakesNoText()
+    {
+        Fill();
+        answer.SetResult(new RegisterAnswer(RegisterStatus.Made));
+        await form.SubmitAsync();
+        Fill("other", "another one");
+        Assert.That((form.Id, form.Password, form.Again, form.Note), Is.EqualTo(("player", "", "", T(RegisterText.WasMade))));
+    }
+
     // ---- how the login screen knows
 
     static readonly ServerAnswer Yes = new(true, 5, ServerKind.Korean, true), No = new(true, 5, ServerKind.Global);
@@ -180,6 +190,42 @@ public class RegisterFormTests
         Assert.That(RegisterOffers.Has("example.test", 20001), Is.True);
     }
 
+    /// <summary>The request's own connection has the newest word: an offer that was withdrawn goes with the refusal, also when the request is given up.</summary>
+    [Test]
+    public async Task ARequestRenewsTheWord([Values] bool givenUp)
+    {
+        int asked = 0;
+        Task<RegisterAnswer> Ask(bool webOnly, Action<ExtensionSet> heard)
+        {
+            asked++;
+            heard(ExtensionSet.Of(ServerExtension.ChannelLoad));
+            return givenUp ? Task.FromCanceled<RegisterAnswer>(new CancellationToken(true)) : Task.FromResult(new RegisterAnswer(RegisterStatus.Closed));
+        }
+        RegisterOffers.Note("example.test", 20001, Yes);
+        try { Assert.That((await RegisterOffers.Request("example.test", 20001, Ask)).Status, Is.EqualTo(RegisterStatus.Closed)); }
+        catch (OperationCanceledException) when (givenUp) { }
+        Assert.That(RegisterOffers.Has("example.test", 20001), Is.False);
+        Assert.That((await RegisterOffers.Request("example.test", 20001, Ask)).Status, Is.EqualTo(RegisterStatus.Closed));
+        Assert.That(asked, Is.EqualTo(1), "a server that does not offer it is not asked");
+    }
+
+    /// <summary>A server that took passwords over https once gets none in a packet for the rest of the run, whatever its later hellos say.</summary>
+    [Test]
+    public async Task TheWebLoginOfAServerIsRemembered([Values] bool byLogin)
+    {
+        var told = new List<bool>();
+        Task<RegisterAnswer> Ask(bool webOnly, Action<ExtensionSet> heard) { told.Add(webOnly); return Task.FromResult(new RegisterAnswer(RegisterStatus.Failed)); }
+        RegisterOffers.Note("example.test", 20001, Yes);
+        await RegisterOffers.Request("example.test", 20001, Ask);
+        if (byLogin) RegisterOffers.Learn("example.test", 20001, ExtensionSet.Of(ServerExtension.Register, ServerExtension.WebLogin));
+        else RegisterOffers.Note("example.test", 20001, Yes with { WebLogin = true });
+        RegisterOffers.Note("example.test", 20001, Yes);
+        RegisterOffers.Note("other.test", 20001, Yes);
+        await RegisterOffers.Request("Example.Test", 20001, Ask);
+        await RegisterOffers.Request("other.test", 20001, Ask);
+        Assert.That(told, Is.EqualTo(new[] { false, true, false }));
+    }
+
     static byte[] Block(params ServerExtension[] offered)
     {
         var w = new Maple2.PacketLib.Tools.ByteWriter();
@@ -211,7 +257,7 @@ public class RegisterFormTests
                 null => Array.Empty<byte>(), true => Block(ServerExtension.WebLogin, ServerExtension.Register), _ => Block(ServerExtension.WebLogin),
             }));
             var got = await asked;
-            Assert.That((got.Up, got.Kind, got.Registers), Is.EqualTo((true, gms2 ? ServerKind.Global : ServerKind.Korean, offers == true)));
+            Assert.That((got.Up, got.Kind, got.Registers, got.WebLogin), Is.EqualTo((true, gms2 ? ServerKind.Global : ServerKind.Korean, offers == true, offers != null)));
             Assert.That(await client.GetStream().ReadAsync(new byte[16]), Is.Zero, "nothing was sent");
         }
         finally { l.Stop(); }
