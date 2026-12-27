@@ -685,7 +685,7 @@ public class RoomWindowTests
         b.NoMissions = null;
         (b.RankName, b.Best) = ("S+", "32,767");
         b.SeasonRewards.Clear();
-        b.SeasonRewards.Add(new(1, 1, true));
+        for (int i = 1; i <= 3; i++) b.SeasonRewards.Add(new(i, 1, true));
         k.M.Changed(PlainDirty.All);
         k.B.Phone.Settle();
         var parts = k.B.Phone.Areas.Where(static a => a.List != null).SelectMany(static a => a.List.Parts).ToArray();
@@ -694,9 +694,11 @@ public class RoomWindowTests
         Assert.That(best.Texts.Single().Text, Does.StartWith("S+ ").And.EndWith("32,767"));
         Assert.That(best.Texts[0].Y, Is.EqualTo(name.Texts[0].Y));
         var head = parts.Single(static p => p.Name == "head 4");
-        var slot = parts.Single(static p => p.Name.StartsWith("season item", StringComparison.Ordinal));
-        Assert.That(slot.Chosen, Is.True);
-        Assert.That(slot.Box.Y - head.Box.Bottom, Is.GreaterThanOrEqualTo(k.B.Phone.Kit.M.CellGap + 2));
+        var slots = parts.Where(static p => p.Name.StartsWith("season item", StringComparison.Ordinal)).ToArray();
+        Assert.That(slots.Select(static p => p.Chosen), Is.EqualTo(new[] { true, true, true }));
+        int gap = k.B.Phone.Kit.M.Gap;
+        Assert.That(slots[0].Box.Y - head.Box.Bottom, Is.GreaterThanOrEqualTo(gap));
+        Assert.That((slots[0].Box.X, slots[1].Box.X - slots[0].Box.Right), Is.EqualTo((head.Box.X, gap)));
     }
 
     [Test, GameData]

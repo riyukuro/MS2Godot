@@ -248,12 +248,12 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
 
     void Slots(PhoneList l, string name, int count, Func<int, string> binding, Func<int, bool> done, ref int y, int w)
     {
-        y += M.CellGap;     // the light around a reached one stays clear of the heading
-        int cell = M.Hit(150), gap = M.CellGap, columns = Math.Max(1, (w + gap) / (cell + gap)), shown = 0;
+        y += M.Gap;     // the ring around a reached one stays clear of the heading, of its neighbour and of the edge
+        int cell = M.Hit(150), gap = M.Gap, columns = Math.Max(1, (w - gap) / (cell + gap)), shown = 0;
         for (int i = 0; i < count; i++)
         {
             if (binding(i) is not { } item) continue;
-            var box = new PhoneRect(shown % columns * (cell + gap), y + shown / columns * (cell + gap), cell, cell);
+            var box = new PhoneRect(gap + shown % columns * (cell + gap), y + shown / columns * (cell + gap), cell, cell);
             shown++;
             void Details() => ShowDetails(item, box.Moved(l.View.X, l.View.Y - (int)l.Scroll.Offset));
             var slot = Kit.SlotAt(name, i, box, Details);
