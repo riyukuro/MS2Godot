@@ -4,6 +4,10 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-27.4]
+en: Models and lit effects run shorter shaders on the graphics card, with the same picture. More card names, as drivers write them, are recognised.
+ko: \uBAA8\uB378\uACFC \uC870\uBA85\uC744 \uBC1B\uB294 \uC774\uD399\uD2B8\uAC00 \uB354 \uC9E7\uC740 \uC170\uC774\uB354\uB85C \uADF8\uB824\uC9D1\uB2C8\uB2E4. \uD654\uBA74\uC740 \uADF8\uB300\uB85C\uC785\uB2C8\uB2E4. \uB4DC\uB77C\uC774\uBC84\uB9C8\uB2E4 \uB2E4\uB974\uAC8C \uC4F0\uB294 \uADF8\uB798\uD53D \uCE74\uB4DC \uC774\uB984\uB3C4 \uB354 \uB9CE\uC774 \uC54C\uC544\uBD05\uB2C8\uB2E4.
+
 [2026-12-27.3]
 en: The sun's shadow map follows your character with the original game's size and sharpness; it costs the graphics card less than one over the whole view.
 ko: \uD0DC\uC591 \uADF8\uB9BC\uC790\uAC00 \uC6D0\uC791\uACFC \uAC19\uC740 \uD06C\uAE30\uC640 \uC120\uBA85\uB3C4\uB85C \uCE90\uB9AD\uD130\uB97C \uB530\uB77C\uAC11\uB2C8\uB2E4. \uD654\uBA74 \uC804\uCCB4\uB97C \uB36E\uB358 \uBC29\uC2DD\uBCF4\uB2E4 \uADF8\uB798\uD53D \uCE74\uB4DC \uBD80\uB2F4\uC774 \uC801\uC2B5\uB2C8\uB2E4.
