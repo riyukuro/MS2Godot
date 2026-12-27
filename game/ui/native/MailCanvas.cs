@@ -224,9 +224,9 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         if (label != null) DrawFitted(p.Layer, Named(pic, TextField), assets.Str(label), At(x, y));
     }
 
-    const float WriteGap = 3, WriteRim = 10;
+    const float WriteGap = 3, WriteRim = 10, WriteTop = 10, WriteHeight = 23;
 
-    /// <summary>The letter's sign and the text stand together in the middle of the button.</summary>
+    /// <summary>The letter's sign and the text stand together in the middle of the button, as high as in the movie.</summary>
     void DrawWrite(Part p, Vector2 at, float width)
     {
         var pic = WriteFace(pics, p.Frame);
@@ -235,9 +235,8 @@ public sealed partial class MailCanvas : NativeWindowCanvas
         var icon = pics.Get(WriteIcon, pics.State(WriteIcon, p.State).End);
         string s = assets.Str(FaceOf(MailSpot.Write).Label);
         float sign = icon.Bounds.Size.X, room = width - 2 * WriteRim - sign - WriteGap, text = Math.Min(room, TextWidth(t, s)), left = MathF.Round((width - sign - WriteGap - text) / 2);
-        float middle = t.Rect.Position.Y + t.Rect.Size.Y / 2;
-        DrawPicture(p.Layer, icon, at + new Vector2(left - icon.Bounds.Position.X, MathF.Round(middle - icon.Bounds.Size.Y / 2) - icon.Bounds.Position.Y));
-        t = t with { Rect = new Rect2(left + sign + WriteGap - 2, t.Rect.Position.Y, text + 4, t.Rect.Size.Y) };
+        DrawPicture(p.Layer, icon, at + new Vector2(left, WriteTop) - icon.Bounds.Position);
+        t = t with { Rect = new Rect2(left + sign + WriteGap - 2, WriteTop, text + 4, WriteHeight) };
         DrawTextWithin(p.Layer, t, s, at, room, middle: true);
     }
 
