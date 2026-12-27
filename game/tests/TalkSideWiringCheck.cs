@@ -82,6 +82,7 @@ public partial class TalkSideWiringDriver : Node
     /// <summary>The shown toast's text (NotifyMovie.prepareNotify's title), "" when none is up.</summary>
     static string Toast(RewardNotifyController rn)
     {
+        if (rn.Native != null) return rn.Native.Shown?.Text ?? "";
         if (rn.Host is not { Entity: not null } host) return "";
         var clip = host.Get(host.Entity, "m_notify");
         if (Ms2.Avm2.Rt.IsNullish(clip)) return "";

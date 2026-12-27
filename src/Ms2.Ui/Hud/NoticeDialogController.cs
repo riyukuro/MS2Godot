@@ -27,7 +27,21 @@ public sealed class NoticeDialogController : UiController
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uinoticedialog.cpp:85)
 
     object mainWindow, showButton, maviewButton, hitArea;
+    bool keptOpen, keptPage, keptVisible;                         // what the other form showed, for the next load
     uint hideAt;                                                  // m_nHideAt (+0x1f8): tick (ms) to hide at, 0 = none
+
+    /// <summary>The tab drawn by the engine (ours), null while the movie runs.</summary>
+    public NativeNoticeDialog Native { get; private set; }
+
+    /// <summary>The clock of <see cref="Native"/>'s slide, in milliseconds.</summary>
+    public Func<uint> TickMs = () => 0;
+
+    /// <summary>Ours: where the client has no page of its own, opens an address in the system's browser and says whether it could.
+    /// Null where pages are drawn. Only a press on the tab opens it, never the server's notice.</summary>
+    public Func<string, bool> OpenOutside;
+
+    /// <summary>The panel is out, or on its way.</summary>
+    public bool IsOpen => Native?.Open ?? (Host?.Entity != null && Rt.ToString(Host.Get(Host.Entity, "currentLabel")) == "show");
 
     /// <summary>UIWebBrowserBase m_bVisible, set by vfunc_84 (uiupperhuddialog.cpp:2271), which shows the browser page.</summary>
     public bool BrowserVisible { get; private set; }
@@ -69,10 +83,23 @@ public sealed class NoticeDialogController : UiController
         Service.OpenBrowser(BrowserId, PendingUrl.Length > 0 ? PendingUrl : null, Token, 0);
         PendingUrl = "";
         LoadRenderTarget();
-        if (Host?.Entity != null && renderTarget != null)
-            Service.ResizeBrowser(BrowserId, (int)Math.Ceiling(Rt.ToNumber(Host.Get(renderTarget, "width"))),
-                (int)Math.Ceiling(Rt.ToNumber(Host.Get(renderTarget, "height"))));
+        SizeBrowser();
         ShowBrowser(BrowserVisible);
+    }
+
+    /// <summary>vfunc_87 (@0x1410093f0): the browser sized to m_renderTarget.</summary>
+    void SizeBrowser()
+    {
+        if (Host?.Entity == null || Native == null && renderTarget == null) return;
+        var (w, h) = TargetSize();
+        Service.ResizeBrowser(BrowserId, w, h);
+    }
+
+    /// <summary>GetWidthCeil / GetHeightCeil of the place the page is drawn in.</summary>
+    (int W, int H) TargetSize()
+    {
+        if (Native is { } part) return ((int)Math.Ceiling(part.PageArea.W), (int)Math.Ceiling(part.PageArea.H));
+        return ((int)Math.Ceiling(Rt.ToNumber(Host.Get(renderTarget, "width"))), (int)Math.Ceiling(Rt.ToNumber(Host.Get(renderTarget, "height"))));
     }
 
     /// <summary>NavigateToNoticeUrl (@0x141009870): with a NoticeDialogUrl set, it becomes m_strUrl and the news request goes out.</summary>
@@ -87,7 +114,11 @@ public sealed class NoticeDialogController : UiController
     public event Action ToggleWebBrowser;
 
     /// <summary>vfunc_43 (:146): ASDisplayObject::vfunc_2(3, 0, 0), left edge, vertically centred.</summary>
-    public override void Layout(double stageW, double stageH) => Host.Align(Host.Entity, 3, 0, 0);
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Native != null) Native.StageHeight = stageH;
+        Host.Align(Host.Entity, 3, 0, 0);
+    }
 
     /// <summary>
     /// OnLoadComplete (:107): UIDialog's, then gotoAndStop("hideComplete") (ASDisplayObject vfunc_15), the children bound
@@ -98,8 +129,48 @@ public sealed class NoticeDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Host.Invoke(Host.Entity, "gotoAndStop", "hideComplete");
         image = null;                                             // a new movie: vfunc_26 dropped the old one's image (:137)
+        mainWindow = showButton = maviewButton = hitArea = renderTarget = null;
+        Native = PartHost == null ? null : new NativeNoticeDialog(Host, PartHost.Entity, () => TickMs())
+        {
+            Toggled = ToggleShowHide, WebPressed = () => ToggleWebBrowser?.Invoke(), Focused = ShowBrowser,
+            Resized = () => { if (Native?.Page != null && IsOpen) { LoadRenderTarget(); SizeBrowser(); } },
+        };
+        if (Native != null) ShowBrowser(false);
+        else BindMovie();
+        if (TakeKept()) return;
+        if (hideAt != 0) Show();
+    }
+
+    /// <summary>The movie is about to be replaced by the other form: what it shows stands there again, with the same page.</summary>
+    public void KeepNotice()
+    {
+        if (Host?.Entity == null) return;
+        (keptOpen, keptPage, keptVisible) = (IsOpen, Native != null ? Native.Page != null : image != null, BrowserVisible);
+    }
+
+    bool TakeKept()
+    {
+        var (open, page, visible) = (keptOpen, keptPage, keptVisible);
+        keptOpen = keptPage = keptVisible = false;
+        if (!open) return false;
+        if (Native != null) Native.Stand(true);
+        else
+        {
+            Host.Invoke(Host.Entity, "gotoAndStop", OpenFrame);
+            Host.Set(showButton, "selected", true);
+        }
+        if (page) { LoadRenderTarget(); SizeBrowser(); }
+        ShowBrowser(visible);
+        return true;
+    }
+
+    /// <summary>The frame the movie's "show" ends on.</summary>
+    const int OpenFrame = 20;
+
+    void BindMovie()
+    {
+        Host.Invoke(Host.Entity, "gotoAndStop", "hideComplete");
         mainWindow = Host.Child("m_mainWindow");
         if (mainWindow != null)
         {
@@ -118,7 +189,6 @@ public sealed class NoticeDialogController : UiController
             Host.Set(hitArea, "focused", 0);                                                           // ASUIComponent::SetFocused(0)
             ShowBrowser(Rt.ToNumber(Host.Get(hitArea, "focused")) != 0);
         }
-        if (hideAt != 0) Show();
     }
 
     static Func<object[], object> Handler(Action a) => _ => { a(); return null; };
@@ -128,17 +198,24 @@ public sealed class NoticeDialogController : UiController
     /// m_renderTarget, and the page's keyboard turned off (SetBrowserKeyboard(m_nBrowserId, 0)): the notice takes no keys.</summary>
     void LoadRenderTarget()
     {
-        if (Host?.Entity == null || renderTarget == null) return;
+        if (Host?.Entity == null || Native == null && renderTarget == null) return;
         UnloadRenderTarget();
+        var (w, h) = TargetSize();
+        string address = $"img://{Host.Id}:webBrowser/{w}/{h}";
+        if (Native != null) Native.ShowPage(address);
+        else LoadImage(address);
+        Service.SetBrowserKeyboard(BrowserId, false);
+    }
+
+    void LoadImage(string address)
+    {
         if (Host.RT.GetClass("flash.display.Loader") is { } loaderClass && Host.RT.GetClass("flash.net.URLRequest") is { } req)
         {
-            int w = (int)Math.Ceiling(Rt.ToNumber(Host.Get(renderTarget, "width")));
-            int h = (int)Math.Ceiling(Rt.ToNumber(Host.Get(renderTarget, "height")));
             object loader = null, r = null;
             Host.RT.Guard("create the notice page loader", () =>
             {
                 loader = Host.RT.Construct(loaderClass, Array.Empty<object>());
-                r = Host.RT.Construct(req, new object[] { $"img://{Host.Id}:webBrowser/{w}/{h}" });
+                r = Host.RT.Construct(req, new object[] { address });
             });
             if (loader != null && r != null)
             {
@@ -147,12 +224,12 @@ public sealed class NoticeDialogController : UiController
                 image = loader;
             }
         }
-        Service.SetBrowserKeyboard(BrowserId, false);
     }
 
     /// <summary>vfunc_86 (@0x1410092a0): the page image's loader unloadAndStop(true) and taken off m_renderTarget.</summary>
     void UnloadRenderTarget()
     {
+        Native?.ShowPage(null);
         if (image == null) return;
         Host.Invoke(image, "unloadAndStop", true);
         if (renderTarget != null) Host.Invoke(renderTarget, "removeChild", image);
@@ -177,6 +254,7 @@ public sealed class NoticeDialogController : UiController
     public override void Close()
     {
         base.Close();
+        Native = null;
         CloseBrowser();
     }
 
@@ -187,6 +265,7 @@ public sealed class NoticeDialogController : UiController
     public void OnNoticeDialog(int flag, uint nowMs, uint openTicks)
     {
         if (flag != 0 || IsClosed) return;
+        if (Native != null && OpenOutside != null) return;        // ours: no page to show
         hideAt = nowMs + openTicks;          // SetHideAt @0x141009950
         Show();
     }
@@ -202,7 +281,8 @@ public sealed class NoticeDialogController : UiController
     public void ToggleShowHide()
     {
         if (Host.Entity == null) return;
-        if (Rt.ToString(Host.Get(Host.Entity, "currentLabel")) == "show") Hide();
+        if (IsOpen) Hide();
+        else if (Native != null && !string.IsNullOrEmpty(NoticeUrl) && OpenOutside?.Invoke(NoticeUrl) == true) return;
         else Show();
     }
 
@@ -214,19 +294,27 @@ public sealed class NoticeDialogController : UiController
     {
         if (Host.Entity == null) return;
         NavigateToNoticeUrl();
-        Host.Invoke(Host.Entity, "gotoAndPlay", "show");
-        Host.Set(showButton, "selected", true);                    // ASButton::SetSelected
+        if (Native != null) Native.Put(true);
+        else
+        {
+            Host.Invoke(Host.Entity, "gotoAndPlay", "show");
+            Host.Set(showButton, "selected", true);                // ASButton::SetSelected
+        }
         ShowBrowser(true);
     }
 
     /// <summary>Hide (@0x141009a60): the browser hidden, gotoAndPlay("hide"), the show button unselected, the browser closed,
     /// no hide time.</summary>
-    void Hide()
+    public void Hide()
     {
-        if (Host.Entity == null) return;
+        if (Host?.Entity == null) return;
         ShowBrowser(false);
-        Host.Invoke(Host.Entity, "gotoAndPlay", "hide");
-        Host.Set(showButton, "selected", false);
+        if (Native != null) Native.Put(false);
+        else
+        {
+            Host.Invoke(Host.Entity, "gotoAndPlay", "hide");
+            Host.Set(showButton, "selected", false);
+        }
         CloseBrowser();
         hideAt = 0;
     }

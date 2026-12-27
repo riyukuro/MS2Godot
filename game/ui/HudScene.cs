@@ -183,6 +183,8 @@ public partial class HudScene : Node, IUiStageHost
         PrepareBuffArt();
         PrepareTargetBarArt();
         PrepareKillCastArt();
+        PrepareSystemTextArt();
+        PrepareNoticeTabArt();
         PrepareChatArt();
         PrepareGroupChatArt();
         PreparePhoneChatArt();
@@ -375,6 +377,7 @@ public partial class HudScene : Node, IUiStageHost
         GameOptions.GamepadEnabledChanged -= OnGamepadEnabled;
         GameOptions.GamepadSearchNotice -= OnGamepadSearchNotice;
         if (joyConnectionHooked) { Input.JoyConnectionChanged -= OnJoyConnection; joyConnectionHooked = false; }
+        if (NoticeBack == (Func<bool>)FoldNotice) NoticeBack = null;
         if (WebBrowser.InClient == (System.Action<string>)NavigateInClient) WebBrowser.InClient = null;
         // the dialogs go with the scene without their hide (UiHost.Unload fires no Unloaded): the layers they hold are given
         // back here, or the next login starts with the action keys off and the next modal leaves the own pc frozen
@@ -722,6 +725,7 @@ public partial class HudScene : Node, IUiStageHost
         RelayoutPhoneMail();
         RelayoutPhoneGuild();
         RelayoutPhoneGuildHouse();
+        RelayoutPhoneTokenPocket();
         RelayoutPhonePlain();
         RelayoutPhoneSystemMenu();
         RelayoutPhoneRevival();
@@ -1998,7 +2002,11 @@ public partial class HudScene : Node, IUiStageHost
         SlotCanvas("SystemTextLayer", UiCanvasOrder.SystemText, systemTextSlot);
         topLayerSlot = new DepthSlot { Name = "uitoplayernotify", Layer = Ms2.Ui.CommonDepth.TopLayerNotify, MouseFilter = Control.MouseFilterEnum.Ignore };
         SlotCanvas("TopLayerNotifyLayer", UiCanvasOrder.TopLayerNotify, topLayerSlot);
-        TopLayer ??= new Ms2.Ui.Hud.TopLayerNotifyController { LoadMovie = LoadTopLayer, UnloadMovie = UnloadTopLayer };
+        if (TopLayer == null)
+        {
+            TopLayer = new Ms2.Ui.Hud.TopLayerNotifyController { LoadMovie = LoadTopLayer, UnloadMovie = UnloadTopLayer, TickMs = () => (uint)Time.GetTicksMsec() };
+            TopLayer.MessageShown += GameTts.SpeakNotice;
+        }
         CommunityPopupSlot(ui);
         if (SystemText != null) return;     // unloaded by a field move: loaded again at the new field's load complete
         SystemText = new Ms2.Ui.Hud.SystemTextController
@@ -2094,7 +2102,7 @@ public partial class HudScene : Node, IUiStageHost
     void LoadTopLayer()
     {
         if (topLayer != null || topLayerSlot == null || !IsInstanceValid(topLayerSlot)) return;
-        topLayer = new MovieDialog(assets, TopLayer, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        topLayer = NewTopLayer();
         topLayerSlot.AddChild(topLayer);
     }
 
@@ -2112,9 +2120,7 @@ public partial class HudScene : Node, IUiStageHost
     /// <summary>UISystemText::vfunc_2 (via UIHeadUpDisplay): its movie loads; OnLoadComplete replays a parked line.</summary>
     void LoadSystemText()
     {
-        systemText = new MovieDialog(assets, SystemText, NewModel(hudModel), ScreenMode.PixelSize(GetWindow()))   // $MyPCName reads the local player
-            { PlacedByOwner = true };
-        systemText.View.Ticked = TickPhoneNotices;
+        systemText = NewSystemText();
         systemTextSlot.AddChild(systemText);
     }
 
@@ -2696,8 +2702,9 @@ public partial class HudScene : Node, IUiStageHost
             var nc = new NoticeDialogController { NoticeUrl = constants.String("NoticeDialogUrl", ""), ExpandUrlPrefix = WebBrowser.Service.ExpandUrlPrefix, Service = WebBrowser.Service };
             nc.ToggleWebBrowser += ToggleWebBrowser;     // OnMaviewButtonClick (uinoticedialog.cpp:260)
             nc.NewsRequested += (flag, id) => Ms2Godot.Net.LiveSession.Instance?.SendTalk(new Ms2.Net.Packets.NewsNotificationRequest(flag, id));
-            notice = new MovieDialog(assets, nc, hudModel, ScreenMode.PixelSize(GetWindow()));
-            if (WebHost.Pages != null) WebHostNode.Attach(notice, NoticeDialogController.BrowserId);
+            nc.TickMs = () => (uint)Time.GetTicksMsec();
+            notice = NewNotice(nc);
+            NoticeBack = FoldNotice;
         }
         ui.AddChild(notice);
     }
@@ -7121,6 +7128,8 @@ public partial class HudScene : Node, IUiStageHost
         PrepareMailArt();
         PrepareGuildArt();
         PrepareGuildHouseArt();
+        PrepareTokenPocketArt();
+        PrepareKeySettingSelectArt();
         PreparePlainArts();
         PrepareSystemMenuArt();
         PrepareRevivalArt();
@@ -7130,6 +7139,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareGroupWindowArt();
         PreparePartyWindowArt();
         PrepareCommunityArt();
+        PrepareNoticeArts();
         World.NpcTalk.PrepareArt(assets);
         MessageBoxLayer.Instance?.PrepareArt();
         if (phoneArtIn > 0 && --phoneArtIn == 0) PhoneUi.Prepare(assets, GetWindow());
@@ -8315,6 +8325,7 @@ public partial class HudScene : Node, IUiStageHost
         NpcDuelHpBarTick();                                   // UINpcDuelHPBarDialog::vfunc_72
         GameRankingTick();                                    // CGameRankingCli::Update + UIGameRankingDialog::vfunc_72
         rewardNotify?.Update();                               // UIRewardNotify::vfunc_15: the held toasts
+        TickNativeRewards();
         gameMenu?.Update();                                   // UIGameMenuDialog::vfunc_15: a dirty menu refreshed
         TickClickedKeys();                                    // WorldService::OnTick's FUN_141bcd960: the clicked keys injected
         TickWheelKey();                                       // a wheel key held through a frame and a physics step goes up (HudScene.MouseKeys)
@@ -8344,6 +8355,8 @@ public partial class HudScene : Node, IUiStageHost
         TickPhotoMode();                                      // client-only Photo Mode exit guards
         ChatLog.Process();                                    // UIMessengerBrowser::vfunc_15
         if (CommunityPopup is { IsOpen: true }) CommunityPopup.Tick(delta);   // UICommunityPopup::vfunc_15
+        TickNativeTicker();
+        TickNativeWhisperNotes();
         foreach (var (_, c) in messengers) c.Process();      // UIMessenger::vfunc_15
         groupBrowser?.Process();                              // UIGroupMessengerBrowser::vfunc_15
         TickPhoneChat(delta);
@@ -8376,6 +8389,7 @@ public partial class HudScene : Node, IUiStageHost
         if (ClosetOpen) closet.Process((long)Time.GetTicksMsec());                     // UIClosetDialog::vfunc_72
         if (myInfo != null && !myInfo.IsClosed) myInfo.Process((long)Time.GetTicksMsec());     // UIMyInfoDialog::vfunc_15
         (notice?.Host.Controller as NoticeDialogController)?.Update((uint)Time.GetTicksMsec());     // UINoticeDialog::vfunc_72
+        TickNativeNotice();
         smartPushManager?.Update((uint)Time.GetTicksMsec());     // CSmartPushManager::UpdatePushes (mypc.cpp:2979)
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
@@ -8448,6 +8462,10 @@ public partial class HudScene : Node, IUiStageHost
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
         SystemText?.HideFieldName(PhoneWindows.Covers);
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry
+        TopLayer?.Native?.Step();
+        TickNativeAnnouncement();            // before the lines, which stand under it on a phone
+        SystemText?.Native?.Step();
+        TickNativeNotices();
         mastery?.Process(Godot.Time.GetTicksMsec());
         CastingBar?.Process();               // UICastingBar::vfunc_15: an expired cast finishes
         GuideEvent?.Process();                // UIGuideEvent::vfunc_15: the arrows, the summary's expiry

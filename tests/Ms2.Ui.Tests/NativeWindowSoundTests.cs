@@ -37,6 +37,8 @@ public class NativeWindowSoundTests
         [nameof(BlackMarketWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Row", "Slot", "SaleSlot", "Field", "MeratInfo", "ListTrack" },
         [nameof(QuestWindow)] = new[] { "None", "Panel", "Body", "DragBar", "ListTrack", "DetailTrack", "Detail", "Search", "Goal", "Reward", "Link" },
         [nameof(SkillWindow)] = new[] { "None", "Panel", "DragBar", "Point" },
+        [nameof(TokenPocketWindow)] = new[] { "None", "Panel", "Bar", "Row" },
+        [nameof(KeySettingSelectWindow)] = new[] { "None", "Panel", "Bar", "Column" },
         [nameof(GuildHouseWindow)] = new[] { "None", "Panel", "Bar", "Picture", "ScrollTrack" },
         [nameof(GuildWindow)] = new[] { "None", "Body", "DragBar", "Gauge", "Counts", "HousePicture", "Slot", "ScrollTrack", "Popup", "PopupBar", "Field", "PopupTrack", "MenuTrack" },
         [nameof(MailWindow)] = new[] { "None", "Body", "DragBar", "Paper", "TextTrack", "Slot", "Link" },

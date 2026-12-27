@@ -8,7 +8,7 @@ using Ms2.Ui.Touch;
 namespace Ms2Godot.Ui;
 
 /// <summary>The three timers (the room's clock and bar, a trigger's clock) as the engine draws them, and what a phone has at the middle
-/// of the upper edge: the lobby's title, the timers and the notice lines, one below the other.</summary>
+/// of the upper edge: the lobby's title, the timers, the announcement and the notice lines, one below the other.</summary>
 public partial class HudScene
 {
     PartView<TimerDialogController, NativeTimer> clockView;
@@ -39,7 +39,7 @@ public partial class HudScene
             m.FitTo(null);
             return;
         }
-        var (place, bottom) = PhoneTopPart.Whole(NoticeRoomNow(m, 1, PhoneTopsAbove(part)),
+        var (place, bottom) = PhoneTopPart.Whole(NoticeRoomNow(m, 1, PhoneTopsAbove(part), out _),
             new(at.x + room.X * at.scaleX, at.y + room.Y * at.scaleY, room.W * at.scaleX, room.H * at.scaleY));
         m.FitTo(place);
         phoneTops[(int)part] = bottom;
