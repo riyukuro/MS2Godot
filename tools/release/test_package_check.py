@@ -754,7 +754,7 @@ class PredictTest(unittest.TestCase):
                     f.write(b)
             for a in (["init", "-q"], ["add", "-A", "-f"]):
                 subprocess.run(["git", "-C", repo, *a], check=True, capture_output=True)
-            whole = {n.replace("/exported/0/", "/exported/77/"): h or b"\n" for n, h, _ in pc.repo_pack(repo, "linux")[1]}
+            whole = {n.replace("/exported/0/", "/exported/77/"): b if n == pc.CLASS_LIST else h or b"\n" for n, h, b in pc.repo_pack(repo, "linux")[1]}
             left = [n for n in whole if n.endswith("-main.scn") or n.endswith(".ctex") or n == "scripts/Main.cs"]
             self.assertEqual(6, len(left), left)   # the scene, the script, four textures
 
@@ -767,6 +767,21 @@ class PredictTest(unittest.TestCase):
             self.assertEqual(1, rc)
             self.assertEqual(sorted(n.replace("/exported/77/", "/exported/0/") for n in left),
                              sorted(b.split("MS2Godot.pck:", 1)[1][:-len(": missing")] for b in bad))
+
+    def test_the_list_of_global_classes_must_be_complete(self):
+        """An export of a tree that was never built has an empty list."""
+        files = {**FILES, "ui/A.cs": b"/// text\n[GlobalClass]\npublic partial class A : Control\n{\n}\n",
+                 "ui/B.cs": b"[Tool, GlobalClass]\n[Icon(\"x\")]\npublic partial class B : A { }\n", "ui/C.cs": b"// [GlobalClass]\nclass C {}\n",
+                 "tests/D.cs": b"[GlobalClass]\npublic partial class D : Node { }\n"}
+        pack = {n: b for n, _, b in pc.predict_pack(set(files), files["export_presets.cfg"].decode(), "linux", files.__getitem__)}
+        self.assertEqual({("A", "ui/A.cs"), ("B", "ui/B.cs")}, pc.class_list(pack[pc.CLASS_LIST].decode()))
+        godots = 'list=[{\n"base": &"Control",\n"class": &"A",\n"icon": "",\n"is_tool": false,\n"path": "res://ui/A.cs"\n}, {\n"class": &"B",\n"path": "res://ui/B.cs"\n}]\n'
+        with tempfile.TemporaryDirectory(prefix="package-check-") as tmp:
+            for name, text, lost in (("whole", godots, []), ("empty", "list=[]\n", ["A (ui/A.cs)", "B (ui/B.cs)"]),
+                                     ("part", godots.replace('&"B"', '&"X"'), ["B (ui/B.cs)"])):
+                with redirect_stdout(io.StringIO()):
+                    bad, _ = pc.check(export(os.path.join(tmp, name), pck_files={**pack, pc.CLASS_LIST: text.encode()}), "linux", False, set(files), pack)
+                self.assertEqual(lost, [b.split(": no ", 1)[1].split(": the game", 1)[0] for b in bad], bad)
 
     def test_the_preset_must_exist(self):
         with self.assertRaises(SystemExit):
@@ -949,6 +964,12 @@ class AndroidTest(unittest.TestCase):
     def test_a_pack_file_must_be_tracked(self):
         self.assertEqual([], self.check(tracked={"scripts/Main.cs", "scenes/main.tscn"}))
         self.assertTrue(any("scripts/Main.cs" in b for b in self.check(tracked={"scenes/main.tscn"})))
+
+    def test_the_list_of_global_classes_must_be_complete(self):
+        want = {**GOOD_PCK, pc.CLASS_LIST: b'list=[{"class": &"A", "path": "res://ui/A.cs"}]'}
+        name = "assets/" + pc.CLASS_LIST
+        self.assertEqual([], [b for b in self.check({name: want[pc.CLASS_LIST]}, expected=want) if "no A" in b])
+        self.assertTrue(any(b.startswith(name + ": no A (ui/A.cs)") for b in self.check({name: b"list=[]\n"}, expected=want)))
 
     def test_a_debug_or_test_package_fails(self):
         self.assert_only(self.check(app={DEBUGGABLE: True}), "debuggable")

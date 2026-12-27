@@ -4,8 +4,8 @@
 #   tools/release/export.sh <linux|windows|android> <engine dir> <out dir> [log dir]
 #
 # <engine dir> is what engine/fetch.sh unpacked (editor, release template, GodotSharp, ._sc_). The export preset of the
-# platform gets the release template for the run (game/export_presets.cfg is put back afterwards), the editor imports
-# the project and exports the release build into <out dir>, which must be empty or missing. The logs (Godot's, and the
+# platform gets the release template for the run (game/export_presets.cfg is put back afterwards), the C# project is built once
+# (the import needs it), the editor imports the project and exports the release build into <out dir>, which must be empty or missing. The logs (Godot's, and the
 # MSBuild log of the C# publish) go to <log dir> (default: <out dir>.logs). Fails when the import or the C# build failed, when
 # the executable is missing, when the publish did not name the GC asked for (Satori unless MS2_GC=stock; docs/satori-gc.md), or
 # when the GodotSharp.dll in the export is not the one of <engine dir> (godotsharp-check.py; engine/godotsharp.targets).
@@ -110,6 +110,11 @@ s = s[:i] + f'custom_template/debug="{tp}"\ncustom_template/release="{tp}"\n' + 
 open(path, "w", newline="").write(s)
 PY
 
+# the import reads the [GlobalClass] types from the Debug build: in a tree that was never built their list came out empty, and the export
+# ships it (.godot/global_script_class_cache.cfg)
+echo "export.sh: building the project for the import"
+dotnet build "$(native "$root/game/MS2Godot.csproj")" -c Debug --nologo -v quiet > "$logs/debug-build.out" 2>&1 \
+    || { echo "export.sh: the C# build failed ($logs/debug-build.out)" >&2; tail -n 30 "$logs/debug-build.out" >&2; exit 1; }
 godot=("$eng/$editor" --headless --path "$(native "$root/game")")
 echo "export.sh: importing the project"
 "${godot[@]}" --log-file "$(native "$logs/import.log")" --import > "$logs/import.out" 2>&1

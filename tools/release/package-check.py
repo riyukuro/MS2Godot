@@ -376,7 +376,7 @@ def truetype(head):
 
 def check(path, platform, package, tracked, expected=None):
     """(findings, number of files) of an export folder or archive. tracked: the files of game/ (a pack entry must be one of
-    them); expected: the names of the entries the pack must hold (predict_pack)."""
+    them); expected: {name: contents} of the entries the pack must hold (predict_pack)."""
     bad = []
     es = entries(path)
     data_dir = DATA_DIR[platform]
@@ -545,6 +545,25 @@ def pack_name(name):
     return re.sub(r"^\.godot/exported/[^/]+/", f".godot/exported/{EXPORT_DIR_HASH}/", name)
 
 
+CLASS_LIST = ".godot/global_script_class_cache.cfg"
+
+
+def class_list(text):
+    """{(class, script path)} of Godot's list of the [GlobalClass] types."""
+    out = set()
+    for item in re.findall(r"\{([^{}]*)\}", text):
+        name, path = re.search(r'"class": &?"([^"]*)"', item), re.search(r'"path": "res://([^"]*)"', item)
+        out.add((name and name.group(1), path and path.group(1)))
+    return out
+
+
+def class_list_missing(body, expected):
+    """The types the pack's list lacks. The editor makes the list of the built game: without a build it is empty (export.sh)."""
+    want = expected.get(CLASS_LIST) if isinstance(expected, dict) else None
+    lost = class_list(want.decode()) - class_list(body.decode("utf-8", "replace")) if want is not None and body is not None else ()
+    return [f"no {name} ({path}): the game was not built before the import (tools/release/export.sh)" for name, path in sorted(lost)]
+
+
 def check_pck(e, tracked, expected=None):
     data = e.data()
     try:
@@ -563,6 +582,8 @@ def check_pck(e, tracked, expected=None):
     if expected is not None:
         have = {pack_name(name) for name, _, _ in files}
         bad += [f"{e.path}:{n}: missing" for n in sorted(expected) if pack_name(n) not in have]
+        listed = next((data[off:off + size] for name, off, size in files if name == CLASS_LIST), None)
+        bad += [f"{e.path}:{CLASS_LIST}: {why}" for why in class_list_missing(listed, expected)]
     elif not any(name == "project.binary" for name, _, _ in files):
         bad.append(f"{e.path}:project.binary: missing")
     print(f"  {e.path}: {len(files)} entries")
@@ -779,6 +800,8 @@ def check_apk(path, package, tracked, expected=None, version=None):
     if expected is not None:
         have = {pack_name(n) for n in assets}
         bad += [f"assets/{n}: missing" for n in sorted(expected) if pack_name(n) not in have]
+        listed = z.read("assets/" + CLASS_LIST) if CLASS_LIST in assets else None
+        bad += [f"assets/{CLASS_LIST}: {why}" for why in class_list_missing(listed, expected)]
     bad += [f"{n}: missing" for n in ["AndroidManifest.xml", "classes.dex", "resources.arsc", "assets/assets.sparsepck", "assets/project.binary",
                                       *[f"lib/{APK_ABI}/{n}" for n in APK_LIB_NEED], *[APK_DOTNET + n for n in OURS],
                                       *(APK_LICENCES if package else [])] if n not in seen]
@@ -921,7 +944,6 @@ def predict_pack(tracked, presets_text, platform, read):
         out[name] = (head, body if body is not None else head)
 
     add("project.binary", b"ECFG")
-    add(".godot/global_script_class_cache.cfg", b"[]")
     add(".godot/uid_cache.bin", b"\0\0\0\0")
     for path in sorted(tracked):
         if path.split("/")[-1] in NO_PACK_FILES or any(path.startswith(d) for d in ignored) or path.endswith(".import"):
@@ -949,6 +971,10 @@ def predict_pack(tracked, presets_text, platform, read):
                     add(d, b"GST2")
             if raw:
                 add(path, read(path)[:64])
+    classes = [f'{{\n"class": &"{m.group(1)}",\n"path": "res://{path}"\n}}' for path in sorted(out) if path.endswith(".cs")
+               for m in re.finditer(r"(?m)^\s*\[[^\]\n]*\bGlobalClass\b[^{;]*?\bclass\s+(\w+)", out[path][1].decode("utf-8", "replace"))]
+    body = f"list=[{', '.join(classes)}]\n".encode()
+    add(CLASS_LIST, body[:64], body)
     return [(n, h, b) for n, (h, b) in sorted(out.items())]
 
 
@@ -998,7 +1024,7 @@ def main():
     tracked, expected = None, None
     if a.repo:
         tracked, pack = repo_pack(a.repo, a.platform)
-        expected = {name for name, _, _ in pack}
+        expected = {name: body for name, _, body in pack}
     rc = 0
     for p in a.paths:
         if a.platform == "android":

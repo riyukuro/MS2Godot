@@ -88,6 +88,9 @@ class ExportTest(unittest.TestCase):
         os.makedirs(os.path.join(tmp.name, "sdk", "build-tools"))
         os.makedirs(os.path.join(tmp.name, "jdk", "bin"))
         shutil.copy(editor, os.path.join(tmp.name, "jdk", "bin", "java"))
+        self.write(os.path.join(tmp.name, "bin", "dotnet"), b'#!/bin/sh\necho "build $*" >> "$ENG/calls"\nexit "${BUILD_RC:-0}"\n')
+        os.chmod(os.path.join(tmp.name, "bin", "dotnet"), 0o755)
+        self.path = os.path.join(tmp.name, "bin") + os.pathsep + os.environ["PATH"]
         self.sharp = os.path.join(self.eng, "GodotSharp", "Api", "Release", "GodotSharp.dll")
         os.makedirs(os.path.dirname(self.sharp))
         self.write(self.sharp, dll(ENGINE))
@@ -100,6 +103,7 @@ class ExportTest(unittest.TestCase):
 
     @staticmethod
     def write(path, data):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f:
             f.write(data)
 
@@ -107,7 +111,7 @@ class ExportTest(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MS2_", "GODOT_ANDROID_")) and k not in ("ANDROID_HOME", "JAVA_HOME")}
         env.update(self.tools if platform == "android" else {}, **more)
         r = subprocess.run(["bash", os.path.join(self.root, "tools", "release", "export.sh"), platform, self.eng, self.out],
-                           capture_output=True, text=True, env={**env, "IMPORT_RC": str(import_rc), "GAME_RC": str(game_rc), "SHIPS": ships})
+                           capture_output=True, text=True, env={**env, "PATH": self.path, "ENG": self.eng, "IMPORT_RC": str(import_rc), "GAME_RC": str(game_rc), "SHIPS": ships})
         with open(os.path.join(self.eng, "calls")) as f:
             calls = [c.split()[0] for c in f.read().splitlines()]
         with open(self.presets) as f:
@@ -117,7 +121,7 @@ class ExportTest(unittest.TestCase):
     def test_an_export_goes_through(self):
         r, calls = self.export(0)
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
-        self.assertEqual(["import", "export", "game"], calls)
+        self.assertEqual(["build", "import", "export", "game"], calls)
         self.assertTrue(os.path.isfile(os.path.join(self.out, "MS2Godot.x86_64")))
         self.assertIn("engine: ok", r.stdout)
 
@@ -175,6 +179,12 @@ class ExportTest(unittest.TestCase):
         self.assertEqual("game", calls[-1])
         self.assertIn("engine: WRONG BUILD", r.stderr)
 
+    def test_a_failed_build_stops_before_the_import(self):
+        """The import would go through without the C# types, and the export with an empty list of them."""
+        r, calls = self.export(0, BUILD_RC="1")
+        self.assertEqual((1, ["build"]), (r.returncode, calls), r.stdout + r.stderr)
+        self.assertIn("the C# build failed", r.stderr)
+
     def test_a_failed_import_stops_the_export(self):
         for rc in (1, 139):   # an error, a crash
             with self.subTest(rc=rc):
@@ -188,7 +198,7 @@ class ExportTest(unittest.TestCase):
     def test_the_android_preset_is_there_for_an_android_export_only(self):
         r, calls = self.export(0, "android")
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
-        self.assertEqual(["import", "export"], calls)
+        self.assertEqual(["build", "import", "export"], calls)
         with open(os.path.join(self.eng, "presets.used")) as f:
             used = f.read()
         self.assertIn('name="Android"', used)
