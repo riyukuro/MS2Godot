@@ -78,12 +78,14 @@ public sealed partial class FrontEndOptions : Node
     public override void _EnterTree()
     {
         UiScale.Changed += OnUiScaleChanged;
+        GetViewport().SizeChanged += QueueResize;
         SettingsBackupHost.OptionHost = ImportOptionHost;
     }
 
     public override void _ExitTree()
     {
         UiScale.Changed -= OnUiScaleChanged;
+        GetViewport().SizeChanged -= QueueResize;
         if (SettingsBackupHost.OptionHost == ImportOptionHost) SettingsBackupHost.OptionHost = null;
     }
 
@@ -96,6 +98,23 @@ public sealed partial class FrontEndOptions : Node
             movie.Relayout(ScreenMode.PixelSize(GetWindow()));
             Callable.From(view.ScreenChanged).CallDeferred();      // the change comes from the open window's own save
         }
+    }
+
+    bool resizeQueued;
+
+    /// <summary>The screen has another size, often by this dialog's own save: the open window is placed for it, once, after the save.
+    /// The scenes under it place only their own dialogs.</summary>
+    void QueueResize()
+    {
+        if (resizeQueued || !IsOpen) return;
+        resizeQueued = true;
+        CallDeferred(MethodName.Resized);
+    }
+
+    void Resized()
+    {
+        resizeQueued = false;
+        if (IsOpen) OnUiScaleChanged();
     }
 
     /// <summary>CUIService::CloseDialog(0x4ef3) (uiserverlistdialog.cpp:739).</summary>

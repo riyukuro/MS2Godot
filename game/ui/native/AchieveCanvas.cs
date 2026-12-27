@@ -11,14 +11,14 @@ public sealed partial class AchieveCanvas : PlacedCanvas
     const string Dialog = "achieve_dialog_body", Hero = "achieve_entity_heroTrophy", Summary = "achieve_entity_summaryTrophy", Row = "achieve_renderer_heroTrophy", KindBox = "achieve_dialog_filter";
     const string Claim = "achieve_button_reward", Expand = "achieve_button_expand", Bookmark = "achieve_button_bookmark", Kinds = "achieve_button_filter", Clear = "achieve_button_trophy";
     const string Detail = "achieve_detail", Slot = "achieve_detail_slot", Condition = "achieve_detail_condition", Need = "achieve_detail_trophy", Split = "achieve_detail_splitLine", Score = "achieve_label_summaryCategory", Reward = "achieve_label_heroReward";
-    const string Tab = "export_renderer_category", LowTab = "export_renderer_category_low", Goods = "export_bg_goods";
+    const string Tab = "export_renderer_category", LowTab = "export_renderer_category_low", Goods = "export_bg_goods", Dye = "achieve_button_colorbutton";
     /// <summary>The frames of a row's halves: with one line of description or two, closed or open.</summary>
     const int TwoLined = 10, OpenGround = 10, DoneGrade = 10;
     /// <summary>The number of the rewards that wait has come in at the end of both.</summary>
     const int LastBadge = 11, LastAccept = 18;
     /// <summary>The frame of a trophy of the summary at which its tooltip shows.</summary>
     const int OverFrame = 10;
-    const double SplitWide = 20, ClearIcon = 110;
+    const double SplitWide = 20, ClearIcon = 110, RowMedal = ClearIcon * 0.73;
     static readonly StringName NodeName = "AchieveCanvas";
 
     readonly AchieveWindow win;
@@ -32,6 +32,7 @@ public sealed partial class AchieveCanvas : PlacedCanvas
         view = win.View;
         Name = NodeName;
         win.TwoLines = TwoLines;
+        win.LinksOf = LinksOf;
         win.RewardWidth = row => 4 + LaidOut(RewardField(pics), Words(view.RowOf(row).Reward), RewardField(pics).Rect.Size.X - 4);
     }
 
@@ -66,7 +67,7 @@ public sealed partial class AchieveCanvas : PlacedCanvas
         {
             foreach (bool two in new[] { false, true }) Texts(p, done, two);
             for (int g = 0; g <= DoneGrade; g++) ChildAt(p, Half(p, done), "grade", g);
-            RowGround(p, done, AchieveWindow.RowHeight, false);
+            RowGround(p, done, null); RowGround(p, done, anyRow);
         }
         GaugeBack(p, false); GaugeBack(p, true);
         for (int g = 0; g <= DoneGrade; g++) { ChildAt(p, Slot, "grade", g); ChildAt(p, Need, "grade", g); ClearGrade(p, g); }
@@ -80,15 +81,24 @@ public sealed partial class AchieveCanvas : PlacedCanvas
         AskStretched(p, ListRow, (AchieveWindow.FilterWidth - 2) / ListRowWide);
         AskStretched(p, CheckBox, TickBy);
         p.Get(ListGround, 0, Scaled(AchieveWindow.FilterWidth / ListGroundSize, ChoicesHigh / ListGroundSize));
+        Rests(p, Dye, f => p.Part(Dye, "face", bare, f, Transform2D.Identity)); Only(p, Dye, DyeColor); Only(p, Dye, DyeSecond);
         KindTitle(p); ClearTip(p);
-        p.Fitted(KindBox, "m_bg", 0, At(AchieveWindow.BoxWidth, AchieveWindow.BoxHeight));
-        p.Stretch(Goods, 314, 284);
+        int kinds = new AchieveView { Global = p.Global }.KindRows.Length;
+        p.Fitted(KindBox, "m_bg", 0, At(AchieveWindow.BoxWidth, AchieveWindow.BoxHeight(kinds)));
+        p.Stretch(Goods, 314, (float)AchieveWindow.KindsGround(kinds));
     }
 
     const double TabWide = 137, ChoicesHigh = AchieveView.Filters * AchieveWindow.ChoiceHeight + 2;
 
-    static NativePicture RowGround(NativePictures p, bool done, double height, bool open) =>
-        p.Stretch(p.ClassOf(Half(p, done), "bg") ?? "", (float)AchieveWindow.RowWidth, (float)height, frame: open ? OpenGround : 0);
+    /// <summary>The ground of a row; an open one reaches as far under its details as a closed one under its reward.</summary>
+    static NativePicture RowGround(NativePictures p, bool done, AchieveRow open)
+    {
+        string symbol = p.ClassOf(Half(p, done), "bg") ?? "";
+        return open == null ? p.Get(symbol) : p.Stretch(symbol, (float)AchieveWindow.RowWidth, (float)(AchieveWindow.OpenStep(open) + AchieveWindow.RowHeight - AchieveWindow.RowStep), frame: OpenGround);
+    }
+    static readonly AchieveRow anyRow = new();
+    static readonly Func<string, string, bool> bare = static (n, _) => n == null;
+    const string DyeColor = "m_colorBG", DyeSecond = "m_colorBG2";
 
     // ---- the window
 
@@ -127,7 +137,7 @@ public sealed partial class AchieveCanvas : PlacedCanvas
         var texts = SummaryTexts(pics);
         DrawText(back, Named(texts, "m_total"), Points(view.Score), Page);
         for (int i = 0; i < scores.Length; i++) DrawText(back, pics.Get(Score).Texts[0], Points(view.Scores[i]), Page + (pics.PlaceOf(Summary, scores[i]) ?? Vector2.Zero));
-        for (int i = 0; i < Math.Min(AchieveWindow.ClearPlaces, view.Clears.Count); i++) DrawText(back, Named(texts, "date" + i.ToString(CultureInfo.InvariantCulture)), view.Clears[i].Date, Page);
+        for (int i = 0; i < Math.Min(AchieveWindow.ClearPlaces, view.Clears.Count); i++) DrawText(back, Named(texts, "date" + i.ToString(CultureInfo.InvariantCulture)), view.Clears[i].Date, Page + At(0, 1));
     }
     static readonly string[] scores = ["m_combat", "m_adventure", "m_life"];
     static string Points(int n) => n.ToString(CultureInfo.InvariantCulture);
@@ -142,59 +152,98 @@ public sealed partial class AchieveCanvas : PlacedCanvas
             case AchieveSpot.Close: return new(Exit);
             case AchieveSpot.Category:
                 var node = view.Nodes[p.Index];
-                return new(node.Low ? LowTab : Tab, node.Title) { Wide = TabWide, Selected = p.Index == view.Tab, Lower = 5.75f };
+                return new(node.Low ? LowTab : Tab, node.Title) { Wide = TabWide, Selected = p.Index == view.Tab, Lower = 5.5f };
             case AchieveSpot.Kinds: return new(Kinds, "$s_achieve_reward_filter_button");
             case AchieveSpot.Magnifier: return new(Magnifier);
             case AchieveSpot.Cross: return new(Cross);
             case AchieveSpot.Filter: return new(DropDown, AchieveView.FilterLabel(view.Filter)) { Wide = DropDownWide, Selected = win.FilterOpen };
-            case AchieveSpot.FilterRow: return new(ListRow, AchieveView.FilterLabel(p.Index)) { Wide = ListRowWide, Selected = p.Index == view.Filter };
+            case AchieveSpot.FilterRow: return new(ListRow, AchieveView.FilterLabel(p.Index)) { Wide = ListRowWide, Selected = p.Index == view.Filter, TextX = 4 };
             case AchieveSpot.Claim: return new(Claim, "$s_achieve_reward_accept");
             case AchieveSpot.Expand: return new(Expand) { Selected = view.IsOpen(row) };
             case AchieveSpot.Mark: return new(Bookmark) { Selected = view.RowOf(row).Marked };
+            case AchieveSpot.Color: return new(Dye) { Part = bare };
             case AchieveSpot.Need: return new(Need, view.RowOf(row).Needs[n].Name);
             case AchieveSpot.TickAll: return new(CheckBox, AchieveView.AllLabel) { Wide = CheckBoxWide, Selected = view.AllTicked, Room = TickRoom };
-            case AchieveSpot.Tick: return new(CheckBox, AchieveView.KindLabel(AchieveView.KindRows[p.Index])) { Wide = CheckBoxWide, Selected = view.Ticked(AchieveView.KindRows[p.Index]), Room = TickRoom };
+            case AchieveSpot.Tick: return new(CheckBox, AchieveView.KindLabel(view.KindRows[p.Index])) { Wide = CheckBoxWide, Selected = view.Ticked(view.KindRows[p.Index]), Room = TickRoom };
             case AchieveSpot.Ok: return new(ButtonA, "$s_achieve_reward_filter_ok");
             case AchieveSpot.Cancel: return new(ButtonA, "$s_achieve_reward_filter_cancel");
             default: return null;
         }
     }
 
-    static readonly Rect2 TickRoom = Box(29, 3, AchieveWindow.TickWidth - 32, 22);
+    static readonly Rect2 TickRoom = Box(29, 0.75, AchieveWindow.TickWidth - 32, 22);
 
     protected override void DrawBox(DrawLayer back, DrawLayer front)
     {
         if (!view.KindsOpen) { DrawChoices(back, AchieveWindow.FilterX, AchieveWindow.FilterY + AchieveWindow.FilterHeight + 1, AchieveWindow.FilterWidth, ChoicesHigh); return; }
         var at = At(AchieveWindow.BoxX, AchieveWindow.BoxY);
-        DrawPicture(back, pics.Fitted(KindBox, "m_bg", 0, At(AchieveWindow.BoxWidth, AchieveWindow.BoxHeight)), at);
-        DrawText(back, KindTitle(pics).Texts[0], assets.Str("$s_achieve_reward_title"), at, middle: true);
-        DrawPicture(back, pics.Stretch(Goods, 314, 284), at + At(7, 37));
+        DrawPicture(back, pics.Fitted(KindBox, "m_bg", 0, At(AchieveWindow.BoxWidth, AchieveWindow.BoxHeight(view.KindRows.Length))), at);
+        DrawText(back, KindTitle(pics).Texts[0], assets.Str("$s_achieve_reward_title"), at - At(0, 6.25), middle: true);
+        DrawPicture(back, pics.Stretch(Goods, 314, (float)AchieveWindow.KindsGround(view.KindRows.Length)), at + At(7, 37));
     }
 
     // ---- a row
 
     PictureText DescField(bool done, bool two) => Named(Texts(pics, done, two), "desc");
-    bool TwoLines(int row) => view.RowOf(row) is var r && TextWidth(DescField(r.Done, false), r.Desc) > DescField(r.Done, false).Rect.Size.X - 4;
+    bool TwoLines(int row) => view.RowOf(row) is var r && TextWidth(DescField(r.Done, false), r.Plain) > DescField(r.Done, false).Rect.Size.X - 4;
 
     protected override void DrawRow(int list, int index, RowView v)
     {
         if (list != 0) return;
         var r = view.RowOf(index);
         bool two = TwoLines(index), open = view.IsOpen(index);
-        DrawPicture(v.Under, RowGround(pics, r.Done, AchieveWindow.RowHeight, open), Vector2.Zero);
+        DrawPicture(v.Under, RowGround(pics, r.Done, open ? r : null), Vector2.Zero);
         var texts = Texts(pics, r.Done, two);
         string half = Half(pics, r.Done);
         DrawPicture(v.Under, ChildAt(pics, half, "grade", r.Done ? DoneGrade : GradeFrame(r.Grade)), Vector2.Zero);
         DrawText(v.Over, Named(texts, "title"), r.Name, Vector2.Zero);
-        if (two) DrawAllLines(v.Over, Named(texts, "desc"), r.Desc, Vector2.Zero); else DrawText(v.Over, Named(texts, "desc"), r.Desc, Vector2.Zero);
+        if (r.Links.Count > 0) { var (field, at) = LinkField(r, two); DrawAllLines(v.Over, field, r.Desc, at, marked: true); }
+        else if (two) DrawAllLines(v.Over, Named(texts, "desc"), r.Plain, At(0, TwoDown));
+        else DrawDesc(v.Over, Named(texts, "desc"), r);
         if (r.Done) DrawText(v.Over, Named(texts, "date"), r.Date, Vector2.Zero); else DrawGauge(v, r, two);
-        var line = At(113, AchieveWindow.RewardY(r.Done, two));
-        if (r.Reward.Length > 0) DrawText(v.Over, RewardField(pics), r.Reward, line);
-        for (int i = 0; i < r.Colors.Count; i++) DrawColor(v.Over, r.Colors[i], line + At(6 + win.RewardWidth(index) + 22 * i, 4));
-        RowIcon(v, Box(16.5, 50, 88, 88), r.Icon);
+        double reward = AchieveWindow.RewardY(r.Done, two);
+        for (int i = 0; i < r.Colors.Count; i++) DrawColor(v.Under, r.Colors[i], At(AchieveWindow.RewardX + AchieveWindow.ColorStep * i, reward));
+        if (r.Reward.Length > 0) DrawText(v.Over, RewardField(pics), r.Reward, At(AchieveWindow.RewardTextX(r), reward + AchieveWindow.RewardDown));
+        RowIcon(v, Box(16.5, 50, RowMedal, RowMedal), r.Icon);
         if (r.Waiting > 0) DrawWaiting(v, r.Waiting);
         if (open) DrawDetail(v, r);
     }
+
+    /// <summary>How much lower than the layout has them the two lines stand: the first where a single one does.</summary>
+    const double TwoDown = 7;
+
+    /// <summary>The field of a description with links, which is drawn and pressed at the same place.</summary>
+    (PictureText Field, Vector2 At) LinkField(AchieveRow r, bool two)
+    {
+        var t = DescField(r.Done, two);
+        return two ? (t, At(0, TwoDown)) : LargeText ? (LargeDesc(t, r.Done), Vector2.Zero) : (Taller(t, 14), At(0, 1));
+    }
+    IReadOnlyList<LinkBox> LinksOf(int row)
+    {
+        var r = view.RowOf(row);
+        if (linked.TryGetValue(r.Id, out var kept) && kept.Row == r && kept.Percent == TextPercent) return kept.Links;
+        var (field, at) = LinkField(r, TwoLines(row));
+        var links = new List<LinkBox>();
+        AddLinks(links, AllLines(field, r.Desc).Block, field, at);
+        linked[r.Id] = (r, TextPercent, links);
+        return links;
+    }
+    readonly Dictionary<int, (AchieveRow Row, int Percent, List<LinkBox> Links)> linked = new();
+
+    /// <summary>A description of one line. It takes the whole larger text size, for which its field is too low, and stands between the
+    /// name and the gauge.</summary>
+    void DrawDesc(DrawLayer l, PictureText t, AchieveRow r)
+    {
+        if (!LargeText) { DrawText(l, t, r.Plain, At(0, 1)); return; }
+        DrawTextWithin(l, LargeDesc(t, r.Done), r.Plain, Vector2.Zero, t.Rect.Size.X - 4);
+    }
+    PictureText LargeDesc(PictureText t, bool done)
+    {
+        ref var kept = ref largeDesc[done ? 1 : 0];
+        if (kept.From != t.Style || kept.Percent != TextPercent) kept = (t.Style, TextPercent, t.Style.Sized(TextPercent / 100f));
+        return Taller(Beside(t with { Style = kept.Large }, 50, 26), 14);
+    }
+    readonly (PaintStyle From, int Percent, PaintStyle Large)[] largeDesc = new (PaintStyle, int, PaintStyle)[2];
 
     void DrawGauge(RowView v, AchieveRow r, bool two)
     {
@@ -207,12 +256,11 @@ public sealed partial class AchieveCanvas : PlacedCanvas
         DrawText(v.Over, count, r.Progress.Length > 0 ? r.Progress : r.Count.ToString("N0", CultureInfo.InvariantCulture) + " / " + r.Goal.ToString("N0", CultureInfo.InvariantCulture), At(x, y));
     }
 
-    /// <summary>A colour the reward gives: one, or two side by side.</summary>
-    static void DrawColor(DrawLayer l, in AchieveColor c, Vector2 at)
+    /// <summary>A colour the reward gives, under the frame that is its place's picture. A second one covers the first.</summary>
+    void DrawColor(DrawLayer l, in AchieveColor c, Vector2 at)
     {
-        RenderingServer.CanvasItemAddRect(l.Id, new Rect2(at, At(18, 18)), new Color(0.2f, 0.15f, 0.1f));
-        RenderingServer.CanvasItemAddRect(l.Id, new Rect2(at + At(1, 1), At(16, 16)), Opaque(c.Color));
-        if (c.Second is { } second) RenderingServer.CanvasItemAddRect(l.Id, new Rect2(at + At(9, 1), At(8, 16)), Opaque(second));
+        Only(pics, Dye, DyeColor).Draw(l.Id, at, Opaque(c.Color));
+        if (c.Second is { } second) Only(pics, Dye, DyeSecond).Draw(l.Id, at, Opaque(second));
         static Color Opaque(uint rgb) => new((rgb << 8) | 0xff);
     }
 

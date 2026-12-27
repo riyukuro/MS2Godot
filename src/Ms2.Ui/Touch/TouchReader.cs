@@ -530,16 +530,10 @@ public sealed class TouchReader
 
     // ---- the stick, the camera ----
 
+    /// <summary>The stick stays where its finger came down, however far the finger goes: only the lean follows.</summary>
     void MoveStick(float x, float y)
     {
         float dx = x - StickBaseX, dy = StickBaseY - y, d = MathF.Sqrt(dx * dx + dy * dy), r = MathF.Max(1f, Layout.StickRadius);
-        if (d > r * 1.5f)
-        {
-            // the base follows a thumb that slid far, so turning back answers at once
-            float k = (d - r * 1.5f) / d;
-            StickBaseX += dx * k;
-            StickBaseY -= dy * k;
-        }
         float lean = MathF.Min(1f, d / r);
         (StickX, StickY, StickLean) = lean < StickDead ? (0f, 0f, 0f) : (dx / d, dy / d, lean);
         StickVersion++;

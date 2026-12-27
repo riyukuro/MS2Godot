@@ -161,8 +161,9 @@ public sealed class ServerBrowser
     /// <summary>The next row that way; false at the list's end.</summary>
     public bool Step(int by)
     {
+        if (Count == 0) return false;
         int to = Math.Clamp(Chosen + by, 0, Count - 1);
-        if (Count == 0 || to == Chosen) return false;
+        if (to == Chosen) return false;
         Choose(to);
         return true;
     }

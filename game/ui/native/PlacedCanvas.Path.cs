@@ -81,11 +81,13 @@ public abstract partial class PlacedCanvas
         if (part > 0 && (part < 1 || i == path.Count - 1 || path.PartOf(i + 1) <= 0)) DrawPlayer(v, a, At(a.Look.Step * part, 0));
     }
 
+    /// <summary>How much lower than its symbol says the window puts the sign of the player.</summary>
+    const double PlayerLower = 1.25;
     /// <summary>The sign of where the player is, on the way at <paramref name="at"/>.</summary>
     void DrawPlayer(RowView v, PathArt a, Vector2 at)
     {
         var place = pics.PlaceOf(a.Way, "m_pc") ?? At(208, 106);
-        DrawPicture(v.Over, Only(pics, a.Way, "m_pc"), at - At(place.X, 0));
+        DrawPicture(v.Over, Only(pics, a.Way, "m_pc"), at - At(place.X, -PlayerLower));
     }
 
     /// <summary>The picture of the button that takes a reward, or of its goal.</summary>

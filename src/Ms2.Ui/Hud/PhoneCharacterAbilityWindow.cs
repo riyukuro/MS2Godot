@@ -66,17 +66,17 @@ public sealed class PhoneCharacterAbilityWindow : PhoneProgressWindow
         int reset = M.S(ResetWide), room = content.W - reset - 3 * g;
         list.Parts.Add(Kit.Text("points", PhoneMarkup.Text(View.Points), M.S(48), PhoneKit.Gold, content.X + g, FootTop + M.S(46), width: room));
         list.Parts.Add(Kit.Text("about", PhoneMarkup.Text(T("$s_characterability_bottom_desc")), M.S(36), Soft, content.X + g, FootTop + M.S(106), width: room));
-        list.Parts.Add(Kit.Button("reset", new PhoneRect(content.Right - reset, FootTop, reset, M.Foot), View.Cooling ? View.Wait : T("$s_characterability_reset_button"), View.PickReset, PhoneLook.Yellow,
+        list.Parts.Add(Kit.Button("reset", new PhoneRect(content.Right - reset, FootTop, reset, M.Foot), View.Cooling ? View.Wait : T("$s_characterability_reset_button"), View.PickReset, View.Cooling ? PhoneLook.Grey : PhoneLook.Yellow,
             View.CanReset ? null : View.AnyLearned || View.Cooling ? T(WaitLabel) : T("$s_characterability_bottom_desc"), M.S(44)));
     }
 
     void BuildTrait(PhoneList l, Trait t, PhoneRect box, int pic)
     {
-        var p = Card("ability " + Id(t.Id), box, () => ShowTrait(t), t.Learned ? PhoneLook.CardOn : t.Locked ? PhoneLook.Cell : PhoneLook.Card);
+        var p = Card("ability " + Id(t.Id), box, () => ShowTrait(t), t.Locked ? PhoneLook.Cell : t.Learned ? PhoneLook.CardOn : PhoneLook.Card);
         p.Key = Id(t.Id);
-        p.Icons.Add(new PhoneIcon(t.Icon, new PhoneRect(box.X + M.S(20), box.Y + M.S(10), pic, pic), t.Locked && !t.Learned ? 0x5a5a5au : 0xffffff));
-        string word = t.Learned ? "\u2713" : t.Locked ? LevelWord(t) : "+";
-        Kit.Put(p, word, M.S(t.Locked && !t.Learned ? 36 : 46), t.Learned ? Good : t.Locked ? Soft : PhoneKit.Gold, box.X + box.W / 2, box.Bottom - M.S(38), box.W - M.Gap, align: PhoneAlign.Middle);
+        p.Icons.Add(new PhoneIcon(t.Icon, new PhoneRect(box.X + M.S(20), box.Y + M.S(10), pic, pic), t.Locked ? 0x5a5a5au : 0xffffff));
+        string word = t.Locked ? LevelWord(t) : t.Learned ? "\u2713" : "+";
+        Kit.Put(p, word, M.S(t.Locked ? 36 : 46), t.Locked ? Soft : t.Learned ? Good : PhoneKit.Gold, box.X + box.W / 2, box.Bottom - M.S(38), box.W - M.Gap, align: PhoneAlign.Middle);
         l.Parts.Add(p);
     }
 

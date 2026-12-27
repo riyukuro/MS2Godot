@@ -28,6 +28,8 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         public int Index, First, Rest, Frame;
         public double Time;
         public bool Runs;
+        /// <summary>It comes in with its film each time it shows; the others are there at once and play only from state to state.</summary>
+        public bool Enters;
         /// <summary>Whose pictures it shows, null for the canvas's own.</summary>
         public NativePictures Of;
     }
@@ -294,7 +296,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         if (p.State != state)
         {
-            bool first = p.State == null || !Filled;
+            bool first = !p.Enters && (p.State == null || !Filled);
             p.State = state;
             (p.First, p.Rest) = (p.Of ?? pics).State(p.Symbol, state);
             p.Frame = first ? p.Rest : p.First;
@@ -575,13 +577,20 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     protected internal void DrawAllLines(DrawLayer l, PictureText t, string s, Vector2 at, bool marked = false, bool centred = false)
     {
         if (string.IsNullOrEmpty(s)) return;
+        var (style, block) = AllLines(t, marked ? s : Plain(s));
+        var own = t.Rect.Size / t.Scale;
+        DrawBlock(l, t, style, block, 1, centred ? at + new Vector2(0, MathF.Max(0, own.Y - block.Height) / 2) * t.Scale : at, null, 0);
+    }
+
+    /// <summary>A text with markup laid out as <see cref="DrawAllLines"/> draws it.</summary>
+    protected (PaintStyle Style, RichText Block) AllLines(PictureText t, string html)
+    {
         var style = StyleOf(t with { Style = t.Style.Wrapped() });
-        string html = marked ? s : Plain(s);
         var own = t.Rect.Size / t.Scale;
         var block = text.Rich(style, html, own.X, static _ => default);
         while (block.Height > own.Y - 3 && style.Grown > 1)
             block = text.Rich(style = style.Sized(MathF.Max(1, style.Grown - 0.05f)), html, own.X, static _ => default);
-        DrawBlock(l, t, style, block, 1, centred ? at + new Vector2(0, MathF.Max(0, own.Y - block.Height) / 2) * t.Scale : at, null, 0);
+        return (style, block);
     }
 
     /// <summary>A break after the last line: it would count as one more.</summary>
