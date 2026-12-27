@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Godot;
+using Ms2.Formats.Options;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Launch;
 using Ms2Godot.Flow;
@@ -16,7 +17,8 @@ namespace Ms2Godot.Tests;
 /// made the login form holds the id.</item>
 /// <item>nobutton: the server is asked, and no button comes.</item>
 /// <item>login: the form is sent with the id and the password, and the character select has to come (the last step). login-ask: the question about
-/// the password comes first; it is answered with its first button, then once more with its second.</item>
+/// the password comes first; it is answered with its first button, then once more with its second. login-yes:
+/// with its second only.</item>
 /// <item>made-ask: the same two answers in the window for a new account.</item>
 /// <item>wait: a file NAME.wait is made in --shot-dir, and the check goes on when it is gone (a script changes the servers meanwhile).</item>
 /// </list>
@@ -83,6 +85,9 @@ public partial class RegisterLiveDriver : Node
             shots = MailWindowCheck.Arg("--shot-dir");
             if (shots != null) DirAccess.MakeDirRecursiveAbsolute(shots);
             Check(await Until(() => Scene is { DialogOpen: true }, 90), "no login screen");
+            // the engine's own mouse is in the window's pixels: the screen has as many
+            ScreenMode.ApplyRequest(new WindowRequest(false, false, 1280, 720));
+            Scene.DrawingChanged();
             await Seconds(1);
             foreach (string step in (MailWindowCheck.Arg("--steps") ?? "").Split(','))
             {
@@ -113,6 +118,8 @@ public partial class RegisterLiveDriver : Node
                 Check(await Until(() => !System.IO.File.Exists(file), 120), "nobody took the file away");
                 break;
             case "login": await Login(id); await InGame(); break;
+            // a yes is for one login or request: the next one asks again
+            case "login-yes": await Login(id); await Answer(true, word); await InGame(); break;
             case "login-ask":
                 await Login(id);
                 await Answer(false, word);

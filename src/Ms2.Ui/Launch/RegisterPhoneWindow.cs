@@ -105,14 +105,14 @@ public sealed class RegisterPhoneWindow : PhoneWindow
         if (!Framed) a.Parts.Add(new PhonePart { Name = "ground", Kind = PhoneKind.Panel, Look = PhoneLook.Card, Box = new PhoneRect(0, 0, M.Screen.Width, a.Box.Bottom) });
 
         // from the page's end up: the button, the note, and what is left is the fields'
-        var foot = new PhoneRect(left, a.Box.Bottom - g - high, wide, high);
+        var foot = new PhoneRect(left, a.Box.Bottom - (Framed ? 2 : 1) * g - high, wide, high);
         int labels = Math.Min(wide * 3 / 8, (int)Math.Ceiling(Math.Max(Kit.Width(T(RegisterText.Again), M.Text(42)), Kit.Width(T(RegisterText.Password), M.Text(42))))) + 2 * g;
-        int mark = M.S(64), fieldLeft = labels, fieldWide = wide - labels - mark - g, small = M.Text(34), step = PhoneKit.LinePitch(small), top = a.Box.Y + g;
+        int mark = M.S(64), fieldLeft = labels, fieldWide = wide - labels - mark - g, small = M.Text(34), step = PhoneKit.LinePitch(small), top = a.Box.Y + (Framed ? g : M.Rim);
         var rules = new[] { RuleLines(Form.IdRule, RegisterField.Id), RuleLines(Form.PasswordRule, RegisterField.Password), new List<PhoneRun[]>() };
         List<PhoneRun[]> RuleLines(string s, RegisterField f) => Kit.Wrap(new[] { new PhoneRun(s, Form.TooLong(f) ? PhoneKit.Bad : PhoneKit.Quiet) }, small, fieldWide + mark);
         int most = 0;
         foreach (var r in rules) most = Math.Max(most, r.Count);
-        int said = M.Text(40), pitch = PhoneKit.LinePitch(said), least = high + g / 2 + most * step;
+        int said = M.Text(40), pitch = PhoneKit.LinePitch(said), least = high + g + most * step;
         // two lines are kept for the note, so nothing moves when one comes; beside a keyboard on a small screen what the field leaves
         int noteHigh = Math.Clamp(foot.Y - 2 * g - top - least, PhoneKit.LinePitch(M.Least), 2 * pitch);
         var note = new PhoneRect(left, foot.Y - g - noteHigh, wide, noteHigh);
@@ -128,8 +128,8 @@ public sealed class RegisterPhoneWindow : PhoneWindow
             list.Parts.Add(Kit.Text(Names[i] + " label", T(i == 0 ? RegisterText.Id : i == 1 ? RegisterText.Password : RegisterText.Again), M.Text(42), PhoneKit.OnCell, 0, y + high / 2, width: labels - 2 * g));
             bool open = !Form.Busy && !Form.Done;
             list.Parts.Add(new PhonePart { Name = Names[i], Kind = PhoneKind.Field, Look = PhoneLook.Field, Box = box, Chosen = written == i, Press = open ? () => FieldWanted?.Invoke(n, false) : null });
-            int eye = i == 1 ? high : 0;
-            if (i == 1)
+            int eye = i == 1 && !Form.Done ? high : 0;
+            if (eye > 0)
             {
                 var show = Kit.Button("show", new PhoneRect(box.Right - eye, y, eye, high), null, ToggleShown, shows ? PhoneLook.CellOn : PhoneLook.None, icon: "eye", iconHeight: M.S(48));
                 if (!shows) show.Icons[0] = show.Icons[0] with { Color = PhoneKit.InField };       // on the field's own dark ground
@@ -144,10 +144,10 @@ public sealed class RegisterPhoneWindow : PhoneWindow
                 list.Parts.Add(tick);
             }
             y += high;
-            if (rules[i].Count > 0) y += g / 2;
+            if (rules[i].Count > 0) y += g;      // the frame of a chosen field takes half of it
             for (int l = 0; l < rules[i].Count; l++, y += step) list.Parts.Add(Kit.Line(Names[i] + " rule " + l, rules[i][l], small, box.X, y, step));
             blocks[i] = (box.Y, y);
-            if (i < 2) y += g;
+            if (i < 2) y += g + M.Rim;
         }
         var view = new PhoneRect(left, top, wide + g, note.Y - g - top);
         // what fits stands in the middle of its room

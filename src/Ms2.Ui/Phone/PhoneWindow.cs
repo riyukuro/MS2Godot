@@ -241,16 +241,19 @@ public abstract partial class PhoneWindow : IDrawnWindow
         if (shape > 0)
         {
             int w = (int)Math.Round(icon * shape);
+            int room = Math.Max(h, w + M.Gap);
+            if (TitleBack != null) x = M.SafeLeft + (room - w) / 2;
             var box = new PhoneRect(x, middle - icon / 2, w, icon);
             var p = new PhonePart { Name = "title picture", Kind = PhoneKind.Picture, Box = box };
             p.Icons.Add(new PhoneIcon(TitleIcon, box));
             Bar.Parts.Add(p);
             if (TitleBack != null)
             {
-                int room = Math.Max(h, w + 2 * M.Gap);
-                Bar.Parts.Add(new PhonePart { Name = "back", Kind = PhoneKind.Button, Look = PhoneLook.None, Box = new PhoneRect(x + (w - room) / 2, y, room, h), Tap = TitleBack });
+                var back = new PhoneRect(M.SafeLeft, y, room, h);
+                Bar.Parts.Add(new PhonePart { Name = "back", Kind = PhoneKind.Button, Look = PhoneLook.None, Box = back, Tap = TitleBack });
+                x = back.Right + M.Gap;
             }
-            x += w + M.Gap;
+            else x += w + M.Gap;
         }
         else x = Math.Max(x, TitleBar.X + 2 * M.Gap);
         int end = !OwnEdges.Empty ? OwnEdges.X : !MoneyEdges.Empty ? MoneyEdges.X : !SearchEdges.Empty ? SearchEdges.X : CloseEdges.Empty ? M.SafeRight - h : CloseEdges.X;
