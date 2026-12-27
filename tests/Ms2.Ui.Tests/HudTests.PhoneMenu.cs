@@ -281,6 +281,40 @@ public partial class HudTests
             ["name"] = "Visitor", ["posx"] = 1f, ["posy"] = 1f,
         });
         Assert.That(m.Lines.Select(l => l.Id), Is.EqualTo(new[] { PopupMenuController.Block }));
+        // no line left: no menu, and the one that was open is not taken for it
+        m.C.ClosePopup();
+        var none = m.H.Invoke(m.H.Entity, "open", new Dictionary<string, object>
+        {
+            ["menu"] = new List<object> { new Dictionary<string, object> { ["id"] = (uint)PopupMenuController.HomeBlockAdd, ["label"] = " " } },
+            ["name"] = "Visitor", ["posx"] = 1f, ["posy"] = 1f,
+        });
+        Assert.That((none is AsObject, m.Open), Is.EqualTo((false, false)));
+    }
+
+    /// <summary>The line asks in a box that comes up under the mouse: the second press of a double click is not its answer.</summary>
+    [Test, GameData, NonParallelizable]     // the process-wide message box
+    public void TheQuestionOfALineDoesNotTakeTheSecondPress([Values] bool pc)
+    {
+        var (_, boxes) = MessageBoxTests.Load();
+        try
+        {
+            long now = 1000;
+            boxes.NowMs = () => now;
+            var m = PlayerMenu.Native(pc);
+            m.C.ShowBox = b => MessageBoxQueue.Show(b);
+            m.C.OpenForPartySlot(500, 400, 3, m.Self);
+            var (x, y) = m.At(PopupMenuController.KickFromParty);
+            m.Click(x, y);
+            Assert.That(MessageBoxQueue.Current(), Is.Not.Null, "the line asks");
+            Assert.That(boxes.InputGuarded, Is.True, "right behind the press");
+            now += MessageBoxController.DefaultInputGraceMs;
+            Assert.That(boxes.InputGuarded, Is.False, "then the box answers");
+        }
+        finally
+        {
+            MessageBoxQueue.Clear(0);
+            MessageBoxQueue.Layer = null;
+        }
     }
 
     [Test, GameData]

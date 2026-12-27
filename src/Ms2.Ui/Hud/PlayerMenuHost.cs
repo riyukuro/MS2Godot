@@ -78,7 +78,7 @@ public sealed class PlayerMenuHost : NativeWindowHost
         if (lines.Count == 0) return null;
         double Number(string name) => Rt.ToNumber(Host.Get(menu, name));
         string level = Words(Host.Get(menu, "level"));
-        var head = new PlayerMenuHead(Number("type") == 1 && level.Length > 0, Words(Host.Get(menu, "name")), level, Words(Host.Get(menu, "imgpath")),
+        var head = new PlayerMenuHead(Number("type") == 1, Words(Host.Get(menu, "name")), level, Words(Host.Get(menu, "imgpath")),
             Words(Host.Get(menu, "trophy")), Host.Get(menu, "jobcode") is { } job && job != Rt.Undef ? (int)Rt.ToNumber(job) : 0);
         Window.Show(head, lines, Number("posx"), Number("posy"), Number("dirx"), Number("diry"), Player.StageW, Player.StageH);
         return list;
