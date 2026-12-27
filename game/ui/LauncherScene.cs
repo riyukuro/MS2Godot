@@ -112,6 +112,7 @@ public partial class LauncherScene : Control, ILanguageScene
         MouseFilter = MouseFilterEnum.Ignore;
         RenderingServer.SetDefaultClearColor(Ground);
         SetProcess(false);
+        ProcessPriority = 1;        // after the options' own step: the page is back in the frame they close
         behind = new Control { Name = "Behind", MouseFilter = MouseFilterEnum.Ignore };
         behind.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(behind);
@@ -182,6 +183,7 @@ public partial class LauncherScene : Control, ILanguageScene
         }
         AddChild(page);
         MoveChild(page, 1);
+        Cover();
         PlaceLogo();
     }
 
@@ -322,17 +324,28 @@ public partial class LauncherScene : Control, ILanguageScene
 
     int textSize;
 
+    /// <summary>
+    /// While the options are open the page takes no mouse and no finger. Its Controls fill the screen and would get every press first:
+    /// the options are a movie, which gets only what no Control took, whatever layer it is on.
+    /// </summary>
+    void Cover() => page.MouseBehaviorRecursive = options is { IsOpen: true } ? MouseBehaviorRecursiveEnum.Disabled : MouseBehaviorRecursiveEnum.Inherited;
+
     void OpenOptions()
     {
-        if (options == null) AddChild(options = new FrontEndOptions(assets, Flow.GameFlow.SceneIdFor(Flow.GameFlow.State.Login)));
-        try { options.Open(); }
+        try
+        {
+            if (options == null) AddChild(options = new FrontEndOptions(assets, Flow.GameFlow.SceneIdFor(Flow.GameFlow.State.Login)));
+            options.Open();
+        }
         catch (Exception e)     // the art is damaged: a dialog open by half would keep the page's keys
         {
             GD.PushWarning("launcher: the options cannot be drawn: " + e.Message);
-            options.QueueFree();
+            options?.QueueFree();
             options = null;
+            Cover();
             return;
         }
+        Cover();
         textSize = Settings.TextSize;
         SetProcess(true);
     }
@@ -342,7 +355,9 @@ public partial class LauncherScene : Control, ILanguageScene
     {
         bool phone = !plain && PhoneUi.Chosen(GetWindow());
         if (textSize != Settings.TextSize || !plain && phone != page is ServerPhonePage) { textSize = Settings.TextSize; if (phone == page is ServerPhonePage) Relayout(); else BuildPage(); }
-        if (!options.IsOpen) SetProcess(false);
+        if (options is { IsOpen: true }) return;
+        Cover();
+        SetProcess(false);
     }
 
     public void ReloadForLanguage()

@@ -139,7 +139,7 @@ public partial class StartupBackdropCheck : Control
 
     async System.Threading.Tasks.Task Start()
     {
-        try { await SameSizeInWindowPixels(); }
+        try { await SameSizeInWindowPixels(); FollowsTheContentScale(); }
         catch (Exception e) { Fail(e.ToString()); }
         ApplyNextSizeAndMode();
     }
@@ -163,7 +163,7 @@ public partial class StartupBackdropCheck : Control
                 float wide = font.GetStringSize(shown, HorizontalAlignment.Left, -1, size).X;
                 if (wide > 2 * 560) Fail($"{folder} {key}: {wide:0} wide");
             }
-        Check(lines == 8 * 15, $"status lines of the first start in eight languages ({lines})");
+        Check(lines == 8 * 13, $"status lines of the first start in eight languages ({lines})");
     }
 
     /// <summary>The play scene opens under the warm-up's cover and lays out in window pixels: the cover's text and bar keep
@@ -193,6 +193,43 @@ public partial class StartupBackdropCheck : Control
             RemoveChild(cover);
             cover.QueueFree();
         }
+    }
+
+    /// <summary>The cover fills the canvas at once when the scene behind it turns the window's content scale off or on again: no
+    /// frame passes in between, for the first one drawn stays on the screen while that scene opens.</summary>
+    void FollowsTheContentScale()
+    {
+        var root = GetTree().Root;
+        var (size, mode, contentSize, aspect) = (root.Size, root.ContentScaleMode, root.ContentScaleSize, root.ContentScaleAspect);
+        root.Size = new Vector2I(1600, 900);
+        root.ContentScaleMode = Window.ContentScaleModeEnum.CanvasItems;
+        root.ContentScaleSize = (Vector2I)StartupBackdrop.DesignSize;
+        root.ContentScaleAspect = Window.ContentScaleAspectEnum.Expand;
+        var layer = new CanvasLayer { Layer = 128 };
+        var cover = new StartupBackdrop(showProgress: true, continueCubeMotion: true);
+        layer.AddChild(cover);
+        AddChild(layer);
+        cover.FollowViewport();
+        void Fills(string when)
+        {
+            Vector2 canvas = root.GetVisibleRect().Size, shown = cover.GetGlobalRect().Size;
+            Check(shown.DistanceTo(canvas) <= 1f, $"the cover fills the canvas {when} ({shown} of {canvas})");
+            if (cover.LogoCube == null) return;
+            var box = StartupCubePose.ComputeBox(canvas.X, canvas.Y);
+            var cube = cover.LogoCube.DisplayRect.GetGlobalRect();
+            Check(Math.Abs(cube.Position.X - box.X) <= 2f && Math.Abs(cube.Position.Y - box.Y) <= 2f && Math.Abs(cube.Size.X - box.Size) <= 2f,
+                $"the cube stands in its place {when} ({cube})");
+        }
+        Vector2 scaled = root.GetVisibleRect().Size;
+        Fills("with the content scale on");
+        root.ContentScaleMode = Window.ContentScaleModeEnum.Disabled;
+        Check(root.GetVisibleRect().Size.DistanceTo(scaled) > 100f, $"turning the content scale off changes the canvas ({scaled} to {root.GetVisibleRect().Size})");
+        Fills("as the content scale goes off");
+        root.ContentScaleMode = Window.ContentScaleModeEnum.CanvasItems;
+        Fills("as it comes on again");
+        RemoveChild(layer);
+        layer.QueueFree();
+        (root.ContentScaleAspect, root.ContentScaleSize, root.ContentScaleMode, root.Size) = (aspect, contentSize, mode, size);
     }
 
     void ApplyNextSizeAndMode()

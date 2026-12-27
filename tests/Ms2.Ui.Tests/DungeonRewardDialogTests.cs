@@ -647,11 +647,12 @@ public class DungeonRewardDialogTests
 
     [Test]
     [GameData]
-    public void TheWeeklyRewardCountTextIsEmptyWithoutARecordAndCountsWithOne()
+    public void TheWeeklyRewardCountTextBeginsAtZeroWithoutARecord()
     {
         var room = RoomOf(r => r.GroupType > 0 && r.RewardCount > 0 && r.UnionRewardId == 0, "a weekly reward room");
         var book = new DungeonRecordBook { ServerTime = () => 1_000_000, Rooms = Tables().DungeonRooms };
-        Assert.That(book.WeeklyRewardCountText(room.Id, "{0}/{1}"), Is.EqualTo(""));
+        Assert.That(book.WeeklyRewardCountText(room.Id, "{0}/{1}"), Is.EqualTo($"0 / {room.RewardCount}"), "GetRecord makes a zeroed one");
+        Assert.That((book.Peek(room.Id), book.QuestClearCount(room.Id)), Is.EqualTo(((DungeonRoomRecord)null, (int?)null)), "looking at the text leaves the table alone");
         book.Apply(new RoomDungeonReply(RoomDungeonKind.AddRecord, 6, Array.Empty<DungeonRoomRecord>(),
             new DungeonRoomRecord(room.Id, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, -1, 0) { Key = room.Id }, 0, 0, 0,
             Array.Empty<ClosingPhotoEntry>(), 0, 0, Array.Empty<DungeonRankRewardEntry>(), null, 0, 0));

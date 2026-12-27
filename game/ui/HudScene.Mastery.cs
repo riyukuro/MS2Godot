@@ -150,7 +150,7 @@ public partial class HudScene
                     EnsureRewardNotify()?.ShowMasteryItems(c.Items);                   // scenestategame.cpp:4056-4063
                     mastery.SetPendingSub(c.Type);
                     break;
-                case MasteryMessage.Result x: mastery.ShowCraftResult(x.Code); break;  // mode 3, FUN_140b6d710
+                case MasteryMessage.Result x: mastery.OnServerResult(x.Code); break;  // mode 3, FUN_140b6d710
             }
         };
         // MyPC::vfunc_113 posts the damage record of a hit on the own player (mypc.cpp:1265); the dialog cancels the
@@ -204,7 +204,7 @@ public partial class HudScene
         if (mastery == null) Mastery();
         if (masteryMovie != null) { masteryMovie.Host.Unload(); masteryMovie.QueueFree(); masteryMovie = null; }
         mastery.CastingBar = CastingBar;
-        masteryMovie = new MovieDialog(assets, mastery, hudModel, ScreenMode.PixelSize(GetWindow()));
+        masteryMovie = NewMasteryView();
         uiRoot.AddChild(masteryMovie);
         gameMenu?.OnDialogOpened(0x4f1e);
     }
