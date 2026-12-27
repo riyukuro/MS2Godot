@@ -294,4 +294,35 @@ public class NativeActionTooltipTests
         Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) { x = x > 900 ? 500 : x + 1; r.C.Process(); } }), Is.Zero);
         Assert.That(r.C.Place.X, Is.EqualTo(x));
     }
+
+    /// <summary>The player stands beside the same object and changes the key, or switches the game pad on and off again.</summary>
+    [Test, GameData]
+    public void A_new_key_or_the_pad_shows_at_once([Values] bool native)
+    {
+        var rig = new Rig(native);
+        bool pad = false;
+        rig.C.Gamepad = () => pad;
+        foreach (int key in rig.Model.Keys.KeysOfAction(ActionTooltipController.ActionKeyCode).ToList()) rig.Model.Keys.SetBinding(key, 0, 0, 0, 0);
+        int padKey = Enumerable.Range(0xf00001, 0x10810).First(k => KeyTable.IsGamepadKey(k));
+        rig.Model.Keys.SetBinding(0x46, 1, ActionTooltipController.ActionKeyCode, 0, 0);
+        rig.Model.Keys.SetBinding(padKey, 1, ActionTooltipController.ActionKeyCode, 0, 2);
+        rig.Action = 0x12;
+        rig.Frame();
+        string first = rig.C.ShownKeyText;
+        Assert.That(first, Is.EqualTo(rig.Model.Keys.GetKeyName(0x46)));
+        Assert.That(rig.C.NeedsRefresh(), Is.False, "the same key is not shown twice");
+
+        pad = true;
+        rig.Frame();
+        Assert.That(rig.C.ShownKeyText, Is.EqualTo(rig.Model.Keys.GetKeyName(padKey)).And.Not.EqualTo(first), "the pad is on");
+        pad = false;
+        rig.Frame();
+        Assert.That(rig.C.ShownKeyText, Is.EqualTo(first), "the pad is off again");
+
+        rig.Model.Keys.SetBinding(0x46, 0, 0, 0, 0);
+        rig.Model.Keys.SetBinding(0x47, 1, ActionTooltipController.ActionKeyCode, 0, 0);
+        rig.Frame();
+        Assert.That(rig.C.ShownKeyText, Is.EqualTo(rig.Model.Keys.GetKeyName(0x47)).And.Not.EqualTo(first), "the player's new key");
+        Assert.That(rig.C.NeedsRefresh(), Is.False);
+    }
 }

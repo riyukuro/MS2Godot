@@ -68,7 +68,7 @@ public sealed class ActionTooltipController : UiController
     public NativeActionTooltip Native { get; private set; }
 
     // m_pAction (the shown action's key, -1 for none), m_strTitle, m_strText, m_kTarget
-    int shownAction = -1;
+    int shownAction = -1, shownKey;
     string shownTitle = "", shownText = "";
     Vec3? target;
     bool placed, forFinger;
@@ -103,6 +103,8 @@ public sealed class ActionTooltipController : UiController
         int cur = HasPlayer() ? Current() : NoAction;
         if (cur == NoAction) return false;                 // GetCurrentAction: no action under m_nCur
         if (shownAction == cur && forFinger != TouchWords.On) return true;      // ours: a finger has no key to press
+        // ours: the pad was switched on or off, or the key was changed, beside the object. The client keeps the old key until the action changes.
+        if (shownAction == cur && shownKey != HintKey(KeyRows)) return true;
         return shownAction != cur || shownTitle != Title() || shownText != Caption();
     }
 
@@ -162,12 +164,12 @@ public sealed class ActionTooltipController : UiController
     }
 
     /// <summary>GetKeyHintText (@0x1418b1990): the key name of the hint's action at priority 2 with the gamepad, else 0.</summary>
-    string KeyHintText()
-    {
-        int action = CurrentOrNone() == 0x1d ? ActionKey1dCode : ActionKeyCode;
-        var keys = Keys?.Invoke() ?? Host?.Model?.Keys;
-        return keys == null ? "" : keys.GetKeyName(keys.FindKeyByActionAndPriority(action, Gamepad() ? 2 : 0));
-    }
+    string KeyHintText() => KeyRows is { } keys ? keys.GetKeyName(HintKey(keys)) : "";
+
+    KeyTable KeyRows => Keys?.Invoke() ?? Host?.Model?.Keys;
+
+    /// <summary>The key of the hint's action, 0 without one.</summary>
+    int HintKey(KeyTable keys) => keys == null ? 0 : keys.FindKeyByActionAndPriority(CurrentOrNone() == 0x1d ? ActionKey1dCode : ActionKeyCode, Gamepad() ? 2 : 0);
 
     /// <summary>FUN_1418b1ab0 (@0x1418b1ab0): with the entity and a current action whose caption is not empty, keep the
     /// action, its title, caption and target (lifted 75), place the entity and show it.</summary>
@@ -185,6 +187,7 @@ public sealed class ActionTooltipController : UiController
         if (target is { } t) target = t with { Z = t.Z + TargetLift };   // the z of m_kTarget
         if (Native == null) PlaceEntity();
         ShownKeyText = KeyHintText();
+        shownKey = HintKey(KeyRows);
         ShownKind = Kind();
         forFinger = TouchWords.On;
         if (Native != null)
