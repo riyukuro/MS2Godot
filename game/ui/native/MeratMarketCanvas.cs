@@ -260,10 +260,15 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
         or MeratSpot.House or MeratSpot.Report or MeratSpot.Tick or MeratSpot.Remove or MeratSpot.StopSale or MeratSpot.Resale or MeratSpot.Delete;
     bool Pointed(int index) => win.Hover is { Any: true } h && h.Index == index && OfOffer((MeratSpot)h.Part);
 
-    protected override Face? FaceOf(in Place p)
+    // in three parts: one method would get too large a stack frame on phones (docs/stack-frames.md)
+    protected override Face? FaceOf(in Place p) => PageFace(p) ?? RowFace(p) ?? FigureFace(p);
+
+    static Rect2 RadioRoom(double width) => Box(24, 3, width - 24, 22);
+
+    /// <summary>The tabs, the filters, the categories and the page numbers.</summary>
+    Face? PageFace(in Place p)
     {
         int i = p.Index;
-        var f = view.Figure;
         switch ((MeratSpot)p.Part)
         {
             case MeratSpot.Close: return new(Exit);
@@ -292,7 +297,18 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
             case MeratSpot.Before: return new(Before);
             case MeratSpot.Next: return new(Next);
             case MeratSpot.Number: return new(Number, i.ToString(CultureInfo.InvariantCulture)) { Selected = i == view.Page.Number, Room = Box(0, 7, MeratMarketWindow.NumberWidth, 25) };
+            default: return null;
+        }
 
+        Face? Choice(IReadOnlyList<MeratChoice> from, int at, MeratMarketWindow.Drop what) => new Face(DropDown, (uint)at < (uint)from.Count ? from[at].Label : "") { Wide = DropDownWide, Selected = win.Dropped == what };
+    }
+
+    /// <summary>The offers with their buttons, and what the basket and the own shop have below them.</summary>
+    Face? RowFace(in Place p)
+    {
+        int i = p.Index;
+        switch ((MeratSpot)p.Part)
+        {
             case MeratSpot.Offer: return OfferFace(i);
             case MeratSpot.Buy2: return new(BigPrice);
             case MeratSpot.Buy: return view.Page.Kind is MarketPageKind.Cards or MarketPageKind.Sets ? new(BigPrice) : new(Price) { Part = noDay };
@@ -313,7 +329,20 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
             case MeratSpot.NewDesign: return new(BigA, "$s_meratmarket_btn_addnewitem");
             case MeratSpot.Collect: return new(BigC, view.Page.CollectText.Length > 0 ? view.Page.CollectText : "$s_meratmarket_btn_calculate");
             case MeratSpot.History: return new(BigD);
+            default: return null;
+        }
 
+        // the small buttons of an offer show while the mouse is on it
+        Face? Small(string symbol, int index) => !Pointed(index) ? null : symbol is House or Estimate ? new Face(symbol) { Wide = SmallIcon, High = SmallIcon } : new Face(symbol);
+    }
+
+    /// <summary>The figure that tries things on, and its buttons.</summary>
+    Face? FigureFace(in Place p)
+    {
+        int i = p.Index;
+        var f = view.Figure;
+        switch ((MeratSpot)p.Part)
+        {
             case MeratSpot.Model: return new(Radio, i == 0 ? f.Radio1 : f.Radio2) { Selected = f.Model == i, Room = RadioRoom(i == 0 ? 86 : 150) };
             case MeratSpot.Coloring: return new(CheckBox, "$s_meratmarket_check_preview_coloring") { Wide = CheckBoxWide, Selected = f.Coloring, Room = Box(29, 3, 122, 22) };
             case MeratSpot.Bare: return new(Narrow, "$s_meratmarket_btn_unequip_all");
@@ -327,11 +356,6 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
             case MeratSpot.Rewind: return new(Rewind);
             default: return null;
         }
-
-        Face? Choice(IReadOnlyList<MeratChoice> from, int at, MeratMarketWindow.Drop what) => new Face(DropDown, (uint)at < (uint)from.Count ? from[at].Label : "") { Wide = DropDownWide, Selected = win.Dropped == what };
-        static Rect2 RadioRoom(double width) => Box(24, 3, width - 24, 22);
-        // the small buttons of an offer show while the mouse is on it
-        Face? Small(string symbol, int index) => !Pointed(index) ? null : symbol is House or Estimate ? new Face(symbol) { Wide = SmallIcon, High = SmallIcon } : new Face(symbol);
     }
 
     Face? OfferFace(int i)

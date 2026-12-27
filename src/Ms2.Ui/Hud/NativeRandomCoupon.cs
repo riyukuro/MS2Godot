@@ -56,7 +56,7 @@ public sealed class NativeRandomCoupon : NativeHudPart
     public double Y { get; private set; }
     public Marks Marked { get; private set; } = Marks.All;
 
-    protected override int TooltipId => -14;
+    protected override int TooltipId => -36;
 
     /// <param name="now">The clock, in ms.</param>
     /// <param name="ready">The button is up: what was drawn may be shown.</param>
