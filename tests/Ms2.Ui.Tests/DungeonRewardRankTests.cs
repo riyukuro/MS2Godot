@@ -103,6 +103,24 @@ public class DungeonRewardRankTests
         Assert.That(Num(h, h.Child("m_rewardAvatar"), "y"), Is.EqualTo(242.0));
     }
 
+    /// <summary>The movie taken away and shown again (the option of the original windows turned twice) has its mission lines: they are clips
+    /// of the movie, so another one needs its own.</summary>
+    [Test]
+    [GameData]
+    public void AMovieShownAgainHasItsOwnMissionLines()
+    {
+        var (c, h) = Open(StageWith(5, 7));
+        h.Unload();
+        var (_, p) = src.Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
+        p.StageW = 1920; p.StageH = 1080;
+        var next = new UiHost(p, c, new UiModel(Tables()));
+        Assert.That(next.Load(), Is.True);
+        var info = next.Child("m_rankInfo", next.Child("m_rankAni"));
+        int lines = 0, all = (int)Num(next, info, "numChildren");
+        for (int i = 0; i < all; i++) if (next.Child("m_missionName", next.Invoke(info, "getChildAt", (double)i)) != null) lines++;
+        Assert.That(lines, Is.EqualTo(2));
+    }
+
     [Test]
     [GameData]
     public void WithoutAStageOrWithAZeroMaximumTheRankPartIsHidden()

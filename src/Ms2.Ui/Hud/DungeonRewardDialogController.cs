@@ -111,6 +111,7 @@ public sealed partial class DungeonRewardDialogController : UiController
     object rankInfo;                      // m_1a0: the rank clip's m_rankInfo
     readonly List<object> labels = new(); // m_labels: the mission label clips, kept until the window unloads (vfunc_26)
     long timer1 = -1, timer2 = -1;       // m_timer1 and m_timer2 (a stop time, -1 = not running)
+    bool bonusStarted;                   // timer1 was started: the window drawn anew in its other form goes on where it was
     /// <summary>m_restore: OnLoadComplete hid the massive event pane, the close shows it again.</summary>
     public bool RestoreMassiveEvent { get; private set; }
     readonly List<string> bagSlots = new();
@@ -123,7 +124,7 @@ public sealed partial class DungeonRewardDialogController : UiController
         Main = new(); Bonus = new(); Tip = ""; last = null;
         DropAvatar();
         rewardInfo = rankInfo = titleClip = closeButton = leaveButton = null; labels.Clear();
-        timer1 = timer2 = -1;
+        timer1 = timer2 = -1; bonusStarted = false;
         RestoreMassiveEvent = false; asked = false;
     }
 
@@ -207,9 +208,9 @@ public sealed partial class DungeonRewardDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        labels.Clear();                              // the clips of a movie before this one
         if (Native == null && !FindClips()) return;
-        timer1 = timer2 = -1;
-        CreateAvatar();
+        if (Avatar == null) CreateAvatar();          // else the copy the host's view shows already
         SetCharacterInfo();
         ShowRewards();
         switch (Type)
@@ -227,6 +228,7 @@ public sealed partial class DungeonRewardDialogController : UiController
         if (pane != null && pane.StageShown) { pane.SetShown(false); RestoreMassiveEvent = true; }
         if (Native == null) LoadRenderTarget();      // vfunc_17 (@0x140e220f0): the window shown loads the render target
         else ShowWindow();
+        if (bonusStarted && timer1 < 0 && timer2 < 0) ShowTotals(false);
     }
 
     /// <summary>The movie's clips; false when it has no close or party leave button.</summary>
@@ -508,7 +510,7 @@ public sealed partial class DungeonRewardDialogController : UiController
         var time = rewardInfo == null ? null : Host.Child("m_timeMovie", rewardInfo);
         if (time != null) SetText(Host.Child("textField", time), timeText);
         UpdateGuild(false);
-        if (Bonus.HasRewards) timer1 = NowMs() + BonusDelayMs;
+        if (Bonus.HasRewards && !bonusStarted) (timer1, bonusStarted) = (NowMs() + BonusDelayMs, true);
         string C(string key) => Tables.Common(key) ?? "";
         if (Native != null)
         {
@@ -579,17 +581,17 @@ public sealed partial class DungeonRewardDialogController : UiController
         else if (timer2 >= 0 && now >= timer2)
         {
             timer2 = -1;
-            ShowTotals();
+            ShowTotals(true);
         }
     }
 
     /// <summary>FUN_140e23690 (@0x140e23690, :643): the meso and exp with the bonus added, the guild block, both effects, and the bag with the main and the bonus items.</summary>
-    void ShowTotals()
+    void ShowTotals(bool effects)
     {
         if (Native == null && rewardInfo == null) return;
         SetTotals(Main.GetMeso() + Bonus.GetMeso(), Main.GetExp() + Bonus.GetExp());
         UpdateGuild(true);
-        ShowEffects(true);
+        ShowEffects(effects);
         FillBag(Main.Items, Bonus.Items);
         Native?.Changed();
     }

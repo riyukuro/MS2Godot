@@ -244,6 +244,39 @@ public class DungeonResultBoardTests
         Assert.That(k.View.Sparks, Is.EqualTo(1));
     }
 
+    /// <summary>Drawn anew (another screen, the option of the original windows) the window goes on where it was: a bonus that was added
+    /// stays added and shines no second time, one that waits comes once at its time, and the character keeps its turn and pose.</summary>
+    [Test]
+    [GameData]
+    public void DrawnAnewItKeepsItsBonusAndItsCharacter()
+    {
+        int id = DungeonRewardDialogTests.AnItemId();
+        var keys = BonusKeys();
+        var packet = DungeonRewardDialogTests.Result((int)Room(false).Id, true, false, 65, 0, keys, [(id, 1, 1)], keys, [(id, 1, 1), (id, 1, 1)]);
+        void Anew(Case k) { k.Ui.Unload(); k.Draw(Phones[1]); }
+
+        var k = Make(packet, setup: static c => c.HasLocalPlayer = static () => true);
+        var figure = k.C.Avatar;
+        Assert.That(figure, Is.Not.Null);
+        k.C.AvatarReady();
+        k.Totals();
+        var texts = k.View.Texts;
+        Anew(k);
+        Assert.That((k.View.Items.Length, k.View.Sparks), Is.EqualTo((3, 0)));
+        Assert.That(k.View.Texts, Is.EqualTo(texts));
+        k.Totals();
+        Assert.That((k.View.Items.Length, k.View.Sparks), Is.EqualTo((3, 0)), "no second bonus");
+        Assert.That((k.C.Avatar, k.C.AvatarLoaded, k.View.Avatar), Is.EqualTo((figure, true, true)));
+
+        // between the bonus' start and its totals
+        k = Make(packet);
+        k.Now += DungeonRewardDialogController.BonusDelayMs; k.C.Tick();
+        Anew(k);
+        Assert.That(k.View.Items, Has.Length.EqualTo(1));
+        k.Now += DungeonRewardDialogController.TotalsDelayMs; k.C.Tick();
+        Assert.That((k.View.Items.Length, k.View.Sparks), Is.EqualTo((3, 1)));
+    }
+
     /// <summary>One value for every key of a reward that is a meso or an experience.</summary>
     static (byte, int)[] BonusKeys()
     {
