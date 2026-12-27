@@ -612,4 +612,13 @@ public partial class ItemMergeOptionDialogTests
         r.Run(20);
         h.PartsFit("result");
     }
+
+    /// <summary>With the button held the movie still explains every part the mouse comes to; only the pressed part loses its tooltip.</summary>
+    [GameData]
+    [Test]
+    public void TheTooltipsWithAHeldButtonAreTheMovies()
+    {
+        var (movie, native) = (new Drawn(BoardLook.Movie), new Drawn(BoardLook.Desktop));
+        HeldTooltips.AreTheMovies(movie.C.Host, native.C.Host, native.Pc, 891, 748);
+    }
 }

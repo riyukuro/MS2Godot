@@ -66,7 +66,7 @@ public sealed partial class SocketWindowHost : NativeWindowHost
             TextTooltip(Localize(info), x, y, SocketWindow.InfoSize, SocketWindow.InfoSize, 5);
         else if (to.Part == SocketPart.Tab && to.Index < Window.Tabs.Count)
             TextTooltip(Localize("$s_itemsocketsystem_tab_tooltip_" + SocketWindowState.PageNames[Window.Tabs[to.Index]]), x, y,
-                SocketWindow.TabWidth, SocketWindow.TabHeight, 5);
+                SocketWindow.TabTipWidth, SocketWindow.TabTipHeight, 5);
         else if (name != null && controller.GetSlotTooltip(name) is { } tip)
             Tooltip(Host.ToAs(tip), x, y, SocketWindow.SlotSize, SocketWindow.SlotSize);
     }

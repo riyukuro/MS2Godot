@@ -685,4 +685,14 @@ public partial class ItemBreakDialogTests
         r.Hand.Press(); r.Hand.Run(3);
         Assert.That(r.Starts, Is.EqualTo(1));
     }
+
+    /// <summary>With the button held the movie still explains every part the mouse comes to; only the pressed part loses its tooltip.</summary>
+    [GameData]
+    [Test]
+    public void TheTooltipsWithAHeldButtonAreTheMovies([Values] bool donation)
+    {
+        var (movie, native) = (new Drawn(BoardLook.Movie, donation), new Drawn(BoardLook.Desktop, donation));
+        foreach (var r in new[] { movie, native }) r.List(1, 2);
+        HeldTooltips.AreTheMovies(movie.C.Host, native.C.Host, native.Hand.Pc, 455, donation ? 578 : 864);
+    }
 }
