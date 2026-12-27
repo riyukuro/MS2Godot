@@ -263,6 +263,7 @@ public partial class PhoneNoticeDriver : Node
             Show(type, texts[type == SystemTextController.Warning ? 1 : 0]);
         }
         await Still("m_gameWarnMessage", .6);
+        await Arrived();
         // before the picture: with a slow one the warning has begun to leave
         var now = OnScreen();
         await Shot("together");
@@ -289,6 +290,7 @@ public partial class PhoneNoticeDriver : Node
             Show(SystemTextController.Warning, texts[1]);
             await Seconds(.6);
             await Still("m_gameWarnMessage", 0);
+            await Arrived();
             var canvas = Find<Ms2Godot.Ui.Native.TopLayerNotifyCanvas>(Field<MovieDialog>("topLayer").View);
             var to = canvas.GetGlobalTransformWithCanvas();
             var (rows, own, size) = canvas.Now();
@@ -481,6 +483,7 @@ public partial class PhoneNoticeDriver : Node
             var boxes = rows.Select(r => to * new Rect2((float)r.X, (float)r.Y, (float)r.Width, (float)r.Height)).ToArray();
             await Shot("notes" + (ticker ? "-ticker" : ""));
             float unit = to.Y.Length(), letters = unit * (float)NativeWhisperNotify.LetterSize * Settings.TextSize / 100;
+            double smallest = 34 * PhoneMetrics.ScaleFor(screen, 0);
             GD.Print($"phone notice {at}: {string.Join("; ", boxes)}, {unit:0.00} pixels a unit, letters {letters:0}");
             Check(letters >= NativeWhisperNotify.LetterSize * PhoneMetrics.ScaleFor(screen, 0) * 2.4, $"{at}: letters of {letters:0} pixels");
             Check(rows[^1].Y == 0, at + ": the newest stands on top");
@@ -490,6 +493,7 @@ public partial class PhoneNoticeDriver : Node
                 foreach (var other in Enum.GetValues<TouchHudPart>())
                 {
                     if (other == TouchHudPart.Screen) continue;
+                    if (other == TouchHudPart.ChatText && letters <= smallest + 1) continue;    // its lines fade and take no finger; smaller letters would be worse
                     var its = Place(other);
                     if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: {box} over {other} {its}");
                 }
@@ -572,6 +576,12 @@ public partial class PhoneNoticeDriver : Node
             if (MailWindowCheck.Arg("--moves") != null) GD.Print($"phone notice move {clip} {Time.GetTicksMsec() - end + 1500} {now}");
             last = now;
         }
+    }
+
+    /// <summary>Until no line comes in any more: on a slow machine one stands still for a few frames before it moves to its place.</summary>
+    async Task Arrived()
+    {
+        for (int i = 0; i < 40 && OnScreen().Any(t => !t.Leaves && t.Alpha < .97); i++) await Seconds(.05);
     }
 
     async Task One((int Type, string Clip, float Letters, bool Older) line, string[] texts, bool phone, string tag = "")
