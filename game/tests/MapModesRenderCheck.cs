@@ -39,7 +39,8 @@ public partial class MapModesRenderCheck : Node
     readonly List<(Mesh Mesh, Material Material)> tiles = new();
     readonly HashSet<Shader> shaders = new();
     IEnumerator<int> flow;
-    int wait, pages, changedByCut;
+    readonly int[] changedByCut = new int[Cut.Length];
+    int wait, pages, seen;
     string shots;
 
     public override void _Ready() => flow = Flow().GetEnumerator();
@@ -50,9 +51,10 @@ public partial class MapModesRenderCheck : Node
         try { if (flow.MoveNext()) { wait = flow.Current; return; } }
         catch (Exception e) { fails.Add($"{e.InnerException ?? e}"); }
         SetProcess(false);
-        if (changedByCut == 0) fails.Add("no page changed with the code cut: nothing here needs it");
+        for (int i = 0; i < Cut.Length; i++)
+            if (changedByCut[i] == 0) fails.Add($"no pixel changed with {Cut[i].Trim()} cut: nothing here needs it");
         for (int i = 0; i < fails.Count && i < 40; i++) GD.PrintErr("map modes render: FAIL " + fails[i]);
-        GD.Print($"map modes render: {(fails.Count == 0 ? "PASS" : $"FAIL ({fails.Count})")}: {tiles.Count} draws in {pages} pages, {shaders.Count} shaders, {changedByCut} pages change with the code cut");
+        GD.Print($"map modes render: {(fails.Count == 0 ? "PASS" : $"FAIL ({fails.Count})")}: {tiles.Count} draws in {pages} pages, {seen} of them seen, {shaders.Count} shaders, {string.Join(" and ", changedByCut)} pixels change with a form's code cut");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 
@@ -81,6 +83,7 @@ public partial class MapModesRenderCheck : Node
         AddChild(vp);
         vp.AddChild(new Camera3D { Position = new Vector3(0, 0, 50), Projection = Camera3D.ProjectionType.Orthogonal, Size = Side, Current = true, Compositor = Ms2Bloom.GammaOut() });
         vp.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-40, 30, 0) });
+        RenderingServer.GlobalShaderParameterSet("ms2_night_glow", 1f); // the glow draws as at night
         Engine.TimeScale = 0;
         for (int from = 0; from < tiles.Count; from += Side * Side, pages++)
         {
@@ -104,6 +107,7 @@ public partial class MapModesRenderCheck : Node
             shaders.UnionWith(used);
             yield return 6;
             var was = Shot(vp, "as-is");
+            seen += Seen(was, Math.Min(tiles.Count - from, Side * Side));
             yield return 2;
             int still = Differ(was, Shot(vp, null), out _);
             if (still != 0) { fails.Add($"page {pages}: {still} pixels change by themselves"); page.Free(); continue; }
@@ -115,14 +119,19 @@ public partial class MapModesRenderCheck : Node
             foreach (var (shader, code) in kept) shader.Code = code;
             if (px != 0) fails.Add($"page {pages}: {px} pixels differ, by {most} at most, with {made} shaders in the long form");
 
-            kept = Change(used, static code => Cut.Aggregate(code, static (c, d) => c.Replace(d, "")));
-            yield return 6;
-            int cut = kept.Count == 0 ? 0 : Differ(was, Shot(vp, "cut"), out _);
-            foreach (var (shader, code) in kept) shader.Code = code;
-            if (cut != 0) changedByCut++;
+            // the control, one form's code at a time
+            for (int i = 0; i < Cut.Length; i++)
+            {
+                string define = Cut[i];
+                kept = Change(used, code => code.Replace(define, ""));
+                if (kept.Count == 0) continue;
+                yield return 6;
+                changedByCut[i] += Differ(was, Shot(vp, "cut" + i), out _);
+                foreach (var (shader, code) in kept) shader.Code = code;
+            }
             yield return 6;
             if (Differ(was, Shot(vp, null), out _) != 0) fails.Add($"page {pages}: not the first picture again");
-            GD.Print($"map modes render: page {pages}: {px} pixels differ with {made} shaders made long, {cut} with {kept.Count} cut");
+            GD.Print($"map modes render: page {pages}: {px} pixels differ with {made} shaders made long");
             page.Free();
         }
         Engine.TimeScale = 1;
@@ -173,6 +182,22 @@ public partial class MapModesRenderCheck : Node
         image.Convert(Image.Format.Rgb8);
         if (name != null && shots != null) image.SavePng($"{shots}/page{pages}-{name}.png");
         return image;
+    }
+
+    // the tiles with something in them
+    static int Seen(Image image, int count)
+    {
+        int seen = 0;
+        var ground = image.GetPixel(0, 0);
+        for (int i = 0; i < count; i++)
+        {
+            bool any = false;
+            for (int y = 0; y < Tile && !any; y += 2)
+                for (int x = 0; x < Tile && !any; x += 2)
+                    any = image.GetPixel(i % Side * Tile + x, i / Side * Tile + y) != ground;
+            if (any) seen++;
+        }
+        return seen;
     }
 
     static int Differ(Image a, Image b, out int most)
