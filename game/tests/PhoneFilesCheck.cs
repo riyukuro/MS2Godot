@@ -132,6 +132,9 @@ public partial class PhoneFilesCheck : Node
                 Check(l.GetThemeFontSize("font_size") >= m.Text(34), $"{name}: letters of {l.GetThemeFontSize("font_size")}");
             }
         }
+        if (page.Files.Step == PhoneStep.Choice)
+            foreach (var told in page.Files.Replaces ? new[] { page.Files.Room, Text(LaunchText.PhoneReplaces) } : new[] { page.Files.Room })
+                Check(All<Label>(page).Any(l => l.Text == told && !scroll.IsAncestorOf(l)), $"{name}: one has to scroll to read: {told}");
         Check(texts > 0 && (pressed > 0 || page.Files.Step == PhoneStep.Checking), $"{name}: {texts} texts and {pressed} to press");
         var feet = All<Button>(page).Where(b => !scroll.IsAncestorOf(b)).Select(b => b.GetGlobalRect()).ToList();
         foreach (var row in feet.GroupBy(r => (int)r.Position.Y)) Check(Math.Abs(row.Max(r => r.End.X) - (m.SafeRight - m.S(32))) <= 2, $"{name}: the last button does not end at the right margin");
@@ -152,6 +155,16 @@ public partial class PhoneFilesCheck : Node
         await page.Files.Chose(new DiskTree(Path.Combine(root, "sd")));
         Check(page.Files.Step == PhoneStep.Choice, "the choice does not open: " + page.Files.Note);
         await Shot("4_choice");
+        Check(!page.Files.Replaces, "an empty folder has files to replace");
+        var older = Path.Combine(root, "older");
+        Directory.CreateDirectory(Path.Combine(older, "Data"));
+        File.WriteAllText(Path.Combine(older, "Data", "Xml.m2h"), "an older version's");
+        await Open(older, card: true);
+        await page.Files.Chose(new DiskTree(Path.Combine(root, "sd")));
+        Check(page.Files.Replaces && All<Label>(page).Any(l => l.Text == Text(LaunchText.PhoneReplaces)), "it does not tell that files are replaced");
+        await Shot("9_replaces");
+        await Open(Path.Combine(root, "none"), card: true);
+        await page.Files.Chose(new DiskTree(Path.Combine(root, "sd")));
         free = 3_000_000_000;
         page.Files.Want(FilePart.Films, true);
         Check(page.Files.Short > 0, "3 GB are enough");

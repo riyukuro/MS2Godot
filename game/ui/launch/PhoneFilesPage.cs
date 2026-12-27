@@ -303,11 +303,12 @@ sealed partial class PhoneFilesPage : Control
         var foot = new HFlowContainer { Alignment = FlowContainer.AlignmentMode.End, MouseFilter = MouseFilterEnum.Pass };
         foot.AddThemeConstantOverride("h_separation", m.S(24));
         foot.AddThemeConstantOverride("v_separation", m.S(16));
+        var told = Box<VBoxContainer>(page, m.S(12));
         page.AddChild(foot);
         switch (files.Step)
         {
             case PhoneStep.Guide: Guide(body, foot); break;
-            case PhoneStep.Choice: Choice(body, foot); break;
+            case PhoneStep.Choice: Choice(body, told, foot); break;
             case PhoneStep.Copying: Copying(body, foot); break;
             case PhoneStep.Halted:
                 if (files.Progress != "") { body.AddChild(Words(files.Progress, Ink, 52)); Bar(body, files.Share); }
@@ -316,6 +317,7 @@ sealed partial class PhoneFilesPage : Control
                 break;
             default: body.AddChild(Words(T(LaunchText.PhoneChecking), Ink, 44)); break;
         }
+        told.Visible = told.GetChildCount() > 0;
         if (foot.GetChildren().OfType<Button>().LastOrDefault() is { Disabled: false } last) last.GrabFocus();
         if (at > 0) scroll.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, at);
     }
@@ -385,15 +387,16 @@ sealed partial class PhoneFilesPage : Control
 
     static readonly FilePart[] Parts = { FilePart.Films, FilePart.EnglishVoices, FilePart.KoreanVoices, FilePart.ChineseVoices };
 
-    void Choice(VBoxContainer body, Container foot)
+    /// <summary>What a press on Copy needs and overwrites is <paramref name="told"/> under the list: it is read without scrolling.</summary>
+    void Choice(VBoxContainer body, VBoxContainer told, Container foot)
     {
         Line(body, files.NeededLabel, true);
         foreach (var part in Parts)
             if (files.CanCopy(part)) { var p = part; Line(body, files.Label(p), files.Wants(p), () => files.Want(p, !files.Wants(p)), p.ToString()); }
         if (files.CanMove) Line(body, files.MoveLabel, files.Move, () => files.SetMove(!files.Move), "Move");
         if (files.HasCard) Line(body, files.CardLabel, files.Card, () => files.SetCard(!files.Card), "Card");
-        body.AddChild(Words(files.Room, files.Short > 0 ? Bad : Ink, 42));
-        if (files.Replaces) body.AddChild(Words(T(LaunchText.PhoneReplaces), Yellow, 38));
+        told.AddChild(Words(files.Room, files.Short > 0 ? Bad : Ink, 42));
+        if (files.Replaces) told.AddChild(Words(T(LaunchText.PhoneReplaces), Yellow, 38));
         body.AddChild(Words(T(LaunchText.PhoneUninstall), Yellow, 38));
         Press(foot, T(LaunchText.PhoneBack), files.Back).Name = "Back";
         var copy = Press(foot, T(LaunchText.PhoneCopy), () => _ = files.Copy(), true);
