@@ -89,6 +89,32 @@ public class KeySettingSelectWindowTests
         Assert.That(b.C.IsClosed, Is.True);
     }
 
+    /// <summary>The global client's window stays behind the question for a game pad. The option "Original windows" may draw it anew there,
+    /// with the same controller: the choice is made.</summary>
+    [Test, GameData]
+    public void AWindowDrawnAnewBehindThePadQuestionTakesNoSecondChoice()
+    {
+        var b = new Bench();
+        b.Model.Features.Add(Feature.GamePad);
+        Func<int, MessageBoxData, bool> answer = null;
+        int boxes = 0;
+        (b.C.AskGamepad, b.C.SearchPad, b.C.ShowBox) = (true, () => PadKinds.None, (_, _, a) => (boxes, answer) = (boxes + 1, a));
+        b.Press(1);
+        Assert.That((b.Sent, boxes, b.C.IsClosed), Is.EqualTo((1, 1, false)));
+        var again = new KeySettingSelectWindowHost(b.C);
+        (again.Player.StageW, again.Player.StageH) = (1920, 1080);
+        Assert.That(new UiHost(again.Player, b.C, b.Model).Load(), Is.True);
+        for (int i = 0; i < 10; i++) again.Advance(0.05);
+        var (x, y) = Middle(0);
+        again.Window.MouseDown(x, y);
+        again.Window.MouseUp(x, y);
+        for (int i = 0; i < 10; i++) again.Advance(0.05);
+        Assert.That((b.Sent, b.Modes.Count, boxes, b.C.IsClosed), Is.EqualTo((1, 1, 1, false)));
+        answer(0, null);
+        for (int i = 0; i < 10; i++) again.Advance(0.05);
+        Assert.That(b.C.IsClosed, Is.True);
+    }
+
     [Test, GameData]
     public void OnlyAWholePressOnAButtonChooses()
     {
