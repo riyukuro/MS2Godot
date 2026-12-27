@@ -137,10 +137,10 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
         if ((d & TradeDirty.Latches) != 0) DrawLatches();
         if ((d & TradeDirty.Buttons) != 0)
         {
-            if (win.Latched(true)) Hide(lockButton); else Show(lockButton, StateOf(TradeSpot.Lock));
-            Show(confirm, StateOf(TradeSpot.Confirm));
-            Show(cancel, StateOf(TradeSpot.Cancel));
-            Show(close, StateOf(TradeSpot.Close));
+            if (win.Latched(true)) Hide(lockButton); else Show(lockButton, win.LookOf(TradeSpot.Lock));
+            ShowPress(confirm, win.LookOf(TradeSpot.Confirm));
+            ShowPress(cancel, win.LookOf(TradeSpot.Cancel));
+            Show(close, win.LookOf(TradeSpot.Close));
         }
         if ((d & TradeDirty.Hover) != 0)
         {
@@ -148,12 +148,6 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
             var (x, y) = TradeWindow.RowPlace(Math.Max(0, slot));
             GlowOn(slot, At(x + TradeWindow.IconInset, y + TradeWindow.IconInset));
         }
-    }
-
-    string StateOf(TradeSpot spot)
-    {
-        var hit = new TradeHit(spot);
-        return !win.Enabled(hit) ? "disabled" : win.Hover != hit ? "up" : win.Pressed == hit ? "down" : "over";
     }
 
     // ---- what they show

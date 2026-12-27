@@ -495,6 +495,7 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
     // ---- the mouse
 
     TradeHit hover, pressed;
+    bool strayed;   // the mouse has left the pressed part since the press
     double pressX, pressY;
     long pressedItem, rightItem;
     int rightPressed = -1;
@@ -502,6 +503,7 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
     public TradeHit Hover => hover;
     public TradeHit Pressed => pressed;
     public bool Pressing => pressed.Part != TradeSpot.None;
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed;
     public bool Counting => Awaits;
     public void Advance(double dt) => PassTime(dt);
 
@@ -517,6 +519,7 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
     {
         if (to == hover) return;
         var from = hover;
+        strayed |= from == pressed;
         hover = to;
         Mark(PartDirty(from) | PartDirty(to));
         Hovered?.Invoke(from, to);
@@ -543,6 +546,13 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
         TradeSpot.Meso => Editable,
         _ => true,
     };
+
+    /// <summary>How a button looks: held down only until the mouse leaves it, then it is lit like any other.</summary>
+    public string LookOf(TradeSpot part)
+    {
+        var h = new TradeHit(part);
+        return !Enabled(h) ? "disabled" : hover != h ? "up" : pressed == h && !strayed ? "down" : "over";
+    }
 
     public void MouseMove(double x, double y)
     {
@@ -576,6 +586,7 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
         // the press took the keys from my mesos, and the number was refused: its message is up now
         if (TakeRefused() && hover.Part is TradeSpot.Lock or TradeSpot.Confirm) return;
         SetPressed(hover);
+        strayed = false;
         (pressX, pressY) = (x, y);
         switch (hover.Part)
         {
