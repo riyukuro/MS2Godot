@@ -80,8 +80,10 @@ public partial class KillCastLookDriver : Node
         Settings.OriginalInventory = classic;
         hud.GetType().GetMethod("ShowNativeParts", Private).Invoke(hud, null);
         if ((hud.KillCount.PartHost == null) != classic || (hud.CastingBar.PartHost == null) != classic) Fail($"the mode did not change (original {classic})");
-        foreach (var d in new[] { KillDialog, CastDialog })
+        if (StanceDialog != null && (hud.StanceBar.PartHost == null) != classic) Fail($"the stance gauge's mode did not change (original {classic})");
+        foreach (var d in new[] { KillDialog, CastDialog, StanceDialog })
         {
+            if (d == null) continue;
             d.View.AutoPlay = false;
             d.Player.Clock = () => tick;
         }
@@ -107,6 +109,8 @@ public partial class KillCastLookDriver : Node
             hud.CastingBar.Process();
             KillDialog.Player.Advance(Frame, 1);
             CastDialog.Player.Advance(Frame, 1);
+            hud.StanceBar?.Process();
+            StanceDialog?.Player.Advance(Frame, 1);
         }
     }
 
@@ -516,6 +520,7 @@ public partial class KillCastLookDriver : Node
     {
         hud.KillCount.TickMs = () => (uint)tick;
         hud.CastingBar.NowMs = () => (long)tick;
+        if (hud.StanceBar != null) hud.StanceBar.NowMs = () => (long)tick;
         if (OS.GetCmdlineUserArgs().Contains("--cost")) { await Cost(); return; }
         var ground = new CanvasLayer { Layer = 9 };
         AddChild(ground);
@@ -525,6 +530,7 @@ public partial class KillCastLookDriver : Node
         (int text, int scale) = (Settings.TextSize, Settings.UiScale);
         void Scale(int percent) { Settings.UiScale = percent; UiScale.SetExtraScale(percent); }
 
+        await Stances();
         await Switch();
         int[] whole = { 1, 3, 6, 10, 16, 24, 40, 75, 1002, 1006, 1012, 1035 };
         await Kills("grade1", 7, whole);

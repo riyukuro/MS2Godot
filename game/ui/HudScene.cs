@@ -8447,6 +8447,7 @@ public partial class HudScene : Node, IUiStageHost
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry
         mastery?.Process(Godot.Time.GetTicksMsec());
         CastingBar?.Process();               // UICastingBar::vfunc_15: an expired cast finishes
+        StanceBar?.Process();                // ours: the gauge drawn by the engine runs down
         GuideEvent?.Process();                // UIGuideEvent::vfunc_15: the arrows, the summary's expiry
         worldMapSide?.Process();             // UIWorldMapDialog::vfunc_72: FlushQueuedTiles
         if (AchieveOpen) achieve.Process();  // UIAchieveDialog::vfunc_15: the trophies a packet named
