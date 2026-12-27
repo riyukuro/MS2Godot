@@ -551,6 +551,12 @@
   <data name="$s_ms2godot_guild_choose" xml:space="preserve">
     <value>リストから選んでください。</value>
   </data>
+  <data name="$s_ms2godot_finder_choose" xml:space="preserve">
+    <value>ダンジョン選択</value>
+  </data>
+  <data name="$s_ms2godot_finder_steps" xml:space="preserve">
+    <value>報酬の段階</value>
+  </data>
   <data name="$s_ms2godot_guild_none" xml:space="preserve">
     <value>まだ何もありません。</value>
   </data>
@@ -929,6 +935,9 @@
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
     <value>このアイテムはロックされています。</value>
   </data>
+  <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
+    <value>受け取れる報酬はまだありません。</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>少々お待ちください。</value>
   </data>
@@ -982,6 +991,165 @@
   </data>
   <data name="$s_ms2godot_enchant_transfer" xml:space="preserve">
     <value>エンチャント移転</value>
+  </data>
+  <data name="$s_ms2godot_files_title" xml:space="preserve">
+    <value>ゲームファイル</value>
+  </data>
+  <data name="$s_ms2godot_files_title_second" xml:space="preserve">
+    <value>このサーバー用の別のゲームファイル</value>
+  </data>
+  <data name="$s_ms2godot_files_intro" xml:space="preserve">
+    <value>MS2Godotにはゲームファイルが入っていません。お持ちのメイプルストーリー2クライアントのDataフォルダーを一度だけこのスマートフォンに入れてください。ムービーなしで{0}、ありで最大{1}です。</value>
+  </data>
+  <data name="$s_ms2godot_files_cable" xml:space="preserve">
+    <value>Windows PCからケーブルで</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_steps" xml:space="preserve">
+    <value>1. スマートフォンを接続し、USBの通知でファイル転送を選びます。
+2. PCでスマートフォンを開き、内部ストレージ &gt; Android &gt; data &gt; {0} &gt; files へ進みます。
+3. クライアントのDataフォルダーをその中にコピーします。
+4. この画面に戻ります。届いたファイルがここに表示されます。</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_steps_second" xml:space="preserve">
+    <value>1. スマートフォンを接続し、USBの通知でファイル転送を選びます。
+2. PCでスマートフォンを開き、内部ストレージ &gt; Android &gt; data &gt; {0} &gt; files へ進みます。
+3. 別のクライアントのDataフォルダーを、Data2などの新しい名前でその中にコピーします。
+4. この画面に戻ります。揃ったフォルダーはボタンで表示されます。</value>
+  </data>
+  <data name="$s_ms2godot_files_cable_other" xml:space="preserve">
+    <value>MacやLinuxではコピー用スクリプトを使ってください。MS2Godotのdocs/android.mdを参照。</value>
+  </data>
+  <data name="$s_ms2godot_files_folder" xml:space="preserve">
+    <value>このスマートフォンのフォルダーから</value>
+  </data>
+  <data name="$s_ms2godot_files_folder_text" xml:space="preserve">
+    <value>ファイルがすでにスマートフォン、SDカード、USBメモリーにありますか？そのフォルダーを選ぶと、アプリが自分のフォルダーへコピーします。</value>
+  </data>
+  <data name="$s_ms2godot_files_folder_note" xml:space="preserve">
+    <value>AndroidではDownloadフォルダーそのものは選べず、その中のフォルダーだけ選べます。</value>
+  </data>
+  <data name="$s_ms2godot_files_choose" xml:space="preserve">
+    <value>フォルダーを選ぶ</value>
+  </data>
+  <data name="$s_ms2godot_files_start" xml:space="preserve">
+    <value>ゲームを始める</value>
+  </data>
+  <data name="$s_ms2godot_files_start_without" xml:space="preserve">
+    <value>なしで始める</value>
+  </data>
+  <data name="$s_ms2godot_files_checking" xml:space="preserve">
+    <value>ゲームファイルを確認しています...</value>
+  </data>
+  <data name="$s_ms2godot_files_closed" xml:space="preserve">
+    <value>ファイルはありますが、Androidがアプリに読み取りを許可していません。アプリの初回起動より前にフォルダーが作られたためです。PCからスマートフォンのDataフォルダーを削除し、もう一度コピーしてください。</value>
+  </data>
+  <data name="$s_ms2godot_files_complete" xml:space="preserve">
+    <value>必要なファイルはすべて揃っています。PCがまだコピー中なら、終わるまで待ってください。</value>
+  </data>
+  <data name="$s_ms2godot_files_part" xml:space="preserve">
+    <value>約{1}のうち{0}があります。</value>
+  </data>
+  <data name="$s_ms2godot_files_missing" xml:space="preserve">
+    <value>ないか、まだ完全でないもの: {0}</value>
+  </data>
+  <data name="$s_ms2godot_files_more" xml:space="preserve">
+    <value>{0} 他{1}個</value>
+  </data>
+  <data name="$s_ms2godot_files_can_leave" xml:space="preserve">
+    <value>なくてもよいもの</value>
+  </data>
+  <data name="$s_ms2godot_files_films" xml:space="preserve">
+    <value>ムービー、{0}。ないとゲームのムービーは再生されません。</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_english" xml:space="preserve">
+    <value>英語の音声、{0}。ないとこの言語の声は出ません。</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_korean" xml:space="preserve">
+    <value>韓国語の音声、{0}。ないとこの言語の声は出ません。</value>
+  </data>
+  <data name="$s_ms2godot_files_voices_chinese" xml:space="preserve">
+    <value>中国語の音声、{0}。ないとこの言語の声は出ません。</value>
+  </data>
+  <data name="$s_ms2godot_files_uninstall" xml:space="preserve">
+    <value>MS2Godotをアンインストールすると、アプリのフォルダー内のゲームファイルも削除されます。</value>
+  </data>
+  <data name="$s_ms2godot_files_not_read" xml:space="preserve">
+    <value>フォルダーを読み取れません。もう一度選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_files_inside" xml:space="preserve">
+    <value>このフォルダーはDataの中にあります。Dataフォルダーそのものか、その上のフォルダーを選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_files_nothing" xml:space="preserve">
+    <value>このフォルダーにはゲームファイルがありません。メイプルストーリー2クライアントのDataフォルダーか、それを含むフォルダーを選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_files_incomplete" xml:space="preserve">
+    <value>このフォルダーにないか、最後までコピーされていないファイル: {0}</value>
+  </data>
+  <data name="$s_ms2godot_files_needed" xml:space="preserve">
+    <value>必要なファイル、{0}</value>
+  </data>
+  <data name="$s_ms2godot_files_move" xml:space="preserve">
+    <value>コピーを確認したら元のファイルを1つずつ削除します。必要な空き容量は{0}だけです。</value>
+  </data>
+  <data name="$s_ms2godot_files_card" xml:space="preserve">
+    <value>SDカードに入れます。空き容量は{0}です。</value>
+  </data>
+  <data name="$s_ms2godot_files_room" xml:space="preserve">
+    <value>空き容量は{0}必要で、現在{1}あります。</value>
+  </data>
+  <data name="$s_ms2godot_files_no_room" xml:space="preserve">
+    <value>空き容量は{0}必要ですが、{1}しかありません（{2}不足）。何かを外すか、空きを作ってください。</value>
+  </data>
+  <data name="$s_ms2godot_files_copy" xml:space="preserve">
+    <value>コピー</value>
+  </data>
+  <data name="$s_ms2godot_files_back" xml:space="preserve">
+    <value>戻る</value>
+  </data>
+  <data name="$s_ms2godot_files_progress" xml:space="preserve">
+    <value>{1}中{0}</value>
+  </data>
+  <data name="$s_ms2godot_files_left" xml:space="preserve">
+    <value>残り約{0}分</value>
+  </data>
+  <data name="$s_ms2godot_files_left_little" xml:space="preserve">
+    <value>残り約1分</value>
+  </data>
+  <data name="$s_ms2godot_files_file_now" xml:space="preserve">
+    <value>{0}をコピー中</value>
+  </data>
+  <data name="$s_ms2godot_files_comparing" xml:space="preserve">
+    <value>{0}を元のファイルと比較中</value>
+  </data>
+  <data name="$s_ms2godot_files_awake" xml:space="preserve">
+    <value>MS2Godotを開いたまま、充電しておいてください。画面はついたままです。中断しても続きからコピーします。</value>
+  </data>
+  <data name="$s_ms2godot_files_stop" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="$s_ms2godot_files_go_on" xml:space="preserve">
+    <value>続ける</value>
+  </data>
+  <data name="$s_ms2godot_files_stopped" xml:space="preserve">
+    <value>停止しました。コピー済みのものは残り、そこから続けられます。</value>
+  </data>
+  <data name="$s_ms2godot_files_full" xml:space="preserve">
+    <value>ストレージがいっぱいです。{0}の空きを作ってから続けてください。二重にコピーされることはありません。</value>
+  </data>
+  <data name="$s_ms2godot_files_gone" xml:space="preserve">
+    <value>フォルダーを読み取れなくなりました。カードやUSBメモリーを入れ直してから続けてください。</value>
+  </data>
+  <data name="$s_ms2godot_files_failed" xml:space="preserve">
+    <value>{0}のコピーに失敗しました。続けるともう一度試します。</value>
+  </data>
+  <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
+    <value>ファイルはそろいました。削除されなかった元のファイルがあります。削除する前に中身を確認してください。</value>
+  </data>
+  <data name="$s_ms2godot_files_replaces" xml:space="preserve">
+    <value>アプリのフォルダーには別のゲームファイルがすでにあります。コピーすると置き換えられます。</value>
+  </data>
+  <data name="$s_ms2godot_files_use" xml:space="preserve">
+    <value>{0}を使う</value>
   </data>
   <data name="$s_ms2godot_server_connect" xml:space="preserve">
     <value>接続</value>
@@ -1146,6 +1314,66 @@
   </data>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>ゲームを再起動できませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_register_title" xml:space="preserve">
+    <value>アカウント作成</value>
+  </data>
+  <data name="$s_ms2godot_register_id" xml:space="preserve">
+    <value>ID</value>
+  </data>
+  <data name="$s_ms2godot_register_password" xml:space="preserve">
+    <value>パスワード</value>
+  </data>
+  <data name="$s_ms2godot_register_again" xml:space="preserve">
+    <value>パスワード(確認)</value>
+  </data>
+  <data name="$s_ms2godot_register_send" xml:space="preserve">
+    <value>作成</value>
+  </data>
+  <data name="$s_ms2godot_register_id_rule" xml:space="preserve">
+    <value>英字、数字、-、_ を{0}～{1}文字</value>
+  </data>
+  <data name="$s_ms2godot_register_password_rule" xml:space="preserve">
+    <value>英字、数字、記号を{0}～{1}文字、IDと別のもの</value>
+  </data>
+  <data name="$s_ms2godot_register_sending" xml:space="preserve">
+    <value>アカウントを作成しています...</value>
+  </data>
+  <data name="$s_ms2godot_register_made" xml:space="preserve">
+    <value>アカウントができました。ログインできます。</value>
+  </data>
+  <data name="$s_ms2godot_register_taken" xml:space="preserve">
+    <value>このIDはすでに使われています。別のIDを選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_register_id_length" xml:space="preserve">
+    <value>IDは{0}～{1}文字にしてください。</value>
+  </data>
+  <data name="$s_ms2godot_register_id_letters" xml:space="preserve">
+    <value>IDに使えるのは英字、数字、-、_ だけです。</value>
+  </data>
+  <data name="$s_ms2godot_register_password_length" xml:space="preserve">
+    <value>パスワードは{0}～{1}文字にしてください。</value>
+  </data>
+  <data name="$s_ms2godot_register_password_letters" xml:space="preserve">
+    <value>パスワードに使えるのは英字、数字、英語キーボードの記号です。前後に空白は使えません。</value>
+  </data>
+  <data name="$s_ms2godot_register_password_is_id" xml:space="preserve">
+    <value>パスワードをIDと同じにはできません。</value>
+  </data>
+  <data name="$s_ms2godot_register_not_the_same" xml:space="preserve">
+    <value>2つのパスワードが一致しません。</value>
+  </data>
+  <data name="$s_ms2godot_register_not_allowed" xml:space="preserve">
+    <value>このIDまたはパスワードはサーバーで使えません。</value>
+  </data>
+  <data name="$s_ms2godot_register_limited" xml:space="preserve">
+    <value>この接続からの試行または新しいアカウントが多すぎます。あとでもう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_register_closed" xml:space="preserve">
+    <value>このサーバーでは今、新しいアカウントを作れません。</value>
+  </data>
+  <data name="$s_ms2godot_register_failed" xml:space="preserve">
+    <value>サーバーから返事がありません。もう一度お試しください。IDが使われていると出たら、アカウントができているかもしれないので、ログインしてみてください。</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>カメラ</value>

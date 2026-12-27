@@ -105,6 +105,7 @@ public partial class HudScene
         ShowQuestPostWindow();
         ShowTokenPocket();
         ShowKeySettingSelect();
+        ShowPlainWindows();
         ShowSystemMenuWindow();
         ShowRevivalWindows();
         ShowTradeWindow();

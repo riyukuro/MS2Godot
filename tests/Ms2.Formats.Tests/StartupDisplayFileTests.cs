@@ -45,15 +45,31 @@ public class StartupDisplayFileTests
 
     [TestCase(0, "true")]
     [TestCase(2, "false")]
-    public void OnWindowsTheBorderlessModesStartAsThePopupCentredOnThePrimary(int screenMode, string topmost)
+    public void OnWindowsTheBorderlessModesStartAsThePopupOverTheScreen(int screenMode, string topmost)
     {
-        var t = StartupDisplayFile.Render(screenMode, 1600, 900, 0, true, 1920, 1080, windows: true);
+        var t = StartupDisplayFile.Render(screenMode, 1600, 900, 0, true, 1920, 1080, windows: true, placed: (2560, 0, 1920, 1080));
         Assert.That(Value(t, "window/size/mode"), Is.EqualTo("0"));
         Assert.That(Value(t, "window/size/borderless"), Is.EqualTo("true"));
         Assert.That(Value(t, "window/size/always_on_top"), Is.EqualTo(topmost), "topmost unless the full window");
-        Assert.That((Value(t, "window/size/window_width_override"), Value(t, "window/size/window_height_override")), Is.EqualTo(("1600", "900")));
-        Assert.That(Value(t, "window/size/initial_position_type"), Is.EqualTo("1"), "an absolute position is the whole desktop's, not the primary's");
-        Assert.That(t, Does.Not.Contain("initial_position="), "no absolute position, it goes stale with the monitor layout");
+        Assert.That((Value(t, "window/size/window_width_override"), Value(t, "window/size/window_height_override")), Is.EqualTo(("1920", "1080")), "the screen, not the chosen size");
+        Assert.That(Value(t, "window/size/initial_position_type"), Is.EqualTo("0"), "the engine centres on the work area, beside the screen's corner");
+        Assert.That(Value(t, "window/size/initial_position"), Is.EqualTo("Vector2i(2560, 0)"));
+        Assert.That(t, Does.Not.Contain("initial_screen"));
+        var second = StartupDisplayFile.Render(screenMode, 1600, 900, 0, true, 1920, 1080, windows: true, initialScreen: 1, primary: false, placed: (0, 0, 1920, 1080));
+        Assert.That(Value(second, "window/size/always_on_top"), Is.EqualTo("false"), "not over the other monitor's windows");
+    }
+
+    [Test]
+    public void OnWindowsAFramedWindowStartsWhereTheGamePutsIt()
+    {
+        var t = StartupDisplayFile.Render(1, 1920, 1080, 0, true, 1920, 1080, windows: true, placed: (8, 31, 1904, 1001));
+        Assert.That((Value(t, "window/size/window_width_override"), Value(t, "window/size/window_height_override")), Is.EqualTo(("1904", "1001")));
+        Assert.That((Value(t, "window/size/mode"), Value(t, "window/size/borderless"), Value(t, "window/size/always_on_top")), Is.EqualTo(("0", "false", "false")));
+        Assert.That(Value(t, "window/size/initial_position"), Is.EqualTo("Vector2i(8, 31)"));
+        // its frame not known (the window has none now): the engine centres it
+        var unknown = StartupDisplayFile.Render(1, 1280, 720, 0, true, 1920, 1080, windows: true);
+        Assert.That(Value(unknown, "window/size/initial_position_type"), Is.EqualTo("1"));
+        Assert.That(unknown, Does.Not.Contain("initial_position="));
     }
 
     [TestCase(0, "0")]

@@ -27,6 +27,9 @@ public enum ServerExtension {
     /// <summary>The Design Lab scripts: the server sends the owner's stored project script (extension command DesignLabScript), and an
     /// empty script in a Save is a wanted erase.</summary>
     DesignLabScript = 10,
+    /// <summary>Making an account by a request (extension command Register, Ms2.Net.RegisterClient). Login connections only: the
+    /// server's hello says whether it takes one, before anything is sent.</summary>
+    Register = 11,
 }
 
 /// <summary>A set of extension bits. Bits past 63 are dropped: none is defined, and a reader ignores bits it does not know.</summary>
@@ -36,7 +39,8 @@ public readonly record struct ExtensionSet(ulong Bits) {
     /// <summary>The extensions this client build has: what it asks a server that offers extensions for.</summary>
     public static readonly ExtensionSet Implemented =
         Of(ServerExtension.ChannelLoad, ServerExtension.RemoteMotion, ServerExtension.SessionResume, ServerExtension.PacketCompression,
-            ServerExtension.SeamlessChannel, ServerExtension.WebLogin, ServerExtension.BalanceTables, ServerExtension.DesignLabScript);
+            ServerExtension.SeamlessChannel, ServerExtension.WebLogin, ServerExtension.BalanceTables, ServerExtension.DesignLabScript,
+            ServerExtension.Register);
 
     public bool IsEmpty => Bits == 0;
 

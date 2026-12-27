@@ -112,6 +112,7 @@ public partial class LauncherScene : Control, ILanguageScene
         MouseFilter = MouseFilterEnum.Ignore;
         RenderingServer.SetDefaultClearColor(Ground);
         SetProcess(false);
+        ProcessPriority = 1;        // after the options' own step: the page is back in the frame they close
         behind = new Control { Name = "Behind", MouseFilter = MouseFilterEnum.Ignore };
         behind.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(behind);
@@ -119,7 +120,7 @@ public partial class LauncherScene : Control, ILanguageScene
         string path = ProjectSettings.GlobalizePath("user://" + ServerList.DefaultFileName);
         servers = new ServerBrowser(ServerList.Load(path), path)
         {
-            Streaming = () => Settings.StreamerMode, Probe = Probe,
+            Streaming = () => Settings.StreamerMode, Probe = Probe, Heard = RegisterOffers.Note,
             Connecting = (host, port) => Connect?.Invoke(host, port),
             SinglePlayer = () => SinglePlayer?.Invoke(),
             Quitting = () => GetTree().Quit(0),
@@ -182,6 +183,7 @@ public partial class LauncherScene : Control, ILanguageScene
         }
         AddChild(page);
         MoveChild(page, 1);
+        Cover();
         PlaceLogo();
     }
 
@@ -300,10 +302,18 @@ public partial class LauncherScene : Control, ILanguageScene
     }
 
     FileDialog folders;
+    PhoneFilesPage files;
 
     void PickFiles()
     {
-        if (folders != null) return;
+        if (folders != null || files != null) return;
+        if (SetupScreen.PhoneStores() is { } stores)        // a phone's way: they have to come onto it first
+        {
+            files = new PhoneFilesPage(stores, second: true, servers.Text, found => { PickDone(); servers.ChoseFiles(found.Folder); }, PickDone);
+            AddChild(files);
+            Cover();
+            return;
+        }
         folders = Settings.DataFolderDialog();
         folders.DirSelected += dir => { PickDone(); servers.ChoseFiles(dir); };
         folders.Canceled += PickDone;
@@ -313,6 +323,12 @@ public partial class LauncherScene : Control, ILanguageScene
 
     void PickDone()
     {
+        if (files != null)
+        {
+            files.QueueFree();
+            files = null;
+            Cover();
+        }
         if (folders == null) return;
         folders.QueueFree();
         folders = null;
@@ -322,17 +338,28 @@ public partial class LauncherScene : Control, ILanguageScene
 
     int textSize;
 
+    /// <summary>
+    /// While the options are open the page takes no mouse and no finger. Its Controls fill the screen and would get every press first:
+    /// the options are a movie, which gets only what no Control took, whatever layer it is on.
+    /// </summary>
+    void Cover() => page.MouseBehaviorRecursive = options is { IsOpen: true } || files != null ? MouseBehaviorRecursiveEnum.Disabled : MouseBehaviorRecursiveEnum.Inherited;
+
     void OpenOptions()
     {
-        if (options == null) AddChild(options = new FrontEndOptions(assets, Flow.GameFlow.SceneIdFor(Flow.GameFlow.State.Login)));
-        try { options.Open(); }
+        try
+        {
+            if (options == null) AddChild(options = new FrontEndOptions(assets, Flow.GameFlow.SceneIdFor(Flow.GameFlow.State.Login)));
+            options.Open();
+        }
         catch (Exception e)     // the art is damaged: a dialog open by half would keep the page's keys
         {
             GD.PushWarning("launcher: the options cannot be drawn: " + e.Message);
-            options.QueueFree();
+            options?.QueueFree();
             options = null;
+            Cover();
             return;
         }
+        Cover();
         textSize = Settings.TextSize;
         SetProcess(true);
     }
@@ -342,7 +369,9 @@ public partial class LauncherScene : Control, ILanguageScene
     {
         bool phone = !plain && PhoneUi.Chosen(GetWindow());
         if (textSize != Settings.TextSize || !plain && phone != page is ServerPhonePage) { textSize = Settings.TextSize; if (phone == page is ServerPhonePage) Relayout(); else BuildPage(); }
-        if (!options.IsOpen) SetProcess(false);
+        if (options is { IsOpen: true }) return;
+        Cover();
+        SetProcess(false);
     }
 
     public void ReloadForLanguage()
@@ -355,7 +384,7 @@ public partial class LauncherScene : Control, ILanguageScene
     // ---- keys
 
     /// <summary>Something else over the page has the keys: the options, the choice of a folder, a message box.</summary>
-    bool Covered => options is { IsOpen: true } || folders != null || Ms2.Ui.Hud.MessageBoxQueue.Current() != null;
+    bool Covered => options is { IsOpen: true } || folders != null || files != null || Ms2.Ui.Hud.MessageBoxQueue.Current() != null;
 
     public override void _Input(InputEvent e)
     {
@@ -368,6 +397,7 @@ public partial class LauncherScene : Control, ILanguageScene
     /// when something over the page is to take it.</summary>
     internal bool GoBack()
     {
+        if (files != null) { files.GoBack(); return true; }
         if (servers == null || !IsInsideTree() || Covered) return false;
         if (TouchDisplay.Keyboard(GetViewport()) > 0f && GetViewport().GuiGetFocusOwner() is LineEdit field) field.ReleaseFocus();
         else servers.Back();

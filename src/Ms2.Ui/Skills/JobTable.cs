@@ -369,11 +369,11 @@ static class Xml
         float.TryParse((string)e.Attribute(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : 0f;
 
     // the same of an element read from a table's bytes
-    public static int Int(TableXml.Node e, string name) => Atoi(e[name]);
-    public static uint UInt(TableXml.Node e, string name) => (uint)Atoll(e[name]);
-    public static long Long(TableXml.Node e, string name) => Atoll(e[name]);
+    public static int Int(TableXml.Node e, string name) => (int)Long(e, name);
+    public static uint UInt(TableXml.Node e, string name) => (uint)Long(e, name);
+    public static long Long(TableXml.Node e, string name) => e.TryGet(name, out var bytes) && Items.ItemData.TryScanInt(bytes, out long v) ? v : 0;
     public static bool Bool(TableXml.Node e, string name) => Bool(e[name]);
     public static bool GetBool(TableXml.Node e, string name, bool keep) => GetBool(e[name], keep);
     public static float Float(TableXml.Node e, string name) =>
-        float.TryParse(e[name], NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : 0f;
+        e.TryGet(name, out var bytes) && float.TryParse(bytes, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : 0f;
 }

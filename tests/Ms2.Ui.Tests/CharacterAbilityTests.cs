@@ -78,7 +78,7 @@ public class CharacterAbilityTests
         Assert.That(d.Total(null, 3), Is.EqualTo(0u));
         Assert.That(d.Total(55, 3), Is.EqualTo(9u));
         Assert.That(d.Remain(55, 3), Is.EqualTo(7));
-        Assert.That(d.Remain(null, 3), Is.EqualTo(-2));
+        Assert.That(d.Remain(null, 3), Is.EqualTo(0), "more learned than points: none left, never less");
         Assert.That(CharacterAbilityData.IsOpen(true, 50), Is.True);
         Assert.That(CharacterAbilityData.IsOpen(true, 49), Is.False);
         Assert.That(CharacterAbilityData.IsOpen(false, 60), Is.False);

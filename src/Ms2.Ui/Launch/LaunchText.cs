@@ -29,9 +29,26 @@ public static class LaunchText
         OneColon = P + "one_colon", NoHost = P + "no_host", HostSpaces = P + "host_spaces", BadPort = P + "bad_port", Gone = P + "gone",
         NotSaved = P + "not_saved", NotRead = P + "not_read", Choose = P + "choose",
         Files = P + "files", FilesDefault = P + "files_default", FilesPick = P + "files_pick", FilesOwn = P + "files_own", FilesHint = P + "files_hint",
-        FilesChecking = P + "files_checking", FilesOf = P + "files_of", FilesNone = P + "files_none", FilesGone = P + "files_gone", FilesNoXml = P + "files_no_xml",
+        FilesChecking = P + "files_checking", FilesOf = P + "files_of", FilesNone = P + "files_none", FilesBeside = P + "files_beside", FilesInstead = P + "files_instead", FilesGone = P + "files_gone", FilesNoXml = P + "files_no_xml",
         FilesNoModel = P + "files_no_model", FilesPart = P + "files_part", FilesUnread = P + "files_unread", FilesChinese = P + "files_chinese", AskGlobal = P + "ask_global", AskKorean = P + "ask_korean", AskChinese = P + "ask_chinese",
         Restarting = P + "restarting", AskClose = P + "ask_close", NotStarted = P + "not_started";
+
+    // the page that brings the game files onto a phone (PhoneFiles)
+    const string F = "$s_ms2godot_files_";
+    public const string PhoneTitle = F + "title", PhoneTitleSecond = F + "title_second", PhoneIntro = F + "intro", PhoneCable = F + "cable",
+        PhoneCableSteps = F + "cable_steps", PhoneCableStepsSecond = F + "cable_steps_second",
+        PhoneCableOther = F + "cable_other", PhoneFolder = F + "folder", PhoneFolderText = F + "folder_text",
+        PhoneFolderNote = F + "folder_note", PhoneChoose = F + "choose", PhoneStart = F + "start",
+        PhoneStartWithout = F + "start_without", PhoneChecking = F + "checking", PhoneClosed = F + "closed",
+        PhoneComplete = F + "complete", PhonePart = F + "part", PhoneMissing = F + "missing", PhoneMore = F + "more", PhoneCanLeave = F + "can_leave",
+        PhoneFilms = F + "films", PhoneVoicesEnglish = F + "voices_english", PhoneVoicesKorean = F + "voices_korean",
+        PhoneVoicesChinese = F + "voices_chinese", PhoneUninstall = F + "uninstall", PhoneNotRead = F + "not_read", PhoneInside = F + "inside",
+        PhoneNothing = F + "nothing", PhoneIncomplete = F + "incomplete", PhoneNeeded = F + "needed", PhoneMove = F + "move",
+        PhoneCard = F + "card", PhoneRoom = F + "room", PhoneNoRoom = F + "no_room", PhoneCopy = F + "copy", PhoneBack = F + "back",
+        PhoneProgress = F + "progress", PhoneLeft = F + "left", PhoneLeftLittle = F + "left_little", PhoneFileNow = F + "file_now",
+        PhoneComparing = F + "comparing", PhoneAwake = F + "awake", PhoneStop = F + "stop", PhoneGoOn = F + "go_on", PhoneStopped = F + "stopped",
+        PhoneFull = F + "full", PhoneGone = F + "gone", PhoneFailed = F + "failed", PhoneNotDeleted = F + "not_deleted", PhoneUse = F + "use",
+        PhoneReplaces = F + "replaces";
 
     /// <summary>The text of a key as the tables of the page have it; the English when they do not.</summary>
     public static string Of(string key, Func<string, string> tables = null)

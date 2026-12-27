@@ -11,7 +11,7 @@ original's own, no automatic cast, and no added reach or speed.
 
 | where | what it does |
 |---|---|
-| left third | the stick appears where the thumb lands, nothing marks it before; a small lean walks, a full lean runs |
+| left third | the stick appears where the thumb lands and stays there until the thumb lifts, nothing marks it before; a small lean walks, a full lean runs |
 | free place on the right | a drag turns the camera, two fingers zoom |
 | bottom right, large button | quick slot 1 |
 | the seven round it | quick slots 2 to 8 |

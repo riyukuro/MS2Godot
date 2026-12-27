@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Makes the release archive of one client export.
 
-    python3 tools/release/package.py <linux|windows> <export dir> <out dir> <short sha>
+    python3 tools/release/package.py <linux|windows|android> <export dir> <out dir> <short sha>
+    python3 tools/release/package.py copy-scripts <out dir>
 
 The archive is <out dir>/MS2Godot-<short sha>-<platform>-x86_64.tar.xz (Linux, keeps the executable bits) or .zip
 (Windows). It holds a single folder of the same name: the export (tools/release/export.sh), LICENSE.txt,
@@ -12,10 +13,14 @@ denoiser-setup/ folder: our scripts that fetch NVIDIA's DLSS SDK on the player's
 Reconstruction plugin (docs/dlss-ray-reconstruction.md), with the plugin source. No NVIDIA file goes in. A Linux
 package also holds the webview/ folder when MS2_WEBHOST names a built page renderer (engine/webhost/build.sh): the
 renderer, its CEF pin and setup-webview.sh, which fetches CEF on the player's machine for the optional in-client web
-pages. No CEF file goes in. Prints the archive path. tools/release/package-check.py checks the result.
+pages. No CEF file goes in. For Android the result is <out dir>/MS2Godot-<short sha>-android-arm64-unsigned.apk: the export's APK
+with LICENSE.txt and THIRD-PARTY-NOTICES.txt in its assets/licences/ folder, for tools/release/sign-apk.sh. Prints the archive path. tools/release/package-check.py checks the result.
+copy-scripts puts tools/android/copy-game-files.bat and .sh into <out dir>, for the release that carries the APK: a player
+copies the game files with them and needs nothing else of this repository. Each gets the line ends of its system.
 """
 import io
 import os
+import shutil
 import sys
 import tarfile
 import zipfile
@@ -41,15 +46,50 @@ DENOISER_SETUP = ["setup-denoiser.sh", "setup-denoiser.ps1", "sdk-pin.txt", "bui
                   "ngx/pt_denoiser_ngx.cpp", "ngx/LICENSE-EXCEPTION.txt"]
 # nifxml/: niftools nif.xml and its GPL-3.0 licence from the external/nifxml submodule (package-check.py's NIFXML_FILES)
 NIFXML_FILES = ["nif.xml", "LICENSE"]
+# tools/android: the scripts published beside the APK (package-check.py's COPY_SCRIPTS)
+COPY_SCRIPTS = {"copy-game-files.bat": b"\r\n", "copy-game-files.sh": b"\n"}
 # webview/ (Linux): engine/webhost files beside the built renderer; package-check.py's WEBVIEW is the whole folder
 WEBVIEW_SETUP = ["cef-pin.txt", "setup-webview.sh"]
 
 
+def android(export, out, sha):
+    apk = os.path.join(export, "MS2Godot.apk")
+    if not os.path.isfile(apk):
+        print(f"package.py: {export}: no MS2Godot.apk", file=sys.stderr)
+        return 1
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, f"MS2Godot-{sha}-android-arm64-unsigned.apk")
+    shutil.copyfile(apk, path)
+    # added behind the export's files, which keep their places (the libraries are aligned)
+    with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        z.write(os.path.join(REPO, "LICENSE"), "assets/licences/LICENSE.txt")
+        z.write(os.path.join(HERE, "THIRD-PARTY-NOTICES.txt"), "assets/licences/THIRD-PARTY-NOTICES.txt")
+    print(path)
+    return 0
+
+
+def copy_scripts(out):
+    os.makedirs(out, exist_ok=True)
+    for name, end in COPY_SCRIPTS.items():
+        with open(os.path.join(REPO, "tools", "android", name), "rb") as f:
+            text = f.read().replace(b"\r\n", b"\n").replace(b"\n", end)
+        path = os.path.join(out, name)
+        with open(path, "wb") as f:
+            f.write(text)
+        os.chmod(path, 0o755)
+        print(path)
+    return 0
+
+
 def main():
-    if len(sys.argv) != 5 or sys.argv[1] not in ("linux", "windows"):
+    if len(sys.argv) == 3 and sys.argv[1] == "copy-scripts":
+        return copy_scripts(sys.argv[2])
+    if len(sys.argv) != 5 or sys.argv[1] not in ("linux", "windows", "android"):
         print(__doc__, file=sys.stderr)
         return 2
     platform, export, out, sha = sys.argv[1:]
+    if platform == "android":
+        return android(export, out, sha)
     name = f"MS2Godot-{sha}-{platform}-x86_64"
     exe = "MS2Godot.exe" if platform == "windows" else "MS2Godot.x86_64"
     if not os.path.isfile(os.path.join(export, exe)):

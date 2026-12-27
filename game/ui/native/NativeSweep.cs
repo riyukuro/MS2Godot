@@ -117,6 +117,18 @@ public sealed class NativeSweep
                 RenderingServer.CanvasItemAddPolygon(layer.Id, piece, new[] { Colors.White }, Array.ConvertAll(piece, p => (p - box.Position) / box.Size), picture.GetRid());
     }
 
+    /// <summary>The clip without end in layers of its own under <paramref name="under"/>, a mask of many pieces with it (made once: the
+    /// layers stay). With <paramref name="add"/> every part is added.</summary>
+    public void Run(NativeWindowCanvas canvas, DrawLayer under, bool add = false)
+    {
+        foreach (var part in Parts)
+        {
+            var to = under;
+            if (part.Stencil != null) FillStencil(to = canvas.NewLayer(under), part.Stencil);
+            Draw(canvas.NewLayer(to, add || part.Add), only: part);
+        }
+    }
+
     /// <summary>Issues every frame into <paramref name="layer"/>, moved by <paramref name="at"/>; with <paramref name="add"/> only the
     /// parts of that blend mode, with <paramref name="child"/> only the child of that name, with <paramref name="only"/> that part.</summary>
     public void Draw(DrawLayer layer, Vector2 at = default, bool? add = null, string child = null, Part only = null)
@@ -144,12 +156,12 @@ public sealed partial class NativePictures
     readonly Dictionary<string, NativeSweep> sweeps = new();
 
     /// <summary>The symbol's moving pictures, those under a mask with its shape (<see cref="Outline"/>). With
-    /// <paramref name="added"/> every part must be an added one: the caller draws them all into one additive layer. A mask of many pieces
+    /// <paramref name="added"/> every part that has a picture must be an added one: the caller draws them all into one additive layer. A mask of many pieces
     /// is for a caller with <paramref name="stencils"/> only.</summary>
     public NativeSweep Sweep(string symbol, bool added = false, bool stencils = false)
     {
         if (!sweeps.TryGetValue(symbol, out var s)) sweeps[symbol] = s = ReadSweep(symbol);
-        if (added && s.Parts.Exists(p => !p.Add)) Fail(symbol + ": a picture that is not added");
+        if (added && s.Parts.Exists(p => !p.Add && Array.Exists(p.Pictures, x => x.Quads.Count > 0))) Fail(symbol + ": a picture that is not added");
         if (!stencils && s.Parts.Exists(p => p.Stencil != null)) Fail(symbol + ": a mask of many pieces");
         if (!preparing) foreach (var part in s.Parts) foreach (var p in part.Pictures)
         {
