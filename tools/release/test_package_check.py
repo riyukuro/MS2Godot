@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import warnings
 import zipfile
 from contextlib import redirect_stdout
 
@@ -811,8 +812,8 @@ class PredictTest(unittest.TestCase):
 
 
 CODE, NAME, DEBUGGABLE, TEST_ONLY, VALUE = 0x0101021B, 0x0101021C, 0x0101000F, 0x01010272, 0x01010003   # android:... attributes
-
 MIN_SDK = 0x0101020C
+
 
 def axml(root, children):
     """A compiled Android XML file: a manifest with these attributes ({resource id or name: string, int or bool}) and elements."""
@@ -860,6 +861,15 @@ def elf64(align=16384, machine=183):
     """The head of a 64-bit library with one loaded segment."""
     head = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHIQQQIHHHHHH", 3, machine, 1, 0, 64, 0, 0, 64, 56, 1, 0, 0, 0)
     return head + struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, 120, 120, align)
+
+
+def unstripped(section):
+    """elf64() with one named section."""
+    names = b"\0" + section.encode() + b"\0.shstrtab\0"
+    body = elf64() + names
+    rows = struct.pack("<IIQQQQIIQQ", *[0] * 10) + struct.pack("<IIQQQQIIQQ", 1, 2, 0, 0, 0, 0, 0, 0, 1, 0)
+    rows += struct.pack("<IIQQQQIIQQ", 2 + len(section), 3, 0, 0, len(elf64()), len(names), 0, 0, 1, 0)
+    return body[:40] + struct.pack("<Q", len(body)) + body[48:58] + struct.pack("<HHH", 64, 3, 2) + body[64:] + rows
 
 
 def signed(apk, certificate, schemes=(0x7109871A, 0xF05368C0)):
@@ -917,7 +927,7 @@ class AndroidTest(unittest.TestCase):
                 z.writestr(info, data)
         data = out.getvalue()
         with open(self.apk, "wb") as f:
-            f.write(signed(data, key) if key else data)
+            f.write(whole(signed(data, key) if key else data))
         return pc.check_apk(self.apk, package, more.get("tracked"), more.get("expected"), more.get("version", self.VERSION))[0]
 
     def assert_only(self, bad, text):
@@ -970,6 +980,44 @@ class AndroidTest(unittest.TestCase):
         want = {**GOOD_PCK, pc.CLASS_LIST: b'list=[{"class": &"A", "path": "res://ui/A.cs"}]'}
         name = "assets/" + pc.CLASS_LIST
         self.assertEqual([], [b for b in self.check({name: want[pc.CLASS_LIST]}, expected=want) if "no A" in b])
+        self.assertTrue(any(b.startswith(name + ": no A (ui/A.cs)") for b in self.check({name: b"list=[]\n"}, expected=want)))
+
+    def test_a_file_that_is_no_whole_apk_fails_with_a_finding(self):
+        """Not with a Python traceback, whatever is broken; apksigner is stricter still (sign-apk.sh)."""
+        flip = lambda b, at: b[:at] + bytes([b[at] ^ 0xFF]) + b[at + 1:]
+        for name, whole, text in (("nothing", lambda b: b"", "not a whole APK"), ("half", lambda b: b[:len(b) // 2], "not a whole APK"),
+                                  ("no end", lambda b: b[:-10], "not a whole APK"), ("a tail", lambda b: b + b"junk", "before or behind"),
+                                  ("a head", lambda b: b"junk" * 4096 + b, "before or behind"),
+                                  ("a changed byte", lambda b: flip(b, b.find(b"dex\n")), "classes.dex: damaged")):
+            with self.subTest(name):
+                self.assertTrue(any(text in b for b in self.check(whole=whole)), name)
+
+    def test_a_file_twice_or_outside_the_package_fails(self):
+        def twice(b):
+            out = io.BytesIO(b)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                with zipfile.ZipFile(out, "a") as z:
+                    z.writestr("resources.arsc", b"other")
+            return out.getvalue()
+        self.assertIn("resources.arsc: in the package twice", self.check(key=None, package=False, whole=twice))
+        for name in ("assets/../../x.cs", "/etc/x", "assets\\..\\x.cs"):
+            self.assert_only(self.check({name: b"x"}), "an absolute or ../ path")
+
+    def test_debug_symbols_fail(self):
+        for section in (".symtab", ".debug_info"):
+            self.assert_only(self.check({self.LIB + "libgodot_android.so": unstripped(section)}), f"has its debug symbols ({section})")
+        self.assertEqual([], self.check({self.LIB + "libgodot_android.so": unstripped(".comment")}))
+
+    def test_our_own_code_names_no_folder_of_a_developers_machine(self):
+        ui, lib = pc.APK_DOTNET + "Ms2.Ui.dll", self.LIB + "libgodot_android.so"
+        for path in (b"/home/somebody/src/a.cs", b"/mnt/disk/a.cs", b"C:\\Users\\somebody\\a.cs", b"/Users/somebody/a.cs"):
+            self.assert_only(self.check({ui: PE + b"\0" + path}), "names a folder of the machine that built it")
+        self.assert_only(self.check({lib: elf64() + b"/home/somebody/godot/x.cpp"}), "names a folder of the machine that built it")
+        for path in (b"/home/runner/work/a.cs", b"/home/click", b"/mnt/disks/build-disk/src/llvm"):
+            self.assertEqual([], self.check({ui: PE + b"\0" + path}), path)
+        self.assertEqual([], self.check({self.LIB + "libc++_shared.so": elf64() + b"/home/maker/x"}))
+
     def test_it_installs_from_android_10_on(self):
         """The engine's template sets it (engine/build.sh); the docs and the release notes say the same."""
         for sdk in (24, 26, 30, None):
@@ -980,8 +1028,6 @@ class AndroidTest(unittest.TestCase):
         self.assertIn(f" -Pexport_version_min_sdk={pc.APK_MIN_SDK} generateGodotMonoTemplates", read("engine", "build.sh"))
         self.assertIn("Android 10 or newer", read("docs", "android.md"))
         self.assertIn("Android 10 or newer", read("tools", "release", "publish.sh"))
-
-        self.assertTrue(any(b.startswith(name + ": no A (ui/A.cs)") for b in self.check({name: b"list=[]\n"}, expected=want)))
 
     def test_a_debug_or_test_package_fails(self):
         self.assert_only(self.check(app={DEBUGGABLE: True}), "debuggable")

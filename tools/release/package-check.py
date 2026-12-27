@@ -30,9 +30,10 @@ allows:
 entries the export puts in MS2Godot.pck (the preset's filters, and what Godot writes for scenes, resources and imported
 files) and runs them through the same pack allow-list and game-file rules, so a new project file that the release pack
 would carry but the list does not allow fails before the export does.
---platform android takes the APK. Beside the lists and the game-file rules: arm64 only, every library aligned for 16 KB pages, not
-debuggable, exactly the permissions the client needs, the version of the commit (with --repo), and, with --package, signed with the
-release key and nothing else; without it, not signed.
+--platform android takes the APK. Beside the lists and the game-file rules: a whole zip file, arm64 only, every library aligned for
+16 KB pages and without debug symbols, no folder of a developer's machine named in our own code, not debuggable, Android 10 or newer, exactly the
+permissions the client needs, the version of the commit (with --repo), and, with --package, signed with the release key and nothing
+else; without it, not signed.
 --package also asks for the licence files the release archive carries. Exit code 0 when every path passes, 1 when one
 does not (each finding is printed), 2 on a usage error.
 """
@@ -48,6 +49,7 @@ import subprocess
 import sys
 import tarfile
 import zipfile
+import zlib
 
 # --- what we ship -----------------------------------------------------------------------------------------------------
 # package root: the export's executables and pack, the licence files, and the .NET folder the export makes
@@ -596,9 +598,9 @@ APK_NAME = "org.ms2godot.client"
 APK_CERTIFICATE = "07b278b57c1f02844da50113a048868fd7ebc107940d985f916159aa834f8716"   # SHA-256; sign-apk.sh has the same one
 APK_ABI = "arm64-v8a"
 APK_PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}
+APK_MIN_SDK = 29   # Android 10, the first where Vulkan 1.1 can be counted on; engine/build.sh gives it to the template
 APK_PAGE = 16384   # Android 15 and later run on processors with 16 KB pages
 # the export template's own files (Godot's Java side, AndroidX and Kotlin): by name, so no other file passes as a resource
-APK_MIN_SDK = 29   # Android 10, the first where Vulkan 1.1 can be counted on; engine/build.sh gives it to the template
 APK_TEMPLATE = ["AndroidManifest.xml", "resources.arsc", "classes.dex", "classes[2-9].dex", "DebugProbesKt.bin",
                 "kotlin-tooling-metadata.json", "kotlin/*.kotlin_builtins", "assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm",
                 "META-INF/com/android/build/gradle/app-metadata.properties", "META-INF/version-control-info.textproto",
@@ -623,6 +625,9 @@ LINKED_NOTICE_ANDROID = {
     "etcpak": ["Copyright (c) 2013-2026, Bartosz Taudul <wolf@nereid.pl>",
                "Redistributions in binary form must reproduce the above copyright notice"],
 }
+# what we build ourselves names no folder of the machine it was built on, but GitHub's own (/home/runner) and
+# the one of Google's compiler, which the linker writes down; the packages of others name their makers' folders and stay as they are
+OWN_FOLDER = re.compile(rb"(?:/home/(?!runner/)[\w.-]+/|/Users/|/mnt/(?!disks/build-disk/)|/media/|/root/|[A-Za-z]:\\\\?Users\\\\?)[ -~]{1,80}")
 SIGNATURE_BLOCKS = {0x7109871A: "v2", 0xF05368C0: "v3", 0x1B93AD61: "v3.1"}
 
 
@@ -715,7 +720,27 @@ def elf_page(head):
     return machine, min(align, default=0)
 
 
+def elf_symbols(data):
+    """The symbol and debug sections of a 64-bit ELF file: what stripping takes out."""
+    offset, = struct.unpack_from("<Q", data, 40)
+    size, count, names = struct.unpack_from("<HHH", data, 58)
+    if not offset or not count:
+        return []
+    rows = [struct.unpack_from("<IIQQQQ", data, offset + i * size) for i in range(count)]
+    text = rows[names][4]
+    found = (data[text + r[0]:data.index(b"\0", text + r[0])].decode("ascii", "replace") for r in rows)
+    return [n for n in found if n == ".symtab" or n.startswith((".debug_", ".zdebug_"))]
+
+
 def check_apk(path, package, tracked, expected=None, version=None):
+    """apk_findings, and one finding for a file that is no whole APK."""
+    try:
+        return apk_findings(path, package, tracked, expected, version)
+    except (zipfile.BadZipFile, struct.error, zlib.error, ValueError, IndexError, EOFError, RuntimeError, NotImplementedError) as x:
+        return [f"not a whole APK: {x}"], 0
+
+
+def apk_findings(path, package, tracked, expected=None, version=None):
     """As check(), for the Android package. version: (version code, version name) of the commit it was made from. package: the APK a
     release carries, so it has the licence files and is signed with the release key; without it, the APK an export leaves, not signed."""
     bad = []
@@ -723,6 +748,13 @@ def check_apk(path, package, tracked, expected=None, version=None):
         data = f.read()
     z = zipfile.ZipFile(io.BytesIO(data))
     names = [i.filename for i in z.infolist()]
+    end = data.rfind(b"PK\x05\x06")
+    size, offset, comment = struct.unpack_from("<IIH", data, end + 12)
+    if offset + size != end or end + 22 + comment != len(data):
+        bad.append("not a whole APK: something lies before or behind it")
+    damaged = z.testzip()
+    if damaged:
+        bad.append(f"{damaged}: damaged (its checksum is wrong)")
     bad += [f"{n}: in the package twice" for n in sorted({n for n in names if names.count(n) > 1})] if len(set(names)) != len(names) else []
     seen, dotnet, deps, pack, notices = set(names), set(), None, {}, None
     for i in z.infolist():
@@ -734,11 +766,16 @@ def check_apk(path, package, tracked, expected=None, version=None):
         if re.fullmatch(r"META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))", name):
             bad.append(f"{name}: a signature of scheme v1 (sign-apk.sh makes none)")
             continue
+        if damaged:   # reading it would stop at the first wrong checksum
+            continue
         with z.open(i) as fh:
             head = fh.read(4096)
 
         def body(i=i):
             return z.read(i)
+        own = OWN_FOLDER.search(body()) if base in OURS or base == "libgodot_android.so" else None
+        if own:
+            bad.append(f"{name}: names a folder of the machine that built it ({own[0].decode()})")
         if name.startswith("lib/"):
             parts = name.split("/")
             if len(parts) != 3 or parts[1] != APK_ABI:
@@ -751,6 +788,9 @@ def check_apk(path, package, tracked, expected=None, version=None):
                     bad.append(f"{name}: not an ELF image for arm64")
                 elif elf[1] < APK_PAGE:
                     bad.append(f"{name}: its segments are aligned to {elf[1]} bytes, not to {APK_PAGE} (16 KB pages)")
+                symbols = elf_symbols(body()) if elf else []
+                if symbols:
+                    bad.append(f"{name}: has its debug symbols ({', '.join(symbols[:3])}); they are the engine release's symbols archive")
                 n, extra = struct.unpack_from("<HH", data, i.header_offset + 26)
                 if i.compress_type == 0 and (i.header_offset + 30 + n + extra) % APK_PAGE:
                     bad.append(f"{name}: stored at an offset that is not a multiple of {APK_PAGE} (zipalign -P 16)")
@@ -795,7 +835,9 @@ def check_apk(path, package, tracked, expected=None, version=None):
                 bad.append(f"{name}: {why}")
         else:
             bad.append(f"{name}: not on the allow-list (tools/release/package-check.py)")
-    # the pack's list and the files it lists: a file only in the package would never be read, one only in the list is missing
+    if damaged:
+        return bad, len(names)
+    # the files the pack lists lie beside it
     assets = {n[len("assets/"):] for n in names if n.startswith("assets/")}
     bad += [f"assets/{n}: missing" for n in sorted(set(pack) - assets)]
     if expected is not None:
@@ -833,6 +875,9 @@ def check_manifest(elements, version):
     app = next((a for p, a in elements if p == "manifest/application"), {})
     if root.get("package") != APK_NAME:
         bad.append(f"AndroidManifest.xml: the package is {root.get('package')}, not {APK_NAME}")
+    low = next((a.get(MIN_SDK) for p, a in elements if p == "manifest/uses-sdk"), None)
+    if low != APK_MIN_SDK:
+        bad.append(f"AndroidManifest.xml: installs from API {low} on, not from {APK_MIN_SDK} (the engine's Android template sets it)")
     if app.get(DEBUGGABLE):
         bad.append("AndroidManifest.xml: debuggable")
     if app.get(TEST_ONLY):
@@ -875,9 +920,6 @@ def commit_version(repo):
 
 # --- the pack a release export would make, from the repository alone -------------------------------------------------
 PRESET = {"linux": "Linux", "windows": "Windows", "android": "Android"}
-    low = next((a.get(MIN_SDK) for p, a in elements if p == "manifest/uses-sdk"), None)
-    if low != APK_MIN_SDK:
-        bad.append(f"AndroidManifest.xml: installs from API {low} on, not from {APK_MIN_SDK} (the engine's Android template sets it)")
 PRESET_FILE = {"android": "tools/release/android-preset.cfg"}   # the others are in game/export_presets.cfg
 IMPORT_EXT = {  # source extension -> the extension of the file Godot imports it to
     ".png": ".ctex", ".jpg": ".ctex", ".jpeg": ".ctex", ".webp": ".ctex", ".bmp": ".ctex", ".tga": ".ctex",
