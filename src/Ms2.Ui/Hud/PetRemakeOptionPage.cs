@@ -428,7 +428,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
     {
         if (item?.Data == null || Model == null) return false;
         if (Model.Tables.Pets.Find((uint)item.Data.PetId) == null) return false;
-        var cost = PetFormulas.PetRemakeCost(RemakeCount(item), item.Rarity, c.Gms2);
+        var cost = PetFormulas.PetRemakeCost(RemakeCount(item), item.Rarity);
         uint rate = HasPlayer ? (uint)(long)(c.AbilityRate(0xad) * 10000.0f) : 0;
         int sale = ItemRemakeOptionDialogController.Sale(c.SaleRate(item.Data), rate, out uint discount);
         long fee = 0;

@@ -199,6 +199,10 @@ public class LuaPortSweepTests
         Ints("calc_petEnchantCost", Grid(Ranks, Ranks, Levels, Of(0, 5000)), (a, _) => PetFormulas.EnchantCost(I(a[0]), I(a[1]), W(a[2]), (long)a[3])),
         Ints("calc_petEvolutionCost", Grid(Ranks), (a, _) => PetFormulas.EvolutionCostOf(I(a[0]))),
         Ints("calc_petEvolutionResultLevel", Grid(Ranks, Levels), (a, _) => PetFormulas.EvolutionResultLevel(I(a[0]), W(a[1]))),
+        // the wrapper pushes the remake count, the rarity and the pet's taming group (tabcontentspetremakeoption.cpp:692)
+        new("calcGetPetRemakeIngredient", Grid(Span(0, 20), Span(1, 6), Of(0, 1, 2, 3, 10, 50, 100, 101)),
+            (a, _) => string.Join(" ", PetFormulas.PetRemakeCost(I(a[0]), I(a[1])).Select(i => $"{i.Tag}x{i.Count}")),
+            (lua, a) => RemakeOf(lua.Call("calcGetPetRemakeIngredient", Push(a))), OnlyGms2: true),
 
         // combat, revival, skill points
         Ints("calcKillCount", Grid(Levels, Levels, Of(0, 1, 2999, 3000, 3001, 4999, 5000, 5001, 9999, 10000, 10001, 4294967295), Of(0, 1, 50)),
