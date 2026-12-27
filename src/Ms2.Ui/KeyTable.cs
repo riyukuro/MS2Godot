@@ -1029,6 +1029,10 @@ public sealed class KeyTable : IKeyTable
     /// <summary>The make of the connected pad (<see cref="PadModels"/>), for the Auto style and the DualShock 4 Options / Share glyphs. Null = <see cref="PadModel.None"/>.</summary>
     public Func<PadModel> PadModelOf;
 
+    /// <summary>What <see cref="GetKeyName"/>'s icons are drawn after: the kind of pad, the style and the make. 0 B.</summary>
+    public (int Kind, Ms2.Formats.Options.PadPromptStyle Style, PadModel Model) PadLook =>
+        (PadKind?.Invoke() ?? PadKinds.None, PadStyle?.Invoke() ?? Ms2.Formats.Options.PadPromptStyle.Original, PadModelOf?.Invoke() ?? PadModel.None);
+
     Func<string, string> common;    // the common strings, loaded by the first game pad key name
 
     /// <summary>The key's name on a quick slot's key label: <see cref="GetKeyName"/>, short for a wheel key

@@ -69,6 +69,7 @@ public sealed class ActionTooltipController : UiController
 
     // m_pAction (the shown action's key, -1 for none), m_strTitle, m_strText, m_kTarget
     int shownAction = -1, shownKey;
+    (int, Ms2.Formats.Options.PadPromptStyle, PadModel) shownPad;
     string shownTitle = "", shownText = "";
     Vec3? target;
     bool placed, forFinger;
@@ -103,8 +104,8 @@ public sealed class ActionTooltipController : UiController
         int cur = HasPlayer() ? Current() : NoAction;
         if (cur == NoAction) return false;                 // GetCurrentAction: no action under m_nCur
         if (shownAction == cur && forFinger != TouchWords.On) return true;      // ours: a finger has no key to press
-        // ours: the pad was switched on or off, or the key was changed, beside the object. The client keeps the old key until the action changes.
-        if (shownAction == cur && shownKey != HintKey(KeyRows)) return true;
+        // ours: the pad was switched on or off, another one or other signs were chosen, or the key was changed, beside the object. The client keeps the old key until the action changes.
+        if (shownAction == cur && (shownKey != HintKey(KeyRows) || shownPad != PadLook())) return true;
         return shownAction != cur || shownTitle != Title() || shownText != Caption();
     }
 
@@ -171,6 +172,9 @@ public sealed class ActionTooltipController : UiController
     /// <summary>The key of the hint's action, 0 without one.</summary>
     int HintKey(KeyTable keys) => keys == null ? 0 : keys.FindKeyByActionAndPriority(CurrentOrNone() == 0x1d ? ActionKey1dCode : ActionKeyCode, Gamepad() ? 2 : 0);
 
+    /// <summary>What the pad's signs look like, while the pad is on.</summary>
+    (int, Ms2.Formats.Options.PadPromptStyle, PadModel) PadLook() => Gamepad() && KeyRows is { } keys ? keys.PadLook : default;
+
     /// <summary>FUN_1418b1ab0 (@0x1418b1ab0): with the entity and a current action whose caption is not empty, keep the
     /// action, its title, caption and target (lifted 75), place the entity and show it.</summary>
     void ShowAction()
@@ -188,6 +192,7 @@ public sealed class ActionTooltipController : UiController
         if (Native == null) PlaceEntity();
         ShownKeyText = KeyHintText();
         shownKey = HintKey(KeyRows);
+        shownPad = PadLook();
         ShownKind = Kind();
         forFinger = TouchWords.On;
         if (Native != null)

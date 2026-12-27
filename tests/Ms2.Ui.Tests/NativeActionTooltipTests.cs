@@ -344,6 +344,13 @@ public class NativeActionTooltipTests
         pad = true;
         rig.Frame();
         Assert.That(rig.C.ShownKeyText, Is.EqualTo(rig.Model.Keys.GetKeyName(padKey)).And.Not.EqualTo(first), "the pad is on");
+        Assert.That(rig.C.NeedsRefresh(), Is.False, "the same sign is not shown twice");
+        // another pad is plugged in, or the player chooses other signs
+        rig.Model.Keys.PadStyle = () => Ms2.Formats.Options.PadPromptStyle.Auto;
+        rig.Model.Keys.PadModelOf = () => PadModel.Xbox;
+        Assert.That(rig.C.NeedsRefresh(), Is.True, "other signs");
+        rig.Frame();
+        Assert.That(rig.C.NeedsRefresh(), Is.False);
         pad = false;
         rig.Frame();
         Assert.That(rig.C.ShownKeyText, Is.EqualTo(first), "the pad is off again");
