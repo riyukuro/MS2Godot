@@ -207,6 +207,23 @@ public class NativeSmartPushTests
         Assert.That((r.Entity.x, r.Entity.y), Is.EqualTo((x, y)));
     }
 
+    /// <summary>With no offer there it does not even ask for the time, and the first one after that comes in from its first frame.</summary>
+    [Test, GameData]
+    public void WithoutAnOfferItAsksForNothing()
+    {
+        var r = new Rig(true);
+        var n = r.C.Native;
+        int asked = 0;
+        r.C.TickMs = () => { asked++; return (uint)r.Now; };
+        for (int i = 0; i < 300; i++) { r.Now += NoticeClock.FrameMs; n.Step(); }
+        Assert.That(asked, Is.Zero);
+        r.C.AddPush(Offer(1, "Safe ride"));
+        int from = n.Buttons[0].Come;
+        r.Now += NoticeClock.FrameMs;
+        n.Step();
+        Assert.That(n.Buttons[0].Come, Is.EqualTo(from + 1));
+    }
+
     /// <summary>A running offer has no button: the mouse goes through it into the field.</summary>
     [Test, GameData]
     public void ARunningOfferTakesNoMouse()

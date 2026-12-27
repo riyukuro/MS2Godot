@@ -449,6 +449,34 @@ public class NativeUpperHudTests
         Assert.That(n.TakeMarks() & ~(UpperHudMarks.Frames | UpperHudMarks.NoticeAt), Is.EqualTo(UpperHudMarks.None), "the texts stay as they are drawn");
     }
 
+    /// <summary>At rest the bar does not even ask for the time, and what begins to move after that begins with one frame.</summary>
+    [Test, GameData]
+    public void AtRestItAsksForNothing()
+    {
+        var r = new Rig(true);
+        var n = r.C.Native;
+        int asked = 0;
+        r.C.TickMs = () => { asked++; return (uint)r.Now; };
+        void Step(double ms) { r.Now += ms; n.Step(); }
+        for (int i = 0; i < 300; i++) Step(NoticeClock.FrameMs);
+        Assert.That(asked, Is.Zero);
+        n.Gained(false);
+        Step(NoticeClock.FrameMs);
+        Assert.That(n.MeratGain, Is.EqualTo(1));
+        // another gain meanwhile holds nothing up
+        r.Now += NoticeClock.FrameMs;
+        n.Gained(true);
+        n.Step();
+        Assert.That((n.MeratGain, n.TokenGain), Is.EqualTo((2, 1)));
+        while (n.MeratGain >= 0 || n.TokenGain >= 0) Step(NoticeClock.FrameMs);
+        asked = 0;
+        for (int i = 0; i < 300; i++) Step(NoticeClock.FrameMs);
+        Assert.That(asked, Is.Zero, "after the gain");
+        n.SetSearching(true);
+        Step(NoticeClock.FrameMs);
+        Assert.That(n.SearchFrame, Is.EqualTo(1));
+    }
+
     /// <summary>A button that is off says nothing, whoever presses it: a pad reaches it without the mouse.</summary>
     [Test, GameData]
     public void AButtonThatIsOffIsNotPressed()

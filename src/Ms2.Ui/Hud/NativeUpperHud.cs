@@ -257,6 +257,7 @@ public sealed class NativeUpperHud : NativeHudPart
     internal void SetSearching(bool on)
     {
         if (Searching == on) return;
+        Begin();
         Searching = on;
         Mark(UpperHudMarks.Row);
         HitsChanged();
@@ -265,6 +266,7 @@ public sealed class NativeUpperHud : NativeHudPart
     /// <summary>The lights of a gain begin anew: of tokens, or of merats.</summary>
     internal void Gained(bool token)
     {
+        Begin();
         if (token) TokenGain = 0; else MeratGain = 0;
         Mark(UpperHudMarks.Frames);
     }
@@ -347,10 +349,13 @@ public sealed class NativeUpperHud : NativeHudPart
 
     bool Still => MeratGain < 0 && TokenGain < 0 && !Searching;
 
+    /// <summary>The first thing that moves begins with a whole frame. At rest nothing asks for the time.</summary>
+    void Begin() { if (Still) clock.Rest(now()); }
+
     /// <summary>A frame of the display.</summary>
     public void Step()
     {
-        if (Still) { clock.Rest(now()); return; }
+        if (Still) return;
         for (int n = clock.Frames(now()); n > 0; n--) Turn();
     }
 

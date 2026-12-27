@@ -141,7 +141,7 @@ public sealed class NativeActionTooltip : NativeHudPart
     /// <summary>A frame of the display.</summary>
     public void Step()
     {
-        if (Frame is Standing or Gone) { clock.Rest(now()); return; }
+        if (Frame is Standing or Gone) return;
         for (int n = clock.Frames(now()); n > 0 && Frame is not (Standing or Gone); n--) Frame++;
         Mark();
     }

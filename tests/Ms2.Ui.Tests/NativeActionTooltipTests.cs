@@ -211,8 +211,11 @@ public class NativeActionTooltipTests
         r.Action = 1;
         for (int i = 0; i < 60; i++) r.Frame();
         Assert.That(r.C.Native.Frame, Is.EqualTo(NativeActionTooltip.Standing));
+        int asked = 0;
+        r.C.TickMs = () => { asked++; return (uint)r.Now; };
         r.Now += 5000;
-        r.C.Native.Step();
+        for (int i = 0; i < 300; i++) r.C.Native.Step();
+        Assert.That(asked, Is.Zero, "a caption that stands does not even ask for the time");
         r.Action = ActionTooltipController.NoAction;
         r.C.Refresh();
         for (int i = 0; i < 60; i++) r.Frame();
