@@ -10,9 +10,10 @@ namespace Ms2Godot.Tests;
 /// - filter: every pixel is the share of lit texels in a box around it, for boxes 3, 2 and 1 texels wide; a wider blur gives the
 ///   3 texels again, blur 0 the narrowest;
 /// - border: the square's edge in the picture: full shadow up to the border zone, then a smooth step to lit, lit outside;
-/// - fit: with a roof over the whole view and no fixed map no pixel is lit, for one map, 2 and 4 splits (the ramp of the border
-///   must not reach a fitted map);
-/// - refused: with a second shadowed light, or a light with a size, the fixed map stays off and the roof's shadow is whole.
+/// - fit: a wall at the end of the range, all in shadow, with a far corner of the view on the map's x axis (there the view
+///   touches the map's border): no pixel is lit, for one map, 2 and 4 splits (the ramp of the border must not reach a fitted map);
+/// - refused: with a second shadowed light the fixed map stays off and the roof's shadow goes on over its outer side; with a
+///   light of a size it stays off too, and a caster over its border throws a shadow that ends where the caster does.
 /// Prints each case's largest and mean error, and a hash of the pictures with the box filter off (one map, 2 and 4 splits), to
 /// hold against another engine's. Quits with 0, 1 when a case fails. An engine without the filter or the fixed map takes only
 /// these pictures and says "skipped", 0; so does, without a picture, the Compatibility renderer.
@@ -20,7 +21,8 @@ namespace Ms2Godot.Tests;
 public partial class SunBoxFilterCheck : Node
 {
     const int Size = 512, Wait = 4;
-    const float Half = 64f, View = 8f, Texel = 2f * Half / 256;
+    const float Half = 64f, View = 8f, Texel = 2f * Half / 256, Range = 400f, WideView = 120f;
+    const string LitWall = "wall without its shadow";
     const string FilterKey = "rendering/lights_and_shadows/directional_shadow/box_filter";
     static readonly StringName Method = "light_directional_set_shadow_fixed_box";
 
@@ -33,7 +35,7 @@ public partial class SunBoxFilterCheck : Node
     bool failed, patched;
 
     readonly record struct Case(string Name, float Blur, float Width, float Fade = 0, bool Box = true, float CamX = 0,
-        DirectionalLight3D.ShadowMode Mode = DirectionalLight3D.ShadowMode.Orthogonal, bool Roof = false, bool Second = false, float Angle = 0, bool Disk = false, Vector3 Center = default);
+        DirectionalLight3D.ShadowMode Mode = DirectionalLight3D.ShadowMode.Orthogonal, bool Roof = false, bool Second = false, float Angle = 0, bool Disk = false, Vector3 Center = default, float Near = 1);
 
     static readonly Case[] Cases =
     {
@@ -41,11 +43,13 @@ public partial class SunBoxFilterCheck : Node
         new("filter 3 texels", 0.75f, 3), new("filter 3 texels, centre between texels", 0.75f, 3, Center: new(0.2f, 3, 0.15f)),
         new("filter 2 texels", 0.5f, 2), new("filter 1 texel", 0.25f, 1), new("blur too wide", 2f, 3), new("blur 0", 0f, -1),
         new("border, a line", 0.75f, 3, CamX: Half, Roof: true), new("border, 2 units", 0.75f, 3, Fade: 2, CamX: Half, Roof: true),
+        new(LitWall, 0.75f, 0, Box: false, Roof: true),
         new("fit, one map", 0.75f, 0, Box: false, Roof: true),
-        new("fit, 2 splits", 0.75f, 0, Box: false, Roof: true, Mode: DirectionalLight3D.ShadowMode.Parallel2Splits),
-        new("fit, 4 splits", 0.75f, 0, Box: false, Roof: true, Mode: DirectionalLight3D.ShadowMode.Parallel4Splits),
-        new("refused, two lights", 0.75f, 0, CamX: Half, Roof: true, Second: true),
-        new("refused, a light with a size", 0.75f, 0, CamX: Half, Roof: true, Angle: 1),
+        new("fit, 2 splits", 0.75f, 0, Box: false, Roof: true, Mode: DirectionalLight3D.ShadowMode.Parallel2Splits, Near: 0.1f * Range),
+        new("fit, 4 splits", 0.75f, 0, Box: false, Roof: true, Mode: DirectionalLight3D.ShadowMode.Parallel4Splits, Near: 0.5f * Range),
+        new("refused, two lights", 0.75f, 0, CamX: -Half, Roof: true, Second: true),
+        new("refused, two lights, other side", 0.75f, 0, CamX: Half, Roof: true, Second: true),
+        new("refused, a light with a size", 0.75f, 0, CamX: Half, Angle: 1),
         new("disk, one map", 1f, 0, Box: false, Disk: true),
         new("disk, 2 splits", 1f, 0, Box: false, Disk: true, Mode: DirectionalLight3D.ShadowMode.Parallel2Splits),
         new("disk, 4 splits", 1f, 0, Box: false, Disk: true, Mode: DirectionalLight3D.ShadowMode.Parallel4Splits),
@@ -76,7 +80,8 @@ public partial class SunBoxFilterCheck : Node
 
     static DirectionalLight3D Light()
     {
-        var l = new DirectionalLight3D { LightEnergy = 1f, ShadowBias = 0, ShadowNormalBias = 0, DirectionalShadowFadeStart = 1f, DirectionalShadowMaxDistance = 400 };
+        var l = new DirectionalLight3D { LightEnergy = 1f, ShadowBias = 0, ShadowNormalBias = 0, DirectionalShadowFadeStart = 1f, DirectionalShadowMaxDistance = Range,
+            DirectionalShadowSplit1 = 0.1f, DirectionalShadowSplit2 = 0.2f, DirectionalShadowSplit3 = 0.5f };
         l.Basis = Basis.LookingAt(Vector3.Down, Vector3.Forward);
         return l;
     }
@@ -97,21 +102,30 @@ public partial class SunBoxFilterCheck : Node
         sun.ShadowBlur = c.Blur;
         sun.DirectionalShadowMode = c.Mode;
         sun.LightAngularDistance = c.Angle;
-        sun.ShadowEnabled = at > 0;
+        sun.ShadowEnabled = at > 0 && c.Name != LitWall;
         second.Visible = second.ShadowEnabled = c.Second;
         sheet.Mesh = new PlaneMesh { Size = c.Roof ? new(1900, 1900) : new(30, 30) };
-        sheet.Transform = c.Roof ? new Transform3D(Basis.Identity, new(0, 200, 0)) : new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(20)), new Vector3(-14.13f, 10, 0.37f));
+        sheet.Transform = c.Roof ? new Transform3D(Basis.Identity, new(0, 200, 0)) : c.Angle > 0 ? new Transform3D(Basis.Identity, new(Half, 10, 0))
+            : new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(20)), new Vector3(-14.13f, 10, 0.37f));
+        sun.Basis = Basis.LookingAt(Vector3.Down, Vector3.Forward);
+        floor.Transform = Transform3D.Identity;
         if (c.Roof && !c.Box)
         {
-            // a view with a slope: the far corners of its range lie on the sphere the fit goes around
+            // the view rolled by 45 degrees, so that a far corner lies level with the middle of the (last) split's sphere; the map's
+            // x axis goes through both, the light falls on the wall from behind the camera
             cam.Projection = Camera3D.ProjectionType.Perspective;
             cam.Fov = 60; cam.Near = 1; cam.Far = 600;
-            cam.LookAtFromPosition(new Vector3(0, 100, 0), new Vector3(0, 0, -220), Vector3.Up);
+            cam.Transform = new Transform3D(new Basis(Vector3.Back, Mathf.Pi / 4), Vector3.Zero);
+            var x = new Vector3(Range * MathF.Tan(MathF.PI / 6) * MathF.Sqrt(2), 0, -(Range - c.Near) / 2).Normalized();
+            var down = (Vector3.Down + new Vector3(x.Z, 0, -x.X)).Normalized();
+            sun.Basis = new Basis(x, x.Cross(down), -down);
+            sheet.Transform = new Transform3D(new Basis(x, -down, down.Cross(x)), new Vector3(0, 0, -Range / 2) - down * 300);
+            floor.Transform = new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2), new(0, 0, 1 - Range));
         }
         else
         {
             cam.Projection = Camera3D.ProjectionType.Orthogonal;
-            cam.Size = View; cam.Near = 1; cam.Far = 100;
+            cam.Size = c.Angle > 0 ? WideView : View; cam.Near = 1; cam.Far = 100;
             cam.LookAtFromPosition(new Vector3(c.CamX, 50, 0), new Vector3(c.CamX, 0, 0), Vector3.Forward);
         }
         if (patched) RenderingServer.Singleton.Call(Method, sun.GetBase(), c.Box, c.Center, Half, c.Fade);
@@ -155,6 +169,12 @@ public partial class SunBoxFilterCheck : Node
         using var image = view.GetTexture().GetImage();
         float Red(int x, int y) => image.GetPixel(x, y).LinearToSrgb().R;   // back from the view's gamma step
         if (at == 0) { lit = Red(Size / 2, Size / 2); GD.Print($"sun box filter: lit floor {lit:F4}"); if (lit < 0.01f) failed = true; return; }
+        if (c.Name == LitWall)
+        {
+            float least = Math.Min(Red(Size / 2, Size / 2), Math.Min(Red(0, 0), Red(Size - 1, Size - 1)));
+            GD.Print($"sun box filter: {c.Name} {least:F4}"); if (least < 0.1f) failed = true;
+            return;
+        }
         if (c.Disk)
         {
             image.Convert(Image.Format.Rgbah);
@@ -166,17 +186,9 @@ public partial class SunBoxFilterCheck : Node
             for (int x = 0; x < Size; x += 3)
             {
                 float got = Red(x, y) / lit, want;
-                float wx = c.CamX + ((x + 0.5f) / Size - 0.5f) * View, wz = ((y + 0.5f) / Size - 0.5f) * View;
-                if (c.Roof && !c.Box)
-                {
-                    // the fit's shadow ends at the light's range
-                    var from = cam.ProjectRayOrigin(new(x + 0.5f, y + 0.5f)); var dir = cam.ProjectRayNormal(new(x + 0.5f, y + 0.5f));
-                    if (dir.Y > -0.01f) continue;
-                    var hit = from + dir * (from.Y / -dir.Y);
-                    if (-(cam.GlobalTransform.AffineInverse() * hit).Z > 395) continue;
-                    want = 0;
-                }
-                else if (c.Second || c.Angle > 0) want = 0;
+                float wx = c.CamX + ((x + 0.5f) / Size - 0.5f) * cam.Size, wz = ((y + 0.5f) / Size - 0.5f) * cam.Size;
+                if ((c.Roof && !c.Box) || c.Second) want = 0;
+                else if (c.Angle > 0) want = Mathf.Abs(wx - Half) < 15 && Mathf.Abs(wz) < 15 ? 0 : 1;
                 else if (c.Roof) want = c.Fade > 0 ? Mathf.SmoothStep(Half - c.Fade, Half, wx) : wx < Half ? 0 : 1;
                 else want = c.Width < 0 ? (Covered((int)MathF.Floor(wx / Texel), (int)MathF.Floor(wz / Texel)) ? 0 : 1) : Box(wx, wz, c.Width);
                 if (want is > 0.02f and < 0.98f) partial++;
@@ -185,8 +197,8 @@ public partial class SunBoxFilterCheck : Node
                 if (e > 0.03f) bad++;
             }
         // a texel whose middle the sheet's edge all but touches may fall either way; the line of the border is one texel wide,
-        // the narrowest box is not nothing
-        double most = c.Width < 0 || (c.Roof && c.Fade == 0 && c.Box && !c.Second && c.Angle == 0) ? 0.08 : 0.01;
+        // the narrowest box is not nothing; the wide view's map is coarse beside the caster's edges; a fitted map has no lit pixel
+        double most = (c.Roof && !c.Box) || c.Second ? 0 : c.Angle > 0 ? 0.03 : c.Width < 0 || (c.Roof && c.Fade == 0 && c.Box && !c.Second && c.Angle == 0) ? 0.08 : 0.01;
         bool fail = count == 0 || bad > most * count || (!c.Roof && partial == 0 && c.Width > 0);
         failed |= fail;
         GD.Print($"sun box filter: {c.Name}: {count} pixels, mean error {sum / count:F4}, largest {worst:F3}, off by more than 0.03: {(double)bad / count:P2}{(fail ? " FAIL" : "")}");

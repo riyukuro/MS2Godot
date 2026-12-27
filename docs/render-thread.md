@@ -767,7 +767,11 @@ refuses the square without the box filter, for a light with a size and beside a 
 gives a light's RID to `Light3D.get_base()`, which was empty.
 `tests/sun_box_filter.tscn` holds the filter and the border against numbers worked out on paper (no game data),
 `tests/sun_box_state.tscn` goes through the cameras, and `tests/sun_box_shots.tscn` counts the pixels without shadow and the edges
-that swim as the square moves. On an engine without the two patches all three say "skipped".
+that swim as the square moves. `tests/sun_box_cost.tscn` measures the graphics card's time in each form. On an engine without the
+two patches all four say "skipped".
+At 1080p the whole view took this long on a small AMD graphics unit (RADV, 5 forms in turn, 4 rounds, medians): in Tria 23.9 ms
+with the fitted map and its 8 reads, 23.7 with the box filter, 17.8 with the square, 13.0 without a sun shadow; in Ellinia
+20.1, 20.0, 15.9 and 11.7. A camera that goes from the square to the 4096 map or back costs no longer frame than the frames before it.
 
 Checks: `tests/render_waits.tscn` holds the render thread and asks each question; `tests/instance_block.tscn` draws 20,000
 instances with a colour each. In play after a load the game makes no such wait (the measuring of check scenes and of the perf
