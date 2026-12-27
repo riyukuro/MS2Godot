@@ -48,12 +48,12 @@ public partial class HudScene
     /// <summary>The strip's motion, and on a phone its size and a place off the controls.</summary>
     void TickNativeSmartPush()
     {
+        smartPushBox = default;     // the movie's row stands where it always does, and what is not there takes no room
         if (smartPushStrip?.Native is not { } part) return;
         part.Step();
         if (smartPushMovie is not { Released: false } m) return;
         part.Finger = PhoneWindows.Form == WindowForm.Phone;
-        if (!part.Finger) { smartPushBox = default; m.FitTo(null); return; }
-        smartPushBox = default;
+        if (!part.Finger) { m.FitTo(null); return; }
         if (part.Buttons.Count == 0 || m.Host?.Entity is not AsDisplayObject at) return;
         ReadOnlySpan<RectD> below = [TickerBeside(TouchHudPart.StatBar), TickerBeside(TouchHudPart.CastBar), TickerBeside(TouchHudPart.Buffs), TickerBeside(TouchHudPart.Debuffs), HighlightRow()];
         var room = part.Room;

@@ -97,6 +97,7 @@ public partial class PhoneNoticeDriver
                 // a toast taken up in its first moment writes its letters a few frames later, as in its own timeline
                 for (int i = 0; i < 20 && original && !Letters(dialog); i++) await Seconds(.05);
                 Check(original ? Letters(dialog) : up(), $"switch {name}: it is still up with the option {original}");
+                if (name == "offers") Check(((RectD)typeof(HudScene).GetField("smartPushBox", Private)!.GetValue(hud)!).W > 0 == (phone && !original), $"switch offers: the others keep off its row only on a phone, option {original}");
             }
             string[] read = name switch
             {
