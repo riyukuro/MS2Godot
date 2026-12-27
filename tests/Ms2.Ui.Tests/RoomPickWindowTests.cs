@@ -166,6 +166,10 @@ public class RoomPickWindowTests
         b.Press(RoomPickWindow.GroupBox);
         b.Press(RoomPickWindow.Rows.X + 40, RoomPickWindow.Rows.Y + 9 * RoomPickWindow.RowHeight);
         Assert.That((b.Pc.GroupsOpen, b.C.Selected.Count), Is.EqualTo((false, 0)), "a press beside the list only closes it");
+        Assert.That(b.Pc.Back(), Is.False, "nothing of its own is open any more");
+        b.C.EscapeKey();
+        b.Settle();
+        Assert.That((b.C.IsClosed, applied.Count), Is.EqualTo((true, 0)), "the next one closes the window");
     }
 
     [Test, GameData]

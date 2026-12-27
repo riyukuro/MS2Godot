@@ -167,6 +167,38 @@ public class DungeonResultBoardTests
         Assert.That(Make(Of(leaves: false)).Board.PlaceOf(new((int)ResultSpot.Leave, 0)), Is.Null);
     }
 
+    /// <summary>A button that does nothing any more is grey: the party's after its press, both while the window ends.</summary>
+    [Test]
+    [GameData]
+    public void AButtonWithoutAnEffectIsGrey()
+    {
+        var k = Make(Of(leaves: true, party: true));
+        (bool Close, bool Leave) Free() => (k.Board.Enabled(new((int)ResultSpot.Close, 0)), k.Board.Enabled(new((int)ResultSpot.Leave, 0)));
+        Assert.That(Free(), Is.EqualTo((true, true)));
+        k.Press(ResultSpot.Leave);
+        Assert.That(Free(), Is.EqualTo((true, false)), "asked");
+        k.Press(ResultSpot.Close);
+        Assert.That(Free(), Is.EqualTo((false, false)), "its end plays");
+        var other = Make(Of(leaves: false, party: true));
+        other.Press(ResultSpot.Close);
+        Assert.That(other.Board.Enabled(new((int)ResultSpot.Leave, 0)), Is.False, "not asked, but closing");
+    }
+
+    /// <summary>The window's end begins once, whoever asks for it.</summary>
+    [Test]
+    [GameData]
+    public void TheEndBeginsOnce()
+    {
+        var k = Make(Of(leaves: false));
+        Assert.That((k.View.Close(), k.View.Close()), Is.EqualTo((true, false)));
+    }
+
+    /// <summary>In a room that leaves after the reward the button says so.</summary>
+    [Test]
+    [GameData]
+    public void TheButtonOfARoomThatLeavesHasItsOwnWord([Values] bool leaves) =>
+        Assert.That(Make(Of(leaves)).View.CloseWord, Is.EqualTo(leaves ? "$s_dungeonReward_leave" : "$s_common_close"));
+
     /// <summary>A window drawn anew, as after a switch of the option, knows that the room was asked.</summary>
     [Test]
     [GameData]

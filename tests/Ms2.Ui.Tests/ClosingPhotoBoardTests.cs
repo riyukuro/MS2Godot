@@ -192,6 +192,33 @@ public class ClosingPhotoBoardTests
         Assert.That(k.Sent, Has.Count.EqualTo(1));
     }
 
+    /// <summary>Neither this character nor a friend has a button, so no press and no pad finds one there.</summary>
+    [Test]
+    [GameData]
+    public void OnlyWhoCanBeAskedHasAButton()
+    {
+        var k = Make(4, before: static k => k.W.Buddies.Add(new BuddyInfo { Id = 9, CharacterId = 3, Name = "Member3" }));
+        Assert.That(Enumerable.Range(0, 4).Select(i => k.Board.PlaceOf(new((int)ClosingPhotoSpot.AddFriend, i)) != null), Is.EqualTo(new[] { false, true, false, true }));
+    }
+
+    /// <summary>Switched to the original windows, the movie's button of a member asked already is grey too.</summary>
+    [Test]
+    [GameData]
+    public void AMemberAskedStaysAskedInTheMovie()
+    {
+        var k = Make(3);
+        k.Ask(1);
+        k.Ui.Unload();
+        k.Host.Release();
+        var (rt, p) = TestData.Movies(packs.Value).Open(k.C.Movie, static r => r.Budget = 20_000_000, k.C.Libraries);
+        (p.StageW, p.StageH) = (1920, 1080);
+        var movie = new UiHost(p, k.C, k.Model);
+        Assert.That(movie.Load(), Is.True, string.Join("; ", rt.Errors));
+        for (int i = 0; i < 5; i++) p.Tick();
+        bool Free(int slot) => Avm2.Rt.ToBoolean(movie.Get(movie.Child("m_addFriend", movie.Child("m_characterInfo", movie.Child("m_char" + slot))), "enabled"));
+        Assert.That((Free(2), Free(3)), Is.EqualTo((false, true)));
+    }
+
     /// <summary>Its time, Escape and a phone's Back each end the photo once, at once, and the rewards follow once.</summary>
     [Test]
     [GameData]

@@ -251,6 +251,62 @@ public class DungeonSearchWindowTests
         }
     }
 
+    /// <summary>The counts follow a clear and begin again at their reset, also while the window stands open.</summary>
+    [Test, GameData]
+    public void TheCountsFollowAClearAndTheirReset()
+    {
+        foreach (bool phone in Forms)
+            foreach (int command in new[] { 6, 20 })
+            {
+                var k = Make(phone, weekly: 3);
+                long now = Now;
+                k.Env.ServerTime = k.Env.Records.ServerTime = () => now;
+                string three = k.B.Model.Reward.Weekly;
+                Weekly(k.Env.Records, 5);
+                k.B.C.OnRewardPacket(command);
+                string five = k.B.Model.Reward.Weekly;
+                Assert.That(five, Is.Not.EqualTo(three), $"a clear, phone {phone}, command {command}");
+                now += 99_999;
+                k.B.C.Tick();
+                Assert.That(k.B.Model.Reward.Weekly, Is.EqualTo(five));
+                now++;
+                k.B.C.Tick();
+                Assert.That(k.B.Model.Reward.Weekly, Is.EqualTo(Make(phone).B.Model.Reward.Weekly), "the week is over");
+            }
+    }
+
+    /// <summary>A button that would do nothing is grey: while an answer is awaited, and for a party's member who does not lead it.</summary>
+    [Test, GameData]
+    public void AButtonWithoutAnEffectIsGrey()
+    {
+        foreach (bool phone in Forms)
+        {
+            bool Free(Case k, DungeonSearchPart part, string name) =>
+                phone ? !k.B.Find(name)!.Value.Part.Off : k.B.Pc.PlaceOf(new((int)part)) != null && k.B.Pc.Enabled(new((int)part));
+            var k = Make(phone, weekly: 5);
+            Assert.That(Free(k, DungeonSearchPart.Find, "find 0"), Is.True, $"phone {phone}");
+            k.Find();
+            k.B.Settle();
+            Assert.That(Free(k, DungeonSearchPart.Find, "find 0"), Is.False, "it waits for the answer");
+            k.B.C.OnMatchRefused();
+            k.B.Settle();
+            Assert.That(Free(k, DungeonSearchPart.Find, "find 0"), Is.True, "refused");
+            k.Hear(new PartyInfo(false, 9, 2, new[] { Member(1), Member(2) }, false, 0));
+            Assert.That((k.B.C.FindEnabled(), k.B.Model.PageOf(0).Waits), Is.EqualTo((false, false)), "another leads the party");
+            Assert.That(Free(k, DungeonSearchPart.Find, "find 0"), Is.False);
+
+            var r = Make(phone, weekly: 5);
+            if (!r.B.Model.Reward.ResetVisible) continue;
+            Assert.That(Free(r, DungeonSearchPart.Reset, "reset"), Is.True);
+            r.Reset();
+            r.Answer(0);
+            Assert.That(Free(r, DungeonSearchPart.Reset, "reset"), Is.False, "the reset is asked for");
+        }
+    }
+
+    static PartyInfoMember Member(long id) => new(false,
+        new() { AccountId = 100 + id, CharacterId = id, Name = "n" + id, MapId = 2000001, Level = 90, Channel = 1, GearScore = 900 });
+
     [Test, GameData]
     public void TheGlobalPictureHasNoRewards()
     {
@@ -275,8 +331,8 @@ public class DungeonSearchWindowTests
             k.B.Settle();
             Assert.That(k.B.C.IsClosed || k.B.C.CloseRuns, Is.True, $"phone {phone}");
             int sent = k.Sent.Count;
-            Assert.DoesNotThrow(() => { k.Hear(Started); k.B.C.OnMatchRefused(); k.B.C.OnRoomRefused(); k.B.C.Tick(); k.B.C.OnClickFind(1); k.B.C.OnClickSetting(1); });
-            Assert.That((k.Sent.Count, k.Selects.Count), Is.EqualTo((sent, 0)));
+            Assert.DoesNotThrow(() => { k.Hear(Started); k.B.C.OnMatchRefused(); k.B.C.OnRoomRefused(); k.B.C.Tick(); k.B.C.OnClickFind(1); k.B.C.OnClickSetting(1); for (int i = 0; i < DungeonSearchModel.Subs; i++) k.B.C.OnSubButton(i); });
+            Assert.That((k.Sent.Count, k.Selects.Count, k.Groups.Count, k.PartySearch), Is.EqualTo((sent, 0, 0, 0)));
         }
     }
 

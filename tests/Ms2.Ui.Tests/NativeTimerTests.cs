@@ -116,6 +116,36 @@ public class NativeTimerTests
         Assert.That((t.Low, t.Moving, t.Frame), Is.EqualTo((false, false, NativeTimer.RestFrame)));
     }
 
+    /// <summary>A clock that comes in with less than ten seconds left beats at once from the beat's first frame.</summary>
+    [Test]
+    [GameData]
+    public void AClockThatComesInWithFewSecondsBeatsAtOnce()
+    {
+        var (t, _) = Clock(true);
+        Run(t, 3);
+        t.Set("0005");
+        Assert.That((t.Low, t.Frame), Is.EqualTo((true, NativeTimer.BeatFirst)));
+        t.Set("0130");
+        Assert.That(t.Frame, Is.EqualTo(NativeTimer.RestFrame));
+        Run(t, 40);
+        Assert.That((t.Frame, t.Moving), Is.EqualTo((NativeTimer.RestFrame, false)), "it does not come in a second time");
+    }
+
+    /// <summary>A bar without a length is empty, whatever has passed.</summary>
+    [Test]
+    [GameData]
+    public void AGaugeWithoutALengthIsEmpty()
+    {
+        var c = new TimerGaugeDialogController { ServerTick = static () => 0, NowMs = static () => 0 };
+        Drawn(c, NativeTimerGauge.NewHost(c));
+        c.Bar.SetValue(5, 10);
+        Assert.That(c.Bar.Share, Is.EqualTo(0.5));
+        c.Bar.SetValue(5, 0);
+        Assert.That(c.Bar.Share, Is.Zero);
+        c.Bar.SetValue(0, 0);
+        Assert.That(c.Bar.Share, Is.Zero);
+    }
+
     [Test]
     [GameData]
     public void TheTriggersFirstTimeStandsAtOnce()

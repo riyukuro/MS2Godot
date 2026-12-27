@@ -80,7 +80,8 @@ public class FieldRewardsWindowTests
                 b.Press(FieldRewardsWindow.ListX + 30, b.Pc.List.YOf(0) + 15);
                 b.Press(FieldRewardsWindow.ListX + 30, b.Pc.List.YOf(2) + 15);
             }
-            else Assert.That(b.Find("band 0")!.Value.Part.Clicks, Is.False);
+            else Assert.That((b.Find("band 0")!.Value.Part.Clicks, b.Find("band 0")!.Value.Part.Tap), Is.EqualTo((false, (Action)null)));
+            b.Model.Pick(0);
             Pick(b, Low);
             Assert.That((picks, b.C.SelectedMap), Is.EqualTo((0, Low)), "headings and the field that is shown");
             Pick(b, Mid);

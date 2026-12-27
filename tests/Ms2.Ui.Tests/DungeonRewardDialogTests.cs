@@ -618,6 +618,18 @@ public class DungeonRewardDialogTests
 
     [Test]
     [GameData]
+    public void TheMoviesPartyLeaveIsSentOnce()
+    {
+        Info0(out var none);
+        var room = RoomOf(r => r.GroupType > 0, "a dungeon room");
+        var e = Open(Result((int)room.Id, true, true, 1, 0, none.a, none.b, none.a, none.b));
+        e.C.OnPartyLeaveButton();
+        e.C.OnPartyLeaveButton();
+        Assert.That(e.Sent.Select(p => p.GetType()), Is.EqualTo(new[] { typeof(PartyLeaveRequest), typeof(DungeonRewardCloseRequest) }));
+    }
+
+    [Test]
+    [GameData]
     public void TheTipHasALinePerSetFlagAndNothingForFlagZero()
     {
         Info0(out var none);
