@@ -6,9 +6,10 @@
 # <dist dir> holds MS2Godot-<short sha>-linux-x86_64.tar.xz, MS2Godot-<short sha>-windows-x86_64.zip and, per platform,
 # gc-<platform>.txt (satori or stock: the GC the export ran with). The signed MS2Godot-<short sha>-android-arm64.apk is
 # published too when it is there; without it the notes say that this build has none (an unsigned one is never published).
-# The release is client-<short sha> on that commit, a pre-release that is never marked Latest: the engine release named in engine/release.txt stays Latest (it is put
-# back when GitHub moved the mark). The assets are the archives and SHA256SUMS.txt. The notes list the commits
-# since the previous client pre-release. Only the newest 5 client-* pre-releases are kept: older ones are deleted with
+# Nothing is published when a build of a newer commit is out already.
+# The release is client-<short sha> on that commit, a pre-release that is never marked Latest: the engine release named in
+# engine/release.txt stays Latest (it is put back when GitHub moved the mark). The assets are the archives and
+# SHA256SUMS.txt. The notes list the commits since the previous client pre-release. Only the newest 5 client-* pre-releases are kept: older ones are deleted with
 # their tags. Other releases (engine-*, satori-*) are never changed, except that the engine release named in
 # engine/release.txt gets the Latest mark back.
 #
@@ -45,7 +46,14 @@ prev=
 for t in $releases; do
     c=$(gh api "repos/$repo/commits/$t" --jq .sha 2> /dev/null) || continue
     git -C "$root" cat-file -e "$c^{commit}" 2> /dev/null || git -C "$root" fetch -q origin "$c" 2> /dev/null || continue
-    if [ "$c" != "$sha" ] && git -C "$root" merge-base --is-ancestor "$c" "$sha"; then prev=$t; prev_sha=$c; break; fi
+    [ "$c" != "$sha" ] || continue
+    # a run of an older commit that comes late (its CI took longer, or an old run was started again): Android refuses its APK over
+    # the newer one, and it would push a newer build out of the ones that are kept
+    if git -C "$root" merge-base --is-ancestor "$sha" "$c"; then
+        echo "::notice title=Client::$t is a build of a newer commit and is out already: nothing is published."
+        exit 0
+    fi
+    if git -C "$root" merge-base --is-ancestor "$c" "$sha"; then prev=$t; prev_sha=$c; break; fi
 done
 
 gc_line() {

@@ -306,6 +306,7 @@ case "$1 $2" in
   "release view") exit 1 ;;
   "release list") cat "$LISTS/$(case "$*" in *isPrerelease*) echo pre ;; *) echo all ;; esac)" ;;
   "api repos/o/r/releases/latest") echo engine-4.8-stable-ms1 ;;
+  "api repos/o/r/commits/"*) grep -h "^${2##*/commits/client-}" "$LISTS/commits" ;;
   "api "*) exit 1 ;;
   *) echo "gh $*" >> "$LISTS/calls" ;;
 esac
@@ -323,6 +324,7 @@ esac
         self.name = f"MS2Godot-{self.sha[:9]}-"
         write(self.path("bin/gh"), self.GH, 0o755)
         write(self.path("all"), "")
+        write(self.path("commits"), "")
         write(self.path("pre"), "".join(f"client-{i}00000000\n" for i in range(1, 8)))
         for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
             write(self.path("dist", self.name + a), a)
@@ -349,6 +351,32 @@ esac
         self.assertIn(self.name + "linux-x86_64.tar.xz", calls[0])
         self.assertNotIn("android", calls[0] + sums)
         self.assertIn("this build has no APK", notes)
+
+    def out_already(self, *commits):
+        """client-* releases of these commits, the newest first."""
+        write(self.path("all"), "".join(f"client-{c[:9]}\n" for c in commits))
+        write(self.path("commits"), "".join(f"{c}\n" for c in commits))
+
+    def test_a_late_run_of_an_older_commit_publishes_nothing(self):
+        """Its APK has a lower version code than the one that is out: Android refuses it."""
+        self.git("commit", "-q", "--allow-empty", "-m", "newer")
+        self.out_already(self.git("rev-parse", "HEAD"))
+        r = self.run_script(self.path("repo/tools/release/publish.sh"), self.path("dist"), PATH=self.path("bin") + ":" + os.environ["PATH"],
+                            LISTS=self.tmp, SHA=self.sha, GITHUB_REPOSITORY="o/r")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("is a build of a newer commit", r.stdout)
+        self.assertFalse(os.path.exists(self.path("calls")))
+
+    def test_the_next_commit_is_published_with_the_changes_since_the_last_one(self):
+        old = self.sha
+        self.git("commit", "-q", "--allow-empty", "-m", "the newer one")
+        self.sha = self.git("rev-parse", "HEAD")
+        for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
+            write(self.path("dist", f"MS2Godot-{self.sha[:9]}-{a}"), a)
+        self.out_already(old)
+        calls, notes, _ = self.publish()
+        self.assertIn(f"gh release create client-{self.sha[:9]} ", calls[0])
+        self.assertIn(f"## Changes since client-{old[:9]} (1 commits)", notes)
 
     def test_the_newest_five_are_kept(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")
