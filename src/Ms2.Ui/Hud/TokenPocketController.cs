@@ -40,6 +40,9 @@ public sealed class TokenPocketController : UiController
         return "";
     }
 
+    /// <summary>The window drawn by the engine, null while the movie's is open.</summary>
+    public TokenPocketModel Native { get; set; }
+
     readonly List<(int Currency, object Slot)> slots = new();
     int nextY;                                                    // m_178
     readonly HashSet<object> registered = new(ReferenceEqualityComparer.Instance);
@@ -47,9 +50,20 @@ public sealed class TokenPocketController : UiController
     /// <summary>The rows built, by currency.</summary>
     public IReadOnlyList<(int Currency, object Slot)> Slots => slots;
 
+    public override AsObject FindEntity() => Native != null ? Native.Opening(Host) : base.FindEntity();
+    public override bool CoversStage => Native is { CoversStage: true };
+
+    /// <summary>The rows the features allow now.</summary>
+    IEnumerable<(int Currency, string Tooltip)> Allowed()
+    {
+        foreach (var (currency, feature, tooltip) in Rows)
+            if (feature == 0 || (feature == -1 ? Pc.StarPointEvent : Model.IsFeatureEnabled(feature))) yield return (currency, tooltip);
+    }
+
     /// <summary>vfunc_43 (:107): ASDialog::vfunc_2(5, 0x118, 0x28), the absolute place (dx, dy) = (0x118, 0x28).</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (CoversStage) { SetPositionInt(0, 0); return; }
         if (KeepsPlace(stageW, stageH)) return;
         Host.Align(Host.Entity, 5, 0x118, 0x28);
     }
@@ -62,14 +76,21 @@ public sealed class TokenPocketController : UiController
     {
         base.OnLoadComplete();
         BindDragBar();   // BindDragBar("m_dragBar")
-        BindCloseButton("m_closeButton");
         nextY = 0x32;
         slots.Clear();
-        foreach (var (currency, feature, tooltip) in Rows)
+        if (Native != null)
         {
-            bool on = feature == 0 || (feature == -1 ? Pc.StarPointEvent : Model.IsFeatureEnabled(feature));
-            if (on) AddTokenSlot(currency, tooltip);
+            var rows = new List<TokenPocketRow>();
+            foreach (var (currency, tooltip) in Allowed())
+            {
+                var (icon, vspace) = TokenCurrency.Icon(currency);
+                rows.Add(new(currency, icon, vspace, tooltip, TokenCurrency.AmountText(Model, currency)));
+            }
+            Native.SetRows(rows);
+            return;
         }
+        BindCloseButton("m_closeButton");
+        foreach (var (currency, tooltip) in Allowed()) AddTokenSlot(currency, tooltip);
         int black = nextY - 0x2c;
         int white = black + 0x37;
         if (Host.Child("m_bgWhite") is { } bw) Host.Set(bw, "height", white);                // SetHeightInt
@@ -115,6 +136,8 @@ public sealed class TokenPocketController : UiController
     public void RefreshTexts()
     {
         if (Host?.Entity == null) return;
+        if (Native != null)
+            for (int i = 0; i < Native.Rows.Count; i++) Native.SetAmount(i, TokenCurrency.AmountText(Model, Native.Rows[i].Currency));
         foreach (var (currency, slot) in slots)
             if (slot is AsDisplayObject s) Host.SetChildText("textField", TokenCurrency.AmountText(Model, currency), s);
     }

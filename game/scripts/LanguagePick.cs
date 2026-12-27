@@ -36,8 +36,10 @@ public static class LanguagePick
         center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         var panel = StartupBackdrop.MakeFormPanel(opaque: true);   // the cover's wordmark must not show through the text
         center.AddChild(panel);
-        var box = new VBoxContainer { CustomMinimumSize = new Vector2(420, 0) };
-        box.AddThemeConstantOverride("separation", 10);
+        // on a phone in the sizes of its windows: a finger's height each, in two columns so that eight fit
+        var phone = Settings.Phone ? Ui.PhoneUi.MetricsFor(((SceneTree)Engine.GetMainLoop()).Root, 1400) : null;
+        var box = new VBoxContainer { CustomMinimumSize = new Vector2(phone?.S(1300) ?? 420, 0) };
+        box.AddThemeConstantOverride("separation", phone?.S(24) ?? 10);
         panel.AddChild(box);
         box.AddChild(new Label { Name = "Title", Text = "Language", HorizontalAlignment = HorizontalAlignment.Center });
         box.AddChild(new Label
@@ -47,12 +49,21 @@ public static class LanguagePick
         });
         var font = ReadableFont();
         foreach (var label in new[] { (Label)box.GetChild(0), (Label)box.GetChild(1) }) label.AddThemeFontOverride("font", font);
+        if (phone != null) panel.Theme = new Theme { DefaultFontSize = phone.Text(44) };
+        Container list = box;
+        if (phone != null)
+        {
+            var two = new GridContainer { Name = "Languages", Columns = 2 };
+            two.AddThemeConstantOverride("h_separation", phone.S(24));
+            two.AddThemeConstantOverride("v_separation", phone.S(24));
+            box.AddChild(list = two);
+        }
         bool done = false;
         Button focus = null;
         foreach (int lang in offered)
         {
             int l = lang;
-            var b = new Button { Name = "Lang_" + GameOptionLocale.LanguageCode(l), Text = LanguageChoice.NativeName(l), CustomMinimumSize = new Vector2(0, 36) };
+            var b = new Button { Name = "Lang_" + GameOptionLocale.LanguageCode(l), Text = LanguageChoice.NativeName(l), CustomMinimumSize = new Vector2(0, phone?.Button ?? 36), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             b.AddThemeFontOverride("font", font);
             b.Pressed += () => { if (done) return; done = true; confirmed(l); };
             // a game pad's A is not bound to ui_accept (the front end's pad layer does that for its own screens): confirm it here
@@ -60,10 +71,10 @@ public static class LanguagePick
             {
                 if (e is InputEventJoypadButton { ButtonIndex: JoyButton.A, Pressed: true }) { b.AcceptEvent(); b.EmitSignal(BaseButton.SignalName.Pressed); }
             };
-            box.AddChild(b);
+            list.AddChild(b);
             if (l == preselected) focus = b;
         }
-        focus ??= box.GetChild(2) as Button;
+        focus ??= list.GetChild(list == box ? 2 : 0) as Button;
         if (focus != null) focus.Ready += focus.GrabFocus;
         return center;
     }

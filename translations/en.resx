@@ -1358,6 +1358,216 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Enchant Transfer</value>
     <comment>Window that moves the enchant levels of one item to another: title.</comment>
   </data>
+  <data name="$s_ms2godot_files_title" xml:space="preserve">
+    <value>Your game files</value>
+    <comment>Page that brings the game files onto a phone: its title.</comment>
+  </data>
+  <data name="$s_ms2godot_files_title_second" xml:space="preserve">
+    <value>Other game files for this server</value>
+    <comment>Page that brings the game files onto a phone: its title when a server gets files of its own.</comment>
+  </data>
+  <data name="$s_ms2godot_files_intro" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>MS2Godot has no game files in it. Bring those of your own MapleStory 2 client onto this phone once: its folder Data, {0} without the films, up to {1} with them.</value>
+    <comment>Page that brings the game files onto a phone: what is wanted. Data is the name of a folder; leave it. {0} and {1} are sizes such as 8.8 GB.</comment>
+  </data>
+  <data name="$s_ms2godot_files_cable" xml:space="preserve">
+    <value>With a cable from a Windows PC</value>
+    <comment>Page that brings the game files onto a phone: heading of the first way.</comment>
+  </data>
+  <data name="$s_ms2godot_files_cable_steps" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>1. Connect the phone. In its USB message choose File transfer.
+2. On the PC open the phone, then Internal storage &gt; Android &gt; data &gt; {0} &gt; files.
+3. Copy the client's folder Data in there.
+4. Come back here. This page sees the files arrive.</value>
+    <comment>Page that brings the game files onto a phone: the steps of the first way. File transfer is Android's own word in its USB message; Android, data, files and Data are names of folders; {0} is the app's folder.</comment>
+  </data>
+  <data name="$s_ms2godot_files_cable_steps_second" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>1. Connect the phone. In its USB message choose File transfer.
+2. On the PC open the phone, then Internal storage &gt; Android &gt; data &gt; {0} &gt; files.
+3. Copy the other client's folder Data in there under a new name, for example Data2.
+4. Come back here. A whole folder shows as a button.</value>
+    <comment>Page that brings the game files onto a phone: the steps of the first way for the files of one server. As in cable_steps; Data2 is a name for a folder.</comment>
+  </data>
+  <data name="$s_ms2godot_files_cable_other" xml:space="preserve">
+    <value>On a Mac or on Linux use the copy script: see docs/android.md of MS2Godot.</value>
+    <comment>Page that brings the game files onto a phone: under the steps of the first way. docs/android.md is the name of a file.</comment>
+  </data>
+  <data name="$s_ms2godot_files_folder" xml:space="preserve">
+    <value>From a folder on this phone</value>
+    <comment>Page that brings the game files onto a phone: heading of the second way.</comment>
+  </data>
+  <data name="$s_ms2godot_files_folder_text" xml:space="preserve">
+    <value>Are the files on this phone, an SD card or a USB stick already? Choose their folder, and the app copies them into its own.</value>
+    <comment>Page that brings the game files onto a phone: what the second way does.</comment>
+  </data>
+  <data name="$s_ms2godot_files_folder_note" xml:space="preserve">
+    <value>Android does not hand out the folder Download itself, only a folder inside of it.</value>
+    <comment>Page that brings the game files onto a phone: a limit of Android's folder choice. Download is a folder's name.</comment>
+  </data>
+  <data name="$s_ms2godot_files_choose" xml:space="preserve" weblate-flags="max-length:30">
+    <value>Choose the folder</value>
+    <comment>Page that brings the game files onto a phone: button that opens Android's folder choice.</comment>
+  </data>
+  <data name="$s_ms2godot_files_start" xml:space="preserve" weblate-flags="max-length:30">
+    <value>Start the game</value>
+    <comment>Page that brings the game files onto a phone: button, the files are there and the game goes on.</comment>
+  </data>
+  <data name="$s_ms2godot_files_start_without" xml:space="preserve" weblate-flags="max-length:30">
+    <value>Start without them</value>
+    <comment>Page that brings the game files onto a phone: button, the game starts though needed files are missing.</comment>
+  </data>
+  <data name="$s_ms2godot_files_checking" xml:space="preserve">
+    <value>Looking at the game files...</value>
+    <comment>Page that brings the game files onto a phone: while a folder is read.</comment>
+  </data>
+  <data name="$s_ms2godot_files_closed" xml:space="preserve">
+    <value>The files are here, but Android does not let the app read them: their folder was made before the app's first start. On the PC delete the folder Data on the phone, then copy it again.</value>
+    <comment>Page that brings the game files onto a phone: the app may not open the files that were copied. Data is a folder's name.</comment>
+  </data>
+  <data name="$s_ms2godot_files_complete" xml:space="preserve">
+    <value>Every needed file is here. If the PC is still copying, wait until it is done.</value>
+    <comment>Page that brings the game files onto a phone: all needed files were found.</comment>
+  </data>
+  <data name="$s_ms2godot_files_part" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} of about {1} are here.</value>
+    <comment>Page that brings the game files onto a phone: how much is there. {0} and {1} are sizes.</comment>
+  </data>
+  <data name="$s_ms2godot_files_missing" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Missing or not complete yet: {0}</value>
+    <comment>Page that brings the game files onto a phone: {0} is a list of file names.</comment>
+  </data>
+  <data name="$s_ms2godot_files_more" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} and {1} more</value>
+    <comment>Page that brings the game files onto a phone: end of a list of file names. {0} is the list, {1} a number.</comment>
+  </data>
+  <data name="$s_ms2godot_files_can_leave" xml:space="preserve">
+    <value>Can be left out</value>
+    <comment>Page that brings the game files onto a phone: heading over the films and voices.</comment>
+  </data>
+  <data name="$s_ms2godot_files_films" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Films, {0}. Without them the game's films do not play.</value>
+    <comment>Page that brings the game files onto a phone: one of the parts that can be left out. {0} is a size.</comment>
+  </data>
+  <data name="$s_ms2godot_files_voices_english" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>English voices, {0}. Without them nobody speaks in this language.</value>
+    <comment>Page that brings the game files onto a phone: one of the parts that can be left out. {0} is a size.</comment>
+  </data>
+  <data name="$s_ms2godot_files_voices_korean" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Korean voices, {0}. Without them nobody speaks in this language.</value>
+    <comment>Page that brings the game files onto a phone: one of the parts that can be left out. {0} is a size.</comment>
+  </data>
+  <data name="$s_ms2godot_files_voices_chinese" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Chinese voices, {0}. Without them nobody speaks in this language.</value>
+    <comment>Page that brings the game files onto a phone: one of the parts that can be left out. {0} is a size.</comment>
+  </data>
+  <data name="$s_ms2godot_files_uninstall" xml:space="preserve">
+    <value>Uninstalling MS2Godot deletes the game files in its folder too.</value>
+    <comment>Page that brings the game files onto a phone: a warning.</comment>
+  </data>
+  <data name="$s_ms2godot_files_not_read" xml:space="preserve">
+    <value>The folder cannot be read. Choose it again.</value>
+    <comment>Page that brings the game files onto a phone: the chosen folder does not open.</comment>
+  </data>
+  <data name="$s_ms2godot_files_inside" xml:space="preserve">
+    <value>This folder lies inside of Data. Choose the folder Data itself or the one above it.</value>
+    <comment>Page that brings the game files onto a phone: the chosen folder is one inside of the wanted one. Data is a folder's name.</comment>
+  </data>
+  <data name="$s_ms2godot_files_nothing" xml:space="preserve">
+    <value>There are no game files in this folder. Choose the folder Data of a MapleStory 2 client or one that holds it.</value>
+    <comment>Page that brings the game files onto a phone: the chosen folder has no game files. Data is a folder's name.</comment>
+  </data>
+  <data name="$s_ms2godot_files_incomplete" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Files are missing in this folder or were not copied to their end: {0}</value>
+    <comment>Page that brings the game files onto a phone: the chosen folder lacks needed files. {0} is a list of file names.</comment>
+  </data>
+  <data name="$s_ms2godot_files_needed" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The needed files, {0}</value>
+    <comment>Page that brings the game files onto a phone: what is always copied. {0} is a size.</comment>
+  </data>
+  <data name="$s_ms2godot_files_move" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Delete each original once its copy is checked. Needs only {0} of free space.</value>
+    <comment>Page that brings the game files onto a phone: a choice that is off at first. {0} is a size.</comment>
+  </data>
+  <data name="$s_ms2godot_files_card" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Put them on the SD card. {0} are free there.</value>
+    <comment>Page that brings the game files onto a phone: a choice. {0} is a size.</comment>
+  </data>
+  <data name="$s_ms2godot_files_room" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Needs {0} of free space, {1} are free.</value>
+    <comment>Page that brings the game files onto a phone: {0} and {1} are sizes.</comment>
+  </data>
+  <data name="$s_ms2godot_files_no_room" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Needs {0} of free space, only {1} are free: {2} too little. Leave something out or make room.</value>
+    <comment>Page that brings the game files onto a phone: {0}, {1} and {2} are sizes.</comment>
+  </data>
+  <data name="$s_ms2godot_files_copy" xml:space="preserve" weblate-flags="max-length:30">
+    <value>Copy</value>
+    <comment>Page that brings the game files onto a phone: button.</comment>
+  </data>
+  <data name="$s_ms2godot_files_back" xml:space="preserve" weblate-flags="max-length:30">
+    <value>Back</value>
+    <comment>Page that brings the game files onto a phone: button.</comment>
+  </data>
+  <data name="$s_ms2godot_files_progress" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} of {1}</value>
+    <comment>Page that brings the game files onto a phone: while the files are copied. {0} and {1} are sizes.</comment>
+  </data>
+  <data name="$s_ms2godot_files_left" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>about {0} minutes left</value>
+    <comment>Page that brings the game files onto a phone: while the files are copied. {0} is a number of 2 or more.</comment>
+  </data>
+  <data name="$s_ms2godot_files_left_little" xml:space="preserve">
+    <value>about a minute left</value>
+    <comment>Page that brings the game files onto a phone: while the files are copied.</comment>
+  </data>
+  <data name="$s_ms2godot_files_file_now" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Copying {0}</value>
+    <comment>Page that brings the game files onto a phone: while the files are copied. {0} is a file name.</comment>
+  </data>
+  <data name="$s_ms2godot_files_comparing" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Comparing {0} with its original</value>
+    <comment>Page that brings the game files onto a phone: before an original is deleted. {0} is a file name.</comment>
+  </data>
+  <data name="$s_ms2godot_files_awake" xml:space="preserve">
+    <value>Keep MS2Godot open and the phone charging; the screen stays on. After a break the copy goes on where it was.</value>
+    <comment>Page that brings the game files onto a phone: while the files are copied.</comment>
+  </data>
+  <data name="$s_ms2godot_files_stop" xml:space="preserve" weblate-flags="max-length:30">
+    <value>Stop</value>
+    <comment>Page that brings the game files onto a phone: button that halts the copy.</comment>
+  </data>
+  <data name="$s_ms2godot_files_go_on" xml:space="preserve" weblate-flags="max-length:30">
+    <value>Go on</value>
+    <comment>Page that brings the game files onto a phone: button that goes on with a halted copy.</comment>
+  </data>
+  <data name="$s_ms2godot_files_stopped" xml:space="preserve">
+    <value>Stopped. What is copied stays, and the copy goes on from there.</value>
+    <comment>Page that brings the game files onto a phone: the player halted the copy.</comment>
+  </data>
+  <data name="$s_ms2godot_files_full" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The storage is full. Make {0} of room, then go on: nothing is copied twice.</value>
+    <comment>Page that brings the game files onto a phone: the copy halted. {0} is a size.</comment>
+  </data>
+  <data name="$s_ms2godot_files_gone" xml:space="preserve">
+    <value>The folder can no longer be read. Put the card or the stick back in, then go on.</value>
+    <comment>Page that brings the game files onto a phone: the copy halted.</comment>
+  </data>
+  <data name="$s_ms2godot_files_failed" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The copy of {0} failed. Go on tries it again.</value>
+    <comment>Page that brings the game files onto a phone: the copy halted. {0} is a file name.</comment>
+  </data>
+  <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
+    <value>The files are here. Some originals were not deleted: look at them before you delete them.</value>
+    <comment>Page that brings the game files onto a phone: the copy is done.</comment>
+  </data>
+  <data name="$s_ms2godot_files_replaces" xml:space="preserve">
+    <value>The app's folder holds other game files already. Copying replaces them.</value>
+    <comment>Page that brings the game files onto a phone: the copy that is about to begin overwrites files of another version.</comment>
+  </data>
+  <data name="$s_ms2godot_files_use" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Use {0}</value>
+    <comment>Page that brings the game files onto a phone: button, takes game files that are on the phone already. {0} is the end of a folder's path.</comment>
+  </data>
   <data name="$s_ms2godot_server_connect" xml:space="preserve" weblate-flags="max-length:18">
     <value>Connect</value>
     <comment>The big button of the server page before the login: connect to the chosen server.</comment>
@@ -1583,6 +1793,86 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>The game could not start itself again.</value>
     <comment>Server page: under the list, the restart failed.</comment>
+  </data>
+  <data name="$s_ms2godot_register_title" xml:space="preserve" weblate-flags="max-length:24">
+    <value>Create Account</value>
+    <comment>Login screen: the button that opens the window for a new account, and that window's title.</comment>
+  </data>
+  <data name="$s_ms2godot_register_id" xml:space="preserve" weblate-flags="max-length:20">
+    <value>ID</value>
+    <comment>New account window: name of the field for the ID the player wants to log in with.</comment>
+  </data>
+  <data name="$s_ms2godot_register_password" xml:space="preserve" weblate-flags="max-length:20">
+    <value>Password</value>
+    <comment>New account window: name of the field for the password.</comment>
+  </data>
+  <data name="$s_ms2godot_register_again" xml:space="preserve" weblate-flags="max-length:28">
+    <value>Repeat Password</value>
+    <comment>New account window: name of the second password field, for the same password again.</comment>
+  </data>
+  <data name="$s_ms2godot_register_send" xml:space="preserve" weblate-flags="max-length:16">
+    <value>Create</value>
+    <comment>New account window: the button that makes the account.</comment>
+  </data>
+  <data name="$s_ms2godot_register_id_rule" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} to {1} letters A-Z, digits, - or _</value>
+    <comment>New account window: the rule under the ID field. {0} and {1} = the fewest and the most characters.</comment>
+  </data>
+  <data name="$s_ms2godot_register_password_rule" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} to {1} letters, digits or signs, not the same as the ID</value>
+    <comment>New account window: the rule under the password field. {0} and {1} = the fewest and the most characters.</comment>
+  </data>
+  <data name="$s_ms2godot_register_sending" xml:space="preserve">
+    <value>Creating the account...</value>
+    <comment>New account window: while the server is asked.</comment>
+  </data>
+  <data name="$s_ms2godot_register_made" xml:space="preserve">
+    <value>Your account is ready. You can log in now.</value>
+    <comment>New account window: the account was made.</comment>
+  </data>
+  <data name="$s_ms2godot_register_taken" xml:space="preserve">
+    <value>This ID already has an account. Choose another one.</value>
+    <comment>New account window: refusal, somebody has this ID.</comment>
+  </data>
+  <data name="$s_ms2godot_register_id_length" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The ID needs {0} to {1} characters.</value>
+    <comment>New account window: refusal. {0} and {1} = the fewest and the most characters.</comment>
+  </data>
+  <data name="$s_ms2godot_register_id_letters" xml:space="preserve">
+    <value>The ID can only have the letters A-Z, digits, - and _.</value>
+    <comment>New account window: refusal.</comment>
+  </data>
+  <data name="$s_ms2godot_register_password_length" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The password needs {0} to {1} characters.</value>
+    <comment>New account window: refusal. {0} and {1} = the fewest and the most characters.</comment>
+  </data>
+  <data name="$s_ms2godot_register_password_letters" xml:space="preserve">
+    <value>The password can have the letters A-Z, digits and the signs of an English keyboard, with no space at either end.</value>
+    <comment>New account window: refusal. Letters with accents and letters of other scripts are not taken.</comment>
+  </data>
+  <data name="$s_ms2godot_register_password_is_id" xml:space="preserve">
+    <value>The password cannot be the same as the ID.</value>
+    <comment>New account window: refusal.</comment>
+  </data>
+  <data name="$s_ms2godot_register_not_the_same" xml:space="preserve">
+    <value>The two passwords are not the same.</value>
+    <comment>New account window: the second password field has another text than the first.</comment>
+  </data>
+  <data name="$s_ms2godot_register_not_allowed" xml:space="preserve">
+    <value>The server does not allow this ID or password.</value>
+    <comment>New account window: refusal for a reason this version of the game does not know.</comment>
+  </data>
+  <data name="$s_ms2godot_register_limited" xml:space="preserve">
+    <value>Too many tries or new accounts from your connection. Try again later.</value>
+    <comment>New account window: refusal, the server limits both per internet address.</comment>
+  </data>
+  <data name="$s_ms2godot_register_closed" xml:space="preserve">
+    <value>This server does not take new accounts right now.</value>
+    <comment>New account window: refusal, also during maintenance or when the server is full.</comment>
+  </data>
+  <data name="$s_ms2godot_register_failed" xml:space="preserve">
+    <value>The server did not answer. Try again; if the ID is taken then, your account may be ready: try to log in.</value>
+    <comment>New account window: no answer came, so it is not known whether the account was made.</comment>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Camera</value>

@@ -6,10 +6,12 @@
 # <dist dir> holds MS2Godot-<short sha>-linux-x86_64.tar.xz, MS2Godot-<short sha>-windows-x86_64.zip and, per platform,
 # gc-<platform>.txt (satori or stock: the GC the export ran with). The signed MS2Godot-<short sha>-android-arm64.apk is
 # published too when it is there; without it the notes say that this build has none (an unsigned one is never published).
+# Beside the APK go the two scripts that copy a player's own game files onto the phone, copy-game-files.bat and .sh (package.py
+# copy-scripts takes them from tools/android). When they do not pass package-check.py the release goes out without them.
 # Nothing is published when a build of a newer commit is out already.
 # The release is client-<short sha> on that commit, a pre-release that is never marked Latest: the engine release named in
-# engine/release.txt stays Latest (it is put back when GitHub moved the mark). The assets are the archives and
-# SHA256SUMS.txt. The notes list the commits since the previous client pre-release. Only the newest 5 client-* pre-releases are kept: older ones are deleted with
+# engine/release.txt stays Latest (it is put back when GitHub moved the mark). The assets are the archives, the
+# scripts and SHA256SUMS.txt. The notes list the commits since the previous client pre-release. Only the newest 5 client-* pre-releases are kept: older ones are deleted with
 # their tags. Other releases (engine-*, satori-*) are never changed, except that the engine release named in
 # engine/release.txt gets the Latest mark back.
 #
@@ -32,11 +34,21 @@ change() { if [ "${DRY_RUN:-}" = 1 ]; then printf 'dry-run:'; printf ' %q' "$@";
 archives=("MS2Godot-$short-linux-x86_64.tar.xz" "MS2Godot-$short-windows-x86_64.zip")
 for a in "${archives[@]}"; do [ -f "$dist/$a" ] || { echo "publish.sh: $dist/$a missing" >&2; exit 1; }; done
 apk=MS2Godot-$short-android-arm64.apk
+scripts=()
 if [ -f "$dist/$apk" ]; then archives+=("$apk"); else apk=; fi
 if gh release view "$tag" --repo "$repo" > /dev/null 2>&1; then
     echo "publish.sh: $tag is already published"
     exit 0
 fi
+if [ -n "$apk" ]; then
+    if python3 -I "$root/tools/release/package.py" copy-scripts "$dist" &&
+        python3 -I "$root/tools/release/package-check.py" --platform android "$dist/copy-game-files.bat" "$dist/copy-game-files.sh"; then
+        scripts=(copy-game-files.bat copy-game-files.sh)
+    else
+        echo "::error title=Android::The copy scripts do not pass the package check: this pre-release has none."
+    fi
+fi
+archives+=("${scripts[@]}")
 (cd "$dist" && sha256sum "${archives[@]}" > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
 # the previous client pre-release: the newest client-* release whose commit comes before this one
@@ -71,6 +83,10 @@ android_lines() {
     local guide=https://github.com/$repo/blob/$sha/docs/android.md
     if [ -n "$apk" ]; then
         echo "**Android (test build):** \`$apk\` is for phones and tablets with Android 10 or newer, a 64-bit ARM processor and Vulkan 1.1. It holds no game files either: you copy your own to the phone, about 14 GB. What is needed and how to set it up: [docs/android.md]($guide). Its licences: \`assets/licences\` in the APK, and [THIRD-PARTY-NOTICES.txt](https://github.com/$repo/blob/$sha/tools/release/THIRD-PARTY-NOTICES.txt)."
+        if [ "${#scripts[@]}" -gt 0 ]; then
+            echo
+            echo "The app's first page tells how to bring your game files onto the phone. Over a USB cable a script can do it too: \`copy-game-files.bat\` (Windows) or \`copy-game-files.sh\` (Linux, Mac), both below. It needs adb and copies only from your own client ([steps]($guide#put-it-on-the-phone-with-your-own-game-data))."
+        fi
     else
         echo "**Android:** this build has no APK; it could not be made. An earlier pre-release may have one ([docs/android.md]($guide))."
     fi

@@ -10,7 +10,7 @@ namespace Ms2Godot.Tests;
 /// against the client's. It opens field.tscn (args after `--`: --field XBLOCK --spawn x,y,z --dir SHOTDIR --label NAME
 /// [--view DIST [--pitch DEG]] [--hold FRAMES] [--shadow-level N] [--blur B] [--shot PNG [--keep-hdr]] [--measure-only]; the shadow option
 /// is set to N, default 3, so the sun and the player cast, and HDR is off, since its glow widens every edge on screen by
-/// about 2 units at distance 400 and the quadrature below does not remove it; --blur B sets the sun's ShadowBlur to B once the field
+/// about 2 units at distance 400 which the reference has too; --blur B sets the sun's ShadowBlur to B once the field
 /// is in (the hold and the second pair draw with it), for a sweep or a perf pair; --shot saves the settled frame with the player drawn, for a side by side with the
 /// client (--pitch sets the camera angle to the client's), and --keep-hdr leaves the option file's HDR for it, which makes the measured rise wider), waits for the load, the camera distance and a fixed settle (plus
 /// --hold frames, for a GPU profile), holds the idle at its start and pauses the tree and draws two frame pairs: the player's casters
@@ -21,12 +21,13 @@ namespace Ms2Godot.Tests;
 /// silhouette's slant add to any edge. The second pair is the field's own sun. Files: NAME_{ref,sun}_{a,b,map}.png.
 /// The client's shadow (HandleCameraFollowDirectionalLight @0x141509e60, ms2shadowclickgenerator.cpp:597-674; the light
 /// flat's NiPCFShadowTechnique 2048 map over a 4000 box; the PCFShadowMap fragment's 4x4 taps weighted (1-frac, 1, 1, frac)
-/// per axis) has a 1.953 unit texel and a 3 texel box filter: across the sun's ground direction its edge rises from 10% to
-/// 90% over 0.8 * 3 * 1.953 = 4.69 units, along it over 4.69 / |sun.y| (5.59 at Tria). The filter's own rise is the
-/// measured median 10-90% rise (step edges whose shadow side holds 90% or more for 6 units) with the reference's removed
-/// in quadrature. It checks:
-/// - the filter's rise across the sun is within 90% to 110% of the client's 4.69, and along it within 85% to 115% of
-///   4.69 / |sun.y| (the along edges are fewer);
+/// per axis) has a 1.953 unit texel and a 3 texel box filter. A straight edge square to a profile rises from 10% to 90% over
+/// 0.8 * 3 * 1.953 = 4.69 units of it, but the body's outline crosses most profiles at a slant, so the median is higher. The
+/// expected rise is therefore measured: the reference map is blurred with the client's box (<see cref="ClientBlur"/>) and its
+/// edges are read by the same rule as the field's own. A rise is the median 10-90% rise of the step edges whose shadow side
+/// holds 90% or more for 6 units. It checks:
+/// - the field's rise across the sun is within 90% to 110% of the client's, and along it within 85% to 115% (the along edges
+///   are fewer);
 /// - Field.SunShadowTexel, the map texel the blur is sized from, gives Godot's fit: 1.749 units at fov 40, 16:9, near 10,
 ///   far 4000 on a 4096 atlas, and a wider fov a larger texel;
 /// - the shape is the body's, not a widened pill: the width of the half-depth region across the sun over its length along
@@ -38,7 +39,7 @@ public partial class SunShadowFootprintCheck : Node
 {
     const int LoadFrames = 60 * 300, Settle = 90, Swap = 4, RefAtlas = 8192;
     const float Step = 0.5f, Back = 60f, Ahead = 220f, Side = 120f;
-    const float ClientRise = 0.8f * 3f * 4000f / 2048f, AcrossBand = 0.10f, AlongBand = 0.15f, MaxWidthOverLength = 0.72f, MinUmbra = 0.15f, PlateauRun = 6f;
+    const float ClientHalf = 1.5f * 4000f / 2048f, AcrossBand = 0.10f, AlongBand = 0.15f, MaxWidthOverLength = 0.72f, MinUmbra = 0.15f, PlateauRun = 6f;
     int frames, wait = -1, phase, hold, shadowLevel = 3;
     string dir = "", label = "footprint";
     float view = -1, sunBlur, blurOverride = -1;
@@ -51,7 +52,7 @@ public partial class SunShadowFootprintCheck : Node
     Node3D player;
     Camera3D cam;
     DirectionalLight3D sun;
-    Footprint reference;
+    Footprint reference, client;
 
     record struct Footprint(float Umbra, float Length, float Width, float Across, int AcrossCount, float Along, int AlongCount);
 
@@ -127,6 +128,7 @@ public partial class SunShadowFootprintCheck : Node
                 ShadowOnly(player);
                 sunBlur = blurOverride >= 0 ? blurOverride : sun.ShadowBlur;
                 atlas = (int)ProjectSettings.GetSetting("rendering/lights_and_shadows/directional_shadow/size", 4096);
+                if (GetTree().CurrentScene is Field { SunBoxOn: true }) atlas = Ms2.Formats.World.SunShadowBox.Atlas;
                 RenderingServer.DirectionalShadowAtlasSetSize(RefAtlas, true);
                 sun.ShadowBlur = 0;
                 phase = 1; wait = Swap;
@@ -138,6 +140,7 @@ public partial class SunShadowFootprintCheck : Node
                 return;
             case 2:
                 reference = Measure(shotA, GetViewport().GetTexture().GetImage(), "ref");
+                client = Read(ClientBlur(grid), "client", 0f);
                 RenderingServer.DirectionalShadowAtlasSetSize(atlas, true);
                 sun.ShadowBlur = sunBlur;
                 player.Visible = true;
@@ -205,6 +208,41 @@ public partial class SunShadowFootprintCheck : Node
                 float la = Bilinear(a, px, Lum), lb = Bilinear(b, px, Lum);
                 s[iu, iv] = float.IsNaN(la) || lb < 0.02f ? float.NaN : Mathf.Clamp(1f - la / lb, 0f, 1f);
             }
+        grid = s;
+        return Read(s, what, groundY);
+    }
+
+    float[,] grid;
+
+    /// <summary>The map blurred with the client's box: a square of <see cref="ClientHalf"/> in the light's plane, rolled by 45
+    /// degrees, which lies on the ground longer by 1 / |sun.y| along the sun.</summary>
+    float[,] ClientBlur(float[,] s)
+    {
+        const int Taps = 8;
+        int nu = s.GetLength(0), nv = s.GetLength(1);
+        float sunY = Math.Max(Math.Abs((-sun.GlobalTransform.Basis.Z).Y), 0.1f);
+        var sum = new float[nu, nv];
+        for (int t = 0; t < Taps * Taps; t++)
+        {
+            float x = ((t % Taps + 0.5f) / Taps * 2f - 1f) * ClientHalf, y = ((t / Taps + 0.5f) / Taps * 2f - 1f) * ClientHalf;
+            float du = (x + y) * Mathf.Sqrt(0.5f) / sunY / Step, dv = (x - y) * Mathf.Sqrt(0.5f) / Step;
+            int u0 = Mathf.FloorToInt(du), v0 = Mathf.FloorToInt(dv);
+            float fu = du - u0, fv = dv - v0;
+            float At(int u, int v) => u < 0 || v < 0 || u >= nu || v >= nv || float.IsNaN(s[u, v]) ? 0f : s[u, v];
+            for (int u = 0; u < nu; u++)
+                for (int v = 0; v < nv; v++)
+                    sum[u, v] += Mathf.Lerp(Mathf.Lerp(At(u + u0, v + v0), At(u + u0, v + v0 + 1), fv),
+                        Mathf.Lerp(At(u + u0 + 1, v + v0), At(u + u0 + 1, v + v0 + 1), fv), fu) / (Taps * Taps);
+        }
+        for (int u = 0; u < nu; u++) for (int v = 0; v < nv; v++) if (float.IsNaN(s[u, v])) sum[u, v] = float.NaN;
+        return sum;
+    }
+
+    Footprint Read(float[,] s, string what, float groundY)
+    {
+        int nu = s.GetLength(0), nv = s.GetLength(1);
+        string name = label + "_" + what;
+        var travel = -sun.GlobalTransform.Basis.Z;
         var all = new List<float>();
         foreach (var v in s) if (!float.IsNaN(v)) all.Add(v);
         all.Sort();
@@ -229,23 +267,19 @@ public partial class SunShadowFootprintCheck : Node
         return new Footprint(umbra, length, width, medAcross, rampAcross.Count, medAlong, rampAlong.Count);
     }
 
-    /// <summary>The field sun's filter rise against the client's, with the reference map's rise removed in quadrature.</summary>
+    /// <summary>The field sun's edges against those of the reference map under the client's filter.</summary>
     bool Verdict(Footprint own)
     {
-        static float Filter(float measured, float floor) => Mathf.Sqrt(Math.Max(measured * measured - floor * floor, 0f));
-        float across = Filter(own.Across, reference.Across), along = Filter(own.Along, reference.Along);
-        float sunY = Math.Abs((-sun.GlobalTransform.Basis.Z).Y);
-        float wantAlong = ClientRise / Math.Max(sunY, 0.1f);
-        GD.Print($"sun shadow footprint: filter rise across {across:F2} (client {ClientRise:F2}), along {along:F2} (client {wantAlong:F2})");
+        GD.Print($"sun shadow footprint: edge rise across {own.Across:F2} (client {client.Across:F2}), along {own.Along:F2} (client {client.Along:F2})");
         var fails = new List<string>();
         if (texelFail != null) fails.Add(texelFail);
         if (!measureOnly)
         {
             if (own.Umbra < MinUmbra) fails.Add($"umbra depth {own.Umbra:F3} < {MinUmbra}");
             if (own.AcrossCount < 4 || reference.AcrossCount < 4) fails.Add($"only {own.AcrossCount}/{reference.AcrossCount} step edges across the sun");
-            else if (Math.Abs(across / ClientRise - 1f) > AcrossBand) fails.Add($"rise across the sun {across:F2} not within {AcrossBand:P0} of {ClientRise:F2}");
+            else if (Math.Abs(own.Across / client.Across - 1f) > AcrossBand) fails.Add($"rise across the sun {own.Across:F2} not within {AcrossBand:P0} of {client.Across:F2}");
             if (own.AlongCount < 4 || reference.AlongCount < 4) fails.Add($"only {own.AlongCount}/{reference.AlongCount} step edges along the sun");
-            else if (Math.Abs(along / wantAlong - 1f) > AlongBand) fails.Add($"rise along the sun {along:F2} not within {AlongBand:P0} of {wantAlong:F2}");
+            else if (Math.Abs(own.Along / client.Along - 1f) > AlongBand) fails.Add($"rise along the sun {own.Along:F2} not within {AlongBand:P0} of {client.Along:F2}");
             float ratio = own.Width / Math.Max(own.Length, 1e-3f);
             if (ratio > MaxWidthOverLength) fails.Add($"width/length {ratio:F3} > {MaxWidthOverLength}");
         }

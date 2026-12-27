@@ -55,9 +55,23 @@ public sealed class NativeSweep
             if (part.Mask == null && frame < part.Frames.Length) DrawPart(layer, part, frame, part.At(frame), at);
     }
 
+    /// <summary>A piece of a picture that a mask lets through.</summary>
+    public readonly record struct Piece(Vector2[] Points, Color[] Color, Vector2[] Uvs, Texture2D Page);
+
+    /// <summary>Draws again what <see cref="DrawPart"/> has cut before.</summary>
+    public static void DrawCut(DrawLayer layer, List<Piece> cut)
+    {
+        foreach (var p in cut)
+        {
+            RenderingServer.CanvasItemAddPolygon(layer.Id, p.Points, p.Color, p.Uvs, p.Page.GetRid());
+            layer.Pages.Add(p.Page);
+        }
+    }
+
     /// <summary>One child in one frame of the clip, cut to its mask, showing <paramref name="picture"/>: a canvas that steps through the
-    /// clip itself says which frame the child's own clip is in. <paramref name="before"/> comes ahead of each piece that is drawn.</summary>
-    public static void DrawPart(DrawLayer layer, Part part, int frame, NativePicture picture, Vector2 at = default, Action before = null)
+    /// clip itself says which frame the child's own clip is in. <paramref name="before"/> comes ahead of each piece that is drawn;
+    /// <paramref name="cut"/> gets what the mask left, for <see cref="DrawCut"/>.</summary>
+    public static void DrawPart(DrawLayer layer, Part part, int frame, NativePicture picture, Vector2 at = default, Action before = null, List<Piece> cut = null)
     {
         var (xf, mul) = part.Frames[frame];
         if (mul.A <= 0) return;
@@ -85,7 +99,9 @@ public sealed class NativeSweep
                     uvs[i] = (q.Src.Position + (back * piece[i] - q.Dst.Position) / q.Dst.Size * q.Src.Size) / size;
                 if (at != Vector2.Zero) for (int i = 0; i < piece.Length; i++) piece[i] += at;
                 before?.Invoke();
-                RenderingServer.CanvasItemAddPolygon(layer.Id, piece, new[] { mul * q.Mul }, uvs, q.Tex.GetRid());
+                Color[] color = [mul * q.Mul];
+                RenderingServer.CanvasItemAddPolygon(layer.Id, piece, color, uvs, q.Tex.GetRid());
+                cut?.Add(new Piece(piece, color, uvs, q.Tex));
                 layer.Pages.Add(q.Tex);
             }
         }

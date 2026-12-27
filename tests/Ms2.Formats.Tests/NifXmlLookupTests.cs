@@ -160,6 +160,27 @@ public class NifXmlLookupTests
         Assert.That(calls, Is.EqualTo(0), "valid shipped copy must not read user://settings.cfg or user://nifxml");
     }
 
+    /// <summary>A write that broke off, and the file of an older version, both begin as a good one does.</summary>
+    [TestCase(null, true)]
+    [TestCase(200, true)]
+    [TestCase(600, false)]
+    [TestCase(900, true)]
+    public void TheCarriedFileReplacesAShortOrOlderOne(int? there, bool written)
+    {
+        static byte[] Nif(int length) => System.Text.Encoding.ASCII.GetBytes(ValidNif.PadRight(length));
+        Assert.That(ValidNif, Has.Length.LessThan(200));
+        string at = Path.Combine(tmpDir, "own", "nifxml", "nif.xml");
+        if (there is { } length)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(at));
+            File.WriteAllBytes(at, Nif(length));
+            Assert.That(NifXmlLookup.IsValidNifXml(at), "its header says nothing of the rest");
+        }
+        Assert.That(NifXmlLookup.Carry(at, new MemoryStream(Nif(600))), Is.EqualTo(written));
+        Assert.That(File.ReadAllBytes(at), Is.EqualTo(Nif(600)));
+        Assert.That(Directory.GetFiles(Path.GetDirectoryName(at)), Has.Length.EqualTo(1));
+    }
+
     [Test]
     public void BundledPathPrefersSubmoduleThenShippedElseNull()
     {

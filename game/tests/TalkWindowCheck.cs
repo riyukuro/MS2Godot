@@ -58,6 +58,7 @@ public partial class TalkWindowCheck : Node
     public override async void _Ready()
     {
         if (Arg("--size")?.Split('x') is [var w, var h]) size = new Vector2I(int.Parse(w), int.Parse(h));
+        Ui.Native.LetterLine.AsTheMovies = !OS.GetCmdlineUserArgs().Contains("--texts");
         if ((shotDir = Arg("--shot-dir")) != null) Directory.CreateDirectory(shotDir);
         ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
         ScreenMode.UseWindowPixels(GetWindow());

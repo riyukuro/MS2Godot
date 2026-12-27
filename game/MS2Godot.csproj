@@ -60,6 +60,11 @@
   <ItemGroup>
     <EmbeddedResource Include="../engine/release.txt" LogicalName="engine-release.txt" />
   </ItemGroup>
+  <!-- An Android app has no folder beside it for nif.xml and its licence (scripts/SetupScreen.cs). -->
+  <ItemGroup Condition="'$(GodotTargetPlatform)' == 'android'">
+    <EmbeddedResource Include="../external/nifxml/nif.xml" LogicalName="nifxml/nif.xml" />
+    <EmbeddedResource Include="../external/nifxml/LICENSE" LogicalName="nifxml/LICENSE" />
+  </ItemGroup>
   <!-- Stamp public repo owner/name (read from ../README.md) and commit unix time for the daily update check (scripts/UpdateCheckHost.cs). -->
   <Target Name="Ms2UpdateMetadata" BeforeTargets="GetAssemblyAttributes">
     <Exec Command="git show -s --format=%ct HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" WorkingDirectory="$(MSBuildProjectDirectory)">

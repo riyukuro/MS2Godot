@@ -61,12 +61,13 @@ public partial class HudScene
             playerInfo?.RebindSlots();
             for (int option = 9; option <= 13; option++) NotifyGameOptionInput(option);
         };
-        var m = keySettingSelectMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        var m = keySettingSelectMovie = NewKeySettingSelectView(c);
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (keySettingSelectMovie == m) keySettingSelectMovie = null;
+            if (keySettingSelect != c || keySettingSelectMovie is not { } open) return;
+            keySettingSelectMovie = null;
+            open.Host.Unload();
+            open.QueueFree();
         };
         uiRoot.AddChild(m);
     }
