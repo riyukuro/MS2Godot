@@ -200,11 +200,12 @@ public class SceneTitleTests
         var m = new PhoneMetrics(new PhoneScreen(at[0], at[1], dpi, at[0] / 24, 0, 0, at[1] / 40), PhoneLoginWindow.LayoutWidth, text);
         double scale = Math.Max(1, m.Foot / SceneTitleWindow.ButtonHigh);
         var form = PhoneLoginWindow.FormTop(m);
-        var s = new Screen(at[0], at[1], room: new SceneTitleRoom(scale, m.SafeLeft, m.SafeTop, at[0] - m.SafeRight, at[1] - m.SafeBottom, form));
+        var s = new Screen(at[0], at[1], room: new SceneTitleRoom(scale, m.SafeLeft, m.SafeTop, at[0] - m.SafeRight, at[1] - m.SafeBottom, form, PhoneLoginWindow.FormLeft(m)));
         s.Frames(60);
         s.C.FailConnect();
         var win = s.Native.Window;
-        double formLeft = (at[0] - Math.Min(m.S(1500), m.SafeRight - m.SafeLeft)) / 2.0;
+        double formLeft = PhoneLoginWindow.FormLeft(m);
+        Assert.That(win.Places.Count, Is.EqualTo(3), "the exit, the options and the way back");
         for (int i = 0; i < win.Places.Count; i++)
         {
             var p = win.Places[i];
@@ -230,5 +231,26 @@ public class SceneTitleTests
         Assert.That(win.TakeMarks(), Is.EqualTo(PlacedMarks.Own), "drawn at once");
         win.FormAt = form;
         Assert.That(win.LogoShows, Is.True, "the keyboard went");
+    }
+
+    /// <summary>A small screen with a wide cut-out has no room for two of a finger's size beside the form: they stand over each other.</summary>
+    [Test]
+    public void ButtonsThatDoNotFitBesideTheFormStandOverEachOther()
+    {
+        var m = new PhoneMetrics(new PhoneScreen(1280, 720, 312, 110), PhoneLoginWindow.LayoutWidth);
+        double scale = m.Foot / SceneTitleWindow.ButtonHigh;
+        var s = new Screen(1280, 720, room: new SceneTitleRoom(scale, m.SafeLeft, m.SafeTop, 1280 - m.SafeRight, 720 - m.SafeBottom, PhoneLoginWindow.FormTop(m), PhoneLoginWindow.FormLeft(m)));
+        s.Frames(60);
+        s.C.FailConnect();
+        var win = s.Native.Window;
+        Assert.That(win.Places.Count, Is.EqualTo(3));
+        var taken = win.Taken;
+        for (int i = 0; i < 3; i++)
+        {
+            var p = win.Places[i];
+            Assert.That(p.Right * scale, Is.LessThanOrEqualTo(PhoneLoginWindow.FormLeft(m)));
+            Assert.That((p.X, p.Bottom), Is.EqualTo((win.Places[0].X, win.Places[0].Bottom - i * SceneTitleWindow.ButtonHigh)));
+            Assert.That(p.X >= taken.X && p.Y >= taken.Y && p.Right <= taken.X + taken.Width && p.Bottom <= taken.Y + taken.Height, Is.True, "the screen takes the finger on it");
+        }
     }
 }

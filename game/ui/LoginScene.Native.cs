@@ -69,7 +69,7 @@ public partial class LoginScene
         if (!PhoneChosen) return null;
         var m = PhoneUi.MetricsFor(GetWindow(), PhoneLoginWindow.LayoutWidth);
         return new SceneTitleRoom(Math.Max(1, m.Foot / SceneTitleWindow.ButtonHigh), m.SafeLeft, m.SafeTop, m.Screen.Width - m.SafeRight, m.Screen.Height - m.SafeBottom,
-            PhoneLoginWindow.FormTop(m));
+            PhoneLoginWindow.FormTop(m), PhoneLoginWindow.FormLeft(m));
     }
 
     /// <summary>The parts beside the form again in the look or for the screen of now, coming in as at the start; not while a login has

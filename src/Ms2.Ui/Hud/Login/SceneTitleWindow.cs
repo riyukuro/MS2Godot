@@ -3,8 +3,8 @@ namespace Ms2.Ui.Hud;
 public enum SceneTitleSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, Exit, Option, Prev }
 
 /// <summary>A phone's screen for the title: how much larger the buttons and marks are than on a PC, the edges nothing may stand on, and
-/// where the form begins that the logo stays above, all in pixels.</summary>
-public readonly record struct SceneTitleRoom(double Scale, double Left, double Top, double Right, double Bottom, double Form);
+/// where the form begins that the logo stays above and the buttons beside, all in pixels.</summary>
+public readonly record struct SceneTitleRoom(double Scale, double Left, double Top, double Right, double Bottom, double Form, double FormLeft);
 
 /// <summary>
 /// The login screen's own parts, over the whole of it: where the logo, the marks and the buttons stand (SceneLogin of uiscenelogin.gfx,
@@ -101,26 +101,28 @@ public sealed class SceneTitleWindow : PlacedWindow
         {
             if (!View.Usable) return default;
             var (x, y) = Buttons;
-            int rows = Room != null && View.Prev ? 2 : 1, row = (View.Exit ? 1 : 0) + (View.Option ? 1 : 0) + (View.Prev && rows == 1 ? 1 : 0);
-            return (x, y - (rows - 1) * ButtonHigh, Math.Max(row, rows - 1) * ButtonWide * ButtonScale, rows * ButtonHigh * ButtonScale);
+            int count = (View.Exit ? 1 : 0) + (View.Option ? 1 : 0) + (View.Prev ? 1 : 0), rows = Math.Max(1, (count + InRow - 1) / InRow);
+            return (x, y - (rows - 1) * ButtonHigh, Math.Min(count, InRow) * ButtonWide * ButtonScale, rows * ButtonHigh * ButtonScale);
         }
     }
+
+    /// <summary>How many buttons stand side by side; on a phone those that fit beside the form, and the others over them.</summary>
+    int InRow => Room is { } r ? Math.Clamp((int)((r.FormLeft / Scale - Buttons.X) / ButtonWide), 1, 2) : 3;
 
     protected override void Lay(PlaceList into)
     {
         var (x, y) = Buttons;
+        int at = 0;
         Add(SceneTitleSpot.Exit, View.Exit);
         Add(SceneTitleSpot.Option, View.Option);
-        // a phone's form leaves room for two beside it
-        if (Room != null) (x, y) = (Buttons.X, y - ButtonHigh);
         Add(SceneTitleSpot.Prev, View.Prev);
 
         // one that is not there takes no room
         void Add(SceneTitleSpot part, bool shows)
         {
             if (!shows || !View.Shown) return;
-            into.Add((int)part, 0, x, y, ButtonWide * ButtonScale, ButtonHigh * ButtonScale);
-            x += ButtonWide * ButtonScale;
+            into.Add((int)part, 0, x + at % InRow * ButtonWide * ButtonScale, y - at / InRow * ButtonHigh, ButtonWide * ButtonScale, ButtonHigh * ButtonScale);
+            at++;
         }
     }
 
