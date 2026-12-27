@@ -28,22 +28,24 @@ public partial class HudScene
             return;
         }
         if (phoneNotices.Idle(entity)) return;
-        m.FitTo(phoneNotices.Place(entity, NoticeRoomNow(m)));
+        m.FitTo(phoneNotices.Place(entity, NoticeRoomNow(m, Settings.TextSize / 100.0, DungeonLobbyOpen ? phoneLobbyBottom : 0f)));
     }
 
-    NoticeRoom NoticeRoomNow(MovieDialog m)
+    /// <param name="over">The lowest pixel of what the scene itself has at the middle of the upper edge.</param>
+    NoticeRoom NoticeRoomNow(MovieDialog m, double textScale, float over)
     {
         var screen = PhoneUi.ScreenOf(GetWindow());
-        var (left, right, over, floor) = FreeAbove(screen);
-        return NoticeRoom.Of(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over, floor, left, right);
+        var (left, right, top, floor) = FreeAbove(screen, over);
+        return NoticeRoom.Of(screen, textScale, m.PcPlace.Scale, top, floor, left, right);
     }
 
     /// <summary>What of a phone's screen is free for what comes in over the game: the edges of what stands beside it, the lowest pixel
     /// of what hangs from the upper edge, the highest of what stands below.</summary>
-    (float Left, float Right, float Over, float Floor) FreeAbove(PhoneScreen screen)
+    /// <param name="over">The lowest pixel of what the scene itself has at the middle of the upper edge.</param>
+    (float Left, float Right, float Over, float Floor) FreeAbove(PhoneScreen screen, float over)
     {
-        float left = screen.Left, right = screen.Width - screen.Right, over = Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom);
-        float floor = screen.Height - TouchDisplay.Keyboard(GetViewport());
+        float left = screen.Left, right = screen.Width - screen.Right, floor = screen.Height - TouchDisplay.Keyboard(GetViewport());
+        over = Mathf.Max(over, Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom));
         if (touchPlaced && !PhoneWindows.Covers)    // a phone's window hides them all
         {
             foreach (var part in BesideNotices)

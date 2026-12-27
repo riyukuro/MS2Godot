@@ -91,6 +91,18 @@ public sealed class NativeSweep
         }
     }
 
+    /// <summary>The clip without end in layers of its own under <paramref name="under"/>, a mask of many pieces with it (made once: the
+    /// layers stay). With <paramref name="add"/> every part is added.</summary>
+    public void Run(NativeWindowCanvas canvas, DrawLayer under, bool add = false)
+    {
+        foreach (var part in Parts)
+        {
+            var to = under;
+            if (part.Stencil != null) FillStencil(to = canvas.NewLayer(under), part.Stencil);
+            Draw(canvas.NewLayer(to, add || part.Add), only: part);
+        }
+    }
+
     /// <summary>Issues every frame into <paramref name="layer"/>, moved by <paramref name="at"/>; with <paramref name="add"/> only the
     /// parts of that blend mode, with <paramref name="child"/> only the child of that name, with <paramref name="only"/> that part.
     /// <paramref name="start"/> is the second the clip begins at.</summary>
