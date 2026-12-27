@@ -21,6 +21,8 @@ public sealed partial class PhoneMeratMarketWindow
         int count = p.ShownCount + p.Second.Count;
         if (count == 0)
         {
+            // before a seller is chosen nothing is on its way
+            if (p.Kind == MarketPageKind.Saved && p.Seller < 0 && p.Sellers.Count > 0) return;
             Empty(room, !p.Filled ? T(WaitLabel) : p.Empty.Length > 0 ? T(p.Empty) : T(p.Kind == MarketPageKind.Search ? "$s_meratmarket_text_empty_search" : "$s_meratmarket_text_empty_sales"));
             return;
         }
@@ -163,7 +165,7 @@ public sealed partial class PhoneMeratMarketWindow
         var (note, color) = Note(r);
         if (r.DrawnUntil.Length > 0) note += "  " + r.DrawnUntil;
         Kit.Put(card, PhoneMarkup.Text(note), M.S(36), color, x, box.Bottom - g - M.S(64) - line / 2, room, cut: true);
-        if (r.MustDraw) Kit.Put(card, PhoneMarkup.Text(T(DrawLabel(r))), M.S(40), PhoneKit.Yellow, right, box.Bottom - g - M.S(32), room, align: PhoneAlign.Right);
+        if (View.MustDraw(r)) Kit.Put(card, PhoneMarkup.Text(T(DrawLabel(r))), M.S(40), PhoneKit.Yellow, right, box.Bottom - g - M.S(32), room, align: PhoneAlign.Right);
         else if (!r.Gone) PutPrices(card, r, right, box.Bottom - g - M.S(32), x);
     }
 
@@ -269,7 +271,6 @@ public sealed partial class PhoneMeratMarketWindow
                 break;
             case MarketPageKind.Basket:
                 cells.Add(new("tick all", (View.AllTicked ? "\u2713 " : "") + PhoneMarkup.Text(T("$s_meratmarket_check_selectall")), View.PickTickAll, p.Rows.Count > 0 ? null : T(p.Empty.Length > 0 ? p.Empty : "$s_meratmarket_text_empty_sales"), Look: View.AllTicked ? PhoneLook.CellOn : PhoneLook.Grey));
-                if (View.Gifts) cells.Add(new("gift ticked", Btn("gift"), () => View.PickBuyTicked(true), NoneTicked(p)));
                 break;
         }
         cells.Add(new("figure", T(Preview), OpenFigure));
@@ -284,7 +285,7 @@ public sealed partial class PhoneMeratMarketWindow
         var foot = FootOf(goods);
         bool turns = Turns(p);
         var cells = Actions(p);
-        if (p.Kind == MarketPageKind.Basket) cells.Add(new("buy ticked", Btn("buy"), () => View.PickBuyTicked(false), NoneTicked(p), Look: PhoneLook.Yellow));
+        if (p.Kind == MarketPageKind.Basket) cells.Add(new("buy ticked", Btn("buy"), () => View.PickBuyTicked(), NoneTicked(p), Look: PhoneLook.Yellow));
         if (cells.Count > 0) Kit.ButtonRow(goods.Parts, "foot", turns ? foot with { W = foot.W - TurnWidth - M.Gap } : foot, cells, M.S(40));
         if (turns) BuildTurn(goods, foot, p.Number, p.CanTurn(-1), p.CanTurn(1), on => View.PickPage(on ? 1 : -1), T("$s_ms2godot_mail_first_page"), T("$s_ms2godot_mail_last_page"));
     }

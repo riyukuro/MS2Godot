@@ -37,6 +37,7 @@ public sealed class MarketBillView : WindowView
         (Kind, Rows, CanGift, Count, Extra) = (p.Type, p.Rows, p.Type == 1 && p.Gift, count, p.Extra);
         (this.notice, this.giftNotice) = (notice, giftNotice);
         Gifting = false;
+        shown = Clock();
         Moved(BillChange.All);
     }
 
@@ -82,7 +83,20 @@ public sealed class MarketBillView : WindowView
     /// <summary>A row that nobody can be given is greyed out on the gift's page.</summary>
     public bool Greyed(MarketBillRow r) => Gifting && !r.EnableGift;
 
-    public void PickBuy() { if (!Gifting) Tell("onClickBuy"); }
+    /// <summary>The seconds that go by.</summary>
+    public Func<double> Clock = static () => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+    const double Seen = 0.6;
+    double shown;
+    /// <summary>A press belongs to this page and is not the second of a quick two, the first of which opened it. Each press too early waits anew.</summary>
+    bool Meant()
+    {
+        double now = Clock();
+        if (now - shown >= Seen) return true;
+        shown = now;
+        return false;
+    }
+
+    public void PickBuy() { if (!Gifting && Meant()) Tell("onClickBuy"); }
     public void PickGift() { if (CanGift && !Gifting) Turn(true); }
     /// <summary>From the gift's page back to the bill, what was written stays.</summary>
     public bool LeaveGift()
@@ -91,12 +105,12 @@ public sealed class MarketBillView : WindowView
         Turn(false);
         return true;
     }
-    public void PickGive() { if (Gifting) Tell("onClickGiftOk", Name, Message); }
+    public void PickGive() { if (Gifting && Meant()) Tell("onClickGiftOk", Name, Message); }
 
     void Turn(bool gift)
     {
         Leave();
-        Gifting = gift;
+        (Gifting, shown) = (gift, Clock());
         // the window has its height before the controller asks whether it stands on the stage
         Moved(BillChange.All);
         Tell("onChangeMode", gift);

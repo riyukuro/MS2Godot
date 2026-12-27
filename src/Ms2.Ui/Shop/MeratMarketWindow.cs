@@ -9,7 +9,7 @@ public enum MeratSpot
     Tab, StarShop, Shop, ShopRow, Search, Magnifier, BuyMerets,
     Category, Refresh, Sort, SortRow, Job, JobRow, Gender, First, Before, Next, Number,
     Offer, Needs, Buy, Buy2, ToBasket, Estimate, Recipe, Inside, Save, House, Report, Extra, Luck, Banner,
-    TickAll, Tick, Remove, BuyTicked, GiftTicked,
+    TickAll, Tick, Remove, BuyTicked,
     StopSale, Resale, Delete, NewDesign, Collect, History, Seller, SellerOff,
     Turn, Model, Coloring, BuyWorn, OwnClothes, Bare, Skin, Pose, Ground, Worn, WornOff, Play, Rewind, Seek, HouseShown,
 }
@@ -268,7 +268,8 @@ public sealed partial class MeratMarketWindow : PlacedWindow
         else if (r.HasInside) Put(into, MeratSpot.Inside, i, bx, by + 26, 24, 24, Thing(r));
         else if (!r.Premium && View.HasDesigners) Put(into, MeratSpot.Save, i, bx, by + 26, 24, 24, Thing(r));
         if (!r.Premium) Put(into, MeratSpot.Report, i, bx, by + 52, 24, 24, Thing(r));
-        if (!r.Gone) Put(into, MeratSpot.Buy, i, x + 3, y + 143, 144, 38, PriceThing(r), !View.CanBuy(r));
+        // under the cover of a trophy the button keeps its look; a press on it does nothing
+        if (!r.Gone) Put(into, MeratSpot.Buy, i, x + 3, y + 143, 144, 38, PriceThing(r), !View.CanBuy(r) && !r.Locked);
         if (r.Locked) Put(into, MeratSpot.Needs, i, x, y, TileWidth, TileHeight, Thing(r), pad: false, finger: false);
     }
 
@@ -277,7 +278,7 @@ public sealed partial class MeratMarketWindow : PlacedWindow
         Put(into, MeratSpot.Offer, i, x, y, CardWidth, CardHeight, Thing(r));
         if (r.Extra.Length > 0) Put(into, MeratSpot.Extra, i, x + 342, y + 11, 185, 31, Thing(r));
         if (r.Gone) return;
-        if (r.MustDraw) Put(into, MeratSpot.Luck, i, x + 340, y + 232, 188, 60, PriceThing(r), !View.CanBuy(r));
+        if (View.MustDraw(r)) Put(into, MeratSpot.Luck, i, x + 340, y + 232, 188, 60, PriceThing(r), !View.CanBuy(r));
         else Put(into, MeratSpot.Buy, i, x + 340, y + 232, 189, 60, PriceThing(r), !View.CanBuy(r));
     }
 
@@ -298,6 +299,9 @@ public sealed partial class MeratMarketWindow : PlacedWindow
         Put(into, MeratSpot.Delete, i, x + 1020, y + 9, 22, 23, thing);
     }
 
+    /// <summary>How wide the box and the words of "all" are together: they end before the buy button.</summary>
+    public double TickAllWidth { get; set; } = 90;
+
     /// <summary>What stands around the offers of a page.</summary>
     void LayAround(PlaceList into, MarketPage p)
     {
@@ -308,10 +312,8 @@ public sealed partial class MeratMarketWindow : PlacedWindow
                 break;
             case MarketPageKind.Cards or MarketPageKind.Sets: LayTurns(into, p, CardsX + CardsWidth / 2, PageY + 617); break;
             case MarketPageKind.Basket:
-                Put(into, MeratSpot.TickAll, 0, PageX + 790, PageY + 27, 120, 24, off: p.Rows.Count == 0);
-                bool gifts = View.Gifts;
-                Put(into, MeratSpot.BuyTicked, 0, PageX + (gifts ? 749 : 918), PageY + 8, 169, 60);
-                if (gifts) Put(into, MeratSpot.GiftTicked, 0, PageX + 918, PageY + 8, 169, 60);
+                Put(into, MeratSpot.TickAll, 0, PageX + 906 - TickAllWidth, PageY + 27, TickAllWidth, 24, off: p.Rows.Count == 0);
+                Put(into, MeratSpot.BuyTicked, 0, PageX + 918, PageY + 8, 169, 60);
                 break;
             case MarketPageKind.MyShop:
                 Put(into, MeratSpot.NewDesign, 0, PageX + 443, PageY + 593, 209, 60);

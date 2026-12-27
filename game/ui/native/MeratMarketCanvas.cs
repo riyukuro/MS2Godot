@@ -26,7 +26,7 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
     const int Custom = 5, OfPremium = 0, OfSpecial = 10, OfDesigner = 20, NewBoard = 5, NothingFound = 10, StoppedLine = 10, Examined = 20, NoRed = 5;
     const double CategoryWide = 137, RadioWide = 116, ExtraWide = 70, SmallIcon = 25;
     static readonly StringName NodeName = "MeratMarketCanvas";
-    static readonly Transform2D LineTag = Scaled(0.7, 0.7);
+    static readonly Transform2D TileTag = Scaled(0.85, 0.85), LineTag = Scaled(0.7, 0.7);
     static readonly string[] tags = ["None", "New", "Hot", "Event", "Sale", "Special"];
     static readonly Func<string, string, bool> bare = static (n, _) => n == null, lit = static (n, _) => n == "m_selected", noArrow = static (n, _) => n is not "m_foldArrow", noColor = static (n, _) => n == null, slotLight = static (_, c) => c == "export_slot_over";
 
@@ -62,7 +62,9 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
     static string SymbolOf(MarketCategory c) => c.Symbol.Length == 0 ? null : c.Symbol.StartsWith(My, StringComparison.Ordinal) ? c.Symbol : My + "_" + c.Symbol;
     static string BoardOf(MarketRow r) => My + "_limited_" + r.Ground;
     static NativePicture OwnGround(NativePictures p) => p.Part(OwnPage, "ground", ownParts, 0, Transform2D.Identity);
-    static NativePicture SaleStateOf(NativePictures p, int look) => ChildAt(p, OwnLine + "/m_saleState", "m_bg", look);
+    const float StateWidth = 63, StateGround = 25;
+    /// <summary>The ground of a listing's state, as wide as the words on it need.</summary>
+    static NativePicture SaleStateOf(NativePictures p, int look, float width = StateWidth) => p.Get(OwnLine + "/m_saleState/m_bg", look, Scaled(width / StateGround, 1));
     static readonly string[] boards = [My + "_limited_bg1", My + "_limited_bg2"];
 
     /// <summary>A named child of a symbol in its place, and the text field in it.</summary>
@@ -95,7 +97,7 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
         AskStretched(p, Extra, 185 / ExtraWide);
         AskStretched(p, CheckBox, 156 / CheckBoxWide); AskStretched(p, CheckBox, 1);
         for (int i = 1; i <= MeratMarketWindow.Poses; i++) p.Get(PoseIcon + i.ToString(CultureInfo.InvariantCulture));
-        for (int i = 1; i < tags.Length; i++) { TagOf(p, i, Transform2D.Identity); TagOf(p, i, LineTag); }
+        for (int i = 1; i < tags.Length; i++) { TagOf(p, i, TileTag); TagOf(p, i, LineTag); }
         foreach (string s in boards) p.Get(s);
         foreach (string card in new[] { HomeCard, SetCard })
         {
@@ -132,6 +134,8 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
     protected override void Make()
     {
         base.Make();
+        var tick = Named(pics.Get(CheckBox), TextField);
+        win.TickAllWidth = tick.Rect.Position.X + TextWidth(tick, assets.Str("$s_meratmarket_check_selectall")) + 4;
         counts = NewLayer();
         thumb = NewPart(SliderThumb, 0, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(MeratMarketWindow.GroundX + 2.85, ThumbY)));
         seekThumb = NewPart(SeekThumb, 0, p => DrawPicture(p.Layer, pics.Get(p.Symbol, p.Frame), At(SeekThumbX, MeratMarketWindow.SeekY)));
@@ -231,7 +235,7 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
         string s = assets.Str("$s_meratmarket_title_basket");
         DrawText(back, title, s, Page);
         // the notice stands behind the title, whatever that is long
-        float from = Math.Max(notice.Rect.Position.X, title.Rect.Position.X + TextWidth(title, s) + 10), to = (float)(win.PlaceOf(MeratSpot.TickAll, 0)?.X - MeratMarketWindow.PageX ?? 790) - 6;
+        float from = Math.Max(notice.Rect.Position.X, title.Rect.Position.X + TextWidth(title, s) + 2), to = (float)(win.PlaceOf(MeratSpot.TickAll, 0)?.X - MeratMarketWindow.PageX ?? 790) - 6;
         DrawRich(back, notice with { Rect = new Rect2(from, notice.Rect.Position.Y, to - from, notice.Rect.Size.Y) }, assets.Str("$s_meratmarket_text_basket_notice"), Page, shrinks: true);
     }
 
@@ -298,7 +302,6 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
             case MeratSpot.TickAll: return new(CheckBox, "$s_meratmarket_check_selectall") { Wide = CheckBoxWide, Selected = view.AllTicked };
             case MeratSpot.Tick: return new(Tick) { Selected = win.RowOf(i)?.Picked == true };
             case MeratSpot.BuyTicked: return new(BigB, "$s_meratmarket_btn_buy");
-            case MeratSpot.GiftTicked: return new(BigB, "$s_meratmarket_btn_gift");
             case MeratSpot.StopSale: return new(SaleStop, "$s_meratmarket_btn_stopsale");
             case MeratSpot.Resale: return new(SaleNow, "$s_meratmarket_btn_resale");
             case MeratSpot.NewDesign: return new(BigA, "$s_meratmarket_btn_addnewitem");
@@ -414,8 +417,8 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
         }
         DrawRich(v.Over, Text(Tile, "m_itemName"), r.Name, at, middle: true, shrinks: true);
         if (r.Gone) DrawRich(v.Over, Text(Tile, "m_soldout", TextField), assets.Str(r.LimitReached || r.Premium ? "$s_meratmarket_btn_soldout_premium" : "$s_meratmarket_btn_soldout"), at, shrinks: true);
-        else DrawPrices(v.Over, Price, r, at + At(3, 143), !view.CanBuy(r));
-        DrawTag(v, r, at + At(0, 1), Transform2D.Identity);
+        else DrawPrices(v.Over, Price, r, at + At(3, 143), !view.CanBuy(r) && !r.Locked);
+        DrawTag(v, r, at + At(0, 1), TileTag);
         if (!r.Locked) return;
         var cover = Only(pics, Tile, "m_requireTrophy");
         DrawPicture(v.Over, cover, at);
@@ -456,13 +459,18 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
         int look = r.State == MarketRow.Stopped ? StoppedLine : 0;
         DrawPicture(v.Under, ChildAt(pics, OwnLine, "m_bg", look), Vector2.Zero);
         DrawItem(v, r, At(12, 13), own: true);
-        DrawText(v.Over, Text(OwnLine, "m_itemName"), r.Name, Vector2.Zero);
         DrawRich(v.Over, Text(OwnLine, "m_period"), r.Period, Vector2.Zero, shrinks: true);
         DrawRich(v.Over, Text(OwnLine, "m_price"), r.SalePrice, Vector2.Zero, shrinks: true);
         DrawRich(v.Over, Text(OwnLine, "m_sellCount"), r.Sold, Vector2.Zero, shrinks: true);
         var at = pics.PlaceOf(OwnLine, "m_saleState") ?? Vector2.Zero;
-        DrawPicture(v.Over, SaleStateOf(pics, look), at);
+        // a long state makes its ground wider, and the name begins behind it
         var t = Text(OwnLine + "/m_saleState", TextField);
-        DrawTextWithin(v.Over, t, Words(r.StateText), at, t.Rect.Size.X - 4);
+        string state = Words(r.StateText);
+        float more = MathF.Ceiling(Math.Clamp(TextWidth(t, state) + 8 - StateWidth, 0, StateWidth * 2));
+        DrawPicture(v.Over, SaleStateOf(pics, look, StateWidth + more), at);
+        t = t with { Rect = new Rect2(t.Rect.Position, t.Rect.Size + At(more, 0)) };
+        DrawTextWithin(v.Over, t, state, at, t.Rect.Size.X - 4);
+        var name = Text(OwnLine, "m_itemName");
+        DrawText(v.Over, name with { Rect = new Rect2(name.Rect.Position + At(more, 0), name.Rect.Size - At(more, 0)) }, r.Name, Vector2.Zero);
     }
 }

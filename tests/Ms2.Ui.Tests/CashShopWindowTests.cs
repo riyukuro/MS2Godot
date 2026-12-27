@@ -48,8 +48,9 @@ public class CashShopWindowTests
                         ShowBox = b => { Asks = b; Boxes.Add(b.Msg); },
                     };
                     c.SetParam(p);
-                    Bill = new ProgressHand(c, model, phone, () => { var h = new MarketBillWindowHost(c); return (h, h.Window); },
-                        kit => { var page = new PhoneMarketBillWindow(kit); return (page, new PhoneMarketBillHost(c, page)); }, screen, text);
+                    Bill = null;        // a new bill has its own time
+                    Bill = new ProgressHand(c, model, phone, () => { var h = new MarketBillWindowHost(c); h.Window.View.Clock = () => Bill?.Now ?? 0; return (h, h.Window); },
+                        kit => { var page = new PhoneMarketBillWindow(kit); page.View.Clock = () => Bill?.Now ?? 0; return (page, new PhoneMarketBillHost(c, page)); }, screen, text);
                 },
             };
             Shop = new ProgressHand(C, model, phone, () => { var h = new CashShopWindowHost(C); return (h, h.Window); },
@@ -81,7 +82,7 @@ public class CashShopWindowTests
             Shop.Run(0.5);
             Shop.Tap("buy");
         }
-        public void Buy() { if (phone) Bill.Tap("buy"); else Bill.Click(BillSpot.Buy); }
+        public void Buy() { Bill.Run(0.7); if (phone) Bill.Tap("buy"); else Bill.Click(BillSpot.Buy); }
         public MarketBillView BillView => phone ? ((PhoneMarketBillWindow)Bill.Page).View : ((MarketBillWindow)Bill.Pc).View;
         public CashShopView View => C.Native;
         public string[] Out => Sent.Select(static p => { var w = new ByteWriter(); p.Write(w); return Convert.ToHexString(w.Buffer, 0, w.Length); }).ToArray();

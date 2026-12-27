@@ -48,6 +48,8 @@ sealed class ProgressHand
     readonly PhoneScreen? screen;
     readonly double text;
     double now;
+    /// <summary>The seconds this hand let go by.</summary>
+    public double Now => now;
     UiHost host;
     PhoneProgressHost pageHost;
     Player player;
@@ -99,12 +101,16 @@ sealed class ProgressHand
     public void Close() => unload();
     public void Reopen(bool phone) => Open(phone);
 
+    /// <summary>What the scene does each frame beside the window.</summary>
+    public Action Each;
+
     public void Run(double seconds)
     {
         for (double t = 0; t < seconds - 1e-9; t += 1 / 60.0)
         {
             now += 1 / 60.0;
             player.Tick();
+            Each?.Invoke();
             // the host runs its window, and the opening and the closing
             if (((NativeWindowHost)PcHost ?? pageHost) is { Running: true } drawn) drawn.Advance(1 / 60.0);
         }

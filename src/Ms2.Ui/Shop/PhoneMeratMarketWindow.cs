@@ -107,8 +107,8 @@ public sealed partial class PhoneMeratMarketWindow : PhoneProgressWindow
         if (first || goods.Hidden != open || left.Hidden != alone || goods.Box != list)
         {
             (left.Hidden, goods.Hidden, figure.Hidden, offer.Hidden, goods.Box) = (alone, open, !open, !open, list);
-            // the wallet and the search stand over the wide area that shows
-            var wide = open ? offer.Box : goods.Box;
+            // the wallet and the search stand over the wide area that shows, but the title keeps its room
+            var wide = open ? offer.Box : beside;
             MoneyEdges = new PhoneRect(wide.X, 0, (wide.W - M.Gap) / 2, M.Button);
             SearchEdges = new PhoneRect(MoneyEdges.Right + M.Gap, 0, wide.Right - MoneyEdges.Right - M.Gap, M.Button);
             Mark(Frame); Mark(Bar);

@@ -13,7 +13,7 @@ public sealed partial class MeratMarketWindow
     public const double SkinX = FigureX + 13, SkinY = FigureY + 606, SkinWidth = 38, SkinHeight = 36;
     /// <summary>The slider of the ground behind the figure: its groove goes upwards from its foot.</summary>
     public const double GroundX = FigureX + 15, GroundTop = FigureY + 167, GroundWidth = 18, GroundHigh = 144;
-    public const double WornX = FigureX + 380, WornY = FigureY + 12, WornStep = 62, WornSize = 60;
+    public const double WornX = FigureX + 380, WornY = FigureY + 9, WornStep = 62, WornSize = 60;
     public const int WornInColumn = 9;
     public const double MusicX = FigureX + 148, MusicY = FigureY + 512, SeekX = MusicX + 8, SeekY = MusicY + 41, SeekWidth = 147, SeekHeight = 23;
 
@@ -43,7 +43,7 @@ public sealed partial class MeratMarketWindow
         {
             var (x, y) = WornAt(i);
             Put(into, MeratSpot.Worn, i, x, y, WornSize, WornSize, Thing(f.Worn[i]));
-            Put(into, MeratSpot.WornOff, i, x + 40, y - 2, 22, 23, Thing(f.Worn[i]));
+            Put(into, MeratSpot.WornOff, i, x + 40, y + 1, 22, 23, Thing(f.Worn[i]));
         }
         static long Thing(MarketWorn w) => HashCode.Combine(w.Slot, w.Oid);
     }
@@ -92,8 +92,7 @@ public sealed partial class MeratMarketWindow
             case MeratSpot.TickAll: View.PickTickAll(); break;
             case MeratSpot.Tick: View.PickTick(RowOf(i)); break;
             case MeratSpot.Remove: View.PickRemoveLine(RowOf(i)); break;
-            case MeratSpot.BuyTicked: View.PickBuyTicked(false); break;
-            case MeratSpot.GiftTicked: View.PickBuyTicked(true); break;
+            case MeratSpot.BuyTicked: View.PickBuyTicked(); break;
             case MeratSpot.StopSale: View.PickStopSale(RowOf(i)); break;
             case MeratSpot.Resale: View.PickResale(RowOf(i)); break;
             case MeratSpot.Delete: View.PickDelete(RowOf(i)); break;
@@ -157,7 +156,6 @@ public sealed partial class MeratMarketWindow
     public override string PadWord(PlaceHit hit) => (MeratSpot)hit.Part switch
     {
         MeratSpot.Buy or MeratSpot.Buy2 or MeratSpot.BuyTicked => "$s_marketbill_btn_buy",
-        MeratSpot.GiftTicked => "$s_marketbill_btn_gift",
         MeratSpot.BuyMerets => "$s_meratmarket_btn_buy_merat",
         MeratSpot.Turn or MeratSpot.Ground or MeratSpot.Seek => null,
         _ => "ok",
@@ -177,7 +175,7 @@ public sealed partial class MeratMarketWindow
     public override bool HasCategories => !Categories.Hidden && Categories.Count > 0;
     public override bool StepCategory(int by)
     {
-        if (View.Page is not { } p || Categories.Hidden) return false;
+        if (View.Page is not { } p || !HasCategories) return false;
         if (p.Kind == MarketPageKind.Saved) { View.PickSeller(Math.Clamp(p.Seller + by, 0, p.Sellers.Count - 1)); Categories.Show(p.Seller, SellerHeight); return true; }
         int at = -1;
         for (int i = 0; i < p.ShownCategories.Count; i++) if (p.ShownCategories[i] == p.Category) at = i;

@@ -152,14 +152,15 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
         var count = Named(texts, CountField);
         var amounts = In(Named(texts, SumsField), MarketBillWindow.SumsX, MarketBillWindow.SumsY, MarketBillWindow.SumsWidth, high + 4);
         var names = Named(texts, NamesField);
-        double from = MarketBillWindow.NamesX, shares = 1;
+        const double gap = 6;
+        double from = MarketBillWindow.NamesX, shares = 1, end = MarketBillWindow.SumsX + MarketBillWindow.SumsWidth;
         // a name that would run into its amount begins further to the left, as far as the count beside it lets it
         var (named, paid) = (LayOut(names, view.FeeNames), LayOut(amounts, view.Fees));
         double least = view.Backs.Length > 0 ? from : count.Rect.Position.X + TextWidth(count, view.Count) + 14, over = 0;
-        for (int i = 0; i < Math.Min(named.Lines.Length, paid.Lines.Length); i++) over = Math.Max(over, named.Lines[i].Width + paid.Lines[i].Width + 14 - MarketBillWindow.SumsWidth);
+        for (int i = 0; i < Math.Min(named.Lines.Length, paid.Lines.Length); i++) over = Math.Max(over, named.Lines[i].Width + gap + paid.Lines[i].Width - (end - from));
         from = Math.Max(Math.Min(from, least), from - over);
         for (int i = 0; i < Math.Min(named.Lines.Length, paid.Lines.Length); i++)
-            if (named.Lines[i].Width > 0) shares = Math.Min(shares, (MarketBillWindow.SumsX + MarketBillWindow.SumsWidth - from - 14 - paid.Lines[i].Width) / named.Lines[i].Width);
+            if (named.Lines[i].Width > 0) shares = Math.Min(shares, (end - from - gap - paid.Lines[i].Width) / named.Lines[i].Width);
         double wide = shares < 1 ? named.Width * shares + 4 : named.Width + 8;
         DrawText(l, count, view.Count, Vector2.Zero);
         DrawRich(l, In(names, from, names.Rect.Position.Y, wide, high + 4), view.FeeNames, Vector2.Zero, shrinks: shares < 1);

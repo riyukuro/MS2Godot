@@ -101,8 +101,8 @@ public sealed class MarketRow
 
     /// <summary>It can be neither bought nor picked.</summary>
     public bool Gone => SoldOut || LimitReached || Expired;
-    /// <summary>The luck of the home offer has to be tried before it has a price of its own.</summary>
-    public bool MustDraw => Kind is 2 or 3 && !Drawn && !Preview;
+    /// <summary>The offer is one whose luck can be tried, and nobody did so today.</summary>
+    public bool Undrawn => Kind is 2 or 3 && !Drawn && !Preview;
 
     /// <summary>The controller's row changed some members.</summary>
     public void Take(IReadOnlyDictionary<string, object> from)

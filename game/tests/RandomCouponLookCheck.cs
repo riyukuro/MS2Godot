@@ -144,13 +144,15 @@ public partial class RandomCouponLookDriver : Node
         }
         Say($"{name}: the button after {told[0, 0]} frames in the movie and {told[1, 0]} here, gone {told[0, 1] - 1000} and {told[1, 1] - 1000} after the press");
         if (Math.Abs(told[0, 0] - told[1, 0]) > 1 || Math.Abs(told[0, 1] - told[1, 1]) > 1) Fail($"{name}: the button or the end comes at another time");
-        for (int i = 0; i < at.Length; i++) Judge($"{name}-{(at[i] < 1000 ? "in" : "out")}{at[i] % 1000:000}", seen[0][i], seen[1][i]);
+        for (int i = 0; i < at.Length; i++) Judge($"{name}-{(at[i] < 1000 ? "in" : "out")}{at[i] % 1000:000}", seen[0][i], seen[1][i], at[i] == 210 ? 2 : 1);
     }
 
-    void Judge(string name, Image movie, Image ours)
+    /// <param name="allow">The percent that may differ: while the number lights up it is added to the card here, as the movie's file has it,
+    /// and written plainly by the view of the movies.</param>
+    void Judge(string name, Image movie, Image ours, double allow)
     {
         if (movie == null || ours == null) { if (movie != ours) Fail($"{name}: only {(movie == null ? "ours" : "the movie")} shows"); return; }
-        double allow = double.TryParse(Arg("--allow"), out double n) ? n : 1;
+        if (double.TryParse(Arg("--allow"), out double n)) allow = n;
         byte[] p = movie.GetData(), q = ours.GetData(), d = new byte[p.Length];
         int apart = 0;
         for (int i = 0; i + 2 < p.Length; i += 3)

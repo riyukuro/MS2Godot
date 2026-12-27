@@ -22,7 +22,7 @@ static class PhonePrice
         var drawn = kit.Line("price", runs, size, from, middle - pitch / 2, pitch);
         into.Icons.AddRange(drawn.Icons);
         into.Texts.AddRange(drawn.Texts);
-        if (struck) into.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(from + kit.M.S(2), middle - kit.M.S(2), Math.Max(1, right - from - kit.M.S(5)), Math.Max(2, kit.M.S(3))), color));
+        if (struck) into.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(from + kit.M.S(2), middle - kit.M.S(2), Math.Max(1, right - from - kit.M.S(9)), Math.Max(2, kit.M.S(3))), color));
         return from;
     }
 

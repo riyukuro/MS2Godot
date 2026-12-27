@@ -39,7 +39,7 @@ sealed class MarketCase : ProgressCase
         var u = new MeratUgcProduct
         {
             Uid = id, ItemId = item, Price = 150, SalesCount = 7, State = 1, Title = "tag", Description = "A shirt of my own.", SellerName = "Maker", Gender = 2, CreationTime = 1_700_000_000 + id,
-            SaleEnd = 1_900_000_000, User = new MeratUgcUser(0, 77, 78, "", "Maker"), Look = new UgcLook { Uid = id, ItemName = name },
+            SaleEnd = 1_900_000_000, User = new MeratUgcUser(0, 77, 78, "", "Maker"), Look = new UgcLook { Uid = id, ItemName = name, Flag30 = 1, Url = "item/" + id },
         };
         set?.Invoke(u);
         return new MeratProduct { Kind = 1, Key = new MeratKey(0, id), Ugc = u };
@@ -82,6 +82,8 @@ sealed class MarketCase : ProgressCase
     public override void Open()
     {
         D.Hud.OpenMeratMarket();
+        // the global files are shown as on a connection to a global server
+        C.Gms2 = D.Field<UiModel>("hudModel").Tables.Locale == "NA";
         C.OpenMarketBill = _ => bills++;
         C.Buyer.HasPlayer = static () => true;
         C.Buyer.JobGroup = static () => 10;
@@ -123,6 +125,17 @@ sealed class MarketCase : ProgressCase
     }
 
     void Tab(int tab) { if (View != null) View.PickTab(tab); else C.Host.Invoke(C.Host.Entity, "changeTab", tab); }
+    /// <summary>A search over all shops: an answer nobody asked for is not shown.</summary>
+    async Task Find(string text)
+    {
+        if (View != null) { View.SetSearch(text); View.PickSearch(); }
+        else
+        {
+            C.Host.Set(C.Host.Child("m_inputSearchAll"), "text", text);
+            C.SearchAll(C.Host.Obj(("gender", 2), ("page", 1)));
+        }
+        await D.Seconds(0.3);
+    }
     /// <summary>A row of the categories; the first ones are what the market picked, which are no search.</summary>
     Task Category(int row, bool press = true) => D.On(MeratMarketWindow.CategoryX + 60, MeratMarketWindow.CategoryY + (row + 0.5) * MeratMarketWindow.CategoryHeight, press);
 
@@ -183,7 +196,10 @@ sealed class MarketCase : ProgressCase
                 case MeratMarketView.Own: OwnAnswer(); break;
                 case MeratMarketView.Saved: session.MeratHeld.Apply(new MeretMarketBrowse { Mode = 0x16, BookMarks = [new(0, 77, "Maker", ""), new(0, 78, "<i>Other & Co</i>", "")] }); break;
                 case MeratMarketView.Sets: SetsAnswer(); break;
-                case MeratMarketView.Found: Answer(1); break;
+                case MeratMarketView.Found:
+                    await Find("hat");
+                    Answer(1);
+                    break;
             }
             await D.Seconds(0.5);
             await D.Look(name);
@@ -300,6 +316,7 @@ sealed class MarketCase : ProgressCase
         await D.Seconds(1);
         D.Check(D.Sent.Count == 1, $"another order is asked for once, not {D.Sent.Count} times");
         D.Sent.Clear();
+        View.SetSearch("");
         await D.Click(MeratSpot.Search);
         await D.Type("hat");
         D.Check(w.View.Search == "hat", "the search has what was typed: " + w.View.Search);
@@ -341,7 +358,9 @@ sealed class MarketCase : ProgressCase
         D.Check(v.Page.Number == 2, "the next page");
         await D.Look("shop-2");
         for (int i = 0; i < 4 && D.IsOpen; i++) page.Back();
+        await D.Seconds(0.5);
         D.Check(!D.IsOpen, "Back closes the market");
+        await D.OpenIt();
         Open(); Listen();
         await D.Seconds(1);
     }

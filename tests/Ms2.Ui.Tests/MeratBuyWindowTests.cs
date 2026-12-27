@@ -15,7 +15,7 @@ public class MeratBuyWindowTests
     const long Now = 1_800_000_000;
     const int Item = 11300001, First = 500;
 
-    sealed class Rig
+    internal sealed class Rig
     {
         public readonly MeratMarketDialogController C;
         public readonly MeratHeldProducts Held = new();
@@ -34,7 +34,7 @@ public class MeratBuyWindowTests
         readonly PhoneScreen? screen;
         readonly double text;
 
-        public Rig(bool phone, Action<List<MeratPremiumProduct>> goods = null, PhoneScreen? screen = null, double text = 1)
+        public Rig(bool phone, Action<List<MeratPremiumProduct>> goods = null, PhoneScreen? screen = null, double text = 1, bool global = false)
         {
             (this.screen, this.text) = (screen, text);
             Phone = phone;
@@ -56,14 +56,18 @@ public class MeratBuyWindowTests
                 BlueBalance = () => Merets, RedBalance = () => Merets, Feature = f => f is 0x45 or 0x47 || model.IsFeatureEnabled(f), PlayerName = static () => "Me",
                 Buyer = new MeratBuyer { Level = static () => 50, ServerTime = static () => Now },
                 ItemTab = static _ => 1, EmptySlotCount = _ => Free, InventoryTabName = static _ => "bag",
-                OpenMarketBill = Pay,
+                OpenMarketBill = Pay, Categories = ShopCategoryTable.Of(ProgressData.Of.Packs), Gms2 = global,
             };
+            if (global) C.SalePrice = new ShopSaleEvents { Global = static () => true }.SalePrice;
             Held.ListsArrived += k => { if (!C.IsClosed) C.BuildItemList(k); };
+            Held.SearchResultArrived += C.ShowSearchPage;
+            Held.MyShopLoaded += () => { C.RefreshMyShopPage(); C.InitMarketData(); };
+            Held.BookMarksLoaded += C.UpdateSellerList;
             Held.BasketAdded += (e, i) => C.OnBasketAdded(e, i);
             Held.BasketRemoved += (k, i) => C.OnBasketRemoved(k, i);
             Held.BasketUpdated += (e, i) => C.OnBasketUpdated(e, i);
             Market = new ProgressHand(C, model, phone, () => { var h = new MeratMarketWindowHost(C); return (h, h.Window); },
-                kit => { var p = new PhoneMeratMarketWindow(kit); return (p, new PhoneMeratMarketHost(C, p)); }, screen, text);
+                kit => { var p = new PhoneMeratMarketWindow(kit); return (p, new PhoneMeratMarketHost(C, p)); }, screen, text) { Each = () => { if (!C.IsClosed) C.Tick(); } };
             Home();
         }
 
@@ -98,10 +102,12 @@ public class MeratBuyWindowTests
             };
             B.SetParam(p);
             var c = B;
-            Bill = new ProgressHand(c, model, Phone, () => { var h = new MarketBillWindowHost(c); return (h, h.Window); },
-                kit => { var page = new PhoneMarketBillWindow(kit); return (page, new PhoneMarketBillHost(c, page)); }, screen, text);
+            Bill = null;        // a new bill has its own time
+            Bill = new ProgressHand(c, model, Phone, () => { var h = new MarketBillWindowHost(c); h.Window.View.Clock = BillTime; return (h, h.Window); },
+                kit => { var page = new PhoneMarketBillWindow(kit); page.View.Clock = BillTime; return (page, new PhoneMarketBillHost(c, page)); }, screen, text);
         }
 
+        double BillTime() => Bill?.Now ?? 0;
         string Oid(int i) => MeratMarketRows.Key(new MeratKey(Goods[i].Id, 0));
 
         /// <summary>Presses the price of an offer, which opens its bill.</summary>
@@ -115,8 +121,9 @@ public class MeratBuyWindowTests
             Market.Tap("buy");
         }
 
-        /// <summary>Presses "buy" on the bill, whether the bill is still there or not.</summary>
-        public void Buy()
+        /// <summary>Looks at the bill and presses "buy" on it, whether the bill is still there or not.</summary>
+        public void Buy() { Bill.Run(0.7); BuyAtOnce(); }
+        public void BuyAtOnce()
         {
             if (Bill.Page != null) Bill.Tap("buy"); else Bill.Click(BillSpot.Buy);
         }
@@ -127,7 +134,7 @@ public class MeratBuyWindowTests
             if (!BillView.Gifting) { if (Bill.Page != null) Bill.Tap("gift"); else Bill.Click(BillSpot.Gift); Bill.Run(0.5); }
             BillView.Of(BillField.Name).text = name;
             BillView.Of(BillField.Message).text = message;
-            Bill.Run(0.5);
+            Bill.Run(0.7);
             if (Bill.Page != null) Bill.Tap("give"); else Bill.Click(BillSpot.Give);
         }
         /// <summary>Answers the box that is up: 0 yes, 1 no.</summary>
@@ -158,6 +165,19 @@ public class MeratBuyWindowTests
         Assert.That(r.B.IsClosed, Is.True, "the bill is gone once it is paid");
         r.Accept();
         Assert.That((r.Sent.Count, r.Results.Count, r.Purchases.Running), Is.EqualTo((1, 1, false)));
+    }
+
+    /// <summary>A quick double press on an offer's price: the second one falls on the bill that just opened, and is not meant for it, however
+    /// many follow it. A press after a look at the bill buys.</summary>
+    [Test, GameData]
+    public void AQuickSecondPressDoesNotPayTheBillItOpened([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(0);
+        for (int i = 0; i < 6; i++) { r.BuyAtOnce(); r.Bill.Run(0.1); }
+        Assert.That((r.Sent.Count, r.B.IsClosed), Is.EqualTo((0, false)));
+        r.Buy();
+        Assert.That(r.Sent.Count, Is.EqualTo(1));
     }
 
     [Test, GameData]
@@ -373,7 +393,7 @@ public class MeratBuyWindowTests
         r.Price(0);
         if (name.Length == 0 && phone)
         {
-            r.Bill.Tap("gift"); r.Bill.Run(0.5);
+            r.Bill.Tap("gift"); r.Bill.Run(0.7);
             if (r.Bill.Part("give").Why == null) r.Bill.Tap("give");
             else r.BillView.PickGive();
         }
@@ -424,7 +444,7 @@ public class MeratBuyWindowTests
         if (r.View.TabOf(MeratMarketView.Basket) == null) Assert.Ignore("this version has no basket");
         Fill(r, 0, 1, 2);
         r.View.PickTickAll();
-        r.View.PickBuyTicked(false);
+        r.View.PickBuyTicked();
         Assert.That(r.Bills, Is.EqualTo(1), $"tab {r.View.Tab}, {r.View.Page.Rows.Count} lines of {r.Held.Basket.Count}: " + string.Join(" / ", r.Notices.Concat(r.Boxes)));
         Assert.That(r.BillView.Rows.Select(x => x.Price), Is.EqualTo(new long[] { 100, 200, 300 }));
         r.Buy(); r.Later();
@@ -449,7 +469,7 @@ public class MeratBuyWindowTests
         if (r.View.TabOf(MeratMarketView.Basket) == null) Assert.Ignore("this version has no basket");
         Fill(r, 0, 1, 2);
         r.View.PickTickAll();
-        r.View.PickBuyTicked(false);
+        r.View.PickBuyTicked();
         r.Buy(); r.Later();
         r.Purchases.MarketClosed();
         r.Accept();

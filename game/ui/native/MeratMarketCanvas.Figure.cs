@@ -14,22 +14,21 @@ public sealed partial class MeratMarketCanvas
 
     // ---- the notice that runs under the page
 
-    const double NoticeX = 13, NoticeY = 13, NoticeWidth = 740, NoticeHeight = 40, NoticeGap = 50, NoticeSpeed = 100;
+    const double NoticeX = 13, NoticeY = 13, NoticeWidth = 740, SecondPurse = 288, NoticeHeight = 40, NoticeGap = 50, NoticeSpeed = 100;
     static Shader running;
     static readonly StringName Run = "run", Unit = "unit", Speed = "speed";
     ShaderMaterial runs;
+    DrawLayer noticeCut;
 
     DrawLayer MakeNotice(DrawLayer inside)
     {
-        var cut = NewLayer(inside: inside);
-        var view = Box(12 + NoticeX, 801 + NoticeY, NoticeWidth, NoticeHeight);
-        RenderingServer.CanvasItemSetCustomRect(cut.Id, true, view);
-        RenderingServer.CanvasItemSetClip(cut.Id, true);
+        noticeCut = NewLayer(inside: inside);
+        RenderingServer.CanvasItemSetClip(noticeCut.Id, true);
         // the renderer moves the letters, nothing is drawn again: each letter's own place is made smaller by what it is drawn with
         running ??= new Shader { Code = "shader_type canvas_item; uniform float run = 1.0; uniform float unit = 1.0; uniform float speed = 60.0; void vertex() { VERTEX.x -= mod(TIME * speed, run) * unit / length(MODEL_MATRIX[0].xy); }" };
         runs = new ShaderMaterial { Shader = running };
         runs.SetShaderParameter(Speed, NoticeSpeed);
-        var l = NewLayer(inside: cut);
+        var l = NewLayer(inside: noticeCut);
         RenderingServer.CanvasItemSetMaterial(l.Id, runs.GetRid());
         return l;
     }
@@ -39,6 +38,9 @@ public sealed partial class MeratMarketCanvas
         runs.SetShaderParameter(Unit, GetGlobalTransform().Scale.X);
         notice.Clear();
         if (view.Notice.Length == 0) return;
+        // without the second purse the bar goes on to the first one
+        double seen = NoticeWidth + (view.HasRed ? 0 : SecondPurse);
+        RenderingServer.CanvasItemSetCustomRect(noticeCut.Id, true, Box(12 + NoticeX, 801 + NoticeY, seen, NoticeHeight));
         var t = Text(Dialog + "/m_bottomMerat", "m_notice", "textField1");
         t = t with { Rect = new Rect2(t.Rect.Position, At(4000, t.Rect.Size.Y)) };
         var block = LayOut(t, view.Notice);
@@ -46,7 +48,7 @@ public sealed partial class MeratMarketCanvas
         foreach (var line in block.Lines) wide = Math.Max(wide, line.Width * t.Scale.X);
         float run = MathF.Ceiling(wide) + (float)NoticeGap;
         runs.SetShaderParameter(Run, run);
-        for (float x = 0; x < NoticeWidth + run; x += run) DrawRich(notice, t, view.Notice, at + At(x, 0));
+        for (float x = 0; x < seen + run; x += run) DrawRich(notice, t, view.Notice, at + At(x, 0));
     }
 
     // ---- a card
@@ -67,7 +69,7 @@ public sealed partial class MeratMarketCanvas
             DrawPicture(l, Only(pics, card, "m_buyBg"), at);
             DrawRich(l, Text(card, "m_tfSoldOut"), assets.Str(r.Expired ? "$s_meratmarket_text_limited_expired" : "$s_meratmarket_text_limited_soldout"), at, middle: true, shrinks: true);
         }
-        else if (!r.MustDraw) DrawPrices(v.Over, BigPrice, r, at + At(340, 232), !view.CanBuy(r));
+        else if (!view.MustDraw(r)) DrawPrices(v.Over, BigPrice, r, at + At(340, 232), !view.CanBuy(r));
     }
 
     void DrawHomeTexts(DrawLayer l, MarketRow r, Vector2 at)
@@ -201,6 +203,7 @@ public sealed partial class MeratMarketCanvas
             if (i >= f.Worn.Count) { DrawIcon(worn[i], default, null); continue; }
             var (x, y) = MeratMarketWindow.WornAt(i);
             DrawPicture(figureOver, pics.Get(WornSlot), At(x, y));
+            if (BagSlotLook.GradeSymbol(f.Worn[i].Grade) is { } ground) DrawPicture(figureOver, pics.Get(ground), At(x, y));
             DrawIcon(worn[i], Box(x, y, MeratMarketWindow.WornSize, MeratMarketWindow.WornSize), f.Worn[i].Icon);
         }
     }

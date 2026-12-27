@@ -1257,7 +1257,8 @@ public sealed partial class MeratMarketDialogController
         var product = Held.FindProduct(key, seller, IsCurrentShopTab());
         if (product == null) return;
         SendRandomSaleRequest(product);
-        if (product.Kind == 0 && product.Premium is { Type: 7 or 8 } rand && IsRandomSaleExpired(rand))
+        // the global client has no draw, and asks for none before it sells
+        if (!Gms2 && product.Kind == 0 && product.Premium is { Type: 7 or 8 } rand && IsRandomSaleExpired(rand))
         {
             Notice(CommonKey("s_meratmarket_error_random_expired"));
             return;
@@ -1595,8 +1596,8 @@ public sealed partial class MeratMarketDialogController
             Currency = MeratProductRules.PayTypeOfCurrency(entries[0].Currency),
             SourceKind = sourceKind,
             Gift = false,
-            RandomSaleProduct = clicked is { Kind: 0, Premium.Type: 6 } ? clicked : null,
-            RandomCouponProduct = clicked is { Kind: 0, Premium.Type: 7 or 8 } ? clicked : null,
+            RandomSaleProduct = !Gms2 && clicked is { Kind: 0, Premium.Type: 6 } ? clicked : null,
+            RandomCouponProduct = !Gms2 && clicked is { Kind: 0, Premium.Type: 7 or 8 } ? clicked : null,
         };
         bool anyUgc = false;
         for (int entryIndex = 0; entryIndex < entries.Count; entryIndex++)

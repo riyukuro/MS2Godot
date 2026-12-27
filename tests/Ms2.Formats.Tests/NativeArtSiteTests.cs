@@ -44,6 +44,7 @@ public class NativeArtSiteTests
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
+        ["RandomCouponCanvas.Ask"] = "in play: the film of a random coupon, when the market opens that can show it",
     };
 
     /// <summary>The files that may flatten pictures: each makes them on a worker and counts them.</summary>

@@ -89,11 +89,11 @@ public sealed partial class PhoneMeratMarketWindow
     int BuildSkins(MarketFigure f, PhoneRect c, int bottom)
     {
         int g = M.CellGap, n = f.Skins.Count, most = Math.Max(1, (c.W + g) / (M.Tap + g)), rows = (n + most - 1) / most, columns = (n + rows - 1) / rows, wide = (c.W + g) / columns - g;
-        bottom -= rows * (M.Tap + g) - g;
+        bottom -= rows * (M.Button + g) - g;
         for (int i = 0; i < n; i++)
         {
             int at = i;
-            var p = Kit.Button("skin " + Id(i), new PhoneRect(c.X + i % columns * (wide + g), bottom + i / columns * (M.Tap + g), wide, M.Tap), "", () => View.PickSkin(at), i == f.Skin ? PhoneLook.CellOn : PhoneLook.Grey);
+            var p = Kit.Button("skin " + Id(i), new PhoneRect(c.X + i % columns * (wide + g), bottom + i / columns * (M.Button + g), wide, M.Button), "", () => View.PickSkin(at), i == f.Skin ? PhoneLook.CellOn : PhoneLook.Grey);
             p.Chosen = i == f.Skin;
             p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, p.Box.Less(M.S(22)), f.Skins[i].Shown & 0xffffff));
             figure.Parts.Add(p);
@@ -118,7 +118,7 @@ public sealed partial class PhoneMeratMarketWindow
     /// <summary>The figure between its poses and a column of what it tries on: a tap takes one off.</summary>
     void BuildWorn(MarketFigure f, PhoneRect c, int top, int bottom)
     {
-        int g = M.Gap, slot = Math.Max(M.S(132), M.Tap), pitch = slot + g, high = bottom - top;
+        int g = M.Gap, slot = M.Button, pitch = slot + g, high = bottom - top;
         // the poses stand on the other side of the figure, so it is in the middle
         for (int i = 0; i < (f.HasPoses ? MeratMarketWindow.Poses : 0); i++)
         {
@@ -204,7 +204,7 @@ public sealed partial class PhoneMeratMarketWindow
         string why = View.CanBuy(r) ? null : PhoneMarkup.Text(Note(r).Text) is { Length: > 0 } s ? s : T("$s_ms2godot_shop_not_now");
         // the price before the sale stands over the button, which has the one that is asked
         if (r.Price.Length > 0) Sheet.Lines.Insert(0, Before(r.Price));
-        if (r.MustDraw)
+        if (View.MustDraw(r))
             Sheet.Main = new("draw", PhoneMarkup.Text(T(DrawLabel(r))), () => View.PickBuy(r), why, Key: BuyKey(r, false));
         else if (!r.TwoPrices) Sheet.Main = Price("buy", false) with { Look = PhoneLook.Yellow };
         else { Sheet.Row.Add(Price("buy", false)); Sheet.Row.Add(Price("buy 2", true)); }

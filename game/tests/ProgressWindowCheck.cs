@@ -303,7 +303,7 @@ public partial class ProgressDriver : Node
     }
 
     public bool IsOpen => Controller is { IsClosed: false };
-    async Task OpenIt()
+    public async Task OpenIt()
     {
         it.Open();
         it.Listen();

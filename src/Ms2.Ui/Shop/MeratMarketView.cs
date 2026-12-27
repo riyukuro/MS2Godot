@@ -49,9 +49,11 @@ public sealed partial class MeratMarketView : WindowView
     /// <summary>The designers' part of the market is open; else the page of the offers has no place for favourites.</summary>
     public bool HasDesigners { get; private set; }
     public bool HasRed { get; private set; }
+    /// <summary>An offer's luck can be tried here (the global client has no such button).</summary>
+    public bool HasLuck { get; internal set; } = true;
+    /// <summary>The luck of the home offer has to be tried before it has a price of its own.</summary>
+    public bool MustDraw(MarketRow r) => HasLuck && r.Undrawn;
     public bool HasStarShop { get; private set; }
-    /// <summary>What is ticked in the basket can be given to someone.</summary>
-    public bool Gifts { get; internal set; }
     public bool CanBuyMerets { get; internal set; } = true;
 
     public void PickTab(int tab)
@@ -64,6 +66,7 @@ public sealed partial class MeratMarketView : WindowView
     {
         if (TabOf(tab) is not { } t) return;
         Tab = tab;
+        turns.Clear();
         pages[tab] ??= new MarketPage(tab, t.Kind);
         Moved(MarketChange.Tabs | MarketChange.Page | MarketChange.Categories | MarketChange.Choices);
         Tell("onChangeTab", tab);
@@ -107,6 +110,7 @@ public sealed partial class MeratMarketView : WindowView
         p.Best = c.Best;
         (p.HasGender, p.HasJob) = c.Best ? (false, false) : Narrows(c.Id);
         p.Clear();
+        turns.Clear();
         Moved(MarketChange.Categories | MarketChange.Choices | MarketChange.Page);
         Tell("onChangeCategory", Query(p, 1));
         if (c.Best) Tell("onChangeHomeCategory", c.Id, null);
@@ -160,6 +164,7 @@ public sealed partial class MeratMarketView : WindowView
     public void PickNumber(int number) { if (Page is { } p && number != p.Number && number >= p.FirstNumber && number <= p.LastNumber) Go(p, number, number - p.Number); }
     public void PickFirstPage() { if (Page is { Number: > 1 } p) Go(p, 1, 1); }
 
+    readonly OnceEach turns = new();
     /// <summary>The pages an answer brought are here, further ones are asked for.</summary>
     void Go(MarketPage p, int to, int by)
     {
@@ -169,7 +174,15 @@ public sealed partial class MeratMarketView : WindowView
             if (!p.Whole) Tell("onChangePage", (to - p.FirstHere) * PerPage, PerPage - 1);
             Moved(MarketChange.Page);
         }
-        else Tell("onChangePageRequest", to, by);
+        else
+        {
+            // the question for a page goes out once, however often its button is pressed, until the answer came or is given up
+            turns.Expire();
+            if (turns.Out(to)) return;
+            turns.Clear();
+            turns.Begin(to);
+            Tell("onChangePageRequest", to, by);
+        }
     }
 
     // ---- an offer
@@ -193,7 +206,7 @@ public sealed partial class MeratMarketView : WindowView
     {
         if (r == null || !CanBuy(r)) return;
         if (Tab == Basket) Tell("onClickBuyBasketItem", Make([("index", r.Index)]));
-        else if (r.MustDraw) Tell("onClickRandomSalePick", Offer(r, r.PriceType));
+        else if (MustDraw(r)) Tell("onClickRandomSalePick", Offer(r, r.PriceType));
         else Tell("onClickBuy", Offer(r, second ? r.PriceType2 : r.PriceType));
     }
 
@@ -223,13 +236,13 @@ public sealed partial class MeratMarketView : WindowView
         Moved(MarketChange.Rows);
     }
     public void PickRemoveLine(MarketRow r) { if (r != null && Tab == Basket) Tell("onClickRemoveBasketItem", r.Index); }
-    public void PickBuyTicked(bool gift)
+    public void PickBuyTicked()
     {
         if (Tab != Basket) return;
         var ticked = Page.Rows.Where(static r => r.Picked).ToList();
         var list = new List<(string, object)>(ticked.Count + 1) { ("length", ticked.Count) };
         for (int i = 0; i < ticked.Count; i++) list.Add((i.ToString(CultureInfo.InvariantCulture), Make([("index", ticked[i].Index)])));
-        Tell(gift ? "onClickGiftBasketItemAll" : "onClickBuyBasketItemAll", Make([.. list]));
+        Tell("onClickBuyBasketItemAll", Make([.. list]));
     }
 
     // ---- the own shop

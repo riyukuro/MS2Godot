@@ -579,3 +579,18 @@ src/Ms2.Ui/UiController.cs	target	-	game data
 src/Ms2.Ui/UiHost.cs	target	-	game data
 src/Ms2.Ui/UiModel.cs	name	-	game data
 src/Ms2.Ui/UiSound.cs	name	-	game data
+src/Ms2.Ui/Shop/MeratMarketDialogController.Native.cs	target	-	game data
+src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	r.Name	-	game data
+src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	name	-	game data
+src/Ms2.Ui/Shop/MeratMarketView.cs	p.Banners[banner].Name	-	game data
+src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Offer.cs	r.Name	-	game data
+src/Ms2.Ui/Shop/PhoneMeratMarketWindow.cs	T("$s_meratmarket_btn_" + name)	-	game data
+src/Ms2.Ui/Shop/PhoneMeratMarketWindow.cs	T(c.Name)	-	game data
+src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	r.Name	-	game data
+src/Ms2.Ui/Hud/PhoneCashShopWindow.cs	r.Name	-	game data
+src/Ms2.Ui/Hud/CashShopView.cs	s.Name	-	game data
+src/Ms2.Ui/Hud/CashShopDialogController.cs	r.Name	-	game data
+src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	BillField.Name	1	not a name: the field the receiver of a gift is written in
+src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	View.Name	1	the name the user typed: the receiver of the gift, in its own field
+src/Ms2.Ui/Shop/MarketBillView.cs	Name	1	the name the user typed: the receiver of the gift, for the packet
+game/ui/native/MeratMarketCanvas.cs	s.Name	1	masked before: the controller hands the shown name of the seller over

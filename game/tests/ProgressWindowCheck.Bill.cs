@@ -149,7 +149,7 @@ sealed class BillCase : ProgressCase
         await D.Tap(page.Side, "name");
         await D.Type("someone");
         await D.Look("name-written");
-        await D.Tap(page.Bar, "give", 2);
+        await D.Tap(page.Bar, "give");         // a second tap would fall on the map in the corner below
         Agree("someone");
         D.Check(given == 1 && gift.Name == "someone", $"the gift goes once: {given}, {gift}");
         await D.Seconds(0.5);

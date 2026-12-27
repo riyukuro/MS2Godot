@@ -40,7 +40,7 @@ public sealed partial class CashShopCanvas : PlacedCanvas
         AskCommon(p, WoodBar, CashShopWindow.BarWide, CashShopWindow.LinesHigh - 2 * CashShopWindow.Arrow);
         foreach (string s in new[] { Body, SalePage, BasketPage }) Ground(p, s);
         Only(p, Body, "m_cash"); Only(p, Body, "m_page"); Only(p, BasketPage, "m_title"); Only(p, BasketPage, "m_notice");
-        p.Part(Tile, "ground", ground, 0, Transform2D.Identity);
+        p.Part(Tile, "ground", ground, 0, Transform2D.Identity); p.Part(Line, "ground", ground, 0, Transform2D.Identity);
         foreach (string child in new[] { "m_soldout", "m_itemName" }) Only(p, Tile, child);
         Only(p, Line, "m_itemName");
         p.Get(Coin);
@@ -55,7 +55,7 @@ public sealed partial class CashShopCanvas : PlacedCanvas
     }
 
     protected override string BarOf(int list) => WoodBar;
-    protected override bool BarStays(int list) => false;
+    protected override bool BarStays(int list) => list == 0;
 
     PictureText Text(string symbol, string child) => Named(Only(pics, symbol, child), child);
 
@@ -98,7 +98,7 @@ public sealed partial class CashShopCanvas : PlacedCanvas
             case CashSpot.Product: return new(Tile) { Part = light, State = Pointed(i) ? "over" : null };
             case CashSpot.Line: return new(Line) { Part = light, State = Pointed(i) ? "over" : null };
             case CashSpot.Buy: return new(Price);
-            case CashSpot.ToBasket: return Pointed(i) ? new Face(ToBasket) : null;
+            case CashSpot.ToBasket: return new(ToBasket);
             case CashSpot.Tick: return new(Tick) { Selected = win.RowOf(i) is { } r && view.IsTicked(r) };
             case CashSpot.Remove: return new(Exit) { Wide = RemoveSize, High = RemoveSize };
             default: return null;
@@ -134,6 +134,7 @@ public sealed partial class CashShopCanvas : PlacedCanvas
 
     void DrawLine(RowView v, CashRow r, Vector2 at)
     {
+        DrawPicture(v.Under, pics.Part(Line, "ground", ground, 0, Transform2D.Identity), at);
         RowIcon(v, new Rect2(at + At(62, 15), At(70, 70)), r.Icon);
         DrawRich(v.Over, Text(Line, "m_itemName"), r.Name, at, shrinks: true);
         DrawPrices(v.Over, r, at + At(CashShopWindow.LinePriceX, CashShopWindow.LinePriceY));

@@ -183,6 +183,7 @@ public sealed partial class MeratMarketView
                 p.SetCategories([.. Each(a[0]).Select(Bag).Select(static c => new MarketCategory(I(c, "id"), S(c, "name"), I(c, "depth"), B(c, "alwaysOpen"), B(c, "bestPage")) { Symbol = S(c, "symbol") })]);
                 return MarketChange.Categories;
             case "buildItemList":
+                turns.Clear();
                 if (a.Length > 3 && !p.Best)
                 {
                     var info = Bag(a[3]);
