@@ -3,6 +3,7 @@ using Ms2.Net.Wire;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Quest;
+using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
 
@@ -43,7 +44,7 @@ public sealed class DungeonSearchRooms
 /// their button (SetSubButtonVisibleByFeature :733, HideSubButtonByFeature :744); it adds no tooltip to them, so there is none to port.
 /// "m_webGuideButton" (FUN_1419260d0) is hidden as the client does.
 /// </summary>
-public sealed class DungeonSearchController : UiController
+public sealed class DungeonSearchController : PlainController<DungeonSearchModel>
 {
     public const int UiId = 0x4f1c;
     /// <summary>The room dialog's UI id (GetDungeonRoomDialog).</summary>
@@ -55,7 +56,8 @@ public sealed class DungeonSearchController : UiController
     /// <summary>The sub panel's button count (m_subButton0..11, m_subLabel0..11).</summary>
     public const int SubCount = 12;
 
-    public override string Movie => "uidungeonsearchdialog";
+    public const string MovieName = "uidungeonsearchdialog";
+    public override string Movie => MovieName;
     protected override string EntityMethod => "alignment";
     public override string TypeName => "DungeonSearchDialog";
     protected override bool TweenEnabled => true;
@@ -147,6 +149,25 @@ public sealed class DungeonSearchController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        env.ResetChanged = ShowReward;
+        Waiting.Clear(); Waiting.Gone = GaveUp;
+        if (Native != null)
+        {
+            ReleaseMovie();   // the option to see the original window may have shown the movie before
+            reward = new DungeonUnitedReward(Host, Model, env);
+            reward.InitNative();
+            reward.Refresh();
+            Native.SetRewardShown(!IsGms2);
+            Native.Find = page => OnClickFind(page + 1);
+            Native.Cancel = OnClickCancel;
+            Native.Setting = page => OnClickSetting(page + 1);
+            Native.Sub = OnSubButton;
+            Native.Reward.AskReset = () => reward?.ConfirmReset();
+            RefreshTitles();
+            ShowReward();
+            UpdateSubButtonVisibility();
+            return;
+        }
         BindDragBar();   // BindDragBar("m_dragBar")
         BindCloseButton("m_closeButton");
         BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0)
@@ -190,7 +211,7 @@ public sealed class DungeonSearchController : UiController
         if (setting == null || find == null || cancel == null) { Host.RT.NoteMissing("dungeon search: page " + n + " buttons"); return false; }
         pageClip[n] = clip; settingButton[n] = setting; findButton[n] = find; cancelButton[n] = cancel;
         OnClick(find, "find", () => OnClickFind(n));
-        OnClick(cancel, "cancel", SendPartyMode34);
+        OnClick(cancel, "cancel", OnClickCancel);
         OnClick(setting, "setting", () => OnClickSetting(n));
         if (Host.Child("m_title", clip) is { } title) Host.SetTextAutoSizeShrink(title);   // SetChildTextAutoSize(page, "m_title", 2)
         return true;
@@ -217,12 +238,65 @@ public sealed class DungeonSearchController : UiController
     /// <summary>vfunc_26: UIDialog's close, the pages' controls, the sub panel and the reward released (the rooms stay with the dialog object).</summary>
     public override void Close()
     {
-        Array.Clear(pageClip); Array.Clear(settingButton); Array.Clear(findButton); Array.Clear(cancelButton);
-        subPanel = null;
+        ReleaseMovie();
         reward?.DropBox();
         reward = null;
         base.Close();
     }
+
+    void ReleaseMovie()
+    {
+        Array.Clear(pageClip); Array.Clear(settingButton); Array.Clear(findButton); Array.Clear(cancelButton);
+        subPanel = null;
+    }
+
+    // ---- the window the engine draws ----
+
+    /// <summary>The global version's picture keeps the reward panel with no size, so that it is not seen.</summary>
+    public bool IsGms2;
+    /// <summary>What is asked for and not answered: a second press sends nothing. The client sends again with each press.</summary>
+    public readonly OnceEach Waiting = new();
+    const int WaitMatch = 1, WaitCancel = 2, WaitLobby = 3;
+    const string SlotName = "DungeonSearchDialog.";
+    Action<int> gaveUp;
+    Action<int> GaveUp => gaveUp ??= _ => RefreshTitles();
+    /// <summary>When a count of the drawn panel runs out.</summary>
+    long changesAt = long.MaxValue;
+    /// <summary>The box a press of the find button showed.</summary>
+    MessageBoxData searchBox;
+
+    bool Leaves => IsClosed || CloseRuns;
+
+    void RefreshTitles() { for (int n = 1; n <= 2; n++) RefreshTitle(n); }
+
+    void ShowReward()
+    {
+        if (Native == null || reward == null) return;
+        changesAt = env.Records.NextChange();
+        reward.ShowIn(Native.Reward, SlotName);
+    }
+
+    void CountAgain()
+    {
+        reward.Refresh();
+        ShowReward();
+    }
+
+    DungeonUnitedReward.Step StepOf(string binding) => reward?.StepOf(binding, SlotName);
+
+    public override bool SlotMembers(string binding, List<(string Name, object Value)> members) => StepOf(binding) is { } s
+        ? s.ItemId != 0 && ItemSlot.BuildById(members, s.ItemId, s.Rank, 0, Model, Model.ItemSlotSources)
+        : base.SlotMembers(binding, members);
+
+    public override IDictionary<string, object> GetSlotTooltip(string name) => StepOf(name) is { } s ? reward.Tooltip(s) : base.GetSlotTooltip(name);
+
+    void MatchAnswered() { Waiting.End(WaitMatch); Waiting.End(WaitCancel); }
+
+    /// <summary>The server refused the search: the buttons take a press again.</summary>
+    public void OnMatchRefused() { MatchAnswered(); RefreshTitles(); }
+
+    /// <summary>The server refused to open a lobby.</summary>
+    public void OnRoomRefused() => Waiting.End(WaitLobby);
 
     // ---- the page ----
 
@@ -230,8 +304,14 @@ public sealed class DungeonSearchController : UiController
     /// else s_dungeonSearch_title_custom; then the buttons' state (<see cref="UpdateButtons"/>).</summary>
     public void RefreshTitle(int n)
     {
-        if (pageClip[n] == null) return;
+        if (Leaves || pageClip[n] == null && Native == null) return;
         string key = rooms.Of(n).Count == 0 ? "s_dungeonSearch_title_random" : "s_dungeonSearch_title_custom";
+        if (Native != null)
+        {
+            Native.SetPage(n - 1, new(ClientFormat.Format(Common(key), GroupName(n)), book != null && book.IsMatchSearching(1), FindEnabled(),
+                Waiting.Out(WaitMatch) || Waiting.Out(WaitCancel)));
+            return;
+        }
         if (Host.Child("m_title", pageClip[n]) is { } title)
             Host.Set(title, "htmlText", ClientFormat.Format(Common(key), GroupName(n)));
         UpdateButtons(n);
@@ -270,7 +350,21 @@ public sealed class DungeonSearchController : UiController
     /// <summary>OnClickFind (@0x140e192d0): the match request when <see cref="CanStartSearch"/> allows.</summary>
     public void OnClickFind(int n)
     {
-        if (CanStartSearch(n)) SendPartyMode32(n, true);
+        if (!Leaves && !Waiting.Out(WaitMatch) && CanStartSearch(n)) AskMatch(n, true);
+    }
+
+    void AskMatch(int n, bool start)
+    {
+        if (!Waiting.Begin(WaitMatch)) return;
+        SendPartyMode32(n, start);
+        RefreshTitles();
+    }
+
+    void OnClickCancel()
+    {
+        if (Leaves || !Waiting.Begin(WaitCancel)) return;
+        SendPartyMode34();
+        RefreshTitles();
     }
 
     /// <summary>
@@ -283,16 +377,23 @@ public sealed class DungeonSearchController : UiController
         if (rooms.Of(n).Count > 0) return true;
         if (GetAvailableRooms().Count == 0)
         {
-            env.ShowBox(MessageBoxQueue.Create(0, Common("s_dungeonMatch_error_notFoundDungeon"), null, ""));
+            ShowOnce(MessageBoxQueue.Create(0, Common("s_dungeonMatch_error_notFoundDungeon"), null, ""));
             return false;
         }
         if (env.Records.CanEnter(DungeonUnitedReward.WeeklyRecordRoom)) return true;
-        env.ShowBox(MessageBoxQueue.CreateWithCallback(Common("s_dungeonSearch_no_more_reward_dungeon"), 1, (button, _) =>
+        ShowOnce(MessageBoxQueue.CreateWithCallback(Common("s_dungeonSearch_no_more_reward_dungeon"), 1, (button, _) =>
         {
-            if (button == 0) SendPartyMode32(n, false);       // OnNoMoreRewardConfirm (@0x140e19290)
+            if (button == 0) AskMatch(n, false);       // OnNoMoreRewardConfirm (@0x140e19290)
             return true;
         }));
         return false;
+    }
+
+    /// <summary>A box while the last one still waits for its answer is not shown.</summary>
+    void ShowOnce(MessageBoxData box)
+    {
+        if (searchBox != null && env.BoxShown(searchBox)) return;
+        env.ShowBox(searchBox = box);
     }
 
     /// <summary>SendPartyMode32 (@0x140e196e0): Party u8 0x20, u8 1, the page's room set, bStart.</summary>
@@ -302,8 +403,10 @@ public sealed class DungeonSearchController : UiController
     public void SendPartyMode34() => env.Send(new PartyDungeonMatchCancelRequest());
 
     /// <summary>FUN_140e19380 (@0x140e19380): the ids of GetAvailableRooms go to the room picker with the page and its picked rooms.</summary>
-    public void OnClickSetting(int n) =>
-        OpenSelect(n, GetAvailableRooms().Select(r => r.Id).ToHashSet().OrderBy(x => x).ToArray(), rooms.Of(n).ToArray());
+    public void OnClickSetting(int n)
+    {
+        if (!Leaves) OpenSelect(n, GetAvailableRooms().Select(r => r.Id).ToHashSet().OrderBy(x => x).ToArray(), rooms.Of(n).ToArray());
+    }
 
     // ---- the sub panel ----
 
@@ -313,16 +416,17 @@ public sealed class DungeonSearchController : UiController
     /// </summary>
     public void OnSubButton(int i)
     {
+        if (Leaves) return;
         if (GroupOfSubButton(i) is var g and >= 0) OpenRoomGroup(g);
         else if (i == 3) TogglePartySearch();
-        else if (LobbyOfSubButton(i) is var lobby and >= 0) env.Send(new RoomDungeonLobbyRequest((byte)lobby));
+        else if (LobbyOfSubButton(i) is var lobby and >= 0 && Waiting.Begin(WaitLobby)) env.Send(new RoomDungeonLobbyRequest((byte)lobby));
     }
 
     /// <summary>UpdateSubButtonVisibility: each button and its label show while the feature of <see cref="FeatureOfSubButton"/> is on; with
     /// feature 0xf0 on, button 8 and its label are hidden.</summary>
     public void UpdateSubButtonVisibility()
     {
-        if (subPanel == null) return;
+        if (subPanel == null && Native == null) return;
         for (int i = 0; i < SubCount; i++)
         {
             int feature = FeatureOfSubButton(i);
@@ -334,6 +438,7 @@ public sealed class DungeonSearchController : UiController
 
     void SetSub(int i, bool visible)
     {
+        if (Native != null) { Native.SetSub(i, visible); return; }
         if (Host.Child("m_subButton" + i, subPanel) is { } b) Host.SetVisible(b, visible);
         if (Host.Child("m_subLabel" + i, subPanel) is { } l) Host.SetVisible(l, visible);
     }
@@ -343,21 +448,30 @@ public sealed class DungeonSearchController : UiController
     /// <summary>The 0x53 handler: the Party modes 2, 3, 7, 8, 9 and 0x1e refresh both pages' titles.</summary>
     public void OnPartyApplied(PartyMessage message)
     {
-        if (message.Mode is 2 or 3 or 7 or 8 or 9 or 0x1e) for (int n = 1; n <= 2; n++) RefreshTitle(n);
+        if (message.Mode is 0 or 0x1e) MatchAnswered();
+        if (message.Mode is 0 or 2 or 3 or 7 or 8 or 9 or 0x1e) RefreshTitles();
     }
 
     /// <summary>The 0x1a handler: the RoomDungeon command 0x17 writes the reset success line (kind 0x14) and refreshes the reward panel.</summary>
     public void OnRewardPacket(int command)
     {
-        if (command != 0x17 || reward == null) return;
+        if (reward == null) return;
+        if (Native != null && command is 6 or 20) CountAgain();   // the client keeps the old counts after a clear
+        if (command != 0x17) return;
         env.ChatLine(Common("s_dungeonSearch_success_united_reward_reset"), ResetChatKind);
         reward.ResetAnswered();
-        reward.Refresh();
+        CountAgain();
     }
 
     /// <summary>The server refused the reset: the button takes a press again.</summary>
     public void OnResetRefused() => reward?.ResetAnswered();
 
     /// <summary>Each frame.</summary>
-    public void Tick() => reward?.Tick();
+    public void Tick()
+    {
+        Waiting.Expire();
+        if (reward == null) return;
+        reward.Tick();
+        if (Native != null && changesAt != long.MaxValue && env.Now() >= changesAt) CountAgain();
+    }
 }

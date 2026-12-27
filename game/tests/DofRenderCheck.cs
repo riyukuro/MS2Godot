@@ -11,11 +11,11 @@ namespace Ms2Godot.Tests;
 /// apart; inside the near range or past the far fade the mask takes the quarter-size blur, which evens them out.
 /// Cases: a perspective camera with the field's 10 / 100000 planes at 5000 (sharp), 100 (near blur) and 30000 (far blur);
 /// an orthogonal camera at 5000 (sharp) and 30000 (far blur); the depth of field off at 100 (sharp). The views with it off
-/// compile only the 7 bloom and conversion passes, the views with it on all 14.
-/// Every case, and two with an outlined quad in the middle (depth of field off and on), is drawn a second time in a view on
+/// compile only the 7 bloom and conversion passes, the views with it on all 14. Three cases have the HDR option's bloom on, alone,
+/// with the depth of field and with an outline: it must lighten the picture.
+/// Every case, also those with an outlined quad in the middle (depth of field off and on), is drawn a second time in a view on
 /// display colours (<see cref="RendererSettings.SetDisplayColours"/>), whose passes write the 8-bit colours themselves: its
-/// picture must be the float buffer's to 2 levels. One more of them has the bloom on, as in the frame between the HDR option and
-/// the buffer that follows it: it must show the plain picture, not a bloom converted a second time.
+/// picture must be the float buffer's to 2 levels, and it compiles only the passes its own way needs.
 /// Skipped on an engine that has no such views.
 /// Quits with 0 when every case holds, else 1.
 /// </summary>
@@ -35,6 +35,9 @@ public partial class DofRenderCheck : Node
         new("off, perspective 100", false, 100, false, true),
         new("off, outline", false, 5000, false, true, true),
         new("perspective 100, outline", false, 100, true, false, true),
+        new("off, perspective 100" + BloomOn, false, 100, false, true, Bloom: true),
+        new("perspective 100" + BloomOn, false, 100, true, false, Bloom: true),
+        new("off, outline" + BloomOn, false, 5000, false, true, true, Bloom: true),
     };
 
     const string OnDisplay = " on display colours", BloomOn = ", bloom on";
@@ -58,7 +61,6 @@ void fragment() {
         var cases = new List<Case>(Cases);
         if (display)
             foreach (var c in Cases) cases.Add(c with { Name = c.Name + OnDisplay, Display = true });
-        if (display) cases.Add(new("off, perspective 100" + OnDisplay + BloomOn, false, 100, false, true, Display: true, Bloom: true));
         foreach (var c in cases)
         {
             var vp = new SubViewport { Size = new Vector2I(W, H), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
@@ -117,7 +119,9 @@ void fragment() {
                 for (int x = 4; x < W - 5; x++, n++)
                     sum += MathF.Abs(img.GetPixel(x, y).R - img.GetPixel(x + 1, y).R);
             float contrast = sum / n;
-            int passes = bloom.CompiledPasses, want = (c.Dof ? 14 : 7) + (c.Display ? c.Dof ? 4 : 1 : 0);
+            // the 7 of every effect; the depth of field's 3 and the 4 or 3 that touch the picture, 1 more to put the bloom
+            // before them on display colours; on display colours the bloom's own 3, or the outline's one without the bloom
+            int passes = bloom.CompiledPasses, want = 7 + (c.Dof ? c.Display ? c.Bloom ? 7 : 6 : 7 : 0) + (c.Display ? c.Bloom ? 3 : 1 : 0);
             GD.Print($"dof render {c.Name}: column contrast {contrast:0.000}, passes {passes}");
             if (bloom.Failed) fails.Add($"{c.Name}: the effect failed");
             if (bloom.OnDisplayColours != c.Display) fails.Add($"{c.Name}: display colours {bloom.OnDisplayColours}");
@@ -135,9 +139,21 @@ void fragment() {
         }
         foreach (var (c, _, _) in views)
         {
+            if (!c.Bloom) continue;
+            var (lit, plain) = (pictures[c.Name], pictures[c.Name.Replace(BloomOn, "")]);
+            float more = 0;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                    more += lit.GetPixel(x, y).G - plain.GetPixel(x, y).G;
+            more *= 255f / (W * H);
+            GD.Print($"dof render {c.Name}: {more:0.0} levels lighter than without the bloom");
+            if (more < 2) fails.Add($"{c.Name}: no bloom ({more:0.0} levels lighter)");
+        }
+        foreach (var (c, _, _) in views)
+        {
             if (!c.Display) continue;
             var a = pictures[c.Name];
-            var b = pictures[c.Name.Replace(OnDisplay, "").Replace(BloomOn, "")];
+            var b = pictures[c.Name.Replace(OnDisplay, "")];
             float most = 0;
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)

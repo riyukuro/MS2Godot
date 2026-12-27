@@ -37,10 +37,10 @@ public partial class MovieDialog
     /// <summary>The window is drawn by the game itself, not by its movie.</summary>
     internal bool IsNative => native != null;
 
-    /// <summary>The window is made for a phone and finds its own place, or is a part of the HUD that its owner places, or shows nothing: it is
-    /// not drawn larger.</summary>
-    internal bool PlacesItself => native is PhoneWindowHost or PhoneWornHost or PhoneShopBagHost or MessageBoxWindowHost { Window.Phone: not null } or PopupTalkHost { Window.Fingers: true } ||
-        PlacedByOwner && native is NativePartHost;
+    /// <summary>The window is made for a phone and finds its own place, or covers the stage with parts sized for the screen (what a dungeon ends with), or is a
+    /// part of the HUD that its owner places, or shows nothing: it is not drawn larger.</summary>
+    internal bool PlacesItself => native is PhoneWindowHost or PhoneWornHost or PhoneShopBagHost or MessageBoxWindowHost { Window.Phone: not null } or
+        PopupTalkHost { Window.Fingers: true } or ClosingPhotoHost or DungeonResultHost || PlacedByOwner && native is NativePartHost;
 
     /// <summary>The small npc talk drawn by the engine, null for any other window.</summary>
     internal PopupTalkHost SmallTalk => native as PopupTalkHost;

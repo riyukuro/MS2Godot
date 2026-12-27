@@ -17,7 +17,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless census (res://tests/native_picture_census.tscn) of everything the native windows (bag, skill book, character, bank, storage cube,
 /// shop, black market, world map, quest journal, friends and their question, quest tracker, party frames, target bar, own buffs, item tooltip, npc talk, minimap, main bar, experience bars,
-/// chat, group chats and their bar, phone chat, message boxes, options, system lines, announcement, ticker, whisper notes, reward toasts, notice tab, wallet, control presets)
+/// chat, group chats and their bar, phone chat, message boxes, options, system lines, announcement, ticker, whisper notes, reward toasts, notice tab, wallet, control presets, key guide)
 /// draw from the player's UI packs. A picture that lacks a part closes the native window for the session and the original one opens
 /// (<see cref="NativePictures.Broken"/>), so nothing the shipped packs hold may be missing:
 /// <list type="bullet">
@@ -100,9 +100,20 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, GuildHouseCanvas.Movie, GuildHouseCanvas.Ask, typeof(GuildHouseCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, TokenPocketCanvas.Movie, TokenPocketCanvas.Ask, typeof(TokenPocketCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, KeySettingSelectCanvas.Movie, KeySettingSelectCanvas.Ask, typeof(KeySettingSelectCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, KeyboardGuideCanvas.Movie, KeyboardGuideCanvas.Ask, typeof(KeyboardGuideCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, DungeonLobbyCanvas.Movie, DungeonLobbyCanvas.Ask, typeof(DungeonLobbyCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        foreach (var look in new[] { TimerCanvas.Room, TimerCanvas.Trigger })
+            Walk(set, assets, look.Movie, p => TimerCanvas.Ask(p, look), typeof(TimerCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, TimerGaugeCanvas.Movie, TimerGaugeCanvas.Ask, typeof(TimerGaugeCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, ClosingPhotoCanvas.Movie, ClosingPhotoCanvas.Ask, typeof(ClosingPhotoCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, DungeonResultCanvas.Movie, DungeonResultCanvas.Ask, typeof(DungeonResultCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        if (FieldRewardsCanvas.In(assets))
+            Walk(set, assets, FieldRewardsCanvas.Movie, FieldRewardsCanvas.Ask, typeof(FieldRewardsCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, RoomPickCanvas.Setting.Name, RoomPickCanvas.Setting.Ask, typeof(RoomPickCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, RoomPickCanvas.Select.Name, RoomPickCanvas.Select.Ask, typeof(RoomPickCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, BossRewardCanvas.Movie, BossRewardCanvas.Ask, typeof(BossRewardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
-        Walk(set, assets, PopupRewardCanvas.Movie, PopupRewardCanvas.Ask, typeof(PopupRewardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, DungeonSearchCanvas.Movie, DungeonSearchCanvas.Ask, typeof(DungeonSearchCanvas), typeof(RewardPanelCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, PopupRewardCanvas.Movie, PopupRewardCanvas.Ask, typeof(PopupRewardCanvas), typeof(RewardPanelCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, FinderCanvas.Movie, FinderCanvas.Ask, typeof(FinderCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, RoomCanvas.Movie, RoomCanvas.Ask, typeof(RoomCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, MailCanvas.Movie, MailCanvas.Ask, typeof(MailCanvas), typeof(NativeWindowCanvas));
@@ -123,6 +134,9 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, SystemTextCanvas.Movie, SystemTextCanvas.Ask, typeof(SystemTextCanvas));
         Walk(set, assets, TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, typeof(TopLayerNotifyCanvas));
         Walk(set, assets, CommunityPopupCanvas.Movie, CommunityPopupCanvas.Ask, typeof(CommunityPopupCanvas));
+        Walk(set, assets, ActionTooltipCanvas.Movie, ActionTooltipCanvas.Ask, typeof(ActionTooltipCanvas));
+        Walk(set, assets, SmartPushCanvas.Movie, SmartPushCanvas.Ask, typeof(SmartPushCanvas));
+        Walk(set, assets, UpperHudCanvas.Movie, UpperHudCanvas.Ask, typeof(UpperHudCanvas));
         Walk(set, assets, WhisperNotifyCanvas.Movie, WhisperNotifyCanvas.Ask, typeof(WhisperNotifyCanvas));
         Walk(set, assets, RewardNotifyCanvas.Movie, RewardNotifyCanvas.Ask, typeof(RewardNotifyCanvas));
         Walk(set, assets, NoticeDialogCanvas.Movie, NoticeDialogCanvas.Ask, typeof(NoticeDialogCanvas));
@@ -199,6 +213,21 @@ public partial class NativePictureCensusCheck : Node
     /// of one colour, so nothing of it can be seen.</summary>
     static bool TooFaint(string movie, string what) => movie == FinderCanvas.Movie && what is ("colour offset at depth 3" or "colour offset at depth 14");
 
+    /// <summary>The light behind "new record" is in the Korean picture library only: the global one has no such name, and the original
+    /// shows nothing there either.</summary>
+    static bool OnlyKorean(string movie, string what) => movie == DungeonResultCanvas.Movie && what == "no class newrecord_02";
+
+    /// <summary>Parts not every version's movie has: the note about chances in the bill (the newest Korean one only) and the event mark
+    /// on a job's tab (the Korean ones only). The canvases draw nothing for them there.</summary>
+    static bool NotEverywhere(string movie, string part) => movie == MarketBillCanvas.Movie && part == "UIMarketBillDialog chances"
+        || movie == JobChoiceCanvas.Movie && part == "UICharacterCreateSelectDialog_tab_job event";
+
+    /// <summary>The glow of the search window's small buttons brightens for a moment after a press: only the frames its states rest at are
+    /// drawn, and those must be whole.</summary>
+    static bool BetweenRests(NativePictures pics, string movie, string symbol, int frame, string what) => movie == DungeonSearchCanvas.Movie
+        && symbol.StartsWith("UIDungeonSearchSubButton", StringComparison.Ordinal) && what == "colour offset at depth 3"
+        && pics.Timeline(symbol).Labels.Keys.All(l => pics.State(symbol, l).End != frame);
+
     /// <summary>Whether the symbol is a slot's cooldown clock or the gauge of its charges, or has one somewhere inside.</summary>
     static bool HoldsClock(NativeArt layouts, string movie, string symbol)
     {
@@ -240,17 +269,23 @@ public partial class NativePictureCensusCheck : Node
         if (art.Pictures.Broken is { } broken) fails.Add($"{at}: the window does not open: {broken}");
         foreach (string left in art.Pictures.Missing) fails.Add($"{at}: asked for, not whole: {left}");
         // the parts of a balloon's skin are told apart by their depth, and the plain skins have none under the text
-        foreach (string part in art.Pictures.Unknown.Where(p => movie != BalloonSignArt.Movie || !p.EndsWith(" under") && !p.EndsWith(" between"))) fails.Add($"{at}: asked for, not in the symbol: {part}");
+        foreach (string part in art.Pictures.Unknown.Where(p => !NotEverywhere(movie, p)).Where(p => movie != BalloonSignArt.Movie || !p.EndsWith(" under") && !p.EndsWith(" between"))) fails.Add($"{at}: asked for, not in the symbol: {part}");
+
+        // a masked picture covers what its mask leaves of it, not the corners beside a turned mask
+        foreach (var (symbol, part) in art.Pictures.Masked)
+            if (part.Spill > NativePictures.MostSpill) fails.Add($"{at}: {symbol}, the picture at depth {part.Depth} covers {part.Spill:0.00} times what its mask shows");
+
+        foreach (string symbol in art.Pictures.DrawnTwice()) fails.Add($"{at}: {symbol} moves under a mask, and a still picture shows it too");
 
         // a worker cuts turned and masked pieces by the page's size in the layout
         foreach (var (file, size) in art.Pictures.PageSizes)
             if (sized.Add(file) && assets.Atlas(file)?.GetSize() is { } real && real != size) fails.Add($"{at}: {file} is {real}, the layout says {size}");
 
-        // the names the window's code holds beside the ones it asked for: what is drawn later only (a colour, "#0000FF", is no name)
+        // the names the window's code holds beside the ones it asked for: what is drawn later only (a colour, "#0000FF", a text link, "event:full", or a picture's address, "img://", is no name)
         var symbols = new HashSet<string>(art.Pictures.Made.Select(m => m.Name.Split(' ')[0]));
         foreach (var type in naming)
             foreach (var f in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
-                if (f.FieldType == typeof(string) && f.GetValue(null) is string name && name.Length > 2 && !IsColour(name) && art.Pictures.Has(name)) symbols.Add(name);
+                if (f.FieldType == typeof(string) && f.GetValue(null) is string name && name.Length > 2 && !IsColour(name) && !name.StartsWith("event:", StringComparison.Ordinal) && !name.Contains("://", StringComparison.Ordinal) && art.Pictures.Has(name)) symbols.Add(name);
 
         if (movie is "uiinventorydialog" or CharacterCanvas.Movie or StoreCanvas.BankMovie or StoreCanvas.CubeMovie or ShopCanvas.Movie or EnchantCanvas.Movie or BlackMarketCanvas.Movie or QuestCanvas.Movie or MailCanvas.Movie or GuildCanvas.Movie or TradeCanvas.Movie or PartySearchCanvas.Movie)
             foreach (string name in BagSlotLook.Symbols) if (!art.Pictures.Has(name)) fails.Add($"{at}: no slot picture {name}");
@@ -271,7 +306,7 @@ public partial class NativePictureCensusCheck : Node
                     var pic = p.Get(symbol, f, Transform2D.Identity, f);
                     frames++; quads += pic.Quads.Count; texts += pic.Texts.Count;
                     foreach (string what in pic.Left)
-                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !Lit(movie, what) && !TooFaint(movie, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
+                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !Lit(movie, what) && !TooFaint(movie, what) && !OnlyKorean(movie, what) && !BetweenRests(p, movie, symbol, f, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
                             left_.TryAdd($"{symbol}: {what}", $"frame {f}, children {string.Join(" ", (found.Scope.Symbol(found.Id)?["timeline"]?["children"] as JsonArray)?.Select(c => (string)c["name"] ?? "-").Distinct() ?? [])}");
                 }
                 if (found.Scope.Symbol(found.Id)?["timeline"]?["children"] is JsonArray children)

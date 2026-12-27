@@ -16,6 +16,8 @@ public abstract class PhonePlainWindow : PhoneWindow
     public Func<string, IReadOnlyDictionary<string, object>> Tip = static _ => null;
     /// <summary>What a slot's item shows.</summary>
     public Func<string, List<(string Name, object Value)>, bool> Members = static (_, _) => false;
+    /// <summary>What a slot of the page shows: its item's members, and what this page writes on the item.</summary>
+    public virtual bool ShownOn(string binding, List<(string Name, object Value)> members) => Members(binding, members);
     protected string T(string key) => Translate(key);
     readonly PhoneSheet details = new();
 
@@ -37,7 +39,7 @@ public abstract class PhonePlainWindow : PhoneWindow
     protected void Items(PhoneArea a, PhoneRect room, IReadOnlyList<string> bindings, Func<int, string> name)
     {
         int g = M.Gap, cell = Math.Max(M.S(156), M.Tap), columns = Math.Max(1, (room.W + g) / (cell + g)), wide = columns * (cell + g) - g;
-        Kit.Slots(a.List, room with { X = room.X + (room.W - wide) / 2, W = wide }, columns, cell, bindings.Count, name, i => ShowDetails(bindings[i], a.Box));
+        Kit.Slots(a.List, room with { X = bindings.Count < columns ? room.X : room.X + (room.W - wide) / 2, W = wide }, columns, cell, bindings.Count, name, i => ShowDetails(bindings[i], a.Box));
         for (int i = 0; i < a.List.Parts.Count; i++)
         {
             string binding = bindings[i];
@@ -90,7 +92,7 @@ public class PhonePlainHost : PhoneWindowHost
     PhonePlainHost(string movie, PhonePlainWindow window, Action release) : base(movie, window, GuildWindowHost.StageWidth, GuildWindowHost.StageHeight) =>
         (Window, this.release) = (window, release);
 
-    public static PhonePlainHost Over<TModel>(PlainController<TModel> controller, PhonePlainWindow<TModel> window) where TModel : PlainModel, new()
+    public static PhonePlainHost Over<TModel>(IPlainOwner<TModel> controller, PhonePlainWindow<TModel> window) where TModel : PlainModel, new()
     {
         var host = new PhonePlainHost(controller.Movie, window, () => { if (controller.Native == window.Model) controller.Native = null; });
         window.Translate = host.Localize;

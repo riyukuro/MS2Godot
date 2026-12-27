@@ -179,7 +179,7 @@ public partial class RegisterWindowDriver : Node
     {
         Check(new Rect2(Vector2.Zero, ScreenMode.PixelSize(GetWindow())).Encloses(box), $"a press at {box} would be outside the screen");
         foreach (bool down in new[] { true, false }) { Press(box.GetCenter(), down, phone); await Frames(3); }
-        await Seconds(phone ? 0.3 : 0.1);
+        await Seconds(phone ? 0.45 : 0.1);      // a press at the same place within 0.35 s belongs to the tap before
     }
 
     async Task Key(Key key, bool shift = false)

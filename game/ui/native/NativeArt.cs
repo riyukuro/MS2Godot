@@ -97,10 +97,12 @@ public sealed class NativeArt
     /// <summary>In a symbol's path, with a depth and a frame behind it ("@8,30"): the part that stands there in that frame.</summary>
     public const string Standing = "@";
 
-    /// <summary>Finds a symbol: by class in the movie (and its libraries), then in the shared movies.</summary>
+    /// <summary>Finds a symbol: by class in the movie (and its libraries), then in the shared movies. "movie:symbol" is one of another
+    /// movie, which the client finds by its name because that movie is loaded too.</summary>
     public (UiScope Scope, int Id)? Find(string movie, string symbol)
     {
         if (string.IsNullOrEmpty(symbol)) return null;
+        if (symbol.IndexOf(':') is > 0 and int colon && colon < symbol.Length - 1) (movie, symbol) = (symbol[..colon], symbol[(colon + 1)..]);
         var parts = symbol.Split('/');
         var head = FindHead(movie, parts[0]);
         if (head == null) return null;

@@ -41,6 +41,7 @@ game/ui/MessageBoxLayer.cs	name	1	the name the user typed: the refused name in t
 game/ui/PadRadialView.cs	name	-	game data
 game/ui/create/CharacterCreateController.cs	s.Name ?? ""	-	game data
 game/ui/launch/PhoneFilesPage.cs	AppName	1	not a name of a player: the app's package name, in the path of its folder
+game/ui/native/ActionTooltipCanvas.cs	name	1	not a name of a player: the text field of the caption
 game/ui/native/BoardFilm.cs	name	-	game data
 game/ui/native/BoardFilm.cs	s?.Name	-	game data
 game/ui/native/BoardFilm.cs	resultName	-	game data
@@ -609,6 +610,8 @@ src/Ms2.Ui/UiController.cs	target	-	game data
 src/Ms2.Ui/UiHost.cs	target	-	game data
 src/Ms2.Ui/UiModel.cs	name	-	game data
 src/Ms2.Ui/UiSound.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneFieldRewardsWindow.cs	Model.Name	-	game data
+src/Ms2.Ui/Hud/PhoneFieldRewardsWindow.cs	name	1	not drawn: a part's own name
 src/Ms2.Ui/Shop/MeratMarketDialogController.Native.cs	target	-	game data
 src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	r.Name	-	game data
 src/Ms2.Ui/Shop/PhoneMeratMarketWindow.Goods.cs	name	-	game data

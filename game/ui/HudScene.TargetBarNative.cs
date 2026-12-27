@@ -83,6 +83,9 @@ public partial class HudScene
         ShowKillCount();
         ShowRandomCoupon();
         ShowCastBar();
+        ShowActionTooltip();
+        ShowSmartPush();
+        ShowUpperHud();
         ShowSystemText();
         ShowTopLayer();
         ShowCommunityPopup();
@@ -109,7 +112,8 @@ public partial class HudScene
         ShowQuestPostWindow();
         ShowTokenPocket();
         ShowKeySettingSelect();
-        LobbyView.Show();
+        foreach (var v in DisplayParts) v.Show();
+        ShowKeyboardGuide();
         ShowSystemMenuWindow();
         ShowRevivalWindows();
         ShowPopupMenuForm();

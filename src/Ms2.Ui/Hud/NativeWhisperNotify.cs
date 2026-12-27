@@ -239,6 +239,17 @@ public sealed class NativeWhisperNotify : NativeHudPart
         Mark();
     }
 
+    /// <summary>What the hanging notes take below their place, in the units they are drawn in: the widest and all their heights.</summary>
+    public RectD Taken
+    {
+        get
+        {
+            double wide = 0;
+            foreach (var row in rows) wide = Math.Max(wide, row.Width);
+            return new(atLeft ? 0 : -wide, 0, wide, Together());
+        }
+    }
+
     double Together()
     {
         double high = 0;

@@ -46,6 +46,7 @@ public sealed class SweepSteps
                 layers[i] = canvas.NewLayer(into, adds);
                 NativeSweep.DrawPart(layers[i], Whole, 0, part.Pictures[0]);
                 tracks[i] = new LayerTrack(layers[i], part);
+                tracks[i].Show(shown);      // away until the clip runs
                 continue;
             }
             if (same && tracks[i - 1] == null && part.Adds == null && maps[i - 1] == null && (add || part.Add == clip.Parts[i - 1].Add)) { layers[i] = layers[i - 1]; continue; }

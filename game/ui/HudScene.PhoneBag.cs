@@ -151,6 +151,7 @@ public partial class HudScene
         optionView?.Watch(PhoneScreenSeconds);
         RelayoutPhoneHouse();
         RelayoutPhoneFurniture();
+        RelayoutDisplayParts();
         var quests = PhoneQuests;
         var skills = PhoneSkills;
         PhoneWindow enchant = PhoneEnchant ?? PhoneRemake ?? PhoneEnchantSelect ?? PhoneBoard ?? PhoneWork ?? PhoneMerge ?? PhoneScroll ?? PhoneBox ?? (PhoneWindow)PhoneSocket ?? PhoneLapenshard;

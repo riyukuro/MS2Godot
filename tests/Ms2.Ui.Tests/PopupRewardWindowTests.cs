@@ -238,6 +238,16 @@ public class PopupRewardWindowTests
     }
 
     [Test, GameData]
+    public void ThePhonesColumnsKeepTheirSides([Range(0, 11)] int more)
+    {
+        foreach (double text in new[] { 1, 1.5, 2 })
+        {
+            var k = Make(true, 5, text: text, screen: new PhoneScreen(1280 + more, 720, 270));
+            foreach (string part in new[] { "item ", "gauge " }) k.B.KeepsSides(part);
+        }
+    }
+
+    [Test, GameData]
     public void AnItemIsLookedAtOnThePage()
     {
         var k = Make(true);

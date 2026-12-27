@@ -42,7 +42,7 @@ sealed partial class PhonePageCanvas : PhoneCanvas
         {
             if (part.Binding == null) return null;
             members.Clear();
-            look.Read(plain.Members(part.Binding, members) ? members : null);
+            look.Read(plain.ShownOn(part.Binding, members) ? members : null);
             return look;
         }
         if ((part.Shows as ItemInfoSlot ?? (part.Shows as PathReward)?.Reward) is not { } item || (Page as PhoneProgressWindow)?.Shown is not { } view) return null;

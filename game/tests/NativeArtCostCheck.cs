@@ -39,6 +39,9 @@ public partial class NativeArtCostCheck : Node
         ("system lines", SystemTextCanvas.Movie, SystemTextCanvas.Ask, 2200),
         ("announcement", TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, 30),
         ("ticker", CommunityPopupCanvas.Movie, CommunityPopupCanvas.Ask, 150),
+        ("action caption", ActionTooltipCanvas.Movie, ActionTooltipCanvas.Ask, 75),
+        ("offer buttons", SmartPushCanvas.Movie, SmartPushCanvas.Ask, 370),
+        ("top bar", UpperHudCanvas.Movie, UpperHudCanvas.Ask, 560),
         ("whisper notes", WhisperNotifyCanvas.Movie, WhisperNotifyCanvas.Ask, 100),
         ("reward toasts", RewardNotifyCanvas.Movie, RewardNotifyCanvas.Ask, 6300),
         ("notice tab", NoticeDialogCanvas.Movie, NoticeDialogCanvas.Ask, 60),
@@ -93,9 +96,21 @@ public partial class NativeArtCostCheck : Node
         ("friends question", CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, 200),
         ("guild", GuildCanvas.Movie, GuildCanvas.Ask, 4300), ("guild house", GuildHouseCanvas.Movie, GuildHouseCanvas.Ask, 2000), ("token pocket", TokenPocketCanvas.Movie, TokenPocketCanvas.Ask, 110),
         ("control presets", KeySettingSelectCanvas.Movie, KeySettingSelectCanvas.Ask, 300),
+        ("key guide", KeyboardGuideCanvas.Movie, KeyboardGuideCanvas.AskOf(KeySheet.Keyboard), 420),
+        ("key guide, pad", KeyboardGuideCanvas.Movie, KeyboardGuideCanvas.AskOf(KeySheet.DualShock), 180),
+        ("key guide, all sheets", KeyboardGuideCanvas.Movie, KeyboardGuideCanvas.Ask, 1100),
         ("lobby title", DungeonLobbyCanvas.Movie, DungeonLobbyCanvas.Ask, 100),
+        ("room clock", TimerCanvas.Room.Movie, static p => TimerCanvas.Ask(p, TimerCanvas.Room), 100),
+        ("trigger clock", TimerCanvas.Trigger.Movie, static p => TimerCanvas.Ask(p, TimerCanvas.Trigger), 100),
+        ("time gauge", TimerGaugeCanvas.Movie, TimerGaugeCanvas.Ask, 100),
         ("boss rewards", BossRewardCanvas.Movie, BossRewardCanvas.Ask, 800),
+        ("room bookmarks", RoomPickCanvas.Setting.Name, RoomPickCanvas.Setting.Ask, 800),
+        ("rooms to search", RoomPickCanvas.Select.Name, RoomPickCanvas.Select.Ask, 800),
+        ("dungeon search", DungeonSearchCanvas.Movie, DungeonSearchCanvas.Ask, 2000),
         ("weekly reward", PopupRewardCanvas.Movie, PopupRewardCanvas.Ask, 800),
+        ("closing photo", ClosingPhotoCanvas.Movie, ClosingPhotoCanvas.Ask, 800),
+        ("dungeon result", DungeonResultCanvas.Movie, DungeonResultCanvas.Ask, 1800),
+        ("field rewards", FieldRewardsCanvas.Movie, FieldRewardsCanvas.Ask, 800),
         ("dungeon finder", FinderCanvas.Movie, FinderCanvas.Ask, 2200),
         ("dungeon room", RoomCanvas.Movie, RoomCanvas.Ask, 1500),
         ("mailbox", MailCanvas.Movie, MailCanvas.Ask, 1600),
@@ -158,6 +173,8 @@ public partial class NativeArtCostCheck : Node
             var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
             foreach (var art in Arts)
             {
+                if (art.Movie == FieldRewardsCanvas.Movie && !FieldRewardsCanvas.In(assets)) continue;
+                if (art.Movie == RandomCouponCanvas.Movie && assets.Packs.FindByFileName("Resource/Gfx", RandomCouponCanvas.Movie + ".gfx") == null) continue;
                 Make(assets, art.Movie, art.Ask);
                 Collect();
                 var (line, first, again, anything) = Make(assets, art.Movie, art.Ask);

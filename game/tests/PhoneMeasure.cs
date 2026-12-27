@@ -266,6 +266,10 @@ public sealed class PhoneMeasure
                 int x = Math.Max(r.X, close.X), y = Math.Max(r.Y, close.Y);
                 return new PhoneRect(x, y, Math.Min(r.Right, close.Right) - x, Math.Min(r.Bottom, close.Bottom) - y);
             }
+        // under a file's picture they are looked for from its lower edge: a light place in it is no letter
+        foreach (var i in s.Part.Icons)
+            if (!PhoneArt.Owns(i.Name) && i.Box.Bottom + s.Dy is var under && under > r.Y && under <= e.Position.Y)
+                r = new PhoneRect(r.X, under, r.W, r.Bottom - under);
         return r;
     }
 
@@ -638,6 +642,10 @@ public sealed class PhoneMeasure
     void Margins(PhoneArea a, List<Seen> parts)
     {
         var solid = parts.Where(s => s.Part.Kind is PhoneKind.Button or PhoneKind.Tab or PhoneKind.Slot).ToList();
+        // over slots that stand in as far as the words do, the button at the end of a heading or a picture ends the line, no margin
+        if (solid.Any(s => s.Part.Kind == PhoneKind.Slot))
+            solid.RemoveAll(s => s.Part.Kind != PhoneKind.Slot && s.Box.Right == a.Box.Right - m.Gap && parts.Any(t => t.Part.Kind is PhoneKind.Text or PhoneKind.Picture
+                && t.Box.X - a.Box.X <= 2 * m.Gap && t.Box.Right <= s.Box.X && t.Box.Y < s.Box.Bottom && t.Box.Bottom > s.Box.Y));
         if (solid.Count == 0 || a.Box.Empty) return;
         int left = solid.Min(s => s.Box.X) - a.Box.X, right = a.Box.Right - solid.Max(s => s.Box.Right);
         var first = solid.MinBy(s => s.Box.X).Part;
@@ -648,10 +656,6 @@ public sealed class PhoneMeasure
         if (right == m.Gap && solid.All(s => s.Box.Y == solid[0].Box.Y) && parts.Any(s => s.Part.Kind == PhoneKind.Text && s.Box.X < solid.Min(b => b.Box.X)
             && s.Box.Y < solid[0].Box.Bottom && s.Box.Bottom > solid[0].Box.Y)) return;
         if (right == m.Gap && solid.All(s => s.Box.Right == a.Box.Right - m.Gap)) return;       // the button at the end of a heading, and those at the ends of the lines
-        // a list whose headings have a button at their end and slots between them, which have room on the right for the ring they have on the left
-        var ends = solid.Where(s => s.Part.Kind != PhoneKind.Slot).ToList();
-        if (a.List != null && ends.Count > 0 && ends.Count < solid.Count && ends.All(s => s.Box.Right == a.Box.Right - m.Gap)
-            && solid.Except(ends).All(s => ends.All(e => s.Box.Y >= e.Box.Bottom || s.Box.Bottom <= e.Box.Y) && a.Box.Right - s.Box.Right >= left - 1)) return;
         // a heading whose words begin as far from its left edge as its last button ends from the right one
         if (solid.All(s => s.Box.Y == solid[0].Box.Y) && parts.Any(s => s.Part.Kind == PhoneKind.Text && Math.Abs(s.Box.X - a.Box.X - right) <= 1
             && s.Box.Y < solid[0].Box.Bottom && s.Box.Bottom > solid[0].Box.Y)) return;

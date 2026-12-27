@@ -30,4 +30,25 @@ public abstract partial class PhoneWindow
         a.Parts.Add(field);
         Turn("page on", foot.Right - page, true, on ? null : lastPage, PageOn);
     }
+
+    /// <summary>A list of rows that are all as high: at least <paramref name="least"/>, and so much more that whole ones fill the view and
+    /// none is cut while the list rests. The height they have.</summary>
+    protected int Rows(PhoneList l, PhoneRect view, int least, int count)
+    {
+        l.Clear();
+        l.Rim = M.Rim;
+        int g = M.Gap, fit = Math.Max(1, (view.H + g) / (least + g)), high = count > fit ? (view.H + g) / fit - g : least;
+        l.Row = high + g;
+        l.View = count > fit ? new PhoneRect(view.X, view.Y, view.W, fit * l.Row - g) : view;
+        l.Content = Math.Max(0, count * l.Row - g);
+        return high;
+    }
+
+    /// <summary>The bar beside a list that does not fit its view.</summary>
+    protected void Barred(PhoneArea a)
+    {
+        var l = a.List;
+        l.Bar = l.Content > l.View.H ? new PhoneRect(a.Box.Right - M.S(11), l.View.Y, M.S(6), l.View.H) : default;
+        l.Sized();
+    }
 }

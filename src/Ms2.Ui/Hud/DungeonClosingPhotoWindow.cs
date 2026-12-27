@@ -4,8 +4,9 @@ using Ms2.Quest;
 
 namespace Ms2.Ui.Hud;
 
-/// <summary>A character on the field the closing photo can show: the PC the client looks up by uid (WorldService::FUN_141bd1530).</summary>
-public sealed record ClosingActor(long CharacterId, string Name, int SubJob);
+/// <summary>A character on the field the closing photo can show: the PC the client looks up by uid (WorldService::FUN_141bd1530).
+/// <paramref name="Look"/> is the host's: what the character wore then, for its copy in the photo.</summary>
+public sealed record ClosingActor(long CharacterId, string Name, int SubJob, object Look = null);
 
 /// <summary>Unk_ClosingEntry (uidungeonclosingphotodialog.h): one member's line of the photo.</summary>
 public sealed class ClosingEntry
@@ -19,6 +20,8 @@ public sealed class ClosingEntry
     public AvatarControl Avatar;
     /// <summary>m_char{n}, set by OnLoadComplete.</summary>
     public object Clip;
+    /// <summary>The request to be friends went out from this photo.</summary>
+    public bool Asked;
 }
 
 /// <summary>

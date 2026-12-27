@@ -159,7 +159,7 @@ public partial class TouchHudDriver : Node, ICastingEventListener
     void Done()
     {
         SetProcess(false);
-        Say(fails.Count == 0 ? "OK" : $"FAIL {fails.Count}");
+        Say(fails.Count == 0 ? "OK" : $"FAIL {fails.Count}: {string.Join(" | ", fails)}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
 

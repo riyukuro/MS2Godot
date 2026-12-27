@@ -50,27 +50,6 @@ public abstract class PhoneProgressWindow : PhoneWindow
         if (text.Length > 0) into.Add(Kit.Text("far " + name, text, M.S(34), PhoneKit.White, bar.X + bar.W / 2, bar.Y + bar.H / 2, PhoneAlign.Middle, inside.W));
     }
 
-    /// <summary>A list of rows that are all as high: at least <paramref name="least"/>, and so much more that whole ones fill the view and
-    /// none is cut while the list rests. The height they have.</summary>
-    protected int Rows(PhoneList l, PhoneRect view, int least, int count)
-    {
-        l.Clear();
-        l.Rim = M.Rim;
-        int g = M.Gap, fit = Math.Max(1, (view.H + g) / (least + g)), high = count > fit ? (view.H + g) / fit - g : least;
-        l.Row = high + g;
-        l.View = count > fit ? new PhoneRect(view.X, view.Y, view.W, fit * l.Row - g) : view;
-        l.Content = Math.Max(0, count * l.Row - g);
-        return high;
-    }
-
-    /// <summary>The bar beside a list that does not fit its view.</summary>
-    protected void Barred(PhoneArea a)
-    {
-        var l = a.List;
-        l.Bar = l.Content > l.View.H ? new PhoneRect(a.Box.Right - M.S(11), l.View.Y, M.S(6), l.View.H) : default;
-        l.Sized();
-    }
-
     /// <summary>The lines of the sheet, and below them the places and the persons <paramref name="html"/> names, as buttons.</summary>
     protected void SheetWithLinks(PhoneArea a, PhoneRect room, string html, Action<string> follow)
     {

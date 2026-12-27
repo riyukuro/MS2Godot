@@ -4931,8 +4931,9 @@ public partial class HudTests
         Assert.That(c.BottomInset, Is.EqualTo(inset));
         double ht = Rt.ToNumber(h.Get(h.Entity, "height"));
         c.Layout(1920, 1080);
-        Assert.That(Rt.ToNumber(h.Get(h.Entity, "x")), Is.EqualTo(0x1b4));
-        Assert.That(Rt.ToNumber(h.Get(h.Entity, "y")), Is.EqualTo(1080 - (int)ht - (inset + 0x5a)));
+        bool global = m.Tables?.Locale == "NA";      // the global client: 0 across and 0x64
+        Assert.That(Rt.ToNumber(h.Get(h.Entity, "x")), Is.EqualTo(global ? 0 : 0x1b4));
+        Assert.That(Rt.ToNumber(h.Get(h.Entity, "y")), Is.EqualTo(1080 - (int)ht - (inset + (global ? 0x64 : 0x5a))));
         var clicked = new List<int>();
         c.PushClicked += clicked.Add;
         Assert.That(c.OnCallback("onSmartPush", new object[] { 6 }), Is.True);       // vfunc_28 (:136)

@@ -10,7 +10,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     /// <summary>One of these windows: a row of <see cref="ProgressLooks"/> over a controller of type <typeparamref name="C"/>.</summary>
-    sealed class PlainLook<C, TModel>(string movie, Action<Native.NativePictures> ask) : ProgressLook(movie, ask) where C : PlainController<TModel> where TModel : PlainModel, new()
+    sealed class PlainLook<C, TModel>(string movie, Action<Native.NativePictures> ask) : ProgressLook(movie, ask) where C : UiController, IPlainOwner<TModel> where TModel : PlainModel, new()
     {
         public Func<C, Native.NativeWindowArt, NativeWindowHost> Desktop;
         public Func<NativeWindowHost, Native.NativeWindowArt, Func<string, Texture2D>, Action<string>, Native.NativeWindowCanvas> Draws;
@@ -19,7 +19,7 @@ public partial class HudScene
 
     /// <summary>The row of a window, with where the scene keeps it while it is open.</summary>
     PlainLook<C, TModel> Row<C, TModel>(PlainLook<C, TModel> look, Func<(C Controller, MovieDialog Movie)> open, Action<MovieDialog> keep)
-        where C : PlainController<TModel> where TModel : PlainModel, new()
+        where C : UiController, IPlainOwner<TModel> where TModel : PlainModel, new()
     {
         look.Shown = () => open().Movie;
         look.IsNative = () => open().Controller?.Native != null;
@@ -27,7 +27,7 @@ public partial class HudScene
         return look;
     }
 
-    MovieDialog NewPlainView<C, TModel>(PlainLook<C, TModel> look, C c) where C : PlainController<TModel> where TModel : PlainModel, new()
+    MovieDialog NewPlainView<C, TModel>(PlainLook<C, TModel> look, C c) where C : UiController, IPlainOwner<TModel> where TModel : PlainModel, new()
     {
         c.Native = null;
         _ = ProgressLooks;
@@ -36,9 +36,23 @@ public partial class HudScene
             kit => { var page = look.Pages(kit); return (PhonePlainHost.Over(c, page), page); });
     }
 
+    /// <summary>A part of the display that has no page of its own on a phone, whatever it shows: it follows the option and the screen.</summary>
+    abstract class DisplayPart
+    {
+        public abstract void Prepare();
+        /// <summary>The open part in the form that is chosen now.</summary>
+        public abstract void Show();
+        /// <summary>Another screen: a part with sizes for fingers is laid out for it, unless it is already.</summary>
+        public virtual void Relayout() { }
+    }
+
+    DisplayPart[] displayParts;
+    DisplayPart[] DisplayParts => displayParts ??= [LobbyView, ClockView, TriggerClockView, GaugeView, ClosingPhotoView, RewardView];
+    void RelayoutDisplayParts() { foreach (var v in DisplayParts) v.Relayout(); }
+
     /// <summary>A part of the display that only shows something, drawn by the engine or by its movie. A phone shows the same part, larger
     /// and in a place of its own.</summary>
-    sealed class PartView<C, TPart> where C : UiController where TPart : NativeShownPart
+    sealed class PartView<C, TPart> : DisplayPart where C : UiController where TPart : NativeShownPart
     {
         public HudScene Hud;
         public MailPictures Art;
@@ -51,7 +65,7 @@ public partial class HudScene
         /// <summary>Between the part's frame and its drawing.</summary>
         public Action Ticked;
 
-        public void Prepare() => Art.Prepare(Hud.assets);
+        public override void Prepare() => Art.Prepare(Hud.assets);
 
         public MovieDialog New(C c)
         {
@@ -68,8 +82,7 @@ public partial class HudScene
             return m;
         }
 
-        /// <summary>The open part in the form that is chosen now.</summary>
-        public void Show()
+        public override void Show()
         {
             var (c, m) = Open();
             if (c != null && m != null && (Art.Finish(Hud.assets) != null) != (c.PartHost != null)) Keep(m.ReplacedBy(() => New(c)));
