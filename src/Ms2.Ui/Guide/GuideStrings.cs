@@ -26,18 +26,30 @@ public sealed class GuideStrings
     public static GuideStrings Shared(PackSet packs, string language) =>
         packs == null ? new() : shared.GetOrCreateValue(packs).GetOrAdd(language ?? "", l => Load(packs, l));
 
-    /// <summary>The strings of <paramref name="packs"/> in <paramref name="language"/>, read from its file.</summary>
+    /// <summary>The strings of <paramref name="packs"/> in <paramref name="language"/>, read from its file. What that one lacks comes in
+    /// English, else in Korean, as with the game's other texts (<see cref="GameStrings.Languages"/>).</summary>
     public static GuideStrings Load(PackSet packs, string language)
     {
         var s = new GuideStrings();
         if (packs == null) return s;
-        var path = new[] { $"String/{GameStrings.Folder(packs, language)}/stringGuide.xml", "String/stringGuide.xml" }.FirstOrDefault(p => packs.Exists("Xml", p));
-        if (path == null) return s;
+        var strings = new GameStrings(packs, language);
+        var words = new ReservedWords(strings, null);
+        foreach (string path in strings.Languages.Select(l => $"String/{l}/stringGuide.xml").Append("String/stringGuide.xml").Where(p => packs.Exists("Xml", p)))
+        {
+            var one = new GuideStrings();
+            one.Read(packs, path, words);
+            foreach (var (id, text) in one.texts) s.texts.TryAdd(id, text);
+            foreach (var (id, voice) in one.voices) s.voices.TryAdd(id, voice);
+        }
+        return s;
+    }
+
+    void Read(PackSet packs, string path, ReservedWords words)
+    {
         TableXml.Node root;
         try { root = TableXml.Read(packs, "Xml", path).Root; }
-        catch (Exception bad) when (TableXml.Unreadable(bad)) { return s; }
-        if (!root.Is("ms2")) return s;
-        var words = new ReservedWords(new GameStrings(packs, language), null);
+        catch (Exception bad) when (TableXml.Unreadable(bad)) { return; }
+        if (!root.Is("ms2")) return;
         foreach (var k in root.Elements("key"))
         {
             if (!FeatureElements.IsAvailable(packs, k)) continue;
@@ -49,11 +61,10 @@ public sealed class GuideStrings
             {
                 name = name.Replace("\\n", "\n");
                 if (name.Contains('$')) name = words.ReplaceObjectWords(name);
-                s.texts[(uint)id] = name;                       // CAtlMap::SetAt: a later key of the id wins
+                texts[(uint)id] = name;                       // CAtlMap::SetAt: a later key of the id wins
             }
-            if (voice.Length != 0) s.voices[(uint)id] = voice;
+            if (voice.Length != 0) voices[(uint)id] = voice;
         }
-        return s;
     }
 
     /// <summary>The text of an id (GetGuideText's lookup, before the value words), "" when it has none.</summary>

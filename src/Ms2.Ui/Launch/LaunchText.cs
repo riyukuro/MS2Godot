@@ -31,6 +31,7 @@ public static class LaunchText
         Files = P + "files", FilesDefault = P + "files_default", FilesPick = P + "files_pick", FilesOwn = P + "files_own", FilesHint = P + "files_hint",
         FilesChecking = P + "files_checking", FilesOf = P + "files_of", FilesNone = P + "files_none", FilesBeside = P + "files_beside", FilesInstead = P + "files_instead", FilesGone = P + "files_gone", FilesNoXml = P + "files_no_xml",
         FilesNoModel = P + "files_no_model", FilesPart = P + "files_part", FilesUnread = P + "files_unread", FilesChinese = P + "files_chinese", AskGlobal = P + "ask_global", AskKorean = P + "ask_korean", AskChinese = P + "ask_chinese",
+        Web = P + "web", WebKnown = P + "web_known", WebForget = P + "web_forget", WebGoes = P + "web_goes",
         Restarting = P + "restarting", AskClose = P + "ask_close", NotStarted = P + "not_started";
 
     // the page that brings the game files onto a phone (PhoneFiles)

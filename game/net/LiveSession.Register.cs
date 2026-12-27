@@ -22,6 +22,7 @@ public partial class LiveSession
     /// <summary>For the login screen as it opens: asks the login server when nobody did, without holding anything up. <see cref="RegisterOffers.Changed"/> tells.</summary>
     public static void AskRegister()
     {
+        WebLoginOnFile();
         var (host, port) = LoginAddress();
         _ = RegisterOffers.Ask(host, port);
     }
@@ -33,8 +34,14 @@ public partial class LiveSession
         var args = LaunchArgs();
         var (to, port) = LoginAddress(args);
         ServerDialects.Current = ServerDialects.Select(to, args.Dialect);   // as the login that follows
-        var answer = await RegisterOffers.Request(to, port, (webOnly, heard) =>
-            RegisterClient.AskAsync(to, port, id, "KR", password, machine, ct: stop, webOnly: webOnly, heard: heard));
+        WebLoginOnFile();
+        RegisterAnswer answer;
+        try
+        {
+            answer = await RegisterOffers.Request(to, port, (before, heard) =>
+                RegisterClient.AskAsync(to, port, id, "KR", password, machine, ct: stop, webBefore: before, heard: heard), AskPlainPassword());
+        }
+        catch (PasswordHeldException) { GD.Print("live: new account: the player keeps the password, nothing was sent"); throw; }
         GD.Print($"live: new account: {answer.Status} {(answer.Rule == RegisterRule.None ? "" : answer.Rule)}");
         return answer;
     }

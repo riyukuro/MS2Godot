@@ -9,7 +9,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Check on a display (res://tests/character_order.tscn, with --options-file): the character list's re-order arrows and the
-/// saved order. On the offline character select the selected row's down arrow is clicked in the movie (CharacterRenderer
+/// saved order. On the offline character select the selected row's down arrow is clicked, in the engine's list or in the movie (CharacterRenderer
 /// onClickDownArrow -> "onClickDownArrow", the list's swapIndex, uicharacterlistdialog.cpp:2367-2405); the first two characters
 /// must swap and the selection must move with the first. The dialog's server list button closes it (OnSceneLobbyServer,
 /// :1432-1440), which writes its own list's order (m_1a8) to the option file's connect CharList (vfunc_4, :821-838), also
@@ -86,12 +86,26 @@ public partial class CharacterOrderDriver : Node
         // the selected row's down arrow (the up arrow on the last row), clicked where the movie draws it
         bool useDown = sel < ids.Length - 1;
         int other = useDown ? sel + 1 : sel - 1;
-        var h = list.Controller.Host;
-        var row = h.Invoke(h.Entity, "getCharacterRenderer", sel);
-        if (h.Get(h.Get(row, "m_moveButton"), useDown ? "downArrow" : "upArrow") is not AsDisplayObject arrow || !arrow.IsVisible) { Done("the selected row shows no arrow"); return; }
-        var b = arrow.GetBounds(null);
-        var p = h.Player;
-        p.MouseMove(b.X + b.W / 2, b.Y + b.H / 2); p.MouseButton(true); p.MouseButton(false);
+        if (list.Controller.Native != null)
+        {
+            if (list.ArrowPoint(useDown) is not { } at) { Done("the selected row shows no arrow"); return; }
+            foreach (bool pressed in new[] { true, false })
+            {
+                Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = Vector2.One });
+                await Frames(2);
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = pressed, Position = at, GlobalPosition = at });
+                await Frames(2);
+            }
+        }
+        else
+        {
+            var h = list.Controller.Host;
+            var row = h.Invoke(h.Entity, "getCharacterRenderer", sel);
+            if (h.Get(h.Get(row, "m_moveButton"), useDown ? "downArrow" : "upArrow") is not AsDisplayObject arrow || !arrow.IsVisible) { Done("the selected row shows no arrow"); return; }
+            var b = arrow.GetBounds(null);
+            var p = h.Player;
+            p.MouseMove(b.X + b.W / 2, b.Y + b.H / 2); p.MouseButton(true); p.MouseButton(false);
+        }
         await Frames(30);
         Shot("02_swapped.png");
         string moved = ids[sel];

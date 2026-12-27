@@ -138,7 +138,7 @@ public sealed partial class MeratMarketDialogController
             o.Add(("showFoldArrow", true));   // OnSearchLoaded (@0x1412fd2e0, uimeratmarketdialog.cpp:3256)
             rows.Add(Host.Obj(o.ToArray()));
         }
-        Host.Invoke(page, "buildCategoryList", ToArray(rows), maxDepth);
+        Show(page, "buildCategoryList", ToArray(rows), maxDepth);
     }
 
     /// <summary>SetMarketInitData (@0x1412fd310) -> FUN_140ec0700 (uimeratmarketcommon.cpp:1061): fills dpDropDownSort.</summary>
@@ -178,7 +178,7 @@ public sealed partial class MeratMarketDialogController
             if (row != null)
             {
                 ApplyProductIcon(p, row);
-                rows.Add(Host.ToAs(row));
+                rows.Add(Row(row));
             }
         }
         return list.Count;
@@ -191,12 +191,13 @@ public sealed partial class MeratMarketDialogController
         var list = IsCurrentShopTab() ? Held.Premium : Held.SearchProducts;
         var rows = new List<object>();
         FillPageRows(first, last, rows, list);
-        Host.Invoke(page, "buildPage", ToArray(rows));
+        Show(page, "buildPage", ToArray(rows));
     }
 
     /// <summary>ClearSearchInput (@0x141310970, uimeratmarketdialog.cpp:6727): a refused word leaves the search input.</summary>
     public void ClearSearchInput()
     {
+        if (Native != null) { Native.SetSearch(""); return; }
         if (Host?.Child("m_inputSearchAll") is { } input) Host.Set(input, "text", "");
     }
 
@@ -231,9 +232,9 @@ public sealed partial class MeratMarketDialogController
             ("curPage", page),
             ("isSearchItemLink", isLink),
             ("isEndPage", endPage));
-        Host.Invoke(pageObj, "buildItemList", ToArray(rows), count, true, info);
+        Show(pageObj, "buildItemList", ToArray(rows), count, true, info);
         bool showNotice = firstPage && count == 0 && notice.Length > 0;
-        if (showNotice) Host.Invoke(pageObj, "updateNoticeText", notice);
+        if (showNotice) Show(pageObj, "updateNoticeText", notice);
         LastSearchPage = (isLink, showNotice ? notice : null);
         if (queryActive) ClearQuery();
     }
@@ -316,7 +317,7 @@ public sealed partial class MeratMarketDialogController
         }
         SendPending = SearchPending = false;
         var obj = BuildQueryObject();
-        Host.Invoke(Host.Entity, "searchFromItemLink", obj);
+        Show(Host.Entity, "searchFromItemLink", obj);
         // no ClearQuery here: BuildQuery (@0x14130b8a0) never fails, so the client keeps m_query until ShowSearchPage ends with
         // m_query.Clear() (:6101); clearing it now made every result page see queryActive false (no item-link flag, no 0xa11/0xa12 notice)
     }
@@ -414,7 +415,7 @@ public sealed partial class MeratMarketDialogController
         Avatar = new AvatarControl(RotateLimit ?? new AvatarRotateLimit(0, 360), 0, 0, AvatarControl.PlayerStartZ);
         AvatarPreview = new ShopAvatarPreview(Model?.Tables.ItemModels, Model?.Tables) { Gender = PlayerGender, Job = PlayerJob, Now = Buyer.ServerTime, WeaponFilter = () => WeaponFilter };
         InitAvatarSet();
-        if (!DeferRenderTargetLoad && Host?.Entity != null) Host.Invoke(Host.Entity, "loadRenderTarget");
+        if (!DeferRenderTargetLoad && Host?.Entity != null) Show(Host.Entity, "loadRenderTarget");
         HookMusicControl();   // :2671-2682
     }
 
@@ -574,10 +575,14 @@ public sealed partial class MeratMarketDialogController
         bool soldOut = MeratProductRules.IsSoldOut(m), notSelling = !MeratProductRules.IsSelling(m, env.Now);
         bool rowSoldOut = Rt.ToBoolean(Host.Get(data, "soldOut")) || Rt.ToBoolean(Host.Get(data, "soldOutBuyLimit"));
         bool rowExpired = Rt.ToBoolean(Host.Get(data, "expired"));
-        if ((soldOut != rowSoldOut || notSelling != rowExpired)
+        if (Native != null)
+        {
+            if (Page(7) is { } sets && MeratMarketRows.Update(product, env, home: false) is { } now) Show(sets, "updateItemData", Row(now));
+        }
+        else if ((soldOut != rowSoldOut || notSelling != rowExpired)
             && Host.Get(arg, "renderer") is { } renderer && Host.Has(renderer, "updateItemData")
             && MeratMarketRows.Update(product, env, home: false) is { } row)
-            Host.Invoke(renderer, "updateItemData", Host.ToAs(row));
+            Host.Invoke(renderer, "updateItemData", Row(row));
         if (soldOut || notSelling) return;
         PreviewBundle(product);
     }
@@ -736,10 +741,10 @@ public sealed partial class MeratMarketDialogController
             if (row != null)
             {
                 ApplyProductIcon(p, row);
-                rows.Add(Host.ToAs(row));
+                rows.Add(Row(row));
             }
         }
-        Host.Invoke(page, "buildItemList", ToArray(rows));
+        Show(page, "buildItemList", ToArray(rows));
         return true;
     }
 
@@ -748,14 +753,14 @@ public sealed partial class MeratMarketDialogController
     {
         if (Host?.Entity == null || IsClosed || Page(4) is not { } page) return;
         var info = BuildSellerInfoObject();
-        Host.Invoke(page, "initData", info);
+        Show(page, "initData", info);
     }
 
     /// <summary>RefreshSellerInfo (@0x141305a20, uimeratmarketdialog.cpp:4609): updates MyShop proceeds/calculate state.</summary>
     public void RefreshSellerInfo()
     {
         if (!loaded[4] || Host?.Entity == null || Page(4) is not { } page) return;
-        Host.Invoke(page, "updateData", BuildSellerInfoObject());
+        Show(page, "updateData", BuildSellerInfoObject());
     }
 
     object BuildSellerInfoObject()
@@ -984,7 +989,7 @@ public sealed partial class MeratMarketDialogController
             if (row != null)
             {
                 ApplyProductIcon(entry.Product, row);
-                Host.Invoke(page, "addBasket", BasketRowObject(entry, row));
+                Show(page, "addBasket", BasketRowObject(entry, row));
             }
         }
     }
@@ -994,7 +999,8 @@ public sealed partial class MeratMarketDialogController
 
     object BasketRowObject(MeratBasketEntry entry, Dictionary<string, object> row)
     {
-        object o = Host.ToAs(row);
+        object o = Row(row);
+        if (Native != null) return o;
         basketRows.AddOrUpdate(entry, Tuple.Create(o, row.Keys.ToList()));
         return o;
     }
@@ -1003,7 +1009,15 @@ public sealed partial class MeratMarketDialogController
     /// (its updateItemData is empty), so the row object it holds takes the values and the list draws again.</summary>
     public void OnBasketUpdated(MeratBasketEntry entry, int index)
     {
-        if (Host?.Entity == null || !loaded[6] || Page(6) is not { } page || !basketRows.TryGetValue(entry, out var held)) return;
+        if (Host?.Entity == null || !loaded[6] || Page(6) is not { } page) return;
+        if (Native != null)
+        {
+            if (MeratMarketRows.BasketRow(entry, index, RowEnv(), HasAchieve, TaggedAchieveTitle, IsBlindProduct) is not { } line) return;
+            ApplyProductIcon(entry.Product, line);
+            Show(page, "updateBasket", line);
+            return;
+        }
+        if (!basketRows.TryGetValue(entry, out var held)) return;
         var row = MeratMarketRows.BasketRow(entry, index, RowEnv(), HasAchieve, TaggedAchieveTitle, IsBlindProduct);
         if (row == null) return;
         ApplyProductIcon(entry.Product, row);
@@ -1018,7 +1032,7 @@ public sealed partial class MeratMarketDialogController
     public void OnBasketRemoved(MeratKey key, int index)
     {
         if (Host?.Entity == null || (key.PremiumId <= 0 && key.UgcId <= 0) || !loaded[6] || Page(6) is not { } page) return;
-        Host.Invoke(page, "removeBasket", MeratMarketRows.Key(key), index);
+        Show(page, "removeBasket", MeratMarketRows.Key(key), index);
     }
 
     void OnClickBasket(object[] args)
@@ -1150,7 +1164,7 @@ public sealed partial class MeratMarketDialogController
     public void OnProfileImage(long characterId, string path)
     {
         if (Host?.Entity == null || IsClosed || !loaded[5] || Page(5) is not { } page) return;
-        Host.Invoke(page, "updateProfile", Host.Obj(("charSN", characterId.ToString(CultureInfo.InvariantCulture)), ("imgpath", path ?? "")));
+        Show(page, "updateProfile", Host.Obj(("charSN", characterId.ToString(CultureInfo.InvariantCulture)), ("imgpath", path ?? "")));
     }
 
     List<object> BuildSellerRows()
@@ -1158,7 +1172,7 @@ public sealed partial class MeratMarketDialogController
         var rows = new List<object>();
         string cap = Model?.Tables.Common(0x9de);
         foreach (var entry in Held.BookMarkEntries)
-            if (MeratMarketRows.SellerRow(entry.Info, cap, Model, ProfileImagePath) is { } r) rows.Add(Host.ToAs(r));
+            if (MeratMarketRows.SellerRow(entry.Info, cap, Model, ProfileImagePath) is { } r) rows.Add(Row(r));
         return rows;
     }
 
@@ -1166,7 +1180,7 @@ public sealed partial class MeratMarketDialogController
     public void UpdateSellerList()
     {
         if (Host?.Entity == null || IsClosed || !loaded[5] || Page(5) is not { } page) return;
-        Host.Invoke(page, "buildSellerList", ToArray(BuildSellerRows()));
+        Show(page, "buildSellerList", ToArray(BuildSellerRows()));
     }
 
     /// <summary>ShowSellerProducts (@0x141304270, uimeratmarketdialog.cpp:4422): called on 0x17 OnBookMarkAdded.</summary>
@@ -1182,11 +1196,11 @@ public sealed partial class MeratMarketDialogController
             if (MeratMarketRows.Product(p, env, false, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } r)
             {
                 ApplyProductIcon(p, r);
-                rows.Add(Host.ToAs(r));
+                rows.Add(Row(r));
             }
         var sellerRow = MeratMarketRows.SellerRow(bm, Model?.Tables.Common(0x9de), Model, ProfileImagePath);
         if (Page(5) is { } page && sellerRow != null)
-            Host.Invoke(page, "addSellerComplete", Host.ToAs(sellerRow), ToArray(rows), rows.Count, true);
+            Show(page, "addSellerComplete", Row(sellerRow), ToArray(rows), rows.Count, true);
     }
 
     /// <summary>ShowSellerShop (@0x1412fa950, uimeratmarketdialog.cpp:2986): called on 0x19 OnBookMarkUpdated.</summary>
@@ -1200,17 +1214,17 @@ public sealed partial class MeratMarketDialogController
             if (MeratMarketRows.Product(p, env, false, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } r)
             {
                 ApplyProductIcon(p, r);
-                rows.Add(Host.ToAs(r));
+                rows.Add(Row(r));
             }
         if (Page(5) is { } page)
-            Host.Invoke(page, "buildSellerItemList", sellerId.ToString(CultureInfo.InvariantCulture), ToArray(rows), rows.Count, true, "");
+            Show(page, "buildSellerItemList", sellerId.ToString(CultureInfo.InvariantCulture), ToArray(rows), rows.Count, true, "");
     }
 
     /// <summary>OnRemoveSellerComplete (@0x14130de20, uimeratmarketdialog.cpp:6196): called on 0x18 OnBookMarkRemoved.</summary>
     public void OnRemoveSellerComplete(long sellerId)
     {
         if (Host?.Entity == null || !loaded[5] || Page(5) is not { } page) return;
-        Host.Invoke(page, "removeSellerComplete", sellerId.ToString(CultureInfo.InvariantCulture));
+        Show(page, "removeSellerComplete", sellerId.ToString(CultureInfo.InvariantCulture));
     }
 
     void OnClickBookMark(object[] args)
@@ -1243,7 +1257,8 @@ public sealed partial class MeratMarketDialogController
         var product = Held.FindProduct(key, seller, IsCurrentShopTab());
         if (product == null) return;
         SendRandomSaleRequest(product);
-        if (product.Kind == 0 && product.Premium is { Type: 7 or 8 } rand && IsRandomSaleExpired(rand))
+        // the global client has no draw, and asks for none before it sells
+        if (!Gms2 && product.Kind == 0 && product.Premium is { Type: 7 or 8 } rand && IsRandomSaleExpired(rand))
         {
             Notice(CommonKey("s_meratmarket_error_random_expired"));
             return;
@@ -1445,16 +1460,16 @@ public sealed partial class MeratMarketDialogController
         var env = RowEnv();
         if (p.Kind == 0 && p.Premium is { Type: 3 })
         {
-            if (Page(7) is { } p7 && MeratMarketRows.Update(p, env, home: false) is { } r7) Host.Invoke(p7, "updateItemData", Host.ToAs(r7));
+            if (Page(7) is { } p7 && MeratMarketRows.Update(p, env, home: false) is { } r7) Show(p7, "updateItemData", Row(r7));
         }
         else if ((p.Kind == 0 && p.Premium is { Type: 6 or 7 or 8 }) || Tab == 0)
         {
-            if (Page(0) is { } p0 && MeratMarketRows.Update(p, env, home: true) is { } r0) Host.Invoke(p0, "updateItemData", Host.ToAs(r0));
+            if (Page(0) is { } p0 && MeratMarketRows.Update(p, env, home: true) is { } r0) Show(p0, "updateItemData", Row(r0));
         }
         else if (Page(Tab) is { } pt && MeratMarketRows.Product(p, env, Tab == 4, HasAchieve, TaggedAchieveTitle, IsBlindProduct) is { } rt)
         {
             ApplyProductIcon(p, rt);
-            Host.Invoke(pt, "updateItemData", Host.ToAs(rt));
+            Show(pt, "updateItemData", Row(rt));
         }
     }
 
@@ -1491,6 +1506,7 @@ public sealed partial class MeratMarketDialogController
     /// held type 7 (payback) or type 8 (discount) product and hands it to UIRandomCoupon.</summary>
     public void OnRandomCouponPick(MeratRandomPick pick)
     {
+        draws.Clear();
         if (pick == null || Held == null) return;
         var product = Held.FindProduct(new MeratKey(pick.ProductId, 0));
         if (product == null || product.Kind != 0 || product.Premium is not { Type: 7 or 8 } prem) return;
@@ -1580,8 +1596,8 @@ public sealed partial class MeratMarketDialogController
             Currency = MeratProductRules.PayTypeOfCurrency(entries[0].Currency),
             SourceKind = sourceKind,
             Gift = false,
-            RandomSaleProduct = clicked is { Kind: 0, Premium.Type: 6 } ? clicked : null,
-            RandomCouponProduct = clicked is { Kind: 0, Premium.Type: 7 or 8 } ? clicked : null,
+            RandomSaleProduct = !Gms2 && clicked is { Kind: 0, Premium.Type: 6 } ? clicked : null,
+            RandomCouponProduct = !Gms2 && clicked is { Kind: 0, Premium.Type: 7 or 8 } ? clicked : null,
         };
         bool anyUgc = false;
         for (int entryIndex = 0; entryIndex < entries.Count; entryIndex++)
@@ -1801,7 +1817,7 @@ public sealed partial class MeratMarketDialogController
             // (not the buyer's job/level/PC-bang/achievement limits).
             foreach (var r in rows)
             {
-                if (r.MarketProduct is { Kind: 1, Ugc: { } u })
+                if (CurrentProduct(r) is { Kind: 1, Ugc: { } u })     // as it is now, not as the bill was opened with it
                 {
                     if (u.State == 4) { ShowData(MessageBoxQueue.Create(0, Common(0xa15), null, "")); return; }
                     if (u.State == 3) { ShowData(MessageBoxQueue.Create(0, Common(0xa0e), null, "")); return; }

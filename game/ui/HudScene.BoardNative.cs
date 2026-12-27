@@ -36,6 +36,9 @@ public partial class HudScene
         Prepare(donationLook);
         Prepare(mergeLook);
         foreach (var look in scrollLooks) Prepare(look);
+        foreach (var look in BoxLooks) Prepare(look);
+        foreach (var look in MeterLooks) Prepare(look);
+        foreach (var look in BarLooks) Prepare(look);
         PrepareProgressArts(Prepare);
         void Prepare(DrawnLook look)
         {
@@ -103,6 +106,8 @@ public partial class HudScene
         if (PhoneBreak != null) reopenItemBreak?.Invoke();
         if (PhoneMerge != null) reopenItemMerge?.Invoke();
         RelayoutPhoneScrolls();
+        RelayoutPhoneBoxes();
+        if (systemMailMovie?.View?.Native is Native.MailNoteCanvas { OnPhone: true }) ShowSystemMailAnew();
     }
 
     /// <summary>"Original windows" was switched: an open window changes at once.</summary>
@@ -115,6 +120,8 @@ public partial class HudScene
         ShowBreakWindow();
         ShowMergeWindow();
         ShowScrollWindows();
+        ShowBoxWindows();
         ShowProgressWindows();
+        ShowSystemMailAsChosen();
     }
 }

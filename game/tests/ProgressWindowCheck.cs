@@ -17,7 +17,7 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone, --cost (only what an opening costs), --beside (only the movie's walk, in both forms, each picture compared), --size WxH,
+/// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone, --cost (only what an opening costs), --beside (only the movie's walk, in both forms, each picture compared), --size WxH, --interface PERCENT (the option of that name, 80 to 120),
 /// --text PERCENT, --shot-dir DIR; for a phone the density and the safe edges come from MS2_TOUCH_DPI and MS2_TOUCH_SAFE): a window of the
 /// player's progress in a HudScene without a session, over state of the check's own, taken through its states with real presses: what is
 /// sent and how often, that it rests, the option "Original windows" and closing and opening in one frame. The page of a phone is measured
@@ -35,6 +35,8 @@ public partial class ProgressWindowCheck : Node
         var size = Phone ? new Vector2I(3120, 1440) : new Vector2I(1280, 900);
         if (Arg("--size")?.Split('x') is [var w, var h]) size = new Vector2I(int.Parse(w), int.Parse(h));
         Settings.TextSize = int.Parse(Arg("--text") ?? "100");
+        // the option "interface size", 80 to 120: the less, the larger the windows
+        if (Arg("--interface") is { } scale) UiScale.SetOptionScale(int.Parse(scale) / 100f);
         Ui.Native.LetterLine.AsTheMovies = !Phone;   // the windows are compared with the movies, which lower a line with a letter of another font
         ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new ProgressDriver { Name = "ProgressDriver", Wanted = size });
@@ -59,8 +61,12 @@ public abstract class ProgressCase
     public abstract Task Pictures();
     public abstract Task Mouse(PlacedWindow window);
     public abstract Task Fingers(PhoneWindow page);
-    /// <summary>The place of the PC window over which a light runs all the time, if it has one.</summary>
+    /// <summary>The place of the PC window over which a light runs all the time, if it has one: it is not compared with the movie.</summary>
     public virtual Rect2? Light => null;
+    /// <summary>The place of the PC window that looks unlike the movie on purpose, if there is one.</summary>
+    public virtual Rect2? Unlike => null;
+    /// <summary>What the controller asks the server for whenever its window is made, so also when the option changes it.</summary>
+    public virtual bool AsksWhenMade(object sent) => false;
 }
 
 public partial class ProgressDriver : Node
@@ -88,6 +94,9 @@ public partial class ProgressDriver : Node
         "package" => new PackageCase(),
         "dictionary" => new DictionaryCase(),
         "fishing" => new FishingCase(),
+        "market" => new MarketCase(),
+        "bill" => new BillCase(),
+        "cash" => new CashCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 
@@ -129,7 +138,7 @@ public partial class ProgressDriver : Node
     public Vector2 At(double x, double y)
     {
         var e = (AsDisplayObject)Movie.Host.Entity;
-        return Movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + x), (float)(e.y + y));
+        return Movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + x * e.scaleX), (float)(e.y + y * e.scaleY));
     }
     /// <summary>The movie at a place of the window, whose parts stand where the own window has them.</summary>
     public async Task On(double x, double y, bool press = false)
@@ -293,10 +302,11 @@ public partial class ProgressDriver : Node
         if (Page == null && it.Light is { } light) await Shines(light);
         await Switch();
         await SameFrame();
+        await Given();
     }
 
     public bool IsOpen => Controller is { IsClosed: false };
-    async Task OpenIt()
+    public async Task OpenIt()
     {
         it.Open();
         it.Listen();
@@ -368,6 +378,48 @@ public partial class ProgressDriver : Node
             await Seconds(0.2);
         }
         GD.Print(FormattableString.Invariant($"   cost of opening (a frame at rest {quiet.Ms:0.0} ms): ") + string.Join(", ", times));
+        await Seconds(1);
+        (closedBytes, closedMemory) = (await RestBytes(), Memory());
+    }
+
+    /// <summary>What a frame allocates and what memory the pictures take with the window closed, after it was open.</summary>
+    long closedBytes, closedMemory;
+
+    static long Memory() => (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TextureMemUsed) / 1024;
+
+    /// <summary>The bytes an ordinary frame allocates on the game's thread: the one in the middle of many.</summary>
+    async Task<long> RestBytes()
+    {
+        var each = new long[121];
+        for (int i = 0; i < each.Length; i++)
+        {
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            await Frames(1);
+            each[i] = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        }
+        Array.Sort(each);
+        return each[each.Length / 2];
+    }
+
+    /// <summary>The time and the bytes of an answer of a server, and the longest of the frames after it.</summary>
+    public async Task Costs(string what, Action answer)
+    {
+        await Seconds(0.5);
+        long bytes = GC.GetAllocatedBytesForCurrentThread();
+        var w = Stopwatch.StartNew();
+        answer();
+        double ms = w.Elapsed.TotalMilliseconds;
+        long made = (GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024;
+        var next = await Longest();
+        GD.Print(FormattableString.Invariant($"   {what}: {ms:0.0} ms {made} KB then {next.Ms:0.0} ms {next.KB} KB"));
+    }
+
+    /// <summary>What the pictures of a closed window still take.</summary>
+    async Task Given()
+    {
+        Controller?.CloseAtOnce();
+        await Seconds(1);
+        GD.Print($"   pictures: {closedMemory} KB before the walk, {Memory()} KB after it with the window closed");
     }
 
     /// <summary>The longest and the most allocating of the next frames.</summary>
@@ -393,6 +445,9 @@ public partial class ProgressDriver : Node
         var canvas = (Node)Movie.View.Native;
         for (int i = 0; i < 60; i++) { await Frames(1); if ((Window?.Dirty ?? Page.Dirty) || canvas.IsProcessing()) drawn++; }
         Check(drawn == 0, $"{drawn} of 60 frames work though nothing changes");
+        long open = await RestBytes();
+        GD.Print($"   a frame at rest allocates {open} bytes, {closedBytes} with the window closed");
+        Check(open <= closedBytes + 64, $"a frame at rest allocates {open - closedBytes} bytes more than with the window closed");
     }
 
     /// <summary>The light moves though the window draws nothing: pictures of its place, a quarter of a second apart, side by side in one file.</summary>
@@ -437,13 +492,14 @@ public partial class ProgressDriver : Node
         byte[] a = movie.GetData(), b = own.GetData();
         var later = others.Select(o => { o.Convert(Image.Format.Rgba8); return o.GetData(); }).ToList();
         int wide = own.GetWidth(), near = 0, moving = 0;
-        Vector2 from = At(0, 0), to = At(Window.Width, Window.Height);
-        var light = it.Light is { } l ? new Rect2(At(l.Position.X, l.Position.Y), At(l.End.X, l.End.Y) - At(l.Position.X, l.Position.Y)) : default;
+        Vector2 from = At(0, 0).Max(Vector2.Zero), to = At(Window.Width, Window.Height).Min(own.GetSize());     // a window may be larger than the screen
+        Rect2 light = Place(it.Light), unlike = Place(it.Unlike);
+        Rect2 Place(Rect2? of) => of is { } l ? new Rect2(At(l.Position.X, l.Position.Y), At(l.End.X, l.End.Y) - At(l.Position.X, l.Position.Y)) : default;
         var worst = new List<(double Off, int X, int Y)>();
         for (int y = (int)from.Y + 1; y + Side < to.Y; y += Side)
             for (int x = (int)from.X + 1; x + Side < to.X; x += Side)
             {
-                if (light.Intersects(new Rect2(x, y, Side, Side))) continue;
+                if (light.Intersects(new Rect2(x, y, Side, Side)) || unlike.Intersects(new Rect2(x, y, Side, Side))) continue;
                 if (later.Exists(l => Off(l, b, x, y) > 0.5)) { moving++; continue; }
                 double off = Off(a, b, x, y);
                 if (off > Near) near++;
@@ -487,6 +543,7 @@ public partial class ProgressDriver : Node
             Call("ShowNativeParts");
             await Seconds(1.2);
             Check(IsOpen && Original == original, "the option changes the open window at once");
+            Sent.RemoveAll(it.AsksWhenMade);
             Nothing("the option");
             await Look(original ? "switched" : "switched-back");
             if (original) (movie, last) = (last, null);

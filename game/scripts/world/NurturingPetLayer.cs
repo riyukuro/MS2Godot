@@ -48,7 +48,7 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
         public SlimeEventBarController.Entity Bar;
         public NurturingPetStates States;
         public System.Numerics.Vector3 At;    // the actor's place (client space)
-        public double SequenceLeft;           // the seconds to the current sequence's end (EndOfSequence)
+        public KeyTrack Keys;                 // the text keys of the current sequence: its "end" is EndOfSequence
         public bool Tagged, Ballooned;        // the name tag and the balloon made (their layers may come after the pet)
     }
 
@@ -61,6 +61,8 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
     public static NurturingPetLayer Live { get; private set; }
     readonly Dictionary<FunctionCubes.Pet, Tracked> pets = new();
     readonly List<Tracked> dropping = new();            // Unbind's copy of the tracked pets, reused
+    KeyClocks clocks;                                   // the pets' sequences run by this layer's time, seen or not
+    double now;
     static readonly NodePath ModelPath = "Body/Model";
     static readonly NodePath BodyPath = "Body";
     readonly Dictionary<SlimeEventBarController.Actor, Tracked> byActor = new();
@@ -176,6 +178,8 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
         dropping.AddRange(pets.Values);
         foreach (var t in dropping) Drop(t);
         dropping.Clear();
+        clocks?.Dispose();
+        clocks = null;
         cubes = null;
     }
 
@@ -238,13 +242,15 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
     LiveNameTags NameTagsLayer() => NameTags != null ? NameTags() : GetTree()?.GetFirstNodeInGroup(LiveNameTags.Group) as LiveNameTags;
 
     /// <summary>CubeSpawnObject::SetAnimState (@0x140a4f2b0): PlayAnimation(m_mapAnim's name, 1, false, false); a new sequence
-    /// starts its EndOfSequence time, the one already playing goes on.</summary>
-    static void SetAnimState(Tracked t, int anim)
+    /// throws its text keys from now on, the one already playing goes on.</summary>
+    void SetAnimState(Tracked t, int anim)
     {
         var name = NurturingPetStates.AnimName(anim);
         if (name == null || !IsInstanceValid(t.Actor.Root)) return;
         bool same = t.Actor.Sequence == name;
-        if (t.Actor.PlayAnimation(name) && !same) t.SequenceLeft = t.Actor.SequenceLength;
+        if (!t.Actor.PlayAnimation(name) || same) return;
+        t.Keys ??= new KeyTrack(clocks ??= new KeyClocks());
+        t.Keys.Play(t.Actor.SequenceKeys, now);
     }
 
     /// <summary>The pet's vfunc_10 anchor: its model's "Eff_UI" dummy, its position without one.</summary>
@@ -275,6 +281,8 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
     {
         pets.Remove(t.Pet);
         byActor.Remove(t.BarActor);
+        t.Keys?.Dispose();
+        t.Keys = null;
         if (t.Bar != null) controller?.Release(t.Pet.ObjectId);
         if (t.Ballooned) Balloons()?.RemoveSpawnObject(t.Pet.ObjectId);
         if (t.Tagged && IsInstanceValid(t.Actor.Root)) NameTagsLayer()?.Remove(t.Actor.Root);
@@ -290,11 +298,15 @@ public sealed partial class NurturingPetLayer : CanvasLayer, IMovieLayer
         var grid = Viewer != null && IsInstanceValid(Viewer) ? Viewer.Cubes?.Cells.Functions : null;
         if (grid != cubes) { if (grid == null) Unbind(); else Bind(grid); }
         if (pets.Count == 0) return;
+        now += delta;
+        clocks?.Step(now);
         foreach (var t in pets.Values)
         {
             if (!t.Tagged || !t.Ballooned) Attach(t);
             // the sequence's end, then the state's update (StateIdleSpawnObject::vfunc_3)
-            if (t.SequenceLeft > 0 && (t.SequenceLeft -= delta) <= 0) t.States.EndOfSequence();
+            if (t.Keys is { Any: true })
+                foreach (var key in t.Keys.Take())
+                    if (key.Text == SequenceKeys.EndText) t.States.EndOfSequence();
             t.States.Update();
         }
         if (controller == null) return;

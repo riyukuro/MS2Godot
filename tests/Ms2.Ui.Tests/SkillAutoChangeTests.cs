@@ -1,3 +1,4 @@
+using Ms2.Tests;
 using System.Xml.Linq;
 using Ms2.Net.Packets;
 using Ms2.Ui.Skills;
@@ -102,7 +103,7 @@ public class SkillAutoChangeTests
     {
         Assert.That(SkillFollow.ComboKeys.Classify("STARTautochangeskill", null), Is.EqualTo(SkillFollow.ComboKey.StartAutoChange));
         Assert.That(SkillFollow.ComboKeys.Classify("endAutoChangeSkill", null), Is.EqualTo(SkillFollow.ComboKey.EndAutoChange));
-        var keys = new SkillFollow.ComboKeys();
+        var keys = new ComboKeyWalk();
         keys.Add(0.2f, SkillFollow.ComboKey.StartAutoChange);
         keys.Add(0.5f, SkillFollow.ComboKey.EndAutoChange);
         var win = default(SkillFollow.Window);

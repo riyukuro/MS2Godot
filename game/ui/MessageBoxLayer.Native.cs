@@ -51,6 +51,7 @@ public partial class MessageBoxLayer
     {
         if (instance == null || !IsInstanceValid(instance) || instance.controller == null) return;
         if (instance.controller.DrawnNative || instance.ArtThere) instance.controller.ChooseForm();
+        if (instance.bannerAdvertising is { } banner && (banner.Native != null) == OptionArt.MovieChosen) instance.ShowBannerAnew();
     }
 
     MessageBoxWindow.PhoneSize PhoneSizes()

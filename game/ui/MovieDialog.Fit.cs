@@ -40,7 +40,12 @@ public partial class MovieDialog
     /// <summary>The window is made for a phone and finds its own place, or covers the stage with parts sized for the screen (what a dungeon ends with), or is a
     /// part of the HUD that its owner places, or shows nothing: it is not drawn larger.</summary>
     internal bool PlacesItself => native is PhoneWindowHost or PhoneWornHost or PhoneShopBagHost or MessageBoxWindowHost { Window.Phone: not null } or
-        ClosingPhotoHost or DungeonResultHost || PlacedByOwner && native is NativePartHost;
+        PopupTalkHost { Window.Fingers: true } or ClosingPhotoHost or DungeonResultHost || PlacedByOwner && native is NativePartHost;
+
+    /// <summary>The small npc talk drawn by the engine, null for any other window.</summary>
+    internal PopupTalkHost SmallTalk => native as PopupTalkHost;
+    internal QuestPostHost QuestPost => native as QuestPostHost;
+    internal PhoneBagHost PhoneBag => native as PhoneBagHost;
 
     /// <summary>A question drawn for a phone that waits for its answer: everything behind it is darkened, as behind the movie's. The one
     /// that is a scene brings its own dark, and one that does not wait leaves the game as it is.</summary>

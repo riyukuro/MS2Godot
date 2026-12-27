@@ -86,6 +86,9 @@ public sealed class NativeArt
         return list;
     }
 
+    /// <summary>The movie's own symbols.</summary>
+    internal UiScope OwnScope(string movie) => ScopesOf(movie) is { Count: > 0 } own ? own[0] : null;
+
     /// <summary>In a symbol's path: the first part without a name that is a clip with frames of its own. With a label behind it
     /// ("*blue") the one that stands in the frame of that label.</summary>
     public const string Running = "*";
@@ -176,8 +179,8 @@ public sealed class NativeArt
         if (cls.StartsWith("nametag_", StringComparison.Ordinal))
             foreach (var sc in ScopesOf("commonNameTag"))
                 if (sc.Symbols.IdOf(cls) is >= 0 and var id) return (sc, id);
-        // so are the clips of the kill counter's grades
-        if (cls.StartsWith("killcount_", StringComparison.Ordinal))
+        // so are the clips of the kill counter's grades and of the game's logo
+        if (cls.StartsWith("killcount_", StringComparison.Ordinal) || cls.StartsWith("logo_", StringComparison.Ordinal))
             foreach (var sc in ScopesOf("commonimage"))
                 if (sc.Symbols.IdOf(cls) is >= 0 and var id) return (sc, id);
         return null;

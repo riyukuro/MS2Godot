@@ -318,7 +318,7 @@ public sealed partial class MessageBoxContent
     public void Enter() { if (EnterAnswers) Answer(0); }
 
     /// <summary>What the Escape key, the end of the box's time and the closing of every box answer: the last of the buttons.</summary>
-    public int EscapeResult => Type switch
+    public int EscapeResult => Data.SafeFirst ? 0 : Type switch
     {
         // all but the item lock's notice say no even when they have one button only
         ExitPicture or InputChecked or UgcTerms or ItemLockConfirm or Craft or Monologue or OpenMany or TwoSlots => 1, ItemLockNotify => 0, Vertical or ClubBuff => -1,

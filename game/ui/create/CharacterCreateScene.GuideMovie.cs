@@ -46,7 +46,7 @@ public partial class CharacterCreateScene
         if (GuideMovieOpen) return;
         if (guideMovieDialog != null) { guideMovieDialog.Host.Unload(); guideMovieDialog.QueueFree(); guideMovieDialog = null; }
         var c = guideMovie = new GuideMovieDialogController { MoviePath = GuideMoviePath };
-        var m = guideMovieDialog = new MovieDialog(assets, c, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), Screen().Window);
+        var m = guideMovieDialog = LobbyArt.Open(GuideLook, assets, c, StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language))), Screen().Window, GetWindow(), OpenGuideAgain);
         c.Unloaded += () =>
         {
             m.Host.Unload();
@@ -62,7 +62,28 @@ public partial class CharacterCreateScene
             AddChild(guideMovieLayer);
         }
         guideMovieLayer.AddChild(m);
-        m.AddChild(new MovieVideo(m, uiPacks ?? packs, () => FindVideoPlayer(m)));
+        if (c.Native != null) return;
+        var film = new MovieVideo(m, uiPacks ?? packs, () => FindVideoPlayer(m));
+        film.Player.SubtitleChanged += c.Subtitle;
+        m.AddChild(film);
+    }
+
+    /// <summary>The film's window: the engine's, the phone's page, or the client's movie.</summary>
+    internal static readonly LobbyLook GuideLook = new(Native.GuideMovieCanvas.Movie, Native.GuideMovieCanvas.Ask, PhoneGuideMovieWindow.LayoutWidth,
+        static (c, d) =>
+        {
+            var host = new GuideMovieWindowHost((GuideMovieDialogController)c);
+            d.Show = (image, missing) => new Native.GuideMovieCanvas(host, d.Assets, d.Art, image, missing);
+            return host;
+        },
+        static (c, kit) => PhoneGuideMovieWindow.For((GuideMovieDialogController)c, kit));
+
+    /// <summary>The open film in another window: the player's choice or the screen changed, or a picture was missing.</summary>
+    void OpenGuideAgain()
+    {
+        if (!IsInsideTree() || !GuideMovieOpen || !LobbyArt.Outdated(guideMovieDialog, GuideLook, GetWindow())) return;
+        guideMovie = null;      // the player did not close it: the next one takes its place
+        OpenGuideMovie();
     }
 
     /// <summary>The movie's VideoPlayer (m_moviePlayer, made by initData when the path is not empty).</summary>

@@ -61,6 +61,8 @@ public sealed class MessageBoxData
     public bool NoEscape;
     /// <summary>Ours: yes costs and loses nothing, so the pad begins on it. Every other question begins on its refusal.</summary>
     public bool YesIsFree;
+    /// <summary>Ours: the first button is the safe answer, so Enter, Escape and the pad's start all mean it.</summary>
+    public bool SafeFirst;
 
     /// <summary>The button Enter answers in the movie, for this port's key hints: MessageBoxBase.onEnterKey and every override
     /// submit 0. -1 when Enter does not answer (<see cref="EnterAllowed"/> off; an input_textarea box, 0xb, keeps its Enter
@@ -77,6 +79,7 @@ public sealed class MessageBoxData
         get
         {
             if (NoEscape) return -1;
+            if (SafeFirst) return 0;
             int b = Type switch
             {
                 0x17 or 0x1e or 0x21 => 1,
@@ -352,6 +355,8 @@ public sealed class MessageBoxData
 
     /// <summary>The answer is refused with anything but digits, though the input takes all: <see cref="Avm2.Flash.AsTextField.KeyboardDigits"/>.</summary>
     public bool InputDigits;
+    /// <summary>The words are to be read and the page behind looked at first: a phone's keyboard waits for a tap on the input.</summary>
+    public bool InputByTap;
 
     /// <summary>SetInput @0x141a01d30.</summary>
     public void SetInput(int mode, string def, int max, int showLimit, int maxLine)

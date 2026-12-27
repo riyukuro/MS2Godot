@@ -22,7 +22,8 @@ namespace Ms2Godot.Tests;
 /// - whatever the npc did before: its looping Idle_A, a looping Walk_A or Run_A at another speed, a one-shot (Damg_A) under way.
 /// A looping sequence asked for again while it plays keeps its keys at once a pass too (<see cref="AskedAgain"/>), and a
 /// cast's repeats throw theirs once a round at their times (<see cref="Rounds"/>). A stun that pauses the body (sub 0x41) holds
-/// the keys, and the end of a cast begun in it, for as long as it lasts (<see cref="Stunned"/>).
+/// the keys, and the end of a cast begun in it, for as long as it lasts (<see cref="Stunned"/>). A play over a sequence that
+/// runs or has run out starts the keys over or goes on with them as the client's does (<see cref="PlayedOver"/>).
 /// MS2_DEATHKEYS: the npc rows (comma list, default the three stumps and a ghost stump), or "all": the first row of every
 /// model and death sequence with such keys; "a/b" after it takes part a of b. Rows the data lacks are skipped. Quits with 0
 /// when all hold, else 1.
@@ -55,12 +56,14 @@ public partial class NpcDeathKeysCheck : Node3D
             var loops = Loops(packs, mb, table, 4);
             var casts = Casts(packs, mb, table, 8);
             var clamps = Clamps(packs, mb, table, 4);
+            var idles = Idles(packs, mb, table, 3);
             foreach (bool route in ModelRoutes.Routes())
             {
                 Settings.NativeNpcPoses = route;
                 AskedAgain(packs, mb, table, loops, route);
                 Rounds(packs, mb, table, casts, route);
                 Stunned(packs, mb, table, loops.Concat(clamps).ToList(), cases.Take(4).ToList(), route);
+                PlayedOver(packs, mb, table, clamps, idles, casts, route);
                 Run(packs, mb, table, cases, route);
             }
         }
@@ -126,7 +129,7 @@ public partial class NpcDeathKeysCheck : Node3D
     }
 
     /// <summary>The sequence of the row's model with its effect keys, null when it has none or cannot be read.</summary>
-    static Case Of(PackSet packs, ModelBuilder mb, NpcRow row, string entry, KfmFile kfm, Dictionary<string, List<(double time, string text)>> xml, string name)
+    static Case Of(PackSet packs, ModelBuilder mb, NpcRow row, string entry, KfmFile kfm, Dictionary<string, List<(double time, string text)>> xml, string name, bool keyless = false)
     {
         if (kfm.ByName(name) is not { } seq) return null;
         string kfEntry = KfmFile.ResolveIn(KfmFolder(entry), seq.KfPath);
@@ -135,10 +138,13 @@ public partial class NpcDeathKeysCheck : Node3D
         try { kf = KfAnimation.Read(mb.Spec, packs.Read(NpcArchive, kfEntry), seq.Name); }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException or NotSupportedException) { return null; }
         var files = new List<(double, string)>();
-        foreach (var (t, text) in KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, xml))
+        var all = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, xml).ToList();
+        foreach (var (t, text) in all)
             if (text != null && text.StartsWith(PcEffectKeys.EffectPrefix, StringComparison.Ordinal) && t <= kf.Duration)
-                files.Add((t, text[PcEffectKeys.EffectPrefix.Length..]));
-        return files.Count == 0 ? null : new Case(row, kfm, name, kf.Duration, kf.Cycle == 0, files);
+                // the client asks for every key by its text, so a text on n keys is told n times at each of them
+                for (int n = all.Count(k => k.text == text); n > 0; n--)
+                    files.Add((t, text[PcEffectKeys.EffectPrefix.Length..]));
+        return files.Count == 0 && !keyless ? null : new Case(row, kfm, name, kf.Duration, kf.Cycle == 0, files);
     }
 
     /// <summary>The first few models whose looping idle, walk or run has an effect key.</summary>
@@ -358,7 +364,267 @@ public partial class NpcDeathKeysCheck : Node3D
         npcs.DropPoses();
     }
 
-    sealed record CastCase(Case Seq, double LoopStart, double LoopEnd);
+    /// <summary>The first few models whose Idle_A loops, each with a one-shot of at most 2 s that runs out before it.</summary>
+    static List<(Case Idle, string Before)> Idles(PackSet packs, ModelBuilder mb, NpcTable table, int count)
+    {
+        var kfms = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in packs.List(NpcArchive))
+            if (e.EndsWith(".kfm", StringComparison.OrdinalIgnoreCase)) kfms[Path.GetFileNameWithoutExtension(e)] = e;
+        var found = new List<(Case, string)>();
+        var seen = new HashSet<string>();
+        foreach (var row in table.Rows.Where(r => !string.IsNullOrEmpty(r.Kfm)).OrderBy(r => r.Id))
+        {
+            if (!kfms.TryGetValue(row.Kfm, out var entry) || !seen.Add(entry)) continue;
+            var kfm = KfmFile.Load(packs, NpcArchive, entry);
+            var xml = Companion(packs, entry) ?? new Dictionary<string, List<(double time, string text)>>();
+            if (Of(packs, mb, row, entry, kfm, xml, "Idle_A", true) is not { Loops: true, Duration: > 0.8 } c) continue;
+            foreach (var seq in kfm.Sequences)
+            {
+                string kfEntry = KfmFile.ResolveIn(KfmFolder(entry), seq.KfPath);
+                if (seq.Name == null || !packs.Exists(NpcArchive, kfEntry)) continue;
+                KfAnimation kf;
+                try { kf = KfAnimation.Read(mb.Spec, packs.Read(NpcArchive, kfEntry), seq.Name); }
+                catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException or NotSupportedException) { continue; }
+                if (kf.Cycle == 0 || kf.Duration > 2) continue;
+                found.Add((c, seq.Name));
+                break;
+            }
+            if (found.Count == count) break;
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// A play over a sequence that runs or has run out:
+    /// - asked for again after its end, or cast again halfway (forced), it starts over: every key comes again at its time;
+    /// - a cast of the idle this port queues after a one-shot starts it, though the player is on it already: it lasts the whole
+    ///   sequence;
+    /// - a death whose sequence a block already plays goes on with it (CAnimationManager::PlayAnimation returns for the target it
+    ///   has, animationmanager.cpp:238-290), as does a play at another speed: the keys passed do not come again, those
+    ///   left come at the speed it has now;
+    /// - one long frame over a cast's "loopend" and its end, with a repeat left: the round is played, not cut.
+    /// </summary>
+    void PlayedOver(PackSet packs, ModelBuilder mb, NpcTable table, List<Case> clamps, List<(Case Idle, string Before)> idles, List<CastCase> casts, bool route)
+    {
+        const int id = 1;
+        const double slack = 3.5 * Step;
+        string on = route ? "engine" : "skeleton";
+        var sink = new CastEffects();
+        int overs = 0;
+        var npcs = new NpcLayer(packs, mb, table, this) { CastKeySink = sink };
+        var thrown = new List<(double At, string File)>();
+        double now = 0;
+        npcs.InsertOn = (fx, _, _) => thrown.Add((now, fx));
+        AnimationPlayer player = null;
+        int looked = 0, idled = 0, longs = 0;
+
+        bool Add(Case c)
+        {
+            var add = new FieldAddNpc { ObjectId = id, NpcId = c.Row.Id };
+            add.Stats[0].Health = add.Stats[2].Health = 100;
+            npcs.Add(new NpcAddedEvent(0, add));
+            player = npcs.HoldInfo(id, out _, out _, out var b) ? b?.GetNodeOrNull<AnimationPlayer>("Model/AnimationPlayer") : null;
+            if (player == null) { npcs.Remove(id, false); return false; }
+            player.CallbackModeProcess = AnimationMixer.AnimationCallbackModeProcess.Manual;
+            npcs.SetAttackSpeed(id, 100);
+            Go(0.5);
+            return true;
+        }
+        void Frame(double dt) { now += dt; if (player.IsPlaying()) player.Advance(dt); npcs.Process((float)dt); }
+        void Go(double seconds) { for (int n = (int)Math.Round(seconds / Step); n > 0; n--) Frame(Step); }
+        void Clear() { thrown.Clear(); now = 0; }
+        bool Cast(Case c, long uid, int loops, bool forced = true, bool idles = true)
+        {
+            var motion = new Ms2.Formats.World.SkillMotion { SequenceName = c.Sequence, LoopCount = loops, DoesPlayIdleOnSkillEnd = idles };
+            return npcs.PlayCastSequence(id, motion, forced) is { } anim && npcs.BeginCast(id, uid, 0, true, motion, anim);
+        }
+        void Block(Case c, float speed) =>
+            npcs.Move(new NpcMovedEvent(0, new NpcSync { ObjectId = id, Sequence = (short)c.Kfm.ByName(c.Sequence).Id, AnimSpeed = speed }));
+        // the keys from `from` of the sequence on, at speed 1, up to `until` seconds from now 0
+        void Look(Case c, string what, double from, double until)
+        {
+            looked++;
+            foreach (var g in c.Keys.GroupBy(k => k.File))
+            {
+                var want = g.Where(k => k.Time > from + slack || from == 0).Select(k => k.Time - from).Where(t => t < until - slack).OrderBy(t => t).ToList();
+                // a key about where it stood may fall on either side
+                if (g.Any(k => from > 0 && Math.Abs(k.Time - from) <= slack || Math.Abs(k.Time - from - until) <= slack)) continue;
+                var got = thrown.Where(t => t.File == g.Key && t.At < until).Select(t => t.At).ToList();
+                if (got.Count == want.Count && got.Zip(want).All(p => Math.Abs(p.First - p.Second) <= slack)) continue;
+                fails.Add($"{on}: {c.Row.Id} {c.Row.Kfm} {c.Sequence} ({c.Duration:0.###} s) {what}: {g.Key} at {string.Join(", ", got.Select(x => x.ToString("0.##")))}, want {string.Join(", ", want.Select(x => x.ToString("0.##")))}");
+            }
+        }
+
+        foreach (var c in clamps)
+        {
+            if (Add(c))
+            {
+                if (npcs.PlaySequence(id, c.Sequence) != null)
+                {
+                    Go(c.Duration + 0.3);
+                    Clear();
+                    npcs.PlaySequence(id, c.Sequence);
+                    Go(c.Duration);
+                    Look(c, "asked for again after its end", 0, c.Duration);
+                }
+                npcs.Remove(id, false);
+            }
+            if (Add(c))
+            {
+                if (Cast(c, 77, 0))
+                {
+                    Go(0.5 * c.Duration);
+                    Clear();
+                    if (!Cast(c, 78, 0)) fails.Add($"{on}: {c.Row.Id} {c.Sequence}: no second cast");
+                    Go(c.Duration);
+                    Look(c, "cast again halfway", 0, c.Duration);
+                }
+                npcs.Remove(id, false);
+            }
+            if (Add(c))
+            {
+                Block(c, BlockSpeed);
+                Go(0.4 * c.Duration / BlockSpeed);
+                double at = Math.Round(0.4 * c.Duration / BlockSpeed / Step) * Step * BlockSpeed;
+                Clear();
+                npcs.PlaySequence(id, c.Sequence);
+                Go(0.5 * c.Duration);
+                Look(c, "asked for at another speed", at, 0.5 * c.Duration);
+                npcs.Remove(id, false);
+            }
+            var (actions, ups) = (c.Row.DeadDefaultActions, c.Row.DeadUpActions);
+            c.Row.DeadDefaultActions = new[] { c.Sequence };
+            c.Row.DeadUpActions = Array.Empty<string>();
+            if (Add(c))
+            {
+                Block(c, 1f);
+                Go(0.4 * c.Duration);
+                double at = Math.Round(0.4 * c.Duration / Step) * Step;
+                npcs.Remove(id, true);
+                Clear();
+                Go(0.5 * c.Duration);
+                Look(c, "dead while it plays", at, 0.5 * c.Duration);
+                npcs.Remove(id, false);
+            }
+            (c.Row.DeadDefaultActions, c.Row.DeadUpActions) = (actions, ups);
+        }
+        foreach (var (c, before) in idles)
+        {
+            if (!Add(c)) continue;
+            if (npcs.PlaySequence(id, before) != null)
+            {
+                string idle = "s" + c.Kfm.ByName(c.Sequence).Id;
+                bool Halfway() => player.IsPlaying() && player.CurrentAnimation == idle && player.CurrentAnimationPosition is var at && at > 0.4 * c.Duration && at < 0.7 * c.Duration;
+                // until the one-shot is over and the queued idle on its way
+                for (Clear(); now < 3 + 2 * c.Duration && !Halfway();) Frame(Step);
+                bool queued = Halfway();
+                Clear();
+                if (queued && Cast(c, 77, 0, false))   // a forced one starts from 0 whatever the player is on
+                {
+                    idled++;
+                    Go(c.Duration - 0.1);
+                    Look(c, $"cast over the idle queued after {before}", 0, c.Duration - 0.1);
+                    if (npcs.StunViewOf(id)?.State != 0x10) fails.Add($"{on}: {c.Row.Id} {c.Row.Kfm} {c.Sequence}: a cast over the idle queued after {before} was over before the sequence");
+                }
+            }
+            npcs.Remove(id, false);
+        }
+        // the "end" of the sequence that fades out under a cast does not end the cast
+        foreach (var (c, before) in idles)
+        {
+            if (!Add(c)) continue;
+            npcs.PlaySequence(id, before);
+            double length = player.CurrentAnimationLength;
+            Go(length - 0.04);
+            Clear();
+            if (Cast(c, 77, 0, false))
+            {
+                Go(0.5 * c.Duration);
+                if (npcs.StunViewOf(id)?.State != 0x10) fails.Add($"{on}: {c.Row.Id} {c.Row.Kfm} {c.Sequence}: the end of {before} under it ended the cast");
+            }
+            npcs.Remove(id, false);
+        }
+        // the exp of a kill shows when the death sequence ends, not before
+        foreach (var c in clamps)
+        {
+            var (actions, ups) = (c.Row.DeadDefaultActions, c.Row.DeadUpActions);
+            c.Row.DeadDefaultActions = new[] { c.Sequence };
+            c.Row.DeadUpActions = Array.Empty<string>();
+            if (Add(c))
+            {
+                double shown = -1;
+                npcs.ExpShown = (_, _) => shown = now;
+                npcs.AddExp(id, 5);
+                Clear();
+                npcs.Remove(id, true);
+                Go(c.Duration + 0.3);
+                if (Math.Abs(shown - c.Duration) > slack) fails.Add($"{on}: {c.Row.Id} {c.Row.Kfm} {c.Sequence}: the exp shows at {shown:0.##}, the sequence ends at {c.Duration:0.##}");
+                npcs.ExpShown = null;
+                npcs.Remove(id, false);
+            }
+            (c.Row.DeadDefaultActions, c.Row.DeadUpActions) = (actions, ups);
+        }
+        // a sequence with loop keys that is not the cast's own plays no rounds
+        foreach (var (c, from, to) in casts)
+        {
+            if (!Add(c)) continue;
+            npcs.PlaySequence(id, c.Sequence);
+            Clear();
+            if (!npcs.BeginCast(id, 77, 0, true, new Ms2.Formats.World.SkillMotion { SequenceName = "none", LoopCount = 3 }, null)) fails.Add($"{on}: {c.Row.Id}: no cast");
+            Go(c.Duration - 0.1);
+            Look(c, "under a cast without a sequence", 0, c.Duration - 0.1);
+            npcs.Remove(id, false);
+        }
+        // nor does one played over the cast's give the cast its keys, while the npc stays in the cast (no idle at its end)
+        foreach (var cast in casts)
+        {
+            if (cast.Other is not { } c || !Add(c)) continue;
+            if (Cast(cast.Seq, 77, 0, idles: false))
+            {
+                Go(0.1);
+                sink.Calls = 0;
+                npcs.PlaySequence(id, c.Sequence);
+                Go(c.Duration + 0.1);
+                overs++;
+                if (sink.Calls > 0) fails.Add($"{on}: {c.Row.Id} {c.Row.Kfm} {c.Sequence}: played over a cast it starts {sink.Calls} of the cast's effects");
+            }
+            npcs.Remove(id, false);
+        }
+        if (overs == 0) fails.Add($"{on}: nothing played over a cast");
+        foreach (var (c, from, to) in casts)
+        {
+            if (!Add(c)) continue;
+            Clear();
+            if (Cast(c, 77, 1))
+            {
+                longs++;
+                while (now < to - 2 * Step) Frame(Step);
+                Frame(c.Duration - now + Step);
+                Go(0.5 * (to - from));
+                if (npcs.StunViewOf(id)?.State != 0x10)
+                    fails.Add($"{on}: {c.Row.Id} {c.Row.Kfm} {c.Sequence}: a long frame over its loopend and end cut the last round");
+            }
+            npcs.Remove(id, false);
+        }
+        GD.Print($"npc death keys, {on} route: {looked} plays over a sequence ({idled} casts over a queued idle), {longs} long frames at a loop's end");
+        if (looked == 0 || longs == 0 || idles.Count > 0 && idled == 0) fails.Add($"{on}: no play over a sequence was looked at");
+        npcs.DropPoses();
+    }
+
+    /// <summary>Counts the effects and attacks a cast's keys start.</summary>
+    sealed class CastEffects : Ms2.Ui.Skills.NpcCastLoop.IKeys
+    {
+        public int Calls;
+        public void TagEffect(int owner, string key) => Calls++;
+        public void LoopEffect(int owner, bool start) => Calls++;
+        public void LoopKeep(int owner, int key) => Calls++;
+        public void Attack(int owner, int attack) => Calls++;
+    }
+
+    sealed record CastCase(Case Seq, double LoopStart, double LoopEnd)
+    {
+        public Case Other { get; init; }   // another sequence of the model with loop keys
+    }
 
     /// <summary>The sequences with "loopstart", "loopend" and an effect key before the loop's end, one a model, those whose loop
     /// starts latest first (most start at 0.02; none has an effect key after "loopend").</summary>
@@ -387,7 +653,8 @@ public partial class NpcDeathKeysCheck : Node3D
                 found.Add(new CastCase(c, from, to));
             }
         }
-        return found.OrderByDescending(c => c.LoopStart).ThenBy(c => c.Seq.Row.Id).DistinctBy(c => c.Seq.Kfm).Take(count).ToList();
+        return found.OrderByDescending(c => c.LoopStart).ThenBy(c => c.Seq.Row.Id).DistinctBy(c => c.Seq.Kfm).Take(count)
+            .Select(c => c with { Other = found.FirstOrDefault(o => o.Seq.Kfm == c.Seq.Kfm && o.Seq.Sequence != c.Seq.Sequence)?.Seq }).ToList();
     }
 
     /// <summary>A cast with two repeats left: each "loopend" takes the sequence back to "loopstart" (StateSkill::TextKeyEvent,

@@ -51,7 +51,7 @@ public partial class AudioProbe : Node
         var body = new CharacterBody3D { Name = "Probe" };
         AddChild(body);
         var table = new Ms2.Audio.GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch { return null; } });
-        foot = new FootstepSounds(audio.Library, table, body);
+        foot = new FootstepSounds(audio, table, body);
         AddChild(foot);
         // stand on the first grass cube and on the first rock cube
         foreach (var kind in new[] { "grass", "rock" })

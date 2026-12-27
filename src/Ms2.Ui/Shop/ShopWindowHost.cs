@@ -63,6 +63,9 @@ public sealed partial class ShopWindowHost : NativeWindowHost
 
     protected override (double Width, double Height)? OuterSize => (Window.Layout.Centred.Width, Window.Layout.OuterHeight ?? Window.PanelHeight);
 
+    public override (double X, double Y, double Width)? GuidePlace(string name) =>
+        name == "m_resetList" && Window.ResetButtonShown && Window.Layout.Reset is var at ? (at.X, at.Y, at.Width) : null;
+
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == ShopPart.DragBar;
 
     protected override WindowLook? Finds(double x, double y)

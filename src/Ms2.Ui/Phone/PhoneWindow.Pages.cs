@@ -4,6 +4,9 @@ namespace Ms2.Ui.Phone;
 
 public abstract partial class PhoneWindow
 {
+    /// <summary>The movie that plays on the page and where, null for none.</summary>
+    public virtual (PhoneArea Area, PhoneRect Box, string Movie)? Film => null;
+
     /// <summary>The arrows of <see cref="BuildTurn"/>: a window with pages names them among its pictures.</summary>
     protected const string PageBack = "uimaillistdialog#export_btn_page_prev:alpha", PageOn = "uimaillistdialog#export_btn_page_next:alpha";
     int TurnButton => Math.Max(M.S(150), M.Tap);

@@ -26,6 +26,8 @@ namespace Ms2Godot.Tests;
 /// field takes the press before the focus moves, and the focus move's focusIn makes CLIK focus the component, which kills
 /// the field's focus (see the first press). Quits with 0 when both fields hold what was typed and the
 /// selection showed so, else 1.
+/// <para>The engine's own form (without --window-ui=classic): the same keys, a password shown as stars only, and one login by Enter
+/// from the password; what it draws is compared in res://tests/login_screen.tscn.</para>
 /// </summary>
 public partial class LoginTypingCheck : Node
 {
@@ -203,6 +205,53 @@ public partial class LoginTypingDriver : Node
         return (xf * new Vector2(line.LabelX + g1.Pen + line.Dx + 1, y), xf * new Vector2(line.LabelX + g4.Pen + line.Dx + 1, y));
     }
 
+    async System.Threading.Tasks.Task Own(LoginScene login)
+    {
+        var (form, fails) = (login.Controller.Native, new System.Collections.Generic.List<string>());
+        void Check(bool ok, string what) { if (!ok) fails.Add(what); }
+        async System.Threading.Tasks.Task Frames(int n) { while (n-- > 0) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        try
+        {
+            login.Controller.Connect += () => connects++;
+            await Frames(60);
+            form.Fill("", "", false);
+            await Frames(60);
+            if (form.Id is not { Focused: true }) { Check(false, "the name has not the keys when the form comes"); form.Id.Focus(true); }
+            Type(Id);
+            await Frames(20);
+            Shot("login_id_typed.png");
+            Press(Key.Tab, '\t');
+            await Frames(5);
+            Check(form.Password.Focused, "Tab does not go on to the password");
+            Type(Password);
+            await Frames(20);
+            Shot("login_password_typed.png");
+            Check(login.Controller.Id == Id, $"the name is \"{login.Controller.Id}\"");
+            Check(login.Controller.Password == Password, $"the password has {login.Controller.Password.Length} characters, or others than typed");
+            Check(login.Controller.Host.Get(login.Controller.Host.Entity, "m_inputPW") is Ms2.Avm2.Flash.AsTextField { displayAsPassword: true }, "the password's line would show its letters");
+            MessageBoxQueue.ShowMessageBox(Id, 0, null, "");
+            await Frames(15);
+            Press(Key.KpEnter, '\r');
+            await Frames(10);
+            Check(!MessageBoxQueue.IsIdle && connects == 0, "the keypad's Enter closed the box or logged in");
+            Press(Key.Enter, '\r');
+            await Frames(15);
+            Check(MessageBoxQueue.IsIdle && connects == 0, $"Enter on a box left it, or logged in ({connects})");
+            Press(Key.KpEnter, '\r');
+            await Frames(10);
+            Check(connects == 0, "the keypad's Enter logged in");
+            form.Password.Focus(true);
+            await Frames(3);
+            Press(Key.Enter, '\r');
+            await Frames(10);
+            Check(connects == 1, $"Enter in the password made {connects} logins");
+        }
+        catch (System.Exception e) { fails.Add(e.ToString()); }
+        foreach (string f in fails) GD.Print("login typing FAIL: " + f);
+        GD.Print($"login typing: the engine's form at {GetTree().Root.Size}: {(fails.Count == 0 ? "ok" : fails.Count + " failures")}");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
     static string Sel(Ms2.Avm2.Flash.AsTextField tf) => tf == null ? "no id field" : $"caret {tf.caretIndex}, {tf.selectionBeginIndex}..{tf.selectionEndIndex}";
 
     public override void _Process(double delta)
@@ -217,6 +266,7 @@ public partial class LoginTypingDriver : Node
         // longer on a data set with bigger pictures: a fixed frame count typed the id before the dialog had its fields)
         if (!dialogUp)
         {
+            if (login.Controller.Native != null) { SetProcess(false); _ = Own(login); return; }
             if (login.Controller.Host?.Entity is { } entity && login.Controller.Host.Get(entity, "m_inputID") != null) dialogUp = true;
             else
             {

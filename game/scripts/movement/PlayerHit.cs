@@ -154,7 +154,8 @@ public partial class Player : IHitBody, IPushBody
 
     /// <summary>Three frames of the original's 60 a second: a hit's sequence starts in the frame after the one that asked for it, its end
     /// comes a frame later as every end does (<see cref="MoveConfig.LadderCycleGap"/>), and the state reads it in the one after that.</summary>
-    const float HitGap = 3f / FrameRate.Reference - 1e-4f;
+    const float HitGap = 3f / FrameRate.Reference;
+    bool hitEndTaken;   // the state has had the last "end" key; a loop's next pass gives another
     // the end time is reached: StateHit::vfunc_3 (statehit.cpp:116-130) moves the body once more and then leaves
     bool hitOver;
 
@@ -177,15 +178,8 @@ public partial class Player : IHitBody, IPushBody
         string key = Anims?.Played(seq, WeaponPrefix);
         hitAnim = key ?? "";
         hitPlaying = key != null ? seq : "";
-        if (key == null) { hit.Played(gameTime, -1, 0, false, 0); return; }
-        // the same sequence asked again without restart plays on (Damg_C over itself): its end key stays where it was
-        bool playsOn = !restart && key == CurrentAnim && Anim.IsPlaying();
-        PlaySequence(key, speed, restart, forced: restart);   // bForce (statehit.cpp:106, :171): no blend; Damg_C has none and blends
-        if (playsOn) return;
-        // the end key runs from the clip's start, after a blend's held start frame (PlaySequence's blendHold)
-        var cycle = KeyCycle(key);
-        // and the original starts it in the frame after the one that asked for it (NiActorManager::Update)
-        hit.Played(gameTime + HitGap + Math.Max(blendHold, 0), cycle.EndKey, cycle.Length, cycle.Loops, speed);
+        hitEndTaken = false;
+        if (key != null) PlaySequence(key, speed, restart, forced: restart);   // bForce (statehit.cpp:106, :171): no blend; Damg_C has none and blends
     }
 
     /// <summary>PC::vfunc_59(1) from the hit reaction (pc.cpp:946-950): a push the PC does not react to, or a skill hit in
@@ -216,8 +210,10 @@ public partial class Player : IHitBody, IPushBody
         kVel = Vector3.Zero;   // vfunc_3: vfunc_68(ZERO)
         // EndOfSequence comes from the kf's "end" key (NiActorManager, once per pass of a loop), not from the clip stopping:
         // the fly sequence's kf loops, so a lifting hit waited for an end that never came and the body flew on in the air
-        if (hit.SequenceEnded(gameTime) && hitAnim.Length > 0 && CurrentAnim == hitAnim)
+        if (bodyKeys.EndedNow) hitEndTaken = false;
+        if (!hitEndTaken && SequenceEnded(HitGap) && hitAnim.Length > 0 && CurrentAnim == hitAnim)
         {
+            hitEndTaken = true;
             var end = hit.EndOfSequence(hitPlaying);
             if (end == HitStep.Idle) { Enter(MoveState.Idle); return; }
             if (end == HitStep.ReplayFly) PlayHitSequence(hitPlaying, true, 1f);   // PlayAnimation("Jump_FlyDamg_A", 1.0f, true): not the data's speed

@@ -36,8 +36,7 @@ public class PvpEndModeTests
                 if (list == null || i < 0 || i >= list.Length) return null;
                 return missingWinSequence && type == OwnStateExit.PvpWinAction ? null : list[i];
             },
-            SequenceLength = n => n switch { "Emotion_Happy_A" => Happy, "Emotion_HandKiss_A" => HandKiss, "Emotion_Failure_A" => Failure, _ => null },
-        };
+        }.On(n => n switch { "Emotion_Happy_A" => (Happy, false), "Emotion_HandKiss_A" => (HandKiss, false), "Emotion_Failure_A" => (Failure, false), _ => null });
         return (me, exit);
     }
 
@@ -54,7 +53,7 @@ public class PvpEndModeTests
         for (double t = 0; t < seconds - 1e-9; t += 0.01)
         {
             int st = exit.State;
-            if (exit.Advance(System.Math.Min(0.01, seconds - t), me.State)) me.LeaveServerState(st);
+            if (exit.Frame(System.Math.Min(0.01, seconds - t), me.State)) me.LeaveServerState(st);
         }
     }
 
@@ -76,8 +75,10 @@ public class PvpEndModeTests
     {
         var (me, exit) = Pc();
         PvpE(me, exit, win: false, team: 0);
-        Assert.That((exit.Played, exit.Left), Is.EqualTo(("Emotion_Failure_A", Failure)));
-        Run(me, exit, Failure + 0.01);
+        Assert.That(exit.Played, Is.EqualTo("Emotion_Failure_A"));
+        Run(me, exit, Failure - 0.02);
+        Assert.That(me.State, Is.EqualTo(0x28));
+        Run(me, exit, 0.03);
         Assert.That(me.State, Is.EqualTo(0));
     }
 
@@ -89,7 +90,11 @@ public class PvpEndModeTests
         int plays = exit.Plays;
         Run(me, exit, 1.0);
         Assert.That(PvpE(me, exit, win: false, team: 0), Is.False, "State::vfunc_25: the running state is kept");
-        Assert.That((exit.Played, exit.Plays, exit.Left), Is.EqualTo(("Emotion_Happy_A", plays, Happy - 1.0)).Within(1e-6));
+        Assert.That((exit.Played, exit.Plays), Is.EqualTo(("Emotion_Happy_A", plays)));
+        Run(me, exit, Happy - 1.02);
+        Assert.That(me.State, Is.EqualTo(0x28));
+        Run(me, exit, 0.03);
+        Assert.That(me.State, Is.EqualTo(0), "at the first pose's end");
     }
 
     [Test]
@@ -97,7 +102,7 @@ public class PvpEndModeTests
     {
         var (me, exit) = Pc();
         PvpE(me, exit, win: false, team: 5);
-        Assert.That((me.State, exit.Played, exit.Left), Is.EqualTo((0x28, (string)null, -1.0)));
+        Assert.That((me.State, exit.Played), Is.EqualTo((0x28, (string)null)));
         Run(me, exit, 30);
         Assert.That(me.State, Is.EqualTo(0x28), "no sequence ends, so EndOfSequence never enters StateIdle");
         var (me2, exit2) = Pc(missingWinSequence: true);
@@ -121,7 +126,7 @@ public class PvpEndModeTests
         var (me, exit) = Pc();
         me.StateEntered += st => { if (exit.Enter(st, Self)) me.LeaveServerState(st); };
         me.ApplyUserState(Self, 0x28);
-        Assert.That((me.State, exit.State, exit.Played, exit.Left), Is.EqualTo((0x28, 0x28, (string)null, -1.0)), "sub 0");
+        Assert.That((me.State, exit.State, exit.Played), Is.EqualTo((0x28, 0x28, (string)null)), "sub 0");
         Assert.That(PvpE(me, exit, win: true, team: 0), Is.False, "a running StatePvPWinLose takes only the sub");
         Assert.That(exit.Played, Is.Null);
     }

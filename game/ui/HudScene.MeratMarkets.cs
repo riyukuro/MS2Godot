@@ -75,6 +75,7 @@ public partial class HudScene
     {
         if (meratMarket is { IsClosed: false }) return null;
         if (GuideRefusesOpen("MeratMarketDialog")) return null;
+        PrepareRandomCouponArt();
         var live = Ms2Godot.Net.LiveSession.Instance;
         var t = hudModel.Tables;
         var c = new MeratMarketDialogController
@@ -237,8 +238,7 @@ public partial class HudScene
         if (meratMarket != null && meratMarketMovie != null) meratMarket.CloseAtOnce();
         if (meratMarketMovie != null) { meratMarketMovie.Host.Unload(); meratMarketMovie.QueueFree(); meratMarketMovie = null; }
         BindBoxAnswers();
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        HookMeratMarketAvatar(m, c);
+        var m = NewMeratMarketView(c);
         c.Unloaded += () =>
         {
             if (ads != null)
@@ -270,9 +270,8 @@ public partial class HudScene
                 live.MeratHeld.ClearLists();
                 liveShop?.Purchases.MarketClosed();
             }
-            m.Host.Unload();
-            m.QueueFree();
-            if (meratMarketMovie == m) meratMarketMovie = null;
+            if (meratMarket == c && meratMarketMovie is { } open) { open.Host.Unload(); open.QueueFree(); meratMarketMovie = null; }
+            else { m.Host.Unload(); m.QueueFree(); }
             gameMenu?.OnDialogClosed(0x4ec1);
         };
         meratMarket = c; meratMarketMovie = m;
@@ -283,6 +282,7 @@ public partial class HudScene
 
     /// <summary>Scripted runs: a window point on each icon of the market's preview.</summary>
     public List<Vector2> MeratIconPointsScripted() => meratMarket is not { IsClosed: false } || meratMarketMovie == null ? new()
+        : NativeMeratMarket is { } w ? NativeMarketPoints(w, Ms2.Ui.Shop.MeratSpot.Worn)
         : meratMarket.PreviewEquip.Values.Select(i => i.ShownClip is Ms2.Avm2.Flash.AsDisplayObject o ? WindowPoint(meratMarketMovie, o) : null)
             .OfType<Vector2>().ToList();
 
@@ -345,13 +345,17 @@ public partial class HudScene
                 return views?.Image;
             };
         // MovieDialog loads synchronously in its constructor before ImageLookup is attached; trigger loadRenderTarget once now.
-        if (m.Host?.Entity != null) m.Host.Invoke(m.Host.Entity, "loadRenderTarget");
-        c.Unloaded += () =>
+        if (c.Native == null && m.Host?.Entity != null) m.Host.Invoke(m.Host.Entity, "loadRenderTarget");
+        c.Unloaded += Release;
+        releaseMeratAvatar = Release;
+
+        void Release()
         {
+            c.Unloaded -= Release;
             if (ReferenceEquals(MeratPreviewViewsScripted, views)) MeratPreviewViewsScripted = null;
             views?.QueueFree();
             views = null;
-        };
+        }
     }
 
     /// <summary>UIMeratMarketRegisterDialog (0x4ec5): the item listing dialog.</summary>

@@ -6,7 +6,7 @@ namespace Ms2.Ui;
 /// Tracks animated/KFM function cubes (<c>MS2FunctionCubeKFM</c> and actor-preset cubes, excluding FittingDoll
 /// <c>ControlType == 3 &amp;&amp; UiFunction == 2</c> and InstallNPC <c>0xb</c>; cubemapinformationservice_3.cpp:2619-2665,
 /// functioncubeobject.cpp:640-715).
-/// Stores active cubes in a flat list so <see cref="Tick"/> advances every animated cube with 0 bytes allocated per frame.
+/// The host plays each state's sequence and calls <see cref="Complete"/> at its end; nothing here runs per frame.
 /// </summary>
 public sealed class AnimatedFunctionCubeTracker : IDisposable
 {
@@ -17,8 +17,6 @@ public sealed class AnimatedFunctionCubeTracker : IDisposable
         public int State;
         public string Sequence = "";
         public string Sound = "";
-        public float Elapsed;
-        public float SequenceDuration;
         public bool IsTransition;
         public bool NeedsPlay;
     }
@@ -29,8 +27,6 @@ public sealed class AnimatedFunctionCubeTracker : IDisposable
     readonly Dictionary<int, Entry> byCell = new();
 
     public Action<Entry> EntryAdded, EntryRemoved, SequenceChanged;
-    /// <summary>An entry was added or removed (the host processes only while there is one).</summary>
-    public Action CountChanged;
 
     public AnimatedFunctionCubeTracker(FunctionCubes cubes)
     {
@@ -82,7 +78,6 @@ public sealed class AnimatedFunctionCubeTracker : IDisposable
             State = c.State,
             Sequence = c.Sequence ?? "",
             Sound = c.Sound ?? "",
-            Elapsed = 0f,
             IsTransition = c.State is 3 or 4 or 5,
             NeedsPlay = !string.IsNullOrEmpty(c.Sequence),
         };
@@ -90,7 +85,6 @@ public sealed class AnimatedFunctionCubeTracker : IDisposable
         byId[c.Id] = e;
         byCell[c.CellKey] = e;
         EntryAdded?.Invoke(e);
-        CountChanged?.Invoke();
     }
 
     void OnRemoved(FunctionCubes.Cube c)
@@ -99,7 +93,6 @@ public sealed class AnimatedFunctionCubeTracker : IDisposable
         byCell.Remove(c.CellKey);
         entries.Remove(e);
         EntryRemoved?.Invoke(e);
-        CountChanged?.Invoke();
     }
 
     void OnStateChanged(FunctionCubes.Cube c)
@@ -113,8 +106,6 @@ public sealed class AnimatedFunctionCubeTracker : IDisposable
         e.State = c.State;
         e.Sequence = c.Sequence ?? "";
         e.Sound = c.Sound ?? "";
-        e.Elapsed = 0f;
-        e.SequenceDuration = 0f;   // the new state's sequence sets its own length when it plays
         e.IsTransition = c.State is 3 or 4 or 5;
         e.NeedsPlay = !string.IsNullOrEmpty(e.Sequence);
         SequenceChanged?.Invoke(e);
@@ -126,22 +117,5 @@ public sealed class AnimatedFunctionCubeTracker : IDisposable
     {
         if (e == null || !e.IsTransition) return;
         if (cubes == null || !cubes.CompleteMoveSequence(e.CubeId)) e.IsTransition = false;
-    }
-
-    /// <summary>
-    /// Advances all animated function cubes in place with 0 bytes allocated per frame.
-    /// Any move state (3/4/5) whose <see cref="Entry.SequenceDuration"/> elapsed calls
-    /// <see cref="FunctionCubes.CompleteMoveSequence"/> to transition to its still state (0/1/2).
-    /// </summary>
-    public void Tick(float dt)
-    {
-        if (dt <= 0f) return;
-        for (int i = 0; i < entries.Count; i++)
-        {
-            var e = entries[i];
-            if (!e.IsTransition || e.SequenceDuration <= 0f) continue;
-            e.Elapsed += dt;
-            if (e.Elapsed >= e.SequenceDuration) Complete(e);
-        }
     }
 }

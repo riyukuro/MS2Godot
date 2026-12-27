@@ -52,7 +52,6 @@ public sealed partial class AvatarView
     bool fishingIdle;                     // StateFishing's sub: false 0x75 (the start sequence), true 0x76 (the idle)
     string swimSequence;                  // the swim's sequence name (the gem's "SwimRun_{kf}" or the action table's), null for none
     SwimGems.Gem swimGem;                 // the worn swim gem's row (PC::GetSwimGem), null for none or the feature off
-    double gemPos;
     const int ActWaterSwim = 0x31;        // the swim action StateSwim::vfunc_9 asks the name and the effect of
 
     /// <summary>
@@ -118,7 +117,7 @@ public sealed partial class AvatarView
     void EnterFishing(GemTables t)
     {
         var rod = t.Rods.FindForGem(GemRowId);
-        if (rod == null) { IdleBody(); gemKind = 0; return; }   // EquipRod's vfunc_59(1)
+        if (rod == null) { PlayIdle(); gemKind = 0; return; }   // EquipRod's vfunc_59(1)
         // the rod item, or the row's itemCode where the rod items name no preset (Net.HeldTool)
         var (rodItem, rodSlot) = Net.HeldTool.Rod(Net.HeldTool.Tables(packs), rod);
         if (rodItem != 0 && dressedItems != null && HoldOn(
@@ -134,7 +133,6 @@ public sealed partial class AvatarView
             chairEffect = fx.SpawnOn(rod.ChairEffect, copy, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         fishingIdle = false;
         PlaySequence(FishingStart, true);
-        gemPos = 0;
     }
 
     void EnterSwim(GemTables t)
@@ -150,8 +148,8 @@ public sealed partial class AvatarView
     void TickSwim(bool first)
     {
         if (swimSequence == null) return;
-        if (!first && anim.IsPlaying()) return;
-        if (PlaySequence(swimSequence, first) == null) return;
+        if (!first && Runs) return;
+        if (!PlaySequence(swimSequence, first)) return;
         if (swimEffect != 0) effects?.FadeOut(swimEffect, 0);
         swimEffect = EffectLayer().SpawnOn(SwimGems.EffectName(ActWaterSwim, swimGem, bodyDir == "male" ? 0 : 1), copy,
             Ms2.Audio.SoundMusicEffectState.CasterMyPc);
@@ -161,15 +159,9 @@ public sealed partial class AvatarView
     /// idle plays on: only the start (sub 0x75) moves on (:345-353), nothing is read once the idle plays.</summary>
     void TickFishing()
     {
-        if (fishingIdle) return;
-        bool ended = !anim.IsPlaying();
-        double pos = anim.CurrentAnimationPosition;
-        if (!ended && playingLoops) ended = pos + 1e-4 < gemPos && gemPos <= playingLength + 1e-4;
-        gemPos = pos;
-        if (!ended) return;
+        if (fishingIdle || !keys.Ended) return;
         fishingIdle = true;
         PlaySequence(FishingIdle, true);
-        gemPos = 0;
     }
 
     void TickGem()
@@ -177,11 +169,6 @@ public sealed partial class AvatarView
         if (anim == null || anims == null) return;
         if (gemKind == FishingRods.GemType) TickFishing();
         else if (gemKind == SwimGems.GemType) TickSwim(false);
-    }
-
-    void IdleBody()
-    {
-        if (anim.HasAnimation("idle")) { anim.Play("idle"); playing = "idle"; }
     }
 
     /// <summary>The gem state left: the tomb freed (the avatar drawn again), the rod taken off (<paramref name="redress"/>; a
@@ -199,7 +186,7 @@ public sealed partial class AvatarView
         bool wasState = gemKind is FishingRods.GemType or SwimGems.GemType;
         gemKind = 0; gemItem = 0; gemData = 0;
         swimSequence = null; swimGem = null;
-        if (redress && wasState && copy != null && anim != null) IdleBody();
+        if (redress && wasState && copy != null && anim != null) PlayIdle();
     }
 
 #if MS2_TESTHOOKS

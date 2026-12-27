@@ -1,4 +1,5 @@
 using System;
+using Ms2.Avm2;
 using Ms2.Ui.Shop;
 
 namespace Ms2.Ui.Hud;
@@ -47,6 +48,11 @@ public sealed class BannerAdvertisingDialogController : UiController
     /// <summary>Invoked when <see cref="ReleaseHide"/> drops <see cref="RefCount"/> to 0.</summary>
     public Action HideRequested;
 
+    /// <summary>The banner drawn by the engine, null while the movie shows it.</summary>
+    public BannerView Native;
+    /// <summary>Puts the engine's banner where it belongs on a stage of that size.</summary>
+    public Action<double, double> NativePlace = static (_, _) => { };
+
     bool loaded;
     bool shown;
     BannerImages subscribedImages;
@@ -54,6 +60,7 @@ public sealed class BannerAdvertisingDialogController : UiController
     /// <summary>UIBannerAdvertisingDialog::vfunc_43 (@0x141030fe0, :642-647): anchors bottom-right with (-20, -20).</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (Native != null) { NativePlace(stageW, stageH); return; }
         if (Host?.Entity is { } e) Host.Align(e, 8, -20, -20);
     }
 
@@ -106,15 +113,23 @@ public sealed class BannerAdvertisingDialogController : UiController
     {
         if (string.IsNullOrEmpty(path)) return;
         ImagePath = path;
-        if (loaded && Host != null) Host.Invoke(Host.Entity, "setImage", ImagePath);
+        if (loaded && Host != null) Apply();
     }
+
+    void Apply()
+    {
+        if (Native != null) Native.Take(ImagePath);
+        else Host.Invoke(Host.Entity, "setImage", ImagePath);
+    }
+
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
 
     /// <summary>UIBannerAdvertisingDialog::OnLoadComplete (@0x141031120, :658-662): loads banner if needed and invokes setImage.</summary>
     public override void OnLoadComplete()
     {
         loaded = true;
         if (ImagePath.Length == 0 && PendingUrl.Length == 0 && Store != null) LoadTitleBanner();
-        if (ImagePath.Length > 0 && Host != null) Host.Invoke(Host.Entity, "setImage", ImagePath);
+        if (ImagePath.Length > 0 && Host != null) Apply();
     }
 
     /// <summary>UIBannerAdvertisingDialog::vfunc_28 (@0x1410311e0, :665-670): OnClickImage opens m_link.</summary>

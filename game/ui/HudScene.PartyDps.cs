@@ -61,12 +61,13 @@ public partial class HudScene
             RememberState = Settings.RememberUtilityPanels,
         };
         if (live?.GameSession is { } gs) c.ServerNow = () => gs.ServerTime;
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        var m = NewMeterView(c, partyMeterLook);
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (partyDpsMovie == m) partyDpsMovie = null;
+            if (partyDpsMovie is not { } shown) return;
+            shown.Host.Unload();
+            shown.QueueFree();
+            partyDpsMovie = null;
         };
         partyDps = c; partyDpsMovie = m;
         GD.Print($"party dps: load={m.Loaded}");
@@ -109,7 +110,9 @@ public partial class HudScene
     /// <summary>UIPartyDPSDialog::vfunc_72 each frame while it is open: closes out of a party, else the 100 ms ranking.</summary>
     void TickPartyDps()
     {
-        if (PartyDpsOpen) partyDps.Update(Time.GetTicksMsec());
+        if (!PartyDpsOpen) return;
+        partyDps.Update(Time.GetTicksMsec());
+        partyDps.Native?.Step(GetProcessDeltaTime() * 1000);
     }
 
     /// <summary>The left Ctrl key's state from its own press and release events (<see cref="keySides"/>; the modifier flag takes
@@ -118,7 +121,8 @@ public partial class HudScene
 
     /// <summary>
     /// Left Ctrl+Q (the physical keys; IsKeyDown(0x1d) and WasKeyPressed(0x10), uiscenegame.cpp:1313) toggles the meter in a
-    /// party; Escape closes it. The toggle is UISceneGamePlay::vfunc_13 (uiscenegame.cpp:1098), the UI scene's key handler,
+    /// party; Escape passes it (its ctor sets flag 0, which UIDialog::vfunc_13 leaves out, uidialog.cpp:846). The toggle is
+    /// UISceneGamePlay::vfunc_13 (uiscenegame.cpp:1098), the UI scene's key handler,
     /// while the quick slot keys read the keyboard on their own: CKeyTable's key tests go through
     /// MS2InputService::WasKeyPressedGated (ms2inputservice.cpp:263), which for a key outside the modifier group
     /// (0x92..0xa1) is the raw NiInputKeyboard KeyWasPressed (:973) with no Ctrl test, so a Q bound to a quick slot casts too.

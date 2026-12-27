@@ -13,7 +13,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     public const int LayoutWidth = ItemWidth + ItemsLeast + MaterialsWidth + 2 * 16;
     const int ItemWidth = 904, ItemsLeast = 800, MaterialsWidth = 760;
     /// <summary>The numbers of the materials' slots, after every number a slot of a list can have.</summary>
-    const int MaterialSlot = 10000;
+    protected const int MaterialSlot = 10000;
     /// <summary>All pictures of the client the window shows, to be made before it opens.</summary>
     public static readonly string[] Pictures = Array.Empty<string>();
 
@@ -52,6 +52,9 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     /// <summary>The part of the desktop window the film takes up.</summary>
     protected virtual (double Width, double Height) FilmSize => (EnchantWindow.PanelWidth, EnchantWindow.PanelHeight);
 
+    /// <summary>The room it has.</summary>
+    protected virtual PhoneRect FilmRoom => item.Box.Less(M.S(6));
+
     /// <summary>Whether only that part shows, and nothing of the desktop window around it.</summary>
     protected virtual bool CutsFilm => false;
 
@@ -60,7 +63,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
     {
         get
         {
-            var box = item.Box.Less(M.S(6));
+            var box = FilmRoom;
             var (width, height) = FilmSize;
             double scale = Math.Min(box.W / width, box.H / height);
             double x = box.X + (box.W - scale * width) / 2, y = box.Y + (box.H - scale * height) / 2;
@@ -137,8 +140,8 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         return new PhoneRect(room.X, room.Y + used, room.W, room.H - used);
     }
 
-    /// <summary>A slot of the item's half and the text beside it, in two lines where one would be small; the slot.</summary>
-    protected PhonePart SlotRow(string row, int number, PhoneRect box, string binding, string text, int right, PhoneArea area = null)
+    /// <summary>A slot of the item's half and the text beside it, in two lines where one would be small; the slot. <paramref name="aside"/>: more room between them, for a slot that is marked.</summary>
+    protected PhonePart SlotRow(string row, int number, PhoneRect box, string binding, string text, int right, PhoneArea area = null, int aside = 0)
     {
         var parts = (area ?? item).Parts;
         var slot = Kit.SlotAt(row, number, box, null);
@@ -146,7 +149,7 @@ public abstract class PhoneUpgradeWindow : PhoneWindow
         parts.Add(slot);
         var line = PhoneMarkup.Plain(text ?? "", PhoneKit.White);
         uint color = line.Count > 0 && line[0].Runs.Count > 0 ? line[0].Runs[0].Color : PhoneKit.White;
-        int x = box.Right + M.Gap, wide = right - x;
+        int x = box.Right + M.Gap + aside, wide = right - x;
         var (names, letters) = Kit.Fit(PhoneMarkup.Text(text ?? ""), M.Text(44), wide, box.H, 2);
         for (int i = 0; i < names.Length; i++)
             parts.Add(Kit.Text($"{row} name {i}", names[i], letters, color, x, box.Y + (int)Math.Round((i + .5) * box.H / names.Length), width: wide));

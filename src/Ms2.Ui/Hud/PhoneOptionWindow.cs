@@ -583,25 +583,8 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
         return (int)Math.Ceiling(w) + 2 * M.Gap;
     }
 
-    /// <summary>The knob stands inside the track at both ends, and the finger may be anywhere over it.</summary>
-    void Slider(PhoneList l, OptionControl c, PhoneRect box)
-    {
-        bool on = c.Takes;
-        int knob = M.S(60), high = M.S(88), thick = M.S(28), middle = box.Y + box.H / 2;
-        var track = new PhoneRect(box.X, middle - thick / 2, box.W, thick);
-        double share = c.Max > c.Min ? Math.Clamp((c.Value - c.Min) / (c.Max - c.Min), 0, 1) : 0;
-        int at = track.X + (int)Math.Round((track.W - knob) * share);
-        l.Parts.Add(new PhonePart { Name = "track " + c.Name, Kind = PhoneKind.Line, Look = PhoneLook.Field, Box = track });
-        if (on && at + knob / 2 - track.X > thick)
-            l.Parts.Add(new PhonePart { Name = "share " + c.Name, Kind = PhoneKind.Line, Look = PhoneLook.Yellow, Box = track with { W = at + knob / 2 - track.X } });
-        l.Parts.Add(new PhonePart { Name = "knob " + c.Name, Kind = PhoneKind.Line, Look = on ? PhoneLook.Grey : PhoneLook.Off, Box = new PhoneRect(at, middle - high / 2, knob, high) });
-        double edge = knob / 2.0 / track.W;
-        l.Parts.Add(new PhonePart
-        {
-            Name = "slider " + c.Name, Kind = PhoneKind.Field, Look = PhoneLook.None, Box = box,
-            Slide = on ? v => Form.Slide(c, c.Min + Math.Clamp((v - edge) / (1 - 2 * edge), 0, 1) * (c.Max - c.Min)) : null,
-        });
-    }
+    void Slider(PhoneList l, OptionControl c, PhoneRect box) =>
+        Kit.Slider(l.Parts, c.Name, box, c.Max > c.Min ? (c.Value - c.Min) / (c.Max - c.Min) : 0, c.Takes ? v => Form.Slide(c, c.Min + v * (c.Max - c.Min)) : null);
 
     PhonePart Number(OptionControl field, string title, PhoneRect box)
     {

@@ -351,6 +351,15 @@ public sealed class GuideInventory
     public IReadOnlyList<GuideInventoryItem> Items;
     /// <summary>GetScrollPosition (uiinventorydialog.cpp:1125): the movie's slot list scroll — the first visible row.</summary>
     public int ScrollPage;
+    /// <summary>Ours: a bag with another grid than the movie's (a phone's) says itself where the item of a slot is; null for the movie's grid.</summary>
+    public IGuideSlots Slots;
+}
+
+/// <summary>A bag that says where its slots are, counted from the dialog's root as the grid's are.</summary>
+public interface IGuideSlots
+{
+    /// <summary>The middle of a slot's upper edge, null while the slot is not seen.</summary>
+    (double X, double Y)? SlotTop(int slot);
 }
 
 /// <summary>One item of the selected tab as IsItemMatchingKind (@0x14195f600) reads it: the item id, the data's type

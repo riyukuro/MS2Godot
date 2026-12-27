@@ -12,6 +12,8 @@ public partial class HudScene
 {
     readonly PhoneNotices phoneNotices = new();
 
+    static uint WarningHoldNow => PhoneWindows.Form == WindowForm.Phone ? SystemTextController.PhoneWarningHoldMs : SystemTextController.WarningHoldMs;
+
     /// <summary>What hangs or stands beside the lines at the screen's upper edge; a mirrored layout has it on the other side.</summary>
     static readonly TouchHudPart[] BesideNotices =
         [TouchHudPart.QuestStrip, TouchHudPart.Party, TouchHudPart.Quests, TouchHudPart.ChatLine, TouchHudPart.Navigator, TouchHudPart.Minimap];
@@ -21,6 +23,7 @@ public partial class HudScene
     void TickPhoneNotices()
     {
         if (systemText is not { Released: false } m || SystemText.Native != null || m.Host?.Entity is not AsContainer entity) return;
+        SystemText.WarningHold = WarningHoldNow;
         if (PhoneWindows.Form != WindowForm.Phone)
         {
             if (m.Fitted == null) return;
@@ -36,6 +39,7 @@ public partial class HudScene
     void TickNativeNotices()
     {
         if (systemText is not { Released: false } m || SystemText.Native is not { } part || m.Host?.Entity is not AsDisplayObject at) return;
+        SystemText.WarningHold = WarningHoldNow;
         if (PhoneWindows.Form != WindowForm.Phone)
         {
             part.PhoneRoom = null;
@@ -171,6 +175,18 @@ public partial class HudScene
     /// <summary>What the lines stand under: the title and the timers, and the announcement, which itself stands under those.</summary>
     float LineTop => Mathf.Max(PhoneTopsAbove(PhoneTop.Notices), AnnouncementFoot);
 
+    /// <summary>How far the parts at both sides of the upper edge leave the middle free.</summary>
+    void BesideMiddle(float middle, ref float left, ref float right)
+    {
+        foreach (var part in BesideNotices)
+        {
+            var box = TouchPlaceBox(part);
+            if (box.Size.X <= 0f) continue;
+            if (box.GetCenter().X < middle) left = Mathf.Max(left, box.End.X);
+            else right = Mathf.Min(right, box.Position.X);
+        }
+    }
+
     NoticeRoom NoticeRoomNow(MovieDialog m, float above, out float over) => NoticeRoomNow(m, Settings.TextSize / 100.0, above, out over);
 
     /// <param name="above">The lowest pixel of the scene's own parts at the middle of the upper edge that stand above this one.</param>
@@ -178,22 +194,28 @@ public partial class HudScene
     NoticeRoom NoticeRoomNow(MovieDialog m, double textScale, float above, out float over)
     {
         var screen = PhoneUi.ScreenOf(GetWindow());
+        (float left, float right, over, float floor) = FreeAbove(screen, above);
+        return NoticeRoom.Of(screen, textScale, m.PcPlace.Scale, over, floor, left, right);
+    }
+
+    /// <summary>What of a phone's screen is free for what comes in over the game: the edges of what stands beside it, the lowest pixel
+    /// of what hangs from the upper edge, the highest of what stands below.</summary>
+    /// <param name="over">The lowest pixel of what the scene itself has at the middle of the upper edge.</param>
+    (float Left, float Right, float Over, float Floor) FreeAbove(PhoneScreen screen, float over)
+    {
         float left = screen.Left, right = screen.Width - screen.Right, floor = screen.Height - TouchDisplay.Keyboard(GetViewport());
-        over = Mathf.Max(above, Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom));
+        over = Mathf.Max(over, Mathf.Max(FirstRunScaleBanner.Bottom, UpdateNoticeBanner.Bottom));
         if (touchPlaced && !PhoneWindows.Covers)    // a phone's window hides them all
         {
-            foreach (var part in BesideNotices)
-            {
-                var box = TouchPlaceBox(part);
-                if (box.Size.X <= 0f) continue;
-                if (box.GetCenter().X < screen.Width * .5f) left = Mathf.Max(left, box.End.X);
-                else right = Mathf.Min(right, box.Position.X);
-            }
+            BesideMiddle(screen.Width * .5f, ref left, ref right);
             if (PhoneCardBox is { Size.X: > 0f } card) over = Mathf.Max(over, card.End.Y);
             if (PhoneFurnitureBox is { Size.X: > 0f } strip) floor = Mathf.Min(floor, strip.Position.Y);
+            if (SmallTalkBox is { Size.X: > 0f } talk) over = Mathf.Max(over, talk.End.Y);
+            over = Mathf.Max(over, SideTalkFoot);
             if (TouchPlaceBox(TouchHudPart.BossBar) is { Size.X: > 0f } bar) over = Mathf.Max(over, bar.End.Y);
+            over = Mathf.Max(over, fightBarsFoot);
             if (TouchPlaceBox(TouchHudPart.Buttons) is { Size.X: > 0f } buttons) floor = Mathf.Min(floor, buttons.Position.Y);
         }
-        return NoticeRoom.Of(screen, textScale, m.PcPlace.Scale, over, floor, left, right);
+        return (left, right, over, floor);
     }
 }

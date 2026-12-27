@@ -19,9 +19,6 @@ public abstract class PhoneProgressWindow : PhoneWindow
 
     protected PhoneProgressWindow(PhoneKit kit) : base(kit) { }
 
-    /// <summary>The movie that plays on the page and where, null for none.</summary>
-    public virtual (PhoneArea Area, PhoneRect Box, string Movie)? Film => null;
-
     /// <summary>The page covers the screen and Back closes its innermost box.</summary>
     protected void Take(WindowView view)
     {

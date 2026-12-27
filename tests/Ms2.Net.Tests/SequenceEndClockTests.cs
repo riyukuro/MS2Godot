@@ -1,5 +1,6 @@
 using Ms2.Net.Replay;
 using NUnit.Framework;
+using Ms2.Tests;
 
 namespace Ms2.Net.Tests;
 

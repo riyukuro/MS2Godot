@@ -482,6 +482,6 @@ public partial class LiveSession
         OwnStateEnterPlayed = ownStateExit.Played;
         PvpWinLosesEntered++;
         if (player != null && IsInstanceValid(player)) player.EnterServerState(Ms2.Ui.BodyEntry.Idle);
-        if (LiveCheck) GD.Print($"live: pvp {(win ? "win" : "lose")} pose, team {Me.PvpTeam}, plays {ownStateExit.Played ?? "nothing"}, {(ownStateExit.Left < 0 ? "no end" : $"{ownStateExit.Left:0.###} s")}");
+        if (LiveCheck) GD.Print($"live: pvp {(win ? "win" : "lose")} pose, team {Me.PvpTeam}, plays {ownStateExit.Played ?? "nothing"}");
     }
 }
