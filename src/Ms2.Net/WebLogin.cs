@@ -71,19 +71,8 @@ public static class WebLogin {
     public static async Task<Answer> FetchAsync(string url, string user, string password, HttpClient http = null, CancellationToken ct = default) {
         var uri = HttpsUri(url);
         if (uri == null) return new Answer(null, 0, Refusal(TicketRefused));
-        using var content = new ByteArrayContent(Body(user, password));
-        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
-        HttpResponseMessage response;
-        try {
-            response = await (http ?? Shared).PostAsync(uri, content, ct);
-        } catch (HttpRequestException e) when (e.InnerException is SocketException socket) {
-            ExceptionDispatchInfo.Throw(socket);
-            throw;
-        } catch (HttpRequestException) {
-            return new Answer(null, 0, Refusal(TicketRefused));
-        } catch (TaskCanceledException) when (!ct.IsCancellationRequested) {
-            return new Answer(null, 0, Refusal(TicketRefused));
-        }
+        var response = await PostAsync(uri, Body(user, password), http, ct);
+        if (response == null) return new Answer(null, 0, Refusal(TicketRefused));
         using (response) {
             if (response.StatusCode != HttpStatusCode.OK) return new Answer(null, 0, Refusal(TicketRefused, (int) response.StatusCode));
             try {
@@ -104,6 +93,25 @@ public static class WebLogin {
             } catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) {
                 return new Answer(null, 0, Refusal(TicketRefused, 200));
             }
+        }
+    }
+
+    /// <summary>
+    /// Posts a JSON body the way every request of this class goes out. Null when no answer came: a TLS failure, a timeout, an answer
+    /// over <see cref="MaxAnswerBytes"/>. A connection the network refused throws its SocketException.
+    /// </summary>
+    internal static async Task<HttpResponseMessage> PostAsync(Uri uri, byte[] json, HttpClient http, CancellationToken ct) {
+        using var content = new ByteArrayContent(json);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        try {
+            return await (http ?? Shared).PostAsync(uri, content, ct);
+        } catch (HttpRequestException e) when (e.InnerException is SocketException socket) {
+            ExceptionDispatchInfo.Throw(socket);
+            throw;
+        } catch (HttpRequestException) {
+            return null;
+        } catch (TaskCanceledException) when (!ct.IsCancellationRequested) {
+            return null;
         }
     }
 

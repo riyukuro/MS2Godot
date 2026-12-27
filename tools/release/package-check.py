@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Checks that a client build holds only what we ship, and nothing of the game.
 
-    python3 -I tools/release/package-check.py --platform linux|windows [--package] [--repo DIR] PATH...
-    python3 -I tools/release/package-check.py --platform linux|windows --predict [--repo DIR]
+    python3 -I tools/release/package-check.py --platform linux|windows|android [--package] [--repo DIR] PATH...
+    python3 -I tools/release/package-check.py --platform linux|windows|android --predict [--repo DIR]
+    python3 -I tools/release/package-check.py --platform android copy-game-files.bat copy-game-files.sh
 
 PATH is an export folder (tools/release/export.sh), a package folder or a package archive (.tar.xz, .tar.gz, .zip).
 An archive whose entries all sit in one top folder is read from inside that folder.
@@ -30,6 +31,12 @@ allows:
 entries the export puts in MS2Godot.pck (the preset's filters, and what Godot writes for scenes, resources and imported
 files) and runs them through the same pack allow-list and game-file rules, so a new project file that the release pack
 would carry but the list does not allow fails before the export does.
+--platform android takes the APK. Beside the lists and the game-file rules: a whole zip file, arm64 only, every library aligned for
+16 KB pages and without debug symbols, no folder of a developer's machine named in our own code, not debuggable, Android 10 or newer, exactly the
+permissions the client needs, the version of the commit (with --repo), and, with --package, signed with the release key and nothing
+else; without it, not signed. Our own code there carries the pinned niftools nif.xml and its GPL-3.0 licence: an app has no nifxml/ folder.
+The two scripts that lie beside the APK, copy-game-files.bat and .sh, have the line ends of their system, name no folder of a
+developer's machine, and neither fetch anything nor take anything off the phone.
 --package also asks for the licence files the release archive carries. Exit code 0 when every path passes, 1 when one
 does not (each finding is printed), 2 on a usage error.
 """
@@ -45,6 +52,7 @@ import subprocess
 import sys
 import tarfile
 import zipfile
+import zlib
 
 # --- what we ship -----------------------------------------------------------------------------------------------------
 # package root: the export's executables and pack, the licence files, and the .NET folder the export makes
@@ -289,8 +297,9 @@ def strip_top(es):
     return es
 
 
-def pck_entries(data):
-    """(path, offset, size) of each file in a Godot pack (format 2 or 3)."""
+def pck_entries(data, sparse=False):
+    """(path, offset, size) of each file in a Godot pack (format 2 or 3). sparse: the list of an Android package, whose files lie
+    beside it."""
     if data[:4] != b"GDPC":
         raise ValueError("not a Godot pack (no GDPC header)")
     # core/io/file_access_pack.cpp: magic, format, engine major/minor/patch, flags, file base, then (format 3 and 4)
@@ -300,7 +309,7 @@ def pck_entries(data):
         raise ValueError(f"pack format {version} is not read here")
     if flags & 1:
         raise ValueError("the pack directory is encrypted")
-    if flags & 4:
+    if flags & 4 and not sparse:
         raise ValueError("a sparse pack (its files lie outside it)")
     file_base, = struct.unpack_from("<Q", data, 24)
     if version >= 3:
@@ -324,7 +333,7 @@ def pck_entries(data):
             raise ValueError(f"{name}: a delta of a file outside the pack")
         if fflags & 2:
             continue  # removes a file of an earlier pack
-        if off + size > len(data) - file_base:
+        if not sparse and off + size > len(data) - file_base:
             raise ValueError(f"{name}: lies past the end of the pack")
         if name.startswith("res://"):
             name = name[6:]
@@ -372,7 +381,7 @@ def truetype(head):
 
 def check(path, platform, package, tracked, expected=None):
     """(findings, number of files) of an export folder or archive. tracked: the files of game/ (a pack entry must be one of
-    them); expected: the names of the entries the pack must hold (predict_pack)."""
+    them); expected: {name: contents} of the entries the pack must hold (predict_pack)."""
     bad = []
     es = entries(path)
     data_dir = DATA_DIR[platform]
@@ -541,6 +550,25 @@ def pack_name(name):
     return re.sub(r"^\.godot/exported/[^/]+/", f".godot/exported/{EXPORT_DIR_HASH}/", name)
 
 
+CLASS_LIST = ".godot/global_script_class_cache.cfg"
+
+
+def class_list(text):
+    """{(class, script path)} of Godot's list of the [GlobalClass] types."""
+    out = set()
+    for item in re.findall(r"\{([^{}]*)\}", text):
+        name, path = re.search(r'"class": &?"([^"]*)"', item), re.search(r'"path": "res://([^"]*)"', item)
+        out.add((name and name.group(1), path and path.group(1)))
+    return out
+
+
+def class_list_missing(body, expected):
+    """The types the pack's list lacks. The editor makes the list of the built game: without a build it is empty (export.sh)."""
+    want = expected.get(CLASS_LIST) if isinstance(expected, dict) else None
+    lost = class_list(want.decode()) - class_list(body.decode("utf-8", "replace")) if want is not None and body is not None else ()
+    return [f"no {name} ({path}): the game was not built before the import (tools/release/export.sh)" for name, path in sorted(lost)]
+
+
 def check_pck(e, tracked, expected=None):
     data = e.data()
     try:
@@ -559,14 +587,387 @@ def check_pck(e, tracked, expected=None):
     if expected is not None:
         have = {pack_name(name) for name, _, _ in files}
         bad += [f"{e.path}:{n}: missing" for n in sorted(expected) if pack_name(n) not in have]
+        listed = next((data[off:off + size] for name, off, size in files if name == CLASS_LIST), None)
+        bad += [f"{e.path}:{CLASS_LIST}: {why}" for why in class_list_missing(listed, expected)]
     elif not any(name == "project.binary" for name, _, _ in files):
         bad.append(f"{e.path}:project.binary: missing")
     print(f"  {e.path}: {len(files)} entries")
     return bad, has_font
 
 
+# --- the Android package ----------------------------------------------------------------------------------------------
+# org.ms2godot.client, made by tools/release/export.sh android and signed by tools/release/sign-apk.sh
+APK_NAME = "org.ms2godot.client"
+APK_CERTIFICATE = "07b278b57c1f02844da50113a048868fd7ebc107940d985f916159aa834f8716"   # SHA-256; sign-apk.sh has the same one
+APK_ABI = "arm64-v8a"
+APK_PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}
+APK_MIN_SDK = 29   # Android 10, the first where Vulkan 1.1 can be counted on; engine/build.sh gives it to the template
+APK_PAGE = 16384   # Android 15 and later run on processors with 16 KB pages
+# the export template's own files (Godot's Java side, AndroidX and Kotlin): by name, so no other file passes as a resource
+APK_TEMPLATE = ["AndroidManifest.xml", "resources.arsc", "classes.dex", "classes[2-9].dex", "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json", "kotlin/*.kotlin_builtins", "assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm",
+                "META-INF/com/android/build/gradle/app-metadata.properties", "META-INF/version-control-info.textproto",
+                "META-INF/androidx.*.version", "META-INF/kotlinx_coroutines_*.version", "META-INF/services/kotlinx.coroutines.*"]
+APK_RES = ["fragment_*.xml", "notification_*.xml", "notification_bg_*.9.png", "notify_panel_notification_icon_bg.png", "compat_splash_screen*.xml",
+           "splash_screen_view.xml", "splash_branding_image.webp", "splash_icon.webp", "custom_dialog.xml", "godot_app_layout.xml",
+           "remote_godot_fragment_layout.xml", "snackbar.xml", "godot_provider_paths.xml", "icon.xml", "icon_background.xml", "themed_icon.xml",
+           "icon.webp", "icon_background.webp", "icon_foreground.webp", "icon_monochrome.webp"]
+APK_LIB = ["libgodot_android.so", "libc++_shared.so", "libmonosgen-2.0.so", "libmono-component-*.so", "libSystem.*.so",
+           "libSystem.Security.Cryptography.Native.Android.dex", "libSystem.Security.Cryptography.Native.Android.jar"]
+APK_LIB_NEED = ["libgodot_android.so", "libc++_shared.so", "libmonosgen-2.0.so", "libSystem.Native.so"]
+APK_DOTNET = "assets/.godot/mono/publish/arm64/"
+# game/MS2Godot.csproj puts niftools' nif.xml and its licence into our own code on Android (game/scripts/Settings.cs keeps them in the app's folder)
+APK_NIFXML_IN = APK_DOTNET + "MS2Godot.dll"
+APK_DOTNET_EXTRA = [".dotnet-publish-manifest", "libSystem.Security.Cryptography.Native.Android.jar"]
+# the licence files tools/release/package.py puts in
+APK_LICENCES = ["assets/licences/LICENSE.txt", "assets/licences/THIRD-PARTY-NOTICES.txt"]
+# what only the Android build brings in: name -> phrases of its licence text that must be in the notices
+LINKED_NOTICE_ANDROID = {
+    "Apache 2.0 (AndroidX, Kotlin, Swappy)": [
+        "Apache License Version 2.0, January 2004", "AndroidX", "kotlinx.coroutines", "Swappy",
+        "You must give any other recipients of the Work or Derivative Works a copy of this License"],
+    "LLVM libc++": ["LLVM Exceptions to the Apache 2.0 License"],
+    "etcpak": ["Copyright (c) 2013-2026, Bartosz Taudul <wolf@nereid.pl>",
+               "Redistributions in binary form must reproduce the above copyright notice"],
+}
+# what we build ourselves names no folder of the machine it was built on, but GitHub's own (/home/runner) and
+# the one of Google's compiler, which the linker writes down; the packages of others name their makers' folders and stay as they are
+OWN_FOLDER = re.compile(rb"(?:/home/(?!runner/)[\w.-]+/|/Users/|/mnt/(?!disks/build-disk/)|/media/|/root/|[A-Za-z]:\\\\?Users\\\\?)[ -~]{1,80}")
+# tools/android: what copies a player's own game files onto the phone, published beside the APK -> its line end
+COPY_SCRIPTS = {"copy-game-files.bat": b"\r\n", "copy-game-files.sh": b"\n"}
+# a script that is only to copy: nothing that fetches, and no adb command but these
+FETCHES = re.compile(rb"(?i)\b(curl|wget|bitsadmin|certutil|powershell|pwsh|iwr|Invoke-\w+|ftp|nc|git)\b")
+ADB_COMMAND = re.compile(rb"""(?im)(?:(?:^|['&|;])[ \t]*adb|"\$adb")[ \t]+([a-z][\w-]*)""")   # not the word in a message
+ADB_COMMANDS = {b"version", b"get-state", b"shell", b"push"}
+REMOVES = re.compile(rb"(?i)(?:^|[\s\"'&|;(@])(?:rm|rmdir|rd|del|erase|unlink|uninstall)(?:[ \t]|$)", re.M)
+SIGNATURE_BLOCKS = {0x7109871A: "v2", 0xF05368C0: "v3", 0x1B93AD61: "v3.1"}
+
+
+def axml(data):
+    """[(element path, {attribute: value})] of a compiled Android XML file. A framework attribute is named by its resource id
+    (0x0101...), others by their name; a value is a string, an int or a bool."""
+    kind, _, total = struct.unpack_from("<HHI", data, 0)
+    if kind != 0x0003 or total > len(data):
+        raise ValueError("not a compiled Android XML file")
+    strings, ids, out, path = [], [], [], []
+    at = 8
+    while at < total:
+        kind, head, size = struct.unpack_from("<HHI", data, at)
+        if size < 8 or at + size > total:
+            raise ValueError("a broken Android XML file")
+        if kind == 0x0001:
+            count, _, flags, start = struct.unpack_from("<IIII", data, at + 8)
+            for i in range(count):
+                p = at + start + struct.unpack_from("<I", data, at + head + 4 * i)[0]
+                if flags & 0x100:   # UTF-8: the length in letters, the length in bytes
+                    p += 2 if data[p] & 0x80 else 1
+                    n = data[p]
+                    if n & 0x80:
+                        n, p = (n & 0x7F) << 8 | data[p + 1], p + 1
+                    strings.append(data[p + 1:p + 1 + n].decode("utf-8", "replace"))
+                else:
+                    n, = struct.unpack_from("<H", data, p)
+                    if n & 0x8000:
+                        n, p = (n & 0x7FFF) << 16 | struct.unpack_from("<H", data, p + 2)[0], p + 2
+                    strings.append(data[p + 2:p + 2 + 2 * n].decode("utf-16-le", "replace"))
+        elif kind == 0x0180:
+            ids = struct.unpack_from(f"<{(size - head) // 4}I", data, at + head)
+        elif kind == 0x0102:
+            name, start, width, count = struct.unpack_from("<IHHH", data, at + head + 4)
+            path.append(strings[name])
+            attrs = {}
+            for i in range(count):
+                _, key, _, _, _, vtype, value = struct.unpack_from("<IIIHBBI", data, at + head + start + i * width)
+                key = ids[key] if key < len(ids) and ids[key] else strings[key]
+                attrs[key] = strings[value] if vtype == 3 else value != 0 if vtype == 0x12 else value
+            out.append(("/".join(path), attrs))
+        elif kind == 0x0103:
+            path.pop()
+        at += size
+    return out
+
+
+def apk_certificates(data):
+    """{signature scheme: [certificate, DER]} of an APK's signing block; empty when it has none."""
+    end = data.rfind(b"PK\x05\x06")
+    directory, = struct.unpack_from("<I", data, end + 16)
+    if directory < 32 or data[directory - 16:directory] != b"APK Sig Block 42":
+        return {}
+    size, = struct.unpack_from("<Q", data, directory - 24)
+    at, stop, out = directory - size, directory - 24, {}
+
+    def parts(b):
+        """The length-prefixed pieces of b."""
+        p = 0
+        while p + 4 <= len(b):
+            n, = struct.unpack_from("<I", b, p)
+            if p + 4 + n > len(b):
+                raise ValueError("a broken signing block")
+            yield b[p + 4:p + 4 + n]
+            p += 4 + n
+    while at < stop:
+        n, key = struct.unpack_from("<QI", data, at)
+        if n < 4 or at + 8 + n > stop:
+            raise ValueError("a broken signing block")
+        if key in SIGNATURE_BLOCKS:
+            for signer in parts(next(parts(data[at + 12:at + 8 + n]))):
+                signed = next(parts(signer))
+                pieces = parts(signed)
+                next(pieces)   # the digests
+                certs = next(pieces)
+                out.setdefault(SIGNATURE_BLOCKS[key], []).append(next(parts(certs)))
+        at += 8 + n
+    return out
+
+
+def elf_page(head):
+    """(machine, smallest alignment of a loaded segment) of a 64-bit ELF file, from its first bytes."""
+    if head[:5] != ELF + b"\x02":
+        return None
+    machine, = struct.unpack_from("<H", head, 18)
+    offset, = struct.unpack_from("<Q", head, 32)
+    size, count = struct.unpack_from("<HH", head, 54)
+    align = [struct.unpack_from("<Q", head, offset + i * size + 48)[0] for i in range(count)
+             if struct.unpack_from("<I", head, offset + i * size)[0] == 1]
+    return machine, min(align, default=0)
+
+
+def elf_symbols(data):
+    """The symbol and debug sections of a 64-bit ELF file: what stripping takes out."""
+    offset, = struct.unpack_from("<Q", data, 40)
+    size, count, names = struct.unpack_from("<HHH", data, 58)
+    if not offset or not count:
+        return []
+    rows = [struct.unpack_from("<IIQQQQ", data, offset + i * size) for i in range(count)]
+    text = rows[names][4]
+    found = (data[text + r[0]:data.index(b"\0", text + r[0])].decode("ascii", "replace") for r in rows)
+    return [n for n in found if n == ".symtab" or n.startswith((".debug_", ".zdebug_"))]
+
+
+def embedded_nifxml(data):
+    """The nif.xml among the resources of a .NET assembly (its length stands before each), or None."""
+    at = data.rfind(b"<?xml", 0, max(data.find(b"<!DOCTYPE niftoolsxml>"), 0))
+    return data[at:at + struct.unpack_from("<I", data, at - 4)[0]] if at >= 4 else None
+
+
+def check_copy_script(path):
+    """(findings, 1) of one of COPY_SCRIPTS."""
+    with open(path, "rb") as f:
+        data = f.read()
+    end = COPY_SCRIPTS[os.path.basename(path)]
+    bad = []
+    if not data.endswith(end) or data.count(b"\n") != data.count(end) or data.count(b"\r") != end.count(b"\r") * data.count(end):
+        bad.append(f"its lines do not all end with {end!r}, as its system wants them")
+    if not data.isascii():
+        bad.append("not plain ASCII: a command prompt shows other letters wrong")
+    own = OWN_FOLDER.search(data)
+    if own:
+        bad.append(f"names a folder of a developer's machine ({own[0].decode()})")
+    code = re.sub(rb"(?im)^[ \t]*(?:#|rem\b).*$", b"", data)
+    fetches = FETCHES.search(code)
+    if fetches:
+        bad.append(f"fetches something ({fetches[1].decode()}): it only copies the player's own files")
+    if REMOVES.search(code):
+        bad.append("deletes something: it only copies")
+    bad += [f"adb {c.decode()}: not one of the commands it needs" for c in sorted(set(ADB_COMMAND.findall(code)) - ADB_COMMANDS)]
+    return bad, 1
+
+
+def check_apk(path, package, tracked, expected=None, version=None):
+    """apk_findings, and one finding for a file that is no whole APK."""
+    try:
+        return apk_findings(path, package, tracked, expected, version)
+    except (zipfile.BadZipFile, struct.error, zlib.error, ValueError, IndexError, EOFError, RuntimeError, NotImplementedError) as x:
+        return [f"not a whole APK: {x}"], 0
+
+
+def apk_findings(path, package, tracked, expected=None, version=None):
+    """As check(), for the Android package. version: (version code, version name) of the commit it was made from. package: the APK a
+    release carries, so it has the licence files and is signed with the release key; without it, the APK an export leaves, not signed."""
+    bad = []
+    with open(path, "rb") as f:
+        data = f.read()
+    z = zipfile.ZipFile(io.BytesIO(data))
+    names = [i.filename for i in z.infolist()]
+    end = data.rfind(b"PK\x05\x06")
+    size, offset, comment = struct.unpack_from("<IIH", data, end + 12)
+    if offset + size != end or end + 22 + comment != len(data):
+        bad.append("not a whole APK: something lies before or behind it")
+    damaged = z.testzip()
+    if damaged:
+        bad.append(f"{damaged}: damaged (its checksum is wrong)")
+    bad += [f"{n}: in the package twice" for n in sorted({n for n in names if names.count(n) > 1})] if len(set(names)) != len(names) else []
+    seen, dotnet, deps, pack, notices = set(names), set(), None, {}, None
+    for i in z.infolist():
+        name = i.filename
+        base = name.rsplit("/", 1)[-1]
+        if name.startswith("/") or ".." in name.split("/") or "\\" in name:
+            bad.append(f"{name}: an absolute or ../ path")
+            continue
+        if re.fullmatch(r"META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))", name):
+            bad.append(f"{name}: a signature of scheme v1 (sign-apk.sh makes none)")
+            continue
+        if damaged:   # reading it would stop at the first wrong checksum
+            continue
+        with z.open(i) as fh:
+            head = fh.read(4096)
+
+        def body(i=i):
+            return z.read(i)
+        own = OWN_FOLDER.search(body()) if base in OURS or base == "libgodot_android.so" else None
+        if own:
+            bad.append(f"{name}: names a folder of the machine that built it ({own[0].decode()})")
+        if name == APK_NIFXML_IN:
+            nif = embedded_nifxml(body())
+            if nif is None or hashlib.sha256(nif).hexdigest() != NIFXML_SHA256:
+                bad.append(f"{name}: {'no' if nif is None else 'not the pinned'} nif.xml in it (game/MS2Godot.csproj; the external/nifxml submodule)")
+            if not all(p.encode() in body() for p in NIFXML_LICENSE_TEXT):
+                bad.append(f"{name}: no GPL-3.0 text of nif.xml in it (game/MS2Godot.csproj)")
+        if name.startswith("lib/"):
+            parts = name.split("/")
+            if len(parts) != 3 or parts[1] != APK_ABI:
+                bad.append(f"{name}: not for {APK_ABI}, the one processor type of the package")
+            elif not match(base, APK_LIB):
+                bad.append(f"{name}: not on the allow-list (tools/release/package-check.py)")
+            elif base.endswith(".so"):
+                elf = elf_page(head)
+                if elf is None or elf[0] != 183:
+                    bad.append(f"{name}: not an ELF image for arm64")
+                elif elf[1] < APK_PAGE:
+                    bad.append(f"{name}: its segments are aligned to {elf[1]} bytes, not to {APK_PAGE} (16 KB pages)")
+                symbols = elf_symbols(body()) if elf else []
+                if symbols:
+                    bad.append(f"{name}: has its debug symbols ({', '.join(symbols[:3])}); they are the engine release's symbols archive")
+                n, extra = struct.unpack_from("<HH", data, i.header_offset + 26)
+                if i.compress_type == 0 and (i.header_offset + 30 + n + extra) % APK_PAGE:
+                    bad.append(f"{name}: stored at an offset that is not a multiple of {APK_PAGE} (zipalign -P 16)")
+        elif name in APK_LICENCES:
+            if name.endswith("NOTICES.txt"):
+                notices = " ".join(body().decode("utf-8", "replace").split())
+        elif match(name, APK_TEMPLATE):
+            if name.endswith((".dex", ".bin")) and head.startswith(tuple(GAME_MAGIC)):
+                bad.append(f"{name}: starts like a game file ({head[:8]!r})")
+        elif name.startswith("res/"):
+            if not match(base, APK_RES) or name.count("/") > 2:
+                bad.append(f"{name}: not on the allow-list (tools/release/package-check.py)")
+            elif base.endswith(".xml") and head[:4] != b"\x03\x00\x08\x00":
+                bad.append(f"{name}: not a compiled Android XML file")
+            elif base.endswith(".png") and head[:8] != b"\x89PNG\r\n\x1a\n" or base.endswith(".webp") and head[8:12] != b"WEBP":
+                bad.append(f"{name}: not the picture its name says")
+        elif name.startswith(APK_DOTNET):
+            rel = name[len(APK_DOTNET):]
+            why = game_like(rel, head)
+            culture, _, sat = rel.rpartition("/")
+            if why:
+                bad.append(f"{name}: {why}")
+            elif not (match(rel, OURS + PACKAGES + FRAMEWORK + APK_DOTNET_EXTRA) and "/" not in rel or culture in CULTURES and sat in SATELLITE):
+                bad.append(f"{name}: not on the allow-list (tools/release/package-check.py)")
+            elif rel.endswith(".dll") and not head.startswith(PE):
+                bad.append(f"{name}: not a PE image")
+            elif rel == "MS2Godot.deps.json":
+                deps = Entry(name, i.file_size, lambda n, body=body: body())
+            if rel.endswith(".dll"):
+                dotnet.add(rel)
+        elif name == "assets/_cl_":
+            if i.file_size > 256:
+                bad.append(f"{name}: longer than the engine's start options")
+        elif name == "assets/assets.sparsepck":
+            try:
+                pack = {n: size for n, _, size in pck_entries(body(), sparse=True)}
+            except (ValueError, struct.error) as x:
+                bad.append(f"{name}: {x}")
+        elif name.startswith("assets/"):
+            why = pack_entry_finding(name[len("assets/"):], head[:64], body, tracked)
+            if why:
+                bad.append(f"{name}: {why}")
+        else:
+            bad.append(f"{name}: not on the allow-list (tools/release/package-check.py)")
+    if damaged:
+        return bad, len(names)
+    # the files the pack lists lie beside it
+    assets = {n[len("assets/"):] for n in names if n.startswith("assets/")}
+    bad += [f"assets/{n}: missing" for n in sorted(set(pack) - assets)]
+    if expected is not None:
+        have = {pack_name(n) for n in assets}
+        bad += [f"assets/{n}: missing" for n in sorted(expected) if pack_name(n) not in have]
+        listed = z.read("assets/" + CLASS_LIST) if CLASS_LIST in assets else None
+        bad += [f"assets/{CLASS_LIST}: {why}" for why in class_list_missing(listed, expected)]
+    bad += [f"{n}: missing" for n in ["AndroidManifest.xml", "classes.dex", "resources.arsc", "assets/assets.sparsepck", "assets/project.binary",
+                                      *[f"lib/{APK_ABI}/{n}" for n in APK_LIB_NEED], *[APK_DOTNET + n for n in OURS],
+                                      *(APK_LICENCES if package else [])] if n not in seen]
+    named = deps_assets(deps) if deps is not None else None
+    if named is not None:
+        bad += [f"{APK_DOTNET}{n}: not named in MS2Godot.deps.json (not made by the publish)" for n in sorted(dotnet - named)]
+        bad += [f"{APK_DOTNET}{n}: missing" for n in sorted(named) if n.endswith(".dll") and n not in dotnet]
+        bad += [f"lib/{APK_ABI}/{n}: missing" for n in sorted(named) if n.endswith(".so") and f"lib/{APK_ABI}/{n}" not in seen]
+    elif deps is not None:
+        bad.append(f"{deps.path}: no targets with the files of the publish")
+    if notices is not None:
+        for part, phrases in {"SIL OFL 1.1": OFL_NOTICE, "nifxml GPL-3.0": NIFXML_NOTICE, **LINKED_NOTICE, **LINKED_NOTICE_ANDROID}.items():
+            if not all(" ".join(p.split()) in notices for p in phrases):
+                bad.append(f"assets/licences/THIRD-PARTY-NOTICES.txt: no {part} licence text (the build holds it)")
+    if "AndroidManifest.xml" in seen:
+        try:
+            bad += check_manifest(axml(z.read("AndroidManifest.xml")), version)
+        except (ValueError, struct.error, IndexError) as x:
+            bad.append(f"AndroidManifest.xml: {x}")
+    bad += check_signature(data, package)
+    return sorted(set(bad), key=bad.index), len(names)
+
+
+def check_manifest(elements, version):
+    bad = []
+    CODE, NAME, DEBUGGABLE, TEST_ONLY, VALUE, MIN_SDK = 0x0101021B, 0x0101021C, 0x0101000F, 0x01010272, 0x01010003, 0x0101020C
+    root = next((a for p, a in elements if p == "manifest"), {})
+    app = next((a for p, a in elements if p == "manifest/application"), {})
+    if root.get("package") != APK_NAME:
+        bad.append(f"AndroidManifest.xml: the package is {root.get('package')}, not {APK_NAME}")
+    low = next((a.get(MIN_SDK) for p, a in elements if p == "manifest/uses-sdk"), None)
+    if low != APK_MIN_SDK:
+        bad.append(f"AndroidManifest.xml: installs from API {low} on, not from {APK_MIN_SDK} (the engine's Android template sets it)")
+    if app.get(DEBUGGABLE):
+        bad.append("AndroidManifest.xml: debuggable")
+    if app.get(TEST_ONLY):
+        bad.append("AndroidManifest.xml: a test-only package")
+    if version is not None and (root.get(CODE), root.get(NAME)) != version:
+        bad.append(f"AndroidManifest.xml: version {root.get(NAME)} ({root.get(CODE)}), the commit's is {version[1]} ({version[0]})")
+    asked = {a.get(VALUE) for p, a in elements if p.startswith("manifest/uses-permission")}
+    bad += [f"AndroidManifest.xml: asks for {p}, which the client does not need" for p in sorted(asked - APK_PERMISSIONS, key=str)]
+    bad += [f"AndroidManifest.xml: does not ask for {p}" for p in sorted(APK_PERMISSIONS - asked)]
+    return bad
+
+
+def check_signature(data, package):
+    """Whose certificates the APK carries. Whether the signatures are right is apksigner's part (sign-apk.sh)."""
+    try:
+        certs = apk_certificates(data)
+    except (ValueError, struct.error, StopIteration) as x:
+        return [f"signature: {x}"]
+    if not package:
+        return [f"signature: signed ({', '.join(certs)}); an export for a release is not"] if certs else []
+    if not certs:
+        return ["signature: none"]
+    bad = []
+    for scheme, found in certs.items():
+        for cert in found:
+            digest = hashlib.sha256(cert).hexdigest()
+            if digest != APK_CERTIFICATE:
+                who = "a debug key" if b"Android Debug" in cert else "another key"
+                bad.append(f"signature: {scheme} is by {who} (certificate {digest[:16]}...), not by the release key")
+    return bad
+
+
+def commit_version(repo):
+    """(version code, version name) an APK of the commit checked out in repo has (version-code.sh)."""
+    git = lambda *a: subprocess.run(["git", "-C", repo, *a], capture_output=True, check=True, text=True).stdout.strip()
+    if git("rev-parse", "--is-shallow-repository") != "false":
+        raise SystemExit("package-check: --platform android --repo needs the whole history (a shallow clone)")
+    return int(git("rev-list", "--count", "HEAD")), git("rev-parse", "--short=9", "HEAD")
+
+
 # --- the pack a release export would make, from the repository alone -------------------------------------------------
-PRESET = {"linux": "Linux", "windows": "Windows"}
+PRESET = {"linux": "Linux", "windows": "Windows", "android": "Android"}
+PRESET_FILE = {"android": "tools/release/android-preset.cfg"}   # the others are in game/export_presets.cfg
 IMPORT_EXT = {  # source extension -> the extension of the file Godot imports it to
     ".png": ".ctex", ".jpg": ".ctex", ".jpeg": ".ctex", ".webp": ".ctex", ".bmp": ".ctex", ".tga": ".ctex",
     ".svg": ".ctex", ".exr": ".ctex", ".hdr": ".ctex", ".dds": ".ctex", ".wav": ".sample", ".ogg": ".oggvorbisstr",
@@ -595,7 +996,7 @@ def preset_filters(presets_text, platform):
                 block[v.strip().strip('"')] = cur
     p = block.get(PRESET[platform])
     if p is None:
-        raise SystemExit(f"package-check: no {PRESET[platform]} export preset in game/export_presets.cfg")
+        raise SystemExit(f"package-check: no {PRESET[platform]} export preset in {PRESET_FILE.get(platform, 'game/export_presets.cfg')}")
     split = lambda t: [f.strip() for f in t.split(",") if f.strip()]
     return split(p.get("include_filter", "")), split(p.get("exclude_filter", ""))
 
@@ -636,7 +1037,6 @@ def predict_pack(tracked, presets_text, platform, read):
         out[name] = (head, body if body is not None else head)
 
     add("project.binary", b"ECFG")
-    add(".godot/global_script_class_cache.cfg", b"[]")
     add(".godot/uid_cache.bin", b"\0\0\0\0")
     for path in sorted(tracked):
         if path.split("/")[-1] in NO_PACK_FILES or any(path.startswith(d) for d in ignored) or path.endswith(".import"):
@@ -664,6 +1064,10 @@ def predict_pack(tracked, presets_text, platform, read):
                     add(d, b"GST2")
             if raw:
                 add(path, read(path)[:64])
+    classes = [f'{{\n"class": &"{m.group(1)}",\n"path": "res://{path}"\n}}' for path in sorted(out) if path.endswith(".cs")
+               for m in re.finditer(r"(?m)^\s*\[[^\]\n]*\bGlobalClass\b[^{;]*?\bclass\s+(\w+)", out[path][1].decode("utf-8", "replace"))]
+    body = f"list=[{', '.join(classes)}]\n".encode()
+    add(CLASS_LIST, body[:64], body)
     return [(n, h, b) for n, (h, b) in sorted(out.items())]
 
 
@@ -675,7 +1079,9 @@ def repo_pack(repo, platform):
     def read(p):
         with open(os.path.join(repo, "game", p), "rb") as fh:
             return fh.read()
-    return tracked, predict_pack(tracked, read("export_presets.cfg").decode("utf-8"), platform, read)
+    with open(os.path.join(repo, *PRESET_FILE.get(platform, "game/export_presets.cfg").split("/")), encoding="utf-8") as fh:
+        presets = fh.read()
+    return tracked, predict_pack(tracked, presets, platform, read)
 
 
 def predict_check(repo, platform):
@@ -691,7 +1097,7 @@ def predict_check(repo, platform):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--platform", required=True, choices=["linux", "windows"])
+    ap.add_argument("--platform", required=True, choices=["linux", "windows", "android"])
     ap.add_argument("--package", action="store_true", help="a release package: the licence files must be there")
     ap.add_argument("--repo", help="the repository the build was made from: pack entries must be tracked in its game/, and none may be missing")
     ap.add_argument("--predict", action="store_true",
@@ -711,10 +1117,15 @@ def main():
     tracked, expected = None, None
     if a.repo:
         tracked, pack = repo_pack(a.repo, a.platform)
-        expected = {name for name, _, _ in pack}
+        expected = {name: body for name, _, body in pack}
     rc = 0
     for p in a.paths:
-        bad, n = check(p, a.platform, a.package, tracked, expected)
+        if a.platform == "android" and os.path.basename(p) in COPY_SCRIPTS:
+            bad, n = check_copy_script(p)
+        elif a.platform == "android":
+            bad, n = check_apk(p, a.package, tracked, expected, commit_version(a.repo) if a.repo else None)
+        else:
+            bad, n = check(p, a.platform, a.package, tracked, expected)
         for b in bad:
             print(f"FAIL {p}: {b}")
         print(f"package-check: {p}: {n} files, {'FAIL ' + str(len(bad)) if bad else 'OK'}")

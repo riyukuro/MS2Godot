@@ -135,7 +135,6 @@ public sealed partial class TalkCanvas : NativeWindowCanvas
         return bodyField = t with { Style = t.Style.OfSize(size) };
     }
 
-    static string Plain(string s) => (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;");
 
     // ---- layers, from the back to the front
 

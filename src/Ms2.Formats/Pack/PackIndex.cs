@@ -223,6 +223,24 @@ public static class PackIndex
         return FromReader(r);
     }
 
+    /// <summary>The data files that an index (the bytes of a .m2h, decoded in place) names, and how long each must be at least: the end
+    /// of its last entry. Null for bytes that are no whole index. For a folder that is not opened yet, or has no paths.</summary>
+    public static IReadOnlyDictionary<string, long> DataFiles(string m2hName, byte[] m2h)
+    {
+        Entry[] list;
+        try { list = m2h.Length < 64 ? null : ArchiveList.Read(m2h); }
+        catch (Exception e) when (e is InvalidDataException or ArgumentException or IndexOutOfRangeException or OverflowException) { return null; }
+        if (list is not { Length: > 0 }) return null;
+        var ends = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in list)
+        {
+            if (e.Offset > long.MaxValue / 2) return null;
+            string name = PartName(m2hName, e.Part);
+            ends[name] = Math.Max(ends.GetValueOrDefault(name), (long)e.Offset + e.EncodedFileSize);
+        }
+        return ends;
+    }
+
     /// <summary>The archives of a data folder: each .m2h with its .m2d or of a split archive, as the folder-relative name without extension. A folder
     /// whose name starts with "!" (the GMS2 data's "!backup" holds an older Xml.m2d) is skipped by our pack naming (PackSet names
     /// its archives by their own path, "Xml", "Resource/Exported"; no KMS data has a "!" folder); it is not a rule of the client.</summary>

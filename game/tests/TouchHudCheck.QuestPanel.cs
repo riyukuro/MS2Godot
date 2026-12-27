@@ -189,17 +189,20 @@ public partial class TouchHudDriver
             if (menu is not { IsClosed: false }) break;
             var movie = (MovieDialog)Get("popupMovie");
             string label = movie.Player.Translate(item == PopupMenuController.SummonParty ? "$s_party_recall_button" : "$s_party_createclub_button");
-            var drawn = (movie.View.Native as PhoneMenuCanvas)?.Window;
-            Check(drawn != null == own, $"{when}: the menu is {(drawn != null ? "the one for fingers" : "the movie's")}");
+            var (drawn, mouse) = ((movie.View.Native as PhoneMenuCanvas)?.Window, (movie.View.Native as PlayerMenuCanvas)?.Window);
+            Check(drawn != null == own, $"{when}: the menu is {(drawn != null ? "the one for fingers" : "the mouse's")}");
             drawn?.Settle();
             var line = drawn?.Popup.Find(PhoneMenuWindow.PartOf(item));
-            var entry = drawn == null ? Texts((AsContainer)movie.Host.Entity).FirstOrDefault(t => t.text.Trim() == label && t.EffectivelyVisible) : null;
-            bool there = line?.Label == label || entry != null;
+            int row = mouse?.Lines.ToList().FindIndex(l => l.Id == item && l.Label == label) ?? -1;
+            var entry = drawn == null && mouse == null ? Texts((AsContainer)movie.Host.Entity).FirstOrDefault(t => t.text.Trim() == label && t.EffectivelyVisible) : null;
+            bool there = line?.Label == label || row >= 0 || entry != null;
             bool wanted = item == PopupMenuController.SummonParty || leader;
             Check(there == wanted, $"{when}: the menu {(there ? "has" : "lacks")} \"{label}\"");
             if (!there) { menu.ClosePopup(); yield return 5; continue; }
             // the touch controls' points are the window's units, the phone's menu counts in pixels
-            var r = line != null ? movie.View.GetGlobalTransformWithCanvas() * ((Node2D)movie.View.Native).Transform * new Rect2(line.Box.X, line.Box.Y, line.Box.W, line.Box.H) : OnScreen(movie, entry);
+            var r = line != null ? movie.View.GetGlobalTransformWithCanvas() * ((Node2D)movie.View.Native).Transform * new Rect2(line.Box.X, line.Box.Y, line.Box.W, line.Box.H)
+                : row >= 0 ? movie.View.GetGlobalTransformWithCanvas() * new Rect2((float)(mouse.X + PlayerMenuWindow.LineX), (float)(mouse.Y + mouse.LineY(row)), (float)PlayerMenuWindow.LineWidth, (float)PlayerMenuWindow.LineHeight)
+                : OnScreen(movie, entry);
             Check(new Rect2(Vector2.Zero, GetTree().Root.Size).Encloses(r), $"{when}: \"{label}\" is outside the window at {Text(r)}");
             Say($"{when}: \"{label}\" at {Text(r)}");
             if (item == PopupMenuController.SummonParty && Panel.Open) { Shot(when + "-menu"); yield return 1; }

@@ -161,6 +161,9 @@ public partial class TrackerPartyLookDriver : Node
     {
         var o = (AsDisplayObject)dialog.Host.Entity;
         var (x, y) = at is { } p ? o.LocalToGlobal(p.X, p.Y) : (2, 2);
+        // the view looks at the real pointer again after each change of the movie: one that stands elsewhere takes the light away
+        var view = dialog.View;
+        view.GetViewport().WarpMouse(view.GetGlobalTransformWithCanvas() * new Vector2((float)x, (float)y));
         dialog.Player.MouseMove(x, y);
     }
 
@@ -309,7 +312,7 @@ public partial class TrackerPartyLookDriver : Node
                 if (dialog().GetParent() != parent || Order(parent) != order) Fail($"switch {turn}: the dialogs stand in the order {Order(parent)}, not {order}");
                 var o = (AsDisplayObject)dialog().Host.Entity;
                 var (x, y) = o.LocalToGlobal(150, 60);
-                if (dialog().Player.MouseTarget(x, y) is not AsDisplayObject under || under is AsStage) Fail($"switch {turn}: {dialog().Name} does not take the mouse");
+                if (dialog().Player.MouseTarget(x, y) is not AsDisplayObject under || under is AsStage) Fail($"switch {turn}: {dialog().Host.Controller.Movie} does not take the mouse");
             }
         }
         GD.Print("tracker and party look: switch: done");

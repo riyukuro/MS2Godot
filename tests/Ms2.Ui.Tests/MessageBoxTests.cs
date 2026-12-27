@@ -208,7 +208,7 @@ public partial class MessageBoxTests
         Assert.That(opened, Has.Count.EqualTo(1));
     }
 
-    static (UiHost, MessageBoxController) Load(Func<string, string> translate = null, Func<string, bool> features = null)
+    internal static (UiHost, MessageBoxController) Load(Func<string, string> translate = null, Func<string, bool> features = null)
     {
         if (packs == null)
         {
@@ -879,7 +879,7 @@ public partial class MessageBoxTests
         // the launcher is MS2Godot's own page before Logo: no confirm box there
         Assert.That(QuitFlow.ConfirmOnWindowClose(QuitFlow.LauncherSceneId), Is.False);
         int directQuits = 0;
-        Assert.That(QuitFlow.HandleWindowClose(QuitFlow.LauncherSceneId, _ => "Quit now?", true, () => { }, () => directQuits++), Is.True);
+        Assert.That(QuitFlow.HandleWindowClose(QuitFlow.LauncherSceneId, _ => "Quit now?", true, () => directQuits++), Is.True);
         Assert.That(directQuits, Is.EqualTo(1));
     }
 
@@ -895,19 +895,18 @@ public partial class MessageBoxTests
         Assert.That(QuitFlow.ConfirmOnWindowClose(QuitFlow.GameSceneId), Is.True);
 
         var (h, c) = Load();
-        int restores = 0, directQuits = 0, boxQuits = 0;
+        int directQuits = 0, boxQuits = 0;
         c.GameExit += () => boxQuits++;
 
-        // In-game WM_CLOSE restores display mode and opens the "gameexit" confirm box instead of quitting immediately
-        bool closed = QuitFlow.HandleWindowClose(QuitFlow.GameSceneId, _ => "Quit now?", true, () => restores++, () => directQuits++);
+        // In-game WM_CLOSE opens the "gameexit" confirm box instead of quitting immediately
+        bool closed = QuitFlow.HandleWindowClose(QuitFlow.GameSceneId, _ => "Quit now?", true, () => directQuits++);
         Assert.That(closed, Is.False);
-        Assert.That(restores, Is.EqualTo(1));
         Assert.That(directQuits, Is.EqualTo(0));
         Assert.That(c.CurrentBox?.Extra, Is.EqualTo(QuitFlow.ExitTag));
         Assert.That(c.CurrentBox?.Type, Is.EqualTo(QuitFlow.ExitBoxType));
 
         // Repeated WM_CLOSE while the exit box is already shown does not stack a second exit box
-        Assert.That(QuitFlow.HandleWindowClose(QuitFlow.GameSceneId, _ => "Quit now?", true, () => restores++, () => directQuits++), Is.False);
+        Assert.That(QuitFlow.HandleWindowClose(QuitFlow.GameSceneId, _ => "Quit now?", true, () => directQuits++), Is.False);
         Assert.That(MessageBoxQueue.Count, Is.EqualTo(0));
 
         // Clicking No closes the box and stays in game
@@ -916,17 +915,17 @@ public partial class MessageBoxTests
         Assert.That(c.IsIdle, Is.True);
 
         // WM_CLOSE again, then clicking Yes fires GameExit (SendRequestQuitAndDisconnect + exit)
-        Assert.That(QuitFlow.HandleWindowClose(QuitFlow.GameSceneId, _ => "Quit now?", true, () => restores++, () => directQuits++), Is.False);
+        Assert.That(QuitFlow.HandleWindowClose(QuitFlow.GameSceneId, _ => "Quit now?", true, () => directQuits++), Is.False);
         Click(h, "m_button0");
         Assert.That(boxQuits, Is.EqualTo(1));
 
-        // Login scene WM_CLOSE restores display mode and quits directly without a confirm box
-        bool loginClosed = QuitFlow.HandleWindowClose(QuitFlow.LoginSceneId, _ => "Quit now?", true, () => restores++, () => directQuits++);
+        // Login scene WM_CLOSE quits directly without a confirm box
+        bool loginClosed = QuitFlow.HandleWindowClose(QuitFlow.LoginSceneId, _ => "Quit now?", true, () => directQuits++);
         Assert.That(loginClosed, Is.True);
         Assert.That(directQuits, Is.EqualTo(1));
 
         // Outside Login without a message box layer the client has no quit path: nothing runs
-        Assert.That(QuitFlow.HandleWindowClose(QuitFlow.LobbySceneId, _ => "Quit now?", false, () => restores++, () => directQuits++), Is.False);
+        Assert.That(QuitFlow.HandleWindowClose(QuitFlow.LobbySceneId, _ => "Quit now?", false, () => directQuits++), Is.False);
         Assert.That(directQuits, Is.EqualTo(1));
     }
 
