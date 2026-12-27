@@ -1144,7 +1144,10 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
     <value>Die Kopie von {0} ist fehlgeschlagen. Weiter versucht es noch einmal.</value>
   </data>
   <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
-    <value>Die Dateien sind da. Einige Originale ließen sich nicht löschen; lösch sie selbst.</value>
+    <value>Die Dateien sind da. Einige Originale wurden nicht gelöscht: Sieh sie dir an, bevor du sie löschst.</value>
+  </data>
+  <data name="$s_ms2godot_files_replaces" xml:space="preserve">
+    <value>Im Ordner der App liegen schon andere Spieldateien. Das Kopieren ersetzt sie.</value>
   </data>
   <data name="$s_ms2godot_files_use" xml:space="preserve">
     <value>{0} verwenden</value>

@@ -1557,8 +1557,12 @@ Push a piece of equipment past its enchant cap.</value>
     <comment>Page that brings the game files onto a phone: the copy halted. {0} is a file name.</comment>
   </data>
   <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
-    <value>The files are here. Some originals could not be deleted; delete them yourself.</value>
+    <value>The files are here. Some originals were not deleted: look at them before you delete them.</value>
     <comment>Page that brings the game files onto a phone: the copy is done.</comment>
+  </data>
+  <data name="$s_ms2godot_files_replaces" xml:space="preserve">
+    <value>The app's folder holds other game files already. Copying replaces them.</value>
+    <comment>Page that brings the game files onto a phone: the copy that is about to begin overwrites files of another version.</comment>
   </data>
   <data name="$s_ms2godot_files_use" xml:space="preserve" weblate-flags="c-sharp-format">
     <value>Use {0}</value>

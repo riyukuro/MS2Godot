@@ -1144,7 +1144,10 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
     <value>La copia de {0} falló. Continuar lo intenta otra vez.</value>
   </data>
   <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
-    <value>Los archivos están aquí. Algunos originales no se pudieron borrar; bórralos tú.</value>
+    <value>Los archivos ya están aquí. Algunos originales no se han borrado: míralos antes de borrarlos.</value>
+  </data>
+  <data name="$s_ms2godot_files_replaces" xml:space="preserve">
+    <value>La carpeta de la aplicación ya contiene otros archivos del juego. Al copiar, se reemplazan.</value>
   </data>
   <data name="$s_ms2godot_files_use" xml:space="preserve">
     <value>Usar {0}</value>

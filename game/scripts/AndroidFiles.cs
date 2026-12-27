@@ -44,6 +44,15 @@ static class AndroidFiles
             ready.Wait();
             return why == null ? got : throw new IOException("Android files: " + why.Message, why);
         }
+
+        /// <summary>In turn with the others, but nobody waits for it: the thread may be in the middle of a long list.</summary>
+        public static void Tell(Action what) => work.Add(() =>
+        {
+            if (!EngineCalls.Enter()) return;
+            try { what(); }
+            catch (Exception e) { EngineCalls.Warn("Android files: " + e.Message); }
+            finally { EngineCalls.Leave(); }
+        });
     }
 
     static GodotObject App() => Engine.GetSingleton("AndroidRuntime").Call("getApplicationContext").AsGodotObject();
@@ -124,21 +133,14 @@ static class AndroidFiles
     }
 
     /// <summary>Gives the right back: the app keeps none it does not need.</summary>
-    public static void Forget(string address)
+    public static void Forget(string address) => Java.Tell(() =>
     {
-        try
-        {
-            Java.Ask(() =>
-            {
-                using var app = App();
-                using var resolver = app.Call("getContentResolver").AsGodotObject();
-                using var uri = Class("android.net.Uri").Call("parse", address).AsGodotObject();
-                resolver.Call("releasePersistableUriPermission", uri, 3);
-                return Thrown();
-            });
-        }
-        catch (IOException) { }
-    }
+        using var app = App();
+        using var resolver = app.Call("getContentResolver").AsGodotObject();
+        using var uri = Class("android.net.Uri").Call("parse", address).AsGodotObject();
+        resolver.Call("releasePersistableUriPermission", uri, 3);
+        Thrown();
+    });
 
     /// <summary>Whether the chosen folder is on the disk of an app's folder: "primary:" is the phone's own storage, another name a card's or
     /// a stick's, which stands in the path of the card's folder too.</summary>
@@ -168,14 +170,21 @@ static class AndroidFiles
             using var children = documents.Call("buildChildDocumentsUriUsingTree", tree, id).AsGodotObject();
             using var rows = resolver.Call("query", children, Columns, default(Variant), default(Variant)).AsGodotObject();
             if (Thrown() is { } why) throw new IOException(why);
-            if (rows == null) return items;
-            while (rows.Call("moveToNext").AsBool())
+            if (rows == null) throw new IOException("no answer for the folder");
+            try
             {
-                string name = rows.Call("getString", 1).AsString();
-                if (string.IsNullOrEmpty(name)) continue;
-                items.Add(new(name, rows.Call("getString", 0).AsString(), rows.Call("getString", 2).AsString() == FolderType, rows.Call("getLong", 3).AsInt64()));
+                while (rows.Call("moveToNext").AsBool())
+                {
+                    // the quit waits for this: a folder of thousands of photos does not hold it up
+                    if (EngineCalls.Closed) throw new IOException("the app ends");
+                    string name = rows.Call("getString", 1).AsString();
+                    if (string.IsNullOrEmpty(name)) continue;
+                    items.Add(new(name, rows.Call("getString", 0).AsString(), rows.Call("getString", 2).AsString() == FolderType, rows.Call("getLong", 3).AsInt64()));
+                }
+                // a list that broke off (the card was pulled out) is no list
+                if (Thrown() is { } broke) throw new IOException(broke);
             }
-            rows.Call("close");
+            finally { rows.Call("close"); }
             return items;
         });
 

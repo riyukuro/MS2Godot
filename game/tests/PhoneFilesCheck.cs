@@ -48,7 +48,6 @@ public partial class PhoneFilesCheck : Node
         {
             for (int i = 0; i < 300 && GetViewport().GetVisibleRect().Size != size; i++) await Frames(1);
             Link(Settings.DataDir, Path.Combine(root, "sd", "client", "Data"));
-            
             for (int i = 0; i < 8; i++) { lang = GameOptionLocale.StringDirectory(i); await Looks(); }
             lang = "en";
             await Touches();

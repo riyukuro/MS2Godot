@@ -49,7 +49,9 @@ sealed partial class PhoneFilesPage : Control
         {
             Text = text ?? (key => words != null && words.TryGetValue(key, out var t) && t.Length > 0 ? t : LaunchText.Of(key)),
             Pick = Pick, Open = Open, SameDisk = AndroidFiles.SameDisk,
-            Keep = Keep, Changed = Build, Log = t => GD.Print("game files: " + t),
+            Keep = copy => Settings.PhoneCopy = copy?.Text(), Kept = PhoneCopy.Of(Settings.PhoneCopy), Release = Release, Changed = Build, Log = t => GD.Print("game files: " + t),
+            InUse = Settings.CommonDataDir,
+            Taken = ServerList.Load(ProjectSettings.GlobalizePath("user://" + ServerList.DefaultFileName)).Entries.Select(s => s.Files).Where(f => f != null).ToArray(),
             VoicesHere = () => own == "kr" ? FilePart.KoreanVoices : own == "cn" ? FilePart.ChineseVoices : FilePart.EnglishVoices,
         };
         files.Done = f => { files.Close(); done(f); };
@@ -74,7 +76,7 @@ sealed partial class PhoneFilesPage : Control
         {
             if (address == null || !IsInstanceValid(this)) return;
             var tree = AndroidFiles.Open(address);
-            if (tree == null) GD.PushWarning("game files: the chosen folder does not open");
+            if (tree == null) files.NotOpened();
             else _ = files.Chose(tree);
         });
     }
@@ -82,12 +84,7 @@ sealed partial class PhoneFilesPage : Control
     static IFileTree Open(string from) => from.StartsWith("content://", StringComparison.Ordinal) ? OperatingSystem.IsAndroid() ? AndroidFiles.Open(from) : null
         : System.IO.Directory.Exists(from) ? new DiskTree(from) : null;
 
-    static void Keep(PhoneCopy copy)
-    {
-        var before = PhoneCopy.Of(Settings.PhoneCopy);
-        if (copy == null && before != null && OperatingSystem.IsAndroid() && before.From.StartsWith("content://", StringComparison.Ordinal)) AndroidFiles.Forget(before.From);
-        Settings.PhoneCopy = copy?.Text();
-    }
+    static void Release(string from) { if (OperatingSystem.IsAndroid() && from.StartsWith("content://", StringComparison.Ordinal)) AndroidFiles.Forget(from); }
 
     public override void _Ready()
     {
@@ -107,9 +104,10 @@ sealed partial class PhoneFilesPage : Control
 
     async void Start()
     {
-        var kept = files.Second ? null : PhoneCopy.Of(Settings.PhoneCopy);
+        var kept = files.Kept?.Second == files.Second ? files.Kept : null;
         await files.Look(go: kept == null && !files.Second);
         if (kept == null || !IsInstanceValid(this) || !IsInsideTree()) return;
+        if (files.Second) { files.Offer(kept); return; }
         resuming = true;
         await files.Resume(kept);
         resuming = false;
@@ -143,7 +141,7 @@ sealed partial class PhoneFilesPage : Control
     {
         switch (files.Step)
         {
-            case PhoneStep.Choice or PhoneStep.Halted: files.Back(); break;
+            case PhoneStep.Choice or PhoneStep.Halted or PhoneStep.Checking: files.Back(); break;
             case PhoneStep.Copying: files.Stop(); break;
             default: if (cancelled != null) { files.Close(); cancelled(); } else GetTree().Quit(0); break;
         }
@@ -395,6 +393,7 @@ sealed partial class PhoneFilesPage : Control
         if (files.CanMove) Line(body, files.MoveLabel, files.Move, () => files.SetMove(!files.Move), "Move");
         if (files.HasCard) Line(body, files.CardLabel, files.Card, () => files.SetCard(!files.Card), "Card");
         body.AddChild(Words(files.Room, files.Short > 0 ? Bad : Ink, 42));
+        if (files.Replaces) body.AddChild(Words(T(LaunchText.PhoneReplaces), Yellow, 38));
         body.AddChild(Words(T(LaunchText.PhoneUninstall), Yellow, 38));
         Press(foot, T(LaunchText.PhoneBack), files.Back).Name = "Back";
         var copy = Press(foot, T(LaunchText.PhoneCopy), () => _ = files.Copy(), true);

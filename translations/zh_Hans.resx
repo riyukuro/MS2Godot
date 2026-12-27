@@ -1052,7 +1052,7 @@
     <value>缺少或尚未完整：{0}</value>
   </data>
   <data name="$s_ms2godot_files_more" xml:space="preserve">
-    <value>{0} 等另外 {1} 个</value>
+    <value>{0} 及另外 {1} 个</value>
   </data>
   <data name="$s_ms2godot_files_can_leave" xml:space="preserve">
     <value>可以不放的文件</value>
@@ -1142,7 +1142,10 @@
     <value>复制 {0} 失败。点“继续”会再试一次。</value>
   </data>
   <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
-    <value>文件已就绪。部分原文件无法删除，请自行删除。</value>
+    <value>文件已就绪。部分原文件未被删除：删除前请先查看。</value>
+  </data>
+  <data name="$s_ms2godot_files_replaces" xml:space="preserve">
+    <value>应用文件夹中已有其他游戏文件。复制会替换它们。</value>
   </data>
   <data name="$s_ms2godot_files_use" xml:space="preserve">
     <value>使用 {0}</value>

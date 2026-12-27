@@ -47,7 +47,8 @@ public static class LaunchText
         PhoneCard = F + "card", PhoneRoom = F + "room", PhoneNoRoom = F + "no_room", PhoneCopy = F + "copy", PhoneBack = F + "back",
         PhoneProgress = F + "progress", PhoneLeft = F + "left", PhoneLeftLittle = F + "left_little", PhoneFileNow = F + "file_now",
         PhoneComparing = F + "comparing", PhoneAwake = F + "awake", PhoneStop = F + "stop", PhoneGoOn = F + "go_on", PhoneStopped = F + "stopped",
-        PhoneFull = F + "full", PhoneGone = F + "gone", PhoneFailed = F + "failed", PhoneNotDeleted = F + "not_deleted", PhoneUse = F + "use";
+        PhoneFull = F + "full", PhoneGone = F + "gone", PhoneFailed = F + "failed", PhoneNotDeleted = F + "not_deleted", PhoneUse = F + "use",
+        PhoneReplaces = F + "replaces";
 
     /// <summary>The text of a key as the tables of the page have it; the English when they do not.</summary>
     public static string Of(string key, Func<string, string> tables = null)

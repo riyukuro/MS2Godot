@@ -1144,7 +1144,10 @@ Leve um equipamento além do limite de encantamento.</value>
     <value>A cópia de {0} falhou. Continuar tenta de novo.</value>
   </data>
   <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
-    <value>Os arquivos estão aqui. Alguns originais não puderam ser apagados; apague-os você mesmo.</value>
+    <value>Os arquivos estão aqui. Alguns originais não foram apagados: confira-os antes de apagá-los.</value>
+  </data>
+  <data name="$s_ms2godot_files_replaces" xml:space="preserve">
+    <value>A pasta do aplicativo já contém outros arquivos do jogo. A cópia os substitui.</value>
   </data>
   <data name="$s_ms2godot_files_use" xml:space="preserve">
     <value>Usar {0}</value>

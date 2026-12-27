@@ -1143,7 +1143,10 @@
     <value>{0}のコピーに失敗しました。続けるともう一度試します。</value>
   </data>
   <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
-    <value>ファイルは揃いました。一部の元のファイルは削除できなかったので、ご自分で削除してください。</value>
+    <value>ファイルはそろいました。削除されなかった元のファイルがあります。削除する前に中身を確認してください。</value>
+  </data>
+  <data name="$s_ms2godot_files_replaces" xml:space="preserve">
+    <value>アプリのフォルダーには別のゲームファイルがすでにあります。コピーすると置き換えられます。</value>
   </data>
   <data name="$s_ms2godot_files_use" xml:space="preserve">
     <value>{0}を使う</value>

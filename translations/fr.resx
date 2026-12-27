@@ -1144,7 +1144,10 @@ Enchante un équipement au-delà de sa limite.</value>
     <value>La copie de {0} a échoué. Continuer réessaie.</value>
   </data>
   <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
-    <value>Les fichiers sont là. Certains originaux n'ont pas pu être supprimés ; supprimez-les vous-même.</value>
+    <value>Les fichiers sont là. Certains originaux n'ont pas été supprimés : vérifiez-les avant de les supprimer.</value>
+  </data>
+  <data name="$s_ms2godot_files_replaces" xml:space="preserve">
+    <value>Le dossier de l'application contient déjà d'autres fichiers du jeu. La copie les remplace.</value>
   </data>
   <data name="$s_ms2godot_files_use" xml:space="preserve">
     <value>Utiliser {0}</value>

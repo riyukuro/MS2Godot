@@ -12,6 +12,7 @@ public class PhoneFilesTests
     {
         Directory.CreateDirectory(root = Path.Combine(Path.GetTempPath(), "ms2-phone-" + Guid.NewGuid().ToString("N")));
         (got, kept, free) = (null, null, 100L << 30);
+        released.Clear();
     }
     [TearDown] public void Remove() => Directory.Delete(root, true);
 
@@ -22,15 +23,17 @@ public class PhoneFilesTests
     GameFiles got;
     PhoneCopy kept;
     long free;
+    readonly List<string> released = new();
 
     /// <summary>The page with one folder of the app, and a card's with <paramref name="card"/>. Its texts are their own names.</summary>
-    PhoneFiles Page(bool second = false, bool card = false)
+    PhoneFiles Page(bool second = false, bool card = false, PhoneCopy before = null, string inUse = null, params string[] taken)
     {
         Directory.CreateDirectory(In("app"));
         var stores = new List<PhoneFiles.Store> { new(In("app"), false) };
         if (card) { Directory.CreateDirectory(In("card")); stores.Add(new(In("card"), true)); }
         return new PhoneFiles(stores, second)
         {
+            Kept = before, InUse = inUse, Taken = taken, Release = released.Add,
             Text = Mark, Free = _ => free, Keep = k => kept = k, Done = f => got = f, SameDisk = (_, _) => true,
             Open = from => Directory.Exists(from) ? new DiskTree(from) : null,
         };
@@ -354,6 +357,199 @@ public class PhoneFilesTests
         await p.Chose(new DiskTree(In("sd")));
         await p.Copy();
         Assert.That(got?.Folder, Is.EqualTo(In("app", "Data2")));
+    }
+
+    /// <summary>The start of the game plays with the common files: one server's are not for the others.</summary>
+    [Test]
+    public async Task AServersFolderIsNotTheStarts()
+    {
+        Client(In("app", "Data2"));
+        var p = Page(taken: In("app", "Data2"));
+        await p.Look(go: true);
+        Assert.That((got, p.Here, p.CanGo), Is.EqualTo(((GameFiles)null, (GameFiles)null, false)));
+        await Page(inUse: In("app", "Data2"), taken: In("app", "Data2")).Look(go: true);
+        Assert.That(got?.Folder, Is.EqualTo(In("app", "Data2")), "the player chose it for both");
+    }
+
+    [Test]
+    public async Task OfTwoWholeSetsTheOnePlayedWithGoesOn()
+    {
+        Client(In("app", "Data"), true);
+        Client(In("app", "Other"));
+        await Page(inUse: In("app", "Other")).Look(go: true);
+        Assert.That(got?.Folder, Is.EqualTo(In("app", "Other")));
+    }
+
+    /// <summary>A server's copy was left half done. The start does not take it for its own, and does not forget it either.</summary>
+    [Test]
+    public async Task AServersBegunCopyIsKeptApart()
+    {
+        Client(In("sd", "Data"));
+        PhoneFiles p = null;
+        var from = new Breaking(In("sd"), "Image.m2d", () => p.Stop());
+        p = Page(second: true);
+        await p.Look();
+        await p.Chose(from);
+        from.looked = true;
+        await p.Copy();
+        var begun = PhoneCopy.Of(kept.Text());
+        Assert.That((begun.Second, begun.To), Is.EqualTo((true, In("app", "Data2"))));
+
+        p = Page(before: begun);
+        await p.Look();
+        Assert.That(p.Here, Is.Null);
+        await p.Chose(new DiskTree(In("sd")));
+        Assert.That(p.Target, Is.EqualTo(In("app", "Data")));
+        p.Back();
+        Assert.That(kept, Is.EqualTo(PhoneCopy.Of(begun.Text())).Using<PhoneCopy>((a, b) => a?.Text() == b?.Text()), "still kept");
+        Assert.That(released, Is.Empty, "it is read from the same folder");
+
+        // the server's page shows it, and begins nothing by itself
+        p = Page(second: true, before: begun);
+        await p.Look();
+        p.Offer(begun);
+        Assert.That((p.Step, p.Note, p.Wrong), Is.EqualTo((PhoneStep.Halted, "[stopped]", false)));
+        await p.Copy();
+        Assert.That((got?.Folder, got?.Complete, kept), Is.EqualTo((In("app", "Data2"), (bool?)true, (PhoneCopy)null)));
+    }
+
+    /// <summary>Android keeps only so many of these rights for an app, and only the one of a begun copy is needed.</summary>
+    [Test]
+    public async Task TheRightToAFolderIsGivenBack()
+    {
+        Client(In("sd", "Data"));
+        Client(In("usb", "Data"));
+        Directory.CreateDirectory(In("photos"));
+        var p = Page();
+        await p.Look();
+        await p.Chose(new DiskTree(In("photos")));
+        Assert.That(released, Is.EqualTo(new[] { In("photos") }), "a wrong folder");
+        await p.Chose(new DiskTree(In("usb")));
+        await p.Chose(new DiskTree(In("sd")));
+        Assert.That(released, Is.EqualTo(new[] { In("photos"), In("usb") }), "another instead");
+        await p.Chose(new DiskTree(In("sd")));
+        Assert.That(released, Has.Count.EqualTo(2), "the same again");
+        p.Back();
+        Assert.That(released, Is.EqualTo(new[] { In("photos"), In("usb"), In("sd") }), "not wanted after all");
+
+        released.Clear();
+        var from = new Breaking(In("sd"), "Image.m2d", () => p.Stop());
+        await p.Chose(from);
+        from.looked = true;
+        await p.Copy();
+        p.Close();
+        Assert.That(released, Is.Empty, "the next start goes on with it");
+        p = Page(before: kept);
+        await p.Look();
+        await p.Resume(kept);
+        Assert.That((got?.Complete, kept), Is.EqualTo(((bool?)true, (PhoneCopy)null)));
+        Assert.That(released, Is.EqualTo(new[] { In("sd") }), "done");
+    }
+
+    [Test]
+    public async Task ThePageThatClosesGivesTheRightBack()
+    {
+        Client(In("sd", "Data"));
+        var p = Page();
+        await p.Look();
+        await p.Chose(new DiskTree(In("sd")));
+        p.Close();
+        p.Close();
+        Assert.That(released, Is.EqualTo(new[] { In("sd") }));
+    }
+
+    [Test]
+    public async Task AFolderThatDoesNotOpenIsTold()
+    {
+        var p = Page();
+        await p.Look();
+        p.NotOpened();
+        Assert.That((p.Step, p.Note, p.Wrong), Is.EqualTo((PhoneStep.Guide, "[not_read]", true)));
+    }
+
+    /// <summary>The player took the right to read the folder back in the phone's settings.</summary>
+    [Test]
+    public async Task ABegunCopyWhoseFolderIsClosedIsTold()
+    {
+        var begun = new PhoneCopy(In("sd"), In("app", "Data"), false, []);
+        var p = Page(before: begun);
+        kept = begun;
+        await p.Look();
+        await p.Resume(begun);
+        Assert.That((p.Step, p.Note, p.Wrong, kept), Is.EqualTo((PhoneStep.Guide, "[not_read]", true, (PhoneCopy)null)));
+    }
+
+    /// <summary>The files went to the SD card, and the card is out. A folder whose name only begins alike is not the app's.</summary>
+    [TestCase("card")]
+    [TestCase("app-of-another")]
+    public async Task ACopyToACardThatIsOutWaits(string to)
+    {
+        Client(In("sd", "Data"));
+        var begun = new PhoneCopy(In("sd"), In(to, "Data"), false, []);
+        var p = Page(before: begun);
+        kept = begun;
+        await p.Look();
+        await p.Resume(begun);
+        Assert.That((p.Step, p.Note, kept, Directory.Exists(In(to))), Is.EqualTo((PhoneStep.Halted, "[gone]", begun, false)));
+        Assert.That(got, Is.Null);
+    }
+
+    /// <summary>A folder that is slow to read, or may not be read.</summary>
+    sealed class Slow(string root, Func<Task> before) : IFileTree
+    {
+        readonly DiskTree disk = new(root);
+        public string Root => root;
+        public IReadOnlyList<TreeItem> List(string folder) { before().Wait(); return disk.List(folder); }
+        public SafeFileHandle Open(string file) => disk.Open(file);
+        public bool Delete(string file) => disk.Delete(file);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task TheLookAtAFolderCanBeLeft(bool resumed)
+    {
+        Client(In("sd", "Data"));
+        var go = new TaskCompletionSource();
+        var begun = resumed ? new PhoneCopy(In("sd"), In("app", "Data"), false, []) : null;
+        var p = Page(before: begun);
+        kept = begun;
+        await p.Look();
+        var look = p.Chose(new Slow(In("sd"), () => go.Task), begun);
+        Assert.That(p.Step, Is.EqualTo(PhoneStep.Checking));
+        p.Back();
+        var left = resumed ? PhoneStep.Halted : PhoneStep.Guide;
+        Assert.That(p.Step, Is.EqualTo(left));
+        go.SetResult();
+        await look;
+        Assert.That((p.Step, kept), Is.EqualTo((left, begun)), "its answer comes too late");
+        if (!resumed) return;
+        await p.Copy();
+        Assert.That(got?.Complete, Is.True);
+    }
+
+    [Test]
+    public async Task AFolderThatMayNotBeReadIsTold()
+    {
+        Directory.CreateDirectory(In("sd"));
+        var p = Page();
+        await p.Look();
+        await p.Chose(new Slow(In("sd"), () => throw new UnauthorizedAccessException()));
+        Assert.That((p.Step, p.Note), Is.EqualTo((PhoneStep.Guide, "[not_read]")));
+    }
+
+    [Test]
+    public async Task ThePageSaysWhenItReplacesFiles()
+    {
+        Client(In("sd", "Data"));
+        Client(In("app", "Data"));
+        var p = Page();
+        await p.Look();
+        await p.Chose(new DiskTree(In("sd")));
+        Assert.That(p.Replaces, Is.False, "the same files");
+        GameFilesCheckTests.Cut(In("app", "Data", "Resource/Image.m2d"), 1);
+        Assert.That(p.Replaces);
+        Directory.Delete(In("app", "Data"), true);
+        Assert.That(p.Replaces, Is.False, "none are there");
     }
 
     [Test]

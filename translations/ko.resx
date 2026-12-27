@@ -1142,7 +1142,10 @@
     <value>{0} 복사에 실패했습니다. 계속을 누르면 다시 시도합니다.</value>
   </data>
   <data name="$s_ms2godot_files_not_deleted" xml:space="preserve">
-    <value>파일이 준비되었습니다. 일부 원본은 삭제하지 못했으니 직접 삭제하세요.</value>
+    <value>파일이 준비되었습니다. 일부 원본은 삭제되지 않았습니다. 삭제하기 전에 확인하세요.</value>
+  </data>
+  <data name="$s_ms2godot_files_replaces" xml:space="preserve">
+    <value>앱 폴더에 다른 게임 파일이 이미 있습니다. 복사하면 그 파일을 덮어씁니다.</value>
   </data>
   <data name="$s_ms2godot_files_use" xml:space="preserve">
     <value>{0} 사용</value>

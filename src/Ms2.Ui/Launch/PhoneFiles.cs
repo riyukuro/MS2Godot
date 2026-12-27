@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Ms2.Formats.Pack;
 
 namespace Ms2.Ui.Launch;
 
@@ -19,8 +20,8 @@ public enum PhoneStep
 }
 
 /// <summary>What a copy was doing, kept so that the next start goes on with it. Total: the bytes of all its files, those too whose originals a
-/// move has deleted by then.</summary>
-public sealed record PhoneCopy(string From, string To, bool Move, FilePart[] Parts, long Total = 0)
+/// move has deleted by then. Second: the files are for one server, so the start of the game does not go on with it.</summary>
+public sealed record PhoneCopy(string From, string To, bool Move, FilePart[] Parts, long Total = 0, bool Second = false)
 {
     public string Text() => JsonSerializer.Serialize(this);
     public static PhoneCopy Of(string text)
@@ -59,6 +60,15 @@ public sealed class PhoneFiles
     public Func<IFileTree, Store, bool> SameDisk = (_, _) => false;
     /// <summary>Keeps what the copy does for the next start; null forgets it.</summary>
     public Action<PhoneCopy> Keep = _ => { };
+    /// <summary>What an earlier page kept, of either kind: there is one at a time.</summary>
+    public PhoneCopy Kept { get => kept; init => kept = value; }
+    PhoneCopy kept;
+    /// <summary>Gives back the right to read a chosen folder, by its tree's root.</summary>
+    public Action<string> Release = _ => { };
+    /// <summary>The folder the game is played with now.</summary>
+    public string InUse { get; init; }
+    /// <summary>The folders that servers have for themselves: no files for others go there, and the start does not take them.</summary>
+    public IReadOnlyCollection<string> Taken { get; init; } = Array.Empty<string>();
     /// <summary>Something that shows is different now.</summary>
     public Action Changed;
     /// <summary>The files are here and the player wants them: their folder and its <see cref="GameFiles.Stamp"/>.</summary>
@@ -66,6 +76,29 @@ public sealed class PhoneFiles
     public Action<string> Log = _ => { };
 
     void Tell() => Changed?.Invoke();
+
+    /// <summary>Keeps a copy, or forgets this page's own; the right to the folder of the one before goes with it.</summary>
+    void Remember(PhoneCopy copy)
+    {
+        var before = kept;
+        if (copy == null && (before == null || before.Second != Second)) return;
+        Keep(kept = copy);
+        if (before != null && before.From != copy?.From && before.From != tree?.Root) Release(before.From);
+    }
+
+    /// <summary>Leaves the chosen folder. The right to it stays only for a kept copy.</summary>
+    void Leave()
+    {
+        var left = tree;
+        (tree, source) = (null, null);
+        if (left != null && left.Root != kept?.From) Release(left.Root);
+    }
+
+    /// <summary>Whether a path is a folder or lies in it.</summary>
+    public static bool Under(string folder, string path) => path.StartsWith(folder, StringComparison.Ordinal) && (path.Length == folder.Length || path[folder.Length] is '/' or '\\' || folder.EndsWith('/'));
+    /// <summary>A folder of game files the start of the game leaves alone: a server's, or the one a server's copy goes into.</summary>
+    bool OfAServer(string folder) => !GameFolder.Same(folder, InUse)
+        && (Taken.Any(t => GameFolder.Same(t, folder)) || kept is { Second: true } k && GameFolder.Same(k.To, folder));
     string T(string key, params object[] with) => with.Length == 0 ? Text(key) : string.Format(CultureInfo.InvariantCulture, Text(key), with);
 
     // ---- what shows
@@ -170,8 +203,8 @@ public sealed class PhoneFiles
         var sets = await Task.Run(() => stores.SelectMany(s => SetsIn(s.Folder)).ToList());
         if (turn != looking || life.IsCancellationRequested) return;
         Sets = sets.Where(s => s.Complete).ToList();
-        begunSets = sets.Where(s => !s.Complete).Select(s => s.Folder).ToHashSet(StringComparer.Ordinal);
-        var best = Second ? null : sets.OrderBy(s => s.Complete ? 0 : 1).ThenByDescending(s => s.Files.Where(f => f.Id != null).Sum(f => f.Size)).FirstOrDefault();
+        begunSets = sets.Where(s => !s.Complete && !GameFolder.Same(s.Folder, InUse) && !Taken.Any(t => GameFolder.Same(t, s.Folder))).Select(s => s.Folder).ToHashSet(StringComparer.Ordinal);
+        var best = Second ? null : sets.Where(s => s.Folder == null || !OfAServer(s.Folder)).OrderBy(s => s.Complete ? 0 : 1).ThenBy(s => s.Folder != null && GameFolder.Same(s.Folder, InUse) ? 0 : 1).ThenByDescending(s => s.Files.Where(f => f.Id != null).Sum(f => f.Size)).FirstOrDefault();
         string now = best == null ? "" : best.Folder + "|" + best.Closed + "|" + best.Stamp;
         if (Second) now = string.Join("|", Sets.Select(s => s.Folder));
         bool same = now == stamp && Step != PhoneStep.Looking;
@@ -184,7 +217,7 @@ public sealed class PhoneFiles
     static List<GameFiles> SetsIn(string folder)
     {
         try { return GameFiles.FindAll(new DiskTree(folder)); }
-        catch (IOException) { return new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new(); }
     }
 
     public void Go() { if (Here is { Folder: not null } h && (CanGo || CanGoWithout)) Done?.Invoke(h); }
@@ -203,7 +236,9 @@ public sealed class PhoneFiles
     {
         if (chosen == null || Step == PhoneStep.Copying) return;
         int turn = ++looking;
-        (Step, tree, source) = (PhoneStep.Checking, chosen, null);
+        var before = tree;
+        (Step, tree, source, begun) = (PhoneStep.Checking, chosen, null, kept);
+        if (before != null && before.Root != chosen.Root && before.Root != this.kept?.From) Release(before.Root);
         Say("");
         Tell();
         GameFiles found = null;
@@ -211,7 +246,7 @@ public sealed class PhoneFiles
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("the chosen folder does not read: " + e.Message); }
         if (turn != looking || life.IsCancellationRequested) return;
         Move = kept?.Move ?? false;
-        Card = kept != null ? stores.Any(s => s.Card && kept.To.StartsWith(s.Folder, StringComparison.Ordinal)) : false;
+        Card = kept != null ? stores.Any(s => s.Card && Under(s.Folder, kept.To)) : false;
         target = kept?.To;
         source = found;
         string wrong = found == null || found.Closed ? T(LaunchText.PhoneNotRead) : found.Inside ? T(LaunchText.PhoneInside) : found.Folder == null ? T(LaunchText.PhoneNothing) : null;
@@ -233,15 +268,14 @@ public sealed class PhoneFiles
         if (kept != null && (found == null || found.Folder == null))
         {
             // the card or the stick is out: the copy waits for it
-            (Step, begun) = (PhoneStep.Halted, kept);
-            Say(T(LaunchText.PhoneGone), true);
-            Tell();
+            Halt(kept, T(LaunchText.PhoneGone), true);
             return;
         }
         if (wrong != null)
         {
-            (Step, tree, source, begun) = (PhoneStep.Guide, null, null, null);
-            if (kept != null) Keep(null);
+            (Step, begun) = (PhoneStep.Guide, null);
+            if (kept != null) Remember(null);
+            Leave();
             Say(wrong, true);
             Tell();
             return;
@@ -266,7 +300,9 @@ public sealed class PhoneFiles
     {
         var needed = source.Files.Where(f => GameFiles.Needed(f.Part) && f.Fault != FileFault.None).ToList();
         if (needed.Count == 0 || !Directory.Exists(target)) return needed;
-        var here = GameFiles.In(new DiskTree(target)).Files.Where(f => f.Fault == FileFault.None).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> here;
+        try { here = GameFiles.In(new DiskTree(target)).Files.Where(f => f.Fault == FileFault.None).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return needed; }
         return needed.Where(f => !here.Contains(f.Path)).ToList();
     }
 
@@ -283,7 +319,7 @@ public sealed class PhoneFiles
             string folder = StoreNow.Folder;
             if (!Second) return Path.Combine(folder, "Data");
             for (int n = 2; ; n++)
-                if (Path.Combine(folder, "Data" + n) is var at && (!Directory.Exists(at) || begunSets.Contains(at))) return at;
+                if (Path.Combine(folder, "Data" + n) is var at && (!Path.Exists(at) || begunSets.Contains(at))) return at;
         }
     }
 
@@ -311,6 +347,16 @@ public sealed class PhoneFiles
     public long Short => Math.Max(0, RoomFor(Move) - FreeOf(StoreNow.Folder));
     public string Room => Short > 0 ? T(LaunchText.PhoneNoRoom, Size(RoomFor(Move)), Size(FreeOf(StoreNow.Folder)), SizeUp(Short)) : T(LaunchText.PhoneRoom, Size(RoomFor(Move)), Size(FreeOf(StoreNow.Folder)));
 
+    /// <summary>The copy puts these files in the place of others the app's folder has: another version's, or older ones.</summary>
+    public bool Replaces
+    {
+        get
+        {
+            string to = Target;
+            return Chosen.Any(f => PackSet.ResolveFile(to, f.Path) is { } there && new FileInfo(there) is { Exists: true } now && now.Length != f.Size);
+        }
+    }
+
     // ---- the copy
 
     CancellationTokenSource stop;
@@ -333,7 +379,7 @@ public sealed class PhoneFiles
         var store = StoreNow;
         copy = new GameFileCopy(tree, files, target, Move, () => FreeOf(store.Folder));
         moved = Move && resumed != null ? Math.Max(0, resumed.Total - copy.Total) : 0;
-        Keep(begun = new PhoneCopy(tree.Root, target, Move, wanted.ToArray(), copy.Total + moved));
+        Remember(begun = new PhoneCopy(tree.Root, target, Move, wanted.ToArray(), copy.Total + moved, Second));
         (pace, stop) = (new TimeLeft(), CancellationTokenSource.CreateLinkedTokenSource(life.Token));
         Step = PhoneStep.Copying;
         Say("");
@@ -346,8 +392,8 @@ public sealed class PhoneFiles
         Log($"copy {end}: {run.Copied} of {run.Total} bytes, {run.Kept} from before{(run.Why == null ? "" : ", " + run.Why.Message)}{(run.NotDeleted > 0 ? $", {run.NotDeleted} originals not deleted" : "")}");
         if (end == CopyEnd.Done)
         {
-            Keep(null);
-            (source, tree) = (null, null);
+            Remember(null);
+            Leave();
             Step = PhoneStep.Guide;
             Say(run.NotDeleted > 0 ? T(LaunchText.PhoneNotDeleted) : "");
             await Look();
@@ -371,21 +417,53 @@ public sealed class PhoneFiles
     public async Task Resume(PhoneCopy kept)
     {
         if (kept == null) return;
-        if (Open(kept.From) is not { } from) { Keep(null); Say(T(LaunchText.PhoneNotRead), true); Tell(); return; }
+        // the app's folder on a card that is out
+        if (!stores.Any(s => Under(s.Folder, kept.To))) { Halt(kept, T(LaunchText.PhoneGone), true); return; }
+        if (Open(kept.From) is not { } from)
+        {
+            Remember(null);
+            Leave();
+            (Step, begun) = (PhoneStep.Guide, null);
+            Say(T(LaunchText.PhoneNotRead), true);
+            Tell();
+            return;
+        }
         await Chose(from, kept);
         if (Step != PhoneStep.Choice) return;
-        if (Short > 0) { (Step, begun) = (PhoneStep.Halted, kept); Say(T(LaunchText.PhoneFull, SizeUp(Short)), true); Tell(); return; }
+        if (Short > 0) { Halt(kept, T(LaunchText.PhoneFull, SizeUp(Short)), true); return; }
         await Copy(kept);
+    }
+
+    void Halt(PhoneCopy at, string note, bool wrong)
+    {
+        (Step, begun) = (PhoneStep.Halted, at);
+        Say(note, wrong);
+        Tell();
+    }
+
+    /// <summary>Shows a copy that a break ended, and leaves it to the player to go on: for one server nothing begins by itself.</summary>
+    public void Offer(PhoneCopy kept) { if (kept != null && Step == PhoneStep.Guide) Halt(kept, T(LaunchText.PhoneStopped), false); }
+
+    /// <summary>The folder the system gave does not open.</summary>
+    public void NotOpened()
+    {
+        if (Step is not (PhoneStep.Guide or PhoneStep.Choice or PhoneStep.Halted)) return;
+        Say(T(LaunchText.PhoneNotRead), true);
+        Tell();
     }
 
     public void Stop() => stop?.Cancel();
 
-    /// <summary>Back to the first page. What was copied stays, and the same choice goes on with it.</summary>
+    /// <summary>Back to the first page. What was copied stays, and the same choice goes on with it. A look at a folder ends; that of a begun
+    /// copy only halts it.</summary>
     public void Back()
     {
-        if (Step is not (PhoneStep.Choice or PhoneStep.Halted)) return;
-        Keep(null);
-        (Step, tree, source, target, begun) = (PhoneStep.Guide, null, null, null, null);
+        if (Step == PhoneStep.Checking && begun != null) { looking++; Halt(begun, T(LaunchText.PhoneStopped), false); return; }
+        if (Step is not (PhoneStep.Choice or PhoneStep.Halted or PhoneStep.Checking)) return;
+        looking++;
+        if (Step != PhoneStep.Checking) Remember(null);
+        Leave();
+        (Step, target, begun) = (PhoneStep.Guide, null, null);
         Say("");
         Tell();
         _ = Look();
@@ -406,5 +484,10 @@ public sealed class PhoneFiles
     void Say(string note, bool wrong = false) => (Note, Wrong) = (note, wrong);
 
     /// <summary>The page is gone: a copy ends at its next piece.</summary>
-    public void Close() => life.Cancel();
+    public void Close()
+    {
+        if (life.IsCancellationRequested) return;
+        life.Cancel();
+        Leave();
+    }
 }
