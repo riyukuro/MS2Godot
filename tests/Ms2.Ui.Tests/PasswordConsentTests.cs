@@ -83,11 +83,14 @@ public class PasswordConsentTests
     {
         string Asks(string host) => string.Format(LaunchText.Of(RegisterText.MovedAsk), host);
         Assert.That(Asks("b.test"), Does.Contain(" b.test."));
-        Assert.That(RegisterText.Question("b.test", false), Is.EqualTo(Asks("b.test")));
-        Assert.That(RegisterText.Question("b.test", true), Is.EqualTo(Asks(Ms2.Formats.Options.StreamerMode.HiddenAddressLabel)));
+        Assert.That(RegisterText.Question("b.test", false, null), Is.EqualTo(Asks("b.test")));
+        Assert.That(RegisterText.Question("b.test", true, null), Is.EqualTo(Asks(Ms2.Formats.Options.StreamerMode.HiddenAddressLabel)));
         string end = new string('a', 26) + ".example.test";
-        Assert.That(RegisterText.Question("aaaa.evil" + end, false), Is.EqualTo(Asks("\u2026" + end)), "a long one by its end, which says whose it is");
-        Assert.That(RegisterText.Question(null, false), Is.EqualTo(LaunchText.Of(RegisterText.PlainAsk)));
+        Assert.That(RegisterText.Question("aaaa.evil" + end, false, null), Is.EqualTo(Asks("\u2026" + end)), "a long one by its end, which says whose it is");
+        Assert.That(RegisterText.Question(null, false, null), Is.EqualTo(LaunchText.Of(RegisterText.PlainAsk)));
+        string German(string key) => Ms2.Formats.World.OwnTexts.Of("de")[key];
+        Assert.That(RegisterText.Question(null, false, German), Is.EqualTo(German(RegisterText.PlainAsk)), "in the language of the game");
+        Assert.That(RegisterText.Question("b.test", false, German), Is.EqualTo(string.Format(German(RegisterText.MovedAsk), "b.test")));
     }
 
     [Test]

@@ -581,16 +581,17 @@ public partial class RegisterWindowDriver : Node
         MessageBoxLayer.Ensure(scene);
         foreach (var (name, host) in new[] { ("plain", null), ("moved", new string('w', 60) + ".example.test") })
         {
-            int answered = -1;
-            var box = MessageBoxQueue.CreateWithCallback(RegisterText.Question(host, false), 1, (button, _) => { answered = button; return true; });
-            box.SetButtonLabels(LaunchText.Of(RegisterText.PlainNo), LaunchText.Of(RegisterText.PlainYes), "");
-            box.SafeFirst = true;
-            MessageBoxQueue.Show(box);
+            bool? answered = null;
+            LiveSession.ShowPasswordQuestion(host, yes => answered = yes);
+            var words = Of<UiAssets>("assets");
+            var box = MessageBoxQueue.Current();
+            string text = words.Str(host == null ? RegisterText.PlainAsk : RegisterText.MovedAsk).Split('{')[0];
+            Check(box.Msg.StartsWith(text, StringComparison.Ordinal) && (box.Btn0, box.Btn1) == (words.Str(RegisterText.PlainNo), words.Str(RegisterText.PlainYes)), $"{tag}: the question {name} is in another language: {box.Msg}");
             await Seconds(0.8);
             await Picture($"{tag} question {name}");
             await Key(Godot.Key.Escape);
             await Seconds(0.5);
-            Check(answered == 0 && MessageBoxQueue.Current() == null, $"{tag}: Escape answers the question {name} with {answered}");
+            Check(answered == false && MessageBoxQueue.Current() == null, $"{tag}: Escape answers the question {name} with {answered}");
         }
     }
 

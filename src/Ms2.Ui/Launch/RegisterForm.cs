@@ -189,9 +189,10 @@ public static class RegisterText
     const string L = "$s_ms2godot_login_";
     public const string PlainAsk = L + "plain_ask", MovedAsk = L + "moved_ask", PlainNo = L + "plain_no", PlainYes = L + "plain_yes";
 
-    /// <summary>That question: <paramref name="movedTo"/> is the other https host, null when the password would go unprotected.</summary>
-    public static string Question(string movedTo, bool streaming) => movedTo == null ? LaunchText.Of(PlainAsk)
-        : string.Format(System.Globalization.CultureInfo.InvariantCulture, LaunchText.Of(MovedAsk), Ms2.Formats.Options.StreamerMode.ServerAddress(EndOf(movedTo), streaming));
+    /// <summary>That question: <paramref name="movedTo"/> is the other https host, null when the password would go unprotected; <paramref name="tables"/> has the
+    /// texts of the player's language.</summary>
+    public static string Question(string movedTo, bool streaming, Func<string, string> tables) => movedTo == null ? LaunchText.Of(PlainAsk, tables)
+        : string.Format(System.Globalization.CultureInfo.InvariantCulture, LaunchText.Of(MovedAsk, tables), Ms2.Formats.Options.StreamerMode.ServerAddress(EndOf(movedTo), streaming));
 
     /// <summary>A long host by its end, which says whose it is.</summary>
     static string EndOf(string host) => host.Length <= MostLetters ? host : "\u2026" + host[^(MostLetters - 1)..];

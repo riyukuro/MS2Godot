@@ -44,10 +44,18 @@ public partial class LiveSession
         plainAsk?.TrySetResult(false);
         var said = plainAsk = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Ui.MessageBoxLayer.Ensure(this);
-        var box = MessageBoxQueue.CreateWithCallback(RegisterText.Question(movedTo, Settings.StreamerMode), 1, (button, _) => { said.TrySetResult(button == 1); return true; });
-        box.SetButtonLabels(LaunchText.Of(RegisterText.PlainNo), LaunchText.Of(RegisterText.PlainYes), "");
-        box.SafeFirst = true;
-        MessageBoxQueue.Show(box);
+        ShowPasswordQuestion(movedTo, yes => said.TrySetResult(yes));
         return said.Task;
     });
+
+    /// <summary>The box, in the language of the game; its first button and every way to close it are "no".</summary>
+    internal static void ShowPasswordQuestion(string movedTo, Action<bool> said)
+    {
+        var box = MessageBoxQueue.CreateWithCallback(PasswordQuestion(movedTo), 1, (button, _) => { said(button == 1); return true; });
+        box.SetButtonLabels(LaunchText.Of(RegisterText.PlainNo, Ui.UiAssets.OwnText), LaunchText.Of(RegisterText.PlainYes, Ui.UiAssets.OwnText), "");
+        box.SafeFirst = true;
+        MessageBoxQueue.Show(box);
+    }
+
+    internal static string PasswordQuestion(string movedTo) => RegisterText.Question(movedTo, Settings.StreamerMode, Ui.UiAssets.OwnText);
 }

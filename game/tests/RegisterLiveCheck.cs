@@ -177,7 +177,7 @@ public partial class RegisterLiveDriver : Node
             "made" or "made-ask" => RegisterText.WasMade, "taken" => RegisterText.Taken, "limited" => RegisterText.Limited, "closed" => RegisterText.Closed,
             "failed" => RegisterText.Failed, _ => RegisterText.PasswordLength,
         };
-        string want = LaunchText.Of(key), note = Form.Note;
+        string want = LaunchText.Of(key, UiAssets.OwnText), note = Form.Note;
         GD.Print($"register live: {word}: \"{note}\"");
         Check(key == RegisterText.PasswordLength ? note.Length > 0 && note.StartsWith(want.Split('{')[0], StringComparison.Ordinal) : note == want, $"not the word for {word}");
         Check(Form.Done == (key == RegisterText.WasMade), "the window is done, or is not");
@@ -202,7 +202,7 @@ public partial class RegisterLiveDriver : Node
     /// <summary>The question about the password: the box is there, and nothing goes on before it is answered.</summary>
     async Task Answer(bool yes, string word, string host = null)
     {
-        string ask = RegisterText.Question(host, false);
+        string ask = Net.LiveSession.PasswordQuestion(host);
         if (!await Until(() => MessageBoxQueue.Current()?.Msg == ask, 20)) { Check(false, "no question before the password goes out"); return; }
         await Seconds(1);
         await Picture(word + (yes ? "-yes" : "-question"));
