@@ -15,7 +15,7 @@ public sealed class SceneTitleWindow : PlacedWindow
     public const double ButtonWide = 82, ButtonHigh = 84;
     /// <summary>The lower edge of the logo's picture under its place, and how wide it is, in its own units.</summary>
     public const double LogoHigh = 825, LogoWide = 1261;
-    const double Edge = 18, Under = 12, LowestAt = 0.93, MarkEdge = 22, LogoAt = 0.148125, LogoScale = 0.7;
+    const double Edge = 18, Under = 12, MarkEdge = 22, LogoAt = 0.148125, LogoScale = 0.7;
 
     static readonly PressSounds sounds = PressSounds.Of(
         (SceneTitleSpot.None, "nothing"), (SceneTitleSpot.Body, "the screen itself"), (SceneTitleSpot.Bar, "the screen has no bar"));
@@ -45,6 +45,10 @@ public sealed class SceneTitleWindow : PlacedWindow
     public override double BarHeight => 0;
     /// <summary>The edges shrink with a stage lower than the original's, the parts do not.</summary>
     double Shrunk => Math.Min(1, stageH / 1080);
+    /// <summary>The buttons grow with a stage higher than this.</summary>
+    const double GrowsAbove = 1200;
+    /// <summary>How much larger than the movie's the buttons are.</summary>
+    public double ButtonScale => Room != null ? 1 : Math.Max(1, stageH / GrowsAbove);
 
     public void Fit(double w, double h)
     {
@@ -73,7 +77,7 @@ public sealed class SceneTitleWindow : PlacedWindow
     /// <summary>The left upper corner of the line about the rights.</summary>
     public (double X, double Y) CopyRight => (Width / 2 - 246, Height - 84 - (Room?.Bottom ?? 0) / Scale);
 
-    (double X, double Y) Buttons => Room is { } r ? (r.Left / Scale + Edge, Height - r.Bottom / Scale - Under - ButtonHigh) : (Edge * Shrunk, Math.Min(Height - ButtonHigh - Under * Shrunk, Height * LowestAt - Under));
+    (double X, double Y) Buttons => Room is { } r ? (r.Left / Scale + Edge, Height - r.Bottom / Scale - Under - ButtonHigh) : (Math.Round(Edge * Shrunk), Height - ButtonHigh * ButtonScale - Math.Round(Under * Shrunk));
 
     /// <summary>What of the screen takes the mouse: the buttons that show.</summary>
     public (double X, double Y, double Width, double Height) Taken
@@ -83,7 +87,7 @@ public sealed class SceneTitleWindow : PlacedWindow
             if (!View.Usable) return default;
             var (x, y) = Buttons;
             int rows = Room != null && View.Prev ? 2 : 1, row = (View.Exit ? 1 : 0) + (View.Option ? 1 : 0) + (View.Prev && rows == 1 ? 1 : 0);
-            return (x, y - (rows - 1) * ButtonHigh, Math.Max(row, rows - 1) * ButtonWide, rows * ButtonHigh);
+            return (x, y - (rows - 1) * ButtonHigh, Math.Max(row, rows - 1) * ButtonWide * ButtonScale, rows * ButtonHigh * ButtonScale);
         }
     }
 
@@ -100,8 +104,8 @@ public sealed class SceneTitleWindow : PlacedWindow
         void Add(SceneTitleSpot part, bool shows)
         {
             if (!shows || !View.Shown) return;
-            into.Add((int)part, 0, x, y, ButtonWide, ButtonHigh);
-            x += ButtonWide;
+            into.Add((int)part, 0, x, y, ButtonWide * ButtonScale, ButtonHigh * ButtonScale);
+            x += ButtonWide * ButtonScale;
         }
     }
 

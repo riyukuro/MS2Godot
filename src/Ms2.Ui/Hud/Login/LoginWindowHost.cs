@@ -42,7 +42,7 @@ public sealed class LoginWindowHost : PlacedWindowHost
 
     /// <summary>Where the panel stands at rest: in the middle, 14 units over the lower edge of a stage 1080 high, as the movie's
     /// alignment() puts it at every size.</summary>
-    public static (double X, double Y) RestOf(double stageW, double stageH) => (stageW / 2 - 213.9, stageH - 195 - 39 * Math.Min(1, stageH / 1080));
+    public static (double X, double Y) RestOf(double stageW, double stageH) => (stageW / 2 - 213.9, Math.Round(stageH - 176 - 39 * Math.Min(1, stageH / 1080)) - 19);
 
     /// <summary>The point of the panel its growing leaves where it is (login_dialog's frames 1-8).</summary>
     const double PivotX = 217.5, PivotY = 95;

@@ -124,7 +124,7 @@ public partial class LoginScene : Control, ILanguageScene
     {
         if (on && dialog != null && Controller.Host?.Entity != null)
         {
-            if (Controller.Native is { } form) form.Id.SetText("");
+            if (Controller.Native is { } form) form.ForgetName();
             else if (Controller.Host.Child("m_inputID") is { } idField) Controller.Host.Set(idField, "text", "");
         }
         if (ServerList != null && !ServerList.IsClosed) ServerList.BuildServerList();
@@ -143,7 +143,7 @@ public partial class LoginScene : Control, ILanguageScene
     {
         relayoutQueued = false;
         if (!IsInsideTree()) return;
-        var window = GetViewportRect().Size;
+        window = GetViewportRect().Size;
         background?.Fit(window);
         sceneMovie?.Relayout(window);
         dialog?.Relayout(window);

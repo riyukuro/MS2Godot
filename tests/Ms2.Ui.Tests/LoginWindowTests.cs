@@ -158,6 +158,8 @@ public class LoginWindowTests
     }
 
     [TestCase(1280, 720, 469.6 - 43.5, 518 - 19)]
+    [TestCase(1837, 1034, 748.1 - 43.5, 821 - 19)]
+    [TestCase(1869, 1052, 764.1 - 43.5, 838 - 19)]
     [TestCase(1920, 1080, 789.6 - 43.5, 865 - 19)]
     [TestCase(1920, 1200, 789.6 - 43.5, 985 - 19)]
     [TestCase(2560, 1080, 1109.6 - 43.5, 865 - 19)]
@@ -165,7 +167,7 @@ public class LoginWindowTests
     {
         var f = new Form(w: w, h: h);
         Assert.That((f.Pc.Entity.x, f.Pc.Entity.y, f.Pc.Entity.scaleX), Is.EqualTo((x, y, 1.0)).Using<(double, double, double)>(
-            (a, b) => Math.Abs(a.Item1 - b.Item1) < 0.6 && Math.Abs(a.Item2 - b.Item2) < 0.6 && a.Item3 == b.Item3));
+            (a, b) => Math.Abs(a.Item1 - b.Item1) < 0.06 && Math.Abs(a.Item2 - b.Item2) < 0.06 && a.Item3 == b.Item3));
         Assert.That(x > 0 && y > 0 && x + LoginWindow.W < w && y + LoginWindow.H < h, Is.True);
     }
 

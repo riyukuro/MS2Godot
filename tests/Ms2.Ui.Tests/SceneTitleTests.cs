@@ -65,14 +65,14 @@ public class SceneTitleTests
                 var o = Child(what switch { "logo" => "m_titleParent", "marks" => "m_grade", _ => "m_copyRight" });
                 return (o.x, o.y, seen);
             }
-            return Corner is { } corner && corner.getChildByName("m_" + what) is { visible: true } b ? (corner.x + b.x, corner.y + b.y, seen * corner.alpha) : (-1, -1, 0);
+            return Corner is { } corner && corner.getChildByName("m_" + what) is { visible: true } b ? (corner.x + b.x * corner.scaleX, corner.y + b.y * corner.scaleY, seen * corner.alpha) : (-1, -1, 0);
         }
     }
 
     static readonly string[] things = ["logo", "marks", "rights", "exit", "option", "prev"];
 
     [Test, GameData]
-    public void ItStandsAndMovesAsTheMovie([Values("1920x1080", "1280x720", "1920x1200", "2560x1080", "2560x1440", "3840x2160")] string size)
+    public void ItStandsAndMovesAsTheMovie([Values("1920x1080", "1922x1082", "1837x1034", "1280x720", "1920x1200", "2560x1080", "2560x1440", "3840x2160")] string size)
     {
         var at = size.Split('x').Select(double.Parse).ToArray();
         var movie = new Screen(at[0], at[1], TestData.Movies(TestData.Packs(DataSets.Dir())));
@@ -98,7 +98,7 @@ public class SceneTitleTests
                 foreach (string what in things)
                 {
                     var (a, b) = (movie.Of(what), own.Of(what));
-                    Assert.That((b.X, b.Y), Is.EqualTo((a.X, a.Y)).Within(0.51), $"{what}, {when} +{n}");
+                    Assert.That((b.X, b.Y), Is.EqualTo((a.X, a.Y)).Within(0.06), $"{what}, {when} +{n}");
                     Assert.That(b.Alpha, Is.EqualTo(a.Alpha).Within(0.09), $"{what} seen, {when} +{n}");
                 }
             }

@@ -32,8 +32,7 @@ public sealed partial class LoginCanvas : PlacedCanvas
         AskStretched(p, Login, LoginWindow.LoginWide / LoginWide);
         Rests(p, Lock);
         Rests(p, Help);
-        AskCheck(p, CheckBox);
-        AskCheck(p, Lock);
+        Rests(p, CheckBox);
     }
 
     protected override bool HasLight => false;

@@ -48,6 +48,13 @@ public sealed class LoginView : WindowView
         Popup();
     }
 
+    /// <summary>The name goes from the screen (streamer mode).</summary>
+    public void ForgetName()
+    {
+        Id.SetText("");
+        Changed(LoginMarks.Lines);
+    }
+
     // ---- what the player does
 
     /// <summary>Nothing of the form can be used while it goes or is gone.</summary>
