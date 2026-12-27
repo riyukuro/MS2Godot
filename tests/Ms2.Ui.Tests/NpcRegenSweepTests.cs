@@ -6,6 +6,7 @@ using Ms2.Net.Replay;
 using Ms2.Quest;
 using Ms2.Ui.Skills;
 using NUnit.Framework;
+using Ms2.Tests;
 
 namespace Ms2.Ui.Tests;
 

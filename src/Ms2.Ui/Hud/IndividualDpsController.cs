@@ -45,9 +45,12 @@ public sealed class IndividualDpsController : UiController
     /// <summary>m_nMode: the meter shown, 0..8.</summary>
     public int Mode { get; private set; }
     /// <summary>The last meter text and time written into the movie, for checks; null before the first write.</summary>
-    public string MeterText { get; private set; }
-    public string TimeText { get; private set; }
+    public string MeterText => Native?.Own.Value.ToString() ?? meterText;
+    public string TimeText => Native?.Time.ToString() ?? timeText;
+    string meterText, timeText;
     public string Title { get; private set; }
+    /// <summary>The meter the engine draws in place of the movie (<see cref="UiController.PartHost"/>), null with the movie.</summary>
+    public NativeDamageMeter Native { get; private set; }
 
     /// <summary>The local player's character id (PCBase::FUN_141656a80), 0 without a local player.</summary>
     public Func<long> SelfCharacterId = () => 0;
@@ -87,6 +90,7 @@ public sealed class IndividualDpsController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Native = PartHost == null ? null : new NativeDamageMeter(Host, single: true);
         lastTick = null;
         Closing = false;
         savedOpen = true;
@@ -131,7 +135,8 @@ public sealed class IndividualDpsController : UiController
     {
         if (Host?.Entity == null) return;
         Title = ClientFormat.Format(Model.Tables.Common("s_individualdps_titlebar") ?? "", ModeName(Mode));
-        Host.Invoke("setTitle", (object)Title);
+        if (Native != null) Native.SetTitle(Title);
+        else Host.Invoke("setTitle", (object)Title);
     }
 
     /// <summary>UpdateMeterText (@0x140f4ade0): with a local player, setMeterText of the record manager's meter text for the
@@ -141,10 +146,17 @@ public sealed class IndividualDpsController : UiController
         if (Host?.Entity == null) return;
         long self = SelfCharacterId();
         if (self == 0) return;
-        MeterText = PartyDpsController.MeterText(records, Group, self, Mode);
-        Host.Invoke("setMeterText", (object)MeterText);
-        TimeText = records.ElapsedTimeText(Group);
-        Host.Invoke("setTime", (object)TimeText);
+        if (Native != null)
+        {
+            Span<char> text = stackalloc char[64];
+            Native.SetOwn(self, 0, 0, 0, "", 1, text[..PartyDpsController.WriteMeterText(text, records, Group, self, Mode)]);
+            Native.SetTime(records.ElapsedMs(Group));
+            return;
+        }
+        meterText = PartyDpsController.MeterText(records, Group, self, Mode);
+        Host.Invoke("setMeterText", (object)meterText);
+        timeText = records.ElapsedTimeText(Group);
+        Host.Invoke("setTime", (object)timeText);
     }
 
     /// <summary>CloseDialog(0x4edf) from the options' Apply: vfunc_67, which keeps the group running.</summary>

@@ -96,6 +96,25 @@ public sealed class SelectItemBoxController : UiController
     /// <summary>The dialog ran its close (vfunc_67); the host hides the movie when its tween ends.</summary>
     public event Action Closing;
 
+    /// <summary>The window drawn by the engine; null while the movie shows it.</summary>
+    public IRewardWindow<SelectBoxBoard> Native { get; set; }
+    public override bool CoversStage => Native is { CoversStage: true };
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
+
+    /// <summary>A drawn window has no alignment() of its own: it stands in the middle as its movie does.</summary>
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null || CoversStage) return base.AlignEntity(stageW, stageH);
+        SetPositionInt((int)(stageW - SelectBoxWindow.Wide) / 2, (int)(stageH - SelectBoxWindow.High) / 2);
+        return true;
+    }
+
+    /// <summary>The picked rows of a drawn window, in the list's order. Set before the window opens, they are picked from the start.</summary>
+    public List<uint> Picks { get; init; } = new();
+    readonly List<string> bound = new(), names = new();
+    string label = "";
+
     ItemSlotBinder binder, binderSel;
     object okButton, list, countText, noticeText;
     readonly object[] slots = new object[SelectItemBoxState.SlotCount];
@@ -110,6 +129,9 @@ public sealed class SelectItemBoxController : UiController
         okButton = list = countText = noticeText = null;
         Array.Clear(slots);
         State.Rewards.Clear();
+        Picks.Clear();
+        bound.Clear();
+        names.Clear();
         base.Close();
         Closing?.Invoke();
     }
@@ -118,11 +140,60 @@ public sealed class SelectItemBoxController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        BindCloseButton("m_close");
+        // another view of an open window loads again
+        binder?.Clear();
+        binderSel?.Clear();
+        bound.Clear();
+        names.Clear();
+        if (Native == null) BindCloseButton("m_close");
+        else Native.Show(SelectBoxBoard.Empty);
         var item = FindItem(ItemUid);
         if (item == null) return;
         binder = new ItemSlotBinder(Model, TypeName) { IconType = IconType };
         binderSel = new ItemSlotBinder(Model, TypeName + "_Sel") { IconType = IconType };
+        if (Native == null) FindParts();
+        State.SelectCount = item.Data.SelectItemBoxCount;
+        int dropBoxId = item.Data.SelectItemBoxDropBoxId;
+        if (dropBoxId == 0 || State.SelectCount == 0) return;
+        if (!Model.HasLocalPlayer) return;
+        State.Rewards.Clear();
+        State.Rewards.AddRange(GetBoxItems(dropBoxId));
+        bool next = SelectItemBoxState.OkIsNext(item, HaveCount(item.Data.Id));
+        label = Model.Tables.Common(next ? "s_selectItemBox_select_next" : "s_selectItemBox_select_ok") ?? "";
+        if (Native != null)
+        {
+            foreach (var r in State.Rewards)
+            {
+                string bind = binder.BindNewItem(r.ItemId, r.Rank, r.Count);
+                bound.Add(bind);
+                names.Add(bind.Length > 0 && Model.ItemSlots[bind].Item is { } reward
+                    ? $"<FONT color='#{Model.Tables.Items.TextColor(reward.Rarity):x}'>{new ItemTooltip(Model, 0).Name(reward)}</FONT>" : "");
+            }
+            Picks.RemoveAll(p => p >= State.Rewards.Count);
+            Refresh();
+            return;
+        }
+        int rows = Math.Max(State.Rewards.Count, SelectItemBoxState.MinRows);
+        Host.Invoke(list, "resetRenderer");
+        var dp = Host.Get(list, "dataProvider");
+        Host.Invoke(dp, "cleanUp");
+        for (int i = 0; i < rows; i++)
+        {
+            if (i >= State.Rewards.Count) { Host.Invoke(dp, "push", Host.Obj()); continue; }
+            var r = State.Rewards[i];
+            string bind = binder.BindNewItem(r.ItemId, r.Rank, r.Count);
+            if (bind.Length > 0) Host.Invoke(dp, "push", Host.Obj(("bindID", bind)));
+        }
+        Host.Invoke(list, "invalidate");
+        Host.Invoke(list, "validateNow");
+        // what a drawn window had picked before its movie took its place
+        foreach (uint row in Picks) if (Host.Invoke(list, "getRendererAt", (int)row) is { } picked) Host.Set(picked, "selected", true);
+        Host.Set(okButton, "label", label);
+        Refresh();
+    }
+
+    void FindParts()
+    {
         okButton = Host.Child("m_okButton");
         if (okButton != null)
         {
@@ -138,29 +209,6 @@ public sealed class SelectItemBoxController : UiController
         for (int i = 0; i < slots.Length; i++) slots[i] = Host.Child("m_selectedSlot" + i.ToString(CultureInfo.InvariantCulture));
         countText = Host.Child("m_selectedCount");
         noticeText = Host.Child("m_selectNotice");
-        State.SelectCount = item.Data.SelectItemBoxCount;
-        int dropBoxId = item.Data.SelectItemBoxDropBoxId;
-        if (dropBoxId == 0 || State.SelectCount == 0) return;
-        if (!Model.HasLocalPlayer) return;
-        State.Rewards.Clear();
-        State.Rewards.AddRange(GetBoxItems(dropBoxId));
-        binder.Clear();
-        int rows = Math.Max(State.Rewards.Count, SelectItemBoxState.MinRows);
-        Host.Invoke(list, "resetRenderer");
-        var dp = Host.Get(list, "dataProvider");
-        Host.Invoke(dp, "cleanUp");
-        for (int i = 0; i < rows; i++)
-        {
-            if (i >= State.Rewards.Count) { Host.Invoke(dp, "push", Host.Obj()); continue; }
-            var r = State.Rewards[i];
-            string bind = binder.BindNewItem(r.ItemId, r.Rank, r.Count);
-            if (bind.Length > 0) Host.Invoke(dp, "push", Host.Obj(("bindID", bind)));
-        }
-        Host.Invoke(list, "invalidate");
-        Host.Invoke(list, "validateNow");
-        bool next = SelectItemBoxState.OkIsNext(item, HaveCount(item.Data.Id));
-        Host.Set(okButton, "label", Model.Tables.Common(next ? "s_selectItemBox_select_next" : "s_selectItemBox_select_ok") ?? "");
-        Refresh();
     }
 
     /// <summary>BindCloseButton (uidialog.cpp:977): the child's click handler runs the close.</summary>
@@ -176,6 +224,7 @@ public sealed class SelectItemBoxController : UiController
     List<uint> Selected()
     {
         if (SelectedOverride != null) return SelectedOverride();
+        if (Native != null) return Picks;
         var r = new List<uint>();
         if (list == null) return r;
         var arr = new AsArray(Host.RT);
@@ -190,7 +239,7 @@ public sealed class SelectItemBoxController : UiController
     public void OnOk()
     {
         var item = FindItem(ItemUid);
-        if (item == null) return;
+        if (item == null || Native != null && !Ready) return;
         switch (State.Ok(Selected(), out string indices))
         {
             case SelectItemBoxState.OkKind.Wrong: NoticeKey?.Invoke("s_selectItemBox_select_wrong"); return;
@@ -214,9 +263,49 @@ public sealed class SelectItemBoxController : UiController
         else Refresh();
     }
 
+    /// <summary>The button of a drawn window takes a press.</summary>
+    bool Ready => State.SelectCount > 0 && Picks.Count == State.SelectCount && FindItem(ItemUid) != null;
+
+    /// <summary>A row of a drawn window was clicked: it is picked, or no longer.</summary>
+    public void Pick(int row)
+    {
+        if (IsClosed || row < 0 || row >= State.Rewards.Count) return;
+        int at = Picks.BinarySearch((uint)row);
+        if (at >= 0) Picks.RemoveAt(at);
+        else if (State.TooMany(Picks.Count + 1)) { NoticeKey?.Invoke("s_selectItemBox_cant_select_more"); return; }
+        else Picks.Insert(~at, (uint)row);
+        Refresh();
+    }
+
+    /// <summary>The window changes from its movie to a drawn one: the rows the list has picked stay picked.</summary>
+    public void KeepPicks()
+    {
+        if (Native != null || IsClosed || list == null) return;
+        Picks.Clear();
+        Picks.AddRange(Selected());
+        Picks.Sort();
+    }
+
+    /// <summary>The bag changed: a box that is gone from it is not opened.</summary>
+    public void BagChanged() { if (Native != null && !IsClosed) Refresh(); }
+
+    string CountOrNotice(int picked) => picked == 0
+        ? ClientFormat.Format(Model.Tables.Common("s_selectItemBox_select_notice") ?? "", State.SelectCount)
+        : ClientFormat.Format(Model.Tables.Common("s_selectItemBox_select_itemCount") ?? "", picked, State.SelectCount);
+
     /// <summary>FUN_140f9a700 (@0x140f9a700, :251): the notice or the count and the picked slots; OK only with all picked.</summary>
     public void Refresh()
     {
+        if (Native != null)
+        {
+            if (Host?.Entity == null) return;
+            Native.Show(new SelectBoxBoard
+            {
+                Rewards = [.. bound], Names = [.. names], Picked = [.. Picks.Select(static p => (int)p)], Most = State.SelectCount,
+                Text = CountOrNotice(Picks.Count), Label = label, On = Ready,
+            });
+            return;
+        }
         if (FindItem(ItemUid) == null) return;
         var selected = Selected();
         if (selected.Count == 0)
@@ -224,13 +313,13 @@ public sealed class SelectItemBoxController : UiController
             Host.SetVisible(countText, false);
             foreach (var s in slots) Host.SetVisible(s, false);
             Host.SetVisible(noticeText, true);
-            Host.Set(noticeText, "text", ClientFormat.Format(Model.Tables.Common("s_selectItemBox_select_notice") ?? "", State.SelectCount));
+            Host.Set(noticeText, "text", CountOrNotice(0));
         }
         else
         {
             Host.SetVisible(noticeText, false);
             Host.SetVisible(countText, true);
-            Host.Set(countText, "text", ClientFormat.Format(Model.Tables.Common("s_selectItemBox_select_itemCount") ?? "", selected.Count, State.SelectCount));
+            Host.Set(countText, "text", CountOrNotice(selected.Count));
             binderSel.Clear();
             for (int i = 0; i < slots.Length; i++)
             {

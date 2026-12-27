@@ -157,7 +157,6 @@ public partial class HudScene
             FindAdProduct = live.MeratHeld.FindAdProduct,
             SalePrice = live.SaleEvents.SalePrice,
             OpenMarketBill = OpenMarketBill,
-            IsMarketBillOpen = () => MarketBillOpen,
             BlueBalance = () => CurrencyWallet.Merat(hudModel.Player),
             RedBalance = () => hudModel.Player.RedMerat,
             MesoBalance = () => hudModel.Player.Mesos,
@@ -234,11 +233,18 @@ public partial class HudScene
         return bannerAdvertising;
     }
 
+    readonly Native.DrawnArt bannerArt = new(Native.BannerCanvas.Movie, Native.BannerCanvas.Ask);
+
     void ShowBannerAdvertisingMovie()
     {
         if (bannerAdvertisingMovie != null || bannerAdvertising == null || uiRoot == null) return;
         menuModel ??= NewModel();
-        bannerAdvertisingMovie = new MovieDialog(assets, bannerAdvertising, menuModel, ScreenMode.PixelSize(GetWindow()));
+        bannerAdvertisingMovie = MessageBoxLayer.NewBanner(bannerAdvertising, bannerArt, assets, menuModel, GetWindow(), again: () =>
+        {
+            if (bannerAdvertisingMovie == null) return;
+            CloseBannerAdvertisingMovie();
+            ShowBannerAdvertisingMovie();
+        });
         uiRoot.AddChild(bannerAdvertisingMovie);
     }
 

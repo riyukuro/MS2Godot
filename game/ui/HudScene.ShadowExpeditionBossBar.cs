@@ -45,19 +45,24 @@ public partial class HudScene
         if (!hudModel.HasLocalPlayer) return;
         bool isBar = c == bossBar;
         menuModel ??= NewModel();
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
+        var m = isBar ? NewScoreGaugeView(bossBar) : new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        c.Unloaded += Gone;
+        void Gone()
         {
+            c.Unloaded -= Gone;
+            if (bossBarMovie?.Host.Controller == c) m = bossBarMovie;       // the other form took its place meanwhile
             m.Host.Unload();
             m.QueueFree();
             if (bossBarMovie == m) bossBarMovie = null;
             if (scoreDialogMovie == m) scoreDialogMovie = null;
-        };
+        }
         if (isBar) bossBarMovie = m; else scoreDialogMovie = m;
         GD.Print(isBar ? $"boss bar: {bossBar.Title} {bossBar.Cur}/{bossBar.Max} load={m.Loaded}"
             : $"score dialog: {scoreDialog.Score} align {scoreDialog.Align} offset {scoreDialog.OffsetY} load={m.Loaded}");
         uiRoot.AddChild(m);
     }
+
+    void ScoreGaugeTick() => bossBar?.Native?.Step(GetProcessDeltaTime() * 1000);
 
     /// <summary>The scene leave: both dialogs close (flag 1, not flag 2), and the board forgets the one it stored.</summary>
     void CloseBossBar()

@@ -70,6 +70,13 @@ public sealed class ChatWindowHost : NativeWindowHost
         Sized();
     }
 
+    public override (double X, double Y, double Width)? GuidePlace(string name) => name switch
+    {
+        "m_chatEmoticonOpen" when Window.EmoticonOffered => (Window.EmoticonRect.X, Window.EmoticonRect.Y, Window.EmoticonRect.W),
+        "m_emotion" => (Window.EmotionRect.X, Window.EmotionRect.Y, Window.EmotionRect.W),
+        _ => null,
+    };
+
     /// <summary>The window's own box, and the box of the list or menu that is open over it. A closed one has no size
     /// and stands at the window's corner: the window's place in its file is measured with everything in it.</summary>
     void Sized()

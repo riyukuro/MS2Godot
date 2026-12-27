@@ -14,7 +14,9 @@ namespace Ms2Godot.Tests;
 /// - five pickups in one frame: the event's max playbacks (2 for 09200002, steal oldest) sound, the newest ones, not five
 ///   copies on top of each other;
 /// - a pickup and then 16 other item events in the same frame: the pickup still plays (100 channels, a free one first),
-///   not cut off by the 16th.
+///   not cut off by the 16th;
+/// - the own player's steps (<see cref="FootstepSounds"/>) take their event's instances too: two "walk" in one frame are two
+///   sounds, twelve no more than each event's max playbacks (3).
 /// Prints a play log (time, sound, voice, playing). The meso's get sound is its drop style's (by amount, from
 /// table/itemdata.xml on KMS and table/itemsound.xml on GMS2). Needs MS2_DATA. Quits with 0 when it holds, else 1.
 /// </summary>
@@ -79,7 +81,32 @@ public partial class PickupSoundCheck : Node
         if (made < 16) fails.Add($"only {made} other item sounds played");
         Log("pickup after 16 others", pickup);
         if (!audio.VoicePlaying(pickup)) fails.Add("the pickup was cut off by 16 other sounds");
+        Steps(packs);
     }
+
+    void Steps(PackSet packs)
+    {
+        var body = new Node3D();
+        AddChild(body);
+        var table = new Ms2.Audio.GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch { return null; } });
+        var steps = new FootstepSounds(audio, table, body) { Ground = () => "grass" };
+        audio.AddChild(steps);
+        int before = Playing(audio) + Playing(body);
+        var asked = new Dictionary<string, int>();
+        for (int i = 1; i <= 12; i++)
+        {
+            int had = audio.PositionalPlayed + audio.EventSoundsFailed;
+            steps.Step("walk");
+            if (audio.PositionalPlayed + audio.EventSoundsFailed != had + 1) { fails.Add($"step {i} asked for {audio.PositionalPlayed + audio.EventSoundsFailed - had} event sounds, expected 1"); break; }
+            asked[audio.LastEventPath] = asked.GetValueOrDefault(audio.LastEventPath) + 1;
+            if (i != 2 && i != 12) continue;
+            int want = asked.Sum(e => Math.Min(e.Value, audio.Library.FindEvent(e.Key).MaxPlaybacks)), now = Playing(audio) + Playing(body) - before;
+            GD.Print($"pickup sound: {i} steps in one frame ({string.Join(", ", asked.Select(e => $"{e.Key} x{e.Value}, max {audio.Library.FindEvent(e.Key).MaxPlaybacks}"))}): {now} playing");
+            if (now != want || i == 2 && now != 2) fails.Add($"{i} steps in one frame: {now} playing, expected {want}");
+        }
+    }
+
+    static int Playing(Node of) => of.GetChildren().OfType<AudioStreamPlayer3D>().Count(v => v.Playing);
 
     public override void _Process(double delta)
     {

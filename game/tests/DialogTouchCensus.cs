@@ -167,9 +167,9 @@ public partial class DialogCloseAllDriver
         foreach (var a in w.Areas)
         {
             if (a.Hidden) continue;
-            var parts = a.Parts.Where(p => p.Tap != null || p.Slide != null).Select(p => (Part: p, p.Box));
+            var parts = a.Parts.Where(p => p.Tap != null || p.Press != null || p.Slide != null).Select(p => (Part: p, p.Box));
             if (a.List is { } list)
-                parts = parts.Concat(list.Parts.Where(p => p.Tap != null || p.Slide != null)
+                parts = parts.Concat(list.Parts.Where(p => p.Tap != null || p.Press != null || p.Slide != null)
                     .Select(p => (Part: p, Box: new PhoneRect(p.Box.X + list.View.X, p.Box.Y + list.View.Y - list.Scroll.Offset, p.Box.W, p.Box.H))));
             foreach (var (p, box) in parts)
                 if (a.At(box.X + box.W / 2.0, box.Y + box.H / 2.0) == p) yield return ($"{a.Name}.{p.Name}", box);

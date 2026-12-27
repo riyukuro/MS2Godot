@@ -1,0 +1,689 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: riyukuro <68317883+riyukuro@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 01:26:00 -0600
+Subject: [PATCH] Renderer: a viewport can draw its scene in the colours of the
+ screen
+
+viewport_set_use_display_colors(viewport, true) says that the materials of a viewport's scene already give the colours the
+screen shows, as those of an old game do. The scene is then drawn in 8 bits a channel from the first surface on, straight
+into the viewport's own texture where nothing needs the scene as a separate picture. The copy into an 8 bit target for the
+blended surfaces, the copy back, and the pass that turns the picture into the screen's colours are gone. With MSAA the
+resolve goes there; FSR 1 and SMAA read the scene's 8 bit picture as they read the converted one before.
+A view that cannot have it stays on the way it had: 2D HDR and HDR output, more than one view, FXAA, TAA and the other
+temporal ones, a scale other than 1 without FSR 1. Glow, adjustments and a tonemapper other than linear still get their pass.
+Depth of field of the camera and subsurface scattering need the wide buffer: they are left out of such a view, and a line says
+so once.
+A surface gets its pipelines for the kind of target it is really drawn into, so the second set is only built where a
+viewport of each kind shows it. Off by default.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ doc/classes/RenderingServer.xml               |  9 ++++
+ servers/rendering/renderer_rd/effects/fsr.cpp |  2 +-
+ .../renderer_rd/effects/ss_effects.cpp        |  2 +-
+ .../render_forward_clustered.cpp              | 35 ++++++++++-----
+ .../render_forward_clustered.h                |  8 ++++
+ .../renderer_rd/renderer_scene_render_rd.cpp  | 38 ++++++++++++----
+ .../storage_rd/render_scene_buffers_rd.cpp    | 44 +++++++++++++++++--
+ .../storage_rd/render_scene_buffers_rd.h      | 15 ++++++-
+ .../storage_rd/texture_storage.cpp            |  3 +-
+ servers/rendering/renderer_scene_cull.cpp     |  7 +++
+ servers/rendering/renderer_scene_cull.h       |  1 +
+ servers/rendering/renderer_scene_render.h     |  3 ++
+ servers/rendering/renderer_viewport.cpp       | 31 +++++++++++++
+ servers/rendering/renderer_viewport.h         |  4 ++
+ servers/rendering/rendering_method.h          |  1 +
+ servers/rendering/rendering_server.cpp        |  1 +
+ servers/rendering/rendering_server.h          |  1 +
+ servers/rendering/rendering_server_default.h  |  1 +
+ .../rendering/storage/render_scene_buffers.h  |  5 +++
+ 19 files changed, 184 insertions(+), 27 deletions(-)
+
+diff --git a/doc/classes/RenderingServer.xml b/doc/classes/RenderingServer.xml
+index 9f5af6d..8a931e8 100644
+--- a/doc/classes/RenderingServer.xml
++++ b/doc/classes/RenderingServer.xml
+@@ -4628,6 +4628,15 @@
+ 				Practically speaking, this means that the end result of the Viewport will not be clamped to the [code]0-1[/code] range and can be used in 3D rendering without color encoding adjustments. This allows 2D rendering to take advantage of effects requiring high dynamic range (e.g. 2D glow) as well as substantially improves the appearance of effects requiring highly detailed gradients. This setting has the same effect as [member Viewport.use_hdr_2d].
+ 			</description>
+ 		</method>
++		<method name="viewport_set_use_display_colors">
++			<return type="void" />
++			<param index="0" name="viewport" type="RID" />
++			<param index="1" name="enable" type="bool" />
++			<description>
++				If [code]true[/code], the 3D shaders of the viewport are taken to write the values the screen shows (sRGB encoded) instead of linear light. The scene is then drawn into a color buffer with 8 bits per channel from the start, so every write and every blend is limited to the range 0 to 1, and it reaches the viewport's texture without a conversion. Compositor effects find an [constant RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM] color texture and must leave display values in it as well.
++				The viewport keeps its usual color buffer, and the usual conversion, while it uses HDR 2D, more than one view, TAA, FXAA, a temporal upscaler, or a 3D scale other than 1.0 without FSR 1.0. An effect can tell the two by the format of the color texture. Not meant for path tracing, subsurface scattering and the depth of field of [CameraAttributes]. Only Forward+ supports this. Defaults to [code]false[/code].
++			</description>
++		</method>
+ 		<method name="viewport_set_use_occlusion_culling">
+ 			<return type="void" />
+ 			<param index="0" name="viewport" type="RID" />
+diff --git a/servers/rendering/renderer_rd/effects/fsr.cpp b/servers/rendering/renderer_rd/effects/fsr.cpp
+index 10796ca..f20e4fb 100644
+--- a/servers/rendering/renderer_rd/effects/fsr.cpp
++++ b/servers/rendering/renderer_rd/effects/fsr.cpp
+@@ -68,7 +68,7 @@ void FSR::process(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_source_rd_te
+ 	float fsr_upscale_sharpness = p_render_buffers->get_fsr_sharpness();
+ 
+ 	if (!p_render_buffers->has_texture(SNAME("FSR"), SNAME("upscale_texture"))) {
+-		RD::DataFormat format = p_render_buffers->get_base_data_format();
++		RD::DataFormat format = p_render_buffers->get_effect_data_format();
+ 		uint32_t usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT;
+ 		uint32_t layers = 1; // we only need one layer, in multiview we're processing one layer at a time.
+ 
+diff --git a/servers/rendering/renderer_rd/effects/ss_effects.cpp b/servers/rendering/renderer_rd/effects/ss_effects.cpp
+index 6a4b78e..441640f 100644
+--- a/servers/rendering/renderer_rd/effects/ss_effects.cpp
++++ b/servers/rendering/renderer_rd/effects/ss_effects.cpp
+@@ -1903,7 +1903,7 @@ void SSEffects::sub_surface_scattering(Ref<RenderSceneBuffersRD> p_render_buffer
+ 	RID default_sampler = material_storage->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
+ 
+ 	// Our intermediate buffer is only created if we haven't created it already.
+-	RD::DataFormat format = p_render_buffers->get_base_data_format();
++	RD::DataFormat format = p_render_buffers->get_effect_data_format();
+ 	uint32_t usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT | RD::TEXTURE_USAGE_STORAGE_BIT;
+ 	uint32_t layers = 1; // We only need one layer, we're handling one view at a time
+ 	uint32_t mipmaps = 1; // Image::get_image_required_mipmaps(p_screen_size.x, p_screen_size.y, Image::FORMAT_RGBAH);
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+index 400a29c..c2336e5 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+@@ -1782,7 +1782,7 @@ void RenderForwardClustered::_process_ssr(Ref<RenderSceneBuffersRD> p_render_buf
+ 
+ 	RENDER_TIMESTAMP("Process SSR");
+ 
+-	ss_effects->ssr_allocate_buffers(p_render_buffers, rb_data->ss_effects_data.ssr, p_render_buffers->get_base_data_format());
++	ss_effects->ssr_allocate_buffers(p_render_buffers, rb_data->ss_effects_data.ssr, p_render_buffers->get_effect_data_format());
+ 
+ 	Projection reprojections[RendererSceneRender::MAX_RENDER_VIEWS];
+ 
+@@ -2438,6 +2438,11 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
+ 		using_sss = false;
+ 	}
+ 
++	if (using_sss && rb->has_display_colors()) {
++		WARN_PRINT_ONCE("Sub-surface scattering is not supported in viewports with display colors. Disabling SSS in this viewport.");
++		using_sss = false;
++	}
++
+ 	if ((using_sss || ce_needs_separate_specular) && !using_separate_specular) {
+ 		using_separate_specular = true;
+ 		color_pass_flags |= COLOR_PASS_FLAG_SEPARATE_SPECULAR;
+@@ -2518,9 +2523,11 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
+ 				draw_sky = !p_render_data->transparent_bg;
+ 			} break;
+ 			case RSE::ENV_BG_CANVAS: {
+-				if (!is_reflection_probe) {
++				// When the scene is drawn into the target itself, the canvas is in place already.
++				if (!is_reflection_probe && (!rb->has_target_color() || rb->get_msaa_3d() != RSE::VIEWPORT_MSAA_DISABLED)) {
+ 					RID texture = RendererRD::TextureStorage::get_singleton()->render_target_get_rd_texture(rb->get_render_target());
+-					bool convert_to_linear = !RendererRD::TextureStorage::get_singleton()->render_target_is_using_hdr(rb->get_render_target());
++					// A viewport asked for display colors has a canvas in the colors of its scene, whichever buffer it gets.
++					bool convert_to_linear = !RendererRD::TextureStorage::get_singleton()->render_target_is_using_hdr(rb->get_render_target()) && !rb->is_display_colors_requested();
+ 					copy_effects->copy_to_fb_rect(texture, color_only_framebuffer, Rect2i(), false, false, false, false, RID(), false, false, convert_to_linear);
+ 				}
+ 				load_color = true;
+@@ -4990,7 +4997,8 @@ static RD::FramebufferFormatID _get_color_framebuffer_format_for_pipeline(RD::Da
+ 
+ 	// Color attachment.
+ 	attachment.format = p_color_format;
+-	attachment.usage_flags = RenderSceneBuffersRD::get_color_usage_bits(false, multisampling, p_can_be_storage);
++	const bool display_colors = !multisampling && p_color_format == RD::DATA_FORMAT_R8G8B8A8_UNORM;
++	attachment.usage_flags = display_colors ? RenderSceneBuffersRD::get_display_color_usage_bits() : RenderSceneBuffersRD::get_color_usage_bits(false, multisampling, p_can_be_storage);
+ 	attachments.push_back(attachment);
+ 
+ 	if (p_specular) {
+@@ -5178,13 +5186,16 @@ void RenderForwardClustered::_mesh_compile_pipelines_for_surface(const SurfacePi
+ 				// View count is assumed to be 2 as the configuration is dependent on the viewport. It's likely a safe assumption for stereo rendering.
+ 				uint32_t view_count = multiview ? 2 : 1;
+ 				const bool alpha_in_8_bit = alpha && !multiview && saturate_each_blend;
+-				if (!alpha_in_8_bit || (p_surface.layers & unsaturated_alpha_layers_required) != 0) {
++				const bool display_colors = !multiview && (p_surface.layers & display_color_layers_required) != 0;
++				// Opaque surfaces no viewport is known to draw yet get the pipelines of the usual format.
++				const bool linear_colors = !display_colors || (p_surface.layers & linear_color_layers_required) != 0;
++				if (alpha_in_8_bit ? (p_surface.layers & unsaturated_alpha_layers_required) != 0 : linear_colors) {
+ 					pipeline_key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(buffers_color_format, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), false, false, view_count);
+ 					_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, true, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+ 				}
+ 
+-				if (alpha_in_8_bit) {
+-					// The transparent list in the 8-bit target.
++				if (alpha_in_8_bit || display_colors) {
++					// The transparent list in the 8-bit target, and everything in a color buffer with display colors.
+ 					pipeline_key.framebuffer_format_id = _get_color_framebuffer_format_for_pipeline(RD::DATA_FORMAT_R8G8B8A8_UNORM, buffers_can_be_storage, RD::TextureSamples(p_global.texture_samples), false, false, view_count);
+ 					_mesh_compile_pipeline_for_surface(p_surface.shader, p_surface.mesh_surface, true, p_surface.instanced, p_source, pipeline_key, r_pipeline_pairs);
+ 				}
+@@ -5317,7 +5328,8 @@ void RenderForwardClustered::_update_dirty_geometry_instances() {
+ }
+ 
+ void RenderForwardClustered::_update_dirty_geometry_pipelines() {
+-	if (global_pipeline_data_required.key != global_pipeline_data_compiled.key || unsaturated_alpha_layers_required != unsaturated_alpha_layers_compiled) {
++	if (global_pipeline_data_required.key != global_pipeline_data_compiled.key || unsaturated_alpha_layers_required != unsaturated_alpha_layers_compiled ||
++			display_color_layers_required != display_color_layers_compiled || linear_color_layers_required != linear_color_layers_compiled) {
+ 		// Go through the entire list of surfaces and compile pipelines for everything again.
+ 		for (GeometryInstanceSurfaceDataCache &surface_cache : geometry_surface_compilation_all_list) {
+ 			_mesh_generate_all_pipelines_for_surface_cache(&surface_cache, global_pipeline_data_required);
+@@ -5330,6 +5342,8 @@ void RenderForwardClustered::_update_dirty_geometry_pipelines() {
+ 
+ 		global_pipeline_data_compiled.key = global_pipeline_data_required.key;
+ 		unsaturated_alpha_layers_compiled = unsaturated_alpha_layers_required;
++		display_color_layers_compiled = display_color_layers_required;
++		linear_color_layers_compiled = linear_color_layers_required;
+ 	} else {
+ 		// Compile pipelines only for the dirty list.
+ 		if (!geometry_surface_compilation_dirty_list.first()) {
+@@ -5413,11 +5427,12 @@ void RenderForwardClustered::GeometryInstanceForwardClustered::set_transform(con
+ void RenderForwardClustered::GeometryInstanceForwardClustered::set_layer_mask(uint32_t p_layer_mask) {
+ 	RenderForwardClustered *renderer = RenderForwardClustered::get_singleton();
+ 	const uint32_t alpha_layers = renderer->saturate_each_blend ? renderer->unsaturated_alpha_layers_required : 0;
+-	const bool compile = (p_layer_mask & alpha_layers) != 0 && (layer_mask & alpha_layers) == 0;
++	const auto newly_on = [&](uint32_t p_layers) { return (p_layer_mask & p_layers) != 0 && (layer_mask & p_layers) == 0; };
++	const bool compile = newly_on(alpha_layers) || newly_on(renderer->display_color_layers_required) || newly_on(renderer->linear_color_layers_required);
+ 	RenderGeometryInstanceBase::set_layer_mask(p_layer_mask);
+ 
+ 	if (compile) {
+-		// Now seen by a viewport that draws transparent surfaces into its own format: they had no pipelines for it so far.
++		// Now seen by a viewport that draws into another format than the ones so far: there are no pipelines for it yet.
+ 		for (GeometryInstanceSurfaceDataCache *surf = surface_caches; surf; surf = surf->next) {
+ 			if (surf->compilation_all_element.in_list() && !surf->compilation_dirty_element.in_list()) {
+ 				renderer->geometry_surface_compilation_dirty_list.add(&surf->compilation_dirty_element);
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+index cbe1ce7..c4b1e13 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+@@ -785,6 +785,13 @@ protected:
+ 	uint32_t unsaturated_alpha_layers_compiled = 0;
+ 	uint32_t unsaturated_alpha_layers_required = 0;
+ 
++	// Once a viewport asks for display colors: the layers seen by viewports with them (an 8-bit color buffer) and by the
++	// others. A surface gets the opaque pipelines of the formats it is drawn in.
++	uint32_t display_color_layers_compiled = 0;
++	uint32_t display_color_layers_required = 0;
++	uint32_t linear_color_layers_compiled = 0;
++	uint32_t linear_color_layers_required = 0;
++
+ 	typedef Pair<SceneShaderForwardClustered::ShaderData *, SceneShaderForwardClustered::ShaderData::PipelineKey> ShaderPipelinePair;
+ 
+ 	void _update_global_pipeline_data_requirements_from_project();
+@@ -997,6 +1004,7 @@ public:
+ 
+ 	virtual void mesh_generate_pipelines(RID p_mesh, bool p_background_compilation) override;
+ 	virtual void add_unsaturated_alpha_layers(uint32_t p_layers) override { unsaturated_alpha_layers_required |= p_layers; }
++	virtual void add_color_layers(uint32_t p_layers, bool p_display_colors) override { (p_display_colors ? display_color_layers_required : linear_color_layers_required) |= p_layers; }
+ 	virtual uint32_t get_pipeline_compilations(RSE::PipelineSource p_source) override;
+ 
+ 	/* SHADER LIBRARY */
+diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+index 9eae643..aa26a6a 100644
+--- a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
++++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+@@ -367,7 +367,7 @@ void RendererSceneRenderRD::_render_buffers_ensure_screen_texture(const RenderDa
+ 			usage_bits |= can_use_storage ? RD::TEXTURE_USAGE_STORAGE_BIT : RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT;
+ 			// This needs to have mipmaps if any shader needs textureLod to work on screen_texture
+ 			uint32_t mipmaps_required = Image::get_image_required_mipmaps(size.x, size.y, Image::FORMAT_RGBAH);
+-			rb->create_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_COLOR, rb->get_base_data_format(), usage_bits, RenderingDeviceCommons::TEXTURE_SAMPLES_1, { 0, 0 }, 0U, mipmaps_required);
++			rb->create_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_COLOR, rb->get_effect_data_format(), usage_bits, RenderingDeviceCommons::TEXTURE_SAMPLES_1, { 0, 0 }, 0U, mipmaps_required);
+ 		}
+ 	}
+ }
+@@ -515,6 +515,7 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
+ 	RID render_target = rb->get_render_target();
+ 	RID color_texture = use_upscaled_texture ? rb->get_upscaled_texture() : rb->get_internal_texture();
+ 	Size2i color_size = use_upscaled_texture ? target_size : rb->get_internal_size();
++	bool display_colors_ready = false; // SMAA and FSR 1 take display colors from the scene's own buffer.
+ 
+ 	bool dest_is_msaa_2d = rb->get_view_count() == 1 && texture_storage->render_target_get_msaa(render_target) != RSE::VIEWPORT_MSAA_DISABLED;
+ 
+@@ -558,6 +559,10 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
+ 		WARN_PRINT_ONCE("Depth of field is not supported in viewports with a transparent background. Disabling DoF in transparent viewport.");
+ 		using_dof = false;
+ 	}
++	if (using_dof && rb->has_display_colors()) {
++		WARN_PRINT_ONCE("Depth of field is not supported in viewports with display colors. Disabling DoF in this viewport.");
++		using_dof = false;
++	}
+ 
+ 	if (can_use_effects && using_dof) {
+ 		RENDER_TIMESTAMP("Depth of Field");
+@@ -808,7 +813,7 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
+ 		tonemap.use_color_correction = false;
+ 		tonemap.use_1d_color_correction = false;
+ 		tonemap.color_correction_texture = texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_3D_WHITE);
+-		tonemap.convert_to_srgb = !using_hdr;
++		tonemap.convert_to_srgb = !using_hdr && !rb->has_display_colors(); // Display colors are in sRGB already.
+ 
+ 		if (can_use_effects && p_render_data->environment.is_valid()) {
+ 			tonemap.use_bcs = environment_get_adjustments_enabled(p_render_data->environment);
+@@ -830,7 +835,7 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
+ 		if (using_scaling_pass || use_smaa) {
+ 			// If we use a spatial upscaler to upscale or SMAA to antialias we need to write our result into an intermediate buffer.
+ 			// Note that this is cached so we only create the texture the first time.
+-			dest_fb_format = rb->get_base_data_format();
++			dest_fb_format = rb->get_effect_data_format();
+ 			RID dest_texture = rb->create_texture(SNAME("Tonemapper"), SNAME("destination"), dest_fb_format, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT, RD::TEXTURE_SAMPLES_1, color_size, 0, 1, true, true);
+ 			dest_fb = FramebufferCacheRD::get_singleton()->get_cache_multiview(rb->get_view_count(), dest_texture);
+ 			tonemap.dest_texture_size = color_size;
+@@ -866,7 +871,22 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
+ 			}
+ 		}
+ 
+-		if (can_use_storage) {
++		// Display colors with nothing left to do to them go on as they are.
++		const bool copy_only = rb->has_display_colors() && color_size == tonemap.dest_texture_size && !tonemap.use_auto_exposure && !tonemap.use_glow && !tonemap.use_bcs && !tonemap.use_color_correction &&
++				tonemap.exposure == 1.0f && tonemap.tonemap_mode == RSE::ENV_TONE_MAPPER_LINEAR && tonemap.debanding_mode == RendererRD::ToneMapper::TonemapSettings::DebandingMode::DEBANDING_MODE_DISABLED;
++		if (!copy_only && rb->has_target_color()) {
++			// The scene is on the target, which cannot be read and written at once.
++			RID source_texture = rb->create_texture(SNAME("Tonemapper"), SNAME("source"), rb->get_base_data_format(), RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT, RD::TEXTURE_SAMPLES_1, color_size, 0, 1, true, true);
++			copy_effects->copy_to_fb_rect(color_texture, FramebufferCacheRD::get_singleton()->get_cache(source_texture), Rect2i(Point2i(), color_size), false, false, false, false, RID(), false, false, false, false, Rect2(), 1.0, false);
++			color_texture = source_texture;
++		}
++		if (copy_only) {
++			if (using_scaling_pass || use_smaa) {
++				display_colors_ready = true; // The next pass reads the scene itself.
++			} else if (!rb->has_target_color()) {
++				copy_effects->copy_to_fb_rect(color_texture, dest_fb, Rect2i(Point2i(), color_size), false, false, false, false, RID(), false, false, false, false, Rect2(), 1.0, false);
++			}
++		} else if (can_use_storage) {
+ 			tone_mapper->tonemapper(color_texture, dest_fb, tonemap);
+ 		} else {
+ 			tone_mapper->tonemapper_mobile(color_texture, dest_fb, tonemap);
+@@ -883,7 +903,7 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
+ 
+ 		RID dest_fb;
+ 		if (using_scaling_pass) {
+-			rb->create_texture(SNAME("SMAA"), SNAME("destination"), rb->get_base_data_format(), RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT, RD::TEXTURE_SAMPLES_1, Size2i(), 0, 1, true, true);
++			rb->create_texture(SNAME("SMAA"), SNAME("destination"), rb->get_effect_data_format(), RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT, RD::TEXTURE_SAMPLES_1, Size2i(), 0, 1, true, true);
+ 		}
+ 		if (rb->get_view_count() > 1) {
+ 			for (uint32_t v = 0; v < rb->get_view_count(); v++) {
+@@ -900,10 +920,10 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
+ 				smaa->process(rb, source_texture, dest_fb, rb->get_use_debanding() && !using_hdr);
+ 			}
+ 		} else {
+-			RID source_texture = rb->get_texture(SNAME("Tonemapper"), SNAME("destination"));
++			RID source_texture = display_colors_ready ? rb->get_internal_texture() : rb->get_texture(SNAME("Tonemapper"), SNAME("destination"));
+ 
+ 			if (using_scaling_pass) {
+-				RID dest_texture = rb->create_texture(SNAME("SMAA"), SNAME("destination"), rb->get_base_data_format(), RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT, RD::TEXTURE_SAMPLES_1, Size2i(), 0, 1, true, true);
++				RID dest_texture = rb->create_texture(SNAME("SMAA"), SNAME("destination"), rb->get_effect_data_format(), RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT, RD::TEXTURE_SAMPLES_1, Size2i(), 0, 1, true, true);
+ 				dest_fb = FramebufferCacheRD::get_singleton()->get_cache(dest_texture);
+ 			} else {
+ 				if (dest_is_msaa_2d) {
+@@ -927,7 +947,7 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
+ 			spatial_upscaler->ensure_context(rb);
+ 
+ 			for (uint32_t v = 0; v < rb->get_view_count(); v++) {
+-				RID source_texture = rb->get_texture_slice(use_smaa ? SNAME("SMAA") : SNAME("Tonemapper"), SNAME("destination"), v, 0);
++				RID source_texture = display_colors_ready && !use_smaa ? rb->get_internal_texture(v) : rb->get_texture_slice(use_smaa ? SNAME("SMAA") : SNAME("Tonemapper"), SNAME("destination"), v, 0);
+ 				RID dest_texture = texture_storage->render_target_get_rd_texture_slice(render_target, v);
+ 
+ 				spatial_upscaler->process(rb, source_texture, dest_texture);
+@@ -1190,7 +1210,7 @@ void RendererSceneRenderRD::_render_buffers_debug_draw(const RenderDataRD *p_ren
+ 		}
+ 	}
+ 
+-	if (debug_draw == RSE::VIEWPORT_DEBUG_DRAW_INTERNAL_BUFFER) {
++	if (debug_draw == RSE::VIEWPORT_DEBUG_DRAW_INTERNAL_BUFFER && !rb->has_target_color()) {
+ 		Size2 rtsize = texture_storage->render_target_get_size(render_target);
+ 		copy_effects->copy_to_fb_rect(rb->get_internal_texture(), texture_storage->render_target_get_rd_framebuffer(render_target), Rect2(Vector2(), rtsize), false, false);
+ 	}
+diff --git a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
+index 0c31f3f..e2fdce0 100644
+--- a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
+@@ -96,7 +96,14 @@ void RenderSceneBuffersRD::update_sizes(NamedTexture &p_named_texture) {
+ }
+ 
+ void RenderSceneBuffersRD::free_named_texture(NamedTexture &p_named_texture) {
+-	if (p_named_texture.texture.is_valid()) {
++	if (p_named_texture.is_borrowed) {
++		// The owner may have freed the texture by now, and with it its slices.
++		for (const KeyValue<NTSliceKey, RID> &E : p_named_texture.slices) {
++			if (E.value != p_named_texture.texture && RD::get_singleton()->texture_is_valid(E.value)) {
++				RD::get_singleton()->free_rid(E.value);
++			}
++		}
++	} else if (p_named_texture.texture.is_valid()) {
+ 		RD::get_singleton()->free_rid(p_named_texture.texture);
+ 	}
+ 	p_named_texture.texture = RID();
+@@ -172,6 +179,22 @@ void RenderSceneBuffersRD::configure(const RenderSceneBuffersConfiguration *p_co
+ 	use_taa = p_config->get_use_taa();
+ 	use_debanding = p_config->get_use_debanding();
+ 
++	// Display colors in an 8-bit color buffer. Not where linear values are needed: a target for linear light, the temporal
++	// effects, and the filters that would then mix gamma values instead (FXAA, a scaled picture without an upscaler).
++	display_colors = use_display_colors && !force_hdr && can_be_storage && view_count == 1 && !use_taa &&
++			screen_space_aa != RSE::VIEWPORT_SCREEN_SPACE_AA_FXAA &&
++			(internal_size == target_size || scaling_3d_mode == RSE::VIEWPORT_SCALING_3D_MODE_FSR) &&
++			scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_FSR2 && scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL &&
++			scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_METALFX_SPATIAL;
++
++	// Such a picture needs no pass of its own to reach the target, so it is drawn there from the start. Not when a filter
++	// still has to run between the two, and not into a target with an alpha channel of its own or one that is resolved later.
++	target_color = display_colors && internal_size == target_size && screen_space_aa == RSE::VIEWPORT_SCREEN_SPACE_AA_DISABLED &&
++			internal_size == texture_storage->render_target_get_size(render_target) &&
++			!texture_storage->render_target_get_transparent(render_target) &&
++			texture_storage->render_target_get_msaa(render_target) == RSE::VIEWPORT_MSAA_DISABLED &&
++			!texture_storage->render_target_get_override_color(render_target).is_valid();
++
+ 	ERR_FAIL_COND_MSG(view_count == 0, "Must have at least 1 view");
+ 
+ 	vrs_mode = texture_storage->render_target_get_vrs_mode(render_target);
+@@ -183,7 +206,16 @@ void RenderSceneBuffersRD::configure(const RenderSceneBuffersConfiguration *p_co
+ 
+ 	// Create our color buffer.
+ 	const bool resolve_target = msaa_3d != RSE::VIEWPORT_MSAA_DISABLED;
+-	create_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR, get_base_data_format(), get_color_usage_bits(resolve_target, false, can_be_storage));
++	if (target_color) {
++		NamedTexture &named_texture = named_textures[NTKey(RB_SCOPE_BUFFERS, RB_TEX_COLOR)];
++		named_texture.texture = texture_storage->render_target_get_rd_texture(render_target);
++		named_texture.format = RD::get_singleton()->texture_get_format(named_texture.texture);
++		named_texture.is_unique = true;
++		named_texture.is_borrowed = true;
++		update_sizes(named_texture);
++	} else {
++		create_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR, get_base_data_format(), display_colors ? get_display_color_usage_bits() : get_color_usage_bits(resolve_target, false, can_be_storage));
++	}
+ 
+ 	// TODO: Detect when it is safe to use RD::TEXTURE_USAGE_TRANSIENT_BIT for RB_TEX_DEPTH, RB_TEX_COLOR_MSAA and/or RB_TEX_DEPTH_MSAA.
+ 	// (it means we cannot sample from it, we cannot copy from/to it) to save VRAM (and maybe performance too).
+@@ -541,8 +573,8 @@ void RenderSceneBuffersRD::allocate_blur_textures() {
+ 		usage_bits += RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT;
+ 	}
+ 
+-	create_texture(RB_SCOPE_BUFFERS, RB_TEX_BLUR_0, get_base_data_format(), usage_bits, RD::TEXTURE_SAMPLES_1, blur_size, view_count, mipmaps_required);
+-	create_texture(RB_SCOPE_BUFFERS, RB_TEX_BLUR_1, get_base_data_format(), usage_bits, RD::TEXTURE_SAMPLES_1, Size2i(blur_size.x >> 1, blur_size.y >> 1), view_count, mipmaps_required - 1);
++	create_texture(RB_SCOPE_BUFFERS, RB_TEX_BLUR_0, get_effect_data_format(), usage_bits, RD::TEXTURE_SAMPLES_1, blur_size, view_count, mipmaps_required);
++	create_texture(RB_SCOPE_BUFFERS, RB_TEX_BLUR_1, get_effect_data_format(), usage_bits, RD::TEXTURE_SAMPLES_1, Size2i(blur_size.x >> 1, blur_size.y >> 1), view_count, mipmaps_required - 1);
+ 
+ 	// TODO redo this:
+ 	if (!can_be_storage) {
+@@ -802,6 +834,10 @@ RID RenderSceneBuffersRD::get_velocity_depth_buffer() {
+ 	return velocity_depth;
+ }
+ 
++uint32_t RenderSceneBuffersRD::get_display_color_usage_bits() {
++	return RendererRD::TextureStorage::get_singleton()->render_target_get_color_usage_bits(false);
++}
++
+ uint32_t RenderSceneBuffersRD::get_color_usage_bits(bool p_resolve, bool p_msaa, bool p_storage) {
+ 	DEV_ASSERT((!p_resolve && !p_msaa) || (p_resolve != p_msaa));
+ 
+diff --git a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
+index 12ae37f..2a0c5e4 100644
+--- a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
++++ b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
+@@ -99,6 +99,9 @@ private:
+ 	bool use_taa = false;
+ 	bool use_debanding = false;
+ 	bool saturate_each_blend = true;
++	bool use_display_colors = false; // As asked for.
++	bool display_colors = false; // As configured.
++	bool target_color = false; // The color buffer is the render target's own texture.
+ 	RD::TextureSamples texture_samples = RD::TEXTURE_SAMPLES_1;
+ 
+ 	// Named Textures
+@@ -165,6 +168,7 @@ private:
+ 		// Cache the data used to create our texture
+ 		RD::TextureFormat format;
+ 		bool is_unique; // If marked as unique, we return it into our pool
++		bool is_borrowed = false; // The texture belongs to the render target: it is not freed here, only the slices are.
+ 
+ 		// Our texture objects, slices are lazy (i.e. only created when requested).
+ 		RID texture;
+@@ -198,7 +202,9 @@ public:
+ 	uint32_t get_max_cluster_elements() { return max_cluster_elements; }
+ 	void set_preferred_data_format(const RD::DataFormat p_preferred_data_format) { preferred_data_format = p_preferred_data_format; }
+ 	RD::DataFormat get_preferred_data_format() const { return preferred_data_format; }
+-	RD::DataFormat get_base_data_format() const { return force_hdr ? RD::DATA_FORMAT_R16G16B16A16_SFLOAT : preferred_data_format; }
++	RD::DataFormat get_base_data_format() const { return display_colors ? RD::DATA_FORMAT_R8G8B8A8_UNORM : get_effect_data_format(); }
++	// The format for the buffers effects write from compute shaders, which declare a 16-bit float image.
++	RD::DataFormat get_effect_data_format() const { return force_hdr ? RD::DATA_FORMAT_R16G16B16A16_SFLOAT : preferred_data_format; }
+ 	float get_luminance_multiplier() const;
+ 	void set_vrs(RendererRD::VRS *p_vrs) { vrs = p_vrs; }
+ 	RSE::ViewportVRSMode get_vrs_mode() { return vrs_mode; }
+@@ -211,6 +217,13 @@ public:
+ 	virtual void set_anisotropic_filtering_level(RSE::ViewportAnisotropicFiltering p_anisotropic_filtering_level) override;
+ 	virtual void set_use_debanding(bool p_use_debanding) override;
+ 	virtual void set_saturate_each_blend(bool p_enable) override { saturate_each_blend = p_enable; }
++	virtual void set_use_display_colors(bool p_enable) override { use_display_colors = p_enable; }
++	virtual bool has_display_colors() const override { return display_colors; }
++	bool is_display_colors_requested() const { return use_display_colors; }
++	// The scene is drawn into the render target itself: what is in the color buffer is on the target already.
++	bool has_target_color() const { return target_color; }
++	// How every color buffer in display colors is created, so that the pipelines fit whether or not it is the target's.
++	static uint32_t get_display_color_usage_bits();
+ 
+ #ifdef METAL_ENABLED
+ 	void ensure_mfx(RendererRD::MFXSpatialEffect *p_effect);
+diff --git a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+index dc3b2e3..df21f73 100644
+--- a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+@@ -5602,7 +5602,8 @@ uint32_t TextureStorage::render_target_get_color_usage_bits(bool p_msaa) {
+ 		return RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT;
+ 	} else {
+ 		// FIXME: Storage bit should only be requested when FSR is required.
+-		return RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_STORAGE_BIT;
++		return RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_STORAGE_BIT |
++				RD::TEXTURE_USAGE_CAN_COPY_TO_BIT; // 3D MSAA resolves into the target when the scene is drawn there directly.
+ 	}
+ }
+ 
+diff --git a/servers/rendering/renderer_scene_cull.cpp b/servers/rendering/renderer_scene_cull.cpp
+index e959bb4..c2bb2da 100644
+--- a/servers/rendering/renderer_scene_cull.cpp
++++ b/servers/rendering/renderer_scene_cull.cpp
+@@ -213,6 +213,13 @@ void RendererSceneCull::camera_draws_unsaturated_alpha(RID p_camera) {
+ 	}
+ }
+ 
++void RendererSceneCull::camera_draws_colors(RID p_camera, bool p_display_colors) {
++	const Camera *camera = camera_owner.get_or_null(p_camera);
++	if (camera) {
++		scene_render->add_color_layers(camera->visible_layers, p_display_colors);
++	}
++}
++
+ void RendererSceneCull::camera_set_environment(RID p_camera, RID p_env) {
+ 	Camera *camera = camera_owner.get_or_null(p_camera);
+ 	ERR_FAIL_NULL(camera);
+diff --git a/servers/rendering/renderer_scene_cull.h b/servers/rendering/renderer_scene_cull.h
+index 2aff7ad..aa89841 100644
+--- a/servers/rendering/renderer_scene_cull.h
++++ b/servers/rendering/renderer_scene_cull.h
+@@ -126,6 +126,7 @@ public:
+ 	virtual void camera_set_transform(RID p_camera, const Transform3D &p_transform);
+ 	virtual void camera_set_cull_mask(RID p_camera, uint32_t p_layers);
+ 	virtual void camera_draws_unsaturated_alpha(RID p_camera);
++	virtual void camera_draws_colors(RID p_camera, bool p_display_colors);
+ 	virtual void camera_set_environment(RID p_camera, RID p_env);
+ 	virtual void camera_set_camera_attributes(RID p_camera, RID p_attributes);
+ 	virtual void camera_set_compositor(RID p_camera, RID p_compositor);
+diff --git a/servers/rendering/renderer_scene_render.h b/servers/rendering/renderer_scene_render.h
+index 063f4a1..d3e6f26 100644
+--- a/servers/rendering/renderer_scene_render.h
++++ b/servers/rendering/renderer_scene_render.h
+@@ -349,6 +349,9 @@ public:
+ 	virtual void set_time(double p_time, double p_step) = 0;
+ 	// Layers whose transparent surfaces are drawn by a viewport with viewport_set_saturate_each_blend off (only Forward+ reads it).
+ 	virtual void add_unsaturated_alpha_layers(uint32_t p_layers) {}
++	// Layers drawn by a viewport that has display colors (viewport_set_use_display_colors) or, with false, by one that has not
++	// (only Forward+ reads it). Not called while no viewport asks for display colors.
++	virtual void add_color_layers(uint32_t p_layers, bool p_display_colors) {}
+ 
+ 	virtual void set_debug_draw_mode(RSE::ViewportDebugDraw p_debug_draw) = 0;
+ 
+diff --git a/servers/rendering/renderer_viewport.cpp b/servers/rendering/renderer_viewport.cpp
+index c53f114..f467cc7 100644
+--- a/servers/rendering/renderer_viewport.cpp
++++ b/servers/rendering/renderer_viewport.cpp
+@@ -408,6 +408,7 @@ void RendererViewport::_draw_viewport(Viewport *p_viewport) {
+ 		//wants to draw 3D but there is no render buffer, create
+ 		p_viewport->render_buffers = RSG::scene->render_buffers_create();
+ 		p_viewport->render_buffers->set_saturate_each_blend(p_viewport->saturate_each_blend);
++		p_viewport->render_buffers->set_use_display_colors(p_viewport->use_display_colors);
+ 
+ 		_configure_3d_render_buffers(p_viewport);
+ 	}
+@@ -841,6 +842,12 @@ void RendererViewport::draw_viewports(bool p_swap_buffers) {
+ 			RSG::scene->camera_draws_unsaturated_alpha(vp->camera);
+ 		}
+ 
++		if (display_colors_used && vp->camera.is_valid()) {
++			// As above, for the pipelines of the opaque surfaces: they differ by the format of the color buffer.
++			const bool display_colors = vp->render_buffers.is_valid() ? vp->render_buffers->has_display_colors() : vp->use_display_colors;
++			RSG::scene->camera_draws_colors(vp->camera, display_colors);
++		}
++
+ 		if (vp->update_mode == RSE::VIEWPORT_UPDATE_DISABLED) {
+ 			continue;
+ 		}
+@@ -1399,6 +1406,10 @@ void RendererViewport::viewport_set_transparent_background(RID p_viewport, bool
+ 
+ 	RSG::texture_storage->render_target_set_transparent(viewport->render_target, p_enabled);
+ 	viewport->transparent_bg = p_enabled;
++
++	if (viewport->render_buffers.is_valid() && viewport->render_buffers->has_display_colors()) {
++		_configure_3d_render_buffers(viewport); // The scene may be drawn into the target's texture, which is a new one now.
++	}
+ }
+ 
+ void RendererViewport::viewport_set_global_canvas_transform(RID p_viewport, const Transform2D &p_transform) {
+@@ -1443,6 +1454,10 @@ void RendererViewport::viewport_set_msaa_2d(RID p_viewport, RSE::ViewportMSAA p_
+ 	}
+ 	viewport->msaa_2d = p_msaa;
+ 	RSG::texture_storage->render_target_set_msaa(viewport->render_target, p_msaa);
++
++	if (viewport->render_buffers.is_valid() && viewport->render_buffers->has_display_colors()) {
++		_configure_3d_render_buffers(viewport); // As for a transparent background.
++	}
+ }
+ 
+ void RendererViewport::viewport_set_msaa_3d(RID p_viewport, RSE::ViewportMSAA p_msaa) {
+@@ -1548,6 +1563,22 @@ void RendererViewport::viewport_set_saturate_each_blend(RID p_viewport, bool p_e
+ 	}
+ }
+ 
++void RendererViewport::viewport_set_use_display_colors(RID p_viewport, bool p_enable) {
++	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
++	ERR_FAIL_NULL(viewport);
++
++	if (viewport->use_display_colors == p_enable) {
++		return;
++	}
++
++	viewport->use_display_colors = p_enable;
++	display_colors_used |= p_enable;
++	if (viewport->render_buffers.is_valid()) {
++		viewport->render_buffers->set_use_display_colors(p_enable);
++		_configure_3d_render_buffers(viewport);
++	}
++}
++
+ void RendererViewport::viewport_set_force_motion_vectors(RID p_viewport, bool p_force_motion_vectors) {
+ 	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+ 	ERR_FAIL_NULL(viewport);
+diff --git a/servers/rendering/renderer_viewport.h b/servers/rendering/renderer_viewport.h
+index dc7f0bc..e37bd3c 100644
+--- a/servers/rendering/renderer_viewport.h
++++ b/servers/rendering/renderer_viewport.h
+@@ -74,6 +74,7 @@ public:
+ 		bool use_pathtracing = true;
+ 		bool use_debanding = false;
+ 		bool saturate_each_blend = true;
++		bool use_display_colors = false;
+ 		bool force_motion_vectors = false;
+ 
+ 		String debug_name;
+@@ -174,6 +175,7 @@ public:
+ 			screen_space_aa = RSE::VIEWPORT_SCREEN_SPACE_AA_DISABLED;
+ 			use_debanding = false;
+ 			saturate_each_blend = true;
++			use_display_colors = false;
+ 			use_occlusion_culling = false;
+ 			occlusion_buffer_dirty = true;
+ 
+@@ -194,6 +196,7 @@ public:
+ 	HashMap<String, RID> timestamp_vp_map;
+ 
+ 	uint64_t draw_viewports_pass = 0;
++	bool display_colors_used = false; // Some viewport asked for display colors since the start.
+ 
+ 	mutable RID_Owner<Viewport, true> viewport_owner;
+ 
+@@ -289,6 +292,7 @@ public:
+ 	bool viewport_get_use_pathtracing(RID p_viewport) const;
+ 	void viewport_set_use_debanding(RID p_viewport, bool p_use_debanding);
+ 	void viewport_set_saturate_each_blend(RID p_viewport, bool p_enable);
++	void viewport_set_use_display_colors(RID p_viewport, bool p_enable);
+ 	void viewport_set_force_motion_vectors(RID p_viewport, bool p_force_motion_vectors);
+ 	void viewport_set_use_occlusion_culling(RID p_viewport, bool p_use_occlusion_culling);
+ 	void viewport_set_occlusion_rays_per_thread(int p_rays_per_thread);
+diff --git a/servers/rendering/rendering_method.h b/servers/rendering/rendering_method.h
+index 8b9c8e6..6754344 100644
+--- a/servers/rendering/rendering_method.h
++++ b/servers/rendering/rendering_method.h
+@@ -58,6 +58,7 @@ public:
+ 	virtual void camera_set_transform(RID p_camera, const Transform3D &p_transform) = 0;
+ 	virtual void camera_set_cull_mask(RID p_camera, uint32_t p_layers) = 0;
+ 	virtual void camera_draws_unsaturated_alpha(RID p_camera) = 0;
++	virtual void camera_draws_colors(RID p_camera, bool p_display_colors) = 0;
+ 	virtual void camera_set_environment(RID p_camera, RID p_env) = 0;
+ 	virtual void camera_set_camera_attributes(RID p_camera, RID p_attributes) = 0;
+ 	virtual void camera_set_compositor(RID p_camera, RID p_compositor) = 0;
+diff --git a/servers/rendering/rendering_server.cpp b/servers/rendering/rendering_server.cpp
+index c9bb876..47b2c3b 100644
+--- a/servers/rendering/rendering_server.cpp
++++ b/servers/rendering/rendering_server.cpp
+@@ -2935,6 +2935,7 @@ void RenderingServer::_bind_methods() {
+ 	ClassDB::bind_method(D_METHOD("viewport_set_use_pathtracing", "viewport", "enable"), &RenderingServer::viewport_set_use_pathtracing);
+ 	ClassDB::bind_method(D_METHOD("viewport_set_use_debanding", "viewport", "enable"), &RenderingServer::viewport_set_use_debanding);
+ 	ClassDB::bind_method(D_METHOD("viewport_set_saturate_each_blend", "viewport", "enable"), &RenderingServer::viewport_set_saturate_each_blend);
++	ClassDB::bind_method(D_METHOD("viewport_set_use_display_colors", "viewport", "enable"), &RenderingServer::viewport_set_use_display_colors);
+ 	ClassDB::bind_method(D_METHOD("viewport_set_use_occlusion_culling", "viewport", "enable"), &RenderingServer::viewport_set_use_occlusion_culling);
+ 	ClassDB::bind_method(D_METHOD("viewport_set_occlusion_rays_per_thread", "rays_per_thread"), &RenderingServer::viewport_set_occlusion_rays_per_thread);
+ 	ClassDB::bind_method(D_METHOD("viewport_set_occlusion_culling_build_quality", "quality"), &RenderingServer::viewport_set_occlusion_culling_build_quality);
+diff --git a/servers/rendering/rendering_server.h b/servers/rendering/rendering_server.h
+index 2f75d73..2386380 100644
+--- a/servers/rendering/rendering_server.h
++++ b/servers/rendering/rendering_server.h
+@@ -620,6 +620,7 @@ public:
+ 
+ 	virtual void viewport_set_use_debanding(RID p_viewport, bool p_use_debanding) = 0;
+ 	virtual void viewport_set_saturate_each_blend(RID p_viewport, bool p_enable) = 0;
++	virtual void viewport_set_use_display_colors(RID p_viewport, bool p_enable) = 0;
+ 
+ 	virtual void viewport_set_force_motion_vectors(RID p_viewport, bool p_force_motion_vectors) = 0;
+ 	// Prefixes this viewport's GPU marker labels (see --gpu-markers).
+diff --git a/servers/rendering/rendering_server_default.h b/servers/rendering/rendering_server_default.h
+index 47487f6..2cec803 100644
+--- a/servers/rendering/rendering_server_default.h
++++ b/servers/rendering/rendering_server_default.h
+@@ -827,6 +827,7 @@ public:
+ 	FUNC2(viewport_set_use_pathtracing, RID, bool)
+ 	FUNC2(viewport_set_use_debanding, RID, bool)
+ 	FUNC2(viewport_set_saturate_each_blend, RID, bool)
++	FUNC2(viewport_set_use_display_colors, RID, bool)
+ 	FUNC2(viewport_set_force_motion_vectors, RID, bool)
+ 	FUNC2(viewport_set_debug_name, RID, const String &)
+ 	FUNC2(viewport_set_use_occlusion_culling, RID, bool)
+diff --git a/servers/rendering/storage/render_scene_buffers.h b/servers/rendering/storage/render_scene_buffers.h
+index 59cd5e0..6322807 100644
+--- a/servers/rendering/storage/render_scene_buffers.h
++++ b/servers/rendering/storage/render_scene_buffers.h
+@@ -116,4 +116,9 @@ public:
+ 	virtual void set_use_debanding(bool p_use_debanding) = 0;
+ 	// rendering/transparency/saturate_each_blend for this viewport (only Forward+ reads it).
+ 	virtual void set_saturate_each_blend(bool p_enable) {}
++
++	// RenderingServer.viewport_set_use_display_colors, set before configure(). The buffers may have to go without: the second
++	// tells what they were configured with (only Forward+ has them).
++	virtual void set_use_display_colors(bool p_enable) {}
++	virtual bool has_display_colors() const { return false; }
+ };
+-- 
+2.56.1
+

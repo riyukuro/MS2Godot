@@ -454,6 +454,7 @@ public sealed partial class RemotePoses : Node
                 if (s.Player != null) baked++;
                 continue;
             }
+            if (s.Pc.StunPausedNow) { s.BegunAt += delta; continue; }   // its blend waits too (Quiet)
             if (swaps >= SwapsPerFrame || now < s.RetryAt) continue;
             // one swap a frame at least; a further one only while the frame's swaps so far took under SwapBudgetMs, so a
             // swap over the budget is the frame's last (the census's swap_steps and swap_worst show a swap's cost)
@@ -477,22 +478,17 @@ public sealed partial class RemotePoses : Node
 
     bool Quiet(Slot s, double now)
     {
-        var p = s.Pc.Anim;
-        float speed = Math.Max(Math.Abs(p.GetPlayingSpeed()), 0.05f);
+        float speed = Math.Max(Math.Abs((float)s.Pc.AnimState.Speed), 0.05f);
         return now - s.BegunAt >= Math.Max(0.15, s.BegunBlend / speed + 0.1);
     }
 
     /// <summary>A posed player's frame: the clip's clock state, its AnimationPlayer followed, the hung bones set.</summary>
     void Follow(Slot s, double now)
     {
-        var p = s.Pc.Anim;
-        float speed = p.GetPlayingSpeed();
-        if (s.MirrorDue || speed != s.SeenSpeed || (s.ResyncFrames > 0 && --s.ResyncFrames == 0) || now >= s.NextResync)
-        {
-            float fade = s.MirrorDue ? s.MirrorFade : 0f;
-            s.MirrorDue = false;
-            if (!MirrorNow(s, now, fade)) { Unbake(s); return; }
-        }
+        // a paused body stands, also in the middle of a blend; what it was given meanwhile starts with the resume
+        bool paused = s.Pc.StunPausedNow;
+        s.Player.Pause(paused, now);
+        if (!paused && !Mirrored(s, now)) return;
         var at = s.Visual.GlobalTransform;
         s.Player.Place(at.Origin, at.Basis.Column0.Length());
         if (s.Skel.GetChildCount() != s.SkelChildren && !ScanAttachments(s)) { Unbake(s); return; }
@@ -504,11 +500,25 @@ public sealed partial class RemotePoses : Node
         }
     }
 
+    /// <summary>The pose takes over what changed on the AnimationPlayer; false when it cannot (the body is on the skeleton again).</summary>
+    bool Mirrored(Slot s, double now)
+    {
+        var at = s.Pc.AnimState;
+        float speed = (float)at.Speed;
+        if (s.MirrorDue || speed != s.SeenSpeed || (s.ResyncFrames > 0 && --s.ResyncFrames == 0) || now >= s.NextResync)
+        {
+            float fade = s.MirrorDue ? s.MirrorFade : 0f;
+            s.MirrorDue = false;
+            if (!MirrorNow(s, at, now, fade)) { Unbake(s); return false; }
+        }
+        return true;
+    }
+
     /// <summary>The pose takes the AnimationPlayer's clip, position, speed and play state; a blend of
     /// <paramref name="blend"/> seconds of the player's (its SpeedScale's time) into a new clip. False when the player
     /// is on a clip the engine lacks or has none. During a BLEND's hold the source fading out plays on at its speed
     /// (<see cref="BakedPlayer.Mirror"/>'s held), as the skeleton route's blend list plays it.</summary>
-    bool MirrorNow(Slot s, double now, float blend)
+    bool MirrorNow(Slot s, in PlayerState at, double now, float blend)
     {
         var p = s.Pc.Anim;
         string key = s.Key ??= p.AssignedAnimation;
@@ -524,7 +534,7 @@ public sealed partial class RemotePoses : Node
                 _ => AnimBake.LoopHold,
             };
         }
-        if (!s.Player.Follow(p, seq, loop, ref s.SeenSpeed, now, blend)) return false;
+        if (!s.Player.Follow(p, at, seq, loop, ref s.SeenSpeed, now, blend)) return false;
         s.NextResync = now + ResyncEvery;
         return true;
     }
@@ -628,8 +638,9 @@ public sealed partial class RemotePoses : Node
         s.Body = body;
         Lap(6, ref tl);
         if (s.Left.Of == body.Bake) s.Player.Stand(s.Left.Poses);
-        s.SeenSpeed = p.GetPlayingSpeed();
-        if (!MirrorNow(s, AnimClock.Now, 0f)) { Unbake(s); return false; }
+        var clock = s.Pc.AnimState;
+        s.SeenSpeed = (float)clock.Speed;
+        if (!MirrorNow(s, clock, AnimClock.Now, 0f)) { Unbake(s); return false; }
         Lap(7, ref tl);
         s.Face?.Restore();
         Lap(8, ref tl);

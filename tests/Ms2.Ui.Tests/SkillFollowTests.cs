@@ -1,3 +1,4 @@
+using Ms2.Tests;
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Ui.Skills;
@@ -34,12 +35,12 @@ public class SkillFollowTests
     }
 
     /// <summary>Attack_01_A's combo keys in the body xml (inputcombo 0.2, combo 0.3, selfinputcombo 0.4, selfcombo 0.6).</summary>
-    static readonly SkillFollow.ComboKeys Attack01 = Keys((0.2f, SkillFollow.ComboKey.InputCombo), (0.3f, SkillFollow.ComboKey.Combo),
+    static readonly ComboKeyWalk Attack01 = Keys((0.2f, SkillFollow.ComboKey.InputCombo), (0.3f, SkillFollow.ComboKey.Combo),
         (0.4f, SkillFollow.ComboKey.SelfInput), (0.6f, SkillFollow.ComboKey.SelfCombo));
 
-    static SkillFollow.ComboKeys Keys(params (float t, SkillFollow.ComboKey k)[] keys)
+    static ComboKeyWalk Keys(params (float t, SkillFollow.ComboKey k)[] keys)
     {
-        var c = new SkillFollow.ComboKeys();
+        var c = new ComboKeyWalk();
         foreach (var (t, k) in keys) c.Add(t, k);
         return c;
     }
@@ -210,7 +211,6 @@ public class SkillFollowTests
             {
                 var w = default(SkillFollow.Window);
                 Attack01.Advance(ref w, -1, i * 0.001, true);
-                Attack01.Next(-1, i * 0.001);
                 SkillFollow.MayFollow(r, r.Skill, w, false, ref chain);
                 SkillFollow.ChainsNow(r, r.Skill, chain, w, false);
             }
@@ -235,7 +235,7 @@ public class SkillFollowTests
         Assert.That(s.MoveType is not (2 or 3), Is.True, "stateAttr moveType 2 / 3 read the move input (stateskill.cpp:642)");
         var x = Ms2.Formats.Text.PackXml.Read(packs, "Resource/Model/Character", "female/female.xml");   // KMS2_DEV has a BOM
         var seq = x.Root!.Elements().First(e => string.Equals(e.Name.LocalName, m.SequenceName, StringComparison.OrdinalIgnoreCase));
-        var keys = new SkillFollow.ComboKeys();
+        var keys = new ComboKeyWalk();
         keys.Set(TextKeys(seq), m.SelfInputCombo);
         float selfInput = seq.Elements("key").Where(k => (string)k.Attribute("text") == m.SelfInputCombo)
             .Select(k => float.Parse((string)k.Attribute("time")!, System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(-1).First();
@@ -272,7 +272,7 @@ public class SkillFollowTests
     public void EveryKeyOfANameCountsSoASecondWindowReopens()
     {
         // each text key is its own event: a second inputcombo after endInputCombo opens the window again
-        var k = new SkillFollow.ComboKeys();
+        var k = new ComboKeyWalk();
         k.Set(new List<(double, string)> { (0.3, "inputcombo"), (0.1, "inputcombo"), (0.2, "endInputCombo"), (0.5, "move0") }, null);
         Assert.That(k.Count, Is.EqualTo(3));
         var w = default(SkillFollow.Window);
@@ -286,14 +286,10 @@ public class SkillFollowTests
     }
 
     [Test]
-    public void TheComboKeysComeInTimeOrderAndTellTheChainKeys()
+    public void TheComboKeysTellTheChainKeys()
     {
-        // the HUD reads the keys one time at a time (Next), so a point before a chain key fires first; Advance is true at an
-        // accepted combo or a selfcombo, where TextKeyEvent calls FUN_1417ef4a0 (:1004, :1027)
+        // true at an accepted combo or a selfcombo, where TextKeyEvent calls FUN_1417ef4a0 (:1004, :1027)
         var k = Keys((0.6f, SkillFollow.ComboKey.SelfCombo), (0.2f, SkillFollow.ComboKey.InputCombo), (0.3f, SkillFollow.ComboKey.Combo));
-        Assert.That(k.Next(-1, 1), Is.EqualTo(0.2f));
-        Assert.That(k.Next(0.2f, 1), Is.EqualTo(0.3f));
-        Assert.That(k.Next(0.3f, 0.5), Is.EqualTo(-1));
         var w = default(SkillFollow.Window);
         Assert.That(k.Advance(ref w, -1, 0.2f, true), Is.False);
         Assert.That(k.Advance(ref w, 0.2f, 0.3f, false), Is.False, "a combo key CanChainCombo refuses");
@@ -364,7 +360,7 @@ public class SkillFollowTests
             foreach (var seq in x.Root!.Elements())
             {
                 var keys = TextKeys(seq);
-                var k = new SkillFollow.ComboKeys();
+                var k = new ComboKeyWalk();
                 k.Set(keys, null);
                 int n = keys.Count(t => SkillFollow.ComboKeys.Classify(t.text, null) != null);
                 Assert.That(k.Count, Is.EqualTo(n), seq.Name.LocalName);

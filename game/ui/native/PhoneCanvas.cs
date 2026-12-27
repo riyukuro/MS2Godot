@@ -345,7 +345,16 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
 
     void DrawInside(DrawLayer l, PhonePart p, Vector2 at)
     {
-        foreach (var i in p.Icons) DrawIcon(l, i.Name, i.Box, i.Color, at, i.Cut);
+        foreach (var i in p.Icons)
+        {
+            if (i.WhenRead && As3View.PackImage(i.Name) is { } entry && !assets.ImageReady(entry, true))
+            {
+                if (!unread.Contains(entry)) unread.Add(entry);
+                Wake();
+                continue;
+            }
+            DrawIcon(l, i.Name, i.Box, i.Color, at, i.Cut);
+        }
         foreach (var t in p.Texts) Ink.Draw(l.Id, t, at, oversampling);
     }
 
@@ -468,6 +477,26 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
     bool soon;
     int iconsSeen;
 
+    // pictures on other parts the readers have not finished, and what they had read when these were last looked for
+    readonly List<string> unread = new();
+    int unreadSeen;
+
+    void LookForReadPictures()
+    {
+        if (unread.Count == 0 || unreadSeen == assets.ImagesRead) return;
+        unreadSeen = assets.ImagesRead;
+        bool came = false;
+        for (int i = unread.Count - 1; i >= 0; i--)
+        {
+            if (!assets.ImageReady(unread[i], true)) continue;
+            unread.RemoveAt(i);
+            came = true;
+        }
+        if (!came) return;
+        foreach (var v in views) window.Mark(v.Area);
+        window.Settle();
+    }
+
     void LookForReadIcons()
     {
         if (!soon || iconsSeen == assets.ImagesRead) return;
@@ -489,12 +518,13 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         }
     }
 
-    protected override bool Moves => late || ahead || soon;
+    protected override bool Moves => late || ahead || soon || unread.Count > 0;
 
     protected override void Move(double delta)
     {
         if (ahead) DrawAhead();
         LookForReadIcons();
+        LookForReadPictures();
         if (!late || (lateTime += delta) < LateStep) return;
         lateTime = 0;
         bool came = false;

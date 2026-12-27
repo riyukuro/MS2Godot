@@ -24,6 +24,30 @@ public class WindowFitTests
         Assert.That(at.Bottom, Is.LessThanOrEqualTo(area.Bottom + 1f));
     }
 
+    /// <summary>A window that comes by itself: at the upper edge in the middle, pushed aside or down by what stands there, then smaller,
+    /// and never low on the screen.</summary>
+    [Test]
+    public void ATalkFindsAPlaceAtTheUpperEdge()
+    {
+        var area = new FitBox(100, 20, 2000, 1000);
+        var talk = new FitBox(661, 652, 600, 230);
+        FitBox? Place(float least, params FitBox[] taken) => WindowFit.Upper(talk, area, taken, 10, 2f, least)?.Of(talk);
+        void Stands(FitBox? at, float x, float y, float w)
+        {
+            Assert.That(at, Is.Not.Null);
+            Assert.That((at.Value.X, at.Value.Y, at.Value.W), Is.EqualTo((x, y, w)).Using<(float, float, float)>((a, b) => Math.Abs(a.Item1 - b.Item1) < 1 && Math.Abs(a.Item2 - b.Item2) < 1 && Math.Abs(a.Item3 - b.Item3) < 1));
+        }
+        Stands(Place(1.5f), 500, 20, 1200);
+        Stands(Place(1.5f, new FitBox(100, 20, 600, 200)), 710, 20, 1200);                               // beside a part at the left
+        Stands(Place(1.5f, new FitBox(900, 20, 400, 80)), 500, 110, 1200);                               // under a boss's bar
+        var small = Place(1.5f, new FitBox(100, 20, 600, 900), new FitBox(1700, 20, 400, 900));     // between two: smaller
+        Assert.That(small.Value.W, Is.InRange(900f, 980f));
+        Assert.That(small.Value.X, Is.GreaterThanOrEqualTo(710f));
+        Assert.That(small.Value.Right, Is.LessThanOrEqualTo(1690f));
+        Assert.That(Place(1.8f, new FitBox(100, 20, 600, 900), new FitBox(1700, 20, 400, 900)), Is.Null, "not that small");
+        Assert.That(Place(1.5f, new FitBox(100, 20, 2000, 500)), Is.Null, "only the lower part is free");
+    }
+
     /// <summary>A box among others gets the largest place that is clear of them, at the right of equal ones, and none where nothing is left.</summary>
     [Test]
     public void ABoxFindsTheLargestClearPlace()

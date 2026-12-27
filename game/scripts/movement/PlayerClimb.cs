@@ -27,7 +27,9 @@ public partial class Player
     long climbEp;                    // m_spRec->m_nEp (FUN_1417df430); 0 for the climb skill's level 1 in the data
     Func<bool> ownClimbUsableFn;     // OwnClimbUsable once, so a frame allocates no delegate
     bool OwnClimbUsable() => OwnSkillUse(climbSkill);
-    bool climbAltUp, climbAltSide, climbUpLanded;
+    bool climbAltUp, climbAltSide;
+    bool climbUpLanding;   // the playing sequence passed its "upLanding" key and no step has taken it yet
+    const string ClimbUpLandingKey = "upLanding";
     float climbInputT, climbHangT, climbDownTime;
     Vector2 climbInput;
 
@@ -205,7 +207,6 @@ public partial class Player
         climbAltUp = climbAltSide = false;
         climbInputT = 0;
         climbHangT = 0;
-        climbUpLanded = false;
         // TakeDown goes down until its sequence has ended: the blend, the sequence and three of the original's frames (the start, the
         // end seen in the next frame, the state's one), 104.8 units. Kept as that way whatever the frame rate: it decides whether the
         // hands stay under the top (90 over the feet) or over it, where the hang finds no wall and lets go
@@ -438,12 +439,12 @@ public partial class Player
     /// <summary>TextKeyEvent ("upLanding") and EndOfSequence of the climb sequences.</summary>
     void ClimbSequenceEvents(float dt)
     {
-        if (csub == ClimbSub.OverTop && !climbUpLanded && CurrentAnim == Anims?.Name(Act.ClimbUpLand))
+        if (csub == ClimbSub.OverTop && climbUpLanding && CurrentAnim == Anims?.Name(Act.ClimbUpLand))
         {
-            float k = Anims.TextKey(CurrentAnim, "upLanding");
-            if (k >= 0 && Anim.CurrentAnimationPosition >= k) { climbUpLanded = true; ClimbMove(Forward * 2f, dt); }
+            climbUpLanding = false;
+            ClimbMove(Forward * 2f, dt);
         }
-        if (Anims == null || Anim.IsPlaying()) { endedT = 0; return; }
+        if (Anims == null || !bodyKeys.Ended) return;
         string cur = CurrentAnim;
         if (cur == Anims.Name(Act.ClimbLUp) || cur == Anims.Name(Act.ClimbRUp))
         {
@@ -456,7 +457,7 @@ public partial class Player
             climbRestart = climbInput.Y != 0;
         }
         else if (cur == Anims.Name(Act.ClimbLCenter) || cur == Anims.Name(Act.ClimbRCenter)) climbRestart = climbInput.X != 0;
-        else if (!SequenceEnded(dt)) return;   // the takes and the landings, which no key holds on
+        else if (!SequenceEnded(MoveConfig.LadderCycleGap)) return;   // the takes and the landings, which no key holds on
         else if (cur == Anims.Name(Act.ClimbUpLand) && csub == ClimbSub.OverTop) ClimbOverTop();
         else if (cur == Anims.Name(Act.ClimbUpTake) && csub == ClimbSub.TakeUp) csub = ClimbSub.Hang;
         else if (cur == Anims.Name(Act.ClimbDownTake) && csub == ClimbSub.TakeDown) csub = ClimbSub.Hang;

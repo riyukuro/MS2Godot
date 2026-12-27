@@ -1830,6 +1830,24 @@ public class GameOptionTests
         Assert.That(h.Controller.GetUserData("getTooltip", new object[] { "m_other" }), Is.Null);
     }
 
+    /// <summary>The HDR option's hover text: the game's own, then our line about its cost, all of it inside its field.</summary>
+    [Test]
+    [GameData]
+    public void TheHdrTooltipSaysWhatItCosts()
+    {
+        var (h, _) = Load(0);
+        const string game = "The game's own words about the light.";
+        string cost = Ms2.Formats.World.OwnWords.Of("Costs graphics time, more on older graphics cards.");
+        h.Player.Translate = k => k == "$s_gameoption_tooltip_hdr" ? game : null;
+        var d = h.Controller.GetUserData("getTooltip", new object[] { "m_hdr" });
+        Assert.That(d["optionDesc"], Is.EqualTo(game + "\n" + cost));
+        Assert.That(h.Controller.GetUserData("getTooltip", new object[] { "m_shimmer" })["optionDesc"], Is.EqualTo("$s_gameoption_tooltip_shimmer"));
+        var field = TooltipTests.TextFields(TooltipTests.DrawStage(d).Stage).Single(t => t.Text.Contains(cost));
+        Assert.That(field.Text, Does.StartWith(game));
+        TestContext.WriteLine($"text {field.textWidth}x{field.textHeight} in {field.width}x{field.height}");
+        Assert.That(field.textHeight, Is.LessThanOrEqualTo(field.height));
+    }
+
     /// <summary>The Graphics page's rows below the scroll pane take no mouse hits: the pane (m_container) is clipped by a
     /// timeline clip-depth mask, which decides the hits for the children up to its clip depth (CalcDisplayListHitTestMaskArray
     /// 0x1425fbff0). Before, the hidden rows under m_apply / m_ok took the mouse (the weapon effect row's tooltip showed over

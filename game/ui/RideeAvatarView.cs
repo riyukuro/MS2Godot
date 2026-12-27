@@ -52,7 +52,7 @@ public sealed partial class RideeAvatarView : Node
     public override void _Ready()
     {
         if (mount == null) return;
-        mount.PlaySequence("Idle_A");
+        mount.StandIdle();
         string loop = mount.Data.LoopEffect;
         if (string.IsNullOrEmpty(loop)) return;
         var fx = Effects = new WindowEffects(packs, spec);

@@ -1888,11 +1888,10 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
                 // the ground effects of a step or a landing play whether or not there is a sound bank (CGroundEffectDataManager::
                 // PlayEffects inserts the effect files through CEffectService, groundeffectdata.cpp:275-305); the bank adds the sounds
                 var ground = new GroundEffectTable(p => { try { return System.Text.Encoding.UTF8.GetString(packs.Read("Xml", p)); } catch { return null; } });
-                a.Footsteps = new FootstepSounds(null, ground, player);
+                a.Footsteps = new FootstepSounds(a, ground, player);
                 a.AddChild(a.Footsteps);
             }
             if (!a.Open(dataDir, packs)) return a;
-            if (a.Footsteps != null) a.Footsteps.Library = a.library;
             a.PlayFieldBgm(FieldBgm(packs, fieldName));
             FadeInEnvironmentSounds();
             a.Ambient = new AmbientSounds(a.library);
@@ -2234,8 +2233,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// The own PC's step and landing sounds on the field's grounds, decoded ahead (<see cref="Predecode"/>) so its first step
     /// or jump on a ground does not decode in that frame: every MapAttribute the field's entities name, and "default" (a
     /// shape without an entity, <see cref="FootstepSounds.Ground"/>), each ground's every action and effect file
-    /// (<see cref="GroundEffectTable.SoundsOfGrounds"/>). The entities are read and the ground files parsed on a pool thread;
-    /// <see cref="FootstepSounds"/> takes the streams from here (<see cref="TryPredecoded"/>).
+    /// (<see cref="GroundEffectTable.SoundsOfGrounds"/>). The entities are read and the ground files parsed on a pool thread.
     /// </summary>
     void PredecodeFootsteps(Ms2.Formats.World.FieldMap map)
     {
@@ -2248,15 +2246,6 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
                 if (e.Get("MapAttribute") is { Length: > 0 } m) grounds.Add(m);
             table.SoundsOfGrounds(grounds, into, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         });
-    }
-
-    /// <summary>A step's clip <see cref="Predecode"/> read: the stream <see cref="FootstepSounds"/> makes itself (no fade-in,
-    /// no loop), else false.</summary>
-    internal bool TryPredecoded(SoundClip clip, out (AudioStreamWav Wav, StereoChannels Stereo) sound)
-    {
-        sound = default;
-        int fade = clip.Event?.FadeIn ?? 0;
-        return fade <= 0 && !clip.Loops && decoded.TryGetValue((clip.Name, fade, false), out sound);
     }
 
     int ownFilesQueued;
@@ -2526,10 +2515,6 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         foreach (var clip in waves)
             if (clip != null) PredecodeOne(clip, (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops));
     }
-
-    /// <summary>A clip a play decoded on the main thread before <see cref="PredecodeWork"/> came to it: the reader skips it
-    /// (the main thread keeps the play's own stream).</summary>
-    internal void PlayedFirst(SoundClip clip, int fadeIn, bool loops) => AddPlayedFirst((clip.Name, fadeIn, loops));
 
     /// <summary><paramref name="clip"/>'s decoded sound, with <paramref name="keep"/> kept for the clip's next play.</summary>
     (AudioStreamWav Wav, StereoChannels Stereo) EventSound(SoundClip clip, bool keep)

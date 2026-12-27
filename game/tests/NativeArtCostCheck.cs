@@ -6,6 +6,7 @@ using Godot;
 using Ms2.Formats.Pack;
 using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Launch;
 using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
@@ -33,6 +34,7 @@ public partial class NativeArtCostCheck : Node
         ("exp bar", ExpBarCanvas.MovieOf(false), ExpBarCanvas.AskExp, 185),
         ("prestige bar", ExpBarCanvas.MovieOf(true), ExpBarCanvas.AskPrestige, 255),
         ("kill counter", KillCountCanvas.Movie, KillCountCanvas.Ask, 760),
+        ("random coupon", RandomCouponCanvas.Movie, RandomCouponCanvas.Ask, 3000),
         ("cast bar", CastBarCanvas.Movie, CastBarCanvas.Ask, 260),
         ("system lines", SystemTextCanvas.Movie, SystemTextCanvas.Ask, 2200),
         ("announcement", TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, 30),
@@ -45,6 +47,12 @@ public partial class NativeArtCostCheck : Node
         ("skill", SkillCanvas.Movie, SkillCanvas.Ask, 4400),
         ("item tooltip", "CommonTooltip", ItemTooltipCanvas.Ask, 230),
         ("npc talk", TalkCanvas.Movie, TalkCanvas.Ask, 1800),
+        ("small npc talk", PopupTalkCanvas.Movie, PopupTalkCanvas.Ask, 330),
+        ("npc talk at the side", SidePopupCanvas.Movie, SidePopupCanvas.Ask, 1000),
+        ("chapter page", ChapterBookCanvas.Movie, ChapterBookCanvas.Ask, 1150),
+        ("quest post box", QuestPostCanvas.Movie, QuestPostCanvas.Ask, 200),
+        ("guide", GuideCanvas.Movie, GuideCanvas.Ask, 800),
+        ("event widget", EventWidgetCanvas.Movie, EventWidgetCanvas.Ask, 250),
         ("bank", StoreCanvas.BankMovie, StoreCanvas.AskBank, 750),
         ("storage cube", StoreCanvas.CubeMovie, StoreCanvas.AskCube, 560),
         ("shop", ShopCanvas.Movie, ShopCanvas.Ask, 4900),
@@ -59,7 +67,12 @@ public partial class NativeArtCostCheck : Node
         ("dismantle", BreakCanvas.DismantleMovie, BreakCanvas.AskDismantle, 1800),
         ("donation", BreakCanvas.DonationMovie, BreakCanvas.AskDonation, 800),
         ("item merge", MergeCanvas.Movie, MergeCanvas.Ask, 2100),
+        ("select box", SelectBoxCanvas.Movie, SelectBoxCanvas.Ask, 500), ("box stack", MultiOpenCanvas.Movie, MultiOpenCanvas.Ask, 300), ("item preview", PreviewCanvas.Movie, PreviewCanvas.Ask, 580),
+        .. Enumerable.Range(1, 4).Select(static look => ("capsule machine " + look, CapsuleCanvas.Movie, (Action<NativePictures>)(p => CapsuleCanvas.Ask(p, look)), 4700)),
+        ("lullu box", OpenBoxArt.LulluMovie, static p => LulluCanvas.AskLullu(p, "default"), 2700), ("pet box", OpenBoxArt.PetMovie, LulluCanvas.AskPet, 3800),
         .. ScrollPlan.All.Select(static plan => ("scroll " + plan.Kind + (plan == ScrollPlan.Alone ? " alone" : ""), plan.Movie, (Action<NativePictures>)(p => ScrollCanvas.Ask(p, plan)), 700)),
+        ("score gauge", ScoreGaugeCanvas.Movie, ScoreGaugeCanvas.Ask, 30), ("duel bar", DuelBarCanvas.Movie, DuelBarCanvas.Ask, 185), ("shield bar", ShieldBarCanvas.Movie, ShieldBarCanvas.Ask, 310),
+        .. new[] { DamageMeterCanvas.PartyMovie, DamageMeterCanvas.OwnMovie, DamageMeterCanvas.ChaosMovie }.Select(static movie => ("meter " + movie, movie, (Action<NativePictures>)(p => DamageMeterCanvas.Ask(movie, p)), 335)),
         ("black market", BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, 4900),
         ("quest journal", QuestCanvas.Movie, QuestCanvas.Ask, 1350),
         ("trophies", AchieveCanvas.Movie, AchieveCanvas.Ask, 1480),
@@ -67,6 +80,9 @@ public partial class NativeArtCostCheck : Node
         ("adventure level", AdventureLevelCanvas.Movie, AdventureLevelCanvas.Ask, 900),
         ("abilities", CharacterAbilityCanvas.Movie, CharacterAbilityCanvas.Ask, 590),
         ("masteries", MasteryCanvas.Movie, MasteryCanvas.Ask, 1420),
+        ("meret market", MeratMarketCanvas.Movie, MeratMarketCanvas.Ask, 4000),
+        ("meret bill", MarketBillCanvas.Movie, MarketBillCanvas.Ask, 1850),
+        ("cash shop", CashShopCanvas.Movie, CashShopCanvas.Ask, 1750),
         ("level-up guide", LevelUpGuideCanvas.Movie, LevelUpGuideCanvas.Ask, 1500),
         ("story quests", LearningQuestCanvas.Movie, LearningQuestCanvas.Ask, 1500),
         ("level-up rewards", LevelUpPackageCanvas.Movie, LevelUpPackageCanvas.Ask, 1500),
@@ -104,7 +120,18 @@ public partial class NativeArtCostCheck : Node
         ("phone chat", ChatCanvas.Movie, PhoneChatCanvas.Ask, 800),
         ("message box", MessageBoxCanvas.Movie, MessageBoxCanvas.Ask, 5000),
         ("phone chat button", PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, 20),
+        ("login", LoginCanvas.Movie, LoginCanvas.Ask, 180),
+        ("new account", RegisterCanvas.Movie, RegisterCanvas.Ask, 150),
+        ("new account button", RegisterButtonCanvas.Movie, RegisterButtonCanvas.Ask, 110),
+        ("login title", SceneTitleCanvas.Movie, SceneTitleCanvas.Ask, 2500),
+        ("banner", BannerCanvas.Movie, BannerCanvas.Ask, 15),
+        ("mail note", MailNoteCanvas.Movie, MailNoteCanvas.Ask, 470),
         ("server list", ServerCanvas.Movie, ServerCanvas.Ask, 920),
+        ("character list", CharacterListCanvas.Movie, CharacterListCanvas.Ask, 1500),
+        ("notice at the character list", LoginNoticeCanvas.Movie, LoginNoticeCanvas.Ask, 2000),
+        ("film of the creation", GuideMovieCanvas.Movie, GuideMovieCanvas.Ask, 1100),
+        ("job page of the creation", JobChoiceCanvas.Movie, JobChoiceCanvas.Ask, 9000),
+        ("look page of the creation", CreateCanvas.Movie, CreateCanvas.Ask, 9000),
         ("server list boxes", ServerCanvas.BoxMovie, ServerCanvas.AskBoxes, 30),
         ("name signs", NameSignArt.Movie, NameSignArt.Ask, 100),
         ("health bars", HpBarArt.Movie, HpBarArt.Ask, 100),
@@ -155,6 +182,7 @@ public partial class NativeArtCostCheck : Node
         var again = Time(() => pics.Prepare(ask));
         int remade = pics.Flattened - flattened;
         var made = pics.Made.ToArray();
+        if (remade > 0) { ask(pics); GD.Print($"native art cost: {movie}: not laid out ahead: {string.Join(", ", pics.Late.Distinct())}"); }
         return ($"layouts {read.Kb:0} KB {read.Ms:0.0} ms, pictures {first.Kb:0} KB {first.Ms:0.0} ms, again {again.Kb:0} KB and {remade} made again; "
             + $"{made.Length} pictures, {made.Sum(p => p.Picture.Quads.Count)} pieces, {pics.AtlasFiles().Count} atlases", first.Kb, remade, made.Length > 0 || pics.AtlasFiles().Count > 0);
     }

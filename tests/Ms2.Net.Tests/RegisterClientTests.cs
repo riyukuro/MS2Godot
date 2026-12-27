@@ -30,11 +30,11 @@ public class RegisterClientTests {
     /// </summary>
     internal static async Task<(RegisterAnswer Answer, List<(ushort Op, byte[] Body)> Sent)> Ask(ExtensionSet? offer, Func<FakeServer, byte[]> answer,
         string address = null, System.Net.Http.HttpClient http = null, bool gms2 = false, int timeoutMs = 10000,
-        bool webOnly = false, Action<ExtensionSet> heard = null) {
+        string webBefore = null, Action<ExtensionSet, string> heard = null) {
         var srv = new FakeServer(1, 2, gms2, offer);
         var l = new TcpListener(IPAddress.Loopback, 0); l.Start();
         try {
-            var asking = RegisterClient.AskAsync("127.0.0.1", ((IPEndPoint) l.LocalEndpoint).Port, Id, "KR", Password, Machine, http, timeoutMs: timeoutMs, webOnly: webOnly, heard: heard);
+            var asking = RegisterClient.AskAsync("127.0.0.1", ((IPEndPoint) l.LocalEndpoint).Port, Id, "KR", Password, Machine, http, timeoutMs: timeoutMs, webBefore: webBefore, heard: heard);
             using var client = await l.AcceptTcpClientAsync();
             var s = client.GetStream();
             await s.WriteAsync(srv.HelloFrame);
@@ -110,15 +110,25 @@ public class RegisterClientTests {
 
     // a server that had the web login and does not offer it now: the hello may have been changed on the way
     [Test] public async Task WithoutTheWebLoginTheServerHadNoPasswordGoesOut() {
-        var (answer, sent) = await Ask(Registers, srv => AnswerFrame(srv, 0), webOnly: true);
-        Assert.That(answer.Status, Is.EqualTo(RegisterStatus.Failed));
-        Assert.That(sent, Is.Empty);
+        var heard = new List<(ExtensionSet, string)>();
+        var held = Assert.ThrowsAsync<PasswordHeldException>(() => Ask(Registers, srv => AnswerFrame(srv, 0), webBefore: "", heard: (e, web) => heard.Add((e, web))));
+        Assert.That(held.MovedTo, Is.Null);
+        Assert.That(heard, Is.EqualTo(new[] { (Registers, "") }), "the player is asked with the server's newest word known");
+        var (answer, sent) = await Ask(Registers, srv => AnswerFrame(srv, 0));
+        Assert.That((answer.Status, sent.Count), Is.EqualTo((RegisterStatus.Made, 1)), "after a yes it goes in the packet");
+    }
+
+    // the https address came over the open game connection
+    [Test] public void WithAnotherHttpsHostThanBeforeNoPasswordGoesOut() {
+        var held = Assert.ThrowsAsync<PasswordHeldException>(() => Ask(ExtensionSet.Of(ServerExtension.WebLogin, ServerExtension.Register), null,
+            "https://other.example.test/login/register", webBefore: "login.example.test"));
+        Assert.That(held.MovedTo, Is.EqualTo("other.example.test"));
     }
 
     [Test] public async Task TheHelloOfTheRequestIsHeard([Values] bool stock) {
-        var heard = new List<ExtensionSet>();
-        await Ask(stock ? null : Registers, srv => AnswerFrame(srv, 1), heard: heard.Add);
-        Assert.That(heard, Is.EqualTo(new[] { stock ? ExtensionSet.Empty : Registers }));
+        var heard = new List<(ExtensionSet, string)>();
+        await Ask(stock ? null : Registers, srv => AnswerFrame(srv, 1), heard: (e, web) => heard.Add((e, web)));
+        Assert.That(heard, Is.EqualTo(new[] { (stock ? ExtensionSet.Empty : Registers, "") }));
     }
 
     [Test] public async Task AConnectionThatEndsWithoutAnAnswerIsAFailure() {

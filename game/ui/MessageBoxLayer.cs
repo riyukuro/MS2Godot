@@ -3,6 +3,7 @@ using Ms2.Formats.Pack;
 using Ms2.Formats.World;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Ui;
 
@@ -82,6 +83,7 @@ public partial class MessageBoxLayer : CanvasLayer
         controller = new MessageBoxController { PlaySound = Ms2.Ui.UiSound.PlayName };   // PlaySystemSound (the box's sound, dialog_close)
         controller.ShowBannerAdvertising = () => OpenBannerAdvertising();   // UIMessageBox::FUN_1419f8ec0 (uimessagebox.cpp:747)
         controller.HideBannerAdvertising = ReleaseBannerAdvertising;        // UIMessageBox::ResetAfterClose (uimessagebox.cpp:775)
+        bannerArt.Start(assets);
         controller.GameExit += () => GameExit?.Invoke();
         controller.ForceLoginReturn += () => ForceLoginReturn?.Invoke();
         controller.UnlockCash = () => UnlockCash?.Invoke();
@@ -224,14 +226,42 @@ public partial class MessageBoxLayer : CanvasLayer
     /// <summary>Releases one show reference on UIBannerAdvertisingDialog (UIBannerAdvertisingDialog::FUN_1410312d0).</summary>
     public void ReleaseBannerAdvertising() => bannerAdvertising?.ReleaseHide();
 
+    readonly DrawnArt bannerArt = new(BannerCanvas.Movie, BannerCanvas.Ask);
+
     void ShowBannerAdvertisingMovie()
     {
         if (bannerAdvertisingMovie != null || bannerAdvertising == null || layerAssets == null || layerModel == null) return;
         var root = GetTree()?.Root ?? layerRoot;
         if (root == null) return;
-        bannerAdvertisingMovie = new MovieDialog(layerAssets, bannerAdvertising, layerModel, ScreenMode.PixelSize(root));
+        bannerAdvertisingMovie = NewBanner(bannerAdvertising, bannerArt, layerAssets, layerModel, root, ShowBannerAnew);
         AddChild(bannerAdvertisingMovie);
         bannerAdvertisingView = bannerAdvertisingMovie.View;
+    }
+
+    /// <summary>The banner's view: drawn by the engine, else the movie. <paramref name="again"/> opens it once more when a part turns out to be missing.</summary>
+    internal static MovieDialog NewBanner(BannerAdvertisingDialogController c, DrawnArt art, UiAssets assets, UiModel model, Window window, Action again)
+    {
+        c.Native = null;
+        var size = ScreenMode.PixelSize(window);
+        if (art.Take(assets) is not { } pictures) return new MovieDialog(assets, c, model, size);
+        BannerHost host;
+        if (PhoneUi.Chosen(window))
+        {
+            var screen = PhoneUi.ScreenOf(window);
+            host = new BannerHost(c, BannerWindow.PhoneScale(screen.Width, screen.Height), screen.Right, screen.Bottom);
+        }
+        else host = new BannerHost(c);
+        var m = new MovieDialog(assets, c, model, size, native: host);
+        m.View.ShowNative(new BannerCanvas(host, assets, pictures, m.View.ResolveImage, what => { art.Refuse(what); again(); }));
+        return m;
+    }
+
+    /// <summary>The banner that is up opens once more, drawn the way that is chosen now.</summary>
+    void ShowBannerAnew()
+    {
+        if (bannerAdvertisingMovie == null) return;
+        CloseBannerAdvertisingMovie();
+        ShowBannerAdvertisingMovie();
     }
 
     void CloseBannerAdvertisingMovie()

@@ -361,6 +361,22 @@ Tablets, computers and "Original windows" keep the original's.
 
 The note of a first start about the interface size has the sizes for fingers on a phone too (`res://tests/phone_first_start.tscn`).
 
+## The character list and the creation on a phone
+
+Every window between the server list and the game has a page (`PhoneCharacterListWindow`, `PhoneLoginNoticeWindow`, `PhoneJobChoiceWindow`,
+`PhoneCreateWindow`, `PhoneGuideMovieWindow`). The characters stand in the free middle; the pages keep to the sides.
+
+- The character list: a tap on a row selects it and shows the character, the big button starts the game. Nothing starts by a second tap.
+- Deletion asks before it begins and again at its end. While it waits, its row counts down and has the button that takes the character back.
+- The jobs: a tap shows the job with its film and text, the big button takes it. A job that cannot be made is grey.
+- The looks: the categories, below them the pictures and the colors of the one that is open, large enough for a finger. A hair style or
+  an accessory that can be changed has its sliders and places on a panel of its own.
+- The name is asked in the message box; the phone's keyboard opens by a tap on its line. A name that is refused leaves the look as it is.
+- The back key closes the film; without it, it leads from the looks to the jobs and from the jobs to the list.
+- Not on the pages: the health advice of the Korean version and the picture of the job beside the character's name.
+
+`res://tests/lobby_windows.tscn` opens all of them, in both forms (`--phone`), with `--part list,notice,job,film,create`.
+
 ## Trying it at a desktop
 
 Set "On-screen controls" to On. The mouse then is one finger. A key press or a game pad hides the controls, and the

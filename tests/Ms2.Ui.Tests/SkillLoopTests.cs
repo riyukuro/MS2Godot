@@ -1,3 +1,4 @@
+using Ms2.Tests;
 using Ms2.Ui.Skills;
 using NUnit.Framework;
 
@@ -243,19 +244,6 @@ public class SkillLoopTests
     }
 
     [Test]
-    public void ALongFrameAcrossTheLoopEndReachesTheLoopEndBeforeAPointAfterIt()
-    {
-        // the text keys reach TextKeyEvent in time order: a frame from 0.9 to 1.6 crossing loopend (1.0) and a point (1.2) gives
-        // the loopend first; the loop's seek back then keeps the point from firing (HudScene's TickOwnAttacks)
-        Assert.That(SkillLoop.NextTextKey(0.9, 1.6, 0.5, -1, 1.2, -1, 1.0), Is.EqualTo(1.0));
-        Assert.That(SkillLoop.NextTextKey(1.0, 1.6, 0.5, -1, 1.2, -1, 1.0), Is.EqualTo(1.2));
-        Assert.That(SkillLoop.NextTextKey(1.2, 1.6, 0.5, -1, 1.2, -1, 1.0), Is.EqualTo(-1));
-        // keys at one time give that time once; none past the frame's end
-        Assert.That(SkillLoop.NextTextKey(0, 0.6, 0.5, 0.5, 0.5, 0.7, -1), Is.EqualTo(0.5));
-        Assert.That(SkillLoop.NextTextKey(0.5, 0.6, 0.5, 0.5, 0.5, 0.7, -1), Is.EqualTo(-1));
-    }
-
-    [Test]
     public void TheChargeTickOutlivesTheEnterAndOnlyAnExitToAnotherStateClearsIt()
     {
         // a 1 s loop whose loopend came 100 ms late leaves the charge tick at 50 (:912-913, ClampedElapsedAfter16ms)
@@ -281,7 +269,7 @@ public class SkillLoopTests
         // AnimActivated (:767-768): each key's tick is the state's start tick plus its time at the state's speed in ms
         Assert.That(SkillLoop.KeyTick(1000, 0.3f, 1.1f), Is.EqualTo(1272u));
         Assert.That(SkillLoop.KeyTick(1000, 0.6f, 1f), Is.EqualTo(1600u));
-        var keys = new SkillFollow.ComboKeys();
+        var keys = new ComboKeyWalk();
         keys.Add(0.3f, SkillFollow.ComboKey.Combo);
         keys.Add(0.6f, SkillFollow.ComboKey.SelfCombo);
         var w = default(SkillFollow.Window);
@@ -327,7 +315,6 @@ public class SkillLoopTests
                 l.Reset();
                 l.LeaveSkillState();
                 l.Loop = false;
-                SkillLoop.NextTextKey(0.9, 1.6, 0.5, -1, 1.2, -1, 1.0);
             }
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }

@@ -194,6 +194,8 @@ public sealed class PhoneMeasure
             free.Clear();
             foreach (var s in parts)
                 if (s.Part.Kind is PhoneKind.Button or PhoneKind.Tab or PhoneKind.Slot && s.Part.Look != PhoneLook.None) free.Add((s.Part, new Rect2(s.Box.X, s.Box.Y, s.Box.W, s.Box.H)));
+                // the frame around a chosen field reaches out of it, towards the line below
+                else if (s.Part.Kind == PhoneKind.Field && s.Part.Chosen) free.Add((s.Part, new Rect2(s.Box.X, s.Box.Y, s.Box.W, s.Box.H).Grow(m.Rim)));
                 else if (s.Part.Kind == PhoneKind.Text) foreach (var t in s.Part.Texts)
                     if (!string.IsNullOrWhiteSpace(t.Text)) free.Add((s.Part, ink.Where(t with { X = t.X + s.Dx, Y = t.Y + s.Dy }).Box));
             // a line the list cuts is not measured, but what is seen of it is not the next one's
@@ -280,7 +282,7 @@ public sealed class PhoneMeasure
         if (button && p.Look != PhoneLook.None) { Buttons++; Body(s); }
         if (p.Chosen) Ring(s);
         if (p.Kind == PhoneKind.Slot) InSlot(s);
-        if (button || p.Tap != null && p.Look != PhoneLook.None)
+        if (button || (p.Tap != null || p.Press != null) && p.Look != PhoneLook.None)
         {
             if (box.W < m.Tap || box.H < m.Tap) Fault(a, NameOf(p), $"{box.W}x{box.H} is less than 7 mm ({m.Tap})");
             var on = box.Moved(corner.X, corner.Y);
@@ -310,6 +312,8 @@ public sealed class PhoneMeasure
                 continue;
             }
             if (!PhoneArt.Owns(i.Name) || (i.Name == PhoneIcon.Fill && i != p.Icons[0] && p.Icons[0].Box.Has(i.Box))) continue;
+            // a line struck through a text has the colour of its letters, which begin right over and under it
+            if (i.Name == PhoneIcon.Fill && i.Box.H < m.Gap / 2 && p.Texts.Any(t => Math.Abs(t.Y - i.Box.Y - i.Box.H / 2.0) <= i.Box.H)) continue;
             Pictures++;
             // what a fill stands in - a slot's frame, a chosen card's ring - may be a few pixels away
             var clear = Between(s, i.Name == PhoneIcon.Fill ? Common(room, at.Less(-3)) : room, at.X, at.Y, at.Right, at.Bottom);
@@ -743,8 +747,8 @@ public sealed class PhoneMeasure
 
     bool Row(int right, PhoneRect part)
     {
-        var row = window.Bar.Parts.Where(p => p.Kind == PhoneKind.Button && p.Name != "close" && p.Look != PhoneLook.None && p.Box.Right <= right).Select(p => p.Box).OrderBy(b => b.X).ToArray();
-        if (row.Length < 3 || row[^1].Right != right || !row.Contains(part)) return false;
+        var row = window.Bar.Parts.Where(p => p.Kind is PhoneKind.Button or PhoneKind.Field && p.Name != "close" && p.Look != PhoneLook.None && p.Box.Right <= right).Select(p => p.Box).OrderBy(b => b.X).ToArray();
+        if (row.Length < 2 || row[^1].Right != right || !row.Contains(part)) return false;
         for (int i = 1; i < row.Length; i++) if (row[i].X - row[i - 1].Right != m.Gap || Math.Abs(row[i].W - row[0].W) > 1) return false;
         return true;
     }
@@ -753,7 +757,7 @@ public sealed class PhoneMeasure
     {
         bool found = false;
         foreach (var b in window.Bar.Parts.Where(p => p.Kind is PhoneKind.Field or PhoneKind.Button && p.Look != PhoneLook.None && p.Box.X >= x && p.Box.Right <= area.Right
-            && !window.Bar.Parts.Any(o => o.Kind == PhoneKind.Field && o != p && o.Box.X <= p.Box.X && o.Box.Right >= p.Box.Right)).Select(p => p.Box).OrderBy(b => b.X))
+            && !window.Bar.Parts.Any(o => o.Kind == PhoneKind.Field && o.Look != PhoneLook.None && o != p && o.Box.X <= p.Box.X && o.Box.Right >= p.Box.Right)).Select(p => p.Box).OrderBy(b => b.X))
         {
             if (b.X != x) return false;
             found |= b == part;

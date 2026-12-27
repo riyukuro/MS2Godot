@@ -16,7 +16,6 @@ public partial class Player
     static readonly System.Collections.Generic.HashSet<string> MissingTriggerEmotions = new(System.StringComparer.OrdinalIgnoreCase);
     /// <summary>The body/name pairs logged as missing so far (the scene check).</summary>
     internal static int MissingTriggerEmotionsLogged => MissingTriggerEmotions.Count;
-    double triggerEmotionLeft = -1;   // seconds until the played sequence ends (its EndOfSequence); below 0 none plays
 
     /// <summary>The state's m_nFlag while it runs (State::vfunc_16 of the current state).</summary>
     public bool TriggerEmotionWeapons => State == MoveState.TriggerEmotion && triggerEmotion.Flag != 0;
@@ -46,8 +45,8 @@ public partial class Player
         PlayTriggerEmotion(first);
     }
 
-    /// <summary>PCBase::PlayAnimation (@0x14166dd20, pcbase.cpp:1521-1527) of a body sequence by name; the time to its end
-    /// is kept for EndOfSequence. A name the body has no sequence for plays nothing (CAnimationManager::PlayAnimation returns
+    /// <summary>PCBase::PlayAnimation (@0x14166dd20, pcbase.cpp:1521-1527) of a body sequence by name.
+    /// A name the body has no sequence for plays nothing (CAnimationManager::PlayAnimation returns
     /// false on an invalid sequence id, animationmanager.cpp:238-244) and the body keeps the sequence it plays. Every body
     /// sequence registers END_OF_SEQUENCE (animationcallbackmanager.cpp:163-164, 345-346) and CStateManager::OnEndOfSequence
     /// (statemanager.cpp:510-514) hands any sequence's end to the running state, so the playing one's next end runs
@@ -55,7 +54,6 @@ public partial class Player
     /// find shows up; the trigger data names two the bodies lack (Hello_A, Emotion_Surprise_A).</summary>
     void PlayTriggerEmotion(string name)
     {
-        triggerEmotionLeft = -1;
         if (Mount != null) { PlayMountTriggerEmotion(Mount, name); return; }
         if (string.IsNullOrEmpty(name) || Anims == null || Anim == null) return;
         string key = Anims.Sequence(name);
@@ -63,11 +61,9 @@ public partial class Player
         {
             if (MissingTriggerEmotions.Add($"{Anims.BodyDir}/{name}"))
                 Godot.GD.PushWarning($"trigger emotion: the {Anims.BodyDir} body has no sequence \"{name}\" ({Ms2.Formats.Model.BodySequences.Entry(Anims.BodyDir, name)}); the playing sequence's end moves the state on");
-            triggerEmotionLeft = PlayingSequenceLeft(Anim);
             return;
         }
         PlaySequence(key, 1f, restart: true);
-        triggerEmotionLeft = Anim.GetAnimation(key).Length + System.Math.Max(blendHold, 0f);
     }
 
     /// <summary>The ridee's PlayAnimation of the name (stateemotionidle.cpp:410-414, 446-457 with m_pOwner the ridee) on the
@@ -81,32 +77,17 @@ public partial class Player
         {
             if (MissingTriggerEmotions.Add($"{m.KfmEntry}/{name}"))
                 Godot.GD.PushWarning($"trigger emotion: the mount kfm {m.KfmEntry} has no sequence \"{name}\"; the playing sequence's end moves the state on");
-            triggerEmotionLeft = PlayingSequenceLeft(m.Anim);
             return;
         }
         m.PlayCast(key, 1f);
-        triggerEmotionLeft = m.Length(key);
-    }
-
-    /// <summary>The seconds until the sequence the player plays reaches its end (its "end" text key, which a looped sequence
-    /// passes each cycle); -1 when none plays, as a clamped sequence already past its end raises no more ends.</summary>
-    static double PlayingSequenceLeft(Godot.AnimationPlayer a)
-    {
-        if (a == null || !a.IsPlaying() || string.IsNullOrEmpty(a.CurrentAnimation)) return -1;
-        double len = a.CurrentAnimationLength, speed = System.Math.Abs(a.GetPlayingSpeed());
-        if (len <= 0 || speed <= 0) return -1;
-        double left = len - a.CurrentAnimationPosition;
-        return (left > 0 ? left : len) / speed;
     }
 
     /// <summary>The state's frame: no move (vfunc_3 is empty). When the played sequence ends, EndOfSequence (@0x1417c47d0,
     /// stateemotionidle.cpp:431-460) plays the next name or goes back to StateIdle (vfunc_59(1)).</summary>
-    void TriggerEmotionUpdate(float dt)
+    void TriggerEmotionUpdate()
     {
         kVel = Godot.Vector3.Zero;
-        if (triggerEmotionLeft < 0) return;
-        triggerEmotionLeft -= dt;
-        if (triggerEmotionLeft > 0) return;
+        if (!(Mount != null ? Mount.Keys : bodyKeys).EndedNow) return;
         string next = triggerEmotion.EndOfSequence((long)(gameTime * 1000));
         if (next == null) { Enter(MoveState.Idle); return; }
         PlayTriggerEmotion(next);
@@ -116,6 +97,5 @@ public partial class Player
     void TriggerEmotionExit()
     {
         triggerEmotion.Leave();
-        triggerEmotionLeft = -1;
     }
 }

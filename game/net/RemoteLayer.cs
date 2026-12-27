@@ -908,6 +908,16 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     public Func<System.Numerics.Vector3?> OwnPosition { set => npcs.OwnPosition = value; }
     public Func<System.Numerics.Vector3?> PortalSummonTarget { set => npcs.PortalSummonTarget = value; }
 
+    /// <summary>The text keys the bodies' sequences threw in the AnimationPlayers' step of this frame (<see cref="BodyKeys"/>).</summary>
+    internal void TakeBodyKeys()
+    {
+        foreach (var r in users.Values)
+        {
+            r.Pc?.TakeKeys();
+            r.Ridee?.TakeKeys();
+        }
+    }
+
     public RemoteLayer(Field field, ModelBuilder mb, long selfCharacterId)
     {
         Name = "RemoteLayer";
@@ -922,6 +932,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         Gms2Data = Ms2.Ui.LobbyFeatures.RegionOf(packs) == 2;
         equip = new EquipApplier(packs, mb) { Palettes = new Look.ColorPalettes(packs), EnchantGlow = true, OwnerKind = Ms2.Audio.SoundMusicEffectState.CasterOtherPc };
         HookGearPrep();
+        AddChild(new BodyKeys(this) { Name = "BodyKeys", ProcessPriority = BodyKeys.Priority });
         if (RemotePoses.On) { AddChild(poses = new RemotePoses(packs)); equip.Posed = true; }
         var table = Ms2Godot.World.FieldContents.Npcs(packs);   // the string language, as every npc table user asks (NpcTable.For)
         Tracker.NpcLayoutOf = id => { var r = table.Find(id); return r == null ? default : new NpcLayout(r.IsBoss, r.HasDamagedHpBarTag); };

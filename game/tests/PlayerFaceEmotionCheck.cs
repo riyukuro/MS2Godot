@@ -51,7 +51,15 @@ public partial class PlayerFaceEmotionCheck : Node3D
         GD.Print($"player face emotion: face item {(visual.HasMeta(Ms2Godot.Look.FaceTexture.FaceItemMeta) ? (int)visual.GetMeta(Ms2Godot.Look.FaceTexture.FaceItemMeta) : 0)}, group {pc.FaceEmotion?.Group?.ItemCode ?? "none"}, FA mesh {(fa != null ? "found" : "missing")}");
     }
 
-    void Steps(int n) { for (int i = 0; i < n; i++) step.Invoke(pc, new object[] { (double)Dt }); }
+    // a frame: the step, then the body's animation, whose keys the next step takes
+    void Steps(int n)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            step.Invoke(pc, new object[] { (double)Dt });
+            if (pc.Anim != null && pc.Anim.IsPlaying()) pc.Anim.Advance(Dt);
+        }
+    }
 
     void Expect(bool ok, string what) { if (!ok) fails.Add(what); }
 
@@ -105,11 +113,13 @@ public partial class PlayerFaceEmotionCheck : Node3D
         if (angry != null)
         {
             pc.PlaySequence(angry, 1, true);
+            pc.Anim.Advance(Dt);   // the key is told by the body's animation; the idle state's step then plays its own sequence again
             Steps(1);
             Expect(string.Equals(fe.Current, "angry", System.StringComparison.OrdinalIgnoreCase) && Shown("base_tex") == Frame(fe.Current, 0),
                 $"emo_angry: {fe.Current}");
             pc.TriggerFace("Trigger_panic");
             pc.PlaySequence(angry, 1, true);
+            pc.Anim.Advance(Dt);
             Steps(1);
             Expect(fe.Current == "Trigger_panic", $"emo_angry while a trigger's face holds the keys off: {fe.Current}");
             pc.TriggerFace("");

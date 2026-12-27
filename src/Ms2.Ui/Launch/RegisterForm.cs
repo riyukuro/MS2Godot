@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ms2.Net;
 using Ms2.Net.Packets;
+using Ms2.Ui.Hud;
 
 namespace Ms2.Ui.Launch;
 
@@ -26,8 +27,12 @@ public sealed class RegisterForm
 
     // ---- the fields
 
-    /// <summary>How much the fields take: a longer text would be refused, and is not cut without a word.</summary>
-    public const int IdRoom = RegisterRules.MaxId, PasswordRoom = RegisterRules.MaxPassword;
+    /// <summary>The longest id and password: what the server takes, and never more than the login's own fields, or nobody could log in
+    /// with what was made here. A longer text stays in the field and is told, it is not cut without a word.</summary>
+    public const int IdRoom = RegisterRules.MaxId < LoginView.IdLength ? RegisterRules.MaxId : LoginView.IdLength,
+        PasswordRoom = RegisterRules.MaxPassword < LoginView.PasswordLength ? RegisterRules.MaxPassword : LoginView.PasswordLength;
+    /// <summary>What the text fields themselves hold at most.</summary>
+    public const int Longest = 128;
 
     public string Id { get; private set; } = "";
     public string Password { get; private set; } = "";
@@ -49,19 +54,25 @@ public sealed class RegisterForm
         Changed?.Invoke();
     }
 
-    /// <summary>A field is as the rules want it: for the mark beside it.</summary>
+    /// <summary>A field is as the rules want it.</summary>
     public bool Good(RegisterField field) => field switch
     {
         // each by itself: the other one is a text that breaks no rule
-        RegisterField.Id => RegisterRules.Check(Id, new string('.', RegisterRules.MinPassword)) == null,
-        RegisterField.Password => RegisterRules.Check(new string('-', RegisterRules.MinId), Password) == null && !string.Equals(Id, Password, StringComparison.OrdinalIgnoreCase),
+        RegisterField.Id => !TooLong(field) && RegisterRules.Check(Id, new string('.', RegisterRules.MinPassword)) == null,
+        RegisterField.Password => !TooLong(field) && RegisterRules.Check(new string('-', RegisterRules.MinId), Password) == null && !string.Equals(Id, Password, StringComparison.OrdinalIgnoreCase),
         RegisterField.Again => Again.Length > 0 && Again == Password,
         _ => false,
     };
 
+    /// <summary>The mark stands beside a field: as the rules want it, and the server has said nothing else about it.</summary>
+    public bool Marked(RegisterField field) => Done || (Good(field) && Wrong != field);
+
+    /// <summary>More than the rule's line under the field allows: the line says so by its colour.</summary>
+    public bool TooLong(RegisterField field) => field switch { RegisterField.Id => Id.Length > IdRoom, RegisterField.Password => Password.Length > PasswordRoom, _ => false };
+
     /// <summary>The rules, one line under each of the first two fields.</summary>
-    public string IdRule => Filled(RegisterText.IdRule, RegisterRules.MinId, RegisterRules.MaxId);
-    public string PasswordRule => Filled(RegisterText.PasswordRule, RegisterRules.MinPassword, RegisterRules.MaxPassword);
+    public string IdRule => Filled(RegisterText.IdRule, RegisterRules.MinId, IdRoom);
+    public string PasswordRule => Filled(RegisterText.PasswordRule, RegisterRules.MinPassword, PasswordRoom);
 
     // ---- the request
 
@@ -85,18 +96,30 @@ public sealed class RegisterForm
     internal async Task SubmitAsync()
     {
         if (Busy || Done || closed || Send == null) return;
-        if (RegisterRules.Check(Id, Password) is { } broken) { Tell(broken); return; }
+        if ((RegisterRules.Check(Id, Password) ?? LoginTakes()) is { } broken) { Tell(broken); return; }
         if (Again != Password) { Say(RegisterText.NotTheSame, RegisterField.Again); return; }
         Busy = true;
         Say(RegisterText.Sending, RegisterField.None);
         RegisterAnswer answer;
         try { answer = await Send(Id, Password, life.Token); }
+        catch (PasswordHeldException)       // the player was asked and does not want it sent
+        {
+            if (closed) return;
+            Busy = false;
+            (Note, Wrong) = ("", RegisterField.None);
+            Changed?.Invoke();
+            return;
+        }
         catch (Exception) { answer = new RegisterAnswer(RegisterStatus.Failed); }
         if (closed) return;
         Busy = false;
         Tell(answer);
         if (Done) Made?.Invoke(Id);
     }
+
+    /// <summary>What the server would take and the login's fields do not hold.</summary>
+    RegisterAnswer? LoginTakes() => TooLong(RegisterField.Id) ? new(RegisterStatus.NotAllowed, RegisterRule.IdLength, RegisterRules.MinId, IdRoom)
+        : TooLong(RegisterField.Password) ? new(RegisterStatus.NotAllowed, RegisterRule.PasswordLength, RegisterRules.MinPassword, PasswordRoom) : null;
 
     void Tell(RegisterAnswer answer)
     {
@@ -127,7 +150,8 @@ public sealed class RegisterForm
             RegisterRule.PasswordIsId => (RegisterText.PasswordIsId, RegisterField.Password),
             _ => (RegisterText.NotAllowed, RegisterField.Id),
         };
-        (Note, Wrong) = (Filled(key, answer.Min, answer.Max), field);
+        int room = answer.Rule switch { RegisterRule.IdLength => LoginView.IdLength, RegisterRule.PasswordLength => LoginView.PasswordLength, _ => int.MaxValue };
+        (Note, Wrong) = (Filled(key, answer.Min, Math.Min(answer.Max, room)), field);
         Changed?.Invoke();
     }
 
@@ -159,5 +183,18 @@ public static class RegisterText
         IdRule = P + "id_rule", PasswordRule = P + "password_rule", Sending = P + "sending", WasMade = P + "made", Taken = P + "taken",
         IdLength = P + "id_length", IdLetters = P + "id_letters", PasswordLength = P + "password_length", PasswordLetters = P + "password_letters",
         PasswordIsId = P + "password_is_id", NotTheSame = P + "not_the_same", NotAllowed = P + "not_allowed", Limited = P + "limited",
-        Closed = P + "closed", Failed = P + "failed";
+        Closed = P + "closed", Failed = P + "failed", Show = P + "show";
+
+    /// <summary>The question before a password goes out without the protection the server gave it before (<see cref="PasswordConsent"/>).</summary>
+    const string L = "$s_ms2godot_login_";
+    public const string PlainAsk = L + "plain_ask", MovedAsk = L + "moved_ask", PlainNo = L + "plain_no", PlainYes = L + "plain_yes";
+
+    /// <summary>That question: <paramref name="movedTo"/> is the other https host, null when the password would go unprotected; <paramref name="tables"/> has the
+    /// texts of the player's language.</summary>
+    public static string Question(string movedTo, bool streaming, Func<string, string> tables) => movedTo == null ? LaunchText.Of(PlainAsk, tables)
+        : string.Format(System.Globalization.CultureInfo.InvariantCulture, LaunchText.Of(MovedAsk, tables), Ms2.Formats.Options.StreamerMode.ServerAddress(EndOf(movedTo), streaming));
+
+    /// <summary>A long host by its end, which says whose it is.</summary>
+    static string EndOf(string host) => host.Length <= MostLetters ? host : "\u2026" + host[^(MostLetters - 1)..];
+    const int MostLetters = 40;
 }

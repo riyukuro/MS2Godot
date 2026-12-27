@@ -8,13 +8,17 @@ namespace Ms2Godot.World;
 /// Animated/KFM function cube entities (<c>MS2FunctionCubeKFM</c> and actor-preset function cubes,
 /// cubemapinformationservice_3.cpp:2619-2665, functioncubeobject.cpp:640-715).
 /// Excludes FittingDoll (<c>ControlType == 3 &amp;&amp; UiFunction == 2</c>) and InstallNPC (<c>ControlType == 0xb</c>).
-/// Ticks all animated function cubes via <see cref="AnimatedFunctionCubeTracker"/> in a flat list with 0 B/frame allocation;
-/// the node processes only while the tracker holds a cube or a placed cube turn (CubeTurns) is in flight.
+/// <see cref="AnimatedFunctionCubeTracker"/> holds their states; a move state ends with the "end" text key of its sequence.
+/// The node processes only while such a move, a placed cube turn (CubeTurns) or a scaling is in flight.
 /// </summary>
 public sealed partial class FieldCubes
 {
     readonly List<AnimatedNode> animNodes = new();
     readonly Dictionary<int, AnimatedNode> animByCell = new();
+    // the cubes in a move state; their sequences run by this node's time, seen or not
+    readonly List<AnimatedNode> moving = new();
+    KeyClocks moveClocks;
+    double moveNow;
     // KFM function cubes placed before the spawner was bound (BindSpawner backfills them)
     readonly Dictionary<int, Ms2.Net.Packets.CubeItemInfo> kfmWaiting = new();
     AnimatedFunctionCubeTracker animTracker;
@@ -32,6 +36,7 @@ public sealed partial class FieldCubes
         public int CellKey;
         public FieldNpcs.TriggerActor Actor;
         public AnimatedFunctionCubeTracker.Entry Entry;
+        public KeyTrack Keys;   // the text keys of a move state's sequence, null in a still state
         // the furniture bone asked for last (FieldCubes.Furniture.cs): its skeleton index, RootBone for the scene root,
         // -1 for none
         public string BoneName;
@@ -82,8 +87,6 @@ public sealed partial class FieldCubes
         animTracker = new AnimatedFunctionCubeTracker(cells.Functions);
         animTracker.SequenceChanged = OnAnimatedSequenceChanged;
         animTracker.EntryRemoved = e => RemoveAnimatedCube(e.CellKey);
-        animTracker.CountChanged = UpdateAnimatedProcess;
-        UpdateAnimatedProcess();
     }
 
     void DetachAnimatedTracker()
@@ -98,13 +101,16 @@ public sealed partial class FieldCubes
             var a = animNodes[i].Actor;
             if (a?.Root != null && IsInstanceValid(a.Root)) a.Root.QueueFree();
         }
+        for (int i = moving.Count - 1; i >= 0; i--) StopMove(moving[i]);
+        moveClocks?.Dispose();
+        moveClocks = null;
         animNodes.Clear();
         animByCell.Clear();
         kfmWaiting.Clear();
         UpdateAnimatedProcess();
     }
 
-    void UpdateAnimatedProcess() => SetProcess((animTracker != null && animTracker.Count > 0) || turns.Count > 0 || Scales.Count > 0);
+    void UpdateAnimatedProcess() => SetProcess(moving.Count > 0 || turns.Count > 0 || Scales.Count > 0);
 
     /// <summary>
     /// The KFM a function cube's actor loads (cubemapinformationservice_3.cpp:2636-2642): with an install preset the entity
@@ -154,21 +160,52 @@ public sealed partial class FieldCubes
     }
 
     /// <summary>vfunc_10 (functioncubeobject.cpp:646-651): the state's sequence plays forced (PlayAnimation(.., true)), so the
-    /// same name starts again; its length is how long a move state lasts before EndOfSequence (:742-758) takes it to its
-    /// still state. A sequence the actor cannot play ends the move at once, as a state without a sequence does (:638-643).</summary>
+    /// same name starts again; in a move state the "end" text key of the sequence is EndOfSequence (:742-758), which takes it to
+    /// its still state. A sequence the actor cannot play ends the move at once, as a state without a sequence does (:638-643).</summary>
     void PlaySequence(AnimatedNode node, AnimatedFunctionCubeTracker.Entry entry)
     {
         entry.NeedsPlay = false;
-        if (node.Actor.PlayAnimation(entry.Sequence, force: true))
-            entry.SequenceDuration = (float)node.Actor.SequenceLength;
-        else if (entry.IsTransition)
-            animTracker?.Complete(entry);
+        bool plays = node.Actor.PlayAnimation(entry.Sequence, force: true);
+        if (!entry.IsTransition) return;
+        if (!plays) { animTracker?.Complete(entry); return; }
+        node.Keys = new KeyTrack(moveClocks ??= new KeyClocks());
+        node.Keys.Play(node.Actor.SequenceKeys, moveNow);
+        moving.Add(node);
+        UpdateAnimatedProcess();
+    }
+
+    void StopMove(AnimatedNode node)
+    {
+        if (node.Keys == null) return;
+        node.Keys.Dispose();
+        node.Keys = null;
+        moving.Remove(node);
+        UpdateAnimatedProcess();
+    }
+
+    /// <summary>The time of the move states' sequences goes on; those that ended go to their still state.</summary>
+    void StepMoves(double delta)
+    {
+        moveNow += delta;
+        if (moveClocks.Step(moveNow) == 0) return;
+        for (int i = moving.Count - 1; i >= 0; i--)
+        {
+            if (i >= moving.Count) continue;   // the end of another one took it out
+            var node = moving[i];
+            if (!node.Keys.Any) continue;
+            bool ended = false;
+            foreach (var key in node.Keys.Take()) ended |= key.Text == SequenceKeys.EndText;
+            if (!ended) continue;
+            StopMove(node);
+            animTracker?.Complete(node.Entry);
+        }
     }
 
     void OnAnimatedSequenceChanged(AnimatedFunctionCubeTracker.Entry entry)
     {
         if (entry == null || !animByCell.TryGetValue(entry.CellKey, out var node)) return;
         node.Entry = entry;
+        StopMove(node);
         if (!string.IsNullOrEmpty(entry.Sequence)) PlaySequence(node, entry);
     }
 
@@ -192,6 +229,7 @@ public sealed partial class FieldCubes
     {
         kfmWaiting.Remove(key);
         if (!animByCell.Remove(key, out var node)) return;
+        StopMove(node);
         animNodes.Remove(node);
     }
 
@@ -209,7 +247,6 @@ public sealed partial class FieldCubes
             Scales.Update((float)(delta * 1000.0), applyScale ??= SizeAt);
             if (Scales.Count == 0) UpdateAnimatedProcess();
         }
-        if (animTracker == null || animTracker.Count == 0) return;
-        animTracker.Tick((float)delta);
+        if (moving.Count > 0) StepMoves(delta);
     }
 }

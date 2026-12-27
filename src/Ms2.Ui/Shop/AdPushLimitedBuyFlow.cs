@@ -29,8 +29,6 @@ public sealed class AdPushLimitedBuyFlow
     public Func<MeratPremiumProduct, long> SalePrice;
     /// <summary>Opens UIMarketBillDialog (0x4f17).</summary>
     public Action<MarketBillParam> OpenMarketBill;
-    /// <summary>True while UIMarketBillDialog is already open (prevents duplicate confirm dialogs on double-click).</summary>
-    public Func<bool> IsMarketBillOpen = () => false;
 
     // Server-authoritative balances (uicommon.cpp:1055-1165, FUN_1418ff110 / FUN_140ebc590).
     public Func<long> BlueBalance = () => 0;
@@ -117,7 +115,7 @@ public sealed class AdPushLimitedBuyFlow
         }
 
         // Branch B: open UIMarketBillDialog (0x4f17) for confirmation (uiadpushlimiteddialog.cpp:458-461 -> OpenBuyBill :752-790).
-        if (OpenMarketBill == null || IsMarketBillOpen()) return false;
+        if (OpenMarketBill == null) return false;
         if (!CanBuyPremium(prem)) return false;
         if (!CanAfford(payType, price)) return false;
 

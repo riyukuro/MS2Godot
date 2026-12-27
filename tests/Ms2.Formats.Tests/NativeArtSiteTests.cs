@@ -20,6 +20,8 @@ public class NativeArtSiteTests
         ["CastBarCanvas.Ask"] = "its dialog is made with the HUD, and the first cast shows it at once",
         ["SystemTextCanvas.Ask"] = "the field's name comes up with the first frames of a field",
         ["NoticeDialogCanvas.Ask"] = "the tab's handle stands at the edge from the first frame of a field",
+        ["GuideCanvas.Ask"] = "a tutorial's line may come with the first frames of a field",
+        ["EventWidgetCanvas.Ask"] = "the widgets of running events open as a field is entered",
         ["MinimapCanvas.Ask"] = "always shown",
         ["MainBarCanvas.AskBar"] = "always shown: values, slots and buttons",
         ["ExpBarCanvas.AskExp"] = "always shown",
@@ -47,15 +49,17 @@ public class NativeArtSiteTests
         ["ShieldSignArt.Ask"] = "always shown: the shield gauges over the heads of the player and the party",
         ["EpSignArt.Ask"] = "always shown: the stamina hexagon beside the own name",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
+        ["RandomCouponCanvas.Ask"] = "in play: the film of a random coupon, when the market opens that can show it",
     };
 
     /// <summary>The files that may flatten pictures: each makes them on a worker and counts them.</summary>
-    static readonly string[] Makers = { "ui/native/NativeWindowArt.cs", "ui/native/PhoneArt.cs", "ui/native/NativePictures.Later.cs" };
+    static readonly string[] Makers = { "ui/native/NativeWindowArt.cs", "ui/native/PhoneArt.cs", "ui/native/NativePictures.Later.cs", "ui/native/PictureFilm.cs" };
 
     /// <summary>An Ask that is no window's or part's own: it is called by another one, or a check scene's only.</summary>
     static readonly string[] Shared = { "RewardPainter.Ask", "TalkScenery.Ask", "MainInfoCanvas.Ask", "SlotRow.Ask", "MainBarCanvas.Ask", "PadCanvas.Ask", "MapPainter.Ask",
         "BoardCanvas.Ask", "BoardFilm.Ask", "SocketFilm.Ask", "LapenshardFilm.Ask", "BreakCanvas.Ask", "BreakFilm.Ask", "MergeFilm.Ask",
         "MergeCanvas.Ask", "ScrollCanvas.Ask", "NoticeFilm.Ask",
+        "OpenBoxArt.Ask", "PetCards.Ask", "PetCards.AskCards",
         "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask",
         "LevelUpGuideCanvas.Ask", "LearningQuestCanvas.Ask", "LevelUpPackageCanvas.Ask", "GameDictionaryCanvas.Ask", "FishingBookCanvas.Ask" };
 
@@ -91,18 +95,30 @@ public class NativeArtSiteTests
         Assert.That(later, Does.Contain("NativeWindowArt.CountWork("), "what is flattened for a sign that asks for it is counted");
     }
 
+    /// <summary>The login screen's moving picture is laid out outside a field, and counted all the same.</summary>
+    [Test]
+    public void TheMovingPictureIsCounted()
+    {
+        var film = Sources().Single(f => f.File == "ui/native/PictureFilm.cs").Text;
+        Assert.That(Regex.Matches(film, @"\bnew NativePictures\(").Count, Is.EqualTo(1));
+        Assert.That(film, Does.Contain("NativeWindowArt.CountWork("));
+    }
+
     /// <summary>Every window's and part's pictures have a cap in the cost check and are looked through by the census.</summary>
     [TestCase("NativeArtCostCheck.cs")]
     [TestCase("NativePictureCensusCheck.cs")]
     public void EveryAskHasARowInTheCheck(string check)
     {
         var asks = Sources().Where(s => s.File.StartsWith("ui/native/", StringComparison.Ordinal))
-            .SelectMany(s => Regex.Matches(s.Text, @"public static void (Ask\w*)\(NativePictures ").Select(m => $"{Path.GetFileName(s.File).Split('.')[0]}.{m.Groups[1].Value}"))
+            .SelectMany(s => Regex.Matches(s.Text, @"public static void (Ask\w*)\(NativePictures ").Select(m => $"{ClassAt(s.Text, m.Index)}.{m.Groups[1].Value}"))
             .Except(Shared).ToList();
         Assert.That(asks, Has.Count.GreaterThanOrEqualTo(19));
         var text = File.ReadAllText(Path.Combine(GameDir(), "tests", check));
         Assert.That(asks.Where(a => !Regex.IsMatch(text, $@"\b{Regex.Escape(a)}\b")), Is.Empty, $"no row in game/tests/{check}");
     }
+
+    /// <summary>The class of the file's top level that this place is in: a file can hold two canvases.</summary>
+    static string ClassAt(string text, int at) => Regex.Matches(text[..at], @"^\w[\w ]*\bclass (\w+)", RegexOptions.Multiline)[^1].Groups[1].Value;
 
     /// <summary>An icon the readers bring later is drawn by NativeWindowCanvas.LookForReadIcons, which asks the canvas what the slot shows: without
     /// ShownLook the slot stays without its icon until something else draws it.</summary>

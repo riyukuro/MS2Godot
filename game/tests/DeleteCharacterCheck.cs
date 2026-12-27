@@ -10,7 +10,12 @@ namespace Ms2Godot.Tests;
 /// `--`): log in (MS2_RETRY_ACCOUNT=user:password), then the comma-separated --steps in order, each on a character by name:
 /// <list type="bullet">
 /// <item>create:N: the list's Create, the job page's first job and the look page's Create with N.</item>
-/// <item>enter:N: N's row selected and started; the game shows N.</item>
+/// <item>enter:N: N's row selected and started; the game shows N. enter2:N: the same with Enter and the start button in one frame.</item>
+/// <item>move:N:BY: the list's arrow, BY rows up (-) or down; N is the one still selected.</item>
+/// <item>looks:SECONDS: on the look page one look after another for that long, then back to the list; what is held in memory before, with
+/// the page open, after each round and back on the list.</item>
+/// <item>halfway:N: creation opened up to the look page and left, N times, with the same figures.</item>
+/// <item>above:N:M: N stands over M on the list (the order kept from the run before).</item>
 /// <item>back: the system menu's character select back to the list.</item>
 /// <item>readmail: in the game, the mail list opened and its mails read one by one until none on the list is unread (the server's Read answer sets each one's read time).</item>
 /// <item>refused:N:KEY: the list's Delete, N typed in the box with its checkbox, OK; the client's box with common string
@@ -19,6 +24,9 @@ namespace Ms2Godot.Tests;
 /// <item>wait:N: the same for a character at or over CharacterDestroyDivisionLevel: N's row goes to the wait state with
 /// s_char_delete_waiting and the time left; the selection leaves it and selecting it is refused.</item>
 /// <item>cancel:N: the wait state's cancel button: N's row is back with no delete state.</item>
+/// <item>late:N: another character is picked, and once the list's window is gone for the map load N's delete is asked for: the answer is
+/// on the list that is built then.</item>
+/// <item>both:N: the delete and its cancel asked for in one frame: both go out, and N has no delete state.</item>
 /// <item>final:N: N's row in the ready state (its wait over), the final delete button and its box's OK: N leaves the list.</item>
 /// </list>
 /// A shot after each step into MS2_SHOTS (step&lt;i&gt;_&lt;kind&gt;_&lt;N&gt;.png). Quits with 0 when every step did what it says, else 1.
@@ -27,7 +35,7 @@ public partial class DeleteCharacterCheck : Node
 {
     public override void _Ready()
     {
-        GetTree().Root.Size = new Vector2I(1280, 720);
+        if (!OS.GetCmdlineUserArgs().Contains("--keep-size")) GetTree().Root.Size = new Vector2I(1280, 720);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new DeleteCharacterDriver());
         GameFlow.Start(GetTree());
     }
@@ -62,14 +70,28 @@ public partial class DeleteCharacterDriver : Node
 
     static string Sn(string name) => Session.List().Find(c => c.User.Name == name)?.User.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>The movie's row of character <paramref name="sn"/> (its renderer's data.charSN), -1 without one.</summary>
-    int MovieRow(string sn)
+    /// <summary>The list's row of character <paramref name="sn"/>, -1 without one: the native list's, else the movie's (its
+    /// renderer's data.charSN).</summary>
+    int RowOf(string sn)
     {
+        if (Dialog?.Native is { } own) return own.IndexOf(sn);
         if (Dialog?.Host is not { } h) return -1;
         for (int i = 0; i < 8; i++)
             if (h.Invoke(h.Entity, "getCharacterRenderer", i) is { } r && Ms2.Avm2.Rt.ToString(h.Get(h.Get(r, "data"), "charSN")) == sn) return i;
         return -1;
     }
+
+    /// <summary>How far row <paramref name="row"/>'s deletion is, as the list shows it.</summary>
+    CharacterDelete DeleteOf(int row)
+    {
+        if (Dialog.Native is { } own) return own.IsCharacter(row) ? own.Rows[row].Delete : CharacterDelete.None;
+        var r = Renderer(row);
+        // the final button stands inside m_delete and keeps its own mark while that is hidden
+        return !Visible(r, "m_delete") ? CharacterDelete.None : Visible(r, "m_finalDelete") ? CharacterDelete.Ready : CharacterDelete.Waiting;
+    }
+    string WaitText(int row) => Dialog.Native is { } own ? own.IsCharacter(row) ? own.Rows[row].Wait ?? "" : "" : DeleteLabel(Renderer(row));
+    void CancelDelete(int row) { if (Dialog.Native is { } own) own.CancelDelete(row); else Dialog.Host.Invoke(Renderer(row), "onClickCancelDelete", (object)null); }
+    void FinalDelete(int row) { if (Dialog.Native is { } own) own.FinalDelete(row); else Dialog.Host.Invoke(Renderer(row), "onClickFinalDelete", (object)null); }
 
     object Renderer(int row) => Dialog?.Host is { } h ? h.Invoke(h.Entity, "getCharacterRenderer", row) : null;
     bool Visible(object r, string member) => Dialog.Host.Get(r, member) is { } m && Ms2.Avm2.Rt.ToBoolean(Dialog.Host.Get(m, "visible"));
@@ -121,6 +143,42 @@ public partial class DeleteCharacterDriver : Node
         return ask;
     }
 
+    static CreateView Looks => Ui.Create.CharacterCreateScene.LooksScripted;
+
+    /// <summary>The list's Create and the job page's first job: the look page takes input.</summary>
+    async System.Threading.Tasks.Task<bool> ToLooks()
+    {
+        if (!await ListReady(false)) return false;
+        Dialog.OnCallback("OnCreatePC", System.Array.Empty<object>());
+        if (!await Until(() => Flow.Current == GameFlow.State.Create && Ui.Create.CharacterCreateScene.EnabledJobCodesScripted().Length > 0, 1800)) return Fail("the create page never opened");
+        await Frames(60);
+        Ui.Create.CharacterCreateScene.PickJobScripted();
+        if (!await Until(() => Ui.Create.CharacterCreateScene.OnCreatePage && Looks is { Free: true }, 1800)) return Fail("the look page never opened");
+        await Frames(60);
+        return true;
+    }
+
+    /// <summary>The look page's and the job page's back buttons.</summary>
+    async System.Threading.Tasks.Task<bool> FromLooks()
+    {
+        Looks?.Leave();
+        if (!await Until(() => Ui.Create.CharacterCreateScene.EnabledJobCodesScripted().Length > 0, 1800)) return Fail("the job page never came back");
+        await Frames(60);
+        Ui.Create.CharacterCreateScene.ClickPrevScripted();
+        if (!await Until(() => Flow.Current == GameFlow.State.Lobby, 1800) || !await ListReady(false)) return Fail("the list never came back");
+        await Frames(120);
+        return true;
+    }
+
+    /// <summary>What is held now, after a collection of the managed heap.</summary>
+    static void Held(string when)
+    {
+        for (int i = 0; i < 2; i++) { System.GC.Collect(); System.GC.WaitForPendingFinalizers(); }
+        static double Mb(double bytes) => bytes / 1048576;
+        GD.Print(System.FormattableString.Invariant($"delete character: held, {when}: textures {Mb(Performance.GetMonitor(Performance.Monitor.RenderTextureMemUsed)):F1} MB, buffers {Mb(Performance.GetMonitor(Performance.Monitor.RenderBufferMemUsed)):F1} MB, ")
+            + System.FormattableString.Invariant($"engine {Mb(Performance.GetMonitor(Performance.Monitor.MemoryStatic)):F1} MB, managed {Mb(System.GC.GetTotalMemory(false)):F1} MB, {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} nodes, {Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount)} orphans, {KeptFrame.Count} kept pictures"));
+    }
+
     async System.Threading.Tasks.Task<bool> Step(string step)
     {
         stepNo++;
@@ -144,16 +202,74 @@ public partial class DeleteCharacterDriver : Node
                 Shot(kind, name);
                 return true;
             }
+            case "looks":
+            {
+                if (!await ToLooks()) return false;
+                Held("look page open");
+                var until = System.DateTime.UtcNow.AddSeconds(double.Parse(name, System.Globalization.CultureInfo.InvariantCulture));
+                int picks = 0;
+                for (int round = 1; System.DateTime.UtcNow < until; round++)
+                {
+                    for (int category = 0; category < 7 && System.DateTime.UtcNow < until; category++)
+                    {
+                        if (Looks is not { } v) return Fail("the look page is gone");
+                        v.Open(category);
+                        await Frames(6);
+                        for (int i = 0; i < v.Items.Count; i++, picks++) { v.Pick(i); await Frames(4); }
+                        for (int i = 0; i < v.Colors.Count; i += 5) { v.PickColor(i); await Frames(4); }
+                    }
+                    Held($"round {round}, {picks} looks");
+                }
+                Shot(kind, "end");
+                if (!await FromLooks()) return false;
+                Held("back on the list");
+                return true;
+            }
+            case "halfway":
+            {
+                Held("before");
+                for (int i = 1; i <= int.Parse(name, System.Globalization.CultureInfo.InvariantCulture); i++)
+                {
+                    if (!await ToLooks() || !await FromLooks()) return false;
+                    Held($"left {i} times");
+                }
+                return true;
+            }
+            case "move":
+            {
+                if (!await Select(name)) return false;
+                string sn = Sn(name);
+                int by = int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture), from = RowOf(sn);
+                for (int i = 0; i < System.Math.Abs(by); i++)
+                {
+                    if (Dialog.Native is { } own) own.Move(System.Math.Sign(by));
+                    else Dialog.OnCallback(by < 0 ? "onClickUpArrow" : "onClickDownArrow", new object[] { List.ListIndex });
+                    await Frames(10);
+                }
+                Shot(kind, name);
+                GD.Print($"delete character: '{name}' moved from row {from} to {RowOf(sn)}, picked {List.ListIndex}");
+                return RowOf(sn) == from + by && List.ListIndex == from + by && Dialog.Characters[from + by].CharSN == sn || Fail("the row did not move with its character");
+            }
+            case "above":
+            {
+                if (!await ListReady()) return false;
+                Shot(kind, name);
+                int a = RowOf(Sn(name)), b = RowOf(Sn(parts[2]));
+                return a >= 0 && a < b || Fail($"'{name}' is on row {a}, '{parts[2]}' on row {b}");
+            }
             case "enter":
+            case "enter2":
             {
                 if (!await Select(name)) return false;
                 long id = long.Parse(Sn(name));
                 Key(Godot.Key.Enter);
+                if (kind == "enter2") { Dialog.OnCallback("OnGameStart", System.Array.Empty<object>()); Key(Godot.Key.Enter); }
                 if (!await Until(() => Flow.Current == GameFlow.State.Game, 3600)) return Fail("the game state was never reached");
                 var live = Net.LiveSession.Instance;
                 if (!await Until(() => live.Me.User?.CharacterId == id && live.OwnPlayer != null, 1800)) return Fail($"'{name}' never came into the game");
                 await Frames(240);
                 GD.Print($"delete character: in the game as '{live.Me.User?.Name}', {live.Mails.Unread} unread mails");
+                Held("in the game");
                 Shot(kind, name);
                 return true;
             }
@@ -208,12 +324,12 @@ public partial class DeleteCharacterDriver : Node
                     GD.Print($"delete character: refused with '{want}'");
                     MessageBoxLayer.Instance.Click(0);
                     await Frames(30);
-                    if (Session.List().Count != before || Sn(name) == null || MovieRow(sn) < 0) return Fail($"'{name}' left the list");
+                    if (Session.List().Count != before || Sn(name) == null || RowOf(sn) < 0) return Fail($"'{name}' left the list");
                     return true;
                 }
                 if (kind == "delete")
                 {
-                    if (!await Until(() => Sn(name) == null && MovieRow(sn) < 0, 900)) return Fail($"'{name}' is still on the list (box '{MessageBoxQueue.Current()?.Msg}')");
+                    if (!await Until(() => Sn(name) == null && RowOf(sn) < 0, 900)) return Fail($"'{name}' is still on the list (box '{MessageBoxQueue.Current()?.Msg}')");
                     await Frames(120);
                     Shot(kind, name);
                     if (MessageBoxLayer.Instance?.Shown == true) return Fail($"a box after the delete: '{MessageBoxQueue.Current()?.Msg}'");
@@ -222,12 +338,12 @@ public partial class DeleteCharacterDriver : Node
                 }
                 if (!await Until(() => Dialog.DeleteTimeOf(sn) > 0, 900)) return Fail($"'{name}' got no delete wait (box '{MessageBoxQueue.Current()?.Msg}')");
                 await Frames(60);
-                var r = Renderer(MovieRow(sn));
-                GD.Print($"delete character: '{name}' waits {Dialog.DeleteSecondsLeft(sn)} s, the row says '{DeleteLabel(r)}', final delete button {(Visible(r, "m_finalDelete") ? "shown" : "hidden")}");
+                int row = RowOf(sn);
+                GD.Print($"delete character: '{name}' waits {Dialog.DeleteSecondsLeft(sn)} s, the row says '{WaitText(row)}', its state is {DeleteOf(row)}");
                 Shot(kind, name);
-                if (!Visible(r, "m_delete") || Visible(r, "m_finalDelete")) return Fail("the row is not in the wait state");
+                if (DeleteOf(row) != CharacterDelete.Waiting) return Fail("the row is not in the wait state");
                 string waiting = (MessageBoxData.CommonByKey("s_char_delete_waiting") ?? "").Split("{0}")[0];
-                if (waiting.Length == 0 || !DeleteLabel(r).StartsWith(waiting)) return Fail($"the wait label is not s_char_delete_waiting ('{waiting}')");
+                if (waiting.Length == 0 || !WaitText(row).StartsWith(waiting)) return Fail($"the wait label is not s_char_delete_waiting ('{waiting}')");
                 // the movie's requestDelete moves the selection off the waiting row (selectedNewValidIndex, its own
                 // OnSelectCharacter) and its selectedIndex setter refuses a waiting row, so neither the start button nor a row
                 // click reaches the waiting character; the dialog also refuses it in OnGameStart (:2259)
@@ -242,28 +358,53 @@ public partial class DeleteCharacterDriver : Node
             {
                 if (!await ListReady()) return false;
                 string sn = Sn(name);
-                var r = Renderer(MovieRow(sn));
-                Dialog.Host.Invoke(r, "onClickCancelDelete", (object)null);
+                CancelDelete(RowOf(sn));
                 if (!await Until(() => Dialog.DeleteTimeOf(sn) == 0, 900)) return Fail("the wait was not cancelled");
                 await Frames(60);
                 Shot(kind, name);
-                return !Visible(Renderer(MovieRow(sn)), "m_delete") || Fail("the row still shows its delete state");
+                return DeleteOf(RowOf(sn)) == CharacterDelete.None || Fail("the row still shows its delete state");
+            }
+            case "late":
+            {
+                if (!await Select(name)) return false;
+                string sn = Sn(name);
+                int other = Session.List().FindIndex(c => c.User.Name != name && c.DeleteTime == 0);
+                if (other < 0) return Fail("no other character to pick");
+                var before = Dialog;
+                List.SelectRow(other);
+                if (!await Until(() => Dialog != before, 600)) return Fail("the list was not built again");
+                GameFlow.Manage(Ms2.Net.Packets.CharacterIdCommand.BeginDelete, sn);
+                if (!await ListReady()) return false;
+                await Frames(60);
+                Shot(kind, name);
+                return DeleteOf(RowOf(sn)) == CharacterDelete.Waiting || Fail($"the answer did not reach the new list ({DeleteOf(RowOf(sn))})");
+            }
+            case "both":
+            {
+                if (!await ListReady()) return false;
+                string sn = Sn(name);
+                GameFlow.Manage(Ms2.Net.Packets.CharacterIdCommand.BeginDelete, sn);
+                GameFlow.Manage(Ms2.Net.Packets.CharacterIdCommand.CancelDelete, sn);
+                await Frames(240);
+                Shot(kind, name);
+                return DeleteOf(RowOf(sn)) == CharacterDelete.None && Session.List().Find(c => c.User.Name == name).DeleteTime == 0
+                    || Fail($"the cancel did not go out ({DeleteOf(RowOf(sn))})");
             }
             case "final":
             {
                 if (!await ListReady()) return false;
                 string sn = Sn(name);
-                var r = Renderer(MovieRow(sn));
-                GD.Print($"delete character: '{name}' delete time {Dialog.DeleteTimeOf(sn)}, final delete button {(Visible(r, "m_finalDelete") ? "shown" : "hidden")}");
+                int row = RowOf(sn);
+                GD.Print($"delete character: '{name}' delete time {Dialog.DeleteTimeOf(sn)}, its state is {DeleteOf(row)}");
                 Shot("ready", name);
-                if (!Visible(r, "m_finalDelete")) return Fail("the row is not in the ready state");
-                Dialog.Host.Invoke(r, "onClickFinalDelete", (object)null);
+                if (DeleteOf(row) != CharacterDelete.Ready) return Fail("the row is not in the ready state");
+                FinalDelete(row);
                 if (!await Until(() => MessageBoxLayer.Instance is { Shown: true }, 600)) return Fail("no final delete box");
                 await Frames(30);
                 GD.Print($"delete character: the final delete box asks '{MessageBoxQueue.Current()?.Msg}'");
                 Shot("finalask", name);
                 MessageBoxLayer.Instance.Click(0);
-                if (!await Until(() => Sn(name) == null && MovieRow(sn) < 0, 900)) return Fail($"'{name}' is still on the list (box '{MessageBoxQueue.Current()?.Msg}')");
+                if (!await Until(() => Sn(name) == null && RowOf(sn) < 0, 900)) return Fail($"'{name}' is still on the list (box '{MessageBoxQueue.Current()?.Msg}')");
                 await Frames(120);
                 Shot(kind, name);
                 return true;

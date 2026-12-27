@@ -274,6 +274,6 @@ public partial class Player
         kVel = Vector3.Zero;
         if (State != MoveState.Revival) return;
         var name = Anims?.Name(Act.Revival, WeaponPrefix);
-        if (stateTime > 0.05f && (CurrentAnim != name || (blendHold < 0 && !Anim.IsPlaying()))) Enter(MoveState.Idle);
+        if (stateTime > 0.05f && (CurrentAnim != name || bodyKeys.Ended)) Enter(MoveState.Idle);
     }
 }

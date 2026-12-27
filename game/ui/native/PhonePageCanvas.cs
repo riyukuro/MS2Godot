@@ -28,9 +28,9 @@ sealed partial class PhonePageCanvas : PhoneCanvas
     protected override void Fill()
     {
         base.Fill();
-        var plays = (Page as PhoneProgressWindow)?.Film;
+        var plays = Page.Film;
         if (plays == null && film == null) return;
-        film ??= new WindowFilm(this, assets.Packs);
+        film ??= new WindowFilm(this, assets.Packs, Page is PhoneGuideMovieWindow guide ? guide.View.Say : null);
         if (plays is { } f && Above(f.Area) is { } over) film.Show(over, new Rect2(f.Box.X, f.Box.Y, f.Box.W, f.Box.H), f.Movie); else film.Show(null, default, "");
     }
 

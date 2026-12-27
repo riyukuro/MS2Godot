@@ -58,6 +58,10 @@ def main():
     run(d, *G, "add", "."); run(d, *G, "commit", "-qm", "v")
     rc, out = lint(d, "base")
     res.append(check("GetImage disposed by hand after a return fails, using var and no return pass", "V.cs:6: GetImage()" in out and "V.cs:13" not in out and "V.cs:19" not in out))
+    open(d + "/game/scripts/W.cs", "w").write('using Godot;\npublic partial class W : Node\n{\n    public override void _Process(double d)\n    {\n        foreach (var k in track.Take()) Use(k);\n        foreach (var k in keys.Take(2)) Use(k);\n        Use(track.Take().Length, keys.Skip(1));\n    }\n}\n')
+    run(d, *G, "add", "."); run(d, *G, "commit", "-qm", "w")
+    rc, out = lint(d, "base")
+    res.append(check("LINQ Take(n) and Skip(n) fail, an own Take() without a count passes", "W.cs:6" not in out and "W.cs:7: LINQ" in out and "W.cs:8: LINQ" in out))
     os.makedirs(d + "/tests/Shared"); os.makedirs(d + "/tests/Ms2.X.Tests")
     open(d + "/tests/Shared/Alloc.cs", "w").write("static class Alloc { static long R() => GC.GetAllocatedBytesForCurrentThread(); }\n")
     old = "class Old { void T() { long b = GC.GetAllocatedBytesForCurrentThread(); } }\n"

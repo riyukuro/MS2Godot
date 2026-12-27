@@ -48,6 +48,20 @@ public class GameOptionReapplyTests
         }));
     }
 
+    /// <summary>Settings without an options file start like a first start on this card; stored ones keep their own.</summary>
+    [TestCase(true, false, false)]
+    [TestCase(true, true, true)]
+    [TestCase(false, false, true)]
+    public void TheBloomFollowsTheCardOnlyWithoutAnOptionsFile(bool fresh, bool card, bool shown)
+    {
+        var (before, h) = Setup();
+        (h.Benchmark, h.HdrBloomByDefault) = (3, card);
+        h.Opt.GraphicOption.DisplayHdr = true;
+        var table = GraphicOptionTable.Parse(System.Xml.Linq.XDocument.Parse("<ms2><option name=\"hdr\" option1=\"0\" option2=\"1\" /></ms2>"));
+        GameOptionReapply.Apply(h, before, false, fresh, 1920, 1080, table);
+        Assert.That(h.Opt.GraphicOption.DisplayHdr, Is.EqualTo(shown));
+    }
+
     static GraphicOptionPage.DisplayState DisplayOf(GameOption.Graphic g, int monitor = -1) =>
         new(g.ScreenMode, g.ResolutionIndex, g.Width, g.Height, monitor);
 

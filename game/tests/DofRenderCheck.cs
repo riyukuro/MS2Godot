@@ -12,13 +12,18 @@ namespace Ms2Godot.Tests;
 /// Cases: a perspective camera with the field's 10 / 100000 planes at 5000 (sharp), 100 (near blur) and 30000 (far blur);
 /// an orthogonal camera at 5000 (sharp) and 30000 (far blur); the depth of field off at 100 (sharp). The views with it off
 /// compile only the 7 bloom and conversion passes, the views with it on all 14.
+/// Every case, and two with an outlined quad in the middle (depth of field off and on), is drawn a second time in a view on
+/// display colours (<see cref="RendererSettings.SetDisplayColours"/>), whose passes write the 8-bit colours themselves: its
+/// picture must be the float buffer's to 2 levels. One more of them has the bloom on, as in the frame between the HDR option and
+/// the buffer that follows it: it must show the plain picture, not a bloom converted a second time.
+/// Skipped on an engine that has no such views.
 /// Quits with 0 when every case holds, else 1.
 /// </summary>
 public partial class DofRenderCheck : Node
 {
     const int W = 64, H = 32;
 
-    record Case(string Name, bool Orthogonal, float Depth, bool Dof, bool Sharp);
+    record Case(string Name, bool Orthogonal, float Depth, bool Dof, bool Sharp, bool Outline = false, bool Display = false, bool Bloom = false);
 
     static readonly Case[] Cases =
     {
@@ -28,8 +33,12 @@ public partial class DofRenderCheck : Node
         new("orthogonal 5000", true, 5000, true, true),
         new("orthogonal 30000", true, 30000, true, false),
         new("off, perspective 100", false, 100, false, true),
+        new("off, outline", false, 5000, false, true, true),
+        new("perspective 100, outline", false, 100, true, false, true),
     };
 
+    const string OnDisplay = " on display colours", BloomOn = ", bloom on";
+    static readonly StringName DisplayMethod = "viewport_set_use_display_colors";
     readonly List<(Case Case, SubViewport View, Ms2Bloom Bloom)> views = new();
     int frames;
 
@@ -44,11 +53,18 @@ void fragment() {
 }"
         };
         var material = new ShaderMaterial { Shader = shader };
-        foreach (var c in Cases)
+        bool display = RenderingServer.Singleton.HasMethod(DisplayMethod);
+        if (!display) GD.Print("dof render: display colours skipped (the engine has no such views)");
+        var cases = new List<Case>(Cases);
+        if (display)
+            foreach (var c in Cases) cases.Add(c with { Name = c.Name + OnDisplay, Display = true });
+        if (display) cases.Add(new("off, perspective 100" + OnDisplay + BloomOn, false, 100, false, true, Display: true, Bloom: true));
+        foreach (var c in cases)
         {
             var vp = new SubViewport { Size = new Vector2I(W, H), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
             AddChild(vp);
-            var bloom = new Ms2Bloom { ConvertOnly = true, Dof = c.Dof };
+            if (c.Display) RenderingServer.Singleton.Call(DisplayMethod, vp.GetViewportRid(), true);
+            var bloom = new Ms2Bloom { ConvertOnly = !c.Bloom, Dof = c.Dof };
             var camera = new Camera3D { Current = true, Compositor = new Compositor { CompositorEffects = new Godot.Collections.Array<CompositorEffect> { bloom } } };
             if (c.Orthogonal)
             {
@@ -69,6 +85,17 @@ void fragment() {
                 Mesh = new QuadMesh { Size = new Vector2(4 * c.Depth + 4 * W, 4 * c.Depth + 4 * W) }, MaterialOverride = material,
                 Position = new Vector3(0, 0, -c.Depth),
             });
+            if (c.Outline)
+            {
+                var outline = bloom.Outline = OutlinePass.Attach(vp, camera);
+                vp.AddChild(new MeshInstance3D   // drawn by the mask only
+                {
+                    Mesh = new QuadMesh { Size = new Vector2(0.3f * c.Depth, 0.3f * c.Depth) }, Layers = OutlinePass.Bit,
+                    MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Red },
+                    Position = new Vector3(0, 0, -0.9f * c.Depth),
+                });
+                outline.SetActive(true);
+            }
             views.Add((c, vp, bloom));
         }
     }
@@ -79,20 +106,47 @@ void fragment() {
             if (!v.Bloom.Ready) return;
         if (++frames < 8) return;
         var fails = new List<string>();
+        var pictures = new Dictionary<string, Image>();
         foreach (var (c, vp, bloom) in views)
         {
             var img = vp.GetTexture().GetImage();
+            pictures[c.Name] = img;
             float sum = 0;
             int n = 0;
             for (int y = H / 4; y < H * 3 / 4; y++)
                 for (int x = 4; x < W - 5; x++, n++)
                     sum += MathF.Abs(img.GetPixel(x, y).R - img.GetPixel(x + 1, y).R);
             float contrast = sum / n;
-            int passes = bloom.CompiledPasses, want = c.Dof ? 14 : 7;
+            int passes = bloom.CompiledPasses, want = (c.Dof ? 14 : 7) + (c.Display ? c.Dof ? 4 : 1 : 0);
             GD.Print($"dof render {c.Name}: column contrast {contrast:0.000}, passes {passes}");
             if (bloom.Failed) fails.Add($"{c.Name}: the effect failed");
-            if (c.Sharp ? contrast < 0.3f : contrast > 0.15f) fails.Add($"{c.Name}: contrast {contrast:0.000}, want {(c.Sharp ? "sharp" : "blurred")}");
+            if (bloom.OnDisplayColours != c.Display) fails.Add($"{c.Name}: display colours {bloom.OnDisplayColours}");
+            if (c.Outline)
+            {
+                int coloured = 0;   // the wall is grey, the ring is not
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                        if (img.GetPixel(x, y) is var p && p.R - p.B > 0.1f) coloured++;
+                GD.Print($"dof render {c.Name}: {coloured} pixels of the ring");
+                if (coloured < 8) fails.Add($"{c.Name}: no outline ({coloured} pixels)");
+            }
+            else if (c.Sharp ? contrast < 0.3f : contrast > 0.15f) fails.Add($"{c.Name}: contrast {contrast:0.000}, want {(c.Sharp ? "sharp" : "blurred")}");
             if (passes != want) fails.Add($"{c.Name}: {passes} passes compiled, want {want}");
+        }
+        foreach (var (c, _, _) in views)
+        {
+            if (!c.Display) continue;
+            var a = pictures[c.Name];
+            var b = pictures[c.Name.Replace(OnDisplay, "").Replace(BloomOn, "")];
+            float most = 0;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    var (p, q) = (a.GetPixel(x, y), b.GetPixel(x, y));
+                    most = MathF.Max(most, MathF.Max(MathF.Abs(p.R - q.R), MathF.Max(MathF.Abs(p.G - q.G), MathF.Abs(p.B - q.B))));
+                }
+            GD.Print($"dof render {c.Name}: at most {most * 255:0} levels from the float buffer's picture");
+            if (most * 255 > 2.5f) fails.Add($"{c.Name}: {most * 255:0} levels from the float buffer's picture");
         }
         GD.Print(fails.Count == 0 ? "dof render: ok" : "dof render: FAIL " + string.Join("; ", fails));
         GetTree().Quit(fails.Count == 0 ? 0 : 1);

@@ -58,7 +58,7 @@ public sealed partial class SelectPosePlayer : Node
             {
                 var kf = builder.LoadKf($"{dir}/{seq.Name.ToLowerInvariant()}.kf", seq.Name);
                 seq.Join(kf.TextKeys);
-                lib.AddAnimation(key, ClipCache.Build(kf, md));
+                lib.AddAnimation(key, ClipCache.Tell(ClipCache.Build(kf, md), kf, seq.Keys));
             }
             return true;
         }
@@ -67,56 +67,40 @@ public sealed partial class SelectPosePlayer : Node
 
     public override void _Ready()
     {
-        anim.AnimationStarted += OnStarted;
         anim.Play(Bore);
         anim.Seek(0, true);   // evaluate the select pose immediately so frame 1 never renders in bind/A-pose (LobbyFieldScene.cs:88)
-        pass.Start();
+        keys.Begun(anim, Bore);
     }
 
     /// <summary>The preview goes (another character picked, or the scene left): its voices stop at once.</summary>
     public override void _ExitTree()
     {
-        if (IsInstanceValid(anim)) anim.AnimationStarted -= OnStarted;
+        keys.Dispose();
         if (FieldAudio.Instance is { } audio && IsInstanceValid(audio))
             foreach (int voice in voices) audio.StopEffectSound(voice, false);
         voices.Clear();
     }
 
-    /// <summary>The pass of the playing sequence: each runs by its kf's cycle (<see cref="ClipCache"/>), so the end of a looping
-    /// one is its next pass, which throws its keys again (NiControllerSequence.cpp:542-589).</summary>
-    SequencePass pass;
-    readonly Ms2.Net.Replay.TextKeyReader reader = new();
-    SelectPose.Sequence current;       // the pose's sequence that plays, null when the preview plays something else
+    /// <summary>The playing sequence's keys and its end, each pass anew (NiControllerSequence.cpp:542-589).</summary>
+    readonly SequenceKeys keys = new();
+    bool idles;       // action 0x4a plays, no more 0x49
 
-    void OnStarted(StringName name)
-    {
-        current = name == Bore ? pose.Bore : name == BoreIdle ? pose.BoreIdle : null;
-        reader.Restart();              // an activated sequence throws its keys from 0
-    }
-
-    // the keys are thrown here and not at the start itself: the field's sound starts after the preview is made (Field.cs, OnFieldBuilt)
+    // the keys are taken here, not at the start itself: the field's sound starts after the preview is made (Field.cs, OnFieldBuilt)
     public override void _Process(double delta)
     {
-        if (current == null) return;   // the preview plays something else now
-        if (!pass.Ended(anim)) { ThrowKeys(anim.CurrentAnimationPosition, false); return; }
-        bool playing = anim.IsPlaying();
-        pass.Start();
-        if (playing && current == pose.BoreIdle) { ThrowKeys(anim.CurrentAnimationPosition, true); return; }   // 0x4a looping on: its next pass
-        ThrowKeys(double.MaxValue, false);                      // the keys up to its end
-        anim.Play(BoreIdle);                                    // 0x49's end, or 0x4a played again (FUN_1417cee90)
-        if (current != null) ThrowKeys(0, false);
-    }
-
-    void ThrowKeys(double to, bool wrap)
-    {
-        var sink = new KeySink { Player = this };
-        reader.Advance(current.Keys, to, wrap, ref sink);
-    }
-
-    struct KeySink : Ms2.Net.Replay.ITextKeySink
-    {
-        public SelectPosePlayer Player;
-        public bool Key(double time, string key) { Player.Key(key); return true; }
+        keys.NewStep();
+        if (!keys.Any) return;
+        var told = keys.Take();
+        for (int i = 0; i < told.Length; i++)
+        {
+            Key(told[i].Text);
+            keys.Told(i, told[i]);
+        }
+        keys.Taken();
+        if (!keys.EndedNow || idles && anim.GetAnimation(BoreIdle).LoopMode == Animation.LoopModeEnum.Linear) return;   // 0x4a loops on by itself
+        idles = true;
+        anim.Play(BoreIdle);      // 0x49's end, or 0x4a played again (FUN_1417cee90)
+        keys.Begun(anim, BoreIdle);
     }
 
     /// <summary>PCBase::TextKeyEvent for one key of the pose (the class doc).</summary>

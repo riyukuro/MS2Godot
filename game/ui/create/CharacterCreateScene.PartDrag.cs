@@ -79,7 +79,18 @@ public partial class CharacterCreateScene
     {
         partDragHost?.Redressed();
         blend.Reset();   // the new body goes on in the pose itself (ShowPreview)
-        if (PreviewAnim is { } anim) anim.AnimationFinished += _ => PlayPose(pose.OnEndOfSequence());   // EndOfSequence @0x1417ff470
+        if (PreviewAnim is { } anim) poseKeys.Begun(anim, anim.AssignedAnimation, goesOn: true);
+    }
+
+    /// <summary>EndOfSequence @0x1417ff470: the pose's sequence threw its "end" key.</summary>
+    void PoseEnds()
+    {
+        poseKeys.NewStep();
+        if (!poseKeys.Any) return;
+        var told = poseKeys.Take();
+        for (int i = 0; i < told.Length; i++) poseKeys.Told(i, told[i]);
+        poseKeys.Taken();
+        if (poseKeys.EndedNow) PlayPose(pose.OnEndOfSequence());
     }
 
     /// <summary>StateMachine::Enter(0xe) when the character is not in it, then the sub-state asked for.</summary>
@@ -98,9 +109,11 @@ public partial class CharacterCreateScene
         string from = anim.AssignedAnimation;
         var tr = SequenceStart.Cuts(from, r.AnimName, r.RestartIfSame) ? null : create.Look.Transition(from, r.AnimName);
         blend.Play(anim, r.AnimName, tr);
+        poseKeys.Begun(anim, r.AnimName);
     }
 
     readonly PosePlayer blend = new();
+    readonly SequenceKeys poseKeys = new();
 
     /// <summary>UICharacterCreateDialog::vfunc_15 (@0x1418e2e90): the camera window is off while the cursor is on the edit item's part.</summary>
     protected override bool TurnPressBlocked() => base.TurnPressBlocked() || create?.PartDragging == true;

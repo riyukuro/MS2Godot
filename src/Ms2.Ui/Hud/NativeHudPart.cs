@@ -87,8 +87,9 @@ public abstract class NativeHudPart : IDrawn
     protected virtual RectD TooltipPlaceOf(object hit) => PlaceOf(hit);
 
     /// <summary>What is shown moved, came or went: a new hit area, and the tooltip follows a mouse that stands still. The display's
-    /// own code calls this, so an exception of the part is recorded here, as one of the movie's listeners is.</summary>
-    protected void HitsChanged() => Host.RT.Guard("hit area of", GetType().Name, this, static p => p.NewHits());
+    /// own code calls this, so an exception of the part is recorded here, as one of the movie's listeners is. A part whose dialog was
+    /// freed has no display any more.</summary>
+    protected void HitsChanged() => Host.RT?.Guard("hit area of", GetType().Name, this, static p => p.NewHits());
 
     void NewHits()
     {
@@ -102,7 +103,7 @@ public abstract class NativeHudPart : IDrawn
     /// <summary>What is shown moved under the mouse, the hit area stays: the tooltip follows a mouse that stands still.</summary>
     protected void TipFollows()
     {
-        if (inside) Host.RT.Guard("tooltip of", GetType().Name, this, static p => p.Over());
+        if (inside) Host.RT?.Guard("tooltip of", GetType().Name, this, static p => p.Over());
     }
 
     protected object UnderMouse()

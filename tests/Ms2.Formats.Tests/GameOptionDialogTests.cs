@@ -52,6 +52,7 @@ public class GameOptionDialogTests
         public List<string> Log = new();
         public readonly HashSet<int> Features = new();
         public int Build = 0x32, Scene, Benchmark = 1;
+        public bool HdrBloomByDefault { get; set; } = true;
         public bool Bound = true, Free = true, Playing, Active = true, DamageTextScaleOverridden;
         public bool IsDamageTextScaleOverridden => DamageTextScaleOverridden;
         public GameOption Opt = new(2);
@@ -1772,6 +1773,20 @@ public class GameOptionDialogTests
         Assert.That(page.PendingRevert?.ScreenMode, Is.EqualTo(before.ScreenMode));
         page.Answer(GraphicOptionPage.KeepDisplayTag, 1);
         Assert.That(h.Opt.GraphicOption.ScreenMode, Is.EqualTo(before.ScreenMode), "no puts back the mode before the first change");
+    }
+
+    /// <summary>Reset to Defaults has the bloom as a first start has it on the card, and the shimmer goes with it.</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void GraphicsResetFollowsTheCardsFirstStart(bool bloom)
+    {
+        var (d, h) = Open();
+        (h.Benchmark, h.HdrBloomByDefault) = (3, bloom);
+        h.Defaults = XDocument.Parse("<ms2><graphic /></ms2>");
+        var page = ShowGraphics(d);
+        page.ResetToDefaults();
+        Assert.That((page.State.DisplayHdr, page.State.DisplayShimmer), Is.EqualTo((bloom, bloom)));
+        Assert.That((page.State.Quality, page.State.ShadowLevel), Is.EqualTo((3, 3)));
     }
 
     [Test]
