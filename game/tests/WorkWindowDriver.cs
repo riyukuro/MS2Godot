@@ -293,6 +293,14 @@ public abstract partial class WorkWindowDriver : Node
         var before = await Left();
         for (int i = 0; i < 20; i++) await Opened(i % 2 == 0);
         var after = await Left();
+        // a page the engine makes once (its glyphs', its own buffers') may come late: what stays behind grows every time
+        if (after.Pictures > before.Pictures)
+        {
+            GD.Print($"   textures {before.Pictures / 1024:0} > {after.Pictures / 1024:0} KB: twenty more");
+            before.Pictures = after.Pictures;
+            for (int i = 0; i < 20; i++) await Opened(i % 2 == 0);
+            after = await Left();
+        }
         GD.Print($"   twenty {string.Join(' ', open)}: nodes {before.Nodes} > {after.Nodes}, orphans {before.Orphans} > {after.Orphans}, textures {before.Pictures / 1024:0} > {after.Pictures / 1024:0} KB, handlers {before.Handlers} > {after.Handlers}");
         Check(after.Nodes <= before.Nodes, "nodes stay behind");
         Check(after.Orphans <= before.Orphans, "nodes without a tree stay behind");
