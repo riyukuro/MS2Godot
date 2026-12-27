@@ -90,6 +90,8 @@ public partial class GameMenuAbilityMarkDriver : Node
         int top = c.Table.FindTopId(0x14);
         string topName = top == 0 ? null : c.Table.Find(top)?.Name;
         if (string.IsNullOrEmpty(topName)) return null;
+        if (c.Native is GameMenuHost own)
+            return own.Menu.Find(topName) is not { } group ? null : top == 0x14 ? group.Up : group.Rows?.Find(r => r.Name == "characterability")?.Up;
         var entry = h.Invoke(h.Child("m_menus"), "getChildByName", topName);
         if (Rt.IsNullish(entry)) return null;
         var button = h.Invoke(entry, "getChildByName", "m_button");

@@ -12,7 +12,8 @@ namespace Ms2Godot.Tests;
 /// from the data set as the HUD does (feature MainMenuText, off in GMS2 data): with no [ui] menu_button_labels stored the row
 /// reads off, choosing on stores the key, and Reset (the row's default) erases it again. With a default of on there, the
 /// choice of on was dropped (not stored) and the HUD then showed no captions. On KMS data the same holds the other way
-/// round (default on, off stored, Reset erases), so the check passes on either data set.
+/// round (default on, off stored, Reset erases), so the check passes on either data set. On a phone the default is on with both,
+/// and with its compact controls off the data set's again.
 /// user://settings.cfg is put back byte for byte at the end (or removed when there was none).
 /// Quits with 0 on PASS, 1 on FAIL.
 /// </summary>
@@ -36,6 +37,25 @@ public partial class FrontEndLabelsDefaultCheck : Node
         return (bool)cfg.GetValue("ui", Key);
     }
 
+    /// <summary>The row in both scenes: no choice stored, the other value chosen, and Reset.</summary>
+    void Rows(UiAssets assets, string device, bool shows, string data)
+    {
+        foreach (var (scene, id) in new[] { ("login", GameFlow.SceneIdFor(GameFlow.State.Login)), ("character select", GameFlow.SceneIdFor(GameFlow.State.Lobby)) })
+        {
+            var front = new FrontEndOptions(assets, id);
+            var store = front.Experimental;
+            Check(store.Get(Key) == shows, $"{device}{scene}: no stored choice reads {OnOff(shows)}, as {data} shows");
+            Check(store.DefaultOf(Key) == shows, $"{device}{scene}: the row's default (Reset) is {OnOff(shows)}");
+            store.Save(new[] { new KeyValuePair<string, bool>(Key, !shows) });
+            Check(Stored() == !shows, $"{device}{scene}: choosing {OnOff(!shows)} stores [ui] {Key} = {!shows} (stored: {Stored()?.ToString() ?? "none"})");
+            Check(store.Get(Key) == !shows, $"{device}{scene}: the row reads {OnOff(!shows)} after OK");
+            store.Save(new[] { new KeyValuePair<string, bool>(Key, store.DefaultOf(Key)) });
+            Check(Stored() == null, $"{device}{scene}: Reset erases [ui] {Key} (stored: {Stored()?.ToString() ?? "none"})");
+            Check(store.Get(Key) == shows, $"{device}{scene}: the row reads {OnOff(shows)} after Reset");
+            front.Free();
+        }
+    }
+
     public override void _Ready()
     {
         string path = ProjectSettings.GlobalizePath(Settings.UserConfig);
@@ -53,20 +73,11 @@ public partial class FrontEndLabelsDefaultCheck : Node
             bool shows = ExperimentalOptions.MenuButtonLabelsShownBy(assets.Packs);
             string data = shows ? "the KMS data set (MainMenuText on)" : "the GMS2 data set (MainMenuText off)";
             GD.Print($"front end labels default: {Settings.DataDir}: {data}");
-            foreach (var (scene, id) in new[] { ("login", GameFlow.SceneIdFor(GameFlow.State.Login)), ("character select", GameFlow.SceneIdFor(GameFlow.State.Lobby)) })
-            {
-                var front = new FrontEndOptions(assets, id);
-                var store = front.Experimental;
-                Check(store.Get(Key) == shows, $"{scene}: no stored choice reads {OnOff(shows)}, as {data} shows");
-                Check(store.DefaultOf(Key) == shows, $"{scene}: the row's default (Reset) is {OnOff(shows)}");
-                store.Save(new[] { new KeyValuePair<string, bool>(Key, !shows) });
-                Check(Stored() == !shows, $"{scene}: choosing {OnOff(!shows)} stores [ui] {Key} = {!shows} (stored: {Stored()?.ToString() ?? "none"})");
-                Check(store.Get(Key) == !shows, $"{scene}: the row reads {OnOff(!shows)} after OK");
-                store.Save(new[] { new KeyValuePair<string, bool>(Key, store.DefaultOf(Key)) });
-                Check(Stored() == null, $"{scene}: Reset erases [ui] {Key} (stored: {Stored()?.ToString() ?? "none"})");
-                Check(store.Get(Key) == shows, $"{scene}: the row reads {OnOff(shows)} after Reset");
-                front.Free();
-            }
+            Rows(assets, "", shows, data);
+            (TouchDisplay.TestDevice, TouchDisplay.TestDpi) = (true, 400f);
+            Rows(assets, "phone, ", true, "a phone");
+            Settings.TouchCompactControls = TouchOptions.Mode.Off;
+            Rows(assets, "phone with the full controls, ", shows, data);
         }
         catch (System.Exception e)
         {
@@ -77,6 +88,7 @@ public partial class FrontEndLabelsDefaultCheck : Node
             if (before != null) System.IO.File.WriteAllBytes(path, before);
             else if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
             Settings.ReloadFromDisk();
+            (TouchDisplay.TestDevice, TouchDisplay.TestDpi) = (false, 0f);
         }
         foreach (var f in fails) GD.PrintErr("front end labels default: FAIL - " + f);
         GD.Print($"front end labels default: {(fails.Count == 0 ? "ok" : "FAIL")}, {fails.Count} failures");
