@@ -36,7 +36,8 @@ finger (a tap is a mouse click there).
    `etcpak_export_templates=yes` keeps the converter for the textures ([Textures](#textures)) in the app. For the debug
    symbols of a release library add `debug_symbols=yes` and keep the `.so` in `platform/android/java/lib/libs` before
    gradle packs it. The object files and the packing take about 17 GB; the templates are what is needed later.
-4. **The engine folder** for the export: the editor (`godot.linuxbsd.editor.x86_64.mono`), its `GodotSharp/`, the two
+4. **The engine folder** for the export: the editor (`godot.linuxbsd.editor.x86_64.mono`), its `GodotSharp/` (the app ships
+   the `GodotSharp.dll` in it, and the export checks that), the two
    templates from `<work>/godot/bin` (`android_monoDebug.apk` as `android_debug.apk`, `android_monoRelease.apk` as
    `android_release.apk`), and an empty file `._sc_` (it keeps the editor's settings in this folder). In
    `editor_data/editor_settings-4.8.tres` set `export/android/android_sdk_path`, `export/android/java_sdk_path` and

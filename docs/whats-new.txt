@@ -4,13 +4,25 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
-[2026-12-26.3]
+[2026-12-27]
 en: System lines, announcements, the ticker, reward toasts, whisper notes and the notice tab are drawn by the engine; on phones they keep clear of the buttons.
 ko: \uC2DC\uC2A4\uD15C \uBB38\uAD6C, \uACF5\uC9C0, \uD55C \uC904 \uC54C\uB9BC, \uBCF4\uC0C1 \uC54C\uB9BC, \uADD3\uC18D\uB9D0 \uCABD\uC9C0, \uC54C\uB9BC \uD0ED\uC744 \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uBC84\uD2BC\uC744 \uAC00\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: With a larger text size, whisper notes and notices grow with their text instead of cutting words off.
 ko: \uAE00\uC790 \uD06C\uAE30\uB97C \uD0A4\uC6B0\uBA74 \uADD3\uC18D\uB9D0 \uCABD\uC9C0\uC640 \uC54C\uB9BC\uB3C4 \uAE00\uC790\uC5D0 \uB9DE\uAC8C \uCEE4\uC838\uC11C \uAE00\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: The wallet and the choice between keyboard and mouse are drawn by the engine; on phones the wallet is a list whose rows open.
 ko: \uC9C0\uAC11\uACFC \uD0A4\uBCF4\uB4DC\u00B7\uB9C8\uC6B0\uC2A4 \uC870\uC791 \uC120\uD0DD \uCC3D\uC744 \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uC9C0\uAC11\uC774 \uB20C\uB7EC\uC11C \uD3BC\uCE58\uB294 \uBAA9\uB85D\uC785\uB2C8\uB2E4.
+en: The small npc talk, the talk at the screen's side, chapter pages and the box of finished quests are redrawn: sharp at every size and lighter to draw.
+ko: \uC791\uC740 NPC \uB300\uD654, \uD654\uBA74 \uC606 \uB300\uD654, \uCC55\uD130 \uD654\uBA74, \uC644\uB8CC \uD018\uC2A4\uD2B8 \uC6B0\uD3B8\uD568\uC744 \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uC5B4\uB5A4 \uD06C\uAE30\uC5D0\uC11C\uB3C4 \uC120\uBA85\uD558\uACE0 \uB354 \uAC00\uBCCD\uC2B5\uB2C8\uB2E4.
+en: The tutorial's lines, tips and arrows are redrawn. Arrows point at the right button in redrawn windows again, also after the window size changes.
+ko: \uD29C\uD1A0\uB9AC\uC5BC\uC758 \uC548\uB0B4 \uBB38\uAD6C, \uB3C4\uC6C0\uB9D0, \uD654\uC0B4\uD45C\uB97C \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uD654\uC0B4\uD45C\uAC00 \uC0C8\uB85C \uADF8\uB9B0 \uCC3D\uC5D0\uC11C\uB3C4, \uCC3D \uD06C\uAE30\uB97C \uBC14\uAFBC \uB4A4\uC5D0\uB3C4 \uC62C\uBC14\uB978 \uBC84\uD2BC\uC744 \uAC00\uB9AC\uD0B5\uB2C8\uB2E4.
+en: Phones: npc talk beside the field stands over the quest list for its few seconds, never over the stick, the skills or the buffs.
+ko: \uD734\uB300\uD3F0: \uD544\uB4DC \uC606 NPC \uB300\uD654\uB294 \uBA87 \uCD08 \uB3D9\uC548 \uD018\uC2A4\uD2B8 \uBAA9\uB85D \uC704\uC5D0 \uD45C\uC2DC\uB418\uBA70, \uC870\uC774\uC2A4\uD2F1, \uC2A4\uD0AC, \uBC84\uD504\uB97C \uAC00\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: Phones: a tutorial line has a button to skip it.
+ko: \uD734\uB300\uD3F0: \uD29C\uD1A0\uB9AC\uC5BC \uC548\uB0B4 \uBB38\uAD6C\uC5D0 \uAC74\uB108\uB6F0\uAE30 \uBC84\uD2BC\uC774 \uC788\uC2B5\uB2C8\uB2E4.
+en: The small event widgets are redrawn; a press on the reward button asks for the reward once. Phones: they are large enough for a finger.
+ko: \uC791\uC740 \uC774\uBCA4\uD2B8 \uC704\uC82F\uC744 \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uBCF4\uC0C1 \uBC84\uD2BC\uC744 \uB20C\uB7EC\uB3C4 \uBCF4\uC0C1\uC740 \uD55C \uBC88\uB9CC \uC694\uCCAD\uD569\uB2C8\uB2E4. \uD734\uB300\uD3F0: \uC190\uAC00\uB77D\uC73C\uB85C \uB204\uB974\uAE30 \uCDA9\uBD84\uD55C \uD06C\uAE30\uC785\uB2C8\uB2E4.
+
+[2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.
 ko: \uAC8C\uC784 \uD30C\uC77C\uC5D0 \uADF8\uB9BC\uC774 \uC5C6\uB294 \uC544\uC774\uD15C\uC774 \uC774\uC81C \uBE48 \uCE78\uC73C\uB85C \uBCF4\uC774\uC9C0 \uC54A\uACE0 \uAE30\uBCF8 \uADF8\uB9BC\uC73C\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: Global servers: the question whether to take gift merets or a gift item appears, and the answer is sent.
@@ -33,16 +45,10 @@ en: The frames of the health bars over elite and boss monsters have the right si
 ko: \uC815\uC608\uC640 \uBCF4\uC2A4 \uBAAC\uC2A4\uD130 \uBA38\uB9AC \uC704 \uCCB4\uB825 \uBC14\uC758 \uD14C\uB450\uB9AC\uAC00 \uB2E4\uC2DC \uC62C\uBC14\uB978 \uD06C\uAE30\uC640 \uC704\uCE58\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: Colour-blind modes: MISS and BLOCK no longer stand on a black bar.
 ko: \uC0C9\uAC01 \uBCF4\uC870 \uBAA8\uB4DC: MISS\uC640 BLOCK \uB4A4\uC5D0 \uAC80\uC740 \uB760\uAC00 \uB354 \uC774\uC0C1 \uB098\uD0C0\uB098\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
-en: The small npc talk, the talk at the screen's side, chapter pages and the box of finished quests are redrawn: sharp at every size and lighter to draw.
-ko: \uC791\uC740 NPC \uB300\uD654, \uD654\uBA74 \uC606 \uB300\uD654, \uCC55\uD130 \uD654\uBA74, \uC644\uB8CC \uD018\uC2A4\uD2B8 \uC6B0\uD3B8\uD568\uC744 \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uC5B4\uB5A4 \uD06C\uAE30\uC5D0\uC11C\uB3C4 \uC120\uBA85\uD558\uACE0 \uB354 \uAC00\uBCCD\uC2B5\uB2C8\uB2E4.
-en: The tutorial's lines, tips and arrows are redrawn. Arrows point at the right button in redrawn windows again, also after the window size changes.
-ko: \uD29C\uD1A0\uB9AC\uC5BC\uC758 \uC548\uB0B4 \uBB38\uAD6C, \uB3C4\uC6C0\uB9D0, \uD654\uC0B4\uD45C\uB97C \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uD654\uC0B4\uD45C\uAC00 \uC0C8\uB85C \uADF8\uB9B0 \uCC3D\uC5D0\uC11C\uB3C4, \uCC3D \uD06C\uAE30\uB97C \uBC14\uAFBC \uB4A4\uC5D0\uB3C4 \uC62C\uBC14\uB978 \uBC84\uD2BC\uC744 \uAC00\uB9AC\uD0B5\uB2C8\uB2E4.
-en: Phones: npc talk beside the field stands over the quest list for its few seconds, never over the stick, the skills or the buffs.
-ko: \uD734\uB300\uD3F0: \uD544\uB4DC \uC606 NPC \uB300\uD654\uB294 \uBA87 \uCD08 \uB3D9\uC548 \uD018\uC2A4\uD2B8 \uBAA9\uB85D \uC704\uC5D0 \uD45C\uC2DC\uB418\uBA70, \uC870\uC774\uC2A4\uD2F1, \uC2A4\uD0AC, \uBC84\uD504\uB97C \uAC00\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
-en: Phones: a tutorial line has a button to skip it.
-ko: \uD734\uB300\uD3F0: \uD29C\uD1A0\uB9AC\uC5BC \uC548\uB0B4 \uBB38\uAD6C\uC5D0 \uAC74\uB108\uB6F0\uAE30 \uBC84\uD2BC\uC774 \uC788\uC2B5\uB2C8\uB2E4.
-en: The small event widgets are redrawn; a press on the reward button asks for the reward once. Phones: they are large enough for a finger.
-ko: \uC791\uC740 \uC774\uBCA4\uD2B8 \uC704\uC82F\uC744 \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uBCF4\uC0C1 \uBC84\uD2BC\uC744 \uB20C\uB7EC\uB3C4 \uBCF4\uC0C1\uC740 \uD55C \uBC88\uB9CC \uC694\uCCAD\uD569\uB2C8\uB2E4. \uD734\uB300\uD3F0: \uC190\uAC00\uB77D\uC73C\uB85C \uB204\uB974\uAE30 \uCDA9\uBD84\uD55C \uD06C\uAE30\uC785\uB2C8\uB2E4.
+en: A rare crash while several things on a map load at the same time no longer happens.
+ko: \uB9F5\uC5D0\uC11C \uC5EC\uB7EC \uAC00\uC9C0\uB97C \uB3D9\uC2DC\uC5D0 \uBD88\uB7EC\uC62C \uB54C \uB4DC\uBB3C\uAC8C \uAC8C\uC784\uC774 \uBA48\uCD94\uACE0 \uAEBC\uC9C0\uB358 \uBB38\uC81C\uB97C \uACE0\uCCE4\uC2B5\uB2C8\uB2E4.
+en: The picture stops less often and for less time while a map loads.
+ko: \uB9F5\uC744 \uBD88\uB7EC\uC624\uB294 \uB3D9\uC548\uC5D0 \uD654\uBA74\uC774 \uC7A0\uAE50\uC529 \uBA48\uCD94\uB294 \uC77C\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
 
 [2026-12-26.2]
 en: The moves of your character, its gear and animated things on the map follow the game's files exactly and take less time to load.

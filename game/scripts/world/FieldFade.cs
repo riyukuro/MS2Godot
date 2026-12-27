@@ -54,7 +54,7 @@ namespace Ms2Godot.World;
 /// world transform, unskinned for a skinned mesh (ModelMesh.PickToRoot), and failing that a skinned mesh's bone bounds,
 /// each at its bone's world transform (FindIntersectionsSkinnedMeshBounds, NiCollisionTraversals.cpp:2332-2393), which
 /// only a RECOMPUTE_BOUNDS skin has (ModelMesh.BoneBounds). A skinned mesh's world bound is its merged bone bounds
-/// (CharacterAlphaSort.SkinnedBound), else its model bound at the mesh node. A faded prop mesh draws with the faded
+/// (NiSkinningMeshModifier::UpdateModelBounds), else its model bound at the mesh node. A faded prop mesh draws with the faded
 /// material as its override. Their frustum sphere is the merge of the meshes' world bounds now, read once per test for the
 /// frustum and both rays, and only for a target whose outer sphere (<see cref="Outer"/>) is in the frustum and near a ray.
 ///
@@ -518,7 +518,7 @@ public partial class FieldFade : Node
     /// <summary>
     /// Reads the prop mesh's transforms once (<paramref name="skel"/> and <paramref name="sx"/> carry the last skeleton's world
     /// transform: the meshes of one prop share it) and its world bound from them (NiBound::Update at its world transform; a
-    /// RECOMPUTE_BOUNDS skin's from its bones, as CharacterAlphaSort.SkinnedBound), or without a model bound the box of its
+    /// RECOMPUTE_BOUNDS skin's from its bones), or without a model bound the box of its
     /// mesh where the pick places it.
     /// </summary>
     static void Read(PropPick pk, ref Skeleton3D skel, ref Transform3D sx)
