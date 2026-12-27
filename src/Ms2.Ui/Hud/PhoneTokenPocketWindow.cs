@@ -66,7 +66,7 @@ public sealed class PhoneTokenPocketWindow : PhoneWindow
         var list = Popup.List;
         int top = inside.Y + title + g;
         list.View = new PhoneRect(inside.X, top, inside.W, inside.Bottom - top);
-        list.Row = pitch;
+        list.Row = open > 0 ? 0 : pitch;      // an opened text is no whole number of rows: the list then rests anywhere
         list.Content = content + open;
         list.Bar = new PhoneRect(Popup.Box.Right - M.S(11), top, M.S(6), list.View.H);
         int at = 0, sign = M.S(56), widest = 0;
@@ -91,10 +91,13 @@ public sealed class PhoneTokenPocketWindow : PhoneWindow
             int line = PhoneKit.LinePitch(TextSize), ty = at + g - M.RowGap;
             for (int i = 0; i < told.Count; i++, ty += line) list.Parts.Add(Kit.Line("text " + i, told[i], TextSize, 2 * g, ty, line));
             list.Sized();
-            list.Show(new PhonePart { Name = "opened", Box = new PhoneRect(0, p.Box.Y, inner, row + open) });
+            list.Show(new PhonePart { Name = "opened", Box = new PhoneRect(0, p.Box.Y, inner, Math.Min(row + open, list.View.H)) });
             at += open;
             below = true;
         }
+        if (open > 0 || list.Scroll.Held || list.Scroll.Running) return;
+        list.Sized();
+        if (list.Scroll.Offset < list.Scroll.Max) list.Scroll.Jump(list.Scroll.Offset / pitch * pitch);     // shut again: at whole rows
     }
 
     int SignWidth(in TokenPocketRow r, int high) => (int)Math.Round(high * Kit.Font.Shape(r.Icon));

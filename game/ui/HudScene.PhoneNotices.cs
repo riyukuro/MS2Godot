@@ -48,8 +48,8 @@ public partial class HudScene
         m.FitTo(NativePhoneNotices.Place(room, at.x, at.y));
     }
 
-    /// <summary>A notice line or the announcement stands on a phone's screen.</summary>
-    bool PhoneNoticeUp => TopLayer?.Native is { Frame: >= 0, PhoneRoom: not null }
+    /// <summary>A notice line, the announcement or a whisper, gift or boss note stands on a phone's screen.</summary>
+    bool PhoneNoticeUp => TopLayer?.Native is { Frame: >= 0, PhoneRoom: not null } || whisperNotify?.Native is { PhoneRoom: not null, Rows.Count: > 0 }
         || (SystemText?.Native is { } part ? part.PhoneRoom != null && NativePhoneNotices.Showing(part) : phoneNotices.Showing);
 
     /// <summary>The announcement over all windows, the same way.</summary>
@@ -108,7 +108,7 @@ public partial class HudScene
         if (part.Rows.Count == 0 || m.Host?.Entity is not AsDisplayObject at) return;
         var place = WhisperPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, TickerBeside(TouchHudPart.ChatLine),
             CommunityPopup is { IsOpen: true, Native: not null } ? tickerBox : default, TickerBeside(TouchHudPart.EventEntrance), TickerBeside(TouchHudPart.Buttons),
-            TickerBeside(TouchHudPart.KillCount), TickerBeside(TouchHudPart.Stick));
+            TickerBeside(TouchHudPart.KillCount), TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.ChatText));
         var newest = part.Rows[^1];
         if (notesPlaced.Place != place || notesPlaced.Newest != newest || notesPlaced.Version != newest.Version)
         {
@@ -126,9 +126,12 @@ public partial class HudScene
         m.FitTo(new FitPlace(notesPlaced.Scale, place.X - (float)at.x * notesPlaced.Scale, place.Y - (float)at.y * notesPlaced.Scale));
     }
 
+    Rect2 rewardToastBox;       // where a reward toast stands on a phone
+
     /// <summary>The reward toasts drawn by the engine: a frame of theirs, and on a phone their place over the health globe.</summary>
     void TickNativeRewards()
     {
+        rewardToastBox = default;
         if (rewardNotify?.Native is not { } part) return;
         part.Step();
         if (rewardNotifyMovie is not { Released: false } m) return;
@@ -137,6 +140,9 @@ public partial class HudScene
         ReadOnlySpan<RectD> below = [TickerBeside(TouchHudPart.StatBar), TickerBeside(TouchHudPart.CastBar), TickerBeside(TouchHudPart.Buffs), TickerBeside(TouchHudPart.Debuffs), HighlightRow()];
         var place = RewardPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, part.TitleWidth, TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.Buttons), below, part.HasButton, TickerBeside(TouchHudPart.QuestStrip));
         part.Reach = place.Reach;
+        var field = NativeRewardNotify.Bounds;
+        float wide = (float)Mathf.Max(part.TitleWidth, RewardPlace.Band) * place.Scale;
+        rewardToastBox = new(place.X + ((float)field.W * place.Scale - wide) / 2, place.Y, wide, (float)field.H * place.Scale);
         m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
     }
 

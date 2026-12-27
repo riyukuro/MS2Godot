@@ -1157,6 +1157,66 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>Das Spiel konnte sich nicht selbst neu starten.</value>
   </data>
+  <data name="$s_ms2godot_register_title" xml:space="preserve">
+    <value>Konto erstellen</value>
+  </data>
+  <data name="$s_ms2godot_register_id" xml:space="preserve">
+    <value>ID</value>
+  </data>
+  <data name="$s_ms2godot_register_password" xml:space="preserve">
+    <value>Passwort</value>
+  </data>
+  <data name="$s_ms2godot_register_again" xml:space="preserve">
+    <value>Passwort wiederholen</value>
+  </data>
+  <data name="$s_ms2godot_register_send" xml:space="preserve">
+    <value>Erstellen</value>
+  </data>
+  <data name="$s_ms2godot_register_id_rule" xml:space="preserve">
+    <value>{0} bis {1} Buchstaben A-Z, Ziffern, - oder _</value>
+  </data>
+  <data name="$s_ms2godot_register_password_rule" xml:space="preserve">
+    <value>{0} bis {1} Buchstaben, Ziffern oder Zeichen, anders als die ID</value>
+  </data>
+  <data name="$s_ms2godot_register_sending" xml:space="preserve">
+    <value>Konto wird erstellt...</value>
+  </data>
+  <data name="$s_ms2godot_register_made" xml:space="preserve">
+    <value>Dein Konto ist bereit. Du kannst dich jetzt einloggen.</value>
+  </data>
+  <data name="$s_ms2godot_register_taken" xml:space="preserve">
+    <value>Zu dieser ID gibt es schon ein Konto. Wähle eine andere.</value>
+  </data>
+  <data name="$s_ms2godot_register_id_length" xml:space="preserve">
+    <value>Die ID braucht {0} bis {1} Zeichen.</value>
+  </data>
+  <data name="$s_ms2godot_register_id_letters" xml:space="preserve">
+    <value>Die ID darf nur die Buchstaben A-Z, Ziffern, - und _ haben.</value>
+  </data>
+  <data name="$s_ms2godot_register_password_length" xml:space="preserve">
+    <value>Das Passwort braucht {0} bis {1} Zeichen.</value>
+  </data>
+  <data name="$s_ms2godot_register_password_letters" xml:space="preserve">
+    <value>Das Passwort darf die Buchstaben A-Z, Ziffern und die Zeichen einer englischen Tastatur haben, ohne Leerzeichen am Anfang oder Ende.</value>
+  </data>
+  <data name="$s_ms2godot_register_password_is_id" xml:space="preserve">
+    <value>Das Passwort darf nicht die ID sein.</value>
+  </data>
+  <data name="$s_ms2godot_register_not_the_same" xml:space="preserve">
+    <value>Die beiden Passwörter sind nicht gleich.</value>
+  </data>
+  <data name="$s_ms2godot_register_not_allowed" xml:space="preserve">
+    <value>Der Server erlaubt diese ID oder dieses Passwort nicht.</value>
+  </data>
+  <data name="$s_ms2godot_register_limited" xml:space="preserve">
+    <value>Zu viele Versuche oder neue Konten von deinem Anschluss. Versuch es später noch einmal.</value>
+  </data>
+  <data name="$s_ms2godot_register_closed" xml:space="preserve">
+    <value>Dieser Server nimmt gerade keine neuen Konten an.</value>
+  </data>
+  <data name="$s_ms2godot_register_failed" xml:space="preserve">
+    <value>Der Server hat nicht geantwortet. Versuch es noch einmal; ist die ID dann vergeben, ist dein Konto vielleicht bereit: Versuch dich einzuloggen.</value>
+  </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Kamera</value>
   </data>
