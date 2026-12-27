@@ -43,6 +43,9 @@ public sealed partial class DungeonRewardDialogController : UiController
     public override string Movie => "uidungeonrewarddialog";
     public override int LoadLayer => CommonDepth.CinematicDialog;   // m_2c = 0x1b (uidungeonrewarddialog.cpp:294)
     protected override string EntityMethod => "alignment";
+    /// <summary>With a UI scale above 100 % the close button would lie below the screen and the columns beside it: the window is drawn smaller
+    /// there (deviation, see <see cref="UiController.StageScale"/>).</summary>
+    public override (float W, float H) MinStage => ((float)DungeonResultLayout.LeastWidth, (float)DungeonResultLayout.LeastHeight);
     /// <summary>The session's server speaks the global client's protocol.</summary>
     public bool IsGms2;
     /// <summary>The global client's window has flag 1 (its constructor @0x14077db40), so Escape leaves it open; the Korean one has none.</summary>

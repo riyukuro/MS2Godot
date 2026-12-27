@@ -1,3 +1,4 @@
+using Ms2.Formats.Options;
 using Ms2.Formats.Pack;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -239,6 +240,28 @@ public class ClosingPhotoBoardTests
         Assert.That(k.C.IsClosed, Is.True, "no closing motion");
         k.Now += 60_000; k.W.Tick();
         Assert.That((k.Unloads, k.Rewards), Is.EqualTo((1, 1)));
+    }
+
+    /// <summary>At a large UI scale every card and its button still lie on the screen; the usual sizes stay the client's.</summary>
+    [Test]
+    [GameData]
+    public void EveryCardLiesOnAPcsScreen([Values(1, 4, 5, 10)] int members, [Values(100, 120, 150, 200)] int percent, [Values(1280, 1920, 3840)] int width)
+    {
+        int height = width * 9 / 16;
+        var k = Make(members);
+        float asked = GameOption.Interface.ScaledViewportFactor(width, height, 1f, percent), its = 1 / asked, scale = k.C.StageScale(width, height, its);
+        Assert.That(scale, Is.LessThanOrEqualTo(its));
+        if (percent == 100) Assert.That(scale, Is.EqualTo(its).Within(1).Percent, "the client's own size");
+        var l = k.Board.Layout;
+        for (int i = 0; i < members; i++)
+        {
+            var (x, y) = l.CardAt(i);
+            double left = width / 2.0 + (x - ClosingPhotoLayout.Width / 2) * scale, top = height / 2.0 + (y - ClosingPhotoLayout.Height / 2) * scale;
+            Assert.That(left, Is.GreaterThanOrEqualTo(-0.01), "card " + i);
+            Assert.That(top, Is.GreaterThanOrEqualTo(-0.01), "card " + i);
+            Assert.That(left + ClosingPhotoLayout.CardWidth * l.Scale * scale, Is.LessThanOrEqualTo(width + 0.01), "card " + i);
+            Assert.That(top + ClosingPhotoLayout.CardHeight * l.Scale * scale, Is.LessThanOrEqualTo(height + 0.01), "card " + i);
+        }
     }
 
     /// <summary>At rest the photo asks for no drawing.</summary>

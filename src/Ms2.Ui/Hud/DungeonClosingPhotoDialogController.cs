@@ -21,6 +21,10 @@ public sealed partial class DungeonClosingPhotoDialogController : UiController
     /// <summary>GetTypeName (@0x140e0e000).</summary>
     public override string TypeName => "DungeonClosingPhotoDialog";
 
+    /// <summary>With a UI scale above 100 % the outer cards would lie beside the screen, with their members' buttons: the photo is drawn smaller
+    /// there (deviation, see <see cref="UiController.StageScale"/>).</summary>
+    public override (float W, float H) MinStage => ClosingPhotoLayout.LeastStage(Math.Min(Window.Entries.Count, DungeonClosingPhotoWindow.MaxEntries));
+
     /// <summary>The window object that keeps the members and the timers.</summary>
     public DungeonClosingPhotoWindow Window { get; set; } = new();
 

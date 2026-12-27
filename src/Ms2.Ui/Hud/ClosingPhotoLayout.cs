@@ -59,6 +59,19 @@ public sealed class ClosingPhotoLayout
         FigureScale = (Ask.Y - HeadY) / (FeetY - HeadY);
     }
 
+    /// <summary>The smallest stage with every card of <paramref name="count"/> members on it, the cards around its middle.</summary>
+    public static (float W, float H) LeastStage(int count)
+    {
+        double w = 0, h = 0;
+        for (int slot = 1; slot <= count; slot++)
+        {
+            var (x, y, percent) = DungeonClosingPhotoDialogController.SlotLayout(slot, count);
+            w = Math.Max(w, Math.Max(-x, x + CardWidth * percent / 100));
+            h = Math.Max(h, Math.Max(-y, y + CardHeight * percent / 100));
+        }
+        return ((float)(2 * w), (float)(2 * h));
+    }
+
     /// <summary>The left top corner of the card of member <paramref name="index"/> (from 0).</summary>
     public (double X, double Y) CardAt(int index)
     {

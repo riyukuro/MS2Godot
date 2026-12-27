@@ -1,4 +1,5 @@
 using Ms2.Avm2;
+using Ms2.Formats.Options;
 using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -432,6 +433,24 @@ public class DungeonResultBoardTests
         Assert.That(raid, Is.GreaterThanOrEqualTo(DungeonResultLayout.ObjectiveLeastGap));
         Assert.That(first + 9 * line + 6 * raid.Value, Is.LessThan(l.LineY - 8), "above the line under the columns");
         Assert.That(l.ObjectiveGap(20 * line, 8, line), Is.Null);
+    }
+
+    /// <summary>At a large UI scale the buttons and the columns still lie on the screen; the usual sizes stay the client's.</summary>
+    [Test]
+    [GameData]
+    public void AllOfItLiesOnAPcsScreen([Values(100, 120, 150, 200)] int percent, [Values(1280, 1920, 3840)] int width)
+    {
+        int height = width * 9 / 16;
+        var k = Make(With(3, party: true));
+        float asked = GameOption.Interface.ScaledViewportFactor(width, height, 1f, percent), its = 1 / asked, scale = k.C.StageScale(width, height, its);
+        if (percent == 100) Assert.That(scale, Is.EqualTo(its), "the client's own size");
+        foreach (var l in new[] { k.Board.Layout, new DungeonResultLayout(true, true) })
+        {
+            double X(double x) => width / 2.0 + (x - DungeonResultLayout.Width / 2) * scale;
+            Assert.That(height / 2.0 + (l.Close.Y + l.Close.Height - DungeonResultLayout.Height / 2) * scale, Is.LessThanOrEqualTo(height), "the buttons");
+            Assert.That(X(l.AvatarX), Is.GreaterThanOrEqualTo(0), "the character");
+            Assert.That(X(Math.Max(l.Leave.X + l.Leave.Width, DungeonResultLayout.RankEnd)), Is.LessThanOrEqualTo(width), "the objectives");
+        }
     }
 
     /// <summary>A window at rest changes nothing and takes no memory.</summary>

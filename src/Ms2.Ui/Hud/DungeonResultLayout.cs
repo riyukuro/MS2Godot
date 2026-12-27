@@ -26,6 +26,9 @@ public sealed class DungeonResultLayout
     public const double BonusX = 97.95, BonusY = 377, BonusWidth = 372, BonusHeight = 30, MarkX = 72, MarkY = 375, MarkSize = 22;
     /// <summary>The two buttons' picture and places.</summary>
     public const double ButtonWidth = 168, ButtonHeight = 54, CloseX = 916 + 200 - MovieX, LeaveX = 916 + 376.95 - MovieX, ButtonY = 887;
+    /// <summary>The end of the rank column, and the smallest stage with all of the window on it: its columns and its buttons lie around the
+    /// stage's middle.</summary>
+    public const double RankEnd = RankX + 508, LeastWidth = 2 * (Width / 2 - AvatarRanked) + 24, LeastHeight = 2 * (ButtonY + ButtonHeight - Height / 2) + 16;
     /// <summary>The rows of items the window shows at once.</summary>
     public const int ShownRows = 2;
     const double MostButton = 1.6, ButtonGap = 24, BandGap = 12;

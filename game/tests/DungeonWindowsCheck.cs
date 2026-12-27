@@ -574,9 +574,33 @@ public partial class DungeonWindowsDriver : Node
             Check(letters >= (DungeonWindowsCheck.Arg("--objectives") == null ? 0.95 : 0.7), $"{what}: an objective's letters are {letters:0.00} of their usual size");
             Check(o.ObjectiveRoom >= 8, $"{what}: an objective's name ends {o.ObjectiveRoom:0.0} before the scores");
         }
+        if (!Phone && m.PadWindow is (ClosingPhotoHost or DungeonResultHost)) { Parts(m, what); return; }
         double own = Drawn(m) is DungeonResultCanvas { ForPhone: true } ? 2 * DungeonResultLayout.Middle : ((AsDisplayObject)m.Host.Entity).width / ((AsDisplayObject)m.Host.Entity).scaleX;
         var (a, b) = (At(m, 0, 0), At(m, own, ((AsDisplayObject)m.Host.Entity).height / ((AsDisplayObject)m.Host.Entity).scaleY));
         Check(a.X >= -1 && a.Y >= -1 && b.X <= Wanted.X + 1 && b.Y <= Wanted.Y + 1, $"{what} is drawn from {a} to {b}");
+    }
+
+    /// <summary>What a dungeon ends with covers a stage that may be larger than a PC's screen: all its parts lie on the screen.</summary>
+    void Parts(MovieDialog m, string what)
+    {
+        void On(string part, double x, double y, double right, double bottom)
+        {
+            var (a, b) = (At(m, x, y), At(m, right, bottom));
+            Check(a.X >= -1 && a.Y >= -1 && b.X <= Wanted.X + 1 && b.Y <= Wanted.Y + 1, $"{what}: {part} is drawn from {a} to {b}");
+        }
+        if (m.PadWindow is ClosingPhotoHost photo)
+        {
+            var l = photo.Window.Layout;
+            for (int i = 0; i < l.Count; i++)
+            {
+                var (x, y) = l.CardAt(i);
+                On($"card {i}", x, y, x + ClosingPhotoLayout.CardWidth * l.Scale, y + ClosingPhotoLayout.CardHeight * l.Scale);
+            }
+        }
+        if (m.PadWindow is not DungeonResultHost result) return;
+        var lay = result.Window.Layout;
+        On("the columns", lay.AvatarX, DungeonResultLayout.Top, result.Window.View.Rank != null ? DungeonResultLayout.RankEnd : lay.BarX + 25, lay.Close.Y);
+        On("the buttons", lay.Close.X, lay.Close.Y, lay.Leave.X + lay.Leave.Width, lay.Close.Y + lay.Close.Height);
     }
 
     static Vector2 Place(MovieDialog m, string what)
