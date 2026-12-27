@@ -141,6 +141,9 @@ public abstract class PlacedWindow : IDrawnWindow
         return h.Part <= WindowPart.Bar || Places.Find(h) is >= 0 and var i && !places[i].Off;
     }
 
+    /// <summary>The part is the chosen one of its kind, which has a look of its own.</summary>
+    public virtual bool Chosen(PlaceHit hit) => false;
+
     long ThingOf(PlaceHit h) => h.Part >= WindowPart.First && Places.Find(h) is >= 0 and var i ? places[i].Thing : 0;
 
     // ---- the mouse

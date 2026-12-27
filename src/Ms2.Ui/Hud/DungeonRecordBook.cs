@@ -100,9 +100,28 @@ public sealed class DungeonRecordBook
     public DungeonRoomRecord GetRecord(uint roomId)
     {
         if (records.TryGetValue(roomId, out var r)) return r;
-        r = new DungeonRoomRecord(roomId, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0) { Key = roomId };
-        records[roomId] = r;
-        return r;
+        return records[roomId] = Zeroed(roomId);
+    }
+
+    static DungeonRoomRecord Zeroed(uint roomId) => new(roomId, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0) { Key = roomId };
+
+    /// <summary>What <see cref="GetRecord"/> gives, for a text that is only shown: a room no packet named has none left, and the table stays as it is.</summary>
+    public DungeonRoomRecord RecordOrZero(uint roomId) => Peek(roomId) ?? Zeroed(roomId);
+
+    /// <summary>The next time one of the records' counts runs out (the reset at midnight), <see cref="long.MaxValue"/> for none. The client
+    /// writes a window's counts only when a packet comes; the drawn windows write them again at this time.</summary>
+    public long NextChange()
+    {
+        long now = ServerTime(), next = long.MaxValue;
+        foreach (var r in records.Values)
+        {
+            next = After(now, r.UnionCooldown, next);
+            next = After(now, r.UnionSubCooldown, next);
+            next = After(now, r.ClearTime, next);
+            next = After(now, r.Cooldown, next);
+        }
+        return next;
+        static long After(long now, long time, long least) => time > now && time < least ? time : least;
     }
 
     DungeonRoomData RoomOf(uint roomId) => Rooms?.GetRoom(roomId);
@@ -113,14 +132,13 @@ public sealed class DungeonRecordBook
     static int Timed(int value, long expire, long now) => now >= expire ? 0 : value;
 
     /// <summary>
-    /// GetWeeklyRewardCountText (@0x140e14d70): "" without a record, else "{count} / {max}" and, while the extra reward event runs for
+    /// GetWeeklyRewardCountText (@0x140e14d70): "{count} / {max}" (its GetRecord makes a zeroed record for a room without one) and, while the extra reward event runs for
     /// the room, the event's count formatted with <paramref name="eventCountFormat"/> (s_dungeonRoom_event_reward_count: this
     /// record's extra count, the event's count).
     /// </summary>
     public string WeeklyRewardCountText(uint id, string eventCountFormat)
     {
-        var r = Peek(id);
-        if (r == null) return "";
+        var r = RecordOrZero(id);
         string text = $"{BonusRewardCountNow(r)} / {MaxCount(r)}";
         uint? ev = ExtraRewardEventCount(id);
         if (ev != null) text += " " + Ms2.Quest.ClientFormat.Format(eventCountFormat ?? "", ExtraCountNow(r), (int) ev.Value);

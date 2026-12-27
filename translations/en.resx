@@ -770,6 +770,14 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Choose something in the list.</value>
     <comment>Phone guild page: beside a list with nothing chosen in it.</comment>
   </data>
+  <data name="$s_ms2godot_finder_choose" xml:space="preserve">
+    <value>Choose dungeons</value>
+    <comment>Phone dungeon finder: opens the list of the dungeons a party is searched for.</comment>
+  </data>
+  <data name="$s_ms2godot_finder_steps" xml:space="preserve">
+    <value>Reward steps</value>
+    <comment>Phone dungeon finder: opens the steps of the weekly reward with their items.</comment>
+  </data>
   <data name="$s_ms2godot_guild_none" xml:space="preserve">
     <value>There is nothing here yet.</value>
     <comment>Phone guild page: in place of an empty list.</comment>
@@ -1518,6 +1526,15 @@ Try to connect all the same?</value>
   <data name="$s_ms2godot_server_files_none" xml:space="preserve">
     <value>No folder chosen.</value>
     <comment>Server page and start screen: why a folder of game files cannot be used.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_beside" xml:space="preserve">
+    <value>These game files were found beside the game. Press Start to use them, or choose another folder.</value>
+    <comment>Start screen, first start: under the folder the game found by itself. The other words of that screen are English in every language.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_instead" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The folder you chose before cannot be used now: {0}
+These game files were found beside the game. Press Start to use them until it is back, or choose another folder.</value>
+    <comment>Start screen: under the folder the game found by itself. {0} is the path of the folder. The other words of that screen are English in every language.</comment>
   </data>
   <data name="$s_ms2godot_server_files_gone" xml:space="preserve">
     <value>The folder does not exist.</value>
