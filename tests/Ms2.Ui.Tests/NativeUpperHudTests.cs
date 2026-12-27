@@ -74,7 +74,8 @@ public class NativeUpperHudTests
             };
         }
 
-        static readonly Dictionary<string, bool> badged = [];
+        // the fixtures of the data sets run beside each other
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> badged = new();
         /// <summary>Whether these files' button of the PC bang has a badge, as the picture tells the bar that is drawn.</summary>
         static bool Badged()
         {
