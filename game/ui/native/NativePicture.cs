@@ -267,6 +267,13 @@ public sealed class NativePicture
         return i;
     }
 
+    /// <summary>One piece alone, for a canvas that draws another one of them itself.</summary>
+    internal void DrawPiece(Rid ci, int i)
+    {
+        if (OnSheet) ToSheet();
+        Issue(ci, Quads[i], Vector2.Zero, Colors.White);
+    }
+
     static void Issue(Rid ci, in PictureQuad q, Vector2 at, Color modulate)
     {
         var color = q.Mul * modulate;

@@ -52,7 +52,38 @@ public partial class SmallHudWindowDriver : Node
     /// <summary>A window: the HUD's fields and method for it, and the places the mouse goes to (with "held" the button is held there; without a name it only passes: the
     /// movie leaves a column lit when the mouse jumps from its button right out of it); no taps: it is on a
     /// computer only.</summary>
-    sealed record Kind(string Name, string Movie, string Dialog, string Toggle, Func<(double W, double H)> Size, (string Name, double X, double Y)[] Over, string[] Taps);
+    sealed record Kind(string Name, string Movie, string Dialog, string Toggle, Func<(double W, double H)> Size, (string Name, double X, double Y)[] Over, string[] Taps)
+    {
+        /// <summary>What is set before it opens.</summary>
+        public Action<UiModel> Before;
+        /// <summary>The movie cannot show this, so the two pictures are not held against each other.</summary>
+        public bool OursAlone;
+    }
+
+    static Kind Guide(string name, string sheet, int pad, bool mouse) =>
+        new("guide-" + name, "keyboardGuideMovie", "keyboardGuide", "ToggleKeyboardGuide", () => (KeySheet.Width, KeySheet.HeightOf(sheet)), [("close", 1186, 21)], null)
+        {
+            Before = model =>
+            {
+                (GameOptionHost.ShotPadKind, GameOptions.MouseControl.Value) = (pad, mouse);
+                model.Keys.LoadDefaultKeys(mouse ? KeyTable.DefaultMouseControlKeyPath : KeyTable.DefaultKeyPath);
+            },
+        };
+    static readonly Kind KeyboardGuide = Guide("keyboard", KeySheet.Keyboard, PadKinds.None, false);
+
+    /// <summary>Keys as a player may have them: a skill slot and an action change places, a key without a use gets one, one loses its.</summary>
+    static void OwnKeys(UiModel model)
+    {
+        const int Q = 16, G = 34, I = 23, F1 = 59, Z = 44;
+        KeyboardGuide.Before(model);
+        model.Keys.TryGetBinding(Q, out var q);
+        model.Keys.TryGetBinding(I, out var bag);
+        model.Keys.SetKeyBindingAndSync(Q, bag.Type, bag.Code, bag.Slot, bag.Priority);
+        model.Keys.SetKeyBindingAndSync(I, q.Type, q.Code, q.Slot, q.Priority);
+        model.Keys.SetKeyBindingAndSync(F1, bag.Type, bag.Code, bag.Slot, 1);
+        model.Keys.SetKeyBindingAndSync(G, 0, 0, 0, 0);
+        model.Keys.SetKeyBindingAndSync(Z, bag.Type, bag.Code, bag.Slot, 1);
+    }
 
     static readonly Kind[] Kinds =
     [
@@ -60,6 +91,11 @@ public partial class SmallHudWindowDriver : Node
             [("row", 60, 60), ("last", 60, 200), ("close", 161, 24)], ["token 6", "token 16"]),
         new("presets", "keySettingSelectMovie", "keySettingSelect", "ToggleKeySettingSelect", static () => (KeySettingSelectWindow.Width, KeySettingSelectWindow.Height),
             [("column", 60, 200), ("button", 220, 465), ("", 60, 200), ("mouse-column", 700, 300), ("mouse-button", 660, 465), ("", 700, 300), ("held", 220, 465)], null),
+        KeyboardGuide,
+        Guide("mouse", KeySheet.Mouse, PadKinds.None, true),
+        Guide("xbox", KeySheet.Xbox, PadKinds.XInput, false),
+        Guide("dualshock", KeySheet.DualShock, PadKinds.Dual, false),
+        KeyboardGuide with { Name = "guide-own", Before = OwnKeys, OursAlone = true },
     ];
 
     void Check(bool ok, string what) { if (ok) return; fails.Add(what); GD.Print("small window FAIL: " + what); }
@@ -150,6 +186,7 @@ public partial class SmallHudWindowDriver : Node
     {
         var seen = new Dictionary<string, Image>();
         int asked = Settings.TextSize;
+        k.Before?.Invoke(Field<UiModel>("hudModel"));
         foreach (var (text, ui, original) in new[] { (asked, 100, true), (asked, 100, false), (150, 100, true), (150, 100, false), (100, 150, false), (100, 200, false) })
         {
             (Settings.TextSize, Settings.UiScale, Settings.OriginalInventory) = (text, ui, original);
@@ -171,7 +208,7 @@ public partial class SmallHudWindowDriver : Node
                 if (!original) foreach (string cut in CutTexts.Of(Canvas(k))) Check(false, $"{name}: a text of {cut} is cut");
                 if (original) { seen[name] = all; continue; }
                 // the movie's texts keep their size where they have no room; ours grow, so larger text is only looked at
-                if (seen.Remove(name, out var theirs) && text == 100) Compare(k, name, theirs, all);
+                if (seen.Remove(name, out var theirs) && text == 100 && !k.OursAlone) Compare(k, name, theirs, all);
                 theirs?.Dispose();
                 all.Dispose();
             }

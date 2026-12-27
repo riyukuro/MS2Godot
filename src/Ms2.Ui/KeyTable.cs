@@ -32,7 +32,7 @@ public sealed class KeyTable : IKeyTable
     byte[] defaultMouseKeys;
     byte[] defaultPadKeysPs, defaultPadKeysXbox;
     // the files' rows, parsed on first use (the pad checks read them several times per table load)
-    Dictionary<int, PadRow> padRowsPs, padRowsXbox;
+    Dictionary<int, PadRow> padRowsPs, padRowsXbox, keyRows, mouseKeyRows;
     readonly Dictionary<int, List<KeySetting>> settings = new();
     readonly GameStrings strings;
     Dictionary<string, string> skillNames;
@@ -124,7 +124,7 @@ public sealed class KeyTable : IKeyTable
         AddCombineKeys();
         if (packs.Exists("Xml", DefaultKeyPath)) defaultKeys = packs.Read("Xml", DefaultKeyPath);
         if (packs.Exists("Xml", DefaultMouseControlKeyPath)) defaultMouseKeys = packs.Read("Xml", DefaultMouseControlKeyPath);
-        padRowsPs = padRowsXbox = null;
+        padRowsPs = padRowsXbox = keyRows = mouseKeyRows = null;
         if (packs.Exists("Xml", DefaultPsKeyPath)) defaultPadKeysPs = packs.Read("Xml", DefaultPsKeyPath);
         if (packs.Exists("Xml", DefaultXboxKeyPath)) defaultPadKeysXbox = packs.Read("Xml", DefaultXboxKeyPath);
         LoadDefaultKeys();
@@ -236,23 +236,12 @@ public sealed class KeyTable : IKeyTable
     bool LoadDefaultXml(byte[] xmlBytes, bool sendToServer)
     {
         if (xmlBytes == null) return false;
-        var rows = new Dictionary<int, XElement>();
-        foreach (var e in GameStrings.Parse(xmlBytes).Descendants("KeyConfig").Descendants("key"))
-            if (int.TryParse((string)e.Attribute("keyCode"), out var kc)) rows[kc] = e;     // byKey[nKeyCode] = pNode
+        var rows = RowsOf(xmlBytes);
         foreach (var (k, key) in keys)
         {
             if (IsGamepadKey(k)) continue;
-            if (rows.TryGetValue(k, out var e))
-            {
-                key.Type = Atoi((string)e.Attribute("type"));
-                key.Code = long.TryParse((string)e.Attribute("code"), out var c) ? c : 0;
-                key.Priority = Atoi((string)e.Attribute("priority"));
-            }
-            else
-            {
-                // keytable.cpp:471-487: keys missing from the XML get empty attributes -> 0
-                key.Type = 0; key.Code = 0; key.Priority = 0;
-            }
+            var row = RowOf(rows, k);   // keytable.cpp:471-487: keys missing from the XML get empty attributes -> 0
+            (key.Type, key.Code, key.Priority) = (row.Type, row.Code, row.Priority);
         }
         IsDirty = true;
         RebuildActionKeyMaps();
@@ -584,13 +573,41 @@ public sealed class KeyTable : IKeyTable
         if (cached != null) return cached;
         byte[] bytes = ps ? defaultPadKeysPs : defaultPadKeysXbox;
         if (bytes == null) return null;
+        var rows = RowsOf(bytes);
+        if (ps) padRowsPs = rows; else padRowsXbox = rows;
+        return rows;
+    }
+
+    /// <summary>A key file's rows by keyCode; the last row of a code wins.</summary>
+    static Dictionary<int, PadRow> RowsOf(byte[] bytes)
+    {
         var rows = new Dictionary<int, PadRow>();
         foreach (var e in GameStrings.Parse(bytes).Descendants("KeyConfig").Descendants("key"))
             if (int.TryParse((string)e.Attribute("keyCode"), out var kc))
                 rows[kc] = new PadRow(Atoi((string)e.Attribute("type")), long.TryParse((string)e.Attribute("code"), out var c) ? c : 0,
                     Atoi((string)e.Attribute("priority")));
-        if (ps) padRowsPs = rows; else padRowsXbox = rows;
         return rows;
+    }
+
+    /// <summary>
+    /// Whether a key does what one of the game's four key files gives it (<see cref="DefaultKeyPath"/> and the others); true too
+    /// without the file or the key. The order of an action's keys does not count, a photo mode key the player chose does.
+    /// </summary>
+    public bool IsAsInFile(int key, string xmlPath)
+    {
+        if (!byId.TryGetValue(key, out var k)) return true;
+        if (photoModeCustom && IsPhotoModeKey(key)) return false;
+        var rows = xmlPath switch
+        {
+            DefaultKeyPath => keyRows ??= defaultKeys == null ? null : RowsOf(defaultKeys),
+            DefaultMouseControlKeyPath => mouseKeyRows ??= defaultMouseKeys == null ? null : RowsOf(defaultMouseKeys),
+            DefaultPsKeyPath => DefaultPadRows(2),
+            DefaultXboxKeyPath => DefaultPadRows(1),
+            _ => null,
+        };
+        if (rows == null) return true;
+        var row = RowOf(rows, key);
+        return k.Code == row.Code && (k.Code == 0 || k.Type == row.Type);
     }
 
     static int Atoi(string s) => int.TryParse(s, out var v) ? v : 0;

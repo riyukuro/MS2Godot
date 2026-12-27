@@ -1,3 +1,5 @@
+using Ms2.Avm2;
+
 namespace Ms2.Ui.Hud;
 
 /// <summary>
@@ -21,10 +23,48 @@ public sealed class KeyboardGuideDialogController : UiController
     /// <summary>The name last sent to the movie's guideType (for tests and the host).</summary>
     public string GuideType { get; private set; }
 
+    /// <summary>What the drawn window shows (<see cref="KeyboardGuideWindow"/>); null while the movie is shown.</summary>
+    public KeyboardGuideModel Native { get; set; }
+    KeyTable followed;
+
+    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (Native == null) return base.AlignEntity(stageW, stageH);
+        var (w, h) = Native.CentredSize;
+        Host.Set(Host.Entity, "x", (stageW - w) / 2);
+        Host.Set(Host.Entity, "y", Math.Max(0, (stageH - h) / 2));
+        return true;
+    }
+
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();                 // UIDialog::OnLoadComplete
         GuideType = DeviceName();
-        Host.Invoke(Host.Entity, "guideType", GuideType);   // m_30->Invoke("guideType", GetInputDeviceName())
+        if (Native == null)
+        {
+            Host.Invoke(Host.Entity, "guideType", GuideType);   // m_30->Invoke("guideType", GetInputDeviceName())
+            return;
+        }
+        Unfollow();
+        followed = Model.Keys;
+        if (followed != null) followed.ActionKeyMapsRebuilt += ShowKeys;
+        ShowKeys();
+    }
+
+    /// <summary>Ours: the drawn sheet follows the player's own keys, also while it is open.</summary>
+    void ShowKeys() => Native?.Show(GuideType, Model.Keys);
+
+    void Unfollow()
+    {
+        if (followed != null) followed.ActionKeyMapsRebuilt -= ShowKeys;
+        followed = null;
+    }
+
+    protected internal override void OnUnload()
+    {
+        Unfollow();
+        base.OnUnload();
     }
 }

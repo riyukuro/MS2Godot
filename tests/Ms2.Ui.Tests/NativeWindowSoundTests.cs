@@ -51,6 +51,7 @@ public class NativeWindowSoundTests
         [nameof(LapenshardWindow)] = new[] { "None", "Body", "Bar", "Item", "Second", "ItemTrack", "SecondTrack", "Worn", "Source", "Next", "Line", "Result" },
         [nameof(BreakWindow)] = new[] { "None", "Body", "DragBar", "Info", "Item", "Result", "Preview", "BarTrack" },
         [nameof(AchieveWindow)] = new[] { "None", "Body", "Bar", "Track", "Search", "Reward", "Color" },
+        [nameof(KeyboardGuideWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(DailyMissionWindow)] = new[] { "None", "Body", "Bar", "Track", "Mission", "Item", "PathItem", "Points", "Exp", "Info" },
         [nameof(MasteryWindow)] = new[] { "None", "Body", "Bar", "Track", "Goal", "PathItem", "Need", "Result", "Thing" },
         [nameof(CharacterAbilityWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Trait", "Kind", "Info" },

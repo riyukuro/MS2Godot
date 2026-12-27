@@ -102,6 +102,7 @@ public partial class HudScene
         ShowKeySettingSelect();
         ShowSystemMenuWindow();
         ShowRevivalWindows();
+        ShowKeyboardGuide();
         ShowTradeWindow();
         ShowPartySearchWindows();
         ShowWorldMap();
