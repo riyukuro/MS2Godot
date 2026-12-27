@@ -304,7 +304,7 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         repeatIn -= dt;
         while (repeatIn <= 0)
         {
-            if (hover == pressed) StepArrow(pressed.Part);
+            StepArrow(pressed.Part);    // also when the mouse has left it, as in the movie
             repeatIn += (Fast ? UiScrollOptions.ScrollbarRepeatIntervalMs : UiScrollOptions.RetailScrollbarRepeatIntervalMs) / 1000;
         }
     }

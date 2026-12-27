@@ -123,14 +123,14 @@ public sealed class ListScroll
 
     void Step() => MoveTo(First + (held == ScrollPart.Up ? -Unit : Unit));
 
-    /// <summary>Lets time pass for a held arrow, which rests while the mouse is not over it.</summary>
-    public void Advance(double dt, bool over)
+    /// <summary>Lets time pass for a held arrow. It goes on when the mouse leaves it, until the button is let go, as in the movies.</summary>
+    public void Advance(double dt)
     {
         if (!Repeating) return;
         repeatIn -= dt;
         while (repeatIn <= 0)
         {
-            if (over) Step();
+            Step();
             repeatIn += (Fast ? UiScrollOptions.ScrollbarRepeatIntervalMs : UiScrollOptions.RetailScrollbarRepeatIntervalMs) / 1000;
         }
     }

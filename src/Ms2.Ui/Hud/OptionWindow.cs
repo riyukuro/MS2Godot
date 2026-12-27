@@ -625,8 +625,8 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
 
     public void Advance(double dt)
     {
-        if (Scroll.Repeating) Scroll.Advance(dt, hover == pressed);
-        if (menuBar.Repeating) menuBar.Advance(dt, hover == pressed);
+        if (Scroll.Repeating) Scroll.Advance(dt);
+        if (menuBar.Repeating) menuBar.Advance(dt);
         if (Form.Cell != null) Form.Settle();
     }
 

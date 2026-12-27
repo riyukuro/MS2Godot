@@ -275,7 +275,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
 
     public void Advance(double dt)
     {
-        Scroll.Advance(dt, Hover == Pressed);
+        Scroll.Advance(dt);
         Model.Advance(dt);
         if (trophiesWait is > 0 and <= TrophiesDelay && (trophiesWait -= dt) <= 0) Mark(CommunityDirty.Trophies);
     }

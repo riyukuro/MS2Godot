@@ -446,7 +446,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     }
 
     /// <summary>Lets <paramref name="dt"/> seconds pass for a held arrow.</summary>
-    public void Advance(double dt) { if (Counting) Text.Advance(dt, hover == pressed); }
+    public void Advance(double dt) { if (Counting) Text.Advance(dt); }
 
     // ---- tooltips
 

@@ -568,8 +568,8 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
     public void Advance(double dt)
     {
         if (!Counting) return;
-        List.Advance(dt, hover == pressed);
-        Content.Advance(dt, hover == pressed);
+        List.Advance(dt);
+        Content.Advance(dt);
     }
 
     // ---- tooltips

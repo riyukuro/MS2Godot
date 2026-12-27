@@ -419,7 +419,7 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
     public void Advance(double dt)
     {
         Step(dt);
-        if (ItemScroll.Repeating) ItemScroll.Advance(dt, hover == pressed);
-        if (CatalystScroll.Repeating) CatalystScroll.Advance(dt, hover == pressed);
+        if (ItemScroll.Repeating) ItemScroll.Advance(dt);
+        if (CatalystScroll.Repeating) CatalystScroll.Advance(dt);
     }
 }

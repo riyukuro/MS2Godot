@@ -362,6 +362,52 @@ public partial class InventoryTests
         Assert.That(Walk(true), Is.EqualTo(movie));
     }
 
+    /// <summary>An arrow of the scroll bar held down goes on when the mouse has left it, until the button is let go.</summary>
+    [Test, GameData]
+    public void AHeldBagArrowGoesOnWhereTheMouseHasLeftIt()
+    {
+        Packs();
+        int Rows(bool native)
+        {
+            var model = NewModel();
+            model.HasLocalPlayer = true;
+            var book = new ItemBook { BaseSlots = _ => 240 };
+            Player p;
+            Action tick;
+            Func<int> first;
+            Func<double, double, (double X, double Y)> at;
+            if (native)
+            {
+                var (n, _, c) = LoadNative(model, book);
+                (p, first, at) = (n.Player, () => n.Window.FirstRow, (x, y) => n.Entity.LocalToGlobal(x, y));
+                tick = () => { n.Player.Tick(); n.Advance(1 / 60.0); c.Process(); };
+            }
+            else
+            {
+                var (h, m, _) = Load(model, book);
+                (p, first, at) = (h.Player, () => (int)Rt.ToNumber(h.Get(SlotList(h), "scrollPosition")), (x, y) => ((AsDisplayObject)h.Entity).LocalToGlobal(x, y));
+                tick = () => { h.Player.Tick(); m.Process(); };
+            }
+            void Pass(int k) { while (k-- > 0) tick(); }
+            void Move(double x, double y) { var (a, b) = at(x, y); p.MouseMove(a, b); Pass(2); }
+            Pass(60);
+            Move(BagWindow.ScrollX + 12, BagWindow.ScrollY + BagWindow.ScrollHeight - 12);
+            p.MouseButton(true); Pass(4);
+            int pressed = first();
+            Move(200, 300);
+            Pass(120);
+            int moved = first() - pressed;
+            p.MouseButton(false); Pass(4);
+            int still = first();
+            Pass(60);
+            Assert.That((pressed, first()), Is.EqualTo((1, still)), "one row at the press, and it stands when let go");
+            return moved;
+        }
+        int movie = Rows(false), window = Rows(true);
+        Assert.That(movie, Is.GreaterThan(2));
+        Assert.That(window, Is.EqualTo(movie).Within(1));
+    }
+
     [Test, GameData]
     public void TheNativeBagsExpandButtonNamesTheOpenTab()
     {

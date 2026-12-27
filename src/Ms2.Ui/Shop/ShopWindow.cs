@@ -810,7 +810,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     public void Advance(double dt)
     {
         if (!Scroll.Repeating) return;
-        Scroll.Advance(dt, hover == pressed);
+        Scroll.Advance(dt);
         Rehover();
     }
 }

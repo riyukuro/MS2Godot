@@ -147,7 +147,7 @@ public class TalkWindow : TalkStage, ITalkWindow, IDrawnWindow
 
     public override void Advance(double dt)
     {
-        if (scroll.Repeating) scroll.Advance(dt, Hover == Pressed);
+        if (scroll.Repeating) scroll.Advance(dt);
         base.Advance(dt);
     }
 

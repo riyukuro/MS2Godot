@@ -660,7 +660,7 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
     public void Advance(double dt)
     {
         if (repeatIn < double.PositiveInfinity) Repeat(dt);
-        TitleBar.Advance(dt, hover == pressed);
+        TitleBar.Advance(dt);
         if (cooldowns.Count == 0) return;
         ended.Clear();
         foreach (var (slot, c) in cooldowns)
