@@ -12,13 +12,13 @@ public sealed partial class DungeonSearchCanvas : RewardPanelCanvas
 {
     public const string Movie = DungeonSearchController.MovieName;
     const string Dialog = "UIDungeonSearch", Map = Dialog + "/m_subPanel", Plate = "UIDungeonSearchLabel";
-    const string Page = "UIDungeonSearchMainPanel", PagePicture = Page + "/m_bgImage", Busy = Page + "/m_progressIcon", BusyArrow = Busy + "/@3,0", BusyPulse = Busy + "/@9,0";
+    const string Page = "UIDungeonSearchMainPanel", PagePicture = Page + "/m_bgImage", Busy = Page + "/m_progressIcon", BusyArrow = Busy + "/@3,0", BusyPulse = Busy + "/@9,0", BusyText = "m_text";
     const string FindButton = "UIDungeonSearchButtonA", CancelButton = "UIDungeonSearchButtonB", SettingButton = "UIDungeonSearchSettingButton";
     /// <summary>The second page's picture in the clip with both.</summary>
     const int RaidPicture = 5;
     /// <summary>How far the picture beside the title reaches over the window.</summary>
     const float IconOver = 9;
-    static readonly Vector2 BusyPlace = new(299, 2);
+    static readonly Vector2 BusyPlace = new(299, 2), PulsePlace = new(20, 24);
     /// <summary>The map's buttons and labels, by their number in the movie.</summary>
     static readonly string[] buttons = [.. new[] { 12, 2, 3, 4, 5, 6, 7, 8, 10, 11, 13, 14 }.Select(static n => $"UIDungeonSearchSubButton{n:00}")];
     static readonly string[] labels = [.. Enumerable.Range(0, DungeonSearchModel.Subs).Select(static i => "m_subLabel" + i)];
@@ -26,7 +26,8 @@ public sealed partial class DungeonSearchCanvas : RewardPanelCanvas
     readonly DungeonSearchWindow win;
     readonly DungeonSearchWindowHost host;
     public DungeonSearchWindow Window => win;
-    readonly DrawLayer[] busy = new DrawLayer[DungeonSearchModel.Pages], arrow = new DrawLayer[DungeonSearchModel.Pages], pulse = new DrawLayer[DungeonSearchModel.Pages];
+    readonly DrawLayer[] busy = new DrawLayer[DungeonSearchModel.Pages], arrow = new DrawLayer[DungeonSearchModel.Pages], pulse = new DrawLayer[DungeonSearchModel.Pages], tells = new DrawLayer[DungeonSearchModel.Pages];
+    readonly ShaderMaterial[] fades = new ShaderMaterial[DungeonSearchModel.Pages];
     readonly bool?[] moves = new bool?[DungeonSearchModel.Pages];
     DrawLayer signs;
 
@@ -42,12 +43,16 @@ public sealed partial class DungeonSearchCanvas : RewardPanelCanvas
         AskCommon(p, null, 0);
         Board(p); Frame(p, Dialog); Own(p, Map); Dimmed(p);
         p.Get(PagePicture); p.Get(PagePicture, RaidPicture);
-        p.Get(Busy); p.Sweep(BusyArrow); p.Sweep(BusyPulse);
+        p.Get(Busy); p.Sweep(BusyArrow); p.Sweep(BusyPulse); TellsOf(p); FadeOf(p);
         Rests(p, FindButton); Rests(p, CancelButton); Rests(p, SettingButton);
         for (int i = 0; i < DungeonSearchModel.Subs; i++) { Rests(p, buttons[i]); p.TransformOf(Map, labels[i]); }
         p.Get(Plate);
         if (HasPanel(p, Dialog)) AskPanel(p, Dialog);
     }
+
+    /// <summary>"Searching for a party": the text fades with the light round the arrow, whose clip holds it.</summary>
+    static PictureText TellsOf(NativePictures p) => p.Get(BusyPulse + "/" + BusyText).Texts[0];
+    static NativeSweep.Part FadeOf(NativePictures p) => p.Tracks(BusyPulse).Parts.Find(static x => x.Name == BusyText);
 
     /// <summary>The window's ground with the lines between its parts, which all have names here.</summary>
     static NativePicture Board(NativePictures p) => p.Part(Dialog, "board", static (n, _) => n is "m_bg" or "m_mainBg" or "ikNode_1", 0, Transform2D.Identity);
@@ -74,7 +79,7 @@ public sealed partial class DungeonSearchCanvas : RewardPanelCanvas
     {
         base.Make();
         signs = NewLayer();
-        for (int n = 0; n < busy.Length; n++) (busy[n], arrow[n], pulse[n]) = (NewLayer(inside: Back), NewLayer(inside: Back), NewLayer(inside: Back));
+        for (int n = 0; n < busy.Length; n++) (busy[n], arrow[n], pulse[n], tells[n]) = (NewLayer(inside: Back), NewLayer(inside: Back), NewLayer(inside: Back), NewLayer(inside: Back));
     }
 
     protected override Face? FaceOf(in Place p) => (DungeonSearchPart)p.Part switch
@@ -104,7 +109,6 @@ public sealed partial class DungeonSearchCanvas : RewardPanelCanvas
             Lines(back, Field(Page, "m_title"), p.Title ?? "", at, middle: true);
             if (!p.Searching) continue;
             DrawPicture(back, Dimmed(pics), at);
-            One(front, Busy, "m_text", Words("$s_dungeonSearch_progress_message"), at + BusyPlace);
         }
         DrawPanel(m.Reward, back, front);
         var map = At(DungeonSearchWindow.SubX, win.At.SubY);
@@ -141,12 +145,15 @@ public sealed partial class DungeonSearchCanvas : RewardPanelCanvas
     {
         if (moves[n] == searching) return;
         moves[n] = searching;
-        busy[n].Clear(); arrow[n].Clear(); pulse[n].Clear();
+        busy[n].Clear(); arrow[n].Clear(); pulse[n].Clear(); tells[n].Clear();
         if (!searching) return;
         var at = PlaceOfPage(n) + BusyPlace;
         DrawPicture(busy[n], pics.Get(Busy), at);
         Put(arrow[n], new Transform2D(new Vector2(0.9f, 0), new Vector2(0, 0.9f), at + new Vector2(5.75f, 3.45f)));
         pics.Sweep(BusyArrow).Draw(arrow[n]);
-        pics.Sweep(BusyPulse).Draw(pulse[n], at + new Vector2(20, 24));
+        pics.Sweep(BusyPulse).Draw(pulse[n], at + PulsePlace);
+        var fade = FadeOf(pics);
+        fades[n] ??= NativeSweep.Breathe(tells[n], fade);
+        DrawAllLines(tells[n], TellsOf(pics), Words("$s_dungeonSearch_progress_message"), at + PulsePlace + fade.Frames[0].Xf.Origin);
     }
 }

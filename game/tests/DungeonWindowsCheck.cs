@@ -147,6 +147,11 @@ public partial class DungeonWindowsDriver : Node
             Rooms(Field<DungeonSearchSettingController>("dungeonSearchSetting"));
         }, () => Field<DungeonSearchSettingController>("dungeonSearchSetting").Close());
         yield return new("search", "dungeonSearchMovie", () => Call("OpenDungeonSearch"), () => Field<DungeonSearchController>("dungeonSearch").Close());
+        yield return new("searching", "dungeonSearchMovie", () => { Book(Searching()); Call("OpenDungeonSearch"); }, () =>
+        {
+            Field<DungeonSearchController>("dungeonSearch").Close();
+            Book(null);
+        });
         yield return new("searchrooms", "dungeonSearchSelectMovie", () =>
         {
             Call("OpenDungeonSearchSelect", 1, SomeRooms(), Array.Empty<uint>());
@@ -166,6 +171,22 @@ public partial class DungeonWindowsDriver : Node
         foreach (int members in new[] { 4, 10, 1 })
             yield return new("photo" + members, "closingPhotoMovie", () => Photo(members), () => Call("CloseClosingPhotoAtOnce"), OwnPlace: true);   // the movie counts its ground, which reaches over the stage's edges
         foreach (var c in Rewards()) yield return c;
+    }
+
+    PartyBook own;
+    void Book(PartyBook to)
+    {
+        var field = typeof(HudScene).GetField("partyBook", Private)!;
+        if (to != null) own = (PartyBook)field.GetValue(hud);
+        field.SetValue(hud, to ?? own);
+    }
+
+    /// <summary>A party the server looks for a dungeon for: the window shows that it searches, and how to stop it.</summary>
+    static PartyBook Searching()
+    {
+        var book = new PartyBook();
+        book.Apply(new PartyDungeonMatchRegister(1, true, false, 1 << 1), 1, true);
+        return book;
     }
 
     /// <summary>The names and lines of the photo's members: short, long, and none.</summary>

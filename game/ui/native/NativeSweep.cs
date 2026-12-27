@@ -48,6 +48,29 @@ public sealed class NativeSweep
         RenderingServer.CanvasItemAddTriangleArray(layer.Id, all, stencil, new[] { Colors.White });
     }
 
+    static readonly StringName CurveName = "curve", CountName = "count";
+    const int LongestCurve = 128;
+    static Shader pulse, pulseAdded;
+
+    /// <summary>A clip that only fades, over and over: its own fading, played by the renderer. The caller keeps the material as long as the layer lives.</summary>
+    public static ShaderMaterial Breathe(DrawLayer l, Part part)
+    {
+        var curve = new float[LongestCurve];
+        int count = Math.Min(part.Frames.Length, LongestCurve);
+        for (int i = 0; i < count; i++) curve[i] = part.Frames[i].Mul.A;
+        ref Shader shader = ref part.Add ? ref pulseAdded : ref pulse;
+        shader ??= new Shader
+        {
+            Code = "shader_type canvas_item; " + (part.Add ? "render_mode blend_add; " : "") + "uniform float curve[128]; uniform int count = 1;"
+                + " void vertex() { COLOR.a *= curve[int(mod(TIME * 60.0, float(count)))]; }",
+        };
+        var material = new ShaderMaterial { Shader = shader };
+        material.SetShaderParameter(CurveName, curve);
+        material.SetShaderParameter(CountName, count);
+        RenderingServer.CanvasItemSetMaterial(l.Id, material.GetRid());
+        return material;
+    }
+
     /// <summary>One frame alone, for a clip that plays once: the pictures no mask covers.</summary>
     public void DrawFrame(DrawLayer layer, int frame, Vector2 at = default)
     {
