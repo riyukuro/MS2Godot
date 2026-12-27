@@ -250,6 +250,24 @@ public partial class TouchHudDriver
 
     // ---- what is checked in every state ----
 
+    /// <summary>The bar at the top on a phone: letters of a phone's size, in the safe area, off everything that stands beside it.</summary>
+    void CheckTopBar()
+    {
+        if (Get("upperHud") is not MovieDialog { Host: { Entity: AsDisplayObject at } host } m || host.Controller is not UpperHudController { Native: { } bar }) { Check(false, "the bar at the top is the movie's"); return; }
+        var to = m.View.GetGlobalTransformWithCanvas();
+        Rect2 On(RectD r) => to * new Rect2((float)(at.x + r.X), (float)(at.y + r.Y), (float)r.W, (float)r.H);
+        Rect2 row = On(new RectD(0, 0, bar.Room.W, bar.RowsH));
+        float mm = 16 * to.Y.Length() / layout.PxPerMm;
+        Say($"top bar {row}, letters {mm:0.00} mm");
+        Check(bar.Finger && mm >= 1.65f, $"the top bar's letters are {mm:0.00} mm high");
+        var insets = (Vector4)Get("touchInsets");
+        Check(row.Position.X >= insets.X - 1f && row.End.X <= layout.Width - insets.Z + 1f && row.Position.Y >= insets.Y - 1f, $"the top bar {row} leaves the safe area");
+        foreach (var p in Parts)
+            if (p is not TouchHudPart.MenuIcons && ViewShown(PartMovie(p)) && PartMovie(p).Host.Entity is AsDisplayObject { EffectivelyVisible: true })
+                Check(!PlaceBox(p).Grow(-1f).Intersects(row), $"the top bar {row} lies on {p} {PlaceBox(p)}");
+        Check(!MenuBox.Grow(-1f).Intersects(row), $"the top bar {row} lies on the menu icon {MenuBox}");
+    }
+
     /// <summary>The own pieces and the parts' boxes against each other and the round buttons; the touch areas' sizes and places.</summary>
     void CheckCompact(string when)
     {
@@ -598,6 +616,23 @@ public partial class TouchHudDriver
         CheckCompact("menu");
         Shot("compact-menu");
         yield return 1;
+        // with the large windows, as on every phone, the bar at the top is one for fingers
+        var windows = Settings.TouchWindows;
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
+        Settings.TouchWindows = TouchOptions.Mode.On;       // this computer has no touch screen
+        yield return Settle(1200);      // the screen is read twice a second
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
+        yield return Settle();
+        Check(Open == "Menu", "with the large windows a tap on the icon opens no menu");
+        CheckCompact("menu-phone");
+        CheckTopBar();
+        Shot("compact-menu-phone");
+        yield return 1;
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
+        Settings.TouchWindows = windows;
+        yield return Settle(1200);
+        foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
+        yield return Settle();
         foreach (int w in CompactMenuButtons()) yield return w;
         foreach (int w in Tap(MenuBox.GetCenter())) yield return w;
         Check(Open == "None", "a second tap on the icon does not close the menu");

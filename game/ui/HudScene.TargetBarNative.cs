@@ -83,6 +83,9 @@ public partial class HudScene
         ShowKillCount();
         ShowRandomCoupon();
         ShowCastBar();
+        ShowActionTooltip();
+        ShowSmartPush();
+        ShowUpperHud();
         ShowSystemText();
         ShowTopLayer();
         ShowCommunityPopup();
@@ -109,6 +112,7 @@ public partial class HudScene
         ShowQuestPostWindow();
         ShowTokenPocket();
         ShowKeySettingSelect();
+        ShowKeyboardGuide();
         ShowPlainWindows();
         ShowSystemMenuWindow();
         ShowRevivalWindows();

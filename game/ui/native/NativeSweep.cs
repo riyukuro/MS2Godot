@@ -225,18 +225,26 @@ public sealed partial class NativePictures
                 continue;
             }
             var (scope, id, count) = (f.Scope, c.Id, 1);
+            (string File, Rect2 Region)? image = null;
             if (id < 0)         // a clip of the shared library, placed by its class: it has no script and plays its frames
             {
-                if (FoundClass(c.Class) is not { } shared) { Fail(symbol + ": no class " + c.Class); continue; }
-                (scope, id) = shared;
-                count = Math.Max(1, scope.Read(id)?.Frames ?? 1);
+                if (FoundClass(c.Class) is { } shared)
+                {
+                    (scope, id) = shared;
+                    count = Math.Max(1, scope.Read(id)?.Frames ?? 1);
+                }
+                // or an image a movie exports, as in Walker.Symbol
+                else if (c.Class != null && art.Assets.ExportedImageRegion(scope.MovieKey, movie, c.Class) is { File: not null } named) image = named;
+                else { Fail(symbol + ": no class " + c.Class); continue; }
             }
             var pictures = new NativePicture[count];
             for (int i = 0; i < count; i++)
             {
                 var picture = pictures[i] = new NativePicture { OnSheet = onSheet };
+                var walker = new Walker { Owner = this, To = picture };
+                if (image is { } whole) Walk(walker, whole.File, whole.Region);
                 // its own scale goes along for a picture with a grid, whose corners that scale leaves as they are
-                Walk(new Walker { Owner = this, To = picture }, scope, id, i, Transform2D.Identity, NativeArt.Matrix(c.Place));
+                else Walk(walker, scope, id, i, Transform2D.Identity, NativeArt.Matrix(c.Place));
                 if (picture.Left.Count > 0) Fail(symbol + ": " + picture.Left[0]);
             }
             var (frames, adds) = FramesOf(c, s.Frames);

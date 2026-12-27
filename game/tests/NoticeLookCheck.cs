@@ -170,7 +170,9 @@ public partial class NoticeLookDriver : Node
 
     static readonly bool Costs = OS.GetCmdlineUserArgs().Contains("--cost");
     /// <summary>The cases whose cost is taken: one of every kind of notice, and one line of each of the busy ways.</summary>
-    static readonly string[] Timed = ["warning", "news", "interact", "letter", "warnings", "announcement", "ticker", "note-whisper", "toast-item", "toast-fish", "tab-open"];
+    /// <summary>What moves as long as it stands there, in the movie as well: the light and the bubble of an offer, the search for a dungeon.</summary>
+    static readonly string[] Endless = ["offers", "top-all"];
+    static readonly string[] Timed = ["warning", "news", "interact", "letter", "warnings", "announcement", "ticker", "caption", "offers", "note-whisper", "toast-item", "toast-fish", "tab-open", "top-still", "top-all"];
 
     /// <summary>What a notice costs the main thread from its first frame on, and what the part costs when nothing shows any more. Every
     /// round is the same frames again and a frame counts with its fastest round, so other programs on the machine do not count.</summary>
@@ -211,7 +213,7 @@ public partial class NoticeLookDriver : Node
             Say($"cost {name}, {(classic ? "movie" : "ours")}: {fast.Average():0.0} us a frame, worst {fast.Max():0}, {busy / frames} bytes, of it from the middle on {fast.Skip(frames / 2).Average():0.0} us, {(busy - later) / (frames / 2)} bytes; at rest {rest / still} bytes, {turned} frames drawn");
             if (!classic && rest > 0) Fail($"{name}: {rest} bytes in {still} frames at rest");
             if (!classic && p.Late && busy - later > 0) Fail($"{name}: {(busy - later) / (frames / 2)} bytes a frame while its light goes round");
-            if (!classic && turned > 0) Fail($"{name}: our canvas ran {turned} of {still} frames at rest");
+            if (!classic && turned > 0 && !Endless.Contains(name)) Fail($"{name}: our canvas ran {turned} of {still} frames at rest");
         }
         if (mean[1] > mean[0]) Fail($"{name}: ours costs more than the movie");
     }
@@ -292,6 +294,8 @@ public partial class NoticeLookDriver : Node
         || name is "note-boss-font" or "note-boss-ko" or "note-boss-de" || name == "note-three" && frame == 120
         // the movie loses this line's last word: it breaks there, and the band has room for one line only
         || name == "emergency-ko"
+        // the sparks of the hot time go by the renderer's clock
+        || name == "top-hot"
         || name.Contains("-long") || name.Contains("-text")
         // the movie's view fades a speaker behind a mask twice as they come and go, with the picture and with its mask
         || (name == "side-talk" || name == "side-war") && frame == 184 || name == "side-bottom" && frame != 60
@@ -325,8 +329,12 @@ public partial class NoticeLookDriver : Node
         if (apart > allow && !edgesOnly) Fail($"{name}: {apart} pixels differ");
         // the movie keeps the emergency text's room of the plain size, so a larger text breaks out of the band: ours stays in it
         if (name.StartsWith("emergency-text")) off = [off[0], off[1], off[2], Math.Max(0, off[3])];
-        // the movie's notes keep the plain size's width and height too
-        if (name.StartsWith("note-") && name.Contains("-text")) off = [off[0], off[1], Math.Min(0, off[2]), Math.Min(0, off[3])];
+        // the movie's notes keep the plain size's width and height too, and the action key's caption its letters
+        if ((name.StartsWith("note-") || name.StartsWith("caption-")) && name.Contains("-text")) off = [off[0], off[1], Math.Min(0, off[2]), Math.Min(0, off[3])];
+        // the movie's offers keep the plain size's plates, ours grow with the letters, to both sides as the row is centred
+        if (name.StartsWith("offers-text")) off = [Math.Max(0, off[0]), off[1], Math.Min(0, off[2]), off[3]];
+        // the movie's larger clock runs over the coin beside it, ours moves the rest of the bar on
+        if (name.StartsWith("top-") && name.Contains("-text")) off = [off[0], off[1], Math.Min(0, off[2]), off[3]];
         // the side talk and the field war's note grow upwards with a larger text; the movie's keep the height of the plain size
         if (name.StartsWith("side-talk-long-text") || name.StartsWith("side-war-text")) off = [off[0], Math.Max(0, off[1]), off[2], off[3]];
         // almost gone, and faded twice by the movie's view (see EdgesOnly): what is left of it is too faint to have an edge
@@ -434,6 +442,67 @@ public partial class NoticeLookDriver : Node
         hud.SetProcess(false);      // it scrolls the line by the time of the real frames
         await Case(part, "ticker" + how, Said(Short), all ? new[] { 1, 40, 70, 95, 120, 330, 500 } : new[] { 330 });
         if (all) await Case(part, "ticker-long", Said(Marked + Long), 330, 700);
+        hud.SetProcess(true);
+    }
+
+    /// <summary>The action key's caption: it comes, stands as long as the action is there, and goes.</summary>
+    async Task Caption(string how, bool all)
+    {
+        using var said = new SaidCaption(hud);
+        var c = hud.ActionTooltip;
+        c.TickMs = () => (uint)tick;
+        var part = new Part("caption", "actionTooltip", "ShowActionTooltip", () => c.PartHost != null, () => { c.Process(); c.Native?.Step(); }, said.Take);
+        Action<int> Said(string text, string kind = "key", int key = SaidCaption.Letter) => f =>
+        {
+            if (f == 0) said.Say(text, kind, key);
+            if (f == 40) said.Take();
+        };
+        int[] life = [1, 3, 6, 10, 15, 20, 30, 41, 44, 48, 52, 56], one = [30];
+        hud.SetProcess(false);      // it steps the caption by the time of the real frames
+        await Case(part, "caption" + how, Said(Short), all ? life : one);
+        await Case(part, "caption-space" + how, Said(Marked, key: SaidCaption.Space), all ? life : one);
+        await Case(part, "caption-watch" + how, Said(Short, "watch"), one);
+        await Case(part, "caption-pad" + how, Said(Short, key: SaidCaption.Pad), one);
+        if (all)
+        {
+            await Case(part, "caption-lock", Said(Short, "lock"), life);
+            await Case(part, "caption-word", Said("Talk"), one);
+            await Case(part, "caption-padstart", Said("Talk", key: SaidCaption.PadStart), one);
+            await Case(part, "caption-wide", Said(Marked + " " + Short), one);
+            await Case(part, "caption-other", f => { if (f is 0 or 25) said.Say(f == 0 ? "Talk" : "Open", "key", f == 0 ? SaidCaption.Letter : SaidCaption.Space); }, 24, 26, 32, 50);
+        }
+        hud.SetProcess(true);
+    }
+
+    /// <summary>The offer buttons: they come in a row, sweep, light up while they are on, and carry a bubble.</summary>
+    async Task Offers(string how, bool all)
+    {
+        var c = (SmartPushStripController)Get(hud, "smartPushStrip");
+        c.TickMs = () => (uint)tick;
+        var slot = hud.GetType().GetField("smartPushMovie", Private);
+        var make = hud.GetType().GetMethod("NewSmartPush", Private, Type.EmptyTypes).CreateDelegate<Func<MovieDialog>>(hud);
+        var part = new Part("offers", "smartPushMovie", "ShowSmartPush", () => c.PartHost != null, () => c.Native?.Step(),
+            () => slot.SetValue(hud, ((MovieDialog)slot.GetValue(hud)).ReplacedBy(make)));
+        var icons = ((Ms2.Ui.UiModel)Get(hud, "hudModel")).Tables.SmartPush.All.Select(d => d.ImgPath).Where(p => p != "").Distinct().ToArray();
+        void Add(int id, string text, bool active = false, bool toggle = false, string popup = "", string movie = null, bool small = false)
+        {
+            string icon = icons[id % icons.Length];
+            c.AddPush(new() { Id = id, Text = text, Icon = icon, Active = active, IsToggle = toggle, EventPopup = popup, ActiveMovie = movie ?? icon, IsSmallActiveIcon = small });
+        }
+        int[] life = [1, 4, 8, 12, 15, 20, 30, 45, 58, 61, 90, 121, 140], one = [30];
+        hud.SetProcess(false);      // the offers of the field itself
+        await Case(part, "offers" + how, Once(() => { Add(1, Short); Add(2, "Fish"); Add(3, "Sale", popup: "50% off"); }), all ? life : one);
+        if (all)
+        {
+            await Case(part, "offers-on", Once(() => { Add(1, "Safe ride", active: true); Add(2, "Fish", active: true, movie: "UISmartPush_autofish"); Add(3, "Water", active: true, toggle: true, popup: "10% off"); Add(4, "Small", active: true, small: true); }), life);
+            await Case(part, "offers-off", f =>
+            {
+                if (f == 0) { Add(1, "Safe ride", active: true); Add(3, "Water", active: true, toggle: true); Add(4, "Mine", popup: "50% off"); }
+                if (f == 40) { Add(1, "Safe ride"); Add(3, "Water", toggle: true); Add(4, "Mine", active: true, popup: "50% off"); }
+                if (f == 60) c.RemovePush(3);
+            }, 39, 42, 70, 100);
+            await Case(part, "offers-word", Once(() => Add(5, "Go")), 30);
+        }
         hud.SetProcess(true);
     }
 
@@ -582,17 +651,93 @@ public partial class NoticeLookDriver : Node
         return ImageTexture.CreateFromImage(picture);
     }
 
+    /// <summary>The bar at the top: its row with every button, under the mouse and pressed, the lights of a gain, the running notice,
+    /// the search for a dungeon and the hot time.</summary>
+    async Task TopBar(string how, bool all)
+    {
+        var c = (UpperHudController)Get(hud, "upperHudSide");
+        if (!UpperHudController.HasNative(c.Model)) { Fail("top: these files keep the movie"); return; }
+        c.TickMs = () => (uint)tick;
+        c.Model.ServerTime = () => new DateTime(2026, 1, 2, 13, 45, 6);
+        (c.Party, c.HotTimes, c.Notices) = (new(), new(_ => false), new(null));
+        var slot = hud.GetType().GetField("upperHud", Private);
+        var make = hud.GetType().GetMethod("NewUpperHud", Private, Type.EmptyTypes).CreateDelegate<Func<MovieDialog>>(hud);
+        AsMovieClip Entity() => (AsMovieClip)c.Host.Entity;
+        void Row(int grade, int badge, bool mouse = false, bool pad = false)
+        {
+            (c.PcBangGrade, c.PcBangReceivable) = (grade, badge);
+            c.RefreshPcBang();
+            c.SetMouseMode(mouse);
+            c.SetGamePadMode(pad);
+            if (c.PartHost == null) c.Host.Invoke("arrangePos");
+        }
+        void Search(bool on)
+        {
+            c.Party.Apply(new Ms2.Net.Packets.PartyDungeonMatchRegister(1, on, false, on ? 1 : 0), 1, false);
+            c.UpdateSearchDungeon();
+        }
+        void HotTime(bool on) => c.HotTimes.Apply(on
+            ? new Ms2.Net.Packets.GameEventMessage(1, [], [], false) { HotTimes = [new(3, false, "35", "0.5", "Double EXP")] }
+            : new Ms2.Net.Packets.GameEventMessage(2, [], [3], false));
+        void Mouse(double x, double y) => c.Host.Player.MouseMove(Entity().x + x, Entity().y + y);
+        void Empty()
+        {
+            Row(-1, 0);
+            Search(false);
+            HotTime(false);
+            c.SetNotice("");
+            slot.SetValue(hud, ((MovieDialog)slot.GetValue(hud)).ReplacedBy(make));
+            // a notice begins with the last frame's time: none for both forms, however far the clock was put on
+            for (int i = 0; i < 2; i++) c.Process((ulong)tick);
+        }
+        // the seconds of the bar go on for both forms alike
+        var part = new Part("top", "upperHud", "ShowUpperHud", () => c.PartHost != null, () => { c.Process((ulong)tick); c.Native?.Step(); }, Empty);
+        hud.SetProcess(false);
+        await Case(part, "top-row" + how, Once(() => Row(1, 4)), 2);
+        await Case(part, "top-modes" + how, Once(() => { Row(1, 0, mouse: true, pad: true); c.SetNotice(Short + "   " + Long); Search(true); }), all ? [2, 20, 45, 79, 81, 150, 400] : [45]);
+        if (all)
+        {
+            await Case(part, "top-still", _ => { }, 2);
+            await Case(part, "top-gain", Once(() => { c.Model.Notify(Ms2.Ui.StatusEvent.Merat, 1); c.Model.Notify(Ms2.Ui.StatusEvent.TokenMoney, 1); }), 1, 3, 6, 10, 15, 20, 25, 29, 40);
+            await Case(part, "top-hot", Once(() => HotTime(true)), 90);
+            // over each button of the row, held, and let go beside it
+            await Case(part, "top-mouse", f =>
+            {
+                if (f == 0) Row(1, 12);
+                if (f % 10 != 0) return;
+                double x = Placed(c, f / 30);
+                if (f % 30 == 0) Mouse(x, 16);
+                else if (f % 30 == 10) c.Host.Player.MouseButton(true);
+                else { Mouse(x, 300); c.Host.Player.MouseButton(false); }
+            }, [.. Enumerable.Range(0, 6).SelectMany(i => new[] { i * 30 + 5, i * 30 + 15, i * 30 + 25 })]);
+            await Case(part, "top-version", Once(() => { c.SetVersionText(1_700_000_000, 3); if (!c.VersionShown) c.ToggleVersionText(); Row(1, 0); }), 2);
+            c.ToggleVersionText();
+            await Case(part, "top-all", Once(() => { Row(1, 4); Search(true); c.SetNotice(Long); }), 30);
+        }
+        hud.SetProcess(true);
+    }
+
+    /// <summary>The middle of a button of the row: all of them are 32 apart.</summary>
+    static double Placed(UpperHudController c, int button)
+    {
+        if (c.Native is { } n) return n.Buttons.First(b => b.Shown).X + 14 + button * 32;
+        return ((AsDisplayObject)c.Host.Child("m_tokenPocketButton")).x + 14 + button * 32;
+    }
+
     async Task All(string how, bool all)
     {
         await Lines(how, all);
         await Announcements(how, all);
         await Ticker(how, all);
+        await Caption(how, all);
+        await Offers(how, all);
         await Notes(how, all);
         await Rewards(how, all);
         await SideTalk(how, all);
         await ChapterPage(how, all);
         await Guides(how, all);
         await Tab(how, all);
+        await TopBar(how, all);
     }
 
     async Task Run()
@@ -620,9 +765,12 @@ public partial class NoticeLookDriver : Node
         Settings.ReadableFont = !font;
         await All("-font", false);
         Settings.ReadableFont = font;
-        Scale(150);
-        await Frames(10);
-        await All("-scale150", false);
+        foreach (int percent in new[] { 80, 150 })
+        {
+            Scale(percent);
+            await Frames(10);
+            await All("-scale" + percent, false);
+        }
         Scale(scale);
         foreach (var size in new[] { new Vector2I(1920, 1080), new Vector2I(2400, 1080), new Vector2I(3840, 2160) })
         {
@@ -632,5 +780,56 @@ public partial class NoticeLookDriver : Node
             await All($"-window{size.X}x{size.Y}", false);
         }
         Settings.OriginalInventory = original;
+    }
+}
+
+/// <summary>An action under the key that is not in the field: the check says its caption, kind and key. What the scene asks is put back.</summary>
+internal sealed class SaidCaption : IDisposable
+{
+    /// <summary>The keys F and Space.</summary>
+    public const int Letter = 0x21, Space = 0x39;
+    /// <summary>Keys of the game pad: their names are signs.</summary>
+    public const int Pad = 0x9c, PadStart = 0xa0;
+    readonly ActionTooltipController c;
+    readonly (Func<uint> Tick, Func<bool> Player, Func<bool> Enabled, Func<int> Current, Func<string> Caption, Func<string> Title, Func<string> Kind, Func<Ms2.Formats.Model.Vec3?> Target, Func<bool> Gamepad, Func<Ms2.Ui.KeyTable> Keys) was;
+    readonly Ms2.Ui.KeyTable keys = Ms2.Ui.KeyTable.CreateEmpty(), signs;
+    bool pad;
+    int action = ActionTooltipController.NoAction;
+    string text = "", kind = "key";
+
+    public SaidCaption(HudScene hud)
+    {
+        c = hud.ActionTooltip;
+        signs = new Ms2.Ui.KeyTable(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), "en");
+        was = (c.TickMs, c.HasPlayer, c.Enabled, c.Current, c.Caption, c.Title, c.Kind, c.Target, c.Gamepad, c.Keys);
+        c.HasPlayer = c.Enabled = () => true;
+        c.Current = () => action;
+        (c.Caption, c.Title, c.Kind) = (() => text, () => "", () => kind);
+        c.Target = () => null;
+        c.Gamepad = () => pad;
+        c.Keys = () => pad ? signs : keys;
+        (signs.PadFeature, signs.PadKind) = (() => true, () => Ms2.Ui.PadKinds.XInput);
+    }
+
+    public void Say(string text, string kind = "key", int key = Letter)
+    {
+        (this.text, this.kind, action) = (text, kind, 1);
+        pad = key is Pad or PadStart;
+        if (pad)
+            foreach (int k in new[] { Pad, PadStart }) signs.SetBinding(k, k == key ? 2 : 0, k == key ? ActionTooltipController.ActionKeyCode : 0, 0, 2);
+        foreach (int k in new[] { Letter, Space }) keys.SetBinding(k, k == key ? 2 : 0, k == key ? ActionTooltipController.ActionKeyCode : 0, 0, 0);
+        c.Refresh();
+    }
+
+    public void Take()
+    {
+        action = ActionTooltipController.NoAction;
+        c.HideAction();
+    }
+
+    public void Dispose()
+    {
+        Take();
+        (c.TickMs, c.HasPlayer, c.Enabled, c.Current, c.Caption, c.Title, c.Kind, c.Target, c.Gamepad, c.Keys) = was;
     }
 }

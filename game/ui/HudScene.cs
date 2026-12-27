@@ -185,6 +185,8 @@ public partial class HudScene : Node, IUiStageHost
         PrepareKillCastArt();
         PrepareGuideArt();
         PrepareEventWidgetArt();
+        PrepareActionTooltipArt();
+        PrepareUpperHudArt();
         PrepareSystemTextArt();
         PrepareNoticeTabArt();
         PrepareChatArt();
@@ -1562,7 +1564,7 @@ public partial class HudScene : Node, IUiStageHost
                 model.Features.Add(id);
         model.Player.Mesos = data.Mesos;
         SeedWallet(model.Player);
-        upperHudSide = new Ms2.Ui.Hud.UpperHudController { MouseMode = GameOptions.MouseControl.Value, GamePadMode = GameOptions.GamePad.Use,
+        upperHudSide = new Ms2.Ui.Hud.UpperHudController { TickMs = () => (uint)Time.GetTicksMsec(), MouseMode = GameOptions.MouseControl.Value, GamePadMode = GameOptions.GamePad.Use,
             Maids = () => Ms2Godot.Net.LiveSession.Instance?.Maids, ServerTime = MasteryNow,
             Language = ClientLanguageIndex, BuildCommit = GatePath != null ? "" : ShortBuildCommit() };
         upperHudSide.GamePadClick += use => GameOptions.SetGamepadEnabled(GameOptions.GamePad, use, use);
@@ -1582,7 +1584,7 @@ public partial class HudScene : Node, IUiStageHost
         upperHudSide.ToggleKeySettingSelect += ToggleKeySettingSelect;
         upperHudSide.ToggleKeyboardGuide += ToggleKeyboardGuide;
         upperHudSide.PcBangClick += OnUpperHudPcBangClick;
-        upperHud = new MovieDialog(assets, upperHudSide, model, ScreenMode.PixelSize(GetWindow()));
+        upperHud = NewUpperHud();
         ui.AddChild(upperHud);
         WatchPcBang();
         WatchNotices();
@@ -1658,6 +1660,7 @@ public partial class HudScene : Node, IUiStageHost
             && Ms2Godot.Net.LiveSession.Instance is { } ls ? ls.ActionKeyCode(fc.CurrentAction) : ActionTooltipController.NoAction;
         ActionTooltip = new ActionTooltipController
         {
+            TickMs = () => (uint)Time.GetTicksMsec(),
             HasPlayer = () => Ms2Godot.Net.LiveSession.Instance is { HasLocalPlayer: true },
             // Unk_ActionKeyManager::IsEnabled: off while the player observes (stateobserver.cpp:405, :425)
             Enabled = () => Ms2Godot.Net.LiveSession.Instance is not { } ls || ls.OwnCurStateIdNow != StateObserverController.StateId,
@@ -1674,7 +1677,7 @@ public partial class HudScene : Node, IUiStageHost
             OffsetX = constants.Int(ActionTooltipController.OffsetXKey, ActionTooltipController.DefaultOffsetX),
             OffsetY = constants.Int(ActionTooltipController.OffsetYKey, ActionTooltipController.DefaultOffsetY),
         };
-        actionTooltip = new MovieDialog(assets, ActionTooltip, NewModel(), ScreenMode.PixelSize(GetWindow()));
+        actionTooltip = NewActionTooltip();
         ui.AddChild(actionTooltip);
     }
 
@@ -2735,7 +2738,7 @@ public partial class HudScene : Node, IUiStageHost
     {
         if (smartPushMovie == null)
         {
-            var strip = new SmartPushStripController();
+            var strip = smartPushStrip = new SmartPushStripController { TickMs = () => (uint)Time.GetTicksMsec() };
             smartPushManager = new SmartPushManager(hudModel.Tables.SmartPush, SmartPushNotices, key => hudModel.Tables.Common(key) ?? "", new SmartPushField
             {
                 HasPlayer = () => true,
@@ -2806,7 +2809,7 @@ public partial class HudScene : Node, IUiStageHost
                 sales.AutoActionChanged += refresh;
                 unwatchAutoActionSale = () => sales.AutoActionChanged -= refresh;
             }
-            smartPushMovie = new MovieDialog(assets, strip, hudModel, ScreenMode.PixelSize(GetWindow()));
+            smartPushMovie = NewSmartPush();
         }
         ui.AddChild(smartPushMovie);
     }
@@ -7144,6 +7147,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareQuestPostArt();
         PrepareTokenPocketArt();
         PrepareKeySettingSelectArt();
+        PrepareKeyboardGuideArt();
         PreparePlainArts();
         PrepareSystemMenuArt();
         PrepareRevivalArt();
@@ -8410,6 +8414,8 @@ public partial class HudScene : Node, IUiStageHost
         (notice?.Host.Controller as NoticeDialogController)?.Update((uint)Time.GetTicksMsec());     // UINoticeDialog::vfunc_72
         TickNativeNotice();
         smartPushManager?.Update((uint)Time.GetTicksMsec());     // CSmartPushManager::UpdatePushes (mypc.cpp:2979)
+        TickNativeSmartPush();
+        TickNativeUpperHud();
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72
@@ -8482,6 +8488,7 @@ public partial class HudScene : Node, IUiStageHost
             OpenBlueprintMarketOnEntry();
         }
         ActionTooltip?.Process();            // UIActionTooltip::vfunc_15: hidden while busy, else placed
+        TickNativeActionTooltip();
         SystemText?.HideFieldName(PhoneWindows.Covers);
         SystemText?.Process();               // UISystemText::vfunc_15: the timed lines' expiry
         TopLayer?.Native?.Step();

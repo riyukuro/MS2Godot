@@ -17,7 +17,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless census (res://tests/native_picture_census.tscn) of everything the native windows (bag, skill book, character, bank, storage cube,
 /// shop, black market, world map, quest journal, friends and their question, quest tracker, party frames, target bar, own buffs, item tooltip, npc talk, minimap, main bar, experience bars,
-/// chat, group chats and their bar, phone chat, message boxes, options, system lines, announcement, ticker, whisper notes, reward toasts, notice tab, wallet, control presets)
+/// chat, group chats and their bar, phone chat, message boxes, options, system lines, announcement, ticker, whisper notes, reward toasts, notice tab, wallet, control presets, key guide)
 /// draw from the player's UI packs. A picture that lacks a part closes the native window for the session and the original one opens
 /// (<see cref="NativePictures.Broken"/>), so nothing the shipped packs hold may be missing:
 /// <list type="bullet">
@@ -95,6 +95,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, GuildHouseCanvas.Movie, GuildHouseCanvas.Ask, typeof(GuildHouseCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, TokenPocketCanvas.Movie, TokenPocketCanvas.Ask, typeof(TokenPocketCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, KeySettingSelectCanvas.Movie, KeySettingSelectCanvas.Ask, typeof(KeySettingSelectCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, KeyboardGuideCanvas.Movie, KeyboardGuideCanvas.Ask, typeof(KeyboardGuideCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, DungeonLobbyCanvas.Movie, DungeonLobbyCanvas.Ask, typeof(DungeonLobbyCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, BossRewardCanvas.Movie, BossRewardCanvas.Ask, typeof(BossRewardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, PopupRewardCanvas.Movie, PopupRewardCanvas.Ask, typeof(PopupRewardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
@@ -118,6 +119,9 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, SystemTextCanvas.Movie, SystemTextCanvas.Ask, typeof(SystemTextCanvas));
         Walk(set, assets, TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, typeof(TopLayerNotifyCanvas));
         Walk(set, assets, CommunityPopupCanvas.Movie, CommunityPopupCanvas.Ask, typeof(CommunityPopupCanvas));
+        Walk(set, assets, ActionTooltipCanvas.Movie, ActionTooltipCanvas.Ask, typeof(ActionTooltipCanvas));
+        Walk(set, assets, SmartPushCanvas.Movie, SmartPushCanvas.Ask, typeof(SmartPushCanvas));
+        Walk(set, assets, UpperHudCanvas.Movie, UpperHudCanvas.Ask, typeof(UpperHudCanvas));
         Walk(set, assets, WhisperNotifyCanvas.Movie, WhisperNotifyCanvas.Ask, typeof(WhisperNotifyCanvas));
         Walk(set, assets, RewardNotifyCanvas.Movie, RewardNotifyCanvas.Ask, typeof(RewardNotifyCanvas));
         Walk(set, assets, NoticeDialogCanvas.Movie, NoticeDialogCanvas.Ask, typeof(NoticeDialogCanvas));

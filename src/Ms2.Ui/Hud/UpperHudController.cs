@@ -28,6 +28,7 @@ public sealed class UpperHudController : UiController
     public void UpdateSearchDungeon()
     {
         if (Host?.Entity == null) return;
+        if (Native != null) { Native.SetSearching(PartySearching); return; }
         Host.SetVisible(Host.Child("m_searchDungeon"), PartySearching);
     }
     /// <summary>m_nMaidReady: the maids with a finished craft, the badge of the maid button (<see cref="UpdateMaidReadyCount"/>).</summary>
@@ -51,6 +52,14 @@ public sealed class UpperHudController : UiController
 
     int hour = -1, minute = -1;
 
+    /// <summary>The bar drawn by the engine, null while the movie runs.</summary>
+    public NativeUpperHud Native { get; private set; }
+    /// <summary>The clock of the display, for the native form's motions.</summary>
+    public Func<uint> TickMs = () => 0;
+
+    /// <summary>The native form has no field to type a word in, which only a client without the dictionary's window uses.</summary>
+    public static bool HasNative(UiModel model) => model.IsFeatureEnabled(Feature.SearchTooltip);
+
     AsDisplayObject Root => Host.Entity as AsDisplayObject;
 
     /// <summary>GFxManager::Localize: the Flash table's text of a "$" key (the key itself when it has none).</summary>
@@ -60,6 +69,8 @@ public sealed class UpperHudController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Native = null;
+        if (PartHost != null) { LoadNative(); return; }
         // :255-259: m_eventText with its textField (m_noticeText); the notice's Y is the field's own, a click opens the link
         noticeText = Host.Child("textField", Host.Child("m_eventText"));
         if (noticeText != null)
@@ -137,7 +148,60 @@ public sealed class UpperHudController : UiController
         RefreshNotice();
         Host.Invoke("arrangePos");
         UpdateMaidReadyCount(true);
+        Restore();
         Shown();
+    }
+
+    /// <summary>The same for the native form.</summary>
+    void LoadNative()
+    {
+        Native = new NativeUpperHud(Host, PartHost.Entity, () => TickMs(), Pressed, OpenEventBrowser,
+            name => name switch { "m_tokenPocketButton" => TokenPocketTooltip(), "m_effectHotTime" => HotTimeTooltip(), _ => MeratTooltip() });
+        if (Model.IsFeatureEnabled(Feature.InputMode)) ShowInputMode();
+        if (Model.IsFeatureEnabled(Feature.GamePad)) ShowGamePadMode();
+        bool watermark = Model.IsFeatureEnabled(Feature.VersionText);
+        string version = watermark ? Model.Tables.Common("s_upper_hud_version") ?? "" : Native.Version;
+        if (BuildCommit.Length > 0) version = watermark ? version + "\n" + BuildCommit : BuildCommit;
+        Native.SetVersion(watermark || BuildCommit.Length > 0, version);
+        Native.SetHasMerat(Model.IsFeatureEnabled(Feature.Merat));
+        MaidReady = 0;
+        UpdateMoney();
+        UpdateHotTime(true);
+        ShowPendingNotice();
+        ResetClock();
+        RefreshPcBang();
+        UpdateSearchDungeon();
+        RefreshNotice();
+        UpdateMaidReadyCount(true);
+        Restore();
+    }
+
+    void Pressed(TopButton button)
+    {
+        switch (button)
+        {
+            case TopButton.TokenPocket: ToggleTokenPocket?.Invoke(); break;
+            case TopButton.MaidStatus: ToggleMaidStatus?.Invoke(); break;
+            case TopButton.FishingBook: ToggleFishingBook?.Invoke(); break;
+            case TopButton.PcBang or TopButton.PcBangCn1 or TopButton.PcBangCn2: PcBangClick?.Invoke(); break;
+            case TopButton.KeyboardGuide: ToggleKeyboardGuide?.Invoke(); break;
+            case TopButton.KeyboardMode or TopButton.MouseMode: ToggleKeySettingSelect?.Invoke(); break;
+            case TopButton.GamePadOn: GamePadClick?.Invoke(false); break;
+            case TopButton.GamePadOff: GamePadClick?.Invoke(true); break;
+            case TopButton.Search: ToggleDictionary?.Invoke(); break;
+        }
+    }
+
+    /// <summary>The sizes the native form's canvas draws the letters in; the notice's run goes by its width.</summary>
+    public void Letters(double time, double meso, double merat, double notice, double version)
+    {
+        if (Native.Letters(time, meso, merat, notice, version) && noticeWidth != 0) RefreshNotice();
+    }
+
+    void ShowInputMode()
+    {
+        Native.Says(TopButton.KeyboardMode, !MouseMode);
+        Native.Says(TopButton.MouseMode, MouseMode);
     }
 
     /// <summary>CUIService::ToggleDialog(0x4f0b), the dictionary, from the search button.</summary>
@@ -166,6 +230,12 @@ public sealed class UpperHudController : UiController
 
     void ShowGamePadMode()
     {
+        if (Native != null)
+        {
+            Native.Says(TopButton.GamePadOn, GamePadMode);
+            Native.Says(TopButton.GamePadOff, !GamePadMode);
+            return;
+        }
         Host.SetVisible(Host.Child("m_gamePadOn"), GamePadMode);
         Host.SetVisible(Host.Child("m_gamePadOff"), !GamePadMode);
     }
@@ -181,7 +251,14 @@ public sealed class UpperHudController : UiController
     /// keyboard and mouse mode buttons (bound with feature 0xaf, :285-297) are off while a skill set fills the quick slots.</summary>
     public void OnSkillSetMode(bool mode)
     {
+        skillSet = mode;
         if (Host?.Entity == null || !Model.IsFeatureEnabled(Feature.InputMode)) return;
+        if (Native != null)
+        {
+            Native.Allows(TopButton.KeyboardMode, !mode);
+            Native.Allows(TopButton.MouseMode, !mode);
+            return;
+        }
         if (Host.Child("m_keyboardMode") is { } kb) Host.Set(kb, "enabled", !mode);
         if (Host.Child("m_mouseMode") is { } ms) Host.Set(ms, "enabled", !mode);
     }
@@ -191,6 +268,7 @@ public sealed class UpperHudController : UiController
     {
         MouseMode = mouseMode;
         if (Host?.Entity == null || !Model.IsFeatureEnabled(Feature.InputMode)) return;
+        if (Native != null) { ShowInputMode(); return; }
         Host.SetVisible(Host.Child("m_keyboardMode"), !MouseMode);
         Host.SetVisible(Host.Child("m_mouseMode"), MouseMode);
     }
@@ -208,19 +286,43 @@ public sealed class UpperHudController : UiController
     /// <summary>UIUpperHudDialog::SetVersionText (@0x141357640, uiupperhuddialog.cpp:650-666): updates m_version htmlText when visible.</summary>
     public void SetVersionText(long serverTime, long bonus)
     {
-        if (Host?.Entity == null || Host.Child("m_version") is not AsDisplayObject ver || !ver.visible) return;
+        if (Host?.Entity == null || !VersionShown) return;
         bool watermark = Model.IsFeatureEnabled(Feature.VersionText);
-        Host.Set(ver, "htmlText", FormatVersionText(Model.Tables.Common("s_upper_hud_version"), serverTime, bonus, Language(), watermark));
+        string text = FormatVersionText(Model.Tables.Common("s_upper_hud_version"), serverTime, bonus, Language(), watermark);
+        WriteVersion(versionText = text);
+    }
+
+    void WriteVersion(string text)
+    {
+        if (Native != null) Native.SetVersion(VersionShown, text);
+        else Host.Set(Host.Child("m_version"), "htmlText", text);
+    }
+
+    // what the server and the keys have set since the first load, for the other form when the option is switched
+    string versionText;
+    bool? versionOn;
+    bool skillSet;
+
+    void Restore()
+    {
+        if (versionText != null) WriteVersion(versionText);
+        if (versionOn is { } on && on != VersionShown) ToggleVersionText();
+        if (skillSet) OnSkillSetMode(true);
     }
 
     /// <summary>UIUpperHudDialog::ToggleVersionText (@0x1413579d0, uiupperhuddialog.cpp:669-676): toggles m_version visibility and returns the new state.</summary>
     public bool ToggleVersionText()
     {
-        if (Host?.Entity == null || Host.Child("m_version") is not AsDisplayObject ver) return false;
-        bool next = !ver.visible;
-        Host.SetVisible(ver, next);
+        if (Host?.Entity == null) return false;
+        bool next = !VersionShown;
+        if (Native != null) Native.SetVersion(next, Native.Version);
+        else if (Host.Child("m_version") is AsDisplayObject ver) Host.SetVisible(ver, next);
+        else return false;
+        versionOn = next;
         return next;
     }
+
+    public bool VersionShown => Native?.HasVersion ?? Host.Child("m_version") is AsDisplayObject { visible: true };
 
     void Listen(object target, string type, Action a)
     {
@@ -283,6 +385,7 @@ public sealed class UpperHudController : UiController
     /// <summary>SetChildText(root, "mesoText" / "maratText", number) (uiupperhuddialog.cpp:325; status events 8 and 11).</summary>
     void UpdateMoney()
     {
+        if (Native != null) { Native.SetMoney(Thousands(Pc.Mesos), Thousands(Pc.Merats)); return; }
         Host.SetChildText("mesoText", Thousands(Pc.Mesos), Root);
         Host.SetChildText("maratText", Thousands(Pc.Merats), Root);
     }
@@ -294,6 +397,7 @@ public sealed class UpperHudController : UiController
         bool hot = HotTimes?.HasHotTime(PcBangGrade > 0) ?? false;
         if (!force && hot == hotTime) return;
         hotTime = hot;
+        if (Native != null) { Native.SetHotTime(hot); return; }
         var effect = Host.Child("m_effectHotTime");
         Host.SetVisible(effect, hot);
         if (hot && Host.Child("eff", effect) is { } eff) Host.Invoke(eff, "play");   // vfunc_12(1)
@@ -314,6 +418,7 @@ public sealed class UpperHudController : UiController
         var t = Model.Now;
         if (t.Hour == hour && t.Minute == minute) return;
         hour = t.Hour; minute = t.Minute;
+        if (Native != null) { Native.SetTime($"{hour:00}:{minute:00}"); return; }
         if (Host.Child("m_time") is AsDisplayObject time) Host.SetChildText("timeText", $"{hour:00}:{minute:00}", time);
         if (Host.FindNamed("m_clockIcon", Root) is { } icon) Host.Invoke(icon, "gotoAndStop", "clock");
     }
@@ -323,8 +428,16 @@ public sealed class UpperHudController : UiController
     public void RefreshPcBang()
     {
         if (Host?.Entity == null) return;
-        var btn = Host.Child("m_pcBangButton");
         bool cn = Model.Tables.IsRegionCn;
+        if (Native != null)
+        {
+            Native.Says(TopButton.PcBang, !cn && PcBangGrade >= 0);
+            Native.Counts(TopButton.PcBang, Math.Max(0, PcBangReceivable));
+            Native.Says(TopButton.PcBangCn1, cn && PcBangGrade is >= 1 and <= 3);
+            Native.Says(TopButton.PcBangCn2, cn && PcBangGrade is 0 or 4);
+            return;
+        }
+        var btn = Host.Child("m_pcBangButton");
         Host.SetVisible(btn, !cn && PcBangGrade >= 0);
         if (btn is AsDisplayObject pcBangBtn)
         {
@@ -386,36 +499,48 @@ public sealed class UpperHudController : UiController
     /// text repeated so the run is wider than the bar, and starts at the right edge.</summary>
     void RefreshNotice()
     {
-        if (noticeText == null || Host?.Entity == null) return;
-        var ev = Host.Child("m_eventText");
+        if (!HasNoticeField || Host?.Entity == null) return;
         if (notice.Length == 0)
         {
             noticeWidth = 0;
-            Host.SetVisible(ev, false);
+            if (Native != null) Native.SetNotice("");
+            else Host.SetVisible(Host.Child("m_eventText"), false);
             return;
         }
-        Host.SetVisible(ev, true);
-        Host.Set(noticeText, "htmlText", notice);
-        noticeWidth = (int)Rt.ToNumber(Host.Get(noticeText, "textWidth"));
+        if (Native == null) Host.SetVisible(Host.Child("m_eventText"), true);
+        noticeWidth = (int)WriteNotice(notice);
         if (noticeWidth <= 0) return;   // an empty run measures nothing (the client would divide by zero)
         int count = (noticeWidth + NoticeStartX) / noticeWidth + 1;
         var repeat = new System.Text.StringBuilder(notice.Length * count);
         for (int i = 0; i < count; i++) repeat.Append(notice);
-        Host.Set(noticeText, "htmlText", repeat.ToString());
-        noticeBoxWidth = (int)(Rt.ToNumber(Host.Get(noticeText, "textWidth")) + 20.0);
-        Host.Set(noticeText, "width", noticeBoxWidth);
-        Host.Set(noticeText, "y", noticeY);   // the field keeps its own y; only x scrolls
+        noticeBoxWidth = (int)(WriteNotice(repeat.ToString()) + 20.0);
+        if (Native != null) Native.SetNotice(repeat.ToString());
+        else
+        {
+            Host.Set(noticeText, "width", noticeBoxWidth);
+            Host.Set(noticeText, "y", noticeY);   // the field keeps its own y; only x scrolls
+        }
         noticePos = NoticeStartX;
         noticeOnce = false;
         lastNoticeX = int.MinValue;
         UpdateNoticeScroll(lastNoticeDelta);
     }
 
+    bool HasNoticeField => Native != null || noticeText != null;
+
+    /// <summary>Puts a text on the notice's line and says how wide it is.</summary>
+    double WriteNotice(string html)
+    {
+        if (Native != null) return Native.WidthOfNotice(html);
+        Host.Set(noticeText, "htmlText", html);
+        return Rt.ToNumber(Host.Get(noticeText, "textWidth"));
+    }
+
     /// <summary>UpdateNoticeScroll (:770): moves the field left by the speed times the frame time; a field that scrolled out its
     /// own width starts over from 0 (the repeated text is seamless), a pending notice refreshes once the old one is gone.</summary>
     void UpdateNoticeScroll(float delta)
     {
-        if (noticeText == null || noticeWidth == 0) return;
+        if (!HasNoticeField || noticeWidth == 0) return;
         noticePos -= noticeSpeed * delta;
         int x = (int)noticePos;
         if (!noticeOnce)
@@ -431,6 +556,7 @@ public sealed class UpperHudController : UiController
     {
         if (x == lastNoticeX) return;
         lastNoticeX = x;
+        if (Native != null) { Native.SetNoticeX(x); return; }
         Host.Set(noticeText, "x", Rt.Box(x));   // the runtime's cached box: a bare int would box a new object per moved pixel
     }
 
@@ -443,6 +569,7 @@ public sealed class UpperHudController : UiController
         if (ready == MaidReady) return;
         if (ready > MaidReady && !quiet) UiSound.Play(MaidFinishSound);
         MaidReady = ready;
+        if (Native != null) { Native.Counts(TopButton.MaidStatus, ready); return; }
         if (Host.Child("m_maidStatusButton") is not AsDisplayObject maid) return;
         Host.SetChildVisible("badge", MaidReady > 0, maid);
         Host.SetChildText("badgeCount", MaidReady.ToString(), maid);
@@ -531,7 +658,7 @@ public sealed class UpperHudController : UiController
     {
         // vfunc_oa0_11 / vfunc_oa0_14 (uiupperhuddialog.cpp:437, 446): the merat text only with feature 0x3d
         if (e is StatusEvent.Merat && !Model.IsFeatureEnabled(Feature.Merat)) return;
-        if (e is StatusEvent.Meso or StatusEvent.Merat) { UpdateMoney(); Host.Invoke("arrangePos"); }
+        if (e is StatusEvent.Meso or StatusEvent.Merat) { UpdateMoney(); if (Native == null) Host.Invoke("arrangePos"); }
         // vfunc_oa0_14 (:454-458): a gain plays the merat icon's effect
         if (e is StatusEvent.Merat && Model.StatusDelta > 0) PlayEffect("m_effectMerat");
         // OnTokenMoneyChanged @0x1413571f0 (:585-592): a token gain plays the token pocket icon's effect
@@ -543,6 +670,7 @@ public sealed class UpperHudController : UiController
     /// here: the clip restarts from its first frame).</summary>
     void PlayEffect(string name)
     {
+        if (Native != null) { Native.Gained(token: name == "m_effectTokenPocket"); return; }
         if (Host.Child(name) is not { } clip) return;
         Host.SetVisible(clip, true);
         PlayFromStart(clip);

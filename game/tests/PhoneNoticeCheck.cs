@@ -30,6 +30,7 @@ public partial class PhoneNoticeCheck : Node
         TouchDisplay.TestDevice = !pc;
         Settings.TextSize = int.Parse(MailWindowCheck.Arg("--text") ?? "100");
         Settings.TouchLeftHanded = MailWindowCheck.Arg("--hand") == "left";
+        Settings.TouchCompactControls = MailWindowCheck.Arg("--hud") == "full" ? TouchOptions.Mode.Off : TouchOptions.Mode.Auto;
         ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new PhoneNoticeDriver { Name = "PhoneNoticeDriver", Wanted = size });
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
@@ -47,6 +48,11 @@ public partial class PhoneNoticeDriver : Node
     void Check(bool ok, string what) { if (ok) return; fails.Add(what); GD.Print("phone notice FAIL: " + what); }
     async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
     async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+    /// <summary>Waits for what a slow machine reaches later; at most ten seconds.</summary>
+    async Task Until(Func<bool> reached)
+    {
+        for (double end = Time.GetTicksMsec() + 10000; !reached() && Time.GetTicksMsec() < end;) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
     T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private)?.GetValue(hud) as T;
     MovieDialog Movie => Field<MovieDialog>("systemText");
 
@@ -216,10 +222,11 @@ public partial class PhoneNoticeDriver : Node
         bool phone = PhoneWindows.Form == WindowForm.Phone;
         GD.Print($"phone notice drawn by the {(Part != null ? "engine" : "movie")}, form {PhoneWindows.Form}, the client's place {Movie.PcPlace}, now {Movie.Fitted}, help {Help}");
         Check(phone == (MailWindowCheck.Arg("--form") == null), $"form {PhoneWindows.Form}");
-        if (phone) Check(Help.Size.X > 0, "the first-run help shows before the notices");
+        if (phone && Settings.TouchCompactControls != TouchOptions.Mode.Off) Check(Help.Size.X > 0, "the first-run help shows before the notices");
         string map = LongMapName();
         GD.Print($"phone notice map name ({map.Length}): {map}");
         if (MailWindowCheck.Arg("--part") == "switch") { await Switch(texts, phone); return; }
+        if (MailWindowCheck.Arg("--part") == "bar") { await Caption(texts[0]); await Offers(); await TopBar(texts[0]); return; }
         foreach (var line in Lines) await One(line, line.Type == SystemTextController.FieldName ? [map] : texts, phone);
         if (!phone) return;
         TouchDisplay.TestKeyboard = Wanted.Y * .55f;
@@ -231,9 +238,12 @@ public partial class PhoneNoticeDriver : Node
         if (Part != null) await Announced(texts);
         if (Part != null) await Lobby(texts);
         if (Part != null) await Ticker(texts[0]);
+        if (Part != null) await Caption(texts[0]);
+        if (Part != null) await Offers();
         if (Part != null) await Notes(texts);
         if (Part != null) await Rewards(texts[0]);
         if (Part != null) await Tab();
+        if (Part != null) await TopBar(texts[0]);
         await Changing(texts[0]);
         foreach (var line in Lines) Hide(line.Clip);
         await Seconds(.3);
@@ -404,6 +414,124 @@ public partial class PhoneNoticeDriver : Node
         await Seconds(.3);
     }
 
+    /// <summary>The action key's caption: words of a readable size without a key, inside the safe area and off what a finger uses.</summary>
+    async Task Caption(string text)
+    {
+        using var said = new SaidCaption(hud);
+        var c = hud.ActionTooltip;
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        Check(c.Native != null, "the caption is native");
+        if (c.Native is not { } part) return;
+        foreach (var (name, words, kind) in new[] { ("word", "Talk", "key"), ("line", text[..Math.Min(text.Length, 40)], "key"), ("watch", "Talk", "watch") })
+        {
+            said.Say(words, kind);
+            await Seconds(.7);
+            await Until(() => part.Frame == NativeActionTooltip.Standing);
+            await Shot("caption-" + name);
+            var to = Find<Ms2Godot.Ui.Native.ActionTooltipCanvas>(Field<MovieDialog>("actionTooltip").View).GetGlobalTransformWithCanvas();
+            var box = to * new Rect2(0, 0, (float)part.PanelW, (float)NativeActionTooltip.PanelH);
+            float letters = 15 * to.Y.Length();
+            string at = $"caption {name} {box}, letters {letters:0} pixels";
+            GD.Print("phone notice " + at);
+            Check(part.Frame == NativeActionTooltip.Standing, $"{at}: it stands, frame {part.Frame}");
+            Check(!part.HasKey, at + ": no key for a finger");
+            Check(letters >= 34 * PhoneMetrics.ScaleFor(screen, 0), at + ": large enough to read");
+            Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
+            foreach (var other in Enum.GetValues<TouchHudPart>())
+            {
+                if (other is TouchHudPart.Screen or TouchHudPart.ChatText || other == TouchHudPart.KillCount && !hud.KillCountShown) continue;
+                var its = Place(other);
+                if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
+            }
+        }
+        // a target beside each part that stands on the screen, and under the notes: it keeps off them
+        var (target, project) = (c.Target, c.Project);
+        var notes = Field<WhisperNotifyController>("whisperNotify");
+        notes?.AddWhisper(77200, text, "");
+        await Seconds(.5);
+        var noted = Call<RectD>("get_WhisperNotesBox");
+        Check(noted.W > 0, "a note is up beside the caption");
+        var pc = Field<MovieDialog>("actionTooltip").PcPlace;
+        // the notes first: theirs fades by itself
+        foreach (var (name, beside) in new[] { ("notes", new Rect2((float)noted.X, (float)noted.Y, (float)noted.W, (float)noted.H)), ("minimap", Place(TouchHudPart.Minimap)), ("quests", Place(TouchHudPart.QuestStrip)) })
+        {
+            if (beside.Size.X <= 0) continue;
+            var middle = beside.GetCenter();
+            c.Target = () => new Ms2.Formats.Model.Vec3(1, 1, 1);
+            c.Project = _ => ((middle.X - pc.X) / pc.Scale, (middle.Y - pc.Y) / pc.Scale);
+            said.Say("Talk", "key");
+            await Seconds(.8);
+            var to = Find<Ms2Godot.Ui.Native.ActionTooltipCanvas>(Field<MovieDialog>("actionTooltip").View).GetGlobalTransformWithCanvas();
+            var box = to * new Rect2(0, 0, (float)part.PanelW, (float)NativeActionTooltip.PanelH);
+            GD.Print($"phone notice caption for a target under the {name} {beside}: {box}");
+            await Shot("caption-by-" + name);
+            Check(!beside.Grow(-1).Intersects(box), $"caption {box}: over the {name} {beside}");
+        }
+        await StaysUnderAWindow("caption", () => Find<Ms2Godot.Ui.Native.ActionTooltipCanvas>(Field<MovieDialog>("actionTooltip").View));
+        (c.Target, c.Project) = (target, project);
+        said.Take();
+        await Until(() => part.Frame == NativeActionTooltip.Gone);
+        Check(part.Frame == NativeActionTooltip.Gone, "the caption goes with its action");
+    }
+
+    /// <summary>What the offers are asked from: the check fishes and plays without doing either. What the scene asks is put back.</summary>
+    sealed class SaidOffers : IDisposable
+    {
+        readonly SmartPushField field;
+        readonly (Func<bool> Fishing, Func<int> Instrument, Func<int, bool> Buff) was;
+        public bool Up, On;
+
+        public SaidOffers(SmartPushManager manager)
+        {
+            field = (SmartPushField)typeof(SmartPushManager).GetField("field", Private)!.GetValue(manager);
+            was = (field.FishingAllowed, field.Instrument, field.EventBuff);
+            field.FishingAllowed = () => Up;
+            field.Instrument = () => Up ? 1 : 0;
+            field.EventBuff = kind => On && kind == 1;
+        }
+
+        public void Dispose() => (field.FishingAllowed, field.Instrument, field.EventBuff) = was;
+    }
+
+    /// <summary>The offer buttons: large enough for a finger and to read, inside the safe area, off what a finger uses.</summary>
+    async Task Offers()
+    {
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        var strip = Field<SmartPushStripController>("smartPushStrip");
+        using var said = new SaidOffers(Field<SmartPushManager>("smartPushManager"));
+        foreach (bool on in new[] { false, true })
+        {
+            (said.Up, said.On) = (true, on);
+            await Seconds(.9);
+            await Shot(on ? "offers-on" : "offers");
+            if (strip.Native is not { } part) { Check(false, "the offers are native"); return; }
+            Check(part.Buttons.Count == 2, $"two offers, {part.Buttons.Count} there");
+            var to = Find<Ms2Godot.Ui.Native.SmartPushCanvas>(Field<MovieDialog>("smartPushMovie").View).GetGlobalTransformWithCanvas();
+            float scale = to.Y.Length(), least = (float)(PhoneMetrics.TapMm * screen.Dpi / 25.4) - 1;
+            foreach (var b in part.Buttons)
+            {
+                var its = part.PlaceOf(b);
+                var box = to * new Rect2((float)its.X, (float)its.Y, (float)its.W, (float)its.H);
+                string at = $"offer \"{b.Text}\" {box}, letters {15 * scale:0} pixels";
+                GD.Print("phone notice " + at);
+                Check(box.Size.X >= least && box.Size.Y >= least, at + ": large enough for a finger");
+                Check(15 * scale >= 34 * PhoneMetrics.ScaleFor(screen, 0), at + ": large enough to read");
+                Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
+                foreach (var other in Enum.GetValues<TouchHudPart>())
+                {
+                    // the chat's lines fade by themselves, and the place of a kill count is free without one
+                    if (other is TouchHudPart.Screen or TouchHudPart.ChatText || other == TouchHudPart.KillCount && !hud.KillCountShown) continue;
+                    var place = Place(other);
+                    if (place.Size.X > 0 && place.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {place}");
+                }
+            }
+        }
+        await StaysUnderAWindow("offers", () => Find<Ms2Godot.Ui.Native.SmartPushCanvas>(Field<MovieDialog>("smartPushMovie").View));
+        said.Up = false;
+        await Seconds(.5);
+        Check(strip.Native.Buttons.Count == 0, "the offers go with what they offer");
+    }
+
     /// <summary>The reward toasts: over the health globe, clear of the parts beside them, and their button large enough for a finger.</summary>
     async Task Rewards(string text)
     {
@@ -477,11 +605,8 @@ public partial class PhoneNoticeDriver : Node
         if (c?.Native is not { } part) return;
         c.Service = new WebBrowserService();        // no browser is asked
         c.NoticeUrl = "";
-        var open = typeof(HudScene).GetMethod("SetTouchOpen", Private);
-        var menu = Enum.Parse(open.GetParameters()[0].ParameterType, "Menu");
-        var none = Enum.Parse(open.GetParameters()[0].ParameterType, "None");
         Check(!MovieDialog.IsViewShown(movie), "the tab is away with the menu closed");
-        open.Invoke(hud, [menu]);
+        Menu("Menu");
         await Seconds(.6);
         Check(MovieDialog.IsViewShown(movie), "the tab stands beside the open menu");
         await Shot("tab-menu");
@@ -512,9 +637,102 @@ public partial class PhoneNoticeDriver : Node
         Check(!part.Open && part.Away, "the panel is away after Back");
         c.ToggleShowHide();
         await Seconds(.6);
-        open.Invoke(hud, [none]);
+        Menu("None");
         await Seconds(.6);
         Check(!part.Open && !MovieDialog.IsViewShown(movie), "the menu's close folds the tab");
+    }
+
+    bool OnAButton(Rect2 box)
+    {
+        var layout = Field<TouchLayout>("touchLayout");
+        for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
+        {
+            Vector2 middle = new(layout.X(b), layout.Y(b));
+            if (layout.Radius(b) > 0 && middle.Clamp(box.Position, box.End).DistanceTo(middle) < layout.Radius(b) - 1) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The bar at the top: away without the menu; beside it large enough for a finger and to read, in the safe area, off all
+    /// that stays on the screen with the menu open.</summary>
+    async Task TopBar(string text)
+    {
+        var movie = Field<MovieDialog>("upperHud");
+        var c = Field<UpperHudController>("upperHudSide");
+        Check(c?.Native != null, "the top bar is native");
+        if (c?.Native is not { } part) return;
+        bool lean = Settings.TouchCompactControls != TouchOptions.Mode.Off;     // with the full controls it is always there
+        Check(MovieDialog.IsViewShown(movie) != lean, "the top bar is away with the menu closed, with the few controls only");
+        Menu("Menu");
+        await Seconds(.6);
+        Check(MovieDialog.IsViewShown(movie), "the top bar stands beside the open menu");
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        double least = PhoneMetrics.TapMm * screen.Dpi / 25.4 - 1;
+        foreach (string with in new[] { "", " with a notice", " under a kill count" })
+        {
+            bool full = with.Length > 0, kills = with.Contains("kill");
+            if (full && !kills) c.SetNotice(text);
+            for (int i = 0; i < 25 && kills; i++) hud.KillCount.OnNpcKilled(true, 1, 0, false, 50, 50);
+            await Seconds(!full ? .2 : kills ? .5 : 2);
+            await Shot(!full ? "top" : kills ? "top-kills" : "top-notice");
+            Check(hud.KillCountShown == kills, $"the kill count shows: {kills}");
+            var entity = (AsDisplayObject)movie.Host.Entity;
+            var to = movie.View.GetGlobalTransformWithCanvas();
+            Rect2 On(RectD r) => to * new Rect2((float)(entity.x + r.X), (float)(entity.y + r.Y), (float)r.W, (float)r.H);
+            var box = On(part.Room);
+            // the line under the row is shorter than the row
+            Rect2 row = On(new RectD(0, 0, part.Room.W, part.RowsH)), line = On(part.NoticePlace);
+            string at = $"top bar {box}{with}, letters {16 * to.Y.Length():0} pixels";
+            GD.Print($"phone notice {at}, rows {part.RowsH:0}, widest {part.Widest:0}, money \"{part.Meso}\" \"{part.Merat}\"");
+            Check(part.Finger, at + ": in the form for a finger");
+            Check(Math.Abs(part.LetterSize - 16 * Math.Clamp(Settings.TextSize, 100, Ms2.Ui.Accessibility.TextSizePolicy.MaxPercent) / 100.0) < .5, $"{at}: the letters are of size {part.LetterSize}, not of the text size {Settings.TextSize}");
+            Check(16 * to.Y.Length() >= 34 * PhoneMetrics.ScaleFor(screen, 0), at + ": large enough to read");
+            Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height, at + ": in the safe area");
+            Check(!full || part.NoticeRun.Length > 0, at + ": the notice runs");
+            foreach (var b in Enum.GetValues<TopButton>().Select(k => part[k]).Where(b => b.Shown))
+            {
+                var its = On(new RectD(b.X, b.Y, NativeUpperHud.FingerButton, NativeUpperHud.FingerButton));
+                Check(its.Size.X >= least && its.Size.Y >= least && box.Grow(1).Encloses(its), $"{at}: {b.Kind} {its} large enough for a finger");
+            }
+            foreach (var other in Enum.GetValues<TouchHudPart>())
+            {
+                if (other is TouchHudPart.Home or TouchHudPart.Safe or TouchHudPart.Across or TouchHudPart.Screen) continue;
+                if (other == TouchHudPart.ChatText) continue;                   // its lines fade by themselves
+                // a kill count's place is kept, and free without one; a small phone has no room for the bar below it
+                if (other == TouchHudPart.KillCount && (!kills || Wanted.Y < 800)) continue;
+                var its = Place(other).Grow(-1);
+                bool over = its.Size.X > 0 && (its.Intersects(row) || full && its.Intersects(line));
+                // the buttons stand in a ring: nothing is in the corners of the box round them
+                if (other == TouchHudPart.Buttons) over = over && (OnAButton(row) || full && OnAButton(line));
+                if (over) Check(false, $"{at}: over {other} {its}");
+            }
+        }
+        hud.KillCount.Hide();
+        c.SetNotice("");
+        Menu("None");
+        await Seconds(.6);
+        Check(MovieDialog.IsViewShown(movie) != lean, "the top bar goes with the menu, with the few controls only");
+        await Until(() => !hud.KillCountShown);     // it fades, and the bar stands under it until then
+        Check(!hud.KillCountShown, "the kill count is away");
+        await Seconds(.3);
+        if (!lean) await StaysUnderAWindow("top bar", () => Find<Ms2Godot.Ui.Native.UpperHudCanvas>(movie.View));
+    }
+
+    /// <summary>A window over the whole screen lets the parts under it show through: what stands among them does not move onto them.</summary>
+    async Task StaysUnderAWindow(string what, Func<CanvasItem> canvas)
+    {
+        var was = canvas().GetGlobalTransformWithCanvas();
+        typeof(HudScene).GetMethod("ToggleInventory", Private).Invoke(hud, null);
+        await Until(() => PhoneWindows.Covers);
+        await Seconds(.4);
+        await Shot(what.Replace(' ', '-') + "-under-window");
+        Check(PhoneWindows.Covers, $"{what}: a window is over it");
+        var now = canvas().GetGlobalTransformWithCanvas();
+        GD.Print($"phone notice {what} under a window: {was.Origin} {now.Origin}");
+        Check(now.IsEqualApprox(was), $"{what}: under a window it moves from {was} to {now}");
+        typeof(HudScene).GetMethod("ToggleInventory", Private).Invoke(hud, null);
+        await Until(() => !PhoneWindows.Covers);
+        await Seconds(.4);
     }
 
     /// <summary>The whisper, gift and boss notes: under the chat line, clear of all the parts beside them, and large enough to read.</summary>
