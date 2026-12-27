@@ -10,7 +10,12 @@ namespace Ms2Godot.Tests;
 /// `--`): log in (MS2_RETRY_ACCOUNT=user:password), then the comma-separated --steps in order, each on a character by name:
 /// <list type="bullet">
 /// <item>create:N: the list's Create, the job page's first job and the look page's Create with N.</item>
-/// <item>enter:N: N's row selected and started; the game shows N.</item>
+/// <item>enter:N: N's row selected and started; the game shows N. enter2:N: the same with Enter and the start button in one frame.</item>
+/// <item>move:N:BY: the list's arrow, BY rows up (-) or down; N is the one still selected.</item>
+/// <item>looks:SECONDS: on the look page one look after another for that long, then back to the list; what is held in memory before, with
+/// the page open, after each round and back on the list.</item>
+/// <item>halfway:N: creation opened up to the look page and left, N times, with the same figures.</item>
+/// <item>above:N:M: N stands over M on the list (the order kept from the run before).</item>
 /// <item>back: the system menu's character select back to the list.</item>
 /// <item>readmail: in the game, the mail list opened and its mails read one by one until none on the list is unread (the server's Read answer sets each one's read time).</item>
 /// <item>refused:N:KEY: the list's Delete, N typed in the box with its checkbox, OK; the client's box with common string
@@ -30,7 +35,7 @@ public partial class DeleteCharacterCheck : Node
 {
     public override void _Ready()
     {
-        GetTree().Root.Size = new Vector2I(1280, 720);
+        if (!OS.GetCmdlineUserArgs().Contains("--keep-size")) GetTree().Root.Size = new Vector2I(1280, 720);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new DeleteCharacterDriver());
         GameFlow.Start(GetTree());
     }
@@ -137,6 +142,42 @@ public partial class DeleteCharacterDriver : Node
         return ask;
     }
 
+    static CreateView Looks => Ui.Create.CharacterCreateScene.LooksScripted;
+
+    /// <summary>The list's Create and the job page's first job: the look page takes input.</summary>
+    async System.Threading.Tasks.Task<bool> ToLooks()
+    {
+        if (!await ListReady(false)) return false;
+        Dialog.OnCallback("OnCreatePC", System.Array.Empty<object>());
+        if (!await Until(() => Flow.Current == GameFlow.State.Create && Ui.Create.CharacterCreateScene.EnabledJobCodesScripted().Length > 0, 1800)) return Fail("the create page never opened");
+        await Frames(60);
+        Ui.Create.CharacterCreateScene.PickJobScripted();
+        if (!await Until(() => Ui.Create.CharacterCreateScene.OnCreatePage && Looks is { Free: true }, 1800)) return Fail("the look page never opened");
+        await Frames(60);
+        return true;
+    }
+
+    /// <summary>The look page's and the job page's back buttons.</summary>
+    async System.Threading.Tasks.Task<bool> FromLooks()
+    {
+        Looks?.Leave();
+        if (!await Until(() => Ui.Create.CharacterCreateScene.EnabledJobCodesScripted().Length > 0, 1800)) return Fail("the job page never came back");
+        await Frames(60);
+        Ui.Create.CharacterCreateScene.ClickPrevScripted();
+        if (!await Until(() => Flow.Current == GameFlow.State.Lobby, 1800) || !await ListReady(false)) return Fail("the list never came back");
+        await Frames(120);
+        return true;
+    }
+
+    /// <summary>What is held now, after a collection of the managed heap.</summary>
+    static void Held(string when)
+    {
+        for (int i = 0; i < 2; i++) { System.GC.Collect(); System.GC.WaitForPendingFinalizers(); }
+        static double Mb(double bytes) => bytes / 1048576;
+        GD.Print(System.FormattableString.Invariant($"delete character: held, {when}: textures {Mb(Performance.GetMonitor(Performance.Monitor.RenderTextureMemUsed)):F1} MB, buffers {Mb(Performance.GetMonitor(Performance.Monitor.RenderBufferMemUsed)):F1} MB, ")
+            + System.FormattableString.Invariant($"engine {Mb(Performance.GetMonitor(Performance.Monitor.MemoryStatic)):F1} MB, managed {Mb(System.GC.GetTotalMemory(false)):F1} MB, {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} nodes, {Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount)} orphans, {KeptFrame.Count} kept pictures"));
+    }
+
     async System.Threading.Tasks.Task<bool> Step(string step)
     {
         stepNo++;
@@ -160,16 +201,74 @@ public partial class DeleteCharacterDriver : Node
                 Shot(kind, name);
                 return true;
             }
+            case "looks":
+            {
+                if (!await ToLooks()) return false;
+                Held("look page open");
+                var until = System.DateTime.UtcNow.AddSeconds(double.Parse(name, System.Globalization.CultureInfo.InvariantCulture));
+                int picks = 0;
+                for (int round = 1; System.DateTime.UtcNow < until; round++)
+                {
+                    for (int category = 0; category < 7 && System.DateTime.UtcNow < until; category++)
+                    {
+                        if (Looks is not { } v) return Fail("the look page is gone");
+                        v.Open(category);
+                        await Frames(6);
+                        for (int i = 0; i < v.Items.Count; i++, picks++) { v.Pick(i); await Frames(4); }
+                        for (int i = 0; i < v.Colors.Count; i += 5) { v.PickColor(i); await Frames(4); }
+                    }
+                    Held($"round {round}, {picks} looks");
+                }
+                Shot(kind, "end");
+                if (!await FromLooks()) return false;
+                Held("back on the list");
+                return true;
+            }
+            case "halfway":
+            {
+                Held("before");
+                for (int i = 1; i <= int.Parse(name, System.Globalization.CultureInfo.InvariantCulture); i++)
+                {
+                    if (!await ToLooks() || !await FromLooks()) return false;
+                    Held($"left {i} times");
+                }
+                return true;
+            }
+            case "move":
+            {
+                if (!await Select(name)) return false;
+                string sn = Sn(name);
+                int by = int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture), from = RowOf(sn);
+                for (int i = 0; i < System.Math.Abs(by); i++)
+                {
+                    if (Dialog.Native is { } own) own.Move(System.Math.Sign(by));
+                    else Dialog.OnCallback(by < 0 ? "onClickUpArrow" : "onClickDownArrow", new object[] { List.ListIndex });
+                    await Frames(10);
+                }
+                Shot(kind, name);
+                GD.Print($"delete character: '{name}' moved from row {from} to {RowOf(sn)}, picked {List.ListIndex}");
+                return RowOf(sn) == from + by && List.ListIndex == from + by && Dialog.Characters[from + by].CharSN == sn || Fail("the row did not move with its character");
+            }
+            case "above":
+            {
+                if (!await ListReady()) return false;
+                Shot(kind, name);
+                int a = RowOf(Sn(name)), b = RowOf(Sn(parts[2]));
+                return a >= 0 && a < b || Fail($"'{name}' is on row {a}, '{parts[2]}' on row {b}");
+            }
             case "enter":
+            case "enter2":
             {
                 if (!await Select(name)) return false;
                 long id = long.Parse(Sn(name));
                 Key(Godot.Key.Enter);
+                if (kind == "enter2") { Dialog.OnCallback("OnGameStart", System.Array.Empty<object>()); Key(Godot.Key.Enter); }
                 if (!await Until(() => Flow.Current == GameFlow.State.Game, 3600)) return Fail("the game state was never reached");
                 var live = Net.LiveSession.Instance;
                 if (!await Until(() => live.Me.User?.CharacterId == id && live.OwnPlayer != null, 1800)) return Fail($"'{name}' never came into the game");
                 await Frames(240);
                 GD.Print($"delete character: in the game as '{live.Me.User?.Name}', {live.Mails.Unread} unread mails");
+                Held("in the game");
                 Shot(kind, name);
                 return true;
             }

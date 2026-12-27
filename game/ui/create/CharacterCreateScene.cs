@@ -104,6 +104,8 @@ public partial class CharacterCreateScene : LobbyFieldScene
         if (current.select.Native is { } n) n.Leave();
         else h.Invoke(h.Entity, "onClickPrev", (object)null);
     }
+    /// <summary>Scripted runs: the drawn look page (null when it is not up, or is the movie).</summary>
+    public static Ms2.Ui.Hud.CreateView LooksScripted => current != null && page == Page.Create ? current.create?.Native : null;
     public static bool OnCreatePage => current != null && page == Page.Create && current.create?.State == 1;
     /// <summary>Scripted runs: the job the look page creates (SelectCreateJob's job; 0 when the look page is not up).</summary>
     public static int CreateJobScripted => current != null && page == Page.Create ? job : 0;
