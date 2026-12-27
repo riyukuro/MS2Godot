@@ -110,6 +110,10 @@ public sealed class MasteryWindow : PlacedWindow
 
     public static double NeedY(MasteryPageKind kind) => kind == MasteryPageKind.Rune ? 128 : 122;
     public static double ResultY(MasteryPageKind kind) => kind switch { MasteryPageKind.Rune => 426, MasteryPageKind.Craft => 340, _ => 334 };
+    /// <summary>How far down the page a name of one line goes to stand next to the line under it, and how far that line goes up.</summary>
+    public const double NameDown = 17, GainUp = 14.5;
+    /// <summary>What <see cref="NameDown"/> is at a larger text size: the name grows up from its lower edge, not into the line under it.</summary>
+    public static double NameDownAt(double height, double grown) => NameDown - (height - height / Math.Max(1, grown));
     public static double CraftY(MasteryPageKind kind) => kind == MasteryPageKind.Rune ? 492 : 406;
     /// <summary>Where the button of a kind of gear stands: weapons over armor, or all in one row.</summary>
     public (double X, double Y) SlotAt(int i) => !View.AllSlots ? (FilterX + i * FilterStep, 162)

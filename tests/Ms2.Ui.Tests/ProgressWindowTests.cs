@@ -533,6 +533,15 @@ public class ProgressWindowTests
         foreach (int n in new[] { 6, 0x21, 0x2d, 0x35, 0x4c }) Assert.That(GameTables.StringTableFile(n), Is.EqualTo(names[n]));
     }
 
+    [TestCase(20)]
+    [TestCase(26.5)]
+    public void ANameOfOneLineKeepsItsLowerEdgeAtALargerText(double height)
+    {
+        Assert.That(MasteryWindow.NameDownAt(height, 1), Is.EqualTo(MasteryWindow.NameDown));
+        foreach (double grown in new[] { 1.25, 1.5, 2 })
+            Assert.That(MasteryWindow.NameDownAt(height * grown, grown) + height * grown, Is.EqualTo(MasteryWindow.NameDown + height).Within(1e-9));
+    }
+
     // ---- the trophies' box of kinds
 
     [GameData]
