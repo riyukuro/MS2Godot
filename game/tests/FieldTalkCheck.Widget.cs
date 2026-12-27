@@ -1,4 +1,5 @@
 using Godot;
+using Ms2.Avm2.Flash;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
@@ -35,6 +36,9 @@ public partial class FieldTalkDriver
         public override string TypeName => "BurningEventWidget";
     }
 
+    /// <summary>What the light round the slot and its sparks reach, in the widget's units, up to the button.</summary>
+    static readonly RectD LightRoom = new(-12, 25, 92, 68);
+
     async Task Widget()
     {
         var model = (UiModel)Get("hudModel");
@@ -47,9 +51,9 @@ public partial class FieldTalkDriver
         var said = new List<string>();
         var first = Open(new Event(model, items[0]) { Current = 3 });
         MovieDialog Dialog(EventWidgetController c) => list.Find(m => m.Host.Controller == c);
-        Rect2 Box(EventWidgetController c, Spot spot)
+        Rect2 Box(EventWidgetController c, Spot spot) => Place(c, c.Native.PlaceOf(spot));
+        Rect2 Place(EventWidgetController c, RectD b)
         {
-            var b = c.Native.PlaceOf(spot);
             var e = (Ms2.Avm2.Flash.AsDisplayObject)Dialog(c).Host.Entity;
             var (x0, y0) = e.LocalToGlobal(b.X, b.Y);
             var (x1, y1) = e.LocalToGlobal(b.X + b.W, b.Y + b.H);
@@ -76,9 +80,11 @@ public partial class FieldTalkDriver
                     first.UpdateData();
                     await Seconds(1);
                     var shot = await Drawn(Dialog(first));
+                    // the light round the slot is at another of its pictures each time, and its sparks reach over the edge: not compared
+                    if (current == 10 && Place(first, LightRoom) is var light)
+                        shot.FillRect(new Rect2I((Vector2I)light.Position.Round(), (Vector2I)light.Size.Round()), Colors.Black);
                     if (classic) { movie = shot; continue; }
-                    // the light round the slot is at another of its pictures
-                    Judge($"widget-{current}", movie, shot, current == 10 ? 120 : 6);
+                    Judge($"widget-{current}", movie, shot);
                     movie.Dispose();
                     shot.Dispose();
                 }
