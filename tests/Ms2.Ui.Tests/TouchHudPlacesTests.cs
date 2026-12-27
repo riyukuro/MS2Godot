@@ -156,6 +156,24 @@ public class TouchHudPlacesTests
         Assert.That(l.InStickZone(l.StickX) && l.StickY - l.StickRadius > 0f, Is.True);
     }
 
+    /// <summary>The compact controls' menu is in its corner too, but out of the strip with a camera or round corners; the last lines of the
+    /// chat still have a place while it is open.</summary>
+    [Test]
+    public void The_compact_menu_is_in_the_safe_area([ValueSource(nameof(AlsoLarge))] Screen s, [Values] bool left, [Values] bool byStick)
+    {
+        var l = new TouchLayout();
+        l.Resolve(s.W, s.H, s.Dpi, s.Size, left, s.L, 0, s.R, 0, new TouchFloor(s.Unit, byStick, s.Side, 268f, 210f), compact: true);
+        if (!TouchHudPlaces.IsPhone(l)) return;
+        var p = new TouchHudPlaces();
+        Round(p, l, s, boss: false, free: true, compact: true);
+        foreach (var part in new[] { P.MenuRow, P.MenuIcons })
+        {
+            float inset = p.MenuOnLeft(part) ? s.L : s.R, edge = MathF.Max(s.Side + 6f * s.Unit, inset > 0f ? inset + 3f * s.Unit : 0f);
+            Assert.That(p.MenuOnLeft(part) ? p.X(part) : s.W - p.X(part) - p.Width(part), Is.EqualTo(edge).Within(.01f), $"{part} from the side");
+        }
+        Assert.That(p.Width(P.ChatText), Is.GreaterThan(0f), "the chat's lines");
+    }
+
     /// <summary>The compact parts of a phone: each has its place in the safe area, with nothing on another part or under a button; the
     /// strip can open downward, the line of chat is under the minimap where the menu is beside the stick.</summary>
     [Test]
