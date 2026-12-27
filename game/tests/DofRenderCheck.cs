@@ -14,14 +14,16 @@ namespace Ms2Godot.Tests;
 /// compile only the 7 bloom and conversion passes, the views with it on all 14.
 /// Every case, and two with an outlined quad in the middle (depth of field off and on), is drawn a second time in a view on
 /// display colours (<see cref="RendererSettings.SetDisplayColours"/>), whose passes write the 8-bit colours themselves: its
-/// picture must be the float buffer's to 2 levels. Skipped on an engine that has no such views.
+/// picture must be the float buffer's to 2 levels. One more of them has the bloom on, as in the frame between the HDR option and
+/// the buffer that follows it: it must show the plain picture, not a bloom converted a second time.
+/// Skipped on an engine that has no such views.
 /// Quits with 0 when every case holds, else 1.
 /// </summary>
 public partial class DofRenderCheck : Node
 {
     const int W = 64, H = 32;
 
-    record Case(string Name, bool Orthogonal, float Depth, bool Dof, bool Sharp, bool Outline = false, bool Display = false);
+    record Case(string Name, bool Orthogonal, float Depth, bool Dof, bool Sharp, bool Outline = false, bool Display = false, bool Bloom = false);
 
     static readonly Case[] Cases =
     {
@@ -35,6 +37,7 @@ public partial class DofRenderCheck : Node
         new("perspective 100, outline", false, 100, true, false, true),
     };
 
+    const string OnDisplay = " on display colours", BloomOn = ", bloom on";
     static readonly StringName DisplayMethod = "viewport_set_use_display_colors";
     readonly List<(Case Case, SubViewport View, Ms2Bloom Bloom)> views = new();
     int frames;
@@ -54,13 +57,14 @@ void fragment() {
         if (!display) GD.Print("dof render: display colours skipped (the engine has no such views)");
         var cases = new List<Case>(Cases);
         if (display)
-            foreach (var c in Cases) cases.Add(c with { Name = c.Name + " on display colours", Display = true });
+            foreach (var c in Cases) cases.Add(c with { Name = c.Name + OnDisplay, Display = true });
+        if (display) cases.Add(new("off, perspective 100" + OnDisplay + BloomOn, false, 100, false, true, Display: true, Bloom: true));
         foreach (var c in cases)
         {
             var vp = new SubViewport { Size = new Vector2I(W, H), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
             AddChild(vp);
             if (c.Display) RenderingServer.Singleton.Call(DisplayMethod, vp.GetViewportRid(), true);
-            var bloom = new Ms2Bloom { ConvertOnly = true, Dof = c.Dof };
+            var bloom = new Ms2Bloom { ConvertOnly = !c.Bloom, Dof = c.Dof };
             var camera = new Camera3D { Current = true, Compositor = new Compositor { CompositorEffects = new Godot.Collections.Array<CompositorEffect> { bloom } } };
             if (c.Orthogonal)
             {
@@ -133,7 +137,7 @@ void fragment() {
         {
             if (!c.Display) continue;
             var a = pictures[c.Name];
-            var b = pictures[c.Name.Replace(" on display colours", "")];
+            var b = pictures[c.Name.Replace(OnDisplay, "").Replace(BloomOn, "")];
             float most = 0;
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
