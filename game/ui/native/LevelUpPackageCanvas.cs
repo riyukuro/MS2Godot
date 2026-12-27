@@ -49,6 +49,7 @@ public sealed partial class LevelUpPackageCanvas : PlacedCanvas
         PackageSpot.Close => new(Exit),
         PackageSpot.Before => new(Before),
         PackageSpot.After => new(After),
+        PackageSpot.PathItem or PackageSpot.Item => SlotFace(p),
         PackageSpot.Take => TakeFace(way),
         PackageSpot.Goal => GoalFace(way, view.Path, p.Index, view.IsChosen(p.Index)),
         _ => null,

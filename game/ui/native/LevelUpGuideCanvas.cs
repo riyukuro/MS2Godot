@@ -76,6 +76,7 @@ public sealed partial class LevelUpGuideCanvas : PlacedCanvas
         GuideSpot.Take or GuideSpot.BoxTake => TakeFace(way),
         GuideSpot.Goal => GoalFace(way, view.Path, p.Index, view.IsChosen(p.Index)),
         GuideSpot.BoxGoal => GoalFace(way, view.Event, p.Index, p.Index == view.Event.Here) with { State = p.Index == view.Event.Here ? "selected_up" : "up" },
+        GuideSpot.PathItem or GuideSpot.BoxItem => SlotFace(p),
         GuideSpot.Kind => new(Check) { Selected = view.Shows(p.Index) },
         _ => null,
     };

@@ -38,6 +38,7 @@ public sealed partial class LearningQuestCanvas : PlacedCanvas
     {
         AskCommon(p, WoodBar, LearningQuestWindow.BarWide, LearningQuestWindow.BarTrack);
         AskSlots(p);
+        AskSlotLight(p, LearningQuestWindow.ItemSize);
         GroundOf(p); Only(p, Dialog, TextField); Only(p, Dialog, Name_);
         Rests(p, Ok); Rests(p, Shut); Rests(p, Chapter, f => p.Part(Chapter, "face", words, f, Transform2D.Identity)); Rests(p, Quest);
         p.Get(New);
@@ -78,6 +79,7 @@ public sealed partial class LearningQuestCanvas : PlacedCanvas
     protected override Face? FaceOf(in Place p) => (LearningSpot)p.Part switch
     {
         LearningSpot.Close => new(Shut),
+        LearningSpot.Accept or LearningSpot.Complete => SlotFace(p),
         LearningSpot.Start => new(Ok, "$s_learningquest_ok"),
         LearningSpot.Row => new(view.Rows[p.Index].Quest < 0 ? Chapter : Quest, view.LabelOf(p.Index)) { Part = view.Rows[p.Index].Quest < 0 ? words : null, Selected = p.Index == view.Row },
         _ => null,
