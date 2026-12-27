@@ -125,6 +125,7 @@ public static class WebHost
             {
                 WorkingDirectory = cefDir,
                 UseShellExecute = false,
+                CreateNoWindow = true,
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
