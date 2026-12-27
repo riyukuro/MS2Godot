@@ -14,6 +14,9 @@ public interface INativeWindow
     /// <summary>No tooltip may come now: the mouse rests on the part a button is held on. The movies show one again as soon as the
     /// mouse goes to another part or comes back, with the button still held, and a plain text keeps its own.</summary>
     bool TooltipWaits => Pressing;
+    /// <summary>The part under the mouse is one whose tooltip stays when it is pressed. Every other part's goes before the press does
+    /// anything.</summary>
+    bool KeepsTooltip => false;
     /// <summary>Something in the window runs by itself.</summary>
     bool Counting { get; }
     /// <summary>What runs now is only for the eye: a hidden window need not go on with it.</summary>
@@ -291,6 +294,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     void Down(AsMouseEvent ev)
     {
         if (!Over(ev)) { window.PressedOutside(); return; }
+        if (!window.KeepsTooltip) HideTooltip();
         if (RaisedByPress) Send("OnTopMostLayer");
         var (x, y) = At();
         UiSound.Play(window.PressSound(x, y));   // before the press: a step to the end of the list switches the arrow off

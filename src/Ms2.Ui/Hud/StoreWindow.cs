@@ -272,6 +272,7 @@ public sealed partial class StoreWindow : IStoreWindow, IDrawnWindow
     public (float Remain, float Total) Cooldown(int slot) => cooldowns.TryGetValue(slot, out var c) ? (c.Remain, c.Total) : default;
     public bool Pressing => pressed.Part != StorePart.None;
     public bool TooltipWaits => Pressing && !strayed && hover == pressed && pressed.Part != StorePart.Count;
+    public bool KeepsTooltip => hover.Part == StorePart.Count;
     /// <summary>Time has to pass for what the window shows.</summary>
     public bool Counting => cooldowns.Count > 0 || Scroll.Repeating || List.Repeating;
 

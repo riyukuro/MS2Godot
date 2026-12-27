@@ -476,6 +476,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     public bool Pressing => pressed.Part != ShopPart.None || grip is { Held: true };
     // a press takes the tooltip of a tab, the check box and the reset button; a product, its buttons and the search field keep theirs
     public bool TooltipWaits => grip is { Held: true } || pressed.Part != ShopPart.None && !strayed && hover == pressed && !hover.OnProduct && hover.Part != ShopPart.Search;
+    public bool KeepsTooltip => hover.OnProduct || hover.Part == ShopPart.Search;
     public bool Counting => Scroll.Repeating;
 
     object On(ShopHit h) => h.OnProduct && h.Index < rows.Count ? (long)rows[h.Index].Kind << 32 | (uint)rows[h.Index].Serial
