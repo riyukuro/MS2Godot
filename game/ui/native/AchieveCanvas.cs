@@ -11,14 +11,14 @@ public sealed partial class AchieveCanvas : PlacedCanvas
     const string Dialog = "achieve_dialog_body", Hero = "achieve_entity_heroTrophy", Summary = "achieve_entity_summaryTrophy", Row = "achieve_renderer_heroTrophy", KindBox = "achieve_dialog_filter";
     const string Claim = "achieve_button_reward", Expand = "achieve_button_expand", Bookmark = "achieve_button_bookmark", Kinds = "achieve_button_filter", Clear = "achieve_button_trophy";
     const string Detail = "achieve_detail", Slot = "achieve_detail_slot", Condition = "achieve_detail_condition", Need = "achieve_detail_trophy", Split = "achieve_detail_splitLine", Score = "achieve_label_summaryCategory", Reward = "achieve_label_heroReward";
-    const string Tab = "export_renderer_category", LowTab = "export_renderer_category_low", Goods = "export_bg_goods";
+    const string Tab = "export_renderer_category", LowTab = "export_renderer_category_low", Goods = "export_bg_goods", Dye = "achieve_button_colorbutton";
     /// <summary>The frames of a row's halves: with one line of description or two, closed or open.</summary>
     const int TwoLined = 10, OpenGround = 10, DoneGrade = 10;
     /// <summary>The number of the rewards that wait has come in at the end of both.</summary>
     const int LastBadge = 11, LastAccept = 18;
     /// <summary>The frame of a trophy of the summary at which its tooltip shows.</summary>
     const int OverFrame = 10;
-    const double SplitWide = 20, ClearIcon = 110;
+    const double SplitWide = 20, ClearIcon = 110, RowMedal = ClearIcon * 0.73;
     static readonly StringName NodeName = "AchieveCanvas";
 
     readonly AchieveWindow win;
@@ -66,7 +66,7 @@ public sealed partial class AchieveCanvas : PlacedCanvas
         {
             foreach (bool two in new[] { false, true }) Texts(p, done, two);
             for (int g = 0; g <= DoneGrade; g++) ChildAt(p, Half(p, done), "grade", g);
-            RowGround(p, done, AchieveWindow.RowHeight, false);
+            RowGround(p, done, false); RowGround(p, done, true);
         }
         GaugeBack(p, false); GaugeBack(p, true);
         for (int g = 0; g <= DoneGrade; g++) { ChildAt(p, Slot, "grade", g); ChildAt(p, Need, "grade", g); ClearGrade(p, g); }
@@ -80,6 +80,7 @@ public sealed partial class AchieveCanvas : PlacedCanvas
         AskStretched(p, ListRow, (AchieveWindow.FilterWidth - 2) / ListRowWide);
         AskStretched(p, CheckBox, TickBy);
         p.Get(ListGround, 0, Scaled(AchieveWindow.FilterWidth / ListGroundSize, ChoicesHigh / ListGroundSize));
+        Rests(p, Dye, f => p.Part(Dye, "face", bare, f, Transform2D.Identity)); Only(p, Dye, DyeColor); Only(p, Dye, DyeSecond);
         KindTitle(p); ClearTip(p);
         p.Fitted(KindBox, "m_bg", 0, At(AchieveWindow.BoxWidth, AchieveWindow.BoxHeight));
         p.Stretch(Goods, 314, 284);
@@ -87,8 +88,9 @@ public sealed partial class AchieveCanvas : PlacedCanvas
 
     const double TabWide = 137, ChoicesHigh = AchieveView.Filters * AchieveWindow.ChoiceHeight + 2;
 
-    static NativePicture RowGround(NativePictures p, bool done, double height, bool open) =>
-        p.Stretch(p.ClassOf(Half(p, done), "bg") ?? "", (float)AchieveWindow.RowWidth, (float)height, frame: open ? OpenGround : 0);
+    static NativePicture RowGround(NativePictures p, bool done, bool open) => p.Get(p.ClassOf(Half(p, done), "bg") ?? "", open ? OpenGround : 0);
+    static readonly Func<string, string, bool> bare = static (n, _) => n == null;
+    const string DyeColor = "m_colorBG", DyeSecond = "m_colorBG2";
 
     // ---- the window
 
@@ -142,7 +144,7 @@ public sealed partial class AchieveCanvas : PlacedCanvas
             case AchieveSpot.Close: return new(Exit);
             case AchieveSpot.Category:
                 var node = view.Nodes[p.Index];
-                return new(node.Low ? LowTab : Tab, node.Title) { Wide = TabWide, Selected = p.Index == view.Tab, Lower = 5.75f };
+                return new(node.Low ? LowTab : Tab, node.Title) { Wide = TabWide, Selected = p.Index == view.Tab, Lower = 5.5f };
             case AchieveSpot.Kinds: return new(Kinds, "$s_achieve_reward_filter_button");
             case AchieveSpot.Magnifier: return new(Magnifier);
             case AchieveSpot.Cross: return new(Cross);
@@ -151,6 +153,7 @@ public sealed partial class AchieveCanvas : PlacedCanvas
             case AchieveSpot.Claim: return new(Claim, "$s_achieve_reward_accept");
             case AchieveSpot.Expand: return new(Expand) { Selected = view.IsOpen(row) };
             case AchieveSpot.Mark: return new(Bookmark) { Selected = view.RowOf(row).Marked };
+            case AchieveSpot.Color: return new(Dye) { Part = bare };
             case AchieveSpot.Need: return new(Need, view.RowOf(row).Needs[n].Name);
             case AchieveSpot.TickAll: return new(CheckBox, AchieveView.AllLabel) { Wide = CheckBoxWide, Selected = view.AllTicked, Room = TickRoom };
             case AchieveSpot.Tick: return new(CheckBox, AchieveView.KindLabel(AchieveView.KindRows[p.Index])) { Wide = CheckBoxWide, Selected = view.Ticked(AchieveView.KindRows[p.Index]), Room = TickRoom };
@@ -181,20 +184,32 @@ public sealed partial class AchieveCanvas : PlacedCanvas
         if (list != 0) return;
         var r = view.RowOf(index);
         bool two = TwoLines(index), open = view.IsOpen(index);
-        DrawPicture(v.Under, RowGround(pics, r.Done, AchieveWindow.RowHeight, open), Vector2.Zero);
+        DrawPicture(v.Under, RowGround(pics, r.Done, open), Vector2.Zero);
         var texts = Texts(pics, r.Done, two);
         string half = Half(pics, r.Done);
         DrawPicture(v.Under, ChildAt(pics, half, "grade", r.Done ? DoneGrade : GradeFrame(r.Grade)), Vector2.Zero);
         DrawText(v.Over, Named(texts, "title"), r.Name, Vector2.Zero);
-        if (two) DrawAllLines(v.Over, Named(texts, "desc"), r.Desc, Vector2.Zero); else DrawText(v.Over, Named(texts, "desc"), r.Desc, Vector2.Zero);
+        if (two) DrawAllLines(v.Over, Named(texts, "desc"), r.Desc, Vector2.Zero); else DrawDesc(v.Over, Named(texts, "desc"), r);
         if (r.Done) DrawText(v.Over, Named(texts, "date"), r.Date, Vector2.Zero); else DrawGauge(v, r, two);
-        var line = At(113, AchieveWindow.RewardY(r.Done, two));
-        if (r.Reward.Length > 0) DrawText(v.Over, RewardField(pics), r.Reward, line);
-        for (int i = 0; i < r.Colors.Count; i++) DrawColor(v.Over, r.Colors[i], line + At(6 + win.RewardWidth(index) + 22 * i, 4));
-        RowIcon(v, Box(16.5, 50, 88, 88), r.Icon);
+        double reward = AchieveWindow.RewardY(r.Done, two);
+        for (int i = 0; i < r.Colors.Count; i++) DrawColor(v.Under, r.Colors[i], At(AchieveWindow.RewardX + AchieveWindow.ColorStep * i, reward + AchieveWindow.ColorDown));
+        if (r.Reward.Length > 0) DrawText(v.Over, RewardField(pics), r.Reward, At(AchieveWindow.RewardTextX(r), reward));
+        RowIcon(v, Box(16.5, 50, RowMedal, RowMedal), r.Icon);
         if (r.Waiting > 0) DrawWaiting(v, r.Waiting);
         if (open) DrawDetail(v, r);
     }
+
+    /// <summary>A description of one line. It takes the whole larger text size, for which its field is too low, and stands between the
+    /// name and the gauge.</summary>
+    void DrawDesc(DrawLayer l, PictureText t, AchieveRow r)
+    {
+        if (!LargeText) { DrawText(l, t, r.Desc, At(0, 1)); return; }
+        ref var kept = ref largeDesc[r.Done ? 1 : 0];
+        if (kept.From != t.Style || kept.Percent != TextPercent) kept = (t.Style, TextPercent, t.Style.Sized(TextPercent / 100f));
+        t = Beside(t with { Style = kept.Large }, 50, 26);
+        DrawTextWithin(l, Taller(t, 14), r.Desc, Vector2.Zero, t.Rect.Size.X - 4);
+    }
+    readonly (PaintStyle From, int Percent, PaintStyle Large)[] largeDesc = new (PaintStyle, int, PaintStyle)[2];
 
     void DrawGauge(RowView v, AchieveRow r, bool two)
     {
@@ -207,12 +222,11 @@ public sealed partial class AchieveCanvas : PlacedCanvas
         DrawText(v.Over, count, r.Progress.Length > 0 ? r.Progress : r.Count.ToString("N0", CultureInfo.InvariantCulture) + " / " + r.Goal.ToString("N0", CultureInfo.InvariantCulture), At(x, y));
     }
 
-    /// <summary>A colour the reward gives: one, or two side by side.</summary>
-    static void DrawColor(DrawLayer l, in AchieveColor c, Vector2 at)
+    /// <summary>A colour the reward gives, under the frame that is its place's picture. A second one covers the first.</summary>
+    void DrawColor(DrawLayer l, in AchieveColor c, Vector2 at)
     {
-        RenderingServer.CanvasItemAddRect(l.Id, new Rect2(at, At(18, 18)), new Color(0.2f, 0.15f, 0.1f));
-        RenderingServer.CanvasItemAddRect(l.Id, new Rect2(at + At(1, 1), At(16, 16)), Opaque(c.Color));
-        if (c.Second is { } second) RenderingServer.CanvasItemAddRect(l.Id, new Rect2(at + At(9, 1), At(8, 16)), Opaque(second));
+        Only(pics, Dye, DyeColor).Draw(l.Id, at, Opaque(c.Color));
+        if (c.Second is { } second) Only(pics, Dye, DyeSecond).Draw(l.Id, at, Opaque(second));
         static Color Opaque(uint rgb) => new((rgb << 8) | 0xff);
     }
 
