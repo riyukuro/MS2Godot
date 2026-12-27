@@ -178,4 +178,22 @@ public class NativeTopLayerNotifyTests
         Assert.That(r.Shown(), Does.StartWith("two@"));
         Assert.That(told, Is.EqualTo(new[] { "one", "two" }));
     }
+
+    /// <summary>What was drawn is drawn anew once when it is asked for, and not for a room it already has.</summary>
+    [Test, GameData]
+    public void IsDrawnAnewOnceAndOnlyWhenAsked()
+    {
+        var r = new Rig(true);
+        r.C.ShowMessage("Maintenance", int.MaxValue);
+        for (int i = 0; i < 60; i++) r.Frame();
+        var part = r.C.Native;
+        var room = new Phone.NoticeRoom(2, 1560, 300, 1400, 700, 1200);
+        part.PhoneRoom = room;
+        Assert.That((part.Dirty, part.TakeAnew(), part.TakeAnew()), Is.EqualTo((true, true, false)));
+        part.Drawn();
+        part.PhoneRoom = room;
+        Assert.That((part.Dirty, part.TakeAnew()), Is.EqualTo((false, false)));
+        part.MarkAll();
+        Assert.That((part.Dirty, part.TakeAnew()), Is.EqualTo((true, true)));
+    }
 }

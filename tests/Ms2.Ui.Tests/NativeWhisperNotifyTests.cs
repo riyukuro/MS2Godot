@@ -334,4 +334,39 @@ public class NativeWhisperNotifyTests
         Assert.That(stands, Has.Count.GreaterThanOrEqualTo(2).And.Contains("whisper"));
         Assert.That(told, Has.Count.EqualTo(stands.Count - 1).And.Contains("note").And.No.Contains("whisper"));
     }
+
+    /// <summary>A gift shows the item: the sender's picture that comes late is not put in its place.</summary>
+    [Test, GameData]
+    public void ALatePictureDoesNotReplaceTheGift()
+    {
+        var r = new Rig(true);
+        r.C.OnGift("Sender", 20300327, 3, 5);
+        r.Frame();
+        var part = r.C.Native;
+        var row = part.Rows[0];
+        (string picture, int version) = (row.Picture, row.Version);
+        part.Show(row.Key, "late");
+        Assert.That((row.Picture, row.Version), Is.EqualTo((picture, version)));
+    }
+
+    [Test, GameData]
+    public void TheSameAgainIsNotDrawnAgain()
+    {
+        var r = new Rig(true);
+        var part = r.C.Native;
+        r.C.AddWhisper(1, "note", "");
+        part.Letters(20);
+        part.PhoneRoom = (300, 400, true);
+        var row = part.Rows[0];
+        part.Show(row.Key, "a");
+        for (int i = 0; i < 40; i++) r.Frame();
+        part.Drawn();
+        int version = row.Version;
+        part.Letters(20);
+        part.PhoneRoom = (300, 400, true);
+        part.Show(row.Key, "a");
+        Assert.That((part.Dirty, row.Version), Is.EqualTo((false, version)));
+        part.Show(row.Key, "b");
+        Assert.That((part.Dirty, row.Version), Is.EqualTo((true, version + 1)));
+    }
 }

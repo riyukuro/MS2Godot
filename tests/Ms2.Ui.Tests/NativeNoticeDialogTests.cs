@@ -300,4 +300,113 @@ public class NativeNoticeDialogTests
         Assert.That(bytes, Is.Zero);
         Assert.That(part.Dirty, Is.False);
     }
+
+    static NativeNoticeDialog Alone(Func<double> now, out Action<double, double> move, out Action<bool> button, out Func<bool> focused)
+    {
+        var r = new Rig(true);
+        r.C.TickMs = () => (uint)now();
+        r.C.Native.StageHeight = 1080;
+        var at = (AsDisplayObject)r.H.Entity;
+        move = (x, y) => { r.H.Player.Tick(); r.H.Player.MouseMove(at.x + x, at.y + y); };
+        button = down => r.H.Player.MouseButton(down);
+        focused = () => ReferenceEquals(r.H.Player.Focus, r.C.Native.Root);
+        return r.C.Native;
+    }
+
+    /// <summary>The panel slides in from its first place, however long it lay still.</summary>
+    [Test, GameData]
+    public void NothingOfAPauseIsCaughtUp()
+    {
+        double now = 1000;
+        var part = Alone(() => now, out _, out _, out _);
+        for (int i = 0; i < 60; i++) { now += 100; part.Step(); }
+        part.Put(true);
+        double from = part.X;
+        now += 17;
+        part.Step();
+        double one = part.X;
+        for (int i = 0; i < 2; i++) { now += 17; part.Step(); }
+        var other = Alone(() => now, out _, out _, out _);
+        other.Put(true);
+        other.Turn();
+        Assert.That(one, Is.EqualTo(other.X), $"one frame from {from}");
+    }
+
+    /// <summary>Only what can be pressed lights up or is held; the panel's face takes the click and nothing more.</summary>
+    [Test, GameData]
+    public void ThePanelItselfIsNeitherLitNorHeld()
+    {
+        var part = Alone(() => 0, out var move, out var button, out _);
+        part.Stand(true);
+        double page = part.X + 200;
+        move(page, 600);
+        button(true);
+        Assert.That((part.Hovered, part.Held), Is.EqualTo(((object)null, (object)null)));
+        button(false);
+        double x = part.X + NativeNoticeDialog.Handle.X + 10, y = NativeNoticeDialog.Handle.Y + 40;
+        move(x, y);
+        button(true);
+        Assert.That((part.Hovered, part.Held), Is.EqualTo(((object)NativeNoticeDialog.HandleHit, (object)NativeNoticeDialog.HandleHit)));
+        part.Drawn();
+        move(x + 1, y + 1);
+        Assert.That(part.Dirty, Is.False, "still on it");
+        move(part.X + 1200, y);
+        Assert.That((part.Hovered, part.Held), Is.EqualTo(((object)null, (object)null)), "left");
+        button(false);
+    }
+
+    /// <summary>The page takes the focus as the movie's field does: within its own height only.</summary>
+    [Test, GameData]
+    public void OnlyThePageTakesTheFocus()
+    {
+        var part = Alone(() => 0, out var move, out var button, out var focused);
+        part.Stand(true);
+        double top = 0;
+        while (part.At(part.X + 200, top) == null) top++;
+        void Press(double y) { move(part.X + 200, y); button(true); button(false); }
+        Press(600);
+        Assert.That(focused(), Is.True);
+        Press(top + 5);
+        Assert.That(focused(), Is.False, "the head above the page");
+    }
+
+    /// <summary>What takes the mouse is where the picture is: beside the handle the closed panel lets it through, and a handle that is
+    /// moved, or a panel that is put at its place at once, takes its area along.</summary>
+    [Test, GameData]
+    public void TheMouseFindsWhatIsSeen()
+    {
+        var part = Alone(() => 0, out _, out _, out _);
+        bool Takes(double x, double y)
+        {
+            var root = (AsDisplayObject)part.Root;
+            var (gx, gy) = root.LocalToGlobal(x, y);
+            return ReferenceEquals(root.P.MouseTarget(gx, gy), root);
+        }
+        part.Stand(false);
+        double x = part.X + NativeNoticeDialog.Handle.X + 10, y = NativeNoticeDialog.Handle.Y + 40;
+        Assert.That((Takes(x, y), Takes(4, 400)), Is.EqualTo((true, false)), "closed");
+        part.HandleDown = -300;
+        Assert.That((Takes(x, y), Takes(x, y - 300)), Is.EqualTo((false, true)), "the handle further up");
+        part.HandleDown = 0;
+        part.Stand(true);
+        Assert.That(Takes(part.X + 200, 600), Is.True, "open");
+        part.Stand(false);
+        Assert.That(Takes(200, 600), Is.False, "closed again");
+    }
+
+    [Test, GameData]
+    public void TheSameAgainIsNotDrawnAgain()
+    {
+        var part = Alone(() => 0, out _, out _, out _);
+        int resized = 0;
+        part.Resized += () => resized++;
+        part.Stand(true);
+        (part.StageHeight, part.HandleDown, part.Reach) = (900, 20, 60);
+        part.ShowPage("http://a");
+        part.Drawn();
+        resized = 0;
+        (part.StageHeight, part.HandleDown, part.Reach) = (900, 20, 60);
+        part.ShowPage("http://a");
+        Assert.That((part.Dirty, resized), Is.EqualTo((false, 0)));
+    }
 }

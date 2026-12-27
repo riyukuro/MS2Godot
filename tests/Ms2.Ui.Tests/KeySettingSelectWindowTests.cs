@@ -195,4 +195,41 @@ public class KeySettingSelectWindowTests
         b.Host.Release();
         Assert.That(b.C.Native, Is.Null);
     }
+
+    /// <summary>The bar moves the window, and nothing else does; it is let go once, also when the mouse is taken away.</summary>
+    [Test, GameData]
+    public void OnlyTheBarMovesTheWindow()
+    {
+        var b = new Bench();
+        int drags = 0, drops = 0;
+        b.W.WindowDrag += () => drags++;
+        b.W.WindowDrop += () => drops++;
+        var (x, y) = Middle(0);
+        b.W.MouseDown(x, y);
+        b.W.MouseGone();
+        Assert.That((drags, drops), Is.EqualTo((0, 0)), "a button");
+        b.W.MouseDown(60, 20);
+        Assert.That((drags, drops), Is.EqualTo((1, 0)));
+        b.W.MouseUp(60, 20);
+        Assert.That((drags, drops), Is.EqualTo((1, 1)));
+        b.W.MouseUp(60, 20);
+        Assert.That((drags, drops), Is.EqualTo((1, 1)), "once");
+        b.W.MouseDown(60, 20);
+        b.W.MouseGone();
+        Assert.That((drags, drops), Is.EqualTo((2, 2)));
+    }
+
+    /// <summary>The keys were locked between the press and the release: nothing is chosen or sent.</summary>
+    [Test, GameData]
+    public void KeysLockedUnderAHeldButtonAreNotChanged()
+    {
+        var b = new Bench();
+        var (x, y) = Middle(1);
+        b.W.MouseDown(x, y);
+        b.W.Model.Enabled = false;
+        b.W.MouseUp(x, y);
+        Assert.That((b.Modes.Count, b.Sent), Is.EqualTo((0, 0)));
+        b.W.MouseDown(x, y);
+        Assert.That(b.W.Pressed.Part, Is.Not.EqualTo(KeySettingSelectPart.Button), "a locked button is not held");
+    }
 }
