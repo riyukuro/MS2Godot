@@ -167,7 +167,8 @@ public sealed class IndividualDropTable
             else
                 using (var x = TableXml.Parts(packs.OpenRead("Xml", entry), parts))
                     foreach (var row in x.Root.Elements())
-                        Add(row);
+                        Add(Int(row, all.Gms2 ? "individualDropBoxID" : "dropBoxID") == boxId ? row
+                            : throw new InvalidDataException($"{entry} is not the file it was: box {boxId} is no longer at its place"));
             if (next == 0) break;
             parts.Clear();
         }

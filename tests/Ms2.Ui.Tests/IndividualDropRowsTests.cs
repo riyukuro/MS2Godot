@@ -175,6 +175,25 @@ public class IndividualDropRowsTests
             Assert.That(Same(packs), Is.GreaterThanOrEqualTo(3));
     }
 
+    /// <summary>An archive written over in place while the game runs: a box read from its old place is refused with the file's name, never
+    /// another box's items. A box already asked for stays.</summary>
+    [Test]
+    public void ABoxThatIsNoLongerAtItsPlaceIsRefused()
+    {
+        const string entry = "table/individualitemdrop.xml";
+        static string Two(int a, int b) => Doc($"<individualDropBox individualDropBoxID=\"{a}\" item=\"{a}\"/><individualDropBox individualDropBoxID=\"{b}\" item=\"{b}\"/>");
+        using var pack = new SmallPack((entry, Two(30000001, 30000002)));
+        using var other = new SmallPack((entry, Two(30000002, 30000001)));
+        using var packs = pack.Open();
+        var t = new IndividualDropTable(packs);
+        Assert.That(t.Box(30000001).Single().Items.Single().ItemId, Is.EqualTo(30000001));
+        var bytes = File.ReadAllBytes(other.Body);
+        Assume.That(bytes, Has.Length.EqualTo(new FileInfo(pack.Body).Length));
+        File.WriteAllBytes(pack.Body, bytes);
+        Assert.That(Assert.Throws<InvalidDataException>(() => t.Box(30000002)).Message, Does.Contain(entry));
+        Assert.That(t.Box(30000001).Single().Items.Single().ItemId, Is.EqualTo(30000001));
+    }
+
     /// <summary>The first question takes a small part of what the documents took (25 MB for the KMS file, 61 MB for the GMS2 files), and
     /// a question about a box already asked for next to nothing.</summary>
     [Test]
