@@ -194,6 +194,7 @@ public partial class HudScene : Node, IUiStageHost
         PreparePartyArt();
         PrepareQuestGuideArt();
         PrepareHighlightArt();
+        PrepareGameMenuArt();
 
         xblock = World.FieldContents.PendingXBlock ?? ArgField() ?? Field.StartFieldOf(assets.Packs);   // as Field picks it; the field scene consumes the move
         xblockFieldId = XblockFieldId();
@@ -1284,6 +1285,7 @@ public partial class HudScene : Node, IUiStageHost
     Ms2.Formats.Options.GameOptionDialog optionDialog;      // UIGameOptionDialog (0x4ef3), its C++ side, kept between opens as the client keeps it
     GameOptionHost optionHost;
     OptionView optionView;
+    ExperimentalOptions ownOptions;
     MovieDialog optionMovie => optionView?.Movie;      // its window, from open until OnEndClose
 
     /// <summary>
@@ -1342,14 +1344,14 @@ public partial class HudScene : Node, IUiStageHost
         optionHost.QuickSlots = new OptionQuickSlots(this);
         optionDialog = optionHost.Dialog = new Ms2.Formats.Options.GameOptionDialog(optionHost);
         optionView = new OptionView(assets, optionHost, optionDialog);
-        var ownOptions = new ExperimentalOptions
+        ownOptions = new ExperimentalOptions
         {
             RememberUtilityPanelsChanged = ApplyRememberUtilityPanels,
             OriginalRewardToastsChanged = on => { if (rewardNotify != null) rewardNotify.OriginalToasts = on; },
             OriginalWindowsChanged = () => { ShowNativeParts(); ReplaceShopView(); },
-            ScreenReaderChanged = () => { ShowSystemMenuWindow(); optionView?.DrawingChanged(); },
+            ScreenReaderChanged = () => { ShowGameMenu(); ShowSystemMenuWindow(); optionView?.DrawingChanged(); },
             WorldMapZoomGlideChanged = _ => ApplyWorldMapZoomGlide(),
-            MenuButtonLabelsDefault = MenuButtonLabelsDataDefault,
+            MenuButtonLabelsDefault = () => ExperimentalOptions.MenuButtonLabelsShownHere(assets.Packs),
             CloseOptions = () => { optionDialog?.DropAllChanges(); optionDialog?.Close(); },
         };
         optionDialog.AddOwnPages(ownOptions);
@@ -5241,7 +5243,7 @@ public partial class HudScene : Node, IUiStageHost
         var model = StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language), localPlayerOf)
         {
             FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f),
-            MenuButtonLabels = MenuButtonLabelsOption,   // our "Show button labels" (null: feature 0xc4 decides)
+            MenuButtonLabels = MenuButtonLabelsOption,   // our "Show button labels" (null: feature 0xc4 decides), and a phone's menu
             OpenExternalWeb = WebBrowser.OpenExternal,   // UIObject::vfunc_45 "externalWeb"
             ClosePopupMenu = ClosePopupMenu,
             BlockManager = () => Ms2Godot.Net.LiveSession.Instance?.Blocks,   // GetBlockManager()
@@ -5865,10 +5867,20 @@ public partial class HudScene : Node, IUiStageHost
         return bagFloorRay.NearestDown(p.GetWorld3D().DirectSpaceState, at, 0f, p.GetRid(), Movement.MoveConfig.DownRayGroups) != null;
     }
 
-    static bool? MenuButtonLabelsOption() => Settings.MenuButtonLabels;
+    /// <summary>The player's choice, else on in a phone's menu, else null: the data set's.</summary>
+    bool? MenuButtonLabelsOption() => Settings.MenuButtonLabels ?? (compactMenu ? true : null);
 
-    /// <summary>What the loaded data set shows under the game menu's buttons: feature 0xc4 MainMenuText (KMS on, GMS2 off).</summary>
-    bool MenuButtonLabelsDataDefault() => ExperimentalOptions.MenuButtonLabelsShownBy(assets.Packs);
+    bool compactMenu;       // the game menu is a phone's (TouchDisplay.CompactMenu), as its captions last saw it
+
+    /// <summary>The screen or a touch option changed: the captions follow when the menu becomes a phone's, or a PC's again.</summary>
+    void FollowCompactMenu()
+    {
+        bool now = TouchDisplay.CompactMenu(GetWindow());
+        if (now == compactMenu) return;
+        bool was = hudModel?.MenuLabelsShown() == true;
+        compactMenu = now;
+        if (hudModel != null && hudModel.MenuLabelsShown() != was) ApplyMenuButtonLabels();
+    }
 
     /// <summary>"Show button labels" changed (saved, or a settings import): the game menu rebuilds its entries, so its top
     /// entries' captions follow at once (RefreshMenu: clearMenu, the entries, FitTags).</summary>
@@ -5882,6 +5894,7 @@ public partial class HudScene : Node, IUiStageHost
     void OpenGameMenu(Control slot)
     {
         LoadGameMenuTable();
+        FollowCompactMenu();
         var c = gameMenu = new Ms2.Ui.Hud.GameMenuController
         {
             Table = gameMenuTable, NotifyCount = CommunityNotifyCount, EnabledBy = GameMenuEnabledBy, NewBy = GameMenuNewBy, FilterPasses = GameMenuFilterPasses, ChangeJobStartQuest = ChangeJobStartQuest,
@@ -5915,9 +5928,7 @@ public partial class HudScene : Node, IUiStageHost
         Settings.MenuButtonLabelsChanged += ApplyMenuButtonLabels;
         if (portrait == null && (portrait = PortraitView.Create(assets.Packs, Settings.NifXml)) != null) AddChild(portrait);
         // AddChild, not slot.AddSibling: add_sibling moves the node after it is parented, undoing the layer insert (DialogLayerOrder.Added).
-        slot.GetParent().AddChild(gameMenuMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow())));
-        string face = "img://" + gameMenuMovie.Host.Id + ":faceView/";
-        if (gameMenuMovie.View is { } v) v.ImageLookup = url => url.StartsWith(face, StringComparison.OrdinalIgnoreCase) ? portrait?.Image : null;
+        slot.GetParent().AddChild(gameMenuMovie = NewGameMenuView(c));
         if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"game menu: opened, jobchange {(c.Listed.Contains(54) ? "listed" : "not listed")}");
     }
 
@@ -7129,6 +7140,7 @@ public partial class HudScene : Node, IUiStageHost
         PreparePlainArts();
         PrepareSystemMenuArt();
         PrepareRevivalArt();
+        PreparePopupMenuArt();
         PrepareMarketArt();
         PrepareTradeArt();
         PreparePartySearchArt();
@@ -8326,6 +8338,7 @@ public partial class HudScene : Node, IUiStageHost
         TickClickedKeys();                                    // WorldService::OnTick's FUN_141bcd960: the clicked keys injected
         TickWheelKey();                                       // a wheel key held through a frame and a physics step goes up (HudScene.MouseKeys)
         TickTouch(delta);                                     // the touch controls (HudScene.Touch), idle while they are off
+        RaiseMenuList();
         TickPad(delta);                                       // MS2InputService::OnTick + the pad keys' presses (HudScene.Pad)
         TickOwnQueued();                                      // StateSkill::FUN_1417f11d0: the queued press
         TickOwnPause();                                       // StateSkill::vfunc_3's UpdatePause (stateskill.cpp:624)

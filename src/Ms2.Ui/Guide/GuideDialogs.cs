@@ -97,6 +97,14 @@ public sealed class GuideObjectNode : GuideNode
     readonly Ms2.Avm2.Flash.AsDisplayObject loader;
     readonly bool nativeWidth;
     readonly int clikWidthSlot = -1;
+    readonly double movieWidth = double.NaN;
+
+    /// <summary>The member of an object of a window we draw that holds the width the movie's clip answers in its place: a clip's
+    /// size in the movie is seldom that of the box we put there.</summary>
+    const string MovieWidth = "movieWidth";
+
+    /// <summary>Gives an object of a window we draw the width the movie's clip answers; the arrows point half of it further.</summary>
+    public static void AnswerWidth(Ms2.Avm2.Flash.AsDisplayObject of, double width) => of.SetDynamic(MovieWidth, width);
 
     /// <param name="root">The movie's root: its place includes the shift the touch controls gave the movie (its loader's).</param>
     public GuideObjectNode(UiHost host, object obj, bool root = false)
@@ -107,6 +115,7 @@ public sealed class GuideObjectNode : GuideNode
         if (obj is Ms2.Avm2.Flash.AsDisplayObject d)
         {
             disp = d;
+            if (d.HasDynamic(MovieWidth)) movieWidth = Rt.ToNumber(d.GetDynamic(MovieWidth));
             var w = d.Traits?.FindPublic("width");
             if (w == null || w.Getter is NativeMethod) nativeWidth = true;
             else if (w.Getter?.Name == "scaleform.clik.core.UIComponent/width"
@@ -137,6 +146,7 @@ public sealed class GuideObjectNode : GuideNode
 
     double ReadWidth()
     {
+        if (!double.IsNaN(movieWidth)) return movieWidth;
         if (nativeWidth) return disp is Ms2.Avm2.Flash.AsTextField tf ? tf.width : disp.width;
         if (clikWidthSlot >= 0 && disp.Slots is { } slots && (uint)clikWidthSlot < (uint)slots.Length)
             return Rt.ToNumber(slots[clikWidthSlot]);
