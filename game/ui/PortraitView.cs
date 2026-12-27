@@ -270,15 +270,16 @@ public sealed partial class PortraitView : Node
     /// takes its direction from the camera (SetSunDirection(camera direction) sets only the character light's constants,
     /// unit_14107ac30_tcreatecharinfo.cpp:264-284); types 0 and NiStandardMaterial meshes take the directional light's own
     /// world direction, <paramref name="sunDir"/> (<see cref="PortraitLightDir"/>, <see cref="ModelViewLightDir"/>).
+    /// The character materials copied for it are added to <paramref name="made"/> for a view that frees them with its model.
     /// </summary>
-    internal static void OwnLights(Node n, Vector3 sunDir)
+    internal static void OwnLights(Node n, Vector3 sunDir, System.Collections.Generic.List<Resource> made = null)
     {
         const float dim = LightDimmer;
         // a shadow-only twin (ModelBuilder.Attached's caster) draws only into the shadow map, where the own lights do nothing:
         // it stays in its form, which declares no instance uniform
         if (n is GeometryInstance3D g && g.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly && UsesCharacterShader(g))
         {
-            ModelBuilder.UseInstanceParams(g);   // the own lights are instance uniforms of the INSTANCE_PARAMS form only
+            ModelBuilder.UseInstanceParams(g, made);   // the own lights are instance uniforms of the INSTANCE_PARAMS form only
             g.SetInstanceShaderParameter("own_lights", 1f);
             g.SetInstanceShaderParameter("own_sun_dir", sunDir);
             g.SetInstanceShaderParameter("own_ambient", new Vector3(dim, dim, dim));
@@ -288,7 +289,7 @@ public sealed partial class PortraitView : Node
         }
         else if (n is GeometryInstance3D f && f.CastShadow != GeometryInstance3D.ShadowCastingSetting.ShadowsOnly)
             ModelBuilder.UseOwnLights(f, sunDir, dim);   // a preset furnishing's field meshes
-        foreach (var c in n.GetChildren()) OwnLights(c, sunDir);
+        foreach (var c in n.GetChildren()) OwnLights(c, sunDir, made);
     }
 
     static bool UsesCharacterShader(GeometryInstance3D g)

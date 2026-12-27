@@ -50,6 +50,19 @@ public sealed partial class FrameProbe : Node
         probeMs = System.Diagnostics.Stopwatch.GetElapsedTime(printed).TotalMilliseconds;   // nor its time (10-25 ms): the next frame's max
     }
 
+    /// <summary>How many C# wrappers of exactly <typeparamref name="T"/> are neither disposed nor collected (for the checks: a resource stays
+    /// as long as its wrapper); -1 when the SDK's internals changed. By reflection, as <see cref="Census"/>.</summary>
+    public static int Live<T>() where T : GodotObject
+    {
+        const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        if (typeof(GodotObject).Assembly.GetType("Godot.DisposablesTracker")?.GetProperty("GodotObjectInstances", F)?.GetValue(null)
+            is not System.Collections.IDictionary dict) return -1;
+        int n = 0;
+        foreach (var key in dict.Keys)
+            if (key is System.WeakReference<GodotObject> w && w.TryGetTarget(out var o) && o.GetType() == typeof(T)) n++;
+        return n;
+    }
+
     /// <summary>Prints how many wrappers GodotSharp's DisposablesTracker holds, by type (its dictionaries are what rebuilds every
     /// entry when they grow). Reads the tracker by reflection, so it only works on the SDK's current internals.</summary>
     public static void Census(string label)
