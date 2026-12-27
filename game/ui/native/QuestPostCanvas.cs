@@ -25,7 +25,7 @@ public sealed partial class QuestPostCanvas : GuildCanvasBase
     /// <summary>What it draws (for the scripted runs).</summary>
     public QuestPostWindow Window => win;
     readonly List<Part> rows = new();
-    DrawLayer lines, rowBox;
+    DrawLayer lines, rowBox, texts;
     Part close;
     Part[] bar;
     bool linesForFingers;
@@ -60,8 +60,7 @@ public sealed partial class QuestPostCanvas : GuildCanvasBase
         DrawPicture(back, Ground(pics), Vector2.Zero);
         lines = NewLayer();
         rowBox = NewLayer();
-        var texts = NewLayer();
-        foreach (var t in Titles(pics).Texts) Label(texts, t, Vector2.Zero, t.Rect.Position.Y < QuestPostWindow.BarHeight ? QuestPostWindow.Width - 2 * 66 : 0);
+        texts = NewLayer();
         bar =
         [
             NewPart(Bar.Track, (int)QuestPostPart.ScrollTrack, DrawBar), NewPart(Bar.Up, (int)QuestPostPart.ScrollUp, DrawBar),
@@ -75,6 +74,7 @@ public sealed partial class QuestPostCanvas : GuildCanvasBase
         bool again = win.RowsChanged || !Filled;
         win.Drawn();
         if (!Filled || linesForFingers != win.Fingers) DrawLines();
+        if (again) DrawTitles();
         while (rows.Count < QuestPostWindow.MouseRows) rows.Add(NewPart(Row, rows.Count, DrawRow, NewLayer(rowBox)));
         for (int i = 0; i < rows.Count; i++)
         {
@@ -87,6 +87,23 @@ public sealed partial class QuestPostCanvas : GuildCanvasBase
             if (win.Fingers && win.Scroll.Last == 0 || p.Index == (int)QuestPostPart.ScrollThumb && win.Scroll.Last == 0) { if (p.State != null) Hide(p); }
             else ShowAgain(p, win.StateOf(new((QuestPostPart)p.Index)), again);
     }
+
+    /// <summary>The title and the line under the list, again when the text size or the window's size changes.</summary>
+    void DrawTitles()
+    {
+        texts.Clear();
+        TitleSize = float.PositiveInfinity;
+        foreach (var t in Titles(pics).Texts)
+        {
+            double room = t.Rect.Position.Y < QuestPostWindow.BarHeight ? QuestPostWindow.Width - 2 * 66 : 0;
+            Label(texts, t, Vector2.Zero, room);
+            string s = assets.Str(t.Initial);
+            TitleSize = Math.Min(TitleSize, Grown(t) * (float)(WidthOf(t, s, room) / Math.Max(1, TextWidth(t, s))));
+        }
+    }
+
+    /// <summary>How large the smaller of the two was drawn, 1 being the movie's size.</summary>
+    internal float TitleSize { get; private set; }
 
     void ShowAgain(Part p, string state, bool again)
     {

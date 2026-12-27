@@ -47,6 +47,7 @@ public partial class FieldTalkDriver
             var c = await OpenPost(0);
             Check(c.Native == null == classic, $"post: the form is not the chosen one (original {classic})");
             seen.Add(("post-empty", await Drawn(PostDialog)));
+            if (!classic) PostTitles();
             await OpenPost(4);
             seen.Add(("post-few", await Drawn(PostDialog)));
             await OpenPost(20);
@@ -85,6 +86,13 @@ public partial class FieldTalkDriver
         Check(PostDialog == null, "post: its cross does not close it");
     }
 
+    void PostTitles()
+    {
+        float size = CanvasOf<QuestPostCanvas>(PostDialog)?.TitleSize ?? 0;
+        Say($"post: its title and the line under the list are drawn {size:0.00} times as large");
+        Check(size >= Math.Min(TextGrown, 1.2f), "post: its title or the line under the list does not follow the text size");
+    }
+
     async Task PostPhone()
     {
         Mode(false);
@@ -102,6 +110,7 @@ public partial class FieldTalkDriver
         using (var all = await Shot()) Save(all, "post-phone");
         float least = Enumerable.Range(0, Math.Min(w.ShownRows, w.Rows.Count)).Min(i => CanvasOf<QuestPostCanvas>(PostDialog)?.NameSize(i) ?? 0);
         Check(least >= .8f, $"post: a long name is drawn at {least:0.00} of its size");
+        PostTitles();
         int picked = 0;
         c.PostSelected += _ => picked++;
         await Tap(PostAt(PostDialog, w.RowBox(1)));
