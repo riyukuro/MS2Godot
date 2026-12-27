@@ -219,8 +219,11 @@ public class NativeWhisperNotifyTests
     public void AGiftShowsItsItem()
     {
         Rig movie = new(false), native = new(true);
-        foreach (var r in new[] { movie, native }) r.C.OnGift("Sender", 20000001, 3, 5);
-        Assume.That(native.C.Native.Rows, Has.Count.EqualTo(1), "the item is in this data");
+        var items = native.H.Model.Tables.Items;
+        int gift = new[] { 11400001, 15000001, 13100001, 13000001, 11400021, 11300451, 15400068 }
+            .First(id => Ms2.Ui.Items.Item.Create(items, id, 3) is { Rarity: 3 });   // a rank of its own comes before the packet's
+        foreach (var r in new[] { movie, native }) r.C.OnGift("Sender", gift, 3, 5);
+        Assert.That(native.C.Native.Rows, Has.Count.EqualTo(1));
         for (int frame = 0; frame < 30; frame++) { movie.Frame(); native.Frame(); }
         var row = native.C.Native.Rows[0];
         var expected = movie.Notes()[0].At;
