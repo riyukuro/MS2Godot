@@ -72,7 +72,20 @@ public partial class LobbyWindowsDriver : WindowDriver
     /// other, and lists that stand in a panel's own edge. The picture of an item covers its cell and the sign on it, and the last row of
     /// the colors shows by half that there are more.
     /// </summary>
-    protected override bool Accepted(string fault) => Other.IsMatch(fault) || GenderRing.Match(fault) is { Success: true } m && int.Parse(m.Groups[2].Value) - int.Parse(m.Groups[1].Value) is > 0 and <= 20;
+    protected override bool Accepted(string fault) => Other.IsMatch(fault) || RingUnderName(fault)
+        || GenderRing.Match(fault) is { Success: true } m && int.Parse(m.Groups[2].Value) - int.Parse(m.Groups[1].Value) is > 0 and <= 20;
+
+    /// <summary>On a small phone the ring of a chosen tile in the first row begins a few pixels under the item's name, and the measure
+    /// takes it for ink of the name: the name begins where it should, and only its foot and end reach as far as the measure looks.</summary>
+    static bool RingUnderName(string fault)
+    {
+        if (NameRing.Match(fault) is not { Success: true } m) return false;
+        double N(int i) => double.Parse(m.Groups[i].Value, System.Globalization.CultureInfo.InvariantCulture);
+        return Math.Abs(N(1) - N(5)) <= 1 && Math.Abs(N(2) - N(6)) <= 1 && N(3) - N(7) is > -1 and <= 8 && N(4) - N(8) is > 4 and <= 8;
+    }
+
+    static readonly System.Text.RegularExpressions.Regex NameRing = new(
+        @"^create.*: looks / item name "".*"": "".*"" is drawn at \(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\), not at \(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)");
 
     /// <summary>The ring of the chosen gender's button ends in the gap over the list.</summary>
     static readonly System.Text.RegularExpressions.Regex GenderRing = new(@"^create.*: looks / list: something of it shows at \(\d+, (\d+)\), outside PhoneRect \{ X = \d+, Y = (\d+),");
