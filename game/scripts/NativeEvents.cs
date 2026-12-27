@@ -67,19 +67,34 @@ public sealed unsafe class ClipKeys
     public ClipKeys(KeyTexts texts)
     {
         Texts = texts;
+        FreeReleased();
         var a = NativeEvents.Core;
-        long* gone = stackalloc long[64];
-        for (int n = 64; n == 64;)
-        {
-            n = a->Released(gone, 64);
-            for (int i = 0; i < n; i++) GCHandle.FromIntPtr((nint)gone[i]).Free();
-        }
         var times = texts.Told.Length <= 256 ? stackalloc double[texts.Told.Length] : new double[texts.Told.Length];
         for (int i = 0; i < times.Length; i++) times[i] = texts.Told[i].time;
         fixed (double* t = times) At = a->KeysNew(t, times.Length, texts.Duration, texts.Loops ? 1 : 0, GCHandle.ToIntPtr(GCHandle.Alloc(texts)));
     }
 
     ~ClipKeys() => NativeEvents.Core->KeysDrop(At);
+
+    static readonly System.Threading.Lock gate = new();
+    static readonly Queue<(nint Handle, ulong Frame)> released = new();
+
+    /// <summary>Frees the texts of the lists the engine has let go of, in a later frame than the one they came back in: a key taken from a
+    /// track (<see cref="KeyTrack.Take"/>) may still be read in the frame it was taken in, after its clip and its track are gone.</summary>
+    static void FreeReleased()
+    {
+        ulong frame = Engine.GetProcessFrames();
+        long* gone = stackalloc long[64];
+        lock (gate)
+        {
+            while (released.TryPeek(out var r) && r.Frame != frame) GCHandle.FromIntPtr(released.Dequeue().Handle).Free();
+            for (int n = 64; n == 64;)
+            {
+                n = NativeEvents.Core->Released(gone, 64);
+                for (int i = 0; i < n; i++) released.Enqueue(((nint)gone[i], frame));
+            }
+        }
+    }
 
     /// <summary>The keys <paramref name="clip"/> throws wherever an AnimationPlayer with a <see cref="KeyTrack"/> plays it; the
     /// clip keeps them. Main thread.</summary>
