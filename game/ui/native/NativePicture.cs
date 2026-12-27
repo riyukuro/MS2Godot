@@ -408,7 +408,6 @@ public sealed partial class NativePictures
     internal IEnumerable<(string Name, NativePicture Picture)> Made =>
         cache.Select(p => ($"{p.Key.Symbol} {p.Key.Frame} {p.Key.Place} {p.Key.Nested} {p.Key.Part} {p.Key.Within} {p.Key.Outer}", p.Value));
 
-
     /// <summary>How many of them there are, without making their names.</summary>
     public int MadeCount => cache.Count;
 
