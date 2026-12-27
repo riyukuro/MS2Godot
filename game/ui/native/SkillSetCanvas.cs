@@ -9,6 +9,8 @@ public sealed partial class SkillSetCanvas : PlacedCanvas
     public const string Movie = "uiskillcompactcontrol";
     const string Dialog = "skill_compact_control_dialog_body", Bar = "export_scroll_dark", Tab = "skill_compact_control_tabButton", Plus = "skill_compact_control_addbutton", Key = "skill_compact_control_hotkey_button",
         Slot = "skill_compact_control_renderer_skillslot", Tick = "export_checkbox", Small = "export_btn_type_d_a";
+    /// <summary>Where the light ground of the help ends: its field goes on below the window's edge.</summary>
+    const float HelpEnd = 430;
     const double KeyWide = 204.02, TabWide = 72, SmallWide = 70;
     const float GroundFaint = 0.3f, IconFaint = 0.2f;
     static readonly StringName NodeName = "SkillSetCanvas";
@@ -55,7 +57,7 @@ public sealed partial class SkillSetCanvas : PlacedCanvas
         foreach (var t in frame.Texts)
         {
             string label = n++ switch { 0 => SkillSetView.TitleLabel, 1 => SkillSetView.KeyLabel, _ => SkillSetView.HelpLabel };
-            if (label == SkillSetView.HelpLabel) DrawWhole(back, t, assets.Str(label), Vector2.Zero);
+            if (label == SkillSetView.HelpLabel) DrawWhole(back, t with { Rect = t.Rect with { End = new Vector2(t.Rect.End.X, Math.Min(t.Rect.End.Y, HelpEnd)) } }, assets.Str(label), Vector2.Zero);
             else if (label == SkillSetView.KeyLabel) DrawTextWithin(back, t, assets.Str(label), Vector2.Zero, (float)SkillSetWindow.KeyX - t.Rect.Position.X - 4);
             else DrawText(back, t, assets.Str(label), Vector2.Zero);
         }
