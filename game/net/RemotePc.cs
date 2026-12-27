@@ -1313,7 +1313,7 @@ public sealed partial class RemotePc : IRemotePc
             FaceTextKey(key);                         // pcbase.cpp:1032-1039
             if (currentAct < 0 && States.Cur == RemotePcStates.StateSkill) States.CastTextKey(key, (float)e.Time);
             else States.StateTextKey(key);            // the state's TextKeyEvent (StateCrawl::TextKeyEvent)
-            if (i >= earlier && key == SequenceEndClock.EndText) SequenceEnd();
+            if (i >= earlier && key == SequenceKeys.EndText) SequenceEnd();
         }
         taking = false;
         earlier = 0;

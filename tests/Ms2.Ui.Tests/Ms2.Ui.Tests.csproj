@@ -23,7 +23,7 @@
   <ItemGroup>
     <Compile Include="../Shared/ExclusiveFixtures.cs" Link="ExclusiveFixtures.cs" />
     <Compile Include="../Shared/KeyWalk.cs" Link="KeyWalk.cs" />
-    <Compile Include="../Shared/OldTextKeyPasses.cs" Link="OldTextKeyPasses.cs" />
+    <Compile Include="../Shared/SequenceEndClock.cs" Link="SequenceEndClock.cs" />
     <Compile Include="../../game/scripts/movement/RideData.cs" Link="game/RideData.cs" />
     <Compile Include="../../game/scripts/character/ItemLook.cs" Link="game/ItemLook.cs" />
     <Compile Include="../../game/ui/create/CreateLook.cs" Link="game/CreateLook.cs" />

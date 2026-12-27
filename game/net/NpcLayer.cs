@@ -859,7 +859,7 @@ public sealed partial class NpcLayer
             if (Ms2.Net.Replay.PcEffectKeys.Takes(text)) (i.EffectKeys ??= NpcEffectKeys(i)).Key(text, i.Playing);
             if (!e.Target) continue;   // the sequence that fades out has only its effects left (pcbase.cpp:1032, stateskill.cpp:780)
             if (i.Face is { TextKeys: true } face) face.TextKey(text, nowMs);
-            if (text == Ms2.Net.Replay.SequenceEndClock.EndText) i.Ended = true;
+            if (text == SequenceKeys.EndText) i.Ended = true;
             // a next round starts the sequence again: what is left of the one before is not thrown
             else if (i.State == 0x10 && CastKey(i, text, (float)e.Time)) break;
         }
