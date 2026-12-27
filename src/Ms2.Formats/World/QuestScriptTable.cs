@@ -1,5 +1,5 @@
-using System.Xml.Linq;
 using Ms2.Formats.Pack;
+using Ms2.Formats.Text;
 
 namespace Ms2.Formats.World;
 
@@ -16,21 +16,22 @@ public sealed class QuestScriptTable
     public int Count => quests.Count;
 
     /// <param name="collect">FUN_14028faa0 (commonutil.cpp:1748): the available child elements of a name, one per key value.</param>
-    public QuestScriptTable(PackSet packs, Func<XElement, string, string, IEnumerable<XElement>> collect)
+    public QuestScriptTable(PackSet packs, Func<TableXml.Node, string, string, IEnumerable<TableXml.Node>> collect)
     {
         foreach (var entry in packs.List("Xml").Where(n => n.StartsWith("script/quest/questscript", StringComparison.OrdinalIgnoreCase)
                                                              && n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).OrderBy(n => n))
         {
-            XDocument x;
-            try { x = GameStrings.Parse(packs.Read("Xml", entry)); } catch { continue; }
-            foreach (var q in x.Root?.Elements("quest") ?? Enumerable.Empty<XElement>())
+            TableXml x;
+            try { x = TableXml.Read(packs, "Xml", entry); } catch { continue; }
+            using var file = x;
+            foreach (var q in x.Root.Elements("quest"))
             {
-                if (!int.TryParse((string)q.Attribute("id"), out int questId) || questId == 0) continue;   // "the value is 0"
+                if (!int.TryParse(q["id"], out int questId) || questId == 0) continue;   // "the value is 0"
                 if (!quests.TryGetValue(questId, out var talks)) quests[questId] = talks = new();
                 foreach (var s in collect(q, "script", "id"))
                 {
                     var sc = new NpcScriptTable.Script { Kind = "script", QuestId = questId };
-                    int.TryParse((string)s.Attribute("id"), out sc.Id);
+                    int.TryParse(s["id"], out sc.Id);
                     foreach (var c in s.Elements("content")) sc.Contents.Add(NpcScriptTable.Content.Parse(c, questId));
                     talks[sc.Id] = sc;
                 }

@@ -23,7 +23,7 @@ public sealed partial class MasteryCanvas : PlacedCanvas
     static readonly StringName NodeName = "MasteryCanvas";
     static readonly PathArt way = new("UIMasteryDialog_guideEntity", "UIMasteryDialog_guideBar", MasteryWindow.Way) { Locks = true };
     const float ChanceSize = 16;
-    static readonly Vector2 level = At(193, 133), filter = At(206, 146), gauge = At(196, 136), chance = At(775, 84), chanceText = At(798, 88.1);
+    static readonly Vector2 level = At(193, 133), filter = At(206, 133), gauge = At(196, 136), chance = At(775, 86), chanceText = At(798, 88.1);
 
     readonly MasteryWindow win;
     readonly MasteryView view;
@@ -68,7 +68,7 @@ public sealed partial class MasteryCanvas : PlacedCanvas
         FilterOf(p, 0); FilterOf(p, AllSlots);
         foreach (string s in pages) { PageOf(p, s); TextsOf(p, s); }
         PageOf(p, pages[3], OtherJob); TextsOf(p, pages[3], OtherJob);
-        Only(p, Need, "m_itemCnt"); p.Get(Meso);
+        Only(p, Need, "m_itemCnt"); Only(p, Need, "m_itemRankBG"); p.Get(Meso);
         foreach (string row in new[] { Recipe, Kind })
         {
             RowOf(p, row); TextsOf(p, row);
@@ -153,9 +153,10 @@ public sealed partial class MasteryCanvas : PlacedCanvas
         var texts = TextsOf(pics, symbol, frame);
         var name = Named(texts, "m_name");
         // the name and the line under it stand together beside the picture
-        bool one = BlockOf(name, p.Name).Count < 2;
-        DrawRich(l, name, p.Name, one ? at + At(0, 17) : at, shrinks: true);
-        DrawRich(l, Named(texts, "m_mastery"), p.Gain, one ? at - At(0, 14.5) : at, shrinks: true);
+        var block = BlockOf(name, p.Name);
+        bool one = block.Count < 2;
+        DrawRich(l, name, p.Name, one ? at + At(0, MasteryWindow.NameDownAt(block.Height, Grown(name))) : at, shrinks: true);
+        DrawRich(l, Named(texts, "m_mastery"), p.Gain, one ? at - At(0, MasteryWindow.GainUp) : at, shrinks: true);
         if (p.Kind is MasteryPageKind.Find or MasteryPageKind.Breed) DrawRich(l, Named(texts, "m_desc"), p.About, at, shrinks: true);
         if (p.Kind == MasteryPageKind.Find && p.Places.Length > 0) DrawPlaces(l, Named(texts, "m_place"), p.Places, at);
         if (view.Crafts)
@@ -163,19 +164,21 @@ public sealed partial class MasteryCanvas : PlacedCanvas
             var cost = Named(texts, "m_costText");
             string word = assets.Str(cost.Initial);
             DrawText(l, cost, word, at);
-            var coin = at + At(cost.Rect.Position.X + TextWidth(cost, word) + 8, cost.Rect.Position.Y);
+            var coin = at + At(cost.Rect.Position.X + TextWidth(cost, word) + 10, cost.Rect.Position.Y);
             DrawPicture(l, pics.Get(Meso), coin);
             var sum = Named(texts, "m_meso");
-            DrawText(l, sum, p.Meso.ToString("N0", CultureInfo.InvariantCulture), new Vector2(coin.X + 23 - sum.Rect.Position.X - 2, at.Y));
+            DrawText(l, sum, p.Meso.ToString("N0", CultureInfo.InvariantCulture), new Vector2(coin.X + 22 - sum.Rect.Position.X - 2, at.Y));
         }
         for (int i = 0; i < Math.Min(p.Needs.Count, MasteryWindow.MostSlots); i++)
         {
             var slot = at + At(MasteryWindow.SlotX + i * MasteryWindow.SlotStep, MasteryWindow.NeedY(p.Kind));
-            GroundSlot(slot, MasteryWindow.Slot, view, p.Needs[i].Item);
-            DrawRich(l, Named(Only(pics, Need, "m_itemCnt"), "m_itemCnt"), p.Needs[i].Count, slot, shrinks: true);
+            GroundSlot(slot, MasteryWindow.Slot, view, p.Needs[i].Item, Only(pics, Need, "m_itemRankBG"));
+            var count = Named(Only(pics, Need, "m_itemCnt"), "m_itemCnt");
+            count = count with { Rect = count.Rect.GrowIndividual(3, 0, 3, 0) };
+            DrawRich(l, count, p.Needs[i].Count, slot, shrinks: true);
         }
         for (int i = 0; i < Math.Min(p.Results.Count, MasteryWindow.MostSlots); i++)
-            GroundSlot(at + At(MasteryWindow.SlotX + i * MasteryWindow.SlotStep, MasteryWindow.ResultY(p.Kind)), MasteryWindow.Slot, view, p.Results[i]);
+            GroundSlot(at + At(MasteryWindow.SlotX + i * MasteryWindow.SlotStep, MasteryWindow.ResultY(p)), MasteryWindow.Slot, view, p.Results[i]);
     }
 
     /// <summary>The maps, each a link: the window learns where they stand.</summary>
@@ -196,6 +199,7 @@ public sealed partial class MasteryCanvas : PlacedCanvas
         MasterySpot.Before => new(Before),
         MasterySpot.After => new(After),
         MasterySpot.Take => TakeFace(way),
+        MasterySpot.PathItem or MasterySpot.Need or MasterySpot.Result => SlotFace(p),
         MasterySpot.Goal => GoalFace(way, view.Path, p.Index, p.Index == view.Path.Here),
         MasterySpot.Row => new(view.Rows[p.Index].Level > 0 ? Kind : Recipe) { Part = bare, From = RowLight, State = p.Index == view.Row ? "selected_up" : null },
         MasterySpot.Thing => new(Thing) { Part = bare, From = CellLight },
@@ -204,7 +208,7 @@ public sealed partial class MasteryCanvas : PlacedCanvas
         MasterySpot.Craft => new(Craft, view.Page.Kind == MasteryPageKind.Rune ? "$s_mastery_dialog_craft_magic_scroll" : "$s_mastery_dialog_craft"),
         _ => null,
     };
-    static readonly Rect2 radioRoom = Box(22, 0, 78, 36);
+    static readonly Rect2 radioRoom = Box(25, 1, 75, 36);
     static readonly string[] tabWords = ["$s_mastery_dialog_main_tab_gathering", "$s_mastery_dialog_main_tab_manufacturing", "$s_mastery_dialog_main_tab_leisure", "$s_mastery_dialog_main_tab_magicScroll"],
         slotWords = [.. Enumerable.Range(1, MasteryView.Slots).Select(static i => "$s_mastery_dialog_slot_category_" + i.ToString(CultureInfo.InvariantCulture))],
         gradeWords = [.. Enumerable.Range(1, MasteryView.Grades).Select(static i => "$s_mastery_dialog_grade_category_" + i.ToString(CultureInfo.InvariantCulture))];
