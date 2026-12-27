@@ -121,7 +121,7 @@ public sealed class CashShopWindow : PlacedWindow
             double x = LinesX + i % 2 * LinePitchX, y = Lines.YOf(i / 2);
             Put(into, CashSpot.Line, i, x, y, LineWidth, LineHeight, r.Id, pad: false, finger: false);
             Put(into, CashSpot.Tick, i, x + TickX, y + TickY, TickSize, TickSize, r.Id);
-            Put(into, CashSpot.Buy, i, x + LinePriceX, y + LinePriceY, PriceWidth, PriceHeight, HashCode.Combine(r.Id, r.Price));
+            Put(into, CashSpot.Buy, i, x + LinePriceX, y + LinePriceY, PriceWidth, PriceHeight, HashCode.Combine(r.Id, r.Price), off: r.Gone);
             Put(into, CashSpot.Remove, i, x + RemoveX, y + RemoveY, RemoveSize, RemoveSize, r.Id);
         }
     }

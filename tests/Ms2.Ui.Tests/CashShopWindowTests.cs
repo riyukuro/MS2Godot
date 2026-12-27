@@ -102,8 +102,10 @@ public class CashShopWindowTests
         Assert.That(r.Out, Is.EqualTo(new[] { Rig.BuyOf(1) }));
         r.Later();
         Assert.That(r.B.IsClosed, Is.True);
+        Assert.That(r.Boxes, Is.Empty);
         r.Price(0); r.Buy(); r.Later();
         Assert.That(r.Sent.Count, Is.EqualTo(1), "while the server says nothing, nothing else is bought");
+        Assert.That(r.Boxes, Is.EqualTo(new[] { "s_meratmarket_error_buying" }), "and the press is answered");
         r.Bought(101);
         Assert.That(r.Sent.Count, Is.EqualTo(1), "nor does the answer start it");
         r.Price(0); r.Buy();
@@ -189,6 +191,40 @@ public class CashShopWindowTests
         if (trouble == 2) r.Refused(); else r.Bought(100);
         if (trouble == 0) { r.Bought(101); r.Bought(102); }
         Assert.That(r.Out, Is.EqualTo(trouble == 0 ? new[] { Rig.BuyOf(0), Rig.BuyOf(1), Rig.BuyOf(2) } : new[] { Rig.BuyOf(0) }));
+    }
+
+    /// <summary>The window is laid out again with some of the basket ticked: the basket still shows, with the same ticks.</summary>
+    [Test, GameData]
+    public void TheBasketOutlivesAnotherForm([Values] bool phone, [Values] bool to)
+    {
+        var r = new Rig(phone);
+        foreach (int i in new[] { 0, 1, 2 }) r.State.Basket.Add(100 + i);
+        r.C.RefreshBasket();
+        r.View.PickTab(true);
+        r.Later();
+        foreach (int i in new[] { 0, 2 }) if (!r.View.IsTicked(r.View.Basket[i])) r.View.PickTick(r.View.Basket[i]);
+        if (r.View.IsTicked(r.View.Basket[1])) r.View.PickTick(r.View.Basket[1]);
+        var was = r.View;
+        r.Shop.Switch(to);
+        r.View.Resume(was);
+        Assert.That(r.View, Is.Not.SameAs(was));
+        Assert.That((r.View.BasketShown, r.View.Basket.Count), Is.EqualTo((true, 3)));
+        Assert.That(r.View.Basket.Where(r.View.IsTicked).Select(static x => x.Id), Is.EquivalentTo(new[] { was.Basket[0].Id, was.Basket[2].Id }));
+    }
+
+    /// <summary>A product of the basket that is gone meanwhile has a dead price there too.</summary>
+    [Test, GameData]
+    public void WhatIsGoneFromTheBasketHasADeadPrice()
+    {
+        var r = new Rig(false);
+        r.State.Basket.Add(100); r.State.Basket.Add(101);
+        r.C.RefreshBasket();
+        r.View.PickTab(true);
+        r.Gone[1] = true;
+        r.Goods(); r.C.RefreshBasket(); r.Later();
+        int gone = r.View.Basket.ToList().FindIndex(static x => x.Id == 101);
+        Assert.That(gone, Is.GreaterThanOrEqualTo(0));
+        Assert.That((r.Shop.Lit(CashSpot.Buy, gone), r.Shop.Lit(CashSpot.Buy, 1 - gone)), Is.EqualTo((false, true)));
     }
 
     [Test, GameData]

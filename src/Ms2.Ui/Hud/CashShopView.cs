@@ -72,6 +72,14 @@ public sealed class CashShopView : WindowView
         Moved(CashChange.Basket);
     }
 
+    /// <summary>A window in the place of <paramref name="was"/> begins where that one stood.</summary>
+    public void Resume(CashShopView was)
+    {
+        ticked.UnionWith(was.ticked.Where(id => basket.Exists(r => r.Id == id)));
+        PickTab(was.BasketShown);
+        Moved(CashChange.Basket);
+    }
+
     // ---- the storage
 
     public IReadOnlyList<ItemInfoSlot> Storage { get; private set; } = [];

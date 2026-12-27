@@ -768,6 +768,14 @@ public sealed partial class CashShopDialogController : UiController, IMessageBox
         return false;
     }
 
+    /// <summary>A buy whose answer has not come keeps the next one back, and says so. (The original sends it.)</summary>
+    bool StillBuying()
+    {
+        if (!buyInFlight && waiting.Count == 0) return false;
+        ShowBox(new MessageBoxData(0) { Msg = TextKey("s_meratmarket_error_buying") ?? "" });
+        return true;
+    }
+
     /// <summary>
     /// OnBuy (@0x1410382a0, uicashshopdialog.cpp:1058): too little cash asks to charge; a product the character cannot
     /// receive shows why and asks to buy it alone (FUN_141039ca0); a product off sale shows its error (FUN_140b06980(2));
@@ -775,8 +783,7 @@ public sealed partial class CashShopDialogController : UiController, IMessageBox
     /// </summary>
     void OnBuy(MarketBillParam param, IReadOnlyDictionary<int, long> pay)
     {
-        if (Host?.Entity == null || !Loaded || CloseAsked || buyInFlight || waiting.Count > 0 || param == null ||
-            param.Rows.Count == 0) return;
+        if (Host?.Entity == null || !Loaded || CloseAsked || param == null || param.Rows.Count == 0 || StillBuying()) return;
         foreach (var row in param.Rows) if (!PriceStands(row.SerialId, row.Price)) return;
         if (cash < CashTotal(pay))
         {
@@ -923,7 +930,7 @@ public sealed partial class CashShopDialogController : UiController, IMessageBox
     bool OnReceiveBox(int button, MessageBoxData data, long price)
     {
         if (button != 0) return true;
-        if (!Loaded || CloseAsked || buyInFlight || waiting.Count > 0) return true;
+        if (!Loaded || CloseAsked || StillBuying()) return true;
         int productId = data.ArgInt(0, 0);
         int pending = state.PendingCode(productId, ServerTime());
         if (pending != 0)

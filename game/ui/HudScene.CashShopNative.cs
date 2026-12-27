@@ -12,7 +12,12 @@ public partial class HudScene
     {
         Shown = () => CashShopOpen ? cashShopMovie : null,
         IsNative = () => cashShop?.Native != null,
-        Again = () => cashShopMovie = cashShopMovie.ReplacedBy(() => NewCashShopView(cashShop)),
+        Again = () =>
+        {
+            var was = cashShop.Native;
+            cashShopMovie = cashShopMovie.ReplacedBy(() => NewCashShopView(cashShop));
+            if (was != null) cashShop.Native?.Resume(was);
+        },
     };
 
     MovieDialog NewCashShopView(CashShopDialogController c)
