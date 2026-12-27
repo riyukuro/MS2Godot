@@ -1,8 +1,24 @@
 # Android
 
-The client builds and runs on Android as a test build. It is not released: there is no APK to download, and the one you
-build holds no game files. It was tried on an emulator (x86_64, Android 15) and not yet on a real phone, so read the
-numbers here as a guide.
+The client runs on Android as a test build. It was tried on a real phone (Pixel 7 Pro) and on an emulator (x86_64,
+Android 15); most numbers here are from the emulator, so read them as a guide. The app holds no game files: you copy your
+own to the phone.
+
+## Get it
+
+The client pre-releases on [Releases](https://github.com/riyukuro/MS2Godot/releases) carry
+`MS2Godot-<commit>-android-arm64.apk`, from the first engine release with an Android template on. A pre-release whose APK could
+not be made says so in its notes; take an older one then. Download the file on the phone and open it (Android asks once
+whether the browser may install apps), or use `adb install -r <file>`. Then copy the game data:
+[Put it on the phone with your own game data](#put-it-on-the-phone-with-your-own-game-data).
+
+- **An update** goes over the installed app and keeps the game data and the settings. Android refuses an older build
+  over a newer one: every build has a higher number than the ones before.
+- **The key**: every release APK is signed with the same key. `apksigner verify --print-certs <file>` must show the
+  certificate SHA-256 `07b278b57c1f02844da50113a048868fd7ebc107940d985f916159aa834f8716`. Do not install one that shows another.
+- **An app you built yourself** has your own key, and Android does not install the release over it. Uninstalling it deletes
+  the game data in the app's folder: copy that away first.
+- **Licences** are in the APK, which is a zip file: `assets/licences/`.
 
 What works: login, character select, towns and fields, windows, touch controls ([touch-controls.md](touch-controls.md)), the
 phone's own keyboard, a real keyboard and a game pad. What does not yet: some windows are still the desktop's own, small for a
@@ -19,38 +35,43 @@ finger (a tap is a mouse click there).
 
 ## Build it
 
-1. **The tools**: the Android SDK (platform 36, build-tools, NDK 29, platform-tools), a JDK 17, Python 3 with scons, and
-   what `engine/build.sh` asks for.
-2. **The engine source and editor**: `engine/build.sh <work> all` fetches Godot, applies `engine/patches` and builds the
-   Linux editor and its GodotSharp folder.
-3. **The Android templates**, in `<work>/godot`, once for each `arch` (`arm64`, `x86_64`; the second is for emulators)
-   and each `target` (`template_debug`, `template_release`):
+On Linux, with git, curl, unzip, Python 3 and the .NET SDKs 8 and 10. This uses the templates of the engine release:
 
-   ```sh
-   export ANDROID_HOME=<sdk> JAVA_HOME=<jdk 17> GODOT_VERSION_STATUS=stable
-   python3 misc/scripts/install_swappy_android.py     # once: the frame pacing library, without it scons stops
-   scons platform=android arch=arm64 target=template_debug production=yes module_mono_enabled=yes etcpak_export_templates=yes
-   cd platform/android/java && ./gradlew generateGodotMonoTemplates
-   ```
+```sh
+engine/fetch.sh ../engine linux                    # the editor
+engine/fetch.sh ../engine android                  # the release template, 64-bit ARM
+engine/android-sdk.sh ../android > ../android.env  # the JDK and the parts of the Android SDK an export needs
+export $(cat ../android.env)
+MS2_ANDROID_MODE=release tools/release/export.sh android ../engine ../export
+```
 
-   `etcpak_export_templates=yes` keeps the converter for the textures ([Textures](#textures)) in the app. For the debug
-   symbols of a release library add `debug_symbols=yes` and keep the `.so` in `platform/android/java/lib/libs` before
-   gradle packs it. The object files and the packing take about 17 GB; the templates are what is needed later.
-4. **The engine folder** for the export: the editor (`godot.linuxbsd.editor.x86_64.mono`), its `GodotSharp/` (the app ships
-   the `GodotSharp.dll` in it, and the export checks that), the two
-   templates from `<work>/godot/bin` (`android_monoDebug.apk` as `android_debug.apk`, `android_monoRelease.apk` as
-   `android_release.apk`), and an empty file `._sc_` (it keeps the editor's settings in this folder). In
-   `editor_data/editor_settings-4.8.tres` set `export/android/android_sdk_path`, `export/android/java_sdk_path` and
-   `export/android/debug_keystore`.
-5. **The export**:
+`engine/android-sdk.txt` names every tool with its version and SHA-256; fetching them accepts Google's
+[SDK licence](https://developer.android.com/studio/terms). The result is `../export/MS2Godot.apk`:
 
-   ```sh
-   tools/release/export.sh android <engine folder> <out folder>
-   ```
+- With `MS2_ANDROID_MODE=release` it has no signature, and Android installs none without: sign it with
+  `$ANDROID_HOME/build-tools/36.1.0/apksigner` and a key of your own, or name the key before the export in
+  `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` and `_PASSWORD`. A keystore or its password never goes into the repository.
+- Without it you get a debug build with the test hooks, signed with a debug key the editor makes. It needs a debug template
+  (`android_debug.apk`), which only your own engine build has.
 
-   gives `<out folder>/MS2Godot.apk`, signed with the debug keystore. `MS2_ANDROID_MODE=release` makes the release build and
-   reads the keystore from `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` and `_PASSWORD`. A keystore or its password never
-   goes into the repository.
+The version name is the short commit, the version code the number of commits in its history
+(`tools/release/version-code.sh`). Your own builds follow the same rule as the releases, so a build of a branch can have a
+higher code than the next release; `MS2_ANDROID_VERSION_CODE` sets another.
+
+**Your own templates**, for a debug build, an emulator (`x86_64`) or a changed engine:
+
+```sh
+PLATFORM=android ANDROID_ARCHS="arm64 x86_64" engine/build.sh <work> templates
+```
+
+makes `android_release.apk` and `android_debug.apk` in `<work>/godot/bin`; copy them into the engine folder. It fetches
+the NDK, Gradle and the rest in `engine/android-sdk.txt` by itself, and Gradle takes only files whose SHA-256 is in
+`engine/gradle-verification.xml`. One processor type and one target take about 12 GB of disk with the tools. The
+libraries with their debug symbols stay in `<work>/godot/platform/android/java/lib/libs`. After a change of the engine
+version, `gradle --write-verification-metadata sha256 generateGodotMonoTemplates` in `platform/android/java`, with an empty
+`GRADLE_USER_HOME`, writes the list again (`gradle/verification-metadata.xml` there).
+
+`etcpak_export_templates=yes`, which the script sets, keeps the converter for the textures ([Textures](#textures)) in the app.
 
 ## Put it on the phone with your own game data
 

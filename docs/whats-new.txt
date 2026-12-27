@@ -11,6 +11,8 @@ en: On a touch screen the movement stick stays where your thumb first touched, h
 ko: \uD130\uCE58 \uD654\uBA74\uC5D0\uC11C \uC774\uB3D9 \uC2A4\uD2F1\uC740 \uC190\uAC00\uB77D\uC744 \uBA40\uB9AC \uBC00\uC5B4\uB3C4 \uCC98\uC74C \uB2FF\uC740 \uC790\uB9AC\uC5D0 \uADF8\uB300\uB85C \uC788\uC2B5\uB2C8\uB2E4.
 en: The options opened from the server list take mouse clicks and taps, and stay in place when you choose another resolution there.
 ko: \uC11C\uBC84 \uBAA9\uB85D\uC5D0\uC11C \uC5F0 \uC635\uC158 \uCC3D\uC5D0\uC11C \uB9C8\uC6B0\uC2A4 \uD074\uB9AD\uACFC \uD130\uCE58\uAC00 \uC815\uC0C1\uC801\uC73C\uB85C \uC791\uB3D9\uD558\uBA70, \uD574\uC0C1\uB3C4\uB97C \uBC14\uAFD4\uB3C4 \uCC3D\uC774 \uC81C\uC790\uB9AC\uC5D0 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: Phones and tablets: a signed Android app (APK) will come with the test builds on GitHub, beginning with one of the next builds.
+ko: \uD734\uB300\uD3F0\uACFC \uD0DC\uBE14\uB9BF: \uACE7 \uB098\uC62C GitHub \uD14C\uC2A4\uD2B8 \uBE4C\uB4DC\uBD80\uD130 \uC11C\uBA85\uB41C \uC548\uB4DC\uB85C\uC774\uB4DC \uC571(APK)\uC744 \uD568\uAED8 \uB0B4\uB824\uBC1B\uC744 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 
 [2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.

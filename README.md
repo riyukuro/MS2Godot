@@ -75,7 +75,7 @@ exactly the original client's packets. See [docs/server-extensions.md](docs/serv
 
 ## Download
 
-Test builds for Linux and Windows are on [Releases](https://github.com/riyukuro/MS2Godot/releases) as pre-releases
+Test builds for Linux, Windows and Android ([docs/android.md](docs/android.md)) are on [Releases](https://github.com/riyukuro/MS2Godot/releases) as pre-releases
 named `client-<commit>`; the newest 5 are kept. They need your own KMS2, GMS2 or CMS2 game install. The builds run on the
 patched engine and on the Satori garbage collector ([docs/satori-gc.md](docs/satori-gc.md)). See
 [docs/client-builds.md](docs/client-builds.md).
