@@ -12,6 +12,8 @@ public partial class HudScene
 {
     readonly PhoneNotices phoneNotices = new();
 
+    static uint WarningHoldNow => PhoneWindows.Form == WindowForm.Phone ? SystemTextController.PhoneWarningHoldMs : SystemTextController.WarningHoldMs;
+
     /// <summary>What hangs or stands beside the lines at the screen's upper edge; a mirrored layout has it on the other side.</summary>
     static readonly TouchHudPart[] BesideNotices =
         [TouchHudPart.QuestStrip, TouchHudPart.Party, TouchHudPart.Quests, TouchHudPart.ChatLine, TouchHudPart.Navigator, TouchHudPart.Minimap];
@@ -21,6 +23,7 @@ public partial class HudScene
     void TickPhoneNotices()
     {
         if (systemText is not { Released: false } m || SystemText.Native != null || m.Host?.Entity is not AsContainer entity) return;
+        SystemText.WarningHold = WarningHoldNow;
         if (PhoneWindows.Form != WindowForm.Phone)
         {
             if (m.Fitted == null) return;
@@ -36,6 +39,7 @@ public partial class HudScene
     void TickNativeNotices()
     {
         if (systemText is not { Released: false } m || SystemText.Native is not { } part || m.Host?.Entity is not AsDisplayObject at) return;
+        SystemText.WarningHold = WarningHoldNow;
         if (PhoneWindows.Form != WindowForm.Phone)
         {
             part.PhoneRoom = null;
