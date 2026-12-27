@@ -294,6 +294,7 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
             case MeratSpot.Number: return new(Number, i.ToString(CultureInfo.InvariantCulture)) { Selected = i == view.Page.Number, Room = Box(0, 7, MeratMarketWindow.NumberWidth, 25) };
 
             case MeratSpot.Offer: return OfferFace(i);
+            case MeratSpot.Buy2: return new(BigPrice);
             case MeratSpot.Buy: return view.Page.Kind is MarketPageKind.Cards or MarketPageKind.Sets ? new(BigPrice) : new(Price) { Part = noDay };
             case MeratSpot.Luck: return new(BigA, win.RowOf(i)?.Kind == 2 ? "$s_meratmarket_text_random_payback_check" : "$s_meratmarket_text_random_sale_check") { Wide = 209 };
             case MeratSpot.ToBasket: return Small(ToBasket, i);
@@ -435,14 +436,15 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
     }
 
     /// <summary>A button's price and, struck through, the one before a sale.</summary>
-    void DrawPrices(DrawLayer l, string button, MarketRow r, Vector2 at, bool off)
+    void DrawPrices(DrawLayer l, string button, MarketRow r, Vector2 at, bool off, bool second = false)
     {
+        var (asked, before) = second ? (r.SalePrice2, r.Price2) : (r.SalePrice, r.Price);
         var face = pics.Get(button, pics.State(button, off ? "disabled" : "up").End);
-        DrawRich(l, Named(face, "m_salePrice"), r.SalePrice, at, shrinks: true);
-        if (r.Price.Length == 0) return;
+        DrawRich(l, Named(face, "m_salePrice"), asked, at, shrinks: true);
+        if (before.Length == 0) return;
         var old = Named(face, "m_originalPrice");
-        DrawRich(l, old, r.Price, at, shrinks: true);
-        double width = StrikeWidth(DrawnWidth(old, r.Price) + 2), left = button == BigPrice ? old.Rect.Position.X : old.Rect.End.X + 2 - width;
+        DrawRich(l, old, before, at, shrinks: true);
+        double width = StrikeWidth(DrawnWidth(old, before) + 2), left = button == BigPrice ? old.Rect.Position.X : old.Rect.End.X + 2 - width;
         DrawPicture(l, StrikeOf(pics, Strike, width), at + new Vector2((float)left, old.Rect.Position.Y + 9));
     }
 

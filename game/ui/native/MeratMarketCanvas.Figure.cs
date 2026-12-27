@@ -69,7 +69,11 @@ public sealed partial class MeratMarketCanvas
             DrawPicture(l, Only(pics, card, "m_buyBg"), at);
             DrawRich(l, Text(card, "m_tfSoldOut"), assets.Str(r.Expired ? "$s_meratmarket_text_limited_expired" : "$s_meratmarket_text_limited_soldout"), at, middle: true, shrinks: true);
         }
-        else if (!view.MustDraw(r)) DrawPrices(v.Over, BigPrice, r, at + At(340, 232), !view.CanBuy(r));
+        else if (!view.MustDraw(r))
+        {
+            DrawPrices(v.Over, BigPrice, r, at + At(340, 232), !view.CanBuy(r));
+            if (r.TwoPrices) DrawPrices(v.Over, BigPrice, r, at + At(340 - MeratMarketWindow.SecondPrice, 232), !view.CanBuy(r), true);
+        }
     }
 
     void DrawHomeTexts(DrawLayer l, MarketRow r, Vector2 at)

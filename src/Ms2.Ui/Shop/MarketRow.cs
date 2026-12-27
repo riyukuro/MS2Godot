@@ -109,7 +109,7 @@ public sealed class MarketRow
     {
         foreach (var (key, value) in from) values[key] = value;
         // what these say depends on which of them the newer row has
-        if (from.ContainsKey("salePrice") && values.ContainsKey("priceType"))
+        if (from.ContainsKey("salePrice2") || from.ContainsKey("salePrice") && (values.ContainsKey("priceType") || values.ContainsKey("priceType2")))
             foreach (string key in priceKeys) if (!from.ContainsKey(key)) values.Remove(key);
         if (from.ContainsKey("soldOut") && values.ContainsKey("productUIType"))
             foreach (string key in stateKeys) if (!from.ContainsKey(key)) values.Remove(key);
@@ -124,7 +124,7 @@ public sealed class MarketRow
         Take(with);
     }
 
-    static readonly string[] priceKeys = ["price", "price2", "salePrice2", "priceType2", "showFreeText", "randomSaleID", "randomExpiredDate", "randomPaybackPrice", "randomPaybackPrice2", "randomCouponRate", "randomCouponRate2"];
+    static readonly string[] priceKeys = ["price", "salePrice", "priceType", "price2", "salePrice2", "priceType2", "showFreeText", "randomSaleID", "randomExpiredDate", "randomPaybackPrice", "randomPaybackPrice2", "randomCouponRate", "randomCouponRate2"];
     static readonly string[] stateKeys = ["remain", "soldOutBuyLimit", "expired", "startNextSaleRemainTime", "endSaleRemainTime", "firstSaleTimeBefore"];
 
     bool clockSet;
@@ -150,6 +150,8 @@ public sealed class MarketRow
         Season = (int)L("itemSeason");
         (Price, SalePrice, Price2, SalePrice2) = (S("price"), S("salePrice"), S("price2"), S("salePrice2"));
         (PriceType, PriceType2) = ((int)L("priceType"), (int)L("priceType2"));
+        // an offer in the second money alone has one price, and that is it
+        if (SalePrice.Length == 0 && SalePrice2.Length > 0) (Price, SalePrice, PriceType, Price2, SalePrice2, PriceType2) = (Price2, SalePrice2, PriceType2, "", "", 0);
         Free = B("showFreeText");
         SaleTag = (int)L("saleTag");
         SaleTagText = S("saleTagText");

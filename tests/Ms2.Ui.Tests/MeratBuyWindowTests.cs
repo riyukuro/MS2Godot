@@ -341,6 +341,83 @@ public partial class MeratBuyWindowTests
         Assert.That(r.Sent.Select(b => (b.PremiumId, b.Price)), Is.EqualTo(new[] { (First + 1, price) }), "the next bill has the new one");
     }
 
+    /// <summary>An offer sold for merets and for event merets has a button for each, and pays with the one that was pressed.</summary>
+    [Test, GameData]
+    public void AnOfferInTwoMoneysHasAButtonForEach([Values] bool phone, [Values] bool second)
+    {
+        var r = new Rig(phone, static g => g[1].Currency = 3);
+        Assert.That((r.Row(1).TwoPrices, r.Row(0).TwoPrices), Is.EqualTo((true, false)));
+        if (phone)
+        {
+            r.Market.Tap("offer " + r.Oid(1)); r.Market.Run(0.5);
+            r.Market.Tap(second ? "buy 2" : "buy");
+        }
+        else
+        {
+            Assert.That((r.Market.Lit(MeratSpot.Buy2, 1), r.Market.Lit(MeratSpot.Buy, 1), r.Market.Lit(MeratSpot.Buy2, 0)), Is.EqualTo((true, true, false)));
+            r.Market.PadReachesAll();
+            Assert.That(r.Market.Pc.PlaceOf(new((int)MeratSpot.Buy2, 1)).Value.Thing, Is.Not.EqualTo(r.Market.Pc.PlaceOf(new((int)MeratSpot.Buy, 1)).Value.Thing));
+            r.Market.Click(second ? MeratSpot.Buy2 : MeratSpot.Buy, 1);
+        }
+        Assert.That(r.Bills, Is.EqualTo(1));
+        r.Buy();
+        Assert.That(r.Sent.Select(static b => (b.PremiumId, b.Price, b.PayType)), Is.EqualTo(new[] { (First + 1, 200L, second ? 9 : 3) }));
+    }
+
+    /// <summary>The second button is as dead as the first one when the offer is over.</summary>
+    [Test, GameData]
+    public void TheSecondPriceOfAnOfferThatIsOverIsOffToo()
+    {
+        var r = new Rig(false, static g => (g[1].Currency, g[1].EndDate) = (3, Now - 10));
+        Assert.That((r.Market.Lit(MeratSpot.Buy2, 1), r.Market.Lit(MeratSpot.Buy, 1)), Is.EqualTo((false, false)));
+        r.Market.Pc.Press(new PlaceHit((int)MeratSpot.Buy2, 1));
+        Assert.That(r.Bills, Is.Zero);
+    }
+
+    /// <summary>An offer sold for event merets alone shows its price, on the one button it has, and is paid with them.</summary>
+    [Test, GameData]
+    public void AnOfferForEventMeretsShowsItsPrice([Values] bool phone, [Values(1, 7, 8)] int type)
+    {
+        var r = new Rig(phone, g => { g[1].Currency = 2; g[1].Type = type; }, global: type != 1);
+        var row = r.Row(1);
+        Assert.That((row.TwoPrices, row.PriceType), Is.EqualTo((false, 2)));
+        Assert.That(row.SalePrice, Does.Contain("200"));
+        r.Price(1);
+        r.Buy();
+        Assert.That(r.Sent.Select(static b => (b.PremiumId, b.Price, b.PayType)), Is.EqualTo(new[] { (First + 1, 200L, 9) }));
+    }
+
+    /// <summary>A newer row in another money leaves nothing of the old price.</summary>
+    [Test, GameData]
+    public void AnOfferTakesTheMoneyOfItsNewerRow([Values(1, 2, 3)] int from, [Values(1, 2, 3)] int to)
+    {
+        var r = new Rig(false, g => { g[1].Currency = (byte)from; g[2].Currency = (byte)to; });
+        var (row, like) = (r.Row(1), r.Row(2));
+        r.Goods[1].Currency = (byte)to; r.Goods[1].Price = r.Goods[1].SalePrice = 300;
+        row.Take(MeratMarketRows.Update(new MeratProduct { Kind = 0, Key = new MeratKey(r.Goods[1].Id, 0), Premium = r.Goods[1] }, new MeratRowEnv { Model = r.C.Model, Now = Now }, home: true));
+        Assert.That((row.SalePrice, row.PriceType, row.SalePrice2, row.PriceType2), Is.EqualTo((like.SalePrice, like.PriceType, like.SalePrice2, like.PriceType2)));
+        // a row that says nothing of the price leaves it
+        row.Take(new Dictionary<string, object> { ["isNew"] = true });
+        Assert.That((row.SalePrice, row.SalePrice2), Is.EqualTo((like.SalePrice, like.SalePrice2)));
+    }
+
+    /// <summary>A shop tile and a line of the basket have one price: that of the bill they open.</summary>
+    [Test, GameData]
+    public void ATileOfAnOfferInTwoMoneysShowsThePriceOfItsBill([Values] bool phone)
+    {
+        string Line(byte money)
+        {
+            var r = new Rig(phone);
+            var p = Rig.Product(500, 100); p.Currency = money;
+            r.Held.AddBasketLine(new MeratBasketEntry { Product = new MeratProduct { Key = new MeratKey(500, 0), Premium = p }, Currency = 1 });
+            r.View.PickTab(MeratMarketView.Basket); r.Market.Run(0.5);
+            var row = r.View.Page.At(0);
+            Assert.That(row.TwoPrices, Is.False);
+            return row.SalePrice;
+        }
+        Assert.That(Line(3), Is.EqualTo(Line(1)).And.Contains("100"));
+    }
+
     /// <summary>The price changes under a held mouse or finger: the press does nothing.</summary>
     [Test, GameData]
     public void APriceThatChangesUnderTheFingerOpensNothing([Values] bool phone)

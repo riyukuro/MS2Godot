@@ -274,13 +274,20 @@ public sealed partial class MeratMarketWindow : PlacedWindow
         if (r.Locked) Put(into, MeratSpot.Needs, i, x, y, TileWidth, TileHeight, Thing(r), pad: false, finger: false);
     }
 
+    /// <summary>How far left of a card's price its price in the other money is.</summary>
+    public const double SecondPrice = 189;
+
     void LayCard(PlaceList into, MarketPage p, MarketRow r, int i, double x, double y)
     {
         Put(into, MeratSpot.Offer, i, x, y, CardWidth, CardHeight, Thing(r));
         if (r.Extra.Length > 0) Put(into, MeratSpot.Extra, i, x + 342, y + 11, 185, 31, Thing(r));
         if (r.Gone) return;
         if (View.MustDraw(r)) Put(into, MeratSpot.Luck, i, x + 340, y + 232, 188, 60, PriceThing(r), !View.CanBuy(r));
-        else Put(into, MeratSpot.Buy, i, x + 340, y + 232, 189, 60, PriceThing(r), !View.CanBuy(r));
+        else
+        {
+            if (r.TwoPrices) Put(into, MeratSpot.Buy2, i, x + 340 - SecondPrice, y + 232, SecondPrice, 60, PriceThing(r, true), !View.CanBuy(r));
+            Put(into, MeratSpot.Buy, i, x + 340, y + 232, 189, 60, PriceThing(r), !View.CanBuy(r));
+        }
     }
 
     void LayLine(PlaceList into, MarketRow r, int i, double x, double y)
