@@ -279,6 +279,18 @@ public class CashShopWindowTests
         foreach (string tab in new[] { "tab basket", "tab storage" }) { r.Shop.Tap(tab); r.Shop.PartsFit(tab); }
     }
 
+    /// <summary>What the storage says about its items is there to its last word, on the smallest phone too.</summary>
+    [Test, GameData]
+    public void TheStoragesNoteIsNotCut([Range(0, 2)] int screen, [Values(1, 1.5)] double text)
+    {
+        var r = new Rig(true, BoardHand.Screens[screen], text);
+        const string whole = "Move the item from this storage to your own inventory before you use it.";
+        r.Shop.Words["s_cashshop_inven_info"] = whole;
+        r.Shop.Tap("tab storage");
+        Assert.That(r.Shop.Says().Replace('\n', ' '), Does.Contain(whole));
+        r.Shop.PartsFit("the storage's note");
+    }
+
     [Test, GameData]
     public void APadReachesAll()
     {

@@ -203,7 +203,10 @@ public sealed class PhoneCashShopWindow : PhoneProgressWindow
         int g = M.Gap, cell = Math.Max(M.S(190), M.Tap), columns = Math.Max(1, (c.W + g) / (cell + g));
         cell = (c.W + g) / columns - g;
         BuildTurn(goods, FootOf(goods), View.Page, View.HasBefore, View.HasNext, on => { if (on) View.PickNext(); else View.PickBefore(); }, T("$s_ms2godot_mail_first_page"), T("$s_ms2godot_mail_last_page"));
-        goods.Parts.Add(Kit.Text("info", PhoneMarkup.Text(T("$s_cashshop_inven_info")), M.S(38), PhoneKit.Quiet, c.X + g, FootOf(goods).Y + FootOf(goods).H / 2, width: c.W - TurnWidth - 3 * g));
+        var foot = FootOf(goods);
+        var (info, size) = Kit.Fit(PhoneMarkup.Text(T("$s_cashshop_inven_info")).Replace('\n', ' '), M.S(38), c.W - TurnWidth - 3 * g, foot.H, 3);
+        int pitch = PhoneKit.LinePitch(size), first = foot.Y + (foot.H - (info.Length - 1) * pitch) / 2;
+        for (int i = 0; i < info.Length; i++) goods.Parts.Add(Kit.Text("info " + Id(i), info[i], size, PhoneKit.Quiet, c.X + g, first + i * pitch));
         var view = c with { H = FootTop - g - c.Y };
         if (View.Storage.Count == 0) { Empty(view); return; }
         Kit.Slots(goods.List, view, columns, cell, View.Storage.Count, i => "slot " + Id(i), Hold);

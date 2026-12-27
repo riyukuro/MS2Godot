@@ -80,7 +80,7 @@ sealed class ProgressHand
             player = PcHost.Player;
         }
         (player.StageW, player.StageH) = opensOn;
-        player.Translate = static k => k.TrimStart('$');
+        player.Translate = k => Words.GetValueOrDefault(k.TrimStart('$'), k.TrimStart('$'));
         host = new UiHost(player, controller, model);
         Assert.That(host.Load(), Is.True, "it opens");
         for (int i = 0; i < 5; i++) player.Tick();
@@ -89,6 +89,8 @@ sealed class ProgressHand
         Page?.Settle();
     }
     Action unload;
+    /// <summary>The words of the texts that are not shown by their name.</summary>
+    public readonly Dictionary<string, string> Words = new();
     (double, double) opensOn = (1920, 1080);
 
     /// <summary>The open window in its other form, as the hud replaces it.</summary>
