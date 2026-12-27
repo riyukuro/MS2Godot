@@ -16,8 +16,7 @@ public sealed partial class PhonePetWindow
         var w = View.Work;
         if (w.Target == null) { Nothing(pet, T(evolution ? "$s_petsystem_evolution_selected" : "$s_petsystem_compose_selected")); return; }
         var c = ContentOf(pet);
-        int g = M.Gap, y = Head(w.Target, w.Name, evolution ? "" : w.Note, ColorOf(w.Target), c.Y);
-        if (evolution && w.Result != null) y = Head(w.Result, w.ResultName, w.Note, ColorOf(w.Result), y, "result");
+        int g = M.Gap, y = w.Result != null ? Under(w.Note, Pair(w, c.Y), "pet") : Head(w.Target, w.Name, w.Note, ColorOf(w.Target), c.Y);
         Gauge(pet.Parts, "level", new PhoneRect(c.X, y, c.W, M.S(42)), w.Full ? 1 : w.Part, w.Full ? "MAX" : PhoneMarkup.Text(w.BarText));
         y += M.S(42) + g;
         y = Lines(pet, "message", w.Message, M.S(38), PhoneKit.Gold, c.X + g, y, c.W - 2 * g);

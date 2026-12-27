@@ -630,6 +630,7 @@ public class PetSystemWindowTests
     public void ThePhonePageFits([ValueSource(nameof(Screens))] PhoneScreen on, [Values(1, 1.5, 2)] double size)
     {
         var r = new Rig(BoardLook.Phone, null, on, size, before: Talented);
+        r.C.ComposeSaleRate = () => 5000;
         EveryPage(r, when => { r.Hand.PartsFit(when); TextsWhole(r, when, size); });
         if (r.View.Tabs.All(t => t.Name != PetRemakeOptionPage.Frame)) return;
         r.Show(PetRemakeOptionPage.Frame);
@@ -640,6 +641,25 @@ public class PetSystemWindowTests
         r.Hand.PartsFit("new talents, waiting");
         r.C.Remake.OnPacket(new ChangeAttributesPacket(1) { ApplyUid = PetUid, HasBody = true }, Rolled(3, 30));
         r.Hand.PartsFit("new talents to choose from");
+    }
+
+    [GameData]
+    [Test]
+    public void TheEvolutionFitsAPhone([ValueSource(nameof(Screens))] PhoneScreen on, [Values(1, 1.5, 2)] double size, [Values] bool ready)
+    {
+        var r = new Rig(BoardLook.Phone, PetEvolutionPage.Frame, on, size, before: r =>
+        {
+            var pet = r.Items[PetUid];
+            int need = (int)r.Model.Tables.PetEvolution(pet.Data.LevelLimit, pet.Rarity);
+            if (need == 0) Assert.Ignore("this pet does not evolve in this data");
+            if (ready) pet.Record.PetEvolutionPoint = need;
+        });
+        r.Card(PetUid);
+        if (!ready) r.Food(OtherUid);
+        r.Run(0.5);
+        Assert.That((r.View.Work.Message.Length > 0, r.Hand.Has("put 14")), Is.EqualTo((ready, true)));
+        r.Hand.PartsFit("evolution");
+        TextsWhole(r, "evolution", size);
     }
 
     /// <summary>At the usual text size no text of the pet's side is cut, and at none does one lie on a slot.</summary>

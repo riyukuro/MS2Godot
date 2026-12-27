@@ -144,10 +144,39 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
         for (int i = 0; i < lines.Length; i++) pet.Parts.Add(Kit.Text(part + " name" + (i == 0 ? "" : " " + Id(i)), lines[i], size, color, x, top + i * step + step / 2, width: room));
         if (two) pet.Parts.Add(Kit.Text(part + " text", note, M.S(38), Soft, x, y + slot - M.S(26), width: room));
         y += slot + M.Gap;
-        if (two || note.Length == 0) return y;
+        return two ? y : Under(text, y, part);
+    }
+
+    /// <summary>A note over the whole width, in as many lines as it needs; the y after it.</summary>
+    int Under(string text, int y, string part)
+    {
+        if (PhoneMarkup.Text(text).Length == 0) return y;
+        var c = ContentOf(pet);
         int n = 0;
         foreach (var line in PhoneMarkup.Paragraphs(text, Soft)) y = Kit.Paragraph(pet.Parts, part + " text " + Id(n++), line, M.S(38), c.X + M.Gap, y, c.W - 2 * M.Gap);
         return y + M.Gap;
+    }
+
+    /// <summary>A pet and what it becomes side by side, their names next to them: one name when both have the same.</summary>
+    int Pair(PetWorkLook w, int y)
+    {
+        var c = ContentOf(pet);
+        int slot = Math.Max(M.S(HeadSlot), M.Tap), x = c.X + 2 * (slot + M.Gap), room = c.W - 2 * slot - 3 * M.Gap;
+        pet.Parts.Add(CellAt("pet", new PhoneRect(c.X, y, slot, slot), w.Target, () => TellOf(w.Target, pet)));
+        pet.Parts.Add(CellAt("result", new PhoneRect(c.X + slot + M.Gap, y, slot, slot), w.Result, () => TellOf(w.Result, pet)));
+        string from = PhoneMarkup.Text(w.Name), to = PhoneMarkup.Text(w.ResultName);
+        if (from != to)
+        {
+            pet.Parts.Add(Kit.Text("pet name", from, M.S(46), ColorOf(w.Target), x, y + slot * 3 / 10, width: room));
+            pet.Parts.Add(Kit.Text("result name", to, M.S(46), ColorOf(w.Result), x, y + slot * 7 / 10, width: room));
+        }
+        else
+        {
+            var (lines, size) = Kit.Fit(to, M.S(46), room, slot, 2);
+            int step = PhoneKit.LinePitch(size), top = y + (slot - lines.Length * step) / 2;
+            for (int i = 0; i < lines.Length; i++) pet.Parts.Add(Kit.Text("result name" + (i == 0 ? "" : " " + Id(i)), lines[i], size, ColorOf(w.Result), x, top + i * step + step / 2, width: room));
+        }
+        return y + slot + M.Gap;
     }
 
     uint ColorOf(PetCell cell) => cell?.Slot?.Item is { } item ? ItemTooltipLayout.RowColor(item.Rarity) ?? PhoneKit.White : PhoneKit.White;
