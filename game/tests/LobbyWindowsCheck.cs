@@ -656,9 +656,6 @@ public partial class LobbyWindowsDriver : WindowDriver
         }
         VideoPlayerNode Player() => Window().FindChildren("*", "", true, false).OfType<VideoPlayerNode>().FirstOrDefault();     // perf-ok: in a check
 
-        // The client tells the movie which pictures lie on the colour of skin and that the skin has no item (isSkinBg, isHideSlot). The global
-        // movie has the same pictures, but its older script reads neither, so there the face, the cosmetics and the skin look otherwise.
-        bool global = Ms2.Ui.LobbyFeatures.RegionOf(Of<UiAssets>("assets").Packs) == 2;
         for (int sex = 0; sex < 2; sex++)
         {
             await Press1(sex == 0 ? "male" : "female", sex == 0 ? CreateSpot.Male : CreateSpot.Female);
@@ -686,7 +683,7 @@ public partial class LobbyWindowsDriver : WindowDriver
                     await Press1("color " + next, CreateSpot.Color, next);
                     Check(V().ChosenColor == next, $"create: a press takes colour {next} of category {c}");
                 }
-                if (sex == 1 && !phone && Settings.TextSize == 100 && !(global && c is >= 1 and <= 3)) await Beside("create-" + c);
+                if (sex == 1 && !phone && Settings.TextSize == 100) await Beside("create-" + c);
                 else if (sex == 1) await See("create-" + c, Window());
             }
         }
