@@ -60,11 +60,9 @@ public sealed class PhoneGameDictionaryWindow : PhoneProgressWindow
     {
         View.SetSearch("");
         if (View.Line is not { Focused: true }) View.PickSearch();
-        sought = "";
     }
-    string sought = "";
     /// <summary>The field was left: the list is that of what is written in it.</summary>
-    public void SearchLeft() { ShowSearch(View.Search, false); if (View.Search != sought) { sought = View.Search; View.PickSearch(); } }
+    public void SearchLeft() { ShowSearch(View.Search, false); if (View.Search != View.Sought) View.PickSearch(); }
     public void SearchTyped() => ShowSearch(View.Search, View.Line is { Focused: true });
     protected override bool LeaveSearch()
     {

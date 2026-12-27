@@ -989,6 +989,44 @@ public class ProgressWindowTests
         Assert.That((c.Native.Rows.Count, c.Native.Notice), Is.EqualTo((0, "$s_gamedictionary_notice_no_result")));
     }
 
+    /// <summary>The list of a phone is that of what stands in the search once its field was left, and only then is it sought again.</summary>
+    [GameData]
+    [Test]
+    public void LeavingTheSearchListsWhatStandsInIt()
+    {
+        var r = Rig.Of(Kind.Dictionary, true);
+        var c = (GameDictionaryController)r.C;
+        var v = c.Native;
+        int all = v.Rows.Count;
+        string name = v.Rows[5].Name;
+        r.Hand.Tap("search");
+        Assert.That(v.Line.Focused, Is.True);
+        v.Line.SetText(name);
+        v.Line.Focus(false);
+        r.Later();
+        int found = v.Rows.Count;
+        Assert.That((found > 0, found < all), Is.EqualTo((true, true)));
+
+        // emptied while it is being written in
+        r.Hand.Tap("search");
+        r.Later();
+        r.Hand.Tap("clear search");
+        v.Line.Focus(false);
+        r.Later();
+        Assert.That((v.Search, v.Rows.Count), Is.EqualTo(("", all)), "an empty search lists everything");
+
+        // a tab lists what fits the text already
+        r.Hand.Tap("search");
+        v.Line.SetText(name);
+        r.Hand.Tap("tab " + v.Rows[5].Type);
+        v.PickRow(0);
+        var (filled, told) = (v.Filled, v.Detail);
+        Assert.That(told, Is.Not.Null);
+        v.Line.Focus(false);
+        r.Later();
+        Assert.That((v.Filled, v.Detail), Is.EqualTo((filled, told)), "and the chosen entry stays");
+    }
+
     // ---- the fishing book
 
     /// <summary>The pages hold every fish of a habitat once, a fish shows what the movie would tell, and the other form shows the same.</summary>

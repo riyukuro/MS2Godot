@@ -61,7 +61,7 @@ public sealed class GameDictionaryView : WindowView
 
     public void SetRows(int tab, IReadOnlyList<GameDictionaryController.Entry> rows)
     {
-        (Tab, Rows, Row, Detail) = (tab, rows, -1, null);
+        (Tab, Rows, Row, Detail, Sought) = (tab, rows, -1, null, Search);
         Filled++;
         Moved(DictionaryChange.List | DictionaryChange.Detail | DictionaryChange.Tab);
     }
@@ -89,6 +89,8 @@ public sealed class GameDictionaryView : WindowView
     public ITextLine Line { get; private set; }
     string before = "";
     public string Search => Line?.Text ?? before;
+    /// <summary>The text the list was filled for.</summary>
+    public string Sought { get; private set; } = "";
     public void SetSearch(string text)
     {
         before = text ?? "";
