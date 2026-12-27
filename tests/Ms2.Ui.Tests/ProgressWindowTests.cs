@@ -917,6 +917,24 @@ public class ProgressWindowTests
         Assert.That((r.Boxes.Count, r.Sent.Count), Is.EqualTo((1, 0)));
     }
 
+    /// <summary>The phone's page shows what the window shows: an ability above the player's level is locked, learned or not, and the button
+    /// that only tells how long to wait is not the golden one.</summary>
+    [GameData]
+    [Test]
+    public void ThePhoneShowsALockedAbilityAndTheWaitAsTheWindowDoes()
+    {
+        var r = Rig.Of(Kind.Ability, true);
+        var c = (CharacterAbilityController)r.C;
+        Assert.That(r.Hand.Part("reset").Look, Is.EqualTo(PhoneLook.Yellow));
+        c.Model.Player.Level = 53;
+        c.ServerTime = static () => 1_000_000;
+        c.Data.Apply(new CharacterAbilityMessage.Loaded([.. c.Table.Abilities.Select(a => a.Id)], 1_000_000 - 60, 3), _ => true);
+        c.OnLoaded();
+        foreach (var a in c.Table.Abilities)
+            Assert.That(r.Hand.Part("ability " + a.Id).Look, Is.EqualTo(a.RequireLevel > 53 ? PhoneLook.Cell : PhoneLook.CardOn), "level " + a.RequireLevel);
+        Assert.That((c.Native.Cooling, r.Hand.Part("reset").Look), Is.EqualTo((true, PhoneLook.Grey)));
+    }
+
     /// <summary>A window that is kept and opens for a character without the abilities shows none of the last one's.</summary>
     [GameData]
     [Test]
@@ -960,6 +978,38 @@ public class ProgressWindowTests
                 }
         Assert.That(over, Is.Empty);
         Assert.That(runes, Is.EqualTo(scrolls.RecipeCount), "each rune was looked at");
+    }
+
+    [GameData]
+    [Test]
+    public void EveryRuneRecipeHasTheNameOfTheData()
+    {
+        var d = ProgressData.Of;
+        var scrolls = d.Tables.EnchantScrolls;
+        var recipes = Enumerable.Range(0, 12).SelectMany(type => Enumerable.Range(0, 32).SelectMany(slot => Enumerable.Range(0, 8).SelectMany(rank => scrolls.FindRecipes(type, slot, rank)))).ToList();
+        if (recipes.Count == 0) Assert.Ignore("the data has no recipe of a rune");
+        Assert.That(recipes.Where(r => d.Tables.StringTableText(0x35, r.Id).Length == 0).Select(r => r.Id), Is.Empty);
+    }
+
+    /// <summary>The client opens a numbered table by the name table/string.xml gives it (CStringTable::Load).</summary>
+    [GameData]
+    [Test]
+    public void ANumberedTextTableIsTheClientsFile()
+    {
+        var d = ProgressData.Of;
+        var names = d.Table("string").Root.Elements("key").ToDictionary(k => (int)k.Attribute("id"), k => ((string)k.Attribute("name")).ToLowerInvariant());
+        Assert.That(names.Keys.Where(n => GameTables.StringTableFile(n) is { } f && f != names[n]).Select(n => $"{n}: {names[n]}"), Is.Empty);
+        // the jobs, the arcade games, the guild championship's ranks, the runes, the limits of a dungeon
+        foreach (int n in new[] { 6, 0x21, 0x2d, 0x35, 0x4c }) Assert.That(GameTables.StringTableFile(n), Is.EqualTo(names[n]));
+    }
+
+    [TestCase(20)]
+    [TestCase(26.5)]
+    public void ANameOfOneLineKeepsItsLowerEdgeAtALargerText(double height)
+    {
+        Assert.That(MasteryWindow.NameDownAt(height, 1), Is.EqualTo(MasteryWindow.NameDown));
+        foreach (double grown in new[] { 1.25, 1.5, 2 })
+            Assert.That(MasteryWindow.NameDownAt(height * grown, grown) + height * grown, Is.EqualTo(MasteryWindow.NameDown + height).Within(1e-9));
     }
 
     // ---- the trophies' box of kinds

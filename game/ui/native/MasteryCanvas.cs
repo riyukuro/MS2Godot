@@ -23,7 +23,7 @@ public sealed partial class MasteryCanvas : PlacedCanvas
     static readonly StringName NodeName = "MasteryCanvas";
     static readonly PathArt way = new("UIMasteryDialog_guideEntity", "UIMasteryDialog_guideBar", MasteryWindow.Way) { Locks = true };
     const float ChanceSize = 16;
-    static readonly Vector2 level = At(193, 133), filter = At(206, 146), gauge = At(196, 136), chance = At(775, 84), chanceText = At(798, 88.1);
+    static readonly Vector2 level = At(193, 133), filter = At(206, 146), gauge = At(196, 136), chance = At(775, 86), chanceText = At(798, 88.1);
 
     readonly MasteryWindow win;
     readonly MasteryView view;
@@ -153,9 +153,10 @@ public sealed partial class MasteryCanvas : PlacedCanvas
         var texts = TextsOf(pics, symbol, frame);
         var name = Named(texts, "m_name");
         // the name and the line under it stand together beside the picture
-        bool one = BlockOf(name, p.Name).Count < 2;
-        DrawRich(l, name, p.Name, one ? at + At(0, 17) : at, shrinks: true);
-        DrawRich(l, Named(texts, "m_mastery"), p.Gain, one ? at - At(0, 14.5) : at, shrinks: true);
+        var block = BlockOf(name, p.Name);
+        bool one = block.Count < 2;
+        DrawRich(l, name, p.Name, one ? at + At(0, MasteryWindow.NameDownAt(block.Height, Grown(name))) : at, shrinks: true);
+        DrawRich(l, Named(texts, "m_mastery"), p.Gain, one ? at - At(0, MasteryWindow.GainUp) : at, shrinks: true);
         if (p.Kind is MasteryPageKind.Find or MasteryPageKind.Breed) DrawRich(l, Named(texts, "m_desc"), p.About, at, shrinks: true);
         if (p.Kind == MasteryPageKind.Find && p.Places.Length > 0) DrawPlaces(l, Named(texts, "m_place"), p.Places, at);
         if (view.Crafts)
