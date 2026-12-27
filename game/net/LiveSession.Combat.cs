@@ -7868,8 +7868,8 @@ public partial class LiveSession
                         }
                         Shot($"stack_{id}_ask.png");
                         bool asked = ask is { Type: countBox } && hud.BagBoxAnswerScripted(ask, 0, $"0,{want}");
-                        await until(() => hud.StackWindowScripted() != null, 60 * 5); await frames(15);
-                        var first = hud.StackWindowScripted();
+                        var first = hud.StackWindowScripted();       // as it opens: a quick answer closes it before the picture
+                        await until(() => (first ??= hud.StackWindowScripted()) != null, 60 * 5); await frames(15);
                         Shot($"stack_{id}.png");
                         await until(() => hud.StackWindowScripted() == null, 60 * 20); await frames(60);
                         live.ItemBoxResulted -= Answered;
