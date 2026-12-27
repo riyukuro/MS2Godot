@@ -33,7 +33,14 @@ static class AndroidFiles
             using var ready = new ManualResetEventSlim();
             T got = default;
             Exception why = null;
-            work.Add(() => { try { got = what(); } catch (Exception e) { why = e; } finally { ready.Set(); } });
+            work.Add(() =>
+            {
+                // the quit waits for what runs, and nothing begins after it: the bridge is a part of the engine
+                bool open = EngineCalls.Enter();
+                try { got = open ? what() : throw new IOException("the app ends"); }
+                catch (Exception e) { why = e; }
+                finally { if (open) EngineCalls.Leave(); ready.Set(); }
+            });
             ready.Wait();
             return why == null ? got : throw new IOException("Android files: " + why.Message, why);
         }
