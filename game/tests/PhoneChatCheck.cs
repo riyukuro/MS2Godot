@@ -1,5 +1,6 @@
 using System.Reflection;
 using Godot;
+using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Touch;
 using Ms2.Formats.Options;
@@ -334,6 +335,25 @@ public partial class PhoneChatDriver : Node
         Check(Get<MovieDialog>("globalPortalMovie") == null, "the event's end leaves its entrance");
     }
 
+    /// <summary>An emoticon that was said stands in the closed chat's line, after the words and as high as the line.</summary>
+    async Task Pictured()
+    {
+        void Say(string text) => Talks[0].Side.Browser.OnUserChat(new Ms2.Net.Packets.ChatMessage(0, 0, "Mina", false, 0, text, 7, false, 0, "", 0, 11000001, 0));
+        await Tap(Chat.BubbleRect);
+        Say("Look");
+        await Seconds(0.5);
+        using var words = await Shot("words-closed");
+        var e = Get<UiModel>("hudModel").Tables.ChatEmoticonData.Emoticons.OrderBy(o => o.Id).First();
+        Say($"Look <img src='img://emoticon:{e.Id}' vspace='{e.VSpace}'  />");
+        await Seconds(0.5);
+        using var picture = await Shot("emoticon-closed");
+        var strip = OnScreen(Chat.StripRect);
+        var seen = Differs(picture, words, strip);
+        GD.Print($"phone chat: {hand}emoticon in the closed line at {seen}, the line is {strip}");
+        Check(!Chat.IsOpen && Chat.LatestEmoticon.Length > 0 && seen.Size.Y > strip.Size.Y * 0.5f && seen.Size.X < strip.Size.Y * 2, $"the closed line has no emoticon: {seen} differs in {strip}");
+        await Tap(Chat.BubbleRect);
+    }
+
     /// <summary>"Link in chat" of the phone's bag: the bag, which fills the screen behind the see-through chat, closes, and the chat is open.</summary>
     async Task Linked()
     {
@@ -466,6 +486,7 @@ public partial class PhoneChatDriver : Node
         await Marked();
         await Talked();
         await Announced();
+        await Pictured();
         Finger("the plus", chat.PlusRect);
         Finger("the target button", chat.TargetRect);
         Finger("the emoticon button", chat.EmoticonRect);
