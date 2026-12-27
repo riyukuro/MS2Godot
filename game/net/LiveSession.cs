@@ -8379,10 +8379,15 @@ public partial class LiveSession : Node
                     UserBlock who = null;
                     await Until(() => (who = pl.FieldUsers().FirstOrDefault(u => u.Name == partner)) != null, 60 * 120);
                     await Frames(120);
-                    ph.PartyLinkClick("inviteParty," + partner);
                 }
                 else await Box("invite", 120);
-                bool joined = await Joined(true, 60);
+                // the slower client may still wait for its opening movie when the first invite's countdown ends: ask again
+                bool joined = false;
+                for (int ask = 0; ask < (asker ? 4 : 1) && !joined; ask++)
+                {
+                    if (asker) ph.PartyLinkClick("inviteParty," + partner);
+                    joined = await Joined(true, asker ? 25 : 60);
+                }
                 GD.Print($"live: party {role}: joined {joined}");
                 await Frames(60 * 3);
                 async Task PressKeyOf(Godot.Key key, bool ctrl, KeyLocation where = KeyLocation.Unspecified)
