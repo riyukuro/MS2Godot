@@ -91,7 +91,7 @@ public sealed partial class CharacterCreateController : UiController, IItemDragE
     public override void OnLoadComplete()
     {
         customize = true;
-        ResetLoaded();      // a new window has none of what an earlier one was given
+        ForgetBuilt();      // a new window has none of what an earlier one was given; the changed items are kept
         PoseAsked?.Invoke(0);   // the state 0xe is entered here (uicameraeditdialog.cpp:1277), before the page is filled
         changedMask |= 1 << Look.Gender;
         if (Native != null) FillPage();
@@ -262,9 +262,15 @@ public sealed partial class CharacterCreateController : UiController, IItemDragE
     /// <summary>FUN_1418e4750.</summary>
     void ResetLoaded()
     {
+        ForgetBuilt();
+        items.Clear();
+    }
+
+    /// <summary>What the page was given is to be given again.</summary>
+    void ForgetBuilt()
+    {
         currentBuilt = false;
         Array.Clear(loaded);
-        items.Clear();
     }
 
     /// <summary>OnChangeTab (@0x1418e6b20, uicameraeditdialog.cpp:2259).</summary>

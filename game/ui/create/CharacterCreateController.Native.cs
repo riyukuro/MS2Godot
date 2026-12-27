@@ -43,7 +43,7 @@ public sealed partial class CharacterCreateController
     {
         int at = category is >= 0 and < Categories ? category : 0;
         bool sent = state == 3;
-        ResetLoaded();
+        ForgetBuilt();
         state = 1;
         Native.Start(at);
         if (sent)

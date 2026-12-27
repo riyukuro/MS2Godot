@@ -103,6 +103,19 @@ public class CreatePartDragTests
     }
 
     [Test, GameData]
+    public void WhatWasChangedAtALookNotWornNowIsKeptWhenThePageIsBuiltAgain()
+    {
+        var p = new Page().OnMakeup(out int id);
+        p.At(20, 0).Down(true, 20, 0).At(-40, 60).Up(true);
+        var (x, y) = (p.Look.ValuesOf(id).X, p.Look.ValuesOf(id).Y);
+        int other = p.Look.SlotRows(EquipSlot.FD).Select(r => r.Id).First(i => i != id);
+        p.Wear(other);
+        p.C.OnLoadComplete();
+        p.Open(Makeup).Wear(id);
+        Assert.That((p.Look.ValuesOf(id).X, p.Look.ValuesOf(id).Y), Is.EqualTo((x, y)));
+    }
+
+    [Test, GameData]
     public void AMakeupIsMovedOnTheFaceAndTheRequestCarriesIt()
     {
         var p = new Page().OnMakeup(out int id);
