@@ -158,6 +158,33 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
     public void Wake() => Mark(SkillDirty.Motion);
     public void MarkAll() { Mark(SkillDirty.All); for (int i = 0; i < SkillCount; i++) MarkSkill(i); }
 
+    // the learnt skill the last press was on: as the movie's, it stays lit until something else is pressed
+    uint keptSkill;
+    // the other rank's button after a click that did not change the rank: no light until the mouse comes again or presses
+    SkillWindowHit plain;
+
+    void Keep(uint skill)
+    {
+        if (skill == keptSkill) return;
+        uint old = keptSkill;
+        keptSkill = skill;
+        MarkSkill(IndexOf(old));
+        MarkSkill(IndexOf(skill));
+    }
+
+    /// <summary>The state a part is drawn in, by the name of its picture's own part.</summary>
+    public string StateOf(SkillWindowHit hit, bool enabled = true) =>
+        !enabled ? "disabled" : hit.Part == SkillPart.Skill && keptSkill != 0 && SkillOf(hit) == keptSkill ? "down"
+        : Hover != hit || plain == hit && Pressed != hit ? "up" : Down == hit ? "down" : "over";
+
+    /// <summary>The look of a part as it is now, a chosen one's included.</summary>
+    internal string LookOf(SkillWindowHit hit) => hit.Part switch
+    {
+        SkillPart.Tab when hit.Index == SelectedTab => "selected_" + StateOf(hit),
+        SkillPart.Rank when hit.Index == Rank - 1 => "selected_" + StateOf(hit),
+        _ => StateOf(hit, Enabled(hit)),
+    };
+
     void MarkHit(SkillWindowHit h)
     {
         switch (h.Part)
@@ -341,6 +368,7 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
         // the skill the mouse left may not be in the tree any more
         if (hoverSkill != 0 && from.Part == SkillPart.Skill && (to.Part != SkillPart.Skill || skill != hoverSkill)) NeedsOf?.Invoke(hoverSkill, false);
         (Hover, hoverSkill) = (to, skill);
+        if (to != from) plain = default;
         if (from == Pressed && to != from) strayed = true;
         MarkHit(from);
         MarkHit(to);
@@ -392,6 +420,8 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
         MouseMove(x, y);
         (pressX, pressY) = (x, y);
         SetPressed(Takes(Hover) ? Hover : default);
+        plain = default;
+        Keep(Hover.Part == SkillPart.Skill && Look(Hover.Index).Learned ? SkillOf(Hover) : 0);
         if (Hover.Part != SkillPart.DragBar) return;
         barTaken = true;
         WindowDrag?.Invoke();
@@ -414,7 +444,7 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
         WindowDrop?.Invoke();
     }
 
-    public void PressedOutside() { DropBar(); SetPressed(default); }
+    public void PressedOutside() { DropBar(); SetPressed(default); Keep(0); }
 
     public void MouseUp(double x, double y, bool shift = false)
     {
@@ -425,6 +455,7 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
         // the tree may have been filled again since the press: the skill counts, not its place
         if (from.Part == SkillPart.None || Hover.Part != from.Part || SkillOf(Hover) != skill || skill == 0 && Hover != from || !Enabled(Hover)) return;
         if (Rests(from.Part)) restUntil[from.Part - SkillPart.Apply] = Clock() + ButtonRestMs;
+        if (from.Part == SkillPart.Rank && from.Index != Rank - 1) { plain = from; MarkHit(from); }
         Click(from.Part, from.Index, skill);
     }
 

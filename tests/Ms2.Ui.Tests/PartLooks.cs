@@ -8,13 +8,14 @@ namespace Ms2.Ui.Tests;
 /// button held, comes back, clicks and clicks again.</summary>
 static partial class PartLooks
 {
-    [GeneratedRegex("^(selected_)?(up|over|down|disabled)$")] private static partial Regex StateName();
+    [GeneratedRegex("^(selected_)?(up|over|down|release|disabled)$")] private static partial Regex StateName();
 
     /// <summary>What a mouse and a clock do to a window, in the window's own units.</summary>
     public sealed record Side(Action<double, double> Move, Action<bool> Button, Action<int> Pass, Func<string> Look);
 
-    /// <summary>The state of the movie's part in a box: the widest thing with such a state that stands there.</summary>
-    public static string OfMovie(UiHost h, (double X, double Y, double Width, double Height) b)
+    /// <summary>The state of the movie's part in a box: the widest thing with such a state that stands there and is at most
+    /// <paramref name="room"/> larger on each side (a light round it counts). The film of a release ends in the light of the mouse.</summary>
+    public static string OfMovie(UiHost h, (double X, double Y, double Width, double Height) b, double room = 12)
     {
         var entity = (AsDisplayObject)h.Entity;
         var (best, wide) = ("none", 0.0);
@@ -25,7 +26,7 @@ static partial class PartLooks
             {
                 double N(string name) => Rt.ToNumber(h.Get(r, name));
                 double x = N("x"), w = N("width"), y = N("y") + N("height") / 2;
-                if (x > b.X - 12 && x < b.X + b.Width / 2 && x + w < b.X + b.Width + 12 && y > b.Y && y < b.Y + b.Height && w > wide) (best, wide) = (m.currentLabel, w);
+                if (x > b.X - room && x < b.X + b.Width / 2 && x + w < b.X + b.Width + room && y > b.Y && y < b.Y + b.Height && w > wide) (best, wide) = (m.currentLabel.Replace("release", "over"), w);
             }
             if (d is AsContainer c) foreach (var k in c.Children.ToArray()) Walk(k);
         }
