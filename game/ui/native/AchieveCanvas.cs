@@ -81,7 +81,7 @@ public sealed partial class AchieveCanvas : PlacedCanvas
         AskStretched(p, ListRow, (AchieveWindow.FilterWidth - 2) / ListRowWide);
         AskStretched(p, CheckBox, TickBy);
         p.Get(ListGround, 0, Scaled(AchieveWindow.FilterWidth / ListGroundSize, ChoicesHigh / ListGroundSize));
-        Rests(p, Dye, f => p.Part(Dye, "face", bare, f, Transform2D.Identity)); Only(p, Dye, DyeColor); Only(p, Dye, DyeSecond);
+        Rests(p, Dye, f => p.Part(Dye, "face", bare, f, Transform2D.Identity));    // its two colours are a whole image: made when first drawn
         KindTitle(p); ClearTip(p);
         int kinds = new AchieveView { Global = p.Global }.KindRows.Length;
         p.Fitted(KindBox, "m_bg", 0, At(AchieveWindow.BoxWidth, AchieveWindow.BoxHeight(kinds)));
