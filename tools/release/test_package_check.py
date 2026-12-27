@@ -891,6 +891,13 @@ class AndroidTest(unittest.TestCase):
     VERSION = (1234, "012345678")
     LIB = "lib/arm64-v8a/"
     KEY = b"release certificate"
+    NIFXML = b'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE niftoolsxml>\n<niftoolsxml version="0.10.0.0">\n</niftoolsxml>\n'
+    OWN_DLL = "assets/.godot/mono/publish/arm64/MS2Godot.dll"
+
+    @staticmethod
+    def dll(nifxml, licence="\n".join(pc.NIFXML_LICENSE_TEXT).encode()):
+        """A stand-in for our own code: its resources, each behind its length."""
+        return PE + b"<?xml another one ?>" + b"".join(struct.pack("<I", len(b)) + b for b in (nifxml, licence)) + b"\0" * 9
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="package-check-")
@@ -899,16 +906,19 @@ class AndroidTest(unittest.TestCase):
         old = pc.APK_CERTIFICATE
         self.addCleanup(lambda: setattr(pc, "APK_CERTIFICATE", old))
         pc.APK_CERTIFICATE = hashlib.sha256(self.KEY).hexdigest()
+        pin = pc.NIFXML_SHA256
+        self.addCleanup(lambda: setattr(pc, "NIFXML_SHA256", pin))
+        pc.NIFXML_SHA256 = hashlib.sha256(self.NIFXML).hexdigest()
 
     def check(self, change=None, root=None, app=None, permissions=pc.APK_PERMISSIONS, key=KEY, package=True, shift=0, sdk=29, whole=lambda b: b, **more):
         """The findings on the stand-in, with {name: bytes, or None to leave the file out} changed."""
         d = pc.APK_DOTNET
         dlls = [n for n in pc.OURS if n.endswith(".dll")] + ["System.Private.CoreLib.dll"]
-        notices = [n for part in (pc.OFL_NOTICE, *pc.LINKED_NOTICE.values(), *pc.LINKED_NOTICE_ANDROID.values()) for n in part]
+        notices = [n for part in (pc.OFL_NOTICE, pc.NIFXML_NOTICE, *pc.LINKED_NOTICE.values(), *pc.LINKED_NOTICE_ANDROID.values()) for n in part]
         assets = {n: b for n, b in GOOD_PCK.items()}
         files = {"classes.dex": b"dex\n", "resources.arsc": b"\2\0", "res/icon.xml": b"\3\0\x08\0", "res/icon.webp": b"RIFF\0\0\0\0WEBP",
                  **{self.LIB + n: elf64() for n in pc.APK_LIB_NEED}, **{"assets/" + n: b for n, b in assets.items()},
-                 **{d + n: b"{}" if n.endswith(".json") else PE for n in pc.OURS}, d + "System.Private.CoreLib.dll": PE,
+                 **{d + n: b"{}" if n.endswith(".json") else PE for n in pc.OURS}, self.OWN_DLL: self.dll(self.NIFXML), d + "System.Private.CoreLib.dll": PE,
                  d + "MS2Godot.deps.json": deps(dlls + ["libSystem.Native.so"]),
                  "assets/assets.sparsepck": pck({n: b"" for n in assets}), "assets/licences/LICENSE.txt": b"text\n",
                  "assets/licences/THIRD-PARTY-NOTICES.txt": "\n".join(notices).encode(),
@@ -1057,7 +1067,7 @@ class AndroidTest(unittest.TestCase):
 
     def test_the_notices_carry_what_only_the_android_build_holds(self):
         self.assertGreaterEqual(len(pc.LINKED_NOTICE_ANDROID), 3)
-        whole = [n for part in (pc.OFL_NOTICE, *pc.LINKED_NOTICE.values()) for n in part]
+        whole = [n for part in (pc.OFL_NOTICE, pc.NIFXML_NOTICE, *pc.LINKED_NOTICE.values()) for n in part]
         for name, phrases in pc.LINKED_NOTICE_ANDROID.items():
             others = [p for n, part in pc.LINKED_NOTICE_ANDROID.items() if n != name for p in part]
             for package, key in ((True, self.KEY), (False, None)):
@@ -1068,6 +1078,29 @@ class AndroidTest(unittest.TestCase):
         with open(os.path.join(REPO, "tools", "release", "THIRD-PARTY-NOTICES.txt"), "rb") as f:
             self.assertEqual([], self.check({"assets/licences/THIRD-PARTY-NOTICES.txt": f.read()}))
 
+    def test_our_own_code_carries_the_pinned_nifxml_and_its_licence(self):
+        """An app has no nifxml/ folder beside it: the game's file is a resource (game/MS2Godot.csproj)."""
+        self.assert_only(self.check({self.OWN_DLL: self.dll(self.NIFXML.replace(b"0.10", b"0.11"))}), "not the pinned nif.xml in it")
+        self.assert_only(self.check({self.OWN_DLL: self.dll(self.NIFXML[:-3])}), "not the pinned nif.xml in it")
+        self.assert_only(self.check({self.OWN_DLL: self.dll(b"")}), "no nif.xml in it")
+        self.assert_only(self.check({self.OWN_DLL: self.dll(self.NIFXML, b"MIT")}), "no GPL-3.0 text of nif.xml in it")
+        with open(os.path.join(REPO, "tools", "release", "THIRD-PARTY-NOTICES.txt"), encoding="utf-8") as f:
+            without = f.read().replace(pc.NIFXML_NOTICE[1], "")
+        self.assert_only(self.check({"assets/licences/THIRD-PARTY-NOTICES.txt": without.encode()}), "no nifxml GPL-3.0 licence text")
+        with open(os.path.join(REPO, "game", "MS2Godot.csproj"), encoding="utf-8") as f:
+            project = f.read()
+        for name in pc.NIFXML_FILES:
+            self.assertIn(f'<EmbeddedResource Include="../external/nifxml/{name}" LogicalName="nifxml/{name}" />', project)
+
+    def test_the_phone_page_needs_no_permission_and_its_scripts_are_in_the_pack(self):
+        """Android's own folder dialog gives the right to one folder: no permission for the storage."""
+        self.assertEqual({"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}, pc.APK_PERMISSIONS)
+        for p in ("READ_EXTERNAL_STORAGE", "MANAGE_EXTERNAL_STORAGE", "READ_MEDIA_VIDEO"):
+            self.assertEqual(1, len(self.check(permissions=pc.APK_PERMISSIONS | {"android.permission." + p})), p)
+        names = {n for n, _, _ in pc.repo_pack(REPO, "android")[1]}
+        self.assertLessEqual({"scripts/AndroidFiles.cs", "ui/launch/PhoneFilesPage.cs"}, names)
+        self.assertFalse([n for n in names if "PhoneFilesCheck" in n or n.startswith("tools/") or "copy-game-files" in n])
+
     def test_the_certificate_is_the_one_the_signing_script_checks(self):
         self.doCleanups()
         with open(os.path.join(REPO, "tools", "release", "sign-apk.sh"), encoding="utf-8") as f:
@@ -1077,6 +1110,48 @@ class AndroidTest(unittest.TestCase):
         bad, n, _ = pc.predict_check(REPO, "android")
         self.assertEqual([], bad)
         self.assertGreater(n, 100)
+
+
+class CopyScriptsTest(unittest.TestCase):
+    """The two scripts published beside the APK."""
+
+    def check(self, name, change=lambda b: b):
+        with tempfile.TemporaryDirectory(prefix="package-check-") as tmp:
+            out = subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "release", "package.py"), "copy-scripts", tmp],
+                                 check=True, capture_output=True, text=True).stdout.split()
+            self.assertEqual([os.path.join(tmp, n) for n in pc.COPY_SCRIPTS], out)
+            path = os.path.join(tmp, name)
+            with open(path, "rb") as f:
+                data = f.read()
+            with open(path, "wb") as f:
+                f.write(change(data))
+            return pc.check_copy_script(path)[0]
+
+    def test_ours_pass_and_are_what_the_repository_has(self):
+        for name, end in pc.COPY_SCRIPTS.items():
+            self.assertEqual([], self.check(name))
+            with open(os.path.join(REPO, "tools", "android", name), "rb") as f:
+                self.assertEqual([], [ln for ln in f.read().split(b"\n")[:-1] if ln.endswith(b"\r") != (end == b"\r\n")], name)
+
+    def test_what_a_copy_script_must_not_do_fails(self):
+        for name, end in pc.COPY_SCRIPTS.items():
+            adb = b'"$adb"' if name.endswith(".sh") else b"adb"
+            note = b"# " if name.endswith(".sh") else b"rem "
+            for line, why in ((b"curl -O https://example.org/a.zip", "fetches something (curl)"), (b"powershell -c iwr x", "fetches something (powershell)"),
+                              (b"rm -rf x", "deletes something"), (b"del /q x", "deletes something"), (adb + b" shell \"rm x\"", "deletes something"),
+                              (adb + b" pull /sdcard/x", "adb pull: not one"), (adb + b" install x.apk", "adb install: not one"),
+                              (note + b"/home/somebody/x/y", "names a folder of a developer's machine"), (note + b"\xc3\xa9", "not plain ASCII")):
+                bad = self.check(name, lambda b: b + line + end)
+                self.assertEqual(1, len(bad), (name, line, bad))
+                self.assertIn(why, bad[0])
+            other = (lambda b: b.replace(b"\r\n", b"\n")) if end == b"\r\n" else (lambda b: b.replace(b"\n", b"\r\n"))
+            self.assertIn("lines do not all end", self.check(name, other)[0])
+            self.assertIn("lines do not all end", self.check(name, lambda b: b + b"echo")[0])
+
+    def test_the_command_line_takes_them(self):
+        r = subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "release", "package-check.py"), "--platform", "android",
+                            *[os.path.join(REPO, "tools", "android", n) for n in pc.COPY_SCRIPTS]], capture_output=True, text=True)
+        self.assertEqual((0, 2), (r.returncode, r.stdout.count(" OK")), r.stdout + r.stderr)
 
 
 class WorkflowTest(unittest.TestCase):

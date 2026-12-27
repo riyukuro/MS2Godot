@@ -20,7 +20,6 @@ not be made says so in its notes; take an older one then. Download the file on t
   since September 2026 in Brazil, Indonesia, Singapore and Thailand, and plans it for all countries in 2027
   ([Google's page](https://developer.android.com/developer-verification/guides)). `adb install` still works then, and so does
   Android's own way for such apps (the "advanced flow" in its settings).
-
 - **An update** goes over the installed app and keeps the game data and the settings. Android refuses an older build
   over a newer one: every build has a higher number than the ones before.
 - **The key**: every release APK is signed with the same key. `apksigner verify --print-certs <file>` must show the
@@ -106,17 +105,16 @@ Install the app and open it. As long as needed files are missing, the first page
    Download itself nor the top of the storage: put the files into a folder of their own.
 3. **On the SD card.** With a card in the phone the page offers to keep the game files there. The card's own folder
    (`Android/data/org.ms2godot.client/files` on the card) works for a copy by cable too. A slow card makes loading slow.
-4. **With the copy script**, on Linux, on a Mac, or where the file transfer does not work. It needs adb from Google's
-   [platform-tools](https://developer.android.com/tools/releases/platform-tools) and USB debugging turned on in the
-   phone's developer options:
+4. **With the copy script**, on Linux, on a Mac, or where the file transfer does not work: `copy-game-files.bat` for Windows,
+   `copy-game-files.sh` for Linux and Mac, both beside the APK on [Releases](https://github.com/riyukuro/MS2Godot/releases). It needs adb
+   from Google's [platform-tools](https://developer.android.com/tools/releases/platform-tools), unpacked beside the script, and
+   USB debugging turned on in the phone's developer options.
+   - Windows: drop the folder `Data` onto `copy-game-files.bat`, or start it in a command prompt:
+     `copy-game-files.bat "<your client>\Data" --no-films`
+   - Linux and Mac: `bash copy-game-files.sh "<your client>/Data" --no-films`
 
-   ```sh
-   tools/android/copy-game-files.sh <your client>/Data            # Windows: copy-game-files.bat
-   tools/android/copy-game-files.sh <your client>/Data --no-films
-   ```
-
-   On Windows you can also drop the folder `Data` onto `copy-game-files.bat`. The script starts the app, checks the free
-   space and copies what the phone does not have yet, so after a break start it again.
+   Leave `--no-films` out to copy the films too. The script starts the app, checks the free space and copies what the phone
+   does not have yet, so after a break start it again. It changes nothing on the PC and fetches nothing.
 
 A server can have game files of its own, for example the global ones beside the Korean ones: open Add or Edit in the list of
 servers and press the button for its game files. The same page opens. By cable copy them beside the first folder under a new
