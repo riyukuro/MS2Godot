@@ -102,7 +102,7 @@ public sealed class PhoneGuideMovieWindow : PhoneWindow
         stage.Box = new PhoneRect(0, 0, M.Screen.Width, M.Screen.Height);
         caption = AddArea("caption", 0, 0);     // over the film
         caption.Look = PhoneLook.None;
-        int foot = M.S(CaptionSize) * 3;
+        int foot = M.Text(CaptionSize) * 3;     // two lines and the rim under them
         caption.Box = new PhoneRect(film.X, film.Bottom - foot, film.W, foot);
         leave = AddArea("leave", 0, 0);         // over the film too, which has no room beside it on most screens
         leave.Look = PhoneLook.None;

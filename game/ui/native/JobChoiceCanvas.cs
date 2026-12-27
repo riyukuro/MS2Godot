@@ -151,7 +151,7 @@ public sealed partial class JobChoiceCanvas : PlacedCanvas
     protected override Face? FaceOf(in Place p) => (JobChoiceSpot)p.Part switch
     {
         JobChoiceSpot.Job => new(Tab) { Part = tabFace, Selected = p.Index == win.View.Chosen },
-        JobChoiceSpot.Create => new(CreateButton, "$s_charcreateselect_btn_create_char") { Off = createOff },
+        JobChoiceSpot.Create => new(CreateButton, "$s_charcreateselect_btn_create_char") { Off = createOff, Most = LobbyButtonRoom },
         JobChoiceSpot.Back => new(CornerButton, "$s_charcreateselect_btn_prev") { Off = cornerOff, Middle = true },
         _ => null,
     };

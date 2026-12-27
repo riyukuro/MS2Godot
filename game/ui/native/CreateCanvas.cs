@@ -247,7 +247,7 @@ public sealed partial class CreateCanvas : PlacedCanvas
             case CreateSpot.Female: return new(FemaleButton) { Selected = view.Gender == 1 };
             case CreateSpot.Random: return new(RandomButton, "$s_charcreate_random_select");
             case CreateSpot.Back: return new(BackButton, "$s_charcreate_select_char");
-            case CreateSpot.Create: return new(CreateButton, "$s_charcreate_create") { Off = createOff };
+            case CreateSpot.Create: return new(CreateButton, "$s_charcreate_create") { Off = createOff, Most = LobbyButtonRoom };
             case CreateSpot.Guide: return new(CornerButton, "$s_charcreate_btn_guide") { Off = cornerOff, Middle = true };
             default: return null;
         }

@@ -54,7 +54,8 @@ public sealed partial class GuideMovieCanvas : PlacedCanvas
         DrawPicture(back, ground, At(x, y));
         DrawText(back, Named(ground, Title), assets.Str("$s_guidemovie_title"), At(x, y), middle: true);
         film.Show(back, Box(x + GuideMovieWindow.FilmX, y + GuideMovieWindow.FilmY, GuideMovieWindow.FilmWidth, GuideMovieWindow.FilmHeight), win.View.Film);
-        if (win.View.Words(assets.Str) is { Length: > 0 } words) DrawWrapped(front, Named(Caption(pics), "m_subtitle"), words, At(x, y));
+        // the field has the height of one line: a caption that needs more, by its language or the text size, is drawn smaller
+        if (win.View.Words(assets.Str) is { Length: > 0 } words) DrawRich(front, Named(Caption(pics), "m_subtitle"), Plain(words), At(x, y), shrinks: true);
     }
 
     protected override Face? FaceOf(in Place p) => (GuideMovieSpot)p.Part == GuideMovieSpot.Close ? new(Exit) : null;
