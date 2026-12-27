@@ -741,6 +741,15 @@ sealed class DictionaryCase : TableCase
             await D.Look(name);
             D.Check(!w.Dirty, $"{name} is drawn");
         }
+        // the longest names end inside the page, which cuts what stands right of it
+        foreach (var e in C.Entries.Where(e => e.Type is 1 or 2).DistinctBy(e => e.Name).OrderByDescending(e => e.Name.Length).Take(6).ToList())
+        {
+            C.OpenTabWithSearch(e.Type, e.Name, true);
+            await D.Frames(4);
+            const double X = GameDictionaryWindow.PageX + GameDictionaryWindow.PageWidth, Y = GameDictionaryWindow.PageY;
+            float bright = await D.Brightest(X - 1, Y + 20, X, Y + GameDictionaryWindow.PageHeight - 20);
+            D.Check(v.Detail != null && bright < 0.5f, $"the page cuts the letters of \"{e.Name}\": {bright:0.00}");
+        }
         C.OpenTabWithSearch(0, "", false);
         await D.Click(DictionarySpot.Search);
         D.Check(w.Field.Focused, "the field takes the keys");

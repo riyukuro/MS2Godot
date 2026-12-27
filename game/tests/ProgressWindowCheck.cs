@@ -165,6 +165,18 @@ public partial class ProgressDriver : Node
     }
     public Task Aside() => Move(GetViewport().GetVisibleRect().End - Vector2.One);
 
+    /// <summary>The brightest a part of the window is on the screen, 0 to 1.</summary>
+    public async Task<float> Brightest(double x, double y, double right, double bottom)
+    {
+        Vector2I from = (Vector2I)At(x, y).Round(), to = (Vector2I)At(right, bottom).Floor();
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        float most = 0;
+        for (int py = from.Y; py < to.Y; py++)
+            for (int px = from.X; px < Math.Max(to.X, from.X + 1); px++) most = Math.Max(most, image.GetPixel(px, py).V);
+        return most;
+    }
+
     /// <summary>The mouse goes to a place of the window.</summary>
     public async Task<bool> Over(int part, int index = 0)
     {

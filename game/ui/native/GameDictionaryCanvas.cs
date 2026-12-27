@@ -93,15 +93,22 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
         if (icon.Length > 0) RowIcon(v, new Rect2(at + At(0.7, 0), At(60, 60)), icon);
     }
 
+    /// <summary>A field no wider than the page, which cuts what stands right of it: the movie's own fields of an npc end up to 6 beyond it.</summary>
+    static PictureText InPage(PictureText t, Vector2 at)
+    {
+        float over = at.X + t.Rect.End.X - (float)GameDictionaryWindow.PageWidth - 1;      // the letters end 2 before their field does
+        return over <= 0 ? t : t with { Rect = t.Rect.GrowSide(Side.Right, -over) };
+    }
+
     double DrawNpc(RowView v, DictionaryDetail d, List<LinkBox> links)
     {
         string page = PageOf(pics, Npc);
         DrawPortrait(v, page, d.Icon, d.Entry.LevelOrGrade);
-        var name = Named(Only(pics, page, "m_name"), "m_name");
+        var name = InPage(Named(Only(pics, page, "m_name"), "m_name"), aside);
         DrawTextWithin(v.Over, name, d.Entry.Name, aside + At(0, 3), name.Rect.Size.X - 4);
-        DrawRich(v.Over, Named(Only(pics, page, "m_info"), "m_info"), d.Info, aside, shrinks: true);
+        DrawRich(v.Over, InPage(Named(Only(pics, page, "m_info"), "m_info"), aside), d.Info, aside, shrinks: true);
         var at = (pics.PlaceOf(page, "m_content") ?? At(9, 80)) + aside;
-        var t = Named(pics.Get(Content), TextField);
+        var t = InPage(Named(pics.Get(Content), TextField), at);
         var block = BlockOf(t, d.Content);
         t = Taller(t, block.Height + 4 - t.Rect.Size.Y);
         DrawBlock(v.Over, t, block, at, v.Top);
