@@ -169,7 +169,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     public override void _Notification(int what)
     {
         // drawn again by the engine: also when the screen pixels per unit change without the canvas moving
-        if (what == NotificationTransformChanged || what == NotificationDraw) { if (Filled && Follow()) drawn.MarkAll(); }
+        if (what == NotificationTransformChanged || what == NotificationDraw) { if (Filled && Follow()) DrawAgain(); }
         else if (what == NotificationVisibilityChanged) { if (Filled && IsVisibleInTree()) Wake(); }
         else if (what == NotificationPredelete) Free_();
     }
@@ -196,6 +196,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         if (!Filled) return;
         grown.Clear();
         Follow();
+        DrawAgain();
+    }
+
+    /// <summary>All of it, the lines of text entry too: they draw themselves and look at no mark.</summary>
+    void DrawAgain()
+    {
+        foreach (var f in fields) f.Again();
         drawn.MarkAll();
     }
 
@@ -235,10 +242,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     // ---- canvas items
 
+    /// <summary>The layer that the layers made from now on lie in, where they name none: for a window whose one part moves as a whole while the rest stays.</summary>
+    protected DrawLayer Inside { get; set; }
+
     /// <summary>A layer over the ones made before it. One <paramref name="inside"/> another moves, fades and is cut with that.</summary>
     protected internal DrawLayer NewLayer(bool additive = false, DrawLayer inside = null)
     {
-        var l = new DrawLayer(inside?.Id ?? GetCanvasItem(), layers.Count, additive ? add : null);
+        var l = new DrawLayer((inside ?? Inside)?.Id ?? GetCanvasItem(), layers.Count, additive ? add : null);
         layers.Add(l);
         return l;
     }

@@ -74,6 +74,10 @@ public class NativeWindowSoundTests
         [nameof(SkillPreviewWindow)] = new[] { "None", "Body", "Bar", "Figure" },
         [nameof(SkillSetWindow)] = new[] { "None", "Body", "Bar", "Track", "Key" },
         [nameof(ScrollWindow)] = new[] { "None", "Body", "Bar", "Slot", "Count", "Values" },
+        [nameof(LoginWindow)] = new[] { "None", "Body", "Bar", "Id", "Password", "Help" },
+        [nameof(SceneTitleWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(BannerWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(MailNoteWindow)] = new[] { "None", "Body", "Bar", "Ground", "Item" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Attack", "MissionPanel", "RewardSlot" },
     };
 

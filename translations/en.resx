@@ -5654,4 +5654,12 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>System error {0}</value>
     <comment>Limit break window: message. {0} = an error number.</comment>
   </data>
+  <data name="$s_ms2godot_login_save_name" xml:space="preserve">
+    <value>Save name</value>
+    <comment>Login form for a phone: the box that keeps the account name for the next start.</comment>
+  </data>
+  <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
+    <value>Login by locale name (e.g. userKR)</value>
+    <comment>Login form: the box under the password. The original has it as a fixed English text.</comment>
+  </data>
 </root>

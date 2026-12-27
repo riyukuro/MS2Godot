@@ -23,6 +23,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         /// <summary>The symbol's own size when the place stretches it, 0 when it is drawn as it is.</summary>
         public double Wide { get; init; }
         public double High { get; init; }
+        /// <summary>The letters are as much larger as the picture; else they stay as they are.</summary>
+        public bool Letters { get; init; }
         public bool Selected { get; init; }
         /// <summary>The one state it is in whatever the mouse does; null: as the place is.</summary>
         public string State { get; init; }
@@ -53,7 +55,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         /// <summary>Where the picture stands from the place's corner.</summary>
         public Vector2 Off { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -106,6 +108,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     DrawLayer back, sweep, front, over, entry, boxBack, boxFront, iconRoot;
     /// <summary>What stands on the window's buttons and stays there in all their states (<see cref="DrawGround"/>).</summary>
     protected DrawLayer Over => over;
+    /// <summary>What the window's own buttons lie in.</summary>
+    protected DrawLayer ButtonLayer => onWindow.Root;
     /// <summary>What is behind everything: a layer in it lies over its pictures and under all else.</summary>
     protected DrawLayer Back => back;
     readonly List<DrawLayer> icons = new();
@@ -630,7 +634,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         DrawPicture(part.Layer, pic, at);
         if (pic.HasAdd) DrawPicture(b.Add, pic, at, true);
         if (string.IsNullOrEmpty(face.Label)) return;
-        var t = Named(own ? pic : face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, Transform2D.Identity, from: face.From, to: face.To) : pics.Get(part.Symbol, part.Frame), TextField);
+        var t = Named(own || face.Letters ? pic : face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, Transform2D.Identity, from: face.From, to: face.To) : pics.Get(part.Symbol, part.Frame), TextField);
         if (face.Wraps)
         {
             var stretch = new Vector2((float)by, (float)byHeight);
@@ -639,7 +643,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         }
         if (face.Grows) { One(part.Layer, t, Words(face.Label), at, face.Most, face.Color); return; }
         if (face.Room is { } room) t = t with { Rect = room };
-        else if (!own) t = t with { Rect = new Rect2(t.Rect.Position, t.Rect.Size + new Vector2(b.Size.X - (float)(face.Wide > 0 ? face.Wide : b.Size.X), 0)) };
+        else if (!own && !face.Letters) t = t with { Rect = new Rect2(t.Rect.Position, t.Rect.Size + new Vector2(b.Size.X - (float)(face.Wide > 0 ? face.Wide : b.Size.X), 0)) };
         if (face.TextX != 0) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(face.TextX, 0), t.Rect.Size - new Vector2(face.TextX, 0)) };
         string s = Words(face.Label);
         float wide = t.Rect.Size.X - 4;

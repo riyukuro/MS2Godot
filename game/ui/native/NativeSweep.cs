@@ -120,15 +120,16 @@ public sealed class NativeSweep
     }
 
     /// <summary>Issues every frame into <paramref name="layer"/>, moved by <paramref name="at"/>; with <paramref name="add"/> only the
-    /// parts of that blend mode, with <paramref name="child"/> only the child of that name, with <paramref name="only"/> that part.</summary>
-    public void Draw(DrawLayer layer, Vector2 at = default, bool? add = null, string child = null, Part only = null)
+    /// parts of that blend mode, with <paramref name="child"/> only the child of that name, with <paramref name="only"/> that part.
+    /// <paramref name="start"/> is the second the clip begins at.</summary>
+    public void Draw(DrawLayer layer, Vector2 at = default, bool? add = null, string child = null, Part only = null, double start = 0)
     {
         double length = Frames / Fps;
         bool sliced = false;
         int f = 0;
         Action slice = () =>
         {
-            if (!sliced) RenderingServer.CanvasItemAddAnimationSlice(layer.Id, length, f / Fps, (f + 1) / Fps);
+            if (!sliced) RenderingServer.CanvasItemAddAnimationSlice(layer.Id, length, f / Fps, (f + 1) / Fps, start);
             sliced = true;
         };
         for (; f < Frames; f++)
@@ -147,10 +148,11 @@ public sealed partial class NativePictures
 
     /// <summary>The symbol's moving pictures, those under a mask with its shape (<see cref="Outline"/>). With
     /// <paramref name="added"/> every part that has a picture must be an added one: the caller draws them all into one additive layer. A mask of many pieces
-    /// is for a caller with <paramref name="stencils"/> only.</summary>
-    public NativeSweep Sweep(string symbol, bool added = false, bool stencils = false)
+    /// is for a caller with <paramref name="stencils"/> only; with <paramref name="exact"/> every mask comes that way, for one of few
+    /// pieces that are letters and not a frame.</summary>
+    public NativeSweep Sweep(string symbol, bool added = false, bool stencils = false, bool exact = false)
     {
-        if (!sweeps.TryGetValue(symbol, out var s)) sweeps[symbol] = s = ReadSweep(symbol);
+        if (!sweeps.TryGetValue(symbol, out var s)) sweeps[symbol] = s = ReadSweep(symbol, exact);
         if (added && s.Parts.Exists(p => !p.Add && Array.Exists(p.Pictures, x => x.Quads.Count > 0))) Fail(symbol + ": a picture that is not added");
         if (!stencils && s.Parts.Exists(p => p.Stencil != null)) Fail(symbol + ": a mask of many pieces");
         if (!preparing) foreach (var part in s.Parts) foreach (var p in part.Pictures)
@@ -161,7 +163,7 @@ public sealed partial class NativePictures
         return s;
     }
 
-    NativeSweep ReadSweep(string symbol)
+    NativeSweep ReadSweep(string symbol, bool exact)
     {
         var s = new NativeSweep { Fps = art.Fps(movie, symbol) };
         if (Found(symbol) is not { } f || f.Scope.Read(f.Id) is not { } sym) { Fail("no symbol " + symbol); return s; }
@@ -174,7 +176,7 @@ public sealed partial class NativePictures
             if (c.Clip >= 0)
             {
                 var (shape, to) = (f.Scope.Read(c.Id), NativeArt.Matrix(c.Place));
-                bool many = shape?.Paths.Length > MostMaskPaths;
+                bool many = shape?.Paths.Length > (exact ? 0 : MostMaskPaths);
                 (mask, stencil) = (many ? null : Outline(shape, to), many ? Triangles(shape, to) : null);
                 (over, until) = (c.Depth, c.Clip);
                 continue;
@@ -203,7 +205,7 @@ public sealed partial class NativePictures
 
     /// <summary>The place and the colour a child has in each frame, up to its last, and what each adds to the colours
     /// (<see cref="NativeSweep.Part.Adds"/>).</summary>
-    static ((Transform2D, Color)[] Frames, Color[] Adds) FramesOf(LayoutSymbol.Child c, int count)
+    internal static ((Transform2D Xf, Color Mul)[] Frames, Color[] Adds) FramesOf(LayoutSymbol.Child c, int count)
     {
         var frames = new (Transform2D, Color)[Math.Min(count - 1, c.Last) + 1];
         Color[] adds = null;
@@ -281,12 +283,63 @@ public sealed partial class NativePictures
     static Vector2[] Triangles(LayoutSymbol shape, Transform2D xf)
     {
         var all = new List<Vector2>();
-        foreach (var p in shape.Paths)
+        foreach (var p in shape.Paths) Strips(Points(p), all);
+        var corners = all.ToArray();
+        for (int i = 0; i < corners.Length; i++) corners[i] = xf * corners[i];
+        return corners;
+    }
+
+    /// <summary>The triangles of an outline: it is cut at the height of each of its points, and what is inside it between two cuts are
+    /// pieces with four corners. A box that goes on below the next cut stays one. Letters are traced along their pixels, thousands of
+    /// steps each: <see cref="Geometry2D.TriangulatePolygon"/> takes tens of milliseconds for them, this a fraction of one.</summary>
+    static void Strips(Vector2[] line, List<Vector2> into)
+    {
+        var edges = new List<(Vector2 Top, Vector2 End)>(line.Length);
+        var cuts = new List<float>(line.Length);
+        for (int i = 0; i < line.Length; i++)
         {
-            var line = Points(p);
-            foreach (int i in Geometry2D.TriangulatePolygon(line)) all.Add(xf * line[i]);
+            var (a, b) = (line[i], line[i + 1 < line.Length ? i + 1 : 0]);
+            cuts.Add(a.Y);
+            if (a.Y != b.Y) edges.Add(a.Y < b.Y ? (a, b) : (b, a));
         }
-        return all.ToArray();
+        edges.Sort(static (a, b) => a.Top.Y.CompareTo(b.Top.Y));
+        cuts.Sort();
+        var here = new List<(Vector2 Top, Vector2 End)>();
+        var sides = new List<(float Up, float Down)>();
+        List<(float Left, float Right, float Top)> boxes = new(), next = new();
+        int come = 0;
+        for (int i = 0; i + 1 < cuts.Count; i++)
+        {
+            var (y, to) = (cuts[i], cuts[i + 1]);
+            if (y == to) continue;
+            for (int n = here.Count - 1; n >= 0; n--) if (here[n].End.Y <= y) here.RemoveAt(n);
+            for (; come < edges.Count && edges[come].Top.Y <= y; come++) here.Add(edges[come]);
+            sides.Clear();
+            foreach (var e in here) sides.Add((At(e, y), At(e, to)));
+            sides.Sort(static (a, b) => (a.Up + a.Down).CompareTo(b.Up + b.Down));
+            next.Clear();
+            for (int n = 0; n + 1 < sides.Count; n += 2)
+            {
+                var (l, r) = (sides[n], sides[n + 1]);
+                if (l.Up != l.Down || r.Up != r.Down) { Piece(l.Up, r.Up, y, l.Down, r.Down, to); continue; }
+                int same = boxes.Count - 1;
+                while (same >= 0 && (boxes[same].Left != l.Up || boxes[same].Right != r.Up)) same--;
+                next.Add((l.Up, r.Up, same < 0 ? y : boxes[same].Top));
+                if (same >= 0) boxes.RemoveAt(same);
+            }
+            foreach (var b in boxes) Piece(b.Left, b.Right, b.Top, b.Left, b.Right, y);
+            (boxes, next) = (next, boxes);
+        }
+        foreach (var b in boxes) Piece(b.Left, b.Right, b.Top, b.Left, b.Right, cuts[^1]);
+
+        static float At((Vector2 Top, Vector2 End) e, float y) =>
+            e.Top.X == e.End.X ? e.Top.X : e.Top.X + (e.End.X - e.Top.X) * ((y - e.Top.Y) / (e.End.Y - e.Top.Y));
+
+        void Piece(float left, float right, float top, float leftEnd, float rightEnd, float end)
+        {
+            into.Add(new Vector2(left, top)); into.Add(new Vector2(right, top)); into.Add(new Vector2(rightEnd, end));
+            into.Add(new Vector2(left, top)); into.Add(new Vector2(rightEnd, end)); into.Add(new Vector2(leftEnd, end));
+        }
     }
 
     /// <summary>A mask's shape in convex or simple pieces: the hull of its outline, which has far fewer corners than the outline's pixel

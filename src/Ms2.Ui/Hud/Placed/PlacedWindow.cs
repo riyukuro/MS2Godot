@@ -217,7 +217,7 @@ public abstract class PlacedWindow : IDrawnWindow
         if (rightHolds) { RightMoves(x - rightX, y - rightY); return; }
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
         if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { SetPressed(default); return; }
-        if (Field is { Dragging: true } f) { f.Drag(x - FieldX); return; }
+        if (held is { Dragging: true } f) { f.Drag(x - FieldStart(pressed.Part)); return; }
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
     }
@@ -237,7 +237,8 @@ public abstract class PlacedWindow : IDrawnWindow
     {
         if (OnBar(pressed)) Lists[pressed.Index].Bar.Release();
         SetPressed(default);
-        Field?.Release();
+        held?.Release();
+        held = null;
         if (!barTaken) return;
         barTaken = false;
         WindowDrop?.Invoke();
@@ -250,7 +251,8 @@ public abstract class PlacedWindow : IDrawnWindow
         MouseMove(x, y);
         (pressX, pressY) = (x, y);
         PressBegins(hover);
-        if (hover.Part != FieldPart || Field == null) EndTyping();
+        var under = FieldOf(hover.Part);
+        if (under == null || Typing != under) EndTyping();
         // a press beside an open box closes it and does nothing else; the window can still be moved with it
         if (Places.Over != int.MaxValue && !(OnBar(hover) && places.HasOver(hover.Index)) && (Places.Find(hover) is var on && (on < 0 || on < places.Over)) && CloseOver() && hover.Part != WindowPart.Bar) return;
         SetPressed(hover);
@@ -262,8 +264,8 @@ public abstract class PlacedWindow : IDrawnWindow
             case WindowPart.Down: Hold(ScrollPart.Down); break;
             case WindowPart.Thumb: Hold(ScrollPart.Thumb); break;
             case WindowPart.Track: Hold(ScrollPart.Track); break;
-            case var part when part == FieldPart && Field is { } f: f.Press(x - FieldX, ShiftDown(), Now()); break;
         }
+        if ((held = under) is { } f) f.Press(x - FieldStart(hover.Part), ShiftDown(), Now());
         void Hold(ScrollPart part)
         {
             if (!Enabled(pressed)) return;
@@ -351,7 +353,7 @@ public abstract class PlacedWindow : IDrawnWindow
     /// <summary>The wheel over a part that is no list; whether it did something there.</summary>
     protected virtual bool WheelOn(PlaceHit on, int steps) => false;
 
-    // ---- the text field, of which a window has at most one
+    // ---- the text field; a window with more than one says which part has which
 
     /// <summary>The part the field is; the window says its place as any other's.</summary>
     protected virtual int FieldPart => -1;
@@ -360,12 +362,23 @@ public abstract class PlacedWindow : IDrawnWindow
     /// <summary>Where the text begins in the window.</summary>
     protected virtual double FieldX => 0;
     public NativeTextField Field { get; private set; }
+    /// <summary>The field of a part, null where nothing is written.</summary>
+    protected virtual NativeTextField FieldOf(int part) => part == FieldPart ? Field : null;
+    protected virtual double FieldStart(int part) => FieldX;
+    /// <summary>The field the keys go to, null while they are the game's.</summary>
+    protected virtual NativeTextField Typing => Field is { Focused: true } f ? f : null;
+    NativeTextField held;       // the one the mouse was pressed in
     /// <summary>What is being composed in the field becomes text.</summary>
     public Action<NativeTextField> FinishTyping = static _ => { };
 
     public void TakeField(NativeTextField field)
     {
         Field = field;
+        Follow(field);
+    }
+    /// <summary>What is written in the field is drawn again when it changes.</summary>
+    protected void Follow(NativeTextField field)
+    {
         field.Changed += () => { Mark(PlacedMarks.Search); Typed(); };
         field.FocusChanged += _ => Mark(PlacedMarks.Search);
     }
@@ -374,7 +387,7 @@ public abstract class PlacedWindow : IDrawnWindow
     /// <summary>The keys are the game's again; what is written stays in the field.</summary>
     protected void EndTyping()
     {
-        if (Field is not { Focused: true } f) return;
+        if (Typing is not { } f) return;
         FinishTyping(f);
         f.Focus(false);
     }

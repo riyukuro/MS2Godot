@@ -4210,4 +4210,10 @@
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>システムエラー {0}</value>
   </data>
+  <data name="$s_ms2godot_login_save_name" xml:space="preserve">
+    <value>名前を保存</value>
+  </data>
+  <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
+    <value>地域名でログイン (例: userKR)</value>
+  </data>
 </root>
