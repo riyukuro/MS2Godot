@@ -49,7 +49,7 @@ public sealed class PhoneFinderWindow : PhonePlainWindow<FinderModel>
         {
             if (string.IsNullOrEmpty(text)) return;
             int high = PhoneKit.LinePitch(s);
-            area.Parts.Add(Kit.Text(name, PhoneMarkup.Text(text), s, color, middle, y + high / 2, PhoneAlign.Middle, c.W));
+            area.Parts.Add(Kit.Text(name, PhoneMarkup.Text(text), s, color, middle, y + high / 2, PhoneAlign.Middle, c.W - 2 * g));
             y += high;
         }
         Line("reward head", T(Text + "reward_count"), size, PhoneKit.White);

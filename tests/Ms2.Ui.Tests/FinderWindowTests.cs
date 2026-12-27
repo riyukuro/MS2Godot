@@ -384,6 +384,21 @@ public class FinderWindowTests
         foreach (double text in new[] { 1, 1.3, 2 }) Assert.That(Sizes(text, null).Take(4).Distinct().Count(), Is.EqualTo(1), "text " + text);
     }
 
+    /// <summary>A long heading over the week's count keeps the page's margin.</summary>
+    [Test, GameData]
+    public void ALongHeadingKeepsThePagesMargin()
+    {
+        var page = Make(true, text: 2, screen: new PhoneScreen(1280, 720, 270)).B;
+        page.Phone.Translate = static key => key.EndsWith("reward_count", StringComparison.Ordinal) ? "Ausgeräumte Dungeons der Woche" : "Go";
+        page.Phone.MarkAll();
+        page.Phone.Settle();
+        var area = page.Phone.Areas.Single(static a => a.Parts.Any(static p => p.Name == "reward head"));
+        var head = area.Parts.Single(static p => p.Name == "reward head").Box;
+        int edge = 2 * page.Phone.Kit.M.Gap;
+        Assert.That(head.X - area.Box.X, Is.GreaterThanOrEqualTo(edge - 1));
+        Assert.That(area.Box.Right - head.Right, Is.GreaterThanOrEqualTo(edge - 1));
+    }
+
     [Test, GameData]
     public void ThePageFitsEveryPhone()
     {
