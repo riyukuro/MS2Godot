@@ -64,7 +64,13 @@ public sealed partial class CashShopCanvas : PlacedCanvas
         var body = Ground(pics, Body);
         DrawPicture(back, body, Vector2.Zero);
         DrawText(back, Named(pics.Get("export_label_title"), TextField), assets.Str("$s_cashshop_title"), At(78, 19));
-        for (int i = 0; i < Math.Min(body.Texts.Count, storage.Length); i++) DrawRich(back, body.Texts[i], assets.Str(storage[i]), Vector2.Zero, shrinks: true, freely: true);
+        for (int i = 0; i < Math.Min(body.Texts.Count, storage.Length); i++)
+        {
+            var t = body.Texts[i];
+            // the global window has no line about refunds: the note may take its room
+            if (i == 1 && body.Texts.Count == 2) t = t with { Rect = t.Rect with { Size = t.Rect.Size * new Vector2(1, 2) }, Style = t.Style.Wrapped() };
+            DrawRich(back, t, assets.Str(storage[i]), Vector2.Zero, shrinks: true, freely: true);
+        }
         DrawText(back, Text(Body, "m_cash"), AchieveTexts.Group(view.Cash), Vector2.Zero);
         DrawText(back, Text(Body, "m_page"), view.Page.ToString(CultureInfo.InvariantCulture), Vector2.Zero);
         for (int i = 0; i < 2; i++)
@@ -78,6 +84,8 @@ public sealed partial class CashShopCanvas : PlacedCanvas
         double from = Math.Max(notice.Rect.Position.X, title.Rect.Position.X + TextWidth(title, s) + 10);
         DrawRich(back, notice with { Rect = Box(from, notice.Rect.Position.Y, CashShopWindow.AllX - CashShopWindow.PageX - 6 - from, notice.Rect.Size.Y) }, assets.Str("$s_cashshop_text_basket_notice"), Page, shrinks: true);
     }
+    /// <summary>The room for a tab's name: the tab's picture stands right of it.</summary>
+    static readonly Rect2 beside = Box(22, 6, 138, CashShopWindow.TabHeight - 12);
     static readonly string[] storage = ["$s_cashshop_inven_name", "$s_cashshop_inven_info", "$s_cashshop_refund"];
 
     bool Pointed(int index) => win.Hover is { Any: true } h && h.Index == index && (CashSpot)h.Part is CashSpot.Product or CashSpot.Line or CashSpot.Buy or CashSpot.ToBasket or CashSpot.Tick or CashSpot.Remove;
@@ -88,13 +96,13 @@ public sealed partial class CashShopCanvas : PlacedCanvas
         switch ((CashSpot)p.Part)
         {
             case CashSpot.Close: return new(Exit);
-            case CashSpot.Home: return new(HomeTab, "$s_cashshop_btn_home") { Selected = !view.BasketShown };
-            case CashSpot.Basket: return new(BasketTab, "$s_cashshop_btn_basket") { Selected = view.BasketShown };
+            case CashSpot.Home: return new(HomeTab, "$s_cashshop_btn_home") { Selected = !view.BasketShown, Broken = beside, Least = 1 };
+            case CashSpot.Basket: return new(BasketTab, "$s_cashshop_btn_basket") { Selected = view.BasketShown, Broken = beside, Least = 1 };
             case CashSpot.Charge: return new(Charge, "$s_cashshop_btn_cash_charge");
             case CashSpot.Before: return new(Before);
             case CashSpot.Next: return new(Next);
-            case CashSpot.All: return new(WhiteBox, "$s_cashshop_basket_select_all") { Selected = view.AllTicked, Room = Box(28, 2, CashShopWindow.AllWidth - 28, 22) };
-            case CashSpot.BuyTicked: return new(BuyAll, "$s_cashshop_basket_buy");
+            case CashSpot.All: return new(WhiteBox, "$s_cashshop_basket_select_all") { Selected = view.AllTicked, Room = Box(28, 2, CashShopWindow.AllWidth - 28, 22), Broken = Box(28, -9, CashShopWindow.AllWidth - 28, 42), Least = 0.75f };
+            case CashSpot.BuyTicked: return new(BuyAll, "$s_cashshop_basket_buy") { Broken = Box(6, 4, CashShopWindow.BuyAllWidth - 12, CashShopWindow.ChargeHeight - 8), Least = 0.6f };
             case CashSpot.Product: return new(Tile) { Part = light, State = Pointed(i) ? "over" : null };
             case CashSpot.Line: return new(Line) { Part = light, State = Pointed(i) ? "over" : null };
             case CashSpot.Buy: return new(Price);

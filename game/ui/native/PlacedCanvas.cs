@@ -39,6 +39,9 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public Rect2? Room { get; init; }
         /// <summary>The text may take several lines and is made smaller until it fits; the field is stretched with the place, its letters are not.</summary>
         public bool Wraps { get; init; }
+        /// <summary>The room for several lines, which the text takes when one line would have to be smaller there than <see cref="Least"/> of its size.</summary>
+        public Rect2? Broken { get; init; }
+        public float Least { get; init; }
         /// <summary>The one line stays where the file has it and grows both ways with the text size.</summary>
         public bool Grows { get; init; }
         /// <summary>The most width of that line, 0 for its field's.</summary>
@@ -622,6 +625,14 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         {
             var stretch = new Vector2((float)by, (float)byHeight);
             Lines(part.Layer, t with { Rect = t.Rect with { Size = t.Rect.Size * stretch } }, Words(face.Label), at + t.Rect.Position * (stretch - Vector2.One), face.Middle);
+            return;
+        }
+        if (face.Broken is { } lines && TextWidth(t, Words(face.Label)) * face.Least > lines.Size.X - 4)
+        {
+            // no word is broken: the longest one has to fit too
+            float word = Words(face.Label).Split(' ').Max(w => TextWidth(t, w)), across = lines.Size.X - 6;
+            if (word > across) t = t with { Style = t.Style.OfSize(t.Style.Size * across / word) };
+            Lines(part.Layer, t with { Rect = lines }, Words(face.Label), at, true);
             return;
         }
         if (face.Grows) { One(part.Layer, t, Words(face.Label), at, face.Most, face.Color); return; }
