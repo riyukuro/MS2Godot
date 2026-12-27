@@ -1,6 +1,5 @@
 using System;
 using Godot;
-using Ms2.Net.Replay;
 
 namespace Ms2Godot;
 
@@ -12,6 +11,9 @@ namespace Ms2Godot;
 /// </summary>
 public sealed class SequenceKeys : IDisposable
 {
+    /// <summary>The key a sequence ends with (EndOfSequence).</summary>
+    public const string EndText = "end";
+
     KeyTrack track;
     AnimationPlayer player;
     string current, before, earlierName, faded;
@@ -78,7 +80,7 @@ public sealed class SequenceKeys : IDisposable
     /// a call has replaced does not end the new one.</summary>
     public void Told(int i, in KeyEvent key)
     {
-        if (!key.Target || i < earlier || key.Text != SequenceEndClock.EndText) return;
+        if (!key.Target || i < earlier || key.Text != EndText) return;
         Ended = EndedNow = true;
         EndTime = key.Time;
         EndAgo = key.Ago;

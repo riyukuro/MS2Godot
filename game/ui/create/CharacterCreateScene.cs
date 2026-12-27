@@ -119,6 +119,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
         if (lobbySession != null) lobbySession.LobbyMap.Changed -= OnLobbyMapChanged;
         lobbySession = null;
         LeavePartDrag();
+        poseKeys.Dispose();
         if (layer != null)
         {
             GetViewport().SizeChanged -= QueueRelayout;
@@ -587,6 +588,7 @@ public partial class CharacterCreateScene : LobbyFieldScene
         base._Process(delta);
         create?.Update();
         blend.Tick(PreviewAnim, (float)delta);
+        PoseEnds();   // after the hold's step: a pose played now starts its hold with the next frame
         if (shotDir == null) return;
         frame++;
         if (resizeTo is { } to) { ResizeShots(to); return; }

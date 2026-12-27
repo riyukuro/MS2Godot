@@ -76,9 +76,9 @@ public sealed partial class AvatarView : Node
     public string EmotionState => emotion == null ? "-" : $"state {emotion.State:x} anim {emotion.Anim}";
     Movement.ActionAnims anims;
     FaceEmotion face;
-    string playing;                    // the sequence the emotion part played last ("idle" after StateIdle)
+    string playing;                    // the sequence played last ("idle" after StateIdle)
     double clock;                      // the view's own ms clock for the face
-    readonly Ms2.Net.Replay.TextKeyReader keyRead = new();
+    readonly SequenceKeys keys = new();      // the played sequence's text keys and end
 
     /// <summary>Whether the copy's weapons sit in its hands now (the weapon rig's state); false without a weapon.</summary>
     public bool WeaponsHeld => Ms2Godot.Net.EquipApplier.RigOf(copy)?.WeaponsHeld ?? false;
@@ -207,7 +207,7 @@ public sealed partial class AvatarView : Node
         // equipitem.cpp:472-480: PCBase::FUN_14166f380 for the avatar pc too); without it the face mesh shows its own default
         // texture until the first emotion
         EnsureFace(false);
-        if (anim.HasAnimation("idle")) anim.Play("idle");     // Idle_A
+        PlayIdle();     // Idle_A
         PortraitView.OwnLights(copy, PortraitView.ModelViewLightDir);
         pivot = PivotHeight(copy);
     }
@@ -348,7 +348,7 @@ public sealed partial class AvatarView : Node
                 Play = PlaySequence,
                 Face = n => face?.Play(n, false, Ms),
                 FaceRest = () => face?.ToRest(true, Ms),
-                Idle = () => { if (anim.HasAnimation("idle")) { anim.Play("idle"); playing = "idle"; } },
+                Idle = PlayIdle,
             };
         }
         emotion.Enter(row);
@@ -502,21 +502,17 @@ public sealed partial class AvatarView : Node
     double playingLength;
     int sequencePlays;
 
-    /// <summary>StatePlayInstrument::EndOfSequence (stateplayinstrumentdata.cpp:457-461): the next sequence once the playing one
-    /// stopped or went into its next pass.</summary>
+    /// <summary>The played sequence has not come to its end, or loops on (NiActorManager's target sequence is active).</summary>
+    bool Runs => !keys.Ended || playingLoops;
+
+    /// <summary>StatePlayInstrument::EndOfSequence (stateplayinstrumentdata.cpp:457-461): the next sequence at the playing one's
+    /// end, a loop's at each pass.</summary>
     void TickInstrument()
     {
-        if (!instrument.Active || anim == null || anims == null) return;
-        bool ended = !anim.IsPlaying();
-        double pos = anim.CurrentAnimationPosition;
-        if (!ended && playingLoops) ended = pos + 1e-4 < instrumentPos && instrumentPos <= playingLength + 1e-4;   // a looping pass wrapped
-        instrumentPos = pos;
-        if (!ended) return;
+        if (!instrument.Active || anim == null || anims == null || !keys.EndedNow) return;
         string next = instrument.OnEndOfSequence(1, InstrumentLevel);
         if (!string.IsNullOrEmpty(next)) PlaySequence(next, false);
     }
-
-    double instrumentPos;
 
     EmotionGroup faceGroup;
 
@@ -597,63 +593,65 @@ public sealed partial class AvatarView : Node
         {
             anims ??= Movement.ActionAnims.Body(packs, builder, md, anim, bodyDir);
             string seq = pose == 1 ? "Idle_B" : "Emotion_MusicStart_A";
-            if (PlaySequence(seq, true) != null) return;
+            if (PlaySequence(seq, true)) return;
         }
-        if (anim.HasAnimation("idle")) { anim.Play("idle"); playing = "idle"; }
+        PlayIdle();
     }
 
     /// <summary>PCBase::PlayAnimation(name, 1, bForce, false) on the avatar: the kf's own cycle, from its start; without bForce
-    /// the sequence playing now is left as it is.</summary>
-    (double, int)? PlaySequence(string name, bool force)
+    /// the sequence playing now is left as it is. False when nothing was started.</summary>
+    bool PlaySequence(string name, bool force)
     {
         string key = anims.Sequence(name);
-        if (key == null || (!force && key == playing && anim.IsPlaying())) return null;
+        if (key == null || (!force && key == playing && Runs)) return false;
         anim.Play(key);
         anim.Seek(0, true);
         playing = key;
-        keyRead.Restart();
-        anims.Kf.TryGetValue(key, out var kf);
+        keys.Begun(anim, key);
         var played = anim.GetAnimation(key);
         playingLoops = played.LoopMode == Godot.Animation.LoopModeEnum.Linear;
         playingLength = played.Length;
-        instrumentPos = 0;
         sequencePlays++;
-        return (played.Length, kf?.Cycle ?? 0);
+        return true;
     }
 
-    /// <summary>The keys the played sequence passed since the last frame, to the face (PCBase::TextKeyEvent's emo_ branch,
+    /// <summary>The keys the body threw since the last frame, to the face (PCBase::TextKeyEvent's emo_ branch,
     /// pcbase.cpp:1032-1039), as the own pc's.</summary>
     void FaceKeys()
     {
-        if (face == null || playing == null || !anim.IsPlaying() || !anims.Kf.TryGetValue(playing, out var kf) || kf.TextKeys.Count == 0) return;
-        double pos = anim.CurrentAnimationPosition;
-        bool wrap = keyRead.Backwards(pos) && anim.GetAnimation(playing)?.LoopMode == Godot.Animation.LoopModeEnum.Linear;
-        var sink = new FaceSink { Face = face, Ms = Ms };
-        keyRead.Advance(kf.TextKeys, pos, wrap, ref sink);
-    }
-
-    struct FaceSink : Ms2.Net.Replay.ITextKeySink
-    {
-        public FaceEmotion Face;
-        public long Ms;
-        public bool Key(double time, string key) { Face.TextKey(key, Ms); return true; }
+        keys.NewStep();
+        if (!keys.Any) return;
+        var told = keys.Take();
+        for (int i = 0; i < told.Length; i++)
+        {
+            if (told[i].Target) face?.TextKey(told[i].Text, Ms);
+            keys.Told(i, told[i]);
+        }
+        keys.Taken();
     }
 
     public override void _Process(double delta)
     {
         if (camera != null && zoom.Update((float)delta)) Place();
         TickSkinPreview();
-        if (emotion == null && face == null && !instrument.Active && gemKind == 0) return;
-        clock += delta * 1000;
+        bool lives = emotion != null || face != null || instrument.Active || gemKind != 0;
+        if (lives) clock += delta * 1000;
+        FaceKeys();                    // the callbacks of the body's animation come before its update
+        if (!lives) return;
         face?.Tick(Ms);                // the face before the states, as PCBase::vfunc_53
-        emotion?.Tick(delta);
-        FaceKeys();
+        emotion?.Tick(keys.EndedNow);
         TickInstrument();
         TickGem();
     }
 
+    public override void _EnterTree()
+    {
+        if (anim != null && playing != null) keys.Begun(anim, playing, goesOn: true);
+    }
+
     public override void _ExitTree()
     {
+        keys.Dispose();
         if (me != null) { me.Changed -= Redress; me = null; }
         if (live != null) { live.OwnGemHiddenChanged -= Redress; live = null; }
         EndSkinPreview();

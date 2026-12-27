@@ -15,8 +15,8 @@ namespace Ms2Godot.Net;
 /// SetModelPath), the kfm of that name in the effect pack with its nif beside it, at the reactor's position (vfunc_19)
 /// and rotation (vfunc_21, Euler XYZ degrees);</item>
 /// <item>each tick the head of the reactor's animation queue is played (FUN_140b791a0, PlayAnimation(head, 1.0, false));
-/// a kf plays with its sequence's own cycle type, and the end of a sequence pops the head when it is the playing one
-/// (EndOfSequence @0x140b7a1b0); a head with no kf in the data stays the head;</item>
+/// a kf plays with its sequence's own cycle type, and each "end" key, a loop's on every pass too, pops the head when it is the
+/// playing one (EndOfSequence @0x140b7a1b0); a head with no kf in the data stays the head;</item>
 /// <item>the data's connected effect is on while the own character is in the reactor's player set
 /// (UpdateConnectedEffect @0x140b79330: AddEffect @0x140b78ef0 at pos + (0, 0, 1) with the reactor's rotation, scale 1;
 /// RemoveEffect @0x140b79120), and goes with the reactor;</item>
@@ -40,6 +40,7 @@ public partial class ReactorLayer : Node3D, IKeepsFieldEffects
     {
         public FieldReactors.Reactor R; public Node3D Root; public AnimationPlayer Player; public Model Model;
         public string Playing;
+        public KeyTrack Keys;   // what Player threw, null without one
         public int Effect; public bool EffectOn;
     }
 
@@ -101,7 +102,7 @@ public partial class ReactorLayer : Node3D, IKeepsFieldEffects
                 if (packs.Exists(EffectArchive, entry))
                 {
                     var kf = KfAnimation.Read(mb.Spec, packs.Read(EffectArchive, entry), seq.Name).On(m.Data, m.Kfm.Root);
-                    var anim = ClipCache.Build(kf, m.Data);
+                    var anim = ClipCache.Tell(ClipCache.Build(kf, m.Data), kf);
                     a = (anim, new StringName("r" + seq.Id));
                 }
             }
@@ -126,7 +127,7 @@ public partial class ReactorLayer : Node3D, IKeepsFieldEffects
             root.AddChild(visual);
             FreeControllers.PlayOn(visual, packs, mb.Spec, EffectArchive, i.Model.Folder, i.Model.Nif, i.Model.Kfm, i.Model.Data);
             i.Player = visual.GetNodeOrNull<AnimationPlayer>(PlayerPath);
-            if (i.Player != null) i.Player.AnimationFinished += _ => Finished(i);
+            if (i.Player != null) i.Keys = new KeyTrack(i.Player);
         }
         else NoModel++;
         AddChild(root);
@@ -143,6 +144,7 @@ public partial class ReactorLayer : Node3D, IKeepsFieldEffects
         r.HasEntity = false;
         r.ClearHighlight();
         EffectOff(i);
+        i.Keys?.Dispose();
         i.Root.QueueFree();
     }
 
@@ -155,7 +157,11 @@ public partial class ReactorLayer : Node3D, IKeepsFieldEffects
 
     public override void _Process(double delta)
     {
-        foreach (var i in inst.Values) Tick(i);
+        foreach (var i in inst.Values)
+        {
+            if (i.Keys is { Any: true }) TakeKeys(i);
+            Tick(i);
+        }
     }
 
     void Tick(Inst i)
@@ -194,10 +200,11 @@ public partial class ReactorLayer : Node3D, IKeepsFieldEffects
         foreach (var i in inst.Values) EffectOff(i);
     }
 
-    /// <summary>EndOfSequence: the playing sequence ended.</summary>
-    void Finished(Inst i)
+    /// <summary>EndOfSequence for each "end" key of the playing sequence.</summary>
+    static void TakeKeys(Inst i)
     {
-        if (i.Playing != null) i.R.EndOfSequence(i.Playing);
+        foreach (var key in i.Keys.Take())
+            if (key.Text == SequenceKeys.EndText) i.R.EndOfSequence(i.Playing);
     }
 
     /// <summary>The reactor's model root and playing animation (tests).</summary>
