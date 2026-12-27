@@ -33,6 +33,8 @@ namespace Ms2Godot.Net;
 ///              donation dialog (donate: after its interact object, interact:10001313 on map 2000422 with quest 93000071 started), the bag closed, the dialog's button pressed; checks: they are listed, only
 ///              they leave the bag, the question comes for the rank 4 item only, every result row has its icon after the server's packets and
 ///              a while later. Shots.
+/// smalltalk:quest  the small npc talk of an active quest, with no npc in reach; checks: it opens, a press of the talk key shows the
+///              next line and nothing more, and presses past the last line close it. A shot of the second line.
 /// guidesummary:shown|gone  the guide pane's summary panel is drawn or not now (whatever its frame); a shot.
 /// </summary>
 public partial class LiveSession
@@ -48,6 +50,7 @@ public partial class LiveSession
         if (step.StartsWith("sysshop:", StringComparison.Ordinal)) { await SysShopStep(step, hud, frames, until, shot, check); return true; }
         if (step.StartsWith("displayimage:", StringComparison.Ordinal)) { await DisplayImageStep(step, hud, frames, until, shot, check); return true; }
         if (step.StartsWith("trigger:", StringComparison.Ordinal)) { await TriggerStep(step, hud, frames, until, shot, check); return true; }
+        if (step.StartsWith("smalltalk:", StringComparison.Ordinal)) { await SmallTalkStep(step, frames, until, shot, check); return true; }
         if (step.StartsWith("guidesummary:", StringComparison.Ordinal))
         {
             bool want = step == "guidesummary:shown";

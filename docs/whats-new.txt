@@ -53,6 +53,8 @@ en: The tutorial's guides are no longer empty in a language your game files do n
 ko: \uAC8C\uC784 \uD30C\uC77C\uC5D0 \uC5C6\uB294 \uC5B8\uC5B4\uB97C \uC120\uD0DD\uD574\uB3C4 \uD29C\uD1A0\uB9AC\uC5BC \uC548\uB0B4\uAC00 \uBE44\uC5B4 \uC788\uC9C0 \uC54A\uACE0 \uC601\uC5B4\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: A small npc talk that begins just as another one closes is no longer lost, and an event popup opened again waits for the talk that shows.
 ko: \uC791\uC740 NPC \uB300\uD654\uAC00 \uB2EB\uD788\uB294 \uC21C\uAC04 \uC2DC\uC791\uB41C \uB2E4\uC74C \uB300\uD654\uAC00 \uC0AC\uB77C\uC9C0\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC5F0 \uC774\uBCA4\uD2B8 \uCC3D\uC740 \uD45C\uC2DC \uC911\uC778 \uB300\uD654\uAC00 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 \uAE30\uB2E4\uB9BD\uB2C8\uB2E4.
+en: The talk key goes on to the next line of a small npc talk also when no npc stands in front of you.
+ko: \uC791\uC740 NPC \uB300\uD654\uCC3D\uC740 \uC55E\uC5D0 NPC\uAC00 \uC5C6\uC5B4\uB3C4 \uB300\uD654 \uD0A4\uB85C \uB2E4\uC74C \uB300\uC0AC\uB85C \uB118\uC5B4\uAC11\uB2C8\uB2E4.
 en: Streamer mode switched while a small talk, a wedding popup or a chapter page shows hides the player's name in it at once.
 ko: \uC791\uC740 \uB300\uD654, \uACB0\uD63C\uC2DD \uCC3D, \uCC55\uD130 \uD654\uBA74\uC774 \uB5A0 \uC788\uC744 \uB54C \uC2A4\uD2B8\uB9AC\uBA38 \uBAA8\uB4DC\uB97C \uCF1C\uBA74 \uADF8 \uC548\uC758 \uC774\uB984\uC774 \uBC14\uB85C \uAC00\uB824\uC9D1\uB2C8\uB2E4.
 en: Read notices aloud: announcements, the scrolling line, gifts and notes of bosses are read too.

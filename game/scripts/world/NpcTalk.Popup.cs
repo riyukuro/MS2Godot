@@ -178,4 +178,19 @@ public sealed partial class NpcTalk
     {
         if (PopupOpen) popup.Key(key);
     }
+
+    /// <summary>A press of the talk key (0x493e2). vfunc_13 of the open popup reads it by itself (uipopupnpctalkdialog.cpp:202), whatever
+    /// the field's current action is, and does not take it: with no npc in reach it goes on to the next line all the same. A popup
+    /// that is not drawn gets no key, and neither does one under a cut scene or the page of a chapter.</summary>
+    public void PopupTalkKey()
+    {
+        if (!PopupOpen || !MovieDialog.IsViewShown(popupMovie) || MovieLayerHost.Layers.InCutScene) return;
+        if (GetTree()?.CurrentScene is Ms2Godot.Ui.HudScene { ChapterBookUp: true }) return;
+        PopupKey(PopupNpcTalkController.PopupKey.Talk);
+    }
+
+#if MS2_TESTHOOKS
+    /// <summary>The line the open popup shows, -1 without one (live steps).</summary>
+    public int PopupLineScripted => PopupOpen ? popup.LineIndex : -1;
+#endif
 }
