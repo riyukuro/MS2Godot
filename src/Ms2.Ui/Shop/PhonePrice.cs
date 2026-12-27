@@ -16,13 +16,12 @@ static class PhonePrice
     {
         if (line.Count == 0) return right;
         var runs = line.Select(r => struck || color != PhoneKit.White ? r with { Color = color } : r).ToArray();
-        double Wide() => runs.Sum(r => r.Icon != null ? kit.SignWidth(r.Icon, size) + PhoneKit.SignGap(size) : kit.Advance(r.Text, size));
-        while (size > kit.M.Least && Wide() > room) size--;
-        int pitch = PhoneKit.LinePitch(size), from = right - (int)Math.Ceiling(Wide());
+        while (size > kit.M.Least && kit.Wide(runs, size) > room) size--;
+        int pitch = PhoneKit.LinePitch(size), from = right - (int)Math.Ceiling(kit.Wide(runs, size));
         var drawn = kit.Line("price", runs, size, from, middle - pitch / 2, pitch);
         into.Icons.AddRange(drawn.Icons);
         into.Texts.AddRange(drawn.Texts);
-        if (struck) into.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(from + kit.M.S(2), middle - kit.M.S(2), Math.Max(1, right - from - kit.M.S(9)), Math.Max(2, kit.M.S(3))), color));
+        if (struck) kit.Strike(into, from, right, middle, color);
         return from;
     }
 

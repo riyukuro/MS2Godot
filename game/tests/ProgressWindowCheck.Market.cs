@@ -176,6 +176,10 @@ sealed class MarketCase : ProgressCase
         if (Has(MeratMarketView.Designers))
         {
             Tab(MeratMarketView.Designers);
+            await D.Frames(3);
+            NewSellersAnswer();
+            await D.Seconds(0.5);
+            await D.Look("designs-new");
             await PickList();
             Answer(1, designs: true);
             await D.Seconds(0.5);
@@ -249,6 +253,15 @@ sealed class MarketCase : ProgressCase
         session.MeratHeld.Apply(b);
     }
 
+    /// <summary>The designers' first page when only the lower board has something.</summary>
+    void NewSellersAnswer()
+    {
+        var b = new MeretMarketBrowse { Mode = 0x66 };
+        for (int i = 0; i < 3; i++) b.Products.Add(Design(8000 + i, things[i], "New shirt " + i, static u => u.HomeCategory = 2));
+        session.MeratHeld.Apply(b);
+        C.BuildItemList(3);
+    }
+
     void SetsAnswer()
     {
         long now = session.ServerTime, day = 86400;
@@ -281,6 +294,7 @@ sealed class MarketCase : ProgressCase
     {
         var w = (MeratMarketWindow)window;
         Tab(MeratMarketView.Blue);
+        await D.Frames(3);      // the page asks first, then it is answered
         Answer(1);
         await D.Frames(5);
         D.Check(w.View.Page.ShownCount == 18, $"a page has 18 offers, not {w.View.Page.ShownCount}");
@@ -338,6 +352,7 @@ sealed class MarketCase : ProgressCase
         var page = (PhoneMeratMarketWindow)window;
         var v = page.View;
         Tab(MeratMarketView.Blue);
+        await D.Frames(3);      // the page asks first, then it is answered
         Answer(1);
         await D.Frames(5);
         D.Sent.Clear();

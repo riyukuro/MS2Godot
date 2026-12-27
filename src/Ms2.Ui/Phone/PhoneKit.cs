@@ -466,6 +466,13 @@ public sealed class PhoneKit
     public int SignWidth(string icon, int size) => (int)Math.Round(SignHeight(size) * Shape(icon));
     public static int SignGap(int size) => Math.Max(4, size / 5);
 
+    /// <summary>The room of a line's letters and pictures.</summary>
+    public double Wide(IEnumerable<PhoneRun> runs, int size) => runs.Sum(r => r.Icon != null ? SignWidth(r.Icon, size) + SignGap(size) : Advance(r.Text, size));
+
+    /// <summary>Strikes a line through that begins at <paramref name="from"/> and whose room ends at <paramref name="to"/>.</summary>
+    public void Strike(PhonePart line, int from, int to, int middle, uint color) =>
+        line.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(from + M.S(2), middle - M.S(2), Math.Max(1, to - from - M.S(9)), Math.Max(2, M.S(3))), color));
+
     /// <summary>One wrapped line of a text, its first letter at <paramref name="x"/>, in a row of <paramref name="pitch"/> from <paramref name="y"/>.</summary>
     public PhonePart Line(string name, PhoneRun[] runs, int size, int x, int y, int pitch)
     {

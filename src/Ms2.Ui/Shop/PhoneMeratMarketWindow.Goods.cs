@@ -145,7 +145,7 @@ public sealed partial class PhoneMeratMarketWindow
         if (r.Ground.Length > 0) board.Icons.Add(new PhoneIcon(r.Banner ? r.Ground : Boards + r.Ground, board.Box));
         else if (r.Icon.Length > 0) board.Icons.Add(new PhoneIcon(r.Icon, new PhoneRect(board.Box.X + (wide - high) / 2, board.Box.Y, high, high)));
         goods.List.Parts.Add(board);
-        string name = r.Name.Length > 0 ? PhoneMarkup.Text(r.Name) : r.Ground.Length > 0 ? "" : TipName(r);
+        string name = r.Name.Length > 0 ? PhoneMarkup.Text(r.Name) : TipName(r);
         int x = board.Box.Right + 2 * g, right = box.Right - M.TextMargin, room = right - x, line = M.S(52), y = box.Y + g;
         double tag = Kit.Put(card, Tag(r), M.S(36), PhoneKit.Yellow, right, y + line / 2, room * 0.3, align: PhoneAlign.Right);
         if (name.Length > 0)
@@ -171,11 +171,17 @@ public sealed partial class PhoneMeratMarketWindow
 
     static string DrawLabel(MarketRow r) => r.Kind == 2 ? "$s_meratmarket_text_random_payback_check" : "$s_meratmarket_text_random_sale_check";
 
-    /// <summary>The offers of the home bring no name, it stands in their picture; one without a picture gets the name of its thing.</summary>
+    /// <summary>The offers of the home bring no name: it stands in their picture, or nowhere when that is a plain ground. A row tells the name of the thing.</summary>
     string TipName(MarketRow r)
     {
-        if (View.OfferTip(r) is not IReadOnlyDictionary<string, object> tip) return "";
-        return tip.TryGetValue("itemName", out object name) ? PhoneMarkup.Text(ItemTooltipLayout.Text(name)) : "";
+        return TipOf(r) is { } tip && tip.TryGetValue("itemName", out object name) ? PhoneMarkup.Text(ItemTooltipLayout.Text(name)) : "";
+    }
+
+    /// <summary>The tooltip of an offer's own thing, also when it is compared with a worn one.</summary>
+    IReadOnlyDictionary<string, object> TipOf(MarketRow r)
+    {
+        if (View.OfferTip(r) is not IReadOnlyDictionary<string, object> tip) return null;
+        return ItemTooltipLayout.Text(tip.TryGetValue("tooltip", out object how) ? how : null) == "export_common_tooltip_tooltipCompare" ? ItemTooltipLayout.Map(tip, "rhsTooltip") : tip;
     }
 
     void AddLine(MarketRow r, PhoneRect box)

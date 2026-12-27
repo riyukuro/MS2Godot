@@ -113,6 +113,29 @@ public class MeratMarketPageTests
         Assert.That((r.Bills, r.Sent.Count), Is.EqualTo((0, 0)));
     }
 
+    /// <summary>The home's offers bring no name: a phone's row takes it from the thing, worn ones too, and the price before a sale is struck through on both pages.</summary>
+    [Test, GameData]
+    public void AHomeRowOfAPhoneTellsWhatItSells([Values] bool compared)
+    {
+        var r = new MeratBuyWindowTests.Rig(true, g => (g[0].Price, g[0].SalePrice) = (130, 100));
+        var own = new Dictionary<string, object> { ["tooltip"] = "export_common_tooltip_tooltipItem", ["itemName"] = "A capsule" };
+        r.View.OfferTip = _ => compared ? new Dictionary<string, object> { ["tooltip"] = "export_common_tooltip_tooltipCompare", ["rhsTooltip"] = own } : own;
+        r.Home(); r.Market.Run(0.5);
+        var row = r.View.Page.At(0);
+        Assert.That(row.Name, Is.Empty, "the client gives none");
+        Assert.That(Struck("offer " + row.Oid, "130", "A capsule"));
+        r.Market.Tap("offer " + row.Oid); r.Market.Run(0.5);
+        Assert.That(Struck("offer line 0", "130"));
+        Assert.That(!Struck("offer line 1", "A capsule"), "nothing else is");
+
+        bool Struck(string name, params string[] texts)
+        {
+            if (r.Market.Page.Areas.SelectMany(r.Market.Parts).FirstOrDefault(p => p.Name == name) is not { } part) return false;
+            foreach (string s in texts) Assert.That(part.Texts.Select(t => t.Text).Append(part.Label), Has.Some.Contains(s));
+            return part.Icons.Any(i => i.Name == PhoneIcon.Fill && i.Box.H < 8);
+        }
+    }
+
     /// <summary>An offer with a draw is drawn before it is sold where the draw exists; the global client has none and sells it for its price.</summary>
     [Test, GameData]
     public void AnOfferWithADrawIsSoldForItsPriceWhereThereIsNoDraw([Values] bool phone, [Values] bool global, [Values(7, 8)] int type)

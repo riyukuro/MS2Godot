@@ -179,9 +179,8 @@ public sealed partial class PhoneMeratMarketWindow
         var r = chosen;
         Sheet.Clear();
         if (r == null) { (Sheet.Nothing, Sheet.Empty) = (true, T("$s_ms2godot_bag_choose")); BuildSheet(offer, Sheet); return; }
-        if (View.OfferTip(r) is IReadOnlyDictionary<string, object> tip)
+        if (TipOf(r) is { } tip)
         {
-            if (ItemTooltipLayout.Text(tip.TryGetValue("tooltip", out object how) ? how : null) == "export_common_tooltip_tooltipCompare") tip = ItemTooltipLayout.Map(tip, "rhsTooltip");
             if (tip.ContainsKey("itemName")) ItemSheet.Fill(Sheet, tip, "", "");
             else if (tip.TryGetValue("text", out var text)) foreach (var line in PhoneMarkup.Titled(text as string ?? "", PhoneKit.White)) Sheet.Lines.Add(line);
         }
@@ -224,7 +223,7 @@ public sealed partial class PhoneMeratMarketWindow
             var (coin, text) = PhonePrice.Of(second ? r.SalePrice2 : r.SalePrice, Kit);
             return new(name, Btn("buy") + "  " + text, () => View.PickBuy(r, second), why, coin, PhoneLook.Yellow, Key: BuyKey(r, second));
         }
-        static PhoneLine Before(string html) => new(PhoneLineKind.Small, PhoneMarkup.Paragraphs(html, PhoneKit.Quiet) is { Count: > 0 } lines ? lines[0] : []);
+        static PhoneLine Before(string html) => new(PhoneLineKind.Small, PhoneMarkup.Paragraphs(html, PhoneKit.Quiet) is { Count: > 0 } lines ? lines[0] : []) { Struck = true };
     }
 
     /// <summary>What a press on a price is for: when it changes under the finger, the press does nothing.</summary>
