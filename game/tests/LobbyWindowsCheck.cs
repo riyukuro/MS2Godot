@@ -83,13 +83,13 @@ public partial class LobbyWindowsDriver : WindowDriver
     {
         if (BesideText.Match(fault) is not { Success: true } m) return false;
         double N(int i) => double.Parse(m.Groups[i].Value, System.Globalization.CultureInfo.InvariantCulture);
-        bool date = m.Groups["date"].Success;
-        return Math.Abs(N(1) - N(5)) <= 1 && (date ? N(6) - N(2) is > 4 and <= 8 : Math.Abs(N(2) - N(6)) <= 1)
+        bool above = m.Groups["above"].Success;      // the row's ring and a job's picture also stand over the text's top
+        return Math.Abs(N(1) - N(5)) <= 1 && (above ? N(6) - N(2) is >= -1 and <= 8 : Math.Abs(N(2) - N(6)) <= 1)
             && N(3) - N(7) is > -1 and <= 8 && N(4) - N(8) is > 4 and <= 8;
     }
 
     static readonly System.Text.RegularExpressions.Regex BesideText = new(
-        @"^(?:(?:create.*: looks / item name|create.*: options / label places|job.*: jobs / name) "".*"":|(?<date>list.*: characters / row \d+:)) "
+        @"^(?:(?:create.*: looks / item name|create.*: options / label places) "".*"":|(?<above>job.*: jobs / name "".*"":|list.*: characters / row \d+:)) "
         + @""".*"" is drawn at \(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\), not at \(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)");
 
     /// <summary>The ring of the chosen gender's button ends in the gap over the list.</summary>
