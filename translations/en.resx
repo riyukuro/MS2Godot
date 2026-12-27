@@ -1527,6 +1527,15 @@ Try to connect all the same?</value>
     <value>No folder chosen.</value>
     <comment>Server page and start screen: why a folder of game files cannot be used.</comment>
   </data>
+  <data name="$s_ms2godot_server_files_beside" xml:space="preserve">
+    <value>These game files were found beside the game. Press Start to use them, or choose another folder.</value>
+    <comment>Start screen, first start: under the folder the game found by itself. The other words of that screen are English in every language.</comment>
+  </data>
+  <data name="$s_ms2godot_server_files_instead" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The folder you chose before cannot be used now: {0}
+These game files were found beside the game. Press Start to use them until it is back, or choose another folder.</value>
+    <comment>Start screen: under the folder the game found by itself. {0} is the path of the folder. The other words of that screen are English in every language.</comment>
+  </data>
   <data name="$s_ms2godot_server_files_gone" xml:space="preserve">
     <value>The folder does not exist.</value>
     <comment>Server page and start screen: why a folder of game files cannot be used.</comment>

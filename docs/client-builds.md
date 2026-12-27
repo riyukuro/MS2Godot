@@ -9,11 +9,17 @@ Each release holds one archive per platform and `SHA256SUMS.txt`:
 - `MS2Godot-<commit>-linux-x86_64.tar.xz`
 - `MS2Godot-<commit>-windows-x86_64.zip`
 
-The archives hold no game files. You need your own KMS2, GMS2 or CMS2 (Chinese) client: on the first run the setup screen asks for
-its `Data` folder and saves it in `settings.cfg` in the game's user folder
+The archives hold no game files. You need your own KMS2, GMS2 or CMS2 (Chinese) client. Put its `Data` folder beside the game's
+executable, or unpack the build into the client's own folder beside `Data`, and the game finds it: the setup screen of the first run
+names the folder, and *Start* uses it. It is not written down, so the game can be moved together with it. Otherwise the setup screen
+asks for the `Data` folder and saves it in `settings.cfg` in the game's user folder
 (`~/.local/share/godot/app_userdata/MS2Godot` on Linux, `%APPDATA%\Godot\app_userdata\MS2Godot` on Windows). niftools
 `nif.xml` is bundled in the `nifxml/` folder beside the executable. The environment variables `MS2_DATA` and
 `MS2_NIFXML` override them.
+
+The game files of a start are the first of: the folder of the server it goes on to (below), `MS2_DATA`, `res://local.cfg` (source
+checkouts), the folder in `settings.cfg` when it can be used, a usable `Data` folder beside the executable. The editor and the phone
+builds do not look beside the executable.
 
 A saved server can have its own game files, for servers of another game version: choose the folder in the server's **Game Files**
 row (Add or Edit in the server list). Connecting to it starts the client again with that folder, for this run only, and goes on to the
