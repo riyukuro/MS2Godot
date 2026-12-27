@@ -98,12 +98,15 @@ sealed class CashCase : ProgressCase
         await D.Click(CashSpot.ToBasket, 2);
         D.Check(asked == 1, $"the basket asks once, not {asked} times");
         D.Nothing("buying asks for nothing before the bill");
-        // the two presses are some frames apart, which on a large screen without a graphics card is longer than a double click
-        var time = w.Now;
-        w.Now = static () => 1000;
-        await D.Click(CashSpot.Slot, 0, times: 2);
-        w.Now = time;
-        D.Check(asked == 2, $"a double click asks to take a thing out of the storage: {asked}");
+        if (w.View.Storage.Count > 0)      // the global version never fills its storage
+        {
+            // the two presses are some frames apart, which on a large screen without a graphics card is longer than a double click
+            var time = w.Now;
+            w.Now = static () => 1000;
+            await D.Click(CashSpot.Slot, 0, times: 2);
+            w.Now = time;
+            D.Check(asked == 2, $"a double click asks to take a thing out of the storage: {asked}");
+        }
         await D.Click(CashSpot.Basket);
         await D.Seconds(0.3);
         bills = 0;

@@ -71,8 +71,9 @@ sealed class MarketCase : ProgressCase
                 m.Type = n switch { 1 => 7, 2 => 8, 3 => 6, _ => 1 };
                 m.Name = D.Field<UiModel>("hudModel").Tables.ItemName(things[n]);
                 if (n == 1) m.Text160 = "https://example.invalid/";
+                if (n == 2) m.RandomRate = 30;
                 if (n == 3) (m.StartDate, m.EndDate, m.RandomSaleEnd) = (now - day, now + day, now + 3 * 3600);
-                if (n == 4) (m.SaleTag, m.SalePrice) = (4, 900);
+                if (n == 4) (m.SaleTag, m.SalePrice, m.Currency) = (4, 900, 3);   // sold in both moneys
                 if (n == 5) m.EndDate = now - 5;
             }));
         }
@@ -118,14 +119,18 @@ sealed class MarketCase : ProgressCase
                         case 5: (m.AchievementId, m.AchievementRank) = (21000001, 1); break;
                         case 6: (m.HasPoint, m.Point) = (true, 30); break;
                         case 7: m.JobFlags = 1 << 11; break;
-                        case 8: m.Quantity = 25; break;
-                        case 9: m.PcCafe = 1; break;
+                        case 8: (m.Quantity, m.Currency) = (25, 3); break;
+                        case 9: (m.PcCafe, m.Currency) = (1, 2); break;
                         case 10: m.Price = m.SalePrice = 123456789; break;
+                        case 11: m.Name = string.Join(" ", Enumerable.Repeat(m.Name, 6)); break;   // longer than any tile
                     }
                 }));
         }
+        if (tiles > 90) (b.Total, b.Count) = (tiles, tiles);
+        latest = b;
         session.MeratHeld.Apply(b);
     }
+    MeretMarketBrowse latest;
 
     void Tab(int tab) { if (View != null) View.PickTab(tab); else C.Host.Invoke(C.Host.Entity, "changeTab", tab); }
     /// <summary>A search over all shops: an answer nobody asked for is not shown.</summary>
@@ -158,6 +163,12 @@ sealed class MarketCase : ProgressCase
             }
         }
         await D.Look("home");
+        if (View != null && !ProgressWindowCheck.Beside)
+        {
+            View.PickPage(1);
+            await D.Seconds(0.5);
+            await D.Look("home-2");   // with the offer in two moneys
+        }
         Tab(MeratMarketView.Blue);
         await D.Seconds(0.5);
         await D.Look("shop-best");
@@ -168,6 +179,11 @@ sealed class MarketCase : ProgressCase
         Answer(1, tiles: 5);
         await D.Seconds(0.5);
         await D.Look("shop-few");
+        Answer(1, tiles: 0);
+        await D.Seconds(0.3);
+        await D.Look("shop-none");
+        Answer(1, tiles: 200);
+        await D.Costs("the same 200 offers once more", () => session.MeratHeld.Apply(latest));
         Answer(1);
         await D.Seconds(0.3);
         if (D.Page == null)
