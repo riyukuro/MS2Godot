@@ -48,6 +48,7 @@ sealed class DailyCase : TableCase
 {
     public override string MovieField => "dailyMissionMovie";
     public override string ControllerField => "dailyMission";
+    public override string OwnWord => "$s_dailymission_title";
     // both versions' tables have the window switched off
     public override void Prepare()
     {
@@ -394,13 +395,13 @@ sealed class GuideCase : TableCase
     public override void Prepare() => Guides(40, 60);
     public override void Open() => D.Call("OpenLevelUpGuide");
     public override Type Page => typeof(PhoneLevelUpGuideWindow);
-    /// <summary>One name of the global data; with a 4K window the movie has it on one line too.</summary>
+    /// <summary>One name of the global data; only a window at about its own size has it on two lines in the movie, a larger one on one line too.</summary>
     const string Early = "The Fire Dragon";
     public override IEnumerable<Godot.Rect2> EarlyBreaks
     {
         get
         {
-            if (D.Window is not LevelUpGuideWindow w) yield break;
+            if (D.Window is not LevelUpGuideWindow w || D.Drawn >= 1.1f) yield break;
             const double LabelWide = 108, LabelHigh = 42;
             for (int i = 0; i < w.View.Contents.Count; i++)
                 if (w.View.Contents[i].Label == Early)
@@ -584,7 +585,7 @@ sealed class PackageCase : TableCase
         if (own.Count > 2) state.Rewards(own, 3);
         var ids = own.Count > 2 ? own : Quests.CollectType3QuestsByGuideType(2).Where(q => q.Conditions.Count > 0).Take(8).Select(q => q.Id).ToList();
         Godot.GD.Print($"   the package has {ids.Count} quests, {own.Count} of its own: {string.Join(" ", ids)}");
-        // the boxes of the package have no list of what is in them: some of the guide's event, which have one, stand beside them
+        // the movie does not tell what is in the boxes of the package: some of the guide's event, of which it does, stand beside them
         var levels = ids.Select(id => Level(Quests.Quest(id))).ToHashSet();
         foreach (var q in Quests.CollectType3QuestsByGuideType(2))
         {
@@ -600,6 +601,16 @@ sealed class PackageCase : TableCase
         D.Set("levelUpPackageShot", rule);
     }
     public override void Open() => D.Call("OpenLevelUpPackage");
+    /// <summary>The title and the items of a box whose items the movie does not tell.</summary>
+    public override IEnumerable<Godot.Rect2> OwnParts
+    {
+        get
+        {
+            if (D.Window is not LevelUpPackageWindow { View: { Items.Count: > 0 } v }) yield break;
+            if (Enumerable.Range(0, v.Path.Count).Any(i => v.Path[i].Goal == v.Chosen && v.Path[i].Reward?.Item?.Data.FunctionArgs.Count == 0))
+                yield return new(40, 236, (float)LevelUpPackageWindow.W - 80, 104);
+        }
+    }
     public override Type Page => typeof(PhoneLevelUpPackageWindow);
     LevelUpPackageController C => (LevelUpPackageController)D.Controller;
     bool listening;
@@ -663,6 +674,14 @@ sealed class DictionaryCase : TableCase
     public override Type Page => typeof(PhoneGameDictionaryWindow);
     GameDictionaryController C => (GameDictionaryController)D.Controller;
     static readonly string[] tabs = ["all", "npcs", "monsters", "items"];
+    public override Action<double> Roll => part =>
+    {
+        if (D.Window is GameDictionaryWindow w) { if (w.List.Bar.MoveTo((int)(part * w.List.Bar.Last))) w.MarkAll(); return; }
+        // the wheel's way through the page: a notch moves it by some rows
+        if (D.Page is not PhoneGameDictionaryWindow page) return;
+        var list = page.List.List;
+        page.Wheel(list.View.X + list.View.W / 2, list.View.Y + list.View.H / 2, part * list.Scroll.Max > list.Scroll.Offset ? -3 : 3);
+    };
 
     public override async Task Pictures()
     {
@@ -774,6 +793,12 @@ sealed class FishingCase : TableCase
     public override void Open()
     {
         if (D.Field<FishingBookController>("fishingBook") == null) { D.Call("FishingBookSide"); D.Field<FishingBookController>("fishingBook").Data.Apply(new FishingMessage.List(offline), true); }
+        // one new fish of the first habitat and one of the second: closing the book forgets that they are new
+        var book = D.Field<FishingBookController>("fishingBook");
+        var fish = Model.Tables.Fish;
+        foreach (int habitat in new[] { 0, 1 })
+            if (fish.IdsByHabitat(habitat, true).OrderBy(id => fish.Get(id).Mastery).ThenBy(id => fish.Get(id).Rank).Skip(2).FirstOrDefault(id => book.Data.Find(id) != null) is > 0 and var id)
+                book.Data.Find(id).IsNew = true;
         D.Call("OpenFishingBook");
     }
 
