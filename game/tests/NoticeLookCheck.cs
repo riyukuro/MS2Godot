@@ -327,8 +327,8 @@ public partial class NoticeLookDriver : Node
         if (name.StartsWith("emergency-text")) off = [off[0], off[1], off[2], Math.Max(0, off[3])];
         // the movie's notes keep the plain size's width and height too
         if (name.StartsWith("note-") && name.Contains("-text")) off = [off[0], off[1], Math.Min(0, off[2]), Math.Min(0, off[3])];
-        // the side talk grows upwards with a longer text; the movie's balloon keeps the height of the plain size
-        if (name.StartsWith("side-talk-long-text")) off = [off[0], Math.Max(0, off[1]), off[2], off[3]];
+        // the side talk and the field war's note grow upwards with a larger text; the movie's keep the height of the plain size
+        if (name.StartsWith("side-talk-long-text") || name.StartsWith("side-war-text")) off = [off[0], Math.Max(0, off[1]), off[2], off[3]];
         // almost gone, and faded twice by the movie's view (see EdgesOnly): what is left of it is too faint to have an edge
         if (name == "side-talk-190" && apart == 0) off = [0, 0, 0, 0];
         // the movie cuts the long title at its field, between two words where it can: ours is smaller and fills the field, which has the
