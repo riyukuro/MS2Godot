@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// (m_guideBar) the mission point quests (guide type 5) and the mission point gauge (m_missionPoint) the points reached
 /// against the highest step. The dialog object is kept between opens (the auto open flag carries over).
 /// </summary>
-public sealed class DailyMissionController : UiController
+public sealed partial class DailyMissionController : UiController
 {
     public override string TypeName => "DailyMissionDialog";      // GetTypeName (@0x140bff660)
     public override string Movie => "uidailymissiondialog";
@@ -82,6 +82,7 @@ public sealed class DailyMissionController : UiController
     /// </summary>
     public void Update()
     {
+        claims.Expire();
         if (IsClosed || Pending == 0) return;
         int p = Pending;
         pass = Snapshot.Of(State);
@@ -145,6 +146,7 @@ public sealed class DailyMissionController : UiController
     /// </summary>
     public void OnQuestUpdated(int id)
     {
+        claims.End(id);
         if (IsClosed || Host?.Entity == null) return;
         if (Table?.Quest(id) is not { Type: 3 } q) return;      // the dispatcher calls slot 8 for type 3 quests only
         switch (q.GuideType)
@@ -171,6 +173,7 @@ public sealed class DailyMissionController : UiController
     {
         if (State?.Get(quest) is not { Complete: true }) return;
         if (Table?.Quest(quest) == null) return;
+        if (!claims.Begin(quest)) return;       // the answer to the last press is still out
         SendGuideReward?.Invoke(quest);
     }
 
@@ -181,6 +184,7 @@ public sealed class DailyMissionController : UiController
     /// </summary>
     void RefreshRecommendList()
     {
+        if (Native != null) { FillNativeList(); return; }
         if (Host?.Entity == null || Host.Child("m_recommendList") is not { } list) return;
         var dp = Host.Get(list, "dataProvider");
         if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");       // FUN_1422dd1d0 (ascorelist.cpp:150)
@@ -201,6 +205,7 @@ public sealed class DailyMissionController : UiController
     void RefreshLevelGuide()
     {
         if (Host?.Entity == null) return;
+        if (Native != null) { FillNativeGuides(); return; }
         if (Host.Child("m_guideBar") is { } bar) Host.Invoke(bar, "removeAll");
         foreach (var q in Table?.CollectType3QuestsByGuideType(5) ?? new List<QuestData>())
         {
@@ -222,26 +227,29 @@ public sealed class DailyMissionController : UiController
     void RefreshGroupTabs()
     {
         if (Host?.Entity == null || !Model.HasLocalPlayer) return;
+        if (Native != null) { FillNativeGroups(); return; }
         if (Host.Child("m_groupTab") is { } bar)
         {
             var dp = Host.Get(bar, "dataProvider");
             for (int g = 0; g < 6; g++)
             {
-                string key = g == 2 && Pc.Level < 0x32 ? "newbee" : GroupKeys[g];
                 if (!Rt.IsNullish(dp))
-                    Host.Invoke(dp, "push", Host.Obj(("label", Model.Tables.Common("s_daily_mission_" + key) ?? ""),
+                    Host.Invoke(dp, "push", Host.Obj(("label", GroupName(g)),
                                                      ("enabled", GroupHasQuest(Table, Walk, g) ? 1 : 0)));
             }
-            Host.Set(bar, "selectedIndex", 0);
+            Host.Set(bar, "selectedIndex", Group);     // 0, unless an open window changes its form
             Host.Invoke(bar, "invalidate");
             Host.Invoke(bar, "validateNow");
         }
         RefreshCounts();
     }
 
+    string GroupName(int g) => Model.Tables.Common("s_daily_mission_" + (g == 2 && Pc.Level < 0x32 ? "newbee" : GroupKeys[g])) ?? "";
+
     /// <summary>UpdateQuestRow (@0x140c00c10): the quest's row given to updateQuest.</summary>
     void UpdateQuestRow(QuestRecord rec, QuestData q)
     {
+        if (Native != null) { if (Model.HasLocalPlayer) Native.SetRow(NativeRow(rec, q)); return; }
         var row = QuestRow(rec, q);
         if (row != null) Host.Invoke("updateQuest", Host.Obj(row.ToArray()));
     }
@@ -253,6 +261,7 @@ public sealed class DailyMissionController : UiController
     void RefreshCounts()
     {
         if (Host?.Entity == null) return;
+        if (Native != null) { FillNativeCounts(); return; }
         var clear = new List<object>(6);
         var satisfied = new List<object>(6);
         for (int g = 0; g < 6; g++) clear.Add(RewardedCount(Table, Walk, g));
@@ -281,7 +290,7 @@ public sealed class DailyMissionController : UiController
     List<(string, object)> QuestRow(QuestRecord rec, QuestData q)
     {
         if (!Model.HasLocalPlayer) return null;
-        string desc = (Table.QuestSummary(q.Id, 0, State) ?? "").Replace("#5c2b00", "#000000", StringComparison.Ordinal);
+        string desc = TextOf(q);
         var row = new List<(string, object)>
         {
             ("id", (uint)q.Id), ("icon", q.GuideIcon ?? ""), ("desc", desc), ("satisfied", rec.Complete ? 1 : 0),
@@ -290,6 +299,8 @@ public sealed class DailyMissionController : UiController
         BindReward(row, q, true);
         return row;
     }
+
+    string TextOf(QuestData q) => (Table.QuestSummary(q.Id, 0, State) ?? "").Replace("#5c2b00", "#000000", StringComparison.Ordinal);
 
     /// <summary>
     /// FillLevelGuideRow (@0x140c012d0): a mission point quest with data the character has, not state 3: id, state
@@ -317,17 +328,23 @@ public sealed class DailyMissionController : UiController
     /// </summary>
     void BindReward(List<(string, object)> row, QuestData q, bool withName)
     {
-        if (!Model.HasLocalPlayer) return;
-        if (q.GuideType is not (3 or 4 or 5) || q.Complete.ChoiceRewards.Count == 0) return;
+        string bind = string.Create(CultureInfo.InvariantCulture, $"{TypeName}.{slots.Count + 1}");
+        if (RewardOf(q, bind) is not { } slot) return;
+        Model.ItemSlots[bind] = slot;
+        row.Add(("binding", bind));
+        if (withName) row.Add(("itemName", Model.Tables.ItemName(slot.Item.Data.Id)));
+        slots.Add(bind);
+    }
+
+    ItemInfoSlot RewardOf(QuestData q, string name)
+    {
+        if (!Model.HasLocalPlayer) return null;
+        if (q.GuideType is not (3 or 4 or 5) || q.Complete.ChoiceRewards.Count == 0) return null;
         var reward = q.Complete.ChoiceRewards[0];
         var made = Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank);     // FUN_14052b130
-        if (made == null) return;
+        if (made == null) return null;
         made.SetCountClamped(reward.Count);
-        string bind = string.Create(CultureInfo.InvariantCulture, $"{TypeName}.{slots.Count + 1}");
-        Model.ItemSlots[bind] = new ItemInfoSlot(bind, made, 0, 0x415, 0x800);
-        row.Add(("binding", bind));
-        if (withName) row.Add(("itemName", Model.Tables.ItemName(reward.ItemId)));
-        slots.Add(bind);
+        return new ItemInfoSlot(name, made, 0, 0x415, 0x800);
     }
 
     /// <summary>FUN_140761ba0(id, 1): the quest's exp reward at the player's level.</summary>

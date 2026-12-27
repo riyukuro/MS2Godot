@@ -184,3 +184,31 @@ What the movies do and the signs follow:
 - Turned bitmaps inside a nine-part grid are drawn through the grid; turned and masked pieces are flattened on the worker.
 - A layout's box can be empty for an image placed by its class only (`exp.png` of the global damage font): the box of the picture counts.
 - A blend can change along the frames of a clip (`Part.Lights`); a picture's page sizes come from the layout, not from the loaded texture.
+
+## Windows that are only places
+
+The windows of the player's progress have no film and no frames to count: a list, buttons, a page. They share one form, in
+`src/Ms2.Ui/Hud/Placed` and `PlacedCanvas`.
+
+- `PlacedWindow` has the mouse, the bars, the tooltips' places, the text line and the gamepad. A window only says in `Lay` where its places
+  are now (`PlaceList`: part, index, box, what it stands for, off or not) and what a press on one does. What a finger finds and where the
+  gamepad's focus stands come from the same places, so nothing can be seen and not reached.
+- `RowList` is a list of the window, up and down or to the side, with rows of one height or of their own. Only the rows on the screen have
+  places and pictures: a list of 1,700 trophies costs its page.
+- `XView` holds what is shown and what a press reports, for both forms. The controller fills it in its file `XController.Native.cs` where it
+  fills the movie else, and gets the same callbacks.
+- `OnceEach` holds the requests that are out. A second press sends nothing; the answer, a refusal or five seconds of silence give the button
+  back. It belongs to the controller, so another look of the open window waits for the same answer.
+- `RewardPath` and `PathLook` are the way to a level with its rewards; `PlacedCanvas.Path` draws it, `PhoneProgressWindow.BuildPath` is its
+  column of cards on a phone.
+- `PlacedCanvas` draws the frame, the buttons by their faces (`Face`), the rows and the bars. A window says what is on its ground and in a row.
+- `HudScene.ProgressNative.cs` makes each window in the form the options ask for; `Again` shows an open one in the other form.
+- A new one needs a view, a window, a host, a canvas, a phone page, a `ProgressLook`, a rig in `ProgressWindowTests` and a case in `progress_window`.
+
+| Window | Rules | Notes |
+| --- | --- | --- |
+| Trophies | `AchieveView` | a row's texts are made when it is shown; the box of kinds closes before the window |
+| Daily missions | `DailyMissionView` | switched off in both versions' tables |
+| Adventure level | `AdventureLevelView` | the older window, without weekly missions, stays a movie |
+| Abilities | `CharacterAbilityView` | Korean version only; the reset asks first |
+| Masteries | `MasteryView` | rewards, lists and pages of gathering, crafting, housing and runes |

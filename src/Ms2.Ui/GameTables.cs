@@ -2328,19 +2328,7 @@ public sealed partial class GameTables
     {
         if (table == 3) return MapName((int)id) ?? "";   // mapName
         if (table == 4) return id is >= 0 and <= uint.MaxValue ? SkillName((uint)id) : "";   // skillName (the dynamic action rewards)
-        string file = table switch
-        {
-            0x26 => "guildeventdesc",
-            1 => "itemname", 0x2f => "stringmasteryreceipename", 0x30 => "stringmasteryreceipedesc", 0x14 => "stringfieldenterance", 0x18 => "achievename", 0x1d => "stringfishname", 0x1e => "stringfishdesc", 0x1f => "stringfishdetaildesc",
-            0xb => "stringinteractobjectaction", 0xe => "actionname", 0xf => "mapnameportaltooltip",
-            0x3b => "petname", 0x41 => "petcollectgroupname", 0x31 => "stringrideename", 0x33 => "stringugc", 0x48 => "stringcolorpalette", 0x49 => "stringcolorpalettedesc", 0x4a => "achievecategoryname", 0x50 => "specialquesttype",
-            0x3c => "dungeonmissionname", 0x45 => "dungeongoal",
-            0x43 => "stringfamelog", 0x36 => "guildhousename", 0x37 => "stringguildhousefacilityname", 0x3f => "guildnpcname",
-            0x40 => "stringboardtext",   // the scrolling notice's texts (GameEventStringBoardCli::OnStart, gameeventcli.cpp:907)
-            0x22 => "stringrankduelgradename", 0x4d => "jobgroupname",   // the rank duel lobby (uirankpvpdialog.cpp:285, :373)
-            0x20 => "stringarcadename", 0x34 => "stringgamerankingcategory",   // the rankings window (uigamerankingdialog.cpp:495, AddCategory)
-            _ => null,
-        };
+        string file = StringTableFile(table);
         string attr = "name";
         if (table == 0x15) { file = "stringfieldenterance"; attr = "uiDescription"; }   // the room's description (uidungeonroomdialog.cpp:631)
         if (file == null) return "";
@@ -2359,6 +2347,21 @@ public sealed partial class GameTables
         if (n.Contains('$')) n = ReservedWords.ReplaceGenderForms(ObjectWords(n));
         return n.Replace("\\n", "\n");   // FUN_141814310, LoadRaceNames: each text's written \n is a line break (stringtable.cpp:1066, :1104)
     }
+    /// <summary>The file of a numbered table (table/string.xml, read by CStringTable::Load @0x141810f70); null = none that is asked for by its number.</summary>
+    internal static string StringTableFile(int table) => table switch
+    {
+        0x26 => "guildeventdesc",
+        1 => "itemname", 0x2f => "stringmasteryreceipename", 0x30 => "stringmasteryreceipedesc", 0x14 => "stringfieldenterance", 0x18 => "achievename", 0x1d => "stringfishname", 0x1e => "stringfishdesc", 0x1f => "stringfishdetaildesc",
+        0xb => "stringinteractobjectaction", 0xe => "actionname", 0xf => "mapnameportaltooltip",
+        0x3b => "petname", 0x41 => "petcollectgroupname", 0x31 => "stringrideename", 0x33 => "stringugc", 0x48 => "stringcolorpalette", 0x49 => "stringcolorpalettedesc", 0x4a => "achievecategoryname", 0x50 => "specialquesttype",
+        0x3c => "dungeonmissionname", 0x45 => "dungeongoal",
+        0x43 => "stringfamelog", 0x36 => "guildhousename", 0x37 => "stringguildhousefacilityname", 0x3f => "guildnpcname",
+        0x40 => "stringboardtext",   // the scrolling notice's texts (GameEventStringBoardCli::OnStart, gameeventcli.cpp:907)
+        0x22 => "stringrankduelgradename", 0x4d => "jobgroupname",   // the rank duel lobby (uirankpvpdialog.cpp:285, :373)
+        0x20 => "stringarcadename", 0x34 => "stringgamerankingcategory",   // the rankings window (uigamerankingdialog.cpp:495, AddCategory)
+        6 => "jobname", 0x21 => "stringarcadedesc", 0x2d => "stringguildchampgradename", 0x35 => "stringenchantscrollreceipename", 0x4c => "stringdungeonlimitadditionaleffectdesc",
+        _ => null,
+    };
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, string>> numberedTables = new(StringComparer.Ordinal);
 
     Dictionary<string, string> Lazy(ref Dictionary<string, string> d, string table, string attr)

@@ -930,6 +930,9 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
     <value>Cet objet est verrouillé.</value>
   </data>
+  <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
+    <value>Aucune récompense à récupérer pour l'instant.</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Un instant, s'il te plaît.</value>
   </data>
