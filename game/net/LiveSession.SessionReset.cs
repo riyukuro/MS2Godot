@@ -356,6 +356,7 @@ public partial class LiveSession
             SelfInBattle = false;
             PickupKeyHeld = false;
         });
+        r.Register(nameof(consent), () => consent = null);     // the player's yes was for that login
         r.Register(nameof(plainAsk), () => { plainAsk?.TrySetResult(false); plainAsk = null; });
         r.Register("globalUiAndSession", () =>
         {
