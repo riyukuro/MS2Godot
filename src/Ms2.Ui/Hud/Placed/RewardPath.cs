@@ -11,7 +11,6 @@ public sealed class PathReward(int id, PathState state, int goal, string label, 
     public PathReward(int id, PathState state, int goal, string label, ItemInfoSlot reward) : this(id, state, goal, label, (Func<ItemInfoSlot>)null)
     {
         this.reward = reward;
-        Bare = reward == null;
     }
 
     public int Id => id;
@@ -19,7 +18,7 @@ public sealed class PathReward(int id, PathState state, int goal, string label, 
     public int Goal => goal;
     public string Label => label;
     /// <summary>It is known to have no item.</summary>
-    public bool Bare { get; }
+    public bool Bare => Made && reward == null;
 
     /// <summary>The item, null for none: made when it is first asked for, since most of a way is out of sight and an item's data is read from
     /// its file. Null too while that file is read.</summary>
@@ -45,20 +44,23 @@ public sealed class RewardPath
     /// <summary>What the player has of what the goals count.</summary>
     public int Reached { get; private set; }
 
-    public void Set(IEnumerable<PathReward> list) { rewards.Clear(); rewards.AddRange(list); pressed = -1; }
+    public void Set(IEnumerable<PathReward> list) { rewards.Clear(); rewards.AddRange(list); }
     public bool Reach(int now) { if (now == Reached) return false; Reached = now; return true; }
 
     public int IndexOf(int id) { for (int i = 0; i < rewards.Count; i++) if (rewards[i].Id == id) return i; return -1; }
 
-    int pressed = -1;
-    /// <summary>A goal was pressed, which of those with the same number it was.</summary>
-    public void Press(int i) => pressed = i;
+    /// <summary>The reward whose goal was pressed, 0 for none: of those with the same number it is the chosen one, also after the way was
+    /// filled anew.</summary>
+    public int Pressed { get; private set; }
+    public void Press(int i) => Pressed = (uint)i < (uint)rewards.Count ? rewards[i].Id : 0;
+    /// <summary>The one that was pressed in the other form of the window.</summary>
+    public void KeepPressed(int id) => Pressed = id;
     /// <summary>Whether this is the one place that shows as chosen while that goal is: the global data has two rewards at one level. The
     /// pressed one, else the last of them.</summary>
     public bool IsAt(int i, int goal)
     {
         if (rewards[i].Goal != goal) return false;
-        if ((uint)pressed < (uint)rewards.Count && rewards[pressed].Goal == goal) return i == pressed;
+        if (Pressed != 0 && IndexOf(Pressed) is >= 0 and var at && rewards[at].Goal == goal) return i == at;
         for (int n = i + 1; n < rewards.Count; n++) if (rewards[n].Goal == goal) return false;
         return true;
     }

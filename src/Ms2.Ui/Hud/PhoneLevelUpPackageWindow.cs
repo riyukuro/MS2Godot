@@ -73,7 +73,7 @@ public sealed class PhoneLevelUpPackageWindow : PhoneProgressWindow
 
     ItemInfoSlot ChosenItem()
     {
-        for (int i = 0; i < View.Path.Count; i++) if (View.Path[i].Goal == View.Chosen) return View.Path[i].Reward;
+        for (int i = 0; i < View.Path.Count; i++) if (View.IsChosen(i)) return View.Path[i].Reward;
         return null;
     }
 }

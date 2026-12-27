@@ -51,7 +51,8 @@ public sealed partial class LevelUpPackageController : UiController
         base.OnLoadComplete();
         if (!Model.HasLocalPlayer) return;
         FillRows();
-        SetRewardSlot(kept ?? BestLevel());
+        Native?.Path.KeepPressed(kept?.Pressed ?? 0);
+        SetRewardSlot(kept?.Level ?? BestLevel());
         kept = null;
     }
 
@@ -141,7 +142,7 @@ public sealed partial class LevelUpPackageController : UiController
         if (Table?.Quest(quest) == null) return;
         if (!Model.HasLocalPlayer) return;
         claims.Expire();
-        if (!claims.Begin(quest)) return;       // the answer to the last press is still out
+        if (Native != null && !claims.Begin(quest)) return;       // the answer to the last press is still out; the movie asks at each press
         SendQuest?.Invoke(quest);
     }
 
@@ -244,7 +245,7 @@ public sealed partial class LevelUpPackageController : UiController
     /// FUN_140ea4f10 (@0x140ea4f10): the slots cleared; the level's reward item (GetRewardItemId) with data opens its drop box (the
     /// item's last function argument, GetBoxItems), the title s_quest_scroll_package_title and one bound slot per drop go to
     /// setRewardSlot (slot0, slot1, ...); without the item the count is 0 and the text empty. An item with no function argument
-    /// returns before any call.
+    /// returns before any call, which is every box the KMS event gives: our own window asks its <see cref="ItemData.OpenItemBoxId"/>.
     /// </summary>
     void SetRewardSlot(ushort level)
     {
@@ -259,10 +260,11 @@ public sealed partial class LevelUpPackageController : UiController
             return;
         }
         int args = data.FunctionArgs.Count;
-        if (args < 1) return;
-        int boxId = data.FunctionArgInt(args - 1, 0);
-        var drops = new List<(ItemDropEntry Entry, bool Show)>();
-        Model.Tables.IndividualDrops.GetBoxItems(boxId, drops);
+        // every box of the event names what is in it beside these words: the movie keeps its empty places, our window tells it
+        if (args < 1 && Native == null) return;
+        var drops = args < 1 ? ItemsOfBox(data) : new();
+        if (args > 0) Model.Tables.IndividualDrops.GetBoxItems(data.FunctionArgInt(args - 1, 0), drops);
+        else if (drops.Count == 0) { Native.SetBox("", []); return; }
         string title = ClientFormat.Format(Model.Tables.Common("s_quest_scroll_package_title") ?? "", level);
         var bound = drops.Select(d => Binder.BindNewItem(d.Entry.ItemId, d.Entry.Rank, d.Entry.Count)).ToList();
         if (Native != null) { FillNativeBox(title, bound); return; }

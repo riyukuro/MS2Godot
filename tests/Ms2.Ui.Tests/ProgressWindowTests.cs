@@ -787,7 +787,72 @@ public class ProgressWindowTests
         v.Choose(25);
         Assert.That(Lit(), Is.EqualTo(new[] { 0 }));
 
+        // a quest was updated: the way is filled anew, with the first reward gone
+        v.PickLevel(1);
+        v.SetPath(Way((25, 1), (35, 2), (35, 3), (45, 4)), 35);
+        Assert.That(Lit(), Is.EqualTo(new[] { 1 }), "the pressed one stays chosen");
+        v.SetPath(Way((35, 2), (35, 3), (45, 4)), 35);
+        Assert.That(Lit(), Is.EqualTo(new[] { 0 }), "and is known by its reward, wherever it stands");
+        var other = new LevelUpPackageView();
+        other.Path.KeepPressed(v.Path.Pressed);
+        other.SetPath(Way((25, 1), (35, 2), (35, 3), (45, 4)), 35);
+        other.Choose(35);
+        Assert.That(other.IsChosen(1), Is.True, "the window in its other form shows the same");
+
+        static PathReward[] Way(params (int Goal, int Id)[] all) => [.. all.Select(static x => new PathReward(x.Id, PathState.Locked, x.Goal, "", (Ms2.Ui.Items.ItemInfoSlot)null))];
         int[] Lit() => [.. Enumerable.Range(0, v.Path.Count).Where(v.IsChosen)];
+    }
+
+    /// <summary>A reward whose item turned out to be none is known to have none, so that a page draws no empty slot for it.</summary>
+    [Test]
+    public void ARewardWithoutAnItemIsBareOnceItWasAskedFor()
+    {
+        var there = new PathReward(1, PathState.Locked, 10, "", static () => null);
+        Assert.That(there.Bare, Is.False, "nobody has looked yet");
+        _ = there.Reward;
+        Assert.That(there.Bare, Is.True);
+        Assert.That(new PathReward(1, PathState.Locked, 10, "", (Ms2.Ui.Items.ItemInfoSlot)null).Bare, Is.True);
+    }
+
+    // ---- the level up package
+
+    /// <summary>A level without a box shows no items of the one before.</summary>
+    [GameData]
+    [Test]
+    public void ALevelWithoutABoxShowsNoItems([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Package, phone);
+        var c = (LevelUpPackageController)r.C;
+        var v = c.Native;
+        v.PickLevel(0);
+        v.SetBox("a box", [v.Path[0].Reward]);
+        c.OnCallback("onLevelSelect", [v.Path[0].Goal - 1]);
+        Assert.That((v.Items.Count, v.NoBox), Is.EqualTo((0, true)));
+    }
+
+    /// <summary>The event's boxes name what is in them apart from their function's words, where the original does not look: its places stay
+    /// empty for each of them. Our window shows what the player gets.</summary>
+    [GameData]
+    [Test]
+    public void AChosenLevelShowsWhatIsInItsBox([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Package, phone);
+        var c = (LevelUpPackageController)r.C;
+        var v = c.Native;
+        int boxes = 0;
+        for (int i = 0; i < v.Path.Count; i++)
+        {
+            var box = c.Model.Tables.Items.Get(v.Path[i].Reward.Item.ItemId);
+            if (box.FunctionArgs.Count > 0) continue;
+            boxes++;
+            v.PickLevel(i);
+            var drops = new List<ItemDropEntry>();
+            c.Model.Tables.IndividualDrops.GetBoxItems(c.Model.Tables.Items, box.OpenItemBoxId, c.Model.Player.JobGroup, c.Model.Player.Gender, true, drops);
+            Assert.That(drops, Is.Not.Empty);
+            Assert.That(v.Items.Select(s => (s.Item.ItemId, (int)s.Item.Count)), Is.EqualTo(drops.Select(d => (d.ItemId, d.Count))));
+            Assert.That((v.NoBox, v.BoxTitle.Length > 0, v.Items.Count <= LevelUpPackageWindow.Slots), Is.EqualTo((false, true, true)));
+        }
+        Assert.That(boxes, Is.Positive);
     }
 
     // ---- the learning quests
