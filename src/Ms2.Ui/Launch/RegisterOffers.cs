@@ -1,0 +1,49 @@
+namespace Ms2.Ui.Launch;
+
+/// <summary>
+/// Which login servers make accounts for players who ask (server extension Register), for the login screen: it shows its button for a
+/// server that says so and for no other. The word stands in the first thing a server sends, so whoever asked a server whether it is
+/// there has it: the server page (<see cref="ServerBrowser.Heard"/>) and every login. For a start that had neither, <see cref="Ask"/> asks
+/// the same way (<see cref="ServerProbe"/>: nothing is sent), beside the login screen, which waits for nothing. No answer = no button.
+/// All of it on the game's own thread.
+/// </summary>
+public static class RegisterOffers
+{
+    static readonly Dictionary<(string Host, int Port), bool> known = new();
+    static readonly HashSet<(string Host, int Port)> asking = new();
+
+    static (string, int) Key(string host, int port) => ((host ?? "").ToLowerInvariant(), port);
+
+    /// <summary>A server's word is there or is another one.</summary>
+    public static event Action Changed;
+
+    /// <summary>True for a server that said it makes accounts.</summary>
+    public static bool Has(string host, int port) => known.GetValueOrDefault(Key(host, port));
+
+    /// <summary>What an asked server answered. One that is down, stayed silent or is of no known version said nothing, and the word it gave before stays.</summary>
+    public static void Note(string host, int port, ServerAnswer answer)
+    {
+        if (answer.Up && answer.Kind != ServerKind.Unknown) Learn(host, port, answer.Registers);
+    }
+
+    /// <summary>What a server's hello said on a connection of the login.</summary>
+    public static void Learn(string host, int port, bool registers)
+    {
+        var key = Key(host, port);
+        if (known.TryGetValue(key, out bool was) && was == registers) return;
+        known[key] = registers;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Asks a server whose word is not there yet; one question at a time. <paramref name="probe"/> null is the real one.</summary>
+    public static async Task Ask(string host, int port, Func<string, int, CancellationToken, Task<ServerAnswer>> probe = null)
+    {
+        var key = Key(host, port);
+        if (string.IsNullOrEmpty(host) || port <= 0 || known.ContainsKey(key) || !asking.Add(key)) return;
+        try { Note(host, port, await (probe ?? ServerProbe.Ask)(host, port, CancellationToken.None)); }
+        finally { asking.Remove(key); }
+    }
+
+    /// <summary>For the tests: nothing is known.</summary>
+    internal static void Forget() { known.Clear(); asking.Clear(); Changed = null; }
+}

@@ -60,6 +60,7 @@ The fork has a switch (SERVER_EXTENSIONS=false) that leaves the hello at 19 byte
 | 8 | Login by HTTPS ticket: the password goes to an https address, never into a game packet | Fork (web server, World, login server); client | Retail ResponseLogin with the password |
 | 9 | Balance tables at login | Fork sends its tables; client uses them over its own data | Client data tables |
 | 10 | Design Lab scripts: the server sends the owner a project's stored script | Fork sends it; client shows it in the script editor | The editor says it does not show the stored script and asks before a save replaces it |
+| 11 | Making an account by a request (see below) | Fork (login server, World, web server); client | A first login with a new id makes the account, where the server lets it |
 
 Extension commands (the byte after opcode 0x7E00) are given out the same way, one owner each:
 
@@ -74,6 +75,7 @@ Extension commands (the byte after opcode 0x7E00) are given out the same way, on
 | 7 | Seamless channel switch (bit 7) |
 | 8 | Lag-compensated hits (bit 4) |
 | 9 | Smaller packets (bit 6) |
+| 10 | Making an account (bit 11) |
 
 ## Login by HTTPS ticket (bit 8)
 
@@ -119,6 +121,44 @@ one-use ticket, and only the ticket goes into the login packet.
     when the account needs a code.
   - **TLS on the game connection.** An `ok` answer can add `"game": {"tls": true, "fingerprints": [...]}`: the game servers
     use TLS and these are their certificate fingerprints. A client that does not read it ignores the field and stays plain.
+
+## Making an account (bit 11)
+
+The original client has no window for a new account: the server makes one at the first login with a new id, also for a mistyped
+one. With this bit the player asks for it, and a server can stop making accounts at a login.
+
+- Offer: login connections only, and only when the server takes such requests (fork: `MS2_REGISTER`, `login` or `window`; with
+  `off` the bit is not offered).
+- **How the client knows before a login:** the offer stands in the server's hello, which every server sends first and unasked. The
+  server page opens a connection to each server to see whether it is there, reads that hello and sends nothing
+  (`ServerProbe`); every login connection reads it too. `RegisterOffers` keeps the word per address. A start without the server
+  page (`--ip`) asks once in the same way, beside the login screen. No answer, no offer or a stock server: no button.
+- The request goes over a connection of its own (`RegisterClient`): hello, ResponseVersion with the request block, and then, in
+  the place of ResponseLogin:
+  - **without bit 8:** command 10 from the client: `unicode id, unicode password, unicode region, 16 bytes machine id`. The
+    password is then as open on the way as the retail login's.
+  - **with bit 8 agreed too:** the server sends command 10, kind 0 (`u8 0, unicode url`) before RequestLogin, and the client
+    posts `{"version": 1, "id", "region", "password", "machine"}` there, as the web login does: https only, the system's
+    certificate checks, no redirects, 64 KB, 15 s. No password goes on the game connection, whatever is wrong with the
+    address: the client gives up instead, and the server refuses one.
+- Answer: command 10, kind 1 (`u8 1, u8 answer, u8 rule, i16 min, i16 max`), after which the server closes the connection; over
+  https `{"version": 1, "status": "made" | "taken" | "not-allowed" | "closed", "rule", "min", "max"}`, HTTP 429 for too many
+  tries, 404 where there is no such page (closed), anything else a failure.
+
+| Answer | Meaning |
+|---|---|
+| 0 made | The account is there. It is no login: the player logs in with it. |
+| 1 taken | The id has an account. |
+| 2 not allowed | `rule`: 1 the id's length (`min`, `max`), 2 its characters, 3 the password's length (`min`, `max`), 4 its characters, 5 it is the id |
+| 3 too many tries | Tries or new accounts from this address |
+| 4 closed | No new account for this player now: maintenance, a full server, a ban, or not offered |
+| 5 failed | No answer. Whether the account was made is not known; asking again tells (taken). |
+
+- Id and region ("KR") go apart: the login sends them as one text, and the rules are for what the player typed. The rules: id 3 to 20 of
+  A-Z, a-z, 0-9, - and _; password 8 to 64 printable ASCII characters, no space at either end, not the id.
+  The client checks them first (`RegisterRules`), as a request counts as a try; the server's answer names the rule with its own
+  limits, and those are shown.
+- A server without the bit gets nothing it did not get before.
 
 ## Session resume (bit 5)
 

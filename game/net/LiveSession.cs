@@ -2281,9 +2281,7 @@ public partial class LiveSession : Node
         {
             var args = LaunchArgs();
             if (args.Problem != null) { WarnArgs(args); return null; }
-            int port;
-            if (args.HasAddress) { host = args.Host; port = args.Port; }
-            else { host = launchHost; port = launchPort; }
+            (host, int port) = LoginAddress(args);
             if (string.IsNullOrEmpty(host) || port <= 0) { GD.PushWarning("live: no login server"); return null; }
             ResetBalance();
             NoteServer(host);
@@ -2310,6 +2308,7 @@ public partial class LiveSession : Node
                     OnVersionResult = ShowVersionResultBox,
                     OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, first),
                 }.ServerListAsync(host, port, user + "KR", pass, machine);
+                Ms2.Ui.Launch.RegisterOffers.Learn(host, port, first.Session.Offered.Has(Ms2.Net.Wire.ServerExtension.Register));
                 if (LogPackets) GD.Print($"live: login extensions {DescribeExtensions(first.Session)}, channel load {DescribeLoad(listed.ChannelLoad)}");
             }
             if (listed.Refusal is { } refused) { GD.PushWarning($"live: login refused, state {refused.State} {refused.Message}"); LastLoginRefusal = refused; return null; }

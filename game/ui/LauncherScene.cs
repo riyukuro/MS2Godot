@@ -119,7 +119,7 @@ public partial class LauncherScene : Control, ILanguageScene
         string path = ProjectSettings.GlobalizePath("user://" + ServerList.DefaultFileName);
         servers = new ServerBrowser(ServerList.Load(path), path)
         {
-            Streaming = () => Settings.StreamerMode, Probe = Probe,
+            Streaming = () => Settings.StreamerMode, Probe = Probe, Heard = RegisterOffers.Note,
             Connecting = (host, port) => Connect?.Invoke(host, port),
             SinglePlayer = () => SinglePlayer?.Invoke(),
             Quitting = () => GetTree().Quit(0),

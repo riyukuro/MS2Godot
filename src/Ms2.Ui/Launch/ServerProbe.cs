@@ -6,8 +6,9 @@ using Ms2.Net.Wire;
 
 namespace Ms2.Ui.Launch;
 
-/// <summary>What a server answered: whether it took the connection, after how many milliseconds, and which game it runs.</summary>
-public readonly record struct ServerAnswer(bool Up, int Ms = 0, ServerKind Kind = ServerKind.Unknown);
+/// <summary>What a server answered: whether it took the connection, after how many milliseconds, which game it runs,
+/// and whether it makes accounts for players who ask (server extension Register).</summary>
+public readonly record struct ServerAnswer(bool Up, int Ms = 0, ServerKind Kind = ServerKind.Unknown, bool Registers = false);
 
 /// <summary>
 /// Asks a login server whether it is there: one TCP connection, on which nothing is sent. The server speaks first
@@ -30,7 +31,8 @@ public static class ServerProbe
             var watch = Stopwatch.StartNew();
             await client.ConnectAsync(at, port, limit.Token).ConfigureAwait(false);
             int ms = (int)watch.ElapsedMilliseconds;
-            return new ServerAnswer(true, ms, await KindOf(client.GetStream(), stop).ConfigureAwait(false));
+            var (kind, registers) = await HelloOf(client.GetStream(), stop).ConfigureAwait(false);
+            return new ServerAnswer(true, ms, kind, registers);
         }
         catch (Exception) { return default; }
     });
@@ -44,7 +46,7 @@ public static class ServerProbe
         return await Dns.GetHostAddressesAsync(host, limit.Token).WaitAsync(limit.Token).ConfigureAwait(false);   // the system's lookup itself does not stop
     }
 
-    static async Task<ServerKind> KindOf(NetworkStream from, CancellationToken stop)
+    static async Task<(ServerKind Kind, bool Registers)> HelloOf(NetworkStream from, CancellationToken stop)
     {
         try
         {
@@ -58,10 +60,11 @@ public static class ServerProbe
                 if (n == 0) break;
                 have += n;
                 if (Handshake.TryParse(frame.AsSpan(0, have), out var hello, out _))
-                    return ProtocolProfile.ForVersion(hello.Version) is not { } p ? ServerKind.Unknown : p.IsGms2 ? ServerKind.Global : ServerKind.Korean;
+                    return ProtocolProfile.ForVersion(hello.Version) is not { } p ? default
+                        : (p.IsGms2 ? ServerKind.Global : ServerKind.Korean, hello.Offer.Has(ServerExtension.Register));
             }
         }
         catch (Exception) { }       // silent, or not a server of this game
-        return ServerKind.Unknown;
+        return default;
     }
 }

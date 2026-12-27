@@ -50,6 +50,8 @@ public sealed class ServerBrowser
     public Func<bool> Streaming = () => false;
     public Func<DateTime> Now = () => DateTime.UtcNow;
     public Func<string, int, CancellationToken, Task<ServerAnswer>> Probe = ServerProbe.Ask;
+    /// <summary>A server answered, at this host and port: for what the login screen wants to know of it (<see cref="RegisterOffers"/>).</summary>
+    public Action<string, int, ServerAnswer> Heard;
     /// <summary>Something that shows is different now.</summary>
     public Action Changed;
     /// <summary>A question came up or went.</summary>
@@ -208,6 +210,7 @@ public sealed class ServerBrowser
         var answer = await Probe(e.Host, e.Port, life.Token);
         open.Remove(e.Address);
         if (life.IsCancellationRequested) return;
+        Heard?.Invoke(e.Host, e.Port, answer);
         for (int i = 0; i < list.Count; i++)
         {
             var row = list.Entries[i];
