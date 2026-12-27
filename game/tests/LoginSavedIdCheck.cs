@@ -51,7 +51,13 @@ public partial class LoginSavedIdDriver : Node
     }
 
     static bool LockOn(Ms2.Ui.LoginDialogController c) =>
-        c.Host.Get(c.Host.Entity, "m_lock") is { } box && c.Host.Get(box, "selected") is true;
+        c.Native != null ? c.Native.SaveId : c.Host.Get(c.Host.Entity, "m_lock") is { } box && c.Host.Get(box, "selected") is true;
+
+    static void SetLock(Ms2.Ui.LoginDialogController c, bool on)
+    {
+        if (c.Native != null) { if (c.Native.SaveId != on) c.Native.ToggleSaveId(); }
+        else if (c.Host.Get(c.Host.Entity, "m_lock") is { } box) c.Host.Set(box, "selected", on);
+    }
 
     void Shot(string name)
     {
@@ -97,7 +103,7 @@ public partial class LoginSavedIdDriver : Node
                 break;
             case "save":
                 if (c.Host.Get(c.Host.Entity, "m_inputID") is { } input) c.Host.Set(input, "text", user);
-                if (c.Host.Get(c.Host.Entity, "m_lock") is { } box) c.Host.Set(box, "selected", true);
+                SetLock(c, true);
                 await Frames(30);
                 if (!LockOn(c)) Fail("the save id box did not turn on");
                 Shot("save_typed.png");   // before the password goes in: the field shows it as typed
@@ -106,7 +112,7 @@ public partial class LoginSavedIdDriver : Node
                 break;
             case "unsave":
                 if (id != user || !on) Fail($"the dialog did not open with the stored id and the box on (id \"{id}\", box {(on ? "on" : "off")})");
-                if (c.Host.Get(c.Host.Entity, "m_lock") is { } box2) c.Host.Set(box2, "selected", false);
+                SetLock(c, false);
                 await Frames(30);
                 if (LockOn(c)) Fail("the save id box did not turn off");
                 Shot("unsave_unchecked.png");

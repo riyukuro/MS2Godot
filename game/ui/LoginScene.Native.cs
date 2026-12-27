@@ -8,47 +8,32 @@ namespace Ms2Godot.Ui;
 /// or when the player's UI packs lack a part.</summary>
 public partial class LoginScene
 {
-    /// <summary>The pictures of one movie of this screen, begun on a worker while the screen is built.</summary>
-    sealed class DrawnArt(string movie, Action<Native.NativePictures> ask)
-    {
-        System.Threading.Tasks.Task<Native.NativeWindowArt> started;
-        Native.NativeWindowArt art;
-        bool broken;
-
-        public void Start(UiAssets assets)
-        {
-            if (!broken && art == null && started == null) started = Native.NativeWindowArt.StartPage(assets, movie, ask);
-        }
-
-        /// <summary>Null when the movie is to open.</summary>
-        public Native.NativeWindowArt Take(UiAssets assets)
-        {
-            if (OptionArt.MovieChosen || broken) return null;
-            try { art ??= Native.NativeWindowArt.Finish(started, assets, movie, ask); }
-            catch (Exception e) { Refuse(e.Message); }
-            started = null;
-            if (art?.Pictures.Broken is { } what) Refuse(what);
-            return art;
-        }
-
-        public void Refuse(string what)
-        {
-            GD.PushWarning($"{movie}: the original window opens, the UI packs lack a part of the new one ({what})");
-            art?.EndReads();
-            art = null;
-            broken = true;
-        }
-    }
-
-    readonly DrawnArt dialogArt = new(Native.LoginCanvas.Movie, Native.LoginCanvas.Ask);
+    readonly Native.DrawnArt dialogArt = new(Native.LoginCanvas.Movie, Native.LoginCanvas.Ask), titleArt = new(Native.SceneTitleCanvas.Movie, Native.SceneTitleCanvas.Ask);
     bool phoneBroken;
 
     /// <summary>What the screen draws itself is begun before anything else is built, so that the form can be used as soon as it stands.</summary>
     void StartArts()
     {
         if (OptionArt.MovieChosen) return;
+        titleArt.Start(assets);
         dialogArt.Start(assets);
         if (PhoneChosen) PhoneUi.Start(assets, GetWindow(), PhoneLoginWindow.LayoutWidth);
+    }
+
+    static int told;
+    /// <summary>With MS2_PERF: when the screen is made, when its form takes what is typed and when the frame with that is drawn, from the
+    /// process's own start, for the first login of a run.</summary>
+    void TellTime(string what)
+    {
+        if (!PerfLog.On || told > 1) return;
+        told++;
+        Say("ready");
+        RenderingServer.Singleton.Connect(RenderingServer.SignalName.FramePostDraw, Callable.From(() => Say("drawn")), (uint)ConnectFlags.OneShot);
+        void Say(string when)
+        {
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            GD.Print(FormattableString.Invariant($"login start: {what} {when} {(DateTime.Now - self.StartTime).TotalMilliseconds:0} ms after the program's start, {self.TotalProcessorTime.TotalMilliseconds:0} ms of work, {GC.GetTotalAllocatedBytes() / 1048576.0:0.0} MB made"));
+        }
     }
 
     bool PhoneChosen => !phoneBroken && !OptionArt.MovieChosen && PhoneUi.Chosen(GetWindow());
@@ -57,6 +42,43 @@ public partial class LoginScene
     void NeedMovieCode()
     {
         if (!UiCode.Load(Settings.DataDir)) GD.PushWarning("UI code is not built for this data: the login movies run interpreted");
+    }
+
+    /// <summary>The logo, the marks and the buttons beside the form, drawn here or by the movie.</summary>
+    MovieDialog NewTitle()
+    {
+        Scene.Native = null;
+        if (titleArt.Take(assets) is not { } art)
+        {
+            NeedMovieCode();
+            return new MovieDialog(assets, Scene, model, window);
+        }
+        var native = new SceneTitleHost(Scene, TitleRoom());
+        MovieDialog m = new(assets, Scene, model, window, native: native);
+        m.View?.ShowNative(new Native.SceneTitleCanvas(native, assets, art, m.View.ResolveImage, what =>
+        {
+            titleArt.Refuse(what);
+            if (sceneMovie == m && IsInsideTree()) ReplaceTitle();
+        }));
+        return m;
+    }
+
+    /// <summary>The screen of a phone, on which the buttons are as large as the form's; null on a PC.</summary>
+    SceneTitleRoom? TitleRoom()
+    {
+        if (!PhoneChosen) return null;
+        var m = PhoneUi.MetricsFor(GetWindow(), PhoneLoginWindow.LayoutWidth);
+        return new SceneTitleRoom(Math.Max(1, m.Foot / SceneTitleWindow.ButtonHigh), m.SafeLeft, m.SafeTop, m.Screen.Width - m.SafeRight, m.Screen.Height - m.SafeBottom,
+            PhoneLoginWindow.FormTop(m));
+    }
+
+    /// <summary>The parts beside the form again in the look or for the screen of now, coming in as at the start; not while a login has
+    /// sent them away.</summary>
+    void ReplaceTitle()
+    {
+        if (sceneMovie == null || Controller.Connecting || ServerListOpen) return;
+        sceneMovie = sceneMovie.ReplacedBy(NewTitle);
+        Scene.ShowTitle();
     }
 
     /// <summary>The login form in the look that is chosen: for fingers, drawn here, or the movie.</summary>
@@ -107,6 +129,7 @@ public partial class LoginScene
     {
         if (!IsInsideTree()) return;
         StartArts();
+        if (sceneMovie != null && (Scene.Native == null) != OptionArt.MovieChosen) ReplaceTitle();
         if (dialog != null && (Controller.Native == null) != OptionArt.MovieChosen) ReplaceLoginDialog();
     }).CallDeferred();
 
@@ -119,6 +142,8 @@ public partial class LoginScene
     /// <summary>A phone that was turned gets the form for its new screen.</summary>
     void RelayoutPhone()
     {
-        if (PhoneForm is { } page && PhoneUi.ScreenOf(GetWindow()).Layout != page.M.Screen.Layout) ReplaceLoginDialog();
+        if (PhoneForm is not { } page || PhoneUi.ScreenOf(GetWindow()).Layout == page.M.Screen.Layout) return;
+        ReplaceTitle();
+        ReplaceLoginDialog();
     }
 }

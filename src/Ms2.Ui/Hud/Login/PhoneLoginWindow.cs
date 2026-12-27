@@ -73,12 +73,16 @@ public sealed class PhoneLoginWindow : PhoneWindow
     }
 
     int Edge => 2 * M.Gap;
+    static int HighOf(PhoneMetrics m) => 3 * m.Foot + 6 * m.Gap;
+    static int BottomOf(PhoneMetrics m) => Math.Min(m.SafeBottom, m.Screen.Height - m.Gap);
+    /// <summary>Where the card begins while no keyboard is up.</summary>
+    public static int FormTop(PhoneMetrics m) => Math.Max(m.SafeTop, BottomOf(m) - HighOf(m));
 
     void Place()
     {
         var before = Touched;
-        int wide = Math.Min(M.S(1500), M.SafeRight - M.SafeLeft), high = 2 * Edge + 3 * M.Foot + 2 * M.Gap;
-        int bottom = Math.Min(Math.Min(M.SafeBottom, M.Screen.Height - M.Gap), keyboard > 0 ? M.Screen.Height - keyboard - M.Gap : int.MaxValue);
+        int wide = Math.Min(M.S(1500), M.SafeRight - M.SafeLeft), high = HighOf(M);
+        int bottom = Math.Min(BottomOf(M), keyboard > 0 ? M.Screen.Height - keyboard - M.Gap : int.MaxValue);
         card.Box = new PhoneRect((M.Screen.Width - wide) / 2, Math.Max(M.SafeTop, bottom - high), wide, high);
         card.Hidden = View.Gone;
         MarkAll();

@@ -28,9 +28,8 @@ public partial class LauncherScene : Control, ILanguageScene
     Prepared art;
     ServerPage page;
     Control behind;
-    MovieClipNode background;
+    LoginBackdrop background;
     ServerLogo logo;
-    LoginBackground.Measure backgroundSize;
     FrontEndOptions options;
     bool plain;             // the art cannot be used
     bool made;              // a page was made with it
@@ -46,9 +45,7 @@ public partial class LauncherScene : Control, ILanguageScene
     // ---- what is read before the page comes
 
     /// <summary>What the page needs of the client's data, being read on workers. The window's art is null on a phone, whose page has its own.</summary>
-    sealed record Prepared(UiAssets Assets, bool Phone, Task<Backdrop> Backdrop, Task<NativeWindowArt> Window, Task<NativeWindowArt> Boxes, Task<NativeWindowArt> Logo);
-    /// <summary>The backdrop's movie, and its atlases on their way.</summary>
-    sealed record Backdrop(UiMovie Movie, UiAssets.AtlasReads Reads);
+    sealed record Prepared(UiAssets Assets, bool Phone, LoginPicture Backdrop, Task<NativeWindowArt> Window, Task<NativeWindowArt> Boxes, Task<NativeWindowArt> Logo);
     static Prepared ahead;
 
     /// <summary>Starts reading what the page draws, for a start that goes to it: the screen's other layers load meanwhile.</summary>
@@ -60,11 +57,11 @@ public partial class LauncherScene : Control, ILanguageScene
             var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
             AtlasCache.ReadsAhead(assets.Packs);        // opens the cache here, before the workers read in it
             string movie = Flow.GameFlow.SelectedLoginBgDay is { Length: > 0 } url ? LoginBackground.MovieName(url) : null;
-            var backdrop = movie == null ? null : Task.Run(() => { var m = new UiMovie(assets, movie); return new Backdrop(m, assets.ReadAtlases(m.AtlasFiles(), movie)); });
+            var backdrop = LoginPicture.Of(assets, movie);
             var window = ((SceneTree)Engine.GetMainLoop()).Root;
             bool phone = PhoneUi.Chosen(window);
             assets.ReadTextFonts();
-            Task.Run(CompileBackdrop);
+            if (OptionArt.MovieChosen) Task.Run(CompileBackdrop);
             Task.Run(phone ? CompilePhone : CompileDesktop);
             if (phone) PhoneUi.Start(assets, window, ServerPhoneWindow.Width);
             ahead = new Prepared(assets, phone, backdrop, phone ? null : NativeWindowArt.StartPage(assets, ServerCanvas.Movie, ServerCanvas.Ask),
@@ -91,6 +88,8 @@ public partial class LauncherScene : Control, ILanguageScene
 
     /// <summary>What the page read stays until the login screen has it: that one shows the same backdrop.</summary>
     static UiAssets left;
+    /// <summary>For a start without this page.</summary>
+    internal static void LeaveAssets(UiAssets assets) => left = assets;
     internal static UiAssets TakeAssets(PackSet packs)
     {
         var a = left;
@@ -161,6 +160,7 @@ public partial class LauncherScene : Control, ILanguageScene
         servers.Close();
         if (logo == null && art?.Logo is { IsCompletedSuccessfully: true } unused) unused.Result.EndReads();     // no room for it
         left = assets;
+        LoginPicture.KeepForNext(GetTree());
     }
 
     // ---- the looks
@@ -208,18 +208,17 @@ public partial class LauncherScene : Control, ILanguageScene
     }
 
     /// <summary>
-    /// The backdrop the login screen shows next, without its opening clouds: that one still brings them. Its nodes and textures take
-    /// the main thread 50 to 100 ms, so the page is drawn first and the backdrop comes up behind it.
+    /// The backdrop the login screen shows next, without its opening clouds: that one still brings them. The page is
+    /// drawn first and the backdrop comes up behind it.
     /// </summary>
     async Task AddBackdrop()
     {
-        if (art?.Backdrop is not { } reading) { BackdropDone = true; return; }
+        if (art?.Backdrop is not { } picture) { BackdropDone = true; return; }
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         try
         {
-            var backdrop = await reading;
-            if (IsInstanceValid(this) && IsInsideTree() && !plain) ShowBackdrop(backdrop.Movie);
-            UiAssets.DropAtlasReads(backdrop.Reads);
+            await picture.Wait();
+            if (IsInstanceValid(this) && IsInsideTree() && !plain) ShowBackdrop(picture);
         }
         catch (Exception e) { GD.PushWarning("launcher backdrop: " + e.Message); }
         BackdropDone = true;
@@ -228,14 +227,13 @@ public partial class LauncherScene : Control, ILanguageScene
     /// <summary>The backdrop stands, or there is none; for the checks.</summary>
     internal bool BackdropDone { get; private set; }
 
-    void ShowBackdrop(UiMovie movie)
+    void ShowBackdrop(LoginPicture picture)
     {
-        background = movie.BuildRoot();
-        backgroundSize = LoginBackground.Measured(background);
-        LoginBackground.Fit(background, ScreenMode.PixelSize(GetWindow()), backgroundSize);
+        if ((background = LoginBackdrop.Of(picture, assets)) == null) return;
+        background.Fit(ScreenMode.PixelSize(GetWindow()));
         behind.AddChild(background);
         behind.MoveChild(background, 0);        // the logo stands on it
-        LoginBackground.Rest(background, !Settings.ReduceUiMotion);
+        background.Rest(!Settings.ReduceUiMotion);
         if (Settings.ReduceUiMotion) return;
         var cover = new ColorRect { Color = Ground, MouseFilter = MouseFilterEnum.Ignore };
         cover.SetAnchorsPreset(LayoutPreset.FullRect);
@@ -277,7 +275,7 @@ public partial class LauncherScene : Control, ILanguageScene
     {
         relayoutQueued = false;
         if (!IsInsideTree()) return;
-        if (background != null) LoginBackground.Fit(background, ScreenMode.PixelSize(GetWindow()), backgroundSize);
+        background?.Fit(ScreenMode.PixelSize(GetWindow()));
         // a page for fingers is made for one size of the screen
         if (!plain && (page is ServerPhonePage || PhoneUi.Chosen(GetWindow()))) { BuildPage(); return; }
         page.Relayout();

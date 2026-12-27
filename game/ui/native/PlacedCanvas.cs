@@ -97,6 +97,8 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     DrawLayer back, sweep, front, over, entry, boxBack, boxFront, iconRoot;
     /// <summary>What stands on the window's buttons and stays there in all their states (<see cref="DrawGround"/>).</summary>
     protected DrawLayer Over => over;
+    /// <summary>What the window's own buttons lie in.</summary>
+    protected DrawLayer OnWindow => onWindow.Root;
     readonly List<DrawLayer> icons = new();
     int iconsUsed;
     readonly SlotGroup onGround = new();

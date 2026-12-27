@@ -175,7 +175,7 @@ public sealed partial class NativePictures
 
     /// <summary>The place and the colour a child has in each frame, up to its last, and what each adds to the colours
     /// (<see cref="NativeSweep.Part.Adds"/>).</summary>
-    static ((Transform2D, Color)[] Frames, Color[] Adds) FramesOf(LayoutSymbol.Child c, int count)
+    internal static ((Transform2D Xf, Color Mul)[] Frames, Color[] Adds) FramesOf(LayoutSymbol.Child c, int count)
     {
         var frames = new (Transform2D, Color)[Math.Min(count - 1, c.Last) + 1];
         Color[] adds = null;

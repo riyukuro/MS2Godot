@@ -857,6 +857,8 @@ public sealed partial class NativePictures
         public int Frame;
         /// <summary>The size the symbol's own children get instead of their placement; null leaves them where they are.</summary>
         public Vector2? Fit;
+        /// <summary>A whole image has the size the movie tells: for a picture made where no texture may be read.</summary>
+        public bool Told;
         bool grey, inLoop;
         Color plus = new(0, 0, 0, 0);
         /// <summary>The outlines of the mask over the children being walked, in a loop only: its pieces are cut to them one by one,
@@ -1089,6 +1091,11 @@ public sealed partial class NativePictures
                 {
                     (file, region) = piece;
                     if (!Owner.sizes.ContainsKey(file)) Owner.sizes[file] = scope.AtlasSize(id);
+                }
+                else if (Told && scope.WholeImage(id) is { } told)
+                {
+                    (file, region) = told;
+                    Owner.sizes.TryAdd(file, region.Size);
                 }
                 else if (Owner.preparing) { To.NeedsTexture = true; continue; }
                 else if (scope.Bitmap(id) is { } whole)
