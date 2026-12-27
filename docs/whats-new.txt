@@ -69,6 +69,10 @@ en: Bag: with game files whose bag has fewer buttons, only those buttons show, e
 ko: \uAC00\uBC29: \uAC8C\uC784 \uD30C\uC77C\uC758 \uAC00\uBC29\uC5D0 \uBC84\uD2BC\uC774 \uB354 \uC801\uC73C\uBA74 \uADF8 \uBC84\uD2BC\uB9CC \uC81C\uC790\uB9AC\uC5D0 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: Opening the world map, guild, mail, shop, market, character or skill window right after entering a map no longer stops the game.
 ko: \uB9F5\uC5D0 \uB4E4\uC5B4\uAC04 \uC9C1\uD6C4 \uC6D4\uB4DC\uB9F5, \uAE38\uB4DC, \uC6B0\uD3B8, \uC0C1\uC810, \uB9C8\uCF13, \uCE90\uB9AD\uD130, \uC2A4\uD0AC \uCC3D\uC744 \uC5F4\uC5B4\uB3C4 \uAC8C\uC784\uC774 \uBA48\uCD94\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: World map: the signs of dungeons and bosses grow under the mouse and go down with a click, as in the original.
+ko: \uC6D4\uB4DC\uB9F5: \uB358\uC804\uACFC \uBCF4\uC2A4 \uD45C\uC2DC\uAC00 \uC6D0\uC791\uCC98\uB7FC \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9AC\uBA74 \uCEE4\uC9C0\uACE0 \uD074\uB9AD\uD558\uBA74 \uB20C\uB9BD\uB2C8\uB2E4.
+en: World map: the light under the mouse lies below names and signs, a searched field's ring fades in, and clouds throw no shadows.
+ko: \uC6D4\uB4DC\uB9F5: \uB9C8\uC6B0\uC2A4\uB97C \uC62C\uB9B0 \uACF3\uC758 \uBE5B\uC774 \uC774\uB984\uACFC \uD45C\uC2DC \uC544\uB798\uC5D0 \uB193\uC774\uACE0, \uAC80\uC0C9\uD55C \uACF3\uC758 \uACE0\uB9AC\uAC00 \uC11C\uC11C\uD788 \uB098\uD0C0\uB098\uBA70, \uAD6C\uB984\uC740 \uADF8\uB9BC\uC790\uB97C \uB9CC\uB4E4\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2026-12-27]
 en: The dungeon finder, the room before a dungeon, the weekly rewards and a boss's rewards are drawn anew and open faster.

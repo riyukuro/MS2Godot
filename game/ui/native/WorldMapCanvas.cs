@@ -174,7 +174,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         else if ((d & WorldMapDirty.Marks) != 0) map.Marks();
         if ((d & WorldMapDirty.Flying) != 0) map.Flying();
         else if ((d & WorldMapDirty.View) != 0) map.PlaceFlying();
-        if ((d & (WorldMapDirty.Fields | WorldMapDirty.Lit)) != 0) map.Lit(win.FieldOf(win.Hover), win.Hover.Mark, win.Pressed == win.Hover, true);
+        if ((d & (WorldMapDirty.Fields | WorldMapDirty.Lit)) != 0) map.Lit(win.FieldOf(win.Hover), win.Hover.Mark, win.StateOf(win.Hover) == "down", true);
         if ((d & WorldMapDirty.World) != 0) DrawWorlds();
         if ((d & WorldMapDirty.Radio) != 0) DrawModes();
         if ((d & (WorldMapDirty.Buttons | WorldMapDirty.Radio)) != 0) DrawButtons();

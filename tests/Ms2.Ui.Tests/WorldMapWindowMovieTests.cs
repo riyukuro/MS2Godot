@@ -906,6 +906,57 @@ public partial class WorldMapTests
         Assert.That(seen, Is.Positive);
     }
 
+    /// <summary>The signs on the map that are buttons in the movie light up, go down and rest here at the same moments; the others stay
+    /// as they are in both.</summary>
+    [Test]
+    [GameData]
+    public void TheSignsOnTheMapAnswerTheMouseAsTheMoviesDo()
+    {
+        var (movie, window) = (Atlas.Open(false, Travelled), Atlas.Open(true, Travelled));
+        foreach (var a in new[] { movie, window }) { a.C.OnWorldmap(Signs()); a.Drain(); }
+        var rows = new List<string>();
+        var seen = new HashSet<string>();
+        // the state of the button in a sign, "up" for one that has none
+        static string State(AsDisplayObject d) => d is AsMovieClip m && StateName.IsMatch(m.currentLabel ?? "") ? m.currentLabel == "release" ? "over" : m.currentLabel
+            : d is AsContainer c ? c.Children.Where(k => k.visible).Select(State).FirstOrDefault(s => s != "up") ?? "up" : "up";
+        foreach (var f in window.W.Fields.Where(f => !f.Scenery))
+        {
+            if (TileAndCell(movie.H, f.Field).Tile is not { } tile) continue;
+            foreach (var mark in WorldMapMarks.Drawn.Where(f.Has))
+            {
+                string kind = $"{(f.Flies ? "flying " : "")}{mark}";
+                if (mark is MapMark.Self or MapMark.Taxi || seen.Contains(kind)) continue;
+                if (tile.Children.FirstOrDefault(c => c.InstanceName != null && Atlas.MarkOf(c.InstanceName) == mark) is not { visible: true } sign) continue;
+                var b = sign.GetBounds(null);
+                bool Mine(double x, double y)
+                {
+                    for (var t = movie.P.MouseTarget(x, y) as AsDisplayObject; t != null; t = t.Parent) if (t == sign) return true;
+                    return false;
+                }
+                var (x, y) = (b.X + b.W / 2, b.Y + b.H / 2);
+                if (!Mine(x, y)) continue;
+                void Do(string what, Action<Atlas> act)
+                {
+                    act(movie); act(window);
+                    var h = window.W.Hover;
+                    var (m, w) = (State(sign), h.Mark == mark && WorldMapMarks.Answers(f, mark) ? window.W.StateOf(h) : "up");
+                    rows.Add($"{(m == w ? "  " : "! ")}{kind} of {f.Field} {what}: movie {m} | window {w}");
+                }
+                void Go(Atlas a, double tx, double ty) { a.P.MouseMove(tx - 1, ty); a.Pass(1); a.P.MouseMove(tx, ty); a.Pass(20); }
+                Do("before", a => Go(a, 1690, 985));
+                Do("under the mouse", a => Go(a, x, y));
+                if (window.W.Hover.Mark != mark) { rows.RemoveRange(rows.Count - 2, 2); continue; }   // another sign lies over it here
+                seen.Add(kind);
+                Do("held", a => { a.P.MouseButton(true); a.Pass(20); });
+                Do("held, the mouse beside", a => Go(a, 1690, 985));
+                Do("let go there", a => { a.P.MouseButton(false); a.Pass(30); });
+            }
+        }
+        TestContext.Out.WriteLine(string.Join("\n", rows));
+        Assert.That(seen, Does.Contain("Dungeon"));
+        Assert.That(rows.Where(r => r[0] == '!'), Is.Empty);
+    }
+
     /// <summary>With the button held the parts of the window's upper edge explain themselves as in the movie: the ticket count is only a
     /// text and goes on with it, the button beside the map does not.</summary>
     [Test]

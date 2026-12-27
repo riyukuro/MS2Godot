@@ -305,6 +305,10 @@ public static class WorldMapMarks
         return mark switch { MapMark.Quest => (0, 0, 18, 24), MapMark.Boss => (0, 0, 22, 17), _ => (0, 0, a.Width, a.Height) };
     }
 
+    /// <summary>The signs that hold a button in the movie: they light up under the mouse and go down with it. A station does when it
+    /// takes a passenger.</summary>
+    public static bool Answers(MapField f, MapMark mark) => mark is MapMark.Dungeon or MapMark.Boss || mark == MapMark.Taxi && WorldMapState.TakesTaxi(f);
+
     /// <summary>What flies over the map takes the mouse here, from its place.</summary>
     public static (double X, double Y, double Width, double Height) FlyingArea(int type) => type == 1 ? (-123.95, -57, 253, 166) : (-120, -73, 240, 160);
 
