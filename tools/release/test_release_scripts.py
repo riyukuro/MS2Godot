@@ -108,7 +108,13 @@ class AndroidToolsTest(Case):
         self.assertNotIn("<trusted-artifacts>", text)
         self.assertGreater(text.count("<sha256 value="), 500)
         self.assertIn("aapt2-", text)
-        self.assertIn("gradle-verification.xml", read(REPO, "engine", "build.sh"))
+        build = read(REPO, "engine", "build.sh")
+        self.assertIn('\n    cp "$here/gradle-verification.xml" platform/android/java/gradle/verification-metadata.xml\n', build)
+        self.assertIn('\n    "$here/android-sdk.sh" "$tools" build\n', build)
+
+    def test_the_template_keeps_the_texture_converter(self):
+        """A phone whose GPU reads no desktop textures shows none without it (docs/android.md, Textures)."""
+        self.assertRegex(read(REPO, "engine", "build.sh"), r"\n    opts=\(platform=android [^)]*\betcpak_export_templates=yes\b")
 
 
 class EngineFetchTest(Case):
@@ -224,9 +230,9 @@ esac
         self.cert = re.search(r"^CERTIFICATE=([0-9a-f]{64})$", read(HERE, "sign-apk.sh"), re.M).group(1)
         self.assertEqual("07b278b57c1f02844da50113a048868fd7ebc107940d985f916159aa834f8716", self.cert)
 
-    def sign(self, script=os.path.join(HERE, "sign-apk.sh"), **env):
+    def sign(self, script=os.path.join(HERE, "sign-apk.sh"), bash=(), **env):
         secrets = {"ANDROID_KEYSTORE_BASE64": base64.b64encode(self.KEYSTORE).decode(), "ANDROID_KEYSTORE_PASSWORD": self.PASSWORD}
-        r = self.run_script(script, self.path("in.apk"), self.path("out.apk"),
+        r = self.run_script(*bash, script, self.path("in.apk"), self.path("out.apk"),
                             **{"APKSIGNER": self.path("apksigner"), "RUNNER_TEMP": self.path("runner"), "LOG": self.path("log"), "CERT": self.cert,
                                "FAIL": "", **secrets, **env})
         log = read(self.path("log")) if os.path.exists(self.path("log")) else ""
@@ -247,7 +253,13 @@ esac
         self.assertNotIn("ANDROID_KEYSTORE", log)    # no program gets the secrets in its environment
         self.assertIn("--ks-key-alias ms2godot ", log)
         self.assertNotIn("--key-pass", log)          # apksigner would read a second line of the same file for it
-        self.assertIn("--v2-signing-enabled true --v3-signing-enabled true", log)
+        self.assertIn("--v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true", log)
+
+    def test_a_traced_run_shows_no_secret(self):
+        """GitHub's masking is the second guard, not the first."""
+        r, _ = self.sign(bash=["-x"])    # sign() looks for the secrets in what it printed
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertIn("+ set +x", r.stderr)
 
     def test_the_key_can_be_given_as_files(self):
         with open(self.path("ks"), "wb") as f:
@@ -303,7 +315,7 @@ class PublishTest(Case):
     """tools/release/publish.sh with a stand-in gh."""
     GH = r"""#!/bin/bash
 case "$1 $2" in
-  "release view") exit 1 ;;
+  "release view") [ -e "$LISTS/out" ] ;;
   "release list") cat "$LISTS/$(case "$*" in *isPrerelease*) echo pre ;; *) echo all ;; esac)" ;;
   "api repos/o/r/releases/latest") echo engine-4.8-stable-ms1 ;;
   "api repos/o/r/commits/"*) grep -h "^${2##*/commits/client-}" "$LISTS/commits" ;;
@@ -338,6 +350,7 @@ esac
     def test_an_apk_is_published_beside_the_other_two(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")
         calls, notes, sums = self.publish()
+        self.assertIn(" --prerelease --latest=false ", calls[0])
         for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip", "android-arm64.apk"):
             self.assertIn(self.name + a, calls[0])
             self.assertIn(self.name + a, sums)
@@ -352,6 +365,13 @@ esac
         self.assertNotIn("android", calls[0] + sums)
         self.assertIn("this build has no APK", notes)
 
+    def publishes_nothing(self, rc):
+        r = self.run_script(self.path("repo/tools/release/publish.sh"), self.path("dist"), PATH=self.path("bin") + ":" + os.environ["PATH"],
+                            LISTS=self.tmp, SHA=self.sha, GITHUB_REPOSITORY="o/r")
+        self.assertEqual(rc, r.returncode, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(self.path("calls")))
+        return r.stdout + r.stderr
+
     def out_already(self, *commits):
         """client-* releases of these commits, the newest first."""
         write(self.path("all"), "".join(f"client-{c[:9]}\n" for c in commits))
@@ -361,11 +381,17 @@ esac
         """Its APK has a lower version code than the one that is out: Android refuses it."""
         self.git("commit", "-q", "--allow-empty", "-m", "newer")
         self.out_already(self.git("rev-parse", "HEAD"))
-        r = self.run_script(self.path("repo/tools/release/publish.sh"), self.path("dist"), PATH=self.path("bin") + ":" + os.environ["PATH"],
-                            LISTS=self.tmp, SHA=self.sha, GITHUB_REPOSITORY="o/r")
-        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
-        self.assertIn("is a build of a newer commit", r.stdout)
-        self.assertFalse(os.path.exists(self.path("calls")))
+        self.assertIn("is a build of a newer commit", self.publishes_nothing(0))
+
+    def test_a_second_run_of_a_commit_publishes_nothing(self):
+        write(self.path("out"), "")
+        self.assertIn("is already published", self.publishes_nothing(0))
+
+    def test_linux_and_windows_must_both_be_there(self):
+        for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
+            os.rename(self.path("dist", self.name + a), self.path("away"))
+            self.assertIn(self.name + a + " missing", self.publishes_nothing(1))
+            os.rename(self.path("away"), self.path("dist", self.name + a))
 
     def test_the_next_commit_is_published_with_the_changes_since_the_last_one(self):
         old = self.sha

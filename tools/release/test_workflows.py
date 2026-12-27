@@ -117,6 +117,22 @@ class EngineWorkflow(unittest.TestCase):
         self.assertEqual(2, block(jobs, "release", 2).count("godot-4.8-stable-ms2-*.tar.xz"))
 
 
+class Shell(unittest.TestCase):
+    def test_no_text_from_outside_becomes_part_of_a_command(self):
+        """GitHub puts the value of ${{ }} into the shell's own text: a branch name or a commit message there would run as code. Only
+        what the workflow itself sets may stand in a command; everything else comes as an environment variable."""
+        own = r"matrix\.\w+( == 'windows' && 'win-x64' \|\| 'linux-x64')?|steps\.\w+\.outputs\.\w+|env\.\w+"
+        seen = 0
+        for name in sorted(os.listdir(os.path.join(REPO, ".github", "workflows"))):
+            text = workflow(name)
+            for m in re.finditer(r"^( +)(- )?run: *(\|\n((\1 +(  )?[^\n]*)?\n)*|[^\n]*\n)", text, re.M):
+                seen += 1
+                for x in re.findall(r"\$\{\{\s*(.*?)\s*\}\}", m[0]):
+                    self.assertRegex(x, rf"^({own})$", f"{name}: {m[0][:80]}")
+        self.assertGreater(seen, 40)
+        self.assertNotIn("pull_request_target", "".join(workflow(n) for n in os.listdir(os.path.join(REPO, ".github", "workflows"))))
+
+
 class ClientWorkflow(unittest.TestCase):
     """A client release by hand needs a passed CI run of its commit."""
     SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -346,6 +362,8 @@ class AndroidWorkflow(unittest.TestCase):
         self.assertEqual(1, len(keys))
         self.assertLess(pin[0], keys[0])
         self.assertEqual({"ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD"}, set(re.findall(r"secrets\.(\w+)", sign)))
+        self.assertEqual("".join(f"          {k}: ${{{{ secrets.{k} }}}}\n" for k in ("ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD")),
+                         re.search(r"\n        env:\n((?: {10}.*\n)+)", steps[keys[0]])[1])
         run = steps[keys[0]].split("run: |\n", 1)[1]
         self.assertNotIn("ANDROID_KEYSTORE", run)
         self.assertRegex(run, r'^ *mkdir signed\n *bash tools/release/sign-apk\.sh "[^"]*" \\\n *"[^"]*"\n$')
