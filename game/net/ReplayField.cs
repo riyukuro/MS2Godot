@@ -24,8 +24,8 @@ public partial class ReplayField : Field
         public Node3D Root, Visual; public AnimationPlayer Anim;
         public Vector3 Target; public float TargetYaw; public int Moves; public string Name; public bool IsSelf;
         public string Current = "";
-        /// <summary>The skill motion's pass: it runs by its kf's cycle (<see cref="ClipCache"/>), so a looping one ends at its next pass.</summary>
-        public SequencePass Skill;
+        /// <summary>The skill motion's keys: its "end" ends it, a looping one's at its first pass.</summary>
+        public readonly SequenceKeys Skill = new();
         public byte Gender;
         public Vector3 LastPos; public float Speed; public int Life;
     }
@@ -240,7 +240,8 @@ public partial class ReplayField : Field
         {
             if (packs.Exists(ModelBuilder.ModelArchive, entry))
             {
-                an = ClipCache.Build(modelBuilder.LoadKf(entry, seq), Body(gender).md);
+                var kf = modelBuilder.LoadKf(entry, seq);
+                an = ClipCache.Tell(ClipCache.Build(kf, Body(gender).md), kf);
             }
         }
         catch (Exception ex) { GD.PushWarning($"skill kf {entry}: {ex.Message}"); }
@@ -268,7 +269,7 @@ public partial class ReplayField : Field
                     lib.AddAnimation("skill", an);
                     a.Anim.Play("skill", 0.05, (float)Math.Max(u.Speed, 0.1));
                     a.Current = "skill"; SkillAnimsPlayed++;
-                    a.Skill.Start();
+                    a.Skill.Begun(a.Anim, "skill");
                 }
             }
             else npcs.PlaySequence(u.ActorId, motion.SequenceName);
@@ -318,7 +319,7 @@ public partial class ReplayField : Field
                     { var sp = Spawn(add); sp.Life = lives[add.User.ObjectId] = lives.GetValueOrDefault(add.User.ObjectId, -1) + 1; actors[add.User.ObjectId] = sp; }
                     break;
                 case UserRemovedEvent rem:
-                    if (actors.Remove(rem.ObjectId, out var gone)) { tags.Remove(gone.Root); gone.Root.QueueFree(); }
+                    if (actors.Remove(rem.ObjectId, out var gone)) { tags.Remove(gone.Root); gone.Skill.Dispose(); gone.Root.QueueFree(); }
                     break;
                 case SkillUsedEvent su: OnSkillUse(su.Use); break;
                 case SkillCancelledEvent sc:
@@ -358,7 +359,13 @@ public partial class ReplayField : Field
             a.LastPos = a.Root.Position;
             if (a.Current == "skill")
             {
-                if (!a.Skill.Ended(a.Anim)) continue;  // a skill motion runs to its end, then idle/walk/run take over again
+                if (a.Skill.Any)
+                {
+                    var told = a.Skill.Take();
+                    for (int i = 0; i < told.Length; i++) a.Skill.Told(i, told[i]);
+                    a.Skill.Taken();
+                }
+                if (!a.Skill.Ended) continue;  // a skill motion runs to its end, then idle/walk/run take over again
                 a.Current = "";
             }
             string animName = a.Speed < 25 ? "idle" : a.Speed < 220 ? "walk" : "run";

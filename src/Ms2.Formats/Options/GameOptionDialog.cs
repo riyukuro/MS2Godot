@@ -265,6 +265,9 @@ public interface IGameOptionDialogHost
     string AdapterName { get; }
     /// <summary>CGameOption::GetBenchmarkLevel.</summary>
     int BenchmarkLevel { get; }
+    /// <summary>Ours: whether the default options have the HDR option (the bloom) on with this graphics card
+    /// (<see cref="GraphicsBenchmark.StartsWithHdrBloom"/>).</summary>
+    bool HdrBloomByDefault => true;
     /// <summary>CGraphicOptionTable::IsHdrSupported / IsShimmerSupported (graphicoptiontable.cpp:120-146): the level is at
     /// least the table's "hdr" / "shimmer" level (Table/graphicOption.xml), false when the table has none.</summary>
     bool IsHdrSupported(int level);
@@ -2834,14 +2837,16 @@ public sealed class GraphicOptionPage : OptionPage
     }
 
     /// <summary>@0x14124d7a0: the defaults (FUN_14125d8c0, then LoadGameOptionGraphic of the default document in its
-    /// default form; FUN_14125ec50, then LoadGameOptionOptimizer of the default document), then refill.</summary>
+    /// default form; FUN_14125ec50, then LoadGameOptionOptimizer of the default document), then refill. Ours: the HDR option as a
+    /// first start has it on this card, and the shimmer, which needs it, with it.</summary>
     public override void ResetToDefaults()
     {
         base.ResetToDefaults();
         var doc = Host.DefaultGameDocument ?? new System.Xml.Linq.XDocument();
         var (w, h) = Host.ScreenSize;
+        bool bloom = Host.HdrBloomByDefault;
         State = new GameOption.Graphic();
-        State.LoadDefault(doc, Host.BenchmarkLevel, Host.IsHdrSupported, Host.IsShimmerSupported, Host.Modes, w, h);
+        State.LoadDefault(doc, Host.BenchmarkLevel, level => bloom && Host.IsHdrSupported(level), level => bloom && Host.IsShimmerSupported(level), Host.Modes, w, h);
         State2 = new GameOption.Optimizer();
         State2.Load(doc);
         FillControls();

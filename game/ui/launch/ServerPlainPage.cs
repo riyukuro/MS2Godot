@@ -17,7 +17,9 @@ sealed partial class ServerPlainPage : ServerPage
     readonly List<Row> rows = new();
     VBoxContainer rowsBox;
     Label empty, note, askTitle, askText, askError;
-    Button single, add, edit, remove, refresh, connect, files, filesSet, also, yes, no;
+    Button single, add, edit, remove, refresh, connect, files, filesSet, webForget, also, yes, no;
+    HBoxContainer webLine;
+    Label webText;
     Control overlay, fieldsBox;
     LineEdit nameEdit, addressEdit;
     float unit;
@@ -190,6 +192,11 @@ sealed partial class ServerPlainPage : ServerPage
         files.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         (files.Alignment, files.ClipText) = (HorizontalAlignment.Left, true);
         filesSet = Press(folder, LaunchText.FilesPick, Servers.PressFiles, 120);
+        webLine = Box<HBoxContainer>(fields, 8);
+        webLine.AddChild(new Label { Text = T(LaunchText.Web) });
+        webText = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, HorizontalAlignment = HorizontalAlignment.Right };
+        webLine.AddChild(webText);
+        webForget = Press(webLine, LaunchText.WebForget, Servers.ForgetWeb, 120);
         askError = Quiet("", Error);
         box.AddChild(askError);
         var buttons = Box<HBoxContainer>(box, 8);
@@ -223,6 +230,7 @@ sealed partial class ServerPlainPage : ServerPage
         askError.AddThemeColorOverride("font_color", wrong ? Error : Muted);
         askError.Visible = askError.Text.Length > 0;
         (files.Text, filesSet.Text) = (Servers.FilesText, Servers.FilesButton);
+        (webLine.Visible, webText.Text, webForget.Disabled) = (Servers.HasWeb, Servers.WebText, Servers.WebGoes);
     }
 
     Row AddRow(int row)

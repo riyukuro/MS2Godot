@@ -8,6 +8,9 @@ namespace Ms2.Ui.Tests;
 /// <summary>Every window drawn by the engine names the sound of its parts: a part without one has to be in the list here.</summary>
 public class NativeWindowSoundTests
 {
+    /// <summary>The windows of the reward boxes share their parts; a slot of theirs only shows, a tile to pick clicks.</summary>
+    static readonly string[] RewardBox = { "None", "Body", "Bar", "Slot", "Figure", "Track" };
+
     /// <summary>The parts that make no sound of their own in the movies' windows either (compared in the windows' own tests).</summary>
     static readonly Dictionary<string, string[]> Silent = new()
     {
@@ -29,6 +32,9 @@ public class NativeWindowSoundTests
         [nameof(PhoneChat)] = new[] { "None", "Panel", "Log", "Field", "List", "Line" },
         [nameof(StoreWindow)] = new[] { "None", "Body", "DragBar", "Slot", "Track", "CandidateTrack", "Count", "Search" },
         [nameof(ShopWindow)] = new[] { "None", "Body", "DragBar", "Track", "Search", "Truck", "Coins", "Figure", "Worn" },
+        [nameof(MeratMarketWindow)] = new[] { "None", "Body", "Bar", "Track", "Search", "Turn", "Needs", "Ground", "Seek" },
+        [nameof(MarketBillWindow)] = new[] { "None", "Body", "Bar", "Track", "Row", "Name", "Message", "Chances" },
+        [nameof(CashShopWindow)] = new[] { "None", "Body", "Bar", "Track", "Product", "Line", "Slot" },
         [nameof(BlackMarketWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Row", "Slot", "SaleSlot", "Field", "MeratInfo", "ListTrack" },
         [nameof(QuestWindow)] = new[] { "None", "Panel", "Body", "DragBar", "ListTrack", "DetailTrack", "Detail", "Search", "Goal", "Reward", "Link" },
         [nameof(SkillWindow)] = new[] { "None", "Panel", "DragBar", "Point" },
@@ -48,6 +54,8 @@ public class NativeWindowSoundTests
         [nameof(AutoReviveBar)] = new[] { "None" },
         [nameof(PartyRegisterWindow)] = new[] { "None", "Body", "DragBar", "Title" },
         [nameof(TalkWindow)] = new[] { "None", "Panel", "Item", "ScrollTrack" },
+        [nameof(PopupTalkWindow)] = new[] { "None", "Panel" },
+        [nameof(QuestPostWindow)] = new[] { "None", "Panel", "Bar", "ScrollTrack" },
         [nameof(MessageBoxWindow)] = new[] { "None", "Panel", "Slot", "Needed", "ScrollTrack", "Input" },
         [nameof(EnchantWindow)] = new[] { "None", "Body", "Item", "Catalyst", "ItemTrack", "CatalystTrack", "BagInfo", "StackInfo", "Chosen",
             "Outcome", "Equip", "Ingredient" },
@@ -62,8 +70,21 @@ public class NativeWindowSoundTests
         [nameof(MasteryWindow)] = new[] { "None", "Body", "Bar", "Track", "Goal", "PathItem", "Need", "Result", "Thing" },
         [nameof(CharacterAbilityWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Trait", "Kind", "Info" },
         [nameof(AdventureLevelWindow)] = new[] { "None", "Body", "Bar", "Track", "PathItem", "Item", "Ability", "Goal" },
+        [nameof(CharacterListWindow)] = new[] { "None", "Body", "Bar", "Track" },
+        [nameof(LoginNoticeWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track" },
+        [nameof(GuideMovieWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track" },
+        [nameof(JobChoiceWindow)] = new[] { "None", "Body", "Bar", "Close", "Up", "Down", "Thumb", "Track" },
+        [nameof(CreateWindow)] = new[] { "None", "Body", "Bar", "Close", "Up", "Down", "Thumb", "Track" },
         [nameof(MergeWindow)] = new[] { "None", "Body", "Item", "Crystal", "Picked", "Need", "Info", "BarTrack" },
         [nameof(ScrollWindow)] = new[] { "None", "Body", "Bar", "Slot", "Count", "Values" },
+        [nameof(SelectBoxWindow)] = RewardBox,
+        [nameof(MultiOpenWindow)] = RewardBox,
+        [nameof(PreviewWindow)] = RewardBox,
+        [nameof(OpenBoxWindow)] = RewardBox,
+        [nameof(LoginWindow)] = new[] { "None", "Body", "Bar", "Id", "Password", "Help" },
+        [nameof(SceneTitleWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(BannerWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(MailNoteWindow)] = new[] { "None", "Body", "Bar", "Ground", "Item" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Locate", "Attack", "MissionPanel", "RewardSlot" },
     };
 

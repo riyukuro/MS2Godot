@@ -237,6 +237,7 @@ public partial class RemoteMotionCheck : Node3D
         }
         remote.Tick(Dt);
         remote.Anim?.Advance(Dt);
+        remote.TakeKeys(); ridee?.TakeKeys();
         if (riding) RemoteLayer.TickRide(remote, remote.Visual, ridee, Dt);
         got.Add(arrived);
         states.Add((pc.ClientStateId, riding ? ridee.States.Cur : remote.States.Cur, (float)(remote.States.Playout?.Delay ?? 0)));

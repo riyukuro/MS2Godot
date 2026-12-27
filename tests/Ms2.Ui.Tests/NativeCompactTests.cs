@@ -562,12 +562,23 @@ public partial class HudTests
             c.OnCallback("MenuItemClick", new object[] { (uint)id });
         }
         Assert.That(pressed, Is.EqualTo(new[] { PartyButtons.Recall, PartyButtons.CreateClub }));
-        // the entries read as the buttons do
+        // the meter's entry, in the menu of every member and only where the panel has it
+        int meter = 0;
+        c.PartyMeterChosen += () => meter++;
+        Assert.That(Menu(3, PartyButtons.None), Is.Empty);
+        c.PartyMeterInMenu = () => true;
+        foreach (long id in new[] { PartyFixture.SelfCharacterId, 3L, 5L })
+            Assert.That(Menu(id, PartyButtons.CreateClub), Is.EqualTo(new[] { PopupMenuController.CreateClub, PopupMenuController.PartyMeter }));
+        c.OpenForPartySlot(100, 200, 3, m.Player);
+        c.OnCallback("MenuItemClick", new object[] { (uint)PopupMenuController.PartyMeter });
+        Assert.That((meter, pressed.Count), Is.EqualTo((1, 2)));
+        c.PartyButtonsInMenu = () => (PartyButtons)15;
+        // the entries read as the buttons do, the meter's as the meter does
         h.Player.Translate = k => "text of " + k;
         c.ClosePopup();
         c.OpenForPartySlot(100, 200, 3, m.Player);
         for (int i = 0; i < 10; i++) h.Player.Tick();
-        foreach (string key in new[] { "$s_party_recall_button", "$s_party_createclub_button" }) Assert.That(TextsOf(h.Entity), Has.Some.EndsWith("text of " + key), string.Join(" | ", TextsOf(h.Entity)));
+        foreach (string key in new[] { "$s_party_recall_button", "$s_party_createclub_button", "$s_partydps_bottom_bar" }) Assert.That(TextsOf(h.Entity), Has.Some.EndsWith("text of " + key), string.Join(" | ", TextsOf(h.Entity)));
         Assert.That(h.RT.Errors, Is.Empty);
     }
 }

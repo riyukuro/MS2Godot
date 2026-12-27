@@ -68,15 +68,11 @@ public class EmoteAndFaceGapTests
         public void Stop() => ShownBase = null;
     }
 
-    struct FaceSink : ITextKeySink
-    {
-        public FaceEmotion Face;
-        public long NowMs;
-        public bool Key(double time, string key) { Face.TextKey(key, NowMs); return true; }
-    }
+    /// <summary>A sequence's keys told to a face, one after the other, as the engine tells them.</summary>
+    static void Tell(FaceEmotion face, long nowMs, params string[] keys) { foreach (var key in keys) face.TextKey(key, nowMs); }
 
     [Test, GameData]
-    public void NpcFaceTextKeyReaderPlaysEmoKeyAndRespectsTriggerLock()
+    public void NpcFaceTextKeysPlayAnEmotionAndRespectTheTriggerLock()
     {
         var packs = TestData.Packs(DataSets.Dir());
         var group = new EmotionTable(packs, EmotionTable.Item).Group(10300003);
@@ -86,19 +82,14 @@ public class EmoteAndFaceGapTests
         var face = new FaceEmotion(tex, own: false);
         face.UseGroup(group);
 
-        var keys = new (double, string)[] { (0.1, "step"), (0.25, "emo_Angry") };
-        var reader = new TextKeyReader();
-        var sink = new FaceSink { Face = face, NowMs = 100 };
-        reader.Advance(keys, 0.3, wrap: false, ref sink);
+        Tell(face, 100, "step", "emo_Angry");
 
         Assert.That(face.Current, Is.EqualTo("Angry").IgnoreCase);
 
         // Trigger lock disables text keys until rested (PCBase::TextKeyEvent m_b9d1)
         face.Trigger("default", 200);
         Assert.That(face.TextKeys, Is.False);
-        reader.Restart();
-        sink = new FaceSink { Face = face, NowMs = 250 };
-        reader.Advance(keys, 0.3, wrap: false, ref sink);
+        Tell(face, 250, "step", "emo_Angry");
         Assert.That(face.Current, Is.EqualTo("default").IgnoreCase);
     }
 }

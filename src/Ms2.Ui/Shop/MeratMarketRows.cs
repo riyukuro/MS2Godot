@@ -172,7 +172,7 @@ public static class MeratMarketRows
         long sale = env.SalePrice(m);
         bool onSale = price > sale;
         SaleTag.Set(row, model.Tables, m.SaleTag, sale, price);
-        int payType = MoneyKind(m.Currency);
+        int payType = MoneyKind(MeratProductRules.PayCurrency(m.Currency));   // an offer in two moneys: the one its bill opens with, where the original leaves the price out
         row["price"] = onSale ? AchieveTexts.Group(price) : "";
         row["salePrice"] = ShopController.FormatCurrencyPrice(model.Tables, model.IsFeatureEnabled(Feature.RedMerat), payType, sale);
         return row;
@@ -201,7 +201,7 @@ public static class MeratMarketRows
         row.Remove("saleTagText");
         SaleTag.Set(row, model.Tables, m.SaleTag, pack.SalePrice, pack.Price);
         row["price"] = pack.Price > pack.SalePrice ? AchieveTexts.Group(pack.Price) : "";
-        row["salePrice"] = ShopController.FormatCurrencyPrice(model.Tables, model.IsFeatureEnabled(Feature.RedMerat), MoneyKind(m.Currency), pack.SalePrice);
+        row["salePrice"] = ShopController.FormatCurrencyPrice(model.Tables, model.IsFeatureEnabled(Feature.RedMerat), MoneyKind(MeratProductRules.PayCurrency(m.Currency)), pack.SalePrice);
         return row;
     }
 

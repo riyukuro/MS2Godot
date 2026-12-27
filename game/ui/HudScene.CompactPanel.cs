@@ -25,6 +25,8 @@ public partial class HudScene
     uint compactBeside;     // the fingers that came down beside the open list
 
     float CompactUnit => CompactUnitMm * touchLayout.PxPerMm;
+    /// <summary>What the panel fills of its room now.</summary>
+    Rect2 CompactBox => compactOn && compactPanel.Height > 0 ? new(compactAt, new Vector2((float)CompactPanel.Width, (float)compactPanel.Height) * CompactUnit) : default;
 
     /// <summary>Each frame while the controls are up, before the places: the panel comes, goes, or gets a part that was made new.</summary>
     void RefreshCompactPanel()

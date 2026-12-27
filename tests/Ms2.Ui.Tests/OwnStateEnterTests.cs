@@ -22,8 +22,7 @@ public class OwnStateEnterTests
         var u = new FieldAddUser { ObjectId = Self, User = new UserBlock { Name = "a" } };
         u.Stats[0].Health = 500; u.Stats[2].Health = 500;
         me.Apply(u);
-        var exit = new OwnStateExit { Stun = { Rand = () => rand }, SequenceLength = n => n.Length > 0 ? Len : null,
-            SequenceCycle = n => n.Length > 0 ? new EmotionPlay(true, Len, n == LoopingStun, Len) : default };   // "end" at the end
+        var exit = new OwnStateExit { Stun = { Rand = () => rand } }.On(n => n.Length > 0 ? (Len, n == LoopingStun) : null);
         me.StateEntered += st => { if (exit.Enter(st, Self)) me.LeaveServerState(st); };   // LiveSession.EnterOwnStateExit
         return (me, exit);
     }
@@ -144,7 +143,7 @@ public class OwnStateEnterTests
         bool hidden = exit.Hidden;
         string effect = exit.TakeEffect() ?? (exit.TakeDashEffect() ? DashEffect : null);
         int st = exit.State;
-        if (exit.Advance(0.01, me.State)) me.LeaveServerState(st);
+        if (exit.Frame(0.01, me.State)) me.LeaveServerState(st);
         Take();
         return (played.Count == 0 ? null : played, hidden, effect);
     }
@@ -183,7 +182,7 @@ public class OwnStateEnterTests
         for (double t = 0; t < seconds - 1e-9; t += 0.01)
         {
             int st = exit.State;
-            if (st != 0 && exit.Advance(System.Math.Min(0.01, seconds - t), me.State, buff != null)) me.LeaveServerState(st);
+            if (st != 0 && exit.Frame(System.Math.Min(0.01, seconds - t), me.State, buff != null)) me.LeaveServerState(st);
             if (buff is { } b && exit.EnterBuffStun(b.Stun, b.Sub, b.Anim)) me.EnterOwnState(0x12);
             if (exit.Played != null && exit.Plays != plays) { into.Add(exit.Played); plays = exit.Plays; }
         }
@@ -268,13 +267,13 @@ public class OwnStateEnterTests
 
         // 99, the effect's own stun animation by its kf's cycle, played again from its start (bForce, statestun.cpp:188-192)
         // at each throw of its "end" key: a clamped kf's once at its end, each time again since the replay starts it over
-        foreach (var (anim, loops) in new[] { ("Custom_Stun", false), (LoopingStun, true) })
+        foreach (var anim in new[] { "Custom_Stun", LoopingStun })
         {
             (me, exit) = Pc();
             Assert.That(BuffEnter(me, exit, 99, false, anim), Is.EqualTo(new[] { anim }));
-            Assert.That((exit.PlayedLoops, exit.Stun.Force), Is.EqualTo((loops, false)), anim);
+            Assert.That(exit.Stun.Force, Is.False, anim);
             seen = Frames(me, exit, Len * 3 + 0.05, (99, StunState.SubOwnAnimation, anim));
-            Assert.That((seen.Count, exit.Played, exit.PlayedLoops, exit.Stun.Force, me.State), Is.EqualTo((3, anim, loops, true, 0x12)),
+            Assert.That((seen.Count, exit.Played, exit.Stun.Force, me.State), Is.EqualTo((3, anim, true, 0x12)),
                 $"{anim}: replayed at each end");
         }
     }
@@ -286,9 +285,8 @@ public class OwnStateEnterTests
         foreach (var (stun, sub, seq) in new[] { (4, StunState.SubSnare, "Snare_A"), (5, StunState.SubVomit, "Vomit_A") })
         {
             var (me, exit) = Pc();
-            exit.SequenceCycle = n => n == seq ? new EmotionPlay(true, Len, true, Len) : default;
+            exit.On(n => n == seq ? (Len, true) : null);
             BuffEnter(me, exit, stun, false);
-            Assert.That(exit.PlayedLoops, Is.True, seq);
             var seen = Frames(me, exit, Len * 3 + 0.05, (stun, sub, ""));
             Assert.That((seen.Count, me.State, exit.Stun.Plays), Is.EqualTo((3, 0x12, 4)), $"{seq}: an end per pass");
             Assert.That(seen.Distinct(), Is.EqualTo(new[] { seq }));

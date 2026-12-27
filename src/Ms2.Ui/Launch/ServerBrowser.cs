@@ -52,6 +52,8 @@ public sealed class ServerBrowser
     public Func<string, int, CancellationToken, Task<ServerAnswer>> Probe = ServerProbe.Ask;
     /// <summary>A server answered, at this host and port: for what the login screen wants to know of it (<see cref="RegisterOffers"/>).</summary>
     public Action<string, int, ServerAnswer> Heard;
+    /// <summary>What was known of the web login at this address goes (<see cref="WebLoginMemory.Forget"/>).</summary>
+    public Action<string, int> Forgotten;
     /// <summary>Something that shows is different now.</summary>
     public Action Changed;
     /// <summary>A question came up or went.</summary>
@@ -219,6 +221,7 @@ public sealed class ServerBrowser
             (s.State, s.Ms) = (answer.Up ? ServerState.Up : ServerState.Down, answer.Ms);
             learned |= list.Learn(i, answer.Kind);
         }
+        if (answer.WebLogin) learned |= list.LearnWebLogin(e.Host, e.Port);
         if (Pending == 0 && learned) { learned = false; Save(ChosenId, out _); }
         Tell();
     }
@@ -336,6 +339,18 @@ public sealed class ServerBrowser
         : string.Join(" \u00b7 ", new[] { Named(filesGame), Streaming() ? Text(LaunchText.FilesOwn) : GameFolder.End(Files) }.Where(t => t.Length > 0));
     /// <summary>The button beside it: to a folder, or back to the one of all servers.</summary>
     public string FilesButton => Text(Files == null ? LaunchText.FilesPick : LaunchText.FilesDefault);
+    /// <summary>The server of the dialog took passwords over https once: a line says so, with a button that lets it be forgotten with the save.
+    /// The line is there from the opening of the dialog or not at all: an answer that comes while it is open moves nothing in it.</summary>
+    public bool HasWeb { get; private set; }
+    public bool WebGoes { get; private set; }
+    public string WebText => Text(WebGoes ? LaunchText.WebGoes : LaunchText.WebKnown);
+    public void ForgetWeb()
+    {
+        if (!HasWeb || WebGoes) return;
+        WebGoes = true;
+        Tell();
+    }
+
     /// <summary>What a folder that was just chosen brings with it, "" for nothing to say.</summary>
     public string Hint { get; private set; } = "";
     string Named(ServerKind kind) => kind switch { ServerKind.Korean => Text(LaunchText.Korean), ServerKind.Global => Text(LaunchText.Global), ServerKind.Chinese => Text(LaunchText.Chinese), _ => "" };
@@ -355,12 +370,12 @@ public sealed class ServerBrowser
     /// <summary>A third answer, "" when there is none: to connect with the files as they are.</summary>
     public string AlsoText => Question == ServerAsk.Files ? Text(LaunchText.Connect) : "";
 
-    void Open(ServerAsk what, string name = "", string address = "", string files = null, bool atFiles = false)
+    void Open(ServerAsk what, string name = "", string address = "", string files = null, bool atFiles = false, bool web = false)
     {
         if (Leaving) return;
         going++;
         filesTurn++;
-        (Files, filesGame, checking, Hint, AtFiles) = (files, ServerKind.Unknown, false, "", atFiles);
+        (Files, filesGame, checking, Hint, AtFiles, HasWeb, WebGoes) = (files, ServerKind.Unknown, false, "", atFiles, web, false);
         (Question, NameText, AddressText, Error) = (what, name, address, "");
         NameRoom = Math.Max(NameLength, name.Length);
         Say(null);
@@ -381,7 +396,7 @@ public sealed class ServerBrowser
     void EditChosen(bool files)
     {
         var e = At(Chosen);
-        Open(ServerAsk.Edit, e.Name, e.Address, e.Files, files);
+        Open(ServerAsk.Edit, e.Name, e.Address, e.Files, files, e.WebLogin);
         if (e.Files != null) ReadGame(e.Files);
     }
 
@@ -462,6 +477,12 @@ public sealed class ServerBrowser
         Join();
     }
 
+    /// <summary>The run forgets a web login with the last entry that keeps it at that address.</summary>
+    void Left(ServerEntry e)
+    {
+        if (list.WebLoginOf(e.Host, e.Port) == null) Forgotten?.Invoke(e.Host, e.Port);
+    }
+
     public void Yes()
     {
         string problem = null;
@@ -474,12 +495,17 @@ public sealed class ServerBrowser
                 Kept(list.Entries[^1].Id);
                 break;
             case ServerAsk.Edit:
+                var was = At(Chosen);
                 if (!list.Edit(rows[Chosen], NameText, AddressText, out problem)) { Wrong(problem); return; }
+                if (WebGoes) list.ForgetWebLogin(was.Host, was.Port);
+                Left(was);
                 list.UseFiles(rows[Chosen], Files);
                 Kept(ChosenId);
                 break;
             case ServerAsk.Remove:
+                var gone = At(Chosen);
                 list.RemoveAt(rows[Chosen]);
+                Left(gone);
                 Kept(null);
                 break;
             case ServerAsk.Down:

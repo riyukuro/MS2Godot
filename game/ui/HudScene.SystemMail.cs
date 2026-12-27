@@ -22,6 +22,7 @@ public partial class HudScene
         if (live == null || unwatchSystemMail != null) return;
         var c = live.SystemMailNotify;
         c.BoundModel = hudModel;
+        c.Coming = () => mailNoteArt.Start(assets, page: false);
         c.NowMs = () => Time.GetTicksMsec();
         c.JobGroup = () => hudModel.HasLocalPlayer ? LocalJobs().JobGroupId : null;
         c.PlaySound = key => FieldAudio.Instance?.PlayUi(key);
@@ -44,8 +45,10 @@ public partial class HudScene
             c.Unloaded -= OnUnloaded;
             live.OwnPcCreated -= c.OnOwnPcCreated;
             c.Open = null;
+            c.Coming = null;
             c.DialogOpen = () => false;
         };
+        if (c.HasPendingMail) c.Coming();
         if (live.SelfObjectId >= 0) c.OnOwnPcCreated();     // the own PC came before this HUD
         live.Ontime.Flush();                                // an on-time event that came before this HUD
     }
@@ -54,10 +57,65 @@ public partial class HudScene
     void OpenSystemMail()
     {
         if (SystemMailOpen || Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify is not { } c) return;
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        var m = NewSystemMailView(c);
         systemMailMovie = m;
         GD.Print($"system mail: load={m.Loaded} shown={c.Shown} pending={c.Pending}");
         uiRoot.AddChild(m);
+    }
+
+    readonly Native.DrawnArt mailNoteArt = new(Native.MailNoteCanvas.Movie, Native.MailNoteCanvas.Ask);
+
+    MovieDialog NewSystemMailView(SystemMailNotifyDialogController c)
+    {
+        c.Native = null;
+        var size = ScreenMode.PixelSize(GetWindow());
+        if (mailNoteArt.Take(assets) is not { } art) return new MovieDialog(assets, c, hudModel, size);
+        var host = new MailNoteHost(c, PhoneUi.Chosen(GetWindow()) ? MailRoom() : null);
+        var m = new MovieDialog(assets, c, hudModel, size, native: host);
+        m.View.ShowNative(new Native.MailNoteCanvas(host, assets, art, m.View.ResolveImage, what =>
+        {
+            mailNoteArt.Refuse(what);
+            ShowSystemMailAnew();
+        }));
+        return m;
+    }
+
+    MailNoteRoom MailRoom()
+    {
+        var screen = PhoneUi.ScreenOf(GetWindow());
+        var (left, right, over, _) = FreeAbove(screen, LobbyFoot);
+        return MailRoomIn(screen, left, right, over);
+    }
+
+    /// <summary>On a phone the note hangs between what stands at the upper edge, as large as its button has to be for a finger.</summary>
+    internal static MailNoteRoom MailRoomIn(Ms2.Ui.Phone.PhoneScreen screen, float left, float right, float over)
+    {
+        var metrics = new Ms2.Ui.Phone.PhoneMetrics(screen, 0);
+        const double units = MailNoteWindow.ButtonWide + 8 + MailNoteWindow.EventWide;
+        double least = (double)metrics.Tap / MailNoteWindow.ButtonWide, scale = metrics.Button / MailNoteWindow.ButtonTall * Math.Clamp(Settings.TextSize / 100.0, 1, 2);
+        // it grows with the text as far as there is room
+        scale = Math.Max(least, Math.Min(scale, (right - left - 2 * metrics.Gap) / units));
+        return new MailNoteRoom(scale, (left + right) / 2.0, Math.Max(screen.Top, over) + metrics.Gap, metrics.Foot);
+    }
+
+    /// <summary>The note that is up opens once more, drawn the way that is chosen now and on the screen as it is now.</summary>
+    void ShowSystemMailAnew()
+    {
+        if (!SystemMailOpen || !IsInsideTree()) return;
+        var c = Ms2Godot.Net.LiveSession.Instance.SystemMailNotify;
+        bool open = !c.IsOnTime && c.EventOpen;
+        var old = systemMailMovie;
+        systemMailMovie = null;
+        old.Host.Unload();
+        old.QueueFree();
+        OpenSystemMail();
+        if (open) c.ShowClick();      // it opens with the button alone after the first time
+    }
+
+    /// <summary>"Original windows" was switched: a note that is up changes at once.</summary>
+    void ShowSystemMailAsChosen()
+    {
+        if (SystemMailOpen && (Ms2Godot.Net.LiveSession.Instance.SystemMailNotify.Native != null) == OptionArt.MovieChosen) ShowSystemMailAnew();
     }
 
     /// <summary>Scripted runs: the popup's state, for the log.</summary>

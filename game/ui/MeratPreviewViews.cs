@@ -212,7 +212,7 @@ public sealed partial class MeratPreviewViews : Node
         acting[index] = null;
         stale[index] = false;
         if (views[index] is { } node && IsInstanceValid(node)) node.QueueFree();
-        if (shown == index) { shown = -1; if (shownImage != null) shownImage.Texture = null; }
+        if (shown == index) { shown = -1; if (IsInstanceValid(shownImage)) shownImage.Texture = null; }
         views[index] = null;
         builtFrom[index] = null;
     }

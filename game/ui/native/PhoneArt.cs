@@ -31,14 +31,14 @@ public sealed class PhoneArt
 
     /// <summary>The icons the windows' shared parts use. Any other name is a sprite's (<see cref="Sprite"/>), with ":dark", ":light" or ":alpha" when
     /// only its shape is wanted, ":key" for the sign on a key, ":face" for a sign without its black line, or ":all" when it is made of several that lie on each other (a box and its tick), ":still" for those without the
-    /// lights that shine over them, and "/down" after
-    /// it for a shape that points right and has to point down.</summary>
+    /// lights that shine over them, ":top" for the shape of the last of them (a sign that lies on its key as a picture of its own), and "/down" after
+    /// it for a shape that points right and has to point down ("/up": up).</summary>
     static readonly Dictionary<string, string> Names = new()
     {
         ["close"] = "component_v1#export_btn_close_40x40@9:dark", ["search"] = "component_v1#export_btn_search:dark", ["lock"] = "component_v1#export_slot_condition_lock:light",
         // the bag's two padlocks, a pair of one size: what can be locked, and what is
         ["unlocked"] = "component_v1#export_common_icon_unlock:face", ["locked"] = "component_v1#export_common_icon_lock:face",
-        ["arrow"] = "component_v1#export_btn_page_next:alpha", ["down"] = "component_v1#export_btn_page_next:alpha/down", ["back"] = "component_v1#export_lobbyicon_prev2:alpha", ["gear"] = "component_v1#export_lobbyicon_option:alpha",
+        ["arrow"] = "component_v1#export_btn_page_next:alpha", ["down"] = "component_v1#export_btn_page_next:alpha/down", ["up"] = "component_v1#export_btn_page_next:alpha/up", ["back"] = "component_v1#export_lobbyicon_prev2:alpha", ["gear"] = "component_v1#export_lobbyicon_option:alpha",
         // the signs of the money inside the texts
         ["export_common_icon_meso"] = "component_v1#export_icon_meso", ["export_common_icon_meso_h21"] = "component_v1#export_icon_meso", ["export_common_icon_merat"] = "component_v1#export_icon_merat",
         ["icon_merat22.png"] = "component_v1#export_icon_merat",
@@ -208,7 +208,7 @@ public sealed class PhoneArt
     /// <summary>A sprite of the client: "movie#symbol", "movie#symbol@frame" or "movie#symbol@state" (a button's state at rest), the symbol by its class, or a
     /// child of it as "class/child"
     /// (the classes are the same in every data set, the sprites' numbers are not).</summary>
-    Pixels Sprite(string name, bool all = false, bool still = false)
+    Pixels Sprite(string name, bool all = false, bool still = false, bool top = false)
     {
         int at = name.IndexOf('#'), end = name.IndexOf('@');
         string movie = name[..at], symbol = end < 0 ? name[(at + 1)..] : name[(at + 1)..end];
@@ -232,6 +232,11 @@ public sealed class PhoneArt
             if (Together(still ? pic.Quads.Where(q => !q.Add).ToList() : pic.Quads) is { } whole) return whole;
             Missing.Add(name);       // a layer of it alone would show the wrong thing
             return null;
+        }
+        if (top)
+        {
+            var q = pic.Quads[^1];
+            return Page(q.File)?.Crop((int)Math.Round(q.Src.Position.X), (int)Math.Round(q.Src.Position.Y), (int)Math.Round(q.Src.Size.X), (int)Math.Round(q.Src.Size.Y));
         }
         // a symbol with a grid gives its sprite in parts, which lie to each other in the picture as they do in the file
         var (src, first) = (pic.Quads[0].Src, pic.Quads[0]);
@@ -384,6 +389,7 @@ public sealed class PhoneArt
     Pixels Master(string name)
     {
         if (icons.TryGetValue(name, out var p)) return p;
+        if (name == Eye) return icons[name] = EyeShape();
         string s = Names.GetValueOrDefault(name, name);
         if (string.IsNullOrEmpty(s) || !Owns(s)) return icons[name] = null;
         if (s.IndexOf('#') < 0)
@@ -392,15 +398,38 @@ public sealed class PhoneArt
             if (Exported("component_v1", s) is { } sign) return icons[name] = sign.Trim(64);
             s = "component_v1#" + s;
         }
-        bool turned = s.EndsWith("/down", StringComparison.Ordinal);
-        if (turned) s = s[..^5];
+        int turns = s.EndsWith("/down", StringComparison.Ordinal) ? 1 : s.EndsWith("/up", StringComparison.Ordinal) ? 3 : 0;
+        if (turns > 0) s = s[..s.LastIndexOf('/')];
         int colon = s.IndexOf(':');
         string how = colon < 0 ? "" : s[(colon + 1)..];
         var cut = how switch { "" or "all" or "still" => Cut.Own, "dark" => Cut.Dark, "light" => Cut.Light, "key" => Cut.Key, "face" => Cut.Face, _ => Cut.Alpha };
-        p = Sprite(colon < 0 ? s : s[..colon], how is "all" or "still", how == "still");
+        p = Sprite(colon < 0 ? s : s[..colon], how is "all" or "still", how == "still", how == "top");
         if (p != null) p = cut == Cut.Own ? p.Trim(64) : Shaped(p, cut).Trim(64);
-        if (turned) p = p?.Turned();
+        for (int i = 0; i < turns; i++) p = p?.Turned();
         return icons[name] = p;
+    }
+
+    /// <summary>The sign that shows a password, which the client has no picture of: an eye.</summary>
+    public const string Eye = "eye";
+
+    static Pixels EyeShape()
+    {
+        const int w = 384, h = 232;
+        const double line = 26, ball = 52, light = 20;
+        // the lids are two arcs through both corners: their circles stand under and over the middle
+        const double half = w / 2.0, high = h / 2.0, arc = (half * half + high * high) / (2 * high);
+        var d = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                double dx = x + 0.5 - half, dy = y + 0.5 - high, off = arc - high;
+                double inside = arc - Math.Max(Math.Sqrt(dx * dx + (dy - off) * (dy - off)), Math.Sqrt(dx * dx + (dy + off) * (dy + off)));
+                double lids = Math.Min(inside, line - inside), middle = Math.Sqrt(dx * dx + dy * dy);
+                double seen = Math.Max(lids, Math.Min(ball - middle, middle - light));
+                int i = (y * w + x) * 4;
+                (d[i], d[i + 1], d[i + 2], d[i + 3]) = (255, 255, 255, (byte)Math.Clamp(255 * (seen + 0.5), 0, 255));
+            }
+        return new Pixels(w, h, d);
     }
 
     /// <summary>An image of a movie by the name it is exported under; null = it exports none.</summary>

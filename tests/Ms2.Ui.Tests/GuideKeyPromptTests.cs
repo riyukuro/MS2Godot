@@ -265,10 +265,10 @@ public class GuideKeyPromptTests
         // key table holds the bindings; a model of its own has the empty table and every keyAction key drew a blank cap
         string path = null;
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null && path == null; d = d.Parent)
-            if (File.Exists(Path.Combine(d.FullName, "game/ui/HudScene.cs"))) path = Path.Combine(d.FullName, "game/ui/HudScene.cs");
-        Assert.That(path, Is.Not.Null, "HudScene.cs above the test directory");
+            if (File.Exists(Path.Combine(d.FullName, "game/ui/HudScene.GuideNative.cs"))) path = Path.Combine(d.FullName, "game/ui/HudScene.GuideNative.cs");
+        Assert.That(path, Is.Not.Null, "HudScene.GuideNative.cs above the test directory");
         string s = Regex.Replace(File.ReadAllText(path), @"\s+", " ");
-        Assert.That(s.Contains("guideEvent = new MovieDialog(assets, GuideEvent, hudModel,"), Is.True, "the guide pane takes the HUD model");
-        Assert.That(s.Contains("guideEvent = new MovieDialog(assets, GuideEvent, NewModel(),"), Is.False, "and not a model of its own");
+        // in both forms, and never on a model of its own
+        Assert.That(Regex.Matches(s, @"new MovieDialog\(assets, GuideEvent, (\w+)").Select(m => m.Groups[1].Value), Is.EqualTo(new[] { "hudModel", "hudModel" }));
     }
 }

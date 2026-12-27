@@ -205,18 +205,16 @@ public partial class Player
         if (target != GlobalPosition && !Overlaps(target)) GlobalPosition = target;
     }
 
-    /// <summary>EndOfSequence of the turn and the take: back to the idle hands. A climb cycle's own end is <see cref="RopeCycleStopped"/>.</summary>
+    /// <summary>EndOfSequence of the turn and the take: back to the idle hands (Pole_Turn_A is a LOOP kf, and the turn still returns to
+    /// the idle at its first end). A climb cycle's own end is <see cref="RopeCycleStopped"/>.</summary>
     void RopeSequenceEvents()
     {
-        if (ropeEndDone || !ropePass.Ended(Anim)) return;
+        if (ropeEndDone || !bodyKeys.Ended) return;
         if (CurrentAnim != Anims?.Name(Act.PoleTurn) && CurrentAnim != Anims?.Name(Act.PoleTake)) return;
         ropeEndDone = true;
         rsub = RopeSub.Idle;
     }
 
-    /// <summary>The rope sequence's EndOfSequence: a clamp's end, a loop's first pass (Pole_Turn_A is a LOOP kf, and the
-    /// turn still returns to the idle at its first end).</summary>
-    SequencePass ropePass;
     float ropeCycleT, ropeCycleLen;   // the climb cycle's time, and when the next may start
 
     /// <summary>EndOfSequence of a climb cycle (sub 0x36, StopAnimation) and vfunc_3's next one with the key still held, two of the
@@ -255,7 +253,6 @@ public partial class Player
         if (SkillSequencePlaying() || !Anim.HasAnimation(name)) return;
         PlaySequence(name, 1f, restart: stopped, forced: stopped);   // a stopped sequence leaves nothing to blend from
         ropeEndDone = false;
-        ropePass.Start();
         if (a is not (Act.PoleUp or Act.PoleDown)) return;
         // TextKeyEvent: the "begin" key of a climb cycle, at its first frame, starts the 400 ms step also while the blend holds that frame
         ropeCycleT = ropeStepT = over;

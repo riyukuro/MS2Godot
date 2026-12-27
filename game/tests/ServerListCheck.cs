@@ -507,14 +507,14 @@ public partial class ServerListCheck : Node
         page.Page.Relayout();
     }
 
-    sealed record Ink(double Left, double Top, double Right, double Bottom)
+    internal sealed record Ink(double Left, double Top, double Right, double Bottom)
     {
         public double X => (Left + Right) / 2;
         public double Y => (Top + Bottom) / 2;
     }
 
     /// <summary>What stands out in a box (pixels) from its ground, a rim left out. The ground is read at the box's left end, row by row.</summary>
-    static Ink Seen(Image p, Rect2 box, int rim, float far)
+    internal static Ink Seen(Image p, Rect2 box, int rim, float far)
     {
         int l = Mathf.RoundToInt(box.Position.X) + rim, t = Mathf.RoundToInt(box.Position.Y) + rim, r = Mathf.RoundToInt(box.End.X) - rim, b = Mathf.RoundToInt(box.End.Y) - rim;
         int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;

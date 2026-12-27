@@ -177,7 +177,7 @@ public partial class BuffBarGuardTests
             ? new[] { 2522, 5645, 2521, 5643, 2, 1208, 13075, 2, 0, 6356, 743, 8232, 7446 }   // CMS2
             : kr
             ? new[] { 2510, 5640, 2509, 5638, 2, 1220, 13128, 2, 0, 6373, 739, 8272, 7504 }
-            : new[] { 2516, 5654, 2516, 5653, 1, 8703, 5797, 1, 10, 6702, 745, 8153, 7526 };
+            : new[] { 2516, 5654, 2516, 5654, 0, 8703, 5808, 0, 0, 6702, 745, 8153, 7526 };   // on is on there: the ten 3..12 and the 2 of the files read as 1
         // the restored data adds four levels that show no icon and no ring (the raw dump has 1220 and 6373 of them)
         if (kr)
         {
@@ -198,7 +198,7 @@ public partial class BuffBarGuardTests
     }
 
     /// <summary>The effects that show only for the local player (iconOnOff 2) and the ones iconOnOff 3..12 (shown, outside the
-    /// client's enum) are the same few ids in both data sets.</summary>
+    /// client's enum). The global client only asks for 0 or not: its files' 2 and 3..12 are read as 1.</summary>
     [Test]
     [GameData]
     public void TheOwnCastOnlyAndTheOutOfEnumLevelsStayWhereTheDataPutsThem()
@@ -219,8 +219,8 @@ public partial class BuffBarGuardTests
         }
         TestContext.WriteLine($"{DataSets.Name}: iconOnOff 2 ids {string.Join(",", two.Select(l => l.Parent.Id).Distinct())}; 3+ ids {string.Join(",", high.Select(l => l.Parent.Id).Distinct())} ({high.Count} levels)");
         const string why = " changed: a data update? the ids are in the output; check them against the client's parse, then update the number";
-        Assert.That(two.Count, Is.EqualTo(kr ? 2 : 1), $"the {(kr ? "kms" : "gms2")} iconOnOff 2 levels" + why);
-        Assert.That(high.Count, Is.EqualTo(kr ? 0 : 10), $"the {(kr ? "kms" : "gms2")} iconOnOff 3+ levels" + why);
+        Assert.That(two.Count, Is.EqualTo(kr ? 2 : 0), $"the {(kr ? "kms" : "gms2")} iconOnOff 2 levels" + why);
+        Assert.That(high.Count, Is.EqualTo(0), $"the {(kr ? "kms" : "gms2")} iconOnOff 3+ levels" + why);
     }
 
     /// <summary>ASTooltip::FUN_1409e2750 (astooltip.cpp:4989): the remain line is added when time is left, the level has a
@@ -586,6 +586,22 @@ public partial class BuffBarGuardTests
             for (int h = 1; h < 24; h++) _ = BuffEffect.FormatRemainText(h * 3600f);
         });
         Assert.That(bytes, Is.EqualTo(0), "formatting all durations under 24h allocates 0 bytes");
+    }
+
+    [Test]
+    [GameData]
+    public void EffectsStandInTheOrderTheyCameAlsoAfterAClear()
+    {
+        // a bar that takes another target clears its effects first: the new ones of one sort order must not stand backwards
+        var l = Ring();
+        var b = new Bar();
+        for (int i = 0; i < 4; i++) b.Add(100 + i, l, 1000, 61000);
+        var buffs = b.List.Buffs.ToList();
+        Assert.That(b.C.Effects.Keys, Is.EqualTo(new[] { 100, 101, 102, 103 }));
+        b.C.Effects.Clear();
+        Assert.That(b.C.Effects.Keys, Is.Empty);
+        foreach (var buff in buffs) b.C.Effects.AddEffect(buff);
+        Assert.That(b.C.Effects.Keys, Is.EqualTo(new[] { 100, 101, 102, 103 }));
     }
 
     [Test]

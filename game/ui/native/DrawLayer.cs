@@ -27,7 +27,7 @@ public sealed class DrawLayer
     public double PulseSince(string symbol, Transform2D place, Vector2 at)
     {
         pulse = (symbol, place, at);
-        if (pulse != pulseBefore) pulseSince = FrameRateClock.DrawnTime;
+        if (pulse != pulseBefore) pulseSince = FrameRateClock.RenderTime;
         return pulseSince;
     }
 

@@ -23,6 +23,7 @@ namespace Ms2Godot.Tests;
 public partial class TouchHudDriver
 {
     CompactPanel Panel => (CompactPanel)Get("compactPanel");
+    Rect2 Filled => (Rect2)typeof(HudScene).GetProperty("CompactBox", Private)!.GetValue(hud);
     QuestGuideController Guide => (QuestGuideController)Get("questGuideSide");
     PartyController Side => (PartyController)Get("party");
     MovieDialog QuestMovie => (MovieDialog)Get("questGuide");
@@ -180,15 +181,20 @@ public partial class TouchHudDriver
         Side.ShowBox = boxes.Add;
         Side.Recall += Recalled;
         string last = Side.Party.Members.Last(m => !m.Offline).CharacterId.ToString();
-        foreach (int item in new[] { PopupMenuController.SummonParty, PopupMenuController.CreateClub })
+        if (Get("shotRecords") == null) Set("shotRecords", new BattleRecordManager { CharacterIdOf = _ => 0, NpcClassOf = _ => 6 });
+        // the meter's entry shows it and, chosen again, puts it away: once is enough, a place for it is looked for in every menu
+        var entries = new List<int> { PopupMenuController.SummonParty, PopupMenuController.CreateClub };
+        if (!leader) entries.AddRange(new[] { PopupMenuController.PartyMeter, PopupMenuController.PartyMeter });
+        foreach (int item in entries)
         {
+            bool meter = item == PopupMenuController.PartyMeter, shown = MeterOpen("PartyDpsOpen");
             foreach (int f in Tap(MemberRow(last).GetCenter())) yield return f;
             for (int i = 0; i < 30 && Get("popupMenu") is not PopupMenuController { IsClosed: false }; i++) yield return 5;    // the first one loads its movie
             var menu = (PopupMenuController)Get("popupMenu");
             Check(menu is { IsClosed: false }, $"{when}: a tap on member {last} at {Text(MemberRow(last))} opens no menu (list {Panel.Now.List}, {tapMs} ms down, layer {Call("TouchLayerAt", GetViewport(), MemberRow(last).GetCenter())})");
             if (menu is not { IsClosed: false }) break;
             var movie = (MovieDialog)Get("popupMovie");
-            string label = movie.Player.Translate(item == PopupMenuController.SummonParty ? "$s_party_recall_button" : "$s_party_createclub_button");
+            string label = movie.Player.Translate(meter ? "$s_partydps_bottom_bar" : item == PopupMenuController.SummonParty ? "$s_party_recall_button" : "$s_party_createclub_button");
             var (drawn, mouse) = ((movie.View.Native as PhoneMenuCanvas)?.Window, (movie.View.Native as PlayerMenuCanvas)?.Window);
             Check(drawn != null == own, $"{when}: the menu is {(drawn != null ? "the one for fingers" : "the mouse's")}");
             drawn?.Settle();
@@ -196,7 +202,7 @@ public partial class TouchHudDriver
             int row = mouse?.Lines.ToList().FindIndex(l => l.Id == item && l.Label == label) ?? -1;
             var entry = drawn == null && mouse == null ? Texts((AsContainer)movie.Host.Entity).FirstOrDefault(t => t.text.Trim() == label && t.EffectivelyVisible) : null;
             bool there = line?.Label == label || row >= 0 || entry != null;
-            bool wanted = item == PopupMenuController.SummonParty || leader;
+            bool wanted = item != PopupMenuController.CreateClub || leader;
             Check(there == wanted, $"{when}: the menu {(there ? "has" : "lacks")} \"{label}\"");
             if (!there) { menu.ClosePopup(); yield return 5; continue; }
             // the touch controls' points are the window's units, the phone's menu counts in pixels
@@ -208,11 +214,109 @@ public partial class TouchHudDriver
             if (item == PopupMenuController.SummonParty && Panel.Open) { Shot(when + "-menu"); yield return 1; }
             foreach (int f in Tap(r.GetCenter())) yield return f;
             yield return 5;
-            Check(item == PopupMenuController.SummonParty ? recalls == 1 : boxes.Count == 1, $"{when}: \"{label}\" does nothing ({recalls} calls, {boxes.Count} boxes)");
+            if (meter) Check(MeterOpen("PartyDpsOpen") != shown, $"{when}: \"{label}\" leaves the meter {(shown ? "open" : "away")}");
+            else Check(item == PopupMenuController.SummonParty ? recalls == 1 : boxes.Count == 1, $"{when}: \"{label}\" does nothing ({recalls} calls, {boxes.Count} boxes)");
             if (!menu.IsClosed) { menu.ClosePopup(); yield return 5; }
         }
         Side.ShowBox = box;
         Side.Recall -= Recalled;
+    }
+
+    bool MeterOpen(string which) => (bool)typeof(HudScene).GetProperty(which, Private)!.GetValue(hud);
+
+    /// <summary>The party's meter and the chaos meter have one place: the party's shows while it is open, the other comes back after it.</summary>
+    IEnumerator<int> MetersShareAPlace()
+    {
+        void ShowChaos(bool on)
+        {
+            if (GameOptions.Current.InterfaceOption is { } o) o.EnableChaosDamageMeter = on;
+            Call("ShowChaosDps", on);
+        }
+        bool Seen(string movie) => Get(movie) is MovieDialog m && MovieDialog.IsViewShown(m);
+        ShowChaos(true);
+        yield return Settle(500);
+        Check(MeterOpen("ChaosDpsOpen") && Seen("chaosDpsMovie"), "meters: the chaos meter does not show alone");
+        Call("TogglePartyDps");
+        yield return Settle(500);
+        Check(MeterOpen("PartyDpsOpen") && Seen("partyDpsMovie"), "meters: the party's meter does not show over the chaos meter");
+        Check(MeterOpen("ChaosDpsOpen") && !Seen("chaosDpsMovie"), "meters: both show in one place");
+        Shot("quests-meters");
+        yield return 1;
+        HelpKeepsClearOfTheFight();
+        Call("TogglePartyDps");
+        yield return Settle(500);
+        Check(!MeterOpen("PartyDpsOpen") && Seen("chaosDpsMovie"), "meters: the chaos meter does not come back");
+        ShowChaos(false);
+        yield return Settle(300);
+    }
+
+    /// <summary>The help of the first use is drawn under a meter and a fight's bars: of any size it has a place clear of them, or waits.</summary>
+    void HelpKeepsClearOfTheFight()
+    {
+        var size = GetTree().Root.Size;
+        var meter = (Rect2)Call("TouchPlaceBox", TouchHudPart.Meter);
+        Check(meter.Size.X > 0f, "meters: the party's meter has no place");
+        Clear("the meter", meter);
+        var had = Get("fightBarsBox");
+        var bars = new Rect2(size.X * .3f, size.Y * .14f, size.X * .4f, size.Y * .1f);
+        Set("fightBarsBox", bars);
+        Clear("the fight's bars", bars);
+        Set("fightBarsBox", had);
+        // a meter in the middle: the help stands right under it, not down at the bars and the notice buttons
+        Places.Set(TouchHudPart.Meter, size.X * .4f, size.Y * .06f, size.X * .2f, size.Y * .2f);
+        var middle = (Rect2)Call("TouchPlaceBox", TouchHudPart.Meter);
+        Set("touchHelpAt", 0);
+        var under = (Rect2)Call("TouchHelpPlace", new Vector2(size.X * .15f, size.Y * .1f));
+        float below = under.Position.Y - middle.End.Y;
+        Check(below >= 0f && below < size.Y * .05f, $"meters: the help at {under} is not right under the meter at {middle}");
+        // a box so wide that it reaches the chat's line stands beside it, at the same height; the room kept for the quests is no bar to that,
+        // the quests in it are: then it stands under both
+        var line = (Rect2)Call("TouchPlaceBox", TouchHudPart.ChatLine);
+        var strip = (Rect2)Call("TouchPlaceBox", TouchHudPart.QuestStrip);
+        var panel = (Vector2)Get("compactAt");
+        Check(line.Size.X > 0f && strip.Size.X > 0f && Filled.Size.Y > 0f, $"meters: the chat's line {line}, the quests' room {strip} or the quests {Filled} have no place");
+        Places.Set(TouchHudPart.ChatLine, size.X * .6f, under.Position.Y, size.X * .2f, size.Y * .05f);
+        Places.Set(TouchHudPart.QuestStrip, 0f, under.Position.Y, size.X * .4f, size.Y * .3f);
+        Set("compactAt", new Vector2(0f, under.Position.Y));
+        var beside = (Rect2)Call("TouchHelpPlace", new Vector2(size.X * .3f, size.Y * .1f));
+        Check(beside.Position.Y == under.Position.Y && Readable(beside), $"meters: the help at {beside} is not beside the chat's line");
+        // the quests reach a little into that place: it moves under them and stays beside the line
+        Set("compactAt", new Vector2(size.X * .2f, under.Position.Y + 4f - Filled.Size.Y));
+        var pushed = (Rect2)Call("TouchHelpPlace", beside.Size);
+        Check(pushed.Position.X == beside.Position.X && pushed.Position.Y >= Filled.End.Y && Readable(pushed), $"meters: the help at {pushed} is not beside the chat's line under the quests at {Filled}");
+        Set("compactAt", new Vector2(size.X * .2f, under.Position.Y));
+        var lower = (Rect2)Call("TouchHelpPlace", beside.Size);
+        Check(lower.Position.Y >= Filled.End.Y && Readable(lower), $"meters: the help at {lower} is not under the chat's line and the quests at {Filled}");
+        // no room beside the line but for a skill button's rim, and none under it: the rim, not the chat's line
+        var skill = TouchButton.Slot1;
+        for (var b = TouchButton.Slot1; b <= TouchButton.Slot8; b++)
+            if (layout.Radius(b) > 0f && layout.Y(b) < layout.Y(skill)) skill = b;
+        var (sx, sy, sr) = (layout.X(skill), layout.Y(skill), layout.Radius(skill));
+        bool onRight = sx > size.X * .5f;
+        float broad = Mathf.Ceil(2f * Mathf.Abs(sx - size.X * .5f)) + 8f;
+        Places.Set(TouchHudPart.Meter, 0f, size.Y * .9f, size.X * .1f, size.Y * .1f);
+        Set("compactAt", new Vector2(0f, size.Y));
+        Places.Set(TouchHudPart.ChatLine, 0f, size.Y * .9f, 1f, 1f);
+        float top = ((Rect2)Call("TouchHelpPlace", new Vector2(broad, 8f))).Position.Y;
+        Places.Set(TouchHudPart.ChatLine, onRight ? sx : sx - size.X * .05f, top, size.X * .05f, sr);
+        var rim = (Rect2)Call("TouchHelpPlace", new Vector2(broad, Mathf.Floor(sy - sr * .9f - top)));
+        Check(rim.Position.Y == top && rim.End.Y > sy - sr && Readable(rim), $"meters: the help at {rim} is not beside the chat's line on the rim of {skill} at {sx},{sy} r {sr}");
+        Set("compactAt", panel);
+        Places.Set(TouchHudPart.QuestStrip, strip.Position.X, strip.Position.Y, strip.Size.X, strip.Size.Y);
+        Places.Set(TouchHudPart.ChatLine, line.Position.X, line.Position.Y, line.Size.X, line.Size.Y);
+        Places.Set(TouchHudPart.Meter, meter.Position.X, meter.Position.Y, meter.Size.X, meter.Size.Y);
+
+        bool Readable(Rect2 help) => !help.Intersects((Rect2)Call("TouchPlaceBox", TouchHudPart.ChatLine)) && !help.Intersects(Filled);
+
+        void Clear(string what, Rect2 box)
+        {
+            foreach (float wide in new[] { .3f, .6f, .95f })
+                for (float high = .1f; high < .8f; high += .1f)
+                {
+                    var help = (Rect2)Call("TouchHelpPlace", new Vector2(size.X * wide, size.Y * high));
+                    Check(!help.Intersects(box), $"meters: the help at {help} lies under {what} at {box}");
+                }
+        }
     }
 
     static IEnumerable<AsTextField> Texts(AsContainer c)
@@ -390,7 +494,7 @@ public partial class TouchHudDriver
         Panel.Restore(false, false);    // not what an earlier run left in the options file
         foreach (bool left in new[] { false, true })
         {
-            if (Part == (left ? "quests-right" : "quests-left")) continue;
+            if (Part == (left ? "quests-right" : "quests-left") || Part == "quests-meters") continue;
             foreach (var side in new[] { TouchOptions.MenuSide.Stick, TouchOptions.MenuSide.Skills })
             {
                 (Settings.TouchLeftHanded, Settings.TouchMenuSide) = (left, side);
@@ -469,6 +573,7 @@ public partial class TouchHudDriver
         GiveMembers(4, leader: 1);
         yield return Settle();
         for (var each = MemberMenu("quests-member", leader: false); each.MoveNext();) yield return each.Current;
+        for (var each = MetersShareAPlace(); each.MoveNext();) yield return each.Current;
 
         long idle = Measure(2000);
         Check(idle == 0, $"the panel at rest, 2000 ticks allocate {idle} B");

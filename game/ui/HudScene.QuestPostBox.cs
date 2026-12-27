@@ -59,7 +59,7 @@ public partial class HudScene
             GD.Print($"quest postbox: quest {q} picked, talk {(begun ? "begun" : "not begun")}");
         };
         c.Unloaded += () => { questPostBoxMovie?.Host.Unload(); questPostBoxMovie?.QueueFree(); questPostBoxMovie = null; };
-        var m = questPostBoxMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        var m = questPostBoxMovie = NewQuestPostView(c);
         uiRoot.AddChild(m);
         GD.Print($"quest postbox: open");
     }

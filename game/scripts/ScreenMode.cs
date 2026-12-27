@@ -113,9 +113,9 @@ public static class ScreenMode
         }
         var g = GameOptions.Current.GraphicOption;
         var desk = Desktop();
-        var (benchQuality, qualityTable) = GameOptions.FromDefault ? FirstStartQuality() : default;
+        var (benchQuality, qualityTable, hdrBloom) = GameOptions.FromDefault ? FirstStartQuality() : default;
         bool followed = Settings.Phone && !GameOptions.FromDefault && Modes.FollowScreen(g, desk.Width, desk.Height);
-        var req = Modes.Startup(g, GameOptions.FromDefault, desk.Width, desk.Height, out bool save, benchQuality, qualityTable);
+        var req = Modes.Startup(g, GameOptions.FromDefault, desk.Width, desk.Height, out bool save, benchQuality, qualityTable, hdrBloom);
         save |= followed;
         bool embedded = Engine.IsEmbeddedInEditor();
         var winSize = PixelSize(Root);
@@ -138,12 +138,13 @@ public static class ScreenMode
     {
         if (Headless || Root == null || Current != null || !GameOptions.FromDefault) return;
         var desk = Desktop();
-        var (level, table) = FirstStartQuality();
-        Modes.Startup(GameOptions.Current.GraphicOption, true, desk.Width, desk.Height, out _, level, table);
+        var (level, table, hdrBloom) = FirstStartQuality();
+        Modes.Startup(GameOptions.Current.GraphicOption, true, desk.Width, desk.Height, out _, level, table, hdrBloom);
     }
 
-    /// <summary>The hardware benchmark tier and the quality rows a first start uses; nulls when the data has none.</summary>
-    static (int? Level, GraphicOptionTable Table) FirstStartQuality()
+    /// <summary>The hardware benchmark tier and the quality rows a first start uses, nulls when the data has none, and whether it has the
+    /// bloom on.</summary>
+    static (int? Level, GraphicOptionTable Table, bool HdrBloom) FirstStartQuality()
     {
         int? level = null;
         GraphicOptionTable table = null;
@@ -158,7 +159,7 @@ public static class ScreenMode
             }
             catch (Exception e) { GD.PushWarning("display benchmark: " + e.Message); }
         }
-        return (level, table);
+        return (level, table, cachedHdrBloom);
     }
 
     /// <summary>The options read back after a settings import put in force (<see cref="GameOptionReapply"/>), and the next
@@ -172,6 +173,7 @@ public static class ScreenMode
     }
 
     static int? cachedBenchmarkLevel;
+    static bool cachedHdrBloom = true;   // read with the level
 
     static GpuDeviceKind MapAdapterKind(RenderingDevice.DeviceType type) => type switch
     {
@@ -195,9 +197,19 @@ public static class ScreenMode
             benchXml,
             benchOptXml,
             deviceKind: MapAdapterKind(RenderingServer.GetVideoAdapterType()));
+        cachedHdrBloom = GraphicsBenchmark.StartsWithHdrBloom(RenderingServer.GetVideoAdapterName(), benchXml,
+            MapAdapterKind(RenderingServer.GetVideoAdapterType()), Settings.Phone);
         if (Settings.Phone) level = PhonePreset.Quality(level);
         cachedBenchmarkLevel = level;
         return level;
+    }
+
+    /// <summary>Whether the default options have the HDR option (the bloom) on with this card
+    /// (<see cref="GraphicsBenchmark.StartsWithHdrBloom"/>).</summary>
+    public static bool HdrBloomByDefault(Ms2.Formats.Pack.PackSet packs = null)
+    {
+        BenchmarkLevel(packs);
+        return cachedHdrBloom;
     }
 
     /// <summary>Cached CGameOption::m_nBenchmark (gameoption.cpp:1945) for GameOptionHost (Reset to Defaults and 0x84d warning).</summary>

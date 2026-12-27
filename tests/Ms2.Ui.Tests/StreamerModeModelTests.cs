@@ -72,7 +72,7 @@ public class StreamerModeModelTests
         (Passing, "SurveyState SurvivalKillLogDialogController TradeBook WeddingFlowController WeddingReservationRequests"),
         (Passing, "WhisperNotifyController"),
         (Hover, "ItemTooltip PopupMenuController"),
-        (Words, "BingoEventDialogController ChapterBookController GuideEventController ItemEventOpenBoxController MassiveEventController RewardNotifyController"),
+        (Words, "BingoEventDialogController GuideEventController ItemEventOpenBoxController MassiveEventController RewardNotifyController"),
         (Words, "ShopController SystemTextController UgcItemEditDialogController"),
         ("the options cannot be opened in the character list", "CharacterListController"),
         ("DungeonRoomDialogController draws its panel again", "DungeonRoomInfoPanel"),
@@ -80,7 +80,7 @@ public class StreamerModeModelTests
         ("not a window: a market product's hover text, built each time it opens", "MeratProductTooltip"),
         ("the lines are kept with the real names, and the chat window draws them again", "MessengerBrowser"),
         ("the movie does not draw the writer; the hover text is built each time", "PlayInstrumentDialogController"),
-        ("a side popup, gone on its own", "SidePopupTalkController"),
+        ("SidePopupTalkController draws it again", "NativeSidePopup"),
         ("the names themselves", "UiController"),
         ("the names themselves", "UiModel"),
     }.SelectMany(r => r.Item2.Split(' ').Select(c => (Class: c, Reason: r.Item1))).ToDictionary(r => r.Class, r => r.Reason);

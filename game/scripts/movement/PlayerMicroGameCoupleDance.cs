@@ -79,7 +79,7 @@ public partial class Player
     /// StateMicroGameCoupleDance::vfunc_3 (@0x140b88c90), vfunc_8 (@0x140b89040), vfunc_9 (@0x140b89160),
     /// and EndOfSequence (@0x140b88f30).
     /// </summary>
-    void DanceUpdate(bool hasInput, float dt)
+    void DanceUpdate(bool hasInput)
     {
         kVel = Vector3.Zero;
         if (Dance.Sub == MicroGameCoupleDanceState.SubDone && hasInput)
@@ -112,7 +112,7 @@ public partial class Player
         }
         // the event's names are the body's sequence names: PlayAnimation(m_str) with no emotion table (:811)
         PlayEmotion(Dance.Action, false);
-        if (EmotionSequenceEnded(dt) && Anims?.Sequence(Dance.Action) == CurrentAnim)
+        if (bodyKeys.EndedNow && Anims?.Sequence(Dance.Action) == CurrentAnim)
             Dance.OnSequenceEnded(Dance.Action);
     }
 }

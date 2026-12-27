@@ -333,6 +333,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         fieldData = fd;
         FieldShadows.Begin(packs, fd?.ShadowOptionHighLevel ?? 0);
         bool hdrOn = Ms2.Formats.Options.GraphicGates.IsHdrEnabled(fd, GameOptions.Current.GraphicOption);
+        RendererSettings.SetDisplayColours(GetViewport(), !hdrOn && !PathTracer.Active);   // before the first surface: its pipelines are made for the buffer it will be drawn into
         var fb = new FieldBuilder(packs, assets, builder) { InstancingGrid = fd?.InstancingGrid ?? 0, CastsShadows = FieldShadows.MapObjects, ShadowLevel = FieldShadows.Level };
         var contents = new World.FieldContents(packs, builder, assets);   // animated props, actors, npcs, portals
         fb.DrawsInstance = contents.Props.TakesModel;
@@ -1267,9 +1268,13 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (bloom != null) bloom.ConvertOnly = !hdrOn;
         glow?.SetActive(hdrOn);
         this.hdrOn = hdrOn;
+        SyncDisplayColours();
         if (shimmer != null) shimmer.Enabled = shimmerOn && hdrOn;   // the click is read only by the bloom's final pass
     }
     bool hdrOn;   // the last SwitchPostProcess
+
+    /// <summary>The world in display colours while neither the bloom nor the path tracer needs values the screen has not.</summary>
+    void SyncDisplayColours() => RendererSettings.SetDisplayColours(GetViewport(), !hdrOn && pt == null);
     /// <summary>The field's shimmer viewport (ShimmerPass), null before the setup.</summary>
     public ShimmerPass Shimmer => shimmer;
     /// <summary>The bloom and its final pass run (HDR on, SwitchPostProcess).</summary>

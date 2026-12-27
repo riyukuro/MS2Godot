@@ -138,6 +138,12 @@ public sealed class LoginClient {
     public Action<int> OnWaitingTicketUpdate { get; init; }
     /// <summary>The HTTP client of the web login (<see cref="WebLogin.FetchAsync"/>); null is the process's, with the system's trust.</summary>
     public System.Net.Http.HttpClient WebLoginHttp { get; init; }
+    /// <summary>What is known of this server's web login (<see cref="ServerExtension.WebLogin"/>) from before: null = it never had one, else the
+    /// https host that took the password, "" while no login got that far. On a connection where the server does not offer it, or names
+    /// another host, nothing is sent and <see cref="PasswordHeldException"/> is thrown, for the player to be asked.</summary>
+    public string WebLoginBefore { get; init; }
+    /// <summary>The https host that gave the ticket of this login, "" when there was none.</summary>
+    public string WebLoginHost { get; private set; } = "";
     /// <summary>The https address the login server offered for the web login (extension command WebLogin) on this connection.</summary>
     string webLoginUrl;
     public LoginClient(TcpTransport transport) { this.transport = transport; }
@@ -245,9 +251,12 @@ public sealed class LoginClient {
     /// returned. Any other connection sends <see cref="BuildLogin"/> as before.
     /// </summary>
     async Task<(IOutPacket login, LoginResult refusal)> LoginPacketAsync(byte type, string user, string password, byte[] machineId, CancellationToken ct) {
-        if ((Ticket != null && transport.Profile.IsGms2) || !WebLoginAgreed) return (BuildLogin(type, user, password, machineId), null);
+        bool launcher = Ticket != null && transport.Profile.IsGms2;
+        if (!launcher && password.Length > 0) WebLogin.Hold(WebLoginAgreed, webLoginUrl, WebLoginBefore);
+        if (launcher || !WebLoginAgreed) return (BuildLogin(type, user, password, machineId), null);
         var answer = await WebLogin.FetchAsync(webLoginUrl, user, password, WebLoginHttp, ct);
         if (!answer.Ok) return (null, answer.Refusal);
+        WebLoginHost = WebLogin.HostOf(webLoginUrl);
         if (!transport.Profile.IsGms2) return (WebLogin.TicketForm(type, answer.Ticket, type == ServerListType ? (short) 0 : Channel, machineId), null);
         return (new ResponseLogin(type, user, "", (short) (type == CharacterListType ? 1 : 0), machineId, 0, 0, "EN") {
             Ticket = answer.Ticket, AccountId = answer.AccountId, LocalIp = transport.LocalIPv4,
@@ -447,6 +456,13 @@ public sealed class CharacterCreateRefused : Exception {
 /// <summary>The client's give-up after the last reconnect timer: BlockFormat(0x20f, 7) in a box, then TerminateProcess(2) (scenestategame.cpp:1348-1357).</summary>
 public sealed class ReconnectGaveUpException(int attempts) : Exception($"no connection after {attempts} attempt(s)") {
     public int Attempts { get; } = attempts;
+}
+
+/// <summary>A server that took passwords over https before does not offer that on this connection, or at another host, so the password was not sent.</summary>
+public sealed class PasswordHeldException(string movedTo = null)
+    : Exception(movedTo == null ? "the server no longer offers the web login; no password was sent" : "the server names another host for the web login; no password was sent") {
+    /// <summary>The other https host; null when the password would go into a game packet.</summary>
+    public string MovedTo { get; } = movedTo;
 }
 
 /// <summary>CNetworkService::OnVersionResult @0x14153af70 (networkservice.cpp:854-857): server refused the client version.</summary>

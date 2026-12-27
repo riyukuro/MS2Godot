@@ -509,21 +509,22 @@ public sealed unsafe class BakedPlayer
     }
 
     /// <summary>
-    /// The pose takes the clip, position, speed and play state of <paramref name="p"/>, whose assigned animation is the clip
+    /// The pose takes the clip, position, speed and play state <paramref name="at"/> of <paramref name="p"/>, whose assigned animation is the clip
     /// <paramref name="seq"/>; a blend of <paramref name="blend"/> seconds of the player's (its SpeedScale's time) into a new clip. While a
     /// BLEND holds its destination (speed 0) the source fading out plays on at its speed (<see cref="Mirror"/>'s held), as the
     /// skeleton route's blend list plays it. <paramref name="seen"/>: the player's speed at the last call. False when it plays nothing.
     /// </summary>
-    internal bool Follow(AnimationPlayer p, int seq, int loop, ref float seen, double now, float blend)
+    internal bool Follow(AnimationPlayer p, in PlayerState at, int seq, int loop, ref float seen, double now, float blend)
     {
-        bool playing = p.IsPlaying();
-        if (!playing && p.CurrentAnimationLength <= 0 && string.IsNullOrEmpty(p.CurrentAnimation)) return false;
-        float speed = p.GetPlayingSpeed(), scale = (float)p.SpeedScale;
+        bool playing = at.Playing;
+        if (!playing && at.Length <= 0) return false;
+        float speed = (float)at.Speed;
+        float scale = blend > 0 || playing && speed == 0 ? p.SpeedScale : 1f;   // only a blend and a hold need it
         bool held = playing && speed == 0 && scale != 0;
         float rate = held ? scale : playing ? speed : (seen != 0 ? seen : 1f);
         // the player's blend runs on its SpeedScale's time; Mirror's fade on the clip's (it divides by the rate)
         float fade = blend <= 0 ? 0 : blend * Math.Abs(rate) / Math.Max(Math.Abs(scale), 1e-3f);
-        if (!Mirror(seq, p.CurrentAnimationPosition, rate, playing && !held, now, fade, loop, held)) return false;
+        if (!Mirror(seq, at.Position, rate, playing && !held, now, fade, loop, held)) return false;
         seen = speed;
         return true;
     }
@@ -581,6 +582,34 @@ public sealed unsafe class BakedPlayer
         phaseA = posSec; t0A = now;
         Push();
         return true;
+    }
+
+    // the speeds and the fade a pause holds; NaN outside one
+    double pausedFade = double.NaN;
+    float pausedSpeed, pausedPrev;
+    const double Standing = 1e9;   // a fade this long does not move over a pause
+
+    /// <summary>The body stands where it is from <paramref name="now"/> on, both clips of a fade and the fade itself, and goes
+    /// on from there (NiActorManager::Update returns while it is paused and shifts its transition's times by the pause,
+    /// NiActorManager.cpp:452-473). <see cref="Mirror"/> is not called in between.</summary>
+    public void Pause(bool paused, double now)
+    {
+        if (paused != double.IsNaN(pausedFade) || slot == null || cur == null) return;
+        double w = fadeLen > 0 ? Math.Clamp((now - fadeStart) / fadeLen, 0, 1) : 0;
+        phaseA = PhaseA(now); phaseB = PhaseB(now); t0A = t0B = now;
+        if (paused)
+        {
+            pausedFade = fadeLen; pausedSpeed = speed; pausedPrev = prevSpeed;
+            speed = prevSpeed = 0;
+            if (fadeLen > 0) fadeLen = Standing;
+        }
+        else
+        {
+            fadeLen = pausedFade; speed = pausedSpeed; prevSpeed = pausedPrev;
+            pausedFade = double.NaN;
+        }
+        fadeStart = now - w * fadeLen;
+        Push();
     }
 
     /// <summary>What the body's skinned meshes can reach in the clips read so far (the skeleton's space), with room for the

@@ -174,6 +174,8 @@ public partial class ShopBannersAndDesignerDriver : Node
         live.AdBanners.Apply(new BannerList(Enumerable.Range(0, Banners)
             .Select(i => new AdBannerData(AdBannerStore.Merat, Name(i), "merat", "", "", Url(i), -1, 0, long.MaxValue)).ToArray()));
 
+        bool original = Settings.OriginalInventory;
+        hud.OriginalWindowsScripted(true);   // the pages below are the movie's
         var c = hud.OpenMeratMarket();
         if (c == null) { Fail("the market did not open"); return; }
         bool Shown(int i) => c.FindBanner(Name(i)) is { ImgPath.Length: > 0 };
@@ -216,6 +218,7 @@ public partial class ShopBannersAndDesignerDriver : Node
         for (int i = 0; i < Banners; i++)
             if (most[i] > 5_000 == (i == Refused)) Fail($"banner {Name(i)} {(i == Refused ? "is" : "is not")} on the page ({most[i]} pixels)");
         c.CloseAtOnce();
+        hud.OriginalWindowsScripted(original);
         await Frames(5);
     }
 

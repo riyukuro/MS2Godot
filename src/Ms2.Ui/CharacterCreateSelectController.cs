@@ -11,7 +11,7 @@ namespace Ms2.Ui;
 /// (<see cref="Load"/>); what the client does with the answers (the job's music and voice, entering the create map) is
 /// the host's, through the events.
 /// </summary>
-public sealed class CharacterCreateSelectController : UiController
+public sealed partial class CharacterCreateSelectController : UiController
 {
     /// <summary>TJobData: one tab (FUN_140f2ee10 fills name, desc, movie, jobCode; the tab row adds enabled and event), with the
     /// job table's characterBGM and characterVoice of the job.</summary>
@@ -66,6 +66,14 @@ public sealed class CharacterCreateSelectController : UiController
     {
         int select = KeepJob != 0 ? KeepJob : PickJob();
         int selectedTab = 0;
+        if (Native is { } n)
+        {
+            int at = Jobs.FindIndex(j => j.JobCode == select);
+            n.Fill(Jobs, at);
+            if (at >= 0) Shown(Jobs[at]);
+            Host.Invoke(Host.Entity, "startOpen");
+            return;
+        }
         object selected = Host.Obj();
         var tabs = new List<object>();
         for (int i = 0; i < Jobs.Count; i++)
@@ -110,7 +118,7 @@ public sealed class CharacterCreateSelectController : UiController
     /// <summary>vfunc_69 @0x140f2ed80: as the back button. Not again while the page already pops down.</summary>
     public override void EscapeClose()
     {
-        if (leaving) return;
+        if (leaving || Native is { } n && n.StepBack()) return;
         Popdown();
         StopJobMusic();
     }
@@ -134,7 +142,7 @@ public sealed class CharacterCreateSelectController : UiController
             StopJobMusic();
             return true;
         }
-        if (string.Equals(name, "OnEndPopdown", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(name, "OnEndPopdown", StringComparison.OrdinalIgnoreCase) || Native != null && string.Equals(name, "OnEndClose", StringComparison.OrdinalIgnoreCase))
         {
             OnEndPopdown();
             return true;
@@ -148,7 +156,8 @@ public sealed class CharacterCreateSelectController : UiController
         if (index < 0 || index >= Jobs.Count) return;
         var j = Jobs[index];
         if (j.JobCode != jobCode) return;
-        Host.Invoke(Host.Entity, "changeTab", JobData(j));
+        if (Native is { } n) n.Change(index);
+        else Host.Invoke(Host.Entity, "changeTab", JobData(j));
         Shown(j);
     }
 
@@ -167,11 +176,19 @@ public sealed class CharacterCreateSelectController : UiController
         popupJob = jobCode;
     }
 
+    /// <summary>The page is on its way out.</summary>
+    public bool Leaving => leaving;
+
     /// <summary>Popdown @0x140f2fd50.</summary>
     public void Popdown()
     {
         leaving = true;
-        Host.Invoke(Host.Entity, "popdown");
+        if (Native is { } n)
+        {
+            n.Leaving = true;
+            Host.Invoke(Host.Entity, "startClose");
+        }
+        else Host.Invoke(Host.Entity, "popdown");
     }
 
     /// <summary>FUN_140f30110.</summary>

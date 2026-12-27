@@ -64,13 +64,13 @@ public partial class ClipKeysCheck : Node
     void Run()
     {
         string wanted = File.ReadLines(ProjectSettings.GlobalizePath("res://../engine/release.txt")).First(l => l.StartsWith("tag ", StringComparison.Ordinal))[4..].Trim();
-        foreach (var (clips, sort) in new[] { ("x", (string)null), (null, "y"), ("x", "y") })
+        foreach (var (clips, sort, keys) in new[] { ("x", (string)null, (string)null), (null, "y", null), (null, null, "z"), ("x", "y", "z") })
         {
-            string line = EngineNeeds.Line(clips, sort);
+            string line = EngineNeeds.Line(clips, sort, keys);
             if (!line.Contains(wanted + " ", StringComparison.Ordinal)) fails.Add($"the line for an old engine names {EngineNeeds.Release}, engine/release.txt {wanted}");
-            if (line.Contains('\n') || line.Contains("stand still") != (clips != null) || line.Contains("effects") != (sort != null)) fails.Add("the line for an old engine says: " + line);
+            if (line.Contains('\n') || line.Contains("stand still") != (clips != null) || line.Contains("glass") != (sort != null) || line.Contains("skills") != (keys != null)) fails.Add("the line for an old engine says: " + line);
         }
-        if (EngineNeeds.Line(null, null) != null) fails.Add("an engine that has all it needs gets a line");
+        if (EngineNeeds.Line(null, null, null) != null) fails.Add("an engine that has all it needs gets a line");
         var packs = PackSet.Shared(Settings.DataDir);
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
         var sw = Stopwatch.StartNew();

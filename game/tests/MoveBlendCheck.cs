@@ -120,7 +120,7 @@ public partial class MoveBlendCheck : Node
         MovieClipNode.ApplyBlend(outer, 8);
         Is(Additive(outer) && inner.UseParentMaterial && leaf.UseParentMaterial, "nested: the outer blend does not cover what it holds");
         MovieClipNode.ApplyBlend(inner, 3);
-        Is(inner.Material is CanvasItemMaterial { BlendMode: CanvasItemMaterial.BlendModeEnum.Mul } && !inner.UseParentMaterial,
+        Is(MultiplyBlend.Is(inner.Material) && !inner.UseParentMaterial,
             $"nested: the inner multiply is drawn with the outer material (takes parent's {inner.UseParentMaterial})");
         MovieClipNode.ApplyBlend(inner, 1);
         Is(inner.Material == null && inner.UseParentMaterial && leaf.UseParentMaterial, "nested: the inner back to normal does not take the outer blend again");

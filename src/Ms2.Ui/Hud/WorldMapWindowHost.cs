@@ -87,6 +87,9 @@ public sealed partial class WorldMapWindowHost : NativeWindowHost
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
         (WorldMapWindow.Width, WorldMapWindow.Height, WorldMapWindow.CloseX, WorldMapWindow.OuterBar);
 
+    public override (double X, double Y, double Width)? GuidePlace(string name) =>
+        Window.ModesShown && WorldMapState.ModeOf(name) is >= 0 and var mode && Window.Box(new(WorldMapSpot.Mode, mode)) is var (x, y, w, _) ? (x, y, w) : null;
+
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == WorldMapSpot.DragBar;
 
     /// <summary>A drag on the map is the mouse's, which moves it; the list goes by its rows.</summary>

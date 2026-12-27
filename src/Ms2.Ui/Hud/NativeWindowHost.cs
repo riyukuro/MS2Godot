@@ -16,6 +16,8 @@ public interface INativeWindow
     bool TooltipWaits => Pressing;
     /// <summary>Something in the window runs by itself.</summary>
     bool Counting { get; }
+    /// <summary>What runs now is only for the eye: a hidden window need not go on with it.</summary>
+    bool Idles => false;
     void Advance(double dt);
     /// <summary>Has the window drawn again, or its running parts looked at.</summary>
     void Wake();
@@ -55,7 +57,7 @@ public interface IDrawnWindow : IDrawn, INativeWindow { }
 /// (what <see cref="UiController"/> places, layers, drags and hits) and the dragged item's picture. The mouse goes from that stage
 /// to the <see cref="INativeWindow"/>; what the window reports reaches its controller as the movie's callbacks do.
 /// </summary>
-public abstract partial class NativeWindowHost : INativeWindowHost
+public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuidePlaces
 {
     /// <summary>Movie frames a second of the player (its text caret and drags).</summary>
     public const int Fps = 60;
@@ -105,6 +107,9 @@ public abstract partial class NativeWindowHost : INativeWindowHost
     /// <summary>What a finger finds at a place of the window: what a tap takes, what a drag scrolls, and which other clicks it has.
     /// Null for a window made for fingers: it gets them as the mouse and finds its parts itself.</summary>
     protected abstract WindowLook? Finds(double x, double y);
+    /// <summary>Where a guide's arrow finds a control of the movie in this window, by the movie's name for it
+    /// (<see cref="Guide.IGuidePlaces"/>); null for one that does not show.</summary>
+    public virtual (double X, double Y, double Width)? GuidePlace(string name) => null;
     /// <summary>A link of a text lies at a place of the window.</summary>
     protected virtual bool LinkAt(double x, double y) => false;
 
@@ -116,6 +121,9 @@ public abstract partial class NativeWindowHost : INativeWindowHost
     protected virtual (double Open, double Close)? FadeOnly => null;
     /// <summary>The window is seen in full until it is gone; what it draws may fade by itself.</summary>
     protected virtual bool FadesItself => false;
+    /// <summary>The window comes from this far below its place and stops there, and leaves the same way; null: the way of most windows,
+    /// which come from close by and go a little too far.</summary>
+    protected virtual double? SlidesFrom => null;
     /// <summary>The item in a slot, 0 for none.</summary>
     protected virtual long ItemIn(string binding) => 0;
     /// <summary>The slot whose item is being dragged changed (null: no drag).</summary>
@@ -169,6 +177,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost
     protected AsObject Build(UiHost host)
     {
         Host = host;
+        host.GuidePlaces = this;
         if (Entity != null) return Entity;
         var e = Entity = Make<AsMovieClip>("flash.display.MovieClip");
         ((AsContainer)Player.Root).addChild(e);
@@ -445,6 +454,8 @@ public abstract partial class NativeWindowHost : INativeWindowHost
 
     /// <summary>Time has to pass for the window: it moves, or something in it counts.</summary>
     public bool Running => motion != Motion.None || window.Counting;
+    /// <summary>Time may stand still while the window is hidden.</summary>
+    public bool Idles => motion == Motion.None && window.Idles;
 
     void StartMotion(bool open)
     {
@@ -455,6 +466,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost
         startOffset = StartOffset * (snappy ? WindowMotionOptions.SnappyStartOffsetScale : 1);
         topOffset = TopOffset * (snappy ? WindowMotionOptions.SnappyTopOffsetScale : 1);
         (openTime, settleTime, closeTime) = (OpenTime, SettleTime, CloseTime);
+        if (SlidesFrom is { } far) (startOffset, topOffset, settleTime) = (far * startOffset / StartOffset, 0, 0);
         if (FadeOnly is { } fade) (startOffset, topOffset, openTime, settleTime, closeTime) = (0, 0, fade.Open, 0, fade.Close);
         motion = open ? Motion.Open : Motion.Close;
         motionTime = 0;

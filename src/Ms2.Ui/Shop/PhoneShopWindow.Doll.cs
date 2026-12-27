@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 
 namespace Ms2.Ui.Shop;
@@ -65,27 +66,16 @@ public sealed partial class PhoneShopWindow
         Doll.Parts.Add(new PhonePart { Name = "figure", Kind = PhoneKind.Field, Look = PhoneLook.None, Box = Figure, Slide = Turn });
     }
 
-    // the character is turned by a finger as by the mouse's left button
+    // a finger turns the character as the mouse's right button does
 
-    bool turning;
-    double turnedFrom;
+    FigureGrip grip;
 
     void Turn(double at)
     {
-        double x = at * Figure.W;
-        if (!turning)
-        {
-            (turning, turnedFrom) = (true, x);
-            Shop.Report?.Invoke("OnAvatarMouseDown", new object[] { 0 });
-            return;
-        }
-        Shop.Report?.Invoke("OnAvatarMouseMove", new object[] { 0, x - turnedFrom, 0.0 });
+        grip ??= new((name, args) => Shop.Report?.Invoke(name, args));
+        if (!grip.Held) grip.Take(FigureGrip.Turning, at * Figure.W, 0);
+        else grip.Move(at * Figure.W, 0);
     }
 
-    void TurnEnded()
-    {
-        if (!turning || Pressing) return;
-        turning = false;
-        Shop.Report?.Invoke("OnAvatarMouseUp", []);
-    }
+    void TurnEnded() { if (!Pressing) grip?.Drop(); }
 }

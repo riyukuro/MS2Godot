@@ -48,10 +48,17 @@ public abstract class EventWidgetController : UiController
         return BuildData(d) ? d : null;
     }
 
+    /// <summary>GetTickCountMs2, in ms.</summary>
+    internal Func<uint> Clock = static () => (uint)Environment.TickCount;
+    /// <summary>The widget without its movie (ours), null while the movie shows it.</summary>
+    public NativeEventWidget Native { get; private set; }
+    protected override bool HasDragBar => PartHost != null || base.HasDragBar;
+
     /// <summary>OnLoadComplete (@0x140c58f90): UIDialog's, then UpdateData.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Native = PartHost is { } own ? new NativeEventWidget(Host, own, Clock) : null;
         UpdateData();
     }
 
@@ -61,8 +68,13 @@ public abstract class EventWidgetController : UiController
         if (Host?.Entity == null) return;
         var data = new Dictionary<string, object>();
         if (!BuildData(data)) { Close(); return; }
-        Host.Invoke("setData", Host.ToAs(data));
+        if (Native is { } drawn)
+            drawn.Show(data["title"] as string, data["binding"] as string, (int)data["current"], (int)data["max"], data["text"] as string, SlotMembers);
+        else Host.Invoke("setData", Host.ToAs(data));
     }
+
+    bool SlotMembers(string name, List<(string, object)> members) =>
+        Host.Model.ItemSlots.TryGetValue(name, out var slot) && slot.Members(members, Host.Model, Host.Model.ItemSlotSources);
 
     /// <summary>vfunc_67 (@0x140c58f30): the binder cleared, then UIDialog's.</summary>
     public override void Close()

@@ -1,3 +1,4 @@
+using Ms2.Tests;
 using System.Numerics;
 using Ms2.Net.Replay;
 using NUnit.Framework;
@@ -243,22 +244,28 @@ public class SkillMotionTests
         Assert.That(Start(o, Move(0)).NoMove, Is.False);
     }
 
+    /// <summary>The keys the sequence throws in a frame, each handed to the state.</summary>
+    static void Throw(SkillMotion s, Owner o, List<(double, string)> keys, double after, double upTo)
+    {
+        foreach (var (_, text) in KeyWalk.Between(keys, after, upTo)) s.TextKey(o, text);
+    }
+
     [Test]
     public void TheKeyWindowFeedsTheKeysThePlayPassedAndALoopRestartRearmsThem()
     {
         var keys = new List<(double, string)> { (0.05, "loopstart"), (0.1, "move0"), (0.4, "move1"), (0.7, "loopend") };
         var o = Keys(("loopstart", 0.05f), ("move0", 0.1f), ("move1", 0.4f), ("loopend", 0.7f));
         var s = Start(o, Move(0));
-        s.TextKeys(o, keys, -1, 0.1 - 1e-9);
+        Throw(s, o, keys, -1, 0.1 - 1e-9);
         Assert.That(s.Duration, Is.EqualTo(0f), "move0 not reached");
-        s.TextKeys(o, keys, 0.1 - 1e-9, 0.2);
+        Throw(s, o, keys, 0.1 - 1e-9, 0.2);
         Assert.That(s.Duration, Is.EqualTo(0.3f).Within(1e-6f), "move0 passed");
         Run(s, o, 3);
-        s.TextKeys(o, keys, 0.2, 0.7);
+        Throw(s, o, keys, 0.2, 0.7);
         // the loop seeks back to loopstart: FUN_1417f1a90 arms move0 again and clears the time; the next pass starts it
         s.ArmMovePhases(o);
         Assert.That((s.Duration, s.Elapsed), Is.EqualTo((0f, 0f)));
-        s.TextKeys(o, keys, 0.05, 0.15);
+        Throw(s, o, keys, 0.05, 0.15);
         Assert.That(s.Duration, Is.EqualTo(0.3f).Within(1e-6f), "the re-armed move0 starts the move time again");
         Near(Run(s, o, 3), new Vector3(300, 0, 0), "and the move runs again");
     }
@@ -271,18 +278,16 @@ public class SkillMotionTests
         var keys = new List<(double, string)> { (0.05, "loopstart"), (0.1, "move0"), (0.4, "move1"), (0.7, "loopend") };
         var o = Keys(("loopstart", 0.05f), ("move0", 0.1f), ("move1", 0.4f), ("loopend", 0.7f));
         var s = Start(o, Move(0));
-        s.ReadKeys(o, keys, 0.7);
-        Assert.That(s.KeyMark, Is.EqualTo(0.7));
+        Throw(s, o, keys, KeyWalk.FromStart, 0.7);
         s.Restarted(o, true);
         Assert.That((s.Duration, s.Elapsed), Is.EqualTo((0f, 0f)), "FUN_1417f1a90 cleared the move time");
-        s.ReadKeys(o, keys, 0.21);
+        Throw(s, o, keys, KeyWalk.FromStart, 0.21);
         Assert.That(s.Duration, Is.EqualTo(0.3f).Within(1e-6f), "move0 at 0.1 is thrown again after the seek to 0.2");
-        // the charging release's skip is the same forced restart (without the move phases)
+        // the charging release's skip is the same forced restart (without the move phases): the time goes on
+        Run(s, o, 3);
+        var before = (s.Duration, s.Elapsed);
         s.Restarted(o, false);
-        Assert.That(s.KeyMark, Is.EqualTo(SkillMotion.KeysFromStart));
-        s.ReadKeys(o, keys, 0.5);
-        s.Record(Move(0), 1f, 0f);
-        Assert.That(s.KeyMark, Is.EqualTo(SkillMotion.KeysFromStart), "a new record's sequence starts from 0");
+        Assert.That((s.Duration, s.Elapsed), Is.EqualTo(before));
     }
 
     [Test]
@@ -306,7 +311,7 @@ public class SkillMotionTests
         {
             for (int i = 0; i < 1000; i++)
             {
-                lin.TextKeys(o, keys, -1, 0.1);
+                lin.TextKey(o, "move0");
                 lin.Step(o, 0.016f, Vector3.Zero);
                 arc.Step(o, 0.016f, Vector3.Zero);
                 mv.Step(o, 0.016f, Vector3.UnitX);
