@@ -148,7 +148,12 @@ public partial class HudScene
             if (OtherSizes(Laid, Hud.ClosingPhotoMetrics())) Replace();
         }
 
-        void Replace() => Hud.dungeonRewardMovie = Hud.dungeonRewardMovie.ReplacedBy(() => Hud.NewDungeonRewardView(Hud.dungeonReward));
+        void Replace()
+        {
+            // its end plays on by itself; a new window would stand open again
+            if (Hud.dungeonReward.Native?.Closing == true) return;
+            Hud.dungeonRewardMovie = Hud.dungeonRewardMovie.ReplacedBy(() => Hud.NewDungeonRewardView(Hud.dungeonReward));
+        }
     }
 
     ResultWindowView rewardView;

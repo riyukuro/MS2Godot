@@ -244,6 +244,23 @@ public partial class DungeonWindowsDriver : Node
         Check(was == Phone, $"{c.Name} opens in the other form");
     }
 
+    /// <summary>A result window that goes away is not made anew by the option: its end plays on and it stays closed.</summary>
+    async Task EndsOnce(Case c)
+    {
+        if (c.Movie != RewardMovie) return;
+        var m = Of(c);
+        Check(Field<DungeonRewardDialogController>("dungeonReward").Native.Close(), $"{c.Name} was closing already");
+        Settings.TouchWindows = Phone ? TouchOptions.Mode.Off : TouchOptions.Mode.On;
+        Call("RelayoutPhonePlain", new object[] { null });
+        Check(Of(c) == m, $"{c.Name} is made anew while it closes");
+        await Seconds(1);
+        Check(Of(c) == null, $"{c.Name} stands open again after its end");
+        Settings.TouchWindows = Phone ? TouchOptions.Mode.On : TouchOptions.Mode.Off;
+        if (Of(c) != null) c.Shut();
+        c.Open();
+        await Seconds(1.2);
+    }
+
     readonly WorldTimer fieldTimer = new();
     /// <summary>The server's clock, which stands: a timer at rest shows one time.</summary>
     int tick = 1000;
@@ -464,6 +481,7 @@ public partial class DungeonWindowsDriver : Node
         if (c.Movie == "closingPhotoMovie") Figures(c, int.Parse(c.Name["photo".Length..]));
         if (DungeonWindowsCheck.Has("--quick")) { c.Shut(); await Frames(3); return; }
         if (c.OwnPlace) await OtherForm(c);
+        await EndsOnce(c);
 
         // "Original windows" while it is open, both ways
         Settings.OriginalInventory = true;
