@@ -4,6 +4,20 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-27.3]
+en: The key guide (keyboard, mouse, gamepad) is drawn by the engine, opens at once and shows the keys you set yourself.
+ko: \uD0A4 \uC548\uB0B4(\uD0A4\uBCF4\uB4DC, \uB9C8\uC6B0\uC2A4, \uAC8C\uC784\uD328\uB4DC)\uB97C \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uBC14\uB85C \uC5F4\uB9AC\uACE0, \uC9C1\uC811 \uBC14\uAFBC \uD0A4\uB3C4 \uADF8\uB300\uB85C \uBCF4\uC5EC \uC90D\uB2C8\uB2E4.
+en: The action key's caption and the offer buttons (auto fishing, auto play) are drawn by the engine; long captions stay on the screen, on phones they fit a finger.
+ko: \uD589\uB3D9 \uD0A4 \uC548\uB0B4\uC640 \uCD94\uCC9C \uBC84\uD2BC(\uC790\uB3D9 \uB09A\uC2DC, \uC790\uB3D9 \uC5F0\uC8FC)\uC744 \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uAE34 \uC548\uB0B4\uB3C4 \uD654\uBA74 \uC548\uC5D0 \uB0A8\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uC190\uAC00\uB77D\uC5D0 \uB9DE\uB294 \uD06C\uAE30\uC785\uB2C8\uB2E4.
+en: The bar at the top (clock, money, buttons, notice line) is drawn by the engine; on phones its buttons fit a finger and it stands clear of the other parts.
+ko: \uD654\uBA74 \uC704\uCABD \uB9C9\uB300(\uC2DC\uACC4, \uB3C8, \uBC84\uD2BC, \uC54C\uB9BC \uC904)\uB97C \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uBC84\uD2BC\uC774 \uC190\uAC00\uB77D\uC5D0 \uB9DE\uAC8C \uCEE4\uC9C0\uACE0 \uB2E4\uB978 \uD56D\uBAA9\uACFC \uACB9\uCE58\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: On phones the menu icon and its list keep out of the strip with the camera and the round corners.
+ko: \uD734\uB300\uD3F0\uC5D0\uC11C \uBA54\uB274 \uC544\uC774\uCF58\uACFC \uBAA9\uB85D\uC774 \uCE74\uBA54\uB77C\uC640 \uB465\uADFC \uBAA8\uC11C\uB9AC\uAC00 \uC788\uB294 \uAC00\uC7A5\uC790\uB9AC\uB97C \uD53C\uD574 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: With the global client's files the offer buttons (auto fishing, auto play) stand in the middle of the screen, as in that client.
+ko: \uAE00\uB85C\uBC8C \uD074\uB77C\uC774\uC5B8\uD2B8 \uD30C\uC77C\uC5D0\uC11C\uB294 \uCD94\uCC9C \uBC84\uD2BC(\uC790\uB3D9 \uB09A\uC2DC, \uC790\uB3D9 \uC5F0\uC8FC)\uC774 \uADF8 \uD074\uB77C\uC774\uC5B8\uD2B8\uCC98\uB7FC \uD654\uBA74 \uAC00\uC6B4\uB370\uC5D0 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
+en: The action key's caption changes at once when you switch the gamepad on or off or give the key another place.
+ko: \uAC8C\uC784\uD328\uB4DC\uB97C \uCF1C\uAC70\uB098 \uB044\uAC70\uB098 \uD0A4\uB97C \uBC14\uAFB8\uBA74 \uD589\uB3D9 \uD0A4 \uC548\uB0B4\uAC00 \uBC14\uB85C \uBC14\uB01D\uB2C8\uB2E4.
+
 [2026-12-27.2]
 en: Windows: full screen and full window no longer change the resolution of your desktop. The picture is scaled to the screen instead.
 ko: Windows: \uC804\uCCB4 \uD654\uBA74\uACFC \uC804\uCCB4 \uCC3D \uBAA8\uB4DC\uAC00 \uB354 \uC774\uC0C1 \uBC14\uD0D5 \uD654\uBA74\uC758 \uD574\uC0C1\uB3C4\uB97C \uBC14\uAFB8\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB300\uC2E0 \uD654\uBA74\uC744 \uBAA8\uB2C8\uD130 \uD06C\uAE30\uC5D0 \uB9DE\uCDB0 \uD45C\uC2DC\uD569\uB2C8\uB2E4.
@@ -39,16 +53,6 @@ en: With a larger text size, whisper notes and notices grow with their text inst
 ko: \uAE00\uC790 \uD06C\uAE30\uB97C \uD0A4\uC6B0\uBA74 \uADD3\uC18D\uB9D0 \uCABD\uC9C0\uC640 \uC54C\uB9BC\uB3C4 \uAE00\uC790\uC5D0 \uB9DE\uAC8C \uCEE4\uC838\uC11C \uAE00\uC774 \uC798\uB9AC\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: The wallet and the choice between keyboard and mouse are drawn by the engine; on phones the wallet is a list whose rows open.
 ko: \uC9C0\uAC11\uACFC \uD0A4\uBCF4\uB4DC\u00B7\uB9C8\uC6B0\uC2A4 \uC870\uC791 \uC120\uD0DD \uCC3D\uC744 \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uC9C0\uAC11\uC774 \uB20C\uB7EC\uC11C \uD3BC\uCE58\uB294 \uBAA9\uB85D\uC785\uB2C8\uB2E4.
-en: The key guide (keyboard, mouse, gamepad) is drawn by the engine, opens at once and shows the keys you set yourself.
-ko: \uD0A4 \uC548\uB0B4(\uD0A4\uBCF4\uB4DC, \uB9C8\uC6B0\uC2A4, \uAC8C\uC784\uD328\uB4DC)\uB97C \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uBC14\uB85C \uC5F4\uB9AC\uACE0, \uC9C1\uC811 \uBC14\uAFBC \uD0A4\uB3C4 \uADF8\uB300\uB85C \uBCF4\uC5EC \uC90D\uB2C8\uB2E4.
-en: The action key's caption and the offer buttons (auto fishing, auto play) are drawn by the engine; long captions stay on the screen, on phones they fit a finger.
-ko: \uD589\uB3D9 \uD0A4 \uC548\uB0B4\uC640 \uCD94\uCC9C \uBC84\uD2BC(\uC790\uB3D9 \uB09A\uC2DC, \uC790\uB3D9 \uC5F0\uC8FC)\uC744 \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uAE34 \uC548\uB0B4\uB3C4 \uD654\uBA74 \uC548\uC5D0 \uB0A8\uACE0, \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uC190\uAC00\uB77D\uC5D0 \uB9DE\uB294 \uD06C\uAE30\uC785\uB2C8\uB2E4.
-en: The bar at the top (clock, money, buttons, notice line) is drawn by the engine; on phones its buttons fit a finger and it stands clear of the other parts.
-ko: \uD654\uBA74 \uC704\uCABD \uB9C9\uB300(\uC2DC\uACC4, \uB3C8, \uBC84\uD2BC, \uC54C\uB9BC \uC904)\uB97C \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uBC84\uD2BC\uC774 \uC190\uAC00\uB77D\uC5D0 \uB9DE\uAC8C \uCEE4\uC9C0\uACE0 \uB2E4\uB978 \uD56D\uBAA9\uACFC \uACB9\uCE58\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
-en: On phones the menu icon and its list keep out of the strip with the camera and the round corners.
-ko: \uD734\uB300\uD3F0\uC5D0\uC11C \uBA54\uB274 \uC544\uC774\uCF58\uACFC \uBAA9\uB85D\uC774 \uCE74\uBA54\uB77C\uC640 \uB465\uADFC \uBAA8\uC11C\uB9AC\uAC00 \uC788\uB294 \uAC00\uC7A5\uC790\uB9AC\uB97C \uD53C\uD574 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
-en: With the global client's files the offer buttons (auto fishing, auto play) stand in the middle of the screen, as in that client.
-ko: \uAE00\uB85C\uBC8C \uD074\uB77C\uC774\uC5B8\uD2B8 \uD30C\uC77C\uC5D0\uC11C\uB294 \uCD94\uCC9C \uBC84\uD2BC(\uC790\uB3D9 \uB09A\uC2DC, \uC790\uB3D9 \uC5F0\uC8FC)\uC774 \uADF8 \uD074\uB77C\uC774\uC5B8\uD2B8\uCC98\uB7FC \uD654\uBA74 \uAC00\uC6B4\uB370\uC5D0 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: Read notices aloud: announcements, the scrolling line, gifts and notes of bosses are read too.
 ko: \uC54C\uB9BC \uC77D\uC5B4 \uC8FC\uAE30: \uACF5\uC9C0, \uD750\uB974\uB294 \uD55C \uC904 \uC54C\uB9BC, \uC120\uBB3C\uACFC \uBCF4\uC2A4\uC758 \uCABD\uC9C0\uB3C4 \uC77D\uC5B4 \uC90D\uB2C8\uB2E4.
 en: Reward toasts: a long name is drawn smaller instead of being cut at the edge.
