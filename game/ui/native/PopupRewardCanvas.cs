@@ -89,9 +89,10 @@ public sealed partial class PopupRewardCanvas : PlacedCanvas
         grounds.Clear();
         for (int i = 0; i < m.Steps.Count; i++) Step(m.Steps[i], i, front);
         if (!win.At.CountBlock) return;
+        // the counts alone make room for the button
         var lift = unitedAt - At(0, m.ResetVisible ? ResetLift : 0);
         var title = Field(United, WeeklyTitle);
-        Lines(front, title, assets.Str(title.Initial), lift, middle: true);
+        Lines(front, title, assets.Str(title.Initial), unitedAt, middle: true);
         DrawText(front, Field(United, WeeklyText), m.Weekly, lift, middle: true);
         if (m.DailyVisible) One(front, United, DailyText, m.Daily, lift);
     }
