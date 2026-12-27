@@ -17,6 +17,8 @@ public readonly record struct WhisperPlace(float Scale, float X, float Y, bool A
 {
     /// <summary>What is left free beside the middle of a screen of the reference height: the character stands there.</summary>
     const double Middle = 260;
+    /// <summary>The part of its widest a note must have to stand beside something: some twenty letters a line.</summary>
+    const double Narrow = .42;
     /// <summary>The smallest letters on it, in pixels.</summary>
     const double LeastLetters = 34;
 
@@ -31,7 +33,7 @@ public readonly record struct WhisperPlace(float Scale, float X, float Y, bool A
         double scale = Math.Max(pcScale, least);
         bool left = chat.W > 0 && chat.X + chat.W / 2 < screen.Width * .5;
         double x = chat.W <= 0 ? screen.Width - screen.Right - PhoneMetrics.ReferenceEdge * k : left ? chat.X : chat.X + chat.W;
-        double one = NativeWhisperNotify.LeastBalloon * scale, narrow = NativeWhisperNotify.WidestNote * scale * .5;
+        double one = NativeWhisperNotify.LeastBalloon * scale, narrow = NativeWhisperNotify.WidestNote * scale * Narrow;
         var (y, high, widest) = Room(x, gap + (chat.W > 0 ? chat.Y + chat.H : screen.Top));
         if (high < one && chat.W > 0)
         {
