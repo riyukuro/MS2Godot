@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import warnings
 import zipfile
 from contextlib import redirect_stdout
 
@@ -754,7 +755,7 @@ class PredictTest(unittest.TestCase):
                     f.write(b)
             for a in (["init", "-q"], ["add", "-A", "-f"]):
                 subprocess.run(["git", "-C", repo, *a], check=True, capture_output=True)
-            whole = {n.replace("/exported/0/", "/exported/77/"): h or b"\n" for n, h, _ in pc.repo_pack(repo, "linux")[1]}
+            whole = {n.replace("/exported/0/", "/exported/77/"): b if n == pc.CLASS_LIST else h or b"\n" for n, h, b in pc.repo_pack(repo, "linux")[1]}
             left = [n for n in whole if n.endswith("-main.scn") or n.endswith(".ctex") or n == "scripts/Main.cs"]
             self.assertEqual(6, len(left), left)   # the scene, the script, four textures
 
@@ -767,6 +768,21 @@ class PredictTest(unittest.TestCase):
             self.assertEqual(1, rc)
             self.assertEqual(sorted(n.replace("/exported/77/", "/exported/0/") for n in left),
                              sorted(b.split("MS2Godot.pck:", 1)[1][:-len(": missing")] for b in bad))
+
+    def test_the_list_of_global_classes_must_be_complete(self):
+        """An export of a tree that was never built has an empty list."""
+        files = {**FILES, "ui/A.cs": b"/// text\n[GlobalClass]\npublic partial class A : Control\n{\n}\n",
+                 "ui/B.cs": b"[Tool, GlobalClass]\n[Icon(\"x\")]\npublic partial class B : A { }\n", "ui/C.cs": b"// [GlobalClass]\nclass C {}\n",
+                 "tests/D.cs": b"[GlobalClass]\npublic partial class D : Node { }\n"}
+        pack = {n: b for n, _, b in pc.predict_pack(set(files), files["export_presets.cfg"].decode(), "linux", files.__getitem__)}
+        self.assertEqual({("A", "ui/A.cs"), ("B", "ui/B.cs")}, pc.class_list(pack[pc.CLASS_LIST].decode()))
+        godots = 'list=[{\n"base": &"Control",\n"class": &"A",\n"icon": "",\n"is_tool": false,\n"path": "res://ui/A.cs"\n}, {\n"class": &"B",\n"path": "res://ui/B.cs"\n}]\n'
+        with tempfile.TemporaryDirectory(prefix="package-check-") as tmp:
+            for name, text, lost in (("whole", godots, []), ("empty", "list=[]\n", ["A (ui/A.cs)", "B (ui/B.cs)"]),
+                                     ("part", godots.replace('&"B"', '&"X"'), ["B (ui/B.cs)"])):
+                with redirect_stdout(io.StringIO()):
+                    bad, _ = pc.check(export(os.path.join(tmp, name), pck_files={**pack, pc.CLASS_LIST: text.encode()}), "linux", False, set(files), pack)
+                self.assertEqual(lost, [b.split(": no ", 1)[1].split(": the game", 1)[0] for b in bad], bad)
 
     def test_the_preset_must_exist(self):
         with self.assertRaises(SystemExit):
@@ -793,6 +809,274 @@ class PredictTest(unittest.TestCase):
             sys.argv = argv
         self.assertIn("predicted pack of", out.getvalue())
         self.assertIn(", OK", out.getvalue())
+
+
+CODE, NAME, DEBUGGABLE, TEST_ONLY, VALUE = 0x0101021B, 0x0101021C, 0x0101000F, 0x01010272, 0x01010003   # android:... attributes
+MIN_SDK = 0x0101020C
+
+
+def axml(root, children):
+    """A compiled Android XML file: a manifest with these attributes ({resource id or name: string, int or bool}) and elements."""
+    strings, ids = [], []
+    keys = [k for a in (root, *(a for _, a in children)) for k in a]
+    for k in sorted({k for k in keys if isinstance(k, int)}):
+        ids.append(k)
+        strings.append(f"id{k:x}")
+    index = {k: i for i, k in enumerate(ids)}
+
+    def s(v):
+        if v not in index:
+            index[v] = len(strings)
+            strings.append(v)
+        return index[v]
+    body = b""
+
+    def start(name, attrs):
+        a = b""
+        for k, v in attrs.items():
+            kind, value = (0x12, 0xFFFFFFFF if v else 0) if isinstance(v, bool) else (0x10, v) if isinstance(v, int) else (3, s(v))
+            a += struct.pack("<IIIHBBI", 0xFFFFFFFF, index[k] if isinstance(k, int) else s(k), 0xFFFFFFFF, 8, 0, kind, value)
+        b = struct.pack("<IIHHHHHH", 0xFFFFFFFF, s(name), 20, 20, len(attrs), 0, 0, 0) + a
+        return struct.pack("<HHIII", 0x0102, 16, 16 + len(b), 1, 0xFFFFFFFF) + b
+
+    def stop(name):
+        return struct.pack("<HHIIIII", 0x0103, 16, 24, 1, 0xFFFFFFFF, 0xFFFFFFFF, s(name))
+    body += start("manifest", root)
+    for path, attrs in children:
+        body += start(path, attrs) + stop(path)
+    body += stop("manifest")
+    data, offsets = b"", []
+    for v in strings:
+        offsets.append(len(data))
+        data += struct.pack("<H", len(v)) + v.encode("utf-16-le") + b"\0\0"
+    data += b"\0" * (-len(data) % 4)
+    head = 28 + 4 * len(strings)
+    pool = struct.pack("<HHIIIIII", 1, 28, head + len(data), len(strings), 0, 0, head, 0) + struct.pack(f"<{len(strings)}I", *offsets) + data
+    table = struct.pack("<HHI", 0x0180, 8, 8 + 4 * len(ids)) + struct.pack(f"<{len(ids)}I", *ids)
+    out = pool + table + body
+    return struct.pack("<HHI", 3, 8, 8 + len(out)) + out
+
+
+def elf64(align=16384, machine=183):
+    """The head of a 64-bit library with one loaded segment."""
+    head = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHIQQQIHHHHHH", 3, machine, 1, 0, 64, 0, 0, 64, 56, 1, 0, 0, 0)
+    return head + struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, 120, 120, align)
+
+
+def unstripped(section):
+    """elf64() with one named section."""
+    names = b"\0" + section.encode() + b"\0.shstrtab\0"
+    body = elf64() + names
+    rows = struct.pack("<IIQQQQIIQQ", *[0] * 10) + struct.pack("<IIQQQQIIQQ", 1, 2, 0, 0, 0, 0, 0, 0, 1, 0)
+    rows += struct.pack("<IIQQQQIIQQ", 2 + len(section), 3, 0, 0, len(elf64()), len(names), 0, 0, 1, 0)
+    return body[:40] + struct.pack("<Q", len(body)) + body[48:58] + struct.pack("<HHH", 64, 3, 2) + body[64:] + rows
+
+
+def signed(apk, certificate, schemes=(0x7109871A, 0xF05368C0)):
+    """The APK's bytes with a signing block that names the certificate (the signatures themselves are apksigner's to check)."""
+    n = lambda b: struct.pack("<I", len(b)) + b
+    pairs = b""
+    for key in schemes:
+        block = n(n(n(n(b"digest") + n(n(certificate)) + n(b""))))
+        pairs += struct.pack("<QI", 4 + len(block), key) + block
+    size = len(pairs) + 24
+    block = struct.pack("<Q", size) + pairs + struct.pack("<Q", size) + b"APK Sig Block 42"
+    end = apk.rfind(b"PK\x05\x06")
+    at, = struct.unpack_from("<I", apk, end + 16)
+    return apk[:at] + block + apk[at:end + 16] + struct.pack("<I", at + len(block)) + apk[end + 20:]
+
+
+class AndroidTest(unittest.TestCase):
+    """The rules for the APK, each on a small stand-in package that passes without the change."""
+    VERSION = (1234, "012345678")
+    LIB = "lib/arm64-v8a/"
+    KEY = b"release certificate"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="package-check-")
+        self.addCleanup(tmp.cleanup)
+        self.apk = os.path.join(tmp.name, "MS2Godot.apk")
+        old = pc.APK_CERTIFICATE
+        self.addCleanup(lambda: setattr(pc, "APK_CERTIFICATE", old))
+        pc.APK_CERTIFICATE = hashlib.sha256(self.KEY).hexdigest()
+
+    def check(self, change=None, root=None, app=None, permissions=pc.APK_PERMISSIONS, key=KEY, package=True, shift=0, sdk=29, whole=lambda b: b, **more):
+        """The findings on the stand-in, with {name: bytes, or None to leave the file out} changed."""
+        d = pc.APK_DOTNET
+        dlls = [n for n in pc.OURS if n.endswith(".dll")] + ["System.Private.CoreLib.dll"]
+        notices = [n for part in (pc.OFL_NOTICE, *pc.LINKED_NOTICE.values(), *pc.LINKED_NOTICE_ANDROID.values()) for n in part]
+        assets = {n: b for n, b in GOOD_PCK.items()}
+        files = {"classes.dex": b"dex\n", "resources.arsc": b"\2\0", "res/icon.xml": b"\3\0\x08\0", "res/icon.webp": b"RIFF\0\0\0\0WEBP",
+                 **{self.LIB + n: elf64() for n in pc.APK_LIB_NEED}, **{"assets/" + n: b for n, b in assets.items()},
+                 **{d + n: b"{}" if n.endswith(".json") else PE for n in pc.OURS}, d + "System.Private.CoreLib.dll": PE,
+                 d + "MS2Godot.deps.json": deps(dlls + ["libSystem.Native.so"]),
+                 "assets/assets.sparsepck": pck({n: b"" for n in assets}), "assets/licences/LICENSE.txt": b"text\n",
+                 "assets/licences/THIRD-PARTY-NOTICES.txt": "\n".join(notices).encode(),
+                 "AndroidManifest.xml": axml({"package": pc.APK_NAME, CODE: self.VERSION[0], NAME: self.VERSION[1], **(root or {})},
+                                             [("uses-sdk", {MIN_SDK: sdk}), ("application", app or {}), *[("uses-permission", {VALUE: p}) for p in sorted(permissions)]])}
+        files.update(change or {})
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            for name, data in files.items():
+                if data is None:
+                    continue
+                info = zipfile.ZipInfo(name)
+                if name.endswith(".so"):   # stored, its data at a multiple of 16 KB, as zipalign does it
+                    at = out.tell() + 30 + len(name)
+                    info.extra = bytes(-at % 16384 + shift)
+                z.writestr(info, data)
+        data = out.getvalue()
+        with open(self.apk, "wb") as f:
+            f.write(whole(signed(data, key) if key else data))
+        return pc.check_apk(self.apk, package, more.get("tracked"), more.get("expected"), more.get("version", self.VERSION))[0]
+
+    def assert_only(self, bad, text):
+        self.assertEqual(1, len(bad), bad)
+        self.assertIn(text, bad[0])
+
+    def test_a_good_package_and_a_good_export_pass(self):
+        self.assertEqual([], self.check())
+        self.assertEqual([], self.check({n: None for n in pc.APK_LICENCES}, key=None, package=False))
+
+    def test_the_other_processors_libraries_fail(self):
+        self.assert_only(self.check({"lib/x86_64/libgodot_android.so": elf64(machine=62)}), "not for arm64-v8a")
+        self.assert_only(self.check({self.LIB + "libgodot_android.so": elf64(machine=62)}), "not an ELF image for arm64")
+
+    def test_libraries_need_16_kb_pages(self):
+        self.assert_only(self.check({self.LIB + "libc++_shared.so": elf64(4096)}), "aligned to 4096 bytes, not to 16384")
+        self.assertTrue(all("not a multiple of 16384" in b for b in self.check(shift=4096)))
+        self.assertEqual(len(pc.APK_LIB_NEED), len(self.check(shift=4096)))
+
+    def test_desktop_only_parts_fail(self):
+        for name in (self.LIB + "libms2_denoiser.so", self.LIB + "libcoreclr.so", self.LIB + "libclrgc.so", self.LIB + "libcef.so"):
+            self.assert_only(self.check({name: elf64()}), "not on the allow-list")
+        for name in ("assets/webview/ms2-webhost", "assets/denoiser-setup/setup.sh", "webview/ms2-webhost",
+                     pc.APK_DOTNET + "crossgen2/crossgen2"):
+            self.assert_only(self.check({name: ELF}), name)
+
+    def test_game_files_fail_under_any_name(self):
+        self.assert_only(self.check({"assets/Xml.m2d": b"MS2F"}), "a .m2d file")
+        self.assert_only(self.check({"Xml.m2d": b"MS2F"}), "not on the allow-list")
+        self.assert_only(self.check({pc.APK_DOTNET + "Ms2.Ui.dll": b"MS2F"}), "starts like a game file")
+        self.assert_only(self.check({"classes.dex": b"MS2F"}), "starts like a game file")
+        self.assert_only(self.check({"res/icon.webp": b"DDS "}), "not the picture its name says")
+
+    def test_unknown_files_fail(self):
+        for name in ("notes.txt", "res/mxbb.xml", "assets/table.bin", "META-INF/x.txt"):
+            self.assert_only(self.check({name: b"\3\0\x08\0"}), name)
+        self.assert_only(self.check({"assets/_cl_": bytes(300)}), "longer than the engine's start options")
+
+    def test_a_missing_file_fails(self):
+        for name in ("classes.dex", self.LIB + "libmonosgen-2.0.so", "assets/project.binary", pc.APK_DOTNET + "Ms2.Ui.dll", *pc.APK_LICENCES):
+            bad = self.check({name: None})
+            self.assertTrue(bad and all(name.rsplit("/", 1)[-1] in b and "missing" in b for b in bad), (name, bad))
+        self.assert_only(self.check(expected=set(GOOD_PCK) | {"scripts/Other.cs"}), "assets/scripts/Other.cs: missing")
+
+    def test_a_pack_file_must_be_tracked(self):
+        self.assertEqual([], self.check(tracked={"scripts/Main.cs", "scenes/main.tscn"}))
+        self.assertTrue(any("scripts/Main.cs" in b for b in self.check(tracked={"scenes/main.tscn"})))
+
+    def test_the_list_of_global_classes_must_be_complete(self):
+        want = {**GOOD_PCK, pc.CLASS_LIST: b'list=[{"class": &"A", "path": "res://ui/A.cs"}]'}
+        name = "assets/" + pc.CLASS_LIST
+        self.assertEqual([], [b for b in self.check({name: want[pc.CLASS_LIST]}, expected=want) if "no A" in b])
+        self.assertTrue(any(b.startswith(name + ": no A (ui/A.cs)") for b in self.check({name: b"list=[]\n"}, expected=want)))
+
+    def test_a_file_that_is_no_whole_apk_fails_with_a_finding(self):
+        """Not with a Python traceback, whatever is broken; apksigner is stricter still (sign-apk.sh)."""
+        flip = lambda b, at: b[:at] + bytes([b[at] ^ 0xFF]) + b[at + 1:]
+        for name, whole, text in (("nothing", lambda b: b"", "not a whole APK"), ("half", lambda b: b[:len(b) // 2], "not a whole APK"),
+                                  ("no end", lambda b: b[:-10], "not a whole APK"), ("a tail", lambda b: b + b"junk", "before or behind"),
+                                  ("a head", lambda b: b"junk" * 4096 + b, "before or behind"),
+                                  ("a changed byte", lambda b: flip(b, b.find(b"dex\n")), "classes.dex: damaged")):
+            with self.subTest(name):
+                self.assertTrue(any(text in b for b in self.check(whole=whole)), name)
+
+    def test_a_file_twice_or_outside_the_package_fails(self):
+        def twice(b):
+            out = io.BytesIO(b)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                with zipfile.ZipFile(out, "a") as z:
+                    z.writestr("resources.arsc", b"other")
+            return out.getvalue()
+        self.assertIn("resources.arsc: in the package twice", self.check(key=None, package=False, whole=twice))
+        for name in ("assets/../../x.cs", "/etc/x", "assets\\..\\x.cs"):
+            self.assert_only(self.check({name: b"x"}), "an absolute or ../ path")
+
+    def test_debug_symbols_fail(self):
+        for section in (".symtab", ".debug_info"):
+            self.assert_only(self.check({self.LIB + "libgodot_android.so": unstripped(section)}), f"has its debug symbols ({section})")
+        self.assertEqual([], self.check({self.LIB + "libgodot_android.so": unstripped(".comment")}))
+
+    def test_our_own_code_names_no_folder_of_a_developers_machine(self):
+        ui, lib = pc.APK_DOTNET + "Ms2.Ui.dll", self.LIB + "libgodot_android.so"
+        for path in (b"/home/somebody/src/a.cs", b"/mnt/disk/a.cs", b"C:\\Users\\somebody\\a.cs", b"/Users/somebody/a.cs"):
+            self.assert_only(self.check({ui: PE + b"\0" + path}), "names a folder of the machine that built it")
+        self.assert_only(self.check({lib: elf64() + b"/home/somebody/godot/x.cpp"}), "names a folder of the machine that built it")
+        for path in (b"/home/runner/work/a.cs", b"/home/click", b"/mnt/disks/build-disk/src/llvm"):
+            self.assertEqual([], self.check({ui: PE + b"\0" + path}), path)
+        self.assertEqual([], self.check({self.LIB + "libc++_shared.so": elf64() + b"/home/maker/x"}))
+
+    def test_it_installs_from_android_10_on(self):
+        """The engine's template sets it (engine/build.sh); the docs and the release notes say the same."""
+        for sdk in (24, 26, 30, None):
+            self.assert_only(self.check(sdk=0 if sdk is None else sdk), "installs from API")
+        def read(*path):
+            with open(os.path.join(REPO, *path), encoding="utf-8") as f:
+                return f.read()
+        self.assertIn(f" -Pexport_version_min_sdk={pc.APK_MIN_SDK} generateGodotMonoTemplates", read("engine", "build.sh"))
+        self.assertIn("Android 10 or newer", read("docs", "android.md"))
+        self.assertIn("Android 10 or newer", read("tools", "release", "publish.sh"))
+
+    def test_a_debug_or_test_package_fails(self):
+        self.assert_only(self.check(app={DEBUGGABLE: True}), "debuggable")
+        self.assertEqual([], self.check(app={DEBUGGABLE: False}))
+        self.assert_only(self.check(app={TEST_ONLY: True}), "test-only")
+        self.assert_only(self.check(root={"package": "org.example"}), "the package is org.example")
+
+    def test_the_permissions_are_exactly_the_needed_ones(self):
+        more = "android.permission.READ_EXTERNAL_STORAGE"
+        self.assert_only(self.check(permissions=pc.APK_PERMISSIONS | {more}), f"asks for {more}")
+        self.assert_only(self.check(permissions=pc.APK_PERMISSIONS - {"android.permission.INTERNET"}), "does not ask for android.permission.INTERNET")
+
+    def test_the_version_is_the_commits(self):
+        self.assert_only(self.check(root={CODE: 2}), "version 012345678 (2), the commit's is 012345678 (1234)")
+        self.assert_only(self.check(root={NAME: "0.1"}), "version 0.1 (1234)")
+
+    def test_only_the_release_key_signs(self):
+        self.assert_only(self.check(key=None), "signature: none")
+        bad = self.check(key=b"CN=Android Debug, O=Android")
+        self.assertEqual(2, len(bad))   # both schemes
+        self.assertTrue(all("by a debug key" in b for b in bad), bad)
+        self.assertTrue(all("by another key" in b for b in self.check(key=b"somebody")))
+        self.assert_only(self.check({"META-INF/CERT.RSA": b"x"}), "scheme v1")
+
+    def test_an_export_for_a_release_is_not_signed(self):
+        self.assert_only(self.check(package=False), "an export for a release is not")
+
+    def test_the_notices_carry_what_only_the_android_build_holds(self):
+        self.assertGreaterEqual(len(pc.LINKED_NOTICE_ANDROID), 3)
+        whole = [n for part in (pc.OFL_NOTICE, *pc.LINKED_NOTICE.values()) for n in part]
+        for name, phrases in pc.LINKED_NOTICE_ANDROID.items():
+            others = [p for n, part in pc.LINKED_NOTICE_ANDROID.items() if n != name for p in part]
+            for package, key in ((True, self.KEY), (False, None)):
+                bad = self.check({"assets/licences/THIRD-PARTY-NOTICES.txt": "\n".join(whole + others).encode()}, package=package, key=key)
+                self.assert_only(bad, f"no {name} licence text")
+
+    def test_the_real_notices_pass(self):
+        with open(os.path.join(REPO, "tools", "release", "THIRD-PARTY-NOTICES.txt"), "rb") as f:
+            self.assertEqual([], self.check({"assets/licences/THIRD-PARTY-NOTICES.txt": f.read()}))
+
+    def test_the_certificate_is_the_one_the_signing_script_checks(self):
+        self.doCleanups()
+        with open(os.path.join(REPO, "tools", "release", "sign-apk.sh"), encoding="utf-8") as f:
+            self.assertIn(f"\nCERTIFICATE={pc.APK_CERTIFICATE}\n", f.read())
+
+    def test_this_repository_predicts_an_android_pack_that_passes(self):
+        bad, n, _ = pc.predict_check(REPO, "android")
+        self.assertEqual([], bad)
+        self.assertGreater(n, 100)
 
 
 class WorkflowTest(unittest.TestCase):
