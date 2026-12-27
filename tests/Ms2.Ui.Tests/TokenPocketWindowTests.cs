@@ -258,6 +258,32 @@ public class TokenPocketWindowTests
         Assert.That(b.C.IsClosed, Is.False);
     }
 
+    /// <summary>More rows than fit: shut, the list rests at whole rows, also after an opened text (no whole number of rows) was scrolled.</summary>
+    [Test, GameData]
+    public void TheListRestsAtWholeRowsOnlyWhileNoTextIsOpen()
+    {
+        var b = new Bench(phone: true, text: 1.5, screen: new PhoneScreen(1280, 720, 400, Left: 60));
+        b.Phone.Settle();
+        var list = b.Phone.Popup.List;
+        int pitch = list.Row, currency = int.Parse(list.Parts.Last(static p => p.Tap != null).Name.Split(' ')[1]);
+        Assert.That(pitch, Is.GreaterThan(0));
+        Assert.That(list.Scroll.Max, Is.GreaterThanOrEqualTo(2 * pitch), "more rows than fit");
+        list.Show(b.Row(currency));
+        b.Tap(currency);
+        Assert.That((b.Phone.Opened, list.Row), Is.EqualTo((currency, 0)));
+        var row = b.Row(currency).Box;
+        Assert.That(row.Y, Is.GreaterThanOrEqualTo(list.Scroll.Offset), "the opened row's name shows");
+        list.Scroll.Jump(pitch + pitch / 3);
+        var seen = list.Parts.First(p => p.Tap != null && p.Box.Y >= list.Scroll.Offset);
+        int other = int.Parse(seen.Name.Split(' ')[1]);
+        b.Tap(other);
+        list.Scroll.Jump(pitch + pitch / 3);
+        b.Phone.Refresh();
+        b.Tap(other);
+        Assert.That((b.Phone.Opened, list.Row), Is.EqualTo((0, pitch)));
+        Assert.That(list.Scroll.Offset % pitch == 0 || list.Scroll.Offset == list.Scroll.Max, Is.True, $"at {list.Scroll.Offset} of {list.Scroll.Max}, a row {pitch}");
+    }
+
     [Test, GameData]
     public void BackAndATapBesideThePanelCloseIt([Values] bool back)
     {
