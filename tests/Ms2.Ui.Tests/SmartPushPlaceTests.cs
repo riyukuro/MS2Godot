@@ -43,6 +43,21 @@ public class SmartPushPlaceTests
                 }
     }
 
+    /// <summary>A row too wide to stand between the controls goes over them, and still off the kill count above it.</summary>
+    [Test]
+    public void ALongRowIsUnderTheKillCount()
+    {
+        var (screen, stick, buttons, globe) = Phones[1];
+        const double w = 1200;
+        var free = SmartPushPlace.Of(screen, 1, w, 92, stick, buttons, [globe]);
+        RectD kills = new(free.X + 200, free.Y - 110, 384, 114);
+        var p = SmartPushPlace.Of(screen, 1, w, 92, stick, buttons, [globe], kills);
+        var box = new RectD(p.X, p.Y, w * p.Scale, 92 * p.Scale);
+        Assert.That(box.X, Is.LessThan(stick.X + stick.W), "too wide to stand between them");
+        Assert.That(Cross(box, kills) || Cross(box, stick) || Cross(box, buttons), Is.False, $"{box}");
+        Assert.That(p.Y, Is.GreaterThan(free.Y), "it has moved down for it");
+    }
+
     [Test]
     public void ARowWiderThanTheScreenIsMadeSmaller()
     {

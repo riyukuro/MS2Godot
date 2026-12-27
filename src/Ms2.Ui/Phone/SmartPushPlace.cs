@@ -18,7 +18,8 @@ public readonly record struct SmartPushPlace(float Scale, float X, float Y)
     /// <param name="w">The row's size in units, and <paramref name="h"/>.</param>
     /// <param name="stick">The box of the stick, empty when it is not shown; so are the buttons'.</param>
     /// <param name="below">What may stand in the middle of the lower edge.</param>
-    public static SmartPushPlace Of(PhoneScreen screen, float pcScale, double w, double h, RectD stick, RectD buttons, ReadOnlySpan<RectD> below)
+    /// <param name="above">What a row over the stick comes near to from below: it uses up the gap to the stick for that.</param>
+    public static SmartPushPlace Of(PhoneScreen screen, float pcScale, double w, double h, RectD stick, RectD buttons, ReadOnlySpan<RectD> below, RectD above = default)
     {
         double k = PhoneMetrics.ScaleFor(screen, 0), gap = 16 * k, scale = Math.Max(pcScale, UnitAtReference * k);
         double edge = screen.Left + gap, end = screen.Width - screen.Right - gap, left = edge, right = end;
@@ -36,7 +37,9 @@ public readonly record struct SmartPushPlace(float Scale, float X, float Y)
         foreach (var other in below)
             if (other.Y > screen.Height * .5) Lift(other);
         if (over) { Lift(stick); Lift(buttons); }
-        return new((float)scale, (float)Math.Round(x), (float)Math.Round(Math.Max(screen.Top + gap, foot - h)));
+        double y = Math.Max(screen.Top + gap, foot - h);
+        if (above.W > 0 && x < above.X + above.W && above.X < x + w && y < above.Y + above.H && above.Y < y) y = Math.Min(above.Y + above.H, Math.Max(y, foot + gap - h));
+        return new((float)scale, (float)Math.Round(x), (float)Math.Ceiling(y));
 
         void Lift(RectD other)
         {

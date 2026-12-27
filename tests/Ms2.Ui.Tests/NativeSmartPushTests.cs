@@ -207,6 +207,21 @@ public class NativeSmartPushTests
         Assert.That((r.Entity.x, r.Entity.y), Is.EqualTo((x, y)));
     }
 
+    /// <summary>A running offer has no button: the mouse goes through it into the field.</summary>
+    [Test, GameData]
+    public void ARunningOfferTakesNoMouse()
+    {
+        var r = new Rig(true);
+        var n = r.C.Native;
+        r.C.AddPush(Offer(1, "Safe ride"));
+        var at = n.PlaceOf(n.Buttons[0]);
+        Assert.That(n.At(at.X + at.W / 2, at.Y + at.H / 2), Is.SameAs(n.Buttons[0]));
+        r.C.AddPush(Offer(1, "Safe ride", active: true));
+        Assert.That(n.At(at.X + at.W / 2, at.Y + at.H / 2), Is.Null);
+        r.C.AddPush(Offer(1, "Safe ride", active: true, toggle: true));
+        Assert.That(n.At(at.X + at.W / 2, at.Y + at.H / 2), Is.SameAs(n.Buttons[0]));
+    }
+
     /// <summary>Larger letters make the caption and the bubble wider, what the canvas laid out is held, and another width of the
     /// screen moves the row.</summary>
     [Test, GameData]
@@ -223,6 +238,12 @@ public class NativeSmartPushTests
         Assert.That(sale.BubbleW, Is.GreaterThan(bubble * 1.2));
         n.Holds(first, 700, 0);
         Assert.That(first.W, Is.GreaterThanOrEqualTo(700));
+        double wide = first.W;
+        r.C.AddPush(Offer(2, "Short"));
+        Assert.That(first.W, Is.LessThan(700), "other words do not keep the room of those before");
+        r.C.AddPush(Offers[1]);
+        n.Holds(first, 700, 0);
+        Assert.That(first.W, Is.EqualTo(wide));
         Assert.That(sale.X, Is.EqualTo(first.X + first.W + NativeSmartPush.Gap));
         Assert.That(n.Room.X + n.Room.W / 2, Is.EqualTo(middle).Within(0.01));
         r.H.Player.StageW = 2400;
