@@ -13,7 +13,7 @@ public sealed partial class LevelUpGuideCanvas : PlacedCanvas
     const int Boss = 18, Dungeon = 9;
     /// <summary>What lies over a picture begins at this depth.</summary>
     const int Shade = 8;
-    const float Spare = 0.4f;
+    const float Spare = 1.5f;
     static readonly StringName NodeName = "LevelUpGuideCanvas";
     static readonly PathArt way = new("UILevelUpGuideDialog_guideEntity", "UILevelUpGuideDialog_guideBar", LevelUpPackageWindow.Way) { First = "$s_levelup_guide_1lv" };
 

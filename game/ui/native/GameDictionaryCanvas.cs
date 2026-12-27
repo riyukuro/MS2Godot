@@ -132,8 +132,7 @@ public sealed partial class GameDictionaryCanvas : PlacedCanvas
             if (html.Length == 0) continue;
             var t = Named(Only(pics, page, field), field);
             if (y == 0) y = t.Rect.Position.Y;
-            // each is as wide as the first
-            t = t with { Rect = new Rect2(t.Rect.Position.X, (float)y, 364, t.Rect.Size.Y), Style = t.Style.Wrapped() };
+            t = t with { Rect = new Rect2(t.Rect.Position.X, (float)y, t.Rect.Size.X, t.Rect.Size.Y), Style = t.Style.Wrapped() };
             var block = BlockOf(t, html);
             DrawBlock(v.Over, t = Taller(t, block.Height + 4 - t.Rect.Size.Y), block, Vector2.Zero);
             y = t.Rect.End.Y + TextGap;
