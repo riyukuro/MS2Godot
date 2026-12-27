@@ -98,7 +98,11 @@ static class LobbyArt
     static void Close(Entry e)
     {
         if (e.Art is { } art) art.Closed();
-        else if (e.Started is { } t) t.ContinueWith(static d => { if (d.IsCompletedSuccessfully) Callable.From(d.Result.EndReads).CallDeferred(); });
+        else e.Started?.ContinueWith(static t =>
+        {
+            if (!t.IsCompletedSuccessfully) { _ = t.Exception; return; }
+            lock (EngineCalls.Gate) if (!EngineCalls.Closed) t.Result.EndReads();      // its atlases read ahead are let go
+        }, TaskScheduler.Default);
         (e.Art, e.Started) = (null, null);
     }
 
