@@ -20,6 +20,12 @@ public static class Settings
     public static string CommonDataDir => CommonData().Path;
     /// <summary>Where <see cref="CommonDataDir"/> is from.</summary>
     public static Ms2.Ui.Launch.DataFolderSource CommonDataSource => CommonData().Source;
+    /// <summary>The folder the player chose, usable or not; null when none was.</summary>
+    public static string SavedDataDir => CommonData().Saved;
+    /// <summary>Whether the start page has to name the folder found beside the executable (<see cref="Ms2.Ui.Launch.DataFolderLookup.Ask"/>).</summary>
+    public static bool AskFoundData => CommonData() is var d
+        && Ms2.Ui.Launch.DataFolderLookup.Ask(d.Source, d.Saved, CfgFileText(UserConfig, "paths", AcceptedKey));
+    const string AcceptedKey = "data_beside";
 
     // Read all over the game, from worker threads too: the disk is asked once for each set of paths, so a run keeps the folder it
     // began with. Replaced as a whole; Save and ReloadFromDisk drop it.
@@ -157,13 +163,15 @@ public static class Settings
         return Ms2.Formats.Options.NifXmlLookup.IsValidNifXml(file) ? null : "This is not a niftools nif.xml.";
     }
 
-    /// <summary>Writes the given paths (null keeps the current value) to user://settings.cfg.</summary>
-    public static Error Save(string data, string nifxml)
+    /// <summary>Writes the given paths (null keeps the current value) to user://settings.cfg; <paramref name="accepted"/> is
+    /// <see cref="Ms2.Ui.Launch.DataFolderLookup.Accepted"/> when the player started with the folder beside the executable.</summary>
+    public static Error Save(string data, string nifxml, string accepted = null)
     {
         var file = SettingsFile.Open();
         var cfg = file.Config;
         if (data != null) cfg.SetValue("paths", "data", data);
         if (nifxml != null) cfg.SetValue("paths", "nifxml", nifxml);
+        if (accepted != null) cfg.SetValue("paths", AcceptedKey, accepted);
         var err = file.Save();
         nifXml = null;
         foundData = null;

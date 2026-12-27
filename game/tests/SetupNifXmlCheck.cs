@@ -208,6 +208,14 @@ public partial class SetupNifXmlCheck : Node
             Check(Settings.CommonDataDir == otherData, "a usable saved folder beats the one beside the executable, got " + Settings.CommonDataDir);
             Settings.Save(Path.Combine(tmp, "gone", "Data"), null);
             Check(Settings.CommonDataDir == fakeData && Settings.Ready, "a saved folder that is gone -> the one beside the executable, got " + Settings.CommonDataDir);
+            var goneData = Path.Combine(tmp, "gone", "Data");
+            Check(Settings.AskFoundData, "a chosen folder that is gone: asked");
+            var sGone = MountSetup();
+            Check(HasLabelContaining(sGone, goneData) && HasLabelContaining(sGone, fakeData), "gone: the page names both folders");
+            Check(FindButton(sGone, "Start") is { Disabled: false }, "gone: Start enabled");
+            Unmount(sGone);
+            Settings.Save(null, null, Ms2.Ui.Launch.DataFolderLookup.Accepted(Settings.SavedDataDir));
+            Check(!Settings.AskFoundData && Settings.SavedDataDir == goneData, "gone: asked once, the chosen folder stays saved, got " + Settings.SavedDataDir);
             System.Environment.SetEnvironmentVariable("MS2_DATA", otherData);
             Check(Settings.CommonDataDir == otherData, "MS2_DATA beats all, got " + Settings.CommonDataDir);
             System.Environment.SetEnvironmentVariable("MS2_DATA", null);

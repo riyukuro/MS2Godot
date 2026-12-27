@@ -41,9 +41,8 @@ public static class DataFolderLookup
     /// <summary>The usable Data folder in <paramref name="executableDir"/>, or null.</summary>
     public static string Beside(string executableDir)
     {
-        if (string.IsNullOrEmpty(executableDir) || !Path.IsPathRooted(executableDir)) return null;
-        try { return PackSet.ResolveDirectory(executableDir, Name) is { } dir && Usable(dir) ? dir : null; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        if (!Path.IsPathRooted(executableDir)) return null;
+        return PackSet.ResolveDirectory(executableDir, Name) is { } dir && Usable(dir) ? dir : null;
     }
 
     /// <summary>A folder that cannot be read counts as one that is not there.</summary>
@@ -56,4 +55,13 @@ public static class DataFolderLookup
     /// <summary>What the start page writes into the settings for a chosen folder: nothing for the one found beside the game.</summary>
     public static string ToSave(string chosen, string found, DataFolderSource source) =>
         source == DataFolderSource.Beside && GameFolder.Same(chosen, found) ? null : chosen;
+
+    /// <summary>What the settings keep once the player has started with the folder beside the game (<see cref="Ask"/>): the saved folder
+    /// it stood in for, or this word when there was none.</summary>
+    public static string Accepted(string saved) => string.IsNullOrEmpty(saved) ? "beside" : saved;
+
+    /// <summary>Whether the start page shows although there are game files: the folder beside the game is used and the player has not
+    /// agreed to it yet, at the first start or in place of a chosen folder that cannot be used now (a drive that is not plugged in),
+    /// whose files can be another game version's. Once for each such folder; the chosen one stays saved and is used when it is back.</summary>
+    public static bool Ask(DataFolderSource source, string saved, string accepted) => source == DataFolderSource.Beside && accepted != Accepted(saved);
 }
