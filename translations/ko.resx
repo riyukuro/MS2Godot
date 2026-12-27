@@ -748,6 +748,21 @@
   <data name="$s_ms2godot_bag_take_off" xml:space="preserve">
     <value>벗기</value>
   </data>
+  <data name="$s_ms2godot_petuse_take" xml:space="preserve">
+    <value>꺼내기</value>
+  </data>
+  <data name="$s_ms2godot_petuse_none" xml:space="preserve">
+    <value>가방에 쓸 만한 것이 없습니다</value>
+  </data>
+  <data name="$s_ms2godot_skillset_rename" xml:space="preserve">
+    <value>이름 바꾸기</value>
+  </data>
+  <data name="$s_ms2godot_skillset_remove" xml:space="preserve">
+    <value>세트 없애기</value>
+  </data>
+  <data name="$s_ms2godot_skillset_add" xml:space="preserve">
+    <value>새 세트</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>착용 중인 아이템에만 있음</value>
   </data>

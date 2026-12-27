@@ -123,6 +123,7 @@ src/Ms2.Ui/Hud/CardReverseGameDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/CashAttendDialogController.cs	target	-	game data
 src/Ms2.Ui/Hud/CharacterAbilityController.cs	cat.Name ?? ""	-	game data
 src/Ms2.Ui/Hud/ChatHtml.cs	name	-	game data
+src/Ms2.Ui/Hud/ChatTabView.cs	name	1	free text a player wrote: the name of a chat tab, seen by that player only
 src/Ms2.Ui/Hud/ChatWindow.cs	name	3	not drawn: the name of a callback, and of the tab that was dragged
 src/Ms2.Ui/Hud/ClosetDialogController.cs	t.Name	-	game data
 src/Ms2.Ui/Hud/ClosetDialogController.cs	target	-	game data
@@ -349,6 +350,7 @@ src/Ms2.Ui/Hud/PhoneCharacterAbilityWindow.cs	kind.Name	-	game data
 src/Ms2.Ui/Hud/PhoneChat.cs	[g.Header.Name]	2	masked where it is drawn: the value is the shown name, the controller finds the real one
 src/Ms2.Ui/Hud/PhoneChat.cs	group.Member(index).Name	1	masked where it is drawn: the value is the shown name, the controller finds the real one
 src/Ms2.Ui/Hud/PhoneChatPage.cs	name	1	not drawn: the name of a callback of the window
+src/Ms2.Ui/Hud/PhoneChatTabHost.cs	name	1	not a name: the field a chat tab's name is written in
 src/Ms2.Ui/Hud/PhoneCommunityQueryWindow.cs	isName	1	not a name: which of the two fields was tapped
 src/Ms2.Ui/Hud/PhoneCommunityWindow.cs	row.Name	2	masked before: the row holds what ShownName gave
 src/Ms2.Ui/Hud/PhoneEnchantWindow.cs	o.Name ?? ""	-	game data
@@ -371,6 +373,7 @@ src/Ms2.Ui/Hud/PhoneMasteryWindow.cs	places[i].Name	-	game data
 src/Ms2.Ui/Hud/PhoneMasteryWindow.cs	r.Name	-	game data
 src/Ms2.Ui/Hud/PhoneMergeWindow.cs	a.Name + " heading"	-	game data
 src/Ms2.Ui/Hud/PhoneMergeWindow.cs	card.Name	-	game data
+src/Ms2.Ui/Hud/PhoneNametagSymbolWindow.cs	name	4	not a name: the size of the letters of a symbol's name
 src/Ms2.Ui/Hud/PhoneOptionWindow.cs	name	1	not a name of a player: the name of a drawn part
 src/Ms2.Ui/Hud/PhoneOptionWindow.cs	name + (n > 0 ? "." + n : "")	1	not a name of a player: the name of a drawn part
 src/Ms2.Ui/Hud/PhoneMarketHost.cs	MarketField.Name	1	not a name: the field an item is searched in
@@ -430,9 +433,11 @@ src/Ms2.Ui/Hud/SkillBookTreeController.cs	name	-	game data
 src/Ms2.Ui/Hud/SkillBookTreeController.cs	p.Name	1	the name the user typed: the refused name of a skill tab
 src/Ms2.Ui/Hud/SkillBookTreeController.cs	tab.Name	-	game data
 src/Ms2.Ui/Hud/SkillBookTreeController.cs	tabs[i].Name	-	game data
+src/Ms2.Ui/Hud/SkillCompactControlController.Native.cs	(object)name	2	free text a player wrote: the name of a set of skills, seen by that player only
 src/Ms2.Ui/Hud/SkillCompactControlController.cs	(object)name	-	game data
 src/Ms2.Ui/Hud/SkillCompactControlController.cs	(object)t.Name	-	game data
 src/Ms2.Ui/Hud/SkillCompactControlController.cs	name	-	game data
+src/Ms2.Ui/Hud/SkillSetView.cs	name	1	free text a player wrote: the name of a set of skills, seen by that player only
 src/Ms2.Ui/Hud/SkillWindow.cs	name	1	not drawn: the name of the callback the window reports
 src/Ms2.Ui/Hud/SmartPushNotices.cs	name	-	game data
 src/Ms2.Ui/Hud/StoreDialogController.cs	name	-	game data

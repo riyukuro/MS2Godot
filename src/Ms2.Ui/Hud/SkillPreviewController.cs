@@ -19,7 +19,7 @@ namespace Ms2.Ui.Hud;
 /// object (vfunc_o178_1 @0x140e93d40, :117), so the movie never raises the call. The top-most layer is <see cref="Open"/>'s
 /// SetTopMostLayer on an open dialog.</para>
 /// </summary>
-public sealed class SkillPreviewController : UiController
+public sealed partial class SkillPreviewController : UiController
 {
     public override string Movie => "uiskillpreviewdialog";
     protected override string EntityMethod => "initData";
@@ -53,6 +53,7 @@ public sealed class SkillPreviewController : UiController
     void RaiseTopMost()
     {
         if (TopMostLayer != null) TopMostLayer();
+        else if (Native != null) Native.ToFront();
         else if (Host?.Entity != null) Host.Invoke("setTopMostLayer");
     }
 
@@ -113,6 +114,7 @@ public sealed class SkillPreviewController : UiController
     {
         base.OnLoadComplete();
         if (Avatar == null) return;
+        if (Native != null) { Native.ShowFigure(true); return; }
         LoadRenderTarget();
         if (Host?.Entity != null) Host.Invoke(Host.Entity, "initData", Host.Obj());
     }
@@ -129,7 +131,7 @@ public sealed class SkillPreviewController : UiController
     public override void Close()
     {
         if (IsClosed) return;
-        UnloadRenderTarget();
+        if (Native != null) Native.ShowFigure(false); else UnloadRenderTarget();
         Avatar = null;
         AvatarLoaded = false;
         base.Close();

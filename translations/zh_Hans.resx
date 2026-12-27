@@ -748,6 +748,21 @@
   <data name="$s_ms2godot_bag_take_off" xml:space="preserve">
     <value>脱下</value>
   </data>
+  <data name="$s_ms2godot_petuse_take" xml:space="preserve">
+    <value>取出</value>
+  </data>
+  <data name="$s_ms2godot_petuse_none" xml:space="preserve">
+    <value>背包里没有可用的物品</value>
+  </data>
+  <data name="$s_ms2godot_skillset_rename" xml:space="preserve">
+    <value>改名</value>
+  </data>
+  <data name="$s_ms2godot_skillset_remove" xml:space="preserve">
+    <value>移除套组</value>
+  </data>
+  <data name="$s_ms2godot_skillset_add" xml:space="preserve">
+    <value>新建套组</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>仅限已装备的道具</value>
   </data>

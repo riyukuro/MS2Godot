@@ -27,7 +27,7 @@ public sealed partial class EmoticonCanvas : PlacedCanvas
 
     public static void Ask(NativePictures p)
     {
-        AskCommon(p, Bar, EmoteWindow.BarWide, EmoticonWindow.BarHeight - 2 * EmoteWindow.Arrow);
+        AskCommon(p, Bar, EmoteWindow.BarWide, EmoticonWindow.BarHigh - 2 * EmoteWindow.Arrow);
         Frame(p, Dialog);
         p.Fitted(TabBar, "track", 0, At(EmoticonWindow.TabBarWide, EmoticonWindow.TabsHigh));
         Rests(p, TabBar + "/thumb");

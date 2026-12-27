@@ -10,7 +10,7 @@ public sealed class EmoticonWindow : PlacedWindow
 {
     public const int Columns = 4;
     public const double Wide = 440, High = 390, GridX = 101.85, GridY = 72.3, Step = 75, StepY = 73, Tile = 67, GridHeight = 292, TabX = 13.35, TabY = 68.3, TabStep = 50, TabWide = 67, TabsHigh = 300,
-        TabBarX = 83, TabBarY = 68, TabBarWide = 8, BarX = 412, BarY = 68, BarHeight = 305.01, EmptyX = 111, EmptyY = 110;
+        TabBarX = 83, TabBarY = 68, TabBarWide = 8, BarX = 412, BarY = 68, BarHigh = 305.01, EmptyX = 111, EmptyY = 110;
     const int GridList = 0, TabList = 1;
 
     static readonly PressSounds sounds = PressSounds.Of(
@@ -24,7 +24,7 @@ public sealed class EmoticonWindow : PlacedWindow
     {
         View = view;
         Grid.Place(GridX, GridY, Step * Columns, GridHeight);
-        Grid.Bar.Place(BarX, BarY, EmoteWindow.BarWide, EmoteWindow.Arrow, BarHeight - 2 * EmoteWindow.Arrow);
+        Grid.Bar.Place(BarX, BarY, EmoteWindow.BarWide, EmoteWindow.Arrow, BarHigh - 2 * EmoteWindow.Arrow);
         Tabs.Place(TabX, TabY, TabWide, TabsHigh);
         Tabs.Bar.Place(TabBarX, TabBarY, TabBarWide, 0, TabsHigh);
         view.CentredSize = (Wide, High + EmoteWindow.OverTitle);

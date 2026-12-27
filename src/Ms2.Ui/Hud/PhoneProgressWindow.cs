@@ -45,10 +45,12 @@ public abstract class PhoneProgressWindow : PhoneWindow
 
     protected static PhonePart Card(string name, PhoneRect box, Action tap, PhoneLook look = PhoneLook.Card) => new() { Name = name, Kind = PhoneKind.Field, Look = look, Box = box, Tap = tap, Clicks = tap != null };
 
+    static string Plain(string s) => s.Contains('<') ? ChatFileLogger.StripHtml(s) : s;
+
     /// <summary>A switch, or one of a choice with the dots for <paramref name="yes"/> and <paramref name="no"/>.</summary>
     protected PhonePart Tick(string name, PhoneRect box, string key, bool on, Action tap, string yes = PhoneOptionWindow.BoxOn, string no = PhoneOptionWindow.BoxOff, PhoneLook look = PhoneLook.Cell)
     {
-        var p = Kit.Button(name, box, T(key), tap, look, size: M.S(40), icon: on ? yes : no, iconHeight: M.S(56));
+        var p = Kit.Button(name, box, Plain(T(key)), tap, look, size: M.S(40), icon: on ? yes : no, iconHeight: M.S(56));
         p.Key = on ? "on" : "off";
         return p;
     }
@@ -99,6 +101,24 @@ public abstract class PhoneProgressWindow : PhoneWindow
         l.Content = y + (links.Count + 1) / 2 * (M.Tap + g) - g;
         l.Row = M.Tap + g;
         Barred(a);
+    }
+
+    // ---- the cooldown of an item
+
+    const double ClockEvery = 0.25;
+    PhoneArea cools;
+    double clockIn;
+    /// <summary>An item in the area shows how long it still cools down.</summary>
+    public void Cools(PhoneArea area) => cools = area;
+    public override void Advance(double dt)
+    {
+        base.Advance(dt);
+        if (cools == null) { clockIn = ClockEvery; return; }
+        if ((clockIn -= dt) > 0) return;
+        clockIn = ClockEvery;
+        var area = cools;
+        cools = null;       // the picture says it again while it lasts
+        Mark(area);
     }
 
     // ---- the panel of an item
@@ -211,4 +231,7 @@ public abstract class PhoneProgressWindow : PhoneWindow
         int shown = Math.Max(1, (a.List.View.H + a.List.Row / 2) / a.List.Row), first = Math.Clamp(path.Next + before - shown / 2, 0, Math.Max(0, path.Count + before - shown));
         a.List.Scroll.Jump(first * a.List.Row);
     }
+
+    /// <summary>A button that is pressed several times in a row, as fast as the finger likes.</summary>
+    protected static PhonePart Quick(PhonePart p) { p.Again = true; return p; }
 }

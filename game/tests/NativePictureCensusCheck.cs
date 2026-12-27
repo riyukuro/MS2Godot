@@ -83,6 +83,11 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, NametagSymbolCanvas.Movie, NametagSymbolCanvas.Ask, typeof(NametagSymbolCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SuperChatCanvas.Movie, SuperChatCanvas.Ask, typeof(SuperChatCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ChatTabCanvas.Movie, ChatTabCanvas.Ask, typeof(ChatTabCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, LootOptionCanvas.Movie, LootOptionCanvas.Ask, typeof(LootOptionCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, SkillPresetCanvas.Movie, SkillPresetCanvas.Ask, typeof(SkillPresetCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, PetUseCanvas.Movie, PetUseCanvas.Ask, typeof(PetUseCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, SkillPreviewCanvas.Movie, SkillPreviewCanvas.Ask, typeof(SkillPreviewCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, SkillSetCanvas.Movie, SkillSetCanvas.Ask, typeof(SkillSetCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityCanvas.Movie, CommunityCanvas.Ask, typeof(CommunityCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, typeof(CommunityQueryCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, GuildCanvas.Movie, GuildCanvas.Ask, typeof(GuildCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
@@ -100,6 +105,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, TargetBarCanvas.Movie, TargetBarCanvas.Ask, typeof(TargetBarCanvas));
         Walk(set, assets, KillCountCanvas.Movie, KillCountCanvas.Ask, typeof(KillCountCanvas));
         Walk(set, assets, CastBarCanvas.Movie, CastBarCanvas.Ask, typeof(CastBarCanvas));
+        if (assets.Movies.Movie(StanceBarCanvas.Movie) != null) Walk(set, assets, StanceBarCanvas.Movie, StanceBarCanvas.Ask, typeof(StanceBarCanvas));
         Walk(set, assets, PartyCanvas.Movie, PartyCanvas.Ask, typeof(PartyCanvas));
         Walk(set, assets, QuestGuideCanvas.Movie, QuestGuideCanvas.Ask, typeof(QuestGuideCanvas));
         Walk(set, assets, "CommonTooltip", ItemTooltipCanvas.Ask, typeof(ItemTooltipCanvas), typeof(ItemTooltipLayout));
@@ -145,8 +151,10 @@ public partial class NativePictureCensusCheck : Node
     /// (tracker_party_look, its case "covers"), and the native tracker does not ask for them.</summary>
     static bool NeverShown(string movie, string what) => movie == QuestGuideCanvas.Movie && what is "colour offset on m_bgBlur" or "colour offset on m_chapterBlur";
 
-    /// <summary>The white flash of a lapenshard's success: <see cref="SweepSteps"/> draws what it adds to its colours.</summary>
-    static bool Stepped(string movie, string what) => movie == LapenshardCanvas.MovieName && what == "colour offset at depth 13";
+    /// <summary>The white flash of a lapenshard's success: <see cref="SweepSteps"/> draws what it adds to its colours; and those of the
+    /// stance gauge, which its canvas draws with <see cref="ColorMap"/>.</summary>
+    static bool Stepped(string movie, string what) => movie == LapenshardCanvas.MovieName && what == "colour offset at depth 13"
+        || movie == StanceBarCanvas.Movie && what.StartsWith("colour offset ", StringComparison.Ordinal);
 
     /// <summary>Whether the symbol is a slot's cooldown clock or the gauge of its charges, or has one somewhere inside.</summary>
     static bool HoldsClock(NativeArt layouts, string movie, string symbol)

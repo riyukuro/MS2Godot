@@ -59,6 +59,11 @@ public class NativeWindowSoundTests
         [nameof(NametagSymbolWindow)] = new[] { "None", "Body", "Bar", "Track", "Info" },
         [nameof(SuperChatWindow)] = new[] { "None", "Body", "Bar", "Track" },
         [nameof(ChatTabWindow)] = new[] { "None", "Body", "Bar", "Track", "Name" },
+        [nameof(LootOptionWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(SkillPresetWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(PetUseWindow)] = new[] { "None", "Body", "Bar", "Slot" },
+        [nameof(SkillPreviewWindow)] = new[] { "None", "Body", "Bar", "Figure" },
+        [nameof(SkillSetWindow)] = new[] { "None", "Body", "Bar", "Track", "Key" },
         [nameof(ScrollWindow)] = new[] { "None", "Body", "Bar", "Slot", "Count", "Values" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Attack", "MissionPanel", "RewardSlot" },
     };

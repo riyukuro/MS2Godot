@@ -27,6 +27,8 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         public bool Selected { get; init; }
         /// <summary>The one state it is in whatever the mouse does; null: as the place is.</summary>
         public string State { get; init; }
+        /// <summary>The text has markup.</summary>
+        public bool Html { get; init; }
         /// <summary>The text stands halfway down its room.</summary>
         public bool Middle { get; init; }
         /// <summary>Those of the symbol's children that are drawn; null for all.</summary>
@@ -44,7 +46,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         /// <summary>Where the picture stands from the place's corner.</summary>
         public Vector2 Off { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Off == o.Off && Part == o.Part && State == o.State && Middle == o.Middle && Fades == o.Fades;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && Off == o.Off && Part == o.Part && State == o.State && Middle == o.Middle && Fades == o.Fades && Html == o.Html;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -253,8 +255,12 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     }
     protected virtual void FillOwn(PlacedMarks own) { }
 
-    protected override bool Moves => win.Field is { Focused: true };
-    protected override void Move(double delta) => field?.Frame(delta);
+    protected override bool Moves => win.Field is { Focused: true } || cooling > 0;
+    protected override void Move(double delta)
+    {
+        field?.Frame(delta);
+        if (cooling > 0) RunClocks(delta);
+    }
 
     // ---- the lists
 
@@ -355,7 +361,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
 
     // ---- item slots
 
-    sealed class SlotView { public DrawLayer Ground, Layer; public readonly BagSlotLook Look = new(); public bool Shown; }
+    sealed class SlotView { public DrawLayer Ground, Layer, Clock; public readonly BagSlotLook Look = new(); public bool Shown; public float Remain; }
     readonly List<SlotView> slots = new();
     readonly List<(string Name, object Value)> members = new();
     const double SlotSize = 60;
@@ -365,6 +371,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     {
         Only(p, "export_slot", "m_defaultSlotBg");
         foreach (string s in BagSlotLook.Symbols) p.Get(s, 0);
+        p.Get(Clock, 1);
     }
 
     /// <summary>An item in a row, over the row's icons and under its buttons.</summary>
@@ -389,6 +396,8 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         DrawPicture(s.Ground, Only(pics, "export_slot", "m_defaultSlotBg"), Vector2.Zero);
         s.Look.Read(view.Members(item, members) ? members : null);
         DrawSlot(i);
+        s.Remain = s.Look.Total > 0 ? s.Look.Remain : 0;
+        ShowClock(s);
     }
 
     void RestEmpty(SlotGroup g)
@@ -401,6 +410,33 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
             s.Ground.Clear();
             s.Look.Clear();
             DrawSlot(g.Slots[i]);
+            s.Remain = 0;
+            ShowClock(s);
+        }
+    }
+
+    // ---- the cooldowns over the slots
+
+    int cooling;
+    void ShowClock(SlotView s)
+    {
+        s.Clock?.Clear();
+        cooling = 0;
+        foreach (var one in slots) if (one.Remain > 0) cooling++;
+        if (s.Remain <= 0) return;
+        s.Clock ??= NewLayer(inside: s.Ground);
+        DrawClock(s.Clock, Vector2.Zero, s.Look, s.Remain, s.Look.Total);
+    }
+
+    /// <summary>The clocks go on; one is drawn again when it has another picture or text.</summary>
+    void RunClocks(double delta)
+    {
+        foreach (var s in slots)
+        {
+            if (s.Remain <= 0) continue;
+            float before = s.Remain, total = s.Look.Total;
+            s.Remain = Math.Max(0, before - (float)delta);
+            if (s.Remain <= 0 || BagWindow.CooldownStep(s.Remain, total) != BagWindow.CooldownStep(before, total) || BagWindow.TextStep(s.Remain) != BagWindow.TextStep(before)) ShowClock(s);
         }
     }
 
@@ -523,6 +559,7 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         if (face.Lower != 0) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(0, face.Lower), t.Rect.Size) };
         string s = Words(face.Label);
         float wide = t.Rect.Size.X - 4;
+        if (face.Html) { DrawLaid(part.Layer, t, LayOut(t, s), at, shrink: true); return; }
         DrawTextWithin(part.Layer, t, s, at, wide, face.Color, middle: face.Middle || TextWidth(t, s) > wide || LargeText);
     }
 
@@ -554,4 +591,9 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
 
     /// <summary>The ground of a list of choices; its rows are places.</summary>
     protected void DrawChoices(DrawLayer l, double x, double y, double width, double height) => DrawPicture(l, pics.Get(ListGround, 0, Scaled(width / ListGroundSize, height / ListGroundSize)), At(x, y));
+    /// <summary>A row of such a list: its text keeps the distance from the edge it has in the open list of the movie, which is wider than
+    /// that of the symbol.</summary>
+    protected static Face Choice(in Place p, string label, bool selected = false) =>
+        new(ListRow, label) { Wide = ListRowWide, Selected = selected, Html = label?.Contains('<') == true, Room = Box(ChoiceIn, 3, p.Width - ChoiceIn, 20) };
+    const double ChoiceIn = 5.5;
 }

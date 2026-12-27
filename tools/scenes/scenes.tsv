@@ -29,7 +29,7 @@ enchant_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OP
 board_window	-		--options-file @OPTS@ --window-ui=native --window limit ;; --options-file @OPTS@ --window-ui=classic --window limit ;; --options-file @OPTS@ --window-ui=native --window transfer ;; --options-file @OPTS@ --window-ui=classic --window transfer	420
 break_window	-		--options-file @OPTS@ --window-ui=native --window dismantle ;; --options-file @OPTS@ --window-ui=classic --window dismantle ;; --options-file @OPTS@ --window-ui=native --window donation ;; --options-file @OPTS@ --window-ui=classic --window donation	420
 merge_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	420
-progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,emotes,couple,emoticon,symbol,superchat,chattab --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,emotes,couple,emoticon,symbol,superchat,chattab --window-ui=classic	1200
+progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,emotes,couple,emoticon,symbol,superchat,chattab,loot,preset,petuse,skillset,preview --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery,emotes,couple,emoticon,symbol,superchat,chattab,loot,preset,petuse,skillset,preview --window-ui=classic	1200
 scroll_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
 lapenshard_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900

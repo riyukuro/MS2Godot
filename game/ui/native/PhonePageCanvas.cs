@@ -34,6 +34,16 @@ sealed partial class PhonePageCanvas : PhoneCanvas
         if (plays is { } f && Above(f.Area) is { } over) film.Show(over, new Rect2(f.Box.X, f.Box.Y, f.Box.W, f.Box.H), f.Movie); else film.Show(null, default, "");
     }
 
+    /// <summary>The figure of a page that shows one, null while there is none.</summary>
+    public Func<Texture2D> Figure;
+    protected override void DrawPicture(PhoneArea area, DrawLayer layer)
+    {
+        if (Page is not PhoneSkillPreviewWindow { View.FigureShown: true } page || area != page.Figure || Figure?.Invoke() is not { } tex) return;
+        layer.Pages.Add(tex);
+        var at = page.Picture;
+        RenderingServer.CanvasItemAddTextureRect(layer.Id, new Rect2(at.X, at.Y, at.W, at.H), tex.GetRid(), false, Colors.White);
+    }
+
     readonly BagSlotLook look = new();
     readonly List<(string Name, object Value)> members = new();
     protected override BagSlotLook LookOf(PhoneArea area, PhonePart part)
@@ -41,5 +51,12 @@ sealed partial class PhonePageCanvas : PhoneCanvas
         if (part.Shows is not ItemInfoSlot item || (Page as PhoneProgressWindow)?.Shown is not { } view) return null;
         look.Read(view.Members(item, members) ? members : null);
         return look;
+    }
+
+    protected override void DrawOver(PhoneArea area, PhonePart part, BagSlotLook look, DrawLayer layer)
+    {
+        if (part.Shows is not ItemInfoSlot || look.Total <= 0 || look.Remain <= 0) return;
+        DrawClock(layer, Vector2.Zero, look, look.Remain, look.Total);
+        (Page as PhoneProgressWindow)?.Cools(area);
     }
 }

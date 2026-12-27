@@ -87,6 +87,11 @@ public partial class ProgressDriver : Node
         "symbol" => new SymbolCase(),
         "superchat" => new SuperChatCase(),
         "chattab" => new ChatTabCase(),
+        "loot" => new LootCase(),
+        "preset" => new PresetCase(),
+        "petuse" => new PetUseCase(),
+        "skillset" => new SkillSetCase(),
+        "preview" => new PreviewCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 
@@ -137,6 +142,7 @@ public partial class ProgressDriver : Node
         if (!press) return;
         Button(true); await Frames(2); Button(false); await Frames(2);
     }
+    public async Task RightPress() { Button(true, MouseButton.Right); await Frames(2); Button(false, MouseButton.Right); await Frames(2); }
     public Task Aside()
     {
         var end = GetViewport().GetVisibleRect().End;
@@ -165,6 +171,29 @@ public partial class ProgressDriver : Node
         if (!await Over(Convert.ToInt32(part))) return;
         Button(true);
         for (int i = 0; i < 4; i++) await Move(mouse + new Vector2(byX, byY) / 4);
+        Button(false);
+        await Frames(2);
+    }
+
+    /// <summary>The right button held while the mouse goes so many pixels.</summary>
+    public async Task RightDrag(float byX, float byY)
+    {
+        Button(true, MouseButton.Right);
+        for (int i = 0; i < 4; i++) await Move(mouse + new Vector2(byX, byY) / 4);
+        Button(false, MouseButton.Right);
+        await Frames(2);
+    }
+
+    /// <summary>A finger that goes sideways over a part.</summary>
+    public async Task Swipe(PhoneArea area, string name, float byX)
+    {
+        Page.Settle();
+        if (area.Find(name) is not { } p) { Check(false, name + " is not there"); return; }
+        var scale = GetWindow().GetFinalTransform().AffineInverse();
+        var from = new Vector2(p.Box.X + p.Box.W / 2f, p.Box.Y + p.Box.H / 2f);
+        await Move(scale * from);
+        Button(true);
+        for (int i = 1; i <= 10; i++) await Move(scale * (from + new Vector2(byX * i / 10, 0)));
         Button(false);
         await Frames(2);
     }
@@ -290,7 +319,7 @@ public partial class ProgressDriver : Node
     }
 
     public bool IsOpen => Controller is { IsClosed: false };
-    async Task OpenIt()
+    public async Task OpenIt()
     {
         it.Open();
         it.Listen();

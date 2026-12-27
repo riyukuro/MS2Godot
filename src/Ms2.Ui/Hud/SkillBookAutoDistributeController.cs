@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// ApplyDistribute (only while the skill window is not closed: <see cref="TreeClosed"/>) and closes this window.
 /// <para>STILL-OPEN: the BigData log "skll_auto_distribute", and the modal dialog's own blocking of the screen.</para>
 /// </summary>
-public sealed class SkillBookAutoDistributeController : ModalDialogController
+public sealed partial class SkillBookAutoDistributeController : ModalDialogController
 {
     public override string Movie => "uiskillbookautodistributedialog";
     protected override bool TweenEnabled => true;   // UISkillBookAutoDistributeDialog ctor: SetTweenEnabled(1) (uiskillbookautodistributedialog.cpp:163)
@@ -52,6 +52,7 @@ public sealed class SkillBookAutoDistributeController : ModalDialogController
     void UpdateDistributeButtons()
     {
         if (Host.Entity == null || !Model.HasLocalPlayer) return;
+        if (Native != null) { ShowNative(); return; }
         int shown = 0;
         for (int i = 0; i < Buttons; i++)
         {

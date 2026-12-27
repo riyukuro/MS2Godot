@@ -33,6 +33,7 @@ public partial class NativeArtCostCheck : Node
         ("exp bar", ExpBarCanvas.MovieOf(false), ExpBarCanvas.AskExp, 185),
         ("prestige bar", ExpBarCanvas.MovieOf(true), ExpBarCanvas.AskPrestige, 255),
         ("kill counter", KillCountCanvas.Movie, KillCountCanvas.Ask, 760),
+        ("stance gauge", StanceBarCanvas.Movie, StanceBarCanvas.Ask, 300),
         ("cast bar", CastBarCanvas.Movie, CastBarCanvas.Ask, 260),
         ("bag", "uiinventorydialog", BagCanvas.Ask, 1050),
         ("character", CharacterCanvas.Movie, CharacterCanvas.Ask, 2650),
@@ -85,6 +86,11 @@ public partial class NativeArtCostCheck : Node
         ("symbols for the name", NametagSymbolCanvas.Movie, NametagSymbolCanvas.Ask, 600),
         ("items for the world chat", SuperChatCanvas.Movie, SuperChatCanvas.Ask, 800),
         ("chat tab", ChatTabCanvas.Movie, ChatTabCanvas.Ask, 900),
+        ("what is picked up", LootOptionCanvas.Movie, LootOptionCanvas.Ask, 600),
+        ("ways for the skill points", SkillPresetCanvas.Movie, SkillPresetCanvas.Ask, 600),
+        ("what the pet uses", PetUseCanvas.Movie, PetUseCanvas.Ask, 700),
+        ("look at a skill", SkillPreviewCanvas.Movie, SkillPreviewCanvas.Ask, 600),
+        ("sets of skills", SkillSetCanvas.Movie, SkillSetCanvas.Ask, 600),
         ("group chat", GroupChatCanvas.Movie, GroupChatCanvas.Ask, 600),
         ("group chat bar", GroupChatBarCanvas.Movie, GroupChatBarCanvas.Ask, 100),
         ("notice buttons", HighlightCanvas.Movie, HighlightCanvas.Ask, 100),
@@ -119,6 +125,8 @@ public partial class NativeArtCostCheck : Node
             var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
             foreach (var art in Arts)
             {
+                // the stance gauge is only in the Korean version
+                if (assets.Movies.Movie(art.Movie) == null && art.Movie == StanceBarCanvas.Movie) { GD.Print($"native art cost: {art.Name}: not in this version"); continue; }
                 Make(assets, art.Movie, art.Ask);
                 Collect();
                 var (line, first, again, anything) = Make(assets, art.Movie, art.Ask);

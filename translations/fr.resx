@@ -750,6 +750,21 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_bag_take_off" xml:space="preserve">
     <value>Retirer</value>
   </data>
+  <data name="$s_ms2godot_petuse_take" xml:space="preserve">
+    <value>Retirer</value>
+  </data>
+  <data name="$s_ms2godot_petuse_none" xml:space="preserve">
+    <value>Rien à utiliser dans les sacs</value>
+  </data>
+  <data name="$s_ms2godot_skillset_rename" xml:space="preserve">
+    <value>Renommer</value>
+  </data>
+  <data name="$s_ms2godot_skillset_remove" xml:space="preserve">
+    <value>Retirer le set</value>
+  </data>
+  <data name="$s_ms2godot_skillset_add" xml:space="preserve">
+    <value>Nouveau set</value>
+  </data>
   <data name="$s_ms2godot_bag_only_equipped" xml:space="preserve">
     <value>Seulement sur l'objet équipé</value>
   </data>
