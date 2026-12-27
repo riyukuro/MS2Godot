@@ -23,7 +23,7 @@ public sealed partial class MasteryCanvas : PlacedCanvas
     static readonly StringName NodeName = "MasteryCanvas";
     static readonly PathArt way = new("UIMasteryDialog_guideEntity", "UIMasteryDialog_guideBar", MasteryWindow.Way) { Locks = true };
     const float ChanceSize = 16;
-    static readonly Vector2 level = At(193, 133), filter = At(206, 146), gauge = At(196, 136), chance = At(775, 84), chanceText = At(798, 88.1);
+    static readonly Vector2 level = At(193, 133), filter = At(206, 146), gauge = At(196, 136), chance = At(775, 86), chanceText = At(798, 88.1);
 
     readonly MasteryWindow win;
     readonly MasteryView view;
