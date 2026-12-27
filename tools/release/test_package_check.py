@@ -812,6 +812,7 @@ class PredictTest(unittest.TestCase):
 
 CODE, NAME, DEBUGGABLE, TEST_ONLY, VALUE = 0x0101021B, 0x0101021C, 0x0101000F, 0x01010272, 0x01010003   # android:... attributes
 
+MIN_SDK = 0x0101020C
 
 def axml(root, children):
     """A compiled Android XML file: a manifest with these attributes ({resource id or name: string, int or bool}) and elements."""
@@ -889,7 +890,7 @@ class AndroidTest(unittest.TestCase):
         self.addCleanup(lambda: setattr(pc, "APK_CERTIFICATE", old))
         pc.APK_CERTIFICATE = hashlib.sha256(self.KEY).hexdigest()
 
-    def check(self, change=None, root=None, app=None, permissions=pc.APK_PERMISSIONS, key=KEY, package=True, shift=0, **more):
+    def check(self, change=None, root=None, app=None, permissions=pc.APK_PERMISSIONS, key=KEY, package=True, shift=0, sdk=29, whole=lambda b: b, **more):
         """The findings on the stand-in, with {name: bytes, or None to leave the file out} changed."""
         d = pc.APK_DOTNET
         dlls = [n for n in pc.OURS if n.endswith(".dll")] + ["System.Private.CoreLib.dll"]
@@ -902,7 +903,7 @@ class AndroidTest(unittest.TestCase):
                  "assets/assets.sparsepck": pck({n: b"" for n in assets}), "assets/licences/LICENSE.txt": b"text\n",
                  "assets/licences/THIRD-PARTY-NOTICES.txt": "\n".join(notices).encode(),
                  "AndroidManifest.xml": axml({"package": pc.APK_NAME, CODE: self.VERSION[0], NAME: self.VERSION[1], **(root or {})},
-                                             [("application", app or {}), *[("uses-permission", {VALUE: p}) for p in sorted(permissions)]])}
+                                             [("uses-sdk", {MIN_SDK: sdk}), ("application", app or {}), *[("uses-permission", {VALUE: p}) for p in sorted(permissions)]])}
         files.update(change or {})
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w") as z:
@@ -969,6 +970,17 @@ class AndroidTest(unittest.TestCase):
         want = {**GOOD_PCK, pc.CLASS_LIST: b'list=[{"class": &"A", "path": "res://ui/A.cs"}]'}
         name = "assets/" + pc.CLASS_LIST
         self.assertEqual([], [b for b in self.check({name: want[pc.CLASS_LIST]}, expected=want) if "no A" in b])
+    def test_it_installs_from_android_10_on(self):
+        """The engine's template sets it (engine/build.sh); the docs and the release notes say the same."""
+        for sdk in (24, 26, 30, None):
+            self.assert_only(self.check(sdk=0 if sdk is None else sdk), "installs from API")
+        def read(*path):
+            with open(os.path.join(REPO, *path), encoding="utf-8") as f:
+                return f.read()
+        self.assertIn(f" -Pexport_version_min_sdk={pc.APK_MIN_SDK} generateGodotMonoTemplates", read("engine", "build.sh"))
+        self.assertIn("Android 10 or newer", read("docs", "android.md"))
+        self.assertIn("Android 10 or newer", read("tools", "release", "publish.sh"))
+
         self.assertTrue(any(b.startswith(name + ": no A (ui/A.cs)") for b in self.check({name: b"list=[]\n"}, expected=want)))
 
     def test_a_debug_or_test_package_fails(self):

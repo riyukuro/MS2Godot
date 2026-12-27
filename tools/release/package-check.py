@@ -598,6 +598,7 @@ APK_ABI = "arm64-v8a"
 APK_PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}
 APK_PAGE = 16384   # Android 15 and later run on processors with 16 KB pages
 # the export template's own files (Godot's Java side, AndroidX and Kotlin): by name, so no other file passes as a resource
+APK_MIN_SDK = 29   # Android 10, the first where Vulkan 1.1 can be counted on; engine/build.sh gives it to the template
 APK_TEMPLATE = ["AndroidManifest.xml", "resources.arsc", "classes.dex", "classes[2-9].dex", "DebugProbesKt.bin",
                 "kotlin-tooling-metadata.json", "kotlin/*.kotlin_builtins", "assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm",
                 "META-INF/com/android/build/gradle/app-metadata.properties", "META-INF/version-control-info.textproto",
@@ -827,7 +828,7 @@ def check_apk(path, package, tracked, expected=None, version=None):
 
 def check_manifest(elements, version):
     bad = []
-    CODE, NAME, DEBUGGABLE, TEST_ONLY, VALUE = 0x0101021B, 0x0101021C, 0x0101000F, 0x01010272, 0x01010003
+    CODE, NAME, DEBUGGABLE, TEST_ONLY, VALUE, MIN_SDK = 0x0101021B, 0x0101021C, 0x0101000F, 0x01010272, 0x01010003, 0x0101020C
     root = next((a for p, a in elements if p == "manifest"), {})
     app = next((a for p, a in elements if p == "manifest/application"), {})
     if root.get("package") != APK_NAME:
@@ -874,6 +875,9 @@ def commit_version(repo):
 
 # --- the pack a release export would make, from the repository alone -------------------------------------------------
 PRESET = {"linux": "Linux", "windows": "Windows", "android": "Android"}
+    low = next((a.get(MIN_SDK) for p, a in elements if p == "manifest/uses-sdk"), None)
+    if low != APK_MIN_SDK:
+        bad.append(f"AndroidManifest.xml: installs from API {low} on, not from {APK_MIN_SDK} (the engine's Android template sets it)")
 PRESET_FILE = {"android": "tools/release/android-preset.cfg"}   # the others are in game/export_presets.cfg
 IMPORT_EXT = {  # source extension -> the extension of the file Godot imports it to
     ".png": ".ctex", ".jpg": ".ctex", ".jpeg": ".ctex", ".webp": ".ctex", ".bmp": ".ctex", ".tga": ".ctex",

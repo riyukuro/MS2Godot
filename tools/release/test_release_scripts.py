@@ -342,7 +342,7 @@ esac
             self.assertIn(self.name + a, calls[0])
             self.assertIn(self.name + a, sums)
         line = next(x for x in notes.splitlines() if x.startswith("**Android"))
-        for text in ("test build", "Android 8", self.name + "android-arm64.apk", f"/blob/{self.sha}/docs/android.md", "THIRD-PARTY-NOTICES.txt"):
+        for text in ("test build", "Android 10 or newer", self.name + "android-arm64.apk", f"/blob/{self.sha}/docs/android.md", "THIRD-PARTY-NOTICES.txt"):
             self.assertIn(text, line)
 
     def test_without_an_apk_the_other_two_are_published_and_the_notes_say_so(self):

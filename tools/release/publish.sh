@@ -70,7 +70,7 @@ gc_line() {
 android_lines() {
     local guide=https://github.com/$repo/blob/$sha/docs/android.md
     if [ -n "$apk" ]; then
-        echo "**Android (test build):** \`$apk\` is for phones and tablets with Android 8 or newer, a 64-bit ARM processor and Vulkan 1.1. It holds no game files either: you copy your own to the phone, about 14 GB. What is needed and how to set it up: [docs/android.md]($guide). Its licences: \`assets/licences\` in the APK, and [THIRD-PARTY-NOTICES.txt](https://github.com/$repo/blob/$sha/tools/release/THIRD-PARTY-NOTICES.txt)."
+        echo "**Android (test build):** \`$apk\` is for phones and tablets with Android 10 or newer, a 64-bit ARM processor and Vulkan 1.1. It holds no game files either: you copy your own to the phone, about 14 GB. What is needed and how to set it up: [docs/android.md]($guide). Its licences: \`assets/licences\` in the APK, and [THIRD-PARTY-NOTICES.txt](https://github.com/$repo/blob/$sha/tools/release/THIRD-PARTY-NOTICES.txt)."
     else
         echo "**Android:** this build has no APK; it could not be made. An earlier pre-release may have one ([docs/android.md]($guide))."
     fi

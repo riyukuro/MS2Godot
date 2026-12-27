@@ -112,7 +112,9 @@ if [ "$platform" = android ]; then
         done
     done
     export GRADLE_USER_HOME=${GRADLE_USER_HOME:-$work/gradle}
-    (cd platform/android/java && "$tools/gradle/bin/gradle" --no-daemon --console=plain generateGodotMonoTemplates)
+    # Android 10 and newer (API 29), as Godot's own gradle builds with Vulkan: an exported APK keeps the number of its template, and
+    # the template's own default (24, Android 7) lets phones install it that have no Vulkan 1.1
+    (cd platform/android/java && "$tools/gradle/bin/gradle" --no-daemon --console=plain -Pexport_version_min_sdk=29 generateGodotMonoTemplates)
     for t in "${templates[@]}"; do
         n=${t#template_}
         mv "bin/android_mono${n^}.apk" "bin/android_$n.apk"
