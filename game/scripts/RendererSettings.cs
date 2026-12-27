@@ -95,6 +95,7 @@ public static class RendererSettings
     static readonly StringName UseDisplayColoursMethod = "viewport_set_use_display_colors", DisplayColoursParam = "ms2_display_colours";
     static int displayColoursBound = -1;   // as saturateEachBlendBound
     static bool displayColoursOff;
+    static Rid displayViewport;   // whose scene DisplayColoursParam speaks of
 
     /// <summary>Asks the engine to draw a viewport's 3D scene in display colours (engine patch 0106): straight into an 8-bit
     /// buffer the picture is then shown from as it is, as the client's A8R8G8B8 scene target, instead of a float buffer that is
@@ -113,14 +114,16 @@ public static class RendererSettings
         }
         if (displayColoursBound != 1) return;
         bool on = enable && !displayColoursOff;
-        rs.Call(UseDisplayColoursMethod, vp.GetViewportRid(), on);
+        rs.Call(UseDisplayColoursMethod, displayViewport = vp.GetViewportRid(), on);
         rs.GlobalShaderParameterSet(DisplayColoursParam, on ? 1f : 0f);   // the sky picture on the world's background canvas (backdrop.gdshader)
     }
 
     /// <summary>A view converts through its environment (<see cref="GammaGuard"/>), which a buffer in display colours must not
-    /// go through: this viewport, and every later one, keeps the float buffer.</summary>
+    /// go through: the world keeps the float buffer from now on. A view in another viewport (a portrait, a character window)
+    /// has its float buffer anyway and leaves the world as it is.</summary>
     public static void RefuseDisplayColours(Viewport vp)
     {
+        if (vp == null || vp.GetViewportRid() != displayViewport) return;
         SetDisplayColours(vp, false);
         displayColoursOff = true;
     }
