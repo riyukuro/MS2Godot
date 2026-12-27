@@ -20,7 +20,7 @@ namespace Ms2.Net.Tests;
 /// the test; only the test's own HttpClient trusts that CA (a custom root in its chain policy, default checks otherwise).
 /// </summary>
 [NonParallelizable]
-public class WebLoginTests {
+public partial class WebLoginTests {
     const string User = "userKR", Password = "pw-web-secret", Ticket = "m2t.test-ticket";
     static readonly string OkAnswer = $"{{\"version\":1,\"status\":\"ok\",\"ticket\":\"{Ticket}\",\"account\":7}}";
 

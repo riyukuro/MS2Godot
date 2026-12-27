@@ -28,14 +28,14 @@ public static class QuitFlow
         MessageBoxQueue.ShowMessageBox(common?.Invoke(ExitMessageKey) ?? "", ExitBoxType, null, ExitTag);
 
     /// <summary>
-    /// WindowService WM_CLOSE handler (windowservice.cpp:772-791): always restores display mode. Outside Login/Logo it opens
+    /// WindowService WM_CLOSE handler (windowservice.cpp:772-791). Outside Login/Logo it opens
     /// the "gameexit" confirmation box when the message box layer exists and never quits here (returns false). On Login/Logo
-    /// the client falls through to DefWindowProc and WM_DESTROY only restores the display mode and posts the quit message:
+    /// the client falls through to DefWindowProc and WM_DESTROY only posts the quit message (the client also restores the
+    /// display mode in both, which this game never changes):
     /// <paramref name="quitWithoutSend"/> runs and nothing goes on the wire (returns true).
     /// </summary>
-    public static bool HandleWindowClose(int sceneId, Func<string, string> common, bool layerAvailable, Action restoreDisplay, Action quitWithoutSend)
+    public static bool HandleWindowClose(int sceneId, Func<string, string> common, bool layerAvailable, Action quitWithoutSend)
     {
-        restoreDisplay?.Invoke();
         if (ConfirmOnWindowClose(sceneId))
         {
             if (layerAvailable && MessageBoxQueue.Current()?.Extra != ExitTag)

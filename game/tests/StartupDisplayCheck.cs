@@ -90,19 +90,27 @@ public partial class StartupDisplayCheck : Node
         var (aw, ah) = ScreenMode.Modes.Available(asked.Width, asked.Height);   // the size a start uses for a stored one
         var want = asked with { Width = aw, Height = ah };
         var screen = DisplayServer.ScreenGetSize(DisplayServer.GetPrimaryScreen());
-        var plan = ScreenModes.Plan(want, screen.X, screen.Y);
+        var plan = ScreenModes.Plan(want, screen.X, screen.Y, OperatingSystem.IsWindows());
         if (want.Borderless)
         {
-            if (first.Mode != Window.ModeEnum.Fullscreen && !OperatingSystem.IsWindows()) Fail($"first window is {first.Mode}, not full screen");
-            if (first.Size != new Vector2I(plan.Width, plan.Height) && !OperatingSystem.IsWindows()) Fail($"first window is {first.Size}, not the screen {screen}");
+            // On Windows the window is a borderless one over the screen, which the engine there calls exclusive full screen by its size
+            bool full = plan.WmFullscreen ? first.Mode == Window.ModeEnum.Fullscreen : first.Mode is Window.ModeEnum.Windowed or Window.ModeEnum.ExclusiveFullscreen;
+            if (!full || !first.Borderless) Fail($"first window is {first.Mode} borderless {first.Borderless}, not full screen");
+            if (first.Size != new Vector2I(plan.Width, plan.Height)) Fail($"first window is {first.Size}, not the screen {screen}");
         }
         else
         {
             if (first.Mode != Window.ModeEnum.Windowed || first.Borderless) Fail($"first window is {first.Mode} borderless {first.Borderless}, not a framed window");
-            if (first.Size != new Vector2I(plan.Width, plan.Height)) Fail($"first window is {first.Size}, not {plan.Width}x{plan.Height}");
+            // a window as large as the screen may start fitted to the work area with its frame (ScreenModes.FitFramed)
+            bool fitted = OperatingSystem.IsWindows() && first.Size.X <= plan.Width && first.Size.Y <= plan.Height && first.Size.Y > plan.Height * 3 / 4;
+            if (first.Size != new Vector2I(plan.Width, plan.Height) && !fitted) Fail($"first window is {first.Size}, not {plan.Width}x{plan.Height}");
         }
+        var opened = GetWindow().Position;
         GameOptions.Load();
         ScreenMode.ApplyAtStartup();
+        // on Windows the file holds the place too: the game's own apply must not move or resize the window (no jump at start)
+        if (OperatingSystem.IsWindows() && (GetWindow().Position != opened || GetWindow().Size != first.Size))
+            Fail($"the startup apply moved the window: {opened} {first.Size} -> {GetWindow().Position} {GetWindow().Size}");
         due = Time.GetTicksMsec() + 1500;
     }
 

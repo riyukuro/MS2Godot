@@ -274,6 +274,7 @@ public partial class HudScene
         // field's name or the guide's line crosses it: the help comes when that is over
         touchHelpBox = compact && !PhoneNoticeUp && GuideEvent is not { LineUp: true } && !fight && !phoneChatOpen && touchOpen == TouchOpen.None && touchPlaced && !Settings.TouchHelpRead
             ? TouchHelpPlace(touchCorner.HelpSize(touchLayout.PxPerMm, TouchHelpLines)) : default;
+        if (rewardToastBox.Size.X > 0f && rewardToastBox.Intersects(touchHelpBox)) touchHelpBox = default;     // a long title stands as high as the help
         if (touchHelpBox.Size.X <= 0f) touchCorner.HideHelp();
         else touchCorner.ShowHelp(touchHelpBox.Position);
         if (!compact || !touchPlaced || touchPlaces.Width(TouchHudPart.MenuRow) <= 0f || gameMenuMovie == null)
@@ -359,7 +360,7 @@ public partial class HudScene
             (n.Part, n.Number) = (TouchHudPart.MenuIcons, above);
             touchMenuAt = new Vector2((float)n.Button.Matrix.Tx, (float)n.Button.Matrix.Ty);
             touchMenuLayer = n.Object.InstanceName;     // an entry has its picture's name
-            touchMenuWords = (m.Host.Get(n.Object, "tag") as AsTextField)?.text;
+            touchMenuWords = m == gameMenuMovie && gameMenu.Native is GameMenuHost own ? own.CaptionOf(n.Object) : (m.Host.Get(n.Object, "tag") as AsTextField)?.text;
             return;
         }
     }

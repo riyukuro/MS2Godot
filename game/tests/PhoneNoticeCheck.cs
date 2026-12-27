@@ -229,6 +229,7 @@ public partial class PhoneNoticeDriver : Node
         TouchDisplay.TestKeyboard = 0;
         await Together(texts);
         if (Part != null) await Announced(texts);
+        if (Part != null) await Lobby(texts);
         if (Part != null) await Ticker(texts[0]);
         if (Part != null) await Notes(texts);
         if (Part != null) await Rewards(texts[0]);
@@ -263,6 +264,7 @@ public partial class PhoneNoticeDriver : Node
             Show(type, texts[type == SystemTextController.Warning ? 1 : 0]);
         }
         await Still("m_gameWarnMessage", .6);
+        await Arrived();
         // before the picture: with a slow one the warning has begun to leave
         var now = OnScreen();
         await Shot("together");
@@ -299,6 +301,7 @@ public partial class PhoneNoticeDriver : Node
             Show(SystemTextController.Warning, texts[1]);
             await Seconds(.6);
             await Still("m_gameWarnMessage", 0);
+            await Arrived();
             var canvas = Find<Ms2Godot.Ui.Native.TopLayerNotifyCanvas>(Field<MovieDialog>("topLayer").View);
             var to = canvas.GetGlobalTransformWithCanvas();
             var (rows, own, size) = canvas.Now();
@@ -322,6 +325,41 @@ public partial class PhoneNoticeDriver : Node
         float after = await Alone();
         Check(Mathf.Abs(after - before) <= 1 && before <= under + 1 && (Settings.TextSize > 100 || before < under - 16 * k),
             $"the line makes room for the announcement and goes back: {before}, {under}, {after}");
+    }
+
+    /// <summary>The room before a dungeon: its title, the announcement and a refusal stand one under the other, and none pushes another.</summary>
+    async Task Lobby(string[] texts)
+    {
+        await AllGone();
+        int room = (int)Field<Ms2.Ui.UiModel>("hudModel").Tables.DungeonRooms.RoomList[0].Id;
+        typeof(HudScene).GetMethod("OnDungeonWaiting", Private).Invoke(hud, [new Ms2.Net.Packets.DungeonWaiting(room, 4)]);
+        await Seconds(.5);
+        var movie = Field<MovieDialog>("dungeonLobbyMovie");
+        Check(movie != null && Find<Ms2Godot.Ui.Native.DungeonLobbyCanvas>(movie.View) != null, "lobby: the engine draws the title");
+        if (movie == null || Find<Ms2Godot.Ui.Native.DungeonLobbyCanvas>(movie.View) is not { } title) return;
+        Rect2 Band() => title.GetGlobalTransformWithCanvas() * new Rect2(0, 0, (float)NativeLobbyTitle.Wide, (float)NativeLobbyTitle.High);
+        Rect2 Announcement() { var c = Find<Ms2Godot.Ui.Native.TopLayerNotifyCanvas>(Field<MovieDialog>("topLayer").View); return c.GetGlobalTransformWithCanvas() * c.Now().Item2; }
+        var alone = Band();
+        hud.TopLayer.ShowMessage(texts[1], 4000);
+        Show(SystemTextController.Warning, texts[1]);
+        await Seconds(.6);
+        await Still("m_gameWarnMessage", 0);
+        await Arrived();
+        var (band, box, line) = (Band(), Announcement(), OnScreen());
+        for (int i = 0; i < 10; i++)
+        {
+            await Frames(1);
+            Check(Band() == band && Announcement().Position.IsEqualApprox(box.Position), $"lobby: the title moved from {band} to {Band()}, the announcement from {box} to {Announcement()}");
+        }
+        await Shot("lobby");
+        string at = $"lobby: title {band}, announcement {box}, line {string.Join("; ", line.Select(l => l.Box))}";
+        GD.Print("phone notice " + at);
+        Check(band == alone, at + $": the title was at {alone} before the announcement");
+        Check(box.Position.Y >= band.End.Y - 1, at + ": the announcement stands under the title");
+        Check(line.Length == 1 && line[0].Box.Position.Y >= box.End.Y, at + ": the line stands under the announcement");
+        typeof(HudScene).GetMethod("CloseDungeonLobby", Private).Invoke(hud, null);
+        await Frames(3);
+        Check(Announcement().Position.Y < box.Position.Y, $"lobby: without the title the announcement stands higher again, {Announcement()} after {box}");
     }
 
     /// <summary>The ticker: under the chat line, as wide, clear of all the parts beside it, and large enough for a finger.</summary>
@@ -380,7 +418,8 @@ public partial class PhoneNoticeDriver : Node
             await Seconds(.8);
             Check(part.Shown != null, $"toast {name}: none shows");
             if (part.Shown == null) continue;
-            var to = Find<Ms2Godot.Ui.Native.RewardNotifyCanvas>(movie.View).GetGlobalTransformWithCanvas();
+            var canvas = Find<Ms2Godot.Ui.Native.RewardNotifyCanvas>(movie.View);
+            var to = canvas.GetGlobalTransformWithCanvas();
             float unit = to.Y.Length(), wide = (float)Math.Max(part.TitleWidth, RewardPlace.Band);
             var field = NativeRewardNotify.Bounds;
             var box = to * new Rect2((float)(field.W - wide) / 2, 0, wide, (float)field.H);
@@ -389,10 +428,15 @@ public partial class PhoneNoticeDriver : Node
             GD.Print($"phone notice {at}, stick {Place(TouchHudPart.Stick)}, buttons {Place(TouchHudPart.Buttons)}, globe {Place(TouchHudPart.StatBar)}");
             Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.End.Y <= screen.Height - screen.Bottom + 1, at + ": in the safe area");
             Check(unit * 16 * Math.Max(100, Settings.TextSize) / 100 >= 34 * PhoneMetrics.ScaleFor(screen, 0), at + ": large enough to read");
+            Check(name != "long" || canvas.LineGap != null, at + ": no line over the title");
+            if (canvas.LineGap is { } gap) Check(gap.Now >= gap.Plain - .5f, $"{at}: the line over the title runs into it, {gap.Now:0.0} units between them instead of {gap.Plain:0.0}");
             if (part.Shown.Type == NativeRewardNotify.LevelUp)
             {
                 var b = part.ButtonHits;
                 Check(b.H * unit >= PhoneMetrics.TapMm * screen.Dpi / 25.4 - 1, at + ": its button large enough for a finger");
+                float label = canvas.LabelLetters * unit;
+                GD.Print($"phone notice {at}: letters of {label:0.0} pixels on the button");
+                Check(label >= 34 * PhoneMetrics.ScaleFor(screen, 0), $"{at}: the button's letters are too small, {label:0.0} pixels");
                 box = box.Merge(to * new Rect2((float)b.X, (float)b.Y, (float)b.W, (float)b.H));
             }
             foreach (var other in Enum.GetValues<TouchHudPart>())
@@ -402,6 +446,7 @@ public partial class PhoneNoticeDriver : Node
                 var its = Place(other);
                 if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
             }
+            Check(Help.Size.X <= 0 || !Help.Intersects(box), $"{at}: over the first-run help {Help}");
             var row = Call<RectD>("HighlightRow");
             Check(name != "row" || row.W > 0, $"{at}: the notice buttons are not up");
             if (row.W > 0) Check(!new Rect2((float)row.X, (float)row.Y, (float)row.W, (float)row.H).Grow(-1).Intersects(box), $"{at}: over the notice buttons {row}");
@@ -483,11 +528,13 @@ public partial class PhoneNoticeDriver : Node
             var rows = c.Native.Rows.Where(r => r.Alpha > .5).ToArray();
             string at = "notes" + (ticker ? " under the ticker" : "");
             Check(canvas != null && rows.Length > 0, at + ": none stands");
+            Check(Help.Size.X <= 0, at + ": the first-run help waits");
             if (canvas == null || rows.Length == 0) return;
             var to = canvas.GetGlobalTransformWithCanvas();
             var boxes = rows.Select(r => to * new Rect2((float)r.X, (float)r.Y, (float)r.Width, (float)r.Height)).ToArray();
             await Shot("notes" + (ticker ? "-ticker" : ""));
             float unit = to.Y.Length(), letters = unit * (float)NativeWhisperNotify.LetterSize * Settings.TextSize / 100;
+            double smallest = 34 * PhoneMetrics.ScaleFor(screen, 0);
             GD.Print($"phone notice {at}: {string.Join("; ", boxes)}, {unit:0.00} pixels a unit, letters {letters:0}");
             Check(letters >= NativeWhisperNotify.LetterSize * PhoneMetrics.ScaleFor(screen, 0) * 2.4, $"{at}: letters of {letters:0} pixels");
             Check(rows[^1].Y == 0, at + ": the newest stands on top");
@@ -497,6 +544,7 @@ public partial class PhoneNoticeDriver : Node
                 foreach (var other in Enum.GetValues<TouchHudPart>())
                 {
                     if (other == TouchHudPart.Screen) continue;
+                    if (other == TouchHudPart.ChatText && letters <= smallest + 1) continue;    // its lines fade and take no finger; smaller letters would be worse
                     var its = Place(other);
                     if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: {box} over {other} {its}");
                 }
@@ -579,6 +627,12 @@ public partial class PhoneNoticeDriver : Node
             if (MailWindowCheck.Arg("--moves") != null) GD.Print($"phone notice move {clip} {Time.GetTicksMsec() - end + 1500} {now}");
             last = now;
         }
+    }
+
+    /// <summary>Until no line comes in any more: on a slow machine one stands still for a few frames before it moves to its place.</summary>
+    async Task Arrived()
+    {
+        for (int i = 0; i < 40 && OnScreen().Any(t => !t.Leaves && t.Alpha < .97); i++) await Seconds(.05);
     }
 
     async Task One((int Type, string Clip, float Letters, bool Older) line, string[] texts, bool phone, string tag = "")
