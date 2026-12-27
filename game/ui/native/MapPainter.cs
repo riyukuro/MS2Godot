@@ -203,7 +203,7 @@ public sealed class MapPainter
             s.Waiting = f.Image.Length > 0;
             if (s.Cloud != f.Cloud) RenderingServer.CanvasItemSetParent(s.Ground.Id, ((s.Cloud = f.Cloud) ? clouds : grounds).Id);
             cloudy |= f.Cloud;
-            if (f.Shadow) NativeWindowCanvas.DrawPicture(shadows, pics.Get(Shadows[Math.Min(f.Size, 4) - 1]), At(f.X, f.Y));
+            if (f.Throws) NativeWindowCanvas.DrawPicture(shadows, pics.Get(Shadows[Math.Min(f.Size, 4) - 1]), At(f.X, f.Y));
         }
         for (int i = fields.Count; i < count; i++)
         {

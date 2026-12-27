@@ -881,6 +881,31 @@ public partial class WorldMapTests
         Assert.That(rows.Where(r => r[0] == '!'), Is.Empty);
     }
 
+    /// <summary>The fields of the island in the sky throw a shadow where the movie's do; the clouds round it throw none.</summary>
+    [Test]
+    [GameData]
+    public void OnlyFieldsThrowAShadowNoClouds()
+    {
+        static List<string> Movies(Atlas a)
+        {
+            var layer = (AsContainer)Layer(a.H, "m_shadow");
+            return Enumerable.Range(0, layer.numChildren).Select(i => (AsDisplayObject)layer.getChildAt(i))
+                .Where(o => o.Class?.Name.ToString().Contains("Shadow_tile") == true).Select(o => $"{o.x:F0},{o.y:F0}").Order().ToList();
+        }
+        var (movie, native) = (Atlas.Open(false, null), Atlas.Open(true, null));
+        int seen = 0;
+        for (int i = 0; i < native.W.Islands; i++)
+        {
+            var b = native.W.Box(new(WorldMapSpot.Island, i));
+            foreach (var a in new[] { movie, native }) { a.Click(b.X + b.Width / 2, b.Y + b.Height / 2); a.Drain(); }
+            var shadows = native.W.Fields.Where(f => f.Throws).Select(f => $"{f.X:F0},{f.Y:F0}").Order().ToList();
+            Assert.That(shadows, Is.EqualTo(Movies(movie)), "island " + i);
+            seen += shadows.Count;
+            if (shadows.Count > 0) Assert.That(native.W.Fields.Any(f => f.Cloud), "there are clouds beside them");
+        }
+        Assert.That(seen, Is.Positive);
+    }
+
     /// <summary>With the button held the parts of the window's upper edge explain themselves as in the movie: the ticket count is only a
     /// text and goes on with it, the button beside the map does not.</summary>
     [Test]

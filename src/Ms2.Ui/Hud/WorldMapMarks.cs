@@ -49,6 +49,8 @@ public sealed class MapField
     public double EventX, EventY, EventScale = 1;
     // the radio button's part
     public bool Progress, Marked;
+    /// <summary>A field of the island in the sky throws a shadow; the clouds round it throw none.</summary>
+    public bool Throws => Shadow && !Cloud;
     public string Ranking, RankingChannel = "";
 
     static readonly string[] None = Array.Empty<string>();
