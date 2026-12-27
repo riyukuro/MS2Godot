@@ -258,15 +258,19 @@ public partial class PhoneNoticeDriver : Node
     /// <summary>What a player's group, a game master and a refusal say in one moment stands apart, over the buttons.</summary>
     async Task Together(string[] texts)
     {
-        foreach (int type in new[] { SystemTextController.Gm, SystemTextController.GuildMegaphone, SystemTextController.Warning })
+        Said[] now = [];
+        for (int again = 0; again < 4 && now.Length < 3; again++)      // they leave by themselves: shown once more when a slow run came too late
         {
-            if (type == SystemTextController.Gm) await AllGone();
-            Show(type, texts[type == SystemTextController.Warning ? 1 : 0]);
+            foreach (int type in new[] { SystemTextController.Gm, SystemTextController.GuildMegaphone, SystemTextController.Warning })
+            {
+                if (type == SystemTextController.Gm) await AllGone();
+                Show(type, texts[type == SystemTextController.Warning ? 1 : 0]);
+            }
+            await Still("m_gameWarnMessage", .6);
+            await Arrived();
+            // before the picture: with a slow one the warning has begun to leave
+            now = OnScreen();
         }
-        await Still("m_gameWarnMessage", .6);
-        await Arrived();
-        // before the picture: with a slow one the warning has begun to leave
-        var now = OnScreen();
         await Shot("together");
         GD.Print("phone notice together: " + string.Join("; ", now));
         Check(now.Length == 3, $"together: three lines, not {now.Length}");
@@ -274,6 +278,23 @@ public partial class PhoneNoticeDriver : Node
         {
             Check(now[i].Box.End.Y <= Place(TouchHudPart.Buttons).Position.Y && now[i].Box.Position.Y >= 0, $"together: {now[i]} on the free part of the screen");
             for (int k = 0; k < i; k++) Check(!now[i].Box.Grow(-1).Intersects(now[k].Box.Grow(-1)), $"together: {now[i]} over {now[k]}");
+        }
+    }
+
+    /// <summary>An announcement and a refusal, both on the screen. They leave by themselves: shown once more when a slow run came too late.</summary>
+    async Task UnderAnnouncement(string text, string line, string helpWaits)
+    {
+        for (int again = 0; again < 4; again++)
+        {
+            hud.TopLayer.ShowMessage(text, 4000);
+            for (int i = 0; i < 20 && helpWaits != null && Help.Size.X > 0; i++) await Seconds(.05);
+            if (helpWaits != null) Check(Help.Size.X <= 0, helpWaits + ": the first-run help waits");
+            Show(SystemTextController.Warning, line);
+            await Seconds(.6);
+            await Still("m_gameWarnMessage", 0);
+            await Arrived();
+            if (OnScreen().Length > 0 && hud.TopLayer.Native is not { Frame: < 0 }) return;
+            await AllGone();
         }
     }
 
@@ -295,13 +316,7 @@ public partial class PhoneNoticeDriver : Node
         foreach (var (what, text) in new[] { ("announcement", texts[1][..Math.Min(12, texts[1].Length)].Trim()), ("announcement-long", texts[0]) })
         {
             await AllGone();
-            hud.TopLayer.ShowMessage(text, 4000);
-            for (int i = 0; i < 20 && Help.Size.X > 0; i++) await Seconds(.05);
-            Check(Help.Size.X <= 0, what + ": the first-run help waits");
-            Show(SystemTextController.Warning, texts[1]);
-            await Seconds(.6);
-            await Still("m_gameWarnMessage", 0);
-            await Arrived();
+            await UnderAnnouncement(text, texts[1], what);
             var canvas = Find<Ms2Godot.Ui.Native.TopLayerNotifyCanvas>(Field<MovieDialog>("topLayer").View);
             var to = canvas.GetGlobalTransformWithCanvas();
             var (rows, own, size) = canvas.Now();
@@ -340,11 +355,7 @@ public partial class PhoneNoticeDriver : Node
         Rect2 Band() => title.GetGlobalTransformWithCanvas() * new Rect2(0, 0, (float)NativeLobbyTitle.Wide, (float)NativeLobbyTitle.High);
         Rect2 Announcement() { var c = Find<Ms2Godot.Ui.Native.TopLayerNotifyCanvas>(Field<MovieDialog>("topLayer").View); return c.GetGlobalTransformWithCanvas() * c.Now().Item2; }
         var alone = Band();
-        hud.TopLayer.ShowMessage(texts[1], 4000);
-        Show(SystemTextController.Warning, texts[1]);
-        await Seconds(.6);
-        await Still("m_gameWarnMessage", 0);
-        await Arrived();
+        await UnderAnnouncement(texts[1], texts[1], null);
         var (band, box, line) = (Band(), Announcement(), OnScreen());
         for (int i = 0; i < 10; i++)
         {
