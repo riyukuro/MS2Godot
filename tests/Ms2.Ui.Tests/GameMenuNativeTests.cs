@@ -509,6 +509,19 @@ public partial class GameMenuTests
         Assert.That(f.Own.Menu.Open, Is.Null);
     }
 
+    /// <summary>The menu that goes lets go of its controller, but not of one the next menu has taken already.</summary>
+    [Test, GameData]
+    public void TheMenuThatGoesLeavesTheNextOneInPlace()
+    {
+        var f = new MenuForm(true);
+        Assert.That(f.C.Native, Is.SameAs(f.Own));
+        var next = new GameMenuHost(f.C, true);
+        f.Own.Release();
+        Assert.That(f.C.Native, Is.SameAs(next));
+        next.Release();
+        Assert.That(f.C.Native, Is.Null);
+    }
+
     /// <summary>An icon with a timeline of its own (premium's holds a picture of every menu) stays with the first picture, which is the
     /// one ours draws; only clips inside an icon run.</summary>
     [Test, GameData]
