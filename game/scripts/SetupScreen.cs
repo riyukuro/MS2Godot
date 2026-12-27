@@ -3,7 +3,8 @@ using Godot;
 namespace Ms2Godot;
 
 /// <summary>
-/// Main scene. When the data folder and nif.xml are configured it hands over to the field scene; otherwise it asks for the
+/// Main scene. When the data folder and nif.xml are configured it hands over to the field scene; otherwise, and at the first
+/// start with a Data folder found beside the executable, which it then names and offers to change, it asks for the
 /// client's Data folder (and for nif.xml only when neither the submodule nor the shipped copy next to the executable is
 /// found, or an explicit override is invalid) and saves the choice to user://settings.cfg. Then, when the UI code for this
 /// client's Gfx.m2d is not built yet, it builds it with a progress bar (<see cref="UiCode"/>), loads it and goes on.
@@ -63,7 +64,7 @@ public partial class SetupScreen : Control
             Theme = theme;
         }
         RunFiles.Check();       // a server's own files that cannot be used: those of all servers, and the list says why
-        if (Settings.Ready)
+        if (Settings.Ready && !FirstStartWithFoundData)
         {
             StartupBackdrop.ResetCubeClock();
             // a data folder the player has not chosen a language on asks first (LanguagePick); a normal restart goes straight on
@@ -141,13 +142,21 @@ public partial class SetupScreen : Control
         Refresh();
     }
 
+    /// <summary>The very first start (no settings file yet) with the game files found beside the executable: the page shows once, with
+    /// that folder filled in. Without it the player would neither see which files the game took nor have a place to take others.</summary>
+    static bool FirstStartWithFoundData => RunFiles.Folder == null && Settings.CommonDataSource == Ms2.Ui.Launch.DataFolderSource.Beside
+        && !Godot.FileAccess.FileExists(Settings.UserConfig);
+
+    bool IsFoundData => Settings.CommonDataSource == Ms2.Ui.Launch.DataFolderSource.Beside && Ms2.Ui.Launch.GameFolder.Same(dataDir, Settings.CommonDataDir);
+
     void Refresh()
     {
         var dp = Settings.DataProblem(dataDir);
         var np = Settings.NifProblem(nifPath);
         dataLabel.Text = string.IsNullOrEmpty(dataDir) ? "(not set)" : dataDir;
         if (nifLabel != null) nifLabel.Text = string.IsNullOrEmpty(nifPath) ? "(not set)" : nifPath;
-        if (pending == null) status.Text = dp != null ? "Data folder: " + dp : np != null ? "nif.xml: " + np : "Ready.";
+        if (pending == null) status.Text = dp != null ? "Data folder: " + dp : np != null ? "nif.xml: " + np
+            : IsFoundData ? Ms2.Ui.Launch.LaunchText.Of(Ms2.Ui.Launch.LaunchText.FilesBeside) : "Ready.";
         start.Disabled = dp != null || np != null;
         if (download != null) download.Disabled = pending != null;
     }
@@ -187,7 +196,7 @@ public partial class SetupScreen : Control
     {
         bool hadSettings = Godot.FileAccess.FileExists(Settings.UserConfig);
         bool hadGameOption = System.IO.File.Exists(GameOptions.FilePath);
-        var err = Settings.Save(dataDir, showNifRow ? nifPath : null);
+        var err = Settings.Save(Ms2.Ui.Launch.DataFolderLookup.ToSave(dataDir, Settings.CommonDataDir, Settings.CommonDataSource), showNifRow ? nifPath : null);
         if (err != Error.Ok) { status.Text = "Could not save the settings: " + err; return; }
         if (!hadSettings)
         {

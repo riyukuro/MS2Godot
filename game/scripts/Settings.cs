@@ -3,7 +3,8 @@ using Godot;
 namespace Ms2Godot;
 
 /// <summary>
-/// Local paths, never stored in the repo. DataDir order: environment (MS2_DATA), res://local.cfg, user://settings.cfg.
+/// Local paths, never stored in the repo. DataDir order: a server's own folder, environment (MS2_DATA), res://local.cfg, a usable
+/// folder in user://settings.cfg, a usable Data folder beside the executable (<see cref="Ms2.Ui.Launch.DataFolderLookup"/>).
 /// NifXml order: environment (MS2_NIFXML), res://local.cfg, valid external/nifxml submodule (editor/source checkout),
 /// valid shipped nifxml/nif.xml next to the executable (release builds), valid user://settings.cfg path, then valid
 /// legacy downloaded user://nifxml/nif.xml. Cached once resolved and invalidated by <see cref="Save"/>.
@@ -14,9 +15,29 @@ public static class Settings
     public const string DownloadedNifXml = "user://nifxml/nif.xml";
 
     /// <summary>The game files this run plays with: a server's own folder (<see cref="RunFiles"/>), else the common one.</summary>
-    public static string DataDir => RunFiles.Folder ?? CommonDataDir;
+    public static string DataDir => Ms2.Ui.Launch.DataFolderLookup.ForRun(RunFiles.Folder, static () => CommonDataDir);
     /// <summary>The game files of every start and of every server without its own.</summary>
-    public static string CommonDataDir => Get("MS2_DATA", "data") ?? AndroidDefault("Data");
+    public static string CommonDataDir => CommonData().Path;
+    /// <summary>Where <see cref="CommonDataDir"/> is from.</summary>
+    public static Ms2.Ui.Launch.DataFolderSource CommonDataSource => CommonData().Source;
+
+    // Read all over the game, from worker threads too: the disk is asked once for each set of paths, so a run keeps the folder it
+    // began with. Replaced as a whole; Save drops it.
+    sealed record FoundData(string Env, string Local, string Saved, string ExeDir, string Path, Ms2.Ui.Launch.DataFolderSource Source);
+    static volatile FoundData foundData;
+
+    static FoundData CommonData()
+    {
+        string env = System.Environment.GetEnvironmentVariable("MS2_DATA"), local = null, saved = null, exe = null;
+        if (string.IsNullOrEmpty(env) && (local = CfgFileText("res://local.cfg", "paths", "data")) == null)
+        {
+            saved = CfgFileText(UserConfig, "paths", "data") ?? AndroidDefault("Data");
+            exe = DataExecutableDir();
+        }
+        if (foundData is { } f && f.Env == env && f.Local == local && f.Saved == saved && f.ExeDir == exe) return f;
+        var (path, source) = Ms2.Ui.Launch.DataFolderLookup.Resolve(env, local, saved, exe);
+        return foundData = new(env, local, saved, exe, path, source);
+    }
     public static string NifXml => nifXml ??= ResolveNifXml();
 
     static string nifXml;
@@ -63,6 +84,10 @@ public static class Settings
         var res = ProjectSettings.GlobalizePath("res://");
         return !string.IsNullOrEmpty(res) && System.IO.Path.IsPathRooted(res) ? res : null;
     }
+
+    /// <summary>The folder that may hold the client's Data folder: the executable's, but not the editor's. Android has its own
+    /// place for it (<see cref="AndroidFilesDir"/>).</summary>
+    static string DataExecutableDir() => OperatingSystem.IsAndroid() ? null : NifExecutableDir();
 
     static string NifExecutableDir()
     {
@@ -141,6 +166,7 @@ public static class Settings
         if (nifxml != null) cfg.SetValue("paths", "nifxml", nifxml);
         var err = file.Save();
         nifXml = null;
+        foundData = null;
         return err;
     }
 
@@ -2426,12 +2452,6 @@ public static class Settings
             return cfg.GetValue(section, key).AsBool();
         }
         return otherwise;
-    }
-
-    static string Get(string env, string key)
-    {
-        var v = System.Environment.GetEnvironmentVariable(env);
-        return !string.IsNullOrEmpty(v) ? v : CfgText("paths", key);
     }
 
     // ---- [chat] quality-of-life options (off by default, matching the original client) ------------------------------

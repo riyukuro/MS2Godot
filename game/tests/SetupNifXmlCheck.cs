@@ -8,7 +8,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless check (res://tests/setup_nifxml.tscn) of <see cref="Settings.NifXml"/> lookup order, caching, and
 /// <see cref="SetupScreen"/> with a shipped nif.xml present, absent, corrupt, or overridden. Uses isolated temp folders
-/// and restores environment variables on exit. Quits 0 when every check passes, else 1.
+/// and restores environment variables on exit. Also the page of a first start with a Data folder beside the executable. Quits 0 when every check passes, else 1.
 /// </summary>
 public partial class SetupNifXmlCheck : Node
 {
@@ -186,12 +186,40 @@ public partial class SetupNifXmlCheck : Node
             Unmount(sBadEnv);
             System.Environment.SetEnvironmentVariable("MS2_NIFXML", null);
 
-            // 9. Editor/source guard (MED #3): under the editor binary, ShippedNifXml does not probe the editor binary dir
+            // 9. A Data folder beside the executable: named on the page of the very first start, taken without a word later
+            ClearUserSettings();
+            Settings.TestExecutableDir = tmp;       // fakeData is tmp/Data
+            Settings.TestProjectDir = subProj;
+            Settings.InvalidateNifXml();
+            Check(Settings.CommonDataDir == fakeData && Settings.DataDir == fakeData, "Data beside the executable -> " + fakeData + ", got " + Settings.CommonDataDir);
+            var sBeside = MountSetup();
+            Check(HasLabelContaining(sBeside, fakeData), "beside: the page names the folder");
+            Check(HasLabelContaining(sBeside, "found beside the game"), "beside: the page says how it was found");
+            Check(FindButton(sBeside, "Start") is { Disabled: false }, "beside: Start enabled");
+            var otherData = Path.Combine(tmp, "other", "Data");
+            Directory.CreateDirectory(Path.Combine(otherData, "Resource", "Model"));
+            File.WriteAllBytes(Path.Combine(otherData, "Xml.m2d"), new byte[] { 1 });
+            File.WriteAllBytes(Path.Combine(otherData, "Resource", "Model", "a.m2d"), new byte[] { 1 });
+            FindFirst<FileDialog>(sBeside).EmitSignal(FileDialog.SignalName.DirSelected, otherData);
+            Check(HasLabelContaining(sBeside, otherData) && !HasLabelContaining(sBeside, "found beside the game"), "beside: another folder can be chosen");
+            Check(FindButton(sBeside, "Start") is { Disabled: false }, "beside: Start enabled with the other folder");
+            Unmount(sBeside);
+            Settings.Save(otherData, null);
+            Check(Settings.CommonDataDir == otherData, "a usable saved folder beats the one beside the executable, got " + Settings.CommonDataDir);
+            Settings.Save(Path.Combine(tmp, "gone", "Data"), null);
+            Check(Settings.CommonDataDir == fakeData && Settings.Ready, "a saved folder that is gone -> the one beside the executable, got " + Settings.CommonDataDir);
+            System.Environment.SetEnvironmentVariable("MS2_DATA", otherData);
+            Check(Settings.CommonDataDir == otherData, "MS2_DATA beats all, got " + Settings.CommonDataDir);
+            System.Environment.SetEnvironmentVariable("MS2_DATA", null);
+            ClearUserSettings();
+
+            // 10. Editor/source guard (MED #3): under the editor binary, ShippedNifXml does not probe the editor binary dir
             Settings.UseTestNifPaths = false;
             Settings.InvalidateNifXml();
             Check(Settings.ShippedNifXml == null, "editor binary must not probe ShippedNifXml");
+            Check(Settings.CommonDataSource != Ms2.Ui.Launch.DataFolderSource.Beside, "editor binary must not look for Data beside itself");
 
-            GD.Print("setup_nifxml: OK (validity lookup order + caching + setup screen shipped/submodule/absent/corrupt/env)");
+            GD.Print("setup_nifxml: OK (validity lookup order + caching + setup screen shipped/submodule/absent/corrupt/env + Data beside the executable)");
         }
         catch (Exception e)
         {
