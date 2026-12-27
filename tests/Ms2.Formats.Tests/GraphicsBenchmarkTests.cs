@@ -174,6 +174,33 @@ public class GraphicsBenchmarkTests
             Assert.That(Level(name, GpuDeviceKind.Integrated), Is.EqualTo(1), name);
     }
 
+    /// <summary>The names Windows and Mesa give the graphics inside a processor and the laptop chips keep the level they had before the
+    /// endings were taken off, and a row of the table is found with an ending as without: no ending turns one card into another.</summary>
+    [Test, GameData]
+    public void AnEndingTurnsNoCardIntoAnother()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var bench = PackXml.Parse(packs.Read("Xml", "table/benchmark.xml"));
+        var benchOpt = PackXml.Parse(packs.Read("Xml", "table/benchmarkoption.xml"));
+        int Level(string name) => GraphicsBenchmark.Evaluate(0, name, bench, benchOpt);
+
+        foreach (var (name, level) in new[]
+        {
+            ("Radeon Graphics", 1), ("AMD Radeon(TM) Graphics", 1), ("AMD Radeon(TM) Vega 8 Graphics", 1), ("AMD Radeon Vega 11 Graphics", 1),
+            ("AMD Radeon 780M Graphics", 1), ("AMD Radeon 890M Graphics", 1), ("AMD Radeon R7 200 Series", 1), ("AMD Custom GPU 0405 (RADV VANGOGH)", 1),
+            ("Intel(R) Iris(R) Xe Graphics", 1), ("Intel(R) Iris(R) Plus Graphics", 1), ("Intel(R) HD Graphics", 1), ("Intel(R) UHD Graphics 630", 1),
+            ("Intel(R) Arc(TM) Graphics", 1), ("Intel(R) Arc(TM) A770 Graphics", 3), ("NVIDIA GeForce MX450", 1),
+            ("NVIDIA GeForce GTX 1050 Laptop GPU", 2), ("NVIDIA GeForce GTX 1650 Laptop GPU", 3), ("NVIDIA GeForce RTX 3060 Laptop GPU", 3),
+        })
+            Assert.That(Level(name), Is.EqualTo(level), name);
+
+        var rows = bench.Root!.Elements("vga").Select(v => (string)v.Attribute("name")).Where(n => !string.IsNullOrEmpty(n)).ToList();
+        Assert.That(rows, Has.Count.GreaterThan(400));
+        foreach (var row in rows)
+            foreach (var end in new[] { " Graphics", " Series", " (RADV CHIP)" })
+                Assert.That(Level(row + end), Is.EqualTo(Level(row)), row + end);
+    }
+
     /// <summary>A stored options file keeps its HDR option on every card.</summary>
     [TestCase(true)]
     [TestCase(false)]
