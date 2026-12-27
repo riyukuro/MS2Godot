@@ -64,7 +64,7 @@ public sealed partial class CashShopCanvas : PlacedCanvas
         var body = Ground(pics, Body);
         DrawPicture(back, body, Vector2.Zero);
         DrawText(back, Named(pics.Get("export_label_title"), TextField), assets.Str("$s_cashshop_title"), At(78, 19));
-        for (int i = 0; i < Math.Min(body.Texts.Count, storage.Length); i++) DrawRich(back, body.Texts[i], assets.Str(storage[i]), Vector2.Zero, shrinks: true);
+        for (int i = 0; i < Math.Min(body.Texts.Count, storage.Length); i++) DrawRich(back, body.Texts[i], assets.Str(storage[i]), Vector2.Zero, shrinks: true, freely: true);
         DrawText(back, Text(Body, "m_cash"), AchieveTexts.Group(view.Cash), Vector2.Zero);
         DrawText(back, Text(Body, "m_page"), view.Page.ToString(CultureInfo.InvariantCulture), Vector2.Zero);
         for (int i = 0; i < 2; i++)
