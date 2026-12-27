@@ -19,7 +19,7 @@ public sealed partial class PhonePetWindow
         int g = M.Gap, y = w.Result != null ? Under(w.Note, Pair(w, c.Y), "pet") : Head(w.Target, w.Name, w.Note, ColorOf(w.Target), c.Y);
         Gauge(pet.Parts, "level", new PhoneRect(c.X, y, c.W, M.S(42)), w.Full ? 1 : w.Part, w.Full ? "MAX" : PhoneMarkup.Text(w.BarText));
         y += M.S(42) + g;
-        y = Lines(pet, "message", w.Message, Read(38), PhoneKit.Gold, c.X + g, y, c.W - 2 * g);
+        if (w.Message.Length > 0) y = Under(w.Message, y, "message", PhoneKit.Gold) - g;
         if (w.Done) { Ends(y, FootTop + M.Foot); return; }
         // on a small screen the slots keep a finger's size and stand closer together, or one less in a row
         int cell = Math.Max(M.Tap, (c.W + g) / PutColumns - g), columns = Math.Min(PutColumns, (c.W + g / 2) / (cell + g / 2));
@@ -61,7 +61,7 @@ public sealed partial class PhonePetWindow
         if (r.Phase == PetRemakeLook.Nothing || r.Target == null) { Nothing(pet, T("$s_petsystem_remakeoption_msg") + "\n" + T("$s_petsystem_remakeoption_selected")); return; }
         var c = ContentOf(pet);
         int g = M.Gap, y = Head(r.Target, r.Name, r.Count, ColorOf(r.Target), c.Y);
-        if (r.Phase == PetRemakeLook.Choosing) { Lines(pet, "hint", T("$s_petsystem_remakeoption_select_option"), Read(40), Soft, c.X + g, y, c.W - 2 * g, 4); return; }
+        if (r.Phase == PetRemakeLook.Choosing) { Under(T("$s_petsystem_remakeoption_select_option"), y, "hint"); return; }
         int n = 0, row = Math.Max(M.Tap, Read(110)), end = FootTop - g;
         foreach (var line in PhoneMarkup.Paragraphs(r.Options, PhoneKit.White))
         {
@@ -85,12 +85,15 @@ public sealed partial class PhonePetWindow
         {
             int line = Read(60), slot = M.Tap, at = FootTop - g - line - slot - Read(50), cell = r.Price.Count == 0 ? c.W : (c.W + g) / Math.Max(2, r.Price.Count) - g;
             end = r.Price.Count > 0 ? at : FootTop - g - line;
+            // all counts in one size, the outer ones as far from the edge as every text
+            int small = Read(38);
+            foreach (var (_, count) in r.Price) small = Math.Min(small, Kit.Fit(PhoneMarkup.Text(count), small, cell - 2 * g, double.MaxValue, 1).Size);
             for (int i = 0; i < r.Price.Count; i++)
             {
                 var (item, count) = r.Price[i];
                 int x = c.X + i * (cell + g);
                 pet.Parts.Add(CellAt("price " + Id(i), new PhoneRect(x + (cell - slot) / 2, at, slot, slot), item, () => TellOf(item, pet), "price"));
-                pet.Parts.Add(Kit.Text("price count " + Id(i), PhoneMarkup.Text(count), Read(38), PhoneKit.White, x + cell / 2, at + slot + Read(28), PhoneAlign.Middle, cell));
+                pet.Parts.Add(Kit.Text("price count " + Id(i), PhoneMarkup.Text(count), small, PhoneKit.White, x + cell / 2, at + slot + Read(28), PhoneAlign.Middle, cell - 2 * g));
             }
             int foot = FootTop - Read(38);
             string sale = PhoneMarkup.Text(r.Sale);

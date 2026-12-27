@@ -130,23 +130,11 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
 
     PhoneRect Foot(PhoneArea a) => new(a.Box.X + M.Gap, FootTop, a.Box.W - 2 * M.Gap, M.Foot);
 
-    /// <summary>A text in at most so many lines, smaller when it needs more; the y after it.</summary>
-    int Lines(PhoneArea a, string name, string html, int size, uint color, int x, int y, int width, int most = 2, bool middle = false)
-    {
-        string text = PhoneMarkup.Text(html);
-        if (text.Length == 0) return y;
-        var (lines, z) = Kit.Fit(text, size, width, most * PhoneKit.LinePitch(size), most);
-        int step = PhoneKit.LinePitch(z);
-        for (int i = 0; i < lines.Length; i++, y += step)
-            a.Parts.Add(Kit.Text(lines.Length == 1 ? name : name + " " + Id(i), lines[i], z, color, middle ? x + width / 2 : x, y + step / 2, middle ? PhoneAlign.Middle : PhoneAlign.Left, width));
-        return y;
-    }
-
     /// <summary>The page has no pet to work on: what to do first.</summary>
     void Nothing(PhoneArea a, string text)
     {
         var c = ContentOf(a);
-        Lines(a, "nothing", text, Read(44), Soft, c.X + M.Gap, c.Y + c.H / 2 - Read(90), c.W - 2 * M.Gap, 4, true);
+        Kit.Said(a.Parts, "nothing", PhoneMarkup.Lines(text), Read(44), Soft, c, c.W - 2 * M.Gap);
     }
 
     /// <summary>A pet with its name and a line under it; the y after it. A line too long for the place beside the pet goes under it, whole.</summary>
@@ -167,12 +155,12 @@ public sealed partial class PhonePetWindow : PhoneProgressWindow
     }
 
     /// <summary>A note over the whole width, in as many lines as it needs; the y after it.</summary>
-    int Under(string text, int y, string part)
+    int Under(string text, int y, string part, uint color = Soft)
     {
         if (PhoneMarkup.Text(text).Length == 0) return y;
         var c = ContentOf(pet);
         int n = 0;
-        foreach (var line in PhoneMarkup.Paragraphs(text, Soft)) y = Kit.Paragraph(pet.Parts, part + " text " + Id(n++), line, Read(38), c.X + M.Gap, y, c.W - 2 * M.Gap);
+        foreach (var line in PhoneMarkup.Paragraphs(text, color)) y = Kit.Paragraph(pet.Parts, part + " text " + Id(n++), line, Read(38), c.X + M.Gap, y, c.W - 2 * M.Gap);
         return y + M.Gap;
     }
 
