@@ -93,6 +93,7 @@ public partial class HudScene
         ShowMailWindows();
         ShowGuildWindow();
         ShowGuildHouseWindow();
+        ShowPlainWindows();
         ShowSystemMenuWindow();
         ShowRevivalWindows();
         ShowPopupMenuForm();

@@ -72,10 +72,20 @@ public partial class NativePictureCensusCheck : Node
         foreach (var plan in ScrollPlan.All) Walk(set, assets, plan.Movie, p => ScrollCanvas.Ask(p, plan), typeof(ScrollCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, BlackMarketCanvas.Movie, BlackMarketCanvas.Ask, typeof(BlackMarketCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, QuestCanvas.Movie, QuestCanvas.Ask, typeof(QuestCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, AchieveCanvas.Movie, AchieveCanvas.Ask, typeof(AchieveCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, DailyMissionCanvas.Movie, DailyMissionCanvas.Ask, typeof(DailyMissionCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, AdventureLevelCanvas.Movie, AdventureLevelCanvas.Ask, typeof(AdventureLevelCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, CharacterAbilityCanvas.Movie, CharacterAbilityCanvas.Ask, typeof(CharacterAbilityCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, MasteryCanvas.Movie, MasteryCanvas.Ask, typeof(MasteryCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityCanvas.Movie, CommunityCanvas.Ask, typeof(CommunityCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, typeof(CommunityQueryCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, GuildCanvas.Movie, GuildCanvas.Ask, typeof(GuildCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, GuildHouseCanvas.Movie, GuildHouseCanvas.Ask, typeof(GuildHouseCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, DungeonLobbyCanvas.Movie, DungeonLobbyCanvas.Ask, typeof(DungeonLobbyCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, BossRewardCanvas.Movie, BossRewardCanvas.Ask, typeof(BossRewardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, PopupRewardCanvas.Movie, PopupRewardCanvas.Ask, typeof(PopupRewardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, FinderCanvas.Movie, FinderCanvas.Ask, typeof(FinderCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, RoomCanvas.Movie, RoomCanvas.Ask, typeof(RoomCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, MailCanvas.Movie, MailCanvas.Ask, typeof(MailCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, MailSendCanvas.Movie, MailSendCanvas.Ask, typeof(MailSendCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, TradeCanvas.Movie, TradeCanvas.Ask, typeof(TradeCanvas), typeof(NativeWindowCanvas));
@@ -132,6 +142,10 @@ public partial class NativePictureCensusCheck : Node
 
     /// <summary>The white flash of a lapenshard's success: <see cref="SweepSteps"/> draws what it adds to its colours.</summary>
     static bool Stepped(string movie, string what) => movie == LapenshardCanvas.MovieName && what == "colour offset at depth 13";
+
+    /// <summary>The light over a pressed level tile of the dungeon finder: it adds 4 of 255 at an eighth of its strength, half a step
+    /// of one colour, so nothing of it can be seen.</summary>
+    static bool TooFaint(string movie, string what) => movie == FinderCanvas.Movie && what is ("colour offset at depth 3" or "colour offset at depth 14");
 
     /// <summary>Whether the symbol is a slot's cooldown clock or the gauge of its charges, or has one somewhere inside.</summary>
     static bool HoldsClock(NativeArt layouts, string movie, string symbol)
@@ -205,7 +219,7 @@ public partial class NativePictureCensusCheck : Node
                     var pic = p.Get(symbol, f, Transform2D.Identity, f);
                     frames++; quads += pic.Quads.Count; texts += pic.Texts.Count;
                     foreach (string what in pic.Left)
-                        if (!NeverShown(movie, what) && !Stepped(movie, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
+                        if (!NeverShown(movie, what) && !Stepped(movie, what) && !TooFaint(movie, what) && (what == "polygon" ? !OnlyAnArea(p, movie, symbol, f) : what != "mask" || !(movie == TalkCanvas.Movie || HoldsClock(layouts, movie, symbol))))
                             left_.TryAdd($"{symbol}: {what}", $"frame {f}, children {string.Join(" ", (found.Scope.Symbol(found.Id)?["timeline"]?["children"] as JsonArray)?.Select(c => (string)c["name"] ?? "-").Distinct() ?? [])}");
                 }
                 if (found.Scope.Symbol(found.Id)?["timeline"]?["children"] is JsonArray children)

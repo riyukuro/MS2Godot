@@ -170,6 +170,8 @@ $s_ms2godot_quest_of	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_quest_chapter	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_quest_ready	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_guild_choose	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_finder_choose	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_finder_steps	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_guild_none	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_guild_no_right	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_guild_memo	de es fr ja ko pt_BR zh_Hans
@@ -296,6 +298,7 @@ $s_ms2godot_furniture_counts	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_furniture_design	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_not_now	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_locked	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_trophy_no_reward	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_wait	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_price_changed	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_shop_price	de es fr ja ko pt_BR zh_Hans

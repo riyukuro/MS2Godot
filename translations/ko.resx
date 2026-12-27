@@ -550,6 +550,12 @@
   <data name="$s_ms2godot_guild_choose" xml:space="preserve">
     <value>목록에서 선택하세요.</value>
   </data>
+  <data name="$s_ms2godot_finder_choose" xml:space="preserve">
+    <value>던전 선택</value>
+  </data>
+  <data name="$s_ms2godot_finder_steps" xml:space="preserve">
+    <value>보상 단계</value>
+  </data>
   <data name="$s_ms2godot_guild_none" xml:space="preserve">
     <value>아직 아무것도 없습니다.</value>
   </data>
@@ -927,6 +933,9 @@
   </data>
   <data name="$s_ms2godot_shop_locked" xml:space="preserve">
     <value>잠겨 있는 아이템입니다.</value>
+  </data>
+  <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
+    <value>아직 받을 보상이 없습니다.</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>잠시만 기다려 주세요.</value>

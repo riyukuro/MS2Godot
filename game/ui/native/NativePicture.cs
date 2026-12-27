@@ -331,6 +331,8 @@ public sealed partial class NativePictures
     readonly NativeArt art;
     readonly string movie;
     internal string Movie => movie;
+    /// <summary>The data is the global client's.</summary>
+    public bool Global => Ms2.Ui.LobbyFeatures.RegionOf(art.Assets.Packs) == 2;
     readonly Dictionary<(string Symbol, int Frame, Transform2D Place, int Nested, string Part, string Within, int Outer), NativePicture> cache = new();
     readonly List<PictureQuad> pieces = new();      // the ones of the picture being flattened
 
@@ -580,7 +582,8 @@ public sealed partial class NativePictures
     {
         if (Found(symbol) is { } f)
             foreach (var k in f.Scope.Read(f.Id)?.Children ?? [])
-                if (k.Name == child && k.First == 0 && k.Id >= 0) return NativeArt.Matrix(k.Place) * NativeArt.Box(f.Scope.Read(k.Id)?.Bounds);
+                if (k.Name == child && k.First == 0 && (k.Id >= 0 ? (f.Scope, k.Id) : FoundClass(k.Class)) is { } c)   // a child of the shared library has only its class
+                    return NativeArt.Matrix(k.Place) * NativeArt.Box(c.Item1.Read(c.Item2)?.Bounds);
         return null;
     }
 
@@ -747,6 +750,13 @@ public sealed partial class NativePictures
         if (labels.TryGetValue(state, out int first)) span = new(first, Math.Max(first, NativeArt.RestFrame(labels, frames, state)));
         else span = state.StartsWith("selected_") ? State(symbol, state["selected_".Length..]) : new(0, 0);
         return spans[state] = span;
+    }
+
+    /// <summary>A symbol without labels whose whole film is that state.</summary>
+    public void PlaysAs(string symbol, string state)
+    {
+        if (!states.TryGetValue(symbol, out var spans)) states[symbol] = spans = new();
+        spans[state] = new(0, Math.Max(0, Timeline(symbol).Frames - 1));
     }
 
     readonly Dictionary<string, (Dictionary<string, int> Labels, int Frames)> timelines = new();

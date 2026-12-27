@@ -27,7 +27,7 @@ namespace Ms2.Ui.Hud;
 /// line asks the "PetMastery" game event's rates, <see cref="GameRuleSales"/>). The client's OnMastery returns early without a
 /// local player; the live session raises these messages only with the own user block (LiveSession.MasteryReceived).
 /// </remarks>
-public sealed class MasteryController : UiController, IMessageBoxListener, ICastingEventListener
+public sealed partial class MasteryController : UiController, IMessageBoxListener, ICastingEventListener
 {
     public override string TypeName => "MasteryDialog";           // GetTypeName (@0x140eae470)
     public override string Movie => "uimasterydialog";
@@ -120,6 +120,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     readonly uint[] typeValue = new uint[12];          // m_310: the exp last shown per type
     int mainTab;                                       // m_nMainTab
     int scrollSlotSel, scrollGradeSel;                 // m_308, m_30c: the filters at the last scroll list
+    (int Slot, int Grade)? keptFilter;                 // of a window that is shown anew in its other form; a real open starts from the job's own
     int selected;                                      // m_nSelected: the recipe on the page
     int pendingSub, pendingList;                       // m_nPendingSub, m_nPendingList
     bool restoring;                                    // m_304
@@ -166,15 +167,25 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
             craft.Reset();
             reward?.Clear(); require?.Clear(); mastery?.Clear();
             selected = 0;
-            if (Host.Get(Host.Entity, "m_lastSelectedIndex") is Ms2.Avm2.AsArray last)
-                for (int i = 0; i < lastSelected.Length; i++)
-                {
-                    object v = i < last.Items.Count ? last.Items[i] : null;
-                    lastSelected[i] = v is int n ? n : 0;            // Value::IsInt (FUN_140ebb1e0), else 0
-                }
-            if (Host.Child("m_mainTab") is { } tab) mainTab = Rt.ToInt32(Host.Get(tab, "selectedIndex"));
+            Keep();
+            keptFilter = null;
         }
         base.Close();
+    }
+
+    /// <summary>What the next open shows again: the tab, and each tab's own; the window's other form also the chosen kind and grade of the runes.</summary>
+    public void Keep()
+    {
+        if (Host?.Entity == null) return;
+        keptFilter = Native != null ? (Native.Slot, Native.Grade) : MovieFilter();
+        if (Native != null) KeepList();
+        else if (Host.Get(Host.Entity, "m_lastSelectedIndex") is Ms2.Avm2.AsArray last)
+            for (int i = 0; i < lastSelected.Length; i++)
+            {
+                object v = i < last.Items.Count ? last.Items[i] : null;
+                lastSelected[i] = v is int n ? n : 0;            // Value::IsInt (FUN_140ebb1e0), else 0
+            }
+        if (Native == null && Host.Child("m_mainTab") is { } tab) mainTab = Rt.ToInt32(Host.Get(tab, "selectedIndex"));
     }
 
     /// <summary>
@@ -186,10 +197,15 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null) { OpenNative(); return; }
         BindWebGuideButton("m_webGuideButton");   // FUN_1419260d0(name, 0)
         Host.Set(Host.Entity, "m_lastSelectedIndex", lastSelected.Select(i => (object)i).ToList());
         if (Host.Child("m_magicScrollControl") is { } scrollControl)
-            Host.Invoke(scrollControl, "setSelectedSlotIndex", DefaultWeaponSlot() - 1);
+        {
+            Host.Invoke(scrollControl, "setSelectedSlotIndex", keptFilter?.Slot ?? DefaultWeaponSlot() - 1);
+            if (keptFilter is { Grade: > 0 } kept) Host.Invoke(scrollControl, "setSelectedGradeIndex", kept.Grade);
+        }
+        keptFilter = null;
         if (Host.Child("m_mainTab") is { } tab) Host.Invoke(tab, "setSelectedButtonByIndex", mainTab);
         if (!Model.IsFeatureEnabled(0x5a) && Host.Child("m_magicScroll") is { } scrollTab) Host.Set(scrollTab, "visible", false);
         UpdateMainTabRewards();
@@ -202,11 +218,11 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
 
     /// <summary>GetMainTabIndex (uimasterydialog.cpp:1262): -1 without the movie or its m_mainTab, else the bar's
     /// selectedIndex. The guide's MasteryMainTabIndex asks it.</summary>
-    public int MainTabIndex() =>
+    public int MainTabIndex() => Shows ? Native.Tab :
         Host?.Entity == null || Host.Child("m_mainTab") is not { } t ? -1 : Rt.ToInt32(Host.Get(t, "selectedIndex"));
 
     /// <summary>GetSubTabIndex: the same over m_subTab. The guide's MasterySubTabIndex asks it.</summary>
-    public int SubTabIndex() =>
+    public int SubTabIndex() => Shows ? Native.Sub :
         Host?.Entity == null || Host.Child("m_subTab") is not { } t ? -1 : Rt.ToInt32(Host.Get(t, "selectedIndex"));
 
     /// <summary>FUN_140eb86b0 (@0x140eb86b0): the slot of the selected sub-tab; 0xe for none.</summary>
@@ -289,9 +305,9 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// </summary>
     public void UpdateSubTabs()
     {
-        if (Host?.Entity == null || Host.Child("m_subTab") is not { } bar) return;
-        var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
-        void Add(string label) => Host.Invoke(dp, "push", Host.Obj(("label", label)));
+        if (Host?.Entity == null) return;
+        var names = new List<string>();
+        void Add(string label) => names.Add(label);
         bool more = Model.IsFeatureEnabled(0x59);
         switch (MainTabIndex())
         {
@@ -315,6 +331,10 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
                 if (Model.IsFeatureEnabled(0x7f)) Add(Common("s_mastery_magicscroll_protected_scroll_tab"));
                 break;
         }
+        if (Native != null) { Native.SetSubs(names); return; }
+        if (Host.Child("m_subTab") is not { } bar) return;
+        var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
+        foreach (string name in names) Host.Invoke(dp, "push", Host.Obj(("label", name)));
         Host.Set(bar, "dataProvider", dp);
         Host.Invoke(bar, "validateNow");
     }
@@ -331,14 +351,15 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     public void UpdateMainTabRewards()
     {
         if (Host?.Entity == null) return;
+        void Mark(int tab, bool on) { if (Native != null) Native.SetWaits(tab, on); else Host.Invoke("setMainTabReward", tab, on); }
         bool more = Model.IsFeatureEnabled(0x59);
         int a = ClaimableRewardLevels(3) + ClaimableRewardLevels(5) + (more ? ClaimableRewardLevels(4) + ClaimableRewardLevels(6) : 0);
-        Host.Invoke("setMainTabReward", 0, a > 0);
+        Mark(0, a > 0);
         int b = ClaimableRewardLevels(7) + ClaimableRewardLevels(8) + (more ? ClaimableRewardLevels(9) + ClaimableRewardLevels(10) : 0);
-        Host.Invoke("setMainTabReward", 1, b > 0);
+        Mark(1, b > 0);
         int c = HousingClaimable() + (Model.IsFeatureEnabled(0x8d) ? ClaimableRewardLevels(0xb) : 0);
-        Host.Invoke("setMainTabReward", 2, c > 0);
-        Host.Invoke("setMainTabReward", 3, false);
+        Mark(2, c > 0);
+        Mark(3, false);
     }
 
     /// <summary>FUN_140eb4c10 (@0x140eb4c10): a mastery changed (OnMastery): the tabs redone on request, the page refreshed in the next frame.</summary>
@@ -418,6 +439,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     {
         bool Is(string n) => name.Equals(n, StringComparison.OrdinalIgnoreCase);
         bool any = args is { Length: > 0 };
+        if (Native != null && OnNative(name, args)) return true;
         if (Is("onSelectCategory")) { if (any) UpdateSubTabs(); return true; }
         if (Is("onSelectMastery"))
         {
@@ -514,12 +536,14 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     void ClearPage()
     {
         Reward.Clear(); Require.Clear();
+        if (Native != null) { Native.SetPage(null); return; }
         Host.Invoke("removePage");
     }
 
     /// <summary>FUN_140eb0610 (@0x140eb0610): the grade bar (setPcGrade, setPC) and, when the grade changed or not kept, the grade rewards.</summary>
     void UpdateLevelControl(int type, bool keep)
     {
+        if (Native != null) { FillNativePath(type, keep); return; }
         if (!Model.HasLocalPlayer || Host.Child("m_levelControl") is not { } level) return;
         uint old = typeValue[type], now = Data.Get(type);
         int grade = Table.Grade(type, now);
@@ -566,6 +590,12 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// <summary>AddLevelGuide (@0x140eb0bf0): a grade pushed into the guide bar (a reward was received).</summary>
     public void AddLevelGuide(int type, int index)
     {
+        claims.End(MasteryRecipeTable.MakeID(type, index));
+        if (Shows)
+        {
+            if (type == CurrentType()) FillNativePath(type, true);
+            return;
+        }
         if (!Model.HasLocalPlayer || Host?.Entity == null || Host.Child("m_levelControl") is not { } level) return;
         if (Host.Get(level, "m_guideBar") is { } guide && !Rt.IsNullish(guide)) Host.Invoke(guide, "addLevelGuide", GradeObject(type, index));
     }
@@ -593,6 +623,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     void UpdateList(int type, bool keep)
     {
         if (!Model.HasLocalPlayer) return;
+        if (Native != null) { FillNativeRows(type, keep); return; }
         uint mastery = Data.Get(type);
         if (Host.Child("m_objectList") is not { } list)
         {
@@ -636,6 +667,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// <summary>RestoreListSelection (@0x140eb8b20): the slot's selected row and scroll position back; the scroll event is ignored meanwhile.</summary>
     void RestoreListSelection()
     {
+        if (Native != null) { RestoreNativeList(); return; }
         if (Host.Child("m_objectList") is not { } list) return;
         restoring = true;
         int slot = CurrentSlot();
@@ -662,6 +694,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
             case 3: UpdateMagicScrollPage(id); break;
         }
         selected = id;
+        if (Native != null) { selectedIndex[CurrentSlot()] = Math.Max(0, Native.Row); return; }
         if (Host.Child("m_objectList") is { } list) selectedIndex[CurrentSlot()] = Rt.ToInt32(Host.Get(list, "selectedIndex"));
     }
 
@@ -671,6 +704,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// and category list when slot 8 is selected.</summary>
     public void UpdateHousing()
     {
+        claims.Clear(static key => key < 0);      // the housing packet that comes here is the answer to a reward of housing, too
         if (Host?.Entity == null || CurrentSlot() != 8) return;
         UpdateHousingLevelControl();
         UpdateHousingList();
@@ -680,6 +714,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// housing grades 1..MaxGrade, job-filtered reward bindings, and setPcGrade.</summary>
     void UpdateHousingLevelControl()
     {
+        if (Native != null) { FillNativeHousing(); return; }
         if (!Model.HasLocalPlayer || Host?.Entity == null || Host.Child("m_levelControl") is not { } level) return;
         var interior = MasteryInterior();
         var h = Housing();
@@ -734,6 +769,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     void UpdateHousingList()
     {
         if (!Model.HasLocalPlayer || Host?.Entity == null) return;
+        if (Native != null) { FillNativeKinds(); return; }
         ClearPage();
         ushort cur = Housing()?.Grade ?? 0;
         if (Host.Child("m_objectList") is not { } list) return;
@@ -758,6 +794,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     void UpdateHousingPage(int categoryId)
     {
         if (Host?.Entity == null) return;
+        if (Native != null) { FillNativeFurniture(categoryId); return; }
         ClearPage();
         if (!Model.HasLocalPlayer) return;
         var interiors = Model.Tables.CubeInteriors;
@@ -860,6 +897,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     void UpdateRecipePage(int id, bool keep)
     {
         if (Host?.Entity == null || !Model.HasLocalPlayer) return;
+        if (Native != null) { FillNativeRecipe(id); return; }
         if (keep)
         {
             if (Table.Find(id) is not { } rec) return;
@@ -997,6 +1035,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// <summary>GetSelectedMagicScrollSlot (@0x140eb82e0): the control's slot index + 1 clamped to 0..m_2f8; 1 without the control.</summary>
     int SelectedScrollSlot()
     {
+        if (Shows) return Math.Clamp(Native.Slot + 1, 0, ScrollSlotMax());
         if (Host?.Entity == null || Host.Child("m_magicScrollControl") is not { } ctrl) return 1;
         int slot = Rt.ToInt32(Host.Invoke(ctrl, "getSelectedSlotIndex")) + 1;
         return Math.Clamp(slot, 0, ScrollSlotMax());
@@ -1005,6 +1044,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     /// <summary>GetSelectedMagicScrollGrade (@0x140eb8410): the control's grade index as the rank 4, 5 or 6; 0 for another index.</summary>
     int SelectedScrollGrade()
     {
+        if (Shows) return Native.Grade + 4;
         if (Host?.Entity == null || Host.Child("m_magicScrollControl") is not { } ctrl) return 0;
         return Rt.ToInt32(Host.Invoke(ctrl, "getSelectedGradeIndex")) switch { 0 => 4, 1 => 5, 2 => 6, _ => 0 };
     }
@@ -1032,6 +1072,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     void UpdateMagicScrollList()
     {
         if (Host?.Entity == null || !Model.IsFeatureEnabled(0x5a)) return;
+        if (Native != null) { FillNativeRunes(); return; }
         int type = ScrollRecipeType();
         var scrolls = Model.Tables.EnchantScrolls;
         if (Host.Child("m_magicScrollControl") is { } ctrl)
@@ -1067,19 +1108,28 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
                 ("state", ClientFormat.Format(Common("s_mastery_magicscroll_list_state"), (uint)r.MaxLv)),
                 ("active", 1), ("icon", ScrollIcon(r)), ("grade", r.Scroll.Rank)));
         }
-        if (Host.Child("m_magicScrollControl") is { } c2)
-        {
-            if (Host.Get(c2, "m_gradeGroup") is { } gg && !Rt.IsNullish(gg)) scrollGradeSel = Rt.ToInt32(Host.Get(gg, "selectedIndex"));
-            if (Host.Get(c2, "m_slotGroup") is { } sg && !Rt.IsNullish(sg)) scrollSlotSel = Rt.ToInt32(Host.Get(sg, "selectedIndex"));
-        }
+        (scrollSlotSel, scrollGradeSel) = MovieFilter();
         RestoreListSelection();
+    }
+
+    /// <summary>The kind and the grade of the runes the movie has chosen; the last list's where it lacks the buttons.</summary>
+    (int Slot, int Grade) MovieFilter()
+    {
+        var (slot, grade) = (scrollSlotSel, scrollGradeSel);
+        if (Host.Child("m_magicScrollControl") is { } c)
+        {
+            if (Host.Get(c, "m_gradeGroup") is { } gg && !Rt.IsNullish(gg)) grade = Rt.ToInt32(Host.Get(gg, "selectedIndex"));
+            if (Host.Get(c, "m_slotGroup") is { } sg && !Rt.IsNullish(sg)) slot = Rt.ToInt32(Host.Get(sg, "selectedIndex"));
+        }
+        return (slot, grade);
     }
 
     /// <summary>OnRestoreMagicScrollSelectionMsgBox (@0x140eb4e30): the OK puts the last slot and grade back and redoes the list.</summary>
     bool OnRestoreScrollSelection(int result, MessageBoxData box)
     {
         if (result != 0) return true;
-        if (Host?.Entity != null && Host.Child("m_magicScrollControl") is { } ctrl)
+        if (Shows) Native.SetFilter(scrollSlotSel, scrollGradeSel);
+        else if (Host?.Entity != null && Host.Child("m_magicScrollControl") is { } ctrl)
         {
             Host.Invoke(ctrl, "setSelectedSlotIndex", scrollSlotSel);
             Host.Invoke(ctrl, "setSelectedGradeIndex", scrollGradeSel);
@@ -1093,6 +1143,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     void UpdateMagicScrollPage(int id)
     {
         if (Host?.Entity == null || !Model.IsFeatureEnabled(0x5a)) return;
+        if (Native != null) { if (Model.HasLocalPlayer) FillNativeRune(id); return; }
         ClearPage();
         if (!Model.HasLocalPlayer) return;
         if (Model.Tables.EnchantScrolls.FindRecipe(id) is not { } r) return;
@@ -1206,6 +1257,9 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
         return CraftBlock.None;
     }
 
+    /// <summary>The server's answer to a craft or a reward that did not work out.</summary>
+    public void OnServerResult(int result) { Refused(); ShowCraftResult(result); }
+
     /// <summary>
     /// CMasteryManager::FUN_140b6d710 (masterymanager.cpp:176): the notice of a craft result. 1 to 4 the lack kinds, 0xc
     /// the anti-addiction text, 7 the invalid level with the value, 5 the unknown with the value; anything else an empty
@@ -1309,6 +1363,7 @@ public sealed class MasteryController : UiController, IMessageBoxListener, ICast
     public void Process(ulong nowMs)
     {
         if (IsClosed || Host?.Entity == null) return;
+        claims.Expire();
         if (craft.HasTotal && craft.Pending != 0)
         {
             int time = 2000;

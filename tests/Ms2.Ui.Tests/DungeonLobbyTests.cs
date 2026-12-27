@@ -142,4 +142,68 @@ public class DungeonLobbyTests
         Open((int)normal.Id, 1, out var hn, guideRow: true);
         Assert.That(Rt.ToBoolean(hn.Get(hn.Child("m_webGuideButton"), "visible")), Is.False, "a normal group hides it");
     }
+
+    static DungeonLobbyController OpenDrawn(int roomId, int size, out UiHost host)
+    {
+        var c = new DungeonLobbyController();
+        c.OnRoomPacket(new DungeonWaiting(roomId, size));
+        var part = NativeLobbyTitle.NewHost(c);
+        host = new UiHost(part.Player, c, new UiModel(Tables()));
+        Assert.That(host.Load(), Is.True);
+        return c;
+    }
+
+    /// <summary>What the engine draws says what the movie says and stands where it stands, on every screen.</summary>
+    [Test]
+    [GameData]
+    public void TheDrawnTitleSaysAndStandsAsTheMovie()
+    {
+        var room = RoomOfGroup(g => g > 0);
+        Open((int)room.Id, 7, out var movie);
+        var c = OpenDrawn((int)room.Id, 7, out var drawn);
+        Assert.That((c.Title.Title, c.Title.Line), Is.EqualTo((Text(movie, "m_title"), Text(movie, "m_subTitle"))));
+        foreach (var (w, h) in new[] { (1922, 1082), (1282, 722), (2562, 1442), (3842, 1602) })
+        {
+            foreach (var host in new[] { movie, drawn }) { (host.Player.StageW, host.Player.StageH) = (w, h); host.Controller.Layout(w, h); }
+            foreach (string axis in new[] { "x", "y" })
+                Assert.That(Rt.ToNumber(drawn.Get(drawn.Entity, axis)), Is.EqualTo(Rt.ToNumber(movie.Get(movie.Entity, axis))).Within(.05), $"{axis} at {w}x{h}");
+        }
+    }
+
+    [Test]
+    [GameData]
+    public void TheDrawnTitleOfAnUnknownRoomIsEmptyAndLeavesTheMouseToTheField()
+    {
+        var c = OpenDrawn(int.MaxValue, 3, out var h);
+        Assert.That(c.Title.Title + c.Title.Line, Is.Empty);
+        c.Title.Set("a", "b");
+        Assert.That(c.Title.At(400, 40), Is.Null);
+        Assert.That(c.PartHost.Look(960, 140), Is.EqualTo(default(Ms2.Ui.Touch.WindowLook)));
+        c.Title.Drawn();
+        c.Title.Set("a", "b");
+        Assert.That(c.Title.Dirty, Is.False, "nothing is drawn again for the same texts");
+        c.OnRoomPacket(new DungeonWaiting(1, 9));
+        Assert.That(c.Title.Dirty, Is.False, "a second packet changes the values only, as in the client");
+        c.Close();
+        Assert.That(c.IsClosed, Is.True);
+    }
+
+    [Test]
+    public void APhonesTitleStandsInTheMiddleBetweenThePartsBesideIt()
+    {
+        var part = new RectD(503, 100, NativeLobbyTitle.Wide, NativeLobbyTitle.High);
+        foreach (var (w, h, dpi) in new[] { (3120, 1440, 512), (2400, 1080, 400), (1280, 720, 320) })
+        {
+            float left = w * .25f, right = w * .8f;
+            var room = Phone.NoticeRoom.Of(new(w, h, dpi, 0), 1, .5f, 0, h * .5f, left, right);
+            var (at, width, bottom) = Phone.PhoneTopPart.Of(room, part);
+            double middle = at.X + (part.X + part.W / 2) * at.Scale, top = at.Y + part.Y * at.Scale;
+            Assert.That(middle, Is.EqualTo(w / 2.0).Within(1));
+            Assert.That(middle - width / 2 * at.Scale, Is.GreaterThan(left));
+            Assert.That(middle + width / 2 * at.Scale, Is.LessThan(right));
+            Assert.That(18 * at.Scale, Is.GreaterThanOrEqualTo(34.0 * Math.Min(h, w * 9 / 16.0) / 1440 * .99), "the small line's letters");
+            Assert.That(top, Is.InRange(0, h * .03));
+            Assert.That(bottom, Is.EqualTo(top + part.H * at.Scale).Within(1));
+        }
+    }
 }

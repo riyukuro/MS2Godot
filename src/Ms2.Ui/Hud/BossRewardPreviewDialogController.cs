@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// <see cref="SetNpcId"/> takes the npc. It shows the npc's portrait and title, hides the exp and meso lines, and binds a bag of
 /// <see cref="SlotCount"/> slots to the boss's preview items the player may get (CRewardPreviewTable::GetBoss, GetValid).
 /// </summary>
-public sealed class BossRewardPreviewDialogController : UiController
+public sealed class BossRewardPreviewDialogController : PlainController<BossRewardModel>
 {
     public override string Movie => "uibossrewardpreviewdialog";
     protected override string EntityMethod => "alignment";
@@ -56,6 +56,13 @@ public sealed class BossRewardPreviewDialogController : UiController
         return true;
     }
 
+    static IReadOnlyList<RewardPreviewItem> Valid(UiModel model, IReadOnlyList<RewardPreviewItem> preview) =>
+        model.HasLocalPlayer ? RewardPreviewTable.GetValid(preview, model.Player.JobGroup, model.Player.Level) : Array.Empty<RewardPreviewItem>();
+
+    /// <summary>The item ids the slots of the boss set with <see cref="SetNpcId"/> will show: whoever opens the window can have their data read
+    /// first (GameTables.PrefetchItems). On the Korean data that is a whole file per kind of item.</summary>
+    public int[] ItemIds(UiModel model) => Valid(model, PreviewTable.GetBoss(NpcId)).Take(SlotCount).Select(static e => e.ItemId).ToArray();
+
     /// <summary>
     /// OnLoadComplete (@0x140f257a0): m_title; the root's iconPath to the npc's portrait; m_rewardPreview's m_exp, m_meso and
     /// m_mesoIcon; then the refresh (FUN_140f25bf0).
@@ -63,8 +70,9 @@ public sealed class BossRewardPreviewDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        title = Host.Child("m_title");
         var npc = Npcs?.Find(NpcId);
+        if (Native != null) { Native.SetPortrait(npc?.Portrait ?? ""); Refresh(); return; }
+        title = Host.Child("m_title");
         if (npc != null) Host.Set(Host.Entity, "iconPath", npc.Portrait ?? "");
         if (Host.Child("m_rewardPreview") is { } preview)
         {
@@ -83,11 +91,12 @@ public sealed class BossRewardPreviewDialogController : UiController
     void Refresh()
     {
         if (Npcs?.Find(NpcId) is not { Class: 4 or 6 } n) return;
-        if (title != null)
+        if (title != null || Native != null)
         {
             string key = Model.Tables.Common("s_worldmap_search_map_title") ?? "";
             string name = Model.Tables.NpcNameWithTitle(NpcId) ?? "";       // FUN_1401aa6a0
-            Host.Set(title, "text", n.HideHpBarLevel ? ClientFormat.Format(key, name, "??") : ClientFormat.Format(key, name, (ushort)n.Level));   // SetTextW
+            string text = n.HideHpBarLevel ? ClientFormat.Format(key, name, "??") : ClientFormat.Format(key, name, (ushort)n.Level);
+            if (Native != null) Native.SetTitle(text); else Host.Set(title, "text", text);   // SetTextW
         }
         if (PreviewTable.GetBoss(NpcId) is not { } preview) return;
         if (exp != null) Host.SetVisible(exp, false);
@@ -99,7 +108,7 @@ public sealed class BossRewardPreviewDialogController : UiController
         if (Host.Entity == null) return;
         ClearBag();
         FillBag(preview);
-        Host.Set(Host.Entity, "rewardId", Name);
+        if (Native != null) Native.SetSlots(slots); else Host.Set(Host.Entity, "rewardId", Name);
     }
 
     /// <summary>
@@ -109,9 +118,12 @@ public sealed class BossRewardPreviewDialogController : UiController
     /// </summary>
     void FillBag(IReadOnlyList<RewardPreviewItem> preview)
     {
-        if (Model.HasLocalPlayer)
-            foreach (var e in RewardPreviewTable.GetValid(preview, Model.Player.JobGroup, Model.Player.Level))
-                if (Item.Create(Model.Tables.Items, e.ItemId, e.Rank) is { } item) items.Add(item);
+        // the client makes the entries past the last slot too and shows none of them; here each would read its row
+        foreach (var e in Valid(Model, preview))
+        {
+            if (items.Count == SlotCount) break;
+            if (Item.Create(Model.Tables.Items, e.ItemId, e.Rank) is { } item) items.Add(item);
+        }
         for (int i = 0; i < SlotCount; i++)
         {
             string name = string.Create(CultureInfo.InvariantCulture, $"{Bag}.{i}");

@@ -101,6 +101,9 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         return v;
     }
 
+    /// <summary>What lies over the parts of an area that stand still, and under every later area.</summary>
+    protected DrawLayer Above(PhoneArea a) { foreach (var v in views) if (v.Area == a) return v.Still.Press; return null; }
+
     protected override void Make()
     {
         var o = GetViewport().GetOversampling();
@@ -332,15 +335,15 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
 
     void DrawInside(DrawLayer l, PhonePart p, Vector2 at)
     {
-        foreach (var i in p.Icons) DrawIcon(l, i.Name, i.Box, i.Color, at);
+        foreach (var i in p.Icons) DrawIcon(l, i.Name, i.Box, i.Color, at, i.Cut);
         foreach (var t in p.Texts) Ink.Draw(l.Id, t, at, oversampling);
     }
 
-    void DrawIcon(DrawLayer l, string name, in PhoneRect box, uint color, Vector2 at)
+    void DrawIcon(DrawLayer l, string name, in PhoneRect box, uint color, Vector2 at, bool cut = false)
     {
         var picture = PhoneArt.Owns(name) ? art.Icon(name, box.W, box.H) : image(name);
         if (picture == null && IsDownload(name)) { if (!lateParts.Contains(name)) lateParts.Add(name); late = true; Wake(); }
-        PhonePainter.Icon(l, picture, box, color, at);
+        PhonePainter.Icon(l, picture, box, color, at, cut);
     }
 
     /// <summary>The part of the slot its item's icon takes.</summary>
