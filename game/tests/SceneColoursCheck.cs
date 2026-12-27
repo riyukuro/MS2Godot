@@ -29,15 +29,18 @@ namespace Ms2Godot.Tests;
 /// colours of neighbouring pixels, so a rounding or a clamped colour more or less shows at some edges). --boss NAME puts a monster's model (part of a Resource/Model/Npc entry) at
 /// the spot, --effects "a.xml;b.xml" plays effects around it for --age seconds (0.6) before the field is stopped, and --weather
 /// N sets the field's weather. --switch ROUNDS goes through all views' options in turn, a few frames
-/// each, as a player changing them, and takes a picture after each change: it must be what the view showed before.
-/// Quits with 0 when all hold, 1 when not, 2 when the field does not load or the engine has no display colours.
+/// each, as a player changing them, and looks at every one of the first --frames frames (8) after a change: each must be what
+/// the view before or the new view showed, and the last one the new view's.
+/// At the end a view in another viewport is refused (GammaGuard's way out): the world's picture must not change.
+/// Quits with 0 when all hold or the engine has no display colours (it says "skipped"), 1 when not, 2 when the field does not
+/// load.
 /// </summary>
 public partial class SceneColoursCheck : Node
 {
     static readonly StringName Method = "viewport_set_use_display_colors";
     readonly List<(string Name, Dictionary<string, string> Set)> views = new();
     string dir = "user://scene_colours_check";
-    int max = 1, turns = 3, rounds, weather = -1;
+    int max = 1, turns = 3, rounds, frames = 8, weather = -1;
     string boss;
     string[] effects = Array.Empty<string>();
     float age = 0.6f;
@@ -62,6 +65,7 @@ public partial class SceneColoursCheck : Node
             if (args[i] == "--weather") weather = (int)Number(v);
             if (args[i] == "--same") same = Number(v) > 0;
             if (args[i] == "--switch") rounds = (int)Number(v);
+            if (args[i] == "--frames") frames = (int)Number(v);
             if (args[i] == "--views")
                 foreach (var s in v.Split(';', StringSplitOptions.RemoveEmptyEntries))
                 {
@@ -88,8 +92,8 @@ public partial class SceneColoursCheck : Node
         int code = 2;
         try { code = await Views(tree); }
         catch (Exception e) { GD.PrintErr("scene colours: FAIL " + e); }
-        GD.Print($"scene colours: {(code == 0 ? "ok" : "FAIL")}");
-        tree.Quit(code);
+        if (code >= 0) GD.Print($"scene colours: {(code == 0 ? "ok" : "FAIL")}");
+        tree.Quit(Math.Max(code, 0));
     }
 
     async System.Threading.Tasks.Task<int> Views(SceneTree tree)
@@ -111,6 +115,11 @@ public partial class SceneColoursCheck : Node
         var rs = RenderingServer.Singleton;
         bool has = rs.HasMethod(Method);
         GD.Print($"scene colours: {RenderProbe.Device()}, window {root.Size}, loaded in {clock.Elapsed.TotalSeconds:0.0} s, engine {(has ? "with" : "WITHOUT")} display colours, on at the load: {OnDisplay(root)}");
+        if (!has && !same)
+        {
+            GD.Print("scene colours: skipped, this engine has no display colours (engine patch 0106)");
+            return -1;
+        }
         var cam = root.GetCamera3D();
         var home = cam.GlobalTransform;
         var focus = home.Origin - home.Basis.Z * 1455;
@@ -168,7 +177,7 @@ public partial class SceneColoursCheck : Node
             string diff = Compare(old, now, out double over);
             GD.Print($"scene colours {name}: buffer {(display ? "new" : "old")}; new against old {diff}; old against old {still}");
             if (set.TryGetValue("want", out var want) && want != (display ? "new" : "old")) { GD.PrintErr($"scene colours: FAIL {name} is on the {(display ? "new" : "old")} buffer, not the {want} one"); bad = true; }
-            if (over > (set.TryGetValue("share", out var most) ? Number(most) : share) && !Float(set)) { GD.PrintErr($"scene colours: FAIL {name}: {over:0.000} % of the pixels differ by more than {max}"); bad = true; }
+            if (over > Share(set) && !Float(set)) { GD.PrintErr($"scene colours: FAIL {name}: {over:0.000} % of the pixels differ by more than {max}"); bad = true; }
 
             if (seconds <= 0) continue;
             for (int turn = 0; turn < turns; turn++)
@@ -185,28 +194,56 @@ public partial class SceneColoursCheck : Node
                 }
         }
         if (rounds > 0) RendererSettings.SetDisplayColours(root, !Float(views[^1].Set));   // from here on the game's own rule has to keep it right
+        var (before, beforeSet) = views[^1];
         for (int round = 0; round < rounds; round++)
             for (int i = 0; i < views.Count; i++)
             {
                 // another order each round, so that every option follows several others
                 var (name, set) = views[(i * (round % 2 == 0 ? 1 : views.Count - 1) + round) % views.Count];
                 Apply(set);
-                await Frames(3);
-                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                using var tex = root.GetTexture();
-                using var img = tex.GetImage();
-                img.Convert(Image.Format.Rgb8);
-                string diff = Compare(shown[name], img, out double over);
-                bool fits = over <= share || Float(set);   // these two settle over many frames: only a blank picture fails
-                bool blank = Blank(img);
-                GD.Print($"scene colours switch {round} {name}: buffer {(OnDisplay(root) ? "new" : "old")}; against its picture {diff}{(blank ? "; BLANK" : "")}");
-                if (fits && !blank) continue;
-                GD.PrintErr($"scene colours: FAIL after the switch to {name}");
-                img.SavePng($"{dir}/{name}-switch{round}.png");
-                bad = true;
+                // the bloom and the path tracer settle over many frames
+                bool settles = Float(set) || Float(beforeSet), wrong = false, last = false;
+                var line = new System.Text.StringBuilder();
+                for (int n = 0; n < frames; n++)
+                {
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    using var tex = root.GetTexture();
+                    using var img = tex.GetImage();
+                    img.Convert(Image.Format.Rgb8);
+                    var (was, isNow) = (Near(shown[before], img), Near(shown[name], img));
+                    float allowed = Math.Max(Share(beforeSet), Share(set));
+                    bool fits = isNow.Over <= allowed || was.Over <= allowed || settles && Math.Min(was.Mean, isNow.Mean) <= SettleLevels;
+                    last = isNow.Over <= allowed || settles && isNow.Mean <= SettleLevels;
+                    bool blank = Blank(img);
+                    line.Append(CultureInfo.InvariantCulture, $" {(OnDisplay(root) ? 'd' : 'f')}{was.Mean:0.00}/{isNow.Mean:0.00}{(blank ? "BLANK" : fits ? "" : "!")}");
+                    if (fits && !blank) continue;
+                    wrong = true;
+                    img.SavePng($"{dir}/{before}-to-{name}-{round}-frame{n}.png");
+                }
+                GD.Print($"scene colours switch {round} {before} to {name}: per frame buffer and mean difference from before/after:{line}");
+                if (wrong || !last) { GD.PrintErr($"scene colours: FAIL {(wrong ? "a frame is neither picture" : "the picture does not arrive")} after the switch from {before} to {name}"); bad = true; }
+                (before, beforeSet) = (name, set);
             }
+        if (!Float(views[0].Set))
+        {
+            Apply(views[0].Set);
+            RendererSettings.SetDisplayColours(root, true);
+            var portrait = new SubViewport { Size = new Vector2I(64, 64) };
+            root.AddChild(portrait);
+            RendererSettings.RefuseDisplayColours(portrait);
+            await Frames(10);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var tex = root.GetTexture();
+            using var img = tex.GetImage();
+            img.Convert(Image.Format.Rgb8);
+            var after = Near(shown[views[0].Name], img);
+            bool kept = after.Over <= Share(views[0].Set);
+            GD.Print($"scene colours: another viewport's view refused: the world's mean difference {after.Mean:0.00}, over {max}: {after.Over:0.000} %");
+            if (!kept) { GD.PrintErr("scene colours: FAIL a refused view in another viewport changes the world"); img.SavePng($"{dir}/refused.png"); bad = true; }
+            portrait.QueueFree();
+        }
         foreach (var img in shown.Values) img.Dispose();
-        return !has ? 2 : bad ? 1 : 0;
+        return bad ? 1 : 0;
     }
 
     /// <summary>The boss next to the player and the effects in a ring round it.</summary>
@@ -248,6 +285,27 @@ public partial class SceneColoursCheck : Node
 
     /// <summary>The bloom and the path tracer need the float buffer whatever is asked.</summary>
     static bool Float(Dictionary<string, string> set) => set.ContainsKey("hdr") || set.ContainsKey("pt");
+
+    /// <summary>How far, in levels on average, a frame may be from both pictures while the bloom or the path tracer settles.</summary>
+    const double SettleLevels = 3;
+
+    float Share(Dictionary<string, string> set) => set.TryGetValue("share", out var most) ? Number(most) : share;
+
+    /// <summary>The mean difference of two pictures in levels, and the percent of the pixels further apart than --max; another size is far.</summary>
+    (double Mean, double Over) Near(Image a, Image b)
+    {
+        byte[] x = a.GetData(), y = b.GetData();
+        if (x.Length != y.Length) return (255, 100);
+        long sum = 0;
+        int more = 0;
+        for (int i = 0; i < x.Length; i += 3)
+        {
+            int r = Math.Abs(x[i] - y[i]), g = Math.Abs(x[i + 1] - y[i + 1]), l = Math.Abs(x[i + 2] - y[i + 2]);
+            sum += r + g + l;
+            if (Math.Max(r, Math.Max(g, l)) > max) more++;
+        }
+        return ((double)sum / x.Length, more * 300.0 / x.Length);
+    }
 
     /// <summary>A picture of one colour.</summary>
     static bool Blank(Image img)
