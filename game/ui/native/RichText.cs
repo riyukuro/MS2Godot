@@ -416,8 +416,16 @@ public sealed partial class TextPainter
                             });
                     if (text[at] != ' ') shown = pen;
                 }
+                float stands = drop;
+                if (LetterLine.AsTheMovies)
+                {
+                    using var plain = new TextLine();
+                    if (sized) plain.AddString(text.Substring(from, Math.Max(0, to - from)), font, ramp);
+                    var (lower, half) = own.Lowered(ts, sized ? plain.GetRid() : line, fontHeight);
+                    stands = (lower + half) * k;
+                }
                 ts.FreeRid(line);
-                lines.Add(new RichText.Line { Glyphs = TakeGlyphs(), Width = pen, Shown = shown, Drop = drop, Baseline = top + asc / 20 - fieldAscent,
+                lines.Add(new RichText.Line { Glyphs = TakeGlyphs(), Width = pen, Shown = shown, Drop = stands, Baseline = top + asc / 20 - fieldAscent,
                     Top = top, Height = height / 20, Bottom = top + height / 20, From = from, To = to });
                 widest = Math.Max(widest, pen);
                 bottom = top + height / 20;

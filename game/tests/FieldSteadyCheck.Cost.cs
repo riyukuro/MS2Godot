@@ -42,6 +42,29 @@ public partial class FieldSteadyCheck
         costLast = Stopwatch.GetTimestamp();
     }
 
+    bool threadsOn, pan;
+    readonly ThreadCost threads = new();
+    Transform3D panFrom, panTo;
+
+    long sortGives;
+
+    void StepThreads(int n)
+    {
+        if (n == 0) { ThreadCost.FindRenderThread(); costVp = GetViewport().GetViewportRid(); RenderingServer.ViewportSetMeasureRenderTime(costVp, true); }
+        else if (n == 10) { threads.Begin(); sortGives = NativeSort.Gives; }
+        else if (n > 10 && n < Run) threads.Frame(costVp);
+        else if (n == Run) { threads.End(); sortGives = NativeSort.Gives - sortGives; }
+    }
+
+    // up to 3 degrees around the eye's own up axis, from wherever the field's camera is
+    void Pan()
+    {
+        if (GetViewport().GetCamera3D() is not { } cam) return;
+        if (cam.GlobalTransform != panTo) panFrom = cam.GlobalTransform;
+        cam.GlobalTransform = panFrom with { Basis = panFrom.Basis * new Basis(Vector3.Up, Mathf.DegToRad(3f) * Mathf.Sin(frames * 0.02f)) };
+        panTo = cam.GlobalTransform;
+    }
+
     void PrintCost()
     {
         if (!costOn || costWall.Count == 0) return;
