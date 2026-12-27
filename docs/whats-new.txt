@@ -4,6 +4,10 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2026-12-27]
+en: Sounds, effects and shakes that belong to an animation come at their exact moment, also at low frame rates and with many players around.
+ko: \uC560\uB2C8\uBA54\uC774\uC158\uC5D0 \uB538\uB9B0 \uC18C\uB9AC, \uD6A8\uACFC, \uD654\uBA74 \uD754\uB4E4\uB9BC\uC774 \uD504\uB808\uC784\uC774 \uB0AE\uAC70\uB098 \uC8FC\uBCC0\uC5D0 \uD50C\uB808\uC774\uC5B4\uAC00 \uB9CE\uC544\uB3C4 \uC815\uD655\uD55C \uC21C\uAC04\uC5D0 \uB098\uC635\uB2C8\uB2E4.
+
 [2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.
 ko: \uAC8C\uC784 \uD30C\uC77C\uC5D0 \uADF8\uB9BC\uC774 \uC5C6\uB294 \uC544\uC774\uD15C\uC774 \uC774\uC81C \uBE48 \uCE78\uC73C\uB85C \uBCF4\uC774\uC9C0 \uC54A\uACE0 \uAE30\uBCF8 \uADF8\uB9BC\uC73C\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
