@@ -258,6 +258,14 @@ public partial class TouchHudDriver
         Set("fightBarsBox", bars);
         Clear("the fight's bars", bars);
         Set("fightBarsBox", had);
+        // a meter in the middle: the help stands right under it, not down at the bars and the notice buttons
+        Places.Set(TouchHudPart.Meter, size.X * .4f, size.Y * .06f, size.X * .2f, size.Y * .2f);
+        var middle = (Rect2)Call("TouchPlaceBox", TouchHudPart.Meter);
+        Set("touchHelpAt", 0);
+        var under = (Rect2)Call("TouchHelpPlace", new Vector2(size.X * .15f, size.Y * .1f));
+        float below = under.Position.Y - middle.End.Y;
+        Check(below >= 0f && below < size.Y * .05f, $"meters: the help at {under} is not right under the meter at {middle}");
+        Places.Set(TouchHudPart.Meter, meter.Position.X, meter.Position.Y, meter.Size.X, meter.Size.Y);
 
         void Clear(string what, Rect2 box)
         {

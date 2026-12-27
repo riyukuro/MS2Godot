@@ -298,7 +298,7 @@ public partial class HudScene
 
     int touchHelpAt;        // the place it has
 
-    /// <summary>The help's box in the middle of the window: under the boss bar's place, in that (the help is away in a fight), above
+    /// <summary>The help's box in the middle of the window: under the boss bar's place and a meter there, in that (the help is away in a fight), above
     /// the cast bar's, or under the Design Lab's window. It takes the first that is clear of the other parts and keeps it while it is.</summary>
     Rect2 TouchHelpPlace(Vector2 size)
     {
@@ -332,7 +332,19 @@ public partial class HudScene
                 3 => LabConsoleBox.End.Y + gap,
                 _ => (touchPlaces.Width(TouchHudPart.CastBar) > 0f ? touchPlaces.Y(TouchHudPart.CastBar) : touchLayout.Height * .75f) - gap - size.Y,
             };
-            return new Rect2(new Vector2((touchLayout.Width - size.X) * .5f, y).Round(), size);
+            var r = new Rect2(new Vector2((touchLayout.Width - size.X) * .5f, y).Round(), size);
+            return place == 0 ? BelowMeters(r, gap) : r;
+        }
+
+        // a meter may have been put in the middle: the place under it is nearer than the one at the window's foot
+        Rect2 BelowMeters(Rect2 r, float gap)
+        {
+            var first = TouchPlaceBox(TouchHudPart.Meter);
+            var (upper, lower) = first.Position.Y <= TouchPlaceBox(TouchHudPart.OwnMeter).Position.Y
+                ? (TouchHudPart.Meter, TouchHudPart.OwnMeter) : (TouchHudPart.OwnMeter, TouchHudPart.Meter);
+            if (UnderMeter(upper, r)) r.Position = r.Position with { Y = Mathf.Ceil(TouchPlaceBox(upper).End.Y + gap) };
+            if (UnderMeter(lower, r)) r.Position = r.Position with { Y = Mathf.Ceil(TouchPlaceBox(lower).End.Y + gap) };
+            return r;
         }
     }
 
