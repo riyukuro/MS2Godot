@@ -5,7 +5,8 @@ namespace Ms2.Ui.Hud;
 public enum PathState { Locked, Ready, Taken }
 
 /// <summary>A reward on a way: it waits from <see cref="Goal"/> on and is taken by its button.</summary>
-public sealed class PathReward(int id, PathState state, int goal, string label, Func<ItemInfoSlot> make)
+/// <param name="there">Whether the item can be made without reading a file; until then the reward has none to show.</param>
+public sealed class PathReward(int id, PathState state, int goal, string label, Func<ItemInfoSlot> make, Func<bool> there = null)
 {
     public PathReward(int id, PathState state, int goal, string label, ItemInfoSlot reward) : this(id, state, goal, label, (Func<ItemInfoSlot>)null)
     {
@@ -21,12 +22,12 @@ public sealed class PathReward(int id, PathState state, int goal, string label, 
     public bool Bare { get; }
 
     /// <summary>The item, null for none: made when it is first asked for, since most of a way is out of sight and an item's data is read from
-    /// its file.</summary>
+    /// its file. Null too while that file is read.</summary>
     public ItemInfoSlot Reward
     {
         get
         {
-            if (make is { } m) { make = null; reward = m(); }
+            if (make is { } m && there?.Invoke() != false) { make = null; reward = m(); }
             return reward;
         }
     }

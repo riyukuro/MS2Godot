@@ -407,15 +407,26 @@ public sealed partial class LevelUpGuideController : UiController
     ItemInfoSlot RewardOf(QuestData q, string name)
     {
         if (!Model.HasLocalPlayer) return null;
-        QuestRewardItem reward = null;
-        // the last one that fits counts, so they are asked from the end: each stands in another item file
-        if (q.GuideType is 1 or 2)
-            for (int i = q.Complete.ChoiceRewards.Count - 1; i >= 0 && reward == null; i--)
-                if (q.Complete.ChoiceRewards[i] is { ItemId: not 0 } item && Model.Tables.Items.Get(item.ItemId) is { } d && d.IsJobRecommended(Pc.JobGroup))
-                    reward = item;
-        if (reward == null || Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank) is not { } made) return null;     // FUN_14052b130
+        if (!Fitting(Model.Tables.Items, q, Pc.JobGroup, true, out var reward) || reward == null || Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank) is not { } made) return null;     // FUN_14052b130
         made.SetCountClamped(reward.Count);
         return new ItemInfoSlot(name, made, 0, 0x415, 0x800);
+    }
+
+    /// <summary>The last of a quest's choice rewards that fits the job, null for none. They are asked from the end: each stands in another item
+    /// file. False when the answer needs a file that is not read yet and <paramref name="read"/> forbids to read it.</summary>
+    static bool Fitting(ItemDataTable items, QuestData q, int job, bool read, out QuestRewardItem reward)
+    {
+        reward = null;
+        if (q.GuideType is not (1 or 2)) return true;
+        for (int i = q.Complete.ChoiceRewards.Count - 1; i >= 0; i--)
+        {
+            if (q.Complete.ChoiceRewards[i] is not { ItemId: not 0 } item) continue;
+            if (!read && !items.HasLoaded(item.ItemId)) return false;
+            if (items.Get(item.ItemId)?.IsJobRecommended(job) != true) continue;
+            reward = item;
+            return true;
+        }
+        return true;
     }
 
     /// <summary>

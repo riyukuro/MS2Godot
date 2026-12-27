@@ -32,8 +32,41 @@ public sealed partial class LevelUpGuideController
     public override bool CoversStage => Native is { CoversStage: true };
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
 
-    /// <summary>Each frame: a request the server never answered is given up.</summary>
-    public void Update() => claims.Expire();
+    /// <summary>Each frame: a request the server never answered is given up, and the items that were read show.</summary>
+    public void Update()
+    {
+        claims.Expire();
+        if (reading is { IsCompleted: true })
+        {
+            reading = null;
+            read.UnionWith(asked);
+            asked.Clear();
+            Native?.Again();
+        }
+        if (reading != null || wanted.Count == 0) return;
+        var (quests, items, job) = (wanted.ToArray(), Model.Tables.Items, Pc.JobGroup);
+        foreach (var q in quests) asked.Add(q.Id);
+        wanted.Clear();
+        reading = Task.Run(() =>
+        {
+            foreach (var q in quests)
+                try { Fitting(items, q, job, true, out _); } catch { }     // the row asks once more, then on the game's thread
+        });
+    }
+
+    // ---- the item files of the rewards that show (KMS: some megabytes each), read on a worker
+
+    readonly HashSet<QuestData> wanted = new();
+    readonly HashSet<int> asked = new(), read = new();
+    Task reading;
+
+    /// <summary>Whether a quest's reward can be made at once; its files are asked for otherwise.</summary>
+    bool ItemThere(QuestData q)
+    {
+        if (!Model.HasLocalPlayer || read.Contains(q.Id) || Fitting(Model.Tables.Items, q, Pc.JobGroup, false, out _)) return true;
+        if (!asked.Contains(q.Id)) wanted.Add(q);
+        return false;
+    }
     void Unanswered(int quest) => Native?.Again();
 
     /// <summary>The level whose contents show and whether the event's box is shut, kept while an open window changes its form.</summary>
@@ -56,6 +89,6 @@ public sealed partial class LevelUpGuideController
     PathReward RewardRow(QuestData q)
     {
         var state = RowState(q.Id) switch { "active" => PathState.Ready, "inactive" => PathState.Taken, _ => PathState.Locked };
-        return new(q.Id, state, QuestLevel(q), LevelText(QuestLevel(q)), () => RewardOf(q, TypeName));
+        return new(q.Id, state, QuestLevel(q), LevelText(QuestLevel(q)), () => RewardOf(q, TypeName), () => ItemThere(q));
     }
 }

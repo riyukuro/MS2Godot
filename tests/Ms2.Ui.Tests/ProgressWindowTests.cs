@@ -568,6 +568,41 @@ public class ProgressWindowTests
         }
     }
 
+    /// <summary>The guide reads no item file on the game's thread: a row stands without its item until a worker has read it, then the item
+    /// shows by itself, once, and the window rests again.</summary>
+    [GameData]
+    [Test]
+    public void TheItemsOfTheGuideAreReadBesideTheGame([Values] bool phone)
+    {
+        var d = ProgressData.Of;
+        var model = new UiModel(new GameTables(d.Packs, "en")) { HasLocalPlayer = true, FeatureEnabledByName = f => LobbyFeatures.IsEnabled(d.Packs, f) };
+        (model.Player.Level, model.Player.JobGroup) = (40, 30);
+        var c = new LevelUpGuideController { Table = d.Quests, State = QuestShotState.Guides(d.Quests, 40, 60), Rows = LevelUpGuideController.LoadContents(d.Table("recommendcontents"), d.Available) };
+        var hand = new ProgressHand(c, model, phone, () => { var h = new LevelUpGuideWindowHost(c); return (h, h.Window); },
+            kit => { var page = new PhoneLevelUpGuideWindow(kit); c.Native = page.View; return (page, new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; })); });
+        c.Native.ShutEvent();
+        hand.Run(0.2);
+        if (!phone) _ = hand.Pc.Places;
+        var items = model.Tables.Items;
+        foreach (var r in c.Native.Path.Rewards.Take(9)) Assert.That(r.Reward, Is.Null, $"quest {r.Id}");
+        Assert.That(items.FileLoads, Is.Zero, "nothing is read before a frame has passed");
+        int moves = 0;
+        c.Native.Moved += _ => moves++;
+        c.Update();
+        Assert.That(SpinWait.SpinUntil(() => { c.Update(); return moves > 0; }, 20000), "the items were read");
+        int files = items.FileLoads;
+        var shown = c.Native.Path.Rewards.Take(9).ToList();
+        foreach (var r in shown)
+        {
+            var fits = c.Table.Quest(r.Id).Complete.ChoiceRewards.LastOrDefault(x => x.ItemId != 0 && items.Get(x.ItemId)?.IsJobRecommended(30) == true);
+            Assert.That(r.Reward?.Item.ItemId ?? 0, Is.EqualTo(fits?.ItemId ?? 0), $"quest {r.Id}");
+        }
+        Assert.That(shown.Count(static r => r.Reward != null), Is.Positive);
+        Assert.That(items.FileLoads, Is.EqualTo(files), "the window reads none itself");
+        for (int i = 0; i < 50; i++) { c.Update(); Thread.Sleep(1); }
+        Assert.That(moves, Is.EqualTo(1), "and rests");
+    }
+
     /// <summary>Opening the dictionary asks for no monster's data, and a later opening has the list of the first.</summary>
     [GameData]
     [Test]
