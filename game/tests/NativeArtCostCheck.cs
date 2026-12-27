@@ -35,6 +35,12 @@ public partial class NativeArtCostCheck : Node
         ("kill counter", KillCountCanvas.Movie, KillCountCanvas.Ask, 760),
         ("stance gauge", StanceBarCanvas.Movie, StanceBarCanvas.Ask, 300),
         ("cast bar", CastBarCanvas.Movie, CastBarCanvas.Ask, 260),
+        ("system lines", SystemTextCanvas.Movie, SystemTextCanvas.Ask, 2200),
+        ("announcement", TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, 30),
+        ("ticker", CommunityPopupCanvas.Movie, CommunityPopupCanvas.Ask, 150),
+        ("whisper notes", WhisperNotifyCanvas.Movie, WhisperNotifyCanvas.Ask, 100),
+        ("reward toasts", RewardNotifyCanvas.Movie, RewardNotifyCanvas.Ask, 6300),
+        ("notice tab", NoticeDialogCanvas.Movie, NoticeDialogCanvas.Ask, 60),
         ("bag", "uiinventorydialog", BagCanvas.Ask, 1050),
         ("character", CharacterCanvas.Movie, CharacterCanvas.Ask, 2650),
         ("skill", SkillCanvas.Movie, SkillCanvas.Ask, 4400),
@@ -65,7 +71,8 @@ public partial class NativeArtCostCheck : Node
         ("options", OptionCanvas.Movie, OptionCanvas.Ask, 1120),
         ("friends", CommunityCanvas.Movie, CommunityCanvas.Ask, 1250),
         ("friends question", CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, 200),
-        ("guild", GuildCanvas.Movie, GuildCanvas.Ask, 4300), ("guild house", GuildHouseCanvas.Movie, GuildHouseCanvas.Ask, 2000),
+        ("guild", GuildCanvas.Movie, GuildCanvas.Ask, 4300), ("guild house", GuildHouseCanvas.Movie, GuildHouseCanvas.Ask, 2000), ("token pocket", TokenPocketCanvas.Movie, TokenPocketCanvas.Ask, 110),
+        ("control presets", KeySettingSelectCanvas.Movie, KeySettingSelectCanvas.Ask, 300),
         ("lobby title", DungeonLobbyCanvas.Movie, DungeonLobbyCanvas.Ask, 100),
         ("boss rewards", BossRewardCanvas.Movie, BossRewardCanvas.Ask, 800),
         ("weekly reward", PopupRewardCanvas.Movie, PopupRewardCanvas.Ask, 800),
@@ -77,6 +84,7 @@ public partial class NativeArtCostCheck : Node
         ("party search", PartySearchCanvas.Movie, PartySearchCanvas.Ask, 3000),
         ("party register", PartyRegisterCanvas.Movie, PartyRegisterCanvas.Ask, 3000),
         ("system menu", SystemMenuCanvas.Movie, SystemMenuCanvas.Ask, 3000),
+        ("player menu", PlayerMenuCanvas.Movie, PlayerMenuCanvas.Ask, 3000),
         ("revival", RevivalCanvas.Movie, RevivalCanvas.Ask, 3000),
         ("revival countdown", AutoReviveCanvas.Movie, AutoReviveCanvas.Ask, 3000),
         ("world map", WorldMapCanvas.Movie, WorldMapCanvas.Ask, 3900),
@@ -99,6 +107,7 @@ public partial class NativeArtCostCheck : Node
         ("group chat", GroupChatCanvas.Movie, GroupChatCanvas.Ask, 600),
         ("group chat bar", GroupChatBarCanvas.Movie, GroupChatBarCanvas.Ask, 100),
         ("notice buttons", HighlightCanvas.Movie, HighlightCanvas.Ask, 100),
+        ("game menu", GameMenuCanvas.Movie, GameMenuCanvas.Ask, 3000),
         ("phone chat", ChatCanvas.Movie, PhoneChatCanvas.Ask, 800),
         ("message box", MessageBoxCanvas.Movie, MessageBoxCanvas.Ask, 5000),
         ("phone chat button", PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, 20),
@@ -122,6 +131,7 @@ public partial class NativeArtCostCheck : Node
         ("stamina hexagon", EpSignArt.Movie, EpSignArt.Ask, 100),
     ];
 
+    /// <summary>(The announcement is one line of text: it alone has no pictures.)</summary>
     public override void _Ready()
     {
         var fails = new List<string>();
@@ -136,7 +146,7 @@ public partial class NativeArtCostCheck : Node
                 Collect();
                 var (line, first, again, anything) = Make(assets, art.Movie, art.Ask);
                 GD.Print($"native art cost: {art.Name}: {line}");
-                if (!anything) fails.Add($"{art.Name}: no pictures");
+                if (!anything && art.Movie != TopLayerNotifyCanvas.Movie) fails.Add($"{art.Name}: no pictures");
                 if (first > art.CapKb) fails.Add($"{art.Name}: {first:0} KB for its pictures, cap {art.CapKb:0}");
                 if (again > 0) fails.Add($"{art.Name}: {again} pictures made again for the same ones asked for");
             }

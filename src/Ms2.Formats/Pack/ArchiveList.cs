@@ -19,9 +19,11 @@ static class ArchiveList
 
     /// <summary>The entries by index, the order the package's reader has. Null for a list that is not laid out as the client's
     /// archives are (the caller asks the package's reader then).</summary>
-    public static PackIndex.Entry[] Read(string m2h)
+    public static PackIndex.Entry[] Read(string m2h) => Read(File.ReadAllBytes(m2h));
+
+    /// <summary>As <see cref="Read(string)"/>, of the .m2h's bytes, which it decodes in place.</summary>
+    public static PackIndex.Entry[] Read(byte[] file)
     {
-        var file = File.ReadAllBytes(m2h);
         var version = (PackVersion)BinaryPrimitives.ReadUInt32LittleEndian(file);
         // the header's size, the place of the table's compressed size (its encoded size, then the list's three follow) and of the table's size
         int size, sizes, tableSizeAt, row;

@@ -16,7 +16,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless census (res://tests/native_picture_census.tscn) of everything the native windows (bag, skill book, character, bank, storage cube,
 /// shop, black market, world map, quest journal, friends and their question, quest tracker, party frames, target bar, own buffs, item tooltip, npc talk, minimap, main bar, experience bars,
-/// chat, group chats and their bar, phone chat, message boxes, options)
+/// chat, group chats and their bar, phone chat, message boxes, options, system lines, announcement, ticker, whisper notes, reward toasts, notice tab, wallet, control presets)
 /// draw from the player's UI packs. A picture that lacks a part closes the native window for the session and the original one opens
 /// (<see cref="NativePictures.Broken"/>), so nothing the shipped packs hold may be missing:
 /// <list type="bullet">
@@ -92,6 +92,8 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, CommunityQueryCanvas.Movie, CommunityQueryCanvas.Ask, typeof(CommunityQueryCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, GuildCanvas.Movie, GuildCanvas.Ask, typeof(GuildCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, GuildHouseCanvas.Movie, GuildHouseCanvas.Ask, typeof(GuildHouseCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, TokenPocketCanvas.Movie, TokenPocketCanvas.Ask, typeof(TokenPocketCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, KeySettingSelectCanvas.Movie, KeySettingSelectCanvas.Ask, typeof(KeySettingSelectCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, DungeonLobbyCanvas.Movie, DungeonLobbyCanvas.Ask, typeof(DungeonLobbyCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, BossRewardCanvas.Movie, BossRewardCanvas.Ask, typeof(BossRewardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, PopupRewardCanvas.Movie, PopupRewardCanvas.Ask, typeof(PopupRewardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
@@ -104,6 +106,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, PartyRegisterCanvas.Movie, PartyRegisterCanvas.Ask, typeof(PartyRegisterCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SystemMenuCanvas.Movie, SystemMenuCanvas.Ask, typeof(SystemMenuCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, RevivalCanvas.Movie, RevivalCanvas.Ask, typeof(RevivalCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, PlayerMenuCanvas.Movie, PlayerMenuCanvas.Ask, typeof(PlayerMenuCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, AutoReviveCanvas.Movie, AutoReviveCanvas.Ask, typeof(AutoReviveCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, WorldMapCanvas.Movie, WorldMapCanvas.Ask, typeof(WorldMapCanvas), typeof(MapPainter), typeof(NativeWindowCanvas));
         Walk(set, assets, WorldMapCanvas.Movie, PhoneMapCanvas.Ask, typeof(PhoneMapCanvas), typeof(MapPainter));
@@ -111,6 +114,12 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, KillCountCanvas.Movie, KillCountCanvas.Ask, typeof(KillCountCanvas));
         Walk(set, assets, CastBarCanvas.Movie, CastBarCanvas.Ask, typeof(CastBarCanvas));
         if (assets.Movies.Movie(StanceBarCanvas.Movie) != null) Walk(set, assets, StanceBarCanvas.Movie, StanceBarCanvas.Ask, typeof(StanceBarCanvas));
+        Walk(set, assets, SystemTextCanvas.Movie, SystemTextCanvas.Ask, typeof(SystemTextCanvas));
+        Walk(set, assets, TopLayerNotifyCanvas.Movie, TopLayerNotifyCanvas.Ask, typeof(TopLayerNotifyCanvas));
+        Walk(set, assets, CommunityPopupCanvas.Movie, CommunityPopupCanvas.Ask, typeof(CommunityPopupCanvas));
+        Walk(set, assets, WhisperNotifyCanvas.Movie, WhisperNotifyCanvas.Ask, typeof(WhisperNotifyCanvas));
+        Walk(set, assets, RewardNotifyCanvas.Movie, RewardNotifyCanvas.Ask, typeof(RewardNotifyCanvas));
+        Walk(set, assets, NoticeDialogCanvas.Movie, NoticeDialogCanvas.Ask, typeof(NoticeDialogCanvas));
         Walk(set, assets, PartyCanvas.Movie, PartyCanvas.Ask, typeof(PartyCanvas));
         Walk(set, assets, QuestGuideCanvas.Movie, QuestGuideCanvas.Ask, typeof(QuestGuideCanvas));
         Walk(set, assets, "CommonTooltip", ItemTooltipCanvas.Ask, typeof(ItemTooltipCanvas), typeof(ItemTooltipLayout));
@@ -124,6 +133,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, GroupChatCanvas.Movie, GroupChatCanvas.Ask, typeof(GroupChatCanvas));
         Walk(set, assets, GroupChatBarCanvas.Movie, GroupChatBarCanvas.Ask, typeof(GroupChatBarCanvas));
         Walk(set, assets, HighlightCanvas.Movie, HighlightCanvas.Ask, typeof(HighlightCanvas));
+        Walk(set, assets, GameMenuCanvas.Movie, GameMenuCanvas.Ask, typeof(GameMenuCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ChatCanvas.Movie, PhoneChatCanvas.Ask, typeof(PhoneChatCanvas));
         Walk(set, assets, MessageBoxCanvas.Movie, MessageBoxCanvas.Ask, typeof(MessageBoxCanvas), typeof(MessageBoxLayout));
         Walk(set, assets, PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, typeof(PhoneChatCanvas));
@@ -178,7 +188,7 @@ public partial class NativePictureCensusCheck : Node
     /// chat channel's old price, which the canvas draws as a plain bar.</summary>
     static bool OnlyAnArea(NativePictures pics, string movie, string symbol, int frame)
     {
-        var areas = movie == MainInfoCanvas.Movie ? BarAreas : movie == GuildCanvas.Movie || movie == GuildHouseCanvas.Movie ? GuildAreas : Areas;
+        var areas = movie == MainInfoCanvas.Movie ? BarAreas : movie == GuildCanvas.Movie || movie == GuildHouseCanvas.Movie || movie == TokenPocketCanvas.Movie || movie == KeySettingSelectCanvas.Movie ? GuildAreas : Areas;
         return Array.IndexOf(areas, symbol[(symbol.LastIndexOf('/') + 1)..]) >= 0
             || !pics.Part(symbol, "seen", (name, _) => Array.IndexOf(areas, name) < 0, frame, Transform2D.Identity, nested: frame).Left.Contains("polygon");
     }
@@ -262,6 +272,6 @@ public partial class NativePictureCensusCheck : Node
                 fails.Add($"{at}: the light of the title bar {(has ? "is not in the movie" : "is left out")}");
         }
         if (seen.Count == 0 || quads + texts == 0) fails.Add($"{at}: nothing walked");
-        GD.Print($"native picture census: {at}: {symbols.Count} names, {seen.Count} symbols, {frames} frames, {quads} pieces, {left_.Count} not whole");
+        GD.Print($"native picture census: {at}: {symbols.Count} names, {seen.Count} symbols, {frames} frames, {quads} pieces, {texts} texts, {left_.Count} not whole");
     }
 }

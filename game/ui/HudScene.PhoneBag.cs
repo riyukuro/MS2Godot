@@ -158,7 +158,7 @@ public partial class HudScene
         var market = PhoneMarket;
         var map = PhoneMapPage?.Window;
         if (phoneBag == null && quests == null && skills == null && goods == null && market == null && map == null && enchant == null && PhoneMail == null && PhoneMailSend == null
-            && PhoneCommunity == null && PhoneCommunityQuery == null && PhoneGuild == null && PhoneGuildHouse == null && PhoneTrade == null && PhonePartySearch == null
+            && PhoneCommunity == null && PhoneCommunityQuery == null && PhoneGuild == null && PhoneGuildHouse == null && PhoneTokenPocket == null && PhoneTrade == null && PhonePartySearch == null
             && PhoneSystemMenu == null && PhoneRevival == null && !PhonePlainOpen && !PhoneProgressOpen) return;
         var screen = PhoneUi.ScreenOf(GetWindow());
         var layout = screen.Layout;
@@ -170,6 +170,7 @@ public partial class HudScene
         if (PhoneCommunity is { } community && layout != community.M.Screen.Layout) RelayoutPhoneCommunity();
         if (PhoneGuild is { } guild && layout != guild.M.Screen.Layout) RelayoutPhoneGuild();
         if (PhoneGuildHouse is { } house && layout != house.M.Screen.Layout) RelayoutPhoneGuildHouse();
+        if (PhoneTokenPocket is { } pocket && layout != pocket.M.Screen.Layout) RelayoutPhoneTokenPocket();
         if (PhoneSystemMenu is { } menu && layout != menu.M.Screen.Layout) RelayoutPhoneSystemMenu();
         if (PhoneRevival is { } revive && layout != revive.M.Screen.Layout) RelayoutPhoneRevival();
         if (PhoneCommunityQuery is { } question && layout != question.M.Screen.Layout) RelayoutPhoneCommunityQuery();

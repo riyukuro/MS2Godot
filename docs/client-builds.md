@@ -4,11 +4,13 @@ Test builds of the client for Linux, Windows and Android are GitHub pre-releases
 by `.github/workflows/client.yml`. Releases are never marked Latest: the engine release (`engine/release.txt`) keeps
 the Latest mark. Only the newest 5 are kept.
 
-Each release holds one archive per platform and `SHA256SUMS.txt`:
+Each release holds one archive per platform, two small scripts for the Android app, and `SHA256SUMS.txt`:
 
 - `MS2Godot-<commit>-linux-x86_64.tar.xz`
 - `MS2Godot-<commit>-windows-x86_64.zip`
 - `MS2Godot-<commit>-android-arm64.apk`, when it could be made ([android.md](android.md); the notes say when there is none)
+- `copy-game-files.bat` and `copy-game-files.sh` beside the APK: they copy your own game files onto the phone over a USB cable
+  ([android.md](android.md#put-it-on-the-phone-with-your-own-game-data))
 
 The rest of this page is about Linux and Windows unless it names Android.
 
@@ -181,10 +183,12 @@ notes say so. "Re-run failed jobs" cannot add an APK to a release that is out al
    changes that line too. The script gets apksigner by its own pinned hash, keeps the key in the runner's temp folder only
    while it signs, and stops when the result does not carry the release certificate.
 5. The release job checks the signed APK once more (`--package`) and leaves it out if it fails.
+6. `publish.sh` puts `tools/android/copy-game-files.bat` and `.sh` beside the APK (`package.py copy-scripts`), once
+   `package-check.py` passed them: line ends of their system, nothing fetched, nothing deleted.
 
 `package-check.py` allows what the engine's template, the .NET publish and the pack put into the APK, and nothing else: no
 desktop-only parts (the denoiser, the Satori GC, the page renderer), 64-bit ARM only, libraries that load on 16 KB pages and have no debug
-symbols, no folder of a developer's machine named in our own code, Android 10 or newer, not debuggable, only the permissions the client needs, the version of the commit, no signature before the sign job and the
+symbols, no folder of a developer's machine named in our own code, Android 10 or newer, not debuggable, only the permissions the client needs, the pinned `nif.xml` with its licence inside our own code, the version of the commit, no signature before the sign job and the
 release key's after it. A new permission or file goes on its list in the same commit.
 
 The engine workflow (`engine.yml`) builds the template in its own job. An engine release needs all three platforms; after a

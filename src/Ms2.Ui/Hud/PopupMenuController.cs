@@ -395,7 +395,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
             Trophy = proxy.AchievementCombat + proxy.AchievementAdventure + proxy.AchievementLifestyle,
             JobGroup = proxy.JobCode, JobCode = proxy.Job,              // the user block's two job ints: the group, then the code
         };
-        if (Buddies.FindBuddy(0, proxy.CharacterId, proxy.Name) is { } buddy) BuddyId = buddy.Id;
+        if (!IsGms2() && Buddies.FindBuddy(0, proxy.CharacterId, proxy.Name) is { } buddy) BuddyId = buddy.Id;
         int kind = proxy.CharacterId == SelfCharacterId ? 1 : 2;
         if (!Open(t, flags, kind)) ResetState();
     }
@@ -801,7 +801,7 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
         MenuKind = FieldPcMenuKind;                                     // m_110 = 10 (FUN_141a8ab90, :3778)
         this.entityKey = entityKey;
         AccountId = t.AccountId;                                        // m_a0 (:2010)
-        if (Buddies?.FindBuddy(0, t.CharacterId, t.Name) is { } buddy) BuddyId = buddy.Id;              // m_d0 (:2014-2017)
+        if (!IsGms2() && Buddies?.FindBuddy(0, t.CharacterId, t.Name) is { } buddy) BuddyId = buddy.Id;   // m_d0 (:2014-2017), which the global client leaves 0
         if (HomeBlocks?.FindByCharacterId(t.CharacterId) is { } home) HomeBlockId = home.Id;             // m_d8 (:2018-2020)
         t.Online = true;
         if (!Open(t, FieldPcFlags, kind)) ResetState();
@@ -1358,13 +1358,14 @@ public sealed class PopupMenuController : UiController, IMessageBoxListener
     /// <summary>
     /// FUN_141a83ed0 (:2816): with a buddy id (m_d0), the entry FindBuddy(m_d0, m_a8, m_90) gives its own id, and an add query
     /// (kind 1) for an entry whose request was received (FUN_1401cc5d0) shows the 0x623 box
-    /// (s_buddy_err_already_receive_from_this_char, FUN_140d73bc0) instead. Then UIMsg(query, kind, m_90, the buddy id and
+    /// (s_buddy_err_already_receive_from_this_char, FUN_140d73bc0) instead. The global client looks for the entry here in any
+    /// case, so one that came while the menu was open counts. Then UIMsg(query, kind, m_90, the buddy id and
     /// m_a8 as strings, FUN_140719530) to the 0x4e4e dialog's OnMessage.
     /// </summary>
     void QueryBuddy(int query, int kind, string name, long charId)
     {
         long buddyId = BuddyId;
-        if (buddyId != 0 && Buddies.FindBuddy(BuddyId, charId, name) is { } buddy)
+        if ((buddyId != 0 || IsGms2()) && Buddies.FindBuddy(BuddyId, charId, name) is { } buddy)
         {
             buddyId = buddy.Id;
             if (kind == 1 && buddy.Received)
