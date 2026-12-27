@@ -48,7 +48,7 @@ public sealed class PhoneAdventureLevelWindow : PhoneProgressWindow
         var content = ContentOf(path);
         var head = new PhonePart { Name = "level", Kind = PhoneKind.Panel, Look = PhoneLook.Card, Box = new PhoneRect(content.X, content.Y, content.W, M.S(150)) };
         int room = content.W - 4 * M.Gap;
-        Kit.Put(head, "Lv. " + Id(View.Level), M.S(46), PhoneKit.Gold, content.X + 2 * M.Gap, content.Y + M.S(44), room);
+        Kit.Put(head, View.LevelLine, M.S(46), PhoneKit.Gold, content.X + 2 * M.Gap, content.Y + M.S(44), room);
         path.Parts.Add(head);
         Gauge(path.Parts, "level", new PhoneRect(content.X + 2 * M.Gap, content.Y + M.S(84), room, M.S(46)), View.Part, (100 * View.Part).ToString("0.00", CultureInfo.InvariantCulture) + " %");
         int y = head.Box.Bottom + M.Gap;
@@ -109,6 +109,6 @@ public sealed class PhoneAdventureLevelWindow : PhoneProgressWindow
         int at = -1;
         for (int i = 0; i < View.Missions.Count; i++) if (View.Missions[i].Id == m.Id) at = i;
         string why = View.CanClaim(at) ? null : m.Ready ? T(WaitLabel) : PhoneMarkup.Text(m.Text);
-        l.Parts.Add(Kit.Button("claim " + key, box, T("$s_levelup_guide_receive_reward"), () => { for (int i = 0; i < View.Missions.Count; i++) if (View.Missions[i].Id == m.Id) { View.PickMission(i); break; } }, PhoneLook.Yellow, why, M.S(40)));
+        l.Parts.Add(Kit.Button("claim " + key, box, T(AdventureLevelWindow.ClaimLabel), () => { for (int i = 0; i < View.Missions.Count; i++) if (View.Missions[i].Id == m.Id) { View.PickMission(i); break; } }, PhoneLook.Yellow, why, M.S(40)));
     }
 }
