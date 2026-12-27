@@ -39,8 +39,9 @@ public class CreatePartDragTests
         public readonly List<(int Category, int Pose)> LoadPoses = new();
         public CreateLook Look => C.Look;
 
-        public Page(int gender = 1)
+        public Page(int gender = 1, bool drawn = false)
         {
+            var window = drawn ? new CreateWindowHost(C.Movie, C.Native = new CreateView(), static () => { }) : null;
             packsBySet.Value ??= TestData.Packs(DataSets.Dir());
             var packs = packsBySet.Value;
             srcBySet.Value ??= TestData.Movies(packs);
@@ -51,7 +52,7 @@ public class CreatePartDragTests
             C.PoseAsked += n => { if (C.State == 0) LoadPoses.Add((C.Category, n)); Poses.Add(n); };
             C.FaceAsked += () => Faced++;
             C.CreateRequested += Sent.Add;
-            var (rt, p) = srcBySet.Value.Open(C.Movie, r => r.Budget = 20_000_000);
+            var (rt, p) = drawn ? (window.Player.RT, window.Player) : srcBySet.Value.Open(C.Movie, r => r.Budget = 20_000_000);
             p.StageW = 1280; p.StageH = 720;
             p.Translate = k => k.TrimStart('$');
             var host = new UiHost(p, C, new UiModel(GameTables.Shared(packs, "en")));
@@ -124,6 +125,70 @@ public class CreatePartDragTests
         Assert.That(p.C.State, Is.EqualTo(1));
         Assert.That(p.C.SubmitName("Someone"), Is.True, "and it can be asked for again");
         Assert.That(p.Sent, Has.Count.EqualTo(2));
+    }
+
+    /// <summary>The same presses on the engine's page and in the movie: the request has the same bytes, with the looks, colours, places and
+    /// sizes the page shows.</summary>
+    [Test, GameData]
+    public void TheDrawnPageSendsWhatTheMovieSends([Values(0, 1)] int gender, [Values] bool random)
+    {
+        Page movie = new(1 - gender), drawn = new(1 - gender, drawn: true);
+        var v = drawn.C.Native;
+        void Told(string name, params object[] args) { movie.C.OnCallback(name, args); movie.C.Update(); drawn.C.Update(); Same(name + " " + string.Join(' ', args)); }
+        void Same(string step) => Assert.That(Bytes(drawn), Is.EqualTo(Bytes(movie)), "after " + step);
+        byte[] Bytes(Page p) { var w = new Maple2.PacketLib.Tools.ByteWriter(); p.Look.Packet("Someone", 7).Write(w); return w.ToArray(); }
+
+        Same("the opening");
+        v.PickGender(gender);
+        Told("onChangeGender", (double)gender);
+        for (int c = 0; c < CreateView.Categories; c++)
+        {
+            v.Open(c);
+            Told("onChangeCategory", 0.0, (double)c);
+            for (int i = 0; c != CreateView.Skin && i < v.Items.Count; i += 4)     // the skin's one item is hidden
+            {
+                v.Pick(i);
+                Told("onChangeItem", v.Items[i].Id.ToString());
+                Assert.That(drawn.Look.Items.Values, Does.Contain(v.Items[i].Id));
+                if (v.Colors.Count > 0)
+                {
+                    int color = (i + 3) % v.Colors.Count;
+                    v.PickColor(color);
+                    Told("onChangeColor", (double)color);
+                }
+                if (v.Custom is not { } custom) continue;
+                if (custom.Positions.Count > 1)
+                {
+                    int at = custom.Picked == 1 ? 0 : 1;
+                    v.Place(at);
+                    Told("onChangePosition", (double)at);
+                }
+                for (int s = 0; s < custom.Sizes.Count; s++)
+                {
+                    v.Size(s, 0.25);
+                    Told("onChangeSize", (double)custom.Sizes[s].Id, custom.Sizes[s].Current);
+                }
+                if (custom.Degree != null)
+                {
+                    v.Turn(0.4);
+                    Told("onChangeDegree", (double)custom.Degree);
+                }
+            }
+            if (c == CreateView.Skin)
+            {
+                Told("onChangeItem", CreateLook.SkinItem.ToString());      // the movie reports the hidden item as the category opens
+                v.PickColor(5);
+                Told("onChangeColor", 5.0);
+            }
+            if (!random || c != 3) continue;
+            foreach (var p in new[] { movie, drawn }) p.Look.Rng = new Random(11);     // the same dice
+            v.Random();
+            Told("onRandom", (double)v.Gender);
+        }
+        foreach (var p in new[] { movie, drawn }) Assert.That(p.C.SubmitName("Someone") && !p.C.SubmitName("Someone"), Is.True, "one request for one wish");
+        var sent = drawn.Sent.Single();
+        Assert.That((sent.Gender, sent.Name, (int)sent.JobGroup), Is.EqualTo(((byte)gender, "Someone", drawn.Look.JobCode)));
+        Assert.That(CreateCharacter.DecodeItems(sent.Items).Select(i => i.Id), Is.EquivalentTo(CreateCharacter.DecodeItems(movie.Sent.Single().Items).Select(i => i.Id)));
     }
 
     /// <summary>The global client names the slot (WriteItemInfo), and its movie finds the skin's cells and hidden row by it.</summary>
