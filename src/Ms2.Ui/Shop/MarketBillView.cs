@@ -151,6 +151,16 @@ public sealed class MarketBillView : WindowView
         }
     }
 
+    /// <summary>A window in the place of <paramref name="was"/> begins where that one stood: on its page, with what was written.</summary>
+    public void Resume((bool Gift, string Name, string Message) was)
+    {
+        if (name == null) return;
+        (name.text, message.text) = (was.Name ?? "", was.Message ?? "");
+        if (was.Gift && CanGift && !Gifting) Turn(true); else Moved(BillChange.Fields);
+    }
+    /// <summary>What <see cref="Resume"/> needs. To be read before the window goes.</summary>
+    public (bool Gift, string Name, string Message) Written => (Gifting, Name, Message);
+
     void FocusChanged(BillField f, bool on)
     {
         if (on ? Focused == f : Focused != f) return;

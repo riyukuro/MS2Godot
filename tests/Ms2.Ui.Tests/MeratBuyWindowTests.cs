@@ -10,12 +10,12 @@ namespace Ms2.Ui.Tests;
 /// <summary>Buying in the Meret Market as the engine draws it and on a phone's pages, over the real controllers of the market and of its
 /// bill: a press is at most one purchase, for the price that shows, whatever the server says or does not say.</summary>
 [DataFixture, NonParallelizable]
-public class MeratBuyWindowTests
+public partial class MeratBuyWindowTests
 {
     const long Now = 1_800_000_000;
     const int Item = 11300001, First = 500;
 
-    internal sealed class Rig
+    internal sealed partial class Rig
     {
         public readonly MeratMarketDialogController C;
         public readonly MeratHeldProducts Held = new();
@@ -34,7 +34,7 @@ public class MeratBuyWindowTests
         readonly PhoneScreen? screen;
         readonly double text;
 
-        public Rig(bool phone, Action<List<MeratPremiumProduct>> goods = null, PhoneScreen? screen = null, double text = 1, bool global = false)
+        public Rig(bool phone, Action<List<MeratPremiumProduct>> goods = null, PhoneScreen? screen = null, double text = 1, bool global = false, bool movie = false)
         {
             (this.screen, this.text) = (screen, text);
             Phone = phone;
@@ -62,11 +62,12 @@ public class MeratBuyWindowTests
             Held.ListsArrived += k => { if (!C.IsClosed) C.BuildItemList(k); };
             Held.SearchResultArrived += C.ShowSearchPage;
             Held.MyShopLoaded += () => { C.RefreshMyShopPage(); C.InitMarketData(); };
+            Held.SellerHistoryLoaded += C.OnSellerHistory;
             Held.BookMarksLoaded += C.UpdateSellerList;
             Held.BasketAdded += (e, i) => C.OnBasketAdded(e, i);
             Held.BasketRemoved += (k, i) => C.OnBasketRemoved(k, i);
             Held.BasketUpdated += (e, i) => C.OnBasketUpdated(e, i);
-            Market = new ProgressHand(C, model, phone, () => { var h = new MeratMarketWindowHost(C); return (h, h.Window); },
+            if (movie) Movie = Load(C); else Market = new ProgressHand(C, model, phone, () => { var h = new MeratMarketWindowHost(C); return (h, h.Window); },
                 kit => { var p = new PhoneMeratMarketWindow(kit); return (p, new PhoneMeratMarketHost(C, p)); }, screen, text) { Each = () => { if (!C.IsClosed) C.Tick(); } };
             Home();
         }
@@ -83,10 +84,11 @@ public class MeratBuyWindowTests
             foreach (var m in Goods)
                 b.Products.Add(new MeratProduct { Kind = 0, Key = new MeratKey(m.Id, 0), Premium = Product(m.Id, m.SalePrice) is var n && Copy(m, n) ? n : null });
             Held.Apply(b);
-            Market.Run(0.5);
+            Later();
             static bool Copy(MeratPremiumProduct m, MeratPremiumProduct n)
             {
                 (n.Price, n.SalePrice, n.EndDate, n.BuyLimit, n.BuyLimitMax, n.BuyCount, n.Giftable, n.Type) = (m.Price, m.SalePrice, m.EndDate, m.BuyLimit, m.BuyLimitMax, m.BuyCount, m.Giftable, m.Type);
+                (n.Currency, n.RandomSale, n.RandomRate, n.RandomCount, n.RandomSaleDay, n.Point) = (m.Currency, m.RandomSale, m.RandomRate, m.RandomCount, m.RandomSaleDay, m.Point);
                 n.Subs.AddRange(m.Subs);
                 return true;
             }
@@ -103,15 +105,17 @@ public class MeratBuyWindowTests
             };
             B.SetParam(p);
             var c = B;
+            if (Movie != null) { MovieBill = Load(c); return; }
             Bill = new ProgressHand(c, model, Phone, () => { var h = new MarketBillWindowHost(c); return (h, h.Window); },
                 kit => { var page = new PhoneMarketBillWindow(kit); return (page, new PhoneMarketBillHost(c, page)); }, screen, text);
         }
 
-        string Oid(int i) => MeratMarketRows.Key(new MeratKey(Goods[i].Id, 0));
+        public string Oid(int i) => MeratMarketRows.Key(new MeratKey(Goods[i].Id, 0));
 
         /// <summary>Presses the price of an offer, which opens its bill.</summary>
         public void Price(int i)
         {
+            if (Movie != null) { PressMovie(Offer(i), "m_buy"); return; }
             if (!Phone) { Market.Click(MeratSpot.Buy, i); return; }
             // the page of an offer that was looked at before is left first
             if (!Market.Has("offer " + Oid(i))) { Market.Page.Back(); Market.Run(0.5); }
@@ -121,7 +125,7 @@ public class MeratBuyWindowTests
         }
 
         /// <summary>Looks at the bill and presses "buy" on it, whether the bill is still there or not.</summary>
-        public void Buy() { Bill.Run(0.7); BuyAtOnce(); }
+        public void Buy() { if (Movie != null) { PressMovie(MovieBill.Entity, "m_btnBuy", MovieBill); return; } Bill.Run(0.7); BuyAtOnce(); }
         public void BuyAtOnce()
         {
             if (Bill.Page != null) Bill.Tap("buy"); else Bill.Click(BillSpot.Buy);
@@ -130,6 +134,7 @@ public class MeratBuyWindowTests
         /// <summary>Turns the bill to its gift page, writes a name and presses "give".</summary>
         public void Give(string name, string message = "")
         {
+            if (Movie != null) { GiveMovie(name, message); return; }
             if (!BillView.Gifting) { Bill.Run(0.7); if (Bill.Page != null) Bill.Tap("gift"); else Bill.Click(BillSpot.Gift); Bill.Run(0.5); }
             BillView.Of(BillField.Name).text = name;
             BillView.Of(BillField.Message).text = message;
@@ -148,7 +153,7 @@ public class MeratBuyWindowTests
         void Answer(byte[] b) { Purchases.OnAnswer(MeretMarketPacket.Read(new Maple2.PacketLib.Tools.ByteReader(b))); Later(); }
 
         /// <summary>Long enough after a press that the next one is none of a double one.</summary>
-        public void Later() { Market.Run(0.5); Bill?.Run(0.5); }
+        public void Later() { if (Movie != null) { Ticks(); return; } Market.Run(0.5); Bill?.Run(0.5); }
     }
 
     [Test, GameData]
@@ -444,6 +449,44 @@ public class MeratBuyWindowTests
         r.Home();
         r.Price(0); r.Buy(); r.Later();
         Assert.That((r.Sent.Count, r.Notices.LastOrDefault()), Is.EqualTo((1, "s_meratmarket_error_buying")), "the first one is still out");
+    }
+
+    /// <summary>The bill is laid out again while a gift is written: it stands on the same page with the same texts, and gives to that name.</summary>
+    [Test, GameData]
+    public void AGiftInWritingOutlivesAnotherForm([Values] bool phone, [Values] bool to)
+    {
+        var r = new Rig(phone);
+        r.Price(1);
+        r.Bill.Run(0.7);
+        r.BillView.PickGift();
+        r.Bill.Run(0.5);
+        r.BillView.Of(BillField.Name).text = "Friend";
+        r.BillView.Of(BillField.Message).text = "for you";
+        string sums = r.BillView.Fees;
+        var was = r.BillView.Written;
+        r.Phone = to;
+        r.Bill.Switch(to);
+        r.BillView.Resume(was);
+        Assert.That((r.BillView.Gifting, r.BillView.Name, r.BillView.Message, r.BillView.Fees), Is.EqualTo((true, "Friend", "for you", sums)));
+        Assert.That(r.BillView.Waits, Is.True, "its buttons wait as a new bill's do");
+        r.Bill.Run(0.7);
+        if (to) r.Bill.Tap("give"); else r.Bill.Click(BillSpot.Give);
+        r.Say(0);
+        Assert.That(r.Sent.Select(b => (b.PremiumId, b.Price, b.Gift, b.Receiver, b.Message)), Is.EqualTo(new[] { (First + 1, 200L, 1, "Friend", "for you") }));
+    }
+
+    /// <summary>The page for oneself stays the page for oneself.</summary>
+    [Test, GameData]
+    public void ABillOfOnesOwnStaysOne([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Price(1);
+        var was = r.BillView.Written;
+        r.Bill.Switch(phone);
+        r.BillView.Resume(was);
+        Assert.That(r.BillView.Gifting, Is.False);
+        r.Buy();
+        Assert.That(r.Sent.Select(b => (b.PremiumId, b.Price, b.Gift)), Is.EqualTo(new[] { (First + 1, 200L, 0) }));
     }
 
     // ---- gifts
