@@ -164,9 +164,7 @@ public class NativeStanceBarTests
         var bar = r.C.Bar;
         Assert.That((bar.Showing, bar.Share), Is.EqualTo((true, 0d)), "an empty gauge stays until the stance ends");
         bar.TakeMarks();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int f = 0; f < 200; f++) { r.Now += 1000.0 / 60; r.C.Process(); }
-        long made = GC.GetAllocatedBytesForCurrentThread() - before;
+        long made = Alloc.Least(() => { for (int f = 0; f < 200; f++) { r.Now += 1000.0 / 60; r.C.Process(); } });
         Assert.That((bar.Marked, made), Is.EqualTo((NativeStanceBar.Marks.None, 0L)));
     }
 
