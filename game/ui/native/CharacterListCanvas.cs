@@ -75,6 +75,10 @@ public sealed partial class CharacterListCanvas : PlacedCanvas
         return GetGlobalTransformWithCanvas() * At(l.X + l.Width / 2, l.YOf(row) + CharacterListWindow.RowHeight / 2.0);
     }
 
+    /// <summary>The point of the screen on the picked row's arrow, for scripted clicks; null where it cannot be pressed.</summary>
+    internal Vector2? ArrowPoint(bool down) => win.PlaceOf(new((int)(down ? CharacterListSpot.MoveDown : CharacterListSpot.MoveUp), 0)) is { Off: false } p
+        ? GetGlobalTransformWithCanvas() * At(p.X + p.Width / 2, p.Y + p.Height / 2) : null;
+
     protected override string BarOf(int list) => Bar;
     protected override bool HasLight => false;
 

@@ -158,6 +158,9 @@ public partial class CharacterListScene : LobbyFieldScene, ILanguageScene
         return UiScale.MovieOrigin + new Vector2((float)(b.X + b.W / 2), (float)(b.Y + b.H / 2)) * UiScale.For(GetViewport().GetVisibleRect().Size);
     }
 
+    /// <summary>The window point on the picked row's arrow in the list drawn by the engine, for a scripted click; null where it cannot be pressed.</summary>
+    internal Vector2? ArrowPoint(bool down) => (dialog?.View?.Native as Native.CharacterListCanvas)?.ArrowPoint(down);
+
     /// <summary>The movie's OnGameStart for character <paramref name="sn"/>, as its Start button sends it (clickStart), for scripted
     /// runs: also while a selection is being handled, when the movie's own button takes no mouse. False while the scene has no
     /// dialog yet (its field still loading).</summary>
