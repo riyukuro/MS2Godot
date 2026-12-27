@@ -29,7 +29,7 @@ public sealed partial class CreateCanvas : PlacedCanvas
     const double SheetOver = 7.6;
     /// <summary>The word on the free place against its text field, measured on the movie: 13 for 14.</summary>
     const float FreeSize = 13f / 14;
-    const float ServerSize = 40, FilmRim = 2, PlaceIconWidth = 48, PlaceIconHeight = 50;
+    const float ServerSize = 40, FilmRim = 2, PlaceIconWidth = 48, PlaceIconHeight = 48;
 
     readonly CreateWindow win;
     readonly WindowFilm film;
