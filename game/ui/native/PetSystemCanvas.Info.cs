@@ -10,7 +10,7 @@ public sealed partial class PetSystemCanvas
 {
     const string Info = "uipetsystemdialog_petinfo", Basic = "uipetsystemdialog_basic", Preview = "uipetsystemdialog_preview", Values = "uipetsystemdialog_option",
         Skills = "uipetsystemdialog_skill", Row = "uipetsystemdialog_renderer", RowIconGround = "uipetsystemdialog_skillslot", RowButton = "uipetsystemdialog_btn_opt_pet",
-        Inventory = "uipetsystemdialog_inventory", NoBag = "uipetsystemdialog_bg", Way = "uipetsystemdialog_gaugebar", Grade = "PetGrade", NameButton = "export_btn_type_d_a", Written = "m_textField";
+        Inventory = "uipetsystemdialog_inventory", NoBag = "uipetsystemdialog_bg", Way = "uipetsystemdialog_gaugebar", Grade = "PetGrade", NameButton = "export_btn_type_d_a", Written = "m_textField", EmptySign = "m_slotBg";
     /// <summary>The page's frames without a pet and with one; the last frame of the exp bar.</summary>
     const int Alone = 0, Along = 10, Full = 59;
     const double NameWide = 74, NameHigh = 29;
@@ -28,7 +28,7 @@ public sealed partial class PetSystemCanvas
     {
         PageOf(p, Alone); PageOf(p, Along); Part(p, Dialog);
         foreach (string s in new[] { Basic, Values, Skills, Row, Inventory, NoBag, RowIconGround }) Part(p, s);
-        Text(p, Basic, "m_name"); Text(p, Basic, "m_level"); Text(p, Values, Written); Text(p, Row, "m_name"); Text(p, Inventory, "m_slotUseCount"); Text(p, NoBag, TextField); Text(p, Way, Written);
+        Text(p, Basic, EmptySign); Text(p, Basic, "m_name"); Text(p, Basic, "m_level"); Text(p, Values, Written); Text(p, Row, "m_name"); Text(p, Inventory, "m_slotUseCount"); Text(p, NoBag, TextField); Text(p, Way, Written);
         for (int i = 0; i < 7; i++) Back(p, i);
         p.Part(Preview, "hints", petHints, 0, Transform2D.Identity);
         for (int i = 0; i < 6; i++) p.Get(Grade, p.FrameOf(Grade, "_" + i.ToString(CultureInfo.InvariantCulture)));
@@ -37,8 +37,8 @@ public sealed partial class PetSystemCanvas
         AskStretched(p, NameButton, PetSystemWindow.RenameWidth / NameWide, PetSystemWindow.RenameHeight / NameHigh);
     }
 
-    /// <summary>The frame of the ground behind the pet: that of the grade, and the one with the sign without a pet.</summary>
-    static int PreviewFrame(int grade) => grade switch { 0 => Full, 1 => 0, _ => 10 * (grade - 1) - 1 };
+    /// <summary>The frame of the ground behind the pet: that of the grade, without a pet the plain one.</summary>
+    static int PreviewFrame(int grade) => grade < 2 ? 0 : 10 * (grade - 1) - 1;
 
     void Words(DrawLayer l, NativePicture p, Vector2 at)
     {
@@ -52,14 +52,14 @@ public sealed partial class PetSystemCanvas
         var info = view.Info;
         Whole(back, PageOf(pics, info.Has ? Along : Alone), Vector2.Zero);
         DrawPetGround(back);
-        if (!info.Has) return;
         var basic = pics.PlaceOf(Info, "m_basic") ?? At(22, 114);
         Whole(back, Part(pics, Basic), basic);
         GroundSlot(At(PetSystemWindow.SlotX, PetSystemWindow.SlotY), PetSystemWindow.SlotSize, view, info.Slot?.Slot);
-        DrawRich(back, Named(Text(pics, Basic, "m_name"), "m_name"), info.Name, basic, middle: true, shrinks: true);
-        DrawGrade(back, info, basic + (pics.PlaceOf(Basic, "m_rank") ?? At(83, 67)));
         var bar = basic + (pics.PlaceOf(Basic, "m_expBar") ?? At(0, 103));
         DrawPicture(back, Part(pics, Way, info.Top ? Full : Math.Clamp((int)Math.Round(info.ExpPart * Full), 0, Full)), bar);
+        if (!info.Has) { DrawPicture(front, Text(pics, Basic, EmptySign), basic); return; }
+        DrawRich(back, Named(Text(pics, Basic, "m_name"), "m_name"), info.Name, basic, shrinks: true);
+        DrawGrade(back, info, basic + (pics.PlaceOf(Basic, "m_rank") ?? At(83, 67)));
         DrawText(back, Named(Text(pics, Way, Written), Written), info.ExpText, bar);
         Whole(back, Part(pics, Values), At(333, 124));
         Whole(back, Part(pics, Skills), At(609, 120));
@@ -73,12 +73,12 @@ public sealed partial class PetSystemCanvas
         DrawText(back, Named(Text(pics, Inventory, "m_slotUseCount"), "m_slotUseCount"), info.Count, At(311, 419));
     }
 
-    /// <summary>The sign beside the slot: the grade of the pet with the name of the grade, or with its level.</summary>
+    /// <summary>The sign beside the slot: the grade of the pet with the level of a pet that fights.</summary>
     void DrawGrade(DrawLayer l, PetInfoLook info, Vector2 at)
     {
         var p = pics.Get(Grade, pics.FrameOf(Grade, "_" + info.Rank.ToString(CultureInfo.InvariantCulture)));
         DrawPicture(l, p, at);
-        if (p.Texts.Count > 0) DrawText(l, p.Texts[0], info.Level.Length > 0 ? info.Level : assets.Str(p.Texts[0].Initial), at);
+        if (p.Texts.Count > 0 && info.Level.Length > 0) DrawText(l, p.Texts[0], info.Level, at);
     }
 
     Face? InfoFace(in Place p) => (PetSpot)p.Part switch
@@ -94,10 +94,13 @@ public sealed partial class PetSystemCanvas
         {
             case 0:
                 var t = Named(Text(pics, Values, Written), Written);
+                t = t with { Style = t.Style.Wrapped() };
                 var block = BlockOf(t, view.Info.Options);
-                // a line longer than the field makes them all smaller: its end holds the numbers
-                float size = Math.Min(1, (t.Rect.Size.X - 4) / Math.Max(1, block.Width)), high = block.Height * size + 4;
-                DrawBlock(v.Over, Taller(t, high - t.Rect.Size.Y), block, -t.Rect.Position - new Vector2(0, (1 - size) / 2 * block.Height), size: size);
+                float high = block.Height + 4;
+                var top = -t.Rect.Position;
+                // the word for a pet without values stands in the middle
+                if (view.Info.Bare) top.X += Math.Max(0, (t.Rect.Size.X - 4 - block.Width) / 2);
+                DrawBlock(v.Over, Taller(t, high - t.Rect.Size.Y), block, top);
                 win.SetOptions(high);
                 break;
             case 1 when index < view.Info.Talents.Count:

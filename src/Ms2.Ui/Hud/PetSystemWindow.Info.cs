@@ -55,9 +55,9 @@ public sealed partial class PetSystemWindow
     {
         Put(into, PetSpot.Pet, 0, PetX, PetY, PetWidth, PetHeight);
         var info = View.Info;
+        Put(into, PetSpot.Rename, 0, RenameX, RenameY, RenameWidth, RenameHeight, 0, !info.CanRename);
         if (!info.Has) return;
         Put(into, PetSpot.Slot, 0, SlotX, SlotY, SlotSize, SlotSize, Uid(info.Slot));
-        Put(into, PetSpot.Rename, 0, RenameX, RenameY, RenameWidth, RenameHeight, 0, !info.CanRename);
         into.Begin(1);
         for (int i = 0; i < info.Talents.Count; i++)
         {

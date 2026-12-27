@@ -47,7 +47,7 @@ public sealed partial class PetSystemCanvas
         {
             Whole(back, Part(pics, evolving ? EvolveBoard : ComposeBoard), board);
             Hold(back, PetSystemWindow.AloneX, PetSystemWindow.AloneY);
-            DrawPicture(back, Filling(pics, 0), board + (pics.PlaceOf(evolving ? EvolveBoard : ComposeBoard, evolving ? "m_pointBar" : "m_expBar") ?? Vector2.Zero));
+            GroundSlot(At(PetSystemWindow.AloneX, PetSystemWindow.AloneY), PetSystemWindow.SlotSize, view, null);
             return;
         }
         var (x, y) = win.TargetAt;
@@ -104,8 +104,8 @@ public sealed partial class PetSystemCanvas
     void Say(DrawLayer l, string symbol, string part, int frame, string text)
     {
         foreach (var t in Text(pics, symbol, part, frame).Texts)
-            if (t.Name is null or "") DrawText(l, t, assets.Str(t.Initial), board);
-            else DrawRich(l, t, text, board, shrinks: part != "m_cost");
+            if (t.Name is null or "") DrawText(l, t.Inside, assets.Str(t.Initial), board);
+            else DrawRich(l, t.Inside, text, board, shrinks: part != "m_cost");
     }
 
     void DrawLevel(DrawLayer l, PetWorkLook w, Vector2 at)

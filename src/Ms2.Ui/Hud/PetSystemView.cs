@@ -27,6 +27,8 @@ public sealed record PetInfoLook(bool Has)
     /// <summary>The exp bar is full because the pet cannot get further, with the movie's own word on it.</summary>
     public bool Top;
     public bool CanRename, HasBag;
+    /// <summary>The pet has no values: <see cref="Options"/> is the word for that.</summary>
+    public bool Bare;
     public PetCell Slot;
     public IReadOnlyList<PetTalent> Talents = [];
     public IReadOnlyList<PetCell> Bag = [];

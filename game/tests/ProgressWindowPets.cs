@@ -93,11 +93,14 @@ class PetCase : TableCase
         D.Call("ShowPetSystem", c);
     }
 
+    /// <summary>How many pages the window has tabs for.</summary>
+    protected virtual int PageCount => 5;
+
     public override async Task Pictures()
     {
         await D.Look("info", aside: true);
         if (ProgressWindowCheck.Phone) return;       // the places pressed below are those of the desktop's window
-        if (C.Native == null) { Tree(); Godot.GD.Print(new Ms2.Ui.Items.ItemTooltip(C.Model, 0).OptionDescription(Bag[Out]).Replace("\n", "|")); }
+        if (C.Native == null && !ProgressWindowCheck.Beside) { Tree(); Godot.GD.Print(new Ms2.Ui.Items.ItemTooltip(C.Model, 0).OptionDescription(Bag[Out]).Replace("\n", "|")); }
         Out = Carrier;
         C.NotifyPage(1);
         await D.Seconds(1);
@@ -105,14 +108,15 @@ class PetCase : TableCase
         Out = 0;
         C.NotifyPage(2);
         await D.Seconds(1);
-        await D.Look("none", aside: true);
+        // another player's page is never open without a pet: the movie keeps parts of the last one there
+        if (!ProgressWindowCheck.Beside || PageCount > 1) await D.Look("none", aside: true);
         Out = First;
         C.NotifyPage(1);
         await D.Seconds(1);
         // the remaking last: it lets nothing be pressed until the server has answered
         foreach (int i in new[] { 1, 2, 4, 3 })
         {
-            if (C.Native is { Tabs: var tabs } && i >= tabs.Count) return;
+            if (i >= PageCount) return;
             await D.On(72 + 121 * i, 80, true);
             await D.Seconds(1);
             await D.Look("page" + i, aside: true);
@@ -146,6 +150,8 @@ class PetCase : TableCase
         await D.Look("page" + i + "-food", aside: true);
         if (i != 3) await Press(18 + 72 + 30, i == 1 ? 390 : 417, "a chosen one");
         if (C.Current is PetRemakeOptionPage talents) { await Talents(talents, Press); return; }
+        // the original sends at once and asks nothing: from here on the two have different steps
+        if (ProgressWindowCheck.Beside) return;
         if (C.Native == null) { Tree(); return; }
         // the button shows what would go first; a no leaves everything, a yes sends once
         await Press(203 + 84, 592, "the button");
@@ -165,13 +171,17 @@ class PetCase : TableCase
     async Task Talents(PetRemakeOptionPage page, Func<double, double, string, Task> press)
     {
         double Lock(int i) => (D.Window is PetSystemWindow w ? w.LockTop(i) : PetSystemWindow.LockY[i]) + 11;
-        await press(101, Lock(0), "the first lock");
-        await press(101, Lock(1), "the second lock");
-        await D.Look("page3-refused", aside: true);
-        await D.Press(Godot.Key.Escape);
-        await D.Seconds(0.2);
-        await D.Look("page3-locked", aside: true);
-        if (C.Native != null)
+        // one version has no locks
+        if (C.Model.IsFeatureEnabled(PetRemakeOptionPage.LockFeature))
+        {
+            await press(101, Lock(0), "the first lock");
+            await press(101, Lock(1), "the second lock");
+            if (!ProgressWindowCheck.Beside) await D.Look("page3-refused", aside: true);      // the box is the game's, not this window's
+            await D.Press(Godot.Key.Escape);
+            await D.Seconds(0.2);
+            await D.Look("page3-locked", aside: true);
+        }
+        if (C.Native != null && !ProgressWindowCheck.Beside)
         {
             await press(287, 592, "the button");
             await D.Look("page3-ask", aside: true);
@@ -309,6 +319,7 @@ sealed class OtherPetCase : PetCase
 {
     public override string MovieField => "otherPetMovie";
     public override string ControllerField => "otherPet";
+    protected override int PageCount => 1;
     public override void Open()
     {
         var c = new OtherPetSystemDialogController();

@@ -68,7 +68,7 @@ sealed class LockCase : TableCase
         Choose(3);
         await D.Seconds(0.3);
         await D.Look("three");
-        if (C.Native != null || ProgressWindowCheck.Phone) return;
+        if (!D.WalksAlong || ProgressWindowCheck.Phone) return;
         await D.On(195, 68, true);
         await D.Seconds(0.3);
         await D.Look("unlock");

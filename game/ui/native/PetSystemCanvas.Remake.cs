@@ -8,9 +8,9 @@ public sealed partial class PetSystemCanvas
 {
     const string Remake = "uipetsystemdialog_petremakeoption", RemakeCards = "uipetsystemdialog_petremakeoption_card", RemakeFood = "uipetsystemdialog_petremakeoption_ingredient",
         RemakeBoard = "uipetsystemdialog_petremakeoption_board", RemakeStat = "uipetsystemdialog_petremakeoption_curstat", RemakeChoice = "uipetsystemdialog_petremakeoption_resultstat",
-        PriceSlot = "uipetsystemdialog_slot_ingredient", LockButton = "uipetsystemdialog_btn_unlock";
-    /// <summary>The frames of the board: a pet picked, and the old and new talents side by side.</summary>
-    const int RemakePicked = 29, RemakeResult = 44;
+        PriceSlot = "uipetsystemdialog_slot_ingredient", LockButton = "uipetsystemdialog_btn_unlock", FoodLine = "m_optionLockIngredientLine";
+    /// <summary>The frames of the board: a pet picked, the old and new talents side by side, and the ones that were chosen.</summary>
+    const int RemakePicked = 29, RemakeResult = 44, RemakeChosen = 55;
     const string RemakeLight = RemakeBoard + "/m_eff1";
     static readonly Vector2 remakeBoard = new(57, 221);
     static readonly string[] remakeTexts = ["m_itemName", "m_remakeCount"];
@@ -19,8 +19,8 @@ public sealed partial class PetSystemCanvas
     {
         AskCommon(p, DarkBar, PetSystemWindow.DarkWide, PetSystemWindow.PetsBarHeight - 2 * PetSystemWindow.DarkArrow, PetSystemWindow.LocksBarHeight - 2 * PetSystemWindow.DarkArrow);
         foreach (string s in new[] { Remake, RemakeCards, RemakeFood, RemakeBoard, RemakeStat, PriceSlot }) Part(p, s);
-        Part(p, RemakeBoard, RemakeResult);
-        foreach (string s in remakeTexts) Text(p, RemakeBoard, s, RemakePicked);
+        Part(p, RemakeBoard, RemakeResult); Text(p, Remake, FoodLine);
+        foreach (string s in remakeTexts) { Text(p, RemakeBoard, s, RemakePicked); Text(p, RemakeBoard, s, RemakeChosen); }
         if (p.PlaceAt(RemakeBoard, "m_remakeFee", RemakePicked) != null) Text(p, RemakeBoard, "m_remakeFee", RemakePicked);   // the global version has no fee
         Text(p, RemakeBoard, "m_saleDesc", RemakePicked);
         Text(p, RemakeStat, "m_stat"); Text(p, RemakeStat, "m_title");
@@ -34,10 +34,14 @@ public sealed partial class PetSystemCanvas
         var r = view.Remake;
         Whole(back, Part(pics, Remake), Vector2.Zero);
         Whole(back, Part(pics, RemakeCards), At(566, 128));
-        if (r.HasFood) Whole(back, Part(pics, RemakeFood), At(566, 445.8));
+        if (r.HasFood)
+        {
+            DrawPicture(back, Text(pics, Remake, FoodLine), Vector2.Zero);
+            Whole(back, Part(pics, RemakeFood), At(566, 445.8));
+        }
         var (x, y) = win.RemakeTargetAt;
         Hold(back, x, y);
-        if (r.Target?.Slot is { } pet) GroundSlot(At(x, y), PetSystemWindow.SlotSize, view, pet);
+        GroundSlot(At(x, y), PetSystemWindow.SlotSize, view, r.Target?.Slot);
         if (r.Phase == PetRemakeLook.Nothing) { Whole(back, Part(pics, RemakeBoard), remakeBoard); return; }
         Line(back, "m_itemName", r.Name);
         Line(back, "m_remakeCount", r.Count);
@@ -55,7 +59,7 @@ public sealed partial class PetSystemCanvas
             Line(back, "m_remakeFee", r.Fee);
             Line(back, "m_saleDesc", r.Sale);
         }
-        var stat = remakeBoard + (pics.PlaceAt(RemakeBoard, "m_currentOption", RemakePicked)?.At.Origin ?? Vector2.Zero);
+        var stat = remakeBoard + (pics.PlaceAt(RemakeBoard, "m_currentOption", BoardFrame)?.At.Origin ?? Vector2.Zero);
         DrawPicture(back, Part(pics, RemakeStat), stat);
         DrawText(back, Named(Text(pics, RemakeStat, "m_title"), "m_title"), assets.Str(r.Phase == PetRemakeLook.Chosen ? "$s_petsystem_remakeoption_final_randomoption" : "$s_petsystem_remakeoption_cur_randomoption"), stat);
         var values = Named(Text(pics, RemakeStat, "m_stat"), "m_stat");
@@ -63,10 +67,12 @@ public sealed partial class PetSystemCanvas
         win.TalentsDrawn(stat.Y + values.Rect.Position.Y + first, LargeText ? step : 0);
     }
 
+    int BoardFrame => view.Remake.Phase == PetRemakeLook.Chosen ? RemakeChosen : RemakePicked;
+
     void Line(DrawLayer l, string part, string text)
     {
         if (text.Length == 0) return;
-        foreach (var t in Text(pics, RemakeBoard, part, RemakePicked).Texts) DrawRich(l, t, text, remakeBoard, shrinks: true);
+        foreach (var t in Text(pics, RemakeBoard, part, BoardFrame).Texts) DrawRich(l, t.Inside, text, remakeBoard, shrinks: true);
     }
 
     /// <summary>The talents to choose between, over the two buttons.</summary>

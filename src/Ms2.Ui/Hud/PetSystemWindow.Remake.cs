@@ -7,7 +7,7 @@ public sealed partial class PetSystemWindow
     /// <summary>Its two dark bars: four rows of pets, two of lock items.</summary>
     public const double PetsBarHeight = 249, LocksBarHeight = 123;
     const double LocksY = 479.8;
-    public const double RemakeX = 256.5, RemakeY = 155, RemakeAloneY = 240, PriceX = 157, PriceY = 277, PriceStep = 100,
+    public const double RemakeX = 256.5, RemakeY = 155, RemakeAloneY = 240, RemakeChosenY = 244, PriceX = 157, PriceY = 277, PriceStep = 100,
         LockX = 90, LockSize = 22, OldY = 302, NewY = 431, ChoiceX = 62, ChoiceWidth = 452, ChoiceHeight = 128;
     /// <summary>The tops of the locks, each beside its line.</summary>
     public static readonly double[] LockY = [432, 454, 477, 500];
@@ -25,7 +25,7 @@ public sealed partial class PetSystemWindow
     }
 
     bool RemakePage => Page == PetRemakeOptionPage.Frame;
-    public (double X, double Y) RemakeTargetAt => (RemakeX, View.Remake.Phase == PetRemakeLook.Nothing ? RemakeAloneY : RemakeY);
+    public (double X, double Y) RemakeTargetAt => (RemakeX, View.Remake.Phase switch { PetRemakeLook.Nothing => RemakeAloneY, PetRemakeLook.Chosen => RemakeChosenY, _ => RemakeY });
 
     void RemakeLists()
     {

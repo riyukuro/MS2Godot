@@ -413,6 +413,7 @@ public class PetSystemWindowTests
         r.Submit(2);
         Assert.That(r.Sent, Has.Count.EqualTo(1 + told), "one answer, and the second press starts nothing");
         Assert.That(r.View.Remake.Phase, Is.EqualTo(PetRemakeLook.Chosen), "what was chosen stays to be read");
+        if (!r.Phone) Assert.That(((PetSystemWindow)r.Hand.Pc).RemakeTargetAt.Y, Is.EqualTo(PetSystemWindow.RemakeChosenY), "the pet stands lower over its new talents");
         Assert.That(r.View.Remake.OptionCount, Is.EqualTo(2), "with its number of lines");
         r.Run(1);
         r.Submit();
@@ -559,6 +560,11 @@ public class PetSystemWindowTests
         Assert.That(r.View.Info.Has, Is.True);
         r.Hand.Redraws("the pet went", () => { r.Summon = 0; r.Bag.ResetSlots(0); r.C.NotifyPage(2); });
         Assert.That((r.View.Info.Has, r.View.Info.CanRename, Rig.Filled(r.View.Info.Bag)), Is.EqualTo((false, false, 0)));
+        if (!r.Phone)
+        {
+            Assert.That(r.Hand.Pc.PlaceOf(new((int)PetSpot.Rename, 0)), Is.Not.Null, "the button for the name stays to be seen");
+            Assert.That(r.Hand.Lit(PetSpot.Rename), Is.False);
+        }
         r.Run(1);
         Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 0)));
         r.Show(PetComposePage.Frame);

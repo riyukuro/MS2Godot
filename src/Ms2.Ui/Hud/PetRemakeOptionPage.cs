@@ -881,7 +881,7 @@ public sealed class PetRemakeOptionPage : PetSystemTab
         {
             c.ReleaseBag(TargetBag, false);
             c.CreateBag(TargetBag, false, new[] { (uidPet, 1) });
-            look = look with { Mark = cards.IndexOf(uidPet), Target = c.NativeCards(TargetBag)[0], Name = state < 5 ? Tip.Name(item) : ColoredName(item) };
+            look = look with { Mark = cards.IndexOf(uidPet), Target = c.NativeCards(TargetBag)[0], Name = Tip.Name(item) };
             if (state == 4 && shown)
                 look = look with
                 {

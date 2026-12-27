@@ -801,6 +801,7 @@ public sealed class PetInfoPage : PetSystemTab
             HasBag = bag,
             NoBag = bag ? "" : c.Own ? c.T("s_pet_not_inventory") : slots > 0 ? ClientFormat.Format(c.T("s_pet_otherpet_inventory"), slots) : c.T("s_pet_otherpet_not_inventory"),
             Slot = new(c.SlotBinding),
+            RenameLabel = c.T("s_pet_change_name"),
         };
         if (has)
         {
@@ -813,7 +814,7 @@ public sealed class PetInfoPage : PetSystemTab
             look.Rank = pet.Rarity;
             look.Level = row.Type == 1 ? ClientFormat.Format(c.T("s_word_petlevel"), level) : "";
             look.CanRename = c.Own;
-            look.RenameLabel = c.T("s_pet_change_name");
+            look.Bare = options.Length == 0;
             look.Options = options.Length > 0 ? PetSystemView.OneColour(options) : c.T("s_word_not_option");
             look.Top = level >= t.PetMaxLevel;
             if (!look.Top)
