@@ -575,6 +575,29 @@ public class PetSystemWindowTests
 
     [GameData]
     [Test]
+    public void AListThatFitsHasNothingToScroll()
+    {
+        var r = new Rig(BoardLook.Desktop);
+        var window = new PetSystemWindowHost(r.C).Window;
+        foreach (var (slots, last) in new[] { (8, 0), (14, 0), (16, 0), (17, 63), (28, 126) })
+        {
+            r.Bag.ResetSlots(slots);
+            Assert.That(window.Bag.Bar.Last, Is.EqualTo(last), $"{slots} slots");
+        }
+        r.Show(PetCollectPage.Frame);
+        bool fits = false, more = false;
+        for (int i = 0; i < window.View.Album.Count; i++)
+        {
+            window.View.PickGroup(i);
+            int rows = (window.View.GroupPets.Count + PetSystemWindow.KindsInRow - 1) / PetSystemWindow.KindsInRow;
+            Assert.That(window.Kinds.Bar.Last, Is.EqualTo(Math.Max(0, rows - 5) * (int)PetSystemWindow.KindStep), $"group {i} with {rows} rows");
+            if (rows <= 5) fits = true; else more = true;
+        }
+        Assert.That((fits, more), Is.EqualTo((true, true)));
+    }
+
+    [GameData]
+    [Test]
     public void ABagThatComesAfterThePetsInfoIsShown([ValueSource(nameof(Looks))] BoardLook look)
     {
         var r = new Rig(look);

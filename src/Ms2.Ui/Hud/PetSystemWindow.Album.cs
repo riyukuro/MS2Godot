@@ -20,7 +20,7 @@ public sealed partial class PetSystemWindow
     void MovedAlbum(bool turned)
     {
         Fill(Groups, View.Album.Count, GroupHigh);
-        Fill(Kinds, (View.GroupPets.Count + KindsInRow - 1) / KindsInRow, KindStep);
+        Fill(Kinds, (View.GroupPets.Count + KindsInRow - 1) / KindsInRow, KindStep, KindSize);
         if (turned || group != View.Group) Kinds.Bar.MoveTo(0);
         if (group != View.Group) Groups.Show(View.Group, GroupHigh);
         group = View.Group;

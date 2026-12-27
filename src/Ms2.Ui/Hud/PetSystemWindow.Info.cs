@@ -32,13 +32,14 @@ public sealed partial class PetSystemWindow
         if (!info.Has) { Options.Hide(); Talents.Hide(); Bag.Hide(); options = null; cooling = false; return; }
         if (turned || options != info.Options || Options.Hidden) { options = info.Options; Options.SetRows(1, OptionHeight); if (turned) Options.Bar.MoveTo(0); }
         Fill(Talents, info.Talents.Count, TalentHigh);
-        if (info.HasBag) Fill(Bag, (info.Bag.Count + BagInRow - 1) / BagInRow, CellStep); else Bag.Hide();
+        if (info.HasBag) Fill(Bag, (info.Bag.Count + BagInRow - 1) / BagInRow, CellStep, SlotSize); else Bag.Hide();
         cooling = info.Bag.Any(static c => c.Remain > 0);
     }
 
-    static void Fill(RowList list, int rows, double high)
+    /// <summary><paramref name="last"/>: how high the last row is where the space under it does not count.</summary>
+    static void Fill(RowList list, int rows, double high, double last = 0)
     {
-        if (list.Count != rows || list.Hidden) list.SetRows(rows, high);
+        if (list.Count != rows || list.Hidden) list.SetRows(rows, high, end: last > 0 ? last - high : 0);
         list.MarkAll();
     }
 

@@ -105,6 +105,16 @@ class PetCase : TableCase
         C.NotifyPage(1);
         await D.Seconds(1);
         await D.Look("carrier", aside: true);
+        if (ProgressWindowCheck.Beside)
+        {
+            // as many slots as show at once: nothing to scroll
+            int all = own.SlotCount;
+            own.ResetSlots(14);
+            C.NotifyPage(1);
+            await D.Seconds(1);
+            await D.Look("carrier-small", aside: true);
+            own.ResetSlots(all);
+        }
         Out = 0;
         C.NotifyPage(2);
         await D.Seconds(1);
@@ -121,6 +131,25 @@ class PetCase : TableCase
             await D.Seconds(1);
             await D.Look("page" + i, aside: true);
             if (i != 4) await Movie(i);
+            else if (ProgressWindowCheck.Beside) await SmallGroups();
+        }
+    }
+
+    /// <summary>The groups of the album whose pets fit, the largest of them and one that is just too large.</summary>
+    async Task SmallGroups()
+    {
+        int[] sizes = [.. Tables.Pets.Collect.GroupPets.OrderBy(k => k.Key).Select(k => k.Value.Count).Take(16)];
+        Godot.GD.Print($"   groups of the album: {string.Join(' ', sizes)}");
+        int fits = -1, over = -1;
+        for (int k = 0; k < sizes.Length; k++)
+            if (sizes[k] <= 25) { if (fits < 0 || sizes[k] > sizes[fits]) fits = k; }
+            else if (over < 0 || sizes[k] < sizes[over]) over = k;
+        foreach (int k in new[] { fits, over })
+        {
+            if (k < 0) continue;
+            await D.On(PetSystemWindow.GroupX + 50, PetSystemWindow.GroupY + PetSystemWindow.GroupHigh * (k + 1.5), true);
+            await D.Seconds(1);
+            await D.Look("page4-group" + (k + 1), aside: true);
         }
     }
 
