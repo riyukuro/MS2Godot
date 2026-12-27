@@ -232,8 +232,8 @@ public partial class SceneColoursCheck : Node
                     // the tracer starts again with noise, so its frames have no picture to be held to: they have to be on its buffer
                     bool traced = PathTracer.Read(root, PathTracer.Counter.Traced) == 1;
                     bool tracedRight = traced && !OnDisplay(root) && (set.ContainsKey("pt") || beforeSet.ContainsKey("pt"));
-                    last = set.ContainsKey("pt") ? tracedRight : isNow.Over <= allowed || Float(set) && isNow.Mean <= SettleLevels;
-                    bool fits = last || tracedRight || was.Over <= allowed || Float(beforeSet) && was.Mean <= SettleLevels;
+                    last = set.ContainsKey("pt") ? tracedRight : isNow.Over <= allowed || Settles(set) && isNow.Mean <= SettleLevels;
+                    bool fits = last || tracedRight || was.Over <= allowed || Settles(beforeSet) && was.Mean <= SettleLevels;
                     bool blank = Blank(img);
                     line.Append(CultureInfo.InvariantCulture, $" {(OnDisplay(root) ? 'd' : 'f')}{(traced ? "t" : "")}{was.Mean:0.00}/{isNow.Mean:0.00}{(blank ? "BLANK" : fits ? "" : "!")}");
                     if (fits && !blank) continue;
@@ -327,8 +327,11 @@ public partial class SceneColoursCheck : Node
 
     static double Built() => BuiltBySource().Sum();
 
-    /// <summary>The bloom and the path tracer need the float buffer whatever is asked.</summary>
-    static bool Float(Dictionary<string, string> set) => set.ContainsKey("hdr") || set.ContainsKey("pt");
+    /// <summary>The path tracer needs the float buffer whatever is asked.</summary>
+    static bool Float(Dictionary<string, string> set) => set.ContainsKey("pt");
+
+    /// <summary>The bloom and the path tracer settle over some frames.</summary>
+    static bool Settles(Dictionary<string, string> set) => set.ContainsKey("hdr") || set.ContainsKey("pt");
 
     /// <summary>How far, in levels on average, a frame may be from both pictures while the bloom settles.</summary>
     const double SettleLevels = 3;

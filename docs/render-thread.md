@@ -670,7 +670,8 @@ around the player, whose hair differs between two runs of one build too.
 
 ## The scene in the colours of the screen (patch 0106)
 
-The client draws its scene into a target with 8 bits a channel, in the values the screen shows, unless the player turns HDR on.
+The client draws its scene into a target with 8 bits a channel, in the values the screen shows, with its HDR option on or off
+(CreateRenderTargetSurface @0x1416a3cd0).
 The shaders here write the same values. The engine took them for linear light in a 16-bit buffer, so every frame made a round trip
 over the whole picture: a copy to 8 bits for the see-through draws, the copy back, a pass from display values to linear light and
 the tonemapper's pass back to display values.
@@ -681,12 +682,12 @@ follows. `RendererSettings.SetDisplayColours` is the only door to it, and an eng
 
 | Case | Way |
 |---|---|
-| HDR off, plain, also with item outlines and ray traced sun or ambient shadow | into the viewport's texture |
+| Plain, with the HDR option's bloom on or off, also with item outlines and ray traced sun or ambient shadow | into the viewport's texture |
 | MSAA | 8-bit samples, resolved into the viewport's texture |
 | SMAA, FSR 1 | an 8-bit scene, which the filter reads itself |
 | Brightness, contrast or a colour correction of the environment | an 8-bit scene, a copy and the one pass that does it |
 | FXAA, a 3D scale without FSR | the 16-bit buffer, as before: these filters mixed linear light |
-| The HDR option with its bloom, HDR output, path tracing | the 16-bit buffer, as before |
+| HDR output, path tracing | the 16-bit buffer, as before |
 | Character windows, portraits, the views of glow, shimmer and outlines | the 16-bit buffer, as before |
 
 The engine chooses by itself when an option changes in play (`RenderSceneBuffersRD::configure`). An effect that writes the colour
@@ -715,6 +716,22 @@ Measured again at 1080p in an engine that also has the patches 0102 to 0105, 011
 | Without these patches and 0106 | 3.43 | 23.05 |
 | With them, old way | 2.45 | 16.95 |
 | With them, new way | 1.93 | 14.77 |
+
+With the HDR option on, at 1080p in the same engine, both ways in turns on one spot (medians, ms, Radeon iGPU at 2.2 GHz). Until
+its bloom could read and write the 8-bit scene, this option kept the 16-bit buffer:
+
+| Pass | Queenstown | Tria |
+|---|---|---|
+| Copy of the background and see-through draws | 0.63 -> 0.30 | 2.35 -> 2.03 |
+| Copy back | 0.33 -> none | 0.33 -> none |
+| To linear light, tonemapper | 1.05 -> 0.13 | 1.04 -> 0.13 |
+| The bloom's passes | 1.40 -> 1.03 | 1.39 -> 1.02 |
+| Sum of all passes | 14.35 -> 12.21 | 16.88 -> 14.83 |
+
+The bloom then starts from a scene rounded to 8 bits, as the client's does. In most views that moves the picture by 1 or 2 of 255
+levels, by more than 2 in 0.2 % of it. An even, bright area that lies just at the threshold of the bright pass can fall on the other
+side of it: a pale cloud of field 02000010 lost 9 levels of its green (1.5 % of that view by more than 2). Dark parts moved by 2
+levels at most, and nothing over white is lost, because the bright pass and the final mix cut the scene at white before too.
 
 The 3060 needs a second program that keeps it busy to hold its clock, and that program shows up in the times: slices of 0.25 ms in
 single passes on Vulkan, in every pass on Direct3D 12, the empty ones too. Compare pass by pass, never the sums on Direct3D 12. The
