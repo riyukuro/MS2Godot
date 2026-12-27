@@ -96,7 +96,7 @@ public sealed partial class PictureFilmView : Control
 
     static Rid MeshOf(PictureFilm.Run run)
     {
-        var arrays = new Godot.Collections.Array();
+        using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = run.At.ToArray();
         arrays[(int)Mesh.ArrayType.TexUV] = run.Uv.ToArray();

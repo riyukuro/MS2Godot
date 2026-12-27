@@ -277,9 +277,7 @@ public class LoginWindowTests
         if (phone) { f.Page.Window.Settle(); Assert.That(f.Page.Window.Counting, Is.False); return; }
         f.Pc.Window.TakeMarks();
         for (int i = 0; i < 20; i++) f.Pc.Window.Advance(1 / 60.0);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 500; i++) f.Pc.Window.Advance(1 / 60.0);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(500));
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 500; i++) f.Pc.Window.Advance(1 / 60.0); }), Is.Zero);
         Assert.That(f.Pc.Window.TakeMarks() & ~PlacedMarks.Own, Is.EqualTo((PlacedMarks)0));
     }
 
