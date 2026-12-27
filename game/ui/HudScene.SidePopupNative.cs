@@ -13,7 +13,7 @@ public partial class HudScene
 
     void PrepareSidePopupArt()
     {
-        if (sidePopupArt == null && sidePopupArtStarted == null && !sidePopupArtBroken)
+        if (!Settings.OriginalInventory && sidePopupArt == null && sidePopupArtStarted == null && !sidePopupArtBroken)
             sidePopupArtStarted = Native.NativeWindowArt.Start(assets, Native.SidePopupCanvas.Movie, Native.SidePopupCanvas.Ask);
     }
 

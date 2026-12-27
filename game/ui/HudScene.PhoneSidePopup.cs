@@ -77,7 +77,7 @@ public partial class HudScene
             sideTalkRoom = room;
             MeasureTouchPlacesAgain();
         }
-        long now = seen.ToHashCode() | 1L << 40;
+        long now = (uint)seen.ToHashCode() | 1L << 40;
         if (now == sideTalkSeen) return;
         sideTalkSeen = now;
 

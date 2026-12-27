@@ -16,7 +16,7 @@ public partial class HudScene
 
     void PrepareEventWidgetArt()
     {
-        if (eventWidgetArt == null && eventWidgetArtStarted == null && !eventWidgetArtBroken)
+        if (!Settings.OriginalInventory && eventWidgetArt == null && eventWidgetArtStarted == null && !eventWidgetArtBroken)
             eventWidgetArtStarted = Native.NativeWindowArt.StartPart(assets, Native.EventWidgetCanvas.Movie, Native.EventWidgetCanvas.Ask);
     }
 

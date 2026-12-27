@@ -15,7 +15,7 @@ public partial class HudScene
 
     void PrepareChapterBookArt()
     {
-        if (chapterBookArt == null && chapterBookArtStarted == null && !chapterBookArtBroken)
+        if (!Settings.OriginalInventory && chapterBookArt == null && chapterBookArtStarted == null && !chapterBookArtBroken)
             chapterBookArtStarted = Native.NativeWindowArt.Start(assets, Native.ChapterBookCanvas.Movie, Native.ChapterBookCanvas.Ask);
     }
 
