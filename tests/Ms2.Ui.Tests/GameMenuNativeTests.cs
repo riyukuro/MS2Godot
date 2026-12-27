@@ -202,7 +202,7 @@ public partial class GameMenuTests
             o.Add($"{what}: {string.Join(",", got)}");
             f.P.MouseMove(40, 40); f.Run(20);
         }
-        UiSound.Requested = (name, _) => { if (name != "button_over") got.Add(name); };
+        UiSound.Requested = (name, _) => { if (name != "button_over") got.Add(name); };   // parallel-ok: the one test that calls this is [NonParallelizable]
         try
         {
             const string group = "charactergroup";
@@ -217,7 +217,7 @@ public partial class GameMenuTests
             }
             foreach (var (part, x, y) in new[] { ("camera", 38.0, 169.0), ("directory", 64, 169), ("portrait", 88, 100), ("petInfo", 20, 145) }) Press(part, (e.Matrix.Tx + x, e.Matrix.Ty + y));
         }
-        finally { UiSound.Requested = null; }
+        finally { UiSound.Requested = null; }   // parallel-ok: the one test that calls this is [NonParallelizable]
         return o;
     }
 
