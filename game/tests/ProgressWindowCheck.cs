@@ -326,9 +326,10 @@ public partial class ProgressDriver : Node
     /// <summary>An open window whose game changes its size stands and looks as one opened at that size.</summary>
     async Task OtherSizes()
     {
+        it.Prepare();
         await OpenIt();
         await Seconds(1);
-        Vector2I[] sizes = ProgressWindowCheck.Phone ? [new(2400, 1080), new(1280, 720), new(3120, 1440)] : [new(1280, 720), new(2560, 1440), new(3840, 2160), new(1280, 900)];
+        Vector2I[] sizes = ProgressWindowCheck.Phone ? [new(2400, 1080), new(2560, 1440), new(3120, 1440)] : [new(1280, 720), new(2560, 1440), new(3840, 2160), new(1280, 900)];
         foreach (var size in sizes)
         {
             ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
@@ -358,6 +359,9 @@ public partial class ProgressDriver : Node
     void Unchanged(Image was, Image now, List<Image> later, string step)
     {
         const int Side = 32;
+        // letters whose raster size lies on the edge of two stand a part of a pixel apart after another way to the same size
+        // (up to 5 in a square); a picture kept from the old size or a pixel's shift gives 19 and more
+        const double Differs = 8;
         Rect2I all = Window is { } w ? new Rect2I((Vector2I)At(0, 0), (Vector2I)(At(w.Width, w.Height) - At(0, 0))) : new Rect2I(Vector2I.Zero, now.GetSize());
         int other = 0, moving = 0, squares = 0;
         string first = "";
@@ -367,7 +371,7 @@ public partial class ProgressDriver : Node
                 var part = new Rect2I(x, y, Side, Side);
                 squares++;
                 if (later.Exists(l => Off(l, now, part) > 0.5)) { moving++; continue; }
-                if (Off(was, now, part) <= 0.5) continue;
+                if (Off(was, now, part) <= Differs) continue;
                 if (other++ == 0) first = $"{x - all.Position.X}, {y - all.Position.Y}";
             }
         GD.Print($"   {step}, resized and opened anew: {other} of {squares} squares differ, {moving} move");
