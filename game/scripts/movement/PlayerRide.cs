@@ -279,6 +279,9 @@ public sealed partial class Mount
         return m;
     }
 
+    /// <summary>The text keys of the mount's sequences, for its body (<see cref="Player"/>'s MountTextKeys) and a cast while riding.</summary>
+    public readonly SequenceKeys Keys = new();
+
     /// <summary>The seconds a mount's sequence blends in over.</summary>
     const float Blend = 0.15f;
     readonly Dictionary<string, StringName> animNames = new(StringComparer.Ordinal);
@@ -297,6 +300,7 @@ public sealed partial class Mount
         if (restart && same) Anim.Seek(0, true);
         Current = key;
         Begun(key, Blend);
+        Keys.Begun(Anim, key);
         return true;
     }
 
@@ -318,6 +322,7 @@ public sealed partial class Mount
         if (restart && same) Anim.Seek(0, true);
         Current = key;
         Begun(key, Blend);
+        Keys.Begun(Anim, key);
         return true;
     }
 
@@ -409,6 +414,7 @@ public sealed partial class Mount
         Anim.SpeedScale = 1f;
         Current = key;
         Begun(key, forced ? 0 : Blend);
+        Keys.Begun(Anim, key);
     }
     readonly Dictionary<string, List<(double time, string text)>> textKeys = new(StringComparer.Ordinal);
     /// <summary>The text keys by "kfm entry/key", kept for every mount of the kfm: the keys are the kf's and the kfm's
@@ -684,6 +690,7 @@ public partial class Player
         Mount.LoopFx.Stop(rideFx, StopRideEffect);   // ~Ridee (ridee.cpp:402-406)
         MountEffectKeys.Clear();     // the ridee's ~PCBase: FUN_141679e90, its kept ani_eff_ effects (pcbase.cpp:831)
         mountKeyAnim = null;         // the next mount's sequence is a new activation
+        Mount.Keys.Dispose();
         RemoveChild(Mount.Visual);
         Mount.Visual.QueueFree();
         Mount = null;

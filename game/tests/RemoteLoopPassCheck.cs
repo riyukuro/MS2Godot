@@ -125,8 +125,8 @@ public partial class RemoteLoopPassCheck : Node3D
         }
         if (stunAt > 0 && frame == stunAt + 30)
         {
-            if (stun.States.Cur != RemotePcStates.StateStun || !stun.StunPausedNow || stun.Anim.IsPlaying())
-                fails.Add($"stun: state {stun.States.Cur}, paused {stun.StunPausedNow}, playing {stun.Anim.IsPlaying()} in the stun; wants StateStun, paused");
+            if (stun.States.Cur != RemotePcStates.StateStun || !stun.StunPausedNow || stun.Anim.Active)
+                fails.Add($"stun: state {stun.States.Cur}, paused {stun.StunPausedNow}, animation active {stun.Anim.Active} in the stun; wants StateStun, paused");
             stunHeld = false;
         }
         if (stunAt > 0 && frame == stunAt + 33)
@@ -156,8 +156,13 @@ public partial class RemoteLoopPassCheck : Node3D
         if (once == null || !stun.PlayNamed(once, 1)) { fails.Add($"ended: no sequence without a loop ('{once}')"); return; }
         var anim = stun.Anim; anim.CallbackModeProcess = AnimationMixer.AnimationCallbackModeProcess.Manual;
         double length = anim.CurrentAnimationLength;
-        void Step(double dt) { if (anim.IsPlaying()) anim.Advance(dt); stun.TakeKeys(); }
+        void Step(double dt) { if (anim.Active && anim.IsPlaying()) anim.Advance(dt); stun.TakeKeys(); }
         void Stun() { stun.SetStunPaused(true); Step(0.05); stun.SetStunPaused(false); }
+        var holds = typeof(RemotePc).GetField("blendHold", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        // the hold alone: a whole Tick has the idle state play its idle again
+        var tickHold = typeof(RemotePc).GetMethod("TickBlendHold", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        void Hold() => tickHold.Invoke(stun, new object[] { Dt });
+        for (int i = 0; i < 60 && (float)holds.GetValue(stun) > 0; i++) Hold();   // the blend into it first
         Step(0); Step(length / 4);
         Stun(); double at = anim.CurrentAnimationPosition; Step(length / 4);
         if (!anim.IsPlaying() || anim.CurrentAnimationPosition <= at) fails.Add($"ended: '{once}' does not play on after the stun ({at:0.###})");
@@ -169,6 +174,12 @@ public partial class RemoteLoopPassCheck : Node3D
         stun.SeekCast(0); Step(0); Step(length / 4); stun.StopAnimation();
         Stun();
         if (anim.IsPlaying()) fails.Add($"ended: the stopped '{once}' plays on after the stun");
+        // a blend's held first frame waits in the pause and goes on after it
+        if (!stun.PlayAction((int)ActionAnims.Act.Idle, 1, true) || (float)holds.GetValue(stun) <= 0) { fails.Add("hold: the idle comes without a held first frame"); return; }
+        float held = (float)holds.GetValue(stun);
+        stun.SetStunPaused(true); for (int i = 0; i < 30; i++) { Hold(); Step(Dt); } stun.SetStunPaused(false);
+        if ((float)holds.GetValue(stun) != held || anim.CurrentAnimationPosition != 0)
+            fails.Add($"hold: {(float)holds.GetValue(stun):0.###} s left at {anim.CurrentAnimationPosition:0.###} after the stun, not {held:0.###} at 0");
         GD.Print($"remote loop pass: '{once}' ({length:0.##} s) ended and stopped stays so over a stun");
     }
 

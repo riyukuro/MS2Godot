@@ -583,6 +583,34 @@ public sealed unsafe class BakedPlayer
         return true;
     }
 
+    // the speeds and the fade a pause holds; NaN outside one
+    double pausedFade = double.NaN;
+    float pausedSpeed, pausedPrev;
+    const double Standing = 1e9;   // a fade this long does not move over a pause
+
+    /// <summary>The body stands where it is from <paramref name="now"/> on, both clips of a fade and the fade itself, and goes
+    /// on from there (NiActorManager::Update returns while it is paused and shifts its transition's times by the pause,
+    /// NiActorManager.cpp:452-473). <see cref="Mirror"/> is not called in between.</summary>
+    public void Pause(bool paused, double now)
+    {
+        if (paused != double.IsNaN(pausedFade) || slot == null || cur == null) return;
+        double w = fadeLen > 0 ? Math.Clamp((now - fadeStart) / fadeLen, 0, 1) : 0;
+        phaseA = PhaseA(now); phaseB = PhaseB(now); t0A = t0B = now;
+        if (paused)
+        {
+            pausedFade = fadeLen; pausedSpeed = speed; pausedPrev = prevSpeed;
+            speed = prevSpeed = 0;
+            if (fadeLen > 0) fadeLen = Standing;
+        }
+        else
+        {
+            fadeLen = pausedFade; speed = pausedSpeed; prevSpeed = pausedPrev;
+            pausedFade = double.NaN;
+        }
+        fadeStart = now - w * fadeLen;
+        Push();
+    }
+
     /// <summary>What the body's skinned meshes can reach in the clips read so far (the skeleton's space), with room for the
     /// bones' round bounds, which are larger than the meshes: a ray past it hits none (<see cref="ActorPick"/>).</summary>
     internal Aabb PickReach { get; private set; }

@@ -251,41 +251,6 @@ public sealed class SkillLoop
         return true;
     }
 
-    /// <summary>
-    /// The sequence's text keys reach TextKeyEvent one at a time in time order (NiActorManager's text key callbacks): the
-    /// earliest of the skill state's keys (<paramref name="loopStart"/>, <paramref name="chargingCombo"/>, the current attack's
-    /// <paramref name="point"/>, <paramref name="chargingAttack"/>, <paramref name="loopEnd"/>; below 0 = none) after
-    /// <paramref name="after"/> and not after <paramref name="upTo"/>; -1 when none.
-    /// </summary>
-    public static double NextTextKey(double after, double upTo, double loopStart, double chargingCombo, double point,
-        double chargingAttack, double loopEnd)
-    {
-        double t = -1;
-        Earlier(ref t, loopStart, after, upTo);
-        Earlier(ref t, chargingCombo, after, upTo);
-        Earlier(ref t, point, after, upTo);
-        Earlier(ref t, chargingAttack, after, upTo);
-        Earlier(ref t, loopEnd, after, upTo);
-        return t;
-    }
-
-    /// <summary>The time the own key walk (HudScene.OwnKeys) takes next of its three lists' next keys: the text keys'
-    /// <paramref name="text"/> (<see cref="NextTextKey"/>), the combo keys' <paramref name="combo"/>
-    /// (<see cref="SkillFollow.ComboKeys.Next"/>) and the tag keys' <paramref name="tag"/>
-    /// (Ms2.Net.Replay.SkillTagEffects.Keys.Next), each -1 for none; the earliest, -1 when none is left. Every list whose next
-    /// key is at that time is taken at it.</summary>
-    public static double FirstKey(double text, double combo, double tag)
-    {
-        double t = text < 0 ? combo : combo < 0 ? text : Math.Min(text, combo);
-        if (tag >= 0 && (t < 0 || tag < t)) t = tag;
-        return t;
-    }
-
-    static void Earlier(ref double t, double k, double after, double upTo)
-    {
-        if (k >= 0 && Ms2.Net.Replay.TextKeyPass.Crossed(after, upTo, k, false) && (t < 0 || k < t)) t = k;
-    }
-
     /// <summary>StateSkill::ClampedElapsedAfter16ms @0x1417f1a10 (stateskill.cpp:1611): the time past the first 16 ms, at most
     /// 50; 0 when <paramref name="now"/> is not after <paramref name="start"/>.</summary>
     public static int ClampedElapsedAfter16ms(uint now, uint start)

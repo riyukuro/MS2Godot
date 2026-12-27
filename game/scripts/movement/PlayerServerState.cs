@@ -157,7 +157,8 @@ public partial class Player
     public enum AnimationPause { None = 0, Stun = 1, PartDrag = 2 }
 
     /// <summary>GameObject::FUN_14123d7a0(key, 1 / 0) (gameobject.cpp:902-909): the body's animation paused while any key is
-    /// set ("stun": StateStun sub 0x41; "TailController": a hair's pony part is dragged, ponytailphysxhelper.cpp:537).</summary>
+    /// set ("stun": StateStun sub 0x41; "TailController": a hair's pony part is dragged, ponytailphysxhelper.cpp:537). The actor's update only waits (NiActorManager.cpp:452): position, speed,
+    /// transition and held frame stay, a sequence played meanwhile starts with the resume, an ended one stays ended.</summary>
     public void SetAnimationPaused(bool paused, AnimationPause key = AnimationPause.Stun)
     {
         if (Anim == null) return;
@@ -166,8 +167,7 @@ public partial class Player
         bool was = animationPaused != 0;
         animationPaused = now;
         if (was == (now != 0)) return;
-        if (now != 0) Anim.Pause();
-        else Anim.Play();
+        Anim.Active = now == 0;
     }
 
     /// <summary>The hide reason of StateSpawn (AddHideReason(10), statespawn.cpp:65-75): the body and its shadow hidden.</summary>

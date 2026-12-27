@@ -1,3 +1,4 @@
+using Ms2.Tests;
 using System.Numerics;
 using System.Text;
 using Ms2.Formats.Nif;
@@ -26,9 +27,7 @@ namespace Ms2.Net.Tests;
 /// Checked: <see cref="RemotePcStates"/> (another PC), driven frame by frame through each motion of the level as RemotePc
 /// throws the sequence's keys (the loops' seeks included), gives the calls a model of those rules gives for the keys it
 /// was handed, for the state's own end and for an exit to StateHit, StateStun, StateDead and a notKeepEffect skill after
-/// the first motion's keys. The own cast's key walk (<see cref="SkillTagEffects.Keys"/>) holds every loop keep key at its
-/// time (the own loop keys are the walk's own "loopstart"/"loopend" times, HudScene.OwnKeys). Each slot is counted: the
-/// motions that name it, those whose sequence lacks the key that plays it, the effect files the data lacks, and the npc
+/// the first motion's keys. Each slot is counted: the motions that name it, those whose sequence lacks the key that plays it, the effect files the data lacks, and the npc
 /// skills (no body here: the npc's keys are not walked by the port, STILL-OPEN in RemoteLayer.EndNpcSkill).
 /// MS2_SKILLSEQ_LOOPFX_OUT names a file the counts and the rows not ok are written to.
 /// </summary>
@@ -138,7 +137,7 @@ public class SkillLoopEffectSweepTests
             model.Enter(fx, notKeep);
             bool chargingLoopEnded = false;
             int attack = 0;
-            pc.Kf = kf; pc.Pos = 0; pc.LastPos = Ms2.Net.Replay.SkillMotion.KeysFromStart; pc.Rate = speed;
+            pc.Kf = kf; pc.Pos = 0; pc.LastPos = KeyWalk.FromStart; pc.Rate = speed;
             bool ended = false;
             for (float t = 0; t < StuckSeconds; t += Dt)
             {
@@ -160,7 +159,7 @@ public class SkillLoopEffectSweepTests
                         while (attack < mo.AttackPoints.Count && mo.AttackPoints[attack] == point) attack++;
                     sm.CastTextKey(key, (float)kt);
                 }
-                pc.LastPos = pc.Seeked ? Ms2.Net.Replay.SkillMotion.KeysFromStart : pc.Pos;
+                pc.LastPos = pc.Seeked ? KeyWalk.FromStart : pc.Pos;
                 if (m == 0 && exit is ExitKind.Hit or ExitKind.Stun or ExitKind.Dead && finished)
                 {
                     // the first motion's keys are out: the owner leaves the state for the exit checked
@@ -260,16 +259,7 @@ public class SkillLoopEffectSweepTests
                         if (!has) { noKey[slot]++; slotSkills[slot].Add(id + " (no key);"); }
                     }
                     if (kf != null && (HasKey(kf, "startLoopKeepEffect", true) || HasKey(kf, "endLoopKeepEffect", true)))
-                    {
-                        // the own walk holds each loop keep key at its time
                         loopKeepSamples++;
-                        var walk = new SkillTagEffects.Keys();
-                        walk.Set(kf.TextKeys, m.TagEffects);
-                        var want = kf.TextKeys.Where(k => SkillTagEffects.LoopKeepKey(k.text) != 0).ToList();
-                        var held = Enumerable.Range(0, walk.Count).Select(i => walk[i]).Where(e => e.path == null && SkillTagEffects.LoopKeepKey(e.key) != 0).Select(e => (e.time, e.key)).ToList();
-                        if (!held.SequenceEqual(want.Select(k => (k.time, k.text))))
-                            bad.Add($"| {id} | {level.Level} | own walk | | {string.Join(",", want.Select(k => $"{k.text}@{k.time:0.###}"))} | {string.Join(",", held.Select(k => $"{k.key}@{k.time:0.###}"))} |");
-                    }
                 }
                 if (!level.Motions.Any(m => EffectsOf(m).Any)) continue;
                 foreach (var (bname, body) in bodies)

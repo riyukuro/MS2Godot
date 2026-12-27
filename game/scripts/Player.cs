@@ -302,6 +302,9 @@ public partial class Player : CharacterBody3D
     Ladder lsub;
     Climbables.Climb ladder;
     bool upFlip, downFlip, stepRunning, stepBegan;
+    /// <summary>The key a ladder step's move starts at (a sequence without one starts it at once), and whether the sequence played last threw it.</summary>
+    const string LadderBeginKey = "begin";
+    bool ladderBegun;
     float cycleT, cycleLen;   // the climb cycle's time, and when the next may start
     float stepT, stepDur, stepPrevRatio;
     Vector3 la, lb, lc;
@@ -1710,8 +1713,9 @@ public partial class Player : CharacterBody3D
         float rate = 1f;
         if (!stepBegan)
         {
-            float begin = Anims?.TextKey(CurrentAnim, "begin") ?? -1;
-            if (begin < 0 || Anim.CurrentAnimationPosition >= begin)
+            // a key at the sequence's very start is there with the play: the step starts in this frame, as the frame that throws the
+            // key is the one the original starts its step in (docs/movement-check.md)
+            if (ladderBegun || !(Anims?.TextKey(CurrentAnim, LadderBeginKey) > 0))
             {
                 stepBegan = stepRunning = true;
                 stepT = over;
@@ -1839,7 +1843,6 @@ public partial class Player : CharacterBody3D
     // ---- animation -----------------------------------------------------------------------------------------------------
 
     string interactAnim;
-    SequencePass interactPass;
     bool interactLoop;
 
     /// <summary>A non-loop interact motion played to its end (the state's EndOfSequence): StateReact 0x9e returns to idle
@@ -1871,7 +1874,6 @@ public partial class Player : CharacterBody3D
         interactAnim = key;
         interactLoop = false;
         PlaySequence(key, 1f, restart: true);
-        interactPass.Start();
     }
 
     /// <summary>
@@ -1906,7 +1908,7 @@ public partial class Player : CharacterBody3D
         if (StateSequenceHolds) return;   // a server-set state's own sequence (PlayerServerState)
         if (interactAnim != null)
         {
-            if (State != MoveState.Idle || (!interactLoop && interactPass.Ended(Anim)))
+            if (State != MoveState.Idle || (!interactLoop && bodyKeys.Ended))
             {
                 bool ended = State == MoveState.Idle;
                 interactAnim = null;
@@ -2038,6 +2040,7 @@ public partial class Player : CharacterBody3D
     {
         var tr = Ms2.Formats.Model.SequenceStart.Cuts(CurrentAnim, name, forced) ? null : Anims?.Transition(CurrentAnim, name) ?? Anims?.DefaultTransition;
         blendHold = -1;
+        bool goesOn = !restart && name == CurrentAnim && Anim.IsPlaying();   // the same sequence asked for again
         if (tr == null) Anim.Play(name, 0, speed);
         else if (tr.Type == Ms2.Formats.Model.KfmFile.TransitionType.Blend)
         {
@@ -2045,9 +2048,10 @@ public partial class Player : CharacterBody3D
             blendHold = tr.Duration; blendHoldSpeed = speed;
         }
         else Anim.Play(name, tr.Duration, speed);
-        if (restart) Anim.Seek(0, true);
-        if (restart || name != CurrentAnim) FaceKeysRestart();
+        if (restart) Anim.SeekNow(0);
         CurrentAnim = name;
+        ladderBegun = false;
+        bodyKeys.Begun(Anim, name, goesOn);
         FollowEquipment(name, speed);
     }
 
@@ -2066,11 +2070,11 @@ public partial class Player : CharacterBody3D
     /// <summary>The end of a BLEND: the held destination starts from its first frame at its rate.</summary>
     void TickBlendHold(float dt)
     {
-        if (blendHold < 0) return;
+        if (blendHold < 0 || animationPaused != 0) return;
         blendHold -= dt;
         if (blendHold > 0) return;
         blendHold = -1;
         Anim.Play(CurrentAnim, 0, blendHoldSpeed);
-        Anim.Seek(0, true);
+        Anim.SeekNow(0);
     }
 }

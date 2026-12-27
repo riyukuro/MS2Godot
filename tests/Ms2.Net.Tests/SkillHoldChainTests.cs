@@ -1,3 +1,4 @@
+using Ms2.Tests;
 using System.Text;
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
@@ -19,10 +20,8 @@ namespace Ms2.Net.Tests;
 /// skills: held, the spins go on (1, 2, 3, 3, 3 ...); a tap gives one; a key let go before a stage's "inputcombo" ends the
 /// chain with that stage, after it the queued stage still plays.
 /// Each stage's keys come from the body's sequence as the port loads them (the kf's keys and the body xml's, both by
-/// <see cref="KfCompanionKeys.Time"/>), in the three lists HudScene.StartOwnAttacks fills (the text keys' point,
-/// <see cref="SkillFollow.ComboKeys"/>, <see cref="SkillTagEffects.Keys"/> with the motion's tag effects), walked frame by
-/// frame as HudScene.OwnKeys walks them (<see cref="SkillLoop.FirstKey"/>, the combo keys' Advance only at a combo key's
-/// time). A tag key ("pauseEvent", "e0") at the written time of an "inputcombo" key must not take the walk past it.
+/// <see cref="KfCompanionKeys.Time"/>), handed on one by one as the engine throws them and HudScene.OwnKey takes them (the combo
+/// keys through <see cref="SkillFollow.ComboKeys"/>).
 /// The sweep runs every key-down skill whose combo output chain is on the PC body the same way and lists them by mechanism
 /// (MS2_HOLDCHAIN_OUT names a file for the table).
 /// </summary>
@@ -67,9 +66,7 @@ public class SkillHoldChainTests
         public SkillLevelData Level;
         public KfAnimation Kf;
         public float Speed;
-        public double Point;
-        public readonly SkillFollow.ComboKeys Combo = new();
-        public readonly SkillTagEffects.Keys Tags = new();
+        public string SelfInput;
         public uint Output => Level.Combo.OutputSkill != 0 ? Level.Combo.OutputSkill : Id;
     }
 
@@ -81,18 +78,13 @@ public class SkillHoldChainTests
         var mo = lv.Motions[0];
         var kf = body.Get(mo.SequenceName);
         if (kf == null) return null;
-        var st = new Stage { Id = id, Level = lv, Kf = kf, Speed = mo.SequenceSpeed > 0 ? mo.SequenceSpeed : 1f };
-        st.Combo.Set(kf.TextKeys, mo.SelfInputCombo);
-        st.Tags.Set(kf.TextKeys, e.Rows.Motion((int)id, lv.Level, 0)?.TagEffects);
-        string point = mo.Attacks.Count > 0 ? mo.Attacks[0].Point : null;
-        st.Point = string.IsNullOrEmpty(point) ? -1 : Key(kf, point);
-        return st;
+        return new Stage { Id = id, Level = lv, Kf = kf, Speed = mo.SequenceSpeed > 0 ? mo.SequenceSpeed : 1f, SelfInput = mo.SelfInputCombo };
     }
 
     /// <summary>
     /// The casts a key held for <paramref name="holdFrames"/> frames gives from <paramref name="first"/>: each frame the
-    /// sequence moves by the frame times its speed and the keys it passed are walked as HudScene.OwnKeys (FirstKey over the
-    /// point, combo and tag lists; the combo keys' Advance at a combo key's time chains a queued stage); then, the key still
+    /// sequence moves by the frame times its speed and the keys it passed are taken as HudScene.OwnKey takes them (a combo key
+    /// chains a queued stage); then, the key still
     /// held and the window's "inputcombo" open, the running stage's output queues. A sequence's end with the key held casts
     /// <paramref name="first"/> again (the key's skill with no running record); let go, the run ends. At most
     /// <paramref name="maxCasts"/> casts.
@@ -112,24 +104,17 @@ public class SkillHoldChainTests
             bool held = f < holdFrames;
             pos += Dt * cur.Speed;
             bool chained = false;
-            while (true)
+            foreach (var (t, text) in KeyWalk.Between(cur.Kf.TextKeys, prev, pos))
             {
-                double tk = SkillLoop.NextTextKey(prev, pos, -1, -1, cur.Point, -1, -1);
-                double tc = cur.Combo.Next(prev, pos);
-                double tt = cur.Tags.Next(prev, pos);
-                double t = SkillLoop.FirstKey(tk, tc, tt);
-                if (t < 0) break;
-                trace?.Append($" {cur.Id}@{t:0.###}{(tt == t ? "t" : "")}{(tk == t ? "p" : "")}{(tc == t ? "c" : "")}");
-                if (tc == t && cur.Combo.Advance(ref w, prev, t, true) && next != null)
-                {
-                    cur = next; next = null; w = default; prev = -1; pos = 0;
-                    casts.Add(cur.Id);
-                    frames?.Add(f);
-                    chained = true;
-                    break;
-                }
-                prev = t;
+                trace?.Append($" {cur.Id}@{t:0.###} {text}");
+                if (SkillFollow.ComboKeys.Classify(text, cur.SelfInput) is not { } key || !SkillFollow.ComboKeys.Take(ref w, key, true) || next == null) continue;
+                cur = next; next = null; w = default; prev = -1; pos = 0;
+                casts.Add(cur.Id);
+                frames?.Add(f);
+                chained = true;
+                break;
             }
+            if (!chained) prev = pos;
             if (chained) continue;
             if (held && next == null && w.InputCombo) next = stage(cur.Output);
             if (pos < cur.Kf.Duration) continue;
@@ -174,7 +159,7 @@ public class SkillHoldChainTests
             // let go while stage 2 runs: before its inputcombo the chain ends with it, after it stage 3 still plays
             int at2 = SecondStageFrame(S, first);
             if (at2 < 0) { fails.Add($"{bname}: no second stage"); continue; }
-            double ic2 = s2.Combo.Next(-1, s2.Kf.Duration);   // the stage's first combo key: its inputcombo
+            double ic2 = KeyWalk.Between(s2.Kf.TextKeys, KeyWalk.FromStart, s2.Kf.Duration).First(k => SkillFollow.ComboKeys.Classify(k.text, s2.SelfInput) != null).time;   // the stage's first combo key: its inputcombo
             int icFrames = (int)Math.Ceiling(ic2 / (Dt * s2.Speed));
             var early = Run(S, first, at2 + 2, 5);
             if (!early.SequenceEqual(new[] { s1.Id, s2.Id })) fails.Add($"{bname} let go at stage 2's start: {Ids(early)}, want {s1.Id} {s2.Id}");

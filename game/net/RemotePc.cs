@@ -637,16 +637,15 @@ public sealed partial class RemotePc : IRemotePc
     }
 
     /// <summary>GameObject::FUN_14123d7a0("stun", 1 / 0) (gameobject.cpp:902-909): the body's animation paused while StateStun
-    /// runs sub 0x41, and played on when it leaves it. A sequence that had ended or was stopped stays as it is (the actor's
-    /// update only waits, NiActorManager.cpp:452): the player's Play would start it over.</summary>
+    /// runs sub 0x41, and played on when it leaves it. The actor's update only waits (NiActorManager.cpp:452): position, speed,
+    /// transition and held frame stay, a sequence played meanwhile starts with the resume, one that had ended or was stopped
+    /// stays as it is.</summary>
     public void SetStunPaused(bool paused)
     {
         if (paused == StunPausedNow || Anim == null) return;
         StunPausedNow = paused;
-        if (paused) { stunHolds = Anim.IsPlaying(); Anim.Pause(); EndBlendHold(); }   // the resume plays on at its own speed
-        else if (stunHolds) Anim.Play();
+        Anim.Active = !paused;
     }
-    bool stunHolds;                            // the stun's pause holds a sequence that was playing
     public bool StunPausedNow { get; private set; }
 
     /// <summary>PCBase::FUN_14166e0a0 (pcbase.cpp:1875-1878), m_spAnimMgr-&gt;StopAnimation: the sequence held where it is (the
@@ -656,7 +655,6 @@ public sealed partial class RemotePc : IRemotePc
         if (Anim == null || currentName == null) return;
         Anim.Pause();
         EndBlendHold();                          // held where it is, also a held destination
-        stunHolds = false;
         stoppedSequence = true;
     }
     bool stoppedSequence;
@@ -819,7 +817,7 @@ public sealed partial class RemotePc : IRemotePc
         Anim.Play(name, blend, speed);
         EndBlendHold();
         playedBlend = (float)blend;
-        if (again) Anim.Seek(0, true);           // the same sequence again (a forced re-entry): Play alone would go on
+        if (again) Anim.SeekNow(0);           // the same sequence again (a forced re-entry): Play alone would go on
         Anim.SpeedScale = 1f;
         currentAct = -1; currentName = name; castSpeed = speed;
         SequenceBegun();
@@ -853,7 +851,7 @@ public sealed partial class RemotePc : IRemotePc
         if (currentAct >= 0 || currentName == null) return;
         if (!Anim.IsPlaying() || Anim.CurrentAnimation != currentName) Anim.Play(currentName, 0, castSpeed);
         EndBlendHold();
-        Anim.Seek(Math.Max(time, 0f), true);
+        Anim.SeekNow(Math.Max(time, 0f));
         SequenceBegun();                         // the throw of this frame's pass is taken; the next frame throws from 0
     }
 
@@ -876,8 +874,8 @@ public sealed partial class RemotePc : IRemotePc
         bool stopped = stoppedSequence && name == currentName;
         stoppedSequence = false;
         PlayBlended(name, rate);
-        if (restart && name == currentName && wasPlaying) Anim.Seek(0, true);   // a forced play of the playing sequence reactivates it from 0 (animationmanager.cpp:274-284)
-        else if (stopped) Anim.Seek(0, true);     // a stopped sequence (StopAnimation) plays again from 0, not from where it was held
+        if (restart && name == currentName && wasPlaying) Anim.SeekNow(0);   // a forced play of the playing sequence reactivates it from 0 (animationmanager.cpp:274-284)
+        else if (stopped) Anim.SeekNow(0);     // a stopped sequence (StopAnimation) plays again from 0, not from where it was held
         Anim.SpeedScale = rate;
         currentAct = action; currentName = name;
         SequenceBegun();
@@ -942,7 +940,7 @@ public sealed partial class RemotePc : IRemotePc
         if (Mount != null || blendHold >= 0 || Anim == null || currentName == null || Anim.CurrentAnimation != currentName) return;
         double len = Anim.CurrentAnimationLength;
         bool loop = len > 0 && Anim.GetAnimation(currentName) is { } a && a.LoopMode != Godot.Animation.LoopModeEnum.None;
-        Anim.Seek(Ms2.Ui.UseFurnitureState.SequenceTimeAt(seconds, len, loop), true);
+        Anim.SeekNow(Ms2.Ui.UseFurnitureState.SequenceTimeAt(seconds, len, loop));
     }
     /// <summary>The sequence playing is the one <see cref="PlayNamed"/> plays for <paramref name="name"/>.</summary>
     public bool IsNamed(string name) => currentName != null && Mount == null && Anims?.Played(name, WeaponPrefix) == currentName;
@@ -964,7 +962,7 @@ public sealed partial class RemotePc : IRemotePc
         bool stopped = stoppedSequence && key == currentName;
         stoppedSequence = false;
         PlayBlended(key, rate);
-        if (stopped) Anim.Seek(0, true);         // from 0, not from where StopAnimation held it (PlayAction)
+        if (stopped) Anim.SeekNow(0);         // from 0, not from where StopAnimation held it (PlayAction)
         Anim.SpeedScale = rate;
         currentAct = -1; currentName = key;
         SequenceBegun();
@@ -1279,7 +1277,7 @@ public sealed partial class RemotePc : IRemotePc
         if (blendHold > 0) return;
         blendHold = -1f;
         Anim.Play(currentName, 0, 1f);
-        Anim.Seek(0, true);
+        Anim.SeekNow(0);
     }
 
     /// <summary>A play or stop outside <see cref="PlayBlended"/> ends the hold (its own speed replaces it).</summary>

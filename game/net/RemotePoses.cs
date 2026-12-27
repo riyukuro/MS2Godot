@@ -454,6 +454,7 @@ public sealed partial class RemotePoses : Node
                 if (s.Player != null) baked++;
                 continue;
             }
+            if (s.Pc.StunPausedNow) { s.BegunAt += delta; continue; }   // its blend waits too (Quiet)
             if (swaps >= SwapsPerFrame || now < s.RetryAt) continue;
             // one swap a frame at least; a further one only while the frame's swaps so far took under SwapBudgetMs, so a
             // swap over the budget is the frame's last (the census's swap_steps and swap_worst show a swap's cost)
@@ -485,14 +486,10 @@ public sealed partial class RemotePoses : Node
     /// <summary>A posed player's frame: the clip's clock state, its AnimationPlayer followed, the hung bones set.</summary>
     void Follow(Slot s, double now)
     {
-        var p = s.Pc.Anim;
-        float speed = p.GetPlayingSpeed();
-        if (s.MirrorDue || speed != s.SeenSpeed || (s.ResyncFrames > 0 && --s.ResyncFrames == 0) || now >= s.NextResync)
-        {
-            float fade = s.MirrorDue ? s.MirrorFade : 0f;
-            s.MirrorDue = false;
-            if (!MirrorNow(s, now, fade)) { Unbake(s); return; }
-        }
+        // a paused body stands, also in the middle of a blend; what it was given meanwhile starts with the resume
+        bool paused = s.Pc.StunPausedNow;
+        s.Player.Pause(paused, now);
+        if (!paused && !Mirrored(s, now)) return;
         var at = s.Visual.GlobalTransform;
         s.Player.Place(at.Origin, at.Basis.Column0.Length());
         if (s.Skel.GetChildCount() != s.SkelChildren && !ScanAttachments(s)) { Unbake(s); return; }
@@ -502,6 +499,20 @@ public sealed partial class RemotePoses : Node
             if (!GodotObject.IsInstanceValid(att)) { s.SkelChildren = -1; continue; }
             att.Transform = s.Player.BoneGlobal(bone, now);
         }
+    }
+
+    /// <summary>The pose takes over what changed on the AnimationPlayer; false when it cannot (the body is on the skeleton again).</summary>
+    bool Mirrored(Slot s, double now)
+    {
+        var p = s.Pc.Anim;
+        float speed = p.GetPlayingSpeed();
+        if (s.MirrorDue || speed != s.SeenSpeed || (s.ResyncFrames > 0 && --s.ResyncFrames == 0) || now >= s.NextResync)
+        {
+            float fade = s.MirrorDue ? s.MirrorFade : 0f;
+            s.MirrorDue = false;
+            if (!MirrorNow(s, now, fade)) { Unbake(s); return false; }
+        }
+        return true;
     }
 
     /// <summary>The pose takes the AnimationPlayer's clip, position, speed and play state; a blend of

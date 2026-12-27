@@ -1,3 +1,4 @@
+using Ms2.Tests;
 using System.Numerics;
 using System.Text;
 using System.Xml.Linq;
@@ -39,7 +40,7 @@ namespace Ms2.Net.Tests;
 public class SkillSequenceSweepTests
 {
     const float Dt = 1f / 60f;
-    const double KeysFromStart = Ms2.Net.Replay.SkillMotion.KeysFromStart;
+    const double KeysFromStart = KeyWalk.FromStart;
     const float StuckSeconds = 60f;
     internal static readonly string[] Bodies = { "male", "female" };
 
@@ -374,7 +375,7 @@ public class SkillSequenceSweepTests
                 keyPos = finished ? Math.Max(keyPos, kf.Duration) : pos;
                 while (true)
                 {
-                    double tk = SkillLoop.NextTextKey(prev, keyPos, loopStart, chargingCombo, pointTime, chargingAttack, loopEnd);
+                    double tk = KeyWalk.Next(prev, keyPos, loopStart, chargingCombo, pointTime, chargingAttack, loopEnd);
                     if (tk < 0) break;
                     if (loopStart == tk) loop.OnLoopStart(loopStart, now);
                     if (chargingCombo == tk) loop.OnChargingCombo(level.Combo.ChargingSkill, false, now, 0, ref sweepWindow);

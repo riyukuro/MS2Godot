@@ -54,7 +54,7 @@ public static class PlayerLook
             anim = visual.GetNode<AnimationPlayer>("Model/AnimationPlayer");
             var lib = anim.GetAnimationLibrary("");
             foreach (var (name, kf) in new[] { ("idle", "idle_a"), ("walk", "walk_a"), ("run", "run_a") })
-                lib.AddAnimation(name, builder.KfAnimationFor($"{dir}/{kf}.kf", md));
+                lib.AddAnimation(name, ClipCache.Tell(builder.KfAnimationFor($"{dir}/{kf}.kf", md), builder.LoadKf($"{dir}/{kf}.kf")));
 
             try
             {
