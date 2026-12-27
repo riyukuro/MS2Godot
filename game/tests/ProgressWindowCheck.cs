@@ -330,6 +330,8 @@ public partial class ProgressDriver : Node
         if (Settings.OriginalInventory) return;
         if (Page != null) await it.Fingers(Page); else await it.Mouse(Window);
         await Resting();
+        if (Movie.View.Native is PhonePageCanvas drawn)
+            foreach (string name in drawn.Set.Art.Late.Where(n => n.Contains('#'))) Check(false, $"the picture {name} is made while the window is drawn");
         if (Page == null && it.Light is { } light) await Shines(light);
         await Switch();
         await SameFrame();
