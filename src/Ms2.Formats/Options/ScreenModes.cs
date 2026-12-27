@@ -25,6 +25,10 @@ public readonly record struct WindowRequest(bool Fullscreen, bool Maximize, int 
 /// </summary>
 public readonly record struct WindowPlan(bool WmFullscreen, bool Borderless, bool TopMost, int Width, int Height, int ContentWidth, int ContentHeight);
 
+/// <summary>What to do with the window's place among the other programs' windows (<see cref="ScreenModes.Stack"/>):
+/// nothing, above all windows, the first below the always-on-top ones, or right behind the program in front.</summary>
+public enum WindowStep { Stay, TopMost, BelowTopMost, BehindActive }
+
 /// <summary>
 /// The adapter's display mode list as the client uses it. The rows are the adapter's modes, unique by (format, width,
 /// height) in enumeration order, refresh rates merged (NiDX9AdapterDesc ctor, NiDX9SystemDesc.cpp:666-713); the stored
@@ -165,6 +169,23 @@ public sealed class ScreenModes
         if (r.Borderless) return new WindowPlan(!windows, true, windows && primary && !r.Maximize, screenWidth, screenHeight, r.Width, r.Height);
         var w = WindowedPlacement(r.Width, r.Height, screenWidth, screenHeight, 0, 0);
         return new WindowPlan(false, false, false, w.Width, w.Height, 0, 0);
+    }
+
+    /// <summary>
+    /// Not the client's, whose topmost full screen stays above the program the player goes to: a window that is to be topmost
+    /// (<see cref="WindowPlan.TopMost"/>) is so only while the game has the focus. Without it (Alt+Tab, the Windows key, another
+    /// program's message) it goes behind the program in front, or, when that is no ordinary window (<paramref name="ordinaryFront"/>:
+    /// the task bar, the desktop), only below the always-on-top ones. <paramref name="active"/>: the game has the focus, null
+    /// while nobody has it (nothing changes then). <paramref name="isTopMost"/>: what the window is now, so a window that is right
+    /// already is not touched, nor one another tool made topmost. <paramref name="restyled"/>: the window's style was just
+    /// changed, which brings it before the other programs' windows in every screen mode.
+    /// </summary>
+    public static WindowStep Stack(bool topMost, bool? active, bool isTopMost, bool restyled, bool ordinaryFront)
+    {
+        if (active == null) return WindowStep.Stay;
+        if (active == true) return topMost && !isTopMost ? WindowStep.TopMost : WindowStep.Stay;
+        if (!restyled && !(topMost && isTopMost)) return WindowStep.Stay;
+        return ordinaryFront ? WindowStep.BehindActive : WindowStep.BelowTopMost;
     }
 
     /// <summary>

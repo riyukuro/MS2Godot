@@ -34,7 +34,8 @@ public static class ScreenMode
     /// <summary>Full screen and full window: the size the content is rendered at; null otherwise.</summary>
     public static Vector2I? Emulated { get; private set; }
 
-    static bool Headless => DisplayServer.GetName() == "headless";
+    static bool? headless;
+    static bool Headless => headless ??= DisplayServer.GetName() == "headless";   // kept: every call makes a string
     static Window Root => (Engine.GetMainLoop() as SceneTree)?.Root;
 
     /// <summary>Active target monitor index: resolves <see cref="Settings.Monitor"/> against the connected screens,
@@ -257,6 +258,7 @@ public static class ScreenMode
         var w = Root;
         Current = r;
         keepRequest++;
+        bool restyled = false;
         if (Engine.IsEmbeddedInEditor())
         {
             // Not the client's: the editor's Game tab runs the project inside the editor's window, where the engine does not
@@ -274,7 +276,7 @@ public static class ScreenMode
             var plan = ScreenModes.Plan(r, screen.Size.X, screen.Size.Y, OperatingSystem.IsWindows(), target == DisplayServer.GetPrimaryScreen());
             Emulated = new Vector2I(plan.ContentWidth, plan.ContentHeight);
             coveredScreen = screen;
-            if (OperatingSystem.IsWindows()) CoverOnWindows(w, screen, plan.TopMost);
+            if (OperatingSystem.IsWindows()) restyled = CoverOnWindows(w, screen, plan.TopMost);
             else
             {
                 if (!plan.WmFullscreen || (w.Mode == Window.ModeEnum.Fullscreen && w.CurrentScreen != target))
@@ -299,6 +301,7 @@ public static class ScreenMode
             // a framed window of w x h clamped to the screen and centred (windowservice.cpp:337-374)
             Emulated = null;
             bool wasFullscreen = w.Mode == Window.ModeEnum.Fullscreen;
+            restyled = true;
             ToWindowed(w);
             w.Borderless = false;
             w.AlwaysOnTop = false;
@@ -309,6 +312,7 @@ public static class ScreenMode
             if (wasFullscreen) KeepWindowed(w, r);
         }
         foreach (var s in pixelScopes.Keys) SetPixels(s);
+        FollowFocus(restyled);
         GD.Print($"display: window {w.Mode} borderless={w.Borderless} at {w.Position} size {w.Size}{(Emulated is { } e ? $", content {e.X}x{e.Y}" : "")}");
     }
 
@@ -324,11 +328,15 @@ public static class ScreenMode
         for (int i = 0; i < 3 && w.Mode != Window.ModeEnum.Windowed; i++) w.Mode = Window.ModeEnum.Windowed;
     }
 
-    /// <summary>Windows: the borderless window over <paramref name="screen"/>. A window that is there already is not moved.</summary>
-    static void CoverOnWindows(Window w, Rect2I screen, bool topMost)
+    /// <summary>Windows: the borderless window over <paramref name="screen"/>. A window that is there already is not touched, and a
+    /// borderless one over another rectangle (the screen changed) is only moved: a style change takes the window before the
+    /// program the player is in. True when the style was changed.</summary>
+    static bool CoverOnWindows(Window w, Rect2I screen, bool topMost)
     {
-        bool there = w.Borderless && w.Mode != Window.ModeEnum.Minimized
+        bool There() => w.Borderless && w.Mode != Window.ModeEnum.Minimized
             && new Rect2I(DisplayServer.WindowGetPosition(), DisplayServer.WindowGetSize()) == screen;
+        bool there = There() || (w.Borderless && WindowOrder.Place(screen) && There());
+        if (there && w.AlwaysOnTop == topMost) return false;
         if (!there)
         {
             ToWindowed(w);
@@ -340,6 +348,18 @@ public static class ScreenMode
             w.Position = screen.Position;
         }
         w.AlwaysOnTop = topMost;   // last: its style change makes the engine see the window over the whole screen as full screen
+        return true;
+    }
+
+    /// <summary>
+    /// Windows: the full screen is above the other windows only while the game has the focus (<see cref="ScreenModes.Stack"/>).
+    /// Called when the focus comes or goes and once a second (a change that brings no message). The engine's flag says what the
+    /// screen mode wants, so a scene started on its own and the window before the first request follow it too.
+    /// </summary>
+    public static void FollowFocus(bool restyled = false)
+    {
+        if (!OperatingSystem.IsWindows() || Headless || Engine.IsEmbeddedInEditor()) return;
+        WindowOrder.Follow(DisplayServer.WindowGetFlag(DisplayServer.WindowFlags.AlwaysOnTop), restyled);
     }
 
     /// <summary>The client size of the framed window of a request and the frame the window has now: the size clamped to the
@@ -397,6 +417,7 @@ public static class ScreenMode
     /// </summary>
     public static void FollowScreen()
     {
+        FollowFocus();
         if (Headless || Engine.IsEmbeddedInEditor() || Root is not { } w || Current is not { Borderless: true } r) return;
         if (w.Mode == Window.ModeEnum.Minimized) return;
         if (ScreenRect(Screen) != coveredScreen) refits = 3;

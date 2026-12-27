@@ -27,6 +27,21 @@ public class ScreenModesTests
         Assert.That((g.ResolutionIndex, g.Width, g.Height), Is.EqualTo((3, 1280, 720)), "no usable row leaves the option");
     }
 
+    // topmost wanted, the game has the focus (null: nobody), topmost now, just restyled, an ordinary window in front
+    [TestCase(true, true, false, false, false, WindowStep.TopMost, TestName = "back in the game: above all windows again")]
+    [TestCase(true, true, true, false, false, WindowStep.Stay, TestName = "in the game and above already: nothing is touched")]
+    [TestCase(true, false, true, false, true, WindowStep.BehindActive, TestName = "another program comes in front")]
+    [TestCase(true, false, true, false, false, WindowStep.BelowTopMost, TestName = "the Windows key or the desktop: only no longer topmost")]
+    [TestCase(true, false, false, false, true, WindowStep.Stay, TestName = "behind already: nothing is touched")]
+    [TestCase(true, false, false, true, true, WindowStep.BehindActive, TestName = "a style change without the focus goes behind again")]
+    [TestCase(false, false, false, true, true, WindowStep.BehindActive, TestName = "also a window that is never topmost")]
+    [TestCase(false, false, true, false, true, WindowStep.Stay, TestName = "a window another tool made topmost stays so")]
+    [TestCase(false, true, false, false, false, WindowStep.Stay, TestName = "the full window is never topmost")]
+    [TestCase(true, null, true, false, false, WindowStep.Stay, TestName = "nobody has the focus: topmost stays")]
+    [TestCase(true, null, false, true, false, WindowStep.Stay, TestName = "nobody has the focus: it does not come up")]
+    public void TopMostOnlyWithTheFocus(bool topMost, bool? active, bool isTopMost, bool restyled, bool ordinaryFront, WindowStep step)
+        => Assert.That(ScreenModes.Stack(topMost, active, isTopMost, restyled, ordinaryFront), Is.EqualTo(step));
+
     [Test]
     public void AStoredSizeTheAdapterLacksStartsAt1024x768()
     {

@@ -199,6 +199,20 @@ public partial class ScreenModeCheck : Node
             var origin = DisplayServer.ScreenGetPosition(DisplayServer.GetPrimaryScreen());
             if (full && at != origin) { failures++; GD.Print($"screen mode: FAIL [{name}] the window is at {at}, the screen at {origin}"); }
             if (w.Borderless != full || w.AlwaysOnTop != r.Fullscreen) { failures++; GD.Print($"screen mode: FAIL [{name}] borderless {w.Borderless}, on top {w.AlwaysOnTop}"); }
+            // what the clock's timer costs once a second while nothing changes
+            const int Calls = 1000;
+            ScreenMode.FollowScreen();
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            ulong began = Time.GetTicksUsec();
+            for (int i = 0; i < Calls; i++) ScreenMode.FollowScreen();
+            double usec = (Time.GetTicksUsec() - began) / (double)Calls;
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            GD.Print($"screen mode: [{name}] following the screen costs {usec:0.0} us and {bytes / (double)Calls:0.0} bytes a second");
+            if (bytes >= Calls || usec > 500) { failures++; GD.Print($"screen mode: FAIL [{name}] following the screen costs too much"); }
+            bool? active = WindowOrder.Active;
+            bool top = WindowOrder.TopMostNow;
+            GD.Print($"screen mode: [{name}] the game has the focus: {active}, above all windows: {top}");
+            if (active is { } on && top != (r.Fullscreen && !r.Maximize && on)) { failures++; GD.Print($"screen mode: FAIL [{name}] above all windows {top}, focus {on}"); }
             if (!full && w.Mode != Window.ModeEnum.Windowed) { failures++; GD.Print($"screen mode: FAIL [{name}] the framed window is {w.Mode}"); }
         }
         if (!full)

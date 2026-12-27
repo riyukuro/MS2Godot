@@ -29,6 +29,13 @@ public partial class FrameRateClock : Node
         if (MemProbe.Enabled) AddChild(new MemProbe());                 // diagnostic, off unless MS2_MEMPROBE is set
     }
 
+    // here and not in a scene's own node, so the start page and every scene have it
+    public override void _Notification(int what)
+    {
+        if (what is (int)NotificationApplicationFocusIn or (int)NotificationApplicationFocusOut
+            or (int)NotificationWMWindowFocusIn or (int)NotificationWMWindowFocusOut) ScreenMode.FollowFocus();
+    }
+
     /// <summary>The scene time the field and character shaders run their controllers on: the client's game clock
     /// (<see cref="SceneClock"/>), the scaled process steps summed from start-up, each cut to 0.25 s and never wrapped, handed
     /// to the shaders as the ms2_scene_time global every process frame, as a float as the client's scene update reads it.
