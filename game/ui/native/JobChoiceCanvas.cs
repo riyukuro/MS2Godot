@@ -51,17 +51,6 @@ public sealed partial class JobChoiceCanvas : PlacedCanvas
     }
 
     /// <summary>Each part in a layer of its own: a mask of many pieces is the layer's that holds it.</summary>
-    void DrawLight()
-    {
-        var clip = pics.Sweep(ChosenLight, stencils: true);
-        foreach (var p in clip.Parts)
-        {
-            var under = chosen;
-            if (p.Stencil != null) NativeSweep.FillStencil(under = NewLayer(chosen), p.Stencil);
-            clip.Draw(NewLayer(under, p.Add), only: p);
-        }
-    }
-
     static NativePicture Shade(NativePictures p) => p.Get(Dark, p.State(Dark, "show").End);
     static NativePicture Band(NativePictures p) => p.Part(Content, "band", band, p.State(Content, "show").End, Transform2D.Identity);
     static NativePicture Words(NativePictures p) => p.Part(Info, "words", words, 0, Transform2D.Identity);
@@ -146,7 +135,7 @@ public sealed partial class JobChoiceCanvas : PlacedCanvas
         {
             var (litX, litY) = win.TabAt(view.Chosen);
             RenderingServer.CanvasItemSetTransform(chosen.Id, new Transform2D(0, At(litX, litY)));
-            if (!lit) DrawLight();
+            if (!lit) pics.Sweep(ChosenLight, stencils: true).Run(this, chosen);
             lit = true;
         }
         var (backX, backY) = win.BackAt;
