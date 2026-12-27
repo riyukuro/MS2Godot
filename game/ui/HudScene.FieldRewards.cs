@@ -18,6 +18,25 @@ public partial class HudScene
     /// <summary>The entry's lock on the server: offline, or on an extended server's game connection.</summary>
     internal static bool FieldRewardsOffered() => RewardDashboardDialogController.Offered(Ms2Godot.Net.LiveSession.Instance?.ExtendedServer);
 
+    /// <summary>Whether the data has the window's movie, whose pictures the own window shows too.</summary>
+    bool FieldRewardsThere => Native.FieldRewardsCanvas.In(assets);
+
+    PlainView<RewardDashboardDialogController, FieldRewardsModel> fieldRewardsView;
+    PlainView<RewardDashboardDialogController, FieldRewardsModel> FieldRewardsView => fieldRewardsView ??= new()
+    {
+        Hud = this, Model = () => hudModel, Art = new(Native.FieldRewardsCanvas.Movie, Native.FieldRewardsCanvas.Ask),
+        Desktop = static (c, _) => new FieldRewardsWindowHost(c),
+        Page = static kit => new PhoneFieldRewardsWindow(kit),
+        Draws = (host, art, image, missing) => new Native.FieldRewardsCanvas((FieldRewardsWindowHost)host, assets, art, image, missing),
+        Open = () => (fieldRewards, fieldRewardsMovie), Keep = m => fieldRewardsMovie = m,
+    };
+
+    /// <summary>The time left goes on in the own window; the movie counts by itself.</summary>
+    void TickFieldRewards()
+    {
+        if (FieldRewardsOpen) fieldRewards.Tick();
+    }
+
     void ToggleFieldRewards()
     {
         if (FieldRewardsOpen) fieldRewards.Close();
@@ -26,7 +45,7 @@ public partial class HudScene
 
     void OpenFieldRewards()
     {
-        if (!assets.Packs.Exists("Resource/Gfx", RewardDashboardDialogController.MovieName + ".gfx")) return;
+        if (!FieldRewardsThere) return;
         if (fieldRewards == null)
         {
             fieldRewards = new RewardDashboardDialogController { MapLevel = map => WindowTables.WorldMap(assets.Packs, assets.Language)?.FindField((uint)map)?.MapLevel ?? 0 };
@@ -34,7 +53,7 @@ public partial class HudScene
         }
         fieldRewards.Book = Ms2Godot.Net.LiveSession.Instance?.FieldRewards ?? offlineFieldRewards;
         CloseFieldRewardsMovie();
-        fieldRewardsMovie = new MovieDialog(assets, fieldRewards, hudModel, ScreenMode.PixelSize(GetWindow()));
+        fieldRewardsMovie = FieldRewardsView.New(fieldRewards);
         uiRoot.AddChild(fieldRewardsMovie);
     }
 

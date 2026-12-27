@@ -46,6 +46,19 @@ public sealed class TimerGaugeDialogController : UiController, IRoomTimerWindow
     readonly SortedDictionary<uint, Lap> laps = new();        // m_laps (std::map<unsigned long, Lap>)
     uint lastGauge, lastLap;                                  // m_tick1 / m_tick2's last (Unk_IntervalTimer::Check: 0 is due at once)
 
+    /// <summary>The bar as the engine draws it; null while the movie shows it.</summary>
+    public NativeTimerGauge Bar { get; private set; }
+    /// <summary>The window's width as the movie centres it, and where it stands (measured on the running movie, both versions).</summary>
+    public const double Wide = 697.5, Right = 18, FromTop = 24;
+
+    protected override bool AlignEntity(double stageW, double stageH)
+    {
+        if (PartHost == null) return base.AlignEntity(stageW, stageH);
+        Host.Set(PartHost.Entity, "x", (stageW - Wide) / 2 + Right);
+        Host.Set(PartHost.Entity, "y", FromTop);
+        return false;
+    }
+
     /// <summary>The gauge's last setValue (elapsed, duration), for checks.</summary>
     public (int Cur, int Max)? ShownValue { get; private set; }
     /// <summary>The laps by id: their time and icon, for checks.</summary>
@@ -96,7 +109,8 @@ public sealed class TimerGaugeDialogController : UiController, IRoomTimerWindow
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        gauge = Host.Child("m_gauge");
+        Bar = PartHost == null ? null : new NativeTimerGauge(Host, PartHost.Entity);
+        gauge = Bar ?? Host.Child("m_gauge");
         if (gauge == null) Host.RT.NoteMissing("timer gauge: m_gauge");
         CreateLapIcons();
     }
@@ -125,7 +139,8 @@ public sealed class TimerGaugeDialogController : UiController, IRoomTimerWindow
         uint now = Now();
         uint elapsed = now > start ? now - start : 0;
         ShownValue = ((int)elapsed, (int)duration);
-        Host.Invoke(gauge, "setValue", (int)elapsed, (int)duration);
+        if (Bar != null) Bar.SetValue((int)elapsed, (int)duration);
+        else Host.Invoke(gauge, "setValue", (int)elapsed, (int)duration);
     }
 
     /// <summary>
@@ -149,7 +164,8 @@ public sealed class TimerGaugeDialogController : UiController, IRoomTimerWindow
     /// <summary>SetChildVisible(clip, "m_activateEffect", visible).</summary>
     void SetEffectVisible(object clip, bool visible)
     {
-        if (Host.Child("m_activateEffect", clip) is { } e) Host.SetVisible(e, visible);
+        if (clip is NativeTimerGauge.Lap lap) Bar.Light(lap, visible);
+        else if (Host.Child("m_activateEffect", clip) is { } e) Host.SetVisible(e, visible);
     }
 
     /// <summary>SetLapIconPosition (@0x140edf480): nothing without a duration; else x = 678 * time / duration (SetPositionUInt(x, 0)).</summary>
@@ -158,6 +174,11 @@ public sealed class TimerGaugeDialogController : UiController, IRoomTimerWindow
         if (duration == 0) return;
         double ratio = (double)time / duration;
         uint x = (uint)(BarWidth * ratio);
+        if (clip is NativeTimerGauge.Lap lap)
+        {
+            Bar.Place(lap, x);
+            return;
+        }
         Host.Set(clip, "x", x);
         Host.Set(clip, "y", 0);
     }
@@ -172,21 +193,24 @@ public sealed class TimerGaugeDialogController : UiController, IRoomTimerWindow
         foreach (var lap in laps.Values)
         {
             if (lap.Clip != null) continue;
-            object clip = null;
-            Host.RT.Guard("timer gauge lap icon", () => clip = Host.RT.Construct(Host.RT.GetClass(LapIconClass), Array.Empty<object>()));
+            object clip = Bar?.AddLap();
+            if (clip == null) Host.RT.Guard("timer gauge lap icon", () => clip = Host.RT.Construct(Host.RT.GetClass(LapIconClass), Array.Empty<object>()));
             if (clip == null) { Host.RT.NoteMissing("timer gauge: " + LapIconClass); return; }
             lap.Clip = clip;
-            Host.Invoke(Host.Entity, "addChild", clip);
+            if (Bar == null) Host.Invoke(Host.Entity, "addChild", clip);
             SetEffectVisible(clip, false);
             SetLapIconPosition(clip, lap.Time);
         }
     }
 
-    /// <summary>vfunc_26 (@0x140edf010): UIDialog's, then m_gauge dropped and the laps cleared.</summary>
+    /// <summary>vfunc_26 (@0x140edf010): UIDialog's, then m_gauge dropped and the laps cleared. Loaded again while it is open (the option
+    /// "Original windows" was switched), it keeps the laps and gives them new icons.</summary>
     protected internal override void OnUnload()
     {
         gauge = null;
-        laps.Clear();
+        if (IsClosed) laps.Clear();
+        foreach (var lap in laps.Values) lap.Clip = null;
+        (lastGauge, lastLap) = (0, 0);
         ShownValue = null;
     }
 }

@@ -1,5 +1,6 @@
 using Godot;
 using Ms2.Avm2.Flash;
+using Ms2.Net.Packets;
 using Ms2.Ui.Guide;
 using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
@@ -54,6 +55,7 @@ public partial class FieldTalkDriver
             await Seconds(1.2);
             Check(c.Native?.Shown == null, $"guide line {name}: it does not go");
         }
+        if (Phone && c.Native != null) await BesideTimers(lines[lines.Length / 2]);
         foreach (var (name, id) in new[] { ("short", sums[0]), ("long", sums[^1]) })
         {
             c.ShowSummary(1, id);
@@ -151,6 +153,40 @@ public partial class FieldTalkDriver
         c.ReleaseArrow(7002);
         await Seconds(.5);
         Check(c.Native is { Any: false }, "guide: something is left at the end");
+
+        // a dungeon's guide speaks while the room's clock or bar stands at the same edge: whichever came first, both are to be read
+        async Task BesideTimers(int id)
+        {
+            foreach (var (kind, timer, face) in new[] { (RoomTimerMessage.TimerDialog, "timerDialog", NativeTimer.RoomFace), (RoomTimerMessage.TimerGauge, "timerGauge", NativeTimerGauge.Room) })
+                foreach (bool first in new[] { true, false })
+                {
+                    string name = $"line-{timer}-{(first ? "first" : "after")}";
+                    if (first) await Timer(kind);
+                    c.ShowTutorial(1, id, true);
+                    await Seconds(1.5);
+                    if (!first) await Timer(kind);
+                    await Judged(name);
+                    var line = GuideBox(c.Native, Spot.Line);
+                    if (Get(timer + "Movie") is MovieDialog { Host.Entity: AsDisplayObject e } m)
+                    {
+                        var (x, y) = e.LocalToGlobal(face.X, face.Y);
+                        var box = OnScreen(m, x, y, face.W * e.scaleX, face.H * e.scaleY);
+                        Say($"guide {name}: {box}, the line {line}");
+                        Check(box.Size.X > 1f && !box.Intersects(line), $"guide {name}: the line {line} lies on {timer} {box}");
+                    }
+                    else Fail($"guide {name}: {timer} does not show");
+                    c.HideTutorial(1);
+                    await Timer(0);
+                    await Seconds(1.2);
+                }
+        }
+
+        async Task Timer(byte kind)
+        {
+            typeof(HudScene).GetMethod("RoomTimerPane", Private)!.Invoke(hud, null);
+            ((RoomTimerManager)Get("roomTimer")).Dispatch(new RoomTimerMessage(kind == 0 ? RoomTimerMessage.Stop : RoomTimerMessage.Start) { Type = kind, Duration = 754_000 });
+            await Seconds(.8);
+        }
 
         async Task Judged(string name)
         {

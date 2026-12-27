@@ -67,7 +67,7 @@ public partial class HudScene
             return;
         }
         var screen = PhoneUi.ScreenOf(GetWindow());
-        var room = NoticeRoomNow(m, LobbyFoot, out float over).Announcement(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over);
+        var room = NoticeRoomNow(m, PhoneTopsAbove(PhoneTop.Notices), out float over).Announcement(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over);
         part.PhoneRoom = room;
         m.FitTo(NoticeFit.AnnouncementPlace(room, at.x, at.y));
     }
@@ -190,11 +190,8 @@ public partial class HudScene
     /// <summary>The lowest pixel of the announcement on a phone, 0 without one.</summary>
     float AnnouncementFoot => TopLayer?.Native is { Frame: >= 0, PhoneRoom: { } room } part ? room.Top + (float)part.High * room.Scale : 0f;
 
-    /// <summary>The lowest pixel of the title of the room before a dungeon on a phone, 0 without one.</summary>
-    float LobbyFoot => DungeonLobbyOpen ? phoneLobbyBottom : 0f;
-
-    /// <summary>What the lines stand under: the title, and the announcement, which itself stands under the title.</summary>
-    float LineTop => Mathf.Max(LobbyFoot, AnnouncementFoot);
+    /// <summary>What the lines stand under: the title and the timers, and the announcement, which itself stands under those.</summary>
+    float LineTop => Mathf.Max(PhoneTopsAbove(PhoneTop.Notices), AnnouncementFoot);
 
     /// <summary>How far the parts at both sides of the upper edge leave the middle free.</summary>
     void BesideMiddle(float middle, ref float left, ref float right)

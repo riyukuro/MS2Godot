@@ -47,7 +47,7 @@ public class DungeonRewardRankTests
     static ByteReader R(Action<ByteWriter> f) { var w = new ByteWriter(); f(w); return new ByteReader(w.Buffer.AsSpan(0, w.Length).ToArray()); }
 
     /// <summary>A stage whose missions are 1 (PlayTime, max 30) and 2 (DeathCount, max 20) with the scores.</summary>
-    static RoomStageDungeonCli StageWith(short s1, short s2, bool missions = true)
+    internal static RoomStageDungeonCli StageWith(short s1, short s2, bool missions = true)
     {
         var s = new RoomStageDungeonCli(21001001, 0, true, Rooms(), Missions());
         if (missions)
@@ -101,6 +101,24 @@ public class DungeonRewardRankTests
         Assert.That(Rt.ToBoolean(h.Get(rank, "visible")), Is.True);
         Assert.That((Num(h, h.Child("m_rewardAvatar"), "x"), Num(h, h.Child("m_rewardAni"), "x"), Num(h, rank, "x")), Is.EqualTo((484.0, 896.0, 1516.0)));
         Assert.That(Num(h, h.Child("m_rewardAvatar"), "y"), Is.EqualTo(242.0));
+    }
+
+    /// <summary>The movie taken away and shown again (the option of the original windows turned twice) has its mission lines: they are clips
+    /// of the movie, so another one needs its own.</summary>
+    [Test]
+    [GameData]
+    public void AMovieShownAgainHasItsOwnMissionLines()
+    {
+        var (c, h) = Open(StageWith(5, 7));
+        h.Unload();
+        var (_, p) = src.Open(c.Movie, r => r.Budget = 20_000_000, c.Libraries);
+        p.StageW = 1920; p.StageH = 1080;
+        var next = new UiHost(p, c, new UiModel(Tables()));
+        Assert.That(next.Load(), Is.True);
+        var info = next.Child("m_rankInfo", next.Child("m_rankAni"));
+        int lines = 0, all = (int)Num(next, info, "numChildren");
+        for (int i = 0; i < all; i++) if (next.Child("m_missionName", next.Invoke(info, "getChildAt", (double)i)) != null) lines++;
+        Assert.That(lines, Is.EqualTo(2));
     }
 
     [Test]

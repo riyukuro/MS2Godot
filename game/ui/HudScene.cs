@@ -8397,6 +8397,7 @@ public partial class HudScene : Node, IUiStageHost
         TickIndividualDps();                                                 // UIIndividualDPSDialog::vfunc_72
         TickPerformance();                                                   // CMainSystem::OnTick's rate, UIPerformanceDialog::vfunc_72
         TickAdPush();                                                        // UIAdPushDialog::vfunc_72
+        TickFieldRewards();
         TickDungeonRoom();                                                   // UIDungeonRoomDialog's list
         TickDungeonSearchSetting();                                          // UIDungeonSearchSettingDialog's list
         TickDungeonSearchSelect();                                           // UIDungeonSearchSelectDialog's list

@@ -510,15 +510,14 @@ public partial class TouchHudDriver
     IEnumerator<int> CompactGuests()
     {
         Settings.TouchMode = TouchOptions.Mode.On;
+        var windows = Settings.TouchWindows;
+        Settings.TouchWindows = TouchOptions.Mode.On;       // as a phone has it: the timers take a phone's places with it
         Settings.SaveTouchHelpRead();
         Buffs(9, 3);
         yield return Settle();
         var model = (UiModel)Get("hudModel");
         var root = (Control)Get("uiRoot");
-        var timer = new TimerDialogController();
-        timer.SetTime(0, 90_000, 0);
-        var gauge = new TimerGaugeDialogController();
-        gauge.SetTime(0, 90_000, 0);
+        OpenTimers();
         var score = new DarkStreamScoreDialogController();
         var kills = new SurvivalKillLogDialogController(null) { MyName = () => "Player" };
         var dance = new MicroGameCoupleDanceController();
@@ -526,8 +525,11 @@ public partial class TouchHudDriver
         var guests = new List<(string Name, MovieDialog Movie, Action Go)>
         {
             ("Stance", Get("stanceBar") as MovieDialog, () => hud.StanceBar?.StartStance(60_000, 60_000)),
+            ("TimerDialog", Get("timerDialogMovie") as MovieDialog, null),
+            ("TimerGaugeDialog", Get("timerGaugeMovie") as MovieDialog, null),
+            ("TriggerTimerDialog", Get("triggerTimerMovie") as MovieDialog, null),
         };
-        foreach (var (c, go) in new (UiController, Action)[] { (timer, null), (gauge, null), (score, () => { score.SetAlign(6); score.SetCur(1200); }),
+        foreach (var (c, go) in new (UiController, Action)[] { (score, () => { score.SetAlign(6); score.SetCur(1200); }),
                      (kills, () => { kills.OnGameStart(); for (int i = 0; i < 5; i++) kills.AddKill("Attacker", "Defender"); }),
                      (dance, () => dance.Show(1, 20)), (duel, () => duel.StartDuelBar(77001, 60_000, 3)) })
         {
@@ -562,10 +564,42 @@ public partial class TouchHudDriver
                 Check(on == "" || (name, on) is ("DarkStreamScoreDialog", "Minimap") or ("MicroGameCoupleDance", "Chat"), $"guest {name} {(left ? "left" : "right")} lies on {on}");
                 Say($"guest {name} {(left ? "left" : "right")} {r.Position.X:0} {r.Position.Y:0} {r.Size.X:0} {r.Size.Y:0}: {(on == "" ? "clear" : on)}");
             }
+            if (!survival)
+            {
+                var timers = guests.Where(g => g.Name is "TimerDialog" or "TimerGaugeDialog" or "TriggerTimerDialog").Select(g => (g.Name, Box: g.Movie == null ? default : OnScreen(g.Movie, g.Movie.Host.Entity as AsDisplayObject))).ToArray();
+                Check(Array.TrueForAll(timers, static t => t.Box.Size.X > 0f), "a timer is not shown");
+                Check(PhoneWindows.Form == WindowForm.Phone, $"the windows' form is {PhoneWindows.Form}");
+                if (guests.Find(g => g.Name == duel.TypeName).Movie is { } bars)
+                {
+                    var box = OnScreen(bars, bars.Host.Entity as AsDisplayObject);
+                    foreach (var (name, at) in timers) Check(!at.Intersects(box), $"the timer {name} lies on the duel's bars");
+                }
+                for (int i = 0; i < timers.Length; i++)
+                    for (int j = 0; j < i; j++)
+                        Check(!timers[i].Box.Intersects(timers[j].Box), $"the timers {timers[i].Name} and {timers[j].Name} lie on each other");
+            }
             Shot("guests-" + (left ? "left" : "right") + (survival ? "-survival" : ""));
             yield return 1;
             }
         }
+        Settings.TouchWindows = windows;
+    }
+
+    /// <summary>The room's clock and bar and a trigger's clock, opened as the game opens them.</summary>
+    void OpenTimers()
+    {
+        Call("RoomTimerPane");
+        ((TimerDialogController)Get("timerDialog")).ServerTick = static () => 1000;
+        ((TimerGaugeDialogController)Get("timerGauge")).ServerTick = static () => 1000;
+        ((RoomTimerManager)Get("roomTimer")).Dispatch(new RoomTimerMessage(RoomTimerMessage.Start) { Type = RoomTimerMessage.TimerDialog, Duration = 90_000 });
+        // a room has the clock or the bar; here both stand, which leaves the least room
+        var bar = (TimerGaugeDialogController)Get("timerGauge");
+        ((IRoomTimerWindow)bar).SetTime(0, 90_000, 0);
+        ((IRoomTimerWindow)bar).Open();
+        var field = new WorldTimer();
+        field.Set(0, 90_000, 0);
+        Call("OpenTriggerTimer", field);
+        ((TriggerTimerDialogController)Get("triggerTimer")).ServerTick = static () => 1000;
     }
 
     IEnumerator<int> Compact()

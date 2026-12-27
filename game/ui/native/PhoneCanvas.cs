@@ -337,6 +337,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
     {
         foreach (var i in p.Icons)
         {
+            if (PhonePainter.IsTick(i.Name)) { painter.Tick(l, i with { Box = i.Box.Moved((int)at.X, (int)at.Y) }); continue; }
             if (i.WhenRead && As3View.PackImage(i.Name) is { } entry && !assets.ImageReady(entry, true))
             {
                 if (!unread.Contains(entry)) unread.Add(entry);

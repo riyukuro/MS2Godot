@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// ctor sets m_nPage = 1, m_bAll = true and SetTweenEnabled(1).
 /// STILL-OPEN: the list redraws the client makes on its own besides a scroll are not followed (<see cref="Tick"/>).
 /// </summary>
-public sealed class DungeonSearchSelectController : ModalDialogController
+public sealed class DungeonSearchSelectController : RoomPickController
 {
     public const int UiId = 0x4f22;                     // vfunc_48
     public override int TypeId => UiId;
@@ -20,7 +20,8 @@ public sealed class DungeonSearchSelectController : ModalDialogController
     /// <summary>The check box rows of the movie (m_listItem1..11).</summary>
     public const int ItemCount = 11;
 
-    public override string Movie => "uidungeonsearchselectdialog";
+    public const string MovieName = "uidungeonsearchselectdialog";
+    public override string Movie => MovieName;
     protected override string EntityMethod => "alignment";
     public override string TypeName => "DungeonSearchSelectDialog";
     protected override bool TweenEnabled => true;
@@ -82,13 +83,15 @@ public sealed class DungeonSearchSelectController : ModalDialogController
     /// <summary>InitTitleAndRadio (@0x140e27f80).</summary>
     void InitTitleAndRadio()
     {
-        if (Host.Child("m_title") is { } title)
-            Host.Set(title, "htmlText", pageNumber == 1 ? "$s_dungeonSearchSelect_title_normal" : "$s_dungeonSearchSelect_title_raid");
+        string words = pageNumber == 1 ? "$s_dungeonSearchSelect_title_normal" : "$s_dungeonSearchSelect_title_raid";
+        if (Native != null) Native.SetTitle(words);
+        else if (Host.Child("m_title") is { } title) Host.Set(title, "htmlText", words);
         SetRadio(all);
     }
 
     void SetRadio(bool value)
     {
+        Native?.SetAll(value);
         if (radio == null) return;
         applying = true;
         try { Host.Set(radio, "selected", value); }
@@ -106,6 +109,15 @@ public sealed class DungeonSearchSelectController : ModalDialogController
     {
         base.OnLoadComplete();
         BindDragBar();   // BindDragBar("m_dragBar")
+        if (Native is RoomPickModel window)
+        {
+            page = radio = null;
+            Listen(selected, OnOk);
+            window.AllAsked = OnSelectAllClick;
+            InitTitleAndRadio();
+            UpdateListCount();
+            return;
+        }
         BindCloseButton("m_closeButton");
         radio = Host.Child("m_radioRecommend");
         page = Host.Child("m_customPage");
@@ -162,6 +174,7 @@ public sealed class DungeonSearchSelectController : ModalDialogController
     /// </summary>
     public void UpdateListCount()
     {
+        if (Native != null) { ShowRooms(rooms, CanEnterRoom, HasLocalPlayer()); return; }
         if (Host?.Entity == null || page == null || Host.Child("m_customList", page) is not { } list) return;
         var dp = Host.RT.Construct(Host.RT.GetClass("scaleform.clik.data.DataProvider"), Array.Empty<object>());
         for (int i = 0; i < rooms.Count; i++) Host.Invoke(dp, "push", new Dictionary<string, object>());
@@ -178,6 +191,7 @@ public sealed class DungeonSearchSelectController : ModalDialogController
         all = true;
         selected.Clear();
         foreach (uint id in allRooms) selected.Add(id);
+        Native?.SetAll(true);
         UpdateListCount();
     }
 
@@ -187,6 +201,7 @@ public sealed class DungeonSearchSelectController : ModalDialogController
     /// </summary>
     public void OnOk()
     {
+        if (IsClosed || CloseRuns) return;   // a second press while the window goes would give "all rooms"
         ApplyRooms(pageNumber, all ? Array.Empty<uint>() : selected.ToArray());
         Close();
     }
@@ -258,8 +273,18 @@ public sealed class DungeonSearchSelectController : ModalDialogController
     }
 
     /// <summary>A click on the row's check box, for checks and scripted runs: the state flips (the select handler runs), then the click handler.</summary>
-    public bool Toggle(int row)
+    public override bool Toggle(int row)
     {
+        if (Native != null)
+        {
+            if (row < 0 || row >= rooms.Count) return false;
+            uint id = rooms[row].Id;
+            if (!selected.Remove(id)) selected.Add(id);
+            all = false;
+            Native.SetAll(false);
+            Native.Look();
+            return true;
+        }
         if (page == null || Host.Child("m_listItem" + (row + 1), page) is not { } item || Host.Child("m_checkBox", item) is not { } check) return false;
         Host.Set(check, "selected", !Rt.ToBoolean(Host.Get(check, "selected")));
         OnCheckClick(row);

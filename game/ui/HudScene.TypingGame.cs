@@ -81,7 +81,7 @@ public partial class HudScene
         live.FieldTimer.Set(live.ServerTick, limit, 1);
         if (limit > 0)
         {
-            OpenTriggerTimer(live);
+            OpenTriggerTimer(live.FieldTimer);
             triggerTimer.SetOffsetY(TypingGameDialogController.CountdownOffsetY);
             triggerTimer.SetAlign(TypingGameDialogController.CountdownAlign);
         }
