@@ -146,6 +146,18 @@ public partial class DialogHudTooltipDriver : Node
         return await FirstWithTooltip(found.Values);
     }
 
+    /// <summary>The middle of each button of our own game menu that opens no list.</summary>
+    static IEnumerable<(string Name, Vector2 Point)> ButtonsOf(MovieDialog movie, GameMenuHost menu)
+    {
+        var xf = movie.View.GetGlobalTransformWithCanvas();
+        foreach (var e in menu.Menu.Entries)
+        {
+            if (e.Rows != null) continue;
+            var (x, y) = menu.Entity.LocalToGlobal(e.Area.X + e.Area.W / 2, e.Area.Y + e.Area.H / 2);
+            yield return (e.Name, xf * new Vector2((float)x, (float)y));
+        }
+    }
+
     /// <summary>The first of the places where the mouse opens a tooltip.</summary>
     async Task<(string Name, Vector2 Point)?> FirstWithTooltip(IEnumerable<(string Name, Vector2 Point)> candidates)
     {
@@ -260,7 +272,8 @@ public partial class DialogHudTooltipDriver : Node
         if (miniHit is { } mm) probes.Add(new HudProbe("minimap_btn", minimap, mm.Name, mm.Point));
         else Fail("baseline: could not find a minimap button that opens a tooltip");
 
-        var menuHit = await FindTooltipTarget(gameMenuMovie, gameMenuMovie.Host?.Entity as AsDisplayObject);
+        var menuHit = gameMenuMovie.Host?.Controller is GameMenuController { Native: GameMenuHost own } ? await FirstWithTooltip(ButtonsOf(gameMenuMovie, own))
+            : await FindTooltipTarget(gameMenuMovie, gameMenuMovie.Host?.Entity as AsDisplayObject);
         if (menuHit is { } gm) probes.Add(new HudProbe("menu_bar", gameMenuMovie, gm.Name, gm.Point));
         else Fail("baseline: could not find a menu bar button that opens a tooltip");
 

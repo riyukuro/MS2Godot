@@ -163,6 +163,9 @@ src/Ms2.Ui/Hud/GameDictionaryController.cs	e.Name	-	game data
 src/Ms2.Ui/Hud/GameMenuController.cs	name	-	game data
 src/Ms2.Ui/Hud/GameMenuController.cs	node.Target	-	game data
 src/Ms2.Ui/Hud/GameMenuController.cs	on ? def.Name + "_event" : def.Name	-	game data
+src/Ms2.Ui/Hud/GameMenuView.cs	name	-	game data
+src/Ms2.Ui/Hud/GameMenuView.cs	row.Name	-	game data
+src/Ms2.Ui/Hud/GameMenuWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/GameOptionController.cs	ExperimentalOptionPage.LabelName(row.Name)	-	game data
 src/Ms2.Ui/Hud/GameOptionController.cs	ani.Class.Name	-	game data
 src/Ms2.Ui/Hud/GameOptionController.cs	name	-	game data
