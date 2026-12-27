@@ -61,7 +61,7 @@ public partial class HudScene
         dailyMission.Table = questTable;
         dailyMission.State = log.State;
         dailyMission.Opened();
-        dailyMissionMovie = new MovieDialog(assets, dailyMission, hudModel, ScreenMode.PixelSize(GetWindow()));
+        dailyMissionMovie = NewDailyView();
         uiRoot.AddChild(dailyMissionMovie);
         gameMenu?.OnDialogOpened(0x4f53);
     }

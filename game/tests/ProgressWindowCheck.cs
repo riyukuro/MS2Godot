@@ -1,0 +1,722 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Godot;
+using Ms2.Avm2.Flash;
+using Ms2.Formats.Options;
+using Ms2.Ui;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone, --cost (only what an opening costs), --beside (only the movie's walk, in both forms, each picture compared), --size WxH,
+/// --text PERCENT, --shot-dir DIR; for a phone the density and the safe edges come from MS2_TOUCH_DPI and MS2_TOUCH_SAFE): a window of the
+/// player's progress in a HudScene without a session, over state of the check's own, taken through its states with real presses: what is
+/// sent and how often, that it rests, the option "Original windows" and closing and opening in one frame. The page of a phone is measured
+/// (<see cref="PhoneMeasure"/>). A window is a <see cref="ProgressCase"/>. Quits with 0 when all of it holds.
+/// </summary>
+public partial class ProgressWindowCheck : Node
+{
+    public static bool CostOnly => OS.GetCmdlineUserArgs().Contains("--cost");
+    public static bool Beside => OS.GetCmdlineUserArgs().Contains("--beside");
+    public static bool Phone => OS.GetCmdlineUserArgs().Contains("--phone");
+    public static string Arg(string name) => OS.GetCmdlineUserArgs().SkipWhile(a => a != name).Skip(1).FirstOrDefault();
+
+    public override void _Ready()
+    {
+        var size = Phone ? new Vector2I(3120, 1440) : new Vector2I(1280, 900);
+        if (Arg("--size")?.Split('x') is [var w, var h]) size = new Vector2I(int.Parse(w), int.Parse(h));
+        Settings.TextSize = int.Parse(Arg("--text") ?? "100");
+        Ui.Native.LetterLine.AsTheMovies = !Phone;   // the windows are compared with the movies, which lower a line with a letter of another font
+        ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
+        GetTree().Root.CallDeferred(Node.MethodName.AddChild, new ProgressDriver { Name = "ProgressDriver", Wanted = size });
+        GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
+    }
+}
+
+/// <summary>One window of the check.</summary>
+public abstract class ProgressCase
+{
+    public ProgressDriver D;
+    /// <summary>The HudScene's fields of its dialog and its controller.</summary>
+    public abstract string MovieField { get; }
+    public abstract string ControllerField { get; }
+    public abstract Type Page { get; }
+    /// <summary>The state of the check's own, made once before the first open, so that it is no part of what an open costs.</summary>
+    public abstract void Prepare();
+    public abstract void Open();
+    /// <summary>What was sent since <see cref="ProgressDriver.Sent"/> was emptied goes there.</summary>
+    public virtual void Listen() { }
+    /// <summary>Pictures of the states that the movie shows too: no presses, only what the controller's callbacks do.</summary>
+    public abstract Task Pictures();
+    public abstract Task Mouse(PlacedWindow window);
+    public abstract Task Fingers(PhoneWindow page);
+    /// <summary>The place of the PC window over which a light runs all the time, if it has one.</summary>
+    public virtual Rect2? Light => null;
+}
+
+public partial class ProgressDriver : Node
+{
+    const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    public Vector2I Wanted;
+    public readonly List<object> Sent = new();
+    readonly List<string> fails = new();
+    string shotDir;
+    int shot;
+    public HudScene Hud;
+    ProgressCase it;
+    string windowName;
+
+    static ProgressCase CaseOf(string name) => name switch
+    {
+        "achieve" => new AchieveCase(),
+        "daily" => new DailyCase(),
+        "adventure" => new AdventureCase(),
+        "ability" => new AbilityCase(),
+        "mastery" => new MasteryCase(),
+        "guide" => new GuideCase(),
+        "learning" => new LearningCase(),
+        "package" => new PackageCase(),
+        "dictionary" => new DictionaryCase(),
+        "fishing" => new FishingCase(),
+        _ => throw new ArgumentException("no such window: " + name),
+    };
+
+    public void Check(bool ok, string what)
+    {
+        if (ok) return;
+        fails.Add(what);
+        GD.Print("progress window FAIL: " + what);
+    }
+    public void Once<T>(string what) { Check(Sent.Count == 1 && Sent[0] is T, $"{what}: sent {string.Join("; ", Sent)}"); Sent.Clear(); }
+    public void Nothing(string what) { Check(Sent.Count == 0, $"{what}: sent {string.Join("; ", Sent)}"); Sent.Clear(); }
+
+    public async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+    public async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+    public T Field<T>(string name) where T : class => typeof(HudScene).GetField(name, Private)?.GetValue(Hud) as T;
+    public void Set(string name, object value) => typeof(HudScene).GetField(name, Private | BindingFlags.Static)!.SetValue(Hud, value);
+    public object Call(string name, params object[] args) => typeof(HudScene).GetMethod(name, Private)!.Invoke(Hud, args);
+
+    public MovieDialog Movie => Field<MovieDialog>(it.MovieField);
+    public UiController Controller => Field<UiController>(it.ControllerField);
+    public PlacedWindow Window => (Movie?.View?.Native as PlacedCanvas)?.Drawn;
+    public PhoneWindow Page => (Movie?.View?.Native as PhonePageCanvas)?.Page;
+    bool Original => Movie?.View != null && Movie.View.Native == null;
+
+    // ---- the mouse, the finger and the keys
+
+    Vector2 mouse;
+    public async Task Move(Vector2 at)
+    {
+        GetViewport().WarpMouse(at);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = at - mouse });
+        mouse = at;
+        await Frames(2);
+    }
+    void Button(bool down, MouseButton b = MouseButton.Left, bool shift = false) => Input.ParseInputEvent(new InputEventMouseButton
+    {
+        Position = mouse, GlobalPosition = mouse, ButtonIndex = b, Pressed = down, ShiftPressed = shift, ButtonMask = down ? b == MouseButton.Left ? MouseButtonMask.Left : MouseButtonMask.Right : 0,
+    });
+    public Vector2 At(double x, double y)
+    {
+        var e = (AsDisplayObject)Movie.Host.Entity;
+        return Movie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(e.x + x), (float)(e.y + y));
+    }
+    /// <summary>The movie at a place of the window, whose parts stand where the own window has them.</summary>
+    public async Task On(double x, double y, bool press = false)
+    {
+        await Move(At(x, y));
+        if (!press) return;
+        Button(true); await Frames(2); Button(false); await Frames(2);
+    }
+    public Task Aside() => Move(GetViewport().GetVisibleRect().End - Vector2.One);
+
+    /// <summary>The mouse goes to a place of the window.</summary>
+    public async Task<bool> Over(int part, int index = 0)
+    {
+        if (Window?.PlaceOf(new PlaceHit(part, index)) is not { } p) { Check(false, $"the place {part}, {index} is not there"); return false; }
+        var list = p.List >= 0 ? Window.Lists[p.List] : null;
+        double top = list != null ? Math.Max(p.Y, list.Y) : p.Y, bottom = list != null ? Math.Min(p.Bottom, list.Y + list.Height) : p.Bottom;
+        await Move(At(p.X + p.Width / 2, (top + bottom) / 2));
+        return true;
+    }
+    public async Task Click(Enum part, int index = 0, int times = 1, bool shift = false)
+    {
+        if (!await Over(Convert.ToInt32(part), index)) return;
+        for (int i = 0; i < times; i++) { Button(true, shift: shift); await Frames(2); Button(false, shift: shift); await Frames(2); }
+    }
+
+    /// <summary>Holds a part and moves it by so many pixels.</summary>
+    public async Task Drag(Enum part, float byX, float byY)
+    {
+        if (!await Over(Convert.ToInt32(part))) return;
+        Button(true);
+        for (int i = 0; i < 4; i++) await Move(mouse + new Vector2(byX, byY) / 4);
+        Button(false);
+        await Frames(2);
+    }
+
+    /// <summary>Presses a part of the page where it stands on the screen.</summary>
+    public async Task Tap(PhoneArea area, string name, int times = 1)
+    {
+        var win = Page;
+        win.Settle();
+        if (area.Find(name) is not { } p) { Check(false, $"{name} is not there: {string.Join(", ", area.Parts.Concat(area.List?.Parts ?? []).Select(q => q.Name).Take(40))}"); return; }
+        bool swipes = !area.Parts.Contains(p);
+        if (swipes) { area.List.Show(p); win.Mark(area); win.Settle(); p = area.Find(name); }
+        var b = swipes ? p.Box.Moved(area.List.View.X, area.List.View.Y - area.List.Scroll.Offset) : p.Box;
+        await Move(GetWindow().GetFinalTransform().AffineInverse() * new Vector2(b.X + b.W / 2f, b.Y + b.H / 2f));
+        for (int i = 0; i < times; i++) { Button(true); await Frames(2); Button(false); await Frames(2); }
+        await Seconds(0.45);        // the next tap there is not a second one
+    }
+    /// <summary>A finger that goes up over the area's list.</summary>
+    public async Task Swipe(PhoneArea area, int pixels)
+    {
+        var v = area.List.View;
+        var from = new Vector2(v.X + v.W / 3f, v.Y + v.H * 0.8f);
+        var scale = GetWindow().GetFinalTransform().AffineInverse();
+        await Move(scale * from);
+        Button(true);
+        for (int i = 1; i <= 10; i++) await Move(scale * (from - new Vector2(0, pixels * i / 10f)));
+        Button(false);
+        await Seconds(1);
+    }
+
+    public async Task Press(Key key, long unicode = 0)
+    {
+        foreach (bool down in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = down ? unicode : 0, Pressed = down });
+            await Frames(1);
+        }
+    }
+    public async Task Type(string text) { foreach (char ch in text) await Press((Key)char.ToUpperInvariant(ch), ch); }
+
+    // ---- the pictures
+
+    /// <summary>The newest picture.</summary>
+    Image last;
+
+    public async Task Look(string name, bool measure = true, bool aside = true)
+    {
+        if (aside) await Aside();
+        await Seconds(0.4);
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var image = GetViewport().GetTexture().GetImage();
+        if (walk == null) last?.Dispose();
+        last = walk == null ? image : null;
+        string form = Page != null ? "phone" : Original ? "movie" : "own";
+        if (Original && shot == 0 && Movie.Host.Entity is AsDisplayObject e) GD.Print($"   the movie stands at {e.x:0.##}, {e.y:0.##} and is {e.width:0.##} x {e.height:0.##}");
+        if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"{windowName}-{form}-{++shot:00}-{name}.png"));
+        if (walk != null) walk[name] = [image, .. Original ? [] : await Later(4)];
+        if (Page is not { } page || !measure) return;
+        var set = ((PhonePageCanvas)Movie.View.Native).Set;
+        var c = PhoneMeasure.Of(page, set.Ink, set.Art, image);
+        GD.Print($"   {name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
+        foreach (var f in c.Faults.Where(f => page.Note.Hidden || !f.Contains("something of it shows")).Take(12)) Check(false, $"{name}: {f}");
+    }
+
+    // ---- the run
+
+    public override void _Ready()
+    {
+        shotDir = ProgressWindowCheck.Arg("--shot-dir");
+        if (shotDir != null) Directory.CreateDirectory(shotDir);
+        _ = Guarded();
+    }
+
+    async Task Guarded()
+    {
+        try { await Run(); }
+        catch (Exception e) { Check(false, e.ToString()); }
+        GD.Print("progress window: " + (fails.Count == 0 ? "OK" : $"FAIL {fails.Count}"));
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    async Task Run()
+    {
+        await Frames(3);
+        for (int i = 0; i < 1200 && (Hud = GetTree().CurrentScene as HudScene) == null; i++) await Frames(1);
+        for (int i = 0; i < 1200 && Field<UiModel>("hudModel")?.ItemSlotSources == null; i++) await Frames(1);
+        await Seconds(3);
+        GetViewport().Disable3D = true;
+        bool original = Settings.OriginalInventory;
+        var touch = Settings.TouchWindows;
+        try
+        {
+            if (ProgressWindowCheck.Phone) (Settings.OriginalInventory, Settings.TouchWindows) = (false, TouchOptions.Mode.On);
+            if (ProgressWindowCheck.Phone)        // in the game the shared pictures of the phone's windows are made long before one is opened
+            {
+                PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
+                for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
+            }
+            var since = Stopwatch.StartNew();
+            foreach (var name in ProgressWindowCheck.Arg("--window").Split(','))
+            {
+                (windowName, shot) = (name, 0);
+                GD.Print("  window " + name);
+                if (ProgressWindowCheck.Phone && since.Elapsed.TotalSeconds < 7) await Seconds(7 - since.Elapsed.TotalSeconds);        // the name of the map stands over every window for a while
+                try { await Walk(CaseOf(name)); }
+                catch (Exception e) { Check(false, $"{name}: {e}"); }
+                Controller?.CloseAtOnce();
+                await Frames(3);
+            }
+        }
+        finally { (Settings.OriginalInventory, Settings.TouchWindows) = (original, touch); }
+    }
+
+    async Task Walk(ProgressCase window)
+    {
+        it = window;
+        it.D = this;
+        if (ProgressWindowCheck.Beside) { await StepByStep(); return; }
+        await Cost();
+        if (ProgressWindowCheck.CostOnly) return;
+        await OpenIt();
+        await Seconds(1);
+        Check(ProgressWindowCheck.Phone ? Page != null : Settings.OriginalInventory ? Original : Window != null, "the window has the form that is chosen");
+        if (Page != null) foreach (var name in ((PhonePageCanvas)Movie.View.Native).Set.Art.Missing) Check(false, "no picture for " + name);
+        await it.Pictures();
+        if (Settings.OriginalInventory && it.Light is { } there) await Shines(there);
+        if (Settings.OriginalInventory) return;
+        if (Page != null) await it.Fingers(Page); else await it.Mouse(Window);
+        await Resting();
+        if (Page == null && it.Light is { } light) await Shines(light);
+        await Switch();
+        await SameFrame();
+    }
+
+    public bool IsOpen => Controller is { IsClosed: false };
+    async Task OpenIt()
+    {
+        it.Open();
+        it.Listen();
+        await Frames(2);
+        Check(IsOpen, "it opens");
+        Sent.Clear();
+    }
+
+    /// <summary>Whether <see cref="ProgressCase.Pictures"/> goes through all states: the movie does, the own window has its own walk and goes along only to be compared.</summary>
+    public bool WalksAlong => ProgressWindowCheck.Beside || Settings.OriginalInventory;
+
+    /// <summary>The pictures of a walk by their names, each with some more of the same state (none for the movie).</summary>
+    Dictionary<string, List<Image>> walk;
+
+    /// <summary>The same presses at the same places in the movie and in the window: every state has to look the same, not only the first.</summary>
+    async Task StepByStep()
+    {
+        it.Prepare();
+        var walks = new List<Dictionary<string, List<Image>>>();
+        // what a window remembers from a walk (its page, its row, its last list) both have to find: the first walks are only for that,
+        // two of them, as the first one starts on another page than the later ones
+        for (int round = 0; round < 4; round++)
+        {
+            bool original = round < 3;
+            Settings.OriginalInventory = original;
+            shot = 0;
+            walk = new();
+            walks.Add(walk);
+            await OpenIt();
+            await Seconds(1);
+            Check(original ? Original : Window != null, "the window has the form that is chosen");
+            await it.Pictures();
+            walk = null;
+            if (!original) break;
+            Controller.CloseAtOnce();
+            await Seconds(0.5);
+        }
+        foreach (var image in walks.Take(2).SelectMany(w => w.Values).SelectMany(i => i)) image.Dispose();
+        walks.RemoveRange(0, 2);
+        Check(walks[0].Count > 1 && walks[0].Keys.SequenceEqual(walks[1].Keys), "both walks have the same steps");
+        foreach (var (name, images) in walks[0])
+            if (walks[1].TryGetValue(name, out var own)) Alike(images[0], own[0], own.Skip(1), name);
+        foreach (var image in walks.SelectMany(w => w.Values).SelectMany(i => i)) image.Dispose();
+    }
+
+    /// <summary>What a frame of an opening may allocate on the game's thread at most (KB).</summary>
+    const long MostOfAFrame = 16 * 1024;
+
+    /// <summary>What an opening costs the game's thread: the call itself, and the longest frame of the next ones, in which the window makes
+    /// its textures and draws. The machine's own speed is printed beside it: the longest frame with nothing open.</summary>
+    async Task Cost()
+    {
+        it.Prepare();
+        await Seconds(1);
+        var quiet = await Longest();
+        var times = new List<string>();
+        for (int i = 0; i < 5; i++)
+        {
+            await Seconds(0.3);
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            var w = Stopwatch.StartNew();
+            it.Open();
+            double open = w.Elapsed.TotalMilliseconds;
+            long made = (GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024;
+            var next = await Longest();
+            times.Add(FormattableString.Invariant($"{open:0.0} ms {made} KB then {next.Ms:0.0} ms {next.KB} KB"));
+            Check(Original || made <= MostOfAFrame && next.KB <= MostOfAFrame, $"opening {i + 1} allocates {made} KB and {next.KB} KB in one frame");
+            Controller.CloseAtOnce();
+            await Seconds(0.2);
+        }
+        GD.Print(FormattableString.Invariant($"   cost of opening (a frame at rest {quiet.Ms:0.0} ms): ") + string.Join(", ", times));
+    }
+
+    /// <summary>The longest and the most allocating of the next frames.</summary>
+    async Task<(double Ms, long KB)> Longest()
+    {
+        (double ms, long most) = (0, 0);
+        for (int i = 0; i < 8; i++)
+        {
+            long bytes = GC.GetAllocatedBytesForCurrentThread(), from = Stopwatch.GetTimestamp();
+            await Frames(1);
+            ms = Math.Max(ms, Stopwatch.GetElapsedTime(from).TotalMilliseconds);
+            most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - bytes);
+        }
+        return (ms, most / 1024);
+    }
+
+    async Task Resting()
+    {
+        await Aside();
+        for (int i = 0; i < 600 && Page is { } p && (p.Counting || !p.Note.Hidden); i++) await Frames(1);
+        await Seconds(OnceEach.Waits + 1);     // the requests sent into nothing are given up by then, and each draws its button once more
+        int drawn = 0;
+        var canvas = (Node)Movie.View.Native;
+        for (int i = 0; i < 60; i++) { await Frames(1); if ((Window?.Dirty ?? Page.Dirty) || canvas.IsProcessing()) drawn++; }
+        Check(drawn == 0, $"{drawn} of 60 frames work though nothing changes");
+    }
+
+    /// <summary>The light moves though the window draws nothing: pictures of its place, a quarter of a second apart, side by side in one file.</summary>
+    async Task Shines(Rect2 place)
+    {
+        const int Shots = 16;
+        var from = At(place.Position.X, place.Position.Y).Floor();
+        var part = new Rect2I((Vector2I)from, (Vector2I)(At(place.End.X, place.End.Y).Ceil() - from));
+        using var strip = Image.CreateEmpty(part.Size.X * Shots, part.Size.Y, false, Image.Format.Rgba8);
+        var seen = new HashSet<string>();
+        int drawn = 0;
+        for (int i = 0; i < Shots; i++)
+        {
+            await Seconds(0.25);
+            if (Window is { } w && (w.Dirty || ((Node)Movie.View.Native).IsProcessing())) drawn++;
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var image = GetViewport().GetTexture().GetImage();
+            using var cut = image.GetRegion(part);
+            cut.Convert(Image.Format.Rgba8);
+            seen.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(cut.GetData())));
+            strip.BlitRect(cut, new Rect2I(Vector2I.Zero, part.Size), new Vector2I(i * part.Size.X, 0));
+        }
+        if (shotDir != null) strip.SavePng(Path.Combine(shotDir, $"{windowName}-{(Original ? "movie" : "own")}-light.png"));
+        GD.Print($"   the light: {seen.Count} different pictures of {Shots}");
+        Check(seen.Count > 4, "a light runs over the sign");
+        Check(drawn == 0, $"the light makes the window work in {drawn} of {Shots} looks");
+    }
+
+    /// <summary>
+    /// The window and the movie show the same: their pictures are compared in squares of 32 pixels. Squares that change by themselves (the
+    /// lights over signs and rewards) are left out: some more pictures of the window tell them. One square far off is a part at another
+    /// place or missing, many that are a little off are a text that stands beside its place. Larger letters stand better in the window
+    /// than in the movie, so only the usual size is judged.
+    /// </summary>
+    void Alike(Image movie, Image own, IEnumerable<Image> others, string step)
+    {
+        const int Side = 32;
+        const double Far = 20, Near = 8;
+        const int NearMost = 12;
+        movie.Convert(Image.Format.Rgba8);
+        own.Convert(Image.Format.Rgba8);
+        byte[] a = movie.GetData(), b = own.GetData();
+        var later = others.Select(o => { o.Convert(Image.Format.Rgba8); return o.GetData(); }).ToList();
+        int wide = own.GetWidth(), near = 0, moving = 0;
+        Vector2 from = At(0, 0), to = At(Window.Width, Window.Height);
+        var light = it.Light is { } l ? new Rect2(At(l.Position.X, l.Position.Y), At(l.End.X, l.End.Y) - At(l.Position.X, l.Position.Y)) : default;
+        var worst = new List<(double Off, int X, int Y)>();
+        for (int y = (int)from.Y + 1; y + Side < to.Y; y += Side)
+            for (int x = (int)from.X + 1; x + Side < to.X; x += Side)
+            {
+                if (light.Intersects(new Rect2(x, y, Side, Side))) continue;
+                if (later.Exists(l => Off(l, b, x, y) > 0.5)) { moving++; continue; }
+                double off = Off(a, b, x, y);
+                if (off > Near) near++;
+                worst.Add((off, x - (int)from.X, y - (int)from.Y));
+            }
+        worst.Sort((p, q) => q.Off.CompareTo(p.Off));
+        string told = $"{near} of {worst.Count} squares differ by more than {Near}, {moving} more move, most at {string.Join(", ", worst.Take(5).Select(w => $"{w.X},{w.Y} by {w.Off:0.#}"))}";
+        GD.Print($"   {step} beside the movie: {told}");
+        if (Settings.TextSize == 100) Check(worst[0].Off <= Far && near <= NearMost, $"{step}: the window does not look like the movie: {told}");
+
+        double Off(byte[] p, byte[] q, int x, int y)
+        {
+            long sum = 0;
+            for (int v = y; v < y + Side; v++)
+                for (int i = (v * wide + x) * 4, end = i + 4 * Side; i < end; i += 4)
+                    sum += Math.Abs(p[i] - q[i]) + Math.Abs(p[i + 1] - q[i + 1]) + Math.Abs(p[i + 2] - q[i + 2]);
+            return sum / (3.0 * Side * Side);
+        }
+    }
+
+    /// <summary>Some more pictures of the same state.</summary>
+    async Task<List<Image>> Later(int looks)
+    {
+        var images = new List<Image>();
+        for (int i = 0; i < looks; i++)
+        {
+            await Seconds(0.4);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            images.Add(GetViewport().GetTexture().GetImage());
+        }
+        return images;
+    }
+
+    async Task Switch()
+    {
+        Sent.Clear();
+        Image movie = null;
+        foreach (bool original in new[] { true, false })
+        {
+            Settings.OriginalInventory = original;
+            Call("ShowNativeParts");
+            await Seconds(1.2);
+            Check(IsOpen && Original == original, "the option changes the open window at once");
+            Nothing("the option");
+            await Look(original ? "switched" : "switched-back");
+            if (original) (movie, last) = (last, null);
+        }
+        if (Window != null)
+        {
+            var later = await Later(8);
+            Alike(movie, last, later, "the open window");
+            foreach (var image in later) image.Dispose();
+        }
+        movie.Dispose();
+    }
+
+    async Task SameFrame()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            Controller.CloseAtOnce();
+            it.Open();
+            Check(Movie.View.Native != null, "closed and opened in one frame it is ours still");
+        }
+        await Seconds(0.5);
+        await Look("reopened");
+        await Press(Key.Escape);
+        await Seconds(0.6);
+        Check(!IsOpen && Movie == null, "Escape closes it");
+    }
+}
+
+/// <summary>The trophies: a book in which a player has every trophy of the data, in turn begun, done and waiting.</summary>
+sealed class AchieveCase : ProgressCase
+{
+    public override string MovieField => "achieveMovie";
+    public override string ControllerField => "achieve";
+    public override Type Page => typeof(PhoneAchieveWindow);
+    AchieveController C => (AchieveController)D.Controller;
+
+    public override void Prepare()
+    {
+        var order = new List<AchieveData>();
+        var assets = D.Field<UiAssets>("assets");
+        D.Set("offlineAchieves", AchieveShotState.Played(AchieveData.LoadAll(assets.Packs, order), order));
+        TextTables.Achieves.Get(assets.Packs, assets.Language);      // a session reads them on a worker while the hud loads
+    }
+    public override void Open() => D.Call("OpenAchieve");
+    public override void Listen() => C.Send = D.Sent.Add;
+
+    /// <summary>The tab that shows most trophies, by the callback the movie and the window report it with.</summary>
+    int Tab(int row)
+    {
+        var tabs = new List<int>();
+        foreach (var t in C.Categories.GetTabs()) { tabs.Add(t.Id); foreach (var c in t.Children) if (c.IsOpen(C.Categories.EventEnabled)) tabs.Add(c.Id); }
+        return tabs[row];
+    }
+
+    public override async Task Pictures()
+    {
+        // the server's list, which the window asks for when it opens, fills the summary
+        await D.Seconds(0.5);
+        C.Refresh();
+        await D.Look("summary");
+        if (!D.WalksAlong) return;
+        // the same states as the own window's walk, for a look at both
+        var (cx, cy) = AchieveWindow.ClearAt(5);
+        await D.On(cx + 40, cy + 50);
+        await D.Seconds(0.3);
+        await D.Look("clear-tip", aside: false);
+        await D.On(AchieveWindow.TabsX + 60, AchieveWindow.TabsY + 1.5 * AchieveWindow.TabHeight, true);
+        await D.Seconds(6);        // the movie makes every row
+        await D.Look("tab1");
+        await D.On(AchieveWindow.TabsX + 60, AchieveWindow.TabsY + 3.5 * AchieveWindow.TabHeight, true);
+        await D.Seconds(3);
+        await D.Look("tab3");
+        await D.On(AchieveWindow.ListX + 530, AchieveWindow.ListY + 20, true);
+        await D.On(AchieveWindow.ListX + 563, AchieveWindow.ListY + 20, true);
+        await D.Look("open");
+        await D.On(AchieveWindow.ListX + 530, AchieveWindow.ListY + 20, true);
+        await D.On(AchieveWindow.ListX + AchieveWindow.DetailX + 40, AchieveWindow.ListY + AchieveWindow.DetailY + 38);
+        await D.Seconds(0.8);
+        await D.Look("grade-tip", aside: false);
+        await D.On(AchieveWindow.KindsX + 80, AchieveWindow.KindsY + 20, true);
+        await D.Look("kinds");
+        await D.On(AchieveWindow.BoxX + 100, AchieveWindow.BoxY + AchieveWindow.TickY + 13, true);
+        await D.On(AchieveWindow.BoxX + 100, AchieveWindow.BoxY + AchieveWindow.TickY + 3 * AchieveWindow.TickStep + 13, true);
+        await D.Look("kinds-one");
+        await D.On(AchieveWindow.BoxX + 217, AchieveWindow.BoxY + AchieveWindow.BoxFoot(new AchieveView { Global = C.Model.Tables.Global }.KindRows.Length) + 21, true);
+        await D.On(AchieveWindow.FilterX + 80, AchieveWindow.FilterY + 15, true);
+        await D.Look("filters");
+        await D.On(AchieveWindow.FilterX + 80, AchieveWindow.FilterY + AchieveWindow.FilterHeight + 2.5 * AchieveWindow.ChoiceHeight, true);
+        await D.Seconds(3);
+        await D.Look("completed");
+        await D.On(AchieveWindow.FilterX + 80, AchieveWindow.FilterY + 15, true);
+        await D.On(AchieveWindow.FilterX + 80, AchieveWindow.FilterY + AchieveWindow.FilterHeight + 0.5 * AchieveWindow.ChoiceHeight, true);
+        await D.On(AchieveWindow.TabsX + 60, AchieveWindow.TabsY + 1.5 * AchieveWindow.TabHeight, true);
+        await D.Seconds(6);
+        await D.On(AchieveWindow.SearchX + 60, AchieveWindow.SearchY + 15, true);
+        await D.Type(Wordy());
+        await D.Press(Key.Enter);
+        await D.Look("two-lines");
+        // the cross in the field is an addition of the own window
+        await D.On(AchieveWindow.SearchX + 60, AchieveWindow.SearchY + 15, true);
+        await D.Press(Key.End);
+        for (int i = 0; i < AchieveView.SearchChars; i++) await D.Press(Key.Backspace);
+        await D.Type("zzzz");
+        await D.Press(Key.Enter);
+        await D.Look("nothing");
+    }
+
+    /// <summary>The beginning of the last trophy's name, in whatever language the data is.</summary>
+    static string Word(AchieveView v) => v.RowOf(v.Count - 1).Name[..2];
+    /// <summary>The name of a trophy with a reward that is not done and has a long description.</summary>
+    string Wordy() => C.Book.GetList(0, 0, false, false).Where(a => a.Reward is { Type: not 0 } && a.Count < a.GradeGoal(a.StartGrade)).Select(C.Row)
+        .Where(r => (string)r["name"] is { Length: <= AchieveView.SearchChars }).OrderByDescending(r => Ms2.Formats.World.ReservedWords.StripTags((string)r["desc"]).Length).Select(r => (string)r["name"]).First();
+    static int Part(int row, int n = 0) => row * AchieveWindow.InRow + n;
+
+    public override async Task Mouse(PlacedWindow window)
+    {
+        var w = (AchieveWindow)window;
+        await D.Over((int)AchieveSpot.Clear, 5);
+        await D.Seconds(0.3);
+        await D.Look("clear-tip", aside: false);
+        await D.Click(AchieveSpot.Category, 1);
+        await D.Look("tab1");
+        await D.Click(AchieveSpot.Category, 3);
+        await D.Look("tab3");
+        D.Sent.Clear();
+        int row = Enumerable.Range(0, w.View.Count).First(w.View.CanClaim);
+        w.List.Show(row, 160); w.MarkAll();
+        await D.Click(AchieveSpot.Claim, Part(row), 2);
+        D.Once<object>("two presses on a reward ask once");
+        await D.Look("claimed");
+        await D.Click(AchieveSpot.Mark, Part(row));
+        D.Once<object>("a mark is sent");
+        await D.Click(AchieveSpot.Expand, Part(row));
+        D.Check(w.View.IsOpen(row), "a row opens");
+        await D.Look("open");
+        await D.Over((int)AchieveSpot.Grade, Part(row));
+        await D.Seconds(0.8);
+        await D.Look("grade-tip", aside: false);
+        await D.Click(AchieveSpot.Kinds);
+        await D.Look("kinds");
+        await D.Click(AchieveSpot.TickAll);
+        D.Check(!w.View.CanSetKinds, "without a kind there is nothing to show");
+        await D.Click(AchieveSpot.Ok);
+        D.Check(w.View.KindsOpen, "and no way on");
+        await D.Click(AchieveSpot.Tick, 2);
+        await D.Look("kinds-one");
+        await D.Press(Key.Escape);
+        D.Check(!w.View.KindsOpen && D.IsOpen, "Escape shuts the box alone");
+        await D.Click(AchieveSpot.Filter);
+        await D.Look("filters");
+        await D.Click(AchieveSpot.FilterRow, 2);
+        D.Check(w.View.Filter == 2, "a choice of the list");
+        await D.Look("completed");
+        await D.Click(AchieveSpot.Filter);
+        await D.Click(AchieveSpot.FilterRow, 0);
+        await D.Click(AchieveSpot.Category, 1);
+        await D.Frames(3);
+        int all = w.View.Count;
+        await D.Click(AchieveSpot.Search);
+        await D.Type(Word(w.View));
+        await D.Press(Key.Enter);
+        D.Check(w.View.Count > 0 && w.View.Count < all, $"the search finds some: {w.View.Count} of {all}");
+        await D.Look("found");
+        await Again(Wordy());
+        await D.Press(Key.Enter);
+        D.Check(w.TwoLines(0), "a description of two lines");
+        await D.Look("two-lines");
+        await Again("zzzz");
+        await D.Click(AchieveSpot.Magnifier);
+        await D.Look("nothing");
+        await D.Click(AchieveSpot.Cross);
+        D.Check(w.View.Count == all, "the cross brings all of them back");
+        w.List.Bar.MoveTo(w.List.Bar.Last); w.MarkAll();
+        await D.Look("end");
+        D.Sent.Clear();
+
+        async Task Again(string word)
+        {
+            await D.Click(AchieveSpot.Cross);
+            await D.Click(AchieveSpot.Search);
+            await D.Type(word);
+        }
+    }
+
+    public override async Task Fingers(PhoneWindow page)
+    {
+        var w = (PhoneAchieveWindow)page;
+        await D.Tap(w.Tree, "category " + w.View.Nodes[1].Id);
+        await D.Look("tab1");
+        await D.Tap(w.Tree, "category " + w.View.Nodes[3].Id);
+        await D.Look("tab3");
+        D.Sent.Clear();
+        int row = Enumerable.Range(0, w.View.Count).First(w.View.CanClaim), id = w.View.IdOf(row);
+        await D.Tap(w.List, $"claim {id}", 2);
+        D.Once<object>("two taps on a reward ask once");
+        await D.Tap(w.List, $"mark {id}");
+        D.Once<object>("a mark is sent");
+        await D.Tap(w.List, $"trophy {id}");
+        D.Check(w.View.IsOpen(row), "a row opens");
+        await D.Look("open");
+        await D.Tap(w.List, $"grade {id} {w.View.RowOf(row).Grades[0].Grade}");
+        await D.Look("grade");
+        await D.Press(Key.Escape);
+        D.Check(w.PopupName == null && D.IsOpen, "Back shuts the panel alone");
+        await D.Tap(w.List, "kinds");
+        await D.Look("kinds");
+        await D.Tap(w.Popup, "kind all");
+        await D.Tap(w.Popup, "kinds ok");
+        D.Check(w.View.KindsOpen, "without a kind there is no way on");
+        await D.Tap(w.Popup, "kinds cancel");
+        D.Check(!w.View.KindsOpen && w.PopupName == null, "cancel shuts the box");
+        await D.Tap(w.Tree, "category " + w.View.Nodes[1].Id);
+        await D.Swipe(w.List, 2500);
+        await D.Swipe(w.List, 2500);
+        D.Check(w.List.List.Scroll.Offset > 0, "a finger moves the list");
+        await D.Look("swiped");
+        await D.Tap(w.List, "filter 2");
+        await D.Look("completed");
+        await D.Tap(w.List, "filter 0");
+        int all = w.View.Count;
+        await D.Tap(w.Bar, "search");
+        await D.Type(Word(w.View));
+        await D.Look("typing");
+        await D.Press(Key.Enter);
+        await D.Seconds(0.3);
+        D.Check(w.View.Count > 0 && w.View.Count < all, $"the search finds some: {w.View.Count} of {all}");
+        await D.Look("found");
+        await D.Tap(w.Bar, "clear search");
+        D.Check(w.View.Count == all, "the cross brings all of them back");
+        D.Sent.Clear();
+    }
+}

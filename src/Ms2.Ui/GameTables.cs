@@ -473,6 +473,7 @@ public sealed partial class GameTables
         Mentoring = r.Mentoring;
         UserConditionEvents = r.UserConditionEvents;
         MentoringShowIcon = r.Mentoring.ShowIcon;
+        Global = r.Global;
         OldGuilds = r.OldGuilds;
         guildLevels = new(balance, set => new(r.GuildAccumExp, r.GuildProperties, set));
         // UIMessengerBrowser::LoadDefaultWindows (uimessenger.cpp:3149): DefaultMessenger0..99.xml in the default option folder
@@ -507,7 +508,7 @@ public sealed partial class GameTables
         /// <summary>CUserConditionEventData (Table/userConditionEvent.xml).</summary>
         public UserConditionEventTable UserConditionEvents = new();
         public Dictionary<int, int> GuildAccumExp = new();
-        public bool OldGuilds;
+        public bool Global, OldGuilds;
         public Dictionary<int, GuildProperty> GuildProperties = new();
         public Skills.JobTable Jobs;
     }
@@ -611,7 +612,8 @@ public sealed partial class GameTables
                 r.GuildAccumExp[level] = accumExp;
                 r.GuildProperties[level] = new GuildProperty(fundMax, donationMax, capacity);
             }
-        r.OldGuilds = LobbyFeatures.RegionOf(packs) == 2 && !LobbyFeatures.IsEnabled(packs, "GuildSystem01");
+        r.Global = LobbyFeatures.RegionOf(packs) == 2;
+        r.OldGuilds = r.Global && !LobbyFeatures.IsEnabled(packs, "GuildSystem01");
         if (r.OldGuilds) r.GuildAccumExp = OldGuildLevels.Levels(Xml("table/guildexp.xml"));
         // JobTable::Load (jobtable.cpp:309): table/job.xml
         // (GMS2: and each job skill's requirements from its skill/<nn>/<id>.xml)
@@ -1289,6 +1291,9 @@ public sealed partial class GameTables
     public SortedDictionary<int, int> GuildAccumExp => (guildLevels?.Value ?? GuildLevels.None).AccumExp;
     /// <summary>CGuildXmlData::GetProperty (by guild level): the property's fundMax (f28) and donationMax (f30).</summary>
     public Dictionary<int, GuildProperty> GuildProperties => (guildLevels?.Value ?? GuildLevels.None).Properties;
+
+    /// <summary>The data is the global client's.</summary>
+    public readonly bool Global;
 
     /// <summary>The global client without feature GuildSystem01: the older guild levels (<see cref="OldGuildLevels"/>).</summary>
     public readonly bool OldGuilds;
@@ -2328,19 +2333,7 @@ public sealed partial class GameTables
     {
         if (table == 3) return MapName((int)id) ?? "";   // mapName
         if (table == 4) return id is >= 0 and <= uint.MaxValue ? SkillName((uint)id) : "";   // skillName (the dynamic action rewards)
-        string file = table switch
-        {
-            0x26 => "guildeventdesc",
-            1 => "itemname", 0x2f => "stringmasteryreceipename", 0x30 => "stringmasteryreceipedesc", 0x14 => "stringfieldenterance", 0x18 => "achievename", 0x1d => "stringfishname", 0x1e => "stringfishdesc", 0x1f => "stringfishdetaildesc",
-            0xb => "stringinteractobjectaction", 0xe => "actionname", 0xf => "mapnameportaltooltip",
-            0x3b => "petname", 0x41 => "petcollectgroupname", 0x31 => "stringrideename", 0x33 => "stringugc", 0x48 => "stringcolorpalette", 0x49 => "stringcolorpalettedesc", 0x4a => "achievecategoryname", 0x50 => "specialquesttype",
-            0x3c => "dungeonmissionname", 0x45 => "dungeongoal",
-            0x43 => "stringfamelog", 0x36 => "guildhousename", 0x37 => "stringguildhousefacilityname", 0x3f => "guildnpcname",
-            0x40 => "stringboardtext",   // the scrolling notice's texts (GameEventStringBoardCli::OnStart, gameeventcli.cpp:907)
-            0x22 => "stringrankduelgradename", 0x4d => "jobgroupname",   // the rank duel lobby (uirankpvpdialog.cpp:285, :373)
-            0x20 => "stringarcadename", 0x34 => "stringgamerankingcategory",   // the rankings window (uigamerankingdialog.cpp:495, AddCategory)
-            _ => null,
-        };
+        string file = StringTableFile(table);
         string attr = "name";
         if (table == 0x15) { file = "stringfieldenterance"; attr = "uiDescription"; }   // the room's description (uidungeonroomdialog.cpp:631)
         if (file == null) return "";
@@ -2359,6 +2352,21 @@ public sealed partial class GameTables
         if (n.Contains('$')) n = ReservedWords.ReplaceGenderForms(ObjectWords(n));
         return n.Replace("\\n", "\n");   // FUN_141814310, LoadRaceNames: each text's written \n is a line break (stringtable.cpp:1066, :1104)
     }
+    /// <summary>The file of a numbered table (table/string.xml, read by CStringTable::Load @0x141810f70); null = none that is asked for by its number.</summary>
+    internal static string StringTableFile(int table) => table switch
+    {
+        0x26 => "guildeventdesc",
+        1 => "itemname", 0x2f => "stringmasteryreceipename", 0x30 => "stringmasteryreceipedesc", 0x14 => "stringfieldenterance", 0x18 => "achievename", 0x1d => "stringfishname", 0x1e => "stringfishdesc", 0x1f => "stringfishdetaildesc",
+        0xb => "stringinteractobjectaction", 0xe => "actionname", 0xf => "mapnameportaltooltip",
+        0x3b => "petname", 0x41 => "petcollectgroupname", 0x31 => "stringrideename", 0x33 => "stringugc", 0x48 => "stringcolorpalette", 0x49 => "stringcolorpalettedesc", 0x4a => "achievecategoryname", 0x50 => "specialquesttype",
+        0x3c => "dungeonmissionname", 0x45 => "dungeongoal",
+        0x43 => "stringfamelog", 0x36 => "guildhousename", 0x37 => "stringguildhousefacilityname", 0x3f => "guildnpcname",
+        0x40 => "stringboardtext",   // the scrolling notice's texts (GameEventStringBoardCli::OnStart, gameeventcli.cpp:907)
+        0x22 => "stringrankduelgradename", 0x4d => "jobgroupname",   // the rank duel lobby (uirankpvpdialog.cpp:285, :373)
+        0x20 => "stringarcadename", 0x34 => "stringgamerankingcategory",   // the rankings window (uigamerankingdialog.cpp:495, AddCategory)
+        6 => "jobname", 0x21 => "stringarcadedesc", 0x2d => "stringguildchampgradename", 0x35 => "stringenchantscrollreceipename", 0x4c => "stringdungeonlimitadditionaleffectdesc",
+        _ => null,
+    };
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, string>> numberedTables = new(StringComparer.Ordinal);
 
     Dictionary<string, string> Lazy(ref Dictionary<string, string> d, string table, string attr)
