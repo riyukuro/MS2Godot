@@ -255,6 +255,50 @@ public class PopupTalkWindowTests
 
     [Test]
     [GameData]
+    public void ATalkThatStartsWhileTheLastOneLeavesIsNotLost()
+    {
+        var c = Controller();
+        c.StartQuestTalk(Wildflower);
+        var (h, _, shell) = Load(c);
+        bool gone = false;
+        int opened = 0;
+        c.Unloaded += () => { if (!gone) h.Unload(); gone = true; };
+        c.OpenRequested += () => opened++;
+        Run(shell, 0.5);
+        Click(shell, PopupTalkWindow.EndX);
+        Run(shell, 0.05);
+        Assert.That((c.CloseRuns, gone), Is.EqualTo((true, false)));
+        c.StartQuestTalk(Second);
+        Assert.That((gone, opened, c.Quest), Is.EqualTo((true, 1, Second)));
+        shell.Release();
+        (_, _, shell) = Load(c);
+        Run(shell, 0.5);
+        Assert.That(shell.Window.Line.Text, Is.EqualTo(T().Scripts.Find(Second, 100).Contents[0].Text));
+        Assert.That(c.IsClosed, Is.False);
+    }
+
+    [Test]
+    [GameData]
+    public void ALineFollowsTheStreamerMode()
+    {
+        var c = Controller();
+        string me = "Me";
+        c.ReplaceWords = s => me + s;
+        c.StartQuestTalk(Wildflower);
+        var (_, _, shell) = Load(c);
+        Run(shell, 0.5);
+        me = "";
+        c.OnStreamerModeChanged();
+        Assert.That(shell.Window.Line.Text, Is.EqualTo(T().Scripts.Find(Wildflower, 100).Contents[0].Text));
+        Click(shell, PopupTalkWindow.EndX);
+        c.OnStreamerModeChanged();
+        Run(shell, 0.5);
+        c.OnStreamerModeChanged();
+        Assert.That(c.IsClosed, Is.True);
+    }
+
+    [Test]
+    [GameData]
     public void TheMovieTakesOverAtTheLineTheWindowShowed()
     {
         var c = Controller();

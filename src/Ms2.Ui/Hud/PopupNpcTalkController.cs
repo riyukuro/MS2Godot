@@ -152,8 +152,12 @@ public sealed class PopupNpcTalkController : UiController
     {
         if (!FeatureEnabled(FameContentsFeature)) return;
         int step = IsComplete(q) ? 300 : 100;
-        script = FindQuestTalk(q, step);
-        if (script == null) return;
+        var talk = FindQuestTalk(q, step);
+        if (talk == null) { script = null; return; }
+        // DEVIATION from the client: a talk that starts in the last one's closing motion (the quest the server gives right after a
+        // completed one) is shown on the leaving window there and goes with it; ours opens anew
+        if (CloseRuns) CloseAtOnce();
+        script = talk;
         quest = q;
         line = 0;
         if (!loaded) Open();
@@ -218,6 +222,11 @@ public sealed class PopupNpcTalkController : UiController
         Show(new PopupTalkLine(content.SpeakerIllust ?? "", NpcName(done ? d.CompleteNpc : d.StartNpc) ?? "", ReplaceWords(content.Text ?? ""),
             last ? null : Common("s_field_quest_talk_end", endKey), Common(key, nextKey)) { EndKey = endKey, NextKey = nextKey });
         return 1;
+    }
+
+    public override void OnStreamerModeChanged()
+    {
+        if (loaded && !IsClosed) ShowCurrentLine();     // a line may name the player
     }
 
     void Show(PopupTalkLine shown)
