@@ -41,8 +41,14 @@ public partial class HudScene
             IsPreviewHudOn = () => itemPreviewHudOn,
             PreviewItem = item => OpenItemPreview(item, 0),
             LinkItem = ChatLog.LinkItem,
-            OpenInventory = () => inventory != null && !inventory.IsClosed ? inventory : null,
         };
+        ShowItemLock(c);
+    }
+
+    /// <summary>The window beside the open bag, or the phone's page with the bag inside.</summary>
+    void ShowItemLock(ItemLockDialogController c)
+    {
+        c.OpenInventory = () => inventory != null && !inventory.IsClosed ? inventory : null;
         c.InventoryWindowPos += _ =>
         {
             if (inventory == null || inventory.IsClosed) OpenInventory();
@@ -55,12 +61,13 @@ public partial class HudScene
         c.InventorySlotRefresh += uid => inventory?.RefreshItemSlot(uid);
         c.Unloaded += () =>
         {
+            if (formChanges) return;
             itemLockMovie?.Host.Unload(); itemLockMovie?.QueueFree(); itemLockMovie = null;
         };
         itemLock = c;
-        itemLockMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+        itemLockMovie = NewLockView();
         GD.Print($"item lock: load={itemLockMovie.Loaded}");
         uiRoot.AddChild(itemLockMovie);
-        c.PlaceBesideInventory();
+        if (PhoneLock is { } page) page.OpenBag(); else c.PlaceBesideInventory();
     }
 }

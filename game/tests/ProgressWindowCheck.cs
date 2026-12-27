@@ -88,6 +88,7 @@ public partial class ProgressDriver : Node
         "fishing" => new FishingCase(),
         "pets" => new PetCase(),
         "otherpet" => new OtherPetCase(),
+        "lock" => new LockCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 
@@ -150,10 +151,10 @@ public partial class ProgressDriver : Node
         await Move(At(p.X + p.Width / 2, (top + bottom) / 2));
         return true;
     }
-    public async Task Click(Enum part, int index = 0, int times = 1, bool shift = false)
+    public async Task Click(Enum part, int index = 0, int times = 1, bool shift = false, MouseButton button = MouseButton.Left)
     {
         if (!await Over(Convert.ToInt32(part), index)) return;
-        for (int i = 0; i < times; i++) { Button(true, shift: shift); await Frames(2); Button(false, shift: shift); await Frames(2); }
+        for (int i = 0; i < times; i++) { Button(true, button, shift); await Frames(2); Button(false, button, shift); await Frames(2); }
     }
 
     /// <summary>Holds a part and moves it by so many pixels.</summary>

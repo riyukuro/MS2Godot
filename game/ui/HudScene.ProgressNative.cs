@@ -59,7 +59,7 @@ public partial class HudScene
     {
         get
         {
-            if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook()]);
+            if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook()]);
             return progressLooks;
         }
     }

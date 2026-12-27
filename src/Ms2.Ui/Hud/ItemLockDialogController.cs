@@ -21,7 +21,7 @@ public interface IItemLockSlotOwner
 /// sync on load, unload and tab change, placement beside the inventory (vfunc_43 / vfunc_66), per-frame missing-item
 /// unlock (vfunc_15), and the drops.
 /// </summary>
-public sealed class ItemLockDialogController : UiController, IDragSlotOwner, IItemLockSlotOwner
+public sealed partial class ItemLockDialogController : UiController, IDragSlotOwner, IItemLockSlotOwner
 {
     public override string Movie => "uiitemlockdialog";
     protected override bool TweenEnabled => true;   // UIItemLockDialog ctor: SetTweenEnabled(1) (uiitemlockdialog.cpp:106)
@@ -106,7 +106,9 @@ public sealed class ItemLockDialogController : UiController, IDragSlotOwner, IIt
     /// asks CItemLockManager::RequestUnlockMissingItems to remove any bag slot whose item left the inventory. 0 B steady-state.</summary>
     public void Tick()
     {
-        if (!IsClosed) Book?.RequestUnlockMissing();
+        if (IsClosed) return;
+        Book?.RequestUnlockMissing();
+        ExpireAsked();
     }
 
     bool closing;
@@ -128,12 +130,15 @@ public sealed class ItemLockDialogController : UiController, IDragSlotOwner, IIt
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        if (Book == null) return;
+        if (Book == null || closing) return;
+        if (loaded) { LoadedAgain(); return; }
+        loaded = true;
         Book.DialogOpen = true;
         Book.Mode = 0;
         Book.BagChanged += BindItemBag;
         Book.ItemRefresh += OnItemRefresh;
         Book.Notice += OnNotice;
+        Book.Answered += OnAnswered;
         BindItemBag();
         Book.SendReset();
         InventoryButtons?.Invoke();
@@ -162,11 +167,14 @@ public sealed class ItemLockDialogController : UiController, IDragSlotOwner, IIt
     {
         if (closing) return;
         closing = true;
+        DropQuestion();
+        asked.Clear();
         if (Book != null)
         {
             Book.BagChanged -= BindItemBag;
             Book.ItemRefresh -= OnItemRefresh;
             Book.Notice -= OnNotice;
+            Book.Answered -= OnAnswered;
             Book.DialogOpen = false;
             Book.SendReset();
         }
@@ -190,6 +198,7 @@ public sealed class ItemLockDialogController : UiController, IDragSlotOwner, IIt
     void BindItemBag()
     {
         if (Host?.Entity == null || closing) return;
+        if (Native != null) { UpdateLockButtons(); return; }
         bagChild ??= Host.Child("m_itemBag");
         if (bagChild != null) Host.Set(bagChild, "bagId", Bag);
         for (int i = 0; i < ItemLockBook.Slots; i++) Host.Push(SlotName(i));
@@ -201,6 +210,9 @@ public sealed class ItemLockDialogController : UiController, IDragSlotOwner, IIt
     {
         if (Host?.Entity == null || Book == null) return;
         bool has = Book.HasLockedItem;
+        if (!has) DropQuestion();
+        if (Native != null) { FillNative(); return; }
+        has &= !asked.Any;
         if (Host.Child("m_lock") is { } l) Host.Set(l, "enabled", has);
         if (Host.Child("m_unLock") is { } u) Host.Set(u, "enabled", has);
     }
@@ -271,17 +283,13 @@ public sealed class ItemLockDialogController : UiController, IDragSlotOwner, IIt
     {
         if (Book.Mode == 0)
         {
-            var box = MessageBoxQueue.Create(ConfirmBoxType, "", null, ConfirmTag);
-            box.Callback = (button, _) => { if (button == 0) Book.Confirm(); return true; };
-            ShowData(box);
+            Ask(MessageBoxQueue.Create(ConfirmBoxType, "", null, ConfirmTag));
         }
         else if (Book.Mode == 1)
         {
             int hours = (int)(Model.Tables.ItemUnLockTime / 3600);
             string text = Host.Player.Translate?.Invoke("$s_itemlock_msgbox_unlock_confirm") ?? "";
-            var box = MessageBoxQueue.CreateWithCallback(ClientFormat.Format(text, hours), 1,
-                (button, _) => { if (button == 0) Book.Confirm(); return true; });
-            ShowData(box);
+            Ask(MessageBoxQueue.CreateWithCallback(ClientFormat.Format(text, hours), 1, null));
         }
     }
 
@@ -289,6 +297,9 @@ public sealed class ItemLockDialogController : UiController, IDragSlotOwner, IIt
     /// SetTab(mgr, tab) (m_nTab = tab) and the open inventory's FUN_141999e00 (m_19c = 7) refreshes the item seals.</summary>
     public void ChangeTab(int tab)
     {
+        if (Book.Mode == (tab == 1 ? 1 : 0)) return;      // the tab that is open keeps what it lists
+        DropQuestion();
+        asked.Clear();
         if (Book.HasLockedItem) { Book.SendReset(); BindItemBag(); }
         Book.Mode = (byte)(tab == 1 ? 1 : 0);
         UpdateLockButtons();
