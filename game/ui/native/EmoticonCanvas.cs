@@ -55,7 +55,7 @@ public sealed partial class EmoticonCanvas : PlacedCanvas
     }
 
     /// <summary>The light around an emoticon is larger than its place.</summary>
-    protected override float Spill(int list) => list == 0 ? 5 : 0;
+    protected override double RimOf(int list) => list == 0 ? 5 : 0;
     const float Grown = 1.1f;
     const double IconIn = 6, IconSize = 55;
 

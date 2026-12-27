@@ -309,7 +309,7 @@ public sealed class PhoneMeasure
                 Hold(at.X, at.Y, at.Right, at.Bottom, at.X, at.Right);
                 continue;
             }
-            if (!PhoneArt.Owns(i.Name) || (i.Name == PhoneIcon.Fill && i != p.Icons[0])) continue;
+            if (!PhoneArt.Owns(i.Name) || (i.Name == PhoneIcon.Fill && i != p.Icons[0] && p.Icons[0].Box.Has(i.Box))) continue;
             Pictures++;
             // what a fill stands in - a slot's frame, a chosen card's ring - may be a few pixels away
             // a card's own line is not of the mark in its corner
@@ -375,7 +375,7 @@ public sealed class PhoneMeasure
         }
         if (!button || left > right) return;
         // a choice's arrow stands at its end, and what is chosen in the middle of the rest
-        if (p.Texts.Count > 0 && p.Icons is [{ Name: PhoneKit.Next } arrow] && box.Right - arrow.Box.Right - s.Dx == m.Gap)
+        if (p.Icons is [{ Name: PhoneKit.Next } arrow] && box.Right - arrow.Box.Right - s.Dx == m.Gap)
         {
             (left, right) = (double.MaxValue, double.MinValue);
             foreach (var t in p.Texts)
@@ -384,7 +384,7 @@ public sealed class PhoneMeasure
                 (left, right) = (Math.Min(left, word.Position.X), Math.Max(right, word.End.X));
             }
             double end = arrow.Box.X + s.Dx;
-            if (Math.Abs(left - box.X - (end - right)) > 2 * Off) Fault(a, NameOf(p), $"not in the middle beside its arrow: {left - box.X:0.0} left, {end - right:0.0} right");
+            if (p.Texts.Count > 0 && Math.Abs(left - box.X - (end - right)) > 2 * Off) Fault(a, NameOf(p), $"not in the middle beside its arrow: {left - box.X:0.0} left, {end - right:0.0} right");
         }
         else if (p.Lined) lined.Add((s, left - box.X, box.Right - right));
         else if (Math.Abs(left - box.X - (box.Right - right)) > 2 * Off) Fault(a, NameOf(p), $"not in the middle across: {left - box.X:0.0} left, {box.Right - right:0.0} right");
@@ -411,6 +411,14 @@ public sealed class PhoneMeasure
             }
             else Middle(s, "its picture", i.Y, i.Bottom);
             if (p.Texts.Count == 1) Middle(s, "its text", ink.Where(p.Texts[0] with { Y = p.Texts[0].Y + s.Dy }).Middle);
+        }
+        else if (p.Texts.Count > 0 && p.Icons is [{ } banner] && !PhoneArt.Owns(banner.Name) && banner.Box.X - p.Box.X is var rim && rim == banner.Box.Y - p.Box.Y
+            && rim == p.Box.Right - banner.Box.Right && rim < m.Gap)
+        {
+            // under a file's picture across the whole button the words stand in the middle of the strip that is left
+            double strip = (banner.Box.Bottom + p.Box.Bottom - rim) / 2.0 + s.Dy, off = (top + bottom) / 2 - strip;
+            if (Math.Abs(off) > Off) Fault(a, NameOf(p), $"its words are {off:+0.0;-0.0} from the middle of the strip under its picture");
+            if (top < banner.Box.Bottom + s.Dy) Fault(a, NameOf(p), $"its words lie {banner.Box.Bottom + s.Dy - top:0.0} over its picture");
         }
         else Middle(s, "its content", top, bottom);
         if (column)

@@ -552,6 +552,12 @@ Leve um equipamento além do limite de encantamento.</value>
   <data name="$s_ms2godot_guild_choose" xml:space="preserve">
     <value>Escolha algo na lista.</value>
   </data>
+  <data name="$s_ms2godot_finder_choose" xml:space="preserve">
+    <value>Escolher masmorras</value>
+  </data>
+  <data name="$s_ms2godot_finder_steps" xml:space="preserve">
+    <value>Etapas da recompensa</value>
+  </data>
   <data name="$s_ms2godot_guild_none" xml:space="preserve">
     <value>Ainda não há nada aqui.</value>
   </data>
@@ -1171,6 +1177,66 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   </data>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>O jogo não conseguiu se reiniciar.</value>
+  </data>
+  <data name="$s_ms2godot_register_title" xml:space="preserve">
+    <value>Criar conta</value>
+  </data>
+  <data name="$s_ms2godot_register_id" xml:space="preserve">
+    <value>ID</value>
+  </data>
+  <data name="$s_ms2godot_register_password" xml:space="preserve">
+    <value>Senha</value>
+  </data>
+  <data name="$s_ms2godot_register_again" xml:space="preserve">
+    <value>Repita a senha</value>
+  </data>
+  <data name="$s_ms2godot_register_send" xml:space="preserve">
+    <value>Criar</value>
+  </data>
+  <data name="$s_ms2godot_register_id_rule" xml:space="preserve">
+    <value>{0} a {1} letras A-Z, números, - ou _</value>
+  </data>
+  <data name="$s_ms2godot_register_password_rule" xml:space="preserve">
+    <value>{0} a {1} letras, números ou sinais, diferente do ID</value>
+  </data>
+  <data name="$s_ms2godot_register_sending" xml:space="preserve">
+    <value>Criando a conta...</value>
+  </data>
+  <data name="$s_ms2godot_register_made" xml:space="preserve">
+    <value>Sua conta está pronta. Você já pode entrar.</value>
+  </data>
+  <data name="$s_ms2godot_register_taken" xml:space="preserve">
+    <value>Este ID já tem uma conta. Escolha outro.</value>
+  </data>
+  <data name="$s_ms2godot_register_id_length" xml:space="preserve">
+    <value>O ID precisa ter de {0} a {1} caracteres.</value>
+  </data>
+  <data name="$s_ms2godot_register_id_letters" xml:space="preserve">
+    <value>O ID só pode ter as letras A-Z, números, - e _.</value>
+  </data>
+  <data name="$s_ms2godot_register_password_length" xml:space="preserve">
+    <value>A senha precisa ter de {0} a {1} caracteres.</value>
+  </data>
+  <data name="$s_ms2godot_register_password_letters" xml:space="preserve">
+    <value>A senha pode ter as letras A-Z sem acento, números e os sinais de um teclado inglês, sem espaço no começo nem no fim.</value>
+  </data>
+  <data name="$s_ms2godot_register_password_is_id" xml:space="preserve">
+    <value>A senha não pode ser igual ao ID.</value>
+  </data>
+  <data name="$s_ms2godot_register_not_the_same" xml:space="preserve">
+    <value>As duas senhas não são iguais.</value>
+  </data>
+  <data name="$s_ms2godot_register_not_allowed" xml:space="preserve">
+    <value>O servidor não aceita este ID ou esta senha.</value>
+  </data>
+  <data name="$s_ms2godot_register_limited" xml:space="preserve">
+    <value>Tentativas ou contas novas demais da sua conexão. Tente de novo mais tarde.</value>
+  </data>
+  <data name="$s_ms2godot_register_closed" xml:space="preserve">
+    <value>Este servidor não está aceitando contas novas agora.</value>
+  </data>
+  <data name="$s_ms2godot_register_failed" xml:space="preserve">
+    <value>O servidor não respondeu. Tente de novo; se o ID já estiver em uso, sua conta pode estar pronta: tente entrar.</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>Câmera</value>

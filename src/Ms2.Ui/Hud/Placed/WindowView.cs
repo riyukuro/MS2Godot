@@ -36,12 +36,53 @@ public abstract class WindowView
     }
     public IDictionary<string, object> TipOf(ItemInfoSlot slot) => Model != null && slot?.Tooltip(Model) is { Count: > 0 } tip ? tip : null;
 
+    // ---- its place
+
+    /// <summary>What stands out over the window's upper edge; the window is placed with it.</summary>
+    public double Above;
+    /// <summary>Ours: on a stage smaller than the window (a small screen, a large interface) the original's hides its title or its last
+    /// rows. This one is drawn as much smaller as it has to be.</summary>
+    public double Fit { get; private set; } = 1;
+    /// <summary><see cref="Fit"/> is another one.</summary>
+    public Action Fitted = static () => { };
+    const double FitMargin = 4;
+
+    /// <summary>Takes the size for a stage; whether it is another one than before.</summary>
+    bool FitTo(double stageW, double stageH)
+    {
+        var (w, h) = CentredSize;
+        double now = CoversStage || stageW <= 0 || stageH <= 0 || w <= 0 || h <= 0 ? 1
+            : Math.Min(1, Math.Min(stageW / (w + 2 * FitMargin), stageH / (h + Above + 2 * Math.Max(Above, FitMargin))));
+        if (now == Fit) return false;
+        Fit = now;
+        Fitted();
+        return true;
+    }
+
     /// <summary>Puts the window in its place on the stage of the dialogs, its middle unless it says otherwise.</summary>
     public bool Align(UiHost host, double stageW, double stageH)
     {
         if (CoversStage) return true;
-        host.Set(host.Entity, "x", AtLeft ? 0 : (stageW - CentredSize.Width) / 2);
-        host.Set(host.Entity, "y", (stageH - CentredSize.Height) / 2);
+        Put(host, AtLeft ? 0 : (stageW - CentredSize.Width * Fit) / 2, (stageH - (CentredSize.Height + Above) * Fit) / 2);
         return true;
+    }
+
+    /// <summary>A controller's layout for a stage: a window that is drawn smaller to fit it stays whole on it, also where the player
+    /// left it.</summary>
+    public void Layout(UiController controller, Action<double, double> own, double stageW, double stageH)
+    {
+        bool other = FitTo(stageW, stageH);
+        own(stageW, stageH);
+        if (CoversStage || controller.Host is not { Entity: not null } host || Fit == 1 && !other) return;
+        var (x, y) = controller.Position();
+        double top = Above * Fit;
+        var (nx, ny) = (Math.Clamp(x, 0, Math.Max(0, stageW - CentredSize.Width * Fit)), Math.Clamp(y, top, Math.Max(top, stageH - CentredSize.Height * Fit)));
+        if (nx != x || ny != y) Put(host, nx, ny);
+    }
+
+    static void Put(UiHost host, double x, double y)
+    {
+        host.Set(host.Entity, "x", x);
+        host.Set(host.Entity, "y", y);
     }
 }

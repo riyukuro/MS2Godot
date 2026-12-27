@@ -24,18 +24,32 @@ public abstract class PlacedWindowHost : NativeWindowHost
     }
 
     Action released = static () => { };
+    WindowView view;
 
     /// <summary>Joins the window to its controller. <paramref name="released"/>: the controller, which is kept, lets go of the window's
     /// view, so that it holds neither its player nor its pictures.</summary>
     protected void Join(WindowView view, Action released)
     {
         view.Opening = Build;
+        view.Fitted = TakeFit;
+        this.view = view;
         view.Report = (name, args) => Send(name, args);
         this.released = released;
     }
     public override void Release() => released();
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes => (window.Width, window.Height, window.Width, window.BarHeight);
+
+    // ---- a window that is drawn smaller to fit the stage
+
+    /// <summary>The controller lays the window out by its view (<see cref="WindowView.Layout"/>), which makes it smaller on a small stage.</summary>
+    protected virtual bool Fits => false;
+    void TakeFit() { if (Entity != null) Entity.scaleX = Entity.scaleY = view.Fit; }
+    protected override void Built(AsMovieClip entity) { if (Fits) TakeFit(); }
+    // what the window is dragged, kept on the stage and put beside others by
+    protected override (double Width, double Height)? OuterSize => Fits ? (window.Width * view.Fit, window.Height * view.Fit) : null;
+    protected override double PartScale => Fits ? view.Fit : 1;
+
     protected override bool BarAt(double x, double y) => window.HitTest(x, y).Part == WindowPart.Bar;
 
     /// <summary>The line of text entry, at the place its part has.</summary>
@@ -46,10 +60,13 @@ public abstract class PlacedWindowHost : NativeWindowHost
         window.TakeField(field);
     }
 
+    /// <summary>How far a finger goes for one step of a list.</summary>
+    protected virtual double FingerRow(int list) => window.Lists[list].Bar.Unit;
+
     protected override WindowLook? Finds(double x, double y)
     {
         var h = window.HitTest(x, y);
-        double row = window.ListAt(x, y) is >= 0 and var list && window.Lists[list].Bar is { Last: > 0 } bar ? bar.Unit : 0;
+        double row = window.ListAt(x, y) is >= 0 and var list && window.Lists[list].Bar.Last > 0 ? FingerRow(list) : 0;
         switch (h.Part)
         {
             case WindowPart.None: return new(FingerHit.None, FingerSpot.Raw);

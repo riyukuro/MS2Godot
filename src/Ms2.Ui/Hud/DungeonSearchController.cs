@@ -219,6 +219,7 @@ public sealed class DungeonSearchController : UiController
     {
         Array.Clear(pageClip); Array.Clear(settingButton); Array.Clear(findButton); Array.Clear(cancelButton);
         subPanel = null;
+        reward?.DropBox();
         reward = null;
         base.Close();
     }
@@ -350,6 +351,13 @@ public sealed class DungeonSearchController : UiController
     {
         if (command != 0x17 || reward == null) return;
         env.ChatLine(Common("s_dungeonSearch_success_united_reward_reset"), ResetChatKind);
+        reward.ResetAnswered();
         reward.Refresh();
     }
+
+    /// <summary>The server refused the reset: the button takes a press again.</summary>
+    public void OnResetRefused() => reward?.ResetAnswered();
+
+    /// <summary>Each frame.</summary>
+    public void Tick() => reward?.Tick();
 }

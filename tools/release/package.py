@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes the release archive of one client export.
 
-    python3 tools/release/package.py <linux|windows> <export dir> <out dir> <short sha>
+    python3 tools/release/package.py <linux|windows|android> <export dir> <out dir> <short sha>
 
 The archive is <out dir>/MS2Godot-<short sha>-<platform>-x86_64.tar.xz (Linux, keeps the executable bits) or .zip
 (Windows). It holds a single folder of the same name: the export (tools/release/export.sh), LICENSE.txt,
@@ -12,10 +12,12 @@ denoiser-setup/ folder: our scripts that fetch NVIDIA's DLSS SDK on the player's
 Reconstruction plugin (docs/dlss-ray-reconstruction.md), with the plugin source. No NVIDIA file goes in. A Linux
 package also holds the webview/ folder when MS2_WEBHOST names a built page renderer (engine/webhost/build.sh): the
 renderer, its CEF pin and setup-webview.sh, which fetches CEF on the player's machine for the optional in-client web
-pages. No CEF file goes in. Prints the archive path. tools/release/package-check.py checks the result.
+pages. No CEF file goes in. For Android the result is <out dir>/MS2Godot-<short sha>-android-arm64-unsigned.apk: the export's APK
+with LICENSE.txt and THIRD-PARTY-NOTICES.txt in its assets/licences/ folder, for tools/release/sign-apk.sh. Prints the archive path. tools/release/package-check.py checks the result.
 """
 import io
 import os
+import shutil
 import sys
 import tarfile
 import zipfile
@@ -45,11 +47,29 @@ NIFXML_FILES = ["nif.xml", "LICENSE"]
 WEBVIEW_SETUP = ["cef-pin.txt", "setup-webview.sh"]
 
 
+def android(export, out, sha):
+    apk = os.path.join(export, "MS2Godot.apk")
+    if not os.path.isfile(apk):
+        print(f"package.py: {export}: no MS2Godot.apk", file=sys.stderr)
+        return 1
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, f"MS2Godot-{sha}-android-arm64-unsigned.apk")
+    shutil.copyfile(apk, path)
+    # added behind the export's files, which keep their places (the libraries are aligned)
+    with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        z.write(os.path.join(REPO, "LICENSE"), "assets/licences/LICENSE.txt")
+        z.write(os.path.join(HERE, "THIRD-PARTY-NOTICES.txt"), "assets/licences/THIRD-PARTY-NOTICES.txt")
+    print(path)
+    return 0
+
+
 def main():
-    if len(sys.argv) != 5 or sys.argv[1] not in ("linux", "windows"):
+    if len(sys.argv) != 5 or sys.argv[1] not in ("linux", "windows", "android"):
         print(__doc__, file=sys.stderr)
         return 2
     platform, export, out, sha = sys.argv[1:]
+    if platform == "android":
+        return android(export, out, sha)
     name = f"MS2Godot-{sha}-{platform}-x86_64"
     exe = "MS2Godot.exe" if platform == "windows" else "MS2Godot.x86_64"
     if not os.path.isfile(os.path.join(export, exe)):
