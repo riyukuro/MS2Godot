@@ -18,6 +18,16 @@ public partial class HudScene
     /// <summary>From the upper edge down.</summary>
     enum PhoneTop { Lobby, Clock, Trigger, Gauge, Notices }
     readonly float[] phoneTops = new float[(int)PhoneTop.Notices];
+    readonly Rect2[] phoneTimers = new Rect2[(int)PhoneTop.Notices];
+
+    /// <summary>Where a timer stands on a phone's screen, empty without it.</summary>
+    Rect2 PhoneTimerBox(PhoneTop part) => part switch
+    {
+        PhoneTop.Clock when timerDialogMovie != null => phoneTimers[(int)part],
+        PhoneTop.Trigger when triggerTimerMovie != null => phoneTimers[(int)part],
+        PhoneTop.Gauge when timerGaugeMovie != null => phoneTimers[(int)part],
+        _ => default,
+    };
 
     /// <summary>The lowest pixel of what a phone has at the upper edge before this part, 0 for nothing.</summary>
     float PhoneTopsAbove(PhoneTop part)
@@ -33,16 +43,19 @@ public partial class HudScene
     void TickPhoneTimer(PhoneTop part, MovieDialog m, UiController c, in RectD room)
     {
         phoneTops[(int)part] = 0f;
+        phoneTimers[(int)part] = default;
         if (m is not { Released: false } || c?.PartHost?.Entity is not { } at) return;
         if (PhoneWindows.Form != WindowForm.Phone)
         {
             m.FitTo(null);
             return;
         }
-        var (place, bottom) = PhoneTopPart.Whole(NoticeRoomNow(m, 1, PhoneTopsAbove(part), out _),
-            new(at.x + room.X * at.scaleX, at.y + room.Y * at.scaleY, room.W * at.scaleX, room.H * at.scaleY));
+        var own = new RectD(at.x + room.X * at.scaleX, at.y + room.Y * at.scaleY, room.W * at.scaleX, room.H * at.scaleY);
+        var (place, bottom) = PhoneTopPart.Whole(NoticeRoomNow(m, 1, PhoneTopsAbove(part), out _), own);
         m.FitTo(place);
         phoneTops[(int)part] = bottom;
+        var lies = place.Of(new FitBox((float)own.X, (float)own.Y, (float)own.W, (float)own.H));
+        phoneTimers[(int)part] = new Rect2(lies.X, lies.Y, lies.W, lies.H);
     }
 
     PartView<TimerDialogController, NativeTimer> ClockView => clockView ??= new()
