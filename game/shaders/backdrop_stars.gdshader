@@ -68,4 +68,6 @@ void fragment() {
 	}
 	if (ms2_hdr_2d > 0.5 || (ms2_display_colours > 0.5 && !float_buffer)) COLOR.rgb = g;
 	else COLOR.rgb = mix(g * 12.92, 1.055 * pow(g, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), g));
+	// opaque, as in backdrop.gdshader
+	COLOR.a = 1.0;
 }
