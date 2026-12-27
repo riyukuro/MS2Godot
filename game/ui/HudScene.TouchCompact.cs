@@ -348,15 +348,30 @@ public partial class HudScene
             return r;
         }
 
-        // a long language's box reaches the chat's line, which is drawn over its words and its close button: it moves aside where it can
+        // a long language's box reaches the chat's line, which is drawn over its words and its close button: it moves aside where it can, or under the line
         Rect2 BesideChat(Rect2 r, float gap)
         {
+            if (!UnderChatLine(r)) return r;
             var line = TouchPlaceBox(TouchHudPart.ChatLine);
-            if (!line.Intersects(r) || !MovieDialog.IsViewShown(TouchPartMovie(TouchHudPart.ChatLine))) return r;
             bool right = line.GetCenter().X > touchLayout.Width * .5f;
             var aside = new Rect2(new Vector2(right ? Mathf.Floor(line.Position.X - gap - r.Size.X) : Mathf.Ceil(line.End.X + gap), r.Position.Y), r.Size);
-            return aside.Position.X >= touchLayout.InsetLeft + gap && aside.End.X <= touchLayout.Width - touchLayout.InsetRight - gap && TouchHelpFree(aside) ? aside : r;
+            if (aside.Position.X >= touchLayout.InsetLeft + gap && aside.End.X <= touchLayout.Width - touchLayout.InsetRight - gap && Readable(aside)) return aside;
+            float foot = CompactBox.Intersects(aside) ? Mathf.Max(line.End.Y, CompactBox.End.Y) : line.End.Y;
+            var under = new Rect2(new Vector2(r.Position.X, Mathf.Ceil(foot + gap)), r.Size);
+            return under.End.Y <= touchLayout.Height * .75f && Readable(under) ? under : r;
         }
+
+        // the room kept for the quests is mostly empty: what they fill of it counts
+        bool Readable(Rect2 r) => !TouchHelpUnder(r) && !UnderNotices(r) && !UnderTouchButtons(r) && !UnderChatLine(r) && !CompactBox.Intersects(r);
+    }
+
+    bool UnderChatLine(Rect2 r) => TouchPlaceBox(TouchHudPart.ChatLine).Intersects(r) && MovieDialog.IsViewShown(TouchPartMovie(TouchHudPart.ChatLine));
+
+    bool UnderTouchButtons(Rect2 r)
+    {
+        for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
+            if (touchLayout.Radius(b) is > 0f and var radius && r.Grow(radius).HasPoint(new Vector2(touchLayout.X(b), touchLayout.Y(b)))) return true;
+        return false;
     }
 
     bool TouchHelpUnder(Rect2 r) => PhoneCardBox is { Size.X: > 0f } card && card.Intersects(r)
@@ -376,9 +391,7 @@ public partial class HudScene
             // a cast is short, the kill combo is a fight's, and an entrance is measured before it shows: their places are kept while they show nothing
             if (part is not (TouchHudPart.CastBar or TouchHudPart.KillCount or TouchHudPart.EventEntrance) && TouchPlaceBox(part).Intersects(r) && MovieDialog.IsViewShown(TouchPartMovie(part))) return false;
         }
-        for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
-            if (touchLayout.Radius(b) is > 0f and var radius && r.Grow(radius).HasPoint(new Vector2(touchLayout.X(b), touchLayout.Y(b)))) return false;
-        return true;
+        return !UnderTouchButtons(r);
     }
 
     /// <summary>The outermost icon of the bottom row has the compact menu's button in its place: it is the last of the icons above,

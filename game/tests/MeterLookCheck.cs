@@ -493,6 +493,8 @@ public partial class MeterLookDriver : Node
         var layout = (TouchLayout)Get(hud, "touchLayout");
         for (var p = TouchHudPart.BossBar; (int)p < TouchHudPlaces.Parts; p++)
             if (places.HasPlace(p)) GD.Print($"meter look: {when}: {p} {places.X(p):0},{places.Y(p):0} {places.Width(p):0}x{places.Height(p):0} scale {places.Scale(p):0.00}");
+        var help = (Rect2)Get(hud, "touchHelpBox");
+        if (((Rect2)Call("TouchPlaceBox", TouchHudPart.ChatLine)).Intersects(help)) Fail($"{when}: the help at {help} lies under the chat's line");
         foreach (var part in new[] { TouchHudPart.Meter, TouchHudPart.OwnMeter })
         {
             var box = (Rect2)Call("TouchPlaceBox", part);
