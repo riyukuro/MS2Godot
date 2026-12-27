@@ -90,7 +90,7 @@ public class RegisterFormTests
     {
         Fill(id, password, again);
         Assert.That(form.Ready, Is.False);
-        await form.SubmitAsync();
+        await form.SubmitAsync().WaitAsync(TimeSpan.FromSeconds(10));   // a request that goes out would wait for its answer
         Assert.That(sent, Is.Empty);
         Assert.That((form.Note, form.Wrong), Is.EqualTo((T(text, min, max), field)));
         form.Type(field, "x");

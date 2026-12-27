@@ -135,7 +135,7 @@ public class RegisterClientTests {
         Assert.That((await RegisterClient.AskAsync("127.0.0.1", port, Id, "KR", Password, timeoutMs: 3000)).Status, Is.EqualTo(RegisterStatus.Failed));
     }
 
-    // a server that is busy with other packets, or asks for the login again and again, but never answers
+    // a server that is busy with other packets, or asks for the login again and again, but never answers: one request at most goes out
     [Test] public async Task AServerThatOnlyTalksIsAFailure([Values] bool asksAgain) {
         var srv = new FakeServer(1, 2, false, Registers);
         var l = new TcpListener(IPAddress.Loopback, 0); l.Start();
@@ -146,6 +146,7 @@ public class RegisterClientTests {
             var s = client.GetStream();
             await s.WriteAsync(srv.HelloFrame);
             await ReadFrame(s, srv);
+            var requests = Task.Run(async () => { int n = 0; while (await ReadFrame(s, srv) != null) n++; return n; });
             var talking = Task.Run(async () => {
                 try { while (!stop.IsCancellationRequested) await s.WriteAsync(asksAgain ? srv.Frame(Inbound.RequestLogin) : srv.Frame(Inbound.Extension, w => { w.WriteByte(10); w.WriteByte(0); w.WriteUnicodeString(""); })); }
                 catch (IOException) { }   // the client is through
@@ -153,6 +154,7 @@ public class RegisterClientTests {
             Assert.That((await asking.WaitAsync(TimeSpan.FromSeconds(10))).Status, Is.EqualTo(RegisterStatus.Failed));
             stop.Cancel();
             await talking;
+            Assert.That(await requests.WaitAsync(TimeSpan.FromSeconds(10)), Is.EqualTo(asksAgain ? 1 : 0));
         } finally { stop.Cancel(); l.Stop(); }
     }
 
@@ -216,10 +218,12 @@ public partial class WebLoginTests {
     [Test] public async Task ASilentPageIsAFailure() {
         using var http = TrustingClient();
         var silent = new TcpListener(IPAddress.Loopback, 0); silent.Start();
+        var time = System.Diagnostics.Stopwatch.StartNew();
         try {
             var (answer, sent) = await RegisterClientTests.Ask(RegistersByWeb, null, $"https://127.0.0.1:{((IPEndPoint) silent.LocalEndpoint).Port}/login/register", http, timeoutMs: 1000);
             Assert.That(answer.Status, Is.EqualTo(RegisterStatus.Failed));
             Assert.That(sent, Is.Empty);
+            Assert.That(time.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)), "the limit of the request, not the 15 seconds of the web login");
         } finally { silent.Stop(); }
     }
 
