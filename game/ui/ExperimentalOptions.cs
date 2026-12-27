@@ -37,9 +37,9 @@ public sealed class ExperimentalOptions : IExperimentalStore
     public Action ScreenReaderChanged;
     /// <summary>Invoked when the player toggles <c>world_map_zoom_glide</c> so an open world map follows at once.</summary>
     public Action<bool> WorldMapZoomGlideChanged;
-    /// <summary>What the loaded data set shows under the game menu's buttons (feature MainMenuText), the value
-    /// <c>menu_button_labels</c> has while the player has not chosen one. Unset: on (KMS data, the original's); the HUD
-    /// and <see cref="FrontEndOptions"/> set it to <see cref="MenuButtonLabelsShownBy"/>.</summary>
+    /// <summary>What shows under the game menu's buttons here, the value <c>menu_button_labels</c> has while the player has
+    /// not chosen one. Unset: on (KMS data, the original's); the HUD and <see cref="FrontEndOptions"/> set it to
+    /// <see cref="MenuButtonLabelsShownHere"/>.</summary>
     public Func<bool> MenuButtonLabelsDefault;
     /// <summary>Closes the options dialog without saving (Interface > Client > Quick setup opens over the game instead).</summary>
     public Action CloseOptions;
@@ -49,6 +49,10 @@ public sealed class ExperimentalOptions : IExperimentalStore
     /// The HUD and the login / character select options both ask it, so the two scenes store the same choice.</summary>
     public static bool MenuButtonLabelsShownBy(Ms2.Formats.Pack.PackSet packs) =>
         Ms2.Ui.LobbyFeatures.IsEnabled(packs, Ms2.Ui.FeatureTable.Names[Ms2.Ui.UiModel.MainMenuTextFeature - 1]);
+
+    /// <summary>The same on this device: a phone's menu has its captions with every data set (<see cref="TouchDisplay.CompactMenu"/>).</summary>
+    public static bool MenuButtonLabelsShownHere(Ms2.Formats.Pack.PackSet packs) =>
+        TouchDisplay.CompactMenu(((SceneTree)Engine.GetMainLoop()).Root) || MenuButtonLabelsShownBy(packs);
     /// <summary>Whether the host has at least one system text-to-speech voice (<see cref="GameTts.Available"/>).</summary>
     public Func<bool> TtsAvailable = TtsAvailableNow;
     /// <summary>Whether this engine build applies headphone spatial audio (<see cref="SoundBuses.SpatialAudioSupported"/>).</summary>
@@ -88,14 +92,14 @@ public sealed class ExperimentalOptions : IExperimentalStore
         _ => "render",
     };
 
-    bool MenuLabelsDataDefault() => MenuButtonLabelsDefault?.Invoke() ?? true;
+    bool MenuLabelsDefault() => MenuButtonLabelsDefault?.Invoke() ?? true;
 
     /// <summary>A phone's rows go back to what a phone starts with.</summary>
     public string DeviceDefault(string key) => Settings.PhoneDefault(key);
 
     /// <summary>Reset restores the row's default; show button labels goes back to what the data set shows.</summary>
     public bool DefaultOf(string key) =>
-        key == "menu_button_labels" ? MenuLabelsDataDefault() : Ms2.Formats.Options.ExperimentalOptionPage.DefaultOf(key);
+        key == "menu_button_labels" ? MenuLabelsDefault() : Ms2.Formats.Options.ExperimentalOptionPage.DefaultOf(key);
 
     public bool Get(string key) => key switch
     {
@@ -133,7 +137,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "update_check" => Settings.UpdateCheck,
         "remember_utility_panels" => Settings.RememberUtilityPanels,
         "classic_system_banners" => Settings.ClassicSystemBanners,
-        "menu_button_labels" => Settings.MenuButtonLabels ?? MenuLabelsDataDefault(),
+        "menu_button_labels" => Settings.MenuButtonLabels ?? MenuLabelsDefault(),
         "minimap_tab_toggle" => Settings.MinimapTabToggle,
         "minimap_wheel_zoom" => Settings.MinimapWheelZoom,
         "window_edge_snap" => Settings.WindowEdgeSnap,
@@ -314,7 +318,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 Settings.ClassicSystemBanners = on;
                 break;
             case "menu_button_labels":
-                Settings.SetMenuButtonLabels(on, MenuLabelsDataDefault());
+                Settings.SetMenuButtonLabels(on, MenuLabelsDefault());
                 Settings.NotifyMenuButtonLabelsChanged();
                 break;
             case "minimap_tab_toggle": Settings.MinimapTabToggle = on; break;
@@ -960,7 +964,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
                 cfg.SetValue(Ms2.Ui.BagUi.Section, Ms2.Ui.BagUi.Key, Ms2.Ui.BagUi.Text(on ? Ms2.Ui.BagUiMode.Classic : Ms2.Ui.BagUiMode.Native));
             else if (key == "menu_button_labels")
             {
-                // the data set's own value is not stored: the key goes, and another data set shows its own
+                // the default is not stored: the key goes, and another data set shows its own
                 if (Settings.MenuButtonLabels is bool forced) cfg.SetValue("ui", key, forced);
                 else if (cfg.HasSectionKey("ui", key)) cfg.EraseSectionKey("ui", key);
             }

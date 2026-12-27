@@ -431,6 +431,7 @@ public partial class HudScene
         bool turned = touchTurns;
         touchTurns = touchOn && Settings.TouchCameraDrag;
         if (turned && !touchTurns) Field.Active?.TouchLookBack();
+        FollowCompactMenu();
         if (!touchOn) return;
         if (!was) touchHidden = !touchMouseMode && Input.GetConnectedJoypads().Count > 0;
         touchReader ??= new TouchReader(touchLayout);
@@ -589,6 +590,7 @@ public partial class HudScene
         if (compact && minimapSide?.Native != null) floor = floor with { MapWidth = TouchMapW, MapBottom = TouchMapH + TouchMapBar };
         if (size == touchSize && dpi == touchDpi && insets == touchInsets && floor == touchFloor) return;
         (touchSize, touchDpi, touchInsets, touchFloor) = (size, dpi, insets, floor);
+        FollowCompactMenu();
         if (touchReader.AnyFinger) touchReader.ReleaseAll();
         if (compact != touchLayout.IsCompact)
         {

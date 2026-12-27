@@ -1347,7 +1347,7 @@ public partial class HudScene : Node, IUiStageHost
             OriginalWindowsChanged = () => { ShowNativeParts(); ReplaceShopView(); },
             ScreenReaderChanged = () => { ShowGameMenu(); ShowSystemMenuWindow(); optionView?.DrawingChanged(); },
             WorldMapZoomGlideChanged = _ => ApplyWorldMapZoomGlide(),
-            MenuButtonLabelsDefault = MenuButtonLabelsDataDefault,
+            MenuButtonLabelsDefault = () => ExperimentalOptions.MenuButtonLabelsShownHere(assets.Packs),
             CloseOptions = () => { optionDialog?.DropAllChanges(); optionDialog?.Close(); },
         };
         optionDialog.AddOwnPages(ownOptions);
@@ -5240,7 +5240,7 @@ public partial class HudScene : Node, IUiStageHost
         var model = StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language), localPlayerOf)
         {
             FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f),
-            MenuButtonLabels = MenuButtonLabelsOption,   // our "Show button labels" (null: feature 0xc4 decides)
+            MenuButtonLabels = MenuButtonLabelsOption,   // our "Show button labels" (null: feature 0xc4 decides), and a phone's menu
             OpenExternalWeb = WebBrowser.OpenExternal,   // UIObject::vfunc_45 "externalWeb"
             ClosePopupMenu = ClosePopupMenu,
             BlockManager = () => Ms2Godot.Net.LiveSession.Instance?.Blocks,   // GetBlockManager()
@@ -5864,10 +5864,20 @@ public partial class HudScene : Node, IUiStageHost
         return bagFloorRay.NearestDown(p.GetWorld3D().DirectSpaceState, at, 0f, p.GetRid(), Movement.MoveConfig.DownRayGroups) != null;
     }
 
-    static bool? MenuButtonLabelsOption() => Settings.MenuButtonLabels;
+    /// <summary>The player's choice, else on in a phone's menu, else null: the data set's.</summary>
+    bool? MenuButtonLabelsOption() => Settings.MenuButtonLabels ?? (compactMenu ? true : null);
 
-    /// <summary>What the loaded data set shows under the game menu's buttons: feature 0xc4 MainMenuText (KMS on, GMS2 off).</summary>
-    bool MenuButtonLabelsDataDefault() => ExperimentalOptions.MenuButtonLabelsShownBy(assets.Packs);
+    bool compactMenu;       // the game menu is a phone's (TouchDisplay.CompactMenu), as its captions last saw it
+
+    /// <summary>The screen or a touch option changed: the captions follow when the menu becomes a phone's, or a PC's again.</summary>
+    void FollowCompactMenu()
+    {
+        bool now = TouchDisplay.CompactMenu(GetWindow());
+        if (now == compactMenu) return;
+        bool was = hudModel?.MenuLabelsShown() == true;
+        compactMenu = now;
+        if (hudModel != null && hudModel.MenuLabelsShown() != was) ApplyMenuButtonLabels();
+    }
 
     /// <summary>"Show button labels" changed (saved, or a settings import): the game menu rebuilds its entries, so its top
     /// entries' captions follow at once (RefreshMenu: clearMenu, the entries, FitTags).</summary>
@@ -5881,6 +5891,7 @@ public partial class HudScene : Node, IUiStageHost
     void OpenGameMenu(Control slot)
     {
         LoadGameMenuTable();
+        FollowCompactMenu();
         var c = gameMenu = new Ms2.Ui.Hud.GameMenuController
         {
             Table = gameMenuTable, NotifyCount = CommunityNotifyCount, EnabledBy = GameMenuEnabledBy, NewBy = GameMenuNewBy, FilterPasses = GameMenuFilterPasses, ChangeJobStartQuest = ChangeJobStartQuest,

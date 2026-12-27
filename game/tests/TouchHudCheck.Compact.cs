@@ -324,6 +324,9 @@ public partial class TouchHudDriver
         view.SetPetInfo(true, 1, 0);
         view.SetQuest(true, false);
         yield return Settle(600);
+        // a finger rests on no button: each has its name under it, with the data that shows a PC none too
+        foreach (var e in own.Menu.Entries) Check(e.Caption.Length > 0, $"{e.Name} has no caption in the phone's menu");
+        Say("captions: " + string.Join(", ", own.Menu.Entries.Select(e => e.Caption)));
         CheckCompact("menu");
         foreach (var part in new[] { GameMenuPart.Quest, GameMenuPart.PetInfo, GameMenuPart.PetAttack, GameMenuPart.Camera, GameMenuPart.Upload }) Fits(part.ToString(), At(own.Menu.PlaceOf(part)), finger);
         Shot("compact-menu-pet");
@@ -541,6 +544,8 @@ public partial class TouchHudDriver
     {
         Settings.TouchHelpRead = false;
         for (int i = 1; i <= 12; i++) HudScene.ChatLog.AddSystemLine($"Line {i} of the chat log, long enough to fill a row of the window", 0);
+        ((GameMenuController)Get("gameMenu")).MarkDirty();     // made before the character stood here: the class change is one icon more
+        yield return Settle();
         string home = HomeText();
         Settings.TouchMode = TouchOptions.Mode.On;
         yield return Settle();
@@ -768,6 +773,9 @@ public partial class TouchHudDriver
         side.Native?.SetMinimized(false);
         yield return Settle(2200);
         Check(!layout.IsCompact && layout.Shown(TouchButton.Slot8) && InMenu().All(ViewShown), "the option off does not bring the full controls back");
+        bool named = ExperimentalOptions.MenuButtonLabelsShownBy(PackSet.Shared(Settings.DataDir));
+        if (((GameMenuController)Get("gameMenu")).Native is GameMenuHost large)
+            foreach (var e in large.Menu.Entries) Check(e.Caption.Length > 0 == named, $"with the option off {e.Name} is \"{e.Caption}\", and the data {(named ? "names" : "does not name")} a PC's buttons");
         Shot("compact-off");
         yield return 1;
         Settings.TouchCompactControls = TouchOptions.Mode.Auto;

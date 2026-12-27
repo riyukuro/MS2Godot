@@ -31,6 +31,8 @@ en: The menu at the bottom right is drawn by the game itself now: quicker, and i
 ko: \uC624\uB978\uCABD \uC544\uB798 \uBA54\uB274\uB97C \uC774\uC81C \uAC8C\uC784\uC774 \uC9C1\uC811 \uADF8\uB9BD\uB2C8\uB2E4. \uB354 \uBE68\uB77C\uC84C\uACE0, \uBAA9\uB85D \uAE00\uC790\uAC00 \uAE00\uC790 \uD06C\uAE30 \uC124\uC815\uC744 \uB530\uB985\uB2C8\uB2E4.
 en: The menu on another player, a friend or a pet is drawn by the engine and opens faster.
 ko: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4, \uCE5C\uAD6C, \uD3AB\uC744 \uB20C\uB800\uC744 \uB54C \uB098\uC624\uB294 \uBA54\uB274\uB97C \uC5D4\uC9C4\uC774 \uC9C1\uC811 \uADF8\uB824 \uB354 \uBE68\uB9AC \uC5F4\uB9BD\uB2C8\uB2E4.
+en: Phones: every icon of the menu has its name under it on global servers too.
+ko: \uD734\uB300\uD3F0: \uAE00\uB85C\uBC8C \uC11C\uBC84\uC5D0\uC11C\uB3C4 \uBA54\uB274\uC758 \uBAA8\uB4E0 \uC544\uC774\uCF58 \uC544\uB798\uC5D0 \uC774\uB984\uC774 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.
