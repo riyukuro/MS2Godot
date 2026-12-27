@@ -22,7 +22,7 @@ public sealed class HpBarClip
     float u;
     readonly Node parent;
     readonly Stack<MovieClipNode> pool;
-    MovieClipNode node, gauge;
+    MovieClipNode node, back, gauge;
     Vector2 guidePos; float guideH; int fullWidth;
     int gaugeSymbol;                        // m_renderHp's symbol (hpbar_large_3)
     int openRank = -1;                      // the open walk is kept per rank
@@ -89,7 +89,8 @@ public sealed class HpBarClip
         if (node == null) return false;
         node.Scale = u * stretch;
         node.Visible = false;
-        if (node.GetParent() == null) parent.AddChild(node);   // a pooled clip keeps its layer, the pool is per layer
+        if (node.GetParent() == null) parent.AddChild(node);
+        else parent.MoveChild(node, -1);        // a pooled clip keeps its layer, the pool is per layer; the bar made last stands on top
         return true;
     }
 
@@ -98,6 +99,7 @@ public sealed class HpBarClip
     {
         needsOpen = false; openRank = rank;
         gauge?.QueueFree(); gauge = null; gaugeFriendly = null;    // the frame may name another gauge symbol
+        back?.QueueFree(); back = null;
         node.GotoLabel(RankLabel(rank));
         var guide = node.Children.FirstOrDefault(c => c.Name == "m_guideHp" && node.Frame >= c.First && node.Frame <= c.Last);
         var bounds = guide?.Def?["id"] is { } id && node.Scope.Symbol((int)id)?["bounds"] is { } b ? UiBuilder.Rc(b) : new Rect2(0, 0, 58, 5);
@@ -108,7 +110,17 @@ public sealed class HpBarClip
         var render = node.Children.FirstOrDefault(c => c.Name == "m_renderHp" && node.Frame >= c.First && node.Frame <= c.Last);
         gaugeSymbol = render?.Def?["id"] is { } rid ? (int)rid : 0;
         foreach (var c in node.Children)                                     // configUI hides the guide; the gauge is drawn below
-            if (c.Name is "m_guideHp" or "m_renderHp") c.Node.Visible = false;
+            if (c.Name is "m_guideHp" or "m_renderHp" or "m_hpbarBg") c.Node.Visible = false;
+        // the back of the frame, cut by its grid at the size the frame gives it: the clip's own node keeps the grid of its first
+        // frame, so the ranks after "_rank1" would stand on its small back
+        var bg = node.Children.FirstOrDefault(c => c.Name == "m_hpbarBg" && node.Frame >= c.First && node.Frame <= c.Last);
+        if (bg?.Def?["id"] is not { } bid || node.Scope.Symbol((int)bid)?["bounds"] is not { } bb) return;
+        var box = UiBuilder.Rc(bb);
+        var at = PlacedAt(bg.Def, node.Frame);
+        back = movie.BuildSymbolSized((int)bid, u, box.Size.X * at.X.Length(), box.Size.Y * at.Y.Length());
+        if (back == null) { bg.Node.Visible = true; return; }
+        back.Position = at * box.Position;
+        node.AddChild(back);
     }
 
     static readonly string[] rankLabels = new string[16];
@@ -149,6 +161,7 @@ public sealed class HpBarClip
     public void Free()
     {
         gauge?.QueueFree(); gauge = null; gaugeFriendly = null;
+        back?.QueueFree(); back = null;
         if (node != null && pool != null) { node.Visible = false; pool.Push(node); }
         else node?.QueueFree();
         node = null; needsOpen = true; openRank = -1;

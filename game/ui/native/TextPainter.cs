@@ -21,10 +21,11 @@ public sealed class PaintStyle
     public readonly float Grown = 1;
     /// <summary>The extra space between lines the field's format sets, null for the font's own; and whether long lines break.</summary>
     public readonly float? Leading;
-    public readonly bool Multiline, Wrap;
+    public readonly bool Wrap;
+    public bool Multiline { get; private init; }
     /// <summary>A field the player types in; the text size option has a rule of its own for these.</summary>
     public bool Input { get; private init; }
-    PaintStyle input, wrapped, unbroken;
+    PaintStyle input, wrapped, unbroken, lines;
 
     public PaintStyle(JsonNode def, JsonNode filters)
     {
@@ -83,6 +84,8 @@ public sealed class PaintStyle
     public PaintStyle OfSize(float size) => new(this, Color, 1, Wrap, size);
     /// <summary>The style with long lines broken at the field's width.</summary>
     public PaintStyle Wrapped() => Wrap ? this : wrapped ??= new(this, Color, Grown, true);
+    /// <summary>The style of a field whose text the movie breaks where the text itself says so.</summary>
+    public PaintStyle OfLines() => Multiline ? this : lines ??= new(this, Color, Grown) { Multiline = true };
     /// <summary>The style with no line broken.</summary>
     public PaintStyle Unbroken() => Wrap ? unbroken ??= new(this, Color, Grown, false) : this;
 }
@@ -102,7 +105,6 @@ public sealed partial class TextPainter
     {
         public ShapedGlyphs.Glyph[] Glyphs;
         public float Width, Baseline;     // the baseline under the top of the engine's line
-        public float Lower;               // how much lower the line stands for the glyphs it has from another face of the chain
         public float Half;                // the half pixel the engine's label rounds away with a glyph's or a hard shadow's place, not before it
         public bool Shadowed;     // its shadow glyphs were put in the font atlas together
     }
@@ -131,6 +133,16 @@ public sealed partial class TextPainter
     /// <summary>Glyph raster pixels per screen unit: a label gets it from the engine while it is drawn, a canvas filled outside
     /// of that gives it with every glyph.</summary>
     public float Oversampling { get; private set; } = 1;
+    /// <summary>The texts are drawn from the signs' pages (<see cref="SignSheet"/>), where the viewport has no oversampling.</summary>
+    public bool FromSheet;
+    bool Sheet => FromSheet && Oversampling == 1;
+
+    void Glyph(TextServer ts, Rid font, Rid ci, int ramp, Vector2 at, long index, Color color, List<Texture2D> pages)
+    {
+        if (Sheet) SignSheet.DrawGlyph(ts, font, ci, ramp, at, index, color, pages);
+        else ts.FontDrawGlyph(font, ci, ramp, at, index, color, Oversampling);
+    }
+
     /// <summary>Screen pixels per unit.</summary>
     public float Unit => screen;
 
@@ -151,7 +163,16 @@ public sealed partial class TextPainter
         return s > 0 ? s : 1;
     }
 
-    void Clear() { fonts.Clear(); kept = 0; blocks.Clear(); blockCount = 0; }
+    readonly Dictionary<(string FontClass, int Ramp), LetterLine> letterLines = new();
+
+    /// <summary>The line of a font at a size, found once: a text shaped later asks the engine nothing for it.</summary>
+    LetterLine LineOf(string fontClass, int ramp, Font font)
+    {
+        if (!letterLines.TryGetValue((fontClass, ramp), out var line)) letterLines[(fontClass, ramp)] = line = LetterLine.Of(font, ramp);
+        return line;
+    }
+
+    void Clear() { letterLines.Clear(); fonts.Clear(); kept = 0; blocks.Clear(); blockCount = 0; }
 
     Run Shape(string text, string fontClass, int ramp, Font font)
     {
@@ -163,17 +184,15 @@ public sealed partial class TextPainter
         if (lines != null && lines.Runs.TryGetValue(text, out run)) return run;
         if (kept >= MaxRuns) { Clear(); lines = null; }
         if (lines == null) fonts.Add(lines = new Lines { FontClass = fontClass, Ramp = ramp });
-        run = new Run { Baseline = TextNode.GodotBaseline(font, ramp) };
-        using (var line = new TextLine())
+        var line = LineOf(fontClass, ramp, font);
+        run = new Run { Baseline = line.Baseline, Half = line.Half };
+        using (var shaped = new TextLine())
         {
-            line.AddString(text, font, ramp);
-            var ts = TextServerManager.GetPrimaryInterface();
-            run.Glyphs = ShapedGlyphs.Read(ts, line.GetRid()).ToArray();
-            // glyphs of another face of the chain lower the line
-            var (asc, desc) = TextNode.LineHeights(ts, line.GetRid());
-            float room = (float)Math.Max(0, font.GetHeight(ramp) - asc - desc) / 2;
-            run.Lower = (float)asc + MathF.Floor(room) - run.Baseline;
-            run.Half = room - MathF.Floor(room);
+            shaped.AddString(text, font, ramp);
+            run.Glyphs = ShapedGlyphs.Read(TextServerManager.GetPrimaryInterface(), shaped.GetRid()).ToArray();
+            float lower = 0;
+            if (LetterLine.AsTheMovies) (lower, run.Half) = line.Lowered(TextServerManager.GetPrimaryInterface(), shaped.GetRid(), font.GetHeight(ramp));
+            foreach (ref var g in run.Glyphs.AsSpan()) g.Offset.Y += lower + line.Shift(g.FontRid, g.Index, ramp);
         }
         foreach (var g in run.Glyphs) run.Width += g.Advance * g.Repeat;
         kept++;
@@ -206,7 +225,7 @@ public sealed partial class TextPainter
         x += Math.Max(0, MathF.Round(slack / scale.X * 20) / 20 * scale.X);
         float baseline = run.Baseline * k / shrink;
         float top = start.Y + Gutter + assets.AscentRatio(style.FontClass) * style.Size - baseline / scale.Y;
-        float y = (MathF.Floor(top + 0.5f) - start.Y) * scale.Y + baseline + run.Lower * k / shrink;
+        float y = (MathF.Floor(top + 0.5f) - start.Y) * scale.Y + baseline;
         // a text made smaller again shrinks towards the corner its field's text starts at
         y = field.Position.Y + Gutter * scale.Y + (y - Gutter * scale.Y) * shrink;
         var ts = TextServerManager.GetPrimaryInterface();
@@ -215,9 +234,9 @@ public sealed partial class TextPainter
         {
             var offset = style.ShadowOffset * (ramp / style.Size);
             if (style.Blur > 0) Soft(ci, run, style, ramp, screen, offset, scale.Y, pages);
-            else Face(ts, ci, run, ramp, offset, style.ShadowColor);
+            else Face(ts, ci, run, ramp, offset, style.ShadowColor, pages);
         }
-        Face(ts, ci, run, ramp, Vector2.Zero, color);
+        Face(ts, ci, run, ramp, Vector2.Zero, color, pages);
         RenderingServer.CanvasItemAddSetTransform(ci, Transform2D.Identity);
     }
 
@@ -285,12 +304,12 @@ public sealed partial class TextPainter
 
     static float WholePixels(float width) => MathF.Ceiling(width - 1e-3f);
 
-    void Face(TextServer ts, Rid ci, Run run, int ramp, Vector2 offset, Color color)
+    void Face(TextServer ts, Rid ci, Run run, int ramp, Vector2 offset, Color color, List<Texture2D> pages)
     {
         float pen = 0;
         foreach (ref readonly var g in run.Glyphs.AsSpan())
             for (int r = 0; r < g.Repeat; r++, pen += g.Advance)
-                if (g.Index != 0) ts.FontDrawGlyph(g.FontRid, ci, ramp, new Vector2(pen, run.Half) + g.Offset + offset, g.Index, color, Oversampling);
+                if (g.Index != 0) Glyph(ts, g.FontRid, ci, ramp, new Vector2(pen, run.Half) + g.Offset + offset, g.Index, color, pages);
     }
 
     void Soft(Rid ci, Run run, PaintStyle style, int ramp, float screen, Vector2 offset, float scaleY, List<Texture2D> pages)
@@ -308,7 +327,7 @@ public sealed partial class TextPainter
             for (int r = 0; r < g.Repeat; r++, pen += g.Advance)
                 if (g.Index != 0)
                     GlyphShadow.DrawOn(ci, g.FontRid, shadowRamp, g.Index, blur, style.Strength,
-                        new Vector2(pen + g.Offset.X, MathF.Floor(g.Offset.Y)) + offset, k, style.ShadowColor, pages);
+                        new Vector2(pen + g.Offset.X, MathF.Floor(g.Offset.Y)) + offset, k, style.ShadowColor, pages, Sheet);
     }
 
     /// <summary>Ends a batch of <see cref="Draw"/> calls: the font atlas images read for new shadow glyphs are given back.</summary>

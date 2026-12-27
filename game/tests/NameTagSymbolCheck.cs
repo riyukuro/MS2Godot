@@ -25,6 +25,7 @@ public partial class NameTagSymbolCheck : Node3D
 {
     public override void _Ready()
     {
+        Settings.OriginalInventory = true;   // the clip of the original signs is what this check reads
         var packs = PackSet.Shared(Settings.DataDir);
         var tags = new LiveNameTags(packs);
         AddChild(tags);

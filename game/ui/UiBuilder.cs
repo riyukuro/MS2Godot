@@ -1613,34 +1613,4 @@ public partial class TextNode : Node2D
         foreach (int step in FontSizeRamp) if (step >= size) return Math.Max(1, step);
         return 255;
     }
-
-    /// <summary>
-    /// GlyphCache::recursiveBlur on one row: the Young / van Vliet recursive gaussian, sigma = radius / 2, rounded to bytes.
-    /// </summary>
-    internal static float[] Blur(float[] img, float radius)
-    {
-        radius = Math.Max(radius, 0.62f);
-        int n = img.Length, pad = (int)MathF.Ceiling(radius) + 3;
-        float s = radius * 0.5f;
-        float q = s < 2.5f ? 3.97156f - 4.14554f * MathF.Sqrt(1 - 0.26891f * s) : 0.98711f * s - 0.9633f, q2 = q * q, q3 = q2 * q;
-        float b0 = 1 / (1.57825f + 2.44413f * q + 1.4281f * q2 + 0.422205f * q3);
-        float b2 = 2.44413f * q + 2.85619f * q2 + 1.26661f * q3, b3 = -1.4281f * q2 - 1.26661f * q3, b4 = 0.422205f * q3;
-        float b1 = 1 - (b2 + b3 + b4) * b0; b2 *= b0; b3 *= b0; b4 *= b0;
-        var fw = new float[n + 2 * pad];
-        float a1, a2 = 0, a3 = 0, a4 = 0;
-        for (int x = 0; x < n + pad; x++)
-        {
-            a1 = b1 * (x < n ? img[x] : 0) + b2 * a2 + b3 * a3 + b4 * a4;
-            fw[x + pad] = a1; a4 = a3; a3 = a2; a2 = a1;
-        }
-        var outp = new float[n];
-        a2 = a3 = a4 = 0;
-        for (int x = n + 2 * pad - 1; x >= 0; x--)
-        {
-            a1 = b1 * fw[x] + b2 * a2 + b3 * a3 + b4 * a4;
-            a4 = a3; a3 = a2; a2 = a1;
-            if (x >= pad && x < n + pad) outp[x - pad] = (int)(a1 + 0.5f);
-        }
-        return outp;
-    }
 }

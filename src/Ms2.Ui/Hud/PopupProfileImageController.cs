@@ -107,11 +107,16 @@ public sealed class PopupProfileImageController : UiController
         Manager.ShowCooldownParty = (int)(constants.Float("PassengerProfileImageShowCooldownParty", 600f) * 1000f);
     }
 
+    /// <summary>Makes a picture drawn without the movie; null while the movie draws them. <see cref="Redraw"/> after a change.</summary>
+    public Func<IProfileSign> Make;
+
     /// <summary>UIPopupProfileImage::Entity (@0x141a8f3a0) over UIHudEntity::TimerEntity and Entity.</summary>
     public sealed class Entity
     {
         public Actor Actor;          // m_1c
         public object Clip;          // m_38
+        /// <summary>What stands for the clip while the pictures are drawn without the movie (<see cref="Make"/>).</summary>
+        public IProfileSign Sign;
         public bool Reopen;          // m_48: open on the next shown frame
         public bool Active;          // m_4c
         public bool Hidden;          // m_58
@@ -143,7 +148,10 @@ public sealed class PopupProfileImageController : UiController
     public override void OnLoadComplete() { }
 
     /// <summary>The root stays where the movie put it, shown.</summary>
-    public override void Layout(double stageW, double stageH) => Host.SetVisible(Host.Entity, true);
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Host?.Entity != null) Host.SetVisible(Host.Entity, true);
+    }
 
     // ---- the entity's states (uipopupprofileimage.cpp, uihudentity.cpp) ------------------------------------------------
 
@@ -171,14 +179,16 @@ public sealed class PopupProfileImageController : UiController
 
     void InvokeClose(Entity e)
     {
-        if (e.Clip == null) return;
+        if (e.Clip == null && e.Sign == null) return;
         e.Closes++;
-        Host.Invoke(e.Clip, "close");
+        if (e.Sign != null) e.Sign.Close();
+        else Host.Invoke(e.Clip, "close");
     }
 
     void SetClipVisible(Entity e, bool visible)
     {
         e.ClipVisible = visible;
+        e.Sign?.SetVisible(visible);
         if (e.Clip != null) Host.SetVisible(e.Clip, visible);
     }
 
@@ -198,13 +208,14 @@ public sealed class PopupProfileImageController : UiController
     {
         SetClipVisible(e, true);
         e.Reopen = false;
-        if (e.Actor == null || e.Clip == null) return;
+        if (e.Actor == null || e.Clip == null && e.Sign == null) return;
         e.OpenedPath = e.Actor.ImagePath ?? "";
         e.OpenedDead = e.Actor.Dead;
         e.Opens++;
-        Host.Invoke(e.Clip, "open", Host.Obj(("imgPath", e.OpenedPath), ("dead", e.OpenedDead ? 1 : 0)));
         float size = (float)Size / 64.0f * 100.0f;
         e.Scale = size / 100.0;
+        if (e.Sign != null) { e.Sign.Open(e.OpenedPath, e.OpenedDead, e.Scale); return; }
+        Host.Invoke(e.Clip, "open", Host.Obj(("imgPath", e.OpenedPath), ("dead", e.OpenedDead ? 1 : 0)));
         // SetScaleFloat is GFx::Value::SetDisplayInfo: the display object's own matrix, past the CLIK UIComponent scaleX/Y
         // overrides (whose setter also writes width, and whose getter gives _width / _originalWidth)
         if (e.Clip is Ms2.Avm2.Flash.AsDisplayObject d) { d.scaleX = e.Scale; d.scaleY = e.Scale; }
@@ -217,7 +228,7 @@ public sealed class PopupProfileImageController : UiController
     /// </summary>
     Entity GetEntity(Actor a)
     {
-        if (Host?.Entity == null || a == null) return null;
+        if (a == null || Make == null && Host?.Entity == null) return null;
         Release(a.ObjectId);
         if (pool.First is { } node)
         {
@@ -227,19 +238,49 @@ public sealed class PopupProfileImageController : UiController
             if (a.ObjectId != old)
             {
                 bool upper = IsUpperTarget(a.ObjectId);
-                if ((IsUpperTarget(old) || upper) && reused.Clip != null) Host.Invoke(Host.Entity, "updateEntity", reused.Clip, upper);
+                if (IsUpperTarget(old) || upper)
+                {
+                    if (reused.Sign != null) reused.Sign.SetUpper(upper);
+                    else if (reused.Clip != null) Host.Invoke(Host.Entity, "updateEntity", reused.Clip, upper);
+                }
             }
             reused.Actor = a;
             entities[a.ObjectId] = reused;
             return reused;
         }
-        var clip = Host.Invoke(Host.Entity, "createEntity", (double)a.ObjectId, EntityClass, false);
-        if (Ms2.Avm2.Rt.IsNullish(clip)) return null;
-        ClipsMade++;
-        var e = new Entity { Actor = a, Clip = clip };
+        var e = new Entity { Actor = a };
+        if (!Raise(e)) return null;
         entities[a.ObjectId] = e;
-        SetClipVisible(e, false);
         return e;
+    }
+
+    /// <summary>The entity's sign or clip, over all others and not shown yet; false when the movie has none.</summary>
+    bool Raise(Entity e)
+    {
+        if (Make != null) e.Sign = Make();
+        else
+        {
+            var clip = Host.Invoke(Host.Entity, "createEntity", (double)e.Actor.ObjectId, EntityClass, false);
+            if (Ms2.Avm2.Rt.IsNullish(clip)) return false;
+            e.Clip = clip;
+        }
+        ClipsMade++;
+        SetClipVisible(e, false);
+        return true;
+    }
+
+    /// <summary>The pictures drawn anew in the way <see cref="Make"/> names now: one that shows opens again on the next frame.</summary>
+    public void Redraw()
+    {
+        foreach (var e in pool) e.Sign?.Free();
+        pool.Clear();
+        foreach (var e in entities.Values)
+        {
+            e.Sign?.Free();
+            (e.Sign, e.Clip, e.Placed, e.ClipVisible) = (null, null, false, false);
+            if (Make == null && Host?.Entity == null || !Raise(e)) continue;
+            if (e.Active && !e.Hidden) e.Reopen = true;
+        }
     }
 
     /// <summary>
@@ -322,7 +363,7 @@ public sealed class PopupProfileImageController : UiController
     /// </summary>
     public void Process(Func<Actor, (float X, float Y, float Shift)?> project)
     {
-        if (Host?.Entity == null) return;
+        if (Make == null && Host?.Entity == null) return;
         foreach (var e in entities.Values)
         {
             if (e.Actor == null || !e.Active) continue;
@@ -341,12 +382,13 @@ public sealed class PopupProfileImageController : UiController
     /// <summary>vfunc_6 (@0x141a8f790): y plus vfunc_9 (Entity's, 0) and the pitch shift, then SetPositionFloat(x, y): no offset.</summary>
     void Place(Entity e, (float X, float Y, float Shift) pt)
     {
-        if (e.Clip == null) return;
+        if (e.Clip == null && e.Sign == null) return;
         float x = pt.X;
         float y = pt.Y + 0f;
         y += pt.Shift;
         if (e.Placed && x == e.X && y == e.Y) return;
         e.X = x; e.Y = y; e.Placed = true;
+        if (e.Sign != null) { e.Sign.Place(x, y); return; }
         Host.Set(e.Clip, "x", (double)x);
         Host.Set(e.Clip, "y", (double)y);
     }

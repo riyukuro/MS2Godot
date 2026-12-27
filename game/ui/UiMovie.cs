@@ -44,6 +44,10 @@ public sealed class UiScope
     public (string File, Rect2 Region)? AtlasPiece(int id) =>
         SubImages.TryGetValue(id, out var sub) && AtlasFile(id) is { Length: > 0 } file ? (file, RegionOf(sub)) : null;
 
+    /// <summary>The size of that atlas file as the movie tells it, zero when it does not.</summary>
+    public Vector2 AtlasSize(int id) =>
+        SubImages.TryGetValue(id, out var sub) && Images.TryGetValue((int)sub["image"], out var im) ? new((int?)im["width"] ?? 0, (int?)im["height"] ?? 0) : default;
+
     static Rect2 RegionOf(JsonObject sub) => new((float)(double)sub["x"], (float)(double)sub["y"], (float)(double)sub["w"], (float)(double)sub["h"]);
 
     /// <summary>Texture region (atlas file and rectangle) of a bitmap id used by a shape fill.</summary>

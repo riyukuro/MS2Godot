@@ -26,6 +26,7 @@ public partial class NameTagSkinCheck : Node3D
 {
     public override void _Ready()
     {
+        Settings.OriginalInventory = true;   // the clip of the original signs is what this check reads
         var packs = PackSet.Shared(Settings.DataDir);
         var tags = new LiveNameTags(packs);
         AddChild(tags);
@@ -105,7 +106,7 @@ public partial class NameTagSkinCheck : Node3D
         // the own tag (the MyPC's UINameTag entity)
         var own = new PlayerNameTag(new UiAssets(packs), Ms2.Ui.FeatureElements.Constants(packs), "Me", new Vector2(1280, 720));
         AddChild(own);
-        var ownNode = own.GetChild<MovieClipNode>(0);
+        var ownNode = own.TagNode;
         foreach (var name in names)
         {
             own.SetName(name);

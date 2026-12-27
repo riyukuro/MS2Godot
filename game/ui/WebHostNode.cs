@@ -210,7 +210,9 @@ public partial class PageTexture : Texture2D
             EmitChanged();
             return;
         }
-        image.SetData(w, h, false, Image.Format.Rgba8, pixels);
+        // a new Image each time: the render thread reads this one later, so it must not change after the call
+        image.Dispose();
+        image = Image.CreateFromData(w, h, false, Image.Format.Rgba8, pixels);
         page.Update(image);
     }
 

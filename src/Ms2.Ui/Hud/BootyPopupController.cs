@@ -23,13 +23,68 @@ public sealed class BootyPopupController : UiController
     public BootyPopupController(BootyPopup popup)
     {
         Popup = popup;
-        popup.SetText = (name, desc) => { if (Host?.Entity != null) Host.Invoke(Host.Entity, "setText", name, desc); };
-        popup.SetShow = on => { if (Host?.Entity != null) Host.Invoke(Host.Entity, "setShow", on); };
+        popup.SetText = (name, desc) => { text = (name, desc); SendText(); };
+        popup.SetShow = SendShow;
+    }
+
+    /// <summary>The movie's root is always this large: its picture reaches past it (GetWidthCeil / GetHeightCeil).</summary>
+    const int Width = 257, Height = 91;
+
+    (string Name, string Description) text;
+    IBootySign sign;
+    bool rootShown;
+
+    /// <summary>It is drawn in <paramref name="sign"/> from now on, or by the movie when that is null: what it showed comes again.</summary>
+    public void Draw(IBootySign sign)
+    {
+        this.sign = sign;
+        rootShown = false;
+        Again();
+    }
+
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        rootShown = false;
+        Again();
+    }
+
+    void Again()
+    {
+        if (!Popup.TextShown) return;
+        SendText();
+        SendShow(true);
+    }
+
+    void SendText()
+    {
+        if (sign != null) sign.SetText(text.Name, text.Description);
+        else if (Host?.Entity != null) Host.Invoke(Host.Entity, "setText", text.Name, text.Description);
+    }
+
+    void SendShow(bool on)
+    {
+        if (sign != null) sign.SetShow(on);
+        else if (Host?.Entity != null)
+        {
+            Host.Invoke(Host.Entity, "setShow", on);
+            if (on) rootShown = false;   // the movie hides itself at the end of its close, so the next SetVisible shows it again
+        }
+    }
+
+    /// <summary>vfunc_8 of the root (UpdateScreenPosition shows it, vfunc_15 and vfunc_52 hide it): the load leaves it hidden.</summary>
+    public void SetVisible(bool visible)
+    {
+        if (sign != null) { sign.SetVisible(visible); return; }
+        if (Host?.Entity == null || visible == rootShown) return;
+        Host.SetVisible(Host.Entity, visible);
+        rootShown = visible;
     }
 
     /// <summary>The root's place (SetPositionFloat).</summary>
     public void Place(float x, float y)
     {
+        if (sign != null) { sign.Place(x, y); return; }
         if (Host?.Entity == null) return;
         Host.Set(Host.Entity, "x", (double)x);
         Host.Set(Host.Entity, "y", (double)y);
@@ -38,6 +93,7 @@ public sealed class BootyPopupController : UiController
     /// <summary>GetWidthCeil / GetHeightCeil of the root.</summary>
     public (int Width, int Height) Size()
     {
+        if (sign != null) return (Width, Height);
         if (Host?.Entity == null) return (0, 0);
         return ((int)Math.Ceiling(Ms2.Avm2.Rt.ToNumber(Host.Get(Host.Entity, "width"))),
                 (int)Math.Ceiling(Ms2.Avm2.Rt.ToNumber(Host.Get(Host.Entity, "height"))));

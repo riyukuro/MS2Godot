@@ -33,6 +33,9 @@ public sealed class RemoteDeath
     /// <summary>The tomb while it stands, else null or a freed node.</summary>
     public PlayerTombstone Tomb { get; private set; }
     public Ui.TombGaugeBar Bar { get; private set; }
+    /// <summary>Where the tomb stands, null without one.</summary>
+    public Vector3? TombAt => Tomb != null && GodotObject.IsInstanceValid(Tomb) ? Tomb.GlobalPosition : null;
+    public bool BarShown => Bar is { Shown: true };
 
     /// <summary>
     /// StateDead::vfunc_4's PC part (statedead.cpp:107-146; the own-player block FUN_1417b84b0 is MyPC only): the body
