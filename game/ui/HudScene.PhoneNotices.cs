@@ -126,6 +126,18 @@ public partial class HudScene
         m.FitTo(new FitPlace(notesPlaced.Scale, place.X - (float)at.x * notesPlaced.Scale, place.Y - (float)at.y * notesPlaced.Scale));
     }
 
+    /// <summary>What the notes take on a phone, in pixels; empty without one.</summary>
+    RectD WhisperNotesBox
+    {
+        get
+        {
+            if (PhoneWindows.Form != WindowForm.Phone || whisperNotify?.Native is not { Rows.Count: > 0, PhoneRoom: not null } part) return default;
+            var taken = part.Taken;
+            var (place, scale) = (notesPlaced.Place, notesPlaced.Scale);
+            return new(place.X + taken.X * scale, place.Y, taken.W * scale, taken.H * scale);
+        }
+    }
+
     Rect2 rewardToastBox;       // where a reward toast stands on a phone
 
     /// <summary>The reward toasts drawn by the engine: a frame of theirs, and on a phone their place over the health globe.</summary>

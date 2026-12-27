@@ -56,7 +56,8 @@ public partial class HudScene
         if (PhoneWindows.Form != WindowForm.Phone) { m.FitTo(null); return; }
         if (part.Frame == NativeActionTooltip.Gone || m.Host?.Entity is not AsDisplayObject at) return;
         var pc = m.PcPlace;
-        ReadOnlySpan<RectD> others = [TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.Buttons), TickerBeside(TouchHudPart.ChatLine), TickerBeside(TouchHudPart.QuestStrip), smartPushBox];
+        ReadOnlySpan<RectD> others = [TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.Buttons), TickerBeside(TouchHudPart.ChatLine), TickerBeside(TouchHudPart.QuestStrip),
+            TickerBeside(TouchHudPart.Minimap), TickerBeside(TouchHudPart.SidePopup), TickerBeside(TouchHudPart.EventEntrance), smartPushBox, WhisperNotesBox];
         var place = ActionCaptionPlace.Of(PhoneUi.ScreenOf(GetWindow()), pc.Scale, pc.X + (float)at.x * pc.Scale, pc.Y + (float)at.y * pc.Scale, part.PanelW, NativeActionTooltip.PanelH, others);
         m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
     }

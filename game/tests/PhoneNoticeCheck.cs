@@ -422,6 +422,29 @@ public partial class PhoneNoticeDriver : Node
                 if (its.Size.X > 0 && its.Grow(-1).Intersects(box)) Check(false, $"{at}: over {other} {its}");
             }
         }
+        // a target beside each part that stands on the screen, and under the notes: it keeps off them
+        var (target, project) = (c.Target, c.Project);
+        var notes = Field<WhisperNotifyController>("whisperNotify");
+        notes?.AddWhisper(77200, text, "");
+        await Seconds(.5);
+        var noted = Call<RectD>("get_WhisperNotesBox");
+        Check(noted.W > 0, "a note is up beside the caption");
+        var pc = Field<MovieDialog>("actionTooltip").PcPlace;
+        foreach (var (name, beside) in new[] { ("minimap", Place(TouchHudPart.Minimap)), ("quests", Place(TouchHudPart.QuestStrip)), ("notes", new Rect2((float)noted.X, (float)noted.Y, (float)noted.W, (float)noted.H)) })
+        {
+            if (beside.Size.X <= 0) continue;
+            var middle = beside.GetCenter();
+            c.Target = () => new Ms2.Formats.Model.Vec3(1, 1, 1);
+            c.Project = _ => ((middle.X - pc.X) / pc.Scale, (middle.Y - pc.Y) / pc.Scale);
+            said.Say("Talk", "key");
+            await Seconds(.8);
+            var to = Find<Ms2Godot.Ui.Native.ActionTooltipCanvas>(Field<MovieDialog>("actionTooltip").View).GetGlobalTransformWithCanvas();
+            var box = to * new Rect2(0, 0, (float)part.PanelW, (float)NativeActionTooltip.PanelH);
+            GD.Print($"phone notice caption for a target under the {name} {beside}: {box}");
+            await Shot("caption-by-" + name);
+            Check(!beside.Grow(-1).Intersects(box), $"caption {box}: over the {name} {beside}");
+        }
+        (c.Target, c.Project) = (target, project);
         said.Take();
         await Until(() => part.Frame == NativeActionTooltip.Gone);
         Check(part.Frame == NativeActionTooltip.Gone, "the caption goes with its action");
@@ -624,6 +647,7 @@ public partial class PhoneNoticeDriver : Node
             string at = $"top bar {box}{with}, letters {16 * to.Y.Length():0} pixels";
             GD.Print($"phone notice {at}, rows {part.RowsH:0}, widest {part.Widest:0}, money \"{part.Meso}\" \"{part.Merat}\"");
             Check(part.Finger, at + ": in the form for a finger");
+            Check(Math.Abs(part.LetterSize - 16 * Math.Clamp(Settings.TextSize, 100, Ms2.Ui.Accessibility.TextSizePolicy.MaxPercent) / 100.0) < .5, $"{at}: the letters are of size {part.LetterSize}, not of the text size {Settings.TextSize}");
             Check(16 * to.Y.Length() >= 34 * PhoneMetrics.ScaleFor(screen, 0), at + ": large enough to read");
             Check(box.Position.X >= screen.Left - 1 && box.End.X <= screen.Width - screen.Right + 1 && box.Position.Y >= screen.Top - 1 && box.End.Y <= screen.Height, at + ": in the safe area");
             Check(!full || part.NoticeRun.Length > 0, at + ": the notice runs");
