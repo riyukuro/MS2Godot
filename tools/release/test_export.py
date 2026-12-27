@@ -252,6 +252,21 @@ class ExportTest(unittest.TestCase):
             self.assertIn(f'export/android/{k} = "{self.tools[v]}"\n', settings)
         self.preset(JAVA_HOME="/nonexistent")   # the settings that are there keep their own paths
 
+    def test_an_engine_folder_that_exported_for_linux_before_exports_for_android(self):
+        """The editor leaves its settings there, with paths for the Android tools that lead nowhere."""
+        path = os.path.join(self.eng, "editor_data", "editor_settings-4.8.tres")
+        self.write(path, ('[gd_resource type="EditorSettings" format=3]\n\n[sub_resource type="InputEventKey" id="a"]\nkeycode = 75\n\n[resource]\n'
+                          'interface/theme = "x"\nexport/android/java_sdk_path = "/nonexistent/java-sdk-17"\n'
+                          'export/android/android_sdk_path = "/nonexistent/android-sdk"\n').encode())
+        self.preset()
+        with open(path) as f:
+            head, settings = f.read().split("\n[resource]\n")
+        self.assertIn("keycode = 75", head)
+        lines = settings.splitlines()
+        self.assertIn('interface/theme = "x"', lines)
+        self.assertEqual(sorted([f'export/android/android_sdk_path = "{self.tools["ANDROID_HOME"]}"', f'export/android/java_sdk_path = "{self.tools["JAVA_HOME"]}"',
+                                 "export/android/shutdown_adb_on_exit = false"]), sorted(n for n in lines if n.startswith("export/")))
+
     def test_the_shared_list_has_desktop_presets_only(self):
         """The editor's Export All is off for everybody who cannot export every preset of the list."""
         with open(os.path.join(HERE, "..", "..", "game", "export_presets.cfg")) as f:

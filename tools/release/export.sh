@@ -14,8 +14,8 @@
 #
 # Android (docs/android.md): <engine dir> holds the Linux editor and the Android .NET template of the engine release
 # (android_release.apk; android_debug.apk for a debug build), both from engine/fetch.sh or from engine/build.sh. The tools are the ones
-# ANDROID_HOME and JAVA_HOME name (engine/android-sdk.sh); an editor_data/editor_settings-4.8.tres that is there already keeps
-# its own paths. The preset is tools/release/android-preset.cfg, added for the run. MS2_ANDROID_MODE=release (the client workflow)
+# ANDROID_HOME and JAVA_HOME name (engine/android-sdk.sh); paths of an editor_data/editor_settings-4.8.tres that lead to
+# such tools stay. The preset is tools/release/android-preset.cfg, added for the run. MS2_ANDROID_MODE=release (the client workflow)
 # makes an APK without a signature, for tools/release/sign-apk.sh, or a signed one when the GODOT_ANDROID_KEYSTORE_RELEASE_* variables
 # name a key; debug (default) signs with the debug keystore and keeps the test hooks. The APK holds the processors the template has.
 # Its version name is the short commit, its version code the number of commits in the history of HEAD (tools/release/version-code.sh),
@@ -79,19 +79,26 @@ print(*sorted({m[1] for n in zipfile.ZipFile(sys.argv[1]).namelist() if (m := re
         case " $abis " in *" $a "*) options+=("architectures/$a=true") ;; *) options+=("architectures/$a=false") ;; esac
     done
     echo "export.sh: version $name ($code), $abis"
-    if ! [ -f "$eng/editor_data/editor_settings-4.8.tres" ]; then
-        [ -x "${JAVA_HOME:-}/bin/java" ] && [ -d "${ANDROID_HOME:-}/build-tools" ] || { echo "export.sh: ANDROID_HOME and JAVA_HOME must name the Android SDK and a JDK (engine/android-sdk.sh)" >&2; exit 2; }
-        # the editor makes this debug keystore itself when it is missing; an APK without a signature does not use it
-        mkdir -p "$eng/editor_data"
-        cat > "$eng/editor_data/editor_settings-4.8.tres" <<EOF
-[gd_resource type="EditorSettings" format=3]
-
-[resource]
-export/android/android_sdk_path = "$ANDROID_HOME"
-export/android/java_sdk_path = "$JAVA_HOME"
-export/android/shutdown_adb_on_exit = false
-EOF
-    fi
+    mkdir -p "$eng/editor_data"
+    # the editor makes the debug keystore itself when it is missing; an APK without a signature does not use it
+    "$py" -I - "$eng/editor_data/editor_settings-4.8.tres" <<'PY' || exit 2
+import os, re, sys
+path = sys.argv[1]
+s = open(path, encoding="utf-8").read() if os.path.exists(path) else '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n'
+for key, variable, part in (("android_sdk_path", "ANDROID_HOME", "build-tools"), ("java_sdk_path", "JAVA_HOME", "bin/java")):
+    line = rf'(?m)^export/android/{key} = "(.*)"\n'
+    have = re.search(line, s)
+    if have and os.path.exists(os.path.join(have[1], part)):
+        continue
+    tool = os.environ.get(variable, "")
+    if not tool or not os.path.exists(os.path.join(tool, part)):
+        sys.exit("export.sh: ANDROID_HOME and JAVA_HOME must name the Android SDK and a JDK (engine/android-sdk.sh)")
+    s = re.sub(line, "", s).replace("\n[resource]\n", f'\n[resource]\nexport/android/{key} = "{tool}"\n', 1)
+if "export/android/shutdown_adb_on_exit" not in s:
+    s = s.replace("\n[resource]\n", "\n[resource]\nexport/android/shutdown_adb_on_exit = false\n", 1)
+with open(path, "w", encoding="utf-8") as f:
+    f.write(s)
+PY
 fi
 "$py" -I - "$presets" "[$section.options]" "$(native "$eng/$template")" "${options[@]}" <<'PY' || exit 2
 import re, sys
