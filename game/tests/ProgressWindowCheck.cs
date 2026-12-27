@@ -201,12 +201,17 @@ public partial class ProgressDriver : Node
 
     // ---- the pictures
 
+    /// <summary>The newest picture.</summary>
+    Image last;
+
     public async Task Look(string name, bool measure = true, bool aside = true)
     {
         if (aside) await Aside();
         await Seconds(0.4);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        using var image = GetViewport().GetTexture().GetImage();
+        var image = GetViewport().GetTexture().GetImage();
+        last?.Dispose();
+        last = image;
         string form = Page != null ? "phone" : Original ? "movie" : "own";
         if (Original && shot == 0 && Movie.Host.Entity is AsDisplayObject e) GD.Print($"   the movie stands at {e.x:0.##}, {e.y:0.##} and is {e.width:0.##} x {e.height:0.##}");
         if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"{windowName}-{form}-{++shot:00}-{name}.png"));
@@ -375,9 +380,61 @@ public partial class ProgressDriver : Node
         Check(drawn == 0, $"the light makes the window work in {drawn} of {Shots} looks");
     }
 
+    /// <summary>
+    /// The window and the movie show the same: their pictures are compared in squares of 32 pixels. Squares that change by themselves (the
+    /// lights over signs and rewards) are left out: some more pictures of the window tell them. One square far off is a part at another
+    /// place or missing, many that are a little off are a text that stands beside its place. Larger letters stand better in the window
+    /// than in the movie, so only the usual size is judged.
+    /// </summary>
+    async Task Alike(Image movie, Image own)
+    {
+        const int Side = 32, Looks = 8;
+        const double Far = 20, Near = 8;
+        const int NearMost = 12;
+        movie.Convert(Image.Format.Rgba8);
+        own.Convert(Image.Format.Rgba8);
+        byte[] a = movie.GetData(), b = own.GetData();
+        var later = new List<byte[]>();
+        for (int i = 0; i < Looks; i++)
+        {
+            await Seconds(0.4);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var image = GetViewport().GetTexture().GetImage();
+            image.Convert(Image.Format.Rgba8);
+            later.Add(image.GetData());
+        }
+        int wide = own.GetWidth(), near = 0, moving = 0;
+        Vector2 from = At(0, 0), to = At(Window.Width, Window.Height);
+        var light = it.Light is { } l ? new Rect2(At(l.Position.X, l.Position.Y), At(l.End.X, l.End.Y) - At(l.Position.X, l.Position.Y)) : default;
+        var worst = new List<(double Off, int X, int Y)>();
+        for (int y = (int)from.Y + 1; y + Side < to.Y; y += Side)
+            for (int x = (int)from.X + 1; x + Side < to.X; x += Side)
+            {
+                if (light.Intersects(new Rect2(x, y, Side, Side))) continue;
+                if (later.Exists(l => Off(l, b, x, y) > 0.5)) { moving++; continue; }
+                double off = Off(a, b, x, y);
+                if (off > Near) near++;
+                worst.Add((off, x - (int)from.X, y - (int)from.Y));
+            }
+        worst.Sort((p, q) => q.Off.CompareTo(p.Off));
+        string told = $"{near} of {worst.Count} squares differ by more than {Near}, {moving} more move, most at {string.Join(", ", worst.Take(5).Select(w => $"{w.X},{w.Y} by {w.Off:0.#}"))}";
+        GD.Print($"   beside the movie: {told}");
+        if (Settings.TextSize == 100) Check(worst[0].Off <= Far && near <= NearMost, $"the window does not look like the movie: {told}");
+
+        double Off(byte[] p, byte[] q, int x, int y)
+        {
+            long sum = 0;
+            for (int v = y; v < y + Side; v++)
+                for (int i = (v * wide + x) * 4, end = i + 4 * Side; i < end; i += 4)
+                    sum += Math.Abs(p[i] - q[i]) + Math.Abs(p[i + 1] - q[i + 1]) + Math.Abs(p[i + 2] - q[i + 2]);
+            return sum / (3.0 * Side * Side);
+        }
+    }
+
     async Task Switch()
     {
         Sent.Clear();
+        Image movie = null;
         foreach (bool original in new[] { true, false })
         {
             Settings.OriginalInventory = original;
@@ -386,7 +443,10 @@ public partial class ProgressDriver : Node
             Check(IsOpen && Original == original, "the option changes the open window at once");
             Nothing("the option");
             await Look(original ? "switched" : "switched-back");
+            if (original) (movie, last) = (last, null);
         }
+        if (Window != null) await Alike(movie, last);
+        movie.Dispose();
     }
 
     async Task SameFrame()
