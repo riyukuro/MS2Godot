@@ -267,6 +267,7 @@ public sealed partial class AnimBake
             if (mi.HasMeta(ModelBuilder.MeshIndexMeta) && mi.Mesh != null) index[mi.Mesh] = mi.GetMeta(ModelBuilder.MeshIndexMeta).AsInt32();
         var rids = new List<Rid>();
         var drawn = new List<MeshInstance3D>();
+        var of = new List<ModelMesh>();
         foreach (var g in all)
         {
             if (g.Mesh == null || !index.TryGetValue(g.Mesh, out int i) || (uint)i >= (uint)Meshes.Length || Meshes[i] == null) continue;
@@ -281,16 +282,20 @@ public sealed partial class AnimBake
             if (g.GetParent() is BoneAttachment3D att && att.GetParent() == skel) Unhook(skel, att);
             g.Transform = Transform3D.Identity;
             g.CustomAabb = Bounds;
-            // a rigid mesh is drawn at its bone times its transform under the bone (its entry, LivePalette); the skeleton's
-            // bones are the model's in order (ModelBuilder.AddBones)
-            var m = Data.Meshes[i];
-            if (!m.Skinned && m.ParentBone >= 0) CharacterAlphaSort.Rebox(g, skel, m.ParentBone, ModelBuilder.ToGodot(m.Local));
-            else CharacterAlphaSort.Rebox(g);
             rids.Add(g.GetInstance());
             drawn.Add(g);
+            of.Add(Data.Meshes[i]);
         }
         var made = new BakedPlayer(this, rids.ToArray(), place, drawn);
-        foreach (var g in drawn) BakedPlayer.Owners.AddOrUpdate(g, made);
+        for (int k = 0; k < drawn.Count; k++)
+        {
+            var (g, m) = (drawn[k], of[k]);
+            BakedPlayer.Owners.AddOrUpdate(g, made);
+            // a rigid mesh is drawn at its bone times its transform under the bone (its entry, LivePalette); the skeleton's
+            // bones are the model's in order (ModelBuilder.AddBones)
+            if (!m.Skinned && m.ParentBone >= 0) CharacterAlphaSort.Rebox(g, skel, m.ParentBone, ModelBuilder.ToGodot(m.Local));
+            else CharacterAlphaSort.Rebox(g);
+        }
         return made;
     }
 

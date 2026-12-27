@@ -139,6 +139,8 @@
   <!-- exports run on the Satori GC unless MS2_GC=stock (docs/satori-gc.md); imported before the compiler's folder below,
        which follows the runtime pack a Satori publish pins (RuntimeFrameworkVersion) -->
   <Import Project="../engine/satori/satori.targets" />
+  <!-- the engine build's own GodotSharp.dll when the build names one (every export does), else the stock package's -->
+  <Import Project="../engine/godotsharp.targets" />
   <!--
     The libraries' machine code ahead of time (ReadyToRun), so a first call does not wait for the JIT: Godot loads the
     assemblies from memory, where the runtime ignores precompiled code, so scripts/Precompiled.cs loads these images from

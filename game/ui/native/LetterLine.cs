@@ -16,6 +16,18 @@ readonly struct LetterLine
     public readonly float Baseline, Half;
     readonly Rid own;
 
+    /// <summary>For the checks that lay a movie's picture over ours: letters of another font lower their line as they do in the
+    /// movies, so that every pixel of the two can be compared. Set before a text is shaped; never on in the game.</summary>
+    internal static bool AsTheMovies;
+
+    /// <summary>How far a line shaped by the engine stands under this one, whole pixels and the half that is rounded away in it.</summary>
+    internal (float Lower, float Half) Lowered(TextServer ts, Rid shaped, float fontHeight)
+    {
+        var (asc, desc) = TextNode.LineHeights(ts, shaped);
+        float room = (float)Math.Max(0, fontHeight - asc - desc) / 2;
+        return ((float)asc + MathF.Floor(room) - Baseline, room - MathF.Floor(room));
+    }
+
     LetterLine(Rid own, float baseline, float half) => (this.own, Baseline, Half) = (own, baseline, half);
 
     public static LetterLine Of(Font font, int size)
@@ -28,7 +40,7 @@ readonly struct LetterLine
     }
 
     /// <summary>How much lower a glyph of <paramref name="font"/> is drawn, in whole pixels of <paramref name="size"/>.</summary>
-    public float Shift(Rid font, long glyph, float size) => font == own || glyph == 0 ? 0 : MathF.Round((Foot(own) - Foot(font)) * size);
+    public float Shift(Rid font, long glyph, float size) => font == own || glyph == 0 || AsTheMovies ? 0 : MathF.Round((Foot(own) - Foot(font)) * size);
 
     const int Measured = 1000;
     static readonly Dictionary<Rid, float> feet = new();

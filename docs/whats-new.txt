@@ -31,6 +31,10 @@ en: The frames of the health bars over elite and boss monsters have the right si
 ko: \uC815\uC608\uC640 \uBCF4\uC2A4 \uBAAC\uC2A4\uD130 \uBA38\uB9AC \uC704 \uCCB4\uB825 \uBC14\uC758 \uD14C\uB450\uB9AC\uAC00 \uB2E4\uC2DC \uC62C\uBC14\uB978 \uD06C\uAE30\uC640 \uC704\uCE58\uB85C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: Colour-blind modes: MISS and BLOCK no longer stand on a black bar.
 ko: \uC0C9\uAC01 \uBCF4\uC870 \uBAA8\uB4DC: MISS\uC640 BLOCK \uB4A4\uC5D0 \uAC80\uC740 \uB760\uAC00 \uB354 \uC774\uC0C1 \uB098\uD0C0\uB098\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: A rare crash while several things on a map load at the same time no longer happens.
+ko: \uB9F5\uC5D0\uC11C \uC5EC\uB7EC \uAC00\uC9C0\uB97C \uB3D9\uC2DC\uC5D0 \uBD88\uB7EC\uC62C \uB54C \uB4DC\uBB3C\uAC8C \uAC8C\uC784\uC774 \uBA48\uCD94\uACE0 \uAEBC\uC9C0\uB358 \uBB38\uC81C\uB97C \uACE0\uCCE4\uC2B5\uB2C8\uB2E4.
+en: The picture stops less often and for less time while a map loads.
+ko: \uB9F5\uC744 \uBD88\uB7EC\uC624\uB294 \uB3D9\uC548\uC5D0 \uD654\uBA74\uC774 \uC7A0\uAE50\uC529 \uBA48\uCD94\uB294 \uC77C\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
 
 [2026-12-26.2]
 en: The moves of your character, its gear and animated things on the map follow the game's files exactly and take less time to load.
