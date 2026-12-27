@@ -18,8 +18,8 @@ sealed class LootCase : TableCase
     public override string MovieField => "itemGetOptionMovie";
     public override string ControllerField => "itemGetOption";
     public override Type Page => typeof(PhoneLootOptionWindow);
-    protected override void Prepare() { }
-    protected override void Show() => D.Call("OpenItemGetOption", 1);
+    public override void Prepare() { }
+    public override void Open() => D.Call("OpenItemGetOption", 1);
     public override Task Pictures() => Walk(("kind", 60, 100, true), ("grades", 260, 62, true), ("grade", 260, 124, true));
 
     public override async Task Mouse(PlacedWindow window)
@@ -56,7 +56,7 @@ sealed class PresetCase : TableCase
     public override string ControllerField => "skillAutoDistribute";
     public override Type Page => typeof(PhoneSkillPresetWindow);
     IReadOnlyList<AutoDistributePreset> presets;
-    protected override void Prepare()
+    public override void Prepare()
     {
         var table = AutoDistributeTable.Load(D.Field<UiAssets>("assets").Packs);
         for (int job = 10; job <= 130 && presets == null; job += 10)
@@ -64,7 +64,7 @@ sealed class PresetCase : TableCase
         // the Korean files have none, and there nothing opens the window
         presets ??= [.. new[] { "s_itemopion_title", "s_common_confirm", "s_common_cancel" }.Select(n => new AutoDistributePreset(n, n, 0, [], []))];
     }
-    protected override void Show()
+    public override void Open()
     {
         if (D.Field<SkillBookTreeController>("skillBook") is not { IsClosed: false }) D.Call("OpenSkillBook");
         D.Field<SkillBookTreeController>("skillBook").OpenAutoDistribute(presets);
@@ -102,8 +102,8 @@ sealed class PetUseCase : TableCase
     public override string ControllerField => "itemAutoUse";
     public override Type Page => typeof(PhonePetUseWindow);
     ItemAutoUseOptionController C => (ItemAutoUseOptionController)D.Controller;
-    protected override void Prepare() => D.Set("offlinePetOptions", new PetOption[] { new(3, 60, Have), new(9, 0, Gone) });
-    protected override void Show() => D.Call("OpenItemAutoUse");
+    public override void Prepare() => D.Set("offlinePetOptions", new PetOption[] { new(3, 60, Have), new(9, 0, Gone) });
+    public override void Open() => D.Call("OpenItemAutoUse");
     public override void Listen() => C.Send = D.Sent.Add;
     public override Task Pictures() => Walk(("tip", 60, 90, false), ("whens", 200, 107, true), ("when", 200, 150, true), ("off", 200, 187, true));
 
@@ -154,8 +154,8 @@ sealed class SkillSetCase : TableCase
     public override string MovieField => "skillCompactMovie";
     public override string ControllerField => "skillCompact";
     SkillCompactControlController C => (SkillCompactControlController)D.Controller;
-    protected override void Prepare() { }
-    protected override void Show()
+    public override void Prepare() { }
+    public override void Open()
     {
         D.Call("OpenSkillCompact");
     }
@@ -165,7 +165,7 @@ sealed class SkillSetCase : TableCase
         C.OnSkillMacro(new SkillMacroPacket { Mode = 0, Tabs = [new("Boss", 0, []), new("Farm", 0, []), new("Third", 0, [])] });
         await D.Seconds(0.3);
         await D.Look("first");
-        if (!Settings.OriginalInventory) return;
+        if (!D.WalksAlong) return;
         async Task Step(string name, double x, double y, bool press, int times = 1, Godot.MouseButton b = Godot.MouseButton.Left)
         {
             for (int i = 0; i < times; i++) await D.On(x, y, press && b == Godot.MouseButton.Left);
@@ -263,13 +263,13 @@ sealed class PreviewCase : TableCase
 {
     public override string MovieField => "skillPreviewMovie";
     public override string ControllerField => "skillPreview";
-    protected override void Prepare() { }
-    protected override void Show() => D.Call("PreviewSkillAction", 90200011u);
+    public override void Prepare() { }
+    public override void Open() => D.Call("PreviewSkillAction", 90200011u);
     public override async Task Pictures()
     {
         await D.Seconds(2);
         await D.Look("first");
-        if (!Settings.OriginalInventory) return;
+        if (!D.WalksAlong) return;
         await D.On(230, 300);
         await D.Seconds(0.8);
         await D.Look("over", aside: false);

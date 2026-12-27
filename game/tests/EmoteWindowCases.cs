@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 abstract class EmotesCase(bool couple) : TableCase
 {
     static bool learnt;
-    protected override void Prepare()
+    public override void Prepare()
     {
         if (learnt) return;
         learnt = true;
@@ -41,7 +41,7 @@ abstract class EmotesCase(bool couple) : TableCase
     public override async Task Pictures()
     {
         await D.Look("first");
-        if (!Settings.OriginalInventory) return;
+        if (!D.WalksAlong) return;
         var at = EmoteWindow.PlacesOf(couple, Model.Tables.Locale == "NA");
         await D.On(at.ListX + 30, at.ListY + 30);
         await D.Seconds(0.8);
@@ -141,7 +141,7 @@ sealed class EmotesAloneCase() : EmotesCase(false)
 {
     public override string MovieField => "dynamicActionMovie";
     public override string ControllerField => "dynamicAction";
-    protected override void Show() => D.Call("OpenDynamicAction");
+    public override void Open() => D.Call("OpenDynamicAction");
     protected override EmoteView View => ((DynamicActionDialogController)D.Controller).Native;
     public override void Listen() => ((DynamicActionDialogController)D.Controller).Send = D.Sent.Add;
 }
@@ -150,7 +150,7 @@ sealed class EmotesForTwoCase() : EmotesCase(true)
 {
     public override string MovieField => "coupleActionMovie";
     public override string ControllerField => "coupleAction";
-    protected override void Show() => D.Call("OpenCoupleActionDialog", 1L);
+    public override void Open() => D.Call("OpenCoupleActionDialog", 1L);
     protected override EmoteView View => ((CoupleActionDialogController)D.Controller).Native;
     public override void Listen() => ((CoupleActionDialogController)D.Controller).Send = D.Sent.Add;
 }
@@ -164,7 +164,7 @@ sealed class EmoticonCase : TableCase
     public override Type Page => typeof(PhoneEmoticonWindow);
     ChatEmoticonDialogController C => (ChatEmoticonDialogController)D.Controller;
     readonly List<uint> picked = new();
-    protected override void Prepare()
+    public override void Prepare()
     {
         if (given) return;
         given = true;
@@ -174,13 +174,13 @@ sealed class EmoticonCase : TableCase
         foreach (var e in s.Table.Emoticons.Where((_, i) => i % 17 == 0).Take(9)) s.Apply(new ChatStampMessage.MovedToEnd(e.Id));
         Godot.GD.Print($"   {s.Groups.Count} packs, {s.Table.Emoticons.Count()} emoticons");
     }
-    protected override void Show() => D.Call("OpenChatEmoticon");
+    public override void Open() => D.Call("OpenChatEmoticon");
     public override void Listen() { C.Send = D.Sent.Add; C.Selected = (_, id) => picked.Add(id); }
 
     public override async Task Pictures()
     {
         await D.Look("first");
-        if (!Settings.OriginalInventory) return;
+        if (!D.WalksAlong) return;
         await D.On(45, 145);
         await D.Seconds(0.5);
         await D.Look("tab-over", aside: false);
@@ -270,8 +270,8 @@ sealed class SymbolCase : TableCase
     public override string ControllerField => "nametagSymbol";
     public override Type Page => typeof(PhoneNametagSymbolWindow);
     NametagSymbolSettingController C => (NametagSymbolSettingController)D.Controller;
-    protected override void Prepare() { }
-    protected override void Show() => D.Call("ToggleNametagSymbol");
+    public override void Prepare() { }
+    public override void Open() => D.Call("ToggleNametagSymbol");
     public override void Listen() => C.Send = D.Sent.Add;
 
     public override Task Pictures() => Walk(("row-over", 200, 150, false), ("chosen", 200, 150, true), ("locked", 200, 226, true));
@@ -311,7 +311,7 @@ sealed class SuperChatCase : TableCase
     public override string MovieField => "selectSuperChatMovie";
     public override string ControllerField => "selectSuperChat";
     SelectSuperWorldChatController C => (SelectSuperWorldChatController)D.Controller;
-    protected override void Prepare()
+    public override void Prepare()
     {
         D.Call("OfflineInventory");
         var book = D.Field<ItemBook>("offlineBook");
@@ -322,7 +322,7 @@ sealed class SuperChatCase : TableCase
             for (short free = 0; free < 200 && book.Get(item.Uid) == null; free++) { item.InventorySlot = free; book.Apply(new ItemMessage.Add(item)); }
         }
     }
-    protected override void Show() => D.Call("OpenSelectSuperWorldChat", new object[] { null });
+    public override void Open() => D.Call("OpenSelectSuperWorldChat", new object[] { null });
     public override Type Page => typeof(PhoneSuperChatWindow);
     public override void Listen() => C.Send = D.Sent.Add;
     public override Task Pictures() => Walk(("item-over", 40, 78, false), ("chosen", 40, 78, true), ("second", 103, 78, true), ("again", 103, 78, true), ("empty", 40, 210, true));
@@ -360,8 +360,8 @@ sealed class ChatTabCase : TableCase
     public override string MovieField => "talkPanelSettingMovie";
     public override string ControllerField => "talkPanelSetting";
     public override Type Page => typeof(PhoneChatTabWindow);
-    protected override void Prepare() { }
-    protected override void Show() => D.Field<List<(MovieDialog Movie, MessengerController Side)>>("messengers")[0].Side.AddAdditiveTab();
+    public override void Prepare() { }
+    public override void Open() => D.Field<List<(MovieDialog Movie, MessengerController Side)>>("messengers")[0].Side.AddAdditiveTab();
     public override Task Pictures() => Walk(("name", 200, 75, true), ("sliders", 110, 188, true), ("damage", 100, 326, true), ("thumb", 438, 100, false));
 
     public override async Task Mouse(PlacedWindow window)
