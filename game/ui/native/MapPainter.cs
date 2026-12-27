@@ -54,6 +54,7 @@ public sealed class MapPainter
     readonly NativeWindowCanvas.Part over, left, sign, ring;
     readonly PictureText[] names = new PictureText[Grounds.Length];
     MapField overField, leftField, signField, ringField, airField;
+    int finds;      // the choice of ringField that its flag fell for
     MapMark signMark;
     Transform2D signPlace;
     readonly Dictionary<(string Symbol, int Frame), (string Symbol, Transform2D Place)> buttons = new();
@@ -235,7 +236,7 @@ public sealed class MapPainter
         count = fields.Count;
         (overField, leftField, signField, ringField, airField) = (null, null, null, null, null);
         NativeWindowCanvas.Hide(over); NativeWindowCanvas.Hide(left); NativeWindowCanvas.Hide(sign); NativeWindowCanvas.Hide(ring);
-        leftGlow.Clear(); overGlow.Clear();
+        leftGlow.Clear(); overGlow.Clear(); signGlow.Clear();
         DrawPulses();
         DrawNear(false);
     }
@@ -258,6 +259,7 @@ public sealed class MapPainter
     public void Marks()
     {
         for (int i = 0; i < count; i++) spots[i].Drawn = false;
+        if (ringField is { Marked: false }) { ringField = null; NativeWindowCanvas.Hide(ring); }
         DrawPulses();
         DrawNear(false);
         Pictures();
@@ -463,7 +465,14 @@ public sealed class MapPainter
                 case MapMark.Stars: for (int i = 0; i < f.Stars; i++) Draw(s, Star, i < f.StarsDone ? 0 : StarOff, at + new Vector2((float)(i * WorldMapMarks.StarStep), 0)); break;
                 case MapMark.Ranking: Play(s, RankLoop(pics, Ranks[f.Ranking switch { "1" => 0, "2" => 1, "3" => 2, _ => 3 }]), at); break;
                 case MapMark.Found:
-                    if (ringField != f) { ringField = f; Put(ring.Layer, s, OverSigns); pics.PlaysAs(Found, Comes); canvas.Show(ring, Comes); }
+                    if (ringField != f || finds != f.Finds)
+                    {
+                        (ringField, finds) = (f, f.Finds);
+                        Put(ring.Layer, s, OverSigns);
+                        pics.PlaysAs(Found, Comes);
+                        NativeWindowCanvas.Hide(ring);      // it falls from the start, also after the one before
+                        canvas.Show(ring, Comes);
+                    }
                     if (ring.Frame >= FoundFrame) Draw(s, Found, FoundFrame, at);
                     break;
                 case MapMark.Progress: Play(s, ProgressLoop, at); Play(s, ProgressLightLoop, at + LightFrom(f)); break;
@@ -602,12 +611,12 @@ public sealed class MapPainter
         }
         var grown = signMark is MapMark.Taxi or MapMark.AirTaxi ? null : Grown(pics, p.Symbol, pics.State(p.Symbol, Left).End, p.Frame);
         RenderingServer.CanvasItemSetTransform(p.Layer.Id, grown is { } by ? new Transform2D(0, at) * signPlace * by * signPlace.AffineInverse() : Transform2D.Identity);
+        signGlow.Clear();
         if (grown != null) RestOf(f, signMark).Play(p.Layer.Id, Vector2.Zero, pics.Rate, 0);
         else
         {
             var pic = pics.Get(p.Symbol, p.Frame, signPlace, NativePictures.Plays);
             pic.Play(p.Layer.Id, at, pics.Rate, 0);
-            signGlow.Clear();
             if (pic.HasAdd) pic.Play(signGlow.Id, at, pics.Rate, 0, true);
         }
     }
@@ -712,7 +721,7 @@ public sealed class MapPainter
             if (signMark is MapMark.Taxi or MapMark.AirTaxi || !signField.Has(signMark)) TakeSign(null, MapMark.None);
             else canvas.Show(sign, Left);
         }
-        var flies = airTaxi && (symbol == null || mark is not (MapMark.Taxi or MapMark.AirTaxi)) ? overField : null;
+        var flies = airTaxi && overField != null && overField.Has(MapMark.AirTaxi) && (symbol == null || mark is not (MapMark.Taxi or MapMark.AirTaxi)) ? overField : null;
         if (flies == airField) return;
         var before = airField;
         airField = flies;

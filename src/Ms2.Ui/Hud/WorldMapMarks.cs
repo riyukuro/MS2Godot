@@ -49,6 +49,8 @@ public sealed class MapField
     public double EventX, EventY, EventScale = 1;
     // the radio button's part
     public bool Progress, Marked;
+    /// <summary>How often the field was chosen: its flag falls anew each time, also on the field that has it.</summary>
+    public int Finds;
     /// <summary>A field of the island in the sky throws a shadow; the clouds round it throw none.</summary>
     public bool Throws => Shadow && !Cloud;
     public string Ranking, RankingChannel = "";
@@ -121,6 +123,7 @@ public sealed class MapField
     {
         Progress = Number(o, "recommendMap") == 1 || Of(o, "quest") is object[] { Length: > 0 };
         Marked = Of(o, "fieldSearchID") is { } id && Rt.ToUint32(id) == Field;
+        if (Marked) Finds++;
         (Ranking, RankingChannel) = (Of(o, "ranking") as string, Text(o, "rankingChannel"));
         if (Ranking is "" or "0") Ranking = null;
     }
@@ -137,7 +140,7 @@ public sealed class MapField
     }
 
     /// <summary>What shows of the field: in the view of the exploration's goals only its stars.</summary>
-    public bool Has(MapMark mark) => !Scenery && (!StarsShown || mark is MapMark.Stars or MapMark.AirTaxi or MapMark.Event) && mark switch
+    public bool Has(MapMark mark) => !Scenery && (!StarsShown || mark is MapMark.Stars or MapMark.Event) && mark switch
     {
         MapMark.Party => Party.Length > 0,
         MapMark.Buddy => Buddies.Length > 0,
@@ -156,9 +159,12 @@ public sealed class MapField
         MapMark.Found => Marked,
         MapMark.Progress => Progress,
         MapMark.Event => Event != null && !Cloud,
-        MapMark.AirTaxi => !Flies,
+        MapMark.AirTaxi => TakesAirTaxi,
         _ => false,
     };
+
+    /// <summary>The air taxi goes there. In the view of the exploration's goals its sign stays away, a second click on the field still calls it.</summary>
+    public bool TakesAirTaxi => !Flies && !Scenery;
 }
 
 /// <summary>Where the fields lie on the map and the marks on a field: the places the original window shows them at, measured on the

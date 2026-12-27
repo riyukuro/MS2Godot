@@ -43,7 +43,7 @@ public sealed partial class WorldMapWindowHost
 
     protected override bool PadHasLines(in PadPart p) => (WorldMapSpot)p.Kind switch
     {
-        WorldMapSpot.Map => Window.FieldOf(HitOf(p)) is { } f && (TakesTaxi(f) || f.Has(MapMark.AirTaxi) || f.Has(MapMark.Portal) || BossOpens(f)),
+        WorldMapSpot.Map => Window.FieldOf(HitOf(p)) is { } f && (TakesTaxi(f) || f.TakesAirTaxi || f.Has(MapMark.Portal) || BossOpens(f)),
         WorldMapSpot.Row => Window.Rows[p.Index].Button != null,
         _ => false,
     };
@@ -72,7 +72,7 @@ public sealed partial class WorldMapWindowHost
         if (Window.FieldOf(on) is not { } f) return;
         menu.Title = f.Name;
         if (TakesTaxi(f)) menu.Add(f.TaxiTitle, () => Window.AskTaxi(f));
-        if (f.Has(MapMark.AirTaxi)) menu.Add(AirTaxiName, () => Window.AskAirTaxi(f));
+        if (f.TakesAirTaxi) menu.Add(AirTaxiName, () => Window.AskAirTaxi(f));
         if (f.Has(MapMark.Portal)) menu.Add(PadOwn("portal"), () => Window.AskPortal(f));
         if (BossOpens(f)) menu.Add(PadOwn("boss"), () => Window.AskBoss(f));
     }
