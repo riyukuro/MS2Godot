@@ -131,6 +131,17 @@ public static class ScreenMode
         else StartupDisplay.Write(g);   // a file saved by an older build has no startup window yet
     }
 
+    /// <summary>The quick setup of a first start opens before <see cref="ApplyAtStartup"/>, on the default file's options, which
+    /// say 1024 x 768. They take what that start is about to use (a full window of the desktop's size, the benchmark's quality), so
+    /// the page shows it and can go back to it. Not saved: a quick setup that changes nothing leaves the first start as it is.</summary>
+    public static void ExpectFirstStart()
+    {
+        if (Headless || Root == null || Current != null || !GameOptions.FromDefault) return;
+        var desk = Desktop();
+        var (level, table) = FirstStartQuality();
+        Modes.Startup(GameOptions.Current.GraphicOption, true, desk.Width, desk.Height, out _, level, table);
+    }
+
     /// <summary>The hardware benchmark tier and the quality rows a first start uses; nulls when the data has none.</summary>
     static (int? Level, GraphicOptionTable Table) FirstStartQuality()
     {
@@ -212,6 +223,13 @@ public static class ScreenMode
         Apply(req.Value);
         if (save) GameOptions.Save();
         return true;
+    }
+
+    /// <summary>Back to a display stored before a switch (<see cref="ScreenModes.Back"/>); the caller saves.</summary>
+    public static void PutBack(int screenMode, int row, int width, int height)
+    {
+        var req = Modes.Back(GameOptions.Current.GraphicOption, screenMode, row, width, height);
+        if (!Headless && Root != null) Apply(req);
     }
 
     /// <summary>The options dialog's window request (FUN_14124ce20 after FUN_14125e910), or a scripted one; the option

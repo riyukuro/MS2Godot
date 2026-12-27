@@ -130,6 +130,20 @@ public sealed class ScreenModes
     }
 
     /// <summary>
+    /// Ours: the window a stored display goes back to (the display keep questions' no). It is the one a start makes from it, not
+    /// <see cref="Switch"/>'s: that one goes by the row alone, which can be another size's or none in this computer's list, and
+    /// then there would be no way back. The option describes the stored display again.
+    /// </summary>
+    public WindowRequest Back(GameOption.Graphic g, int screenMode, int row, int width, int height)
+    {
+        g.ScreenMode = screenMode;
+        g.ResolutionIndex = row;
+        g.Width = width;
+        g.Height = height;
+        return Startup(g, false, 0, 0, out _);
+    }
+
+    /// <summary>
     /// The screen mode a window request is: 0 full screen, 1 window, 2 full window (the "fullScreen" option,
     /// gameoptionstruct.cpp:1980; FUN_14125e910's bWindowed = mode 0 is the full screen flag, bFullWindow = mode 2,
     /// gameoptionstruct.cpp:2225-2226).

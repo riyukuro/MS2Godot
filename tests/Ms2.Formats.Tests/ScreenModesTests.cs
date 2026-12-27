@@ -103,6 +103,18 @@ public class ScreenModesTests
         Assert.That(new ScreenModes(new[] { new DisplayMode(800, 600, 32) }).Switch(g, 1, 0, out _), Is.Null);
     }
 
+    /// <summary>A display that is put back is the window a start makes of it: by its size, whatever the row says.</summary>
+    [TestCase(1, 3, 1280, 720, false, false, 1280, 720)]
+    [TestCase(0, 0, 1280, 720, true, false, 1280, 720, TestName = "Back_TheRowIsAnotherSize")]
+    [TestCase(2, 99, 1280, 720, true, true, 1280, 720, TestName = "Back_NoSuchRow")]
+    [TestCase(2, 99, 1111, 777, true, true, 1024, 768, TestName = "Back_NoSuchSize")]
+    public void ADisplayGoesBackByItsSize(int mode, int row, int w, int h, bool full, bool fullWindow, int toW, int toH)
+    {
+        var g = new GameOption.Graphic { ScreenMode = 1, ResolutionIndex = 1, Width = 1024, Height = 768 };
+        Assert.That(List().Back(g, mode, row, w, h), Is.EqualTo(new WindowRequest(full, fullWindow, toW, toH)));
+        Assert.That((g.ScreenMode, g.ResolutionIndex, g.Width, g.Height), Is.EqualTo((mode, row, w, h)), "stored as it was");
+    }
+
     [Test]
     public void WindowedPlacementClampsAndCentres()
     {
