@@ -242,6 +242,9 @@ public partial class SceneColoursCheck : Node
                 }
                 GD.Print($"scene colours switch {round} {before} to {name}: per frame buffer and mean difference from before/after:{line}; pipelines built: {Since(built)}");
                 if (wrong || !last) { GD.PrintErr($"scene colours: FAIL {(wrong ? "a frame is neither picture" : "the picture does not arrive")} after the switch from {before} to {name}"); bad = true; }
+                // the float buffer shows a right picture too, so a rule that never comes back from it is only seen here
+                string on = OnDisplay(root) ? "new" : "old", due = Float(set) ? "old" : set.GetValueOrDefault("want", on);
+                if (on != due) { GD.PrintErr($"scene colours: FAIL on the {on} buffer, not the {due} one, after the switch from {before} to {name}"); bad = true; }
                 (before, beforeSet) = (name, set);
             }
         if (!Float(views[0].Set))
