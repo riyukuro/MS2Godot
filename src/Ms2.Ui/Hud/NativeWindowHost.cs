@@ -49,7 +49,7 @@ public interface IDrawn
 }
 
 /// <summary>A window with a canvas of its own.</summary>
-public interface IDrawnWindow : INativeWindow, IDrawn { }
+public interface IDrawnWindow : IDrawn, INativeWindow { }
 
 /// <summary>
 /// The stage side every window drawn by the engine shares. It has no movie: its player holds one empty clip of the window's size

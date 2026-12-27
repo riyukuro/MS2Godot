@@ -37,6 +37,7 @@ public partial class HudScene
         Prepare(mergeLook);
         foreach (var look in scrollLooks) Prepare(look);
         foreach (var look in BoxLooks) Prepare(look);
+        PrepareProgressArts(Prepare);
         void Prepare(DrawnLook look)
         {
             if (!look.Broken && look.Art == null && look.Started == null) look.Started = Native.NativeWindowArt.Start(assets, look.Movie, look.Ask);
@@ -117,5 +118,6 @@ public partial class HudScene
         ShowMergeWindow();
         ShowScrollWindows();
         ShowBoxWindows();
+        ShowProgressWindows();
     }
 }

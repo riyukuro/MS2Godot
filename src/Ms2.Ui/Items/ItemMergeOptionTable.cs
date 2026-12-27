@@ -1,4 +1,4 @@
-using System.Xml.Linq;
+using Ms2.Formats.Text;
 
 namespace Ms2.Ui.Items;
 
@@ -33,24 +33,23 @@ public sealed class ItemMergeOptionTable
     /// <summary>The GMS2 material table's slots (<see cref="MaterialFile"/>).</summary>
     readonly Dictionary<(int Id, int Part), List<Option>> materials = new();
 
-    public ItemMergeOptionTable(XDocument doc, Func<XElement, string, string, IEnumerable<XElement>> collect,
-        Func<string, int> statByName, Func<string, int> specialByName, XDocument materialDoc = null)
+    public ItemMergeOptionTable(TableXml doc, Func<TableXml.Node, string, string, IEnumerable<TableXml.Node>> collect,
+        Func<string, int> statByName, Func<string, int> specialByName, TableXml materialDoc = null)
     {
         Read(doc, data, collect, statByName, specialByName);
         Read(materialDoc, materials, collect, statByName, specialByName);
     }
 
-    static void Read(XDocument doc, Dictionary<(int, int), List<Option>> into, Func<XElement, string, string, IEnumerable<XElement>> collect,
+    static void Read(TableXml doc, Dictionary<(int, int), List<Option>> into, Func<TableXml.Node, string, string, IEnumerable<TableXml.Node>> collect,
         Func<string, int> statByName, Func<string, int> specialByName)
     {
-        var root = doc?.Root;
-        if (root == null || root.Name.LocalName != "ms2" || collect == null) return;
-        foreach (var node in collect(root, "mergeOption", "id"))
+        if (doc == null || !doc.Root.Is("ms2") || collect == null) return;
+        foreach (var node in collect(doc.Root, "mergeOption", "id"))
         {
             int id = I(node, "id");
             if (id == 0) continue;
             // the KMS slots, then (GMS2) the slots of each merge step in order
-            foreach (var slot in node.Elements("slot").Concat(node.Elements("mergeStep").Elements("slot")))
+            foreach (var slot in node.Elements("slot").ToList().Concat(node.Elements("mergeStep").ToList().SelectMany(s => s.Elements("slot").ToList())))
             {
                 var options = Load(slot, statByName, specialByName);
                 if (options == null) continue;
@@ -59,13 +58,13 @@ public sealed class ItemMergeOptionTable
         }
     }
 
-    static List<Option> Load(XElement slot, Func<string, int> statByName, Func<string, int> specialByName)
+    static List<Option> Load(TableXml.Node slot, Func<string, int> statByName, Func<string, int> specialByName)
     {
         var list = new List<Option>();
         foreach (var e in slot.Elements("option"))
         {
-            string name = (string)e.Attribute("optionName") ?? "";
-            bool gms2 = e.Attribute("idx0") != null, rate = false;
+            string name = e["optionName"] ?? "";
+            bool gms2 = e.Has("idx0"), rate = false;
             if (gms2)
             {
                 rate = name.EndsWith(RateSuffix, StringComparison.Ordinal);
@@ -103,12 +102,12 @@ public sealed class ItemMergeOptionTable
 
     /// <summary>The GMS2 option's steps: idx0..idx9 as "min,max" up to the first empty one, a rate's fractions in
     /// thousandths (the KMS data's unit).</summary>
-    static List<(int Min, int Max)> Gms2Steps(XElement e, bool rate)
+    static List<(int Min, int Max)> Gms2Steps(TableXml.Node e, bool rate)
     {
         var steps = new List<(int Min, int Max)>();
         for (int i = 0; i < 10; i++)
         {
-            string v = (string)e.Attribute("idx" + i) ?? "";
+            string v = e["idx" + i] ?? "";
             int comma = v.IndexOf(',');
             if (comma < 0 || !Number(v[..comma], rate, out int min) || !Number(v[(comma + 1)..], rate, out int max)) break;
             steps.Add((min, max));
@@ -151,5 +150,5 @@ public sealed class ItemMergeOptionTable
     /// <summary>IsRangeSet (:704): min &lt;= max and not both 0.</summary>
     public static bool IsSet(int min, int max) => min <= max && !(min == 0 && max == 0);
 
-    static int I(XElement e, string name) => int.TryParse((string)e.Attribute(name), out int v) ? v : 0;
+    static int I(TableXml.Node e, string name) => int.TryParse(e[name], out int v) ? v : 0;
 }

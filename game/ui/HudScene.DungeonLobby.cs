@@ -2,6 +2,8 @@ using Godot;
 using Ms2.Net.Packets;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using Ms2.Ui.Touch;
 
 namespace Ms2Godot.Ui;
 
@@ -29,12 +31,14 @@ public partial class HudScene
         dungeonModel ??= NewModel(hudModel);
         var c = new DungeonLobbyController();
         c.OnRoomPacket(packet);
-        var m = new MovieDialog(assets, c, dungeonModel, ScreenMode.PixelSize(GetWindow()));
+        var m = LobbyView.New(c);
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (dungeonLobbyMovie == m) dungeonLobbyMovie = null;
+            // the option may have put another form in its place
+            if (dungeonLobby != c || dungeonLobbyMovie is not { } shown) return;
+            dungeonLobbyMovie = null;
+            shown.Host.Unload();
+            shown.QueueFree();
         };
         dungeonLobby = c; dungeonLobbyMovie = m;
         GD.Print($"dungeon lobby: room {packet.RoomId} load={m.Loaded}");
@@ -49,6 +53,28 @@ public partial class HudScene
             dungeonLobbyMovie.Host.Unload(); dungeonLobbyMovie.QueueFree(); dungeonLobbyMovie = null;
         }
         dungeonLobby = null;
+    }
+
+    /// <summary>The lowest pixel a phone's title covers, 0 while there is none.</summary>
+    float phoneLobbyBottom;
+
+    /// <summary>Port extension, not in the client: a phone shows the title in letters of the notice lines' size, between the parts at the
+    /// upper edge; the notice lines go below it.</summary>
+    void TickPhoneLobby()
+    {
+        phoneLobbyBottom = 0f;
+        if (dungeonLobbyMovie is not { Released: false } m || dungeonLobby?.Title is not { } title) return;
+        if (PhoneWindows.Form != WindowForm.Phone)
+        {
+            title.SetWidth(NativeLobbyTitle.Wide);
+            m.FitTo(null);
+            return;
+        }
+        var at = dungeonLobby.PartHost.Entity;
+        var (place, width, bottom) = PhoneTopPart.Of(NoticeRoomUnder(m, 1, 0f, out _), new(at.x, at.y, NativeLobbyTitle.Wide, NativeLobbyTitle.High));
+        title.SetWidth(width);
+        m.FitTo(place);
+        phoneLobbyBottom = bottom;
     }
 
     /// <summary>Scripted runs: the state of the notice, for the log.</summary>

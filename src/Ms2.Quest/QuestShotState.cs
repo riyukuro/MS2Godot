@@ -81,6 +81,27 @@ public sealed class QuestShotState : IQuestState
         return s;
     }
 
+    /// <summary>A character in the middle of the guide quests (the daily missions, the level-up guide): of each guide type and group in
+    /// turn one with its reward waiting, two in progress and one rewarded; the points count toward every mission point quest.</summary>
+    public static QuestShotState Guides(QuestTable table, int playerLevel, int points)
+    {
+        var s = new QuestShotState(table, playerLevel, new HashSet<int>());
+        var seen = new Dictionary<(int, int), int>();
+        foreach (var q in table.CollectType3QuestsByGuideType(0))
+        {
+            if (q.GuideType == 0) continue;
+            int turn = seen[(q.GuideType, q.GuideGroup)] = seen.GetValueOrDefault((q.GuideType, q.GuideGroup)) + 1;
+            long goal = q.Conditions.Count > 0 ? q.Conditions[0].Goal : 0;
+            bool taken = turn % 4 == 0, ready = turn % 4 == 1;
+            if (q.GuideType == 5) (taken, ready) = (turn == 1 && goal <= points, goal <= points);
+            s.records[q.Id] = new QuestRecord(q.Id, taken ? 2 : 1, q.Id, taken ? q.Id : 0, 0, ready && !taken, false, [q.GuideType == 5 ? Math.Min(points, goal) : ready || taken ? goal : goal / 2]);
+        }
+        return s;
+    }
+
+    /// <summary>The reward of a quest was given.</summary>
+    public void Reward(int id) { if (records.TryGetValue(id, out var r)) records[id] = r with { State = 2, Complete = false, CompleteTime = id }; }
+
     void Add(int id, int state, int tracking, bool complete) =>
         records[id] = new QuestRecord(id, state, id, state == 2 ? id : 0, tracking, complete, false);
 

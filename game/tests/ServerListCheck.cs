@@ -15,7 +15,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Display check (res://tests/server_list.tscn; args after `--`: --size WxH, --touch (with --dpi N and --side N), --text N (text size in
-/// percent), --scale N (interface size in percent), --shot-dir DIR, --long for long names and texts) of the page before the login. The servers are made up
+/// percent), --scale N (interface size in percent), --shot-dir DIR, --long for long names and texts, --only options for what lies over it) of the page before the login. The servers are made up
 /// and nothing is contacted: the check gives the answers. Quits with 0 when every step holds, else 1.
 /// </summary>
 public partial class ServerListCheck : Node
@@ -149,8 +149,10 @@ public partial class ServerListCheck : Node
 
         // what the flow does before the page
         if (!string.IsNullOrEmpty(Settings.DataDir)) SelectBackdrop();
-        await Open(0);
+        bool over = Arg("--only", null) == "options";
+        await Open(over ? 3 : 0);
         GD.Print($"server list: window {ScreenMode.PixelSize(GetWindow())}, {page.Page.GetType().Name}");
+        if (over) { await Over(); return; }
         await Picture("empty");
         await Open(3);
         if (page.Page is ServerPlainPage) { await Damaged(); return; }

@@ -3,6 +3,7 @@ using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Quest;
+using Ms2.Ui.Items;
 
 namespace Ms2.Ui.Hud;
 
@@ -12,10 +13,10 @@ namespace Ms2.Ui.Hud;
 /// (m_dungeonList, 21 renderers m_dungeonListItem1..21) shows the rooms of the group, and the room's panel (UIDungeonRoomInfo, on
 /// m_dungeonInfo) shows the selected room. This class is the window itself: the group and room selection, the list texts, the season
 /// summary tooltip and the packet refreshes; the room panel is <see cref="DungeonRoomInfoPanel"/>.
-/// STILL-OPEN: the panel's own list (see its summary). The season summary stays hidden because the client hides it on every branch
-/// (RefreshSeasonSummary, see there): that is the client's behaviour, not a gap.
+/// Drawn by the engine (<see cref="RoomModel"/>) the same class works on the model instead of the movie's parts.
+/// STILL-OPEN: the panel's own list (see its summary).
 /// </summary>
-public sealed class DungeonRoomDialogController : UiController
+public sealed class DungeonRoomDialogController : PlainController<RoomModel>
 {
     public const int UiId = 0x4ebd;
     /// <summary>The count of list renderers the movie declares (OnLoadComplete's loop, uidungeonroomdialog.cpp:1837).</summary>
@@ -56,6 +57,8 @@ public sealed class DungeonRoomDialogController : UiController
     /// <summary>The packets the room panel sends and the boxes it shows.</summary>
     public Action<IOutPacket> Send = _ => { };
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    public Func<MessageBoxData, bool> BoxShown = MessageBoxQueue.Contains;
+    public Action<MessageBoxData> CloseBox = MessageBoxQueue.Withdraw;
     /// <summary>ShowSystemNotice(text, 1, 1): a system notice of the text itself.</summary>
     public Action<string> NoticeText = _ => { };
 
@@ -63,7 +66,6 @@ public sealed class DungeonRoomDialogController : UiController
     int portalId;                 // m_178
     int groupType;                // m_17c: the group type to open on
     int currentGroup;             // m_180: the group shown
-    string summaryTooltip = "";   // m_188
     readonly List<DungeonRoomData> rooms = new();     // m_rooms
     readonly List<int> dungeonIds = new();            // m_dungeonIds: the group ids the combo lists
     int lastScroll = -1;
@@ -187,6 +189,7 @@ public sealed class DungeonRoomDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null) { BindNative(); return; }
         BindDragBar("m_dragBar");
         BindCloseButton("m_closeButton");
         if (Host.Child("m_dungeonInfo") == null) { Host.RT.NoteMissing("dungeon room dialog: m_dungeonInfo"); return; }
@@ -194,15 +197,58 @@ public sealed class DungeonRoomDialogController : UiController
         var list = Host.Child("m_dungeonList");
         if (combo == null || list == null) { Host.RT.NoteMissing("dungeon room dialog: combo or list"); return; }
         Records.Rooms ??= Table;
-        Panel = new DungeonRoomInfoPanel(this, Host.Child("m_dungeonInfo")) { Send = p => Send(p), ShowBox = b => ShowBox(b) };
-        if (Room != null) Panel.SetRoom(Room);
+        MakePanel(Host.Child("m_dungeonInfo"));
         AddHandler(combo, OnGroupChanged);
         AddHandler(list, OnRoomSelected);
+        ShowFirst();
+    }
 
+    void MakePanel(object info)
+    {
+        Panel = new DungeonRoomInfoPanel(this, info)
+        {
+            Send = p => Send(p), ShowBox = b => ShowBox(b), BoxShown = b => BoxShown(b), CloseBox = b => CloseBox(b),
+        };
+        if (Room != null) Panel.SetRoom(Room);
+    }
+
+    /// <summary>The drawn window's parts do what the movie's do.</summary>
+    void BindNative()
+    {
+        Records.Rooms ??= Table;
+        MakePanel(null);
+        var m = Native;
+        m.SetBoard(Panel.Board);
+        Panel.AskedChanged = () => { if (Panel != null) Native?.SetAsked(Panel.Asked); };
+        m.SetAsked(RoomAsk.None);
+        m.AskGroup = OnGroupChanged;
+        m.AskRoom = OnRoomSelected;
+        m.Fold = tab => Panel?.OnSubTab(tab);
+        m.Solo = () => Panel?.OnEnterSolo();
+        m.Party = () => Panel?.OnEnterParty();
+        m.Search = () => Panel?.OnPartySearch();
+        m.Reset = () => Panel?.OnReset();
+        m.Favourite = () => Panel?.OnFavoriteMark();
+        m.FindHelper = () => Panel?.OnFindHelper();
+        m.FindMember = () => Panel?.OnFindMember();
+        m.Expert = () => Panel?.OnChangeExpert();
+        m.Extra = () => Panel?.OnAddExtraRewardCount();
+        m.Condition = () => Panel?.OnRequireCondition();
+        m.Words = name => GetTooltip(new object[] { name }) is { } tip && tip.TryGetValue("text", out object text) ? text as string : null;
+        ShowFirst();
+    }
+
+    /// <summary>The room's panel has other values: the drawn window shows them.</summary>
+    internal void BoardChanged(PlainDirty what = PlainDirty.Content | PlainDirty.Values) => Native?.Changed(what);
+
+    /// <summary>The first group and room (OnLoadComplete's end).</summary>
+    void ShowFirst()
+    {
         RefreshGroupList();
         int group = groupType != 0 ? GroupOfType(groupType) : 0;
         uint roomId = 0;
-        if (Room != null) { group = GroupOfType(Room.GroupType); roomId = Room.Id; }
+        // loaded again (the option for the original windows) with a room of the list it showed: that list stays
+        if (Room != null) { group = rooms.Contains(Room) && dungeonIds.Contains(currentGroup) ? currentGroup : GroupOfType(Room.GroupType); roomId = Room.Id; }
         if (!SelectGroup(group, roomId))
         {
             if (TypeOfGroup(group) != 0)
@@ -245,7 +291,7 @@ public sealed class DungeonRoomDialogController : UiController
     public override void Close()
     {
         base.Close();
-        Panel = null;
+        LetGo();
         portalId = 0;
         groupType = 0;
         Room = null;
@@ -256,24 +302,52 @@ public sealed class DungeonRoomDialogController : UiController
         Array.Clear(applied);
     }
 
+    /// <summary>However the window went: its open question goes with it, and a late press finds nothing to ask with.</summary>
+    protected internal override void OnUnload()
+    {
+        base.OnUnload();
+        if (Native != null) LetGo();
+    }
+
+    void LetGo()
+    {
+        Panel?.WithdrawQuestion();
+        Panel = null;
+    }
+
     // ---- packets ----
 
     /// <summary>The 0x53 (Party) handler (OnPartyPacket): the commands 2, 3, 9 and 25 refresh.</summary>
     public void OnPartyApplied(PartyMessage message)
     {
-        if (message.Mode is 2 or 3 or 9 or 25) Refresh();
+        // the client leaves the enter buttons and the marks as they were when a member is thrown out, is on or off, or another one leads,
+        // and until the window is opened again only the new leader's old button is there; the drawn window shows the party as it is
+        if (message.Mode is 2 or 3 or 9 or 25 || Native != null && (message.Mode is 4 or 5 or 6 or 7 or 8 or 0xe or 0xf || message is PartyMemberUpdate)) Refresh();
+        if (message.Mode == 0) OnMatchRefused();
     }
 
     /// <summary>OnNotifyEnterState (@0x1412b9820, uidungeonroomdialog.cpp:2212): NotifyDungeonEnterState (the enter state table changed) refreshes the window.</summary>
-    public void OnNotifyEnterState() => Refresh();
+    public void OnNotifyEnterState()
+    {
+        Panel?.Answered(RoomAsk.Enter);
+        Refresh();
+    }
+
+    /// <summary>The server refused a search (a party result or a match error; its notice is shown by the HUD): the button takes a press again.</summary>
+    public void OnMatchRefused() => Panel?.Answered(RoomAsk.Search);
+
+    /// <summary>The server refused what the window asked for with a RoomDungeon error (its box is shown by the HUD).</summary>
+    public void OnRoomRefused() => Panel?.Answered(~RoomAsk.Search);
 
     /// <summary>OnRoomPacket (@0x1412b8d60, packet 0x1a): command 6 or 20 refreshes; command 7 with type 5 while no group is shown shows group 0.
     /// The refresh's guard FUN_141924630 (uidialog.cpp:437, vfunc_55 == 0: the dialog is not closed) is the HUD's DungeonRoomOpen test,
     /// which forwards the packet only to the open window.</summary>
     public void OnRoomPacket(int cmd, int type)
     {
+        if (Native != null) Panel?.Answered(cmd == 7 ? RoomAsk.Favourite : RoomAsk.Enter | RoomAsk.Help | RoomAsk.Expert | RoomAsk.Extra);
         if (cmd is 6 or 20) Refresh();
         else if (cmd == 7 && type == 5 && currentGroup == 0) ShowGroup(0, 0);
+        if (cmd == 7 && Native != null) Panel?.RefreshFavourite();
     }
 
     /// <summary>OnRoomPacket53 (@0x1412b8e10, :2032): the commands 2, 7, 8, 9 and 30 of the Party packet refresh the search button and the
@@ -282,8 +356,10 @@ public sealed class DungeonRoomDialogController : UiController
     {
         if (cmd is 2 or 7 or 8 or 9 or 30 && Panel != null)
         {
+            Panel.Answered(RoomAsk.Search);
             Panel.RefreshPartySearchButton();
             Panel.RefreshSearchingIndicator();
+            BoardChanged();
         }
     }
 
@@ -311,34 +387,83 @@ public sealed class DungeonRoomDialogController : UiController
         Panel?.Refresh();
         RefreshSubTitle();
         RefreshSeasonSummary();
+        BoardChanged(PlainDirty.All);
+        if (Native != null) changesAt = Records.NextChange();
     }
 
+    /// <summary>When a count of the drawn window runs out.</summary>
+    long changesAt = long.MaxValue;
+
     /// <summary>The party's status tooltip has the members' names.</summary>
-    public override void OnStreamerModeChanged() => Panel?.RefreshEnterButtons();
+    public override void OnStreamerModeChanged()
+    {
+        Panel?.RefreshEnterButtons();
+        BoardChanged();
+    }
 
     /// <summary>
     /// RefreshReward (@0x1412b9320, uidungeonroomdialog.cpp:2131): the room panel's, when it is built. GameEventDungeonExtraRewardCli calls it after
     /// an extra reward event starts or ends (OnStart @0x140ce46f0, vfunc_6 @0x140ce4730, gameeventcli.cpp:737-752).
     /// </summary>
-    public void RefreshReward() => Panel?.RefreshReward();
+    public void RefreshReward()
+    {
+        Panel?.Answered(RoomAsk.Extra);
+        Panel?.RefreshReward();
+        BoardChanged();
+    }
 
     /// <summary>RefreshSubTitle: s_dungeonRoom_subTitle with the room's group and its most users, in m_subTitle.</summary>
     void RefreshSubTitle()
     {
         var text = ClientFormat.Format(Common("s_dungeonRoom_subTitle"), GroupName(Room.GroupType), Room.MaxUserCount);
-        Host.SetChildText("m_subTitle", text);
+        if (Native != null) Panel.Board.SubTitle = text;
+        else Host.SetChildText("m_subTitle", text);
     }
 
     /// <summary>
     /// RefreshSeasonSummary (@0x1412b9370, uidungeonroomdialog.cpp:2139, a byte-matched function): every branch (feature 0x72 off, not a
     /// season rank room, and the rest) ends in m_seasonSummary->vfunc_4(false) (checked again on the decomp 12-13: the three branches are
-    /// the same call), so the summary is hidden, as in the client; its tooltip answer is kept for vfunc_49. Nothing in the
-    /// client writes the gauge m_summaryGauge (m_220, only bound in OnLoadComplete :1869) or the tooltip text m_188 (FUN_1412b9460, the
-    /// filler vfunc_49 calls before the tooltip, is an empty 6-byte function), so there are no season values to port.
+    /// the same call), so the KMS client hides the summary always. The global client shows it for a season rank room during a season
+    /// (the same feature, 0x7f in its own numbers): the gauge has the record book's total over the season's most points.
     /// </summary>
     void RefreshSeasonSummary()
     {
-        if (Host.Child("m_seasonSummary") is { } s) Host.SetVisible(s, false);
+        var b = Panel.Board;
+        var season = Panel.FeatureOn(SeasonFeature) && Table.IsSeasonRankRoom(Room) ? Hooks.CurrentSeason?.Invoke() : null;
+        b.Summary = season != null;
+        (b.SummaryValue, b.SummaryMost) = season == null ? (0, 0) : (Records.GetTotalScore(), (int) season.MaxSeasonScore);
+        if (Native != null || Host.Child("m_seasonSummary") is not { } s) return;
+        Host.SetVisible(s, b.Summary);
+        if (b.Summary && Host.Child("m_summaryGauge", s) is { } gauge) Host.Invoke(gauge, "setValue", b.SummaryValue, b.SummaryMost);
+    }
+
+    /// <summary>The feature the summary needs, by the KMS client's number.</summary>
+    public const int SeasonFeature = 0x72;
+
+    /// <summary>
+    /// The season summary's tooltip, which the client writes when it is asked for (FUN_1412b9460, called by vfunc_49 before the
+    /// tooltip). KMS: nothing is written. Global: the day the week begins and the least level, what the points give (string table
+    /// 0x42), the total over the most, then each room with a score, the best first: its group and name, its rank and its score.
+    /// </summary>
+    public string SeasonSummaryText()
+    {
+        if (Host?.Entity == null || Panel == null || Hooks.CurrentSeason?.Invoke() is not { } season) return "";
+        string F(string key, params object[] a) => ClientFormat.Format(Common(key), a);
+        var sb = new System.Text.StringBuilder();
+        sb.Append(F("s_dungeonRoom_seasonSummary_tooltip1", Panel.DayOfWeekName(season.DayOfWeeks), Table.SeasonRankMinLevel));
+        sb.Append(Common("s_dungeonRoom_seasonSummary_tooltip2")).Append(Model.Tables.StringTableText(0x42, season.SeasonId));
+        sb.Append(F("s_dungeonRoom_seasonSummary_tooltip3", Records.GetTotalScore(), (int) season.MaxSeasonScore));
+        var scored = new List<(uint Id, short Score)>();
+        foreach (var r in Records.GetScoredRecords()) scored.Add((r.RoomId, Records.GetRoomScore68(r.RoomId)));
+        if (scored.Count == 0) return sb.Append(Common("s_dungeonRoom_seasonSummary_tooltip3_none")).ToString();
+        scored.Sort(static (a, b) => a.Score != b.Score ? b.Score.CompareTo(a.Score) : a.Id.CompareTo(b.Id));
+        foreach (var (id, score) in scored)
+        {
+            if (Table.GetRoom(id) is not { } room || !Table.IsSeasonRankRoom(room)) continue;
+            sb.Append(F("s_dungeonRoom_seasonSummary_tooltip3_sub", Model.Tables.StringTableText(0x14, id), GroupName(room.GroupType),
+                Panel.RankName(Table.GetRank(room, score)), (int) score, (int) Table.GetMaxScore(room)));
+        }
+        return sb.ToString();
     }
 
     // ---- groups ----
@@ -357,24 +482,30 @@ public sealed class DungeonRoomDialogController : UiController
             if (type != 0 && !IsGroupAvailable(type)) continue;
             dungeonIds.Add(g);
         }
+        if (Native != null)
+        {
+            Native.SetGroups(dungeonIds.ConvertAll(GroupLabel));
+            return;
+        }
         if (Host?.Entity == null || Host.Child("m_dungoenGroupCombo") is not { } combo) return;
         var dp = Host.Get(combo, "dataProvider");
         if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");
         Host.Set(combo, "menuRowCount", (uint)dungeonIds.Count);
         if (Rt.IsNullish(dp)) return;
         foreach (var g in dungeonIds)
-        {
-            string label = g == 1 ? Common("s_dungeonRoom_groupList_recommand")
-                : g == 0 ? Common("s_dungeonRoom_groupList_favorite")
-                : GroupName(TypeOfGroup(g));
-            Host.Invoke(dp, "push", new Dictionary<string, object> { ["label"] = label, ["index"] = g });
-        }
+            Host.Invoke(dp, "push", new Dictionary<string, object> { ["label"] = GroupLabel(g), ["index"] = g });
     }
+
+    string GroupLabel(int group) => group switch
+    {
+        1 => Common("s_dungeonRoom_groupList_recommand"), 0 => Common("s_dungeonRoom_groupList_favorite"), _ => GroupName(TypeOfGroup(group)),
+    };
 
     /// <summary>SelectComboGroup: the combo's row of the group; setting it raises "listIndexChange" (OnGroupChanged), as in the client.</summary>
     void SelectComboGroup(int group)
     {
         int index = dungeonIds.IndexOf(group);
+        if (Native != null) { if (index >= 0) Native.SetGroup(index); return; }
         if (index < 0 || Host.Child("m_dungoenGroupCombo") is not { } combo) return;
         Host.Set(combo, "selectedIndex", index);
     }
@@ -390,7 +521,8 @@ public sealed class DungeonRoomDialogController : UiController
         {
             if (rooms.Count == 0) return false;
             SetRoom(rooms[0]);
-            if (Host.Child("m_dungeonList") is { } list) Host.Set(list, "selectedIndex", 0);
+            if (Native != null) Native.SetRoom(0);
+            else if (Host.Child("m_dungeonList") is { } list) Host.Set(list, "selectedIndex", 0);
         }
         return true;
     }
@@ -413,7 +545,12 @@ public sealed class DungeonRoomDialogController : UiController
         if (group == 1)
         {
             var (level, gear) = GetPartyLevel();
-            if (level == 0) return;
+            if (level == 0)
+            {
+                Native?.SetGroup(dungeonIds.IndexOf(group));
+                Native?.SetRooms(new List<string>(), -1);
+                return;
+            }
             rooms.AddRange(Table.GetGroupMatchRooms(DungeonRoomTable.GroupMatchHard, level, gear));
             rooms.AddRange(Table.GetGroupMatchRooms(DungeonRoomTable.GroupMatchNormal, level, gear));
             rooms.Reverse();
@@ -431,6 +568,13 @@ public sealed class DungeonRoomDialogController : UiController
         {
             int i = rooms.FindIndex(r => r.Id == roomId);
             if (i >= 0) select = i;
+        }
+        if (Native != null)
+        {
+            Native.SetGroup(dungeonIds.IndexOf(group));
+            Native.SetRooms(rooms.ConvertAll(r => GetRoomListText(r, true)), rooms.Count > 0 ? select : -1);
+            OnRoomSelected(select);
+            return;
         }
         if (Host?.Entity == null || Host.Child("m_dungeonList") is not { } list) return;
         Host.Set(list, "selectedIndex", -1);
@@ -463,6 +607,7 @@ public sealed class DungeonRoomDialogController : UiController
     {
         if (applying || index < 0 || index >= rooms.Count) return;
         var room = rooms[index];
+        Native?.SetRoom(index);
         if (Room != null && Room.Id == room.Id) return;
         SetRoom(room);
         Refresh();
@@ -524,7 +669,14 @@ public sealed class DungeonRoomDialogController : UiController
     /// </summary>
     public void Tick()
     {
-        if (Host?.Entity == null || IsClosed || Host.Child("m_dungeonList") is not { } list) return;
+        if (Host?.Entity == null || IsClosed) return;
+        if (Native != null)
+        {
+            Panel?.Tick();
+            if (changesAt != long.MaxValue && Records.ServerTime() >= changesAt) Refresh();
+            return;
+        }
+        if (Host.Child("m_dungeonList") is not { } list) return;
         int pos = Rt.ToInt32(Host.Get(list, "scrollPosition"));
         if (pos == lastScroll)
         {
@@ -542,8 +694,24 @@ public sealed class DungeonRoomDialogController : UiController
 
     // ---- tooltips ----
 
+    /// <summary>The weekly season rewards the drawn window shows are slots named by their place.</summary>
+    public const string SeasonSlot = "DungeonRoomSeason_";
+
+    RoomSeasonReward? SeasonReward(string name) =>
+        Panel?.Board.SeasonRewards is { } l && name.StartsWith(SeasonSlot, StringComparison.Ordinal) &&
+        int.TryParse(name.AsSpan(SeasonSlot.Length), out int i) && i >= 0 && i < l.Count ? l[i] : null;
+
+    public override bool SlotMembers(string binding, List<(string Name, object Value)> members) =>
+        SeasonReward(binding) is { } r ? ItemSlot.BuildById(members, r.ItemId, r.Rank, 0, Model, Model.ItemSlotSources) : base.SlotMembers(binding, members);
+
     /// <summary>The reward preview slots' tooltips ("DungeonRoomDialog_n", the panel's binder): the item's tooltip with the made item's trade lines.</summary>
-    public override IDictionary<string, object> GetSlotTooltip(string name) => Panel?.SlotTooltip(name) ?? base.GetSlotTooltip(name);
+    public override IDictionary<string, object> GetSlotTooltip(string name)
+    {
+        if (SeasonReward(name) is not { } r) return Panel?.SlotTooltip(name) ?? base.GetSlotTooltip(name);
+        if (Item.Create(Model.Tables.Items, r.ItemId, r.Rank) is not { } item) return null;
+        var tip = new ItemTooltip(Model, 0x20) { Localize = k => Host?.Player.Translate?.Invoke(k) ?? k };
+        return tip.Fill(item) ? tip.Data : null;
+    }
 
     /// <summary>
     /// vfunc_49 (@0x1412b87c0, uidungeonroomdialog.cpp:1934; the tooltips of the movie's names, they need a room): "m_partyMembers" shows
@@ -562,7 +730,7 @@ public sealed class DungeonRoomDialogController : UiController
             case "m_seasonSummary":
             {
                 // ASTooltip(1, 2) with the class, delays, align 7 and the text m_188 set directly: an empty text still answers.
-                var t = new AsTooltip { ["tooltip"] = "export_common_tooltip_tooltipText", ["onDelay"] = 300, ["offDelay"] = 60000, ["text"] = summaryTooltip };
+                var t = new AsTooltip { ["tooltip"] = "export_common_tooltip_tooltipText", ["onDelay"] = 300, ["offDelay"] = 60000, ["text"] = SeasonSummaryText() };
                 t.SetTooltipAlign(7);
                 return t;
             }
