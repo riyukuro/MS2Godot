@@ -150,7 +150,8 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
     }
 
     public bool Pressing => Pressed.Part != SkillPart.None;
-    public bool TooltipWaits => Pressing && !(strayed && Hover == Pressed);
+    // a press takes the tooltip of a level button; the skill itself and the points keep theirs
+    public bool TooltipWaits => Pressing && !strayed && Hover == Pressed && Hover.Part is not (SkillPart.Skill or SkillPart.Point);
     public bool Counting => false;
     public void Advance(double dt) { }
     public bool Wheel(double x, double y, int notches) => false;

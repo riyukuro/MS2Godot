@@ -81,35 +81,11 @@ public partial class StoreDialogTests
             var p = h.Player;
             void Tick(int k) { for (int i = 0; i < k; i++) { p.Tick(); w.C.Process(); n?.Advance(0.033); } }
             Tick(30);
-            string shown = "none", asked = "";
-            var ext = p.External;
-            p.External = (what, args) =>
-            {
-                if (what == "Tooltip")
-                {
-                    shown = "none";
-                    if ((string)args[0] == "createTooltip") { shown = $"{Rt.ToNumber(h.Get(args[3], "width")):0} wide"; asked += "+"; }
-                }
-                return ext(what, args);
-            };
             (double, double) Slot(int s) => (StoreWindow.SlotX + s % 6 * StoreWindow.SlotStep + 30, 103 + s / 6 * StoreWindow.SlotStep + 30);
-            var steps = new List<string>();
-            void To((double X, double Y) at) { var (x, y) = On(h, at.X, at.Y); p.MouseMove(x, y); p.MouseMove(x + 1, y); }
-            void Say(string what) { Tick(15); steps.Add($"{what}: {shown} {asked}"); asked = ""; }
-            void Held(string name, (double, double) from, (double, double) to)
-            {
-                p.MouseMove(1, 1); Tick(5); asked = "";
-                To(from); Say(name + ", on it");
-                p.MouseButton(true); Say(name + ", pressed");
-                To(to); Say(name + ", moved to the other");
-                To(from); Say(name + ", back");
-                To(to); Say(name + ", on the other again");
-                p.MouseButton(false); Say(name + ", let go");
-            }
-            Held("an empty slot to an item", Slot(20), Slot(1));
-            Held("the title to an item", (200, 26), Slot(1));
-            Held("the count to an item", (60, 500), Slot(1));
-            return steps;
+            return HeldTooltips.Walk(h, (AsDisplayObject)h.Entity, Tick,
+                ("an empty slot to an item", Slot(20), Slot(1)),
+                ("the title to an item", (200, 26), Slot(1)),
+                ("the count to an item", (60, 500), Slot(1)));
         }
         Assert.That(Walk(true), Is.EqualTo(Walk(false)));
     }

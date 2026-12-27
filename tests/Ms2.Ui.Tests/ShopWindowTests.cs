@@ -162,9 +162,9 @@ public partial class ShopWindowTests
         double x = c.X + 10, y = c.Y + 10;
         s.W.MouseMove(x, y);
         s.W.MouseDown(x, y);
-        Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((s.W.Hover, true)));
+        Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((s.W.Hover, false)), "a product keeps its tooltip");
         s.W.MouseMove(-20, -20);
-        Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((ShopHit.None, true)), "away");
+        Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((ShopHit.None, false)), "away");
         s.W.MouseMove(x, y);
         Assert.That((s.W.Down, s.W.TooltipWaits), Is.EqualTo((ShopHit.None, false)), "back");
         Assert.That(s.W.Pressed, Is.EqualTo(s.W.Hover), "letting go is still its click");
@@ -173,9 +173,9 @@ public partial class ShopWindowTests
         Assert.That(s.W.Down, Is.EqualTo(s.W.Hover), "a new press");
     }
 
-    /// <summary>No tooltip comes while a button is held; the part the button is let go on shows its own.</summary>
+    /// <summary>The part a held mouse comes to is told then, and not again when the button is let go on it.</summary>
     [Test]
-    public void ThePartAPressEndsOnIsHoveredAgain()
+    public void ThePartTheHeldMouseComesToIsToldOnce()
     {
         var s = new Shop();
         var told = new List<string>();
@@ -185,7 +185,7 @@ public partial class ShopWindowTests
         s.W.MouseDown(At(0).X, At(0).Y);
         s.W.MouseMove(At(1).X, At(1).Y);
         s.W.MouseUp(At(1).X, At(1).Y, false);
-        Assert.That(told, Is.EqualTo(new[] { "None 0 > Cell 0 free", "Cell 0 > Cell 1 held", "Cell 1 > Cell 1 free" }));
+        Assert.That(told, Is.EqualTo(new[] { "None 0 > Cell 0 free", "Cell 0 > Cell 1 held" }));
         Assert.That(s.Take(), Is.Empty);
         told.Clear();
         s.W.MouseDown(At(1).X, At(1).Y);
