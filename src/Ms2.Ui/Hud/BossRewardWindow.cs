@@ -23,59 +23,47 @@ public sealed class BossRewardModel : PlainModel
     }
 }
 
-public enum BossRewardPart { None, Panel, Bar, Close, ScrollUp, ScrollDown, ScrollThumb, ScrollTrack, Info, Slot }
+public enum BossRewardPart { None, Body, Bar, Close, Up, Down, Thumb, Track, Info, Slot }
 
 /// <summary>The rewards of a field boss as the desktop shows them, in the place of UIBossRewardPreviewDialog's movie: the boss, its
 /// title and up to 18 items in rows of six.</summary>
 public sealed class BossRewardWindow(BossRewardModel model = null) : PlainWindow<BossRewardModel>(model)
 {
-    public const double Width = 422, Height = 451;
+    public const double W = 422, H = 451;
     public static readonly ChatRect CloseBox = new(386, 10, 26, 27);
     /// <summary>What the preview is placed at, and its first slot in it.</summary>
     public static readonly (double X, double Y) Preview = (9.4, 173.5);
     static readonly SlotGrid Grid = new(23.4, 238.8, 63, 6, 18);
 
     /// <summary>The info sign's place, which the two versions' pictures have elsewhere.</summary>
-    public ChatRect InfoBox { get; private set; } = new(378.4, 211.5, 22, 22);
-    public void PlaceInfo(double x, double y) { InfoBox = InfoBox with { X = x, Y = y }; Mark(PlainDirty.Look); }
+    ChatRect info = new(378.4, 211.5, 22, 22);
+    public void PlaceInfo(double x, double y) { info = info with { X = x, Y = y }; Relay(); }
 
-    public override (double Width, double Height) Extent => (Width, Height);
-    public override (double Width, double Height) BarExtent => (420, 40);
+    public override double Width => W;
+    public override double Height => H;
+    public override double BarHeight => 40;
     public int SlotCount => Math.Min(Model.Slots.Count, Grid.Count);
     public static ChatRect SlotBox(int i) => Grid.Box(i);
 
-    public override PlainHit HitTest(double x, double y)
+    protected override void Lay(PlaceList into)
     {
-        if (x < 0 || y < 0 || x >= Width || y >= Height) return default;
-        if (CloseBox.Has(x, y)) return new(Close);
-        if (y < BarExtent.Height) return new(Bar);
-        if (InfoBox.Has(x, y)) return new((int)BossRewardPart.Info);
-        return Grid.At(x, y, SlotCount) is >= 0 and var i ? new((int)BossRewardPart.Slot, i) : new(Panel);
+        Put(into, (int)BossRewardPart.Info, 0, info, pad: false);
+        for (int i = 0; i < SlotCount; i++) Put(into, (int)BossRewardPart.Slot, i, SlotBox(i));
+        Put(into, (int)BossRewardPart.Close, 0, CloseBox);
     }
 
-    protected override bool TakesOwn(PlainHit hit) => hit.Part == (int)BossRewardPart.Info;
-    protected override void Click(PlainHit hit) { }
-    public override string SlotOf(PlainHit hit) => hit.Part == (int)BossRewardPart.Slot && hit.Index < SlotCount ? Model.Slots[hit.Index] : null;
-    protected override void Refreshed(PlainDirty what) { if ((what & PlainDirty.Rows) != 0) HoverAgain(); }
+    protected override void Click(PlaceHit hit, bool shift) { }
+    public override string SlotOf(PlaceHit hit) => hit.Part == (int)BossRewardPart.Slot && hit.Index < SlotCount ? Model.Slots[hit.Index] : null;
 
-    static readonly PressSounds PartSounds = PressSounds.Of(
-        (BossRewardPart.None, "no part"), (BossRewardPart.Panel, "the window's picture"), (BossRewardPart.Bar, "the title bar"),
-        (BossRewardPart.ScrollUp, "no list"), (BossRewardPart.ScrollDown, "no list"), (BossRewardPart.ScrollThumb, "no list"),
-        (BossRewardPart.ScrollTrack, "no list"), (BossRewardPart.Slot, "an item that is only looked at"));
-    public override PressSounds Sounds => PartSounds;
+    static readonly PressSounds sounds = PressSounds.Of(
+        (BossRewardPart.None, "no part"), (BossRewardPart.Body, "the window's picture"), (BossRewardPart.Bar, "the title bar"),
+        (BossRewardPart.Up, "no list"), (BossRewardPart.Down, "no list"), (BossRewardPart.Thumb, "no list"),
+        (BossRewardPart.Track, "no list"), (BossRewardPart.Slot, "an item that is only looked at"));
+    public override PressSounds Sounds => sounds;
 
-    public override void PadPlaces(PadParts into)
-    {
-        into.Begin();
-        into.Add(BossRewardPart.Close, 0, CloseBox.X, CloseBox.Y, CloseBox.W, CloseBox.H);
-        for (int i = 0; i < SlotCount; i++) into.Add(BossRewardPart.Slot, i, SlotBox(i).X, SlotBox(i).Y, SlotBox(i).W, SlotBox(i).H);
-    }
-    public override PlainHit PadFirst => SlotCount > 0 ? new((int)BossRewardPart.Slot) : new(Close);
+    public override (int Part, int Index) PadFirst => (SlotCount > 0 ? (int)BossRewardPart.Slot : WindowPart.Close, 0);
 }
 
 /// <summary>The desktop's window of a boss's rewards over its controller.</summary>
 public sealed class BossRewardWindowHost(BossRewardPreviewDialogController controller, BossRewardModel model = null)
-    : PlainWindowHost<BossRewardWindow, BossRewardModel>(controller, new(model))
-{
-    protected override ChatRect SlotBox(PlainHit hit) => BossRewardWindow.SlotBox(hit.Index);
-}
+    : PlainWindowHost<BossRewardWindow, BossRewardModel>(controller, new(model));

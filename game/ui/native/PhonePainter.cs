@@ -73,10 +73,16 @@ public sealed class PhonePainter
     }
 
     /// <summary>A picture in its box, moved by <paramref name="at"/>.</summary>
-    public static void Icon(DrawLayer l, Texture2D t, in PhoneRect box, uint color, Vector2 at)
+    public static void Icon(DrawLayer l, Texture2D t, in PhoneRect box, uint color, Vector2 at, bool cut = false)
     {
         if (t == null) return;
         l.Pages.Add(t);
+        var (size, wide) = (t.GetSize(), t.GetHeight() * box.W / (float)box.H);
+        if (cut && size.X > wide)
+        {
+            RenderingServer.CanvasItemAddTextureRectRegion(l.Id, new Rect2(box.X + at.X, box.Y + at.Y, box.W, box.H), t.GetRid(), new Rect2((size.X - wide) / 2, 0, wide, size.Y), PhoneArt.Rgb(color));
+            return;
+        }
         RenderingServer.CanvasItemAddTextureRect(l.Id, new Rect2(box.X + at.X, box.Y + at.Y, box.W, box.H), t.GetRid(), false, PhoneArt.Rgb(color));
     }
 

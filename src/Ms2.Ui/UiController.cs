@@ -592,7 +592,7 @@ public abstract class UiController
     protected virtual bool HasDragBar => Host.Child("m_dragBar") != null;
 
     /// <summary>ASDisplayObject::GetPosition of m_30 (asdisplayobject.cpp:465).</summary>
-    protected (float X, float Y) Position() =>
+    protected internal (float X, float Y) Position() =>
         ((float)Rt.ToNumber(Host.Get(Host.Entity, "x")), (float)Rt.ToNumber(Host.Get(Host.Entity, "y")));
 
     /// <summary>The dialog's own y on its stage now.</summary>

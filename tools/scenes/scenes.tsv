@@ -29,6 +29,7 @@ enchant_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OP
 board_window	-		--options-file @OPTS@ --window-ui=native --window limit ;; --options-file @OPTS@ --window-ui=classic --window limit ;; --options-file @OPTS@ --window-ui=native --window transfer ;; --options-file @OPTS@ --window-ui=classic --window transfer	420
 break_window	-		--options-file @OPTS@ --window-ui=native --window dismantle ;; --options-file @OPTS@ --window-ui=classic --window dismantle ;; --options-file @OPTS@ --window-ui=native --window donation ;; --options-file @OPTS@ --window-ui=classic --window donation	420
 merge_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	420
+progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=classic	600
 scroll_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
 lapenshard_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
@@ -119,6 +120,7 @@ phone_page	-		--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 -
 phone_enchant	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_break	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --window dismantle --text 150 --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window donation --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_merge	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
+phone_progress	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --text 150 --window achieve,daily,adventure,ability,mastery --options-file @OPTS@ --shot-dir @TMP@	600
 phone_scroll	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_board	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--phone --size 3120x1440 --window limit --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window limit --text 150 --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window transfer --options-file @OPTS@ --shot-dir @TMP@ ;; --phone --size 3120x1440 --window transfer --text 150 --options-file @OPTS@ --shot-dir @TMP@	600
 phone_quests	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@	600
@@ -156,7 +158,7 @@ experimental_options	-	XDG_DATA_HOME=@TMP@/xdg	--options-file @OPTS@
 settings_backup_check	-	XDG_DATA_HOME=@TMP@/xdg	
 wild_pet_tag	-		--options-file @OPTS@
 minimap_and_scale	-	XDG_DATA_HOME=@TMP@/xdg	--window-ui=classic ;; --window-ui=native
-server_list	-		--options-file @OPTS@ --size 1280x720 ;; --options-file @OPTS@ --size 1280x720 --text 150 ;; --options-file @OPTS@ --size 3120x1440 --touch		
+server_list	-		--options-file @OPTS@ --size 1280x720 ;; --options-file @OPTS@ --size 1280x720 --text 150 ;; --options-file @OPTS@ --size 3120x1440 --touch ;; --options-file @OPTS@ --size 1280x720 --only options ;; --options-file @OPTS@ --size 3120x1440 --touch --only options		
 server_restart	live-script
 name_sign_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 hp_bar_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300

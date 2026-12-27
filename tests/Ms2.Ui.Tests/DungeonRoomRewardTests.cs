@@ -129,7 +129,7 @@ public class DungeonRoomRewardTests
         foreach (var room in t.DungeonRooms.RoomList)
         {
             if (RawPreviewItems(packs, (int) room.Id) is not { Count: > 0 } raw) continue;
-            var row = raw.Select(RewardPreviewItem.Load).Where(x => x.IsValid(0, 60)).Select(x => x.ItemId).ToList();
+            var row = raw.Select(static e => RewardPreviewItem.Load(e)).Where(x => x.IsValid(0, 60)).Select(x => x.ItemId).ToList();
             var got = DungeonRoomInfoPanel.PreviewItems(t, room, 0, 60, new[] { (uint) box }, sorted: false).Select(x => x.ItemId).ToList();
             Assert.That(got, Is.EqualTo(drops.Select(d => d.ItemId).Concat(row)), $"room {room.Id}");
             rooms++;

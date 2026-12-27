@@ -49,9 +49,9 @@ public class FinderWindowTests
         (double X, double Y) Where(FinderPart part, int index)
         {
             var (x0, y0, x1, y1) = (double.MaxValue, double.MaxValue, 0.0, 0.0);
-            for (double y = 1; y < FinderWindow.Height; y += 4)
-                for (double x = 1; x < FinderWindow.Width; x += 4)
-                    if (B.Pc.HitTest(x, y) == new PlainHit((int)part, index)) (x0, y0, x1, y1) = (Math.Min(x0, x), Math.Min(y0, y), Math.Max(x1, x), Math.Max(y1, y));
+            for (double y = 1; y < FinderWindow.H; y += 4)
+                for (double x = 1; x < FinderWindow.W; x += 4)
+                    if (B.Pc.HitTest(x, y) == new PlaceHit((int)part, index)) (x0, y0, x1, y1) = (Math.Min(x0, x), Math.Min(y0, y), Math.Max(x1, x), Math.Max(y1, y));
             Assert.That(x1, Is.GreaterThan(0), $"nothing hits {part} {index}");
             return ((x0 + x1) / 2, (y0 + y1) / 2);
         }
@@ -118,7 +118,7 @@ public class FinderWindowTests
             Assert.That(t.Box.X >= FinderWindow.ListX && t.Box.Right() <= 1337, Is.True, t.ToString());
     }
 
-    /// <summary>The global version's file has the info sign too small to see: nothing answers there then.</summary>
+    /// <summary>A file may have the info sign too small to see: nothing answers there then.</summary>
     [Test]
     public void AnInfoSignThatIsNotShownTakesNoMouse()
     {
@@ -178,6 +178,58 @@ public class FinderWindowTests
             Assert.That((k.M.MatchWaits, k.M.Matching), Is.EqualTo((false, false)));
             k.Do(FinderPart.Match);
             Assert.That(k.Sent, Has.Count.EqualTo(2));
+            k.B.C.OnMatchRefused();
+            Assert.That(k.M.MatchWaits, Is.False, "a match error is an answer too");
+            k.B.C.SendRoomDungeon((int)k.M.Groups[LobbyGroup(k)].GroupType);
+            Assert.That(k.M.LobbyWaits, Is.True);
+            k.B.C.OnRoomRefused();
+            Assert.That(k.M.LobbyWaits, Is.False);
+        }
+    }
+
+    [Test, GameData]
+    public void TheWeeksCountBeginsAgainAtItsReset()
+    {
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone);
+            long now = 1_000_000;
+            k.B.C.Records.ServerTime = () => now;
+            string none = k.M.Reward.Weekly;
+            const uint week = DungeonControlCenterController.WeeklyRecordRoom;
+            k.B.C.Records.Apply(new RoomDungeonReply(RoomDungeonKind.AddRecord, 6, Array.Empty<DungeonRoomRecord>(),
+                new DungeonRoomRecord(week, now + 100, 2, 1, now + 100, 0, 0, 0, 1, -1, 0, -1, 0) { Key = week }, 0, 0, 0,
+                Array.Empty<ClosingPhotoEntry>(), 0, 0, Array.Empty<DungeonRankRewardEntry>(), null, 0, 0));
+            k.B.C.OnRewardPacket(6);
+            Assert.That(k.M.Reward.Weekly, Is.Not.EqualTo(none), "a clear while it is open");
+            now += 100;
+            k.B.C.Tick();
+            Assert.That(k.M.Reward.Weekly, Is.EqualTo(none));
+        }
+    }
+
+    [Test, GameData]
+    public void AnAnswerThatNeverComesFreesTheSearchAndTheLobbyAfterAWhile()
+    {
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone);
+            long now = 1000;
+            k.B.C.Waiting.Now = () => now;
+            k.Do(FinderPart.Match);
+            now += 4900;
+            k.B.C.Tick();
+            Assert.That(k.M.MatchWaits, Is.True, "still waiting");
+            now += 200;
+            k.B.C.Tick();
+            Assert.That(k.M.MatchWaits, Is.False, "given up");
+            k.Do(FinderPart.Match);
+            Assert.That(k.Sent, Has.Count.EqualTo(2));
+            k.B.C.SendRoomDungeon((int)k.M.Groups[LobbyGroup(k)].GroupType);
+            Assert.That((k.M.LobbyWaits, k.Sent.Count), Is.EqualTo((true, 3)));
+            now += 5100;
+            k.B.C.Tick();
+            Assert.That((k.M.LobbyWaits, k.M.MatchWaits), Is.EqualTo((false, false)));
         }
     }
 
@@ -266,7 +318,7 @@ public class FinderWindowTests
         var k = Make(false);
         var w = k.B.Pc;
         int count = k.M.Groups.Sum(static g => g.Rooms.Count), first = k.M.Groups.Where(static g => g.Recommended).Sum(static g => g.Rooms.Count);
-        string Chosen() => string.Join(",", Enumerable.Range(0, count).Where(i => w.StateOf(new((int)FinderPart.Tile, i)).StartsWith("selected")));
+        string Chosen() => string.Join(",", Enumerable.Range(0, count).Where(i => w.Chosen(new((int)FinderPart.Tile, i))));
         Assert.That(Chosen(), Is.EqualTo($"{first}"));
         Assert.That(first, Is.GreaterThan(0), "a list with recommended rooms");
         k.Do(FinderPart.Tile, 0);
@@ -314,6 +366,39 @@ public class FinderWindowTests
         }
     }
 
+    /// <summary>With larger texts the words on the buttons are larger too, not only those of the tabs beside them.</summary>
+    [Test, GameData]
+    public void TheButtonsFollowTheTextSize()
+    {
+        static int[] Sizes(double text, Func<string, string> words)
+        {
+            var page = Make(true, text: text).B;
+            if (words != null) { page.Phone.Translate = words; page.Phone.MarkAll(); page.Phone.Settle(); }
+            return new[] { "steps", "search", "setting", "match", "bookmarks", "tab levels" }.Select(name => page.Find(name).Value.Part.Texts[0].Size).ToArray();
+        }
+        var (small, large) = (Sizes(1, static _ => "Go"), Sizes(1.3, static _ => "Go"));
+        Assert.That(small, Is.All.EqualTo(small[5]));
+        Assert.That(large, Is.All.EqualTo(large[5]));
+        Assert.That(large[0], Is.GreaterThan(small[0]));
+        // long words make the letters of the whole column smaller
+        foreach (double text in new[] { 1, 1.3, 2 }) Assert.That(Sizes(text, null).Take(4).Distinct().Count(), Is.EqualTo(1), "text " + text);
+    }
+
+    /// <summary>A long heading over the week's count keeps the page's margin.</summary>
+    [Test, GameData]
+    public void ALongHeadingKeepsThePagesMargin()
+    {
+        var page = Make(true, text: 2, screen: new PhoneScreen(1280, 720, 270)).B;
+        page.Phone.Translate = static key => key.EndsWith("reward_count", StringComparison.Ordinal) ? "Ausgeräumte Dungeons der Woche" : "Go";
+        page.Phone.MarkAll();
+        page.Phone.Settle();
+        var area = page.Phone.Areas.Single(static a => a.Parts.Any(static p => p.Name == "reward head"));
+        var head = area.Parts.Single(static p => p.Name == "reward head").Box;
+        int edge = 2 * page.Phone.Kit.M.Gap;
+        Assert.That(head.X - area.Box.X, Is.GreaterThanOrEqualTo(edge - 1));
+        Assert.That(area.Box.Right - head.Right, Is.GreaterThanOrEqualTo(edge - 1));
+    }
+
     [Test, GameData]
     public void ThePageFitsEveryPhone()
     {
@@ -347,6 +432,9 @@ public class FinderWindowTests
             Assert.That((k.Sent.Count, again.Sent.Count), Is.EqualTo((0, 1)));
         }
     }
+
+    [Test, GameData]
+    public void TheWindowIsWholeOnEveryStage() => Make(false).B.StaysWhole();
 }
 
 static class ChatRectEdges

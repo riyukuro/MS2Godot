@@ -15,7 +15,8 @@ files itself, what each costs, and what is left to do.
   Every body costs its tracks and bones on the main thread and one skinning dispatch per mesh. Taken by a model with nothing
   to skin, by a billboard part of any model, by the own player and props, and by everyone on OpenGL (the log says so at the
   first field). An engine build without the module plays neither, and characters and props stand still: the first line of the
-  game's log says so and names the engine release wanted (`engine/release.txt`); a check scene and the perf gate stop there with 3, and
+  game's log says so and names the engine release wanted (`engine/release.txt`), as it does for an engine that has the poses and
+  not the order of blended draws ([render-thread.md](render-thread.md)); a check scene and the perf gate stop there with 3, and
   `-- --engine-check` only answers (0 or 3).
 
 ## What the skeleton's route costs

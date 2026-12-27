@@ -49,6 +49,7 @@ public sealed partial class PlaceSignLookCheck : Node
     async Task Run()
     {
         Settings.OriginalInventory = false;
+        Ui.Native.LetterLine.AsTheMovies = true;
         packs = PackSet.Shared(Settings.DataDir);
         assets = FieldContents.Ui(packs);
         tables = GameTables.Shared(packs, GameOptions.StringLanguage);

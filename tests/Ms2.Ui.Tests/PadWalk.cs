@@ -27,8 +27,9 @@ static class PadWalk
         return Enumerable.Range(0, parts.Count).Select(i => parts[i]).ToList();
     }
 
-    /// <summary>Each place the window has now is reached from the one the focus begins on, and none is named twice.</summary>
-    public static void ReachesAll(PadFocus f)
+    /// <summary>Each place the window has now is reached from the one the focus begins on, and none is named twice. <paramref name="show"/>
+    /// brings a place that scrolled away meanwhile back into view; without it the walk does not go on from there.</summary>
+    public static void ReachesAll(PadFocus f, Action<int, int> show = null)
     {
         var all = Places(f.Window).Select(p => (p.Kind, p.Index)).ToList();
         Assert.That(all, Is.Unique);
@@ -37,7 +38,11 @@ static class PadWalk
         while (next.TryDequeue(out var at))
             foreach (var (x, y) in Ways)
             {
-                if (!f.StandOn(at.Kind, at.Index)) continue;      // a row that scrolled away
+                if (!f.StandOn(at.Kind, at.Index))      // a row that scrolled away
+                {
+                    show?.Invoke(at.Kind, at.Index);
+                    if (show == null || !f.StandOn(at.Kind, at.Index)) continue;
+                }
                 f.Move(x, y);
                 if (seen.Add((f.At.Kind, f.At.Index))) next.Enqueue((f.At.Kind, f.At.Index));
             }

@@ -7,7 +7,8 @@
 # platform gets the release template for the run (game/export_presets.cfg is put back afterwards), the editor imports
 # the project and exports the release build into <out dir>, which must be empty or missing. The logs (Godot's, and the
 # MSBuild log of the C# publish) go to <log dir> (default: <out dir>.logs). Fails when the import or the C# build failed, when
-# the executable is missing, or when the publish did not name the GC asked for (Satori unless MS2_GC=stock; docs/satori-gc.md).
+# the executable is missing, when the publish did not name the GC asked for (Satori unless MS2_GC=stock; docs/satori-gc.md), or
+# when the GodotSharp.dll in the export is not the one of <engine dir> (godotsharp-check.py; engine/godotsharp.targets).
 # Run the Windows export on Windows (Git Bash): the per-install UI code compiler the export ships (crossgen2/) is the
 # one of the machine that exports.
 #
@@ -34,6 +35,9 @@ case "$platform" in
 esac
 [ -x "$eng/$editor" ] && [ -f "$eng/$template" ] || { echo "export.sh: no $editor / $template in $eng (engine/fetch.sh)" >&2; exit 2; }
 [ -f "$eng/._sc_" ] || { echo "export.sh: $eng/._sc_ missing: the editor would write to the user's Godot folder" >&2; exit 2; }
+# the stock package is a Release build too, whatever the export's own configuration
+sharp=$eng/GodotSharp/Api/Release/GodotSharp.dll
+[ -f "$sharp" ] || { echo "export.sh: no $sharp (engine/fetch.sh)" >&2; exit 2; }
 mkdir -p "$out" "$logs" || exit 2
 out=$(cd "$out" && pwd); logs=$(cd "$logs" && pwd)
 [ -z "$(ls -A "$out")" ] || { echo "export.sh: $out is not empty" >&2; exit 2; }
@@ -75,7 +79,7 @@ echo "export.sh: import rc $rc"
 # an export after a failed import leaves out what was not imported, and can still exit 0
 [ "$rc" = 0 ] || { echo "export.sh: import failed (rc $rc; $logs/import.out)" >&2; tail -n 30 "$logs/import.out" >&2; exit 1; }
 echo "export.sh: exporting $preset ($mode) to $out"
-"${godot[@]}" --log-file "$(native "$logs/export.log")" --export-$mode "$preset" "$(native "$out/$exe")" > "$logs/export.out" 2>&1
+MS2_GODOTSHARP=$(native "$sharp") "${godot[@]}" --log-file "$(native "$logs/export.log")" --export-$mode "$preset" "$(native "$out/$exe")" > "$logs/export.out" 2>&1
 rc=$?
 [ "$mode" = debug ] && conf=ExportDebug || conf=ExportRelease
 bl=$(ls -td "$eng"/editor_data/mono/build_logs/*"$conf"* 2> /dev/null | head -1)
@@ -88,6 +92,9 @@ bl=$(ls -td "$eng"/editor_data/mono/build_logs/*"$conf"* 2> /dev/null | head -1)
 case "$platform:${MS2_GC:-}" in android:*|*:stock) want="GC: stock " ;; *) want="GC: Satori " ;; esac
 grep -a "GC: " "$logs/msbuild_log.txt" | head -1
 grep -qa "$want" "$logs/msbuild_log.txt" || { echo "export.sh: the publish did not name '$want' ($logs/msbuild_log.txt)" >&2; exit 1; }
+[ "$platform" = android ] && ships=$out/$exe || ships=$out
+"$py" -I "$(native "$root/tools/release/godotsharp-check.py")" "$(native "$sharp")" "$(native "$ships")" \
+    || { echo "export.sh: the export does not ship the engine's GodotSharp.dll" >&2; exit 1; }
 # the game that was built, on the engine it was built with: an engine release older than engine/release.txt asks for plays no animation
 if [ "$platform" != android ]; then
     (cd "$out" && "./$exe" --headless --audio-driver Dummy --log-file "$(native "$logs/engine-check.log")" -- --engine-check) > "$logs/engine-check.out" 2>&1 \

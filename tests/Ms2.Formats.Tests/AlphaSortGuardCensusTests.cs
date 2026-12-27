@@ -6,8 +6,8 @@ using NUnit.Framework;
 namespace Ms2.Formats.Tests;
 
 /// <summary>
-/// Every 3D world of the game has the draw that keeps the engine's transparent sort inside its list (game/scripts/
-/// AlphaSortGuard.cs): the main window's, and each sub viewport made with a world of its own. The scene check
+/// Every 3D world of the game asks for the draw that keeps the engine's transparent sort inside its list (game/scripts/
+/// AlphaSortGuard.cs; added on an engine whose sort does not hold by itself): the main window's, and each sub viewport made with a world of its own. The scene check
 /// res://tests/alpha_sort_guard.tscn shows what it does.
 /// </summary>
 public class AlphaSortGuardCensusTests
@@ -32,13 +32,14 @@ public class AlphaSortGuardCensusTests
             if (rel.StartsWith("tests/") || rel.StartsWith(".godot/") || rel.Contains("/obj/")) continue;
             string code = File.ReadAllText(file);
             int made = OwnWorld.Matches(code).Count, guarded = Regex.Matches(code, @"AlphaSortGuard\.Attach\(").Count;
+            if (rel == "scripts/QuitFinalizers.cs") guarded--;   // the main window's world, checked below
             Assert.That(guarded, Is.EqualTo(made), $"{rel}: {made} own 3D worlds, {guarded} with AlphaSortGuard.Attach");
             worlds += made;
         }
         Assert.That(worlds, Is.GreaterThanOrEqualTo(7), "the model views and the start logo");
         foreach (var file in Directory.GetFiles(Game(), "*.tscn", SearchOption.AllDirectories).Where(f => !f.Contains("tests")))
             Assert.That(File.ReadAllText(file), Does.Not.Contain("own_world_3d = true"), Path.GetFileName(file) + ": a scene file's own world has no guard");
-        Assert.That(File.ReadAllText(Path.Combine(Game(), "scripts", "QuitFinalizers.cs")), Does.Contain("AddChild(new AlphaSortGuard"), "the main window's world");
+        Assert.That(File.ReadAllText(Path.Combine(Game(), "scripts", "QuitFinalizers.cs")), Does.Contain("AlphaSortGuard.Attach(this)"), "the main window's world");
     }
 
     [Test]

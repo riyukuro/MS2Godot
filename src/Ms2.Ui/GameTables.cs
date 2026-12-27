@@ -670,7 +670,7 @@ public sealed partial class GameTables
 
     DungeonCategoryTable dungeonCategories;
     /// <summary>The sub tabs of the dungeon finder (UIDungeonCategoryTable, Table/dungeonCategory.xml), read on the first use; empty without data.</summary>
-    public DungeonCategoryTable DungeonCategories => dungeonCategories ??= DungeonCategoryTable.Load(packs);
+    public DungeonCategoryTable DungeonCategories => Once(ref dungeonCategories, () => DungeonCategoryTable.Load(packs));
     BalanceView<VipTable> vip;
     /// <summary>CVIPTable (commonfiles/vipgoods.cpp): VIP goods, benefit items, benefit effects and goods names; empty without data.</summary>
     public VipTable Vip => packs == null ? VipTable.Empty : (vip ??= VipInUse(VipTable.Load(packs, strings?.Languages))).Value;
@@ -714,9 +714,7 @@ public sealed partial class GameTables
 
     DungeonMissionTable dungeonMissions;
     /// <summary>The dungeon mission table (DungeonMissionDataTable, Table/DungeonMission.xml), read on the first use; empty without data.</summary>
-    public DungeonMissionTable DungeonMissions => dungeonMissions ??= packs == null
-        ? new DungeonMissionTable(null, null)
-        : new DungeonMissionTable(packs);
+    public DungeonMissionTable DungeonMissions => Once(ref dungeonMissions, () => packs == null ? new(null, null) : new(packs));
 
     /// <summary>The name of a dungeon mission (string table 0x3c, dungeonMissionName.xml, by the mission id), "" when unknown.</summary>
     public string DungeonMissionName(uint id) => StringTableText(DungeonMissionData.NameTable, id);
@@ -858,7 +856,7 @@ public sealed partial class GameTables
     public readonly Items.IndividualDropTable IndividualDrops = Ms2.Ui.Items.IndividualDropTable.Empty;
 
     Ms2.Ui.Items.RewardPreviewTable rewardPreviews;
-    /// <summary>CRewardPreviewTable's dungeon rows (table/RewardPreview_dungeon.xml), read on the first use; empty without data.</summary>
+    /// <summary>CRewardPreviewTable's rows of the dungeons and the bosses, each file read on its first use; empty without data.</summary>
     public Ms2.Ui.Items.RewardPreviewTable RewardPreviews => rewardPreviews ??= packs == null ? Ms2.Ui.Items.RewardPreviewTable.Empty : new Ms2.Ui.Items.RewardPreviewTable(packs);
     /// <summary>The stat and special ability definitions, CItemOptionTable's random and variation rows and
     /// CItemEnchantLimitTable; empty without data.</summary>
@@ -1832,7 +1830,14 @@ public sealed partial class GameTables
 
     /// <summary>The magic paths (LoadMagicPath, Table/magicPath.xml, no feature filter), read on first use.</summary>
     public Ms2.Ui.Skills.MagicPathTable MagicPaths => magicPaths ??= packs == null ? Ms2.Ui.Skills.MagicPathTable.Empty
-        : new Ms2.Ui.Skills.MagicPathTable(Xml("table/magicpath.xml"));
+        : ParseMagicPaths();
+    /// <summary>The file's rows straight from its bytes, null when the data has none; who asks disposes it.</summary>
+    TableXml Rows(string path) => packs.Exists("Xml", path) ? Ms2.Formats.Text.TableXml.Read(packs, "Xml", path) : null;
+    Ms2.Ui.Skills.MagicPathTable ParseMagicPaths()
+    {
+        using var doc = Rows("table/magicpath.xml");
+        return new(doc);
+    }
     /// <summary>CFishingTable's fish and habitat maps (Table/fish.xml, fishHabitat.xml), read on first use.</summary>
     public FishTable Fish => fish ??= packs == null ? FishTable.Empty
         : new FishTable(Xml("table/fish.xml"), Xml("table/fishhabitat.xml"), e => FeatureElements.IsAvailable(packs, e));
@@ -1930,9 +1935,12 @@ public sealed partial class GameTables
     /// data's itemMergeOptionMaterial.xml where it has one), read on first use.</summary>
     public Ms2.Ui.Items.ItemMergeOptionTable MergeOptions => Once(ref mergeOptions, () => packs == null ? Ms2.Ui.Items.ItemMergeOptionTable.Empty
         : ParseMergeOptions());
-    Ms2.Ui.Items.ItemMergeOptionTable ParseMergeOptions() => new(Xml(TablePath.Resolve(packs, "itemmergeoptionbase.xml") ?? "table/itemmergeoptionbase.xml"),
-            (p, c, k) => FeatureElements.Collect(packs, p, c, k), ItemOptions.FindStatByName, ItemOptions.FindSpecialByName,
-            TablePath.Resolve(packs, Ms2.Ui.Items.ItemMergeOptionTable.MaterialFile) is { } material ? Xml(material) : null);
+    Ms2.Ui.Items.ItemMergeOptionTable ParseMergeOptions()
+    {
+        using var doc = Rows(TablePath.Resolve(packs, "itemmergeoptionbase.xml") ?? "table/itemmergeoptionbase.xml");
+        using var material = TablePath.Resolve(packs, Ms2.Ui.Items.ItemMergeOptionTable.MaterialFile) is { } entry ? Rows(entry) : null;
+        return new(doc, (p, c, k) => FeatureElements.Collect(packs, p, c, k), ItemOptions.FindStatByName, ItemOptions.FindSpecialByName, material);
+    }
     Ms2.Ui.Skills.SkillTierOptionTable skillTiers;
     /// <summary>The item skill level-up tiers (LoadItemOptionSkillTier @0x14080bc00: GetXmlPath("Table",
     /// "itemOptionSkillTier.xml"), the locale folder first), read on first use.</summary>
@@ -2257,6 +2265,8 @@ public sealed partial class GameTables
         read("npc titles", () => NpcTitle(0));
         read("name tag symbols", () => NametagSymbolTitle(0));
         read("skill presets", () => Ms2.Ui.Skills.AutoDistributeTable.Load(packs));
+        read("dungeon missions", () => _ = DungeonMissions);
+        read("dungeon categories", () => _ = DungeonCategories);
         read("number format", () => NumberLanguageFor(0));   // 0 (KR) groups by 4 digits: the case that reads the English table
     }
     /// <summary>CNametagSymbolTable (Table/nametagSymbol.xml), read on first use.</summary>

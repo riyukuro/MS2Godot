@@ -3,12 +3,16 @@
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
+import uuid
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# the editor: logs its call, fails the import when told to, and writes what an export of the real one leaves
+# the editor: logs its call, fails the import when told to, and writes what an export of the real one leaves: the GodotSharp.dll
+# is the one it was handed (MS2_GODOTSHARP), or the stock package's when told so (SHIPS=stock) or when it was handed none
 EDITOR = """#!/bin/sh
 eng=$(dirname "$0")
 for a in "$@"; do
@@ -21,6 +25,13 @@ done
 case "$out" in *.apk) log=1_ExportDebug; gc=stock ;; *) log=1_ExportRelease; gc=Satori ;; esac
 mkdir -p "$eng/editor_data/mono/build_logs/$log"
 echo "GC: $gc stand-in" > "$eng/editor_data/mono/build_logs/$log/msbuild_log.txt"
+dll=$MS2_GODOTSHARP
+[ "$SHIPS" != stock ] && [ -n "$dll" ] || dll=$eng/stock.dll
+case "$out" in
+    *.apk) for a in arm64 x86_64; do mkdir -p "$eng/apk/assets/$a"; cp "$dll" "$eng/apk/assets/$a/GodotSharp.dll"; done
+        (cd "$eng/apk" && python3 -m zipfile -c "$out" assets/); exit 0 ;;
+    *) mkdir -p "$(dirname "$out")/data_MS2Godot"; cp "$dll" "$(dirname "$out")/data_MS2Godot/GodotSharp.dll" ;;
+esac
 cat > "$out" <<'EXE'
 #!/bin/sh
 echo "game $*" >> "$(dirname "$0")/../eng/calls"
@@ -30,6 +41,24 @@ EXE
 chmod +x "$out"
 """
 PRESETS = '[preset.0]\n\nname="Linux"\n\n[preset.0.options]\n\ncustom_template/debug=""\ncustom_template/release=""\n'
+ENGINE, STOCK = uuid.UUID(int=0x1234 << 64), uuid.UUID(int=0x5678 << 64)
+
+
+def dll(mvid, il_only=True):
+    """The least a managed dll has: headers, one section, the CLI header, metadata with a #Strings and a #GUID stream. il_only=False
+    puts other bytes in front of the metadata, as a ReadyToRun image of the same module has."""
+    cli, md = 0x10, 0x60 if il_only else 0x90
+    streams = struct.pack("<II", 0x60, 4) + b"#Strings\0\0\0\0" + struct.pack("<II", 0x64, 16) + b"#GUID\0\0\0"
+    meta = (b"BSJB" + struct.pack("<HHII", 1, 1, 0, 12) + b"v4.0.30319\0\0" + struct.pack("<HH", 0, 2) + streams).ljust(0x64, b"\0") + mvid.bytes_le
+    body = bytearray(0x200)
+    struct.pack_into("<IHHII", body, cli, 72, 2, 5, 0x2000 + md, len(meta))
+    body[md:md + len(meta)] = meta
+    opt = bytearray(240)
+    struct.pack_into("<H", opt, 0, 0x20B)
+    struct.pack_into("<II", opt, 112 + 14 * 8, 0x2000 + cli, 72)
+    head = b"MZ".ljust(0x3C, b"\0") + struct.pack("<I", 0x40) + b"PE\0\0" + struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, len(opt), 0x2022)
+    section = b".text\0\0\0" + struct.pack("<4I", len(body), 0x2000, len(body), 0x200) + bytes(16)
+    return (head + opt + section).ljust(0x200, b"\0") + bytes(body)
 
 
 class ExportTest(unittest.TestCase):
@@ -40,7 +69,7 @@ class ExportTest(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "tools", "release"))
         os.makedirs(os.path.join(self.root, "game"))
         os.makedirs(self.eng)
-        for n in ("export.sh", "android-preset.cfg"):
+        for n in ("export.sh", "android-preset.cfg", "godotsharp-check.py"):
             shutil.copy(os.path.join(HERE, n), os.path.join(self.root, "tools", "release"))
         self.presets = os.path.join(self.root, "game", "export_presets.cfg")
         with open(self.presets, "w") as f:
@@ -53,11 +82,20 @@ class ExportTest(unittest.TestCase):
         os.chmod(editor, 0o755)
         for n in ("godot.linuxbsd.template_release.x86_64.mono", "android_debug.apk", "._sc_"):
             open(os.path.join(self.eng, n), "w").close()
+        self.sharp = os.path.join(self.eng, "GodotSharp", "Api", "Release", "GodotSharp.dll")
+        os.makedirs(os.path.dirname(self.sharp))
+        self.write(self.sharp, dll(ENGINE))
+        self.write(os.path.join(self.eng, "stock.dll"), dll(STOCK))
 
-    def export(self, import_rc, platform="linux", game_rc=0):
-        env = {k: v for k, v in os.environ.items() if k not in ("MS2_GC", "MS2_ANDROID_MODE")}
+    @staticmethod
+    def write(path, data):
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def export(self, import_rc, platform="linux", game_rc=0, ships="engine"):
+        env = {k: v for k, v in os.environ.items() if k not in ("MS2_GC", "MS2_ANDROID_MODE", "MS2_GODOTSHARP")}
         r = subprocess.run(["bash", os.path.join(self.root, "tools", "release", "export.sh"), platform, self.eng, self.out],
-                           capture_output=True, text=True, env={**env, "IMPORT_RC": str(import_rc), "GAME_RC": str(game_rc)})
+                           capture_output=True, text=True, env={**env, "IMPORT_RC": str(import_rc), "GAME_RC": str(game_rc), "SHIPS": ships})
         with open(os.path.join(self.eng, "calls")) as f:
             calls = [c.split()[0] for c in f.read().splitlines()]
         with open(self.presets) as f:
@@ -70,6 +108,54 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(["import", "export", "game"], calls)
         self.assertTrue(os.path.isfile(os.path.join(self.out, "MS2Godot.x86_64")))
         self.assertIn("engine: ok", r.stdout)
+
+    def test_an_export_ships_the_engines_own_godotsharp(self):
+        for platform in ("linux", "android"):
+            with self.subTest(platform=platform):
+                r, _ = self.export(0, platform)
+                self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+                self.assertIn(f"GodotSharp: the engine's own ({ENGINE}, {2 if platform == 'android' else 1} file", r.stdout)
+                shutil.rmtree(self.out)
+
+    def test_an_export_with_the_stock_godotsharp_fails(self):
+        for platform in ("linux", "android"):
+            with self.subTest(platform=platform):
+                r, calls = self.export(0, platform, ships="stock")
+                self.assertEqual(1, r.returncode, r.stdout + r.stderr)
+                self.assertNotIn("game", calls)
+                self.assertIn(f"is not the engine's: {STOCK}, the engine's is {ENGINE}", r.stderr)
+                shutil.rmtree(self.out)
+
+    def test_an_engine_folder_without_godotsharp_stops_before_the_import(self):
+        os.remove(self.sharp)
+        open(os.path.join(self.eng, "calls"), "w").close()
+        r, calls = self.export(0)
+        self.assertEqual((2, []), (r.returncode, calls), r.stdout + r.stderr)
+        self.assertIn("GodotSharp.dll (engine/fetch.sh)", r.stderr)
+
+    def check(self, *paths):
+        return subprocess.run(["python3", "-I", os.path.join(HERE, "godotsharp-check.py"), self.sharp, *paths], capture_output=True, text=True)
+
+    def test_the_module_id_counts_not_the_bytes(self):
+        os.makedirs(self.out)
+        shipped = os.path.join(self.out, "GodotSharp.dll")
+        self.assertEqual(1, self.check(self.out).returncode, "no GodotSharp.dll at all")
+        self.write(shipped, dll(ENGINE, il_only=False))
+        self.assertNotEqual(dll(ENGINE), dll(ENGINE, il_only=False))
+        self.assertEqual(0, self.check(self.out).returncode)
+        for bad in (dll(STOCK), b"", b"MZ", dll(ENGINE)[:0x240], b"not a dll" * 99):
+            self.write(shipped, bad)
+            self.assertEqual(1, self.check(self.out).returncode, bad[:9])
+
+    def test_every_processor_types_dll_of_a_package_counts(self):
+        apk = os.path.join(self.eng, "two.apk")
+        with zipfile.ZipFile(apk, "w") as z:
+            z.writestr("assets/arm64/GodotSharp.dll", dll(ENGINE))
+            z.writestr("assets/x86_64/GodotSharp.dll", dll(STOCK))
+        r = self.check(apk)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("assets/x86_64/GodotSharp.dll is not the engine's", r.stderr)
+        self.assertNotIn("arm64", r.stderr)
 
     def test_a_client_on_an_engine_it_cannot_use_is_not_an_export(self):
         r, calls = self.export(0, game_rc=3)

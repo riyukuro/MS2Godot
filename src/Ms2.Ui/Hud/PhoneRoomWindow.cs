@@ -137,9 +137,10 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
             y += g;
             l.Parts.Add(Kit.Divider(0, y, w));
             y += M.S(3) + g;
-            int high = string.IsNullOrEmpty(tip) ? M.S(62) : M.Button, room = w - 2 * g - (high == M.Button ? high + g : 0);
-            l.Parts.Add(Kit.Text("head " + tab, T(Heads[tab]), M.Text(42), PhoneKit.Gold, g, y + high / 2, width: room));
-            if (high == M.Button) l.Parts.Add(Kit.Button("tip " + tab, new PhoneRect(w - high, y, high, high), "?", () => Say(tip)));
+            bool more = !string.IsNullOrEmpty(tip);
+            int high = more ? M.Button : Math.Max(M.S(62), PhoneKit.LinePitch(M.Text(42)));
+            l.Parts.Add(Kit.Text("head " + tab, T(Heads[tab]), M.Text(42), PhoneKit.Gold, g, y + high / 2, width: w - 2 * g - (more ? high + g : 0)));
+            if (more) l.Parts.Add(Kit.Button("tip " + tab, new PhoneRect(w - high, y, high, high), "?", () => Say(tip)));
             y += high;
         }
 
@@ -179,7 +180,7 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
             {
                 y += g;
                 var box = new PhoneRect(0, y, w, M.Button);
-                l.Parts.Add(Kit.Button("condition", box, PhoneMarkup.Text(T(need.Text)), () => Model.Condition(), need.Met == false ? PhoneLook.Yellow : PhoneLook.Grey));
+                l.Parts.Add(Kit.Button("condition", box, PhoneMarkup.Text(T(need.Text)), () => Model.Condition(), need.Met == false ? PhoneLook.Yellow : PhoneLook.Grey, size: M.Text(40)));
                 y += M.Button;
             }
         }
@@ -196,9 +197,9 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
                 y = Math.Max(y, from + line);
                 l.Parts.Add(Kit.Text("score " + n++, PhoneMarkup.Text(mission.Score ?? ""), size, PhoneKit.Gold, w - g, from + Math.Min(line, y - from) / 2, PhoneAlign.Right, room));
             }
-            Pair(l, "best", "$s_dungeon_room_high_score", b.Best, ref y, w);
+            // the rank is the best result's, as its sign beside the numbers on the desktop
+            Pair(l, "best", "$s_dungeon_room_high_score", string.IsNullOrEmpty(b.RankName) ? b.Best : b.RankName + "  " + b.Best, ref y, w);
             Pair(l, "season", "$s_dungeon_room_season_score", b.Season, ref y, w);
-            if (!string.IsNullOrEmpty(b.RankName)) Pair(l, "rank", null, b.RankName, ref y, w);
         }
         if (b.Tabs[4])
         {
@@ -211,36 +212,53 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
     PhonePart Star(PhoneRect box)
     {
         bool on = Board.Favourite;
-        var part = Kit.Button("favourite", box, on ? "★" : "☆", () => { if (Free(RoomAsk.Favourite)) Model.Favourite(); }, PhoneLook.Grey, Free(RoomAsk.Favourite) ? null : "");
+        var part = Kit.Button("favourite", box, on ? "★" : "☆", () => { if (Free(RoomAsk.Favourite)) Model.Favourite(); }, PhoneLook.Grey, Free(RoomAsk.Favourite) ? null : "", M.Big);
         part.Chosen = on;
         return part;
     }
 
-    /// <summary>A line that says more on a tap.</summary>
+    /// <summary>A text that says more on a tap, whole and in its own colours: over as many lines as it needs, each in the middle.</summary>
     void Told(PhoneList l, string name, string said, uint color, string tip, ref int y, int w)
     {
-        var part = Kit.Button(name, new PhoneRect(0, y, w, M.Button), null, () => Say(tip), PhoneLook.Cell);
-        Kit.Put(part, PhoneMarkup.Text(said), M.Text(38), color, w / 2, y + M.Button / 2, w - 2 * M.TextMargin, align: PhoneAlign.Middle);
+        int size = M.Text(38), pitch = PhoneKit.LinePitch(size);
+        var rows = new List<PhoneRun[]>();
+        foreach (var line in PhoneMarkup.Plain(said, color)) rows.AddRange(Kit.Wrap(line.Runs, size, w - 2 * M.TextMargin));
+        int high = Math.Max(M.Button, rows.Count * pitch + 2 * M.Gap);
+        double middle = y + (high - (rows.Count - 1) * pitch) / 2.0;
+        var part = Kit.Button(name, new PhoneRect(0, y, w, high), null, () => Say(tip), PhoneLook.Cell);
+        foreach (var row in rows)
+        {
+            var line = Kit.Line(name, row, size, 0, 0, pitch);
+            double end = 0;
+            foreach (var t in line.Texts) { var (from, to) = Kit.Font.Ink(t.Text, size); end = Math.Max(end, t.X + to - from); }
+            int off = (int)Math.Round((w - end) / 2);
+            foreach (var t in line.Texts) part.Texts.Add(t with { X = t.X + off, Y = (int)middle });
+            middle += pitch;
+        }
         l.Parts.Add(part);
-        y += M.Button;
+        y += high;
     }
 
-    /// <summary>A name on the left, its number on the right.</summary>
+    /// <summary>A name on the left, its number on the right; a number that has no room beside the name stands under it.</summary>
     void Pair(PhoneList l, string name, string key, string value, ref int y, int w)
     {
-        int line = M.Text(58), g = M.Gap;
-        if (key != null) l.Parts.Add(Kit.Text(name + " name", PhoneMarkup.Text(T(key)), M.Text(38), PhoneKit.Quiet, g, y + line / 2, width: w * 6 / 10 - g));
-        l.Parts.Add(Kit.Text(name, PhoneMarkup.Text(value ?? ""), M.Text(42), PhoneKit.Gold, w - g, y + line / 2, PhoneAlign.Right, w * 4 / 10 - g));
+        int line = M.Text(58), g = M.Gap, room = w - 2 * g;
+        string said = PhoneMarkup.Text(T(key)), number = PhoneMarkup.Text(value ?? "");
+        l.Parts.Add(Kit.Text(name + " name", said, M.Text(38), PhoneKit.Quiet, g, y + line / 2, width: room));
+        if (Kit.Width(said, M.Text(38)) + g + Kit.Width(number, M.Text(42)) > room) y += PhoneKit.LinePitch(M.Text(38));
+        l.Parts.Add(Kit.Text(name, number, M.Text(42), PhoneKit.Gold, w - g, y + line / 2, PhoneAlign.Right, room));
         y += line;
     }
 
     void Slots(PhoneList l, string name, int count, Func<int, string> binding, Func<int, bool> done, ref int y, int w)
     {
-        int cell = M.Hit(150), gap = M.CellGap, columns = Math.Max(1, (w + gap) / (cell + gap)), shown = 0;
+        // the ring around a reached one stays clear of the heading, of its neighbour's ring and of the edge
+        int cell = M.Hit(150), left = M.Gap, gap = M.Gap + M.Rim, columns = Math.Max(1, (w - 2 * left + gap) / (cell + gap)), shown = 0;
+        y += gap;
         for (int i = 0; i < count; i++)
         {
             if (binding(i) is not { } item) continue;
-            var box = new PhoneRect(shown % columns * (cell + gap), y + shown / columns * (cell + gap), cell, cell);
+            var box = new PhoneRect(left + shown % columns * (cell + gap), y + shown / columns * (cell + gap), cell, cell);
             shown++;
             void Details() => ShowDetails(item, box.Moved(l.View.X, l.View.Y - (int)l.Scroll.Offset));
             var slot = Kit.SlotAt(name, i, box, Details);
@@ -278,7 +296,7 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
         {
             y += g;
             int room = string.IsNullOrEmpty(tip) ? w : w - row - g;
-            l.Parts.Add(Kit.Button(name, new PhoneRect(0, y, room, row), PhoneMarkup.Text(T(label)), () => { if (Free(what)) act(); }, PhoneLook.Grey, Free(what) ? null : ""));
+            l.Parts.Add(Kit.Button(name, new PhoneRect(0, y, room, row), PhoneMarkup.Text(T(label)), () => { if (Free(what)) act(); }, PhoneLook.Grey, Free(what) ? null : "", M.Text(40)));
             if (room != w) l.Parts.Add(Kit.Button(name + " tip", new PhoneRect(w - row, y, row, row), "?", () => Say(tip)));
             y += row;
         }
@@ -289,9 +307,9 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
             if (Model.Words("m_seasonSummary") is { Length: > 0 } words) { y += g; Told(l, "summary tip", T("$s_dungeon_room_seasonRank_reward"), PhoneKit.White, words, ref y, w); y += g; }
         }
         Text(b.ClearCount, PhoneKit.White);
-        Text(b.EnterStatus, PhoneKit.White);
         if (!string.IsNullOrEmpty(b.Reward1)) { y += g; Reward(l, "reward 1", b.Reward1, b.RewardTip1, ref y, w); }
         if (!string.IsNullOrEmpty(b.Reward2) && b.SecondReward) { y += g; Reward(l, "reward 2", b.Reward2, b.RewardTip2, ref y, w); }
+        Text(b.EnterStatus, PhoneKit.White);       // the heading of the marks, as on the desktop
         if (b.Marks.Any(m => m != null))
         {
             y += g;
@@ -324,9 +342,7 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
     void Reward(PhoneList l, string name, string said, string tip, ref int y, int w)
     {
         if (!string.IsNullOrEmpty(tip)) { Told(l, name, said, PhoneKit.White, tip, ref y, w); return; }
-        int line = M.Text(58);
-        l.Parts.Add(Kit.Text(name, PhoneMarkup.Text(said), M.Text(38), PhoneKit.White, M.Gap, y + line / 2, width: w - 2 * M.Gap));
-        y += line;
+        foreach (var line in PhoneMarkup.Plain(said, PhoneKit.White)) y = Kit.Paragraph(l.Parts, name, line.Runs, M.Text(38), M.Gap, y, w - 2 * M.Gap);
     }
 
     /// <summary>The ways in, always in sight: alone and by the search above, with the party below.</summary>

@@ -1,4 +1,5 @@
 using Ms2.Ui.Pad;
+using Ms2.Ui.Touch;
 
 namespace Ms2.Ui.Hud;
 
@@ -136,34 +137,35 @@ public sealed class FinderLayout
 
 public enum FinderPart
 {
-    None, Panel, Bar, Close, ScrollUp, ScrollDown, ScrollThumb, ScrollTrack, LevelTab, EventTab, Level, Bookmark, Search, Match, CancelMatch, Setting,
+    None, Body, Bar, Close, Up, Down, Thumb, Track, LevelTab, EventTab, Level, Bookmark, Search, Match, CancelMatch, Setting,
     Detail, Info, Slot, Lobby, Tile,
 }
 
-/// <summary>The dungeon finder on the desktop: hits, presses and the scroll bar.</summary>
+/// <summary>The dungeon finder on the desktop: its places, presses and the scroll bar.</summary>
 public sealed class FinderWindow : PlainWindow<FinderModel>
 {
-    public const double Width = 1375.1, Height = 1035.9, ListX = 11;
-    /// <summary>The picture beside the title stands out above the window, and the window is placed with it.</summary>
-    public const double PlacedHeight = 1044.9;
-    const double BarX = 1337, BarWidth = 24, BarArrow = 25;
+    public const double W = 1375.1, H = 1035.9, ListX = 11, ListWidth = 1325.1;
+    /// <summary>The picture beside the title stands out above the window, which the movie counts for its place.</summary>
+    public const double SignHeight = 9;
+    const double BarX = 1337, BarWide = 22, BarArrow = 25;
 
     static readonly ChatRect CloseBox = new(1336, 16, 26, 27), LevelTabBox = new(11, 177, 288, 52), EventTabBox = new(299, 177, 273, 46),
         BookmarkBox = new(1261, 187, 100, 31), SearchBox = new(133, 88, 244, 70), MatchBox = new(377, 88, 243, 70), SettingBox = new(620, 88, 70, 72),
-        DetailBox = new(1331, 76, 20.8, 21.6), InfoBox = new(904, 77, 22, 22), SlotPlace = new(1116, 90, 60, 60);
+        DetailBox = new(1331, 76, 20.8, 21.6);
+    public static readonly ChatRect SlotBox = new(1116, 90, 60, 60), InfoBox = new(904, 77, 22, 22);
 
-    public readonly FinderLayout Layout = new();
-    readonly List<object> rooms = new();
+    readonly FinderLayout layout = new();
+    readonly List<FinderRoom> rooms = new();
     int lit;
 
-    /// <summary>Whether the reward box has its info sign: the global version's file makes it too small to see.</summary>
+    /// <summary>Whether the reward box has its info sign; an older file may make it too small to see.</summary>
     public readonly bool HasInfo;
 
-    public FinderWindow(FinderModel model = null, bool info = true) : base(model, new ListScroll())
+    public FinderWindow(FinderModel model = null, bool info = true) : base(model, 1)
     {
         HasInfo = info;
-        LayOut(true);
-        lit = FirstMedium();
+        Model.Above = SignHeight;
+        LayOut();
     }
 
     /// <summary>The first tile under the recommended ones: the movie has it selected in a new list.</summary>
@@ -193,79 +195,67 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
     public double ListTop => LevelTab ? 412 : 230;
     public double ListView => LevelTab ? 608 : 793;
     /// <summary>The room the tile with this number shows, null outside the list.</summary>
-    public FinderRoom RoomOf(int index) => index >= 0 && index < rooms.Count ? (FinderRoom)rooms[index] : null;
+    public FinderRoom RoomOf(int index) => index >= 0 && index < rooms.Count ? rooms[index] : null;
     public static ChatRect LevelBox(int i) => new(234.5 + 233 * i, 268, 208, 141);
     public static ChatRect LobbyBox(double headerY) => new(ListX + 1245, headerY + 4, 70, 31);
 
-    public override (double Width, double Height) Extent => (Width, Height);
-    public override (double Width, double Height) BarExtent => (1375, 55);
+    public override double Width => W;
+    public override double Height => H;
+    public override double BarHeight => 55;
 
-    void LayOut(bool fromTop)
+    /// <summary>The list's steps: each takes one row of tiles away (<see cref="FinderLayout"/>), so the list itself has no rows.</summary>
+    public ListScroll Scroll => Lists[0].Bar;
+    /// <summary>The headings and tiles as they stand now.</summary>
+    public FinderLayout Layout { get { _ = Places; return layout; } }
+
+    /// <summary>A new list starts from its top.</summary>
+    void LayOut()
     {
         rooms.Clear();
         foreach (var g in Model.Groups) rooms.AddRange(g.Rooms);
-        Layout.Measure(Model.Groups, ListView);
+        lit = FirstMedium();
+        layout.Measure(Model.Groups, ListView);
         double track = LevelTab ? 557 : 741;
+        Lists[0].Place(ListX, ListTop, ListWidth, ListView);
+        Lists[0].SetRows(0, 1);
         // A press beside the thumb goes one row on, and the thumb is always half the track.
-        Scroll.Place(BarX, LevelTab ? 413 : 232, BarWidth, BarArrow, track);
+        Scroll.Place(BarX, LevelTab ? 413 : 232, BarWide, BarArrow, track);
         (Scroll.MinThumb, Scroll.MaxThumb) = (track / 2, track / 2);
-        Scroll.SetRows(Layout.Last + 1, 1);
-        if (fromTop) Scroll.MoveTo(0);
-        Layout.Lay(Model.Groups, Scroll.First, ListX, ListTop, ListView);
+        Scroll.SetRows(layout.Last + 1, 1);
     }
 
-    protected override void Refreshed(PlainDirty what)
+    protected override void Refreshed(PlainDirty what) { if ((what & PlainDirty.Rows) != 0) LayOut(); }
+
+    protected override void Lay(PlaceList into)
     {
-        if ((what & PlainDirty.Rows) != 0) { LayOut(true); lit = FirstMedium(); }
-        if ((what & (PlainDirty.Rows | PlainDirty.Values)) != 0) HoverAgain();
-    }
-
-    protected override void ScrollMoved() => Layout.Lay(Model.Groups, Scroll.First, ListX, ListTop, ListView);
-
-    protected override bool OnRows(double x, double y) => x >= ListX && x < Width - 10 && y >= ListTop && y < ListTop + ListView;
-    protected override double RowStep => FinderLayout.RowHeight;
-
-    static PlainHit At(FinderPart part, int index = 0) => new((int)part, index);
-
-    public override PlainHit HitTest(double x, double y)
-    {
-        if (x < 0 || y < 0 || x >= Width || y >= Height) return default;
-        if (CloseBox.Has(x, y)) return At(FinderPart.Close);
-        if (y < BarExtent.Height) return At(FinderPart.Bar);
-        if (LevelTabBox.Has(x, y)) return At(FinderPart.LevelTab);
-        if (EventTabBox.Has(x, y)) return At(FinderPart.EventTab);
-        if (BookmarkBox.Has(x, y)) return At(FinderPart.Bookmark);
-        if (SearchBox.Has(x, y)) return At(FinderPart.Search);
-        if (MatchBox.Has(x, y)) return At(MatchPart);
-        if (SettingBox.Has(x, y)) return At(FinderPart.Setting);
-        if (DetailBox.Has(x, y)) return At(FinderPart.Detail);
-        if (HasInfo && InfoBox.Has(x, y)) return At(FinderPart.Info);
-        if (SlotPlace.Has(x, y)) return At(FinderPart.Slot);
-        if (LevelTab)
-            for (int i = 0; i < Model.Levels.Count; i++) if (LevelBox(i).Has(x, y)) return At(FinderPart.Level, i);
-        if (BarPartAt(x, y) is var bar && bar != 0) return new(bar, 0);
-        if (y < ListTop || y >= ListTop + ListView) return At(FinderPart.Panel);
-        foreach (var t in Layout.Tiles) if (t.Box.Has(x, y)) return At(FinderPart.Tile, t.Index);
-        foreach (var h in Layout.Headers) if (Model.Groups[h.Group].HasLobby && LobbyBox(h.Y).Has(x, y)) return At(FinderPart.Lobby, h.Group);
-        return At(FinderPart.Panel);
+        var m = Model;
+        void Add(FinderPart part, in ChatRect box, int index = 0, bool off = false, long thing = 0, FingerHit finger = FingerHit.Target, bool pad = true) =>
+            Put(into, (int)part, index, box, off, thing, finger, pad);
+        into.Begin();
+        Add(FinderPart.Search, SearchBox, off: !m.SearchEnabled);
+        // the start of a search and a lobby go out at once: a finger has to hit them itself
+        Add(MatchPart, MatchBox, off: !m.FindEnabled || m.MatchWaits, finger: FingerHit.Risky);
+        Add(FinderPart.Setting, SettingBox, off: !m.FindEnabled);
+        if (HasInfo) Add(FinderPart.Info, InfoBox, pad: false);
+        Add(FinderPart.Slot, SlotBox, off: m.Reward.Binding.Length == 0);
+        Add(FinderPart.Detail, DetailBox);
+        Add(FinderPart.LevelTab, LevelTabBox);
+        Add(FinderPart.EventTab, EventTabBox);
+        Add(FinderPart.Bookmark, BookmarkBox);
+        if (LevelTab) for (int i = 0; i < m.Levels.Count; i++) Add(FinderPart.Level, LevelBox(i), i);
+        layout.Lay(m.Groups, Scroll.First, ListX, ListTop, ListView);
+        into.Begin(0);
+        foreach (var h in layout.Headers)
+            if (m.Groups[h.Group] is { HasLobby: true } g) Add(FinderPart.Lobby, LobbyBox(h.Y), h.Group, m.LobbyWaits, g.GroupType, FingerHit.Risky);
+        foreach (var t in layout.Tiles) Add(FinderPart.Tile, t.Box, t.Index, thing: rooms[t.Index].Id);
+        into.Begin();
+        Add(FinderPart.Close, CloseBox);
     }
 
     /// <summary>One place, two buttons: the search is started or given up.</summary>
     public FinderPart MatchPart => Model.Matching ? FinderPart.CancelMatch : FinderPart.Match;
 
-    protected override bool TakesOwn(PlainHit hit) => (FinderPart)hit.Part switch
-    {
-        FinderPart.Search => Model.SearchEnabled,
-        FinderPart.Match or FinderPart.CancelMatch => hit.Part == (int)MatchPart && Model.FindEnabled && !Model.MatchWaits,
-        FinderPart.Setting => Model.FindEnabled,
-        FinderPart.Level => LevelTab && hit.Index < Model.Levels.Count,
-        FinderPart.Slot => Model.Reward.Binding.Length > 0,
-        FinderPart.Lobby => hit.Index < Model.Groups.Count && Model.Groups[hit.Index].HasLobby && !Model.LobbyWaits,
-        FinderPart.Tile => RoomOf(hit.Index) != null,
-        _ => true,
-    };
-
-    protected override bool Chosen(PlainHit hit) => (FinderPart)hit.Part switch
+    public override bool Chosen(PlaceHit hit) => (FinderPart)hit.Part switch
     {
         FinderPart.LevelTab => LevelTab,
         FinderPart.EventTab => !LevelTab,
@@ -274,15 +264,7 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
         _ => false,
     };
 
-    /// <summary>What a press is for: it does nothing when another room or group stands there on the release.</summary>
-    protected override object For(PlainHit hit) => (FinderPart)hit.Part switch
-    {
-        FinderPart.Tile => RoomOf(hit.Index),
-        FinderPart.Lobby => hit.Index < Model.Groups.Count ? Model.Groups[hit.Index] : null,
-        _ => null,
-    };
-
-    protected override void Click(PlainHit hit)
+    protected override void Click(PlaceHit hit, bool shift)
     {
         switch ((FinderPart)hit.Part)
         {
@@ -296,42 +278,22 @@ public sealed class FinderWindow : PlainWindow<FinderModel>
             case FinderPart.Setting: Model.Setting(); break;
             case FinderPart.Detail: Model.Detail(); break;
             case FinderPart.Lobby: Model.AskLobby((int)Model.Groups[hit.Index].GroupType); break;
-            case FinderPart.Tile: if (!Recommended(hit.Index)) { lit = hit.Index; Mark(PlainDirty.Look); } Model.OpenRoom(RoomOf(hit.Index).Id); break;
+            case FinderPart.Tile: if (!Recommended(hit.Index)) { lit = hit.Index; Mark(PlacedMarks.States); } Model.OpenRoom(RoomOf(hit.Index).Id); break;
         }
     }
 
-    public static ChatRect SlotBox => SlotPlace;
-    public override string SlotOf(PlainHit hit) => hit.Part == (int)FinderPart.Slot && Model.Reward.Binding.Length > 0 ? Model.Reward.Binding : null;
+    public override string SlotOf(PlaceHit hit) => hit.Part == (int)FinderPart.Slot && Model.Reward.Binding.Length > 0 ? Model.Reward.Binding : null;
 
-    static readonly PressSounds PartSounds = PressSounds.Of((FinderPart.None, "no part"), (FinderPart.Panel, "the window's picture"),
-        (FinderPart.Bar, "the window follows the mouse"), (FinderPart.ScrollUp, "scroll bar"), (FinderPart.ScrollDown, "scroll bar"),
-        (FinderPart.ScrollThumb, "scroll bar"), (FinderPart.ScrollTrack, "scroll bar"), (FinderPart.Slot, "shows its item only"));
-    public override PressSounds Sounds => PartSounds;
+    static readonly PressSounds sounds = PressSounds.Of((FinderPart.None, "no part"), (FinderPart.Body, "the window's picture"),
+        (FinderPart.Bar, "the window follows the mouse"), (FinderPart.Up, "scroll bar"), (FinderPart.Down, "scroll bar"),
+        (FinderPart.Thumb, "scroll bar"), (FinderPart.Track, "scroll bar"), (FinderPart.Slot, "shows its item only"));
+    public override PressSounds Sounds => sounds;
 
-    public override void PadPlaces(PadParts into)
-    {
-        into.Begin(Scroll.First > 0, Scroll.First < Scroll.Last);
-        void Add(FinderPart part, ChatRect b, int index = 0) => into.Add(part, index, b.X, b.Y, b.W, b.H);
-        Add(FinderPart.Close, CloseBox);
-        Add(FinderPart.Search, SearchBox);
-        Add(MatchPart, MatchBox);
-        Add(FinderPart.Setting, SettingBox);
-        if (Model.Reward.Binding.Length > 0) Add(FinderPart.Slot, SlotPlace);
-        Add(FinderPart.Detail, DetailBox);
-        Add(FinderPart.LevelTab, LevelTabBox);
-        Add(FinderPart.EventTab, EventTabBox);
-        Add(FinderPart.Bookmark, BookmarkBox);
-        if (LevelTab) for (int i = 0; i < Model.Levels.Count; i++) Add(FinderPart.Level, LevelBox(i), i);
-        foreach (var h in Layout.Headers) if (Model.Groups[h.Group].HasLobby) Add(FinderPart.Lobby, LobbyBox(h.Y), h.Group);
-        foreach (var t in Layout.Tiles) Add(FinderPart.Tile, t.Box with { H = Math.Min(t.Box.H, ListTop + ListView - t.Box.Y) }, t.Index);
-    }
-    public override PlainHit PadFirst => Layout.Tiles.Count > 0 ? At(FinderPart.Tile, Layout.Tiles[0].Index) : At(FinderPart.Close);
+    public override (int Part, int Index) PadFirst => Layout.Tiles.Count > 0 ? ((int)FinderPart.Tile, layout.Tiles[0].Index) : (WindowPart.Close, 0);
 }
 
 public sealed class FinderWindowHost(DungeonControlCenterController controller, FinderModel model = null, bool info = true)
     : PlainWindowHost<FinderWindow, FinderModel>(controller, new(model, info))
 {
-    protected override ChatRect SlotBox(PlainHit hit) => FinderWindow.SlotBox;
-    /// <summary>The start of a search and a lobby go out at once.</summary>
-    protected override bool Risky(PlainHit hit) => (FinderPart)hit.Part is FinderPart.Match or FinderPart.CancelMatch or FinderPart.Lobby;
+    protected override double FingerRow(int list) => FinderLayout.RowHeight;
 }

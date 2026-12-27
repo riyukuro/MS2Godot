@@ -24,12 +24,12 @@ public sealed class PhonePopupRewardWindow : PhonePlainWindow<PopupRewardModel>
     protected override void Build(PhoneArea area)
     {
         if (area == counts) Counts(area, ContentOf(area));
-        else if (area == steps) Steps(area, ContentOf(area));
+        else if (area == steps) Steps(area, WholeOf(area));
     }
 
     void Counts(PhoneArea area, PhoneRect c)
     {
-        int foot = Model.ResetVisible ? M.Foot + M.Gap : 0, middle = c.X + c.W / 2;
+        int middle = c.X + c.W / 2;
         var (head, size) = Kit.Fit(PhoneMarkup.Text(T("$s_dungeon_popup_reward_count")), M.Text(40), c.W, c.H, 3);
         int pitch = PhoneKit.LinePitch(size), y = c.Y + pitch / 2;
         for (int i = 0; i < head.Length; i++, y += pitch)
@@ -40,9 +40,9 @@ public sealed class PhonePopupRewardWindow : PhonePlainWindow<PopupRewardModel>
         if (Model.DailyVisible)
             area.Parts.Add(Kit.Text("daily", PhoneMarkup.Text(Model.Daily), M.Text(40), PhoneKit.White, middle,
                 y + line / 2 + M.Gap + PhoneKit.LinePitch(M.Text(40)) / 2, PhoneAlign.Middle, c.W));
-        if (foot > 0)
-            area.Parts.Add(Kit.Button("reset", new PhoneRect(c.X, c.Bottom - M.Foot, c.W, M.Foot), PhoneMarkup.Text(T("$s_dungeon_popup_reward_reset")), Model.AskReset,
-                why: Model.ResetEnabled ? null : ""));
+        if (Model.ResetVisible)
+            area.Parts.Add(Kit.Button("reset", FootOf(area), PhoneMarkup.Text(T("$s_dungeon_popup_reward_reset")), Model.AskReset,
+                why: Model.ResetEnabled ? null : "", size: M.Text(40)));
     }
 
     void Steps(PhoneArea area, PhoneRect c)

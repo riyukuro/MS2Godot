@@ -122,6 +122,51 @@ public class PopupRewardWindowTests
     }
 
     [Test, GameData]
+    public void TheCountsBeginAgainAtTheirResetAndFollowAClear()
+    {
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone, 3);
+            long now = Now;
+            k.Env.ServerTime = k.Env.Records.ServerTime = () => now;
+            string three = k.B.Model.Weekly;
+            Weekly(k.Env.Records, 5);
+            k.B.C.OnRewardPacket(6);
+            Assert.That(k.B.Model.Weekly, Is.Not.EqualTo(three), "a clear while it is open");
+            string five = k.B.Model.Weekly;
+            now += 99_999;
+            k.B.C.Tick();
+            Assert.That(k.B.Model.Weekly, Is.EqualTo(five));
+            now++;
+            k.B.C.Tick();
+            Assert.That(k.B.Model.Weekly, Is.EqualTo(Make(phone).B.Model.Weekly), "the week is over");
+        }
+    }
+
+    [Test, GameData]
+    public void AResetTheServerNeverAnswersIsGivenUpAfterAWhile()
+    {
+        foreach (bool phone in Forms)
+        {
+            var k = Make(phone);
+            long now = 1000;
+            k.Env.Waiting.Now = () => now;
+            k.Reset();
+            k.Answer(0);
+            now += 4900;
+            k.B.C.Tick();
+            Assert.That(k.B.Model.ResetEnabled, Is.False, "still waiting");
+            now += 200;
+            k.B.C.Tick();
+            Assert.That(k.B.Model.ResetEnabled, Is.True, "given up");
+            k.B.Settle();
+            k.Reset();
+            k.Answer(0);
+            Assert.That(k.Sent, Has.Count.EqualTo(2));
+        }
+    }
+
+    [Test, GameData]
     public void ItClosesWithItsQuestionOpenOrItsRequestOut()
     {
         foreach (bool phone in Forms)
@@ -150,6 +195,19 @@ public class PopupRewardWindowTests
             if (phone) Assert.That(k.B.Find("reset"), Is.Null);
             else { k.Reset(); Assert.That(k.Boxes, Is.Empty); }
         }
+    }
+
+    /// <summary>The button stands at the foot of its area as on every page, and the steps in the middle of theirs.</summary>
+    [Test, GameData]
+    public void ThePagesButtonIsAtTheFootAndTheStepsInTheMiddle()
+    {
+        var page = Make(true).B.Phone;
+        int gap = page.Kit.M.Gap;
+        var left = page.Areas.Single(static a => a.Parts.Any(static p => p.Name == "reset"));
+        Assert.That(left.Box.Bottom - left.Parts.Single(static p => p.Name == "reset").Box.Bottom, Is.EqualTo(gap));
+        var right = page.Areas.Single(static a => a.List?.Parts.Count > 0);
+        var (view, first, last) = (right.List.View, right.List.Parts.Min(static p => p.Box.Y), right.List.Parts.Max(static p => p.Box.Bottom));
+        Assert.That(view.Y + (first + last) / 2.0, Is.EqualTo(right.Box.Y + right.Box.H / 2.0).Within(2 * gap));
     }
 
     [Test, GameData]
@@ -189,4 +247,7 @@ public class PopupRewardWindowTests
         Assert.That(k.B.Model.StepBack(), Is.True, "Back closes the details first");
         Assert.That(k.B.C.IsClosed, Is.False);
     }
+
+    [Test, GameData]
+    public void TheWindowIsWholeOnEveryStage() => Make(false).B.StaysWhole();
 }

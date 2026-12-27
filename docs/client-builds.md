@@ -120,6 +120,11 @@ One build runs at a time. A newer push replaces an older one that is still waiti
    compiled apart, the game's methods that read fields of its large node classes are rejected at load and compiled
    by the JIT, and the framework generics the libraries use (such as `Dictionary<int, long>`) are compiled by the
    JIT at their first call.
+   `GodotSharp.dll` is the engine release's own (`GodotSharp/Api/Release` in the engine folder), not the stock NuGet
+   package's: some engine patches have a half in C#. `export.sh` hands it to the build as `MS2_GODOTSHARP`
+   (`engine/godotsharp.targets`), and `tools/release/godotsharp-check.py` compares the module id of the shipped file with
+   it; the export fails when they differ. A build without `MS2_GODOTSHARP` (a plain `dotnet build`, a stock editor) takes
+   the stock package and runs too.
 4. `tools/release/package.py <platform> <export dir> <dist dir> <short commit>` makes the archive. It adds
    `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt`, `README.txt`, `nifxml/` (niftools `nif.xml` and its GPL-3.0 `LICENSE`),
    `denoiser-setup/`, and on Linux `webview/` when built. `README.txt` names the web pages setup script only when

@@ -340,12 +340,15 @@ src/Ms2.Ui/Hud/PartyVoteUi.cs	owner	1	masked where it is drawn: the line puts Sh
 src/Ms2.Ui/Hud/PcBangDialogController.cs	target	-	game data
 src/Ms2.Ui/Hud/PetSystemDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/PetSystemDialogController.cs	t.Name	-	game data
+src/Ms2.Ui/Hud/PhoneAchieveWindow.cs	need.Name	-	game data
+src/Ms2.Ui/Hud/PhoneAchieveWindow.cs	r.Name	-	game data
 src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	Worn.Name	2	the own name as the character window's controller hands it over, already the shown one
 src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	data.TryGetValue("tooltip", out object name) ? name : null	-	game data
 src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	data.TryGetValue("tooltip", out name) ? name : null	-	game data
 src/Ms2.Ui/Hud/PhoneBagWindow.Actions.cs	p.Name	-	game data
 src/Ms2.Ui/Hud/PhoneBagWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneBoardWindow.cs	name ?? ""	-	game data
+src/Ms2.Ui/Hud/PhoneCharacterAbilityWindow.cs	kind.Name	-	game data
 src/Ms2.Ui/Hud/PhoneChat.cs	[g.Header.Name]	2	masked where it is drawn: the value is the shown name, the controller finds the real one
 src/Ms2.Ui/Hud/PhoneChat.cs	group.Member(index).Name	1	masked where it is drawn: the value is the shown name, the controller finds the real one
 src/Ms2.Ui/Hud/PhoneChatPage.cs	name	1	not drawn: the name of a callback of the window
@@ -369,6 +372,8 @@ src/Ms2.Ui/Hud/PhoneMailWindow.cs	card.Groom + " & " + card.Bride	1	masked where
 src/Ms2.Ui/Hud/PhoneMailWindow.cs	open.Sender	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhoneMailWindow.cs	r.Sender	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhoneMapWindow.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneMasteryWindow.cs	places[i].Name	-	game data
+src/Ms2.Ui/Hud/PhoneMasteryWindow.cs	r.Name	-	game data
 src/Ms2.Ui/Hud/PhoneMergeWindow.cs	a.Name + " heading"	-	game data
 src/Ms2.Ui/Hud/PhoneMergeWindow.cs	card.Name	-	game data
 src/Ms2.Ui/Hud/PhoneOptionWindow.cs	name	1	not a name of a player: the name of a drawn part
@@ -382,6 +387,9 @@ src/Ms2.Ui/Hud/PhoneMarketWindow.cs	MarketField.Name	3	not a name: the field an 
 src/Ms2.Ui/Hud/PhonePartyRegisterWindow.cs	name	1	not a name: the label of a line
 src/Ms2.Ui/Hud/PhonePartySearchWindow.cs	r.Leader	1	masked where it is made: the value is the shown name
 src/Ms2.Ui/Hud/PhonePlayerTradeWindow.cs	tip.TryGetValue("tooltip", out object name) ? name : null	-	game data
+src/Ms2.Ui/Hud/PhoneProgressWindow.cs	"far " + name	1	not drawn: the part's own name
+src/Ms2.Ui/Hud/PhoneProgressWindow.cs	links[i].Name	-	game data
+src/Ms2.Ui/Hud/PhoneProgressWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneQuestWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneRevivalWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneRoomWindow.cs	name + " name"	1	names of the page's parts
@@ -396,6 +404,7 @@ src/Ms2.Ui/Hud/PhoneScrollWindow.cs	name + " name " + l	1	a part's name
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	name ?? ""	-	game data
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	name + " count"	-	game data
 src/Ms2.Ui/Hud/PhotoStudioMenuDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/Placed/PlacedWindowHost.cs	name	1	not drawn: the text field's own name
 src/Ms2.Ui/Hud/PlayInstrumentDialogController.cs	target	-	game data
 src/Ms2.Ui/Hud/PlayInstrumentDialogController.cs	writer	1	masked where it is drawn: the value is the shown name
 src/Ms2.Ui/Hud/PopupMenuController.cs	MenuKind == PetMenuKind ? t.Name : MenuName(t.Name)	1	masked where it is drawn: MenuName puts the label on a player's name

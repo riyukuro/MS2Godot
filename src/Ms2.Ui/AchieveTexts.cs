@@ -24,7 +24,15 @@ public sealed class AchieveTexts
     /// (LoadSpecialReward, :854).</summary>
     public sealed record SpecialReward(string SpecialDesc, string NotifyIcon, string NotifyString);
 
-    readonly Dictionary<int, Desc> descs;
+    // a row as the file has it; its words are replaced when it is first asked for, since the replacing of all rows is most of the read
+    // and a session shows a few of them
+    sealed class Row(Desc raw, Func<string, string> objectWords, Func<string, string> boldWords)
+    {
+        Desc made;
+        public Desc Made => made ??= new(raw.Id, boldWords(raw.Text), objectWords(raw.Complete), boldWords(raw.ManualDesc), objectWords(raw.ManualComplete));
+    }
+
+    readonly Dictionary<int, Row> descs;
     readonly Dictionary<ulong, SpecialReward> specials;
 
     /// <summary>GetAchieveData.</summary>
@@ -46,9 +54,12 @@ public sealed class AchieveTexts
     /// <summary>CItemDataTable::GetPaletteColors (itemdatatable.cpp:820): a palette's colours in file order.</summary>
     public Func<int, IReadOnlyList<ColorPaletteTable.Color>> PaletteColors = _ => Array.Empty<ColorPaletteTable.Color>();
 
-    public AchieveTexts(Dictionary<int, Desc> descs, Dictionary<ulong, SpecialReward> specials)
+    public AchieveTexts(Dictionary<int, Desc> descs, Dictionary<ulong, SpecialReward> specials) : this(descs, specials, static s => s, static s => s) { }
+
+    /// <summary>Rows whose words are not replaced yet.</summary>
+    AchieveTexts(Dictionary<int, Desc> raw, Dictionary<ulong, SpecialReward> specials, Func<string, string> objectWords, Func<string, string> boldWords)
     {
-        this.descs = descs;
+        descs = raw.ToDictionary(d => d.Key, d => new Row(d.Value, objectWords, boldWords));
         this.specials = specials;
     }
 
@@ -67,8 +78,8 @@ public sealed class AchieveTexts
             foreach (var e in FeatureElements.Collect(packs, root, "achieve", "id"))
             {
                 int id = ReservedWords.Atoi((string)e.Attribute("id") ?? "");
-                descs[id] = new Desc(id, boldWords((string)e.Attribute("desc") ?? ""), objectWords((string)e.Attribute("complete") ?? ""),
-                    boldWords((string)e.Attribute("manualDesc") ?? ""), objectWords((string)e.Attribute("manualComplete") ?? ""));
+                descs[id] = new Desc(id, (string)e.Attribute("desc") ?? "", (string)e.Attribute("complete") ?? "",
+                    (string)e.Attribute("manualDesc") ?? "", (string)e.Attribute("manualComplete") ?? "");
             }
         if (packs != null && Root(packs, langs, "achievespecialrewarddescription.xml") is { } sroot)
             foreach (var e in sroot.Elements("achieve"))
@@ -78,7 +89,7 @@ public sealed class AchieveTexts
                 specials[Key((int)id, grade)] = new SpecialReward(objectWords((string)e.Attribute("specialDesc") ?? ""),
                     (string)e.Attribute("specialNotifyIcon") ?? "", objectWords((string)e.Attribute("specialNotifyString") ?? ""));
             }
-        return new AchieveTexts(descs, specials);
+        return new AchieveTexts(descs, specials, objectWords, boldWords);
     }
 
     static XElement Root(PackSet packs, string[] langs, string file)
@@ -101,7 +112,7 @@ public sealed class AchieveTexts
     static ulong Key(int id, int grade) => (ulong)(uint)id << 32 | (ulong)(long)grade;
 
     /// <summary>CAchieveUIData::Find (@0x14093b8c0).</summary>
-    public Desc FindDesc(int id) => descs.TryGetValue(id, out var d) ? d : null;
+    public Desc FindDesc(int id) => descs.TryGetValue(id, out var d) ? d.Made : null;
 
     /// <summary>FindSpecialReward (@0x14093e3e0).</summary>
     public SpecialReward FindSpecialReward(int id, int grade) => specials.TryGetValue(Key(id, grade), out var s) ? s : null;

@@ -33,10 +33,10 @@ public sealed class PhoneBossRewardWindow : PhonePlainWindow<BossRewardModel>
                 p.Icons.Add(new PhoneIcon(Model.Portrait, p.Box));
                 area.Parts.Add(p);
             }
-            var (rows, size) = Kit.Fit(PhoneMarkup.Text(Model.Title), M.Text(44), c.W, c.Bottom - (c.Y + high + 2 * M.Gap), Math.Min(3, lines));
+            var (rows, size) = Kit.Fit(PhoneMarkup.Text(Model.Title), M.Text(44), c.W - 2 * M.Gap, c.Bottom - (c.Y + high + 2 * M.Gap), Math.Min(3, lines));
             int pitch = PhoneKit.LinePitch(size);
             for (int i = 0; i < rows.Length; i++)
-                area.Parts.Add(Kit.Text("name " + i, rows[i], size, PhoneKit.Gold, c.X + c.W / 2, c.Y + high + 2 * M.Gap + pitch * i + pitch / 2, PhoneAlign.Middle, c.W));
+                area.Parts.Add(Kit.Text("name " + i, rows[i], size, PhoneKit.Gold, c.X + c.W / 2, c.Y + high + 2 * M.Gap + pitch * i + pitch / 2, PhoneAlign.Middle, c.W - 2 * M.Gap));
         }
         else if (area == items)
         {

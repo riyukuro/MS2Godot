@@ -44,14 +44,21 @@ public partial class HudScene
             if (DungeonSearchOpen) dungeonSearch.OnResetRefused();
             if (DungeonPopupRewardOpen) dungeonPopupReward.OnResetRefused();
         };
+        Action<DungeonMatchError> matchRefused = _ => { if (DungeonControlCenterOpen) dungeonControlCenter.OnMatchRefused(); };
+        Action<int, int> roomRefused = (_, _) => { if (DungeonControlCenterOpen) dungeonControlCenter.OnRoomRefused(); };
         var book = partyBook;
         if (book != null) book.Applied += applied;
+        if (live != null) { live.DungeonMatchErrorReceived += matchRefused; live.RoomDungeonErrorReceived += roomRefused; }
         if (live != null) live.DungeonResetRefused += resetRefused;
         if (live != null) live.DungeonRoomPacket += roomPacket;
         unwatchDungeonControlCenter = () =>
         {
             if (book != null) book.Applied -= applied;
-            if (live != null) { live.DungeonRoomPacket -= roomPacket; live.DungeonResetRefused -= resetRefused; }
+            if (live != null) 
+            {
+                live.DungeonRoomPacket -= roomPacket; live.DungeonResetRefused -= resetRefused;
+                live.DungeonMatchErrorReceived -= matchRefused; live.RoomDungeonErrorReceived -= roomRefused;
+            }
             if (DungeonControlCenterOpen) dungeonControlCenter.Close();
             if (DungeonSearchOpen) dungeonSearch.Close();
             if (DungeonSearchSelectOpen) dungeonSearchSelect.Close();

@@ -8,7 +8,7 @@ namespace Ms2Godot.Ui.Native;
 /// <summary>The weekly reward's detail window (uidungeonpopuprewarddialog): the counts on the left, the gauge with its steps and their
 /// items, and the button that starts the week's count again. A version's picture says where the parts are and whether it has the block
 /// with the counts.</summary>
-public sealed partial class PopupRewardCanvas : PlainCanvas
+public sealed partial class PopupRewardCanvas : PlacedCanvas
 {
     public const string Movie = "uidungeonpopuprewarddialog";
     const string Dialog = "UIDungeonPopupRewardDialog", United = Dialog + "/m_unitedReward", GaugeBar = United + "/m_gauge";
@@ -22,9 +22,7 @@ public sealed partial class PopupRewardCanvas : PlainCanvas
     readonly PopupRewardWindowHost host;
     public PopupRewardWindow Window => win;
     readonly Vector2 dialogAt, unitedAt;
-    DrawLayer back, gauge, grounds, counts, checks;
-    Part reset, info;
-    int slots;
+    DrawLayer gauge, grounds;
 
     public PopupRewardCanvas(PopupRewardWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
         : base(Movie, host, host.Window, assets, art, image, missing)
@@ -37,10 +35,11 @@ public sealed partial class PopupRewardCanvas : PlainCanvas
 
     public static void Ask(NativePictures p)
     {
+        Rests(p, Exit);
         Own(p, Dialog); Own(p, United); p.Get(GaugeBar);
         Own(p, Item); p.Get(ItemGround); p.Get(Point); p.Get(Check);
         Own(p, Count); Rests(p, Reset); Rests(p, Info);
-        AskClose(p); AskSlots(p);
+        AskSlots(p); AskSlotLight(p);
     }
 
     /// <summary>The window's top left corner in the dialog's own places: the title bar's.</summary>
@@ -61,75 +60,54 @@ public sealed partial class PopupRewardCanvas : PlainCanvas
     }
 
     protected override bool Members(string binding, List<(string Name, object Value)> members) => host.Members(binding, members);
-    protected override (int, ChatRect) Lit => win.Hover is { Part: (int)PopupRewardPart.Slot } h && h.Index < win.Model.Steps.Count ? (h.Index, win.SlotBox(h.Index)) : (-1, default);
+    protected override bool HasLight => false;
+    protected override int? LitSlots => OnWindow;
 
     protected override void Make()
     {
-        (back, gauge, grounds) = (NewLayer(), NewLayer(), NewLayer());
-        slots = win.Model.Steps.Count;
-        MakeSlots(slots);
-        (checks, counts) = (NewLayer(), NewLayer());
-        reset = NewPart(Reset, 0, p =>
-        {
-            var (at, picture) = (At(win.At.Reset.X, win.At.Reset.Y), pics.Get(Reset, p.Frame));
-            DrawPicture(p.Layer, picture, at);
-            One(p.Layer, Named(picture, TextField), assets.Str("$s_dungeon_popup_reward_reset"), at);
-        });
-        info = NewPart(Info, 0, p => DrawPicture(p.Layer, pics.Get(Info, p.Frame), At(win.At.Info.X, win.At.Info.Y)));
-        MakeClose(win.At.Close.X, win.At.Close.Y);
+        base.Make();
+        (gauge, grounds) = (NewLayer(inside: Back), NewLayer(inside: Back));
+        DrawPicture(gauge, pics.Get(GaugeBar), Vector2.Zero);
     }
 
-    protected override void Fill()
+    protected override Face? FaceOf(in Place p) => (PopupRewardPart)p.Part switch
     {
-        var d = win.TakeDirty();
-        if (!Filled)
-        {
-            d = PlainDirty.All;
-            Ground(back, Dialog, dialogAt);
-            Ground(back, United, unitedAt);
-            DrawPicture(gauge, pics.Get(GaugeBar), Vector2.Zero);
-        }
+        PopupRewardPart.Close => new(Exit),
+        PopupRewardPart.Info => new(Info),
+        PopupRewardPart.Reset => new(Reset, "$s_dungeon_popup_reward_reset") { Grows = true },
+        _ => null,
+    };
+
+    protected override void DrawGround(DrawLayer back, DrawLayer front)
+    {
         var m = win.Model;
-        if ((d & (PlainDirty.Content | PlainDirty.Values)) != 0)
-        {
-            counts.Clear();
-            var lift = unitedAt - At(0, m.ResetVisible ? ResetLift : 0);
-            if (win.At.CountBlock)
-            {
-                var title = Field(United, WeeklyTitle);
-                Lines(counts, title, assets.Str(title.Initial), lift, middle: true);
-                DrawText(counts, Field(United, WeeklyText), m.Weekly, lift, middle: true);
-                if (m.DailyVisible) One(counts, United, DailyText, m.Daily, lift);
-            }
-            var bar = pics.TransformOf(United, "m_gauge") ?? Transform2D.Identity;
-            float unit = (pics.BoundsOf(United, "m_gauge")?.Size.X ?? 1) / Math.Max(0.001f, Math.Abs(bar.X.X));
-            Put(gauge, new Transform2D(new Vector2((float)m.Gauge / unit, 0), bar.Y, unitedAt + bar.Origin));
-        }
-        if ((d & PlainDirty.Rows) != 0) Steps(m);
-        if (m.ResetVisible) Show(reset, win.StateOf(new((int)PopupRewardPart.Reset))); else Hide(reset);
-        if (win.At.Info.W > 0) Show(info, win.StateOf(new((int)PopupRewardPart.Info))); else Hide(info);
-        ShowClose();
-        LightSlot();
+        Ground(back, Dialog, dialogAt);
+        Ground(back, United, unitedAt);
+        var bar = pics.TransformOf(United, "m_gauge") ?? Transform2D.Identity;
+        float unit = (pics.BoundsOf(United, "m_gauge")?.Size.X ?? 1) / Math.Max(0.001f, Math.Abs(bar.X.X));
+        Put(gauge, new Transform2D(new Vector2((float)m.Gauge / unit, 0), bar.Y, unitedAt + bar.Origin));
+        grounds.Clear();
+        for (int i = 0; i < m.Steps.Count; i++) Step(m.Steps[i], i, front);
+        if (!win.At.CountBlock) return;
+        // the counts alone make room for the button
+        var lift = unitedAt - At(0, m.ResetVisible ? ResetLift : 0);
+        var title = Field(United, WeeklyTitle);
+        Lines(front, title, assets.Str(title.Initial), unitedAt, middle: true);
+        DrawText(front, Field(United, WeeklyText), m.Weekly, lift, middle: true);
+        if (m.DailyVisible) One(front, United, DailyText, m.Daily, lift);
     }
 
-    void Steps(PopupRewardModel m)
+    void Step(in PopupRewardStep s, int i, DrawLayer front)
     {
-        grounds.Clear();
-        checks.Clear();
-        for (int i = 0; i < Math.Min(slots, m.Steps.Count); i++)
-        {
-            var s = m.Steps[i];
-            var at = unitedAt + At(s.X + PopupRewardPlaces.ClipX, PopupRewardPlaces.ClipY);
-            if (s.ShowBg) DrawPicture(grounds, pics.Get(ItemGround), at + Of("m_bg"));
-            Ground(grounds, Item, at);
-            if (s.Reached) DrawPicture(grounds, pics.Get(Point), at + Of("m_point"));
-            var box = win.SlotBox(i);
-            DrawPicture(grounds, EmptySlot(pics), At(box.X, box.Y));
-            SetSlot(i, s.Binding, box);
-            if (s.Reached) DrawPicture(checks, pics.Get(Check), at + Of("m_check"));
-            DrawPicture(checks, Own(pics, Count), at + Of("m_rewardCount"));
-            One(checks, Count, TextField, s.Count, at + Of("m_rewardCount"));
-        }
+        var at = unitedAt + At(s.X + PopupRewardPlaces.ClipX, PopupRewardPlaces.ClipY);
+        if (s.ShowBg) DrawPicture(grounds, pics.Get(ItemGround), at + Of("m_bg"));
+        Ground(grounds, Item, at);
+        if (s.Reached) DrawPicture(grounds, pics.Get(Point), at + Of("m_point"));
+        var box = win.SlotBox(i);
+        NamedSlot(null, At(box.X, box.Y), s.Binding, new((int)PopupRewardPart.Slot, i));
+        if (s.Reached) DrawPicture(front, pics.Get(Check), at + Of("m_check"));
+        DrawPicture(front, Own(pics, Count), at + Of("m_rewardCount"));
+        One(front, Count, TextField, s.Count, at + Of("m_rewardCount"));
     }
 
     Vector2 Of(string child) => pics.PlaceOf(Item, child) ?? Vector2.Zero;

@@ -31,7 +31,7 @@ public static class TouchDisplay
     static class Test
     {
         /// <summary>A screen density for tests at a desktop (MS2_TOUCH_DPI), 0 for the screen's own.</summary>
-        internal static readonly float Dpi =
+        internal static float Dpi =
             float.TryParse(TestHooks.Env(Hook.TOUCH_DPI), System.Globalization.CultureInfo.InvariantCulture, out float d) && d > 0f ? d : 0f;
 
         /// <summary>A safe area's insets for tests at a desktop (MS2_TOUCH_SAFE, "left,top,right,bottom" in window pixels).</summary>
@@ -49,6 +49,9 @@ public static class TouchDisplay
 
     /// <summary>The safe area's insets that a check changes while a window is open.</summary>
     internal static Vector4 TestSafe { get => Test.Safe; set => Test.Safe = value; }
+
+    /// <summary>The screen density of the phone a check goes on to in the same run.</summary>
+    internal static float TestDpi { set => Test.Dpi = value; }
 
     /// <summary>The height a check gives the phone's keyboard, in the viewport's units.</summary>
     public static float TestKeyboard;

@@ -12,10 +12,11 @@ using Ms2Godot.World;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Headless check (res://tests/instance_budget.tscn) of how many blocks of Godot's global shader-parameter buffer a field
-/// holds (InstanceUniformCensus): every geometry instance whose materials declare an instance uniform takes one, the buffer
-/// has room for InstanceUniformCensus.BufferBlocks, and past that Godot prints "Too many instances using shader instance
-/// variables" and drops the instance's values (an npc the engine poses then draws without its own row of the pose texture). The headless
+/// Headless check (res://tests/instance_budget.tscn) of how many instances of a field hold a block of the renderer's table of
+/// instance values (InstanceUniformCensus). Our engine's table grows with them, so the number is a cost there (each block is
+/// written by the renderer), no limit. In an engine without that patch the table has room for InstanceUniformCensus.BufferBlocks,
+/// and past that the instance's values are dropped (an npc the engine poses then draws without its own row of the pose texture):
+/// this check keeps the game inside that too. The headless
 /// renderer lists the parameters but allocates nothing, so the count is the parameter lists, as the census counts them in game.
 /// Each field is built as a live field is: the world (FieldBuilder.BuildSteps, its animated props handed to the contents), the
 /// contents (FieldContents.Start, live: the props and the placed actors, no stand-in npcs), and the npcs the server can have up
@@ -27,8 +28,7 @@ namespace Ms2Godot.Tests;
 /// counts as if its trigger had fired, capped by its NpcCount, where the cap leaves a choice the npcs with the most blocks;</item>
 /// <item>each region spawn: its population of the candidate with the most blocks.</item>
 /// </list>
-/// Every npc counts as shown: a hidden instance holds its block too (see InstanceUniformCensus: Godot keeps it until the
-/// instance is freed), an npc is added shown and a field's sight band hides the npcs far from the own pc only after, and the
+/// Every npc counts as shown: a hidden instance holds its block too, an npc is added shown and a field's sight band hides the npcs far from the own pc only after, and the
 /// band is a trigger's to set and to clear: 82000000's turns it off for its winner camera
 /// (trigger 82000000_survival/01_survival.xml, SightRange enable 0), and then every npc up is shown.
 /// Each npc model is added once, counted and multiplied. The check fails when a field passes MS2_IUBUDGET_SHARE (default 0.75) of

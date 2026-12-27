@@ -48,7 +48,8 @@ public sealed class RoomBoard
     public bool Reset, Solo, SoloOn, Search, Searching, PartyOn;
     /// <summary>The searching sign is shown apart from the button: only for a room with a random party.</summary>
     public bool SearchSign;
-    public string PartyLabel = "$s_dungeon_room_party_enter";
+    internal const string PartyEnter = "$s_dungeon_room_party_enter";
+    public string PartyLabel = PartyEnter;
 
     public string Reward1 = "", Reward2 = "", RewardTip1 = "", RewardTip2 = "";
     public bool SecondReward = true;
@@ -70,6 +71,17 @@ public sealed class RoomBoard
     /// <summary>The season's sum of points over the window's list (the global version only).</summary>
     public bool Summary;
     public int SummaryValue, SummaryMost;
+
+    /// <summary>Another room: what the refresh writes only for some rooms is as empty as in a new window. The folded sections stay.</summary>
+    public void ClearRoom()
+    {
+        MissionTip = Reward1 = Reward2 = RewardTip1 = RewardTip2 = "";
+        Extra = NoMissions = RankName = null;
+        (RankFrame, Best, Season) = ("rank_unknown", "0", "0");
+        PartyLabel = PartyEnter;
+        Missions.Clear();
+        SeasonRewards.Clear();
+    }
 
     static string[] Filled(int count)
     {

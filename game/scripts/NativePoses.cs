@@ -184,8 +184,25 @@ public static unsafe class NativePoses
         public void Return()
         {
             At->Active = 0;
+            gone = true;
             GC.SuppressFinalize(this);
             slots.Enqueue(held);
+        }
+
+        bool gone;
+
+        /// <summary>The alpha sort bound of a mesh drawn from this place (<see cref="NativeSort.SlotBones"/>): the spheres of the
+        /// model's <paramref name="bones"/>, moved and merged with every pose the engine makes.</summary>
+        public void Sort(Rid instance, ReadOnlySpan<int> bones, ReadOnlySpan<float> spheres, in Transform3D frame)
+        {
+            if (!gone) NativeSort.SlotBones(server->Self, held.Index, instance, bones, spheres, frame);
+        }
+
+        /// <summary>The mesh is not drawn from this place any more, or not sorted.</summary>
+        public void Unsort(Rid instance)
+        {
+            if (gone) NativeSort.Clear(instance);
+            else NativeSort.SlotClear(server->Self, held.Index, instance);
         }
 
         /// <summary>

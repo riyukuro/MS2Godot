@@ -320,7 +320,10 @@ public sealed class DungeonRoomDialogController : PlainController<RoomModel>
     /// <summary>The 0x53 (Party) handler (OnPartyPacket): the commands 2, 3, 9 and 25 refresh.</summary>
     public void OnPartyApplied(PartyMessage message)
     {
-        if (message.Mode is 2 or 3 or 9 or 25) Refresh();
+        // the client leaves the enter buttons and the marks as they were when a member is thrown out, is on or off, or another one leads,
+        // and until the window is opened again only the new leader's old button is there; the drawn window shows the party as it is
+        if (message.Mode is 2 or 3 or 9 or 25 || Native != null && (message.Mode is 4 or 5 or 6 or 7 or 8 or 0xe or 0xf || message is PartyMemberUpdate)) Refresh();
+        if (message.Mode == 0) OnMatchRefused();
     }
 
     /// <summary>OnNotifyEnterState (@0x1412b9820, uidungeonroomdialog.cpp:2212): NotifyDungeonEnterState (the enter state table changed) refreshes the window.</summary>
@@ -329,6 +332,12 @@ public sealed class DungeonRoomDialogController : PlainController<RoomModel>
         Panel?.Answered(RoomAsk.Enter);
         Refresh();
     }
+
+    /// <summary>The server refused a search (a party result or a match error; its notice is shown by the HUD): the button takes a press again.</summary>
+    public void OnMatchRefused() => Panel?.Answered(RoomAsk.Search);
+
+    /// <summary>The server refused what the window asked for with a RoomDungeon error (its box is shown by the HUD).</summary>
+    public void OnRoomRefused() => Panel?.Answered(~RoomAsk.Search);
 
     /// <summary>OnRoomPacket (@0x1412b8d60, packet 0x1a): command 6 or 20 refreshes; command 7 with type 5 while no group is shown shows group 0.
     /// The refresh's guard FUN_141924630 (uidialog.cpp:437, vfunc_55 == 0: the dialog is not closed) is the HUD's DungeonRoomOpen test,
@@ -379,7 +388,11 @@ public sealed class DungeonRoomDialogController : PlainController<RoomModel>
         RefreshSubTitle();
         RefreshSeasonSummary();
         BoardChanged(PlainDirty.All);
+        if (Native != null) changesAt = Records.NextChange();
     }
+
+    /// <summary>When a count of the drawn window runs out.</summary>
+    long changesAt = long.MaxValue;
 
     /// <summary>The party's status tooltip has the members' names.</summary>
     public override void OnStreamerModeChanged()
@@ -532,7 +545,12 @@ public sealed class DungeonRoomDialogController : PlainController<RoomModel>
         if (group == 1)
         {
             var (level, gear) = GetPartyLevel();
-            if (level == 0) return;
+            if (level == 0)
+            {
+                Native?.SetGroup(dungeonIds.IndexOf(group));
+                Native?.SetRooms(new List<string>(), -1);
+                return;
+            }
             rooms.AddRange(Table.GetGroupMatchRooms(DungeonRoomTable.GroupMatchHard, level, gear));
             rooms.AddRange(Table.GetGroupMatchRooms(DungeonRoomTable.GroupMatchNormal, level, gear));
             rooms.Reverse();
@@ -652,7 +670,12 @@ public sealed class DungeonRoomDialogController : PlainController<RoomModel>
     public void Tick()
     {
         if (Host?.Entity == null || IsClosed) return;
-        if (Native != null) { Panel?.Tick(); return; }
+        if (Native != null)
+        {
+            Panel?.Tick();
+            if (changesAt != long.MaxValue && Records.ServerTime() >= changesAt) Refresh();
+            return;
+        }
         if (Host.Child("m_dungeonList") is not { } list) return;
         int pos = Rt.ToInt32(Host.Get(list, "scrollPosition"));
         if (pos == lastScroll)
@@ -674,17 +697,18 @@ public sealed class DungeonRoomDialogController : PlainController<RoomModel>
     /// <summary>The weekly season rewards the drawn window shows are slots named by their place.</summary>
     public const string SeasonSlot = "DungeonRoomSeason_";
 
-    Item SeasonItem(string name) =>
+    RoomSeasonReward? SeasonReward(string name) =>
         Panel?.Board.SeasonRewards is { } l && name.StartsWith(SeasonSlot, StringComparison.Ordinal) &&
-        int.TryParse(name.AsSpan(SeasonSlot.Length), out int i) && i >= 0 && i < l.Count ? Item.Create(Model.Tables.Items, l[i].ItemId, l[i].Rank) : null;
+        int.TryParse(name.AsSpan(SeasonSlot.Length), out int i) && i >= 0 && i < l.Count ? l[i] : null;
 
     public override bool SlotMembers(string binding, List<(string Name, object Value)> members) =>
-        SeasonItem(binding) is { } item ? ItemSlot.Build(members, item, Model.HasLocalPlayer, 0, Model, Model.ItemSlotSources) : base.SlotMembers(binding, members);
+        SeasonReward(binding) is { } r ? ItemSlot.BuildById(members, r.ItemId, r.Rank, 0, Model, Model.ItemSlotSources) : base.SlotMembers(binding, members);
 
     /// <summary>The reward preview slots' tooltips ("DungeonRoomDialog_n", the panel's binder): the item's tooltip with the made item's trade lines.</summary>
     public override IDictionary<string, object> GetSlotTooltip(string name)
     {
-        if (SeasonItem(name) is not { } item) return Panel?.SlotTooltip(name) ?? base.GetSlotTooltip(name);
+        if (SeasonReward(name) is not { } r) return Panel?.SlotTooltip(name) ?? base.GetSlotTooltip(name);
+        if (Item.Create(Model.Tables.Items, r.ItemId, r.Rank) is not { } item) return null;
         var tip = new ItemTooltip(Model, 0x20) { Localize = k => Host?.Player.Translate?.Invoke(k) ?? k };
         return tip.Fill(item) ? tip.Data : null;
     }
