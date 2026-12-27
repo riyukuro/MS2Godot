@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Godot;
+using Ms2.Formats.Options;
 using Ms2.Formats.Text;
 using Ms2.Quest;
 using Ms2.Ui;
@@ -102,8 +103,9 @@ public partial class HudScene
         }
     }
 
-    /// <summary>One shot's file and, with <see cref="Settings.ScreenshotDetails"/>, the details written into it.</summary>
-    readonly record struct PendingScreenshot(string Dir, string File, bool Png, ScreenshotPlace? Details, int N);
+    /// <summary>One shot's file and, with <see cref="Settings.ScreenshotDetails"/>, the details written into it. <paramref name="Content"/>:
+    /// the chosen resolution, which the file has (<see cref="UiRaster.SavedSize"/>); zero in a framed window.</summary>
+    readonly record struct PendingScreenshot(string Dir, string File, bool Png, ScreenshotPlace? Details, int N, Vector2I Content);
 
     PendingScreenshot NewScreenshot()
     {
@@ -115,7 +117,7 @@ public partial class HudScene
         string name = mapName
             ? ScreenshotDetails.FileName(now.DateTime, n, png, place.MapName)
             : SceneGameHotkeys.FormatScreenshotFileName(now.DateTime, n, png);
-        return new PendingScreenshot(dir, Path.Combine(dir, name), png, details ? place : null, n);
+        return new PendingScreenshot(dir, Path.Combine(dir, name), png, details ? place : null, n, ScreenMode.Emulated ?? Vector2I.Zero);
     }
 
     /// <summary>The field's map name and id and the live channel (0 offline) at <paramref name="time"/>; no map outside a field.</summary>
@@ -150,6 +152,8 @@ public partial class HudScene
             {
                 if (EngineCalls.Closed) return;
                 Error err = Error.Ok;
+                var (w, h) = UiRaster.SavedSize(img.GetWidth(), img.GetHeight(), shot.Content.X, shot.Content.Y);
+                if (w != img.GetWidth() || h != img.GetHeight()) img.Resize(w, h, Image.Interpolation.Trilinear);
                 if (shot.Details == null) err = shot.Png ? img.SavePng(shot.File) : img.SaveJpg(shot.File);
                 else bytes = shot.Png ? img.SavePngToBuffer() : img.SaveJpgToBuffer();   // SaveJpg's default quality 0.75
                 img.Dispose();

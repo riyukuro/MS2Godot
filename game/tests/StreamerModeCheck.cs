@@ -111,6 +111,26 @@ public partial class StreamerModeDriver : Node
         await Frames(30);
         if (string.IsNullOrEmpty(shotFile)) Fail("TakeGameScreenshot returned empty path");
         Settings.StreamerMode = false;
+
+        // both kinds of screenshots have the chosen resolution, also when the screen is larger and of another shape
+        ScreenMode.ApplyRequest(new WindowRequest(false, true, 1024, 768));
+        var root = GetTree().Root;
+        bool covers = await Until(() => root.Size == DisplayServer.ScreenGetSize(root.CurrentScreen), 300);
+        await Frames(30);
+        if (!covers) GD.Print($"streamer-mode-check: the window keeps {root.Size} (no window manager), so its picture is not scaled up");
+        string dir = Path.GetDirectoryName(shotFile);
+        foreach (bool sceneOnly in new[] { false, true })
+        {
+            var before = Directory.GetFiles(dir);
+            if (sceneOnly) hud.TakeSceneScreenshot(); else hud.TakeGameScreenshot();
+            string made = null;
+            await Until(() => (made = Directory.GetFiles(dir).Except(before).FirstOrDefault()) != null, 300);
+            await Frames(30);
+            using var saved = made == null ? null : Image.LoadFromFile(made);
+            var picture = ScreenMode.PictureSize(root);
+            GD.Print($"streamer-mode-check: scene only {sceneOnly}: window {root.Size}, picture {picture}, file {saved?.GetSize()}");
+            if (saved?.GetSize() != new Vector2I(1024, 768)) Fail($"a screenshot at 1024x768 has the size {saved?.GetSize()}");
+        }
         hud.QueueFree();
         await Frames(5);
         Done(null);
