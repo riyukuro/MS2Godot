@@ -40,9 +40,7 @@ public sealed partial class PortraitView : Node
     string bodyDir;
     Movement.ActionAnims anims;
     Look.FaceRest faceRest;
-    readonly Ms2.Net.Replay.TextKeyReader keyRead = new();
-    KfAnimation playingKf;       // the played sequence's kf (its text keys), null without one
-    bool playingLoops;
+    readonly SequenceKeys keys = new();      // the played sequence's text keys
 
     SubViewport image;
 
@@ -108,7 +106,7 @@ public sealed partial class PortraitView : Node
             view.AddChild(camera);
             skeleton = copy.GetNode<Skeleton3D>($"Model/{ModelBuilder.SkeletonName}");
             head = skeleton.FindBone("Bip01 Head");
-            if (anim.HasAnimation("idle")) PlayKey("idle", "idle_a");     // Idle_A
+            if (anim.HasAnimation("idle")) PlayKey("idle");     // Idle_A
             OwnLights(copy, PortraitLightDir);
             // the face item's rest face, which blinks as it does on every PC the client dresses (PCBase::FUN_14166f380)
             int wornFace = copy.HasMeta(Look.FaceTexture.FaceItemMeta) ? (int)copy.GetMeta(Look.FaceTexture.FaceItemMeta) : 0;
@@ -134,7 +132,7 @@ public sealed partial class PortraitView : Node
         faceRest?.Face?.SetBattle(on, (long)Time.GetTicksMsec());
         if (!on)
         {
-            if (anim.HasAnimation("idle")) PlayKey("idle", "idle_a");
+            if (anim.HasAnimation("idle")) PlayKey("idle");
             return;
         }
         anims ??= Movement.ActionAnims.Body(packs, builder, body, anim, bodyDir);
@@ -143,16 +141,13 @@ public sealed partial class PortraitView : Node
         PlayKey(key);
     }
 
-    /// <summary>Plays a sequence from its start (PlayAnimation: the sequence's text keys are thrown from 0 again). The player's
-    /// "idle" animation is the body's idle_a.kf (PlayerLook.Build), which <paramref name="kfName"/> names for its text keys.</summary>
-    void PlayKey(string key, string kfName = null)
+    /// <summary>Plays a sequence from its start (PlayAnimation: the sequence's text keys are thrown from 0 again).</summary>
+    void PlayKey(string key)
     {
         anim.Play(key);
         anim.Seek(0, true);
         Playing = key;
-        keyRead.Restart();
-        playingKf = (anims ??= Movement.ActionAnims.Body(packs, builder, body, anim, bodyDir)).KfOf(kfName ?? key);
-        playingLoops = anim.GetAnimation(key)?.LoopMode == Godot.Animation.LoopModeEnum.Linear;
+        keys.Begun(anim, key);
     }
 
     /// <summary>The keys the played sequence passed since the last frame, to the face: the emo_ branch of PCBase::TextKeyEvent
@@ -160,17 +155,15 @@ public sealed partial class PortraitView : Node
     /// the text keys change is the face item's rest face).</summary>
     void FaceKeys()
     {
-        if (faceRest?.Face is not { } face || playingKf == null || playingKf.TextKeys.Count == 0 || !anim.IsPlaying()) return;
-        double pos = anim.CurrentAnimationPosition;
-        var sink = new FaceSink { Face = face, Ms = (long)Time.GetTicksMsec() };
-        keyRead.Advance(playingKf.TextKeys, pos, playingLoops && keyRead.Backwards(pos), ref sink);
-    }
-
-    struct FaceSink : Ms2.Net.Replay.ITextKeySink
-    {
-        public Ms2.Ui.FaceEmotion Face;
-        public long Ms;
-        public bool Key(double time, string key) { Face.TextKey(key, Ms); return true; }
+        keys.NewStep();
+        if (!keys.Any) return;
+        var told = keys.Take();
+        for (int i = 0; i < told.Length; i++)
+        {
+            if (told[i].Target) faceRest?.Face?.TextKey(told[i].Text, (long)Time.GetTicksMsec());
+            keys.Told(i, told[i]);
+        }
+        keys.Taken();
     }
 
     /// <summary>The own pc's face (ClonePC's source pc), null without a field: the emotes, hurt, stun and trigger faces it plays show
@@ -228,9 +221,13 @@ public sealed partial class PortraitView : Node
         if (InBattle) { InBattle = false; SetBattle(true); }
     }
 
-    public override void _EnterTree() => Subscribe(Ms2Godot.Net.LiveSession.Instance);
+    public override void _EnterTree()
+    {
+        Subscribe(Ms2Godot.Net.LiveSession.Instance);
+        if (anim != null) keys.Begun(anim, Playing, goesOn: true);
+    }
 
-    public override void _ExitTree() => Subscribe(null);
+    public override void _ExitTree() { Subscribe(null); keys.Dispose(); }
 
     /// <summary>Listens to <paramref name="live"/>'s own PC (null: to none). A new session (a relog) is a new MyPC, whose
     /// OnAddUser makes the portrait anew (CreatePortraitPC): the copy is marked.</summary>

@@ -18,8 +18,6 @@ public partial class Player
 {
     SkillData emotionRow;               // m_spData2's row (StateEmotionData m_nEmotion)
     string emotionAnim = "";           // m_strAnim: the row's paramStr
-    double emotionLeft = -1;           // seconds until the played sequence ends (EndOfSequence); below 0 none ends
-    double emotionPeriod = -1;         // a looped sequence's length: its EndOfSequence comes again each pass, below 0 once
     readonly EmotionIdleSub emotionIdle = new();
 
     /// <summary>IsEmotionLearned(id, 1) of the own skill system (CSkillSystem, skillslot.cpp:2803); null checks nothing (offline).</summary>
@@ -61,7 +59,6 @@ public partial class Player
         HeldStateEntered?.Invoke(Ms2.Ui.HeldItemState.Emotion);
         emotionRow = row;
         emotionAnim = "";
-        emotionLeft = -1;
         if (row.MainType != EmotionCast.MainTypeEmotion) return;
         emotionAnim = row.ParamStr;
         NameTagOffset = row.OffsetNameTag; HpBarOffset = row.OffsetHpBar;
@@ -70,7 +67,7 @@ public partial class Player
         emotionLoop = EmotionAnimation(0);
         if (emotionLoop != null) PlayEmotion(emotionLoop, true);
         if (Ms2Godot.Net.LiveSession.LiveCheck)
-            GD.Print($"emotion: enter {row.Id} at {gameTime:0.00} \"{emotionAnim}\" group {(FaceEmotion?.Group != null ? "set" : "none")} anim {emotionLoop ?? "none"} idle {EmotionAnimation(1) ?? "none"} left {emotionLeft:0.00}");
+            GD.Print($"emotion: enter {row.Id} at {gameTime:0.00} \"{emotionAnim}\" group {(FaceEmotion?.Group != null ? "set" : "none")} anim {emotionLoop ?? "none"} idle {EmotionAnimation(1) ?? "none"}");
     }
 
     string emotionLoop;                // StateEmotion's m_strLoop, null when the emotion has no anim
@@ -88,7 +85,6 @@ public partial class Player
         Enter(MoveState.EmotionIdle);
         emotionRow = row;
         emotionIdle.Enter();
-        emotionLeft = -1;
         if (row == null || row.MainType != EmotionCast.MainTypeEmotion) { Enter(MoveState.Idle); return; }
         emotionAnim = row.ParamStr;
         FaceEmotion?.Play(emotionAnim, false, FaceMs);
@@ -98,32 +94,16 @@ public partial class Player
     }
 
     /// <summary>PCBase::PlayAnimation(name, 1, bForce, false): the body's sequence of that name with the kf's own cycle;
-    /// without bForce the sequence playing now is left as it is. A name the body lacks plays nothing. EndOfSequence comes
-    /// at a clamped sequence's end and, INFERRED (NiActorManager's END_OF_SEQUENCE is engine code, not in the decomp), at
-    /// the end of each pass of a looped one: all 126 KMS emotions whose anim loops have an idleAnim, which StateEmotion
-    /// reaches only from its EndOfSequence. A back-and-forth sequence (no emotion's) gets none.</summary>
+    /// without bForce the sequence playing now is left as it is. A name the body lacks plays nothing. EndOfSequence is the
+    /// "end" key's (<see cref="SequenceKeys.EndedNow"/>): a clamped sequence's end and the end of each pass of a looped one, from which
+    /// the 126 KMS emotions whose anim loops go on to their idleAnim.</summary>
     void PlayEmotion(string name, bool force)
     {
         if (Anims == null || Anim == null) return;
         string key = Anims.Sequence(name);
         if (key == null) return;
         if (!force && key == CurrentAnim) return;
-        var a = Anim.GetAnimation(key);
-        bool clamp = Anims.Kf.TryGetValue(key, out var kf) && kf.Cycle == 2;
         PlaySequence(key, 1f, restart: true);
-        bool loop = kf == null || kf.Cycle == 0;
-        emotionLeft = clamp || loop ? a.Length + Math.Max(blendHold, 0f) : -1;
-        emotionPeriod = loop && a.Length > 0 ? a.Length : -1;
-    }
-
-    /// <summary>The sequence played by the state ended this frame (NiActorManager's EndOfSequence), once.</summary>
-    bool EmotionSequenceEnded(float dt)
-    {
-        if (emotionLeft < 0) return false;
-        emotionLeft -= dt;
-        if (emotionLeft > 0) return false;
-        emotionLeft = emotionPeriod > 0 ? Math.Max(emotionLeft + emotionPeriod, 0.001) : -1;
-        return true;
     }
 
     /// <summary>
@@ -134,7 +114,7 @@ public partial class Player
     /// without anim goes to StateIdle; else a zero move. EndOfSequence @0x1417c4150 (:325-336): with an idleAnim on to
     /// StateEmotionIdle, else StateIdle.
     /// </summary>
-    void EmotionUpdate(Vector2 input, bool upPressed, bool downPressed, Vector3 dir, bool hasInput, float dt)
+    void EmotionUpdate(Vector2 input, bool upPressed, bool downPressed, Vector3 dir, bool hasInput)
     {
         kVel = Vector3.Zero;
         if (hasInput) { Enter(MoveState.Walk); return; }
@@ -144,7 +124,7 @@ public partial class Player
         if (CrawlHeld) { TakeCrawl(); return; }   // :289-292
         if (emotionRow != null && EmotionLearned != null && !EmotionLearned((int)emotionRow.Id)) { Enter(MoveState.Idle); return; }
         if (emotionLoop == null) { Enter(MoveState.Idle); return; }
-        if (!EmotionSequenceEnded(dt)) return;
+        if (!bodyKeys.EndedNow) return;
         if (EmotionAnimation(1) != null) EnterEmotionIdle();
         else Enter(MoveState.Idle);
     }
@@ -156,7 +136,7 @@ public partial class Player
     /// else a zero move. vfunc_9 @0x1417c6810 (:806-829), each frame: the sub's kind is played without bForce, so a bore
     /// animation starts the frame after its pick and idleAnim again after its EndOfSequence (:832-840, back to 0x6f).
     /// </summary>
-    void EmotionIdleUpdate(Vector2 input, bool upPressed, bool downPressed, Vector3 dir, bool hasInput, float dt)
+    void EmotionIdleUpdate(Vector2 input, bool upPressed, bool downPressed, Vector3 dir, bool hasInput)
     {
         kVel = Vector3.Zero;
         if (input.Y > 0 && upPressed && (TryLadder(1) || TryRope(1))) return;
@@ -166,7 +146,7 @@ public partial class Player
         if (CrawlHeld) { TakeCrawl(); return; }   // :767-770
         emotionIdle.Tick((long)(gameTime * 1000), BoreWaitingTickMs, EmotionBoreChance, EmotionRandom, k => EmotionAnimation(k) != null);
         if (emotionRow != null && EmotionLearned != null && !EmotionLearned((int)emotionRow.Id)) { Enter(MoveState.Idle); return; }
-        if (EmotionSequenceEnded(dt)) emotionIdle.EndOfSequence();
+        if (bodyKeys.EndedNow) emotionIdle.EndOfSequence();
         if (EmotionAnimation(emotionIdle.Kind) is { } next) PlayEmotion(next, false);
     }
 
@@ -178,9 +158,8 @@ public partial class Player
     {
         StateEffects.StopAll();
         if (Ms2Godot.Net.LiveSession.LiveCheck)
-            GD.Print($"emotion: exit {old} -> {next} at {gameTime:0.00}, learned {(emotionRow == null || EmotionLearned == null ? "-" : EmotionLearned((int)emotionRow.Id).ToString())} anim {emotionLoop ?? "none"} left {emotionLeft:0.00}");
+            GD.Print($"emotion: exit {old} -> {next} at {gameTime:0.00}, learned {(emotionRow == null || EmotionLearned == null ? "-" : EmotionLearned((int)emotionRow.Id).ToString())} anim {emotionLoop ?? "none"}");
         NameTagOffset = HpBarOffset = 0;
-        emotionLeft = -1;
         if (old == MoveState.EmotionIdle || next != MoveState.EmotionIdle) FaceEmotion?.ToRest(true, FaceMs);
         if (old == MoveState.EmotionIdle) { emotionRow = null; emotionAnim = ""; }
     }

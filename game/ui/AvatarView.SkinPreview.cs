@@ -111,7 +111,7 @@ public sealed partial class AvatarView
         mount = m;
         view.AddChild(m.Visual);
         PortraitView.OwnLights(m.Visual, PortraitView.ModelViewLightDir);
-        m.PlaySequence("Idle_A");
+        m.StandIdle();
         var fx = EffectLayer();
         // kind 0: AvatarRidee::vfunc_12 plays the loopEffect with kind 0 and the ridee as the actor (avatarpc.cpp:1365-1371)
         m.LoopFx.Start(m.Data.LoopEffect, fx, path => fx.SpawnOn(path, m.Visual, Caster.CasterSystem, sound: true), h => fx.FadeOut(h, 0));
@@ -143,7 +143,7 @@ public sealed partial class AvatarView
         var row = skin?.Gliding;
         if (row == null) { PlayIdle(); return; }
         anims ??= Movement.ActionAnims.Body(packs, builder, md, anim, bodyDir);
-        if (string.IsNullOrEmpty(row.AniIdle) || PlaySequence(row.AniIdle, true) == null) PlayIdle();
+        if (string.IsNullOrEmpty(row.AniIdle) || !PlaySequence(row.AniIdle, true)) PlayIdle();
         // kind 0: StateGlide's idle effect request sets kind 0, the owner as the actor (stateglide.cpp:144-149)
         if (!string.IsNullOrEmpty(row.EffectIdle)) glideEffect = EffectLayer().SpawnOn(row.EffectIdle, copy, Caster.CasterSystem);
     }
@@ -154,9 +154,14 @@ public sealed partial class AvatarView
         glideEffect = 0;
     }
 
+    /// <summary>StateIdle: the body's Idle_A, which plays on where it plays already.</summary>
     void PlayIdle()
     {
-        if (anim != null && anim.HasAnimation("idle")) { anim.Play("idle"); playing = "idle"; }
+        if (anim == null || !anim.HasAnimation("idle") || (playing == "idle" && Runs)) return;
+        anim.Play("idle");
+        keys.Begun(anim, "idle");
+        playing = "idle";
+        playingLoops = anim.GetAnimation("idle").LoopMode == Godot.Animation.LoopModeEnum.Linear;
     }
 
     /// <summary>The rider on the mount: its idle ride sequence, its hide for a hideRider row, on the seat.</summary>
@@ -165,7 +170,7 @@ public sealed partial class AvatarView
         if (mount == null || copy == null) return;
         copy.Visible = !modelHidden && !mount.Data.HideRider;
         anims ??= Movement.ActionAnims.Body(packs, builder, md, anim, bodyDir);
-        if (PlaySequence(Ms2.Net.Replay.StateRideAnim.For(1, 0, mount.Data.Rider), true) == null) PlayIdle();
+        if (!PlaySequence(Ms2.Net.Replay.StateRideAnim.For(1, 0, mount.Data.Rider), true)) PlayIdle();
         FollowSeat();
     }
 

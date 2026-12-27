@@ -500,6 +500,7 @@ public sealed partial class NpcLayer
         {
             i.Model = model;
             i.Placeholder = false;
+            DropTrack(i);
             i.Sequence = -1; i.Playing = "";
             int decodes0 = mb.Decodes;
             BuildBody(i, model, row);

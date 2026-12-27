@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Ms2.Net.Replay;
+namespace Ms2.Tests;
 
 /// <summary>
 /// When a played body sequence throws its "end" text key, the key NiActorManager turns into the EndOfSequence callback
@@ -12,6 +12,7 @@ namespace Ms2.Net.Replay;
 /// (ComputeScaledTime wraps with fmod, :1381-1401) and a CLAMP sequence's once, on the update that reaches it (the time is
 /// clamped at the duration, :1403-1405, so later updates throw nothing). A sequence without an "end" key, or with one past its
 /// duration, never throws it.
+/// In the game the engine throws the key (its event tracks); the tests that run a state without the engine time it with this.
 /// The times are the caller's clock in seconds (a layer's time or a state's own frame sum), the sequence's at its play speed.
 /// </summary>
 public struct SequenceEndClock

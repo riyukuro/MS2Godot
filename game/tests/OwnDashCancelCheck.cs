@@ -21,6 +21,8 @@ namespace Ms2Godot.Tests;
 /// skill in StateHit): the hit's exit is the one that runs (vfunc_5(0xd), stateskill.cpp:517-519), so the part stops rather
 /// than being released, as it would at the hit. And a record whose sequence was cut the same way, then a cast whose sequence
 /// the body lacks (neither state enters): the old record is exited once and is no longer the state's.
+/// And a press that comes right after the frame in which Flame Wave passed its attack point, before the player's next step: the
+/// point still counts, as the client tells a frame's text keys in that frame, and then the pressed dash runs.
 /// The field's effect service is reached through a session whose remote layer sits on the field (the live path offline).
 /// Run with `-- --options-file &lt;file&gt;`. Quits 0 when all hold, 1 on a failure, 2 without --options-file.
 /// </summary>
@@ -49,7 +51,7 @@ public partial class OwnDashCancelDriver : Node
     const int FlameWave = 10300021, Teleport = 10300081;
     const float AngleTolerance = 0.01f;   // radians
     const ulong PartLifeMs = 1400;        // Flame Wave's cast effect lasts 1.5 s
-    enum Step { Start, Dash, AfterDash, Hit, CutCast, Cut, Finished }
+    enum Step { Start, Dash, AfterDash, Hit, CutCast, Cut, KeyCast, Finished }
     readonly List<string> fails = new();
     HudScene hud;
     Player player;
@@ -87,6 +89,7 @@ public partial class OwnDashCancelDriver : Node
             case Step.Hit: HitThenCast(); break;
             case Step.CutCast: CastFlameWave(Step.Cut); break;
             case Step.Cut: CutThenCast(); break;
+            case Step.KeyCast: PressAtThePoint(); break;
         }
     }
 
@@ -226,6 +229,30 @@ public partial class OwnDashCancelDriver : Node
         Check(now == null, $"the cut Flame Wave record is still the state's after a cast that entered no state (skill {usedId}): {now?.Skill?.Id}");
         Check(old?.Ended == true, "the cut Flame Wave record was not ended");
         GD.Print($"own dash cancel: cut then a cast without the body's sequence (skill {usedId}): the state's record {(now == null ? "none" : now.Skill.Id.ToString())}");
+        castRotZ = player.FacingRotZ;
+        Use(FlameWave, castRotZ);
+        point = player.SkillSequenceKeyTime(player.SkillSequence, "p0");
+        Check(point > 0 && player.SkillKey != null, $"Flame Wave has no attack point ({point})");
+        if (fails.Count > 0) { Done(); return; }
+        var hud = player.SkillKey;
+        player.SkillKey = (key, time) => { heard.Add(key); hud(key, time); };
+        ProcessPriority = 2000;   // from here on after the frame's animations
+        frames = 0;
+        step = Step.KeyCast;
+    }
+
+    readonly List<string> heard = new();
+    float point;
+
+    void PressAtThePoint()
+    {
+        if (player.SkillSequencePosition < point && ++frames < 600) return;
+        Check(!heard.Contains("p0"), "the attack point was told before the player's step, so this shows nothing");
+        hud._Input(new InputEventKey { Keycode = Key.F24, PhysicalKeycode = Key.F24, Pressed = true });
+        Use(Teleport, castRotZ + 180f);
+        Check(heard.Count(k => k == "p0") == 1, $"a press in the frame after the attack point: Flame Wave told \"{string.Join(' ', heard)}\"");
+        Check(Get<CastRecord>("ownCast")?.Skill?.Id == Teleport, "the pressed dash did not run");
+        GD.Print($"own dash cancel: a press right after the attack point, Flame Wave told \"{string.Join(' ', heard)}\"");
         Done();
     }
 

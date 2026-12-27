@@ -3,6 +3,7 @@ using Ms2.Formats.Nif;
 using Ms2.Net.Replay;
 using Ms2.Ui.Skills;
 using NUnit.Framework;
+using Ms2.Tests;
 
 namespace Ms2.Ui.Tests;
 
@@ -91,20 +92,27 @@ public class PcHitSequenceSweepTests
     }
 
     /// <summary>StateHit as PlayerHit.HitUpdate runs it: the sequence <paramref name="seq"/> played at the entry, its "end" key
-    /// through <see cref="StateHitTimeline.Played"/>, the fly replay and Damg_C at the end time. The time the state goes to
+    /// as the body throws it (<see cref="SequenceEndClock"/>), the fly replay and Damg_C at the end time. The time the state goes to
     /// StateIdle, null when not within 30 s.</summary>
     static double? Run(string seq, KfAnimation kf, KfAnimation getUp, bool lifts, bool down)
     {
         var hit = new StateHitTimeline();
         hit.Enter(new StateHitData { SpeedRate = 1f, Duration = Duration, UpDistance = lifts ? 100f : 0f, Down = down ? 1 : 0 }, 0, 0f);
-        void Play(string name, KfAnimation k, double now) =>
-            hit.Played(now, SequenceEndClock.EndKey(k.TextKeys), k.Duration, k.Cycle == 0, 1);
+        SequenceEndClock key = default;
+        double from = 0;
+        void Play(string name, KfAnimation k, double now)
+        {
+            key = SequenceEndClock.Start(now, SequenceEndClock.EndKey(k.TextKeys), k.Duration, k.Cycle == 0);
+            from = now;
+        }
         string playing = seq;
         Play(seq, kf, 0);
         for (int f = 1; f < 30 * 60; f++)
         {
             double now = f * (double)Dt;
-            if (hit.SequenceEnded(now))
+            bool ended = key.Thrown(from, now);
+            from = now;
+            if (ended)
             {
                 var end = hit.EndOfSequence(playing);
                 if (end == HitStep.Idle) return now;

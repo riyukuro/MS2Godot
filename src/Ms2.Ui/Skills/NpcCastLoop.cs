@@ -3,15 +3,15 @@ using Ms2.Net.Replay;
 namespace Ms2.Ui.Skills;
 
 /// <summary>
-/// An npc's StateSkill loop (stateskill.cpp) on a layer clock: the motion's repeats (FUN_1417f0940 :2226-2238, m_nRepeat the
+/// An npc's StateSkill loop (stateskill.cpp), fed by the text keys its cast sequence throws (<see cref="Key"/>): the motion's repeats (FUN_1417f0940 :2226-2238, m_nRepeat the
 /// motion's loopCount, 0x14 more for a charging skill since an npc is not the own pc), the "loopstart" and "loopend" text keys
 /// of the cast sequence (TextKeyEvent :844-944, <see cref="SkillLoop.OnLoopStart"/> and <see cref="SkillLoop.OnLoopEnd"/>),
 /// and the hold of the sequence's end while repeats are left (EndOfSequence :1056-1060, <see cref="SkillLoop.HoldsEnd"/>).
 /// An npc has no held key, so it never charges (m_bCharging stays off): the rounds are the repeats alone.
-/// The sequence's position is the clock's time since its start times its speed; a loopend with a repeat left takes the
+/// A loopend with a repeat left takes the
 /// sequence back to loopstart plus the charge tick (SetTargetAnimation(m_nLoopSequenceId, m_fSpeed, true) and SetOffset,
 /// :930-942), which activates it again, so its keys are thrown from 0 once more (loopstart again).
-/// Begun with the sequence's text keys, every key the sequence passes goes through TextKeyEvent (@0x1417e7660, stateskill.cpp:778-1045) in time order, the
+/// Every key goes through TextKeyEvent (@0x1417e7660, stateskill.cpp:778-1045), the
 /// parts an npc's state has: the motion's tag effects first (:786-833, <see cref="SkillTagEffects.Plays"/>; the record's
 /// m_n9c stays 0 for an npc), then "loopstart" (the record's loop effect, :844-859, outside m_bLoop), "loopend" (:867-873),
 /// the current attack's point (:980-988: FireAttacksAtPoint fires it and the next ones of the same point; a next round fires
@@ -25,13 +25,9 @@ public sealed class NpcCastLoop
     public readonly SkillLoop Loop = new();
 
     float loopStartKey = -1f, loopEndKey = -1f, chargingAttackKey = -1f, speed = 1f;
-    double start;     // the clock time the sequence was at 0
-    // the sequence's keys read so far (the pass is <see cref="TextKeyPass"/>; the mark restarts at an activation)
-    readonly TextKeyReader read = new();
-    // the sequence's text keys in time order and its duration (none past it is thrown), the motion's
+    // the sequence's text keys in time order (a tag effect asks for its key's time), the motion's
     // tag effects and its attacks' points, the current attack (m_nAttack), the sink and the owner's object id
     IReadOnlyList<(double time, string text)> keys;
-    double duration;
     IReadOnlyDictionary<string, string> tags;
     IReadOnlyList<string> points;
     int attack;
@@ -56,18 +52,13 @@ public sealed class NpcCastLoop
         void Attack(int owner, int attack);
     }
 
-    /// <summary>The state's entry for a cast (StateSkill::vfunc_4 then FUN_1417f0940): the loop fields anew, the repeats, and the
-    /// cast sequence at <paramref name="position"/> seconds (0 when it was played from its start, which throws its keys from 0)
-    /// at <paramref name="now"/>, played at <paramref name="seqSpeed"/>, with its loop keys' times (below 0: none).</summary>
-    public void Begin(int loopCount, bool chargingSkill, double now, float position, float seqSpeed, float loopStart, float loopEnd) =>
-        Begin(loopCount, chargingSkill, now, position, seqSpeed, loopStart, loopEnd, null, 0, null, null, null, 0);
-
-    /// <summary>The entry as above with the sequence's text keys <paramref name="seqKeys"/> (in time order, none past
-    /// <paramref name="seqDuration"/> thrown), the motion's tag effects <paramref name="tagEffects"/>, its attacks' points
+    /// <summary>The state's entry for a cast (StateSkill::vfunc_4 then FUN_1417f0940): the loop fields anew, the repeats, the cast
+    /// sequence's speed <paramref name="seqSpeed"/>, its loop keys' times (below 0: none) and its text keys
+    /// <paramref name="seqKeys"/>, the motion's tag effects <paramref name="tagEffects"/>, its attacks' points
     /// <paramref name="attackPoints"/> (in order) and the sink <paramref name="keySink"/> that plays the effects and fires the
-    /// attacks for <paramref name="ownerId"/>. A sequence played from a later position has thrown its keys before it already.</summary>
-    public void Begin(int loopCount, bool chargingSkill, double now, float position, float seqSpeed, float loopStart, float loopEnd,
-        IReadOnlyList<(double time, string text)> seqKeys, double seqDuration, IReadOnlyDictionary<string, string> tagEffects,
+    /// attacks for <paramref name="ownerId"/>.</summary>
+    public void Begin(int loopCount, bool chargingSkill, float seqSpeed, float loopStart, float loopEnd,
+        IReadOnlyList<(double time, string text)> seqKeys, IReadOnlyDictionary<string, string> tagEffects,
         IReadOnlyList<string> attackPoints, IKeys keySink, int ownerId)
     {
         Loop.Reset();
@@ -75,10 +66,7 @@ public sealed class NpcCastLoop
         loopStartKey = loopStart;
         loopEndKey = loopEnd;
         speed = Math.Max(seqSpeed, 0.01f);
-        start = now - position / speed;
-        read.Mark = position > 0f ? position : TextKeyPass.FromStart;
         keys = seqKeys;
-        duration = seqDuration;
         tags = tagEffects;
         points = attackPoints;
         attack = 0;
@@ -95,7 +83,6 @@ public sealed class NpcCastLoop
         Loop.StartSequence(loopCount, chargingSkill);
         loopStartKey = loopEndKey = chargingAttackKey = -1f;
         keys = null;
-        read.Restart();
         tags = null;
         points = null;
         sink = null;
@@ -117,49 +104,14 @@ public sealed class NpcCastLoop
     public float Speed => speed;
 
     /// <summary>
-    /// The keys the sequence passes up to <paramref name="now"/>: the time the sequence is taken back to (a next round), else
-    /// -1. <paramref name="tickMs"/> is the clock in ms (GetTickCountMs2). <paramref name="rateNow"/>, when above 0, is
+    /// TextKeyEvent for the key <paramref name="text"/> at <paramref name="time"/> of the cast sequence, thrown by the frame at
+    /// <paramref name="now"/>: the time a next round takes the sequence back to (its keys then come from 0 again), else -1.
+    /// <paramref name="tickMs"/> is the clock in ms (GetTickCountMs2). <paramref name="rateNow"/>, when above 0, is
     /// GetMotionSpeedScale now: a next round takes it as m_fSpeed (the loopend branch reads it again, stateskill.cpp:902), both
     /// for the loop's length and for the play from loopstart (:930); otherwise the speed stays.
     /// </summary>
-    public float Step(double now, uint tickMs, float rateNow = 0f)
+    public float Key(string text, float time, double now, uint tickMs, float rateNow = 0f)
     {
-        if (keys != null) return Walk(now, tickMs, rateNow);
-        if (loopStartKey < 0f && loopEndKey < 0f) return -1f;
-        double pos = (now - start) * speed;
-        double from = read.Mark;
-        if (loopStartKey >= 0f && TextKeyPass.Crossed(from, pos, loopStartKey, false)) Loop.OnLoopStart(loopStartKey, tickMs);
-        float nextSpeed = rateNow > 0f ? Math.Max(rateNow, 0.01f) : speed;
-        if (loopEndKey >= 0f && TextKeyPass.Crossed(from, pos, loopEndKey, false) && Loop.OnLoopEnd((float)now, loopEndKey, nextSpeed, tickMs))
-            return NextRound(now, nextSpeed);
-        read.Mark = pos;
-        return -1f;
-    }
-
-    // the keys in (mark, pos] (none past the sequence's end), each through TextKeyEvent in order; a next round stops the walk
-    // (the sequence starts again and the next step throws its keys from 0)
-    float Walk(double now, uint tickMs, float rateNow)
-    {
-        double pos = (now - start) * speed;
-        var pass = new KeySink { Loop = this, Now = now, TickMs = tickMs, RateNow = rateNow, Round = -1f };
-        read.Advance(keys, pos, false, ref pass, duration);
-        return pass.Round;
-    }
-
-    struct KeySink : ITextKeySink
-    {
-        public NpcCastLoop Loop;
-        public double Now;
-        public uint TickMs;
-        public float RateNow, Round;
-        public bool Key(double time, string text) =>
-            !Loop.TextKey(text, (float)time, Now, TickMs, RateNow, out Round);
-    }
-
-    // TextKeyEvent for one key; true with the time a next round takes the sequence back to
-    bool TextKey(string text, float time, double now, uint tickMs, float rateNow, out float round)
-    {
-        round = -1f;
         if (tags != null && tags.ContainsKey(text)
             && SkillTagEffects.Plays(KeyTime(keys, text), Loop.InLoop, false, Loop.Loop, loopStartKey, loopEndKey, chargingAttackKey))
             sink?.TagEffect(owner, text);
@@ -167,15 +119,14 @@ public sealed class NpcCastLoop
         {
             Loop.OnLoopStart(time, tickMs);
             if (!Loop.Loop) sink?.LoopEffect(owner, true);
-            return false;
+            return -1f;
         }
         if (text == LoopEndKey)
         {
             sink?.LoopEffect(owner, false);
             float nextSpeed = rateNow > 0f ? Math.Max(rateNow, 0.01f) : speed;
-            if (!Loop.OnLoopEnd((float)now, time, nextSpeed, tickMs)) return false;
-            round = NextRound(now, nextSpeed);
-            return true;
+            if (!Loop.OnLoopEnd((float)now, time, nextSpeed, tickMs)) return -1f;
+            return NextRound(nextSpeed);
         }
         // the current attack's point (pAttack, read before the key's other tests; m_strPoint): a charging skill's m_bLoop
         // on, then FireAttacksAtPoint (:2272-2292) fires the attacks from it on while each has the same non-empty point
@@ -189,23 +140,20 @@ public sealed class NpcCastLoop
             string point = points[attack];
             // the index moves on with no sink too (a ?. call would skip its argument's increment)
             for (; attack < points.Count && string.Equals(points[attack], point, StringComparison.Ordinal); attack++) sink?.Attack(owner, attack);
-            return false;
+            return -1f;
         }
-        if (text == ChargingAttackKey) { Loop.OnChargingAttack(chargingSkill); return false; }
+        if (text == ChargingAttackKey) { Loop.OnChargingAttack(chargingSkill); return -1f; }
         int keep = SkillTagEffects.LoopKeepKey(text);
         if (keep != 0) sink?.LoopKeep(owner, keep);
-        return false;
+        return -1f;
     }
 
     // the loopend's next round (:930-942): back to loopstart plus the charge tick at the round's speed, the keys from 0
-    float NextRound(double now, float nextSpeed)
+    float NextRound(float nextSpeed)
     {
         speed = nextSpeed;
-        float target = Loop.LoopStart + Loop.ChargeTick * 0.001f;
-        start = now - target / speed;
-        read.Restart();
         attack = 0;   // m_nAttack (:926): the round fires its attacks again
-        return target;
+        return Loop.LoopStart + Loop.ChargeTick * 0.001f;
     }
 
     /// <summary>The time of the text key <paramref name="name"/> in a sequence's keys (the first such key); -1 when none.</summary>

@@ -159,7 +159,6 @@ public partial class Player : ISkillMotionOwner
             followWeaponSequence = "";
         }
         skillSequence = key;
-        skillPass.Start();
         skillAttachId = attachId;
         skillAttachNode = attachNode ?? "";
         castSkill = skill;
@@ -238,9 +237,12 @@ public partial class Player : ISkillMotionOwner
     public bool SkillInputMovePending => skillInputMoves || skillFallHeld || skillInputStep != Vector3.Zero;
 
     /// <summary>The own cast's motion for this frame (StateSkill::FUN_1417edc20, stateskill.cpp:2844-2878), in Godot units:
-    /// the sequence's move keys passed since the last read (TextKeyEvent :958-977), then the controller's step and, for a
+    /// the controller's step and, for a
     /// moveType 2 / 3 skill with move time left, <paramref name="rawInput"/> (the held move or click input, as the walk
     /// state reads it) at the owner's speed. Zero without a playing cast or with magicControl (m_n10 0x3c).
+    /// The frame's text keys came before it, at the step's start (<see cref="BodyTextKeys"/>; PCBase::vfunc_53, pcbase.cpp:3730-3732:
+    /// the actor update throws them, then m_spStateMgr->Update runs StateSkill::vfunc_3's FUN_1417edc20), so an attack point at a
+    /// move key fills where the body stood before the move (Knight_ShieldRush_A's p0 and move0 at 0.1).
     /// The client hands the two moves to vfunc_68 one after the other (:2862-2865, then :2866-2874), each with its own
     /// controller step and collision: the result here is the motion's move and the input's step is left in
     /// <see cref="skillInputStep"/> for the second <see cref="Integrate"/> (<see cref="skillInputMoves"/>). With feature 0xca
@@ -250,15 +252,6 @@ public partial class Player : ISkillMotionOwner
         skillMotionMoved = false;
         skillInputMoves = false;
         if (!SkillSequencePlaying()) return Vector3.Zero;
-        // the frame's text keys come before the state's move step (PCBase::vfunc_53, pcbase.cpp:3730-3732: the actor
-        // update throws them, then m_spStateMgr->Update runs StateSkill::vfunc_3's FUN_1417edc20), so an attack point
-        // at a move key fills where the body stood before the move (Knight_ShieldRush_A's p0 and move0 at 0.1)
-        if (SkillKeysBeforeMove != null)
-        {
-            SkillKeysBeforeMove();
-            if (!SkillSequencePlaying()) return Vector3.Zero;
-        }
-        SkillMotionKeys();
         // the hit pause comes before the magicControl test (stateskill.cpp:2849-2855): its air time grows either way
         if (SkillPauseHoldsMotion) { skillMotion.HitPauseStep(this, dt); return Vector3.Zero; }
         if (skillMotion.NoMove) return Vector3.Zero;
@@ -279,13 +272,12 @@ public partial class Player : ISkillMotionOwner
     /// <summary>StateSkill::vfunc_3 @0x1417e6820 (stateskill.cpp:605-614), first in the skill state's update, before the attach
     /// step (FUN_1417efbe0) and the motion step (FUN_1417edc20): a body whose hit report is a water entity
     /// (PCBase::FUN_141675ed0, pcbase.cpp:4328-4346: kind 8, the ridee's own when riding) sends SendSkillMode4 and leaves the
-    /// skill state for StateSwim (vfunc_7(0x1b)). The frame's text keys come first (pcbase.cpp:3730-3732). The HUD's
+    /// skill state for StateSwim (vfunc_7(0x1b)). The frame's text keys came first (<see cref="BodyTextKeys"/>). The HUD's
     /// <see cref="SkillLeavesForWater"/> sends the mode 4 and ends its state; then the sequence stops and the body swims. True
     /// when the state was left.</summary>
     bool SkillWaterExit()
     {
         if (!OnWater) return false;
-        SkillKeysBeforeMove?.Invoke();
         if (!SkillSequencePlaying()) return false;
         SkillLeavesForWater?.Invoke();
         CancelSkillSequence();
@@ -297,18 +289,14 @@ public partial class Player : ISkillMotionOwner
     /// exit (vfunc_7(0x1b), stateskill.cpp:576-591, then vfunc_5).</summary>
     public System.Action SkillLeavesForWater;
 
-    /// <summary>StateSkill::TextKeyEvent's other keys (the HUD's attack points, combo and tag keys) for the sequence time
-    /// the move keys are about to be read up to, asked in each physics step before <see cref="SkillMotionKeys"/> and the
-    /// motion's step (the client throws a frame's keys before the state's move, pcbase.cpp:3730-3732).</summary>
-    public System.Action SkillKeysBeforeMove;
+    /// <summary>StateSkill::TextKeyEvent (stateskill.cpp:778-1048) for one key of the running cast's sequence and its time: the live
+    /// session's handler (attack points, combo, loop and tag keys), which hands the move keys on to <see cref="SkillMoveKey"/> at
+    /// their place in the row. Told at the step's start, before the state's move. Without one only the moves are read.</summary>
+    public System.Action<string, double> SkillKey;
 
-    /// <summary>StateSkill::TextKeyEvent's move keys for the keys the own sequence passed since the last read.</summary>
-    void SkillMotionKeys()
-    {
-        double pos = SkillSequencePosition;
-        if (pos < 0 || SkillSequenceKeys(skillSequence) is not { } keys) return;
-        skillMotion.ReadKeys(this, keys, pos);
-    }
+    /// <summary>The move keys of StateSkill::TextKeyEvent (:958-977): true when <paramref name="key"/> started a move, which ends the
+    /// key's row.</summary>
+    public bool SkillMoveKey(string key) => skillMotion.TextKey(this, key);
 
     /// <summary>FUN_1417edc20 (stateskill.cpp:2846-2853): with feature 0xca and the skill state's hit pause running, the
     /// motion does not move (its air time still adds to the record's m_f80, SkillMotion.HitPauseStep) (set by the HUD where the pause starts or stops and each frame).</summary>
@@ -340,6 +328,8 @@ public partial class Player : ISkillMotionOwner
     /// <summary>The AnimationPlayer the skill state's sequence runs on: the mount's while riding (the ridee's StateSkill),
     /// else the player's.</summary>
     AnimationPlayer CastAnim => Mount?.Anim ?? Anim;
+    /// <summary>Its keys and its EndOfSequence.</summary>
+    SequenceKeys CastKeys => Mount?.Keys ?? bodyKeys;
 
     /// <summary>The key the skill state's body plays: the mount's current sequence while riding, else the player's.</summary>
     string CastCurrent => Mount != null ? Mount.Current : CurrentAnim;
@@ -408,7 +398,7 @@ public partial class Player : ISkillMotionOwner
 
     /// <summary>The own cast's sequence moved to <paramref name="time"/> seconds of the kf (a continue round's
     /// m_pSequence->SetOffset after the forced SetTargetAnimation, stateskill.cpp:932-937 and :710-714); nothing when it
-    /// does not play. The next frame reads the move keys from 0 (<see cref="SkillMotion.Restarted"/>);
+    /// does not play. The sequence throws its keys from 0 again;
     /// <paramref name="loopRestart"/>: the loop's next round, which arms the loop's move phases again (FUN_1417f1a90).</summary>
     public void SeekSkillSequence(double time, bool loopRestart)
     {
@@ -419,8 +409,8 @@ public partial class Player : ISkillMotionOwner
             skillHeld = false;
             CastAnim.Play(skillSequence, 0, skillSpeed);
         }
-        CastAnim.Seek(time, true);
-        skillPass.Start();
+        CastAnim.SeekNow(time);
+        CastKeys.Restarted();
         skillMotion.Restarted(this, loopRestart);
     }
 
@@ -435,7 +425,6 @@ public partial class Player : ISkillMotionOwner
     float skillSpeed;       // the own cast's sequenceSpeed (PlaySkillSequence), for the held end's restart
     // the PC's StateSkill m_strSequence (pc.cpp:682): the last cast's sequence name, kept past the state (PlaySkillSequence)
     readonly Ms2.Formats.World.CastSequenceMemory lastCastSequence = new();
-    SequencePass skillPass; // the own cast's EndOfSequence: a clamped motion's end, a looping one's first pass
 
     /// <summary>The skill state stays after its sequence ended (a cooling next cast queued, FUN_1417ee120's per-frame poll):
     /// the body keeps the last frame and the movement input stays held until <see cref="CancelSkillSequence"/>.</summary>
@@ -445,7 +434,7 @@ public partial class Player : ISkillMotionOwner
     public bool SkillSequenceHeld => skillHeld && skillSequence != null;
 
     bool SkillSequenceRuns() =>
-        skillSequence != null && (object)CastCurrent == skillSequence && (skillHeld || Mount == null && blendHold >= 0 || !skillPass.Ended(CastAnim));
+        skillSequence != null && (object)CastCurrent == skillSequence && (skillHeld || Mount == null && blendHold >= 0 || !CastKeys.Ended);
 
     /// <summary>True while the own cast's sequence plays (PlayAct leaves the body to it); at its end the HUD's end step
     /// (<see cref="SkillSequenceEnding"/>) runs first, then it clears itself unless that kept the state.</summary>

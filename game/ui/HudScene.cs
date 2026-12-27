@@ -3528,6 +3528,7 @@ public partial class HudScene : Node, IUiStageHost
     public override void _Input(InputEvent e)
     {
         var vp = GetViewport();   // taken before the dispatches, which can change the scene
+        if (IsInstanceValid(player)) player.TellWaitingKeys();   // the last frame's text keys come before this frame's input
         PadFocusInput(e);
         if (TouchInputEvent(e, vp)) return;   // a finger on the touch controls (HudScene.Touch)
         bool padActive = e is InputEventJoypadButton { Pressed: true }

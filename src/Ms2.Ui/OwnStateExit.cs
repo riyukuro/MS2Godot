@@ -336,8 +336,6 @@ public sealed class OwnStateExit
     /// <summary>The own pc's chat balloon is active (UIChatBalloon::Entity m_4c), read by StateTalk's phase 0x48; false when
     /// unset.</summary>
     public Func<bool> OwnBalloonActive = () => false;
-    /// <summary>An action's body sequence length in seconds by action name (vfunc_123); null when the body has none.</summary>
-    public Func<string, double?> ActionLength;
     /// <summary>StateTalk's phase (m_n10), 0 outside StateTalk.</summary>
     public int TalkPhase { get; private set; }
     /// <summary>StateTalk::SelectDialogueBranch (@0x1417fca60, statetalk.cpp:233-247) with the enchant dialog's result: 1 the
@@ -346,7 +344,6 @@ public sealed class OwnStateExit
     {
         if (State != 0x16) return;
         TalkPhase = result switch { 1 => TalkPhaseSuccess, 2 or 3 => TalkPhaseFail, _ => TalkPhaseIdle };
-        Left = -1;
     }
     /// <summary>StateTalk was left or hit with the own pc (vfunc_5, vfunc_6, statetalk.cpp:142-150, 202-206): the caller sends
     /// NpcTalk 0 when a talk is open (UITalkManager::GetTalking, SendNpcTalkMode0), once.</summary>
@@ -374,13 +371,6 @@ public sealed class OwnStateExit
 
     /// <summary>StateStun, kept across entries (its sub and kind).</summary>
     public readonly StunState Stun = new();
-    /// <summary>A body sequence's length in seconds by name; null when the body has none (it plays nothing and never ends,
-    /// as PCBase::PlayAnimation of a missing name).</summary>
-    public Func<string, double?> SequenceLength;
-    /// <summary>A body sequence by name as PCBase::PlayAnimation plays StateStun's (the kf's own cycle): its length, whether it
-    /// loops and its "end" key (<see cref="EmotionPlay"/>); not Played when the body has none (it plays nothing and never
-    /// ends).</summary>
-    public Func<string, EmotionPlay> SequenceCycle;
 
     /// <summary>The state whose exit runs (0 none).</summary>
     public int State { get; private set; }
@@ -388,7 +378,7 @@ public sealed class OwnStateExit
     public StateExitCause Cause { get; private set; }
     /// <summary>The sequence whose end the exit waits for, if any.</summary>
     public string Sequence { get; private set; }
-    /// <summary>Seconds to the exit; below 0 none comes.</summary>
+    /// <summary>Seconds to a timer's exit; below 0 none runs.</summary>
     public double Left { get; private set; } = -1;
 
     /// <summary>The sequence the running state plays on the body (null none: the body's own), whether it loops, whether it
@@ -450,13 +440,11 @@ public sealed class OwnStateExit
                 Face = StunState.Face;
                 TakeStunPlay();
                 Sequence = Stun.Sub == StunState.SubStandUp ? Stun.Played : Stun.Set?[2 + (Stun.Kind == 6 ? 5 : 0)];
-                Left = Sequence != null && SequenceCycle?.Invoke(Sequence) is { Played: true } up && up.EndKey >= 0 ? up.EndKey : -1;
                 break;
             case StateExitCause.SequenceEnd:
                 Play(TransformSequence, false, false);
                 Effect = TransformEffect;
                 Sequence = TransformSequence;
-                Left = SequenceLength?.Invoke(Sequence) ?? -1;
                 break;
             case StateExitCause.NoSelfExit when id is 0x28 or 0x16:
                 if (id == 0x16)
@@ -466,7 +454,6 @@ public sealed class OwnStateExit
                     {
                         TalkPhase = TalkPhaseUp;
                         Play(TalkUpAction, false, true);
-                        Left = ActionLength?.Invoke(TalkUpAction) ?? -1;
                     }
                     else
                     {
@@ -541,7 +528,6 @@ public sealed class OwnStateExit
         {
             Play(name, false, false);
             Sequence = name;
-            Left = SequenceLength?.Invoke(name) ?? -1;
         }
         State = 0x28; Cause = StateExitCause.NoSelfExit;
         return true;
@@ -550,25 +536,28 @@ public sealed class OwnStateExit
     /// <summary>
     /// One frame of the running state. <paramref name="current"/> is Me.State: another state (the body's, the server's)
     /// has replaced it and nothing runs. StateStun runs its frame (<paramref name="stunned"/>: a buff holds it,
-    /// AdditionalCliList::FUN_1409709b0) and its sequence ends. Returns true when the state's own exit enters StateIdle now.
+    /// AdditionalCliList::FUN_1409709b0). <paramref name="ended"/>: the body's play of <see cref="Played"/> threw its "end"
+    /// key this frame (EndOfSequence; a sequence the body lacks never does). Returns true when the state's own exit enters
+    /// StateIdle now.
     /// </summary>
-    public bool Advance(double dt, int current, bool stunned = false)
+    public bool Advance(double dt, int current, bool stunned = false, bool ended = false)
     {
         if (State == 0) return false;
         if (current != State) { Clear(); return false; }
-        if (State == 0x12) return AdvanceStun(dt, stunned);
-        if (State == 0x16) { AdvanceTalk(dt); return false; }
+        if (State == 0x12) return AdvanceStun(stunned, ended);
+        if (State == 0x16) { AdvanceTalk(ended); return false; }
         if (Cause == StateExitCause.CastingBar)
         {
             // StateSummon / StateRecall / StateTreeWatering::vfunc_8 and StateAutoInteraction::vfunc_3: m_n48 enters StateIdle
             if (!castDone) return false;
         }
-        else
+        else if (Cause == StateExitCause.Timer)
         {
             if (Left < 0) return false;
             Left -= dt;
             if (Left > 0) return false;
         }
+        else if (!ended || Sequence == null) return false;
         Clear();
         return true;
     }
@@ -671,51 +660,30 @@ public sealed class OwnStateExit
     /// (162-178) in every phase but 0x47 and 0x49 (FUN_1417fca20) asks for TALK_IDLE or LISTEN_IDLE each frame, which starts
     /// only when it is not the one playing. The effects of 0x4a and 0x4b (vfunc_9, 179-197) are the caller's.
     /// </summary>
-    void AdvanceTalk(double dt)
+    void AdvanceTalk(bool ended)
     {
-        if (TalkPhase == TalkPhaseUp)
-        {
-            if (Left < 0) return;
-            Left -= dt;
-            if (Left > 0) return;
-            Left = -1;
-            TalkPhase = TalkPhaseIdle;
-        }
+        if (TalkPhase == TalkPhaseUp && ended) TalkPhase = TalkPhaseIdle;
         if (TalkPhase is TalkPhaseUp or TalkPhaseNone) return;
         string a = TalkIdleOf(OwnBalloonActive());
         if (a != Played) Play(a, true, true);
     }
 
-    // the played stun sequence's "end" key (EndOfSequence, once per pass of a loop) on the sum of StateStun's frame times
-    SequenceEndClock stunEnd;
-    double stunTime;
-
-    /// <summary>StateStun's frame (<see cref="StunState.Step"/>): vfunc_3, then the played sequence's "end" key thrown in
-    /// this frame (<see cref="SequenceEndClock"/>: each pass of a looping kf, once for a clamped one) to EndOfSequence.
-    /// <see cref="Left"/> is the time to the next throw.</summary>
-    bool AdvanceStun(double dt, bool stunned)
+    /// <summary>StateStun's frame (<see cref="StunState.Step"/>): EndOfSequence when the played sequence threw
+    /// its "end" key (<paramref name="ended"/>: each pass of a looping kf, once for a clamped one), then vfunc_3.</summary>
+    bool AdvanceStun(bool stunned, bool ended)
     {
-        double from = stunTime;
-        stunTime += dt;
-        var step = Stun.Step(stunned, stunEnd, from, stunTime, StunAnimation);
+        var step = Stun.Step(stunned, ended, StunAnimation);
         if (step == StunState.StepResult.Leaves) { Clear(); return true; }
-        if (step == StunState.StepResult.Plays) TakeStunPlay();   // a sequence started this frame runs from the next
-        double next = stunEnd.Next(stunTime);
-        Left = double.IsNaN(next) ? -1 : next - stunTime;
+        if (step == StunState.StepResult.Plays) TakeStunPlay();
         return false;
     }
 
-    /// <summary>StateStun's PlayAnimation(name, 1, bForce, false) on the body by the kf's own cycle; its "end" key times the
-    /// EndOfSequence from now. A name the body lacks plays nothing and never ends.</summary>
+    /// <summary>StateStun's PlayAnimation(name, 1, bForce, false) on the body, which runs it by the kf's own cycle.</summary>
     void TakeStunPlay()
     {
-        var p = Stun.Played != null && SequenceCycle?.Invoke(Stun.Played) is { Played: true } c ? c : default;
-        if (Stun.Played == null) { stunEnd = SequenceEndClock.None; Left = -1; return; }
-        Play(Stun.Played, p.Loops, false);
+        if (Stun.Played == null) return;
+        Play(Stun.Played, false, false);
         Sequence = Stun.Played;
-        stunEnd = p.Played ? SequenceEndClock.Start(stunTime, p.EndKey, p.Length, p.Loops) : SequenceEndClock.None;
-        double next = stunEnd.Next(stunTime);
-        Left = double.IsNaN(next) ? -1 : next - stunTime;
     }
 
     void Play(string name, bool loop, bool action)
@@ -734,7 +702,6 @@ public sealed class OwnStateExit
         castDone = false;
         Cast = null;
         State = 0; Sequence = null; Left = -1; Played = null; PlayedLoops = false; PlayedIsAction = false; Effect = null;
-        stunEnd = SequenceEndClock.None;
         Face = null; Fallback = 0; DashEffect = false; TalkPhase = 0;
     }
 }

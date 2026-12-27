@@ -38,7 +38,7 @@ public class NpcStateStepAllocTests
         var counter = new Counter();
         var hits = new NpcHitState[Npcs];
         var fades = new AlphaFade[Npcs];
-        var loops = new NpcCastLoop[Npcs];
+        var loops = new CastClock[Npcs];
         var regens = new NpcRegenState[Npcs];
         var names = new[] { "Regen_A", "Regen_B" };
         for (int k = 0; k < Npcs; k++)
@@ -46,7 +46,7 @@ public class NpcStateStepAllocTests
             hits[k] = new NpcHitState();
             hits[k].Enter(new NpcHitData(0.1f, 0.5f, 100f, k % 2 == 0), 0f, 0f);
             fades[k] = k % 2 == 0 ? AlphaFade.In(0) : AlphaFade.Out(0);
-            loops[k] = new NpcCastLoop();
+            loops[k] = new CastClock();
             // half with the sequence's keys walked through a sink (the tag, loop and loop keep effects and the attacks)
             if (k % 2 == 0) loops[k].Begin(3, false, 0, 0f, 1f, 0.2f, 0.6f);
             else loops[k].Begin(3, false, 0, 0f, 1f, 0.2f, 0.6f, Keys, 1.0, Tags, Points, counter, k);

@@ -15,7 +15,7 @@ namespace Ms2.Ui.Tests;
 /// Behaviour and 0-byte per-frame allocation tests for Item 5:
 /// CHomePrivilege portal check (UgcMapTable privilegePortal + PortalAction box 0x656),
 /// build-mode palette hot keys (Space and its buy box, W/S/!MouseHasMode),
-/// and AnimatedFunctionCubeTracker (KFM function cubes excluding FittingDoll/InstallNPC, 0 B/frame Tick).
+/// and AnimatedFunctionCubeTracker (KFM function cubes excluding FittingDoll/InstallNPC).
 /// </summary>
 [DataFixture]
 public class HousingFunctionCubesTests
@@ -208,7 +208,7 @@ public class HousingFunctionCubesTests
     }
 
     [Test]
-    public void AnimatedFunctionCubeTrackerExcludesFittingDollTransitionsStatesAndTicksZeroAlloc()
+    public void AnimatedFunctionCubeTrackerExcludesFittingDollAndTransitionsStates()
     {
         var kfmObj = ObjectData.Parse(XDocument.Parse("""
             <ms2>
@@ -232,14 +232,12 @@ public class HousingFunctionCubesTests
         var cubes = new FunctionCubes();
         using var tracker = new AnimatedFunctionCubeTracker(cubes);
         var seqLog = new List<(string Key, int State, string Seq, bool Trans)>();
-        // the host's play (FieldCubes.PlaySequence): a sequence the actor has sets its length, one it lacks ends the move
-        float actorLength = 0.5f;
+        // the host's play (FieldCubes.PlaySequence): a sequence the actor lacks ends the move
+        bool actorHas = true;
         tracker.SequenceChanged = e =>
         {
             seqLog.Add((e.CubeId, e.State, e.Sequence, e.IsTransition));
-            Assert.That(e.SequenceDuration, Is.EqualTo(0f), "a new state starts with no length (no stale length of the last move)");
-            if (actorLength > 0f) e.SequenceDuration = actorLength;
-            else tracker.Complete(e);
+            if (!actorHas) tracker.Complete(e);
         };
 
         var c1 = cubes.Place(CubeCell.Key(1, 0, 0), itemSubtype: 5, kfmObj, itemId: 50400001, owner: 1, Vector3.Zero)!;
@@ -252,36 +250,23 @@ public class HousingFunctionCubesTests
         Assert.That(tracker.FindById(cDoll.Id), Is.Null);
         Assert.That(tracker.FindById(cNpc.Id), Is.Null);
 
-        // Flagged state 1 -> move state 4 (First_Ing transition); its played length elapsing (EndOfSequence,
+        // Flagged state 1 -> move state 4 (First_Ing transition); its played sequence's end (EndOfSequence,
         // functioncubeobject.cpp:742-758) completes it to still state 1 (First)
         seqLog.Clear();
         cubes.Apply(new FunctionCubeState(c1.Id, State: 1, Flag: true));
         var entry = tracker.FindById(c1.Id)!;
         Assert.That((entry.State, entry.Sequence, entry.IsTransition), Is.EqualTo((4, "First_Ing", true)));
-        tracker.Tick(0.4f);
-        Assert.That(entry.State, Is.EqualTo(4), "the move lasts its sequence's length");
-        tracker.Tick(0.2f);
+        tracker.Complete(entry);
         Assert.That((entry.State, entry.Sequence, entry.IsTransition), Is.EqualTo((1, "First", false)));
         Assert.That(seqLog.Count, Is.EqualTo(2));
+        tracker.Complete(entry);
+        Assert.That((entry.State, seqLog.Count), Is.EqualTo((1, 2)), "a still state's end changes nothing");
 
         // a move whose sequence the actor cannot play ends at once (a state without a sequence, :638-643)
-        actorLength = 0f;
+        actorHas = false;
         seqLog.Clear();
         cubes.Apply(new FunctionCubeState(c1.Id, State: 0, Flag: true));
         Assert.That(seqLog.Select(x => x.State), Is.EqualTo(new[] { 3, 0 }), "move state 3, then its still state 0");
         Assert.That((entry.State, entry.IsTransition), Is.EqualTo((0, false)));
-        actorLength = 0.5f;
-
-        // Add 49 more animated cubes and verify Tick allocates 0 bytes over 1000 frames
-        for (int i = 10; i < 59; i++)
-            cubes.Place(CubeCell.Key(i, 0, 0), itemSubtype: 5, kfmObj, itemId: 50400001, owner: 1, Vector3.Zero);
-        Assert.That(tracker.Count, Is.EqualTo(50));
-
-        long bytes = Alloc.Least(() =>
-        {
-            for (int i = 0; i < 1000; i++)
-                tracker.Tick(1f / 60f);
-        });
-        Assert.That(bytes, Is.EqualTo(0), "AnimatedFunctionCubeTracker.Tick must allocate 0 bytes per frame");
     }
 }

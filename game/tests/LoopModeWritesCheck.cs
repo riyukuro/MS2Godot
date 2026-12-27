@@ -9,7 +9,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Headless check (res://tests/loop_mode_writes.tscn) that a play never changes the clip it plays (<see cref="ClipCache"/>):
-/// the own PC's body plays one looping sequence once, ending it at its first pass (<see cref="SequencePass"/>, the way a
+/// the own PC's body plays one looping sequence once, ending it at its first pass (<see cref="SequenceKeys"/>, the way a
 /// state moves on at the sequence's EndOfSequence), then plays the same clip on as a loop. The player is stepped by hand at a
 /// fixed step. Through both plays the clip must stay the same object, keep its kf's cycle (a loop) and the player must not
 /// clear its track caches; the once play must end at the first pass, not before; the loop play must still run after three
@@ -25,7 +25,7 @@ public partial class LoopModeWritesCheck : Node3D
     double length, step, played;
     int frame, cleared, wraps, phase;
     double onceEnd = -1, prevPos;
-    SequencePass pass;
+    readonly SequenceKeys keys = new();
     bool changed;
     readonly List<string> fails = new();
 
@@ -59,7 +59,7 @@ public partial class LoopModeWritesCheck : Node3D
             if (anims.Sequence(key) != key) fails.Add($"the body lacks {key}");
             anim.Play(key);
             anim.Seek(0, true);
-            pass.Start();
+            keys.Begun(anim, key);
             played = 0;
             phase = 1;
             return;
@@ -69,7 +69,10 @@ public partial class LoopModeWritesCheck : Node3D
         Check();
         if (phase == 1)
         {
-            if (pass.Ended(anim)) { onceEnd = played; phase = 2; }
+            var told = keys.Take();
+            for (int i = 0; i < told.Length; i++) keys.Told(i, told[i]);
+            keys.Taken();
+            if (keys.Ended) { onceEnd = played; phase = 2; keys.Dispose(); }
             else if (played > length * 3) { fails.Add($"the once play of {key} never ended ({played:0.00} s)"); phase = 2; }
             return;
         }

@@ -404,6 +404,9 @@ public partial class RemoteCloseOutCheck : Node3D
         }
     }
 
+    /// <summary>Where the engine keeps the text keys an animation throws.</summary>
+    const string KeyMeta = "_ms2_event_keys";
+
     void PortraitBattle()
     {
         var pv = Ui.PortraitView.Create(packs, Settings.NifXml);
@@ -411,14 +414,14 @@ public partial class RemoteCloseOutCheck : Node3D
         if (pv == null) return;
         AddChild(pv);
         Check(!pv.InBattle && pv.Playing == "idle" && !pv.WeaponsHeld && pv.FaceRestName == "default", $"portrait at rest: {pv.Playing}, weapons {pv.WeaponsHeld}, face {pv.FaceRestName}");
-        var kfField = typeof(Ui.PortraitView).GetField("playingKf", Private);
-        Check(kfField.GetValue(pv) != null, "portrait at rest: the idle stand has no kf (idle_a.kf's keys are not read)");
+        var anim = (AnimationPlayer)typeof(Ui.PortraitView).GetField("anim", Private).GetValue(pv);
+        Check(anim.GetAnimation(pv.Playing).HasMeta(KeyMeta), "portrait at rest: the idle stand throws no keys (idle_a.kf's)");
         pv.SetBattle(true);
         Check(pv.InBattle && pv.Playing.EndsWith("attack_idle_a", StringComparison.Ordinal), $"portrait in battle plays '{pv.Playing}'");
         Check(pv.WeaponsHeld, "portrait in battle: the weapons are not in the hands");
         Check(pv.FaceRestName == "defaultBattle", $"portrait in battle: the face rests on '{pv.FaceRestName}'");
         pv.SetBattle(false);
-        Check(kfField.GetValue(pv) != null, "portrait out of battle: the idle stand has no kf (idle_a.kf's keys are not read)");
+        Check(anim.GetAnimation(pv.Playing).HasMeta(KeyMeta), "portrait out of battle: the idle stand throws no keys (idle_a.kf's)");
         Check(!pv.InBattle && pv.Playing == "idle" && !pv.WeaponsHeld && pv.FaceRestName == "default", $"portrait out of battle: {pv.Playing}, weapons {pv.WeaponsHeld}, face {pv.FaceRestName}");
         GD.Print("remote close out: portrait battle on and off");
     }
@@ -435,8 +438,8 @@ public partial class RemoteCloseOutCheck : Node3D
         AddChild(pv);
         var anim = (AnimationPlayer)typeof(Ui.PortraitView).GetField("anim", Private).GetValue(pv);
         var rest = (Ms2Godot.Look.FaceRest)typeof(Ui.PortraitView).GetField("faceRest", Private).GetValue(pv);
+        pv.SetBattle(true); pv.SetBattle(false);      // the body's sequences are read with the first battle stand
         var seqs = (ActionAnims)typeof(Ui.PortraitView).GetField("anims", Private).GetValue(pv);
-        var read = (TextKeyReader)typeof(Ui.PortraitView).GetField("keyRead", Private).GetValue(pv);
         var playKey = typeof(Ui.PortraitView).GetMethod("PlayKey", Private);
         Check(anim != null && rest?.Face != null && seqs != null, "portrait without its player, face or sequences");
         if (anim == null || rest?.Face == null || seqs == null) return;
@@ -452,8 +455,7 @@ public partial class RemoteCloseOutCheck : Node3D
         if (seq == null) return;
         for (int pass = 0; pass < 2; pass++)
         {
-            playKey.Invoke(pv, new object[] { seq, null });
-            Check(read.Mark == TextKeyPass.FromStart, $"pass {pass}: the key read did not restart with the sequence");
+            playKey.Invoke(pv, new object[] { seq });
             rest.Face.ToRest(true, (long)Time.GetTicksMsec());
             int fires = 0;
             double length = anim.GetAnimation(seq).Length;
@@ -494,9 +496,11 @@ public partial class RemoteCloseOutCheck : Node3D
                 string key = seqs.Sequence("ballet01_attack_idle_a");
                 Check(key != null, "no ballet01_attack_idle_a stand");
                 GD.Print("remote close out: ballet01_attack_idle_a keys " + string.Join(";", seqs.Kf[key].TextKeys.Select(k => $"{k.time:F2}={k.text}")));
-                typeof(Ui.PortraitView).GetMethod("PlayKey", Private).Invoke(pv, new object[] { key, null });
+                typeof(Ui.PortraitView).GetMethod("PlayKey", Private).Invoke(pv, new object[] { key });
             }
-            for (int i = 0; i < 120; i++) { anim.Advance(1 / 60.0); pv._Process(1 / 60.0); rest._Process(1 / 60.0); }
+            // up to the stand's first "end": the first keys that come make the room they are read into
+            var keys = (SequenceKeys)typeof(Ui.PortraitView).GetField("keys", Private).GetValue(pv);
+            for (int i = 0; i < 120 || !keys.Ended && i < 3600; i++) { anim.Advance(1 / 60.0); pv._Process(1 / 60.0); rest._Process(1 / 60.0); }
             long total = 0, worst = 0; const int frames = 600;
             for (int i = 0; i < frames; i++)
             {
@@ -510,10 +514,9 @@ public partial class RemoteCloseOutCheck : Node3D
             GD.Print($"remote close out: portrait {(mode == 0 ? "rest" : mode == 1 ? "battle" : "emo_ stand")} stance '{pv.Playing}' {total / (double)frames:F1} B/frame over {frames} frames, worst {worst} B");
             if (mode == 2)
             {
-                // the feed's read mark moved over the stand's keys; the face stays on its rest (the stand's emotion
+                // the stand's keys came, its "end" too; the face stays on its rest (the stand's emotion
                 // 'Ballet01_Attack_Idle_A' is not one FaceEmotion.Play finds on the portrait's face)
-                var read = (Ms2.Net.Replay.TextKeyReader)typeof(Ui.PortraitView).GetField("keyRead", Private).GetValue(pv);
-                Check(read.Mark > 0, "the emo_ stand's keys were not read by the portrait");
+                Check(keys.Ended, "the emo_ stand's keys were not read by the portrait");
             }
             Check(total == 0, $"portrait {(mode == 0 ? "rest" : mode == 1 ? "battle" : "emo_ stand")}: {total} B over {frames} frames (worst frame {worst} B)");
         }

@@ -12,7 +12,6 @@ namespace Ms2Godot;
 public partial class Player
 {
     WeddingEmotionPlayback weddingEmotion;
-    double weddingEmotionLeft = -1;
     byte[] weddingEmotionTail;
     string weddingEmotionAnim;
     bool weddingEmotionUseTable;
@@ -58,21 +57,17 @@ public partial class Player
 
     void PlayWeddingEmotionAnim(string name, bool restart)
     {
-        weddingEmotionLeft = -1;
         if (string.IsNullOrEmpty(name) || Anims == null || Anim == null) { Enter(MoveState.Idle); return; }
         string key = Anims.Sequence(name);
         if (key == null) return;
         PlaySequence(key, 1f, restart: restart);
-        weddingEmotionLeft = Anim.GetAnimation(key).Length + System.Math.Max(blendHold, 0f);
     }
 
     /// <summary>StateWeddingEmotion::EndOfSequence (@0x140ac6d10, stateweddingemotiondata.cpp:74-109).</summary>
-    void WeddingEmotionUpdate(float dt)
+    void WeddingEmotionUpdate()
     {
         kVel = Godot.Vector3.Zero;
-        if (weddingEmotionLeft < 0 || weddingEmotion == null) return;
-        weddingEmotionLeft -= dt;
-        if (weddingEmotionLeft > 0) return;
+        if (!bodyKeys.EndedNow || weddingEmotion == null) return;
         if (weddingEmotion.NextAnimation((long)(gameTime * 1000)) is not { } next)
         {
             Enter(MoveState.Idle);
@@ -84,7 +79,6 @@ public partial class Player
     void WeddingEmotionExit()
     {
         weddingEmotion = null;
-        weddingEmotionLeft = -1;
         weddingEmotionTail = null;
         weddingEmotionAnim = null;
         weddingEmotionUseTable = false;

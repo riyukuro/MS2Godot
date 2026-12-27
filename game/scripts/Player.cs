@@ -302,6 +302,9 @@ public partial class Player : CharacterBody3D
     Ladder lsub;
     Climbables.Climb ladder;
     bool upFlip, downFlip, stepRunning, stepBegan;
+    /// <summary>The key a ladder step's move starts at (a sequence without one starts it at once), and whether the sequence played last threw it.</summary>
+    const string LadderBeginKey = "begin";
+    bool ladderBegun;
     float cycleT, cycleLen;   // the climb cycle's time, and when the next may start
     float stepT, stepDur, stepPrevRatio;
     Vector3 la, lb, lc;
@@ -533,23 +536,6 @@ public partial class Player : CharacterBody3D
         return key == null || Anim == null || !Anim.HasAnimation(key) ? null : Anim.GetAnimation(key).Length;
     }
 
-    /// <summary>A body sequence as PCBase::PlayAnimation plays StateStun's, by its kf's own cycle (every clip's,
-    /// <see cref="ClipCache"/>): its length, whether it loops and its "end" key (EndOfSequence); not Played when the body has
-    /// none.</summary>
-    public Ms2.Net.Replay.EmotionPlay SequenceCycle(string name)
-    {
-        return KeyCycle(Anims?.Sequence(name));
-    }
-
-    /// <summary><see cref="SequenceCycle"/> of a body key already resolved (the weapon-prefixed name the hit state plays).</summary>
-    public Ms2.Net.Replay.EmotionPlay KeyCycle(string key)
-    {
-        if (key == null || Anim == null || !Anim.HasAnimation(key)) return default;
-        Anims.Kf.TryGetValue(key, out var kf);
-        return new Ms2.Net.Replay.EmotionPlay(true, Anim.GetAnimation(key).Length, kf == null || kf.Cycle == 0,
-            kf != null ? Ms2.Net.Replay.SequenceEndClock.EndKey(kf.TextKeys) : -1);
-    }
-
     void Step(double delta)
     {
         frameClock += delta * 1000;
@@ -559,7 +545,7 @@ public partial class Player : CharacterBody3D
         gameTime += dt;
         lastStepDt = dt;
         DyeCycles?.Tick(Time.GetTicksMsec());   // PC::vfunc_53 -> CEquipment::FUN_1411e76c0 -> CEquipModel::FUN_1411ffee0
-        BodyTextKeys();                // the body's step and emo_ keys (PCBase::TextKeyEvent)
+        BodyTextKeys(dt);              // the body's step and emo_ keys (PCBase::TextKeyEvent)
         FaceEmotion?.Tick(FaceMs);     // PCBase::vfunc_53 ticks the face (FUN_14166f940) before the states
         if (!ScriptDriven)
         {
@@ -845,7 +831,7 @@ public partial class Player : CharacterBody3D
                 if (hasInput) { Enter(MoveState.Walk); break; }
                 if (grounded && JumpHeld) { StartJump(dir, hasInput, 0x25); break; }
                 // StateLand::EndOfSequence (or no landing sequence)
-                if (stateTime > 0.05f && (!Anim.IsPlaying() || CurrentAnim != Anims?.Name(LandAct))) Enter(MoveState.Idle);
+                if (stateTime > 0.05f && (bodyKeys.Ended || CurrentAnim != Anims?.Name(LandAct))) Enter(MoveState.Idle);
                 break;
 
             case MoveState.Ladder:
@@ -894,7 +880,7 @@ public partial class Player : CharacterBody3D
                 break;
 
             case MoveState.TriggerEmotion:
-                TriggerEmotionUpdate(dt);
+                TriggerEmotionUpdate();
                 break;
 
             case MoveState.TriggerFollowNpc:
@@ -902,15 +888,15 @@ public partial class Player : CharacterBody3D
                 break;
 
             case MoveState.Emotion:
-                EmotionUpdate(input, upPressed, downPressed, dir, hasInput, dt);
+                EmotionUpdate(input, upPressed, downPressed, dir, hasInput);
                 break;
 
             case MoveState.EmotionIdle:
-                EmotionIdleUpdate(input, upPressed, downPressed, dir, hasInput, dt);
+                EmotionIdleUpdate(input, upPressed, downPressed, dir, hasInput);
                 break;
 
             case MoveState.CoupleEmotion:
-                CoupleUpdate(hasInput, dt);
+                CoupleUpdate(hasInput);
                 break;
 
             case MoveState.Banner:
@@ -918,18 +904,18 @@ public partial class Player : CharacterBody3D
                 break;
 
             case MoveState.MicroGameRps:
-                RpsUpdate(dt);
+                RpsUpdate();
                 break;
 
             case MoveState.WeddingEmotion:
-                WeddingEmotionUpdate(dt);
+                WeddingEmotionUpdate();
                 break;
             case MoveState.Observer:
                 ObserverUpdate();
                 break;
 
             case MoveState.PlayInstrument:
-                PlayInstrumentUpdate(dt);
+                PlayInstrumentUpdate();
                 break;
             case MoveState.Fishing:
                 FishingUpdate(input, dt);
@@ -940,15 +926,15 @@ public partial class Player : CharacterBody3D
                 break;
 
             case MoveState.Homemade:
-                HomemadeUpdate(hasInput, dt);
+                HomemadeUpdate(hasInput);
                 break;
 
             case MoveState.Nurturing:
-                NurturingUpdate(hasInput, dt);
+                NurturingUpdate(hasInput);
                 break;
 
             case MoveState.MicroGameCoupleDance:
-                DanceUpdate(hasInput, dt);
+                DanceUpdate(hasInput);
                 break;
 
             case MoveState.WaitingSelect:
@@ -1614,18 +1600,14 @@ public partial class Player : CharacterBody3D
         return r <= 0.5f ? la + (lb - la) * (r * 2f) : lb + (lc - lb) * ((r - 0.5f) * 2f);
     }
 
-    float endedT;   // how long the playing sequence has been over
+    double playedAt;          // when the playing sequence was asked for, after its blend's held start frame
+    double playedSpeed = 1;
+    double sequenceEndedAt;   // when its "end" key was passed, counted from there
 
-    /// <summary>EndOfSequence reaching the state: two of the original's frames after our player has stopped, one for the sequence that
-    /// started a frame after it was asked for and one for the end that is seen in the frame after it (<see cref="MoveConfig.LadderCycleGap"/>).
-    /// Asked on every frame of a state that waits for its sequence.</summary>
-    bool SequenceEnded(float dt)
-    {
-        if (Anim.IsPlaying()) { endedT = 0; return false; }
-        bool ended = endedT >= MoveConfig.LadderCycleGap - 1e-4f;
-        endedT = ended ? 0 : endedT + dt;
-        return ended;
-    }
+    /// <summary>EndOfSequence reaching the state <paramref name="gap"/> seconds after the "end" key: the original counts frames, one for
+    /// the sequence that started a frame after it was asked for and one for the end that is seen in the frame after it
+    /// (<see cref="MoveConfig.LadderCycleGap"/>).</summary>
+    bool SequenceEnded(float gap) => bodyKeys.Ended && gameTime - sequenceEndedAt >= gap - 1e-4;
 
     /// <summary>
     /// StateLadder::UpdateClimb (@0x1417d8c00, stateladder.cpp:370-386), read on every update whatever the sub state: the
@@ -1668,7 +1650,7 @@ public partial class Player : CharacterBody3D
                 return;
             }
             case Ladder.DownLand:
-                if (SequenceEnded(dt)) Enter(MoveState.Idle);
+                if (SequenceEnded(MoveConfig.LadderCycleGap)) Enter(MoveState.Idle);
                 return;
         }
 
@@ -1710,8 +1692,9 @@ public partial class Player : CharacterBody3D
         float rate = 1f;
         if (!stepBegan)
         {
-            float begin = Anims?.TextKey(CurrentAnim, "begin") ?? -1;
-            if (begin < 0 || Anim.CurrentAnimationPosition >= begin)
+            // a key at the sequence's very start is there with the play: the step starts in this frame, as the frame that throws the
+            // key is the one the original starts its step in (docs/movement-check.md)
+            if (ladderBegun || !(Anims?.TextKey(CurrentAnim, LadderBeginKey) > 0))
             {
                 stepBegan = stepRunning = true;
                 stepT = over;
@@ -1839,7 +1822,6 @@ public partial class Player : CharacterBody3D
     // ---- animation -----------------------------------------------------------------------------------------------------
 
     string interactAnim;
-    SequencePass interactPass;
     bool interactLoop;
 
     /// <summary>A non-loop interact motion played to its end (the state's EndOfSequence): StateReact 0x9e returns to idle
@@ -1849,7 +1831,7 @@ public partial class Player : CharacterBody3D
     /// <summary>
     /// StateInteraction::FUN_1417d25e0 / vfunc_4: plays a gather/use motion from the body's sequences. <paramref name="loop"/>
     /// false ends the state at the sequence's first EndOfSequence (0x8b / 0x8c, whose EndOfSequence leaves the state): a
-    /// clamped kf's end, a looping kf's first pass (<see cref="SequencePass"/>). True is a casting-bar state's
+    /// clamped kf's end, a looping kf's first pass. True is a casting-bar state's
     /// motion (0x8a, StateInteractionNpc, StateRecall, StateSummon, StateHomeConvenient, StateReact 0x9f): the kf's own cycle,
     /// and a clamped one holds its last key too, because those states' EndOfSequence does nothing while the bar runs
     /// (stateinteractdata.cpp:412-426); it holds until <see cref="StopInteractAnim"/> or the move state leaves idle.
@@ -1871,7 +1853,6 @@ public partial class Player : CharacterBody3D
         interactAnim = key;
         interactLoop = false;
         PlaySequence(key, 1f, restart: true);
-        interactPass.Start();
     }
 
     /// <summary>
@@ -1906,7 +1887,7 @@ public partial class Player : CharacterBody3D
         if (StateSequenceHolds) return;   // a server-set state's own sequence (PlayerServerState)
         if (interactAnim != null)
         {
-            if (State != MoveState.Idle || (!interactLoop && interactPass.Ended(Anim)))
+            if (State != MoveState.Idle || (!interactLoop && bodyKeys.Ended))
             {
                 bool ended = State == MoveState.Idle;
                 interactAnim = null;
@@ -2038,6 +2019,7 @@ public partial class Player : CharacterBody3D
     {
         var tr = Ms2.Formats.Model.SequenceStart.Cuts(CurrentAnim, name, forced) ? null : Anims?.Transition(CurrentAnim, name) ?? Anims?.DefaultTransition;
         blendHold = -1;
+        bool goesOn = !restart && name == CurrentAnim && Anim.IsPlaying();   // the same sequence asked for again
         if (tr == null) Anim.Play(name, 0, speed);
         else if (tr.Type == Ms2.Formats.Model.KfmFile.TransitionType.Blend)
         {
@@ -2045,9 +2027,11 @@ public partial class Player : CharacterBody3D
             blendHold = tr.Duration; blendHoldSpeed = speed;
         }
         else Anim.Play(name, tr.Duration, speed);
-        if (restart) Anim.Seek(0, true);
-        if (restart || name != CurrentAnim) FaceKeysRestart();
+        if (restart) Anim.SeekNow(0);
         CurrentAnim = name;
+        ladderBegun = climbUpLanding = false;
+        bodyKeys.Begun(Anim, name, goesOn);
+        if (!goesOn) { playedAt = gameTime + Math.Max(blendHold, 0); playedSpeed = speed; }
         FollowEquipment(name, speed);
     }
 
@@ -2066,11 +2050,11 @@ public partial class Player : CharacterBody3D
     /// <summary>The end of a BLEND: the held destination starts from its first frame at its rate.</summary>
     void TickBlendHold(float dt)
     {
-        if (blendHold < 0) return;
+        if (blendHold < 0 || animationPaused != 0) return;
         blendHold -= dt;
         if (blendHold > 0) return;
         blendHold = -1;
         Anim.Play(CurrentAnim, 0, blendHoldSpeed);
-        Anim.Seek(0, true);
+        Anim.SeekNow(0);
     }
 }

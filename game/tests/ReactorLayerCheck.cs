@@ -19,6 +19,7 @@ namespace Ms2Godot.Tests;
 ///   place (client (x, y, z) at Godot (x, z, -y)) and plays the state's idle animation;
 /// - a state update queues start then idle: the start plays, its end pops it and the idle plays; the kf's sequence cycle
 ///   type (NiSequenceData Cycle Type) is the animation's loop mode, so a clamped start plays once;
+/// - the end of a loop's pass pops it too, and what is queued behind it plays;
 /// - a frame with no change allocates 0 B;
 /// - a reactor with a connected effect keeps it while the own character is in its player set, drops it when the set
 ///   loses the character, and drops it when the reactor goes; the removed reactor's model goes.
@@ -80,6 +81,7 @@ public partial class ReactorLayerCheck : Node3D
         Check(anim != null, "no reactor with a start and an idle animation in the data");
         Check(effect != null, "no reactor with a connected effect in the data");
         var all = new FieldReactors(table);
+        int loops = 0;
 
         if (anim != null)
         {
@@ -118,10 +120,25 @@ public partial class ReactorLayerCheck : Node3D
             GD.Print($"reactor {anim.Id} state {animState}: '{st.KfmName}' start '{st.StartAni}' cycle {kf.Cycle}, idle '{st.IdleAni}'");
 
             // the start's end pops it; the idle plays next
-            player?.EmitSignal(AnimationMixer.SignalName.AnimationFinished, player.CurrentAnimation);
-            Check(r.Head == st.IdleAni, $"the start's end left the head '{r.Head}'");
+            player?.Advance(playing?.Length + 0.01 ?? 0);
             layer._Process(0);
+            Check(r.Head == st.IdleAni, $"the start's end left the head '{r.Head}'");
             Check(layer.PlayingOf(11) == st.IdleAni, $"after the start the reactor plays '{layer.PlayingOf(11)}', want '{st.IdleAni}'");
+
+            // a loop ends on every pass (CReactor::EndOfSequence has no test of the cycle type): what is queued behind it plays
+            playing = player?.GetAnimation(player.CurrentAnimation);
+            if (playing?.LoopMode == Animation.LoopModeEnum.Linear)
+            {
+                r.AddAnimation(st.StartAni);
+                player.Advance(playing.Length * 0.5);
+                layer._Process(0);
+                Check(r.Head == st.IdleAni, $"half a pass of the loop left the head '{r.Head}'");
+                player.Advance(playing.Length * 0.6);
+                layer._Process(0);
+                Check(layer.PlayingOf(11) == st.StartAni, $"after a pass of the loop the reactor plays '{layer.PlayingOf(11)}', want the queued '{st.StartAni}'");
+                loops++;
+            }
+            Check(loops > 0, $"the idle '{st.IdleAni}' does not loop: nothing shows the end of a loop's pass");
 
             // frames with no change: 0 B
             layer._Process(0);

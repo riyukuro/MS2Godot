@@ -71,7 +71,7 @@ public class NpcCastLoopSweepTests
 
     static (double end, int rounds) Run(int loopCount, bool chargingSkill, float speed, float ls, float le, double endKey)
     {
-        var loop = new NpcCastLoop();
+        var loop = new CastClock();
         loop.Begin(loopCount, chargingSkill, 0, 0f, speed, ls, le);
         int rounds = 0;
         double seqStart = 0;
