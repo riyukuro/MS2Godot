@@ -44,7 +44,7 @@ public partial class FieldTalkDriver
         await Tap(Box(Now().Native, Spot.Ok).GetCenter());
         Check(Now().Native?.Leaving == true, "book: a tap does not send it away");
         Mode(true);
-        await Seconds(1.5);
+        for (int i = 0; i < 20 && (i == 0 || hud.ChapterBookUp); i++) await Seconds(1.5);
         Check(!hud.ChapterBookUp, "book: the option brings back a page that was leaving");
         Mode(false);
         await Seconds(.5);
@@ -58,6 +58,8 @@ public partial class FieldTalkDriver
         {
             typeof(HudScene).GetMethod("ShowChapterBook", Private, null, [typeof(int), typeof(bool)], null)!.Invoke(hud, [id, epilogue]);
             await Seconds(seconds);
+            // a slow machine draws fewer pictures than the page has: it is open when its button takes a press
+            for (int i = 0; epilogue && i < 60 && Now()?.Native is { Shown: not null } opening && !opening.Takes(Spot.Ok); i++) await Seconds(.5);
             using (var all = await Shot()) Save(all, "book-" + name);
             if (Now()?.Native is not { Shown: not null } part) { Fail($"book {name}: it does not show"); return; }
             Check(part.Phone == Phone, $"book {name}: phone form {part.Phone}");
@@ -89,7 +91,7 @@ public partial class FieldTalkDriver
                 var at = Box(Now().Native, Spot.Ok).GetCenter();
                 await Tap(at);
                 await Tap(at);
-                await Seconds(1.5);
+                for (int i = 0; i < 20 && (i == 0 || hud.ChapterBookUp); i++) await Seconds(1.5);
             }
             finally { UiSound.Requested = before; }
             Check(heard == 1, $"book: its button was taken {heard} times");

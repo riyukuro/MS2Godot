@@ -469,7 +469,7 @@ public sealed class NativeSidePopup : NativeHudPart
     uint entered;
     bool hasEntered;
     /// <summary>The time in which a second press on an entry is not sent: the field changes meanwhile.</summary>
-    const uint EntryPause = 1000;
+    public const uint EntryPause = 1000;
 
     public override void Press(object hit)
     {

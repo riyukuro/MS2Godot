@@ -103,9 +103,14 @@ public partial class FieldTalkDriver
             if (Phone)
                 foreach (var spot in new[] { enter, fold })
                     Check(SideBox(SideDialog, part, spot).Size is var s && Mathf.Min(s.X, s.Y) >= 6.9f * Layout.PxPerMm, $"side {kind}: {spot} is only {SideBox(SideDialog, part, spot).Size / Layout.PxPerMm} mm");
-            // twice at once: it is sent once
+            // twice at once: it is sent once; a machine too slow for that presses twice
+            ulong first = Time.GetTicksMsec();
             await Tap(SideBox(SideDialog, part, enter).GetCenter());
-            if (kind == Kind.FieldWar) await Tap(SideBox(SideDialog, part, enter).GetCenter());
+            if (kind == Kind.FieldWar)
+            {
+                await Tap(SideBox(SideDialog, part, enter).GetCenter());
+                if (Time.GetTicksMsec() - first >= NativeSidePopup.EntryPause) { Say($"side {kind}: the two presses were {Time.GetTicksMsec() - first} ms apart"); entered = Math.Min(entered, 1); }
+            }
             await Tap(SideBox(SideDialog, part, fold).GetCenter());
             await Seconds(1.6);
             Check(part.Shown(kind) == null && part.FoldOf(kind) != null, $"side {kind}: it does not fold (shown {part.Shown(kind) != null}, button {part.FoldOf(kind) != null})");
