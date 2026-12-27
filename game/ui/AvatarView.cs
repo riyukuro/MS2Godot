@@ -89,6 +89,8 @@ public sealed partial class AvatarView : Node
 
     /// <summary>The render target the movie shows.</summary>
     public Texture2D Image => view?.GetTexture();
+    /// <summary>The size it was made at.</summary>
+    public Vector2I Size => view?.Size ?? default;
 
     bool modelHidden;
 

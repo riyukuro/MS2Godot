@@ -108,6 +108,7 @@ public class ClosingPhotoBoardTests
         }
         Assert.That((lay.NameScale, lay.RecordScale, lay.AskScale), Is.EqualTo((1.0, 1.0, 1.0)));
         Assert.That(lay.Ask, Is.EqualTo((129.0, 495.0, 168.0, 54.0)));
+        Assert.That(lay.FigureScale, Is.EqualTo(1));
     }
 
     /// <summary>The photo stands in the middle of every stage, also of one that is lower or narrower than itself.</summary>
@@ -138,6 +139,8 @@ public class ClosingPhotoBoardTests
         Assert.That(lay.NameScale * ClosingPhotoLayout.NameSize * s, Is.GreaterThanOrEqualTo(text - 0.01));
         Assert.That(lay.Ask.Y + lay.Ask.Height, Is.LessThanOrEqualTo(lay.Record.Y), "the button over the record line");
         Assert.That(lay.Ask.Y, Is.GreaterThan(ClosingPhotoLayout.CardHeight / 2), "the button leaves the face free");
+        Assert.That(ClosingPhotoLayout.HeadY + (ClosingPhotoLayout.FeetY - ClosingPhotoLayout.HeadY) * lay.FigureScale, Is.LessThanOrEqualTo(lay.Ask.Y + 0.01), "the button hides no more of the feet than the movie's");
+        Assert.That(lay.FigureScale, Is.InRange(0.65, 1));
         Assert.That(lay.Ask.X, Is.GreaterThanOrEqualTo(0));
         Assert.That(lay.Record.Y + lay.Record.Height, Is.LessThanOrEqualTo(ClosingPhotoLayout.CardHeight));
         for (int i = 1; i < members; i++)

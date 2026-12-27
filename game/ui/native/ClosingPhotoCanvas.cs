@@ -24,6 +24,16 @@ public sealed partial class ClosingPhotoCanvas : PlacedCanvas
     static readonly Vector2 LightAt = new(8, 8);
     /// <summary>The size a member's picture is asked in (m_mouseArea).</summary>
     public const int AvatarWidth = 407, AvatarHeight = 596;
+
+    /// <summary>The width of the picture to ask for: a character drawn smaller has more room at its sides, which a long weapon takes. Never wider
+    /// than high, where the camera would see less of the height.</summary>
+    public static int PictureWidth(ClosingPhotoLayout lay) => Math.Min(AvatarHeight, (int)Math.Round(AvatarWidth / lay.FigureScale));
+
+    static Rect2 FigureRect(ClosingPhotoLayout lay)
+    {
+        double s = lay.FigureScale, w = PictureWidth(lay) * s;
+        return new((float)((AvatarWidth - w) / 2), (float)(ClosingPhotoLayout.HeadY * (1 - s)), (float)w, (float)(AvatarHeight * s));
+    }
     static readonly StringName NodeName = "ClosingPhoto";
     static readonly Color White = Colors.White;
 
@@ -183,6 +193,7 @@ public sealed partial class ClosingPhotoCanvas : PlacedCanvas
         if (c.Stands != stands)
         {
             c.Stands = stands;
+            c.Picture = null;       // another number of cards has figures of another size
             RenderingServer.CanvasItemSetTransform(c.Place.Id, new Transform2D(new Vector2((float)lay.Scale, 0), new Vector2(0, (float)lay.Scale), At(x, y)));
             RenderingServer.CanvasItemSetTransform(c.Ask.Layer.Id, new Transform2D(new Vector2((float)lay.AskScale, 0), new Vector2(0, (float)lay.AskScale),
                 At(lay.Ask.X + (lay.Ask.Width - ClosingPhotoLayout.AskWidth * lay.AskScale) / 2, lay.Ask.Y + (lay.Ask.Height - ClosingPhotoLayout.AskHeight * lay.AskScale) / 2)));
@@ -195,7 +206,7 @@ public sealed partial class ClosingPhotoCanvas : PlacedCanvas
             if (picture != null)
             {
                 c.Figure.Pages.Add(picture);
-                RenderingServer.CanvasItemAddTextureRect(c.Figure.Id, new Rect2(0, 0, AvatarWidth, AvatarHeight), picture.GetRid(), false, White);
+                RenderingServer.CanvasItemAddTextureRect(c.Figure.Id, FigureRect(lay), picture.GetRid(), false, White);
             }
         }
         c.Words.Clear();

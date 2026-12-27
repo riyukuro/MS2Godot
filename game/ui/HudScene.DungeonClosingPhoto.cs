@@ -111,8 +111,8 @@ public partial class HudScene
         v.ImageLookup = url => url.StartsWith(avatar, StringComparison.OrdinalIgnoreCase) ? ClosingPhotoPicture(c, url) : null;
         if (host == null) return m;
         OnPhoneStage(m, ClosingPhotoView.Laid);
-        string asked = FormattableString.Invariant($"{avatar}{Native.ClosingPhotoCanvas.AvatarWidth}/{Native.ClosingPhotoCanvas.AvatarHeight}/");
-        v.ShowNative(new Native.ClosingPhotoCanvas(host, i => v.ResolveImage(asked + i.ToString(CultureInfo.InvariantCulture)), assets, art, v.ResolveImage, what =>
+        v.ShowNative(new Native.ClosingPhotoCanvas(host, i => v.ResolveImage(FormattableString.Invariant(
+            $"{avatar}{Native.ClosingPhotoCanvas.PictureWidth(host.Window.Layout)}/{Native.ClosingPhotoCanvas.AvatarHeight}/{i}")), assets, art, v.ResolveImage, what =>
         {
             ClosingPhotoView.Art.Refuse(what);
             if (closingPhotoMovie == m && IsInsideTree()) ClosingPhotoView.Show();
@@ -148,11 +148,19 @@ public partial class HudScene
     Texture2D ClosingPhotoPicture(DungeonClosingPhotoDialogController c, string url)
     {
         if (c.IsClosed || EntryIndexOf(url) is not { } idx || idx < 0 || idx >= c.Window.Entries.Count) return null;
-        if (!closingPhotoViews.TryGetValue(idx, out var view))
+        if (AvatarView.SizeOf(url) is not { } size) return null;
+        // a phone's cards say how wide the picture is, and with their count they change
+        if (closingPhotoViews.TryGetValue(idx, out var view) && view.Size != size)
+        {
+            view.QueueFree();
+            closingPhotoViews.Remove(idx);
+            view = null;
+        }
+        if (view == null)
         {
             var e = c.Window.Entries[idx];
             // the look of the packet's time, as the client's copy: the member can have left the field since, and a view without a look is the own character
-            if (e.Avatar == null || e.Actor?.Look is not Ms2Godot.Net.CharacterLook look || AvatarView.SizeOf(url) is not { } size) return null;
+            if (e.Avatar == null || e.Actor?.Look is not Ms2Godot.Net.CharacterLook look) return null;
             view = AvatarView.Create(assets.Packs, Settings.NifXml, size, e.Avatar, other: look);
             if (view == null) return null;
             closingPhotoViews[idx] = view;

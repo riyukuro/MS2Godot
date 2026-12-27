@@ -18,6 +18,9 @@ public sealed class ClosingPhotoLayout
     public const double NameSize = 30, RecordSize = 24;
     /// <summary>The larger name still stands clear of the job's icon.</summary>
     const double MostName = 1.25;
+    /// <summary>Where the character's hair begins in the movie's picture, on the card, and how far down it is free: there the movie's button begins,
+    /// over the tip of the front foot.</summary>
+    public const double HeadY = 105, FeetY = 495;
     const double RecordEnd = 608, LineHeight = 1.25, AskGap = 6, MostAsk = 1.6;
 
     public readonly int Count;
@@ -28,6 +31,8 @@ public sealed class ClosingPhotoLayout
     public readonly (double X, double Y, double Width, double Height) Ask;
     /// <summary>How much larger the button's picture is; it stands in the middle of <see cref="Ask"/>.</summary>
     public readonly double AskScale;
+    /// <summary>The character's size against the movie's: a larger button starts higher, and hides no more of the feet than the movie's.</summary>
+    public readonly double FigureScale;
     /// <summary>The place of the record line: one line in the movie's field, up to two larger ones on a phone.</summary>
     public readonly (double X, double Y, double Width, double Height) Record;
 
@@ -43,7 +48,7 @@ public sealed class ClosingPhotoLayout
         RecordScale = Math.Max(1, text / RecordSize);
         Record = (RecordX, RecordY, RecordWidth, RecordHeight);
         Ask = (AskX, AskY, AskWidth, AskHeight);
-        AskScale = 1;
+        AskScale = FigureScale = 1;
         if (leastText <= 0 && leastTap <= 0) return;
         double lines = RecordScale > 1 ? 2 * LineHeight * RecordSize * RecordScale : RecordHeight;
         Record = (RecordX, RecordEnd - lines, RecordWidth, lines);
@@ -51,6 +56,7 @@ public sealed class ClosingPhotoLayout
         AskScale = Math.Clamp(height / AskHeight, 1, MostAsk);
         width = Math.Max(width, AskWidth * AskScale);
         Ask = ((CardWidth - width) / 2, Math.Min(AskY, Record.Y - AskGap - height), width, height);
+        FigureScale = (Ask.Y - HeadY) / (FeetY - HeadY);
     }
 
     /// <summary>The left top corner of the card of member <paramref name="index"/> (from 0).</summary>
