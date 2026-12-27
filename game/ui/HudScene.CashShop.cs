@@ -137,18 +137,21 @@ public partial class HudScene
             PreviewItem = item => OpenItemPreview(item, 0),
             BanText = t => MarketChecker().CheckInviteMessage(t, out var msg) == 0 ? null : (msg ?? ""),
         };
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (cashShopMovie == m) { cashShopMovie = null; cashShop = null; }
+            // the dialog is another one when the form of the window was changed while it was open
+            if (cashShop == c && cashShopMovie is { } shown)
+            {
+                shown.Host.Unload();
+                shown.QueueFree();
+                (cashShop, cashShopMovie) = (null, null);
+            }
             gameMenu?.OnDialogClosed(0x4ebc);
         };
         cashShop = c;
-        cashShopMovie = m;
-        GD.Print($"cash shop: load={m.Loaded}");
-        uiRoot.AddChild(m);
+        cashShopMovie = NewCashShopView(c);
+        GD.Print($"cash shop: load={cashShopMovie.Loaded}");
+        uiRoot.AddChild(cashShopMovie);
         gameMenu?.OnDialogOpened(0x4ebc);
     }
 }

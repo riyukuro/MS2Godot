@@ -44,6 +44,7 @@ static class PhoneUi
         (PhonePlainWindow.LayoutWidth, Array.Empty<string>()),
         (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures), (PhoneRevivalWindow.LayoutWidth, PhoneRevivalWindow.Pictures), (PhoneFurnitureWindow.LayoutWidth, PhoneFurnitureWindow.Pictures),
         (PhoneAchieveWindow.LayoutWidth, PhoneAchieveWindow.Pictures),
+        (PhoneMeratMarketWindow.LayoutWidth, PhoneMeratMarketWindow.Pictures), (PhoneMarketBillWindow.LayoutWidth, PhoneMarketBillWindow.Pictures), (PhoneCashShopWindow.LayoutWidth, PhoneCashShopWindow.Pictures),
         (PhoneDailyMissionWindow.LayoutWidth, PhoneDailyMissionWindow.Pictures), (PhoneAdventureLevelWindow.LayoutWidth, PhoneAdventureLevelWindow.Pictures),
         (PhoneLoginWindow.LayoutWidth, PhoneLoginWindow.Pictures), (PhoneCharacterAbilityWindow.LayoutWidth, PhoneCharacterAbilityWindow.Pictures), (PhoneMasteryWindow.LayoutWidth, PhoneMasteryWindow.Pictures),
     };

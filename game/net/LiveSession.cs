@@ -269,6 +269,7 @@ public partial class LiveSession : Node
 
     public LiveSession()
     {
+        SaleEvents.Global = () => GameProfile.IsGms2;
         HomeRows = new Ms2.Ui.HomeOptionRows(fieldEntry.CubeMap);
         InitDungeonRecords();
         Movie = new Ms2.Ui.Hud.CutSceneMovie(Send) { SoundFade = Ms2Godot.FieldAudio.CutSceneSoundFade, Layers = Ms2Godot.Ui.MovieLayerHost.Layers, AutoFindPause = () => AutoFind.Pause(), AutoFindResume = () => autoFind?.Resume(), TalkToNearestNpc = () => World.FieldContents.Current?.TalkToNearestNpc(), CutSceneHoldsKeys = () => Cinematic.KeyMode };

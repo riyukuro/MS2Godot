@@ -4199,4 +4199,46 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
     <value>Connexion par nom régional (ex. userKR)</value>
   </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve">
+    <value>Voir mon bonus</value>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve">
+    <value>Voir mon prix</value>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve">
+    <value>Des merets rendus aujourd'hui !</value>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve">
+    <value>Votre remise du jour !</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve">
+    <value>Bientôt en vente</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve">
+    <value>Description</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve">
+    <value>Prochaine vente dans : {0}</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve">
+    <value>Temps restant : {0}</value>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>L'autre joueur trouve votre cadeau dans son dépôt cash.
+Il peut être rendu pendant 7 jours tant qu'il n'en est pas sorti.</value>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>Vos achats laissés ici peuvent être &lt;font color='#FF5F5F'&gt;rendus&lt;/font&gt; &lt;font color='#FF5F5F'&gt;sous 7 jours&lt;/font&gt;.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>À lire avant d'utiliser la boutique de créations.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;Qui enfreint les règles des créations peut être privé de jeu.&lt;/font&gt;
+- Ni personnages ni titres d'autres œuvres dans la création, son nom, ses tags ou son texte.
+- Ni logos ni marques d'autrui.
+- Pas de copie de ce qui fait l'identité d'une marque ou d'une œuvre.
+- Rien qui puisse blesser d'autres joueurs.
+- Rien de sexuel : on joue ici à tout âge.</value>
+  </data>
 </root>

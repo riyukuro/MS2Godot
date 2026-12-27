@@ -4199,4 +4199,46 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
     <value>Entrar con nombre regional (p. ej. userKR)</value>
   </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve">
+    <value>Ver mi bono</value>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve">
+    <value>Ver mi precio</value>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve">
+    <value>¡Hoy recuperas merets!</value>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve">
+    <value>¡Tu descuento de hoy!</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve">
+    <value>Muy pronto</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve">
+    <value>Descripción</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve">
+    <value>Próxima venta en: {0}</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve">
+    <value>Tiempo restante: {0}</value>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>El otro jugador encuentra tu regalo en su almacén de cash.
+Se puede devolver durante 7 días mientras no lo haya sacado.</value>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>Tus compras que siguen aquí se pueden &lt;font color='#FF5F5F'&gt;devolver&lt;/font&gt; &lt;font color='#FF5F5F'&gt;durante 7 días&lt;/font&gt;.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>Lee esto antes de usar la tienda de diseños.</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;Quien incumpla las reglas de los diseños puede quedar sin acceso al juego.&lt;/font&gt;
+- Sin personajes ni títulos de otras obras en el diseño, nombre, etiquetas o texto.
+- Sin logotipos ni marcas ajenas.
+- Sin copias de lo que distingue a una marca u obra.
+- Nada que pueda ofender a otros jugadores.
+- Nada sexual: aquí juega gente de todas las edades.</value>
+  </data>
 </root>

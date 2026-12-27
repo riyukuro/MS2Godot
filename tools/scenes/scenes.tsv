@@ -33,7 +33,7 @@ login_picture	-		--options-file @OPTS@	300
 login_screen	-		--options-file @OPTS@ --sizes 1280x720,1920x1080,2560x1440 ;; --options-file @OPTS@ --phone --sizes 2400x1080,1280x720	200
 login_typing	-		--options-file @OPTS@ --window-ui=classic ;; --options-file @OPTS@ --window-ui=native
 note_window	-		--options-file @OPTS@ --size 1280x720 ;; --options-file @OPTS@ --size 1920x1080 ;; --options-file @OPTS@ --phone --size 2400x1080
-progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=classic	600
+progress_window	-		--options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=native ;; --options-file @OPTS@ --window achieve,daily,adventure,ability,mastery --window-ui=classic ;; --options-file @OPTS@ --window market,bill,cash --window-ui=native ;; --options-file @OPTS@ --window market,bill,cash --window-ui=classic	600
 scroll_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 reward_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	600
 socket_window	-		--options-file @OPTS@ --window-ui=native ;; --options-file @OPTS@ --window-ui=classic	900
@@ -182,4 +182,5 @@ balloon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 place_sign_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 damage_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 overhead_cost	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg MS2_OVERHEAD_CASES=1,30	--window-ui=native	300
+random_coupon_look	-		--options-file @OPTS@
 phone_files	-	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 200 --shot-dir @TMP@	300	

@@ -4197,4 +4197,46 @@
   <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
     <value>使用地区名登录（例：userKR）</value>
   </data>
+  <data name="$s_meratmarket_text_random_payback_check" xml:space="preserve">
+    <value>查看奖励</value>
+  </data>
+  <data name="$s_meratmarket_text_random_sale_check" xml:space="preserve">
+    <value>查看折扣价</value>
+  </data>
+  <data name="$s_random_coupon_payback_text" xml:space="preserve">
+    <value>今日返还！</value>
+  </data>
+  <data name="$s_random_coupon_sale_text" xml:space="preserve">
+    <value>今日折扣！</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_comming_soon" xml:space="preserve">
+    <value>即将开售</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_extra_button_label" xml:space="preserve">
+    <value>商品说明</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_nextTime" xml:space="preserve">
+    <value>距下次销售：{0}</value>
+  </data>
+  <data name="$s_meratmarket_text_changeable_remainTime" xml:space="preserve">
+    <value>剩余时间：{0}</value>
+  </data>
+  <data name="$s_marketbill_notice_cashshop_gift" xml:space="preserve">
+    <value>对方可在自己的现金仓库中找到礼物。
+对方未领取时，7天内可以退回。</value>
+  </data>
+  <data name="$s_cashshop_refund" xml:space="preserve">
+    <value>仍在此处的自购物品&lt;font color='#FF5F5F'&gt;7天内&lt;/font&gt;可以&lt;font color='#FF5F5F'&gt;退货&lt;/font&gt;。</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_title" xml:space="preserve">
+    <value>使用设计商店前请先阅读。</value>
+  </data>
+  <data name="$s_msgbox_ugc_shop_terms_content" xml:space="preserve">
+    <value>&lt;font color='#FFD200'&gt;违反玩家设计规则的人可能会被限制游戏。&lt;/font&gt;
+- 设计、名称、标签和说明中不得出现其他作品的角色或标题。
+- 不得使用他人的标志或商标。
+- 不得抄袭品牌或作品的独有特征。
+- 不得包含冒犯他人的内容。
+- 不得包含色情内容：各年龄的人都在玩这个游戏。</value>
+  </data>
 </root>

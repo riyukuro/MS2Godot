@@ -77,13 +77,14 @@ public sealed partial class MeratMarketDialogController
     public void ChangeModel(int slot, int kind, MeratProduct product)
     {
         if (slot < 0 || slot >= 5 || Host?.Entity == null) return;
-        var view = Host.Child("m_charView");
-        if (Rt.IsNullish(view) || !Host.Has(view, "changeModel")) return;
+        var view = Native != null ? null : Host.Child("m_charView");
+        if (Native == null && (Rt.IsNullish(view) || !Host.Has(view, "changeModel"))) return;
         var data = Host.Obj();
         var item = ProductItemData(product);
         SetPreviewControls(data, kind, item);
         SetMusicInfo(data, product, item);
         SetBlueprintInfo(data, product);
+        if (Native != null) { ChangeNativeModel(slot, data); return; }
         changingModel = true;
         try { Host.RT.Guard("merat changeModel", null, (Host, view, slot, data), static s => s.Host.Invoke(s.view, "changeModel", s.slot, s.data)); }
         finally { changingModel = false; }
@@ -197,6 +198,7 @@ public sealed partial class MeratMarketDialogController
     {
         if (!pendingBlueprintImages.Remove(url, out var uids)) return;
         if (SelectedProduct is not { Kind: 1, Ugc.Blueprint: { } bp } || !uids.Contains(bp.Uid)) return;
+        if (Native != null) { Native.Figure.Blueprint = moviePath ?? ""; Native.FigureMoved(); return; }
         var view = Host.Child("m_charView");
         if (Rt.IsNullish(view) || !Host.Has(view, "updateData")) return;
         var data = Host.Obj(("type", "blueprint"), ("imagePath", moviePath ?? ""));
@@ -224,6 +226,7 @@ public sealed partial class MeratMarketDialogController
         shownIcon = null;
         PreviewIndex = 5;
         PreviewKind = 7;
+        ShowWorn();
     }
 
     /// <summary>OnUnEquip's tail (:3670-3674), with no icon left in the container: a shown product on another avatar than the player's two
