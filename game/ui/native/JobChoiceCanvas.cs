@@ -50,7 +50,6 @@ public sealed partial class JobChoiceCanvas : PlacedCanvas
         RenderingServer.CanvasItemSetDrawBehindParent(chosen.Id, true);
     }
 
-    /// <summary>Each part in a layer of its own: a mask of many pieces is the layer's that holds it.</summary>
     static NativePicture Shade(NativePictures p) => p.Get(Dark, p.State(Dark, "show").End);
     static NativePicture Band(NativePictures p) => p.Part(Content, "band", band, p.State(Content, "show").End, Transform2D.Identity);
     static NativePicture Words(NativePictures p) => p.Part(Info, "words", words, 0, Transform2D.Identity);
