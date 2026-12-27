@@ -370,8 +370,9 @@ public partial class DeleteCharacterDriver : Node
                 string sn = Sn(name);
                 int other = Session.List().FindIndex(c => c.User.Name != name && c.DeleteTime == 0);
                 if (other < 0) return Fail("no other character to pick");
+                var before = Dialog;
                 List.SelectRow(other);
-                if (!await Until(() => Dialog == null, 600)) return Fail("the list was not built again");
+                if (!await Until(() => Dialog != before, 600)) return Fail("the list was not built again");
                 GameFlow.Manage(Ms2.Net.Packets.CharacterIdCommand.BeginDelete, sn);
                 if (!await ListReady()) return false;
                 await Frames(60);
