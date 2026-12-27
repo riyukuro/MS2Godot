@@ -264,6 +264,10 @@ public sealed class PhoneMeasure
                 int x = Math.Max(r.X, close.X), y = Math.Max(r.Y, close.Y);
                 return new PhoneRect(x, y, Math.Min(r.Right, close.Right) - x, Math.Min(r.Bottom, close.Bottom) - y);
             }
+        // under a file's picture they are looked for from its lower edge: a light place in it is no letter
+        foreach (var i in s.Part.Icons)
+            if (!PhoneArt.Owns(i.Name) && i.Box.Bottom + s.Dy is var under && under > r.Y && under <= e.Position.Y)
+                r = new PhoneRect(r.X, under, r.W, r.Bottom - under);
         return r;
     }
 
