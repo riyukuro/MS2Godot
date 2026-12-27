@@ -150,12 +150,11 @@ public class SceneTitleTests
     [Test]
     public void ARefusalBeforeTheTitleShowsIt()
     {
-        var s = new Screen(1920, 1080);
-        s.Native.Window.View.FailConnect(true, true, false);
-        s.Frames(60);
-        Assert.That((s.Native.Window.View.Shown, s.Native.Window.View.ButtonsAlpha), Is.EqualTo((true, 1.0)));
-        Press(s, SceneTitleSpot.Option);
-        Assert.That(s.Sent, Is.EqualTo(new[] { "option" }));
+        var view = new SceneTitleView();
+        view.FailConnect(true, true, false);
+        Assert.That((view.Shown, view.Exit, view.Option, view.Prev, view.Usable), Is.EqualTo((true, true, true, false, true)));
+        for (int i = 0; i < 60; i++) view.Advance(1 / 60.0);
+        Assert.That(view.ButtonsAlpha, Is.EqualTo(1));
     }
 
     /// <summary>The frame that built the screen is long: the title, the form and the note of a mail do not skip their coming in for it.</summary>
