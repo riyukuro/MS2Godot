@@ -128,6 +128,7 @@ public partial class HudScene
     public bool BagBoxAnswerScripted(Ms2.Ui.Hud.MessageBoxData box, int button, string tag)
     {
         if (box == null || MessageBoxLayer.Instance?.Controller is not { } boxes) return false;
+        box.ClickedTag = tag ?? "";   // SetClickedTag comes before the click (vfunc_28 @0x1419f7980): the count and name boxes read their answer from it
         boxes.OnClick(button, box.Id, tag, boxes.MovieBox());   // the real click hands the callback the movie's box (GetInputText reads its m_textInput)
         return true;
     }
