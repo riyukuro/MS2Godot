@@ -52,9 +52,10 @@ public sealed class PhoneBagHost : PhoneWindowHost, Guide.IGuideSlots
             if (p.Slot == slot) return PhoneWindow.Seen(Window.Grid, p) is { } at && OnStage(at) is var (x, y, w) ? (x + w / 2, y) : null;
         return null;
     }
-    /// <summary>The upper left corner of a category's button, null while it is not seen.</summary>
+    /// <summary>The upper left corner of a category's button, or of the button that goes on to it while it is scrolled away.</summary>
     public (double X, double Y)? KindAt(int tab) =>
-        Window.Popup.Hidden && (uint)tab < (uint)Window.Kinds.List.Parts.Count && PhoneWindow.Seen(Window.Kinds, Window.Kinds.List.Parts[tab]) is { } at && OnStage(at) is var (x, y, _) ? (x, y) : null;
+        Window.Popup.Hidden && (uint)tab < (uint)Window.Kinds.List.Parts.Count
+        && (PhoneWindow.Seen(Window.Kinds, Window.Kinds.List.Parts[tab]) ?? Window.Kinds.Find("categories next")?.Box) is { } at && OnStage(at) is var (x, y, _) ? (x, y) : null;
     protected override string GuideMenu(string name) => name == "m_itemOption" ? "bag more" : null;
 
     protected override void Built(AsMovieClip e)

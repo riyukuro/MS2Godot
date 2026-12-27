@@ -71,6 +71,13 @@ public partial class InventoryTests
         if (grid.List.Scroll.Offset > first.Box.H) Assert.That(p.N.SlotTop(first.Slot), Is.Null, "scrolled away");
         Assert.That(p.N.KindAt(0), Is.Not.Null);
         Assert.That(p.N.KindAt(99), Is.Null);
+        // the later categories are under the list's end: the button that goes on to them is shown, then they
+        var kinds = p.W.Kinds;
+        int last = kinds.List.Parts.Count - 1;
+        var next = kinds.Find("categories next").Box;
+        Assert.That((root.Y + p.N.KindAt(last).Value.Y) * 2, Is.EqualTo(next.Y).Within(1));
+        kinds.List.Scroll.Jump(1e6);
+        Assert.That((root.Y + p.N.KindAt(last).Value.Y) * 2, Is.LessThan(next.Y - 1));
         // what stands in a menu is shown at the menu's button
         Assert.That(GuidePlaces.Of(h, "m_itemOption"), Is.Not.Null);
         Assert.That(GuidePlaces.Of(h, "m_itemEnchant"), Is.Null, "no item is chosen");
