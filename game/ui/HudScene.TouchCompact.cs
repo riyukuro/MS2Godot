@@ -392,11 +392,11 @@ public partial class HudScene
     /// icon instead, which goes with the controls while a text is typed), or the help for a keyboard.</summary>
     bool TouchGuideTargetAway(Ms2.Ui.Guide.GuideDialogArrow arrow)
     {
-        if (PhoneWindows.HasScreen && Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, arrow.DialogName) is var target && (target == null || PhoneWindows.Front?.Host?.Controller != target)) return true;
+        if (PhoneWindows.HasScreen && GuideArrowWindow(arrow) is var target && (target == null || PhoneWindows.Front?.Host?.Controller != target)) return true;
         if (!TouchHudFolds()) return false;
         if (string.Equals(arrow.DialogName, "GameMenuDialog", StringComparison.OrdinalIgnoreCase)) return !touchUp;
         if (arrow.ChildPath is { Count: > 0 } path && path[path.Count - 1] == "m_keyboardGuideButton") return true;
-        if (touchFolded.Count == 0 || Ms2.Ui.Hud.DialogGates.FindOpen(MovieDialog.Live, arrow.DialogName) is not { } dialog) return false;
+        if (touchFolded.Count == 0 || GuideArrowWindow(arrow) is not { } dialog) return false;
         foreach (var m in touchFolded)
             if (IsInstanceValid(m) && m.Folded && m.Host?.Controller == dialog) return true;
         return false;

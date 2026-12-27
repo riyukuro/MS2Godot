@@ -126,10 +126,15 @@ public partial class FieldTalkDriver
         Mode(false);
         await Seconds(1.5);
         await At("the bag again", "inventoryMovie", bag);
+        // an arrow at one of its tabs names no window: its kind says which
+        c.ReleaseArrow(7001);
+        c.AddArrow(new GuideDialogArrow(7002, default, 0, 1, 0, 0, "", -1, ["misc"], [], "inventoryTab", 0));
+        await Seconds(1);
+        Check(c.Native?.Arrows.Any(a => a.Seen) == true, "guide: no arrow at the bag's tab");
         hud.CloseAllDialogsScripted();
         await Seconds(1);
         Check(c.Native?.Arrows.All(a => !a.Seen) == true, "guide: the arrow stays when its window has gone");
-        c.ReleaseArrow(7001);
+        c.ReleaseArrow(7002);
         await Seconds(.5);
         Check(c.Native is { Any: false }, "guide: something is left at the end");
 
