@@ -59,7 +59,7 @@ public sealed partial class AdventureLevelCanvas : PlacedCanvas
         DrawPicture(back, frame, Vector2.Zero);
         foreach (var t in frame.Texts) if (t.Initial is ['$', ..]) DrawWrapped(back, t, assets.Str(t.Initial), Vector2.Zero);
         DrawText(back, Named(pics.Get("export_label_title"), TextField), assets.Str("$s_adventure_level_dialog_title"), pics.PlaceOf(Dialog, "m_title") ?? At(78, 19));
-        DrawWrapped(back, Named(Note(pics), TextField), assets.Str("$s_adventure_level_weekly_mission_desc"), Vector2.Zero);
+        DrawWrapped(back, Named(Note(pics), TextField).Inside, assets.Str("$s_adventure_level_weekly_mission_desc"), Vector2.Zero);
         DrawText(front, Named(Only(pics, Dialog, "m_levelText"), "m_levelText"), "Lv. " + view.Level.ToString(CultureInfo.InvariantCulture), Vector2.Zero);
 
         var at = pics.PlaceOf(Dialog, "m_expBar") ?? At(219.2, 268);

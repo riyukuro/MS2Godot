@@ -139,7 +139,8 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
 
     // ---- the pictures
 
-    protected static NativePicture Frame(NativePictures p, string dialog) => p.Part(dialog, "frame", static (n, _) => n == null, 0, Transform2D.Identity);
+    /// <summary>What a dialog's symbol shows by itself: its pieces without a name, and the ground some give one.</summary>
+    protected static NativePicture Frame(NativePictures p, string dialog) => p.Part(dialog, "frame", static (n, _) => n is null or "m_bg", 0, Transform2D.Identity);
 
     /// <summary>What every such window shows. The heights are those of its bars.</summary>
     protected static void AskCommon(NativePictures p, string bar, double width, params double[] heights)
@@ -520,10 +521,16 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
         var t = Named(own ? pic : face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, Transform2D.Identity, from: face.From, to: face.To) : pics.Get(part.Symbol, part.Frame), TextField);
         if (face.Room is { } room) t = t with { Rect = room };
         else if (!own) t = t with { Rect = new Rect2(t.Rect.Position, t.Rect.Size + new Vector2(b.Size.X - (float)(face.Wide > 0 ? face.Wide : b.Size.X), 0)) };
-        if (face.Lower != 0) t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(0, face.Lower), t.Rect.Size) };
         string s = Words(face.Label);
         float wide = t.Rect.Size.X - 4;
-        DrawTextWithin(part.Layer, t, s, at, wide, face.Color, middle: face.Middle || TextWidth(t, s) > wide || LargeText);
+        bool middle = face.Middle || TextWidth(t, s) > wide || LargeText;
+        if (face.Lower != 0)
+        {
+            // a smaller or larger line keeps the middle of the one that stands so much lower
+            float free = middle ? TextPainter.TextRect(t.Rect, t.Scale).Size.Y - assets.LineRatios(t.Style.FontClass).Height * t.Style.Size * t.Scale.Y : 0;
+            t = t with { Rect = new Rect2(t.Rect.Position + new Vector2(0, face.Lower - free / 2), t.Rect.Size) };
+        }
+        DrawTextWithin(part.Layer, t, s, at, wide, face.Color, middle: middle);
     }
 
     // ---- the text field
