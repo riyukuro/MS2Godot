@@ -627,5 +627,5 @@ public abstract partial class PlacedCanvas : NativeWindowCanvas
     /// that of the symbol.</summary>
     protected static Face Choice(in Place p, string label, bool selected = false) =>
         new(ListRow, label) { Wide = ListRowWide, Selected = selected, Html = label?.Contains('<') == true, Room = Box(ChoiceIn, 3, p.Width - ChoiceIn, 20) };
-    const double ChoiceIn = 5.5;
+    const double ChoiceIn = 4.65;
 }
