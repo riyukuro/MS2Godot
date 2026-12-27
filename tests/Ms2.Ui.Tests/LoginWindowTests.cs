@@ -84,6 +84,49 @@ public class LoginWindowTests
         Assert.That(f.Connects, Is.EqualTo(1), "nor when it is gone");
     }
 
+    /// <summary>The window for a new account stands over the form: no key goes into it, and an account that was made leaves its name.</summary>
+    [Test]
+    public void AWindowOverTheFormTakesTheKeysAndLeavesTheNameOfANewAccount([Values] bool phone)
+    {
+        var f = new Form(phone);
+        f.Id(); f.Type("half");
+        f.Password(); f.Type("abc");
+        f.V.Leave();
+        f.Type("x");
+        Assert.That((f.C.Id, f.C.Password, f.V.Id.Focused || f.V.Password.Focused), Is.EqualTo(("half", "abc", false)));
+        f.V.TakeLine(true);
+        f.Type("d");
+        Assert.That(f.C.Password, Is.EqualTo("abcd"), "the window was closed: on with it");
+        f.V.Leave();
+        f.C.TakeMade("player");
+        f.V.TakeLine(true);
+        Assert.That((f.C.Id, f.C.Password, f.V.Password.Focused, f.Connects), Is.EqualTo(("player", "", true, 0)), "the password is the player's to type");
+    }
+
+    /// <summary>In streamer mode the name of a new account is in the form, but in stars, also after the form was built again; it can be read
+    /// once it was taken away and another one is written.</summary>
+    [Test]
+    public void TheNameOfANewAccountIsHiddenOnAStream([Values] bool phone, [Values] bool rebuilt)
+    {
+        var f = new Form(phone, saved: "someone");
+        f.C.TakeMade("player", hidden: true);
+        if (rebuilt) f = new Form(!phone, saved: "someone", kept: f.C.Typed());
+        f.C.FollowHiddenId();
+        Assert.That((f.C.Id, f.C.IdHidden, f.V.Id.Secret, f.V.Password.Secret), Is.EqualTo(("player", true, true, true)));
+        if (f.Page != null) Assert.That(f.Part("id").Label, Is.EqualTo("******"));
+        f.Password(); f.Type("pw");
+        Assert.That(f.C.InPassword, Is.True);
+        f.Id();
+        Assert.That(f.C.InPassword, Is.False);
+        f.V.Id.SetText("");
+        f.C.FollowHiddenId();
+        f.Type("other");
+        Assert.That((f.C.Id, f.C.IdHidden, f.V.Id.Secret, f.V.Password.Secret), Is.EqualTo(("other", false, false, true)));
+        f.C.TakeMade("third", hidden: true);
+        f.C.TakeMade("fourth");
+        Assert.That(f.V.Id.Secret, Is.False, "the mode is off");
+    }
+
     /// <summary>A press on the other line ends the writing in the first: a letter that is still put together there stays there.</summary>
     [Test]
     public void ThePressOnTheOtherLineEndsTheWritingInTheFirst()

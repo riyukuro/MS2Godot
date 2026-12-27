@@ -9,6 +9,7 @@ using Ms2.Formats.Pack;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Launch;
 using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
@@ -150,6 +151,8 @@ public partial class NativePictureCensusCheck : Node
             Walk(set, assets, movie, p => DamageMeterCanvas.Ask(movie, p), typeof(DamageMeterCanvas));
         Walk(set, assets, OptionCanvas.Movie, OptionCanvas.Ask, typeof(OptionCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, LoginCanvas.Movie, LoginCanvas.Ask, typeof(LoginCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, RegisterCanvas.Movie, RegisterCanvas.Ask, typeof(RegisterCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, RegisterButtonCanvas.Movie, RegisterButtonCanvas.Ask, typeof(RegisterButtonCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SceneTitleCanvas.Movie, SceneTitleCanvas.Ask, typeof(SceneTitleCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, BannerCanvas.Movie, BannerCanvas.Ask, typeof(BannerCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, MailNoteCanvas.Movie, MailNoteCanvas.Ask, typeof(MailNoteCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));

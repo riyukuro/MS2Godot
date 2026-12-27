@@ -8,6 +8,7 @@ public sealed class PhoneTextLine(Player player, AsTextField field) : ITextLine
 {
     public AsTextField Field => field;
     public string Text => field.Text;
+    public bool Secret { get => field.displayAsPassword; set => field.displayAsPassword = value; }
     public bool Focused => ReferenceEquals(player.Focus, field) && field.OnStage;
     public event Action Changed;
     public event Action<bool> FocusChanged;

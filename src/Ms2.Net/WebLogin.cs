@@ -58,6 +58,21 @@ public static class WebLogin {
     public static Uri HttpsUri(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? uri : null;
 
+    /// <summary>The host of an https address as the certificate names it, "" for any other address.</summary>
+    public static string HostOf(string url) => HttpsUri(url)?.IdnHost.ToLowerInvariant() ?? "";
+
+    /// <summary>
+    /// Throws <see cref="PasswordHeldException"/> when a password would leave in another way than it did before (<paramref name="before"/>:
+    /// null = no web login so far, "" = one whose host is not known, else its host). The offer and its address come over the open game
+    /// connection, so either can be changed on the way; an address that is no https one is no way out and is left to the refusal.
+    /// </summary>
+    internal static void Hold(bool agreed, string url, string before) {
+        if (before == null) return;
+        if (!agreed) throw new PasswordHeldException();
+        string host = HostOf(url);
+        if (before.Length > 0 && host.Length > 0 && host != before) throw new PasswordHeldException(host);
+    }
+
     public static LoginResult Refusal(byte state, int error = 0, string message = "") =>
         new(state, error, message ?? "", 0, 0, 0, 0, 0, Array.Empty<byte>());
 

@@ -955,6 +955,8 @@ public sealed class MessageBoxController : UiController
         var box = data;
         box.Answered = true;
         SyncCheckboxes(box, extra);
+        // closing all boxes presses the last button of each, and the player pressed nothing
+        if (closing && box.SafeFirst) button = 0;
         if (box.HasCallback)
         {
             if (box.InvokeCallback(button, extra))
@@ -1668,7 +1670,7 @@ public sealed class MessageBoxController : UiController
         string method = key switch
         {
             "enter" => data.EnterAllowed ? "onEnterKey" : null,
-            "escape" => data.NoEscape ? null : "onEscapeKey",
+            "escape" => data.NoEscape ? null : data.SafeFirst ? "onEnterKey" : "onEscapeKey",       // the movie's Escape answers with the last button
             "up" => "onUpKey",
             "left" => "onLeftKey",
             "down" => "onDownKey",

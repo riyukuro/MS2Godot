@@ -194,6 +194,8 @@ public sealed class PhoneMeasure
             free.Clear();
             foreach (var s in parts)
                 if (s.Part.Kind is PhoneKind.Button or PhoneKind.Tab or PhoneKind.Slot && s.Part.Look != PhoneLook.None) free.Add((s.Part, new Rect2(s.Box.X, s.Box.Y, s.Box.W, s.Box.H)));
+                // the frame around a chosen field reaches out of it, towards the line below
+                else if (s.Part.Kind == PhoneKind.Field && s.Part.Chosen) free.Add((s.Part, new Rect2(s.Box.X, s.Box.Y, s.Box.W, s.Box.H).Grow(m.Rim)));
                 else if (s.Part.Kind == PhoneKind.Text) foreach (var t in s.Part.Texts)
                     if (!string.IsNullOrWhiteSpace(t.Text)) free.Add((s.Part, ink.Where(t with { X = t.X + s.Dx, Y = t.Y + s.Dy }).Box));
             // a line the list cuts is not measured, but what is seen of it is not the next one's

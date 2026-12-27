@@ -133,6 +133,7 @@ public partial class LoginScene
         if (sceneMovie != null && (Scene.Native == null) != OptionArt.MovieChosen) ReplaceTitle();
         if (dialog != null && (Controller.Native == null) != OptionArt.MovieChosen) ReplaceLoginDialog();
         RelayoutPhone();
+        RelayoutRegister();
     }).CallDeferred();
 
     /// <summary>The keyboard covers the lower part of a phone's screen: the form stands above it, and the logo makes room.</summary>

@@ -6,6 +6,7 @@ using Godot;
 using Ms2.Formats.Pack;
 using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Launch;
 using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
@@ -115,6 +116,8 @@ public partial class NativeArtCostCheck : Node
         ("message box", MessageBoxCanvas.Movie, MessageBoxCanvas.Ask, 5000),
         ("phone chat button", PhoneChatCanvas.ButtonMovie, PhoneChatCanvas.AskButton, 20),
         ("login", LoginCanvas.Movie, LoginCanvas.Ask, 180),
+        ("new account", RegisterCanvas.Movie, RegisterCanvas.Ask, 150),
+        ("new account button", RegisterButtonCanvas.Movie, RegisterButtonCanvas.Ask, 110),
         ("login title", SceneTitleCanvas.Movie, SceneTitleCanvas.Ask, 2500),
         ("banner", BannerCanvas.Movie, BannerCanvas.Ask, 15),
         ("mail note", MailNoteCanvas.Movie, MailNoteCanvas.Ask, 470),

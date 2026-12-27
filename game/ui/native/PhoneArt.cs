@@ -389,6 +389,7 @@ public sealed class PhoneArt
     Pixels Master(string name)
     {
         if (icons.TryGetValue(name, out var p)) return p;
+        if (name == Eye) return icons[name] = EyeShape();
         string s = Names.GetValueOrDefault(name, name);
         if (string.IsNullOrEmpty(s) || !Owns(s)) return icons[name] = null;
         if (s.IndexOf('#') < 0)
@@ -406,6 +407,29 @@ public sealed class PhoneArt
         if (p != null) p = cut == Cut.Own ? p.Trim(64) : Shaped(p, cut).Trim(64);
         for (int i = 0; i < turns; i++) p = p?.Turned();
         return icons[name] = p;
+    }
+
+    /// <summary>The sign that shows a password, which the client has no picture of: an eye.</summary>
+    public const string Eye = "eye";
+
+    static Pixels EyeShape()
+    {
+        const int w = 384, h = 232;
+        const double line = 26, ball = 52, light = 20;
+        // the lids are two arcs through both corners: their circles stand under and over the middle
+        const double half = w / 2.0, high = h / 2.0, arc = (half * half + high * high) / (2 * high);
+        var d = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                double dx = x + 0.5 - half, dy = y + 0.5 - high, off = arc - high;
+                double inside = arc - Math.Max(Math.Sqrt(dx * dx + (dy - off) * (dy - off)), Math.Sqrt(dx * dx + (dy + off) * (dy + off)));
+                double lids = Math.Min(inside, line - inside), middle = Math.Sqrt(dx * dx + dy * dy);
+                double seen = Math.Max(lids, Math.Min(ball - middle, middle - light));
+                int i = (y * w + x) * 4;
+                (d[i], d[i + 1], d[i + 2], d[i + 3]) = (255, 255, 255, (byte)Math.Clamp(255 * (seen + 0.5), 0, 255));
+            }
+        return new Pixels(w, h, d);
     }
 
     /// <summary>An image of a movie by the name it is exported under; null = it exports none.</summary>

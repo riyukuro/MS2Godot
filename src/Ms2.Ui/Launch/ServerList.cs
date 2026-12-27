@@ -17,6 +17,10 @@ public sealed record ServerEntry(string Name, string Host, int Port)
     public string Files { get; init; }
     /// <summary>The player connects although the game files are of the other version.</summary>
     public bool AnyFiles { get; init; }
+    /// <summary>It took passwords over https once (<see cref="WebLoginMemory"/>).</summary>
+    public bool WebLogin { get; init; }
+    /// <summary>The https host that took them, null while that is not known.</summary>
+    public string WebHost { get; init; }
     /// <summary>What the file says of it that this version does not know: written back as it was. Null = nothing.</summary>
     internal Dictionary<string, JsonElement> Unknown { get; init; }
     /// <summary>What the file says of the game and the last connection when this version cannot read that; written back as well.</summary>
@@ -111,7 +115,15 @@ public sealed class ServerList
     public sealed class FileFormat
     {
         [JsonPropertyName("servers")] public List<JsonElement> Servers { get; set; }
+        [JsonPropertyName(AloneName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Alone { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
+    }
+
+    /// <summary>The web login of a server that is not in the list.</summary>
+    public sealed class FileAlone
+    {
+        [JsonPropertyName("address")] public string Address { get; set; }
+        [JsonPropertyName(WebHostName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string WebHost { get; set; }
     }
 
     public sealed class FileEntry
@@ -123,16 +135,23 @@ public sealed class ServerList
         // an older client keeps these two as they are, and uses the folder of all servers; a newer one's other form of them stays too
         [JsonPropertyName(FilesName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Files { get; set; }
         [JsonPropertyName(AnyFilesName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? AnyFiles { get; set; }
+        [JsonPropertyName(WebLoginName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? WebLogin { get; set; }
+        [JsonPropertyName(WebHostName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? WebHost { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
     }
 
-    const string FilesName = "files", AnyFilesName = "any_files";
+    const string FilesName = "files", AnyFilesName = "any_files", WebLoginName = "web_login", WebHostName = "web_host", AloneName = "web_logins";
 
     static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
     readonly List<ServerEntry> entries = new();
     public IReadOnlyList<ServerEntry> Entries => entries;
     public int Count => entries.Count;
+
+    /// <summary>What <see cref="WebLoginOf"/> says of servers without an entry: the player came there by a launcher of the server's own.
+    /// An entry that is made for one takes it over.</summary>
+    Dictionary<(string Host, int Port), string> alone = new(), knownAlone = new();
+    static (string, int) Key(string host, int port) => ((host ?? "").ToLowerInvariant(), port);
 
     /// <summary>What the file holds beside the servers that this version does not know: a newer one's, written back.</summary>
     Dictionary<string, JsonElement> unknown;
@@ -161,7 +180,7 @@ public sealed class ServerList
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return list;
             list.knownText = File.ReadAllText(path);
             if (!list.Read(list.knownText)) list.damagedPath = path;
-            list.known = new(list.entries);
+            (list.known, list.knownAlone) = (new(list.entries), new(list.alone));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { list.unreadPath = path; }
         return list;
@@ -175,6 +194,15 @@ public sealed class ServerList
         catch (Exception e) when (e is JsonException or NotSupportedException) { }
         if (file?.Servers == null) return false;
         unknown = file.Unknown;
+        if (file.Alone is { } rows)
+        {
+            try
+            {
+                foreach (var row in rows.Deserialize<List<FileAlone>>() ?? new())
+                    if (row != null && ServerAddress.TryParse(row.Address, out var host, out int port, out _)) alone[Key(host, port)] = row.WebHost?.ToLowerInvariant() ?? "";
+            }
+            catch (Exception e) when (e is JsonException or NotSupportedException) { (unknown ??= new())[AloneName] = rows; }
+        }
         foreach (var given in file.Servers)
         {
             FileEntry row = null;
@@ -189,10 +217,14 @@ public sealed class ServerList
             if (row.Files is { ValueKind: JsonValueKind.String } own) files = string.IsNullOrWhiteSpace(own.GetString()) ? null : own.GetString();
             else if (row.Files is { } form) (row.Unknown ??= new())[FilesName] = form;
             if (row.AnyFiles is { ValueKind: not (JsonValueKind.True or JsonValueKind.False) } any) (row.Unknown ??= new())[AnyFilesName] = any;
+            if (row.WebLogin is { ValueKind: not (JsonValueKind.True or JsonValueKind.False) } web) (row.Unknown ??= new())[WebLoginName] = web;
+            if (row.WebHost is { ValueKind: not JsonValueKind.String } at) (row.Unknown ??= new())[WebHostName] = at;
+            bool had = row.WebLogin is { ValueKind: JsonValueKind.True };
             entries.Add(new ServerEntry(name, host, port)
             {
                 Kind = KindOf(row.Game), GameText = row.Game, LastUsed = TimeOf(row.LastUsed), LastUsedText = row.LastUsed, Unknown = row.Unknown, Id = ids++,
                 Files = files, AnyFiles = row.AnyFiles is { ValueKind: JsonValueKind.True },
+                WebLogin = had, WebHost = had && row.WebHost is { ValueKind: JsonValueKind.String } h && h.GetString().Length > 0 ? h.GetString().ToLowerInvariant() : null,
             });
         }
         return true;
@@ -216,12 +248,13 @@ public sealed class ServerList
                 var other = new ServerList();
                 if (other.Read(now)) { Join(other); damagedPath = null; } else damagedPath = path;
             }
-            var file = new FileFormat { Unknown = unknown, Servers = entries.Select(e => JsonSerializer.SerializeToElement(RowOf(e))).Concat(unread).ToList() };
+            var others = alone.Select(a => new FileAlone { Address = new ServerEntry("", a.Key.Host, a.Key.Port).Address, WebHost = a.Value.Length > 0 ? a.Value : null }).ToList();
+            var file = new FileFormat { Unknown = Without(unknown, AloneName, others.Count > 0), Alone = others.Count > 0 ? JsonSerializer.SerializeToElement(others) : null, Servers = entries.Select(e => JsonSerializer.SerializeToElement(RowOf(e))).Concat(unread).ToList() };
             if (path == damagedPath && now != null) Ms2.Formats.Options.AtomicFile.KeepDamaged(path);
             string text = JsonSerializer.Serialize(file, WriteOptions);
             Ms2.Formats.Options.AtomicFile.Write(path, text);
             damagedPath = null;
-            (knownText, known) = (text, new(entries));
+            (knownText, known, knownAlone) = (text, new(entries), new(alone));
             return true;
         }
         catch (Exception e)
@@ -234,8 +267,9 @@ public sealed class ServerList
 
     static FileEntry RowOf(ServerEntry e) => new()
     {
-        Name = e.Name, Address = e.Address, Game = GameOf(e.Kind) ?? e.GameText, Unknown = Without(Without(e.Unknown, FilesName, e.Files != null), AnyFilesName, e.AnyFiles),
+        Name = e.Name, Address = e.Address, Game = GameOf(e.Kind) ?? e.GameText, Unknown = Without(Without(Without(Without(e.Unknown, FilesName, e.Files != null), AnyFilesName, e.AnyFiles), WebLoginName, e.WebLogin), WebHostName, e.WebHost != null),
         Files = e.Files == null ? null : JsonSerializer.SerializeToElement(e.Files), AnyFiles = e.AnyFiles ? JsonSerializer.SerializeToElement(true) : null,
+        WebLogin = e.WebLogin ? JsonSerializer.SerializeToElement(true) : null, WebHost = e.WebHost == null ? null : JsonSerializer.SerializeToElement(e.WebHost),
         LastUsed = e.LastUsed?.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) ?? e.LastUsedText,
     };
 
@@ -264,21 +298,27 @@ public sealed class ServerList
             int at = entries.FindIndex(e => e.Id == was.Id);
             if (at < 0) continue;       // removed here
             var mine = entries[at];
+            bool web = (mine.WebLogin != was.WebLogin || mine.WebHost != was.WebHost) && SameServer(mine, was);
             bool changed = mine.Name != was.Name || !SameServer(mine, was), files = mine.Files != was.Files || mine.AnyFiles != was.AnyFiles;
             if (!same.TryGetValue(was.Id, out var their))
             {
-                if (!changed && !files && mine.LastUsed == was.LastUsed) entries.RemoveAt(at);
+                if (!changed && !files && !web && mine.LastUsed == was.LastUsed) entries.RemoveAt(at);
                 continue;
             }
             var joined = changed ? mine with { Unknown = their.Unknown } : their with { Id = mine.Id };
             joined = files ? joined with { Files = mine.Files, AnyFiles = mine.AnyFiles } : joined with { Files = their.Files, AnyFiles = their.AnyFiles };
             // what was learned belongs to the address
             if (!changed && SameServer(mine, their) && mine.Kind != was.Kind) joined = joined with { Kind = mine.Kind };
+            if (SameServer(mine, their)) joined = web ? joined with { WebLogin = mine.WebLogin, WebHost = mine.WebLogin ? mine.WebHost ?? their.WebHost : null } : joined with { WebLogin = their.WebLogin, WebHost = their.WebHost };
             if (SameServer(mine, their) && Later(mine.LastUsed, their.LastUsed) is { } used) joined = joined with { LastUsed = used };
             entries[at] = joined;
         }
         foreach (var added in theirs) entries.Add(added with { Id = ids++ });
         (unknown, unread) = (other.unknown, other.unread);
+        foreach (var was in knownAlone) if (!alone.ContainsKey(was.Key)) other.alone.Remove(was.Key);
+        foreach (var mine in alone)
+            if (!knownAlone.TryGetValue(mine.Key, out string was) || was != mine.Value) other.alone[mine.Key] = WebLoginMemory.Either(other.alone.GetValueOrDefault(mine.Key), mine.Value);
+        alone = other.alone;
     }
 
     static bool SameServer(ServerEntry a, ServerEntry b) => a.Port == b.Port && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase);
@@ -313,6 +353,36 @@ public sealed class ServerList
         return true;
     }
 
+    /// <summary>Every entry at this address keeps that the server took passwords over https, and at which host when <paramref name="web"/> says so and none
+    /// was known, or the file does beside them when there is none; false when it was known.</summary>
+    public bool LearnWebLogin(string host, int port, string web = "")
+    {
+        if (entries.Exists(e => At(e, host, port))) return SetWebLogin(host, port, true, string.IsNullOrEmpty(web) ? null : web);
+        string was = WebLoginOf(host, port), all = WebLoginMemory.Either(was, web ?? "");
+        alone[Key(host, port)] = all;
+        return was != all;
+    }
+    /// <summary>The player says to forget it: every entry at this address does.</summary>
+    public bool ForgetWebLogin(string host, int port) => alone.Remove(Key(host, port)) | SetWebLogin(host, port, false, null);
+    /// <summary>As <see cref="WebLoginMemory.Of"/>: null, the https host, or "" while that is not known.</summary>
+    public string WebLoginOf(string host, int port) =>
+        entries.Where(e => e.WebLogin && At(e, host, port)).Select(e => e.WebHost ?? "").Aggregate(alone.GetValueOrDefault(Key(host, port)), WebLoginMemory.Either);
+
+    bool SetWebLogin(string host, int port, bool had, string web)
+    {
+        bool news = false;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            string at = had ? entries[i].WebHost ?? web : null;
+            if (!At(entries[i], host, port) || entries[i].WebLogin == had && entries[i].WebHost == at) continue;
+            entries[i] = entries[i] with { WebLogin = had, WebHost = at };
+            news = true;
+        }
+        return news;
+    }
+
+    static bool At(ServerEntry e, string host, int port) => e.Port == port && string.Equals(e.Host, host, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Gives the entry its own folder of game files, null = the one of all servers.</summary>
     public void UseFiles(int index, string folder)
     {
@@ -333,7 +403,8 @@ public sealed class ServerList
     public bool Add(string name, string address, out string problem)
     {
         if (!TryEntry(name, address, out var entry, out problem)) return false;
-        entries.Add(entry with { Id = ids++ });
+        entries.Add(Known(entry) with { Id = ids++ });
+        alone.Remove(Key(entry.Host, entry.Port));
         return true;
     }
 
@@ -345,15 +416,21 @@ public sealed class ServerList
         if (!TryEntry(name, address, out var entry, out problem)) return false;
         // another address is another server: what was learned of the old one goes
         var old = entries[index];
-        entries[index] = old.Host == entry.Host && old.Port == entry.Port ? old with { Name = entry.Name } : entry with { Unknown = old.Unknown, Id = old.Id, Files = old.Files };
+        entries[index] = SameServer(old, entry) ? old with { Name = entry.Name, Host = entry.Host } : Known(entry) with { Unknown = old.Unknown, Id = old.Id, Files = old.Files };
+        alone.Remove(Key(entry.Host, entry.Port));
         return true;
     }
+
+    /// <summary>With what is known of the web login at its address.</summary>
+    ServerEntry Known(ServerEntry entry) => WebLoginOf(entry.Host, entry.Port) is { } web ? entry with { WebLogin = true, WebHost = web.Length > 0 ? web : null } : entry;
 
     /// <summary>Drops the entry at <paramref name="index"/>; false when it is not there any more.</summary>
     public bool RemoveAt(int index)
     {
         if (index < 0 || index >= entries.Count) return false;
+        var gone = entries[index];
         entries.RemoveAt(index);
+        if (!entries.Exists(e => SameServer(e, gone))) alone.Remove(Key(gone.Host, gone.Port));
         return true;
     }
 

@@ -1315,6 +1315,18 @@
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>ゲームを再起動できませんでした。</value>
   </data>
+  <data name="$s_ms2godot_server_web" xml:space="preserve">
+    <value>安全なログイン</value>
+  </data>
+  <data name="$s_ms2godot_server_web_known" xml:space="preserve">
+    <value>以前は対応</value>
+  </data>
+  <data name="$s_ms2godot_server_web_forget" xml:space="preserve">
+    <value>忘れる</value>
+  </data>
+  <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
+    <value>保存すると忘れます</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>アカウント作成</value>
   </data>
@@ -1374,6 +1386,21 @@
   </data>
   <data name="$s_ms2godot_register_failed" xml:space="preserve">
     <value>サーバーから返事がありません。もう一度お試しください。IDが使われていると出たら、アカウントができているかもしれないので、ログインしてみてください。</value>
+  </data>
+  <data name="$s_ms2godot_register_show" xml:space="preserve">
+    <value>パスワードを表示</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_ask" xml:space="preserve">
+    <value>このサーバーは、これまで保護された接続でパスワードを受け取っていました。今はその接続がありません。今回だけ、保護なしでパスワードを送信しますか？</value>
+  </data>
+  <data name="$s_ms2godot_login_moved_ask" xml:space="preserve">
+    <value>このサーバーは、これまで別のアドレスでパスワードを受け取っていました。今は新しいアドレスを示しています: {0}。今回だけ、そこにパスワードを送信しますか？</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_no" xml:space="preserve">
+    <value>送信しない</value>
+  </data>
+  <data name="$s_ms2godot_login_plain_yes" xml:space="preserve">
+    <value>それでも送信</value>
   </data>
   <data name="$s_ms2godot_opt_camera" xml:space="preserve">
     <value>カメラ</value>

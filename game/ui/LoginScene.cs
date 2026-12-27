@@ -98,6 +98,7 @@ public partial class LoginScene : Control, ILanguageScene
         Controller.Failed += DrawingChanged;
         model = StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language)));
         AddScene();
+        AskForRegister();
         FrontEndPadWatch.Attach(this);
         StreamerModeBadge.Ensure(this);
         if (Settings.UpdateCheck) AddChild(new UpdateNoticeBanner { Name = "UpdateNoticeBanner" });
@@ -113,6 +114,7 @@ public partial class LoginScene : Control, ILanguageScene
     public override void _ExitTree()
     {
         kept = Controller.Kept = null;   // a password in them goes with the scene
+        EndRegister();
         Settings.StreamerModeChanged -= OnStreamerModeChanged;
         CloseServerList();
         GetViewport().SizeChanged -= QueueRelayout;
@@ -129,7 +131,9 @@ public partial class LoginScene : Control, ILanguageScene
             if (Controller.Native is { } form) form.ForgetName();
             else if (Controller.Host.Child("m_inputID") is { } idField) Controller.Host.Set(idField, "text", "");
         }
+        Controller.IdHidden = false;
         if (ServerList != null && !ServerList.IsClosed) ServerList.BuildServerList();
+        accountPage?.StreamingChanged();
     }
 
     bool relayoutQueued;
@@ -151,6 +155,7 @@ public partial class LoginScene : Control, ILanguageScene
         dialog?.Relayout(window);
         RelayoutPhone();
         serverListDialog?.Relayout(window);
+        RelayoutRegister();
     }
 
     /// <summary>
@@ -239,7 +244,7 @@ public partial class LoginScene : Control, ILanguageScene
     /// <summary>What the last build of this screen held, until the login dialog gets it.</summary>
     LoginDialogController.Input? kept;
 
-    public bool LanguageReloadHeld => Controller.Connecting || ServerListOpen || ILanguageScene.Held(options);
+    public bool LanguageReloadHeld => Controller.Connecting || ServerListOpen || accountPage != null || ILanguageScene.Held(options);
 
     /// <summary>
     /// The scene's movie over the backdrop. vfunc_49 (entering the scene) starts the progress; the backdrop is already
@@ -384,6 +389,7 @@ public partial class LoginScene : Control, ILanguageScene
     {
         if (dialog != null) dialog.Visible = false;
         if (serverListDialog != null) serverListDialog.Visible = false;
+        FollowRegister();
         // a frame without the dialogs (DrawnFrame); none drawn (headless, minimized) or the scene gone: no backdrop
         bool drawn = await DrawnFrame.Next(GetTree());
         if (!drawn || !IsInstanceValid(this) || !IsInsideTree()) return null;
@@ -398,6 +404,11 @@ public partial class LoginScene : Control, ILanguageScene
     {
         FrontEndPadWatch.OnInput(this, e);
         var vp = GetViewport();   // taken before the dispatches, which can change the scene
+        if (accountPage != null)
+        {
+            if (e is InputEventKey { Pressed: true } typed && !RegisterCovered && accountPage.Pressed(typed)) vp.SetInputAsHandled();
+            return;
+        }
         if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && Scene.EscapePressed())
         {
             if (IsInstanceValid(vp)) vp.SetInputAsHandled();
@@ -422,12 +433,14 @@ public partial class LoginScene : Control, ILanguageScene
     /// <summary>Enter of the screen's own keyboard in the id while there is no password yet goes on to the password, which that
     /// keyboard covers: a login would only be refused.</summary>
     bool PasswordNext => SystemKeyboard.Height > 0f && Controller.Password.Length == 0 && Controller.Id.Length > 0
-        && As3View.FocusedInputField(out _) is { displayAsPassword: false };
+        && As3View.FocusedInputField(out _) != null && !Controller.InPassword;
 
     public override void _Process(double delta)
     {
         Scene.Tick();       // UISceneLogin::vfunc_15
         FollowKeyboard();
+        Controller.FollowHiddenId();
+        FollowRegister();
         if (shotDir == null) return;
         frames++;
         if (frames == 90) Save("login_default.png");
