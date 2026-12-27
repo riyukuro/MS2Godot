@@ -2201,19 +2201,20 @@ public sealed class ModelBuilder
     /// by a copy of its own in a surface override (the node's own: its mesh and materials are shared). The surfaces under
     /// an override take the form too: NodeFade's restore drops its override, and a value set while it was on (a chaos
     /// layer going on mid-fade) must still be declared by what draws after. A draw already in that form is left as it is,
-    /// so a second call does nothing.
+    /// so a second call does nothing. The copies made are added to <paramref name="made"/> for a caller that frees them.
     /// </summary>
-    internal static void UseInstanceParams(GeometryInstance3D g)
+    internal static void UseInstanceParams(GeometryInstance3D g, List<Resource> made = null)
     {
         UseInstanceParamsCalls++;
         // a copy replaces a material a colour boost may hold (and carries its value at the copy): the boost gathers again
-        if (g.MaterialOverride is ShaderMaterial o && InstanceCopy(o) is { } oc) { g.MaterialOverride = oc; BoostMaterials.Swapped(g); }
+        if (g.MaterialOverride is ShaderMaterial o && InstanceCopy(o) is { } oc) { g.MaterialOverride = oc; made?.Add(oc); BoostMaterials.Swapped(g); }
         if (g is not MeshInstance3D mi || mi.Mesh == null) return;
         int n = mi.Mesh.GetSurfaceCount();
         for (int i = 0; i < n; i++)
             if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm && InstanceCopy(sm) is { } c)
             {
                 mi.SetSurfaceOverrideMaterial(i, c);
+                made?.Add(c);
                 BoostMaterials.Swapped(mi);
             }
     }

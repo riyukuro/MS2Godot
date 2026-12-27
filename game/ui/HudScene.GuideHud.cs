@@ -58,6 +58,12 @@ public partial class HudScene : Ms2Godot.Net.IGuideHudState
     internal string GameMenuRendererScripted(int menuId)
     {
         if (gameMenuMovie?.Host.Entity is not Ms2.Avm2.Flash.AsDisplayObject root || gameMenu?.Table.Find(menuId)?.Name is not { } name) return null;
+        if (gameMenu?.Native is Ms2.Ui.Hud.GameMenuHost own)
+        {
+            foreach (var row in own.Menu.Open?.Rows ?? [])
+                if (row.Name == name) return $"renderer {name} enabled {(row.Enabled ? "true" : "false")}, frame {own.Menu.StateOf(row)}";
+            return null;
+        }
         var h = gameMenuMovie.Host;
         var from = h.Get(root, "stage") as Ms2.Avm2.Flash.AsDisplayObject ?? root;
         return Descendant(h, from, name) is { } r

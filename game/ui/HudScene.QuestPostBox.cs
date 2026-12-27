@@ -68,6 +68,7 @@ public partial class HudScene
     /// without the menu movie.</summary>
     public (bool Button, bool Effect)? QuestMenuButtonScripted()
     {
+        if (gameMenu?.Native is GameMenuHost own) return (own.Menu.HasQuest, own.Menu.Epic);
         var h = gameMenu?.Host;
         if (h?.Entity == null || h.Child("m_quest") is not { } quest) return null;
         var effect = h.Invoke(quest, "getChildByName", "effect");

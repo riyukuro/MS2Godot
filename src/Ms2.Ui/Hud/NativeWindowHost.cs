@@ -233,6 +233,9 @@ public abstract partial class NativeWindowHost : INativeWindowHost
     void Answer(AsObject on, string name, Func<object> f) =>
         on.SetDynamic(name, new AsPlainFunction(rt, new NativeMethod(name, (_, _) => f())));
 
+    /// <summary>A function of the stage's objects that answers what it was asked with.</summary>
+    protected AsFunction Asked(string name, Func<object[], object> f) => new AsPlainFunction(rt, new NativeMethod(name, (_, a) => f(a)));
+
     protected void Listen(AsObject on, string type, Action<AsMouseEvent> f) =>
         Player.Call(on, "addEventListener", new object[]
         {
