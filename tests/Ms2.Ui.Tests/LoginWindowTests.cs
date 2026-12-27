@@ -103,6 +103,30 @@ public class LoginWindowTests
         Assert.That((f.C.Id, f.C.Password, f.V.Password.Focused, f.Connects), Is.EqualTo(("player", "", true, 0)), "the password is the player's to type");
     }
 
+    /// <summary>In streamer mode the name of a new account is in the form, but in stars, also after the form was built again; it can be read
+    /// once it was taken away and another one is written.</summary>
+    [Test]
+    public void TheNameOfANewAccountIsHiddenOnAStream([Values] bool phone, [Values] bool rebuilt)
+    {
+        var f = new Form(phone, saved: "someone");
+        f.C.TakeMade("player", hidden: true);
+        if (rebuilt) f = new Form(!phone, saved: "someone", kept: f.C.Typed());
+        f.C.FollowHiddenId();
+        Assert.That((f.C.Id, f.C.IdHidden, f.V.Id.Secret, f.V.Password.Secret), Is.EqualTo(("player", true, true, true)));
+        if (f.Page != null) Assert.That(f.Part("id").Label, Is.EqualTo("******"));
+        f.Password(); f.Type("pw");
+        Assert.That(f.C.InPassword, Is.True);
+        f.Id();
+        Assert.That(f.C.InPassword, Is.False);
+        f.V.Id.SetText("");
+        f.C.FollowHiddenId();
+        f.Type("other");
+        Assert.That((f.C.Id, f.C.IdHidden, f.V.Id.Secret, f.V.Password.Secret), Is.EqualTo(("other", false, false, true)));
+        f.C.TakeMade("third", hidden: true);
+        f.C.TakeMade("fourth");
+        Assert.That(f.V.Id.Secret, Is.False, "the mode is off");
+    }
+
     /// <summary>A press on the other line ends the writing in the first: a letter that is still put together there stays there.</summary>
     [Test]
     public void ThePressOnTheOtherLineEndsTheWritingInTheFirst()

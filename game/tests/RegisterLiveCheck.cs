@@ -18,7 +18,7 @@ namespace Ms2Godot.Tests;
 /// <item>nobutton: the server is asked, and no button comes.</item>
 /// <item>login: the form is sent with the id and the password, and the character select has to come (the last step). login-ask: the question about
 /// the password comes first; it is answered with its first button, then once more with its second. login-yes:
-/// with its second only.</item>
+/// with its second only. login-moved:ID@HOST: as login-ask, and the question names that other https host.</item>
 /// <item>made-ask: the same two answers in the window for a new account.</item>
 /// <item>wait: a file NAME.wait is made in --shot-dir, and the check goes on when it is gone (a script changes the servers meanwhile).</item>
 /// </list>
@@ -120,16 +120,18 @@ public partial class RegisterLiveDriver : Node
             case "login": await Login(id); await InGame(); break;
             // a yes is for one login or request: the next one asks again
             case "login-yes": await Login(id); await Answer(true, word); await InGame(); break;
-            case "login-ask":
+            case "login-ask" or "login-moved":
+                string host = id.Contains('@') ? id.Split('@')[1] : null;
+                id = id.Split('@')[0];
                 await Login(id);
-                await Answer(false, word);
+                await Answer(false, word, host);
                 var live = Net.LiveSession.Instance;
                 Check(await Until(() => !live.Busy && !Scene.Controller.Connecting, 20), "the login does not end with the safe answer");
                 Check(live.LastPasswordHeld && Flow.Current == GameFlow.State.Login, "the safe answer went on");
                 await Seconds(1);
                 await Picture(word + "-kept");
                 await Login(id);
-                await Answer(true, word);
+                await Answer(true, word, host);
                 await InGame();
                 break;
             default: await Make(word, id); break;
@@ -198,9 +200,9 @@ public partial class RegisterLiveDriver : Node
     }
 
     /// <summary>The question about the password: the box is there, and nothing goes on before it is answered.</summary>
-    async Task Answer(bool yes, string word)
+    async Task Answer(bool yes, string word, string host = null)
     {
-        string ask = LaunchText.Of(RegisterText.PlainAsk);
+        string ask = RegisterText.Question(host, false);
         if (!await Until(() => MessageBoxQueue.Current()?.Msg == ask, 20)) { Check(false, "no question before the password goes out"); return; }
         await Seconds(1);
         await Picture(word + (yes ? "-yes" : "-question"));

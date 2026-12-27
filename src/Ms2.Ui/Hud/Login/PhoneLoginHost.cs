@@ -26,7 +26,7 @@ public sealed class PhoneLoginHost : PhoneWindowHost
     {
         id = WrittenLine(e, "m_inputID", Window.LineSize, LoginView.IdLength);
         password = WrittenLine(e, "m_inputPW", Window.LineSize, LoginView.PasswordLength);
-        password.Field.displayAsPassword = true;
+        password.Secret = true;
         Window.View.Take(id, password);
         Window.Start();
     }

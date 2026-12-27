@@ -58,6 +58,15 @@ public sealed class LoginView : WindowView
         Changed(LoginMarks.Lines);
     }
 
+    /// <summary>Ours: the name is written in stars, as the password is.</summary>
+    public bool NameHidden => Id is { Secret: true };
+    public void HideName(bool on)
+    {
+        if (NameHidden == on) return;
+        Id.Secret = on;
+        Changed(LoginMarks.Lines);
+    }
+
     // ---- what the player does
 
     /// <summary>Nothing of the form can be used while it goes or is gone.</summary>

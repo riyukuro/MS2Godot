@@ -130,6 +130,7 @@ public partial class LoginScene : Control, ILanguageScene
             if (Controller.Native is { } form) form.ForgetName();
             else if (Controller.Host.Child("m_inputID") is { } idField) Controller.Host.Set(idField, "text", "");
         }
+        Controller.IdHidden = false;
         if (ServerList != null && !ServerList.IsClosed) ServerList.BuildServerList();
         accountPage?.StreamingChanged();
     }
@@ -432,12 +433,13 @@ public partial class LoginScene : Control, ILanguageScene
     /// <summary>Enter of the screen's own keyboard in the id while there is no password yet goes on to the password, which that
     /// keyboard covers: a login would only be refused.</summary>
     bool PasswordNext => SystemKeyboard.Height > 0f && Controller.Password.Length == 0 && Controller.Id.Length > 0
-        && As3View.FocusedInputField(out _) is { displayAsPassword: false };
+        && As3View.FocusedInputField(out _) != null && !Controller.InPassword;
 
     public override void _Process(double delta)
     {
         Scene.Tick();       // UISceneLogin::vfunc_15
         FollowKeyboard();
+        Controller.FollowHiddenId();
         FollowRegister();
         if (shotDir == null) return;
         frames++;

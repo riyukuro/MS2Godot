@@ -220,7 +220,7 @@ public partial class RegisterWindowDriver : Node
         get
         {
             var line = As3View.FocusedInputField(out _);
-            return line == null ? 0 : line.displayAsPassword ? 2 : 1;
+            return line == null ? 0 : scene.Controller.InPassword ? 2 : 1;
         }
     }
 
@@ -358,8 +358,15 @@ public partial class RegisterWindowDriver : Node
         await Seconds(0.3);
         await Click(BoxOf(phone ? AccountSpot.Send : AccountSpot.Cancel));
         await Seconds(0.2);
-        Check(scene.AccountPage == null && Login == ("", 0), $"{tag}: the new id stands in the form on a stream");
+        Check(scene.AccountPage == null && Login == (Id, 0) && scene.Controller.IdHidden, $"{tag}: on a stream the form holds {Login}, hidden {scene.Controller.IdHidden}");
+        Check(LoginKeys == (phone ? 0 : 2), $"{tag}: on a stream the keys are on {LoginKeys} after OK");
+        await Picture(tag + " after on a stream");
+        scene.DrawingChanged();
+        await Seconds(1);
+        Check(Login == (Id, 0) && scene.Controller.IdHidden, tag + ": built again the form shows the new id");
         Settings.StreamerMode = false;
+        await Frames(3);
+        Check(Login.Id == Id && !scene.Controller.IdHidden, tag + ": the id stays hidden after the stream");
         if (phone) { SystemKeyboard.Test(this, 0); SystemKeyboard.Calls.Clear(); }
         sent.Clear();
         looked++;
@@ -425,6 +432,9 @@ public partial class RegisterWindowDriver : Node
         Check(w.Shows && Page.Fields.Edits.All(static e => !e.Secret), tag + ": the eye does not show the passwords");
         await Click(EyeBox());
         Check(!w.Shows && Page.Fields.Edits.Skip(1).All(static e => e.Secret), tag + ": the eye does not hide them again");
+        await Click(EyeBox());
+        Page.Notification((int)NotificationApplicationFocusOut);
+        Check(!w.Shows && Page.Fields.Edits.Skip(1).All(static e => e.Secret), tag + ": the passwords can be read behind another app");
     }
 
     async Task StreamerSwitch(string tag)
@@ -432,6 +442,7 @@ public partial class RegisterWindowDriver : Node
         Settings.StreamerMode = true;
         await Frames(3);
         Check(scene.AccountPage.Fields.Edits.All(static e => e.Secret), tag + ": the id can be read when a stream begins");
+        if (phone) Check(Page.Window.Page.List.Parts.All(static p => p.Name != "show"), tag + ": an eye that shows nothing");
         Settings.StreamerMode = false;
         await Frames(3);
         Check(!scene.AccountPage.Fields.Edits[0].Secret, tag + ": the id stays hidden");

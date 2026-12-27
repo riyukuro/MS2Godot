@@ -20,9 +20,11 @@ public sealed partial class LoginDialogController
     public override bool CoversStage => Native is { CoversStage: true };
 
     /// <summary>Ours: an account was made from the login screen. Its name goes into the form, whose password is empty then.</summary>
-    public void TakeMade(string id)
+    /// <param name="hidden">The name is not to be read there (streamer mode).</param>
+    public void TakeMade(string id, bool hidden = false)
     {
         if (Host?.Entity == null) return;
+        IdHidden = hidden;
         if (Native != null) { Native.TakeMade(id); return; }
         SetInputText("m_inputID", id);
         SetInputText("m_inputPW", "");

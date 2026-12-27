@@ -159,8 +159,8 @@ public partial class LoginScene
         if (made != null)
         {
             // a stream has not seen the id in the window, and is not to see it now
-            Controller.TakeMade(Settings.StreamerMode ? "" : made);
-            (keysInForm, keysInPassword) = (true, !Settings.StreamerMode);
+            Controller.TakeMade(made, Settings.StreamerMode);
+            keysInForm = keysInPassword = true;
         }
         BackToForm();
         FollowRegister();
@@ -170,8 +170,8 @@ public partial class LoginScene
     void LeaveForm()
     {
         keysInForm = keysInPassword = false;
-        if (Controller.Native is { } form) { keysInPassword = form.Password is { Focused: true }; keysInForm = keysInPassword || form.Id is { Focused: true }; }
-        else if (As3View.FocusedInputField(out var view) is { } field) { (keysInForm, keysInPassword) = (true, field.displayAsPassword); view.Player.SetFocus(null, "mouse"); }
+        if (Controller.Native is { } form) { keysInPassword = Controller.InPassword; keysInForm = keysInPassword || form.Id is { Focused: true }; }
+        else if (As3View.FocusedInputField(out var view) != null) { (keysInForm, keysInPassword) = (true, Controller.InPassword); view.Player.SetFocus(null, "mouse"); }
         Controller.Native?.Leave();
     }
 
