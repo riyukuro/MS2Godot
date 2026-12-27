@@ -504,6 +504,7 @@ public partial class GameMenuTests
         f.Run(30);
         Assert.That(f.Own.Menu.Open, Is.Not.Null);
         f.P.MouseButton(true);
+        Assert.That(f.Own.Menu.Open, Is.Null, "at the press, not at the release");
         f.P.MouseButton(false);
         Assert.That(f.Own.Menu.Open, Is.Null);
     }

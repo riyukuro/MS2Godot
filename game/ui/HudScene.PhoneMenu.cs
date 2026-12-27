@@ -100,8 +100,8 @@ public partial class HudScene
         MessageBoxQueue.ShownChanged += OnBoxOverPhoneMenu;
     }
 
-    /// <summary>A message box that comes up closes the menu for fingers, as every opening dialog does in the client
-    /// (UIDialog::FUN_141924680, uidialog.cpp:445): the box waits for an answer. The event comes for a box that goes too.</summary>
+    /// <summary>A message box that comes up closes the menu for fingers: the box waits for an answer. The client leaves the menu open
+    /// under a box, and so does the PC's. The event comes for a box that goes too.</summary>
     void OnBoxOverPhoneMenu()
     {
         var box = MessageBoxQueue.IsIdle ? null : MessageBoxQueue.Current();
