@@ -58,7 +58,7 @@ public sealed partial class StanceBarCanvas : NativeWindowCanvas
         {
             var l = NewLayer(root, additive: p.Add);
             var shine = new Shine();
-            shine.On(l, p.Add);
+            shine.On(l, p.Add && p.Lights == null);       // a blend that changes comes with its frame
             tracks.Add((new LayerTrack(l, p), p, shine));
             if (p.Name == GaugeName)
             {
@@ -81,13 +81,29 @@ public sealed partial class StanceBarCanvas : NativeWindowCanvas
     sealed class Shine
     {
         readonly ShaderMaterial[] materials = new ShaderMaterial[2];
+        readonly List<(Rid Item, bool Light)> layers = new(2);
         Color shown;
+        bool lit;
 
         public void On(DrawLayer layer, bool light)
         {
+            layers.Add((layer.Id, light));
+            Put(layer.Id, light);
+        }
+
+        /// <summary>The child is added to what lies below it from now on, or no longer.</summary>
+        public void Light(bool on)
+        {
+            if (on == lit) return;
+            lit = on;
+            foreach (var (item, light) in layers) Put(item, light || on);
+        }
+
+        void Put(Rid item, bool light)
+        {
             ref var m = ref materials[light ? 1 : 0];
             if (m == null) ColorMap.Set(m = new ShaderMaterial { Shader = ColorMap.ShaderOf(light ? 1 : 0) }, Of(shown));
-            RenderingServer.CanvasItemSetMaterial(layer.Id, m.GetRid());
+            RenderingServer.CanvasItemSetMaterial(item, m.GetRid());
         }
 
         public void Show(Color plus)
@@ -111,7 +127,9 @@ public sealed partial class StanceBarCanvas : NativeWindowCanvas
         foreach (var (track, look, shine) in tracks)
         {
             track.Show(bar.Inner);
-            if (track.Seen(bar.Inner)) shine.Show(Plus(look, bar.Inner) * mul + plus);
+            if (!track.Seen(bar.Inner)) continue;
+            shine.Show(Plus(look, bar.Inner) * mul + plus);
+            if (look.Lights is { } lights) shine.Light(lights[bar.Inner]);
         }
     }
 
