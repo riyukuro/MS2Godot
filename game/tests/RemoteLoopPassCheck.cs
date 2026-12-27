@@ -174,7 +174,30 @@ public partial class RemoteLoopPassCheck : Node3D
         stun.SeekCast(0); Step(0); Step(length / 4); stun.StopAnimation();
         Stun();
         if (anim.IsPlaying()) fails.Add($"ended: the stopped '{once}' plays on after the stun");
+        // played again after StopAnimation it begins at 0, not where it was held: by name and by action
+        string idleName = stun.Anims.Kf[stunKey].Name;
+        foreach (bool byAction in new[] { false, true })
+        {
+            bool Play() => byAction ? stun.PlayAction((int)ActionAnims.Act.Idle, 1, false) : stun.PlayNamed(once, 1);
+            Play();
+            while ((float)holds.GetValue(stun) > 0) Hold();
+            Step(0.2); stun.StopAnimation(); double stood = anim.CurrentAnimationPosition; Play();
+            if (stood < 0.05 || anim.CurrentAnimationPosition != 0) fails.Add($"stopped at {stood:0.###} and played again{(byAction ? " by action" : "")}: at {anim.CurrentAnimationPosition:0.###}, not 0");
+        }
+        // the "end" of the sequence before is not the new one's: while it still waits at the play, and while it fades out
+        foreach (bool fades in new[] { false, true })
+        {
+            stun.PlayNamed(idleName, 1); Step(0.01); stun.PlayNamed(once, 1);
+            while ((float)holds.GetValue(stun) > 0) Hold();
+            Step(0); Step(length - 0.03);
+            ends = stun.SequenceEnds;
+            if (!fades) anim.Advance(0.05);
+            stun.PlayNamed(idleName, 1); Step(0.05); Step(0.05);
+            if (stun.SequenceEnds != ends) fails.Add($"ended: '{once}' ends '{idleName}', played {(fades ? "just before" : "just after")} its end");
+        }
         // a blend's held first frame waits in the pause and goes on after it
+        stun.PlayNamed(once, 1);
+        while ((float)holds.GetValue(stun) > 0) Hold();
         if (!stun.PlayAction((int)ActionAnims.Act.Idle, 1, true) || (float)holds.GetValue(stun) <= 0) { fails.Add("hold: the idle comes without a held first frame"); return; }
         float held = (float)holds.GetValue(stun);
         stun.SetStunPaused(true); for (int i = 0; i < 30; i++) { Hold(); Step(Dt); } stun.SetStunPaused(false);

@@ -63,6 +63,22 @@ public partial class OwnMountEffectKeysCheck : Node3D
         Check(seen.Contains(Expected), $"{Sequence} ({length:0.###} s) inserted [{string.Join(", ", seen)}], expected {Expected}");
         GD.Print($"own mount effect keys: riding {RideId} {Sequence} inserted [{string.Join(", ", seen)}]");
 
+        // a cast's sequence that fades out under another one gives the cast nothing more
+        var castSequence = typeof(Player).GetField("skillSequence", BindingFlags.Instance | BindingFlags.NonPublic);
+        castSequence.SetValue(pc, m.Current);
+        int cast = 0;
+        pc.SkillKey = (_, _) => cast++;
+        void Step(double dt) { m.Anim.Advance(dt); bodyKeys.Invoke(pc, new object[] { dt }); }
+        m.PlaySequence(Sequence, true); Step(0); Step(length + 0.05);
+        Check(cast > 0, $"{Sequence} as a cast's sequence gave no key");
+        m.PlaySequence(Sequence, true); Step(0);
+        double first = m.TextKeys(m.Current).Select(k => k.time).Where(k => k > 0.1).DefaultIfEmpty(0).Min();
+        Step(first - 0.03); cast = 0;
+        m.PlaySequence("Idle_A"); Step(0.02); Step(0.03);
+        Check(first > 0 && cast == 0, $"{Sequence} fading out gave the cast {cast} keys (its key at {first:0.###})");
+        castSequence.SetValue(pc, null);
+        pc.SkillKey = null;
+
         // the ridee's ~PCBase (FUN_141679e90, pcbase.cpp:831; ~Ridee, ridee.cpp:402-406): riding off removes the mount's
         // kept ani_eff_ effects, and the next mount's sequence is a new activation even under the same name
         var removed = new System.Collections.Generic.List<int>();
@@ -73,6 +89,14 @@ public partial class OwnMountEffectKeysCheck : Node3D
         pc.RideOff();
         Check(pc.MountEffectKeys.KeptCount == 0 && removed.Contains(77),
             $"ride off: kept {pc.MountEffectKeys.KeptCount}, removed [{string.Join(", ", removed)}] (want 0 kept, 77 removed)");
+        // a key's handler that ends the ride ends the walk: the mount's other keys of the frame are not told
+        var again = Mount.Load(packs, builder, RideId);
+        pc.RideOn(again);
+        int told = 0;
+        pc.MountEffectKeys.Insert = _ => { told++; pc.RideOff(); };
+        again.PlaySequence(Sequence); again.Anim.Advance(0); again.Anim.Advance(2.5 * length);
+        bodyKeys.Invoke(pc, new object[] { 0.05 });
+        Check(told == 1 && pc.Mount == null, $"{told} effect keys told after the first one's handler ended the ride");
         var keyAnim = typeof(Player).GetField("mountKeyAnim", BindingFlags.Instance | BindingFlags.NonPublic);
         Check(keyAnim.GetValue(pc) == null, $"ride off: the mount's key sequence {keyAnim.GetValue(pc)} left (want none)");
     }
