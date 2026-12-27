@@ -302,9 +302,9 @@ public sealed class PhoneRoomWindow : PhonePlainWindow<RoomModel>
             if (Model.Words("m_seasonSummary") is { Length: > 0 } words) { y += g; Told(l, "summary tip", T("$s_dungeon_room_seasonRank_reward"), PhoneKit.White, words, ref y, w); y += g; }
         }
         Text(b.ClearCount, PhoneKit.White);
-        Text(b.EnterStatus, PhoneKit.White);
         if (!string.IsNullOrEmpty(b.Reward1)) { y += g; Reward(l, "reward 1", b.Reward1, b.RewardTip1, ref y, w); }
         if (!string.IsNullOrEmpty(b.Reward2) && b.SecondReward) { y += g; Reward(l, "reward 2", b.Reward2, b.RewardTip2, ref y, w); }
+        Text(b.EnterStatus, PhoneKit.White);       // the heading of the marks, as on the desktop
         if (b.Marks.Any(m => m != null))
         {
             y += g;

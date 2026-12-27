@@ -675,6 +675,20 @@ public class RoomWindowTests
         }
     }
 
+    /// <summary>The heading of the party's marks stands right over them, under the reward lines, as in the desktop's window.</summary>
+    [Test, GameData]
+    public void ThePagesMarksStandUnderTheirHeading()
+    {
+        var k = Make(true, Room(static _ => true, "a room"));
+        (k.Board.EnterStatus, k.Board.Reward1, k.Board.RewardTip1, k.Board.Marks[0]) = ("The party's state", "Daily 1 / 10", null, "green");
+        k.M.Changed(PlainDirty.All);
+        k.B.Phone.Settle();
+        var parts = k.B.Phone.Areas.Single(static a => a.List?.Parts.Any(static p => p.Name == "members") == true).List.Parts;
+        int marks = parts.FindIndex(static p => p.Name == "members");
+        Assert.That(string.Concat(parts[marks - 1].Texts.Select(static t => t.Text)), Is.EqualTo("The party's state"));
+        Assert.That(parts.FindIndex(static p => p.Name.StartsWith("reward 1", StringComparison.Ordinal)), Is.LessThan(marks - 1).And.GreaterThanOrEqualTo(0));
+    }
+
     /// <summary>The rank is the best result's and stands beside it, and a reached reward's light has room under the heading.</summary>
     [Test, GameData]
     public void ThePageNamesTheRankAndLeavesTheSlotsRoom()
