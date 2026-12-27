@@ -19,8 +19,6 @@ en: The action key's caption changes at once when you switch the gamepad on or o
 ko: \uAC8C\uC784\uD328\uB4DC\uB97C \uCF1C\uAC70\uB098 \uB044\uAC70\uB098, \uBC84\uD2BC \uADF8\uB9BC\uC744 \uBC14\uAFB8\uAC70\uB098, \uD0A4\uB97C \uBC14\uAFB8\uBA74 \uD589\uB3D9 \uD0A4 \uC548\uB0B4\uAC00 \uBC14\uB85C \uBC14\uB01D\uB2C8\uB2E4.
 en: Models and lit effects run shorter shaders on the graphics card, with the same picture. More card names, as drivers write them, are recognised.
 ko: \uBAA8\uB378\uACFC \uC870\uBA85\uC744 \uBC1B\uB294 \uC774\uD399\uD2B8\uAC00 \uB354 \uC9E7\uC740 \uC170\uC774\uB354\uB85C \uADF8\uB824\uC9D1\uB2C8\uB2E4. \uD654\uBA74\uC740 \uADF8\uB300\uB85C\uC785\uB2C8\uB2E4. \uB4DC\uB77C\uC774\uBC84\uB9C8\uB2E4 \uB2E4\uB974\uAC8C \uC4F0\uB294 \uADF8\uB798\uD53D \uCE74\uB4DC \uC774\uB984\uB3C4 \uB354 \uB9CE\uC774 \uC54C\uC544\uBD05\uB2C8\uB2E4.
-
-[2026-12-27.3]
 en: Dungeon clocks and the time bar are drawn sharp at every size. On phones they stand whole at the top, clear of the notices and the buffs.
 ko: \uB358\uC804\uC758 \uC2DC\uACC4\uC640 \uC2DC\uAC04 \uB9C9\uB300\uAC00 \uC5B4\uB5A4 \uD06C\uAE30\uC5D0\uC11C\uB3C4 \uC120\uBA85\uD558\uAC8C \uADF8\uB824\uC9D1\uB2C8\uB2E4. \uD734\uB300\uD3F0\uC5D0\uC11C\uB294 \uD654\uBA74 \uC704\uCABD\uC5D0 \uC54C\uB9BC\uACFC \uBC84\uD504\uB97C \uAC00\uB9AC\uC9C0 \uC54A\uACE0 \uC804\uBD80 \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 en: The photo at the end of a dungeon and the result window are drawn anew: they open faster and stay sharp at every size.
@@ -33,6 +31,8 @@ en: The light that runs over the dungeon search sign no longer shows as a cut-of
 ko: \uB358\uC804 \uAC80\uC0C9 \uD45C\uC2DC \uC704\uB97C \uC9C0\uB098\uAC00\uB294 \uBE5B\uC774 \uB354 \uC774\uC0C1 \uC798\uB9B0 \uC0AC\uAC01\uD615\uC73C\uB85C \uBCF4\uC774\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 en: At a UI size above 100% the dungeon result keeps its Close button and the photo all its cards on the screen.
 ko: UI \uD06C\uAE30\uB97C 100%\uBCF4\uB2E4 \uD06C\uAC8C \uD574\uB3C4 \uB358\uC804 \uACB0\uACFC \uCC3D\uC758 \uB2EB\uAE30 \uBC84\uD2BC\uACFC \uAE30\uB150\uC0AC\uC9C4\uC774 \uD654\uBA74 \uC548\uC5D0 \uB4E4\uC5B4\uC635\uB2C8\uB2E4.
+
+[2026-12-27.3]
 en: The sun's shadow map follows your character with the original game's size and sharpness; it costs the graphics card less than one over the whole view.
 ko: \uD0DC\uC591 \uADF8\uB9BC\uC790\uAC00 \uC6D0\uC791\uACFC \uAC19\uC740 \uD06C\uAE30\uC640 \uC120\uBA85\uB3C4\uB85C \uCE90\uB9AD\uD130\uB97C \uB530\uB77C\uAC11\uB2C8\uB2E4. \uD654\uBA74 \uC804\uCCB4\uB97C \uB36E\uB358 \uBC29\uC2DD\uBCF4\uB2E4 \uADF8\uB798\uD53D \uCE74\uB4DC \uBD80\uB2F4\uC774 \uC801\uC2B5\uB2C8\uB2E4.
 en: With HDR off the game needs less graphics card time and memory; the picture stays the same.
