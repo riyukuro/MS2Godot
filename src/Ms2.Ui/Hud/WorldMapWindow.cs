@@ -32,8 +32,13 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
     public const double TicketX = 1278, TicketY = 67, TicketWidth = 400, TicketHeight = 45;
     public const double ModeY = 173, ModeWidth = 159.9, ModeHeight = 47, FirstMode = 294;
     public const double SettingsX = 1239, SettingsY = 183, SettingsWidth = 28, SettingsHeight = 29;
-    public const double PanelX = 1023.5, PanelY = 222, PanelWidth = 252, PanelHeight = 124, FilterX = PanelX + 5, FilterY = PanelY + 16, FilterStep = 33.1,
+    public const double PanelX = 1023.5, PanelY = 222, PanelWidth = 252, PanelHeight = 124, FilterX = PanelX + 5, CheckX = PanelX + 10, FilterY = PanelY + 16, FilterStep = 33.1,
         FilterWidth = 237, FilterHeight = 35, OkX = PanelX + 91, OkY = PanelY + 82, OkWidth = 70, OkHeight = 31;
+    readonly double[] filterShown = new double[Filters];
+    /// <summary>How far a filter's box and its words reach from <see cref="CheckX"/>, 0 before they were drawn: its tooltip stands over
+    /// what it shows. Only the canvas knows it (<see cref="PlaceFilter"/>).</summary>
+    public double FilterShown(int i) => filterShown[i];
+    public void PlaceFilter(int i, double width) => filterShown[i] = Math.Round(width);
     public const double LocateX = 1240.33, LocateY = 228, LocateWidth = 25, LocateHeight = 33;
     public const double MissionX = 27, MissionY = 172, MissionWidth = 236, MissionHeight = 382;
     public const double ToggleX = MissionX + 55.5, ToggleY = MissionY + 191, ToggleWidth = 125, ToggleHeight = 42;

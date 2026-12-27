@@ -897,6 +897,24 @@ public partial class WorldMapTests
         Assert.That(tells, Is.EqualTo(told));
     }
 
+    /// <summary>The tooltips of the settings' check boxes stand where the movie's do.</summary>
+    [Test]
+    [GameData]
+    public void TheFiltersExplainThemselvesBesideTheMoviesPlace()
+    {
+        var (movie, window) = Both();
+        var gear = window.W.Box(new(WorldMapSpot.Settings));
+        foreach (var a in new[] { movie, window }) { a.Click(gear.X + gear.Width / 2, gear.Y + gear.Height / 2); a.Pass(30); a.Take(); }
+        for (int i = 0; i < 2; i++)
+        {
+            var b = window.W.Box(new(WorldMapSpot.Filter, i));
+            string Tips(Atlas a) { a.Hover(b.X + 60, b.Y + b.Height / 2); a.Pass(40); return a.Take(); }
+            var (told, tells) = (Tips(movie), Tips(window));
+            Assert.That(told, Does.Contain("tooltip "), "the movie explains filter " + i);
+            Assert.That(tells, Is.EqualTo(told), "filter " + i);
+        }
+    }
+
     /// <summary>What stands in the search field and whether it has the focus, after each thing the player does with it.</summary>
     [Test]
     [GameData]

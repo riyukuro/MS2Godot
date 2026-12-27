@@ -464,7 +464,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
 
     void DrawCheck(Part p)
     {
-        var at = At(WorldMapWindow.PanelX + 10, WorldMapWindow.FilterY + p.Index * WorldMapWindow.FilterStep);
+        var at = At(WorldMapWindow.CheckX, WorldMapWindow.FilterY + p.Index * WorldMapWindow.FilterStep);
         DrawPicture(p.Layer, pics.Get(Box, p.Frame, CheckPlace), at);
         // as far from the panel's right edge as the box is from its left one, and both lines as large as the longer one can be
         var t = Named(pics.Get(Box, p.Frame), "textField");
@@ -472,7 +472,10 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         t = t with { Rect = new Rect2(t.Rect.Position.X, 0, room + 4, 28) };
         foreach (string label in CheckLabels) widest = Math.Max(widest, TextWidth(t, assets.Str(label)));
         string s = assets.Str(CheckLabels[p.Index]);
-        DrawTextWithin(p.Layer, t, s, at, widest > room ? room * TextWidth(t, s) / widest : room, null, true);
+        float width = widest > room ? room * TextWidth(t, s) / widest : room;
+        DrawTextWithin(p.Layer, t, s, at, width, null, true);
+        // The movie's label field ends 7 past its text (its margins and the sign's own room), in whole units.
+        win.PlaceFilter(p.Index, t.Rect.Position.X + 7 + Math.Ceiling(Math.Min(width, TextWidth(t, s))));
     }
 
     void DrawOk(Part p)
