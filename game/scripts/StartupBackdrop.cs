@@ -45,6 +45,7 @@ public sealed partial class StartupBackdrop : Control
     static WeakReference<Font> cachedFont;
     static double sharedCubeElapsed;
     Vector2 fitted;
+    Viewport followed;
 
     /// <summary>Number of times a cover backdrop texture has been loaded from disk/resource (for tests verifying a single load).</summary>
     internal static int CoverLoadCount { get; private set; }
@@ -167,6 +168,7 @@ public sealed partial class StartupBackdrop : Control
 
     public override void _ExitTree()
     {
+        if (followed != null) { followed.SizeChanged -= FitToViewport; followed = null; }
         if (LogoCube != null && GodotObject.IsInstanceValid(LogoCube))
             LogoCube.ReleaseResources();
         if (Cover != null && GodotObject.IsInstanceValid(Cover))
@@ -242,7 +244,21 @@ public sealed partial class StartupBackdrop : Control
         Position = Vector2.Zero;
         Scale = new Vector2(s, s);
         Size = canvas / s;
+        LogoCube?.UpdateLayoutIfNeeded();   // the scale can change where the size does not
     }
+
+    /// <summary>Keeps the screen fitted (<see cref="FitTo"/>) to the viewport it stands in, at once with every change of its size.
+    /// A frame later is too late: the scene behind it turns the content scale off as it enters the tree, that frame is drawn,
+    /// and it stays on the screen while the scene opens its windows (several seconds on a phone).</summary>
+    internal void FollowViewport()
+    {
+        if (followed != null) return;
+        followed = GetViewport();
+        followed.SizeChanged += FitToViewport;
+        FitToViewport();
+    }
+
+    void FitToViewport() => FitTo(followed.GetVisibleRect().Size);
 
     public void SetPhase(string text) => PhaseLabel.Text = text ?? "";
 

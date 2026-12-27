@@ -59,8 +59,8 @@ public sealed partial class AdventureLevelCanvas : PlacedCanvas
         DrawPicture(back, frame, Vector2.Zero);
         foreach (var t in frame.Texts) if (t.Initial is ['$', ..]) DrawWrapped(back, t, assets.Str(t.Initial), Vector2.Zero);
         DrawText(back, Named(pics.Get("export_label_title"), TextField), assets.Str("$s_adventure_level_dialog_title"), pics.PlaceOf(Dialog, "m_title") ?? At(78, 19));
-        DrawWrapped(back, Named(Note(pics), TextField), assets.Str("$s_adventure_level_weekly_mission_desc"), Vector2.Zero);
-        DrawText(front, Named(Only(pics, Dialog, "m_levelText"), "m_levelText"), "Lv. " + view.Level.ToString(CultureInfo.InvariantCulture), Vector2.Zero);
+        DrawWrapped(back, Named(Note(pics), TextField).Inside, assets.Str("$s_adventure_level_weekly_mission_desc"), Vector2.Zero);
+        DrawText(front, Named(Only(pics, Dialog, "m_levelText"), "m_levelText"), view.LevelLine, Vector2.Zero);
 
         var at = pics.PlaceOf(Dialog, "m_expBar") ?? At(219.2, 268);
         var bar = pics.Part(ExpBar(pics), "ground", static (n, _) => n is null or TextField, 0, Transform2D.Identity);
@@ -92,8 +92,9 @@ public sealed partial class AdventureLevelCanvas : PlacedCanvas
         AdventureSpot.Before => new(Before),
         AdventureSpot.After => new(After),
         AdventureSpot.Take => TakeFace(way),
+        AdventureSpot.Item or AdventureSpot.PathItem => SlotFace(p),
         AdventureSpot.Goal => GoalFace(way, view.Path, p.Index, p.Index == view.Path.Here),
-        AdventureSpot.Claim => new(Claim, "$s_levelup_guide_receive_reward"),
+        AdventureSpot.Claim => new(Claim, AdventureLevelWindow.ClaimLabel),
         _ => null,
     };
 

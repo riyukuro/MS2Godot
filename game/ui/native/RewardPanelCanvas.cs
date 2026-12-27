@@ -27,7 +27,7 @@ public abstract partial class RewardPanelCanvas : PlacedCanvas
         Own(p, dialog + Panel); p.Get(dialog + Gauge);
         Own(p, Item); p.Get(ItemGround); p.Get(Point); p.Get(Check);
         Own(p, Count); Rests(p, ResetButton); Rests(p, InfoButton);
-        AskSlots(p); AskSlotLight(p);
+        AskSlots(p);
     }
 
     /// <summary>A version keeps the panel in its picture and shows it with no size.</summary>

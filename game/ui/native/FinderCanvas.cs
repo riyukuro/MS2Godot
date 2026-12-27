@@ -96,7 +96,7 @@ public sealed partial class FinderCanvas : PlacedCanvas
         foreach (string head in Heads) Own(p, head);
         foreach (string tile in TileOf) Rests(p, tile, f => { Behind(p, tile, f); InFront(p, tile, f); });
         AskCommon(p, Scroller, 22, 557, 741);
-        AskSlots(p); AskSlotLight(p);
+        AskSlots(p);
     }
 
     protected override bool Members(string binding, List<(string Name, object Value)> members) => host.Members(binding, members);

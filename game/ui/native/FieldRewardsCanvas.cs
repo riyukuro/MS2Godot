@@ -47,7 +47,6 @@ public sealed partial class FieldRewardsCanvas : PlacedCanvas
         p.Fitted(Bar, "track", 0, At(FieldRewardsWindow.BarWidth, FieldRewardsWindow.BarTrack));
         Rests(p, Thumb);
         AskSlots(p);
-        AskSlotLight(p);
     }
 
     protected override bool Members(string binding, List<(string Name, object Value)> members) => host.Members(binding, members);
