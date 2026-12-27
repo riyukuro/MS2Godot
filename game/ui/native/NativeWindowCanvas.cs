@@ -374,12 +374,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     /// <paramref name="more"/>: the free room above and below the field, for more lines than it has.</summary>
     protected void DrawWhole(DrawLayer l, PictureText t, string s, Vector2 at, bool middle = false, float more = 0)
     {
-        var style = StyleOf(t);
+        var free = more > 0 ? t with { Rect = t.Rect.GrowIndividual(0, more, 0, more) } : t;
+        var style = StyleOf(free);          // the room there is decides how large the letters may be
         var room = t.Rect.Size / t.Scale - new Vector2(4, 4);
         float grown = style.Grown;
         var block = grown <= 1 || string.IsNullOrEmpty(s) ? null : text.Rich(style, Plain(s), t.Rect.Size.X / t.Scale.X, box);
         if (block == null || block.Height <= room.Y && block.Width <= room.X) { if (middle) DrawText(l, t, s, at); else DrawWrapped(l, t, s, at); return; }
-        if (more > 0) (t, middle, room.Y) = (t with { Rect = t.Rect.GrowIndividual(0, more, 0, more) }, true, room.Y + 2 * more / t.Scale.Y);
+        if (more > 0) (t, middle, room.Y) = (free, true, room.Y + 2 * more / t.Scale.Y);
         while (grown > LeastGrown && (block.Height > room.Y || block.Width > room.X))
         {
             grown = Math.Max(LeastGrown, grown - .05f);
