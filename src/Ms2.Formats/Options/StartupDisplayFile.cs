@@ -27,12 +27,13 @@ public static class StartupDisplayFile
     /// <paramref name="screenWidth"/> x <paramref name="screenHeight"/>, which is the <paramref name="primary"/> one or not (on
     /// Windows, <paramref name="windows"/>, the popup over the screen, elsewhere the window manager's full-screen state; or the
     /// framed window). <paramref name="placed"/> is the client rectangle the game gives the window where it decides that itself
-    /// (Windows), in the engine's screen coordinates; without it the engine centres the window on the work area. <paramref name="pathTracing"/> (our own
-    /// path tracing option) turns on the engine's path tracing switch, which the engine reads once as it starts (it makes its
-    /// mesh buffers ray tracing inputs from then on); off, the file has no line for it and the engine keeps its default (off).
+    /// (Windows), in the engine's screen coordinates; without it the engine centres the window on the work area.
+    /// <paramref name="pathTracing"/> (our own path tracing option) turns on the engine's path tracing switch, which the engine reads
+    /// once as it starts (it makes its mesh buffers ray tracing inputs from then on); off, the file has no line for it and the engine
+    /// keeps its default (off).
     /// </summary>
-    public static string Render(int screenMode, int width, int height, int msaaIndex, bool vsync, int screenWidth, int screenHeight, bool windows, bool pathTracing = false, int initialScreen = MonitorChoice.Primary,
-        bool primary = true, (int X, int Y, int Width, int Height)? placed = null)
+    public static string Render(int screenMode, int width, int height, int msaaIndex, bool vsync, int screenWidth, int screenHeight, bool windows, bool pathTracing = false,
+        int initialScreen = MonitorChoice.Primary, bool primary = true, (int X, int Y, int Width, int Height)? placed = null)
     {
         var r = new WindowRequest(screenMode == 0, screenMode == 2, width, height);
         var plan = ScreenModes.Plan(r, screenWidth, screenHeight, windows, primary);

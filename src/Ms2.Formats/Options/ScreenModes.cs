@@ -6,8 +6,8 @@ public readonly record struct DisplayMode(int Width, int Height, int Bpp);
 
 /// <summary>What the window service is asked to do: CWindowService::RecreateRenderer(bFullscreen, w, h) with
 /// m_bMaximize set first (FUN_1412642e0, gameoptionstruct.cpp:4049). The client's window goes borderless at 0,0 with the
-/// display switched to w x h (here: covering the screen, the display mode left alone, <see cref="ScreenModes.Plan"/>) when <see cref="Fullscreen"/> or <see cref="Maximize"/> is set, else it is a fixed window of w x h
-/// (RecreateRenderer windowservice.cpp:257-288, ApplyWindowMode :291-375).</summary>
+/// display switched to w x h (here: covering the screen, the display mode left alone, <see cref="ScreenModes.Plan"/>) when
+/// <see cref="Fullscreen"/> or <see cref="Maximize"/> is set, else it is a fixed window of w x h (RecreateRenderer windowservice.cpp:257-288, ApplyWindowMode :291-375).</summary>
 public readonly record struct WindowRequest(bool Fullscreen, bool Maximize, int Width, int Height)
 {
     /// <summary>RecreateRenderer: a full window takes the full-screen branch of ApplyWindowMode (windowservice.cpp:284-286).</summary>
