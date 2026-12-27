@@ -4,15 +4,19 @@
 #
 #   ./copy-game-files.sh <client folder> [--no-films]
 #
-# <client folder> is the folder Data or the one it is in. Files that are on the phone already are left alone, so after a break
-# start it again. Nothing on this computer is changed. With more than one phone set ANDROID_SERIAL (adb devices).
+# <client folder> is the folder Data or the one it is in. Files that are on the phone already, by name and size, are left
+# alone, so after a break start it again. Nothing on this computer is changed. With more than one phone set ANDROID_SERIAL (adb devices).
 # For the files of one server beside the first ones: MS2_TO=Data2 ./copy-game-files.sh ...
 set -u
 app=${MS2_APP:-org.ms2godot.client}      # another build of the app
 to=${MS2_TO:-Data}
-films=1; from=
-for a in "$@"; do case "$a" in --no-films) films=0 ;; -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 0 ;; *) from=$a ;; esac; done
+films=1; from= wrong=
+for a in "$@"; do case "$a" in --no-films) films=0 ;; -h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 0 ;; --*) wrong=$a ;; *) from=$a ;; esac; done
 die() { echo "$*" >&2; exit 1; }
+[ -z "$wrong" ] || die "$wrong is not known. $0 <client folder> [--no-films]"
+# both become a part of commands on the phone
+case "$to" in *[!A-Za-z0-9]*) die "MS2_TO is a folder's name of letters and digits, for example Data2." ;; esac
+case "$app" in *[!A-Za-z0-9._]*) die "MS2_APP is an app's package name." ;; esac
 [ -n "$from" ] || die "Say where the client is: $0 <client folder> [--no-films]"
 
 data=
@@ -28,7 +32,7 @@ done
 
 state=$("$adb" get-state 2>&1 < /dev/null)
 [ "$state" = device ] || die "No phone to copy to: $state
-Connect it, turn on USB debugging in its developer options and allow this computer on its screen."
+Connect it, turn on USB debugging in its developer options and allow this computer on its screen. With more than one phone set ANDROID_SERIAL (adb devices)."
 on() { "$adb" shell "$@" < /dev/null | tr -d '\r'; }
 [ -n "$(on pm path "$app")" ] || die "MS2Godot is not on this phone. Install it first."
 
@@ -43,7 +47,7 @@ list=()
 for n in Resource/Exported Resource/Gfx Resource/Image Resource/asset-web-metadata \
          Resource/Model/{Camera,Character,Effect,Item,Map,Npc,Path,Textures,Tool}; do list+=("$n.m2d" "$n.m2h"); done
 [ $films = 0 ] || for n in Common Emotion Item; do [ -f "$data/Resource/Movie/$n.m2d" ] && list+=("Resource/Movie/$n.m2d" "Resource/Movie/$n.m2h"); done
-for f in "$data"/Sound/*.fsb "$data"/Sound/*.fev; do [ -f "$f" ] && list+=("Sound/${f##*/}"); done
+for f in "$data"/Sound/MS2Sound*.fsb "$data"/Sound/MS2Sound*.fev; do [ -f "$f" ] && list+=("Sound/${f##*/}"); done
 list+=(Xml.m2d Xml.m2h)
 
 missing=; todo=(); need=0
@@ -54,7 +58,8 @@ for f in "${list[@]}"; do
     [ "$(on "stat -c %s '$files/$to/$f' 2>/dev/null")" = "$s" ] || { todo+=("$f"); need=$((need + s)); }
 done
 [ -z "$missing" ] || die "Not in $data:$missing"
-[ ${#todo[@]} -gt 0 ] || { echo "Every file is on the phone already."; exit 0; }
+readable() { on "chmod -R a+rX $files/$to" > /dev/null 2>&1; }
+[ ${#todo[@]} -gt 0 ] || { readable; echo "Every file is on the phone already."; exit 0; }
 free=$(on "df -k $files" | awk 'END { print $4 }')
 need_mb=$((need / 1000000 + 1)); free_mb=$((free / 1000 * 1024 / 1000))
 echo "${#todo[@]} of ${#list[@]} files to copy, $need_mb MB; $free_mb MB are free on the phone. Its first start needs 1700 MB more."
@@ -67,5 +72,5 @@ for f in "${todo[@]}"; do
     "$adb" push "$data/$f" "$files/$to/$f" < /dev/null || die "The copy ended early. Start this again: it goes on with this file."
     [ "$(on "stat -c %s '$files/$to/$f' 2>/dev/null")" = "$(size "$data/$f")" ] || die "$f did not come over whole. Start this again."
 done
-on "chmod -R a+rX $files/$to" > /dev/null 2>&1
+readable
 echo "Done. On the phone press Start the game."

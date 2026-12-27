@@ -4,7 +4,8 @@ rem copy-game-files.sh). It needs adb and USB debugging turned on on the phone. 
 rem
 rem   copy-game-files.bat <client folder> [--no-films]      or drop the client's folder Data onto this file
 rem
-rem Files that are on the phone already are left alone, so after a break start it again. Nothing on this PC is changed.
+rem Files that are on the phone already, by name and size, are left alone, so after a break start it again. Nothing on this PC
+rem is changed. A folder with & in its path cannot be dropped: give it in quotes in a command prompt.
 rem With more than one phone set ANDROID_SERIAL (adb devices).
 rem For the files of one server beside the first ones: set MS2_TO=Data2 before you start it.
 setlocal EnableExtensions DisableDelayedExpansion
@@ -12,12 +13,15 @@ set "APP=org.ms2godot.client"
 if defined MS2_APP set "APP=%MS2_APP%"
 set "TO=Data"
 if defined MS2_TO set "TO=%MS2_TO%"
+rem Both become a part of commands on the phone: anything but the letters and digits is refused.
+for /f "eol=~ delims=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" %%S in ("%TO%") do if not "%%S"=="" (set "WHY=MS2_TO is a folder's name of letters and digits, for example Data2." & goto :failed)
+for /f "eol=~ delims=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._" %%S in ("%APP%") do if not "%%S"=="" (set "WHY=MS2_APP is an app's package name." & goto :failed)
 set "FROM=%~1"
 set "FILMS=1"
 if /i "%~2"=="--no-films" set "FILMS="
 if /i "%~1"=="--no-films" (set "FILMS=" & set "FROM=%~2")
 if not defined FROM set /p "FROM=The client's folder Data: "
-if not defined FROM goto :end
+if not defined FROM (set "WHY=Say where the client is: drop its folder Data onto this file, or give the folder behind the name." & goto :failed)
 set "FROM=%FROM:"=%"
 
 set "DATA="
@@ -34,7 +38,11 @@ if errorlevel 1 (set "WHY=adb is missing. It is in Google's SDK Platform-Tools (
 
 set "STATE="
 for /f "delims=" %%S in ('adb get-state 2^>nul') do set "STATE=%%S"
-if not "%STATE%"=="device" (set "WHY=No phone to copy to. Connect it, turn on USB debugging in its developer options and allow this PC on its screen." & goto :failed)
+if not "%STATE%"=="device" (
+    adb get-state
+    set "WHY=No phone to copy to. Connect it, turn on USB debugging in its developer options and allow this PC on its screen. With more than one phone set ANDROID_SERIAL (adb devices)."
+    goto :failed
+)
 set "THERE="
 for /f "delims=" %%S in ('adb shell pm path %APP% 2^>nul') do set "THERE=%%S"
 if not defined THERE (set "WHY=MS2Godot is not on this phone. Install it first." & goto :failed)
@@ -53,24 +61,38 @@ ping -n 2 127.0.0.1 >nul
 goto :wait
 :ready
 
-rem Each list after its data and the first file the game looks for last: a copy that was broken off never looks whole.
-set /a COPIED=0
-for %%N in (Exported Gfx Image asset-web-metadata Model/Camera Model/Character Model/Effect Model/Item Model/Map Model/Npc Model/Path Model/Textures Model/Tool) do (
-    call :copy "Resource/%%N.m2d" || goto :failed
-    call :copy "Resource/%%N.m2h" || goto :failed
-)
-if defined FILMS for %%N in (Common Emotion Item) do if exist "%DATA%\Resource\Movie\%%N.m2d" (
-    call :copy "Resource/Movie/%%N.m2d" || goto :failed
-    call :copy "Resource/Movie/%%N.m2h" || goto :failed
-)
-for %%F in ("%DATA%\Sound\*.fsb" "%DATA%\Sound\*.fev") do call :copy "Sound/%%~nxF" || goto :failed
-call :copy "Xml.m2d" || goto :failed
-call :copy "Xml.m2h" || goto :failed
+set /a COPIED=0, COUNT=0, NEED=0, FREE=0
+set "DO=count"
+call :all || goto :failed
+for /f "skip=1 tokens=4" %%S in ('adb shell "df -k %FILES%"') do set "FREE=%%S"
+set /a FREE=FREE/977, WANTED=NEED+200
+echo %COUNT% files to copy, %NEED% MB; %FREE% MB are free on the phone. Its first start needs 1700 MB more.
+if %COUNT% gtr 0 if %FREE% leq %WANTED% (set "WHY=Not enough room on the phone. Without the films (--no-films) it takes less." & goto :failed)
+set "DO=copy"
+call :all || goto :failed
 adb shell chmod -R a+rX %FILES%/%TO% >nul 2>&1
 echo Done, %COPIED% files copied. On the phone press Start the game.
-goto :end
+echo.
+pause
+endlocal
+exit /b 0
 
-:copy
+:all
+rem Each list after its data and the first file the game looks for last: a copy that was broken off never looks whole.
+for %%N in (Exported Gfx Image asset-web-metadata Model/Camera Model/Character Model/Effect Model/Item Model/Map Model/Npc Model/Path Model/Textures Model/Tool) do (
+    call :file "Resource/%%N.m2d" || exit /b 1
+    call :file "Resource/%%N.m2h" || exit /b 1
+)
+if defined FILMS for %%N in (Common Emotion Item) do if exist "%DATA%\Resource\Movie\%%N.m2d" (
+    call :file "Resource/Movie/%%N.m2d" || exit /b 1
+    call :file "Resource/Movie/%%N.m2h" || exit /b 1
+)
+for %%F in ("%DATA%\Sound\MS2Sound*.fsb" "%DATA%\Sound\MS2Sound*.fev") do call :file "Sound/%%~nxF" || exit /b 1
+call :file "Xml.m2d" || exit /b 1
+call :file "Xml.m2h" || exit /b 1
+exit /b 0
+
+:file
 rem %1: a file under Data, with forward slashes
 set "NAME=%~1"
 set "LOCAL=%DATA%\%NAME:/=\%"
@@ -79,6 +101,8 @@ for %%S in ("%LOCAL%") do set "SIZE=%%~zS"
 if not defined SIZE (set "WHY=Not in the client's folder: %NAME%" & exit /b 1)
 call :there
 if "%HAVE%"=="%SIZE%" exit /b 0
+rem millions: a size is more than the command prompt can count
+if "%DO%"=="count" (set /a COUNT+=1, NEED+=%SIZE:~0,-6%+1 & exit /b 0)
 echo %NAME%
 rem adb makes the folders on the way
 adb push "%LOCAL%" "%FILES%/%TO%/%NAME%"
@@ -99,7 +123,3 @@ echo.
 pause
 endlocal
 exit /b 1
-:end
-echo.
-pause
-endlocal

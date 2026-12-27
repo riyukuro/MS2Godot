@@ -4,5 +4,5 @@
 # Licence texts, kept as they came
 game/fonts/OFL.txt -text
 game/ui/pad_prompts/License.txt -text
-# The command prompt loses its place in a batch file with LF line endings
-*.bat text eol=crlf
+# The command prompt loses its place in a batch file with LF line endings: kept with CRLF, so a single file fetched has them too
+*.bat -text whitespace=cr-at-eol
