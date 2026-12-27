@@ -915,8 +915,9 @@ public sealed partial class ItemOptionTables
 
     /// <summary>
     /// Reads now the option tables the first equipment tooltip reads: the stat and special ability names and the enchant
-    /// limits (the field's prefetch, GameTables.PrefetchItemTooltip). The constant and random options are not read here: a
-    /// made item's tooltip (ItemTooltip.MadeRecord) and a socket's gem line read them. The GMS2 single grades are read with the worn items' data (GameTables.PrefetchItems),
+    /// limits (the field's prefetch, GameTables.PrefetchItemTooltip). The constant options are not read here: a socket's gem line
+    /// reads them. The random options are read on the GMS2 data only: each rolled option there is compared with its range, so the first
+    /// gear tooltip or pet window reads them (0.35 s and 70 MB on its frame). The GMS2 single grades are read with the worn items' data (GameTables.PrefetchItems),
     /// whose per-item files ask for them.
     /// </summary>
     public void Prefetch()
@@ -925,6 +926,7 @@ public sealed partial class ItemOptionTables
         Specials();
         Limits();
         if (!Gms2Exclusive) return;
+        Randoms();
         // a made item's static group reads these on the GMS2 data
         _ = picks.Value;
         StaticPicksOf();
