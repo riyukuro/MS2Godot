@@ -462,6 +462,16 @@ sealed class GuideCase : TableCase
         D.Nothing("looking about");
     }
 
+    /// <summary>An item whose file is read while its row shows takes its place there, without anything else having to happen.</summary>
+    async Task ItemsShow(PhoneLevelUpGuideWindow w, string what)
+    {
+        var canvas = (Ms2Godot.Ui.Native.PhonePageCanvas)D.Canvas;
+        int Without() => canvas.BareSlots(w.Path).Count(p => p.Shows is PathReward { Bare: false });
+        int first = Without();
+        for (int i = 0; i < 50 && Without() > 0; i++) await D.Seconds(0.1);
+        D.Check(Without() == 0, $"{what} show their items ({Without()} slots stay empty, {first} at first)");
+    }
+
     public override async Task Fingers(PhoneWindow page)
     {
         var w = (PhoneLevelUpGuideWindow)page;
@@ -469,6 +479,7 @@ sealed class GuideCase : TableCase
         await D.Tap(w.Path, "event");
         D.Check(w.OnEvent, "the event's rewards show");
         await D.Look("event");
+        await ItemsShow(w, "the event's rewards");
         int id = v.Event[v.Event.Next].Id;
         await D.Tap(w.Path, $"take {id}", 2);
         D.Once<int>("two taps on a reward ask once");
@@ -482,6 +493,7 @@ sealed class GuideCase : TableCase
         await D.Tap(w.Path, $"goal {v.Path[id].Id}");
         D.Check(v.Chosen == v.Path[id].Goal, "the level is chosen");
         await D.Look("level");
+        await ItemsShow(w, "the levels' rewards");
         await D.Tap(w.List, $"content {v.Contents.First(c => c.Kind == 1).Id}");
         await D.Look("boss");
         await D.Press(Key.Escape);
