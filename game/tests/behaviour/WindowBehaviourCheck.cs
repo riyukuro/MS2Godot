@@ -41,11 +41,15 @@ public partial class WindowBehaviourDriver : Node
     const float Apart = 32;
     /// <summary>A square that changed in one form by more than <see cref="Changed"/> and in the other by less than <see cref="Still"/>.</summary>
     const float Changed = 9, Still = 2;
+    /// <summary>The same for what is no part: the rims of lit parts reach a line of it, and the edge falls on another pixel in each form.</summary>
+    const float RestChanged = 20;
+    const string Rest = "the rest";
     const int TimeApart = 210, Longest = 3000, FramesPerSecond = 60;
     /// <summary>A picture every so many frames; the frames between are not drawn at all.</summary>
     const int PictureEvery = 6;
     /// <summary>A square that is another one in so many pictures of a step moves by itself: a light that beats, an arrow that floats.</summary>
     const int MovesByItself = 8;
+    const int Soft = 32;        // so far from a light that beats, a square says nothing about the time
 
     static readonly Dictionary<string, Func<BehaviourWindow>> Windows = new()
     {
@@ -63,8 +67,12 @@ public partial class WindowBehaviourDriver : Node
         public Image Picture;
         public List<WindowPart> Parts;
         public long Settled, Took;     // stood still after, looked at for (ms)
+        public string Last = "";       // the part that moved last
         public bool Held;           // with the button down
         public int[] Turns;         // in how many pictures each square was another one
+        public int[] TurnsBefore;   // the same of the step before, when that one never stood still
+        public bool[] RunsBefore;   // what turned by itself in the step before
+        public bool[] Runs;         // under what moves by itself, also behind a half transparent bar
     }
 
     /// <summary>One difference. The same fault found twice has the same <see cref="Mark"/>.</summary>
@@ -135,13 +143,14 @@ public partial class WindowBehaviourDriver : Node
         Engine.MaxFps = 0;
         if (WindowBehaviourCheck.Arg("--scale") is { } percent) UiScale.SetOptionScale((200 - int.Parse(percent)) / 100f);
         await window.Prepare();
-        // the field moves behind the half transparent frames, and who talks in it has a balloon
+        // the field moves behind the half transparent frames, and who walks or talks in it has a name and a balloon
         GetViewport().Disable3D = true;
         foreach (var layer in GetTree().Root.FindChildren("*", nameof(CanvasLayer), true, false))
-            if (layer is Ms2Godot.World.NpcEmoticons talk) talk.Visible = false;
+            if (layer is Ms2Godot.World.NpcEmoticons or Ms2Godot.Net.LiveNameTags or PlayerNameTag) ((CanvasLayer)layer).Visible = false;
 
         RenderingServer.RenderLoopEnabled = false;      // only the frames of a picture are drawn
         drawn = Engine.GetProcessFrames();
+        RenderingServer.FramePreDraw += () => drawnBetween++;
         if (WindowBehaviourCheck.Arg("--steps") is { } only)
         {
             await Compare(Steps(only), "the given steps", false);
@@ -180,12 +189,13 @@ public partial class WindowBehaviourDriver : Node
         full.AppendLine("-- " + what);
         for (int i = 0; i < movie.Count && i < native.Count; i++)
         {
-            full.AppendLine($"step {i} \"{movie[i].Step}\": still after {movie[i].Settled} ms of {movie[i].Took} in the movie, {native[i].Settled} of {native[i].Took} in the native window");
+            full.AppendLine($"step {i} \"{movie[i].Step}\": still after {movie[i].Settled} ms of {movie[i].Took} in the movie {movie[i].Last}, {native[i].Settled} of {native[i].Took} {native[i].Last} in the native window");
             foreach (var d in all.Where(d => d.At == i)) full.AppendLine("    " + d.Words);
         }
         foreach (var d in news)
         {
             Say($"step {d.At} \"{d.Step}\": {d.Words}");
+            if (d.Kind == "change" && d.At > 0) SavePair(d with { Subject = d.Subject + " before" }, movie[d.At - 1], native[d.At - 1]);
             if (d.Kind is "picture" or "change" or "motion") SavePair(d, movie[d.At], native[d.At]);
         }
         if (walk)
@@ -205,14 +215,24 @@ public partial class WindowBehaviourDriver : Node
             keeping = true;
             native = await Play(steps, false);
             keeping = false;
-            movie = await Play(steps, form != "native");
-            if (form == "movie") native = await Play(steps, true);
+            movie = await Play(steps, form != "native", native);
+            if (form == "movie") native = await Play(steps, true, movie);
         }
         else
         {
             movie = await Play(steps, form != "native");
-            native = await Play(steps, form == "movie");
+            native = await Play(steps, form == "movie", movie);
         }
+        // a slow light hardly turns within one short step: it is judged over all of them
+        lights.Clear();
+        foreach (var (play, movies) in new[] { (movie, true), (native, false) })
+            foreach (var s in play)
+                for (int i = 0; i < s.Look.Count; i++)
+                    if (s.Turns[i] > 0 && PartAt(s.Parts, s.Look, i) is { Lit: true } part)
+                    {
+                        var l = lights.GetValueOrDefault(part.Name);
+                        lights[part.Name] = movies ? (Math.Max(l.Movie, s.Turns[i]), l.Native) : (l.Movie, Math.Max(l.Native, s.Turns[i]));
+                    }
         var all = new List<Difference>();
         for (int i = 0; i < movie.Count && i < native.Count; i++)
             foreach (var d in Differences(i, movie[i], native[i]))
@@ -241,7 +261,8 @@ public partial class WindowBehaviourDriver : Node
         }
     }
 
-    async Task<List<Seen>> Play(List<string> steps, bool original)
+    /// <param name="first">What the other form showed: this one is looked at for as long at least.</param>
+    async Task<List<Seen>> Play(List<string> steps, bool original, List<Seen> first = null)
     {
         Settings.OriginalInventory = original;
         window.Fresh();
@@ -258,7 +279,7 @@ public partial class WindowBehaviourDriver : Node
         try
         {
             Open();
-            await Look(seen, "open");
+            await Look(seen, "open", first);
             foreach (var step in steps)
             {
                 if (step == "reopen")
@@ -268,7 +289,7 @@ public partial class WindowBehaviourDriver : Node
                     Open();
                 }
                 else await Do(step);
-                await Look(seen, step);
+                await Look(seen, step, first);
             }
         }
         finally
@@ -319,19 +340,26 @@ public partial class WindowBehaviourDriver : Node
     {
         if (window.Dialog is not { } dialog) return;
         static void Hide(Node n) { if (n is CanvasItem item) RenderingServer.CanvasItemSetVisible(item.GetCanvasItem(), false); }
-        foreach (var n in dialog.GetParent().GetChildren()) if (n != dialog) Hide(n);
-        foreach (var layer in new CanvasLayer[] { TooltipLayer.Instance, MouseCursorLayer.Instance })
-            if (layer != null) foreach (var n in layer.GetChildren()) Hide(n);
+        Node own = dialog;
+        for (; own is not (null or CanvasLayer) && own.GetParent() is { } parent; own = parent)
+            foreach (var n in parent.GetChildren()) if (n != own) Hide(n);
+        layers ??= GetTree().Root.FindChildren("*", nameof(CanvasLayer), true, false).Cast<CanvasLayer>().ToArray();
+        foreach (var layer in layers.Append(TooltipLayer.Instance).Append(MouseCursorLayer.Instance))
+            if (layer != null && IsInstanceValid(layer) && layer != own) foreach (var n in layer.GetChildren()) Hide(n);
     }
 
+    /// <summary>The game's layers, the HUD's bars below the window among them.</summary>
+    CanvasLayer[] layers;
     ulong drawn;
+    /// <summary>The engine draws single frames by itself even with its loop switched off, each with a frame's time.</summary>
+    int drawnBetween;
     Image Screen()
     {
         OnlyTheWindow();
         // the picture's frame carries the time of the frames that were not drawn: what the renderer moves by itself goes on with the game
         ulong frame = Engine.GetProcessFrames();
-        RenderingServer.ForceDraw(false, (frame - drawn) / 60.0);
-        drawn = frame;
+        RenderingServer.ForceDraw(false, Math.Max(0, (long)(frame - drawn) - drawnBetween) / 60.0);
+        (drawn, drawnBetween) = (frame, 0);
         reading.Start();
         var image = GetViewport().GetTexture().GetImage();
         reading.Stop();
@@ -343,28 +371,44 @@ public partial class WindowBehaviourDriver : Node
     int read;
 
     /// <summary>Waits until the window stands still and writes down what it shows and asked for.</summary>
-    async Task Look(List<Seen> seen, string step)
+    async Task Look(List<Seen> seen, string step, List<Seen> first)
     {
         // the game's own time (the run has a fixed frame rate): a busy PC changes nothing
         ulong start = Engine.GetProcessFrames();
         long least = step == "open" || step == "reopen" ? 700 : step.StartsWith("over") ? 600 : 400, last = 0;
+        // what ends late in one form (a button's rest) is waited for in the other too
+        if (first?.Count > seen.Count) least = Math.Max(least, Math.Min(first[seen.Count].Took, Longest));
         WindowLook look = null;
         Image picture = null;
-        var parts = window.Dialog == null ? new List<WindowPart>() : window.Parts.ToList();
-        bool[] runs = null;
+        // the second form is looked at in the places of the first: what lies on a map stands where the map was moved to
+        List<WindowPart> Places() => first?.Count > seen.Count ? first[seen.Count].Parts : window.Dialog == null ? new() : window.Parts.ToList();
+        var parts = Places();
+        bool[] free = null, runs = first?.Count > seen.Count ? first[seen.Count].Runs : null;         // not asked when it stood still: what moves by itself, and the ground, along which a slow light goes
+        List<WindowPart> asked = null;
         int[] turns = null;         // how often a square changed, and when it did last
         long[] turned = null;
+        int moved = -1;
         while (true)
         {
             using var screen = Screen();
             long now = (long)(Engine.GetProcessFrames() - start) * 1000 / FramesPerSecond;
             var next = WindowLook.Read(screen, window.Area, At);
-            if (runs?.Length != next.Count)
-                (runs, turns, turned) = (Enumerable.Range(0, next.Count).Select(i => PartAt(parts, next, i)?.Runs == true).ToArray(), new int[next.Count], new long[next.Count]);
+            if (turns?.Length != next.Count) (free, turns, turned, asked) = (new bool[next.Count], new int[next.Count], new long[next.Count], null);
+            if (runs?.Length != next.Count) runs = new bool[next.Count];
+            parts = Places();
+            if (asked?.SequenceEqual(parts) != true)        // what stands on a map that moves was in more than one place
+            {
+                var loose = parts.Where(p => p.Runs).ToList();
+                runs = runs.Select((r, i) => r || PartAt(loose, next, i) != null).ToArray();
+                // the light of a sign ends softly: a square beside it changes now and then
+                var beside = loose.Select(p => p with { Box = p.Box.Grow(Soft) }).ToList();
+                for (int i = 0; i < next.Count; i++) free[i] |= runs[i] || PartAt(beside, next, i) != null || PartAt(parts, next, i) is not { Lit: false };
+                asked = parts;
+            }
             if (look?.Fits(next) == true)
                 for (int i = 0; i < next.Count; i++) if (next.Off(look, i) > 2) { turns[i]++; turned[i] = now; }
-            last = 0;
-            for (int i = 0; i < next.Count; i++) if (!runs[i] && turns[i] < MovesByItself) last = Math.Max(last, turned[i]);
+            (last, moved) = (0, -1);
+            for (int i = 0; i < next.Count; i++) if (!free[i] && turns[i] < MovesByItself && turned[i] > last) (last, moved) = (turned[i], i);
             look = next;
             if (now >= least && now - last >= 250 && window.Ready || now > Longest * (window.Ready ? 1 : 10))
             {
@@ -373,12 +417,13 @@ public partial class WindowBehaviourDriver : Node
             }
             await Frames(PictureEvery - 1);
         }
+        parts = Places();
         var state = new List<(string, string)> { ("open", window.Dialog != null ? "yes" : "no") };
         if (window.Dialog is { } dialog)
         {
             var entity = (Ms2.Avm2.Flash.AsDisplayObject)dialog.Host.Entity;
             state.Add(("place", $"{Math.Round(entity.x)},{Math.Round(entity.y)}"));
-            state.Add(("typing", dialog.Host.Player.Focus is Ms2.Avm2.Flash.AsTextField f ? $"\"{f.text}\"" : "no"));
+            state.Add(("typing", dialog.Host.Player.Focus is Ms2.Avm2.Flash.AsTextField { type: "input" } f ? $"\"{f.text}\"" : "no"));
             state.Add(("cursor", CursorDelegate.Current.ToString()));
             state.Add(("tooltip", string.Join(" and ", shown.Values.OrderBy(t => t, StringComparer.Ordinal))));
             state.AddRange(window.State());
@@ -388,8 +433,9 @@ public partial class WindowBehaviourDriver : Node
         seen.Add(new Seen
         {
             Step = step, Calls = recorder.Take(), Sounds = heard, Tooltips = tooltips.ToList(), State = state,
-            Look = look, Before = seen.Count > 0 ? seen[^1].Look : null, Picture = picture, Parts = parts, Settled = last, Took = (long)(Engine.GetProcessFrames() - start) * 1000 / FramesPerSecond,
-            Held = Input.IsMouseButtonPressed(MouseButton.Left), Turns = turns,
+            Look = look, Before = seen.Count > 0 ? seen[^1].Look : null, Picture = picture, Parts = parts, Settled = last, Last = moved < 0 ? "nowhere" : $"{PartAt(parts, look, moved)?.Name ?? Rest} {Where(look, moved)}", Took = (long)(Engine.GetProcessFrames() - start) * 1000 / FramesPerSecond,
+            Held = Input.IsMouseButtonPressed(MouseButton.Left), Turns = turns, Runs = runs, TurnsBefore = seen.Count > 0 && seen[^1].Took >= Longest ? seen[^1].Turns : null,
+            RunsBefore = seen.Count > 0 ? seen[^1].Runs : null,
         });
         tooltips.Clear();
     }
@@ -406,6 +452,10 @@ public partial class WindowBehaviourDriver : Node
         Vector2 a = At(window.Area.Position.X, window.Area.Position.Y), b = At(window.Area.End.X, window.Area.End.Y);
         return new Rect2I((Vector2I)a, (Vector2I)(b - a)).Intersection(new Rect2I(0, 0, screen.GetWidth(), screen.GetHeight()));
     }
+
+    string Where(WindowLook look, params int[] squares) => "at " + string.Join(" and ", squares.Take(3).Select(q => look.Middle(window.Area, q)).Select(q => $"{q.X:F0},{q.Y:F0}"));
+
+    readonly Dictionary<string, (int Movie, int Native)> lights = new();
 
     IEnumerable<Difference> Differences(int at, Seen movie, Seen native)
     {
@@ -429,35 +479,47 @@ public partial class WindowBehaviourDriver : Node
         // behind a closed window is the game
         if (!movie.Look.Fits(native.Look) || new[] { movie, native }.Any(s => s.State.Contains(("open", "no")))) yield break;
         // the picture, by the parts of the window
-        var off = new Dictionary<string, (float Most, WindowPart Part)>();
-        var turns = new Dictionary<string, (float Movie, float Native, int Lit)>();
-        var restless = new Dictionary<string, bool>();
+        var off = new Dictionary<string, (float Most, int At)>();
+        var turns = new Dictionary<string, (float Movie, float Native, bool Lit, int At)>();
+        var restless = new Dictionary<string, (bool Movies, List<int> At)>();
         for (int i = 0; i < movie.Look.Count; i++)
         {
             var part = PartAt(movie.Parts, movie.Look, i);
             if (part?.Runs == true) continue;
-            string name = part?.Name ?? "the rest";
+            string name = part?.Name ?? Rest;
+            bool under = movie.Runs[i] || native.Runs[i];
             int most = Math.Max(movie.Turns[i], native.Turns[i]), least = Math.Min(movie.Turns[i], native.Turns[i]);
             if (most >= MovesByItself)
             {
-                if (least == 0) restless[name] = movie.Turns[i] > 0;
+                if (least > 0 || under) continue;
+                if (!restless.TryGetValue(name, out var known)) restless[name] = known = (movie.Turns[i] > 0, new());
+                known.At.Add(i);
                 continue;
             }
             float d = movie.Look.Off(native.Look, i);
-            if (d > off.GetValueOrDefault(name).Most) off[name] = (d, part);
+            if (d > off.GetValueOrDefault(name).Most && !(under && part?.Through == true)) off[name] = (d, i);
+            // the step before ended in the middle of a light, at another place of it in each of the two
+            if (under || movie.TurnsBefore?[i] > 0 || native.TurnsBefore?[i] > 0) continue;
+            if (movie.RunsBefore?.Length > i && movie.RunsBefore[i] || native.RunsBefore?.Length > i && native.RunsBefore[i]) continue;
             if (movie.Before == null || native.Before == null || !movie.Look.Fits(movie.Before) || !native.Look.Fits(native.Before)) continue;
             float m = movie.Look.Off(movie.Before, i), n = native.Look.Off(native.Before, i);
             var t = turns.GetValueOrDefault(name);
-            turns[name] = (Math.Max(t.Movie, m), Math.Max(t.Native, n), t.Lit);
+            turns[name] = (Math.Max(t.Movie, m), Math.Max(t.Native, n), part is null or { Lit: true } or { Through: true }, Math.Max(m, n) > Math.Max(t.Movie, t.Native) ? i : t.At);
         }
-        foreach (var (name, (most, _)) in off.OrderByDescending(o => o.Value.Most))
-            if (most > Apart) yield return D("picture", name, $"{name} looks different ({most:F0} of 255)");
-        foreach (var (name, movies) in restless) yield return D("motion", name, $"{name} moves by itself only in the {(movies ? "movie" : "native window")}");
-        foreach (var (name, (m, n, _)) in turns)
-            if (m > Changed && n < Still) yield return D("change", name, $"{name} changes only in the movie ({m:F0}, native {n:F0})");
-            else if (n > Changed && m < Still) yield return D("change", name, $"{name} changes only in the native window ({n:F0}, movie {m:F0})");
-        if (movie.Settled > 0 && native.Settled > 0 && Math.Abs(movie.Settled - native.Settled) > TimeApart)
-            yield return D("time", "window", $"stands still after {movie.Settled} ms in the movie, after {native.Settled} ms in the native window");
+        foreach (var (name, (most, place)) in off.OrderByDescending(o => o.Value.Most))
+            if (most > Apart) yield return D("picture", name, $"{name} looks different ({most:F0} of 255, {Where(movie.Look, place)})");
+        // a slow light is at another place of the same part in each of the two
+        foreach (var (name, (movies, places)) in restless) if (!lights.TryGetValue(name, out var l) || Math.Min(l.Movie, l.Native) < MovesByItself / 2) yield return D("motion", name, $"{name} moves by itself only in the {(movies ? "movie" : "native window")} ({Where(movie.Look, places.ToArray())})");
+        foreach (var (name, (m, n, lit, place)) in turns)
+        {
+            float changed = lit ? RestChanged : Changed;
+            if (m > changed && n < Still) yield return D("change", name, $"{name} changes only in the movie ({m:F0}, native {n:F0}, {Where(movie.Look, place)})");
+            else if (n > changed && m < Still) yield return D("change", name, $"{name} changes only in the native window ({n:F0}, movie {m:F0}, {Where(movie.Look, place)})");
+        }
+        // what never stands still (a slow light) has no end to compare
+        bool endless = Math.Min(movie.Took, native.Took) >= Longest;
+        if (!endless && movie.Settled > 0 && native.Settled > 0 && Math.Abs(movie.Settled - native.Settled) > TimeApart)
+            yield return D("time", "window", $"stands still after {movie.Settled} ms in the movie ({movie.Last}), after {native.Settled} ms in the native window ({native.Last})");
     }
 
     /// <summary>The same place but for the rounding of a window pushed to the edge.</summary>
@@ -468,14 +530,28 @@ public partial class WindowBehaviourDriver : Node
         return p.Length == q.Length && Enumerable.Range(0, p.Length).All(i => Math.Abs(double.Parse(p[i]) - double.Parse(q[i])) <= 1);
     }
 
-    /// <summary>The same words beside the same place, but for its rounding.</summary>
+    /// <summary>The same words beside the same place, but for its rounding. An empty text and none are the same, and so are a wide place
+    /// with a shift to the left and the narrow one it stands for; how high a place is says nothing for a tooltip over it.</summary>
     static bool SameTip(string a, string b)
     {
         if (a == b) return true;
+        return b != null && Tip(a) is var (words, place) && Tip(b) is var (others, there) && place != null && there != null && words == others && Near(place, there);
+    }
+
+    static (string Words, string Place) Tip(string tip)
+    {
         const string beside = " beside ";
-        int i = a.LastIndexOf(beside, StringComparison.Ordinal), j = b?.LastIndexOf(beside, StringComparison.Ordinal) ?? -1;
-        return i > 0 && i == j && a[..i] == b[..j] && Regex.IsMatch(a[(i + beside.Length)..] + "," + b[(j + beside.Length)..], @"^[-\d,]+$")
-               && Near(a[(i + beside.Length)..], b[(j + beside.Length)..]);
+        int i = tip.LastIndexOf(beside, StringComparison.Ordinal);
+        if (i < 0 || !Regex.IsMatch(tip[(i + beside.Length)..], @"^-?\d+(,-?\d+){3}$")) return (tip, null);
+        string words = tip[..i].Replace("text=\"null\"", "text=none");
+        var p = tip[(i + beside.Length)..].Split(',').Select(int.Parse).ToArray();
+        if (Regex.Match(words, @"\boffsetX=(-?\d+)") is { Success: true } shift && int.Parse(shift.Groups[1].Value) is not 0 and var by)
+        {
+            words = words.Replace(shift.Value, "offsetX=0");
+            p[2] += 2 * by;
+        }
+        if (words.Contains("tooltipAlign=1}")) p[3] = 0;
+        return (words, string.Join(",", p));
     }
 
     void SavePair(Difference d, Seen movie, Seen native)
@@ -491,14 +567,14 @@ public partial class WindowBehaviourDriver : Node
     }
 
     /// <summary>tests/behaviour/wanted.tsv: window, kind, subject, step (patterns) and the reason. "bag@KR" is the bag with
-    /// data of that locale only.</summary>
+    /// data of that locale only, "bag@text150" the bag with the text at 150 percent.</summary>
     void ReadWanted(string name)
     {
-        string here = name + "@" + Ms2.Ui.LobbyFeatures.LocaleOf(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir));
+        string text = name + "@text" + WindowBehaviourCheck.Arg("--text", "100"), here = name + "@" + Ms2.Ui.LobbyFeatures.LocaleOf(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir));
         // an exported game has no such file in it: --wanted FILE
         foreach (var line in Godot.FileAccess.GetFileAsString(WindowBehaviourCheck.Arg("--wanted", "res://tests/behaviour/wanted.tsv")).Split('\n'))
         {
-            if (line.StartsWith('#') || line.Split('\t') is not [var of, var kind, var subject, var step, var reason] || of != name && of != "*" && of != here) continue;
+            if (line.StartsWith('#') || line.Split('\t') is not [var of, var kind, var subject, var step, var reason] || of != name && of != "*" && of != here && of != text) continue;
             static Regex Whole(string p) => new("^(?:" + p + ")$", RegexOptions.Singleline);
             wanted.Add(new Wanted(Whole(kind), Whole(subject), Whole(step), reason.Trim()));
         }
@@ -576,8 +652,8 @@ public partial class WindowBehaviourDriver : Node
         await To(from);
         Button(MouseButton.Left, true); await Frames(3);
         for (int i = 1; i <= 6; i++) { Move(from.Lerp(to, i / 6f), MouseButtonMask.Left); await Frames(3); }
-        // the game asks every 50 ms of the PC's clock whether the mouse is over a window, and a drop asks for the last answer
-        for (int i = 0; i < 2; i++) { System.Threading.Thread.Sleep(55); await Frames(1); }
+        // the game asks every 50 ms whether the mouse is over a window, and a drop asks for the last answer
+        await Frames(6);
         Button(MouseButton.Left, false); await Frames(2);
     }
 

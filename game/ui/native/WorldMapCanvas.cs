@@ -326,6 +326,15 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
 
     static Vector2 RowAt(int i) => At(WorldMapWindow.ListX, WorldMapWindow.ListY + i * WorldMapWindow.RowHeight);
 
+    /// <summary>The names of what is left of a row's button end there; one that has no room explains itself in a tooltip.</summary>
+    static float RoomOf(PictureText t, MapRow row) =>
+        row.Button == null ? t.Rect.Size.X - 4 : Math.Min(t.Rect.Size.X - 4, (float)WorldMapWindow.RowButtonX - 2 - t.Rect.Position.X);
+
+    /// <summary>Whether a name of the list is written smaller, as it has no room.</summary>
+    internal bool LineIsLong(int row) =>
+        (uint)row < (uint)win.Rows.Count && win.Rows[row] is { Line: not (MapLine.Fishing or MapLine.Heading) } line && pics.Get(Row).Texts is { Count: > 0 } texts &&
+        TextWidth(texts[0], assets.Str(line.Text)) > RoomOf(texts[0], line);
+
     void DrawRow(Part p)
     {
         int n = win.List.First + p.Index;
@@ -344,9 +353,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
                 DrawFitted(p.Layer, t, assets.Str(row.Text), at);
                 return;
         }
-        // the names of what is left of a row's button end there; one that has no room explains itself in a tooltip
-        float room = t.Rect.Size.X - 4;
-        if (row.Button != null) room = Math.Min(room, (float)WorldMapWindow.RowButtonX - 2 - t.Rect.Position.X);
+        float room = RoomOf(t, row);
         DrawFitted(p.Layer, t with { Rect = new Rect2(t.Rect.Position, new Vector2(room + 4, t.Rect.Size.Y)) }, assets.Str(row.Text), row.Line == MapLine.Title ? at + Vector2.Down : at);
     }
 

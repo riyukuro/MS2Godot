@@ -361,7 +361,7 @@ public sealed class MapPainter
         finally { text.Zoom = 1; }
     }
 
-    PictureText NameField(MapField f)
+    internal PictureText NameField(MapField f)
     {
         ref var t = ref names[f.Look];
         if (t == null)
@@ -509,6 +509,35 @@ public sealed class MapPainter
     void DrawPortalText(DrawLayer l, Vector2 at)
     {
         foreach (var t in LoopFrame(pics, PortalLoop, 0).Texts) canvas.DrawRich(l, t with { Style = t.Style.Wrapped() }, assets.Str(t.Initial), at, null, false, true);
+    }
+
+    /// <summary>Whether a field's name has no room in its place, so that it is written smaller.</summary>
+    internal bool NameIsLong(MapField f) => f.Name is { Length: > 0 } && canvas.TextWidth(NameField(f), f.Name) > NameField(f).Rect.Size.X - 4;
+
+    /// <summary>How far a sign that moves by itself reaches over its field.</summary>
+    internal Rect2 LoopBox(MapField f, MapMark mark)
+    {
+        Rect2 Of(Loop l) => pics.Get(l.Symbol, l.First).Bounds.Merge(pics.BoundsOf(l.Symbol) ?? default);
+        var box = mark switch
+        {
+            MapMark.Ranking => Of(RankLoop(pics, Ranks[^1])),
+            MapMark.Progress => Of(ProgressLoop).Merge(Of(ProgressLightLoop) with { Position = Of(ProgressLightLoop).Position + LightFrom(f) }),
+            MapMark.Self => Of(SelfLoop),
+            MapMark.Gate => Of(GateLoop),
+            MapMark.Portal => Of(PortalLoop),
+            MapMark.AirTaxi => Of(AirLoop(pics)),
+            _ => new Rect2(-24, -24, 48, 48),
+        };
+        return new Rect2(At(WorldMapMarks.Place(f, mark)) + box.Position, box.Size);
+    }
+
+    /// <summary>What an event's banner covers beside its field's corner, without the way it floats.</summary>
+    internal Rect2 EventBox(MapField f)
+    {
+        var whole = pics.Get(EventTag + f.Event);
+        var (x, y, band) = WorldMapMarks.EventPlace(f, whole.Texts.Count > 0 ? canvas.TextWidth(whole.Texts[0], f.EventText) : 0);
+        var box = new Rect2(0, 0, (float)band, (float)WorldMapMarks.EventLooks[f.Event].High).Merge(whole.Bounds);
+        return new Rect2(At(x, y) + box.Position * (float)f.EventScale, box.Size * (float)f.EventScale);
     }
 
     void DrawEvent(Spot s, MapField f, Vector2 at)

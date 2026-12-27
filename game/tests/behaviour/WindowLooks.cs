@@ -60,7 +60,9 @@ public sealed class WindowLook
 /// <summary>A named part of a window, for the words of a difference.</summary>
 /// <param name="Kind">What parts of its sort are called ("slot"): the wanted differences name them so.</param>
 /// <param name="Runs">It moves by itself (a light, a clock): its picture is not looked at.</param>
-public sealed record WindowPart(string Kind, int Index, Rect2 Box, bool Runs = false)
+/// <param name="Lit">A slow light goes along it without an end: its picture is compared, when it stands still is not asked.</param>
+/// <param name="Through">What lies behind it shines through: where that moves by itself, its picture is not compared.</param>
+public sealed record WindowPart(string Kind, int Index, Rect2 Box, bool Runs = false, bool Lit = false, bool Through = false)
 {
     public string Name => Index < 0 ? Kind : $"{Kind} {Index}";
 }
