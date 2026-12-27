@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Display check (res://tests/world_map_window.tscn; args after `--`: --size WxH, --shot-dir DIR, --only TEXT for the steps whose name
-/// has it, --part drag,align,texts,life,search,names,cost for one or more of the checks of the native window alone): the world map of a HudScene without a
+/// has it, --part drag,align,texts,life,search,names,signs,cost for one or more of the checks of the native window alone): the world map of a HudScene without a
 /// session, opened natively and as the original's movie one after the other with the same character, and taken through the same steps
 /// with real mouse events. After each step both windows are compared pixel by pixel; the parts that differ are listed with their
 /// places, and more than <see cref="Allowed"/> of a window's pixels fail the step (<see cref="Meant"/>: more). Quits with 0 when every
@@ -264,6 +264,7 @@ public partial class WorldMapWindowDriver : Node
                     case "life": await CheckLife(); break;
                     case "search": await CheckSearch(); break;
                     case "names": await CheckNames(); break;
+                    case "signs": await CheckSigns(); break;
                     case "cost": await CheckCost(); break;
                     default: Check(false, "no part " + p); break;
                 }

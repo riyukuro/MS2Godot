@@ -26,6 +26,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     readonly Part[] tabs = new Part[3], radios = new Part[Radios], rows = new Part[WorldMapWindow.ShownRows], rowButtons = new Part[WorldMapWindow.ShownRows], checks = new Part[WorldMapState.Filters];
     DrawLayer back, view, light, lightSweep, front, world, modes, tickets, search, field, fieldLight, listTrack, missions, slot, missionLight, attack, fortress, popup;
     Part settings, locate, close, magnifier, thumb, toggle, prev, next, take, attackSign, fortressButton, ok;
+    DrawLayer radarLight;
     MapPainter map;
 
     public WorldMapCanvas(WorldMapWindowHost host, UiAssets assets, NativeWindowArt art, Func<string, Texture2D> image, Action<string> missing)
@@ -72,7 +73,8 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     {
         AskTitleLight(p);
         BackOf(p); MapGround(p); FrontOf(p); ModesBack(p); SettingsBack(p); ListBack(p); WorldOf(p); WorldLights(p); PopupBack(p); MissionsBack(p); AttackBack(p); FortressBack(p); TrackOf(p);
-        foreach (string s in new[] { "export_btn_exit", Ok, Magnifier, "worldmap_setting", ListThumb, Row, RowTaxi, Toggle, Prev, Next, AttackButton, FortressButton }) Rests(p, s);
+        foreach (string s in new[] { "export_btn_exit", Ok, Magnifier, "worldmap_setting", ListThumb, Row, RowTaxi, Toggle, Prev, Next, AttackButton }) Rests(p, s);
+        Rests(p, FortressButton, f => SignOf(p, FortressButton, f));
         foreach (string s in RowSigns) Rests(p, RowSign + s, f => SignOf(p, RowSign + s, f));
         Rests(p, Tab, f => TabOf(p, f));
         Rests(p, Radio, f => { p.Get(Radio, f); p.Get(Radio, f, RadioPlace); p.Get(Radio, f, LastRadioPlace); });
@@ -150,7 +152,8 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
         attack = NewLayer();
         attackSign = NewPart(AttackButton, 0, DrawAttack);
         fortress = NewLayer();
-        fortressButton = NewPart(FortressButton, 0, p => DrawPicture(p.Layer, pics.Get(FortressButton, p.Frame), At(27 + 29, 847 + 42)));
+        fortressButton = NewPart(FortressButton, 0, DrawRadar);
+        radarLight = NewLayer(true);
         popup = NewLayer();
         for (int i = 0; i < checks.Length; i++) checks[i] = NewPart(Box, i, DrawCheck);
         ok = NewPart(Ok, 0, DrawOk);
@@ -459,11 +462,22 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     void DrawFortress()
     {
         fortress.Clear();
-        if (!win.FortressShown) { Hide(fortressButton); return; }
+        if (!win.FortressShown) { Hide(fortressButton); radarLight.Clear(); return; }
         var at = At(27, 847);
         DrawPicture(fortress, FortressBack(pics), at);
-        DrawFitted(fortress, Named(pics.Get(Fortress), "textField"), assets.Str("$s_worldmap_sky_fortress_mode"), at);
+        // as many lines as it needs, in the middle of the field's height at every text size
+        DrawLines(fortress, Named(pics.Get(Fortress), "textField"), assets.Str("$s_worldmap_sky_fortress_mode"), at);
         Show(fortressButton, StateOf(new(WorldMapSpot.Fortress), win.Following, true));
+    }
+
+    /// <summary>The radar beside it: it turns as long as the map follows the fortress.</summary>
+    void DrawRadar(Part p)
+    {
+        radarLight.Clear();
+        var pic = SignOf(pics, FortressButton, p.Frame);
+        var at = At(27 + 29, 847 + 42);
+        pic.Play(p.Layer.Id, at, pics.Rate, 0);
+        if (pic.HasAdd) pic.Play(radarLight.Id, at, pics.Rate, 0, true);
     }
 
     // ---- the settings
