@@ -129,6 +129,8 @@ public partial class StreamerModeDriver : Node
             using var saved = made == null ? null : Image.LoadFromFile(made);
             var picture = ScreenMode.PictureSize(root);
             GD.Print($"streamer-mode-check: scene only {sceneOnly}: window {root.Size}, picture {picture}, file {saved?.GetSize()}");
+            // drawn at the screen's pixels once the window has the screen's size
+            if (covers && picture.X <= 1024 && UiRaster.DrawsNative(root.Size.X, root.Size.Y, 1024, 768)) Fail($"the picture is {picture} in a window of {root.Size}");
             if (saved?.GetSize() != new Vector2I(1024, 768)) Fail($"a screenshot at 1024x768 has the size {saved?.GetSize()}");
         }
         hud.QueueFree();

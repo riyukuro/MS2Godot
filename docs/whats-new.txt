@@ -23,6 +23,8 @@ en: The quick setup starts with your screen's real size, and an unconfirmed scre
 ko: \uBE60\uB978 \uC124\uC815\uC774 \uC2E4\uC81C \uD654\uBA74 \uD06C\uAE30\uB85C \uC2DC\uC791\uD558\uBA70, \uD655\uC778\uD558\uC9C0 \uC54A\uC740 \uD654\uBA74 \uC124\uC815\uC740 \uADF8 \uD06C\uAE30\uB85C \uB418\uB3CC\uC544\uAC11\uB2C8\uB2E4.
 en: Screenshots have the resolution chosen in the options again, also when the picture is scaled up to a larger screen.
 ko: \uD654\uBA74\uC774 \uB354 \uD070 \uD654\uBA74\uC5D0 \uB9DE\uCDB0 \uD655\uB300\uB418\uC5B4\uB3C4 \uC2A4\uD06C\uB9B0\uC0F7\uC774 \uB2E4\uC2DC \uC635\uC158\uC5D0\uC11C \uC120\uD0DD\uD55C \uD574\uC0C1\uB3C4\uB85C \uC800\uC7A5\uB429\uB2C8\uB2E4.
+en: Linux: the interface is sharp at once after a change to full screen or full window on a larger screen.
+ko: Linux: \uB354 \uD070 \uD654\uBA74\uC5D0\uC11C \uC804\uCCB4 \uD654\uBA74\uC774\uB098 \uC804\uCCB4 \uCC3D \uBAA8\uB4DC\uB85C \uBC14\uAFB8\uBA74 \uC778\uD130\uD398\uC774\uC2A4\uAC00 \uBC14\uB85C \uC120\uBA85\uD558\uAC8C \uD45C\uC2DC\uB429\uB2C8\uB2E4.
 
 [2026-12-26.3]
 en: An item whose picture is missing in the game's files shows a plain one instead of an empty slot, for example the mount Twin Sphinx Cat.

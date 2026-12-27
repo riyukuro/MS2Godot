@@ -47,6 +47,7 @@ public partial class FrameRateClock : Node
 
     public override void _Process(double delta)
     {
+        ScreenMode.FollowSize();
         shaderTime = SceneClock.Advance(shaderTime, delta);
         RenderingServer.GlobalShaderParameterSet(SceneTime, (float)shaderTime);
         FrameRateMeter.Process.Tick(Time.GetTicksUsec() / 1_000_000.0);

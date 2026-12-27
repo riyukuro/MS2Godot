@@ -504,6 +504,7 @@ public static class ScreenMode
             ended = true;
             if (open.Scopes > 1) { pixelScopes[w] = open with { Scopes = open.Scopes - 1 }; return; }
             pixelScopes.Remove(w);
+            if (w == stretched) stretched = null;
             if (!GodotObject.IsInstanceValid(w)) return;
             w.ContentScaleSize = open.Size;
             w.ContentScaleAspect = open.Aspect;
@@ -532,7 +533,18 @@ public static class ScreenMode
             w.ContentScaleMode = EmulatedMode(w, e);
         }
         else w.ContentScaleMode = Window.ContentScaleModeEnum.Disabled;
-        if (w == Root) UpdateContentRatio(w);
+        if (w == Root) { stretched = w.ContentScaleMode == Window.ContentScaleModeEnum.Viewport ? w : null; UpdateContentRatio(w); }
+    }
+
+    static Window stretched;   // the root while it shows the stretched w x h image
+
+    /// <summary>Every frame: the root goes over to the screen's pixels when its window became larger than w x h
+    /// (<see cref="EmulatedMode"/>), as after a request the window manager follows a frame later. While the stretched w x h
+    /// image is shown the engine tells no size change (<see cref="Viewport.SizeChanged"/>): the root's own size stays w x h.</summary>
+    public static void FollowSize()
+    {
+        if (stretched is not { } w || Emulated is not { } e || EmulatedMode(w, e) == Window.ContentScaleModeEnum.Viewport) return;
+        SetPixels(w);
     }
 
     /// <summary>The content scale mode of a window in window pixels showing <paramref name="e"/>: canvas items (the 2D at the
@@ -579,12 +591,16 @@ public static class ScreenMode
         if (!sizeHooked && GodotObject.IsInstanceValid(w))
         {
             sizeHooked = true;
-            // the window manager sizes the window after the request: the mode follows the new size (EmulatedMode)
+            // the window manager sizes the window after the request: the mode follows the new size (EmulatedMode; FollowSize
+            // while the stretched image is shown)
             w.SizeChanged += () =>
             {
                 if (Root is not { } r) return;
                 if (Emulated is { } e && pixelScopes.ContainsKey(r) && EmulatedMode(r, e) is var mode && r.ContentScaleMode != mode)
+                {
                     r.ContentScaleMode = mode;
+                    stretched = mode == Window.ContentScaleModeEnum.Viewport ? r : null;
+                }
                 UpdateContentRatio(r);
             };
         }
