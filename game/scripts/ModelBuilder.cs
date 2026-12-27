@@ -1528,15 +1528,21 @@ public sealed class ModelBuilder
     {
         ("", null), ("", "CULL_NONE"), ("#define BLEND\n", null), ("#define BLEND\n", "CULL_NONE"),
         ("#define BLEND\n#define ADD\n", null), ("#define BLEND\n#define ADD\n", "CULL_NONE"),
+        // furnishings with the character light (50200528, 50201163, 50400243)
+        ("#define CHARACTER\n", null), ("#define CHARACTER\n", "CULL_NONE"), ("#define BLEND\n#define CHARACTER\n", null),
     };
 
     /// <summary>The code of the own-lights forms, for the shader check.</summary>
     internal static IEnumerable<(string Name, string Code)> OwnLightsShaderForms()
     {
         foreach (var (forms, cull) in OwnLightsForms)
-            foreach (var modes in new[] { "", MapModesDefine })
-                yield return ($"field own lights {(forms + modes).Replace("#define ", "").Replace('\n', ' ')}{cull}", FieldVariant(forms + modes + OwnLightsDefine, cull).Code);
+            yield return ($"field own lights {forms.Replace("#define ", "").Replace('\n', ' ')}{cull}", OwnLightsVariant(forms, cull).Code);
     }
+
+    /// <summary>The own-lights form of a field form, always with the code for the maps' clamp and filter modes: without them
+    /// (uv_clamp and uv_filter 0) it draws the same, a window shows one model, and one form for both is one to compile ahead.</summary>
+    static Shader OwnLightsVariant(string forms, string cull) =>
+        FieldVariant(forms.Replace(MapModesDefine, "", StringComparison.Ordinal) + MapModesDefine + OwnLightsDefine, cull);
 
     /// <summary>Whether <paramref name="m"/> draws in a field form with a colour of its own (not the shimmer offset, a shadow
     /// caster or one in the own-lights form already).</summary>
@@ -1575,7 +1581,7 @@ public sealed class ModelBuilder
         // a fluid's depth pass (SHELL) draws no colour: its form stays, its next pass is the one that is lit
         if (TakesOwnLights(sm, out var forms) && !forms.Contains("SHELL"))
         {
-            c.Shader = FieldVariant(forms + OwnLightsDefine, fieldCull[sm.Shader]);
+            c.Shader = OwnLightsVariant(forms, fieldCull[sm.Shader]);
             InstanceMaterialMade(c.Shader, true);
             c.SetShaderParameter(ShaderParam.OwnSunDir, sunDir);
             c.SetShaderParameter(ShaderParam.OwnDimmer, dimmer);
@@ -1606,7 +1612,7 @@ public sealed class ModelBuilder
     {
         foreach (var forms in new[] { "", "#define BLEND\n", "#define BLEND\n#define ADD\n", "#define BLEND\n#define FADE\n", "#define BLEND\n#define ADD\n#define FADE\n" })
             foreach (var kind in new[] { "#define CHARACTER\n", "#define CHARACTER\n#define DYE\n" })
-                foreach (var use in new[] { "", "#define CASTER\n", OwnLightsDefine, MapModesDefine, MapModesDefine + "#define CASTER\n", MapModesDefine + OwnLightsDefine })
+                foreach (var use in new[] { "", "#define CASTER\n", MapModesDefine, MapModesDefine + "#define CASTER\n", MapModesDefine + OwnLightsDefine })
                     yield return ($"field {(forms + kind + use).Replace("#define ", "").Replace('\n', ' ')}", FieldVariant(forms + kind + use, null).Code);
     }
 
@@ -2330,7 +2336,7 @@ public sealed class ModelBuilder
         // wait for a mesh that marks them
         foreach (var (forms, cull) in OwnLightsForms)
         {
-            var form = FieldVariant(forms + OwnLightsDefine, cull);
+            var form = OwnLightsVariant(forms, cull);
             if (!instanceMade.Add(form)) continue;
             instanceWarm.Add(new ShaderMaterial { Shader = form });
             made++;
