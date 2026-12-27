@@ -13,6 +13,10 @@ public enum FileFault { None, Missing, Short, Wrong, Closed }
 /// <summary>One file: its place under the Data folder with '/' (in the case it has there), and what the tree opens it by.</summary>
 public sealed record GameFile(string Path, FilePart Part, string Id, long Size, FileFault Fault = FileFault.None, long Needs = 0)
 {
+    /// <summary>What the tree lists its folder by, null when that is not known.</summary>
+    public string In { get; init; }
+    /// <summary>A second file has this name, in the same letters or in other ones: which of them is the player's right one is not known.</summary>
+    public bool Twin { get; init; }
     public string Name => Path[(Path.LastIndexOf('/') + 1)..];
 }
 
@@ -144,18 +148,18 @@ public sealed class GameFiles
 
     static GameFiles Look(IFileTree tree, string folder, string place, IReadOnlyList<TreeItem> top)
     {
-        var folders = new Dictionary<string, (string Path, IReadOnlyList<TreeItem> Items)>(StringComparer.OrdinalIgnoreCase) { [""] = ("", top) };
+        var folders = new Dictionary<string, (string Path, string Id, IReadOnlyList<TreeItem> Items)>(StringComparer.OrdinalIgnoreCase) { [""] = ("", folder, top) };
         bool closed = false;
         // the folder's place under Data in the case it has there, and its names; none when it is not there
-        (string Path, IReadOnlyList<TreeItem> Items) At(string path)
+        (string Path, string Id, IReadOnlyList<TreeItem> Items) At(string path)
         {
             if (folders.TryGetValue(path, out var known)) return known;
             int cut = path.LastIndexOf('/');
             var above = At(cut < 0 ? "" : path[..cut]);
-            var it = above.Items.FirstOrDefault(i => i.Folder && Is(i.Name, path[(cut + 1)..]));
-            (string, IReadOnlyList<TreeItem>) here = (path, Array.Empty<TreeItem>());
+            var it = Named(above.Items, true, path[(cut + 1)..]).It;
+            (string, string, IReadOnlyList<TreeItem>) here = (path, null, Array.Empty<TreeItem>());
             if (it.Id != null)
-                try { here = ((above.Path == "" ? "" : above.Path + "/") + it.Name, tree.List(it.Id)); }
+                try { here = ((above.Path == "" ? "" : above.Path + "/") + it.Name, it.Id, tree.List(it.Id)); }
                 catch (UnauthorizedAccessException) { closed = true; }
             return folders[path] = here;
         }
@@ -163,9 +167,9 @@ public sealed class GameFiles
         GameFile Made(string path, FilePart part)
         {
             int cut = path.LastIndexOf('/');
-            var (dir, items) = At(cut < 0 ? "" : path[..cut]);
-            var it = items.FirstOrDefault(i => !i.Folder && Is(i.Name, path[(cut + 1)..]));
-            return it.Id == null ? new(path, part, null, 0, FileFault.Missing) : new((dir == "" ? "" : dir + "/") + it.Name, part, it.Id, it.Size);
+            var (dir, at, items) = At(cut < 0 ? "" : path[..cut]);
+            var (it, twin) = Named(items, false, path[(cut + 1)..]);
+            return it.Id == null ? new(path, part, null, 0, FileFault.Missing) : new((dir == "" ? "" : dir + "/") + it.Name, part, it.Id, it.Size) { In = at, Twin = twin };
         }
         void Archive(string name, FilePart part)
         {
@@ -189,12 +193,21 @@ public sealed class GameFiles
         }
         foreach (var name in Archives) Archive(name, FilePart.Game);
         foreach (var name in Sounds) files.Add(Sound(tree, Made("Sound/" + name, FilePart.Sound)));
-        foreach (var i in At("Sound").Items.Where(i => !i.Folder && VoicesOf(i.Name) != null).OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var i in At("Sound").Items.Where(i => !i.Folder && VoicesOf(i.Name) != null).DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase).OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase))
             files.Add(Sound(tree, Made("Sound/" + i.Name, VoicesOf(i.Name).Value)));
         // films the folder has: none is no fault
         foreach (var name in Films)
             if (Made(name + ".m2d", FilePart.Films).Id != null || Made(name + ".m2h", FilePart.Films).Id != null) Archive(name, FilePart.Films);
         return new() { Folder = folder, Place = place, Files = files, Closed = closed || files.Any(f => f.Fault == FileFault.Closed) };
+    }
+
+    /// <summary>The entry of a name. Of several that differ only in their letters' case always the same one: the name itself, else the first by
+    /// its letters.</summary>
+    static (TreeItem It, bool Twin) Named(IReadOnlyList<TreeItem> items, bool folder, string name)
+    {
+        var all = items.Where(i => i.Folder == folder && Is(i.Name, name)).ToList();
+        return all.Count < 2 ? (all.FirstOrDefault(), false)
+            : (all.OrderBy(i => i.Name == name ? 0 : 1).ThenBy(i => i.Name, StringComparer.Ordinal).ThenBy(i => i.Id, StringComparer.Ordinal).First(), true);
     }
 
     /// <summary>The voices a bank of the Sound folder holds, null for another file.</summary>

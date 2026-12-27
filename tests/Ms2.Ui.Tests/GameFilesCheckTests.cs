@@ -20,9 +20,12 @@ public class GameFilesCheckTests
     static string[] Faults(GameFiles f) => f.Faults.Select(x => x.Path + " " + x.Fault).ToArray();
 
     /// <summary>A Data folder with every needed file, tiny ones with the right lists and lengths, and the films and voices asked for.</summary>
-    internal static string Client(string dir, bool films = false, params string[] voices)
+    internal static string Client(string dir, bool films = false, params string[] voices) => Client(dir, "text", films, voices);
+
+    /// <summary><paramref name="version"/>: what makes its archives other ones than another version's.</summary>
+    static string Client(string dir, string version, bool films, string[] voices)
     {
-        using var small = new SmallPack(("a.xml", "<a/>"), ("b/c.xml", "<c>text</c>"));
+        using var small = new SmallPack(("a.xml", "<a/>"), ("b/c.xml", "<c>" + version + "</c>"));
         foreach (var a in GameFiles.Archives.Concat(films ? GameFiles.Films : Array.Empty<string>()))
         {
             string at = Path.Combine(dir, a);
@@ -216,7 +219,23 @@ public class GameFilesCheckTests
         public string Root => disk.Root;
         public IReadOnlyList<TreeItem> List(string folder) => disk.List(folder);
         public SafeFileHandle Open(string file) => disk.Open(file);
-        public bool Delete(string file) { Deleted.Add(file); return true; }
+        public bool Delete(string file) { Deleted.Add(file); Log?.Invoke("deleted " + Path.GetFileName(file)); return true; }
+        public Action<string> Log;
+    }
+
+    /// <summary>One file of 3 MB in Data and in the app's folder, the second with another byte in its middle.</summary>
+    GameFile[] OneThatDiffers(string inApp)
+    {
+        const string name = "Resource/Model/Tool.m2d";
+        var bytes = new byte[3 << 20];
+        new Random(1).NextBytes(bytes);
+        foreach (var at in new[] { In("Data", name), In("app", inApp) })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(at)!);
+            File.WriteAllBytes(at, bytes);
+            bytes[bytes.Length / 2] ^= 1;
+        }
+        return new[] { new GameFile(name, FilePart.Game, In("Data", name), bytes.Length) };
     }
 
     [Test]
@@ -224,23 +243,140 @@ public class GameFilesCheckTests
     {
         // a copy that is here already, of the same size, beginning and end, with one byte in its middle that is another
         const string name = "Resource/Model/Tool.m2d";
-        var bytes = new byte[3 << 20];
-        new Random(1).NextBytes(bytes);
-        foreach (var dir in new[] { "Data", "app" })
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(In(dir, name))!);
-            if (dir == "app") bytes[bytes.Length / 2] ^= 1;
-            File.WriteAllBytes(In(dir, name), bytes);
-        }
+        var only = OneThatDiffers(name);
+        var old = File.ReadAllBytes(In("app", name));
         var tree = new Watched(In("Data"));
-        var only = new[] { new GameFile(name, FilePart.Game, In("Data", name), bytes.Length) };
-        Assert.That(new GameFileCopy(tree, only, In("app"), true, Plenty).Run(default), Is.EqualTo(CopyEnd.Failed));
+        // the new copy breaks off: the original stays, and what was here is not lost either
+        var first = new GameFileCopy(tree, only, In("app"), true, Plenty) { Writing = _ => throw new IOException("broken") };
+        Assert.That(first.Run(default), Is.EqualTo(CopyEnd.Failed));
         Assert.That(tree.Deleted, Is.Empty);
-        Assert.That(File.Exists(In("app", name)), Is.False);
-        // the next run makes the copy anew
-        Assert.That(new GameFileCopy(tree, only, In("app"), true, Plenty).Run(default), Is.EqualTo(CopyEnd.Done));
+        Assert.That(File.ReadAllBytes(In("app", name)), Is.EqualTo(old));
+        var second = new GameFileCopy(tree, only, In("app"), true, Plenty);
+        Assert.That(second.Run(default), Is.EqualTo(CopyEnd.Done));
+        Assert.That(second.WorkDone, Is.EqualTo(second.Work));
         Assert.That(File.ReadAllBytes(In("app", name)), Is.EqualTo(File.ReadAllBytes(In("Data", name))));
         Assert.That(tree.Deleted, Has.Count.EqualTo(1));
+    }
+
+    [TestCase("Resource/Model/Tool.m2d")]
+    [TestCase("Resource/Model/Tool.m2d.3145728.part")]
+    public void AnOriginalWrittenAfterItsCopyIsComparedWhole(string inApp)
+    {
+        var only = OneThatDiffers(inApp);
+        File.SetLastWriteTimeUtc(In("app", inApp), DateTime.UtcNow.AddHours(-1));
+        Assert.That(new GameFileCopy(new DiskTree(In("Data")), only, In("app"), false, Plenty) { Safe = (5 << 19) + 4096 }.Run(default), Is.EqualTo(CopyEnd.Done));
+        Assert.That(File.ReadAllBytes(In("app", only[0].Path)), Is.EqualTo(File.ReadAllBytes(In("Data", only[0].Path))));
+    }
+
+    [TestCase("")]
+    [TestCase("Resource")]
+    [TestCase("Resource/Model")]
+    public void FilesThatAreInTheAppsFolderAlreadyAreNotDeletedAsOriginals(string shared)
+    {
+        // the app's own folder, or one in it, chosen by another address
+        Client(In("app"));
+        if (shared == "") Directory.CreateSymbolicLink(In("Data"), In("app"));
+        else
+        {
+            Client(In("Data"));
+            Directory.Delete(In("Data", shared), true);
+            Directory.CreateSymbolicLink(In("Data", shared), In("app", shared));
+        }
+        var copy = Copy(In("Data"), true);
+        Assert.That(copy.Run(default), Is.EqualTo(CopyEnd.Done));
+        Assert.That(Faults(Find(In("app"))), Is.Empty);
+        Assert.That((copy.WorkDone, copy.NotDeleted), Is.EqualTo((copy.Work, 0)));
+        Assert.That(Directory.GetFiles(In("app"), "*.part", SearchOption.AllDirectories), Is.Empty);
+    }
+
+    [Test]
+    public void AnOriginalThatGrewSinceItWasListedIsNotDeleted()
+    {
+        var dir = Client(In("Data"));
+        var copy = Copy(dir, true);
+        string tool = In("Data", "Resource/Model/Tool.m2d");
+        File.AppendAllText(tool, "more");
+        Assert.That(copy.Run(default), Is.EqualTo(CopyEnd.Failed));
+        Assert.That(File.Exists(tool));
+        Assert.That(File.Exists(In("app", "Resource/Model/Tool.m2d")), Is.False);
+    }
+
+    [Test]
+    public void AnOriginalWrittenToAfterTheComparisonIsNotDeleted()
+    {
+        var dir = Client(In("Data"));
+        string tool = In("Data", "Resource/Model/Tool.m2d");
+        var copy = Copy(dir, true);
+        copy.OnDisk = at => { if (at.EndsWith("Tool.m2d")) File.SetLastWriteTimeUtc(tool, DateTime.UtcNow.AddMinutes(1)); };
+        Assert.That(copy.Run(default), Is.EqualTo(CopyEnd.Failed));
+        Assert.That(File.Exists(tool));
+    }
+
+    [Test]
+    public void AnOriginalIsDeletedOnlyWhenItsCopyIsOnTheDisk()
+    {
+        var dir = Client(In("Data"));
+        Directory.CreateDirectory(In("app", "Resource/Model"));
+        File.Copy(In("Data", "Resource/Model/Npc.m2d"), In("app", "Resource/Model/Npc.m2d"));     // from an earlier run
+        var log = new List<string>();
+        var tree = new Watched(dir) { Log = log.Add };
+        var files = Find(dir).Files;
+        var copy = new GameFileCopy(tree, files, In("app"), true, Plenty) { OnDisk = at => log.Add("safe " + Path.GetFileName(at)) };
+        Assert.That(copy.Run(default), Is.EqualTo(CopyEnd.Done));
+        Assert.That(log, Is.EqualTo(GameFileCopy.Ordered(files).SelectMany(f => new[] { "safe " + f.Name, "deleted " + f.Name })));
+    }
+
+    [Test]
+    public void OfTwoFilesWithOneNameNoneIsDeleted()
+    {
+        var dir = Client(In("Data"), false, "MS2Sound_Voice_en.fsb", "MS2SOUND_VOICE_EN.fsb");
+        File.WriteAllText(In("Data", "Resource/Model/NPC.m2d"), "another");
+        Assume.That(Directory.GetFiles(In("Data", "Resource/Model"), "*.m2d").Count(f => Path.GetFileName(f).Equals("npc.m2d", StringComparison.OrdinalIgnoreCase)), Is.EqualTo(2));
+        var found = Find(dir);
+        Assert.That(found.Complete, "the one with the very name is taken");
+        Assert.That(found.Files.Count(f => f.Part == FilePart.EnglishVoices), Is.EqualTo(1));
+        var copy = Copy(dir, true);
+        Assert.That(copy.Run(default), Is.EqualTo(CopyEnd.Done));
+        Assert.That(copy.NotDeleted, Is.EqualTo(2));
+        Assert.That(Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Select(Path.GetFileName),
+            Is.EquivalentTo(new[] { "Npc.m2d", "NPC.m2d", "MS2Sound_Voice_en.fsb", "MS2SOUND_VOICE_EN.fsb" }));
+        Assert.That(Find(In("app")).Complete);
+    }
+
+    [Test]
+    public void AnOriginalThatEndsEarlyInTheComparisonIsAGoneSource()
+    {
+        var dir = Client(In("Data"));
+        string tool = In("Data", "Resource/Model/Tool.m2d");
+        long size = new FileInfo(tool).Length;
+        var copy = Copy(dir, true);
+        copy.Writing = at => { if (copy.Current == "Tool.m2d" && at + 32 >= size) using (var f = new FileStream(tool, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) f.SetLength(5); };
+        Assert.That(copy.Run(default), Is.EqualTo(CopyEnd.SourceGone));
+        Assert.That(File.Exists(tool));
+    }
+
+    [Test]
+    public void AFolderWithFilesOfTwoVersionsIsNeverComplete()
+    {
+        Client(In("Data"), "a newer text", false, []);
+        int writes = 0;
+        for (int n = 1; ; n += 7)
+        {
+            Client(In("app"), "text", false, []);
+            var before = Directory.GetFiles(In("app"), "*.m2?", SearchOption.AllDirectories).ToDictionary(f => f, File.ReadAllBytes);
+            writes = 0;
+            var copy = Copy(In("Data"));
+            copy.Writing = _ => { if (++writes == n) throw new OperationCanceledException(); };
+            var end = copy.Run(default);
+            if (end == CopyEnd.Done) break;
+            bool untouched = before.All(b => File.Exists(b.Key) && File.ReadAllBytes(b.Key).SequenceEqual(b.Value));
+            Assert.That(Find(In("app")).Complete, Is.EqualTo(untouched), "broken off at write " + n);
+            Directory.Delete(In("app"), true);
+        }
+        Assert.That(writes, Is.GreaterThan(50));
+        Assert.That(Faults(Find(In("app"))), Is.Empty);
+        foreach (var f in Find(In("Data")).Files) Assert.That(File.ReadAllBytes(In("app", f.Path)), Is.EqualTo(File.ReadAllBytes(f.Id)), f.Path);
+        Assert.That(Directory.GetFiles(In("app"), "*.part", SearchOption.AllDirectories), Is.Empty);
     }
 
     /// <summary>Counts what is written after a break at the <paramref name="n"/>th write.</summary>
