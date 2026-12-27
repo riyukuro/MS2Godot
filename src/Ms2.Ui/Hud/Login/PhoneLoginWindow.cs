@@ -119,7 +119,7 @@ public sealed class PhoneLoginWindow : PhoneWindow
             var row = Row(i);
             a.Parts.Add(Kit.Text(name + " label", T(key), M.S(42), PhoneKit.Gold, row.X + M.Gap, row.Y + row.H / 2, width: Names - 2 * M.Gap));
             bool writes = line is { Focused: true };
-            var field = new PhonePart { Name = name, Kind = PhoneKind.Field, Look = PhoneLook.Field, Box = Line(i), Chosen = writes, Tap = () => { if (View.Usable) line?.Focus(true); } };
+            var field = new PhonePart { Name = name, Kind = PhoneKind.Field, Look = PhoneLook.Field, Box = Line(i), Chosen = writes, Press = () => { if (View.Usable) line?.Focus(true); } };
             // a text being written is drawn by its field; of a password there are only its stars here too
             if (!writes && line?.Text is { Length: > 0 } text)
             {

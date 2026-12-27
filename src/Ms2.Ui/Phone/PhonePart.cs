@@ -55,6 +55,9 @@ public sealed class PhonePart
     public readonly List<PhoneIcon> Icons = new();
     /// <summary>What a tap does; null = the part takes none.</summary>
     public Action Tap;
+    /// <summary>Done when the finger comes down, with no tap after it: a line to write in next to another one must have the focus
+    /// before the phone takes its keyboard away.</summary>
+    public Action Press;
     /// <summary>A field that clicks as a button does.</summary>
     public bool Clicks;
     /// <summary>What the tap acts on, where the name alone does not say it (the button of an item): when it changes under the finger,
@@ -136,7 +139,7 @@ public sealed class PhoneList
         for (int i = Parts.Count - 1; i >= 0; i--)
         {
             if (!Parts[i].Takes(lx, ly)) continue;
-            if (Parts[i].Tap != null || Parts[i].Slide != null) return Parts[i];
+            if (Parts[i].Tap != null || Parts[i].Slide != null || Parts[i].Press != null) return Parts[i];
             at ??= Parts[i];        // a picture lying on a card: the card takes the finger
         }
         return at;
@@ -176,7 +179,7 @@ public sealed class PhoneArea
 
     public PhonePart At(double x, double y)
     {
-        for (int i = Parts.Count - 1; i >= 0; i--) if ((Parts[i].Tap != null || Parts[i].Slide != null) && Parts[i].Takes(x, y)) return Parts[i];
+        for (int i = Parts.Count - 1; i >= 0; i--) if ((Parts[i].Tap != null || Parts[i].Slide != null || Parts[i].Press != null) && Parts[i].Takes(x, y)) return Parts[i];
         return List?.At(x, y);
     }
 

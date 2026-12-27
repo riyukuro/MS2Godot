@@ -380,6 +380,7 @@ public abstract partial class PhoneWindow : IDrawnWindow
         var p = pressedArea.At(x, y);
         if (p is not { Again: true } && Second(x, y, downAt)) { acted = true; return; }
         if (p == null || stopped) return;
+        if (p.Press != null) { acted = true; p.Press(); return; }
         (pressedName, pressedBox, pressedKey, pressedOff) = (p.Name, p.Box, p.Key, p.Off);
         if (p.Slide != null)
         {
