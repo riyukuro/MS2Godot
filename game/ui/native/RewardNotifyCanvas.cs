@@ -80,7 +80,8 @@ public sealed partial class RewardNotifyCanvas : NativeWindowCanvas
         : base(Movie, null, part, assets, art, image, missing)
     {
         this.part = part;
-        write = (w, _) => DrawRich(w.Layer, Roomy(w.Field), w.Text, Vector2.Zero);
+        // the movie cuts a title wider than its field in the middle of a letter: some items' names are that long
+        write = (w, _) => DrawRich(w.Layer, Roomy(w.Field), w.Text, Vector2.Zero, shrinks: true);
         Name = NodeName;
     }
 

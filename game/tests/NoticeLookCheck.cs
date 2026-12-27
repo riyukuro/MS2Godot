@@ -309,10 +309,11 @@ public partial class NoticeLookDriver : Node
         if (name.StartsWith("emergency-text")) off = [off[0], off[1], off[2], Math.Max(0, off[3])];
         // the movie's notes keep the plain size's width and height too
         if (name.StartsWith("note-") && name.Contains("-text")) off = [off[0], off[1], Math.Min(0, off[2]), Math.Min(0, off[3])];
-        // letters at parts of a pixel add up over a line as long as the stage is wide
-        int slack = name.StartsWith("toast-item-long") ? 2 : 1;
+        // the movie cuts the long title at its field, between two words where it can: ours is smaller and fills the field, which has the
+        // stage's middle in its own
+        if (name.StartsWith("toast-item-long")) off = [Math.Min(0, off[0]), off[1], Math.Max(0, b.End.X - (size.X - a.Position.X)), off[3]];
         // the movie shows only the rows its field has room for, so the edges of the two are those of different words
-        if (!spared && a.HasArea() && b.HasArea() && off.Any(o => Math.Abs(o) > slack)) Fail($"{name}: an edge stands off");
+        if (!spared && a.HasArea() && b.HasArea() && off.Any(o => Math.Abs(o) > 1)) Fail($"{name}: an edge stands off");
         if (a.HasArea() != b.HasArea()) Fail($"{name}: drawn {a.Size} and {b.Size}");
         if (Arg("--out") is not { } dir) return;
         var room = a.HasArea() ? b.HasArea() ? a.Merge(b) : a : b;
@@ -472,6 +473,7 @@ public partial class NoticeLookDriver : Node
         await Toast("stamp", () => c.ShowStamp("The first stamp", 1, "pinkbean"), all ? life : one);
         await Toast("level", c.ShowSkillLevelUp, all ? [2, 8, 14, 22, 32, 45, 60, 80, 120, 300, 588, 596] : one);
         await Toast("item-long", () => c.ShowIconNotice(icon, Long, 1), one);
+        await TitleEnds(part, "toast-item-end" + how, title => c.ShowIconNotice(icon, title, 1));
         if (!all) return;
         await Toast("exp", () => c.ShowExp(12345, 0), life);
         await Toast("money", () => c.ShowMoney(100, 5), one);
@@ -488,6 +490,26 @@ public partial class NoticeLookDriver : Node
         foreach (string tag in new[] { "", "halloween", "zakum", "rabbitmoon", "other" }) await Toast("stamp-" + tag, () => c.ShowStamp("A stamp", 0, tag), [30, 60]);
         await Toast("box", () => c.ShowBoxOpen("Coupon", icon), [2, 10, 20, 40, 57, 75, 90, 120, 160, 172]);
         await Case(part, "toast-two", f => { if (f == 0) { c.ShowMoney(100, 5); c.ShowStamp("A stamp", 0, ""); } }, 60, 118, 122, 150, 200);
+    }
+
+    /// <summary>A name as long as the longest ones of the game's items is there to its last letter: two that differ in it only are two
+    /// pictures. (The movie cuts both, so ours are compared with each other.)</summary>
+    async Task TitleEnds(Part p, string name, Action<string> show)
+    {
+        if (!Asked(name) || Costs) return;
+        var seen = new Image[2];
+        for (int i = 0; i < seen.Length; i++)
+        {
+            Fresh(p, false);
+            await Frames(1);
+            show("You got an extraordinarily large box of building materials for a house (level 50/roof" + "WM"[i]);
+            Step(p, 60);
+            seen[i] = await Drawn(p);
+        }
+        byte[] a = seen[0].GetData(), b = seen[1].GetData();
+        if (Differ(a, b, new byte[a.Length]).Apart == 0) Fail($"{name}: the title's last letter is cut off");
+        if (Arg("--out") is { } dir) seen[0].SavePng($"{dir}/{name}.png");
+        foreach (var s in seen) s.Dispose();
     }
 
     /// <summary>The notice tab. A page of one colour stands for the browser's, and the movie's own placeholder (a red plate for the
