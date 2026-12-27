@@ -133,6 +133,9 @@ public sealed partial class RemotePc : IRemotePc
     float seqLift;
     readonly KeyTrack track;                   // what the AnimationPlayer throws of its sequences' text keys
 
+    /// <summary>Where the body's AnimationPlayer stands, in one direct call.</summary>
+    internal PlayerState AnimState => track.State;
+
     RemotePc(CharacterBody3D body, Node3D visual, AnimationPlayer anim, ActionAnims anims, Mount mount, float gravity, NxController.FaceGrids faces)
     {
         Body = body; Visual = visual; Anim = anim; Anims = anims; Mount = mount; this.gravity = gravity;
@@ -149,6 +152,7 @@ public sealed partial class RemotePc : IRemotePc
         InitStats();
         WireEffectObjects();
         track = new KeyTrack(anim);
+        if (mount != null) mount.Track = track;
         WireHit();
     }
 

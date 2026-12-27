@@ -478,8 +478,7 @@ public sealed partial class RemotePoses : Node
 
     bool Quiet(Slot s, double now)
     {
-        var p = s.Pc.Anim;
-        float speed = Math.Max(Math.Abs(p.GetPlayingSpeed()), 0.05f);
+        float speed = Math.Max(Math.Abs((float)s.Pc.AnimState.Speed), 0.05f);
         return now - s.BegunAt >= Math.Max(0.15, s.BegunBlend / speed + 0.1);
     }
 
@@ -504,13 +503,13 @@ public sealed partial class RemotePoses : Node
     /// <summary>The pose takes over what changed on the AnimationPlayer; false when it cannot (the body is on the skeleton again).</summary>
     bool Mirrored(Slot s, double now)
     {
-        var p = s.Pc.Anim;
-        float speed = p.GetPlayingSpeed();
+        var at = s.Pc.AnimState;
+        float speed = (float)at.Speed;
         if (s.MirrorDue || speed != s.SeenSpeed || (s.ResyncFrames > 0 && --s.ResyncFrames == 0) || now >= s.NextResync)
         {
             float fade = s.MirrorDue ? s.MirrorFade : 0f;
             s.MirrorDue = false;
-            if (!MirrorNow(s, now, fade)) { Unbake(s); return false; }
+            if (!MirrorNow(s, at, now, fade)) { Unbake(s); return false; }
         }
         return true;
     }
@@ -519,7 +518,7 @@ public sealed partial class RemotePoses : Node
     /// <paramref name="blend"/> seconds of the player's (its SpeedScale's time) into a new clip. False when the player
     /// is on a clip the engine lacks or has none. During a BLEND's hold the source fading out plays on at its speed
     /// (<see cref="BakedPlayer.Mirror"/>'s held), as the skeleton route's blend list plays it.</summary>
-    bool MirrorNow(Slot s, double now, float blend)
+    bool MirrorNow(Slot s, in PlayerState at, double now, float blend)
     {
         var p = s.Pc.Anim;
         string key = s.Key ??= p.AssignedAnimation;
@@ -535,7 +534,7 @@ public sealed partial class RemotePoses : Node
                 _ => AnimBake.LoopHold,
             };
         }
-        if (!s.Player.Follow(p, seq, loop, ref s.SeenSpeed, now, blend)) return false;
+        if (!s.Player.Follow(p, at, seq, loop, ref s.SeenSpeed, now, blend)) return false;
         s.NextResync = now + ResyncEvery;
         return true;
     }
@@ -639,8 +638,9 @@ public sealed partial class RemotePoses : Node
         s.Body = body;
         Lap(6, ref tl);
         if (s.Left.Of == body.Bake) s.Player.Stand(s.Left.Poses);
-        s.SeenSpeed = p.GetPlayingSpeed();
-        if (!MirrorNow(s, AnimClock.Now, 0f)) { Unbake(s); return false; }
+        var clock = s.Pc.AnimState;
+        s.SeenSpeed = (float)clock.Speed;
+        if (!MirrorNow(s, clock, AnimClock.Now, 0f)) { Unbake(s); return false; }
         Lap(7, ref tl);
         s.Face?.Restore();
         Lap(8, ref tl);

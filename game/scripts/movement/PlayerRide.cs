@@ -299,8 +299,8 @@ public sealed partial class Mount
         Anim.SpeedScale = 1f;
         if (restart && same) Anim.Seek(0, true);
         Current = key;
-        Begun(key, Blend);
         Keys.Begun(Anim, key);
+        Begun(key, Blend);
         return true;
     }
 
@@ -321,8 +321,8 @@ public sealed partial class Mount
         Anim.SpeedScale = 1f;
         if (restart && same) Anim.Seek(0, true);
         Current = key;
-        Begun(key, Blend);
         Keys.Begun(Anim, key);
+        Begun(key, Blend);
         return true;
     }
 
@@ -413,8 +413,8 @@ public sealed partial class Mount
         if (again) Anim.Seek(0, true);
         Anim.SpeedScale = 1f;
         Current = key;
-        Begun(key, forced ? 0 : Blend);
         Keys.Begun(Anim, key);
+        Begun(key, forced ? 0 : Blend);
     }
     readonly Dictionary<string, List<(double time, string text)>> textKeys = new(StringComparer.Ordinal);
     /// <summary>The text keys by "kfm entry/key", kept for every mount of the kfm: the keys are the kf's and the kfm's

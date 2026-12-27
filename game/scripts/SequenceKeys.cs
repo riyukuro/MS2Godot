@@ -33,6 +33,9 @@ public sealed class SequenceKeys : IDisposable
     /// <summary>A new step of the state: what ended in the one before is told.</summary>
     public void NewStep() => EndedNow = false;
 
+    /// <summary>The engine's side, null before the first <see cref="Begun"/>.</summary>
+    internal KeyTrack Track => track;
+
     /// <summary>Some keys wait (no engine call).</summary>
     public bool Any => track != null && track.Any;
 

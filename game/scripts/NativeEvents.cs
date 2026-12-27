@@ -155,11 +155,12 @@ public sealed unsafe class KeyTrack : IDisposable
     /// <summary>The player's clip was taken back to its start by a seek, as an activation: its keys come again from 0.</summary>
     public void Restart() => NativeEvents.Core->TrackRestart(at);
 
-    /// <summary>What its AnimationPlayer plays, in one call.</summary>
+    /// <summary>What its AnimationPlayer plays, in one call; nothing once the track is disposed.</summary>
     public PlayerState State
     {
         get
         {
+            if (at == null) return default;
             PlayerState s;
             NativeEvents.Core->TrackState(at, &s);
             return s;
