@@ -50,7 +50,7 @@ public class NativeArtSiteTests
     };
 
     /// <summary>The files that may flatten pictures: each makes them on a worker and counts them.</summary>
-    static readonly string[] Makers = { "ui/native/NativeWindowArt.cs", "ui/native/PhoneArt.cs", "ui/native/NativePictures.Later.cs" };
+    static readonly string[] Makers = { "ui/native/NativeWindowArt.cs", "ui/native/PhoneArt.cs", "ui/native/NativePictures.Later.cs", "ui/native/PictureFilm.cs" };
 
     /// <summary>An Ask that is no window's or part's own: it is called by another one, or a check scene's only.</summary>
     static readonly string[] Shared = { "RewardPainter.Ask", "TalkScenery.Ask", "MainInfoCanvas.Ask", "SlotRow.Ask", "MainBarCanvas.Ask", "PadCanvas.Ask", "MapPainter.Ask",
@@ -88,6 +88,15 @@ public class NativeArtSiteTests
         var later = Sources().Single(f => f.File == "ui/native/NativePictures.Later.cs").Text;
         Assert.That(Regex.Matches(later, @"\bnew NativePictures\(").Count, Is.EqualTo(1));
         Assert.That(later, Does.Contain("NativeWindowArt.CountWork("), "what is flattened for a sign that asks for it is counted");
+    }
+
+    /// <summary>The login screen's moving picture is laid out outside a field, and counted all the same.</summary>
+    [Test]
+    public void TheMovingPictureIsCounted()
+    {
+        var film = Sources().Single(f => f.File == "ui/native/PictureFilm.cs").Text;
+        Assert.That(Regex.Matches(film, @"\bnew NativePictures\(").Count, Is.EqualTo(1));
+        Assert.That(film, Does.Contain("NativeWindowArt.CountWork("));
     }
 
     /// <summary>Every window's and part's pictures have a cap in the cost check and are looked through by the census.</summary>

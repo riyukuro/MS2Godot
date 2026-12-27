@@ -19,6 +19,8 @@ public sealed class PhoneTextLine(Player player, AsTextField field) : ITextLine
         field.setSelection(text.Length, text.Length);
     }
 
+    public void SelectAll() => field.setSelection(0, field.Text.Length);
+
     public void Focus(bool on)
     {
         if (on == Focused) return;

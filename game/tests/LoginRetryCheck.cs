@@ -16,8 +16,11 @@ namespace Ms2Godot.Tests;
 /// <item>--case already: log in; each refusal's box is answered 15 s later. An AlreadyLogin box's OK must log in again by
 /// itself; after any other refusal the login is tried again with Enter. Up to --tries N refusals (default 12). Passes when a
 /// try reaches character select; prints the refusals it got.</item>
+/// <item>--case again: log in, back to the login from character select, log in a second time.</item>
+/// <item>--case kicked: log in, Start, and wait in the game until another client's login with the account ends it (up to
+/// --stay N seconds, default 90): the login screen must come back, empty of the password, and take the login again.</item>
 /// </list>
-/// With --fade-shots DIR (not --shots: the login scene reads that one and quits after its own frames) each login's Enter and
+/// --size WxH is the window's size (default 1280x720), --phone draws the phone's form. With --fade-shots DIR (not --shots: the login scene reads that one and quits after its own frames) each login's Enter and
 /// each refusal save frames of the login scene (DIR/&lt;tag&gt;_&lt;frame&gt;.png) and print the scene movie's alpha and the
 /// dialog's label with the ms since then: the Login button's fade (UISceneLogin::FUN_141acfad0) and the refusal's fade back
 /// in (FUN_141acf470).
@@ -27,7 +30,9 @@ public partial class LoginRetryCheck : Node
 {
     public override void _Ready()
     {
-        GetTree().Root.Size = new Vector2I(1280, 720);
+        var args = OS.GetCmdlineUserArgs();
+        TouchDisplay.TestDevice = System.Array.IndexOf(args, "--phone") >= 0;
+        if (TouchDisplay.TestDevice && !OS.HasEnvironment("MS2_TOUCH_DPI")) System.Environment.SetEnvironmentVariable("MS2_TOUCH_DPI", "400");
         // the --ip/--port server as the in-client launcher's pick (LiveSession.UseServer): the live mode with the typed id and
         // password (MS2_LIVE_ACCOUNT would replace them, and the address alone starts the offline mode)
         var a = Net.LiveSession.LaunchArgs();
@@ -94,7 +99,15 @@ public partial class LoginRetryDriver : Node
         var c = ((LoginScene)GetTree().CurrentScene).Controller;
         foreach (var (field, text) in new[] { ("m_inputID", user), ("m_inputPW", password) })
             if (c.Host.Get(c.Host.Entity, field) is { } input) c.Host.Set(input, "text", text);
+        if (TouchDisplay.TestDevice)
+        {
+            var scene = (LoginScene)GetTree().CurrentScene;
+            if (scene.PhoneForm is not { } form) Fail("a phone without the phone's form");
+            else if (scene.Title?.Room?.FormLeft != Ms2.Ui.Hud.PhoneLoginWindow.FormLeft(form.M)) Fail("the logo and the buttons are laid out for another screen than the form");
+        }
+        c.Native?.Password.Focus(true);   // a player writes it last
         await Frames(5);
+        Memory("the login screen");
         Key(Godot.Key.Enter);
         StartShots($"login{++logins}");
         // the scene's movie fades and the dialog pops down; the popdown's end connects (UILoginDialog::OnEndPopdown); then the answer
@@ -103,7 +116,16 @@ public partial class LoginRetryDriver : Node
         if (!await Until(() => live.Busy || Flow.Current == GameFlow.State.Lobby, 300)) { Fail("no login went out after Enter"); return false; }
         await Until(() => !live.Busy, 1800);
         if (Flow.Current == GameFlow.State.Login && live.LastLoginRefusal != null) StartShots($"refused{logins}");   // the refusal's fade back in
-        return Flow.Current == GameFlow.State.Lobby || await Until(() => Flow.Current == GameFlow.State.Lobby, 60);
+        if (!await Until(() => Flow.Current == GameFlow.State.Lobby, 60)) return false;
+        if (await Until(() => GetTree().CurrentScene is CharacterListScene { ListReady: true }, 1800)) { await Frames(60); Memory("character select"); }
+        return true;
+    }
+
+    /// <summary>What the pictures and the code's own things hold now.</summary>
+    static void Memory(string where)
+    {
+        long own = System.GC.GetTotalMemory(true);
+        GD.Print($"login retry: memory at {where}: pictures {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TextureMemUsed) >> 20} MB, buffers {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed) >> 20} MB, code {own >> 20} MB");
     }
 
     /// <summary>After a refusal: the box is up, the flow stays on the login, and the box is answered (OK).</summary>
@@ -118,6 +140,12 @@ public partial class LoginRetryDriver : Node
         Key(Godot.Key.Enter);   // the box's OK, as a player answers it
         if (!await Until(() => Ms2.Ui.Hud.MessageBoxQueue.IsIdle, 60)) { GD.Print("login retry: NOTE Enter did not answer the box; closed with OK"); Ms2.Ui.Hud.MessageBoxQueue.Clear(0); }
         await Frames(30);
+        if (TouchDisplay.TestDevice && (GetTree().CurrentScene as LoginScene)?.Controller.Native is { } phone && (phone.Id.Focused || phone.Password.Focused))
+            Fail("a line has the keys on a phone before a finger touched it");
+        // what was written last has the keys again, and what is typed next takes its place
+        if ((GetTree().CurrentScene as LoginScene)?.Controller.Native?.Password is Ms2.Ui.Hud.NativeTextField line
+            && !(line.Focused && line.Selected.From == 0 && line.Selected.To == line.Text.Length))
+            Fail($"after the box the password has the keys: {line.Focused}, chosen {line.Selected.From} to {line.Selected.To}");
         if (shotDir != null && GetTree().CurrentScene is LoginScene s)
         {
             GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(shotDir, $"answered{logins}.png"));
@@ -141,7 +169,12 @@ public partial class LoginRetryDriver : Node
         var acct = (System.Environment.GetEnvironmentVariable("MS2_RETRY_ACCOUNT") ?? "").Split(':', 2);
         user = acct[0]; pass = acct.Length > 1 ? acct[1] : "";
         if (!await Until(() => Flow?.Current == GameFlow.State.Login && GetTree().CurrentScene is LoginScene, 3000)) { Done("no login scene"); return; }
-        await Frames(60);
+        // over the size of the options file, which the start applies
+        var size = (MailWindowCheck.Arg("--size") ?? "1280x720").Split('x');
+        var asked = new Vector2I(int.Parse(size[0]), int.Parse(size[1]));
+        ScreenMode.ApplyRequest(new Ms2.Formats.Options.WindowRequest(false, false, asked.X, asked.Y));
+        await Frames(120);
+        if (GetViewport().GetTexture().GetSize() != asked) Fail($"the picture has {GetViewport().GetTexture().GetSize()}, not {asked}");
         switch (mode)
         {
             case "password":
@@ -151,12 +184,7 @@ public partial class LoginRetryDriver : Node
                 GD.Print("login retry: the second try reached character select");
                 break;
             case "hold":
-                if (!await TryLogin(pass)) { Done("the login did not reach character select"); return; }
-                if (!await Until(() => GetTree().CurrentScene is CharacterListScene { ListReady: true }, 1800)) { Done("character select never took input"); return; }
-                await Frames(30);
-                Key(Godot.Key.Enter);
-                if (!await Until(() => Flow.Current == GameFlow.State.Game, 3600)) { Done("the game state was never reached"); return; }
-                await Frames(120);
+                if (!await IntoTheGame()) return;
                 if (stay > 0)
                 {
                     // the account stays in the game while another client logs in with it
@@ -168,6 +196,30 @@ public partial class LoginRetryDriver : Node
                 GD.Print("login retry: in the game, the process ends without a quit");
                 OS.Kill(OS.GetProcessId());
                 return;
+            case "again":
+                if (!await TryLogin(pass)) { Done("the login did not reach character select"); return; }
+                if (!await Until(() => GetTree().CurrentScene is CharacterListScene { ListReady: true }, 1800)) { Done("character select never took input"); return; }
+                GameFlow.ReturnToLogin();
+                if (!await LoginScreenAgain("logout")) return;
+                if (!await TryLogin(pass)) { Done("the login after the way back did not reach character select"); return; }
+                GD.Print("login retry: the second login reached character select");
+                break;
+            case "kicked":
+                if (!await IntoTheGame()) return;
+                GD.Print("login retry: in the game, waiting for the other login");
+                if (!await Until(() => Flow.Current == GameFlow.State.Login || !Ms2.Ui.Hud.MessageBoxQueue.IsIdle, (stay > 0 ? stay : 90) * 60)) { Done("the other login did not end the game"); return; }
+                await Frames(30);
+                Picture("kicked");
+                if (Flow.Current != GameFlow.State.Login) { Key(Godot.Key.Enter); await Frames(60); }
+                if (!await LoginScreenAgain("kick")) return;
+                if (!await TryLogin(pass))
+                {
+                    // the other client holds the account now, and the server may say so
+                    if (!await AnswerRefusal()) { Done(null); return; }
+                    GD.Print("login retry: the login after the kick was answered");
+                }
+                else GD.Print("login retry: the login after the kick reached character select");
+                break;
             case "already":
             {
                 // each refusal's box stays up 15 s, then its OK; an AlreadyLogin box's OK logs in again by itself
@@ -197,6 +249,33 @@ public partial class LoginRetryDriver : Node
             default: Done("unknown case " + mode); return;
         }
         Done(null);
+    }
+
+    async System.Threading.Tasks.Task<bool> IntoTheGame()
+    {
+        if (!await TryLogin(pass)) { Done("the login did not reach character select"); return false; }
+        if (!await Until(() => GetTree().CurrentScene is CharacterListScene { ListReady: true }, 1800)) { Done("character select never took input"); return false; }
+        await Frames(30);
+        Key(Godot.Key.Enter);
+        if (!await Until(() => Flow.Current == GameFlow.State.Game, 3600)) { Done("the game state was never reached"); return false; }
+        await Frames(120);
+        return true;
+    }
+
+    /// <summary>The login screen's next showing: its form is there and holds no password.</summary>
+    async System.Threading.Tasks.Task<bool> LoginScreenAgain(string after)
+    {
+        if (!await Until(() => GetTree().CurrentScene is LoginScene { DialogOpen: true, Controller.Host.Entity: not null }, 1800)) { Done($"no login form after the {after}"); return false; }
+        await Frames(150);
+        Picture("after " + after);
+        if (!Ms2.Ui.Hud.MessageBoxQueue.IsIdle) { Key(Godot.Key.Enter); await Until(() => Ms2.Ui.Hud.MessageBoxQueue.IsIdle, 60); await Frames(30); }
+        if (((LoginScene)GetTree().CurrentScene).Controller.Password.Length > 0) Fail($"the form after the {after} holds a password");
+        return true;
+    }
+
+    void Picture(string name)
+    {
+        if (shotDir != null) GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(shotDir, name.Replace(' ', '-') + ".png"));
     }
 
     void Done(string fail)

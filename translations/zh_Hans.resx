@@ -4188,4 +4188,10 @@
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>系统错误 {0}</value>
   </data>
+  <data name="$s_ms2godot_login_save_name" xml:space="preserve">
+    <value>保存账号</value>
+  </data>
+  <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
+    <value>使用地区名登录（例：userKR）</value>
+  </data>
 </root>

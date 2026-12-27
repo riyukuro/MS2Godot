@@ -260,6 +260,9 @@ src/Ms2.Ui/Hud/KeySettingSelectController.cs	target	-	game data
 src/Ms2.Ui/Hud/LapenshardSystemController.cs	tabs[i].Name	-	game data
 src/Ms2.Ui/Hud/LapenshardUpgradePanels.cs	name	-	game data
 src/Ms2.Ui/Hud/LearningQuestController.cs	Table.ChapterText(chapter)?.Name ?? ""	-	game data
+src/Ms2.Ui/Hud/Login/LoginView.cs	LocaleName	1	not a name: whether the box of the locale name is ticked
+src/Ms2.Ui/Hud/Login/LoginWindowHost.cs	name	1	not a name of a player: the name of a text field
+src/Ms2.Ui/Hud/Login/PhoneLoginWindow.cs	name + " label"	1	not a name of a player: the name of a drawn part
 src/Ms2.Ui/Hud/LoginNoticeController.cs	target	-	game data
 src/Ms2.Ui/Hud/MainBarView.cs	name	2	masked where it is drawn: the value is the shown name; the other place is the job's name
 src/Ms2.Ui/Hud/MainBarView.cs	s.Name	1	masked where it is drawn: the value is the shown name

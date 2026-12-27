@@ -4188,4 +4188,10 @@
   <data name="s_unlimited_enchant_err_system" xml:space="preserve">
     <value>시스템 오류: {0}</value>
   </data>
+  <data name="$s_ms2godot_login_save_name" xml:space="preserve">
+    <value>아이디 저장</value>
+  </data>
+  <data name="$s_ms2godot_login_locale_name" xml:space="preserve">
+    <value>지역 이름으로 로그인 (예: userKR)</value>
+  </data>
 </root>
