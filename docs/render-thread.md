@@ -695,6 +695,23 @@ buffer tells the two apart by the format of the texture (`Ms2Bloom`); a shader o
 Check: `tests/scene_colours_check.tscn` stops a field, takes each picture old, new and old again, and compares the levels per
 channel. With `--switch` it goes through all options in turn and compares each picture with the one the option showed before.
 
+GPU time of the passes, old and new way in turns on the same spot of Tria (medians, ms):
+
+| Pass | 3060, 1080p | 3060, 4K | Radeon iGPU, 1080p |
+|---|---|---|---|
+| Copy of the background | 0.09 -> none | 0.31 -> none | 0.52 -> none |
+| See-through draws, before with their copy | 0.33 -> 0.25 | 1.04 -> 0.74 | 2.75 -> 2.40 |
+| Copy back | 0.08 -> none | 0.84 -> none | 0.35 -> none |
+| To linear light, tonemapper | 0.18 -> none | 0.70 -> none | 0.99 -> none |
+| All passes | 4.13 -> 3.70 | 8.91 -> 7.27 | 24.35 -> 22.04 |
+
+The 3060 was held at one clock for this (1.95 GHz, memory 7.3 GHz). A card that is not busy lowers its clock, and then the times of
+two builds cannot be compared.
+
+A background picture whose border is not fully opaque blends over the clear colour there, now in display values: a few levels of
+difference in the outermost columns. The client draws the background into a texture it never clears, so its border ends at the
+picture's own colour; the new way is nearer to that than the old one.
+
 ## Cost in the game
 
 Measured on 4.7.2 with its patches. `tools/perfgate/census.sh` on one release export of the game with the patched
