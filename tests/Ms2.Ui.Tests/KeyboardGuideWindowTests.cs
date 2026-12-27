@@ -140,6 +140,39 @@ public class KeyboardGuideWindowTests
         Assert.That(b.Change(KeyZ), Is.EqualTo((KeyGroup.Slot, "")), "a quick slot has its letter only");
     }
 
+    /// <summary>The key of the photo mode that the player chose is one of theirs, although the key files know nothing of it.</summary>
+    [Test, GameData]
+    public void AChosenPhotoModeKeyIsNotTheFiles()
+    {
+        var keys = new Bench().Model.Keys;
+        Assert.That(keys.IsAsInFile(KeyTable.DefaultPhotoModeKey, KeyTable.DefaultKeyPath), Is.True, "the default one is free in the file");
+        keys.SetPhotoModeKeys(KeyTable.DefaultPhotoModeKey, 0);
+        Assert.That(keys.IsAsInFile(KeyTable.DefaultPhotoModeKey, KeyTable.DefaultKeyPath), Is.False);
+    }
+
+    /// <summary>The number of a skill and that of an action can be the same: the kind counts too.</summary>
+    [Test, GameData]
+    public void TheSameNumberOfAnotherKindIsAnotherKey()
+    {
+        var keys = new Bench().Model.Keys;
+        Assert.That(keys.TryGetBinding(KeyI, out var bag), Is.True);
+        keys.SetBinding(KeyI, bag.Type + 1, bag.Code, 0, 0);
+        Assert.That(keys.IsAsInFile(KeyI, KeyTable.DefaultKeyPath), Is.False);
+    }
+
+    /// <summary>Of the keys that are there twice only the right Shift has a colour of its own, and only on the sheet with the mouse.</summary>
+    [Test, GameData]
+    public void TheRightShiftIsShownOnTheSheetWithTheMouse()
+    {
+        foreach (var (device, file) in new[] { ("mouse", KeyTable.DefaultMouseControlKeyPath), ("keyboard", KeyTable.DefaultKeyPath) })
+        {
+            var b = new Bench(device, file);
+            Assert.That(b.Model.Keys.TryGetBinding(KeyI, out var bag), Is.True);
+            b.Model.Keys.SetKeyBindingAndSync(KeySheet.RightShift, bag.Type, bag.Code, 0, 1);
+            Assert.That(b.Change(KeySheet.RightShift) != null, Is.EqualTo(device == "mouse"), device);
+        }
+    }
+
     [Test, GameData]
     public void AfterItIsGoneTheGuideNoLongerListens()
     {
