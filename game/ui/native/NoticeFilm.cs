@@ -307,7 +307,8 @@ sealed class NoticeFilm
 
     static string PathOf(string symbol, NativeSweep.Part part) => $"{symbol}/@{part.Depth},{part.First}";
     static string NameOf(string way, NativeSweep.Part part) => part.Name == null ? way : Join(way, part.Name);
-    static string Join(string way, string name) => way.Length == 0 ? name : way + "/" + name;
+    /// <summary>What has no name of its own goes by the name of the clip it is in.</summary>
+    static string Join(string way, string name) => string.IsNullOrEmpty(name) ? way : way.Length == 0 ? name : way + "/" + name;
 
     static Kind KindOf(NativePictures pics, NativeSweep.Part part, string path, string name, Rules rules, int look)
     {
