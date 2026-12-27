@@ -103,4 +103,20 @@ public partial class MailWindowMovieTests
         }
         Assert.That(apart, Is.Empty, places.Count + " parts\n" + string.Join("\n", apart));
     }
+
+    [Test, GameData]
+    public void APageButtonLooksAsTheMoviesDoesWhileThereAreMorePages([Values] bool on)
+    {
+        var more = Enumerable.Range(0, 100).Select(i => new MailInfo { Kind = 101, Id = 1000 + i, Sender = "Player", Title = "Letter", Content = "Hello", SentTime = 500, ExpireTime = 1_000_000 }).ToArray();
+        var (x, y) = (on ? 277.0 : 215.0, 601.0);
+        string Of(Mails w, Func<string> look)
+        {
+            if (!on) for (int i = 0; i < 5; i++) w.Click(273 + i, y);
+            return PartLooks.Line(PartLooks.Walk(new(w.Move, d => w.P.MouseButton(d), w.Pass, look), x, y, 500, 30));
+        }
+        var (movie, own) = (Mails.Open(false, more), Mails.Open(true, more));
+        string theirs = Of(movie, () => PartLooks.OfMovie(movie.H, (x - 21, y - 21, 42, 42)));
+        string ours = Of(own, () => own.Native.Window.LookOf(new(on ? MailSpot.PageOn : MailSpot.PageBack)));
+        Assert.That(ours, Is.EqualTo(theirs));
+    }
 }

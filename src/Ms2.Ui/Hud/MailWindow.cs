@@ -362,7 +362,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
         {
             bool was = Chosen(from);
             Click(from, from.Part == MailSpot.Link ? LinkUnder(x, y) : null);
-            if (hover == from && Chosen(from) != was) { switched = from; Mark(PartDirty(from)); }
+            if (hover == from && (Chosen(from) != was || from.Part is MailSpot.PageBack or MailSpot.PageOn)) { switched = from; Mark(PartDirty(from)); }
         }
     }
 
@@ -402,7 +402,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     };
 
     /// <summary>The frame of the part's picture. As in the movie a part the held button has left only lights up when it comes back
-    /// (the button for a new letter and the thumb stay down), and one a click has turned on or off stays without light until the
+    /// (the button for a new letter and the thumb stay down), and one a click has turned on or off, or that has turned the page, stays without light until the
     /// mouse comes anew. A row is lit wherever the mouse is on it.</summary>
     public string LookOf(MailHit h)
     {
