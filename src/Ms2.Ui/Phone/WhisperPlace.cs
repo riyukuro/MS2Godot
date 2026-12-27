@@ -38,16 +38,17 @@ public readonly record struct WhisperPlace(float Scale, float X, float Y, bool A
         if (high < one && chat.W > 0)
         {
             double beside = left ? chat.X + chat.W + gap : chat.X - gap;
-            var room = Room(beside, chat.Y);
+            // on a small screen that is too narrow: the note is above the character there, and may come nearer to the middle
+            var room = Room(beside, chat.Y, Math.Min(narrow, Math.Abs(beside - screen.Width * .5)));
             if (room.High >= one && room.Widest >= narrow) (x, y, high, widest) = (beside, room.Y, room.High, room.Widest);
         }
         return new((float)scale, (float)Math.Round(x), (float)Math.Round(y), left, (float)Math.Min(widest, NativeWhisperNotify.WidestNote * scale), (float)widest,
             (float)Math.Max(one, high), (float)Math.Min(scale, least / Math.Max(1, percent)));
 
         // the room from a height down, for notes in line at this side
-        (double Y, double High, double Widest) Room(double x, double y)
+        (double Y, double High, double Widest) Room(double x, double y, double atLeast = 0)
         {
-            double wide = Math.Abs(x - screen.Width * .5) - Middle * k, from = left ? x : x - wide;
+            double wide = Math.Max(atLeast, Math.Abs(x - screen.Width * .5) - Middle * k), from = left ? x : x - wide;
             if (Meets(ticker, from, y, wide, one)) y = ticker.Y + ticker.H + gap;
             if (Meets(entrance, from, y, wide, one)) y = entrance.Y + entrance.H + gap;
             if (Meets(kills, from, y, wide, one))

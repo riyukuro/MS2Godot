@@ -187,14 +187,20 @@ public partial class SmallHudWindowDriver : Node
         var seen = new Dictionary<string, Image>();
         int asked = Settings.TextSize;
         k.Before?.Invoke(Field<UiModel>("hudModel"));
+        float unscaled = 0, scaleNow = 0;
         foreach (var (text, ui, original) in new[] { (asked, 100, true), (asked, 100, false), (150, 100, true), (150, 100, false), (100, 150, false), (100, 200, false) })
         {
             (Settings.TextSize, Settings.UiScale, Settings.OriginalInventory) = (text, ui, original);
+            UiScale.SetExtraScale(ui);
             Call("ShowNativeParts");
             await Move(new Vector2(3, 3));
             Call(k.Toggle);
             await Seconds(1);
             Check(Canvas(k) != null != original, $"{k.Name} {text} {ui}: the window that was asked for");
+            float wide = At(k, k.Size().W, 0).X - At(k, 0, 0).X, scale = UiScale.For(GetWindow().Size);
+            if (ui == 100) unscaled = wide / scale;
+            else Check(scale > scaleNow * 1.2f && Math.Abs(wide / scale - unscaled) < .5f, $"{k.Name} {ui}: {wide:0} pixels wide at the scale {scale:0.00}, without it {unscaled * scaleNow:0}");
+            if (ui == 100) scaleNow = scale;
             foreach (var (part, x, y) in new[] { ("rest", -1.0, -1.0) }.Concat(ui == 100 ? k.Over : []))
             {
                 if (part.Length == 0) { await Move(At(k, x, y)); await Seconds(.2); continue; }
@@ -217,6 +223,8 @@ public partial class SmallHudWindowDriver : Node
             Check(Movie(k) == null, $"{k.Name}: closed it has gone");
         }
         (Settings.TextSize, Settings.UiScale) = (asked, 100);
+        UiScale.SetExtraScale(100);
+        await Frames(3);
         Call(k.Toggle);
         await Seconds(.6);
         await Changes(k);
@@ -224,7 +232,8 @@ public partial class SmallHudWindowDriver : Node
 
     void Compare(Kind k, string name, Image movie, Image ours)
     {
-        var (w, h) = k.Size();
+        // the wallet ends under its last currency, and the two versions have not the same number of them; what walks behind it is no part of it
+        double w = k.Size().W, h = (Canvas(k) as TokenPocketCanvas)?.Window.Height ?? k.Size().H;
         var from = (Vector2I)At(k, 2, 2).Round();
         var end = (Vector2I)At(k, w - 4, h - 4).Round();
         double Differ(int right)

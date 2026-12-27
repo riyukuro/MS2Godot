@@ -85,6 +85,19 @@ public class WhisperPlaceTests
         Assert.That(beside.Y + beside.High, Is.LessThan(rest.Y));
     }
 
+    /// <summary>A small phone with a left-handed player's stick high up: too narrow beside the chat line by the usual measure, and no room
+    /// under the ticker. The note comes nearer to the middle, but stays off the stick, which it would take the finger from.</summary>
+    [Test]
+    public void ComesNearerToTheMiddleBeforeItCoversTheStick()
+    {
+        var screen = new PhoneScreen(1280, 720, 270, 60, 0, 0, 0);
+        RectD chat = new(959, 126.7, 318.9, 74.4), ticker = new(959, 209, 318.9, 66), stick = new(946.9, 304.9, 218.2, 218.2);
+        var place = WhisperPlace.Of(screen, .7f, 1.5, chat, ticker, default, default, default, stick);
+        Assert.That((place.X < chat.X, place.Y + place.High < stick.Y), Is.EqualTo((true, true)), $"{place}");
+        Assert.That(place.X - place.Widest, Is.GreaterThan(screen.Width * .5), "on its own side of the character");
+        Assert.That(place.Wide, Is.GreaterThan(180 * place.Scale));
+    }
+
     /// <summary>A mirrored layout has the chat line at the left: the notes begin where it does.</summary>
     [Test]
     public void FollowsAMirroredChatLineAndStandsAtTheEdgeWithoutOne()
