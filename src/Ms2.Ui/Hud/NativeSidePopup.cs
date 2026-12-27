@@ -305,7 +305,25 @@ public sealed class NativeSidePopup : NativeHudPart
     (double, double, double) Home(int seat)
     {
         var clip = seat < Clips.Length ? Clips[seat] : seat == Clips.Length ? WarClip : WeddingClip;
-        return (clip.X + (player.StageW - NativeSystemText.StageW) * clip.Across, clip.Y + (player.StageH - NativeSystemText.StageH) * clip.Down, 1);
+        double x = clip.X + (player.StageW - NativeSystemText.StageW) * clip.Across, y = clip.Y + (player.StageH - NativeSystemText.StageH) * clip.Down;
+        if (seat < Clips.Length || finger == 0) return (x, y, 1);
+        var own = OwnBox(seat == Clips.Length ? Spot.WarOpen : Spot.WeddingOpen);
+        double scale = Math.Max(1, finger / Math.Min(own.W, own.H));
+        return (x, y + own.H * (1 - scale), scale);     // its lower edge stays
+    }
+
+    double finger;
+
+    /// <summary>What a finger needs, in stage units: the buttons that popups fold into are not smaller. 0 for the original's size.</summary>
+    public double Finger
+    {
+        get => finger;
+        set
+        {
+            if (finger == value) return;
+            finger = value;
+            Changes();
+        }
     }
 
     static int SeatOf(Kind kind, bool folded) => folded ? Clips.Length + (kind == Kind.Wedding ? 1 : 0) : (int)kind;

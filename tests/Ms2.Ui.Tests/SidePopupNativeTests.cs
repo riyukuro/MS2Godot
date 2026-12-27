@@ -148,6 +148,24 @@ public class SidePopupNativeTests
 
     [Test]
     [GameData]
+    public void TheButtonsPopupsFoldIntoAreLargeEnoughForAFinger()
+    {
+        var (_, n) = Open();
+        foreach (var spot in new[] { NativeSidePopup.Spot.WarOpen, NativeSidePopup.Spot.WeddingOpen })
+        {
+            n.Finger = 0;
+            var pc = n.Box(spot);
+            n.Finger = 141;
+            var phone = n.Box(spot);
+            Assert.That(Math.Min(phone.W, phone.H), Is.EqualTo(141).Within(1e-9));
+            Assert.That((phone.X, phone.Y + phone.H), Is.EqualTo((pc.X, pc.Y + pc.H)).Within(1e-9), "it grows from its corner");
+            n.Finger = 20;
+            Assert.That(n.Box(spot), Is.EqualTo(pc), "never smaller than the original's");
+        }
+    }
+
+    [Test]
+    [GameData]
     public void AnEntryIsSentOnceAndThePopupFolds()
     {
         var (c, n) = Open();

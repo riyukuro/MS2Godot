@@ -285,7 +285,8 @@ public partial class HudScene
             if (talk.ButtonRoom is not { W: > 0 } button) return;
             var b = TouchRect(m, e, button);
             touchHomes[(int)part] = new Vector2(touchLayout.HudSide, b.Position.Y - shift.Y);
-            touchPlaces.Set(part, touchLayout.HudSide, b.Position.Y - shift.Y, Mathf.Max(SidePopupW * unit, b.End.X - shift.X - touchLayout.HudSide), b.Size.Y);
+            // a phone's camera may be in the screen's edge
+            touchPlaces.Set(part, PhoneHelps ? touchLayout.InsetLeft : touchLayout.HudSide, b.Position.Y - shift.Y, Mathf.Max(SidePopupW * unit, b.End.X - shift.X - touchLayout.HudSide), b.Size.Y);
             return;
         }
         if (part == TouchHudPart.Notice && noticePlace.Scale > 0f)

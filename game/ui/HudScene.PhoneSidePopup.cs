@@ -49,6 +49,7 @@ public partial class HudScene
         {
             if (!part.Phone) return;
             part.Phone = false;
+            part.Finger = 0;
             foreach (var kind in SidePopupKinds) part.SeatAt(kind, false, null);
             LeaveSideTalk();
             return;
@@ -61,6 +62,7 @@ public partial class HudScene
         var (x1, y1) = m.Host.Entity is AsDisplayObject same ? same.LocalToGlobal(1, 0) : (1, 0);
         float unit = (stage * new Vector2((float)x1, (float)y1)).X - origin.X;
         if (unit <= 0f) return;
+        part.Finger = PhoneMetrics.TapMm * touchLayout.PxPerMm / unit;
         var seen = new HashCode();
         seen.Add(helpRooms);
         seen.Add(origin);

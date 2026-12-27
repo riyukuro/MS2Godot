@@ -112,7 +112,12 @@ public partial class FieldTalkDriver
             var button = SideBox(SideDialog, part, open);
             using (var all = await Shot()) Save(all, $"side-{kind}-folded");
             Say($"side {kind} folded: {button}");
-            if (Phone) Clear($"side {kind} folded", button.Intersection(GetViewport().GetVisibleRect()));
+            if (Phone)
+            {
+                Clear($"side {kind} folded", button.Intersection(GetViewport().GetVisibleRect()));
+                Check(Mathf.Min(button.Size.X, button.Size.Y) >= 6.9f * Layout.PxPerMm, $"side {kind}: the button it folds into is only {button.Size / Layout.PxPerMm} mm");
+                Check(button.Position.X >= Layout.InsetLeft - 2f, $"side {kind}: the button it folds into begins at {button.Position.X}, the camera's side ends at {Layout.InsetLeft}");
+            }
             await Tap(button.GetCenter());
             await Seconds(1.2);
             Check(part.Shown(kind) != null, $"side {kind}: its button does not open it");
