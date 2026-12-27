@@ -7,6 +7,7 @@ using Ms2.Ui.Hud;
 using Ms2.Ui.Skills;
 using Ms2.Ui.Touch;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
 
@@ -404,6 +405,8 @@ public partial class FightBarLookDriver : Node
     {
         Settings.OriginalInventory = false;
         await Seconds(4);
+        // without a phone's density the screen counts as a tablet, whose bars and meters stand as on a PC
+        if (PhoneWindows.Form != WindowForm.Phone) { Fail($"the form is {PhoneWindows.Form}: MS2_TOUCH_DPI gives a phone's density"); return; }
         OpenGauge("The Shadow Expedition's boss", 640);
         var buff = NewShield();
         Shield.SetBuff(buff);
@@ -418,9 +421,38 @@ public partial class FightBarLookDriver : Node
         await Seconds(2);
         await Whole("duel");
         Places("duel", DuelMovie, ShieldMovie);
+        NamesOfADuel();
+        ShieldUnderTheEffects();
         CloseAll();
         await Seconds(.6);
         if (((Rect2)Get(hud, "fightBarsBox")).Size.X != 0) Fail("the notices still stand under the closed bars");
+    }
+
+    /// <summary>The duel's names are as large as the smallest letters of a phone, or as the parts beside the bar allow.</summary>
+    void NamesOfADuel()
+    {
+        var movie = Shown(DuelMovie);
+        var name = (PictureText)Get(movie.View.FindChild("DuelBar", true, false), "leftName");
+        float scale = movie.View.GetGlobalTransformWithCanvas().Scale.X, letters = name.Style.Size * name.Scale.X;
+        double mm = letters * scale / PhoneUi.ScreenOf(GetWindow()).Dpi * 25.4;
+        GD.Print($"fight bars: a duel's names of {letters} at {scale:0.###} (the client's {movie.PcPlace.Scale:0.###}) are {mm:0.00} mm");
+        if (Math.Abs(letters - NativeDuelBar.Letters) > .1) Fail($"the names are {letters} large, not {NativeDuelBar.Letters}");
+    }
+
+    /// <summary>The npc's effects hang under the duel's bar: the shield bar, whose number stands at its right end, clears them.</summary>
+    void ShieldUnderTheEffects()
+    {
+        var harmful = Duel.Native.Strip.Debuffs;
+        if (harmful.Count == 0) { Fail("the npc has no harmful effect"); return; }
+        float foot = At(DuelMovie, harmful.Y + BuffIcon.Size), top = At(ShieldMovie, 0);
+        GD.Print($"fight bars: the effects end at {foot:0}, the shield bar begins at {top:0}");
+        if (top < foot) Fail($"the shield bar at {top:0} lies under the npc's effects, which end at {foot:0}");
+
+        float At(string name, double y)
+        {
+            var d = Shown(name);
+            return (d.View.GetGlobalTransformWithCanvas() * new Vector2(0, (float)(((Ms2.Avm2.Flash.AsDisplayObject)d.Host.Entity).y + y))).Y;
+        }
     }
 
     void Places(string when, params string[] movies)

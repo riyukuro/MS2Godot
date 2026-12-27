@@ -41,4 +41,22 @@ public class FightBarPlaceTests
             Assert.That(Scale(.5), Is.EqualTo(Scale(1)), "never under what can be read");
         }
     }
+
+    [Test]
+    public void ADuelsNamesAreReadableOrAsLargeAsTheRoomAllows([ValueSource(nameof(Screens))] PhoneScreen screen, [Values(1, 1.5, 2)] double text)
+    {
+        FightBarPlace Of(float pcScale, double left, double right) => FightBarPlace.Of(screen, text, pcScale, 0, (float)(left * screen.Width), (float)(right * screen.Width),
+            NativeDuelBar.Width, NativeDuelBar.Height, NativeDuelBar.Letters, true);
+        double least = 1.7 * screen.Dpi / 25.4 / NativeDuelBar.Letters;
+        var free = Of(.3f, 0, 1);
+        Assert.That(free.Scale, Is.GreaterThanOrEqualTo(least - 1e-3), "nothing stands beside it");
+        var narrow = Of(.3f, .24, .8);
+        Assert.Multiple(() =>
+        {
+            Assert.That(narrow.Scale, Is.LessThan(free.Scale));
+            Assert.That(narrow.X, Is.GreaterThan(.24 * screen.Width), "clear of what stands at the left");
+            Assert.That(narrow.X + NativeDuelBar.Width * narrow.Scale, Is.LessThan(.8 * screen.Width), "and at the right");
+            Assert.That(Of((float)(least * .9), .4, .6).Scale, Is.EqualTo(least * .9).Within(1e-3), "never smaller than the client has it");
+        });
+    }
 }

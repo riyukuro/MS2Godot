@@ -62,22 +62,26 @@ public partial class HudScene
 
     /// <summary>The room of the gauge and the shield bar on a phone, empty without one, and its lowest pixel.</summary>
     Rect2 fightBarsBox;
+    /// <summary>The duel bar's place there: the table of places reads it as the boss's bar.</summary>
+    Rect2 duelBarBox;
     float fightBarsFoot => fightBarsBox.End.Y;
 
-    /// <summary>On a phone the gauge and the shield bar hang under the boss's bar, which the table of places has; elsewhere they stand
+    /// <summary>On a phone a duel's bar is as large as its names need, as far as the parts beside it leave the room, and the gauge and the
+    /// shield bar hang under it or the boss's bar, which the table of places has; elsewhere they stand
     /// where the client has them. The movies' too: they would lie under the boss's bar.</summary>
     void PlaceFightBars()
     {
-        var had = fightBarsBox;
-        fightBarsBox = default;
-        if (bossBarMovie == null && lapenshardBarMovie == null) return;
+        var (had, hadDuel) = (fightBarsBox, duelBarBox);
+        fightBarsBox = duelBarBox = default;
+        if (bossBarMovie == null && lapenshardBarMovie == null && duelBarMovie == null) return;
         if (PhoneWindows.Form != WindowForm.Phone)
         {
+            duelBarMovie?.FitTo(null);
             bossBarMovie?.FitTo(null);
             lapenshardBarMovie?.FitTo(null);
             return;
         }
-        if (PhoneWindows.Covers) { fightBarsBox = had; return; }      // hidden under the page: they come back where they were
+        if (PhoneWindows.Covers) { (fightBarsBox, duelBarBox) = (had, hadDuel); return; }      // hidden under the page: they come back where they were
         var screen = PhoneUi.ScreenOf(GetWindow());
         float left = screen.Left, right = screen.Width - screen.Right, over = 0;
         if (touchPlaced)
@@ -85,20 +89,31 @@ public partial class HudScene
             BesideMiddle(screen.Width * .5f, ref left, ref right);
             if (TouchPlaceBox(TouchHudPart.BossBar) is { Size.X: > 0f } boss) over = boss.End.Y;
         }
+        if (MovieDialog.IsShownOrFolded(duelBarMovie))
+        {
+            float under = over;
+            over = 0;
+            duelBarBox = Hang(duelBarMovie, NativeDuelBar.Width, NativeDuelBar.Height, NativeDuelBar.Letters, true);
+            // the other bars hang under its npc's effects, with or without any: one that comes in a fight moves nothing
+            if (duelBarBox.Size.X <= 0f) over = under;
+            else over = duelBarBox.Position.Y + (float)(duelBarBox.Size.X / NativeDuelBar.Width * NativeDuelBar.IconsFoot);
+            if (duelBarBox != hadDuel) touchPlaceShown = 0;
+        }
         Hang(bossBarMovie, NativeScoreGauge.Width, NativeScoreGauge.Height, NativeScoreGauge.Letters);
         Hang(lapenshardBarMovie, NativeShieldBar.Width, NativeShieldBar.Height, NativeShieldBar.Letters);
         // another bar or another size: what comes in a fight finds its place again
         if (had.Size.X > 0f && had != fightBarsBox) touchPlaceShown = 0;
 
-        void Hang(MovieDialog m, double wide, double high, double letters)
+        Rect2 Hang(MovieDialog m, double wide, double high, double letters, bool duel = false)
         {
-            if (m is not { Released: false } || m.Host?.Entity is not AsDisplayObject at) return;
-            var place = FightBarPlace.Of(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over, left, right, wide, high, letters);
+            if (m is not { Released: false } || m.Host?.Entity is not AsDisplayObject at) return default;
+            var place = FightBarPlace.Of(screen, Settings.TextSize / 100.0, m.PcPlace.Scale, over, left, right, wide, high, letters, duel);
             double rest = at.y - ((m.Host.Controller?.PartHost as NativePartHost)?.Drop ?? 0);        // it opens and closes about its place
             m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)rest * place.Scale));
             var room = new Rect2(place.X, place.Y, (float)wide * place.Scale, place.Foot - place.Y);
-            fightBarsBox = fightBarsBox.Size.X > 0f ? fightBarsBox.Merge(room) : room;
+            if (!duel) fightBarsBox = fightBarsBox.Size.X > 0f ? fightBarsBox.Merge(room) : room;
             over = place.Foot;
+            return room;
         }
     }
 

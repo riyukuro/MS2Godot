@@ -11,6 +11,10 @@ namespace Ms2.Ui.Hud;
 public sealed class NativeDuelBar : NativeHudPart
 {
     public const double Width = 1024, Height = 96;
+    /// <summary>The foot of the npc's harmful effects, the lower of the two rows that hang under the bar.</summary>
+    public const double IconsFoot = 0x69 + 42;
+    /// <summary>The size of its names.</summary>
+    public const double Letters = 20;
     const double StageW = 1920, StageH = 1080;
     /// <summary>The time's digits, and the frames one needs to turn into the next.</summary>
     public const int Digits = 4, TurnFrames = 20;
