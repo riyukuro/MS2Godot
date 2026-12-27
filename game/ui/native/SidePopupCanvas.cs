@@ -319,8 +319,8 @@ public sealed partial class SidePopupCanvas : NativeWindowCanvas
     /// free, and those two sides fade out.</summary>
     static void DrawFaded(DrawLayer layer, Texture2D picture)
     {
-        Span<Vector2> points = stackalloc Vector2[9], uvs = stackalloc Vector2[9];
-        Span<Color> colors = stackalloc Color[9];
+        Vector2[] points = new Vector2[9], uvs = new Vector2[9];
+        var colors = new Color[9];
         ReadOnlySpan<float> xs = [0, FadeRim, 1], ys = [0, 1 - FadeRim, 1];
         for (int i = 0; i < 9; i++)
         {
