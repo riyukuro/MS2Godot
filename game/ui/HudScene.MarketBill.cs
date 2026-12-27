@@ -67,7 +67,8 @@ public partial class HudScene
 
     void OpenMarketBill(MarketBillParam param)
     {
-        if (MarketBillOpen) return;
+        // the client's one bill takes the new rows and opens again: a bill that lies under the market must not keep the next one from showing
+        if (MarketBillOpen) marketBill.Close();
         if (marketBillMovie != null) { marketBillMovie.Host.Unload(); marketBillMovie.QueueFree(); marketBillMovie = null; }
         var tables = hudModel.Tables;
         var c = new MarketBillDialogController

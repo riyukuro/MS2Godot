@@ -131,7 +131,7 @@ public sealed partial class MeratMarketView
         if (tab != Tab)
         {
             bool first = pages[tab] == null;
-            ShowTab(tab);
+            ShowTab(tab, false);
             // a page that opens for the first time got the search with its data
             if (first) return;
         }
@@ -156,14 +156,14 @@ public sealed partial class MeratMarketView
         }
         p.Clear();
         Moved(MarketChange.Categories | MarketChange.Choices | MarketChange.Page);
-        if (asks) Tell("onSearchItemLink", link);
+        if (asks) Ask(p, "onSearchItemLink", link);
     }
 
     void ToSearch()
     {
         if (Search.Trim().Length == 0 && pages[Found] == null) return;
-        if (Tab != Found) ShowTab(Found);
-        if (Page is { } p) p.Clear();
+        if (Tab != Found) ShowTab(Found, false);
+        if (Page is { } p) (asked = p).Clear();
         Moved(MarketChange.Page);
     }
 

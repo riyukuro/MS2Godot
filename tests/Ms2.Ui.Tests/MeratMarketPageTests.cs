@@ -150,6 +150,50 @@ public class MeratMarketPageTests
         Assert.That((job?.X, r.Market.Pc.PlaceOf(new((int)MeratSpot.Sort, 0))), Is.EqualTo(((double?)MeratMarketWindow.ItemsX + 6, (Hud.Place?)null)), "the jobs stand where another page has its orders");
     }
 
+    /// <summary>The client holds the offers of one list: a page that was left for a search, for the home page or before its answer came asks again
+    /// when it comes back, and what it then shows can be bought. The basket asks for no list, so nothing is asked after it.</summary>
+    [Test, GameData]
+    public void APageThatComesBackCanStillBeBoughtFrom([Values] bool phone, [Values("search", "home", "early", "basket")] string left)
+    {
+        var r = Shop(phone);
+        string list = r.View.Page.CategoryId.ToString();
+        switch (left)
+        {
+            case "search":
+                r.View.SetSearch("hat");
+                r.View.PickSearch(); r.Market.Run(0.5);
+                Answer(r, 1, static i => Offer(5000 + i));
+                break;
+            case "home": r.View.PickTab(MeratMarketView.Home); r.Home(); break;
+            case "early":
+                r.View.PickGender(1); r.Market.Run(0.1);
+                r.View.PickCategory(Enumerable.Range(0, r.View.Page.Categories.Count).Last(i => !MeratMarketDialogController.IsShopCategory(r.View.Page.Categories[i].Id)));
+                list = r.View.Page.CategoryId.ToString();
+                r.Market.Run(0.1);
+                r.View.PickTab(MeratMarketView.Own); r.Market.Run(0.1);
+                Answer(r, 1);
+                break;
+            case "basket":
+                if (r.View.TabOf(MeratMarketView.Basket) == null) Assert.Ignore("this version has no basket");
+                r.View.PickTab(MeratMarketView.Basket); r.Market.Run(0.5);
+                break;
+        }
+        r.Asked.Clear();
+        r.View.PickTab(MeratMarketView.Blue); r.Market.Run(0.5);
+        Assert.That((r.Asked.Count, r.View.Page.CategoryId.ToString()), Is.EqualTo((left == "basket" ? 0 : 1, list)));
+        if (left != "basket")
+        {
+            Assert.That(r.View.Page.ShownCount, Is.Zero, "no price of the old list can be pressed");
+            Answer(r, 1);
+        }
+        Assert.That(r.View.Page.ShownCount, Is.EqualTo(18));
+        var row = r.View.Page.At(0);
+        if (phone) { r.Market.Tap("offer " + row.Oid); r.Market.Run(0.5); r.Market.Tap("buy"); }
+        else r.Market.Click(MeratSpot.Buy, 0);
+        Assert.That(r.Bills, Is.EqualTo(1));
+        Assert.That(r.BillView.Rows[0].Price, Is.EqualTo(r.Held.FindProduct(MeratMarketRows.ParseKey(row.Oid)).Premium.SalePrice));
+    }
+
     /// <summary>The basket's button can be pressed with nothing ticked: the market says so, and nothing is bought.</summary>
     [Test, GameData]
     public void AnEmptyBasketIsToldAndBuysNothing([Values] bool phone)

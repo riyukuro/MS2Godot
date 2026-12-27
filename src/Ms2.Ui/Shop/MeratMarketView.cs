@@ -62,14 +62,39 @@ public sealed partial class MeratMarketView : WindowView
         ShowTab(tab);
     }
 
-    void ShowTab(int tab)
+    void ShowTab(int tab, bool asks = true)
     {
         if (TabOf(tab) is not { } t) return;
         Tab = tab;
         turns.Clear();
-        pages[tab] ??= new MarketPage(tab, t.Kind);
+        bool was = pages[tab] != null;
+        var p = pages[tab] ??= new MarketPage(tab, t.Kind);
         Moved(MarketChange.Tabs | MarketChange.Page | MarketChange.Categories | MarketChange.Choices);
         Tell("onChangeTab", tab);
+        if (tab == Home) asked = p;     // its offers are asked for each time it opens
+        else if (was && asks && (asked != p || !p.Filled)) Reask(p);     // an answer that came while another page was up is not shown
+    }
+
+    /// <summary>The page whose list was asked for last. The client holds the offers of that one list: the rows of a page that was left for
+    /// another list still show, and their prices would find nothing to sell.</summary>
+    MarketPage asked;
+    void Ask(MarketPage p, string name, params object[] a) { asked = p; Tell(name, a); }
+
+    /// <summary>A page that comes back after another list was asked for gets its own again, from the first of the pages it had.</summary>
+    void Reask(MarketPage p)
+    {
+        if (p.Category < 0 || p.Kind is not (MarketPageKind.Shop or MarketPageKind.Search)) return;
+        int from = p.FirstHere;
+        p.Clear();
+        Moved(MarketChange.Page);
+        if (p.Kind == MarketPageKind.Search) Ask(p, "onClickSearchAll", Query(p, 1));
+        else AskList(p, from);
+    }
+
+    void AskList(MarketPage p, int page)
+    {
+        Ask(p, "onChangeCategory", Query(p, page));
+        if (p.Best) Tell("onChangeHomeCategory", p.CategoryId, null);
     }
 
     // ---- the wallet and the notice
@@ -112,8 +137,7 @@ public sealed partial class MeratMarketView : WindowView
         p.Clear();
         turns.Clear();
         Moved(MarketChange.Categories | MarketChange.Choices | MarketChange.Page);
-        Tell("onChangeCategory", Query(p, 1));
-        if (c.Best) Tell("onChangeHomeCategory", c.Id, null);
+        AskList(p, 1);
     }
 
     /// <summary>What the list is asked for: the category and how it is sorted and narrowed.</summary>
@@ -152,10 +176,10 @@ public sealed partial class MeratMarketView : WindowView
     {
         Moved(MarketChange.Choices);
         if (p.Tab == Saved) { p.SortHere(); Moved(MarketChange.Page); }
-        else if (!p.Best) Tell("onChangeList", Query(p, 1));
+        else if (!p.Best) Ask(p, "onChangeList", Query(p, 1));
     }
 
-    public void PickRefresh() { if (Page is { Kind: MarketPageKind.Shop } p) Tell("onClickRefresh", Query(p, 1)); }
+    public void PickRefresh() { if (Page is { Kind: MarketPageKind.Shop } p) Ask(p, "onClickRefresh", Query(p, 1)); }
 
     /// <summary>The next page or the one before.</summary>
     public void PickPage(int by) { if (Page is { } p && p.CanTurn(by)) Go(p, p.Number + by, by); }
@@ -181,7 +205,7 @@ public sealed partial class MeratMarketView : WindowView
             if (turns.Out(to)) return;
             turns.Clear();
             turns.Begin(to);
-            Tell("onChangePageRequest", to, by);
+            Ask(p, "onChangePageRequest", to, by);
         }
     }
 

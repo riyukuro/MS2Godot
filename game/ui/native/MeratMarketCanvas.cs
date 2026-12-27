@@ -87,7 +87,7 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
             Recipe, Save, Report, ToBasket, Rewind, Play, Off, Narrow, Wide, PoseButton, SliderThumb, SeekThumb, Radio,
         }) Rests(p, s);
         Rests(p, Price, f => { p.Part(Price, "face", noDay, f, Transform2D.Identity); p.Get(Price, f); });
-        Rests(p, SkinButton, f => p.Part(SkinButton, "face", noColor, f, Transform2D.Identity)); Only(p, SkinButton, SkinColor);
+        Rests(p, SkinButton, f => p.Part(SkinButton, "face", noColor, f, Transform2D.Identity));     // its colour is a whole image, made when it is first drawn
         AskCheck(p, Tick);
         foreach (string s in new[] { House, Estimate }) AskStretched(p, s, 24 / SmallIcon, 24 / SmallIcon);
         AskStretched(p, Entry, MeratMarketWindow.SearchWidth / EntryWide);
@@ -225,8 +225,12 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
         if (!p.Filled && !(p.Kind == MarketPageKind.Saved && p.Seller < 0) || p.Rows.Count > 0) return;
         bool found = p.Kind == MarketPageKind.Search || p.Empty.Length > 0;
         var empty = ChildAt(pics, ItemPage, "m_notice", found ? NothingFound : 0);
-        DrawPicture(back, empty, Offers);
-        DrawRich(back, empty.Texts[0], Words(p.Empty.Length > 0 ? p.Empty : p.Kind == MarketPageKind.Search ? "$s_meratmarket_text_empty_search" : "$s_meratmarket_text_empty_sales"), Offers, shrinks: true);
+        var at = Offers;
+        // with two boards the sign stands in the middle of the upper one
+        if (p.Best && p.Second.Count > 0)
+            at.Y = Best.Y + (Text(TwoPage, "m_title0").Rect.End.Y + Text(TwoPage, "m_title1").Rect.Position.Y) / 2 - empty.Bounds.Merge(empty.Texts[0].Rect).GetCenter().Y;
+        DrawPicture(back, empty, at);
+        DrawRich(back, empty.Texts[0], Words(p.Empty.Length > 0 ? p.Empty : p.Kind == MarketPageKind.Search ? "$s_meratmarket_text_empty_search" : "$s_meratmarket_text_empty_sales"), at, shrinks: true);
     }
 
     void DrawBasket(DrawLayer back, MarketPage p)

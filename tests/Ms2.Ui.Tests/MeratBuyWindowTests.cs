@@ -180,6 +180,25 @@ public class MeratBuyWindowTests
         Assert.That(r.Sent.Count, Is.EqualTo(1));
     }
 
+    /// <summary>Nor does it pick another pack or turn to the gift's page.</summary>
+    [Test]
+    public void AQuickSecondPressPicksNoOtherPack()
+    {
+        double now = 10;
+        var picked = new List<int>();
+        var view = new MarketBillView { Clock = () => now, Chose = (_, pack) => picked.Add(pack) };
+        var row = new MarketBillRow { Option = 1, EnableGift = true };
+        for (int i = 1; i <= 3; i++) row.Options.Add(new MarketBillOption(i, i + " pcs", "", 10 * i, 10 * i, "", 0));
+        var p = new MarketBillParam { Type = 1, Gift = true };
+        p.Rows.Add(row);
+        view.Show(p, "", "", "");
+        for (int i = 0; i < 5; i++) { now += 0.2; view.PickPack(0, 1); view.PickGift(); }
+        Assert.That((picked.Count, view.Gifting), Is.EqualTo((0, false)));
+        now += 0.7;
+        view.PickPack(0, 1); view.PickPack(0, 2);
+        Assert.That(picked, Is.EqualTo(new[] { 1, 2 }));
+    }
+
     [Test, GameData]
     public void ASecondPressBuysNothingMore([Values] bool phone)
     {

@@ -70,7 +70,7 @@ public sealed class MarketBillView : WindowView
     }
     public void PickPack(int row, int pack)
     {
-        if ((uint)row >= (uint)Rows.Count || (uint)pack >= (uint)Rows[row].Options.Count || PackOf(Rows[row]) == pack) return;
+        if ((uint)row >= (uint)Rows.Count || (uint)pack >= (uint)Rows[row].Options.Count || PackOf(Rows[row]) == pack || !Meant()) return;
         Chose(row, pack);
     }
     /// <summary>The picture of what a row buys, empty for none.</summary>
@@ -97,7 +97,7 @@ public sealed class MarketBillView : WindowView
     }
 
     public void PickBuy() { if (!Gifting && Meant()) Tell("onClickBuy"); }
-    public void PickGift() { if (CanGift && !Gifting) Turn(true); }
+    public void PickGift() { if (CanGift && !Gifting && Meant()) Turn(true); }
     /// <summary>From the gift's page back to the bill, what was written stays.</summary>
     public bool LeaveGift()
     {
