@@ -55,8 +55,20 @@ public sealed class FishingBookWindow : PlacedWindow
             tiles = View.Fish;
             page = pages[Math.Clamp(View.Tab * 64 + View.Page, 0, pages.Length - 1)];
         }
-        if ((what & FishingChange.Detail) != 0) { links = []; About.SetRows(View.Detail == null ? 0 : 1, AboutHeight); About.Bar.MoveTo(0); }
+        if ((what & FishingChange.Detail) != 0) TellFish();
         Relay(PlacedMarks.All & ~PlacedMarks.Own);
+    }
+
+    FishDetail told;
+    /// <summary>Another fish or another text about it begins at the top; new counts of the same leave the text where it is.</summary>
+    void TellFish()
+    {
+        bool same = told != null && View.Detail is { } d && d.Id == told.Id && d.About == told.About;
+        told = View.Detail;
+        if (same) return;
+        links = [];
+        About.SetRows(told == null ? 0 : 1, AboutHeight);
+        About.Bar.MoveTo(0);
     }
 
     // ---- how high the text is and where its links stand is known once it is laid out

@@ -10,8 +10,8 @@ public sealed record BookFish(uint Id, string Icon, bool Known, int Rank, int Me
 /// <summary>What the book tells about a fish; the counts only of a caught one.</summary>
 public sealed record FishDetail(uint Id, string Icon, string Name, string Area, int Rank, string Grade, string About, bool Known, int Medal, string Total, string Big, string Best);
 
-/// <summary>The fisher: the title with its sign, the grade of the mastery and how far it is.</summary>
-public sealed record Fisher(uint TitleId, string Title, string Grade, uint Now, uint Whole)
+/// <summary>The fisher: the title with its sign, the grade of the mastery, how far it is and whether it is the last one, which has no end.</summary>
+public sealed record Fisher(uint TitleId, string Title, string Grade, uint Now, uint Whole, bool Last = false)
 {
     public double Part => Whole == 0 ? 0 : Math.Clamp((double)Now / Whole, 0, 1);
 }

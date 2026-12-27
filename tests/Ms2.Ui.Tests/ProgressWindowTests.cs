@@ -1029,6 +1029,68 @@ public class ProgressWindowTests
 
     // ---- the fishing book
 
+    /// <summary>A fish beyond the first page that was chosen on a phone shows on its own page of the window.</summary>
+    [GameData]
+    [Test]
+    public void TheWindowOpensAtThePageOfTheChosenFish()
+    {
+        var r = Rig.Of(Kind.Fishing, true);
+        var c = (FishingBookController)r.C;
+        int tab = Enumerable.Range(0, FishingBookView.Tabs).First(t => c.SortedIds(t).Count > FishingBookController.PageSize);
+        c.Native.PickTab(tab);
+        uint fish = c.SortedIds(tab)[FishingBookController.PageSize + 2];
+        c.Native.PickFish(fish);
+        r.Hand.Switch(false, r.BeforeSwitch);
+        Assert.That((c.Native.Tab, c.Page, c.Native.Place, c.Native.At(2).Id, c.Native.Detail.Id), Is.EqualTo((tab, 1, 2, fish, fish)));
+    }
+
+    /// <summary>A catch while the book is open is counted for the fish that shows, whose text stays where it was scrolled to.</summary>
+    [GameData]
+    [Test]
+    public void ACatchIsCountedInTheOpenBook([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Fishing, phone, new PhoneScreen(1280, 720, 480));
+        var c = (FishingBookController)r.C;
+        var page = r.Hand.Page as PhoneFishingBookWindow;
+        var bar = page?.Page.List.Scroll;
+        // on a phone one whose text is longer than its page
+        var known = c.Native.Fish.First(f =>
+        {
+            if (!f.Known) return false;
+            c.Native.PickFish(f.Id);
+            page?.Settle();
+            return page == null || bar.Max >= 20;
+        });
+        var before = c.Native.Detail;
+        bar?.Jump(20);
+        int at = bar?.Offset ?? 0;
+        c.Data.Apply(new FishingMessage.Result(known.Id, 999, true, false, new FishingMessage.Record(known.Id, 12345, 3, 999)), true);
+        c.RefreshCurrentTab();
+        page?.Settle();
+        Assert.That(c.Native.Detail.Total, Does.Contain("12").And.Contain("345"));
+        Assert.That((c.Native.Detail.Id, c.Native.Detail.Total == before.Total), Is.EqualTo((known.Id, false)));
+        Assert.That(bar?.Offset ?? 0, Is.EqualTo(at), "its text stays where it is");
+        if (phone) Assert.That(at, Is.Positive, "there was something to scroll");
+    }
+
+    /// <summary>A finger has no tooltip: the gauge of the page tells how far the mastery is, but not at the last grade, which has no end.</summary>
+    [GameData]
+    [Test]
+    public void ThePageTellsHowFarTheMasteryIs()
+    {
+        var r = Rig.Of(Kind.Fishing, true);
+        var c = (FishingBookController)r.C;
+        r.Hand.Model.Player.FishingMastery = 5;
+        c.SetFisher();
+        var f = c.Native.Fisher;
+        Assert.That((f.Now, f.Last), Is.EqualTo((5u, false)));
+        Assert.That(r.Hand.Part("far mastery").Texts[0].Text, Does.EndWith("5 / " + f.Whole));
+        r.Hand.Model.Player.FishingMastery = 2_000_000_000;
+        c.SetFisher();
+        Assert.That(c.Native.Fisher.Last, Is.True);
+        Assert.That(r.Hand.Part("far mastery").Texts[0].Text, Does.Not.Contain(" / "));
+    }
+
     /// <summary>The pages hold every fish of a habitat once, a fish shows what the movie would tell, and the other form shows the same.</summary>
     [GameData]
     [Test]
