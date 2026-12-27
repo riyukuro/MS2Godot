@@ -116,7 +116,12 @@ public sealed partial class PetSystemCanvas
                 at.X *= Wide;
                 DrawPicture(v.Under, Part(pics, RowIconGround), at);
                 RowIcon(v, new Rect2(at, At(60 * Wide, 60)), talent.Icon, null);
-                DrawText(v.Over, Named(Text(pics, Row, "m_name"), "m_name"), Ms2.Ui.Phone.PhoneMarkup.Text(assets.Str(talent.Name)), At(78 * (Wide - 1), 0));   // the text brings a colour of its own that the movie does not show
+                // the text brings a colour of its own that the movie does not show, but its lines stand as those of a text with markup
+                var name = Named(Text(pics, Row, "m_name"), "m_name");
+                var stretch = new Vector2(Wide, 1);
+                name = name with { Rect = new Rect2(name.Rect.Position * stretch, name.Rect.Size * stretch), Scale = name.Scale * stretch };
+                string said = assets.Str(talent.Name), words = Ms2.Ui.Phone.PhoneMarkup.Text(said);
+                if (words == said) DrawText(v.Over, name, words, Vector2.Zero); else DrawRich(v.Over, name, Plain(words), Vector2.Zero, shrinks: true);
                 break;
             case 2: RowCells(v, view.Info.Bag, index, PetSystemWindow.BagInRow); break;
         }
