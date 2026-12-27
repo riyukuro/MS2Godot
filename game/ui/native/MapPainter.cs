@@ -50,7 +50,7 @@ public sealed class MapPainter
     /// <summary>The fields that are drawn: a picture that arrives finds its own one while the map already has another world's.</summary>
     readonly List<MapField> shown = new();
     readonly List<(DrawLayer Body, DrawLayer Marks)> flying = new();
-    readonly DrawLayer all, grounds, shadows, pulse, pulseGlow, leftGlow, overGlow, marks, flights, clouds;
+    readonly DrawLayer all, grounds, shadows, pulse, pulseGlow, leftGlow, overGlow, marks, flights, clouds, signGlow;
     readonly NativeWindowCanvas.Part over, left, sign, ring;
     readonly PictureText[] names = new PictureText[Grounds.Length];
     MapField overField, leftField, signField, ringField, airField;
@@ -79,6 +79,7 @@ public sealed class MapPainter
         marks = canvas.NewLayer(false, all);
         ring = canvas.NewPart(Found, 0, DrawRing, canvas.NewLayer(false, all));
         sign = canvas.NewPart(Icon + "taxi", 0, DrawSign, canvas.NewLayer(false, all));
+        signGlow = canvas.NewLayer(sign.Layer, true);
         flights = canvas.NewLayer(false, all);
         clouds = canvas.NewLayer(false, all);
         left.Of = over.Of = sign.Of = ring.Of = pics;
@@ -106,6 +107,9 @@ public sealed class MapPainter
     static readonly Loop[] Loops = { SelfLoop, GateLoop, PortalLoop, ProgressLoop, ProgressLightLoop };
     // the bars of the busiest fields stand at their full height after 17 frames, the light on them turns for as long as they show
     static readonly string[] Ranks = { "1st", "2nd", "3rd", "none" };
+    // the air taxi's sign under the mouse: grown, its rotor turns for as long as the mouse is there
+    const string AirSign = Icon + "cashTaxi", Rotor = "active";
+    static Loop AirLoop(NativePictures p) { var (first, end) = p.State(AirSign, Rotor); return new(AirSign, first, end - first + 1, 1, false); }
     static Loop RankLoop(NativePictures p, string rank) => new(Rank, p.State(Rank, rank).End, 55, 3, true, 40);
     // the frame 0 of the clips inside stands for one that does not move
     static NativePicture LoopFrame(NativePictures p, in Loop l, int f) =>
@@ -130,7 +134,7 @@ public sealed class MapPainter
         foreach (string s in new[] { "taxi", "goodTaxi", "cashTaxi" }) foreach (string state in p.Timeline(Icon + s).Labels.Keys)
         {
             var (first, end) = p.State(Icon + s, state);
-            for (int f = state is "over" or "press" ? first : end; f <= end; f++) p.Get(Icon + s, f);
+            for (int f = state is "over" or "press" || s == "cashTaxi" && state == Rotor ? first : end; f <= end; f++) p.Get(Icon + s, f);
         }
         foreach (string s in new[] { "dungeon", "functionNpc" }) foreach (string state in p.Timeline(Icon + s).Labels.Keys) p.Get(Icon + s, p.State(Icon + s, state).End);
         foreach (int f in p.Timeline(Gate).Labels.Values) { GateOf(p, f); AskButton(p, Gate, f); }
@@ -351,7 +355,7 @@ public sealed class MapPainter
                 DrawTag(s.Tag, f);
             }
             if (f.ShowName) DrawName(s.Marks, f);
-            if (f == airField) Draw(s, Icon + "cashTaxi", pics.State(Icon + "cashTaxi", "enabled").End, At(f.X, f.Y) + At(WorldMapMarks.Place(f, MapMark.AirTaxi)));
+            if (f == airField) Draw(s, AirSign, pics.State(AirSign, "enabled").End, At(f.X, f.Y) + At(WorldMapMarks.Place(f, MapMark.AirTaxi)));
             DrawSigns(s, f);
         }
         finally { text.Zoom = 1; }
@@ -559,10 +563,24 @@ public sealed class MapPainter
         if (signField is not { } f) return;
         if (p.State == Left && p.Frame >= p.Rest) { TakeSign(null, MapMark.None); return; }
         var at = At(f.X, f.Y) + At(WorldMapMarks.Place(f, signMark));
-        var grown = signMark == MapMark.Taxi ? null : Grown(pics, p.Symbol, pics.State(p.Symbol, Left).End, p.Frame);
+        if (signMark == MapMark.AirTaxi && p.Frame >= p.Rest)
+        {
+            RenderingServer.CanvasItemSetTransform(p.Layer.Id, Transform2D.Identity);
+            Play(p.Layer, AirLoop(pics), at, false);
+            signGlow.Clear();
+            Play(signGlow, AirLoop(pics), at, true);
+            return;
+        }
+        var grown = signMark is MapMark.Taxi or MapMark.AirTaxi ? null : Grown(pics, p.Symbol, pics.State(p.Symbol, Left).End, p.Frame);
         RenderingServer.CanvasItemSetTransform(p.Layer.Id, grown is { } by ? new Transform2D(0, at) * signPlace * by * signPlace.AffineInverse() : Transform2D.Identity);
         if (grown != null) RestOf(f, signMark).Play(p.Layer.Id, Vector2.Zero, pics.Rate, 0);
-        else pics.Get(p.Symbol, p.Frame, signPlace, NativePictures.Plays).Play(p.Layer.Id, at, pics.Rate, 0);
+        else
+        {
+            var pic = pics.Get(p.Symbol, p.Frame, signPlace, NativePictures.Plays);
+            pic.Play(p.Layer.Id, at, pics.Rate, 0);
+            signGlow.Clear();
+            if (pic.HasAdd) pic.Play(signGlow.Id, at, pics.Rate, 0, true);
+        }
     }
 
     /// <summary>The ring of the field that was searched for comes up over the field's signs; once it is there it lies between them.</summary>
@@ -628,6 +646,7 @@ public sealed class MapPainter
         Again(was);
         if (f != was) Again(f);
         NativeWindowCanvas.Hide(sign);
+        signGlow.Clear();
         if (f != null) Put(sign.Layer, f, OverSigns);
     }
 
@@ -651,19 +670,20 @@ public sealed class MapPainter
             Light(left, leftField, "over_end");
             Light(over, overField, "over");
         }
-        var (symbol, place) = field is { Flies: false } && field.Has(mark) ? Answers(field, mark) : default;
+        var (symbol, place) = field is not { Flies: false } || !field.Has(mark) ? default
+            : mark == MapMark.AirTaxi ? airTaxi ? (AirSign, Transform2D.Identity) : default : Answers(field, mark);
         if (symbol != null)
         {
             if (field != signField || mark != signMark) TakeSign(field, mark);
             (sign.Symbol, signPlace) = (symbol, place);
-            canvas.Show(sign, pressed ? mark == MapMark.Taxi ? "press" : "down" : "over");
+            canvas.Show(sign, !pressed || mark == MapMark.AirTaxi ? "over" : mark == MapMark.Taxi ? "press" : "down");
         }
         else if (signField != null)
         {
-            if (signMark == MapMark.Taxi || !signField.Has(signMark)) TakeSign(null, MapMark.None);
+            if (signMark is MapMark.Taxi or MapMark.AirTaxi || !signField.Has(signMark)) TakeSign(null, MapMark.None);
             else canvas.Show(sign, Left);
         }
-        var flies = airTaxi && (symbol == null || mark != MapMark.Taxi) ? overField : null;
+        var flies = airTaxi && (symbol == null || mark is not (MapMark.Taxi or MapMark.AirTaxi)) ? overField : null;
         if (flies == airField) return;
         var before = airField;
         airField = flies;

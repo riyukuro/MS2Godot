@@ -415,7 +415,7 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
             case WorldMapSpot.SearchButton: Search(); break;
             case WorldMapSpot.Row: PickRow(from.Index); changed = from; break;
             case WorldMapSpot.RowButton: PickRowButton(from.Index); break;
-            case WorldMapSpot.Map: ClickField(FieldOf(from), from.Mark); break;
+            case WorldMapSpot.Map: ClickField(FieldOf(from), from.Mark); if (from.Mark == MapMark.AirTaxi) changed = from; break;
         }
     }
 
@@ -451,8 +451,8 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
     // ---- tooltips
 
     /// <summary>The part the button was pressed on explains itself no more until the mouse has left it (but for the ticket count, which is
-    /// only a text); nothing does while the map is moved.</summary>
-    public bool TooltipWaits => Pressing && (!strayed && hover == pressed && pressed.Part != WorldMapSpot.Tickets || View.Dragging);
+    /// only a text, and the air taxi's sign); nothing does while the map is moved.</summary>
+    public bool TooltipWaits => Pressing && (!strayed && hover == pressed && pressed.Part != WorldMapSpot.Tickets && pressed.Mark != MapMark.AirTaxi || View.Dragging);
 
     /// <summary>How wide a row's text is; unknown without fonts.</summary>
     public Func<string, double> RowTextWidth;

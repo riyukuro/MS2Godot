@@ -1244,6 +1244,43 @@ public partial class WorldMapTests
         Assert.That(a.Said.Count(s => s == ask), Is.LessThanOrEqualTo(2), "two presses are two presses, not a third for the double click");
     }
 
+    /// <summary>The air taxi's sign grows under the mouse, also a held one, and its tooltip stands further off than those of the other
+    /// signs. After a click it is small until the mouse comes to it anew; the tooltip stays.</summary>
+    [Test]
+    [GameData]
+    public void TheAirTaxisSignActsAsTheMoviesDoes()
+    {
+        var (movie, window) = Both();
+        var f = window.W.Fields.First(f => !f.Scenery && f.Has(MapMark.AirTaxi) && !f.Has(MapMark.Self) && window.W.View.WindowPoint(f.X + f.Width, f.Y + f.Height) is { Y: < 960 });
+        var (on, p) = (window.W.View.WindowPoint(f.X + f.Width / 2, f.Y + f.Height / 2), WorldMapMarks.Place(f, MapMark.AirTaxi));
+        var sign = window.W.View.WindowPoint(f.X + p.X + 2, f.Y + p.Y + 1);
+        string Movies() => Atlas.Find(TileAndCell(movie.H, (uint)f.Field).Tile, "m_cashtaxiIcon") is AsMovieClip { IsVisible: true } m ? m.currentLabel == "enabled" ? "small" : "grown" : "none";
+        string Windows() => window.W.FieldOf(window.W.Hover) != f ? "none" : window.W.Hover.Mark == MapMark.AirTaxi && window.W.StateOf(window.W.Hover) != "up" ? "grown" : "small";
+        List<string> Walk(Atlas a, Func<string> look)
+        {
+            var (rows, tips) = (new List<string>(), new List<string>());
+            a.P.External = (what, args) =>
+            {
+                if (args.Length > 0 && args[0] is string call && call.EndsWith("ooltip"))
+                    tips.Add(call + string.Concat(args.OfType<AsObject>().Take(1).SelectMany(o => new[] { "tooltip", "offsetX", "offsetY", "tooltipAlign" }.Select(n => $" {n}={a.H.Get(o, n)}"))));
+                return null;
+            };
+            void Do(string what, Action act) { tips.Clear(); act(); a.Pass(30); rows.Add($"{what}: {look()} {string.Join(", ", tips.Distinct())}"); }
+            Do("on the field", () => a.Move(on.X, on.Y));
+            Do("on the sign", () => a.Move(sign.X, sign.Y));
+            Do("held", () => a.P.MouseButton(true));
+            Do("let go", () => a.P.MouseButton(false));
+            Do("moved on it", () => a.To(sign.X + 1, sign.Y));
+            Do("beside it", () => a.Move(on.X, on.Y));
+            Do("back", () => a.Move(sign.X, sign.Y));
+            return rows;
+        }
+        var wanted = Walk(movie, Movies);
+        TestContext.Out.WriteLine(string.Join("\n", wanted));
+        Assert.That(wanted[1], Does.Contain(": grown ").And.Contain("export_common_tooltip_tooltipText"));
+        Assert.That(Walk(window, Windows), Is.EqualTo(wanted));
+    }
+
     [Test]
     [GameData]
     public void APulledWindowStopsWhereTheMoviesDoes()
